@@ -28,6 +28,86 @@ print(sin(x^2)/x, (x + 1)^2, 2*pi)
   assert.match(svg, /class="sb-panel" data-xr="-0\.1256637\d* 6\.40884/);
 });
 
+test("Sage show layout, axes and errors match Sage 10.10", () => {
+  const out = cli("--sage", "-c", `
+import json
+import _graphics
+
+def shown(f, *args, **options):
+    seen = []
+    display = _graphics.host_display
+
+    def capture(obj):
+        seen.append(obj._sagebrush_svg_())
+        return True
+
+    _graphics.host_display = capture
+    try:
+        f(*args, **options)
+    except Exception as e:
+        return [type(e).__name__, str(e)]
+    finally:
+        _graphics.host_display = display
+    return seen
+
+g = line([(0, 0), (1, 1)], color='red')
+h = line([(2, 1), (3, 0)], color='blue')
+panels = shown(show, g, h)
+wrapped = shown(show, g, h, g, h, g)
+g.set_axes_range(xmin=-4, ymax=5)
+step = line([(0.125, 0), (0.375, 1)])
+diag = line([(0, 0), (1, 1)])
+print(json.dumps({
+    'panels': panels,
+    'wrapped': wrapped,
+    'saved': shown(g.show, xmin=None, ymax=None, title='MARK'),
+    'overridden': shown(g.show, xmin=-2, ymax=3, title='MARK'),
+    'endpoint_ticks': shown(step.show, axes_pad=.5, ticks=(.5, None)),
+    'valid_ticks': shown(step.show, axes_pad=.5, ticks=(.25, None), frame=True),
+    'decimal_boundary': shown(line([(.1, 0), (.3, 1)]).show, axes_pad=0, ticks=(.1, None)),
+    'precise_base': shown(line([(1, 1), (9, 2)]).show, axes_pad=0, scale=('semilogx', 2.000000000000004)),
+    'short_log': shown(line([(1.1, 1), (3.5, 2)]).show, axes_pad=0, scale=('semilogx', 2)),
+    'short_log_y': shown(line([(1, 2.2), (2, 3.5)]).show, axes_pad=0, scale=('semilogy', 2)),
+    'infinite_vertex': shown(line([(0, 0), (1, 1), (float('inf'), 2)]).show),
+    'finite_override': shown(line([(0, 0), (1, 1), (float('inf'), 2)]).show, xmax=3),
+    'nan_bound': shown(diag.show, xmin=float('nan')),
+    'invalid_scale': shown(diag.show, scale=('invalid', 1)),
+    'invalid_base': shown(diag.show, scale=('semilogx', 1)),
+}))
+`);
+  const rows: Record<string, string[]> = JSON.parse(out);
+  const panels = rows.panels[0].split('<g class="sb-panel"').slice(1);
+  assert.equal(rows.panels.length, 1);
+  const colors = (panel: string) => [...panel.matchAll(/stroke="([^"]+)"[^>]*stroke-linejoin="round"/g)].map((m) => m[1]);
+  assert.deepEqual(panels.map(colors), [["red"], ["blue"], [], []]);
+  assert.match(panels[0], /data-xr="-0\.02 1\.02"/);
+  assert.match(panels[1], /data-xr="1\.98 3\.02"/);
+  assert.equal(rows.wrapped.length, 1);
+  assert.deepEqual(rows.wrapped[0].split('<g class="sb-panel"').slice(1).map(colors),
+    [["red"], ["blue"], ["red"], ["blue"], ["red"], [], [], []]);
+  assert.match(rows.saved[0], /data-xr="-4\.1 1\.1" data-yr="-0\.1 5\.1"/);
+  assert.match(rows.saved[0], />MARK<\/text>/);
+  assert.match(rows.overridden[0], /data-xr="-2\.06 1\.06" data-yr="-0\.06 3\.06"/);
+  const tickError = ["ValueError", "Expand the range of the independent variable to allow two multiples of your tick locator (option `ticks`)."];
+  assert.deepEqual(rows.endpoint_ticks, tickError);
+  assert.deepEqual(rows.decimal_boundary, tickError);
+  const xLabels = (svg: string) => [...svg.matchAll(/<text [^>]*text-anchor="middle">([\d.]+)<\/text>/g)].map((m) => Number(m[1]));
+  assert.deepEqual(xLabels(rows.valid_ticks[0]), [0, .25, .5]);
+  const powers = (svg: string) => [...svg.matchAll(/>([\d.]+)<tspan font-size="70%" dy="-0\.55em">([\d−]+)<\/tspan>/g)]
+    .map((m) => [m[1], m[2]]);
+  assert.deepEqual(powers(rows.precise_base[0]), ["0", "1", "2", "3"].map((k) => ["2.000000000000004", k]));
+  assert.match(rows.short_log[0], /data-xr="1\.0 3\.5"/);
+  assert.deepEqual(powers(rows.short_log[0]), [["2", "0"], ["2", "1"]]);
+  assert.match(rows.short_log_y[0], /data-yr="2\.0 4\.0"/);
+  assert.deepEqual(powers(rows.short_log_y[0]), [["2", "1"], ["2", "2"]]);
+  const limitError = ["ValueError", "Axis limits cannot be NaN or Inf"];
+  assert.deepEqual(rows.infinite_vertex, limitError);
+  assert.match(rows.finite_override[0], /data-xr="-0\.06 3\.06"/);
+  assert.deepEqual(rows.nan_bound, limitError);
+  assert.deepEqual(rows.invalid_scale, ["ValueError", "The scale must be one of 'linear', 'loglog', 'semilogx' or 'semilogy' -- got 'invalid'"]);
+  assert.deepEqual(rows.invalid_base, ["ValueError", "The base of the logarithm must be greater than 1"]);
+});
+
 test("rendering is deterministic", () => {
   const prog = "import matplotlib.pyplot as plt\nplt.plot([1, 2, 3], [3, 1, 2], 'o-')\nprint(plt.gcf()._repr_svg_())";
   assert.equal(cli("-c", prog), cli("-c", prog));

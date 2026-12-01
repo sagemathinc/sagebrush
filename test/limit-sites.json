@@ -5681,6 +5681,26 @@
   "owner": "plotting (graphics extent and range keywords)",
   "reason": "xmax/max as plot range keys and Python's min/max of data, not caps"
  },
+ "lib/_graphics.py :: Panel.ranges :: if o.get(\"log_power_limits\"): #0": {
+  "class": "none",
+  "owner": "plotting (axes ranges and validation)",
+  "reason": "Figure axis coordinates and tick placement for rendering, not computation or allocation budgets"
+ },
+ "lib/_graphics.py :: Panel.ranges :: xlo, xhi = _log_power_limits(xlo, xhi, o.get(\"xbase\", 10.0)) #0": {
+  "class": "none",
+  "owner": "plotting (axes ranges and validation)",
+  "reason": "Figure axis coordinates and tick placement for rendering, not computation or allocation budgets"
+ },
+ "lib/_graphics.py :: Panel.ranges :: ylo, yhi = _log_power_limits(ylo, yhi, o.get(\"ybase\", 10.0)) #0": {
+  "class": "none",
+  "owner": "plotting (axes ranges and validation)",
+  "reason": "Figure axis coordinates and tick placement for rendering, not computation or allocation budgets"
+ },
+ "lib/_graphics.py :: _log_power_limits :: def _log_power_limits(lo, hi, base): #0": {
+  "class": "none",
+  "owner": "plotting (axes ranges and validation)",
+  "reason": "Figure axis coordinates and tick placement for rendering, not computation or allocation budgets"
+ },
  "lib/_graphics.py :: _plan_of :: if m == \"svg\" or (m == \"auto\" and _svg_bytes(svg) <= AUTO_SVG_MAX): #0": {
   "class": "1",
   "disposition": {
@@ -7431,6 +7451,11 @@
   "class": "none",
   "owner": "curves over QQ (@sagebrush-sage2)",
   "reason": "E.plot()'s x range (xmin/xmax, Sage's ranges), now in lib/_sage_ec_plot.py: matched words, no limit"
+ },
+ "lib/_sage_ec_plot.py :: plot :: for bound in (xmin, xmax): #0": {
+  "class": "none",
+  "owner": "plotting (axes ranges and validation)",
+  "reason": "Figure axis coordinates and tick placement for rendering, not computation or allocation budgets"
  },
  "lib/_sage_ec_plot.py :: plot :: if components in ['bounded', 'both'] and len(r) > 1 and (xmin < r[1] or xmax > r[0]): #0": {
   "class": "none",
@@ -10905,10 +10930,10 @@
   "owner": "plotting (axes ranges)",
   "reason": "xmin/xmax/ymin/ymax range keys and the data's min/max extent, not caps"
  },
- "lib/sage_plot.py :: Graphics._panel :: lo, hi = (o[a + k] if o.get(a + k) is not None else mm[a + k] for k in (\"min\", \"max\")) #0": {
+ "lib/sage_plot.py :: Graphics._panel :: lower, upper = a + \"min\", a + \"max\" #0": {
   "class": "none",
-  "owner": "plotting (axes ranges)",
-  "reason": "xmin/xmax/ymin/ymax range keys and the data's min/max extent, not caps"
+  "owner": "plotting (axes ranges and validation)",
+  "reason": "Figure axis coordinates and tick placement for rendering, not computation or allocation budgets"
  },
  "lib/sage_plot.py :: Graphics._panel :: mm = self.get_minmax_data() #0": {
   "class": "none",
@@ -10920,6 +10945,11 @@
   "owner": "Sage graphics (@sagebrush-matlab)",
   "reason": "xmax/ymax are a figure's axis limits (the data's ranges kept for an aspect ratio), not a cap: nothing is refused"
  },
+ "lib/sage_plot.py :: Graphics._panel :: p[\"log_power_limits\"] = True #0": {
+  "class": "none",
+  "owner": "plotting (axes ranges and validation)",
+  "reason": "Figure axis coordinates and tick placement for rendering, not computation or allocation budgets"
+ },
  "lib/sage_plot.py :: Graphics._panel :: p[\"xticks\"] = _ticks(xt, p.get(\"xmin\", o.get(\"xmin\")), p.get(\"xmax\", o.get(\"xmax\")), self, 0) #0": {
   "class": "none",
   "owner": "plotting (graphics extent and range keywords)",
@@ -10930,10 +10960,10 @@
   "owner": "plotting (graphics extent and range keywords)",
   "reason": "xmin/xmax range keys passed to the tick helper, not caps"
  },
- "lib/sage_plot.py :: Graphics._panel :: p[a + \"min\"], p[a + \"max\"] = lo - d, hi + d #0": {
+ "lib/sage_plot.py :: Graphics._panel :: raise ValueError(\"Axis limits cannot be NaN or Inf\") #0": {
   "class": "none",
-  "owner": "plotting (axes ranges)",
-  "reason": "xmin/xmax/ymin/ymax range keys and the data's min/max extent, not caps"
+  "owner": "plotting (axes ranges and validation)",
+  "reason": "Figure axis coordinates and tick placement for rendering, not computation or allocation budgets"
  },
  "lib/sage_plot.py :: Graphics.get_minmax_data :: bb = tuple(f(v for v in (b[i] for b in boxes) if v is not None) for i, f in enumerate((min, max, min, max))) #0": {
   "class": "none",

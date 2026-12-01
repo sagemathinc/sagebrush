@@ -1445,7 +1445,24 @@ def _pow10_label(v, base=10.0):
     # (as matplotlib: the base with the exponent raised)
     k = int(round(math.log(v) / math.log(base)))
     return '%s<tspan font-size="70%%" dy="-0.55em">%s</tspan><tspan dy="0.385em">\u200b</tspan>' % (
-        ("%.15g" % base), ("\u2212%d" % -k) if k < 0 else k)
+        str(int(base)) if base.is_integer() else str(base), ("\u2212%d" % -k) if k < 0 else k)
+
+
+def _log_power_limits(lo, hi, base):
+    # Give a short Sage log axis room for two powers, extending the low
+    # end first and the high end only if needed.
+    if 0 < lo <= hi < math.inf and 1 < base < math.inf:
+        log_base = math.log(base)
+        low, high = math.log(lo) / log_base, math.log(hi) / log_base
+        last = math.floor(high + 1e-9)
+        if last <= math.ceil(low - 1e-9):
+            first = math.floor(low + 1e-9)
+            lower = base ** first
+            if lower > 0:
+                lo = min(lo, lower)
+            if last <= first:
+                hi = max(hi, base ** (first + 1))
+    return lo, hi
 
 
 class Panel:
@@ -1549,6 +1566,11 @@ class Panel:
                     yhi = val
         xlo, xhi = _mpl_set_lim(xlo, xhi) if mx else _range(xlo, xhi, xlog)
         ylo, yhi = _mpl_set_lim(ylo, yhi) if my else _range(ylo, yhi, ylog)
+        if o.get("log_power_limits"):
+            if xlog:
+                xlo, xhi = _log_power_limits(xlo, xhi, o.get("xbase", 10.0))
+            if ylog:
+                ylo, yhi = _log_power_limits(ylo, yhi, o.get("ybase", 10.0))
         # (matplotlib's invert_xaxis/invert_yaxis of an autoscaled axis)
         if o.get("xinvert"):
             xlo, xhi = xhi, xlo

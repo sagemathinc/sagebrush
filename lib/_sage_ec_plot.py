@@ -53,6 +53,15 @@ def plot(E, xmin=None, xmax=None, components='both', **args):
         xmin = float(xmin)
     if xmax is not None:
         xmax = float(xmax)
+    for bound in (xmin, xmax):
+        if bound is not None and math.isfinite(bound) and dz(bound) == 0:
+            # Recover an exact endpoint root from the floating-point root
+            # search. Check the equality without cancellation.
+            from fractions import Fraction
+            z = Fraction(bound)
+            if ((4 * z + Fraction(b2)) * z + 2 * Fraction(b4)) * z + Fraction(b6) == 0:
+                i = min(range(len(r)), key=lambda j: abs(r[j] - bound))
+                r[i] = bound
     if xmin is None or xmax is None:
         xmins = []
         xmaxs = []
@@ -125,10 +134,7 @@ def plot(E, xmin=None, xmax=None, components='both', **args):
     randomize = args.pop('randomize', True)
 
     def points(f, a, b):
-        if abs(a - b) <= 1e-12 * max(1.0, abs(a), abs(b)):
-            # (a component of zero width: Sage's plot refuses it; the roots
-            # here are floats, so a range ending at a root that Sage knows
-            # exactly is equal to within their rounding)
+        if a == b:
             raise ValueError("plot start point and end point must be different")
         if a > b:
             # (Sage's generate_plot_points: no points over a reversed range, so

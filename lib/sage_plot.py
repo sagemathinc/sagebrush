@@ -280,11 +280,14 @@ class Graphics(_InlineFigure):
         for q in self._primitives:
             if getattr(q, "_sage_ignored", None):
                 _ignoring(q)
-        # (a range given to show() or the constructor wins over the one
-        # set_axes_range saved, as Sage's show(xmin=...) does)
-        o = dict(self.__dict__.get("_axes_range", {}))
+        # (a non-None range option overrides the saved bound)
+        saved = self.__dict__.get("_axes_range", {})
+        o = dict(saved)
         o.update(self._options)
         o.update(extra)
+        for k, v in saved.items():
+            if o[k] is None:
+                o[k] = v
         p = {}
         if o.get("axes_labels"):
             al = list(o["axes_labels"]) + [None, None]
@@ -304,10 +307,12 @@ class Graphics(_InlineFigure):
             if not 2 <= len(sc) <= 3:
                 raise ValueError("If the input is a tuple, it must be of the form (scale, base) or (scale, basex, basey)")
             sc, bases = sc[0], tuple(sc[1:])
-            if any(float(v) <= 1 for v in bases):
-                raise ValueError("The base of the logarithm must be greater than 1")
-        if sc is not None and sc not in ("linear", "loglog", "semilogx", "semilogy"):
+        if (sc is not None or bases) and sc not in ("linear", "loglog", "semilogx", "semilogy"):
             raise ValueError("The scale must be one of 'linear', 'loglog', 'semilogx' or 'semilogy' -- got '%s'" % (sc,))
+        if any(float(v) <= 1 for v in bases):
+            raise ValueError("The base of the logarithm must be greater than 1")
+        if sc in ("loglog", "semilogx", "semilogy"):
+            p["log_power_limits"] = True
         if sc in ("loglog", "semilogx"):
             p["xscale"] = "log"
             if bases:
@@ -322,14 +327,20 @@ class Graphics(_InlineFigure):
         pad = 0.02 if pad is None else float(pad)
         mm = self.get_minmax_data()
         for a in ("x", "y"):
+            lower, upper = a + "min", a + "max"
             if p.get(a + "scale") == "log":
-                continue
-            lo, hi = (o[a + k] if o.get(a + k) is not None else mm[a + k] for k in ("min", "max"))
-            if lo is None or hi is None:
-                continue
-            lo, hi = float(lo), float(hi)
-            d = (hi - lo) * pad
-            p[a + "min"], p[a + "max"] = lo - d, hi + d
+                lo, hi = p.get(lower), p.get(upper)
+            else:
+                lo, hi = o.get(lower), o.get(upper)
+                lo = mm[lower] if lo is None else lo
+                hi = mm[upper] if hi is None else hi
+                if lo is not None and hi is not None:
+                    lo, hi = float(lo), float(hi)
+                    d = (hi - lo) * pad
+                    lo, hi = lo - d, hi + d
+                    p[lower], p[upper] = lo, hi
+            if any(v is not None and not math.isfinite(float(v)) for v in (lo, hi)):
+                raise ValueError("Axis limits cannot be NaN or Inf")
         if o.get("flip_x"):
             p["xinvert"] = True
         if o.get("flip_y"):
@@ -457,8 +468,8 @@ class Graphics(_InlineFigure):
             sage: png[25], zlib.decompressobj().decompress(png[i + 4:i + 4 + n])[4]  # RGBA; the corner's alpha  # sagebrush only
             (6, 0)
 
-        A numeric ticks= step: Sage's errors for a step of 0 or fewer than two
-        multiples, and its count admitted against the memory::
+        A numeric ticks= step needs room for two full intervals. Its count
+        is admitted against the memory::
 
             sage: G = line([(0, 0), (1, 1)])
             sage: from sage_plot import _ticks  # sagebrush only
@@ -541,10 +552,8 @@ _TICK_BYTES = 200
 
 def _ticks(spec, lo, hi, g, axis):
     """The ticks of a ticks= entry: its positions, or every multiple of a
-    numeric step in the axis's range.  As Sage's: a step of 0 is its
-    ZeroDivisionError, fewer than two multiples its ValueError; the count is
-    admitted against the memory before the ticks are made (a tiny step over
-    an ordinary range is a SagebrushMemoryError, not an exhausted heap).
+    numeric step in the axis's range. The range must fit two full intervals
+    between multiples. The count is admitted before the ticks are made.
     """
     if isinstance(spec, (list, tuple)):
         return [float(v) for v in spec]
@@ -553,10 +562,11 @@ def _ticks(spec, lo, hi, g, axis):
     a = float(lo) if lo is not None else (bb["xmin"] if axis == 0 else bb["ymin"])
     b = float(hi) if hi is not None else (bb["xmax"] if axis == 0 else bb["ymax"])
     # (a step of 0: the division's ZeroDivisionError, as Sage's)
-    k = math.ceil(a / step - 1e-9)
-    count = math.floor(b / step + 1e-9) - k + 1
-    if count < 2:
+    first, last = a / step, b / step
+    if math.floor(last) - math.ceil(first) < 2:
         raise ValueError("Expand the range of the independent variable to allow two multiples of your tick locator (option `ticks`).")
+    k = math.ceil(first - 1e-9)
+    count = math.floor(last + 1e-9) - k + 1
     import _capacity
     need, allowance = count * _TICK_BYTES, _capacity.heap_figure() // 4
     if need > allowance:
@@ -1701,8 +1711,8 @@ def animate(frames, **kwds):
 
 
 def show(obj, *args, **options):
-    """Show a picture (or print anything else); several graphics are drawn
-    together, as Sage's show(G, H).
+    """Show a picture (or print anything else). Several graphics are drawn
+    on separate panels in one figure.
 
     EXAMPLES::
 
@@ -1724,16 +1734,18 @@ def show(obj, *args, **options):
         sage: G = line([(0, 0), (1, 1)])
         sage: s = shown(graphics_array([G]), title='MARK', figsize=(2, 1)); len(s), 'MARK' in s[0], 'width="200" height="100"' in s[0]  # sagebrush only
         (1, True, True)
-        sage: s = shown(G, line([(0, 0), (2, 3)])); len(s), 'data-xr="-0.04 2.04"' in s[0]  # sagebrush only
-        (1, True)
+        sage: s = shown(G, line([(0, 0), (2, 3)])); len(s), 'data-xr="-0.02 1.02"' in s[0], 'data-xr="-0.04 2.04"' in s[0]  # sagebrush only
+        (1, True, True)
     """
     if isinstance(obj, Animation):
         return obj.show(**options)
     if isinstance(obj, Graphics) and args:
-        # (several graphics: drawn together, as Sage's show(G, H))
-        for a in args:
-            if isinstance(a, Graphics):
-                obj = obj + a
+        plots = [obj] + [a for a in args if isinstance(a, Graphics)]
+        if len(plots) > 1:
+            # Sage lays out multiple plots in rows of four slots.
+            ncols = 4
+            plots.extend([Graphics()] * (-len(plots) % ncols))
+            obj = graphics_array(plots, ncols=ncols, figsize=(6.4, 4.8))
     if isinstance(obj, (Graphics, GraphicsArray)):
         # (a grid takes the options too: title and figsize, as its show())
         return obj.show(**options)
