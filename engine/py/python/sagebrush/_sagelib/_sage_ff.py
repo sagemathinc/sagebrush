@@ -2875,7 +2875,8 @@ def GF(order, name=None, modulus=None, names=None, impl=None, proof=None, **kwds
         _RINGS[key]._prefix = prefix
         _RINGS[key]._impl = impl
         if impl == "pari_ffelt":
-            _RINGS[key]._pari_pickle_args = (q, given, mod_key, key_impl, prefix)
+            pickle_name = name if mod_key is not None else given
+            _RINGS[key]._pari_pickle_args = (q, pickle_name, mod_key, key_impl, prefix)
     return _RINGS[key]
 
 

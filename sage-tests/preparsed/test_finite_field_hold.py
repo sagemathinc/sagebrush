@@ -37,6 +37,10 @@ check("03 pickled pari alias", lambda: pickle_roundtrip(GF(_sage_const_9 , 'a', 
 check("03 pickled pari alias identity", lambda: pickle_roundtrip(GF(_sage_const_9 , 'a', impl='pari')) is GF(_sage_const_9 , 'a', impl='pari'))
 check("03 pickled pari modulus", lambda: pickle_roundtrip(GF(_sage_const_9 , 'b', modulus=[_sage_const_1 , _sage_const_0 , _sage_const_1 ], impl='pari'))([_sage_const_0 , _sage_const_0 , _sage_const_1 ]))
 check("03 pickled pari prefix", lambda: pickle_roundtrip(GF(_sage_const_9 , prefix='w', impl='pari_ffelt'))([_sage_const_0 , _sage_const_0 , _sage_const_1 ]))
+# Sage 10.10 requires an explicit name with a custom modulus. The prefix-only
+# constructor is a Sagebrush compatibility case, followed by the Sage oracle row.
+check("03 pickled pari modulus with prefix", lambda: pickle_roundtrip(GF(_sage_const_9 , modulus=[_sage_const_2 , _sage_const_2 , _sage_const_1 ], prefix='w', impl='pari_ffelt')).gen())
+check("03 pickled pari modulus with explicit name", lambda: pickle_roundtrip(GF(_sage_const_9 , 'w2', modulus=[_sage_const_2 , _sage_const_2 , _sage_const_1 ], impl='pari_ffelt')).gen())
 
 check("04 real precision all", lambda: sqrt(RR(_sage_const_2 ), prec=_sage_const_80 , all=True))
 check("04 real default precision all", lambda: sqrt(RR(_sage_const_2 ), prec=_sage_const_53 , all=True))

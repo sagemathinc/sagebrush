@@ -15,6 +15,8 @@
 03 pickled pari alias identity True
 03 pickled pari modulus 2
 03 pickled pari prefix w2 + 1
+03 pickled pari modulus with prefix w2
+03 pickled pari modulus with explicit name w2
 04 real precision all [1.4142135623730950488017, -1.4142135623730950488017]
 04 real default precision all [1.41421356237310, -1.41421356237310]
 04 multiprecision all [1.4142135623730950488017, -1.4142135623730950488017]
