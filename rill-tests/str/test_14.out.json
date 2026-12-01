@@ -161,6 +161,36 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"  abc\"\n[1] \"  abc\"\n[1] \"  a\" \" bb\"\n"
+  },
+  {
+   "id": "format-width-invalid-errors",
+   "status": 1,
+   "stderr": "Error in prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L,  : \n  invalid 'width' argument\nCalls: format -> format.default -> prettyNum\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "format-width-out-of-range-error",
+   "status": 1,
+   "stderr": "Error in prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L,  : \n  invalid 'width' argument\nCalls: format -> format.default -> prettyNum\nIn addition: Warning message:\nIn prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L,  :\n  NAs introduced by coercion to integer range\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "format-width-negative-and-fraction",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\"\n[1] \" 1\"\n[1] \"   1\" \"  22\"\n"
+  },
+  {
+   "id": "format-nsmall-error-before-scientific",
+   "status": 1,
+   "stderr": "Error in prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L,  : \n  invalid 'nsmall' argument\nCalls: format -> format.default -> prettyNum\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "format-session-scipen-subnormal",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n[1] \"0.000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001\"\n[2] \"1.000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000\"\n"
   }
  ],
  "file": "rill-tests/str/test_14.R",

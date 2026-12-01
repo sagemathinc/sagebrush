@@ -55,3 +55,13 @@ nchar(format(1e300, scientific = FALSE)); nchar(format(1e-300, scientific = FALS
 format(1, nsmall = c("2", "bogus")); format(1, width = c("3", "bogus")); format(1, nsmall = c(2, 3)); format(1, width = c(3, 9))
 #-- formatC-strings-width-digits-strings
 formatC("abc", width = "5"); formatC("abc", width = 5, digits = "2"); formatC(c("a", "bb"), width = "3", digits = 1)
+#-- format-width-invalid-errors
+format(1, width = NA)
+#-- format-width-out-of-range-error
+format(1, width = c(-2147483648, 2))
+#-- format-width-negative-and-fraction
+format(1, width = -5); format(1, width = 2.7); format(c(1, 22), width = c(4, 1))
+#-- format-nsmall-error-before-scientific
+format(1, nsmall = 21, scientific = -Inf)
+#-- format-session-scipen-subnormal
+options(scipen = 300); nchar(format(1e-310)); format(c(1e-300, 1), scientific = 400)
