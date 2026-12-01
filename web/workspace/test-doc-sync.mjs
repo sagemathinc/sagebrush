@@ -365,6 +365,28 @@ try {
   await A.call("connect", "A", ACCOUNT);
   await B.call("connect", "B", ACCOUNT);
 
+  // (a page of its own in a browser context, for case R (its own context) and case 13 (cctx): declared before both
+  // parts, as each calls it)
+  const { browserContextId: cctx } = await send("Target.createBrowserContext");
+  async function pageIn(label, ctx = cctx) {
+    const { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId: ctx });
+    const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+    labels.set(sessionId, label);
+    await send("Runtime.enable", {}, sessionId);
+    await send("Log.enable", {}, sessionId);
+    // (the page's network events, for its traced requests (the CDP handler above))
+    await send("Network.enable", {}, sessionId);
+    await send("Page.navigate", { url: `http://127.0.0.1:${front.port}/` }, sessionId);
+    const ev = async (expression) => {
+      const r = await Promise.race([send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, sessionId), sleep(45_000).then(() => ({ error: `timed out: ${expression.slice(0, 80)}` }))]);
+      if (r?.exceptionDetails || r?.error) throw new Error(`${label}: ` + J(r.exceptionDetails ?? r.error).slice(0, 600));
+      return r.result?.value;
+    };
+    for (let i = 0; i < 200 && !(await ev("window.ready === true").catch(() => false)); i++) await sleep(50);
+    // (the page's label, for its tracing fetch's call ids)
+    await ev(`T.pageLabel = ${J(label)}`);
+    return { targetId, ev, call: (f, ...args) => { progress(`${label}.${f}`); return ev(`T.${f}(${args.map((a) => J(a)).join(", ")})`); } };
+  }
   if (PART !== 2) { // (part 1: cases R and 1 to 12g; not re-indented, so the cases keep their lines)
   progress("case R");
   // R. (case 14 under cloud) The relay control: the real server's status, through this front's two relays,
@@ -379,7 +401,7 @@ try {
     const named = (c) => /^net::ERR_[A-Z0-9_]{2,200}$/.test(String(c ?? ""));
     try {
       const { browserContextId: rctx } = await send("Target.createBrowserContext");
-      // (pageIn, declared below in this same block, is hoisted; its default context isn't used here)
+      // (pageIn, declared above both parts; its default context, case 13's, isn't used here)
       const Rp = await pageIn("R", rctx);
       // (the pairs, k = 1..3, each the k-th old call then the k-th new one, one after the other)
       const oldCalls = [], newCalls = [];
@@ -980,26 +1002,6 @@ try {
   // B (no kick of its own: the switch's DOC_SYNC.saved, on the channel), B's edit reaches the notebook page, the board
   // never closed; then the board page closes and the harness connects the notebook page's DocSync.  The transport
   // only: the real owners, their sender lock and the automatic takeover are case 14
-  const { browserContextId: cctx } = await send("Target.createBrowserContext");
-  async function pageIn(label, ctx = cctx) {
-    const { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId: ctx });
-    const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
-    labels.set(sessionId, label);
-    await send("Runtime.enable", {}, sessionId);
-    await send("Log.enable", {}, sessionId);
-    // (the page's network events, for its traced requests (the CDP handler above))
-    await send("Network.enable", {}, sessionId);
-    await send("Page.navigate", { url: `http://127.0.0.1:${front.port}/` }, sessionId);
-    const ev = async (expression) => {
-      const r = await Promise.race([send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, sessionId), sleep(45_000).then(() => ({ error: `timed out: ${expression.slice(0, 80)}` }))]);
-      if (r?.exceptionDetails || r?.error) throw new Error(`${label}: ` + J(r.exceptionDetails ?? r.error).slice(0, 600));
-      return r.result?.value;
-    };
-    for (let i = 0; i < 200 && !(await ev("window.ready === true").catch(() => false)); i++) await sleep(50);
-    // (the page's label, for its tracing fetch's call ids)
-    await ev(`T.pageLabel = ${J(label)}`);
-    return { targetId, ev, call: (f, ...args) => { progress(`${label}.${f}`); return ev(`T.${f}(${args.map((a) => J(a)).join(", ")})`); } };
-  }
   // (a failed check ends the case right after it is recorded (the rest depends on it), and a throw is recorded as this
   // case's failed check: the run goes on and prints every verdict (a run in which case 13's
   // C1.connect threw after its failed check ended with no verdict)
