@@ -312,6 +312,11 @@ def qeval(a, v, raw=False):
     return r if raw else _token(r)
 
 
+def resultant(a, b):
+    """The resultant of integer polynomials (constant term first)."""
+    return int(call("poly_resultant", a=_enc(a), b=_enc(b)))
+
+
 def gcd(a, b):
     """The gcd in Z[x] of integer polynomials, with positive leading
     coefficient (constant term first; [] if both are zero)."""

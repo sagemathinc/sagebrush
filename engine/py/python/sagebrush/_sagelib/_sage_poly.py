@@ -1713,16 +1713,14 @@ class Polynomial:
         a, b = self.change_ring(QQ), other.change_ring(QQ)
         if not a or not b:
             return 0
-        res = _F(1)
-        while b.degree() > 0:
-            r = a.quo_rem(b)[1]
-            if not r:
-                return 0
-            m, n, k = a.degree(), b.degree(), r.degree()
-            res *= (-1) ** (m * n) * _F(b.leading_coefficient()) ** (m - k)
-            a, b = b, r
-        res *= _F(b.leading_coefficient()) ** a.degree() if b else 0
-        return _norm(res)
+        # (the engine's multimodular resultant of the integer polynomials
+        # A = da a and B = db b: Res(a, b) = Res(A, B) / (da^deg b db^deg a);
+        # the Euclidean algorithm over QQ grew its remainders' coefficients)
+        from _sagebrush_lib import poly
+        da, A = a._integral()
+        db, B = b._integral()
+        r = _F(poly.resultant(A, B)) / (_F(da) ** b.degree() * _F(db) ** a.degree())
+        return _norm(r)
 
     def discriminant(self):
         """The discriminant.
@@ -1735,7 +1733,8 @@ class Polynomial:
         """
         n = self.degree()
         if n < 1:
-            raise ValueError("discriminant of a constant")
+            # (as Sage: the discriminant of a constant, or of 0, is 0)
+            return self._ring._base(0)
         r = _F(self.resultant(self.derivative())) / _F(self.leading_coefficient())
         return _norm((-1) ** (n * (n - 1) // 2) * r)
 
