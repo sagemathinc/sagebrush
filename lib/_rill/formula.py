@@ -169,12 +169,17 @@ def attr(sess, call, args):
     if not isinstance(x, (RVector, RList, Lang)):
         raise NotSupported("attr() of this kind of value")
     attrs = x.attrs or {}
-    if w in attrs:
-        return attrs[w]
-    if exact:
+    if w not in attrs and not exact:
+        hits = [k for k in attrs if k.startswith(w)]
+        w = hits[0] if len(hits) == 1 else None
+    if w not in attrs:
         return NULL
-    hits = [k for k in attrs if k.startswith(w)]
-    return attrs[hits[0]] if len(hits) == 1 else NULL
+    a = attrs[w]
+    if w == "row.names" and isinstance(a, RVector) and a.attrs:
+        # (a data frame's row names as R gives them: frames.py's mark of automatic ones is Rill's own)
+        with mem.reserve(len(a.data), a.type):
+            return RVector(a.type, list(a.data))
+    return a
 
 
 def environment(sess, call, args):

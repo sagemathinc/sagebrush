@@ -296,3 +296,13 @@ terms(y ~ . + 2)
 terms(1)
 #-- terms-string-atomic
 terms("y ~ x")
+#-- data-frame-accessors
+d <- data.frame(a = 1:2, b = c("x", "y"))
+class(d)
+inherits(d, "data.frame")
+attr(d, "row.names")
+attr(d, "row")
+attr(d, "names")
+attr(d, "class")
+d2 <- data.frame(a = 1:2, row.names = c("p", "q"))
+attr(d2, "row.names")
