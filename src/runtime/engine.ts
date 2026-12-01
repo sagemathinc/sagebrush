@@ -12,7 +12,7 @@ import { sha256Hex } from "./sha256";
 import * as Obj from "./object";
 import { newBuiltinModule, heapLimit } from "./modules";
 import { JS_ENGINE, JS_HOST } from "./js-engine";
-import { INTR, INTR_CTRL_C, requestCtrlC, takeCtrlC, takeFlush } from "./interrupt";
+import { INTR, INTR_CTRL_C, rearmCtrlC, takeCtrlC, takeFlush } from "./interrupt";
 import { stdout, stderr } from "./builtins";
 import * as P from "./progress";
 
@@ -495,7 +495,7 @@ function memoryTotal(): [number, number, number] {
   } catch (e) {
     // (as memoryShare: a Ctrl-C seen by the collector is set again)
     try {
-      if (Obj.typeOf(Obj.toPyExc(e)).$mro.includes(Obj.T.KeyboardInterrupt)) requestCtrlC();
+      if (Obj.typeOf(Obj.toPyExc(e)).$mro.includes(Obj.T.KeyboardInterrupt)) rearmCtrlC();
     } catch {}
     return [-1, -1, 0];
   }
@@ -536,7 +536,7 @@ function memoryTotals(): Totals {
     return { instance, shared, uncertified: rowsUncertified(m) };
   } catch (e) {
     try {
-      if (Obj.typeOf(Obj.toPyExc(e)).$mro.includes(Obj.T.KeyboardInterrupt)) requestCtrlC();
+      if (Obj.typeOf(Obj.toPyExc(e)).$mro.includes(Obj.T.KeyboardInterrupt)) rearmCtrlC();
     } catch {}
     return { instance: null, shared: [-1, -1], uncertified: 0 };
   }
@@ -574,10 +574,11 @@ function memoryShare(): [number, number] {
   } catch (e) {
     // (a Ctrl-C seen by the collector's Python code consumed the flag: set
     // it again, so the call it came before is interrupted, not this push;
-    // requestCtrlC also wakes a time.sleep waiting on the word, as every
-    // producer of Ctrl-C does: #135)
+    // rearmCtrlC, through requestCtrlC, also wakes a time.sleep waiting on
+    // the word, as every producer of Ctrl-C does: #135; and one Stop's
+    // collection is not repeated)
     try {
-      if (Obj.typeOf(Obj.toPyExc(e)).$mro.includes(Obj.T.KeyboardInterrupt)) requestCtrlC();
+      if (Obj.typeOf(Obj.toPyExc(e)).$mro.includes(Obj.T.KeyboardInterrupt)) rearmCtrlC();
     } catch {}
     return [-1, 0];
   }

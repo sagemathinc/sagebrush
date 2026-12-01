@@ -26,6 +26,13 @@ export const INTR_SOFT_STOP = 4; // bit 2: a soft stop of the current call (PR 5
 export const INTR_GRADING = 8; //   bit 3: a grading allowance is armed (item G; persistent)
 export const INTR_FLUSH = 16; //    bit 4: the page asks for the output written so far (a long run's print)
 
+// (one collection per Stop: whether the latest Ctrl-C takeCtrlC took was
+// followed by a collection, and whether the pending bit 0 is rearmCtrlC's
+// setting of that same Stop again; module state, so a producer on another
+// thread can't clear it: a fresh Ctrl-C merged into a re-armed bit is taken
+// as that Stop)
+let lastTakeCollected = false, rearmed = false;
+
 /** Take a pending flush request: bit 4 cleared, the others left; true if it was set. */
 export function takeFlush(intr: Int32Array = INTR): boolean {
   if ((intr[0] & INTR_FLUSH) === 0) return false;
@@ -35,8 +42,19 @@ export function takeFlush(intr: Int32Array = INTR): boolean {
 /** Request a Ctrl-C: bit 0 set, the others left; and wake a time.sleep
  * waiting on the word. */
 export function requestCtrlC(intr: Int32Array = INTR): void {
+  if (intr === INTR) rearmed = false;
   Atomics.or(intr, 0, INTR_CTRL_C);
   if (intr.buffer instanceof SharedArrayBuffer) Atomics.notify(intr, 0);
+}
+
+/** Set a Ctrl-C again that Python code took and caught (the engine's
+ * capacity helpers: the call it came before is interrupted, not the push),
+ * as one Stop with the take before it: when that take collected, the next
+ * takeCtrlC does not collect again. */
+export function rearmCtrlC(): void {
+  const collected = lastTakeCollected;
+  requestCtrlC();
+  rearmed = collected;
 }
 
 /** Whether a Ctrl-C is pending (bit 0), the others ignored. */
@@ -50,7 +68,9 @@ export function ctrlCPending(intr: Int32Array = INTR): boolean {
  * at the next poll.) */
 export function consumeCtrlC(intr: Int32Array = INTR): boolean {
   if ((intr[0] & INTR_CTRL_C) === 0) return false;
-  return (Atomics.and(intr, 0, ~INTR_CTRL_C) & INTR_CTRL_C) !== 0;
+  const taken = (Atomics.and(intr, 0, ~INTR_CTRL_C) & INTR_CTRL_C) !== 0;
+  if (taken && intr === INTR) rearmed = lastTakeCollected = false;
+  return taken;
 }
 
 /** consumeCtrlC for a poll that raises KeyboardInterrupt when it is true
@@ -60,11 +80,14 @@ export function consumeCtrlC(intr: Int32Array = INTR): boolean {
  * engine instance included, for V8's next major collection, so a run of
  * Stops could hold several runs' garbage at once (E3a: a GF(p) matrix of
  * element objects per run, about 50 MB each, 455 -> 645 MB over six Stops
- * on a spot VM, flat at 486 MB with the collection).  None for an ordinary
- * poll; a browser worker has no such call (V8 collects under its own
- * pressure there). */
+ * on a spot VM, flat at 486 MB with the collection).  One per Stop: none
+ * for a Ctrl-C rearmCtrlC set again after a take that collected.  None for
+ * an ordinary poll; a browser worker has no such call (V8 collects under its
+ * own pressure there). */
 export function takeCtrlC(intr: Int32Array = INTR): boolean {
+  const again = rearmed && intr === INTR;
   if (!consumeCtrlC(intr)) return false;
-  fullGc();
+  const collected = again || fullGc();
+  if (intr === INTR) lastTakeCollected = collected;
   return true;
 }
