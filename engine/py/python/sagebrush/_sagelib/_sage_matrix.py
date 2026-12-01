@@ -5171,13 +5171,16 @@ class ComplexNumber(complex):
             # (an infinite or NaN z, or an exponent past the doubles: Sage's
             # generic_power in the 53-bit field)
             return self._from_mp(self._as_mp() ** int(e))
-        # (any other exponent: exp(e log z), each step one MPFR operation of
-        # the field the two meet in, as Sage)
-        t = self._as_mp()._pair(e)
+        if isinstance(e, str):
+            # (a string is no exponent, as Sage: never parsed as a number)
+            raise TypeError("unsupported operand type(s) for ** or pow(): 'ComplexNumber' and 'str'")
+        # (any other exponent: exp(e log z), log z in CC first, then each step
+        # one MPFR operation of the field it and e meet in, as Sage)
+        t = self._as_mp().log()._pair(e)
         if t is None:
             return NotImplemented
-        z, e = t
-        return self._from_mp(e._mp_product(z.log()).exp())
+        l, e = t
+        return self._from_mp(e._mp_product(l).exp())
 
     def __float__(self):
         # (as Sage: NaN for a NaN real part, the real part for a zero

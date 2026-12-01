@@ -4642,6 +4642,12 @@ def _negative_field_log(v, b):
     x = _rr_mp()(v) if isinstance(v, RealNumber) else v
     if isinstance(b, Expression) or (isinstance(b, (int, _Fraction)) and b < 0):
         if x._R._prec != 53:
+            if isinstance(b, Expression):
+                # (a constant base: numeric in the field, as Sage)
+                try:
+                    return _negative_real_log(x, b)
+                except TypeError:
+                    pass
             raise NotImplementedError("symbolic logarithms of negative RealField elements at this precision are not available")
         denominator = _log1(b) if isinstance(b, Expression) else _negative_symbolic_log(b)
         return _expr(_negative_real_log(x)) / denominator

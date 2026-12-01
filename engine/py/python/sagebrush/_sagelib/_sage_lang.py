@@ -508,6 +508,11 @@ class RealNumber(float):
             (0.693147180559945 + 3.14159265358979*I, 3.00000000000000 + 4.53236014182719*I)
         """
         if float.__float__(self) < 0:
+            if isinstance(base, _RealBig):
+                # (a base past the doubles: in the 53-bit field, never its
+                # float's infinity or 0)
+                from _sage_real import _negative_real_log
+                return _negative_real_log(_rr_mp()(self), base)
             import _sage_matrix
             return _sage_matrix.ComplexNumber(float.__float__(self), 0.0).log(base)
         if base is None and float.__float__(self) == 0:
