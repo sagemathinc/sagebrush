@@ -149,7 +149,7 @@
   "rill-tests/df/test_1.R#df-5": {
    "class": "not-implemented",
    "reason": "summary() of a data frame (A3: str and summary)",
-   "sha256": "25dc76a3f9a6351a863bbb717f101b818c301ca6253d62c73e3b80dfc1752bd8"
+   "sha256": "05108f6bf646f8f9a41615a138c5289e4e07e20891942f1e0c1682aefc19c389"
   },
   "rill-tests/df/test_1.R#df-6": {
    "class": "not-implemented",
