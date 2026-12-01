@@ -241,3 +241,18 @@ Runtime error in map application: Could not coerce into map's domain
     ^
 Runtime error in map application: Could not coerce into map's domain
 
+(3 2)
+(2 3)
+
+>> K!Vector(Rationals(),[1/5,1]);
+    ^
+Runtime error in '!': Cannot coerce element from source coefficent ring into the
+destination coefficient ring
+
+
+>> K!Vector(Rationals(),[1,2,3]);
+    ^
+Runtime error in '!': Arguments have incompatible degrees
+LHS: ModTupFld
+RHS: ModTupFldElt
+(1 0)

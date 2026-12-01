@@ -7578,8 +7578,10 @@ def _ffp_resultant(f, g):
             # embedding is Magma's error)
             try:
                 p = R.P([R.F._magma_coerce(x)])
-            except MagmaError:
-                return None  # (Magma's Bad argument types)
+            except MagmaError as e:
+                if not str(e).startswith("No embedding known"):
+                    raise  # (a bound's refusal, ff.embed_max or the work: said as it is, Codex on #2707)
+                return None  # (no embedding: Magma's Bad argument types)
         return p
     a, b = lift(f), lift(g)
     if a is None or b is None:
@@ -11758,17 +11760,21 @@ def _ffvec_coerce(V, x):
     F = V.F
     if isinstance(x, int) and not isinstance(x, bool) and x == 0:
         return _MFFVec(F, [F.K(0)] * V.n)
-    if isinstance(x, _MFFVec):
+    if isinstance(x, (_MFFVec, _MVector)):
         # (its degree, then each entry into V's field, as Magma's: a vector
-        # over GF(25) whose entries are in GF(5) goes into GF(5)'s spaces)
-        if len(x.v) != V.n:
+        # over GF(25) whose entries are in GF(5), or over the rationals
+        # whose denominators are prime to p, goes into GF(5)'s spaces; one
+        # work budget for the whole vector, Codex on #2707)
+        v = x.v if isinstance(x, _MFFVec) else list(x)
+        if len(v) != V.n:
             raise MagmaError("Arguments have incompatible degrees\nLHS: ModTupFld\nRHS: ModTupFldElt", "'!'", False)
-        if x.F is F:
-            return _MFFVec(F, x.v)
-        try:
-            return _MFFVec(F, [F._magma_coerce(e) for e in x.v])
-        except MagmaError:
+        if isinstance(x, _MFFVec) and x.F is F:
+            return _MFFVec(F, v)
+        budget = [_ffsub.WORK]
+        out = [_ff_into(F, e, budget) for e in v]
+        if any(e is None for e in out):
             raise MagmaError("Cannot coerce element from source coefficent ring into the destination coefficient ring", "'!'", True)
+        return _MFFVec(F, out)
     if isinstance(x, (MSeq, MRange)):
         n = x.size() if isinstance(x, MRange) else len(x)
         if n != V.n:

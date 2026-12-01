@@ -86,3 +86,10 @@ V := Codomain(f); print Parent(V!K.1) eq V;
 K, f := Kernel(Matrix(GF(5),3,1,[1,2,3]));
 f(Matrix(GF(7),1,3,[1,2,3])[1]);
 f(Vector(Rationals(),[1,2,3]));
+// a rational or integer vector into a full finite-field space: entries with denominators prime to p
+K := Kernel(Matrix(GF(5),2,1,[0,0]));
+K!Vector(Rationals(),[1/2,1/3]);
+K!Vector(Integers(),[7,8]);
+K!Vector(Rationals(),[1/5,1]);
+K!Vector(Rationals(),[1,2,3]);
+V := VectorSpace(Rationals(),2); K!V.1;
