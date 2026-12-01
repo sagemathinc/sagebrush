@@ -107,3 +107,5 @@ format(1, width = -2147483647.5 + 1i)
 formatC(numeric(), flag = list(factor("-")))
 #-- formatC-list-factor-flag-error-nonempty
 formatC(c(2, NA), width = 5, flag = list(factor("-")))
+#-- formatC-list-flag-factor-arithmetic
+f <- (factor("-") - ordered("-")) / ordered("-"); formatC(7, width = 3, flag = list(f)); formatC(numeric(), flag = list(f))

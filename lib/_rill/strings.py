@@ -827,7 +827,7 @@ def _flag_text(flag, call):
         raise RError("'flag' must be a character string", call)
     if is_factor(flag) and in_list:
         # (a factor in a list reads as its code: R 4.5.3, flag = list(factor("-")) is the flag error)
-        text = None if flag.data[0] is None else str(flag.data[0])
+        text = _as_chars(RVector(flag.type, flag.data[:1]), "formatC(flag =)")[0]
     elif is_factor(flag):
         text = labels_of(flag)[0]
     elif flag.type == "character":

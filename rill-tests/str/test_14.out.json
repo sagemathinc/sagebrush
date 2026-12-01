@@ -317,6 +317,12 @@
    "status": 1,
    "stderr": "Error in formatC(c(2, NA), width = 5, flag = list(factor(\"-\"))) : \n  'flag' should contain only characters from [0+- #'I]\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "formatC-list-flag-factor-arithmetic",
+   "status": 0,
+   "stderr": "Warning messages:\n1: Incompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"-\" \n2: Incompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"/\" \n",
+   "stdout": "[1] \"007\"\ncharacter(0)\n"
   }
  ],
  "file": "rill-tests/str/test_14.R",
