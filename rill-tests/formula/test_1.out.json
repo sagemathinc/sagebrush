@@ -485,6 +485,18 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 1\n[1] \"f({\\n    x\\n    z\\n})\"\n"
+  },
+  {
+   "id": "terms-object-keep-order-twice",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\n"
+  },
+  {
+   "id": "all-vars-function-literal",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\" \"b\"\n[1] \"y\" \"x\"\n[1] \"function\" \"b\"       \n"
   }
  ],
  "file": "rill-tests/formula/test_1.R",

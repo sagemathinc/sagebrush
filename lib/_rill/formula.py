@@ -29,6 +29,10 @@ from .eval import NotSupported, RError
 from .values import GLOBAL_ENV, MISSING, NULL, Formals, Lang, REnv, RList, RVector, Sym, sym
 
 FORMULA_OPS = frozenset(("+", "-", ":", "*", "/", "%in%", "^", "("))
+# a variable's deparse while it is built: its pieces (each a string and a list slot, about three a part) and their
+# markers, per part of the formula (measured 302 bytes a part for a call of 20,000 arguments, beyond the slot and
+# string terms() charges each part)
+DEPARSE_PIECE_BYTES = 256
 # a call's class by its function (R 4.5.3: class(quote((x))) is "("), "call" for the others
 CALL_CLASSES = frozenset(("(", "{", "<-", "=", "if", "for", "while"))
 
@@ -271,7 +275,9 @@ def _all_vars(expr, functions, limit, unique):
             stack.extend(v for _, v in reversed(e.args))
             if functions:
                 stack.append(e.fn)
-        elif e is MISSING or isinstance(e, RVector) or e is NULL:
+        elif e is MISSING or isinstance(e, RVector) or e is NULL or isinstance(e, Formals):
+            # (a function literal's formals, defaults included, give no names: R 4.5.3,
+            # all.vars(quote(function(x = a) b)) is "b")
             continue
         else:
             raise NotSupported("all.vars() of this kind of call")
@@ -385,6 +391,10 @@ def _bound(x):
             stack.extend(v for _, v in e.args)
         elif isinstance(e, RVector) and e.type == "character":
             chars += sum(2 * len(s) + 2 if s is not None else 13 for s in e.data)
+        elif isinstance(e, Formals):
+            # (a function literal's formals: each name as a symbol's, and its default walked)
+            chars += sum(2 * len(name) + 6 for name, _ in e.items)
+            stack.extend(v for _, v in e.items)
         else:
             chars += 30
     return nodes, chars
@@ -603,7 +613,7 @@ def terms_formula(x, keep_order, call, warn=None):
     nodes, chars = _bound(x)
     charge = _Charge(0)
     try:
-        charge.hold(mem.reserve(nodes, "list", (nodes, "character"), extra_bytes=2 * chars))
+        charge.hold(mem.reserve(nodes, "list", (nodes, "character"), extra_bytes=2 * chars + DEPARSE_PIECE_BYTES * nodes))
         vars_, at = _variables(lhs, rhs, call, warn)
         nv = len(vars_)
         charge.extra = nv // 8 + 1
@@ -656,6 +666,9 @@ def terms_formula(x, keep_order, call, warn=None):
 def terms(sess, call, args):
     """terms(x, keep.order = FALSE): a formula's terms; a terms object as it is."""
     x = [v for name, v in args if name == "x"][0]
+    if is_formula(x) and "terms" in _class_attr(x):
+        # (a terms object is returned as it is, whatever else is given: R 4.5.3, keep.order twice included)
+        return x
     if sum(1 for name, _ in args if name == "keep.order") > 1:
         raise NotSupported("terms() with keep.order given twice")
     keep = False

@@ -1260,7 +1260,8 @@ v = " + ".join("a%d" % i for i in range(1, 13))
 big = {"power": "y ~ (%s)^3" % v,
        "long names": "y ~ " + " + ".join("variable_with_a_long_name_%d" % i for i in range(300)),
        "calls": "y ~ " + " + ".join("log(x%d, base = 2)" % i for i in range(200)),
-       "interactions": "y ~ (a + b + c + d):(e + g + h + i):(j + k) + a * b * c * d * e"}
+       "interactions": "y ~ (a + b + c + d):(e + g + h + i):(j + k) + a * b * c * d * e",
+       "function default": "y ~ offset(function(x = g(%s)) x)" % ", ".join(["a"] * 20000)}
 for i, f in enumerate(big.values()):
     s.evaluate(parse("f%d <- %s" % (i, f))[0])
 mem.SMALL_BYTES = 0

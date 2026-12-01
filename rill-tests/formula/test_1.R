@@ -358,3 +358,10 @@ labels(terms(y ~ f(function(x) x)))
 #-- terms-multiline-variable
 length(labels(terms(y ~ f({x; z}))))
 labels(terms(y ~ f({x; z})))
+#-- terms-object-keep-order-twice
+x <- terms(y ~ a)
+labels(terms(keep.order = TRUE, x = x, keep.order = FALSE))
+#-- all-vars-function-literal
+all.vars(quote(f(function(x = a, y) x + b)))
+all.vars(y ~ offset(function(x = g(a, a)) x))
+all.vars(quote(function(x = a) b), functions = TRUE)
