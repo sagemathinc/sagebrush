@@ -1459,7 +1459,7 @@ class Polynomial:
         return r0, s0, t0
 
     def _xgcd_integer(self, other):
-        from math import gcd
+        from math import lcm
         Z, Q = self._ring, self._qq_ring()
         if not self:
             return other, Z(0), Z(1)
@@ -1475,14 +1475,13 @@ class Polynomial:
         if g.degree() > 0 and g.degree() == self.degree():
             sign = 1 if self.leading_coefficient() > 0 else -1
             return self * sign, Z(sign), Z(0)
-        # Remove the common factor of positive degree. The resultant of the coprime
-        # parts clears their rational Bézout coefficients, including its sign.
-        _, coefficients = g._integral()
-        common = Z(coefficients)
         if g.degree() > 0:
-            common *= gcd(self.content(), other.content())
-        a, b = Z(a // common), Z(b // common)
-        scale = a.resultant(b) * common.leading_coefficient()
+            # Clear only the denominators of the Bézout identity. The
+            # resultant of the coprime parts can introduce extra factors.
+            scale = lcm(s._integral()[0], t._integral()[0])
+        else:
+            # Keep the signed resultant when the rational gcd is constant.
+            scale = a.resultant(b)
         return Z(g * scale), Z(s * scale), Z(t * scale)
 
     def _inverse_mod_integer(self, modulus):
