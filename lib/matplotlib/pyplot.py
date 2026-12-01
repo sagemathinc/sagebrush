@@ -415,7 +415,8 @@ class Axes:
         if p.kind in ("text", "arrow"):
             # (text and annotations aren't data: no autoscaling asked for, as matplotlib's)
             return p
-        _unwarn(self, "xy")
+        # (a reference line asks only its own axis to autoscale: that axis's warnings given again)
+        _unwarn(self, ("x" if p.vertical else "y") if p.kind == "axline" else "xy")
         # (new data autoscales again: a view set_xticks widened is forgotten,
         # by the Axes sharing it too)
         for a in ("x", "y"):
@@ -491,7 +492,10 @@ class Axes:
             oo[a + "margin"] = src._opts.get(a + "margin")
             oo["margins"] = src._opts.get("margins", o.get("margins", 0.05))
         # (every Axes' sticky values, its bars' bases, as matplotlib's sticky edges over a shared axis)
-        oo[a + "sticky"] = [v for ax in group for v in ax._opts.get("_" + a + "sticky", ())] if getattr(self, "use_sticky_edges", True) else []
+        # (none if any of them has use_sticky_edges off: one autoscaling of the shared view, as matplotlib's, which the
+        # first of them to read it does; that one's setting then holds for all)
+        use = all(getattr(ax, "use_sticky_edges", True) for ax in group)
+        oo[a + "sticky"] = [v for ax in group for v in ax._opts.get("_" + a + "sticky", ())] if use else []
         r = Panel(prims, **oo).ranges(500, 400)
         return (r[0], r[1]) if a == "x" else (r[2], r[3])
 
