@@ -2334,7 +2334,7 @@
   "7a0c1bdaf4f5cc11": {"decl":"src/runtime/types.ts :: splitB","class":"allocates","via":"lib:lib.es5.d.ts :: Uint8Array.slice"},
   "398a3bbda11ad2bd": {"decl":"src/runtime/types.ts :: str","class":"allocates","via":"web/lib-lazy.ts :: get"},
   "1d3f6bec7bd2bf0d": {"decl":"src/runtime/types.ts :: strArg","class":"allocates","via":"web/lib-lazy.ts :: get"},
-  "f66136a7683e5b45": {"decl":"src/runtime/types.ts :: strFormat","class":"allocates","via":"src/runtime/types.ts :: expand"},
+  "ef5fc1232bea71f9": {"decl":"src/runtime/types.ts :: strFormat","class":"allocates","via":"src/runtime/types.ts :: expand"},
   "117eda3e7ce13804": {"decl":"src/runtime/types.ts :: strictEnd","class":"allocates","via":"src/limits.ts :: plain"},
   "5c701dfb01ef225c": {"decl":"src/runtime/types.ts :: stripB","class":"allocates","via":"lib:lib.es5.d.ts :: Uint8Array.slice"},
   "e759d5a243113026": {"decl":"src/runtime/types.ts :: structseq","class":"allocates","via":"web/worker.ts :: obligation: ... ( sources . size ? { sources : [ ... sources ] } : { } ) #0"},
