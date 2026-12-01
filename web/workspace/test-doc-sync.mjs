@@ -55,8 +55,9 @@ writeFileSync(join(site, "index.html"), `<!doctype html><meta charset="utf-8"><t
 const CLOUD = process.env.SERVER === "cloud";
 // (DOC_SYNC_PART=1 runs cases R and 1 to 12g, DOC_SYNC_PART=2 cases 13, X, 14, E, K and C, each part with its own
 // server, front, Chrome and devices, so CI runs the two at once; unset, every case runs, in order)
-const PART = Number(process.env.DOC_SYNC_PART) || 0;
-if (![0, 1, 2].includes(PART)) throw new Error(`DOC_SYNC_PART is 1 or 2, not ${process.env.DOC_SYNC_PART}`);
+const PART_RAW = process.env.DOC_SYNC_PART ?? "";
+if (!["", "1", "2"].includes(PART_RAW)) throw new Error(`DOC_SYNC_PART is 1 or 2 (or unset), not ${JSON.stringify(PART_RAW)}`);
+const PART = Number(PART_RAW);
 // (everything this run prints is emitted by ./doc-sync-diag.mjs: structured lines from allow-listed fields,
 // any dynamic text only through its scrub(); this file has no console call of its own, no stream of this process is
 // wrapped, and any in-process console call (the reference server's, the cloud harness's) is scrubbed (guardConsole,
