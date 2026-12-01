@@ -444,7 +444,7 @@
   },
   "preflight:options": {
    "decision": "refused",
-   "why": "options() listing every option, an unnamed argument, or any option but digits and scipen, refused before any argument is evaluated"
+   "why": "listing all options, unnamed arguments, and options outside the supported print settings are refused before any argument is evaluated"
   },
   "preflight:print": {
    "decision": "refused",
@@ -757,6 +757,22 @@
   "builtin:%o%": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
+  },
+  "builtin:format.pval": {
+   "decision": "internal",
+   "why": "formats R values and reads session options"
+  },
+  "builtin:printCoefmat": {
+   "decision": "internal",
+   "why": "formats the matrix and writes to the session's output only"
+  },
+  "preflight:format.pval": {
+   "decision": "refused",
+   "why": "unsupported additional formatting arguments are refused before any argument is evaluated"
+  },
+  "preflight:printCoefmat": {
+   "decision": "refused",
+   "why": "unsupported additional print arguments are refused before any argument is evaluated"
   },
   "builtin:df": {
    "decision": "internal",
