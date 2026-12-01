@@ -235,3 +235,6 @@ class FailingThird:
 runw("endless old sequence protocol", lambda ax: (ax.set_xlim(EndlessPair()), t(ax.get_xlim()))[1])
 runw("old sequence protocol, a fourth item failing", lambda ax: (ax.set_xlim(FailingThird()), t(ax.get_xlim()))[1])
 runw("three-item tuple", lambda ax: (ax.set_xlim((1, 2, 3)), t(ax.get_xlim()))[1])
+# a huge range and a three-value array: refused without a count, as Python unpacks them
+runw("huge range", lambda ax: (ax.set_xlim(range(10 ** 1000)), t(ax.get_xlim()))[1])
+runw("three-value array", lambda ax: (ax.set_xlim(np.array([2, 4, 6])), t(ax.get_xlim()))[1])
