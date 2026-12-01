@@ -1,5 +1,6 @@
 import sys
 sys.tracebacklimit = int(0)
+import pickle
 
 def check(label, f, message=False):
     try:
@@ -26,11 +27,25 @@ check("03 pari custom modulus", lambda: GF(9, 'b', modulus=[1, 0, 1], impl='pari
 check("03 givaro list bounds", lambda: P([0, 0, 1]), message=True)
 check("03 ntl list bounds", lambda: GF(4, 'a', impl='ntl')([0, 0, 1]), message=True)
 
+def pickle_roundtrip(field):
+    return pickle.loads(pickle.dumps(field))
+
+check("03 pickled pari_ffelt", lambda: pickle_roundtrip(F)([0, 0, 1]))
+check("03 pickled pari alias", lambda: pickle_roundtrip(GF(9, 'a', impl='pari'))([0, 0, 1]))
+check("03 pickled pari alias identity", lambda: pickle_roundtrip(GF(9, 'a', impl='pari')) is GF(9, 'a', impl='pari'))
+check("03 pickled pari modulus", lambda: pickle_roundtrip(GF(9, 'b', modulus=[1, 0, 1], impl='pari'))([0, 0, 1]))
+check("03 pickled pari prefix", lambda: pickle_roundtrip(GF(9, prefix='w', impl='pari_ffelt'))([0, 0, 1]))
+
 check("04 real precision all", lambda: sqrt(RR(2), prec=80, all=True))
 check("04 real default precision all", lambda: sqrt(RR(2), prec=53, all=True))
 check("04 multiprecision all", lambda: sqrt(RealField(80)(2), all=True))
 check("04 real precision zero", lambda: sqrt(RR(0), prec=80, all=True))
 check("04 real precision complex", lambda: sqrt(RR(-2), prec=80, extend=False, all=True))
+check("04 negative infinity roots", lambda: sqrt(RR('-infinity'), prec=80, all=True))
+check("04 negative infinity principal root", lambda: sqrt(RR('-infinity'), prec=80))
+check("04 negative infinity real-only", lambda: RealField(80)('-infinity').sqrt(extend=False, all=True))
+check("04 positive infinity roots", lambda: sqrt(RR('+infinity'), prec=80, all=True))
+check("04 NaN roots", lambda: sqrt(RR('NaN'), prec=80, all=True))
 check("04 extension field constant", lambda: sqrt(P(2), prec=80))
 check("04 extension field zero", lambda: sqrt(P(0), prec=80, all=True))
 check("04 extension field nonconstant", lambda: sqrt(P.gen(), prec=80))

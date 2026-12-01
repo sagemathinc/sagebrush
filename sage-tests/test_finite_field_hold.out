@@ -10,11 +10,21 @@
 03 pari custom modulus 0
 03 givaro list bounds ValueError: list is too long
 03 ntl list bounds ValueError: list is too long
+03 pickled pari_ffelt a + 1
+03 pickled pari alias a + 1
+03 pickled pari alias identity True
+03 pickled pari modulus 2
+03 pickled pari prefix w2 + 1
 04 real precision all [1.4142135623730950488017, -1.4142135623730950488017]
 04 real default precision all [1.41421356237310, -1.41421356237310]
 04 multiprecision all [1.4142135623730950488017, -1.4142135623730950488017]
 04 real precision zero [0.00000000000000000000000]
 04 real precision complex [1.4142135623730950488017*I, -1.4142135623730950488017*I]
+04 negative infinity roots [+infinity*I, -infinity*I]
+04 negative infinity principal root +infinity*I
+04 negative infinity real-only ValueError
+04 positive infinity roots [+infinity, -infinity]
+04 NaN roots [NaN, NaN]
 04 extension field constant 1.4142135623730950488017
 04 extension field zero [0.00000000000000000000000]
 04 extension field nonconstant TypeError

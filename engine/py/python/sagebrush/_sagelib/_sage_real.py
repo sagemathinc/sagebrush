@@ -2319,12 +2319,14 @@ class RealNumberMP:
             (1.4142135623730950488016887242, 2.0000000*I)
         """
         R = self._R
-        if self._m < 0:
+        if self._m < 0 or self._special == "-inf":
             if not extend:
                 raise ValueError("negative number has no real square root")
             r = (-self).sqrt()
             r = ComplexNumberMP(ComplexField(R._prec), R(0), r)
             return [r, -r] if all else r
+        if self._special:
+            return [self, -self] if all else self
         if self._m == 0:
             return [self] if all else self
         m, e = self._m, self._e

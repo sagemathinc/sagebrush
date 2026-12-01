@@ -2247,6 +2247,8 @@ class FiniteField_ext:
         return _poly_ring_from_names(self, names)
 
     def __reduce__(self):
+        if self._impl == "pari_ffelt":
+            return (_unpickle_pari_field, self._pari_pickle_args)
         return (GF, (self._q, self._name))
 
 
@@ -2872,7 +2874,13 @@ def GF(order, name=None, modulus=None, names=None, impl=None, proof=None, **kwds
         _RINGS[key] = FiniteField_ext(p, n, name, f)
         _RINGS[key]._prefix = prefix
         _RINGS[key]._impl = impl
+        if impl == "pari_ffelt":
+            _RINGS[key]._pari_pickle_args = (q, given, mod_key, key_impl, prefix)
     return _RINGS[key]
+
+
+def _unpickle_pari_field(order, name, modulus, impl, prefix):
+    return GF(order, name, modulus=modulus, impl=impl, prefix=prefix)
 
 
 FiniteField = GF

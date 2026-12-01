@@ -2,6 +2,7 @@
 _sage_const_0 = Integer(0); _sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_9 = Integer(9); _sage_const_7 = Integer(7); _sage_const_4 = Integer(4); _sage_const_80 = Integer(80); _sage_const_53 = Integer(53); _sage_const_8 = Integer(8); _sage_const_15 = Integer(15); _sage_const_6 = Integer(6); _sage_const_3 = Integer(3)
 import sys
 sys.tracebacklimit = int(_sage_const_0 )
+import pickle
 
 def check(label, f, message=False):
     try:
@@ -28,11 +29,25 @@ check("03 pari custom modulus", lambda: GF(_sage_const_9 , 'b', modulus=[_sage_c
 check("03 givaro list bounds", lambda: P([_sage_const_0 , _sage_const_0 , _sage_const_1 ]), message=True)
 check("03 ntl list bounds", lambda: GF(_sage_const_4 , 'a', impl='ntl')([_sage_const_0 , _sage_const_0 , _sage_const_1 ]), message=True)
 
+def pickle_roundtrip(field):
+    return pickle.loads(pickle.dumps(field))
+
+check("03 pickled pari_ffelt", lambda: pickle_roundtrip(F)([_sage_const_0 , _sage_const_0 , _sage_const_1 ]))
+check("03 pickled pari alias", lambda: pickle_roundtrip(GF(_sage_const_9 , 'a', impl='pari'))([_sage_const_0 , _sage_const_0 , _sage_const_1 ]))
+check("03 pickled pari alias identity", lambda: pickle_roundtrip(GF(_sage_const_9 , 'a', impl='pari')) is GF(_sage_const_9 , 'a', impl='pari'))
+check("03 pickled pari modulus", lambda: pickle_roundtrip(GF(_sage_const_9 , 'b', modulus=[_sage_const_1 , _sage_const_0 , _sage_const_1 ], impl='pari'))([_sage_const_0 , _sage_const_0 , _sage_const_1 ]))
+check("03 pickled pari prefix", lambda: pickle_roundtrip(GF(_sage_const_9 , prefix='w', impl='pari_ffelt'))([_sage_const_0 , _sage_const_0 , _sage_const_1 ]))
+
 check("04 real precision all", lambda: sqrt(RR(_sage_const_2 ), prec=_sage_const_80 , all=True))
 check("04 real default precision all", lambda: sqrt(RR(_sage_const_2 ), prec=_sage_const_53 , all=True))
 check("04 multiprecision all", lambda: sqrt(RealField(_sage_const_80 )(_sage_const_2 ), all=True))
 check("04 real precision zero", lambda: sqrt(RR(_sage_const_0 ), prec=_sage_const_80 , all=True))
 check("04 real precision complex", lambda: sqrt(RR(-_sage_const_2 ), prec=_sage_const_80 , extend=False, all=True))
+check("04 negative infinity roots", lambda: sqrt(RR('-infinity'), prec=_sage_const_80 , all=True))
+check("04 negative infinity principal root", lambda: sqrt(RR('-infinity'), prec=_sage_const_80 ))
+check("04 negative infinity real-only", lambda: RealField(_sage_const_80 )('-infinity').sqrt(extend=False, all=True))
+check("04 positive infinity roots", lambda: sqrt(RR('+infinity'), prec=_sage_const_80 , all=True))
+check("04 NaN roots", lambda: sqrt(RR('NaN'), prec=_sage_const_80 , all=True))
 check("04 extension field constant", lambda: sqrt(P(_sage_const_2 ), prec=_sage_const_80 ))
 check("04 extension field zero", lambda: sqrt(P(_sage_const_0 ), prec=_sage_const_80 , all=True))
 check("04 extension field nonconstant", lambda: sqrt(P.gen(), prec=_sage_const_80 ))
