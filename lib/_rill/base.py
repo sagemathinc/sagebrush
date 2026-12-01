@@ -1129,6 +1129,8 @@ def _lazy(module, name):
             from .stats import ENTRIES
         elif module == "formula":
             from .formula import ENTRIES
+        elif module == "withdata":
+            from .withdata import ENTRIES
         elif module == "equal":
             from .equal import ENTRIES
         elif module == "workspace":
@@ -1139,6 +1141,8 @@ def _lazy(module, name):
     return run
 
 
+# (first-hour fh-053: withdata.py, loaded at the first call)
+with_ = _lazy("withdata", "with")
 matrix_ = _lazy("mat", "matrix")
 t_ = _lazy("mat", "t")
 matprod_ = _lazy("mat", "%*%")
@@ -1305,6 +1309,7 @@ FORMALS = {
     "chol2inv": Closure("x", "size", "LINPACK", required=("x",)),
     "diag": Closure("x", "nrow", "ncol", "names"),
     "outer": Closure("X", "Y", "FUN", DOTS, required=("X", "Y")),
+    "with": Closure("data", DOTS, required=("data",)),
     "median": Closure("x", "na.rm", DOTS, required=("x",)),
     "quantile": Closure("x", "probs", "na.rm", "names", "type", "digits", "fuzz", DOTS, required=("x",)),
     "var": Closure("x", "y", "na.rm", "use", required=("x",)),
@@ -1424,6 +1429,7 @@ BUILTINS["chol"] = chol_
 BUILTINS["chol2inv"] = chol2inv_
 BUILTINS["diag"] = diag_
 BUILTINS["outer"] = outer_
+BUILTINS["with"] = with_
 BUILTINS["%o%"] = outer_op_
 BUILTINS["median"] = median_
 BUILTINS["quantile"] = quantile_
