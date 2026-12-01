@@ -11496,7 +11496,8 @@ class _MFFVecSpace:
         return (self.F.p ** self.F.n) ** self.n
 
     def _basis(self):
-        return [self._unit(k) for k in range(self.n)]
+        # (n vectors of n entries: admitted by n^2, as the rational space's)
+        return _unit_vectors("Basis", self)
 
     def _unit(self, k):
         return _MFFVec(self.F, [self.F.K(1 if j == k else 0) for j in range(self.n)])
