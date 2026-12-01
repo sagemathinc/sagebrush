@@ -1,6 +1,12 @@
 {
  "cases": [
   {
+   "id": "order-result-type",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] \"integer\"\n"
+  },
+  {
    "id": "quoted-formals",
    "status": 0,
    "stderr": "",

@@ -1,3 +1,6 @@
+#-- order-result-type
+typeof(order(c(2L, 1L, 2L), decreasing = TRUE))
+typeof(order(integer(0)))
 #-- quoted-formals
 quote(function(`a b` = 1, `if`) `a b`)
 #-- public-round-trip

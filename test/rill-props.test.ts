@@ -176,10 +176,16 @@ test("Rill properties: sort is ordered and order supplies a permutation indexing
     const flag = descending ? "TRUE" : "FALSE";
     return `x <- ${vector(x)}; sort(x, decreasing = ${flag}); order(x, decreasing = ${flag})`;
   });
-  vectors(sources).forEach(([, [sorted], [order]], i) => {
+  const results = batch<[string, number[]][]>(sources, `
+def check(src):
+    return [(v.type, list(v.data)) for v in evaluate(src)]
+`);
+  results.forEach(([, [sortedType, sorted], [orderType, order]], i) => {
     const { x, descending } = inputs[i];
     const expected = [...x].sort((a, b) => descending ? b - a : a - b);
     const indices = order as number[];
+    assert.equal(sortedType, "integer", sources[i]);
+    assert.equal(orderType, "integer", sources[i]);
     assert.deepEqual(sorted, expected, sources[i]);
     assert.deepEqual([...indices].sort((a, b) => a - b), x.map((_, j) => j + 1), sources[i]);
     assert.deepEqual(indices.map(j => x[j - 1]), sorted, sources[i]);
