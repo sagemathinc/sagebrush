@@ -5409,6 +5409,10 @@
   "owner": "Sage multivariate polynomials (engine/mpoly)",
   "reason": "test input: a malformed frame or record declaring a count past the bytes it holds (u32::MAX, u64::MAX), refused by the decoder; refuses nothing itself"
  },
+ "engine/mpoly/src/squarefree.rs :: reverse_lead :: let (i, _) = z.exps.iter().enumerate().max_by_key(|&(_, &w)| pk.key(Order::InvLex, w)).unwrap(); #0": {
+  "class": "none",
+  "owner": "multivariate polynomials"
+ },
  "engine/mpoly/tests/f4_poll_gap.rs :: f4_host_poll_gap :: let gap = hooks::max_gap_ns(); #0": {
   "class": "none",
   "owner": "sage"
@@ -16987,6 +16991,14 @@
   "owner": "ideals/varieties",
   "row": "inv-12"
  },
+ "lib/_sage_mpoly.py :: MPolynomial.is_squarefree :: raise NotImplementedError(\"squarefree testing requires ZZ or a field\") #0": {
+  "class": "coverage",
+  "owner": "multivariate polynomials"
+ },
+ "lib/_sage_mpoly.py :: MPolynomial.squarefree_decomposition :: raise NotImplementedError(\"squarefree decomposition requires ZZ, QQ or GF(p)\") #0": {
+  "class": "coverage",
+  "owner": "multivariate polynomials"
+ },
  "lib/_sage_mpoly.py :: MPolynomialIdeal._variety_algebraic :: B = I.normal_basis(_limit=_VARIETY_MAX_POINTS) #0": {
   "class": "2+3",
   "owner": "ideals/varieties",
@@ -17071,6 +17083,10 @@
   "class": "2",
   "owner": "multivariate polynomials",
   "row": "inv-11"
+ },
+ "lib/_sage_mpoly.py :: _squarefree_engine :: if m != \"bad exponent\" and \"unknown polynomial operation\" not in m and \"too large to pack\" not in m and \"no lucky\" not in m: #0": {
+  "class": "none",
+  "owner": "multivariate polynomials"
  },
  "lib/_sage_nf.py ::  :: _QUADRATIC_FORMS_CHECK_LIMIT = 10**5 #0": {
   "class": "3",
