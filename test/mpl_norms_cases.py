@@ -152,3 +152,8 @@ show("boundary nan boundary", lambda: BoundaryNorm([0, 1, np.nan], 3)(np.array([
 show("boundary nan values", lambda: BoundaryNorm([2, 1, 0], 5, extend="both")(np.array([-1, 0, 1, 1.5, 2, 3, np.nan])))
 import matplotlib.pyplot as plt
 show("rgb imshow norm and vmin", lambda: plt.imshow([[[1., 0., 0.]]], norm=LogNorm(1, 10), vmin=1, vmax=10).get_clim())
+# set_array of values none finite through TwoSlopeNorm's own autoscaling; of no values through LogNorm
+show("set_array nonfinite twoslope center 1", nonfinite(TwoSlopeNorm(1)))
+def log_empty():
+    m = cm.ScalarMappable(norm=LogNorm()); m.set_array([]); return np.array(m.get_clim(), dtype=float)
+show("set_array empty lognorm", log_empty)

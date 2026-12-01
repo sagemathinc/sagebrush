@@ -81,14 +81,12 @@ class ScalarMappable:
             a = np.asarray(A)
             if a.dtype.kind == "f":
                 a = a[np.isfinite(a)]
-            if a.size:
+            if a.size or not np.asarray(A).size:
                 self.norm.autoscale_None(a)
-            elif np.asarray(A).size:
-                # (values, none finite: the bounds of a wholly masked array, 0, as matplotlib's; no values, none)
-                if self.norm.vmin is None:
-                    self.norm.vmin = 0.0
-                if self.norm.vmax is None:
-                    self.norm.vmax = 0.0
+            else:
+                # (values, none finite: autoscaled as from a wholly masked array, whose bounds are 0, the norm's own
+                # adjustments too (TwoSlopeNorm's), as matplotlib's)
+                self.norm.autoscale_None(np.array([0.0]))
 
     def get_array(self):
         return self._A

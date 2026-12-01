@@ -537,12 +537,21 @@ class BoundaryNorm(Normalize):
         # (numpy.digitize, NaN sorting after every number as numpy sorts it: a NaN value past every boundary, a NaN
         # boundary past every number)
         bb = self.boundaries.astype(float)
-        xv = np.asarray(xx, dtype=float)[..., None]
-        xnan, bnan = np.isnan(xv), np.isnan(bb)
-        if i >= len(b) or b[i - 1] < b[i]:
-            pos = np.sum(xnan | (~bnan & (bb <= xv)), axis=-1)
+        up = i >= len(b) or b[i - 1] < b[i]
+        xf = np.asarray(xx, dtype=float)
+        xnan = np.isnan(xf)
+        if not np.isnan(bb).any():
+            # (a binary search, side 'right', of the boundaries in increasing order; a NaN value past them all)
+            pos = np.searchsorted(bb if up else bb[::-1], np.where(xnan, 0.0, xf), side="right")
+            pos = np.where(xnan, len(b), pos)
+            if not up:
+                pos = len(b) - pos
         else:
-            pos = len(b) - np.sum(xnan | (~bnan & (bb <= xv)), axis=-1)
+            # (a NaN boundary: each value counted against each boundary, NaN past every number)
+            xv, bnan = xf[..., None], np.isnan(bb)
+            pos = np.sum(xnan[..., None] | (~bnan & (bb <= xv)), axis=-1)
+            if not up:
+                pos = len(b) - pos
         iret = pos - 1 + self._offset
         if self.Ncmap > self._n_regions:
             if self._n_regions == 1:
