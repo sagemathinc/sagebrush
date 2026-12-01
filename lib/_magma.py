@@ -3277,6 +3277,13 @@ def _is_struct(x):
                           _smat.MatrixSpace_, _MFunRat))
 
 
+def _is_ring(x):
+    """A ring Magma mode constructs: the integers, the rationals, a real field, a residue ring, a finite field,
+    a number field or its order, a polynomial ring, a rational function field."""
+    return isinstance(x, (_IntegerRing, _RationalField, RealField_, _MResRing, _MFinField, _snf.NumberField_absolute,
+                          _MOrder, _sp.PolynomialRing_, _MFFPolyRing, _MFunRat))
+
+
 def _struct_cat(x):
     """A structure's category: structures of one category go in one
     sequence, and compare by their defining data."""
@@ -6683,9 +6690,7 @@ def PolynomialRing(R, n=1, order=None):
     Over the integers and the rationals it is the session's one ring
     (_ZQ_RINGS); over a finite field, the field's."""
     # (one variable only: PolynomialRing(Q, 3) is not a univariate ring)
-    ring = R is _ZZ or R is _QQ or isinstance(R, (_MFinField, _MResRing, _snf.NumberField_absolute, _sp.PolynomialRing_,
-                                                  _MFFPolyRing, _MFunRat))
-    if order is not None and (not isinstance(order, str) or isinstance(order, _Cat) or not ring or
+    if order is not None and (not isinstance(order, str) or isinstance(order, _Cat) or not _is_ring(R) or
                               isinstance(n, bool) or not isinstance(n, int)):
         # (an order that isn't a string, a base that isn't a ring, or a rank that isn't an integer: Magma's;
         # another ring, Integers(8), a number field, is refused in words below)
