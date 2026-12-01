@@ -15,7 +15,7 @@ import re
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, RList, RVector, cplx_na, cplx_of, cplx_parts
+from .values import MISSING, NULL, Lang, RList, RVector, cplx_na, cplx_of, cplx_parts, sym
 
 INT_MAX = 2147483647
 TYPES = ("logical", "integer", "double", "complex", "character")
@@ -67,6 +67,9 @@ def names_(sess, call, args):
 
 def index(sess, call, args):
     """x[i], read-only (`[<-` is A1.5's)."""
+    from .frames import index_df, is_df
+    if is_df(args[0][1]):
+        return index_df(args[0][1], args, call)
     if len(args) > 2:
         if isinstance(args[0][1], RVector) and "dim" in (args[0][1].attrs or {}):
             raise NotSupported("indexing a matrix by row and column")
@@ -159,6 +162,13 @@ def dollar(sess, call, args):
     if isinstance(x, RVector):
         raise RError("$ operator is invalid for atomic vectors", call)
     if isinstance(x, RList):
+        from .frames import dollar_df, is_df
+        if is_df(x):
+            f = call.args[1][1]
+            name = getattr(f, "name", None) or (f.data[0] if isinstance(f, RVector) and f.type == "character" and len(f.data) == 1 else None)
+            if name is None:
+                raise NotSupported("$ with this name")
+            return dollar_df(x, name)
         from .lists import dollar_list
         return dollar_list(x, call)
     raise NotSupported("$ on this kind of value")
@@ -366,7 +376,12 @@ def _coercion(to):
             # (a factor's labels to character and logical, its codes to numbers: R 4.5.3)
             if to == "complex":
                 raise NotSupported("as.complex() of a factor")
-            v = RVector("character", labels_of(v)) if to in ("character", "logical") else RVector("integer", v.data)
+            try:
+                v = RVector("character", labels_of(v)) if to in ("character", "logical") else RVector("integer", v.data)
+            except RError as err:
+                # (a malformed factor: R names the call's own argument, as.character.factor(<it>))
+                err.call = Lang(sym("as.%s.factor" % to), call.args)
+                raise
         with mem.reserve(len(v.data), to):
             data = list(v.data) if v.type == to else _to(v, to, call, sess)
             return RVector(to, data)
