@@ -34,6 +34,11 @@ DF_FACTOR_LEVELS = 7
 SUMMARY_DIGITS = 4
 ZAP_DIGITS = 8
 EPS = 2.220446049250313e-16
+# the most entries a vector's summary has (six statistics and the NA count), and the bounds a data frame's summary
+# reserves before it formats anything: a cell's value (a number written with 4 significant digits, or a count) is
+# at most VALUE_WIDTH characters
+MOST = 7
+VALUE_WIDTH = 24
 
 
 def _factors():
@@ -87,14 +92,14 @@ def _number_summary(v):
     n = len(v.data)
     if n == 0:
         raise NotSupported("summary() of an empty number vector")
-    with mem.reserve(n, "double"):
-        vals = sorted(float(e) for e in v.data if e is not None and e == e)
-        nas = n - len(vals)
-        if vals:
-            out = [_quantile(vals, 0), _quantile(vals, 0.25), _quantile(vals, 0.5), _mean(vals),
-                   _quantile(vals, 0.75), _quantile(vals, 1)]
-        else:
-            out = [None, None, None, math.nan, None, None]
+    # (inside the caller's reservation, which holds this sorted copy)
+    vals = sorted(float(e) for e in v.data if e is not None and e == e)
+    nas = n - len(vals)
+    if vals:
+        out = [_quantile(vals, 0), _quantile(vals, 0.25), _quantile(vals, 0.5), _mean(vals),
+               _quantile(vals, 0.75), _quantile(vals, 1)]
+    else:
+        out = [None, None, None, math.nan, None, None]
     names = list(QUANTILE_NAMES)
     if nas:
         out.append(float(nas))
@@ -166,24 +171,32 @@ def summary_(sess, call, args):
     x = args[0][1]
     fa, fr = _factors(), _frames()
     if x is NULL:
-        return _classed(["0", "NULL", "NULL"], ["Length", "Class", "Mode"], "character")
+        with mem.reserve(3, "character", (3, "character"), (2, "character")):
+            return _classed(["0", "NULL", "NULL"], ["Length", "Class", "Mode"], "character")
     if fr.is_df(x):
         return _df_summary(x, fmt.Options(sess.options["digits"], sess.options["scipen"], sess.options["width"]))
     if fa.is_factor(x):
-        counts, names = _factor_counts(x, FACTOR_LEVELS)
-        with mem.reserve(len(counts), "integer", (len(counts), "character")):
+        k = len(fa.levels_of(x)) + 1
+        # (a count and a name per level, and the NA count: reserved before the counting)
+        with mem.reserve(k, "integer", (k, "character")):
+            counts, names = _factor_counts(x, FACTOR_LEVELS)
             return RVector("integer", counts, {"names": RVector("character", names)} if counts else None)
     if not isinstance(x, RVector):
         raise NotSupported("summary() of this kind of value")
     _only_names(x)
     if x.type in ("double", "integer"):
-        data, names = _number_summary(x)
-        return _classed(data, names, "double")
+        # (the sorted copy, and the result: its values, names and class)
+        with mem.reserve(len(x.data), "double", (MOST, "double"), (MOST, "character"), (2, "character")):
+            data, names = _number_summary(x)
+            return _classed(data, names, "double")
     if x.type == "logical":
-        data, names = _logical_summary(x)
-        return _classed(data, names, "character")
+        with mem.reserve(4, "character", (4, "character"), (2, "character")):
+            data, names = _logical_summary(x)
+            return _classed(data, names, "character")
     if x.type == "character":
-        return _classed([str(len(x.data)), "character", "character"], ["Length", "Class", "Mode"], "character")
+        with mem.reserve(3, "character", (3, "character"), (2, "character")):
+            return _classed([str(len(x.data)), "character", "character"], ["Length", "Class", "Mode"],
+                            "character")
     raise NotSupported("summary() of a %s vector" % x.type)
 
 
@@ -221,6 +234,29 @@ def _column(col, opts):
     raise NotSupported("summary() of a data frame with a %s column" % col.type)
 
 
+def _df_bound(df, names):
+    """Bounds for a data frame's summary, in running scalars, before anything is formatted: the most cells a column
+    has, the characters of every cell and header, and the largest number column (its sorted copy)."""
+    fa = _factors()
+    rows, chars, sorted_copy = 0, 0, 0
+    for nm, col in zip(names, df.data):
+        if fa.is_factor(col):
+            lev = fa.levels_of(col)
+            r = min(len(lev), DF_FACTOR_LEVELS) + 1
+            label = max([4] + [fmt.width(l) for l in lev[:DF_FACTOR_LEVELS]])
+        elif isinstance(col, RVector) and col.type in ("double", "integer"):
+            r, label = MOST, 7
+            sorted_copy = max(sorted_copy, len(col.data))
+        elif isinstance(col, RVector) and col.type == "logical":
+            r, label = 4, 5
+        else:
+            r, label = 3, 6
+        cell = label + 1 + VALUE_WIDTH + 2
+        rows = max(rows, r)
+        chars += r * cell + 2 * cell + fmt.width("" if nm is None else nm)
+    return rows, chars, sorted_copy
+
+
 def _df_summary(df, opts):
     _check_digits(opts)
     if not df.data:
@@ -230,14 +266,19 @@ def _df_summary(df, opts):
             "dimnames": RList([RVector("character", []), RVector("character", [])]),
             "class": RVector("character", ["table"])})
     names = df.attrs["names"].data
-    columns, headers = [], []
-    for nm, col in zip(names, df.data):
-        cells, lw = _column(col, opts)
-        columns.append(cells)
-        nm = "" if nm is None else nm
-        headers.append(" " * max(0, math.floor(lw - fmt.width(nm) / 2)) + nm)
-    rows = max(len(c) for c in columns)
-    with mem.reserve(rows * len(columns), "character", extra_bytes=2 * sum(len(s) for c in columns for s in c)):
+    rows, chars, sorted_copy = _df_bound(df, names)
+    k = len(df.data)
+    # (the cells, the row and column names, the class and the dim, with their characters; and one number
+    # column's sorted copy at a time: all bounded before any cell is formatted)
+    with mem.reserve(rows * k, "character", (rows + k + 1, "character"), (2, "integer"),
+                     (sorted_copy, "double"), extra_bytes=2 * chars):
+        columns, headers = [], []
+        for nm, col in zip(names, df.data):
+            cells, lw = _column(col, opts)
+            columns.append(cells)
+            nm = "" if nm is None else nm
+            headers.append(" " * max(0, math.floor(lw - fmt.width(nm) / 2)) + nm)
+        rows = max(len(c) for c in columns)
         data = []
         for c in columns:
             data.extend(c + [None] * (rows - len(c)))

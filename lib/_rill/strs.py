@@ -19,6 +19,12 @@ TYPE = {"integer": "int", "double": "num", "character": "chr", "logical": "logi"
 SHOWN = {"integer": 10, "double": 10, "logical": 6}
 CHR_BUDGET = 64
 LEVEL_BUDGET = 14
+# bounds the reservation uses before any line is built: a number, integer or logical shown is at most VALUE_WIDTH
+# characters, a line's words around its values (type, extent, "Named", the names attribute's lead) at most
+# LINE_WORDS, and an escaped character at most ESCAPED (\U0010ffff)
+VALUE_WIDTH = 24
+LINE_WORDS = 64
+ESCAPED = 10
 
 
 def _factors():
@@ -158,11 +164,82 @@ def _push_children(stack, lst, depth, in_df):
         stack.append((e, tag if nested else tag + " ", depth, in_df, False))
 
 
+def _string_bound(v):
+    """The characters a character vector's shown values take at most: the budget, and the first value, which is
+    always shown whatever its width."""
+    first = v.data[0] if v.data else None
+    return CHR_BUDGET + (2 + ESCAPED * len(first) if first is not None else 2) + 4
+
+
+def _vector_bound(v):
+    """A vector's line and its names line, at most (lines, characters)."""
+    if v.type == "character":
+        chars = LINE_WORDS + _string_bound(v)
+    else:
+        chars = LINE_WORDS + SHOWN.get(v.type, 0) * (VALUE_WIDTH + 1)
+    names = v.attrs.get("names") if v.attrs else None
+    if names is not None:
+        return 2, chars + LINE_WORDS + _string_bound(names)
+    return 1, chars
+
+
+def _factor_bound(f):
+    """A factor's line at most: the levels shown (while the ones before total under the budget, so at most the
+    budget and the last one shown) and its first 10 codes."""
+    lev = _factors().levels_of(f)
+    chars, used = LINE_WORDS, 0
+    for l in lev:
+        if chars > LINE_WORDS and used >= LEVEL_BUDGET:
+            break
+        chars += 3 + ESCAPED * len(l)
+        used += fmt.width(l) + 3
+    return chars + 10 * (VALUE_WIDTH + 1)
+
+
+def str_need(x):
+    """str(x)'s lines and characters at most, in running scalars, walking x as str_lines does but holding only a
+    (list, next element) pair per level of nesting."""
+    fa, fr = _factors(), _frames()
+    lines, chars = 0, 0
+    # (each entry: a value, or a (list, next element) pair, with its depth)
+    walk = [(x, 0)]
+    while walk:
+        v, depth = walk.pop()
+        if isinstance(v, tuple):
+            lst, k = v
+            if k >= len(lst.data):
+                continue
+            walk.append(((lst, k + 1), depth))
+            names = lst.attrs.get("names").data if lst.attrs and lst.attrs.get("names") is not None else None
+            tag = 3 * depth + 4 + (fmt.width(names[k]) if names and names[k] is not None else 0)
+            chars += tag
+            walk.append((lst.data[k], depth))
+            continue
+        if v is NULL:
+            lines, chars = lines + 1, chars + 8
+        elif fr.is_df(v) or isinstance(v, RList):
+            lines, chars = lines + 1, chars + LINE_WORDS
+            names = v.attrs.get("names").data if v.attrs and v.attrs.get("names") is not None else None
+            # (the tags are padded to the widest name at this level)
+            chars += len(v.data) * max((fmt.width(nm) for nm in names if nm is not None), default=0) if names else 0
+            walk.append(((v, 0), depth + 1))
+        elif fa.is_factor(v):
+            lines, chars = lines + 1, chars + _factor_bound(v)
+        elif isinstance(v, RVector):
+            n, c = _vector_bound(v)
+            lines, chars = lines + n, chars + c
+        else:
+            lines, chars = lines + 1, chars + LINE_WORDS
+    return lines, chars
+
+
 def str_(sess, call, args):
     """str(object): its lines, then invisible NULL."""
     x = args[0][1]
-    lines = str_lines(x)
-    with mem.reserve(0, "character", extra_bytes=sum(len(s) for s in lines) * 2):
+    lines_most, chars_most = str_need(x)
+    # (every line, bounded before any is built)
+    with mem.reserve(lines_most, "character", extra_bytes=2 * chars_most):
+        lines = str_lines(x)
         for s in lines:
             sess.write_out(s + "\n")
     sess.visible = False
