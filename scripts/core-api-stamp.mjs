@@ -7,8 +7,12 @@
 // never claim the same one.
 //
 //   node scripts/core-api-stamp.mjs --from DIR    (in the job, with the stamping App's token in GH_TOKEN)
-//   node scripts/core-api-stamp.mjs --pr-check    on a pull request other than the stamp's (its merge commit checked
-//                                                 out): core-api-surface.json and CORE_API_LEVEL are the base's
+//   node scripts/core-api-stamp.mjs --pr-check    on every pull request and queue group (its merge commit checked
+//                                                 out): core-api-surface.json and CORE_API_LEVEL are the base's, or
+//                                                 the change is exactly a stamp's (the two files, the one level line,
+//                                                 the base's level + 1), whatever its branch; the checks job then
+//                                                 recomputes such a surface on its own build (core-api-surface.mjs
+//                                                 --verify-stamp), so nothing rests on who pushed core-api/auto
 //
 // DIR holds the two files as the core-api-surface job's --stamp wrote them, on this commit, from a build of the CLI:
 // that job builds and runs this tree's code with the workflow's read-only token; this one runs nothing of the build,
@@ -44,9 +48,9 @@ export const fromDir = (root, dir) => () => {
   return `the stamp from ${dir}`;
 };
 
-// A pull request's merge commit (HEAD) against its base (HEAD^1): the problems, if it records a level itself.
+// A pull request's merge commit (HEAD) against its base (HEAD^1): the problems, if it records the Core API other than
+// exactly as a stamp does.
 export function prProblems(git) {
-  const out = [];
   const blob = (rev, f) => {
     try {
       return git(["rev-parse", `${rev}:${f}`]);
@@ -54,9 +58,16 @@ export function prProblems(git) {
       return null;
     }
   };
-  if (blob("HEAD^1", "core-api-surface.json") !== blob("HEAD", "core-api-surface.json")) out.push("core-api-surface.json changed: pull requests don't record the Core API (master's core-api-stamp job records it after the merge; a removal or an incompatible change is a core-api-changes.json entry)");
   const level = (rev) => /^export const CORE_API_LEVEL = (\d+);$/m.exec(git(["show", `${rev}:src/pkgset.ts`]))?.[1] ?? null;
-  if (level("HEAD^1") !== level("HEAD")) out.push(`CORE_API_LEVEL changed (${level("HEAD^1")} -> ${level("HEAD")}): master's core-api-stamp job sets it`);
+  const surface = blob("HEAD^1", "core-api-surface.json") !== blob("HEAD", "core-api-surface.json");
+  const lb = level("HEAD^1"), lh = level("HEAD");
+  if (!surface && lb === lh) return [];
+  const out = [];
+  const files = git(["diff", "--name-only", "HEAD^1", "HEAD"]);
+  if (files !== FILES.join("\n")) out.push(`core-api-surface.json or CORE_API_LEVEL changed with other files (${files.split("\n").join(", ")}): pull requests don't record the Core API; master's core-api-stamp job does after the merge (a removal or an incompatible change is a core-api-changes.json entry)`);
+  const pkg = git(["diff", "-U0", "HEAD^1", "HEAD", "--", "src/pkgset.ts"]).split("\n").filter((l) => /^[-+](?![-+])/.test(l));
+  if (pkg.length !== 2 || !pkg.every((l) => /^[-+]export const CORE_API_LEVEL = \d+;$/.test(l))) out.push(`src/pkgset.ts changes more than its CORE_API_LEVEL line: ${pkg.join(" | ")}`);
+  if (!surface || lb === null || lh === null || Number(lh) !== Number(lb) + 1) out.push(`not a stamp: the surface ${surface ? "changed" : "is unchanged"}, CORE_API_LEVEL ${lb} -> ${lh} (a stamp records the surface at the base's level + 1)`);
   return out;
 }
 
@@ -146,7 +157,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       console.error(problems.join("\n"));
       process.exit(1);
     }
-    console.log("core-api-surface.json and CORE_API_LEVEL: the base's (master's core-api-stamp job records this pull request's additions after it merges)");
+    console.log("core-api-surface.json and CORE_API_LEVEL: the base's, or exactly a stamp's (the checks job recomputes its surface)");
     process.exit(0);
   }
   if (flag !== "--from" || !dir || process.argv.length !== 4) {

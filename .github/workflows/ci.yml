@@ -101,10 +101,10 @@ jobs:
       - name: a pull request carries no engine pin (scripts/wasm-pins.mjs --pr-check)
         if: github.event_name == 'pull_request'
         run: node scripts/wasm-pins.mjs --pr-check
-      # (and none records a Core API level: master's core-api-stamp job does, after the merge; its own pull request,
-      # from core-api/auto in this repository, is the one that may)
-      - name: a pull request records no Core API level (scripts/core-api-stamp.mjs --pr-check)
-        if: github.event_name == 'pull_request' && !(github.head_ref == 'core-api/auto' && github.event.pull_request.head.repo.full_name == github.repository)
+      # (and none records a Core API level other than exactly as master's core-api-stamp job does, whatever its branch:
+      # the checks job recomputes such a surface on its own build, core-api-surface.mjs --verify-stamp)
+      - name: a pull request records the Core API only as a stamp does (scripts/core-api-stamp.mjs --pr-check)
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
         run: node scripts/core-api-stamp.mjs --pr-check
       - name: public text adds no reviewer handles or local paths
         run: node scripts/test-public-text.mjs && node scripts/public-text.mjs
@@ -334,7 +334,10 @@ jobs:
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 15
     steps:
+      # (depth 2: the merge commit's base, for core-api-surface.mjs --verify-stamp)
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 2
       - name: detect CI CPU quota
         run: scripts/ci-cpus.sh
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # branch stable
@@ -381,6 +384,7 @@ jobs:
           node scripts/packages.mjs --check
           node scripts/web-tests.mjs run checks.5
           node scripts/core-api-surface.mjs --check
+          node scripts/core-api-surface.mjs --verify-stamp
           node dist/src/cli.js engine/py/test_matrix_checks.py
           node dist/src/cli.js engine/py/test_sage_colors.py
           node scripts/size-budget.mjs --check

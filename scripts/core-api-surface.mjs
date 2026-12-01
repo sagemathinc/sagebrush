@@ -15,6 +15,11 @@
 //                                                that the base's surface lacks (baseErrors)
 //   node scripts/core-api-surface.mjs --update   record additions at level + 1 (core-api-surface.json only)
 //   node scripts/core-api-surface.mjs --stamp    --update, and CORE_API_LEVEL in src/pkgset.ts set to the new level
+//   node scripts/core-api-surface.mjs --verify-stamp   when this commit's core-api-surface.json differs from its first
+//                                                parent's (a stamp pull request, its merge commit checked out): it is
+//                                                exactly what --stamp makes from the parent's on this build, at the
+//                                                parent's level + 1 (CI recomputes the stamp rather than trusting the
+//                                                job that made it, as wasm-pins' "current" check does)
 //
 // Public modules: the library's and bundled packages' modules with no part
 // starting with "_", and public builtin modules; their non-underscore names;
@@ -487,11 +492,41 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   // guard never passes silently, and a ref like an option never reaches git.)
   const args = process.argv.slice(3);
   let ref;
-  if (mode !== "--check" && mode !== "--update" && mode !== "--stamp") usage();
+  if (mode !== "--check" && mode !== "--update" && mode !== "--stamp" && mode !== "--verify-stamp") usage();
   if (mode === "--check" && args.length === 1 && args[0].startsWith("--base=")) ref = args[0].slice("--base=".length);
   else if (mode === "--check" && args.length === 2 && args[0] === "--base") ref = args[1];
   else if (args.length) usage();
   if (ref !== undefined && (!ref || ref.startsWith("-"))) usage();
+  if (mode === "--verify-stamp") {
+    if (args.length) usage();
+    const show = (rev) => execFileSync("git", ["show", `${rev}:core-api-surface.json`], { cwd: root, encoding: "utf8", maxBuffer: 2 * LIMITS.bytes, stdio: ["ignore", "pipe", "pipe"] });
+    const now = readFileSync(FILE, "utf8");
+    let parent;
+    try {
+      parent = show("HEAD^1");
+    } catch (e) {
+      console.error(`--verify-stamp: the first parent's core-api-surface.json can't be read (${String(e.stderr || e.message).trim().split("\n")[0]}): the checkout needs depth 2`);
+      process.exit(1);
+    }
+    if (parent === now) {
+      console.log("core-api-surface.json: unchanged from the first parent (no stamp to verify)");
+      process.exit(0);
+    }
+    const base = JSON.parse(parent);
+    const gen = process.env.CORE_API_GENERATED ? JSON.parse(readFileSync(process.env.CORE_API_GENERATED, "utf8")) : generate();
+    const changes = existsSync(CHANGES) ? readChanges(readFileSync(CHANGES, "utf8")) : [];
+    const { api, problems, added } = merge(base, gen, base.level + 1, changes);
+    const errs = [...problems];
+    if (!added) errs.push("the parent's surface already records this build's: a stamp adds nothing");
+    else if (serialize(api) !== now) errs.push(`core-api-surface.json isn't the stamp this build makes from the parent's (level ${base.level + 1}): recompute it with --stamp`);
+    if (pkgsetConstants().level !== base.level + 1) errs.push(`CORE_API_LEVEL is ${pkgsetConstants().level}, the stamp's level is ${base.level + 1}`);
+    if (errs.length) {
+      console.error("the Core API stamp check failed:\n  " + errs.join("\n  "));
+      process.exit(1);
+    }
+    console.log(`core-api-surface.json: exactly the stamp of this build at level ${base.level + 1}`);
+    process.exit(0);
+  }
   const recorded = existsSync(FILE) ? JSON.parse(readFileSync(FILE, "utf8")) : null;
   const consts = pkgsetConstants();
   const gen = process.env.CORE_API_GENERATED ? JSON.parse(readFileSync(process.env.CORE_API_GENERATED, "utf8")) : generate();

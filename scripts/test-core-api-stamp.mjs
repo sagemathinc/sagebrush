@@ -119,10 +119,32 @@ try {
     writeFileSync(join(repo, "other.txt"), "z\n");
     git(["commit", "-q", "-am", "an ordinary change"]);
     ok(prProblems(git).length === 0, "--pr-check: an ordinary change passes");
+    // (exactly a stamp's change, from any branch: passes here; the checks job recomputes the surface)
+    git(["checkout", "-q", "-b", "stamp", sha]);
     level8();
-    git(["commit", "-q", "-am", "records a level"]);
-    const p = prProblems(git);
-    ok(p.length === 2 && /core-api-surface\.json changed/.test(p[0]) && /CORE_API_LEVEL changed \(7 -> 8\)/.test(p[1]), "--pr-check: a recorded surface and level both fail");
+    git(["commit", "-q", "-am", "a stamp"]);
+    ok(prProblems(git).length === 0, "--pr-check: exactly a stamp (two files, the level line, level + 1) passes");
+    // (a third file with it)
+    writeFileSync(join(repo, "other.txt"), "w\n");
+    git(["commit", "-q", "-am", "and more"]);
+    git(["reset", "-q", "--soft", "HEAD~2"]);
+    git(["commit", "-q", "-m", "a stamp and a third file"]);
+    ok(prProblems(git).some((x) => /with other files/.test(x)), "--pr-check: a stamp with a third file fails");
+    // (a level jump of 2)
+    git(["checkout", "-q", "-f", "-B", "jump", sha]);
+    writeFileSync(join(repo, "core-api-surface.json"), '{"level":9}\n');
+    writeFileSync(join(repo, "src", "pkgset.ts"), "export const CORE_API = 1;\nexport const CORE_API_LEVEL = 9;\n");
+    git(["commit", "-q", "-am", "jumps"]);
+    ok(prProblems(git).some((x) => /not a stamp/.test(x)), "--pr-check: a level jump of 2 fails");
+    // (the level alone, or the surface alone)
+    git(["checkout", "-q", "-f", "-B", "lvl", sha]);
+    writeFileSync(join(repo, "src", "pkgset.ts"), "export const CORE_API = 1;\nexport const CORE_API_LEVEL = 8;\n");
+    git(["commit", "-q", "-am", "level only"]);
+    ok(prProblems(git).length > 0, "--pr-check: the level without the surface fails");
+    git(["checkout", "-q", "-f", "-B", "srf", sha]);
+    writeFileSync(join(repo, "core-api-surface.json"), '{"level":8}\n');
+    git(["commit", "-q", "-am", "surface only"]);
+    ok(prProblems(git).length > 0, "--pr-check: the surface without the level fails");
     git(["checkout", "-q", "-f", "master"]);
     reset();
   }
