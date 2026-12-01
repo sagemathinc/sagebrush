@@ -101,6 +101,16 @@
    "reason": "R parses 2.374371854141803e175 to a neighbouring double; Rill rounds it correctly (documented deviation, design/rill.md section 14)",
    "sha256": "b56cd55a44f29dbafa614ec1295b7a1d14b7fd2d750051704429d782d80ba2b3"
   },
+  "rill-tests/arith/test_4.R#cx-div-subnormal-refused": {
+   "class": "not-implemented",
+   "reason": "complex division with a subnormal part, whose rounding R doesn't document and the black-box fit doesn't reach yet (A1.6)",
+   "sha256": "1a42f653b512d6a6396868032b295da9bf35e0b5c956b5947718159eafb994b0"
+  },
+  "rill-tests/arith/test_4.R#cx-pow-libm-17-digits": {
+   "class": "libm-rounding",
+   "reason": "complex power's last bit at 17 digits: R uses glibc's libm, Rill the runtime's; each part 1 ulp from R's, the same at 7 digits",
+   "sha256": "ee51ca06041a2677b7f1a02d1383b7b58cf2deffedc2243f5a74f0490bbc124c"
+  },
   "rill-tests/core/test_1.R#colon-chr-bad": {
    "class": "not-implemented",
    "reason": "several warnings in one statement, after an error (A1.4)",
@@ -231,6 +241,76 @@
    "reason": "the F distribution (pf, qf), a later distributions PR (A3)",
    "sha256": "59d44d82d41475d48fe36ba5fe796ad80fdc42b8971578472099610c9b65fa89"
   },
+  "rill-tests/distributions/test_3.R#dist3-19": {
+   "class": "not-implemented",
+   "reason": "several warnings in one statement (A1.4)",
+   "sha256": "ec44a94d9ee911cb1ce57aa22e87fec625bffdc71388d8e792c34e503f0f8d83"
+  },
+  "rill-tests/distributions/test_3.R#dist3-20": {
+   "class": "not-implemented",
+   "reason": "several warnings in one statement (A1.4)",
+   "sha256": "82afb3b77a7fd10e2a58841e900fe5d7c544d1bc723a4ec7b0c5f7135aec7af8"
+  },
+  "rill-tests/distributions/test_3.R#dist3-27": {
+   "class": "not-implemented",
+   "reason": "several warnings in one statement (A1.4)",
+   "sha256": "ec44a94d9ee911cb1ce57aa22e87fec625bffdc71388d8e792c34e503f0f8d83"
+  },
+  "rill-tests/distributions/test_3.R#dist3-33": {
+   "class": "not-implemented",
+   "reason": "qbinom() of a log probability below log(2^-1022), where R's own binomial tails can underflow with warnings (A3)",
+   "sha256": "d32c656d93e4c594382dd67d072a8b907369617f873f1e404add59dffcd61b2a"
+  },
+  "rill-tests/distributions/test_3.R#dist3-4": {
+   "class": "not-implemented",
+   "reason": "several warnings in one statement (A1.4)",
+   "sha256": "44e96f14112c3e116f53a88dcbb4fba4bd29a3b699cc6e14681f1698cf768c36"
+  },
+  "rill-tests/distributions/test_3.R#dist3-42": {
+   "class": "not-implemented",
+   "reason": "dpois's last bits at 15 digits: Loader's published method, within about 1e-15 of R's own refinement, which its documentation doesn't give (A3)",
+   "sha256": "2d43e4a8b2fcb83a8aa1af9aee2b09ce844ad0467963e7549afba12fff522554"
+  },
+  "rill-tests/distributions/test_3.R#dist3-54": {
+   "class": "not-implemented",
+   "reason": "a binomial or Poisson tail of more than 200,000 terms (a size or lambda with a standard deviation past about 2e4) needs the incomplete beta or gamma function (A3)",
+   "sha256": "33345d77c574ac942b5615ce4661050d963d3218ed6f5e73de9cde536d6b9dfc"
+  },
+  "rill-tests/distributions/test_3.R#dist3-61": {
+   "class": "not-implemented",
+   "reason": "qbinom() of a log probability below log(2^-1022), where R's own binomial tails can underflow with warnings (A3)",
+   "sha256": "d32c656d93e4c594382dd67d072a8b907369617f873f1e404add59dffcd61b2a"
+  },
+  "rill-tests/distributions/test_3.R#dist3-68": {
+   "class": "r-inexact",
+   "reason": "R's pbinom(902335, 1e6, .9) is 0x1.fffffffffffe6p-1, 1 ulp below exact ...fe7 (Rill's), R's quantile one step up",
+   "sha256": "89665abb92518d7b29e6a17b646b1a1f540ae1dbdeabc8d648a1d51ae0e4df12"
+  },
+  "rill-tests/distributions/test_3.R#dist3-69": {
+   "class": "r-inexact",
+   "reason": "R's upper pbinom(496031, 1e6, .5) is 0x1.ffffffffffff6p-1, 1 ulp below exact ...ff7 (Rill's, equal to p), R stops two steps lower",
+   "sha256": "f3f2214ed74bf6f519b9ef0a9f5d23542eb59c6d151d4494c1f047bf32f88652"
+  },
+  "rill-tests/distributions/test_3.R#dist3-70": {
+   "class": "r-inexact",
+   "reason": "R's upper ppois(0, 1e-300) is 0x1.56e1fc2f8f3e8p-997, 143 ulps above exact ...359 (Rill's), R's quantile one step up",
+   "sha256": "adc7e5362a3c2e1860ad51688ddea96f5b21aeeea50d9833e43b01ac5a27094c"
+  },
+  "rill-tests/distributions/test_3.R#dist3-71": {
+   "class": "r-inexact",
+   "reason": "R's upper pbinom(0, 2, 1e-15) is 0x1.203af9ee75622p-49, 15 ulps above exact ...613 (Rill's within 1 ulp), R's quantile one step up",
+   "sha256": "adc7e5362a3c2e1860ad51688ddea96f5b21aeeea50d9833e43b01ac5a27094c"
+  },
+  "rill-tests/distributions/test_3.R#dist3-72": {
+   "class": "r-inexact",
+   "reason": "R's log ppois(0, 1e-300) is -0x1.56e1fc2f8f3e8p-997, 143 ulps below exact ...359 (Rill's), R's quantile one step up",
+   "sha256": "adc7e5362a3c2e1860ad51688ddea96f5b21aeeea50d9833e43b01ac5a27094c"
+  },
+  "rill-tests/distributions/test_3.R#dist3-73": {
+   "class": "not-implemented",
+   "reason": "a binomial quantile past 2^53, where counts have no integer neighbours and R's own search lands on 9999999999999998 (A3)",
+   "sha256": "25f2a85c26a5811a7dca4f7dd441d4c40d22cf7e6cdb74f963fbc7fd8faec510"
+  },
   "rill-tests/fac/test_1.R#fac-12": {
    "class": "not-implemented",
    "reason": "replacement assignment levels(f)[2] <- (A3: replacement forms)",
@@ -311,6 +391,21 @@
    "reason": "NA as a level of its own (an exclude = without NA keeps it, sorted last): Rill refuses until factors model an NA level (A3)",
    "sha256": "7aeb74e9d4ad1732ed42f40a2549fff7ea2903f01e47565b8d9babe68017096b"
   },
+  "rill-tests/inspect/test_3.R#str-extra-not-evaluated": {
+   "class": "not-implemented",
+   "reason": "arguments a builtin never uses are evaluated before it runs, then refused: lazy arguments, with closures (A1.3)",
+   "sha256": "bc4e268c5de5f7902670f06ec382a3aa6b9d37d19169d88ccf09200f4a283d36"
+  },
+  "rill-tests/inspect/test_3.R#str-object-empty": {
+   "class": "not-implemented",
+   "reason": "an explicitly empty argument (object = ) reaching a builtin's missing-argument error: empty arguments, with argument matching (A1.3)",
+   "sha256": "d5fefe7383b12f992d41635ac2d6d4a433d4ded2e84e0e1eb852fb76b5a4544a"
+  },
+  "rill-tests/inspect/test_3.R#str-object-twice": {
+   "class": "not-implemented",
+   "reason": "a formal matched by several arguments: R names the generic str(), not the method (A1.3: S3 dispatch)",
+   "sha256": "23fe1bcfed3fe6ecfd14156369657ff605ec716f712c2748dae0d18d48116a12"
+  },
   "rill-tests/list/test_1.R#list-4": {
    "class": "not-implemented",
    "reason": "str() and list replacement ($<-), later A3 PRs",
@@ -330,6 +425,16 @@
    "class": "not-implemented",
    "reason": "solve, det and chol of a matrix with NA, NaN or Inf are refused, not guessed from a LAPACK's NaN pivots (A1.6)",
    "sha256": "7d10d490939720a44e221af7ea1501d34e428d158fd0d904946f67e35a31940c"
+  },
+  "rill-tests/mat/test_4.R#outer-function-value-refused": {
+   "class": "not-implemented",
+   "reason": "a function as a value (outer's FUN = paste), which comes with closures (A1.3)",
+   "sha256": "1796aa4547d0e4061831d201cb543368199f5c2c719ab84b8fcbcceb0e734c77"
+  },
+  "rill-tests/mat/test_4.R#outer-matrix-refused": {
+   "class": "not-implemented",
+   "reason": "outer() of a matrix, whose result is an array of three or more dimensions, which Rill doesn't hold or print yet (A3)",
+   "sha256": "43ce9c9339278a673052c72ea808a0afc094dd0ea4e8eeb807c9c3d89104fe90"
   },
   "rill-tests/parse/test_1.R#arg-empty-name": {
    "class": "not-implemented",
@@ -620,96 +725,6 @@
    "class": "not-implemented",
    "reason": "strings outside printable ASCII (accents) are ordered by collation rules Rill doesn't model yet, so they are refused (A1.6)",
    "sha256": "4b7a0a74cb3c23a7e6e681acee38f9867b9b3cf7741711702cd6dd175f2013fb"
-  },
-  "rill-tests/arith/test_4.R#cx-div-subnormal-refused": {
-   "class": "not-implemented",
-   "reason": "complex division with a subnormal part, whose rounding R doesn't document and the black-box fit doesn't reach yet (A1.6)",
-   "sha256": "1a42f653b512d6a6396868032b295da9bf35e0b5c956b5947718159eafb994b0"
-  },
-  "rill-tests/arith/test_4.R#cx-pow-libm-17-digits": {
-   "class": "libm-rounding",
-   "reason": "complex power's last bit at 17 digits: R uses glibc's libm, Rill the runtime's; each part 1 ulp from R's, the same at 7 digits",
-   "sha256": "ee51ca06041a2677b7f1a02d1383b7b58cf2deffedc2243f5a74f0490bbc124c"
-  },
-  "rill-tests/distributions/test_3.R#dist3-19": {
-   "class": "not-implemented",
-   "reason": "several warnings in one statement (A1.4)",
-   "sha256": "ec44a94d9ee911cb1ce57aa22e87fec625bffdc71388d8e792c34e503f0f8d83"
-  },
-  "rill-tests/distributions/test_3.R#dist3-20": {
-   "class": "not-implemented",
-   "reason": "several warnings in one statement (A1.4)",
-   "sha256": "82afb3b77a7fd10e2a58841e900fe5d7c544d1bc723a4ec7b0c5f7135aec7af8"
-  },
-  "rill-tests/distributions/test_3.R#dist3-27": {
-   "class": "not-implemented",
-   "reason": "several warnings in one statement (A1.4)",
-   "sha256": "ec44a94d9ee911cb1ce57aa22e87fec625bffdc71388d8e792c34e503f0f8d83"
-  },
-  "rill-tests/distributions/test_3.R#dist3-33": {
-   "class": "not-implemented",
-   "reason": "qbinom() of a log probability below log(2^-1022), where R's own binomial tails can underflow with warnings (A3)",
-   "sha256": "d32c656d93e4c594382dd67d072a8b907369617f873f1e404add59dffcd61b2a"
-  },
-  "rill-tests/distributions/test_3.R#dist3-4": {
-   "class": "not-implemented",
-   "reason": "several warnings in one statement (A1.4)",
-   "sha256": "44e96f14112c3e116f53a88dcbb4fba4bd29a3b699cc6e14681f1698cf768c36"
-  },
-  "rill-tests/distributions/test_3.R#dist3-42": {
-   "class": "not-implemented",
-   "reason": "dpois's last bits at 15 digits: Loader's published method, within about 1e-15 of R's own refinement, which its documentation doesn't give (A3)",
-   "sha256": "2d43e4a8b2fcb83a8aa1af9aee2b09ce844ad0467963e7549afba12fff522554"
-  },
-  "rill-tests/distributions/test_3.R#dist3-54": {
-   "class": "not-implemented",
-   "reason": "a binomial or Poisson tail of more than 200,000 terms (a size or lambda with a standard deviation past about 2e4) needs the incomplete beta or gamma function (A3)",
-   "sha256": "33345d77c574ac942b5615ce4661050d963d3218ed6f5e73de9cde536d6b9dfc"
-  },
-  "rill-tests/distributions/test_3.R#dist3-61": {
-   "class": "not-implemented",
-   "reason": "qbinom() of a log probability below log(2^-1022), where R's own binomial tails can underflow with warnings (A3)",
-   "sha256": "d32c656d93e4c594382dd67d072a8b907369617f873f1e404add59dffcd61b2a"
-  },
-  "rill-tests/distributions/test_3.R#dist3-68": {
-   "class": "r-inexact",
-   "reason": "R's pbinom(902335, 1e6, .9) is 0x1.fffffffffffe6p-1, 1 ulp below exact ...fe7 (Rill's), R's quantile one step up",
-   "sha256": "89665abb92518d7b29e6a17b646b1a1f540ae1dbdeabc8d648a1d51ae0e4df12"
-  },
-  "rill-tests/distributions/test_3.R#dist3-69": {
-   "class": "r-inexact",
-   "reason": "R's upper pbinom(496031, 1e6, .5) is 0x1.ffffffffffff6p-1, 1 ulp below exact ...ff7 (Rill's, equal to p), R stops two steps lower",
-   "sha256": "f3f2214ed74bf6f519b9ef0a9f5d23542eb59c6d151d4494c1f047bf32f88652"
-  },
-  "rill-tests/distributions/test_3.R#dist3-70": {
-   "class": "r-inexact",
-   "reason": "R's upper ppois(0, 1e-300) is 0x1.56e1fc2f8f3e8p-997, 143 ulps above exact ...359 (Rill's), R's quantile one step up",
-   "sha256": "adc7e5362a3c2e1860ad51688ddea96f5b21aeeea50d9833e43b01ac5a27094c"
-  },
-  "rill-tests/distributions/test_3.R#dist3-71": {
-   "class": "r-inexact",
-   "reason": "R's upper pbinom(0, 2, 1e-15) is 0x1.203af9ee75622p-49, 15 ulps above exact ...613 (Rill's within 1 ulp), R's quantile one step up",
-   "sha256": "adc7e5362a3c2e1860ad51688ddea96f5b21aeeea50d9833e43b01ac5a27094c"
-  },
-  "rill-tests/distributions/test_3.R#dist3-72": {
-   "class": "r-inexact",
-   "reason": "R's log ppois(0, 1e-300) is -0x1.56e1fc2f8f3e8p-997, 143 ulps below exact ...359 (Rill's), R's quantile one step up",
-   "sha256": "adc7e5362a3c2e1860ad51688ddea96f5b21aeeea50d9833e43b01ac5a27094c"
-  },
-  "rill-tests/distributions/test_3.R#dist3-73": {
-   "class": "not-implemented",
-   "reason": "a binomial quantile past 2^53, where counts have no integer neighbours and R's own search lands on 9999999999999998 (A3)",
-   "sha256": "25f2a85c26a5811a7dca4f7dd441d4c40d22cf7e6cdb74f963fbc7fd8faec510"
-  },
-  "rill-tests/mat/test_4.R#outer-function-value-refused": {
-   "class": "not-implemented",
-   "reason": "a function as a value (outer's FUN = paste), which comes with closures (A1.3)",
-   "sha256": "1796aa4547d0e4061831d201cb543368199f5c2c719ab84b8fcbcceb0e734c77"
-  },
-  "rill-tests/mat/test_4.R#outer-matrix-refused": {
-   "class": "not-implemented",
-   "reason": "outer() of a matrix, whose result is an array of three or more dimensions, which Rill doesn't hold or print yet (A3)",
-   "sha256": "43ce9c9339278a673052c72ea808a0afc094dd0ea4e8eeb807c9c3d89104fe90"
   }
  }
 }
