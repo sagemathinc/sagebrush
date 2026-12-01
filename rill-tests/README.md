@@ -14,6 +14,31 @@ Rill is Sagebrush's R mode (the design: `design/rill.md`). This directory holds 
 
 **Clean room.** R is used only by calling functions and recording what they print. No R source is read, and no function's code is printed.
 
+## Distribution accuracy
+
+With mpmath installed, run `python3 rill-tests/check-dist.py` on a checkout with Rill's distribution builtins.
+The checker evaluates 2,856 seeded scalar calls across all 21 registered d/p/q functions through the Rill
+parser and evaluator in CPython and reads the
+returned doubles before display rounding. The mathematical reference uses mpmath at 200 bits. This check
+requires no R installation. Use `--function pnorm` to rerun one function.
+
+The report counts binary64 steps from the rounded reference, treating both signed zeros as equal. It prints
+each result over 2 ulps, or over 4 ulps when the smaller probability tail (for p/q) or density/mass (for d)
+is at most $2^{-32}$. An unexpected nonnumeric result or mismatched infinity always fails.
+
+`dist-thresholds.json` pins the ordered call grid for each function and records a larger allowed error only
+for individual existing outliers. The checker exits with status 1 if a point exceeds its allowed error.
+Grid changes require reviewing the call hashes and point indices. Tighten an exception when the implementation
+improves. This mathematical comparison complements the recorded R corpus, which also checks compatibility
+and formatting.
+
+The central t and F references use regularized incomplete beta probabilities and log-space inversion.
+Their grids cover finite positive degrees of freedom, both tails and both probability scales. Noncentral
+parameters and infinite degrees of freedom are not included. All 816 t/F grid points meet the 2/4-ulp target.
+The other families retain 264 individually pinned pre-existing outliers; these are regression tolerances,
+not claims that those results meet the mathematical accuracy target. The baseline was measured with
+CPython 3.14.10, glibc 2.39 and mpmath 1.3.0, with reference rounding checked at 200 and 260 bits.
+
 **First hour of R.** `first-hour/test_1.R` holds the first-hour list (design/rill.md §15), recorded like every other file but not in `SCOPE.json`. `python3 rill-tests/coverage.py rill-tests/first-hour/test_1.R` (from the repository root) prints its parses / runs / exact tiers.
 
 **Checklist for every Rill PR body.**
