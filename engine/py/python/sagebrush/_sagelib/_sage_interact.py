@@ -29,6 +29,10 @@ def _field_of(ends):
     for a Python float; ("rational", None) for a rational; else ("int",
     None)."""
     import _sage_lang
+    # (a Python float makes floats, whatever the other ends, as Sage's:
+    # slider(RealField(100)(1), float(2)) passes 1.0)
+    if any(type(t) is float for t in ends):
+        return "float", None
     # (of several reals, the lowest precision's field, as Sage's: RR(1) and
     # RealField(100)(2) give RR)
     precs = []
@@ -108,8 +112,12 @@ class _slider:
         self.ints = False
         if isinstance(vmin, dict):
             # (a dict's keys are the values, as Sage's slider({'A': 7})
-            # passes 'A')
-            vmin = list(vmin)
+            # passes 'A'; a tuple key is a value too, never a pair)
+            self.values, self.spec_labels = list(vmin), [_label(k) for k in vmin]
+            if not self.values:
+                raise TraitError("options must be nonempty")
+            self.default = _nearest(self.values, default)
+            return
         if vmax is None and not isinstance(vmin, (int, float, Fraction)):
             # (a list of values, pairs (label, value): the default's index,
             # or the nearest one's)
@@ -424,10 +432,10 @@ def _control(name, default, initial=None):
     if isinstance(initial, (int, float, Fraction)) and not isinstance(initial, bool) and isinstance(c, slider) and c.values is None:
         # (clamped to the slider's range, as Sage's: def f(x=20) with
         # (0, 10, 2) starts at 10)
-        if c.ints:
-            c.default = min(max(int(initial), int(c.vmin)), int(c.vmax))
-        else:
-            c.default = min(max(float(initial), float(c.vmin)), float(c.vmax))
+        # (clamped exactly, then converted: a rational default past the
+        # floats, QQ(10)^400, is the end)
+        v = c.vmin if initial < c.vmin else c.vmax if initial > c.vmax else initial
+        c.default = int(v) if c.ints else float(v)
     elif initial is not None and isinstance(c, selector) and initial in c.values:
         c.default = c.values.index(initial)
     return c
