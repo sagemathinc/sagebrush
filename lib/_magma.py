@@ -6683,9 +6683,10 @@ def PolynomialRing(R, n=1, order=None):
     Over the integers and the rationals it is the session's one ring
     (_ZQ_RINGS); over a finite field, the field's."""
     # (one variable only: PolynomialRing(Q, 3) is not a univariate ring)
-    if order is not None and (not isinstance(order, str) or isinstance(order, _Cat) or not (
-            R is _ZZ or R is _QQ or isinstance(R, _MFinField))):
-        # (an order that isn't a string, or a base that isn't a ring: Magma's)
+    if order is not None and (not isinstance(order, str) or isinstance(order, _Cat) or
+                              isinstance(R, (bool, int, str, _Fraction))):
+        # (an order that isn't a string, or a base that is a number or a string, not a ring: Magma's; another ring,
+        # Integers(8), a number field, is refused in words below)
         raise _bad_types("PolynomialRing", (R, n, order), _located("PolynomialRing"))
     if n != 1 or isinstance(n, bool) or order is not None:
         raise MagmaError("PolynomialRing in more than one variable (or with weights) is not supported yet", "'PolynomialRing'")
@@ -12370,7 +12371,8 @@ def DihedralGroup(*args):
     argument types (checked against Magma 2.18)."""
     which = 1
     if len(args) == 2 and isinstance(args[0], _Cat):
-        if args[0] not in ("GrpPerm", "GrpPC", "GrpFP", "GrpGPC"):
+        if args[0] not in ("GrpPerm", "GrpPC", "GrpFP", "GrpGPC") or isinstance(args[1], bool) or not isinstance(args[1], int):
+            # (both arguments in the types given, as Magma lists them)
             raise _bad_types("DihedralGroup", args, _call_pos("DihedralGroup"))
         if args[0] != "GrpPerm":
             raise MagmaError("DihedralGroup of the category %s is not supported yet" % args[0], "'DihedralGroup'")

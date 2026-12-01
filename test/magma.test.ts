@@ -2815,6 +2815,7 @@ test("signatures Magma has and Sagebrush doesn't yet are refused in words, not B
     ['Newforms("11A");', /Newforms of a label \(a string\) is not supported yet/],
     ['P<x, y> := PolynomialRing(Rationals(), 2, "glex");', /PolynomialRing in more than one variable \(or with weights\) is not\s+supported yet/],
     ['P<x> := PolynomialRing(Rationals(), 1, "grevlex");', /PolynomialRing in more than one variable \(or with weights\) is not\s+supported yet/],
+    ['P<u, v> := PolynomialRing(Integers(8), 2, "grevlex");', /PolynomialRing in more than one variable \(or with weights\) is not\s+supported yet/],
     ['S := Sym({ "a", "b" });', /Sym of a SetEnum\S* is not supported yet/],
     ['V := VectorSpace(GF(4), GF(2));', /VectorSpace of a .* is not supported yet/],
     ['K := QuadraticField(5); O := MaximalOrder(K); I := 2*O;', /ideals of an order \(n \* O\) are not supported yet/],

@@ -8,3 +8,6 @@ CyclicGroup(SeqEnum, 4);
 D := DihedralGroup(GrpPerm, 12); print D eq DihedralGroup(12), #D;
 DihedralGroup(GrpPerm, 0);
 DihedralGroup(GrpPermElt, 4);
+DihedralGroup(GrpPerm, 5/2);
+DihedralGroup(GrpPC, 5/2);
+DihedralGroup(GrpFP, [4]);

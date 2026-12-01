@@ -28,3 +28,21 @@ Runtime error in 'DihedralGroup': Argument 2 (0) should be >= 3
 Runtime error in 'DihedralGroup': Bad argument types
 Argument types given: Cat[GrpPermElt], RngIntElt
 
+
+>> DihedralGroup(GrpPerm, 5/2);
+                ^
+Runtime error in 'DihedralGroup': Bad argument types
+Argument types given: Cat[GrpPerm], FldRatElt
+
+
+>> DihedralGroup(GrpPC, 5/2);
+                ^
+Runtime error in 'DihedralGroup': Bad argument types
+Argument types given: Cat[GrpPC], FldRatElt
+
+
+>> DihedralGroup(GrpFP, [4]);
+                ^
+Runtime error in 'DihedralGroup': Bad argument types
+Argument types given: Cat[GrpFP], SeqEnum[RngIntElt]
+
