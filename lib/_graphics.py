@@ -1451,6 +1451,9 @@ def _pow10_label(v, base=10.0):
 def _log_power_limits(lo, hi, base):
     # Give a short Sage log axis room for two powers, extending the low
     # end first and the high end only if needed.
+    inverted = hi < lo
+    if inverted:
+        lo, hi = hi, lo
     if 0 < lo <= hi < math.inf and 1 < base < math.inf:
         log_base = math.log(base)
         low, high = math.log(lo) / log_base, math.log(hi) / log_base
@@ -1462,7 +1465,7 @@ def _log_power_limits(lo, hi, base):
                 lo = min(lo, lower)
             if last <= first:
                 hi = max(hi, base ** (first + 1))
-    return lo, hi
+    return (hi, lo) if inverted else (lo, hi)
 
 
 class Panel:

@@ -345,14 +345,6 @@ class Graphics(_InlineFigure):
             p["xinvert"] = True
         if o.get("flip_y"):
             p["yinvert"] = True
-        t = o.get("ticks")
-        if t:
-            xt, yt = (list(t) + [None, None])[:2]
-            # (over the padded ranges, as Sage's ticks cover the drawn axes)
-            if xt is not None:
-                p["xticks"] = _ticks(xt, p.get("xmin", o.get("xmin")), p.get("xmax", o.get("xmax")), self, 0)
-            if yt is not None:
-                p["yticks"] = _ticks(yt, p.get("ymin", o.get("ymin")), p.get("ymax", o.get("ymax")), self, 1)
         ar = o.get("aspect_ratio")
         if ar not in (None, "automatic") and not o.get("fit_aspect") and o.get("scale") is None:
             # (a numeric aspect ratio keeps the data's ranges and gives the
@@ -371,7 +363,24 @@ class Graphics(_InlineFigure):
         fs = o.get("figsize", (6.4, 4.8))
         if isinstance(fs, (int, float)):
             fs = (fs, fs * 0.75)
-        return Panel(self._primitives, **p), (float(fs[0]) * 100, float(fs[1]) * 100)
+        size = (float(fs[0]) * 100, float(fs[1]) * 100)
+        panel = Panel(self._primitives, **p)
+        t = o.get("ticks")
+        if t:
+            ranges = None
+            for i, spec in enumerate((list(t) + [None, None])[:2]):
+                if spec is None:
+                    continue
+                axis = "xy"[i]
+                lo, hi = p.get(axis + "min"), p.get(axis + "max")
+                # Numeric log ticks cover the effective range after the
+                # same power expansion used to draw the axis.
+                if p.get(axis + "scale") == "log" and not isinstance(spec, (list, tuple)):
+                    if ranges is None:
+                        ranges = panel.ranges(*size)
+                    lo, hi = sorted(ranges[2 * i:2 * i + 2])
+                panel.options[axis + "ticks"] = _ticks(spec, lo, hi, self, i)
+        return panel, size
 
     def _svg(self, **options):
         panel, (w, h) = self._panel(**options)

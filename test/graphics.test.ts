@@ -68,6 +68,10 @@ print(json.dumps({
     'precise_base': shown(line([(1, 1), (9, 2)]).show, axes_pad=0, scale=('semilogx', 2.000000000000004)),
     'short_log': shown(line([(1.1, 1), (3.5, 2)]).show, axes_pad=0, scale=('semilogx', 2)),
     'short_log_y': shown(line([(1, 2.2), (2, 3.5)]).show, axes_pad=0, scale=('semilogy', 2)),
+    'short_log_ticks': shown(show, line([(2.2, 1), (3.5, 2)]), axes_pad=0, scale=('semilogx', 2), ticks=(.75, None)),
+    'short_log_ticks_y': shown(show, line([(1, 2.2), (2, 3.5)]), axes_pad=0, scale=('semilogy', 2), ticks=(None, .75)),
+    'reversed_log': shown(show, line([(1, 1), (5, 2)]), axes_pad=0, scale=('semilogx', 2), xmin=3.5, xmax=2.2),
+    'reversed_log_y': shown(show, line([(1, 1), (2, 5)]), axes_pad=0, scale=('semilogy', 2), ymin=3.5, ymax=2.2),
     'infinite_vertex': shown(line([(0, 0), (1, 1), (float('inf'), 2)]).show),
     'finite_override': shown(line([(0, 0), (1, 1), (float('inf'), 2)]).show, xmax=3),
     'nan_bound': shown(diag.show, xmin=float('nan')),
@@ -91,8 +95,10 @@ print(json.dumps({
   const tickError = ["ValueError", "Expand the range of the independent variable to allow two multiples of your tick locator (option `ticks`)."];
   assert.deepEqual(rows.endpoint_ticks, tickError);
   assert.deepEqual(rows.decimal_boundary, tickError);
-  const xLabels = (svg: string) => [...svg.matchAll(/<text [^>]*text-anchor="middle">([\d.]+)<\/text>/g)].map((m) => Number(m[1]));
-  assert.deepEqual(xLabels(rows.valid_ticks[0]), [0, .25, .5]);
+  const numericLabels = (svg: string, anchor: string) =>
+    [...svg.matchAll(/<text [^>]*text-anchor="(middle|end)"[^>]*>([\d.]+)<\/text>/g)]
+      .filter((m) => m[1] === anchor).map((m) => Number(m[2]));
+  assert.deepEqual(numericLabels(rows.valid_ticks[0], "middle"), [0, .25, .5]);
   const powers = (svg: string) => [...svg.matchAll(/>([\d.]+)<tspan font-size="70%" dy="-0\.55em">([\d−]+)<\/tspan>/g)]
     .map((m) => [m[1], m[2]]);
   assert.deepEqual(powers(rows.precise_base[0]), ["0", "1", "2", "3"].map((k) => ["2.000000000000004", k]));
@@ -100,6 +106,14 @@ print(json.dumps({
   assert.deepEqual(powers(rows.short_log[0]), [["2", "0"], ["2", "1"]]);
   assert.match(rows.short_log_y[0], /data-yr="2\.0 4\.0"/);
   assert.deepEqual(powers(rows.short_log_y[0]), [["2", "1"], ["2", "2"]]);
+  assert.match(rows.short_log_ticks[0], /data-xr="2\.0 4\.0"/);
+  assert.deepEqual(numericLabels(rows.short_log_ticks[0], "middle"), [2.25, 3, 3.75]);
+  assert.match(rows.short_log_ticks_y[0], /data-yr="2\.0 4\.0"/);
+  assert.deepEqual(numericLabels(rows.short_log_ticks_y[0], "end"), [2.25, 3, 3.75]);
+  assert.match(rows.reversed_log[0], /data-xr="4\.0 2\.0"/);
+  assert.deepEqual(powers(rows.reversed_log[0]), [["2", "1"], ["2", "2"]]);
+  assert.match(rows.reversed_log_y[0], /data-yr="4\.0 2\.0"/);
+  assert.deepEqual(powers(rows.reversed_log_y[0]), [["2", "1"], ["2", "2"]]);
   const limitError = ["ValueError", "Axis limits cannot be NaN or Inf"];
   assert.deepEqual(rows.infinite_vertex, limitError);
   assert.match(rows.finite_override[0], /data-xr="-0\.06 3\.06"/);

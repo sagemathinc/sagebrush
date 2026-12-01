@@ -10995,6 +10995,11 @@
   "owner": "plotting (axes ranges and validation)",
   "reason": "Figure axis coordinates and tick placement for rendering, not computation or allocation budgets"
  },
+ "lib/sage_plot.py :: Graphics._panel :: lo, hi = p.get(axis + \"min\"), p.get(axis + \"max\") #0": {
+  "class": "none",
+  "owner": "plotting (axes ranges)",
+  "reason": "Axis coordinates passed to the tick helper, not allocation budgets"
+ },
  "lib/sage_plot.py :: Graphics._panel :: mm = self.get_minmax_data() #0": {
   "class": "none",
   "owner": "plotting (axes ranges)",
@@ -11009,16 +11014,6 @@
   "class": "none",
   "owner": "plotting (axes ranges and validation)",
   "reason": "Figure axis coordinates and tick placement for rendering, not computation or allocation budgets"
- },
- "lib/sage_plot.py :: Graphics._panel :: p[\"xticks\"] = _ticks(xt, p.get(\"xmin\", o.get(\"xmin\")), p.get(\"xmax\", o.get(\"xmax\")), self, 0) #0": {
-  "class": "none",
-  "owner": "plotting (graphics extent and range keywords)",
-  "reason": "xmin/xmax range keys passed to the tick helper, not caps"
- },
- "lib/sage_plot.py :: Graphics._panel :: p[\"yticks\"] = _ticks(yt, p.get(\"ymin\", o.get(\"ymin\")), p.get(\"ymax\", o.get(\"ymax\")), self, 1) #0": {
-  "class": "none",
-  "owner": "plotting (graphics extent and range keywords)",
-  "reason": "xmin/xmax range keys passed to the tick helper, not caps"
  },
  "lib/sage_plot.py :: Graphics._panel :: raise ValueError(\"Axis limits cannot be NaN or Inf\") #0": {
   "class": "none",
