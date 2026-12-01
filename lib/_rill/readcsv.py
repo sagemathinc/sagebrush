@@ -11,19 +11,21 @@ What R does, observed with the corpus oracle (R 4.5.3) as a black box:
   make.names(unique = TRUE) makes them ("x y" -> "x.y", "2nd" -> "X2nd", "" -> "X", "if" -> "if.", a repeated "a"
   -> "a.1", skipping a name already present).  header = FALSE names them V1, V2, ....  A shorter record is filled
   with NA; text with no records is "no lines available in input" in read.table's call.
-- Each column is converted as type.convert converts it, NA standing for "NA" (quoted or not), for a missing field
-  and, outside a character column, for an empty one: logical if every other value is T, F, TRUE or FALSE; integer
+- Each column is converted as type.convert converts it, NA standing for "NA" (quoted or not) and, outside a
+  character column, for an empty or all-blank field (spaces and tabs, quoted or not) and a short record's missing
+  one; a character column pads a short record with "" and keeps blank fields as written: logical if every other
+  value is T, F, TRUE or FALSE; integer
   if every one is a decimal integer within R's range (leading zeros and a sign allowed); double if every one is a
   decimal number (".5", "5.", an exponent), Inf, inf, infinity or NaN in any case; otherwise character, the fields
   as written.  A column of only missing values is logical.
 - A decimal number's double is the correctly rounded one, as Rill's literals and as.numeric give (design/rill.md
   section 14).  R's own reading is inexact for about one value in 10,000 (on 140,000 oracle values: 0.00000491,
   for example, is one unit in the last place above); the corpus records those as r-inexact KNOWN rows.
-- Refused: other arguments than header, sep and stringsAsFactors = FALSE; a record with more fields than the
-  header (R then reads row names, or wraps); a quote inside an unquoted field or text after a closing one; an
-  unterminated quote; carriage returns; a line of only an empty quoted field; hexadecimal numbers and a dangling
-  exponent ("1e"); a number, logical value or NA with spaces around it (R reads " 1" as an integer and "1 " as a
-  double); non-ASCII column names.
+- Refused: other arguments than header, sep (one ASCII character) and stringsAsFactors = FALSE; a record with more
+  fields than the header (R then reads row names, or wraps); a quote inside an unquoted field or text after a
+  closing one; an unterminated quote; carriage returns; a line of only an empty quoted field; hexadecimal numbers
+  and a dangling exponent ("1e"); a number, logical value or NA with spaces around it (R reads " 1" as an integer
+  and "1 " as a double); non-ASCII column names.
 
 Memory (design section 8.5): before the text is joined or split, read.csv reserves its whole peak, measured on the
 text's elements: a string and a column entry per field (the fields are at most its separators and newlines, plus
@@ -156,11 +158,17 @@ def _spaced(v):
     return v[:1] in (" ", "\t") or v[-1:] in (" ", "\t")
 
 
+def _blank(v):
+    """Whether v is empty or only spaces and tabs (stripped only when it starts or ends with one)."""
+    return v == "" or (_spaced(v) and not v.strip(" \t"))
+
+
 def _convert(fields):
     """A column's fields ((text, quoted), or None where a record was short) as type.convert gives them."""
     def missing(f):
         return f is None or f[0] == "NA"
-    present = [f[0] for f in fields if not missing(f) and f[0] != ""]
+    # (an empty or all-blank field is missing for the conversion: NA outside a character column)
+    present = [f[0] for f in fields if not missing(f) and not _blank(f[0])]
     if all(v in LOGICAL for v in present):
         kind = "logical"
     elif all(_INT.match(v) and abs(int(v)) <= INT_MAX for v in present):
@@ -173,7 +181,10 @@ def _convert(fields):
                 raise NotSupported("read.csv() of a hexadecimal number or a dangling exponent")
         out = []
         for f in fields:
-            if missing(f):
+            if f is None:
+                # (a short record's missing field, in a character column: "", as R pads it)
+                out.append("")
+            elif missing(f):
                 out.append(None)
             else:
                 v = f[0]
@@ -187,7 +198,7 @@ def _convert(fields):
             raise NotSupported("read.csv() of a value with spaces around it")
     out = []
     for f in fields:
-        if missing(f) or f[0] == "":
+        if missing(f) or _blank(f[0]):
             out.append(None)
         elif kind == "logical":
             out.append(LOGICAL[f[0]])
@@ -264,7 +275,7 @@ def read_csv(sess, call, args):
     if got.get("sep") is not None:
         s = got["sep"]
         if not (isinstance(s, RVector) and s.type == "character" and len(s.data) == 1 and s.data[0] is not None
-                and len(s.data[0]) == 1 and s.data[0] not in ' \t"\n\r'):
+                and len(s.data[0]) == 1 and s.data[0] not in ' \t"\n\r' and ord(s.data[0]) < 128):
             raise NotSupported("read.csv() with this sep")
         sep = s.data[0]
     if got.get("stringsAsFactors") is not None and _flag(got["stringsAsFactors"], "stringsAsFactors"):

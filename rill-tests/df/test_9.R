@@ -64,6 +64,20 @@ names(read.csv(text = "a,a,a,a.1,a.2\n1,2,3,4,5"))
 names(read.csv(text = "X,,\n1,2,3"))
 #-- csv-short-records-filled
 str(read.csv(text = "a,b\n1,2\n3"))
+#-- csv-short-records-character-padding
+str(read.csv(text = "a,b\n1,2\n3", header = FALSE))
+str(read.csv(text = "a,b\nx,y\nz"))
+str(read.csv(text = "a,b\nx,TRUE\nz"))
+str(read.csv(text = "a,b,c\nx\ny"))
+#-- csv-blank-fields
+str(read.csv(text = "a\n\" \"\n2"))
+str(read.csv(text = "a\n \n2"))
+str(read.csv(text = "a,b\n \t,1\n2,2"))
+str(read.csv(text = "a\n \nTRUE"))
+str(read.csv(text = "a\n \n1.5"))
+str(read.csv(text = "a\n \n "))
+str(read.csv(text = "a\n\" \"\nx"))
+str(read.csv(text = "a,b\n1, \n2,x"))
 #-- csv-blank-lines
 str(read.csv(text = "a,b\n1,2\n\n3,4\n"))
 str(read.csv(text = "x,y\n1,2\n"))

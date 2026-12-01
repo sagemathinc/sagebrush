@@ -91,6 +91,18 @@
    "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ a: int  1 3\n $ b: int  2 NA\n"
   },
   {
+   "id": "csv-short-records-character-padding",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t3 obs. of  2 variables:\n $ V1: chr  \"a\" \"1\" \"3\"\n $ V2: chr  \"b\" \"2\" \"\"\n'data.frame':\t2 obs. of  2 variables:\n $ a: chr  \"x\" \"z\"\n $ b: chr  \"y\" \"\"\n'data.frame':\t2 obs. of  2 variables:\n $ a: chr  \"x\" \"z\"\n $ b: logi  TRUE NA\n'data.frame':\t2 obs. of  3 variables:\n $ a: chr  \"x\" \"y\"\n $ b: logi  NA NA\n $ c: logi  NA NA\n"
+  },
+  {
+   "id": "csv-blank-fields",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  1 variable:\n $ a: int  NA 2\n'data.frame':\t2 obs. of  1 variable:\n $ a: int  NA 2\n'data.frame':\t2 obs. of  2 variables:\n $ a: int  NA 2\n $ b: int  1 2\n'data.frame':\t2 obs. of  1 variable:\n $ a: logi  NA TRUE\n'data.frame':\t2 obs. of  1 variable:\n $ a: num  NA 1.5\n'data.frame':\t2 obs. of  1 variable:\n $ a: logi  NA NA\n'data.frame':\t2 obs. of  1 variable:\n $ a: chr  \" \" \"x\"\n'data.frame':\t2 obs. of  2 variables:\n $ a: int  1 2\n $ b: chr  \" \" \"x\"\n"
+  },
+  {
    "id": "csv-blank-lines",
    "status": 0,
    "stderr": "",
