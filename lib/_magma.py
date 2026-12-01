@@ -5884,7 +5884,7 @@ def _ext_type(x):
     if isinstance(x, _MFFPoly):
         return "RngUPolElt[FldFin]"
     if isinstance(x, _MOrder):
-        return "%s[RngInt]" % _type(x)  # (a number field's ring of integers, over the integers: RngOrd[RngInt])
+        return "%s[RngInt]" % _type_name(x)  # (a number field's ring of integers, over the integers: RngOrd[RngInt])
     if isinstance(x, _MFFPolyRing):
         return "RngUPol[FldFin]"
     if isinstance(x, _MFunRat):
