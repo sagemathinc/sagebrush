@@ -32,15 +32,18 @@ ELEMENT_BYTES = 136
 
 
 def key_bytes(*vectors):
-    """The bytes the keys of these strings (None for NA) take beyond their elements: every key kept, and the one
-    being built, the longest of all (several vectors' keys are built one at a time)."""
-    total, longest = 0, 0
-    for strings in vectors:
-        for s in strings:
+    """The bytes the keys of these strings (None for NA) take beyond their elements, at their peak: the keys are
+    built one at a time, element by element (and for several key vectors, each element's key of each vector in
+    turn), and while one is built the keys before it are kept and it holds its build bytes besides, so the peak is
+    the largest of those moments, or all the keys at the end.  Computed in running scalars."""
+    kept = peak = 0
+    for row in zip(*vectors):
+        for s in row:
             if s:
-                total += KEY_BYTES_NONEMPTY - ELEMENT_BYTES + KEY_BYTES_PER_CHAR * len(s)
-                longest = max(longest, len(s))
-    return total + KEY_BUILD_PER_CHAR * longest
+                key = KEY_BYTES_NONEMPTY - ELEMENT_BYTES + KEY_BYTES_PER_CHAR * len(s)
+                peak = max(peak, kept + key + KEY_BUILD_PER_CHAR * len(s))
+                kept += key
+    return max(peak, kept)
 
 
 def key(s):

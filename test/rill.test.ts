@@ -243,7 +243,8 @@ from _rill.eval import Session
 from _rill.parse import parse
 s = Session(lambda t: None, lambda t: None)
 for code in ['x <- rep("a", 50000L)', 'e <- rep("", 50000L)', 'y1 <- rep(c("b", "a", "b", "B"), 12500L)', 'y2 <- rep(c("B", "b", "b", "a"), 12500L)',
-             'w <- rep(c("%s", "%s"), 50L)' % ("a" * 2000, "b" * 2000), 'one <- "%s"' % ("a" * 600000)]:
+             'w <- rep(c("%s", "%s"), 50L)' % ("a" * 2000, "b" * 2000), 'one <- "%s"' % ("a" * 600000),
+             'two <- c("%s", "%s")' % ("a" * 400000, "b" * 200000), 'owt <- c("%s", "%s")' % ("b" * 200000, "a" * 400000)]:
     s.evaluate(parse(code)[0])
 reserved = [0]
 real_enter = mem.Reservation.__enter__
@@ -254,7 +255,8 @@ def spy(self):
 mem.Reservation.__enter__ = spy
 out = {}
 for code in ['rank(x, ties.method = "first")', 'rank(x)', 'sort(x)', 'order(x)', 'order(y1, y2)', 'rank(w)', 'sort(w)',
-             'order(e)', 'sort(e)', 'rank(e)', 'rank(one, ties.method = "first")', 'sort(one)', 'order(one)']:
+             'order(e)', 'sort(e)', 'rank(e)', 'rank(one, ties.method = "first")', 'sort(one)', 'order(one)',
+             'sort(two)', 'sort(owt)', 'order(two, owt)']:
     reserved[0] = 0
     tracemalloc.start()
     s.evaluate(parse(code)[0])
