@@ -565,7 +565,8 @@ class OrderedDict(dict):
         return dict.__eq__(self, other)
 
     def __ne__(self, other):
-        return not self == other
+        eq = OrderedDict.__eq__(self, other)
+        return eq if eq is NotImplemented else not eq
 
     __hash__ = None
 
@@ -622,6 +623,13 @@ class defaultdict(dict):
             return NotImplemented
         new = self.copy()
         new.update(other)
+        return new
+
+    def __ror__(self, other):
+        if not isinstance(other, dict):
+            return NotImplemented
+        new = self.__class__(self.default_factory, other)
+        new.update(self)
         return new
 
 

@@ -1,0 +1,102 @@
+[01]
+1 True
+RuntimeError 3
+False True
+[02]
+namespace(x=1, y=3) namespace(x=1, y=2)
+namespace(x=2, y=3)
+[03]
+TypeError: keywords must be strings
+{'old': 0}
+[04]
+['1', '0', 'z', 'x'] namespace(1=1, 0=2, z=3, x=4)
+[05]
+AttributeError: readonly attribute
+AttributeError: readonly attribute
+True 1
+[07]
+annotation_factory() list[int] ['called']
+(x: int) -> list[int] ['called', 'called']
+{'x': '3', 'y': 'ab'}
+[08]
+True True
+(a, /, b=2)
+[09]
+(bytes, byteorder='big', *, signed=False)
+(self, /, *args, **kwargs)
+(*args, **kwargs)
+[10]
+defaultdict True [('a', 2), ('x', 4), ('b', 3)]
+defaultdict True [('a', 2), ('x', 4), ('b', 3)]
+[11]
+False False True
+[12]
+['x', 'b', 'args', 'kw', 'y'] ['x', 'b', 'args', 'kw', 'y']
+[13]
+'def source_fixture(): return 1\n'
+True
+True
+audit_b1032_cases.py
+True
+'# Comment on the source fixture.\n'
+TypeError
+[14]
+(obj, /) ValueError
+[15]
+(x, /)
+(x, /, y=(1, 2), *, z=False)
+ValueError
+ValueError
+[16]
+True Missing
+Missing
+NameError
+[17]
+ValueError: Unsupported format 5
+ValueError: The VALUE_WITH_FAKE_GLOBALS format is for internal use only
+[18]
+TypeError ()
+[19]
+℘
+ValueError
+[20]
+namespace(x=1) namespace(x=1)
+TypeError
+[21]
+namespace(x=1, y=2) True 1
+[22]
+{'__dict__': 1} {'x': 1}
+2 RuntimeError
+[23]
+C(x=1, after=3) 1 2 {'x': 1, 'after': 3}
+[24]
+{1: 2, 'x': 3} namespace(x=3)
+[25]
+TypeError True
+TypeError 1
+True 1
+[26]
+namespace(x=namespace(...))
+[27]
+TypeError TypeError
+True True
+[28]
+namespace(x=1, keep=7) namespace(x=2, keep=7, y=3) False
+[29]
+True () True
+[30]
+namespace()
+[31]
+0 3
+TypeError TypeError
+[32]
+mappingproxy({}) mappingproxy({})
+mappingproxy({'x': 1})
+[33]
+mappingproxy[str, int] True True
+[34]
+() 2
+[35]
+True ('.0', 'i') True
+[36]
+tuple_iterator x list_iterator

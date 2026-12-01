@@ -301,24 +301,27 @@ export class Emitter {
     // (a class's: its __classdict__, the class body's one cell's dict)
     const cd = implicitClassDict(as) ? (as.parent!.classDictName ??= `$cd${this.cells++}`) : null;
     const { lines, decls } = this.nested(as, "__annotate__$", null, [], () => {
-      this.w(`R.annotateFormat(${fmt});`);
+      this.w(`const $format = R.annotateFormat(${fmt}, $token);`);
       if (cd !== null) this.w(`const ${js("__classdict__")} = R.classDict(${cd});`);
       this.w("const $d = newDict();");
       for (const e of entries) {
         this.line = e.expr.line;
-        const set = `dictSet($d, ${q(e.key)}, ${this.ex(e.expr)});`;
+        const text = (e.expr as A.Expr & { annotationText?: string }).annotationText;
+        const value = this.ex(e.expr);
+        const stringValue = literalAnnotation(e.expr) ? `R.annotationLiteral(${value})` : text === undefined ? "undefined" : q(text);
+        const set = `dictSet($d, ${q(e.key)}, $format === 4 ? R.annotationText(${stringValue}) : ${value});`;
         this.w(e.gate === null ? set : `if (${e.gate}) ${set}`);
       }
       this.w("return $d;");
     });
     this.line = line;
     const t = this.temp();
-    this.w(`${t} = defn(function __annotate__$(${fmt}) {`);
+    this.w(`${t} = defn(function __annotate__$(${fmt}, $token) {`);
     this.indent++;
     if (decls.length) this.w(`let ${decls.join(", ")};`);
     this.indent--;
     this.splice(lines);
-    this.w(`}, "__annotate__", ${q(qual)}, $G.__name__, null, null, R.annotateSig, null, $g);`);
+    this.w(`}, "__annotate__", ${q(qual)}, $G.__name__, null, null, R.annotateSig, null, $g); R.markAnnotationProvider(${t});`);
     return t;
   }
 
@@ -351,8 +354,10 @@ export class Emitter {
 
   ex(e: A.Expr): string {
     switch (e.k) {
-      case "Name":
-        return this.load(e.id);
+      case "Name": {
+        const value = this.load(e.id);
+        return this.fn.scope.annotation ? `($format === 3 ? R.annotationName(() => ${value}, ${q(e.id)}) : ${value})` : value;
+      }
       case "Const":
         return this.constant(e.value);
       case "FString":
@@ -808,7 +813,10 @@ export class Emitter {
     this.fn = saved;
     // (compiler-only names: a leading $ no Python identifier can give, so
     // frames tell these apart from a def of the same name: sys._getframe)
-    if (e.kind === "gen") return `(function* $genexpr$$($it0) { ${inner} })(${first})`;
+    if (e.kind === "gen") {
+      const varnames = [...scope.bound].filter((n) => n !== ".0" && resolve(scope, n).kind === "local");
+      return `R.genExpr(function* $genexpr$$($it0) { ${inner} }, ${first}, $g, ${e.line}, ${JSON.stringify(varnames)})`;
+    }
     return `(function $${e.kind}comp$$($it0) { ${inner} })(${first})`;
   }
 
@@ -1463,6 +1471,19 @@ export class Emitter {
 // A module's or class body's annotated names (`x: int`, a name not in
 // parentheses), its own statements' and those of its compound statements,
 // not of functions or classes in it: each with its index, in source order
+// These expressions need no symbolic name lookups in STRING format.
+function literalAnnotation(e: A.Expr): boolean {
+  switch (e.k) {
+    case "Const": return true;
+    case "UnaryOp": return literalAnnotation(e.operand);
+    case "BinOp": return literalAnnotation(e.left) && literalAnnotation(e.right);
+    case "BoolOp": return e.values.every(literalAnnotation);
+    case "Compare": return literalAnnotation(e.left) && e.comparators.every(literalAnnotation);
+    case "IfExp": return literalAnnotation(e.test) && literalAnnotation(e.body) && literalAnnotation(e.orelse);
+    default: return false;
+  }
+}
+
 function annotatedIn(body: A.Stmt[]): Map<A.Stmt, number> {
   const out = new Map<A.Stmt, number>();
   const walk = (ss: A.Stmt[]): void => {

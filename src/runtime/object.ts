@@ -34,6 +34,7 @@ export interface PyType {
   // access, which disables the attribute caches.
   $customGet: boolean;
   $customSet: boolean;
+  $nativeDict?: boolean;
   $kw?: (pos: any[], names: string[], values: any[]) => any;
   // JS class that instances of subclasses extend (list/tuple/dict/set layouts).
   $jsBase?: any;
@@ -140,6 +141,7 @@ export function objectType(name: string, bases: PyType[], dict: Map<string, any>
     new Ctor().$warm = 0;
   }
   cls.$ctor = Ctor;
+  if (bases.some((b) => b.$nativeDict)) cls.$nativeDict = true;
   cls.$jsBase = layout === null ? null : layout === ListLayout || layout === TupleLayout ? layout : Ctor;
   finishType(cls, name, bases, dict, module);
   if (layout !== null && layout.prototype instanceof PrimBox) {
@@ -541,7 +543,7 @@ export function constructPlain(cls: PyType, args: any[]): any {
   if (init === objectInit) {
     if (args.length && (nw === undefined || nw === objectNew)) noArgs(cls, sub);
   } else {
-    const r = init(o, ...args);
+    const r = typeof init === "function" ? init(o, ...args) : callObj(callSlot(init, o), args);
     if (r !== null) raise(T.TypeError, `__init__() should return None, not '${typeName(r)}'`);
   }
   return o;
@@ -590,7 +592,7 @@ export function constructPlainKw(cls: PyType, pos: any[], names: string[], value
     if (nw === undefined || nw === objectNew) noArgs(cls, sub);
     return o;
   }
-  const r = callKw(init, [o, ...pos], names, values);
+  const r = typeof init === "function" ? callKw(init, [o, ...pos], names, values) : callKw(callSlot(init, o), pos, names, values);
   if (r !== null) raise(T.TypeError, `__init__() should return None, not '${typeName(r)}'`);
   return o;
 }
@@ -680,6 +682,10 @@ const ownAttr = (o: any, name: string): boolean => hasOwn.call(o, name) && !arra
 export function putAttr(o: any, name: string, v: any): void {
   // (every Python-named write comes here: setattr, the store cache, an
   // instance's __dict__ and its assignment, import *)
+  if (o.$cls?.$nativeDict) {
+    dictSet(instanceDict(o), name, v);
+    return;
+  }
   if (implField(o, name)) reservedAttr(o, name);
   if (arraySlot(o, name)) raise(T.AttributeError, `'${typeName(o)}' object attribute '${name}' is not supported`);
   // Namespace proxies must take their set trap: defining on the proxy would
@@ -800,10 +806,10 @@ export function getattr(o: any, name: string, dflt?: any): any {
 export function genericGetattr(o: any, name: string, t: PyType, dflt?: any, hook = true): any {
   if (reservedName(name)) return getattr(o, name, dflt);
   const d = lookupType(t, name);
-  const ownDict = isType(o) ? o.$dict.has(name) : hasInstanceDict(o) && ownAttr(o, name);
+  const own = isType(o) ? o.$dict.get(name) : t.$nativeDict ? dictGet(instanceDict(o), name) : hasInstanceDict(o) && ownAttr(o, name) ? o[name] : undefined;
   // A data descriptor without __get__ yields to the instance dict.
-  if (d !== undefined && isDataDescriptor(d) && (lookupType(typeOf(d), "__get__") !== undefined || !ownDict)) return hook ? descrGetOrGetattr(d, o, t, name) : descrGet(d, o, t);
-  if (ownDict) return isType(o) ? o.$dict.get(name) : o[name];
+  if (d !== undefined && isDataDescriptor(d) && (lookupType(typeOf(d), "__get__") !== undefined || own === undefined)) return hook ? descrGetOrGetattr(d, o, t, name) : descrGet(d, o, t);
+  if (own !== undefined) return own;
   if (typeof o === "function" && o.$attrs !== undefined && o.$attrs.has(name)) return o.$attrs.get(name);
   if (d !== undefined) return hook ? descrGetOrGetattr(d, o, t, name) : descrGet(d, o, t);
   const gf = hook ? lookupType(t, "__getattr__") : undefined;
@@ -1127,6 +1133,7 @@ export function genericDelattr(o: any, name: string, t: PyType): void {
   // a Sage name not loaded yet deletes as a bound one does)
   const lazy = hasInstanceDict(o) ? o[NS_LAZY] : undefined;
   const unloaded = lazy !== undefined && callObj(getattr(lazy, "_delete"), [name]) === true;
+  if (t.$nativeDict && dictDelete(instanceDict(o), name)) return;
   if (hasInstanceDict(o) && ownAttr(o, name)) {
     delete o[name];
     return;
@@ -1180,7 +1187,7 @@ function getattrMiss(o: any, name: string, S: any): any {
       const t = o[S.mk];
       if (t !== undefined && (!hardened || hasOwn.call(o, S.mk))) return t;
     }
-    if (!cls.$customGet && cls.$ctor !== null) {
+    if (!cls.$customGet && cls.$ctor !== null && !cls.$nativeDict) {
       const d = lookupType(cls, name);
       if (d === undefined || !isDataDescriptor(d)) {
         if (ownAttr(o, name)) {
@@ -1697,7 +1704,9 @@ function numAlias(d: PyDict, k: any, h: number): any {
 // view of the object's own (non-`$`) properties.
 const isAttrKey = (o: any, k: string) => k[0] !== "$" && !arraySlot(o, k) && !implField(o, k);
 /** The names in an instance's attribute dict (its `__dict__`, `vars()`, `dir()`). */
-export const attrNames = (o: any): string[] => Object.keys(o).filter((k) => isAttrKey(o, k));
+export const attrNames = (o: any): string[] => o.$cls?.$nativeDict
+  ? [...instanceDict(o).$m.keys()].map((k) => unbox(dictKeyOf(instanceDict(o), k))).filter((k) => typeof k === "string")
+  : Object.keys(o).filter((k) => isAttrKey(o, k));
 export class AttrMap {
   constructor(public o: any) {}
   private names(): string[] {
@@ -1747,7 +1756,7 @@ export function instanceDict(o: any): PyDict {
   let d = instanceDicts.get(o);
   if (d === undefined) {
     d = new PyDict();
-    (d as any).$m = new AttrMap(o);
+    if (!o.$cls?.$nativeDict) (d as any).$m = new AttrMap(o);
     instanceDicts.set(o, d);
   }
   return d;

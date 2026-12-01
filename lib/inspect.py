@@ -2,11 +2,9 @@
 # Yury Selivanov.  The parts below are CPython's, unchanged: the type predicates (ismodule ... isabstract),
 # getmembers, unwrap, getdoc and cleandoc, getfullargspec, formatannotation, getattr_static, and the whole of
 # the signature section (Parameter, Signature, BoundArguments, signature), but for three marked places
-# (isabstract; object's own __init__ and __new__ in _signature_get_user_defined_method; object's signature).  Left out, since Sagebrush has no
-# source text, bytecode or frames to read: getsource and its family, getframeinfo, stack, the generator and
-# coroutine states, and the module's command line.  Sagebrush's own: the few names CPython takes from
-# annotationlib, dis and keyword, which Sagebrush doesn't have, defined just below; and builtins, which carry
-# no __text_signature__ here, so signature() of one is a ValueError, as CPython's is for a builtin without one.
+# (isabstract; object's own __init__ and __new__ in _signature_get_user_defined_method; object's signature).  Source includes file-backed definitions. Left out: getframeinfo, stack, generator
+# and coroutine states, and the module's command line.  Sagebrush's own: the few names CPython takes from
+# dis and keyword, defined just below.
 
 """Get useful information from live Python objects.
 
@@ -50,63 +48,29 @@ _KEYWORDS = frozenset([
 iskeyword = _KEYWORDS.__contains__
 
 
-# (annotationlib's Format, ForwardRef and get_annotations, as far as the signature code uses them: a function's
-# __annotations__, copied; with eval_str, its string annotations evaluated in its globals)
-class Format(enum.IntEnum):
-    VALUE = 1
-    VALUE_WITH_FAKE_GLOBALS = 2
-    FORWARDREF = 3
-    STRING = 4
-
-
-class ForwardRef:
-    __slots__ = ('__forward_arg__',)
-
-    def __init__(self, arg):
-        if not isinstance(arg, str):
-            raise TypeError(f"Forward reference must be a string -- got {arg!r}")
-        self.__forward_arg__ = arg
-
-    def __repr__(self):
-        return f"ForwardRef({self.__forward_arg__!r})"
-
-
-def _type_repr(value):
-    if isinstance(value, (type, types.FunctionType, types.BuiltinFunctionType)):
-        if value.__module__ == "builtins":
-            return value.__qualname__
-        return f"{value.__module__}.{value.__qualname__}"
-    if value is ...:
-        return "..."
-    return repr(value)
-
-
-def get_annotations(obj, *, globals=None, locals=None, eval_str=False, format=Format.VALUE):
-    if eval_str and format != Format.VALUE:
-        raise ValueError("eval_str=True is only supported with format=Format.VALUE")
-    ann = getattr(obj, '__annotations__', None)
-    if ann is None:
-        return {}
-    if not isinstance(ann, dict):
-        raise ValueError(f"{obj!r}.__annotations__ is neither a dict nor None")
-    ann = dict(ann)
-    if format == Format.STRING:
-        return {k: v if isinstance(v, str) else _type_repr(v) for k, v in ann.items()}
-    if not eval_str:
-        return ann
-    unwrapped = obj
-    while hasattr(unwrapped, '__wrapped__'):
-        unwrapped = unwrapped.__wrapped__
-    if isinstance(unwrapped, functools.partial):
-        unwrapped = unwrapped.func
-    if globals is None:
-        globals = getattr(unwrapped, '__globals__', None)
-    return {k: v if not isinstance(v, str) else eval(v, globals, locals) for k, v in ann.items()}
+from annotationlib import Format, ForwardRef, get_annotations, type_repr as _type_repr
+from _inspect import parse_signature as _parse_signature
 
 
 def _signature_fromstr(cls, obj, s, skip_bound_arg=True):
-    # (CPython parses a builtin's text signature with ast, which Sagebrush doesn't have)
-    raise ValueError("{!r} builtin has invalid signature".format(obj))
+    # A leading $ marks Argument Clinic's module or bound receiver.
+    clinic = s.lstrip().startswith('($')
+    s = s.strip()
+    if clinic:
+        s = '(' + s[2:]
+    try:
+        rows = _parse_signature(s)
+        params = [cls._parameter_cls(name, kind, default=value if has_default else _empty)
+                  for name, kind, has_default, value in rows]
+        if clinic and params:
+            if skip_bound_arg and getattr(obj, '__self__', None) is not None:
+                params.pop(0)
+            else:
+                params[0] = params[0].replace(kind=Parameter.POSITIONAL_ONLY)
+        return cls(params)
+    except (TypeError, ValueError):
+        raise ValueError("{!r} builtin has invalid signature".format(obj)) from None
+
 
 TPFLAGS_IS_ABSTRACT = 1 << 20
 
@@ -506,6 +470,116 @@ def indentsize(line):
     """Return the indent size, in spaces, at the start of a line of text."""
     expline = line.expandtabs()
     return len(expline) - len(expline.lstrip())
+
+def getfile(object):
+    """Return the filename that defines an object."""
+    if ismodule(object):
+        filename = getattr(object, "__file__", None)
+        if filename:
+            return filename
+        raise TypeError(f"{object!r} is a built-in module")
+    if isclass(object):
+        module = sys.modules.get(object.__module__)
+        filename = getattr(module, "__file__", None)
+        if filename:
+            return filename
+        if object.__module__ == "__main__":
+            raise OSError("source code not available")
+        raise TypeError(f"{object!r} is a built-in class")
+    if ismethod(object):
+        object = object.__func__
+    if isfunction(object):
+        object = object.__code__
+    if istraceback(object):
+        object = object.tb_frame
+    if isframe(object):
+        object = object.f_code
+    if iscode(object):
+        return object.co_filename
+    raise TypeError("module, class, method, function, traceback, frame, or code "
+                    f"object was expected, got {type(object).__name__}")
+
+
+def getsourcefile(object):
+    """Return the filename that contains an object's Python source."""
+    import os.path
+    filename = getfile(object)
+    if filename.endswith(".pyc"):
+        filename = filename[:-1]
+    if filename.endswith((".so", ".pyd")):
+        return None
+    return filename if os.path.isfile(filename) else None
+
+
+def _source_info(object):
+    object = unwrap(object)
+    filename = getsourcefile(object)
+    if filename is None:
+        raise OSError("could not get source code")
+    with open(filename, encoding="utf-8-sig") as source:
+        text = source.read()
+    lines = text.splitlines(keepends=True)
+    if ismodule(object):
+        return lines, 0, len(lines)
+    if isclass(object):
+        line = object.__dict__.get("__firstlineno__")
+        if line is None:
+            raise OSError("could not find class definition")
+        kind = "class"
+    else:
+        if ismethod(object):
+            object = object.__func__
+        if isfunction(object):
+            object = object.__code__
+        if istraceback(object):
+            object = object.tb_frame
+        if isframe(object):
+            object = object.f_code
+        if not iscode(object):
+            raise OSError("could not find code object")
+        line, kind = object.co_firstlineno, "function"
+    from _inspect import source_span
+    first, end = source_span(text, line, kind)
+    return lines, first - 1, end
+
+
+def findsource(object):
+    """Return all source lines and the object's zero-based starting index."""
+    lines, start, _ = _source_info(object)
+    return lines, start
+
+
+def getsourcelines(object):
+    """Return an object's source lines and their first line number."""
+    lines, start, end = _source_info(object)
+    return lines[start:end], start + 1 if not ismodule(unwrap(object)) else 0
+
+
+def getsource(object):
+    """Return the source text for an object."""
+    return "".join(getsourcelines(object)[0])
+
+
+def getcomments(object):
+    """Return the comment block before an object or at the top of a module."""
+    try:
+        lines, start = findsource(object)
+    except (OSError, TypeError):
+        return None
+    if ismodule(object):
+        start = int(bool(lines and lines[0].startswith("#!")))
+        while start < len(lines) and lines[start].strip() in ("", "#"):
+            start += 1
+        end = start
+        while end < len(lines) and lines[end].startswith("#"):
+            end += 1
+        return "".join(lines[start:end]) or None
+    end = start
+    indent = indentsize(lines[start])
+    while start and lines[start - 1].lstrip().startswith("#") and indentsize(lines[start - 1]) == indent:
+        start -= 1
+    return "".join(line.lstrip() for line in lines[start:end]) or None
+
 
 def _findclass(func):
     cls = sys.modules.get(func.__module__)
@@ -1254,12 +1328,18 @@ def _signature_from_callable(obj, *,
         # Unwrap until we find an explicit signature or a MethodType (which will be
         # handled explicitly below).
         obj = unwrap(obj, stop=(lambda f: hasattr(f, "__signature__")
+                                or getattr(f, "__sagebrush_no_signature__", False)
                                 or isinstance(f, types.MethodType)))
+        if not callable(obj):
+            raise TypeError('{!r} is not a callable object'.format(obj))
         if isinstance(obj, types.MethodType):
             # If the unwrapped object is a *method*, we might want to
             # skip its first parameter (self).
             # See test_signature_wrapped_bound_method for details.
             return _get_signature_of(obj)
+
+    if getattr(obj, '__sagebrush_no_signature__', False):
+        raise ValueError("no signature found for builtin {!r}".format(obj))
 
     try:
         sig = obj.__signature__

@@ -211,7 +211,7 @@ class Collector {
 
   func(node: object, name: string, p: A.Params, body: () => void) {
     const fs = this.newScope("function", name, node);
-    const names = [...p.args.map((a) => a.name), ...(p.vararg ? [p.vararg] : []), ...p.kwonly.map((a) => a.name), ...(p.kwarg ? [p.kwarg] : [])];
+    const names = [...p.args.map((a) => a.name), ...p.kwonly.map((a) => a.name), ...(p.vararg ? [p.vararg] : []), ...(p.kwarg ? [p.kwarg] : [])];
     for (const n of names) {
       if (fs.bound.has(n)) throw new SyntaxErr(`duplicate argument '${n}' in function definition`, (node as any).line ?? 0);
       fs.bound.add(n);

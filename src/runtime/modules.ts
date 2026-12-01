@@ -1935,7 +1935,7 @@ const registry = new FinalizationRegistry((r: PyWeakRef) => {
 });
 newBuiltinModule("_weakref", (m) => {
   const ref = Ty.builtinTypeFor("weakref.ReferenceType", PyWeakRef, "weakref", (o: any, cb: any = null) => {
-    if (!weakable(o)) raise(T.TypeError, `cannot create weak reference to '${typeName(o)}' object`);
+    if (!weakable(o) || (o?.$cls?.$nativeDict && !o.$cls.$namespaceWeakref)) raise(T.TypeError, `cannot create weak reference to '${typeName(o)}' object`);
     const r = new PyWeakRef(o, cb);
     // the registry holds r until o dies: without a callback there is nothing
     // to run, and registering would leak every temporary ref to a long-lived

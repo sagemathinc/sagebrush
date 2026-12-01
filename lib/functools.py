@@ -1174,4 +1174,5 @@ del _warn_python_reduce_kwargs
 try:
     from _functools import reduce
 except ImportError:
-    pass
+    # The Python fallback preserves the callable but the C API exposes no signature.
+    reduce.__sagebrush_no_signature__ = True

@@ -29,6 +29,9 @@ import * as Cx from "./complex";
 import * as FO from "./file-once";
 import { cIntArg } from "./argconv";
 import { admitHeap } from "./heap";
+import { parse, PySyntaxError } from "../frontend";
+import type { Expr } from "../ast";
+import { parse as parsePython, PegenError } from "../../pyparse/src/index";
 O.complexHooks.pow = Cx.complexPow;
 
 O.arrayHooks.cls = Arr.PyArray;
@@ -36,6 +39,9 @@ O.arrayHooks.get = Arr.arrayGetitem;
 O.arrayHooks.set = Arr.arraySetitem;
 
 const { T, raise, tuple, bindArgs, typeName } = Obj;
+const annotationToken = Symbol("annotation format");
+const annotationProviders = new WeakSet();
+const GENEXPR_SIG = Obj.sig([".0"], { posonly: 1 });
 
 Error.stackTraceLimit = 200;
 
@@ -646,9 +652,7 @@ export function delName(ns: any, k: string): void {
 export class CodeObject {
   constructor(public src: string, public filename: string, public mode: string, public sage = false, public name = "<module>") {}
 }
-const codeType = Ty.builtinTypeFor("code", CodeObject, "builtins", () => raise(T.TypeError, "cannot create 'code' objects"));
-Ty.getset(codeType, "co_filename", (c) => c.filename);
-Ty.getset(codeType, "co_name", (c) => c.name);
+Ty.bindClass(CodeObject, Ty.fnCodeType);
 
 function sourceOf(src: any, fn: string): [string, string] {
   if (src instanceof CodeObject && src.mode === "frame") raise(T.NotImplementedError, `${fn}() of a frame's code object: sys._getframe's frames have no code to run`);
@@ -1662,10 +1666,29 @@ export const R: any = {
   $i: B.intrinsics,
   // a compiled __annotate__'s format check, as CPython's (`format > 2`:
   // only VALUE and VALUE_WITH_FAKE_GLOBALS; a non-number a TypeError)
-  annotateFormat: (f: any) => {
+  annotateFormat: (f: any, token: any) => {
+    if (token === annotationToken) return Number(O.index(f));
     if (O.truth(O.gt(f, 2))) raise(T.NotImplementedError);
+    return 1;
   },
+  markAnnotationProvider: (f: any) => annotationProviders.add(f),
+  annotationName: (load: () => any, name: string) => {
+    try {
+      return load();
+    } catch (e) {
+      if (!Obj.isinstance(e, T.NameError)) throw e;
+      return Obj.callObj(Obj.getattr(M.importModule("annotationlib"), "ForwardRef"), [name]);
+    }
+  },
+  annotationText: (text: string | undefined) => text ?? raise(T.NotImplementedError, "this annotation cannot be converted to source text"),
+  annotationLiteral: (value: any) => typeof value === "string" ? value : F.repr(value),
   annotateSig: Obj.sig(["format"], { posonly: 1 }),
+  genExpr: (impl: any, iter: any, g: any, line: number, varnames: string[]) => {
+    const fn = defn(impl, "<genexpr>", "<genexpr>", g.__name__, null, null, GENEXPR_SIG, null, g);
+    fn.$line = line;
+    fn.$varnames = varnames;
+    return impl(iter);
+  },
   // whether a module's annotated statement i has run
   annotIn: (s: any, i: number) => O.truth(O.contains(s, i)),
   /** Set by an embedding (the browser worker): display(bundle) -> shown?, and other hooks. */
@@ -1791,6 +1814,91 @@ export const R: any = {
 };
 
 // A small traceback module over the runtime's own traceback formatting.
+// Parse Argument Clinic signatures with the same grammar as Python code.
+function signatureDefault(e: Expr): any {
+  switch (e.k) {
+    case "Const": {
+      const c = e.value;
+      switch (c.t) {
+        case "int": return O.normBig(c.v);
+        case "float": return O.mkfloat(c.v);
+        case "complex": return new Cx.PyComplex(0, c.v);
+        case "bytes": return Obj.callObj(T.bytes, [c.v]);
+        case "None": return null;
+        case "Ellipsis": return Obj.Ellipsis;
+        default: return c.v;
+      }
+    }
+    case "Tuple": return tuple(e.elts.map(signatureDefault));
+    case "List": return e.elts.map(signatureDefault);
+    case "Set": return O.newSet(e.elts.map(signatureDefault));
+    case "Dict": {
+      const d = Obj.newDict();
+      for (let i = 0; i < e.keys.length; i++) {
+        const key = e.keys[i];
+        if (key === null) return raise(T.ValueError);
+        Obj.dictSet(d, signatureDefault(key), signatureDefault(e.values[i]));
+      }
+      return d;
+    }
+    case "UnaryOp":
+      if (e.op === "-") return O.neg(signatureDefault(e.operand));
+      if (e.op === "+") return O.pos(signatureDefault(e.operand));
+  }
+  return raise(T.ValueError);
+}
+
+M.newBuiltinModule("_inspect", (m) => {
+  m.parse_signature = Obj.builtin((text: string) => {
+    let tree;
+    try {
+      tree = parse(`def _${text}: pass`, "<signature>");
+    } catch (e) {
+      if (e instanceof PySyntaxError) return raise(T.ValueError);
+      throw e;
+    }
+    const fn = tree.body[0];
+    if (tree.body.length !== 1 || fn?.k !== "FunctionDef" || fn.name !== "_" ||
+        fn.annotations?.length || fn.body.length !== 1 || fn.body[0].k !== "Pass") return raise(T.ValueError);
+    const p = fn.args, rows: any[] = [];
+    const add = (name: string, kind: number, expr: Expr | null) =>
+      rows.push(tuple([name, kind, expr !== null, expr === null ? null : signatureDefault(expr)]));
+    p.args.forEach((a, i) => add(a.name, i < p.posonly ? 0 : 1, a.default));
+    if (p.vararg !== null) add(p.vararg, 2, null);
+    p.kwonly.forEach((a) => add(a.name, 3, a.default));
+    if (p.kwarg !== null) add(p.kwarg, 4, null);
+    return rows;
+  }, "parse_signature");
+  m.source_span = Obj.builtin((source: string, line: number, kind: string) => {
+    let root;
+    try {
+      root = parsePython(source);
+    } catch (e) {
+      if (!(e instanceof PegenError)) throw e;
+      return raise(T.OSError, "could not parse source code");
+    }
+    const pending = [root];
+    for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
+      if (node === null || typeof node !== "object") continue;
+      const type = node._type;
+      if ((kind === "class" ? type === "ClassDef" : type === "FunctionDef" || type === "AsyncFunctionDef" || type === "Lambda")) {
+        const first = node.decorator_list?.[0]?.lineno ?? node.lineno;
+        if (line === node.lineno || line === first) return tuple([first, node.end_lineno]);
+      }
+      for (const child of Object.values(node)) {
+        if (Array.isArray(child)) {
+          for (let i = child.length - 1; i >= 0; i--) pending.push(child[i]);
+        } else if (child !== null && typeof child === "object") pending.push(child);
+      }
+    }
+    return raise(T.OSError, "could not find code object");
+  }, "source_span");
+  m.compiled_annotations = Obj.builtin((provider: any, format: any) => {
+    if (!annotationProviders.has(provider)) return raise(T.NotImplementedError);
+    return provider(format, annotationToken);
+  }, "compiled_annotations");
+});
+
 M.newBuiltinModule("traceback", (m) => {
   const exc = (a: any, b: any) => (b !== undefined && b !== null ? b : a);
   const fn = (name: string, f: any) => (m[name] = Obj.builtin(f, name));

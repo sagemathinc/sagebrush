@@ -1764,6 +1764,7 @@ export class ListIter {
     return DONE;
   }
 }
+export class TupleIter extends ListIter {}
 export class RangeIter {
   constructor(public cur: number, public stop: number, public step: number) {}
   $next(): any {
@@ -2188,7 +2189,7 @@ export function iter(x: any): any {
 // (x's iterator, or null where x has neither __iter__ nor __getitem__: unpacking words that case as CPython's
 // unpack_iterable does, "cannot unpack non-iterable X object"; an __iter__ that raises is its own error)
 export function iterOrNull(x: any): any {
-  if (Array.isArray(x) && ((x as any).$cls === undefined || layoutPlain((x as any).$cls))) return new ListIter(x);
+  if (Array.isArray(x) && ((x as any).$cls === undefined || layoutPlain((x as any).$cls))) return (x as any).$t === true ? new TupleIter(x) : new ListIter(x);
   if (typeof x === "string") return new StrIter(x);
   const isObj = x !== null && typeof x === "object";
   if (isObj) {
@@ -2458,7 +2459,7 @@ export function dictCopy(d: PyDict): PyDict {
   return r;
 }
 export function dictUpdate(d: PyDict, other: any) {
-  if (other instanceof PyDict) {
+  if (other instanceof PyDict && (plainDict(other) || lookupType(typeOf(other), "__iter__") === lookupType(T.dict, "__iter__"))) {
     for (const [k, v] of other.$m) dictSet(d, dictKeyOf(other, k), v);
     return;
   }
