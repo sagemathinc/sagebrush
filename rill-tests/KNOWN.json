@@ -136,11 +136,6 @@
    "reason": "replacement assignment df$z <- (A3: replacement forms)",
    "sha256": "922e9b3866229f1df779ee2bcb707c556d2a92541616f386d76f2934823db24e"
   },
-  "rill-tests/df/test_1.R#df-8": {
-   "class": "not-implemented",
-   "reason": "str() of a data frame (A3: str and summary)",
-   "sha256": "d2ebbd49e46655b40264ea26c43aec0b00f63108276712edb42f49db141c1b4a"
-  },
   "rill-tests/df/test_4.R#df-columns-infinite": {
    "class": "not-implemented",
    "reason": "R's undefined columns selected names the S3 method `[.data.frame`, with its Calls: line (A1.3: S3 dispatch); the message itself is R's",
