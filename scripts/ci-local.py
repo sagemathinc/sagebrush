@@ -414,6 +414,8 @@ def run_job(name, job, combo, args, state):
         for d in GENERATED:
             shutil.rmtree(os.path.join(ROOT, d), ignore_errors=True)
     temp = tempfile.mkdtemp(prefix=f"ci-local-{name}-")
+    if name == "engine-wasm":
+        state["engine_ran"] = True
     genv, gout = os.path.join(temp, "github_env"), os.path.join(temp, "github_output")
     open(genv, "w").close()
     open(gout, "w").close()
@@ -457,8 +459,9 @@ def run_job(name, job, combo, args, state):
         for k, v in (step.get("env") or {}).items():
             senv[k] = substitute(str(v), ctx, lenient=True)
         # (ENGINE_FULL is CI's engine-pass flag, needs.changes.outputs.engine_full, which is empty here: once this
-        # run's engine-wasm has built the engine, the jobs after it are that pass, as on CI, so they get its time scale)
-        if "ENGINE_FULL" in (step.get("env") or {}) and state.get("built"):
+        # run has run engine-wasm, the jobs after it are that pass, as engine-node and engine-language were, so they
+        # get its time scale; with --keep-going after a failed smoke they still test the engine it built, at 3)
+        if "ENGINE_FULL" in (step.get("env") or {}) and state.get("engine_ran"):
             senv["ENGINE_FULL"] = "true"
         cwd = os.path.join(ROOT, substitute(step["working-directory"], ctx)) if "working-directory" in step else ROOT
         left = deadline - time.monotonic()
@@ -621,7 +624,7 @@ def main():
         raise Interrupted(signal.Signals(sig).name)
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGHUP, stop)
-    state = {"sha": sha, "workflow_env": wf.get("env") or {}, "built": None}
+    state = {"sha": sha, "workflow_env": wf.get("env") or {}, "built": None, "engine_ran": False}
     report = []
     failed = False
     interrupted = None
