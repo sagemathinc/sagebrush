@@ -801,6 +801,46 @@
   "builtin:abs": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
+  },
+  "builtin:inherits": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:formula": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:terms": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:environment": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:all.vars": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:class": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:as.formula": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:labels": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "preflight:attr": {
+   "decision": "internal",
+   "why": "attr()'s argument count (R's error) and names, checked before any argument is evaluated: no host effect"
+  },
+  "builtin:attr": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
   }
  }
 }
