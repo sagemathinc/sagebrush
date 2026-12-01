@@ -15,3 +15,6 @@ Q := Orbits(H);
 Q;
 f := func< x | x >;
 f(o);
+o := Orbit(Sym(3), 2); print ISA(Type(o), Type(o)), ISA(Type(o), SetIndx), ISA(SetIndx, GSetIndx);
+G := Sym(3); O := Orbits(G); O[1] := Orbit(G, 2); print Type(O[1]), O[1];
+S := [ Orbit(G,1) ]; S[1] := Orbit(G, 2); print Type(S[1]), S;
