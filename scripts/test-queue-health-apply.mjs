@@ -21,16 +21,21 @@ function stub({ issues = [], hold = "", editors = {}, prs = {}, comments = {} })
       const q = args.find((x) => x.startsWith("query="));
       const v = Object.fromEntries(args.filter((x, i) => args[i - 1] === "-f" || args[i - 1] === "-F").filter((x) => !x.startsWith("query=")).map((x) => [x.split("=")[0], x.slice(x.indexOf("=") + 1)]));
       if (q.includes("enqueuePullRequest")) { writes.push(["enqueue", v.id]); return { data: { enqueuePullRequest: { mergeQueueEntry: { position: 1 } } } }; }
-      if (q.includes("issue(number")) { const e = editors[v.i] ?? { author: "github-actions", editor: "github-actions" }; return { data: { repository: { issue: { author: { login: e.author }, editor: e.editor ? { login: e.editor } : null } } } }; }
+      if (q.includes("issue(number")) {
+        const e = editors[v.i] ?? { author: "github-actions", edits: ["github-actions"] };
+        const edits = e.edits ?? [];
+        return { data: { repository: { issue: { author: { login: e.author }, editor: edits.length ? { login: edits.at(-1) } : null, userContentEdits: { totalCount: edits.length, nodes: edits.map((x) => ({ editor: { login: x } })) } } } } };
+      }
       if (q.includes("pullRequest(number")) return { data: { repository: { pullRequest: prs[v.p] ?? null } } };
       throw new Error(`graphql ${q}`);
     }
     if (a.includes("-X")) { writes.push(args.slice(2)); return null; }
+    if (a === "api user") return { login: "admin-person" };
     if (a.startsWith(`api repos/${REPO}/actions/variables/${VARIABLE}`)) { if (!hold) throw new Error("HTTP 404: Not Found"); return { name: VARIABLE, value: hold }; }
     const m = /issues\?state=(open|closed)/.exec(a);
     if (m) return /page=1(&|$)/.test(a) ? issues.filter((i) => i.state === m[1]) : [];
-    const c = /issues\/(\d+)\/comments/.exec(a);
-    if (c) return comments[c[1]] ?? [];
+    const c = /issues\/(\d+)\/comments\?per_page=100&page=(\d+)/.exec(a);
+    if (c) { const all = comments[c[1]] ?? []; const pg = Number(c[2]); return all.slice((pg - 1) * 100, pg * 100); }
     throw new Error(`gh ${a}`);
   };
   return { gh, writes };
@@ -76,7 +81,8 @@ const NOW = new Date("2026-12-02T12:00:00Z");
   const comment = s.writes.find((w) => w[0] === "POST" && String(w[1]).endsWith("/issues/12/comments"));
   assert.ok(comment && comment.at(-1).startsWith(`body=${MARKER}`), "the marker comment");
   // (once: the marker is there next time)
-  const again = stub({ issues: [cleared], prs, comments: { 12: [{ body: `${MARKER}\ndone` }] } });
+  const mine = (body, extra = {}) => ({ user: { login: "admin-person" }, created_at: "t1", updated_at: "t1", body, ...extra });
+  const again = stub({ issues: [cleared], prs, comments: { 12: [mine(`${MARKER}\ndone`)] } });
   assert.deepEqual(plan({ gh: again.gh, repo: REPO, now: NOW }).requeue, []);
   n += 6;
 }
@@ -93,10 +99,26 @@ const NOW = new Date("2026-12-02T12:00:00Z");
 {
   for (const [what, opts] of [
     ["written by someone else", { issues: [issue(12, "census", { user: "someone" })] }],
-    ["last edited by someone else", { issues: [issue(12, "census")], editors: { 12: { author: "github-actions", editor: "someone" } } }],
-    ["a GraphQL author not the bot", { issues: [issue(12, "census")], editors: { 12: { author: "someone", editor: null } } }],
+    ["last edited by someone else", { issues: [issue(12, "census")], editors: { 12: { author: "github-actions", edits: ["github-actions", "someone"] } } }],
+    ["edited by someone else, then by the bot (SEC H1)", { issues: [issue(12, "census")], editors: { 12: { author: "github-actions", edits: ["someone", "github-actions"] } } }],
+    ["a GraphQL author not the bot", { issues: [issue(12, "census")], editors: { 12: { author: "someone", edits: [] } } }],
   ]) {
     assert.deepEqual(plan({ gh: stub(opts).gh, repo: REPO, now: NOW }).hold, { from: "", to: "" }, what);
+    n++;
+  }
+}
+// ---- SEC H2: the marker is this login's own unedited comment, on any page
+{
+  const cleared = issue(12, "census", { state: "closed", cleared: { run: 7, at: "x" }, held: [1], closed_at: "2026-12-02T11:00:00Z" });
+  const prs = { 1: { id: "P1", state: "OPEN", isDraft: false, isInMergeQueue: false, baseRefName: "master" } };
+  const filler = Array.from({ length: 100 }, (_, k) => ({ user: { login: "someone" }, created_at: "t", updated_at: "t", body: `note ${k}` }));
+  const cases = [
+    ["someone else's marker doesn't stop the re-queue", [{ user: { login: "someone" }, created_at: "t", updated_at: "t", body: `${MARKER}\nfake` }], 1],
+    ["an edited marker of ours doesn't count", [{ user: { login: "admin-person" }, created_at: "t1", updated_at: "t2", body: `${MARKER}\nx` }], 1],
+    ["our marker on page 2 does", [...filler, { user: { login: "admin-person" }, created_at: "t1", updated_at: "t1", body: `${MARKER}\nreal` }], 0],
+  ];
+  for (const [what, cs, want] of cases) {
+    assert.equal(plan({ gh: stub({ issues: [cleared], prs, comments: { 12: cs } }).gh, repo: REPO, now: NOW }).requeue.length, want, what);
     n++;
   }
 }

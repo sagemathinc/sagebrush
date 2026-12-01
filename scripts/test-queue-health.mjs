@@ -42,10 +42,16 @@ function world() {
     }
     if (method === "GET" && p.startsWith("/issues?")) return [...issues.values()].filter((i) => i.state === "open" && i.labels.includes(LABEL));
     if (method === "GET" && p === `/labels/${LABEL}`) { if (!labelMade) throw new Error("404"); return {}; }
+    if (method === "POST" && p === "/graphql") {
+      // (provenance: the author as GraphQL names a bot, and the body's edits, each with its editor)
+      const i = issues.get(body.variables.i);
+      const edits = i?.edits ?? [];
+      return { data: { repository: { issue: i ? { author: { login: i.user.login === "github-actions[bot]" ? "github-actions" : i.user.login }, editor: edits.length ? { login: edits.at(-1) } : null, userContentEdits: { totalCount: edits.length, nodes: edits.map((e) => ({ editor: { login: e } })) } } : null } } };
+    }
     writes.push([method, p, body]);
     if (method === "POST" && p === "/labels") { labelMade = true; return {}; }
-    if (method === "POST" && p === "/issues") { const i = { number: nextIssue++, title: body.title, body: body.body, labels: body.labels, state: "open", user: { login: "github-actions[bot]" } }; issues.set(i.number, i); return i; }
-    if (method === "PATCH" && (m = /^\/issues\/(\d+)$/.exec(p))) { Object.assign(issues.get(Number(m[1])), body); return {}; }
+    if (method === "POST" && p === "/issues") { const i = { number: nextIssue++, title: body.title, body: body.body, labels: body.labels, state: "open", user: { login: "github-actions[bot]" }, edits: [] }; issues.set(i.number, i); return i; }
+    if (method === "PATCH" && (m = /^\/issues\/(\d+)$/.exec(p))) { const i = issues.get(Number(m[1])); Object.assign(i, body); if (body.body) i.edits.push("github-actions"); return {}; }
     if (method === "POST" && /^\/issues\/\d+\/comments$/.test(p)) return {};
     throw new Error(`unexpected ${method} ${p}`);
   };
@@ -187,5 +193,32 @@ for (const [what, setup] of [
   assert.deepEqual(await w.run(id), ["not a completed ci.yml run of this repository"]);
   assert.equal(w.writes.length, 0);
   n += 3;
+}
+// ---- SEC H1 on #3331: a person's edit to the block is never read or saved again by the bot
+{
+  const w = world();
+  w.group(M[10], [1], { census: "failure" });
+  await w.run(w.group(M[10], [2], { census: "failure" }));
+  const i = w.issues.get(100);
+  const edited = { ...parseBlock(i.body), held: [1, 2, 4242] };
+  i.body = renderBody(edited, REPO);
+  i.edits.push("someone");
+  // (another failure of the job, and a held group: the edited issue is left alone, a new one opened from the evidence)
+  const before = i.body;
+  await w.run(w.group(M[10], [3], { census: "failure" }));
+  await w.run(w.group(M[10], [8], { changes: "failure" }, "failure", { steps: [{ name: HOLD_STEP, conclusion: "failure" }] }));
+  assert.equal(w.issues.get(100).body, before, "the edited issue isn't rewritten by the bot");
+  assert.ok(!w.issues.get(100).edits.slice(w.issues.get(100).edits.indexOf("someone") + 1).length, "no bot edit after the person's");
+  const fresh = [...w.issues.values()].find((x) => x.number !== 100 && x.state === "open");
+  assert.ok(fresh && !parseBlock(fresh.body).held.includes(4242), "a new issue, without the injected pull request");
+  // (and an issue whose last editor is the bot but an earlier edit was a person's: still not read)
+  const w2 = world();
+  w2.group(M[10], [1], { census: "failure" });
+  await w2.run(w2.group(M[10], [2], { census: "failure" }));
+  w2.issues.get(100).edits.push("someone", "github-actions");
+  const b2 = w2.issues.get(100).body;
+  await w2.run(w2.group(M[10], [3], { census: "failure" }));
+  assert.equal(w2.issues.get(100).body, b2, "an earlier human edit taints the issue for good");
+  n += 4;
 }
 console.log(`queue health: ${n} checks pass`);

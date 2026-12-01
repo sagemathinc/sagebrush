@@ -29,6 +29,20 @@ const NOT_SIGNALS = new Set(["ci"]);
 
 export const titleFor = (job) => `Master is red: ${job}`;
 
+// An issue's provenance (GraphQL: author, editor and the body's whole edit history): it may be read only when the bot
+// wrote it and every edit since was the bot's.  A person's edit to the block (say, a pull request added to held) would
+// otherwise be saved again by the bot, the bot then its last editor, and queued by apply (SEC H1 on #3331): so an
+// issue anyone else touched is never read, rewritten or trusted, on either side.  More than 100 edits: not trusted.
+export const PROVENANCE_QUERY = "query($o:String!,$n:String!,$i:Int!){repository(owner:$o,name:$n){issue(number:$i){author{login} editor{login} userContentEdits(first:100){totalCount nodes{editor{login}}}}}}";
+const BOT_LOGINS = new Set(["github-actions", "github-actions[bot]"]);
+export function botOnly(issue) {
+  if (!issue || !BOT_LOGINS.has(issue.author?.login)) return false;
+  if (issue.editor && !BOT_LOGINS.has(issue.editor.login)) return false;
+  const edits = issue.userContentEdits;
+  if (!edits || !Array.isArray(edits.nodes) || edits.totalCount > 100 || edits.nodes.length !== edits.totalCount) return false;
+  return edits.nodes.every((e) => BOT_LOGINS.has(e?.editor?.login));
+}
+
 // The block's JSON, or null when the body has none or it isn't exactly the shape written here
 export function parseBlock(body) {
   const s = String(body ?? "");
@@ -91,7 +105,11 @@ export async function health({ api, repo, runId, now = new Date() }) {
     for (const i of Array.isArray(list) ? list : []) {
       if (i?.pull_request || i?.user?.login !== "github-actions[bot]") continue;
       const block = parseBlock(i.body);
-      if (block && i.title === titleFor(block.job)) open.push({ number: i.number, block });
+      if (!block || i.title !== titleFor(block.job)) continue;
+      const [owner, name] = repo.split("/");
+      const g = await api("POST", "/graphql", { query: PROVENANCE_QUERY, variables: { o: owner, n: name, i: i.number } });
+      if (!botOnly(g?.data?.repository?.issue)) continue;
+      open.push({ number: i.number, block });
     }
     if (!Array.isArray(list) || list.length < 100) break;
   }

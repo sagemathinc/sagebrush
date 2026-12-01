@@ -5,17 +5,17 @@
 //      any is open, deleted when none is.
 //   2. When none is open: the pull requests each recently cleared issue held are queued again (those still open, not
 //      merged, not drafts, not queued already), and the issue gets a marker comment so it is done once.
-// Only issues the workflow's bot wrote and last edited count (author and editor github-actions[bot]): an edited body
-// could name any pull request.  Nothing else is touched.
+// Only issues the workflow's bot wrote and alone ever edited count (queue-health.mjs botOnly: author, editor and the
+// body's whole edit history): an edited body could name any pull request.  The once-only marker is a comment this
+// login itself posted and nobody edited, found on any page (SEC H2 on #3331).  Nothing else is touched.
 //   plan({ gh, repo, now }) -> { hold: { from, to }, requeue: [{ issue, prs: [{ n, action, why }] }] }
 //   node scripts/queue-health-apply.mjs [--apply] [--repo owner/name]   (gh signed in with admin on the repository)
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
-import { LABEL, parseBlock, titleFor } from "./queue-health.mjs";
+import { LABEL, PROVENANCE_QUERY, botOnly, parseBlock, titleFor } from "./queue-health.mjs";
 
 export const VARIABLE = "QUEUE_HOLD";
 export const MARKER = "<!-- queue-health requeued -->";
-const BOT = "github-actions[bot]";
 // (cleared issues looked at for re-queueing: closed within this many hours)
 export const RECENT_HOURS = 48;
 
@@ -34,13 +34,11 @@ function botIssues(gh, repo, state, since) {
   for (let page = 1; page <= 10; page++) {
     const list = gh(["api", `repos/${repo}/issues?state=${state}&labels=${LABEL}&per_page=100&page=${page}${since ? `&since=${since}` : ""}`]) ?? [];
     for (const i of list) {
-      if (i?.pull_request || i?.user?.login !== BOT) continue;
+      if (i?.pull_request || i?.user?.login !== "github-actions[bot]") continue;
       const block = parseBlock(i.body);
       if (!block || i.title !== titleFor(block.job)) continue;
-      const e = graphql(gh, "query($o:String!,$n:String!,$i:Int!){repository(owner:$o,name:$n){issue(number:$i){author{login} editor{login}}}}", { o: owner, n: name, i: i.number });
-      const issue = e?.data?.repository?.issue;
-      if (issue?.author?.login !== BOT && issue?.author?.login !== "github-actions") continue;
-      if (issue?.editor && issue.editor.login !== BOT && issue.editor.login !== "github-actions") continue;
+      const e = graphql(gh, PROVENANCE_QUERY, { o: owner, n: name, i: i.number });
+      if (!botOnly(e?.data?.repository?.issue)) continue;
       out.push({ number: i.number, closed_at: i.closed_at, block });
     }
     if (list.length < 100) break;
@@ -61,10 +59,18 @@ export function plan({ gh, repo, now = new Date() }) {
   if (want) return result;
   const since = new Date(now.getTime() - RECENT_HOURS * 3600_000).toISOString();
   const [owner, name] = repo.split("/");
+  const me = String(gh(["api", "user"])?.login ?? "");
+  if (!me) throw new Error("gh isn't signed in");
   for (const i of botIssues(gh, repo, "closed", since)) {
     if (!i.block.cleared || !i.closed_at || i.closed_at < since) continue;
-    const comments = gh(["api", `repos/${repo}/issues/${i.number}/comments?per_page=100`]) ?? [];
-    if (comments.some((c) => String(c?.body ?? "").includes(MARKER))) continue;
+    let marked = false;
+    for (let page = 1; page <= 30 && !marked; page++) {
+      const comments = gh(["api", `repos/${repo}/issues/${i.number}/comments?per_page=100&page=${page}`]) ?? [];
+      marked = comments.some((c) => c?.user?.login === me && c?.created_at === c?.updated_at && String(c?.body ?? "").startsWith(MARKER));
+      if (comments.length < 100) break;
+      if (page === 30) throw new Error(`#${i.number} has more than 3000 comments: not re-queued`);
+    }
+    if (marked) continue;
     const prs = [];
     for (const n of i.block.held) {
       const q = graphql(gh, "query($o:String!,$n:String!,$p:Int!){repository(owner:$o,name:$n){pullRequest(number:$p){id state isDraft isInMergeQueue baseRefName}}}", { o: owner, n: name, p: n });
