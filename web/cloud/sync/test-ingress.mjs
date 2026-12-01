@@ -1,5 +1,5 @@
 // ci: web-sync.10 order=20 runner=bun
-// The sync API's three ingress limits (design/sync-server.md §2), at the Worker, with counting fakes for the
+// The sync API's three ingress limits (web/cloud/design/sync-server.md §2), at the Worker, with counting fakes for the
 // rate-limiting bindings, D1 and the account object, so the order of the checks and the work each request costs
 // are seen exactly:
 //   SYNC_INGRESS_IP       every request, first, per IP (the raw cap, and the only bound before a session read)
