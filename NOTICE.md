@@ -175,8 +175,12 @@ OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 
 ### NumPy (BSD 3-Clause)
 
-`lib/numpy/__init__.py` (`poly1d.__str__` and `_raise_power`, from
-`numpy/lib/_polynomial_impl.py`), `src/runtime/numpy.ts` (array printing;
+`lib/numpy/__init__.py` (`poly1d.__str__`, `_raise_power` and the legacy
+polynomial routines, `poly`, `roots`, `polyint`, `polyder`, `polyfit`,
+`polyval`, `polyadd`, `polysub`, `polymul` and `polydiv`, from
+`numpy/lib/_polynomial_impl.py`; `common_type` and `mintypecode`, from
+`numpy/lib/_type_check_impl.py`), `lib/numpy/polynomial/` (NumPy's
+`numpy/polynomial` package, its docstrings removed), `src/runtime/numpy.ts` (array printing;
 complex powers, `cmul`, `cdiv` and `cpow`, from `npy_cpow` in
 `numpy/_core/src/npymath/npy_math_complex.c.src`; the complex reciprocal,
 `crecip`, from `numpy/_core/src/umath/loops.c.src`; and the `**` operator's

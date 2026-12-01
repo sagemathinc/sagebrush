@@ -5,6 +5,7 @@ import { PySet, setItems, isPyInt, fv, lookupSpecial, specialOf, intResult, floa
 import { admitHeap } from "./heap";
 import * as FD from "./fdlibm";
 import * as SP from "./strpos";
+import { isPrintable } from "./str-unicode";
 
 const isInt = Number.isInteger;
 
@@ -261,8 +262,6 @@ function formatGeneral(x: number, p: number, upper: boolean, alt: boolean, noneT
 
 // ------------------------------------------------------------------ repr / str
 
-const NONPRINT = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}\p{Zs}]/u;
-
 // The repr of one character of a str, in quotes q.
 function strChunk(ch: string, c: number, q: string): string {
   if (ch === q || ch === "\\") return "\\" + ch;
@@ -271,7 +270,7 @@ function strChunk(ch: string, c: number, q: string): string {
   if (ch === "\t") return "\\t";
   if (c < 0x20 || c === 0x7f) return "\\x" + c.toString(16).padStart(2, "0");
   if (c < 0x7f || ch === " ") return ch;
-  if (NONPRINT.test(ch)) {
+  if (!isPrintable(ch)) {
     if (c <= 0xff) return "\\x" + c.toString(16).padStart(2, "0");
     if (c <= 0xffff) return "\\u" + c.toString(16).padStart(4, "0");
     return "\\U" + c.toString(16).padStart(8, "0");
