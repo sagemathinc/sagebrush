@@ -14032,6 +14032,16 @@
   "owner": "pyjs display/runtime",
   "row": "src-3"
  },
+ "src/runtime/format.ts :: specNumber :: if (ascii.length > SSIZE_MAX.length || (ascii.length === SSIZE_MAX.length && ascii > SSIZE_MAX)) { #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "not a cap: a format spec's width or precision is a Py_ssize_t, ValueError past its range, as CPython's get_integer (Too many decimal digits in format string)"
+ },
+ "src/runtime/format.ts :: str :: const SSIZE_MAX = \"9223372036854775807\"; #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "not a cap: a format spec's width or precision is a Py_ssize_t, ValueError past its range, as CPython's get_integer (Too many decimal digits in format string)"
+ },
  "src/runtime/format.ts :: strReprPrefix :: export function strReprPrefix(s: string, max: number, single: boolean, double: boolean): string { #0": {
   "class": "2",
   "owner": "python (@sagebrush-python)"
@@ -15452,6 +15462,11 @@
   "class": "none",
   "owner": "python (@sagebrush-python)",
   "reason": "not a cap: a fast-path test that the host's casing, at most three units per unit, fits MAX_STR; past it the exact length goes to allocStr, the shared MemoryError guard"
+ },
+ "src/runtime/types.ts :: descrReceiver :: if (formatSpecText(spec, \"__format__\") !== \"\") raise(T.TypeError, `unsupported format string passed to ${typeName(self)}.__format__`); #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "not a cap: object.__format__ accepts only an empty format spec and raises TypeError for any other, as CPython's object___format___impl"
  },
  "src/runtime/types.ts :: flush :: if (size > MAX_STR) raise(T.MemoryError); #0": {
   "class": "2",
