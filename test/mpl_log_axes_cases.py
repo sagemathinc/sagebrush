@@ -183,3 +183,14 @@ def held_scale(a, b):
     b.set_yscale("log")
     return g(a.get_ylim()), g(b.get_ylim())
 wcase2("held view, a log scale set", held_scale, 2, sharey=True)
+# a linear scale set again keeps a view ticks widened; an Axes joining after the held view autoscales it again
+wcase2("ticks-widened view, linear scale set again", lambda ax: (ax.plot([1, 2], [1, 2]), ax.set_xticks([1, 10]), ax.set_xscale("linear"), g(ax.get_xlim()))[3])
+def joining(a, b, c):
+    b.sharey(a)
+    a.use_sticky_edges = False
+    a.bar([1], [-5])
+    c.plot([0, 1], [-10, 10])
+    a.get_ylim()
+    c.sharey(a)
+    return g(a.get_ylim()), g(b.get_ylim()), g(c.get_ylim())
+wcase2("held view, a third Axes joining", joining, 3)
