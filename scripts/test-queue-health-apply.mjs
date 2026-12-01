@@ -3,7 +3,7 @@
 // changed, deleted), the pull requests a cleared issue held are queued again once (open, not draft, not queued, base
 // master), and only issues the bot wrote and last edited count.  A dry run (plan alone) writes nothing.
 import assert from "node:assert/strict";
-import { MARKER, VARIABLE, apply, holds, plan } from "./queue-health-apply.mjs";
+import { MARKER, MAX_CANDIDATE_PAGES, VARIABLE, apply, holds, plan } from "./queue-health-apply.mjs";
 import { LABEL, renderBody, titleFor } from "./queue-health.mjs";
 
 const REPO = "o/r", BOT = "github-actions[bot]";
@@ -16,7 +16,7 @@ const issue = (number, job, { state = "open", cleared = null, held = [], user = 
   timeline: timeline ?? [["LabeledEvent", "github-actions", LABEL], ...(state === "closed" ? [["ClosedEvent", "github-actions"]] : [])],
   body: renderBody({ v: 1, job, base: SHA, runs: [1], held, cleared }, REPO),
 });
-function stub({ issues = [], hold = "", editors = {}, prs = {}, comments = {} }) {
+function stub({ issues = [], hold = "", editors = {}, prs = {}, comments = {}, fill = null }) {
   const writes = [];
   const gh = (args) => {
     const a = args.join(" ");
@@ -40,7 +40,11 @@ function stub({ issues = [], hold = "", editors = {}, prs = {}, comments = {} })
     if (a.includes("-X")) { writes.push(args.slice(2)); return null; }
     if (a === "api user") return { login: "admin-person" };
     if (a.startsWith(`api repos/${REPO}/actions/variables/${VARIABLE}`)) { if (!hold) throw new Error("HTTP 404: Not Found"); return { name: VARIABLE, value: hold }; }
-    if (a.includes("issues?creator=")) return /page=1(&|$)/.test(a) ? issues : [];
+    if (a.includes("issues?creator=")) {
+      const pg = Number(/[?&]page=(\d+)/.exec(a)[1]);
+      if (fill) return pg <= fill.pages ? Array.from({ length: 100 }, (_, k) => issue(100000 + pg * 100 + k, "x", { title: "other" })) : (pg === fill.pages + 1 ? issues : []);
+      return pg === 1 ? issues : [];
+    }
     const m = /issues\?state=(open|closed)/.exec(a);
     if (m) return /page=1(&|$)/.test(a) ? issues.filter((i) => i.state === m[1]) : [];
     const c = /issues\/(\d+)\/comments\?per_page=100&page=(\d+)/.exec(a);
@@ -205,4 +209,14 @@ const NOW = new Date("2026-12-02T12:00:00Z");
 assert.equal(holds({ author: { login: "github-actions" }, title: "anything", timelineItems: { nodes: [] } }, "admin-person", false), true);
 assert.equal(holds({ author: { login: "github-actions" }, title: "anything", timelineItems: { nodes: [] } }, "admin-person", true), false);
 n += 2;
+// ---- the candidate scan is all or nothing: the cap filled, the real holder beyond it, planning stops, nothing written
+{
+  const s = stub({ issues: [issue(23, "census")], hold: "23", fill: { pages: MAX_CANDIDATE_PAGES } });
+  assert.throws(() => plan({ gh: s.gh, repo: REPO, now: NOW }), /the hold can't be computed; nothing written/);
+  assert.equal(s.writes.length, 0, "no write at all");
+  // (one page under the cap: read to the end, the holder found)
+  const t = stub({ issues: [issue(23, "census")], hold: "23", fill: { pages: MAX_CANDIDATE_PAGES - 1 } });
+  assert.deepEqual(plan({ gh: t.gh, repo: REPO, now: NOW }).hold, { from: "23", to: "23" });
+  n += 3;
+}
 console.log(`queue health apply: ${n} checks pass`);

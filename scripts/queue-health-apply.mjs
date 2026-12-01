@@ -19,6 +19,8 @@ export const VARIABLE = "QUEUE_HOLD";
 export const MARKER = "<!-- queue-health requeued -->";
 // (cleared issues looked at for re-queueing: closed within this many hours)
 export const RECENT_HOURS = 48;
+// (pages of 100 issues the bot opened read for the hold; a full last page stops planning)
+export const MAX_CANDIDATE_PAGES = 30;
 
 // gh(args, input?) -> parsed JSON (or null for an empty answer); throws with the HTTP status in its message on failure
 export function ghCli(args, input) {
@@ -79,10 +81,18 @@ export function holds(issue, me, complete = true) {
 function holders(gh, repo, me) {
   const [owner, name] = repo.split("/");
   const out = [];
-  // (every issue the bot opened, open or closed, as a person may have closed a real one)
-  for (let page = 1; page <= 10; page++) {
+  // (every issue the bot opened, open or closed, as a person may have closed a real one; all of them or none: a scan
+  // that fills its last page may have missed an older holder, so planning stops there and nothing is written, fail
+  // closed (SEC on #3331))
+  const candidates = [];
+  for (let page = 1; ; page++) {
+    if (page > MAX_CANDIDATE_PAGES) throw new Error(`more than ${MAX_CANDIDATE_PAGES * 100} issues the bot opened: the hold can't be computed; nothing written`);
     const list = gh(["api", `repos/${repo}/issues?creator=github-actions%5Bbot%5D&state=all&per_page=100&page=${page}`]) ?? [];
-    for (const i of list) {
+    candidates.push(...list);
+    if (list.length < 100) break;
+  }
+  {
+    for (const i of candidates) {
       if (i?.pull_request || i?.user?.login !== "github-actions[bot]" || !Number.isSafeInteger(i?.number)) continue;
       // (the whole timeline, up to 10 pages of 100; more is unread, and holds)
       let issue = null, nodes = [], complete = false, cursor = "";
@@ -97,7 +107,6 @@ function holders(gh, repo, me) {
       }
       if (holds(issue ? { ...issue, timelineItems: { nodes } } : null, me, complete)) out.push(i.number);
     }
-    if (list.length < 100) break;
   }
   return out;
 }
