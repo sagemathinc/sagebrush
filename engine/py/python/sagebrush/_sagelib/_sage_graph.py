@@ -861,7 +861,7 @@ class GenericGraph:
                 rows[idx[u]][idx[v]] = sum(default_weight if label is None else label for label in values)
         return _sa().matrix(rows)
 
-    def laplacian_matrix(self, weighted=None, vertices=None, indegree=True, **kwds):
+    def laplacian_matrix(self, weighted=None, vertices=None, **kwds):
         """D - A, using incoming degrees by default.
 
         EXAMPLES::
@@ -874,6 +874,9 @@ class GenericGraph:
         """
         # The second positional argument in Sage selects the degree direction.
         # Continue accepting a vertex ordering in that position as well.
+        # (indegree is read from **kwds, which has always received it: a named
+        # parameter would rebind an existing keyword call)
+        indegree = kwds.pop("indegree", True)
         if isinstance(vertices, bool):
             indegree, vertices = vertices, None
         if weighted is None:
