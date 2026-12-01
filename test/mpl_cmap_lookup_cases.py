@@ -130,3 +130,18 @@ show("one tuple in a list", one_list)
 def names3():
     m = ListedColormap(['red', 'blue', 'green']); m.colors = ('red', 'red', 'blue'); return m([0, 1, 2], bytes=True)
 show("three names tuple", names3)
+
+
+# one color into an empty map; a (color, alpha) pair and a boolean RGB as the colors; a list of two no pair
+def empty_one():
+    m = ListedColormap(['red', 'blue']).resampled(0); m.colors = 'green'; return m([0, 1], bytes=True)
+show("one color, empty map", empty_one)
+def pair():
+    m = ListedColormap(['red', 'blue']); m.colors = ('red', 0.5); return m([0, 1], bytes=True)
+show("color-alpha pair", pair)
+def bools():
+    m = ListedColormap(['red', 'blue']); m.colors = (True, False, False); return m([0, 1], bytes=True)
+show("boolean rgb", bools)
+def list_pair():
+    m = ListedColormap(['red', 'blue']); m.colors = [['red', 0.5]]; return m([0, 1], bytes=True)
+show("list of two", list_pair)

@@ -183,14 +183,19 @@ class ListedColormap(Colormap):
                         raise ValueError("%r is not a valid color value." % cs) from None
                     cs = [cs]
             else:
+                pair = isinstance(cs, tuple) and len(cs) == 2 and isinstance(cs[1], _Real)
                 cs = cs.tolist() if hasattr(cs, "tolist") else list(cs)
-                # (one RGB or RGBA tuple, or such a 1-D array: one color, as matplotlib's to_rgba_array)
-                if len(cs) in (3, 4) and all(isinstance(v, _Real) and not isinstance(v, bool) for v in cs):
+                # (one RGB or RGBA tuple (booleans numbers too), or such a 1-D array, or one (color, alpha) pair: one
+                # color, as matplotlib's to_rgba_array)
+                if pair:
                     cs = [tuple(cs)]
-            rgba = [to_rgba(c if isinstance(c, str) or not _iterable(c) else tuple(c)) for c in cs]
-            # (into the table of the N colors the map was made with: one color fills it, another number is numpy's
-            # broadcasting error, as matplotlib's _init)
-            if len(rgba) == 1 and self.N:
+                elif len(cs) in (3, 4) and all(isinstance(v, _Real) for v in cs):
+                    cs = [tuple(cs)]
+            # (each color as it is: a list of two is no (color, alpha) pair, matplotlib's length error)
+            rgba = [to_rgba(c) for c in cs]
+            # (into the table of the N colors the map was made with: one color fills it (none of an empty one),
+            # another number is numpy's broadcasting error, as matplotlib's _init)
+            if len(rgba) == 1:
                 rgba = rgba * self.N
             elif len(rgba) != self.N:
                 raise ValueError("could not broadcast input array from shape (%d,4) into shape (%d,4)" % (len(rgba), self.N))
