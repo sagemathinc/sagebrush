@@ -157,3 +157,9 @@ def nosticky_shared(a, b):
 wcase2("use_sticky_edges off on one shared Axes", nosticky_shared, 2, sharey=True)
 wcase2("singleton past the decades, read twice", lambda ax: (ax.semilogx([1.5e308], [0]), g(ax.get_xlim()), g(ax.get_xlim()))[1:])
 wcase2("no positive data, axhline on the sibling", lambda a, b: (a.semilogx([-2, -1], [0, 1]), g(a.get_xlim()), b.axhline(3), g(a.get_xlim()))[1::2], 2, sharex=True)
+# the other order: the Axes with sticky edges read first decides for both
+def nosticky_shared_other(a, b):
+    a.use_sticky_edges = False
+    a.bar([1], [5])
+    return g(b.get_ylim()), g(a.get_ylim())
+wcase2("use_sticky_edges off on one shared Axes, the other read first", nosticky_shared_other, 2, sharey=True)

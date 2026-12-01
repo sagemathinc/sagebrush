@@ -492,12 +492,19 @@ class Axes:
             oo[a + "margin"] = src._opts.get(a + "margin")
             oo["margins"] = src._opts.get("margins", o.get("margins", 0.05))
         # (every Axes' sticky values, its bars' bases, as matplotlib's sticky edges over a shared axis)
-        # (none if any of them has use_sticky_edges off: one autoscaling of the shared view, as matplotlib's, which the
-        # first of them to read it does; that one's setting then holds for all)
-        use = all(getattr(ax, "use_sticky_edges", True) for ax in group)
+        # (none if this Axes, the one reading, has use_sticky_edges off: one autoscaling of the shared view, as
+        # matplotlib's, which the first of them to read it does)
+        use = getattr(self, "use_sticky_edges", True)
         oo[a + "sticky"] = [v for ax in group for v in ax._opts.get("_" + a + "sticky", ())] if use else []
         r = Panel(prims, **oo).ranges(500, 400)
-        return (r[0], r[1]) if a == "x" else (r[2], r[3])
+        lim = (r[0], r[1]) if a == "x" else (r[2], r[3])
+        if any(getattr(ax, "use_sticky_edges", True) != use for ax in group):
+            # (the others disagreeing: this first reading's view held on them too, until new data asks again, so the
+            # reading's setting holds for all, as matplotlib's one realized view)
+            for ax in group:
+                if ax is not self and ax._opts.get(a + "min") is None and ax._opts.get(a + "max") is None:
+                    ax._opts["_" + a + "view"] = (min(lim), max(lim))
+        return lim
 
     # ---------------------------------------------------------------- plots
     def plot(self, *args, **kw):
@@ -1431,8 +1438,9 @@ class Axes:
                 lead._sync(a)
                 self._take_fixed(a, lead)
             else:
+                # (and all of them autoscale again, as matplotlib's cla of the Axes the others joined)
                 for ax in group:
-                    for k in (a + "min", a + "max", a + "invert"):
+                    for k in (a + "min", a + "max", a + "invert", "_" + a + "fixed", "_" + a + "off"):
                         ax._opts.pop(k, None)
                     ax._opts["_" + a + "view"] = (0.0, 1.0)
         # (pyplot's current image goes with the axes it was in)
