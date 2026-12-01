@@ -136,3 +136,19 @@ names(attr(mm, "contrasts")); nchar(names(attr(mm, "contrasts"))); attr(mm, "con
 #-- mm-many-levels
 g <- factor(c("1", "2"), levels = as.character(1:12000)); d4 <- data.frame(y = 1:2, g = g)
 dim(model.matrix(y ~ g, d4))
+#-- mm-full-coding-code2
+d <- data.frame(y = c(1, 2, 3), g = factor(c("a", "b", "a")), h = factor(c("v", "w", "v")), x = 1:3)
+model.matrix(y ~ x:g + h - 1, d); model.matrix(y ~ h + x:g - 1, d); model.matrix(y ~ x:g - 1, d)
+#-- mm-factor-response-interaction
+d <- data.frame(g = factor(c("a", "b", "a")), h = factor(c("v", "w", "v")), x = 1:3)
+m <- model.frame(g ~ x + h, d)
+model.matrix(terms(g ~ g + x:g + h - 1, keep.order = TRUE), m)
+#-- mm-unused-response-levels
+d <- data.frame(y = factor(c("1", "2"), levels = as.character(1:12000)), x = c(1.5, 2))
+m <- model.frame(y ~ x, d)
+model.matrix(y ~ x, m)
+#-- mm-full-coding-orders
+d <- data.frame(y = 1:6, g = factor(c("a","b","a","b","a","b")), h = factor(c("u","u","v","v","w","w")), k = factor(c("p","q","q","p","p","q")), x = c(1,3,2,5,4,7))
+attr(model.matrix(terms(y ~ g:h + h - 1, keep.order = TRUE), d), "assign"); attr(model.matrix(terms(y ~ x:g + k + h - 1, keep.order = TRUE), d), "assign")
+attr(model.matrix(terms(y ~ x + g + h - 1, keep.order = TRUE), d), "assign"); attr(model.matrix(terms(y ~ g + x:h - 1, keep.order = TRUE), d), "assign")
+attr(model.matrix(terms(y ~ g:h:k + g - 1, keep.order = TRUE), d), "assign")

@@ -209,6 +209,12 @@
    "status": 1,
    "stderr": "Error in terms.formula(y ~ ., data = d) : \n  duplicated name 'x' in data frame using '.'\nCalls: terms -> terms.formula\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "mf-variable-loop-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4 5 6\n"
   }
  ],
  "file": "rill-tests/formula/test_2.R",

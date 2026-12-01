@@ -670,6 +670,11 @@
    "class": "not-implemented",
    "reason": "ifelse(), which R writes as a closure, comes with closures (A1.3)",
    "sha256": "9b2ff9b3adf73582ca76ebf1e9799c586c8dfffe9bed11bd23ed766e35a9c14a"
+  },
+  "rill-tests/formula/test_2.R#mf-variable-loop-refused": {
+   "class": "not-implemented",
+   "reason": "a variable's loops and assignments run in the data's own environment in R; refused until environments land (B)",
+   "sha256": "39532f2a3567d2b11e6256841316adda9a045a758c91433364a924a580e62082"
   }
  }
 }

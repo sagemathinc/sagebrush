@@ -185,6 +185,30 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1]     2 12000\n"
+  },
+  {
+   "id": "mm-full-coding-code2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  hv hw x:ga x:gb\n1  1  0    1    0\n2  0  1    0    2\n3  1  0    3    0\nattr(,\"assign\")\n[1] 1 1 2 2\nattr(,\"contrasts\")\nattr(,\"contrasts\")$g\n[1] \"contr.treatment\"\n\nattr(,\"contrasts\")$h\n[1] \"contr.treatment\"\n\n  hv hw x:ga x:gb\n1  1  0    1    0\n2  0  1    0    2\n3  1  0    3    0\nattr(,\"assign\")\n[1] 1 1 2 2\nattr(,\"contrasts\")\nattr(,\"contrasts\")$h\n[1] \"contr.treatment\"\n\nattr(,\"contrasts\")$g\n[1] \"contr.treatment\"\n\n  x:ga x:gb\n1    1    0\n2    0    2\n3    3    0\nattr(,\"assign\")\n[1] 1 1\nattr(,\"contrasts\")\nattr(,\"contrasts\")$g\n[1] \"contr.treatment\"\n\n"
+  },
+  {
+   "id": "mm-factor-response-interaction",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In model.matrix.default(terms(g ~ g + x:g + h - 1, keep.order = TRUE),  :\n  the response appeared on the right-hand side and was dropped\n2: In model.matrix.default(terms(g ~ g + x:g + h - 1, keep.order = TRUE),  :\n  problem with term 1 in model.matrix: no columns are assigned\n",
+   "stdout": "  ga:x gb:x hv hw\n1    1    0  1  0\n2    0    2  0  1\n3    3    0  1  0\nattr(,\"assign\")\n[1] 2 2 3 3\nattr(,\"contrasts\")\nattr(,\"contrasts\")$h\n[1] \"contr.treatment\"\n\n"
+  },
+  {
+   "id": "mm-unused-response-levels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  (Intercept)   x\n1           1 1.5\n2           1 2.0\nattr(,\"assign\")\n[1] 0 1\n"
+  },
+  {
+   "id": "mm-full-coding-orders",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1 1 1 1 1 2 2\n[1] 1 1 2 3 3\n[1] 1 2 2 3 3\n[1] 1 1 2 2 2\n [1] 1 1 1 1 1 1 1 1 1 1 1 1 2\n"
   }
  ],
  "file": "rill-tests/formula/test_3.R",

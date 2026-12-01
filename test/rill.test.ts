@@ -1574,3 +1574,56 @@ print(json.dumps(out))
     assert.equal(left, 0, `${code}: nothing left reserved`);
   }
 });
+
+// (review of the model matrices) a variable no kept term uses costs nothing: a model frame's 12,000-level factor
+// response is not coded by model.matrix(y ~ x, m), so it is admitted under a 256 KiB allowance (R 4.5.3 builds it)
+// (review of the model matrices) a 5,000-level factor's interactions with 80 numbers on 2 rows are 400,000 columns:
+// their plan is counted from the levels' ranges, not lists of them, so under a 4 MiB allowance the matrix is refused
+// with the measured peak within the allowance (on the host's CPython)
+test("§8.5: model.matrix() plans many interaction columns within the allowance", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+import _memguard
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse('d6 <- data.frame(y = 1:2, g = factor(c("1", "2"), levels = as.character(1:5000)), %s)' % ", ".join("x%d = c(1.5, 2)" % k for k in range(80)))[0])
+s.evaluate(parse("m0 <- model.matrix(~ 1, d6)")[0])
+mem.SMALL_BYTES = 0
+cap = 4 << 20
+mem._allowance = lambda: (cap - mem.open_bytes(), None)
+tracemalloc.start()
+try:
+    s.evaluate(parse("m <- dim(model.matrix(y ~ %s, d6))" % " + ".join("g:x%d" % k for k in range(80)))[0])
+    res = "admitted"
+except _memguard.SagebrushMemoryError:
+    res = "refused"
+print(json.dumps([res, tracemalloc.get_traced_memory()[1], cap, mem.open_bytes()]))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const [res, peak, cap, left] = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.equal(res, "refused");
+  assert.ok(peak < cap, `${peak} bytes allocated under a ${cap}-byte allowance`);
+  assert.equal(left, 0);
+});
+
+test("§8.5: model.matrix() reserves nothing for an unused response's levels", () => {
+  const got = py(`
+import json
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse('d <- data.frame(y = factor(c("1", "2"), levels = as.character(1:12000)), x = c(1.5, 2))')[0])
+s.evaluate(parse("m <- model.frame(y ~ x, d)")[0])
+s.evaluate(parse("m0 <- model.matrix(~ 1, d)")[0])
+mem.SMALL_BYTES = 0
+mem._allowance = lambda: (262144 - mem.open_bytes(), None)
+v = s.evaluate(parse("dim(model.matrix(y ~ x, m))")[0])
+print(json.dumps(v.data))
+`);
+  assert.deepEqual(got, [2, 2]);
+});

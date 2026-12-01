@@ -164,3 +164,6 @@ model.frame(y ~ x, d)
 #-- terms-dup-names-dot
 d <- data.frame(y = 1:2, x = 2:3, x = 3:4, check.names = FALSE)
 terms(y ~ ., data = d)
+#-- mf-variable-loop-refused
+d <- data.frame(y = 1:3, x = 2:4, i = 10:12); i <- 42L
+model.frame(y ~ I({ for (i in 1:2) x; x + i }), d)[[2]]

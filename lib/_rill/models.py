@@ -80,8 +80,28 @@ def _missing_at(v, i):
     return False
 
 
+# the calls a variable may not make: R evaluates it in an environment of data's columns, so its assignments, loop
+# variables and workspace calls stay there (R 4.5.3: y ~ I({ for (i in 1:2) x; x + i }) leaves a global i alone,
+# and exists("x") sees data's x); Rill evaluates it over the global environment, so they are refused
+_LOCAL_CALLS = frozenset(("<-", "=", "<<-", "->", "->>", "for", "while", "repeat", "assign", "rm", "exists", "ls",
+                          "get", "get0", "mget", "environment", "sys.function", "local", "eval", "evalq"))
+
+
+def _check_local(expr):
+    """Refuse a variable whose expression assigns, loops or reads the workspace (see _LOCAL_CALLS)."""
+    stack = [expr]
+    while stack:
+        e = stack.pop()
+        if isinstance(e, Lang):
+            if isinstance(e.fn, Sym) and e.fn.name in _LOCAL_CALLS:
+                raise NotSupported("a model formula's variable that calls %s" % e.fn.name)
+            stack.append(e.fn)
+            stack.extend(v for _, v in e.args)
+
+
 def _eval_variable(sess, expr, columns):
     """One variable's value, data's columns in front of the global variables (R's eval(predvars, data, env))."""
+    _check_local(expr)
     if isinstance(expr, type(sym("x"))) and columns is not None and expr.name in columns:
         return columns[expr.name]
     saved = sess.data_columns, sess.visible
@@ -319,25 +339,23 @@ def model_matrix(sess, call, args):
                 dropped = j
                 sess.warn("the response appeared on the right-hand side and was dropped", here)
                 sess.warn("problem with term %d in model.matrix: no columns are assigned" % (j + 1), here)
-    # (each variable's levels, counted without building them: a factor's may outnumber the rows)
+    # (each used variable's levels, counted without building them: a factor's may outnumber the rows; a variable
+    # no kept term uses, the response's, costs nothing, R 4.5.3 builds y ~ x of a 12,000-level response)
     f = _factors()
     levels = 0
-    picks = 0
     for i in range(nv):
         v = columns[labels[i]]
-        if not isinstance(v, RVector):
+        if not isinstance(v, RVector) or not any(factors.data[j * nv + i] for j in range(len(terms)) if j != dropped):
             continue
-        k = len(v.attrs["levels"].data) if f.is_factor(v) else 2 if v.type == "logical" else (
+        levels += len(v.attrs["levels"].data) if f.is_factor(v) else 2 if v.type == "logical" else (
             len(v.data) if v.type == "character" else 0)
-        levels += k
-        picks += k * sum(1 for j in range(len(terms)) if factors.data[j * nv + i])
-    # (each factor's codes and levels, an integer and a string per row at most and a level each, and each term's
-    # picks of them, held while the matrix is built)
-    with mem.reserve(0, "list", (n * nv, "integer"), (n * nv + levels, "character"), (picks, "integer")):
-        return _model_matrix(columns, exprs, labels, n, factors, nv, terms, intercept, mf, dropped)
+    # (each factor's codes and levels, an integer and a string per row at most and a level each, held while the
+    # matrix is built; a term's picks of them are ranges, built as the columns are)
+    with mem.reserve(0, "list", (n * nv, "integer"), (n * nv + levels, "character")):
+        return _model_matrix(columns, exprs, labels, n, factors, nv, terms, intercept, mf, dropped, response)
 
 
-def _model_matrix(columns, exprs, labels, n, factors, nv, terms, intercept, mf, dropped):
+def _model_matrix(columns, exprs, labels, n, factors, nv, terms, intercept, mf, dropped, response):
     # (each variable's columns: numbers as one, factors as (codes, levels), read from the frame by label)
     kinds = {}
     for j in range(len(terms)):
@@ -372,9 +390,11 @@ def _model_matrix(columns, exprs, labels, n, factors, nv, terms, intercept, mf, 
             if kind is None:
                 parts.append((i, [None]))
                 continue
-            has_factor = True
+            # (a factor other than the response uses up the full coding: R 4.5.3, after the response's x:g in
+            # g ~ g + x:g + h - 1 (keep.order) h still has hv and hw)
+            has_factor = has_factor or i != response - 1
             full = code == 2 or (code == 1 and full_once)
-            parts.append((i, list(range(0 if full else 1, len(kind[1])))))
+            parts.append((i, range(0 if full else 1, len(kind[1]))))
         if has_factor:
             full_once = False
         term_parts.append(parts)
@@ -391,10 +411,11 @@ def _model_matrix(columns, exprs, labels, n, factors, nv, terms, intercept, mf, 
             k *= len(picks)
         p += k
         for i, picks in parts:
-            lens = [len(labels[i]) + (0 if c is None else len(kinds[i][1][c])) for c in picks]
+            part_chars = sum(len(labels[i]) + (0 if c is None else len(kinds[i][1][c])) for c in picks)
             # (each of this part's names in k // len(picks) columns, and once as the part's own name)
-            chars += sum(lens) * (k // len(picks) + 1) + k
-    factor_vars = [i for i in range(nv) if kinds.get(i) is not None]
+            chars += part_chars * (k // len(picks) + 1) + k
+    # (the contrasts list every factor but the response: R 4.5.3, g ~ g + x:g + h - 1 lists h alone)
+    factor_vars = [i for i in range(nv) if kinds.get(i) is not None and i != response - 1]
     rn = mf.attrs["row.names"].data
     # (the matrix, a column being built and its previous step, its row and column names, the assign vector, the
     # contrasts' list, and the plan: a slot, a name and a list of picks per column)
