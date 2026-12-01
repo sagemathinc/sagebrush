@@ -1675,7 +1675,7 @@ class Parser {
           e = `_m._gen_word(${e}, [${ws.join(", ")}], (${dot.line}, ${dot.col}))`;
         } else {
           // (the index a whole postfix expression, as Magma's: P.I[1], P.f(), P.#L[1] is P.(#(L[1])))
-          const i = this.eat("#") ? `_m._card(${this.postfix()})` : this.postfix();
+          const i = this.eat("#") ? `_m._card(${this.deeper(() => this.postfix())})` : this.deeper(() => this.postfix());
           e = `_m._gen(${e}, ${i}, (${dot.line}, ${dot.col}))`;
         }
       } else if (this.at("`")) {
