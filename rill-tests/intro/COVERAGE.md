@@ -14,7 +14,7 @@ Help uses a text pager, the browser launcher is disabled, and graphics demos
 run without echoing their code or asking for input.
 
 Measured at Rill's `track/r` revision
-`de8535514bf0b4bf26d02594adb869e366fdacdf`. The oracle was R 4.5.3 with
+`bbaae68ddab7270362267bd4298976c26be10fbc`. The oracle was R 4.5.3 with
 glibc 2.43, C.UTF-8, UTC and ICU 78.3. See the [oracle record](../PROVENANCE.json).
 
 | Chapter | Blocks | Parses | Runs | Exact |
