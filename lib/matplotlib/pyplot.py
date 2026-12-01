@@ -278,12 +278,18 @@ def _unwarn(ax, axes):
 
 def _rescale_views(ax, a, old):
     """a scale set on ax's a axis: another one than it had autoscales the shared view again, as matplotlib's
-    set_xscale (a view held while autoscaling forgotten, limits set kept); the same one changes nothing"""
-    if ax._opts.get(a + "scale", "linear") == old:
+    set_xscale (a view held while autoscaling forgotten, limits set kept)"""
+    # (as matplotlib: it autoscales when the default limits of the major locator change, the old one's (a fixed
+    # one's, after set_xticks, as a linear scale's) against the new scale's: so to log or from a log scale's own
+    # locator, not between linear and fixed ticks)
+    def kind(scale, fixed):
+        return "log" if scale == "log" and not fixed else "other"
+    if kind(old, ax._opts.get(a + "ticks") is not None) == kind(ax._opts.get(a + "scale", "linear"), False):
         return
-    # (with nothing finite plotted on the axis there is nothing to autoscale from: a view held stays, as matplotlib's
-    # autoscale_view of no data keeps the view)
-    if not ax._has_data(a):
+    # (with nothing finite plotted on the axis there is nothing to autoscale from: the view stays, as matplotlib's
+    # autoscale_view of no data keeps it)
+    i = 0 if a == "x" else 2
+    if not any(b is not None and b[i] is not None for g in ax._group(a) for b in (q.bbox() for q in g._prims)):
         return
     for g in ax._group(a):
         if not g._opts.get("_" + a + "fixed"):
