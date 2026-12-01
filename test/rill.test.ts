@@ -628,7 +628,7 @@ print(json.dumps(out))
   }
 });
 
-// (astra4b's and cx4's reviews of #3354) read.csv's measured peak stays within its reservation, taken before the text is
+// (the SEC and Codex reviews of #3354) read.csv's measured peak stays within its reservation, taken before the text is
 // joined or split: one long quoted field of "" fragments, wide characters, text vectors of many short elements, and
 // short records under a wide header (their NA cells reserved before the columns are built); one byte
 // short, it is refused before it builds anything, with nothing left reserved
@@ -648,7 +648,7 @@ s.globals["quoted"] = RVector("character", ["x,y", '"' + 'ab""' * (L // 4) + '",
 s.globals["wide"] = RVector("character", ["x", '"' + "\\U0001F642" * (L // 2) + '"'])
 s.globals["many"] = RVector("character", ["x"] + ["1.5"] * (L // 2))
 s.globals["pairs"] = RVector("character", ["a,b"] + ["xy,zw"] * (L // 4))
-# (cx4's review: short records filled with NA cells the separators don't count)
+# (the Codex review: short records filled with NA cells the separators don't count)
 s.globals["ragged"] = RVector("character", [",".join("c%d" % k for k in range(500))] + ["1"] * 500)
 mem.SMALL_BYTES = 0
 reserved = [0]
