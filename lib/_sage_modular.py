@@ -192,8 +192,28 @@ class _Cyc:
         return CyclotomicField(self.m)
 
     def __invert__(self):
+        """The inverse: for a root of unity (a character's value) its
+        complex conjugate, zeta_m -> zeta_m^-1, without building the field
+        (Q(zeta_m)'s construction factors Phi_m: minutes at m = 1009).
+
+        EXAMPLES::
+
+            sage: z = DirichletGroup(1009).gen()(11)  # sagebrush only
+            sage: z.parent = lambda: 1/0; w = ~z; z * w  # sagebrush only
+            1
+            sage: chi = DirichletGroup(7).gen(); ~(chi(3) + 1), 1 / (chi(3) + 1) == ~(chi(3) + 1)
+            (-1/3*zeta6 + 2/3, True)
+        """
         if not self:
             raise ZeroDivisionError("number field element division by zero")
+        if self.m > 2:
+            r = [0] * self.m
+            for i, c in enumerate(self.c):
+                if c:
+                    r[(-i) % self.m] += c
+            y = _Cyc._reduce(self.m, r)
+            if self * y == 1:
+                return y
         from sage_all import QQ
         return _Cyc(self.m, [QQ(c) for c in (~self.parent()(self.c))._c])
 
