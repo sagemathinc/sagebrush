@@ -734,7 +734,11 @@ def print_(sess, call, args):
             from .strings import _trim_value
             if _trim_value(a) is None:
                 raise _print_error("invalid 'right' argument", method)
-    if not quote and (not isinstance(v, RVector) or v.type == "character" or v.attrs):
+    table = _is_table(v)
+    for name, _ in args:
+        if name in ("print.gap", "na.print") and not table:
+            raise NotSupported("print(%s =) of this kind of value" % name)
+    if not quote and not table and (not isinstance(v, RVector) or v.type == "character" or v.attrs):
         raise NotSupported("print(quote = FALSE) of this kind of value")
     print_value(sess, v, digits, width, max_print)
     sess.visible = False
@@ -801,7 +805,7 @@ def _digits_option(a, call, sess=None):
 def print_value(sess, v, digits=None, width=None, max_print=None):
     from .eval import is_language
     atomic = isinstance(v, RVector) and (not v.attrs or set(v.attrs) == {"names"})
-    if max_print is not None and not atomic and v is not NULL:
+    if max_print is not None and not atomic and v is not NULL and not _is_table(v):
         raise NotSupported("print(max =) of this kind of value")
     if isinstance(v, Lang) and v.attrs is not None:
         from .formula import print_formula
@@ -822,7 +826,7 @@ def print_value(sess, v, digits=None, width=None, max_print=None):
         from .stats import print_summary_default
         print_summary_default(sess, v, digits)
         return
-    if isinstance(v, RVector) and v.attrs and "class" in v.attrs and "table" in v.attrs["class"].data:
+    if _is_table(v):
         from .tables import print_table
         print_table(sess, v, opts)
         return
@@ -841,6 +845,11 @@ def print_value(sess, v, digits=None, width=None, max_print=None):
     with _print_reservation(v):
         if fmt.print_value(v, sess.write_out, opts) is None:
             raise NotSupported("printing this value")
+
+
+def _is_table(v):
+    return (isinstance(v, RVector) and v.attrs and "class" in v.attrs
+            and "table" in v.attrs["class"].data)
 
 
 def _print_prefix(sess, v, opts, limit):
@@ -1138,7 +1147,7 @@ def _preflight_print(call, plan):
     if "x" not in plan:
         raise NotSupported("print() without x")
     for formal, (name, _) in zip(plan, call.args):
-        if formal is None and name != "right":
+        if formal is None and name not in ("right", "print.gap", "na.print"):
             raise NotSupported("print(%s =)" % name if name else "extra print() arguments")
 
 
@@ -1200,6 +1209,8 @@ def _lazy(module, name):
             from .stats import ENTRIES
         elif module == "formula":
             from .formula import ENTRIES
+        elif module == "mathfn":
+            from .mathfn import ENTRIES
         elif module == "equal":
             from .equal import ENTRIES
         elif module == "workspace":
@@ -1272,6 +1283,19 @@ formula_ = _lazy("formula", "formula")
 as_formula_ = _lazy("formula", "as.formula")
 terms_ = _lazy("formula", "terms")
 labels_ = _lazy("formula", "labels")
+# (first-hour fh-005, fh-006, fh-069: mathfn.py, loaded at the first call)
+sqrt_ = _lazy("mathfn", "sqrt")
+exp_ = _lazy("mathfn", "exp")
+expm1_ = _lazy("mathfn", "expm1")
+log_ = _lazy("mathfn", "log")
+log10_ = _lazy("mathfn", "log10")
+log2_ = _lazy("mathfn", "log2")
+log1p_ = _lazy("mathfn", "log1p")
+floor_ = _lazy("mathfn", "floor")
+ceiling_ = _lazy("mathfn", "ceiling")
+trunc_ = _lazy("mathfn", "trunc")
+round_ = _lazy("mathfn", "round")
+signif_ = _lazy("mathfn", "signif")
 # (first-hour fh-082 and fh-085: equal.py and workspace.py, loaded at the first call)
 isTRUE_ = _lazy("equal", "isTRUE")
 isFALSE_ = _lazy("equal", "isFALSE")
@@ -1423,6 +1447,12 @@ FORMALS = {
 for _f in ("as.logical", "as.integer", "as.numeric", "as.double", "as.character", "as.complex"):
     FORMALS[_f] = Primitive("x", dots=True, least=0)
 FORMALS["abs"] = Primitive("x")
+for _f in ("sqrt", "exp", "expm1", "log10", "log2", "log1p", "floor", "ceiling"):
+    FORMALS[_f] = Primitive("x")
+FORMALS["trunc"] = Primitive("x", dots=True, least=0)
+FORMALS["log"] = Closure("x", "base", required=("x",))
+FORMALS["round"] = Closure("x", "digits", required=("x",))
+FORMALS["signif"] = Closure("x", "digits", required=("x",))
 FORMALS["Re"] = Primitive("z")
 FORMALS["isTRUE"] = Closure("x", required=("x",))
 FORMALS["isFALSE"] = Closure("x", required=("x",))
@@ -1509,6 +1539,19 @@ BUILTINS["IQR"] = IQR_
 BUILTINS["mad"] = mad_
 BUILTINS["summary"] = summary_
 BUILTINS["abs"] = absolute
+# (first-hour fh-005, fh-006, fh-069: mathfn.py, loaded at the first call)
+BUILTINS["sqrt"] = sqrt_
+BUILTINS["exp"] = exp_
+BUILTINS["expm1"] = expm1_
+BUILTINS["log"] = log_
+BUILTINS["log10"] = log10_
+BUILTINS["log2"] = log2_
+BUILTINS["log1p"] = log1p_
+BUILTINS["floor"] = floor_
+BUILTINS["ceiling"] = ceiling_
+BUILTINS["trunc"] = trunc_
+BUILTINS["round"] = round_
+BUILTINS["signif"] = signif_
 BUILTINS["cor"] = cor_
 BUILTINS["cov"] = cov_
 BUILTINS["dnorm"] = dnorm_

@@ -306,11 +306,6 @@
    "reason": "closures and control flow (A1.3)",
    "sha256": "92ab3d083a785af8a1d8b4362321e29d15a03ff42bd1985167d48d631fc6b23d"
   },
-  "rill-tests/parse/test_1.R#pipe": {
-   "class": "not-implemented",
-   "reason": "the builtin sqrt (A1.2b)",
-   "sha256": "9d0173cdcf85f8e4f34089020e1cc02b67bdc586243100d73adcd79716c387cd"
-  },
   "rill-tests/parse/test_2.R#tok-arg-name-backtick": {
    "class": "not-implemented",
    "reason": "closures and control flow (A1.3)",
