@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildAll, compareAll, compareInterrupt, compareMatrixAlloc, report, verdict } from "./records.mjs";
 import { collect, parseAcceptance } from "./accepted.mjs";
+import { compareRecords } from "./arraybuffer-sites-check.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 let n = 0;
@@ -42,6 +43,18 @@ const E = (transport, status, family) => ({ transport, status, family });
   assert.deepEqual(lost["interrupt:case-lost"], ["t: case -> cheap"]);
   assert.deepEqual(lost["interrupt:backedges"], ["the compiler's back-edge check (src/emit.ts INTR_CHECK) is no longer valid", "back-edge check sites 4 -> 3"]);
   n += 7;
+}
+
+// ---- the js-arraybuffer record: a kind changed and a declaration newly allocating need a sign-off
+{
+  const D = (decl, cls, via) => ({ decl, class: cls, ...(via ? { via } : {}) });
+  const base = { records: { k1: "opaque", k2: "store", gone: "opaque" }, derived: { f1: D("a.ts :: f", "no-new-store"), f2: D("a.ts :: g", "allocates", "x"), f3: D("a.ts :: h", "allocates", "y") } };
+  const head = { records: { k1: "delegating", k2: "store", k3: "store" }, derived: { f1: D("a.ts :: f", "allocates", "z"), f2: D("a.ts :: g", "allocates", "x"), f3: D("a.ts :: h", "no-new-store"), f4: D("b.ts :: n", "allocates", "w") } };
+  const c = compareRecords(base, head);
+  assert.deepEqual(c["arraybuffer:kind-changed"], ["opaque -> delegating: k1"]);
+  assert.deepEqual(c["arraybuffer:allocates"], ["a.ts :: f, via z", "b.ts :: n (new), via w"]);
+  assert.deepEqual(c.mechanical, ["new record (store): k3", "record gone: gone", "a.ts :: h: allocates -> no-new-store"]);
+  n += 3;
 }
 
 // ---- the acceptance: exactly one form, bound to the head, from an allowed account
@@ -94,13 +107,14 @@ const E = (transport, status, family) => ({ transport, status, family });
 {
   const t1 = mkdtempSync(join(tmpdir(), "records-t1-")), t2 = mkdtempSync(join(tmpdir(), "records-t2-"));
   try {
-    const a = buildAll(root, t1), b = buildAll(root, t2);
+    const fast = ["matrix-alloc-sites.json", "interrupt-matrix.json"];
+    const a = await buildAll(root, t1, fast), b = await buildAll(root, t2, fast);
     for (const name of ["matrix-alloc-sites.json", "interrupt-matrix.json"]) {
       assert.equal(readFileSync(join(t1, name), "utf8"), readFileSync(join(t2, name), "utf8"), name);
     }
     assert.ok(Object.keys(a["matrix-alloc-sites.json"]).length > 100);
     assert.ok(a["interrupt-matrix.json"].entries.length > 100);
-    assert.deepEqual(compareAll(a, b).signoff, {});
+    assert.deepEqual((await compareAll(a, b)).signoff, {});
     n += 5;
   } finally {
     rmSync(t1, { recursive: true, force: true });
