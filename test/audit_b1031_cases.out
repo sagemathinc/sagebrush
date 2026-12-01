@@ -84,3 +84,39 @@
 38 missing-iterable TypeError: sorted expected 1 argument, got 0
 38 valid-keyword [2, 1]
 40 large-classmethod-call TypeError: fromkeys expected at most 2 arguments, got 262144
+r1 frozenset-of-unhashable-subclass ('frozenset', True)
+r2 star-iteration-before-key-check ValueError: star iteration
+r2 key-check-after-star TypeError: keywords must be strings
+r2 duplicate-before-star TypeError: __main__.anything() got multiple values for keyword argument 'a'
+r3 native-iter-dict-subclass {'x': 5}
+r3 native-iter-dict-update {'x': 5}
+r4 str-subclass-key-kept ['Key']
+r4 mixed-keys ['str', 'Key']
+r6 two-non-byte-formats TypeError: memoryview: cannot cast between two non-byte formats
+r6 two-non-byte-formats-no-shape TypeError: memoryview: cannot cast between two non-byte formats
+r6 through-bytes [1.401298464324817e-45]
+r7 zero-in-shape TypeError: memoryview: cannot cast view with zeros in shape or strides
+r7 zero-dim (0, (), (), 1, 120, 120, b'x')
+r7 zero-dim-len TypeError: 0-dim memory has no length
+r7 zero-dim-index TypeError: invalid indexing of 0-dim memory
+r7 zero-dim-iter TypeError: invalid indexing of 0-dim memory
+r7 zero-dim-ellipsis True
+r7 zero-dim-equal (True, False)
+r7 zero-dim-hash True
+r7 zero-dim-size TypeError: memoryview: product(shape) * itemsize != buffer size
+r7 negative-dim ValueError: memoryview.cast(): elements of shape must be integers > 0
+r7 float-dim TypeError: memoryview.cast(): elements of shape must be integers
+r7 zero-dim-from-int TypeError: memoryview: product(shape) * itemsize != buffer size
+r8 strided-input BufferError: memoryview: underlying buffer is not C-contiguous
+r9 bytes-format-dict-subclass b'byte-key'
+r9 str-format-dict-subclass 'str-key'
+r10 buffer-exporter 2.5
+r10 buffer-exporter-bad-text True
+r11 four-arguments TypeError: from_bytes() takes at most 3 arguments (4 given)
+r11 three-positional TypeError: from_bytes() takes at most 2 positional arguments (3 given)
+r11 four-with-keywords TypeError: from_bytes() takes at most 3 arguments (4 given)
+r12 intersection-update-error ({1, 2}, "unhashable type: 'list'")
+t1 object-init-overridden TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+t1 object-init-plain-class TypeError: NoInit.__init__() takes exactly one argument (the instance to initialize)
+t1 object-new-plain-class TypeError: NoInit() takes no arguments
+t2 unhashable-array-exporter TypeError: unhashable type: 'array.array'

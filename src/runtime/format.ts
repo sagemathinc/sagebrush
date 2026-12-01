@@ -1,7 +1,7 @@
 // repr(), str(), format() and `str % args`.
 
 import { T, markRaised, FloatBox, PyDict, typeOf, lookupType, raise, isType, dictKeyOf, dictGet, hooks, Ellipsis, NotImplemented, PyBytes, PyByteArray, StrLayout, PrimBox, unbox, typeName, isinstance, toPyExc } from "./object";
-import { PySet, setItems, isPyInt, fv, lookupSpecial, specialOf, intResult, floatResult, bigToFloat, strFormatOpHook, id, index, normBig, shimName, PySlice, pollInterrupt, bitLengthSmallCopies, bitLengthSmallCopiesSigned } from "./ops";
+import { PySet, setItems, isPyInt, fv, lookupSpecial, specialOf, intResult, floatResult, bigToFloat, strFormatOpHook, id, index, normBig, shimName, PySlice, pollInterrupt, bitLengthSmallCopies, bitLengthSmallCopiesSigned, plainDict } from "./ops";
 import { admitHeap } from "./heap";
 import * as FD from "./fdlibm";
 import * as SP from "./strpos";
@@ -1092,7 +1092,8 @@ export function percentFormat(fmtStr: string, args: any, bytesMode = false): str
 }
 
 function getitemMapping(m: any, k: any): any {
-  if (m instanceof PyDict) {
+  // (an exact dict's item; a subclass's own __getitem__, as CPython's PyObject_GetItem)
+  if (m instanceof PyDict && plainDict(m)) {
     const v = dictGet(m, k);
     if (v === undefined) throw markRaised(T.KeyError(k));
     return v;

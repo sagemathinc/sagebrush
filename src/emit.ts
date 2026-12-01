@@ -665,8 +665,8 @@ export class Emitter {
       }
     }
     flush();
-    const pos = sole === null ? args : `starArgs(${target}, ${args})`;
-    steps.push(`callKw(${target}, ${pos}, ${names}, ${values})`);
+    if (sole !== null) steps.push(`${args} = starArgs(${target}, ${args})`);
+    steps.push(`kwCheck(${names})`, `callKw(${target}, ${args}, ${names}, ${values})`);
     return `(${steps.join(", ")})`;
   }
 
@@ -1513,7 +1513,7 @@ const RUNTIME_NAMES = [
   "sagediv", "isagediv", "sagepow", "isagepow",
   "neg", "pos", "invert", "truth", "lt", "le", "gt", "ge", "eq", "ne", "is", "contains",
   "getitem", "setitem", "delitem", "PySlice", "tuple", "newSet", "setAdd", "newDict", "dictSet", "dictUpdate", "dictOf",
-  "iter", "DONE", "unpack", "unpackEx", "toArray", "fmt", "fcat", "fbox", "callObj", "callKw", "starArgs", "kwMerge", "superOf", "superAttr", "superNoArgs", "newCell", "classCellGet",
+  "iter", "DONE", "unpack", "unpackEx", "toArray", "fmt", "fcat", "fbox", "callObj", "callKw", "starArgs", "kwMerge", "kwCheck", "superOf", "superAttr", "superNoArgs", "newCell", "classCellGet",
   "defn", "dflt", "kwdflt", "tooManyArgs", "gname", "unboundLocal", "unboundFree", "yieldFrom", "yfr", "awaitIter", "markCoro",
   "raiseExc", "toPyExc", "excMatch", "withEnter", "withExit", "reraise", "excEnter", "excLeave", "classDef",
   "importModule", "importTop", "importAs", "importFromStmt", "importFrom", "importStar", "resolveRelative", "delattr", "Ellipsis", "T", "typeOf",

@@ -46,13 +46,18 @@ def __getattr__(name):
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
+_populated = False
+
+
 def _builtins_of_operator():
     # (operator.py calls this after defining the functions that it takes
-    # from CPython's _operator; index is this module's own, above)
+    # from CPython's _operator, once; index is this module's own, above)
+    global _populated
     import sys
     op = sys.modules.get("operator")
-    if op is None:
+    if op is None or _populated:
         return
+    _populated = True
     function = type(_builtins_of_operator)
     for name in op.__all__:
         f = getattr(op, name, None)
@@ -62,3 +67,11 @@ def _builtins_of_operator():
 
 
 index = _pyjs_types.as_builtin(index, "_operator", True)
+
+# (imported on its own, as `import _operator`, it has its functions too: operator.py, which
+# defines them, imports this module back and calls _builtins_of_operator)
+import sys as _sys
+if "operator" not in _sys.modules:
+    import operator as _operator_py
+    del _operator_py
+del _sys

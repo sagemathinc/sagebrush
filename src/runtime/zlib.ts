@@ -10,6 +10,7 @@ import * as Ty from "./types";
 import { sig, builtin, bindArgs } from "./object";
 import { bufferArg, cIntArg } from "./argconv";
 import * as O from "./ops";
+import { PyMemoryView, cContiguous } from "./memoryview";
 
 let ZlibError: any;
 
@@ -919,6 +920,8 @@ function zlibCompressArgs(pos: any[], names: string[] = [], values: any[] = []):
   return zlibCompress(data, level, wbits);
 }
 function zlibCompress(data: any, level: any = -1, wbits: any = 15): PyBytes {
+  // (a contiguous buffer, as CPython's Py_buffer argument: a strided view is refused, not copied)
+  if (data instanceof PyMemoryView && (data.raw(), !cContiguous(data))) raise(T.BufferError, "memoryview: underlying buffer is not C-contiguous");
   const bytes = bufferArg(data);
   const l = cIntArg(level), w = cIntArg(wbits);
   const valid = (w >= 8 && w <= 15) || (w >= -15 && w <= -9) || (w >= 25 && w <= 31);

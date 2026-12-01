@@ -1863,7 +1863,13 @@ export function floatCall(x: any = 0): any {
   const v = floatCallSafe(x) ?? O.fv(x);
   if (v !== undefined) return O.mkfloat(v);
   if (x instanceof StrLayout) return floatCall(x.$v);
-  const bytes = O.bufferViewOf(x);
+  let bytes = O.bufferViewOf(x);
+  // (a Python class's buffer, its __buffer__'s memoryview, as CPython's PyObject_GetBuffer)
+  if (bytes === undefined && lookupType(typeOf(x), "__buffer__") !== undefined) {
+    const view = O.lookupSpecial(x, "__buffer__")(x, 0);
+    if (typeName(view) !== "memoryview") raise(T.TypeError, `__buffer__ returned non-memoryview object`);
+    bytes = O.bufferViewOf(view);
+  }
   if (bytes !== undefined) {
     const text = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length).toString("latin1");
     const literal = /[^\x00-\x7f]/.test(text) ? undefined : parseFloatLiteral(text);
@@ -3033,7 +3039,7 @@ dict.$dict.set("__hash__", null);
 // ------------------------------------------------------------------ set, frozenset
 
 const set = builtinType("set", [object], (x: any = undefined) => O.newSet(x));
-const frozenset = builtinType("frozenset", [object], (x: any = undefined) => (x instanceof O.PySet && x.$frozen ? x : O.newSet(x, true)));
+const frozenset = builtinType("frozenset", [object], (x: any = undefined) => (x instanceof O.PySet && x.$frozen && x.$cls === T.frozenset ? x : O.newSet(x, true)));
 class FrozenBase extends O.PySet {
   constructor() {
     super();
@@ -3128,10 +3134,15 @@ const setMethods = (cls: PyType, mutable: boolean) => {
   for (const [name, f] of [["intersection_update", "and"], ["difference_update", "sub"]] as const) {
     const g = (a: any[]) => {
       const s: O.PySet = a[0];
+      // (intersection_update computes the whole intersection before it changes s, as CPython's: an
+      // error leaves s as it was; difference_update removes each argument's items in turn)
+      let r = s;
       for (let i = 1; i < a.length; i++) {
         if ((i & 1023) === 0) O.pollInterrupt();
-        s.$d = (f === "and" ? O.setIntersection(s, a[i]) : O.setOp(s, asSet(a[i]), f)).$d;
+        if (f === "and") r = O.setIntersection(r, a[i]);
+        else s.$d = O.setOp(s, asSet(a[i]), f).$d;
       }
+      if (r !== s) s.$d = r.$d;
       return null;
     };
     positionalArray(method(cls, name, (s: O.PySet, ...os: any[]) => g([s, ...os])), g);
@@ -4353,7 +4364,8 @@ getset(object, "__dict__", (o) => {
   };
   const fromBytesSig = sig(["cls", "bytes", "byteorder"], { kwonly: ["signed"] });
   const fromBytesCall = (pos: any[], names: string[] = [], values: any[] = []) => {
-    const n = pos.length - 1;
+    const n = pos.length - 1, total = n + names.length;
+    if (total > 3) raise(T.TypeError, `from_bytes() takes at most 3 arguments (${total} given)`);
     if (n > 2) raise(T.TypeError, `from_bytes() takes at most 2 positional arguments (${n} given)`);
     const [cls, b, order, signed] = bindArgs("from_bytes", fromBytesSig, pos, names, values);
     if (b === undefined) raise(T.TypeError, "from_bytes() missing required argument 'bytes' (pos 1)");

@@ -242,3 +242,109 @@ row(34, "mismatched-shape", lambda: memoryview(b"x").cast("B", shape=[2]).shape)
 row(38, "missing-iterable", lambda: sorted(key=None))
 row(38, "valid-keyword", lambda: sorted([1, 2], reverse=True))
 row(40, "large-classmethod-call", lambda: dict.fromkeys(*(0,) * 262144))
+
+
+# Review round: the rows each fix of the first review pins (CPython 3.14.10).
+class NoHash(frozenset):
+    __hash__ = None
+
+
+class BadStar:
+    def __iter__(self):
+        raise ValueError("star iteration")
+
+
+class NativeIterDict(dict):
+    __iter__ = dict.__iter__
+
+    def keys(self):
+        return ["extra"]
+
+    def __getitem__(self, key):
+        return "override"
+
+
+class ByteMap(dict):
+    def __getitem__(self, key):
+        return b"byte-key" if isinstance(key, bytes) else "str-key"
+
+
+class Export:
+    def __buffer__(self, flags):
+        return memoryview(b"2.5")
+
+
+class Export2:
+    def __buffer__(self, flags):
+        return memoryview(b"x2.5")
+
+
+class OwnInit:
+    def __init__(self, *args):
+        super().__init__(*args)
+
+
+class NoInit:
+    pass
+
+
+def anything(*args, **kwargs):
+    return args, kwargs
+
+
+def key_types(**kwargs):
+    return [type(k).__name__ for k in kwargs]
+
+
+def intersect_update_error():
+    s = {1, 2}
+    try:
+        s.intersection_update([1], [None, []])
+    except TypeError as e:
+        return s, str(e)
+
+
+zero_dim = memoryview(b"x").cast("B", shape=[])
+row("r1", "frozenset-of-unhashable-subclass", lambda: (type(frozenset(NoHash([1]))).__name__, hash(frozenset(NoHash([1]))) == hash(frozenset([1]))))
+row("r2", "star-iteration-before-key-check", lambda: anything(*BadStar(), **{1: 2}))
+row("r2", "key-check-after-star", lambda: anything(*[1], **{1: 2}))
+row("r2", "duplicate-before-star", lambda: anything(*BadStar(), **{"a": 1}, **{"a": 2}))
+row("r3", "native-iter-dict-subclass", lambda: anything(**NativeIterDict(x=5))[1])
+row("r3", "native-iter-dict-update", lambda: dict(NativeIterDict(x=5)))
+row("r4", "str-subclass-key-kept", lambda: key_types(**{Key("x"): 1}))
+row("r4", "mixed-keys", lambda: key_types(x=1, **{Key("y"): 1}))
+row("r6", "two-non-byte-formats", lambda: memoryview(array("I", [1])).cast("f", shape=[1]))
+row("r6", "two-non-byte-formats-no-shape", lambda: memoryview(array("I", [1])).cast("f"))
+row("r6", "through-bytes", lambda: memoryview(array("I", [1])).cast("B").cast("f").tolist())
+row("r7", "zero-in-shape", lambda: memoryview(b"").cast("B", shape=[0]))
+row("r7", "zero-dim", lambda: (zero_dim.ndim, zero_dim.shape, zero_dim.strides, zero_dim.nbytes, zero_dim.tolist(), zero_dim[()], zero_dim.tobytes()))
+row("r7", "zero-dim-len", lambda: len(zero_dim))
+row("r7", "zero-dim-index", lambda: zero_dim[0])
+row("r7", "zero-dim-iter", lambda: list(zero_dim))
+row("r7", "zero-dim-ellipsis", lambda: zero_dim[...] is zero_dim)
+row("r7", "zero-dim-equal", lambda: (zero_dim == memoryview(b"x").cast("B", shape=[]), zero_dim == memoryview(b"x")))
+row("r7", "zero-dim-hash", lambda: hash(zero_dim) == hash(b"x"))
+row("r7", "zero-dim-size", lambda: memoryview(b"xy").cast("B", shape=[]))
+row("r7", "negative-dim", lambda: memoryview(b"xy").cast("B", shape=[-1]))
+row("r7", "float-dim", lambda: memoryview(b"xy").cast("B", shape=[2.0]))
+row("r7", "zero-dim-from-int", lambda: memoryview(array("i", [1])).cast("B", shape=[]))
+row("r8", "strided-input", lambda: zlib.compress(memoryview(b"abc")[::2]))
+row("r9", "bytes-format-dict-subclass", lambda: b"%(name)s" % ByteMap())
+row("r9", "str-format-dict-subclass", lambda: "%(name)s" % ByteMap())
+row("r10", "buffer-exporter", lambda: float(Export()))
+def float_bad_buffer():
+    try:
+        float(Export2())
+    except ValueError as e:
+        return str(e).startswith("could not convert string to float: <__main__.Export2 object at ")
+
+
+row("r10", "buffer-exporter-bad-text", float_bad_buffer)
+row("r11", "four-arguments", lambda: int.from_bytes(b"x", "big", False, signed=True))
+row("r11", "three-positional", lambda: int.from_bytes(b"x", "big", False))
+row("r11", "four-with-keywords", lambda: int.from_bytes(b"x", "big", signed=True, byteorder="big"))
+row("r12", "intersection-update-error", intersect_update_error)
+row("t1", "object-init-overridden", lambda: OwnInit(1))
+row("t1", "object-init-plain-class", lambda: object.__init__(NoInit(), 1))
+row("t1", "object-new-plain-class", lambda: NoInit(1))
+row("t2", "unhashable-array-exporter", lambda: hash(memoryview(array("B", [1])).toreadonly()))

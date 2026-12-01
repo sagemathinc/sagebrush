@@ -178,14 +178,24 @@ export function kwMerge(names: string[], values: any[], mapping: any, f?: any): 
   const who = () => (f === undefined ? "" : funcStr(f) + " ");
   const keyString = (key: any): string | undefined => typeof key === "string" ? key : key instanceof Obj.StrLayout ? key.$v : undefined;
   const twice = (key: string) => raise(T.TypeError, `${who()}got multiple values for keyword argument '${key}'`);
-  if (mapping instanceof Obj.PyDict &&
-      Obj.lookupType(Obj.typeOf(mapping), "__iter__") === Obj.lookupType(T.dict, "__iter__")) {
+  // (a key that is not a string is refused at the call, after a sole *iterable is
+  // consumed, as CPython's DICT_MERGE leaves it to the call: kwCheck)
+  const nonString = () => void ((names as any).$nonString = true);
+  // (a str subclass key stays the kwargs dict's key, as CPython's)
+  const add = (key: string, k: any, v: any) => {
+    if (typeof k !== "string") ((names as any).$keys ??= [])[names.length] = k;
+    names.push(key);
+    values.push(v);
+  };
+  if (mapping instanceof Obj.PyDict && O.inheritsNative(Obj.typeOf(mapping), T.dict, "__iter__")) {
     for (const [k, v] of mapping.$m) {
-      const key = keyString(Obj.dictKeyOf(mapping, k));
-      if (key === undefined) return raise(T.TypeError, "keywords must be strings");
+      const kk = Obj.dictKeyOf(mapping, k), key = keyString(kk);
+      if (key === undefined) {
+        nonString();
+        continue;
+      }
       if (names.includes(key)) twice(key);
-      names.push(key);
-      values.push(v);
+      add(key, kk, v);
     }
     return;
   }
@@ -209,14 +219,18 @@ export function kwMerge(names: string[], values: any[], mapping: any, f?: any): 
       if (errKey === undefined) return raise(T.TypeError, "keywords must be strings");
       twice(errKey);
     }
-    if (key === undefined) return raise(T.TypeError, "keywords must be strings");
-    names.push(key);
-    values.push(v);
+    if (key === undefined) return nonString();
+    add(key, k, v);
   });
+}
+// The call's check of the merged keywords' names (see kwMerge).
+export function kwCheck(names: string[]): void {
+  if ((names as any).$nonString === true) raise(T.TypeError, "keywords must be strings");
 }
 
 export function callEx(f: any, pos: any[], names: string[], values: any[], maps: any[]): any {
   for (const m of maps) kwMerge(names, values, m, f);
+  kwCheck(names);
   return Obj.callKw(f, pos, names, values);
 }
 
@@ -1748,6 +1762,7 @@ export const R: any = {
   dflt,
   kwdflt,
   kwMerge,
+  kwCheck,
   starArgs,
   classDef,
   builtins: B.builtins,

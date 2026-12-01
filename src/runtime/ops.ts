@@ -334,6 +334,12 @@ function seqBase(x: any): PyType | undefined {
   if (arrayHooks.cls !== null && x instanceof arrayHooks.cls) return (T as any).$arrayType;
   return undefined;
 }
+// Whether t's method name is base's own: inherited, or assigned in a class body
+// (`__iter__ = dict.__iter__` holds base's self-checking form, CORR-57F-1).
+export function inheritsNative(t: PyType, base: PyType, name: string): boolean {
+  const m = lookupType(t, name), b = lookupType(base, name);
+  return m === b || (b !== undefined && m === b.$selfChecked);
+}
 function nativeSeqMethod(x: any, name: string): boolean {
   const base = seqBase(x);
   if (base === undefined) return false;

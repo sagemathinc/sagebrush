@@ -372,7 +372,8 @@ export function bindArgs(name: string, s: Signature, pos: any[], names: string[]
       kwonly[m] = values[i];
       continue;
     }
-    if (kwdict !== undefined) dictSet(kwdict, k, values[i]);
+    // (a str subclass key from a ** mapping kept as it was: kwMerge's $keys)
+    if (kwdict !== undefined) dictSet(kwdict, (names as any).$keys?.[i] ?? k, values[i]);
     else if (j >= 0) raise(T.TypeError, `${name}() got some positional-only arguments passed as keyword arguments: '${k}'`);
     else raise(T.TypeError, `${name}() got an unexpected keyword argument '${k}'`);
   }
@@ -600,7 +601,9 @@ function checkObjectInit(self: any, excess: boolean): null {
     const cls = typeOf(self);
     const init = dunderOf(lookupType(cls, "__init__"));
     const nw = tpNew(cls);
-    if (init !== objectInit || nw === undefined || nw === objectNew) noArgs(cls, T.object);
+    // (as CPython's object_init: object's own name for an overridden __init__, else the class's)
+    if (init !== objectInit) noArgs(cls, T.object);
+    if (nw === undefined || nw === objectNew) noArgs(cls, cls);
   }
   return null;
 }
