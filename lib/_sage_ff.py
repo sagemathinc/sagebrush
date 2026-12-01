@@ -155,6 +155,8 @@ class IntegerModRing_:
         Finite Field of size 7
     """
 
+    _impl = "modn"
+
     def __init__(self, n, field_repr=False):
         self._n = int(n)
         self._is_gf = field_repr
@@ -180,6 +182,8 @@ class IntegerModRing_:
         return "\\Bold{F}_{%d}" % self._n if self._is_gf else "\\ZZ/%d\\ZZ" % self._n
 
     def __reduce__(self):
+        if self._impl != "modn":
+            return (GF, (self._n, None, None, None, self._impl))
         return (GF if self._is_gf else IntegerModRing, (self._n,))
 
     # ---- structure
@@ -1068,10 +1072,25 @@ class IntegerMod:
                 raise ValueError("")
             return (~self).nth_root(-k, all=all, algorithm=algorithm, cunningham=cunningham)
         if k == 2:
-            rs = _sqrt_mod_all(self._v, modulus, first=not all)
+            rs = _sqrt_mod_all(self._v, modulus, first=not all, algorithm=algorithm)
         else:
             S = _ffsub()
             S.charge([S.WORK], modulus * k.bit_length(), _ff_work("nth_root", self))
+            if self._v and algorithm not in (None, "Johnston"):
+                # Only nontrivial roots of the unit modulo p use an algorithm.
+                for p, e in _factor_int(modulus):
+                    unit = self._v % (p ** e)
+                    if not unit:
+                        continue
+                    v = 0
+                    while unit % p == 0:
+                        unit //= p
+                        v += 1
+                    if v % k == 0:
+                        residue = unit % p
+                        d = _m.gcd(k, p - 1)
+                        if residue != 1 and d > 1 and pow(residue, (p - 1) // d, p) == 1:
+                            raise ValueError("unknown algorithm")
             rs = []
             for v in range(modulus):
                 if pow(v, k, modulus) == self._v:
@@ -1099,21 +1118,33 @@ class IntegerMod:
             ValueError: no logarithm of 3 found to base 6 modulo 7
         """
         K, n = self._parent, self._parent._n
-        if _m.gcd(self._v, n) != 1:
+        if K._impl == "modn" and _m.gcd(self._v, n) != 1:
             raise ValueError("logarithm of %s is not defined since it is not a unit modulo %d" % (self, n))
         if b is None:
+            if K._impl != "modn":
+                raise TypeError("log() requires a base")
             if n == 1:
                 raise ArithmeticError()
             b = K.multiplicative_generator()
         if isinstance(b, FiniteFieldElement) and b._parent._p != n:
             b = _prime_field_constant(b)
         b = K(b)
+        if K._impl == "ntl" and (not b or not self):
+            raise ArithmeticError("Multiplicative order of 0 not defined.")
+        if K._impl == "givaro":
+            if not b:
+                raise ValueError()
+            if check and order is not None and order % b.multiplicative_order():
+                raise ValueError("%s is not a multiple of the order of the base" % order)
+            if not self:
+                return _Integer(0)
+            check = False
         if _m.gcd(b._v, n) != 1:
             raise ValueError("logarithm with base %s is not defined since it is not a unit modulo %d" % (b, n))
         if n == 1:
             return _Integer(0)
         actual = _order_mod(b._v, n)
-        if check and order and _Integer(order) != actual:
+        if check and order is not None and _Integer(order) != actual:
             raise ValueError("base does not have the provided order")
         k = _dlog(self._v, b._v, n, actual, lambda x, y: x * y % n, 1)
         if k is None:
@@ -1368,7 +1399,7 @@ def _guard_residue_list(count, n, what, degree=1):
         raise _memguard.memory_guard(what, need, cap, "this result")
 
 
-def _sqrt_mod_classes(a, n):
+def _sqrt_mod_classes(a, n, algorithm=None):
     """Local square-root classes with their periods, or None if insoluble.
 
     For v_p(a) = 2s < e, write x = p^s y and solve the unit equation
@@ -1389,6 +1420,8 @@ def _sqrt_mod_classes(a, n):
         if v % 2:
             return None
         roots = _sqrt_mod_prime(u, p)
+        if roots and u % p != 1 and algorithm not in (None, "Johnston"):
+            raise ValueError("unknown algorithm")
         power = p
         for _ in range(1, e - v):
             if p == 2:
@@ -1410,9 +1443,9 @@ def _sqrt_mod_classes(a, n):
     return parts
 
 
-def _sqrt_mod_all(a, n, first=False):
+def _sqrt_mod_all(a, n, first=False, algorithm=None):
     """Square roots of a modulo n, sorted, or just the least root."""
-    parts = _sqrt_mod_classes(a, n)
+    parts = _sqrt_mod_classes(a, n, algorithm)
     if parts is None:
         return []
     period = _m.prod(m for _, m in parts)
@@ -2071,7 +2104,13 @@ class FiniteField_ext:
             return self._make([int(self._prime_field(x))])
         if isinstance(x, (list, tuple)):
             if isinstance(x, list) and len(x) > self._n:
-                raise ValueError("list is too long")
+                if self._impl != "pari_ffelt":
+                    raise ValueError("list is too long")
+                _guard_residue_list(len(x), self._p, "The finite field coefficients")
+                S = _ffsub()
+                width = (self._p.bit_length() + 29) // 30
+                S.charge([S.WORK], len(x) * self._n * width ** 2,
+                         lambda: NotImplementedError("coefficient list reduction exceeds the finite field work budget"))
             return self._reduce([int(GF(self._p)(c)) for c in x])
         if isinstance(x, Polynomial_ff) or (hasattr(x, "list") and hasattr(x, "degree") and not isinstance(x, str)):
             return self._reduce([int(GF(self._p)(c)) for c in x.list()])
@@ -2670,6 +2709,7 @@ class FiniteFieldElement:
         """
         K = self._parent
         base = K(base)
+        actual = None
         if K._impl == "givaro":
             if not base:
                 raise ValueError()
@@ -2681,9 +2721,22 @@ class FiniteFieldElement:
             if K._impl == "pari_ffelt":
                 raise ArithmeticError("discrete logarithm of 0 is not defined")
             raise ArithmeticError("Multiplicative order of 0 not defined.")
-        elif check and order and _Integer(order) != base.multiplicative_order():
-            message = "element" if K._impl == "pari_ffelt" else "base"
-            raise ValueError("%s does not have the provided order" % message)
+        elif order is not None:
+            supplied = _Integer(order)
+            actual = base.multiplicative_order()
+            if check and supplied != actual:
+                message = "element" if K._impl == "pari_ffelt" else "base"
+                raise ValueError("%s does not have the provided order" % message)
+            if supplied <= 0:
+                raise ValueError("the provided order must be positive")
+            if not (self ** _m.gcd(supplied, K._q - 1)).is_one():
+                if K._impl == "pari_ffelt":
+                    raise ArithmeticError("element %s does not lie in group generated by %s" % (self, base))
+                raise ValueError("no logarithm of %s exists to base %s" % (self, base))
+            if self.is_one():
+                return _Integer(0)
+            if supplied != actual:
+                raise NotImplementedError("unchecked order differs from the order of the base")
         table = K._log_table()
         if table is not None:
             # small fields: base^k = self <=> k log(base) = log(self) mod q - 1
@@ -2697,8 +2750,9 @@ class FiniteFieldElement:
                 if lx % d == 0:
                     return _Integer(lx // d * pow(lb // d, -1, m // d) % (m // d))
             raise ValueError("no logarithm exists")
-        order = int(base.multiplicative_order())
-        k = _dlog(self, base, None, order, lambda x, y: x * y, K.one())
+        if actual is None:
+            actual = base.multiplicative_order()
+        k = _dlog(self, base, None, int(actual), lambda x, y: x * y, K.one())
         if k is None:
             raise ValueError("no logarithm exists")
         return _Integer(k)
@@ -2766,6 +2820,9 @@ def GF(order, name=None, modulus=None, names=None, impl=None, proof=None, **kwds
         _sa().is_prime(p, proof=True)
     if impl is None:
         impl = "modn" if n == 1 else ("givaro" if q < 2 ** 16 else ("ntl" if p == 2 else "pari_ffelt"))
+    key_impl = impl
+    if impl == "pari":
+        impl = "pari_ffelt"
     if impl == "modn" and n != 1:
         raise ValueError("the 'modn' implementation requires a prime order")
     if impl == "givaro" and q >= 2 ** 16:
@@ -2777,12 +2834,11 @@ def GF(order, name=None, modulus=None, names=None, impl=None, proof=None, **kwds
     if impl not in ("modn", "givaro", "ntl", "pari_ffelt"):
         raise ValueError("no such finite field implementation: %r" % impl)
     if n == 1:
-        if impl != "modn":
-            raise NotImplementedError("the %r implementation for a prime field" % impl)
-        key = ("GF", p)
+        key = ("GF", p, impl)
         if key not in _RINGS:
             _RINGS[key] = IntegerModRing_(p, field_repr=True)
             _RINGS[key]._prime = True
+            _RINGS[key]._impl = impl
         return _RINGS[key]
     # a field given no name is a prefix field (Sage's: GF(4) is z2, GF(16,
     # prefix='w') w4): prefix fields of one characteristic coerce into those
@@ -2811,7 +2867,7 @@ def GF(order, name=None, modulus=None, names=None, impl=None, proof=None, **kwds
         mod_key = None
     if mod_key is not None:
         prefix = None  # (a field with a modulus of its own: no coercions)
-    key = ("GFext", p, n, name, mod_key, prefix, impl)
+    key = ("GFext", p, n, name, mod_key, prefix, key_impl)
     if key not in _RINGS:
         _RINGS[key] = FiniteField_ext(p, n, name, f)
         _RINGS[key]._prefix = prefix
@@ -4495,9 +4551,16 @@ class Polynomial_ff:
         if ring is not None and ring is not B and _is_finite_field(ring) and _is_finite_field(B) and _ff_embeds(B, ring):
             return self._roots_in(ring, multiplicities)
         if ring is not None and ring is not B:
+            if isinstance(B, FiniteField_ext) and (ring is _sa().ZZ or isinstance(ring, IntegerModRing_)):
+                if isinstance(ring, IntegerModRing_) and ring._n == B._p:
+                    # Roots in the prime subfield can exist even when some coefficients don't descend.
+                    roots = [(ring(c), e) for c, e in self.roots() if c.is_in_prime_field()]
+                    return roots if multiplicities else [r for r, e in roots]
+                coeffs = [_prime_field_constant(c) for c in self._c]
+            else:
+                coeffs = [c.lift() if isinstance(c, IntegerMod) and not isinstance(ring, IntegerModRing_)
+                          and not _is_finite_field(ring) else c for c in self._c]
             P = _sa().PolynomialRing(ring, self._ring._name, _internal=True)
-            coeffs = [c.lift() if isinstance(c, IntegerMod) and not isinstance(ring, IntegerModRing_)
-                      and not _is_finite_field(ring) else c for c in self._c]
             return P(coeffs).roots(multiplicities=multiplicities)
         if isinstance(B, IntegerModRing_) and not B.is_field():
             if multiplicities:

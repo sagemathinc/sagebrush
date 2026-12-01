@@ -3579,12 +3579,20 @@ def sqrt(x, prec=None, extend=None, all=False):
         (4, 3/2, sqrt(2), 1.41421356237310)
     """
     if prec is not None:
-        from _sage_ff import IntegerMod
+        from _sage_ff import FiniteFieldElement, IntegerMod, _prime_field_constant
         if isinstance(x, IntegerMod):
             x = x.lift()
+        elif isinstance(x, FiniteFieldElement):
+            if not x.is_in_prime_field():
+                raise TypeError("unable to convert %r to a real number" % (x,))
+            x = _prime_field_constant(x)
         if isinstance(x, (int, _Fraction)):
             return Rational(x).sqrt(prec=prec, all=all)
         x = RealField(prec)(x)
+        if isinstance(x, float):
+            r = sqrt(x)
+            return ([r, -r] if r else [r]) if all else r
+        return x.sqrt(all=all)
     elif isinstance(x, int) and extend is False and not is_square(x):
         if all:
             return []

@@ -7746,6 +7746,10 @@
   "owner": "finite fields + configuration",
   "row": "inv-1"
  },
+ "lib/_sage_ff.py :: FiniteFieldElement.log :: raise NotImplementedError(\"unchecked order differs from the order of the base\") #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
  "lib/_sage_ff.py :: FiniteFieldElement.nth_root :: raise NotImplementedError() #0": {
   "class": "coverage",
   "owner": "sage"
@@ -7754,8 +7758,13 @@
   "class": "coverage",
   "owner": "sage"
  },
- "lib/_sage_ff.py :: GF :: raise NotImplementedError(\"the %r implementation for a prime field\" % impl) #0": {
-  "class": "coverage",
+ "lib/_sage_ff.py :: FiniteField_ext.__call__ :: lambda: NotImplementedError(\"coefficient list reduction exceeds the finite field work budget\")) #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "limits": "ff.work"
+   }
+  },
   "owner": "sage"
  },
  "lib/_sage_ff.py :: IntegerMod.nth_root :: raise NotImplementedError() #0": {

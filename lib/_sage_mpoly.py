@@ -4861,6 +4861,9 @@ class QuotientRing_:
 
 
 class _QuadraticQuotient(QuotientRing_):
+    def modulus(self):
+        return self._I.gen(0).univariate_polynomial()
+
     def __repr__(self):
         return "Univariate Quotient Polynomial Ring in %s over %r with modulus %s" % (
             self._show._names[0], self.base_ring(), self._I.gen(0))

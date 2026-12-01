@@ -2323,9 +2323,10 @@ class RealNumberMP:
             if not extend:
                 raise ValueError("negative number has no real square root")
             r = (-self).sqrt()
-            return ComplexNumberMP(ComplexField(R._prec), R(0), r)
+            r = ComplexNumberMP(ComplexField(R._prec), R(0), r)
+            return [r, -r] if all else r
         if self._m == 0:
-            return self
+            return [self] if all else self
         m, e = self._m, self._e
         if e % 2:
             m <<= 1
@@ -2339,7 +2340,8 @@ class RealNumberMP:
         # s 2^((e - shift)/2), with a sticky bit for the rounding
         mm = 2 * s + (0 if exact else 1)
         mo, eo = _round_q(mm, 1, p, R._rnd, (e - shift) // 2 - 1)
-        return RealNumberMP(R, mo, eo)
+        r = RealNumberMP(R, mo, eo)
+        return [r, -r] if all else r
 
     def _fix(self, W):
         return _fx(self._m, self._e, W)
