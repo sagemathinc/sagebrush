@@ -142,6 +142,19 @@ case("r2-overflow-warning", lambda: r2_warned([1e-150, 2e-150], [1e10, 1e10]))
 case("r2-overflow-raise", lambda: r2_warned([1e-150, 2e-150], [1e10, 1e10], over="raise"))
 case("r2-overflow-ignored", lambda: r2_warned([1e-150, 2e-150], [1e10, 1e10], over="ignore"))
 
+
+# (and with force_finite=True, the default: residuals ~1e300 over a total sum of squares ~1e-10)
+def r2_default_warned(y_true, y_pred, **errstate):
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        with np.errstate(**errstate):
+            v = r2_score(y_true, y_pred)
+    return v, [(c.category.__name__, str(c.message)) for c in w]
+
+
+case("r2-finite-overflow-warning", lambda: r2_default_warned([0.0, 1e-5], [1e150, 1e150]))
+case("r2-finite-overflow-raise", lambda: r2_default_warned([0.0, 1e-5], [1e150, 1e150], over="raise"))
+
 # sklearn.experimental imports, as scikit-learn's does
 def experimental():
     import sklearn.experimental

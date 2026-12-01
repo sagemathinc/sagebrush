@@ -144,6 +144,10 @@ np.str_('a')
 !! FloatingPointError: overflow encountered in divide
 == r2-overflow-ignored
 (-inf, [])
+== r2-finite-overflow-warning
+(-inf, [('RuntimeWarning', 'overflow encountered in divide')])
+== r2-finite-overflow-raise
+!! FloatingPointError: overflow encountered in divide
 == import-experimental
 ('sklearn.experimental', True)
 == r2-weights-cancel

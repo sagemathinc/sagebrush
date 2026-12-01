@@ -32,3 +32,13 @@
 200
 == shuffle-input-sized
 200
+== dummy-constant-list-int64-rows
+('MemoryError', "DummyClassifier.predict's 4611686018427387904 x 2 predictions needs 9223372036854775808 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer", [])
+== dummy-proba-int64-rows
+('MemoryError', "DummyClassifier.predict_proba's 4611686018427387904 samples x 2 classes needs 9223372036854775808 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer", [])
+== dummy-most-frequent-int64-rows
+('MemoryError', "DummyClassifier.predict's 4611686018427387904 x 2 predictions needs 9223372036854775808 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer", [])
+== dummy-reg-int64-rows
+('MemoryError', "DummyRegressor.predict's 4611686018427387904 x 2 predictions needs 9223372036854775808 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer", [])
+== budget-int64-factors
+!! MemoryError: two NumPy integer factors needs 18446744073709551616 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer
