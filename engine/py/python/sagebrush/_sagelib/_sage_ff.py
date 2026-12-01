@@ -832,6 +832,9 @@ class IntegerMod:
         refuse_inexact(self, b, op, rev)
         if isinstance(b, IntegerMod) and b._parent is not self._parent:
             na, nb = self._parent._n, b._parent._n
+            if na == nb:
+                parent = b._parent if b._parent._is_gf else self._parent
+                return parent, self._v, b._v
             if na % nb == 0:
                 return b._parent, self._v % nb, b._v
             if nb % na and (n := _m.gcd(na, nb)) > 1:

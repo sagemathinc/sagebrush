@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { Worker } from "node:worker_threads";
 
@@ -73,6 +74,21 @@ test("a set is admitted only from the exact bytes its id names", () => {
   const flipped = s.index.slice();
   flipped[10] ^= 1;
   refused(() => P.admitIndex(s.S, flipped, BUILD, reserved), /not the one its id names/);
+});
+
+test("level-107 package admission agrees with multi-object show availability", () => {
+  const program = "from sage_plot import line, show\nfirst = line([(0, 0), (1, 1)])\n" +
+    "second = line([(0, 0), (2, 3)])\nshow(first, second)\n";
+  const s = makeSet([{ ...hello, level: 107, files: {
+    "py/hello/__init__.py": program,
+    "py/hello/sub.py": "",
+  } }]);
+  if (P.CORE_API_LEVEL < 107) {
+    refused(() => P.admitIndex(s.S, s.index, BUILD, reserved), /needs Sagebrush core API 1 level 107/);
+  } else {
+    assert.ok(P.admitIndex(s.S, s.index, BUILD, reserved).modules.has("hello"));
+    execFileSync(process.execPath, [DIST + "/src/cli.js", "--sage", "-c", program]);
+  }
 });
 
 test("strict JSON: duplicate keys, prototype keys, depth and trailing text are refused", () => {

@@ -7,6 +7,7 @@ polynomials are exact and proven (the engine checks a coefficient bound).
 """
 
 import re as _re
+from _sage_ff import _check_residue_list
 from _sagebrush_lib import mf as _mf, ap as _ap
 from _sagebrush_lib._engine import call as _call
 
@@ -101,7 +102,6 @@ def _cyclotomic(m):
                 a[i + j] -= q[i] * y
         return q
 
-    from _sage_ff import _check_residue_list
     _check_residue_list(m, m + 1, "The coefficients of a cyclotomic polynomial")
     f = [-1] + [0] * (m - 1) + [1]
     for d in range(1, m):
@@ -186,15 +186,21 @@ class _Cyc:
     def __bool__(self):
         return any(self.c)
 
-    def parent(self):
-        """The cyclotomic field of this value."""
-        from _sage_nf import CyclotomicField
-        return CyclotomicField(self.m)
+    def __int__(self):
+        if any(self.c[1:]):
+            raise TypeError("cannot convert nonconstant polynomial")
+        return int(self.c[0] if self.c else 0)
 
-    def __invert__(self):
-        """The inverse: for a root of unity (a character's value) its
-        complex conjugate, zeta_m -> zeta_m^-1, without building the field
-        (Q(zeta_m)'s construction factors Phi_m: minutes at m = 1009).
+    def __float__(self):
+        if any(self.c[1:]):
+            raise TypeError("unable to coerce to a real number")
+        return float(self.c[0] if self.c else 0)
+
+    def parent(self):
+        """The cyclotomic field of this value.
+
+        The inverse of a root of unity can be computed without building its
+        field.
 
         EXAMPLES::
 
@@ -204,15 +210,22 @@ class _Cyc:
             sage: chi = DirichletGroup(7).gen(); ~(chi(3) + 1), 1 / (chi(3) + 1) == ~(chi(3) + 1)
             (-1/3*zeta6 + 2/3, True)
         """
+        from _sage_nf import CyclotomicField
+        return CyclotomicField(self.m)
+
+    def __invert__(self):
         if not self:
             raise ZeroDivisionError("number field element division by zero")
         if self.m > 2:
+            _check_residue_list(self.m, max(self.m, 2 * len(self.c) - 1),
+                                "The coefficients of a cyclotomic inverse")
+            exact = _Cyc(self.m, [_qfrac(c) for c in self.c])
             r = [0] * self.m
-            for i, c in enumerate(self.c):
+            for i, c in enumerate(exact.c):
                 if c:
                     r[(-i) % self.m] += c
             y = _Cyc._reduce(self.m, r)
-            if self * y == 1:
+            if exact * y == 1:
                 return y
         from sage_all import QQ
         return _Cyc(self.m, [QQ(c) for c in (~self.parent()(self.c))._c])
@@ -856,37 +869,40 @@ class DirichletCharacter:
 
     def gauss_sum(self, a=1):
         """The exact sum of chi(r) times zeta_N^(a*r) over residues r modulo N."""
-        from _sage_ff import _check_residue_list
-        from sage_all import Integer, ZZ
+        from sage_all import ZZ
         if self._G._finite or self._G._base is ZZ:
             raise NotImplementedError("Gauss sums only currently implemented when the base ring is a cyclotomic field, QQ, QQbar, or a complex field")
-        a, n, lam = int(Integer(a)), self.modulus(), self._G._lam
-        m = _lcm(lam, n)
+        a, n, lam = _qfrac(a), self.modulus(), self._G._lam
+        period = n * a.denominator
+        m = _lcm(lam, period)
+        additive_step = a.numerator * (m // period)
         _check_residue_list(m, m, "The coefficients of a Gauss sum")
         coeffs = [0] * m
         phase = self._G._root_phase()
         for r in range(n):
             exp = self._value_exponent(r)
             if exp is not None:
-                coeffs[(exp * phase * (m // lam) + a * r * (m // n)) % m] += 1
+                coeffs[(exp * phase * (m // lam) + additive_step * r) % m] += 1
         return _Cyc._reduce(m, coeffs)
 
     def gauss_sum_numerical(self, prec=53, a=1):
         """The Gauss sum in the complex field of precision prec."""
-        from sage_all import ComplexField, Integer, QQ
+        from sage_all import ComplexField, QQ
         from _sage_real import ComplexField_
         if self._G._finite:
             raise NotImplementedError("complex Gauss sums of finite-field-valued Dirichlet characters")
         C = ComplexField(prec)
+        a, n, lam = _qfrac(a), self.modulus(), self._G._lam
+        if not a:
+            return C(0 if any(self._e) else _phi(n))
         work = ComplexField_(int(C.precision()) + 12)
-        a, n, lam = int(Integer(a)), self.modulus(), self._G._lam
         phase = self._G._root_phase()
         turn = 2 * work.pi() * work.gen()
         total = work(0)
         for r in range(n):
             exp = self._value_exponent(r)
             if exp is not None:
-                angle = QQ((exp * phase % lam, lam)) + QQ((a * r % n, n))
+                angle = QQ((exp * phase % lam, lam)) + QQ((a * r / n) % 1)
                 total += (turn * angle).exp()
         return C(total.real(), total.imag())
 
@@ -1028,14 +1044,20 @@ class DirichletGroup:
         return hash(self._key())
 
     def _key(self):
-        return self._N, self._base, self._lam, self._zeta
+        base = self._base
+        if (getattr(base, "_cyclotomic_order", None) == self._lam
+                and base._name == "zeta%d" % self._lam and not self._explicit_root):
+            base = None
+        if base is None:
+            return self._N, None, self._lam, None
+        return self._N, base, self._lam, self._zeta
 
     def _has_coercion_from(self, other):
         from sage_all import QQ, ZZ
         if self._lam % other._lam:
             return False
         if self._finite or other._finite:
-            return self._base == other._base
+            return self._base == other._base or (self._finite and other._base is ZZ)
         if other._base is ZZ:
             return True
         if self._base is ZZ:
@@ -1051,8 +1073,10 @@ class DirichletGroup:
     def __call__(self, x):
         """Construct a character from 1, generator values, or another character."""
         if isinstance(x, DirichletCharacter):
-            if x.parent() == self:
+            if x.parent() is self:
                 return x
+            if x.parent() == self:
+                return DirichletCharacter(self, x._e)
             D = x.conductor()
             if self._N % D:
                 raise TypeError("conductor must divide modulus")
