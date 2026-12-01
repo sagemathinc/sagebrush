@@ -792,15 +792,26 @@ def summary(sess, call, args):
     obj = _arg(args, "object")
     digits = _arg(args, "digits")
     qtype = _arg(args, "quantile.type")
+    maxsum = _arg(args, "maxsum")
+    # (the methods' formals after object: summary.data.frame(object, maxsum, digits, ...), summary.factor(object,
+    # maxsum, ...); summary.default's dots take the others)
+    rest = [v for n, v in args if n is None]
     if _is_data_frame(obj):
-        return _summary_df(sess, obj, digits, _arg(args, "maxsum"))
+        if rest and maxsum is MISSING:
+            maxsum, rest = rest[0], rest[1:]
+        if rest and digits is MISSING:
+            digits = rest[0]
+        t = 7 if qtype is MISSING else _type(qtype, _method(call, "quantile.default"))
+        return _summary_df(sess, obj, digits, maxsum, t, call)
+    if _is_factor(obj) and rest and maxsum is MISSING:
+        maxsum = rest[0]
     if obj is NULL:
         return RVector("character", ["0", "NULL", "NULL"],
                        {"names": RVector("character", ["Length", "Class", "Mode"]), "class": _summary_class()})
     if not isinstance(obj, RVector) or (obj.attrs and set(obj.attrs) - {"names", "class", "levels"}):
         raise NotSupported("summary() of this kind of value")
     if _is_factor(obj):
-        return _summary_factor(obj, _arg(args, "maxsum"))
+        return _summary_factor(obj, maxsum)
     if obj.attrs and "class" in obj.attrs:
         raise NotSupported("summary() of a classed value")
     if obj.type in ("character", "complex"):
@@ -858,7 +869,8 @@ def _factor_counts(obj, m):
         # indexes them: maxsum = 2.7 keeps the first and the last)
         order = sorted(range(n), key=lambda i: -counts[i])
         # (slots + k for k = 0, 1, ..., the ones within the levels: at most n steps)
-        drop = {int(slots + k) for k in range(max(0, math.ceil(1 - slots)), math.floor(n - slots) + 1)}
+        # (as R's seq does, the last step within 1e-10 of n counts: maxsum = 1 + 2^-52 drops both of two levels)
+        drop = {int(slots + k) for k in range(max(0, math.ceil(1 - slots)), math.floor(n - slots + 1e-10) + 1)}
         keep = [order[k - 1] for k in range(1, n + 1) if k not in drop]
         rest = [order[k - 1] for k in sorted(drop) if 1 <= k <= n]
         names = [levels[i] for i in keep] + ["(Other)"]
@@ -890,7 +902,7 @@ def _numeric_strings(vals, nas, d, scipen):
     return [t.rjust(w) for t in strs] + (fmt.format_real([float(nas)], d, scipen) if nas else [])
 
 
-def _summary_df(sess, df, digits, maxsum):
+def _summary_df(sess, df, digits, maxsum, qtype, call):
     """summary.data.frame: each column's summary as cells "name:value  ", the names and the values each padded
     to their widest, under its name indented by floor(names' width - nchar(name) / 2); a "table" of strings,
     NA where a column has fewer cells (digits = max(3, digits - 3) by default, maxsum = 7)."""
@@ -902,10 +914,17 @@ def _summary_df(sess, df, digits, maxsum):
     # reserved again, measured, when printed)
     longest = max([len(c.data) for c in df.data if isinstance(c, RVector)] + [0])
     with mem.reserve(0, "character", (longest, "double"), (9 * len(df.data), "character")):
-        return _summary_df_cells(sess, df, d, m, cols, heads)
+        return _summary_df_cells(sess, df, d, m, qtype, call, cols, heads)
 
 
-def _summary_df_cells(sess, df, d, m, cols, heads):
+def _label_width(s):
+    """A label's width as summary.data.frame pads it: a control character takes none (R 4.5.3: a level "a\n" is
+    one column wide, though it prints escaped)."""
+    from . import fmt
+    return fmt.width(s) - sum(1 for c in s if ord(c) < 32 or ord(c) == 127)
+
+
+def _summary_df_cells(sess, df, d, m, qtype, call, cols, heads):
     from . import fmt
     lengths = []
     for col, name in zip(df.data, df.attrs["names"].data):
@@ -923,7 +942,7 @@ def _summary_df_cells(sess, df, d, m, cols, heads):
         elif col.type in ("integer", "double"):
             keep = [float(e) for e in col.data if not _missing(e)]
             nas = len(col.data) - len(keep)
-            q = _quantiles(sess, keep, [0.0, 0.25, 0.5, 0.75, 1.0], False, 7, None)
+            q = _quantiles(sess, keep, [0.0, 0.25, 0.5, 0.75, 1.0], False, qtype, call)
             mean = _ld_mean(lambda: iter(keep), len(keep), col.type == "double")
             names = list(SUMMARY_NAMES) + (["NA's"] if nas else [])
             vals = _numeric_strings([q[0], q[1], q[2], mean, q[3], q[4]], nas, d, sess.options["scipen"])
@@ -934,21 +953,23 @@ def _summary_df_cells(sess, df, d, m, cols, heads):
             # (a summary of nothing, a factor without levels or NA: R 4.5.3 writes its one cell as "NULL:  ", shown
             # only when another column has rows)
             names, vals = ["NULL"], [""]
-        lw = max(fmt.width(n) for n in names)
+        lw = max(_label_width(n) for n in names)
         vw = max(fmt.width(v) for v in vals)
-        cols.append([n + " " * (lw - fmt.width(n)) + ":" + v + " " * (vw - fmt.width(v)) + "  "
+        cols.append([n + " " * (lw - _label_width(n)) + ":" + v + " " * (vw - fmt.width(v)) + "  "
                      for n, v in zip(names, vals)])
-        heads.append(" " * max(0, math.floor(lw - fmt.width(name) / 2)) + name)
+        heads.append(" " * max(0, math.floor(lw - _label_width(name) / 2)) + name)
     nrow = max(lengths + [0])
     cols = [c[:nrow] for c in cols]
     data = []
     for c in cols:
         data.extend(c + [None] * (nrow - len(c)))
     from .values import RList
-    return RVector("character", data, {
-        "dim": RVector("integer", [nrow, len(cols)]),
-        "dimnames": RList([RVector("character", [""] * nrow), RVector("character", heads)]),
-        "class": RVector("character", ["table"])})
+    attrs = {"dim": RVector("integer", [nrow, len(cols)])}
+    if cols:
+        # (no rows: NULL row names; no columns: no dimnames at all, R 4.5.3)
+        attrs["dimnames"] = RList([RVector("character", [""] * nrow) if nrow else NULL, RVector("character", heads)])
+    attrs["class"] = RVector("character", ["table"])
+    return RVector("character", data, attrs)
 
 
 def print_table(sess, v):
@@ -958,12 +979,13 @@ def print_table(sess, v):
     from . import fmt
     from .base import _print_reservation
     nrow, ncol = v.attrs["dim"].data
-    rows, heads = (x.data for x in v.attrs["dimnames"].data)
     if nrow == 0 or ncol == 0:
         # (R 4.5.3: summary(data.frame()) prints "< table of extent 0 x 0 >")
         sess.write_out("< table of extent %d x %d >\n" % (nrow, ncol))
         return
-    cells = ["" if e is None else e for e in v.data]
+    rows, heads = ([fmt.escape_string(e, None) for e in x.data] for x in v.attrs["dimnames"].data)
+    # (the strings as print shows them unquoted: a level "a\n" prints as a\n, R 4.5.3)
+    cells = ["" if e is None else fmt.escape_string(e, None) for e in v.data]
     with _print_reservation(RVector("character", cells)):
         lab = max([fmt.width(r) for r in rows] + [0])
         widths = [max([fmt.width(heads[j])] + [fmt.width(cells[j * nrow + i]) for i in range(nrow)]) for j in range(ncol)]

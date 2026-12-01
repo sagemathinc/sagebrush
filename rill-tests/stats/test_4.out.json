@@ -149,6 +149,42 @@
    "status": 0,
    "stderr": "",
    "stdout": "(Other) \n      8 \n(Other) \n      3 \n(Other)    NA's \n      3       1 \n"
+  },
+  {
+   "id": "sdf-quantile-type",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       a      \n Min.   :1.0  \n 1st Qu.:1.0  \n Median :2.0  \n Mean   :2.5  \n 3rd Qu.:3.0  \n Max.   :4.0  \n       a             b      \n Min.   :1.0   Min.   :1.0  \n 1st Qu.:1.5   1st Qu.:1.5  \n Median :4.0   Median :3.0  \n Mean   :4.6   Mean   :3.0  \n 3rd Qu.:8.0   3rd Qu.:4.5  \n Max.   :9.0   Max.   :5.0  \n"
+  },
+  {
+   "id": "sdf-positional-maxsum-digits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       x        \n Min.   : 0.12  \n 1st Qu.: 1.79  \n Median : 3.46  \n Mean   : 4.52  \n 3rd Qu.: 6.72  \n Max.   : 9.99  \n       a              f    \n Min.   :1.00   y      :2  \n 1st Qu.:1.75   (Other):2  \n Median :2.50              \n Mean   :2.50              \n 3rd Qu.:3.25              \n Max.   :4.00              \n      y (Other) \n      2       2 \n"
+  },
+  {
+   "id": "sdf-digits-field-width",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       a        \n Min.   : 0.12  \n 1st Qu.: 1.79  \n Median : 3.46  \n Mean   : 4.52  \n 3rd Qu.: 6.72  \n Max.   : 9.99  \n[1]  0.12  9.99\n[1] 10.0  0.5\n"
+  },
+  {
+   "id": "sdf-escaped-labels",
+   "status": 0,
+   "stderr": "",
+   "stdout": " f      \n a\\n:1  \n  f         g     \n a\\tb:1   c\\\\d:1  \n"
+  },
+  {
+   "id": "sdf-empty-dimnames",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nNULL\n[1] 0 1\n< table of extent 0 x 0 >\n"
+  },
+  {
+   "id": "factor-maxsum-fuzz",
+   "status": 0,
+   "stderr": "",
+   "stdout": "(Other) \n      2 \n      a (Other) \n      1       2 \n      a (Other) \n      1       2 \n"
   }
  ],
  "file": "rill-tests/stats/test_4.R",

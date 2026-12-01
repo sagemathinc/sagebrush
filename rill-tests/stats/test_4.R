@@ -54,3 +54,15 @@ summary(data.frame(f = factor(character(0)))); summary(data.frame(f = ordered(ch
 summary(data.frame(x = numeric(0), f = factor(character(0)))); summary(data.frame(x = 1:3, f = factor(c(NA, NA, NA), levels = character(0))))
 #-- sum-factor-maxsum-small
 summary(factor(letters[1:8]), maxsum = 0); summary(factor(letters[1:3]), maxsum = 1); summary(factor(c(letters[1:3], NA)), maxsum = 1)
+#-- sdf-quantile-type
+summary(data.frame(a = 1:4), quantile.type = 1); summary(data.frame(a = c(2, 9, 4, 7, 1), b = 1:5), quantile.type = 6)
+#-- sdf-positional-maxsum-digits
+summary(data.frame(x = c(0.123456789, 3.456789, 9.99)), 7L, 2L); summary(data.frame(a = 1:4, f = factor(c("x", "y", "y", "z"))), 2); summary(factor(c("x", "y", "y", "z")), 2)
+#-- sdf-digits-field-width
+summary(data.frame(a = c(0.123456789, 3.456789, 9.99)), digits = 2); print(c(0.123456789, 9.99), digits = 2); print(c(9.996, 0.5), digits = 3)
+#-- sdf-escaped-labels
+summary(data.frame(f = factor("a\n", levels = "a\n"))); summary(data.frame(f = factor("a\tb", levels = "a\tb"), g = factor("c\\d")))
+#-- sdf-empty-dimnames
+attr(summary(data.frame()), "dimnames"); attr(summary(data.frame(f = factor(character(0)))), "dimnames")[[1]]; dim(summary(data.frame(f = factor(character(0))))); summary(data.frame())
+#-- factor-maxsum-fuzz
+summary(factor(letters[1:2]), maxsum = 1.0000000000000002); summary(factor(letters[1:3]), maxsum = 2.0000000001); summary(factor(letters[1:3]), maxsum = 2.00000000001)
