@@ -341,6 +341,30 @@ def write_cases():
                    "ENOSPC at move 2 and at the rollback: WriteIncomplete, the shard's old text kept and named, no batch marked done (%s, %s)" % (err, stray(r)))
         finally:
             r.close()
+    # a removal (text None) then ENOSPC at the next file's move: the removed file comes back from its saved old text
+    with tempfile.TemporaryDirectory() as d:
+        a, b = os.path.join(d, "a.json"), os.path.join(d, "b.json")
+        for p, t in ((a, "old-a"), (b, "old-b")):
+            with open(p, "w") as f:
+                f.write(t)
+        real = os.replace
+
+        def move(src, dst):
+            if dst == b:
+                raise OSError(errno.ENOSPC, "No space left on device (injected)")
+            return real(src, dst)
+        S.os.replace = move
+        try:
+            S.write_all({a: None, b: "new-b"})
+            err = None
+        except OSError as e:
+            err = e
+        finally:
+            S.os.replace = real
+        left = sorted(f for f in os.listdir(d) if ".sweep-" in f)
+        ok(err is not None and not isinstance(err, S.WriteIncomplete) and os.path.exists(a) and open(a).read() == "old-a"
+           and open(b).read() == "old-b" and left == [],
+           "a removal, then ENOSPC at the next move: the removed file restored, the other untouched, no stray file (%s, %s)" % (err, left))
 
 
 def partition_cases():
