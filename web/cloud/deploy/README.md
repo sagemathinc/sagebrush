@@ -54,7 +54,7 @@ baseline.  A stop is recorded as a failure and never becomes a baseline.  `prod-
   or removed file is never acknowledged.
 - **Drift.** A change since the baseline to what shapes a deploy stops the cycle for a person: the deploy machinery,
   the workflows, CODEOWNERS, any cloudflare.config.ts, migrations or lockfile, the keys Worker (`web/cloud/keys`) and
-  the site side of the signer (`web/cloud/site/src/{index,prod,dev}.ts`, `web/cloud/share/server.ts`) (`gates.mjs`,
+  the site side of the signer (`web/cloud/site/src/{index,prod,dev}.ts`, `web/cloud/share/signer.ts`) (`gates.mjs`,
   `DRIFT`).  After review,
   dispatch mode `deploy` with `ack_drift` set to exactly the files the stop listed, and `resume`.
 - **The sync protocol.** A change under `web/sync-protocol` or to `web/workspace/paths.ts` since the baseline's core

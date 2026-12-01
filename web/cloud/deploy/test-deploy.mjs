@@ -517,14 +517,16 @@ test("gates: drift in doc.ts, charge.ts, the probe, migrations, config, manifest
 });
 // (the signer: the keys Worker, the SignerGate entrypoint's exports and the session lookup the site and the signer share;
 // each changed alone stops the cycle for a person, as a config change does; the site's other files don't)
-const SIGNER = ["web/cloud/keys/keys.ts", "web/cloud/keys/cloudflare.config.ts", "web/cloud/keys/src/dev.ts", "web/cloud/site/src/index.ts", "web/cloud/site/src/prod.ts", "web/cloud/site/src/dev.ts", "web/cloud/share/server.ts"];
-test("gates: a change to the keys Worker, SignerGate's exports or the share server alone stops the cycle", () => {
+const SIGNER = ["web/cloud/keys/keys.ts", "web/cloud/keys/cloudflare.config.ts", "web/cloud/keys/src/dev.ts", "web/cloud/site/src/index.ts", "web/cloud/site/src/prod.ts", "web/cloud/site/src/dev.ts", "web/cloud/share/signer.ts"];
+test("gates: a change to the keys Worker, SignerGate's exports or the share signer alone stops the cycle", () => {
   for (const f of SIGNER) {
     const d = go({ drift: [f] });
     assert.equal(d.action, "stop", f);
     assert.deepEqual(d.drift, [f], f);
   }
-  for (const f of ["web/cloud/site/src/linux.ts", "web/cloud/site/src/admin/x.ts", "web/cloud/share/periods.ts", "web/cloud/keysx/a.ts", "web/share/server.ts", "web/cloud/site/src/index.tsx"]) assert.equal(go({ drift: [f] }).action, "deploy", f);
+  for (const f of ["web/cloud/site/src/linux.ts", "web/cloud/site/src/admin/x.ts", "web/cloud/share/periods.ts", "web/cloud/keysx/a.ts", "web/share/server.ts", "web/cloud/site/src/index.tsx", "web/cloud/share/signer.tsx"]) assert.equal(go({ drift: [f] }).action, "deploy", f);
+  // (the share server itself no longer stops: its signer code lives in share/signer.ts, and server.ts keeps only call sites)
+  assert.equal(go({ drift: ["web/cloud/share/server.ts"] }).action, "deploy");
 });
 test("gates: git's own answer, on a real repository: each signer path changed alone is the drift, and stops", () => {
   const repo = tmp();
