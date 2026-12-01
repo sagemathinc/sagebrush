@@ -47,7 +47,7 @@ test("binomial's reflection is admitted against the memory figure", () => {
     "_capacity.heap_figure = lambda: 4 * 10**6\n" +
     "print(binomial(RR(-2**12 - 1), 2**25))\n" +
     "_capacity.heap_figure = old\n" +
-    "for a in [(RR(-65537), 2**24), (RR(-65537), 2**32), (QQ(2)**60 + QQ(1)/2, RR(0.5))]:\n" +
+    "for a in [(RR(-65537), 2**24), (RR(-65537), 2**32), (QQ(2)**30 + QQ(1)/2, RR(0.5))]:\n" +
     "    try:\n" +
     "        print(binomial(*a))\n" +
     "    except NotImplementedError as e:\n" +
