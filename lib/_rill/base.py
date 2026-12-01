@@ -20,7 +20,6 @@ from .access import (SETTABLE_OPTIONS, as_character, as_complex, as_double, as_i
                      is_integer, is_logical, is_na, is_nan, is_null, is_numeric, is_vector, length_, logical_,
                      names_, options, refuse_raw)
 from .args import DOTS, Closure, Primitive
-from .apply import Filter, Map, Reduce, apply, do_call, lapply, mapply, sapply, sqrt, vapply
 from .assign import names_assign, subassign, subassign2
 from .strings import (LETTERS, MONTH_ABB, MONTH_NAME, endsWith, formatC, format_, letters, nchar, paste, paste0,
                       sprintf, startsWith, substr, substring, tolower, toupper, trimws)
@@ -1126,8 +1125,7 @@ PREFLIGHT["attr"] = _preflight_attr
 # rill-more group)
 
 def _lazy(module, name):
-    """The builtin `name` of mat.py, dist.py, cplx.py, stats.py, strs.py, coefmat.py or formula.py, the module imported
-    at its first call."""
+    """A builtin of a deferred module, imported at its first call."""
     def run(sess, call, args):
         if module == "mat":
             from .mat import ENTRIES
@@ -1141,6 +1139,8 @@ def _lazy(module, name):
             from .stats import ENTRIES
         elif module == "formula":
             from .formula import ENTRIES
+        elif module == "apply":
+            from .apply import ENTRIES
         else:
             from .dist import ENTRIES
         return ENTRIES[name](sess, call, args)
@@ -1207,6 +1207,16 @@ formula_ = _lazy("formula", "formula")
 as_formula_ = _lazy("formula", "as.formula")
 terms_ = _lazy("formula", "terms")
 labels_ = _lazy("formula", "labels")
+sqrt_ = _lazy("apply", "sqrt")
+apply_ = _lazy("apply", "apply")
+lapply_ = _lazy("apply", "lapply")
+sapply_ = _lazy("apply", "sapply")
+vapply_ = _lazy("apply", "vapply")
+mapply_ = _lazy("apply", "mapply")
+map_ = _lazy("apply", "Map")
+reduce_ = _lazy("apply", "Reduce")
+filter_ = _lazy("apply", "Filter")
+do_call_ = _lazy("apply", "do.call")
 
 
 # each builtin's signature for R's matching (args.py), as R declares it: a closure's formals, or a primitive's
@@ -1527,7 +1537,7 @@ def is_function(sess, call, args):
 FORMALS["is.function"] = Primitive("x")
 BUILTINS["is.function"] = is_function
 FORMALS["sqrt"] = Primitive("x")
-BUILTINS["sqrt"] = sqrt
+BUILTINS["sqrt"] = sqrt_
 FORMALS["apply"] = Closure("X", "MARGIN", "FUN", DOTS, "simplify", required=("X", "MARGIN", "FUN"))
 FORMALS["lapply"] = Closure("X", "FUN", DOTS, required=("X", "FUN"))
 FORMALS["sapply"] = Closure("X", "FUN", DOTS, "simplify", "USE.NAMES", required=("X", "FUN"))
@@ -1537,15 +1547,15 @@ FORMALS["Map"] = Closure("f", DOTS, required=("f",))
 FORMALS["Reduce"] = Closure("f", "x", "init", "right", "accumulate", required=("f", "x"))
 FORMALS["Filter"] = Closure("f", "x", required=("f", "x"))
 FORMALS["do.call"] = Closure("what", "args", "quote", "envir", required=("what", "args"))
-BUILTINS["apply"] = apply
-BUILTINS["lapply"] = lapply
-BUILTINS["sapply"] = sapply
-BUILTINS["vapply"] = vapply
-BUILTINS["mapply"] = mapply
-BUILTINS["Map"] = Map
-BUILTINS["Reduce"] = Reduce
-BUILTINS["Filter"] = Filter
-BUILTINS["do.call"] = do_call
+BUILTINS["apply"] = apply_
+BUILTINS["lapply"] = lapply_
+BUILTINS["sapply"] = sapply_
+BUILTINS["vapply"] = vapply_
+BUILTINS["mapply"] = mapply_
+BUILTINS["Map"] = map_
+BUILTINS["Reduce"] = reduce_
+BUILTINS["Filter"] = filter_
+BUILTINS["do.call"] = do_call_
 FORMALS["conditionMessage"] = Closure("c", required=("c",))
 BUILTINS["conditionMessage"] = condition_message
 BUILTINS["stop"] = stop

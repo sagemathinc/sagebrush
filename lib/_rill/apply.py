@@ -6,7 +6,6 @@ from . import mem
 from .args import Closure, match
 from .eval import Callback, NotSupported, RError, _condition
 from .lists import RANK, _element, names_of
-from .mat import _make, dimnames, dims
 from .values import MISSING, NULL, Lang, REnv, RList, RVector, Sym, chr_, lgl, sym
 
 
@@ -72,6 +71,7 @@ def _simplify(result, scalar_names=True):
                         combined.append(f"{parent}.{own}" if parent and own else own or parent)
                     names = chr_(combined)
             return RVector(out_type, data, _names(names))
+        from .mat import _make
         return _make(out_type, data, width, n, names_of(first), names)
 
 
@@ -126,6 +126,7 @@ def _typed(sess, call, template, target, x, names, extra, use_names):
             out.extend(coerce_elt(item, v.type, kind) for item in v.data)
         if width == 1:
             return RVector(kind, out, _names(names))
+        from .mat import _make
         return _make(kind, out, width, n, row_names, names)
 
 
@@ -269,6 +270,7 @@ def Filter(sess, call, args):
 
 
 def _apply(sess, call, vals, extra):
+    from .mat import _make, dimnames, dims
     target = sess.callback_function(vals["FUN"], call)
     x, margin = vals["X"], vals["MARGIN"]
     shape = dims(x)
@@ -374,3 +376,8 @@ def sqrt(sess, call, args):
         if warn:
             sess.warn("NaNs produced", call)
         return RVector("double", out, v.attrs)
+
+
+ENTRIES = {"apply": apply, "lapply": lapply, "sapply": sapply, "vapply": vapply,
+           "mapply": mapply, "Map": Map, "Reduce": Reduce, "Filter": Filter,
+           "do.call": do_call, "sqrt": sqrt}
