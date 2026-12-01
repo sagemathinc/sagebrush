@@ -169,6 +169,16 @@ def _compare(a, b):
     return 0
 
 
+def compare(a, b):
+    """-1, 0 or 1 as a orders before, with or after b in R's collation (comparison operators): holding no key, both
+    checked a chunk at a time for characters Rill orders first, as key() checks."""
+    for s in (a, b):
+        for i in range(0, len(s), _CHUNK):
+            if s[i:i + _CHUNK].translate(_KNOWN):
+                raise NotSupported("ordering strings with characters other than printable ASCII and Latin letters")
+    return _compare(a, b)
+
+
 class Sorting:
     """A sort's reservation, with its strings' keys when that is admitted: `with Sorting(make, strings) as k`, where
     make(extra_bytes) builds the reservation of the sort's other storage, enters it with the keys of every string in
