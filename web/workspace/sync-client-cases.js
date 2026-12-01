@@ -408,6 +408,26 @@ async function reloadHonorsTimer() {
   await stop(c2);
 }
 
+// An account whose index log is sealed refuses a plaintext client's ops for the whole message (conflict,
+// sealed_account): the client stops sending and says so, its records kept, rather than trying again.
+async function sealedAccountRefusal() {
+  await account();
+  const w = await fresh();
+  const c0 = client(w);
+  check(await until(() => c0.status.state === "synced"), "sealed account: synced");
+  await stop(c0);
+  await w.mkdir("/sa1");
+  await ctl("log", { reset: true });
+  await ctl("set", { set: { fakeOps: [{ code: "conflict", detail: { reason: "sealed_account", message: "this account's sync is end-to-end encrypted: changes in the clear aren't taken" } }] } });
+  const c = client(w);
+  check(await until(() => c.debug().halted === "sealed-account"), "sealed account: the plaintext client's sending halted: " + J(c.debug()));
+  check(await until(() => c.status.state === "paused" && /end-to-end encrypted/.test(c.status.reason ?? "")), "sealed account: the foot says why: " + J(c.status));
+  await w.mkdir("/sa2");
+  await sleep(1500);
+  // (the halted connection scans nothing further either: the later change stays in the local log, unsent)
+  check(opsMessages(await ctl("log")).length === 1 && (await outbox(w)) >= 1, "sealed account: nothing more sent, the refused record kept: " + J({ sent: opsMessages(await ctl("log")).length, outbox: await outbox(w) }));
+  await stop(c);
+}
 async function invalidRebuild() {
   await account();
   const w = await fresh();
@@ -4931,6 +4951,70 @@ async function sealedFixture(accountId) {
 const sealedSends = (log) => log.sent.filter((m) => m.t === "sops");
 const itemsOf = (sends) => sends.flatMap((m) => m.json.map((j) => JSON.parse(j)));
 
+// An end-to-end client never connects notebooks' sync made without keys: it would send their patches unsealed. A
+// plaintext client connects one as before, and an end-to-end client connects a keyed one.
+async function sealedDocsRefused() {
+  const id = await account();
+  const f = await sealedFixture(id);
+  // (a DocSync whose connection is counted: the one place it could begin sending patches)
+  const spied = (keys) => {
+    const ds = new W.DocSync(keys ? { keys } : {});
+    const was = ds.connected.bind(ds);
+    ds.connects = 0;
+    ds.connected = (x) => { ds.connects++; return was(x); };
+    return ds;
+  };
+  const keys = { account: f.provider.account, current: async () => { throw new Error("no patch is sealed in this case"); }, find: async () => null };
+  for (const [what, e2e, docKeys, want] of [
+    ["an end-to-end client given a DocSync without keys", true, null, 0],
+    ["a plaintext client given a DocSync without keys", false, null, 1],
+    ["an end-to-end client given a keyed DocSync", true, keys, 1],
+  ]) {
+    const w = await fresh();
+    const ds = spied(docKeys);
+    const c = client(w, { docs: ds, ...(e2e ? { e2e: { keys: f.provider, kit: f.kit } } : {}) });
+    check(await until(() => settled(w, c)), `sealed docs: ${what}: synced`);
+    await sleep(300);
+    check(ds.connects === want && c.stats.docsRefused === (want ? 0 : 1) && ds.sealed === !!docKeys,
+      `sealed docs: ${what}: ${want ? "connected" : "never connected (no patch can go), the refusal counted"}: ` + J({ connects: ds.connects, refused: c.stats.docsRefused, sealed: ds.sealed }));
+    await stop(c);
+  }
+}
+// (an end-to-end DocSync's frames, an allowlist: presence, or any frame not listed, is never sent, so nothing reaches the
+// link; an answer of any other kind is dropped, unread. A plaintext DocSync is as it was. The SEC ruling on presence,
+// P1 and P2)
+async function sealedDocFrames() {
+  const keys = { account: "a".repeat(64), current: async () => { throw new Error("no patch is sealed in this case"); }, find: async () => null };
+  const link = (answer) => { const sent = []; return { sent, owner: "b".repeat(64), reserve: () => sent.length + 1, ask: async (req, m) => { sent.push(m.t); return answer(m); } }; };
+  const sealed = new W.DocSync({ keys }), plain = new W.DocSync({});
+  const l1 = link(() => ({ t: "ack" }));
+  const p1 = await sealed["ask"](l1, 1, { t: "presence", state: { cursor: [1, 2], text: "a selection's words" } });
+  const p2 = await sealed["ask"](l1, 2, { t: "doc_hello", name: "anything not listed" });
+  check(p1.t === "error" && p1.code === "invalid" && p2.t === "error" && l1.sent.length === 0, "sealed doc frames: presence, or any frame not listed, is never sent by an end-to-end DocSync (nothing reaches the link): " + J({ p1, p2, sent: l1.sent }));
+  const kinds = [];
+  for (const t of ["doc_claim", "batch", "pull"]) kinds.push((await sealed["ask"](l1, 3, { t })).t);
+  check(J(l1.sent) === J(["doc_claim", "batch", "pull"]) && kinds.every((k) => k === "ack"), "sealed doc frames: its claims, batches and pulls go as before: " + J({ sent: l1.sent, kinds }));
+  const l2 = link(() => ({ t: "presence", state: { cursor: [9, 9], label: "injected" } }));
+  const a2 = await sealed["ask"](l2, 4, { t: "pull" });
+  check(a2.t === "error" && a2.code === "invalid" && a2.state === undefined, "sealed doc frames: an answer that is presence (or any kind not listed) is dropped, unread: " + J(a2));
+  const l3 = link(() => ({ t: "presence", state: { cursor: [9, 9] } }));
+  const p3 = await plain["ask"](l3, 5, { t: "presence", state: { cursor: [1, 2] } });
+  check(J(l3.sent) === J(["presence"]) && p3.t === "presence", "sealed doc frames: a plaintext DocSync is unchanged (the control): " + J({ sent: l3.sent, p3 }));
+  // (and a presence frame pushed on a sealed client's account connection: dropped by the dispatcher, with no effect on
+  // the connection, the notebooks' sync or what the page shows)
+  const id = await account();
+  const f = await sealedFixture(id);
+  const w = await fresh();
+  const ds = new W.DocSync({ keys: { ...keys, account: f.provider.account } });
+  const c = client(w, { e2e: { keys: f.provider, kit: f.kit }, docs: ds });
+  check(await until(() => settled(w, c)), "sealed doc frames: a sealed client synced");
+  const before = J({ connects: c.stats.connects, state: c.status.state, ns: c.status.ns, waiting: c.status.waiting, events: ds.events.length, stopped: ds.stopped.size });
+  const sent = await ctl("frame", { frame: { t: "presence", doc: "d0c5d0c5d0c5", state: { cursor: [3, 4], label: "pushed in the clear" } } });
+  await sleep(500);
+  const after = J({ connects: c.stats.connects, state: c.status.state, ns: c.status.ns, waiting: c.status.waiting, events: ds.events.length, stopped: ds.stopped.size });
+  check(sent.sent >= 1 && after === before && c.debug().halted === undefined, "sealed doc frames: a presence frame pushed on a sealed client's account connection is dropped, with no effect: " + J({ sent, before, after }));
+  await stop(c);
+}
 async function sealedSend() {
   const id = await account();
   const f = await sealedFixture(id);
@@ -5208,6 +5292,321 @@ async function sealedPull() {
   await stop(b2);
 }
 
+// (e2e PR 3b-2) Files between two devices of one end-to-end account: sealed at their keyed address, under the epoch of
+// the op that names them, and nothing of a file (its bytes, its SHA-256) in any request; downloaded, opened and checked
+// against the index; tampered or misaddressed downloads refused; one blob for one file in one epoch; an older epoch's
+// file still opened after the account moves on; the guard; a file that grows past the largest PUT never sent.
+async function sealedBlobs() {
+  const id = await account();
+  const f = await sealedFixture(id);
+  const pb = await f.device();
+  const binOf = async (w, p) => { const r = (await w.read(p).catch(() => null))?.content; return r instanceof Uint8Array ? r : typeof r === "string" ? new TextEncoder().encode(r) : null; };
+  const hexOf = async (b) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", b)), (x) => x.toString(16).padStart(2, "0")).join("");
+  const has = (hay, needle) => { outer: for (let i = 0; hay && i + needle.length <= hay.length; i++) { for (let j = 0; j < needle.length; j++) if (hay[i + j] !== needle[j]) continue outer; return true; } return false; };
+  // (each device's requests to the sync API, recorded: method, path, headers, body, status; `alter` may change an answer)
+  const recording = (rec, alter) => async (input, init = {}) => {
+    const url = String(input), body = init.body;
+    const e = { method: init.method ?? "GET", url, headers: { ...(init.headers ?? {}) }, body: body instanceof Uint8Array ? body.slice() : typeof body === "string" ? new TextEncoder().encode(body) : null };
+    rec.push(e);
+    const res = await fetch(input, init);
+    e.status = res.status;
+    return alter ? alter(url, res) : res;
+  };
+  const recA = [], recB = [];
+  let alterB = null;
+  const clock = fakeClock();
+  const keep = { ...W.CLIENT };
+  const wa = await fresh(), wb = await fresh();
+  // (the server tells each device when the log moves: B's clock is a fake one, so it never asks by itself)
+  await ctl("set", { set: { serverNotices: true } });
+  const a = viewClient(wa, { e2e: { keys: f.provider, kit: f.kit }, fetch: recording(recA) });
+  let b = null;
+  try {
+    check(await until(() => settled(wa, a)), "sealed blobs: A synced");
+    const files = { "/sb/empty.bin": new Uint8Array(0), "/sb/one.bin": bytes(1, 9), "/sb/pattern.bin": Uint8Array.from({ length: 5000 }, (_, i) => (i * 131 + 7) & 0xff), "/sb/big.bin": bytes((1 << 20) + 1, 3) };
+    await wa.mkdir("/sb");
+    for (const [p, c] of Object.entries(files)) await wa.create(p, { content: c });
+    check(await until(() => settled(wa, a), 20_000), "sealed blobs: A's files up");
+    const shas = await Promise.all(Object.values(files).map(hexOf));
+    // ---- the wire: nothing of a file in any request of A's
+    const blobPaths = recA.filter((e) => e.url.includes("/api/sync/v1/blob/"));
+    const puts = recA.filter((e) => e.method === "PUT");
+    const leaks = recA.filter((e) => shas.some((h) => e.url.includes(h) || JSON.stringify(e.headers).includes(h) || has(e.body, new TextEncoder().encode(h))) || has(e.body, files["/sb/pattern.bin"].subarray(0, 64)) || has(e.body, files["/sb/big.bin"].subarray(1000, 1064)));
+    check(puts.length === 4 && blobPaths.every((e) => /\/blob\/a1:[0-9a-f]{64}$/.test(e.url)) && puts.every((e) => e.body && new TextDecoder().decode(e.body.subarray(0, 4)) === "SBB1") && leaks.length === 0 && !recA.some((e) => e.url.includes("/blobs/check")),
+      "sealed blobs: A's four PUTs are sealed frames at a1: addresses; no request names a file's SHA-256 or holds its bytes, and nothing is checked by them: " + J({ puts: puts.length, leaks: leaks.map((e) => e.method + " " + e.url.slice(-70)) }));
+    // ---- B, another device of the account: every file downloaded, opened, checked and installed
+    W.CLIENT.downloadsAtOnce = 1;
+    b = viewClient(wb, { e2e: { keys: pb, kit: f.kit }, fetch: recording(recB, (url, res) => (alterB ? alterB(url, res) : res)), clock });
+    const same = async (p) => { const e = await wb.stat(p); if (!e || e.remote) return false; const got = await binOf(wb, p); const want = files[p]; return got instanceof Uint8Array ? got.length === want.length && got.every((x, i) => x === want[i]) : false; };
+    check(await until(async () => { for (const p of Object.keys(files)) if (!(await same(p))) return false; return true; }, 30_000), "sealed blobs: B has every file, byte for byte (empty, one byte, a pattern, one past a chunk): opened from its sealed frame");
+    check(recB.filter((e) => e.url.includes("/api/sync/v1/blob/")).every((e) => /\/blob\/a1:[0-9a-f]{64}$/.test(e.url)), "sealed blobs: B asked for each by its a1: address only");
+    // ---- dedup: the same file again, from B: one blob (the PUT answered have)
+    await wb.create("/sb/again.bin", { content: files["/sb/pattern.bin"] });
+    check(await until(() => settled(wb, b), 15_000), "sealed blobs: B's copy up");
+    const aPut = puts.find((e) => e.body.length === f.kit.sealedSize(5000)), bPut = recB.filter((e) => e.method === "PUT").at(-1);
+    check(aPut && bPut && aPut.url === bPut.url && bPut.status === 200, "sealed blobs: the same file in the same epoch from another device: the same address, and the server already holds it (have): " + J({ a: aPut?.url.slice(-20), b: bPut?.url.slice(-20), status: bPut?.status }));
+    // ---- tampering, served to B: a flipped byte, then another file's frame of the same length: refused, nothing kept;
+    // then, served as it is, the file opens and is installed
+    const nsB = nsOf(b);
+    const decoy = bytes(4000, 200);
+    const nPut = recA.filter((e) => e.method === "PUT").length;
+    await wa.create("/sb/decoy.bin", { content: decoy });
+    check(await until(() => recA.filter((e) => e.method === "PUT").length > nPut, 15_000), "sealed blobs: (a decoy of the same size up)");
+    const decoyFrame = recA.filter((e) => e.method === "PUT").at(-1).body;
+    check(await until(async () => (await binOf(wb, "/sb/decoy.bin"))?.length === 4000, 20_000), "sealed blobs: (B has the decoy)");
+    for (const [what, make] of [
+      ["a flipped byte", async (res) => { const u = new Uint8Array(await res.arrayBuffer()); u[u.length - 3] ^= 1; return u; }],
+      ["another file's frame", async (res) => { await res.arrayBuffer(); return decoyFrame.slice(); }],
+    ]) {
+      const p = `/sb/t-${what.length}.bin`, content = bytes(4000, what.length);
+      let served = 0;
+      alterB = async (url, res) => {
+        if (!url.includes("/blob/a1:") || served) return res;
+        served++;
+        const body = await make(res);
+        return new Response(body, { status: 200, headers: { "content-length": String(body.length) } });
+      };
+      const failed = b.stats.fetchFailed;
+      await wa.create(p, { content });
+      check(await until(() => b.stats.fetchFailed > failed, 20_000), `sealed blobs: ${what} served to B: refused`);
+      // (the note on its entry is written just after the failure is counted: waited for)
+      check(await until(async () => { const e = await wb.stat(p); return e?.remote === true && /didn't open/.test(e.fetchFailed?.why ?? ""); }), `sealed blobs: …nothing installed, and why said on its entry: ` + J((await wb.stat(p))?.fetchFailed));
+      alterB = null;
+      await clock.advance(3_600_000);
+      check(await until(async () => { const g = await binOf(wb, p); return g?.length === 4000 && g.every((x, i) => x === content[i]); }, 20_000), `sealed blobs: …and served as it is, on its next try, the file is opened and installed`);
+    }
+    // ---- an address altered where B keeps it: the download refused (it isn't the file's address under its epoch)
+    {
+      await ctl("set", { set: { fakeHttp: [{ method: "GET", path: "/api/sync/v1/blob/", status: 429, body: { error: "rate", retry_after: 600_000 }, times: 1 }] } });
+      const content = bytes(3000, 77), sha = await hexOf(content);
+      await wa.create("/sb/moved.bin", { content });
+      check(await until(async () => (await metaGet(wb.ws, `sync:${nsB}:fetchPause`))?.until > clock.now(), 20_000), "sealed blobs: (B's downloads paused)");
+      const at = await metaGet(wb.ws, `sync:${nsB}:addr:${sha}`);
+      const other = aPut.url.slice(aPut.url.lastIndexOf("/") + 1);
+      check(at && /^a1:/.test(at.address) && at.address !== other, "sealed blobs: B keeps the file's address and epoch, from its verified op: " + J(at));
+      await rawPut(wb.ws, "meta", { ...at, address: other }, `sync:${nsB}:addr:${sha}`);
+      const failed = b.stats.fetchFailed;
+      await clock.advance(600_001);
+      check(await until(() => b.stats.fetchFailed > failed, 20_000) && (await wb.stat("/sb/moved.bin"))?.remote === true, "sealed blobs: the address B keeps altered (another file's): the download refused, nothing installed");
+      await rawPut(wb.ws, "meta", at, `sync:${nsB}:addr:${sha}`);
+      await clock.advance(3_600_000);
+      check(await until(async () => (await binOf(wb, "/sb/moved.bin"))?.length === 3000, 20_000), "sealed blobs: …its own address back, the next try opens and installs it");
+    }
+    // ---- a file of an older epoch, after the account moves on: still opened under its own epoch's keys; a new one is
+    // sealed under the new epoch, at that epoch's address
+    {
+      const old = bytes(2000, 41), oldSha = await hexOf(old);
+      await wa.create("/sb/old.bin", { content: old });
+      check(await until(() => settled(wa, a), 15_000), "sealed blobs: a file up under the first epoch");
+      const n = await f.epoch();
+      const neu = bytes(2000, 42), neuSha = await hexOf(neu);
+      const before = recA.length;
+      await wa.create("/sb/new.bin", { content: neu });
+      check(await until(() => settled(wa, a), 15_000), "sealed blobs: a file up after the epoch moved");
+      const k1 = await f.provider.epochKeys(1), kn = await f.provider.epochKeys(n);
+      const hexB = (h) => Uint8Array.from({ length: 32 }, (_, i) => parseInt(h.slice(2 * i, 2 * i + 2), 16));
+      // (A may seal it first under the head it last knew, be told that head is stale, and seal it again under the new one:
+      // its blob then goes up again, at the new epoch's address; the op the log keeps names that one)
+      const put = recA.slice(before).filter((e) => e.method === "PUT").at(-1);
+      const want = (await f.kit.sealFile(kn, hexB(neuSha), neu)).address, notOld = (await f.kit.sealFile(k1, hexB(neuSha), neu)).address;
+      check(put && put.url.endsWith(want) && want !== notOld, "sealed blobs: a file made after the epoch moved is sealed at the new epoch's address: " + J({ puts: recA.slice(before).filter((e) => e.method === "PUT").map((e) => e.url.slice(-12)), want: want.slice(-12), old: notOld.slice(-12) }));
+      const wc = await fresh();
+      const c3 = viewClient(wc, { e2e: { keys: await f.device(), kit: f.kit } });
+      const got = async (p, b2) => { const g = await binOf(wc, p); return g instanceof Uint8Array && g.length === b2.length && g.every((x, i) => x === b2[i]); };
+      check(await until(async () => (await got("/sb/old.bin", old)) && (await got("/sb/new.bin", neu)), 30_000), "sealed blobs: a device added after: the older epoch's file opened under that epoch's keys, the newer under its own");
+      const at = await metaGet(wc.ws, `sync:${nsOf(c3)}:addr:${oldSha}`);
+      check(at?.epoch === 1, "sealed blobs: …the older file's address kept with its epoch (1): " + J(at));
+      await stop(c3);
+    }
+    // ---- the guard: with e2e, a request naming a file by its SHA-256, or a plain body, throws before it is made
+    {
+      const n0 = recA.length, sha = shas[2];
+      const tries = [
+        await a.http("PUT", `/api/sync/v1/blob/${sha}`, files["/sb/pattern.bin"], { "x-sb-ct-sha256": sha }).then(() => "sent", () => "thrown"),
+        await a.http("PUT", `/api/sync/v1/blob/a1:${sha}`, files["/sb/pattern.bin"], { "x-sb-ct-sha256": sha }).then(() => "sent", () => "thrown"),
+        await a.http("POST", "/api/sync/v1/blobs/check", { blobs: [{ address: sha, ct_sha256: sha, size: 5000 }] }).then(() => "sent", () => "thrown"),
+        await a.http("GET", "/api/sync/v1/manifest/" + sha).then(() => "sent", () => "thrown"),
+      ];
+      check(J(tries) === J(["thrown", "thrown", "thrown", "thrown"]) && recA.length === n0, "sealed blobs: the guard: a blob named by its SHA-256, a plain body at an a1: address, a check by SHA-256, a manifest: each throws, and no request is made: " + J(tries));
+      // (paths as fetch would resolve them: each form below would reach a guarded route with a file's SHA-256 or bytes;
+      // each throws, before any request; and the guard's own path check, apart from the body's: a frame-bodied PUT at a
+      // SHA-256, and a GET at one)
+      const a1 = puts[0].url.slice(puts[0].url.indexOf("/blob/") + 6), frame = puts[0].body;
+      const plainBody = files["/sb/pattern.bin"];
+      const forms = [
+        ["PUT", `/api/sync/v1/blob/${sha}?`, plainBody],
+        ["PUT", `/api/sync/v1/x/../blob/${sha}`, plainBody],
+        ["GET", `/api/sync/v1/./blob/${sha}`],
+        ["POST", "/api/sync/v1/blobs/check?", { blobs: [{ address: sha, ct_sha256: sha, size: 5000 }] }],
+        ["PUT", `/api/sync/v1/x/../manifest/${sha}`, plainBody],
+        ["PUT", `/api/sync/v1/blob/${a1}/../${sha}`, plainBody],
+        ["GET", `/api/sync/v1/blob/${sha}#x`],
+        ["POST", "/api/sync/v1/./blobs/check", { blobs: [{ address: sha, ct_sha256: sha, size: 5000 }] }],
+        ["PUT", `/api/sync/v1/blob/${sha}`, frame],
+        ["GET", `/api/sync/v1/blob/${sha}`],
+      ];
+      const n1 = recA.length, out = [];
+      for (const [m, p, body] of forms) out.push(await a.http(m, p, body, {}).then(() => "sent", (e) => (/end-to-end client never sends/.test(e?.message) ? "guarded" : "other: " + e?.message)));
+      check(out.every((x) => x === "guarded") && recA.length === n1, "sealed blobs: the guard on the path as fetch resolves it: a query, a fragment, a \"..\" or \".\" segment, each before any request; and its path check alone (a frame at a SHA-256, a GET at one): " + J(out));
+    }
+    // ---- a file that grows past the largest PUT: its new version never sent, nor any piece of it; B keeps the old
+    {
+      W.CLIENT.maxPut = 6000;
+      const small = bytes(3000, 5), grown = bytes(5990, 6);
+      await wa.create("/sb/grow.bin", { content: small });
+      check(await until(async () => { const g = await binOf(wb, "/sb/grow.bin"); return g instanceof Uint8Array && g.length === 3000; }, 20_000), "sealed blobs: a file under the largest PUT, synced");
+      const n0 = recA.filter((e) => e.method === "PUT" || e.url.includes("/manifest")).length;
+      await wa.write("/sb/grow.bin", grown);
+      await sleep(1500);
+      const after = recA.filter((e) => e.method === "PUT" || e.url.includes("/manifest")).length;
+      const g = await binOf(wb, "/sb/grow.bin");
+      check(after === n0 && g instanceof Uint8Array && g.length === 3000, "sealed blobs: grown past the largest PUT (its sealed frame larger still): no PUT, no manifest, nothing of it sent; B keeps the version it had: " + J({ puts: after - n0, b: g?.length }));
+    }
+  } finally {
+    Object.assign(W.CLIENT, keep);
+    await ctl("set", { set: { serverNotices: false } });
+    await stop(a);
+    if (b) await stop(b);
+  }
+}
+// (M2b) A sealed op that doesn't verify halts the index, but not notebooks: their requests still go on the same
+// connection (every document key they use is the ledger's, verified before the halt and frozen by it). Any other halt,
+// a rebuild's here, still stops them.
+async function docsUnderSealedHalt() {
+  const id = await account();
+  const f = await sealedFixture(id);
+  const pb = await f.device();
+  const wa = await fresh(), wb = await fresh();
+  const a = client(wa, { e2e: { keys: f.provider, kit: f.kit } });
+  check(await until(() => settled(wa, a)), "docs under a sealed halt: A synced");
+  // (B's notebooks' sync, keyed, its link to the connection kept)
+  const keys = { account: f.provider.account, current: async () => { throw new Error("no patch is sealed in this case"); }, find: async () => null };
+  const ds = new W.DocSync({ keys });
+  const was = ds.connected.bind(ds);
+  let link = null;
+  ds.connected = (l) => { link = l; return was(l); };
+  const b = viewClient(wb, { e2e: { keys: pb, kit: f.kit }, docs: ds });
+  check(await until(() => settled(wb, b) && link !== null), "docs under a sealed halt: B synced, its notebooks' sync connected");
+  const ask = () => link.ask(link.reserve(), { t: "pull", owner: link.owner, doc: "d0c5d0c5d0c5", epoch: 1, after: 0 });
+  const before = await ask();
+  await ctl("set", { set: { tamperIndexEnv: 1, tamperFor: wb.device, serverNotices: true } });
+  await wa.mkdir("/halts-b");
+  check(await until(() => b.debug().halted === "sealed-halt", 15_000), "docs under a sealed halt: B's index halted at the op that doesn't verify: " + J(b.debug().halted));
+  const under = await ask();
+  const busy = (r) => r?.t === "error" && r.code === "busy" && /not connected/.test(r.detail?.message ?? "");
+  const bare = (r) => { const { req, ...rest } = r ?? {}; return J(rest); };
+  check(!busy(before) && !busy(under) && bare(under) === bare(before), "docs under a sealed halt: a notebook's request still reaches the server, answered as before the halt: " + J({ before, under }));
+  await ctl("set", { set: { tamperIndexEnv: 0, serverNotices: false } });
+  await stop(b);
+  await stop(a);
+  // (the sealed log full: the index halts at its next send, and notebooks still go on)
+  const wf = await fresh();
+  const dsf = new W.DocSync({ keys });
+  const wasf = dsf.connected.bind(dsf);
+  let linkf = null;
+  dsf.connected = (l) => { linkf = l; return wasf(l); };
+  const cf = client(wf, { e2e: { keys: f.provider, kit: f.kit }, docs: dsf });
+  check(await until(() => settled(wf, cf) && linkf !== null), "docs under a full sealed log: synced, its notebooks' sync connected");
+  const askf = () => linkf.ask(linkf.reserve(), { t: "pull", owner: linkf.owner, doc: "d0c5d0c5d0c7", epoch: 1, after: 0 });
+  const beforeF = await askf();
+  await ctl("sealedCap", { n: 0 });
+  await wf.mkdir("/fills");
+  check(await until(() => cf.debug().halted === "sealed-log-full", 15_000), "docs under a full sealed log: the index halted (sealed-log-full): " + J(cf.debug().halted));
+  const underF = await askf();
+  check(!busy(beforeF) && !busy(underF) && bare(underF) === bare(beforeF), "docs under a full sealed log: a notebook's request still reaches the server, answered as before: " + J({ beforeF, underF }));
+  await ctl("sealedCap", { n: 1_000_000 });
+  await stop(cf);
+  // (the control: a rebuild's halt (invalid) stops notebooks as before; on an account of its own, never sealed, so
+  // the halt is the rebuild's and nothing else's)
+  await account();
+  const wc = await fresh();
+  const ds2 = new W.DocSync({});
+  const was2 = ds2.connected.bind(ds2);
+  let link2 = null;
+  ds2.connected = (l) => { link2 = l; return was2(l); };
+  const c0 = client(wc);
+  check(await until(() => c0.status.state === "synced"), "docs under a halt, control: synced");
+  await stop(c0);
+  await wc.mkdir("/r1");
+  await ctl("set", { set: { fakeOps: [{ code: "invalid", detail: { message: "too many refused ops: rebuild from the server's log" } }] } });
+  const c = client(wc, { docs: ds2 });
+  check(await until(() => c.debug().halted === "invalid" && link2 !== null), "docs under a halt, control: a rebuild's halt (invalid): " + J(c.debug().halted));
+  const r = await link2.ask(link2.reserve(), { t: "pull", owner: link2.owner, doc: "d0c5d0c5d0c6", epoch: 1, after: 0 });
+  check(busy(r), "docs under a halt, control: under any other halt notebooks still get busy, nothing sent: " + J(r));
+  await stop(c);
+}
+// (M2b) A halt freezes the index where it stopped: nothing past its cursor is asked for or applied, so the document
+// keys notebooks read under it are the ones verified before it. (1) B halts at an op that doesn't verify; the server
+// then serves valid envelopes again, and A declares a new document's key: a live notice, the idle pull and a liveness
+// check ask B for nothing, its cursor stays, and neither current nor exact gives the new key (exact: "halted"). (2) A
+// page asked for before a halt and answered after it (the sealed log full meanwhile): nothing of it applied.
+async function docKeysFrozenAtHalt() {
+  const id = await account();
+  const f = await sealedFixture(id);
+  const pb = await f.device();
+  const wa = await fresh(), wb = await fresh();
+  const a = viewClient(wa, { e2e: { keys: f.provider, kit: f.kit } });
+  check(await until(() => settled(wa, a)), "frozen at a halt: A synced");
+  const clock = fakeClock(), net = fakeNet(true);
+  const b = viewClient(wb, { e2e: { keys: pb, kit: f.kit }, clock, net });
+  check(await until(() => settled(wb, b)), "frozen at a halt: B synced");
+  await ctl("set", { set: { tamperIndexEnv: 1, tamperFor: wb.device, serverNotices: true } });
+  await wa.mkdir("/frozen-b");
+  check(await until(() => b.debug().halted === "sealed-halt", 15_000), "frozen at a halt: B halted at the op that doesn't verify: " + J(b.debug().halted));
+  const haltCursor = b.debug().cursor, pulls = b.stats.pulls;
+  await ctl("set", { set: { tamperIndexEnv: 0, serverNotices: true } });
+  const doc = crypto.randomUUID(), D = await declFor(f, f.provider, doc, 1);
+  const declared = await outcome(a.docDeclarations().declare(D), 15_000);
+  check(declared.ok?.cekId === D.cekId, "frozen at a halt: A's new document key confirmed, after B's halt");
+  // (a live notice past B's cursor, the idle pull's wake, and a liveness check (the network back))
+  await ctl("notice", { head: haltCursor + 10 });
+  await sleep(300);
+  const afterNotice = b.stats.pulls;
+  await clock.advance(W.CLIENT.idlePullMs + 1000);
+  await sleep(300);
+  const afterIdle = b.stats.pulls;
+  net.back();
+  await sleep(500);
+  const db = b.docDeclarations();
+  const cur = await db.current(doc, f.server.head);
+  const ex = await outcome(db.exact(doc, D.cekId, 1), 1_000);
+  const seen = { haltCursor, cursor: b.debug().cursor, halted: b.debug().halted, pulls: { notice: afterNotice - pulls, idle: afterIdle - afterNotice, live: b.stats.pulls - afterIdle }, current: cur?.cekId === D.cekId, exact: ex.ok ? ex.ok.cekId === D.cekId : ex.code ?? "pending" };
+  check(afterNotice === pulls && afterIdle === pulls && b.stats.pulls === pulls, "frozen at a halt: a live notice, the idle pull and a liveness check send no pull_index: " + J(seen));
+  check(b.debug().cursor === haltCursor && b.debug().halted === "sealed-halt", "frozen at a halt: B's cursor where it halted, the halt kept: " + J(seen));
+  check(cur === null && ex.code === "halted", "frozen at a halt: no key declared after the halt readable (current none, exact \"halted\"): " + J(seen));
+  // (a rebuild's log read is the freeze's one exception, and never with the sealing module: a log mode set under a
+  // sealed halt (no path sets one today) still asks for nothing)
+  b.conn.logMode = true;
+  await ctl("notice", { head: haltCursor + 20 });
+  await sleep(300);
+  check(b.stats.pulls === pulls && b.debug().cursor === haltCursor, "frozen at a halt: a log mode under a sealed halt asks for no page: " + J({ pulls: b.stats.pulls - pulls, cursor: b.debug().cursor }));
+  await ctl("set", { set: { serverNotices: false } });
+  await stop(b);
+  // (2) a page in flight at a halt
+  const pc = await f.device();
+  const wc = await fresh();
+  const c = viewClient(wc, { e2e: { keys: pc, kit: f.kit } });
+  check(await until(() => settled(wc, c)), "frozen at a halt, in flight: C synced");
+  await ctl("set", { set: { holdPulled: 1, serverNotices: true } });
+  const doc2 = crypto.randomUUID(), D2 = await declFor(f, f.provider, doc2, 1);
+  const declared2 = await outcome(a.docDeclarations().declare(D2), 15_000);
+  check(declared2.ok?.cekId === D2.cekId, "frozen at a halt, in flight: A's new document key confirmed");
+  check(await until(async () => (await ctl("log")).got.some((g) => g.held), 10_000), "frozen at a halt, in flight: C's pull answered, the answer held on its way");
+  const before = c.debug().cursor;
+  await ctl("sealedCap", { n: 0 });
+  await wc.mkdir("/frozen-c");
+  check(await until(() => c.debug().halted === "sealed-log-full", 15_000), "frozen at a halt, in flight: C halted (the sealed log full) with the page out: " + J(c.debug().halted));
+  await ctl("release");
+  await sleep(1_000);
+  const cur2 = await c.docDeclarations().current(doc2, f.server.head);
+  const ex2 = await outcome(c.docDeclarations().exact(doc2, D2.cekId, 1), 1_000);
+  const seen2 = { before, cursor: c.debug().cursor, halted: c.debug().halted, current: cur2?.cekId === D2.cekId, exact: ex2.ok ? ex2.ok.cekId === D2.cekId : ex2.code ?? "pending" };
+  check(c.debug().cursor === before && cur2 === null && ex2.code === "halted", "frozen at a halt, in flight: the page answered after the halt applied nothing (the cursor kept, the new key unreadable): " + J(seen2));
+  await ctl("sealedCap", { n: 1_000_000 });
+  await ctl("set", { set: { serverNotices: false } });
+  await stop(c);
+  await stop(a);
+}
 async function sealedPullHalt() {
   // (a sealed op served altered: B halts at it, deterministically, nothing of it applied, the cursor where it was; for
   // every kind of change, the reference lists' form included (never another error, which would end the connection and
@@ -5487,11 +5886,15 @@ async function releaseGenerationMid() {
   const a = viewClient(wa, { e2e: { keys: f.provider, kit: f.kit } });
   check(await until(() => settled(wa, a)), "release generation mid: A synced");
   await threeAdds(id, wa, a, "/m.txt");
-  const ns1 = nsOf(a), view1 = await metaGet(wa.ws, `sync:${ns1}:cursor`), gen1 = Number(ns1.split(":")[1]);
-  let reached, go, a2 = null;
+  const ns1 = nsOf(a), gen1 = Number(ns1.split(":")[1]);
+  // (A's view as the request is asked: its cursor can still move while the request starts (its own echoes are still
+  // being applied), so the request's view is bounded by A's cursor just before the call and A's cursor at the hold,
+  // both A's namespace's, never read again after the switch)
+  let reached, go, a2 = null, viewBefore = null, viewAtHold = null;
   const atLog = new Promise((r) => { reached = r; }), gate = new Promise((r) => { go = r; });
-  W.DROP_HOOK.beforeLog = async () => { reached(); await gate; };
+  W.DROP_HOOK.beforeLog = async () => { viewAtHold = await metaGet(wa.ws, `sync:${ns1}:cursor`); reached(); await gate; };
   try {
+    viewBefore = await metaGet(wa.ws, `sync:${ns1}:cursor`);
     const drop = wa.dropVersions("/m.txt");
     check(await Promise.race([atLog.then(() => true), sleep(15_000).then(() => false)]), "(release generation mid: the request held before its log, its deletion done)");
     await stop(a);
@@ -5509,7 +5912,7 @@ async function releaseGenerationMid() {
   }
   const ops = await new Promise((ok, no) => { const r = wa.ws.transaction("ops").objectStore("ops").getAll(); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
   const logged = ops.filter((o) => o.op === "dropVersions").at(-1);
-  check(logged?.viewNs === ns1 && logged?.view === view1, "release generation mid: the request names the namespace and view it was asked in (A's), not the one current when it was logged: " + J({ logged, ns1, view1, ns2: nsOf(a2) }));
+  check(logged?.viewNs === ns1 && Number.isInteger(logged?.view) && logged.view >= viewBefore && logged.view <= viewAtHold, "release generation mid: the request names the namespace and view it was asked in (A's: its view between A's cursor just before it and at its hold), not the one current when it was logged: " + J({ logged, ns1, viewBefore, viewAtHold, ns2: nsOf(a2) }));
   // (B's history made after: adopted, then two writes, each settled; then an op after the request, and nothing released)
   check(await until(async () => settled(wa, a2) && (await refRows(id)).length >= 1, 15_000), "(release generation mid: the file adopted into the new generation)");
   await wa.write("/m.txt", "four");
@@ -5616,7 +6019,12 @@ async function releasePlaintext() {
       if (plain && typeof data === "string" && data.includes('"t":"sops"')) {
         plain = false;
         const m = JSON.parse(data), dseq = JSON.parse(m.json?.[0] ?? "null")?.dseq ?? m.ops?.[0]?.dseq;
-        recordOf(wa, nsOf(a), dseq).then((r) => super.send(JSON.stringify({ t: "ops", req: m.req, ops: [r.op] })));
+        // (and its bytes as such a client puts them, at their own SHA-256: an end-to-end client never does, e2e PR 3b-2)
+        recordOf(wa, nsOf(a), dseq).then(async (r) => {
+          const bytes = new TextEncoder().encode("four");
+          await fetch(`/api/sync/v1/blob/${r.op.sha256}`, { method: "PUT", credentials: "same-origin", headers: { "content-type": "application/octet-stream", "x-sb-ct-sha256": r.op.sha256 }, body: bytes });
+          super.send(JSON.stringify({ t: "ops", req: m.req, ops: [r.op] }));
+        });
         return;
       }
       super.send(data);
@@ -5632,7 +6040,11 @@ async function releasePlaintext() {
   check(typeof (await metaGet(wb.ws, `sync:${gen}:refs:c:${fid}`)) === "number" && (await metaGet(wb.ws, `sync:${gen}:refs:c:${fid}`)) > 0, "release plaintext: B's ledger: the file's current bytes held by its last sealed add");
   plain = true;
   await wa.write("/p.txt", "four");
-  check(await until(async () => (await contentOf(wb, "/p.txt")) === "four", 15_000), "release plaintext: B has the plaintext write");
+  // (B applies the plaintext write to its index, but, an end-to-end client, fetches no file by its plaintext SHA-256: with
+  // no encrypted copy known for it, the download is set apart and said, the file's bytes kept as they were (e2e PR 3b-2)
+  const fourSha = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("four"))), (x) => x.toString(16).padStart(2, "0")).join("");
+  check(await until(async () => { const e = await wb.stat("/p.txt"); return e?.sha256 === fourSha && e.fetchFailed?.final === true; }, 15_000) && /no encrypted copy/.test((await wb.stat("/p.txt")).fetchFailed.why),
+    "release plaintext: B has the plaintext write in its index, and sets its download apart, said (no encrypted copy known; never fetched by its SHA-256): " + J(await wb.stat("/p.txt")));
   check((await metaGet(wb.ws, `sync:${gen}:refs:c:${fid}`)) === 0, "release plaintext: B's ledger: the file's current bytes now no index add's (0), its sealed adds history: " + J(await metaGet(wb.ws, `sync:${gen}:refs:c:${fid}`)));
   await ctl("set", { set: { serverNotices: false } });
   await stop(a);
@@ -5937,7 +6349,7 @@ async function docKeyExact() {
   await stop(b2);
 }
 
-const CASES = { blobConflicts, readyClient, readyWrapper, readyOwner, basics, scanAtomic, lostAckReconnect, lostAckReload, refusal, rateProlonged, reloadHonorsTimer, invalidRebuild, busyOrder, storm, netWake, twoTabs, generation, diverged, storageFull, tooLarge, reservation, pace, wakesBounded, byteMismatch, replayPaced, replayCapped, echoAcrossReload, accountSwitch, restoredCheckTimer, restoredPause, indexThrottled, corruptConcurrent, manyMismatches, lateAnswer, cutRead, restUnderAcks, refusalAtomic, echoNoCopy, liveNotice, noticeFlood, idleDiscovery, idleMidPage, indexRetryMidPage, liveSlowPage, liveCheck, downloadBasic, downloadChecks, downloadStale, downloadStale2, conflictFresh, downloadBudget, rebuildAfterRefusal, rebuildRate, rebuildCrashAfterAnnounce, rebuildAckWindow, rebuildAckThrows, rebuildExclusive, rebuildInvalidCrash, rebuildCounter, rebuildFailedPass, rebuildBehind, rebuildCapUnsupported, rebuildKickAfterHalt, rebuildRefusalCoreServer, firstSync, firstSyncRace, firstSyncCollision, resetRejoin, sameNameRenamed, t14Collect, t14Typed, t14Ladder, t14Refused, t14Rebuild, t14Lifecycle, t14Fencing, t14Seed, t14Cap, t14Skips, t14TwoTabs, t14Obsolete, t14Held, t14Large, t14Figures, t14Review, t14Review2, t14Review3, s5Poll, s5Section, s5Reasons, s5Delete, s5Lifecycle, s5Tabs, s5Rows, s5Races, s5Takeover, s5Details, s5Flood, s5DetailsGap, s5Refused, s5Notebooks, s5ConfirmFetched, s5SidebarLine, s5SidebarStale, s5Wire, s5Account, s5Echo, s5Verified, docWire, s5Docs, s5Retry, s5Unsent, s5UnsentTail, s5UnsentCap, closedByUpgrade, closedUnderClient, closedDuringRetry, closedDuringNamespace, sealedSend, sealedLostAck, sealedRefusal, sealedStale, sealedBusy, sealedLogFull, sealedForeign, sealedTamper, sealedEchoFirst, sealedEchoNoKit, sealedEchoMalformed, sealedPull, sealedPullHalt, releaseSweep, releaseHistory, releaseCurrent, releaseRace, releaseUnexplained, releasePlaintext, releaseRetry, releaseRoom, releaseHistoryEarly, releaseHistoryView, releaseBacklog, releaseGeneration, releaseGenerationMid, docKeyDeclare, docKeyRace, docKeyEpoch, docKeyExact };
+const CASES = { sealedDocFrames, docsUnderSealedHalt, docKeysFrozenAtHalt, sealedBlobs, sealedDocsRefused, sealedAccountRefusal, blobConflicts, readyClient, readyWrapper, readyOwner, basics, scanAtomic, lostAckReconnect, lostAckReload, refusal, rateProlonged, reloadHonorsTimer, invalidRebuild, busyOrder, storm, netWake, twoTabs, generation, diverged, storageFull, tooLarge, reservation, pace, wakesBounded, byteMismatch, replayPaced, replayCapped, echoAcrossReload, accountSwitch, restoredCheckTimer, restoredPause, indexThrottled, corruptConcurrent, manyMismatches, lateAnswer, cutRead, restUnderAcks, refusalAtomic, echoNoCopy, liveNotice, noticeFlood, idleDiscovery, idleMidPage, indexRetryMidPage, liveSlowPage, liveCheck, downloadBasic, downloadChecks, downloadStale, downloadStale2, conflictFresh, downloadBudget, rebuildAfterRefusal, rebuildRate, rebuildCrashAfterAnnounce, rebuildAckWindow, rebuildAckThrows, rebuildExclusive, rebuildInvalidCrash, rebuildCounter, rebuildFailedPass, rebuildBehind, rebuildCapUnsupported, rebuildKickAfterHalt, rebuildRefusalCoreServer, firstSync, firstSyncRace, firstSyncCollision, resetRejoin, sameNameRenamed, t14Collect, t14Typed, t14Ladder, t14Refused, t14Rebuild, t14Lifecycle, t14Fencing, t14Seed, t14Cap, t14Skips, t14TwoTabs, t14Obsolete, t14Held, t14Large, t14Figures, t14Review, t14Review2, t14Review3, s5Poll, s5Section, s5Reasons, s5Delete, s5Lifecycle, s5Tabs, s5Rows, s5Races, s5Takeover, s5Details, s5Flood, s5DetailsGap, s5Refused, s5Notebooks, s5ConfirmFetched, s5SidebarLine, s5SidebarStale, s5Wire, s5Account, s5Echo, s5Verified, docWire, s5Docs, s5Retry, s5Unsent, s5UnsentTail, s5UnsentCap, closedByUpgrade, closedUnderClient, closedDuringRetry, closedDuringNamespace, sealedSend, sealedLostAck, sealedRefusal, sealedStale, sealedBusy, sealedLogFull, sealedForeign, sealedTamper, sealedEchoFirst, sealedEchoNoKit, sealedEchoMalformed, sealedPull, sealedPullHalt, releaseSweep, releaseHistory, releaseCurrent, releaseRace, releaseUnexplained, releasePlaintext, releaseRetry, releaseRoom, releaseHistoryEarly, releaseHistoryView, releaseBacklog, releaseGeneration, releaseGenerationMid, docKeyDeclare, docKeyRace, docKeyEpoch, docKeyExact };
 
 // ---- step 4: the rebuild at its maxima (D6 r6: the timed fixture), run only when named (minutes)
 

@@ -455,6 +455,16 @@ cases = {
   "outer(x, y)": 2500 * 64,
   # (the binomial and Poisson: the same reservation; their tails are summed as they are made, so hold nothing)
   "pbinom(x, 60, 0.5)": (50 + 50 + 1 + 1) * 64,
+  # the descriptive statistics: the result and a sorted copy of x as floats (quantile and summary: their names'
+  # strings too; fivenum of a named vector, its five names)
+  "median(z)": 64 + 50 * 64,
+  "quantile(z)": 5 * 64 + 50 * 64 + 5 * 136,
+  "var(z)": 64 + 50 * 64,
+  "sd(z)": 64 + 50 * 64,
+  "fivenum(w)": 5 * 64 + 50 * 64 + 5 * 136,
+  "IQR(z)": 64 + 50 * 64,
+  "mad(z)": 64 + 50 * 64,
+  "summary(z)": 7 * 64 + 50 * 64 + 7 * 136,
   "dpois(x, y)": (50 + 50 + 50) * 64,
   # (Re and Im: the doubles they return)
   "Im(x)": 50 * 64,
