@@ -10379,6 +10379,9 @@ def _field(x, name, args=None):
         return x
     args = (x,) if args is None else args
     poly = isinstance(x, _sp.Polynomial)
+    if isinstance(x, _MFFPoly) and name == "MaximalOrder":
+        # (a polynomial over a finite field: Magma's own words for it)
+        raise MagmaError("Argument 1 must be a monic irreducible integer polynomial", "'MaximalOrder'", True, _located("MaximalOrder"))
     if (name == "MaximalOrder" and poly) or (name == "ClassNumber" and _int(x)):
         raise MagmaError("%s of %s is not supported yet" % (name, "a polynomial" if poly else "an integer"), "'%s'" % name)
     if poly or _int(x):
@@ -10770,12 +10773,12 @@ class _ClassGroupMap:
 
 
 def ClassGroup(K, *, Bound=None, Proof=None):
+    F = _field(K, "ClassGroup")  # (the argument first: ClassGroup(5 : Bound := 100) is Magma's Bad argument types)
     if isinstance(Proof, str) and Proof.lower() not in ("full", "grh", "bound", "subgroup", "current"):
         raise MagmaError("Bad value for parameter 'Proof' (%s)\nArgument types given: %s" % (Proof, _ext_type(K)), "'ClassGroup'")
     if Bound is not None:
         # Magma's bound for the generators isn't modelled
         raise MagmaError("ClassGroup with the parameter Bound is not supported yet")
-    F = _field(K, "ClassGroup")
     # Proof (true or "Full") is forwarded: proven or an error ("GRH",
     # "Subgroup" or none: the GRH result)
     proof = True if Proof is True or (isinstance(Proof, str) and Proof.lower() in ("full", "bound")) else None
@@ -10818,7 +10821,10 @@ def _vec_str(v):
     return "[" + ", ".join(repr(x) for x in v) + "]"
 
 
-def Decomposition(O, p):
+def Decomposition(*args):
+    if len(args) != 2:
+        raise _bad_types("Decomposition", args, _located("Decomposition"))  # (Decomposition(5): Magma's)
+    O, p = args
     F = _field(O, "Decomposition", (O, p))
     return MSeq(MTuple([_MPrime(P, F._maximal_order()), P.ramification_index()]) for P in F.primes_above(int(p)))
 
@@ -11951,6 +11957,11 @@ for _n in ("Gcd", "GCD", "GreatestCommonDivisor", "Lcm", "LCM", "LeastCommonMult
                                                                  (isinstance(x, MSeq) and _held(k) is not None) for k, x in enumerate(a)) else False)
 for _n in ("Parent", "Type", "ISA", "Sprint", "Sprintf"):
     _FF_SIGS[_n] = lambda a: True
+# (number-field intrinsics: a polynomial over a finite field is Magma's Bad argument types; MaximalOrder's own error
+# is said by _field)
+for _n in ("Signature", "IntegralBasis", "ClassNumber", "ClassGroup", "UnitGroup", "Regulator", "UnitRank", "Decomposition"):
+    _FF_SIGS[_n] = lambda a: False
+_FF_SIGS["MaximalOrder"] = lambda a: len(a) == 1 and isinstance(a[0], _MFFPoly)
 for _n in ("BaseRing", "CoefficientRing"):
     _FF_SIGS[_n] = lambda a: len(a) == 1 and isinstance(a[0], (_MFFPolyRing, _MFFPoly, _MFFMat, _MFFMatSpace))
 for _n in ("Append", "Include", "Exclude", "Insert", "Index", "Position", "Reverse"):

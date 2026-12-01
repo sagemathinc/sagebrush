@@ -100,3 +100,45 @@ Argument types given: RngUPolElt[RngInt], RngIntElt
 Runtime error in 'Decomposition': Bad argument types
 Argument types given: RngIntElt, RngIntElt
 
+
+>> Signature(t^2 + 2);
+            ^
+Runtime error in 'Signature': Bad argument types
+Argument types given: RngUPolElt[FldFin]
+
+
+>> ClassNumber(t^2 + 2);
+              ^
+Runtime error in 'ClassNumber': Bad argument types
+Argument types given: RngUPolElt[FldFin]
+
+
+>> Decomposition(t^2 + 2, 3);
+                ^
+Runtime error in 'Decomposition': Bad argument types
+Argument types given: RngUPolElt[FldFin], RngIntElt
+
+
+>> MaximalOrder(t^2 + 2);
+               ^
+Runtime error in 'MaximalOrder': Argument 1 must be a monic irreducible integer 
+polynomial
+
+
+>> ClassGroup(5 : Bound := 100);
+             ^
+Runtime error in 'ClassGroup': Bad argument types
+Argument types given: RngIntElt
+
+
+>> ClassGroup(x^2 + 5 : Bound := 100);
+             ^
+Runtime error in 'ClassGroup': Bad argument types
+Argument types given: RngUPolElt[RngInt]
+
+
+>> Decomposition(5);
+                ^
+Runtime error in 'Decomposition': Bad argument types
+Argument types given: RngIntElt
+

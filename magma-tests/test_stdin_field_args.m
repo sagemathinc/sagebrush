@@ -18,3 +18,12 @@ ClassNumber(f);
 Signature(y^2 - 2);
 Decomposition(f, 2);
 Decomposition(7, 2);
+// a polynomial over a finite field; the argument before a parameter; one argument for Decomposition
+F<t> := PolynomialRing(GF(5));
+Signature(t^2 + 2);
+ClassNumber(t^2 + 2);
+Decomposition(t^2 + 2, 3);
+MaximalOrder(t^2 + 2);
+ClassGroup(5 : Bound := 100);
+ClassGroup(x^2 + 5 : Bound := 100);
+Decomposition(5);
