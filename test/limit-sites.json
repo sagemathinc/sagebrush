@@ -10853,6 +10853,17 @@
   "class": "coverage",
   "owner": "sage"
  },
+ "lib/sage_permgroup.py :: PermutationGroup.__init__ :: _group_budget(\"A permutation group domain of %d points\" % self._n)( #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "sage",
+  "reason": "the group's domain, or the elements a subgroup collects, admitted against the memory guard before they are built",
+  "explained": true
+ },
  "lib/sage_permgroup.py :: PermutationGroup.__iter__ :: admit = _group_budget(\"A permutation group iterator\") #0": {
   "class": "2",
   "disposition": {
@@ -10873,6 +10884,17 @@
   "explained": true,
   "owner": "sage"
  },
+ "lib/sage_permgroup.py :: PermutationGroup.centralizer :: _group_budget(\"A centralizer in a permutation group\")(int(self.order()) * (512 + 128 * self._n)) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "sage",
+  "reason": "the group's domain, or the elements a subgroup collects, admitted against the memory guard before they are built",
+  "explained": true
+ },
  "lib/sage_permgroup.py :: PermutationGroup.conjugacy_classes :: admit = _group_budget(\"Conjugacy classes of a permutation group\") #0": {
   "class": "2",
   "disposition": {
@@ -10892,6 +10914,17 @@
   },
   "explained": true,
   "owner": "sage"
+ },
+ "lib/sage_permgroup.py :: PermutationGroup.intersection :: _group_budget(\"An intersection of permutation groups\")(int(smaller.order()) * (512 + 128 * self._n)) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "sage",
+  "reason": "the group's domain, or the elements a subgroup collects, admitted against the memory guard before they are built",
+  "explained": true
  },
  "lib/sage_permgroup.py :: PermutationGroup.is_isomorphic :: if n > _ISO_MAX: #0": {
   "class": "coverage",
@@ -10927,6 +10960,17 @@
   "class": "none",
   "owner": "sage",
   "reason": "Defines the admission helper or passes the already-admitted exact order to the engine."
+ },
+ "lib/sage_permgroup.py :: PermutationGroup.normalizer :: _group_budget(\"A normalizer in a permutation group\")(int(self.order()) * (512 + 128 * self._n)) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "sage",
+  "reason": "the group's domain, or the elements a subgroup collects, admitted against the memory guard before they are built",
+  "explained": true
  },
  "lib/sage_permgroup.py :: PermutationGroup.orbit :: _group_budget(\"An orbit on sets\"), 256 + 64 * len(seed)) #0": {
   "class": "2",

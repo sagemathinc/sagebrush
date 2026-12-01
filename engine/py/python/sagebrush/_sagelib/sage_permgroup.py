@@ -124,6 +124,29 @@ def _images(g, domain, positions):
 
 
 def _group_budget(what):
+    """An admission against the memory guard's allowance for one group
+    operation: admit(need) raises the memory guard's error past it.
+
+    The domain is admitted before its tables are built (points below 1 make
+    it the whole integer range up to the largest), and the subgroups made by
+    collecting elements admit the group's order first::
+
+        sage: import _capacity; saved_eg = _capacity.effective_guard_bytes  # sagebrush only
+        sage: _capacity.effective_guard_bytes = lambda c: 10^6  # sagebrush only
+        sage: def refused(f):  # sagebrush only
+        ....:     try:
+        ....:         f()
+        ....:     except MemoryError as e:
+        ....:         return str(e).splitlines()[1].split(" needs")[0]
+        sage: refused(lambda: PermutationGroup([(-10^5, 1)])), PermutationGroup([(-3, 1)]).degree()  # sagebrush only
+        ('A permutation group domain of 100002 points', 5)
+        sage: _capacity.effective_guard_bytes = lambda c: 10^5  # sagebrush only
+        sage: S = SymmetricGroup(6); g = S((1,2))  # sagebrush only
+        sage: refused(lambda: S.centralizer(g)), refused(lambda: S.intersection(S)), refused(lambda: S.normalizer(S))  # sagebrush only
+        ('A centralizer in a permutation group', 'An intersection of permutation groups', 'A normalizer in a permutation group')
+        sage: _capacity.effective_guard_bytes = saved_eg; _capacity.effective_guard_bytes is saved_eg  # sagebrush only
+        True
+    """
     from _capacity import capacity, effective_guard_bytes
     from _memguard import memory_guard
     record = capacity()
@@ -533,7 +556,12 @@ class PermutationGroup:
                 labels = range(1, len(labels) + 1)
         self._labels = labels
         self._n = len(labels)
-        self._positions = None if isinstance(labels, range) and labels.start == labels.step == 1 else {
+        # (the position table and each generator's image list have an entry a
+        # point: a point below 1 makes the domain the whole range up to 1)
+        positioned = not (isinstance(labels, range) and labels.start == labels.step == 1)
+        _group_budget("A permutation group domain of %d points" % self._n)(
+            256 + self._n * (16 * (len(gens) + 1) + (128 if positioned else 0)))
+        self._positions = None if not positioned else {
             label: i for i, label in enumerate(labels)}
         if self._positions is not None and len(self._positions) != self._n:
             raise ValueError("permutation group domain contains duplicate points")
@@ -1025,12 +1053,16 @@ class PermutationGroup:
         """The subgroup of elements belonging to both groups."""
         smaller = self if self.order() <= other.order() else other
         larger = other if smaller is self else self
+        # (an element collected: its image tuple and the generator made of
+        # it, measured about 1.1 KB at degree 9)
+        _group_budget("An intersection of permutation groups")(int(smaller.order()) * (512 + 128 * self._n))
         return self._sub(_images(g, self._labels, self._positions) for g in smaller if g in larger)
 
     def centralizer(self, other):
         """The subgroup commuting with an element or with every element of a group."""
         gens = other.gens() if isinstance(other, PermutationGroup) else (other,)
         gens = tuple(self(g, check=False) for g in gens)
+        _group_budget("A centralizer in a permutation group")(int(self.order()) * (512 + 128 * self._n))
         return self._sub(g._im for g in self if all(g * h == h * g for h in gens))
 
     def center(self):
@@ -1040,6 +1072,7 @@ class PermutationGroup:
     def normalizer(self, sub):
         """The subgroup whose elements preserve sub under conjugation."""
         gens = sub.gens()
+        _group_budget("A normalizer in a permutation group")(int(self.order()) * (512 + 128 * self._n))
         return self._sub(g._im for g in self if all(g.inverse() * h * g in sub for h in gens))
 
     # --- orbits and blocks
