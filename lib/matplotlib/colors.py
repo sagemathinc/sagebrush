@@ -191,8 +191,11 @@ class ListedColormap(Colormap):
                 # color, as matplotlib's to_rgba_array)
                 if pair:
                     cs = [tuple(cs)]
-                elif bool_array:
-                    raise ValueError("Invalid RGBA argument: np.%s_" % cs[0] if cs else "Invalid RGBA argument")
+                elif bool_array and cs:
+                    # (an empty one is no colors at all, as matplotlib's)
+                    v = cs[0]
+                    raise ValueError("Invalid RGBA argument: %s" % (
+                        "array([%s])" % ", ".join("%5s" % x for x in v) if isinstance(v, list) else "np.%s_" % v))
                 elif len(cs) in (3, 4) and all(isinstance(v, _Real) for v in cs):
                     cs = [tuple(cs)]
             # (each color as it is: a list of two is no (color, alpha) pair, matplotlib's length error; another
