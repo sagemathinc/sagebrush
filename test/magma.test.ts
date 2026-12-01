@@ -2836,3 +2836,14 @@ test("a call is located by the binding in scope at it: an optional parameter is,
   // a variable assigned a named function's name later is a variable again
   assert.match(magmaToPython("function g(n) return n; end function;\ng := ChangeRing;\ng(1, 2);\n"), /_m\._call(_bare)?\(\(3, 2\), g, 1, 2\)/);
 });
+
+test("a map applied to a structure (its image, h(G)) is refused in words, not Bad argument types from 'in' (Magma Handbook worked examples)", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  const src = "C15 := CyclicGroup(15);\nh := hom< C15 -> C15 | g :-> g^3 >;\nim := h(C15);\n";
+  const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src + 'print "AFTER";\n', encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout.replace(/\s+/g, " "), /the image of a GrpPerm under a map is not supported yet/, r.stdout);
+  assert.doesNotMatch(r.stdout, /Bad argument types/);
+  assert.match(r.stdout, /AFTER\n$/);
+});

@@ -2319,6 +2319,14 @@ class MMap:
         # lift the map over its elements, including for an empty set.
         if isinstance(x, MSet) and not _in(x, self.dom):
             return _map_set_image(self, x)
+        if _is_perm_group(x) or _is_struct(x):
+            # (a structure that isn't an element of the domain: its image, which Magma computes, h(G))
+            try:
+                element = _in(x, self.dom)
+            except MagmaError:
+                element = False
+            if not element:
+                raise MagmaError("the image of a %s under a map is not supported yet" % _type_name(x), "map application")
         if self.parts is not None:
             return self.parts[1](self.parts[0](x))
         if self.inverse_of is not None:
