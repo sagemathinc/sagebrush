@@ -124,3 +124,25 @@ r("set_label", h3)
 def h5():
     fig, ax = plt.subplots(); ax.plot([0, 1], label="a"); leg = ax.legend(); leg.set_title(0); return leg.get_title().get_text()
 r("set_title(0)", h5)
+
+
+# a patch's linewidth reset; a patch handle's face, edge and width; an axhline's handle a Line2D; an unlabeled
+# patch given as a handle
+def lw_none():
+    fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((0, 0), 1, 1, edgecolor="red", linewidth=4)); p.set_linewidth(None)
+    return p.get_linewidth()
+r("set_linewidth(None)", lw_none)
+def h_props():
+    fig, ax = plt.subplots(); ax.add_patch(Rectangle((0, 0), 1, 1, facecolor="red", edgecolor="blue", linewidth=4, label="R"))
+    h = ax.legend().legend_handles[0]; return h.get_facecolor(), h.get_edgecolor(), h.get_linewidth()
+r("patch handle properties", h_props)
+def h_axline():
+    fig, ax = plt.subplots(); ax.axhline(.5, color="red", label="h"); return type(ax.legend().legend_handles[0]).__name__
+r("axhline handle", h_axline)
+def h_unlabeled():
+    fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((0, 0), 1, 1)); return texts(ax.legend(handles=[p]))
+r("unlabeled patch handle", h_unlabeled)
+def p_colors():
+    p = Rectangle((0, 0), 1, 1, fill=False, alpha=.5); q = Rectangle((0, 0), 1, 1, facecolor="red", edgecolor="#00ff0080", alpha=.25)
+    return p.get_facecolor(), p.get_edgecolor(), q.get_facecolor(), q.get_edgecolor()
+r("patch colors", p_colors)

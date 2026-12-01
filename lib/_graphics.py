@@ -1895,6 +1895,10 @@ class Panel:
                 ec = to_color(p.options.get("legend_edge") or (p.options.get("edgecolor") if p.kind == "polygon" else None))
                 fc = "none" if p.kind == "polygon" and p.options.get("fill") is False else c
                 al = p.options.get("alpha")
+                if al is not None:
+                    # (the artist's alpha replaces a color's own, as matplotlib's: not applied on top of it)
+                    ec = ec[:7] if ec and ec.startswith("#") and len(ec) == 9 else ec
+                    fc = fc[:7] if fc.startswith("#") and len(fc) == 9 else fc
                 out.append('<rect x="%s" y="%s" width="22" height="10" fill="%s"%s%s/>' % (
                     _fmt(lx + 7), _fmt(cy - 5), fc, ' fill-opacity="%s"' % _fmt(al) if al is not None else "",
                     (' stroke="%s" stroke-width="%s"' % (_esc(ec), _fmt(p.options.get("thickness", 1)))

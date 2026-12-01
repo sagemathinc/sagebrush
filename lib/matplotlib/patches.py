@@ -29,6 +29,7 @@ class Patch:
             edge = color if edge is None else edge
         self._face, self._edge, self._fill = face, edge, bool(fill)
         self._alpha, self._lw, self._label = alpha, linewidth if linewidth is not None else lw, label
+        self._face_default = "#1f77b4"  # (matplotlib's patch.facecolor, C0; add_patch's own)
         self.axes = None
 
     def __repr__(self):
@@ -54,25 +55,26 @@ class Patch:
         # (the shape add_patch drew, whose options the setters change too: the patch as drawn, as matplotlib's)
         return getattr(self, "_prim", None)
 
+    def _restyle(self):
+        # (the shape drawn restyled from the patch as it is now, as add_patch styles it: a face or edge reset to None
+        # matplotlib's default again)
+        pr = self._drawn()
+        if pr is None:
+            return
+        from matplotlib.pyplot import _patch_prim
+        o = _patch_prim(self, getattr(self, "_face_default", "#1f77b4")).options
+        for k in ("color", "fill", "alpha", "edgecolor", "thickness", "linewidth"):
+            pr.options.pop(k, None)
+            if k in o:
+                pr.options[k] = o[k]
+
     def set_facecolor(self, c):
         self._face = c
-        if self._drawn() is not None and c is not None:
-            from _graphics import to_color
-            self._drawn().options["color"] = to_color(c)
+        self._restyle()
 
     def set_edgecolor(self, c):
         self._edge = c
-        if self._drawn() is not None:
-            from _graphics import to_color
-            o = self._drawn().options
-            if c is None and self._fill:
-                o.pop("edgecolor", None)
-            elif c is None:  # (a shape not filled keeps an edge: black, as add_patch gives it)
-                o["edgecolor"] = to_color("black")
-                o.setdefault("thickness", float(self._lw) if self._lw is not None else 1.0)
-            else:
-                o["edgecolor"] = to_color(c)
-                o.setdefault("thickness", float(self._lw) if self._lw is not None else 1.0)
+        self._restyle()
 
     def set_color(self, c):
         self.set_facecolor(c)
@@ -80,21 +82,35 @@ class Patch:
 
     def set_alpha(self, a):
         self._alpha = a
-        if self._drawn() is not None:
-            self._drawn().options["alpha"] = a
+        self._restyle()
 
     def set_fill(self, b):
         self._fill = bool(b)
-        if self._drawn() is not None:
-            self._drawn().options["fill"] = bool(b)
+        self._restyle()
 
     def get_fill(self):
         return self._fill
 
     def set_linewidth(self, w):
-        self._lw = w
-        if self._drawn() is not None and self._drawn().options.get("edgecolor") is not None:
-            self._drawn().options["thickness"] = float(w)
+        # (None: matplotlib's default width, 1)
+        self._lw = None if w is None else float(w)
+        self._restyle()
+
+    def get_linewidth(self):
+        return 1.0 if self._lw is None else float(self._lw)
+
+    def get_facecolor(self):
+        """The face as RGBA, as matplotlib's: transparent when not filled, alpha (if set) replacing the color's."""
+        from matplotlib.colors import to_rgba
+        c = to_rgba(self._face if self._face is not None else getattr(self, "_face_default", "#1f77b4"), self._alpha)
+        return c[:3] + (0,) if not self._fill else c  # (an int 0, as matplotlib's)
+
+    def get_edgecolor(self):
+        """The edge as RGBA, as matplotlib's: none ((0, 0, 0, 0)) unless given or the patch isn't filled (black)."""
+        from matplotlib.colors import to_rgba
+        if self._edge is None:
+            return (0.0, 0.0, 0.0, 0.0) if self._fill else to_rgba("black", self._alpha)
+        return to_rgba(self._edge, self._alpha)
 
 
 class Rectangle(Patch):

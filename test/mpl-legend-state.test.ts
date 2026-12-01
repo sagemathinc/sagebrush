@@ -92,3 +92,23 @@ fig, ax = plt.subplots(); ax.set_xlim(0, 1); ax.set_yscale("log"); ax.set_ylim(1
 fig, ax = plt.subplots(); ax.set_xlim(0, 1); ax.set_ylim(0, 1); ax.fill([.65, .65, .99], [.8, .99, .8], label="L"); ax.legend(loc="best"); print(corner(fig))`]);
   assert.equal(out, "red 0.25\nblack\nupper left\nupper right\n");
 });
+
+test("patch swatches after a face reset, fill turned on, a width reset and an alpha over an RGBA edge, as matplotlib's", () => {
+  // (matplotlib 3.11.2: the default blue face; blue and no edge; a red edge 1 wide; a red edge at the alpha alone)
+  const out = run(["-c", `import re
+import matplotlib.pyplot as plt
+from matplotlib.patches import Rectangle
+def swatch(fig):
+    g = fig._svg().split('class="sb-legend"')[1]
+    return re.search(r'<rect [^>]*width="22" height="10"([^>]*)/>', g).group(1)
+fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((0, 0), 1, 1, facecolor="red", label="R")); p.set_facecolor(None); ax.legend(); print(swatch(fig))
+fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((0, 0), 1, 1, fill=False, label="R")); p.set_fill(True); ax.legend(); print(swatch(fig))
+fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((0, 0), 1, 1, edgecolor="red", linewidth=4, label="R")); p.set_linewidth(None); ax.legend(); print(swatch(fig))
+fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((0, 0), 1, 1, edgecolor="#ff000080", label="R")); p.set_alpha(.25); ax.legend(); p.set_alpha(.75); print(swatch(fig))`]);
+  assert.equal(out, [
+    ' fill="#1f77b4"',
+    ' fill="#1f77b4"',
+    ' fill="#1f77b4" stroke="red" stroke-width="1"',
+    ' fill="#1f77b4" fill-opacity="0.25" stroke="#ff0000" stroke-width="1" stroke-opacity="0.25"',
+  ].join("\n") + "\n");
+});

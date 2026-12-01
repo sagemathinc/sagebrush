@@ -187,6 +187,10 @@ class _AxLine2D(Line2D):
     set_xdata = set_ydata = set_data
 
 
+# (its type's name matplotlib's: axhline's line and its legend handle are Line2D objects)
+_AxLine2D.__name__ = _AxLine2D.__qualname__ = "Line2D"
+
+
 # Line2D's properties (matplotlib.lines.Line2D.set): those a line drawn here
 # takes, and the rest, which are not supported
 _LINE2D_PROPS = {"agg_filter", "alpha", "animated", "antialiased", "aa", "clip_box", "clip_on", "clip_path", "color", "c",
@@ -255,10 +259,13 @@ def _handle_artist(p):
         from matplotlib.patches import Rectangle as _PRect
         o = p.options
         r = _PRect((0, 0), 1, 1, facecolor=o.get("color"), edgecolor=o.get("edgecolor"), fill=o.get("fill", True),
-                   alpha=o.get("alpha"), label=o.get("label_given", o.get("label")))
+                   alpha=o.get("alpha"), linewidth=o.get("linewidth", o.get("thickness")),
+                   label=o.get("label_given", o.get("label")))
         r._prim = p
         return r
-    return _Artist(p, {"axline": "lines.Line2D"}.get(p.kind, "patches.Rectangle"))
+    if p.kind == "axline":
+        return _AxLine2D(p)
+    return _Artist(p, "patches.Rectangle")
 
 
 def _patch_prim(p, face_default):
@@ -269,7 +276,9 @@ def _patch_prim(p, face_default):
     face = to_color(p._face) if p._face is not None else face_default
     edge = to_color(p._edge) if p._edge is not None else (to_color("black") if not p._fill else None)
     lab = p._label
-    opts = {"color": face, "fill": p._fill, "alpha": p._alpha, "label_given": lab,
+    # (a patch's label is '' when not set, so a legend of explicit handles shows it with no text, as matplotlib's)
+    opts = {"color": face, "fill": p._fill, "alpha": p._alpha, "label_given": "" if lab is None else lab,
+            "linewidth": p._lw,
             "label": None if lab is None or str(lab).startswith("_") else str(lab),
             # (a rectangle counts as its box for loc='best', another shape as its outline, as matplotlib's)
             "box_patch": isinstance(p, _PRect)}
@@ -697,7 +706,8 @@ class Axes:
             sage: print(ax.add_patch(Circle((1, 1), 0.5, fill=False)))
             Circle(xy=(1, 1), radius=0.5)
         """
-        p._prim = self._add(_patch_prim(p, self._cycle()[0]))
+        p._face_default = self._cycle()[0]
+        p._prim = self._add(_patch_prim(p, p._face_default))
         p.axes = self
         return p
 
