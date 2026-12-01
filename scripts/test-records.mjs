@@ -54,13 +54,14 @@ const E = (transport, status, family) => ({ transport, status, family });
 // ---- the js-arraybuffer record: a kind changed and a declaration newly allocating need a sign-off
 {
   const D = (decl, cls, via) => ({ decl, class: cls, ...(via ? { via } : {}) });
-  const base = { records: { k1: "opaque", k2: "store", gone: "opaque" }, derived: { f1: D("a.ts :: f", "no-new-store"), f2: D("a.ts :: g", "allocates", "x"), f3: D("a.ts :: h", "allocates", "y") } };
+  const base = { records: { k1: "opaque", k2: "store", gone: "opaque", s: "store", d: "delegating" }, derived: { f1: D("a.ts :: f", "no-new-store"), f2: D("a.ts :: g", "allocates", "x"), f3: D("a.ts :: h", "allocates", "y") } };
   const head = { records: { k1: "delegating", k2: "store", k3: "store" }, derived: { f1: D("a.ts :: f", "allocates", "z"), f2: D("a.ts :: g", "allocates", "x"), f3: D("a.ts :: h", "no-new-store"), f4: D("b.ts :: n", "allocates", "w") } };
   const c = compareRecords(base, head);
   assert.deepEqual(c["arraybuffer:kind-changed"], ["opaque -> delegating: k1"]);
+  assert.deepEqual(c["arraybuffer:store-gone"], ["store: s", "delegating: d"]);
   assert.deepEqual(c["arraybuffer:allocates"], ["a.ts :: f, via z", "b.ts :: n (new), via w"]);
   assert.deepEqual(c.mechanical, ["new record (store): k3", "record gone: gone", "a.ts :: h: allocates -> no-new-store"]);
-  n += 3;
+  n += 4;
 }
 
 // ---- the acceptance: exactly one form, bound to the head, from an allowed account

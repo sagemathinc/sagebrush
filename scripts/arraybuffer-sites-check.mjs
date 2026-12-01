@@ -240,22 +240,29 @@ export function pyparseRule(c) {
 
 // section 1, since Dec 1 2026: the generated record of a tree (its census's records by kind, and the derived
 // entries), and two of them compared.  Every record of the base still present with its kind needs nothing; a
-// record whose kind changed, and a declaration that newly may allocate, need a reviewer's sign-off (the classes
-// scripts/records.mjs fails on until they are accepted for the head).  A record gone or new, and a declaration
-// newly no-new-store, are reported: a new record is classified by the gate itself, or it fails there.
+// record whose kind changed, a store, code-sink or delegating record gone (deleted, or made clean: a type
+// annotation can hide a store, section 1's "a store record is never a delta to clean"), and a declaration that newly
+// may allocate need a reviewer's sign-off (the classes scripts/records.mjs fails on until they are accepted for the
+// head).  Another record gone or new, and a declaration newly no-new-store, are reported: a new record is classified
+// by the gate itself, or it fails there.
 export function record(root = ROOT, { table = readTable(root), cur = census(root) } = {}) {
   const d = derive(cur, table);
   return { records: Object.fromEntries(cur.records.map((r) => [r.key, r.kind]).sort((a, b) => (a[0] < b[0] ? -1 : 1))), derived: derivedEntries(cur, d) };
 }
 
+const GONE_SIGNOFF = new Set(["store", "code-sink", "delegating"]);
 export function compareRecords(base, head) {
-  const out = { "arraybuffer:kind-changed": [], "arraybuffer:allocates": [], mechanical: [] };
+  const out = { "arraybuffer:kind-changed": [], "arraybuffer:store-gone": [], "arraybuffer:allocates": [], mechanical: [] };
   for (const [k, kind] of Object.entries(head.records)) {
     const was = base.records[k];
     if (was === undefined) out.mechanical.push(`new record (${kind}): ${k}`);
     else if (was !== kind) out["arraybuffer:kind-changed"].push(`${was} -> ${kind}: ${k}`);
   }
-  for (const k of Object.keys(base.records)) if (!(k in head.records)) out.mechanical.push(`record gone: ${k}`);
+  for (const [k, kind] of Object.entries(base.records)) {
+    if (k in head.records) continue;
+    if (GONE_SIGNOFF.has(kind)) out["arraybuffer:store-gone"].push(`${kind}: ${k}`);
+    else out.mechanical.push(`record gone: ${k}`);
+  }
   for (const [fp, e] of Object.entries(head.derived)) {
     const was = base.derived[fp];
     if (e.class === "allocates" && was?.class !== "allocates") out["arraybuffer:allocates"].push(`${e.decl}${was ? "" : " (new)"}, via ${e.via}`);

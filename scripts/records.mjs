@@ -21,7 +21,7 @@
 //   arraybuffer-sites.json    scripts/arraybuffer-sites-check.mjs record(): the js-arraybuffer census's records by kind
 //                             and the derived per-declaration entries (the reviewed classes stay committed, in
 //                             test/arraybuffer-sites.json).  Sign-off: a record whose kind changed, a declaration
-//                             newly allocating.  (Its census needs the typescript-api devDependency: node_modules.)
+//                             newly allocating.  (Its census needs the TypeScript API devDependency: node_modules.)
 // And for every record: a change to its generator, or to this gate's own files (records:generator-changed).
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
