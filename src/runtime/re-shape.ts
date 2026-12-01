@@ -574,7 +574,13 @@ function emit(src: string, root: Node, names: string[], caretFail: boolean, budg
       case "group": {
         if (n.kind !== "cap") {
           out.push(n.open);
+          // Step back by the fixed width, then evaluate the body forwards.
+          // A native backward match would keep the leftmost repetition's
+          // capture and reverse the order in which some alternatives win.
+          const behind = n.kind === "lb" || n.kind === "nlb";
+          if (behind) out.push("(?=");
           go(n.body, copy);
+          if (behind) out.push(`)[\\s\\S]{${n.body.w![0]}}`);
           out.push(")");
           return;
         }
