@@ -16,7 +16,7 @@ the evaluator evaluates nothing until it has that plan.
 """
 
 from .eval import RError
-from .values import MISSING
+from .values import MISSING, Lang, sym
 
 DOTS = "..."
 
@@ -122,12 +122,27 @@ def _match_primitive(call, sig, name):
     return plan
 
 
+# (R 4.5.3: where the closure first uses the missing argument, the frames of its "Calls:" line, and the method its
+# header names, if any)
+MISSING_FRAMES = {"quantile": (("quantile", "quantile.default", "is.factor"), "quantile.default"),
+                  "median": (("median", "median.default", "is.factor"), "median.default"),
+                  "summary": (("summary", "summary.default", "is.factor"), "summary.default"),
+                  "var": (("var", "is.data.frame"), None), "sd": (("sd", "var", "is.data.frame"), None),
+                  "IQR": (("IQR", "diff", "quantile"), None)}
+
+
 def check_required(call, sig, plan):
     """R's error for a formal with no default that no argument matched, before any argument is evaluated
     (astra's and daybreak3's #999 MISSING-2 / FORMALS-1; rill-tests/access/#is-vector-missing-x-first)."""
     for formal in getattr(sig, "required", ()):
         if formal not in plan:
-            raise RError('argument "%s" is missing, with no default' % formal, call)
+            err = RError('argument "%s" is missing, with no default' % formal, call)
+            frames = MISSING_FRAMES.get(getattr(call.fn, "name", None))
+            if frames is not None:
+                err.frames = frames[0]
+                if frames[1] is not None:
+                    err.call = Lang(sym(frames[1]), call.args)
+            raise err
 
 
 def is_missing(v):

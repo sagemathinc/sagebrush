@@ -127,6 +127,23 @@ print(json.dumps([float(sc.y1(x)) for x in ${JSON.stringify(want.map((w) => w[0]
   want.forEach(([x, v], i) => assert.ok(Math.abs(got[i] - v) <= 2e-15 * Math.abs(v), `y1(${x}) = ${got[i]}, mpmath ${v}`));
 });
 
+test("scipy.special.rgamma where Gamma overflows but 1/Gamma is a subnormal: mpmath's value, not SciPy's 0", () => {
+  // (1/mpmath.gamma(x) of the binary64 argument at 120 digits, rounded once; SciPy 1.18 returns 0 at 171.7 because
+  // its Gamma overflows first; past the subnormal range both give 0)
+  const want: [number, number][] = [
+    [171.7, 3.77039886193425e-309],
+    [171.6, 6.30558010362612e-309],
+  ];
+  const got = JSON.parse(py(`
+import json
+import scipy.special as sc
+print(json.dumps([float(sc.rgamma(x)) for x in ${JSON.stringify(want.map((w) => w[0]))}]))
+`));
+  // (subnormal results, one rounding of the exact product: mpmath's correctly rounded subnormal exactly)
+  want.forEach(([x, v], i) => assert.equal(got[i], v, `rgamma(${x}) = ${got[i]}, mpmath ${v}`));
+  assert.equal(JSON.parse(py("import scipy.special as sc; print(float(sc.rgamma(180.0)))")), 0);
+});
+
 test("scipy.special: a submodule of scipy, listed by dir()", () => {
   assert.equal(py(`
 import scipy
@@ -167,3 +184,50 @@ print([float(sc.gammaincinv(M, y)) == M for y in (1e-300, 0.1, 0.5, 0.9, 1 - 1e-
   assert.equal(out.trim(), "[True, True, True, True, True] [True, True, True, True] [True, True, True]");
 });
 
+
+test("scipy.special.lpmv with an order below minus the degree: the Ferrers function, not 0 (SciPy 1.18 gives nan); the exact values, correctly rounded", () => {
+  // (DLMF 14.3.1's terminating series, exact in rationals and rounded once: P_0^(-1)(x) = sqrt((1 - x)/(1 + x)),
+  // so 1 at 0 and 1/sqrt(3) at 1/2; 0 at x = 1, inf at x = -1; an order above the degree stays 0.  The values, each
+  // correctly rounded:
+  // the series in CPython's fractions, its square root to 400 bits)
+  const out = py(`
+import scipy.special as sc
+rows = [(-1, 0, 0.0), (-1, 0, 0.5), (-2, 1, 0.3), (-5, 2, -0.7), (-4, 3, 0.99), (-3, 0, 0.25), (-6, 5, 1.0),
+        (-7, 4, -0.2), (-7, 6, 0.9999), (-3, 2, -0.999), (-2, 0, -1.0), (3, 2, 0.5)]
+print([repr(float(sc.lpmv(m, n, x))) for m, n, x in rows])
+`);
+  assert.equal(out.trim(), "['1.0', '0.5773502691896257', '0.20641025641025643', '0.2270442096800248', '1.0395885715969193e-06', " +
+    "'0.07745966692414834', '0.0', '0.0001439274046104499', '1.7535836096361842e-19', '1491.8307163043066', 'inf', '0.0']");
+});
+
+test("scipy.special.poch: an integer order is the exact product, correctly rounded, even past the largest double on the way (SciPy 1.18 overflows to -inf); infinite arguments return; lpmv's square root correctly rounded", () => {
+  // (the exact products in Python's integers, rounded once, over a in -40..40 and m in 1..60 and the 172 factors
+  // past 1e308; infinite and NaN arguments return at once with SciPy's (Cephes's) values (poch(1, inf) and
+  // poch(inf, 1e300) never returned at one head); and lpmv(-1, 0, x) = sqrt((1 - x)/(1 + x)) correctly rounded where a 70-bit root rounded once was 1 ulp
+  // off)
+  const t0 = Date.now();
+  const out = py(`
+import json, math
+from fractions import Fraction
+from scipy.special import poch, lpmv
+bad = []
+for a in range(-40, 41):
+    for m in range(1, 61):
+        p = math.prod(a + i for i in range(m))
+        if float(poch(float(a), float(m))) != float(p):
+            bad.append((a, m))
+for a in (-0.01, -0.001, -0.1, -0.2, -0.3):
+    p = math.prod(Fraction(a) + i for i in range(172))
+    if float(poch(a, 172.0)) != float(p):
+        bad.append((a, 172))
+print(json.dumps(bad))
+inf, nan = float("inf"), float("nan")
+print(float(poch(1.0, inf)), float(poch(inf, 1e300)), float(poch(1e300, 1e300)), float(poch(-200.0, 171.0)),
+      float(poch(inf, 1.0)), float(poch(-inf, 2.0)), float(poch(nan, 1.0)), float(poch(1.0, nan)), float(poch(1.0, -inf)))
+print(lpmv(-1, 0, float.fromhex("0x1.364c207753cd6p-1")).hex())
+`).trim().split("\n");
+  assert.deepEqual(JSON.parse(out[0]), []);
+  assert.equal(out[1], "inf nan inf -inf inf nan nan nan nan");
+  assert.equal(out[2], "0x1.fb27da0bc0c5fp-2");
+  assert.ok(Date.now() - t0 < 60000);
+});
