@@ -84,3 +84,23 @@
 !! MemoryError: LinearRegression predictions needs 102 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer
 == ridge-predict-51x2
 !! MemoryError: Ridge predictions needs 102 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer
+== kmeans-fit-51x2
+!! MemoryError: KMeans distances needs 102 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer
+== kmeans-predict-50x2
+(50,)
+== kmeans-predict-51x2
+!! MemoryError: KMeans distances needs 102 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer
+== kmeans-fit-50x2-stages
+('no exception', (2, 1), ['_kmeans_plusplus', '_lloyd', '_labels'])
+== kmeans-fit-51x2-refused-before
+('MemoryError', "KMeans distances needs 102 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer", [])
+== kmeans-centers-2x50-stages
+('no exception', (2, 50), ['_kmeans_plusplus', '_lloyd', '_labels'])
+== kmeans-centers-2x51-refused-before
+('MemoryError', "KMeans cluster_centers_ needs 102 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer", [])
+== kmeans-centers-callable-2x51-refused-before
+!! MemoryError: KMeans cluster_centers_ needs 102 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer
+== kmeans-predict-50x2-products
+('no exception', (50,), ['@'])
+== kmeans-predict-51x2-refused-before
+('MemoryError', "KMeans distances needs 102 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer", [])

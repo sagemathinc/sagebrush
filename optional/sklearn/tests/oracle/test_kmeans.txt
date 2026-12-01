@@ -1,0 +1,94 @@
+python 3.14.4 x86_64 glibc
+package numpy 2.5.5
+package pandas 3.1.1
+package scikit-learn 1.9.1
+package scipy 1.18.1
+package joblib 1.6.0
+package threadpoolctl 3.8.0
+--
+== SK191-kmeans-000
+{'labels_': ('int32', [0, 0, 1, 1]), 'predict': [0, 0, 1, 1], 'cluster_centers_': ('float64', (2, 2), ['0x0.0p+0', '0x1.0000000000000p+0', '0x1.4000000000000p+3', '0x1.6000000000000p+3']), 'inertia_': ('float', '0x1.0000000000000p+2'), 'n_iter_': 1, 'warnings': []}
+== SK191-kmeans-001
+{'labels_': ('int32', [0, 0, 1, 1]), 'predict': [0, 0, 1, 1], 'cluster_centers_': ('float64', (2, 2), ['0x0.0p+0', '0x1.0000000000000p+0', '0x1.4000000000000p+3', '0x1.6000000000000p+3']), 'inertia_': ('float', '0x1.0000000000000p+2'), 'n_iter_': 2, 'warnings': []}
+== SK191-kmeans-002
+{'labels_': ('int32', [0, 0, 0, 1, 1, 1]), 'predict': [0, 0, 0, 1, 1, 1], 'cluster_centers_': ('float64', (2, 1), ['0x1.0000000000000p+0', '0x1.2000000000000p+3']), 'inertia_': ('float', '0x1.0000000000000p+2'), 'n_iter_': 1, 'warnings': []}
+== SK191-kmeans-003
+{'labels_': ('int32', [0, 0, 0, 1, 1, 1]), 'predict': [0, 0, 0, 1, 1, 1], 'cluster_centers_': ('float64', (2, 1), ['0x1.0000000000000p+0', '0x1.2000000000000p+3']), 'inertia_': ('float', '0x1.0000000000000p+2'), 'n_iter_': 2, 'warnings': []}
+== SK191-kmeans-004
+{'labels_': ('int32', [0, 0, 0]), 'predict': [0, 0, 0], 'cluster_centers_': ('float64', (2, 2), ['0x1.8000000000000p+1', '0x1.8000000000000p+1', '0x1.8000000000000p+1', '0x1.8000000000000p+1']), 'inertia_': ('float', '0x0.0p+0'), 'n_iter_': 1, 'warnings': [('ConvergenceWarning', 'Number of distinct clusters (1) found smaller than n_clusters (2). Possibly due to duplicate points in X.')]}
+== SK191-kmeans-005
+{'labels_': ('int32', [0, 0, 0]), 'predict': [0, 0, 0], 'cluster_centers_': ('float64', (2, 2), ['0x1.8000000000000p+1', '0x1.8000000000000p+1', '0x1.8000000000000p+1', '0x1.8000000000000p+1']), 'inertia_': ('float', '0x0.0p+0'), 'n_iter_': 1, 'warnings': [('ConvergenceWarning', 'Number of distinct clusters (1) found smaller than n_clusters (2). Possibly due to duplicate points in X.')]}
+== ~seed-00
+{'labels_': ('int32', [0, 1, 0, 1, 1, 0, 0, 1, 0, 0, 1]), 'predict': [0, 1, 0, 1, 1, 0, 0, 1, 0, 0, 1], 'cluster_centers_': ('float64', (2, 2), ['0x1.538fb21d9fd1dp-2', '-0x1.3be19a3dae700p+1', '-0x1.3b2268bfc0485p+0', '0x1.58ca6a5bf3ad9p+1']), 'inertia_': ('float', True), 'n_iter_': 1, 'warnings': [], 'next draw': '0x1.16faedb6395f5p-1'}
+== ~seed-01
+{'labels_': ('int32', [1, 2, 2, 1, 2, 0, 0, 0, 2, 2, 2, 2]), 'predict': [1, 2, 2, 1, 2, 0, 0, 0, 2, 2, 2, 2], 'cluster_centers_': ('float64', (3, 3), ['-0x1.c614557f286f0p-5', '-0x1.74a387a317db2p+1', '-0x1.902f4a088ae08p-3', '-0x1.2cb5d7471736ep+0', '0x1.ff92160e86058p-2', '-0x1.3d212fcc27517p+1', '-0x1.d62746f18525dp-1', '0x1.586b38f2a11b3p+1', '0x1.e5c6323ac9259p-1']), 'inertia_': ('float', True), 'n_iter_': 2, 'warnings': [], 'next draw': '0x1.61daabd5ba3cep-2'}
+== ~seed-02
+{'labels_': ('int32', [1, 2, 1, 3, 0, 3, 3, 1, 3, 3, 2, 1, 1]), 'predict': [1, 2, 1, 3, 0, 3, 3, 1, 3, 3, 2, 1, 1], 'cluster_centers_': ('float64', (4, 4), ['0x1.367c2462f3f1fp-3', '-0x1.e833a7f3d7ca8p+0', '-0x1.79edfc921a662p+1', '-0x1.82a5119a42780p+1', '-0x1.4f4b3e2a63e26p-1', '0x1.9bd759a17d03cp-1', '-0x1.f564197300619p-2', '0x1.6a33c7280fc9ap+1', '0x1.f5eb0c767c94fp+0', '0x1.3c5dce48189f8p+1', '-0x1.66c1719198df1p+1', '0x1.ba8593b6f06e0p-4', '-0x1.046af57c46e30p-1', '-0x1.551489129469dp+1', '0x1.ddb1ec1d03f7ap-1', '0x1.4270e000ebf43p-1']), 'inertia_': ('float', True), 'n_iter_': 3, 'warnings': [], 'next draw': '0x1.fa2718cc62266p-2'}
+== ~seed-03
+{'labels_': ('int32', [3, 1, 1, 3, 4, 0, 0, 0, 0, 4, 3, 2, 0, 0]), 'predict': [3, 1, 1, 3, 4, 0, 0, 0, 0, 4, 3, 2, 0, 0], 'cluster_centers_': ('float64', (5, 5), ['0x1.55e59ef1f0d2ep-1', '-0x1.67d910d912644p+1', '0x1.93752e3d6ae34p-2', '-0x1.732e515fdea9ap-1', '-0x1.415ca100bf920p+1', '-0x1.196c678f9bf6cp-1', '0x1.8a88afea91f64p+1', '0x1.ff121d7b4c396p+0', '-0x1.57ac6579f8ee7p-2', '-0x1.039171aafa406p-1', '-0x1.1c2fa670d5914p+0', '0x1.4c39f09bee99ap+1', '-0x1.6a7ef0e725822p+1', '0x1.473d237b70962p+1', '-0x1.43b7da493c80cp+1', '-0x1.10c949b4c45cfp+1', '-0x1.c3c36b1621ecap+0', '-0x1.ecc93cdda9110p+0', '0x1.a7d1d5dc6bad0p-1', '0x1.a1df2f2a7a5ccp+0', '0x1.40ec2718687fep+1', '0x1.5cc9c12f6656bp-1', '-0x1.2a982d3ff6911p+1', '0x1.606496192d267p+0', '0x1.efdc1f479172bp-1']), 'inertia_': ('float', True), 'n_iter_': 1, 'warnings': [], 'next draw': '0x1.1d2bc52d4cc2ep-2'}
+== ~seed-04
+{'labels_': ('int32', [0, 0, 1, 1, 1, 0, 1, 0, 1, 1, 1, 1, 1, 0, 0]), 'predict': [0, 0, 1, 1, 1, 0, 1, 0, 1, 1, 1, 1, 1, 0, 0], 'cluster_centers_': ('float32', (2, 2), ['-0x1.ec4fec0000000p-2', '-0x1.27e9f80000000p+1', '-0x1.9fe5660000000p-1', '0x1.3246460000000p+1']), 'inertia_': ('float', True), 'n_iter_': 2, 'warnings': [], 'next draw': '0x1.6dfc5ca6fa707p-1'}
+== ~seed-05
+{'labels_': ('int32', [1, 2, 2, 0, 2, 1, 0, 2, 1, 1, 0, 1, 0, 1, 2, 0]), 'predict': [1, 2, 2, 0, 2, 1, 0, 2, 1, 1, 0, 1, 0, 1, 2, 0], 'cluster_centers_': ('float64', (3, 3), ['0x1.ad0a79eefd79cp+0', '0x1.b158fcf744bb4p-2', '-0x1.6cc02ff9f8516p-1', '-0x1.69e33052c5c98p+0', '0x1.22994483c1f35p+0', '0x1.d3662fe356fa5p+0', '-0x1.acf6e7e17c347p+0', '-0x1.3bc085266b8acp+1', '-0x1.fde83351ff9aap+0']), 'inertia_': ('float', True), 'n_iter_': 2, 'warnings': [], 'next draw': '0x1.1032e301ddc82p-2'}
+== ~seed-06
+{'labels_': ('int32', [3, 0, 1, 1, 2, 2, 0, 1, 1, 3, 3, 2, 1, 0, 2, 3, 3]), 'predict': [3, 0, 1, 1, 2, 2, 0, 1, 1, 3, 3, 2, 1, 0, 2, 3, 3], 'cluster_centers_': ('float64', (4, 4), ['0x1.acc19d9c3438bp+0', '0x1.d0179f5f4b2d7p+0', '0x1.de606d76ca106p+0', '0x1.7c51c9cfee34ep+1', '0x1.0adb94b7d2162p+0', '0x1.e36b32dae09e3p+0', '-0x1.7c63316a774d5p+1', '-0x1.29c12e09fbbb6p+0', '0x1.3f1346a478ae4p-3', '-0x1.704a9ee3218a4p+1', '-0x1.40dbc8f863c0bp-1', '0x1.47ce24d5fc0b9p-1', '-0x1.785b56904214ap+1', '0x1.a60ed2a255129p+0', '0x1.5b4429bba09c4p+0', '-0x1.4c8c14a435a65p-2']), 'inertia_': ('float', True), 'n_iter_': 1, 'warnings': [], 'next draw': '0x1.7ec7a35db84e8p-2'}
+== ~seed-07
+{'labels_': ('int32', [0, 3, 1, 0, 3, 2, 4, 1, 0, 1, 2]), 'predict': [0, 3, 1, 0, 3, 2, 4, 1, 0, 1, 2], 'cluster_centers_': ('float64', (5, 5), ['-0x1.1143743fa328ep+1', '0x1.f3b44ce95b0d6p+0', '0x1.170f9f1b0114dp+1', '-0x1.75d40ef21585ep+1', '0x1.aa2e3192acf33p-1', '0x1.6c3da44dbbf85p+1', '0x1.93fde13710f00p-7', '0x1.ed6c23b97fd42p+0', '-0x1.3b7b6142f5aa2p-1', '0x1.3b19adbb48fe0p+1', '0x1.b6e5fb1e16ae7p-2', '0x1.303387284a4b8p-1', '-0x1.4e6db8cd3cdfdp+1', '0x1.6d92b76665409p+1', '-0x1.0877807cff72cp+0', '-0x1.841d68d7820a3p+1', '-0x1.b017195347bbep-2', '-0x1.c0d71ba267aadp+1', '-0x1.2a905bfda83c8p+0', '-0x1.f280004c6cb80p-5', '-0x1.1c740029e14a8p-1', '0x1.aa7b99b15973cp+1', '0x1.bb934f3ef271ap+1', '0x1.dc8446e5a2b19p+1', '0x1.9dafd899d2ec0p-3']), 'inertia_': ('float', True), 'n_iter_': 2, 'warnings': [], 'next draw': '0x1.0e13455941d60p-4'}
+== ~seed-08
+{'labels_': ('int32', [1, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1, 1]), 'predict': [1, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1, 1], 'cluster_centers_': ('float64', (2, 2), ['-0x1.4077df6d0ca38p-1', '0x1.27ed38c70c274p+0', '0x1.2059716f6c8cfp+0', '-0x1.56b77b52446bfp+1']), 'inertia_': ('float', True), 'n_iter_': 2, 'warnings': [], 'next draw': '0x1.e9df89f695888p-2'}
+== ~seed-09
+{'labels_': ('int32', [0, 0, 1, 0, 2, 0, 0, 1, 0, 0, 2, 0, 0]), 'predict': [0, 0, 1, 0, 2, 0, 0, 1, 0, 0, 2, 0, 0], 'cluster_centers_': ('float32', (3, 3), ['0x1.d9e8800000000p-5', '-0x1.41b1580000000p-3', '0x1.b457b00000000p+0', '-0x1.2a8cda0000000p+0', '0x1.c8b3ae0000000p+1', '-0x1.af40d80000000p+1', '0x1.cbe9480000000p+1', '0x1.9382a40000000p+1', '0x1.6a01700000000p+0']), 'inertia_': ('float', True), 'n_iter_': 1, 'warnings': [], 'next draw': '0x1.fc1c77237c28cp-3'}
+== ~seed-10
+{'labels_': ('int32', [0, 1, 0, 0, 0, 1, 3, 1, 2, 0, 1, 0, 2, 1]), 'predict': [0, 1, 0, 0, 0, 1, 3, 1, 2, 0, 1, 0, 2, 1], 'cluster_centers_': ('float64', (4, 4), ['-0x1.4d62cc5c35cc3p+1', '-0x1.6e3369f55cba0p+0', '-0x1.0b08c64911bdep+0', '-0x1.051741749a3bep+0', '0x1.bab846e67185ep-2', '0x1.720a597e8f08cp+0', '0x1.2cc5c7799c1c0p+1', '0x1.ca93a2367b994p-2', '0x1.6ef0c8457e63fp-1', '0x1.308d1d6b7601dp+1', '-0x1.a61df7912411ap+1', '0x1.37061931d7a5fp+1', '-0x1.51bfc30cc99a4p+0', '-0x1.e65ac00a6e91ap+1', '-0x1.a453fc3593be2p+1', '0x1.6a9516df8942ep+1']), 'inertia_': ('float', True), 'n_iter_': 2, 'warnings': [], 'next draw': '0x1.69d7024cfe538p-4'}
+== ~seed-11
+{'labels_': ('int32', [1, 3, 0, 3, 4, 0, 2, 2, 2, 1, 4, 3, 3, 2, 4]), 'predict': [1, 3, 0, 3, 4, 0, 2, 2, 2, 1, 4, 3, 3, 2, 4], 'cluster_centers_': ('float64', (5, 5), ['0x1.9be4b8b522a1dp+1', '-0x1.5d237b99d2808p+0', '-0x1.c86041ba7c171p+1', '0x1.fad3862f1a5a8p-2', '-0x1.17fe4b79d569ep+0', '0x1.b43d28bc42e7ap+0', '-0x1.97fd22f9701acp+1', '0x1.8489cb00f1fd6p+0', '0x1.707cbba75a635p+1', '0x1.a1730b3c3b119p-2', '-0x1.02fc41ce1fbc0p-1', '0x1.ed80de127d1b9p-1', '0x1.382207c0f8cc8p-4', '0x1.157b16429087ep-3', '0x1.3d8175c2d66fep+1', '-0x1.fd2e250fa42e6p+0', '-0x1.4792deaa7c76bp+1', '-0x1.27733d3151c64p+1', '-0x1.811dfe6b2dd99p+1', '0x1.2ed3a13085011p-2', '0x1.4371948e14825p-1', '0x1.b1b259bef4e92p+1', '-0x1.47af888c0af54p-2', '0x1.e93457df1bbd4p+0', '-0x1.16c5d2c5ea3a8p+0']), 'inertia_': ('float', True), 'n_iter_': 2, 'warnings': [], 'next draw': '0x1.97c66d597c95dp-1'}
+== ~seed-12
+{'labels_': ('int32', [1, 0, 0, 1, 0, 1, 1, 1, 0, 0, 1, 1, 1, 1, 0, 0]), 'predict': [1, 0, 0, 1, 0, 1, 1, 1, 0, 0, 1, 1, 1, 1, 0, 0], 'cluster_centers_': ('float64', (2, 2), ['0x1.1e00cc83c6368p+1', '0x1.e0af64c5d96acp-1', '-0x1.317420f164c4cp+1', '0x1.12f99b2f12d7cp-2']), 'inertia_': ('float', True), 'n_iter_': 1, 'warnings': [], 'next draw': '0x1.11464a2e4f7dfp-1'}
+== ~seed-13
+{'labels_': ('int32', [0, 0, 1, 1, 2, 1, 1, 1, 0, 2, 0, 2, 2, 0, 2, 1, 1]), 'predict': [0, 0, 1, 1, 2, 1, 1, 1, 0, 2, 0, 2, 2, 0, 2, 1, 1], 'cluster_centers_': ('float64', (3, 3), ['-0x1.a7204e7b5d75cp-2', '-0x1.529567188f6e0p+1', '0x1.5fc743f9b7770p+0', '0x1.1ba508d47e55bp+0', '0x1.cf60056a60bfcp+0', '0x1.b8c7cf4692887p-1', '-0x1.03c228c1f356ap-1', '0x1.42f8454a4edf6p-1', '-0x1.67a506eec784bp+1']), 'inertia_': ('float', True), 'n_iter_': 4, 'warnings': [], 'next draw': '0x1.8d11cfb2d13eep-1'}
+== ~seed-14
+{'labels_': ('int32', [1, 3, 2, 3, 2, 1, 2, 1, 2, 1, 0]), 'predict': [1, 3, 2, 3, 2, 1, 2, 1, 2, 1, 0], 'cluster_centers_': ('float32', (4, 4), ['-0x1.2caa4a0000000p+1', '-0x1.f206220000000p+1', '-0x1.a09ed20000000p+1', '-0x1.21e1a40000000p+1', '-0x1.5f7b0a0000000p+0', '0x1.3a14300000000p+1', '0x1.b333400000000p+1', '0x1.7fd7a80000000p-1', '0x1.9de8120000000p-1', '-0x1.a275140000000p+0', '0x1.d6cefc0000000p-2', '-0x1.5f21400000000p+0', '0x1.84b93c0000000p+0', '-0x1.2034da0000000p+1', '-0x1.9118340000000p+1', '0x1.884e800000000p-1']), 'inertia_': ('float', True), 'n_iter_': 2, 'warnings': [], 'next draw': '0x1.f3a85977b6435p-1'}
+== ~seed-15
+{'labels_': ('int32', [3, 3, 3, 0, 1, 1, 2, 2, 0, 4, 0, 4]), 'predict': [3, 3, 3, 0, 1, 1, 2, 2, 0, 4, 0, 4], 'cluster_centers_': ('float64', (5, 5), ['-0x1.a7dad84f6186cp+0', '-0x1.3e2391e9276b7p+1', '0x1.62332aa9aa598p-3', '0x1.42ca9df399c37p+1', '0x1.40d3fa253cbf7p+1', '0x1.ead2f426fe766p+0', '0x1.742cb2b982e66p+1', '0x1.4d211476cf545p+1', '0x1.628adf1146073p+1', '-0x1.ad1aa3d0fe50dp+0', '0x1.1abe398e4fd3fp-1', '-0x1.a4e8006eb99b2p+1', '-0x1.b19b9a619c393p+0', '0x1.8c6d240a2ac90p-3', '-0x1.183bf5c322e3ep+1', '-0x1.9c533c9decef6p+0', '0x1.2dda7bd6d8aadp-1', '-0x1.019de9cd5d082p+0', '0x1.bd0133fae2699p-1', '0x1.4f7dcf1d401cep+1', '-0x1.4529226e6f6b4p+1', '-0x1.14d029b854fbcp+1', '0x1.7c690f73ef9fep+1', '-0x1.272ebdbef0763p+1', '-0x1.372ea92ab1f3ap+1']), 'inertia_': ('float', True), 'n_iter_': 1, 'warnings': [], 'next draw': '0x1.bb3f003f0124cp-1'}
+== ~seed-16
+{'labels_': ('int32', [0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1]), 'predict': [0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1], 'cluster_centers_': ('float64', (2, 2), ['-0x1.3c0708f175ac1p+1', '0x1.fa700da430b6dp-1', '0x1.96d2b7cdbafa7p+1', '0x1.8937a82284298p-4']), 'inertia_': ('float', True), 'n_iter_': 2, 'warnings': [], 'next draw': '0x1.7592388e89050p-5'}
+== ~seed-17
+{'labels_': ('int32', [1, 0, 1, 2, 0, 0, 1, 1, 2, 0, 0, 0, 1, 1]), 'predict': [1, 0, 1, 2, 0, 0, 1, 1, 2, 0, 0, 0, 1, 1], 'cluster_centers_': ('float64', (3, 3), ['0x1.3a43859aa7988p+1', '0x1.ac83c852f4c38p-4', '0x1.32f551d12d5e0p+1', '-0x1.266bde971ab7bp+1', '-0x1.a88441e318e68p+0', '-0x1.6366a76a3cf25p+0', '-0x1.903e471dda99cp+1', '0x1.200be8866707dp+1', '0x1.dfe6a57e29de0p+1']), 'inertia_': ('float', True), 'n_iter_': 2, 'warnings': [], 'next draw': '0x1.1f7e18619436ep-1'}
+== ~seed-18
+{'labels_': ('int32', [1, 2, 1, 1, 1, 0, 3, 3, 2, 3, 3, 0, 0, 3, 2]), 'predict': [1, 2, 1, 1, 1, 0, 3, 3, 2, 3, 3, 0, 0, 3, 2], 'cluster_centers_': ('float64', (4, 4), ['0x1.80edbcb97ff11p+0', '-0x1.8c416898fd2f5p+0', '0x1.880e69dfacf97p+1', '-0x1.9d987ad455bb0p+1', '0x1.8c9dfc11184afp+1', '0x1.0d28286a9dc25p+0', '0x1.951ac63213ff8p-2', '0x1.f725b45e85e8fp+0', '0x1.88c3afa045d85p+1', '0x1.e86b2cf4ae81fp+0', '-0x1.01282aa848be8p+1', '-0x1.93bfa4175d122p+1', '-0x1.e61e58413351cp-1', '-0x1.37465d577aac0p-1', '0x1.9d16fff44133ep+0', '-0x1.3a950d4ff5781p-2']), 'inertia_': ('float', True), 'n_iter_': 1, 'warnings': [], 'next draw': '0x1.bedfa7fec0b00p-7'}
+== ~seed-19
+{'labels_': ('int32', [3, 0, 2, 4, 1, 0, 1, 2, 2, 2, 2, 3, 1, 2, 2, 1]), 'predict': [3, 0, 2, 4, 1, 0, 1, 2, 2, 2, 2, 3, 1, 2, 2, 1], 'cluster_centers_': ('float32', (5, 5), ['-0x1.5b949c0000000p+1', '-0x1.83b1fc0000000p+0', '-0x1.c6c9cc0000000p+0', '0x1.1fd98a0000000p+1', '-0x1.bbe40e0000000p+1', '0x1.d1a6940000000p+0', '-0x1.7021400000000p-1', '0x1.09545a0000000p+1', '0x1.976f160000000p+1', '-0x1.fbb1e40000000p-1', '-0x1.09fb120000000p+0', '-0x1.5070620000000p+0', '0x1.640fd00000000p+0', '-0x1.49c9e80000000p+1', '-0x1.01a2d00000000p+1', '0x1.36d6560000000p+1', '0x1.b7c2000000000p-4', '-0x1.5c2ffa0000000p+1', '-0x1.278d2e0000000p-1', '0x1.ea7e600000000p-1', '-0x1.d39dac0000000p+1', '-0x1.4a9ad60000000p+0', '0x1.619a8c0000000p-2', '0x1.b0d4c40000000p-2', '0x1.bc912c0000000p+0']), 'inertia_': ('float', True), 'n_iter_': 2, 'warnings': [], 'next draw': '0x1.df6346b78a30cp-3'}
+== relocation
+{'labels_': ('int32', [0, 0, 0, 1, 1]), 'predict': [0, 0, 0, 1, 1], 'cluster_centers_': ('float64', (2, 1), ['0x1.2000000000000p+2', '0x1.8000000000000p+4']), 'inertia_': ('float', '0x1.df00000000000p+6'), 'n_iter_': 1, 'warnings': []}
+== last-reassignment
+{'labels_': ('int32', [0, 0, 0, 1, 1]), 'predict': [0, 0, 0, 1, 1], 'cluster_centers_': ('float64', (2, 1), ['0x1.0000000000000p-1', '0x1.1555555555555p+2']), 'inertia_': ('float', '0x1.1f8e38e38e38fp+4'), 'n_iter_': 1, 'warnings': []}
+== explicit-restart
+{'labels_': ('int32', [0, 0, 0, 1, 1]), 'predict': [0, 0, 0, 1, 1], 'cluster_centers_': ('float64', (2, 1), ['0x1.0000000000000p-1', '0x1.1555555555555p+2']), 'inertia_': ('float', '0x1.1f8e38e38e38fp+4'), 'n_iter_': 1, 'warnings': [('RuntimeWarning', 'Explicit initial center position passed: performing only one init in KMeans instead of n_init=4.')]}
+== ~restarts-same-partition
+{'labels_': ('int32', [1, 1, 1, 1, 1, 0, 0, 0, 0, 0]), 'predict': [1, 1, 1, 1, 1, 0, 0, 0, 0, 0], 'cluster_centers_': ('float64', (2, 1), ['-0x1.8aaaaaaaaaaaap+0', '0x1.7800000000000p+1']), 'inertia_': ('float', True), 'n_iter_': 1, 'warnings': []}
+== int-init
+{'labels_': ('int32', [0, 0, 0, 1]), 'predict': [0, 0, 0, 1], 'cluster_centers_': ('float32', (2, 1), ['0x1.0000000000000p+0', '0x1.2000000000000p+3']), 'inertia_': ('float', '0x1.0000000000000p+1'), 'n_iter_': 2, 'warnings': []}
+== callable-bad-shape
+!! ValueError: The shape of the initial centers (1, 1) does not match the number of clusters 2.
+== bad-shape
+!! ValueError: The shape of the initial centers (1, 1) does not match the number of clusters 2.
+== bad-features
+!! ValueError: The shape of the initial centers (2, 2) does not match the number of features of the data 1.
+== too-few-samples
+!! ValueError: n_samples=2 should be >= n_clusters=3.
+== bad-n-init
+!! InvalidParameterError: The 'n_init' parameter of KMeans must be a str among {'auto'} or an int in the range [1, inf). Got 0 instead.
+== bad-init-string
+!! InvalidParameterError: The 'init' parameter of KMeans must be a str among {'k-means++', 'random'}, a callable or an array-like. Got 'kmeans++' instead.
+== bad-algorithm
+!! InvalidParameterError: The 'algorithm' parameter of KMeans must be a str among {'elkan', 'lloyd'}. Got 'auto' instead.
+== predict-score
+([0, 1, 1], '-0x1.8e00000000000p+5', '-0x1.f000000000000p+2', [0, 0, 1, 1])
+== predict-float32
+!! ValueError: Buffer dtype mismatch, expected 'const float' but got 'double'
+== predict-float64
+!! ValueError: Buffer dtype mismatch, expected 'const double' but got 'float'
+== predict-before-fit
+!! NotFittedError: This KMeans instance is not fitted yet. Call 'fit' with appropriate arguments before using this estimator.
+== copy-x-false
+['0x0.0p+0', '0x1.0000000000000p+0', '0x1.c000000000000p+2', '0x1.0000000000000p+3']

@@ -1563,6 +1563,34 @@
     ]
   },
   {
+    "name": "sklearn.cluster.KMeans",
+    "kind": "class",
+    "signature": "(n_clusters=8, *, init='k-means++', n_init='auto', max_iter=300, tol=0.0001, verbose=0, random_state=None, copy_x=True, algorithm='lloyd')",
+    "summary": "K-means clustering of dense samples by Lloyd's algorithm (k-means++, random, array or callable init), with restarts and sample weights.",
+    "examples": [
+      {
+        "code": "from sklearn.cluster import KMeans\nimport numpy as np\nX = np.array([[1., 2.], [1., 4.], [1., 0.], [10., 2.], [10., 4.], [10., 0.]])\nkm = KMeans(n_clusters=2, random_state=0).fit(X)\nkm.labels_, km.cluster_centers_",
+        "expected": "(array([1, 1, 1, 0, 0, 0], dtype=int32), array([[10.,  2.],\n       [ 1.,  2.]]))\n",
+        "runtimes": [
+          "browser"
+        ]
+      }
+    ],
+    "differs": [
+      "Sparse matrices are not in Sagebrush's sklearn 0.x subset.",
+      "Only algorithm='lloyd'; algorithm='elkan' raises NotImplementedError.",
+      "Relocating empty clusters when the choice rests on NumPy's argpartition order (two or more empty clusters, or a tie for the farthest sample) raises NotImplementedError.",
+      "With a finite sagebrush.limit('sklearn.matrix_cells'), more n_samples x n_clusters distances, or n_clusters x n_features centers, than that are refused with MemoryError.",
+      "inertia_ is summed in another order than scikit-learn's (which sums in OpenMP threads), so it may differ in the last bit; labels and centers do not.",
+      "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
+    ],
+    "status": "partial",
+    "upstream_version": "scikit-learn 1.9.1",
+    "tags": [
+      "machine learning"
+    ]
+  },
+  {
     "name": "sklearn.dummy.DummyClassifier",
     "kind": "class",
     "signature": "(*, strategy='prior', random_state=None, constant=None)",

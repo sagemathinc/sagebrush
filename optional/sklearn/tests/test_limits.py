@@ -172,3 +172,78 @@ case("linear-predict-50x2", lambda: lin2.predict(np.zeros((50, 1))).shape)
 case("linear-predict-51x2", lambda: lin2.predict(np.zeros((51, 1))))
 ridge2 = Ridge().fit(rs_lin.rand(4, 1), rs_lin.rand(4, 2))
 case("ridge-predict-51x2", lambda: ridge2.predict(np.zeros((51, 1))))
+
+# KMeans: the n_samples x n_clusters distances and the n_clusters x n_features centers, charged before any seeding
+# (k-means++, "random" or a callable init) and before any Lloyd iteration; predict's distances before the product
+from sklearn.cluster import KMeans
+import sklearn.cluster as _cluster
+
+
+def should_not_init(*args, **kwargs):
+    raise AssertionError("called init before checking the distance budget")
+
+
+case("kmeans-fit-51x2", lambda: KMeans(2, init=should_not_init).fit(np.zeros((51, 1))))
+km = KMeans(2, random_state=0).fit(np.zeros((50, 1)))
+case("kmeans-predict-50x2", lambda: km.predict(np.zeros((50, 1))).shape)
+case("kmeans-predict-51x2", lambda: km.predict(np.zeros((51, 1))))
+
+
+def stages_before(fn):
+    """fn's exception (or its result) and the stages of the fit that ran, in order: k-means++ seeding, a Lloyd run
+    and a labels pass (each the first time it is called)."""
+    hits = []
+    names = ("_kmeans_plusplus", "_lloyd", "_labels")
+    saved = {n: getattr(_cluster, n) for n in names}
+
+    def recorded(n):
+        def f(*args, **kwargs):
+            if n not in hits:
+                hits.append(n)
+            return saved[n](*args, **kwargs)
+        return f
+
+    for n in names:
+        setattr(_cluster, n, recorded(n))
+    try:
+        return ("no exception", fn(), hits)
+    except Exception as e:
+        return (type(e).__name__, str(e), hits)
+    finally:
+        for n, f in saved.items():
+            setattr(_cluster, n, f)
+
+
+rs_km = np.random.RandomState(2)
+case("kmeans-fit-50x2-stages", lambda: stages_before(lambda: KMeans(2, random_state=0).fit(rs_km.rand(50, 1)).cluster_centers_.shape))
+case("kmeans-fit-51x2-refused-before", lambda: stages_before(lambda: KMeans(2, random_state=0).fit(rs_km.rand(51, 1))))
+case("kmeans-centers-2x50-stages", lambda: stages_before(lambda: KMeans(2, random_state=0).fit(rs_km.rand(2, 50)).cluster_centers_.shape))
+case("kmeans-centers-2x51-refused-before", lambda: stages_before(lambda: KMeans(2, random_state=0).fit(rs_km.rand(2, 51))))
+case("kmeans-centers-callable-2x51-refused-before", lambda: KMeans(2, init=should_not_init).fit(rs_km.rand(2, 51)))
+
+
+# (predict: its X wrapped in an object that records each matrix product X takes part in, as the Ridge rows do)
+def km_products_before(model, X):
+    hits = []
+
+    class Recording:
+        def __init__(self, a):
+            self.a = a
+            self.shape, self.dtype = a.shape, a.dtype
+
+        def __matmul__(self, other):
+            hits.append("@")
+            return self.a @ other
+
+    saved = KMeans._check_test_data
+    KMeans._check_test_data = lambda self, X: Recording(saved(self, X))
+    try:
+        return ("no exception", model.predict(X).shape, hits)
+    except Exception as e:
+        return (type(e).__name__, str(e), hits)
+    finally:
+        KMeans._check_test_data = saved
+
+
+case("kmeans-predict-50x2-products", lambda: km_products_before(km, np.zeros((50, 1))))
+case("kmeans-predict-51x2-refused-before", lambda: km_products_before(km, np.zeros((51, 1))))
