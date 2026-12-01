@@ -210,6 +210,9 @@ jobs:
               node scripts/accepted.mjs records --repo "$REPO" --pr "$PR" --head "$PR_HEAD" > accepted.json
               node scripts/records.mjs diff --base "$base" --accepted accepted.json ;;
             merge_group)
+              # (an acceptance is read for the one pull request the group's branch names: a group of more than one
+              # would carry the others' changes unaccepted, so it fails closed until acceptances are read per PR)
+              [ "$(git rev-parse HEAD^1)" = "$QUEUE_BASE" ] || { echo "records: this merge-queue group holds more than one pull request"; exit 1; }
               git fetch --no-tags --depth=1 origin "$QUEUE_BASE"
               node scripts/accepted.mjs records --repo "$REPO" --queue-ref "$QUEUE_REF" > accepted.json
               node scripts/records.mjs diff --base "$QUEUE_BASE" --accepted accepted.json ;;
