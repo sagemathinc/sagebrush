@@ -727,6 +727,10 @@ def print_(sess, call, args):
             quote = _trim_value(a)
             if quote is None:
                 raise _print_error("invalid 'quote' argument", method)
+        elif name == "right":
+            from .strings import _trim_value
+            if _trim_value(a) is None:
+                raise _print_error("invalid 'right' argument", method)
     if not quote and (not isinstance(v, RVector) or v.type == "character" or v.attrs):
         raise NotSupported("print(quote = FALSE) of this kind of value")
     print_value(sess, v, digits, width, max_print)

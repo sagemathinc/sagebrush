@@ -104,7 +104,7 @@ def format_real(vals, digits=None, scipen=None):
     return [format_real1(x, layout).rjust(w) for x in vals]
 
 
-def format_complex(vals, opts=DEFAULT, nsmall=0):
+def format_complex(vals, opts=DEFAULT, nsmall=0, min_width=None):
     """R's complex layout: the real parts in one layout, the imaginary parts (by magnitude) in another."""
     # (an element with a part missing prints as NA, R 4.5.3: complex(real = NA, imaginary = 1))
     vals = [None if cplx_na(z) else z for z in vals]
@@ -116,10 +116,13 @@ def format_complex(vals, opts=DEFAULT, nsmall=0):
     # (a scientific layout's field, which keeps a place for a sign: c(-2e-01-4e-01i, 2e+299+4e+299i))
     wr = max([len(p[0]) for p in parts if p is not None] + [re_w])
     wi = max([len(p[1]) for p in parts if p is not None] + [im_w])
+    if min_width is not None:
+        wr, wi = max(wr, min(min_width, 500)), max(wi, min(min_width, 500))
+    missing_width = (min(999, wr + wi + 2) if min_width or any(p is not None for p in parts) else 2)
     out = []
     for z, p in zip(vals, parts):
         if z is None:
-            out.append("NA")
+            out.append("NA" if min_width is None else "NA".rjust(missing_width))
             continue
         sign = "-" if z.imag < 0 else "+"  # (R: a negative zero prints +0i)
         out.append(p[0].rjust(wr) + sign + p[1].rjust(wi) + "i")

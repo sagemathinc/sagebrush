@@ -540,12 +540,15 @@ class _Arg:
         conv = spec.group("conv")
         e = self.v.data[i % len(self.v.data)]
         t = self.type if kind is None else kind
-        if prec is not None and prec < 0:
+        nonfinite_float = (conv in "feEgGaA" and t == "double"
+                           and (e is None or e != e or abs(e) == math.inf))
+        if prec is not None and prec < 0 and not nonfinite_float:
             allowed = ((conv in "dixXo" and (t == "integer" or t == "logical" and conv in "di"))
                        or conv in "feEgGaA" and t == "double" or conv == "s" and t == "character")
             if not allowed:
                 raise RError("invalid format '%s'; %s" % (spec.group(0), _USE[t]), call)
-            return ["%" + flags + (str(width) if width else "") + ".0" + str(prec) + conv]
+            literal_conv = "s" if conv in "dixXo" and e is None else conv
+            return ["%" + flags + (str(width) if width else "") + ".0" + str(prec) + literal_conv]
         if conv in "dixXo":
             if t != "integer" and not (t == "logical" and conv in "di"):
                 raise RError("invalid format '%s'; %s" % (spec.group(0), _USE[t]), call)
@@ -706,7 +709,9 @@ def sprintf(sess, call, args):
                 rendered = sargs[k].pieces(i, spec, flags, width, prec, call,
                                           first_types.get(spec.start()) if i == 0 else None)
                 size = sum(map(_sprintf_bytes, rendered))
-                if size > _SPRINTF_BYTES and not (f == "%s" and spec.group(0) == "%s"):
+                plain_string = (spec.group("conv") == "s" and not spec.group("flags")
+                                and not spec.group("width") and spec.group("prec") is None)
+                if size > _SPRINTF_BYTES and not plain_string:
                     raise RError("required resulting string length %d is greater than maximal %d" %
                                  (size, _SPRINTF_BYTES), call)
                 out.extend(rendered)
@@ -856,8 +861,8 @@ def format_(sess, call, args):
         # most 324 decimal places in a fixed layout.
         with mem.reserve(0, "character", (len(x.data) * 4, "character"),
                          extra_bytes=len(x.data) * (2 * (309 + 346 + 3)) * 2):
-            parts = fmt.format_complex(x.data, opts, nsmall)
-            return _formatted_strings(x, parts.__getitem__, width, False, trim)
+            parts = fmt.format_complex(x.data, opts, nsmall, width)
+            return _formatted_strings(x, parts.__getitem__, 0, False, True)
     elif x.type == "integer":
         raw = lambda e: "NA" if e is None else str(e)
     elif x.type == "logical":
@@ -903,6 +908,8 @@ def _fixed_significant(x, flags, width, precision):
     decimals = max(0, digits - e - 1)
     original_e, _ = fmt._significant(x, 17)
     rounded = float("%.*e" % (digits - 1, x)) if e > original_e else x
+    if e > original_e and decimals == 0:
+        rounded = abs(rounded)
     raw = ("%" + "".join(c for c in "+ #" if c in flags) + ".*f") % (decimals, rounded)
     if "#" not in flags and decimals:
         raw = raw.rstrip("0").rstrip(".")
