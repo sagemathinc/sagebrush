@@ -4624,17 +4624,32 @@ function strGetitem(a: StrArray, key: any): any {
   if ("view" in r) {
     // (an element is the np.str_; a[...] stays an array, 0-d too, as NumPy's)
     const v = r.view;
-    const ell = key === Obj.Ellipsis || (Array.isArray(key) && (key as any).$t && key.includes(Obj.Ellipsis));
-    return v.ndim === 0 && !ell ? strScalarOf(v.data[v.offset]) : strView(v);
+    return v.ndim === 0 && !hasEllipsis(key) ? strScalarOf(v.data[v.offset]) : strView(v);
   }
   const out = strEmpty(r.shape, a.dt);
   r.offsets.forEach((p, k) => (out.data[k] = a.data[p]));
   return out;
 }
+const hasEllipsis = (key: any): boolean => key === Obj.Ellipsis || (Array.isArray(key) && (key as any).$t && key.includes(Obj.Ellipsis));
 function strSetitem(a: StrArray, key: any, value: any) {
   writable(N(a));
   const r = resolveIndex(N(a), key);
+  const shape = "view" in r ? r.view.shape : r.shape;
+  // (one element, by an integer index: a sequence, or an array that isn't 0-d, is refused, as NumPy's element
+  // setter does)
+  if (shape.length === 0 && !hasEllipsis(key) && (isSeq(value) || (anyArray(value) && value.ndim !== 0))) raise(T.ValueError, "setting an array element with a sequence");
   let src = strOperand(value);
+  // (a Python sequence nested deeper than a view it is set into, a 0-d one through an Ellipsis included: NumPy's
+  // error, where a fancy index's target takes it by broadcasting; and a value that doesn't broadcast to the
+  // target, NumPy's message for a view or a fancy index)
+  if ("view" in r && isSeq(value) && src.ndim > shape.length) raise(T.ValueError, `setting an array element with a sequence. The requested array would exceed the maximum number of dimension of ${shape.length}.`);
+  let ss = src.shape;
+  while (ss.length > shape.length && ss[0] === 1) ss = ss.slice(1);
+  const off = shape.length - ss.length;
+  if (off < 0 || ss.some((m, i) => m !== 1 && m !== shape[off + i])) {
+    const tup = (s: number[]) => `(${s.join(", ")}${s.length === 1 ? "," : ""})`;
+    raise(T.ValueError, "view" in r ? `could not broadcast input array from shape ${tup(src.shape)} into shape ${tup(shape)}` : `shape mismatch: value array of shape ${tup(src.shape)} could not be broadcast to indexing result of shape ${tup(shape)}`);
+  }
   // (overlapping: read from a copy)
   if (src.data === a.data) src = strCopy(src);
   const n = a.dt.n, d = a.data, sd = src.data;
@@ -5806,7 +5821,8 @@ newBuiltinModule("_numpy", (m) => {
     [order[i], order[j]] = [order[j], order[i]];
     return tr(a, order);
   });
-  M("fill", (a: NDArray, v: any) => (isS(a) ? strSetitem(a, Obj.Ellipsis, v) : isO(a) ? (writable(a), loop1(a.shape, a.strides, a.offset, (p) => (a.data[p] = v))) : assign(a, fillValue(a.dt, v)), null));
+  // (a string array's fill value is one element: a sequence, or an array that isn't 0-d, is refused, as NumPy's)
+  M("fill", (a: NDArray, v: any) => (isS(a) ? (isSeq(v) || (anyArray(v) && v.ndim !== 0) ? raise(T.ValueError, "setting an array element with a sequence") : strSetitem(a, Obj.Ellipsis, v)) : isO(a) ? (writable(a), loop1(a.shape, a.strides, a.offset, (p) => (a.data[p] = v))) : assign(a, fillValue(a.dt, v)), null));
   M("conj", (a: NDArray) => conj(a));
   M("conjugate", (a: NDArray) => conj(a));
   M("view", (a: NDArray) => {
