@@ -742,10 +742,13 @@ async def run_loopback(port=0, dev_origin=None, out=None, err=None, cwd=None):
 USAGE = ("usage: sagebrush remote [--serve-agents --agent-cmd COMMAND]\n"
          "       sagebrush remote login [--origin URL] [--name NAME] [--force]\n"
          "       sagebrush remote --loopback [--port N]\n"
+         "       sagebrush remote --relay-fd N\n"
          "  (this computer as a runner for your sagebrush.space notebooks, in this Python: through the\n"
          "   cloud relay, enrolling it first if needed; login: enroll it again; --loopback: a paired\n"
          "   page's runner, over 127.0.0.1; --serve-agents: pages can also chat with your own agent, which\n"
-         "   --agent-cmd starts: its command, split like a shell's words, never run through a shell)\n")
+         "   --agent-cmd starts: its command, split like a shell's words, never run through a shell;\n"
+         "   --relay-fd: the host daemon's runner, over the connected Unix socket it passed down as fd N,\n"
+         "   with no other option)\n")
 
 
 def main(argv):
@@ -754,6 +757,10 @@ def main(argv):
         # (the usage, on stdout, and nothing started: no relay, no port, no enrollment)
         sys.stdout.write(USAGE)
         return 0
+    if any(a == "--relay-fd" or a.startswith("--relay-fd=") for a in argv):
+        # (the host channel's runner: relay.py refuses it with any other option, login and --loopback included)
+        from sagebrush.remote.relay import main_fd
+        return main_fd(argv)
     if argv[:1] == ["login"]:
         from sagebrush.remote.enroll import main as login_main
         return login_main(argv[1:])
