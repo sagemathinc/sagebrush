@@ -8,6 +8,7 @@ import numpy as np
 from ._sk_extmath import _approximate_mode
 from ._sk_param import ARRAY_LIKE, BOOLEAN, NONE, RANDOM_STATE, SPARSE, check_int_at_least, validate
 from .. import _sk_limits
+from .._sk_config import get_config
 from .multiclass import _sk_label_values
 from .validation import _check_sample_weight, check_array, check_consistent_length, check_random_state
 
@@ -129,12 +130,13 @@ def _safe_indexing(X, indices, *, axis=0):
 def resample(*arrays, replace=True, n_samples=None, random_state=None, stratify=None, sample_weight=None):
     """Resample arrays or sparse matrices in a consistent way."""
     # (validate_params' constraints in the signature's order, before anything is drawn; shuffle's too, as it calls
-    # this)
-    validate("resample", "replace", replace, [BOOLEAN])
-    check_int_at_least("resample", "n_samples", n_samples, 1, none_ok=True)
-    validate("resample", "random_state", random_state, [RANDOM_STATE])
-    validate("resample", "stratify", stratify, [ARRAY_LIKE, SPARSE, NONE])
-    validate("resample", "sample_weight", sample_weight, [ARRAY_LIKE, NONE])
+    # this; skipped, as validate_params skips them, under the skip_parameter_validation config)
+    if not get_config()["skip_parameter_validation"]:
+        validate("resample", "replace", replace, [BOOLEAN])
+        check_int_at_least("resample", "n_samples", n_samples, 1, none_ok=True)
+        validate("resample", "random_state", random_state, [RANDOM_STATE])
+        validate("resample", "stratify", stratify, [ARRAY_LIKE, SPARSE, NONE])
+        validate("resample", "sample_weight", sample_weight, [ARRAY_LIKE, NONE])
     max_n_samples = n_samples
     random_state = check_random_state(random_state)
     if len(arrays) == 0:

@@ -167,3 +167,14 @@ case("import-experimental", experimental)
 case("r2-weights-cancel", lambda: r2_score([1, 2], [1, 2], sample_weight=[-1, 1]))
 case("prfs-weighted-weights-cancel",
      lambda: precision_recall_fscore_support([0, 1], [0, 1], sample_weight=[-1, 1], average="weighted"))
+# weights summed as np.average sums them, in its float result dtype: uint64 2**63 weights don't wrap to a zero sum
+w_u64 = np.array([2 ** 63, 2 ** 63], dtype=np.uint64)
+case("accuracy-uint64-weights", lambda: accuracy_score([0, 1], [0, 0], sample_weight=w_u64))
+case("mae-uint64-multioutput", lambda: mean_absolute_error([[0, 0]], [[0, 1]], multioutput=w_u64))
+case("accuracy-weights-cancel", lambda: accuracy_score([0, 1], [0, 0], sample_weight=[-1, 1]))
+case("prfs-weighted-uint64-weights",
+     lambda: precision_recall_fscore_support([0, 1], [0, 1], sample_weight=w_u64, average="weighted"))
+# resample under skip_parameter_validation: its parameters aren't checked, as validate_params skips them
+import sklearn
+with sklearn.config_context(skip_parameter_validation=True):
+    case("resample-replace-int-skip-validation", lambda: resample([0, 1, 2], replace=1, random_state=1))

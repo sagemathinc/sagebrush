@@ -22,8 +22,15 @@ def _sk_average(a, axis=None, weights=None):
             if w_shape[0] != a_shape[axis]:
                 raise ValueError("Length of weights not compatible with specified axis.")
         # (NumPy refuses weights that sum to zero, where Sagebrush's numpy gives NaN: scikit-learn's _nanaverage
-        # relies on that ZeroDivisionError to fall back to the unweighted mean)
-        scale = np.sum(weights, axis=axis) if a_shape == w_shape else np.sum(weights)
+        # relies on that ZeroDivisionError to fall back to the unweighted mean. The weights are summed in
+        # np.average's result dtype, as it sums them: integer weights in float, never wrapping to zero)
+        a_dtype, w = np.asarray(a).dtype, np.asarray(weights)
+        if a_dtype.kind in "biu":
+            result_dtype = np.result_type(a_dtype, w.dtype, "f8")
+        else:
+            result_dtype = np.result_type(a_dtype, w.dtype)
+        w = w.astype(result_dtype)
+        scale = np.sum(w, axis=axis) if a_shape == w_shape else np.sum(w)
         if np.any(np.asarray(scale) == 0.0):
             raise ZeroDivisionError("Weights sum to zero, can't be normalized")
     return np.asarray(np.average(a, axis=axis, weights=weights))

@@ -154,3 +154,13 @@ np.str_('a')
 !! ZeroDivisionError: Weights sum to zero, can't be normalized
 == prfs-weighted-weights-cancel
 (1.0, 1.0, 1.0, None)
+== accuracy-uint64-weights
+0.5
+== mae-uint64-multioutput
+0.5
+== accuracy-weights-cancel
+!! ZeroDivisionError: Weights sum to zero, can't be normalized
+== prfs-weighted-uint64-weights
+(1.0, 1.0, 1.0, None)
+== resample-replace-int-skip-validation
+[1, 0, 0]
