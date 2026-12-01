@@ -2,6 +2,8 @@
 
 import * as SP from "./strpos";
 import { CASEFOLD } from "./casefold-data";
+import * as SU from "./str-unicode";
+import { DECIMAL_SUPPLEMENT } from "./str-unicode-data";
 import {
   checkArity, ListLayout, TupleLayout, T, PyType, FloatBox, PyDict, dictMeta, PyBytes, PyByteArray, checkResizable, DONE, NotImplemented, Ellipsis,
   builtinType, markRaised, objectType, typeOf, typeName, lookupType, isType, raise, pyfn, builtin, sig, tuple,
@@ -1470,18 +1472,20 @@ const isInt = Number.isInteger;
 // \x1c-\x1f, nor U+FEFF.)
 const NON_ASCII_SPACE = /[\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/;
 // (Unicode 16's decimal digits, CPython 3.14's: the engine's, but for those
-// a later Unicode added, Unicode 17's U+11DE0..U+11DE9)
+// a later Unicode added, Unicode 17's U+11DE0..U+11DE9. Supplement the
+// blocks absent from hosts with Unicode 15.1.)
 const ND = /^(?![\u{11DE0}-\u{11DE9}])\p{Nd}$/u;
+const isDecimal = (c: string) => ND.test(c) || DECIMAL_SUPPLEMENT.test(c);
 const ndValues = new Map<number, number>();
 // (a digit's value is its place in its block: Unicode's decimal digits come
 // in runs of whole sets of ten, 0 to 9)
 function ndValue(ch: string): number {
-  if (!ND.test(ch)) return -1;
+  if (!isDecimal(ch)) return -1;
   const c = ch.codePointAt(0)!;
   let v = ndValues.get(c);
   if (v === undefined) {
     let z = c;
-    while (ND.test(String.fromCodePoint(z - 1))) z--;
+    while (isDecimal(String.fromCodePoint(z - 1))) z--;
     v = (c - z) % 10;
     ndValues.set(c, v);
   }
@@ -2229,8 +2233,8 @@ function affixAt(s: string, x: string, a: number, b: number, ends: boolean): boo
 }
 method(S, "startswith", (s: string, p: any, start: any = undefined, end: any = undefined) => affix(s, p, start, end, false));
 method(S, "endswith", (s: string, p: any, start: any = undefined, end: any = undefined) => affix(s, p, start, end, true));
-method(S, "upper", (s: string) => s.toUpperCase());
-method(S, "lower", (s: string) => s.toLowerCase());
+method(S, "upper", (s: string) => SU.mapCase(s, "upper"));
+method(S, "lower", (s: string) => SU.mapCase(s, "lower"));
 // str.casefold: full case folding, per code point (no context, unlike
 // lower()): Python 3.14's table (casefold-data.ts), read at the first use
 // past ASCII; "Straße" is "strasse" (CORR-D1C-1)
@@ -2249,30 +2253,32 @@ function casefold(s: string): string {
   return out;
 }
 method(S, "casefold", (s: string) => casefold(s));
-method(S, "swapcase", (s: string) => [...s].map((c) => (c === c.toUpperCase() ? c.toLowerCase() : c.toUpperCase())).join(""));
-method(S, "capitalize", (s: string) => (s.length ? s[0].toUpperCase() + s.slice(1).toLowerCase() : s));
-method(S, "title", (s: string) => {
-  let out = "", prevCased = false;
+method(S, "swapcase", (s: string) => SU.mapCase(s, "swapcase"));
+method(S, "capitalize", (s: string) => SU.mapCase(s, "capitalize"));
+method(S, "title", (s: string) => SU.mapCase(s, "title"));
+function allMatch(s: string, matches: (c: string) => boolean): boolean {
+  let n = 0;
   for (const c of s) {
-    out += prevCased ? c.toLowerCase() : c.toUpperCase();
-    prevCased = /\p{L}/u.test(c);
+    if (!matches(c)) return false;
+    if ((++n & 4095) === 0) O.pollInterrupt();
   }
-  return out;
-});
-const allMatch = (re: RegExp) => (s: string) => s.length > 0 && [...s].every((c) => re.test(c));
-method(S, "isdigit", allMatch(/\p{Nd}|[²³¹]/u));
-method(S, "isdecimal", allMatch(ND));
-method(S, "isnumeric", allMatch(/\p{N}/u));
-method(S, "isalpha", allMatch(/\p{L}/u));
-method(S, "isalnum", allMatch(/[\p{L}\p{N}]/u));
+  return true;
+}
+const nonemptyMatch = (matches: (c: string) => boolean) => (s: string) => s.length > 0 && allMatch(s, matches);
+method(S, "isdigit", nonemptyMatch((c) => isDecimal(c) || SU.isNondecimalDigit(c)));
+method(S, "isdecimal", nonemptyMatch(isDecimal));
+method(S, "isnumeric", nonemptyMatch(SU.isNumeric));
+method(S, "isalpha", nonemptyMatch(SU.isAlpha));
+method(S, "isalnum", nonemptyMatch((c) => SU.isAlpha(c) || SU.isNumeric(c)));
 // (CPython's whitespace exactly: JS's \s has U+FEFF too, which isn't)
-method(S, "isspace", allMatch(/[\t-\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/));
+const STR_SPACE = /[\t-\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/;
+method(S, "isspace", nonemptyMatch((c) => STR_SPACE.test(c)));
 method(S, "isascii", (s: string) => /^[\x00-\x7f]*$/.test(s));
-method(S, "isupper", (s: string) => /\p{Lu}/u.test(s) && !/\p{Ll}/u.test(s));
-method(S, "islower", (s: string) => /\p{Ll}/u.test(s) && !/\p{Lu}/u.test(s));
-method(S, "isidentifier", (s: string) => /^[\p{L}\p{Nl}_][\p{L}\p{Nl}\p{Mn}\p{Mc}\p{Nd}\p{Pc}]*$/u.test(s));
-method(S, "isprintable", (s: string) => [...s].every((c) => c === " " || !/[\p{C}\p{Z}]/u.test(c)));
-method(S, "istitle", (s: string) => /\p{L}/u.test(s) && s === S.$dict.get("title")(s));
+method(S, "isupper", (s: string) => SU.hasCase(s, "upper"));
+method(S, "islower", (s: string) => SU.hasCase(s, "lower"));
+method(S, "isidentifier", (s: string) => SU.isIdentifier(s));
+method(S, "isprintable", (s: string) => allMatch(s, SU.isPrintable));
+method(S, "istitle", (s: string) => SU.hasCase(s, "title"));
 // (the result's length in UTF-16 units checked first: s's, and the padding's
 // code points times the fill's units, an astral fill two each)
 function padTo(s: string, w: any, fill: string, where: string): string {
