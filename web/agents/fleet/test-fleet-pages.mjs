@@ -412,15 +412,17 @@ try {
     ok(r.entry && !/another login/.test(r.msg) && (await P.ev(`document.querySelector("#entry-out").innerText`)).includes("acct-1"), "U-11: an entry signed with this sign-in: no warning, and where it goes is shown", r);
     r = await paste(P, line((await genesis({ at: NOW - 120_000 })).g));
     ok(!r.entry && /another login/.test(r.msg), "U-12: an entry made for another login: refused here, nothing to submit", r);
-    // (the login changes between Check and Submit: another account, or a newer login of the same one: nothing is sent)
+    // (the login changes between Check and Submit: another account, or a newer login of the same one. Submit doesn't read
+    //  the login again (a request fewer): the post names the login it was checked for, and the service refuses it, 409)
     for (const [sess, what] of [[{ account: "acct-2", reauth_ms: NOW - 60_000, now_ms: NOW, fresh_ms: 300_000 }, "another account at the same instant"], [{ account: "acct-1", reauth_ms: NOW - 30_000, now_ms: NOW, fresh_ms: 300_000 }, "a newer login of the same account"]]) {
-      await P.ev(`(window.__fleetSession = undefined, true)`);
+      await P.ev(`(window.__fleetSession = undefined, window.__fleetPostedFor = [], true)`);
       r = await paste(P, line((await genesis({ at: NOW - 60_000 })).g));
       await P.ev(`(window.__fleetSession = ${JSON.stringify(sess)}, true)`);
       m = await send(P);
-      ok(/login changed/.test(m) && (await posted(P)).length === 0, `U-14: the login changed before Submit (${what}): nothing sent`, { m, r });
+      const named = await P.ev(`window.__fleetPostedFor`);
+      ok(/refused the entry/.test(m) && /didn't change/.test(m) && JSON.stringify(named) === JSON.stringify([{ account: "acct-1", reauthMs: NOW - 60_000 }]), `U-14: the login changed before Submit (${what}): the post names the checked login, and the service's refusal is said`, { m, r, named });
     }
-    await P.ev(`(window.__fleetSession = undefined, true)`);
+    await P.ev(`(window.__fleetSession = undefined, window.__fleetPostedFor = [], true)`);
     r = await paste(P, line((await genesis({ at: NOW - 60_000 })).g));
     m = await send(P);
     const sentFor = await P.ev(`window.__fleetPostedFor`);
@@ -475,6 +477,40 @@ try {
     // (and Submit's recheck judges it on the same clock: it posts, not refused for its age)
     m = await send(P);
     ok(/Submitted: it is entry 0/.test(m) && (await posted(P)).join() === dec(g20), "U-20b: the same, at Submit: its recheck uses the service's clock too, and the entry is posted", { m, posted: await posted(P) });
+    // (Check and Submit cost as few requests as the service's rate window allows: a genesis is one session read at Check,
+    //  then the fleet read again and the post; the login isn't read again at Submit)
+    fixtures = { aud: F.aud, now_ms: NOW, fleet: null, session: { account: "acct-1", reauth_ms: NOW - 60_000, now_ms: NOW, fresh_ms: 300_000 } };
+    P = await fresh();
+    await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#session")`);
+    await P.ev(`(window.__fleetReads = {}, true)`);
+    r = await paste(P, line((await genesis({ at: NOW - 60_000 })).g));
+    m = await send(P);
+    let r22 = await P.ev(`window.__fleetReads`);
+    ok(/Submitted: it is entry 0/.test(m) && r22.session === 1 && r22.post === 1 && Object.values(r22).reduce((a, b) => a + b, 0) <= 3, "U-22: a genesis's Check and Submit make at most 3 requests: one session read, the fleet read again, the post", { m, reads: r22 });
+    ok(await P.ev(`!document.querySelector("#entry-check").disabled`), "U-22b: after a Submit, Check works again for the next entry");
+    // (a session read the service refuses (its rate limit) is said as such, not as another login)
+    await P.ev(`(window.__fleetSessionError = { status: 429, code: "rate" }, true)`);
+    r = await paste(P, line((await genesis({ at: NOW - 60_000 })).g));
+    ok(!r.entry && !/another login|login changed|Sign in/i.test(r.msg) && r.msg.length > 0, "U-23: Check's session read refused (429 rate): the service's answer is said, not a login change", r);
+    await P.ev(`(window.__fleetSessionError = undefined, true)`);
+    // (a session read slow before the service answers: the entry's age counts from the answer, as the service's own clock
+    //  already includes the delay; 298 s old at the service's now, read 3.4 s late, still previews)
+    fixtures = { aud: F.aud, now_ms: NOW, fleet: null, session: { account: "acct-1", reauth_ms: NOW - 298_000, now_ms: NOW, fresh_ms: 300_000 } };
+    P = await fresh();
+    await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#session")`);
+    await P.ev(`(window.__fleetSessionDelay = 3400, true)`);
+    r = await paste(P, line((await genesis({ at: NOW - 298_000 })).g));
+    ok(r.entry && !/more than 5 minutes ago/.test(r.msg), "U-24: a session answer 3.4 s slow before the service sampled: a 298 s old entry still previews (the delay isn't counted twice)", r);
+    // (another account since the view was read: its fleet isn't this view's, so the view is read again for it)
+    fixtures = { fleet: f1.fleet, aud: F.aud, now_ms: NOW, chain: [dec(f1.g)], hosts: [], grants: {}, state: {}, ops: {}, session: { account: "acct-1", reauth_ms: NOW - 60_000, now_ms: NOW, fresh_ms: 300_000 } };
+    P = await fresh();
+    await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#session")`);
+    await P.ev(`(window.__fleetReads = {}, window.__fleetSession = { account: "acct-2", reauth_ms: ${NOW - 60_000}, now_ms: ${NOW}, fresh_ms: 300000 }, true)`);
+    r = await paste(P, line((await genesis({ at: NOW - 60_000 })).g));
+    await P.until(`/account acct-2/.test(document.querySelector("#session")?.innerText ?? "")`, 10000);
+    const r25 = await P.ev(`window.__fleetReads`);
+    const t25 = await P.ev(`document.querySelector("#entry-msg")?.textContent ?? ""`);
+    ok(!/already have a fleet/.test(r.msg + t25) && /another account/.test(t25) && r25.fleet >= 1, "U-25: Check under another account than the view's: the view is read again for it (not checked against the old account's fleet)", { r, t25, reads: r25 });
     // (a session answer that arrives late: its age counts from when it was asked for, so a line about to expire isn't shown)
     fixtures = { aud: F.aud, now_ms: NOW, fleet: null, session: { account: "acct-1", reauth_ms: NOW - 268_000, now_ms: NOW, fresh_ms: 300_000 } };
     P = await fresh();

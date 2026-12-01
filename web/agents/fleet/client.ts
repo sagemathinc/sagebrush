@@ -254,7 +254,7 @@ export function fixtureSource(f: Fetch = (i, o) => fetch(i, o)): Source {
   const count = (k: string) => { const w = window as unknown as { __fleetReads?: Record<string, number> }; const r = (w.__fleetReads ??= {}); r[k] = (r[k] ?? 0) + 1; };
   return {
     kind: "fixtures",
-    async fleet() { const v = await load(); return str(v.fleet) && str(v.aud) ? { fleet: v.fleet, aud: v.aud } : null; },
+    async fleet() { count("fleet"); const v = await load(); return str(v.fleet) && str(v.aud) ? { fleet: v.fleet, aud: v.aud } : null; },
     async chain() { count("chain"); const v = await load(); return Array.isArray(v.chain) ? v.chain.filter(str) : []; },
     async hosts() { count("hosts"); const rows = hostsOf(await load()); if (!rows) throw new ServiceError("unavailable", 200); return rows; },
     // (the mock only: it reads each grant's gen to page as the service does; the page verifies them all the same)
@@ -269,15 +269,31 @@ export function fixtureSource(f: Fetch = (i, o) => fetch(i, o)): Source {
     async ops(host) { const v = await load(); return isRec(v.ops) && Object.hasOwn(v.ops, host) ? opsOf(v.ops[host]) : null; },
     now: () => (clockFn ? clockFn() : now > 0 ? now : Date.now()),
     async audience() { const v = await load(); return str(v.aud) ? v.aud : ""; },
-    // (a loopback test may change the session meanwhile: window.__fleetSession)
-    async session() { const v = await load(); const s = sessionOf((window as unknown as { __fleetSession?: unknown }).__fleetSession ?? v.session ?? { account: "fixture-account", reauth_ms: v.now_ms, now_ms: v.now_ms, fresh_ms: 300_000 }); if (!s) throw new ServiceError("unavailable", 200); return s; },
+    // (a loopback test may change the session meanwhile (window.__fleetSession), refuse its read
+    //  (__fleetSessionError, a status and code) or delay it before it is answered (__fleetSessionDelay, ms; the answer's
+    //  now_ms is then the service's clock after the delay))
+    async session() {
+      count("session");
+      const w = window as unknown as { __fleetSession?: unknown; __fleetSessionError?: { status: number; code: string }; __fleetSessionDelay?: number };
+      if (w.__fleetSessionDelay) await new Promise((r) => setTimeout(r, w.__fleetSessionDelay));
+      if (w.__fleetSessionError) throw new ServiceError(w.__fleetSessionError.code, w.__fleetSessionError.status);
+      const v = await load();
+      const s = sessionOf(w.__fleetSession ?? v.session ?? { account: "fixture-account", reauth_ms: v.now_ms, now_ms: v.now_ms, fresh_ms: 300_000 });
+      if (!s) throw new ServiceError("unavailable", 200);
+      return s;
+    },
     // (the fixtures take a post only to show what the page sent: window.__fleetPosted, on the loopback test page)
     async postEntry(bytes, expect) {
       const w = window as unknown as { __fleetPosted?: Uint8Array[]; __fleetPostedFor?: Expect[]; __fleetPostAnswer?: { status: number; body: unknown } };
       (w.__fleetPosted ??= []).push(bytes.slice());
       (w.__fleetPostedFor ??= []).push({ ...expect });
       // (the fixture service appends at the end of its chain: the entry number it answers is the chain's length)
-      const a = w.__fleetPostAnswer ?? { status: 200, body: { seq: Array.isArray((await load()).chain) ? (await load()).chain.length : 0 } };
+      count("post");
+      // (as the service does (#2831): the account and login the post names must be the posting session's, else 409)
+      const v = await load();
+      const now = sessionOf((window as unknown as { __fleetSession?: unknown }).__fleetSession ?? v.session ?? { account: "fixture-account", reauth_ms: v.now_ms, now_ms: v.now_ms, fresh_ms: 300_000 });
+      const moved = !now || now.account !== expect.account || now.reauthMs !== expect.reauthMs;
+      const a = w.__fleetPostAnswer ?? (moved ? { status: 409, body: { error: "session_changed" } } : { status: 200, body: { seq: Array.isArray(v.chain) ? v.chain.length : 0 } });
       if (a.status !== 200) throw refusal(a.status, new TextEncoder().encode(JSON.stringify(a.body)));
       return a.body as { seq: number };
     },

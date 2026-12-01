@@ -98,7 +98,7 @@ const T = {
   copy: "Copy",
   copied: "Copied",
   otherSession: "This entry was made for another login than this page's, so it can't be submitted here. Copy this page's line into the app and make the entry again.",
-  loginChanged: "Your login changed since this entry was checked (another account, or a newer login). Nothing was sent. Check it again.",
+  accountChanged: "You're signed in to another account now, so this page was read again for it. Paste the entry and check it again.",
   serviceLoginChanged: "The service refused the entry: your login changed since it was checked (another account, or a newer login). Your fleet didn't change. Check it again.",
   destination: "Goes to",
 } as const;
@@ -313,20 +313,28 @@ function sessionCard(aud: string, s: Session | null) {
   return el("div", { className: "card", id: "session" }, el("h2", { textContent: T.session }), note(T.account(s.account)), ...body);
 }
 /**
- * The session, read now, with the service's clock: its now_ms plus the time since this read was STARTED (so a late
- * answer never makes a login look more recent than it is). `clock()` is the service's time from then on.
+ * The session, read now, with the service's clock run on from its now_ms two ways, each erring on its own safe side:
+ * - `sess.nowMs` and `clock()` count from when this read was STARTED, so a late answer never makes a login look more
+ *   recent than it is (the login line is withdrawn early, never late);
+ * - `ageClock()` counts from when the answer ARRIVED, so a slow request never makes an entry look older than the
+ *   service will find it (the service's now_ms already includes any delay before it answered; the service judges
+ *   the entry's age itself at POST in any case).
+ * `err` is why the read failed (a ServiceError, e.g. rate), when it did.
  */
-async function readSession(): Promise<{ sess: Session | null; clock: () => number }> {
+async function readSession(): Promise<{ sess: Session | null; clock: () => number; ageClock: () => number; err?: unknown }> {
   const t0 = Date.now();
-  const sess = await src.session().catch(() => null);
-  if (!sess) return { sess: null, clock: () => src.now() };
-  const at = sess.nowMs;
-  return { sess: { ...sess, nowMs: at + (Date.now() - t0) }, clock: () => at + (Date.now() - t0) };
+  let sess: Session;
+  try { sess = await src.session(); } catch (err) { return { sess: null, clock: () => src.now(), ageClock: () => src.now(), err }; }
+  const t1 = Date.now(), at = sess.nowMs;
+  return { sess: { ...sess, nowMs: at + (t1 - t0) }, clock: () => at + (Date.now() - t0), ageClock: () => at + (Date.now() - t1) };
 }
+/** Said once by the next Submit view drawn (after the view was read again for another account). */
+let flash: string | null = null;
 
 async function submitView(l: Loaded, ticket: { n: number; key: string }) {
   const aud = await src.audience();
-  const { sess, clock: viewClock } = await readSession();
+  const { sess: viewSess, clock: viewClock } = await readSession();
+  const sess = viewSess;
   await testHold("session");
   // (drawn only if the person is still on this view)
   if (!fresh.current(ticket)) return;
@@ -343,11 +351,14 @@ async function submitView(l: Loaded, ticket: { n: number; key: string }) {
     const current = () => n === checkN && fresh.current(ticket);
     out.replaceChildren(); say(T.checking);
     // (the login read again for this Check: an entry signed for a newer login is checked against that login)
-    const { sess, clock } = await readSession();
+    const { sess, ageClock, err } = await readSession();
     await testHold("check");
     if (!current()) return;
+    if (!sess && err instanceof ServiceError && err.code !== "unauthenticated" && err.status !== 401) return say(serviceText(err), "warn");
+    // (another account than the one this view was read for: its fleet isn't this one, so the view is read again)
+    if (sess && sess.account !== viewSess?.account) { loaded = null; flash = T.accountChanged; return void route(); }
     let s: Submittable;
-    try { s = await checkEntry(readLine(text), aud, mineOf(l), clock()); } catch (e) { return current() ? say(whyText(e instanceof NotSubmittable ? e.code : codeOf(e)), "warn") : undefined; }
+    try { s = await checkEntry(readLine(text), aud, mineOf(l), ageClock()); } catch (e) { return current() ? say(whyText(e instanceof NotSubmittable ? e.code : codeOf(e)), "warn") : undefined; }
     if (!current()) return;
     // (an entry goes only to the account and login it was made for: anything else is refused here, and the service
     //  compares the same two with the session of the posting request itself)
@@ -362,17 +373,16 @@ async function submitView(l: Loaded, ticket: { n: number; key: string }) {
         //  is now)
         // (the chain only: hosts and grants aren't read again, so a Submit costs a few requests, not two per host)
         loaded = null;
-        const again = await checkEntry(s.bytes, aud, await loadChain().catch((e) => { throw codeOf(e) === "chain_fork" ? new NotSubmittable("chain_fork") : e; }), clock());
+        const again = await checkEntry(s.bytes, aud, await loadChain().catch((e) => { throw codeOf(e) === "chain_fork" ? new NotSubmittable("chain_fork") : e; }), ageClock());
         if (again.op !== s.op || (again.op === "lease-key" && s.op === "lease-key" && again.seq !== s.seq)) throw new NotSubmittable("changed");
-        // (the login read again at the click: the same account at the same re-authentication, or nothing is sent)
-        const now = await src.session().catch(() => null);
-        if (!now || now.account !== expect.account || now.reauthMs !== expect.reauthMs) throw new NotSubmittable("login_changed");
+        // (the login isn't read again here: the post names the account and login it was checked for, and the service
+        //  compares them with the posting request's own session, refusing with session_changed. One request fewer)
         const r = await src.postEntry(s.bytes, expect);
         loaded = null;
-        out.replaceChildren(); box.value = "";
+        out.replaceChildren(); box.value = ""; check.disabled = false;
         say(T.done(r.seq));
       } catch (e) {
-        say(e instanceof ServiceError ? (e.code === "stale_auth" ? T.why.stale_auth : e.code === "session_changed" ? T.serviceLoginChanged : serviceText(e)) : e instanceof NotSubmittable && e.code === "changed" ? T.changed : e instanceof NotSubmittable && e.code === "login_changed" ? T.loginChanged : whyText(codeOf(e)), "warn");
+        say(e instanceof ServiceError ? (e.code === "stale_auth" ? T.why.stale_auth : e.code === "session_changed" ? T.serviceLoginChanged : serviceText(e)) : e instanceof NotSubmittable && e.code === "changed" ? T.changed : whyText(codeOf(e)), "warn");
         send.disabled = check.disabled = false;
       }
     };
@@ -385,6 +395,7 @@ async function submitView(l: Loaded, ticket: { n: number; key: string }) {
     setTimeout(() => { if (fresh.current(ticket)) document.querySelector("#session")?.replaceWith(sessionCard(aud, { ...sess, nowMs: sess.reauthMs! + sess.freshMs })); }, Math.max(0, left));
   }
   draw(tabs("submit", l.kind === "ok" || l.kind === "fork"), sessionCard(aud, sess), el("div", { className: "card" }, el("h2", { textContent: T.submit }), note(T.submitHelp), box, el("div", {}, check)), out, msg);
+  if (flash) { say(flash, "warn"); flash = null; }
 }
 
 /** Tests only, on a loopback page: an answer held before it is drawn (`what` names it), so a test can move on meanwhile. */
