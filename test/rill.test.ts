@@ -80,9 +80,9 @@ test("§9: names reach only R's variables and Rill's builtins, never the host's"
       assert.equal(r.stderr, `Error: object '${name}' not found${R_NAMES.has(name) ? " (R has it: not implemented in Sagebrush yet)" : ""}\n`, name);
       assert.equal(r.status, 1);
     }
-    // (a builtin's name is no host object either: Rill refuses it as a value until closures, A1.3)
-    const r = rill("x <- print", dir);
-    assert.match(r.stderr, /^Error: Sagebrush's R doesn't support a function as a value yet\n$/);
+    // A stored builtin remains an R callable and has no host attributes.
+    const r = rill('x <- print; x(7); attr(x, "__class__")', dir);
+    assert.deepEqual([r.stdout, r.stderr, r.status], ["[1] 7\nNULL\n", "", 0]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -989,7 +989,7 @@ test("§8: Stop (SIGINT) ends a long evaluation and a long parse, and nothing af
   }
 });
 
-test("Stop reaches the Rill evaluator during a repeat loop", { timeout: 30000 }, async () => {
+test("Stop reaches a repeat loop inside a closure callback and bypasses an error handler", { timeout: 30000 }, async () => {
   const worker = new Worker(`
     const { parentPort, workerData } = require("node:worker_threads");
     const c = require(workerData.compile);
@@ -1009,7 +1009,7 @@ test("Stop reaches the Rill evaluator during a repeat loop", { timeout: 30000 },
     eval: true,
     workerData: {
       compile: join(__dirname, "..", "src", "compile.js"),
-      code: 'import _rill\n_rill.run(\'repeat { cat("entered"); repeat {} }\')\n',
+      code: 'import _rill\n_rill.run(\'tryCatch(lapply(1, function(x) { cat("entered"); repeat {} }), error = function(e) 1)\')\n',
     },
   });
   try {

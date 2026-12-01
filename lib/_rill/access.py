@@ -465,7 +465,7 @@ def is_vector(sess, call, args):
 # ---------------------------------------------------------------- options
 
 SIGNIF_OPTIONS = ("show.signif.stars", "show.coef.Pvalues", "useFancyQuotes")
-SETTABLE_OPTIONS = ("digits", "scipen", "OutDec") + SIGNIF_OPTIONS
+SETTABLE_OPTIONS = ("digits", "scipen", "OutDec", "expressions", "warnPartialMatchArgs") + SIGNIF_OPTIONS
 
 
 def options(sess, call, args):
@@ -479,6 +479,16 @@ def options(sess, call, args):
             raise NotSupported("options() with an unnamed argument")
         if name == "digits":
             sess.options["digits"] = _digits_option(v, call, sess)
+        elif name == "expressions":
+            from .base import _integer_scalar
+            n, warning = _integer_scalar(v)
+            if warning or n is None or not 25 <= n <= 500000:
+                raise RError("invalid 'expressions' parameter, allowed 25...500000", call)
+            sess.options[name] = n
+        elif name == "warnPartialMatchArgs":
+            if not isinstance(v, RVector) or v.type != "logical" or len(v) != 1 or v.data[0] is None:
+                raise NotSupported("options(warnPartialMatchArgs =) other than one logical value")
+            sess.options[name] = v.data[0]
         elif name == "scipen":
             if not (isinstance(v, RVector) and len(v.data) == 1 and v.type in ("logical", "integer", "double")
                     and v.data[0] is not None and v.data[0] == v.data[0]):

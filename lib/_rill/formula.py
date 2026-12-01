@@ -26,7 +26,7 @@ came before, otherwise 2 (`y ~ a + a:b` codes a:b's a 2, its b 1).
 
 from . import fmt, mem
 from .eval import NotSupported, RError
-from .values import GLOBAL_ENV, MISSING, NULL, Formals, Lang, REnv, RList, RVector, Sym, sym
+from .values import GLOBAL_ENV, MISSING, NULL, Formals, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, sym
 
 FORMULA_OPS = frozenset(("+", "-", ":", "*", "/", "%in%", "^", "("))
 # a variable's deparse while it is built: its pieces (each a string and a list slot, about three a part) and their
@@ -99,6 +99,8 @@ def class_of(v):
         return ["name"]
     if isinstance(v, REnv):
         return ["environment"]
+    if isinstance(v, (RClosure, RBuiltin)):
+        return ["function"]
     if isinstance(v, RList):
         return ["list"]
     if isinstance(v, RVector):
@@ -188,7 +190,7 @@ def attr(sess, call, args):
     if len(which.data) != 1:
         raise RError("exactly one attribute 'which' must be given", call)
     w = which.data[0]
-    if isinstance(x, (Sym, REnv)) or x is NULL or w is None:
+    if isinstance(x, (Sym, REnv, RClosure, RBuiltin)) or x is NULL or w is None:
         return NULL
     if not isinstance(x, (RVector, RList, Lang)):
         raise NotSupported("attr() of this kind of value")
@@ -207,10 +209,12 @@ def attr(sess, call, args):
 
 
 def environment(sess, call, args):
-    """environment(): the global environment; a formula's own; NULL for a vector."""
+    """The current environment, a closure's or formula's own, or NULL for a vector."""
     fun = args[0][1] if args else NULL
     if fun is NULL:
-        return GLOBAL_ENV
+        return GLOBAL_ENV if sess.frame is None else REnv(sess.frame)
+    if isinstance(fun, RClosure):
+        return GLOBAL_ENV if fun.enclosing is None else REnv(fun.enclosing)
     if isinstance(fun, Lang) and fun.attrs is not None:
         return fun.attrs.get(".Environment", NULL)
     if isinstance(fun, RVector):

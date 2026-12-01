@@ -13,7 +13,7 @@ import math
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, RList, RVector, Sym
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym
 
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
 
@@ -36,7 +36,7 @@ def list_(sess, call, args):
     with mem.reserve(n, "list", *([(n, "character")] if named else [])):
         data = [v for _, v in args]
         for v in data:
-            if not (v is NULL or isinstance(v, (RVector, RList))):
+            if not (v is NULL or isinstance(v, (RVector, RList, RClosure, RBuiltin, Lang, Sym))):
                 raise NotSupported("a list of this kind of value")
         if not named:
             return RList(data)

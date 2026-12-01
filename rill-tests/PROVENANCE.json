@@ -484,6 +484,20 @@
    "cases": 83,
    "out_sha256": "be6796e7aaee579fbf8e957fb81cf2ce02c1775596497516360a85b9d6b1a9b9",
    "r_sha256": "ab585238763ce8d16e8cb259d56288330b08a99e4165491ac5a82a0c1043b69e"
+  },
+  "rill-tests/closures/test_1.R": {
+   "cases": 167,
+   "out_sha256": "cb1376f64f362f1b0d494d6b84eefe8eac187008726f5aff7a24728fc44fe441",
+   "r_sha256": "771441c2d63fb7e547805ba602c2e495704b9cb1c2cd598332efdb1600da7fe3",
+   "recording_runtime": {
+    "R_package": "r-base-4.5.3-hd9d65d3_6",
+    "glibc": "2.43",
+    "glibc_package": "2.43-2ubuntu2.4",
+    "icu": "78.3",
+    "image": "ubuntu@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db",
+    "locale_name": "C.UTF-8",
+    "locale_data_sha256": "a877b0e46c611daa5b1e0a882db55ba7efc6eb0a4c161b6a2f8d86e00f03b036"
+   }
   }
  },
  "format": "rill-provenance",

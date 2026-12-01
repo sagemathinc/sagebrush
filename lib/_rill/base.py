@@ -20,6 +20,7 @@ from .access import (SETTABLE_OPTIONS, as_character, as_complex, as_double, as_i
                      is_integer, is_logical, is_na, is_nan, is_null, is_numeric, is_vector, length_, logical_,
                      names_, options, refuse_raw)
 from .args import DOTS, Closure, Primitive
+from .apply import Filter, Map, Reduce, apply, do_call, lapply, mapply, sapply, sqrt, vapply
 from .assign import names_assign, subassign, subassign2
 from .strings import (LETTERS, MONTH_ABB, MONTH_NAME, endsWith, formatC, format_, letters, nchar, paste, paste0,
                       sprintf, startsWith, substr, substring, tolower, toupper, trimws)
@@ -27,8 +28,8 @@ from .seqrep import rep, rep_len, rev, seq, seq_along, seq_len
 from .summary import max_, mean, min_, prod, sum_
 from .vecops import (all_, any_, cummax, cummin, cumprod, cumsum, diff, duplicated, in_, match, order, range_, sort,
                      unique, which, which_max, which_min)
-from .eval import NotSupported, RError
-from .values import NULL, Lang, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, sym
+from .eval import NotSupported, RError, condition_message, stop
+from .values import NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, lgl, sym
 
 INT_MAX = 2147483647
 COLON_FUZZ = 2.0 ** -23  # `:`'s length allowance, single precision's epsilon (R 4.5.3, rill-tests/core/test_3.R)
@@ -774,8 +775,17 @@ def print_value(sess, v, digits=None):
         print_formula(sess, v)
         return
     if isinstance(v, REnv):
+        if v.frame is not None:
+            raise NotSupported("printing a local environment")
         sess.write_out("<environment: R_GlobalEnv>\n")
         return
+    if isinstance(v, RClosure):
+        if v.enclosing is not None:
+            raise NotSupported("printing a closure with a local enclosing environment")
+        fmt.print_value(v, sess.write_out)
+        return
+    if isinstance(v, RBuiltin):
+        raise NotSupported("printing an installed function")
     if is_language(v):
         sess.write_out(fmt.deparse(v) + "\n")
         return
@@ -850,6 +860,8 @@ def _print_list(sess, v, opts):
             tag_chars = max(tag_chars, t)
             if isinstance(e, RList):
                 stack.append((e, t))
+            elif isinstance(e, RClosure) and e.enclosing is None:
+                pass
             elif e is not NULL and not (isinstance(e, RVector) and (not e.attrs or set(e.attrs) == {"names"})):
                 raise NotSupported("printing a list holding this value")
             elif e is not NULL:
@@ -1494,6 +1506,8 @@ def typeof_(sess, call, args):
         return RVector("character", ["NULL"])
     if isinstance(x, RVector):
         return RVector("character", [x.type])
+    if isinstance(x, (RClosure, RList)):
+        return RVector("character", [x.type])
     if isinstance(x, Lang):
         return RVector("character", ["language"])
     if isinstance(x, Sym):
@@ -1504,6 +1518,37 @@ def typeof_(sess, call, args):
 
 
 BUILTINS["typeof"] = typeof_
+
+
+def is_function(sess, call, args):
+    return lgl([isinstance(args[0][1], (RClosure, RBuiltin))])
+
+
+FORMALS["is.function"] = Primitive("x")
+BUILTINS["is.function"] = is_function
+FORMALS["sqrt"] = Primitive("x")
+BUILTINS["sqrt"] = sqrt
+FORMALS["apply"] = Closure("X", "MARGIN", "FUN", DOTS, "simplify", required=("X", "MARGIN", "FUN"))
+FORMALS["lapply"] = Closure("X", "FUN", DOTS, required=("X", "FUN"))
+FORMALS["sapply"] = Closure("X", "FUN", DOTS, "simplify", "USE.NAMES", required=("X", "FUN"))
+FORMALS["vapply"] = Closure("X", "FUN", "FUN.VALUE", DOTS, "USE.NAMES", required=("X", "FUN", "FUN.VALUE"))
+FORMALS["mapply"] = Closure("FUN", DOTS, "MoreArgs", "SIMPLIFY", "USE.NAMES", required=("FUN",))
+FORMALS["Map"] = Closure("f", DOTS, required=("f",))
+FORMALS["Reduce"] = Closure("f", "x", "init", "right", "accumulate", required=("f", "x"))
+FORMALS["Filter"] = Closure("f", "x", required=("f", "x"))
+FORMALS["do.call"] = Closure("what", "args", "quote", "envir", required=("what", "args"))
+BUILTINS["apply"] = apply
+BUILTINS["lapply"] = lapply
+BUILTINS["sapply"] = sapply
+BUILTINS["vapply"] = vapply
+BUILTINS["mapply"] = mapply
+BUILTINS["Map"] = Map
+BUILTINS["Reduce"] = Reduce
+BUILTINS["Filter"] = Filter
+BUILTINS["do.call"] = do_call
+FORMALS["conditionMessage"] = Closure("c", required=("c",))
+BUILTINS["conditionMessage"] = condition_message
+BUILTINS["stop"] = stop
 # formulas (formula.py; `~` itself is the evaluator's)
 BUILTINS["class"] = class__
 BUILTINS["inherits"] = inherits_
