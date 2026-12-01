@@ -70,6 +70,14 @@
 !! MemoryError: Ridge's Gram matrix needs 121 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer
 == ridge-gram-dual-11x11
 !! MemoryError: Ridge's Gram matrix needs 121 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer
+== ridge-gram-10x10-products
+('no exception', (10,), ['@', '@'])
+== ridge-gram-11x11-refused-before
+('MemoryError', "Ridge's Gram matrix needs 121 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer", [])
+== ridge-gram-dual-10x10-products
+('no exception', (11,), ['@', '@'])
+== ridge-gram-dual-11x11-refused-before
+('MemoryError', "Ridge's Gram matrix needs 121 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer", [])
 == linear-predict-50x2
 (50, 2)
 == linear-predict-51x2
