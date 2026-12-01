@@ -1,0 +1,350 @@
+"""Linear models (design/rill.md A3): lm(), its print and summary, as R 4.5.3 prints them for the models its
+corpus fits (rill-tests/stats/); imported at the first call (rill-more).
+
+The fit is lib/_rill/qr.py's Householder QR with R's limited pivoting (rank, pivot and the NA coefficients of
+aliased columns as R reports them).  The design matrix is built here for the models whose terms are numeric
+variables (main effects, an intercept or not); factors, interactions and transformed terms wait for
+model.frame and model.matrix, and are refused.  Rows with a missing value in any variable are dropped, as R's
+default na.action (na.omit) drops them.
+
+An lm object is a list as R's: coefficients, residuals, effects, rank, fitted.values, assign, qr (a "qr" list:
+the decomposition, qraux, pivot, tol, rank), df.residual, call and terms, class "lm".
+"""
+
+import math
+
+from . import fmt, mem
+from .eval import NotSupported, RError
+from .qr import coef, decompose, fitted, qty
+from .values import MISSING, NULL, Lang, RList, RVector, Sym, sym
+
+LM_FORMALS = ("formula", "data", "subset", "weights", "na.action", "method", "model", "x", "y", "qr", "singular.ok",
+              "contrasts", "offset")
+
+
+def _chr(*s):
+    return RVector("character", list(s))
+
+
+def _is_factor(v):
+    cls = v.attrs.get("class") if isinstance(v, RVector) and v.attrs else None
+    return cls is not None and "factor" in cls.data
+
+
+def _class_of(v):
+    cls = v.attrs.get("class") if v.attrs else None
+    return cls.data if cls is not None else ()
+
+
+def _named_list(pairs, cls=None):
+    attrs = {"names": RVector("character", [k for k, _ in pairs])}
+    if cls is not None:
+        attrs["class"] = RVector("character", list(cls))
+    return RList([v for _, v in pairs], attrs)
+
+
+def _get(lst, name):
+    names = lst.attrs["names"].data
+    return lst.data[names.index(name)] if name in names else NULL
+
+
+# ---------------------------------------------------------------- the model frame (numeric main effects)
+
+def _variable(sess, expr, data):
+    """A model variable's values: a column of data, else the session's binding of that name."""
+    if not isinstance(expr, Sym):
+        raise NotSupported("lm() with a transformed term (model.frame comes later)")
+    if data is not None:
+        names = data.attrs["names"].data
+        if expr.name in names:
+            return data.data[names.index(expr.name)]
+    return sess.evaluate(expr)
+
+
+def _design(sess, terms, data, call):
+    """(y, the columns of X, their names, assign, the row names) after dropping incomplete rows."""
+    attrs = terms.attrs
+    if attrs["response"].data[0] != 1:
+        raise NotSupported("lm() without a response")
+    if any(o != 1 for o in attrs["order"].data):
+        raise NotSupported("lm() with interaction terms (model.matrix comes later)")
+    exprs = [e for _, e in attrs["variables"].args]
+    values = [_variable(sess, e, data) for e in exprs]
+    n = None
+    for e, v in zip(exprs, values):
+        if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double") or _is_factor(v):
+            raise NotSupported("lm() with a variable that isn't numeric (factors come with model.matrix)")
+        if n is None:
+            n = len(v.data)
+        elif len(v.data) != n:
+            raise RError("variable lengths differ (found for '%s')" % fmt.deparse(e), call)
+    if data is not None:
+        rn = data.attrs["row.names"]
+        rows = [str(r) for r in rn.data]
+    else:
+        rows = [str(i + 1) for i in range(n)]
+    keep = [i for i in range(n) if all(v.data[i] is not None and v.data[i] == v.data[i] for v in values)]
+    cols = [[float(v.data[i]) for i in keep] for v in values]
+    labels = attrs["term.labels"].data
+    names = [fmt.deparse(e) for e in exprs]
+    X, xnames, assign = [], [], []
+    if attrs["intercept"].data[0]:
+        X.append([1.0] * len(keep))
+        xnames.append("(Intercept)")
+        assign.append(0)
+    for k, label in enumerate(labels):
+        X.append(cols[names.index(label)])
+        xnames.append(label)
+        assign.append(k + 1)
+    dropped = [i for i in range(n) if i not in set(keep)]
+    frame = [(names[j], RVector(values[j].type, [values[j].data[i] for i in keep])) for j in range(len(values))]
+    return cols[0], X, xnames, assign, [rows[i] for i in keep], [(i + 1, rows[i]) for i in dropped], frame
+
+
+def _model_frame(frame, rows):
+    """The model frame: a data frame of the variables over the rows used (its terms attribute isn't kept yet)."""
+    from .frames import make_df
+    auto = all(r == str(k + 1) for k, r in enumerate(rows))
+    rn = RVector("integer", list(range(1, len(rows) + 1))) if auto else RVector("character", rows)
+    return make_df([v for _, v in frame], [nm for nm, _ in frame], rn)
+
+
+# ---------------------------------------------------------------- lm()
+
+def lm(sess, call, args):
+    formula = data = None
+    for name, v in args:
+        if name == "formula":
+            formula = v
+        elif name == "data":
+            data = v
+        else:
+            raise NotSupported("lm(%s =)" % name if name else "lm() with more arguments")
+    from .formula import is_formula, terms_formula
+    if not is_formula(formula):
+        raise NotSupported("lm() of something other than a formula")
+    if data is not None and not (isinstance(data, RList) and "data.frame" in _class_of(data)):
+        raise NotSupported("lm(data =) other than a data frame")
+    terms = terms_formula(formula, False, call)
+    y, X, xnames, assign, rows, dropped, frame = _design(sess, terms, data, call)
+    n, p = len(y), len(X)
+    with mem.reserve(0, "double", (3 * n * (p + 2), "double")):
+        if n == 0:
+            raise RError("0 (non-NA) cases", Lang(sym("lm.fit"), [(None, sym("x")), (None, sym("y"))]))
+        q = decompose(X, n)
+        eff = qty(q, y)
+        b = coef(q, eff)
+        fit = fitted(q, eff)
+    # (coefficients back in the columns' order; an aliased column's is NA)
+    coefs = [None] * p
+    for pos, col in enumerate(q.pivot):
+        coefs[col - 1] = b[pos]
+    resid = [a - c for a, c in zip(y, fit)]
+    rn = RVector("character", rows)
+    effnames = [xnames[c - 1] for c in q.pivot[:q.rank]] + [""] * (n - q.rank)
+    qr_list = _named_list([
+        ("qr", RVector("double", [e for c in q.cols for e in c],
+                       {"dim": RVector("integer", [n, p]),
+                        "dimnames": RList([rn, RVector("character", [xnames[c - 1] for c in q.pivot])])})),
+        ("qraux", RVector("double", q.qraux)), ("pivot", RVector("integer", q.pivot)),
+        ("tol", RVector("double", [1e-7])), ("rank", RVector("integer", [q.rank]))], ("qr",))
+    matched = Lang(sym("lm"), [(LM_FORMALS[[f for f in LM_FORMALS].index(name)] if name else None, e)
+                               for (name, _), (_, e) in zip(args, call.args)])
+    return _named_list([
+        ("coefficients", RVector("double", coefs, {"names": RVector("character", xnames)})),
+        ("residuals", RVector("double", resid, {"names": rn})),
+        ("effects", RVector("double", eff, {"names": RVector("character", effnames)})),
+        ("rank", RVector("integer", [q.rank])),
+        ("fitted.values", RVector("double", fit, {"names": rn})),
+        ("assign", RVector("integer", assign)),
+        ("qr", qr_list),
+        ("df.residual", RVector("integer", [n - q.rank]))] + ([
+        # (the rows na.omit dropped, as R's lm keeps them)
+        ("na.action", RVector("integer", [i for i, _ in dropped], {"names": RVector("character", [r for _, r in dropped]),
+                                                                   "class": _chr("omit")}))] if dropped else []) + [
+        ("xlevels", RList([], {"names": RVector("character", [])})),
+        ("call", matched),
+        ("terms", terms),
+        ("model", _model_frame(frame, rows))], ("lm",))
+
+
+# ---------------------------------------------------------------- printing
+
+def _print_gap2(strs, names, write, width):
+    """A named vector printed with print.gap = 2: every column the widest name or value, right-justified, each
+    followed by two spaces."""
+    w = max([fmt.width(s) for s in strs] + [fmt.width(s) for s in names] + [0])
+    per = max(1, width // (w + 2))
+    for i in range(0, len(strs), per):
+        write("".join(" " * (w - fmt.width(s)) + s + "  " for s in names[i:i + per]) + "\n")
+        write("".join(" " * (w - fmt.width(s)) + s + "  " for s in strs[i:i + per]) + "\n")
+
+
+def print_lm(sess, v):
+    """print.lm: the call, then the coefficients formatted to max(3, digits - 3) digits, print.gap = 2."""
+    write = sess.write_out
+    coefs = _get(v, "coefficients")
+    d = max(3, sess.options["digits"] - 3)
+    with mem.reserve(0, "character", (2 * len(coefs.data), "character")):
+        write("\nCall:\n" + fmt.deparse(_get(v, "call")) + "\n\n")
+        if not coefs.data:
+            write("No coefficients\n")
+        else:
+            write("Coefficients:\n")
+            _print_gap2(fmt.format_real(coefs.data, d, sess.options["scipen"]), coefs.attrs["names"].data, write,
+                        sess.options["width"])
+        write("\n")
+
+
+# ---------------------------------------------------------------- summary.lm
+
+def _tail(sess, name, x, *df):
+    """The upper tail of the t (2-sided |t|) or F distribution, from dist.py."""
+    from . import dist
+    f = dist.ENTRIES[{"t": "pt", "F": "pf"}[name]]
+    q = RVector("double", [abs(x) if name == "t" else x])
+    args = [("q", q)] + [(k, RVector("double", [float(d)])) for k, d in zip(("df",) if name == "t" else ("df1", "df2"), df)]
+    args.append(("lower.tail", RVector("logical", [False])))
+    v = f(sess, Lang(sym("p" + name.lower()), []), args).data[0]
+    return 2 * v if name == "t" else v
+
+
+def summary_lm(sess, obj):
+    """summary.lm: the residuals, the coefficient table, sigma, R-squared and the F statistic, as a list of class
+    "summary.lm"."""
+    qrl = _get(obj, "qr")
+    n, p = (_get(qrl, "qr").attrs["dim"].data)
+    rank = _get(obj, "rank").data[0]
+    pivot = _get(qrl, "pivot").data
+    qd = _get(qrl, "qr").data
+    R = lambda i, j: qd[j * n + i]
+    coefs = _get(obj, "coefficients")
+    names = coefs.attrs["names"].data
+    resid = _get(obj, "residuals")
+    fit = _get(obj, "fitted.values")
+    terms = _get(obj, "terms")
+    intercept = terms.attrs["intercept"].data[0]
+    rdf = n - rank
+    with mem.reserve(0, "double", (rank * rank + 6 * p + 2 * n, "double")):
+        rss = 0.0
+        for e in resid.data:
+            rss += e * e
+        resvar = rss / rdf if rdf else math.nan
+        # ((R'R)^-1 from R's inverse, in the pivoted order)
+        Rinv = [[0.0] * rank for _ in range(rank)]
+        for j in range(rank):
+            Rinv[j][j] = 1.0 / R(j, j)
+            for i in range(j - 1, -1, -1):
+                s = 0.0
+                for k in range(i + 1, j + 1):
+                    s += R(i, k) * Rinv[k][j]
+                Rinv[i][j] = -s / R(i, i)
+        cov = [[sum(Rinv[i][k] * Rinv[j][k] for k in range(max(i, j), rank)) for j in range(rank)] for i in range(rank)]
+        rows, est, se, tv, pv = [], [], [], [], []
+        for pos in range(rank):
+            col = pivot[pos] - 1
+            b = coefs.data[col]
+            s = math.sqrt(cov[pos][pos] * resvar) if rdf else math.nan
+            t = b / s if s == s and s != 0 else math.nan
+            rows.append(names[col]); est.append(b); se.append(s); tv.append(t)
+            pv.append(_tail(sess, "t", t, rdf) if rdf and t == t else math.nan)
+        f = fit.data
+        if intercept:
+            m = sum(f) / len(f)
+            mss = sum((v - m) ** 2 for v in f)
+        else:
+            mss = sum(v * v for v in f)
+        r2 = mss / (mss + rss)
+        df_int = 1 if intercept else 0
+        adj = 1 - (1 - r2) * ((n - df_int) / rdf) if rdf else math.nan
+        numdf = rank - df_int
+        fstat = (mss / numdf) / resvar if numdf and rdf else None
+    k = len(rows)
+    table = RVector("double", est + se + tv + pv, {
+        "dim": RVector("integer", [k, 4]),
+        "dimnames": RList([RVector("character", rows),
+                           RVector("character", ["Estimate", "Std. Error", "t value", "Pr(>|t|)"])])})
+    aliased = RVector("logical", [c is None for c in coefs.data], {"names": RVector("character", names)})
+    pairs = [("call", _get(obj, "call")), ("terms", terms), ("residuals", resid), ("coefficients", table),
+             ("aliased", aliased), ("sigma", RVector("double", [math.sqrt(resvar)])),
+             ("df", RVector("integer", [rank, rdf, p])),
+             ("r.squared", RVector("double", [r2])), ("adj.r.squared", RVector("double", [adj]))]
+    if fstat is not None:
+        pairs.append(("fstatistic", RVector("double", [fstat, float(numdf), float(rdf)],
+                                            {"names": RVector("character", ["value", "numdf", "dendf"])})))
+        pairs.append(("p.fstat", RVector("double", [_tail(sess, "F", fstat, numdf, rdf)])))
+    pairs.append(("cov.unscaled", RVector("double", [cov[i][j] for j in range(rank) for i in range(rank)],
+                                          {"dim": RVector("integer", [rank, rank])})))
+    na = _get(obj, "na.action")
+    if na is not NULL:
+        pairs.append(("na.action", na))
+    return _named_list(pairs, ("summary.lm",))
+
+
+def _formatC(x, d):
+    """formatC(x, digits = d): "%.{d}g", right-justified to at least d + 1 characters (R 4.5.3: " 1110")."""
+    return ("%.*g" % (d, x)).rjust(d + 1)
+
+
+def print_summary_lm(sess, v):
+    """print.summary.lm, digits = max(3, digits - 3), with the stars."""
+    from . import coefmat
+    from .stats import _quantiles, signif_digits, zapsmall
+    write = sess.write_out
+    d = max(3, sess.options["digits"] - 3)
+    scipen = sess.options["scipen"]
+    opts = fmt.Options(d, scipen, sess.options["width"])
+    write("\nCall:\n" + fmt.deparse(_get(v, "call")) + "\n\n")
+    resid = _get(v, "residuals")
+    rank, rdf, p = _get(v, "df").data
+    write("Residuals:\n")
+    if rdf > 5:
+        q = _quantiles(sess, list(resid.data), [0.0, 0.25, 0.5, 0.75, 1.0], False, 7, None)
+        q = zapsmall(q, d + 1)
+        fmt._print_named(fmt.format_real(q, d, scipen), ["Min", "1Q", "Median", "3Q", "Max"], write, opts)
+    elif rdf > 0:
+        fmt._print_named(fmt.format_real(resid.data, d, scipen), resid.attrs["names"].data, write, opts)
+    else:
+        write("ALL %d residuals are 0: no residual degrees of freedom!\n" % p)
+    aliased = _get(v, "aliased").data
+    nsing = sum(1 for a in aliased if a)
+    table = _get(v, "coefficients")
+    if nsing:
+        write("\nCoefficients: (%d not defined because of singularities)\n" % nsing)
+        # (the full table, an aliased coefficient's row NA, in the coefficients' order)
+        k = table.attrs["dim"].data[0]
+        rows = table.attrs["dimnames"].data[0].data
+        allnames = _get(v, "aliased").attrs["names"].data
+        cols = [table.data[j * k:(j + 1) * k] for j in range(4)]
+        full = [[None] * len(allnames) for _ in range(4)]
+        for i, nm in enumerate(allnames):
+            if nm in rows:
+                r = rows.index(nm)
+                for j in range(4):
+                    full[j][i] = cols[j][r]
+        table = RVector("double", [e for c in full for e in c], {
+            "dim": RVector("integer", [len(allnames), 4]),
+            "dimnames": RList([RVector("character", allnames), table.attrs["dimnames"].data[1]])})
+    else:
+        write("\nCoefficients:\n")
+    coefmat.print_coefmat(sess, Lang(sym("printCoefmat"), []), [
+        ("x", table), ("digits", RVector("double", [float(d)])), ("signif.stars", RVector("logical", [True])),
+        ("na.print", RVector("character", ["NA"]))])
+    sigma = _get(v, "sigma").data[0]
+    write("\nResidual standard error: %s on %d degrees of freedom\n"
+          % (fmt.format_real([signif_digits(sigma, d)], 7, scipen)[0], rdf))
+    na = _get(v, "na.action")
+    deleted = 0 if na is NULL else len(na.data)
+    if deleted:
+        write("  (%d observation%s deleted due to missingness)\n" % (deleted, "" if deleted == 1 else "s"))
+    fs = _get(v, "fstatistic")
+    if fs is not NULL:
+        r2, adj = _get(v, "r.squared").data[0], _get(v, "adj.r.squared").data[0]
+        pf = _get(v, "p.fstat").data[0]
+        write("Multiple R-squared:  %s,\tAdjusted R-squared:  %s \nF-statistic: %s on %d and %d DF,  p-value: %s\n"
+              % (_formatC(r2, d), _formatC(adj, d), _formatC(fs.data[0], d), fs.data[1], fs.data[2],
+                 coefmat._p_strings([pf], d, coefmat.DOUBLE_EPS, "", scipen, ".")[0].strip()))
+    write("\n")
+
+
+ENTRIES = {"lm": lm}

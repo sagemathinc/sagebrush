@@ -550,6 +550,8 @@ cases = {
   # (cor and cov: the result and both vectors' copies as floats)
   "cor(x, z)": 64 + 100 * 64,
   "cov(x, z)": 64 + 100 * 64,
+  # (lm: the design, response and fit as floats, three copies of each of the n x (p + 2) values)
+  "lm(z ~ x)": 3 * 50 * 4 * 64,
   "dpois(x, y)": (50 + 50 + 50) * 64,
   # (Re and Im: the doubles they return)
   "Im(x)": 50 * 64,

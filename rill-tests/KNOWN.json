@@ -411,6 +411,11 @@
    "reason": "strings holding invalid UTF-8 (unpaired surrogates) and several warnings in one statement (A1.4)",
    "sha256": "3ab3d5dbb32be7dd4c4367694e3966b10ba569aebbdd66fcbf484e39c4b406b5"
   },
+  "rill-tests/stats/test_5.R#lm-factor-refused": {
+   "class": "not-implemented",
+   "reason": "lm() of a factor variable, whose dummy columns come with model.frame and model.matrix (A3)",
+   "sha256": "81c1e9385570b40959bdd52bdcfa4c75eceb2c0fbed3899be521a8e70a23b919"
+  },
   "rill-tests/str/test_1.R#str-10": {
    "class": "not-implemented",
    "reason": "strsplit isn't implemented yet (A3: strings, the next strings PR)",
