@@ -648,7 +648,7 @@ def sort(sess, call, args):
         return _keep_factor(out, x, out.attrs["names"] if out.attrs else None, ("levels", "class"))
 
 
-def _match_arg(v, choices, formal, fn):
+def _match_arg(sess, v, choices, formal, fn):
     """An argument checked as R's match.arg checks it against its default's choices (errors under Calls:
     fn -> match.arg): none, NULL or the whole choices vector is the first; else one string, a prefix of one."""
     from .values import Lang, sym
@@ -661,7 +661,7 @@ def _match_arg(v, choices, formal, fn):
 
     def fail(message):
         e = RError(message, where)
-        e.frames = (fn, "match.arg")
+        e.frames = [fn, "match.arg"]
         return e
     if not (isinstance(v, RVector) and v.type == "character"):
         raise fail("'arg' must be NULL or a character vector")
@@ -670,13 +670,15 @@ def _match_arg(v, choices, formal, fn):
     s = v.data[0]
     hits = [c for c in choices if c == s] or ([c for c in choices if c.startswith(s)] if s else [])
     if len(hits) != 1:
-        raise fail("'arg' should be one of " + ", ".join("\u201c%s\u201d" % c for c in choices))
+        # (with options(useFancyQuotes = FALSE), straight quotes: R 4.5.3)
+        left, right = ("\u201c", "\u201d") if sess.options["useFancyQuotes"] else ('"', '"')
+        raise fail("'arg' should be one of " + ", ".join(left + c + right for c in choices))
     return hits[0]
 
 
-def _order_method(v, call):
+def _order_method(sess, v, call):
     """order's method, checked as R's match.arg checks it (errors under Calls: order -> match.arg)."""
-    return _match_arg(v, ("auto", "shell", "radix"), "method", "order")
+    return _match_arg(sess, v, ("auto", "shell", "radix"), "method", "order")
 
 
 def order(sess, call, args):
@@ -689,7 +691,7 @@ def order(sess, call, args):
         na_where = {True: "last", False: "first", None: "drop"}[na_last.data[0]]
     else:
         raise NotSupported("order(na.last =) of this kind")
-    method = _order_method(_arg(args, "method"), call)
+    method = _order_method(sess, _arg(args, "method"), call)
     if method == "radix" and any(isinstance(v, RVector) and v.type == "character" for v in keys):
         # (R's radix method sorts strings in the C locale's order)
         raise NotSupported("order(method = \"radix\") of strings")
@@ -780,7 +782,7 @@ def rank(sess, call, args):
     x = _arg(args, "x")
     na_last = _arg(args, "na.last")
     _rank_na_last_length(na_last, call)
-    method = _match_arg(_arg(args, "ties.method"), _TIES, "ties.method", "rank")
+    method = _match_arg(sess, _arg(args, "ties.method"), _TIES, "ties.method", "rank")
     rtype = "double" if method == "average" else "integer"
     if x is NULL:
         if method == "random":

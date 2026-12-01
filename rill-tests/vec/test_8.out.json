@@ -256,12 +256,24 @@
    "id": "rank-random",
    "status": 0,
    "stderr": "",
-   "stdout": "[1] 2 1 3\n"
+   "stdout": "[1] 3 1 2\n"
   },
   {
    "id": "rank-list",
    "status": 1,
    "stderr": "Error in rank(list(1, 2, NA), na.last = FALSE, ties.method = \"max\") : \n  unimplemented type 'list' in 'greater'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rank-error-method-plain-quotes",
+   "status": 1,
+   "stderr": "Error in match.arg(ties.method) : \n  'arg' should be one of \"average\", \"first\", \"last\", \"random\", \"max\", \"min\"\nCalls: rank -> match.arg\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "order-error-method-plain-quotes",
+   "status": 1,
+   "stderr": "Error in match.arg(method) : \n  'arg' should be one of \"auto\", \"shell\", \"radix\"\nCalls: order -> match.arg\nExecution halted\n",
    "stdout": ""
   }
  ],

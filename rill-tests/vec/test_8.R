@@ -88,3 +88,7 @@ rank(c(2, NA, 1), na.last = list(TRUE))
 rank(c(2, 1, 2), ties.method = "random")
 #-- rank-list
 rank(list(1, 2, NA), na.last = FALSE, ties.method = "max")
+#-- rank-error-method-plain-quotes
+options(useFancyQuotes = FALSE); rank(1:3, ties.method = "bogus")
+#-- order-error-method-plain-quotes
+options(useFancyQuotes = FALSE); order(3:1, method = "bogus")
