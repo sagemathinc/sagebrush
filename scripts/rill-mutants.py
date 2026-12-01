@@ -194,6 +194,8 @@ def replay(directory, rows, timeout, expected=None):
     )
     if proc.returncode:
         raise RuntimeError(f"CLI exit {proc.returncode}: {proc.stderr.strip()[:400]}")
+    if proc.stderr:
+        return {"error": f"unexpected CLI stderr: {proc.stderr[:400]}"}
     try:
         return json.loads(proc.stdout)
     except json.JSONDecodeError as exc:
