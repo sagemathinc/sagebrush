@@ -219,3 +219,16 @@ wcase2("log data, ticks set, linear scale", lambda ax: (ax.semilogx([1, 2], [1, 
 wcase2("no data, ticks set, log scale", lambda ax: (ax.set_xticks([1, 10]), ax.set_xscale("log"), g(ax.get_xlim()))[2])
 wcase2("data, ticks set, log scale", lambda ax: (ax.plot([1, 10], [1, 10]), ax.set_xticks([0.2, 20]), ax.set_xscale("log"), g(ax.get_xlim()))[3])
 wcase2("linear data, ticks set, linear scale", lambda ax: (ax.plot([1, 2], [1, 2]), ax.set_xticks([0.1, 10]), ax.set_xscale("linear"), g(ax.get_xlim()))[3])
+# a cleared shared axis switched to log (the scale's default view); a NaN bar is no data; fixed ticks on a shared
+# sibling count; the fixed ticks the first scale change dropped
+def cleared_shared_log(a, b):
+    a.clear()
+    a.set_xscale("log")
+    return g(a.get_xlim()), g(b.get_xlim())
+wcase2("cleared shared axis, log scale", cleared_shared_log, 2, sharex=True)
+wcase2("NaN bar, ticks set, log scale", lambda ax: (ax.bar([float("nan")], [2]), ax.set_xticks([1, 10]), ax.set_xscale("log"), g(ax.get_xlim()))[3])
+def sibling_ticks(a, b):
+    a.set_xscale("log"); a.plot([1, 10], [1, 10]); a.set_xlim(2, 4, auto=True); a.set_xticks([]); b.set_xscale("linear")
+    return g(a.get_xlim()), g(b.get_xlim())
+wcase2("ticks hidden on one shared Axes, the other linear", sibling_ticks, 2, sharex=True)
+wcase2("ticks, log, axvline, linear", lambda ax: (ax.set_xticks([1]), ax.set_xscale("log"), ax.axvline(2), ax.set_xscale("linear"), g(ax.get_xlim()))[4])

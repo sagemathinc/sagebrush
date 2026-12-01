@@ -277,21 +277,34 @@ def _unwarn(ax, axes):
 
 
 def _rescale_views(ax, a, old):
-    """a scale set on ax's a axis: another one than it had autoscales the shared view again, as matplotlib's
-    set_xscale (a view held while autoscaling forgotten, limits set kept)"""
+    """a scale set on ax's a axis: autoscale the shared view again where matplotlib's set_xscale does (a view held
+    while autoscaling forgotten, limits set kept), then drop the fixed major ticks, as its new scale's default
+    locators and formatters replace them"""
+    import math
+    group = ax._group(a)
     # (as matplotlib: it autoscales when the default limits of the major locator change, the old one's (a fixed
-    # one's, after set_xticks, as a linear scale's) against the new scale's: so to log or from a log scale's own
-    # locator, not between linear and fixed ticks)
+    # one's, after set_xticks on any Axes sharing the axis, as a linear scale's) against the new scale's: so to log
+    # or from a log scale's own locator, not between linear and fixed ticks)
     def kind(scale, fixed):
         return "log" if scale == "log" and not fixed else "other"
-    if kind(old, ax._opts.get(a + "ticks") is not None) == kind(ax._opts.get(a + "scale", "linear"), False):
+    fixed = any(g._opts.get(a + "ticks") is not None for g in group)
+    autoscale = kind(old, fixed) != kind(ax._opts.get(a + "scale", "linear"), False)
+    for g in group:
+        for k in (a + "ticks", "_" + a + "ticks_given", a + "ticklabels"):
+            g._opts.pop(k, None)
+    if not autoscale:
         return
-    # (with nothing finite plotted on the axis there is nothing to autoscale from: the view stays, as matplotlib's
-    # autoscale_view of no data keeps it)
+    # (with nothing finite plotted on the axis, a view widened or set stays, as matplotlib's autoscale_view of no
+    # data keeps it; the initial one (0 to 1) autoscales to the scale's default)
     i = 0 if a == "x" else 2
-    if not any(b is not None and b[i] is not None for g in ax._group(a) for b in (q.bbox() for q in g._prims)):
-        return
-    for g in ax._group(a):
+    has_data = any(b is not None and b[i] is not None and math.isfinite(b[i]) and math.isfinite(b[i + 1])
+                   for g in group for b in (q.bbox() for q in g._prims))
+    if not has_data:
+        for g in group:
+            v = g._opts.get("_" + a + "view")
+            if not (v is None or tuple(sorted(v)) == (0.0, 1.0)) or g._opts.get(a + "min") is not None:
+                return
+    for g in group:
         if not g._opts.get("_" + a + "fixed"):
             g._opts.pop("_" + a + "view", None)
             g._opts.pop("_" + a + "view_auto", None)

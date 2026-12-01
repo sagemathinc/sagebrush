@@ -260,3 +260,9 @@ def shared_relinear(a, b):
 runw("shared auto True limits, the same scale set again", shared_relinear, 2, sharey=True)
 # log data, auto=True limits, ticks set, then a linear scale: the view ticks widened kept
 runw("log, auto True, ticks, linear scale", lambda ax: (ax.set_xscale("log"), ax.plot([1, 10], [1, 10]), ax.set_xlim(2, 4, auto=True), ax.set_xticks([1, 5]), ax.set_xscale("linear"), t(ax.get_xlim()))[5])
+# ticks hidden on one shared Axes, then the other set linear; ticks, log, a reference line, then linear
+def shared_hidden_ticks(a, b):
+    a.set_xscale("log"); a.plot([1, 10], [1, 10]); a.set_xlim(2, 4, auto=True); a.set_xticks([]); b.set_xscale("linear")
+    return t(a.get_xlim()), t(b.get_xlim())
+runw("shared, ticks hidden, sibling linear", shared_hidden_ticks, 2, sharex=True)
+runw("ticks, log, axvline, linear", lambda ax: (ax.set_xticks([1]), ax.set_xscale("log"), ax.axvline(2), ax.set_xscale("linear"), t(ax.get_xlim()))[4])
