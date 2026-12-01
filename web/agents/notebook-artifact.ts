@@ -7,6 +7,7 @@
 // (web/page/handover.ts), and an agent's edit asks for it; remote pictures wait for a click whatever the document says.
 import { writerHandover } from "../page/handover";
 import type { Workspace } from "../workspace/api";
+import { imageFolder, saveImage } from "../workspace/image-store";
 import { canonical, cellForm, preflight, type NotebookEdit } from "../workspace/notebook-edit";
 import { docValue, ENVELOPE } from "../workspace/notebook-form";
 import type { Kept, PageRun } from "../workspace/run-verbs";
@@ -517,6 +518,11 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       fieldFor: (k) => comp.cells().find((c: any) => c.id === k)?.ta ?? null,
       hasKey: (k) => comp.cells().some((c: any) => c.id === k),
       notApplied: (n) => ui.bar({ kind: "refused", text: `${n} input action${n === 1 ? "" : "s"} made here while it was taking over the notebook from another tab ${n === 1 ? "wasn't" : "weren't"} applied: enter that input again.` }),
+      // (a whole write of the notebook asked of this pane while it writes it (an agent's workspace_write, through any page
+      // of this browser): made as the notebook page makes it, a change made here, saved and recorded.  None while the
+      // pane can't save it (closing, let go, frozen): the write is left to the tab that writes it next)
+      shownDoc: () => (alive && nb === comp && attached && bound && !frozen && guard === "open" && comp.store === jstore ? comp.snapshot() : null),
+      replaceDoc: (doc) => comp.replace(doc),
     });
     handover.bind(jstore);
     const c = controlsOf(jstore);
@@ -660,7 +666,24 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     if (!alive) return;
     if (journal && !hdb) return fail("This browser saves notebooks through sync, which needs storage that isn't available here.");
     const k = (kernel = lazyKernel(mod, () => frozen));
-    const comp = (nb = mod.createNotebook(nbRoot, { kernel: k, assetBase: SITE.href, reactive: false, remotePictures: "click" }));
+    // (images in its Markdown cells kept as workspace files, #1872: shown from the workspace, and a pasted or dropped
+    //  one saved in this notebook's own folder, /Attachments/nb-<its ref>, as on the notebook page)
+    const images = {
+      // (the folder of the document mounted here, by its ref as checked at mount: never looked up by path, so a rename
+      //  and another notebook at the same path can't take this one's images)
+      save: async (bytes: Uint8Array) => {
+        const folder = imageFolder("nb", ref);
+        return folder ? saveImage((p, b) => ws.createByPerson(p, { content: b }), folder, bytes) : { refused: "other" as const };
+      },
+      read: async (p: string) => {
+        const r = await ws.read(p).catch(() => null);
+        return r?.content instanceof Uint8Array ? r.content : null;
+      },
+      say: (text: string) => ui.saved(text),
+      // (the mounted document's own folder, by its ref: the only one its references may name)
+      folder: () => imageFolder("nb", ref),
+    };
+    const comp = (nb = mod.createNotebook(nbRoot, { kernel: k, assetBase: SITE.href, reactive: false, remotePictures: "click", images }));
 
     // The store, bound to this document while the pane shows it. The database it writes through refuses every write
     // transaction once the pane lets go (gone, dispose), so a save already on its way (past this wrapper, waiting for
@@ -684,6 +707,9 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       controlsOf = hist.pageControls;
       // (tests, loopback pages only: this pane's journal store, to put it in a hand-over's state, test-agents-artifacts.mjs J10)
       if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) (globalThis as any).__sbTestPaneJournal = () => jstore;
+      // (tests, loopback pages only: a close's first step alone (freeze), so the pane holds the writer lock while it can't
+      // save the notebook; test-agents-artifacts.mjs J15, J16)
+      if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) (globalThis as any).__sbTestPaneFreeze = () => { if (nb) freeze(nb); };
     }
     const inner = jstore ?? new mod.IdbStore(guarded, ref);
     stored = () => inner.loadRecord();

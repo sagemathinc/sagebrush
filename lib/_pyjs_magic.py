@@ -226,7 +226,7 @@ def _time(line, body=None):
     ns = _user_ns()
     with _Timer():
         out = eval(obj, ns) if is_expr else exec(obj, ns)
-    return out if is_expr and body is None else None
+    return out
 
 
 def _timeit(line, body=None):
@@ -329,16 +329,29 @@ class _Autoreload:
 
 
 def _reload(mod, path):
-    """Run the module's file again in its namespace, as importlib.reload does,
-    then keep its classes (updated) and rebind names bound to its old
-    functions.  Returns notes on what could not be updated."""
+    """Run the module's file in its cleared namespace, restoring the old
+    bindings if execution fails, then keep its classes (updated) and rebind
+    names bound to its old functions.  Returns notes on what could not be
+    updated."""
     with open(path) as fh:
         src = fh.read()
-    old = dict(mod.__dict__)
-    exec(compile(src, path, "exec"), mod.__dict__)
+    code = compile(src, path, "exec")
+    ns = mod.__dict__
+    old = dict(ns)
     notes = []
     functions = {}
     report = _class_report(src)
+    # Keep the import machinery's bindings, including a package's path.
+    ns.clear()
+    ns.update((k, old[k]) for k in _IMPORT_ATTRS if k in old)
+    # (as a fresh module's: None until the source's docstring sets it)
+    ns["__doc__"] = None
+    try:
+        exec(code, ns)
+    except BaseException:
+        # As IPython's superreload, restore prior bindings over the attempted ones.
+        ns.update(old)
+        raise
     for k, before in old.items():
         after = mod.__dict__.get(k, before)
         if after is before:
@@ -365,6 +378,10 @@ def _reload(mod, path):
                 if hit is not None and hit[0] is v:
                     d[k] = hit[1]
     return notes
+
+
+_IMPORT_ATTRS = ("__name__", "__file__", "__package__", "__path__", "__spec__",
+                 "__loader__", "__cached__", "__builtins__")
 
 
 _SKIP_CLASS_ATTRS = {"__dict__", "__weakref__", "__module__", "__qualname__"}
@@ -581,7 +598,7 @@ def _estimate(line):
     f = value(names[0])
     for n in names[1:]:
         f = getattr(f, n)
-    import sagebrush
+    import _sagebrush_lib as sagebrush
     return sagebrush.estimate(f, *args, **kwds)
 
 
