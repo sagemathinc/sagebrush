@@ -281,6 +281,30 @@
    "status": 0,
    "stderr": "",
    "stdout": "character(0)\ncharacter(0)\n"
+  },
+  {
+   "id": "formatC-empty-input-bad-flag-error",
+   "status": 1,
+   "stderr": "Error in formatC(numeric(), flag = \"?\") : \n  'flag' should contain only characters from [0+- #'I]\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "formatC-empty-input-na-flag-error",
+   "status": 1,
+   "stderr": "Error in formatC(character(), flag = NA_character_) : \n  'flag' should contain only characters from [0+- #'I]\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "formatC-empty-input-list-flag",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "format-width-complex-fraction-in-range",
+   "status": 0,
+   "stderr": "Warning message:\nIn prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L,  :\n  imaginary parts discarded in coercion\n",
+   "stdout": "[1] \"1\"\n"
   }
  ],
  "file": "rill-tests/str/test_14.R",

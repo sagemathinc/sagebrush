@@ -95,3 +95,11 @@ format(1, width = complex(real = 4, imaginary = NaN))
 format(1, width = as.complex(Inf))
 #-- formatC-empty-input-any-flag
 formatC(numeric(), flag = "I"); formatC(character(), flag = factor("-"))
+#-- formatC-empty-input-bad-flag-error
+formatC(numeric(), flag = "?")
+#-- formatC-empty-input-na-flag-error
+formatC(character(), flag = NA_character_)
+#-- formatC-empty-input-list-flag
+formatC(numeric(), flag = list("-"))
+#-- format-width-complex-fraction-in-range
+format(1, width = -2147483647.5 + 1i)

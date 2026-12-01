@@ -725,7 +725,8 @@ def _format(sess, call, args):
         from .base import _digits_integer
         if isinstance(width, RVector) and width.type == "complex" and width.data and width.data[0] is not None:
             z = width.data[0]
-            if z.imag == z.imag and z.imag != 0 and z.real == z.real and not -_INT_MAX <= z.real <= _INT_MAX:
+            if z.imag == z.imag and z.imag != 0 and z.real == z.real and abs(z.real) != math.inf \
+                    and not -_INT_MAX <= int(z.real) <= _INT_MAX:
                 # (R 4.5.3's warning there depends on the value: 2147483648+1i warns of the imaginary part,
                 # -2147483648+1i of the range)
                 raise NotSupported("format(width =) of a complex value with an imaginary part, out of range")
@@ -813,6 +814,27 @@ def _text_width_negative(v):
     return True
 
 
+def _flag_text(flag, call):
+    """formatC()'s flag as R checks it, before anything else: one element, read as a string (a factor's label, a
+    list's one string), of R's flag characters (R 4.5.3: formatC(numeric(), flag = "?") is "'flag' should contain
+    only characters from [0+- #'I]", flag = factor("-") and list("-") are "-")."""
+    from .values import RList
+    if isinstance(flag, RList) and len(flag.data) == 1:
+        flag = flag.data[0]
+    if not isinstance(flag, RVector) or len(flag.data) != 1:
+        raise RError("'flag' must be a character string", call)
+    from .factors import is_factor, labels_of
+    if is_factor(flag):
+        text = labels_of(flag)[0]
+    elif flag.type == "character":
+        text = flag.data[0]
+    else:
+        text = _as_chars(flag, "formatC(flag =)")[0]
+    if text is None or any(c not in "0+- #'I" for c in text):
+        raise RError("'flag' should contain only characters from [0+- #'I]", call)
+    return text
+
+
 def formatC(sess, call, args):
     for name, _ in args:
         if name not in ("x", "width", "digits", "format", "flag"):
@@ -831,17 +853,11 @@ def formatC(sess, call, args):
     if flag is MISSING:
         flag = ""
     else:
-        if not isinstance(flag, RVector) or len(flag.data) != 1:
-            raise RError("'flag' must be a character string", call)
+        flag = _flag_text(flag, call)
     if not x.data:
-        # (R 4.5.3 checks only the flag's length for empty input: formatC(numeric(), flag = "I") is character(0))
         return RVector("character", [])
-    if not isinstance(flag, str):
-        if flag.type != "character" or flag.data[0] is None or any(c not in "0+- #'I" for c in flag.data[0]):
-            raise RError("'flag' should contain only characters from [0+- #'I]", call)
-        flag = flag.data[0]
-        if any(c in "'I" for c in flag):
-            raise NotSupported("formatC(flag =) with ' or I")
+    if any(c in "'I" for c in flag):
+        raise NotSupported("formatC(flag =) with ' or I")
     # (a numeric string width is its number, R 4.5.3: formatC(1, width = "2") is " 1"; a negative one for strings is
     # R's error in format.char, and strings ignore digits: formatC("abc", width = 5, digits = "2") is "  abc")
     width = _arg(args, "width")
