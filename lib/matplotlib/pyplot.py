@@ -276,6 +276,14 @@ def _unwarn(ax, axes):
             w.discard(k)
 
 
+def _drop_sticky_views(ax, a):
+    """forget the views held on the Axes sharing ax's a axis for their disagreeing sticky settings (Axes._shared_limits),
+    so the shared view autoscales again"""
+    for g in ax._group(a):
+        if g._opts.pop("_" + a + "view_sticky", None):
+            g._opts.pop("_" + a + "view", None)
+
+
 def _same_limits(lo, hi, axis):
     """matplotlib's warning for equal limits (it widens them, as _graphics does)"""
     if lo is not None and hi is not None and lo == hi:
@@ -503,6 +511,7 @@ class Axes:
                 if finite:
                     ax._opts.pop("_" + a + "view", None)
                     ax._opts.pop("_" + a + "view_auto", None)
+                    ax._opts.pop("_" + a + "view_sticky", None)
                 else:
                     ax._drop_unheld_view(a)
         return p
@@ -517,6 +526,7 @@ class Axes:
         initial = tuple(sorted(v)) == (0.0, 1.0) and not self._opts.get(a + "invert")
         if self._has_data(a) or initial or self._opts.get("_" + a + "view_auto"):
             self._opts.pop("_" + a + "view", None)
+            self._opts.pop("_" + a + "view_sticky", None)
             self._opts.pop("_" + a + "view_auto", None)
 
     def _has_data(self, a):
@@ -553,6 +563,8 @@ class Axes:
             # (the margins the group autoscales with: the Axes that last asked it to, as one view is shared)
             ax.__dict__["_mfrom_" + a] = other.__dict__.get("_mfrom_" + a, other)
         self._share_lead[a] = other
+        # (a new member's data autoscales the shared view again: a view held for sticky settings is forgotten)
+        _drop_sticky_views(other, a)
         other._sync(a)
         # (and whether it autoscales, as matplotlib's sharex: limits set on other stay set here too)
         self._take_fixed(a, other)
@@ -614,6 +626,7 @@ class Axes:
             for ax in group:
                 if ax._opts.get(a + "min") is None and ax._opts.get(a + "max") is None:
                     ax._opts["_" + a + "view"] = (min(lim), max(lim))
+                    ax._opts["_" + a + "view_sticky"] = True
         return lim
 
     # ---------------------------------------------------------------- plots
@@ -632,6 +645,7 @@ class Axes:
                     if g is self or (g._opts.get("_" + a + "view") is None and g._opts.get(a + "min") is None
                                      and g._opts.get(a + "max") is None):
                         g._opts["_" + a + "view"] = (min(lo, hi), max(lo, hi))
+                        g._opts.pop("_" + a + "view_sticky", None)  # (a view set, not one held for sticky settings)
         args = list(args)
         groups = []
         while args:
@@ -1033,6 +1047,7 @@ class Axes:
             if inside:
                 own = before[id(ax)]
                 ax._opts["_" + a + "view"] = (min(own), max(own))
+                ax._opts.pop("_" + a + "view_sticky", None)
             elif p.options["autoscale_request"] and p.bbox() is None:
                 ax._drop_unheld_view(a)
         return art
@@ -1181,6 +1196,7 @@ class Axes:
                     self._opts.pop(k, None)
                 self._opts[a + "invert"] = hi_ < lo_
                 self._opts["_" + a + "view"] = (min(lo_, hi_), max(lo_, hi_))
+                self._opts.pop("_" + a + "view_sticky", None)  # (a view set, not one held for sticky settings)
                 self._sync(a)
         self._opts["_image"] = True
         if aspect in (None, "equal") or isinstance(aspect, (int, float)):
@@ -1354,6 +1370,7 @@ class Axes:
                 self._opts.pop(k, None)
             self._opts[a + "invert"] = bool(hi < lo)
             self._opts["_" + a + "view"] = (min(lo, hi), max(lo, hi))
+            self._opts.pop("_" + a + "view_sticky", None)  # (a view set, not one held for sticky settings)
             sync(a)
             return lo, hi
         if lo is None and hi is None:
@@ -1388,6 +1405,7 @@ class Axes:
         if hi is not None:
             self._opts[a + "max"] = hi
         self._opts.pop("_" + a + "view", None)
+        self._opts.pop("_" + a + "view_sticky", None)
         sync(a)
         return lo, hi
 
@@ -1402,6 +1420,7 @@ class Axes:
             # (a view held: in increasing order, the invert flag giving its direction)
             if self._opts.get("_" + a + "view") is not None:
                 self._opts["_" + a + "view"] = tuple(sorted(self._opts["_" + a + "view"]))
+                self._opts.pop("_" + a + "view_sticky", None)  # (a view set, not one held for sticky settings)
         # (the view inverted is a view set, no longer one only autoscaling made, as matplotlib's set_inverted sets it)
         for ax in self._group(a):
             ax._opts.pop("_" + a + "view_auto", None)
@@ -1450,9 +1469,9 @@ class Axes:
                 ax._opts.pop(k, None)
         self._opts["xscale"] = s
         _unwarn(self, "x")
-        # (a new scale autoscales the shared view again, as matplotlib's set_xscale: a view held is forgotten)
-        for ax in self._group("x"):
-            ax._opts.pop("_xview", None)
+        # (a new scale autoscales the shared view again, as matplotlib's set_xscale: a view held for disagreeing
+        # sticky settings is forgotten; one ticks widened stays)
+        _drop_sticky_views(self, "x")
         self._sync("x")
 
     def set_yscale(self, s, **kw):
@@ -1464,9 +1483,9 @@ class Axes:
                 ax._opts.pop(k, None)
         self._opts["yscale"] = s
         _unwarn(self, "y")
-        # (a new scale autoscales the shared view again, as matplotlib's set_yscale: a view held is forgotten)
-        for ax in self._group("y"):
-            ax._opts.pop("_yview", None)
+        # (a new scale autoscales the shared view again, as matplotlib's set_yscale: a view held for disagreeing
+        # sticky settings is forgotten; one ticks widened stays)
+        _drop_sticky_views(self, "y")
         self._sync("y")
 
     def get_xscale(self):
@@ -1769,6 +1788,7 @@ class Axes:
                     for k in (a + "min", a + "max", a + "invert", "_" + a + "fixed", "_" + a + "off"):
                         ax._opts.pop(k, None)
                     ax._opts["_" + a + "view"] = (0.0, 1.0)
+                    ax._opts.pop("_" + a + "view_sticky", None)
         # (pyplot's current image goes with the axes it was in)
         if getattr(getattr(self.figure, "_gci", None), "_ax", None) is self:
             self.figure._gci = None

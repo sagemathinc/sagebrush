@@ -129,3 +129,14 @@ print(off_top(s) > label + 3)`]);
   // (matplotlib 3.11.2 leaves a gap between 1e-9 and the title, and between 1e-9 and the label above)
   assert.equal(out, "True\nTrue\n");
 });
+
+test("a y offset text's room keeps the plots of its row aligned, as matplotlib's axes keep their places", () => {
+  const out = run(["-c", `import re
+import matplotlib.pyplot as plt
+fig, axs = plt.subplots(2, 2, figsize=(6.4, 4.8))
+for i, a in enumerate(axs.flat):
+    a.plot([0, 1], [0, 1e-9] if i == 2 else [0, 1])
+boxes = [tuple(float(v) for v in b.split()) for b in re.findall(r'data-box="([^"]+)"', fig._svg())]
+print(boxes[0][1] == boxes[1][1], boxes[2][1] == boxes[3][1], boxes[2][1] + boxes[2][3] == boxes[3][1] + boxes[3][3])`]);
+  assert.equal(out, "True True True\n");
+});
