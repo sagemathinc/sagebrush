@@ -10,3 +10,9 @@ Runtime error in 'CyclicGroup': Argument 2 (0) should be >= 1
 Permutation group acting on a set of cardinality 3
 Order = 3
     (1, 2, 3)
+
+>> CyclicGroup(SeqEnum, 4);
+              ^
+Runtime error in 'CyclicGroup': Bad argument types
+Argument types given: Cat[SeqEnum], RngIntElt
+

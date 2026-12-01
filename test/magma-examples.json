@@ -32,6 +32,7 @@
   "CuspForms": "> Dimension(CuspForms(23, 2));\n2",
   "CuspidalSubspace": "> S := CuspidalSubspace(ModularSymbols(11, 2, 1));\n> Dimension(S);\n1",
   "CyclicGroup": "> C := CyclicGroup(6);\n> C.1;\n(1, 2, 3, 4, 5, 6)\n> IsAbelian(C);\ntrue",
+  "CyclicGroup(Cat, RngIntElt)": "> #CyclicGroup(GrpPerm, 7);\n7",
   "CyclicGroup(RngIntElt)": "> #CyclicGroup(7);\n7",
   "CyclotomicField": "> K<z> := CyclotomicField(5);\n> z^5;\n1\n> Degree(K);\n4",
   "Decomposition": "> O := MaximalOrder(QuadraticField(-1));\n> #Decomposition(O, 5);\n2",

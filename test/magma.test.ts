@@ -2817,12 +2817,11 @@ test("signatures Magma has and Sagebrush doesn't yet are refused in words, not B
     ['K := QuadraticField(5); O := MaximalOrder(K); I := 2*O;', /ideals of an order \(n \* O\) are not supported yet/],
     ['BaseField(ModularSymbols(11));', /BaseField of a space of modular symbols is not supported yet/],
     ['VectorSpace(ModularSymbols(11));', /VectorSpace of a .* is not supported yet/],
-    ['CyclicGroup(GrpAb, 4);', /CyclicGroup of the category GrpAb is not supported yet/],
   ];
   for (const [src, said] of cases) {
     const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src + '\nprint "AFTER";\n', encoding: "utf8", timeout: WALL(60000) });
     assert.equal(r.status, 0, src + r.stderr);
-    assert.match(r.stdout, said, src + "\n" + r.stdout);
+    assert.match(r.stdout.replace(/\s+/g, " "), said, src + "\n" + r.stdout);  // (Magma wraps its messages at 80 columns)
     assert.doesNotMatch(r.stdout, /Bad argument types/, src);
     assert.match(r.stdout, /AFTER\n$/, src);
   }

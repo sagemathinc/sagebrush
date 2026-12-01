@@ -12433,7 +12433,10 @@ def _cyclic_group(n):
 @_signature("CyclicGroup", "Cat", "RngIntElt", ret="Grp")
 def _cyclic_group_cat(C, n):
     """CyclicGroup(GrpPerm, n) is CyclicGroup(n), as Magma's; the group of
-    another category (GrpAb, GrpPC, ...) is refused in words."""
+    another group category (GrpAb, GrpPC, ...) is refused in words, and a
+    category not a group's is Magma's Bad argument types."""
+    if not C.startswith("Grp"):
+        raise _bad_types("CyclicGroup", (C, n), _call_pos("CyclicGroup"))  # (not a group's category: Magma's)
     if C != "GrpPerm":
         raise MagmaError("CyclicGroup of the category %s is not supported yet" % C, "'CyclicGroup'")
     if n < 1:
@@ -12577,7 +12580,8 @@ def _identity(G):
 _STR_ARGS = {"Sprint": None, "Sprintf": None, "Type": None, "Parent": None, "ISA": None, "Index": None, "Position": None,
              "Append": {1}, "Include": {1}, "Exclude": {1}, "Insert": {2},
              "Reverse": {0}, "StringToInteger": {0}, "EllipticCurve": {0},
-             "ModularSymbols": {0}, "Newforms": {0}, "PolynomialRing": {2}}
+             "ModularSymbols": {0}, "Newforms": {0}, "PolynomialRing": {2},
+             "CyclicGroup": {0}}  # (a category is a string underneath: CyclicGroup(GrpPerm, n))
 # Intrinsics taking integers only, at these positions: a rational there,
 # an integral one too (Rationals()!4, 8/2), is Magma's "Bad argument types"
 # (checked against Magma, CORR-765-1).
