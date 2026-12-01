@@ -710,6 +710,16 @@
    "class": "r-inexact",
    "reason": "R 4.5.3 is 23.016 ulps from the 200-bit reference 6.863022597203201393574917570267148e-28",
    "sha256": "ba5653d806da5eef4d67bf73d755b5a5444b45fa8c33d7dfe3d64913c5e24dcc"
+  },
+  "rill-tests/distributions/test_4.R#qf-huge-df-inexact": {
+   "class": "r-inexact",
+   "reason": "R prints 0.9989334, whose pf is 0.0144; Rill's 0.9984922 has pf = 0.001 (R's quantile search is inexact at df 2^24)",
+   "sha256": "bfd2a292aeb02d2df2d896454beab58f36c7ccb0a501fd8ae4386b3e806cfdb8"
+  },
+  "rill-tests/distributions/test_4.R#qf-tiny-df-inexact": {
+   "class": "r-inexact",
+   "reason": "R prints 5.344696e+40 with a qbeta precision warning; by symmetry the median of F(d, d) is exactly 1, which Rill prints",
+   "sha256": "1ca20bd3bb59a21aa24f379c6c77d4850fe626a7224f443d458a18ba1c9daa4b"
   }
  }
 }

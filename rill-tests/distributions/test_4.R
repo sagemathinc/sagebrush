@@ -180,3 +180,7 @@ c(pt(3, 0), pf(1, 3, -1), qt(2, 5))
 #-- warning-summary
 c(pt(0, 0), pt(0, 0), pt(0, 0), pt(0, 0), pt(0, 0), pt(0, 0),
   pt(0, 0), pt(0, 0), pt(0, 0), pt(0, 0), pt(0, 0))
+#-- qf-huge-df-inexact
+qf(.001, 2^24, 2^24)
+#-- qf-tiny-df-inexact
+qf(.5, 2^-24, 2^-24)
