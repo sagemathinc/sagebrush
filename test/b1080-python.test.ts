@@ -59,3 +59,26 @@ python(13, [], "", [
   ["[].pop([])", ["TypeError", "'list' object cannot be interpreted as an integer"]],
   ["[].pop()", ["IndexError", "pop from empty list"]],
 ]);
+
+// (the review's rows: CPython 3.14.10, matplotlib 3.11.2 with NumPy 2.5.1)
+python(13, [], "", [
+  ["int(base=1)", ["TypeError", "int() missing string argument"]],
+  ["int(base=10)", ["TypeError", "int() missing string argument"]],
+  ["int()", ["ok", "0"]],
+  ["int(None, 10)", ["TypeError", "int() can't convert non-string with explicit base"]],
+]);
+python(3, [], "import numpy as np\nimport matplotlib.pyplot as plt", [
+  ["(plt.xlim(-5, -3), tuple(float(v) for v in plt.xlim('0', '1')), tuple(float(v) for v in plt.xlim()))[1:]", ["ok", "((0.0, 1.0), (0.0, 1.0))"]],
+  ["(plt.ylim(-5, -3), tuple(float(v) for v in plt.ylim('0', '1')), tuple(float(v) for v in plt.ylim()))[1:]", ["ok", "((0.0, 1.0), (0.0, 1.0))"]],
+  ["plt.xlim(xmin=float('nan'))", ["ValueError", "Axis limits cannot be NaN or Inf"]],
+  ["plt.gca().set_ylim(ymax=float('inf'))", ["ValueError", "Axis limits cannot be NaN or Inf"]],
+  ["plt.xlim(np.array([-2.0, float('inf')]))", ["ValueError", "Axis limits cannot be NaN or Inf"]],
+  ["tuple(float(v) for v in plt.xlim(np.array([-2.0, 3.0])))", ["ok", "(-2.0, 3.0)"]],
+  ["tuple(float(v) for v in plt.xlim(xmin=-1.0, xmax=2.0))", ["ok", "(-1.0, 2.0)"]],
+  ["plt.xlim(0, xmin=1)", ["TypeError", "Cannot pass both 'left' and 'xmin'"]],
+]);
+python(2, [], "import numpy as np\nimport matplotlib.pyplot as plt", [
+  ["len(plt.plot(['a', 'b'], [1]))", ["ValueError", "x and y must have same first dimension, but have shapes (2,) and (1,)"]],
+  ["len(plt.plot([[[1]], [[2]]], [[[3]]]))", ["ValueError", "x and y must have same first dimension, but have shapes (2, 1, 1) and (1, 1, 1)"]],
+  ["len(plt.plot(np.zeros((2, 3)), np.zeros((3, 2))))", ["ValueError", "x and y must have same first dimension, but have shapes (2, 3) and (3, 2)"]],
+]);

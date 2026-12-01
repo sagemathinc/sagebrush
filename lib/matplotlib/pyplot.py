@@ -118,13 +118,46 @@ def _list(v):
     return [float(t) if not isinstance(t, (list, tuple)) else t for t in v]
 
 
-def _plot_shape(source, values):
-    shape = getattr(source, "shape", ())
-    if shape:
-        return tuple(shape)
-    if values and isinstance(values[0], (list, tuple)):
-        return (len(values), len(values[0]))
-    return (len(values),)
+def _plot_shape(v):
+    """v's shape as numpy sees it, at least one dimension (plot's x and y), before any conversion"""
+    shape = getattr(v, "shape", None)
+    if shape is not None:
+        return tuple(shape) or (1,)
+    if isinstance(v, (list, tuple)):
+        if not v:
+            return (0,)
+        inner = v[0]
+        rest = _plot_shape(inner) if isinstance(inner, (list, tuple)) or getattr(inner, "shape", None) is not None else ()
+        return (len(v),) + rest
+    return (1,)
+
+
+def _lim_args(lo, hi, kw, lo_name, hi_name, min_name, max_name):
+    """set_xlim's limits as matplotlib reads them: a pair (any iterable) as the first argument, or xmin/xmax"""
+    if hi is None and lo is not None and not isinstance(lo, str) and hasattr(lo, "__iter__"):
+        lo, hi = lo
+    if kw.get(min_name) is not None:
+        if lo is not None:
+            raise TypeError("Cannot pass both '%s' and '%s'" % (lo_name, min_name))
+        lo = kw[min_name]
+    if kw.get(max_name) is not None:
+        if hi is not None:
+            raise TypeError("Cannot pass both '%s' and '%s'" % (hi_name, max_name))
+        hi = kw[max_name]
+    return lo, hi
+
+
+def _limit(v):
+    """an axis limit as matplotlib takes it: a number (a numeric string too, "0" is 0.0), finite"""
+    if v is None:
+        return None
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return v
+    if not math.isfinite(f):
+        raise ValueError("Axis limits cannot be NaN or Inf")
+    return f
 
 
 class Line2D:
@@ -477,11 +510,13 @@ class Axes:
             groups.append((x, y, fmt))
         out = []
         for x, y, fmt in groups:
+            # (the first dimensions compared before any conversion, as matplotlib: plot(["a", "b"], [1]))
+            if x is not None:
+                sx, sy = _plot_shape(x), _plot_shape(y)
+                if sx[0] != sy[0]:
+                    raise ValueError("x and y must have same first dimension, but have shapes %s and %s" % (sx, sy))
             ys = _list(y)
             xs = _list(x) if x is not None else list(range(len(ys)))
-            if len(xs) != len(ys):
-                raise ValueError("x and y must have same first dimension, but have shapes %s and %s"
-                                 % (_plot_shape(x, xs), _plot_shape(y, ys)))
             if ys and isinstance(ys[0], (list, tuple)):  # 2-D y: one line per column
                 for col in zip(*ys):
                     out.extend(self.plot(xs, list(col), fmt, **kw))
@@ -1078,18 +1113,15 @@ class Axes:
         return cs
 
     def set_xlim(self, left=None, right=None, **kw):
-        if isinstance(left, (tuple, list)):
-            left, right = left
+        left, right = _lim_args(left, right, kw, "left", "right", "xmin", "xmax")
         return self._set_lim("x", left, right)
 
     def set_ylim(self, bottom=None, top=None, **kw):
-        if isinstance(bottom, (tuple, list)):
-            bottom, top = bottom
+        bottom, top = _lim_args(bottom, top, kw, "bottom", "top", "ymin", "ymax")
         return self._set_lim("y", bottom, top)
 
     def _set_lim(self, a, lo, hi):
-        if any(v is not None and not math.isfinite(v) for v in (lo, hi)):
-            raise ValueError("Axis limits cannot be NaN or Inf")
+        lo, hi = _limit(lo), _limit(hi)
         _same_limits(lo, hi, a)
         # (an axis inverted by invert_xaxis/invert_yaxis while autoscaled:
         # the limit not given is the view's, as matplotlib's, and the given

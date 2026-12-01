@@ -41,6 +41,9 @@ def _bool_values(key):
         return key._pd_col.tolist()
     if isinstance(key, np.ndarray):
         return key.tolist() if str(key.dtype) == "bool" else None
+    if isinstance(key, Index):
+        # (a bool Index is a mask, as pandas 3.1.0's)
+        return [bool(k) for k in key.tolist()] if str(key.dtype) == "bool" else None
     if isinstance(key, list) and key and all(isinstance(k, (bool, np.bool_)) for k in key):
         return [bool(k) for k in key]
     return None
@@ -101,15 +104,26 @@ def iloc_positions(key, n, axis=0, *, tuple_key=False, writing=False):
         return mask_positions(key, n, what="iloc"), False
     if is_list_like(key):
         Index, Series = _ns()
-        vals = key.tolist() if isinstance(key, (np.ndarray, Index, Series)) else list(key)
-        if any(not isinstance(k, (int, float, np.integer, np.floating, np.bool_)) for k in vals):
+        array = isinstance(key, (np.ndarray, Index, Series))
+        vals = key.tolist() if array else list(key)
+        dtype = str(key.dtype) if array else ""
+        # (an int or float key's elements, not bool ones: a list of bools that isn't a mask, or an object
+        # array, is refused, as pandas 3.1.0 refuses the object array; a float array of object dtype too)
+        if writing and array and (dtype.startswith("float") or dtype == "object"):
+            # (numpy's own refusal of a float or object array as positions, which a write reaches)
+            raise IndexError("arrays used as indices must be of integer (or boolean) type")
+        if any(not isinstance(k, (int, float, np.integer, np.floating)) or isinstance(k, (bool, np.bool_)) for k in vals) or \
+                (dtype == "object" and any(isinstance(k, (float, np.floating)) for k in vals)):
             raise IndexError(".iloc requires numeric indexers, got %r" % (vals,))
         if writing and any(isinstance(k, (float, np.floating)) for k in vals):
             raise IndexError("only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean arrays are valid indices")
+        if any(isinstance(k, (float, np.floating)) and not math.isfinite(k) for k in vals):
+            # (numpy's cast of the key to positions warns first, as pandas 3.1.0's)
+            import warnings
+            warnings.warn("invalid value encountered in cast", RuntimeWarning, stacklevel=3)
+            raise IndexError("positional indexers are out-of-bounds")
         out = []
         for k in vals:
-            if isinstance(k, (float, np.floating)) and not math.isfinite(k):
-                raise IndexError("positional indexers are out-of-bounds")
             if tuple_key and (k < -n or k >= n):
                 raise IndexError("positional indexers are out-of-bounds")
             k = int(k)
