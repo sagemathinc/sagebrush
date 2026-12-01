@@ -1,8 +1,10 @@
 """A3's str() (design/rill.md §4): the compact display of a vector, factor, list or data frame, as R 4.5.3 prints
 it (rill-tests/str/).  The layout was observed from the oracle, and these counts fitted to it:
 
-- a number vector shows its first 10 values, written together to 3 significant digits with trailing zeros
-  dropped; an integer vector its first 10; a logical vector its first 6;
+- a number vector shows its first 10 values when each of them that isn't NA is 0 or between 1e-10 and 1e10 and
+  equal to itself at 3 significant digits, else its first 5, written together to 3 significant digits with
+  trailing zeros dropped ((1:10) + 0.25 shows 5: 10.25 needs 4); an integer vector its first 10; a logical vector
+  its first 6;
 - a character vector shows its values while their widths (quoted, plus one space each) total at most 64, and
   always the first;
 - a factor shows its next level while the levels before it, each its width plus 3, total less than 14, and its
@@ -12,11 +14,13 @@ A list or data frame is walked with an explicit stack: nesting can be as deep as
 """
 
 from . import fmt, mem
-from .eval import NotSupported
-from .values import NULL, RList, RVector
+from .eval import NotSupported, RError
+from .values import MISSING, NULL, RList, RVector
 
 TYPE = {"integer": "int", "double": "num", "character": "chr", "logical": "logi"}
 SHOWN = {"integer": 10, "double": 10, "logical": 6}
+# (a number vector shows SHOWN's 10 only when its first 10 values are short at 3 significant digits, else this many)
+SHOWN_LONG = 5
 CHR_BUDGET = 64
 LEVEL_BUDGET = 14
 # bounds the reservation uses before any line is built: a number, integer or logical shown is at most VALUE_WIDTH
@@ -47,6 +51,20 @@ def _drop0(s):
     return mant + (e + exp if e else "")
 
 
+def _short(vals):
+    """Whether each of these numbers that isn't NA is 0, or between 1e-10 and 1e10 and the same at 3 significant
+    digits (R 4.5.3's str shows 10 of a vector whose first 10 are, else 5)."""
+    for e in vals:
+        if e is None or e != e:
+            continue
+        a = abs(e)
+        if a == 0:
+            continue
+        if not (1e-10 < a < 1e10) or abs(a - float("%.3g" % a)) > 1e-12 * a:
+            return False
+    return True
+
+
 def _values(v):
     """The values str shows of an atomic vector, as one string, " ..." after it when some are left out."""
     n = len(v.data)
@@ -62,6 +80,8 @@ def _values(v):
             used += w
         return " ".join(out) + (" ..." if len(out) < n else "")
     k = min(n, SHOWN[t])
+    if t == "double" and not _short(v.data[:k]):
+        k = min(n, SHOWN_LONG)
     head = RVector(t, v.data[:k])
     if t == "double":
         strs = [_drop0(s) for s in fmt.format_real(head.data, 3, 0)]
@@ -234,8 +254,13 @@ def str_need(x):
 
 
 def str_(sess, call, args):
-    """str(object): its lines, then invisible NULL."""
-    x = args[0][1]
+    """str(object): its lines, then invisible NULL.  The object is the argument named so or else the first one;
+    without one it is R's error, named for str.default."""
+    x = next((v for name, v in args if name == "object"), MISSING)
+    if x is MISSING:
+        raise RError('argument "object" is missing, with no default', call)
+    if len(args) != 1:
+        raise NotSupported("str() with arguments other than its object")
     lines_most, chars_most = str_need(x)
     # (every line, bounded before any is built)
     with mem.reserve(lines_most, "character", extra_bytes=2 * chars_most):

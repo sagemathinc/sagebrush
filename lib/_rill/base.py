@@ -761,12 +761,6 @@ def print_value(sess, v, digits=None):
     if factors.is_factor(v):
         _print_factor(sess, v, opts)
         return
-    if _is_summary_table(v):
-        # (summaries.py is in rill-more: imported only when a data frame's summary is printed)
-        from . import summaries
-        with mem.reserve(0, "character", extra_bytes=summaries.print_reservation_chars(v)):
-            summaries.print_summary_table(v, sess.write_out, opts)
-        return
     if isinstance(v, RVector) and v.attrs and "class" in v.attrs and "summaryDefault" in v.attrs["class"].data:
         from .stats import print_summary_default
         print_summary_default(sess, v, digits)
@@ -1082,23 +1076,13 @@ PREFLIGHT["options"] = _preflight_options
 # (mat.py, dist.py and cplx.py, each imported at its first call: Rill's start doesn't carry them, design §6.1's
 # rill-more group)
 
-def _is_summary_table(v):
-    """A data frame's summary (summaries.py's table), told by its attributes alone so that printing anything else
-    doesn't import summaries.py."""
-    return isinstance(v, RVector) and v.attrs is not None and set(v.attrs) == {"dim", "dimnames", "class"} \
-        and list(v.attrs["class"].data) == ["table"]
-
-
 def _lazy(module, name):
-    """The builtin `name` of mat.py, dist.py, cplx.py, stats.py, strs.py or summaries.py, the module imported at
-    its first call."""
+    """The builtin `name` of mat.py, dist.py, cplx.py, stats.py or strs.py, the module imported at its first call."""
     def run(sess, call, args):
         if module == "mat":
             from .mat import ENTRIES
         elif module == "strs":
             from .strs import ENTRIES
-        elif module == "summaries":
-            from .summaries import ENTRIES
         elif module == "cplx":
             from .cplx import ENTRIES
         elif module == "stats":
@@ -1130,9 +1114,8 @@ fivenum_ = _lazy("stats", "fivenum")
 IQR_ = _lazy("stats", "IQR")
 mad_ = _lazy("stats", "mad")
 summary_ = _lazy("stats", "summary")
-# (str() and a data frame's summary, in rill-more)
+# (str(), in rill-more)
 str_ = _lazy("strs", "str")
-summary_dispatch_ = _lazy("summaries", "summary")
 Re_ = _lazy("cplx", "Re")
 Im_ = _lazy("cplx", "Im")
 outer_op_ = _lazy("mat", "%o%")
@@ -1345,8 +1328,7 @@ BUILTINS["sd"] = sd_
 BUILTINS["fivenum"] = fivenum_
 BUILTINS["IQR"] = IQR_
 BUILTINS["mad"] = mad_
-# (a data frame's summary is summaries.py's table; any other value goes on to stats.py's summary)
-BUILTINS["summary"] = summary_dispatch_
+BUILTINS["summary"] = summary_
 BUILTINS["dnorm"] = dnorm_
 BUILTINS["pnorm"] = pnorm_
 BUILTINS["qnorm"] = qnorm_
@@ -1448,7 +1430,8 @@ BUILTINS["sort"] = sort
 BUILTINS["order"] = order
 # the builtins R writes as functions that dispatch to a method: their errors name the method, and R's
 # "Calls:" line lists both frames (rill-tests/vec/: seq -> seq.default, mean -> mean.default)
-METHODS = {"seq": ("seq", "seq.default"), "mean": ("mean", "mean.default"), "diff": ("diff", "diff.default"),
+METHODS = {"seq": ("seq", "seq.default"), "str": ("str", "str.default"), "mean": ("mean", "mean.default"),
+           "diff": ("diff", "diff.default"),
            "unique": ("unique", "unique.default"), "duplicated": ("duplicated", "duplicated.default"),
            "solve": ("solve", "solve.default"), "det": ("det", "determinant", "determinant.matrix"),
            "chol": ("chol", "chol.default"), "quantile": ("quantile", "quantile.default"),

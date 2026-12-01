@@ -382,12 +382,8 @@ cases = {
   "t(x)": 50 * 32,
   # (the dim family) dim of a matrix: its two extents, a fresh integer vector
   "dim(mx)": 2 * 32,
-  # (str and a data frame's summary) every reservation is made before anything is formatted. summary of a frame:
-  # a bound of 7 cells per number
-  # column (34 characters each: a label, the colon, a 24-character value and the gap) and its header, the row and
-  # column names, class and dim, and one column's sorted copy. str: a line per value, bounded by its type's
-  # budget (64 words, then 10 values of 24 characters and a space each), and each tag
-  "summary(d)": 14 * 136 + 10 * 136 + 2 * 32 + 50 * 64 + 2 * 2 * (7 * 34 + 2 * 34 + 1),
+  # (str) its reservation is made before any line is built: a line per value, bounded by its type's budget (64
+  # words, then 10 values of 24 characters and a space each), and each tag
   "str(z)": 136 + 2 * (64 + 10 * 25),
   "str(d)": 3 * 136 + 2 * (64 + 2 * 1 + 2 * (3 + 4 + 1) + 2 * (64 + 10 * 25)),
   "matrix(x, 5)": 50 * 32,

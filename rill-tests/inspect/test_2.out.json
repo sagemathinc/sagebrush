@@ -73,30 +73,6 @@
    "stdout": "   x    y NA's \n   2    1    1 \n"
   },
   {
-   "id": "sum-df",
-   "status": 0,
-   "stderr": "",
-   "stdout": "       x              y         \n Min.   :1.00   Min.   : 2.500  \n 1st Qu.:1.75   1st Qu.: 2.875  \n Median :2.50   Median : 3.500  \n Mean   :2.50   Mean   : 4.875  \n 3rd Qu.:3.25   3rd Qu.: 5.500  \n Max.   :4.00   Max.   :10.000  \n"
-  },
-  {
-   "id": "sum-df-mixed",
-   "status": 0,
-   "stderr": "",
-   "stdout": "       n       f          s            \n Min.   :1.0   u:2   Length:3          \n 1st Qu.:1.5   v:1   Class :character  \n Median :2.0         Mode  :character  \n Mean   :2.0                           \n 3rd Qu.:2.5                           \n Max.   :3.0                           \n"
-  },
-  {
-   "id": "sum-df-na",
-   "status": 0,
-   "stderr": "",
-   "stdout": "       a      \n Min.   :1.0  \n 1st Qu.:1.5  \n Median :2.0  \n Mean   :2.0  \n 3rd Qu.:2.5  \n Max.   :3.0  \n NA's   :1    \n"
-  },
-  {
-   "id": "sum-df-logical",
-   "status": 0,
-   "stderr": "",
-   "stdout": "     b          \n Mode :logical  \n FALSE:1        \n TRUE :2        \n"
-  },
-  {
    "id": "sum-value",
    "status": 0,
    "stderr": "",
@@ -139,46 +115,34 @@
    "stdout": "Length  Class   Mode \n     0   NULL   NULL \n   Length     Class      Mode \n        0 character character \n   Mode \nlogical \ninteger(0)\n"
   },
   {
-   "id": "sum-df-headers",
-   "status": 0,
-   "stderr": "",
-   "stdout": "      abcd      abcdefghijkl averyveryverylongname\n Min.   :1.0   Min.   :1.0   Min.   :1.0          \n 1st Qu.:1.5   1st Qu.:1.5   1st Qu.:1.5          \n Median :2.0   Median :2.0   Median :2.0          \n Mean   :2.0   Mean   :2.0   Mean   :2.0          \n 3rd Qu.:2.5   3rd Qu.:2.5   3rd Qu.:2.5          \n Max.   :3.0   Max.   :3.0   Max.   :3.0          \n"
-  },
-  {
-   "id": "sum-df-factor-counts",
-   "status": 0,
-   "stderr": "",
-   "stdout": "    f     \n a   :10  \n bb  : 1  \n NA's: 1  \n"
-  },
-  {
-   "id": "sum-df-logical-counts",
-   "status": 0,
-   "stderr": "",
-   "stdout": "     b          \n Mode :logical  \n FALSE:1        \n TRUE :10       \n NA's :1        \n"
-  },
-  {
-   "id": "sum-df-wrap",
-   "status": 0,
-   "stderr": "",
-   "stdout": "     alpha            beta       gamma            delta           epsilon     \n Min.   :10.40   Min.   :4   Min.   : 71.10   Min.   : 52.00   Min.   :2.760  \n 1st Qu.:12.80   1st Qu.:5   1st Qu.: 95.95   1st Qu.: 74.25   1st Qu.:2.920  \n Median :15.20   Median :6   Median :120.80   Median : 96.50   Median :3.080  \n Mean   :19.83   Mean   :6   Mean   :221.30   Mean   :161.17   Mean   :3.590  \n 3rd Qu.:24.55   3rd Qu.:7   3rd Qu.:296.40   3rd Qu.:215.75   3rd Qu.:4.005  \n Max.   :33.90   Max.   :8   Max.   :472.00   Max.   :335.00   Max.   :4.930  \n      zeta       \n Min.   :0.0000  \n 1st Qu.:0.2188  \n Median :0.4375  \n Mean   :0.4792  \n 3rd Qu.:0.7188  \n Max.   :1.0000  \n"
-  },
-  {
-   "id": "sum-df-wrap-at-width",
-   "status": 0,
-   "stderr": "",
-   "stdout": "       a               b               c               d        \n Min.   :10.40   Min.   :10.40   Min.   :10.40   Min.   :10.40  \n 1st Qu.:12.80   1st Qu.:12.80   1st Qu.:12.80   1st Qu.:12.80  \n Median :15.20   Median :15.20   Median :15.20   Median :15.20  \n Mean   :19.83   Mean   :19.83   Mean   :19.83   Mean   :19.83  \n 3rd Qu.:24.55   3rd Qu.:24.55   3rd Qu.:24.55   3rd Qu.:24.55  \n Max.   :33.90   Max.   :33.90   Max.   :33.90   Max.   :33.90  \n       e        \n Min.   :10.40  \n 1st Qu.:12.80  \n Median :15.20  \n Mean   :19.83  \n 3rd Qu.:24.55  \n Max.   :33.90  \n"
-  },
-  {
-   "id": "summary-df-no-columns",
-   "status": 0,
-   "stderr": "",
-   "stdout": "< table of extent 0 x 0 >\n< table of extent 0 x 0 >\n[1] 0 0\n"
-  },
-  {
    "id": "str-df-empty",
    "status": 0,
    "stderr": "",
    "stdout": "'data.frame':\t0 obs. of  0 variables\n'data.frame':\t2 obs. of  0 variables\n'data.frame':\t0 obs. of  2 variables:\n $ a: int \n $ b: chr \n"
+  },
+  {
+   "id": "str-object-missing",
+   "status": 1,
+   "stderr": "Error in str.default() : argument \"object\" is missing, with no default\nCalls: str -> str.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "str-object-named",
+   "status": 1,
+   "stderr": "Error in str.default(foo = 1) : \n  argument \"object\" is missing, with no default\nCalls: str -> str.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "str-numbers-shown",
+   "status": 0,
+   "stderr": "",
+   "stdout": " num [1:10] 1.25 2.25 3.25 4.25 5.25 ...\n num [1:20] 1 2 3 4 5 6 7 8 9 10 ...\n num [1:20] 1.25 1.25 1.25 1.25 1.25 1.25 1.25 1.25 1.25 1.25 ...\n num [1:20] 0.333 0.667 1 1.333 1.667 ...\n num [1:7] 123457 2 3 4 5 ...\n num [1:12] 1e+15 1e+15 1e+15 1e+15 1e+15 ...\n num [1:12] 1e-05 1e+00 2e+00 3e+00 4e+00 5e+00 6e+00 7e+00 8e+00 9e+00 ...\n num [1:20] 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1 ...\n"
+  },
+  {
+   "id": "str-numbers-shown-nested",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 1\n $ a: num [1:10] 1.25 2.25 3.25 4.25 5.25 ...\n'data.frame':\t10 obs. of  1 variable:\n $ x: num  1.25 2.25 3.25 4.25 5.25 ...\n num [1:20] 1 1 1 1 1 1 1 1 1 1.25 ...\n"
   }
  ],
  "file": "rill-tests/inspect/test_2.R",
