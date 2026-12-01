@@ -10,6 +10,7 @@
 //   this device…", whose confirm says plainly what is lost.
 // The recovery code lives only in the dialog's closure while it is open: never stored, logged or kept in the DOM
 // after it closes (a JS string can't be zeroed; the reference is dropped).
+import { learnMore } from "../docs-link";
 import { e2eAccountOf } from "./e2e-here";
 import { FORKED, NO_DEVICE, WRONG_ACCOUNT, type E2EChunk } from "./sync-e2e";
 
@@ -208,7 +209,7 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
     if (mine !== gen) return;
     // (the routes off: nothing of end-to-end encryption here)
     if (chain.status === 404) { into.replaceChildren(); return; }
-    const out: Node[] = [h("h4", { textContent: "End-to-end encryption" })];
+    const out: Node[] = [h("h4", { textContent: "End-to-end encryption" }), h("p", { className: "note" }, "What it hides, and what the server can still see: ", learnMore("encryption"))];
     const reason = deps.reason();
     const resetBtn = () => btn("Reset this device…", () => void reset(), "danger");
     if (chain.status !== 200 || !Array.isArray(chain.entries)) out.push(line("Can't check end-to-end encryption right now."));
