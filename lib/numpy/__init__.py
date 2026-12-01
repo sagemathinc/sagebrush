@@ -2026,8 +2026,8 @@ cumulative_prod = cumprod
 
 def count_nonzero(a, axis=None, *, keepdims=False):
     a = asarray(a)
-    # (an object array's elements count by their truth, bool() of each, as NumPy's)
-    if a.dtype.kind == "O":
+    # (an object or string array's elements count by their truth, bool() of each, as NumPy's: '' is False)
+    if a.dtype.kind in "OU":
         a = a.astype(bool)
     return sum(a != 0, axis=axis, keepdims=keepdims)
 
