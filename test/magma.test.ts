@@ -1757,8 +1757,6 @@ test("finite-field polynomial work and storage use allowances in Magma mode", ()
       ["extension monomial", "print #Factorization(y^63);", "1"],
       ["extension factor work", "Factorization(y^63 + y + 1);", "Factorization"],
       ["large field trivial keys", "print #Factorization(z*(z + 1));", "2"],
-      // (Python's Euclid admitted at three copies of the dividend, never six: Codex on #2753)
-      ["gcd of a long dividend", "print Degree(GCD(x^19000 + x + 1, x + 1));", "0"],
       ["short Euclidean step", "print Degree(GCD(x^1001, x^1000));", "1000"],
       ["long Euclidean step", "GCD(x^1001, x^500 + x^499 + 1);", "GCD"],
       ["short fold", "print Degree(GCD([f, f]));", "500"],
@@ -1783,6 +1781,8 @@ test("finite-field polynomial work and storage use allowances in Magma mode", ()
       // allowance the factors fit, so the refusal is the order's)
       ["large field ordered keys", "Factorization((z + a^20)*(z + a^21));", "order"],
       ["large field roots order", "Roots((z + a^20)*(z + a^21));", "order"],
+      // (Python's Euclid admitted at three copies of the dividend, never six, in this 96 MiB heap: Codex on #2753)
+      ["gcd of a long dividend", "print Degree(GCD(x^19000 + x + 1, x + 1));", "0"],
       ["degree below old cap", "print Degree(x^65535);", "65535"],
       ["degree above old cap", "print Degree(x^65537);", "65537"],
       ["composition above old cap", "print Degree(Evaluate(x^129, x^509));", "65661"],
