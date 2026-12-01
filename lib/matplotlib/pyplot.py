@@ -277,8 +277,8 @@ def _lim_args(axis, lo, hi, kw):
         import itertools
         items = list(itertools.islice(iter(lo), 3))
         if len(items) != 2:
-            # (a sized one's count in the message, as Python gives it)
-            got = (", got %d" % len(lo)) if hasattr(lo, "__len__") else ""
+            # (a list's or tuple's count in the message, as Python's unpacking gives it; not another sequence's)
+            got = (", got %d" % len(lo)) if isinstance(lo, (list, tuple)) else ""
             raise ValueError("too many values to unpack (expected 2%s)" % got if len(items) > 2 else
                              "not enough values to unpack (expected 2, got %d)" % len(items))
         lo, hi = items
