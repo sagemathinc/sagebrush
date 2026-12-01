@@ -1,6 +1,6 @@
 {
  "format": 1,
- "note": "Rill's gate inventory (design/rill.md §9): every route scripts/rill-gates.mjs finds in lib/_rill, each with a reviewed decision; a PR that adds a route lists it here.",
+ "note": "Rill's gate inventory (design/rill.md \u00a79): every route scripts/rill-gates.mjs finds in lib/_rill, each with a reviewed decision; a PR that adds a route lists it here.",
  "routes": {
   "builtin:!": {
    "decision": "internal",
@@ -352,11 +352,11 @@
   },
   "host:_capacity.capacity": {
    "decision": "internal",
-   "why": "reads the host's free-memory figure, for §8.5's reservations"
+   "why": "reads the host's free-memory figure, for \u00a78.5's reservations"
   },
   "host:_capacity.effective_guard_bytes": {
    "decision": "internal",
-   "why": "the allowance from that figure, for §8.5's reservations"
+   "why": "the allowance from that figure, for \u00a78.5's reservations"
   },
   "host:_memguard.SagebrushMemoryError": {
    "decision": "internal",
