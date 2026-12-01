@@ -67,18 +67,25 @@ let db: Promise<IDBDatabase> | undefined;
 /** Version 2 adds the "pending" store (second-device enrollment's in-flight sessions); the upgrade only adds stores,
  * never touches the devices, pins or fork marks a version 1 database holds. */
 const DB_VERSION = 2;
+/** How long an upgrade waits for another tab to close its older connection before saying so */
+export const BLOCKED_MS = 5000;
 function open(): Promise<IDBDatabase> {
   return (db ??= new Promise((ok, no) => {
     const r = indexedDB.open(DB, DB_VERSION);
     r.onupgradeneeded = () => { for (const s of ["devices", "pins", "pending"]) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s); };
+    let blocked: ReturnType<typeof setTimeout> | undefined;
     r.onsuccess = () => {
+      clearTimeout(blocked);
       // (another tab opening a newer version: close ours, so it isn't blocked; the next call opens afresh)
       r.result.onversionchange = () => { r.result.close(); db = undefined; };
       ok(r.result);
     };
-    r.onerror = () => { db = undefined; no(r.error); };
-    // (an older tab still holds version 1 open: say so instead of waiting forever)
-    r.onblocked = () => { db = undefined; no(new DeviceKeysError("blocked", "close other Sagebrush tabs, then try again")); };
+    r.onerror = () => { clearTimeout(blocked); db = undefined; no(r.error); };
+    // (an older tab still holds version 1 open: it is asked to close (its versionchange); if it hasn't within a few
+    //  seconds, say so instead of waiting forever)
+    r.onblocked = () => {
+      blocked ??= setTimeout(() => { db = undefined; no(new DeviceKeysError("blocked", "close other Sagebrush tabs, then try again")); }, BLOCKED_MS);
+    };
   }));
 }
 async function get<T>(store: string, key: string): Promise<T | undefined> {
