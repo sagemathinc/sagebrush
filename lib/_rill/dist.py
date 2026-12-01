@@ -1,5 +1,4 @@
-"""Distributions (design/rill.md §4): the d, p and q functions of the normal, uniform, exponential, binomial and
-Poisson families.
+"""Distributions (design/rill.md §4): normal, uniform, exponential, binomial, Poisson, Student t and F.
 
 What each returns, warns and refuses is R 4.5.3's (rill-tests/distributions/).  The arguments recycle to the
 longest; the result takes its attributes from the first argument, in formal order, as long as the result; a missing
@@ -17,7 +16,7 @@ import itertools
 import math
 
 from .eval import NotSupported, RError
-from .values import NULL, Lang, RList, RVector, sym
+from .values import MISSING, NULL, Lang, RList, RVector, sym
 from . import mem
 
 INF = float("inf")
@@ -729,6 +728,95 @@ def qpois(pr, lam, lower, log_p):
     return _search(lambda y: _pois_tail(y, lam, lower, log_p), lam, sigma, 1 / sigma, INF, pr, lower, log_p)
 
 
+# ---------------------------------------------------------------- Student t and F
+
+def _cdf_boundary(at_top, lower, log_p):
+    hit = at_top == lower
+    return (0.0 if hit else -INF) if log_p else float(hit)
+
+
+def pt(x, df, lower, log_p):
+    if df <= 0:
+        return NAN
+    if math.isinf(x):
+        return _cdf_boundary(x > 0, lower, log_p)
+    if x == 0:
+        return -LN2 if log_p else 0.5
+    from ._distmath import t_probability
+    return t_probability(df, abs(x), (x < 0) == lower, log_p)
+
+
+def qt(p, df, lower, log_p):
+    if not _in01(p, log_p):
+        return NAN
+    side = _at01(p, lower, log_p)
+    if side is not None:
+        return INF if side else -INF
+    if df <= 0:
+        return NAN
+    if not log_p and p == 0.5:
+        return 0.0
+    from ._distmath import t_quantile
+    return t_quantile(df, p, lower, log_p)
+
+
+def dt(x, df, log_):
+    if df <= 0:
+        return NAN
+    if math.isinf(x):
+        return -INF if log_ else 0.0
+    from ._distmath import t_density
+    return t_density(df, x, log_)
+
+
+def _f_shapes(df1, df2):
+    from ._distmath import shape
+    return tuple(None if math.isinf(df) else shape(df) for df in (df1, df2))
+
+
+def pf(x, df1, df2, lower, log_p):
+    if df1 <= 0 or df2 <= 0:
+        return NAN
+    if x <= 0 or math.isinf(x):
+        return _cdf_boundary(x > 0, lower, log_p)
+    if df1 == df2 == INF:
+        if x == 1:
+            return -LN2 if log_p else 0.5
+        return _cdf_boundary(x > 1, lower, log_p)
+    from ._distmath import f_probability
+    a, b = _f_shapes(df1, df2)
+    return f_probability(a, b, x, lower, log_p)
+
+
+def qf(p, df1, df2, lower, log_p):
+    if df1 <= 0 or df2 <= 0 or not _in01(p, log_p):
+        return NAN
+    side = _at01(p, lower, log_p)
+    if side is not None:
+        return INF if side else 0.0
+    if df1 == df2 == INF:
+        return 1.0
+    from ._distmath import f_quantile
+    a, b = _f_shapes(df1, df2)
+    return f_quantile(a, b, p, lower, log_p)
+
+
+def df(x, df1, df2, log_):
+    if df1 <= 0 or df2 <= 0:
+        return NAN
+    if x < 0 or math.isinf(x):
+        return -INF if log_ else 0.0
+    if x == 0 or df1 == df2 == INF:
+        if (x == 0 and df1 < 2) or x == 1:
+            return INF
+        if x == 0 and df1 == 2:
+            return 0.0 if log_ else 1.0
+        return -INF if log_ else 0.0
+    from ._distmath import f_density
+    a, b = _f_shapes(df1, df2)
+    return f_density(a, b, x, log_)
+
+
 # ---------------------------------------------------------------- the builtins
 
 def _d(fn, formals):
@@ -739,11 +827,33 @@ def _pq(fn, formals):
     return lambda sess, call, args: _apply(sess, call, args, formals, [("lower.tail", True), ("log.p", False)], fn)
 
 
+def _central(fn, formals, density=False):
+    flags = [("log", False)] if density else [("lower.tail", True), ("log.p", False)]
+
+    def noncentral(*args):
+        raise NotSupported("%s() with a non-centrality parameter" % fn.__name__)
+
+    def apply(sess, call, args):
+        args = [(name, value) for name, value in args if value is not MISSING]
+        supplied = dict(args)
+        for name, _ in formals:
+            if name not in supplied:
+                raise RError('argument "%s" is missing, with no default' % name, call)
+        if "ncp" in supplied:
+            # Missing numeric elements and zero-length vectors need no noncentral calculation.
+            return _apply(sess, call, args, formals + [("ncp", None)], flags, noncentral)
+        return _apply(sess, call, args, formals, flags, fn)
+
+    return apply
+
+
 _NORM = [("mean", 0.0), ("sd", 1.0)]
 _UNIF = [("min", 0.0), ("max", 1.0)]
 _EXP = [("rate", 1.0)]
 _BINOM = [("size", None), ("prob", None)]
 _POIS = [("lambda", None)]
+_T = [("df", None)]
+_F = [("df1", None), ("df2", None)]
 
 # the builtins base.py registers, by R name (each reached through base._lazy at its first call)
 ENTRIES = {
@@ -762,4 +872,10 @@ ENTRIES = {
     "dpois": _d(dpois, [("x", None)] + _POIS),
     "ppois": _pq(ppois, [("q", None)] + _POIS),
     "qpois": _pq(qpois, [("p", None)] + _POIS),
+    "dt": _central(dt, [("x", None)] + _T, density=True),
+    "pt": _central(pt, [("q", None)] + _T),
+    "qt": _central(qt, [("p", None)] + _T),
+    "df": _central(df, [("x", None)] + _F, density=True),
+    "pf": _central(pf, [("q", None)] + _F),
+    "qf": _central(qf, [("p", None)] + _F),
 }
