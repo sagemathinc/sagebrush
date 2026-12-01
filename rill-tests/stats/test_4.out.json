@@ -233,6 +233,18 @@
    "status": 1,
    "stderr": "Error in summary.factor(factor(letters[1:4]), max = 2, maxs = 3) : \n  formal argument \"maxsum\" matched by multiple actual arguments\nCalls: summary\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "sdf-twelve-digits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       x                \n Min.   :1.23456789012  \n 1st Qu.:1.23456789012  \n Median :1.23456789012  \n Mean   :1.23456789012  \n 3rd Qu.:1.23456789012  \n Max.   :1.23456789012  \n       x                    \n Min.   :1.23456789012e+00  \n 1st Qu.:3.08651231790e+04  \n Median :6.17290117901e+04  \n Mean   :6.17290117901e+04  \n 3rd Qu.:9.25929004012e+04  \n Max.   :1.23456789012e+05  \n       x                     \n Min.   :1.2345678901199999  \n 1st Qu.:1.2345678901199999  \n Median :1.2345678901199999  \n Mean   :1.2345678901199999  \n 3rd Qu.:1.2345678901199999  \n Max.   :1.2345678901199999  \n"
+  },
+  {
+   "id": "sdf-twice-formal-order",
+   "status": 1,
+   "stderr": "Error in summary.data.frame(d, digits = 2, digits = 4, maxsum = 2, maxsum = 3) : \n  formal argument \"maxsum\" matched by multiple actual arguments\nCalls: summary\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/stats/test_4.R",

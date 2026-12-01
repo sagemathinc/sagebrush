@@ -82,3 +82,7 @@ summary(data.frame(x = 1.23456789), digits = NULL); summary(data.frame(x = c(1.5
 summary(data.frame(x = c(1.23456, 2)), digits = 2, digits = 4)
 #-- factor-maxsum-twice-partial
 summary(factor(letters[1:4]), max = 2, maxs = 3)
+#-- sdf-twelve-digits
+options(digits = 15); summary(data.frame(x = 1.234567890123456), digits = NULL); options(digits = 17); summary(data.frame(x = c(1.234567890123456789, 123456.7890123456))); summary(data.frame(x = 1.234567890123456789), digits = NULL)
+#-- sdf-twice-formal-order
+d <- data.frame(x = 1:4); summary(d, digits = 2, digits = 4, maxsum = 2, maxsum = 3)

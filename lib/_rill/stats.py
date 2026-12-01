@@ -847,11 +847,13 @@ def _match_method(args, formals, method, call):
                      Lang(sym(method), call.args))
         err.frames = ["summary"]
         raise err
+    # (formals matched twice reported in the formals' order, R 4.5.3: maxsum before digits)
+    for f in formals:
+        if sum(1 for n, _ in args if n == f) > 1:
+            twice(f)
     bound, rest = {}, []
     for n, v in args:
         if n in formals:
-            if n in bound:
-                twice(n)
             bound[n] = v
         else:
             rest.append((n, v))
@@ -992,7 +994,10 @@ def _summary_df_cells(sess, df, d, m, qtype, call, cols, heads):
             q = _quantiles(sess, keep, [0.0, 0.25, 0.5, 0.75, 1.0], False, t, call)
             mean = _ld_mean(lambda: iter(keep), len(keep), col.type == "double")
             names = list(SUMMARY_NAMES) + (["NA's"] if nas else [])
-            vals = _numeric_strings([q[0], q[1], q[2], mean, q[3], q[4]], nas, d, sess.options["scipen"])
+            # (each value kept to 12 significant digits whatever the digits, R 4.5.3: at options(digits = 17)
+            # 1.234567890123457 shows as 1.2345678901199999)
+            six = [e if e is None else signif_digits(e, 12) for e in (q[0], q[1], q[2], mean, q[3], q[4])]
+            vals = _numeric_strings(six, nas, d, sess.options["scipen"])
         else:
             names, vals = ["Length", "Class", "Mode"], [str(len(col.data)), col.type, col.type]
         lengths.append(len(names))
