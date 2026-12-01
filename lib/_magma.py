@@ -7583,7 +7583,7 @@ def _ffp_resultant(f, g):
         return p
     a, b = lift(f), lift(g)
     if a is None or b is None:
-        raise _bad_types("Resultant", (f, g))
+        raise _bad_types("Resultant", (f, g), _located("Resultant"))
     F = a.base_ring()
     _ffp_admit(max(a.degree(), 1) * max(b.degree(), 1), R, "a resultant", "Resultant")
     res = F(1)
@@ -8101,7 +8101,7 @@ _CALL_POS_NAMES = frozenset((
     "Alt ChangeRing CharacteristicPolynomial Coercion ConjugacyClasses CyclicGroup DefiningPolynomial DerivedSubgroup Embed "
     "FiniteField GF GaloisField Generator Identity Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive MinimalPolynomial Ngens Norm "
     "Normalise Normalize Numerator Orbit Orbits PrimeField Root RootsInSplittingField Solution SquarefreeFactorization "
-    "Stabilizer Submatrix Subsets Sym Trace Vector").split())
+    "Stabilizer Submatrix Subsets Sym Trace Vector Resultant").split())
 _CALLPOS = []
 
 
@@ -11761,7 +11761,7 @@ def _ffvec_coerce(V, x):
         # (its degree, then each entry into V's field, as Magma's: a vector
         # over GF(25) whose entries are in GF(5) goes into GF(5)'s spaces)
         if len(x.v) != V.n:
-            raise MagmaError("Arguments have incompatible degrees\nLHS: ModTupFld\nRHS: ModTupFldElt", "'!'", True)
+            raise MagmaError("Arguments have incompatible degrees\nLHS: ModTupFld\nRHS: ModTupFldElt", "'!'", False)
         if x.F is F:
             return _MFFVec(F, x.v)
         try:
