@@ -1284,8 +1284,14 @@ def _mpl_decade_less(x):
 
 
 def _mpl_decade_greater(x):
-    # (matplotlib.ticker._decade_greater, base 10, for x > 0: the decade above x, strictly)
-    greater = 10.0 ** math.ceil(math.log(x) / math.log(10.0))
+    # (matplotlib.ticker._decade_greater, base 10, for x > 0: the decade above x, strictly; past the doubles inf, with
+    # numpy's overflow warning)
+    try:
+        greater = 10.0 ** math.ceil(math.log(x) / math.log(10.0))
+    except OverflowError:
+        import warnings
+        warnings.warn("overflow encountered in scalar power", RuntimeWarning, stacklevel=4)
+        return math.inf
     return greater * 10.0 if greater == x else greater
 
 
@@ -1606,11 +1612,14 @@ class Panel:
             xlo, xhi = _mpl_autoscale(xlo, xhi, m_x, sx)
         if my:
             ylo, yhi = _mpl_autoscale(ylo, yhi, m_y, sy)
+        # (an axis whose limits are both set doesn't autoscale: none of its warnings)
         if mlog and xlog:
-            xlo, xhi = _mpl_log_autoscale(xlo, xhi, m_x, sx, o.get("log_warned"), "x overflow")
+            if o.get("xmin") is None or o.get("xmax") is None:
+                xlo, xhi = _mpl_log_autoscale(xlo, xhi, m_x, sx, o.get("log_warned"), "x overflow")
             m_x = 0.0
         if mlog and ylog:
-            ylo, yhi = _mpl_log_autoscale(ylo, yhi, m_y, sy, o.get("log_warned"), "y overflow")
+            if o.get("ymin") is None or o.get("ymax") is None:
+                ylo, yhi = _mpl_log_autoscale(ylo, yhi, m_y, sy, o.get("log_warned"), "y overflow")
             m_y = 0.0
         if m_x and xlo is not None and not mx:
             if xlog:
