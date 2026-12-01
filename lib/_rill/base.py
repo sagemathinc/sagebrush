@@ -1129,6 +1129,8 @@ def _lazy(module, name):
             from .stats import ENTRIES
         elif module == "formula":
             from .formula import ENTRIES
+        elif module == "mathfn":
+            from .mathfn import ENTRIES
         else:
             from .dist import ENTRIES
         return ENTRIES[name](sess, call, args)
@@ -1195,6 +1197,19 @@ formula_ = _lazy("formula", "formula")
 as_formula_ = _lazy("formula", "as.formula")
 terms_ = _lazy("formula", "terms")
 labels_ = _lazy("formula", "labels")
+# (first-hour fh-005, fh-006, fh-069: mathfn.py, loaded at the first call)
+sqrt_ = _lazy("mathfn", "sqrt")
+exp_ = _lazy("mathfn", "exp")
+expm1_ = _lazy("mathfn", "expm1")
+log_ = _lazy("mathfn", "log")
+log10_ = _lazy("mathfn", "log10")
+log2_ = _lazy("mathfn", "log2")
+log1p_ = _lazy("mathfn", "log1p")
+floor_ = _lazy("mathfn", "floor")
+ceiling_ = _lazy("mathfn", "ceiling")
+trunc_ = _lazy("mathfn", "trunc")
+round_ = _lazy("mathfn", "round")
+signif_ = _lazy("mathfn", "signif")
 
 
 # each builtin's signature for R's matching (args.py), as R declares it: a closure's formals, or a primitive's
@@ -1337,6 +1352,12 @@ FORMALS = {
 for _f in ("as.logical", "as.integer", "as.numeric", "as.double", "as.character", "as.complex"):
     FORMALS[_f] = Primitive("x", dots=True, least=0)
 FORMALS["abs"] = Primitive("x")
+for _f in ("sqrt", "exp", "expm1", "log10", "log2", "log1p", "floor", "ceiling"):
+    FORMALS[_f] = Primitive("x")
+FORMALS["trunc"] = Primitive("x", dots=True, least=0)
+FORMALS["log"] = Closure("x", "base", required=("x",))
+FORMALS["round"] = Closure("x", "digits", required=("x",))
+FORMALS["signif"] = Closure("x", "digits", required=("x",))
 FORMALS["Re"] = Primitive("z")
 FORMALS["Im"] = Primitive("z")
 for _f in ("is.numeric", "is.character", "is.logical", "is.integer", "is.double", "is.complex", "is.null", "is.na",
@@ -1411,6 +1432,19 @@ BUILTINS["IQR"] = IQR_
 BUILTINS["mad"] = mad_
 BUILTINS["summary"] = summary_
 BUILTINS["abs"] = absolute
+# (first-hour fh-005, fh-006, fh-069: mathfn.py, loaded at the first call)
+BUILTINS["sqrt"] = sqrt_
+BUILTINS["exp"] = exp_
+BUILTINS["expm1"] = expm1_
+BUILTINS["log"] = log_
+BUILTINS["log10"] = log10_
+BUILTINS["log2"] = log2_
+BUILTINS["log1p"] = log1p_
+BUILTINS["floor"] = floor_
+BUILTINS["ceiling"] = ceiling_
+BUILTINS["trunc"] = trunc_
+BUILTINS["round"] = round_
+BUILTINS["signif"] = signif_
 BUILTINS["cor"] = cor_
 BUILTINS["cov"] = cov_
 BUILTINS["dnorm"] = dnorm_

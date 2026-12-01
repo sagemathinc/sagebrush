@@ -558,8 +558,8 @@ William tried Rill on Nov 30 2026 and his first five commands mostly failed: `su
 | 2 | `precedence` | exact |  |
 | 3 | `assign` | exact |  |
 | 4 | `print-and-cat` | exact |  |
-| 5 | `math-functions` | parses | math functions (A3) |
-| 6 | `rounding` | parses | math functions (A3) |
+| 5 | `math-functions` | exact |  |
+| 6 | `rounding` | exact |  |
 | 7 | `c-vector` | exact |  |
 | 8 | `vector-arithmetic` | exact |  |
 | 9 | `sum-mean` | exact |  |
@@ -622,7 +622,7 @@ William tried Rill on Nov 30 2026 and his first five commands mostly failed: `su
 | 66 | `repeat-break` | parses | control flow and closures (A1) |
 | 67 | `stop-trycatch` | parses | control flow and closures (A1) |
 | 68 | `warning` | exact |  |
-| 69 | `error` | parses | error messages (A1) |
+| 69 | `error` | exact |  |
 | 70 | `set-seed-runif` | parses | RNG (A3) |
 | 71 | `rnorm-sample` | parses | RNG (A3) |
 | 72 | `distributions` | exact |  |
