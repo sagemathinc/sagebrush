@@ -111,22 +111,20 @@ for n in [11, 10, 6]:
 });
 
 test("in the notebook, show() past its limit falls back to its text alone, never its LaTeX in a budget of its own", async () => {
-  // (the bundle, $$1$$ and 1, is 6 characters: at 5 it is refused, and the value is then shown by its text, 1; its
-  //  LaTeX is not tried again by itself, where it would fit and pass the limit together with the text)
+  // (the bundle, $$1$$ and 1, is 6 characters: at 5 it is refused, and the value is then shown by its text, 1, as
+  //  master shows it; its LaTeX is not tried again by itself, where it would fit and pass the limit with the text)
   const { notebookSession } = require("../src/notebook-session");
   const msgs: any[] = [];
   const s = notebookSession((m: any) => msgs.push(m), { captureStreams: true });
   await s.ready;
   let id = 0;
-  const run = async (code: string) => {
+  const run = async (limit: number) => {
     const n = ++id;
-    await s.handle({ id: n, code });
-    return msgs.filter((m) => m.id === n && m.display).map((m) => JSON.parse(JSON.stringify(m.display)));
+    await s.handle({ id: n, code: `import _display_budget as B\nfrom sage_all import show\nB.LIMITS['chars'] = ${limit}\nshow(1)\nB.LIMITS['chars'] = 1 << 26` });
+    const mine = msgs.filter((m) => m.id === n);
+    const shown = mine.filter((m) => m.display).map((m) => Object.keys(JSON.parse(JSON.stringify(m.display))).filter((k) => k.startsWith("text/")).sort().join(",")).join(";");
+    return { shown, out: mine.filter((m) => m.stream === "stdout").map((m) => m.text).join("") };
   };
-  const shown = async (limit: number) => {
-    const d = await run(`import _display_budget as B\nfrom sage_all import show\nB.LIMITS['chars'] = ${limit}\nshow(1)\nB.LIMITS['chars'] = 1 << 26`);
-    return d.map((x: any) => Object.keys(x.data ?? x).filter((k) => k.startsWith("text/")).sort().join(",")).join(";");
-  };
-  assert.equal(await shown(6), "text/latex,text/plain");
-  assert.equal(await shown(5), "text/plain");
+  assert.deepEqual(await run(6), { shown: "text/latex,text/plain", out: "" });
+  assert.deepEqual(await run(5), { shown: "", out: "1\n" });
 });

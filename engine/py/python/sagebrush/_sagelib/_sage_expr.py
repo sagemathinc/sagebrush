@@ -1737,11 +1737,13 @@ class Typeset:
         return self._plain()
 
     def _repr_latex_(self):
-        if getattr(self, "_bundle_refused", False):
-            # (the bundle was refused at the display's limit: shown by its
-            # text alone, never its LaTeX in a budget of its own, so the two
-            # don't pass the limit together)
-            raise NotImplementedError
+        refused = getattr(self, "_bundle_refused", None)
+        if refused is not None:
+            # (the bundle was refused at the display's limit: its refusal
+            # again, so the value is shown by its text alone, as any value
+            # whose formatter raised, never its LaTeX in a budget of its own,
+            # which would pass the limit together with the text)
+            raise refused
         with _display_budget.display():
             parts = [latex(o) for o in self._objs]
             # (the $$ around it and each " \\ " between, 3 characters: their
@@ -1767,8 +1769,8 @@ class Typeset:
             with _display_budget.display():
                 return {"text/latex": self._repr_latex_(), "text/plain": self._plain(),
                         "application/vnd.sagebrush.typeset": "1"}
-        except MemoryError:
-            self._bundle_refused = True
+        except MemoryError as e:
+            self._bundle_refused = e
             raise
 
 
