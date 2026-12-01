@@ -65,3 +65,5 @@ z <- factor(character()) * ordered(c(x = "a", y = "b")); length(z); names(z); cl
 f <- outer(1, 1:2, "factor"); o <- ordered(character()); o * f; x <- f * o; class(x); attr(x, "levels"); dim(x)
 #-- factor-mixed-nonconformable
 f <- outer(1, 1:2, "factor"); o <- outer(1, 1:4, "ordered"); dim(f * o)
+#-- factor-mixed-both-empty
+class(factor(character()) * ordered(character())); class(ordered(character()) * factor(character())); attr(factor(c("a", "b"))[0] * ordered(c("x", "y"))[0], "levels")

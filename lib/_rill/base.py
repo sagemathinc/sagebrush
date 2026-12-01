@@ -339,7 +339,10 @@ def _factor_ops(sess, call, op, vs):
         if "dim" in a.attrs and "dim" in b.attrs and a.attrs["dim"].data != b.attrs["dim"].data:
             raise RError("non-conformable arrays", call)
         r = arith(sess, call, [(None, RVector(v.type, v.data)) for v in vs])
-        if la == lb:
+        if la == lb == 0:
+            # (both empty: the second's, R 4.5.3: factor(character()) * ordered(character()) is ordered)
+            attrs = dict(b.attrs)
+        elif la == lb:
             attrs = {**b.attrs, **a.attrs}
             if "dim" in attrs:
                 attrs.pop("names", None)

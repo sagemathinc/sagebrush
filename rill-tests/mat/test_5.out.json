@@ -161,6 +161,12 @@
    "status": 1,
    "stderr": "Error in f * o : non-conformable arrays\nIn addition: Warning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"*\" \nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "factor-mixed-both-empty",
+   "status": 0,
+   "stderr": "Warning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"*\" \nWarning message:\nIncompatible methods (\"Ops.ordered\", \"Ops.factor\") for \"*\" \nWarning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"*\" \n",
+   "stdout": "[1] \"ordered\" \"factor\" \n[1] \"factor\"\n[1] \"x\" \"y\"\n"
   }
  ],
  "file": "rill-tests/mat/test_5.R",
