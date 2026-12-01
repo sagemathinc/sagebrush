@@ -1255,7 +1255,9 @@ export function createNotebook(root, opts = {}) {
   // the analysis a worker's: opts.analyzer.analyze(code, mode))
   let reactiveOn = !!opts.reactive;
   let budget = opts.budget ?? 10000;
-  const reactive = () => reactiveOn && !!kernel && !!opts.analyzer;
+  // (R: not reactive: lib/_rill has no def/use analysis yet, and R is never given to the Python analyzer; its cells run
+  // as a person runs them, as outside the reactive notebook)
+  const reactive = () => reactiveOn && !!kernel && !!opts.analyzer && !isR();
   const analyses = new Map(); // mode + code -> Promise<analysis>
   const cellById = (id) => cells().find((c) => c.id === id);
   // The scheduler of the interpreter's state: one per interpreter (kept on it).
@@ -2730,7 +2732,8 @@ export function createNotebook(root, opts = {}) {
     if (keepLocal) setSynced(rev, list, mode);
     lastJson = dirty ? null : JSON.stringify(snapshot()); // a merged change still has to be saved
     Promise.resolve().then(() => { loading = false; if (dirty) schedule(); });
-    reactiveSync();
+    // (a mode from there that the reactive notebook takes, out of R, with no scheduler yet: started, as load does it)
+    if (reactive() && !kernel.reactive) reactiveLoad(); else reactiveSync();
     seedTimes(); // (cells new from there)
     emit("remote", doc);
   }
@@ -2753,16 +2756,20 @@ export function createNotebook(root, opts = {}) {
     schedule();
   }
   function setMode(m, notify = true) {
-    const before = mode;
+    const before = mode, wasReactive = reactive();
     mode = ["python", "sage", "magma", "matlab", "r"].includes(m) ? m : "python";
     gateCfg = null;
     for (const c of cells()) paint(c);
+    // (into R or out of it: the reactive notebook goes off or on, as setReactive does it)
+    if (wasReactive && !reactive()) { for (const c of cells()) { c.el.classList.remove("cancelled", "error"); markEdited(c); } emit("budget", budget); }
     if (notify) { emit("mode", mode); schedule(); }
     // (the reactive notebook: its cells are analyzed again in the new language, and stale)
     if (mode !== before && reactive() && kernel.reactive) {
       kernel.reactive.reset();
       kernel.remoteGate?.documentReplaced();
     }
+    // (a document being shown starts it once its cells are in: load, applyRemote)
+    if (!wasReactive && reactive() && !loading) reactiveLoad();
   }
 
   // ---------------------------------------------------------- for agents

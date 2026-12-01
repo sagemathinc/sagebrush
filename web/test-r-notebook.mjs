@@ -1,7 +1,9 @@
 // ci: web-browser/notebook order=62
 // An R notebook on the full page in headless Chromium: the mode menu offers R; a cell runs R on Sagebrush's R
 // (lib/_rill, fetched as its own lazy group), R prints its own values, variables persist from cell to cell, and a
-// function R has that Sagebrush doesn't implement yet says so on the cell's error output.  Serve web/dist first:
+// function R has that Sagebrush doesn't implement yet says so on the cell's error output.  With the page's own default
+// (no reactivity set here): an R notebook is not reactive, and its cells are never given to the Python analyzer, so
+// R's own syntax (1L) runs and isn't flagged failed.  Serve web/dist first:
 //   bun web/build.ts && bash web/run-tests.sh r-notebook
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -41,15 +43,21 @@ try {
     { id: "r1", code: "x <- c(4, 8, 15)\nx * 2" },
     { id: "r2", code: "x + 1" },
     { id: "r3", code: "sd(x)" },
+    { id: "r4", code: "1L + 2L" },
   ];
-  await ev(`(sagebrush.notebook.load(${J({ mode: "r", cells })}), sagebrush.notebook.setReactive?.(false), 1)`);
+  await ev(`(sagebrush.notebook.load(${J({ mode: "r", cells })}), 1)`);
   ok((await ev("sagebrush.notebook.mode")) === "r", "a notebook loaded in R mode is in R mode");
+  ok((await ev("sagebrush.notebook.reactiveOn")) === false, "an R notebook is not reactive");
+  ok(await ev("document.getElementById('autorun').hidden"), "and the page doesn't offer automatic reruns for it");
   await run(0);
   ok(await until(`sagebrush.notebook.cells()[0].out.textContent.includes("[1]  8 16 30")`, 120000), "a cell runs R and prints R's value: " + J(await out(0)));
   await run(1);
   ok(await until(`sagebrush.notebook.cells()[1].out.textContent.includes("[1]  5  9 16")`), "the next cell sees x: " + J(await out(1)));
   await run(2);
   ok(await until(`sagebrush.notebook.cells()[2].out.textContent.includes("not implemented in Sagebrush yet")`), "a function R has and Sagebrush doesn't yet says so: " + J(await out(2)));
+  await run(3);
+  ok(await until(`sagebrush.notebook.cells()[3].out.textContent.includes("[1] 3")`), "R's integer literals run: " + J(await out(3)));
+  ok(!(await ev(`sagebrush.notebook.cells()[3].el.classList.contains("error")`)), "and the cell isn't flagged failed");
 } catch (e) {
   ok(false, String(e?.stack ?? e));
 } finally {
