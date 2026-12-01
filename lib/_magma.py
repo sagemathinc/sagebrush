@@ -10255,8 +10255,11 @@ def _curve_from_polys(f, h):
     integers or the rationals)."""
     if f.parent().base_ring() not in (_sp.ZZ, _sp.QQ):
         raise MagmaError("EllipticCurve of a polynomial over this ring is not supported yet", "'EllipticCurve'")
+    # (the degree first, so that a large polynomial of another degree is refused without copying its coefficients)
+    if f.degree() != 3:
+        raise MagmaError("The given polynomial must be monic of degree 3", "'EllipticCurve'")
     c = [_m_num(_Fraction(x)) for x in f.list()]
-    if f.degree() != 3 or c[3] != 1:
+    if c[3] != 1:
         raise MagmaError("The given polynomial must be monic of degree 3", "'EllipticCurve'")
     if h is None:
         g = [0, 0]
