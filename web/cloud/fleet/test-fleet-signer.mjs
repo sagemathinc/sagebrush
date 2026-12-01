@@ -163,6 +163,33 @@ const bound = async (fleet) => (await all("SELECT account FROM fleet_accounts WH
   ok(SIGNER_ORIGIN === "https://keys-dev.sagebrush.space", "(the signer origin these rows run at is DEV's)");
 }
 
+// ---- the context is unforgeable at runtime: the handlers given an object that LOOKS like a signer context (made by
+// assignment, by key, onto {}, as a class instance, by JSON.parse, or a frozen copy of a real one's fields) treat it as
+// the public path: no signer session, no signed write, no signer sign-in or sign-out. Only the minted one opens them.
+{
+  const OAUTH = "__Host-sb_signer_oauth";
+  for (const kind of ["p10", "p12", "p13", "p14", "json", "copy", "minted"]) {
+    const real = kind === "minted";
+    const reauthMs = Date.now() - 1000;
+    const s = await signerRow(shareDb, { reauthMs });
+    s.reauthMs = reauthMs;
+    const g = await genesisOf(reauthMs);
+    const via = (path, init = {}) => pub(`/__forged/${kind}${path}`, init);
+    const sess = await via("/api/fleet/v1/session", { headers: { cookie: s.cookie } });
+    ok(real ? sess.status === 200 : sess.status === 401, `F-${kind}: GET /session with a signer cookie: ${real ? "the signer session (200)" : "no session, the public path (401)"}`, sess.status);
+    const w = await via("/api/fleet/v1/chain", { method: "POST", body: g.bytes, headers: { cookie: s.cookie, ...SIGNER_POST, "x-fleet-expect-account": s.account, "x-fleet-expect-reauth-ms": String(reauthMs) } });
+    const wj = await jsonOf(w);
+    ok(real ? w.status === 200 : w.status === 403 && wj?.error === "signer_required", `F-${kind}: the signed write: ${real ? "appended" : "not opened (signer_required)"}`, { status: w.status, wj });
+    ok((await bound(g.fleet)).length === (real ? 1 : 0), `F-${kind}: ${real ? "the fleet is bound" : "nothing bound"}`);
+    const l = await via("/auth/login");
+    const st = (l.headers.getSetCookie?.() ?? []).some((c) => c.startsWith(OAUTH + "="));
+    ok(real ? l.status === 302 && st : !st && l.status !== 302, `F-${kind}: /auth/login: ${real ? "the signer's sign-in" : "no signer sign-in (the public path refuses another origin)"}`, l.status);
+    const out = await via("/auth/logout", { method: "POST", headers: { cookie: s.cookie, ...SIGNER_POST } });
+    const left = (await shareDb.prepare("SELECT COUNT(*) AS n FROM sessions WHERE token_hash = ?1").bind(s.hash).first()).n;
+    ok(out.status === 200 && left === (real ? 0 : 1), `F-${kind}: /auth/logout: ${real ? "ends the signer session" : "the public sign-out, which ends no signer session"}`, { status: out.status, left });
+  }
+}
+
 await site.dispose();
 
 // ---- the public site's own fetch (web/cloud/site/src/index.ts, bundled as deployed but for its generated build id):

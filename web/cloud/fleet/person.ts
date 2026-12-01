@@ -20,7 +20,7 @@
 import { appendChainEntry, AUTH_MS, type WriterCore } from "./writers.ts";
 import { bucket, chainPage, type D1 } from "./store.ts";
 import { sessionResult, type Ctx, type ShareEnv } from "../share/server.ts";
-import type { SignerContext } from "../share/signer.ts";
+import { isSignerContext, signerOf, type SignerContext } from "../share/signer.ts";
 
 /** `reauthMs`: when this session's person last re-authenticated (sessions.reauth_ms, D1 ms), or null for never. */
 export type PersonSession = { kind: "ok"; account: string; reauthMs: number | null } | { kind: "none" } | { kind: "unavailable" };
@@ -38,9 +38,11 @@ export interface PersonDeps { session(req: Request): Promise<PersonSession>; rea
  * context, which only SignerGate makes), the signer session (the __Host-sb_signer cookie, a 'signer' row) and nothing
  * else, and the signed writes are open (PersonDeps.signedWrites); every check of the public path still applies.
  */
-export function shareSession(env: ShareEnv, ctx?: Ctx, signer?: SignerContext): PersonDeps {
+export function shareSession(env: ShareEnv, ctx?: Ctx, given?: SignerContext): PersonDeps {
+  // (a signer context only if SignerGate minted it: anything else, however it looks, is the public path)
+  const signer = signerOf(given);
   return {
-    signedWrites: signer?.signer === true,
+    signedWrites: isSignerContext(signer),
     async session(req) {
       if (!env.SHARE_DB) return { kind: "unavailable" };
       const r = await sessionResult(req, env, ctx, signer);

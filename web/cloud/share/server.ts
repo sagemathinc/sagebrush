@@ -63,7 +63,7 @@ import { seal, sealKeys, unseal } from "../../share/identity/seal.ts";
 import { periods } from "./periods.ts";
 // (the signer origin's own pieces, signer-session-gate-d1.md: its cookies, the kind sets every session lookup requires,
 // its sign-in's context and its /auth routes. This file calls them at a few points and holds none of their rules)
-import { atSignerOrigin, kindsSql, PUBLIC_KINDS, readSessionFor, signerNoAccount, SIGNER_ABS_S, SIGNER_IDLE_S, SIGNER_KIND, signerAuth, signerCookie, signerRowsOnly, signerToken, signInOf, stateFits, type KindSet, type SignerContext } from "./signer.ts";
+import { atSignerOrigin, kindsSql, signerOf, PUBLIC_KINDS, readSessionFor, signerNoAccount, SIGNER_ABS_S, SIGNER_IDLE_S, SIGNER_KIND, signerAuth, signerCookie, signerRowsOnly, signerToken, signInOf, stateFits, type KindSet, type SignerContext } from "./signer.ts";
 
 export interface D1Result<T> { results: T[]; meta?: { changes?: number } }
 export interface D1Stmt {
@@ -479,7 +479,9 @@ export async function readSession(env: ShareEnv, hash: string, kinds: KindSet): 
  * (signer.ts readSessionFor), which is never refreshed (its sign-in was a fresh one, at most SIGNER_ABS_S ago) and whose idle limit
  * moves as any.  Each path reads its own cookie and no other, so neither one's cookie is a session on the other.
  */
-export async function sessionResult(req: Request, env: ShareEnv, ctx?: Ctx, signer?: SignerContext): Promise<SessionResult> {
+export async function sessionResult(req: Request, env: ShareEnv, ctx?: Ctx, given?: SignerContext): Promise<SessionResult> {
+  // (a signer context only if SignerGate minted it; anything else is the public path)
+  const signer = signerOf(given);
   // (under the signer context, only a request at SIGNER_ORIGIN, as SignerGate rebuilds it: G4)
   if (signer && !atSignerOrigin(req, signer)) return { kind: "none" };
   const tok = signer ? signerToken(req) : cookies(req).get(SESSION);
@@ -836,7 +838,9 @@ export function reauthUntil(st: { reauth?: unknown; started: number }, claims: {
   return st.started + REAUTH_LIFE_MS;
 }
 
-async function workosLogin(req: Request, env: ShareEnv, signer?: SignerContext): Promise<Response> {
+async function workosLogin(req: Request, env: ShareEnv, given?: SignerContext): Promise<Response> {
+  // (a signer context only if SignerGate minted it; anything else is the public path)
+  const signer = signerOf(given);
   const c = workosConfig(env);
   const url = new URL(req.url);
   // (no usable refresh-token keys: a session couldn't be kept valid, so sign-in is unavailable before WorkOS is asked)
@@ -1040,7 +1044,9 @@ export async function disableAccount(env: ShareEnv, account: string): Promise<vo
   await sessionsEnded(env, account, await endAllSessions(env.SHARE_DB!, account, "disabled", true), before);
 }
 
-async function workosCallback(req: Request, env: ShareEnv, ctx: Ctx, signer?: SignerContext): Promise<Response> {
+async function workosCallback(req: Request, env: ShareEnv, ctx: Ctx, given?: SignerContext): Promise<Response> {
+  // (a signer context only if SignerGate minted it; anything else is the public path)
+  const signer = signerOf(given);
   const c = workosConfig(env);
   const url = new URL(req.url);
   if (!c || !(await sealKeys(env.REFRESH_KEYS))) return authErr(503, "sign-in is unavailable");
@@ -2055,14 +2061,16 @@ export function noindex(r: Response): Response {
  * The share API (/auth/, /api/share/, /api/admin/), or null for any other path; every answer says NOINDEX.  With
  * `signer` (SignerGate's context, which only SignerGate makes), the signer origin's /auth/ routes alone (signerRoute).
  */
-export async function handleShare(req: Request, env: ShareEnv, ctx: Ctx, signer?: SignerContext): Promise<Response | null> {
+export async function handleShare(req: Request, env: ShareEnv, ctx: Ctx, given?: SignerContext): Promise<Response | null> {
+  // (a signer context only if SignerGate minted it; anything else is the public path)
+  const signer = signerOf(given);
   if (signer && !new URL(req.url).pathname.startsWith("/auth/")) return null;
   const r = signer
     ? await signerAuth(req, ctx, signer, {
         on: !!env.SHARE_DB && workosMode(env),
-        login: (q, sc) => workosLogin(q, env, sc),
-        callback: (q, c, sc) => workosCallback(q, env, c, sc),
-        signOut: (c, t, sc) => signOut(env, c, t, sc),
+        login: (q: Request, sc: SignerContext) => workosLogin(q, env, sc),
+        callback: (q: Request, c: Ctx, sc: SignerContext) => workosCallback(q, env, c, sc),
+        signOut: (c: Ctx, t: string | undefined, sc: SignerContext) => signOut(env, c, t, sc),
         err,
         json,
       })
@@ -2075,7 +2083,9 @@ export async function handleShare(req: Request, env: ShareEnv, ctx: Ctx, signer?
  * not activity (no last_active).  With `signer`, only a 'signer' row: the signer origin's sign-out ends that session and
  * nothing of the app's.
  */
-async function signOut(env: ShareEnv, ctx: Ctx, t: string | undefined, signer?: SignerContext): Promise<void> {
+async function signOut(env: ShareEnv, ctx: Ctx, t: string | undefined, given?: SignerContext): Promise<void> {
+  // (a signer context only if SignerGate minted it; anything else is the public path)
+  const signer = signerOf(given);
   if (!t) return;
   const h = await sha256Hex(t);
   const db = env.SHARE_DB!;

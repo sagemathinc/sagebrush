@@ -25,6 +25,12 @@
 // at a SignerContext parameter, no Object/Reflect reflection given "signer"). The accepted residual: a key assembled at
 // runtime ('sig' + 'ner') or a JSON.parse of a string isn't caught; that is deliberate obfuscation, which owner review of
 // these DRIFT-protected files covers.
+// And since a context is only what signer.ts mintSignerContext records (isSignerContext: membership in a module-private
+// WeakSet, which every consumer keys off), the census holds the mint and the sinks too: mintSignerContext is named only
+// in web/cloud/keys/signer-gate.ts (and declared in signer.ts), never aliased; and in web/cloud (but tests and SignerGate's
+// file), every argument at a parameter typed SignerContext, of any function these files declare (shareSession,
+// handleShare, sessionResult, readSessionFor, signInOf, signerAuth and the rest), is absent or the caller's own: a
+// parameter typed SignerContext, or signerOf(<one>) held in a const (sink rule (b)).
 // And the census itself, on fixtures: every way around it found so far is a row that must fail.
 //
 //   node scripts/test-signer-gate-census.mjs
@@ -160,7 +166,28 @@ const ENVELOPES = new Map([
   ["web/cloud/fleet/writers.ts:applyGrant", 1],
   // (a sealed op's message to verify, and the refusal naming its signing device)
   ["web/cloud/sync/account.ts:sealedOps", 2],
+  // (the one real SignerContext: signer.ts mintSignerContext, recorded as minted, which only SignerGate calls)
+  ["web/cloud/share/signer.ts:mintSignerContext", 1],
 ]);
+/** Where the mint is defined. */
+const MINT_HOME = "web/cloud/share/signer.ts";
+/** The pass-through rule's test (b): `id`, at node `at`, is a SignerContext the caller was GIVEN: a parameter of an
+ * enclosing function typed SignerContext, or a const of an enclosing function's body made as signerOf(<such a
+ * parameter>). Anything else (a literal, a variable assigned to, a class instance, a call) isn't. */
+function passThrough(id, at) {
+  for (let n = at.parent; n; n = n.parent) {
+    if (!(ts.isFunctionDeclaration(n) || ts.isFunctionExpression(n) || ts.isArrowFunction(n) || ts.isMethodDeclaration(n))) continue;
+    const given = new Set(n.parameters.filter((q) => ts.isIdentifier(q.name) && q.type && /\bSignerContext\b/.test(q.type.getText())).map((q) => q.name.text));
+    if (given.has(id)) return true;
+    const body = n.body && ts.isBlock(n.body) ? n.body.statements : [];
+    for (const st of body)
+      if (ts.isVariableStatement(st) && st.declarationList.flags & ts.NodeFlags.Const)
+        for (const d of st.declarationList.declarations)
+          if (ts.isIdentifier(d.name) && d.name.text === id && d.initializer && ts.isCallExpression(d.initializer) && ts.isIdentifier(d.initializer.expression) && d.initializer.expression.text === "signerOf"
+            && d.initializer.arguments.length === 1 && ts.isIdentifier(d.initializer.arguments[0]) && given.has(d.initializer.arguments[0].text)) return true;
+  }
+  return false;
+}
 const REFLECTORS = /^(?:Object\.(?:assign|defineProperty|defineProperties|fromEntries)|Reflect\.(?:set|defineProperty))$/;
 const nearestFunction = (node) => {
   for (let n = node.parent; n; n = n.parent)
@@ -184,15 +211,36 @@ export function makerCensus(files) {
   const seen = new Map();
   const parsed = files.filter((f) => f.path !== MAKER).map(({ path, text }) => ({ path, sf: ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, /\.[cm]?jsx?$/.test(path) ? ts.ScriptKind.JS : ts.ScriptKind.TS) }));
   // (every function these files declare with a parameter typed SignerContext, by name, and that parameter's place)
-  const typed = new Map();
+  // (functions by name, and interfaces' methods by interface and name, with the places of their SignerContext
+  // parameters)
+  const typed = new Map(), methods = new Map();
+  const places = (params) => params.map((q, i) => (q.type && /\bSignerContext\b/.test(q.type.getText()) ? i : -1)).filter((i) => i >= 0);
   for (const { sf } of parsed) {
     const v = (n) => {
-      const fn = ts.isFunctionDeclaration(n) && n.name ? n.name.text : (ts.isArrowFunction(n) || ts.isFunctionExpression(n)) && ts.isVariableDeclaration(n.parent) && ts.isIdentifier(n.parent.name) ? n.parent.name.text : ts.isMethodDeclaration(n) || ts.isMethodSignature?.(n) ? n.name?.getText() : null;
-      if (fn && n.parameters) n.parameters.forEach((q, i) => { if (q.type && /\bSignerContext\b/.test(q.type.getText())) typed.set(fn, [...(typed.get(fn) ?? []), i]); });
+      const fn = ts.isFunctionDeclaration(n) && n.name ? n.name.text : (ts.isArrowFunction(n) || ts.isFunctionExpression(n)) && ts.isVariableDeclaration(n.parent) && ts.isIdentifier(n.parent.name) ? n.parent.name.text : null;
+      if (fn && places(n.parameters).length) typed.set(fn, [...new Set([...(typed.get(fn) ?? []), ...places(n.parameters)])]);
+      if (ts.isInterfaceDeclaration(n)) for (const m of n.members) if (ts.isMethodSignature(m) && m.name && places(m.parameters).length) {
+        if (!methods.has(n.name.text)) methods.set(n.name.text, new Map());
+        methods.get(n.name.text).set(m.name.getText(), places(m.parameters));
+      }
       ts.forEachChild(n, v);
     };
     v(sf);
   }
+  /** The places of a call's SignerContext parameters: a function these files declare, called by a name this file
+   * declares or imports; or a method of a declared interface, on a parameter typed with it. */
+  const sinkPlaces = (call, known) => {
+    const e = call.expression;
+    if (ts.isIdentifier(e)) return known.has(e.text) ? (typed.get(e.text) ?? []) : [];
+    if (ts.isPropertyAccessExpression(e) && ts.isIdentifier(e.expression)) {
+      for (let n = call.parent; n; n = n.parent) {
+        if (!(ts.isFunctionDeclaration(n) || ts.isFunctionExpression(n) || ts.isArrowFunction(n) || ts.isMethodDeclaration(n))) continue;
+        const q = n.parameters.find((x) => ts.isIdentifier(x.name) && x.name.text === e.expression.text);
+        if (q) return q.type && ts.isTypeReferenceNode(q.type) ? (methods.get(q.type.typeName.getText())?.get(e.name.text) ?? []) : [];
+      }
+    }
+    return [];
+  };
   for (const { path, sf } of parsed) {
     const cloud = path.startsWith("web/cloud/");
     const at = (n) => `${path}:${sf.getLineAndCharacterOfPosition(n.getStart()).line + 1}`;
@@ -212,13 +260,32 @@ export function makerCensus(files) {
       }
       return { key: null };
     };
+    // (the names this file declares or imports: a call by one of them is to that function)
+    const known = new Set();
+    const kv = (n) => {
+      if ((ts.isFunctionDeclaration(n) && n.name) || (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name))) known.add(n.name.text);
+      if (ts.isImportSpecifier(n)) known.add(n.name.text);
+      ts.forEachChild(n, kv);
+    };
+    kv(sf);
     const atSignerParam = (n) => {
       const call = n.parent;
-      if (!call || !ts.isCallExpression(call)) return false;
-      const name = ts.isIdentifier(call.expression) ? call.expression.text : ts.isPropertyAccessExpression(call.expression) ? call.expression.name.text : null;
-      return !!name && (typed.get(name) ?? []).includes(call.arguments.indexOf(n));
+      return !!call && ts.isCallExpression(call) && sinkPlaces(call, known).includes(call.arguments.indexOf(n));
     };
     const visit = (n) => {
+      // (the mint: named only in SignerGate's file (and its own declaration in signer.ts), never aliased)
+      if (ts.isIdentifier(n) && n.text === "mintSignerContext") {
+        const decl = path === MINT_HOME && ts.isFunctionDeclaration(n.parent) && n.parent.name === n;
+        if (!decl) bad.push(`${at(n)}: mintSignerContext named outside ${MAKER}`);
+      }
+      // (sink rule (b): every argument at a SignerContext parameter is absent or a pass-through of the caller's own)
+      if (cloud && ts.isCallExpression(n)) {
+        const name = n.expression.getText();
+        for (const i of sinkPlaces(n, known)) {
+          const a = n.arguments[i];
+          if (a && !(ts.isIdentifier(a) && passThrough(a.text, a))) bad.push(`${at(n)}: ${name}(...) given a SignerContext that isn't the caller's own: ${a.getText().slice(0, 80)}`);
+        }
+      }
       if (ts.isObjectLiteralExpression(n)) {
         const props = n.properties.filter((p) => !ts.isSpreadAssignment(p));
         const keys = props.map(keyOf);
@@ -300,8 +367,28 @@ export function makerCensus(files) {
   ok(tree({ "web/cloud/files/cloudflare.config.ts": `${IMPORT}import * as entry from "./src/prod.ts" with { type: "cf-worker" };\nX: bindings.text("a"),` }).bad.length === 0, "fixture (configs): a cf-worker entry isn't read as config");
 
   // (A3: the SignerContext's one maker)
-  ok(makerCensus([{ path: MAKER, text: "const signer: SignerContext = Object.freeze({ signer: true, origin });" }]).bad.length === 0, "fixture (maker): signer-gate.ts makes it: clean");
-  // (the signatures the H4 rows pass objects into, as person.ts and server.ts declare them)
+  ok(makerCensus([{ path: MAKER, text: "const signer: SignerContext = mintSignerContext(origin);\nhandleShare(req, env, ctx, { signer: true, origin });" }]).bad.length === 0, "fixture (maker): signer-gate.ts mints it: clean");
+  ok(makerCensus([{ path: MINT_HOME, text: "export function mintSignerContext(origin: string): SignerContext { const c: SignerContext = Object.freeze({ signer: true, origin }); MINTED.add(c); return c; }" }]).bad.length === 0, "fixture (maker): signer.ts's mint itself: clean (listed)");
+  // (sink rule (b) and the mint, on the tests reviewer's shapes)
+  const USES = 'import { shareSession, handleShare } from "../share/sigs.ts";\n';
+  const SINKS = { path: "web/cloud/share/sigs.ts", text: "export function shareSession(env: E, ctx?: C, given?: SignerContext) {}\nexport async function handleShare(req: Request, env: E, ctx: C, given?: SignerContext) {}\n" };
+  for (const [what, text] of [
+    ["P10: s.signer = true on {origin}", "export function f(env, ctx, o) { const s: any = { origin: o }; s.signer = true; return shareSession(env, ctx, s); }"],
+    ["P12: s[\"signer\"] = true", 'export function f(env, ctx, o) { const s: any = { origin: o }; s["signer"] = true; return shareSession(env, ctx, s); }'],
+    ["P13: both fields assigned onto {}", "export function f(env, ctx, o) { const s: any = {}; s.signer = true; s.origin = o; return shareSession(env, ctx, s); }"],
+    ["P14: a class instance", 'class F { signer = true as const; origin = "x"; }\nexport function f(req, env, ctx) { return handleShare(req, env, ctx, new F()); }'],
+    ["a JSON.parse'd context", "export function f(req, env, ctx, t) { return handleShare(req, env, ctx, JSON.parse(t)); }"],
+    ["a variable not given (a module const)", "const S = null as any;\nexport function f(env, ctx) { return shareSession(env, ctx, S); }"],
+    ["a parameter not typed SignerContext", "export function f(env, ctx, s: any) { return shareSession(env, ctx, s); }"],
+    ["mintSignerContext called outside signer-gate.ts", 'export function f(env, ctx) { return shareSession(env, ctx, mintSignerContext("https://x")); }'],
+    ["mintSignerContext aliased on import", 'import { mintSignerContext as m } from "../share/signer.ts";\nexport const g = m;'],
+  ]) ok(makerCensus([SINKS, { path: "web/cloud/fleet/person.ts", text: USES + text }]).bad.length >= 1, `fixture (sinks): ${what}: found`);
+  for (const [what, text] of [
+    ["a parameter typed SignerContext, passed on", "export function f(env, ctx, signer?: SignerContext) { return shareSession(env, ctx, signer); }"],
+    ["signerOf(given), passed on from a nested function", "export function f(env, ctx, given?: SignerContext) { const signer = signerOf(given); return { s: () => shareSession(env, ctx, signer) }; }"],
+    ["no context at all (the public path)", "export function f(env, ctx) { return shareSession(env, ctx); }"],
+  ]) ok(makerCensus([SINKS, { path: "web/cloud/fleet/person.ts", text: USES + text }]).bad.length === 0, `fixture (sinks): ${what}: clean`);
+  // (the signatures the H4 rows pass objects into, as person.ts and server.ts declare them, imported by the rows)
   const SIGS = { path: "web/cloud/share/sigs.ts", text: "export function shareSession(env: E, ctx?: C, signer?: SignerContext) {}\nexport async function handleShare(req: Request, env: E, ctx: C, signer?: SignerContext) {}\n" };
   for (const [what, text] of [
     ["H4: the reviewer's split through a spread", 'const yes: true = true;\nconst signerPart = { signer: yes };\nconst forged = { ...signerPart, origin: "https://evil.example" };\nshareSession(env, ctx, forged);'],
@@ -320,7 +407,7 @@ export function makerCensus(files) {
     ["a cast", "const s = { origin } as SignerContext;"],
     ["a cast through unknown", "const s = JSON.parse(x) as unknown as SignerContext;"],
     ["satisfies", "const s = { origin } satisfies Partial<SignerContext>;"],
-  ]) ok(makerCensus([SIGS, { path: "web/cloud/fleet/person.ts", text }]).bad.length >= 1, `fixture (maker): ${what}: found`);
+  ]) ok(makerCensus([SIGS, { path: "web/cloud/fleet/person.ts", text: USES + text }]).bad.length >= 1, `fixture (maker): ${what}: found`);
   // (outside web/cloud, the shapes still)
   for (const [what, path, text] of [
     ["in web/, frozen", "web/workspace/x.ts", "const s = Object.freeze({ signer: true, origin: env.SIGNER_ORIGIN });"],
@@ -364,7 +451,11 @@ for (const b of made.bad) console.log("  ", b);
 ok(sources.length > 300 && sources.includes(MAKER), `the sources under web/ were read (${sources.length}), the maker among them`);
 ok(made.bad.length === 0, `a SignerContext is made only in ${MAKER}: no signer key, signer reflection, unresolved key beside an origin or at a SignerContext parameter, or cast, in web/cloud`);
 ok(made.envelopesOk, `web/cloud's signed-object envelopes are exactly the listed ones (${[...made.seen].map(([k, n]) => `${k} ${n}`).join(", ")})`);
-ok(/const signer: SignerContext = Object\.freeze\(\{ signer: true, origin \}\);/.test(readFileSync(join(root, MAKER), "utf8")), `${MAKER} makes it, frozen, from its binding`);
+{
+  const maker = readFileSync(join(root, MAKER), "utf8");
+  ok((maker.match(/\bmintSignerContext\b/g) ?? []).length === 2 && /\n    const signer: SignerContext = mintSignerContext\(origin\);\n/.test(maker) && /import \{ mintSignerContext, /.test(maker), `${MAKER} imports the mint by its name and calls it once, from its binding`);
+  ok(/\nconst MINTED = new WeakSet<object>\(\);\n/.test(readFileSync(join(root, MINT_HOME), "utf8")), `${MINT_HOME}'s MINTED is a module-private WeakSet`);
+}
 // (and the site exports it from both entries, so the binding has its target in either mode)
 for (const e of ["web/cloud/site/src/prod.ts", "web/cloud/site/src/dev.ts"]) ok(/\nexport \{ SignerGate \} from "\.\/index\.ts";\n/.test(readFileSync(join(root, e), "utf8")), `${e} exports SignerGate`);
 ok(/\nexport \{ SignerGate \} from "\.\.\/\.\.\/keys\/signer-gate\.ts";\n/.test(readFileSync(join(root, "web/cloud/site/src/index.ts"), "utf8")), "web/cloud/site/src/index.ts exports SignerGate (web/cloud/keys/signer-gate.ts)");

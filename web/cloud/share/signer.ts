@@ -23,6 +23,27 @@ import { publicSignedWrite } from "../keys/allow.ts";
  */
 export interface SignerContext { readonly signer: true; readonly origin: string }
 
+/**
+ * The contexts mintSignerContext made, and no others: membership here, not any field, is what makes a SignerContext.
+ * Module-private, so nothing outside this file can add to it; an object with the same fields made anywhere else (by a
+ * literal, an assignment, a class, JSON.parse, a copy of a minted one's fields) is no signer context, and every
+ * consumer treats it as the public path.
+ */
+const MINTED = new WeakSet<object>();
+/** A signer context for `origin`, frozen and recorded. Called only by SignerGate's fetch (web/cloud/keys/signer-gate.ts;
+ * scripts/test-signer-gate-census.mjs holds that). */
+export function mintSignerContext(origin: string): SignerContext {
+  const c: SignerContext = Object.freeze({ signer: true, origin });
+  MINTED.add(c);
+  return c;
+}
+/** Whether `x` is a context mintSignerContext made. */
+export function isSignerContext(x: unknown): x is SignerContext {
+  return typeof x === "object" && x !== null && MINTED.has(x);
+}
+/** `x` if it is a minted signer context, else undefined (the public path): what every consumer keys its decisions off. */
+export const signerOf = (x: unknown): SignerContext | undefined => (isSignerContext(x) ? x : undefined);
+
 /** The signer origin's session cookie (G6, H4): a cookie jar of its own, never the app's __Host-sb_session. */
 export const SIGNER = "__Host-sb_signer";
 /** The signer origin's sign-in state cookie (G7): the app's __Host-sb_oauth, under its own name. */
@@ -66,12 +87,12 @@ export function kindsSql(set: KindSet, mode: { workos: boolean; publicKinds: () 
  * SIGNER_KINDS, and only with a SignerContext (scripts/test-session-lookup-census.mjs: nothing else may name it).
  */
 export function readSessionFor(env: ShareEnv, hash: string, signer: SignerContext | undefined): Promise<SessionRow | null> {
-  return signer?.signer === true ? readSession(env, hash, SIGNER_KINDS) : readSession(env, hash, PUBLIC_KINDS);
+  return isSignerContext(signer) ? readSession(env, hash, SIGNER_KINDS) : readSession(env, hash, PUBLIC_KINDS);
 }
 
 /** A statement's condition that it touches only signer rows, under the signer context (its sign-out, and a new signer
  * sign-in replacing the session it held); nothing on the public path. */
-export const signerRowsOnly = (signer?: SignerContext) => (signer ? ` AND kind = '${SIGNER_KIND}'` : "");
+export const signerRowsOnly = (signer?: SignerContext) => (isSignerContext(signer) ? ` AND kind = '${SIGNER_KIND}'` : "");
 
 /** Every value the request's Cookie header gives `name`, in order. */
 export function cookieValues(req: Request, name: string): string[] {
@@ -121,7 +142,7 @@ export interface SignIn {
 /** The sign-in for a context: the app's (`app`: AUTH_ORIGIN and its state cookie, as server.ts has them), or the
  * signer's under its context. */
 export function signInOf(app: { origin: string; stateCookie: string }, signer?: SignerContext): SignIn {
-  if (!signer) {
+  if (!isSignerContext(signer)) {
     return {
       kind: "app", origin: app.origin, redirectUri: `${app.origin}/auth/callback`, stateCookie: app.stateCookie, stateLabel: "workos-oauth",
       reauth: (asked) => asked, signUp: (asked) => asked, returnTo: (p) => returnPath(p, app.origin), location: (ret) => ret,
@@ -153,10 +174,10 @@ export function signerReturn(p: string | null, origin: string): string {
 
 /** G4: the request is at SIGNER_ORIGIN, as SignerGate rebuilds every request it serves: under the signer context, the
  * handlers serve nothing for another origin, so no request's own URL or Host can stand in for the configured origin. */
-export const atSignerOrigin = (req: Request, signer: SignerContext) => new URL(req.url).origin === signer.origin;
+export const atSignerOrigin = (req: Request, signer: SignerContext) => isSignerContext(signer) && new URL(req.url).origin === signer.origin;
 
 /** G3: a signer POST's Origin is SIGNER_ORIGIN exactly (a missing one is refused), and the browser says same-origin. */
-export const signerOriginOk = (req: Request, signer: SignerContext) => req.headers.get("origin") === signer.origin && req.headers.get("sec-fetch-site") === "same-origin";
+export const signerOriginOk = (req: Request, signer: SignerContext) => isSignerContext(signer) && req.headers.get("origin") === signer.origin && req.headers.get("sec-fetch-site") === "same-origin";
 
 /** What the signer's /auth routes need of server.ts: WorkOS's sign-in and callback, and the session store's sign-out. */
 export interface SignerAuthDeps {
@@ -179,7 +200,7 @@ export interface SignerAuthDeps {
  * caller that skipped it can end a session.
  */
 export async function signerAuth(req: Request, ctx: Ctx, signer: SignerContext, d: SignerAuthDeps): Promise<Response> {
-  if (!d.on || !atSignerOrigin(req, signer)) return d.err(404, "not found");
+  if (!d.on || !isSignerContext(signer) || !atSignerOrigin(req, signer)) return d.err(404, "not found");
   const p = new URL(req.url).pathname, m = req.method;
   if (p === "/auth/login" && m === "GET") return d.login(req, signer);
   if (p === "/auth/callback" && m === "GET") return d.callback(req, ctx, signer);

@@ -19,7 +19,7 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { SIGNER_BODY_MAX, signerRoute } from "./allow.ts";
 import { handleShare, type Ctx } from "../share/server.ts";
-import { signerOriginOk, type SignerContext } from "../share/signer.ts";
+import { mintSignerContext, signerOriginOk, type SignerContext } from "../share/signer.ts";
 import { handleFleet, type FleetEnv } from "../fleet/server.ts";
 import { shareSession } from "../fleet/person.ts";
 
@@ -64,8 +64,8 @@ export class SignerGate extends WorkerEntrypoint<SignerEnv> {
   async fetch(request: Request): Promise<Response> {
     const origin = this.env.SIGNER_ORIGIN;
     if (!origin || !isOrigin(origin)) return answer(404, "not found");
-    // (the signer context: made here, from the binding, and only here)
-    const signer: SignerContext = Object.freeze({ signer: true, origin });
+    // (the signer context: minted here, from the binding, and only here; only a minted one counts anywhere)
+    const signer: SignerContext = mintSignerContext(origin);
     return gate(request, this.env, this.ctx, signer);
   }
 }
