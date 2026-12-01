@@ -81,6 +81,10 @@ show("15", lambda: re.split(r"(?i)[\w-a]", "a"))
 show("15-descending", lambda: re.split(r"(?i)[z-a]", "a"))
 show("15-bytes", lambda: re.split(rb"(?i)[a-\d]", b"a"))
 show("15-escape", lambda: re.split(r"(?i)[\x7a-\141]", "a"))
+show("15-order", lambda: re.compile(r"[z-a\q]").flags)
+show("15-order-unterminated", lambda: re.compile(r"[z-a").flags)
+show("15-order-escape-end", lambda: re.compile(r"[a-\q]").flags)
+show("15-order-later", lambda: re.compile(r"[\qz-a]").flags)
 show("15-trailing", lambda: re.findall(r"(?i)[a-]", "A-z"))
 show("16", lambda: re.sub("", r"\g<>", ""))
 show("16-negative", lambda: re.sub("", r"\g<-1>", ""))
@@ -89,6 +93,8 @@ show("17-lines", lambda: re.sub("", "😀\n\\q", ""))
 show("17-bytes", lambda: re.sub(b"", rb"\q", b""))
 show("17-buffer", lambda: re.sub(b"", memoryview(rb"\q"), b""))
 show("17-octal", lambda: re.match("", "").expand(r"\400"))
+show("17-expand-buffer", lambda: re.match(b"", b"").expand(memoryview(rb"\q")))
+show("17-expand-bytearray", lambda: re.match(b"(a)", b"a").expand(bytearray(rb"<\1>")))
 show("18", lambda: re.sub("", r"\1", b""))
 show("18-count", lambda: re.sub("", r"\q", b"", count=0.0))
 show("18-split", lambda: re.split("", b"", maxsplit=1.0))
@@ -104,6 +110,11 @@ class FlagIndex:
         return 2
 
 
+class Flags(int):
+    def __and__(self, mask):
+        return int(self) & mask
+
+
 class Text(str):
     pass
 
@@ -114,6 +125,8 @@ def subclass_pattern():
 
 
 show("21", lambda: re.compile("", FlagIndex()).flags)
+show("21-int-subclass", lambda: re.compile("a", Flags(2)).flags)
+show("21-int-subclass-bytes", lambda: re.compile(b"a", Flags(2)).flags)
 show("22", subclass_pattern)
 show("23", lambda: re.split(bytearray(), b""))
 show("24", lambda: re.split(b"", memoryview(b"abc")[::2]))

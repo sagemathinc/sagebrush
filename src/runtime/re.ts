@@ -134,7 +134,14 @@ function checkClassRanges(p: string, start: number, end: number, error: (msg: st
 }
 
 function translate(p: string, flags: number, bytes: boolean, pattern: any): { src: string; flags: number; names: string[] } {
-  const perr = (msg: string, at: number): never => patternError(msg, pattern, SP.cpLen(p.slice(0, at)));
+  const perr0 = (msg: string, at: number): never => patternError(msg, pattern, SP.cpLen(p.slice(0, at)));
+  // (sre checks each range in a class as it reads it, so an error later in
+  // the class comes after the ranges before the item being read)
+  let tokStart = 0;
+  const perr = (msg: string, at: number): never => {
+    if (inClass) checkClassRanges(p, classPos + (classNeg ? 2 : 1), tokStart, perr0);
+    return perr0(msg, at);
+  };
   // (ASCII matching, \w \d \s \b and IGNORECASE: the pattern's, or a
   // scoped group's own, (?a:...), as the flags in force say)
   const asc = () => (cur & A) !== 0 || bytes;
@@ -193,7 +200,7 @@ function translate(p: string, flags: number, bytes: boolean, pattern: any): { sr
     return `(?i:\\${g})`;
   };
   const closeClass = () => {
-    checkClassRanges(p, classPos + (classNeg ? 2 : 1), i, perr);
+    checkClassRanges(p, classPos + (classNeg ? 2 : 1), i, perr0);
     let body = out.slice(classAt + (classNeg ? 2 : 1));
     out = out.slice(0, classAt);
     if (cur & I && body) {
@@ -217,6 +224,7 @@ function translate(p: string, flags: number, bytes: boolean, pattern: any): { sr
   };
   while (i < p.length) {
     const c = p[i];
+    tokStart = i;
     if ((cur & X) && !inClass) {
       if (VERBOSE_SPACE.test(c)) {
         i++;
@@ -637,7 +645,10 @@ function translate(p: string, flags: number, bytes: boolean, pattern: any): { sr
       }
     }
   }
-  if (inClass) perr("unterminated character set", classPos);
+  if (inClass) {
+    tokStart = p.length;
+    perr("unterminated character set", classPos);
+  }
   if (groups.length) perr("missing ), unterminated subpattern", groups[groups.length - 1].at);
   return { src: out, flags, names };
 }
@@ -882,7 +893,10 @@ function templatePieces(p: PyPattern, tmpl: string, original: any): Piece[] {
   return out;
 }
 function expandTemplate(m: PyMatch, template: any): string {
-  const tmpl = m.re.isBytes ? Ty.decode(template, "latin1") : template instanceof StrLayout ? template.$v : template;
+  // (a bytes pattern's template: bytes, or any bytes-like object, read as latin-1)
+  const view = m.re.isBytes && !(template instanceof PyBytes) && typeof template !== "string" && !(template instanceof StrLayout) ? O.bufferOf(template) : undefined;
+  const tmpl = view !== undefined ? Buffer.from(view.buffer, view.byteOffset, view.length).toString("latin1")
+    : m.re.isBytes ? Ty.decode(template, "latin1") : template instanceof StrLayout ? template.$v : template;
   return expandPieces(templatePieces(m.re, tmpl, template), m);
 }
 const expandPieces = (pieces: Piece[], m: PyMatch): string => pieces.map((x) => ("lit" in x ? x.lit : (m.m[x.group] ?? ""))).join("");
@@ -1077,11 +1091,8 @@ function compile(pattern: any, flags: any = 0): PyPattern {
   const isBytes = pattern instanceof PyBytes && !(pattern instanceof PyByteArray);
   if (!isBytes && typeof pattern !== "string" && !(pattern instanceof StrLayout))
     raise(T.TypeError, "first argument must be string or compiled pattern");
-  if (!O.isPyInt(flags)) {
-    O.and(flags, X);
-    if (!isinstance(flags, T.int) || lookupType(typeOf(flags), "__and__") !== lookupType(T.int, "__and__"))
-      raise(T.NotImplementedError, "custom bitwise flag operands are not supported by re.compile");
-  }
+  // (CPython tests flags & VERBOSE first, so an operand without & is its TypeError; the value is then the int's)
+  if (!O.isPyInt(flags)) O.and(flags, X);
   const value = BigInt(O.index(flags));
   const low = BigInt.asIntN(32, value);
   const p = new PyPattern(pattern, Number(low), isBytes, value !== low);
