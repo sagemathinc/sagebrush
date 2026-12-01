@@ -107,6 +107,12 @@
    "status": 0,
    "stderr": "",
    "stdout": " num [1:12] 1.23 1.23 1.23 1.23 1.23 ...\nList of 1\n $ a: num [1:12] 1.23 1.23 1.23 1.23 1.23 ...\n num [1:20] 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1 ...\n"
+  },
+  {
+   "id": "str-chr-combining-width",
+   "status": 0,
+   "stderr": "",
+   "stdout": " chr [1:2] \"a\" \"éééééééééééééééééééééééééééééééé\"\n chr [1:2] \"a\" \"éééééééééééééééééééééééééééééééé\"\n chr [1:2] \"a\" ...\n"
   }
  ],
  "file": "rill-tests/inspect/test_3.R",

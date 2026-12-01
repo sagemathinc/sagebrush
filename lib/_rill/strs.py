@@ -85,8 +85,9 @@ def _values(v, nested, scipen):
         else:
             out, used = [], 0
             for e in v.data:
-                # (its width is at least its length and the quotes: past the budget, it isn't shown)
-                if out and e is not None and used + len(e) + 3 > CHR_BUDGET:
+                # (its escaped width is at least its own display width, combining marks counting none, and the
+                # quotes: past the budget, it isn't shown, and isn't escaped)
+                if out and e is not None and used + fmt.width(e) + 3 > CHR_BUDGET:
                     break
                 s = _quoted(e)
                 w = fmt.width(s) + 1

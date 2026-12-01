@@ -36,3 +36,5 @@ str(object = 1:3, object = 4:5)
 str(1L, max.level = cat("sentinel"))
 #-- str-num-near-three-digits
 str(rep(1.230000000001, 12)); str(list(a = rep(1.230000000001, 12))); str(seq(0.1, 2, by = 0.1))
+#-- str-chr-combining-width
+str(c("a", paste(rep("é", 32), collapse = ""))); str(c("a", paste(rep("é", 32), collapse = ""))); str(c("a", paste(rep("é", 70), collapse = "")))
