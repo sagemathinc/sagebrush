@@ -24,3 +24,6 @@ GSetIndx GSet{@ 2, 3, 1 @}
 GSetIndx [
     GSet{@ 2, 3, 1 @}
 ]
+SetIndx {@ 2, 3, 1 @}
+SetIndx
+SetIndx
