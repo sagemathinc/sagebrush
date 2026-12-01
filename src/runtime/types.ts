@@ -1843,7 +1843,8 @@ getset(int, "denominator", () => 1);
 function parseFloatLiteral(s: string): number | undefined {
   const t = stripAscii(asciiNumeral(s)).toLowerCase().replace(/(?<=\d)_(?=\d)/g, "");
   if (/^[+-]?(inf|infinity)$/.test(t)) return t[0] === "-" ? -Infinity : Infinity;
-  if (/^[+-]?nan$/.test(t)) return NaN;
+  // (-nan keeps its sign bit, as CPython's)
+  if (/^[+-]?nan$/.test(t)) return t[0] === "-" ? floatFromHex("-nan") : NaN;
   if (!/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/.test(t)) return undefined;
   return parseFloat(t);
 }
@@ -1942,7 +1943,7 @@ method(float, "hex", (x: any) => {
   const e = biased ? biased - 1023 : -1022;
   return `${sign}0x${biased ? 1 : 0}.${(bits & ((1n << 52n) - 1n)).toString(16).padStart(13, "0")}p${e < 0 ? "-" : "+"}${Math.abs(e)}`;
 });
-function floatFromHex(s: string): any {
+export function floatFromHex(s: string): any {
   const bad = () => raise(T.ValueError, "invalid hexadecimal floating-point string");
   if (/[\ud800-\udfff]/u.test(s)) encode(s, "utf-8");
   const t = stripAscii(s);

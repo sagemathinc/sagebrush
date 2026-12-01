@@ -69,5 +69,51 @@
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.dtypes.StringDType",
+    "kind": "class",
+    "signature": "(*, na_object=..., coerce=True)",
+    "summary": "NumPy 2's variable-length string dtype, dtype 'T': not implemented in Sagebrush, it raises NotImplementedError.",
+    "examples": [
+      {
+        "code": "np.dtype('T')",
+        "expected": "NotImplementedError: StringDType (dtype 'T', NumPy's variable-length strings) is not supported by sagebrush's numpy yet: fixed-width string arrays (dtype 'U') are\n"
+      }
+    ],
+    "differs": [
+      "Always raises NotImplementedError naming StringDType: np.dtype('T'), dtype='T' and np.dtypes.StringDType(). Use fixed-width string arrays (dtype 'U'), or dtype=object."
+    ],
+    "status": "stub-error",
+    "alternative": "Fixed-width string arrays: np.array(['a', 'bc']) (dtype '<U2'), or dtype=object for strings of any length.",
+    "upstream_version": "NumPy 2.5.1",
+    "tags": [
+      "strings"
+    ]
+  },
+  {
+    "name": "numpy.strings",
+    "kind": "module",
+    "signature": "numpy.strings",
+    "summary": "NumPy 2's string functions (np.strings.upper, find, replace...): not implemented in Sagebrush, it raises NotImplementedError.",
+    "examples": [
+      {
+        "code": "np.strings.upper(['a'])",
+        "expected": "NotImplementedError: numpy.strings (NumPy's string functions) is not supported by sagebrush's numpy yet: string arrays have creation, astype, shape and indexing, comparisons, sort, unique, where, isin and printing\n"
+      },
+      {
+        "code": "hasattr(np, 'strings')",
+        "expected": "False\n"
+      }
+    ],
+    "differs": [
+      "np.strings raises NotImplementedError naming numpy.strings, which is also an AttributeError, so hasattr(np, 'strings') is False; import numpy.strings raises NotImplementedError. Use Python's str methods on the elements."
+    ],
+    "status": "stub-error",
+    "alternative": "Python's str methods on the elements: np.array([s.upper() for s in a.tolist()]).",
+    "upstream_version": "NumPy 2.5.1",
+    "tags": [
+      "strings"
+    ]
   }
 ]

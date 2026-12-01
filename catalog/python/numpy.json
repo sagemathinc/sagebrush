@@ -2743,7 +2743,7 @@
   {
     "name": "numpy.unique",
     "kind": "function",
-    "signature": "(ar, return_index=False, return_inverse=False, return_counts=False, axis=None, *, equal_nan=True)",
+    "signature": "(ar, return_index=False, return_inverse=False, return_counts=False, axis=None, *, equal_nan=True, sorted=True)",
     "summary": "The sorted distinct elements (and how often each occurs).",
     "examples": [
       {
@@ -2760,7 +2760,7 @@
       }
     ],
     "differs": [
-      "Does not accept the argument sorted, which NumPy 2.5.1 has (a TypeError).",
+      "sorted=False without return_index, return_inverse or return_counts, of more than one distinct integer, complex or string value, raises NotImplementedError: NumPy returns its hash table's order, not reproduced.",
       "With signed zeros in rows that compare equal, unique(axis=k) without return_index keeps the first occurrence's zeros, where NumPy's unstable sort may keep another's; the values compare equal, and counts, inverse and return_index all match.",
       "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
     ],
@@ -2770,16 +2770,19 @@
   {
     "name": "numpy.isin",
     "kind": "function",
-    "signature": "(element, test_elements)",
+    "signature": "(element, test_elements, assume_unique=False, invert=False, *, kind=None)",
     "summary": "Whether each element is among the test elements.",
     "examples": [
       {
         "code": "np.isin([1, 2, 3, 4], [2, 4])",
         "expected": "array([False,  True, False,  True])\n"
+      },
+      {
+        "code": "np.isin(['a', 'b'], ['b'], kind='sort')",
+        "expected": "array([False,  True])\n"
       }
     ],
     "differs": [
-      "Does not accept the argument kind, which NumPy 2.5.1 has (a TypeError).",
       "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
     ],
     "status": "partial",
@@ -3488,5 +3491,146 @@
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.unique_values",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "The distinct elements of x, each NaN its own (NumPy 2's array API unique).",
+    "examples": [
+      {
+        "code": "np.unique_values([3.0, 1.0, 3.0])",
+        "expected": "array([1., 3.])\n"
+      }
+    ],
+    "differs": [
+      "With more than one distinct integer, complex or string value it raises NotImplementedError: NumPy returns its hash table's order, not reproduced.",
+      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1",
+    "see_also": [
+      "numpy.unique"
+    ]
+  },
+  {
+    "name": "numpy.unique_counts",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "The sorted distinct elements of x and how often each occurs, as a named tuple.",
+    "examples": [
+      {
+        "code": "np.unique_counts([3, 1, 3, 2])",
+        "expected": "UniqueCountsResult(values=array([1, 2, 3]), counts=array([1, 1, 2]))\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+    ],
+    "status": "full",
+    "upstream_version": "NumPy 2.5.1",
+    "see_also": [
+      "numpy.unique"
+    ]
+  },
+  {
+    "name": "numpy.unique_inverse",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "The sorted distinct elements of x and, for each element, its value's index, in x's shape.",
+    "examples": [
+      {
+        "code": "np.unique_inverse(['b', 'a', 'b'])",
+        "expected": "UniqueInverseResult(values=array(['a', 'b'], dtype='<U1'), inverse_indices=array([1, 0, 1]))\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+    ],
+    "status": "full",
+    "upstream_version": "NumPy 2.5.1",
+    "see_also": [
+      "numpy.unique"
+    ]
+  },
+  {
+    "name": "numpy.unique_all",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "The sorted distinct elements of x with their first indices, the inverse indices and the counts.",
+    "examples": [
+      {
+        "code": "np.unique_all([3, 1, 3])",
+        "expected": "UniqueAllResult(values=array([1, 3]), indices=array([1, 0]), inverse_indices=array([1, 0, 1]), counts=array([1, 2]))\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+    ],
+    "status": "full",
+    "upstream_version": "NumPy 2.5.1",
+    "see_also": [
+      "numpy.unique"
+    ]
+  },
+  {
+    "name": "numpy.UniqueCountsResult",
+    "kind": "class",
+    "signature": "(values, counts)",
+    "summary": "The named tuple np.unique_counts returns: values and counts.",
+    "examples": [
+      {
+        "code": "np.unique_counts([3, 1, 3]).counts",
+        "expected": "array([1, 2])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+    ],
+    "status": "full",
+    "upstream_version": "NumPy 2.5.1",
+    "see_also": [
+      "numpy.unique"
+    ]
+  },
+  {
+    "name": "numpy.UniqueInverseResult",
+    "kind": "class",
+    "signature": "(values, inverse_indices)",
+    "summary": "The named tuple np.unique_inverse returns: values and inverse_indices.",
+    "examples": [
+      {
+        "code": "np.unique_inverse([[2, 1], [1, 2]]).inverse_indices",
+        "expected": "array([[1, 0],\n       [0, 1]])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+    ],
+    "status": "full",
+    "upstream_version": "NumPy 2.5.1",
+    "see_also": [
+      "numpy.unique"
+    ]
+  },
+  {
+    "name": "numpy.UniqueAllResult",
+    "kind": "class",
+    "signature": "(values, indices, inverse_indices, counts)",
+    "summary": "The named tuple np.unique_all returns: values, indices, inverse_indices and counts.",
+    "examples": [
+      {
+        "code": "np.unique_all([3, 1, 3]).indices",
+        "expected": "array([1, 0])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+    ],
+    "status": "full",
+    "upstream_version": "NumPy 2.5.1",
+    "see_also": [
+      "numpy.unique"
+    ]
   }
 ]

@@ -16080,6 +16080,11 @@
   "owner": "sagebrush-python",
   "reason": "engine/nd's thread pool: min(cores - 1, 8) helpers per product, and the module's bound of 16 participants; they share the machine's cores and change a product's time, never its bits"
  },
+ "src/runtime/numpy.ts :: DM :: if (!(d instanceof StrDType)) return raise(T.NotImplementedError, \"dtype.newbyteorder: non-native byte order is supported only for string dtypes ('>U') yet\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "an unsupported feature, not a cap: a numeric dtype's newbyteorder() would make a non-native byte order, which Sagebrush's numeric arrays can't represent (#2635); string dtypes have it"
+ },
  "src/runtime/numpy.ts :: admitArray :: if (n > BigInt(ARRAY_LIMITS.elements) || bytes + BigInt(scratch) > BigInt(ARRAY_LIMITS.bytes)) { #0": {
   "class": "2",
   "owner": "NumPy shim/runtime memory",
@@ -16114,6 +16119,11 @@
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: INTP_MAX, NumPy's NPY_MAX_INTP (2**63 - 1), past which NumPy itself raises these errors (or clamps a slice step); NumPy's semantics, not a Sagebrush limit; moved from admitArray (was class 2, src-10): the memory guard is admitArray's ARRAY_LIMITS line"
+ },
+ "src/runtime/numpy.ts :: asArr :: if (!(c >= -9223372036854775808 && c <= 9223372036854775807)) raise(T.ValueError, \"Maximum allowed size exceeded\"); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "NumPy's own ValueError for a size past int64 (Maximum allowed size exceeded), as NumPy raises it; not a Sagebrush limit"
  },
  "src/runtime/numpy.ts :: axesArg :: const axes = axis.map((x) => normAxis(axisInt(x), nd)); #0": {
   "class": "none",
@@ -16154,6 +16164,21 @@
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: I64MAX and U64MAX, the int64 and uint64 ranges, by which NumPy discovers a Python int's dtype and past which its C conversion raises OverflowError; NumPy's semantics, not a Sagebrush limit"
+ },
+ "src/runtime/numpy.ts :: cls :: const dt = x instanceof DType ? x : x instanceof NDArray ? x.dt : (() => { try { return toDtype(x); } catch (e) { if (typeof x === \"string\" || Obj.isinstance(e, T.NotImplementedError)) throw e; // (float16, longdouble: refused, not float64; an unknown name: TypeError) #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "dtypes sagebrush's numpy doesn't have yet (float16, longdouble, StringDType): refused in words (NotImplementedError), rethrown as such; not a cap"
+ },
+ "src/runtime/numpy.ts :: cls :: fn(\"set_printoptions\", (precision: any, threshold: any, edgeitems: any, linewidth: any, suppress: any, sign: any, floatmode: any, nanstr: any, infstr: any, fb: any, fi: any, ff: any, fc: any, fU: any, overrideRepr: any) => { #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter"
+ },
+ "src/runtime/numpy.ts :: cls :: printopts.threshold = Number(threshold); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter"
  },
  "src/runtime/numpy.ts :: cmaxmin :: const bBetter = isMax ? br > ar || (br === ar && bi > ai) : br < ar || (br === ar && bi < ai); #0": {
   "class": "none",
@@ -16440,16 +16465,6 @@
   "owner": "NumPy shim",
   "reason": "an unsupported feature, not a cap: NotImplementedError where Sagebrush's arrays can't represent what NumPy would (a non-native byte order; a dimension or stride past 2**53 that a double doesn't hold exactly, the int64 storage project, #2637), never a wrong or rounded result"
  },
- "src/runtime/numpy.ts :: ssize :: const dt = x instanceof DType ? x : x instanceof NDArray ? x.dt : (() => { try { return toDtype(x); } catch (e) { if (typeof x === \"string\" || Obj.isinstance(e, T.NotImplementedError)) throw e; // (float16, longdouble: refused, not float64; an unknown name: TypeError) #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing itself: a dtype argument read by toDtype, whose own NotImplementedError (float16, longdouble, a non-native byte order) is passed on rather than read as float64; a baseline line, keyed afresh when the enclosing-function heuristic moved it from notIndex to ssize"
- },
- "src/runtime/numpy.ts :: ssize :: fn(\"set_printoptions\", (precision: any, threshold: any, edgeitems: any, linewidth: any, suppress: any, sign: any, floatmode: any, nanstr: any, infstr: any, fb: any, fi: any, ff: any, fc: any, fU: any, overrideRepr: any) => { #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter"
- },
  "src/runtime/numpy.ts :: ssize :: if (a instanceof ObjArray) return axis === null ? objSort(objReshape(a, [a.size]), 0, false, O.truth(stable)) : objSort(a, normAxis(intNum(axis), a.ndim), false, O.truth(stable)); #0": {
   "class": "none",
   "owner": "python",
@@ -16460,12 +16475,12 @@
   "owner": "python",
   "reason": "normAxis (an axis argument normalized), matched only by the letters m-a-x inside its name; it refuses nothing"
  },
- "src/runtime/numpy.ts :: ssize :: if (a instanceof StrArray) return axis === null ? strSort(strReshape(a, [a.size]), 0, false) : strSort(a, normAxis(intNum(axis), a.ndim), false); #0": {
+ "src/runtime/numpy.ts :: ssize :: if (a instanceof StrArray) return axis === null ? strSort(strReshape(a, [a.size]), 0, false, O.truth(stable)) : strSort(a, normAxis(intNum(axis), a.ndim), false, O.truth(stable)); #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter"
  },
- "src/runtime/numpy.ts :: ssize :: if (a instanceof StrArray) return axis === null ? strSort(strReshape(a, [a.size]), 0, true) : strSort(a, normAxis(intNum(axis), a.ndim), true); #0": {
+ "src/runtime/numpy.ts :: ssize :: if (a instanceof StrArray) return axis === null ? strSort(strReshape(a, [a.size]), 0, true, O.truth(stable)) : strSort(a, normAxis(intNum(axis), a.ndim), true, O.truth(stable)); #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter"
@@ -16479,11 +16494,6 @@
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: INTP_MAX, NumPy's NPY_MAX_INTP (2**63 - 1), past which NumPy itself raises these errors (or clamps a slice step); NumPy's semantics, not a Sagebrush limit; frombuffer's count * itemsize, before admitArray"
- },
- "src/runtime/numpy.ts :: ssize :: printopts.threshold = Number(threshold); #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing: set_printoptions's threshold, a print option stored; a baseline line, keyed afresh when the enclosing-function heuristic moved it from notIndex to ssize"
  },
  "src/runtime/numpy.ts :: ssize :: return sortAxis(x, normAxis(intNum(axis), x.ndim), false); #0": {
   "class": "none",
@@ -16509,6 +16519,16 @@
   "class": "coverage",
   "owner": "NumPy shim",
   "reason": "string arrays: an operation v1 doesn't have, refused in words (NotImplementedError); not a cap"
+ },
+ "src/runtime/numpy.ts :: strSetitem :: if (\"view\" in r && isSeq(value) && src.ndim > shape.length) raise(T.ValueError, `setting an array element with a sequence. The requested array would exceed the maximum number of dimension of ${shape.length}.`); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "NumPy's own error for a Python sequence nested deeper than the string array view it is set into (the view's ndim in the message), reproduced: NumPy semantics, not a Sagebrush cap"
+ },
+ "src/runtime/numpy.ts :: stringDTypeRefuse :: return raise(T.NotImplementedError, \"StringDType (dtype 'T', NumPy's variable-length strings) is not supported by sagebrush's numpy yet: fixed-width string arrays (dtype 'U') are\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "dtypes sagebrush's numpy doesn't have yet (float16, longdouble, StringDType): refused in words (NotImplementedError), rethrown as such; not a cap"
  },
  "src/runtime/numpy.ts :: toDtype :: if (n && !bigEndianOk && x.startsWith(\">\") && D[n] && D[n].itemsize > 1) raise(T.NotImplementedError, `non-native byte order dtype '${x}' is not supported yet`); #0": {
   "class": "coverage",
