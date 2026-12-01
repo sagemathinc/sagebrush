@@ -78,6 +78,7 @@
   "rill-tests/print/test_4.R",
   "rill-tests/print/test_5.R",
   "rill-tests/vec/test_9.R",
-  "rill-tests/formula/test_1.R"
+  "rill-tests/formula/test_1.R",
+  "rill-tests/props/test_1.R"
  ]
 }

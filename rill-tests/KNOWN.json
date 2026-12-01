@@ -730,6 +730,41 @@
    "class": "not-implemented",
    "reason": "a formal matched by several arguments: R names the generic str(), not the method (A1.3: S3 dispatch)",
    "sha256": "23fe1bcfed3fe6ecfd14156369657ff605ec716f712c2748dae0d18d48116a12"
+  },
+  "rill-tests/props/test_1.R#quoted-formals": {
+   "class": "not-implemented",
+   "reason": "Quoted formal names are not yet preserved by the deparser (A1.3).",
+   "sha256": "005b1245022e2b4262d8b5283eb6be6edf751b1c5b4943a06b7506acface1400"
+  },
+  "rill-tests/props/test_1.R#public-round-trip": {
+   "class": "not-implemented",
+   "reason": "Public parse/deparse are not implemented yet (A1.6).",
+   "sha256": "f07dc52d4c3e7fd225a369eb4de327ecad1d8d9a065cd092f72511141bfe56c5"
+  },
+  "rill-tests/props/test_1.R#digits17-third": {
+   "class": "not-implemented",
+   "reason": "format precision is not implemented yet (A1.4; PR #2677).",
+   "sha256": "1692cfa88ba300b75b38d22c1dd393870e165096021ce4257184d56d5466a371"
+  },
+  "rill-tests/props/test_1.R#digits17-extremes": {
+   "class": "not-implemented",
+   "reason": "format precision is not implemented yet (A1.4; PR #2677).",
+   "sha256": "1692cfa88ba300b75b38d22c1dd393870e165096021ce4257184d56d5466a371"
+  },
+  "rill-tests/props/test_1.R#digits-option": {
+   "class": "not-implemented",
+   "reason": "format precision is not implemented yet (A1.4; PR #2677).",
+   "sha256": "626f81d36ac3124bfed44116f1ccd9918da6ffe7f00a35efec2789bcfb7bbb90"
+  },
+  "rill-tests/props/test_1.R#c-tagged-missing-and-empty": {
+   "class": "not-implemented",
+   "reason": "Tagged c() names are pending (A1.2; PR #3248).",
+   "sha256": "1ab6f4b0c88f36219f8bfbe305a2261a8a777dbfcc804b5bc1ed0d5dfaa9c4ef"
+  },
+  "rill-tests/props/test_1.R#c-tagged-single-empty": {
+   "class": "not-implemented",
+   "reason": "Tagged c() names are pending (A1.2; PR #3248).",
+   "sha256": "144e24c5c1f6b56d16818e891ab4641df6aa53c45f0e9d3bb10a45e5e2c2d06c"
   }
  }
 }
