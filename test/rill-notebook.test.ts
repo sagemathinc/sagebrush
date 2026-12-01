@@ -80,3 +80,12 @@ test("sagebrush notebook run: an R notebook's cells run as R, in page order, 1L 
     rmSync(d, { recursive: true, force: true });
   }
 });
+
+test("notebook run's language: R only by an exact signal, a Python language staying Python", () => {
+  const { modeOf } = require("../src/notebook-run");
+  assert.equal(modeOf({ kernelspec: { name: "ir", display_name: "R", language: "R" }, language_info: { name: "R" } }), "r");
+  assert.equal(modeOf({ kernelspec: { name: "sagebrush-r", display_name: "Sagebrush (R)", language: "R" } }), "r");
+  assert.equal(modeOf({ kernelspec: { name: "python-r", display_name: "Python (R)", language: "python" }, language_info: { name: "python" } }), "python");
+  assert.equal(modeOf({ kernelspec: { name: "ir", language: "python" } }), "python");
+  assert.equal(modeOf({ kernelspec: { name: "sagemath", language: "sage" } }), "sage");
+});
