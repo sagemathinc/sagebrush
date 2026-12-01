@@ -815,11 +815,21 @@ export class Emitter {
     // frames tell these apart from a def of the same name: sys._getframe)
     if (e.kind === "gen") {
       // (co_varnames: its locals, not those a nested scope closes over, which CPython keeps as cell variables)
-      const captured = (sc: Scope, n: string): boolean => [...sc.children.values()].some((c) => {
-        const r = c.before.has(n) ? resolve(c, n) : null;
-        return (r !== null && r.kind === "free" && r.scope === scope) || captured(c, n);
+      // (a list, set or dict comprehension in it is inlined, as CPython 3.12's PEP 709: its names are the
+      // generator's own, and its uses close over nothing)
+      const inlined = (c: Scope): boolean => c.kind === "comp" && c.name !== "<genexpr>";
+      const captured = (sc: Scope, n: string, owner: Scope): boolean => [...sc.children.values()].some((c) => {
+        const r = !inlined(c) && c.before.has(n) ? resolve(c, n) : null;
+        return (r !== null && r.kind === "free" && r.scope === owner) || captured(c, n, owner);
       });
-      const varnames = [...scope.bound].filter((n) => n !== ".0" && resolve(scope, n).kind === "local" && !captured(scope, n));
+      const varnames: string[] = [];
+      const collect = (sc: Scope): void => {
+        for (const n of sc.bound) {
+          if (n !== ".0" && !varnames.includes(n) && resolve(sc, n).kind === "local" && !captured(sc, n, sc)) varnames.push(n);
+        }
+        for (const c of sc.children.values()) if (inlined(c)) collect(c);
+      };
+      collect(scope);
       return `R.genExpr(function* $genexpr$$($it0) { ${inner} }, ${first}, $g, ${e.line}, ${JSON.stringify(varnames)})`;
     }
     return `(function $${e.kind}comp$$($it0) { ${inner} })(${first})`;

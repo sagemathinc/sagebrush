@@ -140,6 +140,14 @@ True
 ('.0', 'x') ('.0', 'x', 'y')
 [r09]
 ($module, obj, /) (obj, /)
+[s01]
+True
+True
+[s03]
+'    lambda: 1,\n'
+[s05]
+('.0', 'x', '_')
+('.0', 'y', 'z')
 [t01]
 TypeError: mappingproxy() argument must be a mapping, not collections.deque
 TypeError: mappingproxy() argument must be a mapping, not D

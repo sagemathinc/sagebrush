@@ -504,12 +504,34 @@ def case_t03():
     show(lambda: collections.defaultdict() | [])
 
 
+# Review round 2 (CPython 3.14.10).
+def case_s01():
+    import pickle
+    print(pickle.loads(pickle.dumps(functools.reduce)) is functools.reduce)
+    print(pickle.loads(pickle.dumps(functools.reduce, protocol=2)) is functools.reduce)
+
+
+tuple_fixture = (
+    lambda: 1,
+    2,
+)
+
+
+def case_s03():
+    print(repr(inspect.getsource(tuple_fixture[0])))
+
+
+def case_s05():
+    print(([x for _ in [0]] for x in [1]).gi_code.co_varnames)
+    print(({y: z for z in [0]} for y in [1]).gi_code.co_varnames)
+
+
 if len(sys.argv) == 2:
     globals()['case_' + sys.argv[1]]()
 else:
     # (06, distinct NaN identities, is a documented deviation: design/python-deviations.md)
     cases = [str(i).zfill(2) for i in range(1, 37)]
-    cases += sorted(n[5:] for n in list(globals()) if n.startswith(('case_r', 'case_t')))
+    cases += sorted(n[5:] for n in list(globals()) if n.startswith(('case_r', 'case_s', 'case_t')))
     for case in cases:
         if 'case_' + case not in globals():
             continue

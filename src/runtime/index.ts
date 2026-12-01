@@ -1902,17 +1902,38 @@ M.newBuiltinModule("_inspect", (m) => {
       }
       return end;
     };
+    // (a lambda's block: from its line to the first line end where the brackets opened since that line's
+    // start are closed and no backslash continues it, as CPython's tokenizer, which starts at that line, sees it)
+    const logicalEnd = (first: number): number => {
+      let depth = 0, quote = "";
+      for (let i = first - 1; i < text.length; i++) {
+        const t = text[i];
+        let j = 0;
+        for (; j < t.length; j++) {
+          const c = t[j];
+          if (quote !== "") {
+            if (c === "\\") j++;
+            else if (t.startsWith(quote, j)) {
+              j += quote.length - 1;
+              quote = "";
+            }
+          } else if (c === "#") break;
+          else if (c === '"' || c === "'") quote = t.startsWith(c.repeat(3), j) ? c.repeat(3) : c;
+          else if (c === "(" || c === "[" || c === "{") depth++;
+          else if (c === ")" || c === "]" || c === "}") depth--;
+        }
+        if (quote.length === 1) quote = "";
+        if (quote === "" && depth <= 0 && !t.trimEnd().endsWith("\\")) return i + 1;
+      }
+      return text.length;
+    };
     const found = (node: any, stmt: any, top: any): [number, number] | null => {
       const type = node._type;
       if (kind === "class" ? type === "ClassDef" : type === "FunctionDef" || type === "AsyncFunctionDef") {
         const first = node.decorator_list?.[0]?.lineno ?? node.lineno;
         if (line === node.lineno || line === first) return [first, blockEnd(node)];
       }
-      if (kind !== "class" && type === "Lambda" && line === node.lineno) {
-        if (stmt === null) return [line, node.end_lineno];
-        const simple = stmt.body === undefined || top === null;
-        return [line, Math.max(node.end_lineno, simple ? stmt.end_lineno : top.end_lineno)];
-      }
+      if (kind !== "class" && type === "Lambda" && line === node.lineno) return [line, logicalEnd(line)];
       return null;
     };
     const walk = (node: any, stmt: any, top: any): [number, number] | null => {
