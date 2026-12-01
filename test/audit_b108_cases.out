@@ -1,0 +1,37 @@
+1 (1152921504606846977, True, 9)
+2 (False, 2, True, False, False, True, True, 1, True, True, False, True, 3)
+3 (('ValueError', 'key'), 1, [1, 1, ('ValueError', 'key')], [], 2, [2])
+4 (0, False, False, 1, 1, 1, [1, 2, 3], [2, 3], [2, 3], [2, 3])
+5 ((5, [(2, 3)], [(2,), (3,)], [(2, [2]), (3, [3])]), [1, 1, 1, 1])
+6 (True, 7, 8, 'int', 8, 'Int', 42)
+7 (1, 'OverflowError')
+8 'B'
+9 True
+10 True
+11 ([0, nan, 1], [3, 2, 0, 1])
+12 ([1, 2], ('ValueError', 'list modified during sort'), [1, 2])
+13 ([2, 1], 1)
+14 ('float', 'bool', 0, 1, True)
+15 (20, 0, [('a', 0), ('a', 1), ('b', 0), ('b', 1)], [], [()])
+16 (300000, 0, 0, 1)
+17 (('ValueError', 'add'), ('ValueError', 'add'), True, 7, 3)
+18 (('RuntimeError', 'cannot re-enter the tee iterator'), 1, 1)
+19 (('ValueError', 'second iter'), 99)
+20 ('ValueError', 'ValueError', 'ValueError')
+21 ('ValueError', 'strict')
+22 (True, [1, 2])
+23 (('TypeError', 'cycle() takes no keyword arguments'), 'TypeError', 'TypeError', 'TypeError', [(1,)])
+24 ([(True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True), (True, True)], [(1,), (2,)])
+25 ((('TypeError', 'reduce() takes at least 2 positional arguments (1 given)'), ('TypeError', "reduce() got an unexpected keyword argument 'sequence'")), 0, 5)
+26 [0, 1]
+27 ('ValueError', 'length hint')
+28 True
+29 [(7, 7, 1, 1, 1), (7, 7, 1, 1, 2), (7, 7, 1, 1, 2)]
+30 ('OverflowError', 9223372036854775807, 0, 'int')
+31 ('TypeError', 'the first argument must be callable')
+32 (7, 1)
+33 ([1152921504606846976, 2075258708292324556, 0, -2, 88588427293594263, -2080493841679496175, 314159, -314159], 'half', 'tenth', True, ('TypeError', 'Cannot hash a signaling NaN value'), '0.33333', True)
+34 ([9223372036854775807, 41, 41], [9223372036854775806, 9223372036854775807, 9223372036854775808])
+35 ([(1,), (2, 3), (4,), 'end'], ('ValueError', 'batched(): incomplete batch'), 'end')
+36 ['Stop', 'Indices', 'Stop', 'Stop', 'Stop', 'Stop', 'Indices', 'Indices', 'Indices', 'Stop', 'Stop', 'Indices', 'Step', 'Step', [0, 1, 2]]
+37 ([('TypeError', "cannot pickle 'itertools.product' object"), ('TypeError', "cannot pickle 'itertools.count' object"), ('TypeError', "cannot pickle 'itertools.batched' object"), ('TypeError', "cannot pickle 'itertools.groupby' object"), ('TypeError', "cannot pickle 'itertools.islice' object"), ('TypeError', "cannot pickle 'itertools.pairwise' object"), ('TypeError', "cannot pickle 'itertools.permutations' object"), ('TypeError', "cannot pickle 'itertools.combinations' object"), ('TypeError', "cannot pickle 'itertools.combinations_with_replacement' object"), ('TypeError', "cannot pickle 'itertools.zip_longest' object"), ('TypeError', "cannot pickle 'Child' object")], ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'], ['TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError'], ('a', 'c'))

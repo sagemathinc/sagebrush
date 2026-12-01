@@ -1059,7 +1059,7 @@ class Decimal(object):
         # in the documentation.  (See library docs, 'Built-in Types').
         if self._is_special:
             if self.is_snan():
-                raise TypeError('Cannot hash a signaling NaN value.')
+                raise TypeError('Cannot hash a signaling NaN value')  # (the C module's message, as CPython 3.14.10's)
             elif self.is_nan():
                 return object.__hash__(self)
             else:

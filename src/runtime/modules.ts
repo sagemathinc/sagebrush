@@ -1711,6 +1711,10 @@ newBuiltinModule("math", (m) => {
 // own MRO and dicts, raw, with no descriptor, metaclass property or
 // __getattribute__ consulted (lib/io.py's special-method lookup).
 newBuiltinModule("_pyjs_types", (m) => {
+  m.admit_heap = builtin((need: any, what: string) => {
+    admitHeap(Number(need), what);
+    return null;
+  }, "admit_heap");
   // (a lib class standing for one of CPython's C types: its messages name
   // it as that type's tp_name does, 'datetime.date', object.ts typeName)
   m.c_name = builtin((tp: any, name: any) => {
