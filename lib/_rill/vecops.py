@@ -106,12 +106,15 @@ def _which_arr(x, dim, use_names):
     count = sum(1 for e in x.data if e)
     dn = x.attrs.get("dimnames")
     rn = dn.data[0] if dn is not None and dn.data[0] is not NULL else None
-    with mem.reserve(2 * count, "integer", *([(count + 2, "character")] if use_names else [])):
+    # (the result, the hits' positions, and the two columns built before they are joined)
+    with mem.reserve(2 * count, "integer", (count, "integer"), (2 * count, "integer"),
+                     *([(count + 2, "character")] if use_names else [])):
         hits = [k for k, e in enumerate(x.data) if e]
         out = RVector("integer", [k % nr + 1 for k in hits] + [k // nr + 1 for k in hits],
                       {"dim": RVector("integer", [count, 2])})
         if use_names:
-            rows = RVector("character", [rn.data[k % nr] for k in hits]) if rn is not None else NULL
+            # (no rows, no row names: which(matrix(FALSE, dimnames = list("a", NULL)), arr.ind = TRUE), R 4.5.3)
+            rows = RVector("character", [rn.data[k % nr] for k in hits]) if rn is not None and count else NULL
             out.attrs["dimnames"] = RList([rows, RVector("character", ["row", "col"])])
         return out
 
@@ -613,24 +616,26 @@ def sort(sess, call, args):
     x = _vec(x, "sort")
     decreasing = _flag(_arg(args, "decreasing"), "decreasing", call)
     na_last = _arg(args, "na.last")
-    keep_na = False
+    keep_na = na_first = False
     if na_last is not None:
         if not (isinstance(na_last, RVector) and na_last.type == "logical" and len(na_last.data) == 1):
             raise NotSupported("sort(na.last =) of this kind")
-        if na_last.data[0] is False:
-            raise NotSupported("sort(na.last = FALSE)")
-        keep_na = na_last.data[0] is True
+        keep_na = na_last.data[0] is not None
+        na_first = na_last.data[0] is False
     from .seqrep import _factor_extra, _keep_factor
     nm = _names(x)
     n = len(x.data)
     # (the whole peak: the result and its names, the positions, the sort keys, and a factor's levels and class)
     with mem.reserve(n, x.type, (n, "integer"), (n, x.type), *([(n, "character")] if nm is not None else []),
                      *_factor_extra(x)):
-        good, bad = _order_of(x, decreasing) if x.type != "complex" else _shell_order(x, decreasing)
+        # (complex numbers without names by R's Shellsort; with names R sorts by order(), which is stable)
+        good, bad = _shell_order(x, decreasing) if x.type == "complex" and nm is None else _order_of(x, decreasing)
         if not keep_na:
             bad = []
-        out = _with(x.type, [x.data[k] for k in itertools.chain(good, bad)],
-                    [nm.data[k] for k in itertools.chain(good, bad)] if nm is not None else None)
+        # (na.last = FALSE puts the NAs first: sort(factor(c(NA, "a")), na.last = FALSE) is <NA> a, R 4.5.3)
+        seq_ = (bad, good) if na_first else (good, bad)
+        out = _with(x.type, [x.data[k] for k in itertools.chain(*seq_)],
+                    [nm.data[k] for k in itertools.chain(*seq_)] if nm is not None else None)
         # (a factor sorts by its codes and stays a factor: sort(factor("a")) is a with level a, R 4.5.3)
         return _keep_factor(out, x, out.attrs["names"] if out.attrs else None, ("levels", "class"))
 

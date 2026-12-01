@@ -23,3 +23,9 @@ m <- matrix(c(TRUE, FALSE, TRUE, TRUE), 2, dimnames = list(c("a", "b"), c("x", "
 f <- factor(c("a", "b", "a")); match(f, c("b", "a")); match("a", f); f %in% c("a"); match(f, factor("b")); match(1L, f); match(factor("a"), 1L); factor("a") %in% "a"; match(factor(c("x", NA)), NA)
 #-- unique-factor
 f <- factor(c("a", "b", "a")); unique(f); unique(factor(c("b", NA, "b"), levels = c("a", "b"))); duplicated(f); unique(ordered(c("z", "y", "z"))); is.factor(unique(factor("a")))
+#-- sort-complex-named-stable
+x <- c(a = 1i, b = 0i, c = 0i, d = 0i, e = 0i, f = 0i, g = 0i, h = 0i, i = 0i); names(sort(x)); names(sort(x, decreasing = TRUE))
+#-- which-arr-ind-empty-rownames
+which(matrix(FALSE, dimnames = list("a", NULL)), arr.ind = TRUE)
+#-- sort-na-first
+sort(factor(c(NA, "a")), na.last = FALSE); sort(c(3, NA, 1), na.last = FALSE); sort(c(b = NA, a = 2), na.last = FALSE)

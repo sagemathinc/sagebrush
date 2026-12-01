@@ -65,6 +65,24 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] a b\nLevels: a b\n[1] b    <NA>\nLevels: a b\n[1] FALSE FALSE  TRUE\n[1] z y\nLevels: y < z\n[1] TRUE\n"
+  },
+  {
+   "id": "sort-complex-named-stable",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"b\" \"c\" \"d\" \"e\" \"f\" \"g\" \"h\" \"i\" \"a\"\n[1] \"a\" \"b\" \"c\" \"d\" \"e\" \"f\" \"g\" \"h\" \"i\"\n"
+  },
+  {
+   "id": "which-arr-ind-empty-rownames",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     row col\n"
+  },
+  {
+   "id": "sort-na-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] <NA> a   \nLevels: a\n[1] NA  1  3\n b  a \nNA  2 \n"
   }
  ],
  "file": "rill-tests/vec/test_9.R",
