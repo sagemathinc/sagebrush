@@ -358,6 +358,8 @@ cases = {
   # name built from a tag (tag1 ... tag50: 50 tags and 91 digits; T.a1 ... T.a50: 50 tags, 50 dots and w's
   # names, 141 characters)
   "c(a = x)": 50 * 32 * 2 + 50 * 136 * 2 + 4 * (50 + 91),
+  # (review) with use.names = FALSE no names are built, so none are reserved
+  "c(a = x, use.names = FALSE)": 50 * 32 * 2,
   "complex(50)": 50 * 128 + 50 * 64 * 2,
   "is.na(z)": 50 * 8,
   "w[x]": 50 * 64 + 50 * 32 + 50 * 136,

@@ -51,3 +51,9 @@ c(a = c(1, 2))
 c(a = c(x = 1, 2))
 c(a = c(x = 1))
 c(a = 1:2, b = 3)
+#-- c-names-null-tag-later
+names(c(1, 2, a = NULL)); names(c(1, a = NULL, 2)); names(c(NULL, a = NULL, 1)); names(c(use.names = TRUE, a = NULL, 1)); names(c(a = NULL, b = NULL, 1))
+#-- c-use-names-complex
+names(c(a = 1, use.names = 0i)); names(c(a = 1, use.names = c(0i, 1i))); names(c(a = 1, use.names = 1i)); names(c(a = 1, use.names = NA_complex_))
+#-- c-names-empty-single
+x <- 1; names(x) <- ""; names(c(a = x)); names(c(a = x, b = 2)); y <- c(1, 2); names(y) <- c("", "b"); names(c(a = y))

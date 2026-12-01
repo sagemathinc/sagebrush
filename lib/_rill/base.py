@@ -620,14 +620,15 @@ _FALSE_STRINGS = frozenset(("F", "FALSE", "false", "False"))
 
 
 def _c_use_names(v):
-    """use.names as c() reads it: FALSE only for a first element as.logical takes as FALSE (FALSE, 0, "FALSE"), so
+    """use.names as c() reads it: FALSE only for a first element as.logical takes as FALSE (FALSE, 0, 0i, "FALSE"), so
     NA, NULL and other strings keep the names (R 4.5.3)."""
     if not isinstance(v, RVector) or not v.data:
         return True
     e = v.data[0]
     if v.type == "logical":
         return e is not False
-    if v.type in ("integer", "double"):
+    if v.type in ("integer", "double", "complex"):
+        # (a complex zero too: names(c(a = 1, use.names = 0i)) is NULL, while NA_complex_ keeps them, R 4.5.3)
         return e is None or e != 0
     if v.type == "character":
         return e not in _FALSE_STRINGS
@@ -639,7 +640,7 @@ def combine(sess, call, args):
     named = False
     use_names = True
     seen = set()
-    for name, v in args:
+    for at, (name, v) in enumerate(args):
         if name in C_CONTROLS:
             # (the control arguments aren't data: R 4.5.3, length(c(1, use.names = FALSE)) is 1)
             if name in seen:
@@ -649,8 +650,9 @@ def combine(sess, call, args):
                 use_names = _c_use_names(v)
             continue
         if v is NULL:
-            # (a tag on NULL still makes the result named: names(c(a = NULL, 1)) is "", R 4.5.3)
-            named = named or name is not None
+            # (a tag on NULL makes the result named only as the first argument: names(c(a = NULL, 1)) is "", while
+            # names(c(1, a = NULL)) and names(c(use.names = TRUE, a = NULL, 1)) are NULL, R 4.5.3)
+            named = named or (name is not None and at == 0)
             continue
         if not isinstance(v, RVector):
             raise NotSupported("c() of this type")
@@ -666,14 +668,16 @@ def combine(sess, call, args):
     # are n strings, one argument's list of them at a time, and the characters of the ones built from a tag, as
     # counted by a scan that builds nothing (astra's #999 SEC 1)
     widest = max(len(v.data) for _, v in vals)
-    extra = [(n, "character"), (widest, "character")] if named else []
-    chars = _c_name_chars(vals) if named else 0
+    # (no names are built when use.names is FALSE, so none are reserved)
+    keep = named and use_names
+    extra = [(n, "character"), (widest, "character")] if keep else []
+    chars = _c_name_chars(vals) if keep else 0
     with mem.reserve(n, t, (widest, t), *extra, extra_bytes=NAME_CHAR_BYTES * chars):
         out = []
         for _, v in vals:
             out.extend(coerce(v, t))
         # (an empty result has no names: names(c(a = integer())) is NULL, R 4.5.3)
-        if not named or not use_names or not out:
+        if not keep or not out:
             return RVector(t, out)
         names = []
         for tag, v in vals:
@@ -703,6 +707,9 @@ def _c_name_chars(vals):
         inner = v.attrs.get("names").data if v.attrs else None
         k = len(v.data)
         if inner is not None:
+            if k == 1 and inner[0] == "":
+                chars += len(tag)
+                continue
             for i, nm in enumerate(inner):
                 chars += len(tag) + (1 + len(nm) if nm else (3 if nm is None else len(str(i + 1))))
         elif k > 1:
@@ -719,6 +726,9 @@ def _c_names(tag, v):
     if inner is not None:
         if tag is None:
             return list(inner)
+        # (one element with an empty name takes the tag alone: names(c(a = x)) is "a" for x <- c(1) named "", R 4.5.3)
+        if k == 1 and inner[0] == "":
+            return [tag]
         # (an NA name is written "NA": c(a = x) with x's name NA is named "a.NA"; an empty one by position)
         return [("%s.%s" % (tag, "NA" if nm is None else nm)) if nm or nm is None else "%s%d" % (tag, i + 1)
                 for i, nm in enumerate(inner)]
