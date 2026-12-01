@@ -671,7 +671,7 @@ class PolynomialRing_:
 
             def literal(match):
                 token = match.group()
-                if not token.isdecimal():
+                if not token.isascii() or not token.isdecimal():
                     raise TypeError("unable to convert %r to a rational" % token)
                 return "%s(%d)" % (constant, int(token))
 

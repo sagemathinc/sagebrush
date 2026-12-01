@@ -106,6 +106,32 @@ for exponent, allowance in ((degree, need - 1), (degree, need), (2**40, need)):
     ), out
 
 
+def test_exact_polynomial_root_large_index():
+    if sys.platform != "linux":
+        return  # This address-space probe uses Linux's process size accounting.
+    code = '''import os
+import resource
+from sagebrush.sage import QQ
+
+R = QQ['x']
+base, exponent = R(2), QQ(1) / 2**30
+with open('/proc/self/statm', encoding='ascii') as statm:
+    size = int(statm.read().split()[0]) * os.sysconf('SC_PAGE_SIZE')
+soft, hard = resource.getrlimit(resource.RLIMIT_AS)
+limit = size + 48 * 1024**2
+if soft != resource.RLIM_INFINITY:
+    limit = min(limit, soft)
+resource.setrlimit(resource.RLIMIT_AS, (limit, hard))
+try:
+    print(base ** exponent)
+except Exception as e:
+    print(type(e).__name__, str(e))
+'''
+    rc, out, err = run(code)
+    assert rc == 0, (rc, out, err[-2000:])
+    assert out == "ValueError not a perfect 1073741824th power\n", out  # Sage 10.10
+
+
 if __name__ == "__main__":
     for name, f in list(globals().items()):
         if name.startswith("test_") and callable(f):
