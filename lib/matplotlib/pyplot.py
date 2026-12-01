@@ -713,9 +713,11 @@ class Axes:
             edgecolor=None, tick_label=None, alpha=None, **kw):
         xs = list(x) if not isinstance(x, (int, float, str)) else [x]
         hs = _list(height) if not isinstance(height, (int, float)) else [height] * len(xs)
-        if xs and isinstance(xs[0], str):
-            self._opts["xticks"] = list(range(len(xs)))
-            self._opts["xticklabels"] = xs
+        # (one x for several heights: a bar at it for each, as matplotlib broadcasts them)
+        if len(xs) == 1 and len(hs) > 1 and not isinstance(xs[0], str):
+            xs = xs * len(hs)
+        cats = xs if xs and isinstance(xs[0], str) else None
+        if cats is not None:
             xs = list(range(len(xs)))
         bs = _list(bottom) if bottom is not None and not isinstance(bottom, (int, float)) else [bottom or 0] * len(xs)
         rects = []
@@ -734,9 +736,14 @@ class Axes:
             if len(labels) == 1:  # (one label for every bar, as matplotlib broadcasts it)
                 labels = labels * len(xs)
             elif len(labels) != len(xs):
-                # (refused before the ticks or the view change: numpy's broadcast error, as matplotlib's)
+                # (refused before the ticks, their labels or the view change: numpy's broadcast error, as matplotlib's)
                 raise ValueError("operands could not be broadcast together with remapped shapes [original->remapped]: "
                                  "(%d,)  and requested shape (%d,)" % (len(labels), len(xs)))
+        if cats is not None:
+            # (categories: ticks at 0, 1, ... labelled with them)
+            self._opts["xticks"] = list(range(len(cats)))
+            self._opts["xticklabels"] = cats
+        if tick_label is not None:
             self._set_ticks("x", [float(v) for v in xs], labels, {})
         self._opts.setdefault("_bars", True)
         # (each bar's base a sticky y value, as matplotlib's bar sets sticky_edges.y)
@@ -1194,6 +1201,11 @@ class Axes:
     def tick_params(self, axis="both", labelsize=None, **kw):
         if axis not in ("x", "y", "both"):
             raise ValueError("%r is not a valid value for axis. Supported values are 'x', 'y', 'both'" % (axis,))
+        # (of the major ticks, the minor ones or both: which, 'major' by default, as matplotlib's; checked before
+        # anything changes)
+        which = kw.get("which", "major")
+        if which not in ("major", "minor", "both"):
+            raise ValueError("%r is not a valid value for which. Supported values are 'major', 'minor', 'both'" % (which,))
         if labelsize is not None:
             self._opts["tick_size"] = _size_px(labelsize, 10)
         if kw.get("labelrotation") is not None and axis in ("x", "both"):
@@ -1201,10 +1213,6 @@ class Axes:
         if kw.get("labelrotation") is not None and axis in ("y", "both"):
             self._opts["_ytick_rotation"] = float(kw["labelrotation"])
         # (labelbottom/labelleft: whether the tick labels are shown)
-        # (of the major ticks, the minor ones or both: which, 'major' by default, as matplotlib's)
-        which = kw.get("which", "major")
-        if which not in ("major", "minor", "both"):
-            raise ValueError("%r is not a valid value for which; supported values are 'major', 'minor', 'both'" % (which,))
         keys = {"major": ("tick_labels",), "minor": ("minor_labels",), "both": ("tick_labels", "minor_labels")}[which]
         for a, name in (("x", "labelbottom"), ("y", "labelleft")):
             if kw.get(name) is not None and axis in (a, "both"):
@@ -1418,11 +1426,10 @@ class Axes:
     def set_xscale(self, s, **kw):
         _log_base(s, kw, "x")
         # (the scale's default locators and formatters for the minor ticks, as matplotlib's set_xscale: of every
-        # Axes sharing the axis, whose locators are shared; the labels' rotation this Axes' own)
+        # Axes sharing the axis, whose locators are shared; the labels' rotation, each Axes' own, kept)
         for ax in self._group("x"):
             for k in ("_xminor", "_xminorfmt"):
                 ax._opts.pop(k, None)
-        self._opts.pop("_xminor_rotation", None)
         self._opts["xscale"] = s
         _unwarn(self, "x")
         self._sync("x")
@@ -1430,11 +1437,10 @@ class Axes:
     def set_yscale(self, s, **kw):
         _log_base(s, kw, "y")
         # (the scale's default locators and formatters for the minor ticks, as matplotlib's set_yscale: of every
-        # Axes sharing the axis, whose locators are shared; the labels' rotation this Axes' own)
+        # Axes sharing the axis, whose locators are shared; the labels' rotation, each Axes' own, kept)
         for ax in self._group("y"):
             for k in ("_yminor", "_yminorfmt"):
                 ax._opts.pop(k, None)
-        self._opts.pop("_yminor_rotation", None)
         self._opts["yscale"] = s
         _unwarn(self, "y")
         self._sync("y")

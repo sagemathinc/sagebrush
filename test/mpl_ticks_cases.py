@@ -138,3 +138,30 @@ def bar_refused(ax):
         print("  error:", e)
     return T(ax.get_xlim()), T(ax.get_xticks()), L(ax.get_xticklabels())
 r3("a refused bar label count", bar_refused)
+# one x broadcast over two heights with labels; refused labels for categories keep the labels there were; an invalid
+# which changes nothing; a shared scale change keeps each Axes' minor label rotation
+r3("one x, two heights, labels", lambda ax: (ax.bar(3, [1, 2], tick_label=["u", "v"]), T(ax.get_xticks()), L(ax.get_xticklabels()))[1:])
+def cats_refused(ax):
+    ax.set_xlim(0, 1); ax.set_xticks([0, 1]); ax.set_xticklabels(["OldZero", "OldOne"])
+    try:
+        ax.bar(["cat1", "cat2"], [1, 1], tick_label=["u", "v", "w"])
+    except ValueError:
+        pass
+    return L(ax.get_xticklabels())
+r3("refused labels for categories", cats_refused)
+def bad_which(ax):
+    ax.set_xticks([0, 1], ["a", "b"])
+    try:
+        ax.tick_params(axis="x", which="bad", labelrotation=45)
+    except ValueError as e:
+        print("  error:", e)
+    return [t.get_rotation() for t in ax.get_xticklabels()]
+r3("an invalid which", bad_which)
+def keep_rotation(A, B):
+    A.set_yticks([.25, .75], ["a1", "a2"], minor=True, rotation=20); B.set_yticks([.25, .75], ["b1", "b2"], minor=True, rotation=40)
+    B.set_yscale("log"); B.set_yscale("linear"); A.set_ylim(0, 1); A.set_yticks([.25, .75], ["c1", "c2"], minor=True)
+    return [t.get_rotation() for t in A.get_yticklabels(minor=True)], [t.get_rotation() for t in B.get_yticklabels(minor=True)]
+def keep_rotation_column():
+    # (one above the other, so both keep their tick labels shown)
+    fig, (A, B) = plt.subplots(2, sharey=True); print("a shared scale change keeps the rotations", keep_rotation(A, B)); plt.close(fig)
+keep_rotation_column()
