@@ -26,7 +26,7 @@ came before, otherwise 2 (`y ~ a + a:b` codes a:b's a 2, its b 1).
 
 from . import fmt, mem
 from .eval import NotSupported, RError
-from .values import GLOBAL_ENV, MISSING, NULL, Lang, REnv, RList, RVector, Sym, sym
+from .values import GLOBAL_ENV, MISSING, NULL, Formals, Lang, REnv, RList, RVector, Sym, sym
 
 FORMULA_OPS = frozenset(("+", "-", ":", "*", "/", "%in%", "^", "("))
 # a call's class by its function (R 4.5.3: class(quote((x))) is "("), "call" for the others
@@ -416,22 +416,25 @@ def _key(e):
             stack.append(x.fn)
         elif isinstance(x, RVector) and not x.attrs and len(x.data) == 1 and x.type in ("logical", "integer", "double"):
             v = x.data[0]
-            out.append(("n", None if v is None else repr(float(v) + 0.0)))
+            # (a missing value by its type: f(NA) and f(NA_real_) are two variables, R 4.5.3)
+            out.append(("n", x.type if v is None else repr(float(v) + 0.0)))
         elif isinstance(x, RVector) and not x.attrs:
             out.append(("v", x.type, tuple(x.data)))
         elif x is MISSING or x is NULL:
             out.append(("m" if x is MISSING else "z",))
+        elif isinstance(x, Formals):
+            # (a function literal's formals, f(function(x) x): their names, then their defaults)
+            out.append(("F", tuple(name for name, _ in x.items)))
+            stack.extend(v for _, v in reversed(x.items))
         else:
             raise NotSupported("terms() of a formula with this operand")
     return tuple(out)
 
 
 def _label(e):
-    """A variable's label: its deparse on one line (R's term labels aren't broken at the usual width)."""
-    lines = fmt.deparse_lines(e, cutoff=500)
-    if len(lines) != 1:
-        raise NotSupported("terms() of a variable longer than a line")
-    return lines[0]
+    """A variable's label: its deparse at a 500-character width, its lines joined by newlines (R 4.5.3:
+    f({x; z}) is "f({\n    x\n    z\n})")."""
+    return "\n".join(fmt.deparse_lines(e, cutoff=500))
 
 
 def _variables(lhs, rhs, call, warn=None):
@@ -653,6 +656,8 @@ def terms_formula(x, keep_order, call, warn=None):
 def terms(sess, call, args):
     """terms(x, keep.order = FALSE): a formula's terms; a terms object as it is."""
     x = [v for name, v in args if name == "x"][0]
+    if sum(1 for name, _ in args if name == "keep.order") > 1:
+        raise NotSupported("terms() with keep.order given twice")
     keep = False
     for name, v in args:
         if name == "x":

@@ -467,6 +467,24 @@
    "status": 1,
    "stderr": "Error in f[[FALSE]] : \n  attempt to select less than one element in integerOneIndex\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "terms-variable-missing-types",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 2\n"
+  },
+  {
+   "id": "terms-function-literal",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"f(function(x) x)\"\n"
+  },
+  {
+   "id": "terms-multiline-variable",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] \"f({\\n    x\\n    z\\n})\"\n"
   }
  ],
  "file": "rill-tests/formula/test_1.R",

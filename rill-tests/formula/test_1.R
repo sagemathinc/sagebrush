@@ -350,3 +350,11 @@ f[[TRUE]]
 #-- tilde-part-false
 f <- y ~ x
 f[[FALSE]]
+#-- terms-variable-missing-types
+length(labels(terms(y ~ f(NA) + f(NA_real_))))
+length(labels(terms(y ~ f(NA_integer_) + f(NA_real_))))
+#-- terms-function-literal
+labels(terms(y ~ f(function(x) x)))
+#-- terms-multiline-variable
+length(labels(terms(y ~ f({x; z}))))
+labels(terms(y ~ f({x; z})))
