@@ -57,6 +57,10 @@ _pos = [0, 0]
 
 def _here(line, col):
     _pos[0], _pos[1] = line, col
+    # (each top-level statement starts outside any permutation group's context: one an interrupt (Ctrl-C, not an
+    # Exception, so not _report's) left during the last statement doesn't make a later bare (1, 2) a cycle)
+    _CYCLE_CTX[0] = 0
+    del _UNIVS[:]
 
 
 _src = ["<magma>", [], None]  # name, lines, mode
