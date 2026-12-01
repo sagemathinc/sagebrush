@@ -2491,6 +2491,13 @@ newBuiltinModule("_nplinalg", (m) => {
     if (c.ndim !== 2 || b.ndim !== 2 || n !== cols || rows !== n) {
       raise(T.ValueError, "cho_solve requires a square factor and a compatible right-hand side");
     }
+    // (source, when given, must be exactly the real n x n matrix the factor came from, checked before anything is
+    // admitted: view() copies it at its own shape and symOneNorm reads n x n of it, so a larger or complex source
+    // would be copied past what the estimate below charges; _nplinalg can be called directly)
+    if (source != null && (!(source instanceof NDArray) || source.ndim !== 2 || source.shape[0] !== n ||
+        source.shape[1] !== n || source.dt.kind === "c")) {
+      raise(T.ValueError, "cho_solve's source must be the real n x n matrix the factor came from");
+    }
     // (with source, the matrix C factors: also its rcond, as pocon's, by Higham's estimate (invNormEst above) with
     // A^-1 x from the factor, and A's 1-norm from the triangle the factor came from)
     work((source ? 4 : 2) * n * n + 3 * n * k + (source ? 8 * n : 0), "cho_solve");
