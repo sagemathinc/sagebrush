@@ -825,10 +825,11 @@ def _flag_text(flag, call):
         flag = flag.data[0]
     if not isinstance(flag, RVector) or len(flag.data) != 1:
         raise RError("'flag' must be a character string", call)
-    if is_factor(flag) and in_list:
-        # (a factor in a list reads as its code: R 4.5.3, flag = list(factor("-")) is the flag error)
-        text = _as_chars(RVector(flag.type, flag.data[:1]), "formatC(flag =)")[0]
-    elif is_factor(flag):
+    if in_list and (flag.type != "character" or flag.attrs):
+        # (R reads a list's element as as.character of the list does: deparsed, by the session's scipen, with any
+        # names; only a plain string is modelled)
+        raise NotSupported("formatC(flag =) as a list holding other than a plain string")
+    if is_factor(flag):
         text = labels_of(flag)[0]
     elif flag.type == "character":
         text = flag.data[0]
