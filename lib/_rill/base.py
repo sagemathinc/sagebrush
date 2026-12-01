@@ -11,9 +11,7 @@ Each builtin is called as f(session, call, args) with args a list of
 
 import math
 
-from . import factors, fmt, frames, lists, mem, summaries
-from .strs import str_
-from .summaries import summary_dispatch
+from . import factors, fmt, frames, lists, mem
 from .factors import as_vector, cut, droplevels, factor, is_factor_, is_ordered, levels, nlevels, ordered
 from .frames import data_frame, dim_, head, ncol, nrow, tail
 from .lists import double_bracket, is_list, list_, unlist_
@@ -763,7 +761,9 @@ def print_value(sess, v, digits=None):
     if factors.is_factor(v):
         _print_factor(sess, v, opts)
         return
-    if summaries.is_summary_table(v):
+    if _is_summary_table(v):
+        # (summaries.py is in rill-more: imported only when a data frame's summary is printed)
+        from . import summaries
         with mem.reserve(0, "character", extra_bytes=summaries.print_reservation_chars(v)):
             summaries.print_summary_table(v, sess.write_out, opts)
         return
@@ -1082,11 +1082,23 @@ PREFLIGHT["options"] = _preflight_options
 # (mat.py, dist.py and cplx.py, each imported at its first call: Rill's start doesn't carry them, design §6.1's
 # rill-more group)
 
+def _is_summary_table(v):
+    """A data frame's summary (summaries.py's table), told by its attributes alone so that printing anything else
+    doesn't import summaries.py."""
+    return isinstance(v, RVector) and v.attrs is not None and set(v.attrs) == {"dim", "dimnames", "class"} \
+        and list(v.attrs["class"].data) == ["table"]
+
+
 def _lazy(module, name):
-    """The builtin `name` of mat.py, dist.py, cplx.py or stats.py, the module imported at its first call."""
+    """The builtin `name` of mat.py, dist.py, cplx.py, stats.py, strs.py or summaries.py, the module imported at
+    its first call."""
     def run(sess, call, args):
         if module == "mat":
             from .mat import ENTRIES
+        elif module == "strs":
+            from .strs import ENTRIES
+        elif module == "summaries":
+            from .summaries import ENTRIES
         elif module == "cplx":
             from .cplx import ENTRIES
         elif module == "stats":
@@ -1118,6 +1130,9 @@ fivenum_ = _lazy("stats", "fivenum")
 IQR_ = _lazy("stats", "IQR")
 mad_ = _lazy("stats", "mad")
 summary_ = _lazy("stats", "summary")
+# (str() and a data frame's summary, in rill-more)
+str_ = _lazy("strs", "str")
+summary_dispatch_ = _lazy("summaries", "summary")
 Re_ = _lazy("cplx", "Re")
 Im_ = _lazy("cplx", "Im")
 outer_op_ = _lazy("mat", "%o%")
@@ -1331,7 +1346,7 @@ BUILTINS["fivenum"] = fivenum_
 BUILTINS["IQR"] = IQR_
 BUILTINS["mad"] = mad_
 # (a data frame's summary is summaries.py's table; any other value goes on to stats.py's summary)
-BUILTINS["summary"] = summary_dispatch
+BUILTINS["summary"] = summary_dispatch_
 BUILTINS["dnorm"] = dnorm_
 BUILTINS["pnorm"] = pnorm_
 BUILTINS["qnorm"] = qnorm_
@@ -1369,7 +1384,7 @@ BUILTINS["ncol"] = ncol
 BUILTINS["dim"] = dim_
 BUILTINS["head"] = head
 BUILTINS["tail"] = tail
-# A3: str and summary (strs.py, summaries.py)
+# A3: str (strs.py, rill-more)
 BUILTINS["str"] = str_
 BUILTINS["raw"] = refuse_raw
 BUILTINS["as.raw"] = refuse_raw

@@ -287,3 +287,6 @@ def print_reservation_chars(v):
     rows, k = v.attrs["dim"].data
     w = max([len(s) for s in v.attrs["dimnames"].data[1].data] + [len(s) for s in v.data if s is not None] + [24])
     return 2 * (rows + 1) * k * (w + 1)
+
+
+ENTRIES = {"summary": summary_dispatch}

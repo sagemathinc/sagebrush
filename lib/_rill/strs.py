@@ -244,3 +244,6 @@ def str_(sess, call, args):
             sess.write_out(s + "\n")
     sess.visible = False
     return NULL
+
+
+ENTRIES = {"str": str_}
