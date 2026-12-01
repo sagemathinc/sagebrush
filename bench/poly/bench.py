@@ -218,10 +218,14 @@ def run(name, build, op):
         return
     first = time.perf_counter() - t0
     best = first
+    # (each later run gets freshly built inputs, outside the clock: a system
+    # that caches an answer on the object, as Sage does for is_squarefree,
+    # would otherwise time a lookup)
     # (small cases repeat more: up to 20 runs or about half a second, so a
     # JIT warm-up or one slow run doesn't set the figure; over 2 s, one run)
     spent, runs = first, 1
     while first <= 2 and runs < 20 and (runs < 5 or spent < 0.5):
+        x = build()
         t0 = time.perf_counter()
         op(x)
         dt = time.perf_counter() - t0
