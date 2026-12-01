@@ -154,6 +154,9 @@ def _call_part(x, i, call):
     e = i.data[0]
     if i.type == "logical" and e is None:
         return NULL
+    if i.type == "logical":
+        # (TRUE is the first part, FALSE position 0, as an integer, R 4.5.3)
+        i, e = RVector("integer", [int(e)]), int(e)
     if i.type == "character" and all(name is None for name, _ in x.args):
         return NULL
     if i.type not in ("integer", "double") or e is None or e != e or abs(e) == float("inf"):

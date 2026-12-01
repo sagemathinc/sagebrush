@@ -306,3 +306,47 @@ attr(d, "names")
 attr(d, "class")
 d2 <- data.frame(a = 1:2, row.names = c("p", "q"))
 attr(d2, "row.names")
+#-- terms-unary-operators
+labels(terms(y ~ `*`(a)))
+labels(terms(y ~ `:`(a)))
+labels(terms(y ~ `/`(a)))
+labels(terms(y ~ `%in%`(a)))
+#-- terms-unary-power
+terms(y ~ `^`(a))
+#-- all-vars-max-names
+all.vars(~ x + z, max.names = -2)
+all.vars(~ x + z, max.names = 1.9)
+all.vars(~ x + z, max.names = -1.5)
+all.vars(~ x + z, max.names = NA)
+#-- all-vars-max-names-inf
+all.vars(~ x, max.names = Inf)
+#-- terms-power-keep-order
+labels(terms(y ~ (a + b)^2, keep.order = TRUE))
+attr(terms(y ~ (a + b)^2, keep.order = TRUE), "factors")
+labels(terms(y ~ (a + b + c)^3, keep.order = TRUE))
+#-- terms-nesting-empty-left
+labels(terms(y ~ 1 / a))
+labels(terms(y ~ 0 / a))
+labels(terms(y ~ (b + 1) / a))
+labels(terms(y ~ (b - b) / a))
+#-- terms-variable-identity
+length(labels(terms(y ~ f(1) + f(1L))))
+length(labels(terms(y ~ f(1) + f(1.0000000000000002))))
+labels(terms(y ~ f(TRUE) + f(1)))
+labels(terms(y ~ f("1") + f(1)))
+#-- terms-power-out-of-range
+terms(~ a^2147483648)
+#-- terms-long-variable
+labels(terms(y ~ f(abcdefghijklmnopqrst, bcdefghijklmnopqrstu, cdefghijklmnopqrstuv, defghijklmnopqrstuvw, efghijklmnopqrstuvwx)))
+#-- terms-named-x
+labels(terms(keep.order = TRUE, x = y ~ a:b + c))
+#-- attr-named-arguments
+attr(y ~ x, which = "class")
+attr(which = "class", y ~ x)
+attr(y ~ x, exact = TRUE, "class")
+#-- tilde-part-logical
+f <- y ~ x
+f[[TRUE]]
+#-- tilde-part-false
+f <- y ~ x
+f[[FALSE]]

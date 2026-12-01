@@ -139,21 +139,39 @@ def inherits(sess, call, args):
     return RVector("logical", [any(w in cls for w in what.data)])
 
 
+ATTR_FORMALS = ("x", "which", "exact")
+
+
 def attr_check(e, plan):
-    """attr()'s shape, before its arguments run: two or three, the third exact = (R's own message)."""
+    """attr()'s shape, before its arguments run: two or three (R's own message), named only by its formals."""
     if len(e.args) not in (2, 3):
         raise RError("either 2 or 3 arguments are required", e)
-    names = [n for n, _ in e.args]
-    if names[:2] not in ([None, None], ["x", "which"]) or (len(names) == 3 and names[2] not in (None, "exact")):
+    names = [n for n, _ in e.args if n is not None]
+    if any(n not in ATTR_FORMALS for n in names) or len(set(names)) != len(names) or (
+            len(e.args) == 2 and "exact" in names):
         raise NotSupported("attr() with these argument names")
+
+
+def _attr_args(args):
+    """attr()'s arguments by formal: the named ones, then the others in order (R 4.5.3: attr(which = "class",
+    y ~ x))."""
+    got = {name: v for name, v in args if name is not None}
+    rest = iter(v for name, v in args if name is None)
+    for f in ATTR_FORMALS:
+        if f not in got:
+            v = next(rest, MISSING)
+            if v is not MISSING:
+                got[f] = v
+    return got
 
 
 def attr(sess, call, args):
     """attr(x, which, exact = FALSE): one attribute, by its name or a unique partial name."""
-    x, which = args[0][1], args[1][1]
+    got = _attr_args(args)
+    x, which = got["x"], got["which"]
     exact = False
-    if len(args) == 3:
-        v = args[2][1]
+    if "exact" in got:
+        v = got["exact"]
         if not (isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None):
             raise NotSupported("attr() with this exact =")
         exact = v.data[0]
@@ -214,10 +232,20 @@ def all_vars(sess, call, args):
         elif name == "unique":
             unique = _logical_flag(v, "unique =")
         elif name == "max.names":
-            if not (isinstance(v, RVector) and v.type in ("integer", "double") and len(v.data) == 1
-                    and v.data[0] is not None and v.data[0] == v.data[0]):
+            # (taken as an integer: NA, or a number out of the integer range with R's warning, gives no names;
+            # -1 every name, any other negative none, R 4.5.3)
+            if not (isinstance(v, RVector) and len(v.data) == 1 and (
+                    v.type in ("integer", "double") or (v.type == "logical" and v.data[0] is None))):
                 raise NotSupported("all.vars() with this max.names =")
-            limit = v.data[0]
+            m = v.data[0]
+            if m is None or m != m:
+                limit = 0
+            elif abs(m) >= 2147483648:
+                sess.warn("NAs introduced by coercion to integer range", call)
+                limit = 0
+            else:
+                limit = int(m)
+                limit = -1 if limit == -1 else max(limit, 0)
         else:
             raise NotSupported("all.vars() with these arguments")
     if isinstance(expr, (RVector, RList)) or expr is NULL:
@@ -325,10 +353,14 @@ def _is_op(e, ops=FORMULA_OPS):
     return isinstance(e, Lang) and isinstance(e.fn, Sym) and e.fn.name in ops and 1 <= len(e.args) <= 2
 
 
-def _power(e, call):
-    """`^`'s power: a number, truncated, of at least 2."""
+def _power(e, call, warn=None):
+    """`^`'s power: a number taken as an integer (out of its range NA, with R's warning), of at least 2."""
     p = e.args[1][1] if len(e.args) == 2 else None
-    if p is None or not _number(p) or p.data[0] is None or p.data[0] != p.data[0] or abs(p.data[0]) == float("inf"):
+    if p is None or not _number(p) or p.data[0] is None or p.data[0] != p.data[0]:
+        raise RError("invalid power in formula", call)
+    if abs(p.data[0]) >= 2147483648:
+        if warn is not None:
+            warn("NAs introduced by coercion to integer range", call)
         raise RError("invalid power in formula", call)
     n = int(p.data[0])
     if n < 2:
@@ -358,17 +390,59 @@ def _bound(x):
     return nodes, chars
 
 
-def _variables(lhs, rhs, call):
-    """The variables, left to right, each once (by its deparse): [(expr, label)] and the label's index."""
+class _Arg:
+    __slots__ = ("name",)
+
+    def __init__(self, name):
+        self.name = name
+
+
+def _key(e):
+    """A variable's identity as R matches variables: its structure, a number or logical by its value (f(1) is
+    f(1L) and f(TRUE), but not f("1")), flattened on a stack."""
+    out = []
+    stack = [e]
+    while stack:
+        x = stack.pop()
+        if isinstance(x, _Arg):
+            out.append(("a", x.name))
+        elif isinstance(x, Sym):
+            out.append(("s", x.name))
+        elif isinstance(x, Lang):
+            out.append(("L", len(x.args)))
+            for name, v in reversed(x.args):
+                stack.append(v)
+                stack.append(_Arg(name))
+            stack.append(x.fn)
+        elif isinstance(x, RVector) and not x.attrs and len(x.data) == 1 and x.type in ("logical", "integer", "double"):
+            v = x.data[0]
+            out.append(("n", None if v is None else repr(float(v) + 0.0)))
+        elif isinstance(x, RVector) and not x.attrs:
+            out.append(("v", x.type, tuple(x.data)))
+        elif x is MISSING or x is NULL:
+            out.append(("m" if x is MISSING else "z",))
+        else:
+            raise NotSupported("terms() of a formula with this operand")
+    return tuple(out)
+
+
+def _label(e):
+    """A variable's label: its deparse on one line (R's term labels aren't broken at the usual width)."""
+    lines = fmt.deparse_lines(e, cutoff=500)
+    if len(lines) != 1:
+        raise NotSupported("terms() of a variable longer than a line")
+    return lines[0]
+
+
+def _variables(lhs, rhs, call, warn=None):
+    """The variables, left to right, each once (by _key): [(expr, label)] and each key's index."""
     out, at = [], {}
 
     def add(e):
-        label = fmt.deparse(e)
-        if "\n" in label:
-            raise NotSupported("terms() of a variable longer than a line")
-        if label not in at:
-            at[label] = len(out)
-            out.append((e, label))
+        k = _key(e)
+        if k not in at:
+            at[k] = len(out)
+            out.append((e, _label(e)))
 
     if lhs is not None:
         add(lhs)
@@ -386,7 +460,7 @@ def _variables(lhs, rhs, call):
                 raise RError("invalid model formula in ExtractVars", call)
         elif _is_op(e):
             if e.fn.name == "^":
-                _power(e, call)
+                _power(e, call, warn)
                 stack.append(e.args[0][1])
             else:
                 stack.extend(v for _, v in reversed(e.args))
@@ -460,15 +534,16 @@ def _encode(rhs, at, charge, call):
             continue
         stack.pop()
         if isinstance(e, Sym) or (isinstance(e, Lang) and not _is_op(e)):
-            r = [1 << at[fmt.deparse(e)]]
+            r = [1 << at[_key(e)]]
         elif _number(e):
             intercept[0] = parity if e.data[0] == 1 else not parity
             r = []
         else:
             op = e.fn.name
-            if op == "(" or (op == "+" and len(done) == 1):
+            if op == "(" or (len(done) == 1 and op in ("+", "*", "/", "%in%")):
+                # (a unary +, *, / or %in% is its operand; a unary : or - has no terms, R 4.5.3)
                 r = done[0]
-            elif op == "-" and len(done) == 1:
+            elif len(done) == 1 and op in ("-", ":"):
                 r = []
             elif op == "+":
                 r = _plus(done[0], done[1])
@@ -481,20 +556,23 @@ def _encode(rhs, at, charge, call):
                 cross = _unique([x | y for x in a for y in b])
                 r = cross if op == ":" else _plus(_plus(a, b), cross)
             elif op == "/":
+                # (nothing when the left side has no terms: y ~ 1 / a has none, R 4.5.3)
                 a, b = done
                 u = _union(a)
-                r = _plus(a, _unique([u | y for y in b]))
+                r = _plus(a, _unique([u | y for y in b])) if a else []
             elif op == "%in%":
                 a, b = done
                 u = _union(b)
                 r = _unique([x | u for x in a])
             else:  # "^"
+                # (each step every term so far with every term of the operand, in that order: (a + b + c)^3 is
+                # a, a:b, a:c, a:b:c, b, b:c, c before ordering, R 4.5.3)
                 a = done[0]
                 r = list(a)
                 for _ in range(_power(e, call) - 1):
                     charge(len(r) * len(a))
-                    nxt = _plus(r, _unique([x | y for x in r for y in a]))
-                    if len(nxt) == len(r):
+                    nxt = _unique([x | y for x in r for y in a])
+                    if nxt == r:
                         break
                     r = nxt
         charge(len(r))
@@ -509,7 +587,7 @@ def _popcount(t):
     return bin(t).count("1")
 
 
-def terms_formula(x, keep_order, call):
+def terms_formula(x, keep_order, call, warn=None):
     """terms(x) of a formula: the terms object (see the module's docstring)."""
     if len(x.args) == 2:
         lhs, rhs = x.args[0][1], x.args[1][1]
@@ -523,7 +601,7 @@ def terms_formula(x, keep_order, call):
     charge = _Charge(0)
     try:
         charge.hold(mem.reserve(nodes, "list", (nodes, "character"), extra_bytes=2 * chars))
-        vars_, at = _variables(lhs, rhs, call)
+        vars_, at = _variables(lhs, rhs, call, warn)
         nv = len(vars_)
         charge.extra = nv // 8 + 1
         ts, intercept = _encode(rhs, at, charge, call)
@@ -574,9 +652,11 @@ def terms_formula(x, keep_order, call):
 
 def terms(sess, call, args):
     """terms(x, keep.order = FALSE): a formula's terms; a terms object as it is."""
-    x = args[0][1]
+    x = [v for name, v in args if name == "x"][0]
     keep = False
-    for name, v in args[1:]:
+    for name, v in args:
+        if name == "x":
+            continue
         if name != "keep.order":
             raise NotSupported("terms() with these arguments")
         if not (isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None):
@@ -586,7 +666,7 @@ def terms(sess, call, args):
         if "terms" in _class_attr(x):
             return x
         # (its errors name terms.formula: base.METHODS)
-        return terms_formula(x, keep, call)
+        return terms_formula(x, keep, call, sess.warn)
     if isinstance(x, RVector):
         # (terms.default reads x$terms first: R 4.5.3's error for an atomic vector)
         err = RError("$ operator is invalid for atomic vectors", Lang(sym("$"), [(None, sym("x")), (None, sym("terms"))]))
