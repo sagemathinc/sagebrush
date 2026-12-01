@@ -97,8 +97,9 @@ def key_bytes(strings):
 
 
 class _Pair:
-    """A string under a sort that builds keys two at a time, holding none: identical strings are equal at once
-    (checked for characters Rill orders first, as a key would be)."""
+    """A string under a sort that holds no key: two strings compare by walking their weights level by level from
+    where they first differ, stopping at the first difference (checked for characters Rill orders first, as a key
+    would be)."""
     __slots__ = ("s",)
 
     def __init__(self, s):
@@ -107,25 +108,53 @@ class _Pair:
         self.s = s
 
     def __lt__(self, other):
-        a, b = _past_prefix(self.s, other.s)
-        return a != b and key(a) < key(b)
+        return _compare(self.s, other.s) < 0
 
     def __eq__(self, other):
-        a, b = _past_prefix(self.s, other.s)
-        return a == b or key(a) == key(b)
+        return _compare(self.s, other.s) == 0
 
 
-def _past_prefix(a, b):
-    """a and b past their longest common prefix, which orders them as they are: every character's weights are its
-    own, so a shared prefix gives the same weights at every level of both keys."""
-    lo, hi = 0, min(len(a), len(b))
-    while lo < hi:
-        mid = (lo + hi + 1) // 2
-        if a.startswith(b[lo:mid], lo):
-            lo = mid
+# the characters _prefix compares at a time: what a comparison holds besides the two strings
+_CHUNK = 4096
+
+
+def _prefix(a, b):
+    """The length of a's and b's common prefix, found a chunk at a time (a shared prefix has the same weights at
+    every level of both strings, so the walk starts after it)."""
+    i, n = 0, min(len(a), len(b))
+    while i < n and a.startswith(b[i:i + _CHUNK], i):
+        i = min(n, i + _CHUNK)
+    hi = min(n, i + _CHUNK)
+    while i < hi:
+        mid = (i + hi + 1) // 2
+        if a.startswith(b[i:mid], i):
+            i = mid
         else:
             hi = mid - 1
-    return a[lo:], b[lo:]
+    return i
+
+
+def _weights(s, i, table):
+    """s's weights at one level from s[i] on, one character each (an expansion gives two; ignored characters none)."""
+    for j in range(i, len(s)):
+        for w in table[ord(s[j])]:
+            yield w
+
+
+def _compare(a, b):
+    """-1, 0 or 1 as a orders before, with or after b in R's collation, holding no key."""
+    if a == b:
+        return 0
+    i = _prefix(a, b)
+    for table in _LEVELS:
+        wa, wb = _weights(a, i, table), _weights(b, i, table)
+        while True:
+            x, y = next(wa, None), next(wb, None)
+            if x != y:
+                return -1 if x is None or (y is not None and x < y) else 1
+            if x is None:
+                break
+    return 0
 
 
 class Sorting:

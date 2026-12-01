@@ -185,6 +185,12 @@
    "status": 0,
    "stderr": "",
    "stdout": " [1] 379 763 567 625 374 753 123 502 881 251\n[1] 5 4 1 2 3\n"
+  },
+  {
+   "id": "order-two-keys-shared-suffix-chunks",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] 625 374 753 123 502 881 251 630 567 946\n"
   }
  ],
  "file": "rill-tests/str/test_13.R",
