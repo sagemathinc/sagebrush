@@ -55,8 +55,12 @@ def wants_request(e):
 
 def _signature(name, doc_obj, kind):
     from _pyjs_help import signature
+    from _pyjs_doctest import _unwrap
+    # A full form is rendered verbatim by the index's consumers.
+    if isinstance(doc_obj, property):
+        return name
     try:
-        s = signature(doc_obj)
+        s = signature(_unwrap(doc_obj))
     except Exception:
         return ""
     if s and kind == "method" and s.startswith("(self"):
@@ -67,7 +71,7 @@ def _signature(name, doc_obj, kind):
 def build_index():
     """[{name, module, kind, signature, summary, doc, examples, open_problem}]
     for the public API, in module order."""
-    from _pyjs_doctest import collect, examples, open_problem_sections, _unwrap
+    from _pyjs_doctest import collect, examples, open_problem_sections
     from _pyjs_help import _cleandoc
     import sys
     out = []
@@ -91,7 +95,6 @@ def build_index():
             try:
                 for part in name.split("."):
                     obj = obj.__dict__[part] if isinstance(obj, type) or obj is mod else getattr(obj, part)
-                obj = _unwrap(obj)
             except Exception:
                 obj = None
             clean = _cleandoc(doc)

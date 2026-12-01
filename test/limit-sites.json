@@ -7252,33 +7252,33 @@
   "owner": "Sage kernel (@sagebrush-sage2)",
   "reason": "the max_part keyword of Partitions and its stored value: a parameter name, it refuses nothing"
  },
- "lib/_sage_crystals.py :: CrystalOfTableaux._hw :: raise NotImplementedError(\"half-integer tableaux of type %r are not supported\" % (self._ct,)) #0": {
+ "lib/_sage_crystals.py ::  :: sage: _sage_ffmat._heap_limit = lambda: 1000000 * _sage_ffmat._HEAP_SHARE # sagebrush only #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a doctest that lowers the heap figure to show the shape-list refusal; restored and checked after"
+ },
+ "lib/_sage_crystals.py ::  :: sage: _sage_ffmat._heap_limit = lambda: 2000000 * _sage_ffmat._HEAP_SHARE # sagebrush only #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a doctest that lowers the heap figure to show the tableaux refusal, then restores it and checks the restore; it limits nothing"
+ },
+ "lib/_sage_crystals.py ::  :: sage: _sage_ffmat._heap_limit = saved_hl; _sage_ffmat._heap_limit is saved_hl # sagebrush only #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a doctest that lowers the heap figure to show the tableaux refusal, then restores it and checks the restore; it limits nothing"
+ },
+ "lib/_sage_crystals.py ::  :: sage: import _sage_ffmat; saved_hl = _sage_ffmat._heap_limit # sagebrush only #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a doctest that lowers the heap figure to show the tableaux refusal, then restores it and checks the restore; it limits nothing"
+ },
+ "lib/_sage_crystals.py :: CrystalOfTableaux._validate_shape :: raise NotImplementedError(\"half-integer tableaux of type %r are not supported\" % (self._ct,)) #0": {
   "class": "coverage",
   "owner": "sage"
  },
  "lib/_sage_crystals.py :: HighestWeight :: raise NotImplementedError(\"highest weight crystal model %r is not supported\" % model) #0": {
   "class": "coverage",
   "owner": "sage"
- },
- "lib/_sage_crystals.py :: _kr_shapes :: sage: _sage_ffmat._heap_limit = lambda: 1000000 * _sage_ffmat._HEAP_SHARE # sagebrush only #0": {
-  "class": "none",
-  "owner": "sage",
-  "reason": "a doctest that lowers the heap figure to show the shape-list refusal; restored and checked after"
- },
- "lib/_sage_crystals.py :: _kr_shapes :: sage: _sage_ffmat._heap_limit = lambda: 2000000 * _sage_ffmat._HEAP_SHARE # sagebrush only #0": {
-  "class": "none",
-  "owner": "sage",
-  "reason": "a doctest that lowers the heap figure to show the tableaux refusal, then restores it and checks the restore; it limits nothing"
- },
- "lib/_sage_crystals.py :: _kr_shapes :: sage: _sage_ffmat._heap_limit = saved_hl; _sage_ffmat._heap_limit is saved_hl # sagebrush only #0": {
-  "class": "none",
-  "owner": "sage",
-  "reason": "a doctest that lowers the heap figure to show the tableaux refusal, then restores it and checks the restore; it limits nothing"
- },
- "lib/_sage_crystals.py :: _kr_shapes :: sage: import _sage_ffmat; saved_hl = _sage_ffmat._heap_limit # sagebrush only #0": {
-  "class": "none",
-  "owner": "sage",
-  "reason": "a doctest that lowers the heap figure to show the tableaux refusal, then restores it and checks the restore; it limits nothing"
  },
  "lib/_sage_ec.py :: _quotient_coords :: E(F_q) is too large to enumerate. P -> m P maps E(F_q) onto its Sylow #0": {
   "class": "3",
@@ -8220,6 +8220,21 @@
   "class": "2",
   "owner": "HMF Python API",
   "row": "inv-27"
+ },
+ "lib/_sage_lie.py :: WeylCharacterRingElement.symmetric_power :: ....: _sage_ffmat._heap_limit = lambda: 1000000 * _sage_ffmat._HEAP_SHARE #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a doctest that temporarily lowers the heap figure to exercise character-power admission"
+ },
+ "lib/_sage_lie.py :: WeylCharacterRingElement.symmetric_power :: ....: _sage_ffmat._heap_limit = old_heap #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a doctest that temporarily lowers the heap figure to exercise character-power admission"
+ },
+ "lib/_sage_lie.py :: WeylCharacterRingElement.symmetric_power :: sage: import _sage_ffmat; old_heap = _sage_ffmat._heap_limit # sagebrush only #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a doctest that temporarily lowers the heap figure to exercise character-power admission"
  },
  "lib/_sage_lie.py :: _residue_modulus :: raise NotImplementedError(\"root and weight spaces over %r are not supported\" % (base,)) #0": {
   "class": "coverage",

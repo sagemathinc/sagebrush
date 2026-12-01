@@ -5,7 +5,29 @@ crystals of type A; crystal operators e_i, f_i, epsilon_i, phi_i, weights,
 highest weight vectors, characters, crystal graphs and the Lusztig
 involution.  Elements are enumerated in Sage's order (the preorder of the
 spanning forest in which the parent of b is e_i(b) for the smallest such
-i)."""
+i).
+
+Type B with r = n has a classical component for every shape; their
+tableaux are built when asked for, and admitted first::
+
+    sage: import _sage_ffmat; saved_hl = _sage_ffmat._heap_limit  # sagebrush only
+    sage: _sage_ffmat._heap_limit = lambda: 2000000 * _sage_ffmat._HEAP_SHARE  # sagebrush only
+    sage: K = crystals.KirillovReshetikhin(['B',6,1], 6, 30); len(K.module_generators)  # sagebrush only
+    1
+    sage: try:  # sagebrush only
+    ....:     K.classical_decomposition().module_generators
+    ....: except MemoryError as e:
+    ....:     print(str(e).splitlines()[1].split(" needs")[0])
+    The highest weight tableaux of 816 shapes
+    sage: _sage_ffmat._heap_limit = lambda: 1000000 * _sage_ffmat._HEAP_SHARE  # sagebrush only
+    sage: try:  # sagebrush only
+    ....:     crystals.KirillovReshetikhin(['B',6,1], 6, 30)
+    ....: except MemoryError as e:
+    ....:     print(str(e).splitlines()[1].split(" needs")[0])
+    The classical components of B^(6,30)
+    sage: _sage_ffmat._heap_limit = saved_hl; _sage_ffmat._heap_limit is saved_hl  # sagebrush only
+    True
+"""
 
 from fractions import Fraction as _F
 
@@ -1402,11 +1424,16 @@ class CrystalOfTableaux(Crystal):
         self._space = RootSystem_(ct).ambient_space()
         self._letters = CrystalOfLetters(ct)
         self._shapes = [[_q(x) for x in s] for s in shapes]
+        for shape in self._shapes:
+            while shape and not shape[-1]:
+                shape.pop()
+            self._validate_shape(shape)
         sh = ", ".join("[" + ", ".join(_fs(x) for x in s) + "]" for s in self._shapes)
         self._repr = "The crystal of tableaux of type %r and shape(s) [%s]" % (ct, sh)
 
     @property
     def module_generators(self):
+        """The tuple of highest-weight tableaux, in component order."""
         # (built on first use and admitted first: type B Kirillov-Reshetikhin
         # crystals with r = n have a shape for every classical component)
         gens = self.__dict__.get("_gens")
@@ -1418,15 +1445,12 @@ class CrystalOfTableaux(Crystal):
             gens = self._gens = tuple(self._hw(s) for s in self._shapes)
         return gens
 
-    def _hw(self, shape):
+    def _validate_shape(self, shape):
         l, n = self._ct._letter, self._ct._n
-        spin = None
         negative = l == "D" and len(shape) == n and shape[-1] < 0
         sh = list(shape)
         if negative:
             sh[-1] = -sh[-1]
-        while sh and not sh[-1]:
-            sh.pop()
         if len(sh) > n + (1 if l == "A" else 0) or any(x < 0 for x in sh) or any(
                 a < b for a, b in zip(sh, sh[1:])):
             raise ValueError("%r is not a partition of the required length" % (shape,))
@@ -1436,11 +1460,20 @@ class CrystalOfTableaux(Crystal):
                 raise NotImplementedError("half-integer tableaux of type %r are not supported" % (self._ct,))
             if len(sh) != n:
                 raise ValueError("a spin tableau shape must have rank many half-integer entries")
+        elif denominators - {1}:
+            raise ValueError("a tableau shape must be integral or half-integral")
+
+    def _hw(self, shape):
+        l, n = self._ct._letter, self._ct._n
+        spin = None
+        negative = l == "D" and len(shape) == n and shape[-1] < 0
+        sh = list(shape)
+        if negative:
+            sh[-1] = -sh[-1]
+        if sh and sh[0].denominator == 2:
             kind = "B" if l == "B" else "minus" if negative else "plus"
             spin = CrystalOfSpins(self._ct, kind).module_generators[0]
             sh = [x - _F(1, 2) for x in sh]
-        elif denominators - {1}:
-            raise ValueError("a tableau shape must be integral or half-integral")
         sh = [int(x) for x in sh if x]
         word = []
         for c in _col_lengths(sh):
@@ -1875,29 +1908,7 @@ def _slide_to_corner(T, down):
 
 
 def _kr_shapes(ct, r, s):
-    """(classical type, shapes) of the classical decomposition of B^{r,s}.
-
-    Type B with r = n has a classical component for every shape; their
-    tableaux are built when asked for, and admitted first::
-
-        sage: import _sage_ffmat; saved_hl = _sage_ffmat._heap_limit  # sagebrush only
-        sage: _sage_ffmat._heap_limit = lambda: 2000000 * _sage_ffmat._HEAP_SHARE  # sagebrush only
-        sage: K = crystals.KirillovReshetikhin(['B',6,1], 6, 30); len(K.module_generators)  # sagebrush only
-        1
-        sage: try:  # sagebrush only
-        ....:     K.classical_decomposition().module_generators
-        ....: except MemoryError as e:
-        ....:     print(str(e).splitlines()[1].split(" needs")[0])
-        The highest weight tableaux of 816 shapes
-        sage: _sage_ffmat._heap_limit = lambda: 1000000 * _sage_ffmat._HEAP_SHARE  # sagebrush only
-        sage: try:  # sagebrush only
-        ....:     crystals.KirillovReshetikhin(['B',6,1], 6, 30)
-        ....: except MemoryError as e:
-        ....:     print(str(e).splitlines()[1].split(" needs")[0])
-        The classical components of B^(6,30)
-        sage: _sage_ffmat._heap_limit = saved_hl; _sage_ffmat._heap_limit is saved_hl  # sagebrush only
-        True
-    """
+    """(classical type, shapes) of the classical decomposition of B^{r,s}."""
     l, n = ct._letter, ct._n
     import itertools
     def boxes(r, s, step, horizontal):
@@ -1949,12 +1960,15 @@ def _kr_shapes(ct, r, s):
                               _allocation_allowance(), "one crystal's shapes")
             half = _F(parity, 2)
             shapes = []
-            for lengths in itertools.combinations_with_replacement(range(width, -1, -1), pairs):
+            for lengths in itertools.combinations_with_replacement(range(width + 1), pairs):
                 shape = [width + half] if n % 2 else []
-                for x in lengths:
+                for x in reversed(lengths):
                     shape.extend([x + half, x + half])
                 shapes.append(shape)
-            return cl, list(reversed(shapes))
+            # Increasing size, with larger bottom rows first among ties.
+            shapes.reverse()
+            shapes.sort(key=sum)
+            return cl, shapes
         return cl, boxes(r, s, 2, False)
     if l == "C":
         if r == n:
@@ -1995,7 +2009,9 @@ class KirillovReshetikhinGeneric(Crystal):
             self._classical = Tableaux(cl, shapes=shapes)
             self._dec = None
         self._space = self._classical._space if self._classical is not None else None
-        if self._classical is not None:
+        if ct._letter == "E" and self._classical is not None:
+            self.module_generators = (_KRElement(self, self._classical.module_generators[-1]),)
+        elif self._classical is not None:
             # (the last shape's tableau only, not every component's)
             top = self._classical._hw(self._classical._shapes[-1])
             self.module_generators = (_KRElement(self, top),)
@@ -2837,6 +2853,10 @@ def crystal_morphism(source, on_gens, check=True):
                 continue
             if any(pairing(x, i) != pairing(y, i) for i in source.index_set()):
                 raise ValueError("invalid crystal morphism: weights do not match")
+            if any(x.epsilon(i) != y.epsilon(i) for i in source.index_set()):
+                raise ValueError("invalid crystal morphism: epsilons are not aligned")
+            if any(x.phi(i) != y.phi(i) for i in source.index_set()):
+                raise ValueError("invalid crystal morphism: phis are not aligned")
     def Psi(x):
         hw, path = x.to_highest_weight()
         y = on_gens[hw]

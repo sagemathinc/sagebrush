@@ -1,0 +1,18 @@
+1 (A2(2,1), A2(1,1), A2(2,1), A2(2,1))
+2a (2*Lambda[1], 2*Lambda[1], True, 0)
+2b (2*Lambda[0], 2*Lambda[0], True, 0)
+3 [(True, 0.333333333333333, True, True), (True, 0.33333, True, True)]
+4a ValueError invalid crystal morphism: epsilons are not aligned
+4b ([[1, 1, 2]], [[1]])
+5a [(3, 3, 0, 0), (2, 2, 2, 2)]
+5b [(7/2, 7/2, 7/2, 1/2, 1/2), (7/2, 5/2, 5/2, 5/2, 5/2)]
+5c [(2, 2, 2, 2, 2, 2, 1, 1), (3, 3, 2, 2, 1, 1, 1, 1), (3, 3, 2, 2, 2, 2, 0, 0), (3, 3, 3, 3, 1, 1, 0, 0)]
+6a (10, (1, 1, -1))
+6b (4, (1/2, 1/2, -1/2))
+7 (alpha[1] + alpha[2], True, -alpha[1] + alpha[2], alpha[1] + alpha[2], 'TypeError')
+8 ([(1,)], [(6,)])
+9 ('ValueError', 'ValueError')
+10 (True, True)
+11 816
+12a ('tuple', 'TypeError')
+12b ('tuple', 'TypeError')

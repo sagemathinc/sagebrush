@@ -2867,8 +2867,13 @@ def _weight_to_root_coords(W, v):
 
 # ------------------------------------------------ affine weight lattices
 
+def _is_real_field(base):
+    from _sage_real import RealField_
+    return base is _sa().RR or isinstance(base, RealField_)
+
+
 def _residue_modulus(base):
-    if base in (_sa().ZZ, _sa().QQ):
+    if base in (_sa().ZZ, _sa().QQ) or _is_real_field(base):
         return None
     from _sage_ff import IntegerModRing_
     if not isinstance(base, IntegerModRing_):
@@ -2893,6 +2898,7 @@ class WeightLattice:
         self._I = list(self._ct.index_set())
         self._base = _sa().ZZ if base_ring is None else base_ring
         self._space_name = self._base != _sa().ZZ
+        self._real = _is_real_field(self._base)
         self._modulus = _residue_modulus(self._base)
 
     def __repr__(self):
@@ -2927,15 +2933,16 @@ class WeightLattice:
         return self._base
 
     def _common_parent(self, other):
-        if self == other:
-            return self
-        if isinstance(other, WeightLattice) and self._ct == other._ct and self._extended == other._extended:
-            ZZ, QQ = _sa().ZZ, _sa().QQ
-            if self._base == QQ and other._base == ZZ:
+        if isinstance(other, WeightLattice) and self._ct == other._ct:
+            if self._accepts(other):
                 return self
-            if self._base == ZZ and other._base == QQ:
+            if other._accepts(self):
                 return other
         return None
+
+    def _accepts(self, other):
+        return (self._base == other._base or other._base == _sa().ZZ) and (
+            self._extended == other._extended or other._extended)
 
     def cartan_type(self):
         """The Cartan type.
@@ -3116,7 +3123,11 @@ class AffineWeight:
 
     def __init__(self, P, v):
         self._P = P
-        if P._modulus is None:
+        if P._real:
+            # Round in the coefficient field, then keep the exact rounded
+            # value for the lattice's coordinate operations.
+            self._v = tuple(_F(_sa()._real_qq(P._base(_out(x)))) for x in v)
+        elif P._modulus is None:
             self._v = tuple(_F(x) for x in v)
         else:
             self._v = tuple(_F(int(P._base(_out(x)))) for x in v)
@@ -3137,7 +3148,16 @@ class AffineWeight:
         for a, i in enumerate(I):
             terms.append((self._v[a], "Lambda[%s]" % i))
         terms.append((self._v[-1], "delta"))
-        return _lincomb(terms) or "0"
+        return self._format_terms(terms)
+
+    def _format_terms(self, terms):
+        return _lincomb(terms, self._P._base if self._P._real else None) or "0"
+
+    def _coords_in(self, P):
+        v = self._v
+        if isinstance(P, WeightLattice) and not P._extended and self._P._extended:
+            v = v[:-1] + (_F(0),)
+        return v if P._base == self._P._base else P._v(v)._v
 
     def __hash__(self):
         return hash(self._v)
@@ -3161,7 +3181,7 @@ class AffineWeight:
         P = self._P._common_parent(other._P) if isinstance(other, AffineWeight) else None
         if P is None:
             return NotImplemented
-        return P._v(_addv(self._v, other._v))
+        return P._v(_addv(self._coords_in(P), other._coords_in(P)))
 
     def __radd__(self, other):
         if isinstance(other, int) and other == 0:
@@ -3172,13 +3192,15 @@ class AffineWeight:
         P = self._P._common_parent(other._P) if isinstance(other, AffineWeight) else None
         if P is None:
             return NotImplemented
-        return P._v(_subv(self._v, other._v))
+        return P._v(_subv(self._coords_in(P), other._coords_in(P)))
 
     def __neg__(self):
         return self._P._v(_neg(self._v))
 
     def __mul__(self, c):
         P = self._P
+        if P._real and _sa()._real_kind(c) is not None:
+            return P._v(_smul(_sa()._real_qq(P._base(c)), self._v))
         if isinstance(c, (int, _F)):
             return P._v(_smul(_q(c), self._v))
         if P._modulus is not None and hasattr(c, "parent") and c.parent() == P._base:
@@ -3210,7 +3232,7 @@ class AffineWeight:
         I = self._P._I
         k = len(I) if i == "delta" and len(self._v) > len(I) else I.index(i)
         c = _out(self._v[k])
-        return c if self._P._modulus is None else self._P._base(c)
+        return self._P._base(c) if self._P._real or self._P._modulus is not None else c
 
     def __getitem__(self, i):
         return self.coefficient(i)
@@ -3240,6 +3262,7 @@ class _RootLatticeRealization:
     def __init__(self, R, base, coroot=False):
         self._R, self._ct, self._base, self._coroot = R, R._ct, base, coroot
         self._I = list(R.index_set())
+        self._real = _is_real_field(base)
         self._modulus = _residue_modulus(base)
 
     def __repr__(self):
@@ -3258,7 +3281,12 @@ class _RootLatticeRealization:
         return self._ct, self._base, self._coroot
 
     def _common_parent(self, other):
-        return self if self == other else None
+        if isinstance(other, _RootLatticeRealization) and (self._ct, self._coroot) == (other._ct, other._coroot):
+            if self._base == other._base or other._base == _sa().ZZ:
+                return self
+            if self._base == _sa().ZZ:
+                return other
+        return None
 
     def _v(self, coords):
         return _RootLatticeElement(self, coords)
@@ -3280,7 +3308,7 @@ class _RootLatticeRealization:
 class _RootLatticeElement(AffineWeight):
     def __repr__(self):
         name = "alphacheck" if self._P._coroot else "alpha"
-        return _lincomb([(c, "%s[%s]" % (name, i)) for i, c in zip(self._P._I, self._v)]) or "0"
+        return self._format_terms([(c, "%s[%s]" % (name, i)) for i, c in zip(self._P._I, self._v)])
 
     def _pairing(self, i):
         A = _cartan(self._P._ct)
@@ -3297,8 +3325,10 @@ class _RootLatticeElement(AffineWeight):
         return _sa().Integer(0)
 
 
-def _coeff_str(c, name):
+def _coeff_str(c, name, real_base=None):
     """'c*name' as Sage prints a term (c a nonzero Fraction), with its sign."""
+    if real_base is not None:
+        return ("-" if c < 0 else "+"), "%s*%s" % (real_base(_out(abs(c))), name)
     if c == 1:
         return "+", name
     if c == -1:
@@ -3307,12 +3337,12 @@ def _coeff_str(c, name):
     return s, "%s*%s" % (_fs(abs(c)), name)
 
 
-def _lincomb(terms):
+def _lincomb(terms, real_base=None):
     out = ""
     for c, name in terms:
         if c == 0:
             continue
-        s, t = _coeff_str(c, name)
+        s, t = _coeff_str(c, name, real_base)
         if not out:
             out = ("-" if s == "-" else "") + t
         else:
@@ -3490,6 +3520,8 @@ class WeylCharacterRing_:
                 return self._el({self._zero_weight(): x})
             if isinstance(x, AmbientVector):
                 v = x._v
+            elif self._style == "coroots" and isinstance(x, tuple):
+                v = self._from_coroots(x)
             else:
                 v = self._space(x)._v
         else:
@@ -4003,22 +4035,30 @@ class WeylCharacterRingElement:
         what = "A character power of degree %s" % k
         _check_allocation(what, size, allowance, "one character power")
         layers = [{P._zero_weight(): 1}] + [{} for _ in range(k)]
-        terms = 1
-        # (a term: its weight, key and coefficient, whose bits grow with the
-        # degree; twice the bare size, which measured peaks reach 1.9 times)
+        # Charge the containers and weights separately from the retained
+        # integer payloads, which can grow even when a layer has one weight.
         term_size = 2 * (128 + 48 * P._D.dim)
+        def coefficient_size(bits):
+            # A conservative byte estimate for the integer's limbs.
+            return (bits + 3) // 4
+
+        layer_size = term_size + coefficient_size(1)
         for w, m in ws.items():
             # Multiply by (1 - t e^w)^(-m) or (1 + t e^w)^m.
             # The binomial recurrence also works for negative multiplicities.
             coeffs = []
+            factor_size = 0
             factor = 1
             for j in range(1, k + 1):
-                factor = factor * (m + j - 1 if sym else m - j + 1) // j
+                numerator_bits = max(m.bit_length(), j.bit_length()) + 1
+                product_size = coefficient_size(factor.bit_length() + numerator_bits)
+                _check_allocation(what, size + layer_size + factor_size + term_size + 2 * product_size,
+                                  allowance, "one character power")
+                factor = factor * (m + (j - 1) if sym else m - (j - 1)) // j
                 if not factor:
                     break
                 coeffs.append((_smul(j, w), factor))
-            # (the factor's shifted weights are held alongside the layers)
-            _check_allocation(what, size + term_size * (terms + len(coeffs)), allowance, "one character power")
+                factor_size += term_size + coefficient_size(factor.bit_length())
             for d in range(k - 1, -1, -1):
                 if not layers[d]:
                     continue
@@ -4028,10 +4068,19 @@ class WeylCharacterRingElement:
                     layer = layers[d + j]
                     for u, c in layers[d].items():
                         v = _addv(u, shift)
-                        if v not in layer:
-                            terms += 1
-                            _check_allocation(what, size + term_size * (terms + len(coeffs)), allowance, "one character power")
-                        layer[v] = layer.get(v, 0) + factor * c
+                        old = layer.get(v)
+                        previous = 0 if old is None else old
+                        product_bits = factor.bit_length() + c.bit_length()
+                        result_bits = max(product_bits, previous.bit_length()) + 1
+                        _check_allocation(what, size + layer_size + factor_size + term_size
+                                          + coefficient_size(product_bits) + coefficient_size(result_bits),
+                                          allowance, "one character power")
+                        value = previous + factor * c
+                        layer[v] = value
+                        layer_size += (term_size if old is None else 0) + (
+                            coefficient_size(value.bit_length()) - coefficient_size(previous.bit_length()))
+                        del old, previous
+            del coeffs, factor
         dec = _decompose(P._D, layers[k])
         return P._el({P._norm(v): c for v, c in dec.items()})
 
@@ -4043,6 +4092,19 @@ class WeylCharacterRingElement:
             sage: B3 = WeylCharacterRing("B3", style="coroots")
             sage: B3(0,0,1).symmetric_power(5)
             B3(0,0,1) + B3(0,0,3) + B3(0,0,5)
+
+            sage: import _sage_ffmat; old_heap = _sage_ffmat._heap_limit  # sagebrush only
+            sage: R = WeylCharacterRing("A1", style="coroots"); m = 2**1024; v = m * R.one()  # sagebrush only
+            sage: try:  # sagebrush only
+            ....:     _sage_ffmat._heap_limit = lambda: 1000000 * _sage_ffmat._HEAP_SHARE
+            ....:     print(v.symmetric_power(16).degree() == binomial(m + 15, 16))
+            ....:     v.symmetric_power(256)
+            ....: except MemoryError as e:
+            ....:     print(str(e).splitlines()[1].split(" needs")[0])
+            ....: finally:
+            ....:     _sage_ffmat._heap_limit = old_heap
+            True
+            A character power of degree 256
         """
         return self._power(k, True)
 

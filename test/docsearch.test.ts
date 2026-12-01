@@ -66,6 +66,16 @@ test("sagebrush --search --mode searches that language's index; the default is u
   assert.match(bad.stdout, /--mode must be one of sage, python, magma, matlab/);
 });
 
+test("documentation search presents crystal generators as attributes", () => {
+  const names = ["CrystalOfTableaux.module_generators", "TensorProductOfCrystals.module_generators"];
+  const r = run("--search", "module_generators");
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const headings = r.stdout.split("\n").filter((line) => line && !line.startsWith(" "));
+  for (const name of names) {
+    assert.ok(headings.includes(name), r.stdout);
+  }
+});
+
 test("the capability map has every language, and each area's sample search finds some of that area's functions", () => {
   const dir = mkdtempSync(join(tmpdir(), "capmap-"));
   const f = join(dir, "check.py");

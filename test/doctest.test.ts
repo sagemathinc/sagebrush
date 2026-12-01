@@ -26,6 +26,15 @@ for (const m of modules) {
   });
 }
 
+test("the standard doctest collector includes the crystal allocation examples", () => {
+  const code = [
+    "from _pyjs_doctest import collect, examples",
+    "docs = dict((name, doc) for name, doc, kind in collect('_sage_crystals'))",
+    "print(len(examples(docs['_sage_crystals'])))",
+  ].join("\n");
+  assert.equal(cli("-c", code).trim(), "7");
+});
+
 test("doctest coverage does not go down", () => {
   const out = cli("-m", "_pyjs_doctest", "--coverage", ...modules);
   for (const m of modules) {
