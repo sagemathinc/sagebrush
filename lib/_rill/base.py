@@ -613,11 +613,44 @@ def colon(sess, call, args):
         return RVector("double", [a + step * i for i in range(n)])
 
 
+# c()'s two control arguments, matched by their exact names (R 4.5.3: c(1, recursiv = TRUE) has two elements)
+C_CONTROLS = ("recursive", "use.names")
+# the strings as.logical reads as FALSE
+_FALSE_STRINGS = frozenset(("F", "FALSE", "false", "False"))
+
+
+def _c_use_names(v):
+    """use.names as c() reads it: FALSE only for a first element as.logical takes as FALSE (FALSE, 0, "FALSE"), so
+    NA, NULL and other strings keep the names (R 4.5.3)."""
+    if not isinstance(v, RVector) or not v.data:
+        return True
+    e = v.data[0]
+    if v.type == "logical":
+        return e is not False
+    if v.type in ("integer", "double"):
+        return e is None or e != 0
+    if v.type == "character":
+        return e not in _FALSE_STRINGS
+    return True
+
+
 def combine(sess, call, args):
     vals = []
     named = False
+    use_names = True
+    seen = set()
     for name, v in args:
+        if name in C_CONTROLS:
+            # (the control arguments aren't data: R 4.5.3, length(c(1, use.names = FALSE)) is 1)
+            if name in seen:
+                raise RError("repeated formal argument '%s'" % name, call)
+            seen.add(name)
+            if name == "use.names":
+                use_names = _c_use_names(v)
+            continue
         if v is NULL:
+            # (a tag on NULL still makes the result named: names(c(a = NULL, 1)) is "", R 4.5.3)
+            named = named or name is not None
             continue
         if not isinstance(v, RVector):
             raise NotSupported("c() of this type")
@@ -639,7 +672,8 @@ def combine(sess, call, args):
         out = []
         for _, v in vals:
             out.extend(coerce(v, t))
-        if not named:
+        # (an empty result has no names: names(c(a = integer())) is NULL, R 4.5.3)
+        if not named or not use_names or not out:
             return RVector(t, out)
         names = []
         for tag, v in vals:
@@ -670,7 +704,7 @@ def _c_name_chars(vals):
         k = len(v.data)
         if inner is not None:
             for i, nm in enumerate(inner):
-                chars += len(tag) + (1 + len(nm) if nm else len(str(i + 1)))
+                chars += len(tag) + (1 + len(nm) if nm else (3 if nm is None else len(str(i + 1))))
         elif k > 1:
             chars += k * len(tag) + _digits_upto(k)
     return chars
@@ -678,13 +712,16 @@ def _c_name_chars(vals):
 
 def _c_names(tag, v):
     """The names c() gives v's elements under argument name `tag` (R 4.5.3: rill-tests/access/): its own names,
-    prefixed "tag." where it has a tag; a tag alone on one element; tag1, tag2, ... on several."""
+    prefixed "tag." where it has a tag (an empty one by position, tag2); a tag alone on one element; tag1, tag2, ...
+    on several."""
     inner = v.attrs.get("names").data if v.attrs else None
     k = len(v.data)
     if inner is not None:
         if tag is None:
             return list(inner)
-        return [("%s.%s" % (tag, nm)) if nm else "%s%d" % (tag, i + 1) for i, nm in enumerate(inner)]
+        # (an NA name is written "NA": c(a = x) with x's name NA is named "a.NA"; an empty one by position)
+        return [("%s.%s" % (tag, "NA" if nm is None else nm)) if nm or nm is None else "%s%d" % (tag, i + 1)
+                for i, nm in enumerate(inner)]
     if tag is None:
         return [""] * k
     if k == 1:
