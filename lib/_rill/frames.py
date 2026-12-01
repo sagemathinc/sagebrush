@@ -337,10 +337,12 @@ def dollar_assign(sess, call, args):
     names = list(x.attrs["names"].data)
     at = names.index(name) if name in names else None
     if value is NULL:
-        if at is None:
-            return x
-        kept = names[:at] + names[at + 1:]
-        return RList(x.data[:at] + x.data[at + 1:], dict(x.attrs, names=RVector("character", kept)))
+        # (the column list and names, at most as many as x's, reserved before the name is looked for)
+        with mem.reserve(0, "list", (len(x.data), "list"), (len(names), "character")):
+            if at is None:
+                return x
+            kept = names[:at] + names[at + 1:]
+            return RList(x.data[:at] + x.data[at + 1:], dict(x.attrs, names=RVector("character", kept)))
     if not _column_ok(value):
         raise NotSupported("$<- with this kind of value")
     n, k = nrow_of(x), len(value.data)
