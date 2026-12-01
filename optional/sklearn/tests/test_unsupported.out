@@ -12,6 +12,8 @@ dtype('<U2')
 !! NotImplementedError: sklearn.utils.compute_class_weight is not in Sagebrush's sklearn 0.x subset
 == missing.unknown
 !! AttributeError: module 'sklearn.utils' has no attribute 'no_such_name'
+== missing.experimental
+!! NotImplementedError: sklearn.experimental.enable_iterative_imputer is not in Sagebrush's sklearn 0.x subset
 == dummy.stratified
 !! NotImplementedError: sklearn.dummy.DummyClassifier(strategy='stratified') is not in Sagebrush's sklearn 0.x subset (it needs numpy.random.RandomState.multinomial)
 == scaler.set_output-pandas

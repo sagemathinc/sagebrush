@@ -22,6 +22,7 @@ case("feature-names.dtype", lambda: Fits().fit(pd.DataFrame({"a": [1.0], "bc": [
 case("missing.svm", lambda: __import__("sklearn.svm", fromlist=["SVC"]).SVC)
 case("missing.utils", lambda: __import__("sklearn.utils", fromlist=["compute_class_weight"]).compute_class_weight)
 case("missing.unknown", lambda: __import__("sklearn.utils", fromlist=["no_such_name"]).no_such_name)
+case("missing.experimental", lambda: __import__("sklearn.experimental", fromlist=["enable_iterative_imputer"]).enable_iterative_imputer)
 
 # (step 3b: what the dummy estimators, the scaler and pipelines refuse)
 import sklearn

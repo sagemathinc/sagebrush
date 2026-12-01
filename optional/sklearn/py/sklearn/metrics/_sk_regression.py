@@ -21,6 +21,11 @@ def _sk_average(a, axis=None, weights=None):
                 raise TypeError("1D weights expected when shapes of a and weights differ.")
             if w_shape[0] != a_shape[axis]:
                 raise ValueError("Length of weights not compatible with specified axis.")
+        # (NumPy refuses weights that sum to zero, where Sagebrush's numpy gives NaN: scikit-learn's _nanaverage
+        # relies on that ZeroDivisionError to fall back to the unweighted mean)
+        scale = np.sum(weights, axis=axis) if a_shape == w_shape else np.sum(weights)
+        if np.any(np.asarray(scale) == 0.0):
+            raise ZeroDivisionError("Weights sum to zero, can't be normalized")
     return np.asarray(np.average(a, axis=axis, weights=weights))
 
 
@@ -131,10 +136,15 @@ def root_mean_squared_error(y_true, y_pred, *, sample_weight=None, multioutput="
 
 def _sk_divide(numerator, denominator):
     # (numerator / denominator, with the RuntimeWarnings NumPy's division gives under np.errstate, which Sagebrush's
-    # numpy doesn't give yet: a finite nonzero value over zero, "divide by zero"; 0/0 or inf/inf, "invalid value")
+    # numpy doesn't give yet, in NumPy's order: a finite nonzero value over zero, "divide by zero"; a finite quotient
+    # of finite values too large for the dtype, "overflow"; 0/0 or inf/inf, "invalid value")
     err = np.geterr()
+    with np.errstate(divide="ignore", over="ignore", under="ignore", invalid="ignore"):
+        quotient = numerator / denominator
     finite_num = np.isfinite(numerator)
+    finite_den = np.isfinite(denominator)
     flags = (("divide", np.any(finite_num & (numerator != 0) & (denominator == 0)), "divide by zero"),
+             ("over", np.any(finite_num & finite_den & (denominator != 0) & np.isinf(quotient)), "overflow"),
              ("invalid", np.any(((numerator == 0) & (denominator == 0)) | (np.isinf(numerator) & np.isinf(denominator))),
               "invalid value"))
     for kind, hit, what in flags:
@@ -144,8 +154,7 @@ def _sk_divide(numerator, denominator):
         if err[kind] == "raise":
             raise FloatingPointError(msg)
         warnings.warn(msg, RuntimeWarning, stacklevel=3)
-    with np.errstate(divide="ignore", invalid="ignore"):
-        return numerator / denominator
+    return quotient
 
 
 def _assemble_fraction_of_explained_deviance(numerator, denominator, n_outputs, multioutput, force_finite):
@@ -160,7 +169,7 @@ def _assemble_fraction_of_explained_deviance(numerator, denominator, n_outputs, 
         output_scores = np.ones([n_outputs], dtype=dtype)
         valid_score = nonzero_denominator & nonzero_numerator
 
-        output_scores[valid_score] = 1 - (numerator[valid_score] / denominator[valid_score])
+        output_scores[valid_score] = 1 - _sk_divide(numerator[valid_score], denominator[valid_score])
 
         output_scores[nonzero_numerator & ~nonzero_denominator] = 0.0
 

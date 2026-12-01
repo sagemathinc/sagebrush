@@ -627,6 +627,29 @@ def validate_data(_estimator, /, X="no_validation", y="no_validation", reset=Tru
     return out
 
 
+def _sk_is_instance(x, target_type):
+    # (isinstance as under NumPy, whose integer and bool scalars are not Python ints, nor its float32 and
+    # complex64 scalars Python floats and complexes, where Sagebrush's numpy makes them subclasses of those; and
+    # whose bool scalar is no number)
+    types = target_type if isinstance(target_type, tuple) else (target_type,)
+    if not isinstance(x, np.generic):
+        return isinstance(x, target_type)
+    for t in types:
+        if not isinstance(x, t):
+            continue
+        if isinstance(x, np.bool_) and (t in (int, bool) or t in (numbers.Number, numbers.Complex, numbers.Real,
+                                                                    numbers.Rational, numbers.Integral)):
+            continue
+        if isinstance(x, np.integer) and t in (int, bool):
+            continue
+        if t is float and not isinstance(x, np.float64):
+            continue
+        if t is complex and not isinstance(x, np.complex128):
+            continue
+        return True
+    return False
+
+
 def check_scalar(x, name, target_type, *, min_val=None, max_val=None, include_boundaries="both"):
     """Validate a scalar parameter's type and value."""
 
@@ -641,7 +664,7 @@ def check_scalar(x, name, target_type, *, min_val=None, max_val=None, include_bo
             return "int"
         return f"{module}.{qualname}"
 
-    if not isinstance(x, target_type):
+    if not _sk_is_instance(x, target_type):
         if isinstance(target_type, tuple):
             types_str = ", ".join(type_name(t) for t in target_type)
             target_type_str = f"{{{types_str}}}"

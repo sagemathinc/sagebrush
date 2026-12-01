@@ -6,7 +6,7 @@ from itertools import compress
 import numpy as np
 
 from ._sk_extmath import _approximate_mode
-from ._sk_param import check_int_at_least
+from ._sk_param import ARRAY_LIKE, BOOLEAN, NONE, RANDOM_STATE, SPARSE, check_int_at_least, validate
 from .. import _sk_limits
 from .multiclass import _sk_label_values
 from .validation import _check_sample_weight, check_array, check_consistent_length, check_random_state
@@ -73,7 +73,10 @@ def _array_indexing(array, key, key_dtype, axis):
 def _pandas_indexing(X, key, key_dtype, axis):
     if (_sk_has(key, lambda k: k.__len__) or _sk_has(key, lambda k: k.shape)) and not np.isscalar(key) and not isinstance(key, slice):
         key = np.asarray(key)
-    indexer = X.iloc if key_dtype == "int" else X.loc
+    # (a slice with neither start nor stop, such as ::-1, selects the same rows or columns by position as by label:
+    # Sagebrush's pandas takes a step in iloc's slices, not yet in loc's)
+    positional = key_dtype == "int" or (isinstance(key, slice) and key.start is None and key.stop is None)
+    indexer = X.iloc if positional else X.loc
     return indexer[:, key] if axis else indexer[key]
 
 
@@ -125,8 +128,13 @@ def _safe_indexing(X, indices, *, axis=0):
 
 def resample(*arrays, replace=True, n_samples=None, random_state=None, stratify=None, sample_weight=None):
     """Resample arrays or sparse matrices in a consistent way."""
-    # (validate_params' Interval(Integral, 1, None) or None, before anything is drawn; shuffle's too, as it calls this)
+    # (validate_params' constraints in the signature's order, before anything is drawn; shuffle's too, as it calls
+    # this)
+    validate("resample", "replace", replace, [BOOLEAN])
     check_int_at_least("resample", "n_samples", n_samples, 1, none_ok=True)
+    validate("resample", "random_state", random_state, [RANDOM_STATE])
+    validate("resample", "stratify", stratify, [ARRAY_LIKE, SPARSE, NONE])
+    validate("resample", "sample_weight", sample_weight, [ARRAY_LIKE, NONE])
     max_n_samples = n_samples
     random_state = check_random_state(random_state)
     if len(arrays) == 0:
@@ -159,7 +167,11 @@ def resample(*arrays, replace=True, n_samples=None, random_state=None, stratify=
                 p = sample_weight / sample_weight.sum()
             else:
                 p = None
-            indices = random_state.choice(n_samples, size=max_n_samples, p=p, replace=True)
+            if max_n_samples == 0:
+                # (NumPy's choice draws nothing from nothing; Sagebrush's numpy refuses an empty population)
+                indices = np.zeros(0, dtype=np.int64)
+            else:
+                indices = random_state.choice(n_samples, size=max_n_samples, p=p, replace=True)
         else:
             indices = np.arange(n_samples)
             random_state.shuffle(indices)

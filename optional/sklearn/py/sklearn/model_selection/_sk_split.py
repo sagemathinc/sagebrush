@@ -14,7 +14,7 @@ import numpy as np
 from .. import _sk_limits
 from ..utils._sk_extmath import _approximate_mode
 from ..utils._sk_indexing import _safe_indexing
-from ..utils._sk_param import ARRAY_LIKE, BOOLEAN, NONE, validate
+from ..utils._sk_param import ARRAY_LIKE, BOOLEAN, NONE, RANDOM_STATE, validate
 from ..utils.multiclass import _sk_label_values, type_of_target
 from ..utils.validation import _num_samples, check_array, check_random_state, column_or_1d, indexable
 
@@ -458,9 +458,7 @@ def _sk_size(v):
 
 
 _SK_SIZE = [(_sk_size, "a float in the range (0.0, 1.0), an int in the range [1, inf) or None")]
-_SK_RANDOM_STATE = [(lambda v: v is None or (isinstance(v, numbers.Integral) and 0 <= v <= 4294967295)
-                     or isinstance(v, np.random.RandomState),
-                     "an int in the range [0, 4294967295], an instance of 'numpy.random.mtrand.RandomState' or None")]
+_SK_RANDOM_STATE = [RANDOM_STATE]
 
 
 def train_test_split(*arrays, test_size=None, train_size=None, random_state=None, shuffle=True, stratify=None):

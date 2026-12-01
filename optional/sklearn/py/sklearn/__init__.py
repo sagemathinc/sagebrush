@@ -99,6 +99,9 @@ def __getattr__(name):
     if name == 'exceptions':
         import sklearn.exceptions
         return sklearn.exceptions
+    if name == 'experimental':
+        import sklearn.experimental
+        return sklearn.experimental
     if name == 'feature_extraction':
         import sklearn.feature_extraction
         return sklearn.feature_extraction

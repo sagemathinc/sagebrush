@@ -33,6 +33,9 @@ NONE = (lambda v: v is None, "None")
 BOOLEAN = (lambda v: isinstance(v, (bool, np.bool_)), "an instance of 'bool' or an instance of 'numpy.bool'")
 NAN = (lambda v: isinstance(v, numbers.Real) and math.isnan(v), "numpy.nan")
 SPARSE = (lambda v: False, "a sparse array or matrix")
+RANDOM_STATE = (lambda v: v is None or (isinstance(v, numbers.Integral) and 0 <= v <= 4294967295)
+                or isinstance(v, np.random.RandomState),
+                "an int in the range [0, 4294967295], an instance of 'numpy.random.mtrand.RandomState' or None")
 
 
 def _is_arraylike_not_scalar(v):

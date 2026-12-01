@@ -37,6 +37,11 @@
       "reason": "a name scikit-learn doesn't have either: AttributeError, as scikit-learn; the case shows the two kinds stay apart"
     },
     {
+      "case": "missing.experimental",
+      "printed": "!! NotImplementedError: sklearn.experimental.enable_iterative_imputer is not in Sagebrush's sklearn 0.x subset",
+      "reason": "sklearn.experimental imports, as scikit-learn's does, but the estimators its modules enable (halving searches, the iterative imputer) are outside the subset: each enabling module's name raises NotImplementedError rather than enabling one"
+    },
+    {
       "case": "dummy.stratified",
       "printed": "!! NotImplementedError: sklearn.dummy.DummyClassifier(strategy='stratified') is not in Sagebrush's sklearn 0.x subset (it needs numpy.random.RandomState.multinomial)",
       "reason": "the stratified strategy draws with RandomState.multinomial, which needs NumPy's legacy binomial sampler; Sagebrush's numpy doesn't have it yet, so it refuses rather than draw other numbers"

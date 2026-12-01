@@ -2,7 +2,11 @@
 # through check_array, check_X_y and assert_all_finite; type_of_target of
 # objects that aren't strings; a sample_weight of the wrong length in
 # confusion_matrix; missing labels in a text Series given as stratify;
-# NumPy's division warnings in r2_score(force_finite=False).
+# NumPy's division warnings in r2_score(force_finite=False). Then the next
+# round: weighted averages over labels without support, DummyClassifier's
+# constant after set_params, resample of nothing and its parameter checks,
+# _safe_indexing by a stepped slice, check_scalar of NumPy scalars, r2_score's
+# division overflow and importing sklearn.experimental.
 import warnings
 
 import numpy as np
@@ -72,3 +76,77 @@ case("r2-invalid-warning", lambda: r2_warned([2, 2], [2, 2]))
 case("r2-divide-ignored", lambda: r2_warned([2, 2], [1, 1], divide="ignore"))
 case("r2-divide-raise", lambda: r2_warned([2, 2], [1, 1], divide="raise"))
 case("r2-multioutput", lambda: r2_warned([[2, 1], [2, 3]], [[1, 1], [2, 3]]))
+
+# weighted averages over labels without support: the weights sum to zero, so the plain mean of the scores
+from sklearn.metrics import (accuracy_score, classification_report, f1_score, mean_absolute_error,
+                             precision_recall_fscore_support)
+
+for zd in (1, 0, "warn"):
+    case("prfs-weighted-no-support zd=%r" % (zd,),
+         lambda: precision_recall_fscore_support([0, 1], [0, 1], labels=[2], average="weighted", zero_division=zd))
+case("prfs-weighted-some-support",
+     lambda: precision_recall_fscore_support([0, 1], [0, 1], labels=[2, 0], average="weighted", zero_division=1))
+case("f1-weighted-no-support", lambda: f1_score([0, 1], [1, 0], labels=[3], average="weighted", zero_division=1))
+case("report-weighted-no-support",
+     lambda: classification_report([0, 1], [0, 1], labels=[2], zero_division=1, output_dict=True)["weighted avg"])
+case("report-text-no-support", lambda: classification_report([0, 1], [0, 1], labels=[2], zero_division=1))
+case("accuracy-zero-weights", lambda: accuracy_score([0, 1], [0, 1], sample_weight=[0, 0]))
+case("mae-zero-weights", lambda: mean_absolute_error([0, 1], [0, 1], sample_weight=[0, 0]))
+
+# DummyClassifier(strategy="constant") predicts its constant as set_params left it
+from sklearn.dummy import DummyClassifier
+
+
+def dummy_constant_list():
+    clf = DummyClassifier(strategy="constant", constant=0).fit([[0], [1]], [0, 1])
+    clf.set_params(constant=[0, 1])
+    return clf.predict([[0], [1]]).tolist()
+
+
+case("dummy-constant-list", dummy_constant_list)
+
+# resample: nothing from nothing; its parameters checked as validate_params checks them
+case("resample-empty", lambda: resample([], random_state=0))
+case("resample-empty-array", lambda: resample(np.zeros((0, 2)), random_state=0).shape)
+case("resample-empty-no-replace", lambda: resample([], replace=False, random_state=0))
+case("resample-weight-scalar", lambda: resample([0, 1, 2], sample_weight=2, random_state=1))
+case("resample-replace-str", lambda: resample([0, 1, 2], replace="no", random_state=1))
+case("resample-replace-int", lambda: resample([0, 1, 2], replace=1, random_state=1))
+case("resample-random-state-str", lambda: resample([0, 1, 2], random_state="x"))
+case("resample-stratify-scalar", lambda: resample([0, 1, 2], stratify=1, random_state=1))
+case("resample-replace-np-bool", lambda: resample([0, 1, 2], replace=np.bool_(False), random_state=1))
+case("shuffle-random-state-negative", lambda: __import__("sklearn.utils", fromlist=["shuffle"]).shuffle([0, 1], random_state=-1))
+
+# _safe_indexing of a DataFrame by a slice with a step and no bounds
+from sklearn.utils import _safe_indexing
+
+frame = pd.DataFrame({"a": [1, 2], "b": [3, 4]})
+case("safe-indexing-columns-reversed", lambda: _safe_indexing(frame, slice(None, None, -1), axis=1).columns.tolist())
+case("safe-indexing-rows-reversed", lambda: _safe_indexing(frame, slice(None, None, -1), axis=0).index.tolist())
+case("safe-indexing-columns-step", lambda: _safe_indexing(frame, slice(None, None, 2), axis=1).columns.tolist())
+case("safe-indexing-series-reversed", lambda: _safe_indexing(frame["a"], slice(None, None, -1)).tolist())
+case("safe-indexing-columns-int-slice", lambda: _safe_indexing(frame, slice(1, None), axis=1).columns.tolist())
+
+# check_scalar: NumPy's integer and bool scalars are not Python ints
+from sklearn.utils import check_scalar
+import numbers
+
+for x, t in ((np.int32(3), int), (np.int64(3), int), (np.int32(3), numbers.Integral), (np.uint8(3), (int, float)),
+             (np.float64(1.5), float), (np.float32(1.5), float), (np.float32(1.5), numbers.Real),
+             (np.bool_(True), int), (np.bool_(True), bool), (np.bool_(True), numbers.Integral), (True, int),
+             (3, int), (np.complex128(1), complex), (np.str_("a"), str)):
+    case("check_scalar %r %r" % (x, t), lambda: check_scalar(x, "x", t))
+
+# r2_score's division overflowing: NumPy's overflow warning, under np.errstate
+case("r2-overflow-warning", lambda: r2_warned([1e-150, 2e-150], [1e10, 1e10]))
+case("r2-overflow-raise", lambda: r2_warned([1e-150, 2e-150], [1e10, 1e10], over="raise"))
+case("r2-overflow-ignored", lambda: r2_warned([1e-150, 2e-150], [1e10, 1e10], over="ignore"))
+
+# sklearn.experimental imports, as scikit-learn's does
+def experimental():
+    import sklearn.experimental
+    import sklearn
+    return sklearn.experimental.__name__, sklearn.experimental is __import__("sys").modules["sklearn.experimental"]
+
+
+case("import-experimental", experimental)

@@ -102,8 +102,13 @@ class DummyClassifier(MultiOutputMixin, ClassifierMixin, BaseEstimator):
             class_prior_ = [class_prior_]
         if self._strategy == "stratified":
             _sk_stratified_refused()
-        _sk_limits.budget(_sk_limits.MATRIX_CELLS, n_samples * self.n_outputs_,
-                          "DummyClassifier.predict's %d x %d predictions" % (n_samples, self.n_outputs_))
+        # (the "constant" strategy tiles self.constant as it is now, which set_params may have made longer than
+        # n_outputs_: its predictions are n_samples x its size)
+        width = self.n_outputs_
+        if self._strategy == "constant":
+            width = max(width, int(np.size(self.constant)))
+        _sk_limits.budget(_sk_limits.MATRIX_CELLS, n_samples * width,
+                          "DummyClassifier.predict's %d x %d predictions" % (n_samples, width))
 
         if self._strategy in ("most_frequent", "prior"):
             y = np.tile([classes_[k][class_prior_[k].argmax()] for k in range(self.n_outputs_)], [n_samples, 1])

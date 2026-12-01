@@ -16,6 +16,10 @@
 !! MemoryError: DummyClassifier.predict_proba's 11 samples x 10 classes needs 110 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer
 == dummy-predict-101
 !! MemoryError: DummyClassifier.predict's 101 x 1 predictions needs 101 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer
+== dummy-constant-list-50x2
+(100,)
+== dummy-constant-list-51x2
+!! MemoryError: DummyClassifier.predict's 51 x 2 predictions needs 102 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer
 == dummy-reg-50x2
 (50, 2)
 == dummy-reg-51x2
