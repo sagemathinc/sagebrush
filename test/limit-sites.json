@@ -17107,20 +17107,10 @@
   "owner": "multivariate polynomials",
   "reason": "Selects another engine route after a packing refusal."
  },
- "lib/_sage_mpoly.py :: _prime_gcd_lcm :: raise NotImplementedError(\"multivariate prime-field gcd and lcm require an engine-supported modulus\") #0": {
-  "class": "coverage",
-  "owner": "multivariate polynomials",
-  "reason": "The current modular polynomial representation cannot encode the modulus or exponents in this request."
- },
  "lib/_sage_mpoly.py :: _prime_gcd_lcm_compact :: combine = max if op == \"lcmp\" else min #0": {
   "class": "none",
   "owner": "multivariate polynomials",
   "reason": "Degree, word width or term-order calculation. It does not impose a resource limit."
- },
- "lib/_sage_mpoly.py :: _prime_gcd_lcm_compact :: raise NotImplementedError(\"multivariate prime-field gcd or lcm exponents do not fit the engine packing\") #0": {
-  "class": "coverage",
-  "owner": "multivariate polynomials",
-  "reason": "The current modular polynomial representation cannot encode the modulus or exponents in this request."
  },
  "lib/_sage_nf.py ::  :: _QUADRATIC_FORMS_CHECK_LIMIT = 10**5 #0": {
   "class": "3",

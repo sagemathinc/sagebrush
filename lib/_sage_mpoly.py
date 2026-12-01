@@ -1885,7 +1885,9 @@ class MPolynomial:
         """
         other = self._coerce(other)
         if self._ring._dom.p is not None and self._ring._n:
-            return _prime_gcd_lcm("lcmp", self, other)
+            r = _prime_gcd_lcm("lcmp", self, other)
+            if r is not None:
+                return r
         if not self._d or not other._d:
             return self._ring.zero()
         g = _gcd(self, other)
@@ -2408,9 +2410,12 @@ def _engine_try(R, op, *args):
 
 
 def _prime_gcd_lcm(op, f, g):
+    """The gcd or lcm over a prime field in the engine, or None where the
+    engine declines (its modulus or its exponent packing): the caller then
+    takes the general route."""
     R = f._ring
     if R._engine != "p":
-        raise NotImplementedError("multivariate prime-field gcd and lcm require an engine-supported modulus")
+        return None
     order = R._order._name
     try:
         h = _from_bytes(R, _mp(op, f._bytes(), g._bytes(), order)[0])
@@ -2437,13 +2442,15 @@ def _prime_gcd_lcm_compact(op, f, g):
     if not active:
         return f._mono(shift)
     if len(active) == R._n and not (any(a) or any(b)):
-        raise NotImplementedError("multivariate prime-field gcd or lcm exponents do not fit the engine packing")
+        return None
     S = MPolynomialRing(R._base, None, tuple(R._names[i] for i in active), R._order)
 
     def project(h, content):
         return MPolynomial(S, {tuple(e[i] - content[i] for i in active): c for e, c in h._d.items()})
 
     h = _prime_gcd_lcm(op, project(f, a), project(g, b))
+    if h is None:
+        return None
     terms = {}
     for e, c in h._d.items():
         lifted = list(shift)
@@ -2456,7 +2463,9 @@ def _prime_gcd_lcm_compact(op, f, g):
 def _gcd(f, g):
     R = f._ring
     if R._dom.p is not None and R._n:
-        return _prime_gcd_lcm("gcd", f, g)
+        r = _prime_gcd_lcm("gcd", f, g)
+        if r is not None:
+            return r
     r = _engine_try(R, "gcd", f, g)
     if r is not None:
         return _normalize_unit(r[0])

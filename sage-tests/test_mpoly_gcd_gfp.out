@@ -20,3 +20,5 @@ many-variable gcd x3 + x69
 many-variable lcm x3^2*x69 + x3*x69^2
 extension-field gcd x + a*y + 1
 extension-field lcm x^2*y + a*x*y^2 + a*x^2 + a*x*y + a*y^2 + (-a)*x + (a - 1)*y + a
+packing gcd True
+packing lcm True

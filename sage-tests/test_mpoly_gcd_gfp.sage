@@ -67,3 +67,12 @@ f = h*(x + 1)
 g = h*(y + a)
 emit('extension-field gcd', lambda: f.gcd(g))
 emit('extension-field lcm', lambda: monic(f.lcm(g)))
+
+# 65 active variables: past the engine's exponent packing, so the general route answers
+R = PolynomialRing(GF(7), 65, 'x')
+x0, x1 = R.gen(0), R.gen(1)
+h = sum(R.gens())
+f = h*(x0 + 1)
+g = h*(x1 + 1)
+emit('packing gcd', lambda: f.gcd(g) == h)
+emit('packing lcm', lambda: monic(f.lcm(g)) == monic(h*(x0 + 1)*(x1 + 1)))

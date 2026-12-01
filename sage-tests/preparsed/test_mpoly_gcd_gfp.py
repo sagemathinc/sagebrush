@@ -1,8 +1,8 @@
 # Generated from ../test_mpoly_gcd_gfp.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_0 = Integer(0); _sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_3 = Integer(3); _sage_const_7 = Integer(7); _sage_const_32003 = Integer(32003); _sage_const_536870909 = Integer(536870909); _sage_const_10 = Integer(10); _sage_const_126 = Integer(126); _sage_const_70 = Integer(70); _sage_const_69 = Integer(69); _sage_const_9 = Integer(9)# Inputs and expected output pinned from Sage 10.10. Canonicalize Sage's
+_sage_const_0 = Integer(0); _sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_3 = Integer(3); _sage_const_7 = Integer(7); _sage_const_32003 = Integer(32003); _sage_const_536870909 = Integer(536870909); _sage_const_10 = Integer(10); _sage_const_126 = Integer(126); _sage_const_70 = Integer(70); _sage_const_69 = Integer(69); _sage_const_9 = Integer(9); _sage_const_65 = Integer(65)# Inputs and expected output pinned from Sage 10.10. Canonicalize Sage's
 # lcm by its leading coefficient to test the monic representative.
 import sys
-sys.tracebacklimit = _sage_const_0
+sys.tracebacklimit = _sage_const_0 
 
 def monic(f):
     if f:
@@ -18,7 +18,7 @@ def emit(label, call):
 def pair(p, order):
     R = PolynomialRing(GF(p), names=('x', 'y'), order=order)
     x, y = R.gens()
-    h = _sage_const_2 *x + _sage_const_3 *y**_sage_const_2  + _sage_const_1
+    h = _sage_const_2 *x + _sage_const_3 *y**_sage_const_2  + _sage_const_1 
     f = h*(x + _sage_const_1 )
     g = h*(y + _sage_const_1 )
     emit((p, order, 'gcd'), lambda: f.gcd(g))
@@ -32,13 +32,13 @@ pair(_sage_const_536870909 , 'degrevlex')
 
 R = PolynomialRing(GF(_sage_const_3 ), names=('x', 'y'))
 x, y = R.gens()
-h = (x + y + _sage_const_1 )**_sage_const_3
+h = (x + y + _sage_const_1 )**_sage_const_3 
 emit('inseparable gcd', lambda: (h*(x + _sage_const_1 )).gcd(h*(y + _sage_const_1 )))
 emit('inseparable lcm', lambda: monic((h*(x + _sage_const_1 )).lcm(h*(y + _sage_const_1 ))))
 
 R = PolynomialRing(GF(_sage_const_7 ), names=('x', 'y'))
 x, y = R.gens()
-h = x**_sage_const_2  + y + _sage_const_1
+h = x**_sage_const_2  + y + _sage_const_1 
 f = h*(x + y + _sage_const_1 )
 g = h*(x + _sage_const_2 *y + _sage_const_2 )
 emit('dense lift gcd', lambda: f.gcd(g))
@@ -63,8 +63,17 @@ K = GF(_sage_const_9 , 'a')
 a = K.gen()
 R = PolynomialRing(K, names=('x', 'y'))
 x, y = R.gens()
-h = x + a*y + _sage_const_1
+h = x + a*y + _sage_const_1 
 f = h*(x + _sage_const_1 )
 g = h*(y + a)
 emit('extension-field gcd', lambda: f.gcd(g))
 emit('extension-field lcm', lambda: monic(f.lcm(g)))
+
+# 65 active variables: past the engine's exponent packing, so the general route answers
+R = PolynomialRing(GF(_sage_const_7 ), _sage_const_65 , 'x')
+x0, x1 = R.gen(_sage_const_0 ), R.gen(_sage_const_1 )
+h = sum(R.gens())
+f = h*(x0 + _sage_const_1 )
+g = h*(x1 + _sage_const_1 )
+emit('packing gcd', lambda: f.gcd(g) == h)
+emit('packing lcm', lambda: monic(f.lcm(g)) == monic(h*(x0 + _sage_const_1 )*(x1 + _sage_const_1 )))
