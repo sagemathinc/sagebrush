@@ -108,3 +108,7 @@ levels(factor(c("b", "\ta", "a", "\na"))); max(c("\t", " ", "a"))
 x <- paste0(rep("a", 3000L), collapse = ""); length(factor(rep(x, 500L), levels = x)); length(levels(factor(rep(x, 500L))))
 #-- sort-order-long-distinct-strings
 x <- paste0(rep("a", 3000L), collapse = ""); y <- c(paste0(x, "b"), paste0(x, "A"), paste0(x, "a"), paste0(x, " ")); rep(y, 100L)[order(rep(y, 100L))[c(1, 101, 201, 301)]] == y[c(4, 3, 2, 1)]; order(rep(y, 2L)); order(rep(y, 2L), decreasing = TRUE)
+#-- order-two-keys-long-strings
+s <- paste0(rep("a", 1000L), collapse = ""); x <- paste0(s, (1:1000L * 607L) %% 1009L); order(x, 1000L:1L)[1:10]
+#-- factor-long-distinct-levels
+a <- paste0(rep("a", 2000L), collapse = ""); x <- rep(paste0(a, 1:20L), 200L); length(factor(x)); nlevels(factor(x))

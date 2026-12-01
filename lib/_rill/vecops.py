@@ -506,28 +506,29 @@ def all_(sess, call, args):
 
 # ---------------------------------------------------------------- sort and order
 
-def _sort_key(x):
-    t = x.type
+def _sort_key(t, skey):
+    """A key function for sorting elements of type t, strings by skey (Sorting's)."""
     if t == "character":
-        # (R's collation, as factor levels use it: text it can't order exactly yet is refused, not guessed)
-        from .collate import sort_key
-        return sort_key(x.data)[0]
+        return skey
     if t == "complex":
         return lambda z: (z.real, z.imag)
     return lambda e: e
 
 
-def _key_bytes(x):
-    """The bytes a sort's keys of x hold besides its elements: strings' collation keys (collate.sort_key)."""
-    if x.type != "character":
-        return 0
-    from .collate import sort_key
-    return sort_key(x.data)[1]
+def _sorting(make, strings):
+    """collate.Sorting (imported when a sort runs)."""
+    from .collate import Sorting
+    return Sorting(make, strings)
 
 
-def _order_of(x, decreasing):
+def _strings(*vs):
+    """The strings among vs's elements, whose collation keys a sort may hold (none for other types)."""
+    return [e for v in vs if v.type == "character" for e in v.data]
+
+
+def _order_of(x, decreasing, skey):
     """Positions of x's non-NA elements in order (stable, decreasing too), then its NA positions."""
-    key = _sort_key(x)
+    key = _sort_key(x.type, skey)
     good = [k for k, e in enumerate(x.data) if not _is_na(e)]
     bad = [k for k, e in enumerate(x.data) if _is_na(e)]
     good.sort(key=lambda k: key(x.data[k]), reverse=decreasing)
@@ -555,9 +556,10 @@ def sort(sess, call, args):
     nm = _names(x)
     n = len(x.data)
     # (the whole peak: the result and its names, the positions, and the sort keys)
-    with mem.reserve(n, x.type, (n, "integer"), (n, x.type), *([(n, "character")] if nm is not None else []),
-                     extra_bytes=_key_bytes(x)):
-        good, bad = _order_of(x, decreasing)
+    with _sorting(lambda extra: mem.reserve(n, x.type, (n, "integer"), (n, x.type),
+                                                   *([(n, "character")] if nm is not None else []),
+                                                   extra_bytes=extra), _strings(x)) as skey:
+        good, bad = _order_of(x, decreasing, skey)
         if not keep_na:
             bad = []
         return _with(x.type, [x.data[k] for k in itertools.chain(good, bad)],
@@ -617,15 +619,16 @@ def order(sess, call, args):
         raise RError("argument lengths differ", call)
     if len(vs) == 1:
         # (the result, the positions and the sort keys; NA last, first or dropped)
-        with mem.reserve(n, "integer", (n, "integer"), (n, vs[0].type), extra_bytes=_key_bytes(vs[0])):
-            good, bad = _order_of(vs[0], decreasing)
+        with _sorting(lambda extra: mem.reserve(n, "integer", (n, "integer"), (n, vs[0].type),
+                                                       extra_bytes=extra), _strings(vs[0])) as skey:
+            good, bad = _order_of(vs[0], decreasing, skey)
             parts = {"last": (good, bad), "first": (bad, good), "drop": (good,)}[na_where]
             return RVector("integer", [k + 1 for k in itertools.chain(*parts)])
     if any(_is_na(e) for v in vs for e in v.data):
         raise NotSupported("order() of several keys with NA")
-    fs = [_sort_key(v) for v in vs]
     # (the result, the sorted positions and one key per key vector for each element)
-    with mem.reserve(n, "integer", (n, "integer"), *[(n, v.type) for v in vs],
-                     extra_bytes=sum(_key_bytes(v) for v in vs)):
+    with _sorting(lambda extra: mem.reserve(n, "integer", (n, "integer"), *[(n, v.type) for v in vs],
+                                                   extra_bytes=extra), _strings(*vs)) as skey:
+        fs = [_sort_key(v.type, skey) for v in vs]
         idx = sorted(range(n), key=lambda k: tuple(f(v.data[k]) for f, v in zip(fs, vs)), reverse=decreasing)
         return RVector("integer", [k + 1 for k in idx])

@@ -96,17 +96,14 @@ def key_bytes(strings):
     return total
 
 
-# a sort keeps every key while its keys take at most this (a reservation this small is admitted without reading the
-# host's memory, mem.SMALL_BYTES); a larger one compares two strings at a time, building their keys then
-_CACHED_BYTES = 1 << 20
-
-
 class _Pair:
-    """A string under a sort that builds keys two at a time: identical strings are equal at once, and only a
-    comparison holds keys (R 4.5.3's sort of 2000 strings of 2000 characters keeps nothing but the strings)."""
+    """A string under a sort that builds keys two at a time, holding none: identical strings are equal at once
+    (checked for characters Rill orders first, as a key would be)."""
     __slots__ = ("s",)
 
     def __init__(self, s):
+        if s.translate(_KNOWN):
+            raise NotSupported("ordering strings with characters other than printable ASCII and Latin letters")
         self.s = s
 
     def __lt__(self, other):
@@ -116,9 +113,30 @@ class _Pair:
         return self.s == other.s or key(self.s) == key(other.s)
 
 
-def sort_key(strings):
-    """(a key function for sorting strings, the bytes its keys hold together): their keys while those take at most
-    1 MB, else _Pair, which holds none."""
-    nbytes = key_bytes(strings)
-    return (key, nbytes) if nbytes <= _CACHED_BYTES else (_Pair, 0)
+class Sorting:
+    """A sort's reservation, with its strings' keys when that is admitted: `with Sorting(make, strings) as k`, where
+    make(extra_bytes) builds the reservation of the sort's other storage, enters it with the keys of every string in
+    strings (each built once: k is key) if that fits, else without them (k is _Pair: comparisons build two keys at
+    a time).  R 4.5.3 sorts 2000 strings of 2000 characters in a 128 MiB heap; their keys alone would take 72 MB."""
 
+    def __init__(self, make, strings):
+        self.make, self.strings, self.held = make, strings, None
+
+    def __enter__(self):
+        import _memguard
+        nbytes = key_bytes(self.strings)
+        if nbytes:
+            r = self.make(nbytes)
+            try:
+                r.__enter__()
+                self.held = r
+                return key
+            except _memguard.SagebrushMemoryError:
+                pass
+        r = self.make(0)
+        r.__enter__()
+        self.held = r
+        return key if not nbytes else _Pair
+
+    def __exit__(self, *exc):
+        return self.held.__exit__(*exc)
