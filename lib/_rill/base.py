@@ -1131,6 +1131,10 @@ def _lazy(module, name):
             from .formula import ENTRIES
         elif module == "mathfn":
             from .mathfn import ENTRIES
+        elif module == "equal":
+            from .equal import ENTRIES
+        elif module == "workspace":
+            from .workspace import ENTRIES
         else:
             from .dist import ENTRIES
         return ENTRIES[name](sess, call, args)
@@ -1210,6 +1214,13 @@ ceiling_ = _lazy("mathfn", "ceiling")
 trunc_ = _lazy("mathfn", "trunc")
 round_ = _lazy("mathfn", "round")
 signif_ = _lazy("mathfn", "signif")
+# (first-hour fh-082 and fh-085: equal.py and workspace.py, loaded at the first call)
+isTRUE_ = _lazy("equal", "isTRUE")
+isFALSE_ = _lazy("equal", "isFALSE")
+all_equal_ = _lazy("equal", "all.equal")
+ls_ = _lazy("workspace", "ls")
+rm_ = _lazy("workspace", "rm")
+exists_ = _lazy("workspace", "exists")
 
 
 # each builtin's signature for R's matching (args.py), as R declares it: a closure's formals, or a primitive's
@@ -1359,6 +1370,12 @@ FORMALS["log"] = Closure("x", "base", required=("x",))
 FORMALS["round"] = Closure("x", "digits", required=("x",))
 FORMALS["signif"] = Closure("x", "digits", required=("x",))
 FORMALS["Re"] = Primitive("z")
+FORMALS["isTRUE"] = Closure("x", required=("x",))
+FORMALS["isFALSE"] = Closure("x", required=("x",))
+FORMALS["all.equal"] = Closure("target", "current", DOTS, required=("target",))
+FORMALS["ls"] = Closure("name", "pos", "envir", "all.names", "pattern", "sorted")
+FORMALS["rm"] = Closure(DOTS, "list", "pos", "envir", "inherits")
+FORMALS["exists"] = Closure("x", "where", "envir", "frame", "mode", "inherits", required=("x",))
 FORMALS["Im"] = Primitive("z")
 for _f in ("is.numeric", "is.character", "is.logical", "is.integer", "is.double", "is.complex", "is.null", "is.na",
            "is.nan", "is.finite", "is.infinite"):
@@ -1400,6 +1417,12 @@ BUILTINS["is.integer"] = is_integer
 BUILTINS["is.double"] = is_double
 BUILTINS["is.complex"] = is_complex
 BUILTINS["Re"] = Re_
+BUILTINS["isTRUE"] = isTRUE_
+BUILTINS["isFALSE"] = isFALSE_
+BUILTINS["all.equal"] = all_equal_
+BUILTINS["ls"] = ls_
+BUILTINS["rm"] = rm_
+BUILTINS["exists"] = exists_
 BUILTINS["Im"] = Im_
 BUILTINS["is.null"] = is_null
 BUILTINS["is.na"] = is_na
@@ -1584,3 +1607,17 @@ VALUES["letters"] = letters
 VALUES["LETTERS"] = LETTERS
 VALUES["month.name"] = MONTH_NAME
 VALUES["month.abb"] = MONTH_ABB
+# (first-hour fh-083: .Machine as the oracle has it, R 4.5.3 on x86-64 Linux; each entry's type is R's)
+_MACHINE = (("double.eps", 2.220446049250313e-16), ("double.neg.eps", 1.1102230246251565e-16),
+            ("double.xmin", 2.2250738585072014e-308), ("double.xmax", 1.7976931348623157e+308), ("double.base", 2),
+            ("double.digits", 53), ("double.rounding", 5), ("double.guard", 0), ("double.ulp.digits", -52),
+            ("double.neg.ulp.digits", -53), ("double.exponent", 11), ("double.min.exp", -1022),
+            ("double.max.exp", 1024), ("integer.max", 2147483647), ("sizeof.long", 8), ("sizeof.longlong", 8),
+            ("sizeof.longdouble", 16), ("sizeof.pointer", 8), ("sizeof.time_t", 8),
+            ("longdouble.eps", 1.0842021724855044e-19), ("longdouble.neg.eps", 5.421010862427522e-20),
+            ("longdouble.digits", 64), ("longdouble.rounding", 5), ("longdouble.guard", 0),
+            ("longdouble.ulp.digits", -63), ("longdouble.neg.ulp.digits", -64), ("longdouble.exponent", 15),
+            ("longdouble.min.exp", -16382), ("longdouble.max.exp", 16384))
+MACHINE_ = RList([RVector("double" if isinstance(v, float) else "integer", [v]) for _, v in _MACHINE],
+                 {"names": RVector("character", [n for n, _ in _MACHINE])})
+VALUES[".Machine"] = MACHINE_
