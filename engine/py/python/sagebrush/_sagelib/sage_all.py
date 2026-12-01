@@ -3098,7 +3098,10 @@ def inverse_mod(a, m):
         sage: inverse_mod(3, -7), inverse_mod(5, -1)
         (5, 0)
     """
-    from _sage_ff import IntegerMod
+    from _sage_ff import FiniteFieldElement, IntegerMod
+    if (isinstance(a, (Rational, FiniteFieldElement))
+            and isinstance(m, (int, _Fraction)) and hasattr(m, "parent") and m == 1):
+        return a.parent()(1)
     if isinstance(a, IntegerMod):
         # A Sage modulus is passed to the element's ideal inversion. A
         # native Python integer instead selects inversion of the lift in ZZ.
@@ -3131,6 +3134,38 @@ def power_mod(a, k, m):
 
         sage: power_mod(2, 100, 101), power_mod(3, -1, 7)
         (1, 5)
+
+        sage: R.<x> = ZZ[]; F.<p> = GF(7)[]
+        sage: power_mod(p + 1, 2^40, p^2 + 1), power_mod(x + 1, 2^12, 7).degree(), power_mod(x + 2, 2^12, x^2 + 1).degree()
+        (4, 4096, 1)
+        sage: def refused(f):  # sagebrush only
+        ....:     try:
+        ....:         f()
+        ....:     except MemoryError as e:
+        ....:         return str(e).splitlines()[1].split(" needs")[0]
+        sage: refused(lambda: power_mod(x + 1, 2^40, 7)), refused(lambda: power_mod(x + 2, 2^40, x^2 + 1))  # sagebrush only
+        ('power_mod with exponent 1099511627776', 'power_mod with exponent 1099511627776')
+        sage: def with_allowance(f, size):  # sagebrush only
+        ....:     import _capacity
+        ....:     saved = _capacity.effective_guard_bytes
+        ....:     try:
+        ....:         _capacity.effective_guard_bytes = lambda record: size
+        ....:         return f()
+        ....:     finally:
+        ....:         _capacity.effective_guard_bytes = saved
+        sage: m = x^20 + 1023*x^19 - 1023*x + 1
+        sage: power_mod(x + 2, 4, m).degree(), power_mod(x + 2, 64, m).degree()
+        (4, 19)
+        sage: with_allowance(lambda: power_mod(x + 2, 4, m).degree(), 10000)  # sagebrush only
+        4
+        sage: refused(lambda: with_allowance(lambda: power_mod(x + 2, 64, m), 10000))  # sagebrush only
+        'power_mod with exponent 64'
+        sage: refused(lambda: with_allowance(lambda: power_mod(x, 512, 2*x), 2048))  # sagebrush only
+        'power_mod with exponent 512'
+        sage: q = QQ['q'].gen()
+        sage: b = sum(q^i/p for i,p in enumerate([1009,1013,1019,1021,1031,1033,1039,1049,1051,1061,1063,1069]))
+        sage: refused(lambda: with_allowance(lambda: power_mod(b, 24, q^12 - 1), 2048))  # sagebrush only
+        'power_mod with exponent 24'
     """
     from _sage_ff import IntegerMod, Polynomial_ff
     if not m:
@@ -3151,11 +3186,13 @@ def power_mod(a, k, m):
     if isinstance(a, (int, _Fraction)) and isinstance(m, (int, _Fraction)):
         plain = type(a) is int and type(m) is int and not hasattr(a, "parent")
         m = int(Integer(m))
-        if m == 1 or k == 0:
+        if m == 1 or (k == 0 and not isinstance(a, _Fraction)):
             if plain:
                 raise AttributeError("'int' object has no attribute 'parent'")
             return Integer(m != 1)
         a = (QQ(a) if isinstance(a, _Fraction) else a) % m
+        if k == 0:
+            return Integer(1)
         if k < 0:
             a = inverse_mod(a, m)
             if k == -1:
@@ -3181,65 +3218,87 @@ def power_mod(a, k, m):
     return r
 
 
-def _admit_power_mod(b, k, m):
-    """Admit power_mod's square-and-multiply for a residue b, exponent k >= 2
-    and modulus m before it runs.  A polynomial modulus over a finite base
-    bounds every intermediate value; otherwise the result's size is bounded
-    above (a scalar modulus reduces only the coefficients, so the degree is
-    deg(b) k; over ZZ or QQ a polynomial modulus of degree n bounds the
-    degree but not the coefficients: b^k mod m grows like |b(alpha)|^k at
-    m's largest root alpha, so each factor of b adds at most the bits of b
-    and of n, and n times the bits of m's coefficients) and admitted against
-    memory.  Other operands are refused.
+def _power_mod_height(coefficients):
+    # Logarithmic bound on the l1 norm after clearing denominators.
+    denominators = set()
+    count = bits = 0
+    for c in coefficients:
+        q = _Fraction(c)
+        if q:
+            count += 1
+            bits = max(bits, abs(q.numerator).bit_length())
+            denominators.add(q.denominator)
+    return bits + max(count - 1, 0).bit_length() + sum(
+        (d - 1).bit_length() for d in denominators
+    )
 
-    EXAMPLES::
 
-        sage: R.<x> = ZZ[]; F.<p> = GF(7)[]
-        sage: power_mod(p + 1, 2^40, p^2 + 1), power_mod(x + 1, 2^12, 7).degree(), power_mod(x + 2, 2^12, x^2 + 1).degree()
-        (4, 4096, 1)
-        sage: def refused(f):  # sagebrush only
-        ....:     try:
-        ....:         f()
-        ....:     except MemoryError as e:
-        ....:         return str(e).splitlines()[1].split(" needs")[0]
-        sage: refused(lambda: power_mod(x + 1, 2^40, 7)), refused(lambda: power_mod(x + 2, 2^40, x^2 + 1))  # sagebrush only
-        ('power_mod with exponent 1099511627776', 'power_mod with exponent 1099511627776')
-        sage: import _capacity; saved_eg = _capacity.effective_guard_bytes  # sagebrush only
-        sage: _capacity.effective_guard_bytes = lambda c: 10000  # sagebrush only
-        sage: m = x^20 + 1023*x^19 - 1023*x + 1  # sagebrush only
-        sage: power_mod(x + 2, 4, m).degree(), refused(lambda: power_mod(x + 2, 64, m))  # sagebrush only
-        (4, 'power_mod with exponent 64')
-        sage: _capacity.effective_guard_bytes = saved_eg; _capacity.effective_guard_bytes is saved_eg  # sagebrush only
-        True
-    """
+def _admit_power_mod(b, k, m, what=None):
+    """Bound dense products and remainders before square-and-multiply."""
     from _sage_ff import Polynomial_ff
-    polys = (_Polynomial, Polynomial_ff)
-    if not isinstance(b, polys):
+    from _sage_nfpoly import Polynomial_nf
+    if not isinstance(b, (_Polynomial, Polynomial_ff, Polynomial_nf)):
         raise TypeError("power_mod is not supported for %s modulo %s" % (parent(b), parent(m)))
-    try:
-        finite = bool(b.base_ring().is_finite())
-    except (AttributeError, NotImplementedError):
-        finite = False
-    def bits(p):
-        out = 1
-        for c in p.list():
-            c = QQ(c)
-            out = max(out, abs(int(c.numerator())).bit_length() + int(c.denominator()).bit_length())
-        return out
-    rational = b.base_ring() in (ZZ, QQ)
-    if isinstance(m, polys) and m.degree() >= 1:
-        if finite:
-            return
-        if not rational:
-            raise TypeError("power_mod is not supported for %s modulo %s" % (parent(b), parent(m)))
-        n = m.degree()
-        need = n * ((k * (bits(b) + n.bit_length() + n * bits(m)) + 7) // 8 + 16)
-    else:
-        if not (finite or rational):
-            raise TypeError("power_mod is not supported for %s modulo %s" % (parent(b), parent(m)))
-        width = 8 if finite else (abs(int(QQ(m).numerator())).bit_length() + 7) // 8
-        need = (max(b.degree(), 0) * k + 1) * (width + 16)
-    _guard_modular_memory("power_mod with exponent %d" % k, need)
+
+    what = what or "power_mod with exponent %d" % k
+    B = b.base_ring()
+    d = max(int(b.degree()), 0)
+    modulus = b._coerce(m)
+    if modulus is None:
+        raise TypeError("power_mod is not supported for %s modulo %s" % (parent(b), parent(m)))
+    m = modulus
+    n = int(m.degree())
+    if isinstance(b, Polynomial_ff):
+        # Over finite coefficients the modulus bounds all residues when
+        # polynomial division succeeds.
+        if n == 0:
+            _guard_modular_memory(what, (d * k + 1) * 24)
+        return
+
+    if B is ZZ and n == 0:
+        # A scalar modulus bounds coefficients but leaves the degrees intact.
+        bits = 2 * abs(int(m[0])).bit_length() + (d + 1).bit_length() + k.bit_length()
+        _guard_modular_memory(what, 4 * (d * k + 1) * (24 + (bits + 7) // 8))
+        return
+
+    number_field = isinstance(b, Polynomial_nf)
+    field_degree = B.degree() if number_field else 1
+    field_growth = ((field_degree - 1) * _power_mod_height(B._f)
+                    if number_field else 0)
+
+    def height(p):
+        coefficients = (t for c in p._c for t in c._c) if number_field else p._c
+        return _power_mod_height(coefficients)
+
+    # ZZ division by a nonunit leader can leave high-degree terms. Its
+    # trial division over QQ can also create denominators in the workspace.
+    bounded_degree = B is not ZZ or abs(m.leading_coefficient()) == 1
+    degree = min(d * k, 2 * max(n - 1, 0)) if bounded_degree else d * k
+    bits = k * (height(b) + field_growth)
+    if d * k >= n and n > 0:
+        # Over a field each substitution decreases the polynomial degree
+        # and introduces at most one modulus coefficient times the inverse
+        # of the leader. Along a term in b^k there are at most d*k such
+        # substitutions, including those in intermediate products.
+        lead = m.leading_coefficient()
+        if number_field:
+            if lead != 1 and lead != -1:
+                input_bits = height(m) + field_growth
+                # A field inverse solves a linear system of this dimension.
+                # Bound the rational Euclidean workspace by the minor sizes.
+                inverse_bits = 2 * field_degree * (input_bits + int(field_degree).bit_length())
+                _guard_modular_memory(what, 8 * field_degree * (96 + (inverse_bits + 7) // 8))
+                inv_height = _power_mod_height((~lead)._c)
+            else:
+                inv_height = 0
+        else:
+            inv_height = (abs(_Fraction(lead).numerator) - 1).bit_length()
+        bits += d * k * (height(m) + inv_height + 2 * field_growth)
+    # Include the product, quotient and remainder arrays and both limbs of
+    # each rational coefficient, even when the final answer is integral.
+    width = 96 + 2 * ((bits + 7) // 8)
+    _guard_modular_memory(what, 4 * (max(degree, n) + 1) * field_degree * width)
+
 
 def _kronecker_int(x):
     import operator
@@ -3362,6 +3421,13 @@ CRT = crt
 
 
 def _crt_pair(a, b, m, n):
+    from _sage_ff import Polynomial_ff
+    finite_polys = [v for v in (m, n) if isinstance(v, Polynomial_ff)]
+    if finite_polys:
+        coerce = finite_polys[0]._coerce
+        a, b, m, n = (coerce(v) for v in (a, b, m, n))
+        if any(v is None for v in (a, b, m, n)):
+            raise TypeError("crt requires compatible polynomial congruences")
     polynomials = [v for v in (a, b, m, n) if isinstance(v, _Polynomial)]
     if polynomials and (any(_poly_like(v) or isinstance(v, _Fraction) for v in (m, n))
                         or any(v.parent().base_ring() is QQ for v in polynomials)):
@@ -3378,6 +3444,8 @@ def _crt_pair(a, b, m, n):
         delta = QQ(delta)
     if isinstance(delta, _Polynomial) and isinstance(g, int):
         q, r = delta // g, delta % g
+    elif isinstance(delta, Polynomial_ff):
+        q, r = delta.quo_rem(g)
     else:
         if not g and isinstance(g, int):
             raise ZeroDivisionError("Integer division by zero")
@@ -3481,6 +3549,8 @@ def _modular_expression(expression, modulus, indices):
     elif isinstance(value, Rational):
         from _sage_ff import Mod
         residue = int(Mod(value, modulus))
+    elif isinstance(value, float):
+        residue = _integral_real(value) % modulus
     else:
         raise TypeError("self must be a numeric expression")
     return lambda x: residue
@@ -3525,8 +3595,6 @@ def solve_mod(eqns, modulus, solution_dict=False):
     names = sorted(names)
     R = IntegerModRing(modulus)
     if modulus == 1:
-        if solution_dict:
-            return [{_expr(name): R(0) for name in names}]
         return [tuple(R(0) for name in names)]
     indices = {name: i for i, name in enumerate(names)}
     if not names:

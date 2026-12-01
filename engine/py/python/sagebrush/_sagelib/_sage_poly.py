@@ -1430,12 +1430,20 @@ class Polynomial:
     def xgcd(self, other):
         """The extended GCD of two polynomials.
 
-        Over ZZ, the monic QQ Bézout identity must be integral.
+        Over ZZ the Bézout identity can give a multiple of the gcd.
+
+        EXAMPLES::
+
+            sage: z = ZZ['z'].gen()
+            sage: xgcd(z, z + 2), xgcd(2*z, 2*z)
+            ((2, -1, 1), (2*z, 0, 1))
         """
         o = self._coerce(other)
         if o is None:
             raise TypeError("xgcd requires polynomials in the same variable")
         over_zz = self._ring._base is ZZ and o._ring._base is ZZ
+        if over_zz:
+            return self._xgcd_integer(o)
         R = self._qq_ring()
         r0, r1 = R(self), R(o)
         s0, s1 = R(1), R(0)
@@ -1448,41 +1456,108 @@ class Polynomial:
         if r0:
             inv = _F(1) / _F(r0.leading_coefficient())
             r0, s0, t0 = r0 * inv, s0 * inv, t0 * inv
-        if over_zz:
-            # This identity is canonical over QQ. Over ZZ it is usable
-            # when the monic GCD and both cofactors are already integral.
-            if any(_F(c).denominator != 1 for f in (r0, s0, t0) for c in f._c):
-                raise NotImplementedError("xgcd over ZZ: nonintegral Bézout identity")
-            R = self._ring
-            return R(r0), R(s0), R(t0)
         return r0, s0, t0
+
+    def _xgcd_integer(self, other):
+        from math import gcd
+        Z, Q = self._ring, self._qq_ring()
+        if not self:
+            return other, Z(0), Z(1)
+        if not other:
+            return self, Z(1), Z(0)
+        if self.degree() == other.degree() == 0:
+            return tuple(Z(c) for c in _sa()._xgcd_int(self[0], other[0]))
+        a, b = Q(self), Q(other)
+        g, s, t = a.xgcd(b)
+        if g.degree() > 0 and g.degree() == other.degree():
+            sign = 1 if other.leading_coefficient() > 0 else -1
+            return other * sign, Z(0), Z(sign)
+        if g.degree() > 0 and g.degree() == self.degree():
+            sign = 1 if self.leading_coefficient() > 0 else -1
+            return self * sign, Z(sign), Z(0)
+        # Remove the common factor of positive degree. The resultant of the coprime
+        # parts clears their rational Bézout coefficients, including its sign.
+        _, coefficients = g._integral()
+        common = Z(coefficients)
+        if g.degree() > 0:
+            common *= gcd(self.content(), other.content())
+        a, b = Z(a // common), Z(b // common)
+        scale = a.resultant(b) * common.leading_coefficient()
+        return Z(g * scale), Z(s * scale), Z(t * scale)
+
+    def _inverse_mod_integer(self, modulus):
+        from functools import reduce
+        from itertools import islice
+        from math import gcd
+        S, R = _sa(), self._ring
+        modulus = abs(int(modulus))
+        if modulus == 1:
+            return R(0)
+        if modulus == 0 and self.degree() > 0:
+            raise ArithmeticError("element is non-invertible")
+        if self.degree() <= 0:
+            return R(S.inverse_mod(self[0], modulus))
+        # Over ZZ/m a unit has an invertible constant coefficient and all
+        # other coefficients nilpotent. Test the latter without factoring m.
+        common = reduce(gcd, islice(self._c, 1, None), modulus)
+        if gcd(self[0], modulus) != 1 or pow(common, modulus.bit_length(), modulus):
+            raise ArithmeticError("element is non-invertible")
+
+        def centered(c):
+            r = abs(c) % modulus
+            v = r - modulus if 2 * r > modulus else r
+            return -v if c < 0 else v
+
+        def reduce_coefficients(f):
+            return R([centered(c) for c in f._c])
+
+        what = "inverse_mod over ZZ"
+        S._admit_power_mod(self, 2, modulus, what)
+        inverse = R(centered(S.inverse_mod(self[0], modulus)))
+        error = reduce_coefficients(1 - inverse * reduce_coefficients(self))
+        while error:
+            # (1-e)^-1 = (1+e)(1-e^2)^-1 and e is nilpotent.
+            S._admit_power_mod(max((error, inverse), key=Polynomial.degree), 2, modulus, what)
+            inverse = reduce_coefficients(inverse + inverse * error)
+            error = reduce_coefficients(error * error)
+        return inverse
 
     def inverse_mod(self, modulus):
         """The inverse of this polynomial modulo modulus."""
-        if isinstance(modulus, int) and self._ring._base is ZZ:
-            if modulus in (1, -1):
-                return self._ring(0)
-            if self.degree() <= 0:
-                return self._ring(_sa().inverse_mod(self[0], modulus))
-            if modulus == 0:
-                raise ArithmeticError("element is non-invertible")
-            raise NotImplementedError("inverse_mod over ZZ: coefficientwise polynomial inversion")
         m = self._qq_ring()(modulus) if isinstance(modulus, _F) else self._coerce(modulus)
         if m is None:
             raise TypeError("inverse_mod requires a polynomial modulus")
+        over_zz = self._ring._base is ZZ and m._ring._base is ZZ
+        if over_zz and m.degree() <= 0:
+            return self._inverse_mod_integer(m[0])
         R = self._qq_ring()
         g, s, _ = R(self).xgcd(R(m))
         if g.degree() != 0:
             raise ArithmeticError("element is non-invertible")
         s = s % R(m) if m else s
-        if self._ring._base is ZZ and m._ring._base is ZZ:
-            if m and abs(m.leading_coefficient()) != 1:
-                raise NotImplementedError("inverse_mod over ZZ: nonunit leading coefficient of modulus")
-            try:
-                s = self._ring(s)
-            except TypeError:
-                raise ArithmeticError("element is non-invertible") from None
-            if m and (self * s - 1) % m:
+        if over_zz:
+            R = self._ring
+            denominator, coefficients = s._integral()
+            if denominator != 1:
+                if abs(m.leading_coefficient()) == 1:
+                    raise ArithmeticError("element is non-invertible")
+                # An integral lift may differ from the field representative
+                # by a rational multiple of m. Resolve the denominator when
+                # m is a unit modulo it.
+                from math import gcd
+                if coefficients[0] % gcd(m[0], denominator):
+                    raise ArithmeticError("element is non-invertible")
+                try:
+                    inverse = m._inverse_mod_integer(denominator)
+                except (ArithmeticError, TypeError):
+                    raise NotImplementedError("inverse_mod over ZZ: cannot lift the rational inverse") from None
+                shift = (-R(coefficients) * inverse) % denominator
+                s = (R(coefficients) + shift * m) // denominator
+            else:
+                s = R(coefficients)
+            # Compare using exact divisibility over ZZ, since a nonmonic
+            # modulus may leave a remainder of degree at least its own.
+            if (self * s - 1) % m:
                 raise ArithmeticError("element is non-invertible")
         return s
 

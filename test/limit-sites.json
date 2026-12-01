@@ -9157,17 +9157,9 @@
   "owner": "polynomial coercion",
   "row": "inv-14"
  },
- "lib/_sage_poly.py :: Polynomial.inverse_mod :: raise NotImplementedError(\"inverse_mod over ZZ: coefficientwise polynomial inversion\") #0": {
+ "lib/_sage_poly.py :: Polynomial.inverse_mod :: raise NotImplementedError(\"inverse_mod over ZZ: cannot lift the rational inverse\") from None #0": {
   "class": "coverage",
-  "owner": "sage"
- },
- "lib/_sage_poly.py :: Polynomial.inverse_mod :: raise NotImplementedError(\"inverse_mod over ZZ: nonunit leading coefficient of modulus\") #0": {
-  "class": "coverage",
-  "owner": "sage"
- },
- "lib/_sage_poly.py :: Polynomial.xgcd :: raise NotImplementedError(\"xgcd over ZZ: nonintegral Bézout identity\") #0": {
-  "class": "coverage",
-  "owner": "sage"
+  "owner": "Sage integer polynomial inversion: integral lift requires invertible modulus coefficients modulo the denominator"
  },
  "lib/_sage_poly.py :: PolynomialRing_.__call__ :: (max(cs) + 1) * 8, _MAX_DENSE_COEFFS * 8, \"this conversion\", fixed=True) #0": {
   "class": "2",
@@ -10749,11 +10741,6 @@
   "class": "2+3",
   "owner": "continued fractions",
   "row": "inv-16"
- },
- "lib/sage_all.py :: _admit_power_mod :: except (AttributeError, NotImplementedError): #0": {
-  "class": "none",
-  "owner": "sage",
-  "reason": "a base ring that cannot say whether it is finite is treated as infinite, so power_mod admits the result's size instead; it limits nothing"
  },
  "lib/sage_all.py :: _admit_prime_sieve :: \"of the end, fit its heap\" % (name, start, stop, cap)) #0": {
   "class": "2",

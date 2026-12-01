@@ -1,5 +1,5 @@
 # Generated from ../test_modular_arithmetic.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_7 = Integer(7); _sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_5 = Integer(5); _sage_const_0 = Integer(0); _sage_const_6 = Integer(6); _sage_const_4 = Integer(4); _sage_const_2p5 = RealNumber('2.5'); _sage_const_2p0 = RealNumber('2.0'); _sage_const_9 = Integer(9); _sage_const_8 = Integer(8); _sage_const_21 = Integer(21); _sage_const_14 = Integer(14); _sage_const_65536 = Integer(65536); _sage_const_105 = Integer(105)# Sage 10.10 modular arithmetic, including the parents of coerced results.
+_sage_const_7 = Integer(7); _sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_3 = Integer(3); _sage_const_5 = Integer(5); _sage_const_0 = Integer(0); _sage_const_6 = Integer(6); _sage_const_4 = Integer(4); _sage_const_2p5 = RealNumber('2.5'); _sage_const_2p0 = RealNumber('2.0'); _sage_const_9 = Integer(9); _sage_const_8 = Integer(8); _sage_const_21 = Integer(21); _sage_const_14 = Integer(14); _sage_const_65536 = Integer(65536); _sage_const_105 = Integer(105); _sage_const_512 = Integer(512); _sage_const_1009 = Integer(1009); _sage_const_1013 = Integer(1013); _sage_const_1019 = Integer(1019); _sage_const_1021 = Integer(1021); _sage_const_1031 = Integer(1031); _sage_const_1033 = Integer(1033); _sage_const_1039 = Integer(1039); _sage_const_1049 = Integer(1049); _sage_const_1051 = Integer(1051); _sage_const_1061 = Integer(1061); _sage_const_1063 = Integer(1063); _sage_const_1069 = Integer(1069); _sage_const_24 = Integer(24); _sage_const_12 = Integer(12); _sage_const_20 = Integer(20); _sage_const_1023 = Integer(1023); _sage_const_19 = Integer(19); _sage_const_64 = Integer(64)# Sage 10.10 modular arithmetic, including the parents of coerced results.
 def show(label, f, with_parent=False):
     try:
         value = f()
@@ -95,3 +95,54 @@ show("22 large prime power", lambda: Z.cyclotomic_polynomial(_sage_const_65536 )
 show("22 squarefree order with nonunit coefficients", lambda: Z.cyclotomic_polynomial(_sage_const_105 ))
 show("23 Sage integer result", lambda: inverse_mod(ZZ(_sage_const_0 ), ZZ(_sage_const_1 )).is_prime())
 show("24 list length diagnostic", lambda: crt([], [_sage_const_2 ]))
+
+K = NumberField(polygen(QQ, 't')**_sage_const_2  - _sage_const_5 , 'a')
+a = K.gen()
+y = K['y'].gen()
+show("power over a number field", lambda: power_mod(y+_sage_const_1 , _sage_const_2 , y**_sage_const_2 +_sage_const_1 ), True)
+show("power with a number-field coefficient and nonmonic modulus", lambda: power_mod(y+a, _sage_const_3 , _sage_const_2 *y**_sage_const_2 +_sage_const_1 ), True)
+show("nonmonic integer remainder keeps its degree", lambda: power_mod(z, _sage_const_512 , _sage_const_2 *z), True)
+
+def rational_power_bits():
+    b = sum(q**i/p for i,p in enumerate([_sage_const_1009 ,_sage_const_1013 ,_sage_const_1019 ,_sage_const_1021 ,_sage_const_1031 ,_sage_const_1033 ,_sage_const_1039 ,_sage_const_1049 ,_sage_const_1051 ,_sage_const_1061 ,_sage_const_1063 ,_sage_const_1069 ]))
+    r = power_mod(b, _sage_const_24 , q**_sage_const_12 -_sage_const_1 )
+    bits = [int(c.denominator()).bit_length() for c in r.list()]
+    return r.degree(), min(bits), max(bits)
+
+show("rational polynomial power denominators", rational_power_bits)
+show("large-coefficient power control degrees",
+     lambda: tuple(power_mod(z+_sage_const_2 , k, z**_sage_const_20  + _sage_const_1023 *z**_sage_const_19  - _sage_const_1023 *z + _sage_const_1 ).degree() for k in [_sage_const_4 , _sage_const_64 ]))
+show("finite-field polynomial CRT pair", lambda: crt(P(_sage_const_1 ), P(_sage_const_2 ), p, p+_sage_const_1 ), True)
+show("finite-field polynomial CRT list", lambda: crt([P(_sage_const_1 ), P(_sage_const_2 )], [p, p+_sage_const_1 ]), True)
+show("finite-field polynomial CRT scalar lifts", lambda: crt([_sage_const_1 , _sage_const_2 , _sage_const_3 ], [p, p+_sage_const_1 , p+_sage_const_2 ]), True)
+show("zero exponent checks the denominator", lambda: power_mod(QQ(_sage_const_1 )/_sage_const_2 , _sage_const_0 , _sage_const_4 ))
+show("zero exponent with unit denominator", lambda: power_mod(QQ(_sage_const_1 )/_sage_const_2 , _sage_const_0 , _sage_const_3 ), True)
+show("zero exponent modulo one", lambda: power_mod(QQ(_sage_const_1 )/_sage_const_2 , _sage_const_0 , _sage_const_1 ), True)
+show("rational inverse modulo the unit ideal", lambda: inverse_mod(QQ(_sage_const_2 ), ZZ(_sage_const_1 )), True)
+show("extension-field inverse modulo the unit ideal", lambda: inverse_mod(GF(_sage_const_4 , 'u').gen(), ZZ(_sage_const_1 )), True)
+show("inverse modulo a nonmonic polynomial", lambda: inverse_mod(z, _sage_const_2 *z+_sage_const_1 ), True)
+show("inverse of a polynomial unit modulo four", lambda: inverse_mod(_sage_const_1 +_sage_const_2 *z, _sage_const_4 ), True)
+show("inverse of a polynomial unit modulo eight", lambda: inverse_mod(_sage_const_3 +_sage_const_2 *z, _sage_const_8 ), True)
+show("inverse modulo a nonmonic polynomial with integral lift", lambda: inverse_mod(_sage_const_2 *z+_sage_const_1 , _sage_const_2 *z+_sage_const_3 ), True)
+show("polynomial nonunit modulo six", lambda: inverse_mod(_sage_const_1 +_sage_const_2 *z, _sage_const_6 ))
+show("integer polynomial xgcd clears denominators", lambda: xgcd(z, z+_sage_const_2 ))
+show("integer polynomial xgcd preserves the common factor", lambda: xgcd(_sage_const_2 *z, _sage_const_2 *z))
+show("integer polynomial xgcd preserves the resultant sign", lambda: xgcd(z+_sage_const_2 , z))
+show("integer polynomial xgcd with positive-degree common factor", lambda: xgcd(_sage_const_2 *z*(z+_sage_const_1 ), _sage_const_3 *z*(z+_sage_const_2 )))
+show("unit modulus keeps tuple solutions", lambda: solve_mod(x == x, _sage_const_1 , solution_dict=True))
+show("unit modulus yields a residue", lambda: solve_mod(x == x, _sage_const_1 , solution_dict=True)[_sage_const_0 ][_sage_const_0 ], True)
+show("integral real congruence coefficient", lambda: solve_mod(RR(_sage_const_2 )*x-_sage_const_2 , _sage_const_5 ))
+show("integral double congruence coefficient", lambda: solve_mod(RDF(_sage_const_2 )*x-_sage_const_2 , _sage_const_5 ))
+show("nonintegral real congruence coefficient", lambda: solve_mod(RR(_sage_const_2p5 )*x-_sage_const_2 , _sage_const_5 ))
+show("integer polynomial xgcd with common polynomial and content", lambda: xgcd(_sage_const_2 *(z+_sage_const_1 )**_sage_const_2 , _sage_const_4 *(z+_sage_const_1 )*(z+_sage_const_2 )))
+show("integer polynomial xgcd against a constant", lambda: xgcd(_sage_const_2 *z**_sage_const_2 +_sage_const_1 , -_sage_const_3 ))
+show("noninvertible modulo a nonmonic polynomial", lambda: inverse_mod(z, _sage_const_2 *z+_sage_const_3 ))
+show("nonintegral double congruence coefficient", lambda: solve_mod(RDF(_sage_const_2p5 )*x-_sage_const_2 , _sage_const_5 ))
+
+def power_over_algebraic_extension():
+    R = QQ[sqrt(_sage_const_5 )]['y']
+    y = R.gen()
+    result = power_mod(y+_sage_const_1 , _sage_const_2 , y**_sage_const_2 +_sage_const_1 )
+    return result, result.parent() == R
+
+show("power over the extension generated by a square root", power_over_algebraic_extension)
