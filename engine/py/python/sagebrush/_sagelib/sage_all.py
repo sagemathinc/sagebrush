@@ -3300,6 +3300,23 @@ def _symbolic_fun(name, *args):
     return Expression(_call("fun", name, *[_expr(a)._s for a in args])[0])
 
 
+def _comb_bits(N, m):
+    """An upper bound on the bits of binomial(N, m), 0 <= m <= N: from
+    binomial(N, m) <= (e N / m)^m, and a margin."""
+    if m == 0:
+        return 64
+    return int(m * (_math.log2(N) - _math.log2(m) + 1.4427)) + 128
+
+
+def _real_of(one, v):
+    # (an exact integer in n's field: a float or RDF past its range is an
+    # infinity, as Sage's)
+    try:
+        return one * v
+    except OverflowError:
+        return one * (float("inf") if v > 0 else float("-inf"))
+
+
 def _binom_general(n, k):
     # (a residue or a finite-field element is refused, as Sage refuses it
     # in its symbolic binomial; a real n keeps a real result, even at k = 0:
@@ -3310,10 +3327,11 @@ def _binom_general(n, k):
         if callable(ch) and ch() > 0:
             raise TypeError("cannot coerce arguments: positive characteristic not allowed in symbolic computations")
     if isinstance(k, str):
-        # (integer text is its integer, read as Integer reads it: Sage's
-        # binomial(3, '0x2') is 3; a real n refuses text, other text too)
+        # (integer text is its integer, read as Integer reads it, with an
+        # integer n: Sage's binomial(3, '0x2') is 3; with a real or rational
+        # n, and other text, Sage's TypeError)
         try:
-            if _real_kind(n):
+            if not isinstance(n, int):
                 raise TypeError
             k = _int_value(k)
         except (TypeError, ValueError):
@@ -3341,36 +3359,43 @@ def _binom_general(n, k):
             return one - one
         # (k = 0: one of n's field, a NaN n too, as Sage's binomial(NaN, 0))
         if n == n and n == int(n):
-            # (an integral n, as Sage: a factor n - i is 0 when 0 <= n < k,
-            # the shorter product n - k when that is shorter, and for n < 0
-            # the sign times binomial(k - n - 1, -n - 1), exactly:
-            # binomial(RDF(2^24 + 1), 2^24 + 1) is 1.0, binomial(RR(2), 2^24 + 1)
-            # is 0 and binomial(RR(-2), 2^25) is 2^25 + 1)
+            # (an integral n, as Sage: a factor n - i is 0 when 0 <= n < k;
+            # then k past an unsigned long is Sage's OverflowError; the
+            # shorter product n - k when that is shorter; for n < 0 the sign
+            # times binomial(k - n - 1, -n - 1), exactly: binomial(RDF(2^24
+            # + 1), 2^24 + 1) is 1.0, binomial(RR(2), 2^24 + 1) is 0 and
+            # binomial(RR(-2), 2^25) is 2^25 + 1)
             ni = int(n)
             if 0 <= ni < k:
                 return one - one
+            if k >= 1 << 64:
+                raise OverflowError("m must fit in an unsigned long")
+            exact, reflection = None, False
             if 0 <= ni - k < k:
                 k = ni - k
-            elif k >= 1 << 64:
-                # (Sage's bound past these: binomial(RR(-3), 10^30))
-                raise OverflowError("m must fit in an unsigned long")
-            elif ni < 0 and -ni - 1 < k and -ni - 1 <= 1 << 24:
-                # (the exact binomial(k - n - 1, m), m = -n - 1, about
-                # m log2((k + m) / m) bits, admitted against a quarter of
-                # the memory figure before it is made)
-                m = -ni - 1
-                need = (m * max(1, (k + m).bit_length() - m.bit_length() + 2) + 64) // 8
+            elif ni < 0 and -ni - 1 < k:
+                exact, reflection = (k - ni - 1, -ni - 1, (-1) ** (k & 1)), True
+            if exact is None and _real_kind(n) != "rr" and 0 <= k <= ni:
+                # (a float's or RDF's from the exact integer, correctly
+                # rounded: the product's intermediates overflow,
+                # binomial(RDF(400), 235) is 2.2160491725671934e+116)
+                exact = (ni, k, 1)
+            if exact is not None:
+                N, m, sign = exact
+                bits = _comb_bits(N, m)
+                # (the exact integer admitted against a quarter of the
+                # memory figure before it is made, and bounded by work: one
+                # comb() past about 2^20 bits takes seconds to minutes in a
+                # single call, deaf to Stop)
                 import _capacity
                 limit = _capacity.heap_figure() // 4
-                if need > limit:
+                if bits // 8 > limit:
                     import _memguard
-                    raise _memguard.memory_guard("binomial(%d, %d)" % (k - ni - 1, m), need, limit, "one number")
-                if need > 1 << 17:
-                    # (and by work: one exact comb() past about 2^20 bits
-                    # takes seconds to minutes in a single call, deaf to
-                    # Stop, for one real)
-                    raise NotImplementedError("binomial(n, k) for a negative integral n with -n - 1 = %d and k = %d is not available in Sagebrush yet (its exact value has about %d bits)" % (m, k, need * 8))
-                return one * ((-1) ** (k & 1) * _math.comb(k - ni - 1, m))
+                    raise _memguard.memory_guard("binomial(%d, %d)" % (N, m), bits // 8, limit, "one number")
+                if bits <= 1 << 20:
+                    return _real_of(one, sign * _math.comb(N, m))
+                if reflection:
+                    raise NotImplementedError("binomial(n, k) with n = %s and k = %d is not available in Sagebrush yet (its exact value has about %d bits)" % (n, k, bits))
         if k > 1 << 24:
             # (a product of more than 2^24 factors: through RR's Gamma
             # instead; not available for RDF's or a float n)
@@ -3381,12 +3406,13 @@ def _binom_general(n, k):
         for i in range(k):
             r = r * (n - i)
         return r / _math.factorial(k)
-    # (an exact k; a non-integral one through the complement n - k, as
-    # Sage's binomial(3/2, 1/2) is binomial(3/2, 1), and otherwise Sage's
-    # TypeError: binomial(3, 3/2) and binomial(3, 1.5) were truncated to 3)
+    # (an exact k; a non-integral one, of any field, through the complement
+    # n - k, as Sage's binomial(3/2, 1/2) is binomial(3/2, 1), and otherwise
+    # Sage's TypeError: binomial(3, 3/2), binomial(3, 1.5) and binomial(3,
+    # RealField(80)(1.5)) were truncated to 3)
     if not isinstance(k, int):
         try:
-            kq = _Fraction(k)
+            kq = _Fraction(k.exact_rational()) if callable(getattr(k, "exact_rational", None)) else _Fraction(k)
         except (TypeError, ValueError):
             kq = None
         if kq is not None and kq.denominator != 1:
@@ -3396,21 +3422,24 @@ def _binom_general(n, k):
             kq = d
         k = int(k) if kq is None else int(kq)
     k = int(k)
+    # (0 and the result in n's ring: binomial(QQ(3)/2, 0) is a rational 1,
+    # binomial(3, '2') an Integer)
+    rational = isinstance(n, _Fraction) and not isinstance(n, int)
     if k < 0:
-        # (0 of n's ring: binomial(1/2, 3/2) is binomial(1/2, -1), a
-        # rational 0)
-        if isinstance(n, _Fraction) and not isinstance(n, int):
-            return _q(_Fraction(0))
-        return Integer(0) if isinstance(n, int) else 0
+        return _q(_Fraction(0)) if rational else Integer(0) if isinstance(n, int) else 0
+    if k > 1 << 24 and isinstance(n, (int, _Fraction)):
+        # (a product of more than 2^24 factors, from a complement: refused,
+        # never a loop that long)
+        raise NotImplementedError("binomial(n, k) with k = %d (through n - k) is not available in Sagebrush yet" % k)
     r = 1
     for i in range(k):
         r = r * (n - i)
-    if isinstance(r, int):
+    if isinstance(n, int):
         # (an integer n: an Integer, as Sage's binomial(3, '2') and
         # binomial(-3, 2) are)
         return Integer(r // _math.factorial(k))
-    if isinstance(r, _Fraction):
-        return _q(r / _math.factorial(k))
+    if rational:
+        return _q(_Fraction(r) / _math.factorial(k))
     return r / _math.factorial(k)
 
 

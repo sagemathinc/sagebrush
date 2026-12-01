@@ -1319,12 +1319,20 @@ def parametric_plot3d(f, urange, vrange=None, **options):
     gopts, p = _split(options)
     un, ua, ub = _rng(urange, "u")
     if vrange is None:
+        # (as Sage's curve: equal ends and a reversed range are refused)
+        if ua == ub:
+            raise ValueError("plot start point and end point must be different")
+        if ua > ub:
+            raise ValueError("there must be at least 2 points")
         Fs = [_fn(c, [un]) for c in f]
-        n = int(p.pop("plot_points", 200) if p.get("plot_points") != "automatic" else 200)
+        # (as Sage's curve: plot_points points, 75 by default, ua + i*delta)
+        n = int(p.pop("plot_points", 75) if p.get("plot_points") != "automatic" else 75)
         p.pop("plot_points", None)
+        n = max(2, n)
+        delta = (ub - ua) / (n - 1)
         pts = []
-        for i in range(n + 1):
-            t = ua + (ub - ua) * i / n
+        for i in range(n):
+            t = ua + i * delta
             q = [_ev(F, t) for F in Fs]
             pts.append(None if None in q else tuple(q))
         o = {"color": p.pop("color", p.pop("rgbcolor", None)), "thickness": p.pop("thickness", 2),

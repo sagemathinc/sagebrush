@@ -129,6 +129,15 @@ def _capacity_module():
     return m
 
 
+def _memguard_module():
+    """_sagelib/_memguard.py as the top-level module _memguard, the name the
+    Sage layer's guards import it by: _engine._memguard_module, the one
+    loader (locked, waiting for an import in progress, never publishing a
+    half-made module)."""
+    from ._engine import _memguard_module
+    return _memguard_module()
+
+
 def _capacity_share():
     """The memory of one default polynomial factorization (item D0), for the
     native engines, which ask once per factorization."""

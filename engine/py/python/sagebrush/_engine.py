@@ -54,7 +54,6 @@ def _memguard_module():
         with _MEMGUARD_LOCK:
             if sys.modules.get("_memguard") is None:
                 import os
-                from importlib import util
                 path = os.path.join(os.path.dirname(__file__), "_sagelib", "_memguard.py")
                 spec = util.spec_from_file_location("_memguard", path)
                 m = util.module_from_spec(spec)
@@ -67,11 +66,20 @@ def _memguard_module():
 
 def call(fn, **args):
     args = _with_limits(fn, args)
-    r = _json.loads(_native.call(_json.dumps(dict(fn=fn, **args))))
+    return unwrap_reply(_json.loads(_native.call(_json.dumps(dict(fn=fn, **args)))))
+
+
+def unwrap_reply(r):
+    """A reply's value, or its error raised, for every reply shape the
+    engine sends: the memory ledger's refusal ("memory") as the memory
+    guards' MemoryError (_memguard.engine_refusal), a failed proved
+    invariant ("error" flagged "internal") as RuntimeError, any other
+    "error" as ValueError, else the "ok" value (lib/sagebrush/_engine.py's
+    unwrap_reply, the WebAssembly side's)."""
     if "memory" in r:
-        # (the memory ledger's refusal, as the memory guards' MemoryError, as
-        # the browser package raises it: it was read as a success, a
-        # KeyError 'ok', B71-F32)
+        # (the one loader, _memguard_module above: _memguard is found
+        # whether or not sagebrush.sage, whose finder serves the Sage
+        # layer's names, has been imported, and never seen half-made)
         raise _memguard_module().engine_refusal(r["memory"])
     if "error" in r:
         if r.get("internal"):
