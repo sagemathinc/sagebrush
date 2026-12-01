@@ -1418,7 +1418,11 @@ def _iter(s):
         raise MagmaError("Iteration is not possible over this object", "for")
     if hasattr(s, "__iter__"):
         return iter(s)
-    raise MagmaError("cannot iterate over %s" % _str(s))
+    if isinstance(s, (int, _Fraction, MReal, _sp.Polynomial)):
+        # (a number, a boolean or a polynomial: Magma's words)
+        raise MagmaError("Iteration is not possible over this object", "for")
+    # (a group and other structures Magma enumerates, in an order not modelled)
+    raise MagmaError("iteration over a %s is not supported yet" % _type_name(s), "for")
 
 
 def _to(a, b, c):
@@ -3144,6 +3148,13 @@ def _div(a, b, pos=None, op="/"):
 
 
 def _div1(a, b, pos, op):
+    if isinstance(a, _MPerm) or isinstance(b, _MPerm):
+        # (x / y is x * y^-1, as Magma's; with anything else, its Bad argument types)
+        if not (isinstance(a, _MPerm) and isinstance(b, _MPerm)):
+            raise _bad_types(op, (a, b), pos)
+        if a.G.n != b.G.n:
+            raise MagmaError("Arguments are not compatible\nArgument types given: GrpPermElt, GrpPermElt", "'%s'" % op[:1], True, pos)
+        return a * b._inverse()
     if isinstance(a, _MFunRatElt) or isinstance(b, _MFunRatElt):
         return _fun_binary("/", a, b, pos)
     _arith(op, (a, b), pos)

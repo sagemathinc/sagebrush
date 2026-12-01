@@ -2836,3 +2836,21 @@ test("a call is located by the binding in scope at it: an optional parameter is,
   // a variable assigned a named function's name later is a variable again
   assert.match(magmaToPython("function g(n) return n; end function;\ng := ChangeRing;\ng(1, 2);\n"), /_m\._call(_bare)?\(\(3, 2\), g, 1, 2\)/);
 });
+
+test("iteration over a number is Magma's error, over a permutation group refused in words, never a Python message (Magma Handbook worked examples)", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  const cases: [string, RegExp][] = [
+    ["for t in 5 do print t; end for;", /Runtime error in for: Iteration is not possible over this object/],
+    ["print { t : t in 1/2 };", /Runtime error in for: Iteration is not possible over this object/],
+    ["C := CyclicGroup(4); print #{ c : c in C };", /iteration over a GrpPerm is not supported yet/],
+    ["C := CyclicGroup(4); for c in C do print c; end for;", /iteration over a GrpPerm is not supported yet/],
+  ];
+  for (const [src, said] of cases) {
+    const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src + '\nprint "AFTER";\n', encoding: "utf8", timeout: WALL(60000) });
+    assert.equal(r.status, 0, src + r.stderr);
+    assert.match(r.stdout.replace(/\s+/g, " "), said, src + "\n" + r.stdout);
+    assert.doesNotMatch(r.stdout, /cannot iterate|acting on a set/, src);
+    assert.match(r.stdout, /AFTER\n$/, src);
+  }
+});
