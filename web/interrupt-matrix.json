@@ -10,7 +10,7 @@
   "pollSites": {
    "crmath.ts": 5,
    "engine.ts": 1,
-   "format.ts": 4,
+   "format.ts": 5,
    "index.ts": 1,
    "interrupt.ts": 2,
    "json.ts": 3,

@@ -137,14 +137,12 @@ jobs:
     needs: page
     strategy:
       fail-fast: false
+      # (a pull request builds the Linux app only; the merge group, master, track/ pushes and dispatches build all three.
+      #  The macOS and Windows legs are long and each holds a hosted runner slot, so on every pull request they
+      #  starved the account's job concurrency, Nov 30 2026. app-ci requires the matrix as a whole, so it passes on one
+      #  leg for a pull request and on all three in the merge group, before anything lands)
       matrix:
-        include:
-          - os: macos-latest
-            exe: app/src-tauri/target/release/sagebrush-app
-          - os: ubuntu-22.04
-            exe: app/src-tauri/target/release/sagebrush-app
-          - os: windows-latest
-            exe: app/src-tauri/target/release/sagebrush-app.exe
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"ubuntu-22.04","exe":"app/src-tauri/target/release/sagebrush-app"}]' || '[{"os":"macos-latest","exe":"app/src-tauri/target/release/sagebrush-app"},{"os":"ubuntu-22.04","exe":"app/src-tauri/target/release/sagebrush-app"},{"os":"windows-latest","exe":"app/src-tauri/target/release/sagebrush-app.exe"}]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
