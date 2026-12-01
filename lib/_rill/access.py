@@ -377,7 +377,8 @@ def _coercion(to):
             if to == "complex":
                 raise NotSupported("as.complex() of a factor")
             try:
-                v = RVector("character", labels_of(v)) if to in ("character", "logical") else RVector("integer", v.data)
+                # (codes keep their storage: arithmetic between factor kinds leaves doubles, which as.integer truncates)
+                v = RVector("character", labels_of(v)) if to in ("character", "logical") else RVector(v.type, v.data)
             except RError as err:
                 # (a malformed factor: R names the call's own argument, as.character.factor(<it>))
                 err.call = Lang(sym("as.%s.factor" % to), call.args)
