@@ -41,7 +41,13 @@ const E = (transport, status, family) => ({ transport, status, family });
   const lost = compareInterrupt({ fingerprints: fp(), entries: [E("t", "case")] }, { fingerprints: fp({ backedges: { valid: false, sites: 3 } }), entries: [E("t", "cheap")] });
   assert.deepEqual(lost["interrupt:case-lost"], ["t: case -> cheap"]);
   assert.deepEqual(lost["interrupt:backedges"], ["the compiler's back-edge check (src/emit.ts INTR_CHECK) is no longer valid", "back-edge check sites 4 -> 3"]);
-  n += 7;
+  // (the same count, still valid, but the emitting sites changed: a loop form that no longer polls, another that does)
+  const moved = compareInterrupt({ fingerprints: fp(), entries: [] }, { fingerprints: fp({ backedges: { valid: true, sites: 4, sha: "y" } }), entries: [] });
+  assert.deepEqual(moved["interrupt:backedges"], ["back-edge check or its emitting sites changed (sha x -> y)"]);
+  const text = compareInterrupt({ fingerprints: fp(), entries: [] }, { fingerprints: fp({ backedges: { valid: true, sites: 4, sha: "x", check: "other" } }), entries: [] });
+  assert.equal(text["interrupt:backedges"].length, 1);
+  assert.deepEqual(compareInterrupt({ fingerprints: fp(), entries: [] }, { fingerprints: fp(), entries: [] })["interrupt:backedges"], []);
+  n += 10;
 }
 
 // ---- the acceptance: exactly one form, bound to the head, from an allowed account
