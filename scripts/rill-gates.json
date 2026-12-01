@@ -342,6 +342,10 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:str": {
+   "decision": "internal",
+   "why": "writes to the session's output only"
+  },
   "builtin:sum": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"

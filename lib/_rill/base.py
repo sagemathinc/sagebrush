@@ -1092,10 +1092,12 @@ PREFLIGHT["options"] = _preflight_options
 # rill-more group)
 
 def _lazy(module, name):
-    """The builtin `name` of mat.py, dist.py, cplx.py or stats.py, the module imported at its first call."""
+    """The builtin `name` of mat.py, dist.py, cplx.py, stats.py or strs.py, the module imported at its first call."""
     def run(sess, call, args):
         if module == "mat":
             from .mat import ENTRIES
+        elif module == "strs":
+            from .strs import ENTRIES
         elif module == "cplx":
             from .cplx import ENTRIES
         elif module == "stats":
@@ -1129,6 +1131,8 @@ mad_ = _lazy("stats", "mad")
 summary_ = _lazy("stats", "summary")
 cor_ = _lazy("stats", "cor")
 cov_ = _lazy("stats", "cov")
+# (str(), in rill-more)
+str_ = _lazy("strs", "str")
 Re_ = _lazy("cplx", "Re")
 Im_ = _lazy("cplx", "Im")
 outer_op_ = _lazy("mat", "%o%")
@@ -1236,6 +1240,7 @@ FORMALS = {
     "dim": Primitive("x"),
     "head": Closure("x", DOTS),
     "tail": Closure("x", DOTS),
+    "str": Closure("object", DOTS),
     "matrix": Closure("data", "nrow", "ncol", "byrow", "dimnames"),
     "t": Closure("x", required=("x",)),
     "crossprod": Closure("x", "y", required=("x",)),
@@ -1402,6 +1407,8 @@ BUILTINS["ncol"] = ncol
 BUILTINS["dim"] = dim_
 BUILTINS["head"] = head
 BUILTINS["tail"] = tail
+# A3: str (strs.py, rill-more)
+BUILTINS["str"] = str_
 BUILTINS["raw"] = refuse_raw
 BUILTINS["as.raw"] = refuse_raw
 # A3 strings (strings.py)
@@ -1464,7 +1471,8 @@ BUILTINS["sort"] = sort
 BUILTINS["order"] = order
 # the builtins R writes as functions that dispatch to a method: their errors name the method, and R's
 # "Calls:" line lists both frames (rill-tests/vec/: seq -> seq.default, mean -> mean.default)
-METHODS = {"seq": ("seq", "seq.default"), "mean": ("mean", "mean.default"), "diff": ("diff", "diff.default"),
+METHODS = {"seq": ("seq", "seq.default"), "str": ("str", "str.default"), "mean": ("mean", "mean.default"),
+           "diff": ("diff", "diff.default"),
            "unique": ("unique", "unique.default"), "duplicated": ("duplicated", "duplicated.default"),
            "solve": ("solve", "solve.default"), "det": ("det", "determinant", "determinant.matrix"),
            "chol": ("chol", "chol.default"), "quantile": ("quantile", "quantile.default"),
