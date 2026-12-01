@@ -114,6 +114,18 @@
 ('MemoryError', "KMeans init needs 2000000000 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer", [])
 == kmeans-init-1d-huge-refused-before
 ('MemoryError', "KMeans init needs 1000000000 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer", [])
+== kmeans-init-range-101-refused-before
+('MemoryError', "KMeans init needs 101 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer", [])
+== kmeans-init-range-1e9-refused-before
+('MemoryError', "KMeans init needs 1000000000 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer", [])
+== kmeans-init-sequence-2x51-refused-before
+('MemoryError', "KMeans cluster_centers_ needs 102 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer", [])
+== kmeans-init-sequence-of-ranges-refused-before
+('MemoryError', "KMeans init needs 2000000000 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer", [])
+== kmeans-init-array-only-refused-before
+('NotImplementedError', "sklearn.cluster.KMeans(init=<ArrayOnly object>) under Sagebrush's limit 'sklearn.matrix_cells' (100) is not in Sagebrush's sklearn 0.x subset: the init's shape can't be checked against the limit without converting it, so pass an ndarray", [])
+== kmeans-init-set-refused-before
+('NotImplementedError', "sklearn.cluster.KMeans(init=<set object>) under Sagebrush's limit 'sklearn.matrix_cells' (100) is not in Sagebrush's sklearn 0.x subset: the init's shape can't be checked against the limit without converting it, so pass an ndarray", [])
 == kmeans-predict-50x2-products
 ('no exception', (50,), ['@'])
 == kmeans-predict-51x2-refused-before

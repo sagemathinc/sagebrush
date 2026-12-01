@@ -2,11 +2,11 @@
 
 import math
 import warnings
-from numbers import Integral, Real
+from numbers import Integral, Number, Real
 
 import numpy as np
 
-from ._sk_limits import MATRIX_CELLS, budget
+from ._sk_limits import MATRIX_CELLS, budget, limit_value
 from ._sk_missing import missing as _sk_missing
 from .base import BaseEstimator, _fit_context
 from .exceptions import ConvergenceWarning
@@ -162,26 +162,47 @@ def _lloyd(X, weights, centers, max_iter, tol, verbose):
 
 
 def _init_shape(init):
-    """The shape np.asarray would give an array init, read without converting or copying it: an array's (or a
-    DataFrame's) own shape, and for nested lists and tuples each level's length, read along the first element.
-    A ragged list's probe can be wrong, but converting that list fails anyway."""
+    """The shape np.asarray would give an array init, read without converting or copying it, or None where that can't
+    be learned without converting it. An array's (or a DataFrame's) own shape is used. A number, a string or None
+    reads as (). Any other sized, indexable sequence (a list, a tuple, a range, or an object with __len__ and
+    __getitem__) reads as its length, then the shape of its first element. A ragged sequence's probe can be wrong,
+    but converting that sequence fails anyway. None is returned for an object NumPy would convert through
+    __array__ or __array_interface__ (whose result can have any shape), for a sized container that can't be indexed
+    (a set, say) and for any other object."""
     dims = []
     x = init
-    while True:
+    while len(dims) <= 64:
         try:
             shape = x.shape
         except AttributeError:
             shape = None
         if isinstance(shape, tuple):
             return tuple(dims) + tuple(int(n) for n in shape)
-        if not isinstance(x, (list, tuple)):
-            # (a scalar or a string reads as (); any other object is converted, as check_array would convert it)
-            return tuple(dims) + tuple(int(n) for n in np.shape(x))
-        dims.append(len(x))
-        if not x or len(dims) > 64:
-            # (NumPy refuses more than 64 dimensions when it converts the list)
+        if x is None or isinstance(x, (Number, str, bytes)):
             return tuple(dims)
-        x = x[0]
+        try:
+            x.__array__
+            return None
+        except AttributeError:
+            pass
+        try:
+            x.__array_interface__
+            return None
+        except AttributeError:
+            pass
+        try:
+            n = len(x)
+        except TypeError:
+            return None
+        dims.append(int(n))
+        if n == 0:
+            return tuple(dims)
+        try:
+            x = x[0]
+        except Exception:
+            return None
+    # (NumPy refuses more than 64 dimensions when it converts the sequence)
+    return tuple(dims)
 
 
 def _is_same_clustering(labels, previous):
@@ -263,7 +284,16 @@ class KMeans(BaseEstimator):
             # An init that fits is then converted and checked, so it gets scikit-learn's errors in scikit-learn's
             # order. (The distance block, which the init's checks don't allocate, is charged after them, below.)
             shape = _init_shape(init)
-            if shape == (n_clusters, X.shape[1]):
+            if shape is None:
+                # (with a finite limit the init's cells can't be charged before converting it, and converting is
+                # the allocation the limit is for. With no limit, the default, it is converted as before)
+                limit = limit_value(MATRIX_CELLS)
+                if limit is not None:
+                    raise NotImplementedError(
+                        f"sklearn.cluster.KMeans(init=<{type(init).__name__} object>) under Sagebrush's limit "
+                        f"{MATRIX_CELLS!r} ({limit}) is not in Sagebrush's sklearn 0.x subset: the init's shape can't "
+                        "be checked against the limit without converting it, so pass an ndarray")
+            elif shape == (n_clusters, X.shape[1]):
                 budget(MATRIX_CELLS, shape, "KMeans cluster_centers_")
             else:
                 budget(MATRIX_CELLS, shape, "KMeans init")

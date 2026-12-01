@@ -34,3 +34,15 @@ def budget(key, factors, what):
         raise MemoryError(
             "%s needs %d elements, over Sagebrush's limit %r (%d): set a larger one, or use fewer"
             % (what, count, key, int(lim)))
+
+
+def limit_value(key):
+    """Sagebrush's limit `key` as an int, or None where it is unlimited (the default)."""
+    import sagebrush
+
+    try:
+        lim = sagebrush.limit(key)
+    except ValueError:
+        # (an engine older than the key: unlimited, as budget reads it)
+        return None
+    return None if lim == float("inf") else int(lim)

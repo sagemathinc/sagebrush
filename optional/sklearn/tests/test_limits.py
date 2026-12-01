@@ -279,6 +279,80 @@ case("kmeans-init-1d-huge-refused-before", lambda: conversions_before(
     lambda: KMeans(2, init=np.broadcast_to(0.0, (10 ** 9,))).fit(rs_km.rand(2, 3))))
 
 
+# (an init with no shape: a range or another sized, indexable sequence is probed through len() and its first element,
+# never converted before its charge. An init whose shape can't be learned without converting it, such as one NumPy
+# converts through __array__, is refused under a finite limit before it is converted. For the whole fit call this
+# seam patches np.asarray, np.array, np.ascontiguousarray and np.shape. Each records, and refuses, a call given the
+# init itself. The __array__-only init also records its own __array__ calls. With no limit, test_kmeans_pinned shows
+# that init converted as before.)
+def init_reached(init, fn):
+    """fn's exception (or its result) and the NumPy calls given `init` itself (and init's own __array__ calls)."""
+    hits = []
+    names = ("asarray", "array", "ascontiguousarray", "shape")
+    saved = {n: getattr(np, n) for n in names}
+
+    def recorded(n):
+        def g(a, *args, **kwargs):
+            if a is init:
+                hits.append("np." + n)
+                raise RuntimeError("np.%s reached with the init" % n)
+            return saved[n](a, *args, **kwargs)
+        return g
+
+    if isinstance(init, ArrayOnly):
+        init.calls = hits
+    for n in names:
+        setattr(np, n, recorded(n))
+    try:
+        return ("no exception", fn(), hits)
+    except Exception as e:
+        return (type(e).__name__, str(e), hits)
+    finally:
+        for n, f in saved.items():
+            setattr(np, n, f)
+
+
+class ArrayOnly:
+    """An array-like known only through __array__: NumPy converts it, and no shape is given without that."""
+
+    def __init__(self, a):
+        self.a = a
+        self.calls = []
+
+    def __array__(self, dtype=None, copy=None):
+        self.calls.append("__array__")
+        return self.a
+
+
+class Rows:
+    """A sized, indexable sequence that is neither a list nor a tuple."""
+
+    def __init__(self, n, row):
+        self.n, self.row = n, row
+
+    def __len__(self):
+        return self.n
+
+    def __getitem__(self, i):
+        if not 0 <= i < self.n:
+            raise IndexError(i)
+        return self.row
+
+
+case("kmeans-init-range-101-refused-before", lambda: (lambda r: init_reached(
+    r, lambda: KMeans(2, init=r, n_init=1).fit(np.zeros((2, 1)))))(range(101)))
+case("kmeans-init-range-1e9-refused-before", lambda: (lambda r: init_reached(
+    r, lambda: KMeans(2, init=r, n_init=1).fit(np.zeros((2, 1)))))(range(10 ** 9)))
+case("kmeans-init-sequence-2x51-refused-before", lambda: (lambda r: init_reached(
+    r, lambda: KMeans(2, init=r).fit(rs_km.rand(2, 51))))(Rows(2, [0.5] * 51)))
+case("kmeans-init-sequence-of-ranges-refused-before", lambda: (lambda r: init_reached(
+    r, lambda: KMeans(2, init=r).fit(rs_km.rand(2, 3))))(Rows(2, range(10 ** 9))))
+case("kmeans-init-array-only-refused-before", lambda: (lambda r: init_reached(
+    r, lambda: KMeans(2, init=r, n_init=1).fit(np.zeros((2, 1)))))(ArrayOnly(np.array([[0.], [1.]]))))
+case("kmeans-init-set-refused-before", lambda: (lambda r: init_reached(
+    r, lambda: KMeans(2, init=r, n_init=1).fit(np.zeros((2, 1)))))({0.0, 1.0}))
+
+
 # (predict: its X wrapped in an object that records each matrix product X takes part in, as the Ridge rows do)
 def km_products_before(model, X):
     hits = []
