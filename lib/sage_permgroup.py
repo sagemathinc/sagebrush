@@ -140,6 +140,9 @@ def _group_budget(what):
         ....:         return str(e).splitlines()[1].split(" needs")[0]
         sage: refused(lambda: PermutationGroup([(-10^5, 1)])), PermutationGroup([(-3, 1)]).degree()  # sagebrush only
         ('A permutation group domain of 100002 points', 5)
+        sage: _capacity.effective_guard_bytes = lambda c: 2 * 10^7  # sagebrush only
+        sage: refused(lambda: PermutationGroup([(-10^5, 1)]))  # sagebrush only
+        'A permutation group domain of 100002 points'
         sage: _capacity.effective_guard_bytes = lambda c: 10^5  # sagebrush only
         sage: S = SymmetricGroup(6); g = S((1,2))  # sagebrush only
         sage: refused(lambda: S.centralizer(g)), refused(lambda: S.intersection(S)), refused(lambda: S.normalizer(S))  # sagebrush only
@@ -557,10 +560,11 @@ class PermutationGroup:
         self._labels = labels
         self._n = len(labels)
         # (the position table and each generator's image list have an entry a
-        # point: a point below 1 makes the domain the whole range up to 1)
+        # point, the image a fresh int past 256: about 40 bytes measured; a
+        # point below 1 makes the domain the whole range up to 1)
         positioned = not (isinstance(labels, range) and labels.start == labels.step == 1)
         _group_budget("A permutation group domain of %d points" % self._n)(
-            256 + self._n * (16 * (len(gens) + 1) + (128 if positioned else 0)))
+            256 + self._n * (48 * (len(gens) + 1) + (128 if positioned else 0)))
         self._positions = None if not positioned else {
             label: i for i, label in enumerate(labels)}
         if self._positions is not None and len(self._positions) != self._n:
