@@ -125,6 +125,18 @@ export async function checkFixtures(core, F) {
     const got = await result(() => { first = core.checkTransferForHost(c.pair, hostOf(c.host)).first; });
     check("transfer_hosts", c.name, got === "ok" ? `ok first=${first}` : got, c.expect === "ok" ? `ok first=${c.first}` : c.expect);
   }
+
+  // bound browser-session records (device-binding-and-browser-channel-d1.md §2): each through openByBound against the
+  // chain state its case names (the bind chain rules themselves are chain cases above)
+  const W = F.bindings;
+  if (W) {
+    const bc = {};
+    for (const [k, v] of Object.entries(W.chains)) bc[k] = await core.replayChain(v.map(enc), ctx);
+    for (const c of W.records) {
+      const got = await result(() => core.openByBound(enc(c.bytes), { ...ctx, chain: bc[c.chain ?? "bound"], now: F.now_ms }, c.type ?? "sb.browser-session.v1", c.schema ?? "browser-session"));
+      check("bound_records", c.name, got, c.expect);
+    }
+  }
   return { bad, n };
 }
 

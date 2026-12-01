@@ -6,8 +6,8 @@
 
 import { b64, bytesEqual, concat, enc, refuse, sha256, sha256b64, unb64 } from "./bytes.mjs";
 import { canonText } from "./canonical.mjs";
-import { checkPublicKey, keyId } from "./ed25519.mjs";
-import { open } from "./envelope.mjs";
+import { checkPublicKey, keyId, verifyStrict } from "./ed25519.mjs";
+import { open, opened, parseEnvelope } from "./envelope.mjs";
 import { deviceKey, leaseKeyAt, requireTier, serviceKeyAt } from "./chain.mjs";
 import { bodyValidator } from "./schemas.mjs";
 
@@ -66,6 +66,66 @@ function inForce(body, now) {
 
 function freshAuth(ctx, body) {
   if (ctx.checkAuthTime && !(ctx.now - body.auth_time_ms <= AUTH_MS && body.auth_time_ms <= ctx.now + AUTH_MS)) refuse("stale_auth");
+}
+
+// ---- bound keys (device-binding-and-browser-channel-d1.md §2, "Using a bound key"): a record signed by the
+// channel-sign key of a live "bind" entry in the pinned chain. One level only: bind entries are chain entries, which
+// only devices sign.
+
+/**
+ * Open a record signed by a bound key. ctx: { aud, fleet, chain, now }. In order: the form, fleet and audience (the
+ * chain's, as parseEnvelope forces); the type; the signer is kind "bound"; its binding (signer.id) is in the pinned
+ * chain (else device_unknown), live, and its root device not removed (else device_removed); the binding's channel-sign
+ * key has signer.key as its key id (a binding without one refuses); the signature under that key; the body's schema;
+ * the record's [not_before_ms, not_after_ms] inside [the binding's at_ms, its not_after_ms] (B7), and now inside both
+ * (else grant_expired). Returns { type, signer, body, signed, binding } (binding: the chain's record of it, with its id).
+ */
+export async function openByBound(recordBytes, ctx, type, schema) {
+  const p = parseEnvelope(recordBytes, { aud: ctx.aud, fleet: ctx.fleet });
+  const { signer, body } = p.env;
+  if (p.env.type !== type) refuse("bad_form", "another type");
+  if (signer.kind !== "bound") refuse("bad_signature", "not a bound signer");
+  const b = ctx.chain.bindings.get(signer.id);
+  if (!b) refuse("device_unknown", "no such binding in the pinned chain");
+  const root = ctx.chain.devices.get(b.device);
+  if (b.seq_ended !== null || !root || root.removed !== null) refuse("device_removed", "the binding has ended, or its root device was removed");
+  const k = b.bound.find((x) => x.purpose === "channel-sign");
+  if (!k) refuse("bad_signature", "the binding has no channel-sign key");
+  if (signer.key !== k.keyId) refuse("bad_signature", "not the binding's channel-sign key");
+  if (!(await verifyStrict(k.raw, p.signed, p.sig))) refuse("bad_signature");
+  bodyValidator(schema)(body);
+  // (the record's account must be the binding's when both have one, §2 step 5: no type a bound key signs has an
+  // account field today, so a binding's account constrains nothing here yet)
+  if (body.account !== undefined && b.account !== null && body.account !== b.account) refuse("bad_form", "another account than the binding's");
+  if (!Number.isSafeInteger(body.not_before_ms) || !Number.isSafeInteger(body.not_after_ms)) refuse("bad_form", "a bound record has a time window");
+  if (body.not_before_ms < b.at_ms || body.not_after_ms > b.not_after_ms) refuse("grant_expired", "the record's window isn't inside its binding's");
+  if (ctx.now < b.at_ms || ctx.now >= b.not_after_ms) refuse("grant_expired", "outside the binding's window");
+  if (ctx.now < body.not_before_ms || ctx.now >= body.not_after_ms) refuse("grant_expired", "outside the record's window");
+  return { ...opened(p), binding: Object.freeze({ id: signer.id, ...b }) };
+}
+
+/** The Noise suites a session record may name (§3); absent means chachapoly. */
+export const SESSION_SUITES = Object.freeze(["chachapoly", "aesgcm"]);
+
+/**
+ * Open an sb.browser-session.v1 record as the channel's host and relay do (§2, §3 B1): by its device when its signer is
+ * kind "device" (openByDevice), or by its binding in the pinned chain when kind "bound" (openByBound). `suite` is the
+ * Noise suite actually used (or named by the open); the record's own suite, when present, must equal it, and when
+ * absent it must be "chachapoly". ctx: { aud, fleet, chain, now }. Returns the opener's result, with `binding` (the
+ * chain's record of it, or null) and `device` (the signing device's, or for a bound record its root's, chain record).
+ */
+export async function openBrowserSession(bytes, suite, ctx) {
+  if (!SESSION_SUITES.includes(suite)) refuse("bad_form", "a Noise suite is chachapoly or aesgcm");
+  const kind = parseEnvelope(bytes, { aud: ctx.aud, fleet: ctx.fleet }).env.signer.kind;
+  let env;
+  if (kind === "bound") {
+    const r = await openByBound(bytes, ctx, "sb.browser-session.v1", "browser-session");
+    env = { ...r, device: ctx.chain.devices.get(r.binding.device) };
+  } else {
+    env = { ...(await openByDevice(bytes, ctx, "sb.browser-session.v1", "browser-session")), binding: null };
+  }
+  if ((env.body.suite ?? "chachapoly") !== suite) refuse("bad_form", "the record's suite isn't the one used");
+  return env;
 }
 
 // ---- host certificates (§3.1)
