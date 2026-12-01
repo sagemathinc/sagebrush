@@ -38,29 +38,36 @@ import threading as _threading
 _MEMGUARD_LOCK = _threading.Lock()
 
 
+class _MemguardFinder:
+    """The import system's finder for _sagelib/_memguard.py as the top-level
+    module _memguard, when the Sage layer's own finder hasn't been
+    installed: so every caller imports it through the import system, under
+    its one module lock."""
+
+    def find_spec(self, name, path=None, target=None):
+        if name != "_memguard" or path is not None:
+            return None
+        import os
+        from importlib import util
+        return util.spec_from_file_location(name, os.path.join(os.path.dirname(__file__), "_sagelib", "_memguard.py"))
+
+
 def _memguard_module():
     """_sagelib/_memguard.py as the top-level module _memguard, the name the
-    Sage layer imports it by, loaded from its file when the Sage namespace
-    hasn't been (a refusal is typed whatever was imported, B71-F32).  Loaded
-    once, under a lock, and published in sys.modules only once it has run;
-    a module another thread is still importing is waited for, through the
-    import system: a concurrent refusal never sees a half-made module."""
+    Sage layer imports it by, found whether or not the Sage namespace has
+    been imported (a refusal is typed whatever was imported, B71-F32).
+    Always imported through the import system, never loaded beside it: its
+    module lock makes every concurrent import, the Sage layer's included,
+    wait for the one in progress, so all get one module and one exception
+    class."""
     import sys
-    from importlib import import_module, util
-    # (when the import system can find it, the Sage layer's finder say, it
-    # imports it: its module lock makes a concurrent import wait for the one
-    # in progress, so both get the same module and the same exception class)
-    if sys.modules.get("_memguard") is None and util.find_spec("_memguard") is None:
+    from importlib import import_module
+    if not any(isinstance(f, _MemguardFinder) for f in sys.meta_path):
         with _MEMGUARD_LOCK:
-            if sys.modules.get("_memguard") is None:
-                import os
-                path = os.path.join(os.path.dirname(__file__), "_sagelib", "_memguard.py")
-                spec = util.spec_from_file_location("_memguard", path)
-                m = util.module_from_spec(spec)
-                spec.loader.exec_module(m)
-                sys.modules.setdefault("_memguard", m)
-    # (an import in progress elsewhere holds the module's import lock until
-    # it has run)
+            if not any(isinstance(f, _MemguardFinder) for f in sys.meta_path):
+                # (last: the Sage layer's finder, when there, finds it first;
+                # both read the same file)
+                sys.meta_path.append(_MemguardFinder())
     return import_module("_memguard")
 
 
@@ -79,7 +86,7 @@ def unwrap_reply(r):
     if "memory" in r:
         # (the one loader, _memguard_module above: _memguard is found
         # whether or not sagebrush.sage, whose finder serves the Sage
-        # layer's names, has been imported, and never seen half-made)
+        # layer's names, has been imported, and always one module)
         raise _memguard_module().engine_refusal(r["memory"])
     if "error" in r:
         if r.get("internal"):

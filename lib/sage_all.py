@@ -3368,12 +3368,13 @@ def _binom_general(n, k):
             ni = int(n)
             if 0 <= ni < k:
                 return one - one
-            if k >= 1 << 64:
-                raise OverflowError("m must fit in an unsigned long")
             exact, reflection = None, False
             if 0 <= ni - k < k:
                 k = ni - k
-            elif ni < 0 and -ni - 1 < k:
+            if k >= 1 << 64:
+                # (after the shorter product: binomial(RR(2)^64, 2^64) is 1)
+                raise OverflowError("m must fit in an unsigned long")
+            if ni < 0 and -ni - 1 < k:
                 exact, reflection = (k - ni - 1, -ni - 1, (-1) ** (k & 1)), True
             if exact is None and _real_kind(n) != "rr" and 0 <= k <= ni:
                 # (a float's or RDF's from the exact integer, correctly
@@ -3410,6 +3411,23 @@ def _binom_general(n, k):
     # n - k, as Sage's binomial(3/2, 1/2) is binomial(3/2, 1), and otherwise
     # Sage's TypeError: binomial(3, 3/2), binomial(3, 1.5) and binomial(3,
     # RealField(80)(1.5)) were truncated to 3)
+    if not isinstance(k, int) and isinstance(n, (int, _Fraction)) and (_real_kind(k) or type(k).__name__ in ("RealNumberMP", "_RealLiteralMP")):
+        # (a real k with an exact n: the complement as Sage takes it, in k's
+        # field, then the shorter of d and n - d, both from k's field, and
+        # the product exact: binomial(7/2, RR(0.5)) is binomial(7/2, 3),
+        # binomial(1/3, RealField(80)(1)/3) is 1, and binomial(2^60 + 1/2,
+        # RR(0.5)) is 1, as n - d rounds to 0 there)
+        par = getattr(k, "parent", None)
+        F = par() if callable(par) else float
+        kr = F(k)
+        finite = kr == kr and kr not in (float("inf"), float("-inf"))
+        if not finite or kr != int(kr):
+            xn = F(_Fraction(n))
+            d = xn - kr
+            if d != d or d in (float("inf"), float("-inf")) or d != int(d):
+                raise TypeError("either m or x-m must be an integer")
+            e = xn - d
+            k = int(e) if e == e and e == int(e) and 0 <= int(e) < int(d) else int(d)
     if not isinstance(k, int):
         try:
             kq = _Fraction(k.exact_rational()) if callable(getattr(k, "exact_rational", None)) else _Fraction(k)

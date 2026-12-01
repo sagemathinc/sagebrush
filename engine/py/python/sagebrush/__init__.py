@@ -132,8 +132,8 @@ def _capacity_module():
 def _memguard_module():
     """_sagelib/_memguard.py as the top-level module _memguard, the name the
     Sage layer's guards import it by: _engine._memguard_module, the one
-    loader (locked, waiting for an import in progress, never publishing a
-    half-made module)."""
+    loader (through the import system, so concurrent callers share one
+    module)."""
     from ._engine import _memguard_module
     return _memguard_module()
 

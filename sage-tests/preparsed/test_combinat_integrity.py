@@ -160,3 +160,10 @@ for a in [(RR(-_sage_const_350001 ), _sage_const_350001 ), (RDF(_sage_const_400 
 for a in [(RR(_sage_const_2 **_sage_const_66 ), _sage_const_3 *_sage_const_2 **_sage_const_64  - _sage_const_1 ), (_sage_const_3 , RealField(_sage_const_80 )(_sage_const_1p5 )), (_sage_const_3 , RealField(_sage_const_8 )(_sage_const_1p5 )), (QQ(_sage_const_3 )/_sage_const_2 , '0x2')]:
     show(lambda: binomial(*a))
 print(Word([GF(_sage_const_5 )(_sage_const_1 ), _sage_const_2 ], alphabet=_sage_const_3 ).is_lyndon())
+# a real k with an exact n: the complement in k's field, then the shorter
+# of d and n - d; the shorter product before the unsigned bound
+for a in [(QQ(_sage_const_7 )/_sage_const_2 , RR(_sage_const_0p5 )), (QQ(_sage_const_7 )/_sage_const_2 , RR(_sage_const_1p5 )), (QQ(_sage_const_2 )**_sage_const_60  + QQ(_sage_const_1 )/_sage_const_2 , RR(_sage_const_0p5 )), (QQ(_sage_const_2 )**_sage_const_53  + QQ(_sage_const_1 )/_sage_const_2 , RR(_sage_const_0p5 )), (QQ(_sage_const_1 )/_sage_const_3 , RealField(_sage_const_80 )(_sage_const_1 )/_sage_const_3 ), (QQ(_sage_const_1 )/_sage_const_3 , RR(_sage_const_1 )/_sage_const_3 ), (QQ(_sage_const_5 )/_sage_const_2 , RR(_sage_const_2p5 )), (QQ(_sage_const_1 )/_sage_const_3 , RealField(_sage_const_80 )(_sage_const_4 )/_sage_const_3 ), (RR(_sage_const_2 )**_sage_const_64 , _sage_const_2 **_sage_const_64 ), (RDF(_sage_const_2 )**_sage_const_64 , _sage_const_2 **_sage_const_64 ), (float(_sage_const_2 **_sage_const_64 ), _sage_const_2 **_sage_const_64 )]:
+    r = binomial(*a)
+    print(r, 'float' if type(r) is float else parent(r))
+for a in [(QQ(_sage_const_2 )/_sage_const_3 , RR(_sage_const_1 )/_sage_const_3 ), (RR(_sage_const_2 **_sage_const_66 ), _sage_const_3 *_sage_const_2 **_sage_const_64  - _sage_const_1 )]:
+    show(lambda: binomial(*a))

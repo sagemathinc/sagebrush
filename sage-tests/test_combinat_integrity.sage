@@ -159,3 +159,10 @@ for a in [(RR(-350001), 350001), (RDF(400), 235), (float(-40), 2**35), (QQ(3)/2,
 for a in [(RR(2**66), 3*2**64 - 1), (3, RealField(80)(1.5)), (3, RealField(8)(1.5)), (QQ(3)/2, '0x2')]:
     show(lambda: binomial(*a))
 print(Word([GF(5)(1), 2], alphabet=3).is_lyndon())
+# a real k with an exact n: the complement in k's field, then the shorter
+# of d and n - d; the shorter product before the unsigned bound
+for a in [(QQ(7)/2, RR(0.5)), (QQ(7)/2, RR(1.5)), (QQ(2)**60 + QQ(1)/2, RR(0.5)), (QQ(2)**53 + QQ(1)/2, RR(0.5)), (QQ(1)/3, RealField(80)(1)/3), (QQ(1)/3, RR(1)/3), (QQ(5)/2, RR(2.5)), (QQ(1)/3, RealField(80)(4)/3), (RR(2)**64, 2**64), (RDF(2)**64, 2**64), (float(2**64), 2**64)]:
+    r = binomial(*a)
+    print(r, 'float' if type(r) is float else parent(r))
+for a in [(QQ(2)/3, RR(1)/3), (RR(2**66), 3*2**64 - 1)]:
+    show(lambda: binomial(*a))

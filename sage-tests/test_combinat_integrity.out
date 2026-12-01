@@ -153,3 +153,16 @@ TypeError either m or x-m must be an integer
 TypeError either m or x-m must be an integer
 TypeError cannot coerce arguments: no canonical coercion from <class 'str'> to Symbolic Ring
 True
+35/16 Rational Field
+35/8 Rational Field
+1 Rational Field
+1 Rational Field
+1 Rational Field
+1 Rational Field
+1 Rational Field
+0 Rational Field
+1.00000000000000 Real Field with 53 bits of precision
+1.0 Real Double Field
+1.0 float
+TypeError either m or x-m must be an integer
+OverflowError m must fit in an unsigned long
