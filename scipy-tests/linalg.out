@@ -1,0 +1,113 @@
+gelsd residuals (('ndarray', 'float64', (2, 2), 'check 0'), ('ndarray', 'float64', (2,), 'check 1'), ('int64', 'int64', (), [2]), ('ndarray', 'float64', (2,), 'check 2'))
+CHECK {"name": "gelsd residuals 0", "rtol": 1e-13, "atol": 1e-15, "values": [0.8235294117647065, 1.7058823529411775, 1.9411764705882362, -0.7647058823529412]}
+CHECK {"name": "gelsd residuals 1", "rtol": 1e-13, "atol": 1e-15, "values": [1.823529411764707, 0.17647058823529466]}
+CHECK {"name": "gelsd residuals 2", "rtol": 1e-13, "atol": 1e-15, "values": [2.5105329389856634, 1.6423228556736356]}
+gelsd vector residual (('ndarray', 'float64', (2,), 'check 0'), ('ndarray', 'float64', (), 'check 1'), ('int64', 'int64', (), [2]), ('ndarray', 'float64', (2,), 'check 2'))
+CHECK {"name": "gelsd vector residual 0", "rtol": 1e-13, "atol": 1e-15, "values": [0.8235294117647065, 1.9411764705882362]}
+CHECK {"name": "gelsd vector residual 1", "rtol": 1e-13, "atol": 1e-15, "values": [1.823529411764707]}
+CHECK {"name": "gelsd vector residual 2", "rtol": 1e-13, "atol": 1e-15, "values": [2.5105329389856634, 1.6423228556736356]}
+gelsd rank cutoff (('ndarray', 'float64', (2,), 'check 0'), ('ndarray', 'float64', (0,), 'check 1'), ('int64', 'int64', (), [1]), ('ndarray', 'float64', (2,), 'check 2'))
+CHECK {"name": "gelsd rank cutoff 0", "rtol": 1e-13, "atol": 1e-15, "values": [3.0, 0.0]}
+CHECK {"name": "gelsd rank cutoff 1", "rtol": 1e-13, "atol": 1e-15, "values": []}
+CHECK {"name": "gelsd rank cutoff 2", "rtol": 1e-13, "atol": 1e-15, "values": [1.0, 1e-08]}
+gelsd duplicate columns (('ndarray', 'float64', (2,), 'check 0'), ('ndarray', 'float64', (), 'check 1'), ('int64', 'int64', (), [1]), ('ndarray', 'float64', (2,), 'check 2'))
+CHECK {"name": "gelsd duplicate columns 0", "rtol": 1e-13, "atol": 1e-15, "values": [1.4999999999999996, 1.4999999999999996]}
+CHECK {"name": "gelsd duplicate columns 1", "rtol": 1e-13, "atol": 1e-15, "values": [null]}
+CHECK {"name": "gelsd duplicate columns 2", "rtol": 1e-13, "atol": 1e-15, "values": [2.4494897427831783, 0.0]}
+gelsd rank deficient (('ndarray', 'float64', (2,), 'check 0'), ('ndarray', 'float64', (), 'check 1'), ('int64', 'int64', (), [1]), ('ndarray', 'float64', (2,), 'check 2'))
+CHECK {"name": "gelsd rank deficient 0", "rtol": 1e-13, "atol": 1e-15, "values": [3.0, 0.0]}
+CHECK {"name": "gelsd rank deficient 1", "rtol": 1e-13, "atol": 1e-15, "values": [null]}
+CHECK {"name": "gelsd rank deficient 2", "rtol": 1e-13, "atol": 1e-15, "values": [1.7320508075688772, 0.0]}
+gelsd wide (('ndarray', 'float64', (4,), 'check 0'), ('ndarray', 'float64', (0,), 'check 1'), ('int64', 'int64', (), [2]), ('ndarray', 'float64', (2,), 'check 2'))
+CHECK {"name": "gelsd wide 0", "rtol": 1e-13, "atol": 1e-15, "values": [0.2941176470588236, 0.7647058823529416, 1.058823529411765, -0.17647058823529427]}
+CHECK {"name": "gelsd wide 1", "rtol": 1e-13, "atol": 1e-15, "values": []}
+CHECK {"name": "gelsd wide 2", "rtol": 1e-13, "atol": 1e-15, "values": [2.510532938985664, 1.6423228556736353]}
+gelsd single precision (('ndarray', 'float32', (2,), 'check 0'), ('ndarray', 'float32', (), 'check 1'), ('int64', 'int64', (), [2]), ('ndarray', 'float32', (2,), 'check 2'))
+CHECK {"name": "gelsd single precision 0", "rtol": 1e-06, "atol": 1e-07, "values": [1.7058823108673096, -0.7647058963775635]}
+CHECK {"name": "gelsd single precision 1", "rtol": 1e-06, "atol": 1e-07, "values": [0.1764705926179886]}
+CHECK {"name": "gelsd single precision 2", "rtol": 1e-06, "atol": 1e-07, "values": [2.510532855987549, 1.6423228979110718]}
+gelsd batched (('ndarray', 'float64', (2, 2, 2), 'check 0'), ('ndarray', 'float64', (2, 2), 'check 1'), ('ndarray', 'int64', (2,), [2, 2]), ('ndarray', 'float64', (2, 2), 'check 2'))
+CHECK {"name": "gelsd batched 0", "rtol": 1e-13, "atol": 1e-15, "values": [0.8235294117647065, 1.7058823529411775, 1.9411764705882362, -0.7647058823529412, 0.41176470588235325, 0.8529411764705888, 0.9705882352941181, -0.3823529411764706]}
+CHECK {"name": "gelsd batched 1", "rtol": 1e-13, "atol": 1e-15, "values": [1.823529411764707, 0.17647058823529466, 1.823529411764707, 0.17647058823529466]}
+CHECK {"name": "gelsd batched 2", "rtol": 1e-13, "atol": 1e-15, "values": [2.5105329389856634, 1.6423228556736356, 5.021065877971327, 3.284645711347271]}
+gelsd no columns (('ndarray', 'float64', (0,), 'check 0'), ('float64', 'float64', (), 'check 1'), 0, ('ndarray', 'float64', (0,), 'check 2'))
+CHECK {"name": "gelsd no columns 0", "rtol": 1e-13, "atol": 1e-15, "values": []}
+CHECK {"name": "gelsd no columns 1", "rtol": 1e-13, "atol": 1e-15, "values": [25.0]}
+CHECK {"name": "gelsd no columns 2", "rtol": 1e-13, "atol": 1e-15, "values": []}
+gelsd no rows (('ndarray', 'float64', (3, 2), 'check 0'), ('ndarray', 'float64', (0,), 'check 1'), 0, ('ndarray', 'float64', (0,), 'check 2'))
+CHECK {"name": "gelsd no rows 0", "rtol": 1e-13, "atol": 1e-15, "values": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]}
+CHECK {"name": "gelsd no rows 1", "rtol": 1e-13, "atol": 1e-15, "values": []}
+CHECK {"name": "gelsd no rows 2", "rtol": 1e-13, "atol": 1e-15, "values": []}
+gelsd mismatch ValueError Shape mismatch: a and b should have the same number of rows (4 != 2).
+gelsd 1d input ValueError Input array a should be at least 2D, got {a.shape = }
+gelsd array-like a AttributeError 'list' object has no attribute 'shape'
+gelsd unknown driver ValueError LAPACK driver "invalid" is not found
+solve general ('ndarray', 'float64', (2,), 'check 0')
+CHECK {"name": "solve general 0", "rtol": 1e-13, "atol": 1e-15, "values": [0.6, -0.4]}
+solve transposed ('ndarray', 'float64', (2, 2), 'check 0')
+CHECK {"name": "solve transposed 0", "rtol": 1e-13, "atol": 1e-15, "values": [-0.20000000000000004, 0.8000000000000002, 0.4, -0.6000000000000001]}
+solve pos upper ('ndarray', 'float64', (2,), 'check 0')
+CHECK {"name": "solve pos upper 0", "rtol": 1e-13, "atol": 1e-15, "values": [1.0, 1.0]}
+solve pos lower ('ndarray', 'float64', (2,), 'check 0')
+CHECK {"name": "solve pos lower 0", "rtol": 1e-13, "atol": 1e-15, "values": [1.0, 1.0]}
+solve batched ('ndarray', 'float64', (2, 2, 2), 'check 0')
+CHECK {"name": "solve batched 0", "rtol": 1e-13, "atol": 1e-15, "values": [-0.2, 0.4, 0.8, -0.6, -0.1, 0.2, 0.4, -0.3]}
+solve scalar ('ndarray', 'float64', (2,), 'check 0')
+CHECK {"name": "solve scalar 0", "rtol": 1e-13, "atol": 1e-15, "values": [3.0, 5.0]}
+solve empty ('ndarray', 'float32', (0,), 'check 0')
+CHECK {"name": "solve empty 0", "rtol": 1e-06, "atol": 1e-07, "values": []}
+solve singular LinAlgError A singular matrix detected: slice(s) [0] are singular.
+solve pos singular LinAlgError A singular matrix detected: slice(s) [0] are singular.
+solve mismatched rhs ValueError incompatible shapes: a1.shape=(2, 2) and b1.shape=(3, 1)
+solve unknown structure ValueError invalid is not a recognized matrix structure
+cholesky upper ('ndarray', 'float64', (2, 2), 'check 0')
+CHECK {"name": "cholesky upper 0", "rtol": 1e-13, "atol": 1e-15, "values": [2.0, 1.0, 0.0, 2.0]}
+cholesky lower ('ndarray', 'float64', (2, 2), 'check 0')
+CHECK {"name": "cholesky lower 0", "rtol": 1e-13, "atol": 1e-15, "values": [2.0, 0.0, 1.0, 2.0]}
+cholesky integer dtype ('ndarray', 'float32', (2, 2), 'check 0')
+CHECK {"name": "cholesky integer dtype 0", "rtol": 1e-06, "atol": 1e-07, "values": [1.0, 0.0, 0.0, 1.0]}
+cholesky bad pivot LinAlgError Internal potrf return info = [2] for slices [0].
+cholesky bad batch pivot LinAlgError Internal potrf return info = [2] for slices [1].
+cholesky empty batch ('ndarray', 'float64', (0, 2, 2), 'check 0')
+CHECK {"name": "cholesky empty batch 0", "rtol": 1e-13, "atol": 1e-15, "values": []}
+cholesky nonsquare ValueError Expected a square matrix or batch thereof, got a1.shape=(4, 2)
+cholesky nonfinite ValueError array must not contain infs or NaNs
+cholesky ignore unused nan ('ndarray', 'float64', (2, 2), 'check 0')
+CHECK {"name": "cholesky ignore unused nan 0", "rtol": 1e-13, "atol": 1e-15, "values": [2.0, 1.0, 0.0, 2.0]}
+cho_factor upper (('ndarray', 'float64', (2, 2), 'check 0'), ('ndarray', 'bool', (), [False]))
+CHECK {"name": "cho_factor upper 0", "rtol": 1e-13, "atol": 1e-15, "values": [2.0, 1.0, 0.0, 2.0]}
+cho_factor lower (('ndarray', 'float64', (2, 2), 'check 0'), ('ndarray', 'bool', (), [True]))
+CHECK {"name": "cho_factor lower 0", "rtol": 1e-13, "atol": 1e-15, "values": [2.0, 0.0, 1.0, 2.0]}
+cho_factor invalid list ValueError Expected a square matrix or batch thereof, got a1.shape=(1, 2)
+cho_factor valid list AttributeError 'list' object has no attribute 'shape'
+cho_factor zero matrix (('ndarray', 'float64', (0, 0), 'check 0'), ('ndarray', 'bool', (), [True]))
+CHECK {"name": "cho_factor zero matrix 0", "rtol": 1e-13, "atol": 1e-15, "values": []}
+cho_solve upper vector ('ndarray', 'float64', (2,), 'check 0')
+CHECK {"name": "cho_solve upper vector 0", "rtol": 1e-13, "atol": 1e-15, "values": [1.0, 1.0]}
+cho_solve ignores other triangle ('ndarray', 'float64', (2,), 'check 0')
+CHECK {"name": "cho_solve ignores other triangle 0", "rtol": 1e-13, "atol": 1e-15, "values": [1.0, 1.0]}
+cho_solve lower matrix ('ndarray', 'float64', (2, 2), 'check 0')
+CHECK {"name": "cho_solve lower matrix 0", "rtol": 1e-13, "atol": 1e-15, "values": [0.3125, -0.125, -0.125, 0.25]}
+cho_solve batched rhs ('ndarray', 'float64', (2, 2, 2), 'check 0')
+CHECK {"name": "cho_solve batched rhs 0", "rtol": 1e-13, "atol": 1e-15, "values": [0.3125, -0.125, -0.125, 0.25, 0.625, -0.25, -0.25, 0.5]}
+cho_solve shape mismatch ValueError incompatible dimensions ((2, 2) and (3,))
+solve general singular batch LinAlgError A singular matrix detected: slice(s) [0] are singular.
+solve pos singular batch LinAlgError A singular matrix detected: slice(s) [0, 1] are singular.
+solve general ill-conditioned ('ndarray', 'float64', (2,), 'check 0')
+CHECK {"name": "solve general ill-conditioned 0", "rtol": 1e-13, "atol": 1e-15, "values": [1.0, 1.0]}
+LinAlgWarning An ill-conditioned matrix detected: slice 0 has rcond = 8.673617379884035e-19.
+solve pos ill-conditioned ('ndarray', 'float64', (2,), 'check 0')
+CHECK {"name": "solve pos ill-conditioned 0", "rtol": 1e-13, "atol": 1e-15, "values": [1.0, 1.0]}
+LinAlgWarning An ill-conditioned matrix detected: slice 0 has rcond = 8.673617379884035e-19.
+cho_solve batched factor ('ndarray', 'float64', (2, 2), 'check 0')
+CHECK {"name": "cho_solve batched factor 0", "rtol": 1e-13, "atol": 1e-15, "values": [1.0, 1.0, 1.0, 1.0]}
+solve general ill-conditioned scaled ('ndarray', 'float64', (2,), 'check 0')
+CHECK {"name": "solve general ill-conditioned scaled 0", "rtol": 1e-13, "atol": 1e-15, "values": [1.0, 1.0]}
+LinAlgWarning An ill-conditioned matrix detected: slice 0 has rcond = 2.168404344971009e-19.
+solve pos ill-conditioned scaled ('ndarray', 'float64', (2,), 'check 0')
+CHECK {"name": "solve pos ill-conditioned scaled 0", "rtol": 1e-13, "atol": 1e-15, "values": [1.0, 1.0]}
+LinAlgWarning An ill-conditioned matrix detected: slice 0 has rcond = 2.168404344971009e-19.
+solve pos reciprocal rounding ('ndarray', 'float64', (2,), 'check 0')
+CHECK {"name": "solve pos reciprocal rounding 0", "rtol": 1e-13, "atol": 1e-15, "values": [1.9024390243902434, 0.7317073170731709]}
+cho_solve reciprocal rounding ('ndarray', 'float64', (2,), 'check 0')
+CHECK {"name": "cho_solve reciprocal rounding 0", "rtol": 1e-13, "atol": 1e-15, "values": [1.8, 0.5999999999999999]}
