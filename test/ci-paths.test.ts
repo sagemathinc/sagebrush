@@ -216,7 +216,7 @@ test("Python tests invoked by checks select node, derived from this checkout's w
 
 test("engine-cpython runs on pull requests that touch the CPython package's inputs (#113 -> #132)", () => {
   const cp = (files: string[]) => classify(files).engine_cpython;
-  for (const f of ["lib/_sage_nf.py", "engine/py/test_audit.py", "engine/classgroup/src/proof.rs", "engine/py/python/sagebrush/nf.py", "sage-tests/test_numberfield.sage", "test/limit-sites.json", "scripts/sync-python-package.sh", "engine/Cargo.lock", ".github/workflows/ci.yml", "somewhere/new.txt"])
+  for (const f of ["lib/_sage_nf.py", "engine/py/test_audit.py", "engine/classgroup/src/proof.rs", "engine/py/python/sagebrush/nf.py", "sage-tests/test_numberfield.sage", "test/limit-sites.json", "scripts/sync-python-package.sh", "scripts/docs-index-lines.mjs", "engine/Cargo.lock", ".github/workflows/ci.yml", "somewhere/new.txt"])
     assert.equal(cp([f]), "true", f);
   // every other file the job runs or its tests read, each of which is a
   // known path that would otherwise select false (#133's review: astra2
