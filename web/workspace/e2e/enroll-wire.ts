@@ -16,7 +16,8 @@ export const MESSAGE_MAX = 4096;
 export const DRAFT_MAX = 3072;
 export const PHASES = 5;
 const V = 1;
-const NAME = /^[^\u0000-\u001f\u007f]{1,64}$/u;
+// (no control or format characters: bidi overrides and zero-width marks could spoof how E shows the name)
+const NAME = /^[^\p{Cc}\p{Cf}]{1,64}$/u;
 
 export class EnrollWireError extends Error {
   constructor(readonly code: "bad_message", message: string) { super(message); }

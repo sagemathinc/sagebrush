@@ -48,6 +48,9 @@ ok(refused(1, phaseText({ ...p1, device: { ...device, kem: F.b64(bytes(31, 4)) }
 ok(refused(1, phaseText({ ...p1, device: { ...device, kind: "provisioned" } })), "phase 1: a kind other than browser refused");
 ok(refused(1, phaseText({ ...p1, device: { ...device, name: "a\u0007b" } })), "phase 1: a control character in the name refused");
 ok(refused(1, phaseText({ ...p1, device: { ...device, name: "x".repeat(65) } })), "phase 1: a name over 64 characters refused");
+for (const [ch, what] of [["\u202e", "a right-to-left override"], ["\u2066", "a left-to-right isolate"], ["\u200b", "a zero-width space"], ["\ufeff", "a byte order mark"]])
+  ok(refused(1, phaseText({ ...p1, device: { ...device, name: "a" + ch + "b" } })), `phase 1: ${what} in the name refused (it could spoof how E shows it)`);
+ok(!refused(1, phaseText({ ...p1, device: { ...device, name: "Lena's Firefox — été" } })), "phase 1: an ordinary Unicode name is accepted");
 ok(refused(1, phaseText({ ...p1, device: { ...device, id: "NOT-AN-ID" } })), "phase 1: a bad device id refused");
 ok(refused(2, phaseText({ ...p2, head: { seq: -1, hash: p2.head.hash } })), "phase 2: a negative head seq refused");
 ok(refused(2, phaseText(p2).replace('"seq":7', '"seq":9007199254740992')), "phase 2: an unsafe head seq refused");

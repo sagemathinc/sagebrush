@@ -18,7 +18,7 @@ import { hpke } from "./hpke.ts";
 import { deriveEpochKeys, type EpochKeys } from "./keys.ts";
 import { fleetCore } from "../fleet/install.ts";
 import type { ChainView, OpKeys } from "../sync-seal.ts";
-import { acquire, EnrollError, post as mailPost, wait as mailWait, type WaitOpts } from "./enroll-mailbox.ts";
+import { acquire, held, EnrollError, post as mailPost, wait as mailWait, type WaitOpts } from "./enroll-mailbox.ts";
 import { addHashOf, commitOf, shortCode, type EnrollDevice, type Phase2 } from "./enroll-wire.ts";
 
 // (the fleet core's bytes and Ed25519 helpers, through the page's one way into it: fleet/install.ts)
@@ -34,7 +34,8 @@ const API = "/api/sync/v1/e2e";
 
 /** How the module reaches the sync server: same-origin requests with the session cookie (tests can give another). */
 export type Transport = (method: "GET" | "POST", path: string, body?: unknown) => Promise<{ status: number; json: Record<string, unknown> }>;
-/** (a string body is JSON text sent exactly as given: an enrollment's stored request bytes are re-sent byte for byte) */
+/** (a string body is JSON text sent exactly as given: the only raw-bytes path, used by enrollment's stored request,
+ * re-sent byte for byte; every other caller passes an object) */
 export const sameOrigin: Transport = async (method, path, body) => {
   const r = await fetch(path, { method, credentials: "same-origin", headers: body === undefined ? {} : { "content-type": "application/json" }, body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body) });
   return { status: r.status, json: ((await r.json().catch(() => ({}))) ?? {}) as Record<string, unknown> };
@@ -73,9 +74,11 @@ function open(): Promise<IDBDatabase> {
   return (db ??= new Promise((ok, no) => {
     const r = indexedDB.open(DB, DB_VERSION);
     r.onupgradeneeded = () => { for (const s of ["devices", "pins", "pending"]) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s); };
-    let blocked: ReturnType<typeof setTimeout> | undefined;
+    let blocked: ReturnType<typeof setTimeout> | undefined, gaveUp = false;
     r.onsuccess = () => {
       clearTimeout(blocked);
+      // (the wait already gave up and was reported: this late connection isn't the module's; close it)
+      if (gaveUp) { r.result.close(); return; }
       // (another tab opening a newer version: close ours, so it isn't blocked; the next call opens afresh)
       r.result.onversionchange = () => { r.result.close(); db = undefined; };
       ok(r.result);
@@ -84,7 +87,7 @@ function open(): Promise<IDBDatabase> {
     // (an older tab still holds version 1 open: it is asked to close (its versionchange); if it hasn't within a few
     //  seconds, say so instead of waiting forever)
     r.onblocked = () => {
-      blocked ??= setTimeout(() => { db = undefined; no(new DeviceKeysError("blocked", "close other Sagebrush tabs, then try again")); }, BLOCKED_MS);
+      blocked ??= setTimeout(() => { gaveUp = true; db = undefined; no(new DeviceKeysError("blocked", "close other Sagebrush tabs, then try again")); }, BLOCKED_MS);
     };
   }));
 }
@@ -367,17 +370,21 @@ export class DeviceKeys implements OpKeys {
 
   /** Finish this device's enrollment approvals that reached their append (after a reload, a crash or a lost answer):
    * each stored request is re-sent byte for byte, or found on the chain. Returns each session's outcome. */
-  async resumeEnrollments(): Promise<{ session: string; outcome: "done" | "stale" | "pending" }[]> {
+  async resumeEnrollments(): Promise<{ session: string; outcome: "done" | "stale" | "pending" | "refused" }[]> {
     await this.live();
     const tx = (await open()).transaction("pending", "readonly");
     const keys = (await req(tx.objectStore("pending").getAllKeys())) as string[];
-    const out: { session: string; outcome: "done" | "stale" | "pending" }[] = [];
+    const out: { session: string; outcome: "done" | "stale" | "pending" | "refused" }[] = [];
     for (const k of keys) {
       if (!k.startsWith(`E:${this.account}:`)) continue;
       const p = await pendingGet<PendingE>(k);
       if (!p) continue;
-      // (an approval that never reached its append is abandoned: the new browser's session expires by itself)
-      if (!p.pkg) { await pendingDelete(k); continue; }
+      // (an approval that never reached its append: left alone while another tab drives it (its session lock held)
+      //  or while its session can still be live; after that it is abandoned, the new browser's session long expired)
+      if (!p.pkg) {
+        if (Date.now() - p.created > SESSION_MS && !(await held(p.session))) await pendingDelete(k);
+        continue;
+      }
       out.push({ session: p.session, outcome: await appendStored(this.account, p.session, this.t) });
     }
     return out;
@@ -621,6 +628,8 @@ export class NewDeviceEnrollment {
       commit: { rec: this.rec, device: this.device, seq: this.#view.seq + 1, prev: this.#view.head, addHash: await addHashOf(final), aud: this.ctx.aud },
     });
     this.#phase = 5;
+    // (a failed or lost post is deliberately not thrown: commit-uncertain is already recorded, so the outcome is decided
+    //  only by finish()'s reconciliation, never by this call; throwing here would skip it)
     await mailPost(this.t, this.session, 5, { v: 1, mac: b64(mac), cosig: b64(cosig) }).catch(() => {});
   }
 
@@ -663,24 +672,32 @@ async function reconcileN(account: string, t: Transport): Promise<{ state: "devi
   }
   const E = e2eCore();
   const c = await fetchChain(t, account);
-  const { seq, prev, addHash, rec } = p.commit;
-  const at = c.entries[seq];
-  if (at === undefined) return { state: "pending" };
-  let body: Record<string, unknown> | null = null;
-  try { body = (JSON.parse(at) as { body?: Record<string, unknown> }).body ?? null; } catch { /* (not ours) */ }
-  const ours = body !== null && (await addHashOf(body)) === addHash && body.prev === prev;
-  if (!ours) {
-    // (an add that uses our keys but isn't the body we countersigned: suspect, as a fork is)
-    const dev = body?.device as { sign?: unknown } | undefined;
-    if (body?.op === "add" && dev?.sign === b64(rec.signRaw)) throw new DeviceKeysError("chain_fork", "an unexpected add uses this browser's keys");
+  const { seq, addHash, rec } = p.commit;
+  const ctx = { aud: c.aud, account };
+  // (every decision below is made on the chain verified from genesis under this browser's pin: a server's word never
+  //  erases the record. A compacted chain (one that starts at a reset) can't be verified until recovery (M1b): it
+  //  stays pending, and the person's Start over is the way out)
+  if (c.entries.length === 0 || !e2eFirstIsGenesis(c.entries[0])) return { state: "pending" };
+  const pin = await get<PinRecord>("pins", account);
+  let state: State;
+  try {
+    state = (await E.replayFrom(c.entries.map((x) => new TextEncoder().encode(x)), ctx, { pin: pin ? { seq: pin.seq, hash: pin.hash, generation: pin.generation } : null })) as State;
+  } catch {
+    return { state: "pending" };
+  }
+  // (position h+1 by the verified state's own positions, never by array index alone)
+  if (state.seq < seq) return { state: "pending" };
+  const at = c.entries[seq - state.base];
+  const body = (JSON.parse(at) as { body: Record<string, unknown> }).body;
+  if ((await addHashOf(body)) !== addHash) {
+    // (a verified add that uses this browser's keys but isn't the body it countersigned: suspect, as a fork is)
+    const dev = body.device as { sign?: unknown } | undefined;
+    if (body.op === "add" && dev?.sign === b64(rec.signRaw)) throw new DeviceKeysError("chain_fork", "an unexpected add uses this browser's keys");
     await pendingDelete(nKey(account));
     return { state: "gone" };
   }
-  // (ours: the whole chain verified from genesis, our device current in it, then pinned with the device stored and
-  //  the pending record cleared, in one transaction: the first durable pin, H1)
-  const ctx = { aud: c.aud, account };
-  const pin = await get<PinRecord>("pins", account);
-  const state = (await E.replayFrom(c.entries.map((x) => new TextEncoder().encode(x)), ctx, { pin: pin ? { seq: pin.seq, hash: pin.hash, generation: pin.generation } : null })) as State;
+  // (ours: our device current in the verified chain, then pinned with the device stored and the pending record
+  //  cleared, in one transaction: the first durable pin, H1)
   const signer = await asKey(rec.signRaw, rawSign(rec.sign.privateKey));
   const me = E.currentDevice(state, rec.id);
   if (!me || me.signKey !== signer.key) throw new DeviceKeysError("no_device", "this browser's add isn't current in the key chain");
@@ -772,6 +789,7 @@ export class EnrollApproval {
     const p5 = await mailWait(this.a.t, this.session, 5, o);
     const { draft, pre, enc, secret } = this.#challenge;
     this.#challenge = null;
+    // (checkResponse consumes `secret`: it zeroes it whether the MAC matches or not)
     await E.checkResponse(secret, enc, pre, fleetCore().unb64(p5.mac, 32));
     const final = { ...draft, pop: { enc: b64(enc), mac: p5.mac } };
     const cosig = fleetCore().unb64(p5.cosig, 64);
@@ -792,7 +810,9 @@ export class EnrollApproval {
     this.#phase = 6;
     try {
       const r = await appendStored(this.a.account, this.session, this.a.t);
-      if (r !== "done") throw new EnrollError(r === "stale" ? "stale" : "server", r === "stale" ? "another change reached the key chain first; start again" : "the add couldn't be confirmed yet; it will be retried");
+      if (r === "stale") throw new EnrollError("stale", "another change reached the key chain first; start again");
+      if (r === "refused") throw new EnrollError("server", "the server refused the add; start again");
+      if (r !== "done") throw new EnrollError("server", "the add couldn't be confirmed yet; it will be retried");
       return { device: this.device.id };
     } finally {
       this.#release();
@@ -811,7 +831,7 @@ export class EnrollApproval {
 
 /** Send E's stored request, byte for byte, and reconcile: our exact entry at h+1 -> done (the server stores the entry
  * and its wrappers in one transaction); h+1 empty -> the same bytes again; another entry there -> stale. */
-async function appendStored(account: string, session: string, t: Transport): Promise<"done" | "stale" | "pending"> {
+async function appendStored(account: string, session: string, t: Transport): Promise<"done" | "stale" | "pending" | "refused"> {
   const p = await pendingGet<PendingE>(eKey(account, session));
   if (!p?.pkg) return "stale";
   const { seq, entryHash, requestBytes } = p.pkg;
@@ -822,11 +842,19 @@ async function appendStored(account: string, session: string, t: Transport): Pro
     if (status === 201) { await pendingDelete(eKey(account, session)); return "done"; }
     const c = await fetchChain(t, account).catch(() => null);
     if (!c) continue;
-    const at = c.entries[seq];
+    // (by position: the stored chain's first entry is at its own seq, after a compaction too)
+    const base = firstSeq(c.entries);
+    const at = base === null ? undefined : c.entries[seq - base];
     if (at !== undefined) {
       const ours = F.b64(await F.sha256(F.enc(at))) === entryHash;
       await pendingDelete(eKey(account, session));
       return ours ? "done" : "stale";
+    }
+    // (a definitive refusal with h+1 still empty: these bytes will never be accepted; the record ends here rather
+    //  than being re-sent on every load. 409 (stale), 429 and 5xx stay retryable)
+    if (status !== null && status >= 400 && status < 500 && status !== 409 && status !== 429) {
+      await pendingDelete(eKey(account, session));
+      return "refused";
     }
   }
   return "pending";
@@ -836,4 +864,14 @@ async function appendStored(account: string, session: string, t: Transport): Pro
  * keys. If the other device's add lands later, it is an orphan device the person removes from the devices list. */
 export async function startOverEnrollment(account: string): Promise<void> {
   await pendingDelete(nKey(account));
+}
+
+/** The seq of a stored chain's first entry (0 for genesis, a reset's own seq after a compaction), or null. */
+function firstSeq(entries: string[]): number | null {
+  try {
+    const q = (JSON.parse(entries[0] ?? "") as { body?: { seq?: unknown } })?.body?.seq;
+    return Number.isSafeInteger(q) ? (q as number) : null;
+  } catch {
+    return null;
+  }
 }

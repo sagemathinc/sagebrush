@@ -10,7 +10,7 @@ export const POLL_MS = 1500;
 export const WAIT_MS = 10 * 60_000;
 
 export class EnrollError extends Error {
-  constructor(readonly code: "cancelled" | "expired" | "server" | "bad_message" | "mismatch" | "stale" | "exists" | "busy", message: string) { super(message); }
+  constructor(readonly code: "cancelled" | "expired" | "server" | "bad_message" | "mismatch" | "stale" | "exists" | "busy" | "limit", message: string) { super(message); }
 }
 
 /** Post a phase's message (its canonical text); the mailbox takes each phase once. */
@@ -20,6 +20,8 @@ export async function post(t: Transport, session: string, phase: number, m: Phas
   const code = (r.json as { error?: { code?: unknown } })?.error?.code;
   if (code === "exists") throw new EnrollError("exists", "that step was already sent");
   if (code === "missing") throw new EnrollError("expired", "this setup expired; start again");
+  // (the account's bound on live setups, 16 at once: each ends 10 minutes after it began)
+  if (code === "limit") throw new EnrollError("limit", "too many device setups at once for this account; try again in a few minutes");
   throw new EnrollError("server", `the setup message couldn't be sent (${r.status})`);
 }
 
@@ -72,4 +74,11 @@ export async function acquire(session: string): Promise<() => void> {
   });
   if (!got) throw new EnrollError("busy", "this setup is already open in another tab");
   return release;
+}
+
+/** Whether another tab holds the session's Web Lock now (false without Web Locks). */
+export async function held(session: string): Promise<boolean> {
+  const locks = (globalThis.navigator as { locks?: LockManager } | undefined)?.locks;
+  if (!locks) return false;
+  return locks.request(`sb-e2e-enroll:${session}`, { ifAvailable: true }, async (lock) => lock === null);
 }

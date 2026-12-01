@@ -68,6 +68,11 @@ const html = `<!doctype html><script type="module">import * as m from "/s.js"; O
 window.code = async (f) => { try { return { ok: await f() }; } catch (e) { return { code: e?.code ?? String(e?.message ?? e) }; } };
 // (the module's transport, as an account (the proxy's x-test-as), with faults: a mailbox message rewritten in flight)
 window.transport = (as, f = {}) => async (method, path, body) => {
+  if (f.chain && method === "GET" && path.includes("/e2e/chain")) {
+    const r = await window.transport(as)(method, path, body);
+    return r.status === 200 ? { status: 200, json: { ...r.json, entries: f.chain(r.json.entries) } } : r;
+  }
+  if (f.post && method === "POST" && path.endsWith("/e2e/chain")) return f.post(body);
   if (f.rewrite && method === "GET" && /\\/e2e\\/enroll\\//.test(path)) {
     const r = await window.transport(as)(method, path, body);
     return r.status === 200 ? { status: 200, json: { ...r.json, msg: f.rewrite(path, r.json.msg) } } : r;
@@ -203,7 +208,7 @@ try {
 
   // ---- a reload after phase 5, before E appends: load says enroll_pending; once E appends, load reconciles to the device
   const PN3 = await open(ON2);
-  await PN3.ev(`code(async () => { const r = indexedDB.deleteDatabase("sagebrush-e2e-v1"); await new Promise((ok) => { r.onsuccess = r.onerror = r.onblocked = ok; }); return true; })`);
+  await PN3.ev(`code(async () => { const r = indexedDB.deleteDatabase("sagebrush-e2e-v1"); await new Promise((ok) => { r.onsuccess = r.onerror = ok; }); return true; })`);
   const s5 = await PN3.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("desk", await idOf("A"), transport("A")); return req.session; })`);
   const e5 = PE.ev(`code(async () => { window.ap5 = await keys.approveEnrollment(${J(s5.ok)}, fast); await ap5.code(fast); await ap5.approve(); return true; })`);
   await PN3.ev(`code(() => req.code(fast))`);
@@ -217,7 +222,7 @@ try {
 
   // ---- a lost append answer on E: the stored bytes are found on the chain, done (no re-sign)
   const PN4 = await open(ON2);
-  await PN4.ev(`code(async () => { const r = indexedDB.deleteDatabase("sagebrush-e2e-v1"); await new Promise((ok) => { r.onsuccess = r.onerror = r.onblocked = ok; }); return true; })`);
+  await PN4.ev(`code(async () => { const r = indexedDB.deleteDatabase("sagebrush-e2e-v1"); await new Promise((ok) => { r.onsuccess = r.onerror = ok; }); return true; })`);
   const s6 = await PN4.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("lost", await idOf("A"), transport("A")); return req.session; })`);
   const e6 = PE.ev(`code(async () => {
     const lossy = async (m, path, body) => { const r = await transport("A")(m, path, body); return m === "POST" && path.endsWith("/e2e/chain") ? { status: 502, json: {} } : r; };
@@ -232,9 +237,9 @@ try {
 
   // ---- two enrollments approved on one head: the second's append is stale, and its N is erased (another entry at h+1)
   const PN5 = await open(ON2);
-  await PN5.ev(`code(async () => { const r = indexedDB.deleteDatabase("sagebrush-e2e-v1"); await new Promise((ok) => { r.onsuccess = r.onerror = r.onblocked = ok; }); return true; })`);
+  await PN5.ev(`code(async () => { const r = indexedDB.deleteDatabase("sagebrush-e2e-v1"); await new Promise((ok) => { r.onsuccess = r.onerror = ok; }); return true; })`);
   const PN6 = await open(ON);
-  await PN6.ev(`code(async () => { const r = indexedDB.deleteDatabase("sagebrush-e2e-v1"); await new Promise((ok) => { r.onsuccess = r.onerror = r.onblocked = ok; }); return true; })`);
+  await PN6.ev(`code(async () => { const r = indexedDB.deleteDatabase("sagebrush-e2e-v1"); await new Promise((ok) => { r.onsuccess = r.onerror = ok; }); return true; })`);
   const sa = await PN5.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("first", await idOf("A"), transport("A")); return req.session; })`);
   const sb = await PN6.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("second", await idOf("A"), transport("A")); return req.session; })`);
   const PE3 = await open(OE);
@@ -252,7 +257,7 @@ try {
 
   // ---- E's append fails and its chain read fails (a crash, in effect); a reload resumes it with the identical bytes
   const PN7 = await open(ON2);
-  await PN7.ev(`code(async () => { const r = indexedDB.deleteDatabase("sagebrush-e2e-v1"); await new Promise((ok) => { r.onsuccess = r.onerror = r.onblocked = ok; }); return true; })`);
+  await PN7.ev(`code(async () => { const r = indexedDB.deleteDatabase("sagebrush-e2e-v1"); await new Promise((ok) => { r.onsuccess = r.onerror = ok; }); return true; })`);
   const s10 = await PN7.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("resume", await idOf("A"), transport("A")); return req.session; })`);
   const e10 = PE.ev(`code(async () => {
     window.posts = [];
@@ -281,7 +286,7 @@ try {
 
   // ---- Start over after phase 5 (the person's action): the record goes; a late add is an orphan device, removable
   const PN8 = await open(ON2);
-  await PN8.ev(`code(async () => { const r = indexedDB.deleteDatabase("sagebrush-e2e-v1"); await new Promise((ok) => { r.onsuccess = r.onerror = r.onblocked = ok; }); return true; })`);
+  await PN8.ev(`code(async () => { const r = indexedDB.deleteDatabase("sagebrush-e2e-v1"); await new Promise((ok) => { r.onsuccess = r.onerror = ok; }); return true; })`);
   const s11 = await PN8.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("orphan", await idOf("A"), transport("A")); return req.session; })`);
   const e11 = PE.ev(`code(async () => { window.ap11 = await keys.approveEnrollment(${J(s11.ok)}, fast); await ap11.code(fast); await ap11.approve(); return true; })`);
   await PN8.ev(`code(() => req.code(fast))`);
@@ -303,7 +308,7 @@ try {
       await page.goto(ON2 + "/");
       await page.waitForFunction("window.ready === true", null, { timeout: 20000 });
       const FF = { ev: (expr) => page.evaluate(expr) };
-      await FF.ev(`code(async () => { const r = indexedDB.deleteDatabase("sagebrush-e2e-v1"); await new Promise((ok) => { r.onsuccess = r.onerror = r.onblocked = ok; }); return true; })`);
+      await FF.ev(`code(async () => { const r = indexedDB.deleteDatabase("sagebrush-e2e-v1"); await new Promise((ok) => { r.onsuccess = r.onerror = ok; }); return true; })`);
       const sf = await FF.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("Firefox", await idOf("A"), transport("A")); return req.session; })`);
       const ef = PE.ev(`code(async () => { window.apf = await keys.approveEnrollment(${J(sf.ok)}, fast); return await apf.code(fast); })`);
       const nf = await FF.ev(`code(() => req.code(fast))`);
@@ -320,10 +325,63 @@ try {
     }
   } else console.log("skip Firefox rows (set PLAYWRIGHT to playwright's index.mjs)");
 
+  // ---- reconcile never erases on the server's word: a compacted chain, or a faked entry at h+1, leaves N pending
+  const PN9 = await open(ON2);
+  await PN9.ev(`code(async () => { const r = indexedDB.deleteDatabase("sagebrush-e2e-v1"); await new Promise((ok) => { r.onsuccess = r.onerror = ok; }); return true; })`);
+  const s12 = await PN9.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("liar", await idOf("A"), transport("A")); return req.session; })`);
+  const e12 = PE.ev(`code(async () => { window.ap12 = await keys.approveEnrollment(${J(s12.ok)}, fast); await ap12.code(fast); await ap12.approve(); return true; })`);
+  await PN9.ev(`code(() => req.code(fast))`);
+  await e12;
+  await PN9.ev(`code(() => req.approved(fast))`);
+  const fakeTail = await PN9.ev(`code(async () => {
+    // (the server shows an entry at h+1 that isn't ours and doesn't verify: a forged add of another device)
+    const forged = (es) => { const last = JSON.parse(es[es.length - 1]); const f = { ...last, body: { ...last.body, seq: last.body.seq + 1, prev: "A".repeat(43), device: { ...last.body.device, id: "aaaaaaaaaaaaaaaaaaaaaaaaaa" } } }; return [...es, JSON.stringify(f)]; };
+    const r = await K.DeviceKeys.load(await idOf("A"), transport("A", { chain: forged })).then(() => "loaded", (e) => e.code);
+    // (and a chain shown compacted: its first entry not genesis)
+    const r2 = await K.DeviceKeys.load(await idOf("A"), transport("A", { chain: (es) => es.slice(1) })).then(() => "loaded", (e) => e.code);
+    return [r, r2];
+  })`);
+  ok(J(fakeTail.ok) === J(["enroll_pending", "enroll_pending"]), "N: a forged entry at h+1, or a chain shown compacted, leaves it pending (keys kept, nothing erased)", fakeTail);
+  await PE.ev(`code(() => ap12.complete(fast))`);
+  const real12 = await PN9.ev(`code(async () => !!(await K.DeviceKeys.load(await idOf("A"), transport("A")))?.device.id)`);
+  ok(real12.ok === true, "N: the real add then reconciles to the device", real12);
+
+  // ---- a definitive refusal of the append (4xx, h+1 empty) ends the stored request: not re-sent on every load
+  const PN10 = await open(ON2);
+  await PN10.ev(`code(async () => { const r = indexedDB.deleteDatabase("sagebrush-e2e-v1"); await new Promise((ok) => { r.onsuccess = r.onerror = ok; }); return true; })`);
+  const s13 = await PN10.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("refused", await idOf("A"), transport("A")); return req.session; })`);
+  const e13 = PE.ev(`code(async () => {
+    const k = await K.DeviceKeys.load(await idOf("A"), transport("A", { post: async () => ({ status: 400, json: { error: { code: "invalid" } } }) }));
+    window.ap13 = await k.approveEnrollment(${J(s13.ok)}, fast); await ap13.code(fast); await ap13.approve(); return true; })`);
+  await PN10.ev(`code(() => req.code(fast))`);
+  await e13;
+  await PN10.ev(`code(() => req.approved(fast))`);
+  const c13 = await PE.ev(`code(() => ap13.complete(fast))`);
+  const left13 = await PE.ev(`code(async () => { const k = await K.DeviceKeys.load(await idOf("A"), transport("A")); return (await k.resumeEnrollments()).length; })`);
+  ok(c13.code === "server" && left13.ok === 0, "E: a definitive 4xx with h+1 empty ends the stored request (nothing left to re-send)", { c13, left13 });
+  await PN10.ev(`code(async () => K.startOverEnrollment(await idOf("A")))`);
+
+  // ---- resume leaves another tab's live approval alone (its session lock held, before its append)
+  const PN11 = await open(ON2);
+  await PN11.ev(`code(async () => { const r = indexedDB.deleteDatabase("sagebrush-e2e-v1"); await new Promise((ok) => { r.onsuccess = r.onerror = ok; }); return true; })`);
+  // (on account C, whose mailbox has room: A's has had more than its 16 live setups in the last 10 minutes)
+  const mkC = await PE.ev(`code(async () => { const r = await K.DeviceKeys.create("laptop", await idOf("C"), transport("C")); await r.confirm(); window.keysC = r.keys; return true; })`);
+  ok(mkC.ok === true, "(E: encryption on for account C)", mkC);
+  const s14 = await PN11.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("live", await idOf("C"), transport("C")); return req.session; })`);
+  const e14 = PE.ev(`code(async () => { window.ap14 = await keysC.approveEnrollment(${J(s14.ok)}, fast); await ap14.code(fast); return true; })`);
+  const n14 = await PN11.ev(`code(() => req.code(fast))`);
+  const r14 = await e14;
+  ok(r14.ok === true && typeof n14.ok === "string", "(the live approval reached its code)", { s14, r14, n14 });
+  const PE4 = await open(OE);
+  const res14 = await PE4.ev(`code(async () => { const k = await K.DeviceKeys.load(await idOf("C"), transport("C")); return await k.resumeEnrollments(); })`);
+  const cont14 = await PE.ev(`code(() => ap14.approve())`);
+  ok(J(res14.ok) === "[]" && cont14.code === undefined, "E: resume in another tab leaves a live approval (lock held, before its append) alone; it continues", { res14, cont14 });
+  await PE.ev(`code(() => ap14.cancel())`);
+
   // ---- an IndexedDB written by version 1 opens under version 2 with its device and pin unchanged
   const PV = await open(ON2);
   const upg = await PV.ev(`(async () => {
-    await new Promise((ok) => { const r = indexedDB.deleteDatabase("sagebrush-e2e-v1"); r.onsuccess = r.onerror = r.onblocked = ok; });
+    await new Promise((ok) => { const r = indexedDB.deleteDatabase("sagebrush-e2e-v1"); r.onsuccess = r.onerror = ok; });
     await new Promise((ok, no) => { const r = indexedDB.open("sagebrush-e2e-v1", 1); r.onupgradeneeded = () => { r.result.createObjectStore("devices"); r.result.createObjectStore("pins"); };
       r.onsuccess = () => { const tx = r.result.transaction(["devices", "pins"], "readwrite"); tx.objectStore("devices").put({ id: "d", marker: 1 }, "acct"); tx.objectStore("pins").put({ seq: 3, hash: "h", generation: "g" }, "acct"); tx.oncomplete = () => { r.result.close(); ok(); }; }; r.onerror = no; });
     await code(() => K.startOverEnrollment("acct"));
