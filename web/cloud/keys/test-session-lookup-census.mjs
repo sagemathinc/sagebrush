@@ -5,7 +5,7 @@
 // and the public path's refusal of it are decided in signer.ts and nowhere else.
 //
 // The rule, over every tracked TypeScript and JavaScript source under web/cloud/ but tests (a file whose name starts
-// with test-), read with TypeScript's parser (the pinned typescript-api), so comments never count and every SQL
+// with test-, or in a test/ directory), read with TypeScript's parser (the pinned typescript-api), so comments never count and every SQL
 // statement is seen WHOLE: each string or template literal, and each chain of them joined by +, however many lines it
 // spans, with its interpolations kept as ${...}.
 //   - A statement reads sessions if it names the table after FROM or JOIN in any spelling SQLite accepts (sessions,
@@ -19,6 +19,8 @@
 //     already resolved, by its hash and its account together, listed in RECHECKS by file, enclosing function or
 //     constant, and EXPECTED COUNT, so a new one anywhere, or a second one in a listed place, fails, and so does a
 //     listed one that is gone. Reads not keyed by token (bookkeeping by account, sid or time) aren't lookups.
+//   - The portable server's own sign-in store (web/cloud/portable/auth/store.ts: a separate deployment, AUTH_PROVIDER
+//     "local" only) is listed the same way, in PORTABLE, and each of its reads must pin kind 'local'.
 //   - readSession's kinds parameter has no default and isn't optional, and the kind SQL (sessionKinds) is reached only
 //     from readSession.
 // And the signer's kind set stays the signer's (over every tracked source under web/, tests aside): outside
@@ -65,6 +67,17 @@ const RECHECKS = new Map([
   // (the relay token: the authenticated session's identity's verified address)
   ["web/cloud/site/src/relay-token.ts:verifiedEmail", 1],
 ]);
+const PORTABLE_STORE = "web/cloud/portable/auth/store.ts";
+/** The portable server's own sign-in store (a separate deployment, AUTH_PROVIDER "local" only, so never a signer
+ * session): its token reads all go through its LIVE condition, which pins kind 'local' (core's LOCAL_KINDS, compared by
+ * its auth-machine test). Listed like the re-checks, by enclosing name and count, and each must keep that pin. */
+const PORTABLE = new Map([
+  [`${PORTABLE_STORE}:LIVE`, 1],
+  [`${PORTABLE_STORE}:liveSession`, 1],
+  [`${PORTABLE_STORE}:touchSession`, 1],
+  [`${PORTABLE_STORE}:sessionLive`, 1],
+]);
+const LOCAL_PIN = /\bs\.kind = 'local'/;
 
 let failures = 0, count = 0;
 const ok = (cond, what) => {
@@ -150,6 +163,10 @@ export function census(files) {
       const key = `${path}:${s.name}`;
       if (key === LOOKUP) lookups.push(`${path}:${s.line}`);
       else if (RECHECKS.has(key)) seen.set(key, (seen.get(key) ?? 0) + 1);
+      else if (PORTABLE.has(key)) {
+        if (!LOCAL_PIN.test(s.text)) bad.push(`${path}:${s.line} (${s.name}): the portable store's read of sessions by token without kind 'local': ${s.text.replace(/\s+/g, " ").slice(0, 140)}`);
+        seen.set(key, (seen.get(key) ?? 0) + 1);
+      }
       else bad.push(`${path}:${s.line} (${s.name}): a read of sessions by token outside readSession and the listed re-checks: ${s.text.replace(/\s+/g, " ").slice(0, 140)}`);
     }
     // (readSession: its kinds required; its calls' kinds PUBLIC_KINDS, bare, outside signer.ts; the kind SQL only inside
@@ -242,6 +259,12 @@ ${body}` });
   // (touchIdle, as server.ts has it: listed, at count 1)
   const touch = census([{ path: STORE, text: "export async function touchIdle() { return db.prepare(`UPDATE sessions SET last_used = ?2, expires = MIN(abs_expires, ?2 + idle_s) WHERE token_hash = ?1 AND last_used IS ?3 RETURNING expires`).first(); }" }]);
   ok(touch.bad.length === 0 && touch.seen.get(`${STORE}:touchIdle`) === 1, "fixture: touchIdle's UPDATE ... RETURNING passes as listed (count 1)");
+  // (the portable store: its listed reads pass only while they keep kind 'local'; anywhere else in it, a new read fails)
+  const portable = (body) => census([{ path: PORTABLE_STORE, text: body }]);
+  const pin = portable("const LIVE = `FROM sessions s WHERE s.token_hash = ?1 AND s.kind = 'local'`; export function liveSession() { return db.query(`SELECT s.account_id ${LIVE}`).get(); }");
+  ok(pin.bad.length === 0 && pin.seen.get(`${PORTABLE_STORE}:liveSession`) === 1, "fixture: the portable store's listed read with kind 'local' passes");
+  ok(portable("export function liveSession() { return db.query(`SELECT s.account_id FROM sessions s WHERE s.token_hash = ?1`).get(); }").bad.length === 1, "fixture: the portable store's listed read without kind 'local' fails");
+  ok(portable("export function other() { return db.query(`SELECT s.account_id FROM sessions s WHERE s.token_hash = ?1 AND s.kind = 'local'`).get(); }").bad.length === 1, "fixture: a new read in the portable store, outside the listed names, fails");
   for (const [what, text] of [
     ["a write's sub-select", 'function w() { db.prepare("DELETE FROM sessions WHERE token_hash = ?1"); db.prepare(`INSERT INTO revoke_outbox (sid) SELECT provider_sid FROM sessions WHERE token_hash = ?1`); }'],
     ["bookkeeping by account", 'function w() { db.prepare("SELECT token_hash, expires FROM sessions WHERE account_id = ?1").all(); }'],
@@ -252,7 +275,7 @@ ${body}` });
 
 // ---- the repository
 const tracked = execFileSync("git", ["ls-files", "-z", "--", "web/"], { cwd: root, encoding: "utf8" }).split("\0").filter(Boolean)
-  .filter((p) => /\.(?:[cm]?[jt]s|tsx)$/.test(p) && !/(?:^|\/)test-[^/]*$/.test(p) && !p.includes("/node_modules/"));
+  .filter((p) => /\.(?:[cm]?[jt]s|tsx)$/.test(p) && !/(?:^|\/)test-[^/]*$/.test(p) && !/\/test\//.test(p) && !p.includes("/node_modules/"));
 const files = tracked.map((path) => ({ path, text: readFileSync(join(root, path), "utf8") }));
 const r = census(files);
 for (const b of r.bad) console.log("  ", b);
@@ -260,6 +283,7 @@ ok(files.length > 300 && files.some((f) => f.path === STORE), `the scan read web
 ok(r.bad.length === 0, "no read of sessions by token outside readSession and the listed re-checks, and every readSession call names a set");
 ok(r.lookups.length === 1, `exactly one lookup, in readSession (${r.lookups.join(", ")})`);
 for (const [k, n] of RECHECKS) ok(r.seen.get(k) === n, `the listed re-check ${k}: ${n} statement(s) (found ${r.seen.get(k) ?? 0})`);
+for (const [k, n] of PORTABLE) ok(r.seen.get(k) === n, `the portable store's listed read ${k}: ${n} statement(s) (found ${r.seen.get(k) ?? 0})`);
 // (the two sets are signer.ts's, and the public one refuses 'signer' there)
 const signer = readFileSync(join(root, "web/cloud/share/signer.ts"), "utf8");
 ok(/\nexport const SIGNER_KINDS: KindSet = Object\.freeze\(/.test(signer) && /\nexport const PUBLIC_KINDS: KindSet = Object\.freeze\(/.test(signer), "signer.ts exports SIGNER_KINDS and PUBLIC_KINDS");

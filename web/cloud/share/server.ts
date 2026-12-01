@@ -411,7 +411,7 @@ function sessionKinds(env: ShareEnv, set: KindSet): string {
       const dev = devGates(env);
       // (a 'local' row is valid only whole: a bounded idle limit, its last activity and an absolute end, so its expires
       // is the idle check; a partial or invalid row counts as no session)
-      if (localMode(env)) return ` AND s.kind = 'local' AND s.idle_s >= ${IDLE_MIN_S} AND s.idle_s <= ${IDLE_MAX_S} AND s.last_used IS NOT NULL AND s.last_used <= ?2 AND s.abs_expires IS NOT NULL AND s.expires <= s.abs_expires AND s.expires <= s.last_used + s.idle_s AND a.disabled IS NULL AND s.abs_expires > ?2`;
+      if (localMode(env)) return LOCAL_KINDS;
       const k = workosMode(env) ? (dev ? "'workos', 'dev'" : "'workos'") : dev ? "'legacy', 'dev'" : "'legacy'";
       return ` AND s.kind IN (${k}) AND a.disabled IS NULL AND (s.abs_expires IS NULL OR s.abs_expires > ?2)`;
     },
@@ -534,6 +534,10 @@ export async function sessionResult(req: Request, env: ShareEnv, ctx?: Ctx, give
 export const IDLE_TOUCH_S = 3600;
 /** The idle limits a 'local' session may carry (seconds): 10 minutes to 90 days */
 export const IDLE_MIN_S = 600, IDLE_MAX_S = 90 * 86400;
+/** The public path's sessions with AUTH_PROVIDER "local" (sessionKinds; PUBLIC_KINDS adds its refusal of 'signer'), as
+ * SQL (?2: now): a 'local' row valid only whole. The portable server's own store keeps the same text (its CORE_LOCAL,
+ * compared with this one by its auth-machine test). */
+export const LOCAL_KINDS = ` AND s.kind = 'local' AND s.idle_s >= ${IDLE_MIN_S} AND s.idle_s <= ${IDLE_MAX_S} AND s.last_used IS NOT NULL AND s.last_used <= ?2 AND s.abs_expires IS NOT NULL AND s.expires <= s.abs_expires AND s.expires <= s.last_used + s.idle_s AND a.disabled IS NULL AND s.abs_expires > ?2`;
 export const touchEvery = (idle_s: number) => Math.min(IDLE_TOUCH_S, Math.max(1, Math.floor(idle_s / 2)));
 /**
  * A session with an idle limit (sessions.idle_s, set by whoever made it) keeps `expires` at
