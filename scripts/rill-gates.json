@@ -150,6 +150,10 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:fivenum": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:head": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -238,11 +242,19 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:mad": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:max": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
   "builtin:mean": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:median": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
@@ -306,6 +318,10 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:sd": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:seq": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -322,6 +338,10 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:summary": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:tail": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -331,6 +351,10 @@
    "why": "computes on R values only: no host effect"
   },
   "builtin:unlist": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:var": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
@@ -682,6 +706,10 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:IQR": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:Re": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -707,6 +735,10 @@
    "why": "computes on R values only: no host effect"
   },
   "builtin:qpois": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:quantile": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },

@@ -149,7 +149,7 @@
   "rill-tests/df/test_1.R#df-5": {
    "class": "not-implemented",
    "reason": "summary() of a data frame (A3: str and summary)",
-   "sha256": "25dc76a3f9a6351a863bbb717f101b818c301ca6253d62c73e3b80dfc1752bd8"
+   "sha256": "05108f6bf646f8f9a41615a138c5289e4e07e20891942f1e0c1682aefc19c389"
   },
   "rill-tests/df/test_1.R#df-6": {
    "class": "not-implemented",
@@ -245,11 +245,6 @@
    "class": "not-implemented",
    "reason": "table() (A3, after lists: a table's dimnames are a list)",
    "sha256": "01e1ed917f300485324a5f7678cdfa856af6f3da1035b68c7cf0a347c9edf84a"
-  },
-  "rill-tests/fac/test_1.R#fac-4": {
-   "class": "not-implemented",
-   "reason": "summary() of a factor (A3: summary)",
-   "sha256": "1877cd92a5221c33ac624fe1c310b3838e26de7f22430e28ac14a68f5eaee4c2"
   },
   "rill-tests/fac/test_1.R#fac-5": {
    "class": "not-implemented",
@@ -550,6 +545,11 @@
    "class": "not-implemented",
    "reason": "strings holding invalid UTF-8 and several warnings in one statement (A1.4)",
    "sha256": "8803a1e56a0393a458760f8b34aced6532561ba3a73928c7259c3b04b92ba593"
+  },
+  "rill-tests/stats/test_2.R#var-two-refused": {
+   "class": "not-implemented",
+   "reason": "var() and cov() of two variables, which come with cor (A3)",
+   "sha256": "83929c86ca1b3e6986cd95e75c066162fd82db7f57ca7bfa8db49183deb71abb"
   },
   "rill-tests/str/test_1.R#str-10": {
    "class": "not-implemented",
