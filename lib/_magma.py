@@ -10250,7 +10250,29 @@ class _PowerSeries(str):
 
 # ------------------------------------------------------------------ elliptic curves
 
+def _curve_from_polys(f, h):
+    """EllipticCurve(f) and EllipticCurve(f, h): y^2 + h y = f, as Magma 2.18-5's (f monic of degree 3, over the
+    integers or the rationals)."""
+    if f.parent().base_ring() not in (_sp.ZZ, _sp.QQ):
+        raise MagmaError("EllipticCurve of a polynomial over this ring is not supported yet", "'EllipticCurve'")
+    c = [_m_num(_Fraction(x)) for x in f.list()]
+    if f.degree() != 3 or c[3] != 1:
+        raise MagmaError("The given polynomial must be monic of degree 3", "'EllipticCurve'")
+    if h is None:
+        g = [0, 0]
+    elif not isinstance(h, _sp.Polynomial):
+        raise _bad_types("EllipticCurve", (f, h))
+    elif isinstance(h, _sp.Polynomial) and h.parent() == f.parent() and h.degree() <= 1:
+        g = ([_m_num(_Fraction(x)) for x in h.list()] + [0, 0])[:2]
+    else:
+        raise MagmaError("EllipticCurve(f, h) with this h is not supported yet", "'EllipticCurve'")
+    # (a1, a2, a3, a4, a6): h = a1 x + a3, f = x^3 + a2 x^2 + a4 x + a6
+    return EllipticCurve(MSeq([g[1], c[2], g[0], c[1], c[0]]))
+
+
 def EllipticCurve(a, b=None):
+    if isinstance(a, _sp.Polynomial):
+        return _curve_from_polys(a, b)
     if b is not None and (isinstance(a, str) or _num(a) and _num(b)):
         # a label is one argument, and a curve's coefficients come in a sequence
         raise _bad_types("EllipticCurve", (a, b))
