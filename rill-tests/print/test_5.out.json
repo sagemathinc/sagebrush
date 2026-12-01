@@ -359,6 +359,18 @@
    "status": 0,
    "stderr": "",
    "stdout": "     a     t\n[1,] 1  1.05\n[2,] 5 -3.35\n     a    t\n[1,] 1  1.0\n[2,] 5 -3.4\n     a     t\n[1,] 1  1.05\n[2,] 5 -3.35\n"
+  },
+  {
+   "id": "coefmat-fractional-dig-tst-pvalue",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     a b t Pr(t)\n[1,] 1 2 3   0.1\n"
+  },
+  {
+   "id": "coefmat-dig-tst-22-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     a t\n[1,] 1 3\n     a b      t                    Pr(t)\n[1,] 1 2 3.1235 0.1234567889999999973361\n"
   }
  ],
  "file": "rill-tests/print/test_5.R",

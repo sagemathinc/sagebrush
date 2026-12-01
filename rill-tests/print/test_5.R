@@ -245,3 +245,8 @@ printCoefmat(cbind(a = c(1, 2), b = 2, t = 3, `Pr(t)` = c(0.01, 1.2)))
 printCoefmat(cbind(a = c(1, 5), t = c(1.04567, -3.35123)), dig.tst = 1.5)
 printCoefmat(cbind(a = c(1, 5), t = c(1.04567, -3.35123)), dig.tst = 1)
 printCoefmat(cbind(a = c(1, 5), t = c(1.05, -3.35)), dig.tst = 2.7)
+#-- coefmat-fractional-dig-tst-pvalue
+printCoefmat(cbind(a = 1, b = 2, t = 3, `Pr(t)` = .123456), dig.tst = 1.5)
+#-- coefmat-dig-tst-22-5
+printCoefmat(cbind(a = 1, t = 3), dig.tst = 22.5)
+printCoefmat(cbind(a = 1, b = 2, t = 3.123456789, `Pr(t)` = .123456789), dig.tst = 22.5)

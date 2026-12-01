@@ -269,9 +269,11 @@ def print_coefmat(sess, call, args):
         raise _coefficient_index_error(message)
 
     digits = int(_number(_arg(args, "digits"), "printCoefmat(digits =)", max(3, sess.options["digits"] - 2)))
-    # (a fractional dig.tst rounds to the nearest whole digit count: R 4.5.3, dig.tst = 1.5 shows two decimals)
-    dig_tst = int(math.floor(_number(_arg(args, "dig.tst"), "printCoefmat(dig.tst =)", max(1, min(5, digits - 1))) + 0.5))
-    if not 1 <= digits <= 22 or not 1 <= dig_tst <= 22:
+    # (R 4.5.3 uses a fractional dig.tst two ways: the statistic is rounded to the nearest whole count of places
+    # (dig.tst = 1.5 shows 1.05), while format.pval truncates it (dig.tst = 1.5 shows a p-value as 0.1))
+    dig_raw = _number(_arg(args, "dig.tst"), "printCoefmat(dig.tst =)", max(1, min(5, digits - 1)))
+    dig_tst, dig_p = int(math.floor(dig_raw + 0.5)), int(dig_raw)
+    if not 1 <= digits <= 22 or not 1 <= dig_tst <= 23 or not 1 <= dig_p <= 22:
         raise NotSupported("printCoefmat() with digits or dig.tst outside 1...22")
     stars_arg = _arg(args, "signif.stars")
     stars = sess.options["show.signif.stars"] if stars_arg is MISSING else (
@@ -322,7 +324,7 @@ def print_coefmat(sess, call, args):
         codes = None
         if show_p:
             p = columns[-1]
-            formatted[-1] = _p_strings(p, dig_tst, eps, "", scipen, decimal, outer=("printCoefmat", "format.pval"))
+            formatted[-1] = _p_strings(p, dig_p, eps, "", scipen, decimal, outer=("printCoefmat", "format.pval"))
             # (stars only when some p-value is below 0.1, so p-values above 1 then print without a legend)
             if stars and any(not _missing(v) and v < 0.1 for v in p):
                 codes = _star_codes(p)
