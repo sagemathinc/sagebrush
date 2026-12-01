@@ -1865,10 +1865,14 @@ export function floatCall(x: any = 0): any {
   if (x instanceof StrLayout) return floatCall(x.$v);
   let bytes = O.bufferViewOf(x);
   // (a Python class's buffer, its __buffer__'s memoryview, as CPython's PyObject_GetBuffer)
+  // (one that cannot give its buffer is no buffer: the TypeError below, as CPython's)
   if (bytes === undefined && lookupType(typeOf(x), "__buffer__") !== undefined) {
-    const view = O.lookupSpecial(x, "__buffer__")(x, 0);
-    if (typeName(view) !== "memoryview") raise(T.TypeError, `__buffer__ returned non-memoryview object`);
-    bytes = O.bufferViewOf(view);
+    try {
+      const view = O.lookupSpecial(x, "__buffer__")(x, 0);
+      if (typeName(view) === "memoryview") bytes = O.bufferViewOf(view);
+    } catch (e) {
+      if (!isinstance(toPyExc(e), T.Exception)) throw e;
+    }
   }
   if (bytes !== undefined) {
     const text = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length).toString("latin1");
@@ -3039,7 +3043,10 @@ dict.$dict.set("__hash__", null);
 // ------------------------------------------------------------------ set, frozenset
 
 const set = builtinType("set", [object], (x: any = undefined) => O.newSet(x));
-const frozenset = builtinType("frozenset", [object], (x: any = undefined) => (x instanceof O.PySet && x.$frozen && x.$cls === T.frozenset ? x : O.newSet(x, true)));
+const frozenset = builtinType("frozenset", [object], (x: any = undefined) =>
+  // (an exact frozenset is itself; another set or frozenset, a subclass's too, is copied from its own
+  // items, never through a subclass's __iter__, as CPython's set_update_internal)
+  x instanceof O.PySet ? (x.$frozen && x.$cls === T.frozenset ? x : O.newSet(O.setItems(x), true)) : O.newSet(x, true));
 class FrozenBase extends O.PySet {
   constructor() {
     super();

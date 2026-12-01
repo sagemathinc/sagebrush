@@ -348,3 +348,19 @@ row("t1", "object-init-overridden", lambda: OwnInit(1))
 row("t1", "object-init-plain-class", lambda: object.__init__(NoInit(), 1))
 row("t1", "object-new-plain-class", lambda: NoInit(1))
 row("t2", "unhashable-array-exporter", lambda: hash(memoryview(array("B", [1])).toreadonly()))
+
+
+# Review round 2 (CPython 3.14.10).
+class IterOverride(frozenset):
+    def __iter__(self):
+        return iter([5, 6])
+
+
+class BrokenExport:
+    def __buffer__(self, flags):
+        raise LookupError("no export")
+
+
+row("s1", "frozenset-copies-items-not-iter", lambda: (lambda s: (1 in s, 5 in s))(frozenset(IterOverride([1, 2]))))
+row("s1", "set-subclass-copy", lambda: sorted(frozenset({3, 4})))
+row("s4", "failing-buffer-export", lambda: float(BrokenExport()))

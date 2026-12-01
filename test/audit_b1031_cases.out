@@ -120,3 +120,6 @@ t1 object-init-overridden TypeError: object.__init__() takes exactly one argumen
 t1 object-init-plain-class TypeError: NoInit.__init__() takes exactly one argument (the instance to initialize)
 t1 object-new-plain-class TypeError: NoInit() takes no arguments
 t2 unhashable-array-exporter TypeError: unhashable type: 'array.array'
+s1 frozenset-copies-items-not-iter (True, False)
+s1 set-subclass-copy [3, 4]
+s4 failing-buffer-export TypeError: float() argument must be a string or a real number, not 'BrokenExport'

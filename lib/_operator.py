@@ -43,6 +43,13 @@ def __getattr__(name):
     if name == "_compare_digest":
         from _pyjs_digest import _compare_digest
         return _compare_digest
+    # (imported on its own, `import _operator` loads no other module, as CPython's; its functions,
+    # operator.py's made builtins, come on first use: importing operator, which defines them,
+    # imports this module back and calls _builtins_of_operator)
+    if not _populated and not name.startswith("__"):
+        import operator  # noqa: F401
+        if name in globals():
+            return globals()[name]
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
@@ -67,11 +74,3 @@ def _builtins_of_operator():
 
 
 index = _pyjs_types.as_builtin(index, "_operator", True)
-
-# (imported on its own, as `import _operator`, it has its functions too: operator.py, which
-# defines them, imports this module back and calls _builtins_of_operator)
-import sys as _sys
-if "operator" not in _sys.modules:
-    import operator as _operator_py
-    del _operator_py
-del _sys

@@ -1,6 +1,8 @@
-"""_operator imported on its own, before operator (audit B1031, review round)."""
+"""_operator imported on its own, before operator (audit B1031, review rounds)."""
+import sys
 import _operator
 
+print("operator" in sys.modules)
 print(_operator.add(1, 2), type(_operator.add).__name__)
 try:
     _operator.add(a=1, b=2)
