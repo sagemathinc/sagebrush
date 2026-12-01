@@ -3102,18 +3102,35 @@ def lexsort(keys, axis=-1):
     return array(sorted(range(n), key=lambda i: tuple(k[i] for k in reversed(keys))), dtype=int64)
 
 
+def _sort_key(kind):
+    # (NumPy's sort order, which searchsorted and digitize search in: NaN after every number, +inf too; a complex
+    # number by real part, then imaginary part, as NumPy's [R + Rj, R + nanj, nan + Rj, nan + nanj]. Other kinds
+    # by their own order)
+    if kind == "f":
+        return lambda x: (True, 0.0) if x != x else (False, x)
+    if kind == "c":
+        def key(x):
+            x = complex(x)
+            rn, im = x.real != x.real, x.imag != x.imag
+            return (rn, im, 0.0 if rn else x.real, 0.0 if im else x.imag)
+        return key
+    return lambda x: x
+
+
 def searchsorted(a, v, side="left", sorter=None):
     import bisect
     a = asarray(a)
     # (a sorted 1-D array, as NumPy's; any other depth refused in its words)
     if a.ndim != 1:
         raise ValueError("object of too small depth for desired array" if a.ndim == 0 else "object too deep for desired array")
+    vv = asarray(v)
+    key = _sort_key(result_type(a.dtype, vv.dtype).kind)
     a = a.tolist()
     if sorter is not None:
         a = [a[i] for i in asarray(sorter).tolist()]
+    a = [key(x) for x in a]
     f = bisect.bisect_left if side == "left" else bisect.bisect_right
-    vv = asarray(v)
-    res = [f(a, x) for x in vv.ravel().tolist()]
+    res = [f(a, key(x)) for x in vv.ravel().tolist()]
     return array(res, dtype=int64).reshape(vv.shape) if vv.ndim else int64(res[0])
 
 
@@ -3528,13 +3545,37 @@ def bincount(x, weights=None, minlength=0):
     return array(res)
 
 
+def _monotonicity(b):
+    # (as NumPy's: 1 increasing, -1 decreasing, 0 neither. Leading repeats skipped, then the first step decides,
+    # compared with < and >, so a NaN edge never breaks it: [nan, 1, 0] is decreasing, [nan, nan] too)
+    n = len(b)
+    i = 1
+    while i < n and b[i] == b[0]:
+        i += 1
+    if i >= n:
+        return 1
+    up = b[i - 1] < b[i]
+    for j in range(i + 1, n):
+        if (b[j - 1] > b[j]) if up else (b[j - 1] < b[j]):
+            return 0
+    return 1 if up else -1
+
+
 def digitize(x, bins, right=False):
-    b = asarray(bins).tolist()
-    increasing = len(b) < 2 or b[1] >= b[0]
+    x, bins = asarray(x), asarray(bins)
+    if x.dtype.kind == "c":
+        raise TypeError("x may not be complex")
+    if bins.ndim != 1:
+        raise ValueError("object of too small depth for desired array" if bins.ndim == 0 else "object too deep for desired array")
+    mono = _monotonicity(bins.astype(float64).tolist())
+    if mono == 0:
+        raise ValueError("bins must be monotonically increasing or decreasing")
+    # (as NumPy's: the side is the same for decreasing bins, searched reversed and the result inverted; NaN is
+    # last either way, so a NaN x falls past every edge, or before them all in decreasing bins)
     side = "left" if right else "right"
-    if increasing:
-        return searchsorted(b, x, side=side)
-    return len(b) - searchsorted(b[::-1], x, side="left" if side == "right" else "right")
+    if mono == -1:
+        return len(bins) - searchsorted(bins[::-1], x, side=side)
+    return searchsorted(bins, x, side=side)
 
 
 # ------------------------------------------------------------------ products
