@@ -94,3 +94,31 @@ def key_bytes(strings):
         if s is not None:
             total += 6 * (3 * len(s) + 2 + 3 * sum(s.count(c) for c in _EXPANDS if c in s)) + 64
     return total
+
+
+# a sort keeps every key while its keys take at most this (a reservation this small is admitted without reading the
+# host's memory, mem.SMALL_BYTES); a larger one compares two strings at a time, building their keys then
+_CACHED_BYTES = 1 << 20
+
+
+class _Pair:
+    """A string under a sort that builds keys two at a time: identical strings are equal at once, and only a
+    comparison holds keys (R 4.5.3's sort of 2000 strings of 2000 characters keeps nothing but the strings)."""
+    __slots__ = ("s",)
+
+    def __init__(self, s):
+        self.s = s
+
+    def __lt__(self, other):
+        return self.s != other.s and key(self.s) < key(other.s)
+
+    def __eq__(self, other):
+        return self.s == other.s or key(self.s) == key(other.s)
+
+
+def sort_key(strings):
+    """(a key function for sorting strings, the bytes its keys hold together): their keys while those take at most
+    1 MB, else _Pair, which holds none."""
+    nbytes = key_bytes(strings)
+    return (key, nbytes) if nbytes <= _CACHED_BYTES else (_Pair, 0)
+

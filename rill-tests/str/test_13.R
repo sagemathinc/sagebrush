@@ -104,3 +104,7 @@ x <- c("a", "\ta", "\t", " ", "b", "a\t", "\na", "\001", ""); order(x); sort(c("
 x <- paste0(rep("a", 2000L), collapse = ""); length(sort(rep(x, 2000L))); length(order(rep(x, 2000L))); y <- c(paste0(rep("b", 3000L), collapse = ""), paste0(rep("a", 3000L), collapse = "")); order(y)
 #-- factor-levels-controls
 levels(factor(c("b", "\ta", "a", "\na"))); max(c("\t", " ", "a"))
+#-- factor-long-strings-levels
+x <- paste0(rep("a", 3000L), collapse = ""); length(factor(rep(x, 500L), levels = x)); length(levels(factor(rep(x, 500L))))
+#-- sort-order-long-distinct-strings
+x <- paste0(rep("a", 3000L), collapse = ""); y <- c(paste0(x, "b"), paste0(x, "A"), paste0(x, "a"), paste0(x, " ")); rep(y, 100L)[order(rep(y, 100L))[c(1, 101, 201, 301)]] == y[c(4, 3, 2, 1)]; order(rep(y, 2L)); order(rep(y, 2L), decreasing = TRUE)

@@ -506,27 +506,28 @@ def all_(sess, call, args):
 
 # ---------------------------------------------------------------- sort and order
 
-def _sort_key(t):
+def _sort_key(x):
+    t = x.type
     if t == "character":
         # (R's collation, as factor levels use it: text it can't order exactly yet is refused, not guessed)
-        from .collate import key
-        return key
+        from .collate import sort_key
+        return sort_key(x.data)[0]
     if t == "complex":
         return lambda z: (z.real, z.imag)
     return lambda e: e
 
 
 def _key_bytes(x):
-    """The bytes a sort's keys of x hold besides its elements: strings' collation keys (collate.key_bytes)."""
+    """The bytes a sort's keys of x hold besides its elements: strings' collation keys (collate.sort_key)."""
     if x.type != "character":
         return 0
-    from .collate import key_bytes
-    return key_bytes(x.data)
+    from .collate import sort_key
+    return sort_key(x.data)[1]
 
 
 def _order_of(x, decreasing):
     """Positions of x's non-NA elements in order (stable, decreasing too), then its NA positions."""
-    key = _sort_key(x.type)
+    key = _sort_key(x)
     good = [k for k, e in enumerate(x.data) if not _is_na(e)]
     bad = [k for k, e in enumerate(x.data) if _is_na(e)]
     good.sort(key=lambda k: key(x.data[k]), reverse=decreasing)
@@ -622,7 +623,7 @@ def order(sess, call, args):
             return RVector("integer", [k + 1 for k in itertools.chain(*parts)])
     if any(_is_na(e) for v in vs for e in v.data):
         raise NotSupported("order() of several keys with NA")
-    fs = [_sort_key(v.type) for v in vs]
+    fs = [_sort_key(v) for v in vs]
     # (the result, the sorted positions and one key per key vector for each element)
     with mem.reserve(n, "integer", (n, "integer"), *[(n, v.type) for v in vs],
                      extra_bytes=sum(_key_bytes(v) for v in vs)):

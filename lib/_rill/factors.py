@@ -91,7 +91,7 @@ def _sorted_unique(x):
         seen.add(e)
         vals.append(e)
     if x.type == "character":
-        vals.sort(key=collate.key)
+        vals.sort(key=collate.sort_key(vals)[0])
     else:
         vals.sort()
     return [coerce_elt(e, x.type, "character") for e in vals] + (["NaN"] if nan else [])
@@ -119,9 +119,11 @@ def factor(sess, call, args, force_ordered=False):
         ordered = "ordered" in _class(x) if o is MISSING else _flag(o, "ordered =")
     if _arg(args, "nmax") is not MISSING:
         raise NotSupported("factor(nmax =)")
-    # (the codes, the values as strings, the levels, and the levels' collation keys at most one a value)
+    # (the codes, the values as strings, the levels, and when they are sorted the levels' collation keys, at most
+    # one a value)
+    sorting = x.type == "character" and _arg(args, "levels") is MISSING and not was_factor
     with mem.reserve(n, "integer", (n, "character"), (n, "character"),
-                     extra_bytes=collate.key_bytes(x.data) if x.type == "character" else 0):
+                     extra_bytes=collate.sort_key(x.data)[1] if sorting else 0):
         values = _strings(x, "factor()")
         lv = _arg(args, "levels")
         if lv is MISSING:

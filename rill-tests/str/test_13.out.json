@@ -155,6 +155,18 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"\\ta\" \"\\na\" \"a\"   \"b\"  \n[1] \"a\"\n"
+  },
+  {
+   "id": "factor-long-strings-levels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 500\n[1] 1\n"
+  },
+  {
+   "id": "sort-order-long-distinct-strings",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE TRUE TRUE TRUE\n[1] 4 8 3 7 2 6 1 5\n[1] 1 5 2 6 3 7 4 8\n"
   }
  ],
  "file": "rill-tests/str/test_13.R",
