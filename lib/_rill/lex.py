@@ -120,12 +120,15 @@ class _Lexer:
             self.line_start = self.src.rindex("\n", i, j) + 1
 
     def where(self, k):
-        """The (line, column) of src[k], columns from 1, a tab moving to the next column after a multiple of 8 (R
-        4.5.3: "<tab>\\x00"'s NUL error is at column 12)."""
+        """The (line, column) of src[k], columns from 1: a tab spans to the next multiple of 8, and R names a
+        character's last column (R 4.5.3: "<tab>\\x00"'s NUL error is at column 12, and "<tab>a\\<tab>"'s
+        unrecognized escape at 16)."""
         nl = self.src.rfind("\n", 0, k)
         col = 1
         for j in range(nl + 1, k):
             col = (col + 7) // 8 * 8 + 1 if self.src[j] == "\t" else col + 1
+        if k < len(self.src) and self.src[k] == "\t":
+            col = (col + 7) // 8 * 8
         return self.src.count("\n", 0, k) + 1, col
 
     def eof(self, incomplete=False):
@@ -409,10 +412,6 @@ def _escape(src, j, backtick=False, low=False):
             from .eval import NotSupported
             return k, None, None, (NotSupported("an unpaired surrogate escape"), j)
         return end, chr(v), "u", None
-    if not e.isascii():
-        # (R quotes the escape's first byte alone, which a Rill string can't hold: R 4.5.3, `a\é` names \ and 0xC3)
-        from .eval import NotSupported
-        return j + 1, None, None, (NotSupported("the error for an unrecognized escape of a non-ASCII character"), j)
     return j + 1, None, None, ("'\\%s' is an unrecognized escape in character string" % e, j)
 
 
