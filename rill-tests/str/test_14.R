@@ -103,3 +103,7 @@ formatC(character(), flag = NA_character_)
 formatC(numeric(), flag = list("-"))
 #-- format-width-complex-fraction-in-range
 format(1, width = -2147483647.5 + 1i)
+#-- formatC-list-factor-flag-error
+formatC(numeric(), flag = list(factor("-")))
+#-- formatC-list-factor-flag-error-nonempty
+formatC(c(2, NA), width = 5, flag = list(factor("-")))

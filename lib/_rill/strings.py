@@ -819,12 +819,16 @@ def _flag_text(flag, call):
     list's one string), of R's flag characters (R 4.5.3: formatC(numeric(), flag = "?") is "'flag' should contain
     only characters from [0+- #'I]", flag = factor("-") and list("-") are "-")."""
     from .values import RList
-    if isinstance(flag, RList) and len(flag.data) == 1:
+    from .factors import is_factor, labels_of
+    in_list = isinstance(flag, RList) and len(flag.data) == 1
+    if in_list:
         flag = flag.data[0]
     if not isinstance(flag, RVector) or len(flag.data) != 1:
         raise RError("'flag' must be a character string", call)
-    from .factors import is_factor, labels_of
-    if is_factor(flag):
+    if is_factor(flag) and in_list:
+        # (a factor in a list reads as its code: R 4.5.3, flag = list(factor("-")) is the flag error)
+        text = None if flag.data[0] is None else str(flag.data[0])
+    elif is_factor(flag):
         text = labels_of(flag)[0]
     elif flag.type == "character":
         text = flag.data[0]
