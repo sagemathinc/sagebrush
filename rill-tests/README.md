@@ -13,3 +13,11 @@ Rill is Sagebrush's R mode (the design: `design/rill.md`). This directory holds 
 **Dataset values.** With the local oracle configured, `python3 rill-tests/check-datasets.py` checks the stored data frames against R 4.5.3's default and full-precision `dput()` bytes.
 
 **Clean room.** R is used only by calling functions and recording what they print. No R source is read, and no function's code is printed.
+
+**First hour of R.** `first-hour/test_1.R` holds the first-hour list (design/rill.md §15), recorded like every other file but not in `SCOPE.json`. `python3 rill-tests/coverage.py rill-tests/first-hour/test_1.R` (from the repository root) prints its parses / runs / exact tiers.
+
+**Checklist for every Rill PR body.**
+- The first-hour line: "first hour: parses P / runs R / exact E of 100", and which items moved.
+- "Fixes #N" or "Part of #N" for each audit issue it touches, with the fixed items named.
+- **Licence check for ported code or imported test data.** Name the package or project, its version, its licence (from its DESCRIPTION `License` field and LICENSE file), and the files ported. MIT, BSD and Apache-2.0 may be ported with attribution in the file header and the repository's licence notices. GPL code is never read (design/rill.md §2).
+- Each new or changed KNOWN row with its class and reason.
