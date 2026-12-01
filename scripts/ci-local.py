@@ -456,6 +456,10 @@ def run_job(name, job, combo, args, state):
                     env[k] = v
         for k, v in (step.get("env") or {}).items():
             senv[k] = substitute(str(v), ctx, lenient=True)
+        # (ENGINE_FULL is CI's engine-pass flag, needs.changes.outputs.engine_full, which is empty here: once this
+        # run's engine-wasm has built the engine, the jobs after it are that pass, as on CI, so they get its time scale)
+        if "ENGINE_FULL" in (step.get("env") or {}) and state.get("built"):
+            senv["ENGINE_FULL"] = "true"
         cwd = os.path.join(ROOT, substitute(step["working-directory"], ctx)) if "working-directory" in step else ROOT
         left = deadline - time.monotonic()
         limit = min(left, 60 * float(step["timeout-minutes"])) if "timeout-minutes" in step else left
