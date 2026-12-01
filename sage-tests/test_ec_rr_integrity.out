@@ -146,3 +146,15 @@ TypeError unable to coerce <class 'sage.rings.complex_double.ComplexDoubleElemen
 TypeError unable to coerce <class 'sage.rings.complex_mpfr.ComplexNumber'> to an integer
 TypeError unable to coerce <class 'sage.rings.complex_mpfr.ComplexNumber'> to an integer
 TypeError unable to coerce <class 'complex'> to an integer
+ValueError
+TypeError
+OverflowError
+TypeError
+ValueError cannot convert NaN or infinity to rational number
+ValueError cannot convert NaN or infinity to rational number
+ValueError cannot convert NaN or infinity to rational number
+ValueError cannot convert NaN or infinity to rational number
+OverflowError cannot convert float infinity to integer
+ValueError cannot convert float NaN to integer
+OverflowError cannot convert float infinity to integer
+ValueError cannot convert float NaN to integer

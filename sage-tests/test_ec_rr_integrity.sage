@@ -163,3 +163,13 @@ for t in [CDF(-1), CC(-1), CC(-1, 1), complex(-1), RDF(-1), RealField(100)(-1)]:
     show(lambda: EllipticCurve(QQ, [t, 0]))
 for t in [CDF(-1), CC(-1), CC(-1, 1), complex(-1)]:
     show(lambda: EllipticCurve(ZZ, [t, 0]))
+# the coefficients in turn: an infinity before a complex one
+for R in [QQ, ZZ]:
+    for a in [[RDF('+infinity'), CDF(1)], [CDF(1), RDF('+infinity')]]:
+        try:
+            EllipticCurve(R, a)
+        except Exception as e:
+            print(type(e).__name__)
+for R in [QQ, ZZ]:
+    for t in [RDF('+infinity'), RDF('nan'), float('inf'), float('nan')]:
+        show(lambda: EllipticCurve(R, [t, 1]))

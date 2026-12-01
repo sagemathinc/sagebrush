@@ -164,3 +164,13 @@ for t in [CDF(-_sage_const_1 ), CC(-_sage_const_1 ), CC(-_sage_const_1 , _sage_c
     show(lambda: EllipticCurve(QQ, [t, _sage_const_0 ]))
 for t in [CDF(-_sage_const_1 ), CC(-_sage_const_1 ), CC(-_sage_const_1 , _sage_const_1 ), complex(-_sage_const_1 )]:
     show(lambda: EllipticCurve(ZZ, [t, _sage_const_0 ]))
+# the coefficients in turn: an infinity before a complex one
+for R in [QQ, ZZ]:
+    for a in [[RDF('+infinity'), CDF(_sage_const_1 )], [CDF(_sage_const_1 ), RDF('+infinity')]]:
+        try:
+            EllipticCurve(R, a)
+        except Exception as e:
+            print(type(e).__name__)
+for R in [QQ, ZZ]:
+    for t in [RDF('+infinity'), RDF('nan'), float('inf'), float('nan')]:
+        show(lambda: EllipticCurve(R, [t, _sage_const_1 ]))

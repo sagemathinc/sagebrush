@@ -3650,13 +3650,24 @@ def EllipticCurve(x, y=None):
             # QQ(float(-1)) is -1; a complex one is Sage's TypeError, never
             # a curve over CC)
             import _sage_real
+            # (each coefficient in turn, as Sage converts them: an RDF
+            # infinity before a complex one is an OverflowError)
+            out = []
             for t in y:
                 if isinstance(t, complex) or type(t).__name__ in ("ComplexNumberMP", "ComplexDoubleElement"):
                     if x is QQ:
                         raise TypeError("unable to convert %s to a rational" % (t,))
                     cls = "complex" if type(t) is complex else _COMPLEX_CLASS.get(type(t).__name__, "sage.rings.complex_mpfr.ComplexNumber")
                     raise TypeError("unable to coerce <class '%s'> to an integer" % cls)
-            x, y = [QQ(t) if isinstance(t, (float, _sage_real.RealNumberMP)) else t for t in y], None
+                if isinstance(t, float) and (t != t or t in (float("inf"), float("-inf"))):
+                    # (Sage's errors: QQ's ValueError, ZZ's int() error)
+                    if x is QQ:
+                        raise ValueError("cannot convert NaN or infinity to rational number")
+                    int(t)
+                # (another precision's real only over QQ: over ZZ it is
+                # refused below, as before)
+                out.append(QQ(t) if isinstance(t, float) or (x is QQ and isinstance(t, _sage_real.RealNumberMP)) else t)
+            x, y = out, None
         elif _is_RR(x):
             import _sage_ec_rr
             return _sage_ec_rr.elliptic_curve(y)
