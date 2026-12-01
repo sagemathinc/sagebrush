@@ -99,3 +99,7 @@ x <- sprintf(sprintf("%964s%%d", "x"), 1L, 2L); x <- sprintf(sprintf("%965s%%d",
 x <- paste(rep("é", 500), collapse = ""); invisible(sprintf(x, 1))
 #-- sprintf-unused-warning-truncated-three-byte
 x <- paste0("ab", paste(rep("€", 400), collapse = "")); invisible(sprintf(x, 1)); y <- paste0("a", paste(rep("€", 400), collapse = "")); invisible(sprintf(y, 1))
+#-- sprintf-unused-warning-format-with-newline
+x <- paste0("a\n", sprintf("%60s", "b")); sprintf(x, 1); y <- paste0(sprintf("%60s", "b"), "\na"); sprintf(y, 1)
+#-- sprintf-unused-warnings-format-with-newline
+x <- paste0("a\n", sprintf("%60s", "b")); {sprintf(x, 1); sprintf("x", 1)}; y <- paste0(sprintf("%60s", "b"), "\na"); {sprintf(y, 1); sprintf("x", 1)}

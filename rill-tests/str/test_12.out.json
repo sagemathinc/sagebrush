@@ -293,6 +293,18 @@
    "status": 0,
    "stderr": "Warning message:\nIn sprintf(x, 1) :\n  one argument not used by format 'ab€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€ [ [... truncated]\nWarning message:\nIn sprintf(y, 1) :\n  one argument not used by format 'a€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€ [... truncated]\n",
    "stdout": ""
+  },
+  {
+   "id": "sprintf-unused-warning-format-with-newline",
+   "status": 0,
+   "stderr": "Warning message:\nIn sprintf(x, 1) : one argument not used by format 'a\n                                                           b'\nWarning message:\nIn sprintf(y, 1) :\n  one argument not used by format '                                                           b\na'\n",
+   "stdout": "[1] \"a\\n                                                           b\"\n[1] \"                                                           b\\na\"\n"
+  },
+  {
+   "id": "sprintf-unused-warnings-format-with-newline",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In sprintf(x, 1) : one argument not used by format 'a\n                                                           b'\n2: In sprintf(\"x\", 1) : one argument not used by format 'x'\nWarning messages:\n1: In sprintf(y, 1) :\n  one argument not used by format '                                                           b\na'\n2: In sprintf(\"x\", 1) : one argument not used by format 'x'\n",
+   "stdout": "[1] \"x\"\n[1] \"x\"\n"
   }
  ],
  "file": "rill-tests/str/test_12.R",
