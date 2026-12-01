@@ -4,9 +4,9 @@
  "title": "the Sage Tutorial",
  "source": "https://doc.sagemath.org/html/en/tutorial/",
  "licence": "CC BY-SA 3.0",
- "oracle": "SageMath 10.10",
- "commit": "542cbba47d06f2ee2276554eb78be16e3d421f4c",
- "date": "2026-11-12",
+ "oracle": "Sage 10.10",
+ "commit": "7c048334dca2600dfeb4d0434867cc210f2fee88",
+ "date": "2026-12-01",
  "sections": {
   "afterword": {
    "run": 10,
@@ -15,8 +15,8 @@
   },
   "interactive_shell": {
    "run": 117,
-   "match": 80,
-   "wrong": 7
+   "match": 48,
+   "wrong": 6
   },
   "interfaces": {
    "run": 58,
@@ -35,18 +35,18 @@
   },
   "programming": {
    "run": 127,
-   "match": 103,
-   "wrong": 13
+   "match": 94,
+   "wrong": 11
   },
   "tour_advanced": {
    "run": 120,
-   "match": 67,
+   "match": 65,
    "wrong": 8
   },
   "tour_algebra": {
    "run": 72,
    "match": 51,
-   "wrong": 6
+   "wrong": 7
   },
   "tour_assignment": {
    "run": 28,
@@ -55,27 +55,27 @@
   },
   "tour_coercion": {
    "run": 61,
-   "match": 46,
+   "match": 45,
    "wrong": 4
   },
   "tour_functions": {
    "run": 57,
-   "match": 56,
+   "match": 55,
    "wrong": 1
   },
   "tour_groups": {
    "run": 25,
-   "match": 9,
-   "wrong": 4
+   "match": 6,
+   "wrong": 6
   },
   "tour_help": {
    "run": 59,
-   "match": 50,
-   "wrong": 0
+   "match": 45,
+   "wrong": 1
   },
   "tour_linalg": {
    "run": 52,
-   "match": 51,
+   "match": 50,
    "wrong": 0
   },
   "tour_numtheory": {

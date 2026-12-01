@@ -1083,8 +1083,8 @@ jobs:
           node scripts/wait-for-port.mjs 8765
           kill -0 "$server_pid"
           node scripts/web-tests.mjs run web-runner-sync.1
-      # (the Numbl corpus ratchet, its target web-runner-sync.2: the long tier's)
-      - name: the Numbl corpus
+      # (the corpus ratchets, whose target is in the long tier)
+      - name: the Numbl and Sage Tutorial corpora
         if: needs.changes.outputs.long == 'true'
         run: node scripts/web-tests.mjs run web-runner-sync.2
 
