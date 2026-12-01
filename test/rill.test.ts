@@ -1174,22 +1174,15 @@ print(json.dumps(out))
 // each term), then the terms object's (the factors matrix, two strings and two integers per term, the attributes'
 // slots, and twice the labels' characters): y ~ a * b has 7 parts and 52 bounded characters; its lists hold
 // 1 + 1 + 1 (a:b) + 3 (a + b + a:b) + 3 (sorted) terms; its labels a, b and a:b count 2 + 2 + 4 characters
-test("§8.5: terms() reserves its whole peak first, refused one byte short; its measured peak stays within it", () => {
+test("§8.5: terms() reserves its whole peak first, refused one byte short", () => {
   const got = py(`
-import json, tracemalloc
+import json
 from _rill import mem
 from _rill.eval import Session
 from _rill.parse import parse
 import _memguard
 s = Session(lambda t: None, lambda t: None)
 s.evaluate(parse("fab <- y ~ a * b")[0])
-v = " + ".join("a%d" % i for i in range(1, 13))
-big = {"power": "y ~ (%s)^3" % v,
-       "long names": "y ~ " + " + ".join("variable_with_a_long_name_%d" % i for i in range(300)),
-       "calls": "y ~ " + " + ".join("log(x%d, base = 2)" % i for i in range(200)),
-       "interactions": "y ~ (a + b + c + d):(e + g + h + i):(j + k) + a * b * c * d * e"}
-for i, src in enumerate(big.values()):
-    s.evaluate(parse("f%d <- %s" % (i, src))[0])
 mem.SMALL_BYTES = 0
 peak = [0]
 real_enter = mem.Reservation.__enter__
@@ -1198,10 +1191,8 @@ def spy(self):
     peak[0] = max(peak[0], mem.open_bytes())
     return r
 mem.Reservation.__enter__ = spy
-out = {}
 want = (7 * 8 + 7 * 136 + 2 * 52) + 9 * (8 + 32 + 1) + (9 * 32 + 6 * 136 + 6 * 32 + 14 * 8 + 2 * 8)
 mem._allowance = lambda: (want - mem.open_bytes(), None)
-peak[0] = 0
 s.evaluate(parse("t <- terms(fab)")[0])
 at = peak[0]
 mem._allowance = lambda: (want - 1 - mem.open_bytes(), None)
@@ -1210,8 +1201,40 @@ try:
     short = "admitted"
 except _memguard.SagebrushMemoryError:
     short = "refused"
-out["fab"] = [want, at, short, mem.open_bytes()]
+print(json.dumps([want, at, short, mem.open_bytes()]))
+`);
+  const [want, at, short, open] = got;
+  assert.equal(at, want, `terms(y ~ a * b): the whole peak reserved (${at} of ${want})`);
+  assert.equal(short, "refused", "terms(y ~ a * b): refused one byte short");
+  assert.equal(open, 0, "terms(y ~ a * b): nothing left reserved");
+});
+
+// (on the host's CPython, whose tracemalloc counts every allocation, as cat's measured-peak test runs)
+test("§8.5: terms()' and all.vars()' measured peaks stay within their reservations (large formulas)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+v = " + ".join("a%d" % i for i in range(1, 13))
+big = {"power": "y ~ (%s)^3" % v,
+       "long names": "y ~ " + " + ".join("variable_with_a_long_name_%d" % i for i in range(300)),
+       "calls": "y ~ " + " + ".join("log(x%d, base = 2)" % i for i in range(200)),
+       "interactions": "y ~ (a + b + c + d):(e + g + h + i):(j + k) + a * b * c * d * e"}
+for i, f in enumerate(big.values()):
+    s.evaluate(parse("f%d <- %s" % (i, f))[0])
+mem.SMALL_BYTES = 0
 mem._allowance = lambda: (1 << 40, None)
+peak = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    peak[0] = max(peak[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+out = {}
 for i, what in enumerate(big):
     for code in ("t <- terms(f%d)" % i, "v <- all.vars(f%d)" % i):
         peak[0] = 0
@@ -1222,13 +1245,10 @@ for i, what in enumerate(big):
         tracemalloc.stop()
         out["%s: %s" % (what, code)] = [used, peak[0], mem.open_bytes()]
 print(json.dumps(out))
-`);
-  const [want, at, short, open] = got.fab;
-  assert.equal(at, want, `terms(y ~ a * b): the whole peak reserved (${at} of ${want})`);
-  assert.equal(short, "refused", "terms(y ~ a * b): refused one byte short");
-  assert.equal(open, 0, "terms(y ~ a * b): nothing left reserved");
-  delete got.fab;
-  for (const [what, [used, reserved, left]] of Object.entries<any>(got)) {
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  for (const [what, [used, reserved, left]] of Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!))) {
     assert.ok(used > 1000, `${what}: the measure saw the work (${used})`);
     assert.ok(used <= reserved, `${what}: allocated ${used} bytes, reserved ${reserved}`);
     assert.equal(left, 0, `${what}: nothing left reserved`);
