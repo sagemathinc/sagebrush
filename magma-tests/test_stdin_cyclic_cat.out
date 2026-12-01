@@ -16,3 +16,15 @@ Order = 3
 Runtime error in 'CyclicGroup': Bad argument types
 Argument types given: Cat[SeqEnum], RngIntElt
 
+true 24
+
+>> DihedralGroup(GrpPerm, 0);
+                ^
+Runtime error in 'DihedralGroup': Argument 2 (0) should be >= 3
+
+
+>> DihedralGroup(GrpPermElt, 4);
+                ^
+Runtime error in 'DihedralGroup': Bad argument types
+Argument types given: Cat[GrpPermElt], RngIntElt
+

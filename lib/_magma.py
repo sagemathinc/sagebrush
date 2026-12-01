@@ -5763,6 +5763,8 @@ for _c in _CATEGORIES:
 
 
 def _type_name(x):
+    if isinstance(x, MModSym):
+        return "ModSym"
     if isinstance(x, _Cat):
         return "Cat"
     if isinstance(x, MRec):
@@ -6684,7 +6686,7 @@ def PolynomialRing(R, n=1, order=None):
     if order is not None and (not isinstance(order, str) or isinstance(order, _Cat) or not (
             R is _ZZ or R is _QQ or isinstance(R, _MFinField))):
         # (an order that isn't a string, or a base that isn't a ring: Magma's)
-        raise _bad_types("PolynomialRing", (R, n, order))
+        raise _bad_types("PolynomialRing", (R, n, order), _located("PolynomialRing"))
     if n != 1 or isinstance(n, bool) or order is not None:
         raise MagmaError("PolynomialRing in more than one variable (or with weights) is not supported yet", "'PolynomialRing'")
     if isinstance(R, _MFinField):
@@ -9930,11 +9932,11 @@ def ModularSymbols(*args):
     tables); a label with two more arguments, or a category, is Magma's Bad
     argument types (checked against Magma 2.18)."""
     if not 1 <= len(args) <= 3 or isinstance(args[0], _Cat):
-        raise _bad_types("ModularSymbols", args)
+        raise _bad_types("ModularSymbols", args, _located("ModularSymbols"))
     if isinstance(args[0], str):
         if len(args) <= 2:
             raise MagmaError("ModularSymbols of a label (a string) is not supported yet", "'ModularSymbols'")
-        raise _bad_types("ModularSymbols", args)
+        raise _bad_types("ModularSymbols", args, _located("ModularSymbols"))
     N, k, sign = (list(args) + [2, 0][len(args) - 1:])[:3]
     return MModSym(_level(N), _int_arg("ModularSymbols", k), _int_arg("ModularSymbols", sign))
 
@@ -10111,7 +10113,7 @@ def Newforms(S):
     if isinstance(S, str) and not isinstance(S, _Cat):
         raise MagmaError("Newforms of a label (a string) is not supported yet", "'Newforms'")
     if not isinstance(S, MModForms):
-        raise MagmaError("Newforms: a space of cusp forms")
+        raise _bad_types("Newforms", (S,), _located("Newforms"))  # (Newforms(GrpPerm): Magma's)
     nf = _mf.newforms(S.N, S.k, bound=100)["newforms"]
     out = MList()
     for o in nf:
@@ -11186,7 +11188,7 @@ def _vector_space(name, args, field):
         raise MagmaError("%s of a %s is not supported yet" % (name, ", ".join(_type_of(a) for a in args)), "'%s'" % name)
     if len(args) != 2 or isinstance(args[1], bool) or not isinstance(args[1], int) or \
             not (args[0] is _ZZ or args[0] is _QQ or _is_struct(args[0]) or isinstance(args[0], _MFinField)):
-        raise _bad_types(name, args)
+        raise _bad_types(name, args, _located(name))
     R, n = args
     if field and R is _ZZ:
         raise _arg_error(name, "Argument 1 is not a field")
@@ -12361,12 +12363,25 @@ class _MDihedralGroup:
         raise MagmaError("Illegal coercion\nLHS: GrpPerm\nRHS: GrpPermElt", "'!'", False)
 
 
-def DihedralGroup(n):
-    """The dihedral group of order 2n as permutations of 1 .. n."""
+def DihedralGroup(*args):
+    """The dihedral group of order 2n as permutations of 1 .. n;
+    DihedralGroup(GrpPerm, n) is the same group, as Magma's, and of GrpPC,
+    GrpFP or GrpGPC refused in words; any other category is Magma's Bad
+    argument types (checked against Magma 2.18)."""
+    which = 1
+    if len(args) == 2 and isinstance(args[0], _Cat):
+        if args[0] not in ("GrpPerm", "GrpPC", "GrpFP", "GrpGPC"):
+            raise _bad_types("DihedralGroup", args, _call_pos("DihedralGroup"))
+        if args[0] != "GrpPerm":
+            raise MagmaError("DihedralGroup of the category %s is not supported yet" % args[0], "'DihedralGroup'")
+        args, which = args[1:], 2
+    if len(args) != 1:
+        raise _bad_types("DihedralGroup", args)
+    n = args[0]
     if isinstance(n, bool) or not isinstance(n, int):
         raise _bad_types("DihedralGroup", (n,))
     if n < 3:
-        raise _arg_error("DihedralGroup", "Argument 1 (%d) should be >= 3" % n)
+        raise _arg_error("DihedralGroup", "Argument %d (%d) should be >= 3" % (which, n))
     if n > _SYM_MAX:
         raise MagmaError("DihedralGroup(n) for n above %d is not supported yet" % _SYM_MAX, "'DihedralGroup'")
     return _MDihedralGroup(n)
@@ -12596,7 +12611,7 @@ _STR_ARGS = {"Sprint": None, "Sprintf": None, "Type": None, "Parent": None, "ISA
              "Append": {1}, "Include": {1}, "Exclude": {1}, "Insert": {2},
              "Reverse": {0}, "StringToInteger": {0}, "EllipticCurve": {0},
              "ModularSymbols": {0}, "Newforms": {0}, "PolynomialRing": {2},
-             "CyclicGroup": {0}}  # (a category is a string underneath: CyclicGroup(GrpPerm, n))
+             "CyclicGroup": {0}, "DihedralGroup": {0}}  # (a category is a string underneath: CyclicGroup(GrpPerm, n))
 # Intrinsics taking integers only, at these positions: a rational there,
 # an integral one too (Rationals()!4, 8/2), is Magma's "Bad argument types"
 # (checked against Magma, CORR-765-1).
