@@ -33,6 +33,8 @@ FORMULA_OPS = frozenset(("+", "-", ":", "*", "/", "%in%", "^", "("))
 # markers, per part of the formula (measured 302 bytes a part for a call of 20,000 arguments, beyond the slot and
 # string terms() charges each part)
 DEPARSE_PIECE_BYTES = 256
+# the characters one character may take escaped in a deparse ("\U0001fffe"): print()'s bound (base.ESCAPE_BOUND)
+ESCAPE_BOUND = 10
 # a call's class by its function (R 4.5.3: class(quote((x))) is "("), "call" for the others
 CALL_CLASSES = frozenset(("(", "{", "<-", "=", "if", "for", "while"))
 
@@ -376,24 +378,25 @@ def _power(e, call, warn=None):
 
 def _bound(x):
     """(nodes, characters): the formula's parts, and a bound on the characters of their deparse (a name or a string
-    twice its length and its quotes, as escapes may double it; a number 30; a call its parentheses, and each
-    argument its separator, spacing and name), counted on a stack before anything is built."""
+    ten characters for each of its own, as escapes may take, and its quotes; a number 30; a call its parentheses,
+    and each argument its separator, spacing and name), counted on a stack before anything is built."""
     nodes = chars = 0
     stack = [x]
     while stack:
         e = stack.pop()
         nodes += 1
         if isinstance(e, Sym):
-            chars += 2 * len(e.name) + 2
+            chars += ESCAPE_BOUND * len(e.name) + 2
         elif isinstance(e, Lang):
             chars += 4 + sum(6 + (2 * len(name) + 3 if name else 0) for name, _ in e.args)
             stack.append(e.fn)
             stack.extend(v for _, v in e.args)
         elif isinstance(e, RVector) and e.type == "character":
-            chars += sum(2 * len(s) + 2 if s is not None else 13 for s in e.data)
+            # (a string's deparse escapes each character, up to ten for one: "\U0001fffe", as print()'s bound)
+            chars += sum(ESCAPE_BOUND * len(s) + 2 if s is not None else 13 for s in e.data)
         elif isinstance(e, Formals):
             # (a function literal's formals: each name as a symbol's, and its default walked)
-            chars += sum(2 * len(name) + 6 for name, _ in e.items)
+            chars += sum(ESCAPE_BOUND * len(name) + 6 for name, _ in e.items)
             stack.extend(v for _, v in e.items)
         else:
             chars += 30
