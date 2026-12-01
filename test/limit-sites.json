@@ -7237,7 +7237,7 @@
   "owner": "Sage kernel (@sagebrush-sage2)",
   "reason": "the max_part keyword of Partitions and its stored value: a parameter name, it refuses nothing"
  },
- "lib/_sage_combinat.py :: Partitions.__init__ :: self._part_bounds = max_part is not None or min_part is not None #0": {
+ "lib/_sage_combinat.py :: Partitions.__init__ :: self._part_bounds = max_part is not None or min_part != 1 #0": {
   "class": "none",
   "owner": "sage",
   "reason": "The user-specified bounds define which partitions belong to the parent."
@@ -7262,7 +7262,7 @@
   "owner": "Sage kernel (@sagebrush-sage2)",
   "reason": "the max_part keyword of Partitions and its stored value: a parameter name, it refuses nothing"
  },
- "lib/_sage_combinat.py :: Partitions.first :: if self._n and (self._min > min(self._n, self._max) #0": {
+ "lib/_sage_combinat.py :: Partitions.first :: (self._n > 0 and self._min > min(self._n, self._max)) #0": {
   "class": "none",
   "owner": "sage",
   "reason": "The user-specified bounds define which partitions belong to the parent."

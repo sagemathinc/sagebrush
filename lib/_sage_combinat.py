@@ -4,7 +4,6 @@ functions (number_of_partitions, Stirling and Bell numbers).  Objects list
 in Sage's order and print as Sage prints them."""
 
 import itertools as _it
-from operator import index as _index
 
 
 def _sa():
@@ -388,8 +387,9 @@ class Partitions:
         self._n = _nonneg(n)
         self._length = None if length is None else _nonneg(length, "length")
         self._max = self._n if max_part is None else _nonneg(max_part, "max_part")
-        self._min = 1 if min_part is None else max(1, _int(min_part))
-        self._part_bounds = max_part is not None or min_part is not None
+        min_part = 1 if min_part is None else _int(min_part)
+        self._min = max(1, min_part)
+        self._part_bounds = max_part is not None or min_part != 1
         self._plain = length is None and not self._part_bounds
 
     def __repr__(self):
@@ -431,10 +431,12 @@ class Partitions:
                 and all(self._min <= v <= self._max for v in p._p))
 
     def first(self):
-        if self._n and (self._min > min(self._n, self._max)
-                        or (self._length == 0 and self._part_bounds)):
-            # Sage's constrained partition parent uses an invalid-part sentinel
-            # when its allowed part range is empty.
+        if self._part_bounds and (
+            (self._n > 0 and self._min > min(self._n, self._max))
+            or (self._n > 0 and self._length == 0)
+            or (self._length is not None and self._length > self._n)
+        ):
+            # Sage uses a sentinel for these incompatible part and length bounds.
             p = object.__new__(Partition)
             p._p = [-1]
             p._empty_parent = self
@@ -517,7 +519,12 @@ class Poset:
                 raise NotImplementedError("Poset with a relation function is not supported")
             graph = DiGraph()
             graph.add_vertices(vertices)
-            graph.add_edges(relations)
+            for relation in relations:
+                if len(relation) != 2:
+                    raise TypeError("not a list of relations")
+                u, v = relation
+                if u != v:
+                    graph.add_edge(u, v)
         else:
             raise ValueError("not valid poset data")
         self._graph = graph
@@ -577,7 +584,7 @@ class Set_object_enumerated:
     def _sorted(self):
         try:
             return sorted(self._s, key=_key)
-        except TypeError:
+        except (TypeError, ArithmeticError):
             # Some elements (for example elements of unlike finite fields)
             # cannot be ordered together. A set needs no ordering on them.
             return sorted(self._s, key=repr)
@@ -843,14 +850,9 @@ class Permutation:
         return hash(tuple(self._l))
 
     def __call__(self, i):
-        error = "i (= %s) must be between 1 and %s" % (i, len(self._l))
-        try:
-            point = _index(i)
-        except TypeError:
-            raise TypeError(error) from None
-        if not 1 <= point <= len(self._l):
-            raise TypeError(error)
-        return _Z(self._l[point - 1])
+        if not isinstance(i, int) or not 1 <= i <= len(self._l):
+            raise TypeError("i (= %s) must be between 1 and %s" % (i, len(self._l)))
+        return _Z(self._l[int(i) - 1])
 
     def __iter__(self):
         return (_Z(v) for v in self._l)
@@ -924,6 +926,10 @@ class Permutation:
 
 
 def _from_cycles(cycles):
+    # The largest entry specifies the degree before any entries are coerced.
+    degree = max((max(c) for c in cycles if c), default=0)
+    if not isinstance(degree, int):
+        raise TypeError("the largest cycle entry must be an integer")
     cycles = [tuple(_int(v) for v in c) for c in cycles]
     seen = set()
     for c in cycles:
@@ -933,7 +939,7 @@ def _from_cycles(cycles):
             if v in seen:
                 raise ValueError("the element %d appears more than once in the input" % v)
             seen.add(v)
-    l = list(range(1, max(seen, default=0) + 1))
+    l = list(range(1, degree + 1))
     for c in cycles:
         for v, image in zip(c, c[1:] + c[:1]):
             l[v - 1] = image

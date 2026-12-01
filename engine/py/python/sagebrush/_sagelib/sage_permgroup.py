@@ -209,7 +209,9 @@ class PermutationGroupElement:
         return r
 
     def __truediv__(self, other):
-        return self * PermutationGroupElement(other).inverse()
+        if not isinstance(other, PermutationGroupElement):
+            other = PermutationGroupElement(other)
+        return self * other.inverse()
 
     def __call__(self, i):
         """The image of a point.
@@ -453,7 +455,7 @@ class PermutationGroup:
         return PermutationGroupElement._make(im, self)
 
     def _sub(self, gens):
-        return PermutationGroup([self._elt(g) for g in gens], domain=range(1, self._n + 1)) if self._n else PermutationGroup([])
+        return PermutationGroup([self._elt(g) for g in gens], domain=range(1, self._n + 1))
 
     def _contains_images(self, im):
         if all(x == i for i, x in enumerate(im)):

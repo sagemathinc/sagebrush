@@ -3282,6 +3282,9 @@ def binomial(n, k):
         raise TypeError("cannot coerce arguments: positive characteristic not allowed in symbolic computations")
     if _symbolic(n) or _symbolic(k):
         return _symbolic_fun("binomial", n, k)
+    if isinstance(n, int) and type(n) not in (int, _Integer):
+        # Python integer subclasses use int results with Python scalars.
+        n = int(n) if isinstance(k, (int, float)) and type(k) is not _Integer else Integer(n)
     try:
         k = int(Integer(k))
     except TypeError:

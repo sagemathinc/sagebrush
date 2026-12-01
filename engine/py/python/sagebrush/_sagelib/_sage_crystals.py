@@ -126,7 +126,7 @@ class Tableau:
             sage: Tableau([[1, 2], [3]]).schuetzenberger_involution(n=4)
             [[2, 4], [3]]
         """
-        if not self.is_semistandard():
+        if not self.is_semistandard() or not all(x > 0 for row in self._rows for x in row):
             raise ValueError("the tableau must be semistandard")
         w = self.to_word()
         if n is None:
@@ -171,11 +171,10 @@ class _FiniteWords:
     def __eq__(self, other):
         if not isinstance(other, _FiniteWords):
             return NotImplemented
-        if self._letters == other._letters:
-            return True
-        if self._letters is None or other._letters is None:
-            return False
-        return len(self._letters) == len(other._letters) and all(a == b for a, b in zip(self._letters, other._letters))
+        return self._letters == other._letters
+
+    def __hash__(self):
+        return hash(self._letters)
 
     def __call__(self, letters):
         return Word(letters, alphabet=self)
