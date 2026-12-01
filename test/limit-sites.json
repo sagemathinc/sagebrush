@@ -8584,6 +8584,14 @@
   "owner": "Sage kernel (@sagebrush-sage2)",
   "reason": "the max_part keyword of Partitions and its stored value: a parameter name, it refuses nothing"
  },
+ "lib/_sage_crystals.py :: HighestWeight :: raise NotImplementedError(\"highest weight crystal model %s is not available\" % model) #0": {
+  "class": "coverage",
+  "owner": "crystals and Lie theory"
+ },
+ "lib/_sage_crystals.py :: KirillovReshetikhinGeneric._zero_capacity :: raise NotImplementedError(\"the 0-arrows of Kirillov-Reshetikhin crystals of type %r with r=%s are not available\" % (ct, self._r)) #0": {
+  "class": "coverage",
+  "owner": "crystals and Lie theory"
+ },
  "lib/_sage_crystals.py :: KirillovReshetikhinGeneric.classical_decomposition :: sage: _sage_ffmat._heap_limit = lambda: 1000000 * _sage_ffmat._HEAP_SHARE # sagebrush only #0": {
   "class": "none",
   "owner": "sage",
@@ -8603,6 +8611,10 @@
   "class": "none",
   "owner": "sage",
   "reason": "a doctest that lowers the heap figure to show the refusal, then restores it and checks the restore; it limits nothing"
+ },
+ "lib/_sage_crystals.py :: Tableaux :: raise NotImplementedError #0": {
+  "class": "coverage",
+  "owner": "crystals and Lie theory"
  },
  "lib/_sage_ec.py :: _quotient_coords :: E(F_q) is too large to enumerate. P -> m P maps E(F_q) onto its Sylow #0": {
   "class": "3",
