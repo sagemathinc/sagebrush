@@ -117,6 +117,21 @@ test("a script file stops at an intrinsic Sagebrush lacks, with exit status 1, a
     const session = spawnSync(process.execPath, [cli, "--magma"], { input: "Q := QuadraticForms(-23);\nprint \"AFTER\";\n", encoding: "utf8", timeout: WALL(60000) });
     assert.equal(session.status, 0);
     assert.match(session.stdout, /is a Magma intrinsic not implemented in Sagebrush\nAFTER\n$/);
+    // an intrinsic the Handbook's index lacks (found in its worked examples) is one too, not an undeclared name;
+    // a type name Sagebrush lacks is refused as a type; both stop a file, and a session goes on
+    const extra = file("print 1;\nb := IsRestrictedLieAlgebra(1);\nprint \"AFTER\";\n");
+    assert.equal(extra.status, 1, extra.stdout + extra.stderr);
+    assert.match(extra.stdout, /User error: 'IsRestrictedLieAlgebra' is a Magma intrinsic not implemented in Sagebrush\n$/);
+    const type = file("print 1;\nG := CyclicGroup(GrpPC, 12);\nprint \"AFTER\";\n");
+    assert.equal(type.status, 1, type.stdout + type.stderr);
+    assert.match(type.stdout, /\n>> G := CyclicGroup\(GrpPC, 12\);\n {20}\^\nUser error: the Magma type 'GrpPC' is not supported yet\n$/);
+    const typeSession = spawnSync(process.execPath, [cli, "--magma"], { input: "G := CyclicGroup(GrpPC, 12);\nprint \"AFTER\";\n", encoding: "utf8", timeout: WALL(60000) });
+    assert.equal(typeSession.status, 0);
+    assert.match(typeSession.stdout, /the Magma type 'GrpPC' is not supported yet\nAFTER\n$/);
+    // (a function that names one is made, the error where it is read, as for an intrinsic)
+    const typeInFunction = file("function f(n) return CyclicGroup(GrpPC, n); end function;\nprint 1;\nG := f(12);\nprint \"AFTER\";\n");
+    assert.equal(typeInFunction.status, 1, typeInFunction.stdout + typeInFunction.stderr);
+    assert.match(typeInFunction.stdout, /^1\n[\s\S]*the Magma type 'GrpPC' is not supported yet\n$/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
