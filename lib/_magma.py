@@ -7757,11 +7757,11 @@ def _ffp_factorization(f):
         key = _ffp_order_key(f.R.F, meter, name)
         items.sort(key=lambda t: t[0].degree())
         items = [item for _, group in _itertools.groupby(items, key=lambda t: t[0].degree())
-                 for item in _ffp_sort_equal_degree(list(group), key)]
+                 for item in _ffp_sort_equal_degree(list(group), key, meter)]
     return _multi([_MPolyFact((MTuple([_MFFPoly(f.R, g), e]) for g, e in items), f.R), f.p._c[-1]], show=1)
 
 
-def _ffp_sort_equal_degree(items, key):
+def _ffp_sort_equal_degree(items, key, meter):
     if len(items) > 1:
         # The leading coefficients are all one.  Compared a coefficient at a
         # time from the top, a key asked for only where two differ: over a
@@ -7782,6 +7782,7 @@ def _ffp_sort_equal_degree(items, key):
         def cmp(s, t):
             a, b = s[0]._c, t[0]._c
             for i in range(len(a) - 2, -1, -1):
+                meter.spend(1)  # (each coefficient compared is charged, as the keys are: Codex on #2753)
                 if a[i] != b[i]:
                     return -1 if k(a[i]) < k(b[i]) else 1
             return 0
@@ -7866,11 +7867,11 @@ def _ffp_gcd_pair(R, a, b, meter):
         meter.storage(len(a._c) + len(b._c), copies=3, shared=True)
         meter.storage(len(b._c), copies=1)
     else:
-        # (Python's Euclid: each division holds a copy of its dividend and
-        # its quotient, and the remainder is at most the divisor; three
-        # copies of a, never six, which refused GCD(x^19000+x+1, x+1) in a
-        # 96 MiB heap: Codex on #2753)
-        meter.storage(len(a._c), copies=3)
+        # (Python's Euclid: its measured peak is 0.19 to 0.25 of three
+        # copies of a's coefficients (GF(3^5), degrees 4000/2000 and
+        # 8000/10: ENGINE on #2753), within one copy, which is admitted;
+        # three refused GCD(x^32766+x+1, x+1) in a 96 MiB heap: Codex on #2753)
+        meter.storage(len(a._c), copies=1)
     return a._gcd(b, meter.charge)
 
 

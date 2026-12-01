@@ -1784,9 +1784,16 @@ test("finite-field polynomial work and storage use allowances in Magma mode", ()
       ["large field roots order", "Roots((z + a^20)*(z + a^21));", "order"],
       // (Python's Euclid admitted at three copies of the dividend, never six, in this 96 MiB heap: Codex on #2753)
       ["gcd of a long dividend", "print Degree(GCD(x^19000 + x + 1, x + 1));", "0"],
+      // (the Python Euclid admitted at its measured peak, one copy: x^32766 fits a 96 MiB heap, Codex on #2753)
+      ["gcd of a longer dividend", "print Degree(GCD(x^32766 + x + 1, x + 1));", "0"],
       ["degree below old cap", "print Degree(x^65535);", "65535"],
       ["degree above old cap", "print Degree(x^65537);", "65537"],
       ["composition above old cap", "print Degree(Evaluate(x^129, x^509));", "65661"],
+    ]);
+    // (the factors of degree 17 fit this allowance, comparing their coefficients to order them doesn't:
+    // each comparison is charged, Codex on #2753)
+    run(452604, [
+      ["ordering comparisons charged", "Factorization((x^17 + x + 3)*(x^17 + x + 4));", "Factorization"],
     ]);
     // (two cubics over GF(2^21): their factorization needs more than the allowance above)
     run(20000000, [
