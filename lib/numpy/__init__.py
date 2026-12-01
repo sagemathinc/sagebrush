@@ -13,6 +13,7 @@ import operator as _operator
 import builtins as _builtins
 import _numpy as _np
 from _numpy import ndarray, dtype
+from _pyjs_types import stands_for_c as _stands_for_c
 from numpy import exceptions  # noqa: E402
 from numpy.exceptions import AxisError as _AxisError
 _dtype_of = dtype  # (the class, where a parameter is named dtype)
@@ -4429,7 +4430,7 @@ def _m_partition(self, kth, axis=-1, kind="introselect", order=None):
 
 for _name, _f in list(globals().items()):
     if _name.startswith("_m_"):
-        _np.install(_name[3:], _f)
+        _np.install(_name[3:], _stands_for_c(_f))
 
 
 def _contains(self, value):
@@ -5247,6 +5248,23 @@ def __dir__():
 
 # (so that `from numpy import *` gives polynomial too, as NumPy's does: the public names, and the lazy one)
 __all__ = [_n for _n in globals() if not _n.startswith("_")] + ["polynomial"]
+
+
+# (C functions in NumPy, written here in Python: the scalar types' methods, ndarray's (_m_*, marked as installed above),
+# the ufuncs' and the functions of NumPy's C extension, those numpy's namespace has as builtins in NumPy 2.5.1. A
+# C function has no frame, so a warning issued in one (a deprecated __index__ result's, a cast's) is attributed to
+# its caller, as CPython's PyErr_WarnEx with stacklevel 1; each is marked as standing for C, with the functions of
+# this module it calls (sys._sagebrush_warning_frame). Not empty_like, NumPy's C function: here it is zeros_like,
+# a Python function in NumPy)
+for _v in list(globals().values()):
+    if isinstance(_v, type) and (issubclass(_v, generic) or _v is ufunc):
+        for _f in _v.__dict__.values():
+            _stands_for_c(_f)
+for _n in ("arange", "array", "asanyarray", "asarray", "ascontiguousarray", "asfortranarray", "bincount", "can_cast",
+           "concat", "concatenate", "dot", "empty", "frombuffer", "fromiter", "inner", "lexsort", "promote_types",
+           "result_type", "vdot", "where", "zeros"):
+    _stands_for_c(globals()[_n])
+del _v, _f, _n
 
 
 # (as NumPy's numpy/lib/_polynomial_impl.py does when it is imported: every RankWarning shown)

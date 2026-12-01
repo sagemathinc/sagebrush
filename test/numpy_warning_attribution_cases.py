@@ -1,0 +1,81 @@
+# Warnings issued in NumPy's C functions (scalar and ndarray methods, multiarray functions, casts), attributed to
+# the caller as CPython attributes them; test/numpy-warning-attribution.test.ts pins the rows.
+import warnings
+import numpy as np
+
+
+class MyInt(int):
+    pass
+
+
+class MyFloat(float):
+    pass
+
+
+class Places:
+    def __init__(self, n=2):
+        self.n = n
+
+    def __index__(self):
+        return MyInt(self.n)
+
+
+class WarnsInIndex:
+    def __index__(self):
+        warnings.warn("index called", UserWarning, stacklevel=2)
+        return 2
+
+
+class Floaty:
+    def __float__(self):
+        return MyFloat(1.5)
+
+
+class Inty:
+    def __int__(self):
+        return MyInt(3)
+
+    def __index__(self):
+        return MyInt(3)
+
+
+class Legacy:
+    def __array__(self, dtype=None):
+        return np.array([1.0])
+
+
+def probe(name, call):
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        call()
+    row = [name, [(w.category.__name__, w.filename, w.lineno) for w in log]]
+    for module in ("^__main__$", "^numpy$"):
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            warnings.filterwarnings("error", category=Warning, module=module)
+            try:
+                got = "returned %r" % (call(),)
+            except Warning as exc:
+                got = "raised " + type(exc).__name__
+            row.append("%s %s, %d recorded" % (module, got, len(log)))
+    print(row)
+
+
+probe("round(float64)", lambda: round(np.float64(1.235), Places()))
+probe("round(float32)", lambda: round(np.float32(1.5), Places()))
+probe("round(int64)", lambda: round(np.int64(5), Places()))
+probe("float64.__round__", lambda: np.float64(1.235).__round__(Places()))
+probe("ndarray.round", lambda: np.array([1.235]).round(Places()))
+probe("ndarray.item", lambda: np.array([1, 2, 3]).item(Places(1)))
+probe("ndarray.reshape", lambda: np.ones(4).reshape(Places(4)).shape)
+probe("zeros", lambda: np.zeros(Places()).shape)
+probe("float64(__float__)", lambda: np.float64(Floaty()))
+probe("int64(__int__)", lambda: np.int64(Inty()))
+probe("__index__ warns", lambda: round(np.float64(1.235), WarnsInIndex()))
+probe("cast", lambda: np.array([np.nan]).astype(np.int64))
+probe("complex cast", lambda: np.array([1j]).astype(np.float64))
+probe("legacy __array__", lambda: np.array(Legacy(), copy=True))
+probe("ufunc out cast", lambda: np.add(np.array([np.nan]), 0, out=np.zeros(1, np.int64), casting="unsafe"))
+probe("ufunc dtype cast", lambda: np.add(np.array([np.nan]), 0, dtype=np.int64, casting="unsafe"))
+probe("ufunc complex out", lambda: np.sqrt(np.array([1j]), out=np.zeros(1), casting="unsafe"))
+probe("float64.astype", lambda: np.float64("nan").astype(np.int64))

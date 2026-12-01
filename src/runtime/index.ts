@@ -1445,18 +1445,36 @@ for (const f of [getframe, getframemodulename]) f.__module__ = "sys";
 M.sysExtras._getframe = getframe;
 M.sysExtras._getframemodulename = getframemodulename;
 // The frame a warning starts from: its caller's, with the frames of Python functions standing for C ones
-// (M.cFunctions: warnings.warn's own, lib/_operator.py's, functools.partial's __call__) dropped from the chain,
+// (M.cFunctions: warnings.warn's own, lib/_operator.py's, functools.partial's __call__, lib/numpy's types' methods
+// and the functions of NumPy's C extension) dropped from the chain,
 // f_back too, as CPython's stacklevel counts Python frames and a C function has none. A frame is one by its
 // function's identity: its module's own code (never an exec's or another module's, whatever its filename), in
 // that module's namespace, at the def line. Keep the warning path independent of the replaceable sys._getframe
 // attribute.
-const standsForC = (f: Frame): boolean => {
+// The functions such a one calls in its own module are inside the C function too (lib/numpy's scalar methods call
+// its helpers, as NumPy's C code calls its own C): from a frame standing for C inward, frames of that module's own
+// code are dropped as well, up to the first frame of other code (a user's __index__, called back, has its frame).
+const ownModule = (f: Frame): any => {
   const ns = f.info.module ? f.info.globals?.deref() : undefined;
-  return ns !== undefined && f.first !== undefined && M.cFunctions.get(M.ownNamespace(ns))?.has(f.first) === true;
+  return ns === undefined ? undefined : M.ownNamespace(ns);
 };
 M.sysExtras._sagebrush_warning_frame = Obj.builtin(() => {
   const c = capture("_getframe");
-  const keep = c.frames.map((f) => !standsForC(f));
+  const keep: boolean[] = new Array(c.frames.length);
+  // (the modules of the C function being run, outermost frame first: c.frames is innermost first)
+  let inside = new Set<any>();
+  for (let i = c.frames.length - 1; i >= 0; i--) {
+    const f = c.frames[i], ns = ownModule(f);
+    if (ns !== undefined && f.first !== undefined && M.cFunctions.get(ns)?.has(f.first) === true) {
+      inside.add(ns);
+      keep[i] = false;
+    } else if (ns !== undefined && inside.has(ns)) {
+      keep[i] = false;
+    } else {
+      keep[i] = true;
+      inside = new Set();
+    }
+  }
   const python: Capture = { frames: c.frames.filter((_, i) => keep[i]), globals: c.globals.filter((_, i) => keep[i]), complete: c.complete, made: [] };
   // (the helper's own caller, warnings.warn, is the first frame: dropped as standing for C, or else skipped here)
   return frameIn("_getframe", python, keep[0] ? 1 : 0);
