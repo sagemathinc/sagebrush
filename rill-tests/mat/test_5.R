@@ -39,3 +39,13 @@ x <- c(a = 1, b = 22); toupper(x); trimws(x); substr(x, 1, 1); nchar(c(a = 1.5))
 #-- dims-strings-table
 t1 <- table(c("a", "b", "a")); t2 <- table(c("a", "b", "a"), c("x", "y", "y"))
 toupper(t1); toupper(t2); tolower(t1); substr(t1, 1, 1); substring(t2, 1, 1); trimws(t1); substring(t1, 1:2, 1)
+#-- dims-empty
+dim(formatC(matrix(character(0), 0, 2))); dim(format(matrix(character(0), 0, 2))); dim(formatC(matrix(numeric(0), 0, 2)))
+dim(substring(matrix(character(0), 0, 2), 1, 2)); dim(substr(matrix(character(0), 0, 2), 1, 2)); dim(toupper(matrix(character(0), 0, 2)))
+#-- dims-names-with-dim
+m <- matrix(letters[1:4], 2, dimnames = list(c("x", "y"), c("v", "w"))); names(m) <- letters[1:4]
+names(is.na(m)); names(format(m)); names(formatC(m)); names(nchar(m)); names(toupper(m)); names(substr(m, 1, 1)); names(trimws(m))
+#-- dims-diff-nothing-left
+m <- matrix(1:2, 2); names(m) <- c("a", "b"); diff(m, lag = 2)
+diff(matrix(1:6, 3), lag = 1.5, differences = 2); diff(1:3, lag = 1.5, differences = 2); diff(1:5, lag = 1.5, differences = 2)
+diff(matrix("x", 1, 1)); diff(c(a = "x"))

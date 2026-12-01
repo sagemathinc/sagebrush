@@ -59,6 +59,24 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"2\" \"1\"\n[1] \"1\" \"0\" \"1\" \"1\"\n[1] \"2\" \"1\"\n[1] \"2\" \"1\"\n[1] \"1\" \"0\" \"1\" \"1\"\n[1] \"2\" \"1\"\n[1] \"2\" \"\" \n"
+  },
+  {
+   "id": "dims-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n[1] 0 2\nNULL\n[1] 0 2\n[1] 0 2\n[1] 0 2\n"
+  },
+  {
+   "id": "dims-names-with-dim",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nNULL\nNULL\n[1] \"a\" \"b\" \"c\" \"d\"\n[1] \"a\" \"b\" \"c\" \"d\"\n[1] \"a\" \"b\" \"c\" \"d\"\n[1] \"a\" \"b\" \"c\" \"d\"\n"
+  },
+  {
+   "id": "dims-diff-nothing-left",
+   "status": 0,
+   "stderr": "",
+   "stdout": "named integer(0)\ninteger(0)\ninteger(0)\n[1] 0 0 0\ncharacter(0)\nnamed character(0)\n"
   }
  ],
  "file": "rill-tests/mat/test_5.R",

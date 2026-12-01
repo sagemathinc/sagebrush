@@ -43,11 +43,15 @@ def _names(v):
 SHAPE_ATTRS = ("names", "dim", "dimnames")
 
 
-def _shape(v):
-    """v's names, dim and dimnames, the ones it has, as an elementwise result's attributes (None if none)."""
+def _shape(v, names_with_dim=True):
+    """v's names, dim and dimnames, the ones it has, as an elementwise result's attributes (None if none).  Some
+    functions drop the names of a value with a dim (R 4.5.3: is.na, format and formatC of a matrix with names
+    have none, while nchar and toupper keep them)."""
     if not isinstance(v, (RVector, RList)) or not v.attrs:
         return None
     kept = {k: v.attrs[k] for k in SHAPE_ATTRS if k in v.attrs}
+    if not names_with_dim and "dim" in kept:
+        kept.pop("names", None)
     return kept or None
 
 
@@ -439,7 +443,7 @@ def _elementwise(test):
         if v is NULL:
             return RVector("logical", [])
         with mem.reserve(len(v.data), "logical"):
-            return RVector("logical", [test(e, v.type) for e in v.data], _shape(v))
+            return RVector("logical", [test(e, v.type) for e in v.data], _shape(v, names_with_dim=False))
     return f
 
 

@@ -278,16 +278,22 @@ def diff(sess, call, args):
     if x is NULL:
         return NULL
     x = _vec(x, "diff")
-    if x.type in ("character", "complex"):
-        raise NotSupported("diff() of a %s vector" % x.type)
     # (other arguments go to diff's ..., which ignores them, R 4.5.3)
-    lag = 1 if _arg(args, "lag") is None else _int_arg(_arg(args, "lag"), "lag", call)
-    times = 1 if _arg(args, "differences") is None else _int_arg(_arg(args, "differences"), "differences", call)
+    lag_v, times_v = _arg(args, "lag"), _arg(args, "differences")
+    lag = 1 if lag_v is None else _int_arg(lag_v, "lag", call)
+    times = 1 if times_v is None else _int_arg(times_v, "differences", call)
     dim = x.attrs.get("dim") if x.attrs else None
-    if dim is not None:
-        return _diff_matrix(sess, x, dim, lag, times)
     nm = _names(x)
     n = len(x.data)
+    # (nothing left when lag * differences, untruncated, reaches the length or the rows: x[0], of x's own type, its
+    # names kept empty; R 4.5.3, diff(1:3, lag = 1.5, differences = 2) is integer(0), diff(matrix("x")) character(0))
+    reach = (1.0 if lag_v is None else float(lag_v.data[0])) * (1.0 if times_v is None else float(times_v.data[0]))
+    if reach >= (dim.data[0] if dim is not None else n):
+        return _with(x.type, [], [] if nm is not None else None)
+    if x.type in ("character", "complex"):
+        raise NotSupported("diff() of a %s vector" % x.type)
+    if dim is not None:
+        return _diff_matrix(sess, x, dim, lag, times)
     span = lag * times
     left = 0 if math.isinf(span) else max(0, n - span)
     if left == 0:
