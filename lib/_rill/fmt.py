@@ -426,9 +426,21 @@ def _expand(e):
             for _, v in args:
                 parts += [NEWLINE, v]
             return parts + [DEDENT, NEWLINE, "}"]
-        if f == "if" and n in (2, 3):
-            parts = ["if (", args[0][1], ") ", args[1][1]]
-            return parts + ([" else ", args[2][1]] if n == 3 else [])
+        if f == "if":
+            condition = args[0][1] if n else NULL
+            body = args[1][1] if n > 1 else NULL
+            parts = ["if (", condition, ") ", body]
+            return parts + ([" else ", args[2][1]] if n > 2 else [])
+        if f in ("for", "while", "repeat"):
+            values = [arg for _, arg in args[:3]]
+            values += [NULL] * (3 - len(values))
+            if f == "for":
+                return ["for (", values[0], " in ", values[1], ") ", values[2]]
+            if f == "while":
+                return ["while (", values[0], ") ", values[1]]
+            return ["repeat ", values[0]]
+        if f in ("break", "next"):
+            return f
         if f == "function" and n >= 2 and isinstance(args[0][1], Formals):
             parts = ["function("]
             for i, (nm, d) in enumerate(args[0][1].items):

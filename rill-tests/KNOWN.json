@@ -106,11 +106,6 @@
    "reason": "aggregate() (A3: merge and aggregate)",
    "sha256": "32fd1337f574263be6fc85ea46e118d4c50194205fa4647489c491ede56f5f07"
   },
-  "rill-tests/df/test_1.R#df-12": {
-   "class": "not-implemented",
-   "reason": "table() (A3: tables)",
-   "sha256": "d99fe409fb44cbb3aeb1c25ee90c117ebc7d306b1bc728dee07fec5503403546"
-  },
   "rill-tests/df/test_1.R#df-13": {
    "class": "not-implemented",
    "reason": "colMeans() and sapply() (A3: apply family)",
@@ -200,21 +195,6 @@
    "class": "not-implemented",
    "reason": "replacement assignment levels(f)[2] <- (A3: replacement forms)",
    "sha256": "c864a38cd33c57ccc013461225136855a2c624cb6070cdc7effa922ebd093d15"
-  },
-  "rill-tests/fac/test_1.R#fac-3": {
-   "class": "not-implemented",
-   "reason": "table() (A3, after lists: a table's dimnames are a list)",
-   "sha256": "01e1ed917f300485324a5f7678cdfa856af6f3da1035b68c7cf0a347c9edf84a"
-  },
-  "rill-tests/fac/test_1.R#fac-5": {
-   "class": "not-implemented",
-   "reason": "table() (A3, after lists: a table's dimnames are a list)",
-   "sha256": "5bfd121567c528bdcb96d67f5e783c031dbbd8255cbfaec28b48390679e5df33"
-  },
-  "rill-tests/fac/test_1.R#fac-6": {
-   "class": "not-implemented",
-   "reason": "table() (A3, after lists: a table's dimnames are a list)",
-   "sha256": "2bf2bc39d6cf0604bf37b70d9f4443281b964e8d475c702eb41f1620d85e2a2f"
   },
   "rill-tests/fac/test_1.R#fac-9": {
    "class": "not-implemented",
@@ -311,30 +291,10 @@
    "reason": "closures and control flow (A1.3)",
    "sha256": "9c1431d5e15e098382921c66b492c4aa4c38dc3c43677da9d83e9879680a6733"
   },
-  "rill-tests/parse/test_1.R#err-else-top": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "493c4b597a1d45f72dff156aca3c2078c498ff4199b002f38a00f5cdd011d327"
-  },
   "rill-tests/parse/test_1.R#function-newline-body": {
    "class": "not-implemented",
    "reason": "closures and control flow (A1.3)",
    "sha256": "9c1431d5e15e098382921c66b492c4aa4c38dc3c43677da9d83e9879680a6733"
-  },
-  "rill-tests/parse/test_1.R#if-else-in-brace": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "493c4b597a1d45f72dff156aca3c2078c498ff4199b002f38a00f5cdd011d327"
-  },
-  "rill-tests/parse/test_1.R#if-else-in-paren": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "493c4b597a1d45f72dff156aca3c2078c498ff4199b002f38a00f5cdd011d327"
-  },
-  "rill-tests/parse/test_1.R#keyword-in-backticks": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "493c4b597a1d45f72dff156aca3c2078c498ff4199b002f38a00f5cdd011d327"
   },
   "rill-tests/parse/test_1.R#lambda": {
    "class": "not-implemented",
@@ -381,16 +341,6 @@
    "reason": "closures and control flow (A1.3)",
    "sha256": "9c1431d5e15e098382921c66b492c4aa4c38dc3c43677da9d83e9879680a6733"
   },
-  "rill-tests/parse/test_2.R#tok-for-in-paren-newline": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "c89aa5b746f3afb656e2f32f8b7bbcf1ed446033a5bada8bcc0b8bbc0b64b3a8"
-  },
-  "rill-tests/parse/test_2.R#tok-if-else-chain": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "493c4b597a1d45f72dff156aca3c2078c498ff4199b002f38a00f5cdd011d327"
-  },
   "rill-tests/parse/test_2.R#tok-nested-function-default": {
    "class": "not-implemented",
    "reason": "closures and control flow (A1.3)",
@@ -406,25 +356,10 @@
    "reason": "R's help system (help.search): Rill's help is its own, from A2's docsearch",
    "sha256": "56e651c7efdf2bb7ea8c0eb33a41d906956fea5cc30b68ebe2917c483290ca5e"
   },
-  "rill-tests/parse/test_2.R#tok-repeat-break": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "550d9152fbf620e8ca7b61b182905105b9ac56b7574ec32660c4f92a1065673c"
-  },
-  "rill-tests/parse/test_2.R#tok-while-next": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "ce6f91160e45a7c2d692d31c0c1c09ee886ace273a2fc81f3449d133aa1d93b6"
-  },
   "rill-tests/parse/test_3.R#tok-arrow-in-arg": {
    "class": "not-implemented",
    "reason": "closures and control flow (A1.3)",
    "sha256": "9c1431d5e15e098382921c66b492c4aa4c38dc3c43677da9d83e9879680a6733"
-  },
-  "rill-tests/parse/test_3.R#tok-assign-in-for-cond": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "c89aa5b746f3afb656e2f32f8b7bbcf1ed446033a5bada8bcc0b8bbc0b64b3a8"
   },
   "rill-tests/parse/test_3.R#tok-formals-dots-default": {
    "class": "not-implemented",
@@ -436,35 +371,15 @@
    "reason": "closures and control flow (A1.3)",
    "sha256": "9c1431d5e15e098382921c66b492c4aa4c38dc3c43677da9d83e9879680a6733"
   },
-  "rill-tests/parse/test_3.R#tok-if-body-eq": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "493c4b597a1d45f72dff156aca3c2078c498ff4199b002f38a00f5cdd011d327"
-  },
   "rill-tests/parse/test_3.R#tok-placeholder-in-call": {
    "class": "not-implemented",
    "reason": "closures and control flow (A1.3)",
    "sha256": "9c1431d5e15e098382921c66b492c4aa4c38dc3c43677da9d83e9879680a6733"
   },
-  "rill-tests/parse/test_5.R#depth-for-4996": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "493c4b597a1d45f72dff156aca3c2078c498ff4199b002f38a00f5cdd011d327"
-  },
   "rill-tests/parse/test_5.R#depth-function-1999": {
    "class": "not-implemented",
    "reason": "closures and control flow (A1.3)",
    "sha256": "9c1431d5e15e098382921c66b492c4aa4c38dc3c43677da9d83e9879680a6733"
-  },
-  "rill-tests/parse/test_5.R#depth-if-4998": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "493c4b597a1d45f72dff156aca3c2078c498ff4199b002f38a00f5cdd011d327"
-  },
-  "rill-tests/parse/test_5.R#depth-ifelse-2498": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "493c4b597a1d45f72dff156aca3c2078c498ff4199b002f38a00f5cdd011d327"
   },
   "rill-tests/parse/test_6.R#c-leading-empty": {
    "class": "not-implemented",
@@ -475,16 +390,6 @@
    "class": "not-implemented",
    "reason": "empty arguments, with argument matching: closures and control flow (A1.3)",
    "sha256": "d5fefe7383b12f992d41635ac2d6d4a433d4ded2e84e0e1eb852fb76b5a4544a"
-  },
-  "rill-tests/parse/test_6.R#else-newline": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "493c4b597a1d45f72dff156aca3c2078c498ff4199b002f38a00f5cdd011d327"
-  },
-  "rill-tests/parse/test_6.R#else-newline-brace": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "493c4b597a1d45f72dff156aca3c2078c498ff4199b002f38a00f5cdd011d327"
   },
   "rill-tests/parse/test_6.R#surrogate-U": {
    "class": "not-implemented",
@@ -725,6 +630,41 @@
    "class": "not-implemented",
    "reason": "a formal matched by several arguments: R names the generic str(), not the method (A1.3: S3 dispatch)",
    "sha256": "23fe1bcfed3fe6ecfd14156369657ff605ec716f712c2748dae0d18d48116a12"
+  },
+  "rill-tests/table/test_2.R#tabop-refused-arith": {
+   "class": "not-implemented",
+   "reason": "arithmetic on a table keeps its dim, dimnames and class (A3: table methods; refused until checked)",
+   "sha256": "e75b368aaba19dff9e59b644f2bf2c8ea2fd1a823525f09215506d555deb0204"
+  },
+  "rill-tests/table/test_2.R#tabop-refused-cumsum": {
+   "class": "not-implemented",
+   "reason": "cumsum() of a table keeps the levels as names (A3: table methods; refused until checked)",
+   "sha256": "17d7ec7a845addb06dc81294a2fc0c46ad59c7ede06d89842a56191e44520226"
+  },
+  "rill-tests/table/test_2.R#tabop-refused-index": {
+   "class": "not-implemented",
+   "reason": "[[ and [ on a table (A3: table methods; refused until checked)",
+   "sha256": "513db8ca0c518d5be1bf147b8d76cba59a9ad201930b277c6e60d599f8e67905"
+  },
+  "rill-tests/table/test_2.R#tabop-refused-rev": {
+   "class": "not-implemented",
+   "reason": "rev() of a table keeps it a table (A3: table methods; refused until checked)",
+   "sha256": "78b3e81d32b9b336be5f7790a43168d868534170519c63e024508534231e8b87"
+  },
+  "rill-tests/table/test_2.R#tabop-refused-sort": {
+   "class": "not-implemented",
+   "reason": "sort() of a table keeps it a table (A3: table methods; refused until checked)",
+   "sha256": "68271ff45ab89e2c77a23b94bf8fec79924e1d5236ee2c990ef3230c6c73940f"
+  },
+  "rill-tests/ctrl/test_1.R#ctrl-4": {
+   "class": "not-implemented",
+   "reason": "closures (A1.3)",
+   "sha256": "9c1431d5e15e098382921c66b492c4aa4c38dc3c43677da9d83e9879680a6733"
+  },
+  "rill-tests/ctrl/test_1.R#ctrl-5": {
+   "class": "not-implemented",
+   "reason": "ifelse(), which R writes as a closure, comes with closures (A1.3)",
+   "sha256": "9b2ff9b3adf73582ca76ebf1e9799c586c8dfffe9bed11bd23ed766e35a9c14a"
   }
  }
 }
