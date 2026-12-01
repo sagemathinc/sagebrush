@@ -33,6 +33,7 @@
   "rill-tests/fac/test_6.R",
   "rill-tests/inspect/test_1.R",
   "rill-tests/inspect/test_2.R",
+  "rill-tests/inspect/test_3.R",
   "rill-tests/list/test_1.R",
   "rill-tests/list/test_2.R",
   "rill-tests/list/test_3.R",
