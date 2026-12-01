@@ -10,7 +10,8 @@ top bit for binary):
   runner without engine pages, text that isn't UTF-8;
 - the fd: a pipe, a datagram socket, an unconnected and a listening socket refused (and by the command, exit 2);
   --relay-fd with any other option refused;
-- an fd above a lowered RLIMIT_NOFILE closed all the same (SEC B H1);
+- an fd above a lowered RLIMIT_NOFILE closed all the same (SEC B H1); an fd table that can't be listed refuses the
+  start (fail closed, the amended H1);
 - the command as a process: every other inherited fd closed at start (a pipe's write end sees its reader's EOF), the
   relay fd close-on-exec, a receipt acked over it, and exit 0 when the host closes its end.
 
@@ -363,6 +364,33 @@ def test_close_other_fds_beyond_lowered_limit():
     p = subprocess.run([sys.executable, "-c", code], cwd=HERE, capture_output=True, text=True, timeout=60)
     assert p.returncode == 0 and p.stdout.strip() == "ok", (p.returncode, p.stdout, p.stderr)
 
+
+def test_close_other_fds_refuses_when_table_unlistable():
+    """SEC B (amended H1): when the fd table can't be listed (EMFILE with every slot under a lowered limit held, or no
+    /proc and no /dev/fd), close_other_fds refuses (RuntimeError) rather than start with a possibly leaked fd, and the
+    command exits 2.  The listing failure is forced (os.listdir raising EMFILE), since whether a real full table gives
+    EMFILE depends on the kernel; a second row runs the real lowered-limit case and accepts only a refusal or fd 100
+    actually closed."""
+    import subprocess
+    forced = (
+        "import errno, os, sys\n"
+        "from sagebrush.remote import relay as R\n"
+        "r, w = os.pipe(); os.dup2(r, 100); os.dup2(w, 9)\n"
+        "def boom(path='.'):\n    raise OSError(errno.EMFILE, 'Too many open files')\n"
+        "os.listdir = boom\n"
+        "try:\n    R.close_other_fds(9)\nexcept RuntimeError as e:\n    print('refused')\nelse:\n    print('started')\n")
+    p = subprocess.run([sys.executable, "-c", forced], cwd=HERE, capture_output=True, text=True, timeout=60)
+    assert p.returncode == 0 and p.stdout.strip() == "refused", (p.returncode, p.stdout, p.stderr)
+    real = (
+        "import os, resource, sys\n"
+        "from sagebrush.remote import relay as R\n"
+        "r, w = os.pipe(); os.dup2(r, 100); os.dup2(w, 3); os.close(r); os.close(w)\n"
+        "resource.setrlimit(resource.RLIMIT_NOFILE, (4, 4))\n"
+        "try:\n    R.close_other_fds(3)\nexcept RuntimeError:\n    print('refused'); sys.exit(0)\n"
+        "try:\n    os.fstat(100)\nexcept OSError:\n    print('closed'); sys.exit(0)\n"
+        "print('ran with fd 100 open')\n")
+    p = subprocess.run([sys.executable, "-c", real], cwd=HERE, capture_output=True, text=True, timeout=60)
+    assert p.returncode == 0 and p.stdout.strip() in ("refused", "closed"), (p.returncode, p.stdout, p.stderr)
 
 if __name__ == "__main__":
     for name, f in list(globals().items()):
