@@ -229,13 +229,18 @@ def _doubles(v):
 _NUMBER = re.compile(r"^\s*[+-]?(?:(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?|0[xX][0-9a-fA-F]+|Inf|inf|NaN)\s*$")
 
 
+# (iswspace in glibc's C.UTF-8, as R's isBlankString reads it there: ASCII's six, U+1680, U+2000-U+2006,
+# U+2008-U+200A, U+2028, U+2029, U+205F and U+3000; not the no-break spaces U+00A0, U+2007 and U+202F, nor U+0085)
+_R_SPACE = " \t\n\v\f\r\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2008\u2009\u200a\u2028\u2029\u205f\u3000"
+
+
 def _parse_number(s):
     """A string as R reads a number (None: NA; a float otherwise), or False where it isn't one."""
     if s is None:
         return None
-    if not s.strip(" \t\n\v\f\r"):
-        # (a blank string is NA, without the coercion warning, as R's as.numeric(""); blank is R's isspace in
-        # the C locale, so a no-break space is not blank: NA with the warning)
+    if not s.strip(_R_SPACE):
+        # (a blank string is NA, without the coercion warning, as R's as.numeric(""); blank is iswspace in the
+        # pinned C.UTF-8 locale, so an em space is blank and a no-break space is not: NA with the warning)
         return None
     if not _NUMBER.match(s):
         return False

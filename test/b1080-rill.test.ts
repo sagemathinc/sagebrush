@@ -50,6 +50,10 @@ rill(25, [
   ['as.numeric("")', 0, "[1] NA\n", ""],
   ['as.numeric(" \\t")', 0, "[1] NA\n", ""],
   ['as.numeric("\u00a0")', 0, "[1] NA\n", "Warning message:\nNAs introduced by coercion \n"],
+  ['as.numeric("\u2003")', 0, "[1] NA\n", ""],
+  ['as.numeric("\u202f\u3000")', 0, "[1] NA\n", "Warning message:\nNAs introduced by coercion \n"],
+  ['rep(1,times="\u2003")', 1, "", "Error in rep(1, times = \"\u2003\") : invalid 'times' argument\n"],
+  ['rep(1,times="\u00a0")', 1, "", "Error in rep(1, times = \"\u00a0\") : invalid 'times' argument\nIn addition: Warning message:\nNAs introduced by coercion \n"],
 ]);
 rill(23, [
   ["length(seq(1e14,100000000000001,by=0.5))", 0, "[1] 1\n", ""],
