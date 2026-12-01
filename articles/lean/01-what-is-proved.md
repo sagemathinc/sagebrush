@@ -3,7 +3,7 @@
 # What the Lean proofs prove
 
 *Proofs: [`formal/lean/`](https://github.com/sagemathinc/sagebrush/tree/master/formal/lean),
-one directory per packet (L10–L15 so far), each with its `STATEMENTS.md`,
+one directory per packet (L10–L17 and L22 so far), each with its `STATEMENTS.md`,
 the generated Lean, the proofs and a `SOURCE_CHECK.json`. Rust:
 `engine/arith/src/` (`nmod_poly.rs`, `nmod_mat.rs`, `spelim.rs`) and
 `engine/nd/src/` (`lu.rs`, `gemm.rs`, `chol.rs`, `cond.rs`, `boundary.rs`).
@@ -110,7 +110,8 @@ typical:
 - **The edge of the domain is recorded, not hidden.** At $p = 1$ the
   constructor's reciprocal $2^{64}$ is truncated to $0$ (a Lean theorem),
   so `rem` computes $q = 0$ and makes its one correction: it returns
-  $x - 1$ for $x \ge 1$, which is not reduced. The packet records
+  $0$ for $x = 0$ and $x - 1$ for $x \ge 1$, which is not reduced from
+  $x = 2$ on. The packet records
   $x = 2$, $p = 1$ as a witness outside the contract: a debug build
   fails the final assertion, and a release build returns $1$. So nobody
   mistakes the theorem for "all $p > 0$". The engine's callers document
@@ -132,6 +133,9 @@ every premise, are in each packet's `STATEMENTS.md`.
 | [L13](https://github.com/sagemathinc/sagebrush/blob/master/formal/lean/L13/STATEMENTS.md) | `chol::{potrf_work_len, potrs_work_len}`, `cond::cond_work_len`, `lu::solve_work_len` | The same for Cholesky, condition-number and LU-solve workspaces, with every intermediate overflow covered, and the arithmetic of how each workspace splits into blocks. |
 | [L14](https://github.com/sagemathinc/sagebrush/blob/master/formal/lean/L14/STATEMENTS.md) | `boundary::{span, region, desc_region_of, desc_region}` | Exactly which byte ranges the WebAssembly boundary accepts: a nonempty range is accepted exactly when it starts at a nonzero address at or above the floor, ends at or below the end of memory, fits the length cap and does not overflow. `desc_region_of` checks an aligned region of 4 bytes per word for a given word count; the fixed 11-word wrapper `desc_region` accepts exactly the aligned 44-byte descriptors whose bytes all lie in the permitted region. |
 | [L15](https://github.com/sagemathinc/sagebrush/blob/master/formal/lean/L15/STATEMENTS.md) | `spelim::Red::{new, rem}` | The reciprocal reduction above: exactly $x \bmod p$ for every 64-bit $x$ and $p \ge 2$, with the $p = 1$ witness recorded. |
+| [L16](https://github.com/sagemathinc/sagebrush/blob/master/formal/lean/L16/STATEMENTS.md) | `spelim::dense_axpy_u64` | The row update of sparse elimination, $a_i \leftarrow a_i + c\,b_i$ followed by one conditional subtraction of $p^2$: wherever no entry overflows, each updated entry is exact and the rest of the row is unchanged, for any lengths. For reduced inputs with $p < 2^{31}$, every updated entry is exactly $(a_i + c\,b_i) \bmod p^2$. One subtraction only: larger values are not claimed reduced. |
+| [L17](https://github.com/sagemathinc/sagebrush/blob/master/formal/lean/L17/STATEMENTS.md) | `nmod_mat::Mat::rows2` | Borrowing two rows of a matrix at once, one to change and one to read: the views are exactly rows $i$ and $j$, in argument order, and writing back changes row $i$ and nothing else. In a well-formed matrix two different rows never overlap. Asking for the same nonempty row twice panics in both builds; it never returns overlapping views. |
+| [L22](https://github.com/sagemathinc/sagebrush/blob/master/formal/lean/L22/STATEMENTS.md) | `nmod_poly::mul_table_len` | The transform-table length for multiplying polynomials of lengths $a$ and $b$: $0$ when either is below the cutoff of $40$, otherwise exactly $a + b - 1$. The checked computation succeeds exactly when a length is below the cutoff or $a + b$ fits in a word, and the result is symmetric in $a$ and $b$. Every pair of lengths of real slices is inside the proved domain. |
 
 Each packet is bound to the source commit it was proved at, linked from
 [the table in formal/lean](https://github.com/sagemathinc/sagebrush/tree/master/formal/lean#accepted-packets).
@@ -213,11 +217,17 @@ size in release too. For example, `getrs_work_len(usize::MAX, 1)`
 returns `None` in both.
 
 What a debug failure does *not* tell you is what release does. The
-packets record two such places. In L14, an overflowing `words * 4`
+packets record such places explicitly. In L14, an overflowing `words * 4`
 fails in debug but would wrap in release. Every shipped caller passes a
 fixed small count (11, 13 or 8), for which the success theorem applies.
 In L15, outside the contract at $p = 1$, debug fails an assertion where
-release returns an unreduced value, as above.
+release returns an unreduced value, as above. L22 has the subtlest one:
+at $a = W - 39$, $b = 40$, with $W$ the largest machine word, the answer
+$a + b - 1 = W$ fits, but the intermediate $a + b$ does not. Debug
+fails there; release wraps twice and returns the right length. The
+theorem's domain is therefore "$a + b$ fits", not "the answer fits", and
+every real pair of slice lengths satisfies it. L16 and L17 claim results
+only where all their arithmetic fits, so debug and release agree there.
 
 **Floating point.** No packet proves anything about floating-point
 accuracy. L11 moves floating-point values but never computes with them,

@@ -12,8 +12,10 @@ in the repository, with instructions to check them yourself.
 They cover small helpers that larger algorithms rely on: how many
 products can be added before a 128-bit accumulator could overflow, which
 rows an LU row swap exchanges, how much workspace a solver needs, which
-byte ranges the WebAssembly boundary accepts, and the remainder a
-reciprocal-based reduction returns. Each is stated exactly, for every
+byte ranges the WebAssembly boundary accepts, the remainder a
+reciprocal-based reduction returns, a row update in sparse elimination,
+borrowing two matrix rows at once, and the length of a multiplication
+transform table. Each is stated exactly, for every
 input in a stated domain, overflow cases included.
 
 1. [What the Lean proofs prove](01-what-is-proved.md): the helpers and
