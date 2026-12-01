@@ -69,6 +69,61 @@ try {
   r = run({ ...NEW, "web/cloud/x/test-x.mjs": "// ci: web-sync.1 order=1\n" + NEW["web/cloud/x/test-x.mjs"].replace("const mf = {};\n", "const mf = {};\n// ci: web-sync.2 order=1\n") });
   ok(r.status === 1, "a second ci header and one moved in among the lines: a difference");
 
+  // (--scrub: the cloud side rewritten by the rules first, except the kept files; a malformed rules file is usage)
+  writeFileSync(join(root, "scrub.json"), JSON.stringify({ rules: [["\\bb = 1\\b", "b = 9"]], keep: [] }));
+  const scrubbedNew = { ...NEW, "web/cloud/x/b.ts": "export const b = 9;\n" };
+  r = run(scrubbedNew, ["--scrub", join(root, "scrub.json")]);
+  ok(r.status === 0 && /1 scrub rules; 0 listed edits/.test(r.stdout), `a scrubbed line, the rule given: equal (${r.stdout.trim().split("\n").pop()})`);
+  r = run(scrubbedNew);
+  ok(r.status === 1, "the same line without the rules: a difference");
+  writeFileSync(join(root, "scrub-keep.json"), JSON.stringify({ rules: [["\\bb = 1\\b", "b = 9"]], keep: ["web/cloud/x/b.ts"] }));
+  r = run(scrubbedNew, ["--scrub", join(root, "scrub-keep.json")]);
+  ok(r.status === 1, "a kept file isn't scrubbed: a difference");
+  r = run(NEW, ["--scrub", join(root, "scrub.json")]);
+  ok(r.status === 1, "a rule the new tree doesn't follow: a difference");
+  writeFileSync(join(root, "scrub-bad.json"), JSON.stringify({ rules: [["x"]] }));
+  r = run(NEW, ["--scrub", join(root, "scrub-bad.json")]);
+  ok(r.status === 2, "a malformed rules file: usage (exit 2)");
+
+  // (a receiver with a dot: R.mf.dispatch<Name>( becomes dispatch(R.mf, ; the receiver split wrongly is a difference)
+  const OLD2 = { ...OLD, "web/x/c.mjs": "await R.mf.dispatchRequest(u);\n" };
+  rmSync(join(root, "cloud", "web"), { recursive: true, force: true }); put("cloud", OLD2); git(join(root, "cloud"), "add", "-A"); git(join(root, "cloud"), "commit", "-qm", "c2");
+  const sha2 = git(join(root, "cloud"), "rev-parse", "HEAD").trim();
+  const run2 = (c) => { rmSync(join(root, "core", "web"), { recursive: true, force: true }); put("core", { ...NEW, "web/cloud/x/c.mjs": c }); return spawnSync(process.execPath, [script, cloud, sha2, "web/x", "web/cloud/x"], { cwd: core, encoding: "utf8" }); };
+  r = run2('import { dispatch } from "../../miniflare-dispatch.mjs";\nawait dispatch(R.mf, u);\n');
+  ok(r.status === 0, `a dotted receiver, rewritten whole: equal (${r.stdout.trim().split("\n").pop()})`);
+  r = run2('import { dispatch } from "../../miniflare-dispatch.mjs";\nawait R.dispatch(mf, u);\n');
+  ok(r.status === 1, "a dotted receiver split wrongly (R.dispatch(mf, ): a difference");
+
+  // (relative paths must resolve where the move puts their targets: one into a directory an earlier move took (--map),
+  // one anchored at core's copy (--anchor); several --allow files)
+  const OLD3 = { ...OLD, "web/x/c.ts": 'import { d } from "../y/d.ts";\nexport const c = d;\n', "web/x/e.mjs": 'const p = join(here, "../y/pkg.json");\n', "web/x/g.ts": 'import { z } from "../z.ts";\nexport const g = z;\n' };
+  rmSync(join(root, "cloud", "web"), { recursive: true, force: true }); put("cloud", OLD3); git(cloud, "add", "-A"); git(cloud, "commit", "-qm", "c3");
+  const sha3 = git(cloud, "rev-parse", "HEAD").trim();
+  writeFileSync(join(root, "anchors.json"), JSON.stringify(["web/y/pkg.json"]));
+  const goodG = 'import { z } from "../../z.ts";\nexport const g = z;\n';
+  const run3 = (files, extra = []) => { rmSync(join(root, "core", "web"), { recursive: true, force: true }); put("core", { ...NEW, "web/cloud/x/g.ts": goodG, ...files }); return spawnSync(process.execPath, [script, cloud, sha3, "--move", "web/x=web/cloud/x", "--map", "web/y=web/cloud/y", "--anchor", join(root, "anchors.json"), ...extra], { cwd: core, encoding: "utf8" }); };
+  const goodC = 'import { d } from "../y/d.ts";\nexport const c = d;\n', goodE = 'const p = join(here, "../../y/pkg.json");\n';
+  r = run3({ "web/cloud/x/c.ts": goodC, "web/cloud/x/e.mjs": goodE });
+  ok(r.status === 0, `relative paths resolving where the move puts them (a mapped directory, an anchor): equal (${r.stdout.trim().split("\n").pop()})`);
+  r = run3({ "web/cloud/x/c.ts": 'import { d } from "../../y/d.ts";\nexport const c = d;\n', "web/cloud/x/e.mjs": goodE });
+  ok(r.status === 1 && /resolves to web\/y\/d\.ts, the move puts .* at web\/cloud\/y\/d\.ts/.test(r.stdout), "a path into the mapped directory's old place: a difference, named");
+  r = run3({ "web/cloud/x/c.ts": goodC, "web/cloud/x/e.mjs": 'const p = join(here, "../y/pkg.json");\n' });
+  ok(r.status === 1 && /resolves to web\/cloud\/y\/pkg\.json/.test(r.stdout), "an anchored path rewritten to the moved copy: a difference");
+  rmSync(join(root, "core", "web"), { recursive: true, force: true }); put("core", { ...NEW, "web/cloud/x/c.ts": goodC, "web/cloud/x/e.mjs": goodE, "web/cloud/x/g.ts": goodG });
+  r = spawnSync(process.execPath, [script, cloud, sha3, "--move", "web/x=web/cloud/x", "--map", "web/y=web/cloud/y"], { cwd: core, encoding: "utf8" });
+  ok(r.status === 1, "without the anchor, the anchored path: a difference");
+  // (two allow files, each entry used once: their union)
+  writeFileSync(join(root, "a1.json"), JSON.stringify([{ file: "web/cloud/x/c.ts", from: "export const c = d;", to: "export const c = d + 1;" }]));
+  writeFileSync(join(root, "a2.json"), JSON.stringify([{ file: "web/cloud/x/e.mjs", from: 'const p = join(here, "../y/pkg.json");', to: 'const p = join(here, "../../y/pkg.json"); // here' }]));
+  r = run3({ "web/cloud/x/c.ts": 'import { d } from "../y/d.ts";\nexport const c = d + 1;\n', "web/cloud/x/e.mjs": 'const p = join(here, "../../y/pkg.json"); // here\n' }, ["--allow", join(root, "a1.json"), "--allow", join(root, "a2.json")]);
+  ok(r.status === 0 && /2 listed edits/.test(r.stdout), "two allow files: their union");
+  // (a file the move edited elsewhere: a line it kept byte for byte must still resolve, here a path out of the moved directory
+  //  that now needs one more ../)
+  writeFileSync(join(root, "a3.json"), JSON.stringify([{ file: "web/cloud/x/g.ts", from: "export const g = z;", to: "export const g = z + 1;" }]));
+  r = run3({ "web/cloud/x/c.ts": goodC, "web/cloud/x/e.mjs": goodE, "web/cloud/x/g.ts": 'import { z } from "../z.ts";\nexport const g = z + 1;\n' }, ["--allow", join(root, "a3.json")]);
+  ok(r.status === 1 && /g\.ts:1: .*resolves to web\/cloud\/z\.ts/.test(r.stdout), `an edited file's line kept as it was, now resolving elsewhere: a difference, named (${r.stdout.trim().split("\n").slice(-2).join(" | ")})`);
+
   r = spawnSync(process.execPath, [script, cloud, sha, "web/x"], { cwd: core, encoding: "utf8" });
   ok(r.status === 2, "usage: exit 2");
 } finally {
