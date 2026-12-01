@@ -31,9 +31,9 @@ function paths(event, files, env = {}) {
   return Object.fromEntries(r.stdout.trim().split("\n").map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
 }
 const LIGHT = { CI_PR_LIGHT: "true" };
-for (const files of [["app/src-tauri/src/lib.rs"], ["wasm/pins.json"], [".github/workflows/app.yml"], ["web/index.html", "app/selftest/run.mjs"]])
+for (const files of [["app/src-tauri/src/lib.rs"], ["wasm/pins.json"], [".github/workflows/app.yml"], ["web/index.html", "app/selftest/run.mjs"], ["web/workspace/persist-probe.ts"]])
   assert.equal(paths("pull_request", files, LIGHT).app_build, "true", `light, changes the app: ${files}`), n++;
-for (const files of [["web/index.html"], ["src/compile.ts"], ["lib/_sage_matrix.py"], ["design/x.md"]])
+for (const files of [["web/index.html"], ["src/compile.ts"], ["lib/_sage_matrix.py"], ["design/x.md"], ["web/workspace/paths.ts"]])
   assert.equal(paths("pull_request", files, LIGHT).app_build, "false", `light, no app change: ${files}`), n++;
 for (const files of [["web/index.html"], ["src/compile.ts"]]) {
   assert.equal(paths("pull_request", files).app_build, "true", `light off: ${files}`);
