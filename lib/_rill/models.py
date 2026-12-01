@@ -84,7 +84,7 @@ def _missing_at(v, i):
 # variables and workspace calls stay there (R 4.5.3: y ~ I({ for (i in 1:2) x; x + i }) leaves a global i alone,
 # and exists("x") sees data's x); Rill evaluates it over the global environment, so they are refused
 _LOCAL_CALLS = frozenset(("<-", "=", "<<-", "->", "->>", "for", "while", "repeat", "assign", "rm", "exists", "ls",
-                          "get", "get0", "mget", "environment", "sys.function", "local", "eval", "evalq"))
+                          "get", "get0", "mget", "environment", "local", "eval", "evalq"))
 
 
 def _check_local(expr):
