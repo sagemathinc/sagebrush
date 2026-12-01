@@ -152,3 +152,6 @@ show("boolean array colors", lambda: ListedColormap(np.array([True, False, False
 # an empty boolean palette (no colors); a boolean matrix refused with its first row
 show("empty boolean palette", lambda: ListedColormap(np.empty(0, dtype=bool))([0, 1], bytes=True))
 show("boolean matrix colors", lambda: ListedColormap(np.array([[True, False, False], [False, False, True]], dtype=bool))([0, 1], bytes=True))
+# boolean palettes with rows of another length: the length error
+show("boolean one-column palette", lambda: ListedColormap(np.array([[True], [False]], dtype=bool))([0, 1], bytes=True))
+show("boolean 2x0 palette", lambda: ListedColormap(np.zeros((2, 0), dtype=bool))([0, 1], bytes=True))

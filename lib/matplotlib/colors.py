@@ -194,6 +194,9 @@ class ListedColormap(Colormap):
                 elif bool_array and cs:
                     # (an empty one is no colors at all, as matplotlib's)
                     v = cs[0]
+                    if isinstance(v, list) and len(v) not in (3, 4):
+                        # (rows of another length: matplotlib's length error first)
+                        raise ValueError("RGBA sequence should have length 3 or 4")
                     raise ValueError("Invalid RGBA argument: %s" % (
                         "array([%s])" % ", ".join("%5s" % x for x in v) if isinstance(v, list) else "np.%s_" % v))
                 elif len(cs) in (3, 4) and all(isinstance(v, _Real) for v in cs):
