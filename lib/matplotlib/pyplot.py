@@ -738,6 +738,9 @@ class Axes:
         bs = _list(bottom) if bottom is not None and not isinstance(bottom, (int, float)) else [bottom or 0]
         # (x, heights and bottoms broadcast together, as numpy broadcasts them in matplotlib's bar: one of them for
         # several of another, a bar for each; none of one, no bars; other lengths its shape-mismatch error)
+        # (categories are the x values as given, each a position, 0, 1, ..., in the order first seen, even with no
+        # bars: matplotlib's category axis takes them)
+        cats = list(dict.fromkeys(xs)) if xs and isinstance(xs[0], str) else None
         args = [("x", xs), ("height", hs), ("y", bs)]
         n = 0 if any(len(v) == 0 for _, v in args) else max(len(v) for _, v in args)
         sized = [(k, v) for k, v in args if len(v) != 1]
@@ -747,10 +750,8 @@ class Axes:
                 raise ValueError("shape mismatch: objects cannot be broadcast to a single shape.  Mismatch is between "
                                  "'%s' with shape (%d,) and '%s' with shape (%d,)." % (k1, len(v1), k2, len(v2)))
         xs, hs, bs = [v * n if len(v) == 1 else v for v in (xs, hs, bs)]
-        cats = None
-        if xs and isinstance(xs[0], str):
-            # (categories: each a position, 0, 1, ..., in the order first seen; a bar at its category's)
-            cats = list(dict.fromkeys(xs))
+        if cats is not None:
+            # (a bar at its category's position)
             xs = [cats.index(v) for v in xs]
         rects = []
         for xi, h, b in zip(xs, hs, bs):

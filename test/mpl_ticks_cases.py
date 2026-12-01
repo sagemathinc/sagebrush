@@ -173,3 +173,6 @@ r3("a category repeated", lambda ax: (ax.bar(["a", "b", "a"], [1, 2, 3]), T(ax.g
 r3("an empty bar call", lambda ax: (ax.plot([0, 1], [.01, 1]), ax.bar([], []), T(ax.get_ylim()))[2])
 r3("heights and bottoms that can't broadcast", lambda ax: (ax.bar(3, [1, 2], bottom=[0, 10, 20], tick_label=["u", "v", "w"]), T(ax.get_xticks()))[1])
 r3("x and heights that can't broadcast", lambda ax: (ax.bar([1, 2, 3], [1, 2]), T(ax.get_xticks()))[1])
+# empty categorical bar calls still register their category
+r3("an empty categorical bar call", lambda ax: (ax.bar("cat", []), T(ax.get_xticks()), L(ax.get_xticklabels()))[1:])
+r3("a category with an empty bottom", lambda ax: (ax.bar("cat", 1, bottom=[]), T(ax.get_xticks()), L(ax.get_xticklabels()))[1:])
