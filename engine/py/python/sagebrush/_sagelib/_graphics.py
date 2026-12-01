@@ -1832,17 +1832,14 @@ class Panel:
             return list(zip(ticks, labs))
         return [(v, _num(v, step)) for v in ticks]
 
-    def svg(self, x, y, w, h):
-        """SVG for this panel inside the box (x, y, w, h); returns (svg, description)."""
+    def _margins(self, x, y, w, h):
+        """The panel's margins before its plot area is placed, inside the box (x, y, w, h): (top, bottom, guess,
+        y ticks, room), room the top margin a y offset text needs (0 for none), which the panels of its row share"""
         o = self.options
-        frame = o.get("frame", False)
         show_axes = o.get("axes", True)
-        title, xlabel, ylabel = o.get("title"), o.get("xlabel"), o.get("ylabel")
-        mk = o.get("markup")
-        rich = (lambda t, size: mk.svg(t, size)) if mk else (lambda t, size: _rich(t))
-        # font sizes (pixels): tick labels, axis labels, title
+        title, xlabel = o.get("title"), o.get("xlabel")
         ts, ls, tts = float(o.get("tick_size", 10.5)), float(o.get("label_size", 12)), float(o.get("title_size", 14))
-        right_y = o.get("yaxis_side") == "right"
+        room = 0
         # margins around the plot area, for tick labels, axis labels and title
         sub = o.get("subtitle") if title else None
         sub_h = tts + 4 if sub else 0  # (the subtitle's line, under the title)
@@ -1866,7 +1863,27 @@ class Panel:
             # (the plot under 20 units) takes only what the figure above it doesn't give, its text reaching into the
             # space above, as matplotlib's may)
             need = ts * 1.4 + 2
-            top = max(top, need if h - need - bottom >= 20 else need - y)
+            room = need if h - need - bottom >= 20 else need - y
+        return top, bottom, guess, yt, room
+
+    def svg(self, x, y, w, h):
+        """SVG for this panel inside the box (x, y, w, h); returns (svg, description)."""
+        o = self.options
+        frame = o.get("frame", False)
+        show_axes = o.get("axes", True)
+        title, xlabel, ylabel = o.get("title"), o.get("xlabel"), o.get("ylabel")
+        mk = o.get("markup")
+        rich = (lambda t, size: mk.svg(t, size)) if mk else (lambda t, size: _rich(t))
+        # font sizes (pixels): tick labels, axis labels, title
+        ts, ls, tts = float(o.get("tick_size", 10.5)), float(o.get("label_size", 12)), float(o.get("title_size", 14))
+        right_y = o.get("yaxis_side") == "right"
+        # margins around the plot area, for tick labels, axis labels and title; a y offset text's room as large as
+        # any panel's of the same row (render_frame's _min_top), so the row's plot areas stay aligned
+        top, bottom, guess, yt, room = self._margins(x, y, w, h)
+        top = max(top, room, getattr(self, "_min_top", 0))
+        sub = o.get("subtitle") if title else None
+        sub_h = tts + 4 if sub else 0  # (the subtitle's line, under the title)
+        right = 14
         lw = max([len(_strip_tags(s)) for _, s in yt] + [1]) * ts * 0.61 + 10 if yt else 4
         left = (lw + (ls + 6 if ylabel else 0)) if show_axes else 8
         if o.get("exact"):
@@ -2180,13 +2197,25 @@ def render_frame(panels, width=640, height=480, title=None, markup=None):
     width, height = float(width), float(height)
     top = 30 if title else 0
     body, descs = [], []
+    def box(panel, fx, fy, fw, fh):
+        if panel.options.get("exact"):
+            return fx * width, top + fy * (height - top), fw * width, fh * (height - top)
+        return fx * width + 4, top + fy * (height - top) + 2, fw * width - 8, fh * (height - top) - 4
+    # (the room a y offset text needs above a plot, given to every panel of its row (the same top and height), so
+    # their plot areas stay aligned, as matplotlib's axes keep their places)
+    rows = {}
     for panel, (fx, fy, fw, fh) in panels:
         panel._fig = (width, height)
+        panel._min_top = 0
+        if not panel.options.get("exact") and hasattr(panel, "_margins"):
+            key = (round(fy, 6), round(fh, 6))
+            rows[key] = max(rows.get(key, 0), panel._margins(*box(panel, fx, fy, fw, fh))[4])
+    for panel, (fx, fy, fw, fh) in panels:
+        if not panel.options.get("exact"):
+            panel._min_top = rows.get((round(fy, 6), round(fh, 6)), 0)
+    for panel, (fx, fy, fw, fh) in panels:
         panel._legend_box = None
-        if panel.options.get("exact"):
-            s, d = panel.svg(fx * width, top + fy * (height - top), fw * width, fh * (height - top))
-        else:
-            s, d = panel.svg(fx * width + 4, top + fy * (height - top) + 2, fw * width - 8, fh * (height - top) - 4)
+        s, d = panel.svg(*box(panel, fx, fy, fw, fh))
         body.append(s)
         descs.append(d)
     if title:

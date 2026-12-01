@@ -242,3 +242,6 @@ runw("three-value array", lambda ax: (ax.set_xlim(np.array([2, 4, 6])), t(ax.get
 from collections import namedtuple
 runw("three-key dict", lambda ax: (ax.set_xlim({2: None, 4: None, 6: None}), t(ax.get_xlim()))[1])
 runw("three-field named tuple", lambda ax: (ax.set_xlim(namedtuple("Bounds", "low high extra")(2, 4, 6)), t(ax.get_xlim()))[1])
+# a scale set after set_xlim(auto=True) keeps that view (linear and log)
+runw("auto True view, linear scale set", lambda ax: (ax.set_xlim(2, 4, auto=True), ax.set_xscale("linear"), t(ax.get_xlim()))[2])
+runw("auto True view, log scale set", lambda ax: (ax.set_ylim(2, 4, auto=True), ax.set_yscale("log"), t(ax.get_ylim()))[2])
