@@ -144,6 +144,10 @@ fn term_factors_sorted(e: &Expr) -> Vec<Expr> {
 
 /// The order of the terms of a sum (Less: a is printed first).
 pub fn sum_order(a: &Expr, b: &Expr) -> Ordering {
+    sum_order_with(a, b, || canon_cmp(a, b))
+}
+
+fn sum_order_with(a: &Expr, b: &Expr, tie_break: impl FnOnce() -> Ordering) -> Ordering {
     let class = |e: &Expr| -> u8 {
         if e.is_num() {
             3
@@ -211,7 +215,7 @@ pub fn sum_order(a: &Expr, b: &Expr) -> Ordering {
             return c;
         }
     }
-    fb.len().cmp(&fa.len()).then_with(|| canon_cmp(a, b))
+    fb.len().cmp(&fa.len()).then_with(tie_break)
 }
 
 fn is_fun_like(e: &Expr) -> bool {
@@ -234,17 +238,33 @@ fn fun_times_symbols(e: &Expr) -> bool {
         && f.iter().any(|t| matches!(&base_exp(t).0.kind, Kind::Sym(_)))
 }
 
-/// Order function arguments by their unscaled terms, then put scaled terms
-/// first in descending coefficient order. Compare complex coefficients by
-/// real and imaginary part, using the same keys for every pair.
+/// Compare the unscaled terms first. Where the print order ties, a bare
+/// symbolic power of a symbol or number precedes a scaled one, even when the
+/// exponents differ. For one unscaled term, coefficients descend, with the
+/// bare term last by default and bare pi first.
 fn argument_order(u: &Expr, v: &Expr) -> Ordering {
     let (cu, ru) = split_coeff(u);
     let (cv, rv) = split_coeff(v);
+    let scaled_power = |r: &Expr, c: &Num| {
+        !c.is_one() && matches!(&r.kind, Kind::Pow(base, exponent)
+            if matches!(base.kind, Kind::Sym(_) | Kind::Num(_)) && !exponent.is_num())
+    };
+    let powers = || scaled_power(&ru, &cu).cmp(&scaled_power(&rv, &cv));
     if ru != rv {
-        return sum_order(&ru, &rv).then_with(|| canon_cmp(&ru, &rv));
+        return sum_order_with(&ru, &rv, powers).then_with(|| canon_cmp(&ru, &rv));
     }
-    let scaled = if ru.is_one() { Ordering::Equal } else { cu.is_one().cmp(&cv.is_one()) };
-    scaled.then_with(|| cv.cmp(&cu))
+    powers()
+        .then_with(|| {
+            let unscaled = cu.is_one().cmp(&cv.is_one());
+            if ru.is_one() {
+                Ordering::Equal
+            } else if ru.is_const(Const::Pi) {
+                unscaled.reverse()
+            } else {
+                unscaled
+            }
+        })
+        .then_with(|| cv.cmp(&cu))
 }
 
 /// Comparing two factors of terms of equal degree: symbols alphabetically,
@@ -1212,6 +1232,35 @@ mod print_order_tests {
              "cos(3*x) + cos(2*x) + cos(1/2*x) + cos(x)"),
         ] {
             assert_eq!(to_string(&parse(input)), expected);
+        }
+    }
+
+    #[test]
+    fn bare_pi_precedes_scaled_pi_in_function_arguments() {
+        // Sage 10.10.
+        for (input, expected) in [
+            ("f(pi) + f(I*pi)", "f(pi) + f(I*pi)"),
+            ("f(2*pi) + f(-pi) + f(pi) + f(I*pi) + f(-I*pi)",
+             "f(pi) + f(2*pi) + f(I*pi) + f(-I*pi) + f(-pi)"),
+            ("f(I*pi) + f(2*pi) + f(e) + f(2*e)",
+             "f(2*pi) + f(I*pi) + f(2*e) + f(e)"),
+        ] {
+            assert_eq!(to_string(&parse(input)), expected, "{input}");
+        }
+    }
+
+    #[test]
+    fn bare_symbolic_powers_precede_scaled_powers_when_print_order_ties() {
+        let terms = exprs(&["f(x^x)", "f(2*x^x)", "f(I*x^x)", "f(x^y)", "f(2*x^y)", "f(y^x)"]);
+        assert_eq!(inconsistency(sum_order, &terms), None);
+        // Sage 10.10.
+        for (input, expected) in [
+            ("f(x^y) + f(2*x^x)", "f(x^y) + f(2*x^x)"),
+            ("f(x^y) + f(2*x^y) + f(2*x^x) + f(x^x)",
+             "f(x^x) + f(x^y) + f(2*x^x) + f(2*x^y)"),
+            ("f(2^y) + f(2*2^x)", "f(2^y) + f(2*2^x)"),
+        ] {
+            assert_eq!(to_string(&parse(input)), expected, "{input}");
         }
     }
 
