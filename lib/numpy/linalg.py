@@ -321,6 +321,11 @@ def eig(a):
 
 
 def eigvals(a):
+    a = _np.asarray(a)
+    if a.dtype.kind == "c":
+        # (complex matrices' own module, loaded on the first complex call)
+        from numpy._linalg_complex import ceigvals
+        return ceigvals(a)
     return eig(a)[0]
 
 
@@ -510,8 +515,6 @@ def lstsq(a, b, rcond=None):
     m, n = a.shape
     if b.shape[0] != m:
         raise LinAlgError("Incompatible dimensions")
-    rt = _real_t(a, b)
-    a, B = _float(a), _float(b)
     if rcond is None:
         rcond = _np.finfo(_np.float64).eps * max(n, m)
     # (NumPy's rcond: float() refuses a Python complex, the cast any other non-real)
@@ -521,7 +524,14 @@ def lstsq(a, b, rcond=None):
     if r.dtype.kind not in "biuf":
         raise _np._UFuncTypeError("Cannot cast ufunc 'lstsq' input 2 from %r to dtype('float64') with casting rule "
                                   "'same_kind'" % (r.dtype,))
-    res = [_L.gelsd(a, B, c) for c in r.astype(_np.float64).ravel().tolist()]
+    cs = r.astype(_np.float64).ravel().tolist()
+    if a.dtype.kind == "c" or b.dtype.kind == "c":
+        # (zgelsd's problem, in numpy._linalg_complex, loaded on the first call)
+        from numpy._linalg_complex import lstsq_stacked
+        return lstsq_stacked(a, b[:, 0] if is_1d else b, r, cs)
+    rt = _real_t(a, b)
+    a, B = _float(a), _float(b)
+    res = [_L.gelsd(a, B, c) for c in cs]
     rank = _np.array([t[2] for t in res], dtype=_np.int32).reshape(r.shape)[()]
     # (several cutoffs, or none: NumPy's ambiguous truth value)
     full = not (rank != n or m <= n)

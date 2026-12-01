@@ -23,7 +23,8 @@ except ImportError:  # pyjs: the engine is linked into the runtime
 
 _SEP = "\x1f"
 _ERRORS = {"ZeroDivisionError": ZeroDivisionError, "ValueError": ValueError,
-           "NotImplementedError": NotImplementedError}
+           "NotImplementedError": NotImplementedError, "TypeError": TypeError,
+           "OverflowError": OverflowError, "MemoryError": MemoryError}
 
 
 
@@ -1052,6 +1053,11 @@ class Expression:
             if isinstance(a, int) and not isinstance(a, bool):
                 if a < 0:
                     raise ValueError("derivative counts must be nonnegative")
+                # (Sage's: a count past a C long, then past a C int)
+                if a > 2**63 - 1:
+                    raise OverflowError("Python int too large to convert to C long")
+                if a > 2**31 - 1:
+                    raise OverflowError("value too large to convert to int")
                 if last is None:
                     if a == 0:
                         continue
@@ -4569,6 +4575,15 @@ def log(v, b=None, base=None):
             t, k = t * b, k + 1
         if t == v:
             return k
+    if _is_mp_real(v) and v < 0:
+        return _negative_field_log(v, b)
+    if type(v).__name__ == "RealDoubleElement" and v < 0:
+        return v.log(b)
+    if type(v) is float and v < 0:
+        return _negative_float_log(v, b)
+    if isinstance(v, (int, _Fraction)) and v < 0:
+        denominator = _negative_symbolic_log(b) if isinstance(b, (int, _Fraction)) and b < 0 else _log1(b)
+        return _negative_symbolic_log(v) / denominator
     if _exp_in_own_field(v) and _is_real_element(v) and v > 0 and _numeric_base(b):
         # log(x, b) for a positive element x of RR, RDF or RealField(p) is
         # x.log(b), in x's field as Sage: log(RR(2), 10) is 0.301029995663981
@@ -4585,6 +4600,62 @@ def log(v, b=None, base=None):
         # log(RR(-2), 10) is 0.301029995663981 + 1.36437635384184*I, not over log(10))
         return lv / lv.parent()(_log1(b))
     return lv / _log1(b)
+
+
+def _negative_symbolic_log(v):
+    return I * pi + _log1(-v)
+
+
+def _negative_float_log(v, b):
+    import cmath
+    from _sage_lang import _rr_mp
+    from _sage_matrix import ComplexNumber
+    from _sage_rdf import ComplexDoubleElement, RDF
+    from _sage_real import ComplexNumberMP, RealNumberMP, _negative_real_log
+
+    if isinstance(b, ComplexDoubleElement):
+        return RDF(v).log(b)
+    if isinstance(b, (ComplexNumber, ComplexNumberMP)):
+        return _negative_real_log(_rr_mp()(v)) / b.log()
+    if isinstance(b, RealNumberMP) and b._R._prec < 53:
+        return _negative_real_log(b._R(v), b)
+    if b == 1:
+        raise ValueError("power::eval(): division by zero")
+    z = cmath.log(complex(v))
+    if isinstance(b, (float, complex, RealNumberMP)):
+        c = complex(b)
+        if c == 0:
+            return complex(float("nan"), float("nan"))
+        return z * (1 / cmath.log(c))
+    if isinstance(b, (int, _Fraction)) and b == 0:
+        return 0
+    denominator = _negative_symbolic_log(b) if isinstance(b, (int, _Fraction)) and b < 0 else _log1(b)
+    return _expr(z) / denominator
+
+
+def _negative_field_log(v, b):
+    from _sage_lang import RealNumber, _rr_mp
+    from _sage_matrix import ComplexNumber
+    from _sage_rdf import ComplexDoubleElement
+    from _sage_real import ComplexNumberMP, _negative_real_log
+
+    x = _rr_mp()(v) if isinstance(v, RealNumber) else v
+    if isinstance(b, Expression) or (isinstance(b, (int, _Fraction)) and b < 0):
+        if x._R._prec != 53:
+            raise NotImplementedError("symbolic logarithms of negative RealField elements at this precision are not available")
+        denominator = _log1(b) if isinstance(b, Expression) else _negative_symbolic_log(b)
+        return _expr(_negative_real_log(x)) / denominator
+    if isinstance(b, (complex, ComplexNumberMP, ComplexDoubleElement)):
+        re, im = (b.real, b.imag) if isinstance(b, complex) else (b.real(), b.imag())
+        if im == 0 and not re < 0:
+            b = re
+        else:
+            b = b if isinstance(b, (ComplexNumber, ComplexNumberMP)) else ComplexNumber(re, im)
+            return _negative_real_log(x) / b.log()
+    if (_is_mp_real(b) or isinstance(b, float)) and -_INF < b < 0:
+        y = _rr_mp()(b) if isinstance(b, float) else b
+        return _negative_real_log(x) / _negative_real_log(y)
+    return _negative_real_log(x, b)
 
 
 def _is_real_element(v):

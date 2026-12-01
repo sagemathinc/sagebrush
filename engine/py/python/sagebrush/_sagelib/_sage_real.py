@@ -2452,6 +2452,8 @@ class RealNumberMP:
             100.00000000000000000000000000
         """
         R = self._R
+        if base is not None and (self._m < 0 or self._special == "-inf"):
+            return _negative_real_log(self, base)
         if self._special:
             return self if self._special == "+inf" else self._nan()
         if self._m <= 0:
@@ -3977,6 +3979,10 @@ def ComplexField(prec=53, names=None):
     prec = int(prec)
     if prec == 53:
         return _sa().CC
+    return _complex_mp_field(prec)
+
+
+def _complex_mp_field(prec):
     if prec not in _CFIELDS:
         _CFIELDS[prec] = ComplexField_(prec)
     return _CFIELDS[prec]
@@ -4007,8 +4013,9 @@ class ComplexField_:
         return _sage_poly.PolynomialRing(self, names)
 
     def __init__(self, prec):
+        from _sage_lang import _rr_mp
         self._prec = prec
-        self._R = RealField(prec) if prec != 53 else RealField_(53, "RNDN")
+        self._R = RealField(prec) if prec != 53 else _rr_mp()
 
     def _latex_(self):
         """LaTeX, as Sage: latex(ComplexField(100)) is \\Bold{C}."""
@@ -4481,6 +4488,11 @@ class ComplexNumberMP:
     # at 20 more bits and round once: the symbolic evaluator's (_ev), whose
     # intermediate values they stay.
 
+    def _mp_product(self, o):
+        # (Sage's _mul_ of two elements of one field, never through the doubles)
+        a, b, c, d = self._re, self._im, o._re, o._im
+        return ComplexNumberMP(self._C, a * c - b * d, a * d + b * c)
+
     def __mul__(self, o):
         """The product, as Sage's _mul_: (RN(ac) - RN(bd)) + (RN(ad) + RN(bc))*I.
 
@@ -4697,7 +4709,13 @@ class ComplexNumberMP:
         return (self.log() * n).exp()
 
     def __rpow__(self, b):
-        return self._C(b) ** self
+        if type(b) in (float, complex):
+            b = self._C(b)
+        t = self._pair(b)
+        if t is None:
+            return NotImplemented
+        x, o = t
+        return o ** x
 
     def _sh_ch(self, t):
         """(sinh t, sqrt(RN(sinh(t)^2) + 1)) rounded as Sage's trigonometric
@@ -4999,6 +5017,28 @@ class ComplexNumberMP:
         return self._re.is_NaN() or self._im.is_NaN()
 
 
+def _negative_real_log(x, base=None):
+    """The principal log of a negative real, optionally divided by a real log."""
+    from _sage_matrix import ComplexNumber
+    C = _complex_mp_field(x._R._prec)
+    R = C._R
+    re, im = (-R(x)).log(), R.pi()
+    if base is not None:
+        if getattr(base, "_s", None) is not None:
+            raise TypeError("unable to convert %r to a real number" % (str(base),))
+        # A real-valued complex base can be converted to the real field.
+        if isinstance(base, complex):
+            if base.imag != 0:
+                raise TypeError("the logarithm base must be real")
+            base = base.real
+        b = R(base)
+        if b._m < 0:
+            raise TypeError("the logarithm of the base is not real")
+        a = b.log()
+        re, im = re / a, im / a
+    return ComplexNumber._from_mp(ComplexNumberMP(C, re, im))
+
+
 # ------------------------------------------------------------------ symbolic evaluation
 
 def evaluate(expr, prec, R=None):
@@ -5018,7 +5058,7 @@ def evaluate(expr, prec, R=None):
 
 
 def _cplx(v, prec):
-    C = ComplexField_(prec) if prec != 53 else ComplexField_(53)
+    C = _complex_mp_field(prec)
     if isinstance(v, ComplexNumberMP):
         return v
     return ComplexNumberMP(C, v, v._R(0))

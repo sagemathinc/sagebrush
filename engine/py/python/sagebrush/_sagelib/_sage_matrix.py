@@ -5079,12 +5079,50 @@ class ComplexNumber(complex):
             return NotImplemented
         return _cc_sum(c - complex(self), c, complex(self), "-")
 
+    def _as_mp(self):
+        from _sage_real import _complex_mp_field
+        return _complex_mp_field(53)(self)
+
+    @staticmethod
+    def _from_mp(z):
+        # (a 53-bit result as an element of CC, refused past the doubles:
+        # _sage_real._cc_from_mp; any other field's result as it is)
+        if z._C._prec != 53:
+            return z
+        from _sage_real import _cc_from_mp
+        return _cc_from_mp(z)
+
+    def _mp_operand(self, o):
+        from _sage_real import ComplexNumberMP, RealNumberMP
+        if isinstance(o, (ComplexNumberMP, RealNumberMP)):
+            return o
+        return _cc_or_none(o)
+
+    def _mp_op(self, c, op):
+        # (an operand of RealField(p) or ComplexField(p), or a non-finite
+        # value: one MPFR operation in the field the two meet in, as Sage;
+        # finite doubles take the doubles' route, _cc_mul and _cc_div)
+        a = self._as_mp()
+        if not hasattr(c, "_pair") and not hasattr(c, "_R"):
+            c = a._C(c)
+        t = a._pair(c)
+        if t is None:
+            return NotImplemented
+        x, y = t
+        z = op(x, y)
+        return NotImplemented if z is NotImplemented else self._from_mp(z)
+
+    def _mp_route(self, c):
+        return hasattr(c, "_pair") or hasattr(c, "_R") or not _cc_finite(complex(self), complex(c))
+
     def __mul__(self, o):
         if getattr(o, "_is_ffmatrix", False):
             return NotImplemented
-        c = _cc_or_none(o)
+        c = self._mp_operand(o)
         if c is None:
             return NotImplemented
+        if self._mp_route(c):
+            return self._mp_op(c, lambda x, y: x * y)
         return _cc_mul(complex(self), c)
 
     __rmul__ = __mul__
@@ -5092,17 +5130,21 @@ class ComplexNumber(complex):
     def __truediv__(self, o):
         if getattr(o, "_is_ffmatrix", False):
             return NotImplemented
-        c = _cc_or_none(o)
+        c = self._mp_operand(o)
         if c is None:
             return NotImplemented
+        if self._mp_route(c):
+            return self._mp_op(c, lambda x, y: x / y)
         return _cc_div(complex(self), c)
 
     def __rtruediv__(self, o):
         if getattr(o, "_is_ffmatrix", False):
             return NotImplemented
-        c = _cc_or_none(o)
+        c = self._mp_operand(o)
         if c is None:
             return NotImplemented
+        if self._mp_route(c):
+            return self._mp_op(c, lambda x, y: y / x)
         return _cc_div(c, complex(self))
 
     def __invert__(self):
@@ -5120,12 +5162,19 @@ class ComplexNumber(complex):
             # (a symbolic exponent: exp(log(z)*e), the logarithm in CC, as Sage:
             # CC(1, 2)^x is e^((0.804718956217050 + 1.10714871779409*I)*x))
             return _sa().exp(_sa().log(self) * e)
-        _cc(e)
-        if type(e).__name__ in ("RealNumberMP", "_RealLiteralMP") and e._R._prec != 53:
-            # (Sage's power is in the coarser complex field: not available,
-            # refused as before rather than rounded into CC, CORR-C9B-1)
-            raise TypeError("unable to convert %r to a real number" % complex(self))
-        return _cc_pow(complex(self), e)
+        if isinstance(e, int) or type(e).__name__ == "Integer":
+            if _isfinite(complex(self)):
+                _cc(e)
+                return _cc_pow(complex(self), e)
+            # (an infinite or NaN z: Sage's generic_power in the 53-bit field)
+            return self._from_mp(self._as_mp() ** int(e))
+        # (any other exponent: exp(e log z), each step one MPFR operation of
+        # the field the two meet in, as Sage)
+        t = self._as_mp()._pair(e)
+        if t is None:
+            return NotImplemented
+        z, e = t
+        return self._from_mp(e._mp_product(z.log()).exp())
 
     def __float__(self):
         # (as Sage: NaN for a NaN real part, the real part for a zero
@@ -5139,7 +5188,8 @@ class ComplexNumber(complex):
         raise TypeError("can't convert complex to int; use int(abs(z))")
 
     def __rpow__(self, b):
-        return _cc_pow(complex(self), _cc(b), rev=True)
+        z = self._as_mp().__rpow__(b)
+        return NotImplemented if z is NotImplemented else self._from_mp(z)
 
     def __eq__(self, o):
         # (an element of RR past the doubles compares by its value: its

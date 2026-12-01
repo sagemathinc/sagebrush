@@ -1150,15 +1150,15 @@ class _RealBig(RealNumber):
     exp = _mpf("exp")
 
     def log(self, base=None):
+        if base is not None and self._mp < 0:
+            from _sage_real import _negative_real_log
+            return _negative_real_log(self._mp, base)
         if self._mp < 0:
             # log|x| + pi I (over log(base)): log|x| is a double for every
             # element of RR
             import _sage_matrix
             re = float(_rr_from_mp((-self._mp).log()))
-            if base is None:
-                return _sage_matrix.ComplexNumber(re, _m.pi)
-            lb = float(RealNumber(base).log()) if not isinstance(base, _RealBig) else float(base.log())
-            return _sage_matrix.ComplexNumber(re / lb, _m.pi / lb)
+            return _sage_matrix.ComplexNumber(re, _m.pi)
         return _rr_from_mp(self._mp.log() if base is None else self._mp.log(_rr_operand(base) or base))
 
     log2 = _mpf("log2")
