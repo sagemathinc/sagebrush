@@ -2837,13 +2837,16 @@ test("a call is located by the binding in scope at it: an optional parameter is,
   assert.match(magmaToPython("function g(n) return n; end function;\ng := ChangeRing;\ng(1, 2);\n"), /_m\._call(_bare)?\(\(3, 2\), g, 1, 2\)/);
 });
 
-test("EllipticCurve of a polynomial that isn't monic of degree 3, or with a constant h, is Magma's error (Magma Handbook worked examples)", () => {
+test("EllipticCurve of a polynomial that isn't monic of degree 3, or with a constant h, is Magma's error; a non-integral coefficient is refused in words (Magma Handbook worked examples)", () => {
   const { spawnSync } = require("node:child_process");
   const { join } = require("node:path");
   const cases: [string, RegExp][] = [
     ["P<x> := PolynomialRing(Rationals()); E := EllipticCurve(x^2 + 1);", /Runtime error in 'EllipticCurve': The given polynomial must be monic of degree 3/],
     ["P<x> := PolynomialRing(Rationals()); E := EllipticCurve(2*x^3 + 1);", /Runtime error in 'EllipticCurve': The given polynomial must be monic of degree 3/],
     ["P<x> := PolynomialRing(Rationals()); E := EllipticCurve(x^3 + 1, 3);", /Runtime error in 'EllipticCurve': Bad argument types\nArgument types given: RngUPolElt\[FldRat\], RngIntElt/],
+    // (a non-integral coefficient, in a sequence or a polynomial: refused in words, not a Python TypeError)
+    ["E := EllipticCurve([0, 0, 0, 1/2, 1]);", /EllipticCurve with a non-integral rational coefficient is not supported yet/],
+    ["P<x> := PolynomialRing(Rationals()); E := EllipticCurve(x^3 + 1/2);", /EllipticCurve with a non-integral rational coefficient is not supported yet/],
   ];
   for (const [src, said] of cases) {
     const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src + '\nprint "AFTER";\n', encoding: "utf8", timeout: WALL(60000) });

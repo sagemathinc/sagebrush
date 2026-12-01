@@ -10281,6 +10281,9 @@ def EllipticCurve(a, b=None):
         if bad is not None:
             # (over the rationals only, so far)
             raise MagmaError("EllipticCurve with a coefficient in a %s is not supported yet" % _type_of(bad), "'EllipticCurve'")
+        if any(isinstance(c, _Fraction) and c.denominator != 1 for c in a):
+            # (a curve with a non-integral coefficient: not a Python TypeError)
+            raise MagmaError("EllipticCurve with a non-integral rational coefficient is not supported yet", "'EllipticCurve'")
     try:
         return _smod.EllipticCurve(list(a) if isinstance(a, (MSeq, MRange)) else a, b)
     except (ValueError, ArithmeticError) as e:
