@@ -326,6 +326,7 @@ s.evaluate(parse("xa <- x")[0])
 s.evaluate(parse("xb <- x")[0])
 s.evaluate(parse("wa <- w")[0])
 s.evaluate(parse("fxz <- y ~ x + z")[0])
+s.evaluate(parse("tx <- table(x)")[0])
 mem.SMALL_BYTES = 0
 cases = {
   "1:100": 100 * 32,
@@ -446,6 +447,14 @@ cases = {
   # (a string of 200 combining marks has no width, so the budget admits it: its escaped length is counted, not
   # its width)
   "str(cm)": 136 + 2 * (64 + 64 + 4 + (2 + 10 * 1) + (2 + 10 * 200)),
+  # (table of one factor: each element's level string and index, and the counts, bounded by one per element and
+  # NA's; two factors reserve their counts once their levels are known, a peak in two steps this pin doesn't
+  # describe.  print of a one-way table: base._print_need of its counts under the levels as names (50 counts at
+  # 24, and 9 one- and 41 two-character names at ten times their length; 2 rows of 50 at 25, each with a
+  # 5-character label, held twice), two strings more, and its factor's name at ten times its length and a
+  # newline, twice)
+  "table(x)": 50 * 136 + 50 * 32 + 51 * 32,
+  "print(tx)": (100 + 2) * 136 + (50 * 24 + 10 * (9 + 2 * 41)) + 2 * (2 * 50 * 25 + 50 * 5) + 2 * (10 * 1 + 1),
   "matrix(x, 5)": 50 * 32,
   "cbind(x, x)": 100 * 32 * 2 + 50 * 32 + 2 * 136,
   "rbind(x, x)": 100 * 32 * 2 + 50 * 32 + 2 * 136,

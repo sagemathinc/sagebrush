@@ -150,15 +150,17 @@ def table(sess, call, args):
     if any(len(v.data) != n for _, v, _ in items):
         raise RError("all arguments must have the same length", call)
     k = len(items)
-    # (each factor's level strings and indices, then the counts; the extents are known only once the levels are,
-    # so the counts are reserved on their own)
-    with mem.reserve(0, "integer", *([(n, "character"), (n, "integer")] * k)):
+    # (each factor's level strings and indices, then the counts.  One factor's counts are bounded before its levels
+    # are known, one per element or level and NA's, so its whole peak is one reservation; two or more factors'
+    # extents are known only once their levels are, so their counts are reserved inside, a peak in two steps)
+    bound = (len(factors.levels_of(items[0][1])) if factors.is_factor(items[0][1]) else n) + 1 if k == 1 else 0
+    with mem.reserve(bound, "integer", *([(n, "character"), (n, "integer")] * k)):
         parts = [_levels(v, use_na) for _, v, _ in items]
         extents = [len(levels) for levels, _ in parts]
         total = 1
         for d in extents:
             total *= d
-        with mem.reserve(total, "integer"):
+        with mem.reserve(0 if k == 1 else total, "integer"):
             counts = [0] * total
             for i in range(n):
                 at, stride = 0, 1

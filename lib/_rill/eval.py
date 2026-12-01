@@ -406,7 +406,8 @@ class Session:
     def _apply(self, f, e, args):
         self.visible = True
         for _, v in args:
-            if type(v) is RVector and v.attrs and "class" in v.attrs and "table" in v.attrs["class"].data:
+            if type(v) is RVector and v.attrs and "dim" in v.attrs and "class" in v.attrs \
+                    and "table" in v.attrs["class"].data:
                 _table_checked(self, f, e)
                 break
         before = len(self.warnings)
