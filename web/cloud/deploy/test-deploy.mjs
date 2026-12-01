@@ -524,7 +524,7 @@ test("gates: a change to the keys Worker, SignerGate's exports or the share sign
     assert.equal(d.action, "stop", f);
     assert.deepEqual(d.drift, [f], f);
   }
-  for (const f of ["web/cloud/site/src/linux.ts", "web/cloud/site/src/admin/x.ts", "web/cloud/share/periods.ts", "web/cloud/keysx/a.ts", "web/share/server.ts", "web/cloud/site/src/index.tsx", "web/cloud/share/signer.tsx"]) assert.equal(go({ drift: [f] }).action, "deploy", f);
+  for (const f of ["web/cloud/site/src/linux.ts", "web/cloud/site/src/admin/x.ts", "web/cloud/share/periods.ts", "web/cloud/keysx/a.ts", "web/share/server.ts", "web/cloud/site/src/index.tsx", "web/cloud/share/signer.tsx", "web/cloud/share/signers.ts"]) assert.equal(go({ drift: [f] }).action, "deploy", f);
   // (the share server itself no longer stops: its signer code lives in share/signer.ts, and server.ts keeps only call sites)
   assert.equal(go({ drift: ["web/cloud/share/server.ts"] }).action, "deploy");
 });
