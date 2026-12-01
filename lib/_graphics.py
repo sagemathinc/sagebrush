@@ -1862,9 +1862,9 @@ class Panel:
         if show_axes and o.get("tick_format") == "matplotlib" and getattr(self, "_offset_text", {}).get("y") \
                 and o.get("ytick_labels") is not False:
             # (a y offset text ('1e-10') is drawn above the axis's top, its baseline 0.4 tick-label sizes up: room for
-            # its height there, as far as the plot keeps its smallest height (a short subplot keeps its room below,
-            # for the x offset text))
-            top = max(top, min(ts * 1.4 + 2, h - bottom - 20))
+            # its height inside the figure, the panel's own margin taking what the figure above it doesn't give (a
+            # panel below another has the room there, as matplotlib's text may reach into it))
+            top = max(top, ts * 1.4 + 2 - y)
         lw = max([len(_strip_tags(s)) for _, s in yt] + [1]) * ts * 0.61 + 10 if yt else 4
         left = (lw + (ls + 6 if ylabel else 0)) if show_axes else 8
         if o.get("exact"):

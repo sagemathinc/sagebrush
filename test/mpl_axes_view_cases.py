@@ -85,3 +85,6 @@ shared("autoscale off on one, data on it, the other read", lambda a1, a2: (a1.pl
 shared("text on a shared tight axis", lambda a1, a2: (a1.plot([0, 1], [0, 1]), a1.autoscale(axis="x", tight=True), a1.get_xlim(), a2.get_xlim(), a2.text(10, 10, "label")), sharex=True)
 shared("fixed, then shared, imshow", lambda a1, a2: (a1.set_xlim(0, 10), a2.sharex(a1), a2.imshow(Z)))
 shared("fixed, the other cleared, imshow", lambda a1, a2: (a1.set_xlim(0, 10), a2.clear(), a2.imshow(Z)), sharex=True)
+# the Axes the other joined cleared: both autoscale again (an image's direction, a line's data)
+shared("fixed, shared, the leader cleared, imshow", lambda a1, a2: (a1.set_ylim(0, 10), a2.sharey(a1), a1.clear(), a2.imshow(Z)))
+shared("fixed, shared, the leader cleared, data", lambda a1, a2: (a1.set_xlim(0, 10), a2.sharex(a1), a1.clear(), a2.plot([0, 3], [0, 1])))
