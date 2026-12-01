@@ -1844,11 +1844,22 @@ class Parser {
       const base = this.expr();
       if (this.eat("|")) {
         const args: string[] = [];
-        do {
-          args.push(this.expr());
-        } while (this.eat(","));
+        // (ext< F | >: none, the polynomial ring over F, as Magma's)
+        if (!this.at(">") && !this.at(":")) {
+          do {
+            args.push(this.expr());
+          } while (this.eat(","));
+        }
+        // (its parameters, ext< F | f : Check := false >: their names, refused in words by _ext)
+        const params: string[] = [];
+        if (this.eat(":")) {
+          do {
+            params.push(JSON.stringify(this.ident()));
+            if (this.eat(":=")) this.expr();
+          } while (this.eat(","));
+        }
         this.expect(">");
-        return `_m._ext(${base}, [${args.join(", ")}], (${lt.line}, ${lt.col}))`;
+        return `_m._ext(${base}, [${args.join(", ")}], (${lt.line}, ${lt.col})${params.length ? `, [${params.join(", ")}]` : ""})`;
       }
       this.i = start;
     }
