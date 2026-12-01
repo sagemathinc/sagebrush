@@ -1923,7 +1923,8 @@ M.newBuiltinModule("_inspect", (m) => {
           else if (c === ")" || c === "]" || c === "}") depth--;
         }
         if (quote.length === 1) quote = "";
-        if (quote === "" && depth <= 0 && !t.trimEnd().endsWith("\\")) return i + 1;
+        // (a backslash continues the line only in its code, never at the end of a comment)
+        if (quote === "" && depth <= 0 && !t.slice(0, j).trimEnd().endsWith("\\")) return i + 1;
       }
       return text.length;
     };

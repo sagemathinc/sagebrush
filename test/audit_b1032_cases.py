@@ -517,8 +517,13 @@ tuple_fixture = (
 )
 
 
+backslash_fixture = lambda: 1  # a comment ending in a backslash \
+sentinel_after = 2
+
+
 def case_s03():
     print(repr(inspect.getsource(tuple_fixture[0])))
+    print(repr(inspect.getsource(backslash_fixture)))
 
 
 def case_s05():

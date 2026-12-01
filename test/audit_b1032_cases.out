@@ -145,6 +145,7 @@ True
 True
 [s03]
 '    lambda: 1,\n'
+'backslash_fixture = lambda: 1  # a comment ending in a backslash \\\n'
 [s05]
 ('.0', 'x', '_')
 ('.0', 'y', 'z')

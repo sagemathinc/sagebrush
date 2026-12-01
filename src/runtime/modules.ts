@@ -1698,6 +1698,19 @@ newBuiltinModule("math", (m) => {
 // A type's attribute as CPython's _PyType_Lookup finds it: from the type's
 // own MRO and dicts, raw, with no descriptor, metaclass property or
 // __getattribute__ consulted (lib/io.py's special-method lookup).
+// CPython's C module _functools, Sagebrush's stand-in: only its reduce, the builtin form lib/functools.py makes of
+// its Python reduce, whose __module__ names this module as CPython's does, so that pickle finds it here.  Any other
+// name, or reduce before functools has made it a builtin, is missing, so functools' own `from _functools import ...`
+// attempts fall back to its Python code as before.
+newBuiltinModule("_functools", (m) => {
+  m.__getattr__ = builtin((name: any) => {
+    if (name === "reduce") {
+      const reduce = getattr(importModule("functools"), "reduce", null);
+      if (typeName(reduce) === "builtin_function_or_method") return reduce;
+    }
+    return raise(T.AttributeError, `module '_functools' has no attribute '${String(name)}'`);
+  }, "__getattr__");
+});
 newBuiltinModule("_pyjs_types", (m) => {
   // (a lib class standing for one of CPython's C types: its messages name
   // it as that type's tp_name does, 'datetime.date', object.ts typeName)
