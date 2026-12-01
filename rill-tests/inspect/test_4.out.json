@@ -1,0 +1,61 @@
+{
+ "cases": [
+  {
+   "id": "str-sci-exponent-zero",
+   "status": 0,
+   "stderr": "",
+   "stdout": " num [1:2] 2.15e+09 1.00\n num [1:2] 1.5e+09 1.0\n num [1:2] 2.15e+09 1.25\n"
+  },
+  {
+   "id": "str-sci-no-decimals",
+   "status": 0,
+   "stderr": "",
+   "stdout": " num [1:2] 1e+05 2e+00\n num [1:2] 2e+09 1e+00\n num [1:2] 1e-10 1e+00\n"
+  },
+  {
+   "id": "str-sci-decimals-kept",
+   "status": 0,
+   "stderr": "",
+   "stdout": " num [1:2] 1.0e+05 2.5\n num [1:2] 2.15e+09 1.00e-03\n num [1:2] 2.15e+09 1.00e+02\n num [1:2] 2.1e+09 1.0e+01\n num [1:2] 1.5e+10 2.0e+10\n num [1:2] 1.25e+10 1.50e+10\n"
+  },
+  {
+   "id": "str-sci-order-and-sign",
+   "status": 0,
+   "stderr": "",
+   "stdout": " num [1:2] 1.00 2.15e+09\n num [1:2] 1.5e+10 -1.0\n num [1:2] -1.5e+10 1.0\n num [1:2] 1.5e+10 0.0\n num [1:2] 1.5e+10 5.0e-01\n"
+  },
+  {
+   "id": "str-sci-several",
+   "status": 0,
+   "stderr": "",
+   "stdout": " num [1:3] 2.15e+09 1.00 3.00\n num [1:3] 1.5e+10 2.0e+10 1.0\n num [1:3] 3.0e+10 1.5 2.0\n num [1:2] 1.25e-10 1.00\n num [1:2] 1.25e-10 1.50\n"
+  },
+  {
+   "id": "str-sci-rounding",
+   "status": 0,
+   "stderr": "",
+   "stdout": " num [1:2] 1.50e+10 9.99\n num [1:2] 1.5e+10 1.0e+01\n num [1:2] 2.15e+09 1.23e+05\n"
+  },
+  {
+   "id": "str-sci-special",
+   "status": 0,
+   "stderr": "",
+   "stdout": " num [1:3] 2.15e+09 NA 1.00\n num [1:3] 2.15e+09 Inf 1.00\n"
+  },
+  {
+   "id": "str-sci-or-fixed",
+   "status": 0,
+   "stderr": "",
+   "stdout": " num [1:2] 123456 1\n num [1:2] 1234567 1\n num [1:2] 1e+15 1e+00\n num [1:2] 1.5e+15 2.5\n num 2.15e+09\n"
+  },
+  {
+   "id": "str-sci-nested",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 1\n $ a: num [1:2] 2.15e+09 1.00\n'data.frame':\t2 obs. of  1 variable:\n $ x: num  2.15e+09 1.00\n"
+  }
+ ],
+ "file": "rill-tests/inspect/test_4.R",
+ "format": "rill-out",
+ "v": 1
+}
