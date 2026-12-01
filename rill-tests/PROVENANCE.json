@@ -285,6 +285,19 @@
    "out_sha256": "1f814000e51448a7ab637e6e90f8b54a5f62c0986a15310f3f846d50a7102810",
    "r_sha256": "68b4722c686518af522761bc52aca4c0006a065166cbf3a677251bc6575acf98"
   },
+  "rill-tests/mat/test_5.R": {
+   "cases": 23,
+   "environment": {
+    "LC_ALL": "C.UTF-8",
+    "glibc": "2.43",
+    "icu": "78.3",
+    "locale_data_tar_sha256": "683d45d1bab55ba02f7fe2228da9cc251a7b58f6e5501db51d571ee05f1dba88",
+    "oracle_image_sha256": "d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db",
+    "r_base_build": "hd9d65d3_6"
+   },
+   "out_sha256": "201bafa8aa8e8f1ff909021500feeb682c83d002b22d4bb660847b49b3e03ded",
+   "r_sha256": "1d313892da24cef26f33c9039305ba126cc007507d5bee1297c524401df3d2c6"
+  },
   "rill-tests/mem/test_1.R": {
    "cases": 10,
    "out_sha256": "3b46abaf9c4d063d7b27faf2f8e2e84a3a4bc1d1178e2cb9127acd304899a1d3",

@@ -328,11 +328,14 @@ def _factor_ops(sess, call, op, vs):
     kinds = [_factor_kind(v) for v in vs]
     if len(vs) == 2 and None not in kinds and kinds[0] != kinds[1]:
         # (a factor against an ordered one: R 4.5.3 finds two Ops methods, warns without a call and does the
-        # arithmetic on the codes, keeping the first operand's attributes: factor("a") * ordered("b") is factor a)
+        # arithmetic on the codes, keeping the first operand's class and levels)
         methods = ['"Ops.%s"' % k for k in kinds]
         sess.warn('Incompatible methods (%s, %s) for "%s"' % (methods[0], methods[1], op))
-        r = arith(sess, call, [(None, RVector(v.type, v.data)) for v in vs])
-        return RVector(r.type, r.data, dict(vs[0].attrs))
+        codes = [RVector(v.type, v.data, {k: a for k, a in v.attrs.items() if k not in ("class", "levels")})
+                 for v in vs]
+        r = arith(sess, call, [(None, v) for v in codes])
+        r.attrs = {**(r.attrs or {}), "class": vs[0].attrs["class"], "levels": vs[0].attrs["levels"]}
+        return r
     if "ordered" in kinds and "factor" not in kinds:
         method, msg = "Ops.ordered", "'%s' is not meaningful for ordered factors" % op
     else:
@@ -1294,6 +1297,7 @@ FORMALS = {
     "chol2inv": Closure("x", "size", "LINPACK", required=("x",)),
     "diag": Closure("x", "nrow", "ncol", "names"),
     "outer": Closure("X", "Y", "FUN", DOTS, required=("X", "Y")),
+    "%o%": Closure("X", "Y"),
     "median": Closure("x", "na.rm", DOTS, required=("x",)),
     "quantile": Closure("x", "probs", "na.rm", "names", "type", "digits", "fuzz", DOTS, required=("x",)),
     "var": Closure("x", "y", "na.rm", "use", required=("x",)),

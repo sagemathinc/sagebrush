@@ -11,8 +11,8 @@ NA).  Every result's size is reserved before it is built (§8.5).
 """
 
 from . import fmt, mem
-from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, RList, RVector, Sym, sym
+from .eval import LAZY_DOTS, LazyArg, NotSupported, RError, _argument_order, _named, force_arg
+from .values import MISSING, NULL, Lang, RList, RVector, Sym, cplx_of, cplx_parts, sym
 
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
 
@@ -713,7 +713,7 @@ def outer(sess, call, args):
 
 def _outer_apply(sess, f, name, fun_call, x, y, xr, yr, extra, nx, ny, xn, yn):
     """FUN(X, Y, ...) on the extended operands, as R calls it: the extra arguments, unevaluated until now
-    (eval.LAZY_DOTS), evaluated first, then a function's arguments matched (an unused one the error) and an
+    (eval.LAZY_DOTS), evaluated first for eager targets, then a function's arguments matched and an
     operator's count checked; errors and warnings under FUN(X, Y, ...), "Calls: outer -> FUN" from
     inside a closure; the result's own attributes kept under its new dim."""
     from .args import Closure
@@ -725,11 +725,14 @@ def _outer_apply(sess, f, name, fun_call, x, y, xr, yr, extra, nx, ny, xn, yn):
     closure = isinstance(sig, Closure)
     # (the extra arguments, evaluated now, after FUN is found; an unused one is reported by its value, R 4.5.3:
     # outer(1, 1, "dnorm", foo = cat("x")) prints x, then "unused argument (foo = NULL)")
-    extra = [(n, sess.evaluate(v.expr)) for n, v in extra]
+    lazy = name in LAZY_DOTS
+    if not lazy:
+        extra = [(n, force_arg(sess, v)) for n, v in extra]
     plan = None
     if sig is not None:
         from .args import match
-        probe = Lang(sym(name), [(None, sym("X")), (None, sym("Y"))] + extra)
+        probe = Lang(sym(name), [(None, sym("X")), (None, sym("Y"))] +
+                     [(n, v.expr if isinstance(v, LazyArg) else v) for n, v in extra])
         try:
             plan = match(probe, sig, name)
         except RError as err:
@@ -740,9 +743,11 @@ def _outer_apply(sess, f, name, fun_call, x, y, xr, yr, extra, nx, ny, xn, yn):
     if name == ":" and extra:
         raise _in_outer(RError("%d arguments passed to ':' which requires 2" % (2 + len(extra)), fun_call))
     actual = [(None, xr), (None, yr)] + extra
-    if plan is not None:
-        from .eval import _named
-        actual = _named(actual, plan)
+    if lazy:
+        for j in _argument_order(name, sig, plan, len(actual)):
+            n, v = actual[j]
+            actual[j] = (n, force_arg(sess, v))
+    actual = _named(actual, plan)
     # (applied as the function itself, which may read its own name, but reported under FUN(X, Y, ...), the call
     # R makes, its warnings without a call at top level included)
     as_call = Lang(sym(name), fun_call.args)
@@ -753,7 +758,8 @@ def _outer_apply(sess, f, name, fun_call, x, y, xr, yr, extra, nx, ny, xn, yn):
         if err.call is as_call or err.call is None:
             err.call = fun_call
         if closure:
-            err.frames = ["FUN"] + (err.frames or [])
+            frames = err.frames or []
+            err.frames = ["FUN"] + (frames[1:] if frames[:1] == [name] else frames)
         raise _in_outer(err)
     finally:
         sess.warnings[seen:] = [(fun_call if c is None or c is as_call else c, m) for c, m in sess.warnings[seen:]]
@@ -776,8 +782,17 @@ def _outer_apply(sess, f, name, fun_call, x, y, xr, yr, extra, nx, ny, xn, yn):
 
 def _outer_op(sess, call, args):
     """X %o% Y: outer(X, Y), its errors listing %o% before outer on Rscript's "Calls:" line."""
+    actual = dict(args)
+    pair = []
+    for name in ("X", "Y"):
+        v = actual.get(name, MISSING)
+        if v is MISSING:
+            err = RError('argument "%s" is missing, with no default' % name, call)
+            err.frames = ["%o%", "outer"]
+            raise err
+        pair.append((name, v))
     try:
-        return outer(sess, call, [("X", args[0][1]), ("Y", args[1][1])])
+        return outer(sess, call, pair)
     except RError as err:
         err.frames = ["%o%"] + (err.frames or [])
         raise
@@ -843,12 +858,13 @@ def _outer_product(sess, x, y, xs, ys, nx, ny, xn, yn):
     with mem.reserve(nx * ny, t):
         out = [None] * (nx * ny)
         if cplx:
+            from .cplx import _cmul
             zero = complex(0.0, 0.0)
             for j in range(ny):
                 for i in range(nx):
                     a, b = _as_cplx(xs.data[i], xs.type), _as_cplx(ys.data[j], ys.type)
-                    p = None if a is None or b is None else _cplx_op("*", a, b)
-                    out[j * nx + i] = None if p is None else _cplx_op("+", zero, p)
+                    p = cplx_of(*_cmul(*cplx_parts(a), *cplx_parts(b), matrix=True))
+                    out[j * nx + i] = _cplx_op("+", zero, p)
         else:
             for j in range(ny):
                 b = ys.data[j]
