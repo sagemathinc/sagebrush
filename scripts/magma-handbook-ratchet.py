@@ -63,9 +63,14 @@ UNDECLARED = re.compile(r"^User error: Identifier '[^']*' has not been declared 
 TIME = re.compile(r"^Time: \d+\.\d+$")
 
 
-def norm(s):
+# a time statement (`time S;`), whose seconds line is normalised only in a cell that has one
+TIMED = re.compile(r"^\s*time\b")
+
+
+def norm(s, timed=False):
     lines = [l.rstrip(" \t") for l in s.replace("\r\n", "\n").split("\n")]
-    lines = ["Time: T" if TIME.match(l) else l for l in lines]
+    if timed:
+        lines = ["Time: T" if TIME.match(l) else l for l in lines]
     while lines and not lines[0]:
         lines.pop(0)
     while lines and not lines[-1]:
@@ -112,10 +117,11 @@ def diff(ref, got, limit=12):
     return "\n".join(out)
 
 
-def classify(ref, got, earlier, refused_syntax):
+def classify(ref, got, earlier, refused_syntax, timed=False):
     """One scored cell: (outcome, reason); earlier is the first failing
-    (refused or error) cell's outcome before it, or None."""
-    r, g = norm(ref), norm(got)
+    (refused or error) cell's outcome before it, or None; timed, whether
+    the cell has a time statement (its seconds line normalised)."""
+    r, g = norm(ref, timed), norm(got, timed)
     if r == g:
         return "match", None
     new = [e for e in ERROR_LINE.findall(g) if e not in set(ERROR_LINE.findall(r))]
@@ -150,6 +156,7 @@ def run_case(case, cli, timeout):
     n = len(case["cells"])
     got, setup = split(out, n)
     spans = cell_lines(case["program"], n)
+    prog = case["program"].split("\n")
     # syntax Sagebrush refuses in words, on stderr with its line
     refused_lines = {int(m.group(1)) for m in re.finditer(r"^sagebrush: bad syntax: .*not supported.*\(<stdin>, line (\d+)\)$", err, re.M)}
     rec = {"id": case["id"], "chapter": case["chapter"], "secs": round(time.time() - t, 2), "cells": {k: 0 for k in OUTCOMES}, "cell_outcomes": []}
@@ -166,7 +173,8 @@ def run_case(case, cli, timeout):
             o, why = ("timeout", "time limit") if code == "timeout" else ("error", "stopped before this cell (exit %s)" % code)
         else:
             a, b = spans[k] if k < len(spans) else (0, 0)
-            o, why = classify(c["ref"], got[k], earlier, any(a <= l <= b for l in refused_lines))
+            timed = any(TIMED.match(l) for l in prog[a - 1:b]) if a else False
+            o, why = classify(c["ref"], got[k], earlier, any(a <= l <= b for l in refused_lines), timed)
         rec["cells"][o] += 1
         rec["cell_outcomes"].append(o)
         if o in ("refused", "error", "timeout") and earlier is None:
@@ -216,6 +224,11 @@ def main():
     ap.add_argument("--json")
     ap.add_argument("--write-expected", action="store_true")
     a = ap.parse_args()
+    # (the CLI runs in each case's own directory: a relative path is the caller's)
+    a.cli = os.path.abspath(a.cli)
+    if a.only and a.write_expected:
+        # (a rewrite from some examples would drop the others' ids)
+        sys.exit("magma-handbook-ratchet: --write-expected rewrites the whole list: run it without --only")
     path = os.path.join(a.corpus, "cases.jsonl")
     if not os.path.exists(path):
         sys.exit("magma-handbook-ratchet: no corpus at %s (it is private: --corpus or $SAGEBRUSH_MAGMA_HANDBOOK)" % a.corpus)
@@ -227,6 +240,8 @@ def main():
     known = {c["id"] for c in cases}
     if a.only:
         ids = set(a.only.split(","))
+        if ids - known:
+            sys.exit("magma-handbook-ratchet: --only names ids not in the corpus: %s" % " ".join(sorted(ids - known)))
         cases = [c for c in cases if c["id"] in ids]
     t0 = time.time()
     recs = []
