@@ -28,5 +28,34 @@
     "status": "full",
     "see_also": ["error", "isequal"],
     "tags": ["language-dynamic"]
+  },
+  {
+    "name": "validateattributes",
+    "kind": "function",
+    "signature": "validateattributes(A, classes, attributes)",
+    "summary": "Checks that an array has one of the given classes, erroring otherwise.",
+    "examples": [
+      {
+        "code": "validateattributes(int8(5), {'numeric'}, {})",
+        "expected": ""
+      },
+      {
+        "code": "validateattributes(1, {'char'}, {})",
+        "expected": "Expected input to be one of these types:\n\nchar\n\nInstead its type was double.\n"
+      }
+    ],
+    "differs": [
+      "Only the class check is supported: attributes must be an empty cell array ({}). Attributes such as 'positive' or 'size', and the optional function name, variable name and argument index, are refused by name (Sagebrush:validateattributes:UnsupportedAttributes).",
+      "classes must be a nonempty cell array of character vectors; string arrays there are refused (Sagebrush:validateattributes:UnsupportedClasses)."
+    ],
+    "status": "partial",
+    "see_also": [
+      "isa",
+      "assert",
+      "error"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
   }
 ]
