@@ -60,3 +60,7 @@ summary(data.frame(alpha = c(10.4, 15.2, 33.9), beta = c(4, 6, 8), gamma = c(71.
 #-- sum-df-wrap-at-width
 summary(data.frame(a = c(10.4, 15.2, 33.9), b = c(10.4, 15.2, 33.9), c = c(10.4, 15.2, 33.9),
                    d = c(10.4, 15.2, 33.9), e = c(10.4, 15.2, 33.9)))
+#-- summary-df-no-columns
+summary(data.frame()); summary(data.frame(a = 1:2)[, 0]); x <- summary(data.frame()); dim(x)
+#-- str-df-empty
+str(data.frame()); str(data.frame(a = 1:2)[, 0]); str(data.frame(a = integer(0), b = character(0)))

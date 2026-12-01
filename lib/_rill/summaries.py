@@ -224,7 +224,11 @@ def _column(col, opts):
 def _df_summary(df, opts):
     _check_digits(opts)
     if not df.data:
-        raise NotSupported("summary() of a data frame with no columns")
+        # (a frame of no columns, whatever its rows: a table of extent 0 x 0, R 4.5.3)
+        return RVector("character", [], {
+            "dim": RVector("integer", [0, 0]),
+            "dimnames": RList([RVector("character", []), RVector("character", [])]),
+            "class": RVector("character", ["table"])})
     names = df.attrs["names"].data
     columns, headers = [], []
     for nm, col in zip(names, df.data):
@@ -263,6 +267,9 @@ def print_summary_table(v, write, opts):
     """print() of a data frame's summary: a header row of column names, then the cells, all left-justified, blank
     where a column is shorter; as many columns per block as fit in the width."""
     rows, k = v.attrs["dim"].data
+    if rows == 0 or k == 0:
+        write("< table of extent %d x %d >\n" % (rows, k))
+        return
     headers = v.attrs["dimnames"].data[1].data
     cols = [["" if s is None else s for s in v.data[j * rows:(j + 1) * rows]] for j in range(k)]
     widths = [max([fmt.width(headers[j])] + [fmt.width(s) for s in cols[j]]) for j in range(k)]
@@ -283,7 +290,7 @@ def print_reservation_chars(v):
     held twice: the lines and their join)."""
     if is_summary_table(v):
         rows, k = v.attrs["dim"].data
-        w = max([len(s) for s in v.attrs["dimnames"].data[1].data] + [len(s) for s in v.data if s is not None])
+        w = max([len(s) for s in v.attrs["dimnames"].data[1].data] + [len(s) for s in v.data if s is not None] + [24])
         return 2 * (rows + 1) * k * (w + 1)
     w = max([len(s) for s in v.attrs["names"].data] + [24])
     return 4 * len(v.data) * (w + 1)

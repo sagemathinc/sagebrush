@@ -167,6 +167,18 @@
    "status": 0,
    "stderr": "",
    "stdout": "       a               b               c               d        \n Min.   :10.40   Min.   :10.40   Min.   :10.40   Min.   :10.40  \n 1st Qu.:12.80   1st Qu.:12.80   1st Qu.:12.80   1st Qu.:12.80  \n Median :15.20   Median :15.20   Median :15.20   Median :15.20  \n Mean   :19.83   Mean   :19.83   Mean   :19.83   Mean   :19.83  \n 3rd Qu.:24.55   3rd Qu.:24.55   3rd Qu.:24.55   3rd Qu.:24.55  \n Max.   :33.90   Max.   :33.90   Max.   :33.90   Max.   :33.90  \n       e        \n Min.   :10.40  \n 1st Qu.:12.80  \n Median :15.20  \n Mean   :19.83  \n 3rd Qu.:24.55  \n Max.   :33.90  \n"
+  },
+  {
+   "id": "summary-df-no-columns",
+   "status": 0,
+   "stderr": "",
+   "stdout": "< table of extent 0 x 0 >\n< table of extent 0 x 0 >\n[1] 0 0\n"
+  },
+  {
+   "id": "str-df-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t0 obs. of  0 variables\n'data.frame':\t2 obs. of  0 variables\n'data.frame':\t0 obs. of  2 variables:\n $ a: int \n $ b: chr \n"
   }
  ],
  "file": "rill-tests/inspect/test_2.R",
