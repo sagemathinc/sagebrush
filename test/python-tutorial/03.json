@@ -1,0 +1,635 @@
+{
+  "chapter": 3,
+  "source": "https://docs.python.org/3.14/tutorial/introduction.html",
+  "oracle": "CPython 3.14.10",
+  "cases": [
+    {
+      "id": "03.001",
+      "source": "https://docs.python.org/3.14/tutorial/introduction.html#an-informal-introduction-to-python",
+      "language": "python3",
+      "mode": "script",
+      "input": "# this is the first comment\nspam = 1  # and this is the second comment\n          # ... and now a third!\ntext = \"# This is not a comment because it's inside quotes.\"",
+      "reference": {
+        "status": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "03.002",
+      "source": "https://docs.python.org/3.14/tutorial/introduction.html#numbers",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "2 + 2",
+        "50 - 5*6",
+        "(50 - 5*6) / 4",
+        "8 / 5  # division always returns a floating-point number"
+      ],
+      "reference": {
+        "stdout": "4\n20\n5.0\n1.6\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "03.003",
+      "source": "https://docs.python.org/3.14/tutorial/introduction.html#numbers",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "17 / 3  # classic division returns a float",
+        "17 // 3  # floor division discards the fractional part",
+        "17 % 3  # the % operator returns the remainder of the division",
+        "5 * 3 + 2  # floored quotient * divisor + remainder"
+      ],
+      "reference": {
+        "stdout": "5.666666666666667\n5\n2\n17\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "03.004",
+      "source": "https://docs.python.org/3.14/tutorial/introduction.html#numbers",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "5 ** 2  # 5 squared",
+        "2 ** 7  # 2 to the power of 7"
+      ],
+      "reference": {
+        "stdout": "25\n128\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "03.005",
+      "source": "https://docs.python.org/3.14/tutorial/introduction.html#numbers",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "width = 20",
+        "height = 5 * 9",
+        "width * height"
+      ],
+      "reference": {
+        "stdout": "900\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "03.006",
+      "source": "https://docs.python.org/3.14/tutorial/introduction.html#numbers",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "n  # try to access an undefined variable"
+      ],
+      "reference": {
+        "stdout": "",
+        "stderr": "NameError: name 'n' is not defined\n"
+      }
+    },
+    {
+      "id": "03.007",
+      "source": "https://docs.python.org/3.14/tutorial/introduction.html#numbers",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "4 * 3.75 - 1"
+      ],
+      "reference": {
+        "stdout": "14.0\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "03.008",
+      "source": "https://docs.python.org/3.14/tutorial/introduction.html#numbers",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "tax = 12.5 / 100",
+        "price = 100.50",
+        "price * tax",
+        "price + _",
+        "round(_, 2)"
+      ],
+      "reference": {
+        "stdout": "12.5625\n113.0625\n113.06\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "03.009",
+      "source": "https://docs.python.org/3.14/tutorial/introduction.html#text",
+      "language": "pycon",
+      "mode": "repl",
+      "input": [
+        "'spam eggs'  # single quotes",
+        "\"Paris rabbit got your back :)! Yay!\"  # double quotes",
+        "'1975'  # digits and numerals enclosed in quotes are also strings"
+      ],
+      "reference": {
+        "stdout": "'spam eggs'\n'Paris rabbit got your back :)! Yay!'\n'1975'\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "03.010",
+      "source": "https://docs.python.org/3.14/tutorial/introduction.html#text",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "'doesn\\'t'  # use \\' to escape the single quote...",
+        "\"doesn't\"  # ...or use double quotes instead",
+        "'\"Yes,\" they said.'",
+        "\"\\\"Yes,\\\" they said.\"",
+        "'\"Isn\\'t,\" they said.'"
+      ],
+      "reference": {
+        "stdout": "\"doesn't\"\n\"doesn't\"\n'\"Yes,\" they said.'\n'\"Yes,\" they said.'\n'\"Isn\\'t,\" they said.'\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "03.011",
+      "source": "https://docs.python.org/3.14/tutorial/introduction.html#text",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "s = 'First line.\\nSecond line.'  # \\n means newline",
+        "s  # without print(), special characters are included in the string",
+        "print(s)  # with print(), special characters are interpreted, so \\n produces new line"
+      ],
+      "reference": {
+        "stdout": "'First line.\\nSecond line.'\nFirst line.\nSecond line.\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "03.012",
+      "source": "https://docs.python.org/3.14/tutorial/introduction.html#text",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "print('C:\\this\\name')  # here \\t means tab, \\n means newline",
+        "print(r'C:\\this\\name')  # note the r before the quote"
+      ],
+      "reference": {
+        "stdout": "C:\this\name\nC:\\this\\name\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "03.013",
+      "source": "https://docs.python.org/3.14/tutorial/introduction.html#text",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "print(\"\"\"\\\nUsage: thingy [OPTIONS]\n     -h                        Display this usage message\n     -H hostname               Hostname to connect to\n\"\"\")"
+      ],
+      "reference": {
+        "stdout": "Usage: thingy [OPTIONS]\n     -h                        Display this usage message\n     -H hostname               Hostname to connect to\n\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "03.014",
+      "source": "https://docs.python.org/3.14/tutorial/introduction.html#text",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "# 3 times 'un', followed by 'ium'",
+        "3 * 'un' + 'ium'"
+      ],
+      "reference": {
+        "stdout": "'unununium'\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "03.015",
+      "source": "https://docs.python.org/3.14/tutorial/introduction.html#text",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "'Py' 'thon'"
+      ],
+      "reference": {
+        "stdout": "'Python'\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "03.016",
+      "source": "https://docs.python.org/3.14/tutorial/introduction.html#text",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "text = ('Put several strings within parentheses '\n        'to have them joined together.')",
+        "text"
+      ],
+      "reference": {
+        "stdout": "'Put several strings within parentheses to have them joined together.'\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "03.017",
+      "source": "https://docs.python.org/3.14/tutorial/introduction.html#text",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "prefix = 'Py'",
+        "prefix 'thon'  # can't concatenate a variable and a string literal",
+        "('un' * 3) 'ium'"
+      ],
+      "reference": {
+        "stdout": "",
+        "stderr": "SyntaxError: invalid syntax\nSyntaxError: invalid syntax\n"
+      }
+    },
+    {
+      "id": "03.018",
+      "source": "https://docs.python.org/3.14/tutorial/introduction.html#text",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "prefix + 'thon'"
+      ],
+      "reference": {
+        "stdout": "'Python'\n",
+        "stderr": ""
+      },
+      "setup": "prefix = 'Py'"
+    },
+    {
+      "id": "03.019",
+      "source": "https://docs.python.org/3.14/tutorial/introduction.html#text",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "word = 'Python'",
+        "word[0]  # character in position 0",
+        "word[5]  # character in position 5"
+      ],
+      "reference": {
+        "stdout": "'P'\n'n'\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "03.020",
+      "source": "https://docs.python.org/3.14/tutorial/introduction.html#text",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "word[-1]  # last character",
+        "word[-2]  # second-last character",
+        "word[-6]"
+      ],
+      "reference": {
+        "stdout": "'n'\n'o'\n'P'\n",
+        "stderr": ""
+      },
+      "setup": "word = 'Python'"
+    },
+    {
+      "id": "03.021",
+      "source": "https://docs.python.org/3.14/tutorial/introduction.html#text",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "word[0:2]  # characters from position 0 (included) to 2 (excluded)",
+        "word[2:5]  # characters from position 2 (included) to 5 (excluded)"
+      ],
+      "reference": {
+        "stdout": "'Py'\n'tho'\n",
+        "stderr": ""
+      },
+      "setup": "word = 'Python'"
+    },
+    {
+      "id": "03.022",
+      "source": "https://docs.python.org/3.14/tutorial/introduction.html#text",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "word[:2]   # character from the beginning to position 2 (excluded)",
+        "word[4:]   # characters from position 4 (included) to the end",
+        "word[-2:]  # characters from the second-last (included) to the end"
+      ],
+      "reference": {
+        "stdout": "'Py'\n'on'\n'on'\n",
+        "stderr": ""
+      },
+      "setup": "word = 'Python'"
+    },
+    {
+      "id": "03.023",
+      "source": "https://docs.python.org/3.14/tutorial/introduction.html#text",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "word[:2] + word[2:]",
+        "word[:4] + word[4:]"
+      ],
+      "reference": {
+        "stdout": "'Python'\n'Python'\n",
+        "stderr": ""
+      },
+      "setup": "word = 'Python'"
+    },
+    {
+      "id": "03.024",
+      "source": "https://docs.python.org/3.14/tutorial/introduction.html#text",
+      "language": "python3",
+      "mode": "script",
+      "input": " +---+---+---+---+---+---+\n | P | y | t | h | o | n |\n +---+---+---+---+---+---+\n 0   1   2   3   4   5   6\n-6  -5  -4  -3  -2  -1",
+      "reference": null,
+      "skip": "String-index diagram."
+    },
+    {
+      "id": "03.025",
+      "source": "https://docs.python.org/3.14/tutorial/introduction.html#text",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "word[42]  # the word only has 6 characters"
+      ],
+      "reference": {
+        "stdout": "",
+        "stderr": "IndexError: string index out of range\n"
+      },
+      "setup": "word = 'Python'"
+    },
+    {
+      "id": "03.026",
+      "source": "https://docs.python.org/3.14/tutorial/introduction.html#text",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "word[4:42]",
+        "word[42:]"
+      ],
+      "reference": {
+        "stdout": "'on'\n''\n",
+        "stderr": ""
+      },
+      "setup": "word = 'Python'"
+    },
+    {
+      "id": "03.027",
+      "source": "https://docs.python.org/3.14/tutorial/introduction.html#text",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "word[0] = 'J'",
+        "word[2:] = 'py'"
+      ],
+      "reference": {
+        "stdout": "",
+        "stderr": "TypeError: 'str' object does not support item assignment\nTypeError: 'str' object does not support item assignment\n"
+      },
+      "setup": "word = 'Python'"
+    },
+    {
+      "id": "03.028",
+      "source": "https://docs.python.org/3.14/tutorial/introduction.html#text",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "'J' + word[1:]",
+        "word[:2] + 'py'"
+      ],
+      "reference": {
+        "stdout": "'Jython'\n'Pypy'\n",
+        "stderr": ""
+      },
+      "setup": "word = 'Python'"
+    },
+    {
+      "id": "03.029",
+      "source": "https://docs.python.org/3.14/tutorial/introduction.html#text",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "s = 'supercalifragilisticexpialidocious'",
+        "len(s)"
+      ],
+      "reference": {
+        "stdout": "34\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "03.030",
+      "source": "https://docs.python.org/3.14/tutorial/introduction.html#lists",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "squares = [1, 4, 9, 16, 25]",
+        "squares"
+      ],
+      "reference": {
+        "stdout": "[1, 4, 9, 16, 25]\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "03.031",
+      "source": "https://docs.python.org/3.14/tutorial/introduction.html#lists",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "squares[0]  # indexing returns the item",
+        "squares[-1]",
+        "squares[-3:]  # slicing returns a new list"
+      ],
+      "reference": {
+        "stdout": "1\n25\n[9, 16, 25]\n",
+        "stderr": ""
+      },
+      "setup": "squares = [1, 4, 9, 16, 25]"
+    },
+    {
+      "id": "03.032",
+      "source": "https://docs.python.org/3.14/tutorial/introduction.html#lists",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "squares + [36, 49, 64, 81, 100]"
+      ],
+      "reference": {
+        "stdout": "[1, 4, 9, 16, 25, 36, 49, 64, 81, 100]\n",
+        "stderr": ""
+      },
+      "setup": "squares = [1, 4, 9, 16, 25]"
+    },
+    {
+      "id": "03.033",
+      "source": "https://docs.python.org/3.14/tutorial/introduction.html#lists",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "cubes = [1, 8, 27, 65, 125]  # something's wrong here",
+        "4 ** 3  # the cube of 4 is 64, not 65!",
+        "cubes[3] = 64  # replace the wrong value",
+        "cubes"
+      ],
+      "reference": {
+        "stdout": "64\n[1, 8, 27, 64, 125]\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "03.034",
+      "source": "https://docs.python.org/3.14/tutorial/introduction.html#lists",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "cubes.append(216)  # add the cube of 6",
+        "cubes.append(7 ** 3)  # and the cube of 7",
+        "cubes"
+      ],
+      "reference": {
+        "stdout": "[1, 8, 27, 64, 125, 216, 343]\n",
+        "stderr": ""
+      },
+      "setup": "cubes = [1, 8, 27, 65, 125]  # something's wrong here\n4 ** 3  # the cube of 4 is 64, not 65!\ncubes[3] = 64  # replace the wrong value\ncubes"
+    },
+    {
+      "id": "03.035",
+      "source": "https://docs.python.org/3.14/tutorial/introduction.html#lists",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "rgb = [\"Red\", \"Green\", \"Blue\"]",
+        "rgba = rgb",
+        "id(rgb) == id(rgba)  # they reference the same object",
+        "rgba.append(\"Alph\")",
+        "rgb"
+      ],
+      "reference": {
+        "stdout": "True\n['Red', 'Green', 'Blue', 'Alph']\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "03.036",
+      "source": "https://docs.python.org/3.14/tutorial/introduction.html#lists",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "correct_rgba = rgba[:]",
+        "correct_rgba[-1] = \"Alpha\"",
+        "correct_rgba",
+        "rgba"
+      ],
+      "reference": {
+        "stdout": "['Red', 'Green', 'Blue', 'Alpha']\n['Red', 'Green', 'Blue', 'Alph']\n",
+        "stderr": ""
+      },
+      "setup": "rgb = [\"Red\", \"Green\", \"Blue\"]\nrgba = rgb\nid(rgb) == id(rgba)  # they reference the same object\nrgba.append(\"Alph\")\nrgb"
+    },
+    {
+      "id": "03.037",
+      "source": "https://docs.python.org/3.14/tutorial/introduction.html#lists",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "letters = ['a', 'b', 'c', 'd', 'e', 'f', 'g']",
+        "letters",
+        "# replace some values",
+        "letters[2:5] = ['C', 'D', 'E']",
+        "letters",
+        "# now remove them",
+        "letters[2:5] = []",
+        "letters",
+        "# clear the list by replacing all the elements with an empty list",
+        "letters[:] = []",
+        "letters"
+      ],
+      "reference": {
+        "stdout": "['a', 'b', 'c', 'd', 'e', 'f', 'g']\n['a', 'b', 'C', 'D', 'E', 'f', 'g']\n['a', 'b', 'f', 'g']\n[]\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "03.038",
+      "source": "https://docs.python.org/3.14/tutorial/introduction.html#lists",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "letters = ['a', 'b', 'c', 'd']",
+        "len(letters)"
+      ],
+      "reference": {
+        "stdout": "4\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "03.039",
+      "source": "https://docs.python.org/3.14/tutorial/introduction.html#lists",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "a = ['a', 'b', 'c']",
+        "n = [1, 2, 3]",
+        "x = [a, n]",
+        "x",
+        "x[0]",
+        "x[0][1]"
+      ],
+      "reference": {
+        "stdout": "[['a', 'b', 'c'], [1, 2, 3]]\n['a', 'b', 'c']\n'b'\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "03.040",
+      "source": "https://docs.python.org/3.14/tutorial/introduction.html#first-steps-towards-programming",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "# Fibonacci series:",
+        "# the sum of two elements defines the next",
+        "a, b = 0, 1",
+        "while a < 10:\n    print(a)\n    a, b = b, a+b\n"
+      ],
+      "reference": {
+        "stdout": "0\n1\n1\n2\n3\n5\n8\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "03.041",
+      "source": "https://docs.python.org/3.14/tutorial/introduction.html#first-steps-towards-programming",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "i = 256*256",
+        "print('The value of i is', i)"
+      ],
+      "reference": {
+        "stdout": "The value of i is 65536\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "03.042",
+      "source": "https://docs.python.org/3.14/tutorial/introduction.html#first-steps-towards-programming",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "a, b = 0, 1",
+        "while a < 1000:\n    print(a, end=',')\n    a, b = b, a+b\n"
+      ],
+      "reference": {
+        "stdout": "0,1,1,2,3,5,8,13,21,34,55,89,144,233,377,610,987,",
+        "stderr": ""
+      }
+    }
+  ]
+}

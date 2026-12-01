@@ -8,7 +8,6 @@ use crate::expr::*;
 use crate::num::Q;
 use num_traits::{One, Zero};
 use sagebrush_bigint::BigInt;
-use std::collections::BTreeMap;
 
 /// The power of x in a term: x^k * rest with rest free of x (None if the
 /// term is not of that form, like sin(x) or x^(1/2)).
@@ -21,7 +20,7 @@ fn term_power(t: &Expr, x: &str) -> Option<(i64, Expr)> {
         Kind::Sym(s) if &**s == x => Some((1, one())),
         Kind::Pow(b, n) if b.as_sym() == Some(x) => n.as_i64().filter(|k| *k >= 0).map(|k| (k, one())),
         Kind::Mul(v) => {
-            let mut k = 0;
+            let mut k: i64 = 0;
             let mut rest = vec![];
             for f in v {
                 if dep(f) {
@@ -29,7 +28,7 @@ fn term_power(t: &Expr, x: &str) -> Option<(i64, Expr)> {
                     if !r.is_one() {
                         return None;
                     }
-                    k = i64::checked_add(k, j)?;
+                    k = k.checked_add(j)?; // (past i64: not a polynomial this represents)
                 } else {
                     rest.push(f.clone());
                 }
@@ -40,44 +39,52 @@ fn term_power(t: &Expr, x: &str) -> Option<(i64, Expr)> {
     }
 }
 
-/// The nonzero coefficients of e (expanded) as a polynomial in x, in
-/// ascending degree order; None if e is not a polynomial in x.
-pub(crate) fn sparse_coeffs(e: &Expr, x: &str) -> Option<Vec<(i64, Expr)>> {
+/// The nonzero coefficients of e (expanded) as a polynomial in x, by power;
+/// None if e is not a polynomial in x.  Sparse: x^(2^62) is one entry.
+pub fn sparse_coeffs(e: &Expr, x: &str) -> Option<std::collections::BTreeMap<i64, Expr>> {
     let ex = expand(e);
     let terms = match &ex.kind {
         Kind::Add(v) => v.clone(),
         _ => vec![ex.clone()],
     };
-    let mut out: BTreeMap<i64, Vec<Expr>> = BTreeMap::new();
+    let mut by: std::collections::BTreeMap<i64, Vec<Expr>> = std::collections::BTreeMap::new();
     for t in terms {
         let (k, r) = term_power(&t, x)?;
-        out.entry(k).or_default().push(r);
+        by.entry(k).or_default().push(r);
     }
-    Some(out.into_iter().map(|(k, terms)| (k, add(terms))).filter(|(_, c)| !c.is_zero()).collect())
+    Some(by.into_iter().map(|(k, v)| (k, add(v))).filter(|(_, c)| !c.is_zero()).collect())
 }
 
 /// The coefficients of e (expanded) as a polynomial in x, constant term
-/// first; None if e is not a polynomial in x.
+/// first; None if e is not a polynomial in x.  The dense list has degree + 1
+/// entries: one that cannot be held (x^(2^62)) is Sage's MemoryError, not a
+/// capacity panic.
 pub fn coeffs(e: &Expr, x: &str) -> Option<Vec<Expr>> {
-    let terms = sparse_coeffs(e, x)?;
-    let len = terms.last().map_or(1, |(k, _)| *k as usize + 1);
-    let mut c = vec![zero(); len];
-    for (k, r) in terms {
-        c[k as usize] = r;
+    let sp = sparse_coeffs(e, x)?;
+    let top = sp.keys().next_back().copied().unwrap_or(0);
+    let len = usize::try_from(top).ok().and_then(|t| t.checked_add(1));
+    let mut c: Vec<Expr> = vec![];
+    if len.is_none_or(|n| c.try_reserve_exact(n).is_err()) {
+        crate::err::memory_error(format!("a polynomial of degree {} in {} has too many coefficients to hold", top, x));
+    }
+    for (k, a) in sp {
+        while (c.len() as i64) < k {
+            sagebrush_interrupt::check();
+            c.push(zero());
+        }
+        c.push(a);
+    }
+    if c.is_empty() {
+        c.push(zero());
     }
     Some(c)
 }
 
 /// Sage's degree(x): the largest power of x.
 pub fn degree(e: &Expr, x: &str) -> i64 {
-    match coeffs(e, x) {
-        Some(c) => {
-            if c.len() == 1 && c[0].is_zero() {
-                -1
-            } else {
-                c.len() as i64 - 1
-            }
-        }
+    // (sparse: the degree of x^(2^62) needs no dense list)
+    match sparse_coeffs(e, x) {
+        Some(c) => c.keys().next_back().copied().unwrap_or(-1),
         None => value_error(format!("{} is not a polynomial in {}", crate::to_string(e), x)),
     }
 }
