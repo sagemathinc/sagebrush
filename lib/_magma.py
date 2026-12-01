@@ -2041,12 +2041,16 @@ def _global_name(obj):
     for k, v in (vars(main).items() if main is not None else ()):
         # (a Magma name may begin with _, as _local or __ring; the translator's own names are _m..., unless a
         # user's escaped one (_mx is _mx_, __ring is __ring_), and Python's __x__; _ alone discards, _<x> := ...)
-        if v is obj and k != "_" and not (k.startswith("__") and k.endswith("__")) and not (k.startswith("_m") and not k.endswith("_")):
+        if v is obj and k != "_" and k not in _PY_MODULE_DUNDERS and not (k.startswith("_m") and not k.endswith("_")):
             if k.endswith("_") and (k[:-1] in _PYKW or k.startswith("_m") or k.startswith("__")):
                 return k[:-1]
             return k
     return None
 
+
+# (a module's own names, never a Magma variable's: a user's __ring_ is stored __ring__, pyName)
+_PY_MODULE_DUNDERS = frozenset(("__name__", "__doc__", "__package__", "__loader__", "__spec__", "__builtins__",
+                                "__file__", "__cached__", "__annotations__", "__dict__"))
 
 _NOT_FUNCTIONS = frozenset(("<module>", "<lambda>", "<genexpr>", "<listcomp>", "<setcomp>", "<dictcomp>"))
 
