@@ -47,9 +47,10 @@ for (const w of [ci, app]) {
   for (const [name, job] of Object.entries(w.jobs)) {
     if (job.permissions) {
       // (changes reads the runs of its own commit, to find the merge queue's run of it: scripts/ci-queue-tested.mjs)
-      assert.ok(w === ci && ['changes', 'size-base', 'wasm-publish', 'size-gate'].includes(name), 'no unexpected token override');
-      // (size-gate reads only the queued pull request's labels, for the track-pull label: design/size-gate.md)
-      assert.deepEqual(job.permissions, name === 'size-gate' ? { contents: 'read', 'pull-requests': 'read' } : { contents: 'read', actions: 'read' });
+      assert.ok(w === ci && ['changes', 'size-base', 'wasm-publish', 'size-gate', 'records'].includes(name), 'no unexpected token override');
+      // (size-gate reads only the queued pull request's labels, for the track-pull label: design/size-gate.md; records
+      // only the pull request's comments, for its records-accepted: scripts/accepted.mjs)
+      assert.deepEqual(job.permissions, name === 'size-gate' || name === 'records' ? { contents: 'read', 'pull-requests': 'read' } : { contents: 'read', actions: 'read' });
     }
     for (const step of job.steps ?? []) {
       if (step.uses?.startsWith('actions/download-artifact@')) {
