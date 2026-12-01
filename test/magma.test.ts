@@ -2836,3 +2836,19 @@ test("a call is located by the binding in scope at it: an optional parameter is,
   // a variable assigned a named function's name later is a variable again
   assert.match(magmaToPython("function g(n) return n; end function;\ng := ChangeRing;\ng(1, 2);\n"), /_m\._call(_bare)?\(\(3, 2\), g, 1, 2\)/);
 });
+
+test("TorsionSubgroup's map (its second value) and TorsionSubgroup of a group are refused in words, not a Python exception (Magma Handbook worked examples)", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  const cases: [string, RegExp][] = [
+    ["E := EllipticCurve([0, 0, 0, -1, 0]); T, h := TorsionSubgroup(E);", /the map TorsionSubgroup returns \(its second value\) is not supported yet/],
+    ["U := UnitGroup(MaximalOrder(QuadraticField(5))); print #TorsionSubgroup(U);", /TorsionSubgroup of a \S+ is not supported yet/],
+  ];
+  for (const [src, said] of cases) {
+    const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src + '\nprint "AFTER";\n', encoding: "utf8", timeout: WALL(60000) });
+    assert.equal(r.status, 0, src + r.stderr);
+    assert.match(r.stdout.replace(/\s+/g, " "), said, src + "\n" + r.stdout);
+    assert.doesNotMatch(r.stdout, /Error:|Traceback|object has no attribute/, src);
+    assert.match(r.stdout, /AFTER\n$/, src);
+  }
+});
