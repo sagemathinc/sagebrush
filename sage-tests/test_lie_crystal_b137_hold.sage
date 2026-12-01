@@ -42,6 +42,21 @@ def real_weights():
         result.append((w*2 == w+w, c, c.parent() == field, u+u+u == w))
     return result
 
+def real_weight_products():
+    result = []
+    for field in (RR, RealField(20)):
+        w = 5*RootSystem("A2").weight_space(field).fundamental_weight(1)
+        c = QQ(1)/3
+        result.append(((w*c).coefficient(1).exact_rational(), (c*w).coefficient(1).exact_rational()))
+    return result
+
+def mixed_precision_products():
+    w = RootSystem("A2").weight_space(RealField(20)).fundamental_weight(1)
+    low, high = RealField(12)(1)/3, RealField(30)(1)/3
+    return (exception_name(lambda: w*low), exception_name(lambda: low*w),
+            (w*high).coefficient(1).exact_rational(),
+            (high*w).coefficient(1).exact_rational())
+
 def morphism(size, lower, check):
     letters = crystals.Letters("A1")
     t = crystals.Tableaux("A1", shape=[size]).module_generators[0]
@@ -87,6 +102,8 @@ row("1", coordinates)
 row("2a", mixed_weights)
 row("2b", affine_weights)
 row("3", real_weights)
+row("3a", real_weight_products)
+row("3b", mixed_precision_products)
 row("4a", lambda: morphism(3, True, True))
 row("4b", lambda: (morphism(3, True, False), morphism(1, False, True)))
 row("5a", lambda: spin_weights(4, 6)[5:7])
@@ -102,3 +119,4 @@ row("10", lambda: (big_power(16), big_power(256)))
 row("11", kr_generator_counts)
 row("12a", lambda: generator_access(crystals.Tableaux("A1", shape=[1])))
 row("12b", lambda: generator_access(tensor()))
+row("13", lambda: (QQ(4)/3).denominator())

@@ -57,7 +57,8 @@ def _signature(name, doc_obj, kind):
     from _pyjs_help import signature
     from _pyjs_doctest import _unwrap
     # A full form is rendered verbatim by the index's consumers.
-    if isinstance(doc_obj, property):
+    # Rational.denominator returns a callable integer, as used in Sage syntax.
+    if isinstance(doc_obj, property) and name != "Rational.denominator":
         return name
     try:
         s = signature(_unwrap(doc_obj))
@@ -360,6 +361,9 @@ def search_doc(query, limit=20, mode=None):
         EllipticCurve_rational_field.selmer_rank()
             The F_2-dimension of the 2-Selmer group (here for curves without
         ...
+        sage: search_doc("Rational.denominator", 1)  # sagebrush only
+        Rational.denominator()
+            The denominator.
     """
     hits = search(query, limit, mode)
     if not hits:

@@ -3199,8 +3199,14 @@ class AffineWeight:
 
     def __mul__(self, c):
         P = self._P
-        if P._real and _sa()._real_kind(c) is not None:
-            return P._v(_smul(_sa()._real_qq(P._base(c)), self._v))
+        if P._real:
+            sa = _sa()
+            kind = sa._real_kind(c)
+            if kind == "rr" and c.parent().precision() < P._base.precision():
+                return NotImplemented
+            if kind is not None or isinstance(c, (int, _F)):
+                # Coerce the scalar before multiplying the rounded coordinates.
+                return P._v(_smul(sa._real_qq(P._base(c)), self._v))
         if isinstance(c, (int, _F)):
             return P._v(_smul(_q(c), self._v))
         if P._modulus is not None and hasattr(c, "parent") and c.parent() == P._base:

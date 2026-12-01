@@ -2,6 +2,8 @@
 2a (2*Lambda[1], 2*Lambda[1], True, 0)
 2b (2*Lambda[0], 2*Lambda[0], True, 0)
 3 [(True, 0.333333333333333, True, True), (True, 0.33333, True, True)]
+3a [(3752999689475413/2251799813685248, 3752999689475413/2251799813685248), (436907/262144, 436907/262144)]
+3b ('TypeError', 'TypeError', 699051/2097152, 699051/2097152)
 4a ValueError invalid crystal morphism: epsilons are not aligned
 4b ([[1, 1, 2]], [[1]])
 5a [(3, 3, 0, 0), (2, 2, 2, 2)]
@@ -16,3 +18,4 @@
 11 816
 12a ('tuple', 'TypeError')
 12b ('tuple', 'TypeError')
+13 3
