@@ -25,8 +25,10 @@ What R does, observed with the corpus oracle (R 4.5.3) as a black box:
   exponent ("1e"); a number, logical value or NA with spaces around it (R reads " 1" as an integer and "1 " as a
   double); non-ASCII column names.
 
-Memory (design section 8.5): the fields' strings and the columns are reserved before the text is split, bounded by
-its count of separators and newlines.
+Memory (design section 8.5): before the text is joined or split, read.csv reserves its whole peak, measured on the
+text's elements: a string and a column entry per field (the fields are at most its separators and newlines, plus
+one), and the joined text, the fields' characters and a quoted field's cut and unescaped copy, four bytes per
+character each, with each field's staging.
 """
 
 import math
@@ -52,9 +54,10 @@ NO_LINES_CALL = Lang(sym("read.table"), [("file", sym("file")), ("header", sym("
 
 def _number(s):
     """R's double for field s, or None if it isn't a number."""
-    low = s.lower()
+    # (no copy of a long field: the special values are at most nine characters)
+    low = s.lower() if len(s) <= 9 else ""
     sign = low[:1] in ("+", "-")
-    if low[sign:] in _SPECIAL:
+    if low and low[sign:] in _SPECIAL:
         v = _SPECIAL[low[sign:]]
         return -v if low[0] == "-" and v == v else v
     m = _NUM.match(s)
@@ -78,19 +81,17 @@ def _records(text, sep):
             continue
         line_start = False
         if i < n and text[i] == '"':
-            j, buf = i + 1, []
+            # (the closing quote found first, then the field cut once: no fragments held)
+            j = i + 1
             while True:
                 k = text.find('"', j)
                 if k < 0:
                     raise NotSupported("read.csv() of text with an unterminated quote")
-                buf.append(text[j:k])
-                if text[k + 1:k + 2] == '"':
-                    buf.append('"')
+                if text.startswith('""', k):
                     j = k + 2
                     continue
-                i = k + 1
                 break
-            field, quoted = "".join(buf), True
+            field, quoted, i = text[i + 1:k].replace('""', '"'), True, k + 1
             if i < n and text[i] not in (sep, "\n"):
                 raise NotSupported("read.csv() of text after a closing quote")
         else:
@@ -148,6 +149,11 @@ def _make_unique(names):
 
 # ---------------------------------------------------------------- columns
 
+def _spaced(v):
+    """Whether v has a space or tab at either end (checked without a copy)."""
+    return v[:1] in (" ", "\t") or v[-1:] in (" ", "\t")
+
+
 def _convert(fields):
     """A column's fields ((text, quoted), or None where a record was short) as type.convert gives them."""
     def missing(f):
@@ -161,7 +167,7 @@ def _convert(fields):
         kind = "double"
     else:
         for v in present:
-            if v.lower().startswith(("0x", "+0x", "-0x")) or re.match(r"[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)[eE][+-]?\Z", v):
+            if v[:3].lower().startswith(("0x", "+0x", "-0x")) or re.match(r"[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)[eE][+-]?\Z", v):
                 raise NotSupported("read.csv() of a hexadecimal number or a dangling exponent")
         out = []
         for f in fields:
@@ -169,13 +175,13 @@ def _convert(fields):
                 out.append(None)
             else:
                 v = f[0]
-                if v != v.strip(" \t") and (v.strip(" \t") in LOGICAL or v.strip(" \t") == "NA"
-                                            or _number(v.strip(" \t")) is not None):
+                if _spaced(v) and (v.strip(" \t") in LOGICAL or v.strip(" \t") == "NA"
+                                   or _number(v.strip(" \t")) is not None):
                     raise NotSupported("read.csv() of a value with spaces around it")
                 out.append(v)
         return RVector("character", out)
     for v in present:
-        if v != v.strip(" \t"):
+        if _spaced(v):
             raise NotSupported("read.csv() of a value with spaces around it")
     out = []
     for f in fields:
@@ -191,6 +197,19 @@ def _convert(fields):
 
 
 # ---------------------------------------------------------------- read.csv
+
+# (Python's bytes per character, at most, and per field held while splitting: its (text, quoted) pair and its
+# slots in the record and the column lists)
+CHAR_BYTES = 4
+FIELD_BYTES = 72
+
+
+def _staging_bytes(bound, chars):
+    """What read.csv holds besides the fields' strings and the columns at its peak: the joined text, the fields'
+    characters, and a quoted field's cut and its unescaped copy (each at most the text's characters), and each
+    field's pair and slots."""
+    return 4 * CHAR_BYTES * chars + FIELD_BYTES * bound
+
 
 ALLOWED = ("text", "header", "sep", "stringsAsFactors")
 
@@ -228,11 +247,14 @@ def read_csv(sess, call, args):
         sep = s.data[0]
     if got.get("stringsAsFactors") is not None and _flag(got["stringsAsFactors"], "stringsAsFactors"):
         raise NotSupported("read.csv() with stringsAsFactors = TRUE")
-    src = "\n".join(text.data)
-    if "\r" in src:
+    # (measured on the elements, before anything is built: the fields are at most the separators and newlines,
+    # the joined text's newlines included, plus one)
+    if any("\r" in e for e in text.data):
         raise NotSupported("read.csv() of text with carriage returns")
-    bound = src.count(sep) + src.count("\n") + 1
-    with mem.reserve(bound, "double", (bound, "character")):
+    chars = sum(len(e) for e in text.data) + max(len(text.data) - 1, 0)
+    bound = sum(e.count(sep) + e.count("\n") for e in text.data) + max(len(text.data) - 1, 0) + 1
+    with mem.reserve(bound, "double", (bound, "character"), extra_bytes=_staging_bytes(bound, chars)):
+        src = "\n".join(text.data)
         recs = _records(src, sep)
         if not recs:
             err = RError("no lines available in input", NO_LINES_CALL)
