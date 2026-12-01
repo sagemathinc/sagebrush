@@ -201,8 +201,10 @@ jobs:
         with:
           name: sdist
           path: dist
+      # (in the release guard's grammar, scripts/check-release-toolchain.mjs: a name that isn't a wheel or an sdist is
+      # printed and fails the step)
       - name: only distributions to publish
         run: |
           ls dist
-          if ls dist | grep -vqE '\.(whl|tar\.gz)$'; then echo "not a distribution in dist"; exit 1; fi
+          ls dist | grep -vE '\.(whl|tar\.gz)$' && exit 1 || true
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
