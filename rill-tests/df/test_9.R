@@ -78,6 +78,10 @@ str(read.csv(text = "a\n \n1.5"))
 str(read.csv(text = "a\n \n "))
 str(read.csv(text = "a\n\" \"\nx"))
 str(read.csv(text = "a,b\n1, \n2,x"))
+#-- csv-quoted-newlines-in-the-first-records
+str(read.csv(text = c("\"a\nb\nc\nd\ne\nf\",x", "1,2"), header = FALSE))
+str(read.csv(text = "\"x\ny\",z\n1,2"))
+str(read.csv(text = "a,b\n\"1\n2\",3\n4,5"))
 #-- csv-blank-lines
 str(read.csv(text = "a,b\n1,2\n\n3,4\n"))
 str(read.csv(text = "x,y\n1,2\n"))

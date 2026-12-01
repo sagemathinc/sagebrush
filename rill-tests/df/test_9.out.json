@@ -103,6 +103,12 @@
    "stdout": "'data.frame':\t2 obs. of  1 variable:\n $ a: int  NA 2\n'data.frame':\t2 obs. of  1 variable:\n $ a: int  NA 2\n'data.frame':\t2 obs. of  2 variables:\n $ a: int  NA 2\n $ b: int  1 2\n'data.frame':\t2 obs. of  1 variable:\n $ a: logi  NA TRUE\n'data.frame':\t2 obs. of  1 variable:\n $ a: num  NA 1.5\n'data.frame':\t2 obs. of  1 variable:\n $ a: logi  NA NA\n'data.frame':\t2 obs. of  1 variable:\n $ a: chr  \" \" \"x\"\n'data.frame':\t2 obs. of  2 variables:\n $ a: int  1 2\n $ b: chr  \" \" \"x\"\n"
   },
   {
+   "id": "csv-quoted-newlines-in-the-first-records",
+   "status": 0,
+   "stderr": "",
+   "stdout": "'data.frame':\t2 obs. of  2 variables:\n $ V1: chr  \"a\\nb\\nc\\nd\\ne\\nf\" \"1\"\n $ V2: chr  \"x\" \"2\"\n'data.frame':\t1 obs. of  2 variables:\n $ x.y: int 1\n $ z  : int 2\n'data.frame':\t2 obs. of  2 variables:\n $ a: chr  \"1\\n2\" \"4\"\n $ b: int  3 5\n"
+  },
+  {
    "id": "csv-blank-lines",
    "status": 0,
    "stderr": "",

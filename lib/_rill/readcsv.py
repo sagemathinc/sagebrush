@@ -31,8 +31,8 @@ Memory (design section 8.5): before the text is joined or split, read.csv reserv
 text's elements: a string and a column entry per field (the fields are at most its separators and newlines, plus
 one), and the joined text, the fields' characters and a quoted field's cut and unescaped copy, four bytes per
 character each, with each field's staging, and 32 bytes per cell of the columns, short records' NA fill included
-(the records, at most its newlines plus one, times the columns, at most its first lines' separators plus one; a
-header with a quoted newline, wider than that, is refused).
+(the records, at most its newlines plus one, times the columns: the most fields among the first records that
+decide them, the header or the first five, counted in place outside quotes).
 """
 
 import math
@@ -220,21 +220,41 @@ CELL_BYTES = 32
 
 
 def _width(elements, sep, lines):
-    """The most fields any of the first `lines` non-empty lines can have (its separators, plus one), read in place
-    without a copy."""
-    most, seen = 0, 0
-    for e in elements:
-        start = 0
-        while start <= len(e) and seen < lines:
-            end = e.find("\n", start)
-            end = len(e) if end < 0 else end
-            if end > start:
-                most = max(most, e.count(sep, start, end) + 1)
-                seen += 1
-            start = end + 1
-        if seen >= lines:
-            break
-    return most
+    """The most fields any of the first `lines` records has (its separators outside quotes, plus one), read in place
+    without a copy: a quoted field may hold separators and newlines, and the elements are joined by newlines.  An
+    empty line is no record."""
+    tokens = re.compile('["\n' + re.escape(sep) + ']')
+    state = {"most": 0, "seen": 0, "fields": 1, "quoted": False, "started": False}
+
+    def end_record():
+        if state["started"]:
+            state["most"] = max(state["most"], state["fields"])
+            state["seen"] += 1
+        state["fields"], state["started"] = 1, False
+        return state["seen"] >= lines
+
+    for at, e in enumerate(elements):
+        pos = 0
+        for m in tokens.finditer(e):
+            t = m.group()
+            if m.start() > pos:
+                state["started"] = True
+            pos = m.end()
+            if t == '"':
+                state["quoted"], state["started"] = not state["quoted"], True
+            elif state["quoted"]:
+                continue
+            elif t == sep:
+                state["fields"], state["started"] = state["fields"] + 1, True
+            elif end_record():
+                return state["most"]
+        if len(e) > pos:
+            state["started"] = True
+        # (the newline joining this element to the next, or the text's end)
+        if at == len(elements) - 1 or not state["quoted"]:
+            if end_record():
+                return state["most"]
+    return state["most"]
 
 
 def _staging_bytes(bound, chars):
@@ -309,8 +329,8 @@ def read_csv(sess, call, args):
         if any(len(r) > ncol for r in rows):
             raise NotSupported("read.csv() of a record with more fields than the header")
         if ncol > width:
-            # (a header wider than its first lines' separators show: a quoted newline in it)
-            raise NotSupported("read.csv() of a header with a quoted newline")
+            # (never, as _width counts the same records: a guard on the reservation's cell bound)
+            raise NotSupported("read.csv() of records wider than their reservation")
         cols = [_convert([r[k] if k < len(r) else None for r in rows]) for k in range(ncol)]
         return make_df(cols, names, _auto_rows(len(rows)))
 
