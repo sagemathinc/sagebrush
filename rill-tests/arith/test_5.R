@@ -96,3 +96,18 @@ m <- matrix(1i, 2, 2); 1:5 < m
 matrix(1i, 1, 1) %% 1:2
 #-- mat-one-recycle-overflow
 m <- matrix(2147483647L, 1, 1); m + 1:2
+#-- recycle-names-reuse
+v <- c(a = 1L, b = 2L)
+v + matrix(1L, 1, 1)
+(v) + matrix(1L, 1, 1)
+v[1:2] + matrix(1L, 1, 1)
+(v * 1L) + matrix(1L, 1, 1)
+c(a = 1L, b = 2L) + matrix(1, 1, 1)
+c(a = 1, b = 2) + matrix(1L, 1, 1)
+c(a = TRUE, b = FALSE) + matrix(1L, 1, 1)
+#-- complex-after-warning-compare
+z <- c(1i, 2i)
+(1:3 + 1:2) < z
+#-- complex-after-warning-mod
+z <- c(1i, 2i)
+(1:3 + 1:2) %% z

@@ -28,7 +28,7 @@ from .summary import max_, mean, min_, prod, sum_
 from .vecops import (all_, any_, cummax, cummin, cumprod, cumsum, diff, duplicated, in_, match, order, range_, sort,
                      unique, which, which_max, which_min)
 from .eval import NotSupported, RError
-from .values import NULL, Lang, RList, RVector, cplx_na, cplx_of, cplx_parts, sym
+from .values import NULL, Lang, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, sym
 
 INT_MAX = 2147483647
 COLON_FUZZ = 2.0 ** -23  # `:`'s length allowance, single precision's epsilon (R 4.5.3, rill-tests/core/test_3.R)
@@ -89,10 +89,21 @@ def _recycle_check(sess, x, y, call, arith=False):
     return (0 if nx == 0 or ny == 0 else max(nx, ny)), recycle1, dims_err
 
 
-def _recycled_attrs(recycle1, n, x, y):
-    """The result's attributes: after a one-element array's recycling, the names of the vector when it came first
-    (c(a = 1L, b = 2L) + matrix(1L, 1, 1) is named a b; the other way round has none, R 4.5.3)."""
+def _shared(e):
+    """Whether an operand, as written, is a variable's value (x, or (x)), which R's arithmetic doesn't reuse."""
+    while isinstance(e, Lang) and isinstance(e.fn, Sym) and e.fn.name == "(" and len(e.args) == 1:
+        e = e.args[0][1]
+    return isinstance(e, Sym)
+
+
+def _recycled_attrs(recycle1, n, x, y, rtype=None, call=None):
+    """The result's attributes: after a one-element array's recycling, the names of the vector when it came first,
+    and only when R reuses that vector for the result: a value computed in the call (not a variable's) of the
+    result's type (c(a = 1L, b = 2L) + matrix(1L, 1, 1) is named a b; v + matrix(1L, 1, 1), and c(a = 1L, b = 2L) +
+    matrix(1, 1, 1), whose result is double, are not, nor is the other way round, R 4.5.3)."""
     if recycle1 == "vector-first":
+        if rtype is not None and (x.type != rtype or call is None or _shared(call.args[0][1])):
+            return None
         return {"names": x.attrs["names"]} if x.attrs and "names" in x.attrs else None
     if recycle1:
         return None
@@ -418,8 +429,13 @@ def arith(sess, call, args):
     if x.type == "character" or y.type == "character":
         raise RError("non-numeric argument to binary operator", call)
     _conform_arrays(x, y, call)
+    cplx_err = (x.type == "complex" or y.type == "complex") and op in ("%%", "%/%") and x.data and y.data
+    if cplx_err and sess.warnings:
+        # (R warns of the recycling, then errors; with a warning already pending that would be two warnings, which
+        # Rill can't report yet (A1.4): the error first, with the earlier warning only, as before)
+        raise RError("unimplemented complex operation")
     n, recycle1, dims_err = _recycle_check(sess, x, y, call, arith=True)
-    if (x.type == "complex" or y.type == "complex") and op in ("%%", "%/%") and x.data and y.data:
+    if cplx_err:
         raise RError("unimplemented complex operation")  # (R names no call here: rill-tests/print/)
     if dims_err is not None:
         raise dims_err
@@ -486,7 +502,7 @@ def arith(sess, call, args):
                 # (R 4.5.3 warns, with no call, once for each element whose |a/b| passes 2^63: 1 %% 1e-300 is 0 with
                 # this warning)
                 sess.warn("probable complete loss of accuracy in modulus")
-        return RVector(rtype, out, _recycled_attrs(recycle1, n, x, y))
+        return RVector(rtype, out, _recycled_attrs(recycle1, n, x, y, rtype, call))
 
 
 def _cplx_op(op, a, b):
@@ -530,9 +546,13 @@ def compare(sess, call, args):
     _check_attrs(x, y)
     t = max(x.type, y.type, key=RANK.get)
     _conform_arrays(x, y, call)
-    n, _, dims_err = _recycle_check(sess, x, y, call)
     # (an empty operand compares to nothing, complex or not: complex(0) < 1 is logical(0), R 4.5.3)
-    if t == "complex" and op not in ("==", "!=") and x.data and y.data:
+    cplx_err = t == "complex" and op not in ("==", "!=") and x.data and y.data
+    if cplx_err and sess.warnings:
+        # (as in arith: the error before a second warning)
+        raise RError("invalid comparison with complex values", call)
+    n, _, dims_err = _recycle_check(sess, x, y, call)
+    if cplx_err:
         raise RError("invalid comparison with complex values", call)
     if dims_err is not None:
         raise dims_err
