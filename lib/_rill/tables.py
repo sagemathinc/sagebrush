@@ -1,0 +1,260 @@
+"""table() and how a table prints (design/rill.md §4), in rill-more: imported at the first table() or the first
+table printed.  What each returns, prints and refuses is R 4.5.3's (rill-tests/table/); each result's whole peak
+is reserved before it is built (§8.5).
+
+A table is an integer vector of counts with three attributes: "dim", one extent per factor; "dimnames", a list
+of each factor's levels as strings (NA as an NA string), named by the factors' names unless dnn = NULL; and
+"class", "table".  Its levels are factor()'s: a factor's own levels, else the vector's distinct values in R's
+order (numbers by value, strings by R's collation) as strings, values that print alike counted together.
+
+Each builtin is called as f(session, call, args), args being (formal or name, value) after R's matching.
+"""
+
+from . import factors, fmt, mem
+from .eval import NotSupported, RError
+from .values import MISSING, NULL, RList, RVector, Sym, sym
+
+USE_NA = ("no", "ifany", "always")
+
+
+def _arg(args, formal, default=MISSING):
+    for name, v in args:
+        if name == formal:
+            return v
+    return default
+
+
+def _string(v, what):
+    if isinstance(v, RVector) and v.type == "character" and len(v.data) == 1 and v.data[0] is not None and not v.attrs:
+        return v.data[0]
+    raise NotSupported("%s other than a string" % what)
+
+
+def _items(call, args):
+    """The factors to cross, as (tag, value, expression or None): table's `...` in order, or the columns of one
+    list or data frame argument, under its names."""
+    exprs = [e for _, e in call.args] if len(call.args) == len(args) else None
+    if exprs is not None and any(isinstance(e, Sym) and e.name == "..." for e in exprs):
+        exprs = None
+    items = []
+    for k, (name, v) in enumerate(args):
+        if name in ("exclude", "useNA", "dnn", "deparse.level"):
+            continue
+        items.append((name, v, exprs[k] if exprs is not None else None))
+    if len(items) == 1 and isinstance(items[0][1], RList):
+        lst = items[0][1]
+        if lst.attrs and not set(lst.attrs) <= {"names", "class", "row.names"}:
+            raise NotSupported("table() of a list with attributes other than names")
+        names = lst.attrs.get("names") if lst.attrs else None
+        if names is None:
+            raise NotSupported("table() of a list without names")
+        items = [(nm, e, None) for nm, e in zip(names.data, lst.data)]
+    return items
+
+
+def _name(tag, expr, level):
+    """A factor's name in the dimnames: its tag; else, under deparse.level 1, the argument when it is a symbol, or
+    under deparse.level 2 the argument deparsed; else ""."""
+    if tag:
+        return tag
+    if level == 0:
+        return ""
+    if expr is None:
+        raise NotSupported("table() of arguments passed through ... without names")
+    if isinstance(expr, Sym):
+        return expr.name
+    return fmt.deparse(expr) if level == 2 else ""
+
+
+def _levels(v, use_na):
+    """(levels, the level index of each element or None where it isn't counted): factor()'s levels, NaN a level
+    of its own only when NA is (R 4.5.3), and NA last under useNA "always", or "ifany" when there is one."""
+    from .base import coerce_elt
+    if factors.is_factor(v):
+        if set(v.attrs) - {"names", "levels", "class"}:
+            raise NotSupported("table() of a factor with attributes other than names")
+        levels = list(factors.levels_of(v))
+        labels = factors.labels_of(v)
+        where = {l: k for k, l in enumerate(levels)}
+        codes = [None if s is None else where[s] for s in labels]
+    else:
+        if not isinstance(v, RVector) or v.type == "complex" or (v.attrs and set(v.attrs) != {"names"}):
+            raise NotSupported("table() of this kind of value")
+        levels, where = [], {}
+        for s in factors._sorted_unique(v):
+            if s not in where:
+                where[s] = len(levels)
+                levels.append(s)
+        if use_na == "no" and "NaN" in where and v.type == "double":
+            del where["NaN"]
+            levels.remove("NaN")
+        codes = []
+        for e in v.data:
+            if e is None:
+                codes.append(None)
+            elif v.type == "double" and e != e:
+                codes.append(where.get("NaN"))
+            else:
+                codes.append(where[coerce_elt(e, v.type, "character")])
+    if use_na == "always" or (use_na == "ifany" and any(c is None for c in codes)):
+        na = len(levels)
+        levels.append(None)
+        if v.type == "double" and not factors.is_factor(v):
+            codes = [na if c is None and e == e else c for c, e in zip(codes, v.data)]
+        else:
+            codes = [na if c is None else c for c in codes]
+    return levels, codes
+
+
+def table(sess, call, args):
+    """table(..., exclude = if (useNA == "no") c(NA, NaN), useNA = "no", dnn, deparse.level = 1)."""
+    items = _items(call, args)
+    if not items:
+        raise RError("nothing to tabulate", call)
+    exclude = _arg(args, "exclude")
+    u = _arg(args, "useNA")
+    if u is MISSING:
+        use_na = "ifany" if exclude is NULL else "no"
+    else:
+        use_na = _string(u, "table(useNA =)")
+        if use_na not in USE_NA:
+            raise NotSupported("table(useNA =) other than \"no\", \"ifany\" or \"always\"")
+    if exclude is not MISSING and exclude is not NULL:
+        if not (isinstance(exclude, RVector) and not exclude.attrs and all(e is None or e != e for e in exclude.data)
+                and exclude.type in ("logical", "double")):
+            raise NotSupported("table(exclude =) other than NULL or NA")
+        if use_na != "no":
+            raise NotSupported("table(exclude = NA) with useNA")
+    level = _arg(args, "deparse.level")
+    if level is MISSING:
+        level = 1
+    elif isinstance(level, RVector) and level.type in ("integer", "double") and len(level.data) == 1 \
+            and level.data[0] in (0, 1, 2) and not level.attrs:
+        level = int(level.data[0])
+    else:
+        raise NotSupported("table(deparse.level =) other than 0, 1 or 2")
+    dnn = _arg(args, "dnn")
+    if dnn is MISSING:
+        names = [_name(tag, expr, level) for tag, _, expr in items]
+    elif dnn is NULL:
+        names = None
+    elif isinstance(dnn, RVector) and dnn.type == "character" and len(dnn.data) == len(items) \
+            and None not in dnn.data and not dnn.attrs:
+        names = list(dnn.data)
+    else:
+        raise NotSupported("table(dnn =) other than one name per factor")
+    for _, v, _ in items:
+        if not isinstance(v, RVector):
+            raise NotSupported("table() of this kind of value")
+    n = len(items[0][1].data)
+    if any(len(v.data) != n for _, v, _ in items):
+        raise RError("all arguments must have the same length", call)
+    k = len(items)
+    # (each factor's level strings and indices, then the counts; the extents are known only once the levels are,
+    # so the counts are reserved on their own)
+    with mem.reserve(0, "integer", *([(n, "character"), (n, "integer")] * k)):
+        parts = [_levels(v, use_na) for _, v, _ in items]
+        extents = [len(levels) for levels, _ in parts]
+        total = 1
+        for d in extents:
+            total *= d
+        with mem.reserve(total, "integer"):
+            counts = [0] * total
+            for i in range(n):
+                at, stride = 0, 1
+                for levels, codes in parts:
+                    c = codes[i]
+                    if c is None:
+                        break
+                    at += c * stride
+                    stride *= len(levels)
+                else:
+                    counts[at] += 1
+    dimnames = RList([RVector("character", levels) for levels, _ in parts],
+                     {"names": RVector("character", names)} if names is not None else None)
+    return RVector("integer", counts, {"dim": RVector("integer", extents), "dimnames": dimnames,
+                                       "class": RVector("character", ["table"])})
+
+
+ENTRIES = {"table": table}
+
+
+# ---------------------------------------------------------------- printing
+
+def is_table(v):
+    c = v.attrs.get("class") if isinstance(v, RVector) and v.attrs else None
+    return c is not None and "table" in c.data
+
+
+def _parts(v):
+    """A table's (extents, the levels of each factor, the factors' names or None)."""
+    if set(v.attrs) != {"dim", "dimnames", "class"} or list(v.attrs["class"].data) != ["table"]:
+        raise NotSupported("printing a table with attributes other than dim and dimnames")
+    d, dn = v.attrs["dim"], v.attrs["dimnames"]
+    if not isinstance(dn, RList) or len(dn.data) != len(d.data) or (dn.attrs and set(dn.attrs) != {"names"}):
+        raise NotSupported("printing a table whose dimnames aren't a list of the levels")
+    levels = []
+    for e, x in zip(dn.data, d.data):
+        if not (isinstance(e, RVector) and e.type == "character" and len(e.data) == x and not e.attrs):
+            raise NotSupported("printing a table whose dimnames aren't a list of the levels")
+        levels.append(e.data)
+    names = dn.attrs.get("names") if dn.attrs else None
+    if names is not None and None in names.data:
+        raise NotSupported("printing a table with an NA factor name")
+    return list(d.data), levels, names.data if names is not None else None
+
+
+def _cells(v, opts):
+    """The counts formatted together, as print() formats a vector; an NA or NaN cell is blank (R 4.5.3)."""
+    cells = fmt.format_elements(RVector(v.type, v.data), False, opts)
+    if v.type == "double":
+        return ["" if e is None or e != e else s for e, s in zip(v.data, cells)]
+    return ["" if e is None else s for e, s in zip(v.data, cells)]
+
+
+def print_table(sess, v, opts):
+    """print() of a table of one or two factors (R 4.5.3, rill-tests/table/): "< table of extent 0 >" for one
+    with no cells; one factor as a named vector of its counts under the factor's name (an empty line for ""); two
+    as a matrix of the counts formatted together, the row factor's name over its levels, which are indented by
+    two, and the column factor's name over the column heads.  An NA or NaN count prints blank."""
+    extents, levels, names = _parts(v)
+    if v.type not in ("logical", "integer", "double"):
+        raise NotSupported("printing a table of %s values" % v.type)
+    write = sess.write_out
+    if 0 in extents:
+        write("< table of extent %s >\n" % " x ".join(str(x) for x in extents))
+        return
+    if len(extents) > 2:
+        raise NotSupported("printing a table of more than two factors")
+    if len(extents) == 2 and (names is None or v.type == "double"):
+        raise NotSupported("printing a two-way table %s" % ("without factor names" if names is None
+                                                            else "of double values"))
+    from .base import _print_need
+    view = RVector(v.type, v.data, {"dim": v.attrs["dim"], "dimnames": v.attrs["dimnames"]} if len(extents) == 2
+                   else {"names": RVector("character", levels[0])})
+    strings, extra = _print_need(view)
+    # (the header lines besides: the factors' names, escaped, at most ten times their length)
+    head = sum(10 * len(s) + 1 for s in names) if names is not None else 0
+    with mem.reserve(0, "character", (strings + 2, "character"), extra_bytes=extra + 2 * head):
+        cells = _cells(v, opts)
+        if len(extents) == 1:
+            if names is not None:
+                write(fmt.escape_string(names[0], "") + "\n")
+            fmt._print_named(cells, levels[0], write, opts)
+            return
+        nr, nc = extents
+        cw = max(fmt.width(s) for s in cells)
+        rlab = ["<NA>" if s is None else fmt.escape_string(s, "") for s in levels[0]]
+        heads = ["<NA>" if s is None else fmt.escape_string(s, "") for s in levels[1]]
+        rows_name, cols_name = (fmt.escape_string(s, "") for s in names)
+        lw = max(fmt.width(s) for s in rlab)
+        rw = max(fmt.width(rows_name), lw + 2)
+        widths = [max(cw, fmt.width(h)) for h in heads]
+        if rw + sum(w + 1 for w in widths) > opts.width:
+            raise NotSupported("printing a two-way table wider than the line")
+        write(" " * rw + cols_name + "\n")
+        write(fmt._pad(rows_name, rw, True) + "".join(" " + fmt._pad(h, w, False) for h, w in zip(heads, widths))
+              + "\n")
+        for i in range(nr):
+            write(fmt._pad(fmt._pad(rlab[i], lw, True), rw, False)
+                  + "".join(" " + fmt._pad(cells[j * nr + i], widths[j], False) for j in range(nc)) + "\n")
