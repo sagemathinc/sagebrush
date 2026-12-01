@@ -15,7 +15,7 @@ import re
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, RList, RVector, cplx_na, cplx_of, cplx_parts
+from .values import MISSING, NULL, Lang, RList, RVector, cplx_na, cplx_of, cplx_parts, sym
 
 INT_MAX = 2147483647
 TYPES = ("logical", "integer", "double", "complex", "character")
@@ -366,7 +366,12 @@ def _coercion(to):
             # (a factor's labels to character and logical, its codes to numbers: R 4.5.3)
             if to == "complex":
                 raise NotSupported("as.complex() of a factor")
-            v = RVector("character", labels_of(v)) if to in ("character", "logical") else RVector("integer", v.data)
+            try:
+                v = RVector("character", labels_of(v)) if to in ("character", "logical") else RVector("integer", v.data)
+            except RError as err:
+                # (a malformed factor: R names the call's own argument, as.character.factor(<it>))
+                err.call = Lang(sym("as.%s.factor" % to), call.args)
+                raise
         with mem.reserve(len(v.data), to):
             data = list(v.data) if v.type == to else _to(v, to, call, sess)
             return RVector(to, data)
