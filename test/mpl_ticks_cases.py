@@ -169,3 +169,7 @@ keep_rotation_column()
 r3("one category, two heights, labels", lambda ax: (ax.bar("cat", [1, 2], tick_label=["u", "v"]), T(ax.get_xticks()), L(ax.get_xticklabels()), T(ax.get_ylim()))[1:])
 r3("a singleton bottom, two heights", lambda ax: (ax.bar(3, [1, 2], bottom=[0], tick_label=["u", "v"]), T(ax.get_xticks()), L(ax.get_xticklabels()), T(ax.get_ylim()))[1:])
 r3("a category repeated", lambda ax: (ax.bar(["a", "b", "a"], [1, 2, 3]), T(ax.get_xticks()), L(ax.get_xticklabels()), T(ax.get_ylim()))[1:])
+# an empty bar call changes nothing; x, heights and bottoms that can't broadcast refused as numpy refuses them
+r3("an empty bar call", lambda ax: (ax.plot([0, 1], [.01, 1]), ax.bar([], []), T(ax.get_ylim()))[2])
+r3("heights and bottoms that can't broadcast", lambda ax: (ax.bar(3, [1, 2], bottom=[0, 10, 20], tick_label=["u", "v", "w"]), T(ax.get_xticks()))[1])
+r3("x and heights that can't broadcast", lambda ax: (ax.bar([1, 2, 3], [1, 2]), T(ax.get_xticks()))[1])

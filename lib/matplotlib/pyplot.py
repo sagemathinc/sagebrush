@@ -722,9 +722,16 @@ class Axes:
         xs = list(x) if not isinstance(x, (int, float, str)) else [x]
         hs = _list(height) if not isinstance(height, (int, float)) else [height] * len(xs)
         bs = _list(bottom) if bottom is not None and not isinstance(bottom, (int, float)) else [bottom or 0]
-        # (x, heights and bottoms broadcast together, as matplotlib's: one of them for several of another, a bar for
-        # each)
-        n = max(len(xs), len(hs), len(bs))
+        # (x, heights and bottoms broadcast together, as numpy broadcasts them in matplotlib's bar: one of them for
+        # several of another, a bar for each; none of one, no bars; other lengths its shape-mismatch error)
+        args = [("x", xs), ("height", hs), ("y", bs)]
+        n = 0 if any(len(v) == 0 for _, v in args) else max(len(v) for _, v in args)
+        sized = [(k, v) for k, v in args if len(v) != 1]
+        # (each against the first that gave the shape, as numpy names the pair)
+        for (k1, v1), (k2, v2) in ((sized[0], o) for o in sized[1:]):
+            if len(v1) != len(v2):
+                raise ValueError("shape mismatch: objects cannot be broadcast to a single shape.  Mismatch is between "
+                                 "'%s' with shape (%d,) and '%s' with shape (%d,)." % (k1, len(v1), k2, len(v2)))
         xs, hs, bs = [v * n if len(v) == 1 else v for v in (xs, hs, bs)]
         cats = None
         if xs and isinstance(xs[0], str):
