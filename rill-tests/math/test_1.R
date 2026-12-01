@@ -261,3 +261,16 @@ signif(c(1.23, NA, NaN, Inf), -2147483648)
 round(2.5, digits = 1e10)
 round(2.5, digits = -1e10)
 signif(2.5, 1e10)
+#-- math-empty-result-takes-x-attributes
+dim(log(8, matrix(numeric(0), 3, 0)))
+dim(log(matrix(numeric(0), 3, 0), 2))
+dim(round(matrix(numeric(0), 3, 0), 2))
+dim(signif(matrix(numeric(0), 0, 2), 2))
+#-- math-break-in-log-argument
+log(8, break)
+#-- math-break-in-round-argument
+round(1, break)
+#-- math-next-in-signif-argument
+signif(next)
+#-- math-break-in-one-argument-log
+log(break)

@@ -116,8 +116,9 @@ def _factor_round(x, call, name, digits):
 
 def _result_attrs(n, x, y):
     """The result's attributes, as R 4.5.3 gives them: all of x's when x is as long as the result, else all of the
-    longer second argument's (log(8, c(a = 2, b = 4)) is named a, b; log(8, matrix(...)) a matrix)."""
-    for v in (x, y):
+    longer second argument's (log(8, c(a = 2, b = 4)) is named a, b; log(8, matrix(...)) a matrix).  An empty
+    result takes only x's: log(8, matrix(numeric(0), 3, 0)) has no dim."""
+    for v in ((x, y) if n else (x,)):
         if v is not None and len(v.data) == n and v.attrs:
             return dict(v.attrs)
         if v is not None and len(v.data) == n:
