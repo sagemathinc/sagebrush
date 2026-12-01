@@ -97,9 +97,8 @@ def key_bytes(strings):
 
 
 class _Pair:
-    """A string under a sort that holds no key: two strings compare by walking their weights level by level from
-    where they first differ, stopping at the first difference (checked for characters Rill orders first, as a key
-    would be)."""
+    """A string under a sort that holds no key: two strings compare level by level from where they first differ,
+    their weights translated a chunk at a time (checked for characters Rill orders first, as a key would be)."""
     __slots__ = ("s",)
 
     def __init__(self, s):
@@ -134,26 +133,36 @@ def _prefix(a, b):
     return i
 
 
-def _weights(s, i, table):
-    """s's weights at one level from s[i] on, one character each (an expansion gives two; ignored characters none)."""
-    for j in range(i, len(s)):
-        for w in table[ord(s[j])]:
-            yield w
+def _level(a, b, i, table):
+    """-1, 0 or 1 as a's weights at one level from a[i] on order before, with or after b's: translated a chunk at
+    a time and compared natively, holding at most two chunks' weights."""
+    ia = ib = i
+    wa = wb = ""
+    while True:
+        while len(wa) < _CHUNK and ia < len(a):
+            wa += a[ia:ia + _CHUNK].translate(table)
+            ia += _CHUNK
+        while len(wb) < _CHUNK and ib < len(b):
+            wb += b[ib:ib + _CHUNK].translate(table)
+            ib += _CHUNK
+        if not wa or not wb:
+            return (1 if wa else 0) - (1 if wb else 0)
+        n = min(len(wa), len(wb))
+        if wa[:n] != wb[:n]:
+            return -1 if wa[:n] < wb[:n] else 1
+        wa, wb = wa[n:], wb[n:]
 
 
 def _compare(a, b):
-    """-1, 0 or 1 as a orders before, with or after b in R's collation, holding no key."""
+    """-1, 0 or 1 as a orders before, with or after b in R's collation, holding no key: level by level from their
+    first difference."""
     if a == b:
         return 0
     i = _prefix(a, b)
     for table in _LEVELS:
-        wa, wb = _weights(a, i, table), _weights(b, i, table)
-        while True:
-            x, y = next(wa, None), next(wb, None)
-            if x != y:
-                return -1 if x is None or (y is not None and x < y) else 1
-            if x is None:
-                break
+        r = _level(a, b, i, table)
+        if r:
+            return r
     return 0
 
 

@@ -116,3 +116,5 @@ a <- paste0(rep("a", 2000L), collapse = ""); x <- rep(paste0(a, 1:20L), 200L); l
 s <- paste0(rep("a", 1000L), collapse = ""); y <- (1:1000L * 607L) %% 1009L; x <- c(paste0(s, y[1:250]), paste0(s, y[251:500]), paste0(s, y[501:750]), paste0(s, y[751:1000])); order(x, 1000L:1L)[1:10]; order(c(paste0(s, "b"), paste0(s, "B"), paste0("b", s), paste0(s, "á"), s))
 #-- order-two-keys-shared-suffix-chunks
 s <- paste0(rep("a", 1000L), collapse = ""); y <- (1:1000L * 607L) %% 1009L; x <- c(paste0(y[1:250], s), paste0(y[251:500], s), paste0(y[501:750], s), paste0(y[751:1000], s)); order(x, 1000L:1L)[1:10]
+#-- order-two-keys-case-only-variants
+s <- paste0(rep("a", 2000L), collapse = ""); x <- rep(paste0(c("aaaa", "Aaaa", "aAaA", "AAAA"), s), 100L); order(x, 400L:1L)[1:10]; order(paste0(c("á", "a", "A", "Á"), s))
