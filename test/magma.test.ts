@@ -1772,11 +1772,12 @@ test("finite-field polynomial work and storage use allowances in Magma mode", ()
       ["LCM work", "LCM(v, v+1);", "LCM"],
       ["derivative work", "T<t> := PolynomialRing(GF(101)); Derivative(t^1000 + t, 60);", "Derivative"],
     ]);
-    // The factors themselves fit this allowance. Computing their order does not.
+    // The factors themselves fit this allowance. Their order over a field this large isn't computed: Magma's
+    // order there isn't by generator powers, so it is refused in words before any work (Codex on #2753).
     const big = "(z + a^9000)*(z + a)*(z + 1)";
     run(5000000, [
       ["large field factors fit", `print IsIrreducible(${big});`, "false"],
-      ["large field ordering work", `Factorization(${big});`, "Factorization"],
+      ["large field ordering work", `Factorization(${big});`, "order"],
       // (Magma's order of other elements there isn't by generator powers: Codex on #2753; at this
       // allowance the factors fit, so the refusal is the order's)
       ["large field ordered keys", "Factorization((z + a^20)*(z + a^21));", "order"],
