@@ -1496,18 +1496,22 @@ class Parser {
   // The set operators bind looser than + and -, each its own level, from the loosest: join, diff, sdiff, meet
   // (Magma 2.18-5: {3} join {1,2} meet {2} is {2, 3}, {1,2,3} diff {2} join {2} is {1, 2, 3}, {1,2} diff {2}
   // sdiff {2,3} is {1, 2}, and 1 + {2} meet {2} cat [1] is (1 + {2}) meet ({2} cat [1]), its error at the +)
-  setExpr(level = 0): string {
+  setExpr(): string {
+    // (each level calls the next, a fixed four deep, then + and -: bounded, so no charge of its own)
     const ops = ["join", "diff", "sdiff", "meet"];
-    const sub = () => (level + 1 < ops.length ? this.setExpr(level + 1) : this.addExpr());
-    const first = sub();
-    const steps: Parameters<Parser["chain"]>[1] = [];
-    while (this.at(ops[level])) {
-      const t = this.next();
-      const f = `_m._${t.v}`;
-      const r = sub(), pos = `(${t.line}, ${t.col})`;
-      steps.push({ nest: (l) => `${f}(${l}, ${r}, ${pos})`, op: f, r, pos });
-    }
-    return this.chain(first, steps);
+    const level = (k: number): string => {
+      if (k === ops.length) return this.addExpr();
+      const first = level(k + 1);
+      const steps: Parameters<Parser["chain"]>[1] = [];
+      while (this.at(ops[k])) {
+        const t = this.next();
+        const f = `_m._${t.v}`;
+        const r = level(k + 1), pos = `(${t.line}, ${t.col})`;
+        steps.push({ nest: (l) => `${f}(${l}, ${r}, ${pos})`, op: f, r, pos });
+      }
+      return this.chain(first, steps);
+    };
+    return level(0);
   }
 
   // + - * / div mod ^ go through runtime helpers, which refuse what only
