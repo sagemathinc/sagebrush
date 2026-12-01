@@ -32,6 +32,7 @@ interface Nd {
   nd_info(what: number): number;
   nd_potrf(desc: number): number;
   nd_solve(desc: number): number;
+  nd_zgesv?(start: number, n: number, r: number): number;
   nd_gemm_part(desc: number, id: number): number;
   nd_pool_init(ctl: number, stacks: number, slot: number, participants: number): number;
   __stack_pointer: WebAssembly.Global;
@@ -312,6 +313,23 @@ export function ndLu(A: Float64Array, n: number, B: Float64Array | null, r: numb
   let sign = 1;
   for (let k = 0; k < n; k++) if (u32[ipiv / 4 + k] !== k) sign = -sign;
   return { diag, sign, x, singular: code === 2 };
+}
+
+/** Factor interleaved, row-major complex A and solve B in place. Null when
+ *  the module or its complex kernel is unavailable (including older pins). */
+export function ndComplexLu(a: Float64Array, b: Float64Array, n: number, r: number): number | null {
+  if (!useNd() || !ex?.nd_zgesv) return null;
+  live();
+  reserve(base + 8 * (a.length + b.length));
+  const arena = new Float64Array(mem!.buffer, base, a.length + b.length);
+  arena.set(a);
+  arena.set(b, a.length);
+  const status = ex.nd_zgesv(base, n, r);
+  if (status === 3) return 0;
+  if (status !== 1 && status !== 2) throw new Error("the numerics module refused a complex solve layout");
+  a.set(arena.subarray(0, a.length));
+  b.set(arena.subarray(a.length));
+  return status === 1 ? 1 : -1;
 }
 
 /** X = A \ B as MATLAB's mldivide, by nd_solve's MATLAB mode (engine/nd/src/solve.rs, numerics P2b-2): the

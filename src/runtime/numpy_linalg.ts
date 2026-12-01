@@ -9,11 +9,12 @@
 import * as Obj from "./object";
 import { newBuiltinModule } from "./modules";
 import { NDArray, empty, toDtype, ascontig, copy as npcopy, admitWork } from "./numpy";
-import { glibcLog, glibcExp } from "./libm";
+import { glibcLog, glibcExp, glibcHypot } from "./libm";
 import { gemmBuffers, wasmFusedFMA, wasmKernels, wasmLU, wasmLuSolve, wasmQR, wasmQRQtb, wasmSymEig, wasmGenEig, wasmSVD } from "./kernels";
 import * as FD from "./fdlibm";
-import { useNd, ndCholesky, ndLu, ndMatlabSolve, ndMemoryMax, ndPath, ndRequestWarm, ndScratch, ndWarmState } from "./nd";
+import { useNd, ndCholesky, ndComplexLu, ndLu, ndMatlabSolve, ndMemoryMax, ndPath, ndRequestWarm, ndScratch, ndWarmState } from "./nd";
 import { pollInterrupt } from "./ops";
+import { PyComplex } from "./complex";
 
 const { T, raise, tuple } = Obj;
 const F64 = () => toDtype("float64");
@@ -2175,6 +2176,143 @@ function svd(A: Float64Array, m: number, n: number): [Float64Array, Float64Array
   return trans ? [Vo, So, Uo] : [Uo, So, Vo];
 }
 
+// Complex LU for runtimes where engine/nd is unavailable. The interleaved
+// storage and operation order match engine/nd's complex_lu.rs.
+function complexLu(a: Float64Array, b: Float64Array, n: number, r: number): number {
+  const abs1 = (p: number) => Math.abs(a[p]) + Math.abs(a[p + 1]);
+  const div = (x: number, y: number, p: number): [number, number] => {
+    const c = a[p], d = a[p + 1];
+    if (Math.abs(c) >= Math.abs(d)) {
+      const s = d / c, den = c + d * s;
+      return [(x + y * s) / den, (y - x * s) / den];
+    }
+    const s = c / d, den = d + c * s;
+    return [(x * s + y) / den, (y * s - x) / den];
+  };
+  const reciprocal = (p: number): [number, number] => {
+    const c = a[p], d = a[p + 1];
+    if (Math.abs(c) >= Math.abs(d)) {
+      const s = d / c, inv = 1 / (c + d * s);
+      return [inv, -s * inv];
+    }
+    const s = c / d, inv = 1 / (d + c * s);
+    return [s * inv, -inv];
+  };
+  const swap = (data: Float64Array, cols: number, k: number, p: number) => {
+    for (let j = 0; j < 2 * cols; j++) {
+      const x = 2 * k * cols + j, y = 2 * p * cols + j, tmp = data[x];
+      data[x] = data[y];
+      data[y] = tmp;
+    }
+  };
+  const subtract = (data: Float64Array, i: number, x: number, y: number, u: number, v: number) => {
+    data[i] -= x * u - y * v;
+    data[i + 1] -= x * v + y * u;
+  };
+  let sign = 1;
+  for (let k = 0; k < n; k++) {
+    pollInterrupt();
+    let p = k;
+    for (let i = k + 1; i < n; i++) if (abs1(2 * (i * n + k)) > abs1(2 * (p * n + k))) p = i;
+    if (abs1(2 * (p * n + k)) === 0) return 0;
+    if (p !== k) {
+      swap(a, n, k, p);
+      swap(b, r, k, p);
+      sign = -sign;
+    }
+    const pivot = 2 * (k * n + k), [u, v] = reciprocal(pivot);
+    for (let i = k + 1; i < n; i++) {
+      const row = 2 * (i * n + k), x = a[row], y = a[row + 1];
+      const [f, g] = abs1(pivot) >= 2 ** -1022 ? [x * u - y * v, x * v + y * u] : div(x, y, pivot);
+      a[row] = f;
+      a[row + 1] = g;
+      for (let j = k + 1; j < n; j++) {
+        const col = 2 * (k * n + j);
+        subtract(a, 2 * (i * n + j), f, g, a[col], a[col + 1]);
+      }
+    }
+  }
+  if (r === 0) return sign;
+  const update = (i: number, k: number) => {
+    const col = 2 * (i * n + k);
+    for (let j = 0; j < r; j++) {
+      const row = 2 * (k * r + j);
+      subtract(b, 2 * (i * r + j), a[col], a[col + 1], b[row], b[row + 1]);
+    }
+  };
+  for (let k = 0; k < n; k++) {
+    pollInterrupt();
+    for (let i = k + 1; i < n; i++) update(i, k);
+  }
+  for (let k = n - 1; k >= 0; k--) {
+    pollInterrupt();
+    const [u, v] = reciprocal(2 * (k * n + k));
+    for (let j = 0; j < r; j++) {
+      const row = 2 * (k * r + j), x = b[row], y = b[row + 1];
+      b[row] = x * u - y * v;
+      b[row + 1] = x * v + y * u;
+    }
+    for (let i = 0; i < k; i++) update(i, k);
+  }
+  return sign;
+}
+
+// A scaled product of U's diagonal keeps the determinant's relative error
+// from growing when a rounded log magnitude is exponentiated.
+function complexDet(a: Float64Array, n: number, parity: number): PyComplex {
+  let re = parity, im = 0, exp = 0;
+  for (let i = 0; i < n; i++) {
+    const p = 2 * i * (n + 1), x = a[p], y = a[p + 1];
+    const e = ilogb(Math.max(Math.abs(x), Math.abs(y)));
+    const f = 2 ** e, u = x / f, v = y / f;
+    [re, im] = [re * u - im * v, re * v + im * u];
+    const e1 = ilogb(Math.max(Math.abs(re), Math.abs(im)));
+    re /= 2 ** e1;
+    im /= 2 ** e1;
+    exp += e + e1;
+  }
+  // The caller handles overflowing and underflowing magnitudes. Split the
+  // final power so a representable subnormal rounds only on the last step.
+  const first = Math.trunc(exp / 2), scale = 2 ** (exp - first);
+  return new PyComplex(re * 2 ** first * scale, im * 2 ** first * scale);
+}
+
+function complexLUResult(a: NDArray, b: NDArray | null, op: "solve" | "inv" | "det" | "slogdet") {
+  if (a.ndim !== 2) linalgError(`${a.ndim}-dimensional array given. Array must be two-dimensional`);
+  const n = a.shape[0];
+  if (a.shape[1] !== n) linalgError("Last 2 dimensions of the array must be square");
+  if (b && ((b.ndim !== 1 && b.ndim !== 2) || b.shape[0] !== n)) {
+    raise(T.ValueError, "solve: incompatible right-hand side shape");
+  }
+  const r = b ? (b.ndim === 1 ? 1 : b.shape[1]) : op === "inv" ? n : 0;
+  // Complex copies of A and B and their copies in the nd arena.
+  work(4 * (a.size + n * r), op);
+  const dt = toDtype("complex128");
+  const A = npcopy(a, dt).data as Float64Array;
+  const X = b ? npcopy(b, dt) : empty([n, r], dt);
+  const B = X.data as Float64Array;
+  if (op === "inv") for (let i = 0; i < n; i++) B[2 * (i * n + i)] = 1;
+  pollInterrupt();
+  const parity = n ? ndComplexLu(A, B, n, r) ?? complexLu(A, B, n, r) : 1;
+  if (op === "solve" || op === "inv") {
+    if (parity === 0) linalgError("Singular matrix");
+    return X;
+  }
+  let re = parity, im = 0, log = parity === 0 ? -Infinity : 0;
+  if (parity !== 0) for (let i = 0; i < n; i++) {
+    const p = 2 * i * (n + 1), x = A[p], y = A[p + 1];
+    const mag = glibcHypot(x, y);
+    const u = x / mag, v = y / mag;
+    [re, im] = [re * u - im * v, re * v + im * u];
+    log += glibcLog(mag);
+  }
+  if (op === "slogdet") return tuple([new PyComplex(re, im), log]);
+  const mag = glibcExp(log);
+  // The scalar case follows NumPy's phase-times-exponential computation.
+  if (n > 1 && mag > 0 && Number.isFinite(mag)) return complexDet(A, n, parity);
+  return new PyComplex(re * mag, im * mag);
+}
+
 // ------------------------------------------------------------------ the module
 
 newBuiltinModule("_nplinalg", (m) => {
@@ -2184,6 +2322,10 @@ newBuiltinModule("_nplinalg", (m) => {
   fn("set_error", (cls: any) => ((globalThis as any).__npLinAlgError = cls, null));
   fn("wasm", () => wasmKernels());
   fn("wasm_fma", () => wasmFusedFMA());
+  fn("complex_solve", (a: NDArray, b: NDArray) => complexLUResult(a, b, "solve"));
+  fn("complex_inv", (a: NDArray) => complexLUResult(a, null, "inv"));
+  fn("complex_det", (a: NDArray) => complexLUResult(a, null, "det"));
+  fn("complex_slogdet", (a: NDArray) => complexLUResult(a, null, "slogdet"));
   fn("det", (a: NDArray) => {
     // (mat's two copies, LU's working copy and WebAssembly's; on engine/nd, A as contiguous float64, A and the
     // work in the module's memory, and its scratch)

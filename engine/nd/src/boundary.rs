@@ -90,6 +90,19 @@ pub fn desc_region_of(desc: u64, words: usize, l: &Facts) -> Option<(u64, u64)> 
     region(desc, (words * 4) as u64, l)
 }
 
+/// One in-place complex LU arena, containing row-major A (n x n) then B (n x r).
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn check_complex_lu(start: u32, n: u32, r: u32, l: &Facts) -> Option<(usize, usize)> {
+    let (start, n, r) = (u64::from(start), u64::from(n), u64::from(r));
+    if start % 8 != 0 || start <= l.frame {
+        return None;
+    }
+    let a = n.checked_mul(n)?;
+    let b = n.checked_mul(r)?;
+    region(start, a.checked_add(b)?.checked_mul(16)?, l)?;
+    Some((usize::try_from(a).ok()?, usize::try_from(b).ok()?))
+}
+
 /// Every boundary rule (above), from the descriptor's address and words.
 pub fn check(desc: u64, d: &[u32; DESC_WORDS], l: &Facts) -> Option<Job> {
     layout(desc, d, l).map(|(j, _)| j)

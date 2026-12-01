@@ -4,6 +4,8 @@ Stacks of matrices (..., M, N) are handled one matrix at a time.
 """
 
 import math as _math
+import operator as _operator
+from _numpy import _admit_work
 import numpy as _np
 import _nplinalg as _L
 
@@ -96,6 +98,42 @@ def _stacked(f, a, *rest, empty=None):
     return _np.array(res).reshape(lead + _np.asarray(res[0]).shape)
 
 
+def _complex_outputs(f, lead, spec, name, *, evaluate_empty=False):
+    """Fill each result in-place with its final dtype, including empty batches."""
+    multiple = isinstance(spec, list)
+    specs = spec if multiple else [spec]
+    _admit_work(sum(_count(lead + sh) * _np.dtype(dt).itemsize for sh, dt in specs), name)
+    out = [_np.empty(lead + sh, dtype=dt) for sh, dt in specs]
+    if not evaluate_empty and all(x.size == 0 for x in out):
+        return tuple(out) if multiple else out[0]
+    for flat in range(_count(lead)):
+        index = []
+        for dim in reversed(lead):
+            flat, j = divmod(flat, dim)
+            index.append(j)
+        i = tuple(reversed(index))
+        r = f(i)
+        if multiple:
+            for dest, value in zip(out, r):
+                dest[i] = value
+        else:
+            out[0][i] = r
+    return tuple(out) if multiple else out[0]
+
+
+def _complex_stack(f, a, shape, name):
+    if a.ndim < 2:
+        raise LinAlgError("%d-dimensional array given. Array must be at least two-dimensional" % a.ndim)
+    if a.ndim == 2:
+        return f(a)
+    return _complex_outputs(lambda i: f(a[i]), a.shape[:-2], shape(*a.shape[-2:]), name)
+
+
+def _complex_types(*a):
+    single = all(m.dtype in (_np.float32, _np.complex64) for m in a)
+    return (_np.complex64, _np.float32) if single else (_np.complex128, _np.float64)
+
+
 def _square(a):
     # (an array of fewer than 2 dimensions first, with NumPy's error, before its shape[-2] is read)
     if a.ndim < 2:
@@ -105,6 +143,11 @@ def _square(a):
 
 
 def det(a):
+    a = _np.asarray(a)
+    if a.dtype.kind == "c":
+        _square(a)
+        ct, _ = _complex_types(a)
+        return _complex_stack(lambda m: ct(_L.complex_det(m)), a, lambda m, n: ((), ct), "det")
     return _single_out(_det(a), a)
 
 
@@ -117,6 +160,16 @@ def _det(a):
 
 
 def slogdet(a):
+    a = _np.asarray(a)
+    if a.dtype.kind == "c":
+        _square(a)
+        ct, rt = _complex_types(a)
+
+        def slogdet1(m):
+            sign, logabsdet = _L.complex_slogdet(m)
+            return ct(sign), rt(logabsdet)
+
+        return _SlogdetResult(*_complex_stack(slogdet1, a, lambda m, n: [((), ct), ((), rt)], "slogdet"))
     return _single_out(_slogdet(a), a)
 
 
@@ -150,6 +203,9 @@ class _SlogdetResult(tuple):
 def solve(a, b):
     """NumPy 2: b of shape (M,) is one vector for every matrix of the stack;
     otherwise b is (..., M, K), its stack dimensions broadcast with a's."""
+    a, b = _np.asarray(a), _np.asarray(b)
+    if a.dtype.kind == "c" or b.dtype.kind == "c":
+        return _complex_solve(a, b)
     return _single_out(_solve(a, b), a, b)
 
 
@@ -181,6 +237,42 @@ def _solve(a, b):
     return _np.array([_L.solve(A[i], b if B is None else B[i]) for i in range(A.shape[0])]).reshape(lead + tail)
 
 
+def _complex_solve(a, b):
+    _square(a)
+    if b.ndim == 0:
+        raise ValueError("solve: Input operand 1 does not have enough dimensions (has 0, gufunc core with signature "
+                         "(m,m),(m,n)->(m,n) requires 2)")
+    for x in (a, b):
+        if x.dtype.kind not in "buifc":
+            raise TypeError("array type %s is unsupported in linalg" % x.dtype.name)
+    n = a.shape[-1]
+    vector = b.ndim == 1
+    bcore = 1 if vector else 2
+    if b.shape[-bcore] != n:
+        name, sig = ("solve1", "(m,m),(m)->(m)") if vector else ("solve", "(m,m),(m,n)->(m,n)")
+        raise ValueError("%s: Input operand 1 has a mismatch in its core dimension 0, with gufunc signature "
+                         "%s (size %d is different from %d)" % (name, sig, b.shape[-bcore], n))
+    ct, _ = _complex_types(a, b)
+    if a.ndim == 2 and b.ndim <= 2:
+        return _L.complex_solve(a, b).astype(ct, copy=False)
+    tail = b.shape[-bcore:]
+    try:
+        lead = _np.broadcast_shapes(a.shape[:-2], b.shape[:-bcore])
+    except ValueError:
+        def remap(x, core):
+            src = ",".join(str(d) for d in x.shape)
+            dst = ",".join([str(d) for d in x.shape[:-core]] + ["newaxis"] * core)
+            return "(%s)->(%s)" % (src, dst)
+
+        raise ValueError("operands could not be broadcast together with remapped shapes [original->remapped]: "
+                         "%s %s  and requested shape (%s)" %
+                         (remap(a, 2), remap(b, bcore), ",".join(str(d) for d in tail))) from None
+    A = _np.broadcast_to(a, lead + a.shape[-2:])
+    B = b if vector else _np.broadcast_to(b, lead + tail)
+    return _complex_outputs(lambda i: _L.complex_solve(A[i], b if vector else B[i]), lead, (tail, ct), "solve",
+                            evaluate_empty=n != 0 and not vector and b.shape[-1] == 0)
+
+
 def _count(shape):
     n = 1
     for d in shape:
@@ -189,6 +281,11 @@ def _count(shape):
 
 
 def inv(a):
+    a = _np.asarray(a)
+    if a.dtype.kind == "c":
+        _square(a)
+        ct, _ = _complex_types(a)
+        return _complex_stack(lambda m: _L.complex_inv(m).astype(ct, copy=False), a, lambda m, n: ((m, n), ct), "inv")
     return _single_out(_inv(a), a)
 
 
@@ -201,6 +298,10 @@ def _inv(a):
 def matrix_power(a, n):
     a = _np.asarray(a)
     _square(a)
+    try:
+        n = _operator.index(n)
+    except TypeError:
+        raise TypeError("exponent must be an integer") from None
     if n == 0:
         return _np.broadcast_to(_np.eye(a.shape[-1], dtype=a.dtype), a.shape).copy()
     if n < 0:
@@ -218,6 +319,11 @@ def matrix_power(a, n):
 
 
 def cholesky(a, *, upper=False):
+    a = _np.asarray(a)
+    if a.dtype.kind == "c":
+        from numpy._linalg_complex import cholesky as _complex_cholesky
+        _square(a)
+        return _complex_cholesky(a, upper)
     return _single_out(_cholesky(a, upper=upper), a)
 
 
@@ -302,6 +408,11 @@ def _eigvals(a, balance=True):
 def eig(a):
     """Eigenvalues and right eigenvectors, complex (as NumPy 2.5 returns
     them, also when they are real)."""
+    a = _np.asarray(a)
+    if a.dtype.kind == "c":
+        from numpy._linalg_complex import eig as _complex_eig
+        _square(a)
+        return EigResult(*_complex_eig(a))
     # (complex64 for float32, as NumPy's)
     t = _np.complex64 if _np.asarray(a).dtype == _np.float32 else _np.complex128
     w, v = _eig(a)
@@ -318,6 +429,14 @@ def eigvals(a):
 
 
 def eigh(a, UPLO="L"):
+    a = _np.asarray(a)
+    if a.dtype.kind == "c":
+        from numpy._linalg_complex import eigh as _complex_eigh
+        UPLO = UPLO.upper()
+        if UPLO not in ("L", "U"):
+            raise ValueError("UPLO argument must be 'L' or 'U'")
+        _square(a)
+        return EighResult(*_complex_eigh(a, UPLO == "U"))
     return _single_out(_eigh(a, UPLO), a)
 
 
@@ -341,6 +460,11 @@ def _svd1(m, full, uv):
 
 
 def svd(a, full_matrices=True, compute_uv=True, hermitian=False):
+    a = _np.asarray(a)
+    if a.dtype.kind == "c":
+        from numpy._linalg_complex import svd as _complex_svd
+        r = _complex_svd(a, full_matrices, compute_uv, hermitian)
+        return SVDResult(*r) if compute_uv else r
     return _single_out(_svd(a, full_matrices, compute_uv, hermitian), a)
 
 
@@ -371,6 +495,11 @@ def qr(a, mode="reduced"):
             mode = "economic"
         else:
             raise ValueError(f"Unrecognized mode '{mode}'")
+    a = _np.asarray(a)
+    if a.dtype.kind == "c":
+        from numpy._linalg_complex import qr as _complex_qr
+        r = _complex_qr(a, mode)
+        return QRResult(*r) if mode in ("reduced", "complete") else r
     if mode in ("r", "raw", "economic"):
         return _qr_raw(a, mode)
     return _single_out(_qr(a, mode), a)
