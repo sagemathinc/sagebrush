@@ -133,14 +133,14 @@ def confusion_matrix(y_true, y_pred, *, labels=None, sample_weight=None, normali
         if n_labels == 0:
             raise ValueError("'labels' should contain at least one label.")
         elif y_true.size == 0:
-            _sk_limits.budget(_sk_limits.MATRIX_CELLS, n_labels * n_labels,
+            _sk_limits.budget(_sk_limits.MATRIX_CELLS, (n_labels, n_labels),
                               "confusion_matrix's %d x %d matrix" % (n_labels, n_labels))
             return np.zeros((n_labels, n_labels), dtype=int)
         elif not np.any(np.isin(y_true, labels)):  # (no label in common: np.intersect1d is empty)
             raise ValueError("At least one label specified must be in y_true")
 
     n_labels = labels.size
-    _sk_limits.budget(_sk_limits.MATRIX_CELLS, n_labels * n_labels,
+    _sk_limits.budget(_sk_limits.MATRIX_CELLS, (n_labels, n_labels),
                       "confusion_matrix's %d x %d matrix" % (n_labels, n_labels))
     need_index_conversion = not (
         labels.dtype.kind in {"i", "u", "b"}

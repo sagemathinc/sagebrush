@@ -107,7 +107,7 @@ class DummyClassifier(MultiOutputMixin, ClassifierMixin, BaseEstimator):
         width = self.n_outputs_
         if self._strategy == "constant":
             width = max(width, int(np.size(self.constant)))
-        _sk_limits.budget(_sk_limits.MATRIX_CELLS, n_samples * width,
+        _sk_limits.budget(_sk_limits.MATRIX_CELLS, (n_samples, width),
                           "DummyClassifier.predict's %d x %d predictions" % (n_samples, width))
 
         if self._strategy in ("most_frequent", "prior"):
@@ -141,7 +141,7 @@ class DummyClassifier(MultiOutputMixin, ClassifierMixin, BaseEstimator):
             class_prior_ = [class_prior_]
             constant = [constant]
         n_columns = sum(int(n) for n in n_classes_)
-        _sk_limits.budget(_sk_limits.MATRIX_CELLS, n_samples * n_columns,
+        _sk_limits.budget(_sk_limits.MATRIX_CELLS, (n_samples, n_columns),
                           "DummyClassifier.predict_proba's %d samples x %d classes" % (n_samples, n_columns))
 
         P = []
@@ -267,7 +267,7 @@ class DummyRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
         """Perform regression on test vectors X."""
         check_is_fitted(self)
         n_samples = _num_samples(X)
-        _sk_limits.budget(_sk_limits.MATRIX_CELLS, n_samples * self.n_outputs_,
+        _sk_limits.budget(_sk_limits.MATRIX_CELLS, (n_samples, self.n_outputs_),
                           "DummyRegressor.predict's %d x %d predictions" % (n_samples, self.n_outputs_))
 
         y = np.full((n_samples, self.n_outputs_), self.constant_, dtype=np.array(self.constant_).dtype)

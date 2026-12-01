@@ -40,3 +40,49 @@ case("resample-50", lambda: len(resample(list(range(10)), n_samples=50, random_s
 case("resample-51", lambda: resample(list(range(10)), n_samples=51, random_state=0))
 case("resample-input-sized", lambda: len(resample(list(range(200)), random_state=0)))
 case("shuffle-input-sized", lambda: len(shuffle(list(range(200)), random_state=0)))
+# a count's factors are multiplied as Python ints: a NumPy integer n_samples (a
+# virtual X's shape[0]) can't wrap n_samples x width around to a small or
+# negative count, so the allocator is never reached
+
+
+class Virtual:
+    def __init__(self, n):
+        self.shape = (n, 1)
+
+
+def refused_before(names, fn):
+    """fn's exception and the NumPy allocators among `names` it reached (each replaced by one that refuses)."""
+    hits = []
+    saved = {n: getattr(np, n) for n in names}
+
+    def stub(n):
+        def f(*args, **kwargs):
+            hits.append(n)
+            raise RuntimeError("np.%s reached" % n)
+        return f
+
+    for n in names:
+        setattr(np, n, stub(n))
+    try:
+        fn()
+        return ("no exception", hits)
+    except Exception as e:
+        return (type(e).__name__, str(e), hits)
+    finally:
+        for n, f in saved.items():
+            setattr(np, n, f)
+
+
+big = Virtual(np.int64(1 << 62))
+allocators = ["tile", "full", "zeros", "ones", "vstack"]
+case("dummy-constant-list-int64-rows", lambda: refused_before(allocators, lambda: cc.predict(big)))
+clf2 = DummyClassifier(strategy="uniform", random_state=0).fit(np.zeros((2, 1)), [0, 1])
+case("dummy-proba-int64-rows", lambda: refused_before(allocators, lambda: clf2.predict_proba(big)))
+mf2 = DummyClassifier(strategy="most_frequent").fit(np.zeros((2, 1)), [[0, 1], [1, 0]])
+case("dummy-most-frequent-int64-rows", lambda: refused_before(allocators, lambda: mf2.predict(big)))
+case("dummy-reg-int64-rows", lambda: refused_before(allocators, lambda: reg.predict(big)))
+# (confusion_matrix's n_labels and StratifiedKFold's n_classes are Python ints, and n_splits is at most a class's
+# size: neither product can wrap there; the shared check, with two NumPy integer factors)
+from sklearn import _sk_limits
+case("budget-int64-factors", lambda: _sk_limits.budget(
+    _sk_limits.MATRIX_CELLS, (np.int64(1 << 62), np.int64(4)), "two NumPy integer factors"))

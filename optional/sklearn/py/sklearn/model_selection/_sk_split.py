@@ -185,7 +185,7 @@ class StratifiedKFold(_BaseKFold):
                 UserWarning,
             )
 
-        _sk_limits.budget(_sk_limits.MATRIX_CELLS, self.n_splits * n_classes,
+        _sk_limits.budget(_sk_limits.MATRIX_CELLS, (self.n_splits, n_classes),
                           "StratifiedKFold's %d splits x %d classes allocation" % (self.n_splits, n_classes))
         y_order = np.sort(y_encoded)
         allocation = np.asarray(

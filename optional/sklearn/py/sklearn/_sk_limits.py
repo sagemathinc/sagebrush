@@ -9,16 +9,24 @@ MATRIX_CELLS = "sklearn.matrix_cells"
 RESAMPLE_SAMPLES = "sklearn.resample_samples"
 
 
-def budget(key, count, what):
-    """Refuse (MemoryError) `count` elements of `what` if they are over Sagebrush's limit `key`."""
+def budget(key, factors, what):
+    """Refuse (MemoryError) the product of `factors` (a count, or a tuple of counts) elements of `what` if it is over
+    Sagebrush's limit `key`. Each factor is made a Python int (operator.index) before they are multiplied, so a NumPy
+    integer factor (an X.shape[0], say) can't wrap the product around to a small or negative count."""
+    import operator
+
     import sagebrush
 
+    if not isinstance(factors, tuple):
+        factors = (factors,)
+    count = 1
+    for f in factors:
+        count *= operator.index(f)
     try:
         lim = sagebrush.limit(key)
     except ValueError:
         # (an engine older than the key: no context can have set it there, so it is unlimited)
         return
-    count = int(count)
     if count > lim:
         raise MemoryError(
             "%s needs %d elements, over Sagebrush's limit %r (%d): set a larger one, or use fewer"
