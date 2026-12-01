@@ -76,9 +76,13 @@ def _is_na(e):
 
 def which(sess, call, args):
     # (arr.ind and useNames change nothing for a vector: names are kept, R 4.5.3)
-    for name in ("arr.ind", "useNames"):
-        _flag(_arg(args, name), name, call)
+    arr_ind = _flag(_arg(args, "arr.ind"), "arr.ind", call)
+    un = _arg(args, "useNames")
+    use_names = True if un is None else _flag(un, "useNames", call)
     x = _arg(args, "x")
+    dim = x.attrs.get("dim") if isinstance(x, RVector) and x.attrs else None
+    if arr_ind and dim is not None and x.type == "logical":
+        return _which_arr(x, dim, use_names)
     if x is NULL or not isinstance(x, RVector) or x.type != "logical":
         if x is not NULL and not isinstance(x, RVector):
             raise NotSupported("which() of this kind of value")
@@ -89,6 +93,30 @@ def which(sess, call, args):
     with mem.reserve(count, "integer", *([(count, "character")] if nm is not None else [])):
         return _with("integer", [k + 1 for k, e in enumerate(x.data) if e],
                      [nm.data[k] for k, e in enumerate(x.data) if e] if nm is not None else None)
+
+
+def _which_arr(x, dim, use_names):
+    """which(m, arr.ind = TRUE) for a matrix (R 4.5.3): a two-column integer matrix of the TRUE elements' rows and
+    columns, in x's order, its columns named row and col and its rows by the matrix's row names; no names with
+    useNames = FALSE."""
+    from .values import RList
+    if len(dim.data) != 2:
+        raise NotSupported("which(arr.ind = TRUE) of an array with %d dimensions" % len(dim.data))
+    nr = dim.data[0]
+    count = sum(1 for e in x.data if e)
+    dn = x.attrs.get("dimnames")
+    rn = dn.data[0] if dn is not None and dn.data[0] is not NULL else None
+    # (the result, the hits' positions, and the two columns built before they are joined)
+    with mem.reserve(2 * count, "integer", (count, "integer"), (2 * count, "integer"),
+                     *([(count + 2, "character")] if use_names else [])):
+        hits = [k for k, e in enumerate(x.data) if e]
+        out = RVector("integer", [k % nr + 1 for k in hits] + [k // nr + 1 for k in hits],
+                      {"dim": RVector("integer", [count, 2])})
+        if use_names:
+            # (no rows, no row names: which(matrix(FALSE, dimnames = list("a", NULL)), arr.ind = TRUE), R 4.5.3)
+            rows = RVector("character", [rn.data[k % nr] for k in hits]) if rn is not None and count else NULL
+            out.attrs["dimnames"] = RList([rows, RVector("character", ["row", "col"])])
+        return out
 
 
 def _which_extreme(args, which_, call):
@@ -391,8 +419,25 @@ def _incomparable_keys(inc, t):
     raise NotSupported("incomparables of a higher type than x (%s for %s)" % (inc.type, t))
 
 
+def _labels(v):
+    """match's view of an operand: a factor is its labels (match(factor("a"), 1L) is NA, R 4.5.3)."""
+    from .factors import is_factor, labels_of
+    return RVector("character", labels_of(v)) if is_factor(v) else v
+
+
+def _label_extra(*vs):
+    """The reservation for factor operands' labels (each a character vector as long as the factor)."""
+    from .factors import is_factor
+    return [(len(v.data), "character") for v in vs if is_factor(v)]
+
+
 def match(sess, call, args):
     x, table = _vec(_arg(args, "x"), "match"), _vec(_arg(args, "table", NULL), "match")
+    with mem.reserve(0, "character", *_label_extra(x, table)):
+        return _match(sess, call, args, _labels(x), _labels(table))
+
+
+def _match(sess, call, args, x, table):
     nomatch = _arg(args, "nomatch")
     nm = None
     if nomatch is not None:
@@ -415,6 +460,11 @@ def match(sess, call, args):
 
 def in_(sess, call, args):
     x, table = _vec(args[0][1], "%in%"), _vec(args[1][1], "%in%")
+    with mem.reserve(0, "character", *_label_extra(x, table)):
+        return _in(_labels(x), _labels(table))
+
+
+def _in(x, table):
     with _match_reserve(x, table, "logical"):
         return RVector("logical", [p is not None for p in _match_positions(x, table)])
 
@@ -457,9 +507,12 @@ def unique(sess, call, args):
         return NULL
     x = _vec(x, "unique")
     # (the result, the keys seen, the flags and the incomparables' keys)
-    with mem.reserve(len(x.data), x.type, (len(x.data), x.type), (len(x.data), "logical"), (_inc_len(args), x.type)):
+    from .seqrep import _factor_extra, _keep_factor
+    with mem.reserve(len(x.data), x.type, (len(x.data), x.type), (len(x.data), "logical"), (_inc_len(args), x.type),
+                     *_factor_extra(x)):
         _, dup = _dup_flags(sess, call, args, "unique")
-        return RVector(x.type, [e for e, d in zip(x.data, dup) if not d])
+        # (a factor stays one, with its levels: unique(factor(c("a", "b", "a"))) is a b with levels a b, R 4.5.3)
+        return _keep_factor(RVector(x.type, [e for e, d in zip(x.data, dup) if not d]), x, None, ("levels", "class"))
 
 
 # ---------------------------------------------------------------- any and all
@@ -516,6 +569,33 @@ def _sort_key(t):
     return lambda e: e
 
 
+def _shell_gaps(n):
+    """Sedgewick's (1986) increments below n, largest first: 1, 8, 23, 77, 281, ... (4^k + 3 * 2^(k - 1) + 1)."""
+    gaps, k = [1], 1
+    while 4 ** k + 3 * 2 ** (k - 1) + 1 < n:
+        gaps.append(4 ** k + 3 * 2 ** (k - 1) + 1)
+        k += 1
+    return gaps[::-1]
+
+
+def _shell_order(x, decreasing):
+    """sort()'s order for complex numbers, by R's documented Shellsort (Sedgewick's increments): not stable, so
+    equal values that differ in a zero's sign end where R puts them (R 4.5.3: sort(c(1i, rep(0i, 7),
+    complex(real = -0))) starts with -0)."""
+    good = [k for k, e in enumerate(x.data) if not _is_na(e)]
+    bad = [k for k, e in enumerate(x.data) if _is_na(e)]
+    key = lambda k: (x.data[k].real, x.data[k].imag)
+    n = len(good)
+    for h in _shell_gaps(n):
+        for i in range(h, n):
+            v, j = good[i], i
+            while j >= h and ((key(good[j - h]) < key(v)) if decreasing else (key(good[j - h]) > key(v))):
+                good[j] = good[j - h]
+                j -= h
+            good[j] = v
+    return good, bad
+
+
 def _order_of(x, decreasing):
     """Positions of x's non-NA elements in order (stable, decreasing too), then its NA positions."""
     key = _sort_key(x.type)
@@ -536,22 +616,28 @@ def sort(sess, call, args):
     x = _vec(x, "sort")
     decreasing = _flag(_arg(args, "decreasing"), "decreasing", call)
     na_last = _arg(args, "na.last")
-    keep_na = False
+    keep_na = na_first = False
     if na_last is not None:
         if not (isinstance(na_last, RVector) and na_last.type == "logical" and len(na_last.data) == 1):
             raise NotSupported("sort(na.last =) of this kind")
-        if na_last.data[0] is False:
-            raise NotSupported("sort(na.last = FALSE)")
-        keep_na = na_last.data[0] is True
+        keep_na = na_last.data[0] is not None
+        na_first = na_last.data[0] is False
+    from .seqrep import _factor_extra, _keep_factor
     nm = _names(x)
     n = len(x.data)
-    # (the whole peak: the result and its names, the positions, and the sort keys)
-    with mem.reserve(n, x.type, (n, "integer"), (n, x.type), *([(n, "character")] if nm is not None else [])):
-        good, bad = _order_of(x, decreasing)
+    # (the whole peak: the result and its names, the positions, the sort keys, and a factor's levels and class)
+    with mem.reserve(n, x.type, (n, "integer"), (n, x.type), *([(n, "character")] if nm is not None else []),
+                     *_factor_extra(x)):
+        # (complex numbers without names by R's Shellsort; with names R sorts by order(), which is stable)
+        good, bad = _shell_order(x, decreasing) if x.type == "complex" and nm is None else _order_of(x, decreasing)
         if not keep_na:
             bad = []
-        return _with(x.type, [x.data[k] for k in itertools.chain(good, bad)],
-                     [nm.data[k] for k in itertools.chain(good, bad)] if nm is not None else None)
+        # (na.last = FALSE puts the NAs first: sort(factor(c(NA, "a")), na.last = FALSE) is <NA> a, R 4.5.3)
+        seq_ = (bad, good) if na_first else (good, bad)
+        out = _with(x.type, [x.data[k] for k in itertools.chain(*seq_)],
+                    [nm.data[k] for k in itertools.chain(*seq_)] if nm is not None else None)
+        # (a factor sorts by its codes and stays a factor: sort(factor("a")) is a with level a, R 4.5.3)
+        return _keep_factor(out, x, out.attrs["names"] if out.attrs else None, ("levels", "class"))
 
 
 def _order_method(v, call):
@@ -597,7 +683,8 @@ def order(sess, call, args):
         if name not in (None, "decreasing", "na.last", "method"):
             raise NotSupported("order() with %s =" % name)
     if not keys:
-        return RVector("integer", [])
+        # (no keys: NULL, R 4.5.3)
+        return NULL
     for k, v in enumerate(keys):
         if v is NULL:
             raise RError("argument %d is not a vector" % (k + 1), call)
