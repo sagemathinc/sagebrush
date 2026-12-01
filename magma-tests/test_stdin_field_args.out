@@ -166,3 +166,21 @@ Argument types given: RngOrd[RngInt], RngUPolElt[FldFin]
 Runtime error in 'Decomposition': Bad argument types
 Argument types given: RngUPolElt[RngInt]
 
+
+>> ClassGroup(true : Proof := "GRH");
+             ^
+Runtime error in 'ClassGroup': Bad argument types
+Argument types given: BoolElt
+
+
+>> ClassGroup("five" : Bound := 100);
+             ^
+Runtime error in 'ClassGroup': Bad argument types
+Argument types given: MonStgElt
+
+
+>> C<c> := CyclotomicField(5); OC := MaximalOrder(C); Decomposition(OC, t);
+                                                                   ^
+Runtime error in 'Decomposition': Bad argument types
+Argument types given: RngCyc[RngInt], RngUPolElt[FldFin]
+

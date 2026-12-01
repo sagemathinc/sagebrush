@@ -31,3 +31,6 @@ ClassGroup(t^2 + 2 : Bound := 100);
 ClassGroup(5 : Proof := 3);
 K<a> := NumberField(x^2 + 5); O := MaximalOrder(K); Decomposition(O, t);
 Decomposition(x^4 + 2*x^2 + 1);
+ClassGroup(true : Proof := "GRH");
+ClassGroup("five" : Bound := 100);
+C<c> := CyclotomicField(5); OC := MaximalOrder(C); Decomposition(OC, t);
