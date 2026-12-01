@@ -551,11 +551,6 @@
    "reason": "strings holding invalid UTF-8 (unpaired surrogates) and several warnings in one statement (A1.4)",
    "sha256": "3ab3d5dbb32be7dd4c4367694e3966b10ba569aebbdd66fcbf484e39c4b406b5"
   },
-  "rill-tests/stats/test_2.R#var-two-refused": {
-   "class": "not-implemented",
-   "reason": "var() and cov() of two variables, which come with cor (A3)",
-   "sha256": "83929c86ca1b3e6986cd95e75c066162fd82db7f57ca7bfa8db49183deb71abb"
-  },
   "rill-tests/str/test_1.R#str-10": {
    "class": "not-implemented",
    "reason": "strsplit isn't implemented yet (A3: strings, the next strings PR)",
