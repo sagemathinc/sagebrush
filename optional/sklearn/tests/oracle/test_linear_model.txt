@@ -1,0 +1,72 @@
+python 3.14.4 x86_64 glibc
+package numpy 2.5.5
+package pandas 3.1.1
+package scikit-learn 1.9.1
+package scipy 1.18.1
+package joblib 1.6.0
+package threadpoolctl 3.8.0
+--
+== lr-weighted-multioutput
+({'coef_': ('float64', (2, 2), ['0x1.ffffffffffffep-1', '0x1.0000000000001p+1', '0x1.8000000000001p+1', '-0x1.ffffffffffffcp-1']), 'intercept_': ('ndarray', ('float64', (2,), ['0x0.0p+0', '-0x1.0000000000004p+0'])), 'predict': ('float64', (4, 2), ['0x1.ffffffffffffep-1', '0x1.ffffffffffffep+0', '0x1.0000000000001p+1', '-0x1.0000000000001p+1', '0x1.8000000000000p+1', '0x1.0000000000000p+0', '0x1.0000000000000p+2', '0x1.0000000000001p+2']), 'rank_': 'np.int64(2)', 'singular_': ('float64', (2,), ['0x1.0000000000000p+0', '0x1.6a09e667f3bccp-1'])}, [])
+== lr-rank-cutoff
+({'coef_': ('float64', (2,), ['0x1.0000000000000p+0', '0x0.0p+0']), 'intercept_': ('float', ('float64', (), ['0x0.0p+0'])), 'predict': ('float64', (2,), ['0x1.0000000000000p+0', '0x0.0p+0']), 'rank_': 'np.int64(1)', 'singular_': ('float64', (2,), ['0x1.0000000000000p+0', '0x1.a36e2eb1c432dp-14'])}, [])
+== lr-int-input
+({'coef_': ('float64', (2,), ['0x1.ffffffffffffep-1', '0x1.0000000000001p+1']), 'intercept_': ('float64', ('float64', (), ['0x0.0p+0'])), 'predict': ('float64', (4,), ['0x1.ffffffffffffep-1', '0x1.0000000000001p+1', '0x1.8000000000000p+1', '0x1.0000000000000p+2']), 'rank_': 'np.int64(2)', 'singular_': ('float64', (2,), ['0x1.6a09e667f3bcdp+0', '0x1.bb67ae8584caap-1'])}, [])
+== lr-negative-weight
+!! ValueError: Negative values in data passed to `sample_weight`.
+== lr-before-fit
+!! NotFittedError: This LinearRegression instance is not fitted yet. Call 'fit' with appropriate arguments before using this estimator.
+== lr-bad-tol
+!! InvalidParameterError: The 'tol' parameter of LinearRegression must be a float in the range [0.0, inf). Got -1.0 instead.
+== lr-copy-false
+(('float64', (4, 2), ['0x0.0p+0', '-0x1.8000000000000p-1', '-0x1.0000000000000p+0', '0x1.0000000000000p-2', '0x0.0p+0', '0x1.0000000000000p-2', '0x1.0000000000000p+0', '0x1.0000000000000p-2']), True)
+== lr-copy-false-weighted
+(('float64', (4, 2), ['-0x1.0000000000000p-2', '-0x1.8000000000000p-1', '-0x0.0p+0', '0x0.0p+0', '-0x1.6a09e667f3bcdp-2', '0x1.6a09e667f3bcdp-2', '0x1.8000000000000p-1', '0x1.0000000000000p-2']), True)
+== lr-copy-true-weighted
+(('float64', (4, 2), ['0x1.0000000000000p+0', '0x0.0p+0', '0x0.0p+0', '0x1.0000000000000p+0', '0x1.0000000000000p+0', '0x1.0000000000000p+0', '0x1.0000000000000p+1', '0x1.0000000000000p+0']), True)
+== ~lr-no-intercept
+({'coef_': ('float64', (2,), True), 'intercept_': '0.0', 'predict': ('float64', (4,), True), 'singular_': ('float64', (2,), True, True), 'rank_': 'np.int64(2)'}, [])
+== ~lr-float32
+({'coef_': ('float32', (2,), True), 'intercept_': ('float32', 'float32', (), True), 'predict': ('float32', (4,), True), 'singular_': ('float32', (2,), True, True), 'rank_': 'np.int64(2)'}, [])
+== ~lr-random-weighted
+({'coef_': ('float64', (3, 5), True), 'intercept_': ('ndarray', 'float64', (3,), True), 'predict': ('float64', (30, 3), True), 'singular_': ('float64', (5,), True, True), 'rank_': 'np.int64(5)'}, [])
+== ~lr-random-predict-new
+('float64', (4, 3), True)
+== ~lr-duplicate-column
+(('float64', (2,), ['0x1.6666666666666p-1', '0x1.6666666666667p-1']), ('float64', (), ['-0x1.3333333333334p-1']), 'np.int64(1)', True, True, True)
+== ridge-auto
+({'coef_': ('float64', (2,), ['0x1.5555555555557p-1', '0x1.b6db6db6db6d9p-1']), 'intercept_': ('float64', ('float64', (), ['0x1.30c30c30c30c3p+0'])), 'predict': ('float64', (4,), ['0x1.db6db6db6db6ep+0', '0x1.0618618618618p+1', '0x1.5b6db6db6db6ep+1', '0x1.b0c30c30c30c4p+1']), 'solver_': 'cholesky', 'n_iter_': None}, [])
+== ridge-alpha-array
+({'coef_': ('float64', (2, 2), ['0x1.8000000000000p-1', '0x1.4000000000000p+0', '0x1.7777777777777p-1', '-0x1.1111111111113p-4']), 'intercept_': ('ndarray', ('float64', (2,), ['0x1.c000000000000p-1', '0x1.2222222222222p+0'])), 'predict': ('float64', (4, 2), ['0x1.a000000000000p+0', '0x1.ddddddddddddep+0', '0x1.1000000000000p+1', '0x1.1111111111111p+0', '0x1.7000000000000p+1', '0x1.cccccccccccccp+0', '0x1.d000000000000p+1', '0x1.4444444444444p+1']), 'solver_': 'cholesky', 'n_iter_': None}, [])
+== ridge-one-alpha-list
+({'coef_': ('float64', (2, 2), ['0x1.999999999999ap-1', '0x1.3333333333333p+0', '0x1.999999999999ap+0', '-0x1.9999999999999p-3']), 'intercept_': ('ndarray', ('float64', (2,), ['0x1.999999999999ap-1', '0x1.3333333333330p-2'])), 'predict': ('float64', (4, 2), ['0x1.999999999999ap+0', '0x1.e666666666666p+0', '0x1.0000000000000p+1', '0x1.999999999998ep-4', '0x1.6666666666666p+1', '0x1.b333333333333p+0', '0x1.cccccccccccccp+1', '0x1.a666666666666p+1']), 'solver_': 'cholesky', 'n_iter_': None}, [])
+== ridge-dual
+({'coef_': ('float64', (2, 3), ['0x1.ef548a1ef5488p-4', '0x1.a320261a32026p-2', '0x1.0130d190130d2p-1', '0x1.3333333333332p-2', '0x1.1999999999998p-1', '-0x1.3333333333332p-3']), 'intercept_': ('float', ('float64', (), ['0x0.0p+0'])), 'predict': ('float64', (2, 2), ['0x1.e10ab75e10ab7p-1', '0x1.6666666666664p+0', '0x1.ea9143dea9144p+0', '0x1.9999999999994p-4']), 'solver_': 'cholesky', 'n_iter_': None}, [])
+== ridge-gram-alpha-1
+({'coef_': ('float64', (2,), ['0x1.e7063e7063e6ep+0', '0x1.76a2576a2576cp-1']), 'intercept_': ('float', ('float64', (), ['0x0.0p+0'])), 'predict': ('float64', (4,), ['0x1.76a2576a2576cp-1', '0x1.e7063e7063e6ep+0', '0x1.22576a2576a24p+2', '0x1.6d44aed44aed2p+2']), 'solver_': 'cholesky', 'n_iter_': None}, [])
+== ridge-gram-alpha-2
+({'coef_': ('float64', (2,), ['0x1.ccccccccccccdp+0', '0x1.3333333333332p-1']), 'intercept_': ('float', ('float64', (), ['0x0.0p+0'])), 'predict': ('float64', (4,), ['0x1.3333333333332p-1', '0x1.ccccccccccccdp+0', '0x1.0cccccccccccdp+2', '0x1.599999999999ap+2']), 'solver_': 'cholesky', 'n_iter_': None}, [])
+== ridge-gram-intercept
+({'coef_': ('float64', (2,), ['0x1.8ba2e8ba2e8bcp+0', '0x1.1745d1745d179p-2']), 'intercept_': ('float64', ('float64', (), ['0x1.0ba2e8ba2e8b6p+0'])), 'predict': ('float64', (4,), ['0x1.51745d1745d14p+0', '0x1.4ba2e8ba2e8b9p+1', '0x1.1a2e8ba2e8ba3p+2', '0x1.6ba2e8ba2e8bap+2']), 'solver_': 'cholesky', 'n_iter_': None}, [])
+== ridge-single-column-target
+({'coef_': ('float64', (2,), ['0x1.5555555555557p-1', '0x1.b6db6db6db6d9p-1']), 'intercept_': ('ndarray', ('float64', (1,), ['0x1.30c30c30c30c3p+0'])), 'predict': ('float64', (4,), ['0x1.db6db6db6db6ep+0', '0x1.0618618618618p+1', '0x1.5b6db6db6db6ep+1', '0x1.b0c30c30c30c4p+1']), 'solver_': 'cholesky', 'n_iter_': None}, [])
+== ridge-singular-primal
+({'coef_': ('float64', (2,), ['0x1.0000000000000p+0', '0x0.0p+0']), 'intercept_': ('float', ('float64', (), ['0x0.0p+0'])), 'predict': ('float64', (3,), ['0x1.0000000000000p+0', '0x1.0000000000000p+1', '0x1.8000000000000p+1']), 'solver_': 'svd', 'n_iter_': None}, [])
+== ridge-singular-dual
+({'coef_': ('float64', (3,), ['0x1.ffffffffffffap-2', '0x1.ffffffffffffap-2', '0x1.ffffffffffffap-2']), 'intercept_': ('float', ('float64', (), ['0x0.0p+0'])), 'predict': ('float64', (2,), ['0x1.7fffffffffffcp+0', '0x1.7fffffffffffcp+0']), 'solver_': 'cholesky', 'n_iter_': None}, [('UserWarning', 'Singular matrix in solving dual problem. Using least-squares solution instead.')])
+== ~ridge-float32
+({'coef_': ('float32', (2,), True), 'intercept_': ('float32', 'float32', (), True), 'predict': ('float32', (4,), True), 'solver_': "'cholesky'", 'n_iter_': 'None'}, [])
+== ~ridge-random-weighted
+({'coef_': ('float64', (3, 5), True), 'intercept_': ('ndarray', 'float64', (3,), True), 'predict': ('float64', (30, 3), True), 'solver_': "'cholesky'"}, [])
+== ~ridge-random-alphas
+({'coef_': ('float64', (3, 5), True), 'intercept_': ('ndarray', 'float64', (3,), True), 'predict': ('float64', (30, 3), True), 'solver_': "'cholesky'"}, [])
+== ~ridge-random-dual
+({'coef_': ('float64', (3, 5), True), 'intercept_': ('ndarray', 'float64', (3,), True), 'predict': ('float64', (4, 3), True), 'solver_': "'cholesky'"}, [])
+== ridge-bad-alpha-size
+!! ValueError: Number of targets and number of penalties do not correspond: 3 != 2
+== ridge-negative-alpha
+!! InvalidParameterError: The 'alpha' parameter of Ridge must be a float in the range [0.0, inf) or an array-like. Got -1 instead.
+== ridge-lbfgs-not-positive
+!! ValueError: 'lbfgs' solver can be used only when positive=True. Please use another solver.
+== ridge-positive-svd
+!! ValueError: solver='svd' does not support positive fitting. Please set the solver to 'auto' or 'lbfgs', or set `positive=False`

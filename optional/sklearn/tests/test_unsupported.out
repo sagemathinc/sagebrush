@@ -38,3 +38,11 @@ dtype('<U2')
 !! TypeError: Cannot interpret '[('a', 'f8')]' as a data type
 == onehot.string-dtype
 !! NotImplementedError: sklearn.preprocessing.OneHotEncoder(dtype=dtype('<U')) is not in Sagebrush's sklearn 0.x subset: use a numeric dtype such as np.float64
+== linear.positive
+!! NotImplementedError: sklearn.linear_model.LinearRegression(positive=True) (non-negative least squares) is not in Sagebrush's sklearn 0.x subset
+== ridge.positive
+!! NotImplementedError: sklearn.linear_model.Ridge(positive=True) is not in Sagebrush's sklearn 0.x subset
+== ridge.solver
+!! NotImplementedError: sklearn.linear_model.Ridge(solver='svd') is not in Sagebrush's sklearn 0.x subset: use solver='auto' or 'cholesky'
+== missing.linear-model
+!! NotImplementedError: sklearn.linear_model.Lasso is not in Sagebrush's sklearn 0.x subset

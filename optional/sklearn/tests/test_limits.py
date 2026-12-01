@@ -106,3 +106,19 @@ wide_str = OneHotEncoder(categories=[[0, 1]], sparse_output=False, dtype="U1000"
 case("onehot-string-dtype", lambda: refused_before(allocators, lambda: wide_str.transform([[0], [1]])))
 shaped = OneHotEncoder(categories=[[0, 1]], sparse_output=False, dtype=(np.float64, (1000,))).fit([[0]])
 case("onehot-shaped-dtype", lambda: refused_before(allocators, lambda: shaped.transform([[0], [1]])))
+
+# The linear models: n_features x n_targets coefficients, Ridge's min(n_samples, n_features) ** 2 Gram matrix, and
+# n_samples x n_targets predictions
+from sklearn.linear_model import LinearRegression, Ridge
+rs_lin = np.random.RandomState(0)
+case("linear-coef-10x10", lambda: LinearRegression().fit(rs_lin.rand(3, 10), rs_lin.rand(3, 10)).coef_.shape)
+case("linear-coef-11x10", lambda: LinearRegression().fit(rs_lin.rand(3, 11), rs_lin.rand(3, 10)))
+case("ridge-coef-11x10", lambda: Ridge().fit(rs_lin.rand(3, 11), rs_lin.rand(3, 10)))
+case("ridge-gram-10x10", lambda: Ridge().fit(rs_lin.rand(12, 10), rs_lin.rand(12)).coef_.shape)
+case("ridge-gram-11x11", lambda: Ridge().fit(rs_lin.rand(12, 11), rs_lin.rand(12)))
+case("ridge-gram-dual-11x11", lambda: Ridge().fit(rs_lin.rand(11, 12), rs_lin.rand(11)))
+lin2 = LinearRegression().fit(rs_lin.rand(4, 1), rs_lin.rand(4, 2))
+case("linear-predict-50x2", lambda: lin2.predict(np.zeros((50, 1))).shape)
+case("linear-predict-51x2", lambda: lin2.predict(np.zeros((51, 1))))
+ridge2 = Ridge().fit(rs_lin.rand(4, 1), rs_lin.rand(4, 2))
+case("ridge-predict-51x2", lambda: ridge2.predict(np.zeros((51, 1))))
