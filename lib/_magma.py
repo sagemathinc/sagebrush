@@ -10870,8 +10870,8 @@ def MinimalPolynomial(x, sub=None):
         raise MagmaError("MinimalPolynomial of these arguments is not supported yet", "'MinimalPolynomial'")
     if isinstance(x, _snf.NumberFieldElement):
         f = x.minpoly()
-        R = _sp.PolynomialRing_(_sp.QQ, "$.1")
-        return R(f.list())
+        # (in the session's one ring over Q, as Magma's: printed in the name that ring has now, _<x> := ...)
+        return _zq_ring(_sp.QQ)(f.list())
     raise MagmaError("MinimalPolynomial: bad argument")
 
 
