@@ -117,6 +117,25 @@ print(json.dumps({"problems": results, "printed": "".join(out), "open": mem.open
   assert.deepEqual(got, { problems: [], printed: "", open: 0, depth: 0 });
 });
 
+// (design §9: read.csv reads its text = string only) a text naming a file is read as CSV text, never opened; a file,
+// by name or by position, is refused before any argument runs (the variants above), text = too
+test("§9: read.csv(text =) never opens a file", () => {
+  const dir = mkdtempSync(join(tmpdir(), "rill-csv-"));
+  try {
+    writeFileSync(join(dir, "x.csv"), "secret,1\n");
+    assert.deepEqual(rill('names(read.csv(text = "x.csv")); nrow(read.csv(text = "x.csv"))', dir),
+      { stdout: '[1] "x.csv"\n[1] 0\n', stderr: "", status: 0 });
+    for (const src of ['read.csv("x.csv", text = "a")', 'read.csv(file = "x.csv", text = "a")', 'read.csv(text = "a", f = "x.csv")']) {
+      const r = rill(src, dir);
+      assert.equal(r.status, 1, src);
+      assert.equal(r.stdout, "", src);
+      assert.doesNotMatch(r.stderr, /secret/, src);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("§9: through the CLI too, each variant prints nothing to stdout and makes no file", () => {
   const dir = mkdtempSync(join(tmpdir(), "rill-variants-"));
   try {
@@ -539,6 +558,9 @@ cases = {
   "unique(x, incomparables = y)": 50 * 32 * 3 + 50 * 8,
   "duplicated(x, incomparables = y)": 50 * 8 + 50 * 32 * 2,
   "match(x, y, incomparables = j)": 50 * 32 * 6,
+  # read.csv(text =): its fields' strings and its columns, bounded by the text's separators and newlines, plus one
+  # (4 here)
+  'read.csv(text = "a,b\\n1,2")': 4 * 64 + 4 * 136,
 }
 TAG = "t" * 1001
 cases["c(%s = x)" % TAG] = 50 * 32 * 2 + 50 * 136 * 2 + 4 * (50 * 1001 + 91)

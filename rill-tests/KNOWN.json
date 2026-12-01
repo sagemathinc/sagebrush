@@ -191,6 +191,11 @@
    "reason": "array() (A3: arrays, after the matrices core)",
    "sha256": "f720ed4a398b19173c8645f6a0110f3eb8be283da6ca3fcb4ca54c60d8cabbd3"
   },
+  "rill-tests/df/test_9.R#csv-doubles-r-inexact": {
+   "class": "r-inexact",
+   "reason": "R reads 0.00000491, 0.089687956026, -5.63635e-5, 7.966e-23 to a neighbouring double; Rill's read.csv rounds correctly, as its literals do (design/rill.md section 14)",
+   "sha256": "b04f09bb33483bf263d676a23f9b9dfa2ab1696b6689b6745970f2d7626bf12b"
+  },
   "rill-tests/distributions/test_1.R#dist-16": {
    "class": "not-implemented",
    "reason": "the gamma and beta distributions (pgamma, pbeta), a later distributions PR (A3)",
