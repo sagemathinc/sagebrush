@@ -3412,22 +3412,27 @@ def _binom_general(n, k):
     # Sage's TypeError: binomial(3, 3/2), binomial(3, 1.5) and binomial(3,
     # RealField(80)(1.5)) were truncated to 3)
     if not isinstance(k, int) and isinstance(n, (int, _Fraction)) and (_real_kind(k) or type(k).__name__ in ("RealNumberMP", "_RealLiteralMP")):
-        # (a real k with an exact n: the complement as Sage takes it, in k's
-        # field, then the shorter of d and n - d, both from k's field, and
-        # the product exact: binomial(7/2, RR(0.5)) is binomial(7/2, 3),
-        # binomial(1/3, RealField(80)(1)/3) is 1, and binomial(2^60 + 1/2,
-        # RR(0.5)) is 1, as n - d rounds to 0 there)
+        # (a real k with an exact n: the complement as Sage takes it, d in
+        # k's field, then the shorter of d and n - d, n - d exact, and the
+        # product exact: binomial(7/2, RR(0.5)) is binomial(7/2, 3),
+        # binomial(1/3, RealField(80)(1)/3) is 1, binomial(2^53 + 1, RR(0.5))
+        # is binomial(n, 1) and binomial(39/5, RealField(4)(-1/5)) is
+        # binomial(39/5, 8))
+        import _sage_lang
         par = getattr(k, "parent", None)
         F = par() if callable(par) else float
         kr = F(k)
         finite = kr == kr and kr not in (float("inf"), float("-inf"))
+        if not finite and isinstance(kr, float) and not isinstance(kr, _sage_lang.RealNumber):
+            # (an RDF's or a float's infinity or NaN: int()'s error, as Sage's)
+            int(kr)
         if not finite or kr != int(kr):
-            xn = F(_Fraction(n))
-            d = xn - kr
+            d = F(_Fraction(n)) - kr
             if d != d or d in (float("inf"), float("-inf")) or d != int(d):
                 raise TypeError("either m or x-m must be an integer")
-            e = xn - d
-            k = int(e) if e == e and e == int(e) and 0 <= int(e) < int(d) else int(d)
+            d = int(d)
+            e = _Fraction(n) - d
+            k = int(e) if e.denominator == 1 and 0 <= e < d else d
     if not isinstance(k, int):
         try:
             kq = _Fraction(k.exact_rational()) if callable(getattr(k, "exact_rational", None)) else _Fraction(k)
