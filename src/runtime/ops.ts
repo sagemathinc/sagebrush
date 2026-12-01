@@ -5,7 +5,7 @@
 import * as SP from "./strpos";
 import {
   T, markRaised, FloatBox, DONE, NotImplemented, PyDict, PyType, typeOf, typeName, lookupType, raise, isType, tuple, callObj, dunderFn, bindsAsDunder, getattr, typeGetattr, isinstance,
-  dictGet, dictSet, dictDelete, dictKeyOf, dictMeta, DictMeta, hooks, PyBytes, PyByteArray, checkResizable, PrimBox, table, handledExceptions,
+  dictGet, dictSet, dictDelete, dictKeyOf, dictMeta, DictMeta, hooks, PyBytes, PyByteArray, checkResizable, unbox, PrimBox, StrLayout, table, handledExceptions,
 } from "./object";
 import { glibcPow } from "./libm";
 import { consumeCtrlC } from "./interrupt";
@@ -50,6 +50,31 @@ const inplaceSets = (a: any, b: any): boolean => a instanceof PySet && a.$cls ==
 export const normBig = (r: bigint): number | bigint => (r >= MINB && r <= MAXB ? Number(r) : r);
 export const mkfloat = (r: number): any => (isInt(r) ? new FloatBox(r) : r);
 export const fbox = (v: number) => new FloatBox(v);
+
+const FLOAT_SIGN = 1n << 63n;
+const FLOAT_INFINITY = 0x7ff0000000000000n;
+const floatBitsView = new DataView(new ArrayBuffer(8));
+
+// A JS number can lose a NaN's sign or quiet its payload. Keep the bits
+// alongside the numeric value when the value came from a bitwise operation.
+export function floatFromBits(bits: bigint): any {
+  floatBitsView.setBigUint64(0, bits);
+  const value = floatBitsView.getFloat64(0);
+  return (bits & (FLOAT_SIGN - 1n)) > FLOAT_INFINITY ? new FloatBox(value, bits) : mkfloat(value);
+}
+
+export function floatNanBits(value: any): bigint | undefined {
+  value = unbox(value);
+  return value instanceof FloatBox ? value.nanBits : undefined;
+}
+
+export function floatBits(value: any, x: number): bigint {
+  const bits = floatNanBits(value);
+  if (bits !== undefined) return bits;
+  floatBitsView.setFloat64(0, x);
+  return floatBitsView.getBigUint64(0);
+}
+
 const big = (x: any): bigint => (typeof x === "bigint" ? x : BigInt(x));
 
 export function isPyInt(x: any): boolean {
@@ -816,10 +841,12 @@ function powSlow(a: any, b: any): any {
   return binaryDunder(a, b, "pow");
 }
 function floatPow(x: number, y: number): any {
+  // glibc handles the nonfinite cases before the finite-only Python guards.
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return mkfloat(glibcPow(x, y));
   if (x === 0 && y < 0) raise(T.ZeroDivisionError, "zero to a negative power");
-  if (x < 0 && !isInt(y) && Number.isFinite(y)) return complexHooks.pow(x, y);
+  if (x < 0 && !isInt(y)) return complexHooks.pow(x, y);
   const r = glibcPow(x, y); // (glibc's, in every engine: Math.pow is the platform's)
-  if (!Number.isFinite(r) && Number.isFinite(x) && Number.isFinite(y)) raise(T.OverflowError, "(34, 'Numerical result out of range')");
+  if (!Number.isFinite(r)) raise(T.OverflowError, "(34, 'Numerical result out of range')");
   return mkfloat(r);
 }
 // A type's nb_power slot, as CPython's: int's, float's or complex's own
@@ -849,9 +876,10 @@ function powSlotCall(slot: string, a: any, b: any, m: any): any {
   // (an int, float or complex subclass's instance counts as its base's)
   const isA = (x: any, t: any) => typeOf(x).$mro.includes(t);
   const intLike = (x: any) => isPyInt(x) || isA(x, T.int);
-  const num = (x: any) => intLike(x) || isPyFloat(x) || isA(x, T.float) || isA(x, T.complex);
   if (slot === "float") raise(T.TypeError, "pow() 3rd argument not allowed unless all arguments are integers");
-  if (slot === "complex") return num(a) && num(b) ? raise(T.ValueError, "complex modulo") : NotImplemented;
+  // Call the complex slot itself. The complex operand can be the modulus,
+  // so neither of the first two operands is necessarily a complex receiver.
+  if (slot === "complex") return T.complex.$dict.get("__pow__")(a, b, m);
   if (slot === "int") {
     const v = (x: any) => (x instanceof PrimBox ? x.$v : x);
     return intLike(a) && intLike(b) && intLike(m) ? powMod(v(a), v(b), v(m)) : NotImplemented;
@@ -1091,11 +1119,11 @@ export const ior = (a: any, b: any) => {
 export function neg(a: any): any {
   if (typeof a === "number") {
     if (isInt(a)) return a === 0 ? 0 : -a;
-    return -a;
+    return Number.isNaN(a) ? floatFromBits(floatBits(a, a) ^ FLOAT_SIGN) : -a;
   }
   if (typeof a === "bigint") return normBig(-a);
   if (typeof a === "boolean") return a ? -1 : 0;
-  if (a instanceof FloatBox) return mkfloat(-a.v);
+  if (a instanceof FloatBox) return a.nanBits === undefined ? mkfloat(-a.v) : floatFromBits(a.nanBits ^ FLOAT_SIGN);
   return unaryDunder(a, "__neg__", "-");
 }
 export function pos(a: any): any {
@@ -1105,6 +1133,7 @@ export function pos(a: any): any {
 }
 export function invert(a: any): any {
   if (typeof a === "number" && isInt(a)) return -a - 1;
+  if (typeof a === "boolean") deprecationWarning("Bitwise inversion '~' on bool is deprecated and will be removed in Python 3.16. This returns the bitwise inversion of the underlying int object and is usually not what you expect from negating a bool. Use the 'not' operator for boolean negation or ~int(x) if you really want the bitwise inversion of the underlying int.");
   if (isPyInt(a)) return normBig(-big(a) - 1n);
   return unaryDunder(a, "__invert__", "~");
 }
@@ -1119,7 +1148,7 @@ export function abs(a: any): any {
   if (typeof a === "number") return isInt(a) ? Math.abs(a) : Math.abs(a);
   if (typeof a === "bigint") return a < 0n ? -a : a;
   if (typeof a === "boolean") return +a;
-  if (a instanceof FloatBox) return new FloatBox(Math.abs(a.v));
+  if (a instanceof FloatBox) return a.nanBits === undefined ? new FloatBox(Math.abs(a.v)) : floatFromBits(a.nanBits & (FLOAT_SIGN - 1n));
   return unaryDunder(a, "__abs__", "abs()");
 }
 
@@ -1153,10 +1182,11 @@ function cmpResult(c: number, op: string): boolean {
   }
 }
 
-export function seqCmp(a: any[], b: any[], op: string): any {
+// (identity false: items made fresh at each read, as an array's, compared by value alone, so a NaN is never equal)
+export function seqCmp(a: any[], b: any[], op: string, identity = true): any {
   const n = Math.min(a.length, b.length);
   for (let i = 0; i < n; i++) {
-    if (a[i] === b[i] || eqBool(a[i], b[i])) continue;
+    if (identity ? a[i] === b[i] || eqBool(a[i], b[i]) : truth(eq(a[i], b[i]))) continue;
     if (op === "__eq__") return false;
     if (op === "__ne__") return true;
     return richCompare(a[i], b[i], op);
@@ -1198,7 +1228,8 @@ export function richCompare(a: any, b: any, op: string): any {
       default: return na > nb && setSubset(b, a);
     }
   }
-  if (a instanceof PyBytes && b instanceof PyBytes) {
+  // (exact bytes and bytearrays: a subclass's instance goes through its type's methods, its own override first)
+  if (a instanceof PyBytes && b instanceof PyBytes && (typeOf(a) === T.bytes || typeOf(a) === T.bytearray) && (typeOf(b) === T.bytes || typeOf(b) === T.bytearray)) {
     const n = Math.min(a.n, b.n);
     let c = 0;
     for (let i = 0; i < n && c === 0; i++) c = a.a[i] - b.a[i];
@@ -1210,7 +1241,9 @@ export function richCompare(a: any, b: any, op: string): any {
   }
   const ta = typeOf(a), tb = typeOf(b);
   const rop = REFLECT[op];
-  const reflectedFirst = ta !== tb && tb.$mro.includes(ta) && lookupType(tb, rop) !== lookupType(ta, rop);
+  // (the right operand's type a proper subtype of the left's: its reflected method first, overridden or inherited,
+  // as CPython's do_richcompare, which asks only that the subtype have a tp_richcompare)
+  const reflectedFirst = ta !== tb && tb.$mro.includes(ta) && typeDunder(tb, rop) !== undefined;
   const left = () => {
     const f = typeDunder(ta, op);
     return f === undefined ? NotImplemented : f(a, b);
@@ -1280,9 +1313,12 @@ function defaultEq(t: any): boolean {
   t.$eqDefault = lookupType(t, "__eq__") === objectEq && lookupType(t, "__ne__") === objectNe;
   return t.$eqDefault;
 }
-// Equality as a JS boolean, with Python's identity shortcut for containers.
+// Equality as a JS boolean, with Python's identity shortcut for containers: identity as `is` has it, so a NaN is
+// itself ([x] == [x], math.nan in [math.nan], a shared NaN in tuple ordering, as CPython's). A float is a JS number
+// here, without an identity of its own, so every NaN is one object: two NaNs computed apart are equal inside a
+// container too, where CPython's are not (a documented deviation: design/python-deviations.md).
 export function eqBool(a: any, b: any): boolean {
-  if (a === b) return typeof a !== "number" || a === a;
+  if (a === b || (a !== a && b !== b && typeof a === "number" && typeof b === "number")) return true;
   return truth(eq(a, b));
 }
 export function is(a: any, b: any): boolean {
@@ -1297,6 +1333,8 @@ export function arrContains(c: any[], x: any): boolean {
 export function contains(c: any, x: any): boolean {
   if (Array.isArray(c) && ((c as any).$cls === undefined || layoutPlain((c as any).$cls))) return arrContains(c, x);
   if (typeof c === "string") {
+    // (a str subclass's instance by its payload)
+    if (x instanceof StrLayout) x = x.$v;
     if (typeof x !== "string") raise(T.TypeError, `'in <string>' requires string as left operand, not ${typeName(x)}`);
     return SP.indexOf(c, x, 0) >= 0;
   }
@@ -1352,7 +1390,15 @@ function truthSlow(x: any): boolean {
     return r;
   }
   f = special(x, "__len__");
-  if (f !== undefined) return truth(f(x));
+  if (f !== undefined) {
+    // (the length as CPython's slot_sq_length takes it: through the index
+    // protocol, an int subclass as its own value, the result's own __bool__
+    // never called; a negative length a ValueError)
+    const r = f(x);
+    const n = isPyInt(r) ? r : index(r);
+    if (n < 0) raise(T.ValueError, "__len__() should return >= 0");
+    return truth(n);
+  }
   return true;
 }
 
@@ -1392,7 +1438,7 @@ const builtinSlot = (t: any, name: string): boolean => {
   return true;
 };
 export function lengthHint(x: any): void {
-  if (x === null || typeof x !== "object") return;
+  if (x === null || (typeof x !== "object" && typeof x !== "function")) return;
   const t: any = typeOf(x);
   if (builtinSlot(t, "__len__") && builtinSlot(t, "__length_hint__")) return;
   let n: number | bigint | undefined;
@@ -1500,7 +1546,9 @@ export function hashExact(x: any): any {
     // (cls is typeOf(x))
     const f = hashSlot(x, cls);
     if (f !== undefined && f !== objectHash && f !== NONE_WRAPPED.__hash__) {
-      const r = f(x);
+      let r = f(x);
+      // (an int subclass's instance by its value: CPython's slot_tp_hash takes any int)
+      if (r instanceof PrimBox && typeof r.$v !== "string" && typeOf(r).$mro.includes(T.int)) r = r.$v;
       // (as CPython's slot_tp_hash: a result in the hash's 64-bit range is the hash, -1 made -2; a larger one is hashed)
       if (typeof r === "bigint") return inHash64(r) ? normBig(r === -1n ? -2n : r) : normBig(hashIntExact(r));
       if (typeof r === "boolean") return +r;
@@ -1590,10 +1638,12 @@ export function hashAny(x: any): number {
   const f = hashSlot(x, typeOf(x));
   if (f !== undefined && f !== objectHash) {
     if (f === NONE_WRAPPED.__hash__) raise(T.TypeError, `unhashable type: '${typeOf(x).$name}'`);
-    const r = f(x);
-    if (typeof r === "number" && isInt(r)) return r;
+    let r = f(x);
+    if (r instanceof PrimBox && typeof r.$v !== "string" && typeOf(r).$mro.includes(T.int)) r = r.$v;
+    // (-1 made -2, as hash() gives it: a set or dict finds the key by the same hash)
+    if (typeof r === "number" && isInt(r)) return r === -1 ? -2 : r;
     if (typeof r === "boolean") return +r;
-    if (typeof r === "bigint") return inHash64(r) ? Number(r) : hashInt(r);
+    if (typeof r === "bigint") return inHash64(r) ? (r === -1n ? -2 : Number(r)) : hashInt(r);
     raise(T.TypeError, "__hash__ method should return an integer");
   }
   return id(x) / 32;
@@ -1675,12 +1725,17 @@ hooks.eq = eqBool;
 // Every iterator answers $next(), returning DONE when exhausted.  Compiled
 // for-loops call $next() directly; no {value, done} objects are allocated.
 
+// (exhausted for good once it has said so, as CPython's listiterator drops its list)
+const NO_ITEMS: any[] = [];
 export class ListIter {
   i = 0;
   constructor(public a: any[]) {}
   $next(): any {
     const a = this.a;
-    return this.i < a.length ? a[this.i++] : DONE;
+    if (this.i < a.length) return a[this.i++];
+    this.a = NO_ITEMS;
+    this.i = 0;
+    return DONE;
   }
 }
 export class RangeIter {
@@ -1941,7 +1996,7 @@ export class BytesIter {
 export class GenIter {
   constructor(public g: Generator) {}
   $next(): any {
-    const r = genStep(this.g, false, undefined);
+    const r = genStep(this.g, false, null);
     return r.done ? DONE : r.value;
   }
 }
@@ -1953,6 +2008,12 @@ export const closing: { e: any } = { e: null };
 // StopIteration escaping the body becomes RuntimeError (PEP 479), re-entry is
 // a ValueError, and a just-started generator only accepts None.
 export function genStep(g: any, isThrow: boolean, arg: any): IteratorResult<any> {
+  // (a body that can run: started and not finished; an exception thrown into a new or finished generator comes
+  // back as it is, its StopIteration never PEP 479's RuntimeError, as CPython's)
+  const live = g.$started === true && g.$finished !== true;
+  // (a step into a generator that is running, a re-entrant next() from its own body: refused before anything about
+  // it changes, so the running step's state stays its own)
+  if (g.$running === true) raise(T.ValueError, "generator already executing");
   if (g.$started !== true) {
     if (!isThrow && arg !== undefined && arg !== null) raise(T.TypeError, "can't send non-None value to a just-started generator");
     g.$started = true;
@@ -1962,13 +2023,15 @@ export function genStep(g: any, isThrow: boolean, arg: any): IteratorResult<any>
   const base = handledExceptions.length;
   if (g.$exc !== undefined) resumeOwn(g);
   let paused = false;
+  g.$running = true;
   try {
-    const r = isThrow ? thrown(g, arg) : g.next(arg);
+    // (next() resumes the paused yield with None, as CPython's: `sent = yield 1` is None, never undefined)
+    const r = isThrow ? thrown(g, arg) : g.next(arg === undefined ? null : arg);
     if (r.done && r.value === undefined) r.value = null;
     paused = !r.done;
     return r;
   } catch (e: any) {
-    if (isExc(e, T.StopIteration)) {
+    if (isExc(e, T.StopIteration) && (live || !isThrow)) {
       hooks.genRaised(e);
       const err = markRaised(T.RuntimeError(g.$async ? "coroutine raised StopIteration" : "generator raised StopIteration"));
       err.__cause__ = e;
@@ -1977,6 +2040,8 @@ export function genStep(g: any, isThrow: boolean, arg: any): IteratorResult<any>
     if (e instanceof TypeError && /already running|is executing/.test(e.message)) raise(T.ValueError, "generator already executing");
     throw e;
   } finally {
+    g.$running = false;
+    if (!paused) g.$finished = true;
     if (handledExceptions.length > base) {
       const own = handledExceptions.splice(base);
       if (paused) g.$exc = own;
@@ -2040,14 +2105,29 @@ export function delegateTo(g: any): any {
 export const lastStop: { e: any } = { e: null };
 
 // Any object implementing __next__.
+// (its __next__ looked up again when its class has changed since, or it has another class, as CPython's
+// slot_tp_iternext finds the current one: a __next__ replaced mid-iteration is the one called next, one deleted
+// CPython's AttributeError)
 export class ProtoIter {
   nx: any;
+  t: any;
+  ver: number;
   constructor(public o: any) {
-    const f = lookupType(typeOf(o), "__next__");
+    this.t = typeOf(o);
+    this.ver = this.t.$ver;
+    const f = lookupType(this.t, "__next__");
     if (f === undefined) raise(T.TypeError, `iter() returned non-iterator of type '${typeName(o)}'`);
-    this.nx = typeof f === "function" ? dunderFn(f) : f;
+    this.nx = specialOf(o, f, "__next__");
   }
   $next(): any {
+    const t = typeOf(this.o);
+    if (t !== this.t || t.$ver !== this.ver) {
+      this.t = t;
+      this.ver = t.$ver;
+      const f = lookupType(t, "__next__");
+      if (f === undefined) raise(T.AttributeError, "__next__");
+      this.nx = specialOf(this.o, f, "__next__");
+    }
     try {
       return this.nx(this.o);
     } catch (e: any) {
@@ -2348,9 +2428,10 @@ export function index(x: any): number | bigint {
   // (an int subclass is its own value, its __index__ not called, as
   // CPython's PyNumber_Index; numpy's shims, no int subclasses there, are not)
   if (x instanceof PrimBox && typeOf(x).$mro.includes(T.int) && shimName(x, "int") === null) return x.$v;
-  const f = special(x, "__index__");
+  const notIndex = lookupType(typeOf(x), "_pyjs_not_an_index");
+  const f = typeof notIndex === "string" ? undefined : special(x, "__index__");
   if (f !== undefined) return intResult("__index__", f(x));
-  raise(T.TypeError, `'${typeName(x)}' object cannot be interpreted as an integer`);
+  raise(T.TypeError, `'${typeof notIndex === "string" ? notIndex : typeName(x)}' object cannot be interpreted as an integer`);
 }
 
 // A conversion hook's result, as CPython checks it: an int (for __index__
