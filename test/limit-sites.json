@@ -11678,6 +11678,26 @@
   "owner": "3D viewer (@sagebrush-space)",
   "reason": "the 3D viewer's source, embedded for Jupyter's HTML: its LIMITS on what an untrusted saved scene may draw (checkScene, counted after expansion) protect the page, which keeps the static picture and says why; no computation is refused"
  },
+ "lib/bisect.py ::  :: from sys import maxsize as _maxsize #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython converts bisect bounds to signed index-sized integers before searching."
+ },
+ "lib/bisect.py :: _bounds :: if not -_maxsize - 1 <= hi <= _maxsize: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython converts bisect bounds to signed index-sized integers before searching."
+ },
+ "lib/bisect.py :: _bounds :: if not -_maxsize - 1 <= lo <= _maxsize: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython converts bisect bounds to signed index-sized integers before searching."
+ },
+ "lib/bisect.py :: _bounds :: raise OverflowError(\"Python int too large to convert to C ssize_t\") #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython converts bisect bounds to signed index-sized integers before searching."
+ },
  "lib/board_checks.py ::  :: MAX_EXPRESSION = 1000 #0": {
   "class": "1",
   "owner": "board/MCP/workspace",
@@ -12312,6 +12332,16 @@
   "class": "none",
   "owner": "python",
   "reason": "CPython signed-size protocol and cache options, independent of computation budgets."
+ },
+ "lib/itertools.py :: product.__new__ :: if args and repeat > _sys.maxsize // 8 // len(args): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython checks for overflow of the pointer-sized product indices array."
+ },
+ "lib/itertools.py :: product.__new__ :: raise OverflowError(\"repeat argument too large\") #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython checks for overflow of the pointer-sized product indices array."
  },
  "lib/locale.py ::  :: \"LC_NUMERIC\", \"LC_ALL\", \"CHAR_MAX\", \"getencoding\"] #0": {
   "class": "none",
