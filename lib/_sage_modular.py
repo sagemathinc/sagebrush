@@ -220,7 +220,8 @@ def _text_int(x, fractions=False):
     """
     if isinstance(x, (bytes, bytearray)):
         try:
-            x = bytes(x).decode("ascii")
+            # (up to a NUL first, as Sage reads it: b'11\x00\xff' is 11)
+            x = bytes(x).split(b"\0")[0].decode("ascii")
         except UnicodeDecodeError:
             return None
     s = x.split("\0")[0]
@@ -228,10 +229,12 @@ def _text_int(x, fractions=False):
         s = _re.sub(r"[ \t\n\r\f\v]", "", s)
         if not s:
             return 0
-        m = _re.fullmatch(r"([+-]?(?:0[xX][0-9a-fA-F]*|0[bB][01]*|[0-9]+))(?:/([+-]?(?:0[xX][0-9a-fA-F]*|0[bB][01]*|[0-9]+)))?", s)
+        # (a bare prefix is 0, '0x' and '-0x'; in a fraction both sides need
+        # digits: '0x/2' is refused, as PARI refuses it)
+        m = _re.fullmatch(r"([+-]?(?:0[xX][0-9a-fA-F]*|0[bB][01]*|[0-9]+))()", s) or _re.fullmatch(r"([+-]?(?:0[xX][0-9a-fA-F]+|0[bB][01]+|[0-9]+))/([+-]?(?:0[xX][0-9a-fA-F]+|0[bB][01]+|[0-9]+))", s)
         if m is None:
             return None
-        a, b = (None if t is None else _pari_int(t) for t in m.groups())
+        a, b = (_pari_int(t) if t else None for t in m.groups())
         if b is None:
             return a
         return a // b if b and a % b == 0 else None

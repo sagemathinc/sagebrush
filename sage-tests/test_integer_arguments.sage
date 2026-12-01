@@ -127,3 +127,8 @@ show(lambda: DirichletGroup(5)[1](RDF(2)))
 # took cubic time)
 for f in [lambda: Gamma0(' ' * 20000 + '!'), lambda: DirichletGroup(' ' * 20000 + '!'), lambda: Gamma0(' ' * 20000 + '11').level()]:
     show(f)
+# a bare prefix is index 0, but a fraction needs digits on both sides; bytes
+# are read up to a NUL
+for t in ['0x/2', '0b/2', '2/0x', '0x/0x2']:
+    refused(lambda: E.an(t))
+print([E.an(t) for t in ['0x', '-0x', '4/0b10', b'11\x00\xff']], Gamma0(b'11\x00\xff').level(), DirichletGroup(b'11\x00\xff').modulus())
