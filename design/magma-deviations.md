@@ -33,7 +33,7 @@ Sagebrush skips global names while a function of the Magma program is running, s
 1. the notebook console;
 2. Bun, where frames are not read;
 3. a function defined in a script and called from the `-i` prompt;
-4. `func< ... >`, which is a lambda.
+4. `func< ... >`, which is a lambda, called where no named function of the program is running: `Show(P.1)` prints `P.1` at the top level, but `$.1` when called from inside a named function.
 
 A function's own local variable holding the structure (Magma's `Q.1` above) is not used either.
 
