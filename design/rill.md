@@ -20,7 +20,7 @@ The feasibility spike (`/scratch/sagebrush-reviews/r-spike/REPORT.md`, branch `s
 
 ## 2. Clean-room rules (standing)
 
-- **Only documentation is read for GPL code.** R, its base and recommended packages, knitr and rmarkdown are GPL. (ggplot2, dplyr, tibble, pillar and rlang are listed on CRAN under MIT; check each one's licence at the version read before relying on that, as the next rule says.) For GPL code we read only documentation: the R manuals, help pages (as text, `rhelp.sh`), the CRAN reference manuals, vignettes, and published books and papers. We never read their source code: no C, no Fortran, and no R-level source.
+- **Only documentation is read for GPL code.** R and its base packages (stats, graphics, grid, utils, ...), knitr and rmarkdown are GPL; each recommended package states its own licence (most are GPL, a few are not, e.g. boot and KernSmooth list `Unlimited`), so check it before relying on it. (ggplot2, dplyr, tibble, pillar and rlang are listed on CRAN under MIT; check each one's licence at the version read before relying on that, as the next rule says.) For GPL code we read only documentation: the R manuals, help pages (as text, `rhelp.sh`), the CRAN reference manuals, vignettes, and published books and papers. We never read their source code: no C, no Fortran, and no R-level source.
 - **The oracle is a black box.** It is R 4.5.3 in VM4 `~/sbm-r` (`/scratch/sagebrush-reviews/r-spike/APPENDIX-A-oracle.md`). We call functions and record outputs. We never print a function object, and never call `body`, `deparse`, `getAnywhere`, `edit`, `fix`, `page` or `View` on one. Inspecting data is fine: `.Random.seed`, `sprintf("%.17g", x)`, `write.csv(dataset)`, `ggplot_build(p)$data`.
 - **The oracle is x86-64 Linux R.** Some of R's arithmetic uses the x87 80-bit extended precision there (`%%` and `%/%` of doubles, for example: `1 %% 0.1` is 0.1 short of 1 and `1 %/% 0.1` is 9). An R on Apple silicon has no 80-bit type and can answer differently, so expected outputs are recorded on x86-64 only, and Rill models the x86-64 results.
 - **Our words, our code.** Help text is never copied into our docs, our docsearch index or our messages. Error and warning texts that R prints, and output layouts, are reproduced as observed behaviour; this is interoperability, as MATLAB mode reproduces MATLAB's.
@@ -28,7 +28,7 @@ The feasibility spike (`/scratch/sagebrush-reviews/r-spike/REPORT.md`, branch `s
   - It covers MIT, BSD and Apache-2.0 packages and reimplementations, for example ggplot2, dplyr, tibble, reticulate, miniR and go-embedded-r.
   - Before anyone opens a file, check that package's licence (the DESCRIPTION `License` field and its LICENSE file) at the exact version read.
   - A ported file's header names the package, version, licence and copyright holder, and the repository's licence notices get an entry.
-  - Everything GPL stays a black box, used only through its docs and the oracle. That means base R and its recommended packages (stats, graphics, grid, ...), knitr, rmarkdown, and R reimplementations derived from GNU R (Renjin, FastR, webR).
+  - Everything GPL stays a black box, used only through its docs and the oracle. That means base R and its base packages (stats, graphics, grid, ...), every GPL recommended package, knitr, rmarkdown, and R reimplementations derived from GNU R (Renjin, FastR, webR).
   - Running a GPL package as the user's own code is fine (§16). Our agents never read its source to build Rill.
 - **Codex writes code only as reviewed patches.** A Codex job returns a patch and a report and pushes nothing. It must pass the clean-room check (no GPL source viewed by any route), and the track's owner signs off and opens the PR.
 - **Each oracle-derived algorithm records its provenance in its PR**, as the RNG section of the spike report does: what was observed, and what was fitted. For example: the RNG seeding and generators, `pretty()`, `format.pval`, and the column-header rules.
@@ -590,7 +590,7 @@ William tried Rill on Nov 30 2026 and his first five commands mostly failed: `su
 | 34 | `factor` | parses | factor and dimnames printing (A1) |
 | 35 | `factor-levels` | exact |  |
 | 36 | `list` | exact |  |
-| 37 | `list-modify` | parses | `str` (#3150) and `summary.data.frame` (A3) |
+| 37 | `list-modify` | parses | `$<-` on lists (A1), then `str` (#3150) |
 | 38 | `matrix` | exact |  |
 | 39 | `matrix-index` | parses | matrix arithmetic (#2851) |
 | 40 | `matrix-arith` | parses | matrix arithmetic (#2851) |
@@ -680,13 +680,13 @@ These notes come from the projects' docs and published reports only (§2).
 | go-embedded-r (Go, BSD) | A clean-room reimplementation with a pinned GNU R oracle; 7,025 recorded expectations | It checks `.Random.seed` as well as the samples, and compares special functions against high-precision math. We do both (§18). Its expectations are being evaluated as an extra, non-scoped corpus, with attribution. |
 | webR | GNU R compiled to wasm (GPL; used by Quarto Live and Shinylive) | The browser baseline we measure against (§19). Its source is off limits. |
 | CoqR | A mechanized R nucleus | A reference for the language's core semantics, read as a paper. |
-| Patsy's R comparison | Formula semantics | `y1 + y2 ~ x` means the SUM as the response in R. The first-hour `lm` cases cover it. |
+| Patsy's R comparison | Formula semantics | `y1 + y2 ~ x` means the SUM as the response in R. The model PRs test it (§18). |
 
 ## 18. Correctness checks beyond the corpus
 
-- **RNG.** RNG corpus cases also record `.Random.seed` after each call, as well as the samples.
+- **RNG.** The next RNG PR adds corpus cases that record `.Random.seed` after each call, as well as the samples (the first-hour RNG items record samples only).
 - **Special functions and distributions.** These are checked against high-precision (200-bit) references by an independent checker, and R's own inexact values are documented in §14.
-- **Models.** `lm` cases check `model.frame()` and `model.matrix()` against R before the coefficients, then `predict()` on new data. The cases include `y1 + y2 ~ x`, interactions, factors and the intercept.
+- **Models.** The model PRs add corpus cases that check `model.frame()` and `model.matrix()` against R before the coefficients, then `predict()` on new data, including `y1 + y2 ~ x`, interactions, factors and the intercept. (The first-hour `lm` items cover the newcomer's calls only.)
 - **Mutation and property tests.** A standing mutation run over `lib/_rill` runs on a spot VM. Property tests check round trips (parse/deparse, format/as.numeric), recycling laws and sort/order.
 - **Audits.** Codex audits are filed as public `audit` issues. Every Rill fix PR says "Fixes #N" or "Part of #N", and the open/closed count per area is the tally.
 

@@ -12,7 +12,7 @@ Rill is Sagebrush's R mode (the design: `design/rill.md`). This directory holds 
 
 **Clean room.** R is used only by calling functions and recording what they print. No R source is read, and no function's code is printed.
 
-**First hour of R.** `first-hour/test_1.R` holds the first-hour list (design/rill.md §15), recorded like every other file but not in `SCOPE.json`. `python3 rill-tests/coverage.py first-hour/test_1.R` prints its parses / runs / exact tiers.
+**First hour of R.** `first-hour/test_1.R` holds the first-hour list (design/rill.md §15), recorded like every other file but not in `SCOPE.json`. `python3 rill-tests/coverage.py rill-tests/first-hour/test_1.R` (from the repository root) prints its parses / runs / exact tiers.
 
 **Checklist for every Rill PR body.**
 - The first-hour line: "first hour: parses P / runs R / exact E of 100", and which items moved.
