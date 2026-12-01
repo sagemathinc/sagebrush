@@ -84,6 +84,19 @@ test("strict JSON: duplicate keys, prototype keys, depth and trailing text are r
   assert.equal(Object.getPrototypeOf(P.strictJson('{"a":{"b":[1,"x",true,null]}}')), null);
 });
 
+test("a queued Core API level does not certify earlier unmerged imports", () => {
+  // The package builder assigns level 112 to this import. The branch has
+  // the group additions at 114 but still lacks the older Poset export.
+  const poset = { ...hello, files: { ...hello.files, "py/hello/__init__.py": "from sage_all import Poset\n" } };
+  for (const level of [112, P.CORE_API_LEVEL]) {
+    const s = makeSet([{ ...poset, level }]);
+    refused(() => P.admitIndex(s.S, s.index, BUILD, reserved),
+      new RegExp(`needs Sagebrush core API 1 level ${level}; this engine is core API 1 level 101`));
+  }
+  const legacy = makeSet([{ ...hello, level: 101 }]);
+  assert.ok(P.admitIndex(legacy.S, legacy.index, BUILD, reserved).modules.has("hello"));
+});
+
 // (a hostile index with correct hashes: the S is its own bytes' digest)
 test("hash-valid hostile sets are refused before anything changes (§4.2)", () => {
   const cases: [string, Pkg[], ((ix: any) => void) | undefined, RegExp][] = [
@@ -99,7 +112,7 @@ test("hash-valid hostile sets are refused before anything changes (§4.2)", () =
     ["a missing dependency", [{ ...hello, requires: ["@sagebrush/nope@1.0.0"] }], undefined, /not in this set/],
     // (one level past this engine's, whatever it is: CORE_API_LEVEL rises as the core's API grows)
     ["needs a newer core", [{ ...hello, level: P.CORE_API_LEVEL + 1 }], undefined,
-      new RegExp(`needs Sagebrush core API 1 level ${P.CORE_API_LEVEL + 1}; this engine is core API 1 level ${P.CORE_API_LEVEL}`)],
+      new RegExp(`needs Sagebrush core API 1 level ${P.CORE_API_LEVEL + 1}; this engine is core API 1 level \\d+`)],
     ["an unknown field", [hello], (ix) => (ix.packages["@sagebrush/hello@0.1.0"].extra = 1), /unknown field/],
     ["a dir that isn't its id's", [hello], (ix) => (ix.packages["@sagebrush/hello@0.1.0"].dir = "other"), /dir must be its id's name/],
     ["another core API", [hello], (ix) => (ix.core_api = 2), /core API 2/],

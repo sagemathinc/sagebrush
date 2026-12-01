@@ -18,6 +18,10 @@ __all__ = ["PermutationGroup", "PermutationGroupElement", "SymmetricGroup", "Alt
            "KleinFourGroup", "TransitiveGroup", "TransitiveGroups", "GL", "MatrixGroup"]
 
 
+# Preserve the reference exception name without exporting a GAP interface.
+_GAPError = type("GAPError", (ValueError,), {})
+
+
 def _Int(x):
     try:
         from _sage_lang import Integer
@@ -48,6 +52,20 @@ def _cycles_of(g):
     if g is None or isinstance(g, int) and g in (0, 1):
         return ()
     raise ValueError("invalid data to initialize a permutation")
+
+
+def _generator_scratch(g):
+    # Domain inference retains a set of labels. Image conversion may also
+    # hold parsed points, index lists and a set used to detect duplicates.
+    if isinstance(g, PermutationGroupElement):
+        count = len(g._im)
+    elif isinstance(g, str):
+        count = len(g)
+    elif isinstance(g, (list, tuple)):
+        count = sum(len(x) if isinstance(x, (list, tuple)) else 1 for x in g)
+    else:
+        count = 0
+    return 128 * count
 
 
 def _point_index(domain, positions, point):
@@ -105,7 +123,7 @@ def _images(g, domain, positions):
 
     im = list(range(n))
     for cycle in cycles:
-        if len(cycle) <= 1:
+        if len(cycle) <= 1 and not (cycle and isinstance(g, str)):
             continue
         try:
             indices = [_point_index(domain, positions, x) for x in cycle]
@@ -280,6 +298,9 @@ class PermutationGroupElement:
     __invert__ = inverse
 
     def __pow__(self, k):
+        from sage_all import Rational
+        if isinstance(k, Rational):
+            raise TypeError("a permutation exponent must be an integer")
         k = operator.index(k)
         base = self if k >= 0 else self.inverse()
         r = PermutationGroupElement._make(range(len(self._im)), self._parent)
@@ -517,7 +538,10 @@ class _PermutationConjugacyClass:
         return self._elements[0]
 
     def cardinality(self):
-        return _Int(len(self._elements))
+        return _Int(len(self))
+
+    def __len__(self):
+        return len(self._elements)
 
     def list(self):
         return list(self._elements)
@@ -552,6 +576,9 @@ class PermutationGroup:
             gens = gens.gens()
         else:
             gens = list(gens)
+        scratch = [_generator_scratch(g) for g in gens]
+        if domain is None and scratch:
+            _group_budget("The generator data of a permutation group")(256 + sum(scratch))
         labels = _infer_domain(gens) if domain is None else domain
         if not isinstance(labels, range):
             labels = tuple(labels)
@@ -559,12 +586,11 @@ class PermutationGroup:
                 labels = range(1, len(labels) + 1)
         self._labels = labels
         self._n = len(labels)
-        # (the position table and each generator's image list have an entry a
-        # point, the image a fresh int past 256: about 40 bytes measured; a
-        # point below 1 makes the domain the whole range up to 1)
+        # Charge the retained images, the position table when present and
+        # the scratch used while converting one generator.
         positioned = not (isinstance(labels, range) and labels.start == labels.step == 1)
         _group_budget("A permutation group domain of %d points" % self._n)(
-            256 + self._n * (48 * (len(gens) + 1) + (128 if positioned else 0)))
+            256 + self._n * (48 * (len(gens) + 1) + (128 if positioned else 0)) + max(scratch, default=0))
         self._positions = None if not positioned else {
             label: i for i, label in enumerate(labels)}
         if self._positions is not None and len(self._positions) != self._n:
@@ -772,9 +798,13 @@ class PermutationGroup:
             admit(len(elts) * (entry_bytes + 256 * len(sides) * len(gens)))
         G = DiGraph()
         G.add_vertices(elts)
+        # For coincident two-sided edges, later generators take priority,
+        # with right multiplication first for a tie on the same generator.
+        if side == "twosided":
+            pairs.reverse()
         for g in elts:
-            for direction in sides:
-                for label, s in pairs:
+            for label, s in pairs:
+                for direction in sides:
                     h = g * s if direction == "right" else s * g
                     if h not in elts or G.has_edge(g, h):
                         continue
@@ -1010,15 +1040,24 @@ class PermutationGroup:
         if not subgroup.is_subgroup(self):
             raise ValueError("%s is not a subgroup of %s" % (subgroup, self))
         _group_budget("Cosets of a permutation group")(int(self.order()) * (512 + 96 * self._n))
-        elements = self.list()
-        members = [self(h, check=False) for h in subgroup.list()]
-        seen = set()
+        elements = sorted(self.list(), key=lambda g: g._im)
+        members = sorted((self(h, check=False) for h in subgroup.list()), key=lambda h: h._im)
+        remaining = set(elements)
         cosets = []
         for g in elements:
-            if g not in seen:
-                coset = [h * g if side == "right" else g * h for h in members]
-                seen.update(coset)
-                cosets.append(coset)
+            if g not in remaining:
+                continue
+            # The first element is the least right representative in image
+            # order. Its inverse represents the corresponding left coset.
+            right = [h * g for h in members]
+            remaining.difference_update(right)
+            if side == "left":
+                inverse = g.inverse()
+                cosets.append([inverse * h for h in members])
+            else:
+                cosets.append(right)
+        if side == "left":
+            cosets.sort(key=lambda coset: coset[0]._im)
         return cosets
 
     def subgroups(self):
@@ -1059,15 +1098,44 @@ class PermutationGroup:
         larger = other if smaller is self else self
         # (an element collected: its image tuple and the generator made of
         # it, measured about 1.1 KB at degree 9)
-        _group_budget("An intersection of permutation groups")(int(smaller.order()) * (512 + 128 * self._n))
-        return self._sub(_images(g, self._labels, self._positions) for g in smaller if g in larger)
+        _group_budget("An intersection of permutation groups")(
+            int(smaller.order()) * (512 + 128 * max(self._n, other._n)))
+        domain = range(1, larger._n + 1)
+        generators = []
+        degree = 1
+        for g in smaller:
+            moved = next((i + 1 for i in range(smaller._n - 1, -1, -1) if g._im[i] != i), 0)
+            if not moved or moved > larger._n:
+                continue
+            raw = PermutationGroupElement._make(g._im[:moved])
+            if larger._contains_images(_images(raw, domain, None)):
+                generators.append(raw)
+                degree = max(degree, moved)
+        return PermutationGroup(generators, domain=range(1, degree + 1))
 
     def centralizer(self, other):
         """The subgroup commuting with an element or with every element of a group."""
-        gens = other.gens() if isinstance(other, PermutationGroup) else (other,)
-        gens = tuple(self(g, check=False) for g in gens)
+        if isinstance(other, PermutationGroup):
+            gens = other._gens
+        else:
+            if not isinstance(other, PermutationGroupElement):
+                other = self(other, check=False)
+            gens = (other._im,)
+
+        def commutes(g, h):
+            # Outside an image tuple the permutation fixes every point.
+            # Agreement on the support of g forces h to preserve that
+            # support, so the products agree off the support as well.
+            for i, j in enumerate(g):
+                if i != j:
+                    hi = h[i] if i < len(h) else i
+                    hj = h[j] if j < len(h) else j
+                    if hj != (g[hi] if hi < len(g) else hi):
+                        return False
+            return True
+
         _group_budget("A centralizer in a permutation group")(int(self.order()) * (512 + 128 * self._n))
-        return self._sub(g._im for g in self if all(g * h == h * g for h in gens))
+        return self._sub(g._im for g in self if all(commutes(g._im, h) for h in gens))
 
     def center(self):
         """The subgroup commuting with every element of this group."""
@@ -1103,7 +1171,12 @@ class PermutationGroup:
         hash(point)
         try:
             if action == "OnPoints":
-                return tuple(self._label(x) for x in self._q("orbit", point=self._index(point)))
+                seed = self._index(point)
+                if self._positions is None:
+                    return tuple(self._label(x) for x in self._q("orbit", point=seed))
+                reps = _orbit_representatives(seed, self._gens, lambda x, g: g[x],
+                                              _group_budget("An orbit on labelled points"), 256)
+                return tuple(self._label(x) for x in reps)
             seed = tuple(self._index(x) for x in point)
         except KeyError as error:
             raise ValueError("%s is not part of the domain" % error.args[0]) from None
@@ -1112,7 +1185,10 @@ class PermutationGroup:
                                           _group_budget("An orbit on tuples"), 256 + 16 * len(seed))
             return tuple(tuple(self._label(i) for i in x) for x in reps)
         from _sage_combinat import Set
-        reps = _orbit_representatives(frozenset(seed), self.gens(), self._act_on_set,
+        points = frozenset(seed)
+        if len(points) != len(seed):
+            raise _GAPError("OnSets: <set> must be a set")
+        reps = _orbit_representatives(points, self.gens(), self._act_on_set,
                                       _group_budget("An orbit on sets"), 256 + 64 * len(seed))
         return tuple(Set(self._label(i) for i in x) for x in reps)
 
@@ -1860,23 +1936,32 @@ def _good_reduction_prime(gens):
 
 def MatrixGroup(*gens):
     """The group generated by invertible matrices over a finite field, ZZ or QQ."""
+    from _sage_ffmat import _vector_pushout
     from _sage_matrix import matrix
     from _sage_poly import QQ, ZZ
     if len(gens) == 1 and isinstance(gens[0], (list, tuple)):
         gens = tuple(gens[0])
     if not gens:
         raise ValueError("need at least one generator")
-    base, n = gens[0].base_ring(), int(gens[0].nrows())
-    if base is not ZZ and base is not QQ and not (base.is_field() and getattr(base, "is_finite", lambda: False)()):
-        raise NotImplementedError("matrix groups over this base ring")
+    n = int(gens[0].nrows())
+    if n == 0:
+        raise ValueError("need at least one generator")
+    base = ZZ
+    for g in gens:
+        if g.nrows() != n or g.ncols() != n:
+            raise ValueError("the matrices must have a common square matrix space")
+        ring = g.base_ring()
+        if ring is not ZZ and ring is not QQ and not (ring.is_field() and getattr(ring, "is_finite", lambda: False)()):
+            raise NotImplementedError("matrix groups over this base ring")
+        base = _vector_pushout(base, ring)
+        if base is None:
+            raise TypeError("all generators must be matrices over a common ring")
     copied = []
     for g in gens:
-        if g.base_ring() != base or g.nrows() != n or g.ncols() != n:
-            raise ValueError("the matrices must have a common square matrix space")
-        determinant = g.det()
+        h = matrix(base, n, n, g.list()) if g.base_ring() == base else g.change_ring(base)
+        determinant = h.det()
         if not determinant or base is ZZ and abs(determinant) != 1:
             raise ValueError("each generator must be an invertible matrix")
-        h = matrix(base, n, n, g.list())
         h.set_immutable()
         copied.append(h)
     return _MatrixGroup(n, base, tuple(copied))

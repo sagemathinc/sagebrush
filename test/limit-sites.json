@@ -10904,6 +10904,17 @@
   "reason": "the group's domain, or the elements a subgroup collects, admitted against the memory guard before they are built",
   "explained": true
  },
+ "lib/sage_permgroup.py :: PermutationGroup.__init__ :: _group_budget(\"The generator data of a permutation group\")(256 + sum(scratch)) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "sage",
+  "reason": "Generator parsing and inferred point labels are admitted before they are built."
+ },
  "lib/sage_permgroup.py :: PermutationGroup.__iter__ :: admit = _group_budget(\"A permutation group iterator\") #0": {
   "class": "2",
   "disposition": {
@@ -10955,16 +10966,16 @@
   "explained": true,
   "owner": "sage"
  },
- "lib/sage_permgroup.py :: PermutationGroup.intersection :: _group_budget(\"An intersection of permutation groups\")(int(smaller.order()) * (512 + 128 * self._n)) #0": {
+ "lib/sage_permgroup.py :: PermutationGroup.intersection :: _group_budget(\"An intersection of permutation groups\")( #0": {
   "class": "2",
   "disposition": {
    "2": {
     "route": "memguard"
    }
   },
+  "explained": true,
   "owner": "sage",
-  "reason": "the group's domain, or the elements a subgroup collects, admitted against the memory guard before they are built",
-  "explained": true
+  "reason": "Membership images and the collected intersection elements use the existing allowance."
  },
  "lib/sage_permgroup.py :: PermutationGroup.is_isomorphic :: if n > _ISO_MAX: #0": {
   "class": "coverage",
@@ -11011,6 +11022,17 @@
   "owner": "sage",
   "reason": "the group's domain, or the elements a subgroup collects, admitted against the memory guard before they are built",
   "explained": true
+ },
+ "lib/sage_permgroup.py :: PermutationGroup.orbit :: _group_budget(\"An orbit on labelled points\"), 256) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "sage",
+  "reason": "Each breadth-first orbit entry is admitted before it is added."
  },
  "lib/sage_permgroup.py :: PermutationGroup.orbit :: _group_budget(\"An orbit on sets\"), 256 + 64 * len(seed)) #0": {
   "class": "2",
