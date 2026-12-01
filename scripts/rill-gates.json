@@ -126,6 +126,14 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:cor": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:cov": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:cut": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
