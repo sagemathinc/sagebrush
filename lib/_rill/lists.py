@@ -101,6 +101,9 @@ def double_bracket(sess, call, args):
         # needs them)
         raise NotSupported("[[ with several subscripts")
     is_list = isinstance(x, RList)
+    from .frames import double_bracket_df, is_df
+    if is_df(x):
+        return double_bracket_df(x, i, call, exact)
     if is_list:
         _only_names(x, "[[")
     elif x.attrs and set(x.attrs) != {"names"}:
