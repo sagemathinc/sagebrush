@@ -3102,13 +3102,25 @@ def lexsort(keys, axis=-1):
     return array(sorted(range(n), key=lambda i: tuple(k[i] for k in reversed(keys))), dtype=int64)
 
 
-def _sort_less(kind):
-    # (NumPy's sort order, which searchsorted and digitize search in, as NumPy's Tag::less: a float NaN after every
-    # number, +inf too; a complex number by real part, then imaginary part, as NumPy's [R + Rj, R + nanj, nan + Rj,
-    # nan + nanj]. Other kinds, ints, strings, bytes and objects, by their own <)
+def _search_cmp(kind, side):
+    # (the comparison searchsorted and digitize search with, cmp(a[i], key), as NumPy 2.5.1's binsearch.cpp: left
+    # is Tag::less, right Tag::less_equal, not less(key, a[i]). Tag::less is NumPy's sort order: a float NaN after
+    # every number, +inf too; a complex number by real part, then imaginary part, as NumPy's [R + Rj, R + nanj,
+    # nan + Rj, nan + nanj]; ints by <. Strings, bytes and objects take the generic search's OBJECT_compare, -1,
+    # 0 or 1: a[i] < key asked first, then, unless true, a[i] > key, a[i] on the left both times and on either
+    # side, so an object lacking a comparison fails as in NumPy; left is compare < 0, right compare <= 0)
+    if kind == "O":
+        def compare(a, b):
+            if a < b:
+                return -1
+            return 1 if a > b else 0
+        if side == "left":
+            return lambda a, b: compare(a, b) < 0
+        return lambda a, b: compare(a, b) <= 0
     if kind == "f":
-        return lambda a, b: a < b or (b != b and a == a)
-    if kind == "c":
+        def less(a, b):
+            return a < b or (b != b and a == a)
+    elif kind == "c":
         def less(a, b):
             if a.real < b.real:
                 return a.imag == a.imag or b.imag != b.imag
@@ -3117,8 +3129,10 @@ def _sort_less(kind):
             if a.real == b.real or (a.real != a.real and b.real != b.real):
                 return a.imag < b.imag or (b.imag != b.imag and a.imag == a.imag)
             return b.real != b.real
-        return less
-    return lambda a, b: a < b
+    else:
+        def less(a, b):
+            return a < b
+    return less if side == "left" else (lambda a, b: not less(b, a))
 
 
 def searchsorted(a, v, side="left", sorter=None):
@@ -3128,11 +3142,9 @@ def searchsorted(a, v, side="left", sorter=None):
         raise ValueError("object of too small depth for desired array" if a.ndim == 0 else "object too deep for desired array")
     vv = asarray(v)
     kinds = (a.dtype.kind, vv.dtype.kind)
-    # (the common type's order, as NumPy's: an object or string side makes it the generic search, by <)
+    # (the common type's order, as NumPy's: an object or string side makes it the generic search)
     kind = "O" if _builtins.any(k not in "biufc" for k in kinds) else "c" if "c" in kinds else "f" if "f" in kinds else "i"
-    less = _sort_less(kind)
-    # (left finds the first a[i] not less than the key, right the first greater: cmp is NumPy's less or less_equal)
-    cmp = less if side == "left" else (lambda x, y: not less(y, x))
+    cmp = _search_cmp(kind, side)
     arr = a.tolist()
     keys = vv.ravel().tolist()
     if kind == "c":
@@ -3613,11 +3625,12 @@ def digitize(x, bins, right=False):
     x, bins = asarray(x), asarray(bins)
     if x.dtype.kind == "c":
         raise TypeError("x may not be complex")
-    # (bins as float64 under the safe rule, as NumPy's _monotonicity: complex, object and string edges refused)
-    if bins.dtype.kind not in "biuf":
-        raise TypeError(f"Cannot cast array data from {bins.dtype!r} to dtype('float64') according to the rule 'safe'")
+    # (bins as a 1-D float64 array, as NumPy's _monotonicity: the rank checked first, then the safe cast, which
+    # refuses complex, object and string edges)
     if bins.ndim != 1:
         raise ValueError("object of too small depth for desired array" if bins.ndim == 0 else "object too deep for desired array")
+    if bins.dtype.kind not in "biuf":
+        raise TypeError(f"Cannot cast array data from {bins.dtype!r} to dtype('float64') according to the rule 'safe'")
     mono = _monotonicity(bins.astype(float64).tolist())
     if mono == 0:
         raise ValueError("bins must be monotonically increasing or decreasing")

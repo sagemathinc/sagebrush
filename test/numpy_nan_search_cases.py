@@ -89,3 +89,67 @@ show("searchsorted unsorted right", lambda: np.searchsorted([3, 1, 4, 1, 5, 9, 2
 show("searchsorted unsorted nan sorter", lambda: np.searchsorted([nan, 2, 0, 1, nan], [nan, 1, 0.5], sorter=[2, 0, 3, 1, 4]))
 show("searchsorted unsorted complex", lambda: np.searchsorted([complex(1, nan), 0j, complex(nan, 0), 1 + 1j], [complex(0, 1), complex(nan, nan), 1 + 1j]))
 show("searchsorted sorter out of range", lambda: np.searchsorted([0.0, 1.0], [0.5], sorter=[0, 2]))
+# the bins' rank is checked before their dtype, as NumPy's _monotonicity
+show("digitize 2-D object bins", lambda: np.digitize([0.5], np.array([[0, 1]], dtype=object)))
+show("digitize scalar complex bins", lambda: np.digitize([0.5], 1j))
+show("digitize 2-D complex bins", lambda: np.digitize([0.5], np.array([[0j, 1j]])))
+show("digitize scalar string bins", lambda: np.digitize([0.5], "a"))
+
+
+# objects through NumPy's generic search: a[i] < key asked first, then
+# a[i] > key, a[i] on the left both times; the keys compared with each other
+# the same way (the range kept from the last key's)
+class Key:
+    def __lt__(self, other):
+        if isinstance(other, (int, Key)):
+            return isinstance(other, int) and other >= 0
+        return NotImplemented
+
+    def __gt__(self, other):
+        if isinstance(other, Key):
+            return False
+        if isinstance(other, int) and other < 0:
+            return True
+        return NotImplemented
+
+    def __repr__(self):
+        return "Key()"
+
+
+class Lt:
+    # (only __lt__: a > b is b < a reflected)
+    def __init__(self, v):
+        self.v = v
+
+    def __lt__(self, other):
+        return self.v < (other.v if isinstance(other, Lt) else other)
+
+
+class GtLe:
+    # (only __gt__ and __le__: a < b is b > a reflected)
+    def __init__(self, v):
+        self.v = v
+
+    def __gt__(self, other):
+        return self.v > (other.v if isinstance(other, GtLe) else other)
+
+    def __le__(self, other):
+        return self.v <= (other.v if isinstance(other, GtLe) else other)
+
+
+def obj(*xs):
+    a = np.empty(len(xs), dtype=object)
+    a[:] = xs
+    return a
+
+
+for side in ("left", "right"):
+    show(f"searchsorted Key {side}", lambda: np.searchsorted(obj(-1), obj(Key(), 0), side=side))
+    show(f"searchsorted Key keys reversed {side}", lambda: np.searchsorted(obj(-1), obj(0, Key()), side=side))
+    show(f"searchsorted Key in a {side}", lambda: np.searchsorted(obj(-2, -1), obj(Key()), side=side))
+    show(f"searchsorted only __lt__ {side}", lambda: np.searchsorted(obj(Lt(1), Lt(2), Lt(2), Lt(3)), obj(Lt(2), Lt(0), Lt(5), Lt(2)), side=side))
+    show(f"searchsorted only __lt__, int keys {side}", lambda: np.searchsorted(obj(Lt(1), Lt(2), Lt(3)), obj(2, 0), side=side))
+    show(f"searchsorted only __lt__, int a {side}", lambda: np.searchsorted(obj(1, 2, 3), obj(Lt(2)), side=side))
+    show(f"searchsorted only __gt__/__le__ {side}", lambda: np.searchsorted(obj(GtLe(1), GtLe(2), GtLe(2), GtLe(3)), obj(GtLe(2), GtLe(0), GtLe(5), GtLe(2)), side=side))
+    show(f"searchsorted only __gt__/__le__, int keys {side}", lambda: np.searchsorted(obj(GtLe(1), GtLe(2), GtLe(3)), obj(2, 4), side=side))
+    show(f"searchsorted only __gt__/__le__, int a {side}", lambda: np.searchsorted(obj(1, 2, 3), obj(GtLe(2)), side=side))

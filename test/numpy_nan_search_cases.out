@@ -68,3 +68,25 @@ searchsorted unsorted right -> (dtype('int64'), [0, 2, 2, 2, 4, 7, 8, 8, 8])
 searchsorted unsorted nan sorter -> (dtype('int64'), [4, 1, 1])
 searchsorted unsorted complex -> (dtype('int64'), [2, 4, 2])
 searchsorted sorter out of range -> ValueError Sorter index out of range.
+digitize 2-D object bins -> ValueError object too deep for desired array
+digitize scalar complex bins -> ValueError object of too small depth for desired array
+digitize 2-D complex bins -> ValueError object too deep for desired array
+digitize scalar string bins -> ValueError object of too small depth for desired array
+searchsorted Key left -> (dtype('int64'), [1, 1])
+searchsorted Key keys reversed left -> TypeError '<' not supported between instances of 'int' and 'Key'
+searchsorted Key in a left -> (dtype('int64'), [2])
+searchsorted only __lt__ left -> (dtype('int64'), [1, 0, 4, 1])
+searchsorted only __lt__, int keys left -> TypeError '>' not supported between instances of 'Lt' and 'int'
+searchsorted only __lt__, int a left -> TypeError '<' not supported between instances of 'int' and 'Lt'
+searchsorted only __gt__/__le__ left -> (dtype('int64'), [1, 0, 4, 1])
+searchsorted only __gt__/__le__, int keys left -> TypeError '<' not supported between instances of 'GtLe' and 'int'
+searchsorted only __gt__/__le__, int a left -> TypeError '>' not supported between instances of 'int' and 'GtLe'
+searchsorted Key right -> (dtype('int64'), [1, 1])
+searchsorted Key keys reversed right -> TypeError '<' not supported between instances of 'int' and 'Key'
+searchsorted Key in a right -> (dtype('int64'), [2])
+searchsorted only __lt__ right -> (dtype('int64'), [3, 0, 4, 3])
+searchsorted only __lt__, int keys right -> TypeError '>' not supported between instances of 'Lt' and 'int'
+searchsorted only __lt__, int a right -> TypeError '<' not supported between instances of 'int' and 'Lt'
+searchsorted only __gt__/__le__ right -> (dtype('int64'), [3, 0, 4, 3])
+searchsorted only __gt__/__le__, int keys right -> TypeError '<' not supported between instances of 'GtLe' and 'int'
+searchsorted only __gt__/__le__, int a right -> TypeError '>' not supported between instances of 'int' and 'GtLe'
