@@ -2809,6 +2809,9 @@ test("signatures Magma has and Sagebrush doesn't yet are refused in words, not B
   const { join } = require("node:path");
   const cases: [string, RegExp][] = [
     ['ModularSymbols("37B");', /ModularSymbols of a label \(a string\) is not supported\s+yet/],
+    ['ModularSymbols("37B", 1);', /ModularSymbols of a label \(a string\) is not supported\s+yet/],
+    ['CyclicGroup(GrpAb, 4);', /CyclicGroup of the category GrpAb is not supported yet/],
+    ['CyclicGroup(GrpPC, 4);', /CyclicGroup of the category GrpPC is not supported yet/],
     ['Newforms("11A");', /Newforms of a label \(a string\) is not supported yet/],
     ['P<x, y> := PolynomialRing(Rationals(), 2, "glex");', /PolynomialRing in more than one variable \(or with weights\) is not\s+supported yet/],
     ['P<x> := PolynomialRing(Rationals(), 1, "grevlex");', /PolynomialRing in more than one variable \(or with weights\) is not\s+supported yet/],

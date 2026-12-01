@@ -1,0 +1,54 @@
+
+>> CyclicGroup(GrpPermElt, 4);
+              ^
+Runtime error in 'CyclicGroup': Bad argument types
+Argument types given: Cat[GrpPermElt], RngIntElt
+
+
+>> CyclicGroup(SeqEnum, 4);
+              ^
+Runtime error in 'CyclicGroup': Bad argument types
+Argument types given: Cat[SeqEnum], RngIntElt
+
+
+>> ModularSymbols(GrpPerm);
+                 ^
+Runtime error in 'ModularSymbols': Bad argument types
+Argument types given: Cat[GrpPerm]
+
+
+>> Newforms(GrpPerm);
+           ^
+Runtime error in 'Newforms': Bad argument types
+Argument types given: Cat[GrpPerm]
+
+
+>> ModularSymbols("37B", 1, 1);
+                 ^
+Runtime error in 'ModularSymbols': Bad argument types
+Argument types given: MonStgElt, RngIntElt, RngIntElt
+
+
+>> PolynomialRing(42, 1, "grevlex");
+                 ^
+Runtime error in 'PolynomialRing': Bad argument types
+Argument types given: RngIntElt, RngIntElt, MonStgElt
+
+
+>> PolynomialRing(Rationals(), 1, GrpPerm);
+                 ^
+Runtime error in 'PolynomialRing': Bad argument types
+Argument types given: FldRat, RngIntElt, Cat[GrpPerm]
+
+
+>> RSpace(GF(4), GF(2));
+         ^
+Runtime error in 'RSpace': Bad argument types
+Argument types given: FldFin, FldFin
+
+
+>> RSpace(ModularSymbols(11));
+         ^
+Runtime error in 'RSpace': Bad argument types
+Argument types given: ModSym
+
