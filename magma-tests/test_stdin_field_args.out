@@ -1,0 +1,102 @@
+
+>> Signature(f);
+            ^
+Runtime error in 'Signature': Bad argument types
+Argument types given: RngUPolElt[RngInt]
+
+
+>> Signature(5);
+            ^
+Runtime error in 'Signature': Bad argument types
+Argument types given: RngIntElt
+
+
+>> IntegralBasis(f);
+                ^
+Runtime error in 'IntegralBasis': Bad argument types
+Argument types given: RngUPolElt[RngInt]
+
+
+>> IntegralBasis(5);
+                ^
+Runtime error in 'IntegralBasis': Bad argument types
+Argument types given: RngIntElt
+
+
+>> ClassGroup(f);
+             ^
+Runtime error in 'ClassGroup': Bad argument types
+Argument types given: RngUPolElt[RngInt]
+
+
+>> ClassGroup(5);
+             ^
+Runtime error in 'ClassGroup': Bad argument types
+Argument types given: RngIntElt
+
+
+>> UnitGroup(f);
+            ^
+Runtime error in 'UnitGroup': Bad argument types
+Argument types given: RngUPolElt[RngInt]
+
+
+>> UnitGroup(5);
+            ^
+Runtime error in 'UnitGroup': Bad argument types
+Argument types given: RngIntElt
+
+
+>> Regulator(f);
+            ^
+Runtime error in 'Regulator': Bad argument types
+Argument types given: RngUPolElt[RngInt]
+
+
+>> Regulator(5);
+            ^
+Runtime error in 'Regulator': Bad argument types
+Argument types given: RngIntElt
+
+
+>> UnitRank(f);
+           ^
+Runtime error in 'UnitRank': Bad argument types
+Argument types given: RngUPolElt[RngInt]
+
+
+>> UnitRank(5);
+           ^
+Runtime error in 'UnitRank': Bad argument types
+Argument types given: RngIntElt
+
+
+>> MaximalOrder(5);
+               ^
+Runtime error in 'MaximalOrder': Bad argument types
+Argument types given: RngIntElt
+
+
+>> ClassNumber(f);
+              ^
+Runtime error in 'ClassNumber': Bad argument types
+Argument types given: RngUPolElt[RngInt]
+
+
+>> Signature(y^2 - 2);
+            ^
+Runtime error in 'Signature': Bad argument types
+Argument types given: RngUPolElt[FldRat]
+
+
+>> Decomposition(f, 2);
+                ^
+Runtime error in 'Decomposition': Bad argument types
+Argument types given: RngUPolElt[RngInt], RngIntElt
+
+
+>> Decomposition(7, 2);
+                ^
+Runtime error in 'Decomposition': Bad argument types
+Argument types given: RngIntElt, RngIntElt
+

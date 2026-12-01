@@ -8055,7 +8055,8 @@ _CALL_POS_NAMES = frozenset((
     "Alt ChangeRing CharacteristicPolynomial Coercion ConjugacyClasses CyclicGroup DefiningPolynomial DerivedSubgroup Embed "
     "FiniteField GF GaloisField Generator Identity Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive MinimalPolynomial Ngens Norm "
     "Normalise Normalize Numerator Orbit Orbits PrimeField Root RootsInSplittingField Solution SquarefreeFactorization "
-    "Stabilizer Submatrix Subsets Sym Trace Vector").split())
+    "Stabilizer Submatrix Subsets Sym Trace Vector"
+    " MaximalOrder Signature IntegralBasis ClassNumber ClassGroup UnitGroup Regulator UnitRank Decomposition").split())
 _CALLPOS = []
 
 
@@ -10366,12 +10367,23 @@ class _MOrder:
         return self.K._magma_discriminant() if self.K._quadratic else self.K.discriminant()
 
 
-def _field(x):
+def _field(x, name, args=None):
+    """The number field of x (a number field or its maximal order) for the
+    intrinsic `name`; for anything else Magma's errors (checked against
+    Magma 2.18): an integer or a polynomial is Bad argument types, except
+    where Magma has a signature for it (MaximalOrder(f), the equation
+    order's; ClassNumber(n)), refused in words, as is the rest."""
     if isinstance(x, _MOrder):
         return x.K
     if isinstance(x, _snf.NumberField_absolute):
         return x
-    raise MagmaError("Bad argument types: a number field or its maximal order is expected")
+    args = (x,) if args is None else args
+    poly = isinstance(x, _sp.Polynomial)
+    if (name == "MaximalOrder" and poly) or (name == "ClassNumber" and _int(x)):
+        raise MagmaError("%s of a %s is not supported yet" % (name, "polynomial" if poly else "integer"), "'%s'" % name)
+    if poly or _int(x):
+        raise _bad_types(name, args, _located(name))
+    raise MagmaError("%s of a %s is not supported yet" % (name, _type_of(x)), "'%s'" % name)
 
 
 def NumberField(f, *, Check=True):
@@ -10718,21 +10730,21 @@ def Basis(K):
 def MaximalOrder(K):
     if isinstance(K, _MOrder):
         return K
-    return _field(K)._maximal_order()
+    return _field(K, "MaximalOrder")._maximal_order()
 
 
 RingOfIntegers = IntegerRing_ = MaximalOrder
 
 
 def Signature(K):
-    r1, r2 = _field(K).signature()
+    r1, r2 = _field(K, "Signature").signature()
     return _multi([r1, r2])
 
 
 def IntegralBasis(K):
     """Magma's integral basis: lower triangular over 1, a, a^2, ... (the
     denominators at the high powers)."""
-    F = _field(K)
+    F = _field(K, "IntegralBasis")
     d = F._nfdata()
     rows = d["basis"]
     from _sagebrush_lib import nf as _nfm
@@ -10743,7 +10755,7 @@ def IntegralBasis(K):
 
 
 def ClassNumber(K):
-    return _field(K).class_number()
+    return _field(K, "ClassNumber").class_number()
 
 
 class _ClassGroupMap:
@@ -10763,7 +10775,7 @@ def ClassGroup(K, *, Bound=None, Proof=None):
     if Bound is not None:
         # Magma's bound for the generators isn't modelled
         raise MagmaError("ClassGroup with the parameter Bound is not supported yet")
-    F = _field(K)
+    F = _field(K, "ClassGroup")
     # Proof (true or "Full") is forwarded: proven or an error ("GRH",
     # "Subgroup" or none: the GRH result)
     proof = True if Proof is True or (isinstance(Proof, str) and Proof.lower() in ("full", "bound")) else None
@@ -10772,7 +10784,7 @@ def ClassGroup(K, *, Bound=None, Proof=None):
 
 
 def UnitGroup(K):
-    F = _field(K)
+    F = _field(K, "UnitGroup")
     G = _AbGroup([F.number_of_roots_of_unity()] + [0] * F.unit_rank())
     return _multi([G, _ClassGroupMap(G, F._maximal_order(), ideals=False)])
 
@@ -10780,13 +10792,13 @@ def UnitGroup(K):
 def Regulator(K):
     # the regulator as a decimal string; printed to the digits it has, less
     # two kept back for its rounding
-    s = str(_field(K)._bnfdata()["regulator"])
+    s = str(_field(K, "Regulator")._bnfdata()["regulator"])
     digits = len(_re.sub(r"[^0-9]", "", s).lstrip("0"))
     return MReal.of(_Fraction(s), max(digits - 2, 10))
 
 
 def UnitRank(K):
-    return _field(K).unit_rank()
+    return _field(K, "UnitRank").unit_rank()
 
 
 class _MPrime:
@@ -10807,7 +10819,7 @@ def _vec_str(v):
 
 
 def Decomposition(O, p):
-    F = _field(O)
+    F = _field(O, "Decomposition", (O, p))
     return MSeq(MTuple([_MPrime(P, F._maximal_order()), P.ramification_index()]) for P in F.primes_above(int(p)))
 
 

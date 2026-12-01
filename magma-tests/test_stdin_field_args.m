@@ -1,0 +1,20 @@
+// Number-field intrinsics given an integer or a polynomial: Magma's Bad argument types, at the call's (
+P<x> := PolynomialRing(Integers()); f := x^2 + 5;
+Q<y> := PolynomialRing(Rationals());
+Signature(f);
+Signature(5);
+IntegralBasis(f);
+IntegralBasis(5);
+ClassGroup(f);
+ClassGroup(5);
+UnitGroup(f);
+UnitGroup(5);
+Regulator(f);
+Regulator(5);
+UnitRank(f);
+UnitRank(5);
+MaximalOrder(5);
+ClassNumber(f);
+Signature(y^2 - 2);
+Decomposition(f, 2);
+Decomposition(7, 2);
