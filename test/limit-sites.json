@@ -7172,6 +7172,31 @@
   "class": "none",
   "owner": "memory guards' message (item D)"
  },
+ "lib/_numpy_ufunc.py ::  :: _REORDERABLE = {\"add\", \"multiply\", \"maximum\", \"minimum\", \"fmax\", \"fmin\", \"hypot\", \"gcd\", \"bitwise_and\", \"bitwise_or\", #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: the maximum and minimum ufuncs' names and kernels"
+ },
+ "lib/_numpy_ufunc.py :: clip :: name = (\"clip\" if hi is not None else \"maximum\") if lo is not None else \"minimum\" if hi is not None else \"positive\" #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: the maximum and minimum ufuncs' names and kernels"
+ },
+ "lib/_numpy_ufunc.py :: reduce :: if not info.min <= int(initial) <= info.max: #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "NumPy's own errors, as NumPy raises them: an integer initial outside the dtype's range (OverflowError), a reduceat index array of more than one dimension (ValueError); not a Sagebrush limit"
+ },
+ "lib/_numpy_ufunc.py :: reduceat :: raise NotImplementedError(\"%s.reduceat into an out of another shape: NumPy's refusal not supported yet\" % uf.__name__) #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "ufunc.reduceat into an out of another shape: NumPy's own refusal not reproduced yet, refused in words (NotImplementedError); not a cap"
+ },
+ "lib/_numpy_ufunc.py :: reduceat :: raise ValueError(\"setting an array element with a sequence. The requested array would exceed the maximum \" #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "NumPy's own errors, as NumPy raises them: an integer initial outside the dtype's range (OverflowError), a reduceat index array of more than one dimension (ValueError); not a Sagebrush limit"
+ },
  "lib/_os_lazy.py :: PathLike.__fspath__ :: raise NotImplementedError #0": {
   "class": "none",
   "owner": "python (@sagebrush-python)",
@@ -14818,16 +14843,6 @@
   "owner": "python",
   "reason": "the heap a range's item takes, estimated for its admission (a number up to 2**53 is a 16-byte heap number, a larger one a BigInt); it refuses nothing itself"
  },
- "src/runtime/numpy.ts :: binary :: const beyond64 = big < I64MIN || big > I64MAX; #0": {
-  "class": "none",
-  "owner": "python (@sagebrush-python)",
-  "reason": "matched text that refuses nothing of a cap: I64MAX/U64MAX, the int64 and uint64 ranges (and a smaller dtype's), past which NumPy 2's weak-scalar rule (NEP 50) makes a Python int an OverflowError or a comparison's constant answer"
- },
- "src/runtime/numpy.ts :: binary :: const outside = dt.kind !== \"b\" && (dt === D.uint64 ? big < 0n || big > U64MAX : rg ? big < BigInt(rg[0]) || big > BigInt(rg[1]) : beyond64); #0": {
-  "class": "none",
-  "owner": "python (@sagebrush-python)",
-  "reason": "matched text that refuses nothing of a cap: I64MAX/U64MAX, the int64 and uint64 ranges (and a smaller dtype's), past which NumPy 2's weak-scalar rule (NEP 50) makes a Python int an OverflowError or a comparison's constant answer"
- },
  "src/runtime/numpy.ts :: cLongRange :: const MINMAX_OPS: Record<string, boolean> = { maximum: true, minimum: true, fmax: true, fmin: true }; #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -14837,6 +14852,26 @@
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: I64MAX and U64MAX, the int64 and uint64 ranges, by which NumPy discovers a Python int's dtype and past which its C conversion raises OverflowError; NumPy's semantics, not a Sagebrush limit"
+ },
+ "src/runtime/numpy.ts :: cls :: const beyond64 = big < I64MIN || big > I64MAX; #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "matched text that refuses nothing of a cap: I64MAX/U64MAX, the int64 and uint64 ranges (and a smaller dtype's), past which NumPy 2's weak-scalar rule (NEP 50) makes a Python int an OverflowError or a comparison's constant answer"
+ },
+ "src/runtime/numpy.ts :: cls :: const outside = dt.kind !== \"b\" && (dt === D.uint64 ? big < 0n || big > U64MAX : rg ? big < BigInt(rg[0]) || big > BigInt(rg[1]) : beyond64); #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "matched text that refuses nothing of a cap: I64MAX/U64MAX, the int64 and uint64 ranges (and a smaller dtype's), past which NumPy 2's weak-scalar rule (NEP 50) makes a Python int an OverflowError or a comparison's constant answer"
+ },
+ "src/runtime/numpy.ts :: cls :: for (const w of [A.weak, B.weak]) if (w && w.kind === \"i\" && w.big !== undefined && !Number.isFinite(w.v) && ct.kind === \"f\") raise(T.OverflowError, \"int too large to convert to float\"); #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "matched text that refuses nothing of a cap: I64MAX/U64MAX, the int64 and uint64 ranges (and a smaller dtype's), past which NumPy 2's weak-scalar rule (NEP 50) makes a Python int an OverflowError or a comparison's constant answer"
+ },
+ "src/runtime/numpy.ts :: cls :: if (MINMAX_OPS[op] && !out && ct.isInt) { #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: the maximum and minimum ufuncs' names and kernels"
  },
  "src/runtime/numpy.ts :: cmaxmin :: const bBetter = isMax ? br > ar || (br === ar && bi > ai) : br < ar || (br === ar && bi < ai); #0": {
   "class": "none",
@@ -14953,10 +14988,20 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: U64MAX and I64MIN, the uint64 and int64 ranges, past which NumPy discovers a Python int as an object; NumPy's semantics, not a Sagebrush limit"
  },
+ "src/runtime/numpy.ts :: dlcm :: maximum: (a, b) => (a > b ? a : b), #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: the maximum and minimum ufuncs' names and kernels"
+ },
  "src/runtime/numpy.ts :: exStrides :: if (a.strides.some((v) => Math.abs(v) > Number.MAX_SAFE_INTEGER) && ROUNDED_STRIDES.has(a.data)) return null; #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: Number.MAX_SAFE_INTEGER (2**53 - 1) chooses the exact BigInt path for an axis, index, step or stride a double may not hold; the computation is the same, only exact (here: null where a rounded stride's exact value is lost, so the doubles are kept as before)"
+ },
+ "src/runtime/numpy.ts :: fpScalarOverflow :: const [lo, hi] = rg ? [BigInt(rg[0]), BigInt(rg[1])] : ct === D.int64 ? [I64MIN, I64MAX] : [0n, U64MAX]; #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "matched text that refuses nothing of a cap: I64MAX/U64MAX, the int64 and uint64 ranges (and a smaller dtype's), past which NumPy 2's weak-scalar rule (NEP 50) makes a Python int an OverflowError or a comparison's constant answer"
  },
  "src/runtime/numpy.ts :: fromExact :: if (st.every((v) => Math.abs(v) <= Number.MAX_SAFE_INTEGER)) return st; #0": {
   "class": "none",
