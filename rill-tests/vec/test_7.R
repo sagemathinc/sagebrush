@@ -174,3 +174,7 @@ range(finite = TRUE, factor("a"))
 range(finite = FALSE, na.rm = TRUE, factor("a"))
 #-- range-na-rm-first
 range(na.rm = TRUE, factor(c(x = "a")))
+#-- mean-trim-null
+mean(1:3, trim = NULL)
+#-- mean-trim-list
+mean(1:3, trim = list(0.1))

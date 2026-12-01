@@ -725,6 +725,16 @@
    "class": "not-implemented",
    "reason": "c() of a factor with other values (range combines its arguments as c() does), deferred by A3's scope (A1.6)",
    "sha256": "26272bb3827f2e1bc2817b0832d17c2e496210466e8f9ff69ee554454f0e4a6e"
+  },
+  "rill-tests/vec/test_7.R#mean-trim-null": {
+   "class": "not-implemented",
+   "reason": "mean(trim =) of a value other than one number: R's \"'trim' must be numeric of length one\" in mean.default, refused until its frames are fitted (A1.6)",
+   "sha256": "a3fe5ee7c28e1dd49b2eafb68162ae56ebf152a0636399d5ce9c1ddfb97e74d9"
+  },
+  "rill-tests/vec/test_7.R#mean-trim-list": {
+   "class": "not-implemented",
+   "reason": "mean(trim =) of a value other than one number: R's \"'trim' must be numeric of length one\" in mean.default, refused until its frames are fitted (A1.6)",
+   "sha256": "a3fe5ee7c28e1dd49b2eafb68162ae56ebf152a0636399d5ce9c1ddfb97e74d9"
   }
  }
 }

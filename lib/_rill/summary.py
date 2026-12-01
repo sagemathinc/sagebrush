@@ -670,8 +670,9 @@ def mean(sess, call, args):
             sess.warn("argument is not numeric or logical: returning NA", _method_call(call))
             return RVector("double", [None])
         raise NotSupported("mean() of this kind of value")
-    if isinstance(trim, RVector):
-        if not (trim.type in ("integer", "double") and len(trim.data) == 1 and trim.data[0] is not None):
+    if not isinstance(trim, float):
+        if not (isinstance(trim, RVector) and trim.type in ("integer", "double") and len(trim.data) == 1
+                and trim.data[0] is not None):
             raise NotSupported("mean(trim =) other than one number")
         trim = float(trim.data[0])
     if trim != trim:
