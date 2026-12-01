@@ -61,4 +61,4 @@ node scripts/optional-packages.mjs test --pkgset DIR/pkgset/<id>.json [NAME...]
 node build/cli/pyjs.cjs --pkgset DIR/pkgset/<id>.json -c "import hello; print(hello.greet())"
 ```
 
-The tier is `.github/workflows/optional.yml`. A core change that adds to the public surface records it with `node scripts/core-api-surface.mjs --update`, which raises the level, and sets `CORE_API_LEVEL` in `src/pkgset.ts` to match.
+The tier is `.github/workflows/optional.yml`. A core change that adds to the public surface doesn't record it: after it merges, master's `core-api-stamp` job records the additions at the next level (`node scripts/core-api-surface.mjs --stamp`, which also sets `CORE_API_LEVEL` in `src/pkgset.ts`) and sends that through the merge queue. A pull request never edits `core-api-surface.json` or `CORE_API_LEVEL` itself (CI's `--pr-check`). A removal or an incompatible change is still a reviewed `core-api-changes.json` entry in the pull request that makes it.

@@ -4,19 +4,25 @@
 // member and parameter appeared.  core-api-surface.json is generated from the
 // built CLI and committed; src/pkgset.ts carries CORE_API and CORE_API_LEVEL.
 //
+// Since Dec 1 2026 the recorded surface and CORE_API_LEVEL belong to master's core-api-stamp job, not to pull
+// requests (William: generated records out of pull requests; two pull requests no longer both claim "the next
+// level"): a pull request's additions and widenings are reported by --check and recorded after it merges, by --stamp
+// (scripts/core-api-stamp.mjs sends the stamp through the merge queue, as the wasm pins are).  A removal or an
+// incompatible change is still a reviewed core-api-changes.json entry in the pull request that makes it.
+//
 //   node scripts/core-api-surface.mjs --check    (the default tier: fixed work, §6.3)
 //   node scripts/core-api-surface.mjs --check --base REF   also: nothing recorded at a level the base has reported
 //                                                that the base's surface lacks (baseErrors)
-//   node scripts/core-api-surface.mjs --update   record additions at level + 1
+//   node scripts/core-api-surface.mjs --update   record additions at level + 1 (core-api-surface.json only)
+//   node scripts/core-api-surface.mjs --stamp    --update, and CORE_API_LEVEL in src/pkgset.ts set to the new level
 //
 // Public modules: the library's and bundled packages' modules with no part
 // starting with "_", and public builtin modules; their non-underscore names;
 // for each public class, its non-underscore members; signatures where the
 // runtime has them (a compiled function's parameters), else "opaque".
-// --check fails on any difference not recorded: an addition (record it with
-// --update, which raises the level), a removal or an incompatible signature
-// change (needs CORE_API's major bump or a reviewed core-api-changes.json
-// entry).  A compatible expansion, one that keeps every existing call valid
+// --check fails on a removal or an incompatible signature change (needs
+// CORE_API's major bump or a reviewed core-api-changes.json entry), and
+// reports an addition, which --stamp records after the merge, raising the level.  A compatible expansion, one that keeps every existing call valid
 // with its meaning (widenParams below), is recorded by --update with the new
 // parameters at level + 1 (and a default given to a recorded parameter: its
 // default_since, which keeps the shorter call in the contract, and makes
@@ -447,10 +453,12 @@ export function ledgerErrors(recorded, changes) {
   return errs;
 }
 
+// (the reviewed changes are checked against the surface as the stamp will record it: an entry a pull request adds
+// with its change is needed before master's file has it)
 export function checkErrors(recorded, gen, changes, consts, fileBytes) {
-  const { problems, added } = merge(recorded, gen, recorded.level + 1, changes);
-  const errs = [...problems, ...staleChanges(recorded, changes), ...ledgerErrors(recorded, changes)];
-  if (added) errs.push(`${added} addition(s) or widening(s) of the Core API are not recorded: run node scripts/core-api-surface.mjs --update and set CORE_API_LEVEL`);
+  const { api, problems, added } = merge(recorded, gen, recorded.level + 1, changes);
+  const errs = [...problems, ...staleChanges(api, changes), ...ledgerErrors(api, changes)];
+  if (added) console.log(`${added} addition(s) or widening(s) of the Core API: recorded at level ${recorded.level + 1} after the merge (master's core-api-stamp job)`);
   if (consts.api !== recorded.api || consts.level !== recorded.level) errs.push(`src/pkgset.ts has CORE_API ${consts.api} level ${consts.level}; core-api-surface.json has ${recorded.api} level ${recorded.level}`);
   if (fileBytes > LIMITS.bytes || countEntries(recorded) > LIMITS.entries) errs.push("core-api-surface.json is over its caps");
   return errs;
@@ -468,7 +476,7 @@ function pkgsetConstants() {
 }
 
 function usage() {
-  console.error("usage: core-api-surface.mjs --check [--base REF] | --update");
+  console.error("usage: core-api-surface.mjs --check [--base REF] | --update | --stamp");
   process.exit(2);
 }
 
@@ -479,7 +487,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   // guard never passes silently, and a ref like an option never reaches git.)
   const args = process.argv.slice(3);
   let ref;
-  if (mode !== "--check" && mode !== "--update") usage();
+  if (mode !== "--check" && mode !== "--update" && mode !== "--stamp") usage();
   if (mode === "--check" && args.length === 1 && args[0].startsWith("--base=")) ref = args[0].slice("--base=".length);
   else if (mode === "--check" && args.length === 2 && args[0] === "--base") ref = args[1];
   else if (args.length) usage();
@@ -488,7 +496,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const consts = pkgsetConstants();
   const gen = process.env.CORE_API_GENERATED ? JSON.parse(readFileSync(process.env.CORE_API_GENERATED, "utf8")) : generate();
   const changes = existsSync(CHANGES) ? readChanges(readFileSync(CHANGES, "utf8")) : [];
-  if (mode === "--update") {
+  if (mode === "--update" || mode === "--stamp") {
     const level = recorded ? recorded.level + 1 : 1;
     const { api, problems, added } = merge(recorded, gen, level, changes);
     if (problems.length) {
@@ -503,7 +511,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const text = serialize(api);
     if (text.length > LIMITS.bytes || countEntries(api) > LIMITS.entries) throw new Error(`the Core API surface is over its caps (${text.length} bytes, ${countEntries(api)} entries)`);
     writeFileSync(FILE, text);
-    console.log(`core-api-surface.json: level ${api.level}, ${countEntries(api)} entries, ${text.length} bytes; set CORE_API_LEVEL = ${api.level} in src/pkgset.ts`);
+    if (mode === "--stamp") {
+      const pkgset = join(root, "src", "pkgset.ts");
+      const src = readFileSync(pkgset, "utf8");
+      if ((src.match(/^export const CORE_API_LEVEL = \d+;$/gm) ?? []).length !== 1) throw new Error("src/pkgset.ts has no single CORE_API_LEVEL line");
+      writeFileSync(pkgset, src.replace(/^export const CORE_API_LEVEL = \d+;$/m, `export const CORE_API_LEVEL = ${api.level};`));
+    }
+    console.log(`core-api-surface.json: level ${api.level}, ${countEntries(api)} entries, ${text.length} bytes; ${mode === "--stamp" ? "CORE_API_LEVEL set" : `set CORE_API_LEVEL = ${api.level} in src/pkgset.ts`}`);
     if (Object.keys(gen.failed).length) console.log("modules that could not be imported (left out): " + Object.keys(gen.failed).join(", "));
   } else if (mode === "--check") {
     if (!recorded) throw new Error("core-api-surface.json is missing (node scripts/core-api-surface.mjs --update)");
