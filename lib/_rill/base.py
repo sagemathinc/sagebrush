@@ -791,7 +791,7 @@ def _digits_option(a, call, sess=None):
 def print_value(sess, v, digits=None, width=None, max_print=None):
     from .eval import is_language
     atomic = isinstance(v, RVector) and (not v.attrs or set(v.attrs) == {"names"})
-    if max_print is not None and not atomic:
+    if max_print is not None and not atomic and v is not NULL:
         raise NotSupported("print(max =) of this kind of value")
     if isinstance(v, Lang) and v.attrs is not None:
         from .formula import print_formula
@@ -1124,7 +1124,7 @@ def _preflight_print(call, plan):
     if "x" not in plan:
         raise NotSupported("print() without x")
     for formal, (name, _) in zip(plan, call.args):
-        if formal is None:
+        if formal is None and name != "right":
             raise NotSupported("print(%s =)" % name if name else "extra print() arguments")
 
 
