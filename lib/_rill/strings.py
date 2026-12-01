@@ -48,10 +48,11 @@ def _names(v):
 
 
 def _keep_names(t, data, x):
-    # (a factor's names are dropped: R 4.5.3, toupper(factor(c(a = "x"))) is "X", as as.character() gives it)
+    """An elementwise result with x's names, dim and dimnames (R 4.5.3: nchar and toupper of a matrix are matrices).
+    A factor's names are dropped: toupper(factor(c(a = "x"))) is "X", as as.character() gives it."""
+    from .access import _shape
     from .factors import is_factor
-    nm = None if is_factor(x) else _names(x)
-    return RVector(t, data, {"names": nm} if nm is not None else None)
+    return RVector(t, data, None if is_factor(x) else _shape(x))
 
 
 def _arg(args, formal, default=MISSING):

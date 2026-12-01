@@ -38,6 +38,19 @@ def _names(v):
     return v.attrs.get("names") if isinstance(v, (RVector, RList)) and v.attrs else None
 
 
+# the attributes an elementwise result keeps from its argument (R 4.5.3: is.na, nchar and toupper of a matrix are
+# matrices, its dimnames kept)
+SHAPE_ATTRS = ("names", "dim", "dimnames")
+
+
+def _shape(v):
+    """v's names, dim and dimnames, the ones it has, as an elementwise result's attributes (None if none)."""
+    if not isinstance(v, (RVector, RList)) or not v.attrs:
+        return None
+    kept = {k: v.attrs[k] for k in SHAPE_ATTRS if k in v.attrs}
+    return kept or None
+
+
 def _with_names(t, data, names):
     return RVector(t, data, {"names": names} if names is not None else None)
 
@@ -408,13 +421,13 @@ def _is_type(*types):
 
 
 def _elementwise(test):
-    """is.na and kin: one logical per element, names kept (R 4.5.3)."""
+    """is.na and kin: one logical per element, names, dim and dimnames kept (R 4.5.3)."""
     def f(sess, call, args):
         v = _atomic(args[0][1], "this is.*() test")
         if v is NULL:
             return RVector("logical", [])
         with mem.reserve(len(v.data), "logical"):
-            return RVector("logical", [test(e, v.type) for e in v.data], {"names": _names(v)} if _names(v) else None)
+            return RVector("logical", [test(e, v.type) for e in v.data], _shape(v))
     return f
 
 
