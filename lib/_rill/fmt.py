@@ -204,8 +204,9 @@ def names_of(v):
     return v.attrs.get("names") if v.attrs else None
 
 
-def print_value(v, write, opts=DEFAULT):
-    """print(v) for an atomic vector or NULL; None for what Rill doesn't print yet (the caller says so)."""
+def print_value(v, write, opts=DEFAULT, quote=True):
+    """print(v) for an atomic vector or NULL (strings unquoted with quote False); None for what Rill doesn't
+    print yet (the caller says so)."""
     if v is NULL:
         write("NULL\n")
         return True
@@ -220,7 +221,7 @@ def print_value(v, write, opts=DEFAULT):
         # (R 4.5.3: an empty vector with names prints as "named numeric(0)")
         write(("named " if names_of(v) is not None else "") + EMPTY[v.type] + "\n")
         return True
-    strs = format_elements(v, True, opts)
+    strs = format_elements(v, quote, opts)
     names = names_of(v)
     if names is not None:
         _print_named(strs, names.data, write, opts)
