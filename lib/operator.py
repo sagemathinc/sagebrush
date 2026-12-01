@@ -1,4 +1,4 @@
-# Copied unchanged from CPython 3.14 Lib/operator.py (PSF License; see cdn/LICENSE-CPython.txt).
+# Based on CPython 3.14 Lib/operator.py (PSF License; see cdn/LICENSE-CPython.txt).
 """
 Operator Interface
 
@@ -252,16 +252,17 @@ class attrgetter:
         if not attrs:
             if not isinstance(attr, str):
                 raise TypeError('attribute name must be a string')
-            self._attrs = (attr,)
-            names = attr.split('.')
+            path = str.__str__(attr)
+            names = path.split('.') if '.' in path else (attr,)
+            self._attrs = (path if len(names) > 1 else attr,)
             def func(obj):
                 for name in names:
                     obj = getattr(obj, name)
                 return obj
             self._call = func
         else:
-            self._attrs = (attr,) + attrs
-            getters = tuple(map(attrgetter, self._attrs))
+            getters = tuple(map(attrgetter, (attr,) + attrs))
+            self._attrs = tuple(getter._attrs[0] for getter in getters)
             def func(obj):
                 return tuple(getter(obj) for getter in getters)
             self._call = func
@@ -276,6 +277,16 @@ class attrgetter:
 
     def __reduce__(self):
         return self.__class__, self._attrs
+
+
+try:
+    from _pyjs_types import final_type as _final_type
+except ImportError:  # (CPython itself, running this file from lib/: its own attrgetter is final already)
+    pass
+else:
+    _final_type(attrgetter)  # (CPython's attrgetter can't be subclassed)
+    del _final_type
+
 
 class itemgetter:
     """

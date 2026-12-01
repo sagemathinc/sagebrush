@@ -1,0 +1,13 @@
+01 attr_path (1, 'Path', (1, 'Path'), ('str', 'Path'))
+02 attr_weakref (None, True, 'AttributeError')
+03 attr_metadata [(('missing',), 'x', True, False), (('custom',), None, False, True)]
+04 attr_subclass (('TypeError', "type 'operator.attrgetter' is not an acceptable base type"), ('TypeError', "type 'operator.attrgetter' is not an acceptable base type"))
+05 weakref_native_bases [('set', ('AttributeError', "'C' object has no attribute '__weakref__'"), False, ('TypeError', '__weakref__ slot disallowed: we already got one')), ('frozenset', ('AttributeError', "'C' object has no attribute '__weakref__'"), False, ('TypeError', '__weakref__ slot disallowed: we already got one')), ('list', 'no exception', True, 'no exception'), ('object', 'no exception', True, 'no exception'), ('TypeError', '__weakref__ slot disallowed: we already got one')]
+06 namespace_marker_kept (True, 'G')
+07 str_alias_names (10, 10, 10, 10, ('TypeError', "cannot use 'str_alias_names.<locals>.OnlyEq' as a dict key (unhashable type: 'OnlyEq')"))
+08 weakref_native_descendants [('set', ('AttributeError', "'Child' object has no attribute '__weakref__'"), ('TypeError', '__weakref__ slot disallowed: we already got one'), ('TypeError', '__weakref__ slot disallowed: we already got one')), ('frozenset', ('AttributeError', "'Child' object has no attribute '__weakref__'"), ('TypeError', '__weakref__ slot disallowed: we already got one'), ('TypeError', '__weakref__ slot disallowed: we already got one'))]
+09 hook_gets_the_name (42, 42, 42, 43, ('TypeError', "cannot use 'hook_gets_the_name.<locals>.OnlyEq' as a dict key (unhashable type: 'OnlyEq')"), ('AttributeError', "type object 'Plain' has no attribute 'x'"), ('AttributeError', "type object 'Plain' has no attribute 'x'"), 5, ('TypeError', "cannot use 'hook_gets_the_name.<locals>.OnlyEq' as a dict key (unhashable type: 'OnlyEq')"))
+10 attribute_error_keywords ((('m',), 'x', 5), (('again',), None, None), ('TypeError', "AttributeError() got an unexpected keyword argument 'bogus'"))
+11 basic_weakref_shared (True, True, True)
+12 no_weakref_on_varsize [('int', False, False, False), ('tuple', False, False, False), ('bytes', False, False, False)]
+13 failed_class_lookup_metadata [(True, True), (True, True)]

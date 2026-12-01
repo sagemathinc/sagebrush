@@ -94,15 +94,28 @@ method(object, "__format__", (self: any, spec: string) => {
   if (formatSpecText(spec, "__format__") !== "") raise(T.TypeError, `unsupported format string passed to ${typeName(self)}.__format__`);
   return S(self);
 });
-// (the name of type.__getattribute__ and object.__getattribute__ checked
-// first: an exact str; a str subclass refused, not looked up by a payload
-// its own __hash__ or __eq__ might disagree with; anything else CPython's
-// TypeError, before any lookup)
-function exactAttrName(name: any): string {
+// A str subclass with custom comparison or hashing cannot use the runtime's
+// string-keyed attribute maps.
+function exactAttrName(name: any, onType?: PyType): string {
   if (typeof name === "string") return name;
-  if (typeof unbox(name) === "string") raise(T.NotImplementedError, `attribute names of str subclasses ('${typeName(name)}') are not supported yet`);
+  if (typeof unbox(name) === "string") {
+    const t = typeOf(name);
+    // (str's own __hash__ and __eq__, inherited or named in the class, as `__hash__ = str.__hash__` does)
+    const strs = (n: string) => {
+      const f = lookupType(t, n), g = lookupType(T.str, n);
+      // (a class body's `__hash__ = str.__hash__` is str's own, as str.__hash__ reads it: selfChecked)
+      return typeof f === "function" && (f === g || f.$orig === g || f === selfChecked(g));
+    };
+    if (strs("__hash__") && strs("__eq__")) return name.$v;
+    // (__eq__ without __hash__: unhashable, as CPython's dict lookup of the name says)
+    // (on a class, CPython's type lookup finds nothing by an unhashable name: no such attribute)
+    if (lookupType(t, "__hash__") === null && onType !== undefined) raise(T.AttributeError, `type object '${onType.$name}' has no attribute '${name.$v}'`);
+    if (lookupType(t, "__hash__") === null) raise(T.TypeError, `cannot use '${getattr(t, "__qualname__")}' as a dict key (unhashable type: '${t.$name}')`);
+    raise(T.NotImplementedError, `attribute names with custom hashing or equality ('${typeName(name)}') are not supported yet`);
+  }
   return raise(T.TypeError, `attribute name must be string, not '${typeName(name)}'`);
 }
+export { exactAttrName as attributeLookupName };
 method(object, "__getattribute__", (self: any, name: any) => genericGetattr(self, exactAttrName(name), typeOf(self), undefined, false));
 // (its arguments as a slot wrapper's: slotArgs)
 {
@@ -159,7 +172,7 @@ type.$customGet = true;
 // metaclass's data descriptors, the class's MRO through __get__(None, cls),
 // then the metaclass's other attributes), what a metaclass's
 // super().__getattribute__ reaches; never __getattr__ (the slot calls that)
-method(type, "__getattribute__", (c: any, name: any) => typeGetattr(c, exactAttrName(name)));
+method(type, "__getattribute__", (c: any, name: any) => typeGetattr(c, exactAttrName(name, c)));
 // (type's own __setattr__ and __delattr__, the metaclass hooks' default)
 for (const f of [typeSetattr, typeDelattr] as any[]) {
   f.$builtinMethod = true;
@@ -952,8 +965,14 @@ function nsDict(ns: Map<string, any>, module: string, qualname: string): PyDict 
   return classDictHooks.view!(ns);
 }
 
+const weakrefSlots = new WeakSet<PyType>();
+export const weakrefs = new WeakMap<object, { basic?: WeakRef<object>; callback?: WeakRef<object> }>();
+
 function buildClass(name: string, bases: any[], ns: Map<string, any>, module: string, qualname: string, kw: Map<string, any>, meta: PyType): PyType {
-  for (const b of bases) if (!isType(b)) raise(T.TypeError, `bases must be types, not ${typeName(b)}`);
+  for (const b of bases) {
+    if (!isType(b)) raise(T.TypeError, `bases must be types, not ${typeName(b)}`);
+    if (b.$final) raise(T.TypeError, `type '${b.$module}.${b.$name}' is not an acceptable base type`);
+  }
   if (!ns.has("__module__")) ns.set("__module__", module);
   if (!ns.has("__qualname__")) ns.set("__qualname__", qualname);
   if (ns.has("__eq__") && !ns.has("__hash__")) ns.set("__hash__", null);
@@ -990,7 +1009,12 @@ function buildClass(name: string, bases: any[], ns: Map<string, any>, module: st
   // descriptors; the instances have no __dict__ unless a slot or a base
   // gives them one
   const best = bestBase(bases);
-  let slotNames: string[] | null = null, slotDict = false;
+  const baseWeakref = bases.some((b) => b.$mro.some((t: PyType) => weakrefSlots.has(t)));
+  const solid0 = solidBase(best);
+  // (set and frozenset have their weak-reference list in the C struct, with no __weakref__ descriptor: a class
+  // descending from either, slotted between or not, gets none, and a __weakref__ slot is refused, as CPython's)
+  const nativeWeakref = bases.some((b) => b.$mro.includes(T.set) || b.$mro.includes(T.frozenset));
+  let slotNames: string[] | null = null, slotDict = false, slotWeakref = false;
   if (ns.has("__slots__")) {
     const sv = ns.get("__slots__");
     const items = typeof unbox(sv) === "string" ? [sv] : O.toArray(sv);
@@ -1001,7 +1025,6 @@ function buildClass(name: string, bases: any[], ns: Map<string, any>, module: st
     // __dict__ and __weakref__ too)
     const nativeSlots = ns.has("__sagebrush_native_slots__") && (module === "time" || module === "_pytime") && nativeSlotsOK.depth > 0;
     ns.delete("__sagebrush_native_slots__");
-    const solid0 = solidBase(best);
     if (items.length && !nativeSlots && (solid0 === T.int || solid0 === T.tuple || solid0 === T.bytes)) raise(T.TypeError, `nonempty __slots__ not supported for subtype of '${best.$name}'`);
     const baseDict = bases.some(givesDict);
     slotNames = [];
@@ -1014,7 +1037,11 @@ function buildClass(name: string, bases: any[], ns: Map<string, any>, module: st
         slotDict = true;
         continue;
       }
-      if (n === "__weakref__") continue;
+      if (n === "__weakref__") {
+        if (baseWeakref || slotWeakref || nativeWeakref) raise(T.TypeError, "__weakref__ slot disallowed: we already got one");
+        slotWeakref = true;
+        continue;
+      }
       // (a private name mangled, as CPython's _Py_Mangle)
       const owner = name.replace(/^_+/, "");
       slotNames.push(n.startsWith("__") && !n.endsWith("__") && owner !== "" ? `_${owner}${n}` : n);
@@ -1024,6 +1051,11 @@ function buildClass(name: string, bases: any[], ns: Map<string, any>, module: st
   const cls = objectType(name, bases.length ? bases : [object], ns, module);
   (cls as any).$heap = true;
   (cls as any).$bestBase = best;
+  const implicitWeakref = slotNames === null && !baseWeakref && solid0 !== T.int && solid0 !== T.tuple && solid0 !== T.bytes && !nativeWeakref;
+  if (slotWeakref || implicitWeakref) {
+    weakrefSlots.add(cls);
+    if (!ns.has("__weakref__")) getset(cls, "__weakref__", (o) => weakrefs.get(o)?.basic?.deref() ?? weakrefs.get(o)?.callback?.deref() ?? null);
+  }
   if (slotNames !== null) {
     for (const n of slotNames) ns.set(n, new PyMember(cls, n));
     if (!slotDict && !bases.some(givesDict)) (cls as any).$noDict = true;
@@ -1198,7 +1230,27 @@ exc("KeyError", LookupError, (c) => {
   method(c, "__str__", (self: any) => (self.args.length === 1 ? repr(self.args[0]) : BaseException.$dict.get("__str__")(self)));
 });
 exc("AssertionError", Exception);
-exc("AttributeError", Exception);
+const AttributeError = exc("AttributeError", Exception);
+{
+  const c = AttributeError;
+  getset(c, "name", (o) => o.$attributeName ?? null, (o, v) => void (o.$attributeName = v), (o) => void delete o.$attributeName);
+  getset(c, "obj", (o) => o.$attributeObj ?? null, (o, v) => void (o.$attributeObj = v), (o) => void delete o.$attributeObj);
+  const init = method(c, "__init__", (self: any, ...args: any[]) => {
+    delete self.$attributeName;
+    delete self.$attributeObj;
+    return baseInit(self, ...args);
+  });
+  init.$kw = (pos: any[], names: string[], values: any[]) => {
+    const self = pos[0];
+    init(...pos);
+    for (let i = 0; i < names.length; i++) {
+      if (names[i] === "name") self.$attributeName = values[i];
+      else if (names[i] === "obj") self.$attributeObj = values[i];
+      else raise(T.TypeError, `AttributeError() got an unexpected keyword argument '${names[i]}'`); // (CPython 3.14.10's wording)
+    }
+    return null;
+  };
+}
 exc("BufferError", Exception);
 exc("EOFError", Exception);
 // (as CPython's ImportError_init: keyword-only name, path and name_from, and

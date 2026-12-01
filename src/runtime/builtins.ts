@@ -484,9 +484,39 @@ function hasattrImpl(o: any, name: string): boolean {
     throw e;
   }
 }
+// (a class's own __getattribute__, or a metaclass's for a class: CPython's slot_tp_getattr_hook gives it the name
+// object as it is, so a str subclass's hashing is never consulted before it)
+function ownGetattribute(o: any): boolean {
+  const t = typeOf(o);
+  const ga = lookupType(t, "__getattribute__");
+  return ga !== undefined && ga !== T.object.$dict.get("__getattribute__") && ga !== T.type.$dict.get("__getattribute__");
+}
 function getattrImpl(o: any, name: any, dflt: any = undefined): any {
-  if (typeof name !== "string") raise(T.TypeError, `attribute name must be string, not '${typeName(name)}'`);
-  if (dflt === undefined) return getattr(o, name);
+  // (the name: a str, or a str subclass that the default lookup takes by its value only when its hashing and
+  // equality are str's, exactAttrName; a lookup hook gets it as it is)
+  if (typeof name !== "string" && (typeof unbox(name) !== "string" || !ownGetattribute(o))) {
+    try {
+      Ty.attributeLookupName(name, isType(o) ? o : undefined);
+    } catch (e: any) {
+      // (a class has no attribute by an unhashable name: the default applies, as to any AttributeError)
+      if (dflt !== undefined && e?.$cls !== undefined && isinstance(e, T.AttributeError)) return dflt;
+      // (and its AttributeError names the lookup, as any failed one's does)
+      if (e?.$cls !== undefined && isinstance(e, T.AttributeError) && e.$attributeName === undefined) [e.$attributeName, e.$attributeObj] = [name, o];
+      throw e;
+    }
+  }
+  if (dflt === undefined) {
+    try {
+      return getattr(o, name);
+    } catch (e: any) {
+      // (the failing lookup's name and object on its AttributeError, unless it says its own)
+      if (e?.$cls !== undefined && isinstance(e, T.AttributeError) && e.$attributeName === undefined && e.$attributeObj === undefined) {
+        e.$attributeName = name;
+        e.$attributeObj = o;
+      }
+      throw e;
+    }
+  }
   try {
     return getattr(o, name);
   } catch (e: any) {

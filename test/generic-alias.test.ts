@@ -14,11 +14,11 @@ test("generic alias: CPython's types.GenericAlias", () => {
   for (let i = 0; i < Math.max(want.length, got.length); i++) assert.equal(got[i], want[i], `${name} line ${i + 1}`);
 });
 
-// (astra CORR-6C8-1: type.__getattribute__ and object.__getattribute__ take
-// an exact str; a str subclass name is refused, not looked up by a payload
-// its own __hash__ or __eq__ might disagree with: their full treatment is
-// the str-subclass-attribute-names branch)
-test("type.__getattribute__ and object.__getattribute__ refuse a str subclass name", () => {
+// (CORR-6C8-1: type.__getattribute__ and object.__getattribute__ take an
+// exact str; a str subclass name with its own __hash__ or __eq__ is refused,
+// not looked up by a payload they might disagree with; one that keeps str's
+// is looked up by its value, as CPython's: B1030)
+test("type.__getattribute__ and object.__getattribute__ refuse a str subclass name with its own hash or eq", () => {
   const src = `
 class Name(str):
     def __str__(self): raise ValueError('override str')
@@ -32,8 +32,8 @@ for n in (Name('value'), PlainName('value')):
         try:
             print(f())
         except NotImplementedError as e:
-            print(type(e).__name__, 'str subclasses' in str(e))
+            print(type(e).__name__, 'custom hashing or equality' in str(e))
 `;
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", src], { encoding: "utf8" }).trimEnd().split("\n");
-  assert.deepEqual(out, Array(6).fill("NotImplementedError True"));
+  assert.deepEqual(out, [...Array(3).fill("NotImplementedError True"), "91", "91", "91"]);
 });
