@@ -72,6 +72,7 @@ print(json.dumps({
     'short_log_ticks_y': shown(show, line([(1, 2.2), (2, 3.5)]), axes_pad=0, scale=('semilogy', 2), ticks=(None, .75)),
     'reversed_log': shown(show, line([(1, 1), (5, 2)]), axes_pad=0, scale=('semilogx', 2), xmin=3.5, xmax=2.2),
     'reversed_log_y': shown(show, line([(1, 1), (2, 5)]), axes_pad=0, scale=('semilogy', 2), ymin=3.5, ymax=2.2),
+    'reversed_log_ticks_x': shown(show, line([(1, 1), (5, 2)]), axes_pad=0, scale=('semilogx', 2), xmin=3.5, xmax=2.2, ticks=(.75, None)),
     'infinite_vertex': shown(line([(0, 0), (1, 1), (float('inf'), 2)]).show),
     'finite_override': shown(line([(0, 0), (1, 1), (float('inf'), 2)]).show, xmax=3),
     'nan_bound': shown(diag.show, xmin=float('nan')),
@@ -114,6 +115,7 @@ print(json.dumps({
   assert.deepEqual(powers(rows.reversed_log[0]), [["2", "1"], ["2", "2"]]);
   assert.match(rows.reversed_log_y[0], /data-yr="4\.0 2\.0"/);
   assert.deepEqual(powers(rows.reversed_log_y[0]), [["2", "1"], ["2", "2"]]);
+  assert.deepEqual(rows.reversed_log_ticks_x, tickError);
   const limitError = ["ValueError", "Axis limits cannot be NaN or Inf"];
   assert.deepEqual(rows.infinite_vertex, limitError);
   assert.match(rows.finite_override[0], /data-xr="-0\.06 3\.06"/);

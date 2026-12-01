@@ -373,12 +373,14 @@ class Graphics(_InlineFigure):
                     continue
                 axis = "xy"[i]
                 lo, hi = p.get(axis + "min"), p.get(axis + "max")
-                # Numeric log ticks cover the effective range after the
-                # same power expansion used to draw the axis.
+                # Numeric log ticks cover the expanded range in draw order.
                 if p.get(axis + "scale") == "log" and not isinstance(spec, (list, tuple)):
                     if ranges is None:
                         ranges = panel.ranges(*size)
-                    lo, hi = sorted(ranges[2 * i:2 * i + 2])
+                    bounds = ranges[2 * i:2 * i + 2]
+                    spec = float(spec)
+                    # Keep rejecting negative steps on descending axes.
+                    lo, hi = bounds if spec > 0 else sorted(bounds)
                 panel.options[axis + "ticks"] = _ticks(spec, lo, hi, self, i)
         return panel, size
 
