@@ -56,7 +56,7 @@ def _warning_lines(warnings):
         if call is None:
             return "Warning message:\n%s \n" % message
         head = "In %s : " % fmt.deparse_call_line(call)
-        if fmt.width(head) + fmt.width(message) > WARNING_LINE:
+        if fmt.width(head) + fmt.width(message.split("\n", 1)[0]) > WARNING_LINE:
             return "Warning message:\n%s\n  %s\n" % (head.rstrip(), message)
         return "Warning message:\n%s%s\n" % (head, message)
     out = ["Warning messages:\n"]
@@ -68,7 +68,8 @@ def _warning_lines(warnings):
         # (a numbered warning wraps 4 columns sooner: fitted to R 4.5.3, "2: In sqrt(<46 letters>) : NaNs produced"
         # stays on one line and one letter more wraps)
         # (display width, not characters: R 4.5.3 keeps "2: In 猫猫猫:3 : <56 chars>" (width 70) on one line)
-        if fmt.width(head) + fmt.width(message) > WARNING_LINE - 4:
+        # (only the message's first line counts, as for an error: rill-tests/ctrl/test_2.R#switch-factor-no-alternatives)
+        if fmt.width(head) + fmt.width(message.split("\n", 1)[0]) > WARNING_LINE - 4:
             out.append("%d: %s\n  %s\n" % (i, head.rstrip(), message))
         else:
             out.append("%d: %s%s\n" % (i, head, message))

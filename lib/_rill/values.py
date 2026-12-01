@@ -104,12 +104,13 @@ def sym(name):
 
 class Lang:
     """A call: its function (usually a symbol) and its arguments, each a
-    (name or None, value) pair."""
-    __slots__ = ("fn", "args")
+    (name or None, value) pair; attrs, a formula's or a terms object's attributes (formula.py), or None."""
+    __slots__ = ("fn", "args", "attrs")
 
-    def __init__(self, fn, args):
+    def __init__(self, fn, args, attrs=None):
         self.fn = fn
         self.args = args
+        self.attrs = attrs
 
     def __repr__(self):
         return "Lang(%r, %r)" % (self.fn, self.args)
@@ -117,6 +118,17 @@ class Lang:
 
 def call(name, *args):
     return Lang(sym(name), [(None, a) for a in args])
+
+
+class REnv:
+    """An environment value.  Rill has one, R's global environment, which a formula records (formula.py)."""
+    __slots__ = ()
+
+    def __repr__(self):
+        return "R_GlobalEnv"
+
+
+GLOBAL_ENV = REnv()
 
 
 class Missing:

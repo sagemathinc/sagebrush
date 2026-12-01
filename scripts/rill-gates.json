@@ -444,7 +444,7 @@
   },
   "preflight:options": {
    "decision": "refused",
-   "why": "options() listing every option, an unnamed argument, or any option but digits and scipen, refused before any argument is evaluated"
+   "why": "listing all options, unnamed arguments, and options outside the supported print settings are refused before any argument is evaluated"
   },
   "preflight:print": {
    "decision": "refused",
@@ -591,6 +591,10 @@
    "why": "computes on R values only: no host effect"
   },
   "builtin:substring": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:table": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
@@ -757,6 +761,118 @@
   "builtin:%o%": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
+  },
+  "builtin:format.pval": {
+   "decision": "internal",
+   "why": "formats R values and reads session options"
+  },
+  "builtin:printCoefmat": {
+   "decision": "internal",
+   "why": "formats the matrix and writes to the session's output only"
+  },
+  "preflight:format.pval": {
+   "decision": "refused",
+   "why": "unsupported additional formatting arguments are refused before any argument is evaluated"
+  },
+  "preflight:printCoefmat": {
+   "decision": "refused",
+   "why": "unsupported additional print arguments are refused before any argument is evaluated"
+  },
+  "builtin:df": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:dt": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:pf": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:pt": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:qf": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:qt": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:abs": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:inherits": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:formula": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:terms": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:environment": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:all.vars": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:class": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:as.formula": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:labels": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "preflight:attr": {
+   "decision": "internal",
+   "why": "attr()'s argument count (R's error) and names, checked before any argument is evaluated: no host effect"
+  },
+  "builtin:attr": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:isTRUE": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:isFALSE": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:all.equal": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:ls": {
+   "decision": "internal",
+   "why": "lists only the names in Rill's own global environment (design §9: never host names)"
+  },
+  "builtin:exists": {
+   "decision": "internal",
+   "why": "looks a name up only in Rill's own global environment, R's base names and datasets (design §9: host names are FALSE)"
+  },
+  "builtin:rm": {
+   "decision": "internal",
+   "why": "removes bindings from Rill's own global environment only: no host effect"
+  },
+  "value:.Machine": {
+   "decision": "internal",
+   "why": "a constant R value"
   }
  }
 }

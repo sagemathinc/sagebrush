@@ -954,33 +954,39 @@ def print_matrix(x, write, opts, quote=True):
         write("<0 x 0 matrix>\n")
         return True
     rn, cn = dimnames(x)
-    left = x.type == "character"
+    heads = [("<NA>" if s is None else s) for s in cn.data] if cn is not None else ["[,%d]" % (j + 1) for j in range(nc)]
+    cols = _column_strings(x, nr, nc, opts, quote)
+    # (an empty complex column needs space for the "+" and "i": R 4.5.3, outer(complex(), c(a = 1), "+"))
+    empty = 2 if x.type == "complex" and nr == 0 else 0
+    return print_columns(nr, rn, heads, cols, write, opts.width, left=x.type == "character", empty=empty)
+
+
+def print_columns(nr, rn, heads, cols, write, width, left=False, gap=1, empty=0, left_head=False, row_width=None):
+    """Print preformatted matrix columns, repeating row labels when they wrap."""
+    nc = len(heads)
     if rn is not None:
         rlab = ["<NA>" if s is None else s for s in rn.data]
         rw = max([fmt.width(s) for s in rlab] + [0])
         rlab = [fmt._pad(s, rw, True) for s in rlab]
     else:
-        rw = len("[%d,]" % nr)
+        rw = len("[%d,]" % nr) if row_width is None else row_width
         rlab = [("[%d,]" % (i + 1)).rjust(rw) for i in range(nr)]
-    heads = [("<NA>" if s is None else s) for s in cn.data] if cn is not None else ["[,%d]" % (j + 1) for j in range(nc)]
-    cols = _column_strings(x, nr, nc, opts, quote)
-    # (an empty column is as wide as its name, a complex one at least 2, the "+" and "i" of R's complex layout:
-    # R 4.5.3, outer(complex(), c(a = 1), "+"))
-    empty = 2 if x.type == "complex" and nr == 0 else 0
     widths = [max([fmt.width(heads[j]), empty] + [fmt.width(s) for s in cols[j]]) for j in range(nc)]
     if nc == 0:
         write(" " * rw + "\n")
         for i in range(nr):
             write(rlab[i] + "\n")
         return True
+    spacer = " " * gap
     j0 = 0
     while j0 < nc:
         j1, w = j0, rw
-        while j1 < nc and (j1 == j0 or w + widths[j1] + 1 <= opts.width):
-            w += widths[j1] + 1
+        while j1 < nc and (j1 == j0 or w + widths[j1] + gap <= width):
+            w += widths[j1] + gap
             j1 += 1
-        write(" " * rw + "".join(" " + fmt._pad(heads[j], widths[j], left) for j in range(j0, j1)) + "\n")
+        write(" " * rw + "".join(spacer + fmt._pad(heads[j], widths[j], left or left_head)
+                                 for j in range(j0, j1)) + "\n")
         for i in range(nr):
-            write(rlab[i] + "".join(" " + fmt._pad(cols[j][i], widths[j], left) for j in range(j0, j1)) + "\n")
+            write(rlab[i] + "".join(spacer + fmt._pad(cols[j][i], widths[j], left) for j in range(j0, j1)) + "\n")
         j0 = j1
     return True
