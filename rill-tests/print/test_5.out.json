@@ -335,6 +335,12 @@
    "status": 1,
    "stderr": "Error in xm[, cs.ind, drop = FALSE] : \n  only 0's may be mixed with negative subscripts\nCalls: printCoefmat\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "coefmat-default-quotes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Estimate Std. Error t value Pr(>|t|)    \na      1.5        0.1      15    1e-10 ***\nb     -2.0        0.2     -10     0.03 *  \n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n"
   }
  ],
  "file": "rill-tests/print/test_5.R",

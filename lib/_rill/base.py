@@ -11,8 +11,9 @@ Each builtin is called as f(session, call, args) with args a list of
 
 import math
 
-from . import factors, fmt, lists, mem
+from . import factors, fmt, frames, lists, mem
 from .factors import as_vector, cut, droplevels, factor, is_factor_, is_ordered, levels, nlevels, ordered
+from .frames import data_frame, dim_, head, ncol, nrow, tail
 from .lists import double_bracket, is_list, list_, unlist_
 from .access import (SETTABLE_OPTIONS, as_character, as_complex, as_double, as_integer, as_logical, character_, complex_, dollar,
                      double_, index, integer_, is_character, is_complex, is_double, is_finite, is_infinite,
@@ -760,6 +761,15 @@ def print_value(sess, v, digits=None):
     if factors.is_factor(v):
         _print_factor(sess, v, opts)
         return
+    if isinstance(v, RVector) and v.attrs and "class" in v.attrs and "summaryDefault" in v.attrs["class"].data:
+        from .stats import print_summary_default
+        print_summary_default(sess, v, digits)
+        return
+    if frames.is_df(v):
+        strings, extra = frames.print_need(v)
+        with mem.reserve(0, "character", (strings, "character"), extra_bytes=extra):
+            frames.print_df(v, sess.write_out, opts)
+        return
     if isinstance(v, RList):
         _print_list(sess, v, opts)
         return
@@ -1074,7 +1084,7 @@ PREFLIGHT["printCoefmat"] = _preflight_coefmat
 # rill-more group)
 
 def _lazy(module, name):
-    """A builtin imported at its first call."""
+    """The builtin `name` of mat.py, dist.py, cplx.py, stats.py or coefmat.py, the module imported at its first call."""
     def run(sess, call, args):
         if module == "mat":
             from .mat import ENTRIES
@@ -1082,6 +1092,8 @@ def _lazy(module, name):
             from .cplx import ENTRIES
         elif module == "coefmat":
             from .coefmat import ENTRIES
+        elif module == "stats":
+            from .stats import ENTRIES
         else:
             from .dist import ENTRIES
         return ENTRIES[name](sess, call, args)
@@ -1101,6 +1113,14 @@ chol_ = _lazy("mat", "chol")
 chol2inv_ = _lazy("mat", "chol2inv")
 diag_ = _lazy("mat", "diag")
 outer_ = _lazy("mat", "outer")
+median_ = _lazy("stats", "median")
+quantile_ = _lazy("stats", "quantile")
+var_ = _lazy("stats", "var")
+sd_ = _lazy("stats", "sd")
+fivenum_ = _lazy("stats", "fivenum")
+IQR_ = _lazy("stats", "IQR")
+mad_ = _lazy("stats", "mad")
+summary_ = _lazy("stats", "summary")
 Re_ = _lazy("cplx", "Re")
 Im_ = _lazy("cplx", "Im")
 outer_op_ = _lazy("mat", "%o%")
@@ -1201,6 +1221,12 @@ FORMALS = {
     "list": Closure(DOTS),
     "is.list": Primitive("x"),
     "unlist": Closure("x", "recursive", "use.names", required=("x",)),
+    "data.frame": Closure(DOTS, "row.names", "check.rows", "check.names", "fix.empty.names", "stringsAsFactors"),
+    "nrow": Closure("x"),
+    "ncol": Closure("x"),
+    "dim": Primitive("x"),
+    "head": Closure("x", DOTS),
+    "tail": Closure("x", DOTS),
     "matrix": Closure("data", "nrow", "ncol", "byrow", "dimnames"),
     "t": Closure("x", required=("x",)),
     "crossprod": Closure("x", "y", required=("x",)),
@@ -1213,6 +1239,14 @@ FORMALS = {
     "chol2inv": Closure("x", "size", "LINPACK", required=("x",)),
     "diag": Closure("x", "nrow", "ncol", "names"),
     "outer": Closure("X", "Y", "FUN", DOTS, required=("X", "Y")),
+    "median": Closure("x", "na.rm", DOTS, required=("x",)),
+    "quantile": Closure("x", "probs", "na.rm", "names", "type", "digits", "fuzz", DOTS, required=("x",)),
+    "var": Closure("x", "y", "na.rm", "use", required=("x",)),
+    "sd": Closure("x", "na.rm", required=("x",)),
+    "fivenum": Closure("x", "na.rm", required=("x",)),
+    "IQR": Closure("x", "na.rm", "type", required=("x",)),
+    "mad": Closure("x", "center", "constant", "na.rm", "low", "high", required=("x",)),
+    "summary": Closure("object", DOTS, required=("object",)),
     "dnorm": Closure("x", "mean", "sd", "log", required=("x",)),
     "pnorm": Closure("q", "mean", "sd", "lower.tail", "log.p", required=("q",)),
     "qnorm": Closure("p", "mean", "sd", "lower.tail", "log.p", required=("p",)),
@@ -1296,6 +1330,14 @@ BUILTINS["chol2inv"] = chol2inv_
 BUILTINS["diag"] = diag_
 BUILTINS["outer"] = outer_
 BUILTINS["%o%"] = outer_op_
+BUILTINS["median"] = median_
+BUILTINS["quantile"] = quantile_
+BUILTINS["var"] = var_
+BUILTINS["sd"] = sd_
+BUILTINS["fivenum"] = fivenum_
+BUILTINS["IQR"] = IQR_
+BUILTINS["mad"] = mad_
+BUILTINS["summary"] = summary_
 BUILTINS["dnorm"] = dnorm_
 BUILTINS["pnorm"] = pnorm_
 BUILTINS["qnorm"] = qnorm_
@@ -1326,6 +1368,13 @@ BUILTINS["list"] = list_
 BUILTINS["is.list"] = is_list
 BUILTINS["[["] = double_bracket
 BUILTINS["unlist"] = unlist_
+# A3: data frames (frames.py)
+BUILTINS["data.frame"] = data_frame
+BUILTINS["nrow"] = nrow
+BUILTINS["ncol"] = ncol
+BUILTINS["dim"] = dim_
+BUILTINS["head"] = head
+BUILTINS["tail"] = tail
 BUILTINS["raw"] = refuse_raw
 BUILTINS["as.raw"] = refuse_raw
 # A3 strings (strings.py)
@@ -1393,7 +1442,8 @@ BUILTINS["order"] = order
 METHODS = {"seq": ("seq", "seq.default"), "mean": ("mean", "mean.default"), "diff": ("diff", "diff.default"),
            "unique": ("unique", "unique.default"), "duplicated": ("duplicated", "duplicated.default"),
            "solve": ("solve", "solve.default"), "det": ("det", "determinant", "determinant.matrix"),
-           "chol": ("chol", "chol.default")}
+           "chol": ("chol", "chol.default"), "quantile": ("quantile", "quantile.default"),
+           "median": ("median", "median.default")}
 # base's constants (values, not functions)
 VALUES = {"pi": RVector("double", [math.pi]), "T": RVector("logical", [True]), "F": RVector("logical", [False])}
 VALUES["letters"] = letters

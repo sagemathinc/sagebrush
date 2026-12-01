@@ -67,6 +67,9 @@ def names_(sess, call, args):
 
 def index(sess, call, args):
     """x[i], read-only (`[<-` is A1.5's)."""
+    from .frames import index_df, is_df
+    if is_df(args[0][1]):
+        return index_df(args[0][1], args, call)
     if len(args) > 2:
         if isinstance(args[0][1], RVector) and "dim" in (args[0][1].attrs or {}):
             raise NotSupported("indexing a matrix by row and column")
@@ -159,6 +162,13 @@ def dollar(sess, call, args):
     if isinstance(x, RVector):
         raise RError("$ operator is invalid for atomic vectors", call)
     if isinstance(x, RList):
+        from .frames import dollar_df, is_df
+        if is_df(x):
+            f = call.args[1][1]
+            name = getattr(f, "name", None) or (f.data[0] if isinstance(f, RVector) and f.type == "character" and len(f.data) == 1 else None)
+            if name is None:
+                raise NotSupported("$ with this name")
+            return dollar_df(x, name)
         from .lists import dollar_list
         return dollar_list(x, call)
     raise NotSupported("$ on this kind of value")

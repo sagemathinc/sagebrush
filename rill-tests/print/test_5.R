@@ -234,3 +234,5 @@ printCoefmat(x)
 #-- coefmat-p-only-column
 x <- cbind(`Pr(t)` = .05)
 printCoefmat(x, has.Pvalue = TRUE)
+#-- coefmat-default-quotes
+printCoefmat(cbind(Estimate = c(a = 1.5, b = -2), `Std. Error` = c(.1, .2), `t value` = c(15, -10), `Pr(>|t|)` = c(1e-10, .03)))
