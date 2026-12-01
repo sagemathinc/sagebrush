@@ -1111,7 +1111,7 @@
       }
     ],
     "differs": [
-      "Weights of both signs that cancel (summing to 0) give a result where scikit-learn raises ZeroDivisionError.",
+      "Of NumPy's floating-point warnings, which Sagebrush's numpy doesn't give yet, only those of the final division are given (divide by zero, overflow, invalid value, under np.errstate): an overflow in the squared residuals is silent.",
       "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
     ],
     "status": "partial",
@@ -1447,7 +1447,7 @@
     ],
     "differs": [
       "strategy='stratified' is not in Sagebrush's sklearn 0.x subset: it raises NotImplementedError.",
-      "With a finite sagebrush.limit('sklearn.matrix_cells'), more n_samples x n_classes predictions than that are refused with MemoryError.",
+      "With a finite sagebrush.limit('sklearn.matrix_cells'), more n_samples x n_classes predictions (n_samples x the constant's size for strategy='constant') than that are refused with MemoryError.",
       "Its examples run in the notebook, which loads the sklearn package set on import; elsewhere sklearn is an optional package (the CLI's --pkgset)."
     ],
     "status": "partial",
