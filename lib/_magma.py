@@ -160,7 +160,10 @@ def _report(e, line, col):
         # Magma rejects a statement that uses an undeclared identifier
         # (before running it) and goes on, in a file too
         name = m.group(1)
-        name = name[:-1] if name.endswith("_") else name
+        # (the Magma name: the translator's pyName adds _ only to a Python keyword or builtin, a name starting _m,
+        # or one starting __; GrpPC_ is Magma's own name, never GrpPC)
+        if name.endswith("_") and (name[:-1] in _PYKW or name.startswith("_m") or name.startswith("__")):
+            name = name[:-1]
         line, col = getattr(e, "_mpos", None) or _undeclared(name, line, col)
         if name in ("SetSeed", "GetSeed"):
             _SEEDED.append(True)
@@ -179,6 +182,11 @@ def _report(e, line, col):
             # environment or socket intrinsic, which Sagebrush refuses by
             # name on purpose, is reported and the file goes on, as before)
             if _src[2] != "session" and name not in _FILE_PROCESS_NAMES:
+                raise SystemExit(1)
+        elif _is_type_name(name):
+            # (one of Magma's type names, GrpPC: said so, and a file stops, as for an intrinsic)
+            _sys.stdout.write("%sUser error: the Magma type '%s' is not supported yet\n" % (_where(line, col), name))
+            if _src[2] != "session":
                 raise SystemExit(1)
         else:
             # (wrapped at 80 columns, as Magma wraps it)
@@ -359,13 +367,26 @@ def _missing(name, pos=None):
 _INTRINSIC_NAMES = None
 
 
+_TYPE_NAMES = None
+
+
+def _is_type_name(name):
+    """Whether name is one of Magma's type names (categories) Sagebrush
+    doesn't have (lib/_magma_names.py TYPES)."""
+    global _TYPE_NAMES
+    if _TYPE_NAMES is None:
+        import _magma_names
+        _TYPE_NAMES = frozenset(_magma_names.TYPES.split())
+    return name in _TYPE_NAMES
+
+
 def _is_intrinsic_name(name):
     """Whether name is one of Magma's intrinsics (the names its Handbook
     documents; lib/_magma_names.py, loaded the first time it is needed)."""
     global _INTRINSIC_NAMES
     if _INTRINSIC_NAMES is None:
         import _magma_names
-        _INTRINSIC_NAMES = frozenset(_magma_names.NAMES.split())
+        _INTRINSIC_NAMES = frozenset(_magma_names.NAMES.split() + _magma_names.EXTRA.split())
     return name in _INTRINSIC_NAMES
 
 
@@ -387,7 +408,7 @@ def _capture(read, name, pos=None):
             return v
         v = _own(v)
     except NameError:
-        if _is_intrinsic_name(name[:-1] if name.endswith("_") and name[:-1] in _PYKW else name):
+        if _is_intrinsic_name(name[:-1] if name.endswith("_") and name[:-1] in _PYKW else name) or _is_type_name(name):
             return _UNDECLARED
         e = NameError("name '%s' is not defined" % name)
         e._mpos = pos
