@@ -257,7 +257,9 @@ function parseComplex(s: string): PyComplex {
 function parseF(s: string): number {
   const l = s.toLowerCase().replace(/^\+/, "");
   if (/^-?inf(inity)?$/.test(l)) return l.startsWith("-") ? -Infinity : Infinity;
-  if (/^-?nan$/.test(l)) return l[0] === "-" ? Ty.floatFromHex("-nan") : NaN;
+  // (-nan keeps its sign bit, as CPython's: as a number, a complex's parts being numbers, not the
+  // float box with the NaN's bits that float.fromhex gives)
+  if (/^-?nan$/.test(l)) return l[0] === "-" ? O.fv(Ty.floatFromHex("-nan"))! : NaN;
   return parseFloat(l);
 }
 

@@ -116,6 +116,10 @@ for s in ['-nan', 'nan', '-NaN', '+nan', ' -nan ']:
         a = np.array([s]).astype(dt)
         print(repr(s), dt.__name__, a.tobytes().hex(), np.signbit(a.real).tolist())
 print(np.signbit(float('-nan')), np.signbit(complex('-nan').real))
+# (a complex parsed from '-nan' is a number in arithmetic and arrays too)
+for s in ['-nan', '-nan+1j', '(-nan)', '-nan-2j']:
+    c = complex(s)
+    print(repr(s), repr(c), repr(c + 1), repr(c * 2), np.array([c]).tobytes().hex(), np.array([s]).astype(complex).tobytes().hex(), np.signbit(c.real))
 
 # --- np.full and full_like with an unsized U: U1
 for d in ['U', str, np.str_, 'U0', '<U', np.dtype('U'), 'U3', None]:
