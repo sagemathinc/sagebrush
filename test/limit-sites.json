@@ -6271,6 +6271,11 @@
   "explained": true,
   "owner": "Magma compatibility/runtime memory"
  },
+ "lib/_magma.py :: _ext :: shared Conway budget). ext<F | > is the polynomial ring over F, as #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "_ext's docstring: the word budget describes GF's existing bound, not a new limit"
+ },
  "lib/_magma.py :: _ff_refuse :: bounds: fields of more than EMBED_MAX elements (ff.embed_max), or the work.\"\"\" #0": {
   "class": "none",
   "owner": "finite fields + configuration"
