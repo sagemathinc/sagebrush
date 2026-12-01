@@ -7827,6 +7827,8 @@ def _null_int_collection(name, given):
         raise _arg_error(name, "%s not defined for field" % _gcd_word(name))
     if isinstance(u, _MResRing):
         return u  # (of residues: the ring's 0 or 1, as Magma's)
+    if u is None and isinstance(getattr(s, "sample", None), _MResElt):
+        return s.sample.R  # (emptied of its residues, Remove([A!4], 1): the same)
     if isinstance(u, (_sp.PolynomialRing_, _MFFPolyRing)):
         raise MagmaError("%s of an empty collection of polynomials is not supported yet" % name, "'%s'" % name)
     if u is None:

@@ -64,3 +64,7 @@ XGCD(Remove([4], 1));
 XGCD([Integers()|]);
 Divisors(Remove([4], 1));
 Divisors(Remove([A!4], 1));
+// GCD and LCM of a sequence emptied of residues: the ring's 0 and 1
+A := Integers(12); s := Remove([A!4], 1);
+x := GCD(s); print x, Parent(x);
+y := LCM(s); print y, Parent(y);

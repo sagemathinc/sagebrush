@@ -220,3 +220,5 @@ Argument types given: SeqEnum[RngIntElt]
 Runtime error in 'Divisors': Bad argument types
 Argument types given: SeqEnum[RngIntResElt]
 
+0 Residue class ring of integers modulo 12
+1 Residue class ring of integers modulo 12
