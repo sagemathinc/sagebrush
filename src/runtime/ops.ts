@@ -5,7 +5,7 @@
 import * as SP from "./strpos";
 import {
   T, markRaised, FloatBox, DONE, NotImplemented, PyDict, PyType, typeOf, typeName, lookupType, raise, isType, tuple, callObj, dunderFn, bindsAsDunder, getattr, typeGetattr, isinstance,
-  dictGet, dictSet, dictDelete, dictKeyOf, dictMeta, DictMeta, hooks, PyBytes, PyByteArray, checkResizable, PrimBox, StrLayout, table, handledExceptions,
+  dictGet, dictSet, dictDelete, dictKeyOf, dictMeta, DictMeta, hooks, PyBytes, PyByteArray, checkResizable, unbox, PrimBox, StrLayout, table, handledExceptions,
 } from "./object";
 import { glibcPow } from "./libm";
 import { consumeCtrlC } from "./interrupt";
@@ -50,6 +50,31 @@ const inplaceSets = (a: any, b: any): boolean => a instanceof PySet && a.$cls ==
 export const normBig = (r: bigint): number | bigint => (r >= MINB && r <= MAXB ? Number(r) : r);
 export const mkfloat = (r: number): any => (isInt(r) ? new FloatBox(r) : r);
 export const fbox = (v: number) => new FloatBox(v);
+
+const FLOAT_SIGN = 1n << 63n;
+const FLOAT_INFINITY = 0x7ff0000000000000n;
+const floatBitsView = new DataView(new ArrayBuffer(8));
+
+// A JS number can lose a NaN's sign or quiet its payload. Keep the bits
+// alongside the numeric value when the value came from a bitwise operation.
+export function floatFromBits(bits: bigint): any {
+  floatBitsView.setBigUint64(0, bits);
+  const value = floatBitsView.getFloat64(0);
+  return (bits & (FLOAT_SIGN - 1n)) > FLOAT_INFINITY ? new FloatBox(value, bits) : mkfloat(value);
+}
+
+export function floatNanBits(value: any): bigint | undefined {
+  value = unbox(value);
+  return value instanceof FloatBox ? value.nanBits : undefined;
+}
+
+export function floatBits(value: any, x: number): bigint {
+  const bits = floatNanBits(value);
+  if (bits !== undefined) return bits;
+  floatBitsView.setFloat64(0, x);
+  return floatBitsView.getBigUint64(0);
+}
+
 const big = (x: any): bigint => (typeof x === "bigint" ? x : BigInt(x));
 
 export function isPyInt(x: any): boolean {
@@ -1100,11 +1125,11 @@ export const ior = (a: any, b: any) => {
 export function neg(a: any): any {
   if (typeof a === "number") {
     if (isInt(a)) return a === 0 ? 0 : -a;
-    return -a;
+    return Number.isNaN(a) ? floatFromBits(floatBits(a, a) ^ FLOAT_SIGN) : -a;
   }
   if (typeof a === "bigint") return normBig(-a);
   if (typeof a === "boolean") return a ? -1 : 0;
-  if (a instanceof FloatBox) return mkfloat(-a.v);
+  if (a instanceof FloatBox) return a.nanBits === undefined ? mkfloat(-a.v) : floatFromBits(a.nanBits ^ FLOAT_SIGN);
   return unaryDunder(a, "__neg__", "-");
 }
 export function pos(a: any): any {
@@ -1129,7 +1154,7 @@ export function abs(a: any): any {
   if (typeof a === "number") return isInt(a) ? Math.abs(a) : Math.abs(a);
   if (typeof a === "bigint") return a < 0n ? -a : a;
   if (typeof a === "boolean") return +a;
-  if (a instanceof FloatBox) return new FloatBox(Math.abs(a.v));
+  if (a instanceof FloatBox) return a.nanBits === undefined ? new FloatBox(Math.abs(a.v)) : floatFromBits(a.nanBits & (FLOAT_SIGN - 1n));
   return unaryDunder(a, "__abs__", "abs()");
 }
 
@@ -2409,9 +2434,10 @@ export function index(x: any): number | bigint {
   // (an int subclass is its own value, its __index__ not called, as
   // CPython's PyNumber_Index; numpy's shims, no int subclasses there, are not)
   if (x instanceof PrimBox && typeOf(x).$mro.includes(T.int) && shimName(x, "int") === null) return x.$v;
-  const f = special(x, "__index__");
+  const notIndex = lookupType(typeOf(x), "_pyjs_not_an_index");
+  const f = typeof notIndex === "string" ? undefined : special(x, "__index__");
   if (f !== undefined) return intResult("__index__", f(x));
-  raise(T.TypeError, `'${typeName(x)}' object cannot be interpreted as an integer`);
+  raise(T.TypeError, `'${typeof notIndex === "string" ? notIndex : typeName(x)}' object cannot be interpreted as an integer`);
 }
 
 // A conversion hook's result, as CPython checks it: an int (for __index__
