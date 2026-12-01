@@ -42,6 +42,18 @@ const workflow = name => JSON.parse(execFileSync('bun', ['-e',
   'console.log(JSON.stringify(Bun.YAML.parse(await Bun.file(process.argv[1]).text())))',
   join(root, '.github/workflows', name + '.yml')], { encoding: 'utf8' }));
 const ci = workflow('ci'), app = workflow('app');
+// (the retried download, .github/actions/download-artifact-retry: its three downloads pass only its own inputs, so
+// they stay in the current run too, and its inputs offer no token, repository or run id)
+{
+  const retry = JSON.parse(execFileSync('bun', ['-e',
+    'console.log(JSON.stringify(Bun.YAML.parse(await Bun.file(process.argv[1]).text())))',
+    join(root, '.github/actions/download-artifact-retry/action.yml')], { encoding: 'utf8' }));
+  assert.deepEqual(Object.keys(retry.inputs).sort(), ['merge-multiple', 'name', 'path', 'pattern']);
+  const downloads = retry.runs.steps.filter((st) => st.uses?.startsWith('actions/download-artifact@'));
+  assert.equal(downloads.length, 3, 'three attempts');
+  for (const st of downloads) assert.deepEqual(Object.keys(st.with).sort(), ['merge-multiple', 'name', 'path', 'pattern']);
+  assert.equal(downloads.at(-1)['continue-on-error'], undefined, 'the last attempt fails the step');
+}
 for (const w of [ci, app]) {
   assert.deepEqual(w.permissions, { contents: 'read' }, 'queue code gets only a read-only repository token');
   for (const [name, job] of Object.entries(w.jobs)) {
@@ -52,7 +64,7 @@ for (const w of [ci, app]) {
       assert.deepEqual(job.permissions, name === 'size-gate' ? { contents: 'read', 'pull-requests': 'read' } : { contents: 'read', actions: 'read' });
     }
     for (const step of job.steps ?? []) {
-      if (step.uses?.startsWith('actions/download-artifact@')) {
+      if (step.uses?.startsWith('actions/download-artifact@') || step.uses === './.github/actions/download-artifact-retry') {
         for (const key of ['github-token', 'repository', 'run-id'])
           assert.equal(step.with?.[key], undefined, 'artifact download stays in the current run');
       }
