@@ -113,6 +113,18 @@
    "status": 1,
    "stderr": "Error in `$<-.data.frame`(`*tmp*`, b, value = 5:4) : \n  replacement has 2 rows, data has 3\nCalls: $<- -> $<-.data.frame\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "dfset-zero-rows-empty-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a b\n<0 rows> (or 0-length row.names)\n[1] \"a\" \"b\"\n'data.frame':\t0 obs. of  2 variables:\n $ a: int \n $ b: int \n"
+  },
+  {
+   "id": "dfset-zero-rows-one-value",
+   "status": 1,
+   "stderr": "Error in `$<-.data.frame`(`*tmp*`, b, value = 1L) : \n  replacement has 1 row, data has 0\nCalls: $<- -> $<-.data.frame\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/df/test_10.R",

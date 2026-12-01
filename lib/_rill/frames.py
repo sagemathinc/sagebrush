@@ -321,6 +321,8 @@ def _value_expr(v):
         return Lang(sym(":"), ends)
     if v.type == "double" and any(e != e or math.isinf(e) for e in v.data):
         return None
+    if len(v.data) == 1:
+        return v
     return Lang(sym("c"), [(None, RVector(v.type, [e])) for e in v.data])
 
 
@@ -342,7 +344,8 @@ def dollar_assign(sess, call, args):
     if not _column_ok(value):
         raise NotSupported("$<- with this kind of value")
     n, k = nrow_of(x), len(value.data)
-    if k == 0 or n % k:
+    # (k rows fit n when k divides n; no rows fit only no rows, and rows never fit none, R 4.5.3)
+    if k != n and (k == 0 or n == 0 or n % k):
         from .values import Lang, sym
         shown = _value_expr(value)
         if shown is None:

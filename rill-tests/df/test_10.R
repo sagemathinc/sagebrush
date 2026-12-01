@@ -84,3 +84,12 @@ d$b <- c("x", "y")
 #-- dfset-wrong-rows-descending
 d <- data.frame(a = 1:3)
 d$b <- 5:4
+#-- dfset-zero-rows-empty-value
+d <- data.frame(a = integer(0))
+d$b <- integer(0)
+d
+names(d)
+str(d)
+#-- dfset-zero-rows-one-value
+d <- data.frame(a = integer(0))
+d$b <- 1L
