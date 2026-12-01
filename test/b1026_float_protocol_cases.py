@@ -72,6 +72,22 @@ def case_5():
     for text in ["-nan", "+NaN", " NaN ", "-0", "inf"]:
         show(lambda: math.copysign(1.0, float.fromhex(text)))
     show(lambda: struct.pack(">d", math.copysign(math.nan, -1.0)).hex())
+    # (the bits through float(), a float subclass and a __float__ hook)
+    class F(float):
+        pass
+
+    n, = struct.unpack(">d", bytes.fromhex("7ff0000000000001"))
+    m, = struct.unpack(">d", bytes.fromhex("fff8123456789abc"))
+
+    class H:
+        def __float__(self):
+            return m
+
+    show(lambda: struct.pack(">d", float(F(n))).hex())
+    show(lambda: struct.pack(">d", F(n)).hex())
+    show(lambda: struct.pack(">d", float(H())).hex())
+    show(lambda: struct.pack(">d", H()).hex())
+    show(lambda: (math.copysign(1.0, H()), math.copysign(1.0, F(m)), math.copysign(H(), 1.0)))
 
 
 def case_6():
@@ -85,6 +101,12 @@ def case_6():
         dest = bytearray(9)
         struct.pack_into(f, dest, 1, x)
         show(lambda: struct.pack(f, *struct.unpack_from(f, dest, 1)).hex())
+    # (native '@f' is a C cast to double: a signaling NaN comes back quieted; '=f', '<f', '>f' and 'e' keep it)
+    for f, bits in [("@f", "0100807f"), ("f", "0100807f"), ("=f", "0100807f"), ("<f", "0100807f"),
+                    (">f", "7f800001"), ("@f", "0000a07f"), ("@e", "017c"), ("e", "017c")]:
+        x, = struct.unpack(f, bytes.fromhex(bits))
+        show(lambda: (struct.pack(">d", x).hex(), struct.pack(f, x).hex()))
+    show(lambda: struct.pack(">d", struct.Struct("ff").unpack(bytes.fromhex("0100807f0100807f"))[1]).hex())
     # (a signaling NaN narrowed stays signaling while payload is left; f and e unpack bit for bit)
     x, = struct.unpack(">d", bytes.fromhex("7ff4000000000000"))
     show(lambda: (struct.pack(">f", x).hex(), struct.pack(">e", x).hex()))
@@ -121,6 +143,9 @@ def case_8():
 
     for x in [1.0, 1, "x", A()]:
         show(lambda: format(x, 3))
+    for x in [1.0, True, "x", A()]:
+        show(lambda: format(x, None))
+    show(lambda: float.__format__(1.0, None))
 
 
 def case_9():
@@ -128,6 +153,19 @@ def case_9():
         show(lambda: format(1.0, spec))
     show(lambda: format(1j, "\0"))
     for x, spec in [(1, "\0"), ("a", "\0"), (1, ",\0"), (1, ",é"), (1.0, "é"), (1.0, " ")]:
+        show(lambda: format(x, spec))
+
+    class J(int):
+        pass
+
+    class G(float):
+        pass
+
+    class T(str):
+        pass
+
+    # (the errors name the object's own type)
+    for x, spec in [(True, "é"), (True, "q"), (J(1), "é"), (G(1), "é"), (T("a"), "é"), (G(1), "<<<"), (True, "<<<")]:
         show(lambda: format(x, spec))
 
 
@@ -161,6 +199,9 @@ def case_12():
     show(lambda: (format(x, S("g")) is result, type(format(x, S("g"))).__name__))
     show(lambda: format(B(), S("g")))
     show(lambda: (type(f"{x:g}").__name__, f"x{x:g}", "{:g}".format(x)))
+    # (a template of one field and nothing else gives the __format__ result itself)
+    show(lambda: ("{:g}".format(x) is result, "{0:g}".format(x) is result, "{a:g}".format_map({"a": x}) is result))
+    show(lambda: (type("x{:g}".format(x)).__name__, type("{:g}{:g}".format(x, x)).__name__, type("{:g}x".format(x)).__name__))
     show(lambda: format(x, "x"))
 
 
@@ -179,7 +220,8 @@ def case_14():
 
 def case_15():
     for s in ["1p1024!", "1p1024\0", "1.fffffffffffff8p1023x", "-1p1024é",
-              "1p1023!", "0p1024!", "1p+!", "  -0x1p-1075 \n"]:
+              "1p1023!", "0p1024!", "1p+!", "  -0x1p-1075 \n",
+              "1p1024p", "1p1024P1", "1p1023p", "1p", "1pp", "1p-", "0x1p1024 x"]:
         show(lambda: float.fromhex(s))
 
 
@@ -224,6 +266,8 @@ def case_20():
     for x in [1.25, 15, np.float32(1.25)]:
         show(lambda: round(x, np.bool_(True)))
     show(lambda: round(1.25, True))
+    for x in [np.float64(1), np.float32(1), np.int32(1), np.int64(1), np.bool_(True)]:
+        show(lambda: format(x, "é"))
 
 
 globals()["case_" + sys.argv[1]]()

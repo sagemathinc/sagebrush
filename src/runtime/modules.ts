@@ -1001,8 +1001,10 @@ newBuiltinModule("math", (m) => {
   fn(m, "hypot", positionalArray((...xs: any[]) => hypotN(xs), hypotN));
   fn(m, "copysign", (x: any, y: any) => {
     // (through the bits: y's sign bit, a NaN's too, on x's magnitude)
-    const mag = O.floatBits(x, F(x)) & 0x7fffffffffffffffn;
-    const sign = O.floatBits(y, F(y)) & 0x8000000000000000n;
+    const B = (v: any) => Ty.asDoubleBits(v) ?? raise(T.TypeError, `must be real number, not ${typeName(v)}`);
+    const xb = B(x), yb = B(y);
+    const mag = O.floatBits(xb, O.fv(xb)!) & 0x7fffffffffffffffn;
+    const sign = O.floatBits(yb, O.fv(yb)!) & 0x8000000000000000n;
     return O.floatFromBits(mag | sign);
   });
   // (CPython's math_fmod_impl: JS's % is C's fmod; a nan from operands

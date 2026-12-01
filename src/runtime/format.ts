@@ -1,7 +1,7 @@
 // repr(), str(), format() and `str % args`.
 
 import { T, markRaised, FloatBox, PyDict, typeOf, lookupType, raise, isType, dictKeyOf, dictGet, hooks, Ellipsis, NotImplemented, PyBytes, PyByteArray, StrLayout, PrimBox, unbox, typeName, isinstance, toPyExc } from "./object";
-import { PySet, setItems, isPyInt, fv, lookupSpecial, specialOf, intResult, floatResult, bigToFloat, strFormatOpHook, id, index, normBig, PySlice, pollInterrupt, bitLengthSmallCopies, bitLengthSmallCopiesSigned } from "./ops";
+import { PySet, setItems, isPyInt, fv, lookupSpecial, specialOf, intResult, floatResult, bigToFloat, strFormatOpHook, id, index, normBig, shimName, PySlice, pollInterrupt, bitLengthSmallCopies, bitLengthSmallCopiesSigned } from "./ops";
 import { admitHeap } from "./heap";
 import * as FD from "./fdlibm";
 import * as SP from "./strpos";
@@ -529,6 +529,7 @@ interface Spec {
   // (Python 3.14's grouping of the fraction's digits: ',' or '_' after the precision)
   frac: string;
   type: string;
+  name?: string; // (the type named in its errors: Py_TYPE(obj)->tp_name)
 }
 
 // (tn: the type named in an invalid spec's error, as CPython 3.14's; the grouping checked against the
@@ -556,8 +557,8 @@ function codeText(t: string): string {
   return c > 32 && c < 128 ? t : `\\x${c.toString(16)}`;
 }
 
-function parseSpec(spec: string, tn: string): Spec {
-  const invalid = () => raise(T.ValueError, `Invalid format specifier '${spec}' for object of type '${tn}'`);
+function parseSpec(spec: string, tn: string, name = tn): Spec {
+  const invalid = () => raise(T.ValueError, `Invalid format specifier '${spec}' for object of type '${name}'`);
   const m = /^(?:(.)?([<>=^]))?([-+ ])?(z)?(#)?(0)?(\p{Nd}+)?([,_])?(?:\.(\p{Nd}*)([,_])?)?(.)?$/su.exec(spec);
   if (m === null) return invalid();
   const width = specNumber(m[7], 0);
@@ -580,6 +581,7 @@ function parseSpec(spec: string, tn: string): Spec {
     precision,
     frac: m[10] ?? "",
     type: type ?? "",
+    name,
   };
 }
 
@@ -659,7 +661,7 @@ function formatInt(v: bigint, s: Spec, original: any): string {
     if (!Number.isFinite(x)) raise(T.OverflowError, "int too large to convert to float");
     return formatFloat(x, s);
   }
-  if (!"bcdoxXn".includes(s.type)) raise(T.ValueError, `Unknown format code '${codeText(s.type)}' for object of type 'int'`);
+  if (!"bcdoxXn".includes(s.type)) raise(T.ValueError, `Unknown format code '${codeText(s.type)}' for object of type '${s.name ?? "int"}'`);
   if (s.precision >= 0) raise(T.ValueError, "Precision not allowed in integer format specifier");
   if (s.z) raise(T.ValueError, "Negative zero coercion (z) not allowed in integer format specifier");
   const neg = v < 0n;
@@ -695,7 +697,7 @@ function floatBody(x: number, s: Spec, tn: string, complex = false): [boolean, s
   const neg = x < 0 || Object.is(x, -0);
   const a = Math.abs(x);
   const p = s.precision;
-  if (!(complex ? "eEfFgGn" : "eEfFgGn%").includes(s.type)) raise(T.ValueError, `Unknown format code '${codeText(s.type)}' for object of type '${tn}'`);
+  if (!(complex ? "eEfFgGn" : "eEfFgGn%").includes(s.type)) raise(T.ValueError, `Unknown format code '${codeText(s.type)}' for object of type '${s.name ?? tn}'`);
   if (p > 0x7fffffff) raise(T.ValueError, "precision too big");
   let body: string;
   if (!Number.isFinite(a)) {
@@ -781,9 +783,12 @@ export function formatNative(v: any, specArg: any): string | StrLayout {
   const spec = formatSpecText(specArg, "__format__");
   if (spec === "") return T.str(v);
   const payload = unbox(v);
+  const kind = typeof payload === "string" ? "str" : typeof payload === "boolean" ? "bool" : isPyInt(payload) ? "int" : "float";
+  // (a NumPy or Sage scalar formats as the Python value it converts to, so its errors name that type)
+  const name = typeOf(v).$mro.some((c: any) => c.$module === "numpy") || shimName(v, kind) !== null ? kind : typeName(v);
   if (typeof payload === "string") {
-    const s = parseSpec(spec, "str");
-    if (s.type !== "" && s.type !== "s") raise(T.ValueError, `Unknown format code '${codeText(s.type)}' for object of type 'str'`);
+    const s = parseSpec(spec, "str", name);
+    if (s.type !== "" && s.type !== "s") raise(T.ValueError, `Unknown format code '${codeText(s.type)}' for object of type '${name}'`);
     if (s.sign !== "-" && spec.match(/[-+ ]/)) raise(T.ValueError, "Sign not allowed in string format specifier");
     if (s.alt) raise(T.ValueError, "Alternate form (#) not allowed in string format specifier");
     if (s.grouping) raise(T.ValueError, "Cannot specify ',' with 's'.");
@@ -794,16 +799,17 @@ export function formatNative(v: any, specArg: any): string | StrLayout {
     return pad(s.precision >= 0 ? [...payload].slice(0, s.precision).join("") : payload, "", s, "<");
   }
   if (isPyInt(payload)) {
-    return formatInt(typeof payload === "bigint" ? payload : BigInt(+payload), parseSpec(spec, typeof payload === "boolean" ? "bool" : "int"), v);
+    return formatInt(typeof payload === "bigint" ? payload : BigInt(+payload), parseSpec(spec, kind, name), v);
   }
-  return formatFloat(fv(payload)!, parseSpec(spec, "float"));
+  return formatFloat(fv(payload)!, parseSpec(spec, "float", name));
 }
 
 export function formatSpecText(spec: any, name: string): string {
   if (spec instanceof StrLayout) return spec.$v;
   if (typeof spec === "string") return spec;
   const argument = name === "format" ? "argument 2" : "argument";
-  raise(T.TypeError, `${name}() ${argument} must be str, not ${typeName(spec)}`);
+  // (None by its name, as CPython's _PyArg_BadArgument)
+  raise(T.TypeError, `${name}() ${argument} must be str, not ${spec === null ? "None" : typeName(spec)}`);
 }
 
 export function format(v: any, specArg: any): string | StrLayout {

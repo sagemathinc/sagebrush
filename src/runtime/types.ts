@@ -1858,6 +1858,7 @@ export function floatCall(x: any = 0): any {
   // __index__)
   if (x instanceof FloatBox) return x;
   if (typeof x === "number" || typeof x === "bigint" || typeof x === "boolean") return O.mkfloat(O.fv(x)!);
+  if (lookupType(typeOf(x), "__float__") !== undefined) return floatHook(x);
   const v = floatCallSafe(x) ?? O.fv(x);
   if (v !== undefined) return O.mkfloat(v);
   raise(T.TypeError, `float() argument must be a string or a real number, not '${typeName(x)}'`);
@@ -1896,7 +1897,12 @@ float.$dict.set("from_number", fromNumberMethod("float", (cls: any, x: any) => {
 }));
 method(float, "is_integer", (x: any) => isInt(O.fv(x)!));
 method(float, "conjugate", (x: any) => x);
-method(float, "__float__", (x: any) => (typeof x === "number" || x instanceof FloatBox ? x : O.mkfloat(O.fv(x)!))); // (a subclass's value as a float)
+method(float, "__float__", (x: any) => {
+  // (a subclass's value as a float, a NaN's bits kept)
+  if (typeof x === "number" || x instanceof FloatBox) return x;
+  const u = unbox(x);
+  return u instanceof FloatBox && u.nanBits !== undefined ? u : O.mkfloat(O.fv(x)!);
+});
 method(float, "__getnewargs__", (x: any) => tuple([O.mkfloat(O.fv(unbox(x))!)]));
 method(float, "__int__", (x: any) => intCall(x));
 method(float, "__trunc__", (x: any) => intCall(x));
@@ -1948,7 +1954,9 @@ function floatFromHex(s: string): any {
   }
   const m = /^([+-]?)(?:0x)?([0-9a-f]*)(?:\.([0-9a-f]*))?(?:p([+-]?\d+))?/i.exec(t);
   const end = m![0].length;
-  if (!(m![2] + (m![3] ?? "")) || /^[pP]/.test(t[end] ?? "")) return bad();
+  // (a 'p' with no exponent digits is malformed; text after a whole exponent is checked last, after overflow,
+  // as CPython's float_fromhex)
+  if (!(m![2] + (m![3] ?? "")) || (m![4] === undefined && /^[pP]/.test(t[end] ?? ""))) return bad();
   const finish = (v: number) => end === t.length ? O.mkfloat(v) : bad();
   const neg = m![1] === "-", frac = m![3] ?? "";
   // the value is N 2^adj exactly; rounded to the nearest double, ties to even
@@ -2516,8 +2524,11 @@ method(S, "__format__", (s: string, spec: string) => formatNative(s, spec));
 method(S, "__iter__", (s: string) => O.iter(s));
 
 // str.format: "{0.attr[key]!r:>{width}}"
-export function strFormat(s: string, args: any[], kw: any): string {
+export function strFormat(s: string, args: any[], kw: any): string | StrLayout {
   let out = "";
+  // (a template that is one field and nothing else: its __format__ result itself, a str
+  // subclass's instance too, as CPython's unicode writer hands back its sole string)
+  let sole: any;
   let auto = 0;
   const lookup = (field: string): any => {
     const m = /^([^.[]*)(.*)$/s.exec(field)!;
@@ -2584,7 +2595,9 @@ export function strFormat(s: string, args: any[], kw: any): string {
         else if (m[2] === "s") v = str(v);
         // (a field's ends are seams: no lone surrogates joined)
         seams.push(r.length);
-        r += unbox(format(v, spec));
+        const f = format(v, spec);
+        if (depth === 0 && i === 0 && j === t.length) sole = f;
+        r += unbox(f);
         seams.push(r.length);
         i = j;
       } else if (c === "}") {
@@ -2599,7 +2612,7 @@ export function strFormat(s: string, args: any[], kw: any): string {
     return SP.checkSeams(r, seams);
   };
   out = expand(s, 0);
-  return out;
+  return sole ?? out;
 }
 
 // ------------------------------------------------------------------ list, tuple
@@ -3906,6 +3919,22 @@ export function floatCallSafe(x: any): number | undefined {
     return typeof n === "bigint" ? O.bigToFloat(n) : n;
   }
   return undefined;
+}
+// x.__float__(), its result checked, as a Python float: a NaN result's bits kept
+function floatHook(x: any): any {
+  const r = O.lookupSpecial(x, "__float__")(x);
+  const v = O.floatResult(x, r);
+  const bits = O.floatNanBits(r);
+  return bits === undefined ? O.mkfloat(v) : O.floatFromBits(bits);
+}
+// PyFloat_AsDouble as a Python float, for the callers that read a NaN's bits (math.copysign): a float subclass's
+// value, else as asDouble below, a __float__ result's NaN bits kept; else undefined
+export function asDoubleBits(x: any): any {
+  if (typeof x === "number" || x instanceof FloatBox) return x;
+  if (typeOf(x).$mro.includes(float)) return unbox(x);
+  if (typeof x !== "bigint" && typeof x !== "boolean" && lookupType(typeOf(x), "__float__") !== undefined) return floatHook(x);
+  const v = asDouble(x);
+  return v === undefined ? undefined : O.mkfloat(v);
 }
 // PyFloat_AsDouble: a float (a subclass's value too) or an exact int or bool
 // as it is; else __float__ (an int subclass's override), else __index__;

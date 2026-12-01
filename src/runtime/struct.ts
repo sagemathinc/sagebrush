@@ -16,6 +16,7 @@ interface Layout {
   items: Item[];
   size: number;
   little: boolean;
+  native: boolean; // ('@': the C types themselves, not PyFloat_Pack/Unpack)
   nargs: number;
 }
 
@@ -73,7 +74,7 @@ function layout(fmt: any): Layout {
       }
     }
   }
-  L = { items, size: off, little, nargs };
+  L = { items, size: off, little, native, nargs };
   cache.set(fmt, L);
   return L;
 }
@@ -187,10 +188,12 @@ function unpackFrom(L: Layout, a: Uint8Array, base: number): any[] {
         return O.floatFromBits(dv.getBigUint64(o, L.little));
       case "f": {
         // (a NaN's sign, signaling bit and payload widened bit for bit, as CPython 3.14's
-        // PyFloat_Unpack4; a JS number would quiet it)
+        // PyFloat_Unpack4; a JS number would quiet it. Native '@f' is its nu_float, a C cast
+        // to double: the payload kept, quieted)
         const u = dv.getUint32(o, L.little);
         if ((u & 0x7f800000) === 0x7f800000 && u & 0x7fffff) {
-          return O.floatFromBits((BigInt(u >>> 31) << 63n) | 0x7ff0000000000000n | (BigInt(u & 0x7fffff) << 29n));
+          const quiet = L.native ? 0x0008000000000000n : 0n;
+          return O.floatFromBits((BigInt(u >>> 31) << 63n) | 0x7ff0000000000000n | quiet | (BigInt(u & 0x7fffff) << 29n));
         }
         return O.mkfloat(dv.getFloat32(o, L.little));
       }

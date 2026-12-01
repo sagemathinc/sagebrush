@@ -33,7 +33,12 @@
     "1.0",
     "-1.0",
     "1.0",
-    "'fff8000000000000'"
+    "'fff8000000000000'",
+    "'7ff0000000000001'",
+    "'7ff0000000000001'",
+    "'fff8123456789abc'",
+    "'fff8123456789abc'",
+    "(-1.0, -1.0, nan)"
   ],
   "6": [
     "('float', True, '7ff0000000000001')",
@@ -48,6 +53,15 @@
     "'fff8123456789abc'",
     "('ffc091a2', 'fe04')",
     "'fff8123456789abc'",
+    "('7ff8000020000000', '0100c07f')",
+    "('7ff8000020000000', '0100c07f')",
+    "('7ff0000020000000', '0100807f')",
+    "('7ff0000020000000', '0100807f')",
+    "('7ff0000020000000', '7f800001')",
+    "('7ffc000000000000', '0000e07f')",
+    "('7ff0040000000000', '017c')",
+    "('7ff0040000000000', '017c')",
+    "'7ff8000020000000'",
     "('7fa00000', '7d00')",
     "(True, '7f800001', '7ff0000020000000')",
     "(True, '0100c0ff', 'fff8000020000000')",
@@ -71,7 +85,12 @@
     "TypeError: format() argument 2 must be str, not int",
     "TypeError: format() argument 2 must be str, not int",
     "TypeError: format() argument 2 must be str, not int",
-    "TypeError: format() argument 2 must be str, not int"
+    "TypeError: format() argument 2 must be str, not int",
+    "TypeError: format() argument 2 must be str, not None",
+    "TypeError: format() argument 2 must be str, not None",
+    "TypeError: format() argument 2 must be str, not None",
+    "TypeError: format() argument 2 must be str, not None",
+    "TypeError: __format__() argument must be str, not None"
   ],
   "9": [
     "'1e+00'",
@@ -85,7 +104,14 @@
     "ValueError: Unknown format code '\\x0' for object of type 'int'",
     "ValueError: Cannot specify ',' with '\\xe9'.",
     "ValueError: Unknown format code '\\xe9' for object of type 'float'",
-    "' 1.0'"
+    "' 1.0'",
+    "ValueError: Unknown format code '\\xe9' for object of type 'bool'",
+    "ValueError: Unknown format code 'q' for object of type 'bool'",
+    "ValueError: Unknown format code '\\xe9' for object of type 'J'",
+    "ValueError: Unknown format code '\\xe9' for object of type 'G'",
+    "ValueError: Unknown format code '\\xe9' for object of type 'T'",
+    "ValueError: Unknown format code '<' for object of type 'G'",
+    "ValueError: Unknown format code '<' for object of type 'bool'"
   ],
   "10": [
     "ValueError: Too many decimal digits in format string",
@@ -110,6 +136,8 @@
     "(True, 'S')",
     "'subclass spec'",
     "('S', 'xok', 'ok')",
+    "(True, True, True)",
+    "('str', 'str', 'str')",
     "TypeError: __format__ must return a str, not int"
   ],
   "13": [
@@ -131,7 +159,14 @@
     "ValueError: invalid hexadecimal floating-point string",
     "ValueError: invalid hexadecimal floating-point string",
     "ValueError: invalid hexadecimal floating-point string",
-    "-0.0"
+    "-0.0",
+    "OverflowError: hexadecimal value too large to represent as a float",
+    "OverflowError: hexadecimal value too large to represent as a float",
+    "ValueError: invalid hexadecimal floating-point string",
+    "ValueError: invalid hexadecimal floating-point string",
+    "ValueError: invalid hexadecimal floating-point string",
+    "ValueError: invalid hexadecimal floating-point string",
+    "OverflowError: hexadecimal value too large to represent as a float"
   ],
   "16": [
     "UnicodeEncodeError: 'utf-8' codec can't encode character '\\ud800' in position 0: surrogates not allowed",
@@ -162,6 +197,11 @@
     "TypeError: 'numpy.bool' object cannot be interpreted as an integer",
     "TypeError: 'numpy.bool' object cannot be interpreted as an integer",
     "TypeError: 'numpy.bool' object cannot be interpreted as an integer",
-    "1.2"
+    "1.2",
+    "ValueError: Unknown format code '\\xe9' for object of type 'float'",
+    "ValueError: Unknown format code '\\xe9' for object of type 'float'",
+    "ValueError: Unknown format code '\\xe9' for object of type 'int'",
+    "ValueError: Unknown format code '\\xe9' for object of type 'int'",
+    "ValueError: Unknown format code '\\xe9' for object of type 'bool'"
   ]
 }
