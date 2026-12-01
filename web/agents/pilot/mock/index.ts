@@ -2,7 +2,7 @@
 // (CONTRACTS.md). No DOM, no network, no keys. The shell and the chat pane read it through subscribe() and act().
 //   const fleet = createMockFleet();            // a live clock (real time x speed)
 //   const fleet = createMockFleet({ manual: true }); fleet.clock.advance(1000);   // tests
-import type { Agent, ActError, Approval, AuditEntry, Clock, FleetEvent, Harness, Host, LogLine, Message, MockFleet, NeedsYou, Pairing, Pool, QuestionSet, TurnEvent } from "./types.ts";
+import type { Agent, ActError, Approval, AuditEntry, CloneManifest, Clock, FleetEvent, Harness, Host, LogLine, Message, MockFleet, NeedsYou, Pairing, Pool, QuestionSet, TurnEvent } from "./types.ts";
 import { scriptFor, stallingScript, type Step } from "./scripts.ts";
 import { QuestionError, QuestionStore, answerText, declineText } from "./questions.ts";
 
@@ -325,6 +325,65 @@ export function createMockFleet(opts: { manual?: boolean; start?: number } = {})
       at(1500, () => { ag.state = "idle"; changed.agent(ag); log(ag.id, "info", "ready"); });
       return structuredClone(ag);
     },
+    // ---- cloning (agent-clone-addendum d2): prepare returns an immutable manifest (op_id, the snapshot of the source's
+    //  last COMPLETED turn, preallocated clone ids, the host's next grant generation and every grant entry, the data
+    //  choices); the person signs exactly that; apply checks it is unchanged and still current, is idempotent by op_id,
+    //  and never touches a turn in progress. Keys, grants, queued messages and the running turn are never copied.
+    "agent.clone-prepare": ({ source, names, mission, memory = "empty", history = "none", host: h }) => {
+      const src = agent(source);
+      if (src.state === "archived") fail("archived", `${src.name} is archived`);
+      const n = Array.isArray(names) ? names.length : 0;
+      if (n < 1 || n > 20) fail("bad_form", "clone 1 to 20 agents at a time");
+      if (names.some((x: unknown) => typeof x !== "string" || !x) || new Set(names).size !== n || names.some((x: string) => agents.some((a) => a.name === x)))
+        fail("bad_form", "one new, distinct name per clone");
+      // (live sharing is deferred, William's Nov 30 scope cut: v1 is copy or empty)
+      if (!["copy", "empty"].includes(memory)) fail("bad_form", "memory is copy or empty");
+      if (!["none", "context"].includes(history)) fail("bad_form", "history is none or context");
+      if (mission !== undefined && !(typeof mission === "string" || (Array.isArray(mission) && mission.length === n && mission.every((m: unknown) => typeof m === "string"))))
+        fail("bad_form", "one mission, or one per clone");
+      const hh = host(h ?? src.host), p = pool(src.pool);
+      if (hh.state !== "online") fail("host_offline", `${hh.name} is offline`);
+      if (p.state !== "ok") fail(p.state === "exhausted" ? "pool_exhausted" : "login_expired", `${p.label}: ${p.state}`);
+      const m: CloneManifest = {
+        op_id: id("op"), source: src.id, snapshot: { turn: lastDone(src.id) },
+        clones: (names as string[]).map((nm, i) => ({ id: id("a"), name: nm, mission: Array.isArray(mission) ? mission[i] : mission })),
+        host: hh.id, grant: { gen: hh.gen + 1, entries: (names as string[]).map((nm) => ({ name: nm, harness: src.harness, pool: src.pool, permissions: structuredClone(src.permissions) })) },
+        data: { instructions: true, skills: true, memory, history }, not_after_ms: now() + 10 * MIN,
+      };
+      clonePlans.set(m.op_id, { manifest: JSON.stringify(m), result: null });
+      return structuredClone(m);
+    },
+    "agent.clone": async ({ manifest }) => {
+      const m = manifest as CloneManifest | undefined;
+      const plan = m && typeof m.op_id === "string" ? clonePlans.get(m.op_id) : undefined;
+      if (!plan) fail("not_found", "no such clone plan: prepare it first");
+      if (JSON.stringify(m) !== plan!.manifest) fail("op_conflict", "this clone plan was changed after it was prepared");
+      if (plan!.result) return structuredClone(plan!.result);          // (a replay of the same op: the same result)
+      const src = agent(m!.source), hh = host(m!.host);
+      if (now() > m!.not_after_ms) fail("stale_manifest", "this clone plan expired: prepare it again");
+      if (src.state === "archived") fail("archived", `${src.name} is archived`);
+      if (lastDone(src.id) !== m!.snapshot.turn || hh.gen + 1 !== m!.grant.gen || m!.clones.some((c) => agents.some((a) => a.id === c.id || a.name === c.name)))
+        fail("stale_manifest", "the source, the host or a name changed since this plan was prepared: prepare it again");
+      await signed("widen", m!.clones.map((c) => c.name).join(", "), `grant generation ${m!.grant.gen} on ${hh.name}: add ${m!.clones.length} clone${m!.clones.length === 1 ? "" : "s"} of ${src.name} (${m!.clones.map((c) => c.name).join(", ")}); memory ${m!.data.memory}; context ${m!.data.history}`);
+      if (plan!.result) return structuredClone(plan!.result);
+      const p = pool(src.pool), out: Agent[] = [];
+      for (const [i, c] of m!.clones.entries()) {
+        const e = m!.grant.entries[i];
+        const ag: Agent = { id: c.id, name: c.name, host: hh.id, harness: e.harness, pool: e.pool, state: "provisioned", budgetPerDay: null, spendToday: 0, stallWindowMs: src.stallWindowMs,
+          permissions: structuredClone(e.permissions), usage: { turns: 0, inputTokens: 0, outputTokens: 0, costToday: 0 }, createdAt: now(), clonedFrom: { agent: src.id, turn: m!.snapshot.turn } };
+        agents.push(ag); hh.agents.push(ag.id); p.use.push(ag.id);
+        changed.agent(ag);
+        record(person, "agent.clone", c.name, `clone of ${src.name} from turn ${m!.snapshot.turn ?? "(none yet)"} (op ${m!.op_id}); memory ${m!.data.memory}; context ${m!.data.history}`, true);
+        log(ag.id, "info", `provisioned on ${hh.name} as a clone of ${src.name}`);
+        // (a clone starts only once its grant is applied: here, the generation below, then ready)
+        at(1500, () => { ag.state = "idle"; changed.agent(ag); log(ag.id, "info", "ready"); if (c.mission) post({ kind: "human", id: "you", name: "you" }, ag.id, c.mission); });
+        out.push(structuredClone(ag));
+      }
+      hh.gen = m!.grant.gen; changed.host(hh);
+      record({ kind: "host", name: hh.name }, "grant.apply", hh.name, `applied grant generation ${hh.gen}: provisioned ${m!.clones.map((c) => c.name).join(", ")}`, false);
+      plan!.result = out;
+      return structuredClone(out);
+    },
     // mode "steer" (default): into the running turn at once; "queue": after it
     "agent.send": ({ agent: a, text, mode = "steer" }) => {
       if (typeof text !== "string" || !text.trim()) fail("bad_form", "an empty message");
@@ -474,6 +533,10 @@ export function createMockFleet(opts: { manual?: boolean; start?: number } = {})
     closeRecords((r) => r.kind === "pool" && r.ref === p.sub && r.title !== title);
     if (!records.some((r) => r.state === "open" && r.kind === "pool" && r.ref === p.sub)) openRecord({ kind: "pool", title, blocking: false, ref: p.sub });
   };
+
+  // (cloning: the plans prepared, by op_id, with their exact manifest text and, once applied, their result)
+  const clonePlans = new Map<string, { manifest: string; result: Agent[] | null }>();
+  const lastDone = (a: string) => { const f = [...(events.get(a) ?? [])].reverse().find((e) => e.type === "turn_finished"); return f ? (f as { turn_id: string }).turn_id : null; };
 
   const scenario = (name: string) => {
     const vm = hosts.find((h) => h.kind === "vm")!, claude = pools.find((p) => p.harness === "claude")!, codex = pools.find((p) => p.harness === "codex")!;

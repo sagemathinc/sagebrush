@@ -155,6 +155,7 @@ function paneHead() {
   const h = B.host(a.hostId), dead = a.status === "stopped" || a.status === "archived";
   return `<span class="dot ${a.status}"></span><b>${esc(a.name)}</b><span class="st ${a.status}">${STATUS_WORD[a.status]}</span><span class="muted">${a.provider} on ${esc(h?.name ?? "")}</span><span class="spacer"></span>
     ${a.status === "stopped" ? `<button class="small" data-act="restart:${a.id}">Restart</button><button class="small" data-act="archive:${a.id}">Archive</button>` : !dead && running(a) ? `<button class="small pc-danger" data-act="stop:${a.id}" title="Interrupt the running turn">Stop</button>` : ""}
+    ${a.status !== "archived" ? `<button class="small" data-act="clone:${a.id}" title="Make new agents like this one">Clone…</button>` : ""}
     ${route.view === "hosts" ? `<a class="btn small" href="${href({ view: "hosts" })}" data-nav title="Close">✕</a>` : ""}`;
 }
 function banner() {
@@ -207,6 +208,46 @@ function cfgFields(a: Agent) {
     <label>Fast mode <select data-cfg="fast:${a.id}"><option value="0">off</option><option value="1" ${c.fast ? "selected" : ""}>on</option></select></label>
     <label>Subscription <select data-cfg="sub:${a.id}"><option value="auto">Auto: any ${a.provider} login with room</option>${B.loginsFor(a.provider).map((l) => `<option value="${esc(l.id)}" ${c.sub === l.id ? "selected" : ""}>${esc(l.label)}</option>`).join("")}</select></label>`;
 }
+function lineageLine(a: Agent) {
+  const l = B.lineage(a.id), parts: string[] = [];
+  if (l.from) parts.push(`Cloned from <a href="${href({ view: route.view, agent: l.from.name, tab: "settings" })}" data-nav>${esc(l.from.name)}</a>${l.from.turn ? ` (as of its turn ${esc(l.from.turn)})` : " (before its first turn)"}.`);
+  if (l.shares) parts.push(`Reads ${esc(l.shares)}'s notes (read-only).`);
+  if (l.clones.length) parts.push(`Clones: ${l.clones.map((n) => `<a href="${href({ view: route.view, agent: n, tab: "settings" })}" data-nav>${esc(n)}</a>`).join(", ")}.`);
+  return parts.length ? `<div class="muted" id="lineage">${parts.join(" ")}</div>` : "";
+}
+function cloneDialog(a: Agent) {
+  const base = a.name.replace(/-\d+$/, ""), used = new Set(B.agents.map((x) => x.name));
+  const suggest = (k: number) => { const out: string[] = []; for (let i = 2; out.length < k; i++) if (!used.has(`${base}-${i}`)) out.push(`${base}-${i}`); return out; };
+  dialog(`Clone ${a.name}`, `<form id="cl">
+    <p class="muted small">Each clone is a new agent with ${esc(a.name)}'s instructions, settings and skills, as of its last completed turn. A running turn isn't touched or waited for. Keys and grants are never copied: you approve the new agents once, together. Clones get copies of this agent's instructions and skills.</p>
+    <label>How many <input name="count" type="number" min="1" max="20" value="1"></label>
+    <label>Names, one per line <textarea name="names" rows="3" spellcheck="false">${esc(suggest(1).join("\n"))}</textarea></label>
+    <label>Mission (optional) <textarea name="mission" rows="2" placeholder="Sent as each clone's first message"></textarea></label>
+    <label class="inline"><input type="checkbox" name="each"> One mission per clone, one per line</label>
+    <fieldset><legend>Memory</legend>
+      <label class="inline"><input type="radio" name="memory" value="copy"> Copy ${esc(a.name)}'s notes as they are now, including anything secret in them</label>
+      <label class="inline"><input type="radio" name="memory" value="empty" checked> Start empty</label></fieldset>
+    <label class="inline"><input type="checkbox" name="history"> Give each clone its latest context (as of its last completed turn). That includes anything secret in it, such as tokens or tool output.</label>
+    <label>Host <select name="host">${B.hosts.map((h) => `<option value="${h.id}" ${h.id === a.hostId ? "selected" : ""}>${esc(h.name)}${h.status === "offline" ? " (offline)" : ""}</option>`).join("")}</select></label>
+    <div class="err" id="clerr"></div><div class="row"><button class="primary" id="clgo">Clone</button><button type="button" id="clcancel">Cancel</button></div></form>`, (box, close) => {
+    const f = $("#cl", box) as HTMLFormElement, el = (n: string) => f.elements.namedItem(n) as HTMLInputElement;
+    const lines = (s: string) => s.split("\n").map((x) => x.trim()).filter(Boolean);
+    el("count").oninput = () => { const k = Math.max(1, Math.min(20, Number(el("count").value) || 1)), cur = lines(el("names").value); el("names").value = (cur.length >= k ? cur.slice(0, k) : [...cur, ...suggest(k).filter((n) => !cur.includes(n))].slice(0, k)).join("\n"); };
+    $("#clcancel", box).onclick = close;
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const names = lines(el("names").value), m = el("mission").value.trim(), each = el("each").checked;
+      const mission = !m ? undefined : each ? lines(m) : m;
+      if (each && mission && (mission as string[]).length !== names.length) { $("#clerr", box).textContent = `Give one mission per clone (${names.length}).`; return; }
+      const memory = (f.querySelector("input[name=memory]:checked") as HTMLInputElement).value as "copy" | "empty";
+      ($("#clgo", box) as HTMLButtonElement).disabled = true;
+      toast(`Cloning ${names.length === 1 ? names[0] : `${names.length} agents`}: confirm on your device…`);
+      const r = await B.cloneAgent({ source: a.id, names, mission, memory, history: el("history").checked ? "context" : "none", hostId: el("host").value });
+      if (typeof r === "string") { $("#clerr", box).textContent = r; ($("#clgo", box) as HTMLButtonElement).disabled = false; return; }
+      close(); toast(`Cloned: ${r.join(", ")}.`); go({ view: route.view === "chat" ? "chat" : "hosts", agent: r[0] });
+    };
+  });
+}
 function settingsForm(a: Agent) {
   const h = B.host(a.hostId);
   const nets = B.networks;
@@ -218,7 +259,7 @@ function settingsForm(a: Agent) {
     <label class="inline"><input type="checkbox" data-entersends ${enterSends() ? "checked" : ""}> Enter sends, Shift+Enter for a new line (as in claude.ai). Off: Shift+Enter sends, as in Sagebrush's notebooks. This browser, every agent.</label>
     <label>Permissions <select data-perm="${a.id}">${(["ask", "edits", "trusted"] as Permissions[]).map((p) => `<option value="${p}" ${a.permissions === p ? "selected" : ""}>${p === "ask" ? "Ask before every change" : p === "edits" ? "May edit files, asks before commands" : "Trusted: may edit and run"}</option>`).join("")}</select></label>
     <fieldset><legend>Agent networks</legend>${nets.map((n) => `<label class="inline"><input type="checkbox" data-net="${n.id}:${a.id}" ${n.members.includes(a.id) ? "checked" : ""}> ${esc(n.name)} <span class="muted">(${n.members.length} agents${n.rule === "via-coordinator" ? `, a star through ${esc(B.agent(n.coordinator ?? "")?.name ?? "its hub")}` : ", everyone with everyone"})</span></label>`).join("")}<a href="${href({ view: "networks" })}" data-nav class="small">Manage networks</a></fieldset>
-    <div class="muted">Host: ${esc(h?.name ?? "")} · Pool: ${B.pool(a.poolId)?.provider} · Started ${ta(a.created)}</div></div>`;
+    <div class="muted">Host: ${esc(h?.name ?? "")} · Pool: ${B.pool(a.poolId)?.provider} · Started ${ta(a.created)}</div>${lineageLine(a)}</div>`;
 }
 
 // ---- layouts (drawn per route)
@@ -518,6 +559,7 @@ document.addEventListener("click", (ev) => {
   if (d.act) {
     const [op, id] = d.act.split(":"), a = B.agent(id), n = esc(a?.name ?? "the agent");
     if (op === "restart") B.restart(id);
+    else if (op === "clone") { if (a) cloneDialog(a); }
     else if (op === "stop") confirmDialog(`Interrupt ${a?.name}'s turn?`, `<p>The running turn stops where it is. Messages already queued for ${n} still start its next turn. Nothing is deleted.</p>`, "Interrupt", () => B.stop(id));
     else confirmDialog(`Archive ${a?.name}?`, `<p>${n} is stopped for good and its chat becomes read-only. Its history and usage stay; it's hidden unless you show archived agents.</p>`, "Archive", () => B.archive(id));
   }

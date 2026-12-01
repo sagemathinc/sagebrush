@@ -60,6 +60,21 @@ export interface Pool {
   use: string[];
 }
 
+/** What the person signs to clone an agent (agent-clone-addendum d2 §8): exact, immutable, applied once by op_id. */
+export interface CloneManifest {
+  op_id: string;
+  source: string;
+  /** the source's last completed turn (null: none yet); a turn in progress is never part of it */
+  snapshot: { turn: string | null };
+  /** preallocated, in order; one grant entry each */
+  clones: { id: string; name: string; mission?: string }[];
+  host: string;
+  /** the host's next grant generation, and every entry it adds */
+  grant: { gen: number; entries: { name: string; harness: Harness; pool: string; permissions: Agent["permissions"] }[] };
+  data: { instructions: true; skills: true; memory: "copy" | "empty"; history: "none" | "context" };
+  not_after_ms: number;
+}
+
 export type AgentState = "provisioned" | "idle" | "running" | "stopping" | "stopped" | "paused" | "start_failed" | "archived";
 
 export interface Agent {
@@ -81,6 +96,8 @@ export interface Agent {
   permissions: { mode: "ask" | "allow-listed" | "allow-all"; allowed: string[] };
   usage: { turns: number; inputTokens: number; outputTokens: number; costToday: number };
   createdAt: number;
+  /** a clone: the agent it was cloned from and that agent's last completed turn then (null: none yet) */
+  clonedFrom?: { agent: string; turn: string | null };
 }
 
 /** A message to an agent: from you (a human) or from another agent of this fleet. */

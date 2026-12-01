@@ -101,6 +101,21 @@ try {
   check(await until("!document.querySelector('[data-region=needs] [data-rec]') && pilot.fleet.records.some((r) => r.kind === 'service' && r.state === 'resolved')"), "Restart resolves its record");
   await go({ view: "chat", agent: "docs-writer" });
 
+  // ---- Clone: the dialog, one signed batch, the lineage in Settings
+  await go({ view: "hosts", agent: "test-fixer" });
+  await until("!!document.querySelector('.panehead [data-act^=\"clone:\"]')");
+  await ev("document.querySelector('.panehead [data-act^=\"clone:\"]').click(), true");
+  check(await until("/^Clone test-fixer/.test(document.querySelector('dialog[open] h3')?.textContent ?? '')"), "Clone opens its dialog from the agent's header");
+  await ev(`(() => { const f = document.querySelector('#cl'); f.elements.count.value = "2"; f.elements.count.dispatchEvent(new Event("input")); f.elements.mission.value = "Write more parser tests"; return true; })()`);
+  check(await until(`document.querySelector('#cl').elements.names.value.split("\\n").length === 2`), "two clones get two suggested names");
+  await ev("document.querySelector('#cl').requestSubmit(), true");
+  check(await until("pilot.agents.filter((a) => /^test-fixer-\\d$/.test(a.name)).length === 2", 20000), "both clones exist after one approval", await ev("pilot.agents.map((a) => a.name)"));
+  await go({ view: "hosts", agent: "test-fixer", tab: "settings" });
+  check(await until("/Clones: test-fixer-2, test-fixer-3/.test(document.querySelector('#lineage')?.textContent ?? '')"), "the source's Settings lists its clones");
+  await go({ view: "hosts", agent: "test-fixer-2", tab: "settings" });
+  check(await until("/Cloned from test-fixer/.test(document.querySelector('#lineage')?.textContent ?? '')"), "a clone's Settings says where it came from");
+  await go({ view: "chat", agent: "docs-writer" });
+
   // ---- Stop asks first
   await ev("pilot.speed = 5; true");
   await ev("pilot.send(pilot.agents.find((a) => a.name === 'docs-writer').id, 'Please tidy the README.'), true");

@@ -591,6 +591,35 @@ export class FleetBackend {
       return this.agentView(a);
     } catch (e) { return (e as { message?: string }).message ?? String(e); }
   }
+  /** clone an agent (agent-clone-addendum d1): from its last completed turn, any time; each clone a new agent with the
+   *  source's settings, networks and (by choice) a copy of its notes; one signed grant names them all. The new names,
+   *  or why it was refused. */
+  async cloneAgent(o: { source: string; names: string[]; mission?: string | string[]; memory: "copy" | "empty"; history: "none" | "context"; hostId?: string }): Promise<string | string[]> {
+    for (const n of o.names) { const p = this.nameProblem(n); if (p) return `${n}: ${p}`; }
+    if (new Set(o.names).size !== o.names.length) return "Each clone needs its own name.";
+    const src = this.F.agents.find((a) => a.id === o.source); if (!src) return "No such agent.";
+    try {
+      // (prepare the manifest, then apply exactly it: the device signs what prepare returned)
+      const manifest = await this.fleet.act("agent.clone-prepare", { source: o.source, names: o.names, mission: o.mission, memory: o.memory, history: o.history, host: o.hostId });
+      const made = (await this.fleet.act("agent.clone", { manifest })) as FAgent[];
+      const cfg = this.config(o.source);
+      for (const c of made) {
+        this.configs.set(c.id, { ...cfg, pinned: false });
+        for (const n of this.networks) if (n.members.includes(o.source) && !n.members.includes(c.id)) n.members.push(c.id);
+        if (o.memory === "copy") for (const note of this.memory.notes.filter((x) => x.name.startsWith(`agent/${src.name}/`)))
+          this.memory.notes.push({ ...note, name: note.name.replace(`agent/${src.name}/`, `agent/${c.name}/`), created: this.now, updated: this.now, by: c.name });
+      }
+      this.changed();
+      return made.map((c) => c.name);
+    } catch (e) { return (e as { message?: string }).message ?? String(e); }
+  }
+  /** a clone's source memory scope it reads (share read-only) */
+  readonly sharedMemory = new Map<string, string>();
+  /** where an agent was cloned from, and its clones */
+  lineage(id: string) {
+    const a = this.F.agents.find((x) => x.id === id), from = a?.clonedFrom;
+    return { from: from ? { name: this.nameOf(from.agent), turn: from.turn } : null, clones: this.F.agents.filter((x) => x.clonedFrom?.agent === id).map((x) => this.nameOf(x.id)), shares: this.sharedMemory.has(id) ? this.nameOf(this.sharedMemory.get(id)!) : null };
+  }
   send(id: string, text: string, mode: "steer" | "queue" = "queue") { void this.act("agent.send", { agent: id, text, mode }).catch(() => {}); }
   answer(agentId: string, attention: string, approve: boolean | "always") { void this.act("agent.answer", { agent: agentId, id: attention, decision: approve === "always" ? "always" : approve ? "once" : "deny", signedBy: "page" }).catch(() => {}); }
   stop(id: string) { void this.act("agent.stop", { agent: id, signedBy: "page" }).catch(() => {}); }

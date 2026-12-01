@@ -267,5 +267,55 @@ ok(["host", "agent", "turn", "message", "approval", "audit", "pool", "log", "pai
   ok(got.includes("question") && got.includes("record"), "question and record events delivered");
 }
 
+// cloning (d2): prepare a manifest, sign and apply it; any time, from the last completed turn; idempotent by op_id
+{
+  const g = createMockFleet({ manual: true }), [x] = g.agents;
+  const step = async (ms: number) => { for (let i = 0; i < ms / 100; i++) { g.clock.advance(100); await Promise.resolve(); } };
+  const done = async <T>(p: Promise<T>) => { let r: T | undefined, err: unknown; p.then((v) => (r = v), (e) => (err = e)); await step(2500); if (err) throw err; return r as T; };
+  type M = { op_id: string; snapshot: { turn: string | null }; clones: { id: string; name: string }[]; grant: { gen: number; entries: unknown[] } };
+  await done(g.act("agent.set-permissions", { agent: x.id, mode: "allow-all", signedBy: "page" }));
+  await done(g.act("agent.send", { agent: x.id, text: "First task" }));
+  await step(60_000);
+  const firstTurn = (g.turnEvents(x.id).filter((e) => e.type === "turn_finished").at(-1) as { turn_id: string }).turn_id;
+  await g.act("agent.send", { agent: x.id, text: "Second task" });
+  await step(1500);
+  ok(g.agents.find((a) => a.id === x.id)!.state === "running", "the source is mid-turn");
+  const m = await g.act("agent.clone-prepare", { source: x.id, names: ["x-2", "x-3"], mission: ["Mission A", "Mission B"], memory: "copy" }) as M;
+  ok(m.snapshot.turn === firstTurn && m.clones.length === 2 && m.grant.entries.length === 2 && m.clones.every((c) => /^a/.test(c.id)), "prepare: the manifest names the last COMPLETED turn, preallocated ids and every grant entry", m);
+  const approvals = g.approvals.length;
+  let res: unknown; g.act("agent.clone", { manifest: m }).then((r) => (res = r), (e) => (res = e));
+  await step(3000);
+  const clones = res as { id: string; name: string; clonedFrom?: { agent: string; turn: string | null }; permissions: { mode: string } }[];
+  ok(Array.isArray(clones) && clones.map((c) => c.id).join() === m.clones.map((c) => c.id).join() && clones.every((c) => c.clonedFrom?.agent === x.id && c.clonedFrom.turn === firstTurn), "apply: exactly the preallocated ids, cloned from the last completed turn, mid-turn", res);
+  ok(g.agents.find((a) => a.id === x.id)!.state === "running", "the source's running turn is neither stopped nor waited for");
+  ok(g.approvals.length === approvals + 1 && /x-2, x-3/.test(g.approvals.at(-1)!.summary) && new RegExp(`generation ${m.grant.gen}`).test(g.approvals.at(-1)!.summary), "one signed grant names every clone and its generation", g.approvals.at(-1));
+  ok(clones.every((c) => c.permissions.mode === "allow-all"), "each clone has the source's permissions, as the manifest listed");
+  ok(g.audit.filter((a) => a.op === "agent.clone").length === 2, "an audit entry per clone, naming its source and op");
+  const again = await done(g.act("agent.clone", { manifest: m }) as Promise<{ id: string }[]>);
+  ok(again.map((c) => c.id).join() === clones.map((c) => c.id).join() && g.agents.length === 4, "a replay of the same op: the same result, nothing new", again);
+  let e = await g.act("agent.clone", { manifest: { ...m, clones: [m.clones[0], { ...m.clones[1], name: "x-9" }] } }).catch((q) => q);
+  ok(e.code === "op_conflict", "a manifest changed after prepare: refused", e);
+  await step(3000);
+  ok(g.messages.some((q) => q.to === clones[0].id && q.body === "Mission A") && g.messages.some((q) => q.to === clones[1].id && q.body === "Mission B"), "each clone gets its own mission");
+  ok(!g.messages.some((q) => (q.to === clones[0].id || q.to === clones[1].id) && /Second task|First task/.test(q.body)), "queued and past messages are not copied");
+  // (stale: the source finishes another turn between prepare and apply)
+  const m2 = await g.act("agent.clone-prepare", { source: x.id, names: ["x-4"] }) as M;
+  await step(60_000);
+  e = await g.act("agent.clone", { manifest: m2 }).catch((q) => q);
+  ok(e.code === "stale_manifest" && !g.agents.some((a) => a.name === "x-4"), "the source moved on since prepare: stale, nothing made", e);
+  for (const [args, what] of [[{ names: ["x-2"] }, "a name already taken"], [{ names: ["y", "y"] }, "two clones with one name"], [{ names: Array.from({ length: 21 }, (_, i) => `z${i}`) }, "more than 20"], [{ names: ["w"], memory: "share" }, "live sharing (deferred)"], [{ names: ["w"], history: "all" }, "an unknown history choice"], [{ names: ["w", "v"], mission: ["one"] }, "missions not one per clone"]] as const) {
+    e = await g.act("agent.clone-prepare", { source: x.id, ...args }).catch((q) => q);
+    ok(e.code === "bad_form", `prepare refuses ${what}`, e);
+  }
+  e = await g.act("agent.clone", { manifest: { op_id: "nope" } }).catch((q) => q);
+  ok(e.code === "not_found", "apply without a prepared plan: not_found", e);
+  const fresh = g.agents[1];
+  const m3 = await g.act("agent.clone-prepare", { source: fresh.id, names: ["fresh-2"], memory: "empty" }) as M;
+  ok(m3.snapshot.turn === null, "a source with no completed turn: the manifest says so (turn null)", m3);
+  await done(g.act("agent.archive", { agent: fresh.id, signedBy: "page" }));
+  e = await g.act("agent.clone-prepare", { source: fresh.id, names: ["late"] }).catch((q) => q);
+  ok(e.code === "archived", "an archived source can't be cloned", e);
+}
+
 console.log(`${n - fails}/${n} passed`);
 if (fails) process.exit(1);
