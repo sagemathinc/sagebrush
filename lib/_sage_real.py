@@ -5054,11 +5054,11 @@ def _negative_real_log(x, base=None):
     re, im = (-R(x)).log(), R.pi()
     if base is not None:
         if getattr(base, "_s", None) is not None:
-            # (a symbolic constant base is its real value, as Sage)
-            try:
-                base = R(base)
-            except (TypeError, ValueError):
+            # (a symbolic base: a positive integer is that integer, as Sage;
+            # any other, pi or SR(1/2) too, is refused, as Sage)
+            if not (base.is_integer() and base.pyobject() > 0):
                 raise TypeError("unable to convert %r to a real number" % (str(base),))
+            base = int(base.pyobject())
         # A real-valued complex base can be converted to the real field.
         if isinstance(base, complex):
             if base.imag != 0:
