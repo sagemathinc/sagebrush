@@ -7,14 +7,14 @@ That doesn't make everything invisible. Each change is encrypted on its own, so 
 
 ## Status today {#status}
 
-End-to-end encrypted sync is being built. It can be turned on only on dev.sagebrush.space, only for an account that has never synced, and adding a second device isn't finished yet. On sagebrush.space, and for accounts that synced before, sync is encrypted on the way and at rest, but Sagebrush's server can read it (see [Storage: Encryption](storage#encryption)). This page describes what holds once end-to-end encryption is on for your account.
+End-to-end encrypted sync is being built. It can be turned on only on dev.sagebrush.space, only for an account with nothing synced (one that never synced, or whose synced data you deleted first), and adding a second device isn't finished yet. On sagebrush.space, and for accounts that synced before, sync is encrypted on the way and at rest, but Sagebrush's server can read it (see [Storage: Encryption](storage#encryption)). This page describes what holds once end-to-end encryption is on for your account.
 
 ## What's hidden from the server {#hidden}
 
 When end-to-end encryption is on, these are encrypted on your device, and the server only ever has ciphertext:
 
 - **Your files' contents**: data files, and every earlier version that sync keeps.
-- **Your files' and folders' names and paths**, including renames, moves and deletions. The server sees that a change was made, not what it was.
+- **Your files' and folders' names and paths**, including renames, moves and deletions. The server sees that a change was made, and which stored items it adds or lets go of, but not what the change was.
 - **Notebooks and boards**: the text of every cell and note, and their TimeTravel history, which records what you typed, save by save.
 - **Cell outputs aren't synced at all,** so there's nothing to hide: your other devices run the cell again to see them.
 
@@ -23,12 +23,13 @@ When end-to-end encryption is on, these are encrypted on your device, and the se
 - **Your account:** your account id, your email address and sign-in details, and when you were last active.
 - **Your devices:** each device's id and public keys, and the name you give it (for example "Chrome on my laptop"). Device names are stored as you type them, so avoid putting anything private in them. The server also sees when a device is added or removed and when the keys change.
 - **When and from where you're online:** which device is connected, when, and for how long, and the IP address each connection comes from. Cloudflare, Sagebrush's host, also sees these at its network edge.
-- **How much and how often:** each change's exact size (sizes aren't padded) and the time it was made, so the server sees your editing activity and its timing, change by change. It also sees how much you store in total, how often each item is downloaded, and which changes refer to which stored file contents.
+- **How much and how often:** each change's exact size (sizes aren't padded) and the time it was made, so the server sees your editing activity and its timing, change by change. It also sees how much you store in total, and how often each item is downloaded. It sees which changes refer to which stored items, so it can tell, for example, that a change dropped an item an earlier change added.
 - **That a notebook or board exists:** each one has a random id that carries no name or path. The server sees its kind (notebook, board or chat), when it was created, how many changes it has, their sizes and times, and which changes build on which.
 - **Repeats:** when the same file content is stored twice in your account, the server can tell the two copies are equal, without reading them.
+- **Agents you give access:** each agent's name, the folders you give it access to, and for 7 days the path of each call it makes. These are stored as you see them, not encrypted, until agents' access moves to your devices.
 - **Sharing:** whether you share with someone, and with which account. When you publish a link, what you publish is public and anyone can read it, the server included.
 
-An attacker who got a copy of the server's database would learn all of the above, though none of your contents, and no names or paths except those you put in an agent's access (see below).
+An attacker who got a copy of the server's database would learn all of the above, though none of your contents, and no names or paths except those of the agent access above.
 
 ## What isn't end-to-end encrypted yet {#not-yet}
 
@@ -36,7 +37,7 @@ These are encrypted on the way and at rest, but Sagebrush's server can read them
 
 - **Agents' conversation logs** that Sagebrush keeps so you can read them on another device.
 - **The relay to your own computers**: a remote notebook or terminal, and an agent's requests, pass through Sagebrush's relay.
-- **Access you give an agent:** the folders you name when you give an agent access, and the paths in that agent's access log, are stored as you wrote them. Under end-to-end encryption the server can't list or read your files for an agent, so an agent's access doesn't reach them yet.
+- **Agents' access to your files:** the folders you give an agent and the paths it calls are stored as you see them (listed above). Under end-to-end encryption the server can't list or read your files for an agent, so an agent's access doesn't reach them yet.
 
 ## The limits {#limits}
 
