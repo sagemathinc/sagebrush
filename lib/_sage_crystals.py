@@ -171,8 +171,13 @@ def _alphabet_index(x, alphabet):
             try:
                 q = Fraction(x)
             except (TypeError, ValueError, OverflowError):
-                return None
-            if q.denominator != 1:
+                # (a residue by its value, as Sage reads GF(5)(1) as 1)
+                try:
+                    v = int(x)
+                except (TypeError, ValueError, OverflowError):
+                    return None
+                q = Fraction(v) if x == v else None
+            if q is None or q.denominator != 1:
                 return None
             x = int(q)
         # (an exact int: a range finds only those at once, an int subclass

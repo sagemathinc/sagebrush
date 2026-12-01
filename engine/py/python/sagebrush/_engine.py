@@ -46,8 +46,11 @@ def _memguard_module():
     a module another thread is still importing is waited for, through the
     import system: a concurrent refusal never sees a half-made module."""
     import sys
-    from importlib import import_module
-    if sys.modules.get("_memguard") is None:
+    from importlib import import_module, util
+    # (when the import system can find it, the Sage layer's finder say, it
+    # imports it: its module lock makes a concurrent import wait for the one
+    # in progress, so both get the same module and the same exception class)
+    if sys.modules.get("_memguard") is None and util.find_spec("_memguard") is None:
         with _MEMGUARD_LOCK:
             if sys.modules.get("_memguard") is None:
                 import os

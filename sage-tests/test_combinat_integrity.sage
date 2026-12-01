@@ -149,3 +149,13 @@ for a in [(RR(-2**12 - 1), 2**25), (RR(-65537), 2**24), (RR(-3), 2**64 - 1), (RR
     print(r, parent(r))
 for a in [(RR(-3), 10**30), (RR(2**70), 2**64), (RDF(-3), 10**30)]:
     show(lambda: binomial(*a))
+# a reflection under the work bound; k past an unsigned long first; real k
+# of any precision read exactly; a rational n's parent; text k only with an
+# integer n; a float's or RDF's binomial from the exact integer; residue
+# letters
+for a in [(RR(-350001), 350001), (RDF(400), 235), (float(-40), 2**35), (QQ(3)/2, 0)]:
+    r = binomial(*a)
+    print(r, 'float' if type(r) is float else parent(r))
+for a in [(RR(2**66), 3*2**64 - 1), (3, RealField(80)(1.5)), (3, RealField(8)(1.5)), (QQ(3)/2, '0x2')]:
+    show(lambda: binomial(*a))
+print(Word([GF(5)(1), 2], alphabet=3).is_lyndon())

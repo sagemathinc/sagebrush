@@ -943,3 +943,31 @@ assert _src_f32p != _src_f32
 _out_f32p = _sp_f32.run([_sys_f32.executable, "-c", _src_f32p], capture_output=True, text=True, timeout=120)
 assert _out_f32p.stdout.strip() == "SagebrushMemoryError 1105", (_out_f32p.stdout, _out_f32p.stderr[-2000:])
 print("engine memory refusal, during another import: ok")
+
+# ...and paused before that import has made its module (in its finder): the
+# refusal is the class of the one module both threads end up with
+_src_f32q = _src_f32.replace(
+    "e._native = S()\n",
+    "e._native = S()\n"
+    "import importlib.util, os, sys, threading, time\n"
+    "lib = os.path.join(os.path.dirname(e.__file__), '_sagelib')\n"
+    "started = threading.Event()\n"
+    "class Slow:\n"
+    "    def find_spec(self, name, path=None, target=None):\n"
+    "        if name != '_memguard':\n"
+    "            return None\n"
+    "        if not started.is_set():\n"
+    "            started.set()\n"
+    "            time.sleep(1.0)\n"
+    "        return importlib.util.spec_from_file_location(name, os.path.join(lib, '_memguard.py'))\n"
+    "sys.meta_path.insert(0, Slow())\n"
+    "t = threading.Thread(target=lambda: __import__('_memguard'))\n"
+    "t.start()\n"
+    "started.wait()\n").replace(
+    "    print(type(x).__name__, x.need_bytes)\n",
+    "    t.join()\n"
+    "    print(type(x).__name__, x.need_bytes, type(x) is sys.modules['_memguard'].SagebrushMemoryError)\n")
+assert _src_f32q.count("t.join()") == 1
+_out_f32q = _sp_f32.run([_sys_f32.executable, "-c", _src_f32q], capture_output=True, text=True, timeout=120)
+assert _out_f32q.stdout.strip() == "SagebrushMemoryError 1105 True", (_out_f32q.stdout, _out_f32q.stderr[-2000:])
+print("engine memory refusal, during another import's finder: ok")

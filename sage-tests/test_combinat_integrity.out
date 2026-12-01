@@ -144,3 +144,12 @@ True
 OverflowError m must fit in an unsigned long
 OverflowError m must fit in an unsigned long
 OverflowError m must fit in an unsigned long
+-1.89402212740072e210718 Real Field with 53 bits of precision
+2.2160491725671934e+116 Real Double Field
+inf float
+1 Rational Field
+OverflowError m must fit in an unsigned long
+TypeError either m or x-m must be an integer
+TypeError either m or x-m must be an integer
+TypeError cannot coerce arguments: no canonical coercion from <class 'str'> to Symbolic Ring
+True
