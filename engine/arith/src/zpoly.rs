@@ -573,7 +573,8 @@ pub fn resultant(a: &[BigInt], b: &[BigInt]) -> BigInt {
     }
     let bound = n as f64 * norm_log2(&a) + m as f64 * norm_log2(&b) + 2.0;
     let mut crt = Crt::new();
-    for p in Primes::ntt() {
+    // (Primes::new: no process-wide cache of every prime used, unlike ntt())
+    for p in Primes::new() {
         let md = Modulus::new(p);
         if mod_u64(a.last().unwrap(), &md) == 0 || mod_u64(b.last().unwrap(), &md) == 0 {
             continue;
@@ -591,10 +592,10 @@ fn pow_usize(c: &BigInt, e: usize) -> BigInt {
     num_traits::pow::pow(c.clone(), e)
 }
 
-/// log2 of the Euclidean norm, rounded up generously.
+/// An upper bound on log2 of the Euclidean norm: the largest coefficient's
+/// bits plus half log2 of their number (no squares formed).
 fn norm_log2(a: &[BigInt]) -> f64 {
-    let s: BigInt = a.iter().map(|c| c * c).sum();
-    s.bits() as f64 / 2.0 + 1e-9
+    max_bits(a) as f64 + (a.len() as f64).log2() / 2.0 + 1e-9
 }
 
 /// The resultant modulo p of a and b, both of their full degree modulo p.
