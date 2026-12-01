@@ -1,0 +1,250 @@
+#!/usr/bin/env node
+// Is master itself red?  Run after every completed run of ci.yml on a merge group or the nightly schedule
+// (.github/workflows/queue-health.yml, workflow_run), it keeps one open issue per red job, labelled master-red, so the
+// queue's hold (QUEUE_HOLD, set and cleared from these issues by scripts/queue-health-apply.mjs; ci.yml's changes job)
+// stops groups failing master's own breakage one after another (the failure note, Dec 1 2026: 4 innocent entries in
+// an hour).
+// A job is red when (a) two failed merge_group runs on the same base, with disjoint sets of pull requests, both
+// failed it; or (b) the latest nightly run failed it and this group's base is that night's commit or at most
+// NIGHTLY_AHEAD commits after it.  A queue tested commit's master push runs no tests, so those two are master's own
+// results.  The issue clears (closes) when a merge_group or nightly run on a newer master passes the job.  A group the
+// hold stopped adds its pull requests to the oldest open issue's held list, which apply queues again once all clear.
+// Each issue carries a machine-readable block (BLOCK_START ... BLOCK_END, JSON): job, base, runs, held, cleared.
+// Reads with the run's token (actions: read); writes only issues and their master-red label (issues: write).
+//   health({ api, repo, runId, now }) -> [action strings]
+//   node scripts/queue-health.mjs   (env GH_TOKEN, GITHUB_REPOSITORY, WORKFLOW_RUN_ID; GITHUB_API_URL)
+import { pathToFileURL } from "node:url";
+
+export const LABEL = "master-red";
+export const WORKFLOW = ".github/workflows/ci.yml";
+export const HOLD_STEP = "queue hold (master is red)";
+export const BLOCK_START = "<!-- queue-health v1";
+export const BLOCK_END = "-->";
+export const NIGHTLY_AHEAD = 50;
+// (merge_group runs looked at for signal (a): the last ones, within this many hours)
+export const WINDOW_HOURS = 12;
+const SHA = /^[0-9a-f]{40}$/;
+// (jobs that say nothing of master by themselves: the summary fails whenever another job does)
+const NOT_SIGNALS = new Set(["ci"]);
+
+export const titleFor = (job) => `Master is red: ${job}`;
+
+// The block's JSON, or null when the body has none or it isn't exactly the shape written here
+export function parseBlock(body) {
+  const s = String(body ?? "");
+  const i = s.indexOf(BLOCK_START);
+  if (i < 0) return null;
+  const j = s.indexOf(BLOCK_END, i + BLOCK_START.length);
+  if (j < 0) return null;
+  let b;
+  try {
+    b = JSON.parse(s.slice(i + BLOCK_START.length, j));
+  } catch {
+    return null;
+  }
+  const ints = (a) => Array.isArray(a) && a.every((x) => Number.isSafeInteger(x) && x > 0);
+  if (b?.v !== 1 || typeof b.job !== "string" || !/^[\w .()/-]{1,100}$/.test(b.job) || !SHA.test(b.base ?? "") || !ints(b.runs) || !ints(b.held)) return null;
+  if (b.cleared !== null && !(Number.isSafeInteger(b.cleared?.run) && typeof b.cleared?.at === "string")) return null;
+  return { v: 1, job: b.job, base: b.base, runs: b.runs, held: b.held, cleared: b.cleared ?? null };
+}
+
+export function renderBody(block, repo) {
+  const held = block.held.length ? block.held.map((n) => `#${n}`).join(", ") : "none yet";
+  const runs = block.runs.map((r) => `- https://github.com/${repo}/actions/runs/${r}`).join("\n");
+  return [
+    `Master fails \`${block.job}\` by itself: merge queue groups that share only master's commit ${block.base.slice(0, 12)} fail it, or so did the nightly run.`,
+    "",
+    "While this issue is open the merge queue is held: a group fails at once, unless every pull request in it has the `master-fix` label. Label the fix `master-fix` and queue it.",
+    block.cleared ? `\nCleared by run ${block.cleared.run} at ${block.cleared.at}: a newer master passes \`${block.job}\`.` : "",
+    "",
+    "Runs:",
+    runs,
+    "",
+    `Held pull requests, to be queued again once master is green: ${held}`,
+    "",
+    `${BLOCK_START}\n${JSON.stringify(block)}\n${BLOCK_END}`,
+  ].join("\n");
+}
+
+export async function health({ api, repo, runId, now = new Date() }) {
+  const out = [];
+  const run = await api("GET", `/repos/${repo}/actions/runs/${runId}`);
+  if (run?.path !== WORKFLOW || run?.repository?.full_name !== repo || run?.status !== "completed" || !SHA.test(run?.head_sha ?? "")) return ["not a completed ci.yml run of this repository"];
+  if (run.event !== "merge_group" && run.event !== "schedule") return [`a ${run.event} run: nothing to do`];
+  const jobsOf = async (id) => {
+    const all = [];
+    for (let page = 1; page <= 10; page++) {
+      const b = await api("GET", `/repos/${repo}/actions/runs/${id}/jobs?filter=latest&per_page=100&page=${page}`);
+      const list = Array.isArray(b?.jobs) ? b.jobs : [];
+      all.push(...list);
+      if (list.length < 100) break;
+    }
+    return all;
+  };
+  const jobs = await jobsOf(runId);
+  const failedNames = (js) => new Set(js.filter((j) => j?.conclusion === "failure" || j?.conclusion === "timed_out").map((j) => String(j.name)).filter((n) => !NOT_SIGNALS.has(n)));
+  const passedNames = (js) => new Set(js.filter((j) => j?.conclusion === "success").map((j) => String(j.name)));
+  // (the open master-red issues, written by this workflow's bot only: anything else with the label is ignored)
+  const open = [];
+  for (let page = 1; page <= 10; page++) {
+    const list = await api("GET", `/repos/${repo}/issues?state=open&labels=${LABEL}&per_page=100&page=${page}`);
+    for (const i of Array.isArray(list) ? list : []) {
+      if (i?.pull_request || i?.user?.login !== "github-actions[bot]") continue;
+      const block = parseBlock(i.body);
+      if (block && i.title === titleFor(block.job)) open.push({ number: i.number, block });
+    }
+    if (!Array.isArray(list) || list.length < 100) break;
+  }
+  const save = async (issue, block, comment) => {
+    await api("PATCH", `/repos/${repo}/issues/${issue}`, { body: renderBody(block, repo) });
+    if (comment) await api("POST", `/repos/${repo}/issues/${issue}/comments`, { body: comment });
+  };
+  // A group's base (where it left master) and pull requests (its squash commits' "(#N)"), or null
+  const groups = new Map();
+  const groupOf = async (r) => {
+    if (groups.has(r.id)) return groups.get(r.id);
+    let g = null;
+    try {
+      const c = await api("GET", `/repos/${repo}/compare/${encodeURIComponent(r.head_branch?.split("/")[1] ?? "master")}...${r.head_sha}`);
+      const prs = (c?.commits ?? []).map((x) => /\(#([1-9][0-9]*)\)$/.exec(String(x?.commit?.message ?? "").split("\n")[0].trim())?.[1]).map(Number);
+      if (SHA.test(c?.merge_base_commit?.sha ?? "") && prs.length && prs.every((n) => n > 0)) g = { base: c.merge_base_commit.sha, prs };
+    } catch {
+      g = null;
+    }
+    groups.set(r.id, g);
+    return g;
+  };
+  // Is `newer` strictly after `older` on master's history?
+  const after = async (older, newer) => {
+    if (older === newer) return false;
+    try {
+      const c = await api("GET", `/repos/${repo}/compare/${older}...${newer}`);
+      return c?.status === "ahead" && c?.behind_by === 0;
+    } catch {
+      return false;
+    }
+  };
+
+  if (run.event === "merge_group") {
+    // (clears: an open issue's job passed on a group whose head is after the issue's base; the head, not the group's
+    // base, since a group that passed may be master already and list no commits of its own)
+    const passed = passedNames(jobs);
+    for (const o of open) {
+      if (o.block.cleared || !passed.has(o.block.job) || !(await after(o.block.base, run.head_sha))) continue;
+      const block = { ...o.block, cleared: { run: run.id, at: now.toISOString() } };
+      await save(o.number, block, `Cleared: run ${run.id} passes \`${o.block.job}\` on ${run.head_sha.slice(0, 12)}, after ${o.block.base.slice(0, 12)}.`);
+      await api("PATCH", `/repos/${repo}/issues/${o.number}`, { state: "closed", state_reason: "completed" });
+      o.block = block;
+      out.push(`#${o.number}: cleared`);
+    }
+    if (run.conclusion !== "failure") return out.length ? out : ["passed"];
+    const g = await groupOf(run);
+    if (!g) return [...out, "the group's base and pull requests can't be read: nothing decided"];
+    // (a group the hold stopped: its pull requests join the oldest open issue's held list)
+    const changes = jobs.find((j) => j?.name === "changes");
+    const held = changes?.conclusion === "failure" && (changes.steps ?? []).some((s) => s?.name === HOLD_STEP && s?.conclusion === "failure");
+    if (held) {
+      const oldest = open.filter((o) => !o.block.cleared).sort((a, b) => a.number - b.number)[0];
+      if (!oldest) return ["held, but no open master-red issue: nothing to record"];
+      const add = g.prs.filter((n) => !oldest.block.held.includes(n));
+      if (add.length) {
+        await save(oldest.number, { ...oldest.block, held: [...oldest.block.held, ...add] }, null);
+        out.push(`#${oldest.number}: held ${add.map((n) => `#${n}`).join(", ")}`);
+      }
+      return out.length ? out : ["held: already listed"];
+    }
+    // (new reds: signal (a), then (b))
+    const failed = failedNames(jobs);
+    let others = null, nightly;
+    for (const job of failed) {
+      const existing = open.find((o) => o.block.job === job && !o.block.cleared);
+      if (existing) {
+        const add = g.prs.filter((n) => !existing.block.held.includes(n));
+        if (add.length || !existing.block.runs.includes(run.id)) {
+          await save(existing.number, { ...existing.block, runs: [...new Set([...existing.block.runs, run.id])], held: [...existing.block.held, ...add] }, null);
+          out.push(`#${existing.number}: ${job} again, run ${run.id}`);
+        }
+        continue;
+      }
+      let evidence = null;
+      if (others === null) {
+        const since = new Date(now.getTime() - WINDOW_HOURS * 3600_000).toISOString();
+        const r = await api("GET", `/repos/${repo}/actions/workflows/ci.yml/runs?event=merge_group&status=failure&per_page=100&created=%3E%3D${since}`);
+        others = (r?.workflow_runs ?? []).filter((x) => x?.id !== run.id && x?.path === WORKFLOW && x?.repository?.full_name === repo && SHA.test(x?.head_sha ?? ""));
+      }
+      for (const o of others) {
+        const og = await groupOf(o);
+        if (!og || og.base !== g.base || og.prs.some((n) => g.prs.includes(n))) continue;
+        if (failedNames(await jobsOf(o.id)).has(job)) { evidence = { runs: [o.id, run.id], held: [...og.prs, ...g.prs] }; break; }
+      }
+      if (!evidence) {
+        if (nightly === undefined) {
+          const r = await api("GET", `/repos/${repo}/actions/workflows/ci.yml/runs?event=schedule&status=completed&per_page=1`);
+          const n = r?.workflow_runs?.[0];
+          nightly = n && n.path === WORKFLOW && SHA.test(n.head_sha ?? "") ? { id: n.id, head: n.head_sha, failed: failedNames(await jobsOf(n.id)) } : null;
+        }
+        if (nightly?.failed.has(job)) {
+          let near = nightly.head === g.base;
+          if (!near) {
+            try {
+              const c = await api("GET", `/repos/${repo}/compare/${nightly.head}...${g.base}`);
+              near = c?.status === "ahead" && c?.behind_by === 0 && c?.ahead_by <= NIGHTLY_AHEAD;
+            } catch {
+              near = false;
+            }
+          }
+          if (near) evidence = { runs: [nightly.id, run.id], held: [...g.prs] };
+        }
+      }
+      if (!evidence) continue;
+      await ensureLabel(api, repo);
+      const block = { v: 1, job, base: g.base, runs: evidence.runs, held: [...new Set(evidence.held)], cleared: null };
+      const made = await api("POST", `/repos/${repo}/issues`, { title: titleFor(job), body: renderBody(block, repo), labels: [LABEL] });
+      open.push({ number: made.number, block });
+      out.push(`#${made.number}: ${job} is red`);
+    }
+    return out.length ? out : ["failed, but nothing shows master itself red"];
+  }
+
+  // (the nightly run: it clears what it passes on a newer master; it opens nothing by itself, signal (b) waits for a
+  // queue group's failure)
+  const passed = passedNames(jobs);
+  for (const o of open) {
+    if (o.block.cleared || !passed.has(o.block.job) || !(await after(o.block.base, run.head_sha))) continue;
+    const block = { ...o.block, cleared: { run: run.id, at: now.toISOString() } };
+    await save(o.number, block, `Cleared: the nightly run ${run.id} passes \`${o.block.job}\` on ${run.head_sha.slice(0, 12)}.`);
+    await api("PATCH", `/repos/${repo}/issues/${o.number}`, { state: "closed", state_reason: "completed" });
+    out.push(`#${o.number}: cleared`);
+  }
+  return out.length ? out : ["nightly: nothing to clear"];
+}
+
+async function ensureLabel(api, repo) {
+  try {
+    await api("GET", `/repos/${repo}/labels/${LABEL}`);
+  } catch {
+    await api("POST", `/repos/${repo}/labels`, { name: LABEL, color: "b60205", description: "master fails a job by itself; the merge queue is held (scripts/queue-health.mjs)" });
+  }
+}
+
+export function restApi(env = process.env, fetch = globalThis.fetch) {
+  const base = env.GITHUB_API_URL || "https://api.github.com";
+  return async (method, path, body) => {
+    const r = await fetch(`${base}${path}`, {
+      method,
+      headers: { authorization: `Bearer ${env.GH_TOKEN}`, accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", ...(body ? { "content-type": "application/json" } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (r.status < 200 || r.status > 299) throw new Error(`${method} ${path.split("?")[0]} answered ${r.status}`);
+    return r.status === 204 ? null : r.json();
+  };
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  const e = process.env;
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(e.GITHUB_REPOSITORY ?? "")) throw new Error("no repository");
+  if (!/^[0-9]+$/.test(e.WORKFLOW_RUN_ID ?? "")) throw new Error("no run id");
+  if (!e.GH_TOKEN) throw new Error("no token");
+  for (const line of await health({ api: restApi(e), repo: e.GITHUB_REPOSITORY, runId: Number(e.WORKFLOW_RUN_ID) })) console.log(line);
+}

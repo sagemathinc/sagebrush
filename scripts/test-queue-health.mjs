@@ -1,0 +1,191 @@
+// ci: checks.3 order=99
+// scripts/queue-health.mjs on a fake GitHub: master is a line of commits, queue groups sit on them.  Signal (a) (two
+// failed groups on one base, disjoint pull requests, the same job), signal (b) (the latest nightly failed the job, the
+// group's base at most 50 commits after it), a group the hold stopped, clears by a later group or nightly, and what is
+// never taken as evidence: overlapping groups, a far nightly, another job, an issue someone else wrote or edited.
+import assert from "node:assert/strict";
+import { BLOCK_START, HOLD_STEP, LABEL, health, parseBlock, renderBody, titleFor } from "./queue-health.mjs";
+
+const REPO = "o/r", WF = ".github/workflows/ci.yml";
+const M = Array.from({ length: 120 }, (_, i) => i.toString(16).padStart(40, "0"));
+let n = 0;
+
+function world() {
+  const runs = new Map(), jobs = new Map(), groups = new Map(), issues = new Map(), writes = [];
+  let nextIssue = 100, labelMade = false;
+  const idx = (sha) => {
+    if (M.includes(sha)) return { i: M.indexOf(sha), extra: false };
+    const g = groups.get(sha);
+    return g ? { i: M.indexOf(g.base), extra: true } : null;
+  };
+  const api = async (method, path, body) => {
+    const p = path.replace(`/repos/${REPO}`, "");
+    let m;
+    if (method === "GET" && (m = /^\/actions\/runs\/(\d+)$/.exec(p))) return runs.get(Number(m[1])) ?? Promise.reject(new Error("404"));
+    if (method === "GET" && (m = /^\/actions\/runs\/(\d+)\/jobs\?/.exec(p))) return { jobs: jobs.get(Number(m[1])) ?? [] };
+    if (method === "GET" && p.startsWith("/actions/workflows/ci.yml/runs?")) {
+      const ev = /event=([a-z_]+)/.exec(p)[1];
+      const list = [...runs.values()].filter((r) => r.event === ev && (ev !== "merge_group" || r.conclusion === "failure")).sort((a, b) => b.id - a.id);
+      return { workflow_runs: ev === "schedule" ? list.slice(0, 1) : list };
+    }
+    if (method === "GET" && (m = /^\/compare\/([^.]+)\.\.\.([0-9a-f]{40})$/.exec(p))) {
+      const [a, b] = [m[1], m[2]];
+      if (a === "master") {
+        const g = groups.get(b);
+        if (!g) throw new Error("404");
+        return { merge_base_commit: { sha: g.base }, commits: g.prs.map((x) => ({ commit: { message: `change (#${x})\n\nbody` } })) };
+      }
+      const A = idx(a), B = idx(b);
+      if (!A || !B) throw new Error("404");
+      const ahead = B.i - A.i + (B.extra ? 1 : 0);
+      return ahead > 0 ? { status: "ahead", ahead_by: ahead, behind_by: 0 } : ahead === 0 ? { status: "identical", ahead_by: 0, behind_by: 0 } : { status: "behind", ahead_by: 0, behind_by: -ahead };
+    }
+    if (method === "GET" && p.startsWith("/issues?")) return [...issues.values()].filter((i) => i.state === "open" && i.labels.includes(LABEL));
+    if (method === "GET" && p === `/labels/${LABEL}`) { if (!labelMade) throw new Error("404"); return {}; }
+    writes.push([method, p, body]);
+    if (method === "POST" && p === "/labels") { labelMade = true; return {}; }
+    if (method === "POST" && p === "/issues") { const i = { number: nextIssue++, title: body.title, body: body.body, labels: body.labels, state: "open", user: { login: "github-actions[bot]" } }; issues.set(i.number, i); return i; }
+    if (method === "PATCH" && (m = /^\/issues\/(\d+)$/.exec(p))) { Object.assign(issues.get(Number(m[1])), body); return {}; }
+    if (method === "POST" && /^\/issues\/\d+\/comments$/.test(p)) return {};
+    throw new Error(`unexpected ${method} ${p}`);
+  };
+  let nextRun = 1000, nextHead = 0;
+  // (a queue group's run: its base, its pull requests, its jobs' conclusions; returns the run id)
+  const group = (base, prs, results, conclusion = Object.values(results).includes("failure") ? "failure" : "success", extra = {}) => {
+    const head = "f" + (nextHead++).toString(16).padStart(39, "0");
+    groups.set(head, { base, prs });
+    const id = nextRun++;
+    runs.set(id, { id, path: WF, repository: { full_name: REPO }, status: "completed", conclusion, event: "merge_group", head_sha: head, head_branch: `gh-readonly-queue/master/pr-${prs.at(-1)}-${head}` });
+    jobs.set(id, Object.entries(results).map(([name, c]) => ({ name, conclusion: c, ...(name === "changes" && extra.steps ? { steps: extra.steps } : {}) })));
+    return id;
+  };
+  const nightly = (at, results) => {
+    const id = nextRun++;
+    runs.set(id, { id, path: WF, repository: { full_name: REPO }, status: "completed", conclusion: Object.values(results).includes("failure") ? "failure" : "success", event: "schedule", head_sha: at });
+    jobs.set(id, Object.entries(results).map(([name, c]) => ({ name, conclusion: c })));
+    return id;
+  };
+  const run = (id, now = new Date("2026-12-02T10:00:00Z")) => health({ api, repo: REPO, runId: id, now });
+  return { runs, issues, writes, group, nightly, run };
+}
+const openOf = (w) => [...w.issues.values()].filter((i) => i.state === "open");
+
+// ---- the block
+{
+  const b = { v: 1, job: "node-tests (1)", base: M[3], runs: [5, 6], held: [10, 11], cleared: null };
+  assert.deepEqual(parseBlock(renderBody(b, REPO)), b);
+  assert.equal(parseBlock("no block"), null);
+  assert.equal(parseBlock(`${BLOCK_START}\n{"v":1,"job":"x","base":"nope","runs":[],"held":[],"cleared":null}\n-->`), null, "not a sha");
+  assert.equal(parseBlock(`${BLOCK_START}\n{"v":1,"job":"x\`; rm","base":"${M[1]}","runs":[],"held":[],"cleared":null}\n-->`), null, "a job name outside the alphabet");
+  assert.equal(parseBlock(`${BLOCK_START}\n{"v":1,"job":"x","base":"${M[1]}","runs":[],"held":["1"],"cleared":null}\n-->`), null, "held must be numbers");
+  n += 5;
+}
+// ---- signal (a): two failed groups, one base, disjoint pull requests, the same job
+{
+  const w = world();
+  const a = w.group(M[10], [1, 2], { changes: "success", census: "failure", "node-tests (1)": "success", ci: "failure" });
+  assert.deepEqual(await w.run(a), ["failed, but nothing shows master itself red"], "one group alone proves nothing");
+  const b = w.group(M[10], [3], { changes: "success", census: "failure", ci: "failure" });
+  const out = await w.run(b);
+  assert.deepEqual(out, ["#100: census is red"]);
+  const i = w.issues.get(100);
+  assert.deepEqual([i.title, i.labels], [titleFor("census"), [LABEL]]);
+  assert.deepEqual(parseBlock(i.body), { v: 1, job: "census", base: M[10], runs: [a, b], held: [1, 2, 3], cleared: null });
+  assert.ok(w.writes.some(([m, p]) => m === "POST" && p === "/labels"), "the label made when missing");
+  assert.ok(!openOf(w).some((x) => x.title === titleFor("ci")), "never the summary itself");
+  // (a third group failing it: added to the issue, no second one)
+  const c = w.group(M[10], [4], { census: "failure", ci: "failure" });
+  assert.deepEqual(await w.run(c), [`#100: census again, run ${c}`]);
+  assert.deepEqual(parseBlock(w.issues.get(100).body).held, [1, 2, 3, 4]);
+  assert.equal(openOf(w).length, 1);
+  n += 8;
+}
+// (not evidence: overlapping pull requests, another base, another job)
+for (const [what, second] of [
+  ["overlapping pull requests", (w) => w.group(M[10], [2, 3], { census: "failure" })],
+  ["another base", (w) => w.group(M[11], [3], { census: "failure" })],
+  ["another job", (w) => w.group(M[10], [3], { modes: "failure" })],
+]) {
+  const w = world();
+  w.group(M[10], [1, 2], { census: "failure" });
+  await w.run(second(w));
+  assert.equal(openOf(w).length, 0, what);
+  n++;
+}
+// ---- signal (b): the latest nightly failed the job, the group's base at most 50 commits after it
+{
+  const w = world();
+  w.nightly(M[20], { census: "failure", modes: "success" });
+  assert.deepEqual(await w.run(w.group(M[23], [7], { census: "failure" })), ["#100: census is red"]);
+  assert.deepEqual(parseBlock(w.issues.get(100).body).held, [7]);
+  n += 2;
+}
+for (const [what, setup] of [
+  ["a nightly 60 commits back", (w) => { w.nightly(M[20], { census: "failure" }); return w.group(M[80], [7], { census: "failure" }); }],
+  ["a nightly that passed the job", (w) => { w.nightly(M[20], { census: "success" }); return w.group(M[21], [7], { census: "failure" }); }],
+  ["a nightly after the group's base", (w) => { w.nightly(M[30], { census: "failure" }); return w.group(M[21], [7], { census: "failure" }); }],
+]) {
+  const w = world();
+  await w.run(setup(w));
+  assert.equal(openOf(w).length, 0, what);
+  n++;
+}
+// ---- a group the hold stopped: its pull requests join the oldest open issue
+{
+  const w = world();
+  w.group(M[10], [1], { census: "failure" });
+  await w.run(w.group(M[10], [2], { census: "failure" }));
+  const held = w.group(M[10], [8, 9], { changes: "failure", ci: "failure" }, "failure", { steps: [{ name: "checkout", conclusion: "success" }, { name: HOLD_STEP, conclusion: "failure" }] });
+  assert.deepEqual(await w.run(held), ["#100: held #8, #9"]);
+  assert.deepEqual(parseBlock(w.issues.get(100).body).held, [1, 2, 8, 9]);
+  // (a changes failure that isn't the hold is an ordinary failure)
+  const other = w.group(M[10], [5], { changes: "failure", ci: "failure" }, "failure", { steps: [{ name: "lint", conclusion: "failure" }] });
+  assert.notDeepEqual(await w.run(other), ["#100: held #5"]);
+  n += 3;
+}
+// ---- clears: a later group passing the job (head after the issue's base), or the nightly on a newer master
+{
+  const w = world();
+  w.group(M[10], [1], { census: "failure" });
+  await w.run(w.group(M[10], [2], { census: "failure" }));
+  // (a group on an older base passing it: not a clear)
+  assert.deepEqual(await w.run(w.group(M[5], [3], { census: "success" })), ["passed"]);
+  assert.equal(w.issues.get(100).state, "open");
+  // (the fix: a master-fix group on the same base, its head after the base, passes the job)
+  const fix = w.group(M[10], [6], { census: "success", ci: "success" });
+  assert.deepEqual(await w.run(fix), ["#100: cleared"]);
+  const i = w.issues.get(100);
+  assert.equal(i.state, "closed");
+  assert.equal(parseBlock(i.body).cleared.run, fix);
+  assert.deepEqual(parseBlock(i.body).held, [1, 2], "the held list kept, for apply");
+  n += 5;
+}
+{
+  const w = world();
+  w.nightly(M[20], { census: "failure" });
+  await w.run(w.group(M[21], [7], { census: "failure" }));
+  assert.deepEqual(await w.run(w.nightly(M[21], { census: "failure" })), ["nightly: nothing to clear"]);
+  assert.deepEqual(await w.run(w.nightly(M[25], { census: "success" })), ["#100: cleared"]);
+  assert.equal(w.issues.get(100).state, "closed");
+  n += 3;
+}
+// ---- only the bot's issues, only completed ci.yml runs of merge groups and the schedule
+{
+  const w = world();
+  w.issues.set(50, { number: 50, title: titleFor("census"), labels: [LABEL], state: "open", user: { login: "someone" }, body: renderBody({ v: 1, job: "census", base: M[1], runs: [1], held: [999], cleared: null }, REPO) });
+  w.group(M[10], [1], { census: "failure" });
+  assert.deepEqual(await w.run(w.group(M[10], [2], { census: "failure" })), ["#100: census is red"], "someone else's issue is ignored: a new one");
+  assert.deepEqual(parseBlock(w.issues.get(50).body).held, [999], "and left alone");
+  n += 2;
+}
+{
+  const w = world();
+  const id = w.group(M[10], [1], { census: "failure" });
+  w.runs.get(id).event = "pull_request";
+  assert.deepEqual(await w.run(id), ["a pull_request run: nothing to do"]);
+  w.runs.get(id).event = "merge_group"; w.runs.get(id).path = ".github/workflows/app.yml";
+  assert.deepEqual(await w.run(id), ["not a completed ci.yml run of this repository"]);
+  assert.equal(w.writes.length, 0);
+  n += 3;
+}
+console.log(`queue health: ${n} checks pass`);

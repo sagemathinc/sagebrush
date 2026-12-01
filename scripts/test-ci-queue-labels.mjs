@@ -43,7 +43,16 @@ const commits = (...s) => () => s;
 assert.equal((await queueFullCi({ env: ENV, commits: commits("a (#10)", "c (#12)"), fetch: issues({ 10: ["full-ci"] }).fetch })).fullCi, true, "an older entry's full-ci");
 assert.equal((await queueFullCi({ env: ENV, commits: commits("c (#12)"), fetch: issues({ 12: ["full-ci"] }).fetch })).fullCi, true, "the ref's own full-ci");
 n += 2;
-// (any doubt is the full tier)
+// (master-fix: true only when every pull request in the group has it)
+{
+  const r = await queueFullCi({ env: ENV, commits: commits("a (#10)", "c (#12)"), fetch: issues({ 10: ["master-fix"], 12: ["master-fix", "bug"] }).fetch });
+  assert.deepEqual([r.fullCi, r.masterFix], [false, true]);
+  assert.equal((await queueFullCi({ env: ENV, commits: commits("a (#10)", "c (#12)"), fetch: issues({ 10: ["master-fix"] }).fetch })).masterFix, false, "one without it");
+  const both = await queueFullCi({ env: ENV, commits: commits("c (#12)"), fetch: issues({ 12: ["master-fix", "full-ci"] }).fetch });
+  assert.deepEqual([both.fullCi, both.masterFix], [true, true], "full-ci doesn't stop the scan");
+  n += 4;
+}
+// (any doubt is the full tier, and held)
 const doubt = [
   ["another event", { ...ENV, GITHUB_EVENT_NAME: "pull_request" }, commits("c (#12)"), issues({}).fetch],
   ["no token", { ...ENV, GH_TOKEN: "" }, commits("c (#12)"), issues({}).fetch],
@@ -57,5 +66,9 @@ const doubt = [
   ["an issue, not a pull request", ENV, commits("c (#12)"), async () => new Response(JSON.stringify({ number: 12, labels: [] }))],
   ["no label list", ENV, commits("c (#12)"), async () => new Response(JSON.stringify({ number: 12, pull_request: {} }))],
 ];
-for (const [what, env, c, fetch] of doubt) { assert.equal((await queueFullCi({ env, commits: c, fetch })).fullCi, true, what); n++; }
+for (const [what, env, c, fetch] of doubt) {
+  const r = await queueFullCi({ env, commits: c, fetch });
+  assert.deepEqual([r.fullCi, r.masterFix], [true, false], what);
+  n++;
+}
 console.log(`ci queue labels: ${n} checks pass`);

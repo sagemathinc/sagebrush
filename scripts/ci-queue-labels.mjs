@@ -6,9 +6,11 @@
 // Each one's labels are read from the issues API with the run's read-only token.  The answer is "false" only when
 // every commit names exactly one pull request, the newest is the ref's, and every lookup answered with a label list
 // without full-ci; anything else (another event, an odd commit, a failed or partial lookup) is "true": the full tier.
-// Only the one word is printed, never a label name.
-//   queueFullCi({ env, commits, fetch }) -> { fullCi, reason }
-//   node scripts/ci-queue-labels.mjs   (in ci.yml's changes job: prints full_ci=true|false for $GITHUB_OUTPUT)
+// Only the one word is printed, never a label name.  And whether EVERY pull request in the group has master-fix, the
+// label that passes the queue's hold while master is red (scripts/queue-health.mjs): "true" only when all were read and
+// every one has it; anything else is "false", held.
+//   queueFullCi({ env, commits, fetch }) -> { fullCi, masterFix, reason }
+//   node scripts/ci-queue-labels.mjs   (in ci.yml's changes job: prints full_ci=true|false and master_fix=true|false)
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -35,7 +37,7 @@ export function groupPrs(subjects, ref) {
 }
 
 export async function queueFullCi({ env = process.env, commits, fetch = globalThis.fetch } = {}) {
-  const yes = (reason) => ({ fullCi: true, reason });
+  const yes = (reason) => ({ fullCi: true, masterFix: false, reason });
   if (env.GITHUB_EVENT_NAME !== "merge_group") return yes("not a merge group");
   const repo = env.GITHUB_REPOSITORY ?? "";
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) return yes("no repository");
@@ -49,6 +51,7 @@ export async function queueFullCi({ env = process.env, commits, fetch = globalTh
   const g = groupPrs(subjects, env.GITHUB_REF);
   if (g.error) return yes(g.error);
   const api = env.GITHUB_API_URL || "https://api.github.com";
+  let fullCi = false, why = "", masterFix = true;
   for (const n of g.prs) {
     let body;
     try {
@@ -62,9 +65,11 @@ export async function queueFullCi({ env = process.env, commits, fetch = globalTh
       return yes(`#${n}'s lookup failed: ${e?.name ?? "error"}`);
     }
     if (body?.number !== n || !body?.pull_request || !Array.isArray(body?.labels)) return yes(`#${n}'s answer isn't that pull request's`);
-    if (body.labels.some((l) => (typeof l === "string" ? l : l?.name) === "full-ci")) return yes(`#${n} has full-ci`);
+    const names = body.labels.map((l) => (typeof l === "string" ? l : l?.name));
+    if (names.includes("full-ci") && !fullCi) { fullCi = true; why = `#${n} has full-ci`; }
+    if (!names.includes("master-fix")) masterFix = false;
   }
-  return { fullCi: false, reason: `${g.prs.length} pull request(s) read, none has full-ci` };
+  return { fullCi, masterFix, reason: fullCi ? why : `${g.prs.length} pull request(s) read, none has full-ci` };
 }
 
 // (the subjects from base_sha to head_sha, oldest first; the checkout must be the group's head, as ci-paths.mjs checks)
@@ -79,7 +84,8 @@ function readSubjects(env) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  const { fullCi, reason } = await queueFullCi();
-  console.error(`queue full-ci: ${fullCi} (${reason})`);
+  const { fullCi, masterFix, reason } = await queueFullCi();
+  console.error(`queue full-ci: ${fullCi}, master-fix: ${masterFix} (${reason})`);
   console.log(`full_ci=${fullCi}`);
+  console.log(`master_fix=${masterFix}`);
 }
