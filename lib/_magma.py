@@ -6674,6 +6674,11 @@ def _fun_binary(op, a, b, pos=None, budget=None):
         av, bv = F._coerce_value(a, budget), F._coerce_value(b, budget)
         if op in ("/", "/:=") and not bv:
             raise ZeroDivisionError("division by zero")
+        if F._char == 0:
+            # (over Q or Z by the fraction field's arithmetic, no fixed work or size caps, as a quotient of
+            # polynomials was computed before this field existed: ENGINE on #1846)
+            v = av + bv if op == "+" else av - bv if op == "-" else av * bv if op == "*" else av / bv
+            return _MFunRatElt(F, v if isinstance(v, _sfrac.FractionFieldElement) else F._frac(v))
         Da = _fun_admit_fraction(F, av, False, budget, "left operand", normalize=False)
         Db = _fun_admit_fraction(F, bv, False, budget, "right operand", normalize=False)
         Ba = max(_fun_poly_meta(av.numerator())[2], _fun_poly_meta(av.denominator())[2])
@@ -6719,6 +6724,8 @@ def _fun_no_euclid(op, a, b, pos=None):
 
 
 def _fun_unary(op, a, pos=None):
+    if a.F._char == 0:
+        return _MFunRatElt(a.F, -a.v)  # (no caps over Q or Z, as _fun_binary)
     budget = _FunBudget()
     D = _fun_admit_fraction(a.F, a.v, False, budget, "operand", normalize=False)
     B = max(_fun_poly_meta(a.v.numerator())[2], _fun_poly_meta(a.v.denominator())[2])
