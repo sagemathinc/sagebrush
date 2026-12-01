@@ -469,8 +469,12 @@ try {
     fixtures = { aud: F.aud, now_ms: NOW + 6 * 60_000, fleet: null, session: { account: "acct-1", reauth_ms: NOW - 60_000, now_ms: NOW, fresh_ms: 300_000 } };
     P = await fresh();
     await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#session")`);
-    r = await paste(P, line((await genesis({ at: NOW - 60_000 })).g));
+    const g20 = (await genesis({ at: NOW - 60_000 })).g;
+    r = await paste(P, line(g20));
     ok(r.entry && !/more than 5 minutes ago/.test(r.msg), "U-20: a page clock 6 minutes ahead: the entry's age is the service's, so a fresh entry previews", r);
+    // (and Submit's recheck judges it on the same clock: it posts, not refused for its age)
+    m = await send(P);
+    ok(/Submitted: it is entry 0/.test(m) && (await posted(P)).join() === dec(g20), "U-20b: the same, at Submit: its recheck uses the service's clock too, and the entry is posted", { m, posted: await posted(P) });
     // (a session answer that arrives late: its age counts from when it was asked for, so a line about to expire isn't shown)
     fixtures = { aud: F.aud, now_ms: NOW, fleet: null, session: { account: "acct-1", reauth_ms: NOW - 268_000, now_ms: NOW, fresh_ms: 300_000 } };
     P = await fresh();
