@@ -213,3 +213,9 @@ def joining_ticks(a, b, c):
     c.sharey(a)
     return g(a.get_ylim()), g(b.get_ylim()), g(c.get_ylim())
 wcase2("held view, ticks set, an Axes joining", joining_ticks, 3)
+# a scale change autoscales as matplotlib's does, when the major locator's default limits change: ticks set then
+# linear keeps the view; ticks set then log autoscales from data; with no data the view stays
+wcase2("log data, ticks set, linear scale", lambda ax: (ax.semilogx([1, 2], [1, 2]), ax.set_xticks([0.1, 10]), ax.set_xscale("linear"), g(ax.get_xlim()))[3])
+wcase2("no data, ticks set, log scale", lambda ax: (ax.set_xticks([1, 10]), ax.set_xscale("log"), g(ax.get_xlim()))[2])
+wcase2("data, ticks set, log scale", lambda ax: (ax.plot([1, 10], [1, 10]), ax.set_xticks([0.2, 20]), ax.set_xscale("log"), g(ax.get_xlim()))[3])
+wcase2("linear data, ticks set, linear scale", lambda ax: (ax.plot([1, 2], [1, 2]), ax.set_xticks([0.1, 10]), ax.set_xscale("linear"), g(ax.get_xlim()))[3])
