@@ -8067,7 +8067,7 @@ _CALL_POS_NAMES = frozenset((
     "Alt ChangeRing CharacteristicPolynomial Coercion ConjugacyClasses CyclicGroup DefiningPolynomial DerivedSubgroup Embed "
     "FiniteField GF GaloisField Generator Identity Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive MinimalPolynomial Ngens Norm "
     "Normalise Normalize Numerator Orbit Orbits PrimeField Root RootsInSplittingField Solution SquarefreeFactorization "
-    "Stabilizer Submatrix Subsets Sym Trace Vector ModularSymbols Newforms PolynomialRing RSpace").split())
+    "Stabilizer Submatrix Subsets Sym Trace Vector ModularSymbols Newforms PolynomialRing RSpace DihedralGroup").split())
 _CALLPOS = []
 
 
