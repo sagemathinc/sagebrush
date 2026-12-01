@@ -462,9 +462,6 @@ def _var_values(sess, x, call):
 
 
 def _var_args(args, fn):
-    for name, v in args:
-        if name in ("y", "use") and v is not NULL:
-            raise NotSupported("%s(%s =): var and cov of two variables come with cor (A3)" % (fn, name))
     na_rm = _arg(args, "na.rm")
     if isinstance(na_rm, RVector) and len(na_rm.data) == 1 and na_rm.type in ("logical", "integer", "double") \
             and _missing(na_rm.data[0]):
@@ -476,9 +473,181 @@ def _var_args(args, fn):
 
 def var(sess, call, args):
     na_rm = _var_args(args, "var")
+    y, use = _arg(args, "y", NULL), _arg(args, "use")
+    use = _use(use, call) if use is not MISSING else "na.or.complete" if na_rm else "everything"
+    if y is not NULL:
+        # (var(x, y) is cov(x, y) of x and y as var coerces them)
+        x = _var_values(sess, _arg(args, "x"), call)
+        if _is_factor(y):
+            raise NotSupported("var(y =) of a factor")
+        y = _var_values(sess, y, call)
+        return _two(sess, call, x, y, use, "pearson", False)
     vals = _var_values(sess, _arg(args, "x"), call)
+    if use != ("na.or.complete" if na_rm else "everything"):
+        # (one vector with use =: its missing values as cov's use treats them)
+        missing = any(_missing(v) for v in vals)
+        if missing and use == "all.obs":
+            raise RError("missing observations in cov/cor", call)
+        if use in ("complete.obs", "pairwise.complete.obs", "na.or.complete"):
+            vals = [v for v in vals if not _missing(v)]
+            if not vals and use == "complete.obs":
+                raise RError("no complete element pairs", call)
+        na_rm = False
     with mem.reserve(1, "double", (len(vals), "double")):
         return RVector("double", [_var(vals, na_rm)])
+
+
+# ---------------------------------------------------------------- cor and cov of two vectors
+
+USES = ("all.obs", "complete.obs", "pairwise.complete.obs", "everything", "na.or.complete")
+COR_METHODS = ("pearson", "kendall", "spearman")
+
+
+def _use(v, call):
+    """cor's use, partially matched; anything else is R's error."""
+    if not (isinstance(v, RVector) and v.type == "character" and len(v.data) == 1 and v.data[0] is not None):
+        raise NotSupported("use = other than one string")
+    u = v.data[0]
+    if u in USES:
+        return u
+    hits = [w for w in USES if u and w.startswith(u)]
+    if len(hits) == 1:
+        return hits[0]
+    raise RError("invalid 'use' argument", call)
+
+
+def _cor_method(v, fn):
+    if v is MISSING:
+        return "pearson"
+    if not (isinstance(v, RVector) and v.type == "character" and len(v.data) == 1 and v.data[0] is not None):
+        raise NotSupported("%s(method =) other than one string" % fn)
+    m = v.data[0]
+    hits = [w for w in COR_METHODS if m and w.startswith(m)]
+    if m in COR_METHODS or len(hits) == 1:
+        return m if m in COR_METHODS else hits[0]
+    err = RError("'arg' should be one of \u201cpearson\u201d, \u201ckendall\u201d, \u201cspearman\u201d",
+                 _inner("match.arg(method)"))
+    err.frames = (fn, "match.arg")
+    raise err
+
+
+def _ld_sqrt(v):
+    """The 80-bit square root of an _LD value, rounded once (NaN for a negative number)."""
+    if v.kind != "num" or v.num == 0:
+        return v if v.kind != "inf" or not v.neg else _LD.special("nan")
+    if v.num < 0:
+        return _LD.special("nan")
+    m, e = v.num, v.exp
+    # (scaled to at least 2 * 64 + 2 bits with an even exponent; a sticky bit for an inexact root)
+    k = max(0, 2 * BITS_LD + 2 - m.bit_length())
+    if (e - k) % 2:
+        k += 1
+    m <<= k
+    r = math.isqrt(m)
+    return _LD((r << 1) | (1 if r * r != m else 0), (e - k) // 2 - 1)
+
+
+BITS_LD = 64
+
+
+def _ranks(vals):
+    """Average ranks (ties share the mean of their places), as floats."""
+    order = sorted(range(len(vals)), key=lambda i: vals[i])
+    out = [0.0] * len(vals)
+    i = 0
+    while i < len(order):
+        j = i
+        while j + 1 < len(order) and vals[order[j + 1]] == vals[order[i]]:
+            j += 1
+        for k in range(i, j + 1):
+            out[order[k]] = (i + j) / 2 + 1
+        i = j + 1
+    return out
+
+
+def _pair_values(v, which, call):
+    if isinstance(v, list):
+        return v
+    if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double") or _is_factor(v):
+        raise RError("'%s' must be numeric" % which, call)
+    if v.attrs and set(v.attrs) - {"names"}:
+        raise NotSupported("cor() and cov() of a matrix (A3's matrices)")
+    return _numeric_elements(v)
+
+
+def _two(sess, call, x, y, use, method, cor):
+    """cov(x, y) or cor(x, y) of two vectors (None for NA)."""
+    if y is NULL:
+        raise RError("supply both 'x' and 'y' or a matrix-like 'x'", call)
+    xs, ys = _pair_values(x, "x", call), _pair_values(y, "y", call)
+    if method != "pearson" and use not in ("everything", "all.obs"):
+        # (the rank methods drop incomplete pairs first, by R's own cbind and complete.cases)
+        if len(xs) != len(ys):
+            raise NotSupported("cor(method = \"%s\") of vectors of different lengths with use = \"%s\"" % (method, use))
+        if not xs and use == "pairwise.complete.obs":
+            raise RError("both 'x' and 'y' must be non-empty", call)
+    if len(xs) != len(ys):
+        raise RError("incompatible dimensions", call)
+    with mem.reserve(1, "double", (2 * len(xs), "double")):
+        pairs = list(zip(xs, ys))
+        incomplete = any(_missing(a) or _missing(b) for a, b in pairs)
+        if incomplete:
+            if use == "all.obs":
+                raise RError("missing observations in cov/cor", call)
+            if use == "everything":
+                return RVector("double", [None])
+            pairs = [(a, b) for a, b in pairs if not (_missing(a) or _missing(b))]
+        if not pairs and use == "complete.obs":
+            raise RError("no complete element pairs", call)
+        n = len(pairs)
+        if n < 2:
+            return RVector("double", [None])
+        xs, ys = [a for a, _ in pairs], [b for _, b in pairs]
+        if method == "spearman":
+            xs, ys = _ranks(xs), _ranks(ys)
+        if method == "kendall":
+            # (sign products over ordered pairs, exact)
+            sxy = sxx = syy = 0
+            for i in range(n):
+                for j in range(i + 1, n):
+                    dx = (xs[i] > xs[j]) - (xs[i] < xs[j])
+                    dy = (ys[i] > ys[j]) - (ys[i] < ys[j])
+                    sxy += 2 * dx * dy
+                    sxx += 2 * dx * dx
+                    syy += 2 * dy * dy
+            cov, vx, vy = float(sxy), _LD(sxx, 0), _LD(syy, 0)
+        else:
+            mx = _LD.of(_ld_first(lambda: iter(xs), n).to_double()).neg_()
+            my = _LD.of(_ld_first(lambda: iter(ys), n).to_double()).neg_()
+            sxy, sxx, syy = _LD(), _LD(), _LD()
+            for a, b in zip(xs, ys):
+                dx, dy = _LD.of(a).add(mx), _LD.of(b).add(my)
+                sxy, sxx, syy = sxy.add(dx.mul(dy)), sxx.add(dx.mul(dx)), syy.add(dy.mul(dy))
+            cov, vx, vy = sxy.div_int(n - 1).to_double(), sxx.div_int(n - 1), syy.div_int(n - 1)
+        if not cor:
+            return RVector("double", [cov])
+        # (each standard deviation the 80-bit root rounded to a double; the quotient in double, within [-1, 1])
+        sx, sy = _ld_sqrt(vx).to_double(), _ld_sqrt(vy).to_double()
+        if sx == 0 or sy == 0:
+            sess.warn("the standard deviation is zero", call)
+            return RVector("double", [None])
+        r = cov / (sx * sy)
+        return RVector("double", [max(-1.0, min(1.0, r)) if r == r else r])
+
+
+def _cor_cov(cor):
+    fn = "cor" if cor else "cov"
+
+    def f(sess, call, args):
+        use = _arg(args, "use")
+        use = "everything" if use is MISSING else _use(use, call)
+        method = _cor_method(_arg(args, "method"), fn)
+        return _two(sess, call, _arg(args, "x"), _arg(args, "y", NULL), use, method, cor)
+    return f
+
+
+cor = _cor_cov(True)
+cov = _cor_cov(False)
 
 
 SD_VAR = "var(if (is.vector(x) || is.factor(x)) x else as.double(x), na.rm = na.rm)"
@@ -694,4 +863,4 @@ def print_summary_default(sess, v, digits=None):
 
 
 ENTRIES = {"median": median, "quantile": quantile, "var": var, "sd": sd, "fivenum": fivenum, "IQR": IQR,
-           "mad": mad, "summary": summary}
+           "mad": mad, "summary": summary, "cor": cor, "cov": cov}
