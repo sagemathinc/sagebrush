@@ -241,7 +241,7 @@ class Session:
             return v
         if name in self.values:
             return self.values[name]
-        if name in self.builtins:
+        if name in self.builtins or name == "ifelse":
             return RBuiltin(name)
         if name in DATASETS:
             # #2516 registers data.frame when its representation is available.
@@ -514,6 +514,8 @@ class Session:
         if isinstance(target, RClosure):
             return self._enter_closure(target, call, konts)
         if isinstance(target, RBuiltin):
+            if target.name == "ifelse":
+                return self._closure_special(target.name, Lang(sym(target.name), call.args), konts)
             return self._enter_builtin(target.name, Lang(sym(target.name), call.args), konts)
         raise RError("attempt to apply non-function")
 
@@ -621,10 +623,11 @@ class Session:
             return self._resume(Callback(ifelse(self, call)), None, konts)
         if name == "tryCatch":
             args = call.args
-            if len(args) != 2 or args[0][0] not in (None, "expr") or args[1][0] != "error" or args[0][1] is MISSING:
+            vals = {tag or "expr": value for tag, value in args}
+            if len(args) != 2 or set(vals) != {"expr", "error"} or vals["expr"] is MISSING:
                 raise NotSupported("tryCatch outside the single error-handler form")
-            konts.append(("error_handler", args[0][1]))
-            return "eval", args[1][1], None
+            konts.append(("error_handler", vals["expr"]))
+            return "eval", vals["error"], None
         if name == "Recall":
             if self.frame is None:
                 raise RError("'Recall' called from outside a closure", call)
@@ -1001,6 +1004,10 @@ class Session:
             raise
         if not args:
             return self._apply_now(f, e, [], konts)
+        if name in CALLBACK_DOTS or name == "mapply":
+            # The callback generator forces these promises in the function's
+            # order, not the syntactic order of its actual arguments.
+            return self._apply_now(f, e, _named([(tag, self._promise(value)) for tag, value in args], plan), konts)
         order = list(range(len(args)))
         if name in FORMAL_ORDER and plan is not None:
             fs = list(getattr(sig, "formals", ()))

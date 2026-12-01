@@ -498,6 +498,11 @@
     "locale_name": "C.UTF-8",
     "locale_data_sha256": "a877b0e46c611daa5b1e0a882db55ba7efc6eb0a4c161b6a2f8d86e00f03b036"
    }
+  },
+  "rill-tests/closures/test_2.R": {
+   "cases": 15,
+   "out_sha256": "9b68ae603ee647d8f561973b5aa178799735e318db8fe001c431145bd1207242",
+   "r_sha256": "7982d988dac0a12fe435bae29ecdedce4d85e314b1e9c50929c825dace10b306"
   }
  },
  "format": "rill-provenance",

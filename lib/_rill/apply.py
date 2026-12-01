@@ -4,9 +4,9 @@ import math
 
 from . import mem
 from .args import Closure, match
-from .eval import Callback, NotSupported, RError, _condition
+from .eval import Callback, NotSupported, RError, _Promise, _condition
 from .lists import RANK, _element, names_of
-from .values import MISSING, NULL, Lang, REnv, RList, RVector, Sym, chr_, lgl, sym
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, chr_, lgl, sym
 
 
 def _data(value, caller):
@@ -39,6 +39,38 @@ def _invoke(target, args, extra=()):
     return Callback.call(target, [*args, *extra])
 
 
+def _target(sess, value, call):
+    value = yield value
+    if isinstance(value, RVector) and value.type == "character" and len(value) == 1 and value.data[0] is not None:
+        name, frame = value.data[0], sess.frame
+        while True:
+            target, owner = sess._binding(name, frame)
+            if isinstance(target, _Promise):
+                # Stay in the evaluator trampoline even for a promised name.
+                target = yield target
+            if isinstance(target, (RClosure, RBuiltin)):
+                return target
+            if owner is None:
+                break
+            frame = owner.parent
+        if name != "ifelse":
+            sess.function(name, Lang(sym("match.fun"), [(None, sym("FUN"))]))
+        return RBuiltin(name)
+    return sess.callback_function(value, call)
+
+
+def _scalar_names(result, names):
+    if any(names_of(v) is not None for v in result.data):
+        with mem.reserve(len(result), "character"):
+            combined = []
+            for i, v in enumerate(result.data):
+                parent = names.data[i] if names is not None else ""
+                own = names_of(v).data[0] if names_of(v) is not None else ""
+                combined.append(f"{parent}.{own}" if parent and own else own or parent)
+            return chr_(combined)
+    return names
+
+
 def _simplify(result, scalar_names=True):
     from .base import coerce_elt
     n = len(result)
@@ -56,20 +88,16 @@ def _simplify(result, scalar_names=True):
     if any(isinstance(v, RList) for v in result.data):
         if width != 1 or not all(isinstance(v, RList) for v in result.data):
             raise NotSupported("simplifying these list results")
+        if scalar_names:
+            names = _scalar_names(result, names)
         with mem.reserve(n, "list"):
             return RList([v.data[0] for v in result.data], _names(names))
     out_type = max((v.type for v in result.data), key=RANK.__getitem__)
     with mem.reserve(n * width, out_type):
         data = [coerce_elt(item, v.type, out_type) for v in result.data for item in v.data]
         if width == 1:
-            if scalar_names and any(names_of(v) is not None for v in result.data):
-                with mem.reserve(n, "character"):
-                    combined = []
-                    for i, v in enumerate(result.data):
-                        parent = names.data[i] if names is not None else ""
-                        own = names_of(v).data[0] if names_of(v) is not None else ""
-                        combined.append(f"{parent}.{own}" if parent and own else own or parent)
-                    names = chr_(combined)
+            if scalar_names:
+                names = _scalar_names(result, names)
             return RVector(out_type, data, _names(names))
         from .mat import _make
         return _make(out_type, data, width, n, names_of(first), names)
@@ -78,21 +106,28 @@ def _simplify(result, scalar_names=True):
 def _iterate(sess, call, args, name):
     options = {"lapply": (), "sapply": ("simplify", "USE.NAMES"), "vapply": ("FUN.VALUE", "USE.NAMES")}
     vals, extra = _args(args, ("X", "FUN", *options[name]))
-    target = sess.callback_function(vals["FUN"], call)
-    x = _data(vals["X"], name)
+    target = yield from _target(sess, vals["FUN"], call)
+    x = _data((yield vals["X"]), name)
     n = len(x)
     names = names_of(x)
-    use_names = name == "lapply" or _flag(vals, "USE.NAMES", True, call)
-    if name != "lapply" and use_names and names is None and isinstance(x, RVector) and x.type == "character":
-        names = x
-    if name == "vapply" and not use_names:
-        names = None
     if name == "vapply":
-        return (yield from _typed(sess, call, vals["FUN.VALUE"], target, x, names, extra, use_names))
+        template = yield vals["FUN.VALUE"]
+        use_names = _condition((yield vals["USE.NAMES"]), call) if "USE.NAMES" in vals else True
+        if not use_names:
+            names = None
+        elif names is None and isinstance(x, RVector) and x.type == "character":
+            names = x
+        return (yield from _typed(sess, call, template, target, x, names, extra, use_names))
     with mem.reserve(n, "list"):
         data = []
         for i in range(n):
             data.append((yield _invoke(target, [(None, _element(x, i))], extra)))
+        if name == "sapply":
+            use_names = _condition((yield vals["USE.NAMES"]), call) if "USE.NAMES" in vals else True
+            if use_names and names is None and isinstance(x, RVector) and x.type == "character":
+                names = x
+            if "simplify" in vals:
+                vals["simplify"] = yield vals["simplify"]
         result = RList(data, _names(names))
         if name == "sapply" and _simplify_flag(vals, "simplify", call):
             return _simplify(result)
@@ -110,7 +145,7 @@ def _typed(sess, call, template, target, x, names, extra, use_names):
     if not isinstance(template, RVector) or template.attrs and set(template.attrs) != {"names"}:
         raise NotSupported("vapply with this kind of FUN.VALUE")
     n, width, kind = len(x), len(template), template.type
-    row_names = names_of(template)
+    row_names = names_of(template) if use_names else None
     with mem.reserve(n * width, kind):
         out = []
         for i in range(n):
@@ -150,29 +185,34 @@ def _tagged(v):
 def _multi(sess, call, args, map_only):
     vals, rest = _args(args, ("f",) if map_only else ("FUN", "MoreArgs", "SIMPLIFY", "USE.NAMES"))
     name = "Map" if map_only else "mapply"
-    target = sess.callback_function(vals["f" if map_only else "FUN"], call)
-    vectors = [(tag, _data(v, name)) for tag, v in rest]
+    target = yield from _target(sess, vals["f" if map_only else "FUN"], call)
+    vectors = []
+    for tag, v in rest:
+        vectors.append((tag, _data((yield v), name)))
     sizes = [len(v) for _, v in vectors]
     if not sizes or not min(sizes):
         return RList([])
     n = max(sizes)
-    more = _data(vals.get("MoreArgs", NULL), name)
+    more = _data((yield vals.get("MoreArgs", NULL)), name)
     if not isinstance(more, RList):
         raise RError("'MoreArgs' must be a list", call)
     if any(n % k for k in sizes):
         sess.warn("longer argument not a multiple of length of shorter", call)
     first = vectors[0][1]
     names = None
-    if map_only or _flag(vals, "USE.NAMES", True, call):
-        names = names_of(first)
-        if names is None and isinstance(first, RVector) and first.type == "character":
-            names = first
     with mem.reserve(n, "list"):
         extra = _tagged(more)
         data = []
         for i in range(n):
             arguments = [(tag, _element(v, i % k)) for (tag, v), k in zip(vectors, sizes)]
             data.append((yield _invoke(target, arguments, extra)))
+        use_names = map_only or "USE.NAMES" not in vals or _condition((yield vals["USE.NAMES"]), call)
+        if use_names:
+            names = names_of(first)
+            if names is None and isinstance(first, RVector) and first.type == "character":
+                names = first
+        if "SIMPLIFY" in vals:
+            vals["SIMPLIFY"] = yield vals["SIMPLIFY"]
         if names is not None and len(names) != n:
             with mem.reserve(n, "character"):
                 names = chr_(names.data + [None] * (n - len(names)))
@@ -196,7 +236,7 @@ def _do_call(sess, call, vals):
     if isinstance(what, RVector) and what.type == "character" and len(what) == 1 and what.data[0] is not None:
         target = sym(what.data[0])
     else:
-        target = sess.callback_function(what, call)
+        target = yield from _target(sess, what, call)
     arguments = vals["args"]
     if not isinstance(arguments, RList):
         raise RError("second argument must be a list", call)
@@ -216,7 +256,7 @@ def do_call(sess, call, args):
 
 
 def _reduce(sess, call, vals):
-    target = sess.callback_function(vals["f"], call)
+    target = yield from _target(sess, vals["f"], call)
     x = _data(vals["x"], "Reduce")
     right = _flag(vals, "right", False, call)
     accumulate = _flag(vals, "accumulate", False, call)
@@ -236,7 +276,8 @@ def _reduce(sess, call, vals):
             return total
         if right:
             totals.reverse()
-        return _simplify(RList(totals))
+        result = RList(totals)
+        return _simplify(result) if all(isinstance(v, RVector) and len(v) == 1 for v in totals) else result
 
 
 def Reduce(sess, call, args):
@@ -244,7 +285,7 @@ def Reduce(sess, call, args):
 
 
 def _filter(sess, call, vals):
-    target = sess.callback_function(vals["f"], call)
+    target = yield from _target(sess, vals["f"], call)
     x = vals["x"]
     values = _data(x, "Filter")
     if x is NULL:
@@ -255,7 +296,8 @@ def _filter(sess, call, vals):
         selected, kept_names = [], []
         for i in range(len(values)):
             keep = yield _invoke(target, [(None, _element(values, i))])
-            if isinstance(keep, RVector) and keep.type == "logical" and len(keep) == 1 and keep.data[0] is None:
+            if (isinstance(keep, RVector) and keep.type in ("logical", "integer", "double") and len(keep) == 1
+                    and (keep.data[0] is None or keep.data[0] != keep.data[0])):
                 continue
             if _condition(keep, call):
                 selected.append(values.data[i])
@@ -271,8 +313,8 @@ def Filter(sess, call, args):
 
 def _apply(sess, call, vals, extra):
     from .mat import _make, dimnames, dims
-    target = sess.callback_function(vals["FUN"], call)
-    x, margin = vals["X"], vals["MARGIN"]
+    target = yield from _target(sess, vals["FUN"], call)
+    x, margin = (yield vals["X"]), (yield vals["MARGIN"])
     shape = dims(x)
     if shape is None:
         if isinstance(x, RList) or isinstance(x, RVector) and x.attrs and "dim" in x.attrs:
@@ -302,11 +344,19 @@ def _apply(sess, call, vals, extra):
                 indices = range(i, i + rows * cols, rows) if by_rows else range(i * rows, (i + 1) * rows)
                 part = RVector(x.type, [x.data[j] for j in indices], _names(slice_names))
             out.append((yield _invoke(target, [(None, part)], extra)))
+        if "simplify" in vals:
+            vals["simplify"] = yield vals["simplify"]
         simplified = _simplify_flag(vals, "simplify", call)
         result = _simplify(RList(out, _names(names)), scalar_names=False) if simplified else RList(out, _names(names))
         if len(margin) == 2:
-            if not isinstance(result, RVector) or len(result) != n or dims(result):
+            if len(result) != n or dims(result):
                 raise NotSupported("apply across both margins with non-scalar callback results")
+            if isinstance(result, RList):
+                nr, nc, dn = (rows, cols, (rn, cn)) if margin.data[0] == 1 else (cols, rows, (cn, rn))
+                attrs = {"dim": RVector("integer", [nr, nc])}
+                if any(v is not None for v in dn):
+                    attrs["dimnames"] = RList([NULL if v is None else v for v in dn])
+                return RList(result.data, attrs)
             if margin.data[0] == 1:
                 return _make(result.type, result.data, rows, cols, rn, cn)
             return _make(result.type, result.data, cols, rows, cn, rn)
