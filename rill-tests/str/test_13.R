@@ -112,3 +112,5 @@ x <- paste0(rep("a", 3000L), collapse = ""); y <- c(paste0(x, "b"), paste0(x, "A
 s <- paste0(rep("a", 1000L), collapse = ""); x <- paste0(s, (1:1000L * 607L) %% 1009L); order(x, 1000L:1L)[1:10]
 #-- factor-long-distinct-levels
 a <- paste0(rep("a", 2000L), collapse = ""); x <- rep(paste0(a, 1:20L), 200L); length(factor(x)); nlevels(factor(x))
+#-- order-two-keys-shared-prefix-chunks
+s <- paste0(rep("a", 1000L), collapse = ""); y <- (1:1000L * 607L) %% 1009L; x <- c(paste0(s, y[1:250]), paste0(s, y[251:500]), paste0(s, y[501:750]), paste0(s, y[751:1000])); order(x, 1000L:1L)[1:10]; order(c(paste0(s, "b"), paste0(s, "B"), paste0("b", s), paste0(s, "á"), s))

@@ -522,8 +522,9 @@ def _sorting(make, strings):
 
 
 def _strings(*vs):
-    """The strings among vs's elements, whose collation keys a sort may hold (none for other types)."""
-    return [e for v in vs if v.type == "character" for e in v.data]
+    """The strings among vs's elements, whose collation keys a sort may hold (none for other types), one at a time:
+    nothing is built before the sort's reservation."""
+    return (e for v in vs if v.type == "character" for e in v.data)
 
 
 def _order_of(x, decreasing, skey):

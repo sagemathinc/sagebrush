@@ -107,10 +107,25 @@ class _Pair:
         self.s = s
 
     def __lt__(self, other):
-        return self.s != other.s and key(self.s) < key(other.s)
+        a, b = _past_prefix(self.s, other.s)
+        return a != b and key(a) < key(b)
 
     def __eq__(self, other):
-        return self.s == other.s or key(self.s) == key(other.s)
+        a, b = _past_prefix(self.s, other.s)
+        return a == b or key(a) == key(b)
+
+
+def _past_prefix(a, b):
+    """a and b past their longest common prefix, which orders them as they are: every character's weights are its
+    own, so a shared prefix gives the same weights at every level of both keys."""
+    lo, hi = 0, min(len(a), len(b))
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if a.startswith(b[lo:mid], lo):
+            lo = mid
+        else:
+            hi = mid - 1
+    return a[lo:], b[lo:]
 
 
 class Sorting:
