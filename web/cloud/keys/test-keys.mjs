@@ -32,8 +32,14 @@ const get = async (m, url, init = {}) => {
   const r = await dispatch(m, url, init);
   return { status: r.status, body: await r.text(), headers: r.headers };
 };
-const headersOk = (r) => r.headers.get("content-security-policy") === CSP && r.headers.get("x-frame-options") === "DENY" && r.headers.get("x-content-type-options") === "nosniff"
-  && r.headers.get("referrer-policy") === "no-referrer" && r.headers.get("cache-control") === "no-store" && r.headers.get("cross-origin-opener-policy") === "same-origin";
+// (every header, each against its literal value, not the module's own HEADERS: a header deleted there fails here)
+const PERMISSIONS = "publickey-credentials-get=(self), publickey-credentials-create=(self), accelerometer=(), ambient-light-sensor=(), autoplay=(), bluetooth=(), browsing-topics=(), camera=(), clipboard-read=(), clipboard-write=(), display-capture=(), encrypted-media=(), fullscreen=(), gamepad=(), geolocation=(), gyroscope=(), hid=(), identity-credentials-get=(), idle-detection=(), local-fonts=(), magnetometer=(), microphone=(), midi=(), otp-credentials=(), payment=(), picture-in-picture=(), screen-wake-lock=(), serial=(), storage-access=(), usb=(), web-share=(), window-management=(), xr-spatial-tracking=()";
+const EXPECT = {
+  "content-security-policy": CSP, "x-frame-options": "DENY", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer",
+  "cross-origin-opener-policy": "same-origin", "cross-origin-resource-policy": "same-origin", "cross-origin-embedder-policy": "require-corp",
+  "permissions-policy": PERMISSIONS, "strict-transport-security": "max-age=31536000", "cache-control": "no-store",
+};
+const headersOk = (r) => Object.entries(EXPECT).every(([k, v]) => r.headers.get(k) === v);
 
 try {
   // K1: the one route
@@ -65,6 +71,7 @@ try {
   ok(/domains: \[dev \? "keys-dev\.sagebrush\.space" : "keys\.sagebrush\.space"\]/.test(cfg), "K5: the domains are keys-dev and keys, nothing else");
   ok(/KEYS_ORIGIN: bindings\.text\(dev \? "https:\/\/keys-dev\.sagebrush\.space" : "https:\/\/keys\.sagebrush\.space"\)/.test(cfg), "K5: KEYS_ORIGIN per mode");
   ok(!/\bassets\s*:/.test(cfg) && (cfg.match(/bindings\.[a-z0-9]+\(/gi) ?? []).length === 1, "K5: no static assets, and exactly one binding (its origin)");
+  ok(/\n\s*workersDev: false,/.test(cfg) && /\n\s*previewUrls: false,/.test(cfg), "K5: no workers.dev name and no preview URLs");
 } finally {
   await mf.dispose();
 }

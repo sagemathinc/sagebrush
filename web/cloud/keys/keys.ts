@@ -7,6 +7,15 @@ export interface KeysEnv {
   KEYS_ORIGIN: string;
 }
 
+/** Every powerful feature off, but WebAuthn's get and create, on this origin only (d3 §1.2). */
+export const PERMISSIONS = [
+  "publickey-credentials-get=(self)", "publickey-credentials-create=(self)",
+  ...["accelerometer", "ambient-light-sensor", "autoplay", "bluetooth", "browsing-topics", "camera", "clipboard-read", "clipboard-write", "display-capture",
+    "encrypted-media", "fullscreen", "gamepad", "geolocation", "gyroscope", "hid", "identity-credentials-get", "idle-detection", "local-fonts", "magnetometer",
+    "microphone", "midi", "otp-credentials", "payment", "picture-in-picture", "screen-wake-lock", "serial", "storage-access", "usb", "web-share",
+    "window-management", "xr-spatial-tracking"].map((f) => `${f}=()`),
+].join(", ");
+
 /** The headers on every answer from the signer origin. */
 export const HEADERS: Readonly<Record<string, string>> = Object.freeze({
   "content-security-policy": "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
@@ -15,7 +24,9 @@ export const HEADERS: Readonly<Record<string, string>> = Object.freeze({
   "referrer-policy": "no-referrer",
   "cross-origin-opener-policy": "same-origin",
   "cross-origin-resource-policy": "same-origin",
-  "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=()",
+  "cross-origin-embedder-policy": "require-corp",
+  // (everything off but the two WebAuthn features the signer will use, on its own origin only: d3 §1.2)
+  "permissions-policy": PERMISSIONS,
   "strict-transport-security": "max-age=31536000",
   "cache-control": "no-store",
 });

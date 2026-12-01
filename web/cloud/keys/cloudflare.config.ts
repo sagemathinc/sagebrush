@@ -20,6 +20,10 @@ export default defineConfig({
       compatibilityDate: "2026-10-01",
       entrypoint: dev ? devEntrypoint : entrypoint,
       domains: [dev ? "keys-dev.sagebrush.space" : "keys.sagebrush.space"],
+      // (no workers.dev name and no preview URLs: the signer answers only at its own domain; the 421 check is the
+      // second line)
+      workersDev: false,
+      previewUrls: false,
       env: {
         // (the one origin this Worker answers on; a request for any other host is refused)
         KEYS_ORIGIN: bindings.text(dev ? "https://keys-dev.sagebrush.space" : "https://keys.sagebrush.space"),
