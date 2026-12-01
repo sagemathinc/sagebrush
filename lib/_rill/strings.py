@@ -677,7 +677,7 @@ def _format(sess, call, args):
         if isinstance(trim, RVector) and trim.type == "character" and t is not None:
             t = {"TRUE": True, "true": True, "T": True, "True": True,
                  "FALSE": False, "false": False, "F": False, "False": False}.get(t)
-        elif isinstance(trim, RVector) and trim.type in ("integer", "double") and t is not None:
+        elif isinstance(trim, RVector) and trim.type in ("integer", "double", "complex") and t is not None:
             t = None if t != t else t != 0
         elif not (isinstance(trim, RVector) and trim.type == "logical"):
             t = None
@@ -723,9 +723,18 @@ def _format(sess, call, args):
         # none is an error, a negative width pads nothing: R 4.5.3, format(1, width = Inf) warns "NAs introduced
         # by coercion to integer range" before its error, width = 4+1i is 4 with "imaginary parts discarded")
         from .base import _digits_integer
-        k, warning = _digits_integer(width)
-        if warning:
-            sess.warn(warning, call)
+        if isinstance(width, RVector) and width.type == "complex" and width.data and width.data[0] is not None:
+            # (a complex width's real part, R's one warning being for the imaginary part, even out of range:
+            # R 4.5.3, format(1, width = 2147483648+1i) warns "imaginary parts discarded" before its error)
+            z = width.data[0]
+            if z.imag != 0:
+                sess.warn("imaginary parts discarded in coercion", call)
+            r = z.real
+            k = int(r) if r == r and abs(r) != math.inf and -_INT_MAX <= int(r) <= _INT_MAX else None
+        else:
+            k, warning = _digits_integer(width)
+            if warning:
+                sess.warn(warning, call)
         if k is None:
             raise RError("invalid 'width' argument", call)
         width = k
@@ -786,13 +795,25 @@ def _format(sess, call, args):
         return _keep_names("character", build(), x)
 
 
+# the ASCII characters that order before "0" in R's collation (collate.py: whitespace, punctuation and symbols)
+_BEFORE_ZERO = frozenset("\t\n\v\f\r _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$")
+# the ASCII controls R's collation ignores
+_IGNORED = frozenset(chr(c) for c in list(range(1, 9)) + list(range(14, 32)) + [127])
+
+
 def _text_width_negative(v):
     """Whether v is one string that R's formatC() takes as negative for strings: it compares the string itself
-    with 0, in its collation (R 4.5.3: "-0", "-0.5" and " 5" are, "5" and "0.5" aren't)."""
+    with "0", in its collation (R 4.5.3: "-0", "-0.5" and " 5" are, "5", "0.5" and "5<tab>" aren't), which its first
+    character not ignored decides."""
     if not (isinstance(v, RVector) and v.type == "character" and len(v.data) == 1 and v.data[0] is not None):
         return False
-    from .collate import key
-    return key(v.data[0]) < key("0")
+    for c in v.data[0]:
+        if c in _IGNORED:
+            continue
+        if not c.isascii():
+            raise NotSupported("formatC() of strings with a width string starting with non-ASCII text")
+        return c in _BEFORE_ZERO
+    return True
 
 
 def formatC(sess, call, args):
@@ -807,13 +828,25 @@ def formatC(sess, call, args):
         raise NotSupported("formatC() of a factor")
     if x.type not in ("integer", "double", "character"):
         raise RError("unsupported type ", call)
+    # (the flag first, then nothing more for empty input: R 4.5.3, formatC(numeric(), flag = c("a", "b")) is
+    # "'flag' must be a character string", formatC(numeric(), width = c(2, 3)) character(0))
+    flag = _arg(args, "flag")
+    if flag is MISSING:
+        flag = ""
+    else:
+        if not isinstance(flag, RVector) or len(flag.data) != 1:
+            raise RError("'flag' must be a character string", call)
+        if flag.type != "character" or flag.data[0] is None or any(c not in "0+- #'I" for c in flag.data[0]):
+            raise RError("'flag' should contain only characters from [0+- #'I]", call)
+        flag = flag.data[0]
+        if any(c in "'I" for c in flag):
+            raise NotSupported("formatC(flag =) with ' or I")
+    if not x.data:
+        return RVector("character", [])
     # (a numeric string width is its number, R 4.5.3: formatC(1, width = "2") is " 1"; a negative one for strings is
     # R's error in format.char, and strings ignore digits: formatC("abc", width = 5, digits = "2") is "  abc")
-    if not x.data:
-        # (nothing to format: R 4.5.3, formatC(numeric(), width = c(2, 3)) is character(0), as is format = "z")
-        return RVector("character", [])
     width = _arg(args, "width")
-    if _text_width_negative(width) and x.type == "character":
+    if x.data and x.type == "character" and _text_width_negative(width):
         # (R negates a string width for strings: formatC("abc", width = "-0.5") is "Error in -width : invalid
         # argument to unary operator", under "Calls: formatC -> format.char")
         from .values import Lang, sym
@@ -829,10 +862,6 @@ def formatC(sess, call, args):
         digits = _int1(digits, "formatC(digits =)")
     form = _arg(args, "format")
     form = None if form is MISSING or form is NULL else _string1(form, "formatC(format =)", call)
-    flag = _arg(args, "flag")
-    flag = "" if flag is MISSING else _string1(flag, "formatC(flag =)", call)
-    if any(c not in "-0 +#" for c in flag):
-        raise NotSupported("formatC(flag =) other than '-', '0', ' ', '+' and '#'")
     if form is None:
         form = {"integer": "d", "double": "g", "character": "s"}[x.type]
     if form not in ("d", "f", "e", "E", "g", "G", "s"):

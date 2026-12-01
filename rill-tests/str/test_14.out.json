@@ -233,6 +233,42 @@
    "status": 0,
    "stderr": "",
    "stdout": "character(0)\ncharacter(0)\ncharacter(0)\n"
+  },
+  {
+   "id": "format-trim-complex",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \" 1\" \"10\"\n[1] \"1\"  \"10\"\n"
+  },
+  {
+   "id": "format-width-complex-out-of-range-error",
+   "status": 1,
+   "stderr": "Error in prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L,  : \n  invalid 'width' argument\nCalls: format -> format.default -> prettyNum\nIn addition: Warning message:\nIn prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L,  :\n  imaginary parts discarded in coercion\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "formatC-width-strings-with-tabs",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"    1\"\n[1] \"  abc\"\n[1] \"    1\" \"   10\"\n"
+  },
+  {
+   "id": "formatC-empty-input-flag-error",
+   "status": 1,
+   "stderr": "Error in formatC(numeric(), flag = c(\"a\", \"b\")) : \n  'flag' must be a character string\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "formatC-flag-not-a-string-error",
+   "status": 1,
+   "stderr": "Error in formatC(1, flag = 1) : \n  'flag' should contain only characters from [0+- #'I]\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "formatC-flag-na-error",
+   "status": 1,
+   "stderr": "Error in formatC(1, flag = NA_character_) : \n  'flag' should contain only characters from [0+- #'I]\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/str/test_14.R",

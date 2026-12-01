@@ -79,3 +79,15 @@ formatC("abc", width = "-0")
 formatC("abc", width = " 5")
 #-- formatC-empty-input-widths
 formatC(numeric(), width = c(2, 3)); formatC(character(), width = "-0.5"); formatC(numeric(), format = "z")
+#-- format-trim-complex
+format(c(1, 10), trim = 0i); format(c(1, 10), trim = 1i)
+#-- format-width-complex-out-of-range-error
+format(1, width = 2147483648 + 1i)
+#-- formatC-width-strings-with-tabs
+formatC(1, width = "\t5"); formatC("abc", width = "5\t"); formatC(c(1, 10), width = "\t5")
+#-- formatC-empty-input-flag-error
+formatC(numeric(), flag = c("a", "b"))
+#-- formatC-flag-not-a-string-error
+formatC(1, flag = 1)
+#-- formatC-flag-na-error
+formatC(1, flag = NA_character_)
