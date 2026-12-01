@@ -150,8 +150,27 @@ pass, and CI runs them.
   variant differs from its baseline one in which), so at a few lengths
   (103, 508 and 509 among them) a result's last bit, or a tiny value that
   should be zero, can differ from NumPy's.
-- **Polynomials:** `polyfit` (NumPy's scaled least squares), `polyval`,
-  `roots`, `poly1d`, `polyder`/`polyint`, ... and `np.polynomial.Polynomial`.
+- **Polynomials:** `polyfit` (NumPy's scaled least squares, its rank cutoff,
+  covariance and RankWarning), `polyval`, `roots`, `poly`, `poly1d`,
+  `polyder`/`polyint`, ... (NumPy's code, complex coefficients kept), and
+  `np.polynomial`: NumPy's own package (`Polynomial`, `Chebyshev`,
+  `Legendre`, `Laguerre`, `Hermite`, `HermiteE` with domains and windows, and
+  their modules' functions), imported when first used, as NumPy imports it.
+  Complex companion matrices take `np.linalg.eigvals`' complex path (LAPACK's
+  `zlahqr` algorithm, in Python), and complex least squares an equivalent
+  real problem. The eigenvalues (and roots) come in `zlahqr`'s order; near a
+  tie, rounding (NumPy's BLAS) can change which eigenvalue deflates first, and
+  with it the order of the rest.
+  - `lstsq` with a complex `a` or `b` (a real `a` with a complex `b` too,
+    as `polyfit`'s complex `y`) solves `zgelsd`'s problem as the equivalent
+    real one; real inputs keep the `dgelsd` port above. KNOWN rows
+    (`numpy-tests/test_b86_lstsq_complex.py`, asserted per side): an `x`
+    beyond float64's range is `inf+0j` where `zgelsd`'s order of operations
+    gives `inf+nanj`; at `rcond=nan` a zero singular value is kept, and `x`'s
+    part along its null direction is rounding's (NumPy's and Sagebrush's
+    differ, with the same residuals); and an inconsistent system whose
+    residual lies at `b`'s rounding level (1e30 beside 1e31) reports a
+    different residual of that size.
 - **`np.testing`.**
 - **Scalars:** NumPy 2's scalar types (`np.float64(1.5)`, `np.int64`,
   `np.True_`) print and promote as in NumPy.
@@ -165,7 +184,7 @@ pass, and CI runs them.
 - `.npz` archives and the pickle format (`np.save`/`np.load` handle `.npy`
   files of numbers and booleans, and `np.load` reads string arrays;
   `savetxt`, `loadtxt` and `genfromtxt` exist);
-- complex `linalg`;
+- complex `linalg` (other than `eigvals` and `lstsq`);
 - int64 and uint64 are exact only up to 2^53, since they are stored as
   doubles;
 - float16 (half) and longdouble: using them raises NotImplementedError, as
