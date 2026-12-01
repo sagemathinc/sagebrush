@@ -20,7 +20,7 @@ import re
 
 from . import fmt, mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, RVector
+from .values import MISSING, NULL, RVector, cplx_na
 
 # the bytes reserved for each character of a string built here, as for the names c() builds (base.py): a string's
 # character takes up to 4 bytes in the host
@@ -378,8 +378,13 @@ endsWith = _affix(str.endswith, "suffix")
 
 # ---------------------------------------------------------------- sprintf
 
-# a conversion: flags, width, precision and its letter (positional %n$ and * widths are refused below)
-_SPEC = re.compile(r"%(?P<flags>[-+ 0#]*)(?P<width>\d*)(?:\.(?P<prec>\d*))?(?P<conv>[a-zA-Z%])")
+# A conversion's value, field width and precision may select arguments by position.
+_SPEC = re.compile(
+    r"%(?:(?P<index>[1-9][0-9]*)\$)?(?P<flags>[-+ 0#]*)"
+    r"(?P<width>[0-9]*|\*(?:[1-9][0-9]*\$)?)"
+    r"(?:\.(?P<prec>[0-9]*|\*(?:[1-9][0-9]*\$)?))?(?P<conv>[dixXofeEgGaAs])"
+)
+_SPRINTF_BYTES = 8192  # R 4.5.3's byte limit per conversion and on the format string.
 
 # (R 4.5.3's words for a value its conversion doesn't take, by the value's type)
 _USE = {"double": "use format %f, %e, %g or %a for numeric objects",
@@ -430,6 +435,13 @@ def _float_pieces(x, flags, width, prec, conv):
     p = 6 if prec is None else prec
     q = min(p, _EXACT[conv])
     core = ("%" + "".join(c for c in "+ #" if c in flags) + "." + str(q) + conv) % x
+    # In alternate %g, a rounded exponent can move a fixed-format number
+    # into scientific notation. The carry leaves the decimal point alone.
+    if conv in "gG" and "#" in flags and q > 1:
+        head, sep, exp = core.lower().partition("e")
+        if sep and int(exp) == q and abs(x) < float("1e%d" % q):
+            at = len(head)
+            core = core[:at].rstrip("0") + core[at:]
     # (the zeros a precision past the exact digits adds, before any exponent; %g without # drops them)
     tail = p - q if conv in "feE" or "#" in flags else 0
     at = len(core)
@@ -441,6 +453,35 @@ def _float_pieces(x, flags, width, prec, conv):
     if "0" in flags and "-" not in flags:
         s = 1 if head[:1] in ("+", "-", " ") else 0
         return [head[:s], (max(0, width - _pieces_len(ps)), "0"), head[s:], (tail, "0"), exp]
+    return _padded(ps, width, "-" in flags)
+
+
+def _hex_pieces(x, flags, width, prec, conv):
+    """A finite double in C hexadecimal floating-point notation."""
+    mantissa, exponent = abs(x).hex()[2:].split("p")
+    whole, fraction = mantissa.split(".")
+    tail = 0
+    if prec is None:
+        fraction = fraction.rstrip("0")
+    elif prec < len(fraction):
+        bits = 4 * (len(fraction) - prec)
+        rounded, remainder = divmod(int(whole + fraction, 16), 1 << bits)
+        half = 1 << (bits - 1)
+        rounded += remainder > half or (remainder == half and rounded % 2)
+        digits = format(rounded, "0%dx" % (prec + 1))
+        whole, fraction = digits[0], digits[1:]
+    else:
+        tail = prec - len(fraction)
+    sign = "-" if math.copysign(1, x) < 0 else "+" if "+" in flags else " " if " " in flags else ""
+    prefix = sign + ("0X" if conv == "A" else "0x")
+    head = whole + ("." if fraction or tail or "#" in flags else "") + fraction
+    exp = "p" + exponent
+    if conv == "A":
+        head, exp = head.upper(), exp.upper()
+    ps = [prefix, head, (tail, "0"), exp]
+    if "0" in flags and "-" not in flags:
+        ps.insert(1, (max(0, width - _pieces_len(ps)), "0"))
+        return ps
     return _padded(ps, width, "-" in flags)
 
 
@@ -490,15 +531,13 @@ class _Arg:
             if low:
                 sess.warn("NAs introduced by coercion to integer range", call)
             self.type = "integer"
-        elif conv in "feEgG" and self.type in ("integer", "logical"):
+        elif conv in "feEgGaA" and self.type in ("integer", "logical"):
             self.type = "double"
         elif conv == "s" and self.type != "character":
             self.type = "character"
 
-    def pieces(self, i, spec, call):
-        flags, width, prec, conv = spec.group("flags"), spec.group("width"), spec.group("prec"), spec.group("conv")
-        width = int(width) if width else 0
-        prec = None if prec is None else int(prec or 0)
+    def pieces(self, i, spec, flags, width, prec, call):
+        conv = spec.group("conv")
         e = self.v.data[i % len(self.v.data)]
         t = self.type
         if conv in "dixXo":
@@ -509,7 +548,7 @@ class _Arg:
                 # NA) is "   NA", "%5.1d" "    N", "%08.0d" eight spaces)
                 return _str_pieces("NA", flags, width, prec)
             return _int_pieces(int(e), flags, width, prec, conv)
-        if conv in "feEgG":
+        if conv in "feEgGaA":
             if t != "double":
                 raise RError("invalid format '%s'; %s" % (spec.group(0), _USE[t]), call)
             if e is None or e != e:
@@ -520,7 +559,7 @@ class _Arg:
             if abs(x) == math.inf:
                 sign = "-" if x < 0 else "+" if "+" in flags else " " if " " in flags else ""
                 return _word(sign + "Inf", flags, width)
-            return _float_pieces(x, flags, width, prec, conv)
+            return (_hex_pieces if conv in "aA" else _float_pieces)(x, flags, width, prec, conv)
         if conv == "s":
             if t != "character":
                 raise RError("invalid format '%s'; %s" % (spec.group(0), _USE[t]), call)
@@ -535,11 +574,92 @@ class _Arg:
         raise NotSupported("sprintf()'s %%%s" % conv)
 
 
+def _format_int(s):
+    digits = s.lstrip("0")
+    if len(digits) > 10 or int(digits or "0") > _INT_MAX:
+        raise NotSupported("sprintf() with a conversion field outside the integer range")
+    return int(digits or "0")
+
+
+def _sprintf_parse(f, nargs, call):
+    if sum(map(_utf8_len, f)) > _SPRINTF_BYTES:
+        raise RError("'fmt' length exceeds maximal format length %d" % _SPRINTF_BYTES, call)
+    pieces, start, implied = [], 0, 0
+    used = set()
+
+    def take(explicit):
+        nonlocal implied
+        if explicit:
+            k = _format_int(explicit) - 1
+        else:
+            k = implied
+            implied += 1
+        if k >= nargs:
+            raise RError("too few arguments", call)
+        used.add(k)
+        return k
+
+    while True:
+        at = f.find("%", start)
+        if at < 0:
+            pieces.append(f[start:])
+            break
+        pieces.append(f[start:at])
+        if f.startswith("%%", at):
+            pieces.append("%")
+            start = at + 2
+            continue
+        spec = _SPEC.match(f, at)
+        if spec is None:
+            invalid = re.match(r"%[^%]*?[A-Za-z]|%[^%]*", f[at:]).group(0)
+            raise RError("unrecognised format specification '%s'" % invalid, call)
+        width, prec = spec.group("width", "prec")
+        star = None
+        if width.startswith("*"):
+            star = take(width[1:-1])
+        if prec is not None and prec.startswith("*"):
+            if star is not None:
+                raise RError("at most one asterisk '*' is supported in each conversion specification", call)
+            star = take(prec[1:-1])
+        k = take(spec.group("index"))
+        pieces.append((spec, k, star))
+        start = spec.end()
+    return pieces, nargs - len(used)
+
+
+def _sprintf_fields(spec, star, vals, i, call):
+    flags, width, prec = spec.group("flags", "width", "prec")
+    if star is not None:
+        v = vals[star]
+        e = v.data[i % len(v.data)]
+        if v.type not in ("integer", "double") or e is None or not math.isfinite(e) or abs(e) > _INT_MAX:
+            raise RError("argument for '*' conversion specification must be a number", call)
+        e = int(e)
+        if width.startswith("*"):
+            width = str(abs(e))
+            if e < 0:
+                flags += "-"
+        else:
+            prec = str(e) if e >= 0 else None
+    return flags, _format_int(width), None if prec is None else _format_int(prec)
+
+
+def _sprintf_bytes(p):
+    if isinstance(p, str):
+        return sum(map(_utf8_len, p))
+    if len(p) == 2:
+        return p[0] * _utf8_len(p[1])
+    s, a, b = p
+    return sum(_utf8_len(s[j]) for j in range(a, b))
+
+
 def sprintf(sess, call, args):
     fmt_v = _arg(args, "fmt")
     if not (isinstance(fmt_v, RVector) and fmt_v.type == "character"):
         raise NotSupported("sprintf(fmt =) other than character")
     vals = [v for name, v in args if name != "fmt"]
+    if any(v is NULL for v in vals):
+        return RVector("character", [])
     for v in vals:
         if not isinstance(v, RVector):
             raise NotSupported("sprintf() of this kind of value")
@@ -552,22 +672,15 @@ def sprintf(sess, call, args):
         raise RError("arguments cannot be recycled to the same length", call)
     # (each format's pieces, parsed once)
     parsed = []
+    unused = []
     for f in fmt_v.data:
         if f is None:
             parsed.append(None)
             continue
-        if "*" in f or re.search(r"%\d+\$", f):
-            raise NotSupported("sprintf() with * widths or numbered arguments")
-        pieces, at = [], 0
-        for m in _SPEC.finditer(f):
-            pieces.append(f[at:m.start()])
-            pieces.append(m)
-            at = m.end()
-        pieces.append(f[at:])
+        pieces, missing = _sprintf_parse(f, len(vals), call)
+        if missing:
+            unused.append((missing, f))
         parsed.append(pieces)
-    used = max((sum(1 for p in ps if not isinstance(p, str) and p.group("conv") != "%") for ps in parsed if ps), default=0)
-    if used > len(vals):
-        raise RError("too few arguments", call)
     sargs = [_Arg(v) for v in vals]
     first = [True]
 
@@ -576,54 +689,147 @@ def sprintf(sess, call, args):
         if ps is None:
             # (an NA format gives the string "NA": R 4.5.3, sprintf(c(NA, "%d"), 1:2) is "NA" "2")
             return ["NA"]
-        k, out = 0, []
+        out = []
         for p in ps:
             if isinstance(p, str):
                 out.append(p)
-            elif p.group("conv") == "%":
-                out.append("%")
             else:
+                spec, k, star = p
+                flags, width, prec = _sprintf_fields(spec, star, vals, i, call)
                 if first[0] and i == 0:
-                    sargs[k].convert(sess, call, p.group(0), p.group("conv"))
-                out.extend(sargs[k].pieces(i, p, call))
-                k += 1
+                    sargs[k].convert(sess, call, spec.group(0), spec.group("conv"))
+                rendered = sargs[k].pieces(i, spec, flags, width, prec, call)
+                size = sum(map(_sprintf_bytes, rendered))
+                if size > _SPRINTF_BYTES:
+                    raise RError("required resulting string length %d is greater than maximal %d" %
+                                 (size, _SPRINTF_BYTES), call)
+                out.extend(rendered)
         if i == 0:
             first[0] = False
         return out
     held, build = _built(n, pieces)
     with held:
-        return RVector("character", build())
+        out = RVector("character", build())
+    for missing, f in unused:
+        subject = "one argument" if missing == 1 else "%d arguments" % missing
+        sess.warn("%s not used by format '%s'" % (subject, f), call)
+    return out
 
 
 # ---------------------------------------------------------------- format and formatC
 
+def _formatted(data, x):
+    from .mat import dims
+    if dims(x) is not None:
+        attrs = {key: x.attrs[key] for key in ("dim", "dimnames") if key in x.attrs}
+        return RVector("character", data, attrs)
+    if x.attrs and "dim" in x.attrs:
+        raise NotSupported("formatting an array of more than two dimensions")
+    return _keep_names("character", data, x)
+
+
+def _trim_value(v):
+    if isinstance(v, RVector) and v.data:
+        e = v.data[0]
+        if e is not None and e == e and (v.type != "complex" or not cplx_na(e)):
+            if v.type == "character":
+                if e in ("T", "TRUE", "True", "true"):
+                    return True
+                if e in ("F", "FALSE", "False", "false"):
+                    return False
+            else:
+                return bool(e)
+    return None
+
+
+def _big_mark(args, function, call):
+    mark = _arg(args, "big.mark")
+    if mark is MISSING:
+        return ""
+    mark = _string1(mark, function + "(big.mark =)", call)
+    if mark and (len(mark) != 1 or not mark.isascii() or not mark.isprintable() or mark in "0123456789.+-"):
+        raise NotSupported(function + "() with this 'big.mark'")
+    return mark
+
+
+def _group_digits(s, mark):
+    if not mark:
+        return s
+    match = re.match(r" *[+-]?([0-9]+)", s)
+    if match is None:
+        return s
+    a, b = match.span(1)
+    first = a + (b - a - 1) % 3 + 1
+    return s[:first] + "".join(mark + s[i:i + 3] for i in range(first, b, 3)) + s[b:]
+
+
+def pretty_num(sess, call, args):
+    if any(name not in ("x", "big.mark") for name, _ in args):
+        raise NotSupported("prettyNum() with additional decoration controls")
+    x = _arg(args, "x")
+    if not isinstance(x, RVector) or x.type not in ("integer", "double") or x.attrs:
+        raise NotSupported("prettyNum() of this kind of value")
+    mark = _big_mark(args, "prettyNum", call)
+    digits, scipen = sess.options["digits"], sess.options["scipen"]
+
+    def raw(i):
+        v = x.data[i]
+        layout = fmt.real_layout((v,), digits, scipen) if x.type == "double" else ("f", 0)
+        return _group_digits(fmt.format_real1(v, layout), mark)
+    return _formatted_strings(x, raw, 0, False, True)
+
+
 def format_(sess, call, args):
     for name, _ in args:
-        if name not in ("x", "nsmall", "width", "trim"):
+        if name not in ("x", "nsmall", "width", "trim", "digits", "scientific", "big.mark"):
             raise NotSupported("format(%s =)" % name if name else "format() with more arguments")
+    from .base import _digits_integer
     x = _arg(args, "x")
+    digits = sess.options["digits"]
+    explicit = _arg(args, "digits")
+    if explicit is not MISSING and explicit is not NULL:
+        digits, warning = _digits_integer(explicit)
+        if warning or digits is None or not 1 <= digits <= 22:
+            raise NotSupported("format(digits =) outside the valid range")
+    scipen = sess.options["scipen"]
+    scientific = _arg(args, "scientific")
+    if scientific is not MISSING:
+        if isinstance(scientific, RVector) and scientific.type == "logical" and scientific.data == [None]:
+            pass
+        elif isinstance(scientific, RVector) and scientific.type == "logical" and len(scientific.data) == 1:
+            scipen = -math.inf if scientific.data[0] else math.inf
+        else:
+            scipen = _int1(scientific, "format(scientific =)")
     nsmall = _arg(args, "nsmall")
     if nsmall is MISSING:
         nsmall = 0
     else:
         # (R 4.5.3 takes 0 to 20 decimals, truncated toward zero: format(1, nsmall = 2.5) is "1.00", nsmall = -0.5
         # "1", nsmall = 21 an error)
-        k = nsmall.data[0] if isinstance(nsmall, RVector) and nsmall.type in ("logical", "integer", "double") \
-            and len(nsmall.data) == 1 else MISSING
-        if k is MISSING:
-            raise NotSupported("format(nsmall =) other than one number")
-        if k is not None and k == k and (abs(k) == math.inf or not -_INT_MAX <= int(k) <= _INT_MAX):
-            # (R 4.5.3 makes it an integer first: format(1, nsmall = Inf) warns "NAs introduced by coercion to
-            # integer range" before its error)
-            sess.warn("NAs introduced by coercion to integer range", call)
-            k = None
-        if k is None or k != k or not 0 <= int(k) <= 20:
+        k, warning = _digits_integer(nsmall)
+        if warning:
+            sess.warn(warning, call)
+        if k is None or not 0 <= k <= 20:
             raise RError("invalid 'nsmall' argument", call)
-        nsmall = int(k)
+        nsmall = k
     width = _arg(args, "width")
-    width = 0 if width is MISSING else _int1(width, "format(width =)")
+    if width is MISSING:
+        width = 0
+    else:
+        width, warning = _digits_integer(width)
+        if warning or width is None:
+            raise NotSupported("format(width =) with an invalid value")
+        # R's format() limits the requested minimum field width to 999.
+        width = min(width, 999)
     trim = _arg(args, "trim")
-    trim = False if trim is MISSING else (isinstance(trim, RVector) and trim.type == "logical" and trim.data == [True])
+    trim = False if trim is MISSING else _trim_value(trim)
+    if trim is None:
+        from .parse import parse
+        # The first diagnostic line printed by R 4.5.3's format.default.
+        reported = parse("prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L, na.encode)))")[0]
+        error = RError("invalid 'trim' argument", reported)
+        error.frames = ("format", "format.default", "prettyNum")
+        raise error
     if not isinstance(x, RVector):
         raise NotSupported("format() of this kind of value")
     from .factors import is_factor, labels_of
@@ -631,12 +837,20 @@ def format_(sess, call, args):
         # (a factor formats as its labels, left-justified like strings, its names kept: R 4.5.3)
         nm = _names(x)
         x = RVector("character", labels_of(x), {"names": nm} if nm is not None else None)
-    width_e = 0
+    field_width = 0
     if x.type == "double":
-        (kind, d), width_e = fmt._layout(x.data)
-        if kind == "f":
-            d = max(d, nsmall)
+        (kind, d), field_width = fmt._layout(x.data, digits, scipen, nsmall)
         raw = lambda e: fmt.format_real1(e, (kind, d))
+    elif x.type == "complex":
+        opts = fmt.Options(digits, scipen)
+        if trim or _arg(args, "big.mark") is not MISSING:
+            raise NotSupported("format() of complex values with trim or numeric decoration")
+        # Each double component needs at most 309 integer digits and at
+        # most 324 decimal places in a fixed layout.
+        with mem.reserve(0, "character", (len(x.data) * 4, "character"),
+                         extra_bytes=len(x.data) * (2 * (309 + 346 + 3)) * 2):
+            parts = fmt.format_complex(x.data, opts, nsmall)
+            return _formatted_strings(x, parts.__getitem__, width, False, trim)
     elif x.type == "integer":
         raw = lambda e: "NA" if e is None else str(e)
     elif x.type == "logical":
@@ -645,34 +859,55 @@ def format_(sess, call, args):
         raw = lambda e: "NA" if e is None else e
     else:
         raise NotSupported("format() of %s" % x.type)
-    n = len(x.data)
+    mark = _big_mark(args, "format", call)
+    if mark and x.type not in ("double", "integer"):
+        raise NotSupported("format(big.mark =) of non-numeric values")
+    return _formatted_strings(x, lambda i: _group_digits(raw(x.data[i]), mark),
+                              max(width, field_width) if not trim else width,
+                              x.type == "character", trim)
+
+
+def _formatted_strings(x, raw, width, left, trim):
     # (the common width, measured one element at a time: every string is padded to it)
-    cols = _columns if x.type == "character" else len
-    # (a scientific layout pads to its field, a sign and a 3-digit exponent included even when no one element has
-    # both: R 4.5.3, format(c(-1, 1e-100)) is " -1e+00" " 1e-100")
-    w = max(width, width_e) if x.type == "double" and kind == "e" else width
-    for e in x.data:
-        w = max(w, cols(raw(e)))
-    left = x.type == "character"
+    cols = _columns if left else len
+    w = width
     # (trim only stops numbers and logicals being padded to their common width: an explicit width still pads them,
     # and strings still pad to theirs; R 4.5.3, format(1, width = 3, trim = TRUE) is "  1", format(c("a", "bb"),
     # trim = TRUE) "a " "bb")
-    if trim and not left:
-        w = width
+    if not trim or left:
+        for i in range(len(x.data)):
+            w = max(w, cols(raw(i)))
 
     def pieces(i):
-        r = raw(x.data[i])
+        r = raw(i)
         return _padded([r], w, left, used=cols(r))
-    held, build = _built(n, pieces)
+    held, build = _built(len(x.data), pieces)
     with held:
-        return _keep_names("character", build(), x)
+        return _formatted(build(), x)
+
+
+def _fixed_significant(x, flags, width, precision):
+    if x == 0:
+        return ["0"]
+    digits = max(1, precision)
+    e, _ = fmt._significant(x, digits)
+    decimals = max(0, digits - e - 1)
+    raw = ("%" + "".join(c for c in "+ #" if c in flags) + ".*f") % (decimals, x)
+    if "#" not in flags and decimals:
+        raw = raw.rstrip("0").rstrip(".")
+    if "0" in flags and "-" not in flags:
+        sign = raw[:1] if raw[:1] in ("+", "-", " ") else ""
+        return [sign, (max(0, width - len(raw)), "0"), raw[len(sign):]]
+    return _padded([raw], width, "-" in flags)
 
 
 def formatC(sess, call, args):
-    for name, _ in args:
-        if name not in ("x", "width", "digits", "format", "flag"):
-            raise NotSupported("formatC(%s =)" % name if name else "formatC() with more arguments")
     x = _arg(args, "x")
+    if isinstance(x, RVector) and not x.data:
+        return _formatted([], x)
+    for name, _ in args:
+        if name not in ("x", "width", "digits", "format", "flag", "big.mark"):
+            raise NotSupported("formatC(%s =)" % name if name else "formatC() with more arguments")
     if not isinstance(x, RVector):
         raise NotSupported("formatC() of this kind of value")
     from .factors import is_factor
@@ -681,26 +916,34 @@ def formatC(sess, call, args):
     if x.type not in ("integer", "double", "character"):
         raise RError("unsupported type ", call)
     width = _arg(args, "width")
-    width = None if width is MISSING or width is NULL else _int1(width, "formatC(width =)")
+    if width is MISSING or width is NULL:
+        width = None
+    else:
+        from .base import _digits_integer
+        width, warning = _digits_integer(width)
+        if warning or width is None:
+            raise NotSupported("formatC(width =) with an invalid value")
     digits = _arg(args, "digits")
     digits = None if digits is MISSING or digits is NULL else _int1(digits, "formatC(digits =)")
     form = _arg(args, "format")
     form = None if form is MISSING or form is NULL else _string1(form, "formatC(format =)", call)
     flag = _arg(args, "flag")
     flag = "" if flag is MISSING else _string1(flag, "formatC(flag =)", call)
+    mark = _big_mark(args, "formatC", call)
     if any(c not in "-0 +#" for c in flag):
         raise NotSupported("formatC(flag =) other than '-', '0', ' ', '+' and '#'")
     if form is None:
         form = {"integer": "d", "double": "g", "character": "s"}[x.type]
-    if form not in ("d", "f", "e", "E", "g", "G", "s"):
+    if form not in ("d", "f", "e", "E", "g", "G", "fg", "s"):
         raise NotSupported("formatC(format = \"%s\")" % form)
     if form == "s" and x.type != "character" or form != "s" and x.type == "character":
         raise NotSupported("formatC() of %s with format \"%s\"" % (x.type, form))
-    if form == "d" and x.type == "double":
-        raise NotSupported("formatC(format = \"d\") of doubles")
+    if form == "d" and x.type == "double" and any(
+            e is not None and math.isfinite(e) and not -_INT_MAX <= int(e) <= _INT_MAX for e in x.data):
+        raise NotSupported("formatC(format = \"d\") of values outside the integer range")
     # (a double's precision is 4 when digits isn't given, in every format: R 4.5.3, formatC(3.14159) is "3.142",
     # formatC(1/3, format = "f") "0.3333", format = "e" "3.3333e-01")
-    if form in ("f", "e", "E", "g", "G") and digits is None:
+    if form not in ("s", "d") and digits is None:
         # (an integer's too: R 4.5.3, formatC(12345L, format = "g") is "1.234e+04", format = "f" "12345.0000")
         digits = 4
     if digits is not None and digits < 0:
@@ -731,9 +974,10 @@ def formatC(sess, call, args):
     # (strings, NA, NaN and Inf are left-justified only by a flag of exactly "-" or a negative width: R 4.5.3,
     # formatC(c(1, NA), flag = "-0", width = 5) is "1    " "   NA", flag = "-" "1    " "NA   ")
     words_left = flag == "-" or width < 0
+    zeros_right = width < 0 and "0" in flag and "-" not in flag
+    if mark and (form == "s" or any(c in flag for c in "-0") or width < 0):
+        raise NotSupported("formatC(big.mark =) with character input, left justification or zero padding")
     if width < 0:
-        if "0" in flag:
-            raise NotSupported("formatC() with a negative width and flag \"0\"")
         flag, width = flag + "-", -width
     # (format "d" doesn't take digits: R 4.5.3, formatC(22L, width = 3, digits = 3, format = "d") is " 22")
     prec = digits if form not in ("s", "d") else None
@@ -758,12 +1002,21 @@ def formatC(sess, call, args):
         word = ("NA" if e is None else e) if form == "s" else nonfinite(e)
         if word is not None:
             return _padded([word], max(width, words), words_left, used=_columns(word))
+        field = 0 if zeros_right or mark else width
         if form == "d":
-            return _int_pieces(int(e), flag, width, prec, "d")
-        return _float_pieces(float(e), flag, width, prec, form)
+            result = _int_pieces(int(e), flag, field, prec, "d")
+        elif form == "fg":
+            result = _fixed_significant(float(e), flag, field, prec)
+        else:
+            result = _float_pieces(float(e), flag, field, prec, form)
+        if mark:
+            # At zero field width, the pieces are bounded numeric text.
+            raw = "".join(_piece(p) for p in result)
+            return _padded([_group_digits(raw, mark)], width, False)
+        return result + [(max(0, width - _pieces_len(result)), "0")] if zeros_right else result
     held, build = _built(len(x.data), pieces)
     with held:
-        return _keep_names("character", build(), x)
+        return _formatted(build(), x)
 
 
 # ---------------------------------------------------------------- base's character constants

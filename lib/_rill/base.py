@@ -22,7 +22,7 @@ from .access import (SETTABLE_OPTIONS, as_character, as_complex, as_double, as_i
 from .args import DOTS, Closure, Primitive
 from .assign import names_assign, subassign, subassign2
 from .strings import (LETTERS, MONTH_ABB, MONTH_NAME, endsWith, formatC, format_, letters, nchar, paste, paste0,
-                      sprintf, startsWith, substr, substring, tolower, toupper, trimws)
+                      pretty_num, sprintf, startsWith, substr, substring, tolower, toupper, trimws)
 from .seqrep import rep, rep_len, rev, seq, seq_along, seq_len
 from .summary import max_, mean, min_, prod, sum_
 from .vecops import (all_, any_, cummax, cummin, cumprod, cumsum, diff, duplicated, in_, match, order, range_, sort,
@@ -696,27 +696,48 @@ def _c_names(tag, v):
 
 def print_(sess, call, args):
     # (each value by the formal it matched: print(digits = 3, x) is legal R; astra's #999 SEC 2)
-    v, digits = NULL, None
+    v, digits, width, max_print, quote = NULL, None, None, None, True
+    method = Lang(sym("print.default"), call.args)
     for name, a in args:
         if name == "x":
             v = a
         elif name == "digits" and a is not NULL:
             # (print(digits = NULL) is the default; other values are read as.integer reads their first element,
             # under print.default, which R's print dispatches to: "invalid printing digits 0", R 4.5.3)
-            method = Lang(sym("print.default"), call.args)
             d, warning = _digits_integer(a)
-            if d is None or not 1 <= d <= 22:
-                if warning:
-                    raise NotSupported("print(digits =) with a value that warns and is invalid")
-                e = RError("invalid printing digits %d" % (-2147483648 if d is None else d), method)
-                e.frames = ("print", "print.default")
-                raise e
             if warning:
                 sess.warn(warning, method)
+            if d is None or not 1 <= d <= 22:
+                raise _print_error("invalid printing digits %d" % (-2147483648 if d is None else d), method)
             digits = d
-    print_value(sess, v, digits)
+        elif name == "width" and a is not NULL:
+            width, warning = _digits_integer(a)
+            if warning:
+                sess.warn(warning, method)
+            if width is None or not 10 <= width <= 10000:
+                raise _print_error("invalid printing width", method)
+        elif name == "max" and a is not NULL:
+            max_print, warning = _digits_integer(a)
+            if warning:
+                sess.warn(warning, method)
+            if max_print is None or max_print < 0:
+                raise _print_error("invalid 'max' argument", method)
+        elif name == "quote":
+            from .strings import _trim_value
+            quote = _trim_value(a)
+            if quote is None:
+                raise _print_error("invalid 'quote' argument", method)
+    if not quote and (not isinstance(v, RVector) or v.type == "character" or v.attrs):
+        raise NotSupported("print(quote = FALSE) of this kind of value")
+    print_value(sess, v, digits, width, max_print)
     sess.visible = False
     return v
+
+
+def _print_error(message, method):
+    error = RError(message, method)
+    error.frames = ("print", "print.default")
+    return error
 
 
 def _digits_integer(a):
@@ -767,8 +788,11 @@ def _digits_option(a, call, sess=None):
     return d
 
 
-def print_value(sess, v, digits=None):
+def print_value(sess, v, digits=None, width=None, max_print=None):
     from .eval import is_language
+    atomic = isinstance(v, RVector) and (not v.attrs or set(v.attrs) == {"names"})
+    if max_print is not None and not atomic:
+        raise NotSupported("print(max =) of this kind of value")
     if isinstance(v, Lang) and v.attrs is not None:
         from .formula import print_formula
         print_formula(sess, v)
@@ -779,7 +803,8 @@ def print_value(sess, v, digits=None):
     if is_language(v):
         sess.write_out(fmt.deparse(v) + "\n")
         return
-    opts = fmt.Options(sess.options["digits"] if digits is None else digits, sess.options["scipen"], sess.options["width"])
+    opts = fmt.Options(sess.options["digits"] if digits is None else digits, sess.options["scipen"],
+                       sess.options["width"] if width is None else width)
     if factors.is_factor(v):
         _print_factor(sess, v, opts)
         return
@@ -795,9 +820,27 @@ def print_value(sess, v, digits=None):
     if isinstance(v, RList):
         _print_list(sess, v, opts)
         return
+    limit = sess.options["max.print"] if max_print is None else max_print
+    if atomic and len(v.data) > limit + 1:
+        _print_prefix(sess, v, opts, limit)
+        return
     with _print_reservation(v):
         if fmt.print_value(v, sess.write_out, opts) is None:
             raise NotSupported("printing this value")
+
+
+def _print_prefix(sess, v, opts, limit):
+    names = fmt.names_of(v)
+    if limit:
+        slices = ((limit, v.type),) if names is None else ((limit, v.type), (limit, "character"))
+        with mem.reserve(0, v.type, *slices):
+            attrs = None if names is None else {"names": RVector("character", names.data[:limit])}
+            prefix = RVector(v.type, v.data[:limit], attrs)
+            with _print_reservation(prefix):
+                fmt.print_value(prefix, sess.write_out, opts)
+    else:
+        sess.write_out(" [1]\n" if names is None else "\n")
+    sess.write_out(" [ reached 'max' / getOption(\"max.print\") -- omitted %d entries ]\n" % (len(v.data) - limit))
 
 
 def _print_factor(sess, v, opts):
@@ -850,7 +893,7 @@ def _print_list(sess, v, opts):
             tag_chars = max(tag_chars, t)
             if isinstance(e, RList):
                 stack.append((e, t))
-            elif e is not NULL and not (isinstance(e, RVector) and (not e.attrs or set(e.attrs) == {"names"})):
+            elif e is not NULL and not _printable_list_leaf(e):
                 raise NotSupported("printing a list holding this value")
             elif e is not NULL:
                 k, b = _print_need(e)
@@ -861,6 +904,15 @@ def _print_list(sess, v, opts):
     # (a tag is built, then written with its newline: twice its characters)
     with mem.reserve(0, "character", (strings, "character"), extra_bytes=extra + 2 * (tag_chars + 1)):
         _write_list(v, write, opts)
+
+
+def _printable_list_leaf(v):
+    if not isinstance(v, RVector):
+        return False
+    if not v.attrs or set(v.attrs) == {"names"}:
+        return True
+    from .mat import dims
+    return set(v.attrs) <= {"dim", "dimnames"} and dims(v) is not None
 
 
 def _list_tag_width(nm, i):
@@ -1071,6 +1123,9 @@ def _preflight_print(call, plan):
     # rill-tests/access/#print-missing-x-first; Rill's print has no dispatch yet, so it refuses first, astra's R1)
     if "x" not in plan:
         raise NotSupported("print() without x")
+    for formal, (name, _) in zip(plan, call.args):
+        if formal is None:
+            raise NotSupported("print(%s =)" % name if name else "extra print() arguments")
 
 
 def _preflight_raw(call, plan):
@@ -1200,7 +1255,7 @@ labels_ = _lazy("formula", "labels")
 # each builtin's signature for R's matching (args.py), as R declares it: a closure's formals, or a primitive's
 # arity (the operators and c() take any arguments and aren't listed)
 FORMALS = {
-    "print": Closure("x", "digits", DOTS, required=("x",)),
+    "print": Closure("x", "digits", "quote", DOTS, "width", "max", required=("x",)),
     "cat": Closure(DOTS, "file", "sep", "fill", "labels", "append"),
     "invisible": Primitive("x", dots=False, least=0),
     "length": Primitive("x"),
@@ -1253,6 +1308,7 @@ FORMALS = {
     "startsWith": Closure("x", "prefix", required=("x", "prefix")),
     "endsWith": Closure("x", "suffix", required=("x", "suffix")),
     "sprintf": Closure("fmt", DOTS, required=("fmt",)),
+    "prettyNum": Closure("x", "big.mark", required=("x",)),
     "format": Closure("x", "trim", "digits", "nsmall", "justify", "width", "na.encode", "scientific", "big.mark",
                       "big.interval", "small.mark", "small.interval", "decimal.mark", "zero.print", "drop0trailing",
                       DOTS, required=("x",)),
@@ -1472,6 +1528,7 @@ BUILTINS["trimws"] = trimws
 BUILTINS["startsWith"] = startsWith
 BUILTINS["endsWith"] = endsWith
 BUILTINS["sprintf"] = sprintf
+BUILTINS["prettyNum"] = pretty_num
 BUILTINS["format"] = format_
 BUILTINS["formatC"] = formatC
 BUILTINS["format.pval"] = format_pval_

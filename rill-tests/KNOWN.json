@@ -56,16 +56,6 @@
    "reason": "options() with an unnamed argument, refused before any argument runs (A1.6)",
    "sha256": "3a25a8a6383fee7049d8012ae6353e3f448efaeb99de88e59a8059acf0505ceb"
   },
-  "rill-tests/access/test_1.R#options-width-refused": {
-   "class": "not-implemented",
-   "reason": "options other than digits and scipen, deferred by A1.2's scope (A1.6)",
-   "sha256": "1ddfc1b2ab87999d9b35f0a715ca9435a60b3dc457cc1e9996b86c1590aaa294"
-  },
-  "rill-tests/access/test_1.R#options-width-refused-first": {
-   "class": "not-implemented",
-   "reason": "options other than digits and scipen, refused before any argument runs (A1.6)",
-   "sha256": "1ddfc1b2ab87999d9b35f0a715ca9435a60b3dc457cc1e9996b86c1590aaa294"
-  },
   "rill-tests/access/test_1.R#print-missing-x-first": {
    "class": "not-implemented",
    "reason": "print() without x needs print's S3 dispatch (print.default evaluates digits = first), refused before any argument runs (A1.3)",

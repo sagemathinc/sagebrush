@@ -526,6 +526,10 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:prettyNum": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:matrix": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"

@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { appendFileSync, cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -1056,7 +1057,7 @@ print(json.dumps(r))
     "raw(c <- 1)": ["refused", "", "raw vectors"],
     'as.raw(cat("E"))': ["refused", "", "raw vectors"],
     "as.raw(d <- 1)": ["refused", "", "raw vectors"],
-    'options(width = cat("E"))': ["refused", "", "options(width =)"],
+    'options(width = cat("E"))': ["error", "E", "option 'width' cannot be deleted"],
     'options(cat("E"))': ["refused", "", "options() with an unnamed argument"],
     "options(e <- 1)": ["refused", "", "options() with an unnamed argument"],
     "print(digits = 3, 1.23456)": ["value", "[1] 1.23\n", [1.23456]],
@@ -1188,7 +1189,7 @@ cases = {
   'sprintf("%1024s", "a")': 136 + 4 * (1024 + 1024),
   'sprintf("%.1200f", 1)': 136 + 4 * (1202 + 1202),
   "format(y)": 3 * 136 + 4 * (9 + 3),
-  "format(y, width = 1000)": 3 * 136 + 4 * (3000 + 1000),
+  "format(y, width = 1000)": 3 * 136 + 4 * (2997 + 999),
   'formatC(z, format = "f", digits = 1)': 2 * 136 + 4 * (6 + 3),
   'formatC(z, width = 1000)': 2 * 136 + 4 * (2000 + 1000),
   # (substring and trimws build slices of their strings: the characters, and the longest again while it is joined)
@@ -1244,7 +1245,7 @@ def counted(p):
 strings._piece = counted
 mem._allowance = lambda: (0 - mem.open_bytes(), None)
 out = {}
-for src in ('sprintf("%1048576s", "a")', 'sprintf("%.100000f", 1)', 'sprintf("%-1048576d", 1L)',
+for src in ('sprintf("%8192s", "a")', 'sprintf("%.8190f", 1)', 'sprintf("%-8192d", 1L)',
             'format(y, width = 1048576)', 'format(y, nsmall = 20, width = 1048576)', 'formatC(y, width = 1048576)', 'substr(w, 2, 5)'):
     built[0] = 0
     try:
@@ -1347,4 +1348,13 @@ print(json.dumps(out))
     assert.ok(used <= reserved, `${what}: allocated ${used} bytes, reserved ${reserved}`);
     assert.equal(left, 0, `${what}: nothing left reserved`);
   }
+});
+
+test("print uses the default max.print limit", () => {
+  const result = rill("print(rep(1, 100001))", ROOT);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stderr, "");
+  // R 4.5.3's stdout, including the omission notice.
+  assert.equal(createHash("sha256").update(result.stdout).digest("hex"),
+    "ac6cfe208818fad5255d19c21cb0136d66a38a4346f8c3b2566bf6bde9add662");
 });
