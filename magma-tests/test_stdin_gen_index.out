@@ -1,0 +1,13 @@
+(1, 2)
+(1, 2)
+(1, 2)
+Id(G)
+(1, 4, 3, 2)
+
+>> m := "a"; G.m;
+              ^
+Runtime error in '.': Bad argument types
+Argument types given: GrpPerm, MonStgElt
+
+x
+x + 1

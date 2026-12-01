@@ -2803,3 +2803,13 @@ test("a call is located by the binding in scope at it: an optional parameter is,
   // a variable assigned a named function's name later is a variable again
   assert.match(magmaToPython("function g(n) return n; end function;\ng := ChangeRing;\ng(1, 2);\n"), /_m\._call(_bare)?\(\(3, 2\), g, 1, 2\)/);
 });
+
+test("S.[i, j]: a word in the generators is parsed and refused in words (Magma Handbook worked examples)", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: 'G := Sym(3);\nw := G.[2, 1];\nprint "AFTER";\n', encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout.replace(/\s+/g, " "), /a word in the generators, S\.\[i, j, \.\.\.\], is not supported yet/, r.stdout);
+  assert.doesNotMatch(r.stdout, /bad syntax/);
+  assert.match(r.stdout, /AFTER\n$/);
+});
