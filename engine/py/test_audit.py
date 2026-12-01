@@ -853,3 +853,17 @@ for _bad in [dict(dpi=float("inf")), dict(dpi=float("nan")), dict(dpi=0), dict(d
 _G.save(os.path.join(_d, "ok.png"), dpi=50)
 assert open(os.path.join(_d, "ok.png"), "rb").read(8) == b"\x89PNG\r\n\x1a\n"
 print("png limits: ok")
+
+
+# p-adic comparisons with an Integer on the left: Sage answers by the
+# operand order at unequal precisions, and CPython's Integer is a class of
+# its own, so it asks the p-adic with the integer first (a plain int stays
+# reflected, the p-adic-left form)
+from sagebrush.sage import Zp as _Zp, ZZ as _ZZ
+
+_a = _Zp(5, 6)(2, absprec=2)
+_n = _ZZ(26)
+assert (_n < _a, _n <= _a, _n > _a, _n >= _a) == (False, False, True, True)
+assert (_a > _n, _a >= _n, _a < _n, _a <= _n) == (True, True, False, False)
+assert (26 < _a, 26 > _a, _ZZ(27) < _a, _ZZ(2) == _a) == (True, False, False, True)
+print("p-adic integer-left order: ok")
