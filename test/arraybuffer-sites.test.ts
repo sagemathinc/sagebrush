@@ -474,6 +474,19 @@ test("section 1: a kind changed, a store gone or made clean and a newly allocati
   assert.deepEqual(G.compareRecords(base, { ...base, records: { ...edited, ["src/runtime/a.ts :: f :: new Uint8Array ( 8 ) #0"]: "store" } })["arraybuffer:store-gone"], []);
 });
 
+// two lexical declarations sharing "file :: name" (nested helpers): an edit that makes the non-allocating one
+// allocate is signed off, never masked by its allocating twin (a real census, as the review's probe built it)
+test("section 1: an edited declaration whose name a twin shares still signs off a new allocation", () => {
+  const T = G.readTable(ROOT);
+  const recordOf = (src: string) => {
+    const c = fixture({ "src/runtime/probe.ts": src });
+    return G.recordOf(c, G.derivedEntries(c, G.derive(c, T)));
+  };
+  const two = (l: string) => `export function left(): any {\n  function helper(): any { return ${l}; }\n  return helper();\n}\nexport function right(): any {\n  function helper(): any { return new Uint8Array(4); }\n  return helper();\n}\n`;
+  const base = recordOf(two("1")), head = recordOf(two("new Uint8Array(8)"));
+  assert.ok(G.compareRecords(base, head)["arraybuffer:allocates"].some((x: string) => x.startsWith("src/runtime/probe.ts :: helper")), JSON.stringify(G.compareRecords(base, head)));
+});
+
 // the record of this tree: every record by its kind, and the derived entries the gate computes
 test("record(): this tree's records and derived entries, as the gate computes them", () => {
   const r = G.record(ROOT);

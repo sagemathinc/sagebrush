@@ -77,6 +77,10 @@ const E = (transport, status, family) => ({ transport, status, family });
   // (the mutant the review named: a fingerprint not in the base read as new would sign off every edited allocating declaration)
   const edited = compareRecords({ records: {}, derived: { f5: D("a.ts :: e", "allocates", "u") } }, { records: {}, derived: { f6: D("a.ts :: e", "allocates", "u") } });
   assert.deepEqual(edited["arraybuffer:allocates"], []);
+  // (two declarations sharing a name, one allocating and one not: the edited non-allocating one that now allocates,
+  // under a new fingerprint, is signed off, never masked by its twin)
+  const twins = { records: {}, derived: { t1: D("a.ts :: helper", "no-new-store"), t2: D("a.ts :: helper", "allocates", "v") } };
+  assert.deepEqual(compareRecords(twins, { records: {}, derived: { t3: D("a.ts :: helper", "allocates", "w"), t2: D("a.ts :: helper", "allocates", "v") } })["arraybuffer:allocates"], ["a.ts :: helper, via w"]);
   // (a record gone while its declaration's body is unchanged: made clean by a type elsewhere; deleted code is not)
   const cleanBase = { records: { [K("f", "g ( )")]: "opaque", [K("q", "h ( )")]: "opaque" }, declOf: { [K("f", "g ( )")]: "F", [K("q", "h ( )")]: "Q" }, fps: ["F", "Q"], derived: {} };
   const cleaned = compareRecords(cleanBase, { records: {}, declOf: {}, fps: ["F"], derived: {} });
@@ -84,7 +88,7 @@ const E = (transport, status, family) => ({ transport, status, family });
   assert.ok(cleaned.mechanical.includes(`record gone: ${K("q", "h ( )")}`), "a record of a changed or deleted declaration is reported");
   // (a store record deleted outright, nothing new in its declaration, still needs one)
   assert.deepEqual(compareRecords({ records: { [K("s", "new V ( )")]: "store" }, derived: {} }, { records: {}, derived: {} })["arraybuffer:store-gone"], [`store: ${K("s", "new V ( )")}`]);
-  n += 10;
+  n += 11;
 }
 
 // ---- the acceptance: exactly one form, bound to the head, from an allowed account

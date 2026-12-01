@@ -288,8 +288,11 @@ export function compareRecords(base, head) {
       out.mechanical.push(`record gone: ${k}`);
     }
   }
+  // (by name, conservatively: two declarations can share "file :: name", nested helpers in two functions; a name any
+  // of whose base declarations didn't allocate reads as not allocating before, so an edit that makes one of them
+  // allocate is signed off, at the price of a rare extra sign-off for an edited twin that allocated already)
   const byDecl = new Map();
-  for (const e of Object.values(base.derived)) byDecl.set(e.decl, (byDecl.get(e.decl) ?? false) || e.class === "allocates");
+  for (const e of Object.values(base.derived)) byDecl.set(e.decl, (byDecl.get(e.decl) ?? true) && e.class === "allocates");
   for (const [fp, e] of Object.entries(head.derived)) {
     const was = base.derived[fp];
     const before = was ? was.class === "allocates" : byDecl.get(e.decl);
