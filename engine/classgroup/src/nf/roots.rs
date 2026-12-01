@@ -134,8 +134,9 @@ fn aberth_fixed(f: &[BigInt], z: &mut [Cx], p: usize, iters: usize) {
         let mut moved = BigInt::zero();
         for k in 0..n {
             // (an iteration is n^2 products: at degree 1000 that is seconds
-            // between the checks above, so check at every root too)
-            sagebrush_interrupt::check();
+            // between the checks above, so ask the host at every root, whose
+            // n products at precision p dwarf one poll)
+            sagebrush_interrupt::check_coarse();
             let (v, d) = horner(f, &z[k], p);
             if v.0.is_zero() && v.1.is_zero() {
                 continue;
@@ -172,7 +173,7 @@ fn radii(f: &[BigInt], z: &[Cx], p: usize) -> Option<Vec<BigInt>> {
     let one = BigInt::one() << p;
     let mut out = vec![];
     for i in 0..n {
-        sagebrush_interrupt::check();
+        sagebrush_interrupt::check_coarse();
         let (v, _) = horner(f, &z[i], p);
         // Horner's rounding error: at most 3 ulps per step, times |z|^j
         let zabs = z[i].0.abs() + z[i].1.abs() + &one;
@@ -211,7 +212,7 @@ fn certify(f: &[BigInt], z: &[Cx], p: usize) -> Option<Vec<Root>> {
     let r = radii(f, z, p)?;
     let n = z.len();
     for i in 0..n {
-        sagebrush_interrupt::check();
+        sagebrush_interrupt::check_coarse();
         for j in i + 1..n {
             if !apart(&z[i], &r[i], &z[j], &r[j]) {
                 return None;
