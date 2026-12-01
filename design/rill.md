@@ -635,10 +635,10 @@ William tried Rill on Nov 30 2026 and his first five commands mostly failed: `su
 | 79 | `anova` | parses | models and tests (A4) |
 | 80 | `chisq` | parses | models and tests (A4) |
 | 81 | `cut` | exact |  |
-| 82 | `round-trip-numbers` | parses | printing and `ls` (A1) |
-| 83 | `integer-overflow-big` | parses | integer overflow warning (A1) |
+| 82 | `round-trip-numbers` | exact |  |
+| 83 | `integer-overflow-big` | exact |  |
 | 84 | `special-values` | exact |  |
-| 85 | `ls-rm` | parses | printing and `ls` (A1) |
+| 85 | `ls-rm` | exact |  |
 | 86 | `nchar-rev-string` | parses | printing and `ls` (A1) |
 | 87 | `which-max` | exact |  |
 | 88 | `percent-in` | exact |  |

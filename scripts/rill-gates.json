@@ -853,6 +853,34 @@
   "builtin:read.csv": {
    "decision": "internal",
    "why": "parses only its text = string; a file, connection or URL is refused before any argument runs (design §9)"
+  },
+  "builtin:isTRUE": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:isFALSE": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:all.equal": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:ls": {
+   "decision": "internal",
+   "why": "lists only the names in Rill's own global environment (design §9: never host names)"
+  },
+  "builtin:exists": {
+   "decision": "internal",
+   "why": "looks a name up only in Rill's own global environment, R's base names and datasets (design §9: host names are FALSE)"
+  },
+  "builtin:rm": {
+   "decision": "internal",
+   "why": "removes bindings from Rill's own global environment only: no host effect"
+  },
+  "value:.Machine": {
+   "decision": "internal",
+   "why": "a constant R value"
   }
  }
 }
