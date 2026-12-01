@@ -131,11 +131,6 @@
    "reason": "summary() of a data frame (A3: str and summary)",
    "sha256": "05108f6bf646f8f9a41615a138c5289e4e07e20891942f1e0c1682aefc19c389"
   },
-  "rill-tests/df/test_1.R#df-6": {
-   "class": "not-implemented",
-   "reason": "replacement assignment df$z <- (A3: replacement forms)",
-   "sha256": "922e9b3866229f1df779ee2bcb707c556d2a92541616f386d76f2934823db24e"
-  },
   "rill-tests/df/test_4.R#df-columns-infinite": {
    "class": "not-implemented",
    "reason": "R's undefined columns selected names the S3 method `[.data.frame`, with its Calls: line (A1.3: S3 dispatch); the message itself is R's",
@@ -284,7 +279,7 @@
   "rill-tests/list/test_1.R#list-4": {
    "class": "not-implemented",
    "reason": "str() and list replacement ($<-), later A3 PRs",
-   "sha256": "6cdff1ae6025988583d1b31613cbcc7405f5bc2c491873d2f1edb5edd7c6e2ef"
+   "sha256": "c517aaaf641cfb967513e5993aaf3db1bf0ee0518323aea89432fea9383155fa"
   },
   "rill-tests/mat/test_2.R#mat2-12": {
    "class": "not-implemented",

@@ -537,6 +537,10 @@ cases = {
   "unique(x, incomparables = y)": 50 * 32 * 3 + 50 * 8,
   "duplicated(x, incomparables = y)": 50 * 8 + 50 * 32 * 2,
   "match(x, y, incomparables = j)": 50 * 32 * 6,
+  # (df$name <- value: the new column list and names, one slot and string more than d's; a value recycled to the
+  # rows, its copy.  Last, as they change d)
+  "d$x <- x": 3 * 8 + 3 * 136,
+  "d$x <- 1L": 50 * 32 + 3 * 8 + 3 * 136,
 }
 TAG = "t" * 1001
 cases["c(%s = x)" % TAG] = 50 * 32 * 2 + 50 * 136 * 2 + 4 * (50 * 1001 + 91)
