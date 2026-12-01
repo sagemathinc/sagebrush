@@ -32,3 +32,13 @@ row = zlib.decompress(idat)[1:9]
 print(list(row[:3]), list(row[4:7]))`]);
   assert.equal(out, "[12, 7, 134] [239, 248, 33]\n");
 });
+
+test("an alpha per point over mapped colors: each marker at its own opacity, a transparent entry black, as matplotlib's", () => {
+  // (matplotlib 3.11.2: black at 0.2 and red at 0.8)
+  const out = run(["-c", `import re
+import matplotlib.pyplot as plt
+from matplotlib.colors import ListedColormap
+fig, ax = plt.subplots(); ax.scatter([0, 1], [0, 1], c=[0., 1.], cmap=ListedColormap(["none", "red"]), alpha=[.2, .8])
+print(re.findall(r'<circle [^>]*fill="([^"]+)"', fig._svg()))`]);
+  assert.equal(out, "['rgba(0, 0, 0, 0.2)', 'rgba(255, 0, 0, 0.8)']\n");
+});

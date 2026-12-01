@@ -255,7 +255,10 @@ def _scatter_c(c, n):
     errors otherwise)"""
     import numpy as np
     if getattr(c, "dtype", None) is not None and c.dtype.kind in "US":
-        # (an array of strings is colors, "0.5" a gray level, never numbers to map, as matplotlib's)
+        # (an array of strings is colors, "0.5" a gray level, never numbers to map, as matplotlib's; a 0-d one is
+        # one value, matplotlib's count error for more points)
+        if c.ndim == 0 and n != 1:
+            raise ValueError("'c' argument has 1 elements, which is inconsistent with 'x' and 'y' with size %d." % n)
         c = c.tolist()
     strings = isinstance(c, str) or (isinstance(c, (list, tuple)) and c and isinstance(c[0], str))
     valid, csize = True, None
@@ -326,7 +329,15 @@ def _mapped_css(t, cmap, alpha=None):
     import numpy as np
     if not len(t):
         return []
-    rgba = np.asarray(cmap(np.asarray(t), alpha=alpha), dtype=float).reshape(-1, 4)
+    if alpha is not None and np.ndim(alpha):
+        # (an alpha per value: each color's alpha replaced, the bad color (a value the norm masked) left transparent)
+        rgba = np.array(cmap(np.asarray(t)), dtype=float).reshape(-1, 4)
+        rgba[:, 3] = np.clip(np.asarray(alpha, dtype=float).ravel(), 0, 1)
+        tt = np.asarray(t).ravel()
+        if tt.dtype.kind == "f":
+            rgba[np.isnan(tt)] = 0.0
+    else:
+        rgba = np.asarray(cmap(np.asarray(t), alpha=alpha), dtype=float).reshape(-1, 4)
     out = []
     for r, g, b, a in rgba.tolist():
         if a == 0 and r == 0 and g == 0 and b == 0:
@@ -660,14 +671,22 @@ class Axes:
                     nrm.autoscale_None(vals)
                 # (the norm called even with no value left, as matplotlib draws: its refusal of vmin > vmax)
                 t = nrm(vals)
+                # (an alpha per point: each color's own, kept in the colors, as matplotlib's alpha array)
+                per_point = alpha is not None and not isinstance(alpha, (int, float))
+                if per_point:
+                    alpha = np.asarray(alpha, dtype=float).ravel()
+                    alpha = alpha[np.array(keep, dtype=bool)] if alpha.size == len(keep) else alpha
                 colors = _mapped_css(t if vals.size else vals, _cmap_object(cmap or _default_cmap()), alpha)
+                if per_point:
+                    alpha = None
                 clim = (nrm.vmin, nrm.vmax)
             else:
                 colors = ["none" if isinstance(v, str) and v.lower() == "none" else to_color(_to_rgba(v) if isinstance(v, str) else v)
                           for v in carr]
                 if not colors:
-                    # (no colors at all (c=[]): no point painted, face or edge, as matplotlib's empty facecolors)
-                    colors = [None] * len(xs)
+                    # (no colors at all (c=[]): no point painted, as matplotlib's empty facecolors; an edge color given
+                    # still outlines each, unfilled)
+                    colors = [None if edgecolors in (None, "face", "none") else "none"] * len(xs)
         # (a cycle color only when it is the points' color: not with colors
         # given or mapped, as matplotlib's)
         if colors is not None and color is None:

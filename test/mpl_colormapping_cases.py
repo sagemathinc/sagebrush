@@ -195,3 +195,6 @@ def vis():
     fig, ax = plt.subplots(); im = ax.imshow(np.zeros((0, 1)), extent=(0, 1, 0, 1)); im.set_visible(True)
     b = io.StringIO(); fig.savefig(b, format="svg"); plt.close(fig); return b.getvalue().count("<image")
 r("empty image made visible", vis)
+# no colors with an edge color (unfilled outlines); a 0-d string array for two points
+r("empty c with edge", lambda: marks(x=[0, 1], y=[0, 1], c=[], edgecolors="lime"))
+r("0-d string c", lambda: marks(x=[0, 1], y=[0, 1], c=np.array("0.25")))
