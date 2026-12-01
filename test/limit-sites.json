@@ -4456,6 +4456,16 @@
   "owner": "symbolic calculus (@sagebrush-matlab)",
   "reason": "try_limit is the name of the limit function: this line asks for a one-sided limit and refuses nothing"
  },
+ "engine/sym/src/diff.rs :: derivative_count :: None => crate::err::overflow_error(\"Python int too large to convert to C long\"), #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "Sage's own refusal of a derivative count past a C int or C long (diff(x, x, 2^63) is OverflowError in Sage 10.10), or the error kind table and tests naming it; not a Sagebrush limit"
+ },
+ "engine/sym/src/diff.rs :: derivative_count :: Some(c) if c > i32::MAX as i64 => crate::err::overflow_error(\"value too large to convert to int\"), #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "Sage's own refusal of a derivative count past a C int or C long (diff(x, x, 2^63) is OverflowError in Sage 10.10), or the error kind table and tests naming it; not a Sagebrush limit"
+ },
  "engine/sym/src/num.rs ::  :: pub const MAX_INT_BITS: u64 = 1 << 21; #0": {
   "class": "2+3",
   "owner": "symbolic engine",
@@ -4505,6 +4515,21 @@
   "class": "none",
   "owner": "symbolic engine",
   "reason": "a test calling the limit function (a mathematical limit): refuses nothing"
+ },
+ "engine/sym/tests/audit_a07b.rs :: f1_derivative_counts_as_sage :: (\"diff(x, x, 9223372036854775808)\", SymError::Overflow(\"Python int too large to convert to C long\".into())), #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "Sage's own refusal of a derivative count past a C int or C long (diff(x, x, 2^63) is OverflowError in Sage 10.10), or the error kind table and tests naming it; not a Sagebrush limit"
+ },
+ "engine/sym/tests/audit_a07b.rs :: f1_derivative_counts_as_sage :: (\"diff(x^2, x, 18446744073709551616)\", SymError::Overflow(\"Python int too large to convert to C long\".into())), #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "Sage's own refusal of a derivative count past a C int or C long (diff(x, x, 2^63) is OverflowError in Sage 10.10), or the error kind table and tests naming it; not a Sagebrush limit"
+ },
+ "engine/sym/tests/audit_a07b.rs :: f1_derivative_counts_as_sage :: (\"diff(x^3, x, 9223372036854775807)\", SymError::Overflow(\"value too large to convert to int\".into())), #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "Sage's own refusal of a derivative count past a C int or C long (diff(x, x, 2^63) is OverflowError in Sage 10.10), or the error kind table and tests naming it; not a Sagebrush limit"
  },
  "engine/sym/tests/runaway_stop.rs :: n_of_erf_answers :: \"n\\u{1f}F3:sgn1{M2{F3:erf1{F3:arg1{ce}}}{F4:@max2{n1/2;}{F4:@max2{f0;}{n0/1;}}}}\", #0": {
   "class": "none",
@@ -7507,10 +7532,25 @@
   "owner": "curves over QQ (@sagebrush-sage2)",
   "reason": "base_extend of a curve over RR to a ring other than RR: not available yet (Sage has them)"
  },
+ "lib/_sage_expr.py ::  :: \"NotImplementedError\": NotImplementedError, \"TypeError\": TypeError, #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "Sage's own refusal of a derivative count past a C int or C long (diff(x, x, 2^63) is OverflowError in Sage 10.10), or the error kind table and tests naming it; not a Sagebrush limit"
+ },
  "lib/_sage_expr.py ::  :: _SUM_SHIFT_LIMIT = 2000 # work limit of the shifted closed forms #0": {
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "the closed-form strategy's cutoff (symbolic_sum's direct-sum bound, 2000 prefix terms of shifts in all): past it the exact unevaluated sum is returned; not an error, a truncation or a limit on what can be represented (ruling LIMIT-1, #781)"
+ },
+ "lib/_sage_expr.py :: Expression.diff :: raise OverflowError(\"Python int too large to convert to C long\") #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "Sage's own refusal of a derivative count past a C int or C long (diff(x, x, 2^63) is OverflowError in Sage 10.10), or the error kind table and tests naming it; not a Sagebrush limit"
+ },
+ "lib/_sage_expr.py :: Expression.diff :: raise OverflowError(\"value too large to convert to int\") #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "Sage's own refusal of a derivative count past a C int or C long (diff(x, x, 2^63) is OverflowError in Sage 10.10), or the error kind table and tests naming it; not a Sagebrush limit"
  },
  "lib/_sage_expr.py :: Expression.n :: except (NotImplementedError, TypeError, ValueError, ArithmeticError): #0": {
   "class": "none",
@@ -7566,6 +7606,10 @@
   "class": "coverage",
   "owner": "Sage kernel (@sagebrush-sage2)",
   "reason": "laplace/inverse_laplace: no rule for this input; the public function returns it unevaluated, as Sage does (an unsupported case, not a cap)"
+ },
+ "lib/_sage_expr.py :: _negative_field_log :: raise NotImplementedError(\"symbolic logarithms of negative RealField elements at this precision are not available\") #0": {
+  "class": "coverage",
+  "owner": "sage"
  },
  "lib/_sage_expr.py :: _sum_signed_rational :: if sum(n for _, _, n, _ in shifts) > _SUM_SHIFT_LIMIT: # past the work limit: unevaluated #0": {
   "class": "coverage",
@@ -8188,6 +8232,10 @@
   "class": "2",
   "owner": "HMF Python API",
   "row": "inv-27"
+ },
+ "lib/_sage_matrix.py :: ComplexNumber._from_mp :: raise NotImplementedError(\"complex results beyond the range of doubles are not available in CC\") #0": {
+  "class": "coverage",
+  "owner": "sage"
  },
  "lib/_sage_matrix.py :: Matrix :: NotImplementedError: non-integral exponents not supported #0": {
   "class": "none",
@@ -15357,12 +15405,12 @@
  },
  "src/runtime/re.ts :: split :: const n = ssize(maxsplit); #0": {
   "class": "none",
-  "owner": "python runtime",
+  "owner": "python (@sagebrush-python)",
   "reason": "refuses nothing beyond CPython: the census matches 'max' in maxsplit, re.split's argument, taken by __index__ as CPython's Py_ssize_t converter takes it"
  },
  "src/runtime/re.ts :: ssize :: if (v > 9223372036854775807n || v < -9223372036854775808n) raise(T.OverflowError, \"Python int too large to convert to C ssize_t\"); #0": {
   "class": "none",
-  "owner": "python runtime",
+  "owner": "python (@sagebrush-python)",
   "reason": "CPython's own contract, not a Sagebrush cap: re's count, maxsplit, pos and endpos are Py_ssize_t arguments, and an int outside that range is CPython's OverflowError 'Python int too large to convert to C ssize_t'"
  },
  "src/runtime/retired-debt.ts ::  :: const MAX_SAFE = 2 ** 53 - 1; #0": {
@@ -15400,6 +15448,21 @@
   "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
   "reason": "the decision-tree kernel's footprint bound B = min(4 GiB, ARRAY_LIMITS.bytes, the engine's E), retired debt included (fails closed on an inexact sum): MemoryError through memoryGuard before anything is made (design note sklearn-trees r3 section 6)"
  },
+ "src/runtime/str-unicode.ts ::  :: import { allocStr, MAX_STR } from \"./argconv\"; #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "not a cap: a fast-path test that the host's casing, at most three units per unit, fits MAX_STR; past it the exact length goes to allocStr, the shared MemoryError guard"
+ },
+ "src/runtime/str-unicode.ts :: hostChanges :: if (t.length * MAX_GROWTH <= MAX_STR) return (mode === \"upper\" ? /\\p{CWU}/u : /\\p{CWL}/u).test(t); #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "not a cap: a fast-path test that the host's casing, at most three units per unit, fits MAX_STR; past it the exact length goes to allocStr, the shared MemoryError guard"
+ },
+ "src/runtime/str-unicode.ts :: precededByCased :: const MAX_GROWTH = 3; #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "not a cap: a fast-path test that the host's casing, at most three units per unit, fits MAX_STR; past it the exact length goes to allocStr, the shared MemoryError guard"
+ },
  "src/runtime/types.ts :: flush :: if (size > MAX_STR) raise(T.MemoryError); #0": {
   "class": "2",
   "owner": "pyjs containers/runtime memory",
@@ -15412,7 +15475,7 @@
  },
  "src/runtime/types.ts :: intDoubleOverflow :: raise(T.OverflowError, \"int too large to convert to float\"); #0": {
   "class": "none",
-  "owner": "python runtime",
+  "owner": "python (@sagebrush-python)",
   "reason": "CPython's own semantics, not a Sagebrush cap: from_number of an int past the largest double (int's own conversion) raises this same OverflowError as CPython 3.14's PyLong_AsDouble; no size, memory or work bound (Codex audit P01)"
  },
  "src/runtime/types.ts :: intOfScan :: const m = intDigits.max; #0": {
