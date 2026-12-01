@@ -2036,8 +2036,12 @@ def _global_name(obj):
     format X prints rec<B | ...>)."""
     main = _sys.modules.get("__main__")
     for k, v in (vars(main).items() if main is not None else ()):
-        if v is obj and not k.startswith("_"):
-            return k[:-1] if k.endswith("_") and k[:-1] in _PYKW else k
+        # (a Magma name may begin with _, as _local; the translator's own names are _m..., unless a user's escaped
+        # one (_mx is _mx_), and Python's __...; _ alone discards, _<x> := ...)
+        if v is obj and k != "_" and not k.startswith("__") and not (k.startswith("_m") and not k.endswith("_")):
+            if k.endswith("_") and (k[:-1] in _PYKW or k.startswith("_m")):
+                return k[:-1]
+            return k
     return None
 
 
