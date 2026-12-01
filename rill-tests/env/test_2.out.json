@@ -227,6 +227,24 @@
    "status": 1,
    "stderr": "Error in eval(substitute(expr), data, enclos = parent.frame()) : \n  no loop for break/next, jumping to top level\nCalls: with -> with.default -> eval -> eval\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "with-expr-matching",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 1\n[1] 1\n[1] 1\n[1] 1\n[1] 1\n[1] 1\n[1] 1\n[1] 3\n"
+  },
+  {
+   "id": "with-expr-matched-twice",
+   "status": 1,
+   "stderr": "Error in with(list(x = 1), expr = x, expr = 2) : \n  formal argument \"expr\" matched by multiple actual arguments\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "with-expr-partial-matched-twice",
+   "status": 1,
+   "stderr": "Error in with(list(x = 1), ex = x, e = 2) : \n  formal argument \"expr\" matched by multiple actual arguments\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/env/test_2.R",

@@ -9,7 +9,9 @@ What R does, observed with the corpus oracle (R 4.5.3) as a black box:
 - Its value is expr's, visible or not as expr leaves it (with(df, z <- 5) prints nothing).  An assignment in
   expr, a replacement too, binds in that environment and is gone afterwards: data and the global environment
   are unchanged.  <<- assigns in the enclosing environments, the global one at top level.
-- Further arguments after expr are ignored, unevaluated.
+- expr is matched as R matches a formal: an exact expr = first, then a unique partial name (ex =), then the
+  first unnamed argument; two arguments for it are 'formal argument "expr" matched by multiple actual arguments'.
+  Further arguments are ignored, unevaluated.
 - Errors and warnings inside expr are R's eval()'s: the frames of their "Calls:" line begin with "with ->
   with.default -> eval -> eval", then the R closure whose argument was being evaluated (a generic such as mean
   or median, by its own name), then the error's own (seq -> seq.default).  A lookup that fails, and a warning
@@ -108,13 +110,29 @@ def _scope(data):
     raise NotSupported("with() of this kind of value")
 
 
+def _match_expr(call, rest):
+    """with()'s expr among the arguments after data, matched as R matches a formal: an exact name first, then a
+    unique partial one, then the first unnamed argument; a formal matched twice is R's error in the call.  The
+    others are `...`, ignored and never evaluated."""
+    for hits in ([e for n, e in rest if n == "expr"],
+                 [e for n, e in rest if n and n != "expr" and "expr".startswith(n)]):
+        if len(hits) > 1:
+            raise RError('formal argument "expr" matched by multiple actual arguments', call)
+        if hits:
+            return hits[0]
+    unnamed = [e for n, e in rest if n is None]
+    return unnamed[0] if unnamed else None
+
+
 def with_(sess, call, args):
-    data, expr = None, None
+    data = None
+    rest = []
     for name, v in args:
         if name == "data":
             data = v
-        elif isinstance(v, LazyArg) and expr is None and name in (None, "expr"):
-            expr = v.expr
+        elif isinstance(v, LazyArg):
+            rest.append((name, v.expr))
+    expr = _match_expr(call, rest)
     if data is None:
         raise NotSupported("with() without data")
     # (its environment: a name and a binding per element of data, the vectors themselves shared, never copied;

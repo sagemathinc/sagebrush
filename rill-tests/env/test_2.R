@@ -127,3 +127,17 @@ with(list(a = 1), {for (i in 1:2) a <- a + i; a})
 exists("i")
 #-- with-break-without-loop
 for (i in 1:3) with(list(a = i), if (a == 2) break)
+#-- with-expr-matching
+with(list(x = 1), 999, expr = x)
+with(list(x = 1), ex = x)
+with(list(x = 1), x, 999)
+with(list(x = 1), 999, ex = x)
+with(list(x = 1), e = x)
+with(list(x = 1), expr = x, 999)
+with(expr = x, list(x = 1))
+with(list(x = 1), expr = x, ex = 2)
+with(list(x = 1), e = x, expr = 3)
+#-- with-expr-matched-twice
+with(list(x = 1), expr = x, expr = 2)
+#-- with-expr-partial-matched-twice
+with(list(x = 1), ex = x, e = 2)
