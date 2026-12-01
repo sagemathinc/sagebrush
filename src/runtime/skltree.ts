@@ -11,7 +11,7 @@
 //
 // Memory (§6, LIMITS' L1-L3): one bound for the module's whole footprint,
 //   B = min(4 GiB, ARRAY_LIMITS.bytes, E), E the engine's per-instance allowance (engine.ts moduleAllowance:
-//   the pushed total / 4, or 256 MiB of its nominal total when the host pushes none),
+//   the share of the pushed total, or of its nominal 1 GiB total when the host pushes none),
 // and one invariant, checked before anything is allocated:
 //   committed wasm bytes (memory.size, M0 included) + retired debt + held JS bytes + the call's growth <= B,
 // the growth charged page-rounded (with a page of the allocator's own rounding per buffer), and the heap's

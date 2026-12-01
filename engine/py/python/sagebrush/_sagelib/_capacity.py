@@ -29,8 +29,9 @@ plan-d-memory-message-r3 §1d, amended by plan-d0-capacity-r2 §0:
   bounding one WebAssembly memory's address space, which retired engine
   instances don't occupy, and the shared rows, on which they count.
 - poly_share(): the one route that does follow free memory: the default
-  budget of a polynomial factorization, floor(effective_guard_bytes / 2),
-  or a quarter of what is free when that is more (a small session),
+  memory of a polynomial factorization, effective_guard_bytes (what is
+  free less the reserve), or half of what is free when that is more (a
+  small session),
   from a snapshot at most 250 ms old (a burst of small factorizations reads
   the sources once per 250 ms, not once each).
 
@@ -48,6 +49,8 @@ except ImportError:  # (CPython)
 
 _NOMINAL = 1 << 30                 # (a host that cannot say: as before D0)
 _RESERVE_BASE = 256 << 20
+# (the reserve's tenth of what is free is capped at 1 GiB: reserve_bytes)
+_RESERVE_TENTH_CAP = 1 << 30
 _NO_CEILING = 1 << 62              # (a cgroup v1 "limit" this large is none)
 _SNAPSHOT_S = 0.1          # (the CPython total's snapshot)
 _POLY_SNAPSHOT_S = 0.25    # (poly's share: daybreak2's 250 ms, D0)
@@ -939,8 +942,10 @@ def _domains(basis):
 
 
 def reserve_bytes(n):
-    """256 MiB + ceil(n / 10): never smaller than stated; 256 MiB for None."""
-    return _RESERVE_BASE if n is None else _RESERVE_BASE + -(-n // 10)
+    """256 MiB + min(ceil(n / 10), 1 GiB): never smaller than stated; 256
+    MiB for None.  The tenth is capped so the reserve doesn't grow with a big
+    machine (William, Dec 1 2026: 64 GiB free leaves about 62.7 GiB)."""
+    return _RESERVE_BASE if n is None else _RESERVE_BASE + min(-(-n // 10), _RESERVE_TENTH_CAP)
 
 
 def effective_guard_bytes(record):
@@ -983,14 +988,69 @@ def poly_share():
     return share
 
 
+def _parse_limit(v):
+    """A memory limit as given: None or "" (none), "all", or a positive
+    whole number of bytes (an int, or its decimal text); else ValueError."""
+    if v is None or v == "":
+        return None
+    if isinstance(v, str):
+        t = v.strip().lower()
+        if t == "all":
+            return "all"
+        if not t.isdigit():
+            raise ValueError("a memory limit is a number of bytes or 'all', not %r" % (v,))
+        v = int(t)
+    if isinstance(v, bool) or not isinstance(v, int) or v <= 0 or v >= 1 << 64:
+        raise ValueError("a memory limit is a positive number of bytes or 'all', not %r" % (v,))
+    return v
+
+
+def _limit_from_environment():
+    # (SAGEBRUSH_MEMORY_LIMIT=bytes or all; an invalid value is ignored, as
+    # an unreadable source is: the share then applies)
+    try:
+        import os as _os
+        return _parse_limit(_os.environ.get("SAGEBRUSH_MEMORY_LIMIT"))
+    except (ValueError, ImportError):
+        return None
+
+
+# (the person's own memory limit: None, "all" or bytes; memory_limit)
+_limit = _limit_from_environment()
+
+
+def set_memory_limit(v):
+    """Set this session's memory limit, the person's own: a number of
+    bytes, "all" (all the memory there is, less nothing), or None (the
+    default: what is free less a reserve, share_of).  No platform ceiling
+    applies (William, Dec 1 2026).  SAGEBRUSH_MEMORY_LIMIT sets it at
+    start.  The engine's ledger reads it at its next call."""
+    global _limit
+    _limit = _parse_limit(v)
+
+
+def memory_limit():
+    """The person's memory limit: None, "all" or bytes (set_memory_limit)."""
+    return _limit
+
+
+def limit_code():
+    """memory_limit for the engine: 0 none, -1 all, else the bytes."""
+    return 0 if _limit is None else -1 if _limit == "all" else _limit
+
+
 def share_of(n):
-    """The poly share for n bytes observed free (None: None):
-    max(floor(max(0, n - reserve_bytes(n)) / 2), floor(n / 4)), between
-    floor(n / 4) and floor(n / 2).  The reserve sizes large sessions; a
-    small one keeps a quarter of what is free (with the reserve alone,
-    under about 284 MiB free every factorization, x^2 - 1 too, would be
-    refused: the amendment to D0 r2 §3 and D r3 §1d, daybreak2 and astra).
-    0 stays 0 (refused), as None stays None (the default)."""
+    """The poly share for n bytes observed free (None: None): most of it,
+    max(n - reserve_bytes(n), floor(n / 2)), between floor(n / 2) and n.
+    William, Dec 1 2026: "math software != web servers": a guard only turns
+    an allocation abort into a MemoryError and never refuses work the machine
+    can do, so a computation may use what is free less the reserve (the page,
+    the JS heap and the OS); a small session keeps half (with the reserve
+    alone, under about 284 MiB free every factorization would be refused).
+    0 stays 0 (refused), as None stays None (the default).  The person's
+    own limit (set_memory_limit) replaces it: "all" is n, bytes are those."""
     if n is None:
         return None
-    return max(max(0, n - reserve_bytes(n)) // 2, n // 4)
+    if _limit is not None:
+        return n if _limit == "all" else _limit
+    return max(n - reserve_bytes(n), n // 2)

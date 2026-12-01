@@ -1130,9 +1130,39 @@
   "class": "none",
   "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)"
  },
+ "engine/ledger/src/lib.rs :: name :: static LIMIT: AtomicU64 = AtomicU64::new(0); #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)",
+  "reason": "the person's own memory limit (SAGEBRUSH_MEMORY_LIMIT, sagebrush.set_memory_limit): set by the person, never a platform ceiling (William, Dec 1 2026); none of ours"
+ },
  "engine/ledger/src/lib.rs :: set_fake_committed :: FAKE_COMMITTED.store(bytes.unwrap_or(u64::MAX), Relaxed); #0": {
   "class": "none",
   "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)"
+ },
+ "engine/ledger/src/lib.rs :: set_memory_limit :: LIMIT.store(code, Relaxed); #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)",
+  "reason": "the person's own memory limit (SAGEBRUSH_MEMORY_LIMIT, sagebrush.set_memory_limit): set by the person, never a platform ceiling (William, Dec 1 2026); none of ours"
+ },
+ "engine/ledger/src/lib.rs :: set_memory_limit :: pub fn set_memory_limit(code: u64) { #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)",
+  "reason": "the person's own memory limit (SAGEBRUSH_MEMORY_LIMIT, sagebrush.set_memory_limit): set by the person, never a platform ceiling (William, Dec 1 2026); none of ours"
+ },
+ "engine/ledger/src/lib.rs :: share_for :: match LIMIT.load(Relaxed) { #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)",
+  "reason": "the person's own memory limit (SAGEBRUSH_MEMORY_LIMIT, sagebrush.set_memory_limit): set by the person, never a platform ceiling (William, Dec 1 2026); none of ours"
+ },
+ "engine/ledger/src/lib.rs :: share_for :: u64::MAX => figure, #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)",
+  "reason": "the person's own memory limit (SAGEBRUSH_MEMORY_LIMIT, sagebrush.set_memory_limit): set by the person, never a platform ceiling (William, Dec 1 2026); none of ours"
+ },
+ "engine/ledger/src/tests.rs :: fresh :: set_memory_limit(0); #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)",
+  "reason": "the person's own memory limit (SAGEBRUSH_MEMORY_LIMIT, sagebrush.set_memory_limit): set by the person, never a platform ceiling (William, Dec 1 2026); none of ours"
  },
  "engine/ledger/src/tests.rs :: growth_refusals_name_the_binding_row_with_its_own_figures :: match reserve_growth(\"block\", u64::MAX) { #0": {
   "class": "none",
@@ -1141,6 +1171,31 @@
  "engine/ledger/src/tests.rs :: no_usable_row_is_never_permission_the_nominal_total_is_checked :: match reserve_growth(\"block\", u64::MAX) { #0": {
   "class": "none",
   "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)"
+ },
+ "engine/ledger/src/tests.rs :: the_persons_own_limit_sets_the_allowance :: assert!(matches!(reserve(\"past the limit\", 2 * GIB), Err(EngineError::Memory(r)) if r.allowance == GIB)); #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)",
+  "reason": "the person's own memory limit (SAGEBRUSH_MEMORY_LIMIT, sagebrush.set_memory_limit): set by the person, never a platform ceiling (William, Dec 1 2026); none of ours"
+ },
+ "engine/ledger/src/tests.rs :: the_persons_own_limit_sets_the_allowance :: fn the_persons_own_limit_sets_the_allowance() { #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)",
+  "reason": "the person's own memory limit (SAGEBRUSH_MEMORY_LIMIT, sagebrush.set_memory_limit): set by the person, never a platform ceiling (William, Dec 1 2026); none of ours"
+ },
+ "engine/ledger/src/tests.rs :: the_persons_own_limit_sets_the_allowance :: set_memory_limit(0); #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)",
+  "reason": "the person's own memory limit (SAGEBRUSH_MEMORY_LIMIT, sagebrush.set_memory_limit): set by the person, never a platform ceiling (William, Dec 1 2026); none of ours"
+ },
+ "engine/ledger/src/tests.rs :: the_persons_own_limit_sets_the_allowance :: set_memory_limit(GIB); #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)",
+  "reason": "the person's own memory limit (SAGEBRUSH_MEMORY_LIMIT, sagebrush.set_memory_limit): set by the person, never a platform ceiling (William, Dec 1 2026); none of ours"
+ },
+ "engine/ledger/src/tests.rs :: the_persons_own_limit_sets_the_allowance :: set_memory_limit(u64::MAX); #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)",
+  "reason": "the person's own memory limit (SAGEBRUSH_MEMORY_LIMIT, sagebrush.set_memory_limit): set by the person, never a platform ceiling (William, Dec 1 2026); none of ours"
  },
  "engine/lfun/src/an.rs ::  :: pub const MAX_TERMS: usize = 50_000_000; #0": {
   "class": "coverage",
@@ -4199,10 +4254,25 @@
   "owner": "engine",
   "reason": "Stop test rows (A14): a default factoring budget and an unbounded poll chunk as the control for the exact poll count; tests only, no refusal"
  },
+ "engine/py/src/lib.rs :: _native :: m.add_function(wrap_pyfunction!(set_memory_limit, m)?)?; #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)",
+  "reason": "the person's own memory limit (SAGEBRUSH_MEMORY_LIMIT, sagebrush.set_memory_limit): set by the person, never a platform ceiling (William, Dec 1 2026); none of ours"
+ },
  "engine/py/src/lib.rs :: raster_render :: const RASTER_MAX_FILE_BYTES: usize = 256 << 20; #0": {
   "class": "1+2",
   "owner": "raster/image I/O",
   "row": "inv-31"
+ },
+ "engine/py/src/lib.rs :: set_memory_limit :: fn set_memory_limit(code: u64) { #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)",
+  "reason": "the person's own memory limit (SAGEBRUSH_MEMORY_LIMIT, sagebrush.set_memory_limit): set by the person, never a platform ceiling (William, Dec 1 2026); none of ours"
+ },
+ "engine/py/src/lib.rs :: set_memory_limit :: sagebrush_ledger::set_memory_limit(code); #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)",
+  "reason": "the person's own memory limit (SAGEBRUSH_MEMORY_LIMIT, sagebrush.set_memory_limit): set by the person, never a platform ceiling (William, Dec 1 2026); none of ours"
  },
  "engine/raster/src/dash.rs :: compare :: fn compare(path: &Path, array: &[f32], offset: f32, width: f32, cap: LineCap, t: Transform, size: u32) -> (usize, u8) { #0": {
   "class": "none",
@@ -4780,6 +4850,21 @@
   "owner": "the primes engine (li, prime_pi, zeta zeros)",
   "reason": "one primes call's size: a window of at most 2^24 numbers, so one message's work and reply stay bounded; a caller with more makes several calls"
  },
+ "engine/web/src/lib.rs :: sb_set_memory_limit :: pub extern \"C\" fn sb_set_memory_limit(v: f64) { #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)",
+  "reason": "the person's own memory limit (SAGEBRUSH_MEMORY_LIMIT, sagebrush.set_memory_limit): set by the person, never a platform ceiling (William, Dec 1 2026); none of ours"
+ },
+ "engine/web/src/lib.rs :: sb_set_memory_limit :: sagebrush_ledger::set_memory_limit(code); #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)",
+  "reason": "the person's own memory limit (SAGEBRUSH_MEMORY_LIMIT, sagebrush.set_memory_limit): set by the person, never a platform ceiling (William, Dec 1 2026); none of ours"
+ },
+ "engine/web/src/lib.rs :: sb_set_memory_limit :: u64::MAX #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)",
+  "reason": "the person's own memory limit (SAGEBRUSH_MEMORY_LIMIT, sagebrush.set_memory_limit): set by the person, never a platform ceiling (William, Dec 1 2026); none of ours"
+ },
  "engine/web/src/lib.rs :: with_rounds :: Some(n) => sagebrush_classgroup::limits::with_round_limit(usize::try_from(n).unwrap_or(usize::MAX), f), #0": {
   "class": "3",
   "owner": "class group/number fields"
@@ -4948,11 +5033,12 @@
   "owner": "python (@sagebrush-python)",
   "reason": "C delta plan-c-rlimit-pyjs r1: reads the soft RLIMIT_AS/RLIMIT_DATA from /proc/self/limits under pyjs on Linux; refuses nothing (a figure for capacity(), as resource.getrlimit is)"
  },
- "lib/_capacity.py ::  :: _resource_mod = 0 # (0: not tried yet; None: there is none) #0": {
-  "class": "2",
-  "owner": "python (@sagebrush-python)"
+ "lib/_capacity.py ::  :: _limit = _limit_from_environment() #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)",
+  "reason": "the person's own memory limit (SAGEBRUSH_MEMORY_LIMIT, sagebrush.set_memory_limit): set by the person, never a platform ceiling (William, Dec 1 2026); none of ours"
  },
- "lib/_capacity.py ::  :: budget of a polynomial factorization, floor(effective_guard_bytes / 2), #0": {
+ "lib/_capacity.py ::  :: _resource_mod = 0 # (0: not tried yet; None: there is none) #0": {
   "class": "2",
   "owner": "python (@sagebrush-python)"
  },
@@ -5069,6 +5155,16 @@
   "class": "2",
   "owner": "python (@sagebrush-python)"
  },
+ "lib/_capacity.py :: _limit_from_environment :: def _limit_from_environment(): #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)",
+  "reason": "the person's own memory limit (SAGEBRUSH_MEMORY_LIMIT, sagebrush.set_memory_limit): set by the person, never a platform ceiling (William, Dec 1 2026); none of ours"
+ },
+ "lib/_capacity.py :: _limit_from_environment :: return _parse_limit(_os.environ.get(\"SAGEBRUSH_MEMORY_LIMIT\")) #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)",
+  "reason": "the person's own memory limit (SAGEBRUSH_MEMORY_LIMIT, sagebrush.set_memory_limit): set by the person, never a platform ceiling (William, Dec 1 2026); none of ours"
+ },
  "lib/_capacity.py :: _machine_total :: for r in (\"RLIMIT_AS\", \"RLIMIT_DATA\"): #0": {
   "class": "2",
   "owner": "python (@sagebrush-python)"
@@ -5128,6 +5224,26 @@
  "lib/_capacity.py :: _machine_total :: v = _rlimit(r) #1": {
   "class": "none",
   "owner": "python"
+ },
+ "lib/_capacity.py :: _parse_limit :: \"\"\"A memory limit as given: None or \"\" (none), \"all\", or a positive #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)",
+  "reason": "the person's own memory limit (SAGEBRUSH_MEMORY_LIMIT, sagebrush.set_memory_limit): set by the person, never a platform ceiling (William, Dec 1 2026); none of ours"
+ },
+ "lib/_capacity.py :: _parse_limit :: def _parse_limit(v): #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)",
+  "reason": "the person's own memory limit (SAGEBRUSH_MEMORY_LIMIT, sagebrush.set_memory_limit): set by the person, never a platform ceiling (William, Dec 1 2026); none of ours"
+ },
+ "lib/_capacity.py :: _parse_limit :: raise ValueError(\"a memory limit is a number of bytes or 'all', not %r\" % (v,)) #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)",
+  "reason": "the person's own memory limit (SAGEBRUSH_MEMORY_LIMIT, sagebrush.set_memory_limit): set by the person, never a platform ceiling (William, Dec 1 2026); none of ours"
+ },
+ "lib/_capacity.py :: _parse_limit :: raise ValueError(\"a memory limit is a positive number of bytes or 'all', not %r\" % (v,)) #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)",
+  "reason": "the person's own memory limit (SAGEBRUSH_MEMORY_LIMIT, sagebrush.set_memory_limit): set by the person, never a platform ceiling (William, Dec 1 2026); none of ours"
  },
  "lib/_capacity.py :: _proc_rlimit :: \"\"\"The soft limit `name` (RLIMIT_AS, RLIMIT_DATA) from /proc/self/limits, #0": {
   "class": "none",
@@ -5389,9 +5505,79 @@
   "class": "2",
   "owner": "python (@sagebrush-python)"
  },
+ "lib/_capacity.py :: limit_code :: \"\"\"memory_limit for the engine: 0 none, -1 all, else the bytes.\"\"\" #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)",
+  "reason": "the person's own memory limit (SAGEBRUSH_MEMORY_LIMIT, sagebrush.set_memory_limit): set by the person, never a platform ceiling (William, Dec 1 2026); none of ours"
+ },
+ "lib/_capacity.py :: limit_code :: def limit_code(): #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)",
+  "reason": "the person's own memory limit (SAGEBRUSH_MEMORY_LIMIT, sagebrush.set_memory_limit): set by the person, never a platform ceiling (William, Dec 1 2026); none of ours"
+ },
+ "lib/_capacity.py :: limit_code :: return 0 if _limit is None else -1 if _limit == \"all\" else _limit #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)",
+  "reason": "the person's own memory limit (SAGEBRUSH_MEMORY_LIMIT, sagebrush.set_memory_limit): set by the person, never a platform ceiling (William, Dec 1 2026); none of ours"
+ },
+ "lib/_capacity.py :: memory_limit :: \"\"\"The person's memory limit: None, \"all\" or bytes (set_memory_limit).\"\"\" #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)",
+  "reason": "the person's own memory limit (SAGEBRUSH_MEMORY_LIMIT, sagebrush.set_memory_limit): set by the person, never a platform ceiling (William, Dec 1 2026); none of ours"
+ },
+ "lib/_capacity.py :: memory_limit :: def memory_limit(): #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)",
+  "reason": "the person's own memory limit (SAGEBRUSH_MEMORY_LIMIT, sagebrush.set_memory_limit): set by the person, never a platform ceiling (William, Dec 1 2026); none of ours"
+ },
+ "lib/_capacity.py :: memory_limit :: return _limit #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)",
+  "reason": "the person's own memory limit (SAGEBRUSH_MEMORY_LIMIT, sagebrush.set_memory_limit): set by the person, never a platform ceiling (William, Dec 1 2026); none of ours"
+ },
  "lib/_capacity.py :: poly_share :: cap, not an aggregate one: concurrent native top-level factorizations #0": {
   "class": "2",
   "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: set_memory_limit :: \"\"\"Set this session's memory limit, the person's own: a number of #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)",
+  "reason": "the person's own memory limit (SAGEBRUSH_MEMORY_LIMIT, sagebrush.set_memory_limit): set by the person, never a platform ceiling (William, Dec 1 2026); none of ours"
+ },
+ "lib/_capacity.py :: set_memory_limit :: _limit = _parse_limit(v) #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)",
+  "reason": "the person's own memory limit (SAGEBRUSH_MEMORY_LIMIT, sagebrush.set_memory_limit): set by the person, never a platform ceiling (William, Dec 1 2026); none of ours"
+ },
+ "lib/_capacity.py :: set_memory_limit :: applies (William, Dec 1 2026). SAGEBRUSH_MEMORY_LIMIT sets it at #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)",
+  "reason": "the person's own memory limit (SAGEBRUSH_MEMORY_LIMIT, sagebrush.set_memory_limit): set by the person, never a platform ceiling (William, Dec 1 2026); none of ours"
+ },
+ "lib/_capacity.py :: set_memory_limit :: def set_memory_limit(v): #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)",
+  "reason": "the person's own memory limit (SAGEBRUSH_MEMORY_LIMIT, sagebrush.set_memory_limit): set by the person, never a platform ceiling (William, Dec 1 2026); none of ours"
+ },
+ "lib/_capacity.py :: set_memory_limit :: global _limit #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)",
+  "reason": "the person's own memory limit (SAGEBRUSH_MEMORY_LIMIT, sagebrush.set_memory_limit): set by the person, never a platform ceiling (William, Dec 1 2026); none of ours"
+ },
+ "lib/_capacity.py :: share_of :: if _limit is not None: #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)",
+  "reason": "the person's own memory limit (SAGEBRUSH_MEMORY_LIMIT, sagebrush.set_memory_limit): set by the person, never a platform ceiling (William, Dec 1 2026); none of ours"
+ },
+ "lib/_capacity.py :: share_of :: own limit (set_memory_limit) replaces it: \"all\" is n, bytes are those.\"\"\" #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)",
+  "reason": "the person's own memory limit (SAGEBRUSH_MEMORY_LIMIT, sagebrush.set_memory_limit): set by the person, never a platform ceiling (William, Dec 1 2026); none of ours"
+ },
+ "lib/_capacity.py :: share_of :: return n if _limit == \"all\" else _limit #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)",
+  "reason": "the person's own memory limit (SAGEBRUSH_MEMORY_LIMIT, sagebrush.set_memory_limit): set by the person, never a platform ceiling (William, Dec 1 2026); none of ours"
  },
  "lib/_csv.py ::  :: _DIALECT_KWS = (\"dialect\", \"delimiter\", \"doublequote\", \"escapechar\", \"lineterminator\", #0": {
   "class": "none",
@@ -13895,9 +14081,19 @@
   "class": "none",
   "owner": "python (@sagebrush-python)"
  },
+ "src/runtime/engine.ts ::  :: sb_set_memory_limit?(v: number): void; #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)",
+  "reason": "the person's own memory limit (SAGEBRUSH_MEMORY_LIMIT, sagebrush.set_memory_limit): set by the person, never a platform ceiling (William, Dec 1 2026); none of ours"
+ },
  "src/runtime/engine.ts :: addPending :: if (retiredSum + p.bytes > MAX_SAFE) overflow = fault = true; #0": {
   "class": "2",
   "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)"
+ },
+ "src/runtime/engine.ts :: allowanceOf :: const code = memoryLimitCode(); #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)",
+  "reason": "the person's own memory limit (SAGEBRUSH_MEMORY_LIMIT, sagebrush.set_memory_limit): set by the person, never a platform ceiling (William, Dec 1 2026); none of ours"
  },
  "src/runtime/engine.ts :: createInstance :: const SHARE_MAX_AGE_MS = 250, WASM_CEILING = 2 ** 32; #0": {
   "class": "2",
@@ -13915,6 +14111,16 @@
   "class": "none",
   "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)"
  },
+ "src/runtime/engine.ts :: memoryLimitCode :: const v = Obj.unbox(Obj.callObj(Obj.getattr(Obj.hooks.importModule(\"_capacity\"), \"limit_code\"), [])); #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)",
+  "reason": "the person's own memory limit (SAGEBRUSH_MEMORY_LIMIT, sagebrush.set_memory_limit): set by the person, never a platform ceiling (William, Dec 1 2026); none of ours"
+ },
+ "src/runtime/engine.ts :: memoryLimitCode :: function memoryLimitCode(): number { #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)",
+  "reason": "the person's own memory limit (SAGEBRUSH_MEMORY_LIMIT, sagebrush.set_memory_limit): set by the person, never a platform ceiling (William, Dec 1 2026); none of ours"
+ },
  "src/runtime/engine.ts :: memoryShare :: const ageMs = Number.isFinite(age) ? Math.min(SHARE_MAX_AGE_MS, Math.max(0, age * 1000)) : SHARE_MAX_AGE_MS; #0": {
   "class": "2",
   "owner": "python (@sagebrush-python)"
@@ -13930,6 +14136,11 @@
  "src/runtime/engine.ts :: pushShare :: if (e === shareTo && now - shareAt < SHARE_MAX_AGE_MS) return; #0": {
   "class": "2",
   "owner": "python (@sagebrush-python)"
+ },
+ "src/runtime/engine.ts :: pushTotals :: if (typeof e.sb_set_memory_limit === \"function\") e.sb_set_memory_limit(memoryLimitCode()); #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)",
+  "reason": "the person's own memory limit (SAGEBRUSH_MEMORY_LIMIT, sagebrush.set_memory_limit): set by the person, never a platform ceiling (William, Dec 1 2026); none of ours"
  },
  "src/runtime/engine.ts :: refuse :: const limit = allowanceOf(shared ?? [-1, -1]); #0": {
   "class": "2",

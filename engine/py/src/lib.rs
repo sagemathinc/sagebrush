@@ -844,6 +844,14 @@ fn test_gate(open: bool) {
     TEST_GATE.store(open, std::sync::atomic::Ordering::SeqCst);
 }
 
+/// The person's own memory limit for the engine's ledger (lib/_capacity.py
+/// limit_code via sagebrush.set_memory_limit): 0 none, 2^64 - 1 all of the
+/// total, otherwise bytes.
+#[pyfunction]
+fn set_memory_limit(code: u64) {
+    sagebrush_ledger::set_memory_limit(code);
+}
+
 #[pymodule]
 fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     let _ = MAIN.set(std::thread::current().id());
@@ -882,6 +890,7 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     mp::register(m)?;
     m.add_function(wrap_pyfunction!(set_memory_share_source, m)?)?;
     m.add_function(wrap_pyfunction!(set_memory_total_source, m)?)?;
+    m.add_function(wrap_pyfunction!(set_memory_limit, m)?)?;
     m.add_function(wrap_pyfunction!(ledger_snapshot, m)?)?;
     for f in [
         wrap_pyfunction!(progress_begin, m)?,

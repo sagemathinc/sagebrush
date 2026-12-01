@@ -137,6 +137,24 @@ pub extern "C" fn sb_set_memory_total(bytes: f64, status: u32, uncertified: u32)
     sagebrush_ledger::set_total(sagebrush_ledger::total_from_wasm(bytes, status, uncertified));
 }
 
+/// The person's own memory limit (lib/_capacity.py limit_code), pushed with
+/// the totals: 0 none, a negative number all of the total, otherwise whole
+/// bytes up to 2^53; anything else is none.
+#[no_mangle]
+// SAFETY: an export of the engine's wasm ABI (no_mangle; the sb_ prefix keeps
+// the symbol unique); no unsafe operation.
+#[allow(unsafe_code)]
+pub extern "C" fn sb_set_memory_limit(v: f64) {
+    let code = if v < 0.0 {
+        u64::MAX
+    } else if v.is_finite() && v.fract() == 0.0 && v <= 9007199254740992.0 {
+        v as u64
+    } else {
+        0
+    };
+    sagebrush_ledger::set_memory_limit(code);
+}
+
 /// The instance-local total (no-cliffs C r16b section 3.2: a row bounding
 /// this instance's own memory, the wasm32 ceiling), checked without R_ret:
 /// bytes as for sb_set_memory_total, status 0 observed, 1 zero, 2 nominal,

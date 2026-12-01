@@ -17,7 +17,17 @@ from . import modsym, ap, mf, poly, nf, linalg
 from _graphics import figures
 
 __all__ = ["modsym", "ap", "mf", "poly", "nf", "linalg", "capabilities", "limit", "stop_points", "progress_snapshot",
-           "figures"]
+           "figures", "set_memory_limit"]
+
+
+def set_memory_limit(limit):
+    """Set how much memory this session's computations may use: a number of
+    bytes, "all" (everything there is), or None (the default: what is free
+    less a small reserve).  Yours to set, with no ceiling of ours.  One
+    WebAssembly engine instance still holds at most 4 GiB; larger jobs need
+    the native engine (pip install sagebrush)."""
+    import _capacity
+    _capacity.set_memory_limit(limit)
 
 
 # ---- the agent API (estimates plan r3 §1.1): what this build provides,

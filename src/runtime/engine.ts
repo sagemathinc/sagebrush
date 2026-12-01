@@ -33,6 +33,8 @@ interface Engine {
   sb_set_memory_total?(bytes: number, status: number, uncertified: number): void;
   // (optional: engines built before C r16b lack it; status 3 is none)
   sb_set_instance_total?(bytes: number, status: number): number;
+  // (optional: engines built before the person's memory limit lack it)
+  sb_set_memory_limit?(v: number): void;
   sb_live_estimate?(): number;
   sb_outstanding_bytes?(): number;
   // (optional: engines built before C-2b lack them)
@@ -124,11 +126,21 @@ function engine(): Engine {
 // R_ret is pushed to the live instance (sb_set_retired_bytes) on creation and
 // on every change; the next instance is created only through
 // createInstance's admission: phi (M0 + R_ret + O_host) <= E, with E the
-// pushed total / 4 and phi = 21/8, the ledger's own figures.
+// share of the pushed total (max(total - reserve, total / 2), the reserve
+// 256 MiB + total / 10) and phi = 21/8, the ledger's own figures.
 // ---------------------------------------------------------------------------
 
 const PAGE = 65536, MAX_SAFE = 2 ** 53 - 1;
-const PHI_NUM = 21n, PHI_DEN = 8n, SHARE_DEN = 4n, NOMINAL_TOTAL = 2 ** 30;
+const PHI_NUM = 21n, PHI_DEN = 8n, NOMINAL_TOTAL = 2 ** 30;
+
+/** The ledger's share of a total (engine/ledger's share): most of it, less D0's reserve of 256 MiB + min(ceil(total / 10), 1 GiB),
+ * and never less than half (William, Dec 1 2026: "math software != web servers"). */
+export function shareOf(total: bigint): bigint {
+  const tenth = (total + 9n) / 10n;
+  const reserve = 256n * 1048576n + (tenth < 1073741824n ? tenth : 1073741824n);
+  const most = total > reserve ? total - reserve : 0n;
+  return most > total / 2n ? most : total / 2n;
+}
 
 /** What is pending in R_ret: a retired instance (until both of its
  * finalizers fire) or a failed creation's debt (until the process ends). */
@@ -304,10 +316,24 @@ function admissionTotals(): Totals {
   return testTotals ?? memoryTotals();
 }
 
-/** E for a total as pushed: total / 4 (the nominal total when none). */
+/** The person's own memory limit, lib/_capacity.py limit_code: 0 none, -1 all of the total, else bytes (0 when it
+ * can't be read: the share applies). */
+function memoryLimitCode(): number {
+  try {
+    const v = Obj.unbox(Obj.callObj(Obj.getattr(Obj.hooks.importModule("_capacity"), "limit_code"), []));
+    const n = typeof v === "bigint" ? (v <= 9007199254740991n && v >= -1n ? Number(v) : 0) : v;
+    return typeof n === "number" && Number.isInteger(n) && n >= -1 ? n : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** E for a total as pushed: the person's limit when one is set, else its share, shareOf (the nominal total when
+ * none); the engine's ledger reads the same limit (sb_set_memory_limit). */
 function allowanceOf([bytes, status]: [number, number]): bigint {
   const b = status >= 0 && status <= 2 && bytes >= 0 ? BigInt(bytes) : BigInt(NOMINAL_TOTAL);
-  return b / SHARE_DEN;
+  const code = memoryLimitCode();
+  return code < 0 ? b : code > 0 ? BigInt(code) : shareOf(b);
 }
 
 /** E for another of the runtime's own WebAssembly modules to admit its memory against (the decision-tree kernel,
@@ -452,6 +478,7 @@ function sharedOf(t: Totals): [number, number] | null {
 /** Push both totals; an engine without sb_set_instance_total (before C
  * r16b) gets the one total of before. */
 function pushTotals(e: Engine, t: Totals) {
+  if (typeof e.sb_set_memory_limit === "function") e.sb_set_memory_limit(memoryLimitCode());
   if (typeof e.sb_set_instance_total === "function") {
     e.sb_set_instance_total(t.instance ? t.instance[0] : 0, t.instance ? t.instance[1] : 3);
     // (absent: no shared row, only beside an instance row; uncertified
