@@ -594,9 +594,22 @@ export function constructPlainKw(cls: PyType, pos: any[], names: string[], value
   return o;
 }
 
-export const objectInit = pyfn(function __init__(self: any, ...args: any[]) {
+function checkObjectInit(self: any, excess: boolean): null {
+  if (self === undefined) raise(T.TypeError, "descriptor '__init__' of 'object' object needs an argument");
+  if (excess) {
+    const cls = typeOf(self);
+    const init = dunderOf(lookupType(cls, "__init__"));
+    const nw = tpNew(cls);
+    if (init !== objectInit || nw === undefined || nw === objectNew) noArgs(cls, T.object);
+  }
   return null;
+}
+
+export const objectInit = pyfn(function __init__(self: any, ...args: any[]) {
+  return checkObjectInit(self, args.length !== 0);
 }, "__init__");
+objectInit.$kw = (pos: any[], names: string[]) => checkObjectInit(pos[0], pos.length > 1 || names.length !== 0);
+objectInit.$kwPos = true;
 export const objectNew = pyfn(function __new__(cls: PyType, ...args: any[]) {
   if (cls === undefined) raise(T.TypeError, "object.__new__(): not enough arguments");
   if (!isType(cls)) raise(T.TypeError, `object.__new__(X): X is not a type object (${typeName(cls)})`);
@@ -678,7 +691,7 @@ export function putAttr(o: any, name: string, v: any): void {
 // module, never runtime-internal objects.
 // (a class whose __slots__ give its instances none: $noDict, types.ts)
 export function hasInstanceDict(o: any): boolean {
-  return o !== null && typeof o === "object" && o.$cls !== undefined && o.$cls.$ctor !== null && o.$cls.$noDict !== true;
+  return o !== null && typeof o === "object" && o.$cls !== undefined && o.$cls !== T.object && o.$cls.$ctor !== null && o.$cls.$noDict !== true;
 }
 
 // d, found on t for the instance o.  (None is JS null, which a

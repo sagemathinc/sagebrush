@@ -1706,9 +1706,10 @@ function intFromText(x: IntText, base: number): number | bigint {
 
 export function intCall(x: any = 0, base: any = undefined): any {
   if (base !== undefined) {
-    if (typeof x !== "string" && !(x instanceof PyBytes)) raise(T.TypeError, "int() can't convert non-string with explicit base");
-    const b = Number(base);
+    const b = Number(O.index(base));
     if (b !== 0 && (b < 2 || b > 36)) raise(T.ValueError, "int() base must be >= 2 and <= 36, or 0");
+    if (x instanceof StrLayout) x = x.$v;
+    if (typeof x !== "string" && !(x instanceof PyBytes)) raise(T.TypeError, "int() can't convert non-string with explicit base");
     return intFromText(typeof x === "string" ? x : x.a.subarray(0, x.n), b);
   }
   if (typeof x === "number") {
@@ -1861,6 +1862,14 @@ export function floatCall(x: any = 0): any {
   if (lookupType(typeOf(x), "__float__") !== undefined) return floatHook(x);
   const v = floatCallSafe(x) ?? O.fv(x);
   if (v !== undefined) return O.mkfloat(v);
+  if (x instanceof StrLayout) return floatCall(x.$v);
+  const bytes = O.bufferViewOf(x);
+  if (bytes !== undefined) {
+    const text = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length).toString("latin1");
+    const literal = /[^\x00-\x7f]/.test(text) ? undefined : parseFloatLiteral(text);
+    if (literal === undefined) raise(T.ValueError, `could not convert string to float: ${repr(x)}`);
+    return O.mkfloat(literal);
+  }
   raise(T.TypeError, `float() argument must be a string or a real number, not '${typeName(x)}'`);
 }
 const float = builtinType("float", [object], floatCall);
@@ -2978,11 +2987,22 @@ method(dict, "clear", (d: PyDict) => {
   dictClear(d);
   return null;
 });
-dict.$dict.set("fromkeys", new PyClassMethod(pyfn((_c: any, keys: any, v: any = null) => {
-  const d = new PyDict();
-  O.forEach(keys, (k) => dictSet(d, k, v));
+function dictFromKeys(pos: any[]): PyDict {
+  const n = pos.length - 1;
+  if (n < 1) raise(T.TypeError, `fromkeys expected at least 1 argument, got ${n}`);
+  if (n > 2) raise(T.TypeError, `fromkeys expected at most 2 arguments, got ${n}`);
+  const [cls, keys, v = null] = pos;
+  const d = callObj(cls, []);
+  if (cls === dict) O.forEach(keys, (k) => dictSet(d, k, v));
+  else O.forEach(keys, (k) => O.setitem(d, k, v));
   return d;
-}, "fromkeys")));
+}
+const fromKeys = positionalArray(pyfn((...pos: any[]) => dictFromKeys(pos), "fromkeys"), dictFromKeys);
+fromKeys.$kw = (pos: any[], names: string[]) => {
+  if (names.length) raise(T.TypeError, "dict.fromkeys() takes no keyword arguments");
+  return dictFromKeys(pos);
+};
+dict.$dict.set("fromkeys", new PyClassMethod(fromKeys));
 method(dict, "__len__", (d: PyDict) => d.$m.size);
 method(dict, "__getitem__", (d: PyDict, k: any) => O.dictGetitem(d, k));
 method(dict, "__setitem__", (d: PyDict, k: any, v: any) => (dictSet(d, k, v), null));
@@ -3048,7 +3068,7 @@ const setMethods = (cls: PyType, mutable: boolean) => {
       if ((i & 1023) === 0) O.pollInterrupt(); // (Stop reaches a long argument list)
       if (op === "or") O.forEach(a[i], (v) => O.setAdd(r, v));
       else if (op === "sub") O.forEach(a[i], (v) => void dictDelete(r.$d, v));
-      else r = O.setOp(r, asSet(a[i]), "and");
+      else r = O.setIntersection(r, a[i]);
     }
     return r;
   };
@@ -3061,10 +3081,10 @@ const setMethods = (cls: PyType, mutable: boolean) => {
   method(cls, "issuperset", (s: O.PySet, o: any) => O.setSubset(asSet(o), s));
   method(cls, "isdisjoint", (s: O.PySet, o: any) => O.toArray(o).every((v) => dictGet(s.$d, v) === undefined));
   method(cls, "__len__", (s: O.PySet) => s.$d.$m.size);
-  method(cls, "__contains__", (s: O.PySet, x: any) => dictGet(s.$d, x) !== undefined);
+  method(cls, "__contains__", O.setLookup, null, [2, 2]);
   method(cls, "__iter__", (s: O.PySet) => new O.SetIter(s.$d));
   method(cls, "__repr__", (s: O.PySet) => setRepr(s));
-  method(cls, "__eq__", (s: O.PySet, o: any) => (o instanceof O.PySet ? O.eq(s, o) : NotImplemented));
+  method(cls, "__eq__", (s: O.PySet, o: any) => (o instanceof O.PySet ? s.$d.$m.size === o.$d.$m.size && O.setSubset(s, o) : NotImplemented));
   // (the binary operators, reflected too, and for a set the in-place ones,
   // as CPython's slots: what a subclass inherits, CORR-A2B-1, -2)
   for (const [op, f] of [["__and__", "and"], ["__or__", "or"], ["__sub__", "sub"], ["__xor__", "xor"]] as const) {
@@ -3077,14 +3097,14 @@ const setMethods = (cls: PyType, mutable: boolean) => {
   method(cls, "__lt__", (s: O.PySet, o: any) => (o instanceof O.PySet ? s.$d.$m.size < o.$d.$m.size && cls.$dict.get("issubset")(s, o) : NotImplemented));
   method(cls, "__gt__", (s: O.PySet, o: any) => (o instanceof O.PySet ? s.$d.$m.size > o.$d.$m.size && cls.$dict.get("issuperset")(s, o) : NotImplemented));
   if (!mutable) {
-    method(cls, "__hash__", (s: O.PySet) => O.hashAny(s));
+    method(cls, "__hash__", O.hashFrozensetExact);
     return;
   }
   cls.$dict.set("__hash__", null);
   method(cls, "add", (s: O.PySet, x: any) => (O.setAdd(s, x), null));
-  method(cls, "discard", (s: O.PySet, x: any) => (dictDelete(s.$d, x), null));
+  method(cls, "discard", (s: O.PySet, x: any) => (O.setLookup(s, x, true), null));
   method(cls, "remove", (s: O.PySet, x: any) => {
-    if (!dictDelete(s.$d, x)) throw markRaised(T.KeyError(x));
+    if (!O.setLookup(s, x, true)) throw markRaised(T.KeyError(x));
     return null;
   });
   method(cls, "pop", (s: O.PySet) => {
@@ -3110,7 +3130,7 @@ const setMethods = (cls: PyType, mutable: boolean) => {
       const s: O.PySet = a[0];
       for (let i = 1; i < a.length; i++) {
         if ((i & 1023) === 0) O.pollInterrupt();
-        s.$d = O.setOp(s, asSet(a[i]), f).$d;
+        s.$d = (f === "and" ? O.setIntersection(s, a[i]) : O.setOp(s, asSet(a[i]), f)).$d;
       }
       return null;
     };
@@ -3242,6 +3262,14 @@ method(sliceType, "indices", (s: O.PySlice, n: any) => {
   return tuple(O.sliceLongIndices(s, len).map(O.normBig));
 });
 method(sliceType, "__repr__", (s: O.PySlice) => `slice(${repr(s.start)}, ${repr(s.stop)}, ${repr(s.step)})`);
+method(sliceType, "__hash__", O.hashSliceOf);
+for (const op of ["__eq__", "__ne__", "__lt__", "__le__", "__gt__", "__ge__"]) {
+  method(sliceType, op, (s: O.PySlice, o: any) => {
+    if (!(o instanceof O.PySlice)) return NotImplemented;
+    if (s === o) return op === "__eq__" || op === "__le__" || op === "__ge__";
+    return O.seqCmp([s.start, s.stop, s.step], [o.start, o.stop, o.step], op);
+  });
+}
 
 // ------------------------------------------------------------------ bytes, bytearray
 
@@ -3539,6 +3567,8 @@ for (const [op, test] of [["__eq__", (c: number) => c === 0], ["__ne__", (c: num
     }
   });
 }
+method(bytesType, "__add__", O.concatBytes);
+method(bytearray, "__add__", O.concatBytes);
 method(bytesType, "__hash__", (b: PyBytes) => O.hashAny(decode(b, "latin1")) ^ 0x5bd1e995);
 method(bytesType, "__getnewargs__", (b: PyBytes) => tuple([new PyBytes(b.a.slice(0, b.n))]));
 bytearray.$dict.set("__hash__", null);
@@ -4301,7 +4331,7 @@ getset(object, "__dict__", (o) => {
   // PyObject_Bytes gives them, then the value, linear, from their hex
   // digits (a shift per byte was quadratic: 136 ms for 42 KB), made the
   // class's (a subclass called with it, bool's a bool)
-  T.int.$dict.set("from_bytes", new PyClassMethod(pyfn((cls: any, b: any, byteorder: any = "big", signed: any = false) => {
+  const fromBytes = (cls: any, b: any, byteorder: any = "big", signed: any = false) => {
     const order = byteorderStr("from_bytes", byteorder);
     const isSigned = O.truth(signed);
     const little = littleEndian(order);
@@ -4320,7 +4350,19 @@ getset(object, "__dict__", (o) => {
     if (isSigned && n && a[little ? n - 1 : 0] >= 128) v -= 1n << BigInt(8 * n);
     const r = O.normBig(v);
     return cls === T.int ? r : callObj(cls, [r]);
-  }, "from_bytes", sig(["cls", "bytes", "byteorder"], { kwonly: ["signed"] }))));
+  };
+  const fromBytesSig = sig(["cls", "bytes", "byteorder"], { kwonly: ["signed"] });
+  const fromBytesCall = (pos: any[], names: string[] = [], values: any[] = []) => {
+    const n = pos.length - 1;
+    if (n > 2) raise(T.TypeError, `from_bytes() takes at most 2 positional arguments (${n} given)`);
+    const [cls, b, order, signed] = bindArgs("from_bytes", fromBytesSig, pos, names, values);
+    if (b === undefined) raise(T.TypeError, "from_bytes() missing required argument 'bytes' (pos 1)");
+    return fromBytes(cls, b, order, signed);
+  };
+  const fromBytesMethod = pyfn((...pos: any[]) => fromBytesCall(pos), "from_bytes", fromBytesSig);
+  fromBytesMethod.$kw = fromBytesCall;
+  fromBytesMethod.$kwPos = true;
+  T.int.$dict.set("from_bytes", new PyClassMethod(fromBytesMethod));
   // (as CPython's oserror_init: with 2 to 5 arguments, errno, strerror,
   // filename, winerror and filename2, the args then only the first two
   // once a filename is given; an exact BlockingIOError's numeric third

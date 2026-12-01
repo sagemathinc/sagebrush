@@ -872,7 +872,8 @@ function floatOfArg(v: any): number {
 
 export function percentFormat(fmtStr: string, args: any, bytesMode = false): string {
   const isTuple = Array.isArray(args) && (args as any).$t === true;
-  const dict = !isTuple && typeof args !== "string" && (args instanceof PyDict || Array.isArray(args) || (args !== null && typeof args === "object" && lookupType(typeOf(args), "__getitem__") !== undefined)) ? args : null;
+  const dict = !isTuple && typeof args !== "string" &&
+    (!bytesMode || (!(args instanceof PyBytes) && !(args instanceof StrLayout))) && (args instanceof PyDict || Array.isArray(args) || (args !== null && typeof args === "object" && lookupType(typeOf(args), "__getitem__") !== undefined)) ? args : null;
   let cur: any = args;
   let arglen = isTuple ? args.length : -1;
   let argidx = isTuple ? 0 : -2;
@@ -940,7 +941,8 @@ export function percentFormat(fmtStr: string, args: any, bytesMode = false): str
         i++;
       }
       if (depth > 0) raise(T.ValueError, "incomplete format key");
-      cur = getitemMapping(dict, fmtStr.slice(ks, i - 1));
+      const key = fmtStr.slice(ks, i - 1);
+      cur = getitemMapping(dict, bytesMode ? new PyBytes(Buffer.from(key, "latin1")) : key);
       arglen = -1;
       argidx = -2;
     }
@@ -1083,11 +1085,13 @@ export function percentFormat(fmtStr: string, args: any, bytesMode = false): str
     out += body;
     seams.push(out.length);
   }
-  if (argidx < arglen && dict === null) raise(T.TypeError, "not all arguments converted during string formatting");
+  if (argidx < arglen && dict === null) {
+    raise(T.TypeError, `not all arguments converted during ${bytesMode ? "bytes" : "string"} formatting`);
+  }
   return SP.checkSeams(out, seams);
 }
 
-function getitemMapping(m: any, k: string): any {
+function getitemMapping(m: any, k: any): any {
   if (m instanceof PyDict) {
     const v = dictGet(m, k);
     if (v === undefined) throw markRaised(T.KeyError(k));
