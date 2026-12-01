@@ -20,8 +20,11 @@
 // Cloudflare config builds), no object literal has a `signer` property set to true (true, !0 or any !-expression, with
 // any `as` or parentheses around it; under any spelling of the key: signer, "signer", ["signer"]) or has both a
 // `signer` and an `origin` property (SignerContext's shape, whatever the values), and nothing is cast or asserted to
-// SignerContext (as, satisfies, <SignerContext>). (The fleet's and sync's signed objects have a `signer`, a key or
-// device id, never true and never beside an origin.)
+// SignerContext (as, satisfies, <SignerContext>). In web/cloud the rule fails closed on composition instead (makerCensus:
+// no `signer` key in any form but the counted signed-object envelopes, no unresolved computed key beside an origin or
+// at a SignerContext parameter, no Object/Reflect reflection given "signer"). The accepted residual: a key assembled at
+// runtime ('sig' + 'ner') or a JSON.parse of a string isn't caught; that is deliberate obfuscation, which owner review of
+// these DRIFT-protected files covers.
 // And the census itself, on fixtures: every way around it found so far is a row that must fail.
 //
 //   node scripts/test-signer-gate-census.mjs
@@ -147,30 +150,107 @@ const unwrap = (e) => {
   while (e && (ts.isAsExpression(e) || ts.isParenthesizedExpression(e) || ts.isSatisfiesExpression?.(e) || ts.isTypeAssertionExpression?.(e) || ts.isNonNullExpression(e))) e = e.expression;
   return e;
 };
-/** Where `files` ({path, text}) make a SignerContext outside its maker. */
+/**
+ * The `signer` keys web/cloud has that aren't a SignerContext's: signed objects' envelopes and their checks, whose
+ * `signer` is a key or device id on the wire (the fleet's and sync's formats; renaming it would change the signed
+ * bytes). By file:enclosing function, with the count each has: a new one anywhere, or one more in a listed place, fails.
+ */
+const ENVELOPES = new Map([
+  // (an agent transfer's receipt, sealed as the fleet core's envelope: { v, type, signer, body, sig })
+  ["web/cloud/fleet/writers.ts:applyGrant", 1],
+  // (a sealed op's message to verify, and the refusal naming its signing device)
+  ["web/cloud/sync/account.ts:sealedOps", 2],
+]);
+const REFLECTORS = /^(?:Object\.(?:assign|defineProperty|defineProperties|fromEntries)|Reflect\.(?:set|defineProperty))$/;
+const nearestFunction = (node) => {
+  for (let n = node.parent; n; n = n.parent)
+    if ((ts.isFunctionDeclaration(n) || ts.isMethodDeclaration(n) || ts.isFunctionExpression(n)) && n.name) return n.name.getText();
+    else if ((ts.isArrowFunction(n) || ts.isFunctionExpression(n)) && ts.isVariableDeclaration(n.parent) && ts.isIdentifier(n.parent.name)) return n.parent.name.text;
+  return "(top level)";
+};
+/**
+ * Where `files` ({path, text}) could make a SignerContext outside its maker. In web/cloud (but tests), fail closed on
+ * composition, never chasing shapes: (1) no object literal has a key `signer` in any form (signer: x, shorthand, a
+ * string key, a computed key resolving to it) but the counted ENVELOPES; (2) a computed key the census can't resolve to
+ * a string is a finding in an object that also has an `origin` key, or that is an argument at a parameter typed
+ * SignerContext of any function these files declare (resolving a key: a string, a plain template, or a same-file const
+ * of one); (3) Object.assign, defineProperty, defineProperties, fromEntries, Reflect.set and Reflect.defineProperty
+ * with a "signer" string anywhere among their arguments are findings; and any value cast or asserted to SignerContext.
+ * Elsewhere under web/ (where the fleet's and sync's signed objects live), the shapes: signer: true, or a signer beside
+ * an origin, and the casts.
+ */
 export function makerCensus(files) {
   const bad = [];
-  for (const { path, text } of files) {
-    if (path === MAKER) continue;
-    const sf = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, /\.[cm]?jsx?$/.test(path) ? ts.ScriptKind.JS : ts.ScriptKind.TS);
+  const seen = new Map();
+  const parsed = files.filter((f) => f.path !== MAKER).map(({ path, text }) => ({ path, sf: ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, /\.[cm]?jsx?$/.test(path) ? ts.ScriptKind.JS : ts.ScriptKind.TS) }));
+  // (every function these files declare with a parameter typed SignerContext, by name, and that parameter's place)
+  const typed = new Map();
+  for (const { sf } of parsed) {
+    const v = (n) => {
+      const fn = ts.isFunctionDeclaration(n) && n.name ? n.name.text : (ts.isArrowFunction(n) || ts.isFunctionExpression(n)) && ts.isVariableDeclaration(n.parent) && ts.isIdentifier(n.parent.name) ? n.parent.name.text : ts.isMethodDeclaration(n) || ts.isMethodSignature?.(n) ? n.name?.getText() : null;
+      if (fn && n.parameters) n.parameters.forEach((q, i) => { if (q.type && /\bSignerContext\b/.test(q.type.getText())) typed.set(fn, [...(typed.get(fn) ?? []), i]); });
+      ts.forEachChild(n, v);
+    };
+    v(sf);
+  }
+  for (const { path, sf } of parsed) {
+    const cloud = path.startsWith("web/cloud/");
     const at = (n) => `${path}:${sf.getLineAndCharacterOfPosition(n.getStart()).line + 1}`;
+    const consts = new Map();
+    const cv = (n) => {
+      if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer && (ts.isStringLiteral(n.initializer) || ts.isNoSubstitutionTemplateLiteral(n.initializer))) consts.set(n.name.text, n.initializer.text);
+      ts.forEachChild(n, cv);
+    };
+    cv(sf);
+    const keyOf = (q) => {
+      const k = keyName(q);
+      if (k !== null) return { key: k };
+      if (q.name && ts.isComputedPropertyName(q.name)) {
+        const e = unwrap(q.name.expression);
+        if (ts.isIdentifier(e) && consts.has(e.text)) return { key: consts.get(e.text) };
+        return { unresolved: true };
+      }
+      return { key: null };
+    };
+    const atSignerParam = (n) => {
+      const call = n.parent;
+      if (!call || !ts.isCallExpression(call)) return false;
+      const name = ts.isIdentifier(call.expression) ? call.expression.text : ts.isPropertyAccessExpression(call.expression) ? call.expression.name.text : null;
+      return !!name && (typed.get(name) ?? []).includes(call.arguments.indexOf(n));
+    };
     const visit = (n) => {
       if (ts.isObjectLiteralExpression(n)) {
         const props = n.properties.filter((p) => !ts.isSpreadAssignment(p));
-        const signer = props.find((p) => keyName(p) === "signer");
-        if (signer) {
+        const keys = props.map(keyOf);
+        const signer = props.find((p, i) => keys[i].key === "signer");
+        if (cloud) {
+          if (signer) {
+            const k = `${path}:${nearestFunction(n)}`;
+            if (ENVELOPES.has(k)) seen.set(k, (seen.get(k) ?? 0) + 1);
+            else bad.push(`${at(n)}: an object with a signer key outside ${MAKER} (${k})`);
+          }
+          if (keys.some((k) => k.unresolved) && (keys.some((k) => k.key === "origin") || atSignerParam(n))) bad.push(`${at(n)}: a computed key the census can't resolve, in an object with an origin or passed as a SignerContext`);
+          if (atSignerParam(n)) bad.push(`${at(n)}: an object literal passed as a SignerContext outside ${MAKER}`);
+        } else if (signer) {
           const v = ts.isPropertyAssignment(signer) ? unwrap(signer.initializer) : null;
           const truthy = v && (v.kind === ts.SyntaxKind.TrueKeyword || (ts.isPrefixUnaryExpression(v) && v.operator === ts.SyntaxKind.ExclamationToken));
           if (truthy) bad.push(`${at(n)}: an object with signer: true outside ${MAKER}`);
-          else if (props.some((p) => keyName(p) === "origin")) bad.push(`${at(n)}: an object with a signer and an origin (SignerContext's shape) outside ${MAKER}`);
+          else if (keys.some((k) => k.key === "origin")) bad.push(`${at(n)}: an object with a signer and an origin (SignerContext's shape) outside ${MAKER}`);
         }
+      }
+      if (cloud && ts.isCallExpression(n) && REFLECTORS.test(n.expression.getText().replace(/\s+/g, ""))) {
+        let hit = false;
+        const sv = (m) => { if ((ts.isStringLiteral(m) || ts.isNoSubstitutionTemplateLiteral(m)) && m.text === "signer") hit = true; else if (ts.isIdentifier(m) && consts.get(m.text) === "signer") hit = true; ts.forEachChild(m, sv); };
+        n.arguments.forEach(sv);
+        if (hit) bad.push(`${at(n)}: ${n.expression.getText()} given "signer" outside ${MAKER}`);
       }
       if ((ts.isAsExpression(n) || ts.isTypeAssertionExpression?.(n) || ts.isSatisfiesExpression?.(n)) && /\bSignerContext\b/.test(n.type.getText())) bad.push(`${at(n)}: a value cast or asserted to SignerContext outside ${MAKER}`);
       ts.forEachChild(n, visit);
     };
     visit(sf);
   }
-  return bad;
+  const cloudRead = files.some((f) => f.path.startsWith("web/cloud/"));
+  return { bad, seen, envelopesOk: !cloudRead || ([...ENVELOPES].every(([k, n]) => seen.get(k) === n) && [...seen.keys()].every((k) => ENVELOPES.has(k))) };
 }
 
 // ---- the census itself, on fixtures
@@ -220,20 +300,39 @@ export function makerCensus(files) {
   ok(tree({ "web/cloud/files/cloudflare.config.ts": `${IMPORT}import * as entry from "./src/prod.ts" with { type: "cf-worker" };\nX: bindings.text("a"),` }).bad.length === 0, "fixture (configs): a cf-worker entry isn't read as config");
 
   // (A3: the SignerContext's one maker)
-  ok(makerCensus([{ path: MAKER, text: "const signer: SignerContext = Object.freeze({ signer: true, origin });" }]).length === 0, "fixture (maker): signer-gate.ts makes it: clean");
+  ok(makerCensus([{ path: MAKER, text: "const signer: SignerContext = Object.freeze({ signer: true, origin });" }]).bad.length === 0, "fixture (maker): signer-gate.ts makes it: clean");
+  // (the signatures the H4 rows pass objects into, as person.ts and server.ts declare them)
+  const SIGS = { path: "web/cloud/share/sigs.ts", text: "export function shareSession(env: E, ctx?: C, signer?: SignerContext) {}\nexport async function handleShare(req: Request, env: E, ctx: C, signer?: SignerContext) {}\n" };
+  for (const [what, text] of [
+    ["H4: the reviewer's split through a spread", 'const yes: true = true;\nconst signerPart = { signer: yes };\nconst forged = { ...signerPart, origin: "https://evil.example" };\nshareSession(env, ctx, forged);'],
+    ["H4: shorthand { signer }", "const signer = x;\nconst o = { signer };"],
+    ["H4: a \"signer\" string key", 'const o = { "signer": 1 };'],
+    ["H4: a computed [\"signer\"]", 'const o = { ["signer"]: 1 };'],
+    ["H4: a computed key through a same-file constant", 'const K = "signer";\nconst o = { [K]: 1 };'],
+    ["H4: Object.assign({}, {origin}, {signer: true})", "const o = Object.assign({}, { origin }, { signer: true });"],
+    ["H4: Object.assign with \"signer\" by a constant", 'const K = "signer";\nconst o = Object.assign({}, { origin }, { [K]: true });'],
+    ["H4: Object.fromEntries([[\"signer\", true], ...])", 'const o = Object.fromEntries([["signer", true], ["origin", "https://evil.example"]]);'],
+    ["H4: Object.defineProperty with \"signer\"", 'const o = { origin }; Object.defineProperty(o, "signer", { value: true });'],
+    ["H4: Reflect.set with \"signer\"", 'const o = { origin }; Reflect.set(o, "signer", true);'],
+    ["H4: an unresolved computed key beside an origin", "const o = { [k()]: true, origin };"],
+    ["H4: an unresolved computed key passed as a SignerContext", "handleShare(req, env, ctx, { [k()]: true });"],
+    ["H4: any object literal passed as a SignerContext", "shareSession(env, ctx, { origin });"],
+    ["a cast", "const s = { origin } as SignerContext;"],
+    ["a cast through unknown", "const s = JSON.parse(x) as unknown as SignerContext;"],
+    ["satisfies", "const s = { origin } satisfies Partial<SignerContext>;"],
+  ]) ok(makerCensus([SIGS, { path: "web/cloud/fleet/person.ts", text }]).bad.length >= 1, `fixture (maker): ${what}: found`);
+  // (outside web/cloud, the shapes still)
   for (const [what, path, text] of [
-    ["in server.ts, frozen", "web/cloud/share/server.ts", "const s = Object.freeze({ signer: true, origin: env.SIGNER_ORIGIN });"],
-    ["in person.ts, plain", "web/cloud/fleet/person.ts", "handleShare(req, env, ctx, { signer: true, origin: o });"],
-    ["as const", "web/cloud/fleet/person.ts", "const s = { signer: true as const, origin: o };"],
-    ["a quoted key", "web/cloud/fleet/person.ts", 'const s = { "signer": true };'],
-    ["a computed key", "web/cloud/fleet/person.ts", 'const s = { ["signer"]: !0 };'],
-    ["a variable's value beside an origin", "web/cloud/fleet/person.ts", "const t = true; const s = { signer: t, origin: o };"],
-    ["shorthand beside an origin", "web/cloud/fleet/person.ts", "const signer = true; const s = { signer, origin };"],
-    ["a cast", "web/cloud/share/server.ts", "const s = { origin } as SignerContext;"],
-    ["a cast through unknown", "web/cloud/share/server.ts", "const s = JSON.parse(x) as unknown as SignerContext;"],
-    ["satisfies", "web/cloud/share/server.ts", "const s = { origin } satisfies Partial<SignerContext>;"],
-  ]) ok(makerCensus([{ path, text }]).length >= 1, `fixture (maker): ${what}: found`);
-  ok(makerCensus([{ path: "web/cloud/fleet/writers.ts", text: "const r = { v: 1, type, signer, body, sig };\nconst o = { dseq, signer: op.signer };" }]).length === 0, "fixture (maker): a signed object's signer (an id) isn't one");
+    ["in web/, frozen", "web/workspace/x.ts", "const s = Object.freeze({ signer: true, origin: env.SIGNER_ORIGIN });"],
+    ["in web/, as const", "web/workspace/x.ts", "const s = { signer: true as const, origin: o };"],
+    ["in web/, a variable's value beside an origin", "web/workspace/x.ts", "const t = true; const s = { signer: t, origin: o };"],
+    ["in web/, a cast", "web/workspace/x.ts", "const s = { origin } as SignerContext;"],
+  ]) ok(makerCensus([{ path, text }]).bad.length >= 1, `fixture (maker): ${what}: found`);
+  ok(makerCensus([{ path: "web/workspace/x.ts", text: "const r = { v: 1, type, signer, body, sig };\nconst o = { dseq, signer: op.signer };" }]).bad.length === 0, "fixture (maker): outside web/cloud, a signed object's signer (an id) isn't one");
+  // (web/cloud's signed-object envelopes: listed by place and count; one more in a listed place is off)
+  const env1 = makerCensus([{ path: "web/cloud/fleet/writers.ts", text: "export async function applyGrant() { const r = { v: 1, type, signer, body, sig }; const q = { signer }; }" }]);
+  ok(env1.bad.length === 0 && env1.seen.get("web/cloud/fleet/writers.ts:applyGrant") === 2 && !env1.envelopesOk, "fixture (maker): an extra signer key in a listed envelope's function: its count is off (found)");
+  ok(makerCensus([{ path: "web/cloud/fleet/writers.ts", text: "export async function other() { const r = { v: 1, type, signer, body, sig }; }" }]).bad.length === 1, "fixture (maker): a signed envelope in an unlisted function: found");
 }
 
 // ---- the repository
@@ -261,9 +360,10 @@ for (const t of TEST_BINDERS) ok(files.some((f) => f.path === t && TARGET.test(f
 const sources = execFileSync("git", ["ls-files", "-z", "--", "web/"], { cwd: root, encoding: "utf8" }).split("\0").filter(Boolean)
   .filter((p) => /\.(?:[cm]?[jt]s|tsx|jsx)$/.test(p) && !/(?:^|\/)test-[^/]*$/.test(p) && !p.includes("/node_modules/"));
 const made = makerCensus(sources.map((path) => ({ path, text: readFileSync(join(root, path), "utf8") })));
-for (const b of made) console.log("  ", b);
+for (const b of made.bad) console.log("  ", b);
 ok(sources.length > 300 && sources.includes(MAKER), `the sources under web/ were read (${sources.length}), the maker among them`);
-ok(made.length === 0, `a SignerContext is made only in ${MAKER}`);
+ok(made.bad.length === 0, `a SignerContext is made only in ${MAKER}: no signer key, signer reflection, unresolved key beside an origin or at a SignerContext parameter, or cast, in web/cloud`);
+ok(made.envelopesOk, `web/cloud's signed-object envelopes are exactly the listed ones (${[...made.seen].map(([k, n]) => `${k} ${n}`).join(", ")})`);
 ok(/const signer: SignerContext = Object\.freeze\(\{ signer: true, origin \}\);/.test(readFileSync(join(root, MAKER), "utf8")), `${MAKER} makes it, frozen, from its binding`);
 // (and the site exports it from both entries, so the binding has its target in either mode)
 for (const e of ["web/cloud/site/src/prod.ts", "web/cloud/site/src/dev.ts"]) ok(/\nexport \{ SignerGate \} from "\.\/index\.ts";\n/.test(readFileSync(join(root, e), "utf8")), `${e} exports SignerGate`);
