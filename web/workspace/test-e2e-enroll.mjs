@@ -156,6 +156,37 @@ try {
   await PN2.ev(`code(() => req.cancel())`);
   await PE.ev(`code(() => ap3.cancel())`);
 
+  // ---- a phase-2 answer naming a device key that isn't current in the chain: N refuses before showing a code
+  const s7 = await PN2.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("fake-e", await idOf("A"), transport("A", { rewrite: (p, m) => p.endsWith("/2") ? m.replace(/"sign":"[^"]+"/, '"sign":"' + "A".repeat(42) + 'A"') : m })); return req.session; })`);
+  const e7 = PE.ev(`code(async () => { window.ap7 = await keys.approveEnrollment(${J(s7.ok)}, fast); return true; })`);
+  const fake = await PN2.ev(`code(() => req.code(fast))`);
+  await e7;
+  ok(fake.code === "mismatch", "N: a phase-2 device key that isn't a current device of the chain is refused (no code shown)", fake);
+  await PN2.ev(`code(() => req.cancel())`);
+  await PE.ev(`code(() => ap7.cancel())`);
+
+  // ---- a phase-3 reveal that doesn't open the phase-1 commitment: E refuses before showing a code
+  const s8 = await PN2.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("bad-reveal", await idOf("A"), transport("A")); return req.session; })`);
+  const e8 = PE.ev(`code(async () => { window.ap8 = await K.DeviceKeys.load(await idOf("A"), transport("A", { rewrite: (p, m) => p.endsWith("/3") ? m.replace(/"nN":"./, '"nN":"' + (m.includes('"nN":"A') ? "B" : "A")) : m })).then((k) => k.approveEnrollment(${J(s8.ok)}, fast)); return await ap8.code(fast); })`);
+  await PN2.ev(`code(() => req.code(fast))`);
+  const br = await e8;
+  ok(br.code === "mismatch", "E: a reveal that doesn't open N's commitment is refused (no code shown)", br);
+  await PN2.ev(`code(() => req.cancel())`);
+  await PE.ev(`code(() => ap8?.cancel())`);
+
+  // ---- a phase-2 head that isn't the chain's head: N refuses (stale; a new session is needed)
+  const s9 = await PN2.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("old-head", await idOf("A"), transport("A", { rewrite: (p, m) => p.endsWith("/2") ? m.replace(/"hash":"./, (x) => x.slice(0, -1) + (x.endsWith("A") ? "B" : "A")) : m })); return req.session; })`);
+  const e9 = PE.ev(`code(async () => { window.ap9 = await keys.approveEnrollment(${J(s9.ok)}, fast); return true; })`);
+  const oh = await PN2.ev(`code(() => req.code(fast))`);
+  await e9;
+  ok(oh.code === "stale", "N: a phase-2 head that isn't the chain's current head is refused (stale)", oh);
+  await PN2.ev(`code(() => req.cancel())`);
+  await PE.ev(`code(() => ap9.cancel())`);
+
+  // ---- a browser that already has a device for the account can't start an enrollment
+  const again = await PN.ev(`code(async () => K.DeviceKeys.enroll("again", await idOf("A"), transport("A")))`);
+  ok(again.code === "exists", "N: a browser that already has a device for the account is refused (exists)", again);
+
   // ---- a second tab can't drive the same session
   const s4 = await PN2.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("tv", await idOf("A"), transport("A")); return req.session; })`);
   const PE2 = await open(OE);
@@ -165,6 +196,71 @@ try {
   ok((await dup1).ok === true && dup2.code === "busy", "E: a second tab on the same session is refused (busy)", dup2);
   await PE.ev(`code(() => ap4.cancel())`);
   await PN2.ev(`code(() => req.cancel())`);
+
+  // ---- the server's parser refuses a POST with an extra key (the stored request bytes carry exactly {entry, wrappers})
+  const extra = await PE.ev(`(async () => (await fetch("/api/sync/v1/e2e/chain", { method: "POST", headers: { "x-test-as": "A", "content-type": "application/json" }, body: JSON.stringify({ entry: "x", wrappers: [], session: "y" }) })).status)()`);
+  ok(extra === 400, "a chain POST with an extra key (local metadata leaking in) is refused by the server", extra);
+
+  // ---- a reload after phase 5, before E appends: load says enroll_pending; once E appends, load reconciles to the device
+  const PN3 = await open(ON2);
+  await PN3.ev(`code(async () => { const r = indexedDB.deleteDatabase("sagebrush-e2e-v1"); await new Promise((ok) => { r.onsuccess = r.onerror = r.onblocked = ok; }); return true; })`);
+  const s5 = await PN3.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("desk", await idOf("A"), transport("A")); return req.session; })`);
+  const e5 = PE.ev(`code(async () => { window.ap5 = await keys.approveEnrollment(${J(s5.ok)}, fast); await ap5.code(fast); await ap5.approve(); return true; })`);
+  await PN3.ev(`code(() => req.code(fast))`);
+  await e5;
+  await PN3.ev(`code(() => req.approved(fast))`);
+  const pend = await PN3.ev(`code(async () => (await K.DeviceKeys.load(await idOf("A"), transport("A"))) === null)`);
+  ok(pend.code === "enroll_pending", "N: after phase 5 and before the append, a load says enroll_pending (its keys kept)", pend);
+  const e5c = await PE.ev(`code(() => ap5.complete(fast))`);
+  const recon = await PN3.ev(`code(async () => { const k = await K.DeviceKeys.load(await idOf("A"), transport("A")); return { id: k?.device.id, epoch: !!(await k?.epochKeys(0)) }; })`);
+  ok(recon.ok?.id === e5c.ok?.device && recon.ok?.epoch === true, "N: a later load reconciles to its exact add and becomes the device", { recon, e5c });
+
+  // ---- a lost append answer on E: the stored bytes are found on the chain, done (no re-sign)
+  const PN4 = await open(ON2);
+  await PN4.ev(`code(async () => { const r = indexedDB.deleteDatabase("sagebrush-e2e-v1"); await new Promise((ok) => { r.onsuccess = r.onerror = r.onblocked = ok; }); return true; })`);
+  const s6 = await PN4.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("lost", await idOf("A"), transport("A")); return req.session; })`);
+  const e6 = PE.ev(`code(async () => {
+    const lossy = async (m, path, body) => { const r = await transport("A")(m, path, body); return m === "POST" && path.endsWith("/e2e/chain") ? { status: 502, json: {} } : r; };
+    const k = await K.DeviceKeys.load(await idOf("A"), lossy);
+    window.ap6 = await k.approveEnrollment(${J(s6.ok)}, fast); await ap6.code(fast); await ap6.approve(); return true; })`);
+  await PN4.ev(`code(() => req.code(fast))`);
+  await e6;
+  await PN4.ev(`code(() => req.approved(fast))`);
+  const e6c = await PE.ev(`code(() => ap6.complete(fast))`);
+  const n6 = await PN4.ev(`code(async () => (await req.finish(fast)).device.id)`);
+  ok(typeof e6c.ok?.device === "string" && n6.ok === e6c.ok.device, "E: a lost append answer is reconciled from the chain (done), and N becomes the device", { e6c, n6 });
+
+  // ---- two enrollments approved on one head: the second's append is stale, and its N is erased (another entry at h+1)
+  const PN5 = await open(ON2);
+  await PN5.ev(`code(async () => { const r = indexedDB.deleteDatabase("sagebrush-e2e-v1"); await new Promise((ok) => { r.onsuccess = r.onerror = r.onblocked = ok; }); return true; })`);
+  const PN6 = await open(ON);
+  await PN6.ev(`code(async () => { const r = indexedDB.deleteDatabase("sagebrush-e2e-v1"); await new Promise((ok) => { r.onsuccess = r.onerror = r.onblocked = ok; }); return true; })`);
+  const sa = await PN5.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("first", await idOf("A"), transport("A")); return req.session; })`);
+  const sb = await PN6.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("second", await idOf("A"), transport("A")); return req.session; })`);
+  const PE3 = await open(OE);
+  const ea = PE.ev(`code(async () => { window.apa = await keys.approveEnrollment(${J(sa.ok)}, fast); await apa.code(fast); await apa.approve(); return true; })`);
+  const eb = PE3.ev(`code(async () => { const k = await K.DeviceKeys.load(await idOf("A"), transport("A")); window.apb = await k.approveEnrollment(${J(sb.ok)}, fast); await apb.code(fast); await apb.approve(); return true; })`);
+  await PN5.ev(`code(() => req.code(fast))`); await PN6.ev(`code(() => req.code(fast))`);
+  await ea; await eb;
+  await PN5.ev(`code(() => req.approved(fast))`); await PN6.ev(`code(() => req.approved(fast))`);
+  const ca = await PE.ev(`code(() => apa.complete(fast))`);
+  const cb = await PE3.ev(`code(() => apb.complete(fast))`);
+  ok(typeof ca.ok?.device === "string" && cb.code === "stale", "two approvals on one head: the first lands, the second's append is stale", { ca, cb });
+  const gone = await PN6.ev(`code(() => req.finish(fast))`);
+  const after = await PN6.ev(`code(async () => (await K.DeviceKeys.load(await idOf("A"), transport("A"))) === null)`);
+  ok(gone.code === "stale" && after.ok === true, "N (second): another entry at h+1, so its pending record is erased and it has no device", { gone, after });
+
+  // ---- an IndexedDB written by version 1 opens under version 2 with its device and pin unchanged
+  const PV = await open(ON2);
+  const upg = await PV.ev(`(async () => {
+    await new Promise((ok) => { const r = indexedDB.deleteDatabase("sagebrush-e2e-v1"); r.onsuccess = r.onerror = r.onblocked = ok; });
+    await new Promise((ok, no) => { const r = indexedDB.open("sagebrush-e2e-v1", 1); r.onupgradeneeded = () => { r.result.createObjectStore("devices"); r.result.createObjectStore("pins"); };
+      r.onsuccess = () => { const tx = r.result.transaction(["devices", "pins"], "readwrite"); tx.objectStore("devices").put({ id: "d", marker: 1 }, "acct"); tx.objectStore("pins").put({ seq: 3, hash: "h", generation: "g" }, "acct"); tx.oncomplete = () => { r.result.close(); ok(); }; }; r.onerror = no; });
+    await code(() => K.startOverEnrollment("acct"));
+    return await new Promise((ok) => { const r = indexedDB.open("sagebrush-e2e-v1"); r.onsuccess = () => { const d = r.result; const tx = d.transaction(["devices", "pins"], "readonly");
+      const a = tx.objectStore("devices").get("acct"), b = tx.objectStore("pins").get("acct"); tx.oncomplete = () => { const out = { v: d.version, stores: [...d.objectStoreNames], dev: a.result, pin: b.result }; d.close(); ok(out); }; }; });
+  })()`);
+  ok(upg.v === 2 && upg.stores.includes("pending") && upg.dev?.marker === 1 && upg.pin?.seq === 3, "a version 1 database opens as version 2: the pending store added, devices and pins untouched", upg);
 } finally {
   await B.close?.();
   for (const s of servers) s.close();
