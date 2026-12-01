@@ -1,5 +1,5 @@
 # Generated from ../test_permgroup_b102_hold.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_0 = Integer(0); _sage_const_2 = Integer(2); _sage_const_3 = Integer(3); _sage_const_4 = Integer(4); _sage_const_1 = Integer(1); _sage_const_9 = Integer(9); _sage_const_100001 = Integer(100001)# Sage 10.10 oracle. Row numbers identify the review findings.
+_sage_const_0 = Integer(0); _sage_const_2 = Integer(2); _sage_const_3 = Integer(3); _sage_const_4 = Integer(4); _sage_const_1 = Integer(1); _sage_const_9 = Integer(9); _sage_const_100001 = Integer(100001); _sage_const_20000 = Integer(20000)# Sage 10.10 oracle. Row numbers identify the review findings.
 import sys
 sys.tracebacklimit = _sage_const_0
 
@@ -47,3 +47,4 @@ row('10b', lambda: (MatrixGroup(matrix(QQ, [[_sage_const_1 ]]), matrix(ZZ, [[_sa
 row('10c', lambda: MatrixGroup(matrix(QQ, [[_sage_const_1 ]]), matrix(GF(_sage_const_3 ), [[_sage_const_1 ]])).order())
 row('11', lambda: MatrixGroup(identity_matrix(ZZ, _sage_const_0 )).order())
 row('13', lambda: PermutationGroup([tuple(range(_sage_const_1 , _sage_const_100001 ))]).degree())
+row('round2-4', lambda: PermutationGroup([(_sage_const_1 , _sage_const_2 , _sage_const_3 )] * _sage_const_20000 , domain=range(_sage_const_1 , _sage_const_4 )).degree())

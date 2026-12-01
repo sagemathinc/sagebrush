@@ -571,14 +571,27 @@ class PermutationGroup:
 
     def __init__(self, gens=None, gap_group=None, domain=None, canonicalize=True, category=None):
         if gens is None:
-            gens = []
+            gens = ()
         elif isinstance(gens, PermutationGroup):
             gens = gens.gens()
-        else:
-            gens = list(gens)
-        scratch = [_generator_scratch(g) for g in gens]
-        if domain is None and scratch:
-            _group_budget("The generator data of a permutation group")(256 + sum(scratch))
+        buffered_bytes = 0
+        if type(gens) not in (list, tuple):
+            # Admit the growing list of references when an iterable needs buffering.
+            admit = _group_budget("The generator data of a permutation group")
+            buffered = []
+            for g in gens:
+                buffered_bytes += 16
+                admit(256 + buffered_bytes)
+                buffered.append(g)
+            gens = buffered
+        largest_scratch = 0
+        if domain is None and gens:
+            inference_bytes = 0
+            for g in gens:
+                scratch = _generator_scratch(g)
+                inference_bytes += scratch
+                largest_scratch = max(largest_scratch, scratch)
+            _group_budget("The generator data of a permutation group")(256 + buffered_bytes + inference_bytes)
         labels = _infer_domain(gens) if domain is None else domain
         if not isinstance(labels, range):
             labels = tuple(labels)
@@ -589,8 +602,12 @@ class PermutationGroup:
         # Charge the retained images, the position table when present and
         # the scratch used while converting one generator.
         positioned = not (isinstance(labels, range) and labels.start == labels.step == 1)
-        _group_budget("A permutation group domain of %d points" % self._n)(
-            256 + self._n * (48 * (len(gens) + 1) + (128 if positioned else 0)) + max(scratch, default=0))
+        admit = _group_budget("A permutation group domain of %d points" % self._n)
+        image_bytes = 256 + buffered_bytes + self._n * (48 * (len(gens) + 1) + (128 if positioned else 0))
+        if domain is not None:
+            admit(image_bytes)
+            largest_scratch = max((_generator_scratch(g) for g in gens), default=0)
+        admit(image_bytes + largest_scratch)
         self._positions = None if not positioned else {
             label: i for i, label in enumerate(labels)}
         if self._positions is not None and len(self._positions) != self._n:

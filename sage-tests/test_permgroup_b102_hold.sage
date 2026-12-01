@@ -46,3 +46,4 @@ row('10b', lambda: (MatrixGroup(matrix(QQ, [[1]]), matrix(ZZ, [[2]])).is_finite(
 row('10c', lambda: MatrixGroup(matrix(QQ, [[1]]), matrix(GF(3), [[1]])).order())
 row('11', lambda: MatrixGroup(identity_matrix(ZZ, 0)).order())
 row('13', lambda: PermutationGroup([tuple(range(1, 100001))]).degree())
+row('round2-4', lambda: PermutationGroup([(1, 2, 3)] * 20000, domain=range(1, 4)).degree())
