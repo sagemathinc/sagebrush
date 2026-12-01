@@ -48,6 +48,8 @@ test("each widening operation is refused one byte under the typed buffers it all
       "IDX = np.array([1, 3, 5, 7])",
       "X97 = (rng.standard_normal(97) + 0j); X128 = (rng.standard_normal(128) + 0j); R128 = rng.standard_normal((3, 128))",
       "OUT65 = np.zeros((3, 65), complex)",
+      "D97 = np.zeros((2, 97), complex); X97B = rng.standard_normal((2, 97)) + 0j; R97 = rng.standard_normal((2, 97)); O49 = np.zeros((2, 49), complex)",
+      "X101 = rng.standard_normal(101) + 0j; D101 = np.zeros(101, complex); R16 = np.zeros(16)",
       "C2 = rng.standard_normal((50, 40)) + 1j * rng.standard_normal((50, 40))",
       "S = rng.standard_normal((40, 40)); SPD = S @ S.T + 40 * np.eye(40); V = rng.standard_normal(40); BM = rng.standard_normal((40, 5))",
       "TALL = rng.standard_normal((90, 12)); WIDE = TALL.T.copy(); ROT = np.array([[0.0, -1.0], [1.0, 0.0]])",
@@ -78,6 +80,12 @@ test("each widening operation is refused one byte under the typed buffers it all
     ["fft rows, Bluestein (97)", () => call("FFT", "rows", [g("X97"), 1, 97, false])],
     ["fft rows (128)", () => call("FFT", "rows", [g("X128"), 1, 128, false])],
     ["rfft rows", () => call("FFT", "rfft_rows", [g("R128"), 3, 128, g("OUT65")])],
+    // (numpy.fft's transforms: single precision, pocketfft's arithmetic; an odd real transform, through a complex copy;
+    //  a real inverse; a length Bluestein's algorithm takes)
+    ["fft exec, single precision", () => call("FFT", "exec", [g("X97B"), g("D97"), 2, 97, 97, 0, true, 0.5, 2])],
+    ["fft exec, odd real", () => call("FFT", "exec", [g("R97"), g("O49"), 2, 97, 97, 1, true, 1, 0])],
+    ["fft exec, real inverse", () => call("FFT", "exec", [g("X97B"), g("R16"), 1, 9, 16, 2, false, 0.5, 1])],
+    ["fft exec, Bluestein", () => call("FFT", "exec", [g("X101"), g("D101"), 1, 101, 101, 0, false, 1, 1])],
     ["det", () => call("L", "det", [g("S")])],
     ["slogdet", () => call("L", "slogdet", [g("S")])],
     ["solve vector", () => call("L", "solve", [g("S"), g("V")])],

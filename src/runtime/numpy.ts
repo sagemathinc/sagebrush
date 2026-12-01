@@ -1634,6 +1634,9 @@ function intIndex(k: any, n: number, axis: number): number {
   return i;
 }
 
+// (a bool or NumPy's bool scalar: no integer to NumPy's index conversions, PyArray_PyIntAsIntp)
+export const isBoolScalar = (v: any): boolean => typeof Obj.unbox(v) === "boolean" || typeDtypes.get(Obj.typeOf(v)) === D.bool;
+
 // One index of ndarray.item, made non-negative and bounded by n, as NumPy's:
 // an int or an object with __index__ (operator.index), a bool (np.bool_ too)
 // none; one past int64 overflows; the error names the axis (axis null: a
@@ -1642,7 +1645,7 @@ function itemIndex(v: any, n: number, axis: number | null): number {
   let x: number | bigint = v;
   // (a plain int, the common index, as it is)
   if (typeof v !== "number" || !Number.isInteger(v)) {
-    if (typeof Obj.unbox(v) === "boolean" || typeDtypes.get(Obj.typeOf(v)) === D.bool) raise(T.TypeError, "an integer is required");
+    if (isBoolScalar(v)) raise(T.TypeError, "an integer is required");
     x = O.index(v);
     if (typeof x === "bigint" && (x > I64MAX || x < I64MIN)) raise(T.OverflowError, "Python int too large to convert to C long");
   }

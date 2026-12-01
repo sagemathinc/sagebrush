@@ -140,7 +140,16 @@ pass, and CI runs them.
     true 9.9e-31, and so returns rank 31. Sagebrush's value is correct to
     1e-14, and its rank is 30.
 - **`fft`:** `fft`/`ifft`/`rfft`/`irfft`/`fft2`/`fftn`, ..., with norms,
-  `fftfreq` and `fftshift`.
+  `out=`, `fftfreq` and `fftshift`. float32 and complex64 arrays give
+  complex64 (float32 from `irfft`), in single precision where NumPy's float32
+  loop runs; those, and transforms of inf or nan or of values near
+  overflow, are pocketfft's own arithmetic (`numpy_pocketfft.ts`),
+  operation for operation. Its twiddles are correctly rounded cosines and
+  sines; NumPy's come from the C library's `sin` and `cos` (glibc's, which
+  are not correctly rounded for a few arguments, and whose x86-64 FMA
+  variant differs from its baseline one in which), so at a few lengths
+  (103, 508 and 509 among them) a result's last bit, or a tiny value that
+  should be zero, can differ from NumPy's.
 - **Polynomials:** `polyfit` (NumPy's scaled least squares, its rank cutoff,
   covariance and RankWarning), `polyval`, `roots`, `poly`, `poly1d`,
   `polyder`/`polyint`, ... (NumPy's code, complex coefficients kept), and
@@ -236,7 +245,8 @@ to a 74 KB module:
   `polyfit`);
 - `fft_stockham`/`rfft_rows`: the mixed-radix Stockham FFT (radix 4, 2, 3,
   5 and generic 7–13 butterflies, one complex number per `f64x2`). This
-  covers every `numpy.fft` transform, including Bluestein's inner FFTs.
+  covers every double-precision `numpy.fft` transform of finite values,
+  including Bluestein's inner FFTs.
   Twiddle tables come from the TypeScript (`Math.cos`/`Math.sin`) and stay
   resident in WebAssembly memory between calls of the same length;
 - `vexp`/`vlog`: glibc's `exp` and `log` over arrays, two lanes at a time

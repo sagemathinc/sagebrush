@@ -1,203 +1,297 @@
-"""numpy.fft: radix-2 and Bluestein transforms (src/runtime/numpy_fft.ts)
-with numpy's API.  Results agree with NumPy's pocketfft to rounding error."""
+"""numpy.fft as NumPy 2's (numpy/fft/_pocketfft.py and _helper.py): its argument handling, dtypes, errors and
+warnings here, the transforms in src/runtime/numpy_fft.ts (pocketfft's own arithmetic, numpy_pocketfft.ts, for
+single precision and for inf and nan; elsewhere transforms that agree with it to rounding)."""
 
+import operator as _operator
+import warnings as _warnings
 import numpy as _np
 import _npfft
 
 __all__ = ["fft", "ifft", "rfft", "irfft", "fft2", "ifft2", "fftn", "ifftn", "rfft2", "irfft2", "rfftn", "irfftn",
            "hfft", "ihfft", "fftfreq", "rfftfreq", "fftshift", "ifftshift"]
 
-
-def _scale(norm, n, inverse):
-    if norm in (None, "backward"):
-        return 1.0 / n if inverse else 1.0
-    if norm == "ortho":
-        return 1.0 / _np.sqrt(n)
-    if norm == "forward":
-        return 1.0 if inverse else 1.0 / n
-    raise ValueError("Invalid norm value %r" % (norm,))
+_NO_LOOP = ("' not supported for the input types, and the inputs could not be safely coerced to any supported types "
+            "according to the casting rule ''safe''")
+_SWAP_DIRECTION_MAP = {"backward": "forward", None: "forward", "ortho": "ortho", "forward": "backward"}
 
 
-def _resize(a, n, axis):
-    m = a.shape[axis]
-    if n is not None and int(n) < 1:
-        raise ValueError("Invalid number of FFT data points (%d) specified." % n)
-    if n is None or n == m:
-        return a
-    if n < m:
-        idx = [slice(None)] * a.ndim
-        idx[axis] = slice(0, n)
-        return a[tuple(idx)]
-    pad = list(a.shape)
-    pad[axis] = n - m
-    return _np.concatenate([a, _np.zeros(pad, a.dtype)], axis=axis)
+def _swap_direction(norm):
+    try:
+        return _SWAP_DIRECTION_MAP[norm]
+    except KeyError:
+        raise ValueError(f'Invalid norm value {norm}; should be "backward", "ortho" or "forward".') from None
 
 
-def _raw(a, n, axis, inverse, norm):
-    a0 = _np.asarray(a)
-    a = _resize(_np.asarray(a0, _np.complex128), n, axis)
-    if a.shape[axis] < 1:
-        raise ValueError("Invalid number of FFT data points (%d) specified." % a.shape[axis])
-    # always a fresh contiguous array: the kernel transforms rows of
-    # contiguous memory in place, and a slice (n < len) or a strided view
-    # must neither be mutated nor read as if contiguous
-    x = _np.moveaxis(a, axis, -1).copy()
-    N = x.shape[-1]
-    _npfft.rows(x, x.size // N if N else 0, N, inverse)
-    s = _scale(norm, N, inverse)
-    if s != 1.0:
-        x = x * s
-    return _np.moveaxis(x, -1, axis)
+def _real_kind(a):
+    """result_type(a.real.dtype, 1.0), NumPy's precision for the transform: "f4" (float32 and complex64), "f8"
+    (bool, integers, float64, complex128) or "O" (object, which no loop takes)"""
+    dt = a.dtype
+    if dt.kind in "US":
+        names = ("StrDType",) * 2 if dt.kind == "U" else ("BytesDType",) * 2
+        raise _np.exceptions.DTypePromotionError(
+            "The DType <class 'numpy.dtypes.%s'> could not be promoted by <class 'numpy.dtypes._PyFloatDType'>. "
+            "This means that no common DType exists for the given inputs. For example they cannot be stored in a "
+            "single array unless the dtype is `object`. The full list of DTypes is: (<class 'numpy.dtypes.%s'>, "
+            "<class 'numpy.dtypes._PyFloatDType'>)" % names)
+    if (dt.kind == "f" and dt.itemsize == 4) or (dt.kind == "c" and dt.itemsize == 8):
+        return "f4"
+    if dt.kind in "biufc":
+        return "f8"
+    return "O"
 
 
-def _out(r, out):
-    """Store the result in a supplied output array (NumPy's out=)."""
-    if out is None:
-        return r
-    if out.shape != r.shape:
-        raise ValueError("out has shape %s, expected %s" % (out.shape, r.shape))
-    out[...] = r
-    return out
+def _raw_fft(a, n, axis, is_real, is_forward, norm, out=None):
+    """NumPy's _raw_fft: one transform along axis, by its pocketfft ufuncs' rules.  Their loops take complex128 (or
+    float64, for rfft) with a float64 factor, or complex64 (float32) with a float32 factor, even 1.0; "backward"'s,
+    a Python int (None here), selects the first.  So a complex64 array (float32 for rfft) is transformed in single
+    precision where the normalization factor is a float32 ("ortho", "forward" for the forward transforms and
+    "backward" for the inverse ones), any other array, or any other norm, in double precision; the result of a
+    float32 or complex64 array is complex64 (float32 from irfft) either way."""
+    if n < 1:
+        raise ValueError(f"Invalid number of FFT data points ({n}) specified.")
+    if not is_forward:
+        norm = _swap_direction(norm)
+    rk = _real_kind(a)
+    if norm is None or norm == "backward":
+        fct = None
+    elif norm == "ortho" or norm == "forward":
+        fct = _npfft.fct(n, norm == "ortho", rk == "f4")
+    else:
+        # (NumPy 2.5.1's words here, with no space after the comma)
+        raise ValueError(f'Invalid norm value {norm}; should be "backward","ortho" or "forward".')
+    if is_real:
+        kind = 1 if is_forward else 2
+        name = ("rfft_n_even" if n % 2 == 0 else "rfft_n_odd") if is_forward else "irfft"
+        n_out = n // 2 + 1 if is_forward else n
+    else:
+        kind, name, n_out = 0, "fft" if is_forward else "ifft", n
+    axis = _np._normalize_axis_index(axis, a.ndim)
+    o = out
+    if out is not None:
+        shape = getattr(out, "shape", None)
+        if shape is not None and (len(shape) != a.ndim or shape[axis] != n_out):
+            raise ValueError("output array has wrong shape.")
+        # (out=(o,), as any ufunc takes it: o's dimensions then are the gufunc's)
+        if isinstance(out, tuple):
+            if len(out) != 1:
+                raise ValueError("The 'out' tuple must have exactly one entry per ufunc output")
+            o = out[0]
+            if o is None:
+                raise ValueError(f"{name}: Output operand 0 has core dimension 0 unspecified, with gufunc signature "
+                                 + ("(n),()->(m)" if is_forward else "(m),()->(n)"))
+        if not isinstance(o, _np.ndarray):
+            raise TypeError("return arrays must be of ArrayType")
+        # (as the ufunc takes its arguments, before it picks a loop)
+        _np._out_writeable(o)
+    else:
+        # (NumPy's empty_like takes n_out; rfft's loop takes its length from n_out, by n's parity)
+        n_out = _npfft.length(n_out)
+        n = n_out * 2 - 1 - (name == "rfft_n_even") if kind == 1 else n_out
+    # (no loop for an object array, nor for a complex array into rfft)
+    if rk == "O" or (kind == 1 and a.dtype.kind == "c"):
+        raise TypeError(f"ufunc '{name}" + _NO_LOOP)
+    single = rk == "f4" and fct is not None and a.dtype.char == ("f" if kind == 1 else "F")
+    other = mine = a.shape[:axis] + a.shape[axis + 1:]
+    if out is not None:
+        # (to object or str: same_kind)
+        if o.dtype.kind not in "OU":
+            _np._out_cast(name, _np.dtype(("f" if kind == 2 else "F") if single else ("d" if kind == 2 else "D")), o,
+                          "same_kind")
+        if axis >= o.ndim > 0:
+            raise _np.exceptions.AxisError(axis, o.ndim)
+        # (the transform's length from out's, by n's parity for rfft; the norm's from n. None: o as it is)
+        n = _npfft.out_dims(name, a, o, axis)
+        if n is None:
+            return o
+        n_out = n // 2 + 1 if kind == 1 else n
+        other = o.shape[:axis] + o.shape[axis + 1:]
+    src = _np.moveaxis(a, axis, -1)
+    if other != mine:
+        src = _np.broadcast_to(src, other + (src.shape[-1],))
+    src = _np.ascontiguousarray(src, dtype=_np.float64 if kind == 1 else _np.complex128)
+    nin = src.shape[-1]
+    rows = 1
+    for d in src.shape[:-1]:
+        rows *= d
+    dst = _np.empty(src.shape[:-1] + (n_out,), _np.float64 if kind == 2 else _np.complex128)
+    _npfft.exec(src, dst, rows, nin, n, kind, is_forward, fct, 2 if single else 1 if rk == "f4" else 0)
+    r = _np.moveaxis(dst, -1, axis)
+    if out is not None:
+        # (the loop's result cast into out: a single-precision loop's values are float32's already, a double one's
+        # are rounded only if out is narrower; str as the loop's dtype prints)
+        if single and o.dtype.kind == "U":
+            r = r.astype(_np.float32 if kind == 2 else _np.complex64)
+        o[...] = r
+        return o
+    return r.astype(_np.float32 if kind == 2 else _np.complex64) if rk == "f4" else r
 
 
 def fft(a, n=None, axis=-1, norm=None, out=None):
-    return _out(_raw(a, n, axis, False, norm), out)
-
-
-def ifft(a, n=None, axis=-1, norm=None, out=None):
-    return _out(_raw(a, n, axis, True, norm), out)
-
-
-def rfft(a, n=None, axis=-1, norm=None, out=None):
-    return _out(_rfft(a, n, axis, norm), out)
-
-
-def _rfft(a, n, axis, norm):
-    a = _np.asarray(a)
-    if a.dtype.kind == "c":
-        a = a.real
-    a = _resize(_np.asarray(a, _np.float64), n, axis)
-    N = a.shape[axis]
-    if N >= 2 and N % 2 == 0:
-        # rfft_rows reads contiguous rows: a strided input (a[::2]) is copied
-        x = _np.moveaxis(a, axis, -1).copy()
-        res = _np.zeros(x.shape[:-1] + (N // 2 + 1,), _np.complex128)
-        _npfft.rfft_rows(x, x.size // N, N, res)
-        s = _scale(norm, N, False)
-        if s != 1.0:
-            res = res * s
-        return _np.moveaxis(res, -1, axis)
-    r = _raw(a, n, axis, False, norm)
-    m = r.shape[axis] // 2 + 1
-    idx = [slice(None)] * r.ndim
-    idx[axis] = slice(0, m)
-    return r[tuple(idx)]
-
-
-def irfft(a, n=None, axis=-1, norm=None, out=None):
-    return _out(_irfft(a, n, axis, norm), out)
-
-
-def _irfft(a, n, axis, norm):
-    a = _np.asarray(a, _np.complex128)
-    m = a.shape[axis]
-    if n is None:
-        n = 2 * (m - 1)
-    a = _resize(a, n // 2 + 1, axis)
-    # rebuild the Hermitian-symmetric spectrum
-    k = n // 2 + 1
-    tail_len = n - k
-    idx = [slice(None)] * a.ndim
-    idx[axis] = slice(1, 1 + tail_len)
-    tail = _np.flip(a[tuple(idx)], axis).conj()
-    full = _np.concatenate([a, tail], axis=axis)
-    zero = [slice(None)] * a.ndim
-    zero[axis] = 0
-    full[tuple(zero)] = full[tuple(zero)].real
-    if n % 2 == 0:
-        nyq = [slice(None)] * a.ndim
-        nyq[axis] = n // 2
-        full[tuple(nyq)] = full[tuple(nyq)].real
-    return _raw(full, n, axis, True, norm).real
-
-
-def hfft(a, n=None, axis=-1, norm=None):
-    a = _np.asarray(a)
-    if n is None:
-        n = 2 * (a.shape[axis] - 1)
-    s = _scale(norm, n, False)
-    return irfft(a.conj(), n, axis, "forward") * (s if norm != "forward" else 1.0) if False else irfft(a.conj(), n, axis) * n * _scale(norm, n, False)
-
-
-def ihfft(a, n=None, axis=-1, norm=None):
     a = _np.asarray(a)
     if n is None:
         n = a.shape[axis]
-    return rfft(a, n, axis).conj() * _scale(norm, n, True)
+    return _raw_fft(a, n, axis, False, True, norm, out)
 
 
-def _axes(a, s, axes):
-    if axes is None:
-        axes = list(range(-len(s), 0)) if s is not None else list(range(a.ndim))
+def ifft(a, n=None, axis=-1, norm=None, out=None):
+    a = _np.asarray(a)
+    if n is None:
+        n = a.shape[axis]
+    return _raw_fft(a, n, axis, False, False, norm, out=out)
+
+
+def rfft(a, n=None, axis=-1, norm=None, out=None):
+    a = _np.asarray(a)
+    if n is None:
+        n = a.shape[axis]
+    return _raw_fft(a, n, axis, True, True, norm, out=out)
+
+
+def irfft(a, n=None, axis=-1, norm=None, out=None):
+    a = _np.asarray(a)
+    if n is None:
+        n = (a.shape[axis] - 1) * 2
+    return _raw_fft(a, n, axis, True, False, norm, out=out)
+
+
+def hfft(a, n=None, axis=-1, norm=None, out=None):
+    a = _np.asarray(a)
+    if n is None:
+        n = (a.shape[axis] - 1) * 2
+    new_norm = _swap_direction(norm)
+    return irfft(_conj(a), n, axis, norm=new_norm, out=out)
+
+
+def ihfft(a, n=None, axis=-1, norm=None, out=None):
+    a = _np.asarray(a)
+    if n is None:
+        n = a.shape[axis]
+    new_norm = _swap_direction(norm)
+    out = rfft(a, n, axis, norm=new_norm, out=out)
+    k = out.dtype.kind
+    if k == "U":
+        raise TypeError("ufunc 'conjugate" + _NO_LOOP)
+    out[...] = _conj(out)
+    return out
+
+
+def _conj(x):
+    # (an object's own conjugate())
+    return _npfft.conj(x) if x.dtype.kind == "O" else _np.conjugate(x)
+
+
+def _take_shape(shape, axes):
+    # (np.take(a.shape, axes), in its words for an axis out of range)
+    s = []
+    for ax in axes:
+        i = _operator.index(ax)
+        if not -len(shape) <= i < len(shape):
+            raise IndexError(f"index {i} is out of bounds for axis 0 with size {len(shape)}")
+        s.append(shape[i])
+    return s
+
+
+def _cook_nd_args(a, s=None, axes=None, invreal=0):
     if s is None:
-        s = [a.shape[ax] for ax in axes]
-    return list(s), list(axes)
+        shapeless = True
+        if axes is None:
+            s = list(a.shape)
+        else:
+            s = _take_shape(a.shape, axes)
+    else:
+        shapeless = False
+    s = list(s)
+    if axes is None:
+        if not shapeless:
+            msg = ("`axes` should not be `None` if `s` is not `None` "
+                   "(Deprecated in NumPy 2.0). In a future version of NumPy, "
+                   "this will raise an error and `s[i]` will correspond to "
+                   "the size along the transformed axis specified by "
+                   "`axes[i]`. To retain current behaviour, pass a sequence "
+                   "[0, ..., k-1] to `axes` for an array of dimension k.")
+            _warnings.warn(msg, DeprecationWarning, stacklevel=3)
+        axes = list(range(-len(s), 0))
+    if len(s) != len(axes):
+        raise ValueError("Shape and axes have different lengths.")
+    if invreal and shapeless:
+        s[-1] = (a.shape[axes[-1]] - 1) * 2
+    if None in s:
+        msg = ("Passing an array containing `None` values to `s` is "
+               "deprecated in NumPy 2.0 and will raise an error in "
+               "a future version of NumPy. To use the default behaviour "
+               "of the corresponding 1-D transform, pass the value matching "
+               "the default for its `n` parameter. To use the default "
+               "behaviour for every axis, the `s` argument can be omitted.")
+        _warnings.warn(msg, DeprecationWarning, stacklevel=3)
+    # (s[i] == -1: the whole input along axes[i])
+    s = [a.shape[_a] if _s == -1 else _s for _s, _a in zip(s, axes)]
+    return s, axes
+
+
+def _raw_fftnd(a, s=None, axes=None, function=fft, norm=None, out=None):
+    a = _np.asarray(a)
+    s, axes = _cook_nd_args(a, s, axes)
+    # (the last axis first, as NumPy: of an axis listed twice, its last entry is applied first)
+    for ii in reversed(range(len(axes))):
+        a = function(a, n=s[ii], axis=axes[ii], norm=norm, out=out)
+    return a
 
 
 def fftn(a, s=None, axes=None, norm=None, out=None):
-    a = _np.asarray(a)
-    s, axes = _axes(a, s, axes)
-    for n, ax in zip(s, axes):
-        a = fft(a, n, ax, norm)
-    return _out(a, out)
+    return _raw_fftnd(a, s, axes, fft, norm, out=out)
 
 
 def ifftn(a, s=None, axes=None, norm=None, out=None):
-    a = _np.asarray(a)
-    s, axes = _axes(a, s, axes)
-    for n, ax in zip(s, axes):
-        a = ifft(a, n, ax, norm)
-    return _out(a, out)
+    return _raw_fftnd(a, s, axes, ifft, norm, out=out)
 
 
 def fft2(a, s=None, axes=(-2, -1), norm=None, out=None):
-    return fftn(a, s, axes, norm, out)
+    return _raw_fftnd(a, s, axes, fft, norm, out=out)
 
 
 def ifft2(a, s=None, axes=(-2, -1), norm=None, out=None):
-    return ifftn(a, s, axes, norm, out)
+    return _raw_fftnd(a, s, axes, ifft, norm, out=out)
 
 
 def rfftn(a, s=None, axes=None, norm=None, out=None):
     a = _np.asarray(a)
-    s, axes = _axes(a, s, axes)
-    a = rfft(a, s[-1], axes[-1], norm)
-    for n, ax in zip(s[:-1], axes[:-1]):
-        a = fft(a, n, ax, norm)
-    return _out(a, out)
+    s, axes = _cook_nd_args(a, s, axes)
+    a = rfft(a, s[-1], axes[-1], norm, out=out)
+    for ii in range(len(axes) - 2, -1, -1):
+        a = fft(a, s[ii], axes[ii], norm, out=out)
+    return a
+
+
+def rfft2(a, s=None, axes=(-2, -1), norm=None, out=None):
+    return rfftn(a, s, axes, norm, out=out)
 
 
 def irfftn(a, s=None, axes=None, norm=None, out=None):
     a = _np.asarray(a)
-    if axes is None:
-        axes = list(range(-len(s), 0)) if s is not None else list(range(a.ndim))
-    if s is None:
-        s = [a.shape[ax] for ax in axes[:-1]] + [2 * (a.shape[axes[-1]] - 1)]
-    for n, ax in zip(s[:-1], axes[:-1]):
-        a = ifft(a, n, ax, norm)
-    return irfft(a, s[-1], axes[-1], norm, out)
-
-
-def rfft2(a, s=None, axes=(-2, -1), norm=None, out=None):
-    return rfftn(a, s, axes, norm, out)
+    s, axes = _cook_nd_args(a, s, axes, invreal=1)
+    for ii in range(len(axes) - 1):
+        a = ifft(a, s[ii], axes[ii], norm)
+    return irfft(a, s[-1], axes[-1], norm, out=out)
 
 
 def irfft2(a, s=None, axes=(-2, -1), norm=None, out=None):
-    return irfftn(a, s, axes, norm, out)
+    return irfftn(a, s, axes, norm, out=out)
+
+
+def _device(device):
+    # (as NumPy's array creation with device=: "cpu" only)
+    if device not in (None, "cpu"):
+        raise ValueError(f'Device not understood. Only "cpu" is allowed, but received: {device}')
 
 
 def fftfreq(n, d=1.0, device=None):
+    if not isinstance(n, (int, _np.integer)):
+        raise ValueError("n should be an integer")
     val = 1.0 / (n * d)
+    _device(device)
+    if isinstance(n, bool):
+        # (refused by NumPy's empty(n), as a shape)
+        raise TypeError(f"expected a sequence of integers or a single integer, got '{n}'")
     results = _np.empty(n, int)
     N = (n - 1) // 2 + 1
     results[:N] = _np.arange(0, N, dtype=int)
@@ -206,8 +300,12 @@ def fftfreq(n, d=1.0, device=None):
 
 
 def rfftfreq(n, d=1.0, device=None):
+    if not isinstance(n, (int, _np.integer)):
+        raise ValueError("n should be an integer")
     val = 1.0 / (n * d)
-    return _np.arange(0, n // 2 + 1, dtype=int) * val
+    N = n // 2 + 1
+    _device(device)
+    return _np.arange(0, N, dtype=int) * val
 
 
 def fftshift(x, axes=None):

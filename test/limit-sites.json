@@ -15233,6 +15233,16 @@
   "owner": "NumPy shim",
   "row": "src-11"
  },
+ "src/runtime/numpy_fft.ts ::  :: import { admitWork, ARRAY_LIMITS, NDArray, isBoolScalar, ObjArray, objEmpty } from \"./numpy\"; #0": {
+  "class": "none",
+  "owner": "NumPy shim/runtime memory",
+  "reason": "the import of ARRAY_LIMITS (the FFT table cache's retention bound, cacheBound, registered none) and admitWork (numpy.ts's shared admission); refuses nothing itself"
+ },
+ "src/runtime/numpy_fft.ts :: at :: if (typeof i === \"bigint\" && (i > 2n ** 63n - 1n || i < -(2n ** 63n))) Obj.raise(Obj.T.OverflowError, \"Python int too large to convert to C long\"); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "NumPy's own conversion of an index or length to a C long (int64), CPython's message; past int64 NumPy raises the same OverflowError; not a Sagebrush limit"
+ },
  "src/runtime/numpy_fft.ts :: cacheBound :: const cacheBound = () => Math.min(fftCacheMax, ARRAY_LIMITS.bytes); #0": {
   "class": "none",
   "owner": "NumPy shim/runtime memory",
