@@ -1257,6 +1257,13 @@
    "owner": "symbolic engine"
   },
   {
+   "id": "symCall:sparse_coefficients",
+   "transport": "symCall:sparse_coefficients",
+   "status": "planned",
+   "family": "E11 symbolics",
+   "owner": "symbolic engine"
+  },
+  {
    "id": "symCall:special_calls",
    "transport": "symCall:special_calls",
    "status": "cheap-candidate",
