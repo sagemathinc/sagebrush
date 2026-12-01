@@ -21,6 +21,13 @@ export default {
       return Response.json({ ok: true });
     }
     if (u.pathname === "/__drain" && req.method === "POST") return Response.json(await drainRevokes(env as ShareEnv, 100));
+    // (tests only: the share API's signer routes called DIRECTLY with a signer context, past SignerGate's table and its
+    // Origin check, at SIGNER_ORIGIN + the rest of the path: what share's own checks hold without SignerGate's)
+    if (u.pathname.startsWith("/__signer-direct/")) {
+      const origin = (env as { SIGNER_ORIGIN?: string }).SIGNER_ORIGIN!;
+      const at = new Request(origin + u.pathname.slice("/__signer-direct".length) + u.search, req);
+      return (await handleShare(at, env as ShareEnv, ctx, { signer: true, origin })) ?? new Response("not the API", { status: 404 });
+    }
     const shared = await handleShare(req, env as ShareEnv, ctx);
     if (shared) return shared;
     if (u.pathname.startsWith("/api/fleet/v1/") && env.FLEET_DB) {

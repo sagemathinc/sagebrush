@@ -151,6 +151,10 @@ export function signerReturn(p: string | null, origin: string): string {
   return /^(\/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)*\/?$/.test(r) ? r : "/";
 }
 
+/** G4: the request is at SIGNER_ORIGIN, as SignerGate rebuilds every request it serves: under the signer context, the
+ * handlers serve nothing for another origin, so no request's own URL or Host can stand in for the configured origin. */
+export const atSignerOrigin = (req: Request, signer: SignerContext) => new URL(req.url).origin === signer.origin;
+
 /** G3: a signer POST's Origin is SIGNER_ORIGIN exactly (a missing one is refused), and the browser says same-origin. */
 export const signerOriginOk = (req: Request, signer: SignerContext) => req.headers.get("origin") === signer.origin && req.headers.get("sec-fetch-site") === "same-origin";
 
@@ -175,7 +179,7 @@ export interface SignerAuthDeps {
  * caller that skipped it can end a session.
  */
 export async function signerAuth(req: Request, ctx: Ctx, signer: SignerContext, d: SignerAuthDeps): Promise<Response> {
-  if (!d.on) return d.err(404, "not found");
+  if (!d.on || !atSignerOrigin(req, signer)) return d.err(404, "not found");
   const p = new URL(req.url).pathname, m = req.method;
   if (p === "/auth/login" && m === "GET") return d.login(req, signer);
   if (p === "/auth/callback" && m === "GET") return d.callback(req, ctx, signer);

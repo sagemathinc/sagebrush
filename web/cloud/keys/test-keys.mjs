@@ -8,7 +8,9 @@
 // web/cloud/fleet/test-fleet-signer.mjs's.
 //
 //   node web/cloud/keys/test-keys.mjs     (after `cd web/site && npm ci`: Miniflare comes from web/site's install)
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { pathToFileURL } from "node:url";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
@@ -188,6 +190,34 @@ try {
   } finally { await lone.dispose(); }
   // F7: the host check comes first: a signer route under another host is 421, not forwarded
   ok((await get(mf, "https://dev.sagebrush.space/api/fleet/v1/session")).status === 421, "F7: a signer route for another host: 421");
+  // F9 (T3, T4): handleKeys itself, in Node, with a recording stand-in for SITE: a POST whose stated length isn't its
+  // body is 400 and never reaches the site; the site's redirect comes back as it is, never followed (the request it got
+  // says redirect: manual)
+  {
+    const tmp = mkdtempSync(join(tmpdir(), "keys-unit-"));
+    let K;
+    try {
+      writeFileSync(join(tmp, "keys.mjs"), execFileSync("bun", ["build", join(here, "keys.ts"), "--format", "esm", "--target", "node"], { encoding: "utf8" }));
+      K = await import(pathToFileURL(join(tmp, "keys.mjs")).href);
+    } finally { rmSync(tmp, { recursive: true, force: true }); }
+    const seen = [];
+    const site = (answer) => ({ async fetch(r) { seen.push(r); return answer(r); } });
+    const env = (answer) => ({ KEYS_ORIGIN: ORIGIN, SITE: site(answer) });
+    const echo = () => new Response("{}", { status: 200 });
+    for (const [what, cl, body] of [["a stated length shorter than the body", "5", "0123456789"], ["a stated length longer than the body", "20", "0123456789"]]) {
+      seen.length = 0;
+      let r;
+      try { r = await K.handleKeys(new Request(`${ORIGIN}/api/fleet/v1/chain`, { method: "POST", headers: { "content-length": cl, origin: ORIGIN }, body, duplex: "half" }), env(echo)); } catch (e) { r = { status: `threw ${e.message}` }; }
+      ok(r.status === 400 && seen.length === 0, `F9 (T3): ${what}: 400, the site never called`, { status: r.status, calls: seen.length });
+    }
+    seen.length = 0;
+    const ok3 = await K.handleKeys(new Request(`${ORIGIN}/api/fleet/v1/chain`, { method: "POST", headers: { "content-length": "10" }, body: "0123456789", duplex: "half" }), env(echo));
+    ok(ok3.status === 200 && seen.length === 1, "F9 (T3, control): the stated length its body's: forwarded");
+    seen.length = 0;
+    const r302 = await K.handleKeys(new Request(`${ORIGIN}/auth/login`), env(() => new Response(null, { status: 302, headers: { location: "https://api.workos.test/user_management/authorize?x=1" } })));
+    ok(r302.status === 302 && r302.headers.get("location") === "https://api.workos.test/user_management/authorize?x=1" && headersOk(r302), "F9 (T4): the site's 302 comes back as a 302, its Location as the site gave it", r302.status);
+    ok(seen.length === 1 && seen[0].redirect === "manual", "F9 (T4): and the request the site was sent says redirect: manual (never followed)", seen[0]?.redirect);
+  }
   // F8: the keys Worker's bundle holds none of the site's signer code (no session, no WorkOS, no SignerGate)
   ok(!/workos|SignerGate|sessionResult|__Host-sb_session/i.test(script) && script.includes("/api/fleet/v1/pairings/approve"), "F8: the keys Worker's bundle has the table but no session, WorkOS or SignerGate code");
 } finally {

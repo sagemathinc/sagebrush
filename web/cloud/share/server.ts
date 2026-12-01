@@ -63,7 +63,7 @@ import { seal, sealKeys, unseal } from "../../share/identity/seal.ts";
 import { periods } from "./periods.ts";
 // (the signer origin's own pieces, signer-session-gate-d1.md: its cookies, the kind sets every session lookup requires,
 // its sign-in's context and its /auth routes. This file calls them at a few points and holds none of their rules)
-import { kindsSql, PUBLIC_KINDS, readSessionFor, signerNoAccount, SIGNER_ABS_S, SIGNER_IDLE_S, SIGNER_KIND, signerAuth, signerCookie, signerRowsOnly, signerToken, signInOf, stateFits, type KindSet, type SignerContext } from "./signer.ts";
+import { atSignerOrigin, kindsSql, PUBLIC_KINDS, readSessionFor, signerNoAccount, SIGNER_ABS_S, SIGNER_IDLE_S, SIGNER_KIND, signerAuth, signerCookie, signerRowsOnly, signerToken, signInOf, stateFits, type KindSet, type SignerContext } from "./signer.ts";
 
 export interface D1Result<T> { results: T[]; meta?: { changes?: number } }
 export interface D1Stmt {
@@ -480,6 +480,8 @@ export async function readSession(env: ShareEnv, hash: string, kinds: KindSet): 
  * moves as any.  Each path reads its own cookie and no other, so neither one's cookie is a session on the other.
  */
 export async function sessionResult(req: Request, env: ShareEnv, ctx?: Ctx, signer?: SignerContext): Promise<SessionResult> {
+  // (under the signer context, only a request at SIGNER_ORIGIN, as SignerGate rebuilds it: G4)
+  if (signer && !atSignerOrigin(req, signer)) return { kind: "none" };
   const tok = signer ? signerToken(req) : cookies(req).get(SESSION);
   // (a token not of the shape this site makes is none, before any hash or D1 read: the sync service's failure
   // limit counts it with no database work)

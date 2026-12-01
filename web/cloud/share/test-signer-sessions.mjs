@@ -153,6 +153,33 @@ const t0 = Date.now();
   ok(r.status === 404 && !cookieLine(r, SIGNER_OAUTH_COOKIE) && !cookieLine(r, APP_OAUTH_COOKIE), "§6: the public fetch, asked for the signer's host, is no signer sign-in (404, no state)", r.status);
 }
 
+// G4 (T2): a request reaching SignerGate for another host and scheme, with X-Forwarded-Host, is served at SIGNER_ORIGIN:
+// its login's every absolute URL names it; and the share and fleet handlers, under the signer context, serve nothing for
+// any other origin (so SignerGate's rebuilding of the request is what lets these through)
+{
+  const r = await gate("http://evil.example/auth/login?return=/fleet", { headers: { "x-forwarded-host": "evil.example", host: "evil.example" } });
+  const loc = r.headers.get("location") ?? "";
+  const to = loc ? new URL(loc) : null;
+  const absolute = [...decodeURIComponent(loc).matchAll(/https?:\/\/[^/?&#\s]+/g)].map((m) => m[0]).filter((o) => o !== WORKOS);
+  ok(r.status === 302 && to?.origin === WORKOS && to.searchParams.get("redirect_uri") === `${SIGNER_ORIGIN}/auth/callback` && absolute.length >= 1 && absolute.every((o) => o === SIGNER_ORIGIN), "T2: http://evil.example/auth/login through SignerGate: its redirect_uri, and every absolute URL but WorkOS's own, is SIGNER_ORIGIN", { s: r.status, absolute });
+  const st = stateOf(cookieOf(r, SIGNER_OAUTH_COOKIE));
+  ok(st.redirect_uri === `${SIGNER_ORIGIN}/auth/callback` && st.ret === "/fleet", "T2: and its signed state names SIGNER_ORIGIN's callback");
+  const s = await signerRow(db, {});
+  ok((await gate("http://evil.example/api/fleet/v1/session", { headers: { cookie: s.cookie, "x-forwarded-host": "evil.example" } })).status === 200, "T2: a fleet read for another host through SignerGate is served (at SIGNER_ORIGIN)");
+  // (and without SignerGate's rebuilding, the handlers themselves refuse another origin: the direct seam, its URL left
+  // as it came, never reaches a session)
+  ok((await gate("http://evil.example/auth/callback?error=access_denied&state=x")).status !== 404, "T2 (control): a callback through SignerGate for another host reaches the handler");
+}
+// N4: a signer login asked for WorkOS's sign-up screen (called past SignerGate's table, which would 404 the key) still
+// asks for no sign-up screen, and is still a fresh sign-in
+{
+  const r = await pub("/__signer-direct/auth/login?screen=sign-up");
+  const to = r.headers.get("location") ? new URL(r.headers.get("location")) : null;
+  ok(r.status === 302 && to && !to.searchParams.has("screen_hint") && to.searchParams.get("max_age") === "0", "N4: a signer login asked for sign-up: no screen_hint, max_age=0", r.status);
+  const a = await pub("/auth/login?screen=sign-up");
+  ok(new URL(a.headers.get("location")).searchParams.get("screen_hint") === "sign-up", "N4 (control): the app's login asked for it: screen_hint=sign-up");
+}
+
 // the callback makes a 'signer' row: an idle limit of an hour, 8 hours absolute, reauth_ms now; its cookie __Host-sb_signer
 let alice;
 {
@@ -191,6 +218,12 @@ let alice;
     const to = new URL(l.headers.get("location"));
     const cb = await callback({ to, oauth: cookieOf(l, SIGNER_OAUTH_COOKIE) }, "user_01RET", `session_ret${count}`);
     ok(cb.status === 302 && cb.headers.get("location") === `${SIGNER_ORIGIN}/`, `§9: return ${JSON.stringify(ret)}: ends at SIGNER_ORIGIN/`, cb.headers.get("location"));
+  }
+  // N3: the dot rule: no segment may start with a dot ("/.x", "/a/.b", "/..x"), anything else of the plain alphabet is kept
+  for (const [ret, want] of [["/.x", "/"], ["/a/.b", "/"], ["/..x", "/"], ["/a.b", "/a.b"], ["/a/b./c", "/a/b./c"], ["/a/", "/a/"]]) {
+    const lr = await gate(`/auth/login?return=${encodeURIComponent(ret)}`);
+    const cb = await callback({ to: new URL(lr.headers.get("location")), oauth: cookieOf(lr, SIGNER_OAUTH_COOKIE) }, "user_01RET", `session_dot${count}`);
+    ok(cb.headers.get("location") === `${SIGNER_ORIGIN}${want}`, `N3: return ${ret}: ends at SIGNER_ORIGIN${want}`, cb.headers.get("location"));
   }
   const l = await gate(`/auth/login?return=${encodeURIComponent("/fleet/hosts")}`);
   const cb = await callback({ to: new URL(l.headers.get("location")), oauth: cookieOf(l, SIGNER_OAUTH_COOKIE) }, "user_01RET", "session_retok");
@@ -267,6 +300,8 @@ let alice;
     const expired = Buffer.from(JSON.stringify({ ...st, exp: nowS() - 1 })).toString("base64url");
     // (the other context's kind and redirect_uri, under THIS context's own label: only H2's check refuses it)
     const crossed = Buffer.from(JSON.stringify({ ...st, kind: app ? "signer" : "app", redirect_uri: app ? `${SIGNER_ORIGIN}/auth/callback` : `${APP_ORIGIN}/auth/callback` })).toString("base64url");
+    const kindOnly = Buffer.from(JSON.stringify({ ...st, kind: app ? "signer" : "app" })).toString("base64url");
+    const uriOnly = Buffer.from(JSON.stringify({ ...st, redirect_uri: app ? `${SIGNER_ORIGIN}/auth/callback` : `${APP_ORIGIN}/auth/callback` })).toString("base64url");
     for (const [what, cookie] of [
       ["a bad MAC", `${name}=${payload}.${sig.slice(0, -1)}${sig.endsWith("0") ? "1" : "0"}`],
       ["a MAC under another key", `${name}=${payload}.${createHmac("sha256", "another-key").update("workos-oauth\n" + payload).digest("hex")}`],
@@ -276,6 +311,9 @@ let alice;
       ["a missing MAC", `${name}=${payload}`], ["an empty MAC", `${name}=${payload}.`],
       ["an expired state (valid MAC)", `${name}=${expired}.${mac(expired)}`],
       ["the other context's kind and redirect_uri under this context's own label (H2)", `${name}=${crossed}.${mac(crossed)}`],
+      // (one field at a time, each under the label this callback accepts, so only that field's check can refuse it)
+      [`kind "${app ? "signer" : "app"}" with this context's own redirect_uri, validly signed (H2, the kind alone)`, `${name}=${kindOnly}.${mac(kindOnly)}`],
+      [`this context's kind with the ${app ? "signer's" : "app's"} redirect_uri, validly signed (H2, the redirect_uri alone)`, `${name}=${uriOnly}.${mac(uriOnly)}`],
     ]) {
       const n = await sessionCount(), calls = fake.authCalls;
       const r = await callback(l, "user_01B3", `session_b3${count}`, { app, cookie });
@@ -302,6 +340,7 @@ let alice;
     ["an over-long code", `?code=${"a".repeat(513)}&state=${state}`], ["both code and error", `?code=abc&error=access_denied&state=${state}`], ["an error outside [a-z_]", `?error=Access-Denied&state=${state}`],
     ["an empty code", `?code=&state=${state}`], ["an over-long state", `?code=abc&state=${"s".repeat(257)}`], ["an over-long error_description", `?error=access_denied&state=${state}&error_description=${"d".repeat(1025)}`],
     ["error_description beside a code", `?code=abc&state=${state}&error_description=x`],
+    ["an error of 65 bytes", `?error=${"e".repeat(65)}&state=${state}`], ["an error with a space", `?error=access%20denied&state=${state}`], ["an error with a +", `?error=access+denied&state=${state}`],
   ]) {
     const calls = fake.authCalls;
     const r = await gate(`/auth/callback${q}`, { headers: { cookie: l.oauth } });
@@ -378,10 +417,11 @@ const allow = await allowTable();
     for (const method of ["GET", "POST"]) ok(await notFound(await gate(path, { method, headers: { cookie: alice.cookie, ...SIGNER_POST }, ...(method === "POST" ? { body: "{}" } : {}) })), `G2: SignerGate ${method} ${path}: 404, even called directly`);
   }
   // (unconfigured, SignerGate answers nothing: 404 everywhere, never served under a guessed origin)
-  for (const [what, origin] of [["no SIGNER_ORIGIN", undefined], ["SIGNER_ORIGIN with a path", `${SIGNER_ORIGIN}/`], ["an http SIGNER_ORIGIN", "http://keys-dev.sagebrush.space"]]) {
+  for (const [what, origin] of [["no SIGNER_ORIGIN", undefined], ["SIGNER_ORIGIN with a trailing slash", `${SIGNER_ORIGIN}/`], ["SIGNER_ORIGIN with a path (N2)", `${SIGNER_ORIGIN}/x`], ["an http SIGNER_ORIGIN", "http://keys-dev.sagebrush.space"]]) {
     const bare = await signerSite({ bindings: { SIGNER_ORIGIN: origin }, outbound });
     try {
-      ok(await notFound(await bare.gate("/auth/login")) && (await bare.pub("/api/share/me")).status === 401, `SignerGate with ${what}: 404 (the public fetch unchanged)`);
+      const s = await signerRow(bare.shareDb, {});
+      ok(await notFound(await bare.gate("/auth/login")) && await notFound(await bare.gate("/api/fleet/v1/session", { headers: { cookie: s.cookie } })) && await notFound(await bare.gate("/auth/logout", { method: "POST", headers: { cookie: s.cookie, ...SIGNER_POST } })) && (await bare.pub("/api/share/me")).status === 401, `SignerGate with ${what}: 404 to everything (the public fetch unchanged)`);
     } finally { await bare.dispose(); }
   }
 }
@@ -403,6 +443,11 @@ const allow = await allowTable();
   // (S2 at sign-out: two cookies end nothing)
   const two = await gate("/auth/logout", { method: "POST", headers: { cookie: `${bob.cookie}; ${bob.cookie}`, ...SIGNER_POST } });
   ok(two.status === 400 && (await live()), "S2: a sign-out with two signer cookies: refused, nothing ended");
+  // (T5: share's own sign-out, called directly with a signer context past SignerGate, holds the Origin check itself)
+  for (const [what, h] of [["the app's Origin", { origin: APP_ORIGIN, "sec-fetch-site": "same-origin" }], ["no Origin", { "sec-fetch-site": "same-origin" }], ["Sec-Fetch-Site cross-site", { origin: SIGNER_ORIGIN, "sec-fetch-site": "cross-site" }]]) {
+    const r = await pub("/__signer-direct/auth/logout", { method: "POST", headers: { cookie: bob.cookie, ...h } });
+    ok(r.status === 403 && (await jsonOf(r))?.error === "origin" && (await live()) && (await fleetSession(bob.cookie)).status === 200, `T5: share's signer sign-out called directly with ${what}: 403 origin, the session still live`, r.status);
+  }
   // (an app token in the signer cookie ends nothing of the app's)
   const appRows = (await sessions("token_hash = ?1", sha(tokenOf(alice.app)))).length;
   await gate("/auth/logout", { method: "POST", headers: { cookie: `${SIGNER_COOKIE}=${tokenOf(alice.app)}`, ...SIGNER_POST } });
@@ -492,5 +537,17 @@ const allow = await allowTable();
 }
 
 await site.dispose();
+
+// N5: a deployment that isn't WorkOS's (AUTH_PROVIDER "local") holding a 'signer' row: no session, on either path
+{
+  const local = await signerSite({ bindings: { AUTH_PROVIDER: "local" } });
+  try {
+    const s = await signerRow(local.shareDb, {});
+    ok((await local.gate("/api/fleet/v1/session", { headers: { cookie: s.cookie } })).status === 401, "N5: local mode, a 'signer' row through SignerGate: no session (401)");
+    ok((await local.pub("/api/fleet/v1/session", { headers: { cookie: `${APP_COOKIE}=${s.token}` } })).status === 401, "N5: and as the app's cookie on the public path: no session (401)");
+    const lo = await signerRow(local.shareDb, { kind: "local" });
+    ok((await local.pub("/api/fleet/v1/session", { headers: { cookie: `${APP_COOKIE}=${lo.token}` } })).status === 200, "N5 (control): a whole 'local' row on the public path is a session");
+  } finally { await local.dispose(); }
+}
 console.log(`${count - failures}/${count} signer session checks passed`);
 process.exit(failures ? 1 : 0);
