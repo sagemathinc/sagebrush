@@ -191,10 +191,19 @@ def scalar_shift():
         print(23, *error(lambda: f(np.array(1), axes=())))
 
 
+
+def invalid_norm():
+    # (NumPy's message differs by direction: a space after the first comma for the inverse transforms only)
+    for name in ("fft", "ifft", "rfft", "irfft", "hfft", "ihfft", "fft2", "ifft2", "rfft2", "irfft2", "fftn", "ifftn",
+                 "rfftn", "irfftn"):
+        x = [[1., 2.], [3., 4.]] if name[-1] in "2n" else [1., 2., 3., 4.]
+        print(24, name, *error(lambda: getattr(fft, name)(x, norm="bad")))
+
+
 cases = [repeated, nd_out, no_axes, shift_copy, even_range, odd_range,
          inverse_infinity, component_norm, hermitian_subnormal, single_precision,
          refused_out, odd_dc, whole_axis, mismatched_axes, real_only, input_types,
-         override, hermitian_out, index_length, zero_length, overflow, scalar_shift]
+         override, hermitian_out, index_length, zero_length, overflow, scalar_shift, invalid_norm]
 for case in cases:
     try:
         case()

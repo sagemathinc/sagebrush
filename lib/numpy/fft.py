@@ -11,6 +11,11 @@ __all__ = ["fft", "ifft", "rfft", "irfft", "fft2", "ifft2", "fftn", "ifftn", "rf
            "hfft", "ihfft", "fftfreq", "rfftfreq", "fftshift", "ifftshift"]
 
 
+def _bad_norm(norm, inverse):
+    # (NumPy words it with a space after the first comma for the inverse transforms only)
+    return ValueError('Invalid norm value %s; should be "backward",%s"ortho" or "forward".' % (norm, " " if inverse else ""))
+
+
 def _scale(norm, n, inverse, round_real):
     if norm in (None, "backward"):
         return round_real(1.0 / round_real(n)) if inverse else 1.0
@@ -18,7 +23,7 @@ def _scale(norm, n, inverse, round_real):
         return round_real(1.0 / round_real(_np.sqrt(round_real(n))))
     if norm == "forward":
         return 1.0 if inverse else round_real(1.0 / round_real(n))
-    raise ValueError('Invalid norm value %s; should be "backward","ortho" or "forward".' % (norm,))
+    raise _bad_norm(norm, inverse)
 
 
 def _length(n, default):
@@ -179,10 +184,13 @@ def irfft(a, n=None, axis=-1, norm=None, out=None):
 
 
 def _swap_norm(norm):
+    # (hfft and ihfft: both inverse transforms in NumPy's message, though ihfft runs the forward rfft)
     if norm in (None, "backward"):
         return "forward"
     if norm == "forward":
         return "backward"
+    if norm != "ortho":
+        raise _bad_norm(norm, True)
     return norm
 
 

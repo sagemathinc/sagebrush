@@ -78,3 +78,17 @@
 23 ValueError not enough values to unpack (expected 2, got 0)
 23 ValueError not enough values to unpack (expected 2, got 0)
 23 ValueError not enough values to unpack (expected 2, got 0)
+24 fft ValueError Invalid norm value bad; should be "backward","ortho" or "forward".
+24 ifft ValueError Invalid norm value bad; should be "backward", "ortho" or "forward".
+24 rfft ValueError Invalid norm value bad; should be "backward","ortho" or "forward".
+24 irfft ValueError Invalid norm value bad; should be "backward", "ortho" or "forward".
+24 hfft ValueError Invalid norm value bad; should be "backward", "ortho" or "forward".
+24 ihfft ValueError Invalid norm value bad; should be "backward", "ortho" or "forward".
+24 fft2 ValueError Invalid norm value bad; should be "backward","ortho" or "forward".
+24 ifft2 ValueError Invalid norm value bad; should be "backward", "ortho" or "forward".
+24 rfft2 ValueError Invalid norm value bad; should be "backward","ortho" or "forward".
+24 irfft2 ValueError Invalid norm value bad; should be "backward", "ortho" or "forward".
+24 fftn ValueError Invalid norm value bad; should be "backward","ortho" or "forward".
+24 ifftn ValueError Invalid norm value bad; should be "backward", "ortho" or "forward".
+24 rfftn ValueError Invalid norm value bad; should be "backward","ortho" or "forward".
+24 irfftn ValueError Invalid norm value bad; should be "backward", "ortho" or "forward".
