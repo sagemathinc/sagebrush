@@ -10,11 +10,13 @@
 //   node scripts/core-api-surface.mjs --update   record additions at level + 1
 //
 // Levels increase in merge order.  A branch's additions take the next free
-// level above master's at the time the branch is ready to merge, recorded on
-// current master's surface (take master's core-api-surface.json, run --update,
-// set CORE_API_LEVEL); a level is never kept from an older base.  A level below
-// master's would claim, for every build at master's level, names those builds
-// lack: a check of level >= N must mean the names recorded at N are there.
+// level above master's at the time the branch is ready to merge: merge current
+// master into the branch, take master's core-api-surface.json, run --update on
+// the merged build, and set CORE_API_LEVEL.  A level is never kept from an older
+// base.  A level below master's would claim, for every build at master's level,
+// names those builds lack: a check of level >= N must mean the names recorded
+// at N are there, except those whose approved removal the surface records at a
+// later level.
 //
 // Public modules: the library's and bundled packages' modules with no part
 // starting with "_", and public builtin modules; their non-underscore names;
