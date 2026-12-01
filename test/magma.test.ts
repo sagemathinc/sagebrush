@@ -2803,3 +2803,12 @@ test("a call is located by the binding in scope at it: an optional parameter is,
   // a variable assigned a named function's name later is a variable again
   assert.match(magmaToPython("function g(n) return n; end function;\ng := ChangeRing;\ng(1, 2);\n"), /_m\._call(_bare)?\(\(3, 2\), g, 1, 2\)/);
 });
+
+test("a list comprehension of a large shared value fits a 96 MiB heap, as a sequence's does (its elements are copied only when assigned)", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  const r = spawnSync(process.execPath, ["--max-old-space-size=96", join(__dirname, "..", "src", "cli.js"), "--magma"],
+    { input: 'S := [i : i in [1..1500]];\nprint #[* S : j in [1..12000] *];\nprint "after";\n', encoding: "utf8", timeout: WALL(120000) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "12000\nafter\n");
+});

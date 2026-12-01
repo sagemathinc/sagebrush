@@ -1858,13 +1858,15 @@ def _assign_path(obj, path, val):
         raise _no_attributes(i, pos)
     if isinstance(obj, MList):
         # (L[i] := v for i in 1 .. #L + 1, as Magma's; else its words)
-        if isinstance(i, bool) or not isinstance(i, int) or not 1 <= i <= len(obj) + 1:
+        if isinstance(i, bool) or not isinstance(i, int):
+            raise MagmaError("Bad list index type", ":=", False, pos)
+        if not 1 <= i <= len(obj) + 1:
             raise MagmaError("List index out of range", ":=", False, pos)
         if len(path) == 1:
             new = val if val is _DELETE else _own(val)
         else:
             if i == len(obj) + 1:
-                raise MagmaError("List index out of range", ":=", False, pos)
+                raise MagmaError("Illegal indexing of non-existent component", ":=", False, pos)
             new = _assign_path(obj[i - 1], path[1:], val)
         if new is _DELETE:
             raise MagmaError("deleting a list's element is not supported yet", ":=", True, pos)
@@ -5072,7 +5074,8 @@ def _str1(v, indent, col, tail):
         for k, x in enumerate(v):
             comma = "," if k < len(v) - 1 else ""
             if _atomic(x) or type(x).__name__ == "MList":
-                text = _inline(x) if _atomic(x) else _str(x, indent)
+                # (a list after another element on a line of its own goes there too, 4 deeper)
+                text = _inline(x) if _atomic(x) else _str(x, indent + 4 if after else indent)
                 out += ("\n" + pad if after else " ") + text + comma
                 after = False
             else:
@@ -10118,8 +10121,9 @@ class MList(list):
 
 
 def _list(items):
-    """[* a, b, ... *]: a list of the values (each its own copy, as a sequence's)."""
-    return MList([_own(x) for x in items])
+    """[* a, b, ... *]: a list of the values (copied when the list is
+    assigned or passed, as a sequence literal's are: _own)."""
+    return MList(items)
 
 
 def _qexp(a, prec):
