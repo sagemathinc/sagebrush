@@ -89,3 +89,35 @@ probe("21 extension log codomain", lambda: parent((_sage_const_1 +a).log(change_
 probe("21 divergent exponential", lambda: a.exp())
 probe("23 digit alphabet", lambda: (str(Qp(_sage_const_11 , _sage_const_1 , print_mode="digits")(_sage_const_10 )), str(Qp(_sage_const_3 , _sage_const_2 , print_mode="digits", print_alphabet=("a", "b", "c"))(_sage_const_4 ))))
 probe("23 digit terms", lambda: Qp(_sage_const_3 , _sage_const_2 , print_mode="digits", print_max_terms=_sage_const_1 )(_sage_const_1 ))
+
+probe("hold 1 low cap inverse conversion", lambda: extension(_sage_const_3 , True)(extension(_sage_const_1 , True).gen()**(-_sage_const_2 )))
+def nonzero_middle_term():
+    f = (x**_sage_const_2  + _sage_const_3 *x + _sage_const_3 )
+    src = Qp(_sage_const_3 , _sage_const_1 ).extension(f, names="a")
+    dst = Qp(_sage_const_3 , _sage_const_3 ).extension(f, names="a")
+    return dst(src.gen()**(-_sage_const_1 ))
+
+probe("hold 1 inverse conversion with middle term", nonzero_middle_term)
+probe("hold 2 finite coefficient", lambda: L([_sage_const_0 , Zp(_sage_const_3 , _sage_const_1 )(_sage_const_1 )]))
+probe("hold 2 zero coefficient", lambda: L([_sage_const_0 , Zp(_sage_const_3 , _sage_const_1 )(_sage_const_0 , _sage_const_1 )]))
+probe("hold 2 exact coefficient", lambda: L([_sage_const_0 , _sage_const_1 ]))
+probe("hold 2 polynomial coefficient", lambda: L(Zp(_sage_const_3 , _sage_const_1 )['x'].gen()))
+probe("hold 2 modular coefficient", lambda: L([_sage_const_0 , Mod(_sage_const_1 , _sage_const_3 )]))
+probe("hold 2 higher coefficient precision", lambda: L([_sage_const_0 , Zp(_sage_const_3 , _sage_const_5 )(_sage_const_1 )]))
+
+def branch_log(keyword, branch, change_frac=True):
+    result = R(_sage_const_5 ).log(change_frac=change_frac, **{keyword: branch})
+    return result, parent(result)
+
+probe("hold 3 pi branch field", lambda: branch_log("pi_branch", Qp(_sage_const_5 , _sage_const_1 )(_sage_const_1 )))
+probe("hold 3 p branch field", lambda: branch_log("p_branch", Qp(_sage_const_5 , _sage_const_1 )(_sage_const_1 )))
+probe("hold 3 larger field", lambda: branch_log("pi_branch", Qp(_sage_const_5 , _sage_const_5 )(_sage_const_1 )))
+probe("hold 3 integral result", lambda: branch_log("pi_branch", Qp(_sage_const_5 , _sage_const_1 )(_sage_const_1 ), False))
+probe("hold 4 negative log precision", lambda: R(_sage_const_6 ).log(aprec=-_sage_const_1 ))
+probe("hold 4 negative exp precision", lambda: R(_sage_const_5 ).exp(-_sage_const_1 ))
+probe("hold 4 nonconvergent exponential", lambda: R(_sage_const_6 ).exp(-_sage_const_1 ))
+probe("hold 4 generic exponential", lambda: R(_sage_const_5 ).exp(-_sage_const_1 , algorithm="generic"))
+probe("hold 4 generic logarithm", lambda: R(_sage_const_6 ).log(aprec=-_sage_const_1 , algorithm="generic"))
+probe("hold 5 boundary inverse", lambda: ~(R(_sage_const_0 , _sage_const_1 ) % R(_sage_const_5 )))
+probe("hold 5 boundary divisor", lambda: R(_sage_const_1 ) % (R(_sage_const_0 , _sage_const_1 ) % R(_sage_const_5 )))
+probe("hold 5 inexact zero inverse", lambda: ~(R(_sage_const_0 , _sage_const_1 ) % R(_sage_const_25 )))

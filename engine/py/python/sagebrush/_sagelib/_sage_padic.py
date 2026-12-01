@@ -1263,22 +1263,26 @@ class pAdicCappedRelativeElement:
         n = _prec_arg(aprec)
         P, x = self._parent, self._x
         pb = None
-        if x.v != 0:
+        Q = P
+        branch = p_branch if p_branch is not None else pi_branch
+        if not x.is_zero() and x.v != 0 and branch is not None:
+            t = self._coerce(branch)
+            if t is None:
+                raise TypeError("incompatible logarithm branch")
+            Q, _, pb = t
             if p_branch is not None:
-                pb = P.fraction_field()(p_branch)
-            elif pi_branch is not None:
-                try:
-                    pb = P(pi_branch)
-                except ValueError:
-                    pb = P.fraction_field()(pi_branch)
-                if isinstance(pi_branch, pAdicCappedRelativeElement) and pi_branch.parent()._field:
-                    pb = P.fraction_field()(pi_branch)
-        y = x.log(P._prec, None if pb is None else pb._x)
+                Q = Q.fraction_field()
+        y = x.log(Q._prec, pb, None if algorithm == "generic" else n)
+        if n is not None:
+            y = y.add_bigoh(n)
+            # The generic series accepts negative precision, so its
+            # truncated result belongs to a field.
+            if n < 0:
+                Q = Q.fraction_field()
         if not P._field and y.v is not None and y.v < 0 and not change_frac:
-            raise ValueError("logarithm is not integral")
-        if change_frac and pb is not None and pb.parent()._field:
-            P = P.fraction_field()
-        return P._element(y if n is None else y.add_bigoh(n))
+            raise ValueError("logarithm is not integral, use change_frac=True to obtain a result in the fraction field")
+        P = Q if change_frac else P
+        return P._element(y.recap(P._prec))
 
     def exp(self, aprec=None, algorithm=None):
         """The p-adic exponential (for valuation >= 1, >= 2 if p = 2), to
@@ -1295,7 +1299,7 @@ class pAdicCappedRelativeElement:
             raise ValueError("unknown exponential algorithm")
         n = _prec_arg(aprec)
         P = self._parent
-        y = self._x.exp(P._prec)
+        y = self._x.exp(P._prec, None if algorithm == "generic" else n)
         return P._element(y if n is None else y.add_bigoh(n))
 
     def square_root(self, extend=True, all=False, algorithm=None):
@@ -1361,15 +1365,8 @@ def _compare(x, y):
     return (ka > kb) - (ka < kb)
 
 
-def _check_divisor(y):
-    if y.is_exact_zero():
-        raise ZeroDivisionError("cannot divide by zero")
-    if y.is_zero():
-        raise PrecisionError("cannot divide by something indistinguishable from zero")
-
-
 def _remainder(x, y, cap):
-    _check_divisor(y)
+    y._check_divisor()
     p, n = x.p, y.v
     if x.is_exact_zero() or x.v >= n and not x.is_zero():
         return _Padic.exact_zero(p)
@@ -1384,7 +1381,7 @@ def _remainder(x, y, cap):
 
 
 def _floor_quotient(x, y, cap):
-    _check_divisor(y)
+    y._check_divisor()
     if x.is_exact_zero():
         return x
     n = y.v

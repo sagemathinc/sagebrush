@@ -203,12 +203,19 @@ class Padic:
             return Padic.inexact_zero(self.p, v)
         return Padic(self.p, v, self.u * o.u % self.p ** r, r)
 
-    def inverse(self, cap):
-        """1/self: valuation negated, the same relative precision."""
+    def _check_divisor(self):
         if self.r is None:
             raise ZeroDivisionError("cannot divide by zero")
         if self.r == 0:
             raise PrecisionError("cannot divide by something indistinguishable from zero")
+        if not self.u:
+            # A remainder at the precision boundary retains a zero lift
+            # with positive relative precision.
+            raise ZeroDivisionError
+
+    def inverse(self, cap):
+        """1/self: valuation negated, the same relative precision."""
+        self._check_divisor()
         r = min(self.r, cap)
         return Padic(self.p, -self.v, pow(self.u, -1, self.p ** r), r)
 
@@ -267,7 +274,7 @@ class Padic:
 
     teichmuller = staticmethod(teichmuller)
 
-    def log(self, cap, p_branch=None):
+    def log(self, cap, p_branch=None, aprec=None):
         """The p-adic logarithm.  For a unit u known modulo p^r, log u is
         known modulo p^r: log u = log(u / w), w the root of unity congruent
         to u (log w = 0; for p = 2, w = +-1 with u/w = 1 mod 4), and
@@ -279,6 +286,8 @@ class Padic:
             raise ValueError("logarithm is not defined at zero")
         if self.v != 0 and p_branch is None:
             raise ValueError("you must specify a branch of the logarithm for non-units")
+        if aprec is not None and aprec < 0:
+            raise OverflowError("can't convert negative value to unsigned long")
         A = self.r
         m = p ** A
         if p == 2:
@@ -306,19 +315,20 @@ class Padic:
         vb = p_branch.mul(Padic.from_rational(p, self.v, cap), cap)
         return vb.add(lu, cap)
 
-    def exp(self, cap):
+    def exp(self, cap, aprec=None):
         """exp(x) for v(x) >= 1 (p = 2: >= 2): known to the absolute
         precision of x, at most cap (exp(x + d) = exp(x) exp(d)); the series
         sum x^k / k! is summed exactly while k v(x) - v_p(k!) can be below
         it."""
         p = self.p
+        need = 2 if p == 2 else 1
+        if self.r is not None and self.v < need:
+            raise ValueError("Exponential does not converge for that input.")
+        if aprec is not None and aprec < 0:
+            raise OverflowError("can't convert negative value to unsigned long")
         if self.r is None:
             return Padic(p, 0, 1 % p ** cap, cap)
-        A = self.absprec()
-        need = 2 if p == 2 else 1
-        if self.v < need:
-            raise ValueError("Exponential does not converge for that input.")
-        A = min(A, cap)
+        A = min(self.absprec(), cap)
         m = p ** A
         if self.r == 0:
             return Padic.from_abs(p, 1, 0, A, cap)

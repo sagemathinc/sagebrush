@@ -19,7 +19,7 @@ from fractions import Fraction as _F
 
 from _padic import Padic as _Padic, _vp as _integer_val_unit
 from _sage_padic import (PrecisionError, _prec_arg, _int_exponent, _exact_number,
-                         _prime_power_exponent, _check_padic_memory)
+                         _prime_power_exponent, _check_padic_memory, pAdicCappedRelativeElement)
 
 
 def _sa():
@@ -501,6 +501,14 @@ class EisensteinExtensionGeneric:
                 c = _from_base(E, self._base(coefficient), cap)
                 if not c.is_exact_zero():
                     c = _Val(c.v + i, c.a, c.b, c.r)
+                    # An inexact power-basis coefficient bounds the whole
+                    # element at its original absolute precision in base units.
+                    if isinstance(coefficient, pAdicCappedRelativeElement):
+                        n = coefficient._x.absprec()
+                        c = _add_bigoh(c, 2 * n)
+                    elif type(coefficient).__name__.startswith("IntegerMod"):
+                        n = _prime_power_exponent(coefficient.modulus(), self._p)
+                        c = _add_bigoh(c, 2 * n)
                 y = _add(E, y, c, cap)
         elif type(x).__name__.startswith("IntegerMod"):
             n = _prime_power_exponent(x.modulus(), self._p)
@@ -668,9 +676,12 @@ def _convert_extension(P, Q, y):
     if r + 2 > 2 * k and (j or odd):
         # The source's defining coefficients in this conversion are
         # their representatives modulo the ground ring's cap.
-        S = _Ext(p, _mod(Q._c1, p, k), _mod(Q._c0, p, k))
-        if j < 0 and not S.c0:
-            raise PrecisionError("not enough precision to invert the source uniformizer")
+        c0 = _mod(Q._c0, p, k)
+        if j < 0 and not c0:
+            # The constant coefficient has valuation one. Retain its first
+            # nonzero digit so that alpha^2 / p is invertible.
+            c0 = p * _mod(_F(Q._c0, p), p, 1)
+        S = _Ext(p, _mod(Q._c1, p, k), c0)
         work = r + odd
         a, b = S.mul(a, b, *_uniformizer_unit_power(S, j, work))
         if odd:

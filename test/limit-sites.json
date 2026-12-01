@@ -7177,6 +7177,21 @@
   "owner": "python (@sagebrush-python)",
   "reason": "CPython 3.14's os.PathLike, copied: the abstract method's body, not a cap"
  },
+ "lib/_padic.py :: Padic.exp :: A = min(self.absprec(), cap) #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "Capped-relative p-adic precision is part of the numeric model."
+ },
+ "lib/_padic.py :: Padic.exp :: def exp(self, cap, aprec=None): #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "Capped-relative p-adic precision is part of the numeric model."
+ },
+ "lib/_padic.py :: Padic.log :: def log(self, cap, p_branch=None, aprec=None): #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "Capped-relative p-adic precision is part of the numeric model."
+ },
  "lib/_png.py ::  :: MAX_AXIS = 16384 #0": {
   "class": "1+2",
   "owner": "raster/image I/O",

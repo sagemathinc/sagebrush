@@ -67,3 +67,23 @@
 21 divergent exponential ValueError
 23 digit alphabet ('...A', '...bb')
 23 digit terms ValueError
+hold 1 low cap inverse conversion a^-2 + O(a^0)
+hold 1 inverse conversion with middle term a^-1 + 1 + O(a)
+hold 2 finite coefficient a + O(a^2)
+hold 2 zero coefficient O(a^2)
+hold 2 exact coefficient a + O(a^7)
+hold 2 polynomial coefficient a + O(a^2)
+hold 2 modular coefficient a + O(a^2)
+hold 2 higher coefficient precision a + O(a^7)
+hold 3 pi branch field (1 + O(5), 5-adic Field with capped relative precision 1)
+hold 3 p branch field (1 + O(5), 5-adic Field with capped relative precision 1)
+hold 3 larger field (1 + O(5^3), 5-adic Field with capped relative precision 5)
+hold 3 integral result (1 + O(5), 5-adic Ring with capped relative precision 3)
+hold 4 negative log precision OverflowError
+hold 4 negative exp precision OverflowError
+hold 4 nonconvergent exponential ValueError
+hold 4 generic exponential O(5^-1)
+hold 4 generic logarithm ValueError
+hold 5 boundary inverse ZeroDivisionError
+hold 5 boundary divisor ZeroDivisionError
+hold 5 inexact zero inverse PrecisionError
