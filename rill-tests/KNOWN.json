@@ -86,6 +86,21 @@
    "reason": "lists: options()'s value printed (A1.6)",
    "sha256": "e996e7bc861af8a4c5b1ec3140fc965f8d8093f19fde737a6826e2bebf0dd3c2"
   },
+  "rill-tests/arith/test_2.R#mod-loss-of-accuracy-per-element": {
+   "class": "not-implemented",
+   "reason": "several warnings in one statement (A1.4)",
+   "sha256": "1b29f13866794d9989161b95e0b52c8eb8ba2b4fadc15878469dd36431b3a779"
+  },
+  "rill-tests/arith/test_3.R#as-character-15-digits-correctly-rounded": {
+   "class": "r-inexact",
+   "reason": "R's 15-digit as.character is not correctly rounded here; Rill's is (documented deviation, design/rill.md section 14)",
+   "sha256": "ce681c26ab0f02ca91d443dd0895445d66d4384720813a548013dff1cede2265"
+  },
+  "rill-tests/arith/test_3.R#decimal-literal-correctly-rounded": {
+   "class": "r-inexact",
+   "reason": "R parses 2.374371854141803e175 to a neighbouring double; Rill rounds it correctly (documented deviation, design/rill.md section 14)",
+   "sha256": "b56cd55a44f29dbafa614ec1295b7a1d14b7fd2d750051704429d782d80ba2b3"
+  },
   "rill-tests/core/test_1.R#colon-chr-bad": {
    "class": "not-implemented",
    "reason": "several warnings in one statement, after an error (A1.4)",
@@ -135,6 +150,81 @@
    "class": "not-implemented",
    "reason": "replacement assignment df$z <- (A3: replacement forms)",
    "sha256": "922e9b3866229f1df779ee2bcb707c556d2a92541616f386d76f2934823db24e"
+  },
+  "rill-tests/df/test_4.R#df-columns-infinite": {
+   "class": "not-implemented",
+   "reason": "R's undefined columns selected names the S3 method `[.data.frame`, with its Calls: line (A1.3: S3 dispatch); the message itself is R's",
+   "sha256": "1565b5e263378836e41b48b907b9318f4a53341665ce76765e53914f39797943"
+  },
+  "rill-tests/df/test_4.R#df-columns-long-mask": {
+   "class": "not-implemented",
+   "reason": "R's undefined columns selected names the S3 method `[.data.frame`, with its Calls: line (A1.3: S3 dispatch); the message itself is R's",
+   "sha256": "a6d339a84c4bac3966a36cfa86c01709801daf0f3960d2fbe401aa4129589207"
+  },
+  "rill-tests/df/test_4.R#df-rows-infinite": {
+   "class": "not-implemented",
+   "reason": "selecting rows with Inf or NaN, which R answers with a row of NAs named NA (A3: data frame row selection); Rill refuses",
+   "sha256": "977a3f852aded7a22385f0021856c1e49daf941d7dce81213ead8664ba977a90"
+  },
+  "rill-tests/df/test_4.R#head-nan": {
+   "class": "not-implemented",
+   "reason": "R's invalid 'n' error names the S3 method head.default, with its Calls: line (A1.3: S3 dispatch); Rill refuses",
+   "sha256": "0be9908ed9b9db313a2b3c2789d4e37f4c32afe03921ddaca52b7728902cfab4"
+  },
+  "rill-tests/df/test_5.R#df-columns-mixed-inf": {
+   "class": "not-implemented",
+   "reason": "R's mixed-sign error names the S3 method `[.default`, with its Calls: line (A1.3: S3 dispatch); the message itself is R's",
+   "sha256": "36928dd3291d2e13946ddc8ff9123adcd16cbe655e04ca2cd4ccca6e8f62034c"
+  },
+  "rill-tests/df/test_5.R#df-columns-mixed-nan": {
+   "class": "not-implemented",
+   "reason": "R's mixed-sign error names the S3 method `[.default`, with its Calls: line (A1.3: S3 dispatch); the message itself is R's",
+   "sha256": "b91236497cd6ddb0691aa32a3f687e084dd28a95625b3759ff7cc107379f6413"
+  },
+  "rill-tests/df/test_6.R#df-columns-fraction-inf": {
+   "class": "not-implemented",
+   "reason": "R's undefined columns selected names the S3 method `[.data.frame`, with its Calls: line (A1.3: S3 dispatch); the message itself is R's",
+   "sha256": "5a44b86b73b815dd240d435506f14cd046ceba64f245b41e3486796478c97123"
+  },
+  "rill-tests/df/test_6.R#df-columns-mixed-signs": {
+   "class": "not-implemented",
+   "reason": "R's mixed-sign error names the S3 method `[.default`, with its Calls: line (A1.3: S3 dispatch); the message itself is R's",
+   "sha256": "0759406848b52c32f7f89553a7b41c8e8e4afde335cfa37a16df7b0646276121"
+  },
+  "rill-tests/df/test_7.R#df-double-bracket-past-end": {
+   "class": "not-implemented",
+   "reason": "R's subscript out of bounds names its internal call .subset2(x, i, exact = exact), with its Calls: line (A1.3: S3 dispatch); the message itself is R's",
+   "sha256": "822787db9e6bb1488fe9f58c208d04ae91e2c1216350d5c50c59ed515ecae1c6"
+  },
+  "rill-tests/df/test_8.R#dim-1d-array": {
+   "class": "not-implemented",
+   "reason": "array() (A3: arrays, after the matrices core)",
+   "sha256": "6967c2379a262acf7932fe33f94b369ca3563b1e2b25355a455c58c303c36c4b"
+  },
+  "rill-tests/df/test_8.R#dim-array": {
+   "class": "not-implemented",
+   "reason": "array() (A3: arrays, after the matrices core)",
+   "sha256": "f720ed4a398b19173c8645f6a0110f3eb8be283da6ca3fcb4ca54c60d8cabbd3"
+  },
+  "rill-tests/distributions/test_1.R#dist-16": {
+   "class": "not-implemented",
+   "reason": "the gamma and beta distributions (pgamma, pbeta), a later distributions PR (A3)",
+   "sha256": "893efb059a7b91d6799e380237628917bb62f8a3aa903db1012beed368762471"
+  },
+  "rill-tests/distributions/test_1.R#dist-6": {
+   "class": "not-implemented",
+   "reason": "the t distribution (pt, qt, dt), a later distributions PR (A3)",
+   "sha256": "3a41c9fd85cb31538ae15e18fd07bbb42e133637127fb109029cf3ac58ebfaa9"
+  },
+  "rill-tests/distributions/test_1.R#dist-7": {
+   "class": "not-implemented",
+   "reason": "the chi-squared distribution (pchisq, qchisq), a later distributions PR (A3)",
+   "sha256": "e47851eaebd5f8daf6718f0ac16116664f9ecb7fe56563d9dd1675125c58b98e"
+  },
+  "rill-tests/distributions/test_1.R#dist-8": {
+   "class": "not-implemented",
+   "reason": "the F distribution (pf, qf), a later distributions PR (A3)",
+   "sha256": "59d44d82d41475d48fe36ba5fe796ad80fdc42b8971578472099610c9b65fa89"
   },
   "rill-tests/fac/test_1.R#fac-12": {
    "class": "not-implemented",
@@ -220,6 +310,21 @@
    "class": "not-implemented",
    "reason": "str() and list replacement ($<-), later A3 PRs",
    "sha256": "6cdff1ae6025988583d1b31613cbcc7405f5bc2c491873d2f1edb5edd7c6e2ef"
+  },
+  "rill-tests/mat/test_2.R#mat2-12": {
+   "class": "not-implemented",
+   "reason": "attributes() as an R function, with the dim family (A1.6); matrix printing is in",
+   "sha256": "14ee3c77b296cd3f7ae304df51a962fe6512f87c7a8aeacb4e206e2a55c61b10"
+  },
+  "rill-tests/mat/test_2.R#mat2-2": {
+   "class": "not-implemented",
+   "reason": "attributes() as an R function, with the dim family (A1.6); matrix printing is in",
+   "sha256": "86c917c7f11a6262cf3df507c1d4f23c0a43e3884104af7108397fe0b1b115ff"
+  },
+  "rill-tests/mat/test_3.R#mat3-21": {
+   "class": "not-implemented",
+   "reason": "solve, det and chol of a matrix with NA, NaN or Inf are refused, not guessed from a LAPACK's NaN pivots (A1.6)",
+   "sha256": "7d10d490939720a44e221af7ea1501d34e428d158fd0d904946f67e35a31940c"
   },
   "rill-tests/parse/test_1.R#arg-empty-name": {
    "class": "not-implemented",
@@ -440,111 +545,6 @@
    "class": "not-implemented",
    "reason": "strings holding invalid UTF-8 and several warnings in one statement (A1.4)",
    "sha256": "8803a1e56a0393a458760f8b34aced6532561ba3a73928c7259c3b04b92ba593"
-  },
-  "rill-tests/arith/test_2.R#mod-loss-of-accuracy-per-element": {
-   "class": "not-implemented",
-   "reason": "several warnings in one statement (A1.4)",
-   "sha256": "1b29f13866794d9989161b95e0b52c8eb8ba2b4fadc15878469dd36431b3a779"
-  },
-  "rill-tests/arith/test_3.R#as-character-15-digits-correctly-rounded": {
-   "class": "r-inexact",
-   "reason": "R's 15-digit as.character is not correctly rounded here; Rill's is (documented deviation, design/rill.md section 14)",
-   "sha256": "ce681c26ab0f02ca91d443dd0895445d66d4384720813a548013dff1cede2265"
-  },
-  "rill-tests/arith/test_3.R#decimal-literal-correctly-rounded": {
-   "class": "r-inexact",
-   "reason": "R parses 2.374371854141803e175 to a neighbouring double; Rill rounds it correctly (documented deviation, design/rill.md section 14)",
-   "sha256": "b56cd55a44f29dbafa614ec1295b7a1d14b7fd2d750051704429d782d80ba2b3"
-  },
-  "rill-tests/df/test_4.R#df-columns-infinite": {
-   "class": "not-implemented",
-   "reason": "R's undefined columns selected names the S3 method `[.data.frame`, with its Calls: line (A1.3: S3 dispatch); the message itself is R's",
-   "sha256": "1565b5e263378836e41b48b907b9318f4a53341665ce76765e53914f39797943"
-  },
-  "rill-tests/df/test_4.R#df-columns-long-mask": {
-   "class": "not-implemented",
-   "reason": "R's undefined columns selected names the S3 method `[.data.frame`, with its Calls: line (A1.3: S3 dispatch); the message itself is R's",
-   "sha256": "a6d339a84c4bac3966a36cfa86c01709801daf0f3960d2fbe401aa4129589207"
-  },
-  "rill-tests/df/test_4.R#df-rows-infinite": {
-   "class": "not-implemented",
-   "reason": "selecting rows with Inf or NaN, which R answers with a row of NAs named NA (A3: data frame row selection); Rill refuses",
-   "sha256": "977a3f852aded7a22385f0021856c1e49daf941d7dce81213ead8664ba977a90"
-  },
-  "rill-tests/df/test_4.R#head-nan": {
-   "class": "not-implemented",
-   "reason": "R's invalid 'n' error names the S3 method head.default, with its Calls: line (A1.3: S3 dispatch); Rill refuses",
-   "sha256": "0be9908ed9b9db313a2b3c2789d4e37f4c32afe03921ddaca52b7728902cfab4"
-  },
-  "rill-tests/df/test_5.R#df-columns-mixed-inf": {
-   "class": "not-implemented",
-   "reason": "R's mixed-sign error names the S3 method `[.default`, with its Calls: line (A1.3: S3 dispatch); the message itself is R's",
-   "sha256": "36928dd3291d2e13946ddc8ff9123adcd16cbe655e04ca2cd4ccca6e8f62034c"
-  },
-  "rill-tests/df/test_5.R#df-columns-mixed-nan": {
-   "class": "not-implemented",
-   "reason": "R's mixed-sign error names the S3 method `[.default`, with its Calls: line (A1.3: S3 dispatch); the message itself is R's",
-   "sha256": "b91236497cd6ddb0691aa32a3f687e084dd28a95625b3759ff7cc107379f6413"
-  },
-  "rill-tests/df/test_6.R#df-columns-fraction-inf": {
-   "class": "not-implemented",
-   "reason": "R's undefined columns selected names the S3 method `[.data.frame`, with its Calls: line (A1.3: S3 dispatch); the message itself is R's",
-   "sha256": "5a44b86b73b815dd240d435506f14cd046ceba64f245b41e3486796478c97123"
-  },
-  "rill-tests/df/test_6.R#df-columns-mixed-signs": {
-   "class": "not-implemented",
-   "reason": "R's mixed-sign error names the S3 method `[.default`, with its Calls: line (A1.3: S3 dispatch); the message itself is R's",
-   "sha256": "0759406848b52c32f7f89553a7b41c8e8e4afde335cfa37a16df7b0646276121"
-  },
-  "rill-tests/df/test_7.R#df-double-bracket-past-end": {
-   "class": "not-implemented",
-   "reason": "R's subscript out of bounds names its internal call .subset2(x, i, exact = exact), with its Calls: line (A1.3: S3 dispatch); the message itself is R's",
-   "sha256": "822787db9e6bb1488fe9f58c208d04ae91e2c1216350d5c50c59ed515ecae1c6"
-  },
-  "rill-tests/df/test_8.R#dim-1d-array": {
-   "class": "not-implemented",
-   "reason": "array() (A3: arrays, after the matrices core)",
-   "sha256": "6967c2379a262acf7932fe33f94b369ca3563b1e2b25355a455c58c303c36c4b"
-  },
-  "rill-tests/df/test_8.R#dim-array": {
-   "class": "not-implemented",
-   "reason": "array() (A3: arrays, after the matrices core)",
-   "sha256": "f720ed4a398b19173c8645f6a0110f3eb8be283da6ca3fcb4ca54c60d8cabbd3"
-  },
-  "rill-tests/distributions/test_1.R#dist-16": {
-   "class": "not-implemented",
-   "reason": "the gamma and beta distributions (pgamma, pbeta), a later distributions PR (A3)",
-   "sha256": "893efb059a7b91d6799e380237628917bb62f8a3aa903db1012beed368762471"
-  },
-  "rill-tests/distributions/test_1.R#dist-6": {
-   "class": "not-implemented",
-   "reason": "the t distribution (pt, qt, dt), a later distributions PR (A3)",
-   "sha256": "3a41c9fd85cb31538ae15e18fd07bbb42e133637127fb109029cf3ac58ebfaa9"
-  },
-  "rill-tests/distributions/test_1.R#dist-7": {
-   "class": "not-implemented",
-   "reason": "the chi-squared distribution (pchisq, qchisq), a later distributions PR (A3)",
-   "sha256": "e47851eaebd5f8daf6718f0ac16116664f9ecb7fe56563d9dd1675125c58b98e"
-  },
-  "rill-tests/distributions/test_1.R#dist-8": {
-   "class": "not-implemented",
-   "reason": "the F distribution (pf, qf), a later distributions PR (A3)",
-   "sha256": "59d44d82d41475d48fe36ba5fe796ad80fdc42b8971578472099610c9b65fa89"
-  },
-  "rill-tests/mat/test_2.R#mat2-12": {
-   "class": "not-implemented",
-   "reason": "attributes() as an R function, with the dim family (A1.6); matrix printing is in",
-   "sha256": "14ee3c77b296cd3f7ae304df51a962fe6512f87c7a8aeacb4e206e2a55c61b10"
-  },
-  "rill-tests/mat/test_2.R#mat2-2": {
-   "class": "not-implemented",
-   "reason": "attributes() as an R function, with the dim family (A1.6); matrix printing is in",
-   "sha256": "86c917c7f11a6262cf3df507c1d4f23c0a43e3884104af7108397fe0b1b115ff"
-  },
-  "rill-tests/mat/test_3.R#mat3-21": {
-   "class": "not-implemented",
-   "reason": "solve, det and chol of a matrix with NA, NaN or Inf are refused, not guessed from a LAPACK's NaN pivots (A1.6)",
-   "sha256": "7d10d490939720a44e221af7ea1501d34e428d158fd0d904946f67e35a31940c"
   },
   "rill-tests/str/test_1.R#str-10": {
    "class": "not-implemented",
