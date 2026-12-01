@@ -641,11 +641,6 @@
    "reason": "outer() of a matrix, whose result is an array of three or more dimensions, which Rill doesn't hold or print yet (A3)",
    "sha256": "43ce9c9339278a673052c72ea808a0afc094dd0ea4e8eeb807c9c3d89104fe90"
   },
-  "rill-tests/mat/test_5.R#factor-mixed-array-refused": {
-   "class": "not-implemented",
-   "reason": "array attributes in arithmetic between factors and ordered factors (A3)",
-   "sha256": "a594e0bf62d0bd5498511c7603c6cc1d8ab4fa1d39f91891944dd99cbe21828b"
-  },
   "rill-tests/distributions/test_4.R#f-inexact-tail-precision": {
    "class": "r-inexact",
    "reason": "R 4.5.3 is 6.381 ulps from the 200-bit reference 2.959587950740988983169618114914452e-10",

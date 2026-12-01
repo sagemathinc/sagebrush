@@ -42,10 +42,10 @@ names(o * f); names(f * o)
 #-- factor-warning-names
 f <- factor(c("a", "b")); names(f) <- c("a", "b")
 names(f + 1)
-#-- factor-mixed-array-refused
+#-- factor-mixed-array
 f <- outer(1, c(1, 2), "factor")
 o <- ordered("a"); names(o) <- "z"
-dim(o * f)
+dim(o * f); dim(f * o); attr(o * f, "levels")
 #-- outer-complex-na-inf
 outer(NA_complex_, Inf); outer(Inf, NA_complex_)
 #-- outer-complex-na-finite
@@ -55,3 +55,6 @@ outer(complex(real = NA, imaginary = 1), Inf); outer(NA_real_, 1i); outer(NA_rea
 #-- outer-complex-na-grid
 a <- c(NA_complex_, NaN+NaN*1i, 0i, 1i, Inf+0i, complex(real = NA, imaginary = 1))
 outer(a, a)
+#-- factor-mixed-attributes
+f <- factor(c("a", "b")); o <- ordered("z"); x <- o * f; as.character(x)
+f2 <- factor(c("a", "b")); o2 <- ordered(c("a", "b")); class(o2 * f2); class(f2 * o2); attr(ordered(c("x", "y")) * factor(c("q", "r")), "levels")
