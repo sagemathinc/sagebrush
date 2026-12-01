@@ -119,12 +119,12 @@ def _ridge_cholesky(X, y, alpha):
     n_samples, n_features = X.shape
     size = min(n_samples, n_features)
     dual = n_features > n_samples
+    # (the Gram matrix, min(n_samples, n_features) ** 2: X'X or, wider than tall, XX'), charged before it is formed
+    _sk_limits.budget(_sk_limits.MATRIX_CELLS, (size, size), "Ridge's Gram matrix")
     if dual:
         gram, rhs = X @ X.T, y
     else:
         gram, rhs = X.T @ X, X.T @ y
-    # (the Gram matrix, min(n_samples, n_features) ** 2: X'X or, wider than tall, XX')
-    _sk_limits.budget(_sk_limits.MATRIX_CELLS, (size, size), "Ridge's Gram matrix")
     diag = _np.arange(size)
     if _np.all(alpha == alpha[0]):
         gram[diag, diag] += alpha[0]
