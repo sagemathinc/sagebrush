@@ -165,3 +165,7 @@ def keep_rotation_column():
     # (one above the other, so both keep their tick labels shown)
     fig, (A, B) = plt.subplots(2, sharey=True); print("a shared scale change keeps the rotations", keep_rotation(A, B)); plt.close(fig)
 keep_rotation_column()
+# one category for two heights; a singleton bottom broadcast; a category repeated
+r3("one category, two heights, labels", lambda ax: (ax.bar("cat", [1, 2], tick_label=["u", "v"]), T(ax.get_xticks()), L(ax.get_xticklabels()), T(ax.get_ylim()))[1:])
+r3("a singleton bottom, two heights", lambda ax: (ax.bar(3, [1, 2], bottom=[0], tick_label=["u", "v"]), T(ax.get_xticks()), L(ax.get_xticklabels()), T(ax.get_ylim()))[1:])
+r3("a category repeated", lambda ax: (ax.bar(["a", "b", "a"], [1, 2, 3]), T(ax.get_xticks()), L(ax.get_xticklabels()), T(ax.get_ylim()))[1:])

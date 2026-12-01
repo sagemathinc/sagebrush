@@ -720,13 +720,16 @@ class Axes:
             edgecolor=None, tick_label=None, alpha=None, **kw):
         xs = list(x) if not isinstance(x, (int, float, str)) else [x]
         hs = _list(height) if not isinstance(height, (int, float)) else [height] * len(xs)
-        # (one x for several heights: a bar at it for each, as matplotlib broadcasts them)
-        if len(xs) == 1 and len(hs) > 1 and not isinstance(xs[0], str):
-            xs = xs * len(hs)
-        cats = xs if xs and isinstance(xs[0], str) else None
-        if cats is not None:
-            xs = list(range(len(xs)))
-        bs = _list(bottom) if bottom is not None and not isinstance(bottom, (int, float)) else [bottom or 0] * len(xs)
+        bs = _list(bottom) if bottom is not None and not isinstance(bottom, (int, float)) else [bottom or 0]
+        # (x, heights and bottoms broadcast together, as matplotlib's: one of them for several of another, a bar for
+        # each)
+        n = max(len(xs), len(hs), len(bs))
+        xs, hs, bs = [v * n if len(v) == 1 else v for v in (xs, hs, bs)]
+        cats = None
+        if xs and isinstance(xs[0], str):
+            # (categories: each a position, 0, 1, ..., in the order first seen; a bar at its category's)
+            cats = list(dict.fromkeys(xs))
+            xs = [cats.index(v) for v in xs]
         rects = []
         for xi, h, b in zip(xs, hs, bs):
             x0 = float(xi) - width / 2 if align == "center" else float(xi)
