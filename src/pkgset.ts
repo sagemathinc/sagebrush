@@ -22,9 +22,6 @@ import { expandLineMap } from "./linemap";
 /** The Core API contract (§6): the major version, and the feature level, which rises with every addition. */
 export const CORE_API = 1;
 export const CORE_API_LEVEL = 113;
-// The recorded additions are at level 113. Package levels are cumulative,
-// so admission stays at the last complete level until the intervening APIs land.
-export const CORE_API_ADMISSION_LEVEL = 101;
 
 const KiB = 1024, MiB = 1024 * KiB;
 /** Hard limits of set format v1 (§3.4), the same in every host and in the publisher. */
@@ -426,7 +423,7 @@ export function admitIndex(S: string, bytes: Uint8Array, build: string, reserved
     if (!isObj(p.core_req)) fail(`${what}: core_req must be {api, level}`);
     exactKeys(p.core_req, ["api", "level"], [], `${what}.core_req`);
     const api = nat(p.core_req.api, `${what}.core_req.api`, 1000), level = nat(p.core_req.level, `${what}.core_req.level`, 1_000_000);
-    if (api !== CORE_API || level > CORE_API_ADMISSION_LEVEL) fail(`package ${name} needs Sagebrush core API ${api} level ${level}; this engine is core API ${CORE_API} level ${CORE_API_ADMISSION_LEVEL}`);
+    if (api !== CORE_API || level > CORE_API_LEVEL) fail(`package ${name} needs Sagebrush core API ${api} level ${level}; this engine is core API ${CORE_API} level ${CORE_API_LEVEL}`);
     const provides: Record<string, Record<string, string[]>> = Object.create(null);
     if (p.provides !== undefined) {
       if (!isObj(p.provides)) fail(`${what}: provides must be {class: {method: [argument]}}`);
