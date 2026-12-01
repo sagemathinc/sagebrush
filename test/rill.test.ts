@@ -294,6 +294,11 @@ s.evaluate(parse("lz <- list(z, z, z)")[0])
 s.evaluate(parse('ch <- c("b", "a")')[0])
 s.evaluate(parse("cz <- complex(real = z, imaginary = 1)")[0])
 s.evaluate(parse("e0 <- integer(0)")[0])
+s.evaluate(parse("d <- data.frame(x, z)")[0])
+s.evaluate(parse("jc <- c(2, 1)")[0])
+s.evaluate(parse("fz <- factor(x)")[0])
+s.evaluate(parse("dfn <- data.frame(a = x, row.names = j)")[0])
+s.evaluate(parse("dfz <- data.frame(fz)")[0])
 s.evaluate(parse('fx <- factor(rep(c("a", "b"), 25))')[0])
 s.evaluate(parse("mx <- matrix(x, 5)")[0])
 s.evaluate(parse('mn <- matrix(x, 5, dimnames = list(c("a", "b", "c", "d", "e"), NULL))')[0])
@@ -387,10 +392,33 @@ cases = {
   "mean(cz)": 128,
   "mean(z, trim = 0.1)": 50 * 64 + 64,
   "mean(z, trim = 0.5)": 50 * 64 + 64,
+  # (data frames) data.frame: every column at n cells and the factors' codes; d[j, ]: the picked rows' positions,
+  # their cells and row names, bounded by the frame's rows; head: its index, then the selection (the larger);
+  # (and the selected columns' positions, also before they're computed)
+  # print: a string per cell, row name and column name, their escaped bounds, and the laid-out lines, twice
+  "data.frame(x, z)": 50 * 2 * 136 + 50 * 32,
+  "d[j, ]": 50 * 2 * 136 + 50 * 32 + 50 * 136 + 2 * 32,
+  "head(d)": 50 * 2 * 136 + 50 * 32 + 50 * 136 + 2 * 32 + 2 * 6 * 32,
+  "print(d)": (100 + 50 + 2) * 136 + (10 * 91 + 10 * 2 + 24 * 50 * 2) + 2 * (51 * (2 * 20 + 2 * (1 + 24))),
+  # (review) d[jc], one index: the column positions, the result's column list and names, before any is built;
+  # data.frame and head of a factor: its 50 levels copied, a reference each
+  "d[jc]": 2 * 8 + 2 * 32 + 2 * 136,
+  "data.frame(fz)": 50 * 136 + 50 * 32 + 50 * 8,
+  "head(fz, 1)": 32 + 32 + 50 * 8,
+  # (head of no rows: the same reserved selection, bounded by the frame's rows, not a copy outside it)
+  "head(d, 0)": 50 * 2 * 136 + 50 * 32 + 50 * 136 + 2 * 32,
+  # (a nested frame with row names of its own, 50:1: they are made strings inside data.frame()'s reservation)
+  "data.frame(dfn)": 50 * 136 + 50 * 32 + 50 * 136,
+  # (tests review) head and tail hold their k positions and index through the selection: head(d, 50) is both;
+  # dfz[j, ] copies the factor column's 50 levels, a reference each
+  "head(d, 50)": 50 * 2 * 136 + 50 * 32 + 50 * 136 + 2 * 32 + 2 * 50 * 32,
+  "dfz[j, ]": 50 * 136 + 50 * 32 + 50 * 136 + 32 + 50 * 8,
   # (#2509's review) matrices, admitted before any copy: t of a vector; matrix(); cbind/rbind (the result, its
   # lines staged, the widest operand coerced, a label per line); %*% (the result and both operands as doubles);
   # crossprod (the transposed copy, then the product)
   "t(x)": 50 * 32,
+  # (the dim family) dim of a matrix: its two extents, a fresh integer vector
+  "dim(mx)": 2 * 32,
   "matrix(x, 5)": 50 * 32,
   "cbind(x, x)": 100 * 32 * 2 + 50 * 32 + 2 * 136,
   "rbind(x, x)": 100 * 32 * 2 + 50 * 32 + 2 * 136,
