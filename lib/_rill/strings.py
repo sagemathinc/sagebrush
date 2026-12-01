@@ -547,7 +547,8 @@ class _Arg:
                        or conv in "feEgGaA" and t == "double" or conv == "s" and t == "character")
             if not allowed:
                 raise RError("invalid format '%s'; %s" % (spec.group(0), _USE[t]), call)
-            literal_conv = "s" if conv in "dixXo" and e is None else conv
+            missing_int = e is None or self.v.type == "double" and e == -_INT_MAX - 1
+            literal_conv = "s" if conv in "dixXo" and missing_int else conv
             return ["%" + flags + (str(width) if width else "") + ".0" + str(prec) + literal_conv]
         if conv in "dixXo":
             if t != "integer" and not (t == "logical" and conv in "di"):
@@ -908,9 +909,10 @@ def _fixed_significant(x, flags, width, precision):
     decimals = max(0, digits - e - 1)
     original_e, _ = fmt._significant(x, 17)
     rounded = float("%.*e" % (digits - 1, x)) if e > original_e else x
-    if e > original_e and decimals == 0:
+    if e > original_e and e >= 2 and decimals == 0:
         rounded = abs(rounded)
-    raw = ("%" + "".join(c for c in "+ #" if c in flags) + ".*f") % (decimals, rounded)
+    scientific_carry = e > original_e and e == 1 and digits == 1
+    raw = ("%" + "".join(c for c in "+ #" if c in flags) + (".*e" if scientific_carry else ".*f")) % (decimals, rounded)
     if "#" not in flags and decimals:
         raw = raw.rstrip("0").rstrip(".")
     if "0" in flags and "-" not in flags:

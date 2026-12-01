@@ -694,11 +694,18 @@ def _c_names(tag, v):
 
 # ---------------------------------------------------------------- printing
 
+def _print_control_order(args):
+    for formal in ("x", "digits", "quote", "right", "max", "width"):
+        for name, value in args:
+            if name == formal:
+                yield name, value
+
+
 def print_(sess, call, args):
     # (each value by the formal it matched: print(digits = 3, x) is legal R; astra's #999 SEC 2)
     v, digits, width, max_print, quote = NULL, None, None, None, True
     method = Lang(sym("print.default"), call.args)
-    for name, a in args:
+    for name, a in _print_control_order(args):
         if name == "x":
             v = a
         elif name == "digits" and a is not NULL:
