@@ -4761,6 +4761,8 @@ class ComplexNumber(complex):
 
         sage: ~CC(2^1023, 2^1023), exp(CC(709.8, 0.5))
         (5.56268464626800e-309 - 5.56268464626800e-309*I, 1.60513379967388e308 + 8.76888591294264e307*I)
+        sage: CC(1, 0)^(10^309)
+        1.00000000000000
 
     Past the doubles, an error, never a double's infinity or zero (Sage
     has these values)::
@@ -5163,10 +5165,11 @@ class ComplexNumber(complex):
             # CC(1, 2)^x is e^((0.804718956217050 + 1.10714871779409*I)*x))
             return _sa().exp(_sa().log(self) * e)
         if isinstance(e, int) or type(e).__name__ == "Integer":
-            if _isfinite(complex(self)):
+            if _isfinite(complex(self)) and abs(int(e)) <= 2 ** 1023:
                 _cc(e)
                 return _cc_pow(complex(self), e)
-            # (an infinite or NaN z: Sage's generic_power in the 53-bit field)
+            # (an infinite or NaN z, or an exponent past the doubles: Sage's
+            # generic_power in the 53-bit field)
             return self._from_mp(self._as_mp() ** int(e))
         # (any other exponent: exp(e log z), each step one MPFR operation of
         # the field the two meet in, as Sage)
