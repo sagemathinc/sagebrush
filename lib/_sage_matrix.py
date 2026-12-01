@@ -4518,43 +4518,78 @@ class ComplexNumber(complex):
             return NotImplemented
         return ComplexNumber(c - complex(self))
 
+    def _as_mp(self):
+        from _sage_real import _complex_mp_field
+        return _complex_mp_field(53)(self)
+
+    @staticmethod
+    def _from_mp(z):
+        from _sage_lang import _RealBig, _rr_from_mp
+        if z._C._prec != 53:
+            return z
+        re, im = _rr_from_mp(z._re), _rr_from_mp(z._im)
+        if isinstance(re, _RealBig) or isinstance(im, _RealBig):
+            raise NotImplementedError("complex results beyond the range of doubles are not available in CC")
+        return ComplexNumber(float(re), float(im))
+
+    def _mp_operand(self, o):
+        from _sage_real import ComplexNumberMP, RealNumberMP
+        if isinstance(o, (ComplexNumberMP, RealNumberMP)):
+            return o
+        return _cc_or_none(o)
+
     def __mul__(self, o):
         if getattr(o, "_is_ffmatrix", False):
             return NotImplemented
-        c = _cc_or_none(o)
+        c = self._mp_operand(o)
         if c is None:
             return NotImplemented
-        return ComplexNumber(complex(self) * c)
+        return self._from_mp(self._as_mp() * c)
 
     __rmul__ = __mul__
 
     def __truediv__(self, o):
         if getattr(o, "_is_ffmatrix", False):
             return NotImplemented
-        c = _cc_or_none(o)
+        c = self._mp_operand(o)
         if c is None:
             return NotImplemented
-        return ComplexNumber(complex(self) / c)
+        return self._from_mp(self._as_mp().__truediv__(c))
 
     def __rtruediv__(self, o):
         if getattr(o, "_is_ffmatrix", False):
             return NotImplemented
-        c = _cc_or_none(o)
+        c = self._mp_operand(o)
         if c is None:
             return NotImplemented
-        return ComplexNumber(c / complex(self))
+        return self._from_mp(self._as_mp().__rtruediv__(c))
 
     def __neg__(self):
         return ComplexNumber(-complex(self))
 
     def __pow__(self, e, mod=None):
-        # (pow(z, e, m): Sage's CC ignores the modulus)
-        _cc(e)
-        if type(e).__name__ in ("RealNumberMP", "_RealLiteralMP") and e._R._prec != 53:
-            # (Sage's power is in the coarser complex field: not available,
-            # refused as before rather than rounded into CC, CORR-C9B-1)
-            raise TypeError("unable to convert %r to a real number" % complex(self))
-        return ComplexNumber(complex(self) ** e)
+        # Sage's complex power ignores the modulus.
+        from _sage_expr import Expression, SR, e as exponential_base
+        if isinstance(e, Expression):
+            return exponential_base ** (e * SR(self.log()))
+        z = self._as_mp().__pow__(e)
+        return NotImplemented if z is NotImplemented else self._from_mp(z)
+
+    def exp(self):
+        """The complex exponential."""
+        return self._from_mp(self._as_mp().exp())
+
+    def log(self):
+        """The principal complex logarithm."""
+        return self._from_mp(self._as_mp().log())
+
+    def sin(self):
+        """The complex sine."""
+        return self._from_mp(self._as_mp().sin())
+
+    def cos(self):
+        """The complex cosine."""
+        return self._from_mp(self._as_mp().cos())
 
     def __float__(self):
         # (as Sage: NaN for a NaN real part, the real part for a zero
@@ -4568,7 +4603,8 @@ class ComplexNumber(complex):
         raise TypeError("can't convert complex to int; use int(abs(z))")
 
     def __rpow__(self, b):
-        return ComplexNumber(_cc(b) ** complex(self))
+        z = self._as_mp().__rpow__(b)
+        return NotImplemented if z is NotImplemented else self._from_mp(z)
 
     def __eq__(self, o):
         # (an element of RR past the doubles compares by its value: its
