@@ -90,6 +90,11 @@
    "out_sha256": "7fb2cf903dff8394f756f0bd766f7f13734ea4ee66ee2370142d6e4771825953",
    "r_sha256": "b123a58880ecc705c12979cef30e920d0f41b04a0b7963805aac7cb80c893452"
   },
+  "rill-tests/dates/test_1.R": {
+   "cases": 133,
+   "out_sha256": "459461d51b1a0d7e7e3c831343a1bed88c7f7a391e7f0e9930e42521d18f9b7c",
+   "r_sha256": "474a4ba1cb02c98e7c3ef15a1b2a1f2735c13c4a2a1a3ef0794c6ca9f997ab7c"
+  },
   "rill-tests/df/test_1.R": {
    "cases": 18,
    "out_sha256": "40399607d014de210315c592a255791df2bf53a303045a6173a37b7fe298bfd5",
@@ -194,6 +199,11 @@
    "cases": 100,
    "out_sha256": "681011e6a5c493b37d3538e30309ec3f18599ea5e1ef64b16b7c0d9f290f7034",
    "r_sha256": "86d9b3d429bd579bb0d5183512adc3cbfc26d966e3d37c099bbb698c2d8ed479"
+  },
+  "rill-tests/formula/test_1.R": {
+   "cases": 83,
+   "out_sha256": "be6796e7aaee579fbf8e957fb81cf2ce02c1775596497516360a85b9d6b1a9b9",
+   "r_sha256": "ab585238763ce8d16e8cb259d56288330b08a99e4165491ac5a82a0c1043b69e"
   },
   "rill-tests/fun/test_1.R": {
    "cases": 15,
@@ -469,26 +479,6 @@
    "cases": 14,
    "out_sha256": "a1e360a55f2cbb92e97b520d838f642eecea9d54a1a124f0ded3280f39622bb2",
    "r_sha256": "b4a25be9e35396e87b90a45e2766c16254d7b10870fa3d22dbe4095445de911d"
-  },
-  "rill-tests/formula/test_1.R": {
-   "cases": 83,
-   "out_sha256": "be6796e7aaee579fbf8e957fb81cf2ce02c1775596497516360a85b9d6b1a9b9",
-   "r_sha256": "ab585238763ce8d16e8cb259d56288330b08a99e4165491ac5a82a0c1043b69e"
-  },
-  "rill-tests/dates/test_1.R": {
-   "cases": 127,
-   "environment": {
-    "ICU": "78.3",
-    "LC_ALL": "C.UTF-8",
-    "LC_TIME_sha256": "0910b595d1d5d4e52cc0f415bbb1ff07c015d6860d34aae02505dd9973a63154",
-    "TZ": "UTC",
-    "glibc": "2.43",
-    "glibc_package": "2.43-2ubuntu2",
-    "locale_data_sha256": "6b9f50c97d0d5bc48eda82da1a3786bfa7526caac74d1d1434d0a8f5185e9d1e",
-    "r_base_build": "hd9d65d3_6"
-   },
-   "out_sha256": "b0e22753933c7425f8701123d5e493d2529a2fffa0285a249bbb7b1f366e21bc",
-   "r_sha256": "9406ceb38a5300a7ff57096afd4c803d08b55ff0c2ec2c0aaa74c437ff4a5a60"
   }
  },
  "format": "rill-provenance",

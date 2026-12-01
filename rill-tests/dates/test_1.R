@@ -267,3 +267,22 @@ format(as.Date(c(1e12, -1e12, 1e10)), "%Y-%m-%d")
 typeof(diff(as.Date(1:3)))
 #-- date-julian-storage
 typeof(julian(as.Date(1L), origin = 0L))
+#-- date-difftime-fraction
+x <- as.Date(20000); difftime(x + 1/1440, x); difftime(x + 1/86400, x); as.numeric((x + 1/1440) - x) * 86400 - 60
+difftime(x + 0.5, x); difftime(x + 1/24, x)
+#-- date-diff-doubles
+diff(as.Date(c(-1073741824L, 0L, -1073741824L)), differences = 2)
+as.numeric(diff(as.Date(c(20000, 20000 + 1/1440)))) * 86400 - 60
+#-- date-julian-origin-length
+julian(as.Date(0:2), origin = as.Date(0:1))
+#-- date-seq-month-descending
+seq(as.Date("2024-03-31"), as.Date("2024-03-01"), by = "-1 month")
+seq(as.Date("2024-05-31"), as.Date("2024-01-01"), by = "-1 month")
+seq(as.Date("2024-01-31"), as.Date("2024-05-01"), by = "month")
+#-- date-seq-fractional-step
+as.numeric(seq(as.Date(0), by = "1.5 days", length.out = 4)); as.numeric(seq(as.Date(0), by = "2.7 weeks", length.out = 3))
+as.numeric(seq(as.Date(0), by = "-1.5 days", length.out = 3)); seq(as.Date(0), by = "0.5 days", length.out = 3)
+seq(as.Date(0), by = "1.5 months", length.out = 3)
+#-- date-format-text-width
+format(as.Date(0), c("%4%", "%-4%", "%_4%", "%04%", "%^4%", "%#4%", "%1%", "%%", "a%3%b"))
+format(as.Date(0), c("%5a", "%5b", "%-5a", "%05a", "%5p", "%5Z", "%5A"))

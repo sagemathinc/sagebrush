@@ -69,7 +69,7 @@ def _is_date(x):
 
 def _method(call, name, message, *frames):
     err = RError(message, Lang(sym(name), call.args))
-    err.frames = frames or (name,)
+    err.frames = list(frames) or [name]
     return err
 
 
@@ -292,6 +292,8 @@ _COMPOSITES = {"c": "%a %b %e %T %Y", "D": "%m/%d/%y", "F": "%Y-%m-%d",
                "r": "%I:%M:%S %p", "R": "%H:%M", "T": "%H:%M:%S", "x": "%D", "X": "%T"}
 _TIME = {"H": "00", "I": "12", "k": " 0", "l": "12", "M": "00", "S": "00", "p": "AM",
          "P": "am", "z": "+0000", "n": "\n", "t": "\t", "%": "%"}
+# the fields that are text, not numbers
+_TEXT_CODES = frozenset("aAbBhpPZnt%")
 _PAD = {"d": 2, "e": 2, "g": 2, "j": 3, "m": 2, "U": 2, "V": 2, "W": 2, "y": 2}
 _DIRECTIVE = re.compile(r"%([_0^#-]?)([0-9]*)([A-Za-z%])")
 
@@ -343,9 +345,13 @@ def _format_pieces(pattern, fields):
                 s = s.upper()
             elif flag == "#":
                 s = s.lower() if code in ("p", "Z") else s.upper()
-            fill = " " if flag == "_" or (not flag and code == "e") else "0"
+            if code == "z" and width:
+                raise NotSupported("Date format width on %z")
+            # (a text field pads with spaces, under "-" too, unless the flag is "0": R 4.5.3, "%-4%" is "   %")
+            text = code in _TEXT_CODES
+            fill = ("0" if flag == "0" else " ") if text else " " if flag == "_" or (not flag and code == "e") else "0"
             w = _PAD.get(code, 0) if not width else _field_width(width)
-            if flag != "-" and w > len(s):
+            if (flag != "-" or text) and w > len(s):
                 if fill == "0" and s.startswith("-"):
                     pieces.append("-")
                     s = s[1:]
@@ -482,8 +488,10 @@ def arithmetic(sess, call, args):
         raise _method(call, name, 'binary %s is not defined for "Date" objects' % op)
     if op == "-" and not _is_date(x):
         raise _method(call, name, 'can only subtract from "Date" objects')
+    if op == "-" and _is_date(y):
+        return _in_unit(_seconds_between(sess, x, y), "days")
     out = arith(sess, _op_call(op), [(None, bare(x)), (None, bare(y))])
-    return _as_duration(out) if op == "-" and _is_date(y) else _date(out)
+    return _date(out)
 
 
 def comparison(sess, call, args):
@@ -505,24 +513,36 @@ def difftime(sess, call, args):
         raise NotSupported("difftime() outside UTC Date operands")
     u = _arg(args, "units")
     unit = "auto" if u is None else strings._string1(u, "difftime(units =)", call)
-    out = arith(sess, _op_call("-"), [(None, bare(x)), (None, bare(y))])
-    least = min((abs(e) * 86400 for e in out.data if not vecops._is_na(e)), default=0)
+    out = _seconds_between(sess, x, y)
+    least = min((abs(e) for e in out.data if not vecops._is_na(e)), default=0)
     matches = [name for name in ("auto", *UNIT_SECONDS) if name.startswith(unit)] if unit else []
     if len(matches) != 1:
         raise NotSupported("difftime() with these units")
     unit = matches[0]
     if unit == "auto":
         unit = next(name for name in ("days", "hours", "mins", "secs") if least >= UNIT_SECONDS[name] or name == "secs")
-    return _as_duration(out, unit)
+    return _in_unit(out, unit)
 
 
-def _as_duration(out, unit="days"):
-    if unit != "days" or out.type != "double":
-        with mem.reserve(len(out.data), "double", (len(out.data), out.type)):
-            scale = 86400 / UNIT_SECONDS[unit]
-            data = [None if e is None else e * scale for e in out.data]
-            return _duration(dbl(data, out.attrs), unit)
-    return _duration(out, unit)
+def _seconds(x):
+    """A Date's days as seconds, doubles (R's as.POSIXct of a Date)."""
+    with mem.reserve(len(x.data), "double"):
+        return dbl([None if e is None else e * 86400. for e in x.data], bare(x).attrs)
+
+
+def _seconds_between(sess, x, y):
+    """time1 - time2 in seconds: each Date converted to seconds first, then subtracted, in doubles (R 4.5.3:
+    difftime(x + 1/1440, x) is exactly 1 mins, and integer Dates' differences don't overflow)."""
+    from .base import arith
+    return arith(sess, _op_call("-"), [(None, _seconds(x)), (None, _seconds(y))])
+
+
+def _in_unit(secs, unit):
+    """A difference in seconds as a difftime in unit, divided by the unit's seconds."""
+    with mem.reserve(len(secs.data), "double"):
+        k = float(UNIT_SECONDS[unit])
+        data = [None if e is None else e / k for e in secs.data]
+        return _duration(dbl(data, secs.attrs), unit)
 
 
 def units(sess, call, args):
@@ -540,14 +560,20 @@ def julian(sess, call, args):
         origin = _date(dbl([0.]))
     if not _is_date(x) or not isinstance(origin, RVector) or origin.type not in NUMERIC:
         raise NotSupported("julian() with this value or origin")
+    if len(origin.data) != 1:
+        raise _method(call, "julian.Date", "'origin' must be of length 1", "julian", "julian.Date")
     out = arith(sess, _op_call("-"), [(None, bare(x)), (None, bare(origin))])
     return RVector(out.type, out.data, {**(out.attrs or {}), "origin": origin})
 
 
 def diff(sess, call, args):
     x = _arg(args, "x")
+    if _is_date(x):
+        # (in seconds, as difftime: doubles, so integer Dates don't overflow, R 4.5.3)
+        out = vecops.diff(sess, call, [(name, _seconds(v) if name == "x" else v) for name, v in args])
+        return _in_unit(out, "days")
     out = vecops.diff(sess, call, [(name, bare(v) if name == "x" else v) for name, v in args])
-    return _as_duration(out) if _is_date(x) else restore(out, x)
+    return restore(out, x)
 
 
 def _date_operands(sess, call, args, is_data):
@@ -603,7 +629,8 @@ def seq(sess, call, args):
         m = re.fullmatch(r"(?:([+-]?[0-9]+(?:\.[0-9]+)?) +)?(days?|weeks?|months?|years?)", s)
         if m is None:
             raise error("invalid string for 'by'")
-        step, unit = (float(m[1]) if m[1] else 1.0), m[2].rstrip("s")
+        # (a fractional count is truncated: "1.5 days" steps by 1 and "2.7 weeks" by 14, R 4.5.3)
+        step, unit = (float(int(float(m[1]))) if m[1] else 1.0), m[2].rstrip("s")
         if not math.isfinite(step):
             raise NotSupported("seq.Date() with a non-finite step")
         if unit in ("month", "year"):
@@ -627,7 +654,7 @@ def seq(sess, call, args):
             where = Lang(sym("seq.int"), [("from", Lang(sym("unclass"), [(None, sym("from"))])),
                                           ("to", Lang(sym("unclass"), [(None, sym("to"))])), ("by", sym("by"))])
             err = RError(exc.message, where)
-            err.frames = ("seq", "seq.Date")
+            err.frames = ["seq", "seq.Date"]
             raise err
     if n is None:
         by = dbl([1. if b.data[0] >= a.data[0] else -1.])
@@ -651,12 +678,11 @@ def _calendar_seq(a, b, months, n):
         if months == 0 or (stop - a.data[0]) * months < 0:
             raise NotSupported("seq.Date() with a zero or wrong-sign calendar step")
         end, end_y = _parts(stop)
+        # (a date per month from from's month to to's, then those past to dropped: month overflow never adds one,
+        # R 4.5.3: from 2024-03-31 to 2024-03-01 by -1 month is 2024-03-31 alone)
         n = max(0, (12 * end_y + end.month - 1 - start) // months + 1)
-        # Month overflow can cross the endpoint even if the month index fits.
-        while n and (at(n - 1) - stop) * months > 0:
-            n -= 1
-        while (at(n) - stop) * months <= 0:
-            n += 1
+        with mem.reserve(n, "double"):
+            return _date(dbl([float(d) for d in (at(i) for i in range(n)) if (d - stop) * months <= 0]))
     with mem.reserve(n, "double"):
         indices = range(n) if a is not None else range(1 - n, 1)
         return _date(dbl([float(at(i)) for i in indices]))
