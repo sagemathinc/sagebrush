@@ -107,16 +107,21 @@ def format_complex(vals, opts=DEFAULT):
     """R's complex layout: the real parts in one layout, the imaginary parts (by magnitude) in another."""
     # (an element with a part missing prints as NA, R 4.5.3: complex(real = NA, imaginary = 1))
     vals = [None if cplx_na(z) else z for z in vals]
-    re_layout = real_layout([None if z is None else z.real for z in vals], opts.digits, opts.scipen)
-    im_layout = real_layout([None if z is None else abs(z.imag) for z in vals], opts.digits, opts.scipen)
+    re_layout, re_w = _layout([None if z is None else z.real for z in vals], opts.digits, opts.scipen)
+    im_layout, im_w = _layout([None if z is None else abs(z.imag) for z in vals], opts.digits, opts.scipen)
+    # (each part padded to the group's widest, R 4.5.3: c(1+1i, 10+10i) prints " 1+ 1i" "10+10i")
+    parts = [None if z is None else (format_real1(z.real, re_layout), format_real1(abs(z.imag), im_layout))
+             for z in vals]
+    # (a scientific layout's field, which keeps a place for a sign: c(-2e-01-4e-01i, 2e+299+4e+299i))
+    wr = max([len(p[0]) for p in parts if p is not None] + [re_w if re_layout[0] == "e" else 0])
+    wi = max([len(p[1]) for p in parts if p is not None] + [im_w if im_layout[0] == "e" else 0])
     out = []
-    for z in vals:
+    for z, p in zip(vals, parts):
         if z is None:
             out.append("NA")
             continue
-        im = z.imag
-        sign = "-" if im < 0 else "+"  # (R: a negative zero prints +0i)
-        out.append(format_real1(z.real, re_layout) + sign + format_real1(abs(im), im_layout) + "i")
+        sign = "-" if z.imag < 0 else "+"  # (R: a negative zero prints +0i)
+        out.append(p[0].rjust(wr) + sign + p[1].rjust(wi) + "i")
     return out
 
 
@@ -199,8 +204,9 @@ def names_of(v):
     return v.attrs.get("names") if v.attrs else None
 
 
-def print_value(v, write, opts=DEFAULT):
-    """print(v) for an atomic vector or NULL; None for what Rill doesn't print yet (the caller says so)."""
+def print_value(v, write, opts=DEFAULT, quote=True):
+    """print(v) for an atomic vector or NULL (strings unquoted with quote False); None for what Rill doesn't
+    print yet (the caller says so)."""
     if v is NULL:
         write("NULL\n")
         return True
@@ -215,7 +221,7 @@ def print_value(v, write, opts=DEFAULT):
         # (R 4.5.3: an empty vector with names prints as "named numeric(0)")
         write(("named " if names_of(v) is not None else "") + EMPTY[v.type] + "\n")
         return True
-    strs = format_elements(v, True, opts)
+    strs = format_elements(v, quote, opts)
     names = names_of(v)
     if names is not None:
         _print_named(strs, names.data, write, opts)
@@ -352,6 +358,8 @@ def _operand(e, tight=False):
 # first line of its deparse, rill-tests/core/test_2.R)
 DEPARSE_CUTOFF = 60
 BREAK = object()       # a place deparse may break a line
+NEWLINE = object()  # (a line break deparse always makes: inside braces)
+INDENT, DEDENT = object(), object()  # (a brace block's lines one level deeper)
 
 
 def _pieces(e):
@@ -360,7 +368,7 @@ def _pieces(e):
     stack = [e]
     while stack:
         x = stack.pop()
-        if isinstance(x, str) or x is BREAK:
+        if isinstance(x, str) or x is BREAK or x is NEWLINE or x is INDENT or x is DEDENT:
             out.append(x)
             continue
         parts = _expand(x)
@@ -400,6 +408,12 @@ def _expand(e):
             return ["(", args[0][1], ")"]
         if f in ("[", "[[") and n >= 1:
             return [args[0][1], f] + _arg_parts(args[1:]) + ["]" if f == "[" else "]]"]
+        if f == "{":
+            # (a brace block on its own lines, R 4.5.3: the error header of if (c) { ... } is "if (c) {")
+            parts = ["{", INDENT]
+            for _, v in args:
+                parts += [NEWLINE, v]
+            return parts + [DEDENT, NEWLINE, "}"]
         if f == "if" and n in (2, 3):
             parts = ["if (", args[0][1], ") ", args[1][1]]
             return parts + ([" else ", args[2][1]] if n == 3 else [])
@@ -431,7 +445,17 @@ def deparse_lines(e, cutoff=DEPARSE_CUTOFF, first_only=False):
     """e's deparse as lines, broken as R breaks them (continuation lines indented by four spaces)."""
     lines, cur = [], []
     width = 0
+    level = 0
     for p in _pieces(e):
+        if p is INDENT or p is DEDENT:
+            level += 1 if p is INDENT else -1
+            continue
+        if p is NEWLINE:
+            lines.append("".join(cur))
+            if first_only:
+                return lines
+            cur, width = ["    " * level], 4 * level
+            continue
         if p is BREAK:
             if width > cutoff:
                 lines.append("".join(cur))

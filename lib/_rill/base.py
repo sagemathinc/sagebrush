@@ -11,8 +11,9 @@ Each builtin is called as f(session, call, args) with args a list of
 
 import math
 
-from . import factors, fmt, lists, mem
+from . import factors, fmt, frames, lists, mem
 from .factors import as_vector, cut, droplevels, factor, is_factor_, is_ordered, levels, nlevels, ordered
+from .frames import data_frame, dim_, head, ncol, nrow, tail
 from .lists import double_bracket, is_list, list_, unlist_
 from .access import (as_character, as_complex, as_double, as_integer, as_logical, character_, complex_, dollar,
                      double_, index, integer_, is_character, is_complex, is_double, is_finite, is_infinite,
@@ -314,8 +315,38 @@ def _x_double(x):
         return math.inf if n > 0 else -math.inf
 
 
+def _factor_kind(v):
+    cls = v.attrs.get("class") if isinstance(v, RVector) and v.attrs else None
+    if cls is None or "factor" not in cls.data:
+        return None
+    return "ordered" if "ordered" in cls.data else "factor"
+
+
+def _factor_ops(sess, call, op, vs):
+    """Arithmetic on a factor, as R's Ops.factor (Ops.ordered) answers it: a warning and NA, as long as the
+    longest operand (R 4.5.3: factor(c("a", "b")) + 1 is NA NA, with "'+' not meaningful for factors")."""
+    kinds = [_factor_kind(v) for v in vs]
+    if len(vs) == 2 and None not in kinds and kinds[0] != kinds[1]:
+        # (a factor against an ordered one: R 4.5.3 finds two Ops methods, warns without a call and does the
+        # arithmetic on the codes, keeping the first operand's attributes: factor("a") * ordered("b") is factor a)
+        methods = ['"Ops.%s"' % k for k in kinds]
+        sess.warn('Incompatible methods (%s, %s) for "%s"' % (methods[0], methods[1], op))
+        r = arith(sess, call, [(None, RVector(v.type, v.data)) for v in vs])
+        return RVector(r.type, r.data, dict(vs[0].attrs))
+    if "ordered" in kinds and "factor" not in kinds:
+        method, msg = "Ops.ordered", "'%s' is not meaningful for ordered factors" % op
+    else:
+        method, msg = "Ops.factor", chr(0x2018) + op + chr(0x2019) + " not meaningful for factors"
+    sess.warn(msg, Lang(sym(method), call.args))
+    n = max(len(v.data) for v in vs)
+    with mem.reserve(n, "logical"):
+        return RVector("logical", [None] * n)
+
+
 def arith(sess, call, args):
     op = call.fn.name
+    if any(_factor_kind(v) for _, v in args):
+        return _factor_ops(sess, call, op, [_vec(v) for _, v in args])
     if len(args) == 1:
         return unary(sess, call, op, _vec(args[0][1]))
     x, y = _vec(args[0][1]), _vec(args[1][1])
@@ -381,6 +412,9 @@ def arith(sess, call, args):
                     out[i] = _dbl_op(op, a, b)
                     if op == "%%" and b != 0 and abs(a / b) > _TWO63 and not math.isinf(a / b):
                         lost += 1
+                    elif op == "^" and a == -math.inf and 2 * _TWO63 < b < math.inf:
+                        # (-Inf to a power past 2^64: R decides its sign by y %% 2, with that warning)
+                        lost += 1
             for _ in range(lost):
                 # (R 4.5.3 warns, with no call, once for each element whose |a/b| passes 2^63: 1 %% 1e-300 is 0 with
                 # this warning)
@@ -422,7 +456,8 @@ def compare(sess, call, args):
     x, y = _vec(args[0][1]), _vec(args[1][1])
     _check_attrs(x, y)
     t = max(x.type, y.type, key=RANK.get)
-    if t == "complex" and op not in ("==", "!="):
+    if t == "complex" and op not in ("==", "!=") and x.data and y.data:
+        # (not for an empty operand, R 4.5.3: numeric(0) < complex(0) is logical(0))
         raise RError("invalid comparison with complex values", call)
     if t == "logical":
         t = "integer"
@@ -722,6 +757,11 @@ def print_value(sess, v, digits=None):
     if factors.is_factor(v):
         _print_factor(sess, v, opts)
         return
+    if frames.is_df(v):
+        strings, extra = frames.print_need(v)
+        with mem.reserve(0, "character", (strings, "character"), extra_bytes=extra):
+            frames.print_df(v, sess.write_out, opts)
+        return
     if isinstance(v, RList):
         _print_list(sess, v, opts)
         return
@@ -731,7 +771,28 @@ def print_value(sess, v, digits=None):
 
 
 def _print_factor(sess, v, opts):
-    labels = factors.labels_of(v)
+    try:
+        labels = factors.labels_of(v)
+    except RError as err:
+        # (R's print reaches it through print.factor, its stack shortened on Rscript's "Calls:" line)
+        err.frames = ["<Anonymous> ... print.factor", "as.character", "as.character.factor"]
+        raise
+    if "dim" in v.attrs:
+        # (a factor with a dim, outer(1, 1:2, "factor"): its labels as an unquoted character matrix, then its
+        # levels, R 4.5.3)
+        from .mat import dims, print_matrix
+        if dims(v) is None:
+            raise NotSupported("printing a factor array")
+        attrs = {k: a for k, a in v.attrs.items() if k in ("dim", "dimnames")}
+        m = RVector("character", ["<NA>" if s is None else s for s in labels], attrs)
+        line = "Levels: " + (" < " if "ordered" in v.attrs["class"].data else " ").join(
+            fmt.escape_string(l, "") for l in factors.levels_of(v))
+        if fmt.width(line) > opts.width:
+            raise NotSupported("printing a factor whose levels are wider than the line")
+        with _print_reservation(m):
+            print_matrix(m, sess.write_out, opts, quote=False)
+        sess.write_out(line + "\n")
+        return
     names = v.attrs.get("names")
     # (the labels as strings, laid out as a character vector of them would be: its own reservation)
     with _print_reservation(RVector("character", ["<NA>" if s is None else s for s in labels],
@@ -1035,6 +1096,7 @@ diag_ = _lazy("mat", "diag")
 outer_ = _lazy("mat", "outer")
 Re_ = _lazy("cplx", "Re")
 Im_ = _lazy("cplx", "Im")
+outer_op_ = _lazy("mat", "%o%")
 dnorm_ = _lazy("dist", "dnorm")
 pnorm_ = _lazy("dist", "pnorm")
 qnorm_ = _lazy("dist", "qnorm")
@@ -1127,6 +1189,12 @@ FORMALS = {
     "list": Closure(DOTS),
     "is.list": Primitive("x"),
     "unlist": Closure("x", "recursive", "use.names", required=("x",)),
+    "data.frame": Closure(DOTS, "row.names", "check.rows", "check.names", "fix.empty.names", "stringsAsFactors"),
+    "nrow": Closure("x"),
+    "ncol": Closure("x"),
+    "dim": Primitive("x"),
+    "head": Closure("x", DOTS),
+    "tail": Closure("x", DOTS),
     "matrix": Closure("data", "nrow", "ncol", "byrow", "dimnames"),
     "t": Closure("x", required=("x",)),
     "crossprod": Closure("x", "y", required=("x",)),
@@ -1221,6 +1289,7 @@ BUILTINS["chol"] = chol_
 BUILTINS["chol2inv"] = chol2inv_
 BUILTINS["diag"] = diag_
 BUILTINS["outer"] = outer_
+BUILTINS["%o%"] = outer_op_
 BUILTINS["dnorm"] = dnorm_
 BUILTINS["pnorm"] = pnorm_
 BUILTINS["qnorm"] = qnorm_
@@ -1251,6 +1320,13 @@ BUILTINS["list"] = list_
 BUILTINS["is.list"] = is_list
 BUILTINS["[["] = double_bracket
 BUILTINS["unlist"] = unlist_
+# A3: data frames (frames.py)
+BUILTINS["data.frame"] = data_frame
+BUILTINS["nrow"] = nrow
+BUILTINS["ncol"] = ncol
+BUILTINS["dim"] = dim_
+BUILTINS["head"] = head
+BUILTINS["tail"] = tail
 BUILTINS["raw"] = refuse_raw
 BUILTINS["as.raw"] = refuse_raw
 # A3 strings (strings.py)
