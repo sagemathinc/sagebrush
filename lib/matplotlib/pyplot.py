@@ -123,18 +123,20 @@ def _plot_shape(v):
     shape = getattr(v, "shape", None)
     if shape is not None:
         return tuple(shape) or (1,)
-    if isinstance(v, (list, tuple)):
-        if not v:
-            return (0,)
-        inner = v[0]
-        rest = _plot_shape(inner) if isinstance(inner, (list, tuple)) or getattr(inner, "shape", None) is not None else ()
-        return (len(v),) + rest
-    return (1,)
+    if isinstance(v, str) or not hasattr(v, "__len__") or not hasattr(v, "__getitem__"):
+        return (1,)
+    # (a list, tuple, range or other sequence: its length, then its first element's shape)
+    if len(v) == 0:
+        return (0,)
+    inner = v[0]
+    rest = _plot_shape(inner) if isinstance(inner, (list, tuple)) or getattr(inner, "shape", None) is not None else ()
+    return (len(v),) + rest
 
 
 def _lim_args(lo, hi, kw, lo_name, hi_name, min_name, max_name):
     """set_xlim's limits as matplotlib reads them: a pair (any iterable) as the first argument, or xmin/xmax"""
-    if hi is None and lo is not None and not isinstance(lo, str) and hasattr(lo, "__iter__"):
+    # (an iterable pair, as numpy's iterable(): not a string, nor a 0-d array, which is one limit)
+    if hi is None and lo is not None and not isinstance(lo, str) and hasattr(lo, "__iter__") and getattr(lo, "ndim", 1) != 0:
         lo, hi = lo
     if kw.get(min_name) is not None:
         if lo is not None:

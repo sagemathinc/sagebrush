@@ -76,9 +76,12 @@ python(3, [], "import numpy as np\nimport matplotlib.pyplot as plt", [
   ["tuple(float(v) for v in plt.xlim(np.array([-2.0, 3.0])))", ["ok", "(-2.0, 3.0)"]],
   ["tuple(float(v) for v in plt.xlim(xmin=-1.0, xmax=2.0))", ["ok", "(-1.0, 2.0)"]],
   ["plt.xlim(0, xmin=1)", ["TypeError", "Cannot pass both 'left' and 'xmin'"]],
+  ["(plt.figure(), tuple(float(v) for v in plt.xlim(np.array(2.0))), tuple(float(v) for v in plt.xlim()))[1:]", ["ok", "((2.0, 1.0), (2.0, 1.0))"]],
 ]);
 python(2, [], "import numpy as np\nimport matplotlib.pyplot as plt", [
   ["len(plt.plot(['a', 'b'], [1]))", ["ValueError", "x and y must have same first dimension, but have shapes (2,) and (1,)"]],
   ["len(plt.plot([[[1]], [[2]]], [[[3]]]))", ["ValueError", "x and y must have same first dimension, but have shapes (2, 1, 1) and (1, 1, 1)"]],
   ["len(plt.plot(np.zeros((2, 3)), np.zeros((3, 2))))", ["ValueError", "x and y must have same first dimension, but have shapes (2, 3) and (3, 2)"]],
+  ["[tuple(float(v) for v in l.get_xdata()) + tuple(float(v) for v in l.get_ydata()) for l in plt.plot(range(2), [7, 9])]", ["ok", "[(0.0, 1.0, 7.0, 9.0)]"]],
+  ["len(plt.plot(range(3), range(2)))", ["ValueError", "x and y must have same first dimension, but have shapes (3,) and (2,)"]],
 ]);
