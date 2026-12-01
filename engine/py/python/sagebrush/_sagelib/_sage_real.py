@@ -2423,12 +2423,14 @@ class RealNumberMP:
             100.00000000000000000000000000
         """
         R = self._R
+        if base is not None and (self._m < 0 or self._special == "-inf"):
+            return _negative_real_log(self, base)
         if self._special:
             return self if self._special == "+inf" else self._nan()
         if self._m <= 0:
             if self._m == 0:
                 return RealNumberMP(R, 0, 0, "-inf")
-            return ComplexField(R._prec)(self).log() if base is None else ComplexField(R._prec)(self).log() / R(base).log()
+            return ComplexField(R._prec)(self).log()
         # log(1 + d) is about d: fixed point needs -log2|d| more bits for the
         # relative precision (log(1 + 2^-75) to 100 bits)
         E = self._e + self._m.bit_length()
@@ -3774,6 +3776,10 @@ def ComplexField(prec=53, names=None):
     prec = int(prec)
     if prec == 53:
         return _sa().CC
+    return _complex_mp_field(prec)
+
+
+def _complex_mp_field(prec):
     if prec not in _CFIELDS:
         _CFIELDS[prec] = ComplexField_(prec)
     return _CFIELDS[prec]
@@ -3804,8 +3810,9 @@ class ComplexField_:
         return _sage_poly.PolynomialRing(self, names)
 
     def __init__(self, prec):
+        from _sage_lang import _rr_mp
         self._prec = prec
-        self._R = RealField(prec) if prec != 53 else RealField_(53, "RNDN")
+        self._R = RealField(prec) if prec != 53 else _rr_mp()
 
     def _latex_(self):
         """LaTeX, as Sage: latex(ComplexField(100)) is \\Bold{C}."""
@@ -4063,30 +4070,49 @@ class ComplexNumberMP:
     def __rsub__(self, o):
         return (-self) + o
 
+    def _pair(self, o):
+        """Coerce operands to the coarser of their numeric fields."""
+        C = self._C
+        if isinstance(o, ComplexNumberMP):
+            C = _complex_mp_field(min(C._prec, o._C._prec))
+            b = o if o._C is C else C(o)
+            return (self if self._C is C else C(self)), b
+        if isinstance(o, RealNumberMP):
+            C = _complex_mp_field(min(C._prec, o._R._prec))
+        elif isinstance(o, (float, complex)):
+            C = _complex_mp_field(min(C._prec, 53))
+        a = self if self._C is C else C(self)
+        b = a._c(o)
+        return a, b
+
+    def _binary_result(self, z):
+        if z._C._prec == 53 and self._C._prec != 53:
+            from _sage_matrix import ComplexNumber
+            return ComplexNumber._from_mp(z)
+        return z
+
+    def _product(self, o):
+        # Each real multiply and add/subtract is rounded at field precision.
+        a, b, c, d = self._re, self._im, o._re, o._im
+        return ComplexNumberMP(self._C, a * c - b * d, a * d + b * c)
+
     def __mul__(self, o):
-        o = self._c(o)
-        if o is None:
-            return NotImplemented
-        H = RealField(self._C._prec + 20)
-        a, b, c, d = H(self._re), H(self._im), H(o._re), H(o._im)
-        R = self._C._R
-        return ComplexNumberMP(self._C, R(a * c - b * d), R(a * d + b * c))
+        a, b = self._pair(o)
+        return NotImplemented if b is None else self._binary_result(a._product(b))
 
     __rmul__ = __mul__
 
+    def _reciprocal(self):
+        n = self.norm()
+        return ComplexNumberMP(self._C, self._re / n, -self._im / n)
+
     def __truediv__(self, o):
-        o = self._c(o)
-        if o is None:
-            return NotImplemented
-        H = RealField(self._C._prec + 20)
-        a, b, c, d = H(self._re), H(self._im), H(o._re), H(o._im)
-        n = c * c + d * d
-        R = self._C._R
-        return ComplexNumberMP(self._C, R((a * c + b * d) / n), R((b * c - a * d) / n))
+        a, b = self._pair(o)
+        return NotImplemented if b is None else self._binary_result(a._product(b._reciprocal()))
 
     def __rtruediv__(self, o):
-        c = self._c(o)
-        return NotImplemented if c is None else c / self
+        a, b = self._pair(o)
+        return NotImplemented if b is None else self._binary_result(b._product(a._reciprocal()))
 
     def __eq__(self, o):
         if getattr(o, "_is_ffmatrix", False):
@@ -4179,11 +4205,8 @@ class ComplexNumberMP:
             sage: ComplexField(100)(0, 1).exp()
             0.54030230586813971740093660744 + 0.84147098480789650665250232163*I
         """
-        H = RealField(self._C._prec + 20)
-        r = H(self._re).exp()
-        b = H(self._im)
-        R = self._C._R
-        return ComplexNumberMP(self._C, R(r * b.cos()), R(r * b.sin()))
+        r, b = self._re.exp(), self._im
+        return ComplexNumberMP(self._C, r * b.cos(), r * b.sin())
 
     def log(self):
         """The principal logarithm.
@@ -4193,33 +4216,55 @@ class ComplexNumberMP:
             sage: ComplexField(30)(-1).log()
             3.1415927*I
         """
-        H = RealField(self._C._prec + 20)
-        a, b = H(self._re), H(self._im)
+        return ComplexNumberMP(self._C, self.norm().sqrt().log(), self._log_arg())
+
+    def _log_arg(self):
+        # atan2 on the principal branch, including signed zeros and infinities.
+        a, b = self._re, self._im
         R = self._C._R
-        return ComplexNumberMP(self._C, R((a * a + b * b).log() / 2), R(b._arctan2(a)))
+        if a.is_NaN() or b.is_NaN():
+            return a._nan()
+        sign = -1 if b._signbit() else 1
+        if b.is_infinity():
+            if a.is_infinity() and a._signbit():
+                H = RealField(R._prec + 30)
+                return R(H.pi() * (3 * sign) / 4)
+            return R.pi() * sign / (4 if a.is_infinity() else 2)
+        if b.is_zero() or a.is_infinity():
+            return R.pi() * sign if a._signbit() else RealNumberMP(R, 0, 0, neg=b._signbit())
+        if a.is_zero():
+            return R.pi() * sign / 2
+        return b._arctan2(a)
 
     def __pow__(self, n, mod=None):
-        C = self._C
-        if isinstance(n, int) or type(n).__name__ == "Integer" or (isinstance(n, _F) and n.denominator == 1):
+        if isinstance(n, int) or type(n).__name__ == "Integer":
             n = int(n)
-            if n < 0:
-                return 1 / (self ** (-n))
-            r = C(1)
             b = self
+            if n < 0:
+                b, n = self._reciprocal(), -n
+            r = None
             while n:
                 if n & 1:
-                    r = r * b
+                    r = b if r is None else r._product(b)
                 n >>= 1
                 if n:
-                    b = b * b
-            return r
-        if not self:
-            return C(0)
-        w = n if isinstance(n, ComplexNumberMP) else C(n)
-        return (w * self.log()).exp()
+                    b = b._product(b)
+            return self._C(1) if r is None else r
+        a, b = self._pair(n)
+        if b is None:
+            return NotImplemented
+        return self._binary_result(b._product(a.log()).exp())
 
     def __rpow__(self, b):
-        return self._C(b) ** self
+        if type(b) in (float, complex):
+            b = self._C(b)
+        a, b = self._pair(b)
+        return NotImplemented if b is None else self._binary_result(b ** a)
+
+    def _hyperbolic_parts(self):
+        # The real factor is reconstructed from the rounded sinh.
+        s = self._im.sinh()
+        return (1 + s * s).sqrt(), s
 
     def sin(self):
         """The sine.
@@ -4229,10 +4274,9 @@ class ComplexNumberMP:
             sage: ComplexField(30)(0, 1).sin()
             1.1752012*I
         """
-        H = RealField(self._C._prec + 20)
-        a, b = H(self._re), H(self._im)
-        R = self._C._R
-        return ComplexNumberMP(self._C, R(a.sin() * b.cosh()), R(a.cos() * b.sinh()))
+        a = self._re
+        c, s = self._hyperbolic_parts()
+        return ComplexNumberMP(self._C, a.sin() * c, a.cos() * s)
 
     def cos(self):
         """The cosine.
@@ -4242,10 +4286,9 @@ class ComplexNumberMP:
             sage: ComplexField(30)(0, 1).cos()
             1.5430806
         """
-        H = RealField(self._C._prec + 20)
-        a, b = H(self._re), H(self._im)
-        R = self._C._R
-        return ComplexNumberMP(self._C, R(a.cos() * b.cosh()), R(-(a.sin() * b.sinh())))
+        a = self._re
+        c, s = self._hyperbolic_parts()
+        return ComplexNumberMP(self._C, a.cos() * c, -(a.sin() * s))
 
     def n(self, prec=None, digits=None):
         """The number in another precision.
@@ -4272,6 +4315,28 @@ class ComplexNumberMP:
         return self._im.is_zero()
 
 
+def _negative_real_log(x, base=None):
+    """The principal log of a negative real, optionally divided by a real log."""
+    from _sage_matrix import ComplexNumber
+    C = _complex_mp_field(x._R._prec)
+    R = C._R
+    re, im = (-R(x)).log(), R.pi()
+    if base is not None:
+        if getattr(base, "_s", None) is not None:
+            raise TypeError("unable to convert %r to a real number" % (str(base),))
+        # A real-valued complex base can be converted to the real field.
+        if isinstance(base, complex):
+            if base.imag != 0:
+                raise TypeError("the logarithm base must be real")
+            base = base.real
+        b = R(base)
+        if b._m < 0:
+            raise TypeError("the logarithm of the base is not real")
+        a = b.log()
+        re, im = re / a, im / a
+    return ComplexNumber._from_mp(ComplexNumberMP(C, re, im))
+
+
 # ------------------------------------------------------------------ symbolic evaluation
 
 def evaluate(expr, prec, R=None):
@@ -4291,7 +4356,7 @@ def evaluate(expr, prec, R=None):
 
 
 def _cplx(v, prec):
-    C = ComplexField_(prec) if prec != 53 else ComplexField_(53)
+    C = _complex_mp_field(prec)
     if isinstance(v, ComplexNumberMP):
         return v
     return ComplexNumberMP(C, v, v._R(0))
