@@ -110,8 +110,11 @@ assert.equal(ci.jobs["engine-nd-neon"]["runs-on"], "macos-15");
 assert.equal(ci.jobs["windows-smoke"]["runs-on"], "windows-latest");
 // (webkit installs its system packages with sudo apt-get, which the runners don't allow: GitHub's runners only)
 assert.equal(ci.jobs.webkit["runs-on"], "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}");
-assert.ok(!spec.jobs.includes("wasm-publish") && !spec.jobs.includes("wasm-pins") && !spec.jobs.includes("webkit") && spec.jobs.length === Object.keys(ci.jobs).length - 5);
-n += 6;
+// (engine-cpython, for now: under a job container's memory limit the engine's memory guard counts reclaimable page
+// cache as live use; back on the list once the guard's ledger fix merges)
+assert.equal(ci.jobs["engine-cpython"]["runs-on"], "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}");
+assert.ok(!spec.jobs.includes("wasm-publish") && !spec.jobs.includes("wasm-pins") && !spec.jobs.includes("webkit") && !spec.jobs.includes("engine-cpython") && spec.jobs.length === Object.keys(ci.jobs).length - 6);
+n += 7;
 // (the pinned bytes are what master's push builds, publishes and commits, so that push never moves those three jobs to
 // the pool, whatever the variables: design/wasm-artifacts.md section 13; the SEC review of #2473, P2)
 const masterPush = { event_name: "push", ref: "refs/heads/master" };

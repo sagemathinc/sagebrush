@@ -2080,10 +2080,15 @@ class EllipticCurve_rational_field:
             sage: E(0, -1)
             (0 : -1 : 1)
         """
-        if len(args) == 1 and not isinstance(args[0], (list, tuple)) and args[0] == 0:
-            return EllipticCurvePoint(self, None)
         if len(args) == 1:
-            args = tuple(args[0])
+            point = args[0]
+            if isinstance(point, EllipticCurvePoint):
+                # Torsion elements iterate over subgroup coordinates.
+                args = point._key()
+            elif not isinstance(point, (list, tuple)) and point == 0:
+                return EllipticCurvePoint(self, None)
+            else:
+                args = tuple(point)
         fr = _qfrac
         if len(args) == 3:
             x, y, z = (fr(t) for t in args)
@@ -3659,6 +3664,11 @@ def EllipticCurve(x, y=None):
                         raise TypeError("unable to convert %s to a rational" % (t,))
                     cls = "complex" if type(t) is complex else _COMPLEX_CLASS.get(type(t).__name__, "sage.rings.complex_mpfr.ComplexNumber")
                     raise TypeError("unable to coerce <class '%s'> to an integer" % cls)
+                if isinstance(t, float) and (t != t or t in (float("inf"), float("-inf"))):
+                    # (Sage's errors: QQ's ValueError, ZZ's int() error)
+                    if x is QQ:
+                        raise ValueError("cannot convert NaN or infinity to rational number")
+                    int(t)
                 # (another precision's real only over QQ: over ZZ it is
                 # refused below, as before)
                 out.append(QQ(t) if isinstance(t, float) or (x is QQ and isinstance(t, _sage_real.RealNumberMP)) else t)
