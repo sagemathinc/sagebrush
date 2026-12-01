@@ -8383,15 +8383,10 @@
   "owner": "interact (Sage layer)",
   "reason": "a rational slider's values (about 200 bytes each), admitted against a quarter of the memory figure before the list is made"
  },
- "lib/_sage_interact.py :: _control :: c.default = min(max(float(initial), float(c.vmin)), float(c.vmax)) #0": {
+ "lib/_sage_interact.py :: _control :: v = c.vmin if initial < c.vmin else c.vmax if initial > c.vmax else initial #0": {
   "class": "none",
   "owner": "interact (Sage layer)",
-  "reason": "slider endpoints named vmin/vmax and the display budget's spent count (no limit of their own)"
- },
- "lib/_sage_interact.py :: _control :: c.default = min(max(int(initial), int(c.vmin)), int(c.vmax)) #0": {
-  "class": "none",
-  "owner": "interact (Sage layer)",
-  "reason": "slider endpoints named vmin/vmax and the display budget's spent count (no limit of their own)"
+  "reason": "clamps a start into the slider's range exactly (vmin/vmax are the control's own ends, not a limit)"
  },
  "lib/_sage_interact.py :: _range_slider :: \"\"\"range_slider(vmin, vmax, step_size=None, default=None, label=None), #0": {
   "class": "none",
