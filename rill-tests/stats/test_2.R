@@ -95,7 +95,7 @@ sd(letters)
 var(1:3, na.rm = NA)
 #-- sd-na-rm-na
 sd(1:3, na.rm = NA)
-#-- var-two-refused
+#-- var-two
 var(1:3, 1:3)
 #-- var-missing-x
 var()

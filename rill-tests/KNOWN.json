@@ -106,29 +106,19 @@
    "reason": "aggregate() (A3: merge and aggregate)",
    "sha256": "32fd1337f574263be6fc85ea46e118d4c50194205fa4647489c491ede56f5f07"
   },
-  "rill-tests/df/test_1.R#df-11": {
-   "class": "not-implemented",
-   "reason": "the mtcars dataset (A3: datasets)",
-   "sha256": "399c666a756fe33ab586cb7cea37e206555ca929e2a839f3f2723c3f35438a8d"
-  },
   "rill-tests/df/test_1.R#df-12": {
    "class": "not-implemented",
-   "reason": "the mtcars dataset and table() (A3: datasets)",
-   "sha256": "399c666a756fe33ab586cb7cea37e206555ca929e2a839f3f2723c3f35438a8d"
+   "reason": "table() (A3: tables)",
+   "sha256": "d99fe409fb44cbb3aeb1c25ee90c117ebc7d306b1bc728dee07fec5503403546"
   },
   "rill-tests/df/test_1.R#df-13": {
    "class": "not-implemented",
    "reason": "colMeans() and sapply() (A3: apply family)",
    "sha256": "6116c2852e6817d2488e5756dd6ae555498d3d7d60fc2082c14e66a11e913bb1"
   },
-  "rill-tests/df/test_1.R#df-15": {
-   "class": "not-implemented",
-   "reason": "the iris dataset (A3: datasets)",
-   "sha256": "4b57d6de674d22367004ae1eb909abc7c4ef128b13edc99e828fd663ae40af66"
-  },
   "rill-tests/df/test_1.R#df-16": {
    "class": "not-implemented",
-   "reason": "the mtcars dataset and tapply() (A3: datasets)",
+   "reason": "with() and tapply() (A3: apply family)",
    "sha256": "28f3664351953caba42271ab50986bd697e871c9faff275b553925ca8ce835bf"
   },
   "rill-tests/df/test_1.R#df-17": {
@@ -145,11 +135,6 @@
    "class": "not-implemented",
    "reason": "replacement assignment df$z <- (A3: replacement forms)",
    "sha256": "922e9b3866229f1df779ee2bcb707c556d2a92541616f386d76f2934823db24e"
-  },
-  "rill-tests/df/test_1.R#df-8": {
-   "class": "not-implemented",
-   "reason": "str() of a data frame (A3: str and summary)",
-   "sha256": "d2ebbd49e46655b40264ea26c43aec0b00f63108276712edb42f49db141c1b4a"
   },
   "rill-tests/df/test_4.R#df-columns-infinite": {
    "class": "not-implemented",
@@ -211,20 +196,10 @@
    "reason": "the gamma and beta distributions (pgamma, pbeta), a later distributions PR (A3)",
    "sha256": "893efb059a7b91d6799e380237628917bb62f8a3aa903db1012beed368762471"
   },
-  "rill-tests/distributions/test_1.R#dist-6": {
-   "class": "not-implemented",
-   "reason": "the t distribution (pt, qt, dt), a later distributions PR (A3)",
-   "sha256": "3a41c9fd85cb31538ae15e18fd07bbb42e133637127fb109029cf3ac58ebfaa9"
-  },
   "rill-tests/distributions/test_1.R#dist-7": {
    "class": "not-implemented",
    "reason": "the chi-squared distribution (pchisq, qchisq), a later distributions PR (A3)",
    "sha256": "e47851eaebd5f8daf6718f0ac16116664f9ecb7fe56563d9dd1675125c58b98e"
-  },
-  "rill-tests/distributions/test_1.R#dist-8": {
-   "class": "not-implemented",
-   "reason": "the F distribution (pf, qf), a later distributions PR (A3)",
-   "sha256": "59d44d82d41475d48fe36ba5fe796ad80fdc42b8971578472099610c9b65fa89"
   },
   "rill-tests/fac/test_1.R#fac-12": {
    "class": "not-implemented",
@@ -345,16 +320,6 @@
    "class": "not-implemented",
    "reason": "closures and control flow (A1.3)",
    "sha256": "493c4b597a1d45f72dff156aca3c2078c498ff4199b002f38a00f5cdd011d327"
-  },
-  "rill-tests/parse/test_1.R#formula-one-sided": {
-   "class": "not-implemented",
-   "reason": "formulas, printed by their class (A1.6)",
-   "sha256": "2bc608b91218e9fd4094bce6ad46241b439f50722c3eb178798e01aa430f8f05"
-  },
-  "rill-tests/parse/test_1.R#formula-print": {
-   "class": "not-implemented",
-   "reason": "formulas, printed by their class (A1.6)",
-   "sha256": "36542b1055274a2501c5c0de95d98e756b99fa932d0a66615b5ae9a4e63f4521"
   },
   "rill-tests/parse/test_1.R#function-newline-body": {
    "class": "not-implemented",
@@ -546,11 +511,6 @@
    "reason": "strings holding invalid UTF-8 and several warnings in one statement (A1.4)",
    "sha256": "8803a1e56a0393a458760f8b34aced6532561ba3a73928c7259c3b04b92ba593"
   },
-  "rill-tests/stats/test_2.R#var-two-refused": {
-   "class": "not-implemented",
-   "reason": "var() and cov() of two variables, which come with cor (A3)",
-   "sha256": "83929c86ca1b3e6986cd95e75c066162fd82db7f57ca7bfa8db49183deb71abb"
-  },
   "rill-tests/str/test_1.R#str-10": {
    "class": "not-implemented",
    "reason": "strsplit isn't implemented yet (A3: strings, the next strings PR)",
@@ -680,6 +640,96 @@
    "class": "not-implemented",
    "reason": "outer() of a matrix, whose result is an array of three or more dimensions, which Rill doesn't hold or print yet (A3)",
    "sha256": "43ce9c9339278a673052c72ea808a0afc094dd0ea4e8eeb807c9c3d89104fe90"
+  },
+  "rill-tests/distributions/test_4.R#f-inexact-tail-precision": {
+   "class": "r-inexact",
+   "reason": "R 4.5.3 is 6.381 ulps from the 200-bit reference 2.959587950740988983169618114914452e-10",
+   "sha256": "eb6b600221ae4244a9bbcfcb5713324810fcec72d024e1e04ebcd02da5e8a626"
+  },
+  "rill-tests/distributions/test_4.R#finite-df-range-refusal": {
+   "class": "not-implemented",
+   "reason": "the central t and F kernels cover finite positive degrees in [2^-24, 2^24] and the infinite limits (A3)",
+   "sha256": "f3b9730aab8ec59e7b01c1cc54fe3644e89565e8114203fe6f64a4b81e41dcbe"
+  },
+  "rill-tests/distributions/test_4.R#noncentral-f-refusal": {
+   "class": "not-implemented",
+   "reason": "finite non-centrality selects the noncentral F algorithm (A3)",
+   "sha256": "7820cf82c5c3284e7d330cee2755a68848cad6037509d5b7ffe3e1b00fd6246b"
+  },
+  "rill-tests/distributions/test_4.R#noncentral-t-refusal": {
+   "class": "not-implemented",
+   "reason": "finite non-centrality selects the noncentral Student t algorithm, including ncp = 0 (A3)",
+   "sha256": "36f5addb29588cbfb5c62772c481bfc5d2d30158581c7de8ecf1b841042ce5cb"
+  },
+  "rill-tests/distributions/test_4.R#qf-huge-df-inexact": {
+   "class": "r-inexact",
+   "reason": "R prints 0.9989334, whose pf is 0.0144; Rill's 0.9984922 has pf = 0.001 (R's quantile search is inexact at df 2^24)",
+   "sha256": "bfd2a292aeb02d2df2d896454beab58f36c7ccb0a501fd8ae4386b3e806cfdb8"
+  },
+  "rill-tests/distributions/test_4.R#qf-tiny-df-inexact": {
+   "class": "r-inexact",
+   "reason": "R prints 5.344696e+40 with a qbeta precision warning; by symmetry the median of F(d, d) is exactly 1, which Rill prints",
+   "sha256": "1ca20bd3bb59a21aa24f379c6c77d4850fe626a7224f443d458a18ba1c9daa4b"
+  },
+  "rill-tests/distributions/test_4.R#t-inexact-half-deep-quantile": {
+   "class": "r-inexact",
+   "reason": "R 4.5.3 prints Inf; the 200-bit reference is 5.698481122837078063576700366661943e33",
+   "sha256": "086b8679fa75a8453f85cba64736c6f9f9ce3652137e756f5c93e98dbdd96a11"
+  },
+  "rill-tests/distributions/test_4.R#t-inexact-half-median": {
+   "class": "r-inexact",
+   "reason": "R 4.5.3 prints 2.573045e-16; by symmetry the median is 0, confirmed at 200 bits",
+   "sha256": "adc7e5362a3c2e1860ad51688ddea96f5b21aeeea50d9833e43b01ac5a27094c"
+  },
+  "rill-tests/distributions/test_4.R#t-inexact-log-median": {
+   "class": "r-inexact",
+   "reason": "R 4.5.3 prints 0; for the input double interpreted as log(p), the 200-bit reference is 3.054538916227602545616213496331134e-17",
+   "sha256": "bad0155069507bf980156e448d897e36c57aaaa8fac88e8ce4c69de8bd7f7b3b"
+  },
+  "rill-tests/distributions/test_4.R#t-inexact-tail-precision": {
+   "class": "r-inexact",
+   "reason": "R 4.5.3 is 23.016 ulps from the 200-bit reference 6.863022597203201393574917570267148e-28",
+   "sha256": "ba5653d806da5eef4d67bf73d755b5a5444b45fa8c33d7dfe3d64913c5e24dcc"
+  },
+  "rill-tests/print/test_4.R#pval-out-dec": {
+   "class": "not-implemented",
+   "reason": "options(OutDec =) other than \".\" is refused until printing honours it (A1.6)",
+   "sha256": "01085e615f9b82314b301979751740defcf606237a2d48536a0d65826a71563d"
+  },
+  "rill-tests/print/test_5.R#coefmat-dig-tst-22-5": {
+   "class": "not-implemented",
+   "reason": "printCoefmat() with a fractional dig.tst, refused until format.pval's non-whole digits is fitted (A4)",
+   "sha256": "2b3016f7a3825ce1e866afb32c5c6440b8078789c2328c91dc8e9b73d1beb1b2"
+  },
+  "rill-tests/print/test_5.R#coefmat-fractional-dig-tst": {
+   "class": "not-implemented",
+   "reason": "printCoefmat() with a fractional dig.tst, refused until format.pval's non-whole digits is fitted (A4)",
+   "sha256": "2b3016f7a3825ce1e866afb32c5c6440b8078789c2328c91dc8e9b73d1beb1b2"
+  },
+  "rill-tests/print/test_5.R#coefmat-fractional-dig-tst-pvalue": {
+   "class": "not-implemented",
+   "reason": "printCoefmat() with a fractional dig.tst, refused until format.pval's non-whole digits is fitted (A4)",
+   "sha256": "2b3016f7a3825ce1e866afb32c5c6440b8078789c2328c91dc8e9b73d1beb1b2"
+  },
+  "rill-tests/print/test_5.R#coefmat-out-dec": {
+   "class": "not-implemented",
+   "reason": "options(OutDec =) other than \".\" is refused until printing honours it (A1.6)",
+   "sha256": "01085e615f9b82314b301979751740defcf606237a2d48536a0d65826a71563d"
+  },
+  "rill-tests/inspect/test_3.R#str-extra-not-evaluated": {
+   "class": "not-implemented",
+   "reason": "arguments a builtin never uses are evaluated before it runs, then refused: lazy arguments, with closures (A1.3)",
+   "sha256": "bc4e268c5de5f7902670f06ec382a3aa6b9d37d19169d88ccf09200f4a283d36"
+  },
+  "rill-tests/inspect/test_3.R#str-object-empty": {
+   "class": "not-implemented",
+   "reason": "an explicitly empty argument (object = ) reaching a builtin's missing-argument error: empty arguments, with argument matching (A1.3)",
+   "sha256": "d5fefe7383b12f992d41635ac2d6d4a433d4ded2e84e0e1eb852fb76b5a4544a"
+  },
+  "rill-tests/inspect/test_3.R#str-object-twice": {
+   "class": "not-implemented",
+   "reason": "a formal matched by several arguments: R names the generic str(), not the method (A1.3: S3 dispatch)",
+   "sha256": "23fe1bcfed3fe6ecfd14156369657ff605ec716f712c2748dae0d18d48116a12"
   },
   "rill-tests/core/test_3.R#collate-compare-accent": {
    "class": "not-implemented",

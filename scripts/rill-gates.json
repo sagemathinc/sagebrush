@@ -126,6 +126,14 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:cor": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:cov": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:cut": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -334,6 +342,10 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:str": {
+   "decision": "internal",
+   "why": "writes to the session's output only"
+  },
   "builtin:sum": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -432,7 +444,7 @@
   },
   "preflight:options": {
    "decision": "refused",
-   "why": "options() listing every option, an unnamed argument, or any option but digits and scipen, refused before any argument is evaluated"
+   "why": "listing all options, unnamed arguments, and options outside the supported print settings are refused before any argument is evaluated"
   },
   "preflight:print": {
    "decision": "refused",
@@ -743,6 +755,90 @@
    "why": "computes on R values only: no host effect"
   },
   "builtin:%o%": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:format.pval": {
+   "decision": "internal",
+   "why": "formats R values and reads session options"
+  },
+  "builtin:printCoefmat": {
+   "decision": "internal",
+   "why": "formats the matrix and writes to the session's output only"
+  },
+  "preflight:format.pval": {
+   "decision": "refused",
+   "why": "unsupported additional formatting arguments are refused before any argument is evaluated"
+  },
+  "preflight:printCoefmat": {
+   "decision": "refused",
+   "why": "unsupported additional print arguments are refused before any argument is evaluated"
+  },
+  "builtin:df": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:dt": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:pf": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:pt": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:qf": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:qt": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:abs": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:inherits": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:formula": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:terms": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:environment": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:all.vars": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:class": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:as.formula": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:labels": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "preflight:attr": {
+   "decision": "internal",
+   "why": "attr()'s argument count (R's error) and names, checked before any argument is evaluated: no host effect"
+  },
+  "builtin:attr": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   }
