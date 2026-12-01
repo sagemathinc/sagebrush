@@ -422,6 +422,9 @@ cases = {
   "dnorm(z)": (50 + 50 + 1 + 1) * 64,
   "pnorm(x, y)": (50 + 50 + 50 + 1) * 64,
   "qexp(z)": (50 + 50 + 1) * 64,
+  # (outer's "*": the product matrix, its whole peak; another FUN holds both extended operands' reservation while
+  # FUN admits its own against what is left, a peak in two steps this one-reservation pin doesn't describe)
+  "outer(x, y)": 2500 * 64,
   # (the binomial and Poisson: the same reservation; their tails are summed as they are made, so hold nothing)
   "pbinom(x, 60, 0.5)": (50 + 50 + 1 + 1) * 64,
   "dpois(x, y)": (50 + 50 + 50) * 64,
