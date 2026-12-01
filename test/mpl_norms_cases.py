@@ -157,3 +157,16 @@ show("set_array nonfinite twoslope center 1", nonfinite(TwoSlopeNorm(1)))
 def log_empty():
     m = cm.ScalarMappable(norm=LogNorm()); m.set_array([]); return np.array(m.get_clim(), dtype=float)
 show("set_array empty lognorm", log_empty)
+# a custom norm's autoscale_None given the array in its shape (empty, none finite, all finite)
+class RowMean(Normalize):
+    def autoscale_None(self, A):
+        super().autoscale_None(np.mean(A, axis=1))
+def row_mean(v):
+    def f():
+        m = cm.ScalarMappable(norm=RowMean()); m.set_array(v); return m.get_clim()
+    return f
+for label, v in (("empty", np.empty((0, 2))), ("none finite", [[np.nan, np.inf], [-np.inf, np.nan]]), ("finite", [[1.0, 3.0], [5.0, 7.0]])):
+    try:
+        print("custom norm set_array, " + label, row_mean(v)())
+    except Exception as e:
+        print("custom norm set_array, " + label, type(e).__name__, e)
