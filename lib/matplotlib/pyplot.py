@@ -675,6 +675,14 @@ class Axes:
                 per_point = alpha is not None and not isinstance(alpha, (int, float))
                 if per_point:
                     alpha = np.asarray(alpha, dtype=float).ravel()
+                    # (as matplotlib checks it: within [0, 1], one per point)
+                    if alpha.size and (alpha.min() < 0 or alpha.max() > 1):
+                        raise ValueError("alpha must be between 0 and 1, inclusive, but min is %s, max is %s"
+                                         % (alpha.min(), alpha.max()))
+                    if alpha.size != len(keep):
+                        raise ValueError("Data array shape, (%d,) is incompatible with alpha array shape, (%d,). This can "
+                                         "occur with the deprecated behavior of the \"flat\" shading option, in which a "
+                                         "row and/or column of the data array is dropped." % (len(keep), alpha.size))
                     alpha = alpha[np.array(keep, dtype=bool)] if alpha.size == len(keep) else alpha
                 colors = _mapped_css(t if vals.size else vals, _cmap_object(cmap or _default_cmap()), alpha)
                 if per_point:

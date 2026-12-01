@@ -198,3 +198,6 @@ r("empty image made visible", vis)
 # no colors with an edge color (unfilled outlines); a 0-d string array for two points
 r("empty c with edge", lambda: marks(x=[0, 1], y=[0, 1], c=[], edgecolors="lime"))
 r("0-d string c", lambda: marks(x=[0, 1], y=[0, 1], c=np.array("0.25")))
+# alpha arrays refused: one value for two points, a value past 1
+r("alpha array too short", lambda: marks(x=[0, 1], y=[0, 1], c=[0., 1.], alpha=[.2]))
+r("alpha array past 1", lambda: marks(x=[0, 1], y=[0, 1], c=[0., 1.], alpha=[.2, 1.8]))
