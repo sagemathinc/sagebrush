@@ -1824,9 +1824,16 @@ class Panel:
             # (an x offset text ('1e-10', '+1e9') is drawn below the tick labels: room for it as for an x label)
             self.ticks(guess[0], guess[1], guess[4], o.get("xticks"), o.get("xticklabels"), 5)
             if getattr(self, "_offset_text", {}).get("x") and o.get("xtick_labels") is not False:
-                bottom = ts * 1.75 + ls * 1.3 + 4
+                # (its baseline 2.9 tick-label sizes below the axis, as drawn: room for its descent too, larger
+                # tick labels included)
+                bottom = max(ts * 1.75 + ls * 1.3 + 4, ts * 3.2 + 2)
                 guess = self.ranges(max(w - 70, 50), max(h - top - bottom, 50))
         yt = self.ticks(guess[2], guess[3], guess[5], o.get("yticks"), o.get("yticklabels"), max(3, int(h / 70)), "y")
+        if show_axes and o.get("tick_format") == "matplotlib" and getattr(self, "_offset_text", {}).get("y") \
+                and o.get("ytick_labels") is not False:
+            # (a y offset text ('1e-10') is drawn above the axis's top, its baseline 0.4 tick-label sizes up: room for
+            # its height there)
+            top = max(top, ts * 1.4 + 2)
         lw = max([len(_strip_tags(s)) for _, s in yt] + [1]) * ts * 0.61 + 10 if yt else 4
         left = (lw + (ls + 6 if ylabel else 0)) if show_axes else 8
         if o.get("exact"):

@@ -78,3 +78,19 @@ fig, ax = plt.subplots(); ax.set_xticks([0., 1e-308]); ax.set_xlim(1, 2)
 print([len(t.get_text()) for t in ax.get_xticklabels()], len(fig._svg()) > 0)`]);
   assert.equal(out, "['1.1', '1.2'] True\n[314, 314] True\n");
 });
+
+test("a y offset text has room above the axis, and an x one below larger tick labels, inside the figure", () => {
+  const out = run(["-c", `import re
+import matplotlib.pyplot as plt
+H = 480
+fig, ax = plt.subplots(); ax.plot([0, 1], [0, 1e-10]); s = fig._svg()
+y = [float(m) for m in re.findall(r'<text x="[\\d.]+" y="([\\d.]+)" text-anchor="start">1e', s)]
+size = float(re.search(r'<g font-size="([\\d.]+)">', s).group(1))
+print(len(y), y[0] - 0.8 * size >= 0)
+fig, ax = plt.subplots(); ax.plot([0, 1e-10], [0, 1]); ax.tick_params(axis="x", labelsize=16); s = fig._svg()
+y = [float(m) for m in re.findall(r'<text x="[\\d.]+" y="([\\d.]+)" text-anchor="end">1e', s)]
+size = float(re.search(r'<g font-size="([\\d.]+)">', s).group(1))
+print(len(y), y[0] + 0.3 * size <= H)`]);
+  // (matplotlib 3.11.2 shows the whole 1e-10 above the y axis, and below larger x tick labels)
+  assert.equal(out, "1 True\n1 True\n");
+});
