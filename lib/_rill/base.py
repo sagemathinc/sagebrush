@@ -704,7 +704,7 @@ def print_(sess, call, args):
             # (print(digits = NULL) is the default; other values are read as.integer reads their first element,
             # under print.default, which R's print dispatches to: "invalid printing digits 0", R 4.5.3)
             method = Lang(sym("print.default"), call.args)
-            d, warning = _digits_integer(a)
+            d, warning = _integer_scalar(a)
             if d is None or not 1 <= d <= 22:
                 if warning:
                     raise NotSupported("print(digits =) with a value that warns and is invalid")
@@ -719,8 +719,8 @@ def print_(sess, call, args):
     return v
 
 
-def _digits_integer(a):
-    """as.integer(a)[1] for a digits value, R 4.5.3: (the integer, None for NA; the warning it gives, or None).
+def _integer_scalar(a):
+    """R's scalar integer coercion: (the integer or None for NA, the warning or None).
     A string is read as a number; a complex value's real part, with R's warning when the imaginary part isn't 0;
     a factor's code; anything else (a list, an empty vector) is NA."""
     if not isinstance(a, RVector) or not a.data or a.type not in ("logical", "integer", "double", "character", "complex"):
@@ -755,7 +755,7 @@ def _digits_option(a, call, sess=None):
     1 to 22; NULL is "option 'digits' cannot be deleted"."""
     if a is NULL:
         raise RError("option 'digits' cannot be deleted", call)
-    d, warning = _digits_integer(a)
+    d, warning = _integer_scalar(a)
     if d is None or not 1 <= d <= 22:
         if warning:
             raise NotSupported("options(digits =) with a value that warns and is invalid")
