@@ -22,8 +22,9 @@ LATER = {"function": "A1.3", "if": "A1.3", "for": "A1.3", "while": "A1.3", "repe
 # builtins written in R as closures, whose arguments R evaluates as their body asks for them, in their formals'
 # order (R 4.5.3: outer(Y = {cat("Y"); 2}, X = {cat("X"); 1}) prints XY), and which take an empty argument as
 # missing (outer(1, 2, ) multiplies)
-FORMAL_ORDER = {"outer"}
-EMPTY_ARGS = {"[", "outer"}
+_T_F_DISTRIBUTIONS = {"dt", "pt", "qt", "df", "pf", "qf"}
+FORMAL_ORDER = {"outer"} | _T_F_DISTRIBUTIONS
+EMPTY_ARGS = {"[", "outer"} | _T_F_DISTRIBUTIONS
 # builtins (closures in R) whose `...` R forces only when the body passes them on: they reach the builtin
 # unevaluated, as LazyArg, and it evaluates each when R would (outer(1, 1, "nosuch", bad = unknownExtra) is the
 # lookup's error)

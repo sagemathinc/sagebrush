@@ -196,20 +196,10 @@
    "reason": "the gamma and beta distributions (pgamma, pbeta), a later distributions PR (A3)",
    "sha256": "893efb059a7b91d6799e380237628917bb62f8a3aa903db1012beed368762471"
   },
-  "rill-tests/distributions/test_1.R#dist-6": {
-   "class": "not-implemented",
-   "reason": "the t distribution (pt, qt, dt), a later distributions PR (A3)",
-   "sha256": "3a41c9fd85cb31538ae15e18fd07bbb42e133637127fb109029cf3ac58ebfaa9"
-  },
   "rill-tests/distributions/test_1.R#dist-7": {
    "class": "not-implemented",
    "reason": "the chi-squared distribution (pchisq, qchisq), a later distributions PR (A3)",
    "sha256": "e47851eaebd5f8daf6718f0ac16116664f9ecb7fe56563d9dd1675125c58b98e"
-  },
-  "rill-tests/distributions/test_1.R#dist-8": {
-   "class": "not-implemented",
-   "reason": "the F distribution (pf, qf), a later distributions PR (A3)",
-   "sha256": "59d44d82d41475d48fe36ba5fe796ad80fdc42b8971578472099610c9b65fa89"
   },
   "rill-tests/fac/test_1.R#fac-12": {
    "class": "not-implemented",
@@ -660,6 +650,56 @@
    "class": "not-implemented",
    "reason": "outer() of a matrix, whose result is an array of three or more dimensions, which Rill doesn't hold or print yet (A3)",
    "sha256": "43ce9c9339278a673052c72ea808a0afc094dd0ea4e8eeb807c9c3d89104fe90"
+  },
+  "rill-tests/distributions/test_4.R#f-inexact-tail-precision": {
+   "class": "r-inexact",
+   "reason": "R 4.5.3 is 6.381 ulps from the 200-bit reference 2.959587950740988983169618114914452e-10",
+   "sha256": "eb6b600221ae4244a9bbcfcb5713324810fcec72d024e1e04ebcd02da5e8a626"
+  },
+  "rill-tests/distributions/test_4.R#finite-df-range-refusal": {
+   "class": "not-implemented",
+   "reason": "the central t and F kernels cover finite positive degrees in [2^-24, 2^24] and the infinite limits (A3)",
+   "sha256": "f3b9730aab8ec59e7b01c1cc54fe3644e89565e8114203fe6f64a4b81e41dcbe"
+  },
+  "rill-tests/distributions/test_4.R#noncentral-f-refusal": {
+   "class": "not-implemented",
+   "reason": "finite non-centrality selects the noncentral F algorithm (A3)",
+   "sha256": "7820cf82c5c3284e7d330cee2755a68848cad6037509d5b7ffe3e1b00fd6246b"
+  },
+  "rill-tests/distributions/test_4.R#noncentral-t-refusal": {
+   "class": "not-implemented",
+   "reason": "finite non-centrality selects the noncentral Student t algorithm, including ncp = 0 (A3)",
+   "sha256": "36f5addb29588cbfb5c62772c481bfc5d2d30158581c7de8ecf1b841042ce5cb"
+  },
+  "rill-tests/distributions/test_4.R#qf-huge-df-inexact": {
+   "class": "r-inexact",
+   "reason": "R prints 0.9989334, whose pf is 0.0144; Rill's 0.9984922 has pf = 0.001 (R's quantile search is inexact at df 2^24)",
+   "sha256": "bfd2a292aeb02d2df2d896454beab58f36c7ccb0a501fd8ae4386b3e806cfdb8"
+  },
+  "rill-tests/distributions/test_4.R#qf-tiny-df-inexact": {
+   "class": "r-inexact",
+   "reason": "R prints 5.344696e+40 with a qbeta precision warning; by symmetry the median of F(d, d) is exactly 1, which Rill prints",
+   "sha256": "1ca20bd3bb59a21aa24f379c6c77d4850fe626a7224f443d458a18ba1c9daa4b"
+  },
+  "rill-tests/distributions/test_4.R#t-inexact-half-deep-quantile": {
+   "class": "r-inexact",
+   "reason": "R 4.5.3 prints Inf; the 200-bit reference is 5.698481122837078063576700366661943e33",
+   "sha256": "086b8679fa75a8453f85cba64736c6f9f9ce3652137e756f5c93e98dbdd96a11"
+  },
+  "rill-tests/distributions/test_4.R#t-inexact-half-median": {
+   "class": "r-inexact",
+   "reason": "R 4.5.3 prints 2.573045e-16; by symmetry the median is 0, confirmed at 200 bits",
+   "sha256": "adc7e5362a3c2e1860ad51688ddea96f5b21aeeea50d9833e43b01ac5a27094c"
+  },
+  "rill-tests/distributions/test_4.R#t-inexact-log-median": {
+   "class": "r-inexact",
+   "reason": "R 4.5.3 prints 0; for the input double interpreted as log(p), the 200-bit reference is 3.054538916227602545616213496331134e-17",
+   "sha256": "bad0155069507bf980156e448d897e36c57aaaa8fac88e8ce4c69de8bd7f7b3b"
+  },
+  "rill-tests/distributions/test_4.R#t-inexact-tail-precision": {
+   "class": "r-inexact",
+   "reason": "R 4.5.3 is 23.016 ulps from the 200-bit reference 6.863022597203201393574917570267148e-28",
+   "sha256": "ba5653d806da5eef4d67bf73d755b5a5444b45fa8c33d7dfe3d64913c5e24dcc"
   },
   "rill-tests/print/test_4.R#pval-out-dec": {
    "class": "not-implemented",
