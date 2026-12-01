@@ -3669,6 +3669,17 @@ def EllipticCurve(x, y=None):
                     if x is QQ:
                         raise ValueError("cannot convert NaN or infinity to rational number")
                     int(t)
+                if x is ZZ:
+                    # (a non-integral value at its place, with Sage's error:
+                    # EllipticCurve(ZZ, [1/2, RDF(inf)]) is the rational's)
+                    import _sage_lang
+                    from fractions import Fraction
+                    if isinstance(t, Fraction) and not isinstance(t, int) and t.denominator != 1:
+                        raise TypeError("no conversion of this rational to integer")
+                    if isinstance(t, (float, _sage_real.RealNumberMP)) and t == t and t != int(t):
+                        if isinstance(t, (_sage_lang.RealNumber, _sage_real.RealNumberMP)):
+                            raise TypeError("Attempt to coerce non-integral RealNumber to Integer")
+                        raise TypeError("cannot convert non-integral float to integer")
                 # (another precision's real only over QQ: over ZZ it is
                 # refused below, as before)
                 out.append(QQ(t) if isinstance(t, float) or (x is QQ and isinstance(t, _sage_real.RealNumberMP)) else t)

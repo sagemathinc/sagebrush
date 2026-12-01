@@ -174,3 +174,6 @@ for R in [QQ, ZZ]:
 for R in [QQ, ZZ]:
     for t in [RDF('+infinity'), RDF('nan'), float('inf'), float('nan')]:
         show(lambda: EllipticCurve(R, [t, _sage_const_1 ]))
+# over ZZ, a non-integral value at its place, before a later infinity
+for a in [[QQ('1/2'), RDF('+infinity')], [float('0.5'), RDF('+infinity')], [RR(_sage_const_0p5 ), RDF('+infinity')], [RDF(_sage_const_0p5 ), _sage_const_1 ], [QQ(_sage_const_1 )/_sage_const_2 , CDF(_sage_const_1 )]]:
+    show(lambda: EllipticCurve(ZZ, a))

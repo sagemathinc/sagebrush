@@ -158,3 +158,8 @@ OverflowError cannot convert float infinity to integer
 ValueError cannot convert float NaN to integer
 OverflowError cannot convert float infinity to integer
 ValueError cannot convert float NaN to integer
+TypeError no conversion of this rational to integer
+TypeError cannot convert non-integral float to integer
+TypeError Attempt to coerce non-integral RealNumber to Integer
+TypeError cannot convert non-integral float to integer
+TypeError no conversion of this rational to integer
