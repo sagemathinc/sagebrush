@@ -670,6 +670,11 @@
    "class": "not-implemented",
    "reason": "ifelse(), which R writes as a closure, comes with closures (A1.3)",
    "sha256": "9b2ff9b3adf73582ca76ebf1e9799c586c8dfffe9bed11bd23ed766e35a9c14a"
+  },
+  "rill-tests/core/test_3.R#collate-compare-accent": {
+   "class": "not-implemented",
+   "reason": "strings outside printable ASCII (accents) are compared by collation rules Rill doesn't model yet, so they are refused (A1.6)",
+   "sha256": "4b7a0a74cb3c23a7e6e681acee38f9867b9b3cf7741711702cd6dd175f2013fb"
   }
  }
 }
