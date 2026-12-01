@@ -57,3 +57,5 @@ from sklearn.preprocessing import OneHotEncoder
 case("onehot.sparse-output", lambda: OneHotEncoder().fit([["a"], ["b"]]).transform([["a"]]))
 case("onehot.infrequent", lambda: OneHotEncoder(min_frequency=2, sparse_output=False).fit([["a"], ["b"], ["b"]]))
 case("onehot.inverse-transform", lambda: OneHotEncoder(sparse_output=False).fit([["a"], ["b"]]).inverse_transform([[1.0, 0.0]]))
+case("onehot.structured-dtype", lambda: OneHotEncoder(sparse_output=False, dtype=np.dtype([("a", "f8")])).fit([["a"], ["b"]]).transform([["a"]]))
+case("onehot.string-dtype", lambda: OneHotEncoder(sparse_output=False, dtype=str).fit([["a"], ["b"]]).transform([["a"]]))

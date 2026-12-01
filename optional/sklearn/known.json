@@ -90,6 +90,16 @@
       "case": "onehot.inverse-transform",
       "printed": "!! NotImplementedError: sklearn.preprocessing.OneHotEncoder.inverse_transform is not in Sagebrush's sklearn 0.x subset",
       "reason": "OneHotEncoder's inverse_transform is not in the subset yet"
+    },
+    {
+      "case": "onehot.structured-dtype",
+      "printed": "!! TypeError: Cannot interpret '[('a', 'f8')]' as a data type",
+      "reason": "a shaped or structured output dtype is not in the subset: Sagebrush's np.dtype has no subarray or structured dtypes, so it refuses the dtype itself (and transform refuses any such dtype before its budget, as it would hide elements or bytes in each cell); scikit-learn 1.9.1 raises ValueError there instead, since scipy.sparse doesn't support the dtype"
+    },
+    {
+      "case": "onehot.string-dtype",
+      "printed": "!! NotImplementedError: sklearn.preprocessing.OneHotEncoder(dtype=dtype('<U')) is not in Sagebrush's sklearn 0.x subset: use a numeric dtype such as np.float64",
+      "reason": "a string output dtype is not in the subset: transform refuses any output dtype that isn't bool, integer, float or complex before its budget, since a wide string dtype would hide bytes in each cell; scikit-learn 1.9.1 raises ValueError there instead, since scipy.sparse doesn't support the dtype"
     }
   ],
   "tolerances": [

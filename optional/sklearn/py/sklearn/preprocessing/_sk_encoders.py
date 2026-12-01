@@ -173,8 +173,14 @@ class OneHotEncoder(TransformerMixin, BaseEstimator):
         columns, n_samples = self._check_X(X)
         validate_data(self, X, reset=False, skip_check_array=True)
         n_outputs = sum(self._n_features_outs)
+        # A shaped, structured or non-numeric dtype would carry hidden elements or bytes per output cell, past the budget
+        # (a shaped (subarray) or structured dtype's kind is 'V'; fields also catches a numeric base with named fields)
+        dtype = np.dtype(self.dtype)
+        if dtype.kind not in "biufc" or dtype.fields is not None:
+            raise NotImplementedError(f"sklearn.preprocessing.OneHotEncoder(dtype={dtype!r}) is not in Sagebrush's sklearn "
+                                      "0.x subset: use a numeric dtype such as np.float64")
         _sk_limits.budget(_sk_limits.MATRIX_CELLS, (n_samples, n_outputs), "OneHotEncoder output")
-        output = np.zeros((n_samples, n_outputs), dtype=self.dtype)
+        output = np.zeros((n_samples, n_outputs), dtype=dtype)
 
         offset = 0
         columns_with_unknown = []

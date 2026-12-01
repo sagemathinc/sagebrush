@@ -93,6 +93,9 @@ I = np.array([[3, 10], [1, 10], [2, 20], [3, 30]])
 case("oh-int", lambda: (lambda e: ([c.tolist() for c in e.categories_], str(e.categories_[0].dtype), hx(e.transform(I))))(
     OneHotEncoder(sparse_output=False).fit(I)))
 case("oh-int-dtype", lambda: hx(OneHotEncoder(sparse_output=False, dtype=np.int32).fit_transform(I)))
+# (each numeric output kind: bool, int, uint and complex, as dtype and values)
+case("oh-dtype-kinds", lambda: [(lambda r: (str(r.dtype), r[:2].tolist()))(OneHotEncoder(sparse_output=False, dtype=dt).fit_transform(I))
+                                for dt in [bool, int, np.uint8, complex, np.complex64, np.float32]])
 case("oh-explicit", lambda: (lambda e: ([c.tolist() for c in e.categories_], hx(e.transform(I))))(
     OneHotEncoder(categories=[[1, 2, 3, 4], [10, 20, 30]], sparse_output=False).fit(I)))
 case("oh-explicit-unknown", lambda: OneHotEncoder(categories=[[1, 2], [10, 20, 30]], sparse_output=False).fit(I))
