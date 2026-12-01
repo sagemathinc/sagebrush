@@ -455,7 +455,7 @@ cases["c(%s = w)" % TAG] = 50 * 64 * 2 + 50 * 136 * 2 + 4 * (50 * 1002 + 141)
 cases["c(a = t10)"] = 10 * 32 * 2 + 10 * 136 * 2 + 4 * (10 + 11)
 cases["c(a = t100)"] = 100 * 32 * 2 + 100 * 136 * 2 + 4 * (100 + 192)
 # (formulas) class: its strings; inherits(which = TRUE): a position per class asked for; all.vars: a string, and two
-# slots (its stack and the set of names seen), per part of the formula (7: the call, `~`, y, x + z's call, `+`, x, z)
+# slots (its stack and the set of names seen), per part of the formula (7: the call, its ~, y, the call x + z, its +, x, z)
 cases["class(mx)"] = 2 * 136
 cases["inherits(x, ch, TRUE)"] = 2 * 32
 cases["all.vars(fxz)"] = 7 * 136 + 2 * 7 * 8
