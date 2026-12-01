@@ -1471,10 +1471,11 @@ class Axes:
 
     def set_xscale(self, s, **kw):
         _log_base(s, kw, "x")
-        # (the scale's default locators and formatters for the minor ticks, as matplotlib's set_xscale: of every
-        # Axes sharing the axis, whose locators are shared; the labels' rotation, each Axes' own, kept)
+        # (the scale's default locators and formatters, as matplotlib's set_xscale: of every Axes sharing the axis,
+        # whose locators are shared (the fixed major ticks go in _rescale_views); the labels' rotation, each Axes' own,
+        # kept)
         for ax in self._group("x"):
-            for k in ("_xminor", "_xminorfmt"):
+            for k in ("_xminor", "_xminorfmt", "_xfmt"):
                 ax._opts.pop(k, None)
         old = self._opts.get("xscale", "linear")
         self._opts["xscale"] = s
@@ -1484,10 +1485,11 @@ class Axes:
 
     def set_yscale(self, s, **kw):
         _log_base(s, kw, "y")
-        # (the scale's default locators and formatters for the minor ticks, as matplotlib's set_yscale: of every
-        # Axes sharing the axis, whose locators are shared; the labels' rotation, each Axes' own, kept)
+        # (the scale's default locators and formatters, as matplotlib's set_yscale: of every Axes sharing the axis,
+        # whose locators are shared (the fixed major ticks go in _rescale_views); the labels' rotation, each Axes' own,
+        # kept)
         for ax in self._group("y"):
-            for k in ("_yminor", "_yminorfmt"):
+            for k in ("_yminor", "_yminorfmt", "_yfmt"):
                 ax._opts.pop(k, None)
         old = self._opts.get("yscale", "linear")
         self._opts["yscale"] = s

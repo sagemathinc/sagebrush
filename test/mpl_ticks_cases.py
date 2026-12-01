@@ -192,3 +192,7 @@ def shared_relinear(a, b):
     b.use_sticky_edges = False; a.bar([0], [3], bottom=[1]); a.get_ylim(); a.set_yticks([.2, 10], minor=True); a.set_yscale("linear")
     return T(a.get_ylim()), T(b.get_ylim())
 column("minor ticks widened a shared view, the same scale set again", shared_relinear)
+# a scale change drops the fixed ticks and labels (matplotlib's default locators and formatters again); minor ticks
+# that widened a view kept through the same log scale set again
+r3("fixed labels, a scale set again", lambda ax: (ax.plot([0, 1], [0, 1]), ax.set_xticks([0, 1], ["a", "b"]), ax.set_xscale("linear"), L(ax.get_xticklabels())[:3])[3])
+r3("minor ticks widened a log view, log set again", lambda ax: (ax.semilogx([1, 2], [1, 2]), ax.set_xticks([0.1, 10], minor=True), ax.set_xscale("log"), T(ax.get_xlim()))[3])
