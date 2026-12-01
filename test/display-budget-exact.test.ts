@@ -127,4 +127,9 @@ test("in the notebook, show() past its limit falls back to its text alone, never
   };
   assert.deepEqual(await run(6), { shown: "text/latex,text/plain", out: "" });
   assert.deepEqual(await run(5), { shown: "", out: "1\n" });
+  // (the same value displayed again at a higher limit: its earlier refusal is not kept)
+  const n = ++id;
+  await s.handle({ id: n, code: "import _display_budget as B\nfrom _sage_expr import Typeset\nfrom IPython.display import display\nt = Typeset(1)\nB.LIMITS['chars'] = 5\ndisplay(t)\nB.LIMITS['chars'] = 6\ndisplay(t)\nB.LIMITS['chars'] = 1 << 26" });
+  const again = msgs.filter((m) => m.id === n && m.display).map((m) => Object.keys(JSON.parse(JSON.stringify(m.display))).filter((k) => k.startsWith("text/")).sort().join(","));
+  assert.deepEqual(again, ["text/latex,text/plain"]);
 });

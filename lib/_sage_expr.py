@@ -1765,12 +1765,17 @@ class Typeset:
         # the marker: the notebook typesets what show() asked for, and
         # leaves other values with a LaTeX form (2/3) as text, as Sage.
         # One display: both forms built within one budget (LIMIT-SHOW87-2)
+        # (each display's own attempt: a refusal is kept only until the next
+        # display of the same value)
+        self._bundle_refused = None
         try:
             with _display_budget.display():
                 return {"text/latex": self._repr_latex_(), "text/plain": self._plain(),
                         "application/vnd.sagebrush.typeset": "1"}
         except MemoryError as e:
-            self._bundle_refused = e
+            # (without its traceback: the frames of the refused render, and
+            # the partial text they hold, are not kept)
+            self._bundle_refused = e.with_traceback(None)
             raise
 
 

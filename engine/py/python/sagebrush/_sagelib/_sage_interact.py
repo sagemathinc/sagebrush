@@ -42,10 +42,15 @@ def _field_of(ends):
             precs.append((t.parent().precision(), t.parent()))
         elif isinstance(t, _sage_lang.RealNumber) or type(t).__name__ == "Expression":
             precs.append((53, None))
-    if any(isinstance(t, float) and not isinstance(t, (_sage_lang.RealNumber, rdf)) for t in ends):
-        if not any(p == 53 for p, _ in precs):
+    floats = [t for t in ends if isinstance(t, float) and not isinstance(t, (_sage_lang.RealNumber, rdf))]
+    if floats:
+        # (a Python float is 53 bits: a field below it wins, slider(F(1),
+        # RealField(24)(2)) passing 24-bit reals; one above loses; at 53, RR
+        # or a constant wins over a float itself but a float subclass wins
+        # over them, as Sage's)
+        low = min((p for p, _ in precs), default=None)
+        if low is None or low > 53 or (low == 53 and any(type(t) is not float for t in floats)):
             return "float", None
-        precs = [(53, None)]
     if precs:
         p, F = min(precs, key=lambda pf: pf[0])
         return "field", _sage_lang._RealField() if p == 53 else F

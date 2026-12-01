@@ -245,3 +245,18 @@ test("after the fifth review: a float subclass, a constant with a float, a selec
     "TypeError: unexpected argument 'vmax' for a selection slider",
   ]);
 });
+
+test("after the sixth review: a float subclass beside RR, and a field below 53 bits beside a float", () => {
+  // (Sage 10.10's values)
+  assert.deepEqual(run([
+    "val(lambda: slider(RR(1), type('F', (float,), {})(2), default=1.25)), type(LOG[-1]).__name__",
+    "val(lambda: range_slider(RR(1), type('F', (float,), {})(2), default=(1.25, 1.75))), type(LOG[-1][0]).__name__",
+    "val(lambda: slider(type('F', (float,), {})(1), RealField(24)(2))), parent(LOG[-1])",
+    "val(lambda: slider(float(1), RealField(24)(2))), parent(LOG[-1])",
+  ]), [
+    "1.25 float",
+    "(1.25, 1.75) float",
+    "1.00000 Real Field with 24 bits of precision",
+    "1.00000 Real Field with 24 bits of precision",
+  ]);
+});
