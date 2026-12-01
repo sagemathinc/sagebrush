@@ -48,7 +48,8 @@ class Patch:
         # (the shape drawn takes it too, for a legend made after, as matplotlib's)
         if getattr(self, "_prim", None) is not None:
             o = self._prim.options
-            o["label_given"] = None if s is None else str(s)
+            # (None: no label, '' in a legend of explicit handles, as matplotlib's)
+            o["label_given"] = "" if s is None else str(s)
             o["label"] = None if s is None or str(s).startswith("_") else str(s)
 
     def _drawn(self):
@@ -63,7 +64,7 @@ class Patch:
             return
         from matplotlib.pyplot import _patch_prim
         o = _patch_prim(self, getattr(self, "_face_default", "#1f77b4")).options
-        for k in ("color", "fill", "alpha", "edgecolor", "thickness", "linewidth"):
+        for k in ("color", "fill", "alpha", "edgecolor", "thickness", "linewidth", "face_given", "edge_given"):
             pr.options.pop(k, None)
             if k in o:
                 pr.options[k] = o[k]

@@ -112,3 +112,15 @@ fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((0, 0), 1, 1, edgecolor="#f
     ' fill="#1f77b4" fill-opacity="0.25" stroke="#ff0000" stroke-width="1" stroke-opacity="0.25"',
   ].join("\n") + "\n");
 });
+
+test("patch swatches under an alpha over a shorthand-hex or RGBA-tuple color: the alpha alone, as matplotlib's", () => {
+  // (matplotlib 3.11.2: red face and edge at opacity 0.25 for both)
+  const out = run(["-c", `import re
+import matplotlib.pyplot as plt
+from matplotlib.patches import Rectangle
+for c in ("#f008", (1, 0, 0, .5)):
+    fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((0, 0), 1, 1, facecolor=c, edgecolor=c, label="R")); p.set_alpha(.25); ax.legend(); p.set_alpha(.75)
+    print(re.search(r'width="22" height="10"([^>]*)/>', fig._svg().split('class="sb-legend"')[1]).group(1))`]);
+  assert.equal(out, ' fill="#f00" fill-opacity="0.25" stroke="#f00" stroke-width="1" stroke-opacity="0.25"\n' +
+    ' fill="#ff0000" fill-opacity="0.25" stroke="#ff0000" stroke-width="1" stroke-opacity="0.25"\n');
+});

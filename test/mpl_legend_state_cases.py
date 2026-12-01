@@ -146,3 +146,14 @@ def p_colors():
     p = Rectangle((0, 0), 1, 1, fill=False, alpha=.5); q = Rectangle((0, 0), 1, 1, facecolor="red", edgecolor="#00ff0080", alpha=.25)
     return p.get_facecolor(), p.get_edgecolor(), q.get_facecolor(), q.get_edgecolor()
 r("patch colors", p_colors)
+# a handle's colors as given (an RGBA tuple, an RGB tuple kept exactly); a label cleared on an attached patch
+def h_tuple(c):
+    def f():
+        fig, ax = plt.subplots(); ax.add_patch(Rectangle((0, 0), 1, 1, facecolor=c, edgecolor=c, label="R"))
+        h = ax.legend().legend_handles[0]; return h.get_facecolor(), h.get_edgecolor()
+    return f
+r("handle RGBA tuple", h_tuple((1, 0, 0, .5)))
+r("handle RGB tuple", h_tuple((.1, .2, .3)))
+def label_cleared():
+    fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((0, 0), 1, 1, label="old")); p.set_label(None); return texts(ax.legend(handles=[p]))
+r("label cleared, explicit handle", label_cleared)

@@ -1317,6 +1317,22 @@ class _Placed:
         return out
 
 
+def _without_alpha(c):
+    """a CSS color without its alpha: '#rrggbbaa' and '#rgba' as '#rrggbb' and '#rgb', 'rgba(r, g, b, a)' as
+    '#rrggbb'; another as it is"""
+    if not c or not isinstance(c, str):
+        return c
+    if c.startswith("#") and len(c) in (5, 9):
+        return c[:len(c) - (1 if len(c) == 5 else 2)]
+    if c.startswith("rgba(") and c.endswith(")"):
+        try:
+            r, g, b = (int(round(float(v))) for v in c[5:-1].split(",")[:3])
+        except ValueError:
+            return c
+        return "#%02x%02x%02x" % (r, g, b)
+    return c
+
+
 def _range(lo, hi, log):
     """the axis's range: a degenerate one widened (hi < lo stays: an inverted axis, as matplotlib's)"""
     if lo is None:
@@ -1947,8 +1963,7 @@ class Panel:
                 al = p.options.get("alpha")
                 if al is not None:
                     # (the artist's alpha replaces a color's own, as matplotlib's: not applied on top of it)
-                    ec = ec[:7] if ec and ec.startswith("#") and len(ec) == 9 else ec
-                    fc = fc[:7] if fc.startswith("#") and len(fc) == 9 else fc
+                    ec, fc = _without_alpha(ec), _without_alpha(fc)
                 out.append('<rect x="%s" y="%s" width="22" height="10" fill="%s"%s%s/>' % (
                     _fmt(lx + 7), _fmt(cy - 5), fc, ' fill-opacity="%s"' % _fmt(al) if al is not None else "",
                     (' stroke="%s" stroke-width="%s"' % (_esc(ec), _fmt(p.options.get("thickness", 1)))
