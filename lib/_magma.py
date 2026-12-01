@@ -5883,6 +5883,8 @@ def _ext_type(x):
         return "RngUPolElt[%s]" % _ring_cat(x.parent().base_ring())
     if isinstance(x, _MFFPoly):
         return "RngUPolElt[FldFin]"
+    if isinstance(x, _MOrder):
+        return "%s[RngInt]" % _type(x)  # (a number field's ring of integers, over the integers: RngOrd[RngInt])
     if isinstance(x, _MFFPolyRing):
         return "RngUPol[FldFin]"
     if isinstance(x, _MFunRat):
@@ -10378,7 +10380,7 @@ def _field(x, name, args=None):
     if isinstance(x, _snf.NumberField_absolute):
         return x
     args = (x,) if args is None else args
-    poly = isinstance(x, _sp.Polynomial)
+    poly = isinstance(x, (_sp.Polynomial, _MFFPoly))
     if isinstance(x, _MFFPoly) and name == "MaximalOrder":
         # (a polynomial over a finite field: Magma's own words for it)
         raise MagmaError("Argument 1 must be a monic irreducible integer polynomial", "'MaximalOrder'", True, _located("MaximalOrder"))
@@ -12614,11 +12616,21 @@ def _check_params(name, f, args, kw):
             raise MagmaError("Bad type for parameter '%s'\nArgument types given: %s" % (p, types), "'%s'" % name)
 
 
+# Intrinsics whose argument Magma checks before its parameters: the check,
+# run first when parameters are given (each raises Magma's error, or returns)
+_ARGS_BEFORE_PARAMS = {
+    "ClassGroup": lambda args: _field(args[0], "ClassGroup") if len(args) == 1 else None,
+}
+
+
 def _guarded(name, f):
     strs, bools = _STR_ARGS.get(name, ()), _BOOL_ARGS.get(name, ())
     ints = _INT_ARGS.get(name, ())
 
     def intrinsic(*args, **kw):
+        pre = _ARGS_BEFORE_PARAMS.get(name)
+        if pre is not None and kw:
+            pre(args)  # (its argument's error first, as Magma's: ClassGroup(5 : Proof := 3))
         if name not in _FF_PLAIN:
             try:
                 held = _ff_scan(args)

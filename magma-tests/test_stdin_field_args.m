@@ -27,3 +27,7 @@ MaximalOrder(t^2 + 2);
 ClassGroup(5 : Bound := 100);
 ClassGroup(x^2 + 5 : Bound := 100);
 Decomposition(5);
+ClassGroup(t^2 + 2 : Bound := 100);
+ClassGroup(5 : Proof := 3);
+K<a> := NumberField(x^2 + 5); O := MaximalOrder(K); Decomposition(O, t);
+Decomposition(x^4 + 2*x^2 + 1);

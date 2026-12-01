@@ -142,3 +142,27 @@ Argument types given: RngUPolElt[RngInt]
 Runtime error in 'Decomposition': Bad argument types
 Argument types given: RngIntElt
 
+
+>> ClassGroup(t^2 + 2 : Bound := 100);
+             ^
+Runtime error in 'ClassGroup': Bad argument types
+Argument types given: RngUPolElt[FldFin]
+
+
+>> ClassGroup(5 : Proof := 3);
+             ^
+Runtime error in 'ClassGroup': Bad argument types
+Argument types given: RngIntElt
+
+
+>> K<a> := NumberField(x^2 + 5); O := MaximalOrder(K); Decomposition(O, t);
+                                                                    ^
+Runtime error in 'Decomposition': Bad argument types
+Argument types given: RngOrd[RngInt], RngUPolElt[FldFin]
+
+
+>> Decomposition(x^4 + 2*x^2 + 1);
+                ^
+Runtime error in 'Decomposition': Bad argument types
+Argument types given: RngUPolElt[RngInt]
+
