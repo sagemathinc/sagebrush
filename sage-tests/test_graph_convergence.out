@@ -33,3 +33,11 @@
 12 immutable rename TypeError
 12 immutable getter 'old'
 12 mutable rename (None, 'new')
+R2-01 explicit None labelled pair [(1, 2, 'red')]
+R2-01 directed explicit None labelled pair [(1, 2, 'red')]
+R2-01 explicit None scalar endpoint [(1, 0, 'red')]
+R2-02 intermediate NaN spur (2, [0, 1, 2])
+R2-02 intermediate NaN spur with tail (2, [0, 1, 2])
+R2-03 Bellman-Ford direct NaN (+Infinity, [])
+R2-03 Bellman-Ford alternate finite path (3, [0, 1, 2])
+R2-04 separate NaN labels (False, True)

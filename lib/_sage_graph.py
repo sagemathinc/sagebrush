@@ -429,8 +429,8 @@ class GenericGraph:
             [(1, 2, None)]
         """
         self._check_mutable()
-        if v is _MISSING:
-            if label is None:
+        if v is _MISSING or v is None:
+            if label is None and v is _MISSING:
                 u, v, label = _edge_spec(u, True)
             else:
                 try:
@@ -955,6 +955,9 @@ class GenericGraph:
             if exact:
                 if isinstance(value, (IntegerMod, FiniteFieldElement)):
                     raise TypeError("finite-ring weights do not define an ordered path sum")
+                # Bellman-Ford cannot relax a NaN arc.
+                if w != w:
+                    continue
                 w = value
             if v in weights[u]:
                 old = weights[u][v]
@@ -1022,8 +1025,11 @@ class GenericGraph:
                     if x in seen and x not in towards_target:
                         towards_target.add(x)
                         backwards.append(x)
+            del backwards
             relevant, visited = [u], {u, target}
             for x in relevant:
+                if x != u and x not in towards_target:
+                    continue
                 for y, w in weights[x].items():
                     if y == u or y == x or y not in towards_target:
                         continue
@@ -1031,6 +1037,20 @@ class GenericGraph:
                         if x == u and y == target and not has_negative and not any(
                                 z not in (u, target) and z in towards_target for z in weights[u]):
                             return {u: 0.0, target: w}, {u: None, target: u}, modular
+                        if not self._directed and y != target:
+                            # A branch attached only at x cannot be part of a
+                            # simple source-to-target path. Prune it once.
+                            detour = [y]
+                            towards_target.remove(y)
+                            for z in detour:
+                                if z == u or z == target:
+                                    break
+                                for neighbor in weights[z]:
+                                    if neighbor != x and neighbor in towards_target:
+                                        towards_target.remove(neighbor)
+                                        detour.append(neighbor)
+                            else:
+                                continue
                         raise ValueError("NaN edge weights have no shortest-path ordering")
                     if y not in visited:
                         visited.add(y)
@@ -1506,7 +1526,11 @@ def _isomorphism(G, H, labels, fixed=None):
         _graph_memory(int(size) * 256, "Graph isomorphism labels")
     hashed, unhashable = {}, []
 
-    def label_id(label):
+    def label_id(label, nan_namespace):
+        # The JS runtime uses one dictionary key for all float NaNs.
+        # Keep those keys graph-local while preserving self-comparisons.
+        if type(label) is float and label != label:
+            label = (nan_namespace, label)
         try:
             color = hashed.get(label)
         except TypeError:
@@ -1528,8 +1552,8 @@ def _isomorphism(G, H, labels, fixed=None):
             unhashable.append((label, color))
         return color
 
-    def adj(X):
-        out = {u: {v: (tuple(sorted(label_id(label) for label in ls)) if labels else len(ls))
+    def adj(X, nan_namespace):
+        out = {u: {v: (tuple(sorted(label_id(label, nan_namespace) for label in ls)) if labels else len(ls))
                    for v, ls in row.items()} for u, row in X._adj.items()}
         inn = {v: {} for v in out}
         for u, row in out.items():
@@ -1537,8 +1561,9 @@ def _isomorphism(G, H, labels, fixed=None):
                 inn[v][u] = value
         return out, inn
 
-    oG, iG = adj(G)
-    oH, iH = adj(H)
+    nan_namespace = object()
+    oG, iG = adj(G, nan_namespace)
+    oH, iH = adj(H, nan_namespace if G is H else object())
 
     # refine both in lockstep, with a shared palette
     cg = {v: 0 for v in VG}

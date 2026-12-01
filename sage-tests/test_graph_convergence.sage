@@ -83,3 +83,31 @@ case('11 unhashable vertex argument', lambda: Graph([(0, 1, 'red')]).has_edge([0
 case('12 immutable rename', lambda: Graph(1, name='old', immutable=True).name('new'))
 case('12 immutable getter', lambda: DiGraph(1, name='old', immutable=True).name())
 case('12 mutable rename', lambda: (lambda g: (g.name('new'), g.name()))(Graph(1, name='old')))
+
+
+def add_with_none(kind, vertex_or_pair):
+    g = kind()
+    g.add_edge(vertex_or_pair, None, 'red')
+    return list(g.edges(sort=True))
+
+
+def bellman_ford_path(edges):
+    g = DiGraph(edges)
+    options = dict(by_weight=True, algorithm='Bellman-Ford_Boost')
+    return g.shortest_path_length(0, 2, **options), g.shortest_path(0, 2, **options)
+
+
+def nan_label_iso():
+    g = Graph([(0, 1, float('nan'))])
+    h = Graph([(2, 3, float('nan'))])
+    return g.is_isomorphic(h, edge_labels=True), g.is_isomorphic(h)
+
+
+case('R2-01 explicit None labelled pair', lambda: add_with_none(Graph, (1, 2)))
+case('R2-01 directed explicit None labelled pair', lambda: add_with_none(DiGraph, (1, 2)))
+case('R2-01 explicit None scalar endpoint', lambda: add_with_none(DiGraph, 1))
+case('R2-02 intermediate NaN spur', lambda: weighted_path(Graph([(0, 1, 1), (1, 2, 1), (1, 3, float('nan'))]), 2))
+case('R2-02 intermediate NaN spur with tail', lambda: weighted_path(Graph([(0, 1, 1), (1, 3, float('nan')), (1, 2, 1), (3, 4, 1)]), 2))
+case('R2-03 Bellman-Ford direct NaN', lambda: bellman_ford_path([(0, 1, 1), (0, 2, float('nan'))]))
+case('R2-03 Bellman-Ford alternate finite path', lambda: bellman_ford_path([(0, 1, 1), (0, 2, float('nan')), (1, 2, 2)]))
+case('R2-04 separate NaN labels', nan_label_iso)
