@@ -241,69 +241,88 @@ class filterfalse:
                 return item
 
 
+class _State:
+    # (an iterator's state, kept off the iterator itself: a subclass's own
+    # __setattr__ never sees it, as a C iterator's fields aren't attributes)
+    __slots__ = ("__dict__",)
+
+
+def _new_state(cls, **fields):
+    self = object.__new__(cls)
+    state = _State()
+    state.__dict__.update(fields)
+    object.__setattr__(self, "_s", state)
+    return self, state
+
+
+def _next_or_null(it):
+    # (next(it), or _NULL at its end: the StopIteration is never raised
+    # from inside a handler, so the one the caller raises has no context)
+    try:
+        return next(it)
+    except StopIteration:
+        pass
+    return _NULL
+
+
 class groupby:
-    __slots__ = ("_it", "_key", "_pending", "_group", "_target")
+    __slots__ = ("_s",)
 
     def __new__(cls, iterable, key=None):
-        source = iter(iterable)
-        self = object.__new__(cls)
-        object.__setattr__(self, "_it", source)
-        object.__setattr__(self, "_key", key)
-        object.__setattr__(self, "_pending", None)
-        object.__setattr__(self, "_group", None)
-        object.__setattr__(self, "_target", None)
+        self, _ = _new_state(cls, it=iter(iterable), keyfunc=key, key=_NULL, value=_NULL, target=_NULL, group=None)
         return self
+
+    def _step(self):
+        s = self._s
+        value = _next_or_null(s.it)
+        if value is _NULL:
+            raise StopIteration
+        key = value if s.keyfunc is None else s.keyfunc(value)
+        s.key = key
+        s.value = value
 
     def __iter__(self):
         return self
 
-    def _step(self):
-        value = next(self._it)
-        key = value if self._key is None else self._key(value)
-        self._pending = (key, value)
-
     def __next__(self):
-        self._group = None
-        # If advancing raises, the previous group is already invalid, but
-        # its target still governs which keys to skip on the next call.
-        target = self._target
+        s = self._s
+        s.group = None
         while True:
-            if self._pending is None:
-                self._step()
-            key = self._pending[0]
-            if target is None or not (target[0] is key or target[0] == key):
-                break
-            self._pending = None
-        group = _grouper(self, key)
-        self._target = (key,)
-        self._group = group._token
-        return key, group
+            if s.key is not _NULL:
+                if s.target is _NULL or not (s.target is s.key or s.target == s.key):
+                    break
+            self._step()
+        s.target = s.key
+        token = object()
+        s.group = token
+        return s.key, _grouper(self, s.key, token)
 
     def __reduce_ex__(self, protocol):
         _refuse_pickle(self)
 
 
 class _grouper:
-    __slots__ = ("_parent", "_key", "_token")
+    __slots__ = ("_parent", "_target", "_token")
 
-    def __init__(self, parent, key):
+    def __init__(self, parent, target, token):
         self._parent = parent
-        self._key = key
-        self._token = object()
+        self._target = target
+        self._token = token
 
     def __iter__(self):
         return self
 
     def __next__(self):
         parent = self._parent
-        if parent._group is not self._token:
+        s = parent._s
+        if s.group is not self._token:
             raise StopIteration
-        if parent._pending is None:
+        if s.key is _NULL:
             parent._step()
-        key, value = parent._pending
-        if not (self._key is key or self._key == key):
+        if not (self._target is s.key or self._target == s.key):
             raise StopIteration
-        parent._pending = None
+        value = s.value
+        s.key = s.value = _NULL
         return value
 
     def __reduce_ex__(self, protocol):
@@ -413,10 +432,21 @@ class _tee_data:
         self.it = it
         self.running = False
 
+    def read(self):
+        if self.running:
+            raise RuntimeError("cannot re-enter the tee iterator")
+        self.running = True
+        try:
+            value = _next_or_null(self.it)
+        finally:
+            self.running = False
+        if value is _NULL:
+            raise StopIteration
+        return value
+
 
 class _tee:
-    # Every cursor may advance independently, but reads from its source
-    # are shared. Old links are kept only as long as a cursor needs them.
+    # All forks share the linked values, with a separate cursor for each fork.
     __slots__ = ("_source", "_link")
 
     def __init__(self, source, link):
@@ -429,20 +459,19 @@ class _tee:
     def __next__(self):
         link = self._link.next
         if link is None:
-            source = self._source
-            if source.running:
-                raise RuntimeError("cannot re-enter the tee iterator")
-            source.running = True
-            try:
-                value = next(source.it)
-            finally:
-                source.running = False
-            link = self._link.next = _tee_link(value)
+            link = _tee_link(self._source.read())
+            self._link.next = link
         self._link = link
         return link.value
 
     def __copy__(self):
         return _tee(self._source, self._link)
+
+    def __reduce__(self):
+        raise TypeError("cannot pickle '_tee' object")
+
+    def __reduce_ex__(self, protocol):
+        raise TypeError("cannot pickle 'itertools._tee' object")
 
 
 def tee(iterable, n=2, /):
@@ -460,30 +489,41 @@ def tee(iterable, n=2, /):
     return tuple(_tee(source, link) for _ in range(n))
 
 
-class zip_longest(_generator_iterator):
-    __slots__ = ()
+class zip_longest:
+    __slots__ = ("_s",)
 
     def __new__(cls, *args, fillvalue=None):
-        return _wrap_generator(cls, _zip_longest([iter(it) for it in args], fillvalue))
+        self, _ = _new_state(cls, iterators=[iter(it) for it in args], fillvalue=fillvalue, active=len(args))
+        return self
 
+    def __iter__(self):
+        return self
 
-def _zip_longest(iterators, fillvalue):
-    num_active = len(iterators)
-    if not num_active:
-        return
-    while True:
+    def __next__(self):
+        s = self._s
+        if not s.active:
+            raise StopIteration
         values = []
-        for i, it in enumerate(iterators):
-            try:
-                value = next(it)
-            except StopIteration:
-                num_active -= 1
-                if not num_active:
-                    return
-                iterators[i] = repeat(fillvalue)
-                value = fillvalue
+        for i, it in enumerate(s.iterators):
+            if it is None:
+                value = s.fillvalue
+            else:
+                try:
+                    value = _next_or_null(it)
+                except BaseException:
+                    s.active = 0
+                    raise
+                if value is _NULL:
+                    s.active -= 1
+                    if not s.active:
+                        raise StopIteration
+                    s.iterators[i] = None
+                    value = s.fillvalue
             values.append(value)
-        yield tuple(values)
+        return tuple(values)
+
+    def __reduce_ex__(self, protocol):
+        _refuse_pickle(self)
 
 
 # (product, permutations and the combinations read their input when called,
@@ -555,31 +595,50 @@ endlessly."""
         return self._cnt
 
 
-class product(_generator_iterator):
-    __slots__ = ()
+class product:
+    __slots__ = ("_s",)
 
     def __new__(cls, *args, repeat=1):
         repeat = _ssize(repeat)
         if repeat < 0:
             raise ValueError("repeat argument cannot be negative")
-        _admit_heap(len(args) * repeat * 32, "product pools and indices")
-        pools = tuple(tuple(pool) for pool in args) * repeat if repeat else ()
-        return _wrap_generator(cls, _product(pools))
+        # CPython checks space for an array of pointer-sized indices.
+        if args and repeat > _sys.maxsize // 8 // len(args):
+            raise OverflowError("repeat argument too large")
+        size = len(args) * repeat
+        if size:
+            _admit_heap(size * 48, "product pools and indices")
+        pools = [tuple(pool) for pool in args] if repeat else []
+        stopped = any(not pool for pool in pools)
+        self, _ = _new_state(cls, pools=pools * repeat if pools else [], stopped=stopped,
+                             indices=[] if stopped else [0] * size, started=False)
+        return self
 
+    def __iter__(self):
+        return self
 
-def _product(pools):
-    if any(not pool for pool in pools):
-        return
-    indices = [0] * len(pools)
-    while True:
-        yield tuple(pools[i][j] for i, j in enumerate(indices))
-        for i in reversed(range(len(pools))):
-            indices[i] += 1
-            if indices[i] < len(pools[i]):
-                break
-            indices[i] = 0
-        else:
-            return
+    def __next__(self):
+        s = self._s
+        if s.stopped:
+            raise StopIteration
+        indices, pools = s.indices, s.pools
+        if s.started:
+            # Increment the rightmost index that can advance and reset the
+            # indices to its right.
+            for i in reversed(range(len(indices))):
+                index = indices[i] + 1
+                if index < len(pools[i]):
+                    indices[i] = index
+                    break
+                indices[i] = 0
+            else:
+                s.stopped = True
+                raise StopIteration
+        s.started = True
+        return tuple(pool[indices[i]] for i, pool in enumerate(pools))
+
+    def __reduce_ex__(self, protocol):
+        _refuse_pickle(self)
 
 
 class permutations(_generator_iterator):

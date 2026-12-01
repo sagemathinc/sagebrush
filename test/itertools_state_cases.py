@@ -435,8 +435,7 @@ except ValueError as e:
     print('batched strict', e)
 print(list(I.batched('abcd', 2, strict=True)))
 nan = float('nan')
-# (a shared NaN is one group; separately made NaNs are not tested: pyjs's
-# `is` cannot tell two NaN floats apart)
+# (a shared NaN is one group)
 print([(k is nan, len(list(g))) for k, g in I.groupby([nan, nan, 1, 1.0, True])])
 g = I.groupby('aabb')
 k1, g1 = next(g)

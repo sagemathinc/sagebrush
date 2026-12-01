@@ -1,0 +1,24 @@
+01 bisect_sentinel [[3, 1, 2], [3, 1, 2], [3, 1, 2]]
+02 nan_identity ([1, 1], [2], ['b', 'a'], True, False, 2, True, False)
+03 group_recovery (('ZeroDivisionError', 'division by zero'), 1.0, ('StopIteration', 'k'), 1, 0, ('ValueError', 'source'), 0, 1)
+04 boundary_retry (0, None, 1)
+05 group_acquisition ([(1, [1, 1])], 1)
+06 iterator_reentry (2, (7,), (7,), None)
+07 heap_order (2046, 0, 2500)
+08 tee_nested (False, 'a', 'a', ['a', 'b'], ['b'], ['b'])
+09 tee_acquisition ((), 0, 2, 2)
+10 tee_index (2, ('TypeError', '__index__ returned non-int (type float)'), ('OverflowError', 'Python int too large to convert to C ssize_t'))
+11 product_lazy (21, 'aaaaaaaaaaaaaaaaaaaaa', None, [('a', 1), ('a', 2), ('b', 1), ('b', 2)])
+12 product_overflow (('OverflowError', 'repeat argument too large'), [()])
+13 tee_size 1228801
+14 bisect_bounds (1, ('OverflowError', 'Python int too large to convert to C ssize_t'), ('TypeError', "argument should be integer or None, not 'float'"), [])
+15 bisect_sequence (('TypeError', 'dict is not a sequence'), 2)
+16 bisect_retry (1, ['lt', 'lt'])
+17 tee_reentry (('RuntimeError', 'cannot re-enter the tee iterator'), 7, 7)
+18 tee_stop (('StopIteration', '', None), 3, 3)
+19 tee_serialization (('TypeError', "cannot pickle 'itertools._tee' object"), ('TypeError', "cannot pickle 'itertools._tee' object"), 1, 1)
+20 tee_keyword TypeError
+21 iterator_types (['groupby', '_grouper', 'product', 'zip_longest'], [True, True, True], ('a',))
+22 readonly_subclasses [('a',), ('a',), ('a', ['a'])]
+23 exhaustion_context [(None, None), (None, None), (None, None), (None, None)]
+24 product_pickle (('TypeError', "cannot pickle 'itertools.product' object"), ('TypeError', "cannot pickle 'itertools.zip_longest' object"), ('TypeError', "cannot pickle 'itertools.groupby' object"), ('TypeError', 'mappingproxy is not a sequence'))

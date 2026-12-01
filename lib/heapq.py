@@ -1,4 +1,4 @@
-# Copied unchanged from CPython 3.14 Lib/heapq.py (PSF License; see cdn/LICENSE-CPython.txt).
+# Based on CPython 3.14 Lib/heapq.py (PSF License; see cdn/LICENSE-CPython.txt).
 """Heap queue algorithm (a.k.a. priority queue).
 
 Heaps are arrays for which a[k] <= a[2*k+1] and a[k] <= a[2*k+2] for
@@ -177,7 +177,7 @@ def heapify(x):
     # or i < (n-1)/2.  If n is even = 2*j, this is (2*j-1)/2 = j-1/2 so
     # j-1 is the largest, which is n//2 - 1.  If n is odd = 2*j+1, this is
     # (2*j+1-1)/2 = j so j-1 is the largest, and that's again n//2-1.
-    for i in reversed(range(n//2)):
+    for i in _heapify_order(n):
         _siftup(x, i)
 
 def heappop_max(heap):
@@ -211,9 +211,24 @@ def heappushpop_max(heap, item):
 
 def heapify_max(x):
     """Transform list into a maxheap, in-place, in O(len(x)) time."""
-    n = len(x)
-    for i in reversed(range(n//2)):
+    for i in _heapify_order(len(x)):
         _siftup_max(x, i)
+
+
+def _heapify_order(n):
+    parents = n // 2
+    if n <= 2500:
+        yield from reversed(range(parents))
+        return
+    # CPython's _heapq visits a parent as soon as both children have been
+    # sifted on large heaps, keeping nearby nodes in cache.
+    leftmost = (1 << ((parents + 1).bit_length() - 1)) - 1
+    for start, stop in ((leftmost - 1, parents // 2 - 1), (parents - 1, leftmost - 1)):
+        for pos in range(start, stop, -1):
+            yield pos
+            while pos & 1:
+                pos >>= 1
+                yield pos
 
 
 # 'heap' is a heap at all indices >= startpos, except possibly for pos.  pos
