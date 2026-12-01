@@ -108,6 +108,8 @@ assert.equal(ci.jobs["wasm-publish"]["runs-on"], "ubuntu-24.04");
 assert.equal(ci.jobs["wasm-pins"]["runs-on"], "ubuntu-24.04");
 assert.equal(ci.jobs["engine-nd-neon"]["runs-on"], "macos-15");
 assert.equal(ci.jobs["windows-smoke"]["runs-on"], "windows-latest");
+// (the nightly schedule's failure report, the one job with issues: write: GitHub's runner, never the pool)
+assert.equal(ci.jobs["nightly-report"]["runs-on"], "ubuntu-24.04");
 // (webkit installs its system packages with sudo apt-get, which the runners don't allow: GitHub's runners only)
 assert.equal(ci.jobs.webkit["runs-on"], "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}");
 // (engine-cpython, for now: under a job container's memory limit the engine's memory guard counts reclaimable page
@@ -120,8 +122,8 @@ for (const name of Q7_HOSTED) {
   assert.equal(ci.jobs[name]["runs-on"], "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}", `${name}: GitHub's runners until it passes Q7`);
   assert.ok(!spec.jobs.includes(name), `${name}: not on the runner list until it passes Q7`);
 }
-assert.ok(!spec.jobs.includes("wasm-publish") && !spec.jobs.includes("wasm-pins") && !spec.jobs.includes("webkit") && !spec.jobs.includes("engine-cpython") && spec.jobs.length === Object.keys(ci.jobs).length - 6 - Q7_HOSTED.length);
-n += 7 + Q7_HOSTED.length;
+assert.ok(!spec.jobs.includes("wasm-publish") && !spec.jobs.includes("wasm-pins") && !spec.jobs.includes("webkit") && !spec.jobs.includes("engine-cpython") && !spec.jobs.includes("nightly-report") && spec.jobs.length === Object.keys(ci.jobs).length - 7 - Q7_HOSTED.length);
+n += 8 + Q7_HOSTED.length;
 // (the pinned bytes are what master's push builds, publishes and commits, so that push never moves those three jobs to
 // the pool, whatever the variables: design/wasm-artifacts.md section 13; the SEC review of #2473, P2)
 const masterPush = { event_name: "push", ref: "refs/heads/master" };

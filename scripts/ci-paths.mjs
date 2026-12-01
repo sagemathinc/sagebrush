@@ -354,7 +354,9 @@ const engineSmoke = full || workflowOrBuild || engineChange || fallback;
 const pinsPending = process.env.CI_PATHS_PINS ? process.env.CI_PATHS_PINS === "pending" : pinsStateOf(head) === "pending";
 // (the pin's own merge queue group, pinGroup below, still builds: its check is that build against the pins)
 const pinGroupFiles = queue && files.length === 1 && files[0] === "wasm/pins.json";
-const wasmBuild = !classified || pinGroupFiles || fallback || onTrack(runRefs(process.env)) || pinsPending ||
+// (a queue group with full-ci, or whose labels weren't read, runs everything as every group did before: the modules'
+// build and the engine's full passes too, queueFullCi)
+const wasmBuild = !classified || queueFullCi || pinGroupFiles || fallback || onTrack(runRefs(process.env)) || pinsPending ||
   files.some((file) => wasmBuildPaths.some((p) => p.test(file)) && !enginePythonOnlyPaths.some((p) => p.test(file)));
 const engineCpython = full || workflowOrBuild || matches(cpythonPaths) || fallback;
 const webkit = event === "workflow_dispatch" || event === "schedule" ||
@@ -397,7 +399,7 @@ const unsafeSweep = full || matches(unsafeSweepPaths);
 // changes, the full tier and a pull request touching the engine's runtime, src/runtime/); a pull request's passes only
 // where it runs (the modules' fetcher sets wasm_build, but builds no engine engine-wasm would test).
 const engineRuntime = full || matches([/^src\/runtime\//]);
-const engineFull = long || integrationPush || (classified && wasmBuild && (engineSmoke || engineRuntime));
+const engineFull = long || integrationPush || queueFullCi || (classified && wasmBuild && (engineSmoke || engineRuntime));
 
 // The web jobs by area (CI speed plan option 7): a pull request whose web changes are all inside one area's
 // directories runs that area's suites, not every web job.  Anything else under web/ (web/index.html, the build, the

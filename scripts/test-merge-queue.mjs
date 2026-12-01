@@ -47,9 +47,17 @@ for (const w of [ci, app]) {
   for (const [name, job] of Object.entries(w.jobs)) {
     if (job.permissions) {
       // (changes reads the runs of its own commit, to find the merge queue's run of it: scripts/ci-queue-tested.mjs)
-      assert.ok(w === ci && ['changes', 'size-base', 'wasm-publish', 'size-gate'].includes(name), 'no unexpected token override');
-      // (size-gate reads only the queued pull request's labels, for the track-pull label: design/size-gate.md)
-      assert.deepEqual(job.permissions, name === 'size-gate' ? { contents: 'read', 'pull-requests': 'read' } : { contents: 'read', actions: 'read' });
+      // (nightly-report: the schedule's failure issue, issues: write, never on a queue or pull request run: its if)
+      assert.ok(w === ci && ['changes', 'size-base', 'wasm-publish', 'size-gate', 'nightly-report'].includes(name), 'no unexpected token override');
+      if (name === 'nightly-report') {
+        assert.deepEqual(job.permissions, { contents: 'read', actions: 'read', issues: 'write' });
+        assert.match(job.if, /github\.event_name == 'schedule'/, 'nightly-report writes only on the schedule');
+        continue;
+      }
+      // (size-gate reads only the queued pull request's labels, for the track-pull label: design/size-gate.md; changes
+      // also reads a queue group's pull requests' labels, for full-ci: scripts/ci-queue-labels.mjs, read-only)
+      assert.deepEqual(job.permissions, name === 'size-gate' ? { contents: 'read', 'pull-requests': 'read' }
+        : name === 'changes' ? { contents: 'read', actions: 'read', issues: 'read', 'pull-requests': 'read' } : { contents: 'read', actions: 'read' });
     }
     for (const step of job.steps ?? []) {
       if (step.uses?.startsWith('actions/download-artifact@')) {
