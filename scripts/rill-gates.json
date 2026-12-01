@@ -802,37 +802,13 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
-  "builtin:pt": {
-   "decision": "internal",
-   "why": "computes on R values only: no host effect"
-  },
-  "builtin:qt": {
-   "decision": "internal",
-   "why": "computes on R values only: no host effect"
-  },
-  "builtin:df": {
+  "builtin:model.matrix": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
   "builtin:str": {
    "decision": "internal",
    "why": "writes to the session's output only"
-  },
-  "builtin:qf": {
-   "decision": "internal",
-   "why": "computes on R values only: no host effect"
-  },
-  "builtin:abs": {
-   "decision": "internal",
-   "why": "computes on R values only: no host effect"
-  },
-  "builtin:pf": {
-   "decision": "internal",
-   "why": "computes on R values only: no host effect"
-  },
-  "builtin:dt": {
-   "decision": "internal",
-   "why": "computes on R values only: no host effect"
   },
   "preflight:printCoefmat": {
    "decision": "refused",
@@ -842,13 +818,41 @@
    "decision": "internal",
    "why": "formats the matrix and writes to the session's output only"
   },
+  "preflight:format.pval": {
+   "decision": "refused",
+   "why": "unsupported additional formatting arguments are refused before any argument is evaluated"
+  },
+  "builtin:qf": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:abs": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:pt": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:df": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:dt": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:format.pval": {
    "decision": "internal",
    "why": "formats R values and reads session options"
   },
-  "preflight:format.pval": {
-   "decision": "refused",
-   "why": "unsupported additional formatting arguments are refused before any argument is evaluated"
+  "builtin:pf": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:qt": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
   }
  }
 }

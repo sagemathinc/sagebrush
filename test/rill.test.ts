@@ -1344,9 +1344,11 @@ print(json.dumps(out))
 });
 
 // (model frames) model.frame() reserves the kept-rows flags, its columns, the row names and the dropped rows'
-// positions and names, each for every row, before it builds them; on the host's CPython, whose tracemalloc counts
-// every allocation, its measured peak stays within that (100,000 rows with missing values, a factor and strings)
-test("§8.5: model.frame()'s measured peak stays within its reservation", () => {
+// positions and names, each for every row, before it builds them; model.matrix() its whole matrix, with its names,
+// after the frame; on the host's CPython, whose tracemalloc counts every allocation, each measured peak stays within
+// what it reserved (100,000 rows with missing values, a factor and strings; the model frame's own measure is part of
+// model.matrix()'s)
+test("§8.5: model.frame()'s and model.matrix()'s measured peaks stay within their reservations", () => {
   const src = `
 import json, sys, tracemalloc
 sys.path.insert(0, "lib")
@@ -1355,7 +1357,7 @@ import _rill.models as M
 from _rill.eval import Session
 from _rill.parse import parse
 s = Session(lambda t: None, lambda t: None)
-s.evaluate(parse("d <- data.frame(y = rep(c(1, NA, 3, 4), 25000), x = rep(c(2, 3, NA, 5), 25000), g = factor(rep(c('a', 'b'), 50000)), s = rep(c('p', NA), 50000))")[0])
+s.evaluate(parse("d <- data.frame(y = rep(c(1, NA, 3, 4), 25000), x = rep(c(2, 3, NA, 5), 25000), g = factor(rep(c('a', 'b'), 50000)), s = rep(c('p', 'q', NA, 'r'), 25000))")[0])
 s.evaluate(parse("d2 <- data.frame(y = as.numeric(1:100000), x = as.numeric(1:100000))")[0])
 mem.SMALL_BYTES = 0
 mem._allowance = lambda: (1 << 40, None)
@@ -1376,9 +1378,19 @@ def measured(sess, call, args):
         used[0] = tracemalloc.get_traced_memory()[1]
         tracemalloc.stop()
 M.ENTRIES["model.frame"] = measured
+real_mm = M.model_matrix
+def measured_mm(sess, call, args):
+    tracemalloc.start()
+    try:
+        return real_mm(sess, call, args)
+    finally:
+        used[0] = tracemalloc.get_traced_memory()[1]
+        tracemalloc.stop()
+M.ENTRIES["model.matrix"] = measured_mm
 out = {}
 for code in ["m <- model.frame(y ~ x + g + s, d)", "m <- model.frame(y ~ x, d2)", "m <- model.frame(y ~ ., d)",
-             "m <- model.frame(y ~ x, d, na.action = 'na.pass')"]:
+             "m <- model.frame(y ~ x, d, na.action = 'na.pass')", "m <- model.matrix(y ~ x * g + s, d)",
+             "m <- model.matrix(y ~ x, d2)", "m <- model.matrix(y ~ g:s - 1, d)"]:
     peak[0] = 0
     s.evaluate(parse(code)[0])
     out[code] = [used[0], peak[0], mem.open_bytes()]

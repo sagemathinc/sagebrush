@@ -1,0 +1,73 @@
+# Rill corpus: model matrices: model.matrix() of formulas, terms and model frames (factors by treatment contrasts,
+# interactions, the intercept). Each case runs in a fresh R session; its outputs are test_3.out.json (run.py --regen).
+#-- mm-mtcars
+mm <- model.matrix(mpg ~ wt + hp + cyl, mtcars)
+mm
+dim(mm)
+typeof(mm)
+attr(mm, "assign")
+attr(mm, "contrasts")
+#-- mm-factor
+d <- data.frame(y = 1:6, x = c(1.5, 2, 3, 4, 5, 6), g = factor(c("a", "b", "c", "a", "b", "c")),
+                h = factor(c("u", "u", "v", "v", "u", "v")))
+model.matrix(y ~ x + g, d)
+#-- mm-no-intercept
+d <- data.frame(y = 1:6, x = c(1.5, 2, 3, 4, 5, 6), g = factor(c("a", "b", "c", "a", "b", "c")),
+                h = factor(c("u", "u", "v", "v", "u", "v")))
+model.matrix(y ~ g - 1, d)
+model.matrix(y ~ g + h - 1, d)
+model.matrix(y ~ x + g - 1, d)
+model.matrix(y ~ 0 + x, d)
+#-- mm-interactions
+d <- data.frame(y = 1:6, x = c(1.5, 2, 3, 4, 5, 6), g = factor(c("a", "b", "c", "a", "b", "c")),
+                h = factor(c("u", "u", "v", "v", "u", "v")))
+model.matrix(y ~ x:g, d)
+model.matrix(y ~ x * g, d)
+model.matrix(y ~ g:h, d)
+model.matrix(y ~ g * h, d)
+model.matrix(y ~ g:x, d)
+model.matrix(y ~ x:g - 1, d)
+#-- mm-simple
+d <- data.frame(y = 1:6, x = c(1.5, 2, 3, 4, 5, 6))
+model.matrix(~ x, d)
+model.matrix(y ~ 1, d)
+model.matrix(y ~ I(x^2), d)
+model.matrix(y ~ ., d)
+#-- mm-model-frame
+d <- data.frame(y = 1:6, x = c(1.5, 2, 3, 4, 5, 6), g = factor(c("a", "b", "c", "a", "b", "c")))
+mf <- model.frame(y ~ x + g, d)
+model.matrix(attr(mf, "terms"), mf)
+model.matrix(y ~ x + g, mf)
+#-- mm-na
+d <- data.frame(y = c(1, NA, 3, 4), x = c(2, 3, NA, 5), g = factor(c("a", "b", "a", "b")))
+model.matrix(y ~ x, d)
+mf <- model.frame(y ~ x, d, na.action = "na.pass")
+model.matrix(y ~ x, mf)
+model.matrix(y ~ g, data.frame(y = 1:4, g = factor(c("a", NA, "b", "a"))))
+#-- mm-logical-character
+d <- data.frame(y = c(1, NA, 3, 4), b = c(TRUE, FALSE, TRUE, TRUE), s = c("p", "q", "q", "r"))
+model.matrix(y ~ b, d)
+model.matrix(y ~ s, d)
+model.matrix(y ~ c, data.frame(y = 1:3, c = c(FALSE, TRUE, NA)))
+model.matrix(y ~ s, data.frame(y = 1:3, s = c("b", "a", "B")))
+#-- mm-levels
+d <- data.frame(y = 1:4, g = factor(c("a", "b", "a", "b"), levels = c("b", "a", "z")))
+model.matrix(y ~ g, d)
+model.matrix(y ~ g - 1, d)
+#-- mm-row-names
+d <- data.frame(y = c(1, NA, 3), x = c(4, 5, 6), row.names = c("p", "q", "r"))
+model.matrix(y ~ x, d)
+#-- mm-globals
+x <- c(1, 2, 4); y <- c(2, 3, 5)
+model.matrix(y ~ x)
+#-- mm-object-not-found
+d <- data.frame(y = 1:3)
+model.matrix(y ~ z, d)
+#-- mm-lengths-differ
+d <- data.frame(y = 1:3); z <- 1:2
+model.matrix(y ~ z, d)
+#-- mm-terms-error
+d <- data.frame(y = 1:3, x = 1:3)
+model.matrix(y ~ x^b, d)
+#-- mm-dot-no-data
+model.matrix(y ~ .)

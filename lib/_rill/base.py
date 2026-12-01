@@ -798,6 +798,9 @@ def print_value(sess, v, digits=None):
     if isinstance(v, RVector) and v.attrs and "class" in v.attrs and "dim" not in v.attrs:
         _print_classed(sess, v, digits)
         return
+    if isinstance(v, RVector) and v.attrs and "dim" in v.attrs and set(v.attrs) - {"dim", "dimnames"}:
+        _print_with_attributes(sess, v, digits)
+        return
     with _print_reservation(v):
         if fmt.print_value(v, sess.write_out, opts) is None:
             raise NotSupported("printing this value")
@@ -819,6 +822,33 @@ def _print_classed(sess, v, digits):
     if cls != ["AsIs"]:
         sess.write_out('attr(,"class")\n')
         print_value(sess, v.attrs["class"])
+
+
+# (a model matrix's attributes beyond its dim and dimnames, which print.default shows after it, R 4.5.3)
+MATRIX_EXTRA_ATTRIBUTES = ("assign", "contrasts")
+
+
+def _print_with_attributes(sess, v, digits):
+    """A matrix, then each further attribute: attr(,"assign") and its value; a list's elements each under
+    attr(,"contrasts")$name, followed by a blank line."""
+    extra = [k for k in v.attrs if k not in ("dim", "dimnames")]
+    if any(k not in MATRIX_EXTRA_ATTRIBUTES for k in extra) or "class" in v.attrs:
+        raise NotSupported("printing this value")
+    print_value(sess, RVector(v.type, v.data, {k: a for k, a in v.attrs.items() if k in ("dim", "dimnames")}),
+                digits)
+    for k in extra:
+        a = v.attrs[k]
+        sess.write_out('attr(,"%s")\n' % k)
+        if isinstance(a, RList):
+            names = lists.names_of(a)
+            if names is None or any(not fmt.syntactic(nm) for nm in names.data):
+                raise NotSupported("printing this attribute")
+            for nm, e in zip(names.data, a.data):
+                sess.write_out('attr(,"%s")$%s\n' % (k, nm))
+                print_value(sess, e, digits)
+                sess.write_out("\n")
+        else:
+            print_value(sess, a, digits)
 
 
 def _print_factor(sess, v, opts):
@@ -1219,6 +1249,7 @@ as_formula_ = _lazy("formula", "as.formula")
 terms_ = _lazy("formula", "terms")
 labels_ = _lazy("formula", "labels")
 model_frame_ = _lazy("models", "model.frame")
+model_matrix_ = _lazy("models", "model.matrix")
 I_ = _lazy("models", "I")
 
 
@@ -1362,6 +1393,8 @@ FORMALS = {
     "model.frame": Closure("formula", "data", "subset", "na.action", "drop.unused.levels", "xlev", DOTS,
                            required=("formula",)),
     "I": Closure("x", required=("x",)),
+    # (model.matrix's generic and model.matrix.default's formals, as one)
+    "model.matrix": Closure("object", "data", "contrasts.arg", "xlev", DOTS, required=("object",)),
 }
 for _f in ("as.logical", "as.integer", "as.numeric", "as.double", "as.character", "as.complex"):
     FORMALS[_f] = Primitive("x", dots=True, least=0)
@@ -1544,6 +1577,7 @@ BUILTINS["as.formula"] = as_formula_
 BUILTINS["terms"] = terms_
 BUILTINS["labels"] = labels_
 BUILTINS["model.frame"] = model_frame_
+BUILTINS["model.matrix"] = model_matrix_
 BUILTINS["I"] = I_
 # replacement functions, called by eval.py's replacement path (assign.py)
 BUILTINS["[<-"] = subassign
@@ -1575,7 +1609,8 @@ METHODS = {"seq": ("seq", "seq.default"), "str": ("str", "str.default"), "mean":
            "solve": ("solve", "solve.default"), "det": ("det", "determinant", "determinant.matrix"),
            "chol": ("chol", "chol.default"), "quantile": ("quantile", "quantile.default"),
            "median": ("median", "median.default"), "terms": ("terms", "terms.formula"),
-           "model.frame": ("model.frame", "model.frame.default")}
+           "model.frame": ("model.frame", "model.frame.default"),
+           "model.matrix": ("model.matrix", "model.matrix.default")}
 # base's constants (values, not functions)
 VALUES = {"pi": RVector("double", [math.pi]), "T": RVector("logical", [True]), "F": RVector("logical", [False])}
 VALUES["letters"] = letters
