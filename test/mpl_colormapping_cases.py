@@ -172,3 +172,26 @@ def em(d, **kw):
     fig, ax = plt.subplots(); im = ax.imshow(d, **kw); out = im.get_clim(); plt.close(fig); return out
 r("empty linear vmin>vmax", lambda: em(np.zeros((0, 1)), norm="linear", vmin=1, vmax=0))
 r("empty rgba", lambda: em(np.zeros((0, 2, 4))))
+
+
+# alpha over a transparent entry of the map (black at that alpha); numeric-looking strings as gray levels; the default
+# colormap kept from when colors were given; a norm's bounds read as they are now; c=[] painting nothing; an empty
+# image made visible drawing nothing
+r("none color alpha", lambda: marks(x=[0, 1], y=[0, 1], c=[0., 1.], cmap=ListedColormap(["none", "red"]), alpha=.8))
+r("string gray levels", lambda: marks(x=[0, 1], y=[0, 1], c=np.array(["0.0", "0.5"])))
+r("string gray levels list", lambda: marks(x=[0, 1], y=[0, 1], c=["0.25", "red"]))
+def gc2():
+    with matplotlib.rc_context({"image.cmap": "plasma"}):
+        fig, ax = plt.subplots(); a = ax.scatter([0, 1], [0, 1], c="red"); b = ax.scatter([0, 1], [0, 1], c="red", cmap="inferno")
+    out = a.get_cmap().name, b.get_cmap().name; plt.close(fig); return out
+r("explicit colors get_cmap after the context", gc2)
+def live():
+    n = Normalize(0, 10); fig, ax = plt.subplots(); sc = ax.scatter([0, 1], [0, 1], c=[1, 2], norm=n); n.vmax = 20
+    out = sc.get_clim(); plt.close(fig); return tuple(float(v) for v in out)
+r("scatter clim live", live)
+r("empty c", lambda: marks(x=[0, 1], y=[0, 1], c=[]))
+def vis():
+    import io
+    fig, ax = plt.subplots(); im = ax.imshow(np.zeros((0, 1)), extent=(0, 1, 0, 1)); im.set_visible(True)
+    b = io.StringIO(); fig.savefig(b, format="svg"); plt.close(fig); return b.getvalue().count("<image")
+r("empty image made visible", vis)

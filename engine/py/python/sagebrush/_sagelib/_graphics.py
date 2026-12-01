@@ -1144,7 +1144,8 @@ class Image(Primitive):
 
     def svg(self, P):
         a, b = P.map(self.x0, self.y1, clamp=False), P.map(self.x1, self.y0, clamp=False)
-        if a is None or b is None:
+        # (an image of no pixels (no rows or no columns) draws nothing, made visible or not, as matplotlib's)
+        if a is None or b is None or self.href is None:
             return ""
         x, y = min(a[0], b[0]), min(a[1], b[1])
         w, h = abs(b[0] - a[0]), abs(b[1] - a[1])

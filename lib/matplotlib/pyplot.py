@@ -254,6 +254,9 @@ def _scatter_c(c, n):
     (any shape) are mapped values; else colors, RGBA tuples or names, as many as the points, one, or none (its
     errors otherwise)"""
     import numpy as np
+    if getattr(c, "dtype", None) is not None and c.dtype.kind in "US":
+        # (an array of strings is colors, "0.5" a gray level, never numbers to map, as matplotlib's)
+        c = c.tolist()
     strings = isinstance(c, str) or (isinstance(c, (list, tuple)) and c and isinstance(c[0], str))
     valid, csize = True, None
     if not strings:
@@ -297,7 +300,8 @@ def _rgba_list(c):
     if isinstance(c, str):
         return [_to_rgba(c)]
     try:
-        arr = np.asarray(c, dtype=float)
+        # (a sequence with a string in it is colors one by one: "0.5" a gray level, not a number)
+        arr = None if isinstance(c, (list, tuple)) and any(isinstance(v, str) for v in c) else np.asarray(c, dtype=float)
     except (ValueError, TypeError):
         arr = None
     if arr is not None:
@@ -315,13 +319,14 @@ def _rgba_list(c):
     return [_to_rgba(v if isinstance(v, str) else tuple(v)) for v in c]
 
 
-def _mapped_css(t, cmap):
+def _mapped_css(t, cmap, alpha=None):
     """the CSS colors of normalized values t through a colormap object, as drawn: 'none' (no fill) for the
-    transparent "bad" color (a value the norm masked, or a map of no colors)"""
+    transparent "bad" color (a value the norm masked, or a map of no colors); alpha, if given, replacing each color's
+    but the bad one's, as matplotlib's (a transparent entry of the map is black at that alpha)"""
     import numpy as np
     if not len(t):
         return []
-    rgba = np.asarray(cmap(np.asarray(t)), dtype=float).reshape(-1, 4)
+    rgba = np.asarray(cmap(np.asarray(t), alpha=alpha), dtype=float).reshape(-1, 4)
     out = []
     for r, g, b, a in rgba.tolist():
         if a == 0 and r == 0 and g == 0 and b == 0:
@@ -655,19 +660,22 @@ class Axes:
                     nrm.autoscale_None(vals)
                 # (the norm called even with no value left, as matplotlib draws: its refusal of vmin > vmax)
                 t = nrm(vals)
-                colors = _mapped_css(t if vals.size else vals, _cmap_object(cmap or _default_cmap()))
+                colors = _mapped_css(t if vals.size else vals, _cmap_object(cmap or _default_cmap()), alpha)
                 clim = (nrm.vmin, nrm.vmax)
             else:
                 colors = ["none" if isinstance(v, str) and v.lower() == "none" else to_color(_to_rgba(v) if isinstance(v, str) else v)
                           for v in carr]
+                if not colors:
+                    # (no colors at all (c=[]): no point painted, face or edge, as matplotlib's empty facecolors)
+                    colors = [None] * len(xs)
         # (a cycle color only when it is the points' color: not with colors
         # given or mapped, as matplotlib's)
         if colors is not None and color is None:
-            col = colors[0] if colors else self._cycle()[0]
+            col = colors[0] if colors and colors[0] is not None else self._cycle()[0]
         else:
             col = self._color(color if color is not None else (c if isinstance(c, (str, tuple)) else None), True)
         if alpha is not None:
-            col, colors = _opaque(col), colors and [_opaque(v) for v in colors]
+            col, colors = _opaque(col), colors and [None if v is None else _opaque(v) for v in colors]
         sizes = None
         if s is not None and not isinstance(s, (int, float)):
             sizes = [math.sqrt(float(v)) * PT / 2 for v in _list(s)]
@@ -678,11 +686,15 @@ class Axes:
         if clim is not None:
             # (colored by values: a mappable, for colorbar)
             art.cmap, art._clim, art._ax = (cmap or _default_cmap()), clim, self
-            art.get_clim = lambda: art._clim
+            # (the norm's bounds as they are now, as matplotlib's get_clim reads its norm)
+            art.get_clim = lambda: (nrm.vmin, nrm.vmax)
             art.get_cmap = lambda: _cmap_object(art.cmap)
         else:
+            # (colors given: the colormap the default was when the points were made, a cmap given ignored, as
+            # matplotlib's collection keeps it)
             art.get_clim = lambda: (None, None)
-            art.get_cmap = lambda: _cmap_object(cmap or _default_cmap())
+            cm0 = _default_cmap()
+            art.get_cmap = lambda: _cmap_object(cm0)
         return art
 
     def bar(self, x, height, width=0.8, bottom=None, align="center", color=None, label=None,
