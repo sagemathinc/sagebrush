@@ -181,3 +181,11 @@ class TwoSlopeSub(TwoSlopeNorm):
     pass
 for label, n in (("filling subclass", Filling()), ("TwoSlopeNorm subclass", TwoSlopeSub(1))):
     m = cm.ScalarMappable(norm=n); m.set_array([[np.nan, np.inf], [-np.inf, np.nan]]); print("none finite, " + label, m.get_clim())
+# values none finite in float32: the subclass's autoscale_None given float32
+class Eps32(Normalize):
+    def autoscale_None(self, A):
+        if A.dtype != np.float32:
+            raise TypeError("expected float32")
+        e = float(np.finfo(A.dtype).eps)
+        self.vmin, self.vmax = -e, e
+m = cm.ScalarMappable(norm=Eps32()); m.set_array(np.array([[np.nan, np.inf]], dtype=np.float32)); print("none finite float32", m.get_clim())

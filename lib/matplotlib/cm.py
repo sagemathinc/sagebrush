@@ -89,9 +89,10 @@ class ScalarMappable:
                 # (the finite values; sagebrush has no masked arrays, so they come flattened)
                 self.norm.autoscale_None(full[fin])
             else:
-                # (values, none finite: matplotlib's wholly masked array, whose bounds are 0, as zeros in its shape,
-                # through the norm's own autoscale_None (TwoSlopeNorm's adjustments, a subclass's own))
-                self.norm.autoscale_None(np.zeros(full.shape))
+                # (values, none finite: matplotlib's wholly masked array, whose bounds are 0, as zeros in its shape
+                # and dtype (float32 kept), through the norm's own autoscale_None (TwoSlopeNorm's adjustments, a
+                # subclass's own))
+                self.norm.autoscale_None(np.zeros(full.shape, dtype=full.dtype))
 
     def get_array(self):
         return self._A
