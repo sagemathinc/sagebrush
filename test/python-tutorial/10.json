@@ -18,7 +18,9 @@
         "stdout": "'<work>'\n0\n",
         "stderr": "",
         "written": {
-          "accesslogs/today/": ""
+          "accesslogs/today": {
+            "kind": "directory"
+          }
         }
       },
       "compare": "cwd",
@@ -55,10 +57,20 @@
         "stdout": "'archive.db'\n'installdir'\n",
         "stderr": "",
         "written": {
-          "archive.db": "example\n",
-          "executables/": "<removed>",
-          "executables/tool": "<removed>",
-          "installdir/tool": "example\n"
+          "archive.db": {
+            "kind": "file",
+            "text": "example\n"
+          },
+          "executables": {
+            "kind": "removed"
+          },
+          "executables/tool": {
+            "kind": "removed"
+          },
+          "installdir/tool": {
+            "kind": "file",
+            "text": "example\n"
+          }
         }
       },
       "adaptation": "Illustrative absolute path replaced with a relative name.",

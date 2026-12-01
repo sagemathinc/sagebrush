@@ -40,7 +40,14 @@ SYNTHETIC = [
     ('a dangling symlink is a regular file',
      "import os\nos.symlink('missing', 'link')\nprint(os.path.islink('link'))",
      "open('link', 'w').close()\nprint(True)",
-     lambda ref: ref['written'] == {'link': '<symlink -> missing>'}),
+     lambda ref: ref['written'] == {'link': {'kind': 'symlink', 'target': 'missing'}}),
+    ('a dangling symlink is a file holding its old marker text',
+     "import os\nos.symlink('missing', 'link')\nprint(os.path.islink('link'))",
+     "open('link', 'w').write('<symlink -> missing>')\nprint(True)",
+     lambda ref: True),
+    ('a note with two frame-shaped lines above a SyntaxError line loses them',
+     noted('  File "a.py", line 1\n  File "b.py", line 2\nSyntaxError: detail'), noted('SyntaxError: detail'),
+     lambda ref: 'a.py' in ref['stderr'] and 'b.py' in ref['stderr']),
 ]
 
 
@@ -76,6 +83,10 @@ PROBES = [
                 replace("print('Yuck!')", "print('C> C> C> C> Yuck!')")(c))),
     ('10.003', 'the move copies', replace("shutil.move('executables', 'installdir')",
                                           "shutil.copytree('executables', 'installdir')")),
+    ('10.003', "the move copies and leaves the old removal marker in the source",
+     replace("shutil.move('executables', 'installdir')",
+             "(shutil.copytree('executables', 'installdir'), "
+             "open('executables/tool', 'w').write('<removed>'))[0]")),
     ('07.029', 'json.dump writes nothing', replace('json.dump(x, f)', 'pass')),
 ]
 

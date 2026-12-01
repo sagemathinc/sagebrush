@@ -280,7 +280,10 @@
         "stdout": "",
         "stderr": "",
         "written": {
-          "workfile": ""
+          "workfile": {
+            "kind": "file",
+            "text": ""
+          }
         }
       }
     },
@@ -386,7 +389,10 @@
         "stdout": "15\n",
         "stderr": "",
         "written": {
-          "workfile": "This is a test\n"
+          "workfile": {
+            "kind": "file",
+            "text": "This is a test\n"
+          }
         }
       },
       "setup": "f = open('workfile', 'w', encoding='utf-8')"
@@ -405,7 +411,10 @@
         "stdout": "18\n",
         "stderr": "",
         "written": {
-          "workfile": "('the answer', 42)"
+          "workfile": {
+            "kind": "file",
+            "text": "('the answer', 42)"
+          }
         }
       },
       "setup": "f = open('workfile', 'w', encoding='utf-8')"
@@ -427,7 +436,10 @@
         "stdout": "16\n5\nb'5'\n13\nb'd'\n",
         "stderr": "",
         "written": {
-          "workfile": "0123456789abcdef"
+          "workfile": {
+            "kind": "file",
+            "text": "0123456789abcdef"
+          }
         }
       },
       "files": {
@@ -460,7 +472,10 @@
         "stdout": "",
         "stderr": "",
         "written": {
-          "workfile": "[1, \"simple\", \"list\"]"
+          "workfile": {
+            "kind": "file",
+            "text": "[1, \"simple\", \"list\"]"
+          }
         }
       },
       "setup": "import json\n\nx = [1, 'simple', 'list']\n\nf = open('workfile', 'w', encoding='utf-8')"

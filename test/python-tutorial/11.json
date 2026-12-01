@@ -143,7 +143,9 @@
         "stdout": "Finished background zip of: mydata.txt\nThe main program continues to run in foreground.\nMain program waited until background was done.\n",
         "stderr": "",
         "written": {
-          "myarchive.zip": "<binary>"
+          "myarchive.zip": {
+            "kind": "binary"
+          }
         }
       },
       "compare": "thread-order",

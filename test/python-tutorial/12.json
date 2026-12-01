@@ -14,7 +14,9 @@
         "stdout": "",
         "stderr": "",
         "written": {
-          "tutorial-env/": ""
+          "tutorial-env": {
+            "kind": "directory"
+          }
         }
       },
       "module": "venv",

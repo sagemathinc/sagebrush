@@ -77,9 +77,9 @@ def diagnostics(text):
     # Preserve exception messages, chaining, group separators and notes. Frame lists
     # and source indicators differ between a compiled CLI and the reference REPL, so
     # only real frames are dropped: the run right under a Traceback header, and a syntax
-    # error's location block (its location line and the source lines under it) directly
-    # above its SyntaxError line. A note that looks like
-    # a frame (after the exception line) is kept.
+    # error's location block (one location line and the source lines under it) directly
+    # above its SyntaxError line. A note that looks like a frame (after the exception line)
+    # is kept.
     text = HEADER.sub(r'\1\n', text)
     lines = text.splitlines(keepends=True)
     out = []
@@ -92,10 +92,13 @@ def diagnostics(text):
             out.append(lines[i])
             i = frames(lines, i + 1, out)
             continue
-        if FRAME.fullmatch(lines[i]):
-            kept = []
-            j = frames(lines, i, kept)
-            if j < len(lines) and not kept and j > i + 1 and SYNTAX_ERROR.match(lines[j]):
+        frame = FRAME.fullmatch(lines[i])
+        if frame:
+            # One location line, the indented source lines under it, then the SyntaxError line.
+            j = i + 1
+            while j < len(lines) and lines[j].startswith(frame['prefix'] + '    '):
+                j += 1
+            if i + 1 < j < len(lines) and SYNTAX_ERROR.match(lines[j]):
                 i = j
                 continue
         out.append(lines[i])
@@ -107,13 +110,13 @@ WRITTEN_SKIP = {'.home', '__pycache__'}
 
 
 def entry(path):
-    # One entry's state without following links: a symlink as its target, a directory as None,
-    # a file as its bytes.
+    # One entry's state without following links, as a structured value (never a marker
+    # inside file text): a symlink and its target, a directory, or a file and its bytes.
     if path.is_symlink():
-        return f'<symlink -> {os.readlink(path)}>'
+        return {'kind': 'symlink', 'target': os.readlink(path)}
     if path.is_dir():
-        return None
-    return path.read_bytes()
+        return {'kind': 'directory'}
+    return {'kind': 'file', 'bytes': path.read_bytes()}
 
 
 def snapshot(root):
@@ -122,38 +125,38 @@ def snapshot(root):
         rel = path.relative_to(root)
         if WRITTEN_SKIP & set(rel.parts):
             continue
-        state[rel.as_posix() + ('/' if path.is_dir() and not path.is_symlink() else '')] = entry(path)
+        state[rel.as_posix()] = entry(path)
     return state
 
 
 def written(root, before, scope=None):
-    # The files a case created, changed or removed (fixtures and its own script excluded when
-    # unchanged): text as text, other bytes as <binary>, a symlink as <symlink -> target>, a
-    # removed entry as <removed>. With scope 'top-level' (a venv), only the new top-level
-    # entries' names are recorded.
+    # The entries a case created, changed or removed (fixtures and its own script excluded when
+    # unchanged), each as {"kind": ...}: a file with its text (or a binary file, by kind only),
+    # a symlink with its target, a new empty directory, or a removed entry. With scope
+    # 'top-level' (a venv), only the new top-level entries are recorded, by kind.
     after = snapshot(root)
     found = {}
     for name in sorted(after.keys() | before.keys()):
+        state = after.get(name)
         if scope == 'top-level':
-            if name.rstrip('/').count('/') == 0 and name in after and name not in before:
-                found[name] = ''
-            continue
-        if name not in after:
-            found[name] = '<removed>'
-            continue
-        state = after[name]
-        if name in before and before[name] == state:
+            if '/' not in name and state is not None and name not in before:
+                found[name] = {'kind': state['kind']}
             continue
         if state is None:
-            if name not in before and not any(name != other and other.startswith(name) for other in after):
-                found[name] = ''
-        elif isinstance(state, str):
-            found[name] = state
-        else:
+            found[name] = {'kind': 'removed'}
+            continue
+        if before.get(name) == state:
+            continue
+        if state['kind'] == 'directory':
+            if name not in before and not any(other.startswith(name + '/') for other in after):
+                found[name] = state
+        elif state['kind'] == 'file':
             try:
-                found[name] = state.decode('utf-8')
+                found[name] = {'kind': 'file', 'text': state['bytes'].decode('utf-8')}
             except UnicodeDecodeError:
-                found[name] = '<binary>'
+                found[name] = {'kind': 'binary'}
+        else:
+            found[name] = state
     return found
 
 
