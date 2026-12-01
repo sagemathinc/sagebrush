@@ -67,6 +67,36 @@
    "stdout": "[1] \"Names: 1 string mismatch\"\n[1] \"Names: 1 string mismatch\"\n[1] \"names for target but not for current\"\n[1] \"names for current but not for target\"\n[1] \"Mean relative difference: 0.5\"\n[1] \"Names: 1 string mismatch\"    \"Mean relative difference: 1\"\n[1] \"names for current but not for target\"\n[2] \"Mean relative difference: 0.5\"       \n[1] \"Names: 1 string mismatch\" \"1 string mismatch\"       \n"
   },
   {
+   "id": "equal-names-different-lengths",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"Names: 1 string mismatch\"       \"Numeric: lengths (2, 1) differ\"\n[1] \"Numeric: lengths (2, 1) differ\"\n[1] \"names for target but not for current\"\n[2] \"Numeric: lengths (2, 1) differ\"      \n[1] \"names for current but not for target\"\n[2] \"Numeric: lengths (2, 1) differ\"      \n[1] \"names for current but not for target\"\n[2] \"Numeric: lengths (1, 2) differ\"      \n[1] \"Names: 2 string mismatches\"     \"Numeric: lengths (2, 3) differ\"\n"
+  },
+  {
+   "id": "equal-tolerance-exact-before-partial",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"Mean relative difference: 1\"\n[1] \"Mean relative difference: 1\"\n[1] \"Mean absolute difference: 1\"\n"
+  },
+  {
+   "id": "equal-tolerance-matched-twice",
+   "status": 1,
+   "stderr": "Error in all.equal.numeric(1, 2, tol = 1, toler = 0) : \n  formal argument \"tolerance\" matched by multiple actual arguments\nCalls: all.equal\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "equal-tolerance-given-twice",
+   "status": 1,
+   "stderr": "Error in all.equal.numeric(1, 2, tolerance = 1, tolerance = 2) : \n  formal argument \"tolerance\" matched by multiple actual arguments\nCalls: all.equal\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "equal-tolerance-extremes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] \"Mean relative difference: 1\"\n"
+  },
+  {
    "id": "equal-lengths",
    "status": 0,
    "stderr": "",

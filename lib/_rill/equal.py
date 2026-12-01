@@ -7,9 +7,10 @@ What R does, observed with the corpus oracle (R 4.5.3) as a black box:
 - all.equal(target, current) gives TRUE, or a character vector of the differences it found:
   - Different modes (logical, numeric, character): "Modes: numeric, character", "Lengths: 1, 0" when the
     lengths differ too, then "target is numeric, current is character".
-  - Names, for vectors of one length: "names for target but not for current" (or the reverse), or
-    "Names: 1 string mismatch" ("2 string mismatches").  They come before the values' messages.
-  - Numbers (integer or double): different lengths are "Numeric: lengths (2, 3) differ" alone.  Missing values
+  - Names, for vectors of one length and for numbers of any lengths: "names for target but not for current" (or
+    the reverse), or "Names: 1 string mismatch" ("2 string mismatches") over the common length.  They come before
+    the values' messages.
+  - Numbers (integer or double): different lengths are "Numeric: lengths (2, 3) differ", after the names'.  Missing values
     (NA or NaN) in different places are "'is.NA' value mismatch: 1 in current 0 in target", counting each
     side's missing values.  Otherwise the elements that differ (exactly) are measured: with their target's mean
     absolute value above the tolerance (and finite), "Mean relative difference" is the sum of the absolute
@@ -21,9 +22,11 @@ What R does, observed with the corpus oracle (R 4.5.3) as a black box:
     different places "'is.NA' value mismatch: ...", and then "1 string mismatch" over the common length.
   - Logical values: "Lengths (2, 1) differ (comparison on first 1 components)", then "1 element mismatch"
     ("2 element mismatches").
-  - tolerance and scale may be given by a partial name (tol = 0.01), as R's numeric method matches them.
-- Lists, factors, matrices and other attributes, complex values, other arguments and a missing current are
-  refused, not guessed.
+  - tolerance and scale may be given by a partial name (tol = 0.01), as R's numeric method matches them: exact
+    names first, and one formal matched twice (tol = 1, toler = 0) is 'formal argument "tolerance" matched by
+    multiple actual arguments' in all.equal.numeric(...).
+- Lists, factors, matrices and other attributes, complex values, other arguments, a NaN or NA tolerance or scale,
+  finite numbers whose summed differences overflow, and a missing current are refused, not guessed.
 
 Memory (design section 8.5): the comparisons stream over the vectors without copies; the result's few strings
 are reserved before they are built.
@@ -94,27 +97,63 @@ def _string_mismatches(a, b):
     return sum(1 for x, y in zip(a, b) if x != y)
 
 
-def _options(args):
-    """tolerance and scale from all.equal's `...`: R's numeric method takes them by name, partial names too."""
-    tol, scale = None, None
+# (all.equal.numeric's formals, from ?all.equal: a partial name that could begin another of them is refused)
+NUMERIC_FORMALS = ("target", "current", "tolerance", "scale", "countEQ", "formatFUN", "check.attributes",
+                   "check.class", "giveErr")
+
+
+def _options(call, args, numeric):
+    """tolerance and scale from all.equal's `...`, matched as R's numeric method matches them: exact names first,
+    then partial ones; a formal matched twice is R's error in all.equal.numeric(...) for a numeric target (and
+    refused for another).  NaN or NA is refused."""
+    got = {}
+    rest = []
     for name, v in args:
         if name in ("target", "current"):
             continue
         if name is None:
             raise NotSupported("all.equal() with an unnamed third argument")
-        hits = [f for f in ("tolerance", "scale") if f.startswith(name)]
-        if len(hits) != 1:
+        if name in ("tolerance", "scale"):
+            if name in got:
+                _matched_twice(call, name, numeric)
+            got[name] = v
+        else:
+            rest.append((name, v))
+    for name, v in rest:
+        hits = [f for f in NUMERIC_FORMALS if f.startswith(name)]
+        if len(hits) != 1 or hits[0] not in ("tolerance", "scale"):
             raise NotSupported("all.equal() with the argument %s" % name)
+        if hits[0] in got:
+            if any(n == hits[0] for n, _ in args):
+                # (an exact match took the formal: the partial name goes to the method's `...`, which the
+                # numeric comparison doesn't read; all.equal(1, 2, tolerance = 0, tol = 1) compares with 0)
+                if not numeric:
+                    raise NotSupported("all.equal() with %s given twice" % hits[0])
+                continue
+            _matched_twice(call, hits[0], numeric)
+        got[hits[0]] = v
+    tol, scale = None, None
+    for what, v in got.items():
         if not (isinstance(v, RVector) and v.type in ("integer", "double") and len(v.data) == 1
-                and v.data[0] is not None and not v.attrs):
-            raise NotSupported("all.equal() with this %s" % hits[0])
-        if hits[0] == "tolerance":
+                and v.data[0] is not None and v.data[0] == v.data[0] and not v.attrs):
+            raise NotSupported("all.equal() with this %s" % what)
+        if what == "tolerance":
             tol = float(v.data[0])
         else:
             scale = float(v.data[0])
             if not scale > 0:
                 raise NotSupported("all.equal() with a scale that isn't positive")
     return (TOLERANCE if tol is None else tol), scale
+
+
+def _matched_twice(call, formal, numeric):
+    from .values import Lang, sym
+    if not numeric:
+        raise NotSupported("all.equal() with %s given twice" % formal)
+    err = RError('formal argument "%s" matched by multiple actual arguments' % formal,
+                 Lang(sym("all.equal.numeric"), call.args))
+    err.frames = ("all.equal",)
+    raise err
 
 
 def _missing(e):
@@ -144,6 +183,11 @@ def _numeric(t, c, tol, scale):
         sum_t += abs(float(a))
     if n == 0:
         return []
+    if not (math.isfinite(sum_d) and math.isfinite(sum_t)) and all(
+            math.isfinite(float(a)) and math.isfinite(float(b)) for a, b in zip(t, c) if not _missing(a)):
+        # (finite numbers whose sums overflow: R's answers there, all.equal(c(1e308, 1e308), c(1e307, 1e307))
+        # TRUE, aren't fitted)
+        raise NotSupported("all.equal() of numbers whose differences overflow")
     if scale is not None:
         what, xy = ("absolute" if scale == 1 else "scaled"), sum_d / n
     else:
@@ -163,7 +207,7 @@ def all_equal(sess, call, args):
     if target is None or current is None:
         raise NotSupported("all.equal() without both a target and a current")
     target, current = _checked(target, "target"), _checked(current, "current")
-    tol, scale = _options(args)
+    tol, scale = _options(call, args, _mode(target) == "numeric")
     mt, mc = _mode(target), _mode(current)
     nt = 0 if target is NULL else len(target.data)
     nc = 0 if current is NULL else len(current.data)
@@ -179,7 +223,8 @@ def all_equal(sess, call, args):
         pass
     else:
         tn, cn = _names(target), _names(current)
-        if nt == nc:
+        if nt == nc or mt == "numeric":
+            # (numbers of different lengths: the names too, over the common length, then the lengths)
             if tn is not None and cn is None:
                 msgs.append("names for target but not for current")
             elif cn is not None and tn is None:
@@ -188,7 +233,7 @@ def all_equal(sess, call, args):
                 k = _string_mismatches(tn, cn)
                 if k:
                     msgs.append("Names: " + _plural(k, "string mismatch", "string mismatches"))
-        elif (tn is not None or cn is not None) and mt != "numeric":
+        elif tn is not None or cn is not None:
             raise NotSupported("all.equal() of named vectors of different lengths")
         t, c = target.data, current.data
         if mt == "numeric":

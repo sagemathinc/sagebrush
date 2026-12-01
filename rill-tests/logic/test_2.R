@@ -77,6 +77,24 @@ all.equal(c(a = 1, b = 2), c(a = 1, b = 3))
 all.equal(c(a = 1), c(b = 2))
 all.equal(2, c(a = 3))
 all.equal(c(x = "a"), c(y = "b"))
+#-- equal-names-different-lengths
+all.equal(c(a = 1, b = 2), c(c = 1))
+all.equal(c(a = 1, b = 2), c(a = 1))
+all.equal(c(a = 1, b = 2), 1)
+all.equal(1:2, c(a = 1))
+all.equal(1, c(a = 1, b = 2))
+all.equal(c(b = 1, a = 2), c(a = 1, b = 2, c = 3))
+#-- equal-tolerance-exact-before-partial
+all.equal(1, 2, tolerance = 0, tol = 1)
+all.equal(1, 2, tol = 1, tolerance = 0)
+all.equal(1, 2, scale = 1, sc = 2)
+#-- equal-tolerance-matched-twice
+all.equal(1, 2, tol = 1, toler = 0)
+#-- equal-tolerance-given-twice
+all.equal(1, 2, tolerance = 1, tolerance = 2)
+#-- equal-tolerance-extremes
+all.equal(1, 2, tolerance = Inf)
+all.equal(1, 2, tolerance = -1)
 #-- equal-lengths
 all.equal(1:2, 1:3)
 all.equal(numeric(0), numeric(0))

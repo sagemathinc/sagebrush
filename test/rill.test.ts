@@ -591,6 +591,45 @@ print(json.dumps(out))
   }
 });
 
+// (cx4's review of #3337) ls() and rm() on a fixed session of 1,000 names: each reserves its whole peak before it
+// copies a name (ls: its result and their sort keys; rm: the combined vector of names R builds), admitted at the
+// boundary, and refused one byte short with the session unchanged: rm removes nothing it was refused
+test("§8.5: ls() and rm() reserve before they copy or remove a name: admitted at the boundary, refused one byte short", () => {
+  const got = py(`
+import json
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+import _memguard
+s = Session(lambda t: None, lambda t: None)
+for i in range(1000):
+    s.globals["v%d" % i] = s.values["pi"]
+s.evaluate(parse("nm <- ls()")[0])
+mem.SMALL_BYTES = 0
+cases = {"ls()": 1001 * 136 * 2, "rm(v1, v2, list = c('v10', 'v100'))": 4 * 136, "rm(list = nm)": 1000 * 136}
+out = {}
+for src, want in cases.items():
+    before = sorted(s.globals)
+    mem._allowance = lambda: (want - 1 - mem.open_bytes(), None)
+    try:
+        s.evaluate(parse(src)[0])
+        short = "admitted"
+    except _memguard.SagebrushMemoryError as e:
+        short = [e.need_bytes, e.limit_bytes]
+    unchanged = sorted(s.globals) == before
+    mem._allowance = lambda: (want - mem.open_bytes(), None)
+    s.evaluate(parse(src)[0])
+    out[src] = [short, unchanged, len(s.globals), mem.open_bytes()]
+    mem._allowance = lambda: (None, "no memory figure")
+print(json.dumps(out))
+`);
+  assert.deepEqual(got, {
+    "ls()": [[1001 * 136 * 2, 1001 * 136 * 2 - 1], true, 1001, 0],
+    "rm(v1, v2, list = c('v10', 'v100'))": [[4 * 136, 4 * 136 - 1], true, 997, 0],
+    "rm(list = nm)": [[1000 * 136, 1000 * 136 - 1], true, 1, 0],
+  });
+});
+
 // (astra's R2 residual) print pads every element to the widest: one long string among short ones must be reserved
 // for the padded layout, not the strings' own lengths; and a string of control characters prints four characters
 // for each (grader's R7b: "\001" prints as "\001")

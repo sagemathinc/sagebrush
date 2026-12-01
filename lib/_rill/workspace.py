@@ -46,14 +46,13 @@ def ls(sess, call, args):
             raise NotSupported("ls() with the argument %s" % (name or "given by position"))
     a = _arg(args, "all.names")
     every = False if a is None else _flag(a, "all.names")
-    names = [n for n in sess.globals if every or not n.startswith(".")]
-    with mem.reserve(len(names), "character", (len(names), "character")):
-        return RVector("character", sorted(names, key=key))
+    # (counted first, without a copy: the result and its sort keys are reserved before either is built)
+    n = sum(1 for k in sess.globals if every or not k.startswith("."))
+    with mem.reserve(n, "character", (n, "character")):
+        return RVector("character", sorted((k for k in sess.globals if every or not k.startswith(".")), key=key))
 
 
 def rm(sess, call, args):
-    from .eval import LazyArg
-    todo = []
     lst = _arg(args, "list")
     for name, v in args:
         if name in ("pos", "envir", "inherits"):
@@ -63,7 +62,17 @@ def rm(sess, call, args):
             raise NotSupported("rm(list = ) other than a character vector")
         if any(e is None for e in lst.data):
             raise NotSupported("rm(list = ) with NA")
-        todo += lst.data
+    # (R combines list= and the `...` names into one character vector: reserved before it is built, and every
+    # name checked before any is removed)
+    with mem.reserve((len(lst.data) if lst is not None else 0) + sum(1 for name, _ in args if name != "list"),
+                     "character"):
+        _remove(sess, call, args, list(lst.data) if lst is not None else [])
+    sess.visible = False
+    return NULL
+
+
+def _remove(sess, call, args, todo):
+    from .eval import LazyArg
     for name, v in args:
         if name == "list":
             continue
@@ -79,8 +88,6 @@ def rm(sess, call, args):
             del sess.globals[n]
         else:
             sess.warn("object '%s' not found" % n, call)
-    sess.visible = False
-    return NULL
 
 
 def exists(sess, call, args):
