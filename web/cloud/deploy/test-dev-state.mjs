@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdtempSync, mkdirSync, writeFileSync as wfs } from "node:fs";
 import { tmpdir } from "node:os";
-import { join as pjoin } from "node:path";
+import { join } from "node:path";
 import { cfApi, siteState, prior, after, verify, recover, parseStamp, sameStamp, artifactStamp, reportedVersion, DEV_SECRETS, SITE, WORKER } from "./dev-state.mjs";
 import { engineProblems } from "./engine-check.mjs";
 import { note, noteText, LABEL } from "./issue.mjs";
@@ -193,9 +193,9 @@ test("verify (T1): the live version is ours; the artifact's n; exactly its stamp
 });
 
 test("artifactStamp: STAMP.json listed in the MANIFEST, exactly a stamp, equal to RELEASE.json", () => {
-  const root = mkdtempSync(pjoin(tmpdir(), "stamp-"));
-  const put = (rel, text) => { mkdirSync(pjoin(root, rel, ".."), { recursive: true }); wfs(pjoin(root, rel), text); };
-  const man = () => wfs(pjoin(root, "MANIFEST.json"), JSON.stringify(makeManifest(root, { cloud: "1".repeat(40), core: CORE1, engine: "0123456789abcdef0123", runId: 77 })));
+  const root = mkdtempSync(join(tmpdir(), "stamp-"));
+  const put = (rel, text) => { mkdirSync(join(root, rel, ".."), { recursive: true }); wfs(join(root, rel), text); };
+  const man = () => wfs(join(root, "MANIFEST.json"), JSON.stringify(makeManifest(root, { cloud: "1".repeat(40), core: CORE1, engine: "0123456789abcdef0123", runId: 77 })));
   put("RELEASE.json", JSON.stringify({ n: 38, core: CORE1 }));
   put("STAMP.json", JSON.stringify(STAMP1));
   put("engine/0123456789abcdef0123/manifest.json", "{}");
@@ -340,14 +340,14 @@ import { evidence, discover, WORKFLOW, BOT } from "./dev-evidence.mjs";
   const REPO = "o/cloud", C = "1".repeat(40), K = C, E = "0123456789abcdef0123";
   const ENGMAN = Buffer.from(JSON.stringify({ id: E, files: {} }));
   const art = (o = {}) => {
-    const dir = mkdtempSync(pjoin(tmpdir(), "ev-"));
-    mkdirSync(pjoin(dir, "engine", E), { recursive: true });
+    const dir = mkdtempSync(join(tmpdir(), "ev-"));
+    mkdirSync(join(dir, "engine", E), { recursive: true });
     const eng = o.engineBytes ?? ENGMAN;
-    wfs(pjoin(dir, "engine", E, "manifest.json"), eng);
+    wfs(join(dir, "engine", E, "manifest.json"), eng);
     const m = { cloud: C, core: K, runId: "77", engine: E, files: { [`engine/${E}/manifest.json`]: { size: eng.length, sha256: createHash("sha256").update(eng).digest("hex") } }, ...(o.manifest ?? {}) };
     const bytes = Buffer.from(JSON.stringify(m));
-    wfs(pjoin(dir, "MANIFEST.json"), bytes);
-    const prodMan = pjoin(dir, "prod-engine.json");
+    wfs(join(dir, "MANIFEST.json"), bytes);
+    const prodMan = join(dir, "prod-engine.json");
     wfs(prodMan, o.prodBytes ?? ENGMAN);
     return { dir, prodMan, msha: createHash("sha256").update(bytes).digest("hex") };
   };
@@ -409,7 +409,7 @@ import { evidence, discover, WORKFLOW, BOT } from "./dev-evidence.mjs";
       assert.match((await ev(o)).reasons.join(), re);
     }
     const tampered = art();
-    wfs(pjoin(tampered.dir, "engine", E, "manifest.json"), "{\"x\":1}");
+    wfs(join(tampered.dir, "engine", E, "manifest.json"), "{\"x\":1}");
     assert.match((await ev({}, tampered)).reasons.join(), /isn't the one its MANIFEST lists/);
   });
   test("discover: names the run to download, and nothing else", async () => {

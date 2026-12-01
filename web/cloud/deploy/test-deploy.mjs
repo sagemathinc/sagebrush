@@ -274,7 +274,8 @@ test("output: triggers, compatibility date, assets settings or manifest changed:
 test("output: the root's account, a container, another Worker, any extra file: refused", () => {
   refused(devOut(undefined, set("accountId", "0".repeat(32))), /config.json isn't the reviewed one/);
   refused(devOut(undefined, set("buildContext.mode", "production")), /config.json isn't the reviewed one/);
-  let r = devOut(); mkdirSync(join(r, "v0/containers")); refused(r, /holds .*containers/);
+  // (a containers dir, made by copying one in: the copy is the dir, under devOut's tmp() root)
+  let r = devOut(); cpSync(join(r, "v0/workers"), join(r, "v0/containers"), { recursive: true }); refused(r, /holds .*containers/);
   r = devOut(); cpSync(join(r, "v0/workers/default"), join(r, "v0/workers/other"), { recursive: true }); refused(r, /holds .*other/);
   r = devOut(); writeFileSync(join(r, "v0/extra.json"), "{}"); refused(r, /holds .*extra.json/);
   r = devOut(); writeFileSync(join(r, "v0/workers/default/extra.json"), "{}"); refused(r, /holds .*extra.json/);
