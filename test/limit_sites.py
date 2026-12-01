@@ -274,14 +274,17 @@ def _merge_shard(reg, path, entries):
 
 def load(rev=None):
     """The registry, in the working tree or at REV: the union of the shards (or, at a revision from before
-    them, the single file test/limit-sites.json)."""
+    them, the single file test/limit-sites.json; neither is an empty registry)."""
     reg = {}
     if rev is not None:
-        names = subprocess.run(["git", "ls-tree", "-r", "--name-only", rev, "--", SHARDS + "/"], cwd=ROOT,
-                               capture_output=True, check=True, text=True).stdout.split()
+        # (-z: each name verbatim, a space or a non-ASCII character in a source path kept as it is)
+        names = subprocess.run(["git", "ls-tree", "-r", "-z", "--name-only", rev, "--", SHARDS + "/"], cwd=ROOT,
+                               capture_output=True, check=True).stdout.decode("utf-8").split("\0")
         names = [n for n in names if n.endswith(".json")]
         if not names:
-            return json.loads(read(LEGACY, rev))
+            legacy = subprocess.run(["git", "ls-tree", "-z", "--name-only", rev, "--", LEGACY], cwd=ROOT,
+                                    capture_output=True, check=True).stdout
+            return json.loads(read(LEGACY, rev)) if legacy else {}
         # (one git process for all of them: a shard per source file is hundreds of blobs)
         spec = "".join("%s:%s\n" % (rev, n) for n in names).encode("utf-8")
         out = subprocess.run(["git", "cat-file", "--batch"], cwd=ROOT, input=spec, capture_output=True, check=True).stdout

@@ -80,6 +80,7 @@ import limit_sites as L  # noqa: E402
 FORMAT = "sagebrush-limit-sweep-manifest"
 INPUTS = ("test/limit-sites.json", "test/limit-sites-baseline.txt", "test/limit_sites.py")  # (the registry by its old name: input_sha256)
 DONE = "test/limit-sweep/done"
+LEGACY_BATCHES = "test/limit-sweep/batches.json"  # (before done/: one file, its "done" list)
 FOLLOWUP_ID = re.compile(r"FU-B\d+-\d+")
 SHA = re.compile(r"[0-9a-f]{40}")
 
@@ -271,13 +272,14 @@ def input_sha256(sha, p):
 
 
 def done_batches(rev=None):
-    """The batches done: test/limit-sweep/done/<id>.json, in the working tree or at REV."""
+    """The batches done: test/limit-sweep/done/<id>.json, in the working tree or at REV (at a revision from
+    before those files, the done list of the single file test/limit-sweep/batches.json)."""
     if rev is not None:
-        try:
-            names = git("ls-tree", "--name-only", rev, "--", DONE + "/").split()
-        except subprocess.CalledProcessError:
-            return set()
-        return {os.path.basename(n)[:-5] for n in names if n.endswith(".json")}
+        names = git("ls-tree", "-z", "--name-only", rev, "--", DONE + "/").split("\0")
+        done = {os.path.basename(n)[:-5] for n in names if n.endswith(".json")}
+        if git("ls-tree", "-z", "--name-only", rev, "--", LEGACY_BATCHES):
+            done |= set(json.loads(git("show", "%s:%s" % (rev, LEGACY_BATCHES))).get("done", []))
+        return done
     d = os.path.join(L.ROOT, DONE)
     return {n[:-5] for n in os.listdir(d) if n.endswith(".json")} if os.path.isdir(d) else set()
 
@@ -605,7 +607,7 @@ def batch_done(batch, m, reg, now, ctx):
 
 
 def apply(path):
-    """Validate every row, then write the registry and batches.json together, or nothing."""
+    """Validate every row, then write the registry shards and the batch's done file together, or nothing."""
     with open(path, encoding="utf-8") as f:
         ws = json.load(f)
     m, errs = manifest()
@@ -738,6 +740,10 @@ def merge(theirs):
     for b in done_batches():
         if b not in done:
             files[os.path.join(L.ROOT, DONE, b + ".json")] = None
+    # (a branch from before the shards may bring the single files back: their contents are merged above)
+    for old in (L.LEGACY, LEGACY_BATCHES):
+        if os.path.exists(os.path.join(L.ROOT, old)):
+            files[os.path.join(L.ROOT, old)] = None
     write_all(files)
     bad = L.check()["problems"]
     return ["after the merge: %s: %s" % (name, k) for name, ks in bad.items() for k in ks]

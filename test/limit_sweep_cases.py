@@ -580,11 +580,58 @@ def shard_cases():
         ok(L.check()["problems"]["legacy"] != [], "the single-file registry brought back (an old branch's merge) is a census problem")
         os.remove(r.path(L.LEGACY))
         ok(L.check()["problems"]["legacy"] == [], "and without it, none")
+        # shard names with a space and a non-ASCII character, read back from a revision as they are
+        odd = {k.replace("lib/one.py", p): v for p in ("lib/my probe.py", "lib/été.py") for k, v in L.load().items() if k.startswith("lib/one.py ")}
+        reg = dict(L.load(), **odd)
+        L.save(reg)
+        r.git("add", "-A")
+        r.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "odd names")
+        ok(L.load("HEAD") == L.load() == reg and len(odd) == 2 * len([k for k in reg if k.startswith("lib/one.py ")]),
+           "shards named with a space and a non-ASCII character read back from a revision")
+        # a revision with neither shards nor the single file: an empty registry
+        L.save({})
+        r.git("add", "-A")
+        r.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "empty")
+        ok(L.shard_files() == [] and L.load("HEAD") == {} == L.load(), "an empty committed registry reads as empty")
     finally:
         r.close()
 
 
-for case in (manifest_cases, membership_cases, followup_cases, apply_cases, after_m_cases, route_cases, merge_cases, write_cases, partition_cases, shard_cases):
+def legacy_merge_cases():
+    """A branch from before the shards and the done files (the single registry and batches.json), with a batch
+    done, merged with the sweep's merge: its registrations kept, the batch still done, the single files gone."""
+    r = Repo()
+    try:
+        commit = lambda m: (r.git("add", "-A"), r.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", m))
+        commit("B0")
+        main = r.git("rev-parse", "--abbrev-ref", "HEAD").strip()
+        # B1 applied once, to know its entries; then written by hand the old way on a branch from M
+        r.git("checkout", "-q", "-b", "probe")
+        ok(S.apply(r.worksheet("B1", [reg_row(KA, "coverage"), reg_row(KB, "coverage")])) == [], "B1 applied (to take its entries)")
+        os.remove(r.path("ws-B1.json"))
+        b1 = {k: v for k, v in L.load().items() if k in (KA, KB)}
+        r.git("checkout", "-q", "-f", main)
+        r.git("clean", "-qfd")
+        r.git("checkout", "-q", "-b", "old", r.M)
+        legacy = json.loads(r.read(L.LEGACY))
+        legacy.update(b1)
+        r.write(L.LEGACY, json.dumps(legacy, indent=1, sort_keys=True) + "\n")
+        r.write(S.LEGACY_BATCHES, json.dumps({"v": 1, "done": ["B1"], "active_baseline": 0}) + "\n")
+        commit("B1, the old way")
+        ok(S.done_batches("old") == {"B1"} and all(k in L.load("old") for k in (KA, KB)), "at the old branch: B1 done (batches.json) and its entries")
+        r.git("checkout", "-q", main)
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "merge", "-q", "--no-commit", "old"], cwd=r.root, capture_output=True)
+        errs = S.merge("old")
+        ok(errs == [] and r.done() == ["B1"] and all(k in r.reg() for k in (KA, KB))
+           and not os.path.exists(r.path(L.LEGACY)) and not os.path.exists(r.path(S.LEGACY_BATCHES)),
+           "an old-layout branch merged: B1 still done, its entries kept, the single files removed: %s %s" % (errs, r.done()))
+        r.reg(lambda g: g.pop(KA))
+        ok(names(r.sweep(), KA), "and B1's registration removed afterwards is a census problem: %s" % r.sweep())
+    finally:
+        r.close()
+
+
+for case in (manifest_cases, membership_cases, followup_cases, apply_cases, after_m_cases, route_cases, merge_cases, write_cases, partition_cases, shard_cases, legacy_merge_cases):
     try:
         case()
     except Exception as exc:  # (a case that crashes is a failure, named)
