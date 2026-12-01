@@ -79,5 +79,24 @@ assert.ok(CASES.some(([c, want]) => appCi(lenient, c) !== want), "control: the s
 const cp = readFileSync(join(root, "scripts", "ci-paths.mjs"), "utf8");
 assert.ok(cp.includes("outputs.app_build = !prLight || matches(appBuildPaths);"), "ci-paths' app_build rule");
 n += 3;
+// 5. the app job's matrix (#3119): a pull request builds on Linux only, every other event on all three platforms.  The
+// include expression is evaluated as GitHub does (&& and || yield an operand), per event; controls: the event test
+// flipped, and the two lists swapped, must each be caught.
+function matrixOf(text, event) {
+  const m = /^\s*include: \$\{\{ fromJSON\(github\.event_name == '([a-z_]+)' && '(\[.*?\])' \|\| '(\[.*?\])'\) \}\}$/m.exec(text);
+  assert.ok(m, "the app matrix's include is one fromJSON over the event, in this exact form");
+  return JSON.parse(event === m[1] ? m[2] : m[3]).map((e) => e.os).sort();
+}
+const ALL = ["macos-latest", "ubuntu-22.04", "windows-latest"];
+const WANT = { pull_request: ["ubuntu-22.04"], merge_group: ALL, push: ALL, workflow_dispatch: ALL, schedule: ALL };
+const matrixOk = (text) => Object.entries(WANT).every(([event, want]) => JSON.stringify(matrixOf(text, event)) === JSON.stringify(want));
+for (const [event, want] of Object.entries(WANT)) { assert.deepEqual(matrixOf(yml, event), want, `app matrix on ${event}`); n++; }
+const flipped = yml.replace("fromJSON(github.event_name == 'pull_request'", "fromJSON(github.event_name == 'merge_group'");
+const swapped = yml.replace(/(fromJSON\(github\.event_name == 'pull_request' && )'(\[.*?\])' \|\| '(\[.*?\])'/, "$1'$3' || '$2'");
+for (const [name, text] of [["the event test flipped", flipped], ["the lists swapped", swapped]]) {
+  assert.notEqual(text, yml, `control applied: ${name}`);
+  assert.ok(!matrixOk(text), `control: ${name} is caught`);
+  n++;
+}
 rmSync(dir, { recursive: true, force: true });
 console.log(`app light: ${n} checks pass`);
