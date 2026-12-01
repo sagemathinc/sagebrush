@@ -1,0 +1,13 @@
+3
+[
+    (1, 2),
+    (3, 4, 5)
+]
+{}
+
+>> x := (1,2);
+        ^
+Runtime error in elt< ... >: No permutation group context in which to create 
+cycle
+
+END

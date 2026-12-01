@@ -647,6 +647,18 @@ def _coerce_ctx(R, x, pos=None):
     return _coerce(R, x, pos)
 
 
+def _universe_ctx(U, make):
+    """[ U | a, b ], { U | ... }: the collection make(U), its elements evaluated in U's context when U is a
+    permutation group (a cycle (1, 2) written there is made, as Magma's)."""
+    if _is_perm_group(U):
+        _CYCLE_CTX[0] += 1
+        try:
+            return make(U)
+        finally:
+            _CYCLE_CTX[0] -= 1
+    return make(U)
+
+
 def _ctx_enter(R):
     """R, its context entered when it is a permutation group: _coerce_ctx's
     form for an operand evaluated in place (one that binds names, as
