@@ -6830,6 +6830,9 @@ def Degree(f):
         return f._magma_degree()
     if _is_perm_group(f):
         return f.n  # (a permutation group's degree: the points it acts on)
+    if isinstance(f, _MPerm):
+        # (a permutation's degree, as Magma 2.18-5's: the number of points it moves)
+        return sum(1 for i, j in enumerate(f.images) if i + 1 != j)
     raise MagmaError("Degree: bad argument")
 
 
