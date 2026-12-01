@@ -478,9 +478,9 @@ def options(sess, call, args):
             else:
                 raise NotSupported("options(%s =) other than one logical value" % name)
         elif name == "OutDec":
-            if not (isinstance(v, RVector) and v.type == "character" and len(v.data) == 1
-                    and v.data[0] is not None and len(v.data[0]) == 1):
-                raise NotSupported("options(OutDec =) other than one character")
+            # (printing reads only ".", so any other mark is refused rather than silently ignored)
+            if not (isinstance(v, RVector) and v.type == "character" and len(v.data) == 1 and v.data[0] == "."):
+                raise NotSupported('options(OutDec =) other than "."')
             sess.options[name] = v.data[0]
         else:
             raise NotSupported("options(%s =)" % name)

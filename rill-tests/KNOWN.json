@@ -546,6 +546,16 @@
    "reason": "strings holding invalid UTF-8 and several warnings in one statement (A1.4)",
    "sha256": "8803a1e56a0393a458760f8b34aced6532561ba3a73928c7259c3b04b92ba593"
   },
+  "rill-tests/print/test_4.R#pval-out-dec": {
+   "class": "not-implemented",
+   "reason": "options(OutDec =) other than \".\" is refused until printing honours it (A1.6)",
+   "sha256": "01085e615f9b82314b301979751740defcf606237a2d48536a0d65826a71563d"
+  },
+  "rill-tests/print/test_5.R#coefmat-out-dec": {
+   "class": "not-implemented",
+   "reason": "options(OutDec =) other than \".\" is refused until printing honours it (A1.6)",
+   "sha256": "01085e615f9b82314b301979751740defcf606237a2d48536a0d65826a71563d"
+  },
   "rill-tests/str/test_1.R#str-10": {
    "class": "not-implemented",
    "reason": "strsplit isn't implemented yet (A3: strings, the next strings PR)",
