@@ -465,8 +465,13 @@ test("section 1: a kind changed, a store gone or made clean and a newly allocati
   const { [o]: _o, ...noOpaque } = base.records;
   const gone = G.compareRecords(base, { ...base, records: noOpaque });
   assert.deepEqual([gone["arraybuffer:store-gone"], gone.mechanical], [[], [`record gone: ${o}`]]);
-  // a declaration newly allocating
+  // a declaration newly allocating; the same declaration edited (a new fingerprint) and allocating before and after: nothing
   assert.deepEqual(G.compareRecords(base, { ...base, derived: { f1: D("src/runtime/a.ts :: f", "allocates", "x") } })["arraybuffer:allocates"], ["src/runtime/a.ts :: f, via x"]);
+  const alloc = { records: {}, derived: { f1: D("src/runtime/a.ts :: f", "allocates", "x") } };
+  assert.deepEqual(G.compareRecords(alloc, { records: {}, derived: { f2: D("src/runtime/a.ts :: f", "allocates", "x") } })["arraybuffer:allocates"], []);
+  // a store record's text edited in its declaration (a new key, the same kind): reported, not a sign-off
+  const { [s]: _e, ...edited } = base.records;
+  assert.deepEqual(G.compareRecords(base, { ...base, records: { ...edited, ["src/runtime/a.ts :: f :: new Uint8Array ( 8 ) #0"]: "store" } })["arraybuffer:store-gone"], []);
 });
 
 // the record of this tree: every record by its kind, and the derived entries the gate computes

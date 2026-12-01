@@ -247,25 +247,54 @@ export function pyparseRule(c) {
 // by the gate itself, or it fails there.
 export function record(root = ROOT, { table = readTable(root), cur = census(root) } = {}) {
   const d = derive(cur, table);
-  return { records: Object.fromEntries(cur.records.map((r) => [r.key, r.kind]).sort((a, b) => (a[0] < b[0] ? -1 : 1))), derived: derivedEntries(cur, d) };
+  return recordOf(cur, derivedEntries(cur, d));
+}
+
+// (records: key -> kind; declOf: key -> its declaration's fingerprint; fps: every declaration's fingerprint)
+export function recordOf(cur, derived) {
+  const keys = cur.records.map((r) => r.key).sort();
+  const by = new Map(cur.records.map((r) => [r.key, r]));
+  return { records: Object.fromEntries(keys.map((k) => [k, by.get(k).kind])), declOf: Object.fromEntries(keys.map((k) => [k, by.get(k).decl])), fps: [...cur.decls.keys()].sort(), derived };
 }
 
 const GONE_SIGNOFF = new Set(["store", "code-sink", "delegating"]);
+// (a record's key is "file :: declaration :: text #n": an edit of the text, or of the declaration's body, gives new
+// keys and fingerprints for the same thing.  So a risky record gone is paired with a new record of the same kind in
+// the same declaration (its text edited: reported), and a derived entry with no fingerprint in the base is matched
+// by its declaration's name; only a declaration the base had, and didn't have allocating, needs the sign-off.  A new
+// declaration that allocates is reported: most do, through what they call, and the gate classifies its records.)
 export function compareRecords(base, head) {
-  const out = { "arraybuffer:kind-changed": [], "arraybuffer:store-gone": [], "arraybuffer:allocates": [], mechanical: [] };
+  const out = { "arraybuffer:kind-changed": [], "arraybuffer:store-gone": [], "arraybuffer:made-clean": [], "arraybuffer:allocates": [], mechanical: [] };
+  // (a record gone while its declaration's fingerprint, its whole body, is unchanged: a type elsewhere made it clean,
+  // section 1's annotated "after: clean"; a base or head without fingerprints, a record from before Dec 1 2026, skips it)
+  const headFps = head.fps ? new Set(head.fps) : null;
+  const where = (k) => k.split(" :: ").slice(0, 2).join(" :: ");
+  const fresh = new Map();
   for (const [k, kind] of Object.entries(head.records)) {
     const was = base.records[k];
-    if (was === undefined) out.mechanical.push(`new record (${kind}): ${k}`);
-    else if (was !== kind) out["arraybuffer:kind-changed"].push(`${was} -> ${kind}: ${k}`);
+    if (was === undefined) {
+      out.mechanical.push(`new record (${kind}): ${k}`);
+      const w = `${where(k)} ${kind}`;
+      fresh.set(w, (fresh.get(w) ?? 0) + 1);
+    } else if (was !== kind) out["arraybuffer:kind-changed"].push(`${was} -> ${kind}: ${k}`);
   }
   for (const [k, kind] of Object.entries(base.records)) {
     if (k in head.records) continue;
-    if (GONE_SIGNOFF.has(kind)) out["arraybuffer:store-gone"].push(`${kind}: ${k}`);
-    else out.mechanical.push(`record gone: ${k}`);
+    const w = `${where(k)} ${kind}`;
+    if (GONE_SIGNOFF.has(kind) && !(fresh.get(w) > 0)) out["arraybuffer:store-gone"].push(`${kind}: ${k}`);
+    else if (headFps && base.declOf?.[k] && headFps.has(base.declOf[k])) out["arraybuffer:made-clean"].push(`${kind}: ${k}`);
+    else {
+      if (fresh.get(w) > 0) fresh.set(w, fresh.get(w) - 1);
+      out.mechanical.push(`record gone: ${k}`);
+    }
   }
+  const byDecl = new Map();
+  for (const e of Object.values(base.derived)) byDecl.set(e.decl, (byDecl.get(e.decl) ?? false) || e.class === "allocates");
   for (const [fp, e] of Object.entries(head.derived)) {
     const was = base.derived[fp];
-    if (e.class === "allocates" && was?.class !== "allocates") out["arraybuffer:allocates"].push(`${e.decl}${was ? "" : " (new)"}, via ${e.via}`);
+    const before = was ? was.class === "allocates" : byDecl.get(e.decl);
+    if (e.class === "allocates" && before === false) out["arraybuffer:allocates"].push(`${e.decl}, via ${e.via}`);
+    else if (e.class === "allocates" && before === undefined) out.mechanical.push(`new declaration (allocates): ${e.decl}`);
     else if (was && was.class !== e.class) out.mechanical.push(`${e.decl}: ${was.class} -> ${e.class}`);
   }
   return out;

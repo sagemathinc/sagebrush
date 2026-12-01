@@ -51,17 +51,40 @@ const E = (transport, status, family) => ({ transport, status, family });
   n += 10;
 }
 
-// ---- the js-arraybuffer record: a kind changed and a declaration newly allocating need a sign-off
+// ---- the js-arraybuffer record: a kind changed, a risky record gone (not merely edited) and a declaration newly
+// allocating need a sign-off
 {
   const D = (decl, cls, via) => ({ decl, class: cls, ...(via ? { via } : {}) });
-  const base = { records: { k1: "opaque", k2: "store", gone: "opaque", s: "store", d: "delegating" }, derived: { f1: D("a.ts :: f", "no-new-store"), f2: D("a.ts :: g", "allocates", "x"), f3: D("a.ts :: h", "allocates", "y") } };
-  const head = { records: { k1: "delegating", k2: "store", k3: "store" }, derived: { f1: D("a.ts :: f", "allocates", "z"), f2: D("a.ts :: g", "allocates", "x"), f3: D("a.ts :: h", "no-new-store"), f4: D("b.ts :: n", "allocates", "w") } };
+  const K = (decl, text, n = 0) => `a.ts :: ${decl} :: ${text} #${n}`;
+  const base = {
+    records: { [K("f", "g ( )")]: "opaque", [K("f", "new U ( )")]: "store", [K("f", "h ( )")]: "opaque", [K("s", "new V ( )")]: "store", [K("d", "x [ k ] ( )")]: "delegating" },
+    derived: { f1: D("a.ts :: f", "no-new-store"), f2: D("a.ts :: g", "allocates", "x"), f3: D("a.ts :: h", "allocates", "y"), f5: D("a.ts :: e", "allocates", "u") },
+  };
+  const head = {
+    // (s's store edited: new V ( 2 ), the same declaration and kind; d's delegating record deleted)
+    records: { [K("f", "g ( )")]: "delegating", [K("f", "new U ( )")]: "store", [K("s", "new V ( 2 )")]: "store", [K("n", "new W ( )")]: "store" },
+    // (f1 newly allocating; f2 unchanged; f3 no longer; e's body edited (a new fingerprint, allocating before and
+    // after); m a new declaration that allocates)
+    derived: { f1: D("a.ts :: f", "allocates", "z"), f2: D("a.ts :: g", "allocates", "x"), f3: D("a.ts :: h", "no-new-store"), f6: D("a.ts :: e", "allocates", "u"), f4: D("b.ts :: m", "allocates", "w") },
+  };
   const c = compareRecords(base, head);
-  assert.deepEqual(c["arraybuffer:kind-changed"], ["opaque -> delegating: k1"]);
-  assert.deepEqual(c["arraybuffer:store-gone"], ["store: s", "delegating: d"]);
-  assert.deepEqual(c["arraybuffer:allocates"], ["a.ts :: f, via z", "b.ts :: n (new), via w"]);
-  assert.deepEqual(c.mechanical, ["new record (store): k3", "record gone: gone", "a.ts :: h: allocates -> no-new-store"]);
-  n += 4;
+  assert.deepEqual(c["arraybuffer:kind-changed"], [`opaque -> delegating: ${K("f", "g ( )")}`]);
+  assert.deepEqual(c["arraybuffer:store-gone"], [`delegating: ${K("d", "x [ k ] ( )")}`]);
+  assert.deepEqual(c["arraybuffer:allocates"], ["a.ts :: f, via z"]);
+  assert.ok(c.mechanical.includes(`record gone: ${K("s", "new V ( )")}`) && c.mechanical.includes(`record gone: ${K("f", "h ( )")}`), "an edited store and an opaque record gone are reported");
+  assert.ok(c.mechanical.includes("new declaration (allocates): b.ts :: m") && c.mechanical.includes("a.ts :: h: allocates -> no-new-store"), "a new allocating declaration is reported");
+  assert.ok(!c.mechanical.some((m) => m.includes(":: e")), "an edited allocating declaration is no change at all");
+  // (the mutant the review named: a fingerprint not in the base read as new would sign off every edited allocating declaration)
+  const edited = compareRecords({ records: {}, derived: { f5: D("a.ts :: e", "allocates", "u") } }, { records: {}, derived: { f6: D("a.ts :: e", "allocates", "u") } });
+  assert.deepEqual(edited["arraybuffer:allocates"], []);
+  // (a record gone while its declaration's body is unchanged: made clean by a type elsewhere; deleted code is not)
+  const cleanBase = { records: { [K("f", "g ( )")]: "opaque", [K("q", "h ( )")]: "opaque" }, declOf: { [K("f", "g ( )")]: "F", [K("q", "h ( )")]: "Q" }, fps: ["F", "Q"], derived: {} };
+  const cleaned = compareRecords(cleanBase, { records: {}, declOf: {}, fps: ["F"], derived: {} });
+  assert.deepEqual(cleaned["arraybuffer:made-clean"], [`opaque: ${K("f", "g ( )")}`]);
+  assert.ok(cleaned.mechanical.includes(`record gone: ${K("q", "h ( )")}`), "a record of a changed or deleted declaration is reported");
+  // (a store record deleted outright, nothing new in its declaration, still needs one)
+  assert.deepEqual(compareRecords({ records: { [K("s", "new V ( )")]: "store" }, derived: {} }, { records: {}, derived: {} })["arraybuffer:store-gone"], [`store: ${K("s", "new V ( )")}`]);
+  n += 10;
 }
 
 // ---- the acceptance: exactly one form, bound to the head, from an allowed account

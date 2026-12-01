@@ -53,7 +53,7 @@ async function arraybuffer(root) {
   if (check.record) return check.record(root);
   // (a tree from before Dec 1 2026: its gate computes the same, beside its committed copy)
   const g = check.gate(root, { table: check.readTable(root) });
-  return { records: Object.fromEntries(g.cur.records.map((r) => [r.key, r.kind]).sort((a, b) => (a[0] < b[0] ? -1 : 1))), derived: g.derived };
+  return (await import("./arraybuffer-sites-check.mjs")).recordOf(g.cur, g.derived);
 }
 
 // (generators: the files that decide a record, besides its sources; a change to one is a sign-off class of its own,
