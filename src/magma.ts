@@ -1983,13 +1983,42 @@ class Parser {
     const loops: ((cond: boolean) => string)[] = [];
     const bound: string[] = [];
     const sets: { vars: string[]; from: number; to: number }[] = [];
+    const clauses: { vars: string[]; set: string; t0: number; t1: number }[] = [];
     do {
       const vars = [pyName(this.ident())];
       while (this.eat(",")) vars.push(pyName(this.ident()));
       bound.push(...vars);
       this.expect("in");
       const from = this.uses.length;
+      const t0 = this.i;
       const set = this.expr();
+      clauses.push({ vars, set, t0, t1: this.i });
+      sets.push({ vars, from, to: this.uses.length });
+    } while (this.eat(","));
+    // A set sees the variables of the clauses after it (its outer loops), not
+    // its own: reading its own is Magma's "Variable 'x' has not been
+    // initialized" at that read, said before anything is iterated (an empty
+    // outer loop too), the outermost such set's; a variable of a clause before
+    // it is the one outside, its read located for an undeclared one
+    // (Handbook H10E6, checked against Magma 2.18).  (A nested comprehension
+    // in the set may bind the name again: such a set is left as it is.)
+    let uninit: Tok | undefined;
+    const readsOf = (c: { t0: number; t1: number }) => {
+      const toks = this.toks.slice(c.t0, c.t1);
+      return toks.some((t) => t.v === ":") ? [] : toks.filter((t, j) => t.t === "id" && toks[j - 1]?.v !== "`" && toks[j + 1]?.v !== ":=");
+    };
+    for (const c of clauses) uninit = readsOf(c).find((t) => c.vars.includes(pyName(t.v))) ?? uninit;
+    const last = clauses[clauses.length - 1];
+    if (uninit) last.set = `_m._uninitialized(${JSON.stringify(uninit.v)}, (${uninit.line}, ${uninit.col}))`;
+    else {
+      // (the outermost set is evaluated outside the comprehension: its read of
+      // an undeclared name is said there, not at the name's first use)
+      const before = new Set(clauses.slice(0, -1).flatMap((d) => d.vars));
+      const at = new Map<string, Tok>();
+      for (const t of readsOf(last)) if (before.has(pyName(t.v)) && !at.has(pyName(t.v))) at.set(pyName(t.v), t);
+      if (at.size) last.set = `_m._reads_at(lambda: ${last.set}, {${[...at].map(([n, t]) => `${JSON.stringify(n)}: (${t.line}, ${t.col})`).join(", ")}})`;
+    }
+    for (const { vars, set } of clauses) {
       // x, y in S: each over S (evaluated once), x the outer loop, as
       // Magma does ([ <a, b> : a, b in [1..2] ] is <1,1>, <1,2>, <2,1>, <2,2>)
       if (vars.length === 1) loops.push(() => `for ${vars[0]} in _m._iter(${set})`);
@@ -1998,8 +2027,7 @@ class Parser {
         const k = vars.length;
         loops.push((cond) => [`for ${t} in (${collect && !cond ? `_m._admit_power(${set}, ${k})` : set},)`, ...vars.map((v) => `for ${v} in _m._iter(${t})`)].join(" "));
       }
-      sets.push({ vars, from, to: this.uses.length });
-    } while (this.eat(","));
+    }
     const c0 = this.uses.length;
     const cond = this.eat("|") ? this.expr() : null;
     // the loop variables are bound in the head and the condition; a set
