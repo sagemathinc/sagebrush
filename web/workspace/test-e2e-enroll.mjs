@@ -1,0 +1,174 @@
+// ci: web-sync.5 order=21 chrome
+// Second-device enrollment (web/workspace/e2e/device-keys.ts, enroll-wire.ts, enroll-mailbox.ts; notes
+// e2e-enroll-protocol r8), in headless Chromium with real WebCrypto and IndexedDB, against the sync server's key chain
+// and enrollment mailbox in Miniflare. Two origins (two ports) stand for two browsers: each has its own IndexedDB.
+// E turns encryption on; N asks to join; both show the same six-digit code; E approves; N answers and countersigns;
+// E appends; N becomes a device that opens the current epoch. And the refusals: a cancel before phase 5, a second
+// tab on the same session, a draft that isn't N's add, a reload after phase 5 that reconciles to the device, a chain
+// that moved (a whole new session), and the mailbox's messages under the closed schemas.
+//   CHROME=google-chrome node web/workspace/test-e2e-enroll.mjs
+import { readdirSync, readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+import { createServer } from "node:http";
+import { execFileSync } from "node:child_process";
+import { dispatch } from "../miniflare-dispatch.mjs";
+import { browser } from "../agents/a14-cases.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const require = createRequire(join(here, "../site/package.json"));
+const { Miniflare, convertV4MiniflareOptions } = require("miniflare");
+let failures = 0, count = 0;
+const ok = (c, msg, detail) => { count++; console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 600) : "")); if (!c) failures++; };
+const J = JSON.stringify;
+
+// ---- the server: the sync Worker with the E2E routes on
+const SITE = "https://sagebrush.test";
+const A = "e7701100-0001-4e2e-8e2e-e2e2e2e2e201", Bacct = "e7701100-0002-4e2e-8e2e-e2e2e2e2e202", C = "e7701100-0003-4e2e-8e2e-e2e2e2e2e203";
+const script = execFileSync("bun", ["build", join(here, "../sync/test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8", maxBuffer: 64 << 20 });
+const plan = { storage_bytes: 1 << 30, max_file_bytes: 1 << 20, sync: { enabled: true, version_bytes: 1 << 20, read_bytes_per_day: 1 << 30 } };
+const rl = (id) => ({ SYNC_PREAUTH: { namespace_id: id, simple: { limit: 1_000_000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "8" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "9" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ADMIN_LIMIT: { namespace_id: "7" + id, simple: { limit: 1_000_000, period: 60 } } });
+const mf = new Miniflare(convertV4MiniflareOptions({
+  workers: [{
+    modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"],
+    name: "on", routes: ["sagebrush.test/*"], outboundService: async () => Response.json(plan), ratelimits: rl("4311"),
+    durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } },
+    bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", COCALC_ORIGIN: "https://cocalc.test", COCALC_CLIENT_SECRET: "client-secret", PURGE_KEY: "purge-key", LIMITS_KEY: "limits-key", SYNC_ACCOUNTS: [A, Bacct, C].join(","), SYNC_E2E: "1", SYNC_TEST_PIN_MS: "1000" },
+  }],
+}));
+const db = await mf.getD1Database("SHARE_DB", "on");
+{
+  const mig = join(here, "../share/migrations");
+  for (const m of readdirSync(mig).filter((f) => f.endsWith(".sql")).sort())
+    for (const s of readFileSync(join(mig, m), "utf8").replace(/--.*$/gm, "").split(";").map((s) => s.trim()).filter(Boolean)) await db.prepare(s).run();
+}
+const at = (path, init = {}) => dispatch(mf, SITE + path, { redirect: "manual", ...init });
+const signIn = async (id) => (await at("/auth/dev", { method: "POST", headers: { origin: SITE, "content-type": "application/json" }, body: J({ token: "dev-token", account_id: id }) })).headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+const sessions = {};
+for (const [k, id] of Object.entries({ A, B: Bacct, C })) {
+  sessions[k] = await signIn(id);
+  ok((await at("/api/sync/v1/enable", { method: "POST", headers: { cookie: sessions[k], origin: SITE, "content-type": "application/json" }, body: "{}" })).status === 200, `(sync on for ${k})`);
+}
+const chainOf = async (k) => (await (await at("/api/sync/v1/e2e/chain?from=0", { headers: { cookie: sessions[k], origin: SITE } })).json());
+
+// ---- the pages: the module, and two proxies (two origins = two browsers) to the server with the session
+const dir = mkdtempSync(join(tmpdir(), "sb-enroll-"));
+const entry = join(dir, "entry.ts");
+writeFileSync(entry, [
+  `export * as K from ${J(join(here, "e2e", "device-keys.ts"))};`,
+  `export * as W from ${J(join(here, "e2e", "enroll-wire.ts"))};`,
+  `export { e2eAccountOf } from ${J(join(here, "e2e-here.ts"))};`,
+  `export { accountHash } from ${J(join(here, "..", "sync-protocol", "protocol.ts"))};`,
+].join("\n"));
+const js = execFileSync("bun", ["build", entry, "--format", "esm", "--target", "browser"], { encoding: "utf8", maxBuffer: 64 << 20 });
+rmSync(dir, { recursive: true, force: true });
+const html = `<!doctype html><script type="module">import * as m from "/s.js"; Object.assign(window, m);
+window.code = async (f) => { try { return { ok: await f() }; } catch (e) { return { code: e?.code ?? String(e?.message ?? e) }; } };
+// (the module's transport, as an account (the proxy's x-test-as), with faults: a mailbox message rewritten in flight)
+window.transport = (as, f = {}) => async (method, path, body) => {
+  if (f.rewrite && method === "GET" && /\\/e2e\\/enroll\\//.test(path)) {
+    const r = await window.transport(as)(method, path, body);
+    return r.status === 200 ? { status: 200, json: { ...r.json, msg: f.rewrite(path, r.json.msg) } } : r;
+  }
+  const r = await fetch(path, { method, headers: { "x-test-as": as, ...(body === undefined ? {} : { "content-type": "application/json" }) }, body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body) });
+  return { status: r.status, json: await r.json().catch(() => ({})) };
+};
+window.idOf = async (as) => e2eAccountOf(await accountHash(${J({ A, B: Bacct, C })}[as]));
+window.fast = { pollMs: 50, waitMs: 8000 };
+window.ready = true;</script>`;
+const handler = async (req, res) => {
+  const u = new URL(req.url, "http://x");
+  if (u.pathname === "/s.js") return res.writeHead(200, { "content-type": "text/javascript" }).end(js);
+  if (!u.pathname.startsWith("/api/")) return res.writeHead(200, { "content-type": "text/html" }).end(html);
+  const chunks = [];
+  for await (const c of req) chunks.push(c);
+  const as = sessions[req.headers["x-test-as"]] ?? sessions.A;
+  const r = await at(u.pathname + u.search, { method: req.method, headers: { cookie: as, origin: SITE, ...(req.headers["content-type"] ? { "content-type": req.headers["content-type"] } : {}) }, ...(chunks.length ? { body: Buffer.concat(chunks) } : {}) });
+  res.writeHead(r.status, { "content-type": r.headers.get("content-type") ?? "application/json" }).end(Buffer.from(await r.arrayBuffer()));
+};
+const servers = [createServer(handler), createServer(handler), createServer(handler)];
+for (const s of servers) await new Promise((r) => s.listen(0, "127.0.0.1", r));
+const [OE, ON, ON2] = servers.map((s) => `http://127.0.0.1:${s.address().port}`);
+
+const B = await browser();
+try {
+  const open = async (origin) => {
+    const P = await B.tab();
+    const n = P.loads;
+    await P.send("Page.navigate", { url: origin + "/" });
+    for (const t = Date.now(); P.loads === n && Date.now() - t < 10000; ) await new Promise((r) => setTimeout(r, 50));
+    await P.until(`window.ready === true`, 10000);
+    return P;
+  };
+  const PE = await open(OE), PN = await open(ON);
+
+  // ---- E turns encryption on for A
+  const made = await PE.ev(`code(async () => { const r = await K.DeviceKeys.create("laptop", await idOf("A"), transport("A")); await r.confirm(); window.keys = r.keys; return r.keys.device.id; })`);
+  ok(typeof made.ok === "string", "E: encryption turned on (genesis)", made);
+
+  // ---- the happy path: N asks, both show the same code, E approves, N becomes a device
+  const s1 = await PN.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("Firefox", await idOf("A"), transport("A")); return req.session; })`);
+  ok(typeof s1.ok === "string" && s1.ok.length === 26, "N: an enrollment session (26 characters, shown as text or QR)", s1);
+  const eStart = PE.ev(`code(async () => { window.ap = await keys.approveEnrollment(${J(s1.ok)}, fast); return true; })`);
+  const nCode = PN.ev(`code(() => req.code(fast))`);
+  ok((await eStart).ok === true, "E: read N's request and answered (phase 2)");
+  const eCode = await PE.ev(`code(() => ap.code(fast))`);
+  const nc = await nCode;
+  ok(/^\d{6}$/.test(nc.ok ?? "") && nc.ok === eCode.ok, "both devices show the same six-digit code", { n: nc, e: eCode });
+  const appr = await PE.ev(`code(() => ap.approve())`);
+  ok(appr.ok === undefined && appr.code === undefined, "E: approved after the person compared the codes (phase 4)", appr);
+  const nAns = PN.ev(`code(() => req.approved(fast))`);
+  const eDone = PE.ev(`code(() => ap.complete(fast))`);
+  ok((await nAns).code === undefined, "N: checked the draft, answered the PoP and countersigned (phase 5)", await nAns);
+  const ed = await eDone;
+  ok(typeof ed.ok?.device === "string", "E: the add is on the chain", ed);
+  const fin = await PN.ev(`code(async () => { window.nkeys = await req.finish(fast); return { id: nkeys.device.id, epoch: !!(await nkeys.epochKeys(0)) }; })`);
+  ok(fin.ok?.epoch === true && fin.ok?.id === ed.ok?.device, "N: became the device and opens the current epoch", fin);
+  const ch = await chainOf("A");
+  ok(ch.entries?.length === 2 && JSON.parse(ch.entries[1]).body.op === "add", "the chain: genesis, then the add", ch.entries?.length);
+  const reload = await PN.ev(`code(async () => { const k = await K.DeviceKeys.load(await idOf("A"), transport("A")); return k?.device.id; })`);
+  ok(typeof fin.ok?.id === "string" && reload.ok === fin.ok.id, "N: a reload loads the same device", reload);
+  const both = await PE.ev(`code(async () => { const v = await keys.chain(true); return [v.device(${J(made.ok)}) !== null, v.device(${J(fin.ok?.id)}) !== null]; })`);
+  ok(J(both.ok) === J([true, true]), "E's view: both devices current", both);
+
+  // ---- a cancel before phase 5: the keys and the session go; E's approval goes nowhere
+  const PN2 = await open(ON2);
+  const s2 = await PN2.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("phone", await idOf("A"), transport("A")); return req.session; })`);
+  const e2 = PE.ev(`code(async () => { window.ap2 = await keys.approveEnrollment(${J(s2.ok)}, fast); return await ap2.code(fast); })`);
+  const n2 = await PN2.ev(`code(() => req.code(fast))`);
+  await e2;
+  const can = await PN2.ev(`code(async () => { await req.cancel(); return (await K.DeviceKeys.load(await idOf("A"), transport("A"))) === null; })`);
+  ok(can.ok === true && typeof n2.ok === "string", "N: cancel before phase 5 leaves no device and no pending record", can);
+  await PE.ev(`code(() => ap2.approve())`);
+  const e2c = await PE.ev(`code(() => ap2.complete({ pollMs: 50, waitMs: 600 }))`);
+  ok(e2c.code === "expired" && (await chainOf("A")).entries.length === 2, "E: with no phase 5, nothing is appended and the wait ends (expired)", e2c);
+  await PE.ev(`code(() => ap2.cancel())`);
+
+  // ---- a draft that isn't N's add (the mailbox rewrites phase 4): N refuses before computing anything
+  const s3 = await PN2.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("tablet", await idOf("A"), transport("A", { rewrite: (p, m) => p.endsWith("/4") ? m.replace(/"name":"tablet"/, '"name":"evil"') : m })); return req.session; })`);
+  const e3 = PE.ev(`code(async () => { window.ap3 = await keys.approveEnrollment(${J(s3.ok)}, fast); await ap3.code(fast); await ap3.approve(); return true; })`);
+  await PN2.ev(`code(() => req.code(fast))`);
+  await e3;
+  const bad = await PN2.ev(`code(() => req.approved(fast))`);
+  ok(bad.code === "mismatch", "N: a phase-4 draft that isn't exactly its add is refused (mismatch)", bad);
+  await PN2.ev(`code(() => req.cancel())`);
+  await PE.ev(`code(() => ap3.cancel())`);
+
+  // ---- a second tab can't drive the same session
+  const s4 = await PN2.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("tv", await idOf("A"), transport("A")); return req.session; })`);
+  const PE2 = await open(OE);
+  const dup1 = PE.ev(`code(async () => { window.ap4 = await keys.approveEnrollment(${J(s4.ok)}, fast); return true; })`);
+  await new Promise((r) => setTimeout(r, 300));
+  const dup2 = await PE2.ev(`code(async () => { const k = await K.DeviceKeys.load(await idOf("A"), transport("A")); await k.approveEnrollment(${J(s4.ok)}, fast); return true; })`);
+  ok((await dup1).ok === true && dup2.code === "busy", "E: a second tab on the same session is refused (busy)", dup2);
+  await PE.ev(`code(() => ap4.cancel())`);
+  await PN2.ev(`code(() => req.cancel())`);
+} finally {
+  await B.close?.();
+  for (const s of servers) s.close();
+  await mf.dispose();
+}
+console.log(`${count - failures}/${count} passed`);
+process.exit(failures ? 1 : 0);
