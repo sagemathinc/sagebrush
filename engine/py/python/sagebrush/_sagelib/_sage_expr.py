@@ -6656,7 +6656,8 @@ class _Latex:
         # (a list, tuple or dict of exactly that type, as Sage dispatches,
         # or a sagebrush stand-in for one of Sage's (_latex_container); a
         # subclass of the user's is its text, below)
-        if type(v) in (list, tuple, dict) or (isinstance(v, (list, tuple, dict)) and getattr(type(v), "_latex_container", False)):
+        sage_set = getattr(type(v), "_latex_set", False)
+        if sage_set or type(v) in (list, tuple, dict) or (isinstance(v, (list, tuple, dict)) and getattr(type(v), "_latex_container", False)):
             if id(v) in path or len(path) > _sys.getrecursionlimit() // 4:
                 raise RecursionError("maximum recursion depth exceeded")
             path = path + (id(v),)
@@ -6672,10 +6673,15 @@ class _Latex:
                 # (by iteration, as before (a subclass's __iter__ is used): a
                 # _latex_ that adds to the list is followed, each entry
                 # charged, so endless growth meets the budget)
-                for x in v:
+                for x in v._s if sage_set else v:
                     _charge(1, 2, "a _latex_")
                     parts.append(self._of(x, path))
-                o, c = ("\\left[", "\\right]") if isinstance(v, list) else ("\\left(", "\\right)")
+                if sage_set:
+                    o, c = "\\left\\{", "\\right\\}"
+                elif isinstance(v, list):
+                    o, c = "\\left[", "\\right]"
+                else:
+                    o, c = "\\left(", "\\right)"
             _charge(1, 14, "a _latex_")
             return o + ", ".join(parts) + c
         # Python's own values as Sage writes them: None and booleans upright,
