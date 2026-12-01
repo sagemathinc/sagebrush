@@ -4507,7 +4507,7 @@ def _gen(R, i, pos=None):
         # words for the structure, checked against Magma 2.18)
         if isinstance(i, bool) or not isinstance(i, int):
             raise _bad_types(".", (R, i), pos)
-        if i >= 1 << 30 and isinstance(R, _MFinField):
+        if abs(i) >= 1 << 30 and isinstance(R, _MFinField):
             raise MagmaError("Argument 2 (%d) is too large" % i, "'.'", True, pos)
         if i != 1 and isinstance(R, _MFinField):
             raise MagmaError("Argument 2 (%d) should be in the range [1 .. 1]" % i, "'.'", True, pos)

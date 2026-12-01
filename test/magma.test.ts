@@ -2812,3 +2812,13 @@ test("S.[i, j]: a word in the generators is parsed and refused in words (Magma H
   assert.doesNotMatch(r.stdout, /bad syntax/);
   assert.match(r.stdout, /AFTER\n$/);
 });
+
+test("after a generator index chain refused at the parser's depth bound, the next statements parse whole (P.i @ m)", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  const src = "P<x> := PolynomialRing(Integers()); Z := Integers(); i := 1; m := map< P -> Z | a :-> 3 >;\n" +
+    "P" + ".i".repeat(101) + ";\nx @ m;\nx @ m;\n";
+  const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src, encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /\n3\n3\n$/, r.stdout);
+});

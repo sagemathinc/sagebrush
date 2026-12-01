@@ -24,3 +24,5 @@ P.Z ! 1;
 F.(2^30);
 F.(2^30-1);
 L<s> := FunctionField(Rationals()); L.(true);
+F.(-2^30);
+F.(-2^30+1);

@@ -1682,7 +1682,12 @@ class Parser {
           // (the index a whole postfix expression, as Magma's: P.I[1], P.f(), P.#L[1] is P.(#(L[1])))
           const card = this.eat("#");
           this.genIndex = true;
-          const i0 = this.deeper(() => this.postfix());
+          let i0: string;
+          try {
+            i0 = this.deeper(() => this.postfix());
+          } finally {
+            this.genIndex = false; // (also when the depth bound refuses: the next statement's postfix is whole)
+          }
           const i = card ? `_m._card(${i0})` : i0;
           e = `_m._gen(${e}, ${i}, (${dot.line}, ${dot.col}))`;
         }
