@@ -7752,8 +7752,31 @@ def _ffp_factorization(f):
 
 def _ffp_sort_equal_degree(items, key):
     if len(items) > 1:
-        # The leading coefficients are all one.
-        items.sort(key=lambda t: [key(t[0]._c[i]) for i in range(t[0].degree() - 1, -1, -1)])
+        # The leading coefficients are all one.  Compared a coefficient at a
+        # time from the top, a key asked for only where two differ: over a
+        # field whose order beyond 0 and 1 isn't known (_ffp_order_key) an
+        # earlier 0 against 1 decides without the later coefficients' keys
+        # (astra on #2753).  Each element's key once (memo).
+        memo = {}
+
+        def k(c):
+            try:
+                v = memo.get(c)
+            except TypeError:
+                return key(c)  # (an element that isn't hashable: not kept)
+            if v is None:
+                v = memo[c] = key(c)
+            return v
+
+        def cmp(s, t):
+            a, b = s[0]._c, t[0]._c
+            for i in range(len(a) - 2, -1, -1):
+                if a[i] != b[i]:
+                    return -1 if k(a[i]) < k(b[i]) else 1
+            return 0
+
+        import functools
+        items.sort(key=functools.cmp_to_key(cmp))
     return items
 
 

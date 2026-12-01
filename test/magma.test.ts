@@ -1782,6 +1782,8 @@ test("finite-field polynomial work and storage use allowances in Magma mode", ()
       // allowance the factors fit, so the refusal is the order's)
       ["large field ordered keys", "Factorization((z + a^20)*(z + a^21));", "order"],
       ["large field roots order", "Roots((z + a^20)*(z + a^21));", "order"],
+      // (an earlier 0 against 1 decides; the later coefficients' order isn't asked for: astra on #2753, Magma lists z^3 + z + a^5 first)
+      ["large field order decided by 0 and 1", "f := z^3 + z + a^5; g := z^3 + z^2 + a^5; F := Factorization(f*g); print 10 * #F + ((F[1][1] eq f) select 1 else 0);", "21"],
       // (Python's Euclid admitted at three copies of the dividend, never six, in this 96 MiB heap: Codex on #2753)
       ["gcd of a long dividend", "print Degree(GCD(x^19000 + x + 1, x + 1));", "0"],
       ["degree below old cap", "print Degree(x^65535);", "65535"],
