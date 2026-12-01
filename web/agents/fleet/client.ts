@@ -1,7 +1,7 @@
 // Where the fleet pages get their data (design: agent-autonomous-pages-fleet r2.1 §2, §3): the service's read routes
 // with the person's own session, or, on a loopback test page that asks for it, a fixture service. Nothing here signs or
 // verifies; the page verifies every signed object itself (page.ts, through the verifier). Its one write is posting an
-// entry the desktop app signed, after the page verified it and the person confirmed (submit.ts, fleet-key flows d1).
+// entry the desktop app signed, after the page verified it and the person confirmed (the verifier's checkEntry, fleet-key flows d1).
 //
 // The mock gate (§3, §4's truth table): the fixtures are served only to a loopback page (localhost or 127.0.0.1) whose
 // address carries ?fixtures=1. Anywhere else the flag is ignored and the page reads the service. The fixtures come
@@ -250,13 +250,16 @@ export function fixtureSource(f: Fetch = (i, o) => fetch(i, o)): Source {
     if (typeof v.now_ms === "number") { now = v.now_ms; if (v.clock === "advancing") { const t0 = Date.now(), at = v.now_ms; clockFn = () => at + (Date.now() - t0); } }
     return v;
   })());
+  // (a loopback test counts the reads each kind of request makes: window.__fleetReads)
+  const count = (k: string) => { const w = window as unknown as { __fleetReads?: Record<string, number> }; const r = (w.__fleetReads ??= {}); r[k] = (r[k] ?? 0) + 1; };
   return {
     kind: "fixtures",
     async fleet() { const v = await load(); return str(v.fleet) && str(v.aud) ? { fleet: v.fleet, aud: v.aud } : null; },
-    async chain() { const v = await load(); return Array.isArray(v.chain) ? v.chain.filter(str) : []; },
-    async hosts() { const rows = hostsOf(await load()); if (!rows) throw new ServiceError("unavailable", 200); return rows; },
+    async chain() { count("chain"); const v = await load(); return Array.isArray(v.chain) ? v.chain.filter(str) : []; },
+    async hosts() { count("hosts"); const rows = hostsOf(await load()); if (!rows) throw new ServiceError("unavailable", 200); return rows; },
     // (the mock only: it reads each grant's gen to page as the service does; the page verifies them all the same)
     async grantsPage(host, before) {
+      count("grants");
       const v = await load();
       const all: string[] = isRec(v.grants) && Array.isArray(v.grants[host]) ? v.grants[host].filter(str) : [];
       const genOf = (g: string) => { try { return Number(JSON.parse(g)?.body?.gen) || 0; } catch { return 0; } };
@@ -273,7 +276,8 @@ export function fixtureSource(f: Fetch = (i, o) => fetch(i, o)): Source {
       const w = window as unknown as { __fleetPosted?: Uint8Array[]; __fleetPostedFor?: Expect[]; __fleetPostAnswer?: { status: number; body: unknown } };
       (w.__fleetPosted ??= []).push(bytes.slice());
       (w.__fleetPostedFor ??= []).push({ ...expect });
-      const a = w.__fleetPostAnswer ?? { status: 200, body: { seq: 0 } };
+      // (the fixture service appends at the end of its chain: the entry number it answers is the chain's length)
+      const a = w.__fleetPostAnswer ?? { status: 200, body: { seq: Array.isArray((await load()).chain) ? (await load()).chain.length : 0 } };
       if (a.status !== 200) throw refusal(a.status, new TextEncoder().encode(JSON.stringify(a.body)));
       return a.body as { seq: number };
     },

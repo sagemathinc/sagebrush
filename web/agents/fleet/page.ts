@@ -3,15 +3,14 @@
 // - Hosts (#hosts): each host's verified certificate, the grant the person signed, and whether the host applied it.
 // - A host (#host/<id>): the agents its verified grant lists, each with the host's unverified report beside it.
 // - Submit a signed entry (#submit): a line the desktop app signed (a new fleet, a lease key), checked, shown, and sent
-//   only when the person confirms (submit.ts; fleet-key app flows d1).
+//   only when the person confirms (fleet-verify.ts checkEntry; fleet-key app flows d1).
 // Every signed object is verified on this page (fleet-verify.ts) before anything about it is shown. The host's state is
 // an unverified report (view.ts). This page signs nothing; its writes are Reset this device (fleet-device.ts) and
 // posting an entry the app signed.
-import { PinMoved, StorageFailed, fleetFingerprintShown, hostFingerprintShown, readChainPage, syncChain, verifyGrant, verifyGrantAck, verifyHostCert, verifyHostRevocation, type Chain, type FleetCtx, type HostCert } from "../../workspace/fleet-verify";
+import { NotSubmittable, PinMoved, StorageFailed, checkEntry, fleetFingerprintShown, hostFingerprintShown, readChainPage, readLine, syncChain, verifyGrant, verifyGrantAck, verifyHostCert, verifyHostRevocation, type Chain, type FleetCtx, type HostCert, type Submittable } from "../../workspace/fleet-verify";
 import { deviceKey, resetDevice } from "../../workspace/fleet-device";
 import { ServiceError, fixtureSource, isLoopback, serviceSource, sourceKind, type HostRow, type OpRow, type Session, type Source } from "./client";
 import * as V from "./view";
-import { NotSubmittable, checkEntry, readLine, type Submittable } from "./submit";
 
 const T = {
   title: "Your fleet",
@@ -100,6 +99,7 @@ const T = {
   copied: "Copied",
   otherSession: "This entry was made for another login than this page's, so it can't be submitted here. Copy this page's line into the app and make the entry again.",
   loginChanged: "Your login changed since this entry was checked (another account, or a newer login). Nothing was sent. Check it again.",
+  serviceLoginChanged: "The service refused the entry: your login changed since it was checked (another account, or a newer login). Your fleet didn't change. Check it again.",
   destination: "Goes to",
 } as const;
 
@@ -266,6 +266,14 @@ async function load(): Promise<Loaded> {
   return { kind: "ok", ctx, chain, hosts, fleetFp };
 }
 
+/** The fleet and its verified chain only (no hosts or grants): what a Submit needs, in a few reads. */
+async function loadChain(): Promise<{ ctx: FleetCtx; chain: Chain } | null> {
+  const f = await src.fleet();
+  if (!f) return null;
+  const ctx: FleetCtx = { aud: f.aud, fleet: f.fleet };
+  return { ctx, chain: (await verifiedChain(ctx)).chain };
+}
+
 // ---- the views
 const tabs = (on: "device" | "hosts" | "submit", fleet = true) => el("nav", { className: "tabs" },
   ...(fleet ? [el("a", { href: "#device", className: on === "device" ? "on" : "", textContent: T.device }), " ",
@@ -280,10 +288,10 @@ function summary(s: Submittable) {
   const tier = (t: string) => (t === "native" ? T.tierNative : T.tierBrowser);
   if (s.op === "genesis") return el("div", { className: "card entry", id: "entry" },
     el("h2", { textContent: T.genesis }), note(T.genesisLine),
-    row(T.fp, s.fingerprint), row(T.firstDevice, `“${s.deviceName}”, ${tier(s.tier)}`), row(T.deviceKeyId, s.deviceKey), row(T.recoveryKeyId, s.recoveryId), row(T.signed, when(s.signedAt)));
+    row(T.fp, s.fingerprint), row(T.firstDevice, `“${s.deviceName}”, ${tier(s.tier)}`), row(T.deviceKeyId, s.deviceKey), row(T.recoveryKeyId, s.recoveryId), row(T.signed, when(s.madeAt)));
   return el("div", { className: "card entry", id: "entry" },
     el("h2", { textContent: T.leaseKey }), note(T.leaseLine),
-    row(T.leaseId, s.leaseId), row(T.leaseKeyIs, s.leaseKey), row(T.signedBy, `“${s.deviceName}”, ${tier(s.tier)}`), row(T.entryNo, String(s.seq)), row(T.signed, when(s.signedAt)));
+    row(T.leaseId, s.leaseId), row(T.leaseKeyIs, s.leaseKey), row(T.signedBy, `“${s.deviceName}”, ${tier(s.tier)}`), row(T.entryNo, String(s.seq)), row(T.signed, when(s.madeAt)));
 }
 /** The fleet this page knows (verified, pinned), or null when the person has none; a refusal otherwise. */
 const mineOf = (l: Loaded) => (l.kind === "ok" ? { ctx: l.ctx, chain: l.chain } : l.kind === "no-fleet" ? null : (() => { throw new NotSubmittable(l.kind === "fork" ? "chain_fork" : "unavailable"); })());
@@ -304,9 +312,21 @@ function sessionCard(aud: string, s: Session | null) {
     : [note(T.sessionStale, "warn"), el("a", { href: `/auth/login?reauth=1&return=${back}`, id: "reauth", textContent: T.confirmYou })];
   return el("div", { className: "card", id: "session" }, el("h2", { textContent: T.session }), note(T.account(s.account)), ...body);
 }
+/**
+ * The session, read now, with the service's clock: its now_ms plus the time since this read was STARTED (so a late
+ * answer never makes a login look more recent than it is). `clock()` is the service's time from then on.
+ */
+async function readSession(): Promise<{ sess: Session | null; clock: () => number }> {
+  const t0 = Date.now();
+  const sess = await src.session().catch(() => null);
+  if (!sess) return { sess: null, clock: () => src.now() };
+  const at = sess.nowMs;
+  return { sess: { ...sess, nowMs: at + (Date.now() - t0) }, clock: () => at + (Date.now() - t0) };
+}
+
 async function submitView(l: Loaded, ticket: { n: number; key: string }) {
   const aud = await src.audience();
-  const sess = await src.session().catch(() => null);
+  const { sess, clock: viewClock } = await readSession();
   await testHold("session");
   // (drawn only if the person is still on this view)
   if (!fresh.current(ticket)) return;
@@ -315,11 +335,20 @@ async function submitView(l: Loaded, ticket: { n: number; key: string }) {
   const out = el("div", { id: "entry-out" });
   const msg = el("p", { className: "msg", role: "status", id: "entry-msg" });
   const say = (text: string, cls = "note") => { msg.className = `msg ${cls}`; msg.textContent = text; };
-  box.oninput = () => { out.replaceChildren(); say(""); };
+  // (each Check draws only if nothing was typed or checked since it started)
+  let checkN = 0;
+  box.oninput = () => { checkN++; out.replaceChildren(); say(""); };
   check.onclick = async () => {
+    const n = ++checkN, text = box.value; // (the line as it was when Check was pressed)
+    const current = () => n === checkN && fresh.current(ticket);
     out.replaceChildren(); say(T.checking);
+    // (the login read again for this Check: an entry signed for a newer login is checked against that login)
+    const { sess, clock } = await readSession();
+    await testHold("check");
+    if (!current()) return;
     let s: Submittable;
-    try { s = await checkEntry(readLine(box.value), aud, mineOf(l), src.now()); } catch (e) { return say(whyText(e instanceof NotSubmittable ? e.code : codeOf(e)), "warn"); }
+    try { s = await checkEntry(readLine(text), aud, mineOf(l), clock()); } catch (e) { return current() ? say(whyText(e instanceof NotSubmittable ? e.code : codeOf(e)), "warn") : undefined; }
+    if (!current()) return;
     // (an entry goes only to the account and login it was made for: anything else is refused here, and the service
     //  compares the same two with the session of the posting request itself)
     if (!sess || sess.reauthMs === null || sess.reauthMs !== s.authTime) return say(sess ? T.otherSession : T.signIn, "warn");
@@ -331,8 +360,9 @@ async function submitView(l: Loaded, ticket: { n: number; key: string }) {
       try {
         // (checked again against a fresh load at the click: what is posted is still what was shown, on the fleet as it
         //  is now)
+        // (the chain only: hosts and grants aren't read again, so a Submit costs a few requests, not two per host)
         loaded = null;
-        const again = await checkEntry(s.bytes, aud, mineOf(await (loaded = load())), src.now());
+        const again = await checkEntry(s.bytes, aud, await loadChain().catch((e) => { throw codeOf(e) === "chain_fork" ? new NotSubmittable("chain_fork") : e; }), clock());
         if (again.op !== s.op || (again.op === "lease-key" && s.op === "lease-key" && again.seq !== s.seq)) throw new NotSubmittable("changed");
         // (the login read again at the click: the same account at the same re-authentication, or nothing is sent)
         const now = await src.session().catch(() => null);
@@ -342,7 +372,7 @@ async function submitView(l: Loaded, ticket: { n: number; key: string }) {
         out.replaceChildren(); box.value = "";
         say(T.done(r.seq));
       } catch (e) {
-        say(e instanceof ServiceError ? (e.code === "stale_auth" ? T.why.stale_auth : e.code === "session_changed" ? T.loginChanged : serviceText(e)) : e instanceof NotSubmittable && e.code === "changed" ? T.changed : e instanceof NotSubmittable && e.code === "login_changed" ? T.loginChanged : whyText(codeOf(e)), "warn");
+        say(e instanceof ServiceError ? (e.code === "stale_auth" ? T.why.stale_auth : e.code === "session_changed" ? T.serviceLoginChanged : serviceText(e)) : e instanceof NotSubmittable && e.code === "changed" ? T.changed : e instanceof NotSubmittable && e.code === "login_changed" ? T.loginChanged : whyText(codeOf(e)), "warn");
         send.disabled = check.disabled = false;
       }
     };
@@ -351,7 +381,7 @@ async function submitView(l: Loaded, ticket: { n: number; key: string }) {
   // (the login line goes when its login stops being recent: the card is drawn again then, as stale, if the person is
   //  still here. The time left is the service's own clock difference, run on this page's timer)
   if (sess && recent(sess)) {
-    const left = sess.reauthMs! + sess.freshMs - 30_000 - sess.nowMs;
+    const left = sess.reauthMs! + sess.freshMs - 30_000 - viewClock();
     setTimeout(() => { if (fresh.current(ticket)) document.querySelector("#session")?.replaceWith(sessionCard(aud, { ...sess, nowMs: sess.reauthMs! + sess.freshMs })); }, Math.max(0, left));
   }
   draw(tabs("submit", l.kind === "ok" || l.kind === "fork"), sessionCard(aud, sess), el("div", { className: "card" }, el("h2", { textContent: T.submit }), note(T.submitHelp), box, el("div", {}, check)), out, msg);

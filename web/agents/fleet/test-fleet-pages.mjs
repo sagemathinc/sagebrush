@@ -19,12 +19,12 @@ const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c
 // ---- the pages' own text: nothing that signs; Reset, and posting an entry the app signed, the only writes
 {
   const strip = (s) => s.replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, "");
-  const files = ["page.ts", "client.ts", "view.ts", "submit.ts"].map((f) => [f, strip(readFileSync(join(here, f), "utf8"))]);
+  const files = ["page.ts", "client.ts", "view.ts"].map((f) => [f, strip(readFileSync(join(here, f), "utf8"))]);
   const signing = files.flatMap(([f, s]) => (s.match(/\b(?:seal|sealAdd|sealPackage|sealCap|sign|signBytes|keyFromSeed|recoveryKey|newRecoveryCode|setupSender|hpkeSeal|makeDeviceKey|asKey|advancePin|advancePinOnChain)\b|subtle\.sign/g) ?? []).map((m) => `${f}: ${m}`));
   ok(signing.length === 0, "S-1: the pages name no signing or key-making function, and never move the pin themselves (comments aside)", signing);
   const imports = files.flatMap(([f, s]) => [...s.matchAll(/from\s+"([^"]+)"/g)].map((m) => `${f}: ${m[1]}`));
-  const allowed = new Set(["page.ts: ../../workspace/fleet-verify", "page.ts: ../../workspace/fleet-device", "page.ts: ./client", "page.ts: ./view", "page.ts: ./submit", "submit.ts: ../../workspace/fleet/install", "submit.ts: ../../workspace/fleet-verify"]);
-  ok(imports.every((i) => allowed.has(i)), "S-2: the pages import only fleet-verify (verifying), fleet-device (the device key's reading and Reset), the core (submit's checks), and each other", imports);
+  const allowed = new Set(["page.ts: ../../workspace/fleet-verify", "page.ts: ../../workspace/fleet-device", "page.ts: ./client", "page.ts: ./view"]);
+  ok(imports.every((i) => allowed.has(i)), "S-2: the pages import only fleet-verify (verifying), fleet-device (the device key's reading and Reset), and each other; a pasted entry is checked by fleet-verify", imports);
   const fd = files[0][1].match(/import \{([^}]*)\} from "\.\.\/\.\.\/workspace\/fleet-device"/)?.[1].split(",").map((x) => x.trim()).sort().join();
   ok(fd === "deviceKey,resetDevice", "S-3: from fleet-device only deviceKey (read) and resetDevice (the one write)", fd);
   const writes = files.flatMap(([f, s]) => (s.match(/method:\s*"(?!GET")[A-Z]+"|localStorage\.setItem|indexedDB\.|\.put\(|\.delete\(/g) ?? []).map((m) => `${f}: ${m}`));
@@ -386,11 +386,13 @@ try {
     ok(/more than 5 minutes ago/.test(m) && !(await P.ev(`document.querySelector("#entry-send").disabled`)), "U-8: the service's stale_auth is said as such, and Submit can be tried again", m);
     await P.ev(`(window.__fleetPostAnswer = { status: 409, body: { error: "session_changed" } }, true)`);
     m = await send(P);
-    ok(/login changed/.test(m) && !(await P.ev(`document.querySelector("#entry-send").disabled`)), "U-8b: the service's session_changed (409) is said as a changed login, and Submit can be tried again", m);
-    await P.ev(`(window.__fleetPostAnswer = undefined, true)`);
+    ok(/refused the entry/.test(m) && /login changed/.test(m) && /didn't change/.test(m) && !/Nothing was sent/.test(m) && !(await P.ev(`document.querySelector("#entry-send").disabled`)), "U-8b: the service's session_changed (409) is said as the service refusing it (the fleet didn't change), and Submit can be tried again", m);
+    await P.ev(`(window.__fleetPostAnswer = undefined, window.__fleetReads = {}, true)`);
     m = await send(P);
     const sent = await posted(P);
-    ok(/Submitted: it is entry 0/.test(m) && sent.length === 3 && sent.every((x) => x === dec(l1)), "U-9: the lease key's exact bytes posted (the two refused tries and this one)", { m, sent: sent.length });
+    const reads = await P.ev(`window.__fleetReads`);
+    ok(!reads.hosts && !reads.grants && (reads.chain ?? 0) <= 2, "U-9b: a Submit reads the chain again, not the hosts or their grants (a few requests, not two per host)", reads);
+    ok(/Submitted: it is entry 1/.test(m) && sent.length === 3 && sent.every((x) => x === dec(l1)), "U-9: the lease key's exact bytes posted (the two refused tries and this one)", { m, sent: sent.length });
 
     // (a browser device's fleet: its lease key is refused, as the chain refuses it)
     const f2 = await genesis({ tier: "browser" });
@@ -446,6 +448,39 @@ try {
       c = await P.ev(`({ line: document.querySelector("#session-line")?.textContent ?? null, href: document.querySelector("#reauth")?.getAttribute("href") ?? null })`);
       ok(c.line === null && /^\/auth\/login\?reauth=1&return=/.test(c.href ?? ""), `U-13: ${what}: no session line, only "Confirm it's you"`, c);
     }
+    // (Check reads the login again: after a newer login, an entry signed for it previews)
+    fixtures = { aud: F.aud, now_ms: NOW, fleet: null, session: { account: "acct-1", reauth_ms: NOW - 60_000, now_ms: NOW, fresh_ms: 300_000 } };
+    P = await fresh();
+    await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#session")`);
+    await P.ev(`(window.__fleetSession = { account: "acct-1", reauth_ms: ${NOW - 30_000}, now_ms: ${NOW}, fresh_ms: 300000 }, true)`);
+    r = await paste(P, line((await genesis({ at: NOW - 30_000 })).g));
+    ok(r.entry && !/another login/.test(r.msg), "U-18: Check reads the login again: an entry signed for a newer login previews", r);
+    // (an edit while Check is pending: the old answer draws nothing)
+    P = await fresh();
+    await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__fleetRelease = null; window.__fleetHold = (what) => what === "check" ? new Promise((r) => { window.__fleetRelease = r; }) : Promise.resolve();` });
+    await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#entry-line")`);
+    const gl = line((await genesis({ at: NOW - 60_000 })).g);
+    await P.ev(`(() => { const b = document.querySelector("#entry-line"); b.value = ${JSON.stringify(gl)}; b.dispatchEvent(new Event("input")); document.querySelector("#entry-check").click(); return true; })()`);
+    await P.until(`typeof window.__fleetRelease === "function"`, 10000);
+    await P.ev(`(() => { const b = document.querySelector("#entry-line"); b.value = "something else"; b.dispatchEvent(new Event("input")); window.__fleetRelease(); return true; })()`);
+    await new Promise((res) => setTimeout(res, 500));
+    ok(await P.ev(`!document.querySelector("#entry") && !document.querySelector("#entry-send")`), "U-19: an edit while Check is pending: the earlier entry's preview and Submit are not drawn");
+    // (an entry's age is judged on the service's clock, from the session read, not the browser's)
+    fixtures = { aud: F.aud, now_ms: NOW + 6 * 60_000, fleet: null, session: { account: "acct-1", reauth_ms: NOW - 60_000, now_ms: NOW, fresh_ms: 300_000 } };
+    P = await fresh();
+    await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#session")`);
+    r = await paste(P, line((await genesis({ at: NOW - 60_000 })).g));
+    ok(r.entry && !/more than 5 minutes ago/.test(r.msg), "U-20: a page clock 6 minutes ahead: the entry's age is the service's, so a fresh entry previews", r);
+    // (a session answer that arrives late: its age counts from when it was asked for, so a line about to expire isn't shown)
+    fixtures = { aud: F.aud, now_ms: NOW, fleet: null, session: { account: "acct-1", reauth_ms: NOW - 268_000, now_ms: NOW, fresh_ms: 300_000 } };
+    P = await fresh();
+    await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__fleetRelease = null; window.__fleetHold = (what) => what === "session" ? new Promise((r) => { window.__fleetRelease = r; }) : Promise.resolve();` });
+    await open(P, site + "?fixtures=1#submit", `typeof window.__fleetRelease === "function"`);
+    await new Promise((res) => setTimeout(res, 3000));
+    await P.ev(`(window.__fleetRelease(), true)`);
+    await P.until(`!!document.querySelector("#session")`, 10000);
+    c = await P.ev(`({ line: document.querySelector("#session-line")?.textContent ?? null, reauth: !!document.querySelector("#reauth") })`);
+    ok(c.line === null && c.reauth, "U-21: a session answer held 3 s with 2 s left when asked: shown as stale at once (Confirm it's you), no login line", c);
   }
   {
     // (a fork: this device pinned another hash at the head's seq; the page offers only Reset, which clears the pin)
