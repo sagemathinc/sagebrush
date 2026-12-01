@@ -6683,10 +6683,12 @@ def PolynomialRing(R, n=1, order=None):
     Over the integers and the rationals it is the session's one ring
     (_ZQ_RINGS); over a finite field, the field's."""
     # (one variable only: PolynomialRing(Q, 3) is not a univariate ring)
-    if order is not None and (not isinstance(order, str) or isinstance(order, _Cat) or
-                              isinstance(R, (bool, int, str, _Fraction))):
-        # (an order that isn't a string, or a base that is a number or a string, not a ring: Magma's; another ring,
-        # Integers(8), a number field, is refused in words below)
+    ring = R is _ZZ or R is _QQ or isinstance(R, (_MFinField, _MResRing, _snf.NumberField_absolute, _sp.PolynomialRing_,
+                                                  _MFFPolyRing, _MFunRat))
+    if order is not None and (not isinstance(order, str) or isinstance(order, _Cat) or not ring or
+                              isinstance(n, bool) or not isinstance(n, int)):
+        # (an order that isn't a string, a base that isn't a ring, or a rank that isn't an integer: Magma's;
+        # another ring, Integers(8), a number field, is refused in words below)
         raise _bad_types("PolynomialRing", (R, n, order), _located("PolynomialRing"))
     if n != 1 or isinstance(n, bool) or order is not None:
         raise MagmaError("PolynomialRing in more than one variable (or with weights) is not supported yet", "'PolynomialRing'")

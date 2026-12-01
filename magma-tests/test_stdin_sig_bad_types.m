@@ -8,3 +8,7 @@ PolynomialRing(42, 1, "grevlex");
 PolynomialRing(Rationals(), 1, GrpPerm);
 RSpace(GF(4), GF(2));
 RSpace(ModularSymbols(11));
+PolynomialRing([1,2], 2, "grevlex");
+PolynomialRing(CyclicGroup(3), 2, "grevlex");
+PolynomialRing(GF(5)!2, 2, "grevlex");
+K := QuadraticField(5); PolynomialRing(K, 5/2, "grevlex");

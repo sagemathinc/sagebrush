@@ -52,3 +52,27 @@ Argument types given: FldFin, FldFin
 Runtime error in 'RSpace': Bad argument types
 Argument types given: ModSym
 
+
+>> PolynomialRing([1,2], 2, "grevlex");
+                 ^
+Runtime error in 'PolynomialRing': Bad argument types
+Argument types given: SeqEnum[RngIntElt], RngIntElt, MonStgElt
+
+
+>> PolynomialRing(CyclicGroup(3), 2, "grevlex");
+                 ^
+Runtime error in 'PolynomialRing': Bad argument types
+Argument types given: GrpPerm, RngIntElt, MonStgElt
+
+
+>> PolynomialRing(GF(5)!2, 2, "grevlex");
+                 ^
+Runtime error in 'PolynomialRing': Bad argument types
+Argument types given: FldFinElt, RngIntElt, MonStgElt
+
+
+>> K := QuadraticField(5); PolynomialRing(K, 5/2, "grevlex");
+                                         ^
+Runtime error in 'PolynomialRing': Bad argument types
+Argument types given: FldQuad[FldRat], FldRatElt, MonStgElt
+
