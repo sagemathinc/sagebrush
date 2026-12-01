@@ -2836,3 +2836,16 @@ test("a call is located by the binding in scope at it: an optional parameter is,
   // a variable assigned a named function's name later is a variable again
   assert.match(magmaToPython("function g(n) return n; end function;\ng := ChangeRing;\ng(1, 2);\n"), /_m\._call(_bare)?\(\(3, 2\), g, 1, 2\)/);
 });
+
+test("MaximalOrder of a polynomial and ClassNumber of an integer, which Magma has, are refused in words; other number-field intrinsics of them are Magma's Bad argument types", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"],
+    { input: "P<x> := PolynomialRing(Integers());\nMaximalOrder(x^2 + 5);\nClassNumber(5);\nSignature(x^2 + 5);\nprint \"AFTER\";\n", encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.stderr);
+  const out = r.stdout;
+  assert.match(out, /Runtime error in 'MaximalOrder': MaximalOrder of a polynomial is not supported\s+yet/);
+  assert.match(out, /Runtime error in 'ClassNumber': ClassNumber of an integer is not supported\s+yet/);
+  assert.match(out, /Runtime error in 'Signature': Bad argument types\nArgument types given: RngUPolElt\[RngInt\]/);
+  assert.match(out, /AFTER\n$/);
+});
