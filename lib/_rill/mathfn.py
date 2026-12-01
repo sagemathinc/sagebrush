@@ -22,7 +22,7 @@ What R does, observed with the corpus oracle (R 4.5.3 on x86-64 glibc 2.43) as a
   goes to even: round(0.125, 2) is 0.12, round(2.675, 2) is 2.67).  Where between 13 and 16 significant digits are
   asked for, R's choice depends on details this fit doesn't reproduce, so Rill refuses there unless x has at most
   12 significant digits (then x is the answer).  From 17 significant digits on, x is the answer.  A digits below
-  -308 gives a zero of x's sign; above 308 is refused (R's answer for subnormal x there isn't fitted).
+  -308 gives 0 (not -0); above 308 is refused (R's answer for subnormal x there isn't fitted).
 - signif(x, digits): digits is limited to 1..22.  With e = digits - ceiling(log10(|x|)), the result is
   nearbyint(x * 10^e) / 10^e (or nearbyint(x / 10^-e) * 10^-e), in doubles, a tie to even; this matched every
   oracle result for 13 digits or fewer when 1e-10 <= |x| < 1e20.  Outside those, Rill refuses unless x already
@@ -40,6 +40,8 @@ from .values import NULL, Lang, RList, RVector, sym
 NONNUM = "non-numeric argument to mathematical function"
 NAN = float("nan")
 INF = float("inf")
+# (a digits beyond the integer range: its own marker, an int, since round and signif treat it differently from Inf)
+BIG = 2 ** 31
 
 
 def _arg(args, formal):
@@ -110,6 +112,17 @@ def _factor_round(x, call, name, digits):
             raise NotSupported("%s() of a factor with these digits" % name)
         args.append((None, d))
     raise RError("‘%s’ not meaningful for factors" % name, Lang(sym("Math.factor"), args))
+
+
+def _result_attrs(n, x, y):
+    """The result's attributes, as R 4.5.3 gives them: all of x's when x is as long as the result, else all of the
+    longer second argument's (log(8, c(a = 2, b = 4)) is named a, b; log(8, matrix(...)) a matrix)."""
+    for v in (x, y):
+        if v is not None and len(v.data) == n and v.attrs:
+            return dict(v.attrs)
+        if v is not None and len(v.data) == n:
+            return None
+    return None
 
 
 def _signed(r, x):
@@ -243,8 +256,7 @@ def log(sess, call, args):
         if nan:
             # (R reports the caller's call for log(x, base): none at top level)
             sess.warn("NaNs produced")
-        attrs = dict(x.attrs) if x.attrs and n == len(x.data) else None
-        return RVector("double", out, attrs)
+        return RVector("double", out, _result_attrs(n, x, base))
 
 
 def _div(a, b):
@@ -277,11 +289,17 @@ def _digit_list(d, default):
             out.append(None)
         elif e != e:
             out.append(NAN)
+        elif math.isinf(e):
+            # (R 4.5.3: round(1.23, Inf) is 1.23, round(1.23, -Inf) is 0; signif limits them to 22 and 1)
+            out.append(e)
         else:
             k = math.floor(e + 0.5)
             if abs(k) > 2147483647:
-                raise NotSupported("round() or signif() with digits beyond the integer range")
-            out.append(int(k))
+                # (beyond the integer range: R 4.5.3's round(1.23, 2147483648) is 1.23 and round(1.23, -2147483648)
+                # is 0, as for infinite digits; signif's is one digit, signif(1.23, 2147483648) is 1)
+                out.append(BIG if k > 0 else -BIG)
+            else:
+                out.append(int(k))
     return out
 
 
@@ -300,6 +318,9 @@ def _short(x, sig):
 def _round1(x, d):
     if x != x or math.isinf(x) or x == 0:
         return x
+    if math.isinf(d) or abs(d) == BIG:
+        # (R 4.5.3: round(1.23, Inf) is 1.23; round(-1.23, -Inf) is 0, not -0; likewise beyond the integer range)
+        return x if d > 0 else 0.0
     if d == 0:
         return _signed(float(round(x)), x)
     sig = d + math.floor(math.log10(abs(x))) + 1
@@ -310,8 +331,8 @@ def _round1(x, d):
             return x
         raise NotSupported("round() to 13 to 16 significant digits of a number with more digits")
     if d < -308:
-        # (10^digits underflows: x rounds to a zero of its sign, R 4.5.3's round(12345, -400))
-        return math.copysign(0.0, x)
+        # (10^digits underflows: R 4.5.3's round(-12345, -309) is 0, not -0; from -308 up a zero keeps x's sign)
+        return 0.0
     if d > 308:
         # (R's answer for subnormal x here isn't fitted: round(1e-320, 330) is x but round(1e-310, 309) is 0)
         raise NotSupported("round() to more than 308 decimals")
@@ -319,9 +340,13 @@ def _round1(x, d):
     y = x * p
     if math.isinf(y):
         return x
-    lo, hi = math.floor(y), math.ceil(y)
-    if lo == hi:
-        return x
+    if y == 0:
+        # (x * 10^digits underflowed: x lies strictly between 0 and one unit, R 4.5.3's round(1e-320, -10) is 0)
+        lo, hi = (0, 1) if x > 0 else (-1, 0)
+    else:
+        lo, hi = math.floor(y), math.ceil(y)
+        if lo == hi:
+            return x
     clo, chi = lo / p, hi / p
     dl, dh = abs(x - clo), abs(chi - x)
     r = clo if dl < dh else chi if dh < dl else (clo if lo % 2 == 0 else chi)
@@ -339,7 +364,7 @@ def _nbi(v):
 def _signif1(x, d):
     if x != x or math.isinf(x) or x == 0:
         return x
-    d = min(max(d, 1), 22)
+    d = 22 if d == INF else 1 if d == -INF or abs(d) == BIG else min(max(d, 1), 22)
     if d >= 14 or not 1e-10 <= abs(x) < 1e20:
         if d >= 14 and _short(x, 13):
             return x
@@ -372,12 +397,11 @@ def _round_like(name, default, one):
                 e, k = xs[i % len(xs)], ds[i % len(ds)]
                 if e is None or k is None:
                     out.append(None)
-                elif isinstance(k, float):
+                elif k != k:
                     out.append(NAN)
                 else:
                     out.append(one(e, k))
-            attrs = dict(x.attrs) if x.attrs and n == len(x.data) else None
-            return RVector("double", out, attrs)
+            return RVector("double", out, _result_attrs(n, x, d))
     return run
 
 
