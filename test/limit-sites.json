@@ -5989,6 +5989,11 @@
   "owner": "python (@sagebrush-python)",
   "reason": "Sagebrush has one locale, the C locale: _locale.setlocale refuses any other name with CPython's own locale.Error('unsupported locale setting'), as CPython does for a locale the host lacks; a missing feature, not a size cap"
  },
+ "lib/_magma.py ::  :: \" MaximalOrder Signature IntegralBasis ClassNumber ClassGroup UnitGroup Regulator UnitRank Decomposition\").split()) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "MaximalOrder is an intrinsic's name, not a cap: call-position lists, its argument dispatch and docstring"
+ },
  "lib/_magma.py ::  :: _CYCLO_CLASS_MAX = 12 #0": {
   "class": "3",
   "owner": "Magma compatibility",
@@ -6108,6 +6113,11 @@
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "the word Maximal (a maximal order's description and its printing), not a limit: nothing is refused"
+ },
+ "lib/_magma.py :: MaximalOrder :: return _field(K, \"MaximalOrder\")._maximal_order() #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "MaximalOrder is an intrinsic's name, not a cap: call-position lists, its argument dispatch and docstring"
  },
  "lib/_magma.py :: PartialFractionDecomposition :: budget = _FunBudget() #0": {
   "class": "2+3",
@@ -6278,6 +6288,21 @@
  "lib/_magma.py :: _ff_refuse :: return lambda: MagmaError(\"%s of elements of %s and %s is not supported yet (subfields are computed here only in fields of at most %s elements%s)\" % (what, _ff_desc(A), _ff_desc(B), _ffsub.embed_max_text(), _ffsub.work_clause()), where, where != \"'!'\", pos) #0": {
   "class": "3",
   "owner": "finite fields + configuration"
+ },
+ "lib/_magma.py :: _field :: \"\"\"The number field of x (a number field or its maximal order) for the #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "MaximalOrder is an intrinsic's name, not a cap: call-position lists, its argument dispatch and docstring"
+ },
+ "lib/_magma.py :: _field :: if (name == \"MaximalOrder\" and poly) or (name == \"ClassNumber\" and _int(x)): #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "MaximalOrder is an intrinsic's name, not a cap: call-position lists, its argument dispatch and docstring"
+ },
+ "lib/_magma.py :: _field :: where Magma has a signature for it (MaximalOrder(f), the equation #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "MaximalOrder is an intrinsic's name, not a cap: call-position lists, its argument dispatch and docstring"
  },
  "lib/_magma.py :: _fun_admit_fraction :: budget.charge(work=8 * (D + 1) ** 3 * _fun_scalar_cost(F, B), what=what + \" normalization\") #0": {
   "class": "2+3",
@@ -12766,6 +12791,11 @@
   "class": "none",
   "owner": "Magma translator",
   "reason": "matches 'unsupported' as a method name: chooses whether to say a construct is not supported yet, refusing nothing new"
+ },
+ "src/magma.ts :: pyName :: \" MaximalOrder Signature IntegralBasis ClassNumber ClassGroup UnitGroup Regulator UnitRank Decomposition\").split(\" \")); #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "MaximalOrder is an intrinsic's name, not a cap: call-position lists, its argument dispatch and docstring"
  },
  "src/magma.ts :: refuse :: if (steps.length > MAX_OPS) this.refuse(TOO_LONG); #0": {
   "class": "1",
