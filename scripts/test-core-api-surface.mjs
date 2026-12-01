@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { baseErrors, merge, widenParams } from "./core-api-surface.mjs";
+import { baseErrors, merge, readChanges, staleChanges, widenParams } from "./core-api-surface.mjs";
 
 let failures = 0;
 let passed = 0;
@@ -136,6 +136,39 @@ lifecycle("keyword-only default", ["a", "*r", "k:"], ["a", "*r", "k:="], ["a", "
   const rp = sig(["obj", "**options"], 1).map((p, i) => ({ ...p, since: i + 1 }));
   const w = widenParams("m.show", rp, strip(sig(["obj", "*more", "**options"])), 5);
   check("since: kept for recorded parameters, newLevel for new ones", w.params.map((p) => `${p.name}@${p.since}`).join(",") === "obj@1,more@5,options@2", w.params.map((p) => `${p.name}@${p.since}`).join(","));
+}
+
+// a reviewed kind change (core-api-changes.json, old and new a kind in parentheses): a factory function that became
+// its class.  Without the entry it fails; with it, --check asks for --update, which records the class at the name's
+// own level, its members at the new one, and is then clean; the entry is stale once nothing needs it
+{
+  const recorded = surface(sig(["iterable", "r="]), 3);
+  const asClass = (members = {}) => ({ prefixes: [], modules: { m: { names: { f: { kind: "class", members } } } } });
+  const change = { name: "m.f", old: "(function)", new: "(class)", reason: "r", pr: 1 };
+  const bare = merge(recorded, asClass(), 4);
+  check("kind change: unreviewed fails", bare.problems.some((p) => p === "m.f: its kind changed from function to class"), bare.problems.join("; "));
+  const other = merge(recorded, asClass(), 4, [{ ...change, old: "(class)", new: "(function)" }]);
+  check("kind change: a reversed entry doesn't apply", other.problems.length === 1, other.problems.join("; "));
+  const c = merge(recorded, asClass({ g: { kind: "function", params: strip(sig(["self"])) } }), 4, [change]);
+  check("kind change: reviewed, --check asks for --update", c.problems.length === 0 && c.added > 0, `added ${c.added}; ${c.problems.join("; ")}`);
+  const f = c.api.modules.m.names.f;
+  check("kind change: the class keeps the name's level, its member at the new one", f.kind === "class" && f.since === 1 && f.params === undefined && f.members.g.since === 4, JSON.stringify(f));
+  check("kind change: the entry is needed before --update", staleChanges(recorded, [change]).length === 1 && staleChanges(c.api, [change]).length === 0, staleChanges(c.api, [change]).join("; "));
+  const again = merge(c.api, asClass({ g: { kind: "function", params: strip(sig(["self"])) } }), 5, [change]);
+  check("kind change: then --check is clean", again.problems.length === 0 && again.added === 0, `added ${again.added}; ${again.problems.join("; ")}`);
+  const back = merge(c.api, generated(["iterable", "r="]), 5, [change]);
+  check("kind change: back to a function, unreviewed, fails", back.problems.some((p) => p.startsWith("m.f: its kind changed from class to function")) && back.problems.some((p) => p === "m.f.g: removed"), back.problems.join("; "));
+  // (the other way, a class that became a factory function: its parameters are new, at the new level)
+  const cls = { format: "sagebrush-core-api", api: 1, level: 3, prefixes: [], modules: { m: { since: 1, names: { f: { kind: "class", since: 2, members: {} } } } } };
+  const toFn = merge(cls, generated(["x", "y="]), 4, [{ ...change, old: "(class)", new: "(function)" }]);
+  const fp = toFn.api.modules.m.names.f;
+  check("kind change: class to function, its parameters at the new level", toFn.problems.length === 0 && fp.kind === "function" && fp.since === 2 && fp.params.every((p) => p.since === 4), JSON.stringify(fp));
+  const doc = (c) => JSON.stringify({ format: "sagebrush-core-api-changes", changes: [c] });
+  check("kind change: the entry's shape is accepted", readChanges(doc(change)).length === 1);
+  // (a signature change of a one-parameter function, "(x)" to "(x, y=)", is not a kind change)
+  const sigChange = { name: "m.f", old: "(iterable)", new: "(class)", reason: "r", pr: 1 };
+  const notKind = merge(recorded, asClass(), 4, [sigChange]);
+  check("kind change: a parameter name in parentheses is not a kind", notKind.problems.length === 1, notKind.problems.join("; "));
 }
 
 // the base branch's surface (baseErrors): nothing recorded at a level the base has reported unless the base has it

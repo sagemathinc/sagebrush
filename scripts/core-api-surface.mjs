@@ -28,7 +28,10 @@
 // --update records exactly a listed change (the recorded signature is old,
 // the generated one new) and nothing broader; --check fails on an entry the
 // surface no longer needs (its function's recorded signature isn't new), so
-// entries don't pile up.
+// entries don't pile up.  A reviewed kind change, old and new each a kind in
+// parentheses ("(function)" to "(class)": a factory that became its class, with
+// the same calls), records the new kind: the name keeps its level, and its new
+// members and parameters are recorded at level + 1.
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -298,6 +301,11 @@ export function readChanges(text) {
   return list;
 }
 
+// A reviewed kind change: {name, old: "(function)", new: "(class)", reason, pr}, both an entry kind (a signature
+// "(x)" is a parameter's name, never one of these)
+const KINDS = /^\((function|class|constant|module)\)$/;
+const isKindChange = (c) => KINDS.test(c.old) && KINDS.test(c.new);
+
 // The recorded entry of a dotted name (module.name, or module.Class.member), or undefined
 function recordedEntry(api, name) {
   const m = Object.keys(api?.modules ?? {}).filter((k) => name.startsWith(k + ".")).sort((a, b) => b.length - a.length)[0];
@@ -364,7 +372,7 @@ export function staleChanges(recorded, changes) {
   const out = [];
   for (const c of changes) {
     const e = recordedEntry(recorded, c.name);
-    const now = e ? signature(e.params) : "(absent)";
+    const now = !e ? "(absent)" : isKindChange(c) ? `(${e.kind})` : signature(e.params);
     if (now !== c.new) out.push(`core-api-changes.json: ${c.name} is not needed by the surface (recorded ${now}, the entry's new ${c.new}): remove the entry`);
   }
   return out;
@@ -403,16 +411,23 @@ export function merge(recorded, gen, newLevel, changes = []) {
     } else problems.push(`${where}: removed`);
   };
   const mergeEntry = (where, r, g) => {
-    const since = sinceOf(r, newLevel);
+    const prev = r;
+    if (r && r.kind !== g.kind) {
+      // (a reviewed kind change: the name keeps its level; its new members and parameters are recorded at the new one)
+      if (changes.some((c) => isKindChange(c) && c.name === where && c.old === `(${r.kind})` && c.new === `(${g.kind})`)) r = undefined;
+      else problems.push(`${where}: its kind changed from ${r.kind} to ${g.kind}`);
+    }
+    const since = sinceOf(prev, newLevel);
     if (!r) added++;
-    if (r && r.kind !== g.kind) problems.push(`${where}: its kind changed from ${r.kind} to ${g.kind}`);
     const e = { kind: g.kind, since };
-    if (g.params !== undefined) e.params = mergeParams(where, r?.params, g.params, since);
+    // (a kind change's parameters are new, at the new level, though the name keeps its own)
+    if (g.params !== undefined) e.params = mergeParams(where, r?.params, g.params, r || !prev ? since : newLevel);
     if (g.members !== undefined) {
       e.members = {};
       for (const [n, gm] of Object.entries(g.members)) e.members[n] = mergeEntry(`${where}.${n}`, r?.members?.[n], gm);
-      for (const n of Object.keys(r?.members ?? {})) if (!Object.hasOwn(g.members, n)) removed(`${where}.${n}`, r.members[n]);
     }
+    // (a member the recorded entry had, under its old kind too, and the generated one lacks: a removal)
+    for (const n of Object.keys(prev?.members ?? {})) if (!Object.hasOwn(g.members ?? {}, n)) removed(`${where}.${n}`, prev.members[n]);
     return e;
   };
   for (const [m, gm] of Object.entries(gen.modules)) {
