@@ -13,6 +13,8 @@
   "rill-tests/core/test_4.R",
   "rill-tests/core/test_5.R",
   "rill-tests/core/test_6.R",
+  "rill-tests/ctrl/test_1.R",
+  "rill-tests/ctrl/test_2.R",
   "rill-tests/df/test_1.R",
   "rill-tests/df/test_2.R",
   "rill-tests/df/test_3.R",
