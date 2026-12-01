@@ -85,7 +85,6 @@ function floatFor(op: string, dt: DType): DType {
 // float16; int16 with uint16 to int32, but its loop is float32). A Python
 // int with a bool array is int64 (its kind is higher), so float64
 function floatLoop(op: string, a: { arr: NDArray; weak: Weak | null }, b: { arr: NDArray; weak: Weak | null }, ct: DType): DType {
-  if (op === "true_divide") return D.float64;
   let bits = 0;
   for (const x of [a, b]) {
     if (x.weak) {
@@ -2214,6 +2213,8 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
       return bigMinMax(op, ct, o.arr, w.big);
     }
   }
+  // True division of integers casts both inputs straight to float64.
+  if (op === "true_divide" && (ct.kind === "b" || ct.isInt)) ct = D.float64;
   for (const w of [A.weak, B.weak]) if (w && w.kind === "i" && w.big !== undefined && !Number.isFinite(w.v) && ct.kind === "f") raise(T.OverflowError, "int too large to convert to float");
   for (const w of [A.weak, B.weak]) if (w && w.kind === "i" && ct.isInt) checkWeak(ct, w);
   if (spec.out === "float" && (ct.kind === "b" || ct.isInt)) ct = floatLoop(op, A, B, ct);
