@@ -222,7 +222,11 @@ jobs:
           NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR"
         run: |
           mapfile -d '' files < <(find dist/test target -maxdepth 1 -type f -name '*.test.js' ! -name 'magma.test.js' ! -name 'matlab.test.js' ! -name 'sprig*.test.js' -print0 | sort -z)
-          node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" --test-shard=${{ matrix.shard }}/2 "${files[@]}"
+          # (split by each file's CI seconds, scripts/test-file-weights.json, not --test-shard's by position, which
+          # gave one shard twice the other's time)
+          mapfile -d '' shard < <(node scripts/test-file-shard.mjs scripts/test-file-weights.json ${{ matrix.shard }}/2 "${files[@]}")
+          [ "${#shard[@]}" -gt 0 ]
+          node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" "${shard[@]}"
       # (read-only memory telemetry: the cgroup this step runs in, which is the whole job so far, its
       # install, build and every test of the shard, not the parity test alone; printed even when a step before failed;
       # a file that is missing or unreadable is printed as unavailable, never as 0)
