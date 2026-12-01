@@ -5289,7 +5289,12 @@ def _print_line(vals):
     out = ""
     for k, v in enumerate(vals):
         if k:
-            out += " " if _atomic(vals[k - 1]) else "\n"
+            # (after a value on the line, a space where the line has room; one that reached column 80 is followed by
+            # a new line, as Magma's: a long point, then the next value on the line below)
+            if _atomic(vals[k - 1]):
+                out += " " if len(out) - (out.rfind("\n") + 1) < WIDTH else "\n"
+            else:
+                out += "\n"
             if getattr(v, "_magma_block", False) and _atomic(vals[k - 1]):
                 out += "\n"  # a group starts on its own line
         col = len(out) - (out.rfind("\n") + 1)

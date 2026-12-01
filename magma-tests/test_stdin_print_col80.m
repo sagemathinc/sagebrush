@@ -1,0 +1,6 @@
+// print of a long point and the next value: no space past column 80, as Magma prints them
+y := 10^69; E := EllipticCurve([0,y^2-1]); P := E![1,y]; O := E!0; print P, O;
+print P, 5;
+x := 10^79; print x, 5;
+y := 10^78; print y, 5;
+print "a", 10^79, 7;
