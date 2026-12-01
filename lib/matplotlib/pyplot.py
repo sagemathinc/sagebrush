@@ -1039,6 +1039,10 @@ class Axes:
         lo = hi = None
         live = None  # (a norm object imshow draws through, for get_clim)
         if A.ndim == 3:
+            # (a norm object with vmin or vmax as well: matplotlib's error, RGB(A) data too)
+            if norm is not None and not isinstance(norm, str) and (vmin is not None or vmax is not None):
+                raise ValueError("Passing a Normalize instance simultaneously with vmin/vmax is not supported.  "
+                                 "Please pass vmin/vmax as arguments to the norm object when creating it")
             F = A.astype(float)
             if A.dtype.kind in "iu":
                 F = F / 255.0
