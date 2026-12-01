@@ -6218,6 +6218,19 @@
   "owner": "Magma compatibility",
   "row": "inv-25"
  },
+ "lib/_magma.py :: _MFunRat._coerce_value :: raise MagmaError(\"coercion polynomial of x-degree %d exceeds the rational-function R0a limit of %d\" % (D, _FUN_FP_INPUT_DEG), #0": {
+  "class": "2+3",
+  "disposition": {
+   "2": {
+    "route": "magma-rational-function-memory"
+   },
+   "3": {
+    "followup": "FU-B13-1"
+   }
+  },
+  "owner": "Magma compatibility/rational functions",
+  "row": "inv-24"
+ },
  "lib/_magma.py :: _MOrder._parts :: head = \"Maximal Equation Order\" if self._is_equation_order() else \"Maximal Order of Equation Order\" #0": {
   "class": "none",
   "owner": "Magma compatibility",
@@ -6339,8 +6352,16 @@
   "owner": "Magma compatibility/rational functions",
   "row": "inv-24"
  },
- "lib/_magma.py :: _fun_admit_poly :: cap = (_FUN_Q_RESULT_DEG if result else _FUN_Q_INPUT_DEG) if F._char == 0 else ( #0": {
+ "lib/_magma.py :: _fun_admit_poly :: cap = _FUN_FP_RESULT_DEG if result else _FUN_FP_INPUT_DEG #0": {
   "class": "2+3",
+  "disposition": {
+   "2": {
+    "route": "magma-rational-function-memory"
+   },
+   "3": {
+    "followup": "FU-B13-1"
+   }
+  },
   "owner": "Magma compatibility/rational functions",
   "row": "inv-24"
  },
@@ -6349,8 +6370,16 @@
   "owner": "Magma compatibility/rational functions",
   "row": "inv-24"
  },
- "lib/_magma.py :: _fun_admit_poly :: if d > cap: #0": {
+ "lib/_magma.py :: _fun_admit_poly :: if F._char and d > cap: #0": {
   "class": "2+3",
+  "disposition": {
+   "2": {
+    "route": "magma-rational-function-memory"
+   },
+   "3": {
+    "followup": "FU-B13-1"
+   }
+  },
   "owner": "Magma compatibility/rational functions",
   "row": "inv-24"
  },
@@ -6379,8 +6408,99 @@
   "owner": "Magma compatibility/rational functions",
   "row": "inv-24"
  },
+ "lib/_magma.py :: _fun_equal :: budget.charge(work=2 * (Da + Db + 2), what=\"rational-function comparison\") #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "followup": "FU-B13-1"
+   }
+  },
+  "owner": "Magma compatibility/rational functions",
+  "row": "inv-24"
+ },
  "lib/_magma.py :: _fun_pf_data :: raise MagmaError(\"partial-fraction output exceeds the R0a factor or term limit\", #0": {
   "class": "2+3",
+  "owner": "Magma compatibility/rational functions",
+  "row": "inv-24"
+ },
+ "lib/_magma.py :: _fun_poly_quotient :: _fun_preflight_result(F, 0, 1, budget, \"polynomial quotient\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "magma-rational-function-memory"
+   }
+  },
+  "owner": "Magma compatibility/rational functions",
+  "row": "inv-24"
+ },
+ "lib/_magma.py :: _fun_poly_quotient :: _fun_preflight_result(F, D, Bout, budget, \"polynomial quotient\", work=work) #0": {
+  "class": "2+3",
+  "disposition": {
+   "2": {
+    "route": "magma-rational-function-memory"
+   },
+   "3": {
+    "followup": "FU-B13-1"
+   }
+  },
+  "owner": "Magma compatibility/rational functions",
+  "row": "inv-24"
+ },
+ "lib/_magma.py :: _fun_poly_quotient :: _fun_preflight_result(F, D, Bout, budget, \"polynomial quotient\", work=work, copies=2) #0": {
+  "class": "2+3",
+  "disposition": {
+   "2": {
+    "route": "magma-rational-function-memory"
+   },
+   "3": {
+    "followup": "FU-B13-1"
+   }
+  },
+  "owner": "Magma compatibility/rational functions",
+  "row": "inv-24"
+ },
+ "lib/_magma.py :: _fun_poly_quotient :: budget = _FunBudget() #0": {
+  "class": "none",
+  "owner": "Magma compatibility/rational functions",
+  "row": "inv-24"
+ },
+ "lib/_magma.py :: _fun_poly_quotient :: budget.charge(work=(na + nb) * _fun_scalar_cost(F, B), what=\"polynomial quotient operands\") #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "followup": "FU-B13-1"
+   }
+  },
+  "owner": "Magma compatibility/rational functions",
+  "row": "inv-24"
+ },
+ "lib/_magma.py :: _fun_poly_quotient :: da, na, ba = _fun_admit_poly(F, a, False, budget, \"quotient numerator\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "magma-rational-function-memory"
+   }
+  },
+  "owner": "Magma compatibility/rational functions",
+  "row": "inv-24"
+ },
+ "lib/_magma.py :: _fun_poly_quotient :: db, nb, bb = _fun_admit_poly(F, b, False, budget, \"quotient denominator\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "magma-rational-function-memory"
+   }
+  },
+  "owner": "Magma compatibility/rational functions",
+  "row": "inv-24"
+ },
+ "lib/_magma.py :: _fun_poly_quotient :: return F._wrap(v, budget, \"quotient result\", normalize=False, prepaid=True) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "magma-rational-function-memory"
+   }
+  },
   "owner": "Magma compatibility/rational functions",
   "row": "inv-24"
  },
@@ -6394,23 +6514,21 @@
   "owner": "Magma compatibility/rational functions",
   "row": "inv-24"
  },
- "lib/_magma.py :: _fun_preflight_result :: cap = _FUN_Q_RESULT_DEG if F._char == 0 else _FUN_FP_RESULT_DEG #0": {
-  "class": "2+3",
-  "owner": "Magma compatibility/rational functions",
-  "row": "inv-24"
- },
  "lib/_magma.py :: _fun_preflight_result :: def _fun_preflight_result(F, degree, bits, budget, what, work=0, copies=1, extra_live=0): #0": {
   "class": "2+3",
   "owner": "Magma compatibility/rational functions",
   "row": "inv-24"
  },
- "lib/_magma.py :: _fun_preflight_result :: if degree > cap: #0": {
+ "lib/_magma.py :: _fun_preflight_result :: raise MagmaError(\"%s x-degree envelope %d exceeds the R0a limit of %d\" % (what, degree, _FUN_FP_RESULT_DEG), #0": {
   "class": "2+3",
-  "owner": "Magma compatibility/rational functions",
-  "row": "inv-24"
- },
- "lib/_magma.py :: _fun_preflight_result :: raise MagmaError(\"%s x-degree envelope %d exceeds the R0a limit of %d\" % (what, degree, cap), #0": {
-  "class": "2+3",
+  "disposition": {
+   "2": {
+    "route": "magma-rational-function-memory"
+   },
+   "3": {
+    "followup": "FU-B13-1"
+   }
+  },
   "owner": "Magma compatibility/rational functions",
   "row": "inv-24"
  },
