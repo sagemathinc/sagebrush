@@ -17,9 +17,13 @@ export function isModeName(s: unknown): s is ModeName {
   return typeof s === "string" && (MODE_NAMES as readonly string[]).indexOf(s) >= 0;
 }
 
-/** The modes a notebook, a board and a board's code item can have, in their menus' order. */
+/** The modes a notebook can have, in its menu's order. */
 export const DOCUMENT_MODES = ["python", "sage", "magma", "matlab", "r"] as const;
 export type DocumentMode = (typeof DOCUMENT_MODES)[number];
+
+/** The modes a board and a board's code item can have, in their menus' order: not R yet (a board's answer checks and
+ * reactive runs have no R form), and the workspace's create verb, whose mode is a board's too. */
+export const BOARD_MODES = ["python", "sage", "magma", "matlab"] as const;
 
 /** The modes other than plain Python, which a document names and a worker is told by a flag of the same name. */
 export const FLAG_MODES = ["sage", "magma", "matlab", "r"] as const;
