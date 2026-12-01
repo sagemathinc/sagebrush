@@ -63,7 +63,7 @@ import { seal, sealKeys, unseal } from "../../share/identity/seal.ts";
 import { periods } from "./periods.ts";
 // (the signer origin's own pieces, signer-session-gate-d1.md: its cookies, the kind sets every session lookup requires,
 // its sign-in's context and its /auth routes. This file calls them at a few points and holds none of their rules)
-import { kindsSql, PUBLIC_KINDS, SIGNER_ABS_S, SIGNER_IDLE_S, SIGNER_KIND, SIGNER_KINDS, signerAuth, signerCookie, signerRowsOnly, signerToken, signInOf, stateFits, type KindSet, type SignerContext } from "./signer.ts";
+import { kindsSql, PUBLIC_KINDS, readSessionFor, SIGNER_ABS_S, SIGNER_IDLE_S, SIGNER_KIND, signerAuth, signerCookie, signerRowsOnly, signerToken, signInOf, stateFits, type KindSet, type SignerContext } from "./signer.ts";
 
 export interface D1Result<T> { results: T[]; meta?: { changes?: number } }
 export interface D1Stmt {
@@ -476,7 +476,7 @@ export async function readSession(env: ShareEnv, hash: string, kinds: KindSet): 
  * first (see WORKOS_VALID_S): "ok" once WorkOS accepts, or while WorkOS can't be asked and it is within its grace;
  * "none" when WorkOS refuses (the session is then ended) or there is no session; "unavailable" past the grace.
  * With `signer` (SignerGate's context only), the signer session instead: the signer's own cookie, a 'signer' row
- * (SIGNER_KINDS), which is never refreshed (its sign-in was a fresh one, at most SIGNER_ABS_S ago) and whose idle limit
+ * (signer.ts readSessionFor), which is never refreshed (its sign-in was a fresh one, at most SIGNER_ABS_S ago) and whose idle limit
  * moves as any.  Each path reads its own cookie and no other, so neither one's cookie is a session on the other.
  */
 export async function sessionResult(req: Request, env: ShareEnv, ctx?: Ctx, signer?: SignerContext): Promise<SessionResult> {
@@ -486,7 +486,8 @@ export async function sessionResult(req: Request, env: ShareEnv, ctx?: Ctx, sign
   if (!tok || !SESSION_TOKEN.test(tok) || !env.SHARE_DB) return { kind: "none" };
   const session = await sha256Hex(tok);
   // (a WorkOS row past its hour is still read: whether it may be used is decided below, by refreshing)
-  const read = () => readSession(env, session, signer ? SIGNER_KINDS : PUBLIC_KINDS);
+  // (which kinds count is signer.ts's to say: the signer's 'signer' rows under its context, else the public path's)
+  const read = () => readSessionFor(env, session, signer);
   let row = await read();
   // (every decision is made on a row read now and on the clock now: after any await (a refresh, its D1 writes) the
   // row is read again and decided afresh, so a grace or an absolute end that passed meanwhile is never let through)
@@ -697,9 +698,9 @@ async function startSession(env: ShareEnv, who: { account_id: string; email?: st
  * carries its refresh token (sealed here, bound to the new session), when its attempt started (D1 ms, for the
  * sign-out-everywhere barrier) and the slot its callback reserved (pending_exchanges), which becomes the session.
  * `reauthUntil` (D1 ms): for a re-authentication (see reauthUntil), the last moment its session may record one.
- * `signer`: a sign-in at the signer origin (SignerGate's context), whose session is a 'signer' one.
+ * `signerSession`: a sign-in at the signer origin (SignerGate's context), whose session is a 'signer' one.
  */
-type SessionIdentity = { kind: "workos"; identity_id: string; sid: string; refreshToken: string; started: number; pending: string; email: string | null; ticket: number; reauthUntil: number | null; signer?: true } | { kind: "dev" };
+type SessionIdentity = { kind: "workos"; identity_id: string; sid: string; refreshToken: string; started: number; pending: string; email: string | null; ticket: number; reauthUntil: number | null; signerSession?: true } | { kind: "dev" };
 
 /** The address to store for the identity of a verified token's subject: WorkOS's verified one for that same user, or null. */
 const verifiedEmail = (u: WorkosUser | null, subject: string) => (u && u.id === subject ? u.email : null);
@@ -739,7 +740,7 @@ const EVICTED = "SELECT rowid FROM sessions WHERE account_id = ?1 AND rowid NOT 
  */
 async function startIdentitySession(env: ShareEnv, account: string, ttl: number, ident: SessionIdentity, token: string, hash: string, h: string, t: number): Promise<{ cookie: string; expires: number; hash: string } | null> {
   const db = env.SHARE_DB!;
-  const signer = ident.kind === "workos" && ident.signer === true;
+  const signer = ident.kind === "workos" && ident.signerSession === true;
   const abs = t + (signer ? SIGNER_ABS_S : SESSION_DAYS * DAY);
   const expires = signer ? Math.min(t + SIGNER_IDLE_S, abs) : ident.kind === "workos" ? Math.min(t + WORKOS_VALID_S, abs) : Math.min(t + ttl, abs);
   let sealed: { version: string; ct: string } | null = null;
@@ -1098,7 +1099,7 @@ async function workosCallback(req: Request, env: ShareEnv, ctx: Ctx, signer?: Si
     return !v.ok && v.kind === "unavailable" ? authErr(503, "sign-in is unavailable; try again soon") : authErr(401, "sign-in failed; try again");
   }
   const ident = await identityAccount(db, c.issuer, v.subject);
-  const session = ident && (await startSession(env, { account_id: ident.account_id }, undefined, { kind: "workos", identity_id: ident.identity_id, sid: v.sid, refreshToken: x.refreshToken, email: verifiedEmail(x.user, v.subject), ticket, started: st.started, pending, reauthUntil: reauthUntil({ reauth: st.reauth, started: st.started }, v.claims), ...(signer ? { signer: true as const } : {}) }));
+  const session = ident && (await startSession(env, { account_id: ident.account_id }, undefined, { kind: "workos", identity_id: ident.identity_id, sid: v.sid, refreshToken: x.refreshToken, email: verifiedEmail(x.user, v.subject), ticket, started: st.started, pending, reauthUntil: reauthUntil({ reauth: st.reauth, started: st.started }, v.claims), ...(signer ? { signerSession: true as const } : {}) }));
   if (!ident || !session) {
     // (refused here: the account disabled or being deleted, the sign-out-everywhere barrier, no account could be made,
     // or the exchange took so long that the sweep counted it as unknown; WorkOS's session is queued for revoking in

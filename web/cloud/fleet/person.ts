@@ -15,7 +15,7 @@
 // cookie or a token. Every answer is read by ONE SQL statement. Nothing is cached (no-store).
 //
 // The write gate (signer-session-gate-d1.md §3): the chain append is the signer origin's alone. It runs only under the
-// deps shareSession makes for the site's SignerGate (a 'signer' session); on the public path it is 403 signer_required
+// deps shareSession makes for the site's SignerGate (a 'signer' session; PersonDeps.signedWrites); on the public path it is 403 signer_required
 // before the session, the rate or the body is read. Reads stay on both origins.
 import { appendChainEntry, AUTH_MS, type WriterCore } from "./writers.ts";
 import { bucket, chainPage, type D1 } from "./store.ts";
@@ -26,21 +26,21 @@ import type { SignerContext } from "../share/signer.ts";
 export type PersonSession = { kind: "ok"; account: string; reauthMs: number | null } | { kind: "none" } | { kind: "unavailable" };
 /**
  * What the mounting Worker supplies: the request's account session, read now from the primary (never a cache), and
- * `signer`, true only for the deps shareSession makes under SignerGate's context (its session() then reads only a
+ * `signedWrites`, true only for the deps shareSession makes under SignerGate's context (its session() then reads only a
  * 'signer' session): the signed writes (the chain append, pairing.ts's approve) run only then.
  */
-export interface PersonDeps { session(req: Request): Promise<PersonSession>; readonly signer?: boolean }
+export interface PersonDeps { session(req: Request): Promise<PersonSession>; readonly signedWrites?: boolean }
 
 /**
  * The site's own session (the reads scope r4 §2): share/server.ts's `sessionResult`, the cookie and then a read of the
  * SHARE_DB primary, exactly as sharing, sync and remote authenticate. Without the SHARE_DB binding the session can't be
  * checked: "unavailable" (503), never "none". A read that throws is handlePerson's 503. With `signer` (SignerGate's
  * context, which only SignerGate makes), the signer session (the __Host-sb_signer cookie, a 'signer' row) and nothing
- * else, and the signed writes are open (PersonDeps.signer); every check of the public path still applies.
+ * else, and the signed writes are open (PersonDeps.signedWrites); every check of the public path still applies.
  */
 export function shareSession(env: ShareEnv, ctx?: Ctx, signer?: SignerContext): PersonDeps {
   return {
-    signer: signer?.signer === true,
+    signedWrites: signer?.signer === true,
     async session(req) {
       if (!env.SHARE_DB) return { kind: "unavailable" };
       const r = await sessionResult(req, env, ctx, signer);
@@ -102,7 +102,7 @@ export async function handlePerson(req: Request, url: URL, env: PersonEnv, getCo
   if (req.method !== "GET" && !write) return bare(405);
   // (the write gate, d1 §3: not under the signer's deps, the append is refused here, before the session, the rate or the
   //  body is read, so nothing is read or written)
-  if (write && deps?.signer !== true) return refusal("signer_required");
+  if (write && deps?.signedWrites !== true) return refusal("signer_required");
   const db = env.FLEET_DB;
   if (!deps || !db || !env.FLEET_AUD) return bare(503);
   // the session, then the account's rate, before any fleet data is read

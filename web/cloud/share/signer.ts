@@ -11,7 +11,7 @@
 //   - the sign-in's two contexts (H2): each one's kind, origin, redirect_uri, state cookie and return location, all from
 //     the configured origin, never the request's URL or Host (G4), and the callback's check that a state is its own;
 //   - the signer's /auth routes (login, callback, sign-out) and the Origin check every signer POST passes first (G3).
-import { returnPath, type Ctx } from "./server.ts";
+import { readSession, returnPath, type Ctx, type SessionRow, type ShareEnv } from "./server.ts";
 import { publicSignedWrite } from "../keys/allow.ts";
 
 /**
@@ -56,6 +56,15 @@ export function kindsSql(set: KindSet, mode: { workos: boolean; publicKinds: () 
     return mode.workos ? ` AND s.kind = '${SIGNER_KIND}' AND s.idle_s = ${SIGNER_IDLE_S} AND s.last_used IS NOT NULL AND s.last_used <= ?2 AND s.abs_expires IS NOT NULL AND s.abs_expires <= s.created + ${SIGNER_ABS_S} AND s.expires <= s.abs_expires AND s.expires <= s.last_used + s.idle_s AND a.disabled IS NULL AND s.abs_expires > ?2` : " AND 0";
   if (set === PUBLIC_KINDS) return `${mode.publicKinds()} AND s.kind != '${SIGNER_KIND}'`;
   return " AND 0";
+}
+
+/**
+ * The session a token names, as the context it comes in accepts it: under SignerGate's context (the only place one is
+ * made), SIGNER_KINDS; anywhere else, PUBLIC_KINDS. The only place outside this file and web/cloud/keys that can reach
+ * SIGNER_KINDS, and only with a SignerContext (scripts/test-session-lookup-census.mjs: nothing else may name it).
+ */
+export function readSessionFor(env: ShareEnv, hash: string, signer: SignerContext | undefined): Promise<SessionRow | null> {
+  return signer?.signer === true ? readSession(env, hash, SIGNER_KINDS) : readSession(env, hash, PUBLIC_KINDS);
 }
 
 /** A statement's condition that it touches only signer rows, under the signer context (its sign-out, and a new signer

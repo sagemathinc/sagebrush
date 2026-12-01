@@ -17,8 +17,15 @@
 //     already resolved, by its hash and its account together, listed in RECHECKS by file, enclosing function or
 //     constant, and EXPECTED COUNT, so a new one anywhere, or a second one in a listed place, fails, and so does a
 //     listed one that is gone. Reads not keyed by token (bookkeeping by account, sid or time) aren't lookups.
-//   - readSession's kinds parameter has no default and isn't optional; every call of it names SIGNER_KINDS or
-//     PUBLIC_KINDS; and the kind SQL (sessionKinds) is reached only from readSession.
+//   - readSession's kinds parameter has no default and isn't optional, and the kind SQL (sessionKinds) is reached only
+//     from readSession.
+// And the signer's kind set stays the signer's (over every tracked source under web/, tests aside): outside
+// web/cloud/share/signer.ts and web/cloud/keys/**, the identifier SIGNER_KINDS appears nowhere (so no import of it,
+// aliased or not, no variable holding it, no expression naming it), signer.ts is never imported whole (a namespace or a
+// dynamic import, which could reach it by another name), and every readSession call's kinds argument is the bare
+// identifier PUBLIC_KINDS, imported by that name from signer.ts. signer.ts itself (readSessionFor) gives SIGNER_KINDS
+// only to a caller holding a SignerContext, which only web/cloud/keys/signer-gate.ts makes
+// (scripts/test-signer-gate-census.mjs).
 // And the census itself, on fixtures: every way around it found so far is a row that must fail.
 //
 //   node scripts/test-session-lookup-census.mjs
@@ -30,6 +37,9 @@ import ts from "typescript-api";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const STORE = "web/cloud/share/server.ts";
+const SIGNER_TS = "web/cloud/share/signer.ts";
+/** Where SIGNER_KINDS may be named: signer.ts, and the keys Worker's directory (SignerGate's). */
+const kindsHome = (path) => path === SIGNER_TS || path.startsWith("web/cloud/keys/");
 const LOOKUP = `${STORE}:readSession`;
 /** The re-checks: a session's hash and its account, as a lookup resolved them, checked again inside a write's batch or
  * before one. File:enclosing name -> how many such statements it has. */
@@ -107,7 +117,8 @@ export function census(files) {
     // (constants whose own text reads sessions: an interpolation of one reads it too)
     const consts = new Set(out.filter((s) => READS.test(s.text)).map((s) => s.name));
     const uses = consts.size ? new RegExp(String.raw`\$\{\s*(?:${[...consts].join("|")})\s*\}`) : null;
-    for (const s of out) {
+    // (the lookups: web/cloud's sessions table)
+    for (const s of path.startsWith("web/cloud/") ? out : []) {
       if (!READS.test(s.text) && !(uses && uses.test(s.text))) continue;
       if (!KEYED.test(s.text) || WRITE.test(s.text)) continue;
       const key = `${path}:${s.name}`;
@@ -115,14 +126,29 @@ export function census(files) {
       else if (RECHECKS.has(key)) seen.set(key, (seen.get(key) ?? 0) + 1);
       else bad.push(`${path}:${s.line} (${s.name}): a read of sessions by token outside readSession and the listed re-checks: ${s.text.replace(/\s+/g, " ").slice(0, 140)}`);
     }
-    // (readSession: its kinds required; its calls name one of the two sets; the kind SQL only inside it)
+    // (readSession: its kinds required; its calls' kinds PUBLIC_KINDS, bare, outside signer.ts; the kind SQL only inside
+    // it; SIGNER_KINDS named only at home; signer.ts never imported whole)
+    const publicImported = sf.statements.some((st) => ts.isImportDeclaration(st) && ts.isStringLiteral(st.moduleSpecifier) && /(^|\/)signer\.ts$/.test(st.moduleSpecifier.text)
+      && st.importClause?.namedBindings && ts.isNamedImports(st.importClause.namedBindings) && st.importClause.namedBindings.elements.some((e) => e.name.text === "PUBLIC_KINDS" && !e.propertyName));
     const visit = (n) => {
+      if (ts.isIdentifier(n) && n.text === "SIGNER_KINDS" && !kindsHome(path)) bad.push(`${path}:${sf.getLineAndCharacterOfPosition(n.getStart()).line + 1}: SIGNER_KINDS named outside signer.ts and web/cloud/keys`);
+      if (!kindsHome(path)) {
+        const spec = (ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) && n.moduleSpecifier && ts.isStringLiteral(n.moduleSpecifier) ? n.moduleSpecifier.text : null;
+        if (spec && /(^|\/)signer\.ts$/.test(spec) && ((ts.isImportDeclaration(n) && n.importClause?.namedBindings && ts.isNamespaceImport(n.importClause.namedBindings)) || (ts.isExportDeclaration(n) && !n.exportClause)))
+          bad.push(`${path}: signer.ts imported or re-exported whole`);
+        if (ts.isCallExpression(n) && n.expression.kind === ts.SyntaxKind.ImportKeyword && /signer\.ts/.test(n.arguments[0]?.getText() ?? "")) bad.push(`${path}: signer.ts imported dynamically`);
+      }
       if (ts.isFunctionDeclaration(n) && n.name?.text === "readSession") {
         const k = n.parameters[2];
         if (!k || k.name.getText() !== "kinds" || k.questionToken || k.initializer || k.type?.getText() !== "KindSet") bad.push(`${path}: readSession's kinds must be required (kinds: KindSet), no default, not optional`);
       }
       if (ts.isCallExpression(n) && ts.isIdentifier(n.expression)) {
-        if (n.expression.text === "readSession" && !/\b(?:SIGNER_KINDS|PUBLIC_KINDS)\b/.test(n.arguments[2]?.getText() ?? "")) bad.push(`${path}: a readSession call that names neither SIGNER_KINDS nor PUBLIC_KINDS: ${n.getText().slice(0, 120)}`);
+        if (n.expression.text === "readSession") {
+          const k = n.arguments[2];
+          const bare = (name) => k && ts.isIdentifier(k) && k.text === name;
+          if (path === SIGNER_TS ? !(bare("SIGNER_KINDS") || bare("PUBLIC_KINDS")) : !(bare("PUBLIC_KINDS") && publicImported))
+            bad.push(`${path}: a readSession call whose kinds isn't ${path === SIGNER_TS ? "SIGNER_KINDS or PUBLIC_KINDS" : "the bare PUBLIC_KINDS imported from signer.ts"}: ${n.getText().slice(0, 120)}`);
+        }
         if (n.expression.text === "sessionKinds" && enclosing(n) !== "readSession") bad.push(`${path}: the kind SQL (sessionKinds) used outside readSession`);
       }
       ts.forEachChild(n, visit);
@@ -142,7 +168,8 @@ export async function readSession(env: ShareEnv, hash: string, kinds: KindSet): 
   return env.SHARE_DB!.prepare(\`\${SESSION_ROW} WHERE s.token_hash = ?1\${sessionKinds(env, kinds)}\`).bind(hash).first();
 }
 ${body}` });
-  const clean = census([store('async function a() { const r = await readSession(env, h, PUBLIC_KINDS); }')]);
+  const IMP = 'import { PUBLIC_KINDS } from "./signer.ts";\n';
+  const clean = census([store(IMP + 'async function a() { const r = await readSession(env, h, PUBLIC_KINDS); }')]);
   ok(clean.bad.length === 0 && clean.lookups.length === 1, "fixture: one lookup, in readSession, called with a set: clean");
   for (const [what, body] of [
     ["a second lookup by the row constant", "function b() { return db.prepare(`${SESSION_ROW} WHERE s.token_hash = ?1`).first(); }"],
@@ -160,10 +187,23 @@ ${body}` });
     ["a call with a kind set of its own", 'async function b() { await readSession(env, h, { context: "public" }); }'],
     ["a call passing a variable", "async function b() { await readSession(env, h, kinds); }"],
     ["the kind SQL used elsewhere", "function b() { return sessionKinds(env, PUBLIC_KINDS); }"],
+    ["SIGNER_KINDS at a call outside signer.ts", 'import { SIGNER_KINDS } from "./signer.ts";\nasync function b() { await readSession(env, h, SIGNER_KINDS); }'],
+    ["SIGNER_KINDS by an imported alias", 'import { SIGNER_KINDS as K } from "./signer.ts";\nasync function b() { await readSession(env, h, K); }'],
+    ["SIGNER_KINDS in a local variable", IMP + 'import { SIGNER_KINDS } from "./signer.ts";\nconst K = SIGNER_KINDS;\nasync function b() { await readSession(env, h, PUBLIC_KINDS); }'],
+    ["SIGNER_KINDS in a conditional", IMP + 'import { SIGNER_KINDS } from "./signer.ts";\nasync function b() { await readSession(env, h, x ? SIGNER_KINDS : PUBLIC_KINDS); }'],
+    ["signer.ts through a namespace", IMP + 'import * as S from "./signer.ts";\nasync function b() { await readSession(env, h, S.PUBLIC_KINDS); }'],
+    ["signer.ts imported dynamically", IMP + 'async function b() { const S = await import("./signer.ts"); }'],
+    ["PUBLIC_KINDS aliased", 'import { PUBLIC_KINDS as P } from "./signer.ts";\nasync function b() { await readSession(env, h, P); }'],
+    ["a PUBLIC_KINDS of the file's own", 'const PUBLIC_KINDS = { context: "signer" };\nasync function b() { await readSession(env, h, PUBLIC_KINDS); }'],
   ]) ok(census([store(body)]).bad.length >= 1, `fixture: ${what}: found`);
   ok(census([{ path: STORE, text: "export async function readSession(env: ShareEnv, hash: string, kinds: KindSet = PUBLIC_KINDS) {}\n" }]).bad.length === 1, "fixture: a default for kinds: found");
   ok(census([{ path: STORE, text: "export async function readSession(env: ShareEnv, hash: string, kinds?: KindSet) {}\n" }]).bad.length === 1, "fixture: an optional kinds: found");
   ok(census([{ path: "web/cloud/sync/x.ts", text: 'export function s() { return db.prepare("SELECT s.expires FROM sessions s WHERE s.token_hash = ?1").first(); }' }]).bad.length === 1, "fixture: a lookup in another file: found");
+  // (the direct mutant: web/cloud/sync/session-end.ts, as it is, then with PUBLIC_KINDS changed to SIGNER_KINDS)
+  const sessionEnd = readFileSync(join(root, "web/cloud/sync/session-end.ts"), "utf8");
+  ok(census([{ path: "web/cloud/sync/session-end.ts", text: sessionEnd }]).bad.length === 0, "fixture: session-end.ts as it is: clean");
+  ok(sessionEnd.includes("PUBLIC_KINDS") && census([{ path: "web/cloud/sync/session-end.ts", text: sessionEnd.replaceAll("PUBLIC_KINDS", "SIGNER_KINDS") }]).bad.length >= 1, "fixture: session-end.ts with PUBLIC_KINDS changed to SIGNER_KINDS: found");
+  ok(census([{ path: "web/cloud/keys/x.ts", text: 'import { SIGNER_KINDS } from "../share/signer.ts";\nexport const K = SIGNER_KINDS;' }, { path: SIGNER_TS, text: 'export const SIGNER_KINDS = 1;\nexport function readSessionFor() { return readSession(env, h, SIGNER_KINDS); }' }]).bad.length === 0, "fixture: SIGNER_KINDS at home (signer.ts, web/cloud/keys): clean");
   // (a listed re-check's place with one more account-bound read: its count is off)
   const listed = census([{ path: "web/cloud/share/server.ts", text: 'async function startIdentitySession() { guard(db, "EXISTS (SELECT 1 FROM sessions WHERE token_hash = ?1 AND account_id = ?2)"); db.prepare("SELECT 1 FROM sessions WHERE token_hash = ?1 AND account_id = ?2").first(); }' }]);
   ok(listed.bad.length === 0 && listed.seen.get("web/cloud/share/server.ts:startIdentitySession") === 2 && !countsOk(listed.seen), "fixture: an extra account-bound read in a listed function: its count is off (found)");
@@ -176,12 +216,12 @@ ${body}` });
 }
 
 // ---- the repository
-const tracked = execFileSync("git", ["ls-files", "-z", "--", "web/cloud/"], { cwd: root, encoding: "utf8" }).split("\0").filter(Boolean)
+const tracked = execFileSync("git", ["ls-files", "-z", "--", "web/"], { cwd: root, encoding: "utf8" }).split("\0").filter(Boolean)
   .filter((p) => /\.(?:[cm]?[jt]s|tsx)$/.test(p) && !/(?:^|\/)test-[^/]*$/.test(p) && !p.includes("/node_modules/"));
 const files = tracked.map((path) => ({ path, text: readFileSync(join(root, path), "utf8") }));
 const r = census(files);
 for (const b of r.bad) console.log("  ", b);
-ok(files.length > 50 && files.some((f) => f.path === STORE), `the scan read web/cloud's sources (${files.length}), the session store among them`);
+ok(files.length > 300 && files.some((f) => f.path === STORE), `the scan read web/'s sources (${files.length}), the session store among them`);
 ok(r.bad.length === 0, "no read of sessions by token outside readSession and the listed re-checks, and every readSession call names a set");
 ok(r.lookups.length === 1, `exactly one lookup, in readSession (${r.lookups.join(", ")})`);
 for (const [k, n] of RECHECKS) ok(r.seen.get(k) === n, `the listed re-check ${k}: ${n} statement(s) (found ${r.seen.get(k) ?? 0})`);

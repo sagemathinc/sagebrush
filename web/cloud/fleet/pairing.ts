@@ -11,7 +11,7 @@
 // one D1 batch, its conditions evaluated inside it. Nothing is cached (no-store); nothing is logged.
 //
 // The approve is a signed write, the signer origin's alone (signer-session-gate-d1.md §3): only under the signer's deps
-// (person.ts PersonDeps.signer); on the public path it is 403 signer_required before its body is read. The lookup binds
+// (person.ts PersonDeps.signedWrites); on the public path it is 403 signer_required before its body is read. The lookup binds
 // nothing and stays on both origins.
 import { loadChain, pairHost, type WriterCore } from "./writers.ts";
 import { bucket, type D1 } from "./store.ts";
@@ -110,7 +110,7 @@ export async function handlePairing(req: Request, url: URL, env: Env, getCore: (
   if (path !== HOST_PAIR && path !== HOST_RESULT && path !== LOOKUP && path !== APPROVE) return null;
   if (req.method !== "POST") return bare(405);
   // (the write gate: an approve not under the signer's deps is refused before anything, its body included, is read)
-  if (path === APPROVE && deps?.signer !== true) return refusal("signer_required");
+  if (path === APPROVE && deps?.signedWrites !== true) return refusal("signer_required");
   const db = env.FLEET_DB, aud = env.FLEET_AUD;
   if (!db || !aud || !env.LEASE_KEY_SEED) return bare(503);
   const core = getCore();
