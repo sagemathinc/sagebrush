@@ -1,13 +1,21 @@
-(1, 2)
-(1, 2)
-(1, 2)
-Id(G)
-(1, 4, 3, 2)
-
->> m := "a"; G.m;
-              ^
-Runtime error in '.': Bad argument types
-Argument types given: GrpPerm, MonStgElt
-
 x
 x + 1
+x
+w
+w^2
+
+>> m := "a"; P.m;
+              ^
+Runtime error in '.': Bad argument types
+Argument types given: RngUPol[RngInt], MonStgElt
+
+
+>> P.(3);
+    ^
+Runtime error in '.': Value for name index (3) should be in the range [1..1]
+
+
+>> P.3;
+    ^
+Runtime error in '.': Value for name index (3) should be in the range [1..1]
+

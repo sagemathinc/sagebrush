@@ -4501,12 +4501,22 @@ def _gen_word(R, word, pos=None):
     raise MagmaError("a word in the generators, S.[i, j, ...], is not supported yet", "'.'", True, pos)
 
 
-def _gen(R, i):
+def _gen(R, i, pos=None):
     if hasattr(R, "_magma_gen"):
-        return R._magma_gen(i)
+        try:
+            return R._magma_gen(i)
+        except MagmaError as e:
+            if e.pos is None and e.where == "'.'":
+                e.pos = pos  # (at the ., as Magma shows it)
+            raise
     if not callable(getattr(R, "gen", None)):
         # (not a Python AttributeError)
         raise MagmaError("generators of this structure (its .i) are not supported yet")
+    if isinstance(i, bool) or not isinstance(i, int):
+        raise _bad_types(".", (R, i), pos)  # (R.m of a string m: Magma's)
+    n = R.ngens() if callable(getattr(R, "ngens", None)) else 1
+    if not 1 <= i <= n:
+        raise MagmaError("Value for name index (%d) should be in the range [1..%d]" % (i, n), "'.'", True, pos)
     return R.gen(i - 1)
 
 
