@@ -1287,10 +1287,11 @@ jobs:
           scripts/ci-verify-debs.sh --self-test
           mkdir -p ~/sb-webkit-debs
           restored=$(cd ~/sb-webkit-debs && ls | grep -c '\.deb$' || true)
-          # (a mirror that stops answering part way, as kernel.org's did on Dec 1 for 10 min, is left after 30 s for the
-          # next one in the list, for every apt run of the job from here on; no retries, since apt retries the same
-          # mirror, which held a probe past 38 s with five, while with none it read the next mirror at 30 s)
-          printf 'Acquire::http::Timeout "30";\nAcquire::https::Timeout "30";\nAcquire::Retries "0";\n' | sudo tee /etc/apt/apt.conf.d/98sb-apt-timeouts > /dev/null
+          # (a mirror that stops answering part way, as kernel.org's did on Dec 1 for 10 min, times out after 30 s, for
+          # every apt run of the job from here on. Two retries: apt retries the same mirror before the next one in the
+          # list, so a stalled one costs about 90 s, not the step; and a brief 503 outage, which with no retries failed a
+          # download outright, is retried after apt's delay)
+          printf 'Acquire::http::Timeout "30";\nAcquire::https::Timeout "30";\nAcquire::Retries "2";\n' | sudo tee /etc/apt/apt.conf.d/98sb-apt-timeouts > /dev/null
           sudo apt-get update -qq
           out=$(scripts/ci-verify-debs.sh ~/sb-webkit-debs)
           echo "$restored .debs restored; $out"
