@@ -112,3 +112,20 @@ for row in (4, 0):
   // (matplotlib 3.11.2 shows the whole 1e-10 below the x ticks and 1e-9 above the y axis, on the bottom and the top row)
   assert.equal(out, "1 True 1 True\n1 True 1 True\n");
 });
+
+test("a y offset text clears a figure title and the x label of the subplot above it", () => {
+  const out = run(["-c", `import re
+import matplotlib.pyplot as plt
+def off_top(s):
+    v = re.search(r'<text x="[\\d.]+" y="([\\d.]+)" text-anchor="start">1e', s).group(1)
+    return float(v) - 0.8 * 16 * 1.389
+fig, ax = plt.subplots(figsize=(3.2, 3.8)); fig.suptitle("Temperature across the experiment"); ax.plot([0, 1], [0, 1e-9]); ax.tick_params(labelsize=16); s = fig._svg()
+title = float(re.search(r'<text x="[\\d.]+" y="([\\d.]+)"[^>]*>Temperature', s).group(1))
+print(off_top(s) > title + 3)
+fig, (top, bottom) = plt.subplots(2, 1, figsize=(3.6, 8)); top.plot([0, 1], [0, 1]); top.set_xlabel("Elapsed time (seconds since start)")
+bottom.plot([0, 1], [0, 1e-9]); bottom.tick_params(labelsize=16); s = fig._svg()
+label = float(re.search(r'<text x="[\\d.]+" y="([\\d.]+)"[^>]*>Elapsed', s).group(1))
+print(off_top(s) > label + 3)`]);
+  // (matplotlib 3.11.2 leaves a gap between 1e-9 and the title, and between 1e-9 and the label above)
+  assert.equal(out, "True\nTrue\n");
+});
