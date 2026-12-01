@@ -423,6 +423,9 @@ cases = {
   "IQR(z)": 64 + 50 * 64,
   "mad(z)": 64 + 50 * 64,
   "summary(z)": 7 * 64 + 50 * 64 + 7 * 136,
+  # (cor and cov: the result and both vectors' copies as floats)
+  "cor(x, z)": 64 + 100 * 64,
+  "cov(x, z)": 64 + 100 * 64,
   "dpois(x, y)": (50 + 50 + 50) * 64,
   # (Re and Im: the doubles they return)
   "Im(x)": 50 * 64,
