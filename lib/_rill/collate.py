@@ -19,18 +19,25 @@ for _k, _c in enumerate("abcdefghijklmnopqrstuvwxyz"):
     _PRIMARY[_c.upper()] = len(_ORDER) + _k
 
 
-# a key's bytes beyond its element (an element counts 136): 25 for each character of its string, for two tuples of a
-# pointer per character, retained, and up to a third while one is built (measured with tracemalloc, CPython 3.14:
-# 24.0 to 24.9 bytes per character at 1,000 to 100,000 characters); and 104 for each key, for the tuples themselves and
-# the entry holding the key (measured: 200 to 235 bytes per key beyond its characters, 20,000 to 50,000 one-character
-# keys held in a dict or by a sort)
-KEY_BYTES_PER_CHAR = 25
-KEY_BYTES_PER_KEY = 104
+# a key's bytes, measured with tracemalloc (CPython 3.14), the key with its dict entry or sort slot: an empty string's
+# about 125 (within its element's 136, as its tuples are shared), a non-empty one's at most 216 + 16 for each character
+# (231 for 1 character, 295 for 5, 535 for 20, 3,394 for 200, 20,000 keys in a dict or a sort); and while the
+# longest is built, a third tuple of 8 bytes for each of its characters (24 to 24.9 bytes per character measured for
+# single keys of 1,000 to 100,000 characters)
+KEY_BYTES_NONEMPTY = 216
+KEY_BYTES_PER_CHAR = 16
+KEY_BUILD_PER_CHAR = 8
+ELEMENT_BYTES = 136
 
 
 def key_bytes(strings):
     """The bytes the keys of these strings (None for NA) take beyond their elements."""
-    return sum(KEY_BYTES_PER_KEY + KEY_BYTES_PER_CHAR * len(s) for s in strings if s is not None)
+    total, longest = 0, 0
+    for s in strings:
+        if s:
+            total += KEY_BYTES_NONEMPTY - ELEMENT_BYTES + KEY_BYTES_PER_CHAR * len(s)
+            longest = max(longest, len(s))
+    return total + KEY_BUILD_PER_CHAR * longest
 
 
 def key(s):
