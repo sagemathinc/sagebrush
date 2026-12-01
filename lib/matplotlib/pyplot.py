@@ -270,9 +270,10 @@ def _lim_args(axis, lo, hi, kw):
     emit)."""
     from numbers import Real
     names = ("left", "right", "xmin", "xmax") if axis == "x" else ("bottom", "top", "ymin", "ymax")
-    if hi is None and lo is not None and not isinstance(lo, (str, bytes)) and hasattr(lo, "__iter__") \
-            and getattr(lo, "ndim", 1) != 0:
-        # (any pair: a tuple, an array, a range, a generator, as matplotlib's)
+    if hi is None and lo is not None and not isinstance(lo, (str, bytes)) \
+            and (hasattr(lo, "__iter__") or hasattr(lo, "__getitem__")) and getattr(lo, "ndim", 1) != 0:
+        # (any pair: a tuple, an array, a range, a generator, an object of the old sequence protocol (__getitem__
+        # alone), as matplotlib's np.iterable takes them)
         lo, hi = tuple(lo)
     kw = dict(kw)
     emit = kw.pop("emit", True)
@@ -296,10 +297,12 @@ def _lim_args(axis, lo, hi, kw):
 
 def _lim_result(log, given, kept, view):
     """set_xlim's result as matplotlib's: the new limits, floats; on a log axis each one given and kept as it was
-    given (2, not 2.0), as its LogLocator leaves them"""
+    given (2, not 2.0), as its LogLocator leaves them, and one it changed (equal limits widened) a numpy float64"""
     if not log:
         return view
-    return tuple(g if g is not None and k is not None and g == k and g == v else v for g, k, v in zip(given, kept, view))
+    import numpy as np
+    return tuple(g if g is not None and k is not None and g == k and g == v else np.float64(v)
+                 for g, k, v in zip(given, kept, view))
 
 
 def _handle_prim(h):
@@ -574,8 +577,12 @@ class Axes:
                     and self._opts.get(a + "max") is None and self._opts.get("_" + a + "view") is None \
                     and not self._has_data(a):
                 lo, hi = self.get_xlim() if a == "x" else self.get_ylim()
-                self._opts["_" + a + "view"] = (min(lo, hi), max(lo, hi))
-                self._sync(a)
+                # (held on the Axes sharing the axis too, but not over a view one of them holds of its own, as one
+                # set_xlim(emit=False) gives it: matplotlib's views are each Axes')
+                for g in self._group(a):
+                    if g is self or (g._opts.get("_" + a + "view") is None and g._opts.get(a + "min") is None
+                                     and g._opts.get(a + "max") is None):
+                        g._opts["_" + a + "view"] = (min(lo, hi), max(lo, hi))
         args = list(args)
         groups = []
         while args:
@@ -1314,6 +1321,9 @@ class Axes:
             # (a view held: in increasing order, the invert flag giving its direction)
             if self._opts.get("_" + a + "view") is not None:
                 self._opts["_" + a + "view"] = tuple(sorted(self._opts["_" + a + "view"]))
+        # (the view inverted is a view set, no longer one only autoscaling made, as matplotlib's set_inverted sets it)
+        for ax in self._group(a):
+            ax._opts.pop("_" + a + "view_auto", None)
         self._sync(a)
 
     def invert_xaxis(self):
