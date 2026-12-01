@@ -21,3 +21,15 @@ as.numeric("a") + as.numeric("b") + as.numeric("c") + as.numeric("d") + as.numer
 {as.integer("a"); as.integer("b"); 1 + "x"}
 #-- one-still-singular
 as.numeric("x")
+#-- numbered-wide-wraps
+猫猫猫猫 <- c(1, 2); {as.numeric("x"); 猫猫猫猫:3; 0L}
+#-- numbered-wide-fits
+猫猫猫 <- c(1, 2); {as.numeric("x"); 猫猫猫:3; 0L}
+#-- exactly-ten-numbered
+x <- 1e20 %% rep(1, 10)
+#-- exactly-eleven-counted
+x <- 1e20 %% rep(1, 11)
+#-- forty-nine-counted
+x <- 1e20 %% rep(1, 49)
+#-- exactly-fifty
+x <- 1e20 %% rep(1, 50)

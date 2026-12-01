@@ -59,6 +59,42 @@
    "status": 0,
    "stderr": "Warning message:\nNAs introduced by coercion \n",
    "stdout": "[1] NA\n"
+  },
+  {
+   "id": "numbered-wide-wraps",
+   "status": 0,
+   "stderr": "Warning messages:\n1: NAs introduced by coercion \n2: In 猫猫猫猫:3 :\n  numerical expression has 2 elements: only the first used\n",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "numbered-wide-fits",
+   "status": 0,
+   "stderr": "Warning messages:\n1: NAs introduced by coercion \n2: In 猫猫猫:3 : numerical expression has 2 elements: only the first used\n",
+   "stdout": "[1] 0\n"
+  },
+  {
+   "id": "exactly-ten-numbered",
+   "status": 0,
+   "stderr": "Warning messages:\n1: probable complete loss of accuracy in modulus \n2: probable complete loss of accuracy in modulus \n3: probable complete loss of accuracy in modulus \n4: probable complete loss of accuracy in modulus \n5: probable complete loss of accuracy in modulus \n6: probable complete loss of accuracy in modulus \n7: probable complete loss of accuracy in modulus \n8: probable complete loss of accuracy in modulus \n9: probable complete loss of accuracy in modulus \n10: probable complete loss of accuracy in modulus \n",
+   "stdout": ""
+  },
+  {
+   "id": "exactly-eleven-counted",
+   "status": 0,
+   "stderr": "There were 11 warnings (use warnings() to see them)\n",
+   "stdout": ""
+  },
+  {
+   "id": "forty-nine-counted",
+   "status": 0,
+   "stderr": "There were 49 warnings (use warnings() to see them)\n",
+   "stdout": ""
+  },
+  {
+   "id": "exactly-fifty",
+   "status": 0,
+   "stderr": "There were 50 or more warnings (use warnings() to see the first 50)\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/core/test_7.R",
