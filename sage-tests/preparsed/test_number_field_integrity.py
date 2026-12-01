@@ -116,3 +116,5 @@ print(I2, parent(I2.absolute_norm()), parent(K2.ideal(_sage_const_3 ).absolute_n
 # a long blank text is read in one pass
 for t in [' ' * _sage_const_20000  + '!', ' ' * _sage_const_20000  + '3']:
     kind(lambda: CyclotomicField(t))
+# bytes are read up to a NUL
+print(C3((b'3\x00\xff', _sage_const_2 )), CyclotomicField(b'3\x00\xff'))

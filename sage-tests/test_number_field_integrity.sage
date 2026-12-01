@@ -115,3 +115,5 @@ print(I2, parent(I2.absolute_norm()), parent(K2.ideal(3).absolute_norm()), K2.id
 # a long blank text is read in one pass
 for t in [' ' * 20000 + '!', ' ' * 20000 + '3']:
     kind(lambda: CyclotomicField(t))
+# bytes are read up to a NUL
+print(C3((b'3\x00\xff', 2)), CyclotomicField(b'3\x00\xff'))

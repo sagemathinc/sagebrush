@@ -23,7 +23,8 @@ def text_integer(x):
     """
     if isinstance(x, (bytes, bytearray)):
         try:
-            x = bytes(x).decode("ascii")
+            # (up to a NUL first, as Sage reads it: b'3\x00\xff' is 3)
+            x = bytes(x).split(b"\0")[0].decode("ascii")
         except UnicodeDecodeError:
             return None
     # (one pass, never a regular expression: three runs of blanks that touch
