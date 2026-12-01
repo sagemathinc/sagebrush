@@ -22,21 +22,24 @@ for _k, _c in enumerate("abcdefghijklmnopqrstuvwxyz"):
 # a key's bytes, measured with tracemalloc (CPython 3.14), the key with its dict entry or sort slot: an empty string's
 # about 125 (within its element's 136, as its tuples are shared), a non-empty one's at most 216 + 16 for each character
 # (231 for 1 character, 295 for 5, 535 for 20, 3,394 for 200, 20,000 keys in a dict or a sort); and while the
-# longest is built, the tuples being grown from their generators, 10 bytes for each of its characters (24 to 24.9 bytes
-# per character in all measured for single keys of 1,000 to 600,000 characters, 40.3 for two keys of 4,200,000)
+# longest is built, the tuples being grown from their generators, 9 bytes for each of its characters (24.6 to 24.9 bytes
+# per character in all measured for single keys of 600,000 to 10,400,000 characters; 40.3 to 40.5 for two keys of
+# 4,200,000 to 5,200,000, whose builds don't overlap)
 KEY_BYTES_NONEMPTY = 216
 KEY_BYTES_PER_CHAR = 16
-KEY_BUILD_PER_CHAR = 10
+KEY_BUILD_PER_CHAR = 9
 ELEMENT_BYTES = 136
 
 
-def key_bytes(strings):
-    """The bytes the keys of these strings (None for NA) take beyond their elements."""
+def key_bytes(*vectors):
+    """The bytes the keys of these strings (None for NA) take beyond their elements: every key kept, and the one
+    being built, the longest of all (several vectors' keys are built one at a time)."""
     total, longest = 0, 0
-    for s in strings:
-        if s:
-            total += KEY_BYTES_NONEMPTY - ELEMENT_BYTES + KEY_BYTES_PER_CHAR * len(s)
-            longest = max(longest, len(s))
+    for strings in vectors:
+        for s in strings:
+            if s:
+                total += KEY_BYTES_NONEMPTY - ELEMENT_BYTES + KEY_BYTES_PER_CHAR * len(s)
+                longest = max(longest, len(s))
     return total + KEY_BUILD_PER_CHAR * longest
 
 

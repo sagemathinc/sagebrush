@@ -516,12 +516,10 @@ def _sort_key(t):
     return lambda e: e
 
 
-def _key_extra(x):
-    """Beyond each sort key's element, what a string's collation key takes (collate.key_bytes; none for others)."""
-    if x.type != "character":
-        return 0
+def _key_extra(*xs):
+    """Beyond each sort key's element, what the strings' collation keys take (collate.key_bytes; none for others)."""
     from .collate import key_bytes
-    return key_bytes(x.data)
+    return key_bytes(*[x.data for x in xs if x.type == "character"])
 
 
 def _order_of(x, decreasing):
@@ -631,7 +629,7 @@ def order(sess, call, args):
     fs = [_sort_key(v.type) for v in vs]
     # (the result, the sorted positions and one key per key vector for each element)
     with mem.reserve(n, "integer", (n, "integer"), *[(n, v.type) for v in vs],
-                     extra_bytes=sum(_key_extra(v) for v in vs)):
+                     extra_bytes=_key_extra(*vs)):
         idx = sorted(range(n), key=lambda k: tuple(f(v.data[k]) for f, v in zip(fs, vs)), reverse=decreasing)
         return RVector("integer", [k + 1 for k in idx])
 
