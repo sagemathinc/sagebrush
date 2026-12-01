@@ -708,7 +708,7 @@ def _c_name_chars(vals):
         k = len(v.data)
         if inner is not None:
             if k == 1 and inner[0] == "":
-                chars += len(tag)
+                # (the tag itself is the name: nothing built)
                 continue
             for i, nm in enumerate(inner):
                 chars += len(tag) + (1 + len(nm) if nm else (3 if nm is None else len(str(i + 1))))

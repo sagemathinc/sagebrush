@@ -321,6 +321,9 @@ s.evaluate(parse("w <- c(a = z)")[0])
 s.evaluate(parse("j <- 50:1")[0])
 s.evaluate(parse("t10 <- 1:10")[0])
 s.evaluate(parse("t100 <- 1:100")[0])
+# (review) one element with an empty name: c() names it by the tag itself, so only the name's slots are reserved
+s.evaluate(parse("e1 <- 1L")[0])
+s.evaluate(parse('names(e1) <- ""')[0])
 s.evaluate(parse('u4 <- "\\U0001F642"')[0])
 s.evaluate(parse('nq <- c("ab", NA)')[0])
 # (review: the tags in the peak, their widths, and one leaf's peak) lists to print: a 1,003-character non-syntactic tag over a short leaf, and three equal
@@ -386,6 +389,7 @@ cases = {
   "c(a = x)": 50 * 32 * 2 + 50 * 136 * 2 + 4 * (50 + 91),
   # (review) with use.names = FALSE no names are built, so none are reserved
   "c(a = x, use.names = FALSE)": 50 * 32 * 2,
+  "c(aaaa = e1)": 32 * 2 + 136 * 2,
   "complex(50)": 50 * 128 + 50 * 64 * 2,
   "is.na(z)": 50 * 8,
   "w[x]": 50 * 64 + 50 * 32 + 50 * 136,
