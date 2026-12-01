@@ -4507,6 +4507,8 @@ def _gen(R, i, pos=None):
         # words for the structure, checked against Magma 2.18)
         if isinstance(i, bool) or not isinstance(i, int):
             raise _bad_types(".", (R, i), pos)
+        if i >= 1 << 30 and isinstance(R, _MFinField):
+            raise MagmaError("Argument 2 (%d) is too large" % i, "'.'", True, pos)
         if i != 1 and isinstance(R, _MFinField):
             raise MagmaError("Argument 2 (%d) should be in the range [1 .. 1]" % i, "'.'", True, pos)
         if i != 1 and isinstance(R, _snf.NumberField_absolute):
@@ -5911,7 +5913,9 @@ def _ext_type(x):
     if isinstance(x, _MFFPolyRing):
         return "RngUPol[FldFin]"
     if isinstance(x, _MFunRat):
-        return "FldFunRat"
+        # (with its ground, as Magma lists it: FldFunRat[FldRat])
+        g = x._ground
+        return "FldFunRat[%s]" % ("FldRat" if g is _QQ else "RngInt" if g is _ZZ else "FldFin")
     if isinstance(x, _MFunRatElt):
         return "FldFunRatUElt[%s]" % ("RngInt" if x.F._ground is _ZZ else "FldRat" if x.F._ground is _QQ else "FldFin")
     if isinstance(x, (_MFFMat, _MFFVec)):

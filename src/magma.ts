@@ -689,6 +689,7 @@ class Parser {
   // - a nested rule's or function's own reads don't count in the
   //   enclosing order, but its snapshot of a name imports it ("s").
   private capturing = 0;
+  private genIndex = false; // (postfix(): the next one parses a generator's index, P.i)
   // the scope depth (capturing) of each quantifier with witnesses parsed so far: its code binds names with :=
   // (quantifier) in that scope, which a lambda would make its own (the "!" operand's lazy evaluation checks it)
   private witnessDepths: number[] = [];
@@ -1602,6 +1603,10 @@ class Parser {
   }
 
   postfix(): string {
+    // (a generator's computed index, P.i: its subscripts and calls are its own, a map application or a coercion
+    // after it is the generator's, P.i @ m; only at this level: the flag is taken here)
+    const indexOnly = this.genIndex;
+    this.genIndex = false;
     const head = this.peek(), h0 = this.i;
     let e = this.primary();
     // (the callee just a name, its one token: in a function body its read is a placeholder, or the function's own)
@@ -1675,13 +1680,16 @@ class Parser {
           e = `_m._gen_word(${e}, [${ws.join(", ")}], (${dot.line}, ${dot.col}))`;
         } else {
           // (the index a whole postfix expression, as Magma's: P.I[1], P.f(), P.#L[1] is P.(#(L[1])))
-          const i = this.eat("#") ? `_m._card(${this.deeper(() => this.postfix())})` : this.deeper(() => this.postfix());
+          const card = this.eat("#");
+          this.genIndex = true;
+          const i0 = this.deeper(() => this.postfix());
+          const i = card ? `_m._card(${i0})` : i0;
           e = `_m._gen(${e}, ${i}, (${dot.line}, ${dot.col}))`;
         }
       } else if (this.at("`")) {
         const f = this.field() as { code: string; line: number; col: number };
         e = `_m._getattr(${e}, ${f.code}, (${f.line}, ${f.col}))`;
-      } else if (this.at("!")) {
+      } else if (this.at("!") && !indexOnly) {
         const t = this.next();
         const w0 = this.witnessDepths.length, depth = this.capturing;
         const x = this.unary();
@@ -1691,10 +1699,10 @@ class Parser {
         // between _ctx_enter and _coerce_after, as a lambda would make the names its own)
         const binds = this.witnessDepths.slice(w0).some((d) => d === depth);
         e = binds ? `_m._coerce_after(_m._ctx_enter(${e}), ${x}, (${t.line}, ${t.col}))` : `_m._coerce_ctx(${e}, lambda: ${x}, (${t.line}, ${t.col}))`;
-      } else if (this.at("@")) {
+      } else if (this.at("@") && !indexOnly) {
         this.next();
         e = `_m._apply(${this.unary()}, ${e})`;
-      } else if (this.at("@@")) {
+      } else if (this.at("@@") && !indexOnly) {
         // y @@ f: the preimage
         const op = this.next();
         e = `_m._preimage(${this.unary()}, ${e}, (${op.line}, ${op.col}))`;
