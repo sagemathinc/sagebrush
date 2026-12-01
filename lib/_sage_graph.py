@@ -75,6 +75,33 @@ def _graph_memory(need, what):
 _MISSING = object()
 
 
+def _prune_undirected_path_detours(weights, source, target, candidates):
+    # In DFS order, a subtree that cannot reach above its parent is
+    # attached to the graph only at that parent. Keep it if it has the target.
+    order, low = {source: 0}, {source: 0}
+    kept = [source]
+    stack = [(source, iter(weights[source]), 0)]
+    while stack:
+        x, neighbors, start = stack[-1]
+        y = next(neighbors, _MISSING)
+        if y is _MISSING:
+            stack.pop()
+            if stack:
+                parent = stack[-1][0]
+                low[parent] = min(low[parent], low[x])
+                if low[x] >= order[parent] and order.get(target, -1) < order[x]:
+                    for z in kept[start:]:
+                        candidates.remove(z)
+                    del kept[start:]
+        elif y in candidates:
+            if y in order:
+                low[x] = min(low[x], order[y])
+            else:
+                low[y] = order[y] = len(order)
+                stack.append((y, iter(weights[y]), len(kept)))
+                kept.append(y)
+
+
 class GenericGraph:
     """Common code of Graph and DiGraph.
 
@@ -148,7 +175,7 @@ class GenericGraph:
                 vertices, data = data
                 self.add_vertices(vertices)
             for edge in data:
-                self.add_edge(*_edge_spec(edge, False))
+                self._add_edge_from_endpoints(*_edge_spec(edge, False))
         elif fmt == "rule":
             vertices, rule = data
             self.add_vertices(vertices)
@@ -208,7 +235,7 @@ class GenericGraph:
                 if not self._directed and v in seen and (self._multi or fmt == "dict_of_lists") and self.has_edge(u, v):
                     continue
                 for label in labels:
-                    self.add_edge(u, v, label)
+                    self._add_edge_from_endpoints(u, v, label)
             seen.add(u)
 
     def _load_matrix(self, matrix, fmt, loops, multiedges, weighted):
@@ -434,10 +461,12 @@ class GenericGraph:
                 u, v, label = _edge_spec(u, True)
             else:
                 try:
-                    pair = len(u) == 2
+                    size = len(u)
                 except TypeError:
-                    pair = False
-                if pair:
+                    size = 0
+                if size == 3 and label is None:
+                    u, v, label = u
+                elif size == 2:
                     u, v = u
                 else:
                     v = None
@@ -456,6 +485,18 @@ class GenericGraph:
             self._adj[u][v] = labels
             (self._in if self._directed else self._adj)[v][u] = labels
 
+    def _add_edge_from_endpoints(self, u, v, label=None):
+        if v is None and label is None:
+            try:
+                triple = len(u) == 3
+            except TypeError:
+                triple = False
+            if triple:
+                # u is already a vertex. Pack the whole edge to keep it intact.
+                self.add_edge((u, v, label))
+                return
+        self.add_edge(u, v, label)
+
     def add_edges(self, edges):
         """Add several edges.
 
@@ -466,7 +507,7 @@ class GenericGraph:
         """
         self._check_mutable()
         for e in edges:
-            self.add_edge(*e) if isinstance(e, tuple) and len(e) in (2, 3) else self.add_edge(e)
+            self._add_edge_from_endpoints(*e) if isinstance(e, tuple) and len(e) in (2, 3) else self.add_edge(e)
 
     def delete_edge(self, u, v=None, label=None):
         """Remove an edge (u, v), given as two vertices or as one pair or
@@ -1026,10 +1067,10 @@ class GenericGraph:
                         towards_target.add(x)
                         backwards.append(x)
             del backwards
+            if not self._directed and u in towards_target:
+                _prune_undirected_path_detours(weights, u, target, towards_target)
             relevant, visited = [u], {u, target}
             for x in relevant:
-                if x != u and x not in towards_target:
-                    continue
                 for y, w in weights[x].items():
                     if y == u or y == x or y not in towards_target:
                         continue
@@ -1037,20 +1078,6 @@ class GenericGraph:
                         if x == u and y == target and not has_negative and not any(
                                 z not in (u, target) and z in towards_target for z in weights[u]):
                             return {u: 0.0, target: w}, {u: None, target: u}, modular
-                        if not self._directed and y != target:
-                            # A branch attached only at x cannot be part of a
-                            # simple source-to-target path. Prune it once.
-                            detour = [y]
-                            towards_target.remove(y)
-                            for z in detour:
-                                if z == u or z == target:
-                                    break
-                                for neighbor in weights[z]:
-                                    if neighbor != x and neighbor in towards_target:
-                                        towards_target.remove(neighbor)
-                                        detour.append(neighbor)
-                            else:
-                                continue
                         raise ValueError("NaN edge weights have no shortest-path ordering")
                     if y not in visited:
                         visited.add(y)

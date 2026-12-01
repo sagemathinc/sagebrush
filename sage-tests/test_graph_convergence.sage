@@ -111,3 +111,25 @@ case('R2-02 intermediate NaN spur with tail', lambda: weighted_path(Graph([(0, 1
 case('R2-03 Bellman-Ford direct NaN', lambda: bellman_ford_path([(0, 1, 1), (0, 2, float('nan'))]))
 case('R2-03 Bellman-Ford alternate finite path', lambda: bellman_ford_path([(0, 1, 1), (0, 2, float('nan')), (1, 2, 2)]))
 case('R2-04 separate NaN labels', nan_label_iso)
+
+
+def add_triple_with_none(kind, edge):
+    g = kind()
+    g.add_edge(edge, None)
+    return list(g.edges(sort=True))
+
+
+def packed_vertex_in_edge_records():
+    edge = ((1, 2, 'red'), None, None)
+    g = DiGraph()
+    g.add_edges([edge])
+    return list(DiGraph([edge]).edges(sort=True)), list(g.edges(sort=True))
+
+
+case('R3-02 packed triple with explicit None', lambda: add_triple_with_none(Graph, (1, 2, 'red')))
+case('R3-02 directed packed list with explicit None', lambda: add_triple_with_none(DiGraph, [1, 2, 'red']))
+case('R3-02 triple vertex in unlabelled edge records', packed_vertex_in_edge_records)
+case('R3-03 NaN inside attached cycle', lambda: weighted_path(Graph([
+    (0, 1, 1), (1, 2, 1), (1, 3, 1), (1, 4, 5), (3, 4, float('nan'))]), 2))
+case('R3-03 NaN inside nested attached cycle', lambda: weighted_path(Graph([
+    (0, 1, 1), (1, 2, 1), (1, 5, 2), (5, 3, 1), (5, 4, 5), (3, 4, float('nan'))]), 2))
