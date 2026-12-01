@@ -138,13 +138,14 @@ lifecycle("keyword-only default", ["a", "*r", "k:"], ["a", "*r", "k:="], ["a", "
   check("since: kept for recorded parameters, newLevel for new ones", w.params.map((p) => `${p.name}@${p.since}`).join(",") === "obj@1,more@5,options@2", w.params.map((p) => `${p.name}@${p.since}`).join(","));
 }
 
-// a reviewed kind change (core-api-changes.json, old and new a kind in parentheses): a factory function that became
-// its class.  Without the entry it fails; with it, --check asks for --update, which records the class at the name's
-// own level, its members at the new one, and is then clean; the entry is stale once nothing needs it
+// a reviewed kind change (core-api-changes.json, "kind": true, old and new a kind in parentheses): a factory function
+// that became its class.  Without the entry it fails; with it, --check asks for --update, which records the class at
+// the name's own level, its members at the new one, and is then clean; the entry is stale (reported, to be removed)
+// while the recorded kind isn't its new one
 {
   const recorded = surface(sig(["iterable", "r="]), 3);
   const asClass = (members = {}) => ({ prefixes: [], modules: { m: { names: { f: { kind: "class", members } } } } });
-  const change = { name: "m.f", old: "(function)", new: "(class)", reason: "r", pr: 1 };
+  const change = { name: "m.f", kind: true, old: "(function)", new: "(class)", reason: "r", pr: 1 };
   const bare = merge(recorded, asClass(), 4);
   check("kind change: unreviewed fails", bare.problems.some((p) => p === "m.f: its kind changed from function to class"), bare.problems.join("; "));
   const other = merge(recorded, asClass(), 4, [{ ...change, old: "(class)", new: "(function)" }]);
@@ -153,7 +154,7 @@ lifecycle("keyword-only default", ["a", "*r", "k:"], ["a", "*r", "k:="], ["a", "
   check("kind change: reviewed, --check asks for --update", c.problems.length === 0 && c.added > 0, `added ${c.added}; ${c.problems.join("; ")}`);
   const f = c.api.modules.m.names.f;
   check("kind change: the class keeps the name's level, its member at the new one", f.kind === "class" && f.since === 1 && f.params === undefined && f.members.g.since === 4, JSON.stringify(f));
-  check("kind change: the entry is needed before --update", staleChanges(recorded, [change]).length === 1 && staleChanges(c.api, [change]).length === 0, staleChanges(c.api, [change]).join("; "));
+  check("kind change: stale while the recorded kind isn't its new one, not after --update", staleChanges(recorded, [change]).length === 1 && staleChanges(c.api, [change]).length === 0, staleChanges(c.api, [change]).join("; "));
   const again = merge(c.api, asClass({ g: { kind: "function", params: strip(sig(["self"])) } }), 5, [change]);
   check("kind change: then --check is clean", again.problems.length === 0 && again.added === 0, `added ${again.added}; ${again.problems.join("; ")}`);
   const back = merge(c.api, generated(["iterable", "r="]), 5, [change]);
@@ -169,6 +170,39 @@ lifecycle("keyword-only default", ["a", "*r", "k:"], ["a", "*r", "k:="], ["a", "
   const sigChange = { name: "m.f", old: "(iterable)", new: "(class)", reason: "r", pr: 1 };
   const notKind = merge(recorded, asClass(), 4, [sigChange]);
   check("kind change: a parameter name in parentheses is not a kind", notKind.problems.length === 1, notKind.problems.join("; "));
+  // (without "kind": true, an entry that reads as a kind change is a signature approval, and doesn't approve one)
+  const unflagged = merge(recorded, asClass(), 4, [{ ...change, kind: undefined }]);
+  check("kind change: an entry without the flag doesn't approve it", unflagged.problems.some((p) => p === "m.f: its kind changed from function to class"), unflagged.problems.join("; "));
+  // (the review's cases: a signature approval "(function)" to "(constant)", a one-parameter function's parameter
+  // renamed, is applied as a signature, and isn't stale after it; and a later real kind change isn't laundered by it)
+  const fn = (p) => ({ format: "sagebrush-core-api", api: 1, level: 3, prefixes: [], modules: { m: { since: 1, names: { f: { kind: "function", since: 1, params: sig([p]) } } } } });
+  const rename = { name: "m.f", old: "(function)", new: "(constant)", reason: "r", pr: 1 };
+  const renamed = merge(fn("function"), generated(["constant"]), 4, [rename]);
+  check("signature approval (function) to (constant): applied as a signature", renamed.problems.length === 0 && renamed.added > 0 && renamed.api.modules.m.names.f.params[0].name === "constant", renamed.problems.join("; "));
+  check("signature approval (function) to (constant): not stale after --update", staleChanges(renamed.api, [rename]).length === 0, staleChanges(renamed.api, [rename]).join("; "));
+  const toConst = merge(renamed.api, { prefixes: [], modules: { m: { names: { f: { kind: "constant" } } } } }, 5, [rename]);
+  check("signature approval (function) to (constant): a later kind change still fails", toConst.problems.some((p) => p === "m.f: its kind changed from function to constant"), toConst.problems.join("; "));
+  // (the flag's shape: exactly true, with old and new entry kinds)
+  const bad = (name, c) => {
+    let threw = false;
+    try {
+      readChanges(doc(c));
+    } catch {
+      threw = true;
+    }
+    check(`kind change: ${name} is refused`, threw);
+  };
+  bad("a flag that isn't true", { ...change, kind: "yes" });
+  bad("a flagged entry whose new isn't a kind", { ...change, new: "(x, y=)" });
+  bad("a flagged entry whose old isn't a kind", { ...change, old: "(iterable)" });
+  bad("a flagged removal", { ...change, new: "(absent)", upstream: "u" });
+  let read = [];
+  try {
+    read = readChanges(doc(rename));
+  } catch (e) {
+    read = [String(e)];
+  }
+  check("signature approval (function) to (constant): accepted unflagged", read.length === 1 && read[0]?.name === "m.f", String(read[0]));
 }
 
 // the base branch's surface (baseErrors): nothing recorded at a level the base has reported unless the base has it

@@ -28,10 +28,12 @@
 // --update records exactly a listed change (the recorded signature is old,
 // the generated one new) and nothing broader; --check fails on an entry the
 // surface no longer needs (its function's recorded signature isn't new), so
-// entries don't pile up.  A reviewed kind change, old and new each a kind in
-// parentheses ("(function)" to "(class)": a factory that became its class, with
-// the same calls), records the new kind: the name keeps its level, and its new
-// members and parameters are recorded at level + 1.
+// entries don't pile up.  A reviewed kind change, an entry with "kind": true and
+// old and new each a kind in parentheses ("(function)" to "(class)": a factory
+// that became its class, with the same calls), records the new kind: the name
+// keeps its level, and its new members and parameters are recorded at level + 1.
+// Only the flag makes an entry a kind change: without it, "(function)" is a
+// signature, a function of one parameter named function, as before.
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -295,16 +297,19 @@ export function readChanges(text) {
     // release that removed it; @sagebrush's ruling on P3b-1, Nov 7)
     const removal = c?.new === "(absent)";
     const okRemoval = !removal || (/^\([a-z]+\)$/.test(c.old) && typeof c.upstream === "string" && c.upstream !== "");
-    if (!ok || !okRemoval) throw new Error(`core-api-changes.json: a bad entry ${JSON.stringify(c).slice(0, 200)}`);
+    // (a reviewed kind change: "kind": true, exactly, with old and new each an entry kind)
+    const okKind = c?.kind === undefined || (c.kind === true && KINDS.test(c.old) && KINDS.test(c.new));
+    if (!ok || !okRemoval || !okKind) throw new Error(`core-api-changes.json: a bad entry ${JSON.stringify(c).slice(0, 200)}`);
   }
   if (new Set(list.map((c) => c.name)).size !== list.length) throw new Error("core-api-changes.json: two entries for one name");
   return list;
 }
 
-// A reviewed kind change: {name, old: "(function)", new: "(class)", reason, pr}, both an entry kind (a signature
-// "(x)" is a parameter's name, never one of these)
+// A reviewed kind change: {name, kind: true, old: "(function)", new: "(class)", reason, pr}.  The flag alone makes
+// it one (readChanges checks that old and new are entry kinds): an entry without it is a signature approval, even
+// "(function)" to "(constant)", a rename of a one-parameter function's parameter
 const KINDS = /^\((function|class|constant|module)\)$/;
-const isKindChange = (c) => KINDS.test(c.old) && KINDS.test(c.new);
+const isKindChange = (c) => c.kind === true;
 
 // The recorded entry of a dotted name (module.name, or module.Class.member), or undefined
 function recordedEntry(api, name) {
@@ -389,7 +394,7 @@ export function merge(recorded, gen, newLevel, changes = []) {
   const mergeParams = (where, rp, gp, since) => {
     if (gp === "opaque" || rp === "opaque" || !Array.isArray(rp)) return gp === "opaque" ? "opaque" : gp.map((p) => ({ ...p, since }));
     // (a reviewed incompatible change: exactly its old signature to exactly its new one)
-    const c = changes.find((x) => x.name === where);
+    const c = changes.find((x) => x.name === where && !isKindChange(x));
     if (c && signature(rp) === c.old && signature(gp) === c.new) {
       added++;
       return gp.map((p) => ({ ...p, since: newLevel }));
