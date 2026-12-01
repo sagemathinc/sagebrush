@@ -243,7 +243,7 @@ from _rill.eval import Session
 from _rill.parse import parse
 s = Session(lambda t: None, lambda t: None)
 for code in ['x <- rep("a", 50000L)', 'e <- rep("", 50000L)', 'y1 <- rep(c("b", "a", "b", "B"), 12500L)', 'y2 <- rep(c("B", "b", "b", "a"), 12500L)',
-             'w <- rep(c("%s", "%s"), 50L)' % ("a" * 2000, "b" * 2000)]:
+             'w <- rep(c("%s", "%s"), 50L)' % ("a" * 2000, "b" * 2000), 'one <- "%s"' % ("a" * 600000)]:
     s.evaluate(parse(code)[0])
 reserved = [0]
 real_enter = mem.Reservation.__enter__
@@ -254,7 +254,7 @@ def spy(self):
 mem.Reservation.__enter__ = spy
 out = {}
 for code in ['rank(x, ties.method = "first")', 'rank(x)', 'sort(x)', 'order(x)', 'order(y1, y2)', 'rank(w)', 'sort(w)',
-             'order(e)', 'sort(e)', 'rank(e)']:
+             'order(e)', 'sort(e)', 'rank(e)', 'rank(one, ties.method = "first")', 'sort(one)', 'order(one)']:
     reserved[0] = 0
     tracemalloc.start()
     s.evaluate(parse(code)[0])
@@ -495,14 +495,14 @@ cases = {
   "rank(z)": 50 * 64 * 2 + 50 * 32 * 2 + 50 * 64,
   'rank(x, ties.method = "min")': 50 * 32 * 2 + 50 * 32 * 2 + 50 * 32,
   "rank(w)": 50 * 64 * 2 + 50 * 32 * 2 + 50 * 64 + 50 * 136 * 2,
-  "rank(ch)": 2 * 64 * 2 + 2 * 32 * 2 + 2 * 136 + (80 + 16) * 2 + 8,
-  "rank(lch)": 2 * 64 * 2 + 2 * 32 * 2 + 2 * 136 + (80 + 16 * 1000) * 2 + 8 * 1000,
-  "sort(lch)": 2 * 136 + 2 * 32 + 2 * 136 + (80 + 16 * 1000) * 2 + 8 * 1000,
+  "rank(ch)": 2 * 64 * 2 + 2 * 32 * 2 + 2 * 136 + (80 + 16) * 2 + 16,
+  "rank(lch)": 2 * 64 * 2 + 2 * 32 * 2 + 2 * 136 + (80 + 16 * 1000) * 2 + 16 * 1000,
+  "sort(lch)": 2 * 136 + 2 * 32 + 2 * 136 + (80 + 16 * 1000) * 2 + 16 * 1000,
   # (strings: the sort keys are the strings' collation keys, held as character elements, and each key's
   # tuples beyond that: collate.key_bytes, 80 + 16 for each character of a non-empty string, and 8 for each
   # character of the longest while its key is built)
-  "sort(ch)": 2 * 136 + 2 * 32 + 2 * 136 + (80 + 16) * 2 + 8,
-  "order(ch)": 2 * 32 * 2 + 2 * 136 + (80 + 16) * 2 + 8,
+  "sort(ch)": 2 * 136 + 2 * 32 + 2 * 136 + (80 + 16) * 2 + 16,
+  "order(ch)": 2 * 32 * 2 + 2 * 136 + (80 + 16) * 2 + 16,
   "xa[j] <- 0L": 50 * 32 + 50 * 32 + 32,
   "xa[[3]] <- 7L": 50 * 32 + 50 * 32 + 32,
   'wa["a1"] <- 1': 51 * 64 + 50 * 32 + 64 + 51 * 32 + 51 * 136,

@@ -22,11 +22,11 @@ for _k, _c in enumerate("abcdefghijklmnopqrstuvwxyz"):
 # a key's bytes, measured with tracemalloc (CPython 3.14), the key with its dict entry or sort slot: an empty string's
 # about 125 (within its element's 136, as its tuples are shared), a non-empty one's at most 216 + 16 for each character
 # (231 for 1 character, 295 for 5, 535 for 20, 3,394 for 200, 20,000 keys in a dict or a sort); and while the
-# longest is built, a third tuple of 8 bytes for each of its characters (24 to 24.9 bytes per character measured for
-# single keys of 1,000 to 100,000 characters)
+# longest is built, the tuples being grown from their generators, 16 bytes for each of its characters (24 to 24.9 bytes
+# per character in all measured for single keys of 1,000 to 600,000 characters)
 KEY_BYTES_NONEMPTY = 216
 KEY_BYTES_PER_CHAR = 16
-KEY_BUILD_PER_CHAR = 8
+KEY_BUILD_PER_CHAR = 16
 ELEMENT_BYTES = 136
 
 
