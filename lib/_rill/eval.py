@@ -95,12 +95,7 @@ class Session:
         self.depth = 0
 
     def warn(self, message, call=None):
-        # (R 4.5.3 keeps a warning's first 1000 bytes, then " [... truncated]", and a statement's first 50
-        # warnings)
-        if len(message) > 250 and len(message.encode("utf-8")) > 1000:
-            message = message.encode("utf-8")[:1000].decode("utf-8", "ignore") + " [... truncated]"
-        if len(self.warnings) < 50:
-            self.warnings.append((call, message))
+        self.warnings.append((call, message))
 
     def _superassign_check(self, name):
         """x <<- v at top level searches the global environment's parents (the attached packages and base), never

@@ -86,6 +86,11 @@
    "reason": "lists: options()'s value printed (A1.6)",
    "sha256": "e996e7bc861af8a4c5b1ec3140fc965f8d8093f19fde737a6826e2bebf0dd3c2"
   },
+  "rill-tests/arith/test_2.R#mod-loss-of-accuracy-per-element": {
+   "class": "not-implemented",
+   "reason": "several warnings in one statement (A1.4)",
+   "sha256": "1b29f13866794d9989161b95e0b52c8eb8ba2b4fadc15878469dd36431b3a779"
+  },
   "rill-tests/arith/test_3.R#as-character-15-digits-correctly-rounded": {
    "class": "r-inexact",
    "reason": "R's 15-digit as.character is not correctly rounded here; Rill's is (documented deviation, design/rill.md section 14)",
@@ -105,6 +110,11 @@
    "class": "libm-rounding",
    "reason": "complex power's last bit at 17 digits: R uses glibc's libm, Rill the runtime's; each part 1 ulp from R's, the same at 7 digits",
    "sha256": "ee51ca06041a2677b7f1a02d1383b7b58cf2deffedc2243f5a74f0490bbc124c"
+  },
+  "rill-tests/core/test_1.R#colon-chr-bad": {
+   "class": "not-implemented",
+   "reason": "several warnings in one statement, after an error (A1.4)",
+   "sha256": "1b29f13866794d9989161b95e0b52c8eb8ba2b4fadc15878469dd36431b3a779"
   },
   "rill-tests/core/test_2.R#cat-file-effect": {
    "class": "not-implemented",
@@ -131,10 +141,30 @@
    "reason": "the F distribution (pf, qf), a later distributions PR (A3)",
    "sha256": "59d44d82d41475d48fe36ba5fe796ad80fdc42b8971578472099610c9b65fa89"
   },
+  "rill-tests/distributions/test_3.R#dist3-19": {
+   "class": "not-implemented",
+   "reason": "several warnings in one statement (A1.4)",
+   "sha256": "ec44a94d9ee911cb1ce57aa22e87fec625bffdc71388d8e792c34e503f0f8d83"
+  },
+  "rill-tests/distributions/test_3.R#dist3-20": {
+   "class": "not-implemented",
+   "reason": "several warnings in one statement (A1.4)",
+   "sha256": "82afb3b77a7fd10e2a58841e900fe5d7c544d1bc723a4ec7b0c5f7135aec7af8"
+  },
+  "rill-tests/distributions/test_3.R#dist3-27": {
+   "class": "not-implemented",
+   "reason": "several warnings in one statement (A1.4)",
+   "sha256": "ec44a94d9ee911cb1ce57aa22e87fec625bffdc71388d8e792c34e503f0f8d83"
+  },
   "rill-tests/distributions/test_3.R#dist3-33": {
    "class": "not-implemented",
    "reason": "qbinom() of a log probability below log(2^-1022), where R's own binomial tails can underflow with warnings (A3)",
    "sha256": "d32c656d93e4c594382dd67d072a8b907369617f873f1e404add59dffcd61b2a"
+  },
+  "rill-tests/distributions/test_3.R#dist3-4": {
+   "class": "not-implemented",
+   "reason": "several warnings in one statement (A1.4)",
+   "sha256": "44e96f14112c3e116f53a88dcbb4fba4bd29a3b699cc6e14681f1698cf768c36"
   },
   "rill-tests/distributions/test_3.R#dist3-42": {
    "class": "not-implemented",
@@ -555,6 +585,11 @@
    "class": "not-implemented",
    "reason": "R's error line names prettyNum(.Internal(format(...))) with a Calls: line (and an In addition: warning for Inf); Rill names format() (A3: strings)",
    "sha256": "169d5a04b3aacd0f9666ef1f8286e06c7747295a4748dd648835619929d5e645"
+  },
+  "rill-tests/str/test_9.R#positions-outside-range-warn-per-argument": {
+   "class": "not-implemented",
+   "reason": "two warnings from one statement: Rill's core prints one per statement for now (A3: the core's warnings)",
+   "sha256": "1b29f13866794d9989161b95e0b52c8eb8ba2b4fadc15878469dd36431b3a779"
   },
   "rill-tests/vec/test_4.R#max-str-accent": {
    "class": "not-implemented",
