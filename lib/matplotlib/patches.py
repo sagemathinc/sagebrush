@@ -16,14 +16,15 @@ def _f(v):
     return float(v)
 
 
-def _check_color(c):
-    # (a color as matplotlib's to_rgba reads it: one it refuses, its ValueError; one sagebrush doesn't support yet
-    # is left to the drawing)
-    if c is None:
+def _check_color(c, alpha=None):
+    # (a color as matplotlib's to_rgba reads it, with the patch's alpha replacing its own: one it refuses, its
+    # ValueError; sagebrush's own CSS forms ('currentColor', 'rgba(...)' as drawn) and one not supported yet are left
+    # to the drawing)
+    if c is None or (isinstance(c, str) and (c == "currentColor" or c.startswith(("rgba(", "rgb(")))):
         return
     from matplotlib.colors import to_rgba
     try:
-        to_rgba(c)
+        to_rgba(c, alpha)
     except NotImplementedError:
         pass
 
@@ -40,8 +41,8 @@ class Patch:
             face = color if face is None else face
             edge = color if edge is None else edge
         # (each color checked when given, as matplotlib's set_facecolor/set_edgecolor: an invalid one its ValueError)
-        _check_color(face)
-        _check_color(edge)
+        _check_color(face, alpha)
+        _check_color(edge, alpha)
         self._face, self._edge, self._fill = face, edge, bool(fill)
         self._alpha, self._lw, self._label = alpha, linewidth if linewidth is not None else lw, label
         self._face_default = "#1f77b4"  # (matplotlib's patch.facecolor, C0; add_patch's own)
@@ -85,12 +86,12 @@ class Patch:
                 pr.options[k] = o[k]
 
     def set_facecolor(self, c):
-        _check_color(c)
+        _check_color(c, self._alpha)
         self._face = c
         self._restyle()
 
     def set_edgecolor(self, c):
-        _check_color(c)
+        _check_color(c, self._alpha)
         self._edge = c
         self._restyle()
 

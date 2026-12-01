@@ -258,9 +258,10 @@ def _handle_artist(p):
     if p.kind == "polygon":
         from matplotlib.patches import Rectangle as _PRect
         o = p.options
-        # (the colors as the patch was given them (an RGBA tuple kept exactly), else as drawn)
-        face = o.get("face_given") if o.get("face_given") is not None else o.get("color")
-        edge = o.get("edge_given") if o.get("edge_given") is not None else o.get("edgecolor")
+        # (the colors as the patch was given them (an RGBA tuple kept exactly), else as drawn, a drawn 'rgba(...)' read
+        # back as RGBA)
+        face = o.get("face_given") if o.get("face_given") is not None else _css_rgba(o.get("color"))
+        edge = o.get("edge_given") if o.get("edge_given") is not None else _css_rgba(o.get("edgecolor"))
         r = _PRect((0, 0), 1, 1, facecolor=face, edgecolor=edge, fill=o.get("fill", True),
                    alpha=o.get("alpha"), linewidth=o.get("linewidth", o.get("thickness")),
                    label=o.get("label_given", o.get("label")))
@@ -269,6 +270,17 @@ def _handle_artist(p):
     if p.kind == "axline":
         return _AxLine2D(p)
     return _Artist(p, "patches.Rectangle")
+
+
+def _css_rgba(c):
+    """a drawn CSS color 'rgba(r, g, b, a)' as an RGBA tuple; another as it is"""
+    if isinstance(c, str) and c.startswith("rgba(") and c.endswith(")"):
+        try:
+            r, g, b, a = (float(v) for v in c[5:-1].split(","))
+        except ValueError:
+            return c
+        return (r / 255, g / 255, b / 255, a)
+    return c
 
 
 def _given_rgba(c):

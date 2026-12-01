@@ -174,3 +174,10 @@ def h_none():
     h = ax.legend().legend_handles[0]; return h.get_facecolor(), h.get_edgecolor()
 r("handle of a transparent patch under an alpha", h_none)
 r("an invalid face color", lambda: Rectangle((0, 0), 1, 1, facecolor=(1, 0, 0, 2)).get_facecolor())
+# a translucent fill_between in a legend; an out-of-range RGBA set under the patch's alpha (the alpha replaces it)
+def fb_legend():
+    fig, ax = plt.subplots(); ax.fill_between([0, 1], [1, 1], color=(1, 0, 0, .5), label="Area"); return texts(ax.legend())
+r("translucent fill_between legend", fb_legend)
+def set_under_alpha():
+    p = Rectangle((0, 0), 1, 1, alpha=.25); p.set_facecolor((1, 0, 0, 2)); p.set_edgecolor((1, 0, 0, 2)); return p.get_facecolor(), p.get_edgecolor()
+r("RGBA past 1 under an alpha", set_under_alpha)
