@@ -258,3 +258,5 @@ def shared_relinear(a, b):
     b.set_yscale("linear")
     return t(a.get_ylim()), t(b.get_ylim())
 runw("shared auto True limits, the same scale set again", shared_relinear, 2, sharey=True)
+# log data, auto=True limits, ticks set, then a linear scale: the view ticks widened kept
+runw("log, auto True, ticks, linear scale", lambda ax: (ax.set_xscale("log"), ax.plot([1, 10], [1, 10]), ax.set_xlim(2, 4, auto=True), ax.set_xticks([1, 5]), ax.set_xscale("linear"), t(ax.get_xlim()))[5])

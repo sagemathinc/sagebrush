@@ -271,10 +271,6 @@ def _rescale_views(ax, a, old):
     i = 0 if a == "x" else 2
     if not any(b is not None and b[i] is not None for g in ax._group(a) for b in (q.bbox() for q in g._prims)):
         return
-    # (with nothing finite plotted on the axis there is nothing to autoscale from: a view held stays, as matplotlib's
-    # autoscale_view of no data keeps the view)
-    if not ax._has_data(a):
-        return
     for g in ax._group(a):
         if not g._opts.get("_" + a + "fixed"):
             g._opts.pop("_" + a + "view", None)
