@@ -106,29 +106,19 @@
    "reason": "aggregate() (A3: merge and aggregate)",
    "sha256": "32fd1337f574263be6fc85ea46e118d4c50194205fa4647489c491ede56f5f07"
   },
-  "rill-tests/df/test_1.R#df-11": {
-   "class": "not-implemented",
-   "reason": "the mtcars dataset (A3: datasets)",
-   "sha256": "399c666a756fe33ab586cb7cea37e206555ca929e2a839f3f2723c3f35438a8d"
-  },
   "rill-tests/df/test_1.R#df-12": {
    "class": "not-implemented",
-   "reason": "the mtcars dataset and table() (A3: datasets)",
-   "sha256": "399c666a756fe33ab586cb7cea37e206555ca929e2a839f3f2723c3f35438a8d"
+   "reason": "table() (A3: tables)",
+   "sha256": "d99fe409fb44cbb3aeb1c25ee90c117ebc7d306b1bc728dee07fec5503403546"
   },
   "rill-tests/df/test_1.R#df-13": {
    "class": "not-implemented",
    "reason": "colMeans() and sapply() (A3: apply family)",
    "sha256": "6116c2852e6817d2488e5756dd6ae555498d3d7d60fc2082c14e66a11e913bb1"
   },
-  "rill-tests/df/test_1.R#df-15": {
-   "class": "not-implemented",
-   "reason": "the iris dataset (A3: datasets)",
-   "sha256": "4b57d6de674d22367004ae1eb909abc7c4ef128b13edc99e828fd663ae40af66"
-  },
   "rill-tests/df/test_1.R#df-16": {
    "class": "not-implemented",
-   "reason": "the mtcars dataset and tapply() (A3: datasets)",
+   "reason": "with() and tapply() (A3: apply family)",
    "sha256": "28f3664351953caba42271ab50986bd697e871c9faff275b553925ca8ce835bf"
   },
   "rill-tests/df/test_1.R#df-17": {
