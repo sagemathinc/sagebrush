@@ -422,7 +422,7 @@ def autoscale(ax, enable, axis, tight=None):
         if enable or enable is None:
             # (an inverted axis stays inverted, as matplotlib's autoscale_view keeps the direction)
             lo, hi = ax.get_xlim() if a == "x" else ax.get_ylim()
-            for k in (a + "min", a + "max", "_" + a + "view", "_" + a + "fixed"):
+            for k in (a + "min", a + "max", "_" + a + "view", "_" + a + "fixed", "_" + a + "off"):
                 ax._opts.pop(k, None)
             ax._opts[a + "invert"] = bool(hi < lo)
             i = 0 if a == "x" else 2
@@ -435,6 +435,10 @@ def autoscale(ax, enable, axis, tight=None):
             ax._opts[a + "min"], ax._opts[a + "max"] = lo, hi
             ax._opts["_" + a + "fixed"] = True
             ax._opts.pop(a + "invert", None)
+            # (this Axes' autoscaling alone off: the others sharing the axis still autoscale it, as matplotlib's
+            # flag is each Axes' own; their view is this one's again when they autoscale)
+            ax._opts["_" + a + "off"] = True
+            continue
         ax._sync(a)
 
 
