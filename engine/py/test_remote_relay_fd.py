@@ -10,6 +10,7 @@ top bit for binary):
   runner without engine pages, text that isn't UTF-8;
 - the fd: a pipe, a datagram socket, an unconnected and a listening socket refused (and by the command, exit 2);
   --relay-fd with any other option refused;
+- an fd above a lowered RLIMIT_NOFILE closed all the same (SEC B H1);
 - the command as a process: every other inherited fd closed at start (a pipe's write end sees its reader's EOF), the
   relay fd close-on-exec, a receipt acked over it, and exit 0 when the host closes its end.
 
@@ -344,6 +345,23 @@ async def test_cli_closes_other_fds():
             p.kill()
         os.close(pr)
         b.close()
+
+
+def test_close_other_fds_beyond_lowered_limit():
+    """SEC B H1: an fd inherited above a lowered RLIMIT_NOFILE (soft and hard) is still closed; the kept fd survives."""
+    import subprocess
+    code = (
+        "import os, resource, sys\n"
+        "from sagebrush.remote import relay as R\n"
+        "r, w = os.pipe()\n"
+        "os.dup2(r, 100); os.dup2(w, 7)\n"
+        "resource.setrlimit(resource.RLIMIT_NOFILE, (50, 50))\n"
+        "R.close_other_fds(7)\n"
+        "try:\n    os.fstat(100); sys.exit('fd 100 survived')\nexcept OSError: pass\n"
+        "os.fstat(7)\n"
+        "print('ok')\n")
+    p = subprocess.run([sys.executable, "-c", code], cwd=HERE, capture_output=True, text=True, timeout=60)
+    assert p.returncode == 0 and p.stdout.strip() == "ok", (p.returncode, p.stdout, p.stderr)
 
 
 if __name__ == "__main__":

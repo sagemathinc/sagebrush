@@ -632,13 +632,36 @@ class FdLeg(Leg):
 
 
 def close_other_fds(keep):
-    """Every inherited fd above 2 except keep closed (R1, R5: the runner holds only stdio and its relay fd)."""
+    """Every inherited fd above 2 except keep closed (R1, R5: the runner holds only stdio and its relay fd).  An fd can
+    outlive a sweep bounded by SC_OPEN_MAX (the soft RLIMIT_NOFILE: a parent may lower it after opening the fd), so the
+    process's own fd table is listed first (/proc/self/fd, else /dev/fd) and each fd in it closed; then the sweep runs
+    to the larger of the soft and hard limits, as a fallback where no table can be listed."""
+    for table in ("/proc/self/fd", "/dev/fd"):
+        try:
+            listed = [int(x) for x in os.listdir(table)]
+        except (OSError, ValueError):
+            continue
+        for fd in listed:
+            if fd > 2 and fd != keep:
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass  # (the listing's own fd, already gone)
+        break
+    hi = -1
     try:
-        hi = os.sysconf("SC_OPEN_MAX")
+        import resource
+        soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+        hi = max(x for x in (soft, hard) if x != resource.RLIM_INFINITY) if any(x != resource.RLIM_INFINITY for x in (soft, hard)) else -1
+    except (ImportError, OSError, ValueError):
+        pass
+    try:
+        hi = max(hi, os.sysconf("SC_OPEN_MAX"))
     except (AttributeError, ValueError, OSError):
-        hi = -1
+        pass
     if hi <= 0:
         hi = 65536
+    hi = min(hi, 1 << 20)  # (a walk, where close_range(2) is missing, stays bounded; the listing above covers the rest)
     # (CPython's closerange uses close_range(2) where the kernel has it; otherwise it walks the range)
     os.closerange(3, keep)
     os.closerange(keep + 1, max(hi, keep + 1))
