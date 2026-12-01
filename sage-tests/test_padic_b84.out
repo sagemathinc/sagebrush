@@ -69,6 +69,7 @@
 23 digit terms ValueError
 hold 1 low cap inverse conversion a^-2 + O(a^0)
 hold 1 inverse conversion with middle term a^-1 + 1 + O(a)
+hold round 2 even inverse conversion with middle term a^-2 + O(a^0)
 hold 2 finite coefficient a + O(a^2)
 hold 2 zero coefficient O(a^2)
 hold 2 exact coefficient a + O(a^7)

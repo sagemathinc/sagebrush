@@ -90,13 +90,14 @@ probe("23 digit alphabet", lambda: (str(Qp(11, 1, print_mode="digits")(10)), str
 probe("23 digit terms", lambda: Qp(3, 2, print_mode="digits", print_max_terms=1)(1))
 
 probe("hold 1 low cap inverse conversion", lambda: extension(3, True)(extension(1, True).gen()**(-2)))
-def nonzero_middle_term():
+def nonzero_middle_term(power):
     f = (x**2 + 3*x + 3)
     src = Qp(3, 1).extension(f, names="a")
     dst = Qp(3, 3).extension(f, names="a")
-    return dst(src.gen()**(-1))
+    return dst(src.gen()**power)
 
-probe("hold 1 inverse conversion with middle term", nonzero_middle_term)
+probe("hold 1 inverse conversion with middle term", lambda: nonzero_middle_term(-1))
+probe("hold round 2 even inverse conversion with middle term", lambda: nonzero_middle_term(-2))
 probe("hold 2 finite coefficient", lambda: L([0, Zp(3, 1)(1)]))
 probe("hold 2 zero coefficient", lambda: L([0, Zp(3, 1)(0, 1)]))
 probe("hold 2 exact coefficient", lambda: L([0, 1]))

@@ -91,13 +91,14 @@ probe("23 digit alphabet", lambda: (str(Qp(_sage_const_11 , _sage_const_1 , prin
 probe("23 digit terms", lambda: Qp(_sage_const_3 , _sage_const_2 , print_mode="digits", print_max_terms=_sage_const_1 )(_sage_const_1 ))
 
 probe("hold 1 low cap inverse conversion", lambda: extension(_sage_const_3 , True)(extension(_sage_const_1 , True).gen()**(-_sage_const_2 )))
-def nonzero_middle_term():
+def nonzero_middle_term(power):
     f = (x**_sage_const_2  + _sage_const_3 *x + _sage_const_3 )
     src = Qp(_sage_const_3 , _sage_const_1 ).extension(f, names="a")
     dst = Qp(_sage_const_3 , _sage_const_3 ).extension(f, names="a")
-    return dst(src.gen()**(-_sage_const_1 ))
+    return dst(src.gen()**power)
 
-probe("hold 1 inverse conversion with middle term", nonzero_middle_term)
+probe("hold 1 inverse conversion with middle term", lambda: nonzero_middle_term(-_sage_const_1 ))
+probe("hold round 2 even inverse conversion with middle term", lambda: nonzero_middle_term(-_sage_const_2 ))
 probe("hold 2 finite coefficient", lambda: L([_sage_const_0 , Zp(_sage_const_3 , _sage_const_1 )(_sage_const_1 )]))
 probe("hold 2 zero coefficient", lambda: L([_sage_const_0 , Zp(_sage_const_3 , _sage_const_1 )(_sage_const_0 , _sage_const_1 )]))
 probe("hold 2 exact coefficient", lambda: L([_sage_const_0 , _sage_const_1 ]))

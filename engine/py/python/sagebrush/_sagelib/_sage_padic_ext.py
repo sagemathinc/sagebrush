@@ -678,6 +678,11 @@ def _convert_extension(P, Q, y):
         # their representatives modulo the ground ring's cap.
         c0 = _mod(Q._c0, p, k)
         if j < 0 and not c0:
+            if not odd:
+                # For an even negative valuation, the power-basis scale is
+                # a power of p. Both parents use the same unit alpha^2 / p,
+                # so the source and destination factors cancel.
+                return _recap(E, y, r)
             # The constant coefficient has valuation one. Retain its first
             # nonzero digit so that alpha^2 / p is invertible.
             c0 = p * _mod(_F(Q._c0, p), p, 1)
