@@ -1,20 +1,20 @@
-"""A3's summary() (design/rill.md §4) of a number, logical or character vector, NULL, a factor and a data frame,
-and its printing, as R 4.5.3 shows them (rill-tests/inspect/).  Fitted to the oracle:
+"""A3's summary() of a data frame (design/rill.md §4), and its printing, as R 4.5.3 shows them
+(rill-tests/inspect/).  Every other value's summary is stats.py's; summary_dispatch sends each to its own.
+Fitted to the oracle:
 
-- a number vector's summary is its minimum, quartiles and maximum (quantile type 7: (1 - h) x[lo] + h x[hi], 300
-  random vectors identical to the last bit), its mean (R's long double two-pass mean of the non-NA values,
-  the shared kernel mean() uses), and the count of NA's when there are any.  It prints with 4 significant digits,
-  written together, after rounding to 8 - ceiling(log10(m)) decimals, never fewer than 0, where m is the largest
-  finite magnitude: 1e-10 beside 2 prints as 0.0, 1e-8 beside 1 survives.  The NA count is written on its own;
-- a logical vector's is its mode and the counts of FALSE, TRUE and NA that aren't zero, a character vector's or
-  NULL's its length, class and mode, as strings; a factor's the count of each level, then of NA's;
-- a data frame's is a table of cells "label:value  " per column, labels padded to their widest, numbers written
-  together and right-justified, factor counts likewise.  A column's name is indented by floor(lw - nchar/2), lw
-  the width of its labels.  It prints as R prints a table: blank cells for the shorter columns, and blocks of
-  columns that fit in the width.
+- a data frame's summary is a table of cells "label:value  " per column, labels padded to their widest.  A number
+  column's cells are its minimum, quartiles and maximum (quantile type 7: (1 - h) x[lo] + h x[hi]), its mean (R's
+  long double two-pass mean of the non-NA values, the shared kernel mean() uses) and its NA count, written with 4
+  significant digits, together and right-justified, after rounding to 8 - ceiling(log10(m)) decimals, never fewer
+  than 0, where m is the largest finite magnitude; a logical column's its mode and its nonzero counts of FALSE,
+  TRUE and NA; a string column's its length, class and mode; a factor's the count of each level, then of NA's.
+  A column's name is indented by floor(lw - nchar/2), lw the width of its labels.  A frame of no columns gives a
+  table of extent 0 x 0.
+- it prints as R prints a table: blank cells for the shorter columns, and blocks of columns that fit in the width.
 
-summary() refuses what these don't cover: other arguments, other classes, an empty number vector (R prints its
-values blank), a factor with more levels than R shows (maxsum: 100, or 7 in a data frame), other print digits.
+summary() of a data frame refuses what these don't cover: other arguments, other column kinds, an empty number
+column (R prints its values blank), a factor of more than 7 levels (R folds the rest into (Other)), other print
+digits.
 """
 
 import math
@@ -26,17 +26,15 @@ from .values import NULL, RList, RVector
 QUANTILE_NAMES = ["Min.", "1st Qu.", "Median", "Mean", "3rd Qu.", "Max."]
 NA_NAME = "NA's"
 SUMMARY_CLASS = ["summaryDefault", "table"]
-# the levels a factor's summary shows before R folds the rest into (Other): summary.factor's maxsum, and
-# summary.data.frame's
-FACTOR_LEVELS = 100
+# the levels a data frame's factor column shows before R folds the rest into (Other)
 DF_FACTOR_LEVELS = 7
 # print.summaryDefault's digits beside the default 7 (rill-tests/inspect/); zapping keeps this many digits
 SUMMARY_DIGITS = 4
 ZAP_DIGITS = 8
 EPS = 2.220446049250313e-16
-# the most entries a vector's summary has (six statistics and the NA count), and the bounds a data frame's summary
-# reserves before it formats anything: a cell's value (a number written with 4 significant digits, or a count) is
-# at most VALUE_WIDTH characters
+# the bounds a data frame's summary reserves before it formats anything: a number column's cells (six statistics
+# and the NA count), and a cell's value (a number written with 4 significant digits, or a count) at most
+# VALUE_WIDTH characters
 MOST = 7
 VALUE_WIDTH = 24
 
@@ -49,10 +47,6 @@ def _factors():
 def _frames():
     from . import frames
     return frames
-
-
-def _classed(data, names, t):
-    return RVector(t, data, {"names": RVector("character", names), "class": RVector("character", list(SUMMARY_CLASS))})
 
 
 def is_summary_default(v):
@@ -164,40 +158,15 @@ def _only_names(v):
         raise NotSupported("summary() of a vector with attributes other than names")
 
 
-def summary_(sess, call, args):
-    """summary(object): the summary of a vector, NULL, factor or data frame (module docstring)."""
-    if len(args) != 1:
-        raise NotSupported("summary() with arguments other than its object")
-    x = args[0][1]
-    fa, fr = _factors(), _frames()
-    if x is NULL:
-        with mem.reserve(3, "character", (3, "character"), (2, "character")):
-            return _classed(["0", "NULL", "NULL"], ["Length", "Class", "Mode"], "character")
-    if fr.is_df(x):
+def summary_dispatch(sess, call, args):
+    """summary(object, ...): a data frame's is the table below; any other value's is stats.py's summary()."""
+    x = next((v for name, v in args if name == "object"), None)
+    if _frames().is_df(x):
+        if len(args) != 1:
+            raise NotSupported("summary() of a data frame with arguments other than its object")
         return _df_summary(x, fmt.Options(sess.options["digits"], sess.options["scipen"], sess.options["width"]))
-    if fa.is_factor(x):
-        k = len(fa.levels_of(x)) + 1
-        # (a count and a name per level, and the NA count: reserved before the counting)
-        with mem.reserve(k, "integer", (k, "character")):
-            counts, names = _factor_counts(x, FACTOR_LEVELS)
-            return RVector("integer", counts, {"names": RVector("character", names)} if counts else None)
-    if not isinstance(x, RVector):
-        raise NotSupported("summary() of this kind of value")
-    _only_names(x)
-    if x.type in ("double", "integer"):
-        # (the sorted copy, and the result: its values, names and class)
-        with mem.reserve(len(x.data), "double", (MOST, "double"), (MOST, "character"), (2, "character")):
-            data, names = _number_summary(x)
-            return _classed(data, names, "double")
-    if x.type == "logical":
-        with mem.reserve(4, "character", (4, "character"), (2, "character")):
-            data, names = _logical_summary(x)
-            return _classed(data, names, "character")
-    if x.type == "character":
-        with mem.reserve(3, "character", (3, "character"), (2, "character")):
-            return _classed([str(len(x.data)), "character", "character"], ["Length", "Class", "Mode"],
-                            "character")
-    raise NotSupported("summary() of a %s vector" % x.type)
+    from .base import summary_ as stats_summary
+    return stats_summary(sess, call, args)
 
 
 # ---------------------------------------------------------------- data frames
@@ -290,20 +259,6 @@ def _df_summary(df, opts):
 
 # ---------------------------------------------------------------- printing
 
-def print_summary_default(v, write, opts):
-    """print() of a vector's summary: its names over its values, unquoted, as a named vector prints."""
-    names = v.attrs["names"].data
-    if v.type == "double":
-        _check_digits(opts)
-        k = 6 if names[:6] == QUANTILE_NAMES else None
-        if k is None:
-            raise NotSupported("printing this summary")
-        strs = [s.strip() for s in _number_strings(v.data[:k], opts)] + [str(int(x)) for x in v.data[k:]]
-    else:
-        strs = ["NA" if s is None else s for s in v.data]
-    fmt._print_named(strs, names, write, opts)
-
-
 def print_summary_table(v, write, opts):
     """print() of a data frame's summary: a header row of column names, then the cells, all left-justified, blank
     where a column is shorter; as many columns per block as fit in the width."""
@@ -327,11 +282,8 @@ def print_summary_table(v, write, opts):
 
 
 def print_reservation_chars(v):
-    """The characters print() of a summary lays out, as a bound (each cell padded to the widest of its column,
-    held twice: the lines and their join)."""
-    if is_summary_table(v):
-        rows, k = v.attrs["dim"].data
-        w = max([len(s) for s in v.attrs["dimnames"].data[1].data] + [len(s) for s in v.data if s is not None] + [24])
-        return 2 * (rows + 1) * k * (w + 1)
-    w = max([len(s) for s in v.attrs["names"].data] + [24])
-    return 4 * len(v.data) * (w + 1)
+    """The characters print() of a data frame's summary lays out, as a bound (each cell padded to the widest of its
+    column, held twice: the lines and their join)."""
+    rows, k = v.attrs["dim"].data
+    w = max([len(s) for s in v.attrs["dimnames"].data[1].data] + [len(s) for s in v.data if s is not None] + [24])
+    return 2 * (rows + 1) * k * (w + 1)

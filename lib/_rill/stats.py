@@ -1,0 +1,697 @@
+"""Descriptive statistics (design/rill.md A3): median, quantile, var, sd, fivenum, IQR, mad and summary of
+numeric vectors, as R 4.5.3 gives them (rill-tests/stats/test_2.R); imported at the first call (rill-more).
+
+What R gives, observed:
+
+- quantile: Hyndman and Fan's nine types (R's help).  For types 4 to 9 the position is a + p (n + 1 - a - b)
+  (a = b = 1 for type 7, 1/3 for type 8, 3/8 for type 9; a = 0, b = 1 for type 4; 1/2 for type 5; 0 for type
+  6), j = floor(position (1 + fuzz)) and g = position - j, set to 0 below fuzz (fuzz = 4 eps, 0 for type 7); a
+  position before the first or past the last order statistic gives it; otherwise x[j] when g is 0 or x[j] equals
+  x[j + 1], else (1 - g) x[j] + g x[j + 1].  Types 1 to 3: the position n p (n p - 1/2 for type 3), j the same,
+  g not fuzzed, gamma R's help's 0, 1/2 or 1, the order statistic itself for gamma 0 or 1 and 0.5 x[j] + 0.5
+  x[j + 1] for type 2's 1/2.  Probabilities within 100 eps outside [0, 1] are moved to it; the names are the
+  percentages to `digits` significant digits in fixed notation, without trailing zeros (NA's name is empty).
+- median: x[NA_integer_] for an NA (na.rm = FALSE) or no values; an odd length's middle element in x's own type
+  (TRUE for logicals); else the mean of the two middle ones (mean's extended-precision rule).
+- var and sd: the extended-precision sum over n, rounded to a double, is the mean; the squared deviations from it
+  are summed in extended precision and divided by n - 1 there, then rounded once; sd is var's square root.
+  Strings and complex numbers are coerced as as.double coerces them, with R's warnings.
+- fivenum: Tukey's hinges, 0.5 (x[floor(d)] + x[ceiling(d)]) for d = 1, floor((n + 3) / 2) / 2, (n + 1) / 2 and
+  their mirrors, in the sorted x with its names.  IQR: the two quartiles' difference.  mad: the constant times the
+  (low, high or usual) median of the absolute deviations from the centre, which defaults to the median of x after
+  its NAs are dropped.
+- summary: a numeric vector's quartiles, mean and NA count (class summaryDefault), printed with digits =
+  max(3, digits - 3): the finite values rounded to digits + 4 decimal digits below the largest (zapsmall), then a
+  named numeric vector whose NA and NaN print blank, or with an NA count, each value formatted and the count
+  apart; a logical vector's counts; anything else's length, class and mode.  round() of R 4: the nearer of
+  floor(x 10^d) / 10^d and the next, ties to the even one, and x itself when 10^-d is within about six units in
+  the last place of x.
+
+Memory (design §8.5): each reserves its peak before it computes: a sorted copy of x as doubles and the result.
+"""
+
+import fractions
+import math
+
+from . import mem
+from .eval import NotSupported, RError
+from .summary import _LD, _ld_first, _ld_mean
+from .values import MISSING, NULL, Lang, RVector, sym
+
+EPS = 2.220446049250313e-16
+FUZZ = 4 * EPS
+# (types 4 to 9: Hyndman and Fan's a and b)
+AB = {4: (0.0, 1.0), 5: (0.5, 0.5), 6: (0.0, 0.0), 7: (1.0, 1.0), 8: (1 / 3, 1 / 3), 9: (3 / 8, 3 / 8)}
+SUMMARY_NAMES = ("Min.", "1st Qu.", "Median", "Mean", "3rd Qu.", "Max.")
+
+
+# ---------------------------------------------------------------- arguments
+
+def _arg(args, name, default=MISSING):
+    for n, v in args:
+        if n == name:
+            return v
+    return default
+
+
+def _missing(e):
+    return e is None or e != e
+
+
+def _is_factor(v):
+    cls = v.attrs.get("class") if isinstance(v, RVector) and v.attrs else None
+    return cls is not None and "factor" in cls.data
+
+
+def _flag(v, what):
+    """A logical argument as `if` reads it; NA and other values are refused."""
+    if isinstance(v, RVector) and v.type in ("logical", "integer", "double") and v.data and not _missing(v.data[0]):
+        return bool(v.data[0])
+    raise NotSupported("%s other than TRUE or FALSE" % what)
+
+
+def _number(v, what):
+    if isinstance(v, RVector) and v.type in ("integer", "double") and len(v.data) == 1 and not _missing(v.data[0]):
+        return float(v.data[0])
+    raise NotSupported("%s other than one number" % what)
+
+
+def _numeric_elements(x):
+    """A logical, integer or double vector's elements as floats (None for NA)."""
+    return [None if e is None else float(e) for e in x.data]
+
+
+def _numeric(x, what):
+    """_numeric_elements of a plain (or named) logical, integer or double vector; anything else is refused."""
+    if not isinstance(x, RVector) or x.type not in ("logical", "integer", "double") or _is_factor(x):
+        raise NotSupported("%s of this kind of value" % what)
+    if x.attrs and set(x.attrs) - {"names"}:
+        raise NotSupported("%s of a value with attributes" % what)
+    return _numeric_elements(x)
+
+
+def _as_double(sess, x, call):
+    """as.double(x)'s elements for var and sd (None for NA), with as.double's warnings under `call`."""
+    if x.type == "character":
+        from .access import _parse_number
+        out, bad = [], False
+        for s in x.data:
+            e = _parse_number(s)
+            if e is False:
+                e, bad = None, True
+            out.append(e)
+        if bad:
+            sess.warn("NAs introduced by coercion", call)
+        return out
+    if x.type == "complex":
+        from .values import cplx_na
+        if any(not cplx_na(z) and z.imag != 0 for z in x.data):
+            sess.warn("imaginary parts discarded in coercion", call)
+        return [None if cplx_na(z) else z.real for z in x.data]
+    return _numeric_elements(x)
+
+
+def _inner(text):
+    """A call of R's own code (its errors and warnings name it), parsed from its text."""
+    from .parse import parse
+    return parse(text)[0]
+
+
+def _method(call, name):
+    return Lang(sym(name), call.args)
+
+
+# ---------------------------------------------------------------- rounding
+
+def round_digits(x, d):
+    """R 4's round(x, d) for a double x and an integer d."""
+    if x != x or x in (math.inf, -math.inf) or x == 0:
+        return x
+    # (10^-d within about six units in the last place of x, a subnormal's 2^-1074: x is its own rounding)
+    ulp = max(math.frexp(x)[1] - 53, -1074)
+    if -d - ulp * math.log10(2) < math.log10(6.3):
+        return x
+    if d < -330:
+        return math.copysign(0.0, x)
+    ax = abs(x)
+    if d > 300:
+        # (10^d past the doubles: the candidates computed exactly, each rounded once; R 4.5.3's are within a few
+        # units in the last place of these, which digits = 4's printing doesn't show)
+        p = fractions.Fraction(10) ** d
+        i = math.floor(fractions.Fraction(ax) * p)
+        lo, hi = float(i / p), float((i + 1) / p)
+    else:
+        p = 10.0 ** d
+        i = math.floor(ax * p)
+        lo, hi = i / p, (i + 1) / p
+    dl, dh = ax - lo, hi - ax
+    r = lo if dl < dh else hi if dh < dl else (lo if i % 2 == 0 else hi)
+    return math.copysign(r, x)
+
+
+def signif_digits(x, d):
+    """signif(x, d): round(x, d - ceiling(log10(|x|))), R's help's rule."""
+    if x != x or x in (math.inf, -math.inf) or x == 0:
+        return x
+    return round_digits(x, d - math.ceil(math.log10(abs(x))))
+
+
+def zapsmall(vals, digits):
+    """zapsmall(x, digits) of the finite values, the others kept."""
+    fin = [abs(v) for v in vals if v is not None and v == v and v not in (math.inf, -math.inf)]
+    if not fin:
+        return list(vals)
+    mx = max(fin)
+    d = max(0, digits - math.ceil(math.log10(mx))) if mx > 0 else digits
+    return [v if v is None or v != v or v in (math.inf, -math.inf) else round_digits(v, d) for v in vals]
+
+
+# ---------------------------------------------------------------- quantile
+
+def _position(n, p, t):
+    """The type-t quantile at p (a number in [0, 1]) of n >= 1 order statistics: (j, j + 1, gamma), 1-based and
+    within 1..n; the quantile is x[j] for gamma 0, x[j + 1] for 1, else (1 - gamma) x[j] + gamma x[j + 1]."""
+    fz = 0.0 if t == 7 else FUZZ
+    if t <= 3:
+        pos = n * p - 0.5 if t == 3 else n * p
+        j = math.floor(pos * (1 + fz))
+        g = pos - j
+        gam = (1.0 if g > 0 else 0.0) if t == 1 else (1.0 if g > 0 else 0.5) if t == 2 else \
+            (0.0 if g == 0 and j % 2 == 0 else 1.0)
+    else:
+        a, b = AB[t]
+        pos = a + p * (n + 1 - a - b)
+        j = math.floor(pos * (1 + fz))
+        g = pos - j
+        if g < fz:
+            g = 0.0
+        if j < 1:
+            return 1, 1, 0.0
+        if j >= n:
+            return n, n, 0.0
+        gam = g
+    return min(max(j, 1), n), min(max(j + 1, 1), n), gam
+
+
+def _quantile1(x, p, t):
+    """The type-t quantile at p of the sorted floats x (n >= 1)."""
+    if p is None or p != p:
+        return p
+    j, k, gam = _position(len(x), p, t)
+    lo, hi = x[j - 1], x[k - 1]
+    if gam == 0:
+        return lo
+    if gam == 1:
+        return hi
+    if lo == hi:
+        return lo
+    if gam == 0.5:
+        return 0.5 * lo + 0.5 * hi
+    return (1 - gam) * lo + gam * hi
+
+
+def _string_quantiles(xs, probs, t):
+    """Quantiles of sorted strings: types 1 and 3 pick order statistics (an NaN probability gives "NaN", R's NaN
+    as a string); type 7 is R's arithmetic error."""
+    n = len(xs)
+    if t == 7 and n:
+        raise _quantile_error("(1 - h) * qs[i]")
+    if t not in (1, 3):
+        raise NotSupported("quantile() of strings with type %d" % t)
+    out = []
+    for p in probs:
+        if p is None:
+            out.append(None)
+        elif p != p:
+            out.append("NaN")
+        elif n == 0:
+            out.append(None)
+        else:
+            j, k, gam = _position(n, p, t)
+            out.append(xs[(k if gam == 1 else j) - 1])
+    return out
+
+
+def _quantile_error(text):
+    err = RError("non-numeric argument to binary operator", _inner(text))
+    err.frames = ("quantile", "quantile.default")
+    return err
+
+
+def pct_name(p, digits):
+    """formatC(100 p, format = "fg", digits) and "%": fixed notation, `digits` significant, no trailing zeros."""
+    if p is None or p != p:
+        return ""
+    v = 100.0 * p
+    if v == 0:
+        return "0%"
+    mant, ex = ("%.*e" % (digits - 1, abs(v))).split("e")
+    ex = int(ex)
+    ds = mant.replace(".", "").rstrip("0") or "0"
+    if ex + 1 > digits:
+        # (an integer part longer than digits is kept whole: 25.5 at one digit is 26, R 4.5.3)
+        return ("-" if v < 0 else "") + "%.0f" % abs(v) + "%"
+    if ex >= 0:
+        s = ds + "0" * (ex + 1 - len(ds)) if len(ds) <= ex + 1 else ds[:ex + 1] + "." + ds[ex + 1:]
+    else:
+        s = "0." + "0" * (-ex - 1) + ds
+    return ("-" if v < 0 else "") + s + "%"
+
+
+def _digits(sess, v, call):
+    """quantile's digits, read only for names (R 4.5.3's checks, then formatC's limit of 50 with its warning, and
+    its whole number)."""
+    def stop(text):
+        err = RError("%s is not TRUE" % text, call)
+        err.frames = ("quantile", "quantile.default", "stopifnot")
+        return err
+    if not isinstance(v, RVector) or v.type not in ("integer", "double") or _is_factor(v):
+        raise stop("is.numeric(digits)")
+    if len(v.data) != 1:
+        raise NotSupported("quantile(digits =) other than one number")
+    d = v.data[0]
+    if _missing(d) or d < 1:
+        raise stop("digits >= 1")
+    if d > 50:
+        sess.warn("'digits' reduced to 50", _inner('formatC(x, format = "fg", width = 1, digits = digits)'))
+        return 50
+    return int(d)
+
+
+def _type(v, call):
+    """quantile's type: a number 1 to 9 (R 4.5.3: a logical or a string is its error too)."""
+    if isinstance(v, RVector) and v.type in ("integer", "double") and len(v.data) == 1 and not _missing(v.data[0]) \
+            and v.data[0] in range(1, 10):
+        return int(v.data[0])
+    if isinstance(v, RVector) and len(v.data) == 1:
+        raise RError("'type' must be an integer in 1..9", call)
+    raise NotSupported("quantile(type =) other than one value")
+
+
+def _probs(v, call, t):
+    if v is NULL:
+        return []
+    if isinstance(v, RVector) and v.type == "character" and not v.attrs:
+        # (strings: R's range check compares them as strings, then its arithmetic on them is the error)
+        from .collate import key
+        lo, hi = key("-2.22044604925031e-14"), key("1.00000000000002")
+        if any(p is not None and (key(p) < lo or key(p) > hi) for p in v.data):
+            raise RError("'probs' outside [0,1]", call)
+        raise _quantile_error("n * probs" if t <= 3 else "max(n - 1, 0) * probs" if t == 7 else
+                              "probs * (n + 1 - a - b)")
+    if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double") or _is_factor(v):
+        raise NotSupported("quantile(probs =) other than numbers")
+    ps = [None if e is None else float(e) for e in v.data]
+    eps = 100 * EPS
+    if any(p is not None and p == p and (p < -eps or p > 1 + eps) for p in ps):
+        raise RError("'probs' outside [0,1]", call)
+    return [p if p is None or p != p else min(1.0, max(0.0, p)) for p in ps]
+
+
+def _quantiles(sess, x, probs, na_rm, t, call, what="quantile"):
+    """The type-t quantiles of x's elements (floats, None for NA) at probs: (floats, None for NA)."""
+    if na_rm:
+        x = [e for e in x if not _missing(e)]
+    elif any(_missing(e) for e in x):
+        raise RError("missing values and NaN's not allowed if 'na.rm' is FALSE", call)
+    if not x:
+        return [None if p is None else (None if p == p else p) for p in probs]
+    xs = sorted(x)
+    return [_quantile1(xs, p, t) for p in probs]
+
+
+def quantile(sess, call, args):
+    x = _arg(args, "x")
+    for name, _ in args:
+        if name == "fuzz":
+            raise NotSupported("quantile(fuzz =)")
+    mcall = _method(call, "quantile.default")
+    if _is_factor(x):
+        if "ordered" not in x.attrs["class"].data:
+            raise RError("(unordered) factors are not allowed", mcall)
+        raise NotSupported("quantile() of an ordered factor")
+    if x is NULL:
+        x = RVector("double", [])
+    if not isinstance(x, RVector) or (x.attrs and set(x.attrs) - {"names", "dim", "dimnames"}):
+        raise NotSupported("quantile() of this kind of value")
+    na_rm = _arg(args, "na.rm")
+    na_rm = False if na_rm is MISSING else _flag(na_rm, "quantile(na.rm =)")
+    from .values import cplx_na
+    missing = (lambda e: e is None) if x.type == "character" else \
+        (lambda z: cplx_na(z) or z != z) if x.type == "complex" else _missing
+    if not na_rm and any(missing(e) for e in x.data):
+        raise RError("missing values and NaN's not allowed if 'na.rm' is FALSE", mcall)
+    t = _arg(args, "type")
+    t = 7 if t is MISSING else _type(t, mcall)
+    probs = _arg(args, "probs")
+    probs = [0.0, 0.25, 0.5, 0.75, 1.0] if probs is MISSING else _probs(probs, mcall, t)
+    names = _arg(args, "names")
+    names = True if names is MISSING else _flag(names, "quantile(names =)")
+    digits = _arg(args, "digits")
+    digits = 7 if digits is MISSING or not (names and probs) else _digits(sess, digits, mcall)
+    if x.type == "complex":
+        raise NotSupported("quantile() of complex numbers")
+    rtype = "character" if x.type == "character" else "double"
+    with mem.reserve(len(probs), rtype, (len(x.data), rtype), *([(len(probs), "character")] if names else [])):
+        attrs = {"names": RVector("character", [pct_name(p, int(digits)) for p in probs])} if names and probs else None
+        if x.type == "character":
+            from .collate import key
+            xs = sorted((e for e in x.data if e is not None), key=key)
+            return RVector("character", _string_quantiles(xs, probs, t), attrs)
+        q = _quantiles(sess, _numeric_elements(x), probs, na_rm, t, mcall)
+        return RVector("double", q, attrs)
+
+
+# ---------------------------------------------------------------- median
+
+def _median_values(vals, typ):
+    """The median of non-missing values (floats or the type's own elements) as (type, element)."""
+    n = len(vals)
+    if n == 0:
+        return typ, None
+    xs = sorted(vals)
+    half = (n + 1) // 2
+    if n % 2:
+        return typ, xs[half - 1]
+    a, b = float(xs[half - 1]), float(xs[half])
+    return "double", _ld_mean(lambda: iter((a, b)), 2, typ == "double")
+
+
+MEDIAN_MEAN = "mean.default(sort(x, partial = half + 0L:1L)[half + 0L:1L])"
+
+
+def median(sess, call, args):
+    x = _arg(args, "x")
+    na_rm = _arg(args, "na.rm")
+    na_rm = False if na_rm is MISSING else _flag(na_rm, "median(na.rm =)")
+    if x is NULL:
+        return NULL
+    if _is_factor(x):
+        raise RError("need numeric data", _method(call, "median.default"))
+    if not isinstance(x, RVector):
+        raise NotSupported("median() of this kind of value")
+    if x.type in ("character", "complex"):
+        return _median_other(sess, x, na_rm)
+    if x.attrs and set(x.attrs) - {"names", "dim", "dimnames"}:
+        raise NotSupported("median() of a value with attributes")
+    with mem.reserve(1, "double", (len(x.data), "double")):
+        data = x.data
+        if na_rm:
+            data = [e for e in data if not _missing(e)]
+        elif any(_missing(e) for e in data):
+            return RVector(x.type, [None])
+        typ, e = _median_values(data, x.type)
+        return RVector(typ, [e])
+
+
+def _median_other(sess, x, na_rm):
+    """median() of strings (in R's collation; an even count is mean's warning and NA) or complex numbers (ordered
+    by real, then imaginary part; an even count's two middle ones averaged part by part)."""
+    from .values import cplx_na, cplx_of
+    missing = (lambda e: e is None) if x.type == "character" else cplx_na
+    with mem.reserve(1, x.type, (len(x.data), x.type)):
+        data = [e for e in x.data if not missing(e)] if na_rm else x.data
+        if not data or any(missing(e) for e in data):
+            return RVector(x.type, [None])
+        n = len(data)
+        if x.type == "character":
+            if n % 2 == 0:
+                sess.warn("argument is not numeric or logical: returning NA", _inner(MEDIAN_MEAN))
+                return RVector("double", [None])
+            from .collate import key
+            return RVector("character", [sorted(data, key=key)[n // 2]])
+        xs = sorted(data, key=lambda z: (z.real, z.imag))
+        if n % 2:
+            return RVector("complex", [xs[n // 2]])
+        a, b = xs[n // 2 - 1], xs[n // 2]
+        return RVector("complex", [cplx_of(_ld_mean(lambda: iter((a.real, b.real)), 2),
+                                           _ld_mean(lambda: iter((a.imag, b.imag)), 2))])
+
+
+# ---------------------------------------------------------------- var and sd
+
+def _var(vals, na_rm):
+    """var() of floats (None for NA): None for NA."""
+    if na_rm:
+        vals = [v for v in vals if not _missing(v)]
+    elif any(_missing(v) for v in vals):
+        return None
+    n = len(vals)
+    if n < 2:
+        return None
+    m = _LD.of(_ld_first(lambda: iter(vals), n).to_double()).neg_()
+    q = _LD()
+    for v in vals:
+        d = _LD.of(v).add(m)
+        q = q.add(d.mul(d))
+    return q.div_int(n - 1).to_double()
+
+
+def _var_values(sess, x, call):
+    """var's x as floats, with R's errors and warnings under `call`."""
+    if x is NULL:
+        raise RError("'x' is NULL", call)
+    if _is_factor(x):
+        raise RError("Calling var(x) on a factor x is defunct.\n"
+                     "  Use something like 'all(duplicated(x)[-1L])' to test for a constant vector.", call)
+    if not isinstance(x, RVector):
+        raise NotSupported("var() of this kind of value")
+    if x.attrs and set(x.attrs) - {"names"}:
+        raise NotSupported("var() of a matrix or a value with attributes (A3's matrices)")
+    return _as_double(sess, x, call)
+
+
+def _var_args(args, fn):
+    for name, v in args:
+        if name in ("y", "use") and v is not NULL:
+            raise NotSupported("%s(%s =): var and cov of two variables come with cor (A3)" % (fn, name))
+    na_rm = _arg(args, "na.rm")
+    if isinstance(na_rm, RVector) and len(na_rm.data) == 1 and na_rm.type in ("logical", "integer", "double") \
+            and _missing(na_rm.data[0]):
+        err = RError("missing value where TRUE/FALSE needed", _inner('if (na.rm) "na.or.complete" else "everything"'))
+        err.frames = ("sd", "var") if fn == "sd" else ("var",)
+        raise err
+    return False if na_rm is MISSING else _flag(na_rm, "%s(na.rm =)" % fn)
+
+
+def var(sess, call, args):
+    na_rm = _var_args(args, "var")
+    vals = _var_values(sess, _arg(args, "x"), call)
+    with mem.reserve(1, "double", (len(vals), "double")):
+        return RVector("double", [_var(vals, na_rm)])
+
+
+SD_VAR = "var(if (is.vector(x) || is.factor(x)) x else as.double(x), na.rm = na.rm)"
+
+
+def sd(sess, call, args):
+    na_rm = _var_args(args, "sd")
+    x = _arg(args, "x")
+    inner = _inner(SD_VAR)
+    if x is NULL:
+        x = RVector("double", [])
+    try:
+        vals = _var_values(sess, x, inner)
+    except RError as err:
+        err.frames = ("sd", "var")
+        raise
+    with mem.reserve(1, "double", (len(vals), "double")):
+        v = _var(vals, na_rm)
+        return RVector("double", [None if v is None else math.sqrt(v) if v == v else v])
+
+
+# ---------------------------------------------------------------- fivenum, IQR and mad
+
+def fivenum(sess, call, args):
+    x = _arg(args, "x")
+    na_rm = _arg(args, "na.rm")
+    na_rm = True if na_rm is MISSING else _flag(na_rm, "fivenum(na.rm =)")
+    if isinstance(x, RVector) and x.type == "character" and not _is_factor(x):
+        err = RError("non-numeric argument to binary operator", _inner("x[floor(d)] + x[ceiling(d)]"))
+        err.frames = ("fivenum",)
+        raise err
+    if x is NULL:
+        x = RVector("double", [])
+    vals = _numeric(x, "fivenum()")
+    names = x.attrs.get("names") if x.attrs else None
+    with mem.reserve(5, "double", (len(vals), "double"), *([(5, "character")] if names is not None else [])):
+        keep = [i for i, e in enumerate(vals) if not _missing(e)]
+        if len(keep) < len(vals) and not na_rm:
+            return RVector("double", [None] * 5)
+        order = sorted(keep, key=lambda i: vals[i])
+        n = len(order)
+        if n == 0:
+            return RVector("double", [None] * 5)
+        n4 = math.floor((n + 3) / 2) / 2
+        d = (1.0, n4, (n + 1) / 2, n + 1 - n4, float(n))
+        out = []
+        for di in d:
+            a, b = order[math.floor(di) - 1], order[math.ceil(di) - 1]
+            if x.type == "integer" and abs(vals[a] + vals[b]) > 2147483647:
+                raise NotSupported("fivenum() of integers whose hinge sum overflows")
+            out.append(0.5 * (vals[a] + vals[b]))
+        attrs = None
+        if names is not None:
+            attrs = {"names": RVector("character", [names.data[order[math.floor(di) - 1]] for di in d])}
+        return RVector("double", out, attrs)
+
+
+IQR_QUANTILE = "quantile(as.numeric(x), c(0.25, 0.75), na.rm = na.rm, names = FALSE, type = type)"
+
+
+def IQR(sess, call, args):
+    x = _arg(args, "x")
+    na_rm = _arg(args, "na.rm")
+    na_rm = False if na_rm is MISSING else _flag(na_rm, "IQR(na.rm =)")
+    qcall = _inner(IQR_QUANTILE)
+    mcall = _method(qcall, "quantile.default")
+    t = _arg(args, "type")
+    try:
+        t = 7 if t is MISSING else _type(t, mcall)
+    except RError as err:
+        err.frames = ("IQR", "diff", "quantile", "quantile.default")
+        raise
+    if x is NULL:
+        x = RVector("double", [])
+    if not isinstance(x, RVector) or x.type == "complex":
+        raise NotSupported("IQR() of this kind of value")
+    vals = _as_double(sess, x, qcall) if x.type == "character" else _numeric_elements(x)
+    with mem.reserve(1, "double", (len(vals), "double")):
+        try:
+            lo, hi = _quantiles(sess, vals, [0.25, 0.75], na_rm, t, mcall)
+        except RError as err:
+            err.frames = ("IQR", "diff", "quantile", "quantile.default")
+            raise
+        return RVector("double", [None if lo is None or hi is None else hi - lo])
+
+
+def mad(sess, call, args):
+    x = _arg(args, "x")
+    na_rm = _arg(args, "na.rm")
+    na_rm = False if na_rm is MISSING else _flag(na_rm, "mad(na.rm =)")
+    low = _arg(args, "low")
+    low = False if low is MISSING else _flag(low, "mad(low =)")
+    high = _arg(args, "high")
+    high = False if high is MISSING else _flag(high, "mad(high =)")
+    constant = _arg(args, "constant")
+    constant = 1.4826 if constant is MISSING else _number(constant, "mad(constant =)")
+    center = _arg(args, "center")
+    if x is NULL:
+        x = RVector("double", [])
+    vals = _numeric(x, "mad()")
+    with mem.reserve(1, "double", (len(vals), "double")):
+        if na_rm:
+            vals = [e for e in vals if not _missing(e)]
+        if center is MISSING:
+            c = None if any(_missing(e) for e in vals) else _median_values(vals, "double")[1]
+        else:
+            c = _number(center, "mad(center =)")
+        if low and high:
+            raise RError("'low' and 'high' cannot be both TRUE", call)
+        if c is None or any(_missing(e) for e in vals):
+            if low or high:
+                raise NotSupported("mad(low =, high =) with missing values")
+            return RVector("double", [None])
+        dev = [abs(e - c) for e in vals]
+        n = len(dev)
+        if n == 0:
+            return RVector("double", [None])
+        if low or high:
+            dev.sort()
+            m = dev[n // 2] if n % 2 or high else dev[n // 2 - 1]
+        else:
+            m = _median_values(dev, "double")[1]
+        return RVector("double", [constant * m])
+
+
+# ---------------------------------------------------------------- summary
+
+def _summary_class():
+    return RVector("character", ["summaryDefault", "table"])
+
+
+def summary(sess, call, args):
+    obj = _arg(args, "object")
+    digits = _arg(args, "digits")
+    qtype = _arg(args, "quantile.type")
+    if obj is NULL:
+        return RVector("character", ["0", "NULL", "NULL"],
+                       {"names": RVector("character", ["Length", "Class", "Mode"]), "class": _summary_class()})
+    if not isinstance(obj, RVector) or (obj.attrs and set(obj.attrs) - {"names", "class", "levels"}):
+        raise NotSupported("summary() of this kind of value")
+    if _is_factor(obj):
+        return _summary_factor(obj, _arg(args, "maxsum"))
+    if obj.attrs and "class" in obj.attrs:
+        raise NotSupported("summary() of a classed value")
+    if obj.type in ("character", "complex"):
+        return RVector("character", [str(len(obj.data)), obj.type, obj.type],
+                       {"names": RVector("character", ["Length", "Class", "Mode"]), "class": _summary_class()})
+    if obj.type == "logical":
+        counts = [("FALSE", sum(1 for e in obj.data if e is False)), ("TRUE", sum(1 for e in obj.data if e is True)),
+                  ("NA's", sum(1 for e in obj.data if e is None))]
+        shown = [(k, c) for k, c in counts if c]
+        return RVector("character", ["logical"] + [str(c) for _, c in shown],
+                       {"names": RVector("character", ["Mode"] + [k for k, _ in shown]), "class": _summary_class()})
+    t = 7 if qtype is MISSING else _type(qtype, _method(call, "quantile.default"))
+    vals = _numeric_elements(obj)
+    with mem.reserve(7, "double", (len(vals), "double"), (7, "character")):
+        keep = [e for e in vals if not _missing(e)]
+        nas = len(vals) - len(keep)
+        q = _quantiles(sess, keep, [0.0, 0.25, 0.5, 0.75, 1.0], False, t, call)
+        mean = _ld_mean(lambda: iter(keep), len(keep), obj.type == "double")
+        out = [q[0], q[1], q[2], mean, q[3], q[4]]
+        if digits is not MISSING:
+            d = _number(digits, "summary(digits =)")
+            d = int(min(22, max(1, round(d))))
+            out = [e if e is None else signif_digits(e, d) for e in out]
+        names = list(SUMMARY_NAMES)
+        if nas:
+            out.append(float(nas))
+            names.append("NA's")
+        return RVector("double", out, {"names": RVector("character", names), "class": _summary_class()})
+
+
+def _summary_factor(obj, maxsum):
+    from .factors import levels_of
+    levels = levels_of(obj)
+    counts = [0] * len(levels)
+    nas = 0
+    for e in obj.data:
+        if e is None:
+            nas += 1
+        else:
+            counts[e - 1] += 1
+    m = 100 if maxsum is MISSING else _number(maxsum, "summary(maxsum =)")
+    if len(levels) + (1 if nas else 0) > m:
+        raise NotSupported("summary() of a factor with more levels than maxsum")
+    names, out = list(levels), counts
+    if nas:
+        names, out = names + ["NA's"], out + [nas]
+    # (no levels and no NA: integer(0), unnamed)
+    return RVector("integer", out, {"names": RVector("character", names)} if out else None)
+
+
+def print_summary_default(sess, v, digits=None):
+    """print() of a summaryDefault value, print.summaryDefault's layout (digits = max(3, digits - 3), zdigits 4)."""
+    from . import fmt
+    from .base import _print_reservation
+    names = v.attrs["names"].data if "names" in v.attrs else [""] * len(v.data)
+    d = max(3, sess.options["digits"] - 3) if digits is None else digits
+    opts = fmt.Options(d, sess.options["scipen"], sess.options["width"])
+    with _print_reservation(RVector("character", ["x" * 24] * len(v.data), {"names": v.attrs.get("names")})):
+        if v.type == "character":
+            strs = ["NA" if s is None else s for s in v.data]
+        elif v.type == "double":
+            has_na = bool(names) and names[-1] == "NA's"
+            vals = zapsmall(v.data[:-1] if has_na else v.data, d + 4)
+            if has_na:
+                strs = fmt.format_real(vals, d, opts.scipen) + fmt.format_real([v.data[-1]], d, opts.scipen)
+            else:
+                strs = ["" if _missing(e) else s for e, s in zip(vals, fmt.format_real(vals, d, opts.scipen))]
+        else:
+            raise NotSupported("printing this summary")
+        fmt._print_named(strs, names, sess.write_out, opts)
+
+
+ENTRIES = {"median": median, "quantile": quantile, "var": var, "sd": sd, "fivenum": fivenum, "IQR": IQR,
+           "mad": mad, "summary": summary}

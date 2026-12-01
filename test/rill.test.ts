@@ -382,12 +382,11 @@ cases = {
   "t(x)": 50 * 32,
   # (the dim family) dim of a matrix: its two extents, a fresh integer vector
   "dim(mx)": 2 * 32,
-  # (str and summary) every reservation is made before anything is formatted. summary of a number vector: its
-  # sorted copy, and the result's 7 values, names and class. summary of a frame: a bound of 7 cells per number
+  # (str and a data frame's summary) every reservation is made before anything is formatted. summary of a frame:
+  # a bound of 7 cells per number
   # column (34 characters each: a label, the colon, a 24-character value and the gap) and its header, the row and
   # column names, class and dim, and one column's sorted copy. str: a line per value, bounded by its type's
   # budget (64 words, then 10 values of 24 characters and a space each), and each tag
-  "summary(z)": 50 * 64 + 7 * 64 + 7 * 136 + 2 * 136,
   "summary(d)": 14 * 136 + 10 * 136 + 2 * 32 + 50 * 64 + 2 * 2 * (7 * 34 + 2 * 34 + 1),
   "str(z)": 136 + 2 * (64 + 10 * 25),
   "str(d)": 3 * 136 + 2 * (64 + 2 * 1 + 2 * (3 + 4 + 1) + 2 * (64 + 10 * 25)),
@@ -422,6 +421,16 @@ cases = {
   "outer(x, y)": 2500 * 64,
   # (the binomial and Poisson: the same reservation; their tails are summed as they are made, so hold nothing)
   "pbinom(x, 60, 0.5)": (50 + 50 + 1 + 1) * 64,
+  # the descriptive statistics: the result and a sorted copy of x as floats (quantile and summary: their names'
+  # strings too; fivenum of a named vector, its five names)
+  "median(z)": 64 + 50 * 64,
+  "quantile(z)": 5 * 64 + 50 * 64 + 5 * 136,
+  "var(z)": 64 + 50 * 64,
+  "sd(z)": 64 + 50 * 64,
+  "fivenum(w)": 5 * 64 + 50 * 64 + 5 * 136,
+  "IQR(z)": 64 + 50 * 64,
+  "mad(z)": 64 + 50 * 64,
+  "summary(z)": 7 * 64 + 50 * 64 + 7 * 136,
   "dpois(x, y)": (50 + 50 + 50) * 64,
   # (Re and Im: the doubles they return)
   "Im(x)": 50 * 64,
