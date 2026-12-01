@@ -102,3 +102,13 @@ float subclass special Decimal('Infinity')
 int subclass Decimal('-7')
 large coefficient (262143, True, Decimal('1.000E+262144'), Decimal('-1.000'), Decimal('0'))
 statistics decimal Decimal('0.4')
+digit limit (4500, 14949, 4500, [14949, 1], 4500, 4500, '-10', 4300)
+subclass nan bad ('Tagged', "Decimal('NaN')", 'tagged') ['InvalidOperation']
+subclass nan 1e9999 ('Tagged', "Decimal('NaN')", 'tagged') ['InvalidOperation']
+setcontext keyword 'TypeError'
+localcontext keyword first TypeError: this function got an unexpected keyword argument 'unknown'
+localcontext keyword before context TypeError: this function got an unexpected keyword argument 'unknown'
+quantize zero rounding TypeError: valid values for rounding are:   [ROUND_CEILING, ROUND_FLOOR, ROUND_UP, ROUND_DOWN,    ROUND_HALF_UP, ROUND_HALF_DOWN, ROUND_HALF_EVEN,    ROUND_05UP]
+quantize nan rounding TypeError: valid values for rounding are:   [ROUND_CEILING, ROUND_FLOOR, ROUND_UP, ROUND_DOWN,    ROUND_HALF_UP, ROUND_HALF_DOWN, ROUND_HALF_EVEN,    ROUND_05UP]
+quantize rounding before operand TypeError: valid values for rounding are:   [ROUND_CEILING, ROUND_FLOOR, ROUND_UP, ROUND_DOWN,    ROUND_HALF_UP, ROUND_HALF_DOWN, ROUND_HALF_EVEN,    ROUND_05UP]
+quantize context before rounding TypeError: optional argument must be a context

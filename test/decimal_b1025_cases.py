@@ -143,3 +143,50 @@ show("large coefficient", large)
 
 from statistics import mean
 show("statistics decimal", lambda: mean([D("0.2"), D("0.3"), D("0.7")]))
+
+
+# Conversions are not subject to the int-str digit limit.
+def digit_limit():
+    saved = sys.get_int_max_str_digits()
+    sys.set_int_max_str_digits(4300)
+    try:
+        big = D(10**4500)
+        text = D("1" + "0" * 4500)
+        ctx = d.Context(prec=5000, traps=[])
+        return (big.adjusted(), int(text).bit_length(), ctx.create_decimal(10**4500).adjusted(),
+                [x.bit_length() for x in text.as_integer_ratio()],
+                ctx.add(text, D(1)).adjusted(), ctx.multiply(text, D(7)).adjusted(),
+                str(D(-10**4500))[:3], sys.get_int_max_str_digits())
+    finally:
+        sys.set_int_max_str_digits(saved)
+
+
+show("digit limit", digit_limit)
+
+
+class Tagged(D):
+    def __init__(self, *args, **kwargs):
+        self.tag = "tagged"
+
+
+for value in ("bad", "1e99999999999999999999"):
+    ctx = d.Context(traps=[])
+    show("subclass nan " + value[:6], lambda: (lambda x: (type(x).__name__, repr(x), x.tag))(Tagged(value, context=ctx)), ctx)
+
+
+
+def setcontext_keyword():
+    # (the type only: the message names the C function, _decimal.setcontext)
+    try:
+        d.setcontext(context=d.Context())
+    except TypeError:
+        return "TypeError"
+
+
+show("setcontext keyword", setcontext_keyword)
+show("localcontext keyword first", lambda: d.localcontext(prec=0, unknown=True))
+show("localcontext keyword before context", lambda: d.localcontext(1, unknown=True))
+show("quantize zero rounding", lambda: D("0").quantize(D("1"), rounding="bad"))
+show("quantize nan rounding", lambda: D("NaN").quantize(D("1"), rounding="bad"))
+show("quantize rounding before operand", lambda: D("1").quantize("x", rounding="bad"))
+show("quantize context before rounding", lambda: D("1").quantize(D("1"), rounding="bad", context=3))
