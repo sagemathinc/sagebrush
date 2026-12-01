@@ -81,6 +81,31 @@ except MemoryError as e:
     assert out == "True Wide integer factorization True 4000 False\n", out
 
 
+def test_inexact_symbolic_polynomial_guard():
+    code = '''from sagebrush.sage import RR, SR
+import _capacity
+from _memguard import SagebrushMemoryError
+
+R = RR['t']
+t = SR.var('t')
+degree = 1048577
+need = 16 * (degree + 1)
+for exponent, allowance in ((degree, need - 1), (degree, need), (2**40, need)):
+    _capacity.effective_guard_bytes = lambda c: allowance
+    try:
+        print(R(t**exponent).degree())
+    except SagebrushMemoryError as e:
+        print(type(e).__name__, e.need_bytes, e.limit_bytes, e.fixed)
+'''
+    rc, out, err = run(code)
+    assert rc == 0, (rc, out, err[-2000:])
+    assert out == (
+        "SagebrushMemoryError 16777248 16777247 False\n"
+        "1048577\n"
+        "SagebrushMemoryError 17592186044432 16777248 False\n"
+    ), out
+
+
 if __name__ == "__main__":
     for name, f in list(globals().items()):
         if name.startswith("test_") and callable(f):

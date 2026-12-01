@@ -8,6 +8,7 @@ use crate::expr::*;
 use crate::num::Q;
 use num_traits::{One, Zero};
 use sagebrush_bigint::BigInt;
+use std::collections::BTreeMap;
 
 /// The power of x in a term: x^k * rest with rest free of x (None if the
 /// term is not of that form, like sin(x) or x^(1/2)).
@@ -28,7 +29,7 @@ fn term_power(t: &Expr, x: &str) -> Option<(i64, Expr)> {
                     if !r.is_one() {
                         return None;
                     }
-                    k += j;
+                    k = i64::checked_add(k, j)?;
                 } else {
                     rest.push(f.clone());
                 }
@@ -39,29 +40,30 @@ fn term_power(t: &Expr, x: &str) -> Option<(i64, Expr)> {
     }
 }
 
-/// The coefficients of e (expanded) as a polynomial in x, constant term
-/// first; None if e is not a polynomial in x.
-pub fn coeffs(e: &Expr, x: &str) -> Option<Vec<Expr>> {
+/// The nonzero coefficients of e (expanded) as a polynomial in x, in
+/// ascending degree order; None if e is not a polynomial in x.
+pub(crate) fn sparse_coeffs(e: &Expr, x: &str) -> Option<Vec<(i64, Expr)>> {
     let ex = expand(e);
     let terms = match &ex.kind {
         Kind::Add(v) => v.clone(),
         _ => vec![ex.clone()],
     };
-    let mut out: Vec<Vec<Expr>> = vec![];
+    let mut out: BTreeMap<i64, Vec<Expr>> = BTreeMap::new();
     for t in terms {
         let (k, r) = term_power(&t, x)?;
-        let k = k as usize;
-        if out.len() <= k {
-            out.resize(k + 1, vec![]);
-        }
-        out[k].push(r);
+        out.entry(k).or_default().push(r);
     }
-    let mut c: Vec<Expr> = out.into_iter().map(add).collect();
-    while c.len() > 1 && c.last().unwrap().is_zero() {
-        c.pop();
-    }
-    if c.is_empty() {
-        c.push(zero());
+    Some(out.into_iter().map(|(k, terms)| (k, add(terms))).filter(|(_, c)| !c.is_zero()).collect())
+}
+
+/// The coefficients of e (expanded) as a polynomial in x, constant term
+/// first; None if e is not a polynomial in x.
+pub fn coeffs(e: &Expr, x: &str) -> Option<Vec<Expr>> {
+    let terms = sparse_coeffs(e, x)?;
+    let len = terms.last().map_or(1, |(k, _)| *k as usize + 1);
+    let mut c = vec![zero(); len];
+    for (k, r) in terms {
+        c[k as usize] = r;
     }
     Some(c)
 }

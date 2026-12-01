@@ -3632,7 +3632,8 @@ class PolynomialRing_ff_:
             return Polynomial_ff(self, [B(c) for c in x._c])
         if isinstance(x, dict):
             from _sage_poly import _dense_coefficients
-            return Polynomial_ff(self, _dense_coefficients(x, B))
+            wide_modulus = isinstance(B, IntegerModRing_) and B._n.bit_length() > 64
+            return Polynomial_ff(self, _dense_coefficients(x, B, tuple_keys=wide_modulus))
         if isinstance(x, (list, tuple)):
             return Polynomial_ff(self, [B(c) for c in x])
         if isinstance(x, str):
@@ -4340,18 +4341,18 @@ class Polynomial_ff:
             sage: (y^2 + a*y + a + 1).factor()
             (y + 2*a)^2
 
-        Over an extension field other keywords are ignored, as Sage's; over a
-        prime field they are its TypeError::
+        Extension fields, characteristic two and primes wider than 64 bits
+        ignore extra keywords. Odd primes through 64 bits reject them::
 
             sage: (y^2 + a*y + a + 1).factor(audit_unknown=True)
             (y + 2*a)^2
-            sage: (x^4 + 1).factor(audit_unknown=True)
+            sage: (GF(7)['x'].gen()^4 + 1).factor(audit_unknown=True)
             Traceback (most recent call last):
             ...
             TypeError: factor() got an unexpected keyword argument 'audit_unknown'
         """
         B = self._ring._base
-        if kwds and B.is_prime_field():
+        if kwds and B.is_prime_field() and B._n != 2 and B._n.bit_length() <= 64:
             raise TypeError("factor() got an unexpected keyword argument %r" % next(iter(kwds)))
         if not isinstance(B, (FiniteField_ext,)) and not (isinstance(B, IntegerModRing_) and B.is_field()):
             raise NotImplementedError("factorization over %r" % B)

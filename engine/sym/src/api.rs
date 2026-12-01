@@ -565,6 +565,14 @@ fn dispatch(op: &str, a: &[&str]) -> Vec<String> {
             Some(c) => c.iter().map(encode).collect(),
             None => crate::err::value_error("not a polynomial"),
         },
+        "sparse_coefficients" => {
+            let e = d(arg(0));
+            let x = arg(1);
+            match crate::poly::sparse_coeffs(&e, x) {
+                Some(c) => c.iter().flat_map(|(k, r)| [k.to_string(), encode(r)]).collect(),
+                None => crate::err::value_error(format!("{} is not a polynomial in {}", crate::to_string(&e), x)),
+            }
+        }
         "numerator" => one_(numer_denom(&d(arg(0))).0),
         "denominator" => one_(numer_denom(&d(arg(0))).1),
         // the certified sign of a real constant: "1", "-1", "0", or "" if not established

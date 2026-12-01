@@ -2549,15 +2549,9 @@ def factor(n, proof=None, **kwds):
         # (proof= goes along, as Sage passes it; a factor() that doesn't take
         # it is called without it, as Sage does)
         try:
-            F = n.factor(proof=proof, **kwds)
+            return n.factor(proof=proof, **kwds)
         except TypeError:
-            F = n.factor(**kwds)
-        if proof:
-            # the integer factors (a polynomial's content, ...) proven prime
-            for p, _ in F:
-                if isinstance(p, int) and not is_prime(p, proof=True):
-                    raise RuntimeError("factor: %d was reported prime but is composite" % p)
-        return F
+            return n.factor(**kwds)
     if kwds:
         raise TypeError("factor() got an unexpected keyword argument %r" % next(iter(kwds)))
     if isinstance(n, _Fraction) and n.denominator != 1:

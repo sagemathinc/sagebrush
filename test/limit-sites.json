@@ -9289,16 +9289,6 @@
   "owner": "polynomials over inexact fields (@sagebrush-sage2)",
   "reason": "Sage's coercion refusal (TypeError) for polynomials over an inexact field with another ring or a Python complex, in Sage's text; refuses nothing for size"
  },
- "lib/_sage_rpoly.py :: PolynomialRingInexact.__call__ :: Converting an expression of degree 1048577 to a dense polynomial needs about 8.4 MB, but Sagebrush has a fixed limit of about 8.3 MB for one polynomial. #0": {
-  "class": "none",
-  "owner": "polynomials over inexact fields (@sagebrush-sage2)",
-  "reason": "docstring text and examples of the dense coefficient bound; refuses nothing"
- },
- "lib/_sage_rpoly.py :: PolynomialRingInexact.__call__ :: conversion (a fixed limit of 2^20 coefficients):: #0": {
-  "class": "none",
-  "owner": "polynomials over inexact fields (@sagebrush-sage2)",
-  "reason": "docstring text and examples of the dense coefficient bound; refuses nothing"
- },
  "lib/_sage_rpoly.py :: _admit :: if limit is None: #0": {
   "class": "2",
   "disposition": {

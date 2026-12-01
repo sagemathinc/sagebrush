@@ -250,7 +250,7 @@ class PolynomialRing_nf_:
             return Polynomial_nf(self, x._c)
         if isinstance(x, dict):
             from _sage_poly import _dense_coefficients
-            return Polynomial_nf(self, _dense_coefficients(x, self._base))
+            return Polynomial_nf(self, _dense_coefficients(x, self._base, tuple_keys=True))
         if isinstance(x, (list, tuple)):
             return Polynomial_nf(self, list(x))
         if isinstance(x, str):

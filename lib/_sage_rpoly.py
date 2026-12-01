@@ -466,17 +466,12 @@ class PolynomialRingInexact:
             sage: R([1, 1/3, 2]), R(QQ['t']([1, 1/3])), R(SR.var('t')^2 + 1/3), R('t^2 + 1')
             (2.00000000000000*t^2 + 0.333333333333333*t + 1.00000000000000, 0.333333333333333*t + 1.00000000000000, t^2 + 0.333333333333333, t^2 + 1.00000000000000)
 
-        A polynomial is admitted before its coefficients are built, as _sage_poly's
-        conversion (a fixed limit of 2^20 coefficients)::
+        Symbolic conversion checks the memory allowance before building the
+        dense coefficient list::
 
             sage: R.<t> = RR[]
-            sage: try:  # sagebrush only
-            ....:     R(SR.var('t')^1048577)
-            ....: except MemoryError as e:
-            ....:     print(str(e).splitlines()[1])
-            Converting an expression of degree 1048577 to a dense polynomial needs about 8.4 MB, but Sagebrush has a fixed limit of about 8.3 MB for one polynomial.
-            sage: R(SR.var('t')^2 + 1)
-            t^2 + 1.00000000000000
+            sage: R((SR.var('t')^2 + 1)^2)
+            t^4 + 2.00000000000000*t^2 + 1.00000000000000
 
         Growing operations are admitted before their coefficients are built: a shift and a power
         past the bound, and (with the memory allowance lowered to 11 coefficients for the example) a product and a square::
@@ -507,15 +502,19 @@ class PolynomialRingInexact:
         if isinstance(x, str):
             return self(eval(x.replace("^", "**"), {self._name: self.gen(), "__builtins__": {}}))
         if type(x).__name__ == "Expression" and not x.is_numeric():
-            v = _sa().SR.var(self._name)
+            from _sage_expr import Expression, _call
             others = [str(u) for u in x.variables() if str(u) != self._name]
             if others:
                 # (Sage names the first other variable: RR['t'](x + y) is "x is
                 # not a variable of Univariate Polynomial Ring in t over ...")
                 raise TypeError("%s is not a variable of %r" % (others[0], self))
-            d = int(x.degree(v))
+            terms = _call("sparse_coefficients", x._s, self._name)
+            d = int(terms[-2]) if terms else -1
             _admit(d + 1, "Converting an expression of degree %d to a dense polynomial" % d)
-            return PolynomialInexact(self, [B(_num(x.coefficient(v, i))) for i in range(d + 1)])
+            coeffs = [B(0)] * (d + 1)
+            for i in range(0, len(terms), 2):
+                coeffs[int(terms[i])] = B(_num(Expression(terms[i + 1])))
+            return PolynomialInexact(self, coeffs)
         if type(x).__name__ == "Expression":
             x = _num(x)
         return PolynomialInexact(self, [B(x)])

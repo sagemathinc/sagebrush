@@ -49,3 +49,24 @@
 13 constant order [(2, 2), (3, 1)]
 13 proof passed ([('proof', None)], [('proof', False)], [('audit', 10), ('proof', True)])
 13 proof refused by the method x
+14 symbolic inexact conversion t^4 + 2.00000000000000*t^2 + 1.00000000000000
+14 GF(2) keyword x
+14 largest word prime keyword TypeError
+14 first wider prime keyword x
+14 wide prime keyword x
+14 QQ tuple exponent TypeError
+14 QQ string exponent TypeError
+14 GF(7) tuple exponent TypeError
+14 extension tuple exponent TypeError
+14 wide prime tuple exponent x^2
+14 square root x
+14 signed square root -x^2 + x
+14 rational power 8*x^3
+14 odd root -x
+14 non-perfect root ValueError
+14 decimal exponent TypeError
+14 integral decimal exponent TypeError
+14 float exponent operator TypeError
+14 proof delegation result (True, 10)
+14 scientific notation TypeError
+14 signed scientific notation TypeError

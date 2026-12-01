@@ -1,5 +1,5 @@
 # Generated from ../test_factor_b127.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_7 = Integer(7); _sage_const_2 = Integer(2); _sage_const_5 = Integer(5); _sage_const_3 = Integer(3); _sage_const_65537 = Integer(65537); _sage_const_65539 = Integer(65539); _sage_const_63 = Integer(63); _sage_const_65543 = Integer(65543); _sage_const_66 = Integer(66); _sage_const_1 = Integer(1); _sage_const_0 = Integer(0); _sage_const_100 = Integer(100); _sage_const_6 = Integer(6); _sage_const_8 = Integer(8); _sage_const_9 = Integer(9); _sage_const_10 = Integer(10); _sage_const_2p5 = RealNumber('2.5'); _sage_const_12 = Integer(12)# Polynomial factorization compatibility rows from Sage 10.10.
+_sage_const_7 = Integer(7); _sage_const_2 = Integer(2); _sage_const_5 = Integer(5); _sage_const_3 = Integer(3); _sage_const_65537 = Integer(65537); _sage_const_65539 = Integer(65539); _sage_const_63 = Integer(63); _sage_const_65543 = Integer(65543); _sage_const_66 = Integer(66); _sage_const_1 = Integer(1); _sage_const_0 = Integer(0); _sage_const_100 = Integer(100); _sage_const_6 = Integer(6); _sage_const_8 = Integer(8); _sage_const_9 = Integer(9); _sage_const_10 = Integer(10); _sage_const_2p5 = RealNumber('2.5'); _sage_const_12 = Integer(12); _sage_const_18446744073709551557 = Integer(18446744073709551557); _sage_const_18446744073709551629 = Integer(18446744073709551629); _sage_const_127 = Integer(127)# Polynomial factorization compatibility rows from Sage 10.10.
 def show(label, result):
     try:
         print(label, result())
@@ -83,3 +83,25 @@ class _Kw:
         return sorted(kw.items())
 show("13 proof passed", lambda: (factor(_Kw()), factor(_Kw(), proof=False), factor(_Kw(), proof=True, audit=_sage_const_10 )))
 show("13 proof refused by the method", lambda: factor(p, proof=False))
+
+show("14 symbolic inexact conversion", lambda: RR['t']((SR.var('t')**_sage_const_2  + _sage_const_1 )**_sage_const_2 ))
+show("14 GF(2) keyword", lambda: factor(GF(_sage_const_2 )['x'].gen(), audit_unknown=True))
+show("14 largest word prime keyword", lambda: factor(GF(_sage_const_18446744073709551557 )['x'].gen(), audit_unknown=True))
+show("14 first wider prime keyword", lambda: factor(GF(_sage_const_18446744073709551629 )['x'].gen(), audit_unknown=True))
+show("14 wide prime keyword", lambda: factor(GF(_sage_const_2 **_sage_const_127  - _sage_const_1 )['x'].gen(), audit_unknown=True))
+show("14 QQ tuple exponent", lambda: Q({(_sage_const_2 ,): _sage_const_1 }))
+show("14 QQ string exponent", lambda: Q({'2': _sage_const_1 }))
+show("14 GF(7) tuple exponent", lambda: P({(_sage_const_2 ,): _sage_const_1 }))
+show("14 extension tuple exponent", lambda: GF(_sage_const_9 , 'j')['x']({(_sage_const_2 ,): _sage_const_1 }))
+show("14 wide prime tuple exponent", lambda: GF(_sage_const_2 **_sage_const_127  - _sage_const_1 )['x']({(_sage_const_2 ,): _sage_const_1 }))
+show("14 square root", lambda: Q('(x^2)^(1/2)'))
+show("14 signed square root", lambda: Q('((x^2 - x)^2)^(1/2)'))
+show("14 rational power", lambda: Q('(4*x^2)^(3/2)'))
+show("14 odd root", lambda: Q('((-x)^3)^(1/3)'))
+show("14 non-perfect root", lambda: Q('(2*x^2)^(1/2)'))
+show("14 decimal exponent", lambda: Q('x^2.5'))
+show("14 integral decimal exponent", lambda: Q('x^2.0'))
+show("14 float exponent operator", lambda: q**float('2.5'))
+show("14 proof delegation result", lambda: factor(_Factors(), proof=True, audit=_sage_const_10 ))
+show("14 scientific notation", lambda: Q('x + 1e-3'))
+show("14 signed scientific notation", lambda: Q('1E+3'))

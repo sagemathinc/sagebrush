@@ -659,15 +659,25 @@ class PolynomialRing_:
                 raise TypeError("fraction must have unit denominator")
             raise TypeError("denominator must be a unit")
         if isinstance(x, dict):
-            return Polynomial(self, _dense_coefficients(x, self._coefficient, truncate=self._base is QQ))
+            return Polynomial(self, _dense_coefficients(x, self._coefficient,
+                                                        tuple_keys=self._base is ZZ,
+                                                        truncate=self._base is QQ))
         if isinstance(x, (list, tuple)):
             return Polynomial(self, [self._coefficient(c) for c in x])
         if isinstance(x, str):
-            # (its integers exact, as Sage reads it: '1/3' is a rational,
-            # not Python's float)
-            import re
-            src = re.sub(r"(?<![\w.*])(\d+)(?![\w.])", r"_Q(\1)", x.replace("^", "**"))
-            return self(eval(src, {self._name: self.gen(), "_Q": QQ, "__builtins__": {}}))
+            # Read whole numeric tokens so an exact rational expression never
+            # acquires a Python float, even inside an exponent.
+            constant = "_Q" if self._name != "_Q" else "_QQ"
+
+            def literal(match):
+                token = match.group()
+                if not token.isdecimal():
+                    raise TypeError("unable to convert %r to a rational" % token)
+                return "%s(%d)" % (constant, int(token))
+
+            src = _re.sub(r"(?<![\w.])(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?[\w.]*",
+                          literal, x.replace("^", "**"))
+            return self(eval(src, {self._name: self.gen(), constant: QQ, "__builtins__": {}}))
         return Polynomial(self, [self._coefficient(x)])
 
     def is_field(self):
@@ -693,19 +703,22 @@ class PolynomialRing_:
 
 _RINGS = {}
 
-def _dense_coefficients(terms, coerce, truncate=False):
-    """Convert an exponent dictionary to a coefficient list: an exponent an
-    integer or a 1-tuple of one; truncate (QQ's): a float or rational one
-    truncated, as Sage; a later key for the same exponent wins."""
+def _dense_coefficients(terms, coerce, *, tuple_keys=False, truncate=False):
+    """Convert integer exponents to dense coefficients. The parent decides
+    whether to unpack singletons or truncate real and rational keys."""
     from operator import index
+    from sage_all import _real_kind
     import _capacity
     import _memguard
 
     coeffs = {}
     for exponent, coefficient in terms.items():
-        if isinstance(exponent, tuple) and len(exponent) == 1:
+        if tuple_keys and isinstance(exponent, tuple) and len(exponent) == 1:
             exponent = exponent[0]
-        exponent = int(exponent) if truncate and not isinstance(exponent, int) else index(exponent)
+        if truncate and (isinstance(exponent, _F) or _real_kind(exponent) is not None):
+            exponent = int(exponent)
+        else:
+            exponent = index(exponent)
         if exponent < 0:
             raise ValueError("polynomial exponents must be nonnegative")
         coeffs[exponent] = coerce(coefficient)
@@ -1197,21 +1210,48 @@ class Polynomial:
         raise RuntimeError("Use ** for exponentiation, not '^', which means xor\nin Python, and has the wrong precedence.")
 
     def __pow__(self, n):
-        if not isinstance(n, int) and getattr(n, "denominator", 1) != 1:
-            # (a fractional power: Sage's ValueError, x^(1/2) is not a 2nd power)
-            d = int(n.denominator)
-            suffix = "th" if 10 <= d % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(d % 10, "th")
-            raise ValueError("not a %d%s power" % (d, suffix))
-        n = int(n)
+        from operator import index
+        if isinstance(n, _F):
+            if n.denominator != 1:
+                root = self._exact_root(n.denominator)
+                return root ** n.numerator if n > 0 else 1 / root ** (-n.numerator)
+            n = n.numerator
+        n = index(n)
         if n < 0:
             raise ValueError("negative exponent")
         r, b = Polynomial(self._ring, [1]), self
         while n:
             if n & 1:
                 r = r * b
-            b = b * b
             n >>= 1
+            if n:
+                b = b * b
         return r
+
+    def _exact_root(self, d):
+        if not self:
+            return self
+        suffix = "th" if 10 <= d % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(d % 10, "th")
+        power = "%d%s power" % (d, suffix)
+        if self.degree() % d:
+            raise ValueError("not a " + power)
+        poly = self if self._ring._base is QQ else self._qq_ring()(self)
+        factors = poly.factor()
+        if any(e % d for _, e in factors):
+            raise ValueError("not a " + power)
+        unit = factors.unit()
+        if unit < 0 and d % 2 == 0:
+            raise ValueError("cannot take even root of negative number")
+        try:
+            root = self._ring(unit.nth_root(d))
+        except ValueError:
+            raise ValueError("not a perfect " + power) from None
+        for f, e in factors:
+            root *= self._ring(f) ** (e // d)
+        # The even root has positive lowest nonzero coefficient.
+        if d % 2 == 0 and next(c for c in root._c if c) < 0:
+            return -root
+        return root
 
     def __eq__(self, other):
         try:
