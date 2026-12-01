@@ -53,6 +53,7 @@
   "rill-tests/parse/test_5.R",
   "rill-tests/parse/test_6.R",
   "rill-tests/parse/test_7.R",
+  "rill-tests/parse/test_8.R",
   "rill-tests/print/test_1.R",
   "rill-tests/print/test_2.R",
   "rill-tests/print/test_3.R",
@@ -61,6 +62,7 @@
   "rill-tests/str/test_1.R",
   "rill-tests/str/test_10.R",
   "rill-tests/str/test_11.R",
+  "rill-tests/str/test_12.R",
   "rill-tests/str/test_2.R",
   "rill-tests/str/test_3.R",
   "rill-tests/str/test_4.R",
@@ -82,7 +84,11 @@
   "rill-tests/print/test_5.R",
   "rill-tests/vec/test_9.R",
   "rill-tests/formula/test_1.R",
+  "rill-tests/table/test_1.R",
+  "rill-tests/table/test_2.R",
   "rill-tests/ctrl/test_1.R",
-  "rill-tests/ctrl/test_2.R"
+  "rill-tests/ctrl/test_2.R",
+  "rill-tests/inspect/test_4.R",
+  "rill-tests/math/test_1.R"
  ]
 }

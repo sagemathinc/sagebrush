@@ -368,6 +368,7 @@ s.evaluate(parse("xa <- x")[0])
 s.evaluate(parse("xb <- x")[0])
 s.evaluate(parse("wa <- w")[0])
 s.evaluate(parse("fxz <- y ~ x + z")[0])
+s.evaluate(parse("tx <- table(x)")[0])
 mem.SMALL_BYTES = 0
 cases = {
   "1:100": 100 * 32,
@@ -488,6 +489,14 @@ cases = {
   # (a string of 200 combining marks has no width, so the budget admits it: its escaped length is counted, not
   # its width)
   "str(cm)": 136 + 2 * (64 + 64 + 4 + (2 + 10 * 1) + (2 + 10 * 200)),
+  # (table of one factor: each element's level string and index, and the counts, bounded by one per element and
+  # NA's; two factors reserve their counts once their levels are known, a peak in two steps this pin doesn't
+  # describe.  print of a one-way table: base._print_need of its counts under the levels as names (50 counts at
+  # 24, and 9 one- and 41 two-character names at ten times their length; 2 rows of 50 at 25, each with a
+  # 5-character label, held twice), two strings more, and its factor's name at ten times its length and a
+  # newline, twice)
+  "table(x)": 50 * 136 + 50 * 32 + 51 * 32,
+  "print(tx)": (100 + 2) * 136 + (50 * 24 + 10 * (9 + 2 * 41)) + 2 * (2 * 50 * 25 + 50 * 5) + 2 * (10 * 1 + 1),
   "matrix(x, 5)": 50 * 32,
   "cbind(x, x)": 100 * 32 * 2 + 50 * 32 + 2 * 136,
   "rbind(x, x)": 100 * 32 * 2 + 50 * 32 + 2 * 136,
@@ -541,6 +550,17 @@ cases = {
   "qpois(z / 51, y)": (50 + 50 + 50) * 64,
   # (a factor rate: R's NA of the factor's length, made inside the same reservation)
   "dexp(z, rate = ff)": (50 + 50 + 50) * 64,
+  # the elementary mathematical functions (mathfn.py): the doubles they return, a double copy of an integer or
+  # logical operand (or base, or digits), and round's and signif's digits as integers
+  "sqrt(z)": 50 * 64,
+  "sqrt(x)": 50 * 64 * 2,
+  "floor(w)": 50 * 64,
+  "log(z)": 50 * 64,
+  "log(x, 3)": 50 * 64 * 2,
+  "log(z, t10)": 50 * 64 + 10 * 64,
+  "round(z, 2)": 50 * 64 + 32,
+  "round(x)": 50 * 64 * 2 + 32,
+  "signif(z, t10)": 50 * 64 + 10 * 64 + 10 * 32,
   "diag(3)": 9 * 64,
   "diag(x)": 2500 * 32,
   # the vector operations and replacement, one case for each branch: the result and its names, and the copies
@@ -1548,5 +1568,37 @@ print(json.dumps(out))
     assert.ok(used > 1000, `${what}: the measure saw the work (${used})`);
     assert.ok(used <= reserved, `${what}: allocated ${used} bytes, reserved ${reserved}`);
     assert.equal(left, 0, `${what}: nothing left reserved`);
+  }
+});
+
+// (review of the string comparisons) comparing strings walks them in place: two strings of 1,000,001 characters
+// compare without anything as long as them being built (the collation keys' tuples were 16 bytes a character), so
+// the measured peak stays far below the strings' size; on the host's CPython, whose tracemalloc counts every
+// allocation (outer() run once first, as its module loads at its first call)
+test("§8.5: string comparisons build nothing proportional to the strings", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill.eval import Session
+from _rill.parse import parse
+from _rill.values import RVector
+s = Session(lambda t: None, lambda t: None)
+s.globals["x"] = RVector("character", ["a" * 1000000 + "a"])
+s.globals["y"] = RVector("character", ["A" * 1000000 + "b"])
+s.evaluate(parse("outer(1, 1, '<')")[0])
+out = {}
+for code in ["x < y", "y >= x", "x <= x", "outer(x, y, '<')"]:
+    tracemalloc.start()
+    v = s.evaluate(parse(code)[0])
+    out[code] = [tracemalloc.get_traced_memory()[1], v.data[0]]
+    tracemalloc.stop()
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.deepEqual(Object.values(got).map((v: any) => v[1]), [true, true, true, true]);
+  for (const [code, [peak]] of Object.entries<any>(got)) {
+    assert.ok(peak < 100000, `${code}: ${peak} bytes allocated for strings of 1,000,001 characters`);
   }
 });
