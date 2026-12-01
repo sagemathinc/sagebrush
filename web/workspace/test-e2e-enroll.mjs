@@ -293,6 +293,33 @@ try {
   const orphan = await PE.ev(`code(async () => { const v = await keys.chain(true); return v.device(${J(c11.ok?.device ?? "")}) !== null; })`);
   ok(typeof c11.ok?.device === "string" && orphan.ok === true, "the late add lands as an orphan device in the chain (listed, to be removed by the person)", { c11, orphan });
 
+  // ---- William's demo pairing: N in Firefox, E in Chromium (Playwright's Firefox, when PLAYWRIGHT names its index.mjs;
+  // FIREFOX, optionally, its executable)
+  if (process.env.PLAYWRIGHT) {
+    const pw = await import(process.env.PLAYWRIGHT);
+    const ff = await (pw.firefox ?? pw.default.firefox).launch(process.env.FIREFOX ? { executablePath: process.env.FIREFOX } : {});
+    try {
+      const page = await ff.newPage();
+      await page.goto(ON2 + "/");
+      await page.waitForFunction("window.ready === true", null, { timeout: 20000 });
+      const FF = { ev: (expr) => page.evaluate(expr) };
+      await FF.ev(`code(async () => { const r = indexedDB.deleteDatabase("sagebrush-e2e-v1"); await new Promise((ok) => { r.onsuccess = r.onerror = r.onblocked = ok; }); return true; })`);
+      const sf = await FF.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("Firefox", await idOf("A"), transport("A")); return req.session; })`);
+      const ef = PE.ev(`code(async () => { window.apf = await keys.approveEnrollment(${J(sf.ok)}, fast); return await apf.code(fast); })`);
+      const nf = await FF.ev(`code(() => req.code(fast))`);
+      const ec = await ef;
+      ok(/^\d{6}$/.test(nf.ok ?? "") && nf.ok === ec.ok, "Firefox (N) and Chromium (E) show the same code", { nf, ec });
+      await PE.ev(`code(() => apf.approve())`);
+      const fa = FF.ev(`code(() => req.approved(fast))`);
+      const fc = await PE.ev(`code(() => apf.complete(fast))`);
+      await fa;
+      const ffin = await FF.ev(`code(async () => { const k = await req.finish(fast); return { id: k.device.id, epoch: !!(await k.epochKeys(0)) }; })`);
+      ok(ffin.ok?.id === fc.ok?.device && ffin.ok?.epoch === true, "Firefox becomes the device and opens the current epoch", { ffin, fc });
+    } finally {
+      await ff.close();
+    }
+  } else console.log("skip Firefox rows (set PLAYWRIGHT to playwright's index.mjs)");
+
   // ---- an IndexedDB written by version 1 opens under version 2 with its device and pin unchanged
   const PV = await open(ON2);
   const upg = await PV.ev(`(async () => {
