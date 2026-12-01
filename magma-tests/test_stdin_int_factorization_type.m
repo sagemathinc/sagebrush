@@ -59,6 +59,8 @@ H := F; Append(~H, <5,1>); print Type(H);
 H := F; H[1] := <4,1>; Append(~H, <5,1>); print Type(H);
 H := F; H[1] := <4,1>; Append(~H, <4,1>); print Type(H);
 H := F; H[2] := <1,1>; Append(~H, <5,1>); print Type(H);
-H := F; H[3] := <5,1>; print Type(H);
-H := F; H[4] := <5,1>; print Type(H);
 G := Factorization(1); print Type(Append(G, <2,1>)), Type(Append(G, <1,1>));
+// := on a factorization no other variable shares keeps it one, past its end too; repeated divisors kept
+F := Factorization(12); F[3] := <5,1>; print Type(F); print Divisors(F);
+F := Factorization(12); F[4] := <5,1>; print Type(F);
+F := Factorization(12); F[2] := <2,1>; print Divisors(F);

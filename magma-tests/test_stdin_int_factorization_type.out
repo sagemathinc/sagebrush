@@ -83,6 +83,8 @@ RngIntEltFact
 SeqEnum
 SeqEnum
 SeqEnum
-SeqEnum
-SeqEnum
 RngIntEltFact SeqEnum
+RngIntEltFact
+[ 1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30, 60 ]
+RngIntEltFact
+[ 1, 2, 2, 4, 4, 8 ]

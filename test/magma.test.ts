@@ -2801,3 +2801,14 @@ test("a call is located by the binding in scope at it: an optional parameter is,
   // a variable assigned a named function's name later is a variable again
   assert.match(magmaToPython("function g(n) return n; end function;\ng := ChangeRing;\ng(1, 2);\n"), /_m\._call(_bare)?\(\(3, 2\), g, 1, 2\)/);
 });
+
+test("Divisors of a factorization changed by := is admitted by its divisors' size: a refusal in words, never a heap abort, in a 96 MiB heap (Codex on #2693)", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  const src = "F := Factorization(2); F[1] := <2^4096, 512>; print #Divisors(F);\nprint 42;\nG := Factorization(2); G[1] := <2^64, 8>; print #Divisors(G);\n";
+  const r = spawnSync(process.execPath, ["--max-old-space-size=96", join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src, encoding: "utf8", timeout: WALL(120000) });
+  const out = r.stdout.replace(/\s+/g, " ");
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  assert.match(out, /The divisors of this factorization needs about .* but Sagebrush allows/, out);
+  assert.ok(out.includes(" 42 ") && out.trim().endsWith("9"), out);
+});

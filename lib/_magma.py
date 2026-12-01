@@ -1924,8 +1924,6 @@ def _assign_path(obj, path, val):
                 if e.where == ":=" and pos is not None:
                     e.pos = pos  # (said at the first "[", as Magma says it)
                 raise
-        if isinstance(obj, _MIntFact) and i > len(obj):
-            obj = _plain_seq(obj)  # (a factorization made longer by := is a sequence, as Magma's)
         while len(obj) < i:
             obj.append(_UNDEF)
         obj[i - 1] = new
@@ -7695,6 +7693,23 @@ def PrimeDivisors(n):
     return MSeq(p for p, _ in _sa.factor(abs(n)))
 
 
+def _divisors_admit(need):
+    """Divisors' storage, need bytes, admitted against the heap free now
+    (_capacity's figure less what is in use): a refusal in words rather
+    than the engine's abort; nothing that fits is refused."""
+    import _capacity
+    f = getattr(_sys, "_sagebrush_heap_used", None)
+    try:
+        used = f() if callable(f) else None
+    except Exception:
+        used = None
+    if used is None:
+        return
+    free = max(0, _capacity.heap_figure() - int(used))
+    if need > free:
+        raise _memory_error(_memguard.memory_guard("The divisors of this factorization", need, free, "one operation"))
+
+
 def Divisors(*args):
     if len(args) != 1:
         raise _bad_types("Divisors", args, _located("Divisors"))  # (Divisors(6, 3): Magma's)
@@ -7705,16 +7720,20 @@ def Divisors(*args):
         # Magma's: [ 1, 3, 4, 12 ] for [<4, 1>, <3, 1>])
         if not all(isinstance(t, MTuple) and len(t) == 2 and _int(t[0]) and _int(t[1]) for t in n):
             raise _bad_types("Divisors", (n,), _located("Divisors"))
-        # (their number admitted before any is made)
-        count = 1
+        # (their number admitted before any is made, and their size: on
+        # average half the bits of the number factored each, Codex on #2693)
+        count, bits = 1, 0
         for p, e in n:
             count *= max(e + 1, 0)
             if count > _COLLECT_MAX:
                 raise _collect_refusal()
+            bits += max(e, 0) * abs(int(p)).bit_length()
+        _divisors_admit(count * (bits // 16 + 32))
         ds = [1]
         for p, e in n:
             ds = [d * p ** k for d in ds for k in range(e + 1)]
-        return MSeq(sorted(set(ds)))
+        # (repeated ones kept, as Magma's: [ 1, 2, 2, 4, 4, 8 ] for [<2, 2>, <2, 1>])
+        return MSeq(sorted(ds))
     if isinstance(n, (MSeq, MRange, MSet, MTuple)):
         raise _bad_types("Divisors", (n,), _located("Divisors"))
     if _int_arg("Divisors", n) < 1:
