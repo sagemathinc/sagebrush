@@ -70,6 +70,10 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:[[": {
+   "decision": "internal",
+   "why": "Extracts one atomic element inside the session."
+  },
   "builtin:^": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -205,6 +209,18 @@
   "builtin:raw": {
    "decision": "refused",
    "why": "raw vectors are deferred (A1.2's scope note): an R-level refusal before any effect (gate:raw vectors)"
+  },
+  "builtin:rep": {
+   "decision": "internal",
+   "why": "Repeats atomic values inside the session under the vector memory reservation."
+  },
+  "builtin:seq": {
+   "decision": "internal",
+   "why": "Builds a numeric vector inside the session under the vector memory reservation."
+  },
+  "builtin:stop": {
+   "decision": "internal",
+   "why": "Terminates the current evaluation with a session error."
   },
   "builtin:|": {
    "decision": "internal",

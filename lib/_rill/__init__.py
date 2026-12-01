@@ -88,6 +88,10 @@ def _run(sess, src, write_err):
                 print_value(sess, value)
         except RError as e:
             write_err(_error_text(e.message, e.call) + "\n")
+            if e.calls:
+                write_err("Calls: " + " -> ".join(e.calls) + "\n")
+            if len(sess.warnings) == 1:
+                write_err("In addition: " + _warning_lines(sess.warnings))
             return 1
         except NotSupported as e:
             write_err(_not_supported(e.what) + "\n")

@@ -171,11 +171,6 @@
    "reason": "the builtins sum and sqrt (A1.2b)",
    "sha256": "0dc3a6e900c55a349fb849ee62f1bd143202c28746033ace6ee7f35c01800045"
   },
-  "rill-tests/parse/test_1.R#pipe-placeholder": {
-   "class": "not-implemented",
-   "reason": "the builtin rep (A1.2b)",
-   "sha256": "947c6963a4811915e950d8e0947ccc04157574ba0922a73f4790caa82924a096"
-  },
   "rill-tests/parse/test_1.R#prec-in": {
    "class": "not-implemented",
    "reason": "the builtin %in% (A1.2b)",
