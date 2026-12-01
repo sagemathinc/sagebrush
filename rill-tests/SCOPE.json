@@ -50,6 +50,7 @@
   "rill-tests/print/test_1.R",
   "rill-tests/print/test_2.R",
   "rill-tests/print/test_3.R",
+  "rill-tests/stats/test_2.R",
   "rill-tests/str/test_1.R",
   "rill-tests/str/test_10.R",
   "rill-tests/str/test_11.R",
