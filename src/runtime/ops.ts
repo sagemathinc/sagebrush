@@ -48,7 +48,7 @@ const exactSets = (a: any, b: any): boolean => exactSet(a) && exactSet(b);
 const inplaceSets = (a: any, b: any): boolean => a instanceof PySet && a.$cls === T.set && exactSet(b);
 
 export const normBig = (r: bigint): number | bigint => (r >= MINB && r <= MAXB ? Number(r) : r);
-export const mkfloat = (r: number): any => (isInt(r) ? new FloatBox(r) : r);
+export const mkfloat = (r: number): any => (isInt(r) || r !== r ? new FloatBox(r) : r);
 export const fbox = (v: number) => new FloatBox(v);
 
 const FLOAT_SIGN = 1n << 63n;
@@ -477,7 +477,7 @@ export function add(a: any, b: any): any {
   if (typeof a === "number" && typeof b === "number") {
     const r = a + b;
     if (isInt(a) && isInt(b)) return isSafe(r) ? r : normBig(BigInt(a) + BigInt(b));
-    return isInt(r) ? new FloatBox(r) : r;
+    return isInt(r) || r !== r ? new FloatBox(r) : r; // (mkfloat inline: this is the float fast path)
   }
   if (typeof a === "string" && typeof b === "string") return SP.glue(a, b);
   return addSlow(a, b);
@@ -515,7 +515,7 @@ export function sub(a: any, b: any): any {
   if (typeof a === "number" && typeof b === "number") {
     const r = a - b;
     if (isInt(a) && isInt(b)) return isSafe(r) ? r : normBig(BigInt(a) - BigInt(b));
-    return isInt(r) ? new FloatBox(r) : r;
+    return isInt(r) || r !== r ? new FloatBox(r) : r; // (mkfloat inline: this is the float fast path)
   }
   return subSlow(a, b);
 }
@@ -531,7 +531,7 @@ export function mul(a: any, b: any): any {
   if (typeof a === "number" && typeof b === "number") {
     const r = a * b;
     if (isInt(a) && isInt(b)) return isSafe(r) ? r + 0 : normBig(BigInt(a) * BigInt(b));
-    return isInt(r) ? new FloatBox(r) : r;
+    return isInt(r) || r !== r ? new FloatBox(r) : r; // (mkfloat inline: this is the float fast path)
   }
   return mulSlow(a, b);
 }
@@ -1319,16 +1319,13 @@ function defaultEq(t: any): boolean {
   t.$eqDefault = lookupType(t, "__eq__") === objectEq && lookupType(t, "__ne__") === objectNe;
   return t.$eqDefault;
 }
-// Equality as a JS boolean, with Python's identity shortcut for containers: identity as `is` has it, so a NaN is
-// itself ([x] == [x], math.nan in [math.nan], a shared NaN in tuple ordering, as CPython's). A float is a JS number
-// here, without an identity of its own, so every NaN is one object: two NaNs computed apart are equal inside a
-// container too, where CPython's are not (a documented deviation: design/python-deviations.md).
+// Containers take the identity shortcut even when a value (such as NaN)
+// does not compare equal to itself.
 export function eqBool(a: any, b: any): boolean {
-  if (a === b || (a !== a && b !== b && typeof a === "number" && typeof b === "number")) return true;
-  return truth(eq(a, b));
+  return a === b || truth(eq(a, b));
 }
 export function is(a: any, b: any): boolean {
-  return a === b || (a !== a && b !== b);
+  return a === b;
 }
 
 // `x in c`
@@ -1541,6 +1538,7 @@ export function hashExact(x: any): any {
   if (isPyInt(x)) return normBig(hashIntExact(x));
   if (typeof x === "number" || x instanceof FloatBox) {
     const v = fv(x)!;
+    if (x instanceof FloatBox && Number.isNaN(v)) return id(x) / 32;
     if (!Number.isFinite(v) || (isInt(v) && Math.abs(v) < 2 ** 52)) return hashFloat(v);
     if (isInt(v)) return normBig(hashIntExact(BigInt(v)));
     return normBig(hashFloatExact(v));
@@ -1635,7 +1633,7 @@ export function hashAny(x: any): number {
       return x ? 1 : 0;
   }
   if (x === null) return 0x5f5e1;
-  if (x instanceof FloatBox) return hashFloat(x.v);
+  if (x instanceof FloatBox) return Number.isNaN(x.v) ? id(x) / 32 : hashFloat(x.v);
   if (Array.isArray(x) && (x as any).$cls === undefined) {
     if ((x as any).$t !== true) raise(T.TypeError, "unhashable type: 'list'");
     return hashTuple(x);

@@ -1889,6 +1889,8 @@ export function fromNumberMethod(owner: string, f: (cls: any, x: any) => any): P
   return new PyClassMethod(fn);
 }
 float.$dict.set("from_number", fromNumberMethod("float", (cls: any, x: any) => {
+  // (an exact float itself, as CPython's float_from_number: a NaN keeps its identity)
+  if (cls === float && ((typeof x === "number" && !Number.isInteger(x)) || x instanceof FloatBox)) return x;
   const v = asDouble(x);
   if (v === undefined) raise(T.TypeError, `must be real number, not ${typeName(x)}`);
   intDoubleOverflow(x, v);
@@ -1909,7 +1911,11 @@ method(float, "__trunc__", (x: any) => intCall(x));
 method(float, "__floor__", (x: any) => intCall(Math.floor(O.fv(x)!)));
 method(float, "__ceil__", (x: any) => intCall(Math.ceil(O.fv(x)!)));
 method(float, "__repr__", (x: any) => floatRepr(O.fv(x)!));
-method(float, "__hash__", (x: any) => O.hashExact(unbox(x))); // (a subclass's __hash__ calling float.__hash__(self) recursed)
+// (unbox: a subclass's __hash__ calling float.__hash__(self) recursed; a NaN hashes by identity)
+method(float, "__hash__", (x: any) => {
+  const value = unbox(x);
+  return value instanceof FloatBox && Number.isNaN(value.v) ? O.id(x) / 32 : O.hashExact(value);
+});
 method(float, "__format__", formatNative);
 method(float, "as_integer_ratio", (x: any) => {
   let v = O.fv(x)!;

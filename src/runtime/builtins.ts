@@ -411,7 +411,8 @@ function roundImpl(x: any, nd: any = null): any {
       return Number.isSafeInteger(r) ? r + 0 : O.normBig(BigInt(r));
     }
     const n = Number(O.index(nd));
-    if (!Number.isFinite(v) || v === 0) return x;
+    // (a new float with the same bits, as CPython's double_round: a NaN is a new one, its payload kept)
+    if (!Number.isFinite(v) || v === 0) return x instanceof FloatBox ? new FloatBox(x.v, x.nanBits) : O.mkfloat(v);
     if (n >= 0) return O.mkfloat(n > 330 ? v : parseFloat(formatFixed(v, n)));
     // Half of 10**309 exceeds the largest finite double.
     if (n < -308) return O.mkfloat(0 * v);

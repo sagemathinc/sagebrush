@@ -918,7 +918,7 @@ newBuiltinModule("math", (m) => {
   m.e = Math.E;
   m.tau = 2 * Math.PI;
   m.inf = new FloatBox(Infinity);
-  m.nan = NaN;
+  m.nan = O.mkfloat(NaN);
   unary("sqrt", Math.sqrt, (x) => x >= 0 || x !== x, "expected a nonnegative input, got %s");
   unary("exp", glibcExp);
   unary("expm1", FD.expm1);
