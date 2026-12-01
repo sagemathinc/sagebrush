@@ -50,6 +50,10 @@ little_endian = True
 class generic:
     """Base of NumPy's scalar types."""
     __slots__ = ()
+    # (read by the runtime's binary operators: a builtin bool, float or
+    # complex on the left gives way to these scalars' reflected methods, as
+    # NumPy's own decline them; src/runtime/ops.ts binaryNumeric)
+    _pyjs_numpy_scalar = True
 
     @property
     def dtype(self):
@@ -191,9 +195,27 @@ def _arith(cls):
     return cls
 
 
+def _bits(cls):
+    # (the bitwise operators of an integer or bool scalar as NumPy's typed,
+    # wrapped ufuncs: those inherited from int give a Python int, unwrapped,
+    # so np.int8(100) << 3 was 800 where NumPy gives np.int8(32); a class's
+    # own (np.bool_'s logical & | ~) are kept)
+    for py, op in (("lshift", "left_shift"), ("rshift", "right_shift"), ("and", "bitwise_and"),
+                   ("or", "bitwise_or"), ("xor", "bitwise_xor")):
+        if "__%s__" % py not in cls.__dict__:
+            setattr(cls, "__%s__" % py, _binop(op))
+        setattr(cls, "__r%s__" % py, _binop(op, True))
+    if "__invert__" not in cls.__dict__:
+        cls.__invert__ = _unop("invert")
+    return cls
+
+
 @_arith
 class float64(float, floating):
     __slots__ = ()
+    # (a real float subclass in NumPy too: the builtin operators' usual order
+    # already gives NumPy's result, so not the scalars' reflected-first rule)
+    _pyjs_numpy_scalar = False
     __hash__ = float.__hash__
 
     def __new__(cls, v=0.0):
@@ -282,10 +304,11 @@ for _name in _INT_NAMES:
     _base = unsignedinteger if _name.startswith("u") else signedinteger
     _cls = type(_name, (int, _base), {"__slots__": (), "__repr__": _intrepr(_name), "__new__": _int_new,
                                      "__str__": int.__repr__, "__hash__": int.__hash__})
-    _arith(_cls)
+    _bits(_arith(_cls))
     _g[_name] = _cls
 
 
+@_bits
 @_arith
 class bool(int, generic):
     """np.bool_ (an int subclass here; NumPy's is not, but it compares the same)."""
@@ -326,6 +349,9 @@ bool_ = bool  # NumPy 2 calls it np.bool, with np.bool_ an alias
 @_arith
 class complex128(complex, complexfloating):
     __slots__ = ()
+    # (a real complex subclass in NumPy too: the builtin operators' usual order
+    # already gives NumPy's result, so not the scalars' reflected-first rule)
+    _pyjs_numpy_scalar = False
     __hash__ = complex.__hash__
 
     def __repr__(self):
