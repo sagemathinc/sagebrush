@@ -5771,6 +5771,19 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   };
   const served = async (doc) => ask({ t: "pull", doc, epoch: 1, after: 0, limit: 500 });
   const reg = (doc, ids, at_seq, b, extra = {}) => ask({ t: "snapshot", doc, at_seq, ...b, cut_patch: ids[at_seq - 1], ...extra });
+  // (the reserve window here is the test's 300 ms (testReserveMs), so on a loaded runner the account's reservation can
+  // reach the document past its deadline: refused invalid {why: late}, nothing reserved, its hold kept until the
+  // window's end.  As resendExpired does for an expired call, that one answer is settled and sent again, at most 5 times)
+  const reserveLate = (r) => r?.code === "invalid" && r.detail?.why === "late";
+  const regInTime = async (doc, ids, at_seq, b) => {
+    let r;
+    for (let i = 0; i < 5; i++) {
+      r = await reg(doc, ids, at_seq, b);
+      if (!reserveLate(r)) break;
+      await settle();
+    }
+    return r;
+  };
 
   // ---- the caps over the whole document (r9 §6.4): three claimed 30 MiB checkpoints; after the third, reclamation
   // moves the two older to debt (retained + debt over the keep line), never the newest; the fourth's reservation waits
@@ -5789,8 +5802,8 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     big.push({ sha256: sha(b), bytes: b.length });
   }
   for (const at of [1, 2, 3]) {
-    const r = await reg(dS, ids, at, big[at - 1]);
-    ok(r?.t === "ack", `BH-0a-2 store: (a 30 MiB checkpoint at ${at}): ` + JSON.stringify(r?.code ?? ""));
+    const r = await regInTime(dS, ids, at, big[at - 1]);
+    ok(r?.t === "ack", `BH-0a-2 store: (a 30 MiB checkpoint at ${at}): ` + JSON.stringify(r?.code ?? "") + (r?.detail ? " " + JSON.stringify(r.detail) : ""));
     await liability(dS, `after the 30 MiB checkpoint at ${at}`);
     await settle();
   }
@@ -5800,7 +5813,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   const old4 = await ask({ t: "snapshot", doc: dS, at_seq: 4, ...big[3] });
   ok(old4?.code === "busy" && old4.detail?.why === "checkpoint_store_draining" && (await S.testCk()).kept.length === 1, "BH-0a-2 store: CK-2: the old request, retained + debt over the keep line: refused, busy {why: checkpoint_store_draining}: " + JSON.stringify(old4?.detail ?? old4?.t));
   await liability(dS, "after the old request's refusal");
-  const r4 = await reg(dS, ids, 4, big[3]);
+  const r4 = await regInTime(dS, ids, 4, big[3]);
   ok(r4?.code === "busy" && r4.detail?.why === "checkpoint_store_draining", "BH-0a-2 store: retained + debt over the keep line: the next reservation waits, busy {why: checkpoint_store_draining}: " + JSON.stringify(r4?.detail));
   await liability(dS, "after the draining refusal");
   await settle();
@@ -5808,7 +5821,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   await S.testArmAlarm();
   ok(await until(async () => (await S.testCk()).debt.length === 0), "BH-0a-2 store: the debt goes when the account acknowledges its release (the alarm's drain)");
   ok(await until(async () => (await acct.testCkPins({ doc: dS })).pins.length === 1), "BH-0a-2 store: …and with it the released checkpoints' pins: " + JSON.stringify((await acct.testCkPins({ doc: dS })).pins));
-  const r4b = await reg(dS, ids, 4, big[3]);
+  const r4b = await regInTime(dS, ids, 4, big[3]);
   ok(r4b?.t === "ack", "BH-0a-2 store: drained: the fourth fits: " + JSON.stringify(r4b?.code ?? ""));
   await liability(dS, "after the fourth");
   await settle();
