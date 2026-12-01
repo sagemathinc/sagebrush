@@ -118,18 +118,27 @@ def _list(v):
     return [float(t) if not isinstance(t, (list, tuple)) else t for t in v]
 
 
+def _is_sequence(v):
+    """whether numpy reads v as a sequence (an array's dimension): not a string or bytes (a scalar), not a
+    mapping (one object), but anything else with a length and item access"""
+    import collections.abc
+    return (not isinstance(v, (str, bytes, collections.abc.Mapping)) and hasattr(v, "__len__")
+            and hasattr(v, "__getitem__"))
+
+
 def _plot_shape(v):
-    """v's shape as numpy sees it, at least one dimension (plot's x and y), before any conversion"""
+    """v's shape as numpy sees it, at least one dimension (plot's x and y), before any conversion; nothing of v
+    is read but its length and its first element"""
     shape = getattr(v, "shape", None)
     if shape is not None:
         return tuple(shape) or (1,)
-    if isinstance(v, str) or not hasattr(v, "__len__") or not hasattr(v, "__getitem__"):
+    if not _is_sequence(v):
         return (1,)
-    # (a list, tuple, range or other sequence: its length, then its first element's shape)
+    # (a list, tuple, range, deque or other sequence: its length, then its first element's shape)
     if len(v) == 0:
         return (0,)
     inner = v[0]
-    rest = _plot_shape(inner) if isinstance(inner, (list, tuple)) or getattr(inner, "shape", None) is not None else ()
+    rest = _plot_shape(inner) if _is_sequence(inner) or getattr(inner, "shape", None) is not None else ()
     return (len(v),) + rest
 
 
@@ -157,7 +166,9 @@ def _limit(v):
         f = float(v)
     except (TypeError, ValueError):
         return v
-    if not math.isfinite(f):
+    # (matplotlib refuses a nonfinite real number; a 0-d array isn't one: NaN there makes the default view)
+    import numbers
+    if isinstance(v, numbers.Real) and not math.isfinite(f):
         raise ValueError("Axis limits cannot be NaN or Inf")
     return f
 

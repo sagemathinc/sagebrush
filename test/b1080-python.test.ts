@@ -77,6 +77,8 @@ python(3, [], "import numpy as np\nimport matplotlib.pyplot as plt", [
   ["tuple(float(v) for v in plt.xlim(xmin=-1.0, xmax=2.0))", ["ok", "(-1.0, 2.0)"]],
   ["plt.xlim(0, xmin=1)", ["TypeError", "Cannot pass both 'left' and 'xmin'"]],
   ["(plt.figure(), tuple(float(v) for v in plt.xlim(np.array(2.0))), tuple(float(v) for v in plt.xlim()))[1:]", ["ok", "((2.0, 1.0), (2.0, 1.0))"]],
+  ["(plt.figure(), tuple(float(v) for v in plt.gca().set_ylim(np.array(float('nan')))), tuple(float(v) for v in plt.ylim()))[1:]", ["ok", "((-0.05, 0.05), (-0.05, 0.05))"]],
+  ["plt.xlim(np.float64('nan'), 1)", ["ValueError", "Axis limits cannot be NaN or Inf"]],
 ]);
 python(2, [], "import numpy as np\nimport matplotlib.pyplot as plt", [
   ["len(plt.plot(['a', 'b'], [1]))", ["ValueError", "x and y must have same first dimension, but have shapes (2,) and (1,)"]],
@@ -84,4 +86,10 @@ python(2, [], "import numpy as np\nimport matplotlib.pyplot as plt", [
   ["len(plt.plot(np.zeros((2, 3)), np.zeros((3, 2))))", ["ValueError", "x and y must have same first dimension, but have shapes (2, 3) and (3, 2)"]],
   ["[tuple(float(v) for v in l.get_xdata()) + tuple(float(v) for v in l.get_ydata()) for l in plt.plot(range(2), [7, 9])]", ["ok", "[(0.0, 1.0, 7.0, 9.0)]"]],
   ["len(plt.plot(range(3), range(2)))", ["ValueError", "x and y must have same first dimension, but have shapes (3,) and (2,)"]],
+]);
+python(2, [], "import matplotlib.pyplot as plt\nfrom collections import defaultdict, deque\ndef keys_after_plot(d):\n    try:\n        plt.plot(d, [7, 9])\n    except ValueError:\n        pass\n    return sorted(d)", [
+  ["plt.plot(defaultdict(int, {2: 100, 3: 200}), [7, 9])", ["ValueError", "x and y must have same first dimension, but have shapes (1,) and (2,)"]],
+  ["keys_after_plot(defaultdict(int, {2: 100, 3: 200}))", ["ok", "[2, 3]"]],
+  ["plt.plot([0, 1], b'34')", ["ValueError", "x and y must have same first dimension, but have shapes (2,) and (1,)"]],
+  ["plt.plot(deque([deque([1, 2]), deque([3, 4])]), [0])", ["ValueError", "x and y must have same first dimension, but have shapes (2, 2) and (1,)"]],
 ]);
