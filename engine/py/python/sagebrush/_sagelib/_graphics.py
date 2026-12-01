@@ -594,6 +594,7 @@ class _PrimitiveOptions(dict):
 class Primitive:
     """A drawable with data coordinates and options."""
     kind = "primitive"
+    _covers_frame = False
 
     def __init__(self, **options):
         self.options = _PrimitiveOptions(options)
@@ -914,6 +915,7 @@ class Patches(Primitive):
     """Many filled polygons, each with its own color (contour and density
     plots).  Polygons of one color are drawn as one path."""
     kind = "patches"
+    _covers_frame = True
 
     def __init__(self, polys, colors, **options):
         super().__init__(**options)
@@ -1688,7 +1690,7 @@ class Panel:
         out += free
         if grid and o.get("grid_above"):
             out.append(grid)
-        if show_axes and frame and any(isinstance(p, Patches) for p in self.primitives):
+        if show_axes and frame and any(p._covers_frame for p in self.primitives):
             # filled regions reach the frame: draw it again on top
             out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="none" stroke="%s" stroke-width="%s"/>' % (
                 _fmt(P.left), _fmt(P.top), _fmt(pw), _fmt(ph), _esc(o.get("edgecolor") or "currentColor"), _fmt(o.get("frame_width", 0.8))))

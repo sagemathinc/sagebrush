@@ -234,6 +234,19 @@ fn fun_times_symbols(e: &Expr) -> bool {
         && f.iter().any(|t| matches!(&base_exp(t).0.kind, Kind::Sym(_)))
 }
 
+/// Order function arguments by their unscaled terms, then put scaled terms
+/// first in descending coefficient order. Compare complex coefficients by
+/// real and imaginary part, using the same keys for every pair.
+fn argument_order(u: &Expr, v: &Expr) -> Ordering {
+    let (cu, ru) = split_coeff(u);
+    let (cv, rv) = split_coeff(v);
+    if ru != rv {
+        return sum_order(&ru, &rv).then_with(|| canon_cmp(&ru, &rv));
+    }
+    let scaled = if ru.is_one() { Ordering::Equal } else { cu.is_one().cmp(&cv.is_one()) };
+    scaled.then_with(|| cv.cmp(&cu))
+}
+
 /// Comparing two factors of terms of equal degree: symbols alphabetically,
 /// higher powers first, symbols before functions, functions by name.
 fn atom_order(a: &Expr, b: &Expr) -> Ordering {
@@ -275,17 +288,7 @@ fn atom_order(a: &Expr, b: &Expr) -> Ordering {
                 }
             }
             for (u, v) in x.iter().zip(y) {
-                // For proportional arguments, Sage prints scaled arguments
-                // first, with their real coefficients in descending order.
-                let (cu, ru) = split_coeff(u);
-                let (cv, rv) = split_coeff(v);
-                if ru == rv && !ru.is_one() && cu.is_real() && cv.is_real() {
-                    let c = cu.is_one().cmp(&cv.is_one()).then_with(|| cv.cmp(&cu));
-                    if c != Ordering::Equal {
-                        return c;
-                    }
-                }
-                let c = sum_order(u, v);
+                let c = argument_order(u, v);
                 if c != Ordering::Equal {
                     return c;
                 }
@@ -1194,6 +1197,22 @@ mod print_order_tests {
             caught += r.is_some() as usize;
         }
         assert!(caught > 0, "the check accepts a non-transitive mutant of sum_order");
+    }
+
+    #[test]
+    fn proportional_function_arguments_have_consistent_print_order() {
+        let terms = exprs(&["f(x)", "f(I*x)", "f(2*x)", "f(-x)", "f(x/2)", "f(-I*x)"]);
+        assert_eq!(inconsistency(sum_order, &terms), None);
+        // Sage 10.10, including the mixed real/imaginary coefficient witness.
+        for (input, expected) in [
+            ("f(x) + f(I*x) + f(2*x)", "f(2*x) + f(I*x) + f(x)"),
+            ("f(y) + f(I*x) + f(x) + f(2*x) + f(I*y) + f(2*y)",
+             "f(2*x) + f(I*x) + f(x) + f(2*y) + f(I*y) + f(y)"),
+            ("cos(x) + cos(x/2) + cos(3*x) + cos(2*x)",
+             "cos(3*x) + cos(2*x) + cos(1/2*x) + cos(x)"),
+        ] {
+            assert_eq!(to_string(&parse(input)), expected);
+        }
     }
 
     #[test]

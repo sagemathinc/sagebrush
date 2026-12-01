@@ -86,3 +86,34 @@ for (const [id, alias] of [
     assert.match(result.stdout, /sage: 17\r?\nsage: $/);
   });
 }
+
+for (const alias of ["quit", "exit"]) {
+  test(`a rebound Sage ${alias} displays its value and the session continues`, () => {
+    const result = spawnSync(process.execPath, [cli, "--sage", "-q", "-i"], {
+      encoding: "utf8",
+      input: `globals().update(${alias}=42)\n${alias}\n1+1\ndel ${alias}\n${alias}\nprint("after exit")\n`,
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    assert.equal(result.stdout, "sage: sage: 42\nsage: 2\nsage: sage: ");
+  });
+}
+
+test("filled contours leave the four frame edges visible above the fill", () => {
+  // Sage 10.10 reports four visible spines at zorder 2.5 above its contour fill at 1.
+  const [filled, lines] = sage(`
+for fill in (True, False):
+    G = contour_plot(lambda x,y: x*y, (-2,2), (-3,3), plot_points=5,
+                     contours=[-1,0,1], fill=fill, frame=True, axes=True)
+    print(G._svg())
+`).trim().split("\n");
+  const box = /data-box="([^"]+)"/.exec(filled)?.[1].split(" ");
+  assert.equal(box?.length, 4);
+  const [x, y, w, h] = box!;
+  const frame = `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="currentColor"`;
+  const fill = filled.lastIndexOf('fill-rule="evenodd"');
+  assert.ok(fill >= 0, "the filled bands must be drawn");
+  assert.ok(filled.lastIndexOf(frame) > fill, "the frame must follow the filled bands");
+  assert.ok(lines.includes(frame), "line-only contours keep the frame");
+  assert.equal(lines.indexOf(frame), lines.lastIndexOf(frame), "line-only contours draw a single frame");
+});

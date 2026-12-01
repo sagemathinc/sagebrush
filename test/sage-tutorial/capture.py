@@ -28,6 +28,7 @@ def system_output():
 
 
 def capture(section, output):
+    sys.tracebacklimit = 0
     from IPython.utils.capture import capture_output
     from sage.all import set_random_seed
     from sage.repl.interpreter import get_test_shell
@@ -65,14 +66,20 @@ def capture(section, output):
                 reset()
             raw = ""
             with capture_output() as captured:
-                if src.startswith("!"):
-                    with system_output() as stream:
-                        shell.run_cell(src, store_history=True)
-                        stream.seek(0)
-                        raw = stream.read().decode("utf-8", "replace")
-                else:
-                    shell.run_cell(src, store_history=bool(src.strip()))
-                if src.strip() == "quit":
+                try:
+                    if src.startswith("!"):
+                        with system_output() as stream:
+                            shell.run_cell(src, store_history=True)
+                            stream.seek(0)
+                            raw = stream.read().decode("utf-8", "replace")
+                    elif not row.get("eof"):
+                        # The test shell can discard indentation errors from its input transformer.
+                        if "\n" in src:
+                            shell.transform_cell(src)
+                        shell.run_cell(src, store_history=bool(src.strip()))
+                except IndentationError as error:
+                    errors.append(error)
+                if row.get("eof") or src.strip() == "quit":
                     reset()
                 shell.call_pdb = False
             error = errors[-1] if errors else None
@@ -85,7 +92,8 @@ def capture(section, output):
             # Terminal help goes through the pager even when no pager is attached.
             if error is not None:
                 output_text += ("" if not output_text or output_text.endswith("\n") else "\n")
-                output_text += type(error).__name__ + ": " + str(error).strip()
+                message = error.msg if isinstance(error, IndentationError) else str(error).strip()
+                output_text += type(error).__name__ + ": " + message
             record = {"id": row["id"], "output": clean_output(output_text, Path.cwd())}
             print(json.dumps(record, ensure_ascii=False), file=log, flush=True)
 

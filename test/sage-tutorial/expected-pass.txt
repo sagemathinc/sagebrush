@@ -25,8 +25,8 @@ interactive_shell:025
 interactive_shell:026
 interactive_shell:027
 interactive_shell:028
-interactive_shell:029
 interactive_shell:030
+interactive_shell:031
 interactive_shell:032
 interactive_shell:036
 interactive_shell:040
@@ -179,8 +179,10 @@ programming:072
 programming:074
 programming:076
 programming:077
+programming:078
 programming:079
 programming:081
+programming:083
 programming:084
 programming:086
 programming:087
@@ -491,6 +493,7 @@ tour_help:028
 tour_help:029
 tour_help:030
 tour_help:031
+tour_help:032
 tour_help:033
 tour_help:034
 tour_help:035

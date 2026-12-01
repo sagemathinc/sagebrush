@@ -259,7 +259,8 @@
    "block": 15,
    "indent": 0,
    "input": "",
-   "documented": "Exiting Sage (CPU time 0m0.61s, Wall time 0m50.39s)."
+   "documented": "Exiting Sage",
+   "eof": true
   },
   {
    "id": "interactive_shell:028",

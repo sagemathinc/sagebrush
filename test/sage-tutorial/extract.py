@@ -6,7 +6,7 @@ import hashlib
 import json
 import re
 
-from run import HERE, ROOT, clean_output
+from run import HERE, ROOT, QUIT_LINE, clean_output
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("html", type=Path, help="directory holding the 18 published tutorial pages")
@@ -44,6 +44,8 @@ for section in sections:
         row["documented"] = re.split(r"(?m)^(?:[$] |[\w.-]+@[\w.-]+:)", row["documented"], maxsplit=1)[0].rstrip()
         if row["id"] == "tour_advanced:049":
             row["restart"] = True
+        if not row["input"] and QUIT_LINE.fullmatch(row["documented"]):
+            row["eof"] = True
         source = row["input"]
         if re.search(r"#\s*(not tested|optional\s*-)", source):
             row["exclude"] = "tutorial marks this example untested or optional"

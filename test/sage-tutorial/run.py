@@ -13,10 +13,10 @@ import signal
 import subprocess
 import tempfile
 import time
+import uuid
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-PROMPT = re.compile(rb"(?:^|\n)(sage: |[.]{4}: |>>> |[.]{3} )$")
 ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 EXCEPTION = re.compile(r"^(?:(?:\w+)\.)*(\w*(?:Error|Exception|Interrupt|Exit))(?::.*)?$")
 PATH = re.compile(r"""(?<![\w/:])/(?:scratch|home|tmp|usr|dev|etc|opt|var|root|bin|run|mnt|proc|sys)(?:/[^\s'"<>),;]*)?""")
@@ -26,7 +26,7 @@ FIGURE = re.compile(r"Graphics(?:3d Object| object consisting of \d+ graphics pr
 DURATION = r"\d+(?:\.\d+)?\s*(?:ns|[µu]s|ms|min|s)"
 TIMING = re.compile(DURATION)
 TIMING_LINE = re.compile(r"^(?:CPU times:|Wall time:|\d+ loops?, best of \d+:)")
-QUIT_LINE = re.compile(r"Exiting Sage \(CPU time .+, Wall time .+\)$")
+QUIT_LINE = re.compile(r"Exiting Sage \(CPU time .+, Wall time .+\)\.?$")
 
 
 def clean_output(text, directory=""):
@@ -96,6 +96,7 @@ def outcome(actual, expected, source):
         except SyntaxError:
             return "match" if equal else "wrong"
         if (isinstance(left, ast.Set) and isinstance(right, ast.Set)
+                and len(left.elts) > 1
                 and {ast.dump(element) for element in left.elts} == {ast.dump(element) for element in right.elts}):
             return "design"
     return "match" if equal else "wrong"
@@ -103,7 +104,14 @@ def outcome(actual, expected, source):
 
 class Session:
     def __init__(self, command, directory, timeout):
-        self.process = subprocess.Popen(command, cwd=directory, start_new_session=True,
+        # A flushed fragment of user output can look just like a normal prompt.
+        # Frame prompts with a session-specific token that also works mid-line.
+        token = uuid.uuid4().hex
+        self.primary = f"<{token}:1>".encode()
+        self.continuation = f"<{token}:2>".encode()
+        setup = (f"__import__('sys').ps1 = {self.primary.decode()!r}; "
+                 f"__import__('sys').ps2 = {self.continuation.decode()!r}")
+        self.process = subprocess.Popen([*command, "-c", setup], cwd=directory, start_new_session=True,
                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                         env={**os.environ, "NO_COLOR": "1", "TERM": "dumb",
                                              "XDG_DATA_HOME": str(directory / ".state")})
@@ -112,14 +120,16 @@ class Session:
 
     def receive(self, deadline):
         while True:
-            matched = PROMPT.search(self.pending)
-            if matched:
-                data, self.pending = self.pending[:matched.start(1)], b""
-                return data, matched[1]
+            for prompt in (self.primary, self.continuation):
+                if self.pending.endswith(prompt):
+                    data, self.pending = self.pending[:-len(prompt)], b""
+                    return data, prompt
             if not select.select([self.process.stdout], [], [], max(0, deadline - time.monotonic()))[0]:
                 raise TimeoutError
             chunk = os.read(self.process.stdout.fileno(), 65536)
             if not chunk:
+                if self.process.wait(timeout=max(0, deadline - time.monotonic())):
+                    raise RuntimeError("CLI exited unsuccessfully")
                 data, self.pending = self.pending, b""
                 return data, None
             self.pending += chunk
@@ -137,14 +147,19 @@ class Session:
             outputs.append(output)
             if prompt is None:
                 break
-        if prompt in {b"....: ", b"... "}:
+        if prompt == self.continuation:
             self.process.stdin.write(b"\n")
             self.process.stdin.flush()
             output, prompt = self.receive(deadline)
             outputs.append(output)
-        if prompt in {b"....: ", b"... "}:
+        if prompt == self.continuation:
             raise ValueError("CLI still requests continuation")
         return b"".join(outputs).decode("utf-8", "replace"), prompt
+
+    def eof(self):
+        self.process.stdin.close()
+        output, prompt = self.receive(time.monotonic() + self.timeout)
+        return output.decode("utf-8", "replace"), prompt
 
     def stop(self):
         if self.process.poll() is None:
@@ -191,23 +206,26 @@ def replay(section, rows, references, command, timeout):
                         _, prompt = session.receive(time.monotonic() + timeout)
                         if prompt is None:
                             raise RuntimeError("CLI exited before the startup prompt")
-                    output, prompt = session.execute(source)
+                    eof = row.get("eof", False)
+                    output, prompt = session.eof() if eof else session.execute(source)
                     actual = clean_output(output, directory)
-                    if prompt is None and source.strip() != "quit":
-                        yield dict(case, outcome="error", sagebrush=actual, reason="CLI exited during input")
+                    should_exit = eof or source.strip() == "quit"
+                    if (prompt is None) != should_exit:
+                        reason = "CLI exited during input" if prompt is None else "CLI did not exit"
+                        yield dict(case, outcome="error", sagebrush=actual, reason=reason)
                     else:
                         result = dict(case, outcome=outcome(actual, expected, source), sagebrush=actual)
                         if result["outcome"] == "design":
                             result["reason"] = "timing or nondeterministic display"
                         yield result
-                    if prompt is None or source.strip() == "quit":
+                    if prompt is None:
                         session.stop()
                         session = None
-                except (TimeoutError, ValueError, BrokenPipeError, RuntimeError) as error:
+                except (TimeoutError, subprocess.TimeoutExpired, ValueError, BrokenPipeError, RuntimeError) as error:
                     if session is not None:
                         session.stop()
                         session = None
-                    status = "timeout" if isinstance(error, TimeoutError) else "error"
+                    status = "timeout" if isinstance(error, (TimeoutError, subprocess.TimeoutExpired)) else "error"
                     reason = "per-input timeout" if status == "timeout" else str(error)
                     yield dict(case, outcome=status, reason=reason)
         finally:

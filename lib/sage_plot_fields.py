@@ -439,6 +439,7 @@ class _ContourPlot(Primitive):
     def __init__(self, prims, shape, box, what):
         super().__init__()
         self._parts = prims
+        self._covers_frame = any(part._covers_frame for part in prims)
         self._shape = shape
         self._box = box
         self._what = what

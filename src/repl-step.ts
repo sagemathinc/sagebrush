@@ -84,9 +84,12 @@ export class PromptSession {
     let left = false;
     if (this.mode !== "python") code = this.runTranslated(src);
     else {
-      // Sage's interactive exit aliases also run without parentheses.
+      // Only the prompt's own exit aliases also run without parentheses.
       const bare = src.trim();
-      if (this.sage && (bare === "quit" || bare === "exit")) src = bare + "()";
+      if (this.sage && (bare === "quit" || bare === "exit") && this.main[bare] === undefined) {
+        const builtin = this.main.__builtins__?.[bare];
+        if (builtin !== undefined && R.typeOf(builtin) === this.host.Quitter) src = bare + "()";
+      }
       this.io.guarded(() => R.loader.exec(MAGIC_PRE, this.host, "exec", "<autoreload>"));
       code = this.io.guarded(() => {
         try {
