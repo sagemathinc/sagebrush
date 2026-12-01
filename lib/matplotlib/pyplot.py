@@ -256,11 +256,13 @@ def _unwarn(ax, axes):
             w.discard(k)
 
 
-def _drop_sticky_views(ax, a):
-    """forget the views held on the Axes sharing ax's a axis for their disagreeing sticky settings (Axes._shared_limits),
-    so the shared view autoscales again"""
+def _rescale_views(ax, a, old):
+    """a scale set on ax's a axis: another one than it had autoscales the shared view again, as matplotlib's
+    set_xscale (a view held while autoscaling forgotten, limits set kept); the same one changes nothing"""
+    if ax._opts.get(a + "scale", "linear") == old:
+        return
     for g in ax._group(a):
-        if g._opts.pop("_" + a + "view_sticky", None):
+        if not g._opts.get("_" + a + "fixed"):
             g._opts.pop("_" + a + "view", None)
 
 
@@ -430,7 +432,6 @@ class Axes:
         for a in ((("x",) if p.vertical else ("y",)) if p.kind == "axline" else ("x", "y")):
             for ax in self._group(a):
                 ax._opts.pop("_" + a + "view", None)
-                ax._opts.pop("_" + a + "view_sticky", None)
                 ax.__dict__["_mfrom_" + a] = self
         return p
 
@@ -459,8 +460,6 @@ class Axes:
             # (the margins the group autoscales with: the Axes that last asked it to, as one view is shared)
             ax.__dict__["_mfrom_" + a] = other.__dict__.get("_mfrom_" + a, other)
         self._share_lead[a] = other
-        # (a new member's data autoscales the shared view again: a view held for sticky settings is forgotten)
-        _drop_sticky_views(other, a)
         other._sync(a)
         # (and whether it autoscales, as matplotlib's sharex: limits set on other stay set here too)
         self._take_fixed(a, other)
@@ -503,20 +502,12 @@ class Axes:
             oo[a + "margin"] = src._opts.get(a + "margin")
             oo["margins"] = src._opts.get("margins", o.get("margins", 0.05))
         # (every Axes' sticky values, its bars' bases, as matplotlib's sticky edges over a shared axis)
-        # (none if this Axes, the one reading, has use_sticky_edges off: one autoscaling of the shared view, as
-        # matplotlib's, which the first of them to read it does)
-        use = getattr(self, "use_sticky_edges", True)
+        # (none if any of them has use_sticky_edges off: matplotlib autoscales the shared view once, by the first of
+        # them to read it, whose setting then holds for all; Sagebrush recomputes per read, so one setting for all)
+        use = all(getattr(ax, "use_sticky_edges", True) for ax in group)
         oo[a + "sticky"] = [v for ax in group for v in ax._opts.get("_" + a + "sticky", ())] if use else []
         r = Panel(prims, **oo).ranges(500, 400)
-        lim = (r[0], r[1]) if a == "x" else (r[2], r[3])
-        if any(getattr(ax, "use_sticky_edges", True) != use for ax in group):
-            # (the others disagreeing: this first reading's view held on all of them, this one too, until new data or a
-            # scale asks again, so the reading's setting holds for all, as matplotlib's one realized view)
-            for ax in group:
-                if ax._opts.get(a + "min") is None and ax._opts.get(a + "max") is None:
-                    ax._opts["_" + a + "view"] = (min(lim), max(lim))
-                    ax._opts["_" + a + "view_sticky"] = True
-        return lim
+        return (r[0], r[1]) if a == "x" else (r[2], r[3])
 
     # ---------------------------------------------------------------- plots
     def plot(self, *args, **kw):
@@ -1022,7 +1013,6 @@ class Axes:
             if not self._opts.get("_" + a + "fixed"):
                 self._opts.update({a + "min": lo_, a + "max": hi_, a + "invert": False})
                 self._opts.pop("_" + a + "view", None)
-                self._opts.pop("_" + a + "view_sticky", None)
                 self._sync(a)
         self._opts["margins"] = 0
         self._opts["_image"] = True
@@ -1202,7 +1192,6 @@ class Axes:
         if hi is not None:
             self._opts[a + "max"] = hi
         self._opts.pop("_" + a + "view", None)
-        self._opts.pop("_" + a + "view_sticky", None)
         self._sync(a)
 
     def _invert(self, a):
@@ -1245,20 +1234,18 @@ class Axes:
 
     def set_xscale(self, s, **kw):
         _log_base(s, kw, "x")
+        old = self._opts.get("xscale", "linear")
         self._opts["xscale"] = s
         _unwarn(self, "x")
-        # (a new scale autoscales the shared view again, as matplotlib's set_xscale: a view held for disagreeing
-        # sticky settings is forgotten; one ticks widened stays)
-        _drop_sticky_views(self, "x")
+        _rescale_views(self, "x", old)
         self._sync("x")
 
     def set_yscale(self, s, **kw):
         _log_base(s, kw, "y")
+        old = self._opts.get("yscale", "linear")
         self._opts["yscale"] = s
         _unwarn(self, "y")
-        # (a new scale autoscales the shared view again, as matplotlib's set_yscale: a view held for disagreeing
-        # sticky settings is forgotten; one ticks widened stays)
-        _drop_sticky_views(self, "y")
+        _rescale_views(self, "y", old)
         self._sync("y")
 
     def get_xscale(self):
