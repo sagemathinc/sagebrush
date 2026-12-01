@@ -5994,6 +5994,18 @@ def _elt_type(s):
         if t not in types:
             types.append(t)
     if not types:
+        # (an empty one of a known universe, or emptied of its elements,
+        # names their type, as Magma's: SeqEnum[RngIntResElt] for [A|] or
+        # Remove([A!4], 1); else Any)
+        if getattr(s, "_inf", None) is _QQ:
+            return "FldRatElt"
+        if isinstance(u, _MFinField):
+            return "FldFinElt"
+        if isinstance(u, _MResRing):
+            return "RngIntResElt"
+        sample = getattr(s, "sample", None)
+        if sample is not None and not isinstance(sample, (MSeq, MSet, MTuple)):
+            return _ext_type(sample)
         return "Any"
     if len(types) == 1:
         return types[0]
@@ -8049,6 +8061,8 @@ def _null_int_collection(name, given):
         raise _arg_error(name, "%s not defined for field" % _gcd_word(name))
     if isinstance(u, _MResRing):
         return u  # (of residues: the ring's 0 or 1, as Magma's)
+    if u is None and isinstance(getattr(s, "sample", None), _MResElt):
+        return s.sample.R  # (emptied of its residues, Remove([A!4], 1): the same)
     if isinstance(u, (_sp.PolynomialRing_, _MFFPolyRing)):
         return u  # (of polynomials: the ring's 0 or 1, as Magma's)
     w = getattr(s, "sample", None)
@@ -8307,6 +8321,8 @@ def _xgcd_seq(name, Q):
     items = list(Q)
     if not all(_int(x) for x in items):
         raise _bad_types(name, (Q,))
+    if not items and _elt_type(Q) not in ("Any", "RngIntElt"):
+        raise _bad_types(name, (Q,))  # (an emptied sequence of residues, rationals: Magma's)
     if not items:
         return _multi([0, MSeq([], _ZZ)])
     if len(items) == 1:
@@ -11826,6 +11842,10 @@ def _matrix_entries(m, n, ent, err, fits=None):
     size = lambda r: r.size() if isinstance(r, MRange) else len(r)
     items = list(ent)
     if items and all(isinstance(t, MTuple) and len(t) == 3 for t in items):
+        if any(isinstance(t[2], (MSeq, MRange, MSet, MTuple, list)) for t in items):
+            # (a collection as an entry: the triples' universe isn't one,
+            # said before any is used, a range never listed: Magma 2.18's)
+            raise err("Universe of sequence must be car<Z, Z, R> for some ring R")
         out = [0] * (m * n)
         for k, t in enumerate(items, 1):
             i, j, x = t
