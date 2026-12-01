@@ -3,14 +3,17 @@
 // changed, deleted), the pull requests a cleared issue held are queued again once (open, not draft, not queued, base
 // master), and only issues the bot wrote and last edited count.  A dry run (plan alone) writes nothing.
 import assert from "node:assert/strict";
-import { MARKER, VARIABLE, apply, plan } from "./queue-health-apply.mjs";
+import { MARKER, VARIABLE, apply, holds, plan } from "./queue-health-apply.mjs";
 import { LABEL, renderBody, titleFor } from "./queue-health.mjs";
 
 const REPO = "o/r", BOT = "github-actions[bot]";
 const SHA = "a".repeat(40);
 let n = 0;
-const issue = (number, job, { state = "open", cleared = null, held = [], user = BOT, closed_at = null } = {}) => ({
-  number, state, title: titleFor(job), labels: [{ name: LABEL }], user: { login: user }, closed_at,
+// (timeline: the issue's label/close/reopen/rename events as [type, actor, extra]; by default the bot labelled it when
+// opening it, and closed it if it is closed)
+const issue = (number, job, { state = "open", cleared = null, held = [], user = BOT, closed_at = null, timeline, title, gqlAuthor } = {}) => ({
+  number, state, title: title ?? titleFor(job), labels: [{ name: LABEL }], user: { login: user }, closed_at, gqlAuthor,
+  timeline: timeline ?? [["LabeledEvent", "github-actions", LABEL], ...(state === "closed" ? [["ClosedEvent", "github-actions"]] : [])],
   body: renderBody({ v: 1, job, base: SHA, runs: [1], held, cleared }, REPO),
 });
 function stub({ issues = [], hold = "", editors = {}, prs = {}, comments = {} }) {
@@ -21,6 +24,11 @@ function stub({ issues = [], hold = "", editors = {}, prs = {}, comments = {} })
       const q = args.find((x) => x.startsWith("query="));
       const v = Object.fromEntries(args.filter((x, i) => args[i - 1] === "-f" || args[i - 1] === "-F").filter((x) => !x.startsWith("query=")).map((x) => [x.split("=")[0], x.slice(x.indexOf("=") + 1)]));
       if (q.includes("enqueuePullRequest")) { writes.push(["enqueue", v.id]); return { data: { enqueuePullRequest: { mergeQueueEntry: { position: 1 } } } }; }
+      if (q.includes("timelineItems")) {
+        const i = issues.find((x) => x.number === Number(v.i));
+        const nodes = (i?.timeline ?? []).map(([type, actor, extra]) => ({ __typename: type, actor: { login: actor }, ...(type.endsWith("abeledEvent") ? { label: { name: extra } } : {}), ...(type === "RenamedTitleEvent" ? { previousTitle: extra } : {}) }));
+        return { data: { repository: { issue: i ? { author: { login: i.gqlAuthor ?? (i.user.login === BOT ? "github-actions" : i.user.login) }, title: i.title, timelineItems: { totalCount: nodes.length, pageInfo: { hasNextPage: false, endCursor: null }, nodes } } : null } } };
+      }
       if (q.includes("issue(number")) {
         const e = editors[v.i] ?? { author: "github-actions", edits: ["github-actions"] };
         const edits = e.edits ?? [];
@@ -32,6 +40,7 @@ function stub({ issues = [], hold = "", editors = {}, prs = {}, comments = {} })
     if (a.includes("-X")) { writes.push(args.slice(2)); return null; }
     if (a === "api user") return { login: "admin-person" };
     if (a.startsWith(`api repos/${REPO}/actions/variables/${VARIABLE}`)) { if (!hold) throw new Error("HTTP 404: Not Found"); return { name: VARIABLE, value: hold }; }
+    if (a.includes("issues?creator=")) return /page=1(&|$)/.test(a) ? issues : [];
     const m = /issues\?state=(open|closed)/.exec(a);
     if (m) return /page=1(&|$)/.test(a) ? issues.filter((i) => i.state === m[1]) : [];
     const c = /issues\/(\d+)\/comments\?per_page=100&page=(\d+)/.exec(a);
@@ -154,4 +163,46 @@ const NOW = new Date("2026-12-02T12:00:00Z");
   assert.deepEqual(plan({ gh: stub({ issues: [issue(14, "census", { user: "someone" })] }).gh, repo: REPO, now: NOW }).hold, { from: "", to: "" });
   n += 5;
 }
+// ---- the hold follows the trusted lifecycle only (SEC on #3331): a person's label, reopen or close changes nothing
+{
+  // (1) an unrelated bot issue a person labelled master-red: no hold
+  const nightly = issue(20, "x", { title: "Nightly full CI failed on master, 2026-12-02", timeline: [["LabeledEvent", "someone", LABEL]] });
+  assert.deepEqual(plan({ gh: stub({ issues: [nightly] }).gh, repo: REPO, now: NOW }).hold, { from: "", to: "" }, "a person's label");
+  // (and renamed by a person to look like one: its first title wasn't, still no hold)
+  const renamed = issue(21, "x", { title: titleFor("census"), timeline: [["RenamedTitleEvent", "someone", "Nightly full CI failed on master, 2026-12-02"], ["LabeledEvent", "someone", LABEL]] });
+  assert.deepEqual(plan({ gh: stub({ issues: [renamed] }).gh, repo: REPO, now: NOW }).hold, { from: "", to: "" }, "a person's rename and label");
+  // (2) a cleared bot issue a person reopened: no hold
+  const reopened = issue(22, "census", { state: "open", cleared: { run: 7, at: "x", sha: SHA }, timeline: [["LabeledEvent", "github-actions", LABEL], ["ClosedEvent", "github-actions"], ["ReopenedEvent", "someone"]] });
+  assert.deepEqual(plan({ gh: stub({ issues: [reopened] }).gh, repo: REPO, now: NOW }).hold, { from: "", to: "" }, "a person's reopen");
+  // (3) the real holder closed, or unlabelled, by a person while the hold is set: it still holds, nothing deleted
+  for (const [what, extra] of [["closed", ["ClosedEvent", "someone"]], ["unlabelled", ["UnlabeledEvent", "someone", LABEL]]]) {
+    const real = issue(23, "census", { state: what === "closed" ? "closed" : "open", timeline: [["LabeledEvent", "github-actions", LABEL], extra] });
+    const st = stub({ issues: [real], hold: "23" });
+    const p = plan({ gh: st.gh, repo: REPO, now: NOW });
+    assert.deepEqual(p.hold, { from: "23", to: "23" }, `a person ${what} the holder`);
+    apply({ gh: st.gh, repo: REPO, p });
+    assert.ok(!st.writes.some((w) => w[0] === "DELETE"), `${what}: no DELETE`);
+  }
+  // (the trusted actors: the bot closing it ends the hold; so does the login running apply)
+  for (const actor of ["github-actions", "admin-person"]) {
+    const done = issue(24, "census", { state: "closed", timeline: [["LabeledEvent", "github-actions", LABEL], ["ClosedEvent", actor]] });
+    assert.deepEqual(plan({ gh: stub({ issues: [done], hold: "24" }).gh, repo: REPO, now: NOW }).hold, { from: "24", to: "" }, `closed by ${actor}`);
+  }
+  // (the rules one by one: a bot-labelled issue whose first title isn't "Master is red: " holds nothing; the real one
+  // renamed by a person still holds, by its first title; a trusted unlabel ends the hold, a trusted reopen restores it;
+  // a GraphQL author not the bot holds nothing)
+  const cases = [
+    ["a bot-labelled issue of another kind", issue(30, "x", { title: "Nightly full CI failed on master, 2026-12-02" }), ""],
+    ["the real one, renamed by a person", issue(31, "census", { title: "whatever", timeline: [["LabeledEvent", "github-actions", LABEL], ["RenamedTitleEvent", "someone", titleFor("census")]] }), "31"],
+    ["unlabelled by the login running apply", issue(32, "census", { timeline: [["LabeledEvent", "github-actions", LABEL], ["UnlabeledEvent", "admin-person", LABEL]] }), ""],
+    ["closed by the bot, reopened by the login running apply", issue(33, "census", { timeline: [["LabeledEvent", "github-actions", LABEL], ["ClosedEvent", "github-actions"], ["ReopenedEvent", "admin-person"]] }), "33"],
+    ["a GraphQL author not the bot", issue(34, "census", { gqlAuthor: "someone" }), ""],
+  ];
+  for (const [what, i, want] of cases) assert.equal(plan({ gh: stub({ issues: [i] }).gh, repo: REPO, now: NOW }).hold.to, want, what);
+  n += 8 + cases.length;
+}
+// (a bot issue whose timeline couldn't all be read holds, whatever it looks like: fail closed)
+assert.equal(holds({ author: { login: "github-actions" }, title: "anything", timelineItems: { nodes: [] } }, "admin-person", false), true);
+assert.equal(holds({ author: { login: "github-actions" }, title: "anything", timelineItems: { nodes: [] } }, "admin-person", true), false);
+n += 2;
 console.log(`queue health apply: ${n} checks pass`);

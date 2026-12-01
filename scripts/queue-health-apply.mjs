@@ -47,21 +47,65 @@ function botIssues(gh, repo, state, since) {
   return out;
 }
 
-// The open issues that hold the queue: every open master-red issue the bot opened, whether or not its body can still be
-// trusted.  A touched body supplies nothing (no pull requests, no block), but it still holds: an edit must never lift
-// the hold (SEC on #3331, fail closed).  A person closes such an issue when master is green.
-function holders(gh, repo) {
+// Which issues hold the queue.  Not the issue's current, mutable fields (its label, open or closed, its title: anyone who
+// manages issues can change them), but its lifecycle as the trusted actors made it (SEC on #3331): the workflow's bot
+// and the login running this script, which can set the variable itself anyway.  An issue holds when the bot opened it
+// with a "Master is red: " title, the master-red label was last added (not removed) by a trusted actor, and its last
+// close or reopen by a trusted actor left it open.  Events by anyone else are ignored, so a person can neither make a
+// hold (label or reopen a bot issue) nor end one (close or unlabel it).  The body plays no part: a touched body
+// supplies nothing to queue again, but its issue still holds (fail closed).
+export const LIFECYCLE_QUERY = "query($o:String!,$n:String!,$i:Int!,$c:String){repository(owner:$o,name:$n){issue(number:$i){author{login} title timelineItems(first:100,after:$c,itemTypes:[LABELED_EVENT,UNLABELED_EVENT,CLOSED_EVENT,REOPENED_EVENT,RENAMED_TITLE_EVENT]){totalCount pageInfo{hasNextPage endCursor} nodes{__typename ... on LabeledEvent{actor{login} label{name}} ... on UnlabeledEvent{actor{login} label{name}} ... on ClosedEvent{actor{login}} ... on ReopenedEvent{actor{login}} ... on RenamedTitleEvent{previousTitle}}}}}}";
+const BOT_ACTORS = new Set(["github-actions", "github-actions[bot]"]);
+// (issue: author, title, and timelineItems.nodes, the whole timeline of those event types; complete: false when it
+// couldn't all be read, which holds, fail closed)
+export function holds(issue, me, complete = true) {
+  if (!issue || !BOT_ACTORS.has(issue.author?.login)) return false;
+  const t = issue.timelineItems;
+  if (!complete || !t || !Array.isArray(t.nodes)) return true;
+  const renames = t.nodes.filter((e) => e?.__typename === "RenamedTitleEvent");
+  const firstTitle = renames.length ? renames[0].previousTitle : issue.title;
+  if (!String(firstTitle ?? "").startsWith("Master is red: ")) return false;
+  const trusted = (e) => BOT_ACTORS.has(e?.actor?.login) || (me && e?.actor?.login === me);
+  let labelled = false, open = true;
+  for (const e of t.nodes) {
+    if (!trusted(e)) continue;
+    if (e.__typename === "LabeledEvent" && e.label?.name === LABEL) labelled = true;
+    if (e.__typename === "UnlabeledEvent" && e.label?.name === LABEL) labelled = false;
+    if (e.__typename === "ClosedEvent") open = false;
+    if (e.__typename === "ReopenedEvent") open = true;
+  }
+  return labelled && open;
+}
+function holders(gh, repo, me) {
+  const [owner, name] = repo.split("/");
   const out = [];
+  // (every issue the bot opened, open or closed, as a person may have closed a real one)
   for (let page = 1; page <= 10; page++) {
-    const list = gh(["api", `repos/${repo}/issues?state=open&labels=${LABEL}&per_page=100&page=${page}`]) ?? [];
-    for (const i of list) if (!i?.pull_request && i?.user?.login === "github-actions[bot]" && Number.isSafeInteger(i?.number)) out.push(i.number);
+    const list = gh(["api", `repos/${repo}/issues?creator=github-actions%5Bbot%5D&state=all&per_page=100&page=${page}`]) ?? [];
+    for (const i of list) {
+      if (i?.pull_request || i?.user?.login !== "github-actions[bot]" || !Number.isSafeInteger(i?.number)) continue;
+      // (the whole timeline, up to 10 pages of 100; more is unread, and holds)
+      let issue = null, nodes = [], complete = false, cursor = "";
+      for (let pg = 0; pg < 10; pg++) {
+        const q = graphql(gh, LIFECYCLE_QUERY, { o: owner, n: name, i: i.number, ...(cursor ? { c: cursor } : {}) });
+        issue = q?.data?.repository?.issue;
+        const t = issue?.timelineItems;
+        if (!t || !Array.isArray(t.nodes)) break;
+        nodes.push(...t.nodes);
+        if (!t.pageInfo?.hasNextPage) { complete = nodes.length === t.totalCount; break; }
+        cursor = t.pageInfo.endCursor;
+      }
+      if (holds(issue ? { ...issue, timelineItems: { nodes } } : null, me, complete)) out.push(i.number);
+    }
     if (list.length < 100) break;
   }
   return out;
 }
 
 export function plan({ gh, repo, now = new Date() }) {
-  const open = holders(gh, repo);
+  const me = String(gh(["api", "user"])?.login ?? "");
+  if (!me) throw new Error("gh isn't signed in");
+  const open = holders(gh, repo, me);
   let current = "";
   try {
     current = String(gh(["api", `repos/${repo}/actions/variables/${VARIABLE}`])?.value ?? "");
@@ -73,8 +117,6 @@ export function plan({ gh, repo, now = new Date() }) {
   if (want) return result;
   const since = new Date(now.getTime() - RECENT_HOURS * 3600_000).toISOString();
   const [owner, name] = repo.split("/");
-  const me = String(gh(["api", "user"])?.login ?? "");
-  if (!me) throw new Error("gh isn't signed in");
   for (const i of botIssues(gh, repo, "closed", since)) {
     if (!i.block.cleared || !i.closed_at || i.closed_at < since) continue;
     let marked = false;
