@@ -5551,6 +5551,16 @@
   "owner": "matplotlib mathtext (@sagebrush-matlab)",
   "reason": "\"cap\" is TeX's \\cap, the set intersection symbol (∩) in the mathtext tables, not a cap: nothing is refused"
  },
+ "lib/_graphics.py :: Panel.ranges :: if o.get(\"xmin\") is None or o.get(\"xmax\") is None: #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "a log axis autoscales unless both its limits are set (xmax/ymax: the axis's upper limit, not a cap)"
+ },
+ "lib/_graphics.py :: Panel.ranges :: if o.get(\"ymin\") is None or o.get(\"ymax\") is None: #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "a log axis autoscales unless both its limits are set (xmax/ymax: the axis's upper limit, not a cap)"
+ },
  "lib/_graphics.py :: Panel.ranges :: if o.get(a + \"min\") is not None or o.get(a + \"max\") is not None: #0": {
   "class": "none",
   "owner": "matplotlib",
