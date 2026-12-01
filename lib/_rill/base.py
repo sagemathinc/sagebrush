@@ -443,6 +443,21 @@ def unary(sess, call, op, x):
         return RVector(rtype, list(data), _result_attrs(len(x.data), x))
 
 
+def absolute(sess, call, args):
+    x = args[0][1]
+    if not isinstance(x, RVector) or x.type not in ("logical", "integer", "double", "complex"):
+        raise RError("non-numeric argument to mathematical function", call)
+    if _factor_kind(x):
+        raise RError("‘abs’ not meaningful for factors", Lang(sym("Math.factor"), call.args))
+    kind = "integer" if x.type in ("logical", "integer") else "double"
+    with mem.reserve(len(x.data), kind):
+        if x.type == "complex":
+            data = [None if cplx_na(e) else math.hypot(e.real, e.imag) for e in x.data]
+        else:
+            data = [None if e is None else abs(e) for e in x.data]
+        return RVector(kind, data, x.attrs)
+
+
 # ---------------------------------------------------------------- comparison and logic
 
 def _collate_key(s):
@@ -1082,10 +1097,12 @@ PREFLIGHT["options"] = _preflight_options
 # rill-more group)
 
 def _lazy(module, name):
-    """The builtin `name` of mat.py, dist.py, cplx.py or stats.py, the module imported at its first call."""
+    """The builtin `name` of mat.py, dist.py, cplx.py, stats.py or strs.py, the module imported at its first call."""
     def run(sess, call, args):
         if module == "mat":
             from .mat import ENTRIES
+        elif module == "strs":
+            from .strs import ENTRIES
         elif module == "cplx":
             from .cplx import ENTRIES
         elif module == "stats":
@@ -1119,6 +1136,8 @@ mad_ = _lazy("stats", "mad")
 summary_ = _lazy("stats", "summary")
 cor_ = _lazy("stats", "cor")
 cov_ = _lazy("stats", "cov")
+# (str(), in rill-more)
+str_ = _lazy("strs", "str")
 Re_ = _lazy("cplx", "Re")
 Im_ = _lazy("cplx", "Im")
 outer_op_ = _lazy("mat", "%o%")
@@ -1137,6 +1156,12 @@ qbinom_ = _lazy("dist", "qbinom")
 dpois_ = _lazy("dist", "dpois")
 ppois_ = _lazy("dist", "ppois")
 qpois_ = _lazy("dist", "qpois")
+dt_ = _lazy("dist", "dt")
+pt_ = _lazy("dist", "pt")
+qt_ = _lazy("dist", "qt")
+df_ = _lazy("dist", "df")
+pf_ = _lazy("dist", "pf")
+qf_ = _lazy("dist", "qf")
 
 
 # each builtin's signature for R's matching (args.py), as R declares it: a closure's formals, or a primitive's
@@ -1220,6 +1245,7 @@ FORMALS = {
     "dim": Primitive("x"),
     "head": Closure("x", DOTS),
     "tail": Closure("x", DOTS),
+    "str": Closure("object", DOTS),
     "matrix": Closure("data", "nrow", "ncol", "byrow", "dimnames"),
     "t": Closure("x", required=("x",)),
     "crossprod": Closure("x", "y", required=("x",)),
@@ -1257,9 +1283,16 @@ FORMALS = {
     "dpois": Closure("x", "lambda", "log", required=("x", "lambda")),
     "ppois": Closure("q", "lambda", "lower.tail", "log.p", required=("q", "lambda")),
     "qpois": Closure("p", "lambda", "lower.tail", "log.p", required=("p", "lambda")),
+    "dt": Closure("x", "df", "ncp", "log", required=("x", "df")),
+    "pt": Closure("q", "df", "ncp", "lower.tail", "log.p", required=("q", "df")),
+    "qt": Closure("p", "df", "ncp", "lower.tail", "log.p", required=("p", "df")),
+    "df": Closure("x", "df1", "df2", "ncp", "log", required=("x", "df1", "df2")),
+    "pf": Closure("q", "df1", "df2", "ncp", "lower.tail", "log.p", required=("q", "df1", "df2")),
+    "qf": Closure("p", "df1", "df2", "ncp", "lower.tail", "log.p", required=("p", "df1", "df2")),
 }
 for _f in ("as.logical", "as.integer", "as.numeric", "as.double", "as.character", "as.complex"):
     FORMALS[_f] = Primitive("x", dots=True, least=0)
+FORMALS["abs"] = Primitive("x")
 FORMALS["Re"] = Primitive("z")
 FORMALS["Im"] = Primitive("z")
 for _f in ("is.numeric", "is.character", "is.logical", "is.integer", "is.double", "is.complex", "is.null", "is.na",
@@ -1333,6 +1366,7 @@ BUILTINS["fivenum"] = fivenum_
 BUILTINS["IQR"] = IQR_
 BUILTINS["mad"] = mad_
 BUILTINS["summary"] = summary_
+BUILTINS["abs"] = absolute
 BUILTINS["cor"] = cor_
 BUILTINS["cov"] = cov_
 BUILTINS["dnorm"] = dnorm_
@@ -1350,6 +1384,12 @@ BUILTINS["qbinom"] = qbinom_
 BUILTINS["dpois"] = dpois_
 BUILTINS["ppois"] = ppois_
 BUILTINS["qpois"] = qpois_
+BUILTINS["dt"] = dt_
+BUILTINS["pt"] = pt_
+BUILTINS["qt"] = qt_
+BUILTINS["df"] = df_
+BUILTINS["pf"] = pf_
+BUILTINS["qf"] = qf_
 # A3: factors (factors.py)
 BUILTINS["factor"] = factor
 BUILTINS["ordered"] = ordered
@@ -1372,6 +1412,8 @@ BUILTINS["ncol"] = ncol
 BUILTINS["dim"] = dim_
 BUILTINS["head"] = head
 BUILTINS["tail"] = tail
+# A3: str (strs.py, rill-more)
+BUILTINS["str"] = str_
 BUILTINS["raw"] = refuse_raw
 BUILTINS["as.raw"] = refuse_raw
 # A3 strings (strings.py)
@@ -1434,7 +1476,8 @@ BUILTINS["sort"] = sort
 BUILTINS["order"] = order
 # the builtins R writes as functions that dispatch to a method: their errors name the method, and R's
 # "Calls:" line lists both frames (rill-tests/vec/: seq -> seq.default, mean -> mean.default)
-METHODS = {"seq": ("seq", "seq.default"), "mean": ("mean", "mean.default"), "diff": ("diff", "diff.default"),
+METHODS = {"seq": ("seq", "seq.default"), "str": ("str", "str.default"), "mean": ("mean", "mean.default"),
+           "diff": ("diff", "diff.default"),
            "unique": ("unique", "unique.default"), "duplicated": ("duplicated", "duplicated.default"),
            "solve": ("solve", "solve.default"), "det": ("det", "determinant", "determinant.matrix"),
            "chol": ("chol", "chol.default"), "quantile": ("quantile", "quantile.default"),
