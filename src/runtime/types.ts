@@ -2527,7 +2527,8 @@ method(S, "__iter__", (s: string) => O.iter(s));
 export function strFormat(s: string, args: any[], kw: any): string | StrLayout {
   let out = "";
   // (a template that is one field and nothing else: its __format__ result itself, a str
-  // subclass's instance too, as CPython's unicode writer hands back its sole string)
+  // subclass's instance too, as CPython's unicode writer hands back its sole string; an
+  // empty result is never kept, so that is an exact '')
   let sole: any;
   let auto = 0;
   const lookup = (field: string): any => {
@@ -2596,7 +2597,7 @@ export function strFormat(s: string, args: any[], kw: any): string | StrLayout {
         // (a field's ends are seams: no lone surrogates joined)
         seams.push(r.length);
         const f = format(v, spec);
-        if (depth === 0 && i === 0 && j === t.length) sole = f;
+        if (depth === 0 && i === 0 && j === t.length && unbox(f) !== "") sole = f;
         r += unbox(f);
         seams.push(r.length);
         i = j;

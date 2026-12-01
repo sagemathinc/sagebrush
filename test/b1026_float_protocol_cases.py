@@ -202,6 +202,27 @@ def case_12():
     # (a template of one field and nothing else gives the __format__ result itself)
     show(lambda: ("{:g}".format(x) is result, "{0:g}".format(x) is result, "{a:g}".format_map({"a": x}) is result))
     show(lambda: (type("x{:g}".format(x)).__name__, type("{:g}{:g}".format(x, x)).__name__, type("{:g}x".format(x)).__name__))
+
+    # (the sole field's result is kept only when it is non-empty)
+    class E:
+        def __init__(self, r):
+            self.r = r
+
+        def __format__(self, spec):
+            return self.r
+
+        def __str__(self):
+            return self.r
+
+        def __repr__(self):
+            return self.r
+
+    for r in [S(""), "", S("ok"), "ok"]:
+        e = E(r)
+        show(lambda: ("{}".format(e) is r, type("{}".format(e)).__name__, "{x}".format_map({"x": e}) is r,
+                      type("{x}".format_map({"x": e})).__name__, "{0}".format(e) is r))
+        show(lambda: (type("{!s}".format(e)).__name__, type("{!r}".format(e)).__name__, type("{:x}".format(e)).__name__,
+                      type("{:{}}".format(e, "y")).__name__, "{:{}}".format(e, "y") is r, type("{0[0]}".format([e])).__name__))
     show(lambda: format(x, "x"))
 
 

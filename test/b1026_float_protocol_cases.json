@@ -138,6 +138,14 @@
     "('S', 'xok', 'ok')",
     "(True, True, True)",
     "('str', 'str', 'str')",
+    "(False, 'str', False, 'str', False)",
+    "('str', 'str', 'str', 'str', False, 'str')",
+    "(True, 'str', True, 'str', True)",
+    "('str', 'str', 'str', 'str', True, 'str')",
+    "(True, 'S', True, 'S', True)",
+    "('str', 'str', 'S', 'S', True, 'S')",
+    "(True, 'str', True, 'str', True)",
+    "('str', 'str', 'str', 'str', True, 'str')",
     "TypeError: __format__ must return a str, not int"
   ],
   "13": [
