@@ -14,7 +14,12 @@ function api(openIssues) {
     if (path.startsWith("/repos/o/r/actions/runs/42/jobs")) return new Response(JSON.stringify({ jobs: [
       { name: "node-tests (1)", conclusion: "success" }, { name: "web-browser (board)", conclusion: "failure" },
       { name: "modes", conclusion: "cancelled" }, { name: "webkit", conclusion: "skipped" }] }));
-    if (path.startsWith("/repos/o/r/issues?")) return new Response(JSON.stringify(openIssues));
+    if (path.startsWith("/repos/o/r/issues?")) {
+      // (openIssues: one page, or a list of pages)
+      const pages = Array.isArray(openIssues[0]) ? openIssues : [openIssues];
+      const page = Number(/[?&]page=(\d+)/.exec(path)?.[1] ?? 1);
+      return new Response(JSON.stringify(pages[page - 1] ?? []));
+    }
     if (path === "/repos/o/r/issues") return new Response(JSON.stringify({ number: 7 }), { status: 201 });
     if (/^\/repos\/o\/r\/issues\/\d+\/comments$/.test(path)) return new Response("{}", { status: 201 });
     return new Response("{}", { status: 404 });
@@ -42,6 +47,19 @@ function api(openIssues) {
   const b = api([{ number: 9, title: titleFor("2026-12-02"), pull_request: {} }]);
   assert.equal((await report({ env: ENV, fetch: b.fetch, today: "2026-12-02" })).action, "opened");
   n += 4;
+}
+{
+  // (more than 100 open: the night's issue on page 2 is found and commented on, never a second issue)
+  const busy = Array.from({ length: 100 }, (_, i) => ({ number: 1000 + i, title: `other ${i}` }));
+  const a = api([busy, [{ number: 9, title: titleFor("2026-12-02") }]]);
+  assert.deepEqual(await report({ env: ENV, fetch: a.fetch, today: "2026-12-02" }), { action: "commented", number: 9 });
+  assert.ok(!a.calls.some(([m, p]) => m === "POST" && p === "/repos/o/r/issues"), "no second issue");
+  assert.deepEqual(a.calls.filter(([m, p]) => m === "GET" && p.includes("/issues?")).map(([, p]) => /[?&]page=(\d+)/.exec(p)[1]), ["1", "2"]);
+  // (two full pages and then none: opened, after reading all three)
+  const b = api([busy, busy.map((x) => ({ ...x, number: x.number + 100 }))]);
+  assert.equal((await report({ env: ENV, fetch: b.fetch, today: "2026-12-02" })).action, "opened");
+  assert.equal(b.calls.filter(([m, p]) => m === "GET" && p.includes("/issues?")).length, 3);
+  n += 5;
 }
 for (const [env, re] of [[{ ...ENV, GITHUB_REPOSITORY: "" }, /no repository/], [{ ...ENV, GITHUB_RUN_ID: "x" }, /no run id/], [{ ...ENV, GH_TOKEN: "" }, /no token/]]) {
   const a = api([]);

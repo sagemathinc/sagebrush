@@ -8,6 +8,7 @@
 import { pathToFileURL } from "node:url";
 
 export const titleFor = (day) => `Nightly full CI failed on master, ${day}`;
+export const MAX_PAGES = 30;
 
 export async function report({ env = process.env, fetch = globalThis.fetch, today = new Date().toISOString().slice(0, 10) } = {}) {
   const repo = env.GITHUB_REPOSITORY ?? "", run = env.GITHUB_RUN_ID ?? "";
@@ -39,8 +40,16 @@ export async function report({ env = process.env, fetch = globalThis.fetch, toda
     failed.length ? "Failed or cancelled jobs:" : "No job reads failed; the run's summary check did not pass.", ...failed, "",
     "(windows-smoke doesn't gate a merge, by decision; it is reported here when it fails.)",
     "The merge queue runs only the jobs each group's changes select, so this run is the one that runs everything."];
-  const open = await call("GET", `/repos/${repo}/issues?state=open&per_page=100&sort=created&direction=desc`);
-  const same = (Array.isArray(open) ? open : []).find((i) => i?.title === title && !i?.pull_request);
+  // (every page of open issues and pull requests, newest first, until the night's issue or the last page: a busy day
+  // has more than 100 open; past MAX_PAGES the job fails rather than open a second issue)
+  let same;
+  for (let page = 1; ; page++) {
+    if (page > MAX_PAGES) throw new Error(`more than ${MAX_PAGES * 100} open issues and pull requests: the night's issue wasn't looked for in all`);
+    const open = await call("GET", `/repos/${repo}/issues?state=open&per_page=100&sort=created&direction=desc&page=${page}`);
+    const list = Array.isArray(open) ? open : [];
+    same = list.find((i) => i?.title === title && !i?.pull_request);
+    if (same || list.length < 100) break;
+  }
   if (same) {
     await call("POST", `/repos/${repo}/issues/${same.number}/comments`, { body: lines.join("\n") });
     return { action: "commented", number: same.number };
