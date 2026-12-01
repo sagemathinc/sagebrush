@@ -849,9 +849,17 @@ def _factor_counts(obj, m):
                 counts[k - 1] += 1
     names, out = list(levels), counts
     slots = m - 1 if nas else m
-    if len(levels) > slots:
-        order = sorted(range(len(levels)), key=lambda i: -counts[i])
-        keep, rest = order[:max(0, slots - 1)], order[max(0, slots - 1):]
+    n = len(levels)
+    if n > slots:
+        # (the levels in decreasing count dropped at positions slots, slots + 1, ... up to n, each truncated, as R 4.5.3
+        # indexes them: maxsum = 2.7 keeps the first and the last)
+        order = sorted(range(n), key=lambda i: -counts[i])
+        drop, x = set(), slots
+        while x <= n:
+            drop.add(int(x))
+            x += 1
+        keep = [order[k - 1] for k in range(1, n + 1) if k not in drop]
+        rest = [order[k - 1] for k in sorted(drop) if 1 <= k <= n]
         names = [levels[i] for i in keep] + ["(Other)"]
         out = [counts[i] for i in keep] + [sum(counts[i] for i in rest)]
     if nas:
@@ -898,6 +906,7 @@ def _summary_df(sess, df, digits, maxsum):
 
 def _summary_df_cells(sess, df, d, m, cols, heads):
     from . import fmt
+    lengths = []
     for col, name in zip(df.data, df.attrs["names"].data):
         if _is_factor(col):
             names, counts = _factor_counts(col, m)
@@ -919,12 +928,18 @@ def _summary_df_cells(sess, df, d, m, cols, heads):
             vals = _numeric_strings([q[0], q[1], q[2], mean, q[3], q[4]], nas, d, sess.options["scipen"])
         else:
             names, vals = ["Length", "Class", "Mode"], [str(len(col.data)), col.type, col.type]
+        lengths.append(len(names))
+        if not names:
+            # (a summary of nothing, a factor without levels or NA: R 4.5.3 writes its one cell as "NULL:  ", shown
+            # only when another column has rows)
+            names, vals = ["NULL"], [""]
         lw = max(fmt.width(n) for n in names)
         vw = max(fmt.width(v) for v in vals)
         cols.append([n + " " * (lw - fmt.width(n)) + ":" + v + " " * (vw - fmt.width(v)) + "  "
                      for n, v in zip(names, vals)])
         heads.append(" " * max(0, math.floor(lw - fmt.width(name) / 2)) + name)
-    nrow = max([len(c) for c in cols] + [0])
+    nrow = max(lengths + [0])
+    cols = [c[:nrow] for c in cols]
     data = []
     for c in cols:
         data.extend(c + [None] * (nrow - len(c)))

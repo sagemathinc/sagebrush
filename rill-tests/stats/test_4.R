@@ -45,3 +45,10 @@ f <- factor(c("a", "a")) / ordered(c("a", "b")); summary(f)
 f <- factor(c("a", "b", "b")) / ordered(c("b", "a", "b")); summary(f); summary(data.frame(f = f))
 #-- sum-factor-double-codes-na
 f <- factor(c("a", "b", NA)) * ordered(c("b", "b", "a")); summary(f)
+#-- sum-factor-maxsum-explicit
+summary(factor(letters[1:8]), maxsum = 2); summary(factor(letters[1:8]), maxsum = 3L); summary(factor(letters[1:8]), maxsum = 2.7)
+summary(data.frame(f = factor(letters[1:8])), maxsum = 3)
+#-- sum-df-empty-factor
+summary(data.frame(f = factor(character(0)))); summary(data.frame(f = ordered(character(0))))
+#-- sum-df-empty-factor-mixed
+summary(data.frame(x = numeric(0), f = factor(character(0)))); summary(data.frame(x = 1:3, f = factor(c(NA, NA, NA), levels = character(0))))

@@ -125,6 +125,24 @@
    "status": 0,
    "stderr": "Warning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"*\" \n",
    "stdout": "   a    b NA's \n   0    1    1 \n"
+  },
+  {
+   "id": "sum-factor-maxsum-explicit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      a (Other) \n      1       7 \n      a       b (Other) \n      1       1       6 \n      a       h (Other) \n      1       1       6 \n       f    \n a      :1  \n b      :1  \n (Other):6  \n"
+  },
+  {
+   "id": "sum-df-empty-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "< table of extent 0 x 1 >\n< table of extent 0 x 1 >\n"
+  },
+  {
+   "id": "sum-df-empty-factor-mixed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       x          f   \n Min.   : NA   NULL:  \n 1st Qu.: NA          \n Median : NA          \n Mean   :NaN          \n 3rd Qu.: NA          \n Max.   : NA          \n       x          f    \n Min.   :1.0   NA's:3  \n 1st Qu.:1.5           \n Median :2.0           \n Mean   :2.0           \n 3rd Qu.:2.5           \n Max.   :3.0           \n"
   }
  ],
  "file": "rill-tests/stats/test_4.R",
