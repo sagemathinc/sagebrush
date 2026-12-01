@@ -20,7 +20,7 @@ import re
 
 from . import fmt, mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, RVector
+from .values import MISSING, NULL, RVector, has_class
 
 # the bytes reserved for each character of a string built here, as for the names c() builds (base.py): a string's
 # character takes up to 4 bytes in the host
@@ -598,6 +598,11 @@ def sprintf(sess, call, args):
 # ---------------------------------------------------------------- format and formatC
 
 def format_(sess, call, args):
+    if has_class(_arg(args, "x"), "Date"):
+        from .dates import format_date
+        return format_date(sess, call, args)
+    if has_class(_arg(args, "x"), "difftime"):
+        raise NotSupported("format() of a difftime value")
     for name, _ in args:
         if name not in ("x", "nsmall", "width", "trim"):
             raise NotSupported("format(%s =)" % name if name else "format() with more arguments")

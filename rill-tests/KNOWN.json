@@ -101,6 +101,36 @@
    "reason": "files: cat(file =) is refused until Rill's files go through the file gate (A1.7)",
    "sha256": "733032151ea9e824e6603265181dece9357edc1184d2af299cc47e61cc0ccfa8"
   },
+  "rill-tests/dates/test_1.R#date-clock-day": {
+   "class": "not-implemented",
+   "reason": "A3 explicitly refuses the nondeterministic current date.",
+   "sha256": "b650a60ef745627e5ad27e1278dc3173114a6a6009bc47620bd801ac87b4550b"
+  },
+  "rill-tests/dates/test_1.R#date-clock-time": {
+   "class": "not-implemented",
+   "reason": "A3 explicitly refuses the nondeterministic current clock.",
+   "sha256": "1718632543ce0437c7e737847aa4aa43e5b0cee995c37163f0d0779858644d76"
+  },
+  "rill-tests/dates/test_1.R#date-custom-incomplete": {
+   "class": "not-implemented",
+   "reason": "A3 Date parsing of incomplete formats can consult the current date, so it is refused.",
+   "sha256": "3fbe325908f6927d823d614545fa8c2d34a9812fb71b649e1f3a365238c7f190"
+  },
+  "rill-tests/dates/test_1.R#date-parse-unknown-format": {
+   "class": "not-implemented",
+   "reason": "A3 ISO week-year, week and weekday input directives are not fitted.",
+   "sha256": "2f7218b63efbe8abaeaf78f17f06039e02c7049b0bdb7cc3cccba3fc68a0d9cf"
+  },
+  "rill-tests/dates/test_1.R#date-range-empty": {
+   "class": "not-implemented",
+   "reason": "A1.4 multiple warnings are not fitted. An empty Date range needs both min and max warnings.",
+   "sha256": "61e7574f2b1867b7f926a99b2c550e199695192e2c92612e408979a807c98347"
+  },
+  "rill-tests/dates/test_1.R#date-strftime-zone": {
+   "class": "not-implemented",
+   "reason": "A3 formatting Date values with named time zones outside UTC and GMT is not fitted.",
+   "sha256": "6d04183c376164edc5c8b6d3fe5ad0b0b366aa3415d0d8df644c8f158d8731bf"
+  },
   "rill-tests/df/test_1.R#df-10": {
    "class": "not-implemented",
    "reason": "aggregate() (A3: merge and aggregate)",

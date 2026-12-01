@@ -15,7 +15,7 @@ import re
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, sym
+from .values import MISSING, NULL, Lang, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, sym
 
 INT_MAX = 2147483647
 TYPES = ("logical", "integer", "double", "complex", "character")
@@ -94,6 +94,9 @@ def index(sess, call, args):
         picked = index(sess, call, [(None, RVector("integer", x.data, {"names": x.attrs["names"]} if "names" in x.attrs else None)), args[1]])
         return make(picked.data, list(x.attrs["levels"].data), "ordered" in x.attrs["class"].data,
                     picked.attrs.get("names") if picked.attrs else None)
+    if has_class(x, "Date") or has_class(x, "difftime"):
+        from .dates import bare, restore
+        return restore(index(sess, call, [(None, bare(x)), (None, i)]), x)
     if x.attrs and set(x.attrs) != {"names"}:
         raise NotSupported("`[` of a vector with attributes other than names")
     n = len(x.data)
@@ -376,6 +379,11 @@ def _coercion(to):
         v = _atomic(args[0][1], "as.%s()" % to)
         if v is NULL:
             return RVector(to, [])
+        if to == "character" and has_class(v, "Date"):
+            from .dates import as_character
+            return as_character(v)
+        if to == "character" and has_class(v, "difftime"):
+            raise NotSupported("as.character() of a difftime value")
         from .factors import is_factor, labels_of
         if is_factor(v):
             # (a factor's labels to character and logical, its codes to numbers: R 4.5.3)
