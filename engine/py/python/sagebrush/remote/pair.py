@@ -751,12 +751,30 @@ USAGE = ("usage: sagebrush remote [--serve-agents --agent-cmd COMMAND]\n"
          "   with no other option)\n")
 
 
+def _relay_fd_option(argv):
+    """Whether argv holds --relay-fd as an option: anywhere outside login; in login's arguments, only where login would
+    read an option, never as the value of its --origin or --name (scanned as enroll.main scans them)."""
+    def is_it(a):
+        return a == "--relay-fd" or a.startswith("--relay-fd=")
+    if argv[:1] != ["login"]:
+        return any(is_it(a) for a in argv)
+    i = 1
+    while i < len(argv):
+        if argv[i] in ("--origin", "--name") and i + 1 < len(argv):
+            i += 2
+            continue
+        if is_it(argv[i]):
+            return True
+        i += 1
+    return False
+
+
 def main(argv):
     """`sagebrush remote` (the relay), `sagebrush remote login ...`, or `sagebrush remote --loopback [--port N]`."""
-    if argv[:1] != ["login"] and any(a == "--relay-fd" or a.startswith("--relay-fd=") for a in argv):
+    if _relay_fd_option(argv):
         # (the host channel's runner, before --help, so that no order of options can start or skip it: relay.py
-        # refuses it with any other option, --help and --loopback included.  login's arguments are login's own, a
-        # name that looks like an option among them, so they are never read for it)
+        # refuses it with any other option, --help, login and --loopback included.  A name that looks like the
+        # option, as the value of login's --origin or --name, is login's own and never read for it)
         from sagebrush.remote.relay import main_fd
         return main_fd(argv)
     if argv[:1] in (["-h"], ["--help"]):

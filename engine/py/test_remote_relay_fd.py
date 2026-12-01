@@ -276,13 +276,17 @@ def test_cli_refusals():
                  # (any order: --help doesn't skip the refusal)
                  ["--help", "--relay-fd", "5"], ["--relay-fd", "5", "--help"], ["-h", "--relay-fd=5"],
                  # (out of range or too long: a refusal, never a traceback)
-                 ["--relay-fd", "2147483648"], ["--relay-fd", "9" * 4301], ["--relay-fd=99999999999"]):
+                 ["--relay-fd", "2147483648"], ["--relay-fd", "9" * 4301], ["--relay-fd=99999999999"],
+                 ["--relay-fd", "0" * 30], ["--relay-fd", "0" * 20 + "2147483648"],
+                 # (in login's arguments, wherever login would read an option: --help there doesn't skip it either)
+                 ["login", "--help", "--relay-fd", "5"], ["login", "--relay-fd", "5"], ["login", "--force", "--relay-fd=5"],
+                 ["login", "--name", "x", "--relay-fd", "5"]):
         err = io.StringIO()
         with redirect_stderr(err):
             assert P.main(argv) == 2, argv
         assert "--relay-fd" in err.getvalue(), (argv, err.getvalue())
-    # (login's arguments are login's own: a name that looks like --relay-fd goes to enrollment as before, never to
-    # the fd runner)
+    # (the value of login's --origin or --name is login's own: a name that looks like --relay-fd goes to enrollment
+    # as before, never to the fd runner)
     import sagebrush.remote.enroll as E
     seen = []
     real_login, real_fd = E.main, R.main_fd
@@ -290,10 +294,27 @@ def test_cli_refusals():
     R.main_fd = lambda args: (_ for _ in ()).throw(AssertionError("routed to --relay-fd: %r" % (args,)))
     try:
         assert P.main(["login", "--name", "--relay-fd=lab"]) == 0
-        assert P.main(["login", "--relay-fd", "5"]) == 0
+        assert P.main(["login", "--origin", "--relay-fd", "--force"]) == 0
     finally:
         E.main, R.main_fd = real_login, real_fd
-    assert seen == [["--name", "--relay-fd=lab"], ["--relay-fd", "5"]], seen
+    assert seen == [["--name", "--relay-fd=lab"], ["--origin", "--relay-fd", "--force"]], seen
+
+
+def test_cli_fd_leading_zeros():
+    """Leading zeros don't count toward the 10-digit bound: 00000000003 is fd 3, as 3 and 0000000003 are."""
+    taken = []
+    real_close, real_take = R.close_other_fds, R.take_relay_fd
+    R.close_other_fds = lambda n: None
+    R.take_relay_fd = lambda n: taken.append(n) or (_ for _ in ()).throw(ValueError("stub: not served"))
+    try:
+        for a in ("3", "0000000003", "00000000003", "0" * 40 + "2147483647"):
+            with redirect_stderr(io.StringIO()):
+                assert R.main_fd(["--relay-fd", a]) == 2
+            with redirect_stderr(io.StringIO()):
+                assert R.main_fd(["--relay-fd=" + a]) == 2
+    finally:
+        R.close_other_fds, R.take_relay_fd = real_close, real_take
+    assert taken == [3, 3, 3, 3, 3, 3, 2147483647, 2147483647], taken
 
 
 async def spawn(*fds):

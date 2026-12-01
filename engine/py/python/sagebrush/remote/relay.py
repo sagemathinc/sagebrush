@@ -1811,14 +1811,15 @@ def main_fd(argv):
         sys.stderr.write("sagebrush remote: --relay-fd N takes no other option (no origin, login, key, loopback, port "
                          "or agents): %s\n" % " ".join(argv))
         return 2
-    # (at most 10 digits before int(): no long-integer parse, and nothing above 2**31 - 1, an fd's ceiling)
-    if not (n.isascii() and n.isdigit() and len(n) <= 10) or not 3 <= int(n) <= 2**31 - 1:
+    # (at most 10 significant digits before int(): no long-integer parse, and nothing above 2**31 - 1, an fd's
+    # ceiling; leading zeros don't count, so 0003 is fd 3)
+    if not (n.isascii() and n.isdigit() and len(n.lstrip("0")) <= 10) or not 3 <= int(n.lstrip("0") or "0") <= 2**31 - 1:
         sys.stderr.write("sagebrush remote: --relay-fd takes a file descriptor number, 3 to 2147483647\n")
         return 2
     if os.name == "nt":
         sys.stderr.write("sagebrush remote: --relay-fd is not on Windows\n")
         return 2
-    n = int(n)
+    n = int(n.lstrip("0"))
     try:
         close_other_fds(n)
     except RuntimeError as e:
