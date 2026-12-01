@@ -503,9 +503,14 @@ def _fact_ok(F):
 def _fact_settle(s):
     """s, made by Append or Insert from a factorization: a factorization
     only if it is still one (_fact_ok), else a sequence."""
-    if isinstance(s, _MIntFact) and not _fact_ok(s):
-        s.__class__ = MSeq
-    return s
+    return _plain_seq(s) if isinstance(s, _MIntFact) and not _fact_ok(s) else s
+
+
+def _plain_seq(s):
+    """The factorization s as a sequence (SeqEnum) of its pairs."""
+    t = MSeq(s, s.universe, s.sample)
+    _settle(t)
+    return t
 
 
 class MRange:
@@ -1920,7 +1925,7 @@ def _assign_path(obj, path, val):
                     e.pos = pos  # (said at the first "[", as Magma says it)
                 raise
         if isinstance(obj, _MIntFact) and i > len(obj):
-            obj.__class__ = MSeq  # (a factorization made longer by := is a sequence, as Magma's)
+            obj = _plain_seq(obj)  # (a factorization made longer by := is a sequence, as Magma's)
         while len(obj) < i:
             obj.append(_UNDEF)
         obj[i - 1] = new
