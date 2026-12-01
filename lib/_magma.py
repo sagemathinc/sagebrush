@@ -9426,6 +9426,11 @@ def IsPrimitive(x):
 # sequence, and the statement Append(~S, x) assigns it back to S.
 
 def Append(s, x):
+    if isinstance(s, MList):
+        # (a list has no universe: any value goes in, as Magma's)
+        t = _own(s)
+        t.append(_own(x))
+        return t
     x = _lift("Append", s, x, "Cannot coerce element into the universe")
     s = _own(s) if isinstance(s, MSeq) else _as_seq(s)
     s.append(x)

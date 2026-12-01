@@ -19,3 +19,5 @@ M := [* [1,2] *]; M[1][2] := 9; M;
 N := M; N[1] := 0; M; N;
 print 1 in [* 1, 2 *];
 print L[5];
+L := [* 1 *]; M := Append(L, "x"); M; L;
+Append(~L, [2]); L;
