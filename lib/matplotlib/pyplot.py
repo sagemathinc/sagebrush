@@ -1385,8 +1385,9 @@ class Axes:
                 lead._sync(a)
                 self._take_fixed(a, lead)
             else:
+                # (and all of them autoscale again, as matplotlib's cla of the Axes the others joined)
                 for ax in group:
-                    for k in (a + "min", a + "max", a + "invert"):
+                    for k in (a + "min", a + "max", a + "invert", "_" + a + "fixed", "_" + a + "off"):
                         ax._opts.pop(k, None)
                     ax._opts["_" + a + "view"] = (0.0, 1.0)
         # (pyplot's current image goes with the axes it was in)
