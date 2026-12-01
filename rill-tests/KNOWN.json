@@ -416,6 +416,11 @@
    "reason": "strings holding invalid UTF-8 and several warnings in one statement (A1.4)",
    "sha256": "8803a1e56a0393a458760f8b34aced6532561ba3a73928c7259c3b04b92ba593"
   },
+  "rill-tests/parse/test_8.R#surrogate-run-after-statement": {
+   "class": "not-implemented",
+   "reason": "strings holding invalid UTF-8 (unpaired surrogates) and several warnings in one statement (A1.4)",
+   "sha256": "3ab3d5dbb32be7dd4c4367694e3966b10ba569aebbdd66fcbf484e39c4b406b5"
+  },
   "rill-tests/str/test_1.R#str-10": {
    "class": "not-implemented",
    "reason": "strsplit isn't implemented yet (A3: strings, the next strings PR)",
@@ -671,17 +676,17 @@
    "reason": "ifelse(), which R writes as a closure, comes with closures (A1.3)",
    "sha256": "9b2ff9b3adf73582ca76ebf1e9799c586c8dfffe9bed11bd23ed766e35a9c14a"
   },
-  "rill-tests/vec/test_7.R#range-factor-not-first": {
+  "rill-tests/core/test_3.R#collate-compare-accent": {
    "class": "not-implemented",
-   "reason": "c() of a factor with other values (range combines its arguments as c() does), deferred by A3's scope (A1.6)",
-   "sha256": "26272bb3827f2e1bc2817b0832d17c2e496210466e8f9ff69ee554454f0e4a6e"
+   "reason": "strings outside printable ASCII (accents) are compared by collation rules Rill doesn't model yet, so they are refused (A1.6)",
+   "sha256": "4b7a0a74cb3c23a7e6e681acee38f9867b9b3cf7741711702cd6dd175f2013fb"
   },
-  "rill-tests/vec/test_7.R#mean-trim-list": {
+  "rill-tests/vec/test_7.R#mean-trim-null": {
    "class": "not-implemented",
    "reason": "mean(trim =) of a value other than one number: R's \"'trim' must be numeric of length one\" in mean.default, refused until its frames are fitted (A1.6)",
    "sha256": "a3fe5ee7c28e1dd49b2eafb68162ae56ebf152a0636399d5ce9c1ddfb97e74d9"
   },
-  "rill-tests/vec/test_7.R#mean-trim-null": {
+  "rill-tests/vec/test_7.R#mean-trim-list": {
    "class": "not-implemented",
    "reason": "mean(trim =) of a value other than one number: R's \"'trim' must be numeric of length one\" in mean.default, refused until its frames are fitted (A1.6)",
    "sha256": "a3fe5ee7c28e1dd49b2eafb68162ae56ebf152a0636399d5ce9c1ddfb97e74d9"
@@ -690,6 +695,11 @@
    "class": "not-implemented",
    "reason": "max, min and range of an ordered factor (a factor result), deferred by A3's scope (A1.6)",
    "sha256": "53536ef6cc1e448e3766be19ba73dfd1c387ec0d01927cb1b6485968b2fb25a8"
+  },
+  "rill-tests/vec/test_7.R#range-factor-not-first": {
+   "class": "not-implemented",
+   "reason": "c() of a factor with other values (range combines its arguments as c() does), deferred by A3's scope (A1.6)",
+   "sha256": "26272bb3827f2e1bc2817b0832d17c2e496210466e8f9ff69ee554454f0e4a6e"
   }
  }
 }

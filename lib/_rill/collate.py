@@ -26,3 +26,23 @@ def key(s):
     except KeyError:
         raise NotSupported("ordering strings with characters other than printable ASCII")
     return primary, tuple(1 if c.isupper() else 0 for c in s)
+
+
+def compare(a, b):
+    """-1, 0 or 1 as a sorts before, with or after b by key(), walking the two strings in place: nothing as long as
+    them is built (a comparison of long strings holds no per-character tuples)."""
+    for s in (a, b):
+        for c in s:
+            if c not in _PRIMARY:
+                raise NotSupported("ordering strings with characters other than printable ASCII")
+    for ca, cb in zip(a, b):
+        pa, pb = _PRIMARY[ca], _PRIMARY[cb]
+        if pa != pb:
+            return -1 if pa < pb else 1
+    if len(a) != len(b):
+        return -1 if len(a) < len(b) else 1
+    for ca, cb in zip(a, b):
+        ua, ub = ca.isupper(), cb.isupper()
+        if ua != ub:
+            return 1 if ua else -1
+    return 0
