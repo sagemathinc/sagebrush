@@ -190,8 +190,19 @@ jobs:
     permissions:
       id-token: write
     steps:
+      # (the distributions only: the wheels and the sdist, not the docs-index artifact, which the publish action
+      # would take for a distribution)
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
         with:
+          pattern: wheel-*
           path: dist
           merge-multiple: true
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
+        with:
+          name: sdist
+          path: dist
+      - name: only distributions to publish
+        run: |
+          ls dist
+          if ls dist | grep -vqE '\.(whl|tar\.gz)$'; then echo "not a distribution in dist"; exit 1; fi
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
