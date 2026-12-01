@@ -2804,10 +2804,10 @@ test("a call is located by the binding in scope at it: an optional parameter is,
   assert.match(magmaToPython("function g(n) return n; end function;\ng := ChangeRing;\ng(1, 2);\n"), /_m\._call(_bare)?\(\(3, 2\), g, 1, 2\)/);
 });
 
-test("a structure's name inside func< >: the frame walk's documented best effort falls back to the oldest global (#3147), never an error", () => {
+test("a structure's name inside func< >: the frame walk's documented best effort falls back to the oldest global, never an error", () => {
   // (Magma prints $.1^2 - 2 here: inside a function no global names the ring.  Sagebrush's frame walk finds the
   // Magma function's frame for a function's def but not for func< >, a lambda; there it falls back cleanly to the
-  // global's name, P.1, as at the top level: a known deviation, tracked in #3147)
+  // global's name, P.1, as at the top level: a known deviation, tracked in the backlog)
   const { spawnSync } = require("node:child_process");
   const { join } = require("node:path");
   const src = 'K<a> := QuadraticField(2);\nP := PolynomialRing(Rationals());\nf := MinimalPolynomial(a);\nShow := func<g | Sprint(g)>; print Show(f);\nprint "AFTER";\n';
