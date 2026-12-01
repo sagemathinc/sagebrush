@@ -38,6 +38,16 @@ def _names(v):
     return v.attrs.get("names") if isinstance(v, (RVector, RList)) and v.attrs else None
 
 
+def names_or_1d(v):
+    """names(v): its names, or a one-dimensional array's (a table's) dimnames, R 4.5.3."""
+    nm = _names(v)
+    if nm is None and isinstance(v, RVector) and v.attrs and "dim" in v.attrs and len(v.attrs["dim"].data) == 1:
+        dn = v.attrs.get("dimnames")
+        if isinstance(dn, RList) and len(dn.data) == 1 and isinstance(dn.data[0], RVector):
+            return dn.data[0]
+    return nm
+
+
 def _with_names(t, data, names):
     return RVector(t, data, {"names": names} if names is not None else None)
 
@@ -61,7 +71,7 @@ def names_(sess, call, args):
     v = args[0][1]
     if not isinstance(v, RList):
         v = _atomic(v, "names()")
-    nm = _names(v)
+    nm = names_or_1d(v)
     if nm is None:
         return NULL
     with mem.reserve(len(nm.data), "character"):
@@ -411,8 +421,10 @@ def _type_test(test):
 
 
 def _is_type(*types):
-    # (a factor is an integer vector, but is.numeric, is.integer and the rest say FALSE for it, R 4.5.3)
-    return _type_test(lambda v: isinstance(v, RVector) and v.type in types and not (v.attrs and "class" in v.attrs))
+    # (a factor is an integer vector, but is.numeric, is.integer and the rest say FALSE for it; a table's counts
+    # are TRUE, R 4.5.3)
+    return _type_test(lambda v: isinstance(v, RVector) and v.type in types
+                      and not (v.attrs and "class" in v.attrs and "factor" in v.attrs["class"].data))
 
 
 def _elementwise(test):
