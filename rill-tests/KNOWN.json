@@ -416,6 +416,11 @@
    "reason": "strings holding invalid UTF-8 and several warnings in one statement (A1.4)",
    "sha256": "8803a1e56a0393a458760f8b34aced6532561ba3a73928c7259c3b04b92ba593"
   },
+  "rill-tests/parse/test_8.R#surrogate-run-after-statement": {
+   "class": "not-implemented",
+   "reason": "strings holding invalid UTF-8 (unpaired surrogates) and several warnings in one statement (A1.4)",
+   "sha256": "3ab3d5dbb32be7dd4c4367694e3966b10ba569aebbdd66fcbf484e39c4b406b5"
+  },
   "rill-tests/str/test_1.R#str-10": {
    "class": "not-implemented",
    "reason": "strsplit isn't implemented yet (A3: strings, the next strings PR)",
@@ -671,14 +676,9 @@
    "reason": "ifelse(), which R writes as a closure, comes with closures (A1.3)",
    "sha256": "9b2ff9b3adf73582ca76ebf1e9799c586c8dfffe9bed11bd23ed766e35a9c14a"
   },
-  "rill-tests/vec/test_8.R#rank-random": {
-   "class": "rng-stream",
-   "reason": "rank(ties.method = \"random\") breaks ties with R's random numbers, which Rill doesn't have yet (A1.6)",
-   "sha256": "c78aa537b9874406847229348423e16191de68b42fbab319b154b96fa3ad58b6"
-  },
-  "rill-tests/vec/test_8.R#rank-strings-accent": {
+  "rill-tests/core/test_3.R#collate-compare-accent": {
    "class": "not-implemented",
-   "reason": "strings outside printable ASCII (accents) are ordered by collation rules Rill doesn't model yet, so they are refused (A1.6)",
+   "reason": "strings outside printable ASCII (accents) are compared by collation rules Rill doesn't model yet, so they are refused (A1.6)",
    "sha256": "4b7a0a74cb3c23a7e6e681acee38f9867b9b3cf7741711702cd6dd175f2013fb"
   },
   "rill-tests/vec/test_8.R#rank-list": {
@@ -686,20 +686,30 @@
    "reason": "rank() of a list (R's errors differ by ties method), deferred by A3's scope (A1.6)",
    "sha256": "31c145cd25f0f9f9239228005011a55c8dc9941de551ad92d558d330a5af8887"
   },
-  "rill-tests/vec/test_8.R#rank-na-last-symbol": {
+  "rill-tests/vec/test_8.R#rank-na-last-before-x": {
    "class": "not-implemented",
-   "reason": "a language object as rank's na.last (R's is.na() warns about it), refused (A1.6)",
-   "sha256": "746d89b59d9e6cd465535ed8789646b9ba6caa3cc713ba22e099b3baf6e90992"
+   "reason": "rank checks na.last before it forces x, which needs lazily evaluated arguments (promises, A3); Rill evaluates x first",
+   "sha256": "59061d8961b045895b978925c176894363a84e5eb974c78ad2cb841a914d5760"
+  },
+  "rill-tests/vec/test_8.R#rank-random": {
+   "class": "rng-stream",
+   "reason": "rank(ties.method = \"random\") breaks ties with R's random numbers, which Rill doesn't have yet (A1.6)",
+   "sha256": "c78aa537b9874406847229348423e16191de68b42fbab319b154b96fa3ad58b6"
   },
   "rill-tests/vec/test_8.R#rank-strings-control": {
    "class": "not-implemented",
    "reason": "strings with characters outside printable ASCII (control characters, accents) are ordered by collation rules Rill doesn't model yet, so they are refused (A1.6)",
    "sha256": "4b7a0a74cb3c23a7e6e681acee38f9867b9b3cf7741711702cd6dd175f2013fb"
   },
-  "rill-tests/vec/test_8.R#rank-na-last-before-x": {
+  "rill-tests/vec/test_8.R#rank-strings-accent": {
    "class": "not-implemented",
-   "reason": "rank checks na.last before it forces x, which needs lazily evaluated arguments (promises, A3); Rill evaluates x first",
-   "sha256": "59061d8961b045895b978925c176894363a84e5eb974c78ad2cb841a914d5760"
+   "reason": "strings outside printable ASCII (accents) are ordered by collation rules Rill doesn't model yet, so they are refused (A1.6)",
+   "sha256": "4b7a0a74cb3c23a7e6e681acee38f9867b9b3cf7741711702cd6dd175f2013fb"
+  },
+  "rill-tests/vec/test_8.R#rank-na-last-symbol": {
+   "class": "not-implemented",
+   "reason": "a language object as rank's na.last (R's is.na() warns about it), refused (A1.6)",
+   "sha256": "746d89b59d9e6cd465535ed8789646b9ba6caa3cc713ba22e099b3baf6e90992"
   }
  }
 }
