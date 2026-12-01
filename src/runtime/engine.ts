@@ -12,9 +12,8 @@ import { sha256Hex } from "./sha256";
 import * as Obj from "./object";
 import { newBuiltinModule, heapLimit } from "./modules";
 import { JS_ENGINE, JS_HOST } from "./js-engine";
-import { INTR, INTR_CTRL_C, consumeCtrlC, requestCtrlC, takeFlush } from "./interrupt";
+import { INTR, INTR_CTRL_C, requestCtrlC, takeCtrlC, takeFlush } from "./interrupt";
 import { stdout, stderr } from "./builtins";
-import { fullGc } from "./gc";
 import * as P from "./progress";
 
 interface Engine {
@@ -828,18 +827,6 @@ export const binPiecesTest = {
   BIN_CHUNK,
 };
 
-// A Stop traps the engine, the instance is retired, and a new one is created
-// (admitted) on the next call; the old one's memory (tens of MB after an F4
-// matrix) is freed only by V8's next major collection, so a run of Stops
-// could hold several dead instances at once.  Where the host allows it
-// (Node: the CLI, the Jupyter kernel) collect at once: one major collection
-// per Stop, none for other errors.  Called from the builtins' catch, not from
-// the call's own, whose frame still holds the retired instance.  (A browser
-// worker has no such call: there V8 collects under its own pressure.)
-function reclaimEngine(): void {
-  if (E === null) fullGc();
-}
-
 // ---------------------------------------------------------------------------
 // Host participants' obligations in the live instance's ledger (no-cliffs C
 // r15 section 3.1): engine.ts opens and closes them, so it counts them
@@ -922,10 +909,11 @@ function creationRefusal(err: CreationRefused): any {
 
 /** The builtins' catch: a Ctrl-C, a refused creation, or another error. */
 function engineError(err: any): any {
-  if (consumeCtrlC()) {
-    reclaimEngine();
-    return Obj.raise(Obj.T.KeyboardInterrupt);
-  }
+  // (a Stop traps the engine and retires the instance, whose memory, tens of
+  // MB after an F4 matrix, V8 frees only at a major collection: takeCtrlC's,
+  // here in the builtins' catch, not in the call's own, whose frame still
+  // holds the retired instance)
+  if (takeCtrlC()) return Obj.raise(Obj.T.KeyboardInterrupt);
   if (err instanceof CreationRefused) return Obj.raise(creationRefusal(err));
   return Obj.raise(Obj.T.RuntimeError, `Sagebrush engine: ${err?.message ?? err}`);
 }

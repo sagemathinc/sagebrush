@@ -8,6 +8,8 @@
 // 0.  INTR[1] is for the embedding: the notebook's worker skips queued runs
 // up to that id.  (In Node, where shared memory is always available, it is
 // shared too: the Jupyter kernel interrupts its worker thread through it.)
+import { fullGc } from "./gc";
+
 const g = globalThis as any;
 export const INTR: Int32Array =
   typeof SharedArrayBuffer === "function" && (g.crossOriginIsolated || (typeof g.process === "object" && !!g.process.versions?.node && typeof g.window === "undefined" && typeof g.importScripts !== "function"))
@@ -49,4 +51,20 @@ export function ctrlCPending(intr: Int32Array = INTR): boolean {
 export function consumeCtrlC(intr: Int32Array = INTR): boolean {
   if ((intr[0] & INTR_CTRL_C) === 0) return false;
   return (Atomics.and(intr, 0, ~INTR_CTRL_C) & INTR_CTRL_C) !== 0;
+}
+
+/** consumeCtrlC for a poll that raises KeyboardInterrupt when it is true
+ * (Python loops, the engines' catch): a Ctrl-C taken there is followed by
+ * one major collection where the host allows it (Node: the CLI, the Jupyter
+ * kernel; gc.ts).  A Stop leaves what the stopped work had made, a retired
+ * engine instance included, for V8's next major collection, so a run of
+ * Stops could hold several runs' garbage at once (E3a: a GF(p) matrix of
+ * element objects per run, about 50 MB each, 455 -> 645 MB over six Stops
+ * on a spot VM, flat at 486 MB with the collection).  None for an ordinary
+ * poll; a browser worker has no such call (V8 collects under its own
+ * pressure there). */
+export function takeCtrlC(intr: Int32Array = INTR): boolean {
+  if (!consumeCtrlC(intr)) return false;
+  fullGc();
+  return true;
 }
