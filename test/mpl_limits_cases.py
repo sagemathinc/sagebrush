@@ -205,3 +205,21 @@ runw("emit False then line inside", lambda a, b: (a.set_xlim(2, 4, auto=True, em
 runw("0-d array", lambda ax: (ax.set_xlim(np.array(2)), t(ax.get_xlim()))[1])
 runw("inside then inf", lambda ax: (ax.axhline(0.5), ax.axhline(inf), t(ax.get_ylim()))[2])
 runw("inf alone", lambda ax: (ax.axvline(inf), t(ax.get_xlim()))[1])
+# scalex=False beside a view one shared Axes holds of its own (set with emit=False); tight after an inverted empty view;
+# an object of the old sequence protocol as the pair; the types of log endpoints widened
+runw("scalex False beside an emit False view", lambda a, b: (a.set_xlim(2, 4, auto=True, emit=False), b.plot([0, 10], [0, 1], scalex=False), t(a.get_xlim()), t(b.get_xlim()))[2:], 2, sharex=True)
+def inv_tight():
+    # (the x view only: the y view's tight margins after a read of the other axis are a known gap)
+    fig, ax = plt.subplots(); ax.autoscale(); ax.invert_xaxis(); ax.autoscale(tight=True); print("autoscale, invert, tight", t(ax.get_xlim())); plt.close(fig)
+inv_tight()
+class LegacyPair:
+    def __getitem__(self, i):
+        return (2, 4)[i]
+runw("old sequence protocol pair", lambda ax: (ax.set_xlim(LegacyPair()), t(ax.get_xlim()))[1])
+def log_types():
+    fig, ax = plt.subplots(); ax.set_xscale("log")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        a = ax.set_xlim(10, 10, auto=True); b = ax.set_xlim(10, 10)
+    print("log equal limits widened, types", [type(v).__name__ for v in a + b], t(a), t(b)); plt.close(fig)
+log_types()

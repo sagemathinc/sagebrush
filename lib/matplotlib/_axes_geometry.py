@@ -421,8 +421,9 @@ def autoscale(ax, enable, axis, tight=None):
     tight=True: that axis's margins 0 first, as matplotlib's.
     An axis shared with other Axes changes for all of them; one without data
     keeps its view, as matplotlib's autoscale_view."""
-    # (autoscaling again gives matplotlib's once-per-autoscale warnings again)
-    ax.__dict__.setdefault("_log_warned", set()).clear()
+    # (autoscaling again gives matplotlib's once-per-autoscale warnings again, of the axes autoscaled)
+    from matplotlib.pyplot import _unwarn
+    _unwarn(ax, "xy" if axis == "both" or enable is None else axis)
     # (the views as they are before tight changes the margins: a view autoscaled with them is still the view; which
     # of them only autoscaling made and nothing has read, before reading them)
     auto_made = {a: ax._opts.get("_" + a + "view_auto") for a in ("x", "y")}
@@ -449,7 +450,7 @@ def autoscale(ax, enable, axis, tight=None):
                 ax._opts.get("_" + a + "view") is None and ax._opts.get(a + "min") is None
                 and ax._opts.get(a + "max") is None and ax._opts.get(a + "scale") != "log"
                 and not ax._opts.get(a + "invert"))
-            for k in (a + "min", a + "max", "_" + a + "view", "_" + a + "fixed", "_" + a + "view_auto"):
+            for k in (a + "min", a + "max", "_" + a + "view", "_" + a + "fixed", "_" + a + "view_auto", "_" + a + "off"):
                 ax._opts.pop(k, None)
             ax._opts[a + "invert"] = bool(hi < lo)
             if not ax._has_data(a):
@@ -470,6 +471,10 @@ def autoscale(ax, enable, axis, tight=None):
             ax._opts[a + "min"], ax._opts[a + "max"] = lo, hi
             ax._opts["_" + a + "fixed"] = True
             ax._opts.pop(a + "invert", None)
+            # (this Axes' autoscaling alone off: the others sharing the axis still autoscale it, as matplotlib's
+            # flag is each Axes' own; their view is this one's again when they autoscale)
+            ax._opts["_" + a + "off"] = True
+            continue
         ax._sync(a)
 
 
