@@ -385,6 +385,7 @@ _SPEC = re.compile(
     r"(?:\.(?P<prec>[0-9]*|\*(?:[1-9][0-9]*\$)?))?(?P<conv>[dixXofeEgGaAs])"
 )
 _SPRINTF_BYTES = 8192  # R 4.5.3's byte limit per conversion and on the format string.
+_CONV = re.compile(r"[aAdifeEgGosxX]")
 
 # (R 4.5.3's words for a value its conversion doesn't take, by the value's type)
 _USE = {"double": "use format %f, %e, %g or %a for numeric objects",
@@ -619,19 +620,34 @@ def _sprintf_parse(f, nargs, call):
             pieces.append("%")
             start = at + 2
             continue
-        spec = _SPEC.match(f, at)
+        conversion = _CONV.search(f, at + 1)
+        end = len(f) if conversion is None else conversion.end()
+        spec = _SPEC.fullmatch(f, at, end)
         if spec is None:
-            invalid = re.match(r"%[^%]*?[A-Za-z]|%[^%]*", f[at:]).group(0)
-            raise RError("unrecognised format specification '%s'" % invalid, call)
+            invalid = f[at:end]
+            if conversion is None:
+                pieces.append(RError("unrecognised format specification '%s'" % invalid, call))
+            else:
+                try:
+                    take(None)
+                except RError as error:
+                    pieces.append(error)
+                else:
+                    pieces.append(NotSupported("sprintf()'s format specification '%s'" % invalid))
+            break
         width, prec = spec.group("width", "prec")
         star = None
-        if width.startswith("*"):
-            star = take(width[1:-1])
-        if prec is not None and prec.startswith("*"):
-            if star is not None:
-                raise RError("at most one asterisk '*' is supported in each conversion specification", call)
-            star = take(prec[1:-1])
-        k = take(spec.group("index"))
+        try:
+            if width.startswith("*"):
+                star = take(width[1:-1])
+            if prec is not None and prec.startswith("*"):
+                if star is not None:
+                    raise RError("at most one asterisk '*' is supported in each conversion specification", call)
+                star = take(prec[1:-1])
+            k = take(spec.group("index"))
+        except (RError, NotSupported) as error:
+            pieces.append(error)
+            break
         pieces.append((spec, k, star))
         start = spec.end()
     return pieces, used
@@ -676,6 +692,9 @@ def sprintf(sess, call, args):
     lens = [len(fmt_v.data)] + [len(v.data) for v in vals]
     if min(lens) == 0:
         return RVector("character", [])
+    for v in vals:
+        if v.type not in _USE:
+            raise NotSupported("sprintf() of %s values" % v.type)
     n = max(lens)
     # (every argument recycles to the longest only if its length divides it: R 4.5.3, sprintf("%d:%d", 1:2, 1:3))
     if any(n % k for k in lens):
@@ -701,6 +720,8 @@ def sprintf(sess, call, args):
         for p in ps:
             if isinstance(p, str):
                 out.append(p)
+            elif isinstance(p, (RError, NotSupported)):
+                raise p
             else:
                 spec, k, star = p
                 flags, width, prec = _sprintf_fields(spec, star, vals, i, call)
