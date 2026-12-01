@@ -1538,7 +1538,13 @@ class FFMatrix:
     def __getitem__(self, ij):
         from _sage_matrix import _read_key
         if isinstance(ij, tuple):
-            i, j = map(_read_key, ij)
+            # (the row read, and its range checked, before the column, as Sage: B[3, h] is an IndexError)
+            i = _read_key(ij[0])
+            if isinstance(i, int) and not -len(self._rows) <= i < len(self._rows):
+                raise IndexError("matrix index out of range")
+            j = _read_key(ij[1])
+            if isinstance(j, int) and not -self._ncols <= j < self._ncols:
+                raise IndexError("matrix index out of range")
             if isinstance(i, slice) or isinstance(j, slice):
                 rows = self._rows[i] if isinstance(i, slice) else [self._rows[i]]
                 return FFMatrix(self._base, [r[j] if isinstance(j, slice) else [r[j]] for r in rows])
