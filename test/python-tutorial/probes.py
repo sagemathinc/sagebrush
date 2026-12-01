@@ -21,8 +21,27 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import run  # noqa: E402
 
-NOTE = ("try:\n    raise TypeError('bad type')\nexcept Exception as e:\n"
-        "    e.add_note('  File \"notes.txt\", line 1')\n    raise\n")
+
+
+def noted(note):
+    return ("try:\n    raise TypeError('bad type')\nexcept Exception as e:\n"
+            f"    e.add_note({note!r})\n    raise\n")
+
+
+# Cases outside the corpus, run on CPython only (it supplies the reference): (what the mutant
+# does, the case's input, the mutant's input, a check of the reference).
+SYNTHETIC = [
+    ('a note shaped like a frame is dropped',
+     noted('  File "notes.txt", line 1'), noted('Other'),
+     lambda ref: 'notes.txt' in ref['stderr']),
+    ('a note shaped like a syntax error location loses its frame line',
+     noted('  File "notes.txt", line 1\nSyntaxError: detail'), noted('SyntaxError: detail'),
+     lambda ref: 'notes.txt' in ref['stderr']),
+    ('a dangling symlink is a regular file',
+     "import os\nos.symlink('missing', 'link')\nprint(os.path.islink('link'))",
+     "open('link', 'w').close()\nprint(True)",
+     lambda ref: ref['written'] == {'link': '<symlink -> missing>'}),
+]
 
 
 def replace(old, new):
@@ -48,8 +67,15 @@ PROBES = [
                 replace("'crabgrass' in basket", "int('crabgrass' in basket)")(c))),
     ('05.021', 'the set display repeats an element',
      replace('print(basket)', "print(\"{'banana', 'pear', 'apple', 'apple', 'orange'}\")")),
+    ('05.021', 'the set line has extra text',
+     replace('print(basket)', "print(\"{'banana', 'pear', ('apple'), 'orange',} # extra text\")")),
     ('08.025', 'the notes are dropped', drop_notes),
     ('06.013', "the sys.ps1 assignment is ignored", replace("sys.ps1 = 'C> '", 'pass')),
+    ('06.013', "the sys.ps1 assignment is ignored and the prompts are printed",
+     lambda c: (replace("sys.ps1 = 'C> '", 'pass')(c),
+                replace("print('Yuck!')", "print('C> C> C> C> Yuck!')")(c))),
+    ('10.003', 'the move copies', replace("shutil.move('executables', 'installdir')",
+                                          "shutil.copytree('executables', 'installdir')")),
     ('07.029', 'json.dump writes nothing', replace('json.dump(x, f)', 'pass')),
 ]
 
@@ -73,15 +99,18 @@ def probe(cli, cases, check_unaltered, notes):
             failures.append(f'{key}: mutant accepted: {what}')
     if not notes:
         return failures
-    # A note that looks like a traceback frame is part of the exception's report (CPython
-    # supplies the reference here: it prints notes).
-    noted = {'id': 'note', 'mode': 'repl', 'input': [NOTE]}
-    reference = run.execute(noted, cli)
-    dropped = dict(noted, input=[NOTE.replace("    e.add_note('  File \"notes.txt\", line 1')\n", '')])
-    ok = 'failure' not in reference and 'notes.txt' in reference['stderr'] and not passes(dropped, reference)
-    print(f"{'ok  ' if ok else 'FAIL'} note shaped like a frame kept and compared")
-    if not ok:
-        failures.append('a note shaped like a frame is normalized away')
+    for what, source, altered, check in SYNTHETIC:
+        case = {'id': 'synthetic', 'mode': 'script', 'input': source}
+        try:
+            reference = run.execute(case, cli)
+            ok = ('failure' not in reference and check(reference) and passes(case, reference)
+                  and not passes(dict(case, input=altered), reference))
+        except Exception as error:  # a crash in the runner is a failed probe
+            print(f'  {type(error).__name__}: {error}')
+            ok = False
+        print(f"{'ok  ' if ok else 'FAIL'} synthetic mutant rejected: {what}")
+        if not ok:
+            failures.append(f'synthetic mutant accepted: {what}')
     return failures
 
 

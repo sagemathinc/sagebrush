@@ -211,8 +211,7 @@
       ],
       "reference": {
         "stdout": "'>>> '\n'... '\nYuck!\n",
-        "stderr": "",
-        "custom_prompts": 4
+        "stderr": ">>> >>> >>> >>> >>> >>> >>> C> C> C> C> "
       },
       "compare": "prompts"
     },

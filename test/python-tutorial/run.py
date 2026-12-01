@@ -47,25 +47,13 @@ def marker(value):
 
 
 def transcript(text, prompts):
-    if prompts:
-        # Only the default prompts are noise. A prompt the case sets (06.013's sys.ps1 = 'C> ')
-        # is counted, so a runtime that ignores the assignment fails.
-        text = re.sub(r'(?m)^(?:>>> |\.\.\. )+', '', text)
-    else:
+    # A case that sets its own prompts (06.013's sys.ps1 = 'C> ') keeps every prompt in place,
+    # default and custom, so the transcript is compared exactly as the REPL wrote it.
+    if not prompts:
         text = text.replace(PS1, '').replace(PS2, '')
     if START + '\n' not in text or END not in text:
         return None
     return text.split(START + '\n', 1)[1].split(END, 1)[0]
-
-
-def custom_prompts(*texts):
-    # The custom prompts shown, wherever the runtime writes them, then removed.
-    count = 0
-    stripped = []
-    for text in texts:
-        count += sum(len(run) // 3 for run in re.findall(r'(?m)^(?:C> )+', text))
-        stripped.append(re.sub(r'(?m)^(?:C> )+', '', text))
-    return count, stripped
 
 
 def frames(lines, i, kept):
@@ -89,7 +77,8 @@ def diagnostics(text):
     # Preserve exception messages, chaining, group separators and notes. Frame lists
     # and source indicators differ between a compiled CLI and the reference REPL, so
     # only real frames are dropped: the run right under a Traceback header, and a syntax
-    # error's location block directly above its SyntaxError line. A note that looks like
+    # error's location block (its location line and the source lines under it) directly
+    # above its SyntaxError line. A note that looks like
     # a frame (after the exception line) is kept.
     text = HEADER.sub(r'\1\n', text)
     lines = text.splitlines(keepends=True)
@@ -106,7 +95,7 @@ def diagnostics(text):
         if FRAME.fullmatch(lines[i]):
             kept = []
             j = frames(lines, i, kept)
-            if j < len(lines) and not kept and SYNTAX_ERROR.match(lines[j]):
+            if j < len(lines) and not kept and j > i + 1 and SYNTAX_ERROR.match(lines[j]):
                 i = j
                 continue
         out.append(lines[i])
@@ -117,32 +106,14 @@ def diagnostics(text):
 WRITTEN_SKIP = {'.home', '__pycache__'}
 
 
-def written(root, before, scope=None):
-    # The files a case created or changed (fixtures and its own script excluded when unchanged):
-    # text as text, anything else as <binary>, so an effect that is only a file write is compared.
-    # With scope 'top-level' (a venv), only the new top-level entries' names are recorded.
-    found = {}
-    for path in sorted(root.rglob('*')):
-        rel = path.relative_to(root)
-        if WRITTEN_SKIP & set(rel.parts):
-            continue
-        name = rel.as_posix() + ('/' if path.is_dir() else '')
-        if scope == 'top-level':
-            if len(rel.parts) == 1 and name not in before:
-                found[name] = ''
-            continue
-        if path.is_dir():
-            if name not in before and not any(path.iterdir()):
-                found[name] = ''
-            continue
-        data = path.read_bytes()
-        if before.get(name) == data:
-            continue
-        try:
-            found[name] = data.decode('utf-8')
-        except UnicodeDecodeError:
-            found[name] = '<binary>'
-    return found
+def entry(path):
+    # One entry's state without following links: a symlink as its target, a directory as None,
+    # a file as its bytes.
+    if path.is_symlink():
+        return f'<symlink -> {os.readlink(path)}>'
+    if path.is_dir():
+        return None
+    return path.read_bytes()
 
 
 def snapshot(root):
@@ -151,9 +122,39 @@ def snapshot(root):
         rel = path.relative_to(root)
         if WRITTEN_SKIP & set(rel.parts):
             continue
-        name = rel.as_posix() + ('/' if path.is_dir() else '')
-        state[name] = None if path.is_dir() else path.read_bytes()
+        state[rel.as_posix() + ('/' if path.is_dir() and not path.is_symlink() else '')] = entry(path)
     return state
+
+
+def written(root, before, scope=None):
+    # The files a case created, changed or removed (fixtures and its own script excluded when
+    # unchanged): text as text, other bytes as <binary>, a symlink as <symlink -> target>, a
+    # removed entry as <removed>. With scope 'top-level' (a venv), only the new top-level
+    # entries' names are recorded.
+    after = snapshot(root)
+    found = {}
+    for name in sorted(after.keys() | before.keys()):
+        if scope == 'top-level':
+            if name.rstrip('/').count('/') == 0 and name in after and name not in before:
+                found[name] = ''
+            continue
+        if name not in after:
+            found[name] = '<removed>'
+            continue
+        state = after[name]
+        if name in before and before[name] == state:
+            continue
+        if state is None:
+            if name not in before and not any(name != other and other.startswith(name) for other in after):
+                found[name] = ''
+        elif isinstance(state, str):
+            found[name] = state
+        else:
+            try:
+                found[name] = state.decode('utf-8')
+            except UnicodeDecodeError:
+                found[name] = '<binary>'
+    return found
 
 
 def execute(case, cli, timeout=25):
@@ -216,9 +217,6 @@ def execute(case, cli, timeout=25):
             if result.returncode not in (0, 1, -signal.SIGINT) or stdout is None or stderr is None:
                 return {'failure': 'incomplete REPL', 'status': result.returncode,
                         'stdout': out, 'stderr': err}
-            if prompts:
-                count, (stdout, stderr) = custom_prompts(stdout, stderr)
-                extra['custom_prompts'] = count
             # Capture setup failures rather than quietly treating an empty or
             # accidentally matching result as coverage.
             setup_err = err.split(START + '\n', 1)[0]
@@ -235,8 +233,9 @@ def literals(text):
 
 
 def set_display(line):
-    # A set display's element reprs, exactly as printed (so True and 1 differ, and a
-    # repeated element is counted), or None when the line isn't a set display.
+    # A set display with its element reprs sorted, or None when the line isn't exactly a set's
+    # repr ('{' + reprs joined by ', ' + '}'). Element order is the only freedom: True and 1
+    # differ, a repeated element is kept, and any other text on the line fails the comparison.
     try:
         tree = ast.parse(line, mode='eval').body
     except SyntaxError:
@@ -244,9 +243,11 @@ def set_display(line):
     if not isinstance(tree, ast.Set):
         return None
     elements = [ast.get_source_segment(line, element) for element in tree.elts]
+    if line != '{' + ', '.join(elements) + '}':
+        return None
     for element in elements:
         ast.literal_eval(element)
-    return sorted(elements)
+    return '{' + ', '.join(sorted(elements)) + '}'
 
 
 def same_sets(a, b):
