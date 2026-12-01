@@ -269,11 +269,13 @@ def print_coefmat(sess, call, args):
         raise _coefficient_index_error(message)
 
     digits = int(_number(_arg(args, "digits"), "printCoefmat(digits =)", max(3, sess.options["digits"] - 2)))
-    # (R 4.5.3 uses a fractional dig.tst two ways: the statistic is rounded to the nearest whole count of places
-    # (dig.tst = 1.5 shows 1.05), while format.pval truncates it (dig.tst = 1.5 shows a p-value as 0.1))
+    # (a fractional dig.tst is refused: R 4.5.3 rounds it for the statistic but passes it on to format.pval, whose
+    # handling of a non-whole digits count isn't fitted yet)
     dig_raw = _number(_arg(args, "dig.tst"), "printCoefmat(dig.tst =)", max(1, min(5, digits - 1)))
-    dig_tst, dig_p = int(math.floor(dig_raw + 0.5)), int(dig_raw)
-    if not 1 <= digits <= 22 or not 1 <= dig_tst <= 23 or not 1 <= dig_p <= 22:
+    if dig_raw != int(dig_raw):
+        raise NotSupported("printCoefmat(dig.tst =) that isn't a whole number")
+    dig_tst = dig_p = int(dig_raw)
+    if not 1 <= digits <= 22 or not 1 <= dig_tst <= 22:
         raise NotSupported("printCoefmat() with digits or dig.tst outside 1...22")
     stars_arg = _arg(args, "signif.stars")
     stars = sess.options["show.signif.stars"] if stars_arg is MISSING else (
