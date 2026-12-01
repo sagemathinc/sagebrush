@@ -491,7 +491,9 @@ class Parser {
     const w = this.next();
     if (this.peek().t !== "id") {
       this.expect(";");
-      this.emit(word);
+      // (outside a loop, or in a function's body outside its loops: Magma rejects the statement, in its words)
+      if (!this.loops.length) this.reject(w, `A '${word}' can only be used inside a loop`);
+      else this.emit(word);
       return;
     }
     const t = this.next();
