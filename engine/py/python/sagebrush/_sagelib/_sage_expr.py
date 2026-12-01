@@ -1737,6 +1737,11 @@ class Typeset:
         return self._plain()
 
     def _repr_latex_(self):
+        if getattr(self, "_bundle_refused", False):
+            # (the bundle was refused at the display's limit: shown by its
+            # text alone, never its LaTeX in a budget of its own, so the two
+            # don't pass the limit together)
+            raise NotImplementedError
         with _display_budget.display():
             parts = [latex(o) for o in self._objs]
             # (the $$ around it and each " \\ " between, 3 characters: their
@@ -1758,9 +1763,13 @@ class Typeset:
         # the marker: the notebook typesets what show() asked for, and
         # leaves other values with a LaTeX form (2/3) as text, as Sage.
         # One display: both forms built within one budget (LIMIT-SHOW87-2)
-        with _display_budget.display():
-            return {"text/latex": self._repr_latex_(), "text/plain": self._plain(),
-                    "application/vnd.sagebrush.typeset": "1"}
+        try:
+            with _display_budget.display():
+                return {"text/latex": self._repr_latex_(), "text/plain": self._plain(),
+                        "application/vnd.sagebrush.typeset": "1"}
+        except MemoryError:
+            self._bundle_refused = True
+            raise
 
 
 def show_typeset(*objs):

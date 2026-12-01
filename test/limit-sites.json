@@ -7667,6 +7667,11 @@
   "owner": "Sage kernel",
   "reason": "a complex value past the doubles: CC's numbers are doubles in Sagebrush, so it is refused rather than given as NaN (an unsupported case, not a cap)"
  },
+ "lib/_sage_expr.py :: Typeset._repr_latex_ :: raise NotImplementedError #0": {
+  "class": "none",
+  "owner": "visualization/display",
+  "reason": "a refused display bundle's LaTeX declines to be shown alone (IPython's 'no such format'), so its text alone is shown within the display limit; the limit is _display_budget's, class 1"
+ },
  "lib/_sage_expr.py :: _Latex.__call__ :: if _latex_frames and _latex_frames[-1][0] == _display_budget._depth[0]: #0": {
   "class": "none",
   "owner": "visualization/display",
@@ -8458,6 +8463,11 @@
   "owner": "interact (Sage layer)",
   "reason": "slider endpoints named vmin/vmax, and Sage's own errors and refusals for these controls (their messages)"
  },
+ "lib/_sage_interact.py :: _slider.__init__ :: if isinstance(vmin, (dict, list)) and vmax is not None: #0": {
+  "class": "none",
+  "owner": "interact (Sage layer)",
+  "reason": "Sage's TypeError for a selection slider given vmax: an argument check, not a limit"
+ },
  "lib/_sage_interact.py :: _slider.__init__ :: if vmax is None and not isinstance(vmin, (int, float, Fraction)): #0": {
   "class": "none",
   "owner": "interact (Sage layer)",
@@ -8487,6 +8497,11 @@
   "class": "none",
   "owner": "interact (Sage layer)",
   "reason": "slider endpoints named vmin/vmax, and Sage's own errors and refusals for these controls (their messages)"
+ },
+ "lib/_sage_interact.py :: _slider.__init__ :: raise TypeError(\"unexpected argument 'vmax' for a selection slider\") #0": {
+  "class": "none",
+  "owner": "interact (Sage layer)",
+  "reason": "Sage's TypeError for a selection slider given vmax: an argument check, not a limit"
  },
  "lib/_sage_interact.py :: _slider.__init__ :: raise ValueError(\"value must be between min and max (min=%s, value=%s, max=%s)\" % (vmin, default, vmax)) #0": {
   "class": "none",

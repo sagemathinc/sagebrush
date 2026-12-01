@@ -228,3 +228,20 @@ interact(f, x=(float(0), float(10)))
 `);
   assert.equal(out, "f 10.0\n");
 });
+
+test("after the fifth review: a float subclass, a constant with a float, a selection slider's upper bound", () => {
+  // (Sage 10.10's values)
+  assert.deepEqual(run([
+    "val(lambda: slider(RealField(100)(1), type('F', (float,), {})(2)), 1.5), type(LOG[-1]).__name__",
+    "val(lambda: slider(e, float(4))), parent(LOG[-1])",
+    "val(lambda: slider(RR(1), float(2))), parent(LOG[-1])",
+    "val(lambda: slider({'a': 1, 'b': 2}, 10))",
+    "val(lambda: slider([1, 2], 10))",
+  ]), [
+    "1.0 1.5 float",
+    "2.71828182845905 Real Field with 53 bits of precision",
+    "1.00000000000000 Real Field with 53 bits of precision",
+    "TypeError: unexpected argument 'vmax' for a selection slider",
+    "TypeError: unexpected argument 'vmax' for a selection slider",
+  ]);
+});

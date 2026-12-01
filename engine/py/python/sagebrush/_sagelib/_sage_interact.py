@@ -28,19 +28,24 @@ def _field_of(ends):
     symbolic constant such as e, F that real's field or RR; ("float", None)
     for a Python float; ("rational", None) for a rational; else ("int",
     None)."""
+    import sys
     import _sage_lang
-    # (a Python float makes floats, whatever the other ends, as Sage's:
-    # slider(RealField(100)(1), float(2)) passes 1.0)
-    if any(type(t) is float for t in ends):
-        return "float", None
     # (of several reals, the lowest precision's field, as Sage's: RR(1) and
-    # RealField(100)(2) give RR)
+    # RealField(100)(2) give RR; a Python float, a subclass's too, beats a
+    # real of more than 53 bits, slider(RealField(100)(1), float(2)) passing
+    # 1.0, but not RR or a constant such as e, which give RR)
+    rdf = sys.modules.get("_sage_rdf")
+    rdf = rdf.RealDoubleElement if rdf is not None else ()
     precs = []
     for t in ends:
         if type(t).__name__ in ("RealNumberMP", "_RealLiteralMP"):
             precs.append((t.parent().precision(), t.parent()))
         elif isinstance(t, _sage_lang.RealNumber) or type(t).__name__ == "Expression":
             precs.append((53, None))
+    if any(isinstance(t, float) and not isinstance(t, (_sage_lang.RealNumber, rdf)) for t in ends):
+        if not any(p == 53 for p, _ in precs):
+            return "float", None
+        precs = [(53, None)]
     if precs:
         p, F = min(precs, key=lambda pf: pf[0])
         return "field", _sage_lang._RealField() if p == 53 else F
@@ -110,6 +115,8 @@ class _slider:
         Control.__init__(self, default, label)
         self._field = None
         self.ints = False
+        if isinstance(vmin, (dict, list)) and vmax is not None:
+            raise TypeError("unexpected argument 'vmax' for a selection slider")
         if isinstance(vmin, dict):
             # (a dict's keys are the values, as Sage's slider({'A': 7})
             # passes 'A'; a tuple key is a value too, never a pair)
