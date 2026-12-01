@@ -44,7 +44,9 @@ const range = (n: number, f: (i: number) => string) => Array.from({ length: n },
 // each call long enough, at least MIN_CALL_MS, that a Stop at a quarter or
 // half of it is tested, not outrun by the call's own end)
 const shapes: [string, string, string][] = [
-  ["cancel-heavy: dense 1000 / non-monic 500", range(1001, (i) => tok(3 * i + 1, (i % 12) + 1)), range(501, (i) => tok(3 * i + 6, (i % 12) + 1))],
+  // (dense 1400 / non-monic 700: the calibration's 1000 / 500 took 706 and 769
+  // ms on CI runners after the master merge of Dec 1 2026, under MIN_CALL_MS)
+  ["cancel-heavy: dense 1400 / non-monic 700", range(1401, (i) => tok(3 * i + 1, (i % 12) + 1)), range(701, (i) => tok(3 * i + 6, (i % 12) + 1))],
   ["update-heavy: 3400 / non-monic 1700", range(3401, (i) => tok(((i * 7919) % 201) - 100, 1)), range(1701, (i) => (i === 1700 ? "3" : tok(((i * 104729) % 19) - 9, 1)))],
 ];
 
