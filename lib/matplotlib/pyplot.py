@@ -661,6 +661,22 @@ class Axes:
                 xs = [v for v, k in zip(xs, keep) if k]
                 ys = [v for v, k in zip(ys, keep) if k]
                 vals = np.array([v for v, k in zip(carr.tolist(), keep) if k], dtype=float)
+                # (an alpha per point: each color's own, kept in the colors, as matplotlib's alpha array; checked before the
+                # norm or anything else changes)
+                per_point = alpha is not None and not isinstance(alpha, (int, float))
+                if per_point:
+                    alpha = np.asarray(alpha, dtype=float).ravel()
+                    # (as matplotlib checks it: within [0, 1], one per point)
+                    # (a NaN among them makes numpy's min and max NaN: refused too)
+                    lo_a, hi_a = (math.nan, math.nan) if np.isnan(alpha).any() else (alpha.min(), alpha.max())
+                    if alpha.size and not (lo_a >= 0 and hi_a <= 1):
+                        raise ValueError("alpha must be between 0 and 1, inclusive, but min is %s, max is %s"
+                                         % (lo_a, hi_a))
+                    if alpha.size != len(keep):
+                        raise ValueError("Data array shape, (%d,) is incompatible with alpha array shape, (%d,). This can "
+                                         "occur with the deprecated behavior of the \"flat\" shading option, in which a "
+                                         "row and/or column of the data array is dropped." % (len(keep), alpha.size))
+                    alpha = alpha[np.array(keep, dtype=bool)] if alpha.size == len(keep) else alpha
                 cmap = _cmap(cmap)
                 nrm = _norm_for(kw.pop("norm", None), vmin, vmax)
                 if carr.size and not vals.size:
@@ -671,19 +687,6 @@ class Axes:
                     nrm.autoscale_None(vals)
                 # (the norm called even with no value left, as matplotlib draws: its refusal of vmin > vmax)
                 t = nrm(vals)
-                # (an alpha per point: each color's own, kept in the colors, as matplotlib's alpha array)
-                per_point = alpha is not None and not isinstance(alpha, (int, float))
-                if per_point:
-                    alpha = np.asarray(alpha, dtype=float).ravel()
-                    # (as matplotlib checks it: within [0, 1], one per point)
-                    if alpha.size and (alpha.min() < 0 or alpha.max() > 1):
-                        raise ValueError("alpha must be between 0 and 1, inclusive, but min is %s, max is %s"
-                                         % (alpha.min(), alpha.max()))
-                    if alpha.size != len(keep):
-                        raise ValueError("Data array shape, (%d,) is incompatible with alpha array shape, (%d,). This can "
-                                         "occur with the deprecated behavior of the \"flat\" shading option, in which a "
-                                         "row and/or column of the data array is dropped." % (len(keep), alpha.size))
-                    alpha = alpha[np.array(keep, dtype=bool)] if alpha.size == len(keep) else alpha
                 colors = _mapped_css(t if vals.size else vals, _cmap_object(cmap or _default_cmap()), alpha)
                 if per_point:
                     alpha = None

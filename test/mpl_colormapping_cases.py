@@ -201,3 +201,14 @@ r("0-d string c", lambda: marks(x=[0, 1], y=[0, 1], c=np.array("0.25")))
 # alpha arrays refused: one value for two points, a value past 1
 r("alpha array too short", lambda: marks(x=[0, 1], y=[0, 1], c=[0., 1.], alpha=[.2]))
 r("alpha array past 1", lambda: marks(x=[0, 1], y=[0, 1], c=[0., 1.], alpha=[.2, 1.8]))
+# a NaN alpha refused; a refused scatter leaving a shared norm unset
+r("alpha array with NaN", lambda: marks(x=[0, 1], y=[0, 1], c=[0., 1.], cmap=C, alpha=[np.nan, .8]))
+def refused_norm():
+    n = Normalize(); fig, ax = plt.subplots()
+    try:
+        ax.scatter([0, 1], [0, 1], c=[0., 1.], norm=n, alpha=[.2, 1.8])
+    except ValueError:
+        pass
+    plt.close(fig)
+    return marks(x=[0, 1], y=[0, 1], c=[10., 20.], norm=n, cmap=C)
+r("a refused scatter, the norm reused", refused_norm)
