@@ -76,6 +76,8 @@
   "rill-tests/datasets/test_2.R",
   "rill-tests/distributions/test_4.R",
   "rill-tests/print/test_4.R",
-  "rill-tests/print/test_5.R"
+  "rill-tests/print/test_5.R",
+  "rill-tests/vec/test_9.R",
+  "rill-tests/formula/test_1.R"
  ]
 }
