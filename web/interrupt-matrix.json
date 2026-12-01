@@ -1532,6 +1532,13 @@
    "owner": "multivariate (sage)"
   },
   {
+   "id": "mpCall:lcmp",
+   "transport": "mpCall:lcmp",
+   "status": "planned",
+   "family": "E6 multivariate",
+   "owner": "multivariate (sage)"
+  },
+  {
    "id": "mpCall:len",
    "transport": "mpCall:len",
    "status": "cheap-candidate",
