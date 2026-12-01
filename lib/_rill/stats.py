@@ -790,21 +790,16 @@ def _summary_class():
 
 def summary(sess, call, args):
     obj = _arg(args, "object")
+    if _is_data_frame(obj) or _is_factor(obj):
+        # (the method's formals before its dots, summary.data.frame(object, maxsum, digits, ...) or
+        # summary.factor(object, maxsum, ...), matched as R matches them: exact names, then unique partial names,
+        # then the unnamed arguments in order; the others go on in the dots)
+        args = _match_method(args, ["maxsum", "digits"] if _is_data_frame(obj) else ["maxsum"])
     digits = _arg(args, "digits")
     qtype = _arg(args, "quantile.type")
     maxsum = _arg(args, "maxsum")
-    # (the methods' formals after object: summary.data.frame(object, maxsum, digits, ...), summary.factor(object,
-    # maxsum, ...); summary.default's dots take the others)
-    rest = [v for n, v in args if n is None]
     if _is_data_frame(obj):
-        if rest and maxsum is MISSING:
-            maxsum, rest = rest[0], rest[1:]
-        if rest and digits is MISSING:
-            digits = rest[0]
-        t = 7 if qtype is MISSING else _type(qtype, _method(call, "quantile.default"))
-        return _summary_df(sess, obj, digits, maxsum, t, call)
-    if _is_factor(obj) and rest and maxsum is MISSING:
-        maxsum = rest[0]
+        return _summary_df(sess, obj, digits, maxsum, qtype, call)
     if obj is NULL:
         return RVector("character", ["0", "NULL", "NULL"],
                        {"names": RVector("character", ["Length", "Class", "Mode"]), "class": _summary_class()})
@@ -842,6 +837,32 @@ def summary(sess, call, args):
         return RVector("double", out, {"names": RVector("character", names), "class": _summary_class()})
 
 
+def _match_method(args, formals):
+    """args with the method's formals bound by name: exact, then a unique partial name, then the unnamed ones in
+    order (R 4.5.3: summary(factor(letters[1:4]), maxs = 5, 2) leaves 2 in the dots)."""
+    bound, rest = {}, []
+    for n, v in args:
+        if n in formals and n not in bound:
+            bound[n] = v
+        else:
+            rest.append((n, v))
+    left = []
+    for n, v in rest:
+        hits = [f for f in formals if f not in bound and n is not None and n != "" and f.startswith(n)]
+        if n not in (None, "object") and len(hits) == 1:
+            bound[hits[0]] = v
+        else:
+            left.append((n, v))
+    out = []
+    free = [f for f in formals if f not in bound]
+    for n, v in left:
+        if n is None and free:
+            bound[free.pop(0)] = v
+        else:
+            out.append((n, v))
+    return out + list(bound.items())
+
+
 def _factor_counts(obj, m):
     """summary.factor's (names, counts): the levels' counts; past m slots (an NA count takes one), the m - 1 most
     frequent, in decreasing order (ties in level order), and "(Other)" for the rest; then "NA's"."""
@@ -869,8 +890,9 @@ def _factor_counts(obj, m):
         # indexes them: maxsum = 2.7 keeps the first and the last)
         order = sorted(range(n), key=lambda i: -counts[i])
         # (slots + k for k = 0, 1, ..., the ones within the levels: at most n steps)
-        # (as R's seq does, the last step within 1e-10 of n counts: maxsum = 1 + 2^-52 drops both of two levels)
-        drop = {int(slots + k) for k in range(max(0, math.ceil(1 - slots)), math.floor(n - slots + 1e-10) + 1)}
+        # (as R's `:` counts them, a last step within 2^-23 of n counts: maxsum = 1 + 1e-7 drops both of two levels,
+        # 1 + 1.2e-7 only the first)
+        drop = {int(slots + k) for k in range(max(0, math.ceil(1 - slots)), math.floor(n - slots + 2.0 ** -23) + 1)}
         keep = [order[k - 1] for k in range(1, n + 1) if k not in drop]
         rest = [order[k - 1] for k in sorted(drop) if 1 <= k <= n]
         names = [levels[i] for i in keep] + ["(Other)"]
@@ -907,7 +929,14 @@ def _summary_df(sess, df, digits, maxsum, qtype, call):
     to their widest, under its name indented by floor(names' width - nchar(name) / 2); a "table" of strings,
     NA where a column has fewer cells (digits = max(3, digits - 3) by default, maxsum = 7)."""
     from . import fmt
-    d = max(3, sess.options["digits"] - 3) if digits is MISSING else int(_number(digits, "summary(digits =)"))
+    if digits is MISSING or digits is NULL:
+        d = max(3, sess.options["digits"] - 3)
+    else:
+        d = _number(digits, "summary(digits =)")
+        if not math.isfinite(d):
+            # (R 4.5.3 errors in format(): "invalid value -2147483648 for 'digits' argument"; refused)
+            raise NotSupported("summary(digits =) not finite")
+        d = int(d)
     m = 7 if maxsum is MISSING else _number(maxsum, "summary(maxsum =)")
     cols, heads = [], []
     # (the peak: each column's copy as floats, one at a time, and every cell string; the cells' own widths are
@@ -942,7 +971,9 @@ def _summary_df_cells(sess, df, d, m, qtype, call, cols, heads):
         elif col.type in ("integer", "double"):
             keep = [float(e) for e in col.data if not _missing(e)]
             nas = len(col.data) - len(keep)
-            q = _quantiles(sess, keep, [0.0, 0.25, 0.5, 0.75, 1.0], False, qtype, call)
+            # (quantile.type is read only for a numeric column: R 4.5.3 ignores a bad one in a logical frame)
+            t = 7 if qtype is MISSING else _type(qtype, _method(call, "quantile.default"))
+            q = _quantiles(sess, keep, [0.0, 0.25, 0.5, 0.75, 1.0], False, t, call)
             mean = _ld_mean(lambda: iter(keep), len(keep), col.type == "double")
             names = list(SUMMARY_NAMES) + (["NA's"] if nas else [])
             vals = _numeric_strings([q[0], q[1], q[2], mean, q[3], q[4]], nas, d, sess.options["scipen"])
@@ -953,9 +984,12 @@ def _summary_df_cells(sess, df, d, m, qtype, call, cols, heads):
             # (a summary of nothing, a factor without levels or NA: R 4.5.3 writes its one cell as "NULL:  ", shown
             # only when another column has rows)
             names, vals = ["NULL"], [""]
+        # (the names padded to their widest as printed, escaped; the head indented by their widest with a control
+        # character taking no width, R 4.5.3: levels "\n" and "x" print "\n:1" and "x :1" under " f")
+        ew = max(fmt.width(fmt.escape_string(n, None)) for n in names)
         lw = max(_label_width(n) for n in names)
         vw = max(fmt.width(v) for v in vals)
-        cols.append([n + " " * (lw - _label_width(n)) + ":" + v + " " * (vw - fmt.width(v)) + "  "
+        cols.append([n + " " * (ew - fmt.width(fmt.escape_string(n, None))) + ":" + v + " " * (vw - fmt.width(v)) + "  "
                      for n, v in zip(names, vals)])
         heads.append(" " * max(0, math.floor(lw - _label_width(name) / 2)) + name)
     nrow = max(lengths + [0])

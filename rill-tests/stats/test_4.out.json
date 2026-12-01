@@ -185,6 +185,36 @@
    "status": 0,
    "stderr": "",
    "stdout": "(Other) \n      2 \n      a (Other) \n      1       2 \n      a (Other) \n      1       2 \n"
+  },
+  {
+   "id": "sdf-partial-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "a b c d \n1 1 1 1 \n       a      \n Min.   :1.0  \n 1st Qu.:1.8  \n Median :2.5  \n Mean   :2.5  \n 3rd Qu.:3.2  \n Max.   :4.0  \n       a      \n Min.   :1.2  \n 1st Qu.:1.4  \n Median :1.6  \n Mean   :1.6  \n 3rd Qu.:1.8  \n Max.   :2.0  \n       a             f    \n Min.   :1.2   (Other):2  \n 1st Qu.:1.4              \n Median :1.6              \n Mean   :1.6              \n 3rd Qu.:1.8              \n Max.   :2.0              \n"
+  },
+  {
+   "id": "sdf-digits-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       x       \n Min.   :1.00  \n 1st Qu.:1.75  \n Median :2.50  \n Mean   :2.50  \n 3rd Qu.:3.25  \n Max.   :4.00  \n       x      \n Min.   :1.2  \n 1st Qu.:1.4  \n Median :1.6  \n Mean   :1.6  \n 3rd Qu.:1.8  \n Max.   :2.0  \n"
+  },
+  {
+   "id": "sdf-quantile-type-unused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    x          \n Mode:logical  \n TRUE:1        \n f    \n a:1  \n"
+  },
+  {
+   "id": "sdf-escaped-label-padding",
+   "status": 0,
+   "stderr": "",
+   "stdout": " f     \n \\n:1  \n x :1  \n  f      \n ab\\n:1  \n x   :1  \n   f            g       \n c\\\\d:1   Min.   :1.00  \n x   :1   1st Qu.:1.25  \n          Median :1.50  \n          Mean   :1.50  \n          3rd Qu.:1.75  \n          Max.   :2.00  \n"
+  },
+  {
+   "id": "factor-maxsum-colon-fuzz",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"(Other)\"\n[1] \"(Other)\"\n[1] \"(Other)\"\n[1] \"b\"       \"(Other)\"\n[1] \"a\"       \"b\"       \"(Other)\"\n[1] \"a\"       \"d\"       \"(Other)\"\n"
   }
  ],
  "file": "rill-tests/stats/test_4.R",

@@ -66,3 +66,13 @@ summary(data.frame(f = factor("a\n", levels = "a\n"))); summary(data.frame(f = f
 attr(summary(data.frame()), "dimnames"); attr(summary(data.frame(f = factor(character(0)))), "dimnames")[[1]]; dim(summary(data.frame(f = factor(character(0))))); summary(data.frame())
 #-- factor-maxsum-fuzz
 summary(factor(letters[1:2]), maxsum = 1.0000000000000002); summary(factor(letters[1:3]), maxsum = 2.0000000001); summary(factor(letters[1:3]), maxsum = 2.00000000001)
+#-- sdf-partial-names
+summary(factor(letters[1:4]), maxs = 5, 2); summary(data.frame(a = 1:4), dig = 2, 3); summary(data.frame(a = c(1.23456, 2)), max = 7, 2); summary(data.frame(a = c(1.23456, 2), f = factor(c("x", "y"))), 2, max = 1)
+#-- sdf-digits-null
+summary(data.frame(x = 1:4), 7, NULL); summary(data.frame(x = c(1.2345, 2)), digits = 2.7)
+#-- sdf-quantile-type-unused
+summary(data.frame(x = TRUE), quantile.type = 10); summary(data.frame(f = factor("a")), quantile.type = 0)
+#-- sdf-escaped-label-padding
+summary(data.frame(f = factor(c("\n", "x"), levels = c("\n", "x")))); summary(data.frame(f = factor(c("ab\n", "x"), levels = c("ab\n", "x")))); summary(data.frame(f = factor(c("c\\d", "x")), g = c(1, 2)))
+#-- factor-maxsum-colon-fuzz
+f2 <- factor(letters[1:2]); names(summary(f2, maxsum = 1 + 1e-8)); names(summary(f2, maxsum = 1.0000000002)); names(summary(f2, maxsum = 1 + 1.1920928e-07)); names(summary(f2, maxsum = 1 + 1.2e-07)); names(summary(factor(letters[1:9]), maxsum = 3 + 1e-7)); names(summary(factor(letters[1:4]), maxsum = 2.000001))
