@@ -27,6 +27,8 @@ export interface SignerContext { readonly signer: true; readonly origin: string 
 export const SIGNER = "__Host-sb_signer";
 /** The signer origin's sign-in state cookie (G7): the app's __Host-sb_oauth, under its own name. */
 export const SIGNER_OAUTH = "__Host-sb_signer_oauth";
+/** The HMAC label of the signer's sign-in state (the app's is "workos-oauth"). */
+export const SIGNER_STATE_LABEL = "workos-signer-oauth";
 /** The signer session's kind, in the sessions table beside the app's. */
 export const SIGNER_KIND = "signer";
 /** A signer session's idle limit and its absolute end (seconds; d1 §2, fleet-signer-origin-auth-input.md §A): at most
@@ -101,6 +103,9 @@ export interface SignIn {
   readonly redirectUri: string;
   /** the state cookie's name (both __Host-, Lax: it must come back on WorkOS's redirect, a cross-site navigation) */
   readonly stateCookie: string;
+  /** the HMAC label the state is signed under: each context its own (domain separation, beside the kind and
+   * redirect_uri check), so a state signed for one never verifies in the other */
+  readonly stateLabel: string;
   /** whether the sign-in asks WorkOS for a fresh one (max_age=0): the app's when asked; the signer's always (d1 §2) */
   reauth(asked: boolean): boolean;
   /** whether it shows WorkOS's sign-up screen: the app's when asked; the signer's never */
@@ -118,14 +123,14 @@ export interface SignIn {
 export function signInOf(app: { origin: string; stateCookie: string }, signer?: SignerContext): SignIn {
   if (!signer) {
     return {
-      kind: "app", origin: app.origin, redirectUri: `${app.origin}/auth/callback`, stateCookie: app.stateCookie,
+      kind: "app", origin: app.origin, redirectUri: `${app.origin}/auth/callback`, stateCookie: app.stateCookie, stateLabel: "workos-oauth",
       reauth: (asked) => asked, signUp: (asked) => asked, returnTo: (p) => returnPath(p, app.origin), location: (ret) => ret,
       state: (req) => cookieValues(req, app.stateCookie).at(-1),
     };
   }
   const origin = signer.origin;
   return {
-    kind: "signer", origin, redirectUri: `${origin}/auth/callback`, stateCookie: SIGNER_OAUTH,
+    kind: "signer", origin, redirectUri: `${origin}/auth/callback`, stateCookie: SIGNER_OAUTH, stateLabel: SIGNER_STATE_LABEL,
     reauth: () => true, signUp: () => false, returnTo: (p) => signerReturn(p, origin), location: (ret) => origin + ret,
     state: (req) => {
       const v = cookieValues(req, SIGNER_OAUTH);

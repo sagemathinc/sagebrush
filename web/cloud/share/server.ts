@@ -855,7 +855,7 @@ async function workosLogin(req: Request, env: ShareEnv, signer?: SignerContext):
   const reauth = si.reauth(url.searchParams.get("reauth") === "1");
   const ret = si.returnTo(url.searchParams.get("return"));
   const payload = b64url(enc.encode(JSON.stringify({ kind: si.kind, redirect_uri: si.redirectUri, state, nonce, verifier, ret, exp: now() + REAUTH_LIFE_MS / 1000, started: d.t, ...(reauth ? { reauth: true } : {}) })));
-  const signed = `${payload}.${await hmac(env.SESSION_KEY!, "workos-oauth\n" + payload)}`;
+  const signed = `${payload}.${await hmac(env.SESSION_KEY!, si.stateLabel + "\n" + payload)}`;
   const to = authorizeUrl(c, { redirectUri: si.redirectUri, state, challenge, signUp: si.signUp(url.searchParams.get("screen") === "sign-up"), reauth });
   return new Response(null, { status: 302, headers: { location: to, "set-cookie": cookie(si.stateCookie, signed, 600), ...AUTH_HEADERS } });
 }
@@ -1044,7 +1044,7 @@ async function workosCallback(req: Request, env: ShareEnv, ctx: Ctx, signer?: Si
   // (the state cookie this context's /auth/login set (G7); at the signer origin exactly one of its name, S2)
   const raw = si.state(req) ?? "";
   const [payload, sig] = raw.length <= STATE_MAX ? raw.split(".") : [];
-  if (!payload || !sig || !same(sig, await hmac(env.SESSION_KEY!, "workos-oauth\n" + payload))) return authErr(400, "sign-in expired; try again");
+  if (!payload || !sig || !same(sig, await hmac(env.SESSION_KEY!, si.stateLabel + "\n" + payload))) return authErr(400, "sign-in expired; try again");
   let st: { kind?: unknown; redirect_uri?: unknown; state?: unknown; nonce?: unknown; verifier?: unknown; ret?: unknown; exp?: unknown; started?: unknown; reauth?: unknown };
   try {
     st = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(payload.replace(/-/g, "+").replace(/_/g, "/")), (ch) => ch.charCodeAt(0))));

@@ -217,21 +217,27 @@ let alice;
 // B3: the state's HMAC, on both callbacks: a bad MAC, a missing MAC, an expired state, and a state used once already are
 // refused before any WorkOS exchange (the fake counts every token call: none)
 {
-  const mac = (payload) => createHmac("sha256", SESSION_KEY).update("workos-oauth\n" + payload).digest("hex");
+  const LABELS = { app: "workos-oauth", signer: "workos-signer-oauth" };
   for (const app of [true, false]) {
     const where = app ? "public" : "signer";
+    const mac = (payload, label = app ? LABELS.app : LABELS.signer) => createHmac("sha256", SESSION_KEY).update(label + "\n" + payload).digest("hex");
     const name = app ? APP_OAUTH_COOKIE : SIGNER_OAUTH_COOKIE;
     const l = await login("", { app });
     const [payload, sig] = tokenOf(l.oauth).split(".");
     const st = stateOf(l.oauth);
     // (a forged state past its exp, under a valid MAC: only the expiry refuses it)
     const expired = Buffer.from(JSON.stringify({ ...st, exp: nowS() - 1 })).toString("base64url");
+    // (the other context's kind and redirect_uri, under THIS context's own label: only H2's check refuses it)
+    const crossed = Buffer.from(JSON.stringify({ ...st, kind: app ? "signer" : "app", redirect_uri: app ? `${SIGNER_ORIGIN}/auth/callback` : `${APP_ORIGIN}/auth/callback` })).toString("base64url");
     for (const [what, cookie] of [
       ["a bad MAC", `${name}=${payload}.${sig.slice(0, -1)}${sig.endsWith("0") ? "1" : "0"}`],
       ["a MAC under another key", `${name}=${payload}.${createHmac("sha256", "another-key").update("workos-oauth\n" + payload).digest("hex")}`],
       ["a MAC for another label", `${name}=${payload}.${createHmac("sha256", SESSION_KEY).update("oauth\n" + payload).digest("hex")}`],
+      // (domain separation: this context's own state, MAC'd under the other context's label)
+      [`its own state under the ${app ? "signer's" : "app's"} label`, `${name}=${payload}.${mac(payload, app ? LABELS.signer : LABELS.app)}`],
       ["a missing MAC", `${name}=${payload}`], ["an empty MAC", `${name}=${payload}.`],
       ["an expired state (valid MAC)", `${name}=${expired}.${mac(expired)}`],
+      ["the other context's kind and redirect_uri under this context's own label (H2)", `${name}=${crossed}.${mac(crossed)}`],
     ]) {
       const n = await sessionCount(), calls = fake.authCalls;
       const r = await callback(l, "user_01B3", `session_b3${count}`, { app, cookie });
