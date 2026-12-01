@@ -105,6 +105,7 @@ python(28, ["--sage"], "from sage.all import *\nfrom fractions import Fraction",
   ["divisors(GF(5)(1))", ["ok", "[1]"]],
   ["divisors(GF(5)(0))", ["ArithmeticError", "factorization of 0 is not defined"]],
   ["divisors(GF(5)(4))", ["ok", "[1]"]],
+  ["(divisors(GF(5)(4))[0] * int(5), divisors(GF(5)(4))[0].parent())", ["ok", "(0, Finite Field of size 5)"]],
   ["divisors(ZZ(0))", ["ValueError", "n must be nonzero"]],
 ]);
 python(17, ["--sage"], "from sage.all import *\nA = matrix(ZZ, [[7,8],[9,10]])\nB = matrix(GF(5), [[7,8],[9,10]])", [
@@ -117,4 +118,8 @@ python(17, ["--sage"], "from sage.all import *\nA = matrix(ZZ, [[7,8],[9,10]])\n
   ["B[3, 0]", ["IndexError", "matrix index out of range"]],
   ["B[0, 2]", ["IndexError", "matrix index out of range"]],
   ["B[-2, -1]", ["ok", "3"]],
+  ["B[0, 0, 99]", ["IndexError", "index must be an integer or pair of integers"]],
+  ["B[float(1.5), 2]", ["TypeError", "index must be an integer"]],
+  ["B[1, float(1.5)]", ["TypeError", "index must be an integer"]],
+  ["B[0, 0]", ["ok", "2"]],
 ]);

@@ -2673,10 +2673,10 @@ def divisors(n):
         if not n.parent()._is_gf:
             # (an element of Z/nZ isn't factored: Sage 10.10's message)
             raise TypeError("unable to factor %s" % n)
-        # (a prime field's nonzero element is a unit, whose only divisor is 1, as Sage's)
+        # (a prime field's nonzero element is a unit, whose only divisor is the field's 1, as Sage's)
         if not n:
             raise ArithmeticError("factorization of 0 is not defined")
-        return [1]
+        return [n.parent()(1)]
     elif isinstance(n, int) and n == 0:
         raise ValueError("n must be nonzero")
     ds = [1]
