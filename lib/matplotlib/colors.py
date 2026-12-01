@@ -525,11 +525,25 @@ class BoundaryNorm(Normalize):
             max_col = self.Ncmap
         # (numpy.digitize's refusal of boundaries neither increasing nor decreasing)
         b = self.boundaries.astype(float).tolist()
-        pairs = list(zip(b, b[1:]))
-        # (compared pairwise, as numpy.digitize checks them: repeated infinities are in order)
-        if not (all(y >= x for x, y in pairs) or all(y <= x for x, y in pairs)):
-            raise ValueError("bins must be monotonically increasing or decreasing")
-        iret = np.digitize(xx, self.boundaries) - 1 + self._offset
+        # (as numpy.digitize checks them: the first two that differ give the direction, then no pair against it, each
+        # comparison with NaN false, so a NaN boundary passes; repeated infinities are in order)
+        i = 1
+        while i < len(b) and b[i] == b[i - 1]:
+            i += 1
+        if i < len(b):
+            up = b[i - 1] < b[i]
+            if any((x > y) if up else (x < y) for x, y in zip(b[i:], b[i + 1:])):
+                raise ValueError("bins must be monotonically increasing or decreasing")
+        # (numpy.digitize, NaN sorting after every number as numpy sorts it: a NaN value past every boundary, a NaN
+        # boundary past every number)
+        bb = self.boundaries.astype(float)
+        xv = np.asarray(xx, dtype=float)[..., None]
+        xnan, bnan = np.isnan(xv), np.isnan(bb)
+        if i >= len(b) or b[i - 1] < b[i]:
+            pos = np.sum(xnan | (~bnan & (bb <= xv)), axis=-1)
+        else:
+            pos = len(b) - np.sum(xnan | (~bnan & (bb <= xv)), axis=-1)
+        iret = pos - 1 + self._offset
         if self.Ncmap > self._n_regions:
             if self._n_regions == 1:
                 iret = np.where(iret == 0, (self.Ncmap - 1) // 2, iret)

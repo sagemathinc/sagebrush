@@ -55,7 +55,9 @@ show("lognorm bad vmin", lambda: LogNorm(0, 10)([1, 5]))
 show("lognorm vmin > vmax", lambda: LogNorm(10, 1)([1, 5]))
 show("lognorm equal", lambda: LogNorm(5, 5)([1, 5, 9]))
 show("lognorm int", lambda: LogNorm(1, 1000)(np.array([1, 10, 100], dtype=np.int64)))
-show("lognorm float32", lambda: LogNorm(1, 100)(np.array([1, 10, 100], dtype=np.float32)))
+# (the top endpoint in float32 is 1 or 1 + 2**-23 by numpy's CPU dispatch of log10, so it is printed to 6 places)
+show("lognorm float32", lambda: LogNorm(1, 100)(np.array([1, 10], dtype=np.float32)))
+show("lognorm float32 top", lambda: np.round(LogNorm(1, 100)(np.array([100], dtype=np.float32)).astype(float), 6))
 
 # TwoSlopeNorm
 show("twoslope", lambda: TwoSlopeNorm(0, -1, 1)([-1, 0, 1]))
@@ -105,8 +107,11 @@ C = ListedColormap(["red", "blue"])
 show("mappable lognorm", lambda: cm.ScalarMappable(norm=LogNorm(1, 100), cmap=C).to_rgba([1, 9, 11, 100]))
 show("mappable boundarynorm", lambda: cm.ScalarMappable(norm=BoundaryNorm([0, 1, 2], 2), cmap=C).to_rgba([0.5, 1.5, -1, 3]))
 def fresh():
-    m = cm.ScalarMappable(cmap="viridis"); out = m.to_rgba([0., 1.]); return np.round(out, 6).tolist() + [list(m.get_clim())]
+    m = cm.ScalarMappable(cmap="viridis"); out = m.to_rgba([0., 1.]); return np.round(out, 6)
 show("mappable autoscaled on use", fresh)
+def fresh_clim():
+    m = cm.ScalarMappable(cmap="viridis"); m.to_rgba([40., 50.]); return np.array(m.get_clim())
+show("mappable autoscaled on use, clim", fresh_clim)
 def clim(norm, data, **kw):
     fig, ax = plt.subplots(); im = ax.imshow(data, norm=norm, **kw); out = im.get_clim(); plt.close(fig)
     return "%r" % (out,)
@@ -125,3 +130,25 @@ def live_clim():
     return out
 show("imshow get_clim after the norm changes", live_clim)
 show("boundary repeated infinities", lambda: BoundaryNorm([-np.inf, -np.inf, 0, np.inf], 3)([-1., 1.]))
+
+
+# a custom norm given an array; set_array of values none finite (and of none); NaN in BoundaryNorm's values and
+# boundaries; an RGB image with a norm and vmin
+class TenthNorm(Normalize):
+    def __call__(self, values, clip=None):
+        return values.astype(float) / 10
+show("custom norm array", lambda: cm.ScalarMappable(norm=TenthNorm(0, 10), cmap=ListedColormap(["red", "blue"])).to_rgba([1, 6]))
+def nonfinite(norm):
+    def f():
+        m = cm.ScalarMappable(norm=norm); m.set_array([np.inf, -np.inf]); return np.array(m.get_clim(), dtype=float)
+    return f
+show("set_array nonfinite twoslope", nonfinite(TwoSlopeNorm(0)))
+show("set_array nonfinite normalize", nonfinite(Normalize()))
+def none_at_all():
+    m = cm.ScalarMappable(); m.set_array([]); return m.get_clim()
+print("set_array empty", none_at_all())
+show("boundary nan decreasing", lambda: BoundaryNorm([2, 1, 0], 2)(np.nan))
+show("boundary nan boundary", lambda: BoundaryNorm([0, 1, np.nan], 3)(np.array([0.5, 1.5, np.nan])))
+show("boundary nan values", lambda: BoundaryNorm([2, 1, 0], 5, extend="both")(np.array([-1, 0, 1, 1.5, 2, 3, np.nan])))
+import matplotlib.pyplot as plt
+show("rgb imshow norm and vmin", lambda: plt.imshow([[[1., 0., 0.]]], norm=LogNorm(1, 10), vmin=1, vmax=10).get_clim())
