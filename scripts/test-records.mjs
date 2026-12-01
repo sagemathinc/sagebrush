@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildAll, compareAll, compareInterrupt, compareMatrixAlloc, generatorChanges, report, verdict } from "./records.mjs";
+import { buildAll, compareAll, compareInterrupt, compareMatrixAlloc, generatorChanges, jobText, report, verdict } from "./records.mjs";
 import { collect, parseAcceptance } from "./accepted.mjs";
 import { compareRecords } from "./arraybuffer-sites-check.mjs";
 
@@ -117,7 +117,17 @@ const E = (transport, status, family) => ({ transport, status, family });
     writeFileSync(join(t2, "web/interrupt-census.mjs"), "new\n");
     rmSync(join(t2, "scripts/records.mjs"));
     assert.deepEqual(generatorChanges(t1, t2), ["removed: scripts/records.mjs", "changed: test/matrix_alloc_sites.py", "new: web/interrupt-census.mjs"]);
-    n += 2;
+    // (ci.yml counts by its records job's text alone)
+    const wf = (records, other) => `on: push\njobs:\n  changes:\n    runs-on: x\n  records:\n    steps:\n      - run: ${records}\n\n  other:\n    steps:\n      - run: ${other}\n`;
+    for (const t of [t1, t2]) mkdirSync(join(t, ".github/workflows"), { recursive: true });
+    writeFileSync(join(t1, ".github/workflows/ci.yml"), wf("gate", "a"));
+    writeFileSync(join(t2, ".github/workflows/ci.yml"), wf("gate", "b"));
+    assert.ok(!generatorChanges(t1, t2).some((x) => x.includes("ci.yml")));
+    writeFileSync(join(t2, ".github/workflows/ci.yml"), wf("true", "b"));
+    assert.ok(generatorChanges(t1, t2).includes("changed: .github/workflows/ci.yml#records"));
+    assert.equal(jobText(wf("gate", "a"), "records"), "  records:\n    steps:\n      - run: gate");
+    assert.equal(jobText(wf("gate", "a"), "nope"), null);
+    n += 6;
   } finally {
     rmSync(t1, { recursive: true, force: true });
     rmSync(t2, { recursive: true, force: true });

@@ -129,15 +129,28 @@ export function compareInterrupt(base, head) {
 }
 
 // the gate's own files: a change to the comparison or the acceptance is a generator change too
-export const GATE_FILES = ["scripts/records.mjs", "scripts/accepted.mjs"];
+// (and ci.yml's records job, by its text alone: "FILE#job" names a workflow's job; an edit elsewhere in ci.yml is not one)
+export const GATE_FILES = ["scripts/records.mjs", "scripts/accepted.mjs", ".github/workflows/ci.yml#records"];
+
+// a workflow job's lines, from "  NAME:" to the next job (or null when there is none)
+export function jobText(text, name) {
+  const lines = text.split("\n");
+  const i = lines.indexOf(`  ${name}:`);
+  if (i < 0) return null;
+  let j = i + 1;
+  while (j < lines.length && !/^  [A-Za-z0-9_-]+:\s*$/.test(lines[j]) && !/^[^\s#]/.test(lines[j])) j++;
+  return lines.slice(i, j).join("\n").replace(/\s+$/, "");
+}
 
 export function generatorChanges(baseRoot, headRoot) {
   const files = [...new Set([...GATE_FILES, ...Object.values(RECORDS).flatMap((r) => r.generators)])];
-  const read = (root, f) => (existsSync(join(root, f)) ? readFileSync(join(root, f), "utf8") : null);
+  const read = (root, f) => {
+    const [path, job] = f.split("#");
+    const text = existsSync(join(root, path)) ? readFileSync(join(root, path), "utf8") : null;
+    return job && text !== null ? jobText(text, job) : text;
+  };
   return files.filter((f) => read(baseRoot, f) !== read(headRoot, f)).map((f) => (read(baseRoot, f) === null ? `new: ${f}` : read(headRoot, f) === null ? `removed: ${f}` : `changed: ${f}`));
 }
-
-const COMPARE = { "matrix-alloc-sites.json": compareMatrixAlloc, "interrupt-matrix.json": compareInterrupt };
 
 const COMPARE = {
   "matrix-alloc-sites.json": compareMatrixAlloc,
@@ -189,7 +202,7 @@ export function report({ signoff, mechanical }, missing, accepted) {
 // ---- the base tree: the record generators' inputs, from git archive
 
 function extract(rev, dir) {
-  const paths = [...new Set([...GATE_FILES, ...Object.values(RECORDS).flatMap((r) => [...r.paths, ...r.generators])])];
+  const paths = [...new Set([...GATE_FILES, ...Object.values(RECORDS).flatMap((r) => [...r.paths, ...r.generators])].map((p) => p.split("#")[0]))];
   const present = paths.filter((p) => execFileSync("git", ["-C", ROOT, "ls-tree", "--name-only", rev, "--", p], { encoding: "utf8" }).trim());
   const tar = execFileSync("git", ["-C", ROOT, "archive", "--format=tar", rev, "--", ...present], { maxBuffer: 1 << 30 });
   execFileSync("tar", ["-x", "-C", dir], { input: tar });
