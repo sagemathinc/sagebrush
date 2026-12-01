@@ -1,7 +1,9 @@
 // The site Worker that web/cloud/share/test-signer-sessions.mjs and web/cloud/fleet/test-fleet-signer.mjs run in
 // Miniflare: the site's own SignerGate (../keys/signer-gate.ts), exported by name as the site's entries export it, and a
 // public fetch as the site's (../site/src/index.ts): the share API, then the fleet with the site's own session. The tests'
-// seams (/__scheduled, /__disable, /__drain) are on the public fetch only; SignerGate is the site's, unchanged.
+// seams (/__scheduled, /__disable, /__drain) are on the public fetch only; SignerGate is the site's, unchanged. Its
+// public fetch is the share and fleet handlers alone, without index.ts's first refusal of the signed writes: the rows
+// for that refusal run the real index.ts (signer-harness.mjs siteBundle), and this entry is their control.
 import { disableAccount, drainRevokes, handleShare, scheduled, type ShareEnv } from "./server.ts";
 import { handleFleet, type FleetEnv } from "../fleet/server.ts";
 import { shareSession } from "../fleet/person.ts";

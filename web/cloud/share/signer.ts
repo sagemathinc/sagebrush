@@ -12,6 +12,7 @@
 //     the configured origin, never the request's URL or Host (G4), and the callback's check that a state is its own;
 //   - the signer's /auth routes (login, callback, sign-out) and the Origin check every signer POST passes first (G3).
 import { returnPath, type Ctx } from "./server.ts";
+import { publicSignedWrite } from "../keys/allow.ts";
 
 /**
  * The signer origin's context: a request the site's SignerGate entrypoint serves (web/cloud/keys/signer-gate.ts,
@@ -173,4 +174,16 @@ export async function signerAuth(req: Request, ctx: Ctx, signer: SignerContext, 
     return d.json({ ok: true }, 200, { "set-cookie": signerCookie("", 0) });
   }
   return d.err(404, "not found");
+}
+
+/**
+ * The public site's refusal of the signed fleet writes (d1 §3), the table's own signedWrite entries
+ * (web/cloud/keys/allow.ts publicSignedWrite): 403 signer_required, or null for any other request. The site's public
+ * fetch (web/cloud/site/src/index.ts) asks this first, before any body, session, rate limit or handler is read, so the
+ * refusal stands even if the fleet's own gate (person.ts, pairing.ts: the second line) were opened. SignerGate's fetch
+ * never asks it.
+ */
+export function publicSignedWriteRefusal(req: Request): Response | null {
+  if (!publicSignedWrite(req.method, new URL(req.url))) return null;
+  return new Response(JSON.stringify({ error: "signer_required" }), { status: 403, headers: { "content-type": "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
 }

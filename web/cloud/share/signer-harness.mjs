@@ -64,12 +64,43 @@ const CALLER = `export default {
 const FLEET_MIGRATIONS = ["0001_fleet_leases.sql", "0002_fleet_writers_chain_hosts.sql", "0003_fleet_writers_grants_transfers.sql", "0004_fleet_request_nonces.sql", "0005_fleet_accounts_and_bytes.sql", "0006_fleet_pairings.sql",
   "0009_fleet_chain_entries_signed_max.sql", "0010_fleet_grants_signed_max.sql", "0011_fleet_transfers_signed_max.sql", "0012_fleet_host_certs_signed_max.sql", "0013_fleet_revocations_signed_max.sql"];
 
+// (a bundle built with Bun.build: the site's generated build-id.ts stubbed, and, with `openGate`, the fleet's own
+// signer_required gate (person.ts, pairing.ts) cut out, a mutant for the rows that show the public fetch's refusal
+// stands without it)
+const BUILD = `const [entry, out, open] = process.argv.slice(2);
+const cut = (text, path) => {
+  const n = text.split('return refusal("signer_required")').length - 1;
+  if (n !== 1) throw new Error(path + ": the gate to cut is there " + n + " times");
+  return text.replace('return refusal("signer_required")', "void 0");
+};
+const r = await Bun.build({ entrypoints: [entry], target: "browser", format: "esm", external: ["cloudflare:workers"], plugins: [{ name: "stub", setup(b) {
+  b.onResolve({ filter: /\\/build-id\\.ts$/ }, (a) => ({ path: a.path, namespace: "build-id" }));
+  b.onLoad({ filter: /.*/, namespace: "build-id" }, () => ({ contents: 'export const BUILD = "test-build";', loader: "ts" }));
+  if (open === "1") b.onLoad({ filter: /\\/fleet\\/(person|pairing)\\.ts$/ }, async (a) => ({ contents: cut(await Bun.file(a.path).text(), a.path), loader: "ts" }));
+} }] });
+if (!r.success) { console.error(r.logs.map(String).join("\\n")); process.exit(1); }
+await Bun.write(out, await r.outputs[0].text());`;
+/** A site Worker's bundle: `entry` (a path), with build-id.ts stubbed; `openGate` cuts the fleet's own gate out. */
+export function siteBundle(entry, { openGate = false } = {}) {
+  const tmp = mkdtempSync(join(tmpdir(), "signer-bundle-"));
+  try {
+    writeFileSync(join(tmp, "build.mjs"), BUILD);
+    execFileSync("bun", [join(tmp, "build.mjs"), entry, join(tmp, "out.js"), openGate ? "1" : "0"], { encoding: "utf8" });
+    return readFileSync(join(tmp, "out.js"), "utf8");
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+}
+/** The site's own public entry, web/cloud/site/src/index.ts (with SignerGate, as prod.ts and dev.ts export it). */
+export const SITE_INDEX = join(here, "../site/src/index.ts");
+
 let siteScript = null;
 /**
  * A site with SignerGate, its D1s migrated. `bindings` are added to (or, as undefined, remove) the defaults, which are
  * DEV's shape: WorkOS mode, AUTH_ORIGIN the app's, SIGNER_ORIGIN the signer's, the fleet on. `outbound`: WorkOS's fake.
+ * `script`: another site bundle (siteBundle), for the test entry (./test-signer-entry.ts).
  */
-export async function signerSite({ bindings = {}, outbound } = {}) {
+export async function signerSite({ bindings = {}, outbound, script } = {}) {
   siteScript ??= execFileSync("bun", ["build", join(here, "test-signer-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8" });
   const b = Object.fromEntries(Object.entries({
     AUTH_PROVIDER: "workos", AUTH_ENV: "test", AUTH_ORIGIN: APP_ORIGIN, SIGNER_ORIGIN, WORKOS_CLIENT_ID: "client_01TESTCLIENT",
@@ -81,7 +112,7 @@ export async function signerSite({ bindings = {}, outbound } = {}) {
   const mf = new Miniflare(convertV4MiniflareOptions({
     workers: [
       { name: "caller", modules: true, script: CALLER, compatibilityDate: "2026-10-01", serviceBindings: { SITE: { name: "site", entrypoint: "SignerGate" }, PUBLIC: "site" } },
-      { name: "site", modules: true, script: siteScript, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB", "FLEET_DB"], r2Buckets: ["SHARE_BUCKET"], bindings: b, ...(outbound ? { outboundService: outbound } : {}) },
+      { name: "site", modules: true, script: script ?? siteScript, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB", "FLEET_DB"], r2Buckets: ["SHARE_BUCKET"], bindings: b, ...(outbound ? { outboundService: outbound } : {}) },
     ],
   }));
   const shareDb = await mf.getD1Database("SHARE_DB", "site");

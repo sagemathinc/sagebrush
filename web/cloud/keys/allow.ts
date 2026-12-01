@@ -12,7 +12,8 @@
 type Key = { ok: (v: string) => boolean };
 /** A query schema: the key sets it accepts (each set exactly: every `required` key, any subset of `optional`). */
 type Shape = { required: Record<string, Key>; optional: Record<string, Key> }[];
-export type SignerRoute = { readonly method: "GET" | "POST"; readonly path: string; readonly query: "none" | "chain" | Shape };
+/** A route of the table. `signedWrite`: a signed fleet write, which the public site refuses (publicSignedWrite). */
+export type SignerRoute = { readonly method: "GET" | "POST"; readonly path: string; readonly query: "none" | "chain" | Shape; readonly signedWrite?: true };
 
 const bytes = (s: string) => new TextEncoder().encode(s).length;
 const upTo = (n: number): Key => ({ ok: (v) => bytes(v) >= 1 && bytes(v) <= n });
@@ -38,9 +39,9 @@ const ROUTES: SignerRoute[] = [
   // (the public route's own grammar, core parseChainTarget, narrowed to a safe integer's 15 digits)
   { method: "GET", path: "/api/fleet/v1/chain", query: "chain" },
   { method: "GET", path: "/api/fleet/v1/hosts", query: "none" },
-  { method: "POST", path: "/api/fleet/v1/chain", query: "none" },
+  { method: "POST", path: "/api/fleet/v1/chain", query: "none", signedWrite: true },
   { method: "POST", path: "/api/fleet/v1/pairings/lookup", query: "none" },
-  { method: "POST", path: "/api/fleet/v1/pairings/approve", query: "none" },
+  { method: "POST", path: "/api/fleet/v1/pairings/approve", query: "none", signedWrite: true },
 ];
 export const SIGNER_ROUTES: readonly SignerRoute[] = Object.freeze(ROUTES.map((r) => Object.freeze(r)));
 
@@ -91,4 +92,29 @@ function queryOk(q: SignerRoute["query"], search: string): boolean {
 export function signerRoute(method: string, url: URL): SignerRoute | null {
   for (const r of SIGNER_ROUTES) if (r.method === method && r.path === url.pathname && queryOk(r.query, url.search)) return r;
   return null;
+}
+
+/** A path as a router might read it: dot segments already resolved by the URL parser, then repeated and trailing
+ * slashes dropped, percent-escapes decoded (an undecodable one left as it is), and lower case. */
+function loosePath(pathname: string): string {
+  let p = pathname;
+  try {
+    p = decodeURIComponent(p);
+  } catch {
+    // (as sent)
+  }
+  return p.replace(/\/{2,}/g, "/").replace(/(.)\/+$/, "$1").toLowerCase();
+}
+
+/**
+ * Whether a request is one of the table's signed writes (signedWrite: POST /api/fleet/v1/chain and POST
+ * /api/fleet/v1/pairings/approve), as the PUBLIC site's fetch must refuse it before anything else
+ * (web/cloud/share/signer.ts publicSignedWriteRefusal, called first in web/cloud/site/src/index.ts). Unlike
+ * signerRoute, it errs wide: any query, and any spelling of the path a router could take for it (repeated or trailing
+ * slashes, escapes, case), so no spelling reaches the fleet's handlers on the public path.
+ */
+export function publicSignedWrite(method: string, url: URL): boolean {
+  if (method.toUpperCase() !== "POST") return false;
+  const p = loosePath(url.pathname);
+  return SIGNER_ROUTES.some((r) => r.signedWrite === true && r.method === "POST" && loosePath(r.path) === p);
 }

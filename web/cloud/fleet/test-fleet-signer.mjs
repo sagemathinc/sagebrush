@@ -12,7 +12,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as core from "../../workspace/fleet/core/index.mjs";
-import { APP_COOKIE, APP_ORIGIN, nowS, sha, SIGNER_COOKIE, SIGNER_ORIGIN, SIGNER_POST, signerRow, signerSite } from "../share/signer-harness.mjs";
+import { allowTable, APP_COOKIE, APP_ORIGIN, nowS, sha, SIGNER_COOKIE, SIGNER_ORIGIN, SIGNER_POST, signerRow, signerSite, siteBundle, SITE_INDEX } from "../share/signer-harness.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 core.useCrypto(core.webCrypto());
@@ -164,5 +164,65 @@ const bound = async (fleet) => (await all("SELECT account FROM fleet_accounts WH
 }
 
 await site.dispose();
+
+// ---- the public site's own fetch (web/cloud/site/src/index.ts, bundled as deployed but for its generated build id):
+// it refuses the table's signed writes first, before any body, session, rate limit or handler, in every spelling a
+// router could take; and with the fleet's own gate cut out (a mutant), it still does
+{
+  const allow = await allowTable();
+  const writes = allow.SIGNER_ROUTES.filter((r) => r.signedWrite === true);
+  ok(JSON.stringify(writes.map((r) => `${r.method} ${r.path}`)) === JSON.stringify(["POST /api/fleet/v1/chain", "POST /api/fleet/v1/pairings/approve"]), "I0: the table marks exactly the two signed writes");
+  const spellings = (path) => [path, `${path}?x`, `${path}?x=1&y`, `${path}/`, `${path}//`, path.replace("/v1/", "/v1/./"), path.replace("/fleet/", "/fleet/x/../"), path.replace("/api/", "/api//"),
+    path.replace(/\/([a-z])([a-z]*)$/, (_, a, b) => `/%${a.charCodeAt(0).toString(16)}${b}`), path.toUpperCase()];
+  for (const [what, script] of [["index.ts", siteBundle(SITE_INDEX)], ["index.ts with the fleet's own gate cut out", siteBundle(SITE_INDEX, { openGate: true })]]) {
+    const real = await signerSite({ script });
+    try {
+      const app = { account: crypto.randomUUID(), token: Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url") };
+      const t = nowS();
+      await real.shareDb.prepare("INSERT INTO accounts (account_id, created, last_login) VALUES (?1, ?2, ?2)").bind(app.account, t).run();
+      await real.shareDb.prepare("INSERT INTO sessions (token_hash, account_id, created, expires, kind, abs_expires, validated, reauth_ms) VALUES (?1, ?2, ?3, ?4, 'workos', ?5, ?3, ?6)").bind(sha(app.token), app.account, t, t + 3600, t + 30 * 86400, Date.now()).run();
+      const fleetSnap = async () => JSON.stringify(await Promise.all(["fleet_accounts", "fleet_chain_entries", "fleet_bucket_hits", "fleet_pairings", "fleet_pairing_approvals"].map(async (x) => (await real.fleetDb.prepare(`SELECT * FROM ${x} ORDER BY 1, 2`).all()).results)));
+      const touched = async () => (await real.shareDb.prepare("SELECT last_active FROM accounts WHERE account_id = ?1").bind(app.account).first()).last_active;
+      const before = await fleetSnap();
+      const g = await genesisOf(Date.now());
+      for (const r of writes) for (const path of spellings(r.path)) {
+        const res = await real.pub(path, { method: "POST", body: "x".repeat(200_000), headers: { cookie: `${APP_COOKIE}=${app.token}`, origin: APP_ORIGIN, "x-fleet-expect-account": app.account, "x-fleet-expect-reauth-ms": "1" } });
+        ok(res.status === 403 && (await jsonOf(res))?.error === "signer_required", `I1 (${what}): public POST ${path}: 403 signer_required`, res.status);
+      }
+      const chainOk = await real.pub("/api/fleet/v1/chain", { method: "POST", body: g.bytes, headers: { cookie: `${APP_COOKIE}=${app.token}`, origin: APP_ORIGIN } });
+      ok(chainOk.status === 403 && (await jsonOf(chainOk))?.error === "signer_required", `I1 (${what}): a valid genesis, public: signer_required`);
+      await new Promise((res) => setTimeout(res, 200));
+      ok((await fleetSnap()) === before && (await touched()) === null, `I1 (${what}): nothing read or written downstream: no fleet row, no rate hit, and the session never looked up (last_active untouched)`);
+      // (the control: a route that isn't a signed write goes on to the session and the handler, which touches last_active)
+      const look = await real.pub("/api/fleet/v1/pairings/lookup", { method: "POST", body: JSON.stringify({ code: "!" }), headers: { cookie: `${APP_COOKIE}=${app.token}`, origin: APP_ORIGIN } });
+      await new Promise((res) => setTimeout(res, 200));
+      ok((await jsonOf(look))?.error === "bad_form" && (await touched()) !== null, `I1 (${what}, control): the lookup reaches its handler through the same fetch, and its session read touches last_active`);
+      // (other methods on those paths aren't writes: no refusal of theirs)
+      ok((await jsonOf(await real.pub("/api/fleet/v1/chain", { headers: { cookie: `${APP_COOKIE}=${app.token}` } })))?.error === "no_fleet", `I1 (${what}): GET /chain is a read, served`);
+      // SignerGate, exported by the same entry, still reaches the handlers after its checks
+      const reauthMs = Date.now() - 1000;
+      const sg = await signerRow(real.shareDb, { reauthMs });
+      const sgen = await genesisOf(reauthMs);
+      const viaGate = await real.gate("/api/fleet/v1/chain", { method: "POST", body: sgen.bytes, headers: { cookie: sg.cookie, ...SIGNER_POST, "x-fleet-expect-account": sg.account, "x-fleet-expect-reauth-ms": String(reauthMs) } });
+      ok(viaGate.status === 200, `I2 (${what}): the entry's SignerGate appends a fresh signer session's genesis`, viaGate.status);
+      ok((await jsonOf(await real.gate("/api/fleet/v1/pairings/approve", { method: "POST", body: "{}", headers: { cookie: sg.cookie, ...SIGNER_POST } })))?.error === "bad_form", `I2 (${what}): and its approve reaches the handler (bad_form)`);
+    } finally { await real.dispose(); }
+  }
+  // (the mutant's control: with the fleet's own gate cut out, the share and fleet handlers alone, without index.ts's
+  // refusal, take a public append: so the refusal above was index.ts's)
+  const bare = await signerSite({ script: siteBundle(join(here, "../share/test-signer-entry.ts"), { openGate: true }) });
+  try {
+    const app = await (async () => {
+      const account = crypto.randomUUID(), token = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url"), t = nowS();
+      await bare.shareDb.prepare("INSERT INTO accounts (account_id, created, last_login) VALUES (?1, ?2, ?2)").bind(account, t).run();
+      await bare.shareDb.prepare("INSERT INTO sessions (token_hash, account_id, created, expires, kind, abs_expires, validated, reauth_ms) VALUES (?1, ?2, ?3, ?4, 'workos', ?5, ?3, ?6)").bind(sha(token), account, t, t + 3600, t + 30 * 86400, Date.now() - 1000).run();
+      return { account, token, reauth: (await bare.shareDb.prepare("SELECT reauth_ms FROM sessions WHERE token_hash = ?1").bind(sha(token)).first()).reauth_ms };
+    })();
+    const g = await genesisOf(app.reauth);
+    const r = await bare.pub("/api/fleet/v1/chain", { method: "POST", body: g.bytes, headers: { cookie: `${APP_COOKIE}=${app.token}`, origin: APP_ORIGIN, "x-fleet-expect-account": app.account, "x-fleet-expect-reauth-ms": String(app.reauth) } });
+    ok(r.status === 200, "I3 (the mutant's control): with the fleet's gate cut out and no index.ts refusal, a public append goes through: the mutant is open", r.status);
+  } finally { await bare.dispose(); }
+}
+
 console.log(`${count - failures}/${count} fleet signer checks passed`);
 process.exit(failures ? 1 : 0);
