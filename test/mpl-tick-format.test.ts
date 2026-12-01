@@ -95,18 +95,20 @@ print(len(y), y[0] + 0.3 * size <= H)`]);
   assert.equal(out, "1 True\n1 True\n");
 });
 
-test("on a short subplot both offset texts stay inside the figure, the x one below its tick labels", () => {
+test("on short subplots (bottom and top rows) both offset texts stay inside the figure, the x one below its tick labels", () => {
   const out = run(["-c", `import re
 import matplotlib.pyplot as plt
-fig, axs = plt.subplots(5, 1, figsize=(6.4, 3.8))
-for a in axs[:-1]:
-    a.axis("off")
-axs[-1].plot([0, 1e-10], [0, 1e-9]); s = fig._svg()
-H = float(re.search(r'viewBox="0 0 [\\d.]+ ([\\d.]+)"', s).group(1))
-size = float(re.search(r'<g font-size="([\\d.]+)">', s).group(1))
-x = [float(v) for v in re.findall(r'<text x="[\\d.]+" y="([\\d.]+)" text-anchor="end">1e', s)]
-y = [float(v) for v in re.findall(r'<text x="[\\d.]+" y="([\\d.]+)" text-anchor="start">1e', s)]
-print(len(x), x[0] + 0.25 * size <= H, len(y), y[0] - 0.8 * size >= 0)`]);
-  // (matplotlib 3.11.2 shows the whole 1e-10 below the x ticks and 1e-9 above the y axis)
-  assert.equal(out, "1 True 1 True\n");
+for row in (4, 0):
+    fig, axs = plt.subplots(5, 1, figsize=(6.4, 3.8))
+    for i, a in enumerate(axs):
+        if i != row:
+            a.axis("off")
+    axs[row].plot([0, 1e-10], [0, 1e-9]); s = fig._svg()
+    H = float(re.search(r'viewBox="0 0 [\\d.]+ ([\\d.]+)"', s).group(1))
+    size = float(re.search(r'<g font-size="([\\d.]+)">', s).group(1))
+    x = [float(v) for v in re.findall(r'<text x="[\\d.]+" y="([\\d.]+)" text-anchor="end">1e', s)]
+    y = [float(v) for v in re.findall(r'<text x="[\\d.]+" y="([\\d.]+)" text-anchor="start">1e', s)]
+    print(len(x), x[0] + 0.25 * size <= H, len(y), y[0] - 0.8 * size >= 0)`]);
+  // (matplotlib 3.11.2 shows the whole 1e-10 below the x ticks and 1e-9 above the y axis, on the bottom and the top row)
+  assert.equal(out, "1 True 1 True\n1 True 1 True\n");
 });
