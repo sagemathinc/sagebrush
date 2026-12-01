@@ -161,6 +161,29 @@ def _lloyd(X, weights, centers, max_iter, tol, verbose):
     return labels, _inertia(X, weights, centers, labels), centers, i + 1
 
 
+def _init_shape(init):
+    """The shape np.asarray would give an array init, read without converting or copying it: an array's (or a
+    DataFrame's) own shape, and for nested lists and tuples each level's length, read along the first element.
+    A ragged list's probe can be wrong, but converting that list fails anyway."""
+    dims = []
+    x = init
+    while True:
+        try:
+            shape = x.shape
+        except AttributeError:
+            shape = None
+        if isinstance(shape, tuple):
+            return tuple(dims) + tuple(int(n) for n in shape)
+        if not isinstance(x, (list, tuple)):
+            # (a scalar or a string reads as (); any other object is converted, as check_array would convert it)
+            return tuple(dims) + tuple(int(n) for n in np.shape(x))
+        dims.append(len(x))
+        if not x or len(dims) > 64:
+            # (NumPy refuses more than 64 dimensions when it converts the list)
+            return tuple(dims)
+        x = x[0]
+
+
 def _is_same_clustering(labels, previous):
     # Group by the new labels and check that each group maps to one old label.
     order = np.argsort(labels)
@@ -235,6 +258,15 @@ class KMeans(BaseEstimator):
         rng = check_random_state(self.random_state)
         weights = _check_sample_weight(sample_weight, X, dtype=X.dtype)
         if array_init:
+            # check_array copies the init, so its cells are charged first, from its shape read without converting it.
+            # A well-formed init is charged as the n_clusters x n_features centers, any other shape at its own size.
+            # An init that fits is then converted and checked, so it gets scikit-learn's errors in scikit-learn's
+            # order. (The distance block, which the init's checks don't allocate, is charged after them, below.)
+            shape = _init_shape(init)
+            if shape == (n_clusters, X.shape[1]):
+                budget(MATRIX_CELLS, shape, "KMeans cluster_centers_")
+            else:
+                budget(MATRIX_CELLS, shape, "KMeans init")
             init = check_array(init, dtype=X.dtype, copy=True, order="C")
             self._check_centers(X, init)
 

@@ -3,9 +3,10 @@ the input. sklearn.matrix_cells: a confusion matrix's n_labels x n_labels cells,
 n_classes allocation, the Dummy estimators' n_samples x n_classes (or n_outputs) predictions, the dense
 preprocessing expansions, the linear models' n_features x n_targets coefficients, n_samples x n_targets
 predictions and Ridge's Gram matrix, and KMeans's n_samples x n_clusters distances and n_clusters x n_features
-centers. sklearn.resample_samples: the samples resample draws past the input's own. Each is read with
-sagebrush.limit, unlimited by default (a grading context or a policy sets a finite value), and checked before the
-allocation: a count over it is refused with MemoryError, and nothing is allocated."""
+centers (an array init's cells charged before check_array copies it). sklearn.resample_samples: the samples
+resample draws past the input's own. Each is read with sagebrush.limit, unlimited by default (a grading context or a
+policy sets a finite value), and checked before the allocation: a count over it is refused with MemoryError, and
+nothing is allocated."""
 
 MATRIX_CELLS = "sklearn.matrix_cells"
 RESAMPLE_SAMPLES = "sklearn.resample_samples"

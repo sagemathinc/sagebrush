@@ -222,6 +222,63 @@ case("kmeans-centers-2x51-refused-before", lambda: stages_before(lambda: KMeans(
 case("kmeans-centers-callable-2x51-refused-before", lambda: KMeans(2, init=should_not_init).fit(rs_km.rand(2, 51)))
 
 
+# (an array init: check_array copies it, so its cells are charged first, read from its shape without converting it.
+# A well-formed init is charged as the centers, any other shape at its own size. The seam wraps the check_array that
+# KMeans calls and, while that runs, records each np.asarray, np.ascontiguousarray and np.array call. Any of them
+# given more than a million cells refuses, so a copy that should not happen fails cleanly. At the limit the seam
+# sees the conversion and the copy; under it, a malformed init gets scikit-learn's shape error after them.)
+def conversions_before(fn):
+    """fn's exception (or its result) and the NumPy conversions reached inside KMeans's check_array."""
+    hits = []
+    names = ("asarray", "ascontiguousarray", "array")
+    saved_check = _cluster.check_array
+
+    def recorded(n, f):
+        def g(a, *args, **kwargs):
+            hits.append(n)
+            if getattr(a, "size", 0) > 10 ** 6:
+                raise RuntimeError("np.%s reached with %d cells" % (n, a.size))
+            return f(a, *args, **kwargs)
+        return g
+
+    def check_array(*args, **kwargs):
+        hits.append("check_array")
+        saved = {n: getattr(np, n) for n in names}
+        for n in names:
+            setattr(np, n, recorded(n, saved[n]))
+        try:
+            return saved_check(*args, **kwargs)
+        finally:
+            for n, f in saved.items():
+                setattr(np, n, f)
+
+    _cluster.check_array = check_array
+    try:
+        return ("no exception", fn(), hits)
+    except Exception as e:
+        return (type(e).__name__, str(e), hits)
+    finally:
+        _cluster.check_array = saved_check
+
+
+case("kmeans-init-2x50-conversions", lambda: conversions_before(
+    lambda: KMeans(2, init=rs_km.rand(2, 50)).fit(rs_km.rand(2, 50)).cluster_centers_.shape))
+case("kmeans-init-2x51-refused-before", lambda: conversions_before(
+    lambda: KMeans(2, init=rs_km.rand(2, 51)).fit(rs_km.rand(2, 51))))
+case("kmeans-init-list-2x51-refused-before", lambda: conversions_before(
+    lambda: KMeans(2, init=[[0.5] * 51, [1.5] * 51]).fit(rs_km.rand(2, 51))))
+# (malformed: 50 features for X's 3 fits, and gets scikit-learn's error; 51, or a billion in a broadcast view of one
+# value, is refused before any conversion)
+case("kmeans-init-bad-features-2x50", lambda: conversions_before(
+    lambda: KMeans(2, init=rs_km.rand(2, 50)).fit(rs_km.rand(2, 3))))
+case("kmeans-init-bad-features-2x51-refused-before", lambda: conversions_before(
+    lambda: KMeans(2, init=rs_km.rand(2, 51)).fit(rs_km.rand(2, 3))))
+case("kmeans-init-bad-features-huge-refused-before", lambda: conversions_before(
+    lambda: KMeans(2, init=np.broadcast_to(0.0, (2, 10 ** 9))).fit(rs_km.rand(2, 3))))
+case("kmeans-init-1d-huge-refused-before", lambda: conversions_before(
+    lambda: KMeans(2, init=np.broadcast_to(0.0, (10 ** 9,))).fit(rs_km.rand(2, 3))))
+
+
 # (predict: its X wrapped in an object that records each matrix product X takes part in, as the Ridge rows do)
 def km_products_before(model, X):
     hits = []

@@ -100,6 +100,20 @@
 ('MemoryError', "KMeans cluster_centers_ needs 102 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer", [])
 == kmeans-centers-callable-2x51-refused-before
 !! MemoryError: KMeans cluster_centers_ needs 102 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer
+== kmeans-init-2x50-conversions
+('no exception', (2, 50), ['check_array', 'asarray', 'asarray', 'asarray', 'asarray', 'array'])
+== kmeans-init-2x51-refused-before
+('MemoryError', "KMeans cluster_centers_ needs 102 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer", [])
+== kmeans-init-list-2x51-refused-before
+('MemoryError', "KMeans cluster_centers_ needs 102 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer", [])
+== kmeans-init-bad-features-2x50
+('ValueError', 'The shape of the initial centers (2, 50) does not match the number of features of the data 3.', ['check_array', 'asarray', 'asarray', 'asarray', 'asarray', 'array'])
+== kmeans-init-bad-features-2x51-refused-before
+('MemoryError', "KMeans init needs 102 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer", [])
+== kmeans-init-bad-features-huge-refused-before
+('MemoryError', "KMeans init needs 2000000000 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer", [])
+== kmeans-init-1d-huge-refused-before
+('MemoryError', "KMeans init needs 1000000000 elements, over Sagebrush's limit 'sklearn.matrix_cells' (100): set a larger one, or use fewer", [])
 == kmeans-predict-50x2-products
 ('no exception', (50,), ['@'])
 == kmeans-predict-51x2-refused-before
