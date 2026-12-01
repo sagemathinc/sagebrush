@@ -420,11 +420,11 @@ def _type_test(test):
     return f
 
 
-def _is_type(*types):
+def _is_type(*types, excluded=("factor",)):
     # (a factor is an integer vector, but is.numeric, is.integer and the rest say FALSE for it; a table's counts
-    # are TRUE, R 4.5.3)
+    # are TRUE, R 4.5.3; is.numeric is FALSE for a Date or a difftime too, while is.double stays TRUE)
     return _type_test(lambda v: isinstance(v, RVector) and v.type in types
-                      and not (v.attrs and "class" in v.attrs and "factor" in v.attrs["class"].data))
+                      and not (v.attrs and "class" in v.attrs and any(c in excluded for c in v.attrs["class"].data)))
 
 
 def _elementwise(test):
@@ -548,7 +548,7 @@ as_integer = _coercion("integer")
 as_double = _coercion("double")
 as_character = _coercion("character")
 as_complex = _coercion("complex")
-is_numeric = _is_type("integer", "double")
+is_numeric = _is_type("integer", "double", excluded=("factor", "Date", "difftime"))
 is_character = _is_type("character")
 is_logical = _is_type("logical")
 is_integer = _is_type("integer")

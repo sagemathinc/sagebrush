@@ -629,8 +629,17 @@ def seq(sess, call, args):
         m = re.fullmatch(r"(?:([+-]?[0-9]+(?:\.[0-9]+)?) +)?(days?|weeks?|months?|years?)", s)
         if m is None:
             raise error("invalid string for 'by'")
+        unit = m[2].rstrip("s")
+        count = float(m[1]) if m[1] else 1.0
+        if not math.isfinite(count) or abs(math.trunc(count)) > 2147483647:
+            # (a count past the integer range is NA, with R's coercion warning: R 4.5.3, by = "3000000000 days" is
+            # "'by' is NA" in seq.Date; months and years fail inside seq.POSIXt, not fitted)
+            if unit in ("month", "year"):
+                raise NotSupported("seq.Date() with a calendar step past the integer range")
+            sess.warn("NAs introduced by coercion to integer range", Lang(sym("seq.Date"), call.args))
+            raise error("'by' is NA")
         # (a fractional count is truncated: "1.5 days" steps by 1 and "2.7 weeks" by 14, R 4.5.3)
-        step, unit = (float(int(float(m[1]))) if m[1] else 1.0), m[2].rstrip("s")
+        step = float(math.trunc(count))
         if not math.isfinite(step):
             raise NotSupported("seq.Date() with a non-finite step")
         if unit in ("month", "year"):

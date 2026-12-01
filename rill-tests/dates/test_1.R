@@ -286,3 +286,9 @@ seq(as.Date(0), by = "1.5 months", length.out = 3)
 #-- date-format-text-width
 format(as.Date(0), c("%4%", "%-4%", "%_4%", "%04%", "%^4%", "%#4%", "%1%", "%%", "a%3%b"))
 format(as.Date(0), c("%5a", "%5b", "%-5a", "%05a", "%5p", "%5Z", "%5A"))
+#-- date-is-numeric
+x <- as.Date(0); d <- difftime(as.Date(1), x); c(is.numeric(x), is.numeric(d), is.double(x), is.integer(as.Date(1L)), is.numeric(as.Date(1L)))
+#-- date-seq-step-past-integer
+b <- paste0(paste(rep("9", 310), collapse = ""), " days"); seq(as.Date(0), by = b, length.out = 3)
+#-- date-seq-step-past-integer-weeks
+seq(as.Date(0), by = "3000000000 weeks", length.out = 2)
