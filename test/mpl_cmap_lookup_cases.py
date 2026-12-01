@@ -145,3 +145,7 @@ show("boolean rgb", bools)
 def list_pair():
     m = ListedColormap(['red', 'blue']); m.colors = [['red', 0.5]]; return m([0, 1], bytes=True)
 show("list of two", list_pair)
+# a UserList as one of the colors; a boolean array as the colors
+from collections import UserList
+show("userlist color", lambda: ListedColormap([UserList([1.0, 0.0, 0.0]), "blue"])([0, 1], bytes=True))
+show("boolean array colors", lambda: ListedColormap(np.array([True, False, False], dtype=bool))([0, 1], bytes=True))

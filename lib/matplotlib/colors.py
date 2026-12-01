@@ -184,15 +184,21 @@ class ListedColormap(Colormap):
                     cs = [cs]
             else:
                 pair = isinstance(cs, tuple) and len(cs) == 2 and isinstance(cs[1], _Real)
+                # (a boolean array is no color: its values numpy booleans, matplotlib's error for each)
+                bool_array = getattr(cs, "dtype", None) is not None and cs.dtype.kind == "b"
                 cs = cs.tolist() if hasattr(cs, "tolist") else list(cs)
                 # (one RGB or RGBA tuple (booleans numbers too), or such a 1-D array, or one (color, alpha) pair: one
                 # color, as matplotlib's to_rgba_array)
                 if pair:
                     cs = [tuple(cs)]
+                elif bool_array:
+                    raise ValueError("Invalid RGBA argument: np.%s_" % cs[0] if cs else "Invalid RGBA argument")
                 elif len(cs) in (3, 4) and all(isinstance(v, _Real) for v in cs):
                     cs = [tuple(cs)]
-            # (each color as it is: a list of two is no (color, alpha) pair, matplotlib's length error)
-            rgba = [to_rgba(c) for c in cs]
+            # (each color as it is: a list of two is no (color, alpha) pair, matplotlib's length error; another
+            # sequence (a UserList) its values as a list)
+            rgba = [to_rgba(c if isinstance(c, (str, tuple, list)) or hasattr(c, "tolist") or not _iterable(c) else list(c))
+                    for c in cs]
             # (into the table of the N colors the map was made with: one color fills it (none of an empty one),
             # another number is numpy's broadcasting error, as matplotlib's _init)
             if len(rgba) == 1:
