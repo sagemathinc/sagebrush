@@ -1,11 +1,12 @@
-// ci: web-runner-sync.1 order=10 runner=bun chrome
+// ci: web-runner-sync.1 order=10 runner=bun chrome env=DOC_SYNC_PART=1
+// ci: web-runner-sync.1 order=11 runner=bun chrome env=DOC_SYNC_PART=2
 // Sync 2c-3 (notebooks' contents on the wire) in headless Chromium: two devices of one account, each its own browser
 // context (its own IndexedDB and Web Locks), against core's reference server (web/sync-protocol/reference-server.ts)
 // behind a small front here.  The front serves the page, carries each device's account socket to the server with
 // that device's session (the session cookie is __Host-, which a page on http://127.0.0.1 can't hold), and can rewrite
 // what the server sends one device (a chain, an owner, a snapshot), as a broken server would.  The cases are below:
 // each drives the two devices (test-doc-sync.page.js) and checks the server and both devices.
-//   CHROME=chromium bun web/workspace/test-doc-sync.mjs
+//   CHROME=chromium bun web/workspace/test-doc-sync.mjs      (every case; DOC_SYNC_PART=1 or 2 for one half)
 // SERVER=cloud runs the same cases against cloud's server (what DEV answers), started by the cloud checkout's own
 // entry for this test (beside its harness, run under cloud's with-core.sh), which gives this module startCloud
 // before loading it: core imports no server code.  The server-side figures only the
@@ -52,6 +53,10 @@ writeFileSync(join(site, "index.html"), `<!doctype html><meta charset="utf-8"><t
 
 // ---- the server, and the front
 const CLOUD = process.env.SERVER === "cloud";
+// (DOC_SYNC_PART=1 runs cases R and 1 to 12g, DOC_SYNC_PART=2 cases 13, X, 14, E, K and C, each part with its own
+// server, front, Chrome and devices, so CI runs the two at once; unset, every case runs, in order)
+const PART = Number(process.env.DOC_SYNC_PART) || 0;
+if (![0, 1, 2].includes(PART)) throw new Error(`DOC_SYNC_PART is 1 or 2, not ${process.env.DOC_SYNC_PART}`);
 // (everything this run prints is emitted by ./doc-sync-diag.mjs: structured lines from allow-listed fields,
 // any dynamic text only through its scrub(); this file has no console call of its own, no stream of this process is
 // wrapped, and any in-process console call (the reference server's, the cloud harness's) is scrubbed (guardConsole,
@@ -359,6 +364,7 @@ try {
   await A.call("connect", "A", ACCOUNT);
   await B.call("connect", "B", ACCOUNT);
 
+  if (PART !== 2) { // (part 1: cases R and 1 to 12g; not re-indented, so the cases keep their lines)
   progress("case R");
   // R. (case 14 under cloud) The relay control: the real server's status, through this front's two relays,
   // fetched by a real page in a context of its own with its tracing fetch, in three old/new pairs: /relay-old/
@@ -964,6 +970,8 @@ try {
     check(first === 1 && whileHeld === 1 && after >= 2 && br.codes === want && ar.codes === want, "12g: a page's second save waits for its first (held): one save started while held, then both kept everywhere: " + J({ first, whileHeld, after, recordB: br.codes, recordA: ar.codes }));
   }
 
+  } // (part 1 ends)
+  if (PART !== 1) { // (part 2: cases 13, X, 14, E, K and C; not re-indented, so the cases keep their lines)
   progress("case 13");
   // 13. One device, two pages of one browser context (one IndexedDB, one set of Web Locks and
   // channels): a board page whose DocSync (followDocSync) is on this harness's minimal socket, and the notebook page,
@@ -1650,6 +1658,7 @@ try {
     for (const d of [A, Nd, Qd]) await d.call("disconnect");
   }
 
+  } // (part 2 ends)
   censusAt("cases-done");
   if (!emit.failures(results, errors)) {
     emit.ok(results.length);
