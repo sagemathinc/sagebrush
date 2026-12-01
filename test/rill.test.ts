@@ -382,6 +382,10 @@ cases = {
   "t(x)": 50 * 32,
   # (the dim family) dim of a matrix: its two extents, a fresh integer vector
   "dim(mx)": 2 * 32,
+  # (str) its reservation is made before any line is built: a line per value, bounded by its type's budget (64
+  # words, then 10 values of 24 characters and a space each), and each tag
+  "str(z)": 136 + 2 * (64 + 10 * 25),
+  "str(d)": 3 * 136 + 2 * (64 + 2 * 1 + 2 * (3 + 4 + 1) + 2 * (64 + 10 * 25)),
   "matrix(x, 5)": 50 * 32,
   "cbind(x, x)": 100 * 32 * 2 + 50 * 32 + 2 * 136,
   "rbind(x, x)": 100 * 32 * 2 + 50 * 32 + 2 * 136,
@@ -423,6 +427,9 @@ cases = {
   "IQR(z)": 64 + 50 * 64,
   "mad(z)": 64 + 50 * 64,
   "summary(z)": 7 * 64 + 50 * 64 + 7 * 136,
+  # (cor and cov: the result and both vectors' copies as floats)
+  "cor(x, z)": 64 + 100 * 64,
+  "cov(x, z)": 64 + 100 * 64,
   "dpois(x, y)": (50 + 50 + 50) * 64,
   # (Re and Im: the doubles they return)
   "Im(x)": 50 * 64,
