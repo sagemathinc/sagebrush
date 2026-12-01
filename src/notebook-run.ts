@@ -88,10 +88,11 @@ export interface CellReport {
 export function modeOf(metadata: any): Mode {
   const k = metadata?.kernelspec ?? {};
   const lang = `${k.name ?? ""} ${k.language ?? ""} ${metadata?.language_info?.name ?? ""}`;
-  // (R: by an exact signal only, nbformat.js isRKernel: the language R, or IRkernel's "ir"; a Python language wins;
+  // (R: by an exact signal only, nbformat.js isRKernel: the language R, or the kernel IRkernel's "ir" or Sagebrush's own
+  // "sagebrush-r"; a Python language wins;
   // before Sage, whose test Sagebrush's own sagebrush-r would also pass)
   const langs = [k.language, metadata?.language_info?.name].map((v) => (typeof v === "string" ? v.trim().toLowerCase() : ""));
-  const r = !langs.some((l) => /^python\d*$/.test(l)) && (langs.includes("r") || k.name === "ir");
+  const r = !langs.some((l) => /^python\d*$/.test(l)) && (langs.includes("r") || k.name === "ir" || k.name === "sagebrush-r");
   return /magma/i.test(lang) ? "magma" : /matlab|octave/i.test(lang) ? "matlab" : r ? "r" : /sage/i.test(lang) ? "sage" : "python";
 }
 const joinText = (t: unknown) => (Array.isArray(t) ? t.join("") : typeof t === "string" ? t : "");

@@ -34,12 +34,12 @@ export function withCellIds(ref, cells) {
 }
 
 /** Whether a notebook's metadata says R, by an exact signal only: the kernelspec's language or language_info's name R,
- * or IRkernel's name "ir"; a language that is Python's says Python, whatever the kernel's name (a "python-r" kernel). */
+ * or the name of IRkernel's kernel ("ir") or of Sagebrush's own ("sagebrush-r", src/modes.ts); a language that is Python's says Python, whatever the kernel's name (a "python-r" kernel). */
 export function isRKernel(metadata) {
   const k = metadata?.kernelspec ?? {};
   const langs = [k.language, metadata?.language_info?.name].map((v) => (typeof v === "string" ? v.trim().toLowerCase() : ""));
   if (langs.some((l) => /^python\d*$/.test(l))) return false;
-  return langs.includes("r") || k.name === "ir";
+  return langs.includes("r") || k.name === "ir" || k.name === "sagebrush-r";
 }
 
 /** The mode a notebook's metadata says (its kernel). */

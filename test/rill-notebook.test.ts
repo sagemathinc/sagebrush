@@ -86,6 +86,8 @@ test("notebook run's language: R only by an exact signal, a Python language stay
   const { modeOf } = require("../src/notebook-run");
   assert.equal(modeOf({ kernelspec: { name: "ir", display_name: "R", language: "R" }, language_info: { name: "R" } }), "r");
   assert.equal(modeOf({ kernelspec: { name: "sagebrush-r", display_name: "Sagebrush (R)", language: "R" } }), "r");
+  // (Sagebrush's own kernel by its name alone, no language: R, not Sage, whose test the name would pass)
+  assert.equal(modeOf({ kernelspec: { name: "sagebrush-r" } }), "r");
   assert.equal(modeOf({ kernelspec: { name: "python-r", display_name: "Python (R)", language: "python" }, language_info: { name: "python" } }), "python");
   assert.equal(modeOf({ kernelspec: { name: "ir", language: "python" } }), "python");
   assert.equal(modeOf({ kernelspec: { name: "sagemath", language: "sage" } }), "sage");
@@ -103,6 +105,8 @@ test("the R Jupyter kernel: R's completions, and R's error as Jupyter's error", 
     const t = await k.complete("x <- T");
     assert.ok(t.matches.includes("TRUE") && !t.matches.includes("True"), JSON.stringify(t.matches));
     assert.ok((await k.complete("past")).matches.includes("paste"));
+    // (the datasets Rill has, as R completes them)
+    assert.ok((await k.complete("mtca")).matches.includes("mtcars"));
     assert.deepEqual((await k.complete("print('r_probe_uni")).matches, []);
     const text = 'Error in not_a_function(1) : could not find function "not_a_function"';
     const reply = await k.exec("not_a_function(1)");
@@ -115,6 +119,9 @@ test("the R Jupyter kernel: R's completions, and R's error as Jupyter's error", 
     const errs = out.filter((o) => o.msg_type === "error");
     assert.deepEqual(errs.map((o) => [o.content.ename, o.content.evalue, o.content.traceback]), [["Error", 'could not find function "not_a_function"', ['Error in not_a_function(y) : could not find function "not_a_function"']]]);
     assert.equal(out.filter((o) => o.msg_type === "stream" && /not_a_function/.test(o.content.text)).length, 0);
+    // (what the cell printed before its error comes first, in order, as R shows it)
+    const seq = (await k.outputs('cat("first\\n"); cat("second\\n"); not_a_function(1)')).filter((o) => o.msg_type === "stream" || o.msg_type === "error");
+    assert.deepEqual(seq.map((o) => (o.msg_type === "error" ? "error" : o.content.text)).join(""), "first\nsecond\nerror");
     // (and a cell after it runs, with no error left over)
     assert.equal((await k.exec("y + 1")).status, "ok");
   } finally {

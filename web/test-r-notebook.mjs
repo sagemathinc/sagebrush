@@ -69,6 +69,19 @@ try {
   ok(await until("window.sagebrush && sagebrush.kernel?.ready && document.querySelector('#nbname')?.value === 'Shared notebook'", 90000), "the share link opens");
   ok((await ev("sagebrush.notebook.mode")) === "r" && (await ev("document.querySelector('#mode').value")) === "r", "…as an R notebook");
   ok(J(await ev("sagebrush.notebook.cells().map((c) => c.ta.value)")) === J(cells.map((c) => c.code)), "…with its cells");
+  // (a reactive Python run in flight when the page switches into R: what it ran finishes, but its readers don't rerun,
+  // in R or at all, since R runs only what a person runs: print(x + 1) keeps its 2)
+  await ev(`(sagebrush.notebook.load(${J({ mode: "python", cells: [{ id: "p1", code: "x = 1" }, { id: "p2", code: "print(x + 1)" }] })}), 1)`);
+  await ev("sagebrush.notebook.setBudget(Infinity, { save: false }); sagebrush.notebook.setReactive(true); 1");
+  await ev("sagebrush.notebook.runAll(true).then(() => 1)", 120000);
+  ok(await until(`sagebrush.notebook.cells()[1].out.textContent.trim() === "2"`, 120000), "Python, reactive: print(x + 1) prints 2: " + J(await out(1)));
+  await ev(`(sagebrush.notebook.setInput(sagebrush.notebook.cells()[0], "import time\\ntime.sleep(3)\\nx = 9"), 1)`);
+  void ev("sagebrush.notebook.run(sagebrush.notebook.cells()[0], true).then(() => 1)", 120000).catch(() => {});
+  await sleep(1000);
+  await ev(`(sagebrush.notebook.setMode("r"), 1)`);
+  await sleep(6000);
+  ok((await ev("sagebrush.notebook.mode")) === "r", "the page switched into R during the run");
+  ok((await out(1)).trim() === "2", "…and the reader wasn't rerun in R: " + J(await out(1)));
 } catch (e) {
   ok(false, String(e?.stack ?? e));
 } finally {

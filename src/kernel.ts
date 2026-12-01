@@ -692,6 +692,8 @@ export function kernelWorker(mode: Mode) {
       if (e !== null && e !== undefined && errorReported === null) {
         const [evalue, text] = R.toArray(R.builtins.list(e)).map((x: unknown) => String(x));
         errorReported = { ename: "Error", evalue, traceback: text.split("\n") };
+        // (what the cell printed before its error first, as R shows it and as a Python error is sent)
+        flush();
         port.postMessage({ id: m.id, error: errorReported });
       }
     } else {

@@ -152,13 +152,16 @@ def cell_error():
 
 def completions(prefix):
     """The names an identifier starting with prefix completes to, sorted: the session's variables, R's functions
-    and values Rill implements, and R's reserved words; a name starting with "." only for a prefix that does (ls()
-    hides them)."""
+    and values Rill implements, the datasets it has (mtcars: the ones a name gives a value, Session.lookup), and R's
+    reserved words; a name starting with "." only for a prefix that does (ls() hides them)."""
     import re
+    from .eval import FRAME_DATASETS
     from .lex import KEYWORDS
     sess = session()
     name = re.compile(r"(?:[A-Za-z]|\.(?![0-9]))[A-Za-z0-9._]*\Z")
     names = set(sess.globals) | set(sess.values) | set(sess.builtins) | set(KEYWORDS)
+    if "data.frame" in sess.builtins:
+        names |= FRAME_DATASETS
     return sorted(n for n in names if n.startswith(prefix) and name.match(n) and (prefix.startswith(".") or not n.startswith(".")))
 
 
