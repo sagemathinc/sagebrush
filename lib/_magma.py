@@ -2907,9 +2907,11 @@ def _zq_fraction(a, b, pos, op="/"):
     if not b:
         raise MagmaError("Division by zero", "'%s'" % op, True, pos)
     F = FieldOfFractions(R)
-    if not F._named and R._shown is not None:
-        F._magma_names([R._shown])
-    return _fun_binary("/", a, F._magma_coerce(b), pos)
+    q = _fun_poly_quotient(F, a, b)
+    name = getattr(R, "_shown", None)
+    if not F._named and name is not None:
+        F._magma_names([name])
+    return q
 
 
 def _zq_items(items, where):
@@ -3172,7 +3174,7 @@ def _div(a, b, pos=None, op="/"):
 
 def _div1(a, b, pos, op):
     if isinstance(a, _MFunRatElt) or isinstance(b, _MFunRatElt):
-        return _fun_binary("/", a, b, pos)
+        return _fun_binary(op, a, b, pos)
     _arith(op, (a, b), pos)
     if isinstance(a, _MFFPoly) or isinstance(b, _MFFPoly):
         return _ffpoly_op("/", a, b, pos)
@@ -3570,7 +3572,7 @@ def _struct_eq(a, b, op, pos):
 
 def _eq(a, b, pos=None, op="eq"):
     if isinstance(a, _MFunRatElt) or isinstance(b, _MFunRatElt):
-        return _fun_equal(a, b, pos)
+        return _fun_equal(a, b, pos, op)
     if _cyc_elt(a) or _cyc_elt(b):
         _cyc_check(op, a, b, pos)
     if isinstance(a, _MModSpace) or isinstance(b, _MModSpace):
@@ -6128,14 +6130,10 @@ def _dispatcher(name):
 
 # ------------------------------------------------------------------ one-variable rational function fields
 
-# R0a's public admission limits.  These are deliberately repeated here,
-# beside every allocation site they govern, rather than being implicit in
-# the (larger) limits of the polynomial implementations underneath.
+# R0a's admission limits, independent of the polynomial implementations.
 _FUN_WORK_MAX = 1 << 26
 _FUN_LIVE_MAX = 16 << 20
 _FUN_INPUT_COEFFS_MAX = 32768
-_FUN_Q_INPUT_DEG = 512
-_FUN_Q_RESULT_DEG = 1024
 _FUN_FP_INPUT_DEG = 2048
 _FUN_FP_RESULT_DEG = 4096
 _FUN_EXP_MAX = 4096
@@ -6236,9 +6234,8 @@ def _fun_poly_live(degree, bits):
 def _fun_preflight_result(F, degree, bits, budget, what, work=0, copies=1, extra_live=0):
     """Admit a closed result envelope before arithmetic materializes it."""
     degree, bits = max(0, int(degree)), max(1, int(bits))
-    cap = _FUN_Q_RESULT_DEG if F._char == 0 else _FUN_FP_RESULT_DEG
-    if degree > cap:
-        raise MagmaError("%s x-degree envelope %d exceeds the R0a limit of %d" % (what, degree, cap),
+    if F._char and degree > _FUN_FP_RESULT_DEG:
+        raise MagmaError("%s x-degree envelope %d exceeds the R0a limit of %d" % (what, degree, _FUN_FP_RESULT_DEG),
                          "'FunctionField'", True)
     _fun_check_output_bits(F, degree, bits, what)
     # A normalized fraction has two dense polynomials.  ``copies`` covers
@@ -6249,9 +6246,8 @@ def _fun_preflight_result(F, degree, bits, budget, what, work=0, copies=1, extra
 
 def _fun_admit_poly(F, p, result, budget, what, charge_live=True):
     d, n, b, total = _fun_poly_meta(p)
-    cap = (_FUN_Q_RESULT_DEG if result else _FUN_Q_INPUT_DEG) if F._char == 0 else (
-        _FUN_FP_RESULT_DEG if result else _FUN_FP_INPUT_DEG)
-    if d > cap:
+    cap = _FUN_FP_RESULT_DEG if result else _FUN_FP_INPUT_DEG
+    if F._char and d > cap:
         raise MagmaError("%s of x-degree %d exceeds the rational-function R0a limit of %d" % (what, d, cap),
                          "'FunctionField'", True)
     if n > _FUN_INPUT_COEFFS_MAX:
@@ -6382,6 +6378,24 @@ class _MFunRat:
             return self is o
         raise _bad_types(op, (self, o))
 
+    def _accepts_operand(self, x):
+        if isinstance(x, _MFunRatElt):
+            return x.F is self
+        if isinstance(x, _sp.Polynomial):
+            base = x.parent().base_ring()
+            return (base is _sp.QQ and self._ground is _QQ
+                    or base is _sp.ZZ and self._ground is _ZZ)
+        if isinstance(x, _MFFPoly):
+            return x.R.F is self._ground
+        return _num(x) or (self._char != 0 and _is_ff(x))
+
+    def _magma_contains(self, x):
+        if not self._accepts_operand(x):
+            return False
+        if self._char and (_num(x) or _is_ff(x)):
+            return _ff_into(self._ground, x) is not None
+        return True
+
     def _magma_coerce(self, x):
         budget = _FunBudget()
         try:
@@ -6446,9 +6460,8 @@ class _MFunRat:
                 cb = _fun_coeff_bits(c)
                 B, total = max(B, cb), total + cb
             D = max(0, len(a) - 1)
-            cap = _FUN_Q_INPUT_DEG if self._char == 0 else _FUN_FP_INPUT_DEG
-            if D > cap:
-                raise MagmaError("coercion polynomial of x-degree %d exceeds the rational-function R0a limit of %d" % (D, cap),
+            if self._char and D > _FUN_FP_INPUT_DEG:
+                raise MagmaError("coercion polynomial of x-degree %d exceeds the rational-function R0a limit of %d" % (D, _FUN_FP_INPUT_DEG),
                                  "'FunctionField'", True)
             if self._char == 0 and (B > _FUN_Q_COEFF_BITS or total > _FUN_Q_TOTAL_BITS):
                 raise MagmaError("coercion polynomial has rational coefficients beyond the R0a bit limit",
@@ -6583,10 +6596,51 @@ class _MFunRatElt:
         return _fun_power(self, n)
 
     def __eq__(self, o):
-        try:
-            return _fun_equal(self, o)
-        except MagmaError:
-            return False
+        return isinstance(o, _MFunRatElt) and self.F is o.F and _fun_same_value(self.v, o.v)
+
+    def __hash__(self):
+        # The fractions are normalized over the backing field.  The
+        # coefficient vectors stay the same when the generator is renamed.
+        return hash((self.F, tuple(self.v.numerator()._c), tuple(self.v.denominator()._c)))
+
+
+def _fun_same_value(a, b):
+    return a.numerator()._c == b.numerator()._c and a.denominator()._c == b.denominator()._c
+
+
+def _fun_poly_quotient(F, a, b):
+    """Normalize once, after admitting the work for this pair of polynomials."""
+    budget = _FunBudget()
+    if isinstance(a, _sp.Polynomial):
+        da, na, ba = _fun_admit_poly(F, a, False, budget, "quotient numerator")
+    else:
+        da, na, ba = 0, 1, _fun_coeff_bits(a)
+    db, nb, bb = _fun_admit_poly(F, b, False, budget, "quotient denominator")
+    D, B = max(da, db), max(ba, bb)
+    budget.charge(work=(na + nb) * _fun_scalar_cost(F, B), what="polynomial quotient operands")
+    R = F._backend_ring
+    if not a or (isinstance(a, _sp.Polynomial) and a._c == b._c):
+        _fun_preflight_result(F, 0, 1, budget, "polynomial quotient")
+        v = _sfrac.FractionFieldElement(R(int(bool(a))), R(1), False)
+    elif min(da, db) == 0:
+        # A constant operand makes the gcd a unit.  Only monic scaling,
+        # if needed, can change the coefficients.
+        lc = b.leading_coefficient()
+        Bout = B if lc == 1 else 2 * B
+        work = (na + nb) * _fun_scalar_cost(F, Bout)
+        _fun_preflight_result(F, D, Bout, budget, "polynomial quotient", work=work, copies=2)
+        n = R(a._c) if isinstance(a, _sp.Polynomial) else R(a)
+        d = R(b._c)
+        if lc != 1:
+            inv = 1 / _Fraction(lc)
+            n, d = n * inv, d * inv
+        v = _sfrac.FractionFieldElement(n, d, False)
+    else:
+        Bout = _fun_norm_bits(D, B)
+        work = 8 * (D + 1) ** 3 * _fun_scalar_cost(F, Bout)
+        _fun_preflight_result(F, D, Bout, budget, "polynomial quotient", work=work)
+        v = F._frac(R(a._c), R(b._c))
+    return F._wrap(v, budget, "quotient result", normalize=False, prepaid=True)
 
 
 def _fun_parent_from(a, b=None):
@@ -6602,9 +6656,13 @@ def _fun_binary(op, a, b, pos=None, budget=None):
     F = _fun_parent_from(a, b)
     if F is None:
         return None
+    if not F._accepts_operand(a) or not F._accepts_operand(b):
+        raise _bad_types(op, (a, b), pos)
     budget = budget or _FunBudget()
     try:
         av, bv = F._coerce_value(a, budget), F._coerce_value(b, budget)
+        if op in ("/", "/:=") and not bv:
+            raise ZeroDivisionError("division by zero")
         Da = _fun_admit_fraction(F, av, False, budget, "left operand", normalize=False)
         Db = _fun_admit_fraction(F, bv, False, budget, "right operand", normalize=False)
         Ba = max(_fun_poly_meta(av.numerator())[2], _fun_poly_meta(av.denominator())[2])
@@ -6623,12 +6681,11 @@ def _fun_binary(op, a, b, pos=None, budget=None):
         elif op == "*":
             v = av * bv
         else:
-            if not bv:
-                raise MagmaError("Division by zero", "'/'", True, pos)
             v = av / bv
         return F._wrap(v, budget, "result", normalize=False, prepaid=True)
     except ZeroDivisionError:
-        raise MagmaError("Division by zero", "'%s'" % op, True, pos)
+        msg = "Argument 1 is not invertible" if op == "/:=" else "Division by zero"
+        raise MagmaError(msg, "'%s'" % op, True, pos)
     except MagmaError:
         raise
     except (TypeError, ValueError, ArithmeticError):
@@ -6641,7 +6698,7 @@ def _fun_no_euclid(op, a, b, pos=None):
     (Magma's: 2 div (t/(t + 1)) gives FldFunRatUElt[FldRat] twice)."""
     F = _fun_parent_from(a, b)
     def shown(x):
-        if isinstance(x, _MFunRatElt):
+        if isinstance(x, _MFunRatElt) or not F._accepts_operand(x):
             return x
         try:
             return F._magma_coerce(x)
@@ -6677,19 +6734,21 @@ def _fun_power(a, n, pos=None):
         raise MagmaError("Division by zero", "'^'", True, pos)
 
 
-def _fun_equal(a, b, pos=None):
+def _fun_equal(a, b, pos=None, op="eq"):
     F = _fun_parent_from(a, b)
     if F is None:
         return False
+    if not F._accepts_operand(a) or not F._accepts_operand(b):
+        raise _bad_types(op, (a, b), pos)
     budget = _FunBudget()
     try:
         av, bv = F._coerce_value(a, budget), F._coerce_value(b, budget)
     except (TypeError, ValueError, ArithmeticError):
-        raise _bad_types("eq", (a, b), pos)
+        raise _bad_types(op, (a, b), pos)
     Da = _fun_admit_fraction(F, av, False, budget, "left operand", normalize=False)
     Db = _fun_admit_fraction(F, bv, False, budget, "right operand", normalize=False)
-    budget.charge(work=2 * (Da + 1) * (Db + 1), what="rational-function comparison")
-    return av == bv
+    budget.charge(work=2 * (Da + Db + 2), what="rational-function comparison")
+    return _fun_same_value(av, bv)
 
 
 def _fun_field(ground, source=None, name="FunctionField"):
