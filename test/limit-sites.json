@@ -14763,6 +14763,11 @@
   "owner": "sagebrush-python",
   "reason": "engine/nd's thread pool: min(cores - 1, 8) helpers per product, and the module's bound of 16 participants; they share the machine's cores and change a product's time, never its bits"
  },
+ "src/runtime/numpy.ts :: DM :: if (!(d instanceof StrDType)) return raise(T.NotImplementedError, \"dtype.newbyteorder: non-native byte order is supported only for string dtypes ('>U') yet\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "an unsupported feature, not a cap: a numeric dtype's newbyteorder() would make a non-native byte order, which Sagebrush's numeric arrays can't represent (#2635); string dtypes have it"
+ },
  "src/runtime/numpy.ts :: admitArray :: if (n > BigInt(ARRAY_LIMITS.elements) || bytes + BigInt(scratch) > BigInt(ARRAY_LIMITS.bytes)) { #0": {
   "class": "2",
   "owner": "NumPy shim/runtime memory",
@@ -15197,6 +15202,11 @@
   "class": "coverage",
   "owner": "NumPy shim",
   "reason": "string arrays: an operation v1 doesn't have, refused in words (NotImplementedError); not a cap"
+ },
+ "src/runtime/numpy.ts :: strSetitem :: if (\"view\" in r && isSeq(value) && src.ndim > shape.length) raise(T.ValueError, `setting an array element with a sequence. The requested array would exceed the maximum number of dimension of ${shape.length}.`); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "NumPy's own error for a Python sequence nested deeper than the string array view it is set into (the view's ndim in the message), reproduced: NumPy semantics, not a Sagebrush cap"
  },
  "src/runtime/numpy.ts :: stringDTypeRefuse :: return raise(T.NotImplementedError, \"StringDType (dtype 'T', NumPy's variable-length strings) is not supported by sagebrush's numpy yet: fixed-width string arrays (dtype 'U') are\"); #0": {
   "class": "coverage",
