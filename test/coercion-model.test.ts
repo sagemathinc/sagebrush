@@ -190,6 +190,92 @@ print(N.has_coerce_map_from(S))
   assert.equal(out, "refused: coercion search too deep: X, Y\nTrue\n");
 });
 
+test("action and compatibility lookups guard both construction and depth", () => {
+  const out = py(String.raw`
+B = Toy("B")
+A = Toy("A", actions={("B", op.mul, True): lambda x, y: "action"}, freeze=False)
+def show(f):
+    try:
+        print(f())
+    except CoercionException as e:
+        print("CoercionException:", e)
+
+show(lambda: cm.get_action(A, B, op.mul))
+show(lambda: cm.get_action(B, A, op.mul))
+A._freeze_coercion_()
+print(cm.get_action(A, B, op.mul).act(A(1), B(1)))
+
+class Recursive(Toy):
+    def _get_action_(self, S, operation, left):
+        return cm.get_action(self, S, operation)
+R = Recursive("R")
+cm.max_depth = 4
+show(lambda: cm.get_action(R, B, op.mul))
+print(cm._depth)
+
+class Legacy:
+    def parent(self): return "LegacyRing"
+    def __radd__(self, other): return "legacy reflected"
+    def __eq__(self, other): return "legacy comparison"
+
+x = Legacy()
+cm.max_depth = 0
+show(lambda: A(1) + x)
+show(lambda: A(1) == x)
+cm.max_depth = 4
+show(lambda: Toy("Early", freeze=False)(1) + x)
+print(A(1) + x, A(1) == x, cm._depth)
+`);
+  assert.equal(out, [
+    "CoercionException: A is still being constructed",
+    "CoercionException: A is still being constructed",
+    "action",
+    "CoercionException: coercion search too deep: R, B",
+    "0",
+    "CoercionException: coercion search too deep: A, 'LegacyRing'",
+    "CoercionException: coercion search too deep: A, 'LegacyRing'",
+    "CoercionException: Early is still being constructed",
+    "legacy reflected legacy comparison 0",
+  ].join("\n") + "\n");
+});
+
+test("evicted maps release temporary Python type domains", () => {
+  // Run the shared model under CPython so collection runs before the count.
+  const src = join(__dirname, "..", "..", "lib");
+  const r = spawnSync("python3", ["-B", "-c", String.raw`
+import gc, operator, sys, weakref
+sys.path.insert(0, sys.argv[1])
+import _parents as P
+
+class Owner(P.Parent):
+    def _coerce_map_from_(self, source): return True
+    def __call__(self, x): return x
+
+owner = Owner()
+owner._freeze_coercion_()
+P._MAPS.per_owner = 2
+types = []
+for i in range(20):
+    T = type("Temporary%d" % i, (), {})
+    m = owner.coerce_map_from(T)
+    if i == 0:
+        held = m
+    types.append(weakref.ref(T))
+del T, m
+def live():
+    gc.collect()
+    return [i for i, ref in enumerate(types) if ref() is not None]
+print(live(), P._MAPS.owner_count(owner))
+P.clear_caches()
+T = types[0]()
+print(live(), held.domain() is P.SetPythonType(T), type(held(T())) is T)
+del T, held
+print(live())
+`, src], { encoding: "utf8", timeout: WALL(120000) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "[0, 18, 19] 2\n[0] True True\n[]\n");
+});
+
 test("the memo is bounded per parent and in all, and an evicted answer comes back the same", () => {
   const out = py(String.raw`
 Z = Toy("Z")

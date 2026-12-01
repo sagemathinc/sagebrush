@@ -44,6 +44,7 @@ EXAMPLES::
 """
 
 import operator as _op
+from weakref import ref as _ref
 
 __all__ = ["CoercionException", "Parent", "Element", "Map", "IdentityMorphism", "CompositeMap",
            "Action", "ConstructionFunctor", "FractionField", "SetPythonType", "parent_of",
@@ -201,11 +202,20 @@ class SetPythonType:
     _ALL = {}
 
     def __new__(cls, T):
-        s = cls._ALL.get(T)
+        key = id(T)
+        r = cls._ALL.get(key)
+        s = None if r is None else r()
         if s is None:
             s = object.__new__(cls)
             s._type = T
-            cls._ALL[T] = s
+
+            # A map keeps its domain alive. Interning must not keep that domain
+            # or its Python type alive after the last map lets go of it.
+            def forget(dead):
+                if cls._ALL.get(key) is dead:
+                    del cls._ALL[key]
+
+            cls._ALL[key] = _ref(s, forget)
         return s
 
     def __repr__(self):
@@ -807,12 +817,17 @@ class CoercionModel:
     def get_action(self, R, S, op):
         """The action for x op y with x in R and y in S, or None: R's, then
         S's (as an action on the right of op)."""
-        if not (_is_model_parent(R) and _is_model_parent(S)):
-            return None
-        a = R._get_action_(S, op, True) if isinstance(R, Parent) else None
-        if a is None and isinstance(S, Parent):
-            a = S._get_action_(R, op, False)
-        return a
+        self._check_frozen(R, S)
+        self._enter(R, S)
+        try:
+            if not (_is_model_parent(R) and _is_model_parent(S)):
+                return None
+            a = R._get_action_(S, op, True) if isinstance(R, Parent) else None
+            if a is None and isinstance(S, Parent):
+                a = S._get_action_(R, op, False)
+            return a
+        finally:
+            self._leave()
 
     # ---- pushout
     def pushout(self, R, S):
@@ -923,28 +938,29 @@ class CoercionModel:
         # (two parents of the model: its answer is final; otherwise the
         # other operand's own code may still answer)
         if not (isinstance(P, Parent) and isinstance(Q, Parent)):
-            r = self._hook(x, y, op, reflected)
+            r = self._hook(x, y, P, Q, op, reflected)
             if r is not NotImplemented:
                 return r
         raise TypeError("unsupported operand parent(s) for %s: '%s' and '%s'" % (_OP_SYMBOLS[op], _name(P), _name(Q)))
 
-    def _hook(self, x, y, op, reflected):
+    def _hook(self, x, y, P, Q, op, reflected):
         """The compatibility hook: the other operand's own method, for an
         operand the model can't decide (a family not on Parent yet, NumPy's
         arrays, a user's class); NotImplemented if it gives up.  A re-entry
         for the same types and operator gives up at once, never recursing."""
-        key = (type(x), type(y), op)
-        if key in self._active:
-            return NotImplemented
         # (reflected: x's own method already gave up, Python said so)
-        f = None if reflected else getattr(y, _REFLECTED[op], None)
-        if f is None:
+        key = (type(x), type(y), op)
+        if reflected or key in self._active:
             return NotImplemented
+        self._check_frozen(P, Q)
+        self._enter(P, Q)
         self._active.add(key)
         try:
-            return f(x)
+            f = getattr(y, _REFLECTED[op], None)
+            return NotImplemented if f is None else f(x)
         finally:
             self._active.discard(key)
+            self._leave()
 
     def richcmp(self, x, y, op):
         """x op y for a comparison: in a parent both coerce into; with none,
@@ -957,7 +973,7 @@ class CoercionModel:
                 _, mx, my, C = plan
                 return op(x if mx is None else mx(x), y if my is None else my(y))
         if not (isinstance(P, Parent) and isinstance(Q, Parent)):
-            r = self._hook(x, y, op, False)
+            r = self._hook(x, y, P, Q, op, False)
             if r is not NotImplemented:
                 return r
         if op is _op.eq:
@@ -974,8 +990,10 @@ class CoercionModel:
         """Sage's action of an integral element on a Python sequence (on its
         left, for `*`): n * [1] is [1]*n; a non-integral one is the
         element's TypeError (its __index__)."""
-        if op is _op.mul and self_on_left and isinstance(S, type) and issubclass(S, _SEQUENCES):
-            return Action(R, S, op, lambda x, y: _op.index(x) * y)
+        if op is _op.mul and self_on_left and isinstance(S, type):
+            for base in _SEQUENCES:
+                if issubclass(S, base) and S.__rmul__ is base.__rmul__:
+                    return Action(R, S, op, lambda x, y: _op.index(x) * y)
         return None
 
 

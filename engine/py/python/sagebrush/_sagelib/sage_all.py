@@ -588,19 +588,23 @@ def _rational_cmp(name):
     # True, as in Sage), with a complex in CDF; a Python object that isn't a
     # number through the coercion model (None is below everything; any other
     # order is Sage's TypeError)
-    fop = getattr(_Fraction, name, None)
     cmp = getattr(_operator, name.strip("_"))
+    negate = cmp is _operator.ne
+    fop = getattr(_Fraction, "__eq__" if negate else name)
 
     def f(a, b):
         t = type(b)
         if t is Rational or t is int or t is bool:
-            return fop(a, b) if fop is not None else cmp(_Fraction._from_coprime_ints(a._numerator, a._denominator), b)
+            r = fop(a, b)
+            return not r if negate else r
         if isinstance(b, float) and _real_kind(b) == "float":
             return cmp(_q_double(a), b)
         if isinstance(b, complex):
             return cmp(complex(_q_double(a)), b)
-        r = fop(a, b) if fop is not None else NotImplemented
-        if r is NotImplemented and _plain(b):
+        r = fop(a, b)
+        if r is not NotImplemented:
+            return not r if negate else r
+        if _plain(b):
             return _parents.coercion_model.richcmp(a, b, cmp)
         return r
     f.__name__ = name
@@ -836,15 +840,12 @@ class Rational(_Fraction):
     __truediv__ = _lift("__truediv__")
     __rtruediv__ = _lift("__rtruediv__")
     __eq__ = _rational_cmp("__eq__")
+    __ne__ = _rational_cmp("__ne__")
     __lt__ = _rational_cmp("__lt__")
     __le__ = _rational_cmp("__le__")
     __gt__ = _rational_cmp("__gt__")
     __ge__ = _rational_cmp("__ge__")
     __hash__ = _Fraction.__hash__
-
-    def __ne__(self, other):
-        r = self.__eq__(other)
-        return r if r is NotImplemented else not r
 
     _pow = _lift("__pow__")
     _rpow = _lift("__rpow__")
