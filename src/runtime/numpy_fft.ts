@@ -7,6 +7,7 @@ import * as Obj from "./object";
 import { newBuiltinModule } from "./modules";
 import { wasmFFT, wasmRfftRows } from "./kernels";
 import { admitWork, ARRAY_LIMITS } from "./numpy";
+import { NDArray } from "./numpy";
 import * as FD from "./fdlibm";
 
 // cos/sin of 2 pi/3, 4 pi/3, 2 pi/5, 4 pi/5, for the WebAssembly kernels
@@ -173,8 +174,8 @@ function twiddle(n: number) {
   });
 }
 // x: interleaved complex (re, im, re, im ...) of length 2N; result back in x.
-function stockhamI(x: Float64Array, N: number, factors: number[], inverse: boolean) {
-  if (wasmFFT(x, N, factors, inverse, twiddle(N), RADIX_CONSTS)) return;
+function stockhamI(x: Float64Array, N: number, factors: number[], inverse: boolean, exactUnit = false) {
+  if (!exactUnit && wasmFFT(x, N, factors, inverse, twiddle(N), RADIX_CONSTS)) return;
   const { c: TC, s: TS } = twiddle(N);
   const sg = inverse ? 1 : -1;
   let X: Float64Array<ArrayBufferLike> = x, Y: Float64Array<ArrayBufferLike> = new Float64Array(2 * N);
@@ -185,18 +186,19 @@ function stockhamI(x: Float64Array, N: number, factors: number[], inverse: boole
     const S2 = 2 * stride, N2 = 2 * Ns;
     if (R === 4) {
       for (let jm = 0; jm < Ns; jm++) {
+        const unit = exactUnit && jm === 0;
         const t1 = jm * step, t2 = 2 * t1, t3 = 3 * t1;
         const w1r = TC[t1], w1i = sg * TS[t1], w2r = TC[t2], w2i = sg * TS[t2], w3r = TC[t3], w3i = sg * TS[t3];
         for (let blk = 0, src = 2 * jm, dst = 2 * jm; blk < blocks; blk++, src += N2, dst += 4 * N2) {
           const x0r = X[src], x0i = X[src + 1];
           let ar = X[src + S2], ai = X[src + S2 + 1];
-          const x1r = ar * w1r - ai * w1i, x1i = ar * w1i + ai * w1r;
+          const x1r = unit ? ar : ar * w1r - ai * w1i, x1i = unit ? ai : ar * w1i + ai * w1r;
           ar = X[src + 2 * S2];
           ai = X[src + 2 * S2 + 1];
-          const x2r = ar * w2r - ai * w2i, x2i = ar * w2i + ai * w2r;
+          const x2r = unit ? ar : ar * w2r - ai * w2i, x2i = unit ? ai : ar * w2i + ai * w2r;
           ar = X[src + 3 * S2];
           ai = X[src + 3 * S2 + 1];
-          const x3r = ar * w3r - ai * w3i, x3i = ar * w3i + ai * w3r;
+          const x3r = unit ? ar : ar * w3r - ai * w3i, x3i = unit ? ai : ar * w3i + ai * w3r;
           const s0r = x0r + x2r, s0i = x0i + x2i, d0r = x0r - x2r, d0i = x0i - x2i;
           const s1r = x1r + x3r, s1i = x1i + x3i, d1r = x1r - x3r, d1i = x1i - x3i;
           Y[dst] = s0r + s1r;
@@ -211,10 +213,11 @@ function stockhamI(x: Float64Array, N: number, factors: number[], inverse: boole
       }
     } else if (R === 2) {
       for (let jm = 0; jm < Ns; jm++) {
+        const unit = exactUnit && jm === 0;
         const t1 = jm * step, w1r = TC[t1], w1i = sg * TS[t1];
         for (let blk = 0, src = 2 * jm, dst = 2 * jm; blk < blocks; blk++, src += N2, dst += 2 * N2) {
           const ar = X[src + S2], ai = X[src + S2 + 1];
-          const x1r = ar * w1r - ai * w1i, x1i = ar * w1i + ai * w1r;
+          const x1r = unit ? ar : ar * w1r - ai * w1i, x1i = unit ? ai : ar * w1i + ai * w1r;
           const x0r = X[src], x0i = X[src + 1];
           Y[dst] = x0r + x1r;
           Y[dst + 1] = x0i + x1i;
@@ -235,8 +238,9 @@ function stockhamI(x: Float64Array, N: number, factors: number[], inverse: boole
           const x0r = X[src], x0i = X[src + 1];
           for (let r = 1; r < R; r++) {
             const ar = X[src + r * S2], ai = X[src + r * S2 + 1];
-            vr[r] = ar * wr[r] - ai * wi[r];
-            vi[r] = ar * wi[r] + ai * wr[r];
+            const unit = exactUnit && jm === 0;
+            vr[r] = unit ? ar : ar * wr[r] - ai * wi[r];
+            vi[r] = unit ? ai : ar * wi[r] + ai * wr[r];
           }
           if (R === 3) {
             const t1r = vr[1] + vr[2], t1i = vi[1] + vi[2], t2r = vr[1] - vr[2], t2i = vi[1] - vi[2];
@@ -280,16 +284,18 @@ function stockhamI(x: Float64Array, N: number, factors: number[], inverse: boole
           vi[0] = X[src + 1];
           for (let r = 1; r < R; r++) {
             const ar = X[src + r * S2], ai = X[src + r * S2 + 1];
-            vr[r] = ar * wr[r] - ai * wi[r];
-            vi[r] = ar * wi[r] + ai * wr[r];
+            const unit = exactUnit && jm === 0;
+            vr[r] = unit ? ar : ar * wr[r] - ai * wi[r];
+            vi[r] = unit ? ai : ar * wi[r] + ai * wr[r];
           }
           for (let k = 0; k < R; k++) {
             let sr = vr[0], si = vi[0];
             for (let r = 1; r < R; r++) {
               const t = ((r * k) % R) * st;
               const cr = TC[t], ci = sg * TS[t];
-              sr += vr[r] * cr - vi[r] * ci;
-              si += vr[r] * ci + vi[r] * cr;
+              const unit = exactUnit && t === 0;
+              sr += unit ? vr[r] : vr[r] * cr - vi[r] * ci;
+              si += unit ? vi[r] : vr[r] * ci + vi[r] * cr;
             }
             Y[dst + k * N2] = sr;
             Y[dst + k * N2 + 1] = si;
@@ -323,9 +329,21 @@ function dft(re: Float64Array, im: Float64Array, inverse: boolean) {
   if (f) return stockham(re, im, f, inverse);
   const { m, cr, ci, br, bi } = chirp(n, inverse);
   const ar = new Float64Array(m), ai = new Float64Array(m);
+  // Bound the growth of both FFTs and the pointwise product. Only reduce
+  // inputs near overflow, and use a power of two to preserve significands.
+  const growth = 8 * m ** 3;
+  let scale = 1;
   for (let k = 0; k < n; k++) {
-    ar[k] = re[k] * cr[k] - im[k] * ci[k];
-    ai[k] = re[k] * ci[k] + im[k] * cr[k];
+    const v = Math.max(Math.abs(re[k]), Math.abs(im[k]));
+    if (Number.isFinite(v) && v > Number.MAX_VALUE / growth) {
+      scale = 1 / growth;
+      break;
+    }
+  }
+  for (let k = 0; k < n; k++) {
+    const r = re[k] * scale, i = im[k] * scale;
+    ar[k] = r * cr[k] - i * ci[k];
+    ai[k] = r * ci[k] + i * cr[k];
   }
   dft(ar, ai, false);
   for (let k = 0; k < m; k++) {
@@ -336,20 +354,31 @@ function dft(re: Float64Array, im: Float64Array, inverse: boolean) {
   dft(ar, ai, true);
   for (let k = 0; k < n; k++) {
     const r = ar[k] / m, i = ai[k] / m;
-    re[k] = r * cr[k] - i * ci[k];
-    im[k] = r * ci[k] + i * cr[k];
+    re[k] = (r * cr[k] - i * ci[k]) / scale;
+    im[k] = (r * ci[k] + i * cr[k]) / scale;
   }
+}
+
+function halfSum(a: number, b: number): number {
+  const sum = a + b;
+  return !Number.isFinite(sum) && Number.isFinite(a) && Number.isFinite(b) ? a / 2 + b / 2 : sum / 2;
 }
 
 // The FFT of a real sequence of even length n through one complex FFT of
 // length n/2 (even samples real, odd samples imaginary) and a split step.
-function rfftEven(x: Float64Array, xo: number, n: number, outRe: Float64Array, outIm: Float64Array) {
+function rfftEven(x: Float64Array, xo: number, n: number, outRe: Float64Array, outIm: Float64Array, finite: boolean) {
   const h = n >> 1;
+  if (!finite && allZero(x, xo + 1, xo + n)) {
+    outRe.fill(x[xo]);
+    outIm.fill(0);
+    return;
+  }
   // the real samples, read as h interleaved complex numbers, are z
   const z = x.slice(xo, xo + n);
   const f = factorize(h);
-  if (f && h > 1) stockhamI(z, h, f, false);
+  if (f && h > 1) stockhamI(z, h, f, false, !finite);
   else if (h > 1) {
+    if (!finite) refuseNonfiniteReal();
     const zr = new Float64Array(h), zi = new Float64Array(h);
     for (let k = 0; k < h; k++) {
       zr[k] = z[2 * k];
@@ -362,12 +391,23 @@ function rfftEven(x: Float64Array, xo: number, n: number, outRe: Float64Array, o
     }
   }
   const { c: TC, s: TS } = twiddle(n);
-  for (let k = 0; k <= h; k++) {
-    const a = k % h, b = (h - k) % h;
+  outRe[0] = z[0] + z[1];
+  outRe[h] = z[0] - z[1];
+  outIm[0] = outIm[h] = 0;
+  for (let k = 1; k < h; k++) {
+    const a = k, b = h - k;
     const zar = z[2 * a], zai = z[2 * a + 1], zbr = z[2 * b], zbi = z[2 * b + 1];
-    const er = (zar + zbr) / 2, ei = (zai - zbi) / 2; // (Z[k] + conj Z[h-k]) / 2
-    const or = (zai + zbi) / 2, oi = -(zar - zbr) / 2; // (Z[k] - conj Z[h-k]) / 2i
-    const c = k < n ? TC[k] : 1, sn = k < n ? -TS[k] : 0;
+    // At the quarter turn the two packed bins coincide, so the split
+    // reduces to conjugation.
+    if (a === b) {
+      outRe[k] = zar;
+      outIm[k] = -zai;
+      continue;
+    }
+    if (!finite && ![zar, zai, zbr, zbi].every(Number.isFinite)) refuseNonfiniteReal();
+    const er = halfSum(zar, zbr), ei = halfSum(zai, -zbi); // (Z[k] + conj Z[h-k]) / 2
+    const or = halfSum(zai, zbi), oi = halfSum(zbr, -zar); // (Z[k] - conj Z[h-k]) / 2i
+    const c = TC[k], sn = -TS[k];
     outRe[k] = er + (or * c - oi * sn);
     outIm[k] = ei + (or * sn + oi * c);
   }
@@ -386,50 +426,153 @@ function admitFFT(rows: number, n: number, real: boolean): void {
   admitWork(cacheBytes + need, "the FFT");
 }
 
+// The packed real kernel can overflow while doubling a term before halving
+// it. Keep its fast path for rows whose input bound makes that safe.
+function safePacked(d: Float64Array, base: number, count: number, n: number): boolean {
+  const bound = Number.MAX_VALUE / (2 * n);
+  for (let i = base; i < base + count; i++) if (!(Math.abs(d[i]) <= bound)) return false;
+  return true;
+}
+
+function finishRow(d: Float64Array, base: number, count: number, scale: number, single: boolean, finite: boolean,
+                   realForward: boolean, step = 1): boolean {
+  let overflow = false;
+  for (let k = base; k < base + count; k += step) {
+    // The real forward transform stores its packed spectrum in the result
+    // precision before scaling. The other transforms scale before casting.
+    const x = single && realForward ? Math.fround(d[k]) : d[k];
+    const y = single ? Math.fround(x * scale) : x * scale;
+    if (finite && (!Number.isFinite(x) || !Number.isFinite(y))) overflow = true;
+    d[k] = y;
+  }
+  return overflow;
+}
+
+function finiteRow(d: Float64Array, base: number, count: number): boolean {
+  for (let k = base; k < base + count; k++) if (!Number.isFinite(d[k])) return false;
+  return true;
+}
+
+function allZero(d: Float64Array, start: number, end: number): boolean {
+  for (let k = start; k < end; k++) if (d[k] !== 0) return false;
+  return true;
+}
+
+function refuseNonfiniteReal(): never {
+  return Obj.raise(Obj.T.NotImplementedError, "this real FFT cannot transform non-finite data with its current kernel");
+}
+
+// Retain the original positional and keyword arguments for __array_function__,
+// while exposing the Python entry point's signature and defaults.
+function dispatchFFT(fn: any): any {
+  const outIndex = fn.$sig.args.indexOf("out");
+  const invoke = (pos: any[], names: string[], values: any[]) => {
+    const bound = Obj.bindArgs(fn.__name__, fn.$sig, pos, names, values, wrapped);
+    const candidates: { operand: any; type: Obj.PyType; method: any }[] = [];
+    for (const operand of [bound[0], bound[outIndex]]) {
+      if (operand == null) continue;
+      const type = Obj.typeOf(operand), method = Obj.hooks.special(operand, "__array_function__");
+      if (method === undefined && !(operand instanceof NDArray)) continue;
+      if (candidates.some((e) => e.type === type)) continue;
+      const before = candidates.findIndex((e) => type.$mro.includes(e.type));
+      candidates.splice(before < 0 ? candidates.length : before, 0, { operand, type, method });
+    }
+    if (!candidates.some((e) => e.method !== undefined)) return fn(...bound);
+    const types = Obj.tuple(candidates.map((e) => e.type));
+    const args = Obj.tuple(pos.slice());
+    const kwargs = new Obj.PyDict();
+    names.forEach((name, i) => Obj.dictSet(kwargs, name, values[i]));
+    for (const { operand, method } of candidates) {
+      if (method === undefined) continue;
+      const result = method(operand, wrapped, types, args, kwargs);
+      if (result !== Obj.NotImplemented) return result;
+    }
+    const namesText = candidates.map((e) => Obj.hooks.repr(e.type)).join(", ");
+    return Obj.raise(Obj.T.TypeError, `no implementation found for 'numpy.fft.${fn.__name__}' on types that implement __array_function__: [${namesText}]`);
+  };
+  const wrapped: any = (...pos: any[]) => invoke(pos, [], []);
+  Object.assign(wrapped, fn);
+  wrapped.$kw = invoke;
+  wrapped.$kwPos = true;
+  return wrapped;
+}
+
 newBuiltinModule("_npfft", (m) => {
+  m.dispatch = Obj.builtin(dispatchFFT, "dispatch");
   // rows of a contiguous real float64 buffer (rows x n, n even) -> rows x (n/2+1) complex (out buffer)
-  m.rfft_rows = Obj.builtin((data: any, rows: any, n: any, out: any) => {
+  m.rfft_rows = Obj.builtin((data: any, rows: any, n: any, out: any, scale: any = 1, single: any = false) => {
     const R = Number(rows), N = Number(n), H = N / 2 + 1;
+    const s = scale instanceof Obj.FloatBox ? scale.v : Number(scale);
     admitFFT(R, N, true);
     const d = data.data as Float64Array, od = out.data as Float64Array;
     const f = factorize(N / 2);
-    if (f && wasmRfftRows(d, data.offset, R, N, od, 2 * out.offset, f, twiddle(N / 2), twiddle(N), RADIX_CONSTS)) return null;
-    const re = new Float64Array(H), im = new Float64Array(H);
-    for (let r = 0; r < R; r++) {
-      rfftEven(d, data.offset + r * N, N, re, im);
-      for (let k = 0; k < H; k++) {
-        od[2 * (r * H + k)] = re[k];
-        od[2 * (r * H + k) + 1] = im[k];
-      }
+    const offset = 2 * out.offset;
+    if (f && safePacked(d, data.offset, R * N, N) &&
+        wasmRfftRows(d, data.offset, R, N, od, offset, f, twiddle(N / 2), twiddle(N), RADIX_CONSTS)) {
+      return finishRow(od, offset, 2 * R * H, s, !!single, true, true);
     }
-    return null;
+    const re = new Float64Array(H), im = new Float64Array(H);
+    let overflow = false;
+    for (let r = 0; r < R; r++) {
+      const base = data.offset + r * N;
+      const finite = finiteRow(d, base, N);
+      rfftEven(d, base, N, re, im, finite);
+      const dst = offset + 2 * r * H;
+      for (let k = 0; k < H; k++) {
+        od[dst + 2 * k] = re[k];
+        od[dst + 2 * k + 1] = im[k];
+      }
+      overflow = finishRow(od, dst, 2 * H, s, !!single, finite, true) || overflow;
+    }
+    return overflow;
   }, "rfft_rows");
   // transform the rows of an interleaved complex buffer (rows x n), in place
-  m.rows = Obj.builtin((data: any, rows: any, n: any, inverse: any) => {
+  m.rows = Obj.builtin((data: any, rows: any, n: any, inverse: any, scale: any = 1, single: any = false, real: any = false) => {
     const R = Number(rows), N = Number(n);
+    const s = scale instanceof Obj.FloatBox ? scale.v : Number(scale);
     admitFFT(1, N, false);
     const d = data.data as Float64Array; // an ndarray's buffer (contiguous complex128)
     const f = factorize(N);
-    if (f && N > 1) {
-      for (let r = 0; r < R; r++) {
-        const base = 2 * (data.offset + r * N);
-        stockhamI(d.subarray(base, base + 2 * N), N, f, !!inverse);
-      }
-      return null;
-    }
-    const re = new Float64Array(N), im = new Float64Array(N);
+    let overflow = false;
+    let re: Float64Array | undefined, im: Float64Array | undefined;
     for (let r = 0; r < R; r++) {
       const base = 2 * (data.offset + r * N);
-      for (let k = 0; k < N; k++) {
-        re[k] = d[base + 2 * k];
-        im[k] = d[base + 2 * k + 1];
+      const finite = finiteRow(d, base, 2 * N);
+      if (N === 2) {
+        // The radix-2 butterfly's unit twiddle leaves both components alone,
+        // including when one is infinite.
+        const ar = d[base], ai = d[base + 1], br = d[base + 2], bi = d[base + 3];
+        d[base] = ar + br;
+        d[base + 1] = ai + bi;
+        d[base + 2] = ar - br;
+        d[base + 3] = ai - bi;
+      } else if (N > 1) {
+        if ((!f || !finite) && allZero(d, base + 2, base + 2 * N)) {
+          for (let k = base + 2; k < base + 2 * N; k += 2) {
+            d[k] = d[base];
+            d[k + 1] = d[base + 1];
+          }
+        } else if (f) {
+          if (real && !finite && f.length > 1) refuseNonfiniteReal();
+          stockhamI(d.subarray(base, base + 2 * N), N, f, !!inverse, !!real && !finite);
+        } else {
+          if (real && !finite) refuseNonfiniteReal();
+          re ??= new Float64Array(N);
+          im ??= new Float64Array(N);
+          for (let k = 0; k < N; k++) {
+            re[k] = d[base + 2 * k];
+            im[k] = d[base + 2 * k + 1];
+          }
+          dft(re, im, !!inverse);
+          for (let k = 0; k < N; k++) {
+            d[base + 2 * k] = re[k];
+            d[base + 2 * k + 1] = im[k];
+          }
+        }
       }
-      dft(re, im, !!inverse);
-      for (let k = 0; k < N; k++) {
-        d[base + 2 * k] = re[k];
-        d[base + 2 * k + 1] = im[k];
-      }
+      if (real && !inverse) d[base + 1] = 0; // real DC bin
+      overflow = finishRow(d, base, 2 * N, s, !!single, finite, !!real && !inverse, real && inverse ? 2 : 1) || overflow;
     }
-    return null;
+    return overflow;
   }, "rows");
 });
