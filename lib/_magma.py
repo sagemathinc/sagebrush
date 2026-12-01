@@ -6609,7 +6609,18 @@ def _fun_same_value(a, b):
 
 
 def _fun_poly_quotient(F, a, b):
-    """Normalize once, after admitting the work for this pair of polynomials."""
+    """Normalize once, after admitting the work for this pair of polynomials.
+    Over Q or Z (a session polynomial's own ring) the quotient is computed as
+    before this field existed, by the fraction field's arithmetic, with no
+    fixed work or size caps: x^40/(x^20 + 1) and (x + 1)^50/(x - 1)^50 are
+    immediate, and a refusal there would block feasible work (ENGINE on
+    #1846); only characteristic p goes through R0a's admission."""
+    if F._char == 0:
+        R = F._backend_ring
+        if not a:
+            return _MFunRatElt(F, _sfrac.FractionFieldElement(R(0), R(1), False))
+        n = R(a._c) if isinstance(a, _sp.Polynomial) else R(a)
+        return _MFunRatElt(F, F._frac(n, R(b._c)))
     budget = _FunBudget()
     if isinstance(a, _sp.Polynomial):
         da, na, ba = _fun_admit_poly(F, a, False, budget, "quotient numerator")
