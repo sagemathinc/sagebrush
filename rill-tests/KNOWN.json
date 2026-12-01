@@ -681,25 +681,10 @@
    "reason": "outer() of a matrix, whose result is an array of three or more dimensions, which Rill doesn't hold or print yet (A3)",
    "sha256": "43ce9c9339278a673052c72ea808a0afc094dd0ea4e8eeb807c9c3d89104fe90"
   },
-  "rill-tests/arith/test_5.R#mat-one-recycle-overflow": {
-   "class": "not-implemented",
-   "reason": "two warnings in one statement (the recycling deprecation and integer overflow), refused until the several-warnings PR #2686 (A1.6)",
-   "sha256": "532e3cb719cb47db1523f3ae16e5df23534db38dd06d8feff427d3c0a8c33514"
-  },
   "rill-tests/arith/test_5.R#mat-dimnames-all-null-first": {
    "class": "not-implemented",
    "reason": "matrix(dimnames = list(NULL, NULL)) keeps that list in R (so the first operand's empty dimnames take precedence); Rill's matrix() drops it (A1.6)",
    "sha256": "fcc3ac59a7bb8bc2d171ba46aa3202ca9a6114c3a5c5a80869a6df1511aaa7c4"
-  },
-  "rill-tests/arith/test_5.R#complex-after-warning-compare": {
-   "class": "not-implemented",
-   "reason": "a statement's second warning (the recycling one before the complex error): Rill reports one warning per statement until A1.4 (#2686), so the error comes with the first warning only",
-   "sha256": "0468da6aeeff7d32410a326fb69b0983214ffe2231a99085dfce8f11c9036f8e"
-  },
-  "rill-tests/arith/test_5.R#complex-after-warning-mod": {
-   "class": "not-implemented",
-   "reason": "a statement's second warning (the recycling one before the complex error): Rill reports one warning per statement until A1.4 (#2686), so the error comes with the first warning only",
-   "sha256": "47cb5d8fc163478f9b3d4484ec63e39c95f6e1b683ab83cc0aea7d519fb76be0"
   }
  }
 }

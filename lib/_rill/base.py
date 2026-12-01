@@ -434,10 +434,6 @@ def arith(sess, call, args):
         raise RError("non-numeric argument to binary operator", call)
     _conform_arrays(x, y, call)
     cplx_err = (x.type == "complex" or y.type == "complex") and op in ("%%", "%/%") and x.data and y.data
-    if cplx_err and sess.warnings:
-        # (R warns of the recycling, then errors; with a warning already pending that would be two warnings, which
-        # Rill can't report yet (A1.4): the error first, with the earlier warning only, as before)
-        raise RError("unimplemented complex operation")
     n, recycle1, dims_err = _recycle_check(sess, x, y, call, arith=True)
     if cplx_err:
         raise RError("unimplemented complex operation")  # (R names no call here: rill-tests/print/)
@@ -552,9 +548,6 @@ def compare(sess, call, args):
     _conform_arrays(x, y, call)
     # (an empty operand compares to nothing, complex or not: complex(0) < 1 is logical(0), R 4.5.3)
     cplx_err = t == "complex" and op not in ("==", "!=") and x.data and y.data
-    if cplx_err and sess.warnings:
-        # (as in arith: the error before a second warning)
-        raise RError("invalid comparison with complex values", call)
     n, _, dims_err = _recycle_check(sess, x, y, call)
     if cplx_err:
         raise RError("invalid comparison with complex values", call)
