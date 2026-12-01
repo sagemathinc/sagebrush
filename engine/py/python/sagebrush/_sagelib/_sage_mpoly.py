@@ -1884,6 +1884,8 @@ class MPolynomial:
             x^2*y
         """
         other = self._coerce(other)
+        if self._ring._dom.p is not None and self._ring._n:
+            return _prime_gcd_lcm("lcmp", self, other)
         if not self._d or not other._d:
             return self._ring.zero()
         g = _gcd(self, other)
@@ -2405,8 +2407,56 @@ def _engine_try(R, op, *args):
     return [MPolynomial(R, _dict_of_text(R, bytes(b[3:]).decode())) if bytes(b[:3]) == b"TXT" else _from_bytes(R, b) for b in r]
 
 
+def _prime_gcd_lcm(op, f, g):
+    R = f._ring
+    if R._engine != "p":
+        raise NotImplementedError("multivariate prime-field gcd and lcm require an engine-supported modulus")
+    order = R._order._name
+    try:
+        h = _from_bytes(R, _mp(op, f._bytes(), g._bytes(), order)[0])
+    except ValueError as e:
+        if "too large to pack" not in str(e):
+            if str(e).startswith("polynomial gcd:") and "do not fit" in str(e):
+                raise MemoryError(str(e)) from None
+            raise
+        return _prime_gcd_lcm_compact(op, f, g)
+    return _normalize_unit(h) if order.startswith("neg") else h
+
+
+def _prime_gcd_lcm_compact(op, f, g):
+    """Remove monomial contents and unused coordinates before retrying."""
+    R = f._ring
+    if not f._d or not g._d:
+        return R.zero() if op == "lcmp" else _normalize_unit(f if f._d else g)
+    a = tuple(map(min, zip(*f._d)))
+    b = tuple(map(min, zip(*g._d)))
+    active = [i for i, (u, v) in enumerate(zip(a, b))
+              if any(e[i] != u for e in f._d) or any(e[i] != v for e in g._d)]
+    combine = max if op == "lcmp" else min
+    shift = tuple(map(combine, a, b))
+    if not active:
+        return f._mono(shift)
+    if len(active) == R._n and not (any(a) or any(b)):
+        raise NotImplementedError("multivariate prime-field gcd or lcm exponents do not fit the engine packing")
+    S = MPolynomialRing(R._base, None, tuple(R._names[i] for i in active), R._order)
+
+    def project(h, content):
+        return MPolynomial(S, {tuple(e[i] - content[i] for i in active): c for e, c in h._d.items()})
+
+    h = _prime_gcd_lcm(op, project(f, a), project(g, b))
+    terms = {}
+    for e, c in h._d.items():
+        lifted = list(shift)
+        for i, d in zip(active, e):
+            lifted[i] += d
+        terms[tuple(lifted)] = c
+    return MPolynomial(R, terms)
+
+
 def _gcd(f, g):
     R = f._ring
+    if R._dom.p is not None and R._n:
+        return _prime_gcd_lcm("gcd", f, g)
     r = _engine_try(R, "gcd", f, g)
     if r is not None:
         return _normalize_unit(r[0])
