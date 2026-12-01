@@ -31,3 +31,11 @@ diff(matrix(1:6, 3), lag = 3); diff(matrix(1:3, 1)); diff(matrix(1:6, 3), lag = 
 diff(matrix(c(-2147483647L, 2147483647L, 1L, 2L), 2))
 #-- dims-cumsum-drops
 cumsum(matrix(1:4, 2))
+#-- dims-strings-coerced
+m <- matrix(1:4, 2, dimnames = list(c("a", "b"), NULL))
+toupper(m); substr(m, 1, 1); substring(m, 1, 1); trimws(m); nchar(m); formatC(m); format(m)
+l <- matrix(c(TRUE, FALSE), 1); toupper(l); nchar(l)
+x <- c(a = 1, b = 22); toupper(x); trimws(x); substr(x, 1, 1); nchar(c(a = 1.5))
+#-- dims-strings-table
+t1 <- table(c("a", "b", "a")); t2 <- table(c("a", "b", "a"), c("x", "y", "y"))
+toupper(t1); toupper(t2); tolower(t1); substr(t1, 1, 1); substring(t2, 1, 1); trimws(t1); substring(t1, 1:2, 1)

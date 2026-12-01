@@ -123,7 +123,8 @@ def _which_extreme(args, which_, call):
     x = _vec(_arg(args, "x"), which_)
     if x.type not in ("logical", "integer", "double"):
         raise NotSupported("%s() of a %s vector" % (which_, x.type))
-    nm = _names(x)
+    from .access import names_or_1d
+    nm = names_or_1d(x)
     with mem.reserve(1, "integer", *([(1, "character")] if nm is not None else [])):
         best = None
         for k, e in enumerate(x.data):

@@ -47,12 +47,16 @@ def _names(v):
     return v.attrs.get("names") if isinstance(v, RVector) and v.attrs else None
 
 
-def _keep_names(t, data, x):
+def _keep_names(t, data, x, coerced=False):
     """An elementwise result with x's names, dim and dimnames (R 4.5.3: nchar and toupper of a matrix are matrices).
-    A factor's names are dropped: toupper(factor(c(a = "x"))) is "X", as as.character() gives it."""
+    A factor's names are dropped: toupper(factor(c(a = "x"))) is "X", as as.character() gives it.  A function that
+    coerces x to strings first (coerced) keeps them only for strings: toupper(c(a = 1)) is "1", and toupper of a
+    table or a numeric matrix a plain vector, R 4.5.3."""
     from .access import _shape
     from .factors import is_factor
-    return RVector(t, data, None if is_factor(x) else _shape(x))
+    if is_factor(x) or coerced and not (isinstance(x, RVector) and x.type == "character"):
+        return RVector(t, data)
+    return RVector(t, data, _shape(x))
 
 
 def _arg(args, formal, default=MISSING):
@@ -249,7 +253,8 @@ def _case(f):
                 raise RError("invalid input '%s' in 'utf8towcs'" % e, call)
         # (one character for one: the result's characters are the input's, known before anything is built)
         with mem.reserve(len(data), "character", extra_bytes=_chars_bytes(data)):
-            return _keep_names("character", [None if s is None else "".join(map(f, s)) for s in data], x)
+            return _keep_names("character", [None if s is None else "".join(map(f, s)) for s in data], x,
+                               coerced=True)
     return case
 
 
@@ -294,7 +299,7 @@ def substr(sess, call, args):
         return [(s, a, b)] if a < b else []
     held, build = _built(n, pieces)
     with held:
-        return _keep_names("character", build(), x)
+        return _keep_names("character", build(), x, coerced=True)
 
 
 def substring(sess, call, args):
@@ -320,7 +325,7 @@ def substring(sess, call, args):
         return [(s, a, b)] if a < b else []
     held, build = _built(n, pieces)
     with held:
-        return _keep_names("character", build(), x) if n == len(data) else RVector("character", build())
+        return _keep_names("character", build(), x, coerced=True) if n == len(data) else RVector("character", build())
 
 
 # R's default whitespace for trimws, "[ \t\r\n]"
@@ -353,7 +358,7 @@ def trimws(sess, call, args):
         return [(s, a, b)] if a < b else []
     held, build = _built(len(data), pieces)
     with held:
-        return _keep_names("character", build(), x)
+        return _keep_names("character", build(), x, coerced=True)
 
 
 def _affix(test, affix_formal):

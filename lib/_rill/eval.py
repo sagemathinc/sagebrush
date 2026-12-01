@@ -31,7 +31,7 @@ EMPTY_ARGS = {"[", "outer"} | _T_F_DISTRIBUTIONS
 # builtins (closures in R) whose `...` R forces only when the body passes them on: they reach the builtin
 # unevaluated, as LazyArg, and it evaluates each when R would (outer(1, 1, "nosuch", bad = unknownExtra) is the
 # lookup's error)
-LAZY_DOTS = {"outer"}
+LAZY_DOTS = {"outer", "rm"}
 
 
 class LazyArg:
@@ -575,6 +575,11 @@ class Session:
 
     def _apply(self, f, e, args):
         self.visible = True
+        for _, v in args:
+            if type(v) is RVector and v.attrs and "dim" in v.attrs and "class" in v.attrs \
+                    and "table" in v.attrs["class"].data:
+                _table_checked(self, f, e)
+                break
         before = len(self.warnings)
         try:
             return f(self, e, args)
@@ -695,3 +700,13 @@ def is_language(v):
 
 def as_name(v):
     return chr_([v.name]) if isinstance(v, Sym) else v
+
+
+def _table_checked(sess, f, e):
+    """A table reaches only the builtins whose results on one have been checked against R 4.5.3's
+    (base.TABLE_BUILTINS); any other is refused, never a result that drops what R keeps (its names, dim or
+    class)."""
+    from .base import TABLE_BUILTINS
+    name = e.fn.name if isinstance(e.fn, Sym) else None
+    if name not in TABLE_BUILTINS or sess.builtins.get(name) is not f:
+        raise NotSupported("%s of a table" % ("%s()" % name if name else "this call"))
