@@ -6009,6 +6009,11 @@
   "owner": "Magma compatibility",
   "row": "inv-25"
  },
+ "lib/_magma.py ::  :: _FF_SIGS[\"MaximalOrder\"] = lambda a: len(a) == 1 and isinstance(a[0], _MFFPoly) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "MaximalOrder is an intrinsic's name, not a cap: its finite-field guard entry and Magma's error for a polynomial over a finite field"
+ },
  "lib/_magma.py ::  :: _FUN_CACHE_BYTES_MAX = 4 << 20 #0": {
   "class": "2+3",
   "owner": "Magma compatibility/rational functions",
@@ -6298,6 +6303,16 @@
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "MaximalOrder is an intrinsic's name, not a cap: call-position lists, its argument dispatch and docstring"
+ },
+ "lib/_magma.py :: _field :: if isinstance(x, _MFFPoly) and name == \"MaximalOrder\": #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "MaximalOrder is an intrinsic's name, not a cap: its finite-field guard entry and Magma's error for a polynomial over a finite field"
+ },
+ "lib/_magma.py :: _field :: raise MagmaError(\"Argument 1 must be a monic irreducible integer polynomial\", \"'MaximalOrder'\", True, _located(\"MaximalOrder\")) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "MaximalOrder is an intrinsic's name, not a cap: its finite-field guard entry and Magma's error for a polynomial over a finite field"
  },
  "lib/_magma.py :: _field :: where Magma has a signature for it (MaximalOrder(f), the equation #0": {
   "class": "none",
