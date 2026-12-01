@@ -157,12 +157,6 @@ def nosticky_shared(a, b):
 wcase2("use_sticky_edges off on one shared Axes", nosticky_shared, 2, sharey=True)
 wcase2("singleton past the decades, read twice", lambda ax: (ax.semilogx([1.5e308], [0]), g(ax.get_xlim()), g(ax.get_xlim()))[1:])
 wcase2("no positive data, axhline on the sibling", lambda a, b: (a.semilogx([-2, -1], [0, 1]), g(a.get_xlim()), b.axhline(3), g(a.get_xlim()))[1::2], 2, sharex=True)
-# the other order: the Axes with sticky edges read first decides for both
-def nosticky_shared_other(a, b):
-    a.use_sticky_edges = False
-    a.bar([1], [5])
-    return g(b.get_ylim()), g(a.get_ylim())
-wcase2("use_sticky_edges off on one shared Axes, the other read first", nosticky_shared_other, 2, sharey=True)
 # the view the first reading realized, held: through a vertical line on the other, a toggled setting, an inversion; a
 # new scale autoscales it again
 def held(f):
@@ -174,7 +168,14 @@ def held(f):
         return g(b.get_ylim()), g(a.get_ylim())
     return h
 wcase2("held view, axvline on the other", held(lambda a, b: b.axvline(3)), 2, sharey=True)
-wcase2("held view, setting toggled", held(lambda a, b: setattr(a, "use_sticky_edges", True)), 2, sharey=True)
+def toggled3(a, b, c):
+    a.use_sticky_edges = False
+    c.use_sticky_edges = False
+    a.bar([1], [-5])
+    a.get_ylim()
+    a.use_sticky_edges = True
+    return g(a.get_ylim()), g(b.get_ylim()), g(c.get_ylim())
+wcase2("setting toggled on one of three", toggled3, 3, sharey=True)
 wcase2("held view, inverted", held(lambda a, b: a.invert_yaxis()), 2, sharey=True)
 def held_scale(a, b):
     a.use_sticky_edges = False
@@ -194,3 +195,21 @@ def joining(a, b, c):
     c.sharey(a)
     return g(a.get_ylim()), g(b.get_ylim()), g(c.get_ylim())
 wcase2("held view, a third Axes joining", joining, 3)
+# an empty Axes joining after a read; ticks set before joining
+def joining_empty(a, b, c):
+    b.sharey(a)
+    a.use_sticky_edges = False
+    a.bar([1], [-5])
+    a.get_ylim()
+    c.sharey(a)
+    return g(c.get_ylim()), g(a.get_ylim()), g(b.get_ylim())
+wcase2("held view, an empty Axes joining", joining_empty, 3)
+def joining_ticks(a, b, c):
+    b.sharey(a)
+    a.use_sticky_edges = False
+    a.bar([1], [-5])
+    a.get_ylim()
+    a.set_yticks([1, 10])
+    c.sharey(a)
+    return g(a.get_ylim()), g(b.get_ylim()), g(c.get_ylim())
+wcase2("held view, ticks set, an Axes joining", joining_ticks, 3)

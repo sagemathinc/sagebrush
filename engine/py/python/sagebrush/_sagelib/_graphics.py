@@ -2322,13 +2322,21 @@ def render_frame(panels, width=640, height=480, title=None, markup=None):
         return fx * width + 4, top + fy * (height - top) + 2, fw * width - 8, fh * (height - top) - 4
     # (the room a y offset text needs above a plot, given to every panel of its row (the same top and height), so
     # their plot areas stay aligned, as matplotlib's axes keep their places)
-    rows = {}
+    rows, fits = {}, {}
     for panel, (fx, fy, fw, fh) in panels:
         panel._fig = (width, height)
         panel._min_top = 0
         if not panel.options.get("exact") and hasattr(panel, "_margins"):
             key = (round(fy, 6), round(fh, 6))
-            rows[key] = max(rows.get(key, 0), panel._margins(*box(panel, fx, fy, fw, fh))[4])
+            b = box(panel, fx, fy, fw, fh)
+            top_, bottom_, _, _, room = panel._margins(*b)
+            rows[key] = max(rows.get(key, 0), room)
+            fits.setdefault(key, []).append((top_, bottom_, b[3]))
+    for key, need in rows.items():
+        # (shared only if every panel of the row keeps its smallest plot height with it; else each keeps its own,
+        # rather than push a neighbor's labels out of the figure)
+        if any(h_ - max(t_, need) - b_ < 20 for t_, b_, h_ in fits[key]):
+            rows[key] = 0
     for panel, (fx, fy, fw, fh) in panels:
         if not panel.options.get("exact"):
             panel._min_top = rows.get((round(fy, 6), round(fh, 6)), 0)
