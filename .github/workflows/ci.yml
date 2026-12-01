@@ -175,7 +175,8 @@ jobs:
   # of the gate's files, scripts/records.mjs GATE_FILES: an edit to it is a sign-off class)
   records:
     needs: changes
-    if: github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != ''
+    # (not on a master push the merge queue already tested: its group ran this job on the same tree)
+    if: (github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.queue_tested != 'true'
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 10
     permissions:
