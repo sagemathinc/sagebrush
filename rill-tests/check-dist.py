@@ -385,10 +385,13 @@ def check(names, thresholds):
         if limits["grid_sha256"] != grid_hash(rows):
             raise ValueError(f"{name}: grid changed; review the per-point thresholds")
         exceptions = limits["points"]
+        r_matched = {str(i) for i in limits.get("r_matched_inexactness", [])}
         indices = {str(i) for i in range(len(rows))}
         if any(i not in indices or type(n) is not int or n < 0
                for i, n in exceptions.items()):
             raise ValueError(f"{name}: invalid point threshold")
+        if not r_matched <= set(exceptions):
+            raise ValueError(f"{name}: R-matched annotations must name pinned outliers")
         worst = outliers = regressions = 0
         for i, (call, args, lower, log_p) in enumerate(rows):
             want, tail = reference(name, args, lower, log_p)
@@ -402,7 +405,8 @@ def check(names, thresholds):
             if distance > target or regression:
                 outliers += distance > target
                 regressions += regression
-                label = "REGRESSION" if regression else "OUTLIER"
+                label = ("REGRESSION" if regression else
+                         "R-MATCHED-INEXACTNESS" if str(i) in r_matched else "OUTLIER")
                 print(f"{label} {name}/{i} {call} | reference {mp.nstr(want, 25)} "
                       f"(rounded {rounded!r}) | Rill {got!r} | {distance} ulps "
                       f"(target {target}, threshold {threshold})")

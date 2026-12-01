@@ -69,6 +69,7 @@
     }
   },
   "dexp": {
+    "r_matched_inexactness": [10],
     "grid_sha256": "68111966e9828829510f8f648def541f91a403966e6f70d1f8e7dc97ad7f3b98",
     "points": {
       "7": 3,
@@ -84,6 +85,7 @@
     "points": {}
   },
   "dnorm": {
+    "r_matched_inexactness": [9],
     "grid_sha256": "e0a05249260c48b8df31ec148d49afb8572b012787732b1ea7e2e8f25dc75602",
     "points": {
       "5": 53575,
@@ -301,6 +303,7 @@
     "points": {}
   },
   "punif": {
+    "r_matched_inexactness": [46, 48, 49, 110, 112],
     "grid_sha256": "1e5915064046a81b54665c4c0ef9fef7ea4509fa68b5131989c4678b5d5ad812",
     "points": {
       "46": 4363988038922010624,
@@ -317,6 +320,7 @@
     "points": {}
   },
   "qexp": {
+    "r_matched_inexactness": [35],
     "grid_sha256": "f3a82eafe0b73132005cb3571e25f4549d961142a3865b2a65543f1de604e453",
     "points": {
       "35": 2595133458963597652
@@ -340,6 +344,7 @@
     }
   },
   "qpois": {
+    "r_matched_inexactness": [10, 78],
     "grid_sha256": "2cde667c50c69e2923200b121b0a5a5e6c31b221f23f78792fbe04a0770c1655",
     "points": {
       "10": 57174604644352,

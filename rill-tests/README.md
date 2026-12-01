@@ -36,7 +36,10 @@ The central t and F references use regularized incomplete beta probabilities and
 Their grids cover finite positive degrees of freedom, both tails and both probability scales. Noncentral
 parameters and infinite degrees of freedom are not included. All 816 t/F grid points meet the 2/4-ulp target.
 The other families retain 264 individually pinned pre-existing outliers; these are regression tolerances,
-not claims that those results meet the mathematical accuracy target. The baseline was measured with
+not claims that those results meet the mathematical accuracy target. Ten pins annotated
+`r_matched_inexactness` are oracle-confirmed R 4.5.3 results, not Rill compatibility errors. Their exact
+digits-17 outputs are guarded by `dist-inexact/test_1.R`, so a mathematical improvement cannot silently
+drift from R's deterministic behavior. The baseline was measured with
 CPython 3.14.10, glibc 2.39 and mpmath 1.3.0, with reference rounding checked at 200 and 260 bits.
 
 **First hour of R.** `first-hour/test_1.R` holds the first-hour list (design/rill.md §15), recorded like every other file but not in `SCOPE.json`. `python3 rill-tests/coverage.py rill-tests/first-hour/test_1.R` (from the repository root) prints its parses / runs / exact tiers.
