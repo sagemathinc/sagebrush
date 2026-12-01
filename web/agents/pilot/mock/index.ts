@@ -329,7 +329,7 @@ export function createMockFleet(opts: { manual?: boolean; start?: number } = {})
     //  last COMPLETED turn, preallocated clone ids, the host's next grant generation and every grant entry, the data
     //  choices); the person signs exactly that; apply checks it is unchanged and still current, is idempotent by op_id,
     //  and never touches a turn in progress. Keys, grants, queued messages and the running turn are never copied.
-    "agent.clone-prepare": ({ source, names, mission, memory = "empty", history = "none", host: h }) => {
+    "agent.clone-prepare": ({ source, names, mission, memory = "empty", history = "none", host: h, permissions: perm }) => {
       const src = agent(source);
       if (src.state === "archived") fail("archived", `${src.name} is archived`);
       const n = Array.isArray(names) ? names.length : 0;
@@ -339,6 +339,8 @@ export function createMockFleet(opts: { manual?: boolean; start?: number } = {})
       // (live sharing is deferred, William's Nov 30 scope cut: v1 is copy or empty)
       if (!["copy", "empty"].includes(memory)) fail("bad_form", "memory is copy or empty");
       if (!["none", "context"].includes(history)) fail("bad_form", "history is none or context");
+      // (the source's whole config by default; the person may change the permission mode for the clones)
+      if (perm !== undefined && !["ask", "allow-listed", "allow-all"].includes(perm)) fail("bad_form", "an unknown permission mode");
       if (mission !== undefined && !(typeof mission === "string" || (Array.isArray(mission) && mission.length === n && mission.every((m: unknown) => typeof m === "string"))))
         fail("bad_form", "one mission, or one per clone");
       const hh = host(h ?? src.host), p = pool(src.pool);
@@ -347,7 +349,7 @@ export function createMockFleet(opts: { manual?: boolean; start?: number } = {})
       const m: CloneManifest = {
         op_id: id("op"), source: src.id, snapshot: { turn: lastDone(src.id) },
         clones: (names as string[]).map((nm, i) => ({ id: id("a"), name: nm, mission: Array.isArray(mission) ? mission[i] : mission })),
-        host: hh.id, grant: { gen: hh.gen + 1, entries: (names as string[]).map((nm) => ({ name: nm, harness: src.harness, pool: src.pool, permissions: structuredClone(src.permissions) })) },
+        host: hh.id, grant: { gen: hh.gen + 1, entries: (names as string[]).map((nm) => ({ name: nm, harness: src.harness, pool: src.pool, permissions: perm ? { mode: perm, allowed: [...src.permissions.allowed] } : structuredClone(src.permissions) })) },
         data: { instructions: true, skills: true, memory, history }, not_after_ms: now() + 10 * MIN,
       };
       clonePlans.set(m.op_id, { manifest: JSON.stringify(m), result: null });

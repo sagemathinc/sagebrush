@@ -224,6 +224,11 @@ function cloneDialog(a: Agent) {
     <label>Names, one per line <textarea name="names" rows="3" spellcheck="false">${esc(suggest(1).join("\n"))}</textarea></label>
     <label>Mission (optional) <textarea name="mission" rows="2" placeholder="Sent as each clone's first message"></textarea></label>
     <label class="inline"><input type="checkbox" name="each"> One mission per clone, one per line</label>
+    <fieldset><legend>Copied settings (edit for the clones)</legend>
+      <label>Model <select name="model">${MODELS[a.provider].map((m) => `<option ${B.config(a.id).model === m ? "selected" : ""}>${m}</option>`).join("")}</select></label>
+      <label>Reasoning effort <select name="effort">${EFFORTS.map((e) => `<option ${B.config(a.id).effort === e ? "selected" : ""}>${e}</option>`).join("")}</select></label>
+      <label>Permissions <select name="perm">${(["ask", "edits", "trusted"] as Permissions[]).map((p) => `<option value="${p}" ${a.permissions === p ? "selected" : ""}>${p === "ask" ? "Ask before every change" : p === "edits" ? "May edit files, asks before commands" : "Trusted: may edit and run"}</option>`).join("")}</select></label>
+      <div class="muted small">Agent networks: ${esc(B.networks.filter((n) => n.members.includes(a.id)).map((n) => n.name).join(", ") || "none")}. Connectors are granted again to each clone, with the same scope. Sensors are copied turned off.</div></fieldset>
     <fieldset><legend>Memory</legend>
       <label class="inline"><input type="radio" name="memory" value="copy"> Copy ${esc(a.name)}'s notes as they are now, including anything secret in them</label>
       <label class="inline"><input type="radio" name="memory" value="empty" checked> Start empty</label></fieldset>
@@ -242,7 +247,8 @@ function cloneDialog(a: Agent) {
       const memory = (f.querySelector("input[name=memory]:checked") as HTMLInputElement).value as "copy" | "empty";
       ($("#clgo", box) as HTMLButtonElement).disabled = true;
       toast(`Cloning ${names.length === 1 ? names[0] : `${names.length} agents`}: confirm on your device…`);
-      const r = await B.cloneAgent({ source: a.id, names, mission, memory, history: el("history").checked ? "context" : "none", hostId: el("host").value });
+      const r = await B.cloneAgent({ source: a.id, names, mission, memory, history: el("history").checked ? "context" : "none", hostId: el("host").value,
+        config: { model: (f.elements.namedItem("model") as HTMLSelectElement).value, effort: (f.elements.namedItem("effort") as HTMLSelectElement).value as AgentConfig["effort"] }, permissions: (f.elements.namedItem("perm") as HTMLSelectElement).value as Permissions });
       if (typeof r === "string") { $("#clerr", box).textContent = r; ($("#clgo", box) as HTMLButtonElement).disabled = false; return; }
       close(); toast(`Cloned: ${r.join(", ")}.`); go({ view: route.view === "chat" ? "chat" : "hosts", agent: r[0] });
     };

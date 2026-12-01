@@ -594,17 +594,17 @@ export class FleetBackend {
   /** clone an agent (agent-clone-addendum d1): from its last completed turn, any time; each clone a new agent with the
    *  source's settings, networks and (by choice) a copy of its notes; one signed grant names them all. The new names,
    *  or why it was refused. */
-  async cloneAgent(o: { source: string; names: string[]; mission?: string | string[]; memory: "copy" | "empty"; history: "none" | "context"; hostId?: string }): Promise<string | string[]> {
+  async cloneAgent(o: { source: string; names: string[]; mission?: string | string[]; memory: "copy" | "empty"; history: "none" | "context"; hostId?: string; config?: Partial<AgentConfig>; permissions?: Permissions }): Promise<string | string[]> {
     for (const n of o.names) { const p = this.nameProblem(n); if (p) return `${n}: ${p}`; }
     if (new Set(o.names).size !== o.names.length) return "Each clone needs its own name.";
     const src = this.F.agents.find((a) => a.id === o.source); if (!src) return "No such agent.";
     try {
       // (prepare the manifest, then apply exactly it: the device signs what prepare returned)
-      const manifest = await this.fleet.act("agent.clone-prepare", { source: o.source, names: o.names, mission: o.mission, memory: o.memory, history: o.history, host: o.hostId });
+      const manifest = await this.fleet.act("agent.clone-prepare", { source: o.source, names: o.names, mission: o.mission, memory: o.memory, history: o.history, host: o.hostId, permissions: o.permissions ? PERM_OUT[o.permissions] : undefined });
       const made = (await this.fleet.act("agent.clone", { manifest })) as FAgent[];
       const cfg = this.config(o.source);
       for (const c of made) {
-        this.configs.set(c.id, { ...cfg, pinned: false });
+        this.configs.set(c.id, { ...cfg, ...o.config, pinned: false });
         for (const n of this.networks) if (n.members.includes(o.source) && !n.members.includes(c.id)) n.members.push(c.id);
         if (o.memory === "copy") for (const note of this.memory.notes.filter((x) => x.name.startsWith(`agent/${src.name}/`)))
           this.memory.notes.push({ ...note, name: note.name.replace(`agent/${src.name}/`, `agent/${c.name}/`), created: this.now, updated: this.now, by: c.name });
