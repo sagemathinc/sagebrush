@@ -142,7 +142,7 @@ def memory_refusals():
         _engine.call("factor_integer", n=BIG)
         raise AssertionError("factored a 1128-bit composite")
     except ValueError as e:
-        assert "1024 bits" in str(e), e
+        assert "cannot split a composite of 1128 bits" in str(e), e
 
 
 if __name__ == "__main__":
