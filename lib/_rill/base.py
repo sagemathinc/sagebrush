@@ -443,6 +443,21 @@ def unary(sess, call, op, x):
         return RVector(rtype, list(data), _result_attrs(len(x.data), x))
 
 
+def absolute(sess, call, args):
+    x = args[0][1]
+    if not isinstance(x, RVector) or x.type not in ("logical", "integer", "double", "complex"):
+        raise RError("non-numeric argument to mathematical function", call)
+    if _factor_kind(x):
+        raise RError("‘abs’ not meaningful for factors", Lang(sym("Math.factor"), call.args))
+    kind = "integer" if x.type in ("logical", "integer") else "double"
+    with mem.reserve(len(x.data), kind):
+        if x.type == "complex":
+            data = [None if cplx_na(e) else math.hypot(e.real, e.imag) for e in x.data]
+        else:
+            data = [None if e is None else abs(e) for e in x.data]
+        return RVector(kind, data, x.attrs)
+
+
 # ---------------------------------------------------------------- comparison and logic
 
 def _collate_key(s):
@@ -1136,6 +1151,12 @@ qbinom_ = _lazy("dist", "qbinom")
 dpois_ = _lazy("dist", "dpois")
 ppois_ = _lazy("dist", "ppois")
 qpois_ = _lazy("dist", "qpois")
+dt_ = _lazy("dist", "dt")
+pt_ = _lazy("dist", "pt")
+qt_ = _lazy("dist", "qt")
+df_ = _lazy("dist", "df")
+pf_ = _lazy("dist", "pf")
+qf_ = _lazy("dist", "qf")
 
 
 # each builtin's signature for R's matching (args.py), as R declares it: a closure's formals, or a primitive's
@@ -1257,9 +1278,16 @@ FORMALS = {
     "dpois": Closure("x", "lambda", "log", required=("x", "lambda")),
     "ppois": Closure("q", "lambda", "lower.tail", "log.p", required=("q", "lambda")),
     "qpois": Closure("p", "lambda", "lower.tail", "log.p", required=("p", "lambda")),
+    "dt": Closure("x", "df", "ncp", "log", required=("x", "df")),
+    "pt": Closure("q", "df", "ncp", "lower.tail", "log.p", required=("q", "df")),
+    "qt": Closure("p", "df", "ncp", "lower.tail", "log.p", required=("p", "df")),
+    "df": Closure("x", "df1", "df2", "ncp", "log", required=("x", "df1", "df2")),
+    "pf": Closure("q", "df1", "df2", "ncp", "lower.tail", "log.p", required=("q", "df1", "df2")),
+    "qf": Closure("p", "df1", "df2", "ncp", "lower.tail", "log.p", required=("p", "df1", "df2")),
 }
 for _f in ("as.logical", "as.integer", "as.numeric", "as.double", "as.character", "as.complex"):
     FORMALS[_f] = Primitive("x", dots=True, least=0)
+FORMALS["abs"] = Primitive("x")
 FORMALS["Re"] = Primitive("z")
 FORMALS["Im"] = Primitive("z")
 for _f in ("is.numeric", "is.character", "is.logical", "is.integer", "is.double", "is.complex", "is.null", "is.na",
@@ -1333,6 +1361,7 @@ BUILTINS["fivenum"] = fivenum_
 BUILTINS["IQR"] = IQR_
 BUILTINS["mad"] = mad_
 BUILTINS["summary"] = summary_
+BUILTINS["abs"] = absolute
 BUILTINS["cor"] = cor_
 BUILTINS["cov"] = cov_
 BUILTINS["dnorm"] = dnorm_
@@ -1350,6 +1379,12 @@ BUILTINS["qbinom"] = qbinom_
 BUILTINS["dpois"] = dpois_
 BUILTINS["ppois"] = ppois_
 BUILTINS["qpois"] = qpois_
+BUILTINS["dt"] = dt_
+BUILTINS["pt"] = pt_
+BUILTINS["qt"] = qt_
+BUILTINS["df"] = df_
+BUILTINS["pf"] = pf_
+BUILTINS["qf"] = qf_
 # A3: factors (factors.py)
 BUILTINS["factor"] = factor
 BUILTINS["ordered"] = ordered
