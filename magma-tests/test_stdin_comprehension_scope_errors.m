@@ -20,7 +20,7 @@ Z := Integers(); [ x : x in [ 3 @ map< Z -> Z | x :-> x > ] ];
 x := 3; [ x : x in [unknown, x] ];
 x := 3; [ x : x in (assigned x select [1] else [2]) ];
 x := "a"; [ x : x in [x, ":"] ];
-[ <u,v> : u in [1], v in [u, ":"] ];
+[ <p,q> : p in [1], q in [p, ":"] ];
 function f() return [ x : x in [1..x] ]; end function; print assigned f;
 x := 3; [ x : x in [ j : j in [1..x] ] ];
 x := 3; [ x : x in [ x : x in [1..2] ] ];

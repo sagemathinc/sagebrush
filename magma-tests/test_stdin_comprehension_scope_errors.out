@@ -55,10 +55,9 @@ User error: Identifier 'unknown' has not been declared or assigned
 Runtime error: Variable 'x' has not been initialized
 
 
->> [ <u,v> : u in [1], v in [u, ":"] ];
-                            ^
-Runtime error in [ ... ]: No valid universe containing all elements
-
+>> [ <p,q> : p in [1], q in [p, ":"] ];
+                             ^
+User error: Identifier 'p' has not been declared or assigned
 true
 
 >> x := 3; [ x : x in [ j : j in [1..x] ] ];
