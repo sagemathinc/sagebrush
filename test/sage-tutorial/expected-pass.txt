@@ -10,6 +10,7 @@ afterword:008
 afterword:009
 afterword:010
 interactive_shell:001
+interactive_shell:002
 interactive_shell:003
 interactive_shell:004
 interactive_shell:010
@@ -47,6 +48,7 @@ interactive_shell:085
 interactive_shell:088
 interactive_shell:089
 interactive_shell:090
+interactive_shell:092
 interactive_shell:101
 interactive_shell:102
 interactive_shell:103
@@ -55,6 +57,7 @@ interactive_shell:105
 interactive_shell:106
 interactive_shell:107
 interactive_shell:108
+interactive_shell:111
 interactive_shell:112
 interactive_shell:116
 interfaces:021
@@ -178,6 +181,7 @@ programming:076
 programming:077
 programming:079
 programming:081
+programming:084
 programming:086
 programming:087
 programming:088
@@ -241,6 +245,7 @@ tour_advanced:040
 tour_advanced:041
 tour_advanced:042
 tour_advanced:043
+tour_advanced:045
 tour_advanced:049
 tour_advanced:050
 tour_advanced:051
@@ -320,6 +325,8 @@ tour_algebra:042
 tour_algebra:046
 tour_algebra:047
 tour_algebra:049
+tour_algebra:050
+tour_algebra:051
 tour_algebra:052
 tour_algebra:053
 tour_algebra:054
@@ -459,8 +466,10 @@ tour_functions:055
 tour_functions:056
 tour_functions:057
 tour_groups:001
+tour_groups:002
 tour_groups:003
 tour_groups:004
+tour_groups:008
 tour_groups:009
 tour_groups:011
 tour_groups:012
@@ -627,6 +636,7 @@ tour_plotting:023
 tour_plotting:024
 tour_plotting:025
 tour_plotting:026
+tour_plotting:027
 tour_plotting:028
 tour_plotting:029
 tour_plotting:030

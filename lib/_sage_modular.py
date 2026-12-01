@@ -1448,8 +1448,8 @@ _CREMONA = None
 
 
 def _cremona():
-    """Cremona's curves of conductor < 1000 (label -> (ainvs, rank,
-    torsion)) and the reverse map."""
+    """Cremona's curves of conductor < 1000 and 5077a1, indexed by
+    label and a-invariants."""
     global _CREMONA
     if _CREMONA is None:
         from _cremona_small import DATA
@@ -1672,7 +1672,7 @@ class EllipticCurve_rational_field:
         return None
 
     def cremona_label(self):
-        """The Cremona label (for conductors below 1000).
+        """The Cremona label (for curves in the bundled table).
 
         EXAMPLES::
 
@@ -2482,7 +2482,7 @@ class EllipticCurve_rational_field:
         return RR(1) if not gs else self.regulator_of_points(gs)
 
     def rank(self, only_use_mwrank=True, proof=None):
-        """The rank of E(Q): from Cremona's table (conductor < 1000), else the
+        """The rank of E(Q): from the bundled Cremona table, else the
         analytic rank when it is 0 or 1 (equal to the rank by Gross-Zagier and
         Kolyvagin), else 2-descent (via 2-isogeny, or general) when its
         bounds meet.  The general 2-descent's upper bound comes from the
@@ -3579,7 +3579,7 @@ def _is_RR(R):
 
 def EllipticCurve(x, y=None):
     """EllipticCurve([a1, a2, a3, a4, a6]), EllipticCurve([a4, a6]) or a
-    Cremona label of conductor < 1000 ('389a1', '11a').
+    Cremona label from the bundled table ('389a1', '11a', '5077a').
 
     EXAMPLES::
 

@@ -275,6 +275,16 @@ fn atom_order(a: &Expr, b: &Expr) -> Ordering {
                 }
             }
             for (u, v) in x.iter().zip(y) {
+                // For proportional arguments, Sage prints scaled arguments
+                // first, with their real coefficients in descending order.
+                let (cu, ru) = split_coeff(u);
+                let (cv, rv) = split_coeff(v);
+                if ru == rv && !ru.is_one() && cu.is_real() && cv.is_real() {
+                    let c = cu.is_one().cmp(&cv.is_one()).then_with(|| cv.cmp(&cu));
+                    if c != Ordering::Equal {
+                        return c;
+                    }
+                }
                 let c = sum_order(u, v);
                 if c != Ordering::Equal {
                     return c;
