@@ -128,6 +128,8 @@ class GenericGraph:
             self._multi = data._multi if multiedges is None else bool(multiedges)
             self.add_vertices(data)
             for u, v, label in data.edges(sort=False):
+                if u == v and not self._loops and not self._directed:
+                    continue
                 self.add_edge(u, v, label)
                 if self._directed and not data._directed and u != v:
                     self.add_edge(v, u, label)
@@ -191,7 +193,12 @@ class GenericGraph:
                 if u == v and loops is None:
                     self._loops = True
                 if fmt == "dict_of_dicts":
-                    labels = row[v] if self._multi else [row[v]]
+                    labels = row[v]
+                    if self._multi:
+                        if not isinstance(labels, list):
+                            raise ValueError("dict of dicts for multigraph must be in the format {v: {u: list}}")
+                    else:
+                        labels = [labels]
                 else:
                     if count > 1:
                         if multiedges is False:
@@ -205,6 +212,8 @@ class GenericGraph:
             seen.add(u)
 
     def _load_matrix(self, matrix, fmt, loops, multiedges, weighted):
+        if fmt == "weighted_adjacency_matrix" and weighted is False:
+            raise ValueError("Format was weighted_adjacency_matrix but weighted was False.")
         n, m = matrix.nrows(), matrix.ncols()
         self.add_vertices(range(n))
         if fmt == "incidence_matrix":
@@ -421,7 +430,17 @@ class GenericGraph:
         """
         self._check_mutable()
         if v is _MISSING:
-            u, v, label = _edge_spec(u, True)
+            if label is None:
+                u, v, label = _edge_spec(u, True)
+            else:
+                try:
+                    pair = len(u) == 2
+                except TypeError:
+                    pair = False
+                if pair:
+                    u, v = u
+                else:
+                    v = None
         if u is None:
             u = self.add_vertex()
         if v is None:
@@ -570,6 +589,8 @@ class GenericGraph:
             'Cycle graph'
         """
         if new is not None:
+            if self._immutable:
+                raise TypeError("an immutable graph does not change name")
             self._name = str(new)
             return None
         return self._name
@@ -696,7 +717,7 @@ class GenericGraph:
             sage: graphs.CycleGraph(4).has_edge(0, 1), graphs.CycleGraph(4).has_edge(0, 2)
             (True, False)
         """
-        if v is None:
+        if v is None and label is None:
             u, v, label = _edge_spec(u, True)
         values = self._adj.get(u, {}).get(v, [])
         return bool(values) and (label is None or any(x == label for x in values))
@@ -845,7 +866,7 @@ class GenericGraph:
             [0 0 1]
             [0 0 0]
         """
-        if self._multi:
+        if self._multi and any(len(values) > 1 for row in self._adj.values() for values in row.values()):
             raise NotImplementedError("don't know how to represent weights for a multigraph")
         vs = self.vertices(sort=True) if vertices is None else list(vertices)
         if vertices is not None and (len(vs) != len(self) or set(vs) != set(self)):
@@ -986,9 +1007,34 @@ class GenericGraph:
         if target is not _MISSING and target not in seen and not has_negative:
             return dist, prev, modular
         if has_nan:
-            if target is not _MISSING and len(seen) == 2 and target in weights[u] and len(weights[u]) == 1:
-                return {u: 0.0, target: weights[u][target]}, {u: None, target: u}, modular
-            raise ValueError("NaN edge weights have no shortest-path ordering")
+            if target is _MISSING:
+                raise ValueError("NaN edge weights have no shortest-path ordering")
+            # Only edges on a route from u to target can affect this query.
+            # Stop at either endpoint, so an undirected spur beyond one of
+            # them does not make an otherwise finite distance ambiguous.
+            _graph_memory(len(seen) * 256, "Weighted path reachability")
+            incoming = self._in if self._directed else self._adj
+            backwards, towards_target = [target], {target}
+            for y in backwards:
+                if y == u:
+                    continue
+                for x in incoming[y]:
+                    if x in seen and x not in towards_target:
+                        towards_target.add(x)
+                        backwards.append(x)
+            relevant, visited = [u], {u, target}
+            for x in relevant:
+                for y, w in weights[x].items():
+                    if y == u or y == x or y not in towards_target:
+                        continue
+                    if w != w:
+                        if x == u and y == target and not has_negative and not any(
+                                z not in (u, target) and z in towards_target for z in weights[u]):
+                            return {u: 0.0, target: w}, {u: None, target: u}, modular
+                        raise ValueError("NaN edge weights have no shortest-path ordering")
+                    if y not in visited:
+                        visited.add(y)
+                        relevant.append(y)
         if algorithm == "Bellman-Ford_Boost" or (algorithm is None and target is _MISSING and has_negative):
             # Bellman-Ford: improvement on the nth pass detects a reachable negative cycle.
             for step in range(len(self)):
@@ -998,8 +1044,12 @@ class GenericGraph:
                         continue
                     for y, w in weights[x].items():
                         d = dist[x] + w
-                        if y not in dist or d < dist[y]:
-                            dist[y], prev[y], changed = d, x, True
+                        if d == d and (y not in dist or d < dist[y]):
+                            dist[y], changed = d, True
+                            # A -inf distance can stop improving on a cycle.
+                            # The source still roots every reconstructed path.
+                            if y != u:
+                                prev[y] = x
                 if not changed:
                     break
                 if step + 1 == len(self):
@@ -1017,7 +1067,7 @@ class GenericGraph:
                     break
                 for y, w in weights[x].items():
                     trial = d + w
-                    if y not in dist or trial < dist[y]:
+                    if trial == trial and (y not in dist or trial < dist[y]):
                         dist[y], prev[y] = trial, x
                         serial += 1
                         heapq.heappush(heap, (trial, serial, y))
@@ -1032,9 +1082,13 @@ class GenericGraph:
         if v not in prev:
             return []
         path = [v]
-        while prev[v] is not None:
+        for _ in prev:
+            if prev[v] is None:
+                break
             v = prev[v]
             path.append(v)
+        else:
+            raise ValueError("the graph contains a negative cycle")
         path.reverse()
         if len(path) > 2 and modular and any((x, y) in modular for x, y in zip(path, path[1:])):
             raise TypeError("cannot add a finite-ring weight to a floating-point path distance")
@@ -1110,6 +1164,8 @@ class GenericGraph:
         for v in prev:
             chain = []
             while v not in lengths:
+                if len(chain) == len(prev):
+                    raise ValueError("the graph contains a negative cycle")
                 chain.append(v)
                 v = prev[v]
             length = lengths[v]
@@ -1270,15 +1326,16 @@ class GenericGraph:
             raise RuntimeError("cannot set a single label on parallel edges")
         self._adj[u][v][0] = label
 
-    def automorphism_group(self, *, order=False, return_group=True, orbits=False):
-        """The permutation group preserving adjacency and edge multiplicities.
+    def automorphism_group(self, *, order=False, return_group=True, orbits=False, edge_labels=False):
+        """The permutation group preserving adjacency and edge multiplicities,
+        and optionally edge labels.
 
         EXAMPLES::
 
             sage: graphs.CycleGraph(5).automorphism_group().order()
             10
         """
-        group = _GraphAutomorphisms(self)
+        group = _GraphAutomorphisms(self, edge_labels)
         result = [group] if return_group else []
         if order:
             result.append(group.order())
@@ -1298,8 +1355,6 @@ class GenericGraph:
             sage: G.is_isomorphic(H, certificate=True)
             (True, {0: 0, 1: 1, 2: 2})
         """
-        if edge_labels and (self._multi or other._multi):
-            raise NotImplementedError("edge-labelled multigraph isomorphism")
         r = _isomorphism(self, other, edge_labels)
         if certificate:
             return (r is not None, r)
@@ -1360,7 +1415,7 @@ class _GraphAutomorphisms:
     with the vertex set so that generators act on the user's labels.
     """
 
-    def __init__(self, graph):
+    def __init__(self, graph, edge_labels):
         from sage_permgroup import PermutationGroup
         self.vertices = tuple(graph.vertices(sort=False))
         self.index = {v: i for i, v in enumerate(self.vertices, 1)}
@@ -1371,7 +1426,7 @@ class _GraphAutomorphisms:
         for i, u in enumerate(self.vertices):
             for j in range(i + 1, len(self.vertices)):
                 fixed[u] = self.vertices[j]
-                mapping = _isomorphism(graph, graph, False, fixed)
+                mapping = _isomorphism(graph, graph, edge_labels, fixed)
                 if mapping is not None:
                     _graph_memory((len(generators) + 1) * len(self.vertices) * 32, "Graph automorphism generators")
                     generators.append([self.index[mapping[v]] for v in self.vertices])
@@ -1443,11 +1498,39 @@ def _isomorphism(G, H, labels, fixed=None):
     VG, VH = G.vertices(sort=False), H.vertices(sort=False)
     if len(VG) != len(VH):
         return None
-    if G.size() != H.size():
+    size = G.size()
+    if size != H.size():
         return None
 
+    if labels:
+        _graph_memory(int(size) * 256, "Graph isomorphism labels")
+    hashed, unhashable = {}, []
+
+    def label_id(label):
+        try:
+            color = hashed.get(label)
+        except TypeError:
+            hashable = False
+            for other, color in hashed.items():
+                if other == label:
+                    return color
+        else:
+            if color is not None:
+                return color
+            hashable = True
+        for other, color in unhashable:
+            if other == label:
+                return color
+        color = len(hashed) + len(unhashable)
+        if hashable:
+            hashed[label] = color
+        else:
+            unhashable.append((label, color))
+        return color
+
     def adj(X):
-        out = {u: {v: (ls[0] if labels else len(ls)) for v, ls in row.items()} for u, row in X._adj.items()}
+        out = {u: {v: (tuple(sorted(label_id(label) for label in ls)) if labels else len(ls))
+                   for v, ls in row.items()} for u, row in X._adj.items()}
         inn = {v: {} for v in out}
         for u, row in out.items():
             for v, value in row.items():
@@ -1847,26 +1930,36 @@ class Graph(GenericGraph):
         """
         if self._loops:
             raise ValueError("chromatic_number requires a graph without loops")
+        _graph_memory(len(self) * 256, "Graph coloring search")
         vs = sorted(self, key=lambda v: -len(self._adj[v]))
         if not vs:
             return _sa().Integer(0)
-        colors = {}
 
-        def color(i, used, k):
-            if i == len(vs):
-                return True
-            v = vs[i]
-            forbidden = {colors[w] for w in self._adj[v] if w in colors}
-            for c in range(min(used + 1, k)):
-                if c not in forbidden:
-                    colors[v] = c
-                    if color(i + 1, max(used, c + 1), k):
-                        return True
-                    del colors[v]
+        def color(k):
+            colors = {}
+            # Each frame stores the colors used by the prefix and the next
+            # choice to try for this vertex when a later vertex backtracks.
+            stack = [(0, 0)]
+            while stack:
+                i = len(stack) - 1
+                if i == len(vs):
+                    return True
+                v = vs[i]
+                used, start = stack[-1]
+                forbidden = {colors[w] for w in self._adj[v] if w in colors}
+                for c in range(start, min(used + 1, k)):
+                    if c not in forbidden:
+                        colors[v] = c
+                        stack[-1] = (used, c + 1)
+                        stack.append((max(used, c + 1), 0))
+                        break
+                else:
+                    colors.pop(v, None)
+                    stack.pop()
             return False
 
         for k in range(1, len(vs)):
-            if color(0, 0, k):
+            if color(k):
                 return _sa().Integer(k)
         return _sa().Integer(len(vs))
 

@@ -1,0 +1,35 @@
+01 labelled pair 'red'
+01 directed labelled pair 'red'
+01 labelled range 'red'
+02 directed NaN spur (1, [0, 1])
+02 undirected NaN spur (1, [0, 1])
+02 NaN after target (1, [0, 1])
+02 direct NaN target (nan, [0, 2])
+03 Bellman-Ford source cycle (-inf, [0, 1], {0: [0], 1: [0, 1]})
+04 string labels ValueError
+04 tuple labels ValueError
+04 list labels [(0, 1, 'a'), (0, 1, 'b')]
+05 undirected copy loops (3, 1, False, [(0, 1, None)])
+05 directed copy loops ValueError
+06 weighted format conflict ValueError
+06 directed format conflict ValueError
+07 permits parallels [0, 2, 2, 0]
+07 directed default weight [0, 0, 3, 0]
+07 actual parallels NotImplementedError
+07 parallel loops NotImplementedError
+08 reordered parallel labels True
+08 parallel label multiplicity False
+08 unhashable labels True
+08 directed parallel labels True
+09 deep edgeless coloring 1
+09 deep path coloring 2
+09 deep odd cycle coloring 3
+10 distinct edge labels (1, 2)
+10 equal edge labels (2, 2)
+10 parallel labelled symmetry (2, 2)
+11 combined edge arguments (False, False, True, True)
+11 directed edge arguments (False, False, True, True)
+11 unhashable vertex argument TypeError
+12 immutable rename TypeError
+12 immutable getter 'old'
+12 mutable rename (None, 'new')
