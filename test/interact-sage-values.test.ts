@@ -214,3 +214,17 @@ interact(f5, x=(0.0, 10.0))
 `);
   assert.equal(out, "f1 1.5\nf2 1\nf4 3\nf5 10.0\n");
 });
+
+test("after the fourth review: a tuple key, a Python float with a higher-precision real, a large rational default", () => {
+  // (Sage 10.10's values)
+  assert.deepEqual(run([
+    "val(lambda: slider({('a', 7): 1, 'b': 2}), 1)",
+    "val(lambda: slider(RealField(100)(1), float(2))), type(LOG[-1]).__name__",
+    "val(lambda: range_slider(RealField(100)(1), RealField(100)(2), float(0.25))), type(LOG[-1][0]).__name__",
+  ]), ["('a', 7) 'b'", "1.0 float", "(1.25, 1.75) float"]);
+  const out = cli("--sage", "-c", `
+def f(x=QQ(10)**400): print('f', repr(x))
+interact(f, x=(float(0), float(10)))
+`);
+  assert.equal(out, "f 10.0\n");
+});
