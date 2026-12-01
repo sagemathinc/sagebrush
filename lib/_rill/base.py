@@ -27,7 +27,7 @@ from .summary import max_, mean, min_, prod, sum_
 from .vecops import (all_, any_, cummax, cummin, cumprod, cumsum, diff, duplicated, in_, match, order, range_, sort,
                      unique, which, which_max, which_min)
 from .eval import NotSupported, RError
-from .values import NULL, Lang, RList, RVector, cplx_na, cplx_of, cplx_parts, sym
+from .values import NULL, Lang, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, sym
 
 INT_MAX = 2147483647
 COLON_FUZZ = 2.0 ** -23  # `:`'s length allowance, single precision's epsilon (R 4.5.3, rill-tests/core/test_3.R)
@@ -753,6 +753,13 @@ def _digits_option(a, call, sess=None):
 
 def print_value(sess, v, digits=None):
     from .eval import is_language
+    if isinstance(v, Lang) and v.attrs is not None:
+        from .formula import print_formula
+        print_formula(sess, v)
+        return
+    if isinstance(v, REnv):
+        sess.write_out("<environment: R_GlobalEnv>\n")
+        return
     if is_language(v):
         sess.write_out(fmt.deparse(v) + "\n")
         return
@@ -1062,17 +1069,27 @@ PREFLIGHT["raw"] = _preflight_raw
 PREFLIGHT["as.raw"] = _preflight_raw
 PREFLIGHT["options"] = _preflight_options
 
+
+def _preflight_attr(e, plan):
+    from .formula import attr_check
+    attr_check(e, plan)
+
+
+PREFLIGHT["attr"] = _preflight_attr
+
 # ---------------------------------------------------------------- matrices, distributions and complex parts
 # (mat.py, dist.py and cplx.py, each imported at its first call: Rill's start doesn't carry them, design §6.1's
 # rill-more group)
 
 def _lazy(module, name):
-    """The builtin `name` of mat.py, dist.py or cplx.py, the module imported at its first call."""
+    """The builtin `name` of mat.py, dist.py, cplx.py or formula.py, the module imported at its first call."""
     def run(sess, call, args):
         if module == "mat":
             from .mat import ENTRIES
         elif module == "cplx":
             from .cplx import ENTRIES
+        elif module == "formula":
+            from .formula import ENTRIES
         else:
             from .dist import ENTRIES
         return ENTRIES[name](sess, call, args)
@@ -1110,6 +1127,15 @@ qbinom_ = _lazy("dist", "qbinom")
 dpois_ = _lazy("dist", "dpois")
 ppois_ = _lazy("dist", "ppois")
 qpois_ = _lazy("dist", "qpois")
+class__ = _lazy("formula", "class")
+inherits_ = _lazy("formula", "inherits")
+attr_ = _lazy("formula", "attr")
+environment_ = _lazy("formula", "environment")
+all_vars_ = _lazy("formula", "all.vars")
+formula_ = _lazy("formula", "formula")
+as_formula_ = _lazy("formula", "as.formula")
+terms_ = _lazy("formula", "terms")
+labels_ = _lazy("formula", "labels")
 
 
 # each builtin's signature for R's matching (args.py), as R declares it: a closure's formals, or a primitive's
@@ -1214,6 +1240,14 @@ FORMALS = {
     "dpois": Closure("x", "lambda", "log", required=("x", "lambda")),
     "ppois": Closure("q", "lambda", "lower.tail", "log.p", required=("q", "lambda")),
     "qpois": Closure("p", "lambda", "lower.tail", "log.p", required=("p", "lambda")),
+    "class": Primitive("x"),
+    "inherits": Closure("x", "what", "which", required=("x", "what")),
+    "environment": Closure("fun"),
+    "all.vars": Closure("expr", "functions", "max.names", "unique", required=("expr",)),
+    "formula": Closure("x", DOTS, required=("x",)),
+    "as.formula": Closure("object", "env", required=("object",)),
+    "terms": Closure("x", DOTS, required=("x",)),
+    "labels": Closure("object", DOTS, required=("object",)),
 }
 for _f in ("as.logical", "as.integer", "as.numeric", "as.double", "as.character", "as.complex"):
     FORMALS[_f] = Primitive("x", dots=True, least=0)
@@ -1346,10 +1380,26 @@ def typeof_(sess, call, args):
         return RVector("character", ["NULL"])
     if isinstance(x, RVector):
         return RVector("character", [x.type])
+    if isinstance(x, Lang):
+        return RVector("character", ["language"])
+    if isinstance(x, Sym):
+        return RVector("character", ["symbol"])
+    if isinstance(x, REnv):
+        return RVector("character", ["environment"])
     raise NotSupported("typeof() of this kind of value")
 
 
 BUILTINS["typeof"] = typeof_
+# formulas (formula.py; `~` itself is the evaluator's)
+BUILTINS["class"] = class__
+BUILTINS["inherits"] = inherits_
+BUILTINS["attr"] = attr_
+BUILTINS["environment"] = environment_
+BUILTINS["all.vars"] = all_vars_
+BUILTINS["formula"] = formula_
+BUILTINS["as.formula"] = as_formula_
+BUILTINS["terms"] = terms_
+BUILTINS["labels"] = labels_
 # replacement functions, called by eval.py's replacement path (assign.py)
 BUILTINS["[<-"] = subassign
 BUILTINS["[[<-"] = subassign2
@@ -1377,7 +1427,7 @@ BUILTINS["order"] = order
 METHODS = {"seq": ("seq", "seq.default"), "mean": ("mean", "mean.default"), "diff": ("diff", "diff.default"),
            "unique": ("unique", "unique.default"), "duplicated": ("duplicated", "duplicated.default"),
            "solve": ("solve", "solve.default"), "det": ("det", "determinant", "determinant.matrix"),
-           "chol": ("chol", "chol.default")}
+           "chol": ("chol", "chol.default"), "terms": ("terms", "terms.formula")}
 # base's constants (values, not functions)
 VALUES = {"pi": RVector("double", [math.pi]), "T": RVector("logical", [True]), "F": RVector("logical", [False])}
 VALUES["letters"] = letters

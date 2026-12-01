@@ -1,6 +1,6 @@
 {
  "format": 1,
- "note": "Rill's gate inventory (design/rill.md \u00a79): every route scripts/rill-gates.mjs finds in lib/_rill, each with a reviewed decision; a PR that adds a route lists it here.",
+ "note": "Rill's gate inventory (design/rill.md §9): every route scripts/rill-gates.mjs finds in lib/_rill, each with a reviewed decision; a PR that adds a route lists it here.",
  "routes": {
   "builtin:!": {
    "decision": "internal",
@@ -496,11 +496,11 @@
   },
   "host:_capacity.capacity": {
    "decision": "internal",
-   "why": "reads the host's free-memory figure, for \u00a78.5's reservations"
+   "why": "reads the host's free-memory figure, for §8.5's reservations"
   },
   "host:_capacity.effective_guard_bytes": {
    "decision": "internal",
-   "why": "the allowance from that figure, for \u00a78.5's reservations"
+   "why": "the allowance from that figure, for §8.5's reservations"
   },
   "host:_memguard.SagebrushMemoryError": {
    "decision": "internal",
@@ -689,6 +689,46 @@
   "import:itertools": {
    "decision": "internal",
    "why": "iteration over R values only (chain, islice, repeat: building results without copies)"
+  },
+  "builtin:class": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:inherits": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:attr": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:environment": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:all.vars": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:formula": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:as.formula": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:terms": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:labels": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "preflight:attr": {
+   "decision": "internal",
+   "why": "attr()'s argument count (R's error) and names, checked before any argument is evaluated: no host effect"
   }
  }
 }

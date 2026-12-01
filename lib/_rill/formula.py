@@ -1,0 +1,602 @@
+"""Formulas (design/rill.md §4): `~`, terms(), formula() and as.formula(), all.vars(), and the accessors a formula
+needs, class(), inherits(), attr() and environment().  Every rule is R 4.5.3's output (rill-tests/formula/), not its
+source.
+
+A formula is the call `~` itself, a Lang, with attributes: class "formula" and .Environment, the environment it was
+written in (Rill has one, the global environment).  A terms object is the same call with terms()'s attributes.
+
+terms() reads the formula in two walks, each on its own stack, never by host recursion:
+
+- the variables, left to right: every operand that isn't one of the formula operators (`+`, `-`, `:`, `*`, `/`,
+  `%in%`, `^`, parentheses) is a variable, the response first, each once.  A number other than 0 and 1 is "invalid
+  model formula in ExtractVars", a formula inside the right side "invalid model formula", and a power that isn't a
+  number of at least 2 "invalid power in formula", each where the walk meets it (the power before its operand); a
+  `.` is "'.' in formula and no 'data' argument" after the walk.
+- the terms, each a set of variables: `a + b` both sides' terms, the left's first, each once; `a:b` every left term
+  with every right term; `a * b` is `a + b + a:b`; `a / b` is `a` and every right term with all of `a`'s variables;
+  `a %in% b` every left term with all of `b`'s variables; `(a)^n` `a`'s interactions up to order n; `a - b` the
+  left's terms but the right's.  1 and 0 set the intercept, or clear it, and the other way round on the right of a
+  minus (`y ~ x - 0` keeps it, `y ~ x + 0 + 1` too: the last one read wins); a unary minus has no terms.
+
+The terms are then ordered by their number of variables (stably), unless keep.order; a term with an offset() variable
+is dropped, and the offset attribute lists those variables.  A term's label is its variables in the variables' order,
+joined by ":".  In the factors matrix a variable of a term is 1 if the term is a main effect or the term without it
+came before, otherwise 2 (`y ~ a + a:b` codes a:b's a 2, its b 1).
+"""
+
+from . import fmt, mem
+from .eval import NotSupported, RError
+from .values import GLOBAL_ENV, MISSING, NULL, Lang, REnv, RList, RVector, Sym, sym
+
+FORMULA_OPS = frozenset(("+", "-", ":", "*", "/", "%in%", "^", "("))
+# a call's class by its function (R 4.5.3: class(quote((x))) is "("), "call" for the others
+CALL_CLASSES = frozenset(("(", "{", "<-", "=", "if", "for", "while"))
+
+
+def _chr(s):
+    return RVector("character", [s])
+
+
+def _formula_attrs():
+    return {"class": _chr("formula"), ".Environment": GLOBAL_ENV}
+
+
+def is_formula(v):
+    return isinstance(v, Lang) and v.attrs is not None and "formula" in _class_attr(v)
+
+
+def _class_attr(v):
+    c = v.attrs.get("class") if v.attrs else None
+    return c.data if c is not None else ()
+
+
+# ---------------------------------------------------------------- ~
+
+def tilde(e):
+    """`y ~ x` evaluated: the call itself, with its class and environment (R 4.5.3: `~`(a, b) is a ~ b)."""
+    if len(e.args) not in (1, 2) or any(name is not None for name, _ in e.args):
+        raise NotSupported("`~` with these arguments")
+    return Lang(e.fn, e.args, _formula_attrs())
+
+
+# ---------------------------------------------------------------- printing
+
+def print_formula(sess, v):
+    """A formula prints as its call; a terms object as its call, then each attribute but its class."""
+    from .base import print_value
+    cls = list(_class_attr(v))
+    if cls == ["formula"] and set(v.attrs) == {"class", ".Environment"} and v.attrs[".Environment"] is GLOBAL_ENV:
+        sess.write_out(fmt.deparse(v) + "\n")
+        return
+    if cls != ["terms", "formula"]:
+        raise NotSupported("printing a call with these attributes")
+    sess.write_out(fmt.deparse(v) + "\n")
+    for name, a in v.attrs.items():
+        if name == "class":
+            continue
+        sess.write_out('attr(,"%s")\n' % name)
+        print_value(sess, a)
+
+
+# ---------------------------------------------------------------- class, inherits, attr, environment
+
+def class_of(v):
+    """class(v)'s strings: its class attribute, else its implicit class."""
+    if v is NULL:
+        return ["NULL"]
+    if isinstance(v, (RVector, RList, Lang)) and v.attrs and "class" in v.attrs:
+        return list(v.attrs["class"].data)
+    if isinstance(v, Lang):
+        name = v.fn.name if isinstance(v.fn, Sym) else None
+        return [name if name in CALL_CLASSES else "call"]
+    if isinstance(v, Sym):
+        return ["name"]
+    if isinstance(v, REnv):
+        return ["environment"]
+    if isinstance(v, RList):
+        return ["list"]
+    if isinstance(v, RVector):
+        dim = v.attrs.get("dim") if v.attrs else None
+        if dim is not None:
+            return ["matrix", "array"] if len(dim.data) == 2 else ["array"]
+        return ["numeric" if v.type == "double" else v.type]
+    raise NotSupported("class() of this kind of value")
+
+
+def class_(sess, call, args):
+    cls = class_of(args[0][1])
+    with mem.reserve(len(cls), "character"):
+        return RVector("character", cls)
+
+
+def inherits(sess, call, args):
+    x, what, which = MISSING, MISSING, MISSING
+    for name, v in args:
+        if name == "x":
+            x = v
+        elif name == "what":
+            what = v
+        elif name == "which":
+            which = v
+    if not isinstance(what, RVector) or what.type != "character":
+        if isinstance(what, RVector) or what is NULL:
+            raise RError("'what' must be a character vector or an object with a nameOfClass() method", call)
+        raise NotSupported("inherits() with this 'what'")
+    if which is MISSING:
+        flag = False
+    elif isinstance(which, RVector) and which.type == "logical" and len(which.data) == 1:
+        if which.data[0] is None:
+            raise NotSupported("inherits() with which = NA")
+        flag = which.data[0]
+    elif isinstance(which, RVector) or which is NULL:
+        raise RError("'which' must be a length 1 logical vector", call)
+    else:
+        raise NotSupported("inherits() with this 'which'")
+    cls = class_of(x)
+    if flag:
+        with mem.reserve(len(what.data), "integer"):
+            return RVector("integer", [cls.index(w) + 1 if w in cls else 0 for w in what.data])
+    return RVector("logical", [any(w in cls for w in what.data)])
+
+
+def attr_check(e, plan):
+    """attr()'s shape, before its arguments run: two or three, the third exact = (R's own message)."""
+    if len(e.args) not in (2, 3):
+        raise RError("either 2 or 3 arguments are required", e)
+    names = [n for n, _ in e.args]
+    if names[:2] not in ([None, None], ["x", "which"]) or (len(names) == 3 and names[2] not in (None, "exact")):
+        raise NotSupported("attr() with these argument names")
+
+
+def attr(sess, call, args):
+    """attr(x, which, exact = FALSE): one attribute, by its name or a unique partial name."""
+    x, which = args[0][1], args[1][1]
+    exact = False
+    if len(args) == 3:
+        v = args[2][1]
+        if not (isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None):
+            raise NotSupported("attr() with this exact =")
+        exact = v.data[0]
+    if not isinstance(which, RVector) or which.type != "character":
+        if isinstance(which, RVector) or which is NULL:
+            raise RError("'which' must be of mode character", call)
+        raise NotSupported("attr() with this 'which'")
+    if len(which.data) != 1:
+        raise RError("exactly one attribute 'which' must be given", call)
+    w = which.data[0]
+    if isinstance(x, (Sym, REnv)) or x is NULL or w is None:
+        return NULL
+    if not isinstance(x, (RVector, RList, Lang)):
+        raise NotSupported("attr() of this kind of value")
+    attrs = x.attrs or {}
+    if w in attrs:
+        return attrs[w]
+    if exact:
+        return NULL
+    hits = [k for k in attrs if k.startswith(w)]
+    return attrs[hits[0]] if len(hits) == 1 else NULL
+
+
+def environment(sess, call, args):
+    """environment(): the global environment; a formula's own; NULL for a vector."""
+    fun = args[0][1] if args else NULL
+    if fun is NULL:
+        return GLOBAL_ENV
+    if isinstance(fun, Lang) and fun.attrs is not None:
+        return fun.attrs.get(".Environment", NULL)
+    if isinstance(fun, RVector):
+        return NULL
+    raise NotSupported("environment() of this kind of value")
+
+
+# ---------------------------------------------------------------- all.vars
+
+def _logical_flag(v, what):
+    if isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None:
+        return v.data[0]
+    raise NotSupported("all.vars() with this %s" % what)
+
+
+def all_vars(sess, call, args):
+    """all.vars(expr, functions = FALSE, max.names = -1L, unique = TRUE): the symbols, left to right; a function's
+    position is skipped, with whatever it holds (all.vars(quote(f(x)(y))) is "y"), unless functions."""
+    expr, functions, limit, unique = MISSING, False, -1, True
+    for name, v in args:
+        if name == "expr":
+            expr = v
+        elif name == "functions":
+            functions = _logical_flag(v, "functions =")
+        elif name == "unique":
+            unique = _logical_flag(v, "unique =")
+        elif name == "max.names":
+            if not (isinstance(v, RVector) and v.type in ("integer", "double") and len(v.data) == 1
+                    and v.data[0] is not None and v.data[0] == v.data[0]):
+                raise NotSupported("all.vars() with this max.names =")
+            limit = v.data[0]
+        else:
+            raise NotSupported("all.vars() with these arguments")
+    if isinstance(expr, (RVector, RList)) or expr is NULL:
+        return RVector("character", [])
+    if not isinstance(expr, (Lang, Sym)):
+        raise NotSupported("all.vars() of this kind of value")
+    nodes = _bound(expr)[0]
+    # (the walk's stack, the names and the set of those seen: a slot and a string's share each, per part)
+    with mem.reserve(nodes, "character", (2 * nodes, "list")):
+        return _all_vars(expr, functions, limit, unique)
+
+
+def _all_vars(expr, functions, limit, unique):
+    names, seen = [], set()
+    stack = [expr]
+    while stack:
+        e = stack.pop()
+        if isinstance(e, Sym):
+            if e.name and (not unique or e.name not in seen):
+                seen.add(e.name)
+                names.append(e.name)
+        elif isinstance(e, Lang):
+            stack.extend(v for _, v in reversed(e.args))
+            if functions:
+                stack.append(e.fn)
+        elif e is MISSING or isinstance(e, RVector) or e is NULL:
+            continue
+        else:
+            raise NotSupported("all.vars() of this kind of call")
+    return RVector("character", names[:int(limit)] if limit >= 0 else names)
+
+
+# ---------------------------------------------------------------- formula() and as.formula()
+
+def _method_error(message, call, frames):
+    err = RError(message, call)
+    err.frames = frames
+    return err
+
+
+def _from_text(sess, x, call, frames):
+    """formula.character: the text's one expression, a formula call."""
+    from .parse import ParseError, parse
+    if len(x.data) != 1:
+        raise NotSupported("formula() of %d strings" % len(x.data))
+    s = x.data[0]
+    if s is None:
+        raise _method_error("invalid formula NA_character_: not a call", call, frames)
+    with mem.reserve(0, "character", extra_bytes=mem.PARSE_BYTES_PER_CHAR * len(s)):
+        try:
+            exprs = parse(s)
+        except ParseError:
+            raise NotSupported("formula() of text that doesn't parse")
+    if len(exprs) != 1:
+        raise _method_error("parsing result not of length one, but %d" % len(exprs),
+                            Lang(sym("str2lang"), [(None, sym("s"))]), frames + ["str2lang"])
+    e = exprs[0]
+    if not isinstance(e, Lang):
+        raise _method_error("invalid formula %s: not a call" % fmt.deparse(x), call, frames)
+    if not (isinstance(e.fn, Sym) and e.fn.name == "~"):
+        raise NotSupported("formula() of a call other than ~")
+    return tilde(e)
+
+
+def _formula(sess, x, call, frames, method_call):
+    if is_formula(x):
+        if "terms" in _class_attr(x):
+            return Lang(x.fn, x.args, {"class": _chr("formula"), ".Environment": x.attrs.get(".Environment", NULL)})
+        return x
+    if isinstance(x, Lang) and x.attrs is None and isinstance(x.fn, Sym) and x.fn.name == "~":
+        return tilde(x)
+    if isinstance(x, RVector) and x.type == "character":
+        return _from_text(sess, x, method_call("formula.character"), frames + ["formula.character"])
+    if isinstance(x, (RVector, RList)) and x is not NULL:
+        # (formula.default's error, in the call R names, of which Rscript prints the first line)
+        head = Lang(sym("%||%"), [(None, Lang(sym("attr"), [(None, sym("x")), (None, _chr("formula"))])),
+                                  (None, Lang(sym("{"), [(None, sym("x"))]))])
+        raise _method_error("invalid formula", head, frames + ["formula.default", "%||%"])
+    raise NotSupported("formula() of this kind of value")
+
+
+def formula(sess, call, args):
+    if len(args) != 1:
+        raise NotSupported("formula() with these arguments")
+    return _formula(sess, args[0][1], call, ["formula"], lambda m: Lang(sym(m), call.args))
+
+
+def as_formula(sess, call, args):
+    if len(args) != 1:
+        raise NotSupported("as.formula() with these arguments")
+    x = args[0][1]
+    if is_formula(x):
+        return x
+    method = lambda m: Lang(sym(m), [(None, sym("object")), ("env", Lang(sym("baseenv"), []))])
+    return _formula(sess, x, call, ["as.formula", "formula"], method)
+
+
+# ---------------------------------------------------------------- terms()
+
+def _number(e):
+    return isinstance(e, RVector) and e.type in ("integer", "double") and not e.attrs and len(e.data) == 1
+
+
+def _is_op(e, ops=FORMULA_OPS):
+    return isinstance(e, Lang) and isinstance(e.fn, Sym) and e.fn.name in ops and 1 <= len(e.args) <= 2
+
+
+def _power(e, call):
+    """`^`'s power: a number, truncated, of at least 2."""
+    p = e.args[1][1] if len(e.args) == 2 else None
+    if p is None or not _number(p) or p.data[0] is None or p.data[0] != p.data[0] or abs(p.data[0]) == float("inf"):
+        raise RError("invalid power in formula", call)
+    n = int(p.data[0])
+    if n < 2:
+        raise RError("invalid power in formula", call)
+    return n
+
+
+def _bound(x):
+    """(nodes, characters): the formula's parts, and a bound on the characters of their deparse (a name or a string
+    twice its length and its quotes, as escapes may double it; a number 30; a call its parentheses, and each
+    argument its separator, spacing and name), counted on a stack before anything is built."""
+    nodes = chars = 0
+    stack = [x]
+    while stack:
+        e = stack.pop()
+        nodes += 1
+        if isinstance(e, Sym):
+            chars += 2 * len(e.name) + 2
+        elif isinstance(e, Lang):
+            chars += 4 + sum(6 + (2 * len(name) + 3 if name else 0) for name, _ in e.args)
+            stack.append(e.fn)
+            stack.extend(v for _, v in e.args)
+        elif isinstance(e, RVector) and e.type == "character":
+            chars += sum(2 * len(s) + 2 if s is not None else 13 for s in e.data)
+        else:
+            chars += 30
+    return nodes, chars
+
+
+def _variables(lhs, rhs, call):
+    """The variables, left to right, each once (by its deparse): [(expr, label)] and the label's index."""
+    out, at = [], {}
+
+    def add(e):
+        label = fmt.deparse(e)
+        if "\n" in label:
+            raise NotSupported("terms() of a variable longer than a line")
+        if label not in at:
+            at[label] = len(out)
+            out.append((e, label))
+
+    if lhs is not None:
+        add(lhs)
+    dot = False
+    stack = [rhs]
+    while stack:
+        e = stack.pop()
+        if isinstance(e, Sym):
+            if e.name == ".":
+                dot = True
+            else:
+                add(e)
+        elif _number(e):
+            if e.data[0] not in (0, 1):
+                raise RError("invalid model formula in ExtractVars", call)
+        elif _is_op(e):
+            if e.fn.name == "^":
+                _power(e, call)
+                stack.append(e.args[0][1])
+            else:
+                stack.extend(v for _, v in reversed(e.args))
+        elif isinstance(e, Lang) and isinstance(e.fn, Sym) and e.fn.name == "~":
+            raise RError("invalid model formula", call)
+        elif isinstance(e, Lang):
+            add(e)
+        elif isinstance(e, RVector) and e.type == "character" and len(e.data) == 1:
+            raise RError("invalid model formula in ExtractVars", call)
+        else:
+            raise NotSupported("terms() of a formula with this operand")
+    if dot:
+        raise RError("'.' in formula and no 'data' argument", call)
+    return out, at
+
+
+class _Charge:
+    """terms()'s reservations, one per list of terms it builds, held until it returns (§8.5): an upper bound of its
+    peak, as every list it makes is counted.  A term costs its list slot and its set of variables, a Python int of
+    a byte per eight variables beyond an integer's."""
+
+    def __init__(self, nvars):
+        self.extra = nvars // 8 + 1
+        self.held = []
+
+    def __call__(self, n):
+        self.hold(mem.reserve(n, "list", (n, "integer"), extra_bytes=n * self.extra))
+
+    def hold(self, r):
+        r.__enter__()
+        self.held.append(r)
+
+    def release(self):
+        while self.held:
+            self.held.pop().__exit__(None, None, None)
+
+
+def _plus(a, b):
+    seen = set(a)
+    return a + [t for t in b if not (t in seen or seen.add(t))]
+
+
+def _unique(ts):
+    seen = set()
+    return [t for t in ts if not (t in seen or seen.add(t))]
+
+
+def _union(ts):
+    u = 0
+    for t in ts:
+        u |= t
+    return u
+
+
+def _encode(rhs, at, charge, call):
+    """The right side's terms, as sets of variable indices (bit masks), and the intercept."""
+    intercept = [True]
+    # (each frame: expression, parity, its operands' results so far)
+    stack = [[rhs, True, []]]
+    result = None
+    while stack:
+        frame = stack[-1]
+        e, parity, done = frame
+        if _is_op(e) and e.fn.name != "^" and len(done) < len(e.args):
+            k = len(done)
+            flip = e.fn.name == "-" and (len(e.args) == 1 or k == 1)
+            stack.append([e.args[k][1], parity != flip, []])
+            continue
+        if _is_op(e) and e.fn.name == "^" and not done:
+            stack.append([e.args[0][1], parity, []])
+            continue
+        stack.pop()
+        if isinstance(e, Sym) or (isinstance(e, Lang) and not _is_op(e)):
+            r = [1 << at[fmt.deparse(e)]]
+        elif _number(e):
+            intercept[0] = parity if e.data[0] == 1 else not parity
+            r = []
+        else:
+            op = e.fn.name
+            if op == "(" or (op == "+" and len(done) == 1):
+                r = done[0]
+            elif op == "-" and len(done) == 1:
+                r = []
+            elif op == "+":
+                r = _plus(done[0], done[1])
+            elif op == "-":
+                drop = set(done[1])
+                r = [t for t in done[0] if t not in drop]
+            elif op == ":" or op == "*":
+                a, b = done
+                charge(len(a) * len(b))
+                cross = _unique([x | y for x in a for y in b])
+                r = cross if op == ":" else _plus(_plus(a, b), cross)
+            elif op == "/":
+                a, b = done
+                u = _union(a)
+                r = _plus(a, _unique([u | y for y in b]))
+            elif op == "%in%":
+                a, b = done
+                u = _union(b)
+                r = _unique([x | u for x in a])
+            else:  # "^"
+                a = done[0]
+                r = list(a)
+                for _ in range(_power(e, call) - 1):
+                    charge(len(r) * len(a))
+                    nxt = _plus(r, _unique([x | y for x in r for y in a]))
+                    if len(nxt) == len(r):
+                        break
+                    r = nxt
+        charge(len(r))
+        if stack:
+            stack[-1][2].append(r)
+        else:
+            result = r
+    return result, intercept[0]
+
+
+def _popcount(t):
+    return bin(t).count("1")
+
+
+def terms_formula(x, keep_order, call):
+    """terms(x) of a formula: the terms object (see the module's docstring)."""
+    if len(x.args) == 2:
+        lhs, rhs = x.args[0][1], x.args[1][1]
+    elif len(x.args) == 1:
+        lhs, rhs = None, x.args[0][1]
+    else:
+        raise NotSupported("terms() of this formula")
+    # (the walks: their stacks, the variables and their index, a label per variable, and the deparses, one
+    # variable's built at a time beyond the labels kept)
+    nodes, chars = _bound(x)
+    charge = _Charge(0)
+    try:
+        charge.hold(mem.reserve(nodes, "list", (nodes, "character"), extra_bytes=2 * chars))
+        vars_, at = _variables(lhs, rhs, call)
+        nv = len(vars_)
+        charge.extra = nv // 8 + 1
+        ts, intercept = _encode(rhs, at, charge, call)
+        first = 1 if lhs is not None else 0
+        offsets = [i for i in range(first, nv)
+                   if isinstance(vars_[i][0], Lang) and isinstance(vars_[i][0].fn, Sym) and vars_[i][0].fn.name == "offset"]
+        if offsets:
+            mask = _union(1 << i for i in offsets)
+            charge(len(ts))
+            ts = [t for t in ts if not t & mask]
+        if not keep_order:
+            charge(len(ts))
+            ts = sorted(ts, key=_popcount)
+        nt = len(ts)
+        chars = sum(sum(len(vars_[i][1]) + 1 for i in range(nv) if t >> i & 1) for t in ts)
+        # (the factors matrix, the labels twice (term.labels and the matrix's column names), the order, the terms
+        # already coded (a set), and the attributes' lists)
+        with mem.reserve(nv * nt, "integer", (2 * nt, "character"), (2 * nt, "integer"), (nt + nv + 8, "list"),
+                         extra_bytes=2 * chars):
+            labels = [":".join(vars_[i][1] for i in range(nv) if t >> i & 1) for t in ts]
+            attrs = {"variables": Lang(sym("list"), [(None, e) for e, _ in vars_])}
+            if offsets:
+                attrs["offset"] = RVector("integer", [i + 1 for i in offsets])
+            if nt:
+                before = set()
+                codes = [0] * (nv * nt)
+                for j, t in enumerate(ts):
+                    for i in range(nv):
+                        if t >> i & 1:
+                            codes[j * nv + i] = 1 if t == 1 << i or (t & ~(1 << i)) in before else 2
+                    before.add(t)
+                attrs["factors"] = RVector("integer", codes, {
+                    "dim": RVector("integer", [nv, nt]),
+                    "dimnames": RList([RVector("character", [label for _, label in vars_]),
+                                       RVector("character", labels)])})
+            else:
+                attrs["factors"] = RVector("integer", [])
+            attrs["term.labels"] = RVector("character", labels)
+            attrs["order"] = RVector("integer", [_popcount(t) for t in ts])
+            attrs["intercept"] = RVector("integer", [1 if intercept else 0])
+            attrs["response"] = RVector("integer", [1 if lhs is not None else 0])
+            attrs["class"] = RVector("character", ["terms", "formula"])
+            attrs[".Environment"] = x.attrs.get(".Environment", NULL)
+            return Lang(x.fn, x.args, attrs)
+    finally:
+        charge.release()
+
+
+def terms(sess, call, args):
+    """terms(x, keep.order = FALSE): a formula's terms; a terms object as it is."""
+    x = args[0][1]
+    keep = False
+    for name, v in args[1:]:
+        if name != "keep.order":
+            raise NotSupported("terms() with these arguments")
+        if not (isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None):
+            raise NotSupported("terms() with this keep.order =")
+        keep = v.data[0]
+    if is_formula(x):
+        if "terms" in _class_attr(x):
+            return x
+        # (its errors name terms.formula: base.METHODS)
+        return terms_formula(x, keep, call)
+    if isinstance(x, RVector):
+        # (terms.default reads x$terms first: R 4.5.3's error for an atomic vector)
+        err = RError("$ operator is invalid for atomic vectors", Lang(sym("$"), [(None, sym("x")), (None, sym("terms"))]))
+        err.frames = ["terms", "terms.default", "%||%", "%||%"]
+        raise err
+    raise NotSupported("terms() of this kind of value")
+
+
+def labels(sess, call, args):
+    """labels() of a terms object: its term labels."""
+    x = args[0][1]
+    if len(args) != 1 or not (is_formula(x) and "terms" in _class_attr(x)):
+        raise NotSupported("labels() of this kind of value")
+    return x.attrs["term.labels"]
+
+
+ENTRIES = {"labels": labels, "class": class_, "inherits": inherits, "attr": attr, "environment": environment, "all.vars": all_vars,
+           "formula": formula, "as.formula": as_formula, "terms": terms}

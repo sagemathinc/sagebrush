@@ -15,7 +15,7 @@ import re
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, RList, RVector, cplx_na, cplx_of, cplx_parts, sym
+from .values import MISSING, NULL, Lang, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, sym
 
 INT_MAX = 2147483647
 TYPES = ("logical", "integer", "double", "complex", "character")
@@ -48,6 +48,11 @@ def length_(sess, call, args):
     v = args[0][1]
     if isinstance(v, RList):
         return RVector("integer", [len(v.data)])
+    if isinstance(v, Lang):
+        # (a call counts its function: length(y ~ x) is 3)
+        return RVector("integer", [1 + len(v.args)])
+    if isinstance(v, Sym):
+        return RVector("integer", [1])
     v = _atomic(v, "length()")
     return RVector("integer", [0 if v is NULL else len(v.data)])
 

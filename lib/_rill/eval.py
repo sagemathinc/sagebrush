@@ -314,6 +314,11 @@ class Session:
             self.visible = True
             self.depth -= 1
             return "return", None, args[0][1]
+        if name == "~":
+            from .formula import tilde
+            self.visible = True
+            self.depth -= 1
+            return "return", None, tilde(e)
         if name in ("<-", "=", "<<-"):
             target = args[0][1]
             if isinstance(target, Sym):

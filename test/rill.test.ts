@@ -31,7 +31,7 @@ function py(src: string, cwd = ROOT) {
 const ESCAPES = [
   '.Call("x")', '.External("x")', '.C("x")', ".Internal(f())", '.Primitive("sum")', 'get("__import__")', 'mget("x")',
   'exists("x")', "as.environment(1)", "sys.function()", 'eval(parse(text = "1"))', "environment(sum)",
-  'attr(1, "__class__")', "ls()", 'as.name("x")', '`__import__`("os")', '`getattr`(1, "x")', '`exec`("1")',
+  "ls()", 'as.name("x")', '`__import__`("os")', '`getattr`(1, "x")', '`exec`("1")',
   '`open`("x")', 'source("x.R")', 'system("touch made-by-rill")', 'system2("touch", "made-by-rill")', 'shell("x")',
   'download.file("https://example.com", "made-by-rill")', 'url("https://example.com")', 'read.csv("x.csv")',
   'readLines("x")', 'file("made-by-rill", "w")', 'file.remove("x")', 'writeLines("a", "made-by-rill")',
@@ -49,6 +49,20 @@ test("§9: every escape-shaped, file, network and process call is an R error bef
       assert.match(r.stderr, /^Error/, `${src}: an R error: ${r.stderr}`);
       assert.doesNotMatch(r.stderr, /Traceback|File "|\.py"|RecursionError|RangeError/, `${src}: no host detail: ${r.stderr}`);
       assert.deepEqual(readdirSync(dir), [], `${src}: no file made`);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// (design §9's pins) introspection Rill supports gives R's own values, never a host object: attr() of a host's
+// attribute name is R's NULL, as R 4.5.3 prints it (rill-tests/formula/test_1.R#attr-host-names)
+test("§9: attr() of a host's attribute name is R's NULL", () => {
+  const dir = mkdtempSync(join(tmpdir(), "rill-attr-"));
+  try {
+    for (const src of ['attr(1, "__class__")', 'attr(y ~ x, "__dict__")', 'attr(quote(f(x)), "__class__")', 'attr(c(a = 1), "__len__")']) {
+      const r = rill(src, dir);
+      assert.deepEqual([r.stdout, r.stderr, r.status], ["NULL\n", "", 0], src);
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -267,6 +281,7 @@ s.evaluate(parse("lx <- x > 25")[0])
 s.evaluate(parse("xa <- x")[0])
 s.evaluate(parse("xb <- x")[0])
 s.evaluate(parse("wa <- w")[0])
+s.evaluate(parse("fxz <- y ~ x + z")[0])
 mem.SMALL_BYTES = 0
 cases = {
   "1:100": 100 * 32,
@@ -439,6 +454,11 @@ cases["c(%s = w)" % TAG] = 50 * 64 * 2 + 50 * 136 * 2 + 4 * (50 * 1002 + 141)
 # (grader's #999 TESTS row 4) the digits' decades: a1 ... a10 has 9 + 2 = 11 digits; a1 ... a100 has 9 + 180 + 3 = 192
 cases["c(a = t10)"] = 10 * 32 * 2 + 10 * 136 * 2 + 4 * (10 + 11)
 cases["c(a = t100)"] = 100 * 32 * 2 + 100 * 136 * 2 + 4 * (100 + 192)
+# (formulas) class: its strings; inherits(which = TRUE): a position per class asked for; all.vars: a string, and two
+# slots (its stack and the set of names seen), per part of the formula (7: the call, `~`, y, x + z's call, `+`, x, z)
+cases["class(mx)"] = 2 * 136
+cases["inherits(x, ch, TRUE)"] = 2 * 32
+cases["all.vars(fxz)"] = 7 * 136 + 2 * 7 * 8
 peak = [0]
 real_enter = mem.Reservation.__enter__
 def spy(self):
@@ -1146,5 +1166,71 @@ print(json.dumps(out))
 `);
   for (const [src, r] of Object.entries<any>(got)) {
     assert.deepEqual(r, [0, 0], `${src}: refused with nothing built and nothing left reserved`);
+  }
+});
+
+// (formulas) terms() holds a reservation for its walks (a slot and a string per part of the formula, and twice
+// _bound's characters), one per list of terms it builds (a slot, an integer and a byte per eight variables, plus one,
+// each term), then the terms object's (the factors matrix, two strings and two integers per term, the attributes'
+// slots, and twice the labels' characters): y ~ a * b has 7 parts and 52 bounded characters; its lists hold
+// 1 + 1 + 1 (a:b) + 3 (a + b + a:b) + 3 (sorted) terms; its labels a, b and a:b count 2 + 2 + 4 characters
+test("§8.5: terms() reserves its whole peak first, refused one byte short; its measured peak stays within it", () => {
+  const got = py(`
+import json, tracemalloc
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+import _memguard
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse("fab <- y ~ a * b")[0])
+v = " + ".join("a%d" % i for i in range(1, 13))
+big = {"power": "y ~ (%s)^3" % v,
+       "long names": "y ~ " + " + ".join("variable_with_a_long_name_%d" % i for i in range(300)),
+       "calls": "y ~ " + " + ".join("log(x%d, base = 2)" % i for i in range(200)),
+       "interactions": "y ~ (a + b + c + d):(e + g + h + i):(j + k) + a * b * c * d * e"}
+for i, src in enumerate(big.values()):
+    s.evaluate(parse("f%d <- %s" % (i, src))[0])
+mem.SMALL_BYTES = 0
+peak = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    peak[0] = max(peak[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+out = {}
+want = (7 * 8 + 7 * 136 + 2 * 52) + 9 * (8 + 32 + 1) + (9 * 32 + 6 * 136 + 6 * 32 + 14 * 8 + 2 * 8)
+mem._allowance = lambda: (want - mem.open_bytes(), None)
+peak[0] = 0
+s.evaluate(parse("t <- terms(fab)")[0])
+at = peak[0]
+mem._allowance = lambda: (want - 1 - mem.open_bytes(), None)
+try:
+    s.evaluate(parse("t <- terms(fab)")[0])
+    short = "admitted"
+except _memguard.SagebrushMemoryError:
+    short = "refused"
+out["fab"] = [want, at, short, mem.open_bytes()]
+mem._allowance = lambda: (1 << 40, None)
+for i, what in enumerate(big):
+    for code in ("t <- terms(f%d)" % i, "v <- all.vars(f%d)" % i):
+        peak[0] = 0
+        tracemalloc.start()
+        base = tracemalloc.get_traced_memory()[0]
+        s.evaluate(parse(code)[0])
+        used = tracemalloc.get_traced_memory()[1] - base
+        tracemalloc.stop()
+        out["%s: %s" % (what, code)] = [used, peak[0], mem.open_bytes()]
+print(json.dumps(out))
+`);
+  const [want, at, short, open] = got.fab;
+  assert.equal(at, want, `terms(y ~ a * b): the whole peak reserved (${at} of ${want})`);
+  assert.equal(short, "refused", "terms(y ~ a * b): refused one byte short");
+  assert.equal(open, 0, "terms(y ~ a * b): nothing left reserved");
+  delete got.fab;
+  for (const [what, [used, reserved, left]] of Object.entries<any>(got)) {
+    assert.ok(used > 1000, `${what}: the measure saw the work (${used})`);
+    assert.ok(used <= reserved, `${what}: allocated ${used} bytes, reserved ${reserved}`);
+    assert.equal(left, 0, `${what}: nothing left reserved`);
   }
 });
