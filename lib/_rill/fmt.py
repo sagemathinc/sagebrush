@@ -282,9 +282,12 @@ def _print_named(strs, names, write, opts):
 
 # ---------------------------------------------------------------- deparse
 
-BINARY_SPACED = {"+", "-", "*", "/", "<-", "<<-", "=", "==", "!=", "<", ">", "<=", ">=", "&", "&&",
+BINARY_SPACED = {"+", "-", "*", "<-", "<<-", "=", "==", "!=", "<", ">", "<=", ">=", "&", "&&",
                  "|", "||", "~"}
 BINARY_TIGHT = {"^", ":", "$", "@", "::", ":::"}
+# (R 4.5.3 deparses these without spaces too, but parenthesizes a complex operand as the spaced ones do: a/b,
+# a%%b, a%/%b, 1/(0+2i))
+ARITH_TIGHT = {"/", "%%", "%/%"}
 UNARY = {"-", "+", "!", "~"}
 RESERVED = {"if", "else", "repeat", "while", "function", "for", "next", "break", "TRUE", "FALSE",
             "NULL", "Inf", "NaN", "NA", "NA_integer_", "NA_real_", "NA_character_", "NA_complex_", "in"}
@@ -398,6 +401,8 @@ def _expand(e):
         n = len(args)
         if n == 2 and all(a[0] is None for a in args):
             a, b = args[0][1], args[1][1]
+            if f in ARITH_TIGHT:
+                return [_operand(a), f, _operand(b)]
             if f in BINARY_SPACED or (f.startswith("%") and f.endswith("%") and len(f) > 1):
                 return [_operand(a), " %s " % f, BREAK, _operand(b)]
             if f in BINARY_TIGHT:
