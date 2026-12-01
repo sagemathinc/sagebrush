@@ -761,6 +761,10 @@ def print_value(sess, v, digits=None):
     if factors.is_factor(v):
         _print_factor(sess, v, opts)
         return
+    if isinstance(v, RVector) and v.attrs and "class" in v.attrs and "summaryDefault" in v.attrs["class"].data:
+        from .stats import print_summary_default
+        print_summary_default(sess, v, digits)
+        return
     if frames.is_df(v):
         strings, extra = frames.print_need(v)
         with mem.reserve(0, "character", (strings, "character"), extra_bytes=extra):
@@ -1073,12 +1077,14 @@ PREFLIGHT["options"] = _preflight_options
 # rill-more group)
 
 def _lazy(module, name):
-    """The builtin `name` of mat.py, dist.py or cplx.py, the module imported at its first call."""
+    """The builtin `name` of mat.py, dist.py, cplx.py or stats.py, the module imported at its first call."""
     def run(sess, call, args):
         if module == "mat":
             from .mat import ENTRIES
         elif module == "cplx":
             from .cplx import ENTRIES
+        elif module == "stats":
+            from .stats import ENTRIES
         else:
             from .dist import ENTRIES
         return ENTRIES[name](sess, call, args)
@@ -1098,6 +1104,14 @@ chol_ = _lazy("mat", "chol")
 chol2inv_ = _lazy("mat", "chol2inv")
 diag_ = _lazy("mat", "diag")
 outer_ = _lazy("mat", "outer")
+median_ = _lazy("stats", "median")
+quantile_ = _lazy("stats", "quantile")
+var_ = _lazy("stats", "var")
+sd_ = _lazy("stats", "sd")
+fivenum_ = _lazy("stats", "fivenum")
+IQR_ = _lazy("stats", "IQR")
+mad_ = _lazy("stats", "mad")
+summary_ = _lazy("stats", "summary")
 Re_ = _lazy("cplx", "Re")
 Im_ = _lazy("cplx", "Im")
 outer_op_ = _lazy("mat", "%o%")
@@ -1211,6 +1225,14 @@ FORMALS = {
     "chol2inv": Closure("x", "size", "LINPACK", required=("x",)),
     "diag": Closure("x", "nrow", "ncol", "names"),
     "outer": Closure("X", "Y", "FUN", DOTS, required=("X", "Y")),
+    "median": Closure("x", "na.rm", DOTS, required=("x",)),
+    "quantile": Closure("x", "probs", "na.rm", "names", "type", "digits", "fuzz", DOTS, required=("x",)),
+    "var": Closure("x", "y", "na.rm", "use", required=("x",)),
+    "sd": Closure("x", "na.rm", required=("x",)),
+    "fivenum": Closure("x", "na.rm", required=("x",)),
+    "IQR": Closure("x", "na.rm", "type", required=("x",)),
+    "mad": Closure("x", "center", "constant", "na.rm", "low", "high", required=("x",)),
+    "summary": Closure("object", DOTS, required=("object",)),
     "dnorm": Closure("x", "mean", "sd", "log", required=("x",)),
     "pnorm": Closure("q", "mean", "sd", "lower.tail", "log.p", required=("q",)),
     "qnorm": Closure("p", "mean", "sd", "lower.tail", "log.p", required=("p",)),
@@ -1294,6 +1316,14 @@ BUILTINS["chol2inv"] = chol2inv_
 BUILTINS["diag"] = diag_
 BUILTINS["outer"] = outer_
 BUILTINS["%o%"] = outer_op_
+BUILTINS["median"] = median_
+BUILTINS["quantile"] = quantile_
+BUILTINS["var"] = var_
+BUILTINS["sd"] = sd_
+BUILTINS["fivenum"] = fivenum_
+BUILTINS["IQR"] = IQR_
+BUILTINS["mad"] = mad_
+BUILTINS["summary"] = summary_
 BUILTINS["dnorm"] = dnorm_
 BUILTINS["pnorm"] = pnorm_
 BUILTINS["qnorm"] = qnorm_
@@ -1396,7 +1426,8 @@ BUILTINS["order"] = order
 METHODS = {"seq": ("seq", "seq.default"), "mean": ("mean", "mean.default"), "diff": ("diff", "diff.default"),
            "unique": ("unique", "unique.default"), "duplicated": ("duplicated", "duplicated.default"),
            "solve": ("solve", "solve.default"), "det": ("det", "determinant", "determinant.matrix"),
-           "chol": ("chol", "chol.default")}
+           "chol": ("chol", "chol.default"), "quantile": ("quantile", "quantile.default"),
+           "median": ("median", "median.default")}
 # base's constants (values, not functions)
 VALUES = {"pi": RVector("double", [math.pi]), "T": RVector("logical", [True]), "F": RVector("logical", [False])}
 VALUES["letters"] = letters
