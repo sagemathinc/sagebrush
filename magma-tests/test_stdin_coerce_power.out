@@ -53,3 +53,23 @@ Runtime error in '!': Illegal coercion
 
 9
 5
+
+>> "a"!3;
+      ^
+Runtime error in '!': Illegal coercion
+
+
+>> true!3;
+       ^
+Runtime error in '!': Illegal coercion
+
+
+>> (1/2)!3;
+        ^
+Runtime error in '!': Illegal coercion
+
+
+>> 7!3;
+    ^
+Runtime error in '!': Illegal coercion
+
