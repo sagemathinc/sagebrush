@@ -1408,12 +1408,12 @@ class Parser {
   }
 
   cmpExpr(): string {
-    const l = this.addExpr();
+    const l = this.setExpr();
     const ops: Record<string, string> = { eq: "_eq", ne: "_ne", lt: "_lt", le: "_le", gt: "_gt", ge: "_ge", in: "_in", notin: "_notin", subset: "_subset", notsubset: "_notsubset", cmpeq: "_cmpeq", cmpne: "_cmpne" };
     const t = this.peek();
     if (t.t === "kw" && ops[t.v]) {
       this.next();
-      const r = this.addExpr();
+      const r = this.setExpr();
       // eq, ne, in and notin refuse values of different kinds, pointing at
       // the operator
       if (t.v !== "cmpeq" && t.v !== "cmpne") return `_m.${ops[t.v]}(${l}, ${r}, (${t.line}, ${t.col}))`;
@@ -1423,7 +1423,7 @@ class Parser {
     return l;
   }
 
-  // (cat binds tighter than * / div mod meet and + - join, looser than ^ and the unary operators, as Magma 2.18-5
+  // (cat binds tighter than * / div mod, + - and the set operators, looser than ^ and the unary operators, as Magma 2.18-5
   // reads it: 2/1 cat [1] is 2/(1 cat [1]), (1/2) + 2 cat [1] is (1/2) + (2 cat [1]))
   catExpr(): string {
     const first = this.unary();
@@ -1436,15 +1436,32 @@ class Parser {
     return this.chain(first, steps);
   }
 
+  // The set operators bind looser than + and -, each its own level, from the loosest: join, diff, sdiff, meet
+  // (Magma 2.18-5: {3} join {1,2} meet {2} is {2, 3}, {1,2,3} diff {2} join {2} is {1, 2, 3}, {1,2} diff {2}
+  // sdiff {2,3} is {1, 2}, and 1 + {2} meet {2} cat [1] is (1 + {2}) meet ({2} cat [1]), its error at the +)
+  setExpr(level = 0): string {
+    const ops = ["join", "diff", "sdiff", "meet"];
+    const sub = () => (level + 1 < ops.length ? this.setExpr(level + 1) : this.addExpr());
+    const first = sub();
+    const steps: Parameters<Parser["chain"]>[1] = [];
+    while (this.at(ops[level])) {
+      const t = this.next();
+      const f = `_m._${t.v}`;
+      const r = sub(), pos = `(${t.line}, ${t.col})`;
+      steps.push({ nest: (l) => `${f}(${l}, ${r}, ${pos})`, op: f, r, pos });
+    }
+    return this.chain(first, steps);
+  }
+
   // + - * / div mod ^ go through runtime helpers, which refuse what only
   // Python gives a meaning ("ab" * 3, [1] + [2], true + 1) with Magma's
   // error at the operator
   addExpr(): string {
     const first = this.mulExpr();
     const steps: Parameters<Parser["chain"]>[1] = [];
-    while (this.at("+") || this.at("-") || this.at("join") || this.at("diff") || this.at("sdiff")) {
+    while (this.at("+") || this.at("-")) {
       const t = this.next();
-      const f = `_m.${t.v === "+" ? "_add" : t.v === "-" ? "_sub" : `_${t.v}`}`;
+      const f = `_m.${t.v === "+" ? "_add" : "_sub"}`;
       const r = this.mulExpr(), pos = `(${t.line}, ${t.col})`;
       steps.push({ nest: (l) => `${f}(${l}, ${r}, ${pos})`, op: f, r, pos });
     }
@@ -1456,9 +1473,9 @@ class Parser {
     const first = this.catExpr();
     const i1 = this.i;
     const steps: Parameters<Parser["chain"]>[1] = [];
-    while (this.at("*") || this.at("/") || this.at("div") || this.at("mod") || this.at("meet")) {
+    while (this.at("*") || this.at("/") || this.at("div") || this.at("mod")) {
       const t = this.next();
-      const f = `_m.${{ "*": "_mul", "/": "_div", div: "_idiv", mod: "_mod", meet: "_meet" }[t.v]}`;
+      const f = `_m.${{ "*": "_mul", "/": "_div", div: "_idiv", mod: "_mod" }[t.v]}`;
       const r0 = this.i;
       const r = this.catExpr(), pos = `(${t.line}, ${t.col})`;
       if (t.v === "/" && !steps.length) this.zeroDenominator(i0, i1, r0, this.i);
