@@ -753,7 +753,10 @@ def _outer_apply(sess, f, name, fun_call, x, y, xr, yr, extra, nx, ny, xn, yn):
         if err.call is as_call or err.call is None:
             err.call = fun_call
         if closure:
-            err.frames = ["FUN"] + (err.frames or [])
+            # (the function's own frame is FUN, the name it is called by: R 4.5.3, an invalid ties.method in
+            # outer(1, 2, "rank", ...) is "Calls: outer -> FUN -> match.arg", seq's "outer -> FUN -> seq.default")
+            inner = list(err.frames or [])
+            err.frames = ["FUN"] + (inner[1:] if inner and inner[0] == name else inner)
         raise _in_outer(err)
     finally:
         sess.warnings[seen:] = [(fun_call if c is None or c is as_call else c, m) for c, m in sess.warnings[seen:]]

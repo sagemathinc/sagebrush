@@ -275,6 +275,18 @@
    "status": 1,
    "stderr": "Error in match.arg(method) : \n  'arg' should be one of \"auto\", \"shell\", \"radix\"\nCalls: order -> match.arg\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "rank-error-method-in-outer",
+   "status": 1,
+   "stderr": "Error in match.arg(ties.method) : \n  'arg' should be one of \"average\", \"first\", \"last\", \"random\", \"max\", \"min\"\nCalls: outer -> FUN -> match.arg\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "order-error-method-in-outer",
+   "status": 1,
+   "stderr": "Error in match.arg(method) : \n  'arg' should be one of \"auto\", \"shell\", \"radix\"\nCalls: outer -> FUN -> match.arg\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/vec/test_8.R",

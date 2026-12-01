@@ -92,3 +92,7 @@ rank(list(1, 2, NA), na.last = FALSE, ties.method = "max")
 options(useFancyQuotes = FALSE); rank(1:3, ties.method = "bogus")
 #-- order-error-method-plain-quotes
 options(useFancyQuotes = FALSE); order(3:1, method = "bogus")
+#-- rank-error-method-in-outer
+options(useFancyQuotes = FALSE); outer(1, 2, "rank", ties.method = "bogus")
+#-- order-error-method-in-outer
+options(useFancyQuotes = FALSE); outer(1, 2, "order", method = "bogus")
