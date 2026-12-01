@@ -77,6 +77,28 @@ test("ComplexField(p) numbers meeting CC beyond the doubles' range: refused", ()
   assert.equal(out, "96 96\n");
 });
 
+// CC on the left of a product with the same ComplexField(p) numbers: it meets them in CC's 53-bit field, as Sage
+// (master's #2743).  A product past the doubles is refused (Sage's CC holds it, sagebrush's doesn't); one within them
+// is Sage 10.10's value, -1 + I or 1 + I here.
+test("CC on the left times a ComplexField(p) number at the doubles' range: Sage's value, or refused past it", () => {
+  const src = [
+    "C = ComplexField(100)",
+    "MAXD = (2 - QQ(2)^-52) * 2^1023",
+    "vals = [MAXD + QQ(2)^970, QQ(2)^1024, QQ(2)^-1022 - QQ(2)^-1076 - QQ(2)^-1110, QQ(2)^-1074, QQ(2)^-1075, QQ(2)^-1100]",
+    "for v in vals:",
+    "    for sgn in [1, -1]:",
+    "        for z in [C(sgn * v, 1), C(1, sgn * v)]:",
+    "            try:",
+    "                print(CC(1, 1) * z)",
+    "            except NotImplementedError as _err:",
+    "                print('REFUSED' if str(_err).endswith('not available in sagebrush yet (CC holds doubles)') else 'BAD ' + str(_err))",
+  ].join("\n");
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8", timeout: 120000 });
+  // (Sage 10.10 prints the first eight, past the doubles, as +-1.79769313486232e308 parts; sagebrush refuses them)
+  const m1 = "-1.00000000000000 + 1.00000000000000*I", p1 = "1.00000000000000 + 1.00000000000000*I";
+  assert.equal(out, [...Array(8).fill("REFUSED"), ...Array(8).fill([m1, p1]).flat()].join("\n") + "\n");
+});
+
 // The canonical order is total with NaN, -0 and +0 among the numbers (a sort of
 // terms with NaN was inconsistent: a panic in the engine, or an order that
 // depended on how the terms came in), for RealField(p) and RR alike.
