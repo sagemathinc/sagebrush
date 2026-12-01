@@ -1889,6 +1889,12 @@ def _kr_shapes(ct, r, s):
         ....: except MemoryError as e:
         ....:     print(str(e).splitlines()[1].split(" needs")[0])
         The highest weight tableaux of 816 shapes
+        sage: _sage_ffmat._heap_limit = lambda: 1000000 * _sage_ffmat._HEAP_SHARE  # sagebrush only
+        sage: try:  # sagebrush only
+        ....:     crystals.KirillovReshetikhin(['B',6,1], 6, 30)
+        ....: except MemoryError as e:
+        ....:     print(str(e).splitlines()[1].split(" needs")[0])
+        The classical components of B^(6,30)
         sage: _sage_ffmat._heap_limit = saved_hl; _sage_ffmat._heap_limit is saved_hl  # sagebrush only
         True
     """
@@ -1935,8 +1941,11 @@ def _kr_shapes(ct, r, s):
             from _sage_matrix import _allocation_allowance, _check_allocation
             width, parity = divmod(s, 2)
             pairs = n // 2
+            # (each shape a list of Fractions, held twice: here and as the
+            # crystal of tableaux's converted copy; measured 2.6 times the
+            # bare 64 + 48 n)
             _check_allocation("The classical components of B^(%s,%s)" % (r, s),
-                              comb(width + pairs, pairs) * (64 + 48 * n),
+                              comb(width + pairs, pairs) * 2 * (64 + 128 * n),
                               _allocation_allowance(), "one crystal's shapes")
             half = _F(parity, 2)
             shapes = []

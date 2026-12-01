@@ -7260,6 +7260,11 @@
   "class": "coverage",
   "owner": "sage"
  },
+ "lib/_sage_crystals.py :: _kr_shapes :: sage: _sage_ffmat._heap_limit = lambda: 1000000 * _sage_ffmat._HEAP_SHARE # sagebrush only #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a doctest that lowers the heap figure to show the shape-list refusal; restored and checked after"
+ },
  "lib/_sage_crystals.py :: _kr_shapes :: sage: _sage_ffmat._heap_limit = lambda: 2000000 * _sage_ffmat._HEAP_SHARE # sagebrush only #0": {
   "class": "none",
   "owner": "sage",
