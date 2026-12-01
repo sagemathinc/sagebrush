@@ -4,3 +4,5 @@ print P, 5;
 x := 10^79; print x, 5;
 y := 10^78; print y, 5;
 print "a", 10^79, 7;
+print P, Matrix(Integers(),1,1,[7]);
+print 10^40, 10^37, "\n", 7;
