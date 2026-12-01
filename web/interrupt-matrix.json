@@ -25,7 +25,8 @@
    "skltree.ts": 3,
    "str-unicode.ts": 8,
    "strpos.ts": 1,
-   "types.ts": 15
+   "types.ts": 15,
+   "unicodedata.ts": 7
   },
   "registries": {
    "magma": {
