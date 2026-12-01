@@ -170,3 +170,14 @@ for label, v in (("empty", np.empty((0, 2))), ("none finite", [[np.nan, np.inf],
         print("custom norm set_array, " + label, row_mean(v)())
     except Exception as e:
         print("custom norm set_array, " + label, type(e).__name__, e)
+# values none finite through a subclass's own autoscale_None (filling 1 to 10), and a TwoSlopeNorm subclass
+class Filling(Normalize):
+    def autoscale_None(self, A):
+        if self.vmin is None:
+            self.vmin = 1.0
+        if self.vmax is None:
+            self.vmax = 10.0
+class TwoSlopeSub(TwoSlopeNorm):
+    pass
+for label, n in (("filling subclass", Filling()), ("TwoSlopeNorm subclass", TwoSlopeSub(1))):
+    m = cm.ScalarMappable(norm=n); m.set_array([[np.nan, np.inf], [-np.inf, np.nan]]); print("none finite, " + label, m.get_clim())
