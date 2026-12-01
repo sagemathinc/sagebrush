@@ -853,6 +853,13 @@
    "owner": "groups/Galois"
   },
   {
+   "id": "engineCall:poly_compose",
+   "transport": "engineCall:poly_compose",
+   "status": "planned",
+   "family": "E5 polynomials",
+   "owner": "polynomial factorization"
+  },
+  {
    "id": "engineCall:poly_divexact",
    "transport": "engineCall:poly_divexact",
    "status": "planned",
