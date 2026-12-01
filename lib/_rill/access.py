@@ -15,7 +15,7 @@ import re
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, RList, RVector, cplx_na, cplx_of, cplx_parts, sym
+from .values import MISSING, NULL, Lang, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, sym
 
 INT_MAX = 2147483647
 TYPES = ("logical", "integer", "double", "complex", "character")
@@ -48,6 +48,11 @@ def length_(sess, call, args):
     v = args[0][1]
     if isinstance(v, RList):
         return RVector("integer", [len(v.data)])
+    if isinstance(v, Lang):
+        # (a call counts its function: length(y ~ x) is 3)
+        return RVector("integer", [1 + len(v.args)])
+    if isinstance(v, Sym):
+        return RVector("integer", [1])
     v = _atomic(v, "length()")
     return RVector("integer", [0 if v is NULL else len(v.data)])
 
@@ -459,8 +464,12 @@ def is_vector(sess, call, args):
 
 # ---------------------------------------------------------------- options
 
+SIGNIF_OPTIONS = ("show.signif.stars", "show.coef.Pvalues", "useFancyQuotes")
+SETTABLE_OPTIONS = ("digits", "scipen", "OutDec") + SIGNIF_OPTIONS
+
+
 def options(sess, call, args):
-    """options(name = value, ...): sets digits and scipen, as R checks them; returns the old values invisibly
+    """options(name = value, ...): sets supported print options; returns the old values invisibly
     (printing that list is A1.6's)."""
     if not args:
         raise NotSupported("listing every option with options()")
@@ -477,6 +486,18 @@ def options(sess, call, args):
             if math.isinf(v.data[0]):
                 raise RError("setting scipen=%s is out of range" % ("inf" if v.data[0] > 0 else "-inf"), call)
             sess.options["scipen"] = int(v.data[0])
+        elif name in SIGNIF_OPTIONS:
+            if isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None:
+                sess.options[name] = v.data[0]
+            elif name != "useFancyQuotes":
+                sess.options[name] = None
+            else:
+                raise NotSupported("options(%s =) other than one logical value" % name)
+        elif name == "OutDec":
+            # (printing reads only ".", so any other mark is refused rather than silently ignored)
+            if not (isinstance(v, RVector) and v.type == "character" and len(v.data) == 1 and v.data[0] == "."):
+                raise NotSupported('options(OutDec =) other than "."')
+            sess.options[name] = v.data[0]
         else:
             raise NotSupported("options(%s =)" % name)
     sess.visible = False

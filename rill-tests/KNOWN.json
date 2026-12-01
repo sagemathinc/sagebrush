@@ -316,16 +316,6 @@
    "reason": "closures and control flow (A1.3)",
    "sha256": "493c4b597a1d45f72dff156aca3c2078c498ff4199b002f38a00f5cdd011d327"
   },
-  "rill-tests/parse/test_1.R#formula-one-sided": {
-   "class": "not-implemented",
-   "reason": "formulas, printed by their class (A1.6)",
-   "sha256": "2bc608b91218e9fd4094bce6ad46241b439f50722c3eb178798e01aa430f8f05"
-  },
-  "rill-tests/parse/test_1.R#formula-print": {
-   "class": "not-implemented",
-   "reason": "formulas, printed by their class (A1.6)",
-   "sha256": "36542b1055274a2501c5c0de95d98e756b99fa932d0a66615b5ae9a4e63f4521"
-  },
   "rill-tests/parse/test_1.R#function-newline-body": {
    "class": "not-implemented",
    "reason": "closures and control flow (A1.3)",
@@ -695,6 +685,31 @@
    "class": "r-inexact",
    "reason": "R 4.5.3 is 23.016 ulps from the 200-bit reference 6.863022597203201393574917570267148e-28",
    "sha256": "ba5653d806da5eef4d67bf73d755b5a5444b45fa8c33d7dfe3d64913c5e24dcc"
+  },
+  "rill-tests/print/test_4.R#pval-out-dec": {
+   "class": "not-implemented",
+   "reason": "options(OutDec =) other than \".\" is refused until printing honours it (A1.6)",
+   "sha256": "01085e615f9b82314b301979751740defcf606237a2d48536a0d65826a71563d"
+  },
+  "rill-tests/print/test_5.R#coefmat-dig-tst-22-5": {
+   "class": "not-implemented",
+   "reason": "printCoefmat() with a fractional dig.tst, refused until format.pval's non-whole digits is fitted (A4)",
+   "sha256": "2b3016f7a3825ce1e866afb32c5c6440b8078789c2328c91dc8e9b73d1beb1b2"
+  },
+  "rill-tests/print/test_5.R#coefmat-fractional-dig-tst": {
+   "class": "not-implemented",
+   "reason": "printCoefmat() with a fractional dig.tst, refused until format.pval's non-whole digits is fitted (A4)",
+   "sha256": "2b3016f7a3825ce1e866afb32c5c6440b8078789c2328c91dc8e9b73d1beb1b2"
+  },
+  "rill-tests/print/test_5.R#coefmat-fractional-dig-tst-pvalue": {
+   "class": "not-implemented",
+   "reason": "printCoefmat() with a fractional dig.tst, refused until format.pval's non-whole digits is fitted (A4)",
+   "sha256": "2b3016f7a3825ce1e866afb32c5c6440b8078789c2328c91dc8e9b73d1beb1b2"
+  },
+  "rill-tests/print/test_5.R#coefmat-out-dec": {
+   "class": "not-implemented",
+   "reason": "options(OutDec =) other than \".\" is refused until printing honours it (A1.6)",
+   "sha256": "01085e615f9b82314b301979751740defcf606237a2d48536a0d65826a71563d"
   }
  }
 }
