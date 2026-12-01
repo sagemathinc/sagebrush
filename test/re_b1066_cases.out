@@ -55,6 +55,9 @@
 15-order-unterminated ('PatternError', 'bad character range z-a at position 1', '[z-a', 1, 1, 2)
 15-order-escape-end ('PatternError', 'bad escape \\q at position 3', '[a-\\q]', 3, 1, 4)
 15-order-later ('PatternError', 'bad escape \\q at position 1', '[\\qz-a]', 1, 1, 2)
+15-order-trailing-backslash ('PatternError', 'bad escape (end of pattern) at position 4', '[z-a\\', 4, 1, 5)
+15-order-trailing-backslash-bytes ('PatternError', 'bad escape (end of pattern) at position 4', b'[z-a\\', 4, 1, 5)
+15-order-trailing-backslash-later ('PatternError', 'bad character range z-a at position 1', '[z-ab\\', 1, 1, 2)
 15-trailing ['A', '-']
 16 ('PatternError', 'missing group name at position 3', '\\g<>', 3, 1, 4)
 16-negative ('PatternError', "bad character in group name '-1' at position 3", '\\g<-1>', 3, 1, 4)
@@ -65,6 +68,10 @@
 17-octal ('PatternError', 'octal escape value \\400 outside of range 0-0o377 at position 0', '\\400', 0, 1, 1)
 17-expand-buffer ('PatternError', 'bad escape \\q at position 0', b'\\q', 0, 1, 1)
 17-expand-bytearray b'<a>'
+17-expand-writable ('ValueError', 'cannot hash writable memoryview object')
+17-expand-writable-plain ('ValueError', 'cannot hash writable memoryview object')
+17-sub-writable ('ValueError', 'cannot hash writable memoryview object')
+17-sub-writable-plain b'<x>'
 18 ('PatternError', 'invalid group reference 1 at position 1', '\\1', 1, 1, 2)
 18-count ('TypeError', "'float' object cannot be interpreted as an integer")
 18-split ('TypeError', "'float' object cannot be interpreted as an integer")
@@ -76,6 +83,10 @@
 21 ('TypeError', "unsupported operand type(s) for &: 'FlagIndex' and 'int'")
 21-int-subclass 34
 21-int-subclass-bytes 2
+21-verbose-by-and (True, 32)
+21-verbose-by-and-bytes True
+21-not-verbose-by-and (True, 96)
+21-inline-verbose True
 22 (True, ['', ''])
 23 ('TypeError', "cannot use 'tuple' as a dict key (unhashable type: 'bytearray')")
 24 ('TypeError', "expected string or bytes-like object, got 'memoryview'")

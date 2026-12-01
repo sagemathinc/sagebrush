@@ -85,6 +85,9 @@ show("15-order", lambda: re.compile(r"[z-a\q]").flags)
 show("15-order-unterminated", lambda: re.compile(r"[z-a").flags)
 show("15-order-escape-end", lambda: re.compile(r"[a-\q]").flags)
 show("15-order-later", lambda: re.compile(r"[\qz-a]").flags)
+show("15-order-trailing-backslash", lambda: re.compile("[z-a" + chr(92)).flags)
+show("15-order-trailing-backslash-bytes", lambda: re.compile(b"[z-a" + bytes([92])).flags)
+show("15-order-trailing-backslash-later", lambda: re.compile("[z-ab" + chr(92)).flags)
 show("15-trailing", lambda: re.findall(r"(?i)[a-]", "A-z"))
 show("16", lambda: re.sub("", r"\g<>", ""))
 show("16-negative", lambda: re.sub("", r"\g<-1>", ""))
@@ -95,6 +98,10 @@ show("17-buffer", lambda: re.sub(b"", memoryview(rb"\q"), b""))
 show("17-octal", lambda: re.match("", "").expand(r"\400"))
 show("17-expand-buffer", lambda: re.match(b"", b"").expand(memoryview(rb"\q")))
 show("17-expand-bytearray", lambda: re.match(b"(a)", b"a").expand(bytearray(rb"<\1>")))
+show("17-expand-writable", lambda: re.match(b"(a)", b"a").expand(memoryview(bytearray(rb"<\1>"))))
+show("17-expand-writable-plain", lambda: re.match(b"(a)", b"a").expand(memoryview(bytearray(b"<x>"))))
+show("17-sub-writable", lambda: re.sub(b"(a)", memoryview(bytearray(rb"<\1>")), b"a"))
+show("17-sub-writable-plain", lambda: re.sub(b"(a)", memoryview(bytearray(b"<x>")), b"a"))
 show("18", lambda: re.sub("", r"\1", b""))
 show("18-count", lambda: re.sub("", r"\q", b"", count=0.0))
 show("18-split", lambda: re.split("", b"", maxsplit=1.0))
@@ -115,6 +122,16 @@ class Flags(int):
         return int(self) & mask
 
 
+class ForceVerbose(int):
+    def __and__(self, mask):
+        return 64 & mask
+
+
+class NoVerbose(int):
+    def __and__(self, mask):
+        return 0
+
+
 class Text(str):
     pass
 
@@ -127,6 +144,10 @@ def subclass_pattern():
 show("21", lambda: re.compile("", FlagIndex()).flags)
 show("21-int-subclass", lambda: re.compile("a", Flags(2)).flags)
 show("21-int-subclass-bytes", lambda: re.compile(b"a", Flags(2)).flags)
+show("21-verbose-by-and", lambda: (re.fullmatch("a b", "ab", ForceVerbose(0)) is not None, re.compile("a b", ForceVerbose(0)).flags))
+show("21-verbose-by-and-bytes", lambda: re.fullmatch(b"a b", b"ab", ForceVerbose(0)) is not None)
+show("21-not-verbose-by-and", lambda: (re.fullmatch("a b", "a b", NoVerbose(64)) is not None, re.compile("a b", NoVerbose(64)).flags))
+show("21-inline-verbose", lambda: re.fullmatch("(?x)a b", "ab", NoVerbose(0)) is not None)
 show("22", subclass_pattern)
 show("23", lambda: re.split(bytearray(), b""))
 show("24", lambda: re.split(b"", memoryview(b"abc")[::2]))

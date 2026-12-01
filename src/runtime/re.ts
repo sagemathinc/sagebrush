@@ -133,13 +133,15 @@ function checkClassRanges(p: string, start: number, end: number, error: (msg: st
   }
 }
 
-function translate(p: string, flags: number, bytes: boolean, pattern: any): { src: string; flags: number; names: string[] } {
+function translate(p: string, flags: number, bytes: boolean, pattern: any, parseVerbose?: boolean): { src: string; flags: number; names: string[] } {
   const perr0 = (msg: string, at: number): never => patternError(msg, pattern, SP.cpLen(p.slice(0, at)));
   // (sre checks each range in a class as it reads it, so an error later in
   // the class comes after the ranges before the item being read)
-  let tokStart = 0;
-  const perr = (msg: string, at: number): never => {
-    if (inClass) checkClassRanges(p, classPos + (classNeg ? 2 : 1), tokStart, perr0);
+  // (sre's tokenizer reads one token ahead, so a trailing backslash is its
+  // error before the range that the token before it closes is checked)
+  let tokStart = 0, prevTok = 0;
+  const perr = (msg: string, at: number, upTo = tokStart): never => {
+    if (inClass) checkClassRanges(p, classPos + (classNeg ? 2 : 1), upTo, perr0);
     return perr0(msg, at);
   };
   // (ASCII matching, \w \d \s \b and IGNORECASE: the pattern's, or a
@@ -162,7 +164,9 @@ function translate(p: string, flags: number, bytes: boolean, pattern: any): { sr
   // The flags in force (a scoped group's own, inside it), and the class
   // being read: where it starts in out, whether it is negated, and the sets
   // of the \S \W \D in it (JS cannot negate a set inside a class)
-  let cur = flags;
+  // (parseVerbose: whether the pattern is read verbosely, when a flags
+  // operand's own & decides it rather than its int value)
+  let cur = parseVerbose === undefined ? flags : (flags & ~X) | (parseVerbose ? X : 0);
   const scopes: number[] = [];
   let classAt = 0, classNeg = false, classPos = 0;
   let negSets: string[] = [];
@@ -224,6 +228,7 @@ function translate(p: string, flags: number, bytes: boolean, pattern: any): { sr
   };
   while (i < p.length) {
     const c = p[i];
+    prevTok = tokStart;
     tokStart = i;
     if ((cur & X) && !inClass) {
       if (VERBOSE_SPACE.test(c)) {
@@ -238,7 +243,7 @@ function translate(p: string, flags: number, bytes: boolean, pattern: any): { sr
     if (c === "\\") {
       classStart = false;
       const d = p[i + 1];
-      if (d === undefined) perr("bad escape (end of pattern)", i);
+      if (d === undefined) perr("bad escape (end of pattern)", i, prevTok);
       const esc = i;
       i += 2;
       if (!inClass) last = "item";
@@ -577,7 +582,7 @@ function translate(p: string, flags: number, bytes: boolean, pattern: any): { sr
             if (ch === ")") {
               if (out !== "") perr("global flags not at the start of the expression", i);
               flags |= add;
-              cur = flags;
+              cur |= add;
               i = k;
               continue;
             }
@@ -664,9 +669,9 @@ export class PyPattern {
   shape: Shape.Shape; // the groups as JS has them, and what must_advance needs
   private jf: string;
   private nonEmpty = new Map<string, RegExp>();
-  constructor(public pattern: any, public flags: number, public isBytes: boolean, overflow: boolean) {
+  constructor(public pattern: any, public flags: number, public isBytes: boolean, overflow: boolean, parseVerbose?: boolean) {
     const text = isBytes ? Ty.decode(pattern, "latin1") : pattern instanceof StrLayout ? pattern.$v : pattern;
-    const t = translate(text, flags, isBytes, pattern);
+    const t = translate(text, flags, isBytes, pattern, parseVerbose);
     this.flags = fixFlags(t.flags, isBytes);
     const jf = "dgu";
     this.jf = jf;
@@ -892,7 +897,12 @@ function templatePieces(p: PyPattern, tmpl: string, original: any): Piece[] {
   if (lit) out.push({ lit });
   return out;
 }
+const refuseWritableView = (x: any) => {
+  if (x instanceof PyMemoryView && !x.readonly) raise(T.ValueError, "cannot hash writable memoryview object");
+};
 function expandTemplate(m: PyMatch, template: any): string {
+  // (expand's template is always CPython's template cache key)
+  refuseWritableView(template);
   // (a bytes pattern's template: bytes, or any bytes-like object, read as latin-1)
   const view = m.re.isBytes && !(template instanceof PyBytes) && typeof template !== "string" && !(template instanceof StrLayout) ? O.bufferOf(template) : undefined;
   const tmpl = view !== undefined ? Buffer.from(view.buffer, view.byteOffset, view.length).toString("latin1")
@@ -934,6 +944,8 @@ function replOf(p: PyPattern, repl: any): Repl {
   const b = text === undefined ? O.bufferOf(repl) : undefined;
   if (text === undefined && b === undefined) raise(T.TypeError, `decoding to str: need a bytes-like object, ${typeName(repl)} found`);
   const own = b !== undefined ? Buffer.from(b.buffer, b.byteOffset, b.length).toString("latin1") : text!;
+  // (a template with escapes is CPython's template cache key: a writable view can't be hashed)
+  if (own.includes("\\")) refuseWritableView(repl);
   if (p.isBytes ? b !== undefined : text !== undefined) return { tmpl: templatePieces(p, own, repl) };
   // (the other kind: parsed as a template all the same; without groups it
   // is one literal piece, of its own kind)
@@ -1091,11 +1103,13 @@ function compile(pattern: any, flags: any = 0): PyPattern {
   const isBytes = pattern instanceof PyBytes && !(pattern instanceof PyByteArray);
   if (!isBytes && typeof pattern !== "string" && !(pattern instanceof StrLayout))
     raise(T.TypeError, "first argument must be string or compiled pattern");
-  // (CPython tests flags & VERBOSE first, so an operand without & is its TypeError; the value is then the int's)
-  if (!O.isPyInt(flags)) O.and(flags, X);
+  // (CPython parses verbosely when flags & VERBOSE is true, by the operand's
+  // own &, so an operand without & is its TypeError; every other flag, and
+  // the pattern's flags, are the operand's int value)
+  const verbose = O.isPyInt(flags) ? undefined : O.truth(O.and(flags, X));
   const value = BigInt(O.index(flags));
   const low = BigInt.asIntN(32, value);
-  const p = new PyPattern(pattern, Number(low), isBytes, value !== low);
+  const p = new PyPattern(pattern, Number(low), isBytes, value !== low, verbose);
   if (cache.$m.size > 512) dictClear(cache);
   dictSet(cache, key, p);
   return p;
