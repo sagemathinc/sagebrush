@@ -132,6 +132,7 @@ def snapshot(root):
 def written(root, before, scope=None):
     # The entries a case created, changed or removed (fixtures and its own script excluded when
     # unchanged), each as {"kind": ...}: a file with its text (or a binary file, by kind only),
+    # an entry whose kind changed (a file replaced by a directory) as its new state,
     # a symlink with its target, a new empty directory, or a removed entry. With scope
     # 'top-level' (a venv), only the new top-level entries are recorded, by kind.
     after = snapshot(root)
@@ -145,10 +146,13 @@ def written(root, before, scope=None):
         if state is None:
             found[name] = {'kind': 'removed'}
             continue
-        if before.get(name) == state:
+        old = before.get(name)
+        if old == state:
             continue
         if state['kind'] == 'directory':
-            if name not in before and not any(other.startswith(name + '/') for other in after):
+            # A directory is recorded when it replaces another kind of entry, or is new and empty
+            # (a new directory with contents shows through its entries).
+            if old is not None or not any(other.startswith(name + '/') for other in after):
                 found[name] = state
         elif state['kind'] == 'file':
             try:

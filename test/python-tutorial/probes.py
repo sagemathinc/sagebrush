@@ -45,6 +45,9 @@ SYNTHETIC = [
      "import os\nos.symlink('missing', 'link')\nprint(os.path.islink('link'))",
      "open('link', 'w').write('<symlink -> missing>')\nprint(True)",
      lambda ref: True),
+    ('a fixture file replaced by an empty directory is left alone',
+     "import os\nos.remove('slot')\nos.mkdir('slot')", "pass",
+     lambda ref: ref['written'] == {'slot': {'kind': 'directory'}}, {'slot': 'fixture\n'}),
     ('a note with two frame-shaped lines above a SyntaxError line loses them',
      noted('  File "a.py", line 1\n  File "b.py", line 2\nSyntaxError: detail'), noted('SyntaxError: detail'),
      lambda ref: 'a.py' in ref['stderr'] and 'b.py' in ref['stderr']),
@@ -110,8 +113,8 @@ def probe(cli, cases, check_unaltered, notes):
             failures.append(f'{key}: mutant accepted: {what}')
     if not notes:
         return failures
-    for what, source, altered, check in SYNTHETIC:
-        case = {'id': 'synthetic', 'mode': 'script', 'input': source}
+    for what, source, altered, check, *files in SYNTHETIC:
+        case = {'id': 'synthetic', 'mode': 'script', 'input': source, 'files': files[0] if files else {}}
         try:
             reference = run.execute(case, cli)
             ok = ('failure' not in reference and check(reference) and passes(case, reference)
