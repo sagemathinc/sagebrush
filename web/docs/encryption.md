@@ -23,12 +23,12 @@ When end-to-end encryption is on, these are encrypted on your device, and the se
 - **Your account:** your account id, your email address and sign-in details, and when you were last active.
 - **Your devices:** each device's id and public keys, and the name you give it (for example "Chrome on my laptop"). Device names are stored as you type them, so avoid putting anything private in them. The server also sees when a device is added or removed and when the keys change.
 - **When and from where you're online:** which device is connected, when, and for how long, and the IP address each connection comes from. Cloudflare, Sagebrush's host, also sees these at its network edge.
-- **How much and how often:** each change's exact size (sizes aren't padded) and the time it was made, so the server sees your editing activity and its timing, change by change. It also sees how much you store in total, and how often each item is downloaded.
+- **How much and how often:** each change's exact size (sizes aren't padded) and the time it was made, so the server sees your editing activity and its timing, change by change. It also sees how much you store in total, how often each item is downloaded, and which changes refer to which stored file contents.
 - **That a notebook or board exists:** each one has a random id that carries no name or path. The server sees its kind (notebook, board or chat), when it was created, how many changes it has, their sizes and times, and which changes build on which.
 - **Repeats:** when the same file content is stored twice in your account, the server can tell the two copies are equal, without reading them.
 - **Sharing:** whether you share with someone, and with which account. When you publish a link, what you publish is public and anyone can read it, the server included.
 
-An attacker who got a copy of the server's database would learn all of the above, though none of your contents, names or paths.
+An attacker who got a copy of the server's database would learn all of the above, though none of your contents, and no names or paths except those you put in an agent's access (see below).
 
 ## What isn't end-to-end encrypted yet {#not-yet}
 
@@ -36,11 +36,13 @@ These are encrypted on the way and at rest, but Sagebrush's server can read them
 
 - **Agents' conversation logs** that Sagebrush keeps so you can read them on another device.
 - **The relay to your own computers**: a remote notebook or terminal, and an agent's requests, pass through Sagebrush's relay.
+- **Access you give an agent:** the folders you name when you give an agent access, and the paths in that agent's access log, are stored as you wrote them. Under end-to-end encryption the server can't list or read your files for an agent, so an agent's access doesn't reach them yet.
 
 ## The limits {#limits}
 
 - **A web page uses its keys while it's open.** A page served by a compromised or compelled server could use them. This is true of any end-to-end encrypted web app.
 - **A device you add can read everything in your synced workspace,** and can keep a copy of what it has read. Removing a device stops it reading what's written afterwards, but it can't make it forget.
+- **Live cursors aren't shared** between your devices while end-to-end encryption is on.
 - **Each browser keeps its own copy of your files and notebooks, unencrypted,** in that browser's storage on that device. End-to-end encryption protects what's on the server, not what's on your devices.
 
 ## If you need more {#more}
