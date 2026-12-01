@@ -4,6 +4,8 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync, cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Worker } from "node:worker_threads";
+import { requestCtrlC } from "../src/runtime/interrupt";
 
 // Rill's host pins for A1.1, its first host exposure (the hidden `--rill -c`): design/rill.md §9's baseline (astra,
 // plan r2) and §8 for what A1.1 makes reachable.  The corpus (test/rill-corpus-*.test.ts) pins R's behaviour; these
@@ -754,9 +756,8 @@ print(json.dumps(out))
   assert.ok(got.some((r: any) => !r[3]), "and windows that don't are too");
 });
 
-// (grader's P7) at top level a newline ends `if (TRUE) 1`, so an `else` on the next line is R's error; in braces it
-// continues the if.  A1.1 doesn't run `if` (parse/test_6.R#else-newline is known until A1.3), so the parser is
-// pinned here, to R's recorded text
+// At top level a newline ends `if (TRUE) 1`, so an `else` on the next line is R's error; in braces it
+// continues the if. Pin the parser as well as the corpus replay.
 test("parse: an else after a newline is R's error at top level and continues the if inside braces", () => {
   const rec = JSON.parse(readFileSync(join(ROOT, "rill-tests", "parse", "test_6.out.json"), "utf8"));
   const want = rec.cases.find((c: any) => c.id === "else-newline").stderr.replace(/Execution halted\n$/, "");
@@ -994,6 +995,50 @@ test("§8: Stop (SIGINT) ends a long evaluation and a long parse, and nothing af
     assert.equal(pa.stdout + pa.stderr, "", "the parse never finished: no evaluation, no error, nothing printed");
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("Stop reaches the Rill evaluator during a repeat loop", { timeout: 30000 }, async () => {
+  const worker = new Worker(`
+    const { parentPort, workerData } = require("node:worker_threads");
+    const c = require(workerData.compile);
+    (async () => {
+      await c.initParser();
+      c.R.importModule("sys").path.push(c.libDir());
+      c.R.stdout.write = (output) => parentPort.postMessage({ output });
+      parentPort.postMessage({ intr: c.R.INTR.buffer });
+      try {
+        c.execModule(workerData.code, "<test>", "__main__");
+        parentPort.postMessage({ result: "finished" });
+      } catch (e) {
+        parentPort.postMessage({ result: c.R.formatException(e).trim().split("\\n").pop() });
+      }
+    })();
+  `, {
+    eval: true,
+    workerData: {
+      compile: join(__dirname, "..", "src", "compile.js"),
+      code: 'import _rill\n_rill.run(\'repeat { cat("entered"); repeat {} }\')\n',
+    },
+  });
+  try {
+    const result = await new Promise<string>((resolve, reject) => {
+      let intr: Int32Array | undefined;
+      let output = "";
+      worker.on("message", (message) => {
+        if (message.intr) intr = new Int32Array(message.intr);
+        else if (typeof message.output === "string") {
+          output += message.output;
+          if (intr && output.includes("entered")) requestCtrlC(intr);
+        } else resolve(message.result);
+      });
+      worker.on("error", reject);
+      worker.on("exit", (code) => reject(new Error(`worker exited with status ${code}`)));
+      setTimeout(() => reject(new Error("the loop did not observe Stop")), 20000).unref();
+    });
+    assert.equal(result, "KeyboardInterrupt");
+  } finally {
+    await worker.terminate();
   }
 });
 

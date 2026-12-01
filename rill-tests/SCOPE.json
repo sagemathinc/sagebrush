@@ -80,6 +80,8 @@
   "rill-tests/vec/test_9.R",
   "rill-tests/formula/test_1.R",
   "rill-tests/table/test_1.R",
-  "rill-tests/table/test_2.R"
+  "rill-tests/table/test_2.R",
+  "rill-tests/ctrl/test_1.R",
+  "rill-tests/ctrl/test_2.R"
  ]
 }

@@ -296,30 +296,10 @@
    "reason": "closures and control flow (A1.3)",
    "sha256": "9c1431d5e15e098382921c66b492c4aa4c38dc3c43677da9d83e9879680a6733"
   },
-  "rill-tests/parse/test_1.R#err-else-top": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "493c4b597a1d45f72dff156aca3c2078c498ff4199b002f38a00f5cdd011d327"
-  },
   "rill-tests/parse/test_1.R#function-newline-body": {
    "class": "not-implemented",
    "reason": "closures and control flow (A1.3)",
    "sha256": "9c1431d5e15e098382921c66b492c4aa4c38dc3c43677da9d83e9879680a6733"
-  },
-  "rill-tests/parse/test_1.R#if-else-in-brace": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "493c4b597a1d45f72dff156aca3c2078c498ff4199b002f38a00f5cdd011d327"
-  },
-  "rill-tests/parse/test_1.R#if-else-in-paren": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "493c4b597a1d45f72dff156aca3c2078c498ff4199b002f38a00f5cdd011d327"
-  },
-  "rill-tests/parse/test_1.R#keyword-in-backticks": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "493c4b597a1d45f72dff156aca3c2078c498ff4199b002f38a00f5cdd011d327"
   },
   "rill-tests/parse/test_1.R#lambda": {
    "class": "not-implemented",
@@ -366,16 +346,6 @@
    "reason": "closures and control flow (A1.3)",
    "sha256": "9c1431d5e15e098382921c66b492c4aa4c38dc3c43677da9d83e9879680a6733"
   },
-  "rill-tests/parse/test_2.R#tok-for-in-paren-newline": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "c89aa5b746f3afb656e2f32f8b7bbcf1ed446033a5bada8bcc0b8bbc0b64b3a8"
-  },
-  "rill-tests/parse/test_2.R#tok-if-else-chain": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "493c4b597a1d45f72dff156aca3c2078c498ff4199b002f38a00f5cdd011d327"
-  },
   "rill-tests/parse/test_2.R#tok-nested-function-default": {
    "class": "not-implemented",
    "reason": "closures and control flow (A1.3)",
@@ -391,25 +361,10 @@
    "reason": "R's help system (help.search): Rill's help is its own, from A2's docsearch",
    "sha256": "56e651c7efdf2bb7ea8c0eb33a41d906956fea5cc30b68ebe2917c483290ca5e"
   },
-  "rill-tests/parse/test_2.R#tok-repeat-break": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "550d9152fbf620e8ca7b61b182905105b9ac56b7574ec32660c4f92a1065673c"
-  },
-  "rill-tests/parse/test_2.R#tok-while-next": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "ce6f91160e45a7c2d692d31c0c1c09ee886ace273a2fc81f3449d133aa1d93b6"
-  },
   "rill-tests/parse/test_3.R#tok-arrow-in-arg": {
    "class": "not-implemented",
    "reason": "closures and control flow (A1.3)",
    "sha256": "9c1431d5e15e098382921c66b492c4aa4c38dc3c43677da9d83e9879680a6733"
-  },
-  "rill-tests/parse/test_3.R#tok-assign-in-for-cond": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "c89aa5b746f3afb656e2f32f8b7bbcf1ed446033a5bada8bcc0b8bbc0b64b3a8"
   },
   "rill-tests/parse/test_3.R#tok-formals-dots-default": {
    "class": "not-implemented",
@@ -421,35 +376,15 @@
    "reason": "closures and control flow (A1.3)",
    "sha256": "9c1431d5e15e098382921c66b492c4aa4c38dc3c43677da9d83e9879680a6733"
   },
-  "rill-tests/parse/test_3.R#tok-if-body-eq": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "493c4b597a1d45f72dff156aca3c2078c498ff4199b002f38a00f5cdd011d327"
-  },
   "rill-tests/parse/test_3.R#tok-placeholder-in-call": {
    "class": "not-implemented",
    "reason": "closures and control flow (A1.3)",
    "sha256": "9c1431d5e15e098382921c66b492c4aa4c38dc3c43677da9d83e9879680a6733"
   },
-  "rill-tests/parse/test_5.R#depth-for-4996": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "493c4b597a1d45f72dff156aca3c2078c498ff4199b002f38a00f5cdd011d327"
-  },
   "rill-tests/parse/test_5.R#depth-function-1999": {
    "class": "not-implemented",
    "reason": "closures and control flow (A1.3)",
    "sha256": "9c1431d5e15e098382921c66b492c4aa4c38dc3c43677da9d83e9879680a6733"
-  },
-  "rill-tests/parse/test_5.R#depth-if-4998": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "493c4b597a1d45f72dff156aca3c2078c498ff4199b002f38a00f5cdd011d327"
-  },
-  "rill-tests/parse/test_5.R#depth-ifelse-2498": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "493c4b597a1d45f72dff156aca3c2078c498ff4199b002f38a00f5cdd011d327"
   },
   "rill-tests/parse/test_6.R#c-leading-empty": {
    "class": "not-implemented",
@@ -460,16 +395,6 @@
    "class": "not-implemented",
    "reason": "empty arguments, with argument matching: closures and control flow (A1.3)",
    "sha256": "d5fefe7383b12f992d41635ac2d6d4a433d4ded2e84e0e1eb852fb76b5a4544a"
-  },
-  "rill-tests/parse/test_6.R#else-newline": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "493c4b597a1d45f72dff156aca3c2078c498ff4199b002f38a00f5cdd011d327"
-  },
-  "rill-tests/parse/test_6.R#else-newline-brace": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "493c4b597a1d45f72dff156aca3c2078c498ff4199b002f38a00f5cdd011d327"
   },
   "rill-tests/parse/test_6.R#surrogate-U": {
    "class": "not-implemented",
@@ -735,6 +660,16 @@
    "class": "not-implemented",
    "reason": "sort() of a table keeps it a table (A3: table methods; refused until checked)",
    "sha256": "68271ff45ab89e2c77a23b94bf8fec79924e1d5236ee2c990ef3230c6c73940f"
+  },
+  "rill-tests/ctrl/test_1.R#ctrl-4": {
+   "class": "not-implemented",
+   "reason": "closures (A1.3)",
+   "sha256": "9c1431d5e15e098382921c66b492c4aa4c38dc3c43677da9d83e9879680a6733"
+  },
+  "rill-tests/ctrl/test_1.R#ctrl-5": {
+   "class": "not-implemented",
+   "reason": "ifelse(), which R writes as a closure, comes with closures (A1.3)",
+   "sha256": "9b2ff9b3adf73582ca76ebf1e9799c586c8dfffe9bed11bd23ed766e35a9c14a"
   }
  }
 }
