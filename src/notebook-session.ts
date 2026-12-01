@@ -35,8 +35,13 @@
 // {error} if the load failed.  Every answer and every run's `done` has `mode`
 // and `modeReady`: whether that language's environment is loaded.
 // Out: {id, start}, then any of
-//      {id, target, stream: "stdout" | "stderr", text}
-//      {id, target, display: {mime: data}}   rich output (Jupyter MIME bundle)
+//      {id, target, stream: "stdout" | "stderr", text, exception?, result?, mark?}
+//                                 (`exception`: {ename, evalue}, the text is the
+//                                 run's error's traceback; `result`: the text is
+//                                 the run's value; `mark`: which one, the same in
+//                                 each message of one, so two values are two)
+//      {id, target, display: {mime: data}, metadata?, result?}   rich output (Jupyter
+//                                 MIME bundle; `result`: the run's value)
 //      {id, target, interact: spec}           controls to draw
 //      {id, target, clear: true}              clear_output()
 //      {id, target, input: {prompt, max}, buffer}  input() waits for a line (the
@@ -54,6 +59,7 @@
 // `target` is null for the cell's own output, or the id of the @interact
 // whose function is running, whose output area should receive it.
 import { initParser, R, libDir, packageModuleNames, optionalModuleNames } from "./compile";
+import { typeName } from "./runtime/object";
 import { needsMore, completeIn, ipythonSyntax } from "./interactive";
 import { MAGIC_PRE, MAGIC_POST, GET_IPYTHON, magicTransform, QUITTERS, matlabQuit, outputHistory } from "./magic-syntax";
 import { magmaToPython, MagmaSyntaxError } from "./magma";
@@ -157,8 +163,38 @@ export class LimitsError extends Error {}
 export function notebookSession(post: (m: any) => void, opts: { captureStreams?: boolean; init?: (R: any) => void; runs?: RunHooks; limit?: { item: number; run: number; displays: number }; limits?: LimitsText | Promise<LimitsText>; hooks?: SessionHooks; stdin?: (req: StdinRequest) => StdinAnswer; liveData?: (req: LiveRequest) => LiveAnswer | null } = {}): Session {
   let current: number | null = null;
   let target: number | null = null;
+  // (what the text being written is, when it is a run's error or its value: said with each of its stream messages, so
+  //  a page can keep it as Jupyter's error or execute_result, and one that doesn't still shows the text: tagged)
+  // (`mark`: which error or value, one number per tagged write in a session, so two values in a row are two outputs)
+  let tag: ({ exception: { ename: string; evalue: string } } | { result: true }) & { mark?: number } | null = null;
+  let marks = 0;
+  // (`joins`, per stream: the cut before this stream's next message was only tagged()'s own flush, not one the run made
+  //  (a flush, a display, the 100 ms rule); said with that message, so the old replay hash (outOld,
+  //  web/notebook/worker-kernel.js) can run the text on as it was cut before tagged() existed)
+  const joins = [false, false, false], posts = [0, 0, 0];
   const write = (fd: number, text: string) => {
-    if (current !== null && text) post({ id: current, target, stream: fd === 2 ? "stderr" : "stdout", text });
+    if (current !== null && text) {
+      post({ id: current, target, stream: fd === 2 ? "stderr" : "stdout", text, ...(tag ?? {}), ...(joins[fd] ? { joins: true } : {}) });
+      posts[fd]++;
+    }
+    joins[fd] = false;
+  };
+  // (tagged()'s flush: what it posted ends at a cut the run didn't make; a stream it posted nothing on is as it was)
+  const cutFlush = () => {
+    const before = [...posts], was = [...joins];
+    flush();
+    for (const fd of [1, 2]) joins[fd] = posts[fd] > before[fd] || was[fd];
+  };
+  // (`f`'s writes alone in their messages, each with `t`)
+  const tagged = (t: NonNullable<typeof tag>, f: () => void) => {
+    cutFlush();
+    tag = { ...t, mark: ++marks };
+    try {
+      f();
+      cutFlush();
+    } finally {
+      tag = null;
+    }
   };
   const used = { item: 0, run: 0, cut: false, displays: 0 };
   const room = () => (opts.limit ? Math.min(opts.limit.item - used.item, opts.limit.run - used.run) : Infinity);
@@ -196,6 +232,8 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
         }
       };
       stream.flush = function () {
+        // (a flush with nothing held is still a cut the run made: the next message doesn't join)
+        if (!this.buf.length) joins[fd] = false;
         if (this.buf.length) {
           const text = this.buf.join("");
           this.buf = [];
@@ -223,7 +261,8 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
     },
     // (MATLAB: a function file, name.m, found on the path, as Python)
     ...matlabHostOps(),
-    display(bundle: Record<string, string>) {
+    // (`result`: the run's value, shown by the displayhook: said, as Jupyter's execute_result)
+    display(bundle: Record<string, string>, result = false) {
       if (current === null) return false;
       flush();
       const metadata = bundleMetadata(bundle);
@@ -240,9 +279,12 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
       }
       // (its metadata too, when it has any: a PNG's size to show it at, src/runtime/index.ts bundleMetadata;
       // charged with the bundle above)
-      if (metadata) post({ id: current, target, display: bundle, metadata });
-      else post({ id: current, target, display: bundle });
+      post({ id: current, target, display: bundle, ...(metadata ? { metadata } : {}), ...(result ? { result: true } : {}) });
       return true;
+    },
+    // (the run's value as text, written by `f`: said, as Jupyter's execute_result)
+    result(f: () => void) {
+      tagged({ result: true }, f);
     },
     interact(spec: string) {
       if (current === null) return false;
@@ -353,7 +395,7 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
   const loaded = new Set<string>();
   let loads = 0;
   const LOAD: Record<string, [string, "main" | "host"]> = {
-    sage: ["from sage_all import *\nimport _sage_lazy as _sage_lazy_; _sage_lazy_.bind(globals()); del _sage_lazy_\n", "main"],
+    sage: ["import _sage_lazy as _sage_lazy_; _sage_lazy_.session(globals()); del _sage_lazy_\n", "main"],
     magma: ["import _magma\n", "host"],
     matlab: ["import _matlab\n", "host"],
     r: ["import _rill\n", "host"],
@@ -442,7 +484,13 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
       }
       // (whole names only: xʹ2 is not the start of xʹ20)
       for (const [n, w] of scopedNames) text = text.replace(new RegExp(`(?<![\\p{L}\\p{N}_])${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}\\p{Mn}_])`, "gu"), w);
-      R.stderr.write(text);
+      // (said as the run's error: its type's name, as ipykernel's ename, and its str(), its evalue; the traceback is
+      //  the text)
+      let evalue = "";
+      try {
+        evalue = String(R.str(exc));
+      } catch {}
+      tagged({ exception: { ename: typeName(exc), evalue } }, () => R.stderr.write(text));
       return false;
     }
   }

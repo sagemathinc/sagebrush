@@ -3,7 +3,8 @@ the read-only `[`, `$`'s error, the constructors, the as.* coercions, the is.*
 tests and options().  What each prints, warns and refuses is R 4.5.3's
 (rill-tests/access/, rill-tests/args/, rill-tests/print/); each result's
 whole peak is reserved before it is built (§8.5).  Atomic vectors only:
-lists, attributes but names, classes and raw are later PRs' (A1.6), refused.
+attributes but names, classes and raw are later PRs', refused; the list forms of length, names, `[` and `$` are
+lists.py's.
 
 Each is called as f(session, call, args), args being (formal or name, value)
 after R's matching (args.py; base.FORMALS holds their signatures).
@@ -14,7 +15,7 @@ import re
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, RVector
+from .values import MISSING, NULL, Lang, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, sym
 
 INT_MAX = 2147483647
 TYPES = ("logical", "integer", "double", "complex", "character")
@@ -34,7 +35,7 @@ def _arg(args, formal, default=MISSING):
 
 
 def _names(v):
-    return v.attrs.get("names") if isinstance(v, RVector) and v.attrs else None
+    return v.attrs.get("names") if isinstance(v, (RVector, RList)) and v.attrs else None
 
 
 def _with_names(t, data, names):
@@ -44,12 +45,22 @@ def _with_names(t, data, names):
 # ---------------------------------------------------------------- length and names
 
 def length_(sess, call, args):
-    v = _atomic(args[0][1], "length()")
+    v = args[0][1]
+    if isinstance(v, RList):
+        return RVector("integer", [len(v.data)])
+    if isinstance(v, Lang):
+        # (a call counts its function: length(y ~ x) is 3)
+        return RVector("integer", [1 + len(v.args)])
+    if isinstance(v, Sym):
+        return RVector("integer", [1])
+    v = _atomic(v, "length()")
     return RVector("integer", [0 if v is NULL else len(v.data)])
 
 
 def names_(sess, call, args):
-    v = _atomic(args[0][1], "names()")
+    v = args[0][1]
+    if not isinstance(v, RList):
+        v = _atomic(v, "names()")
     nm = _names(v)
     if nm is None:
         return NULL
@@ -61,14 +72,30 @@ def names_(sess, call, args):
 
 def index(sess, call, args):
     """x[i], read-only (`[<-` is A1.5's)."""
+    from .frames import index_df, is_df
+    if is_df(args[0][1]):
+        return index_df(args[0][1], args, call)
     if len(args) > 2:
+        if isinstance(args[0][1], RVector) and "dim" in (args[0][1].attrs or {}):
+            raise NotSupported("indexing a matrix by row and column")
         raise RError("incorrect number of dimensions", call)
+    if isinstance(args[0][1], RList):
+        from .lists import index_list
+        return index_list(args[0][1], args[1][1] if len(args) > 1 else MISSING, call)
     x = _atomic(args[0][1], "`[`")
     if x is NULL:
         return NULL
     i = args[1][1] if len(args) > 1 else MISSING
     if i is MISSING:
         return x
+    from .factors import is_factor, make
+    if is_factor(x):
+        # (a factor's elements keep its levels and class, R 4.5.3)
+        picked = index(sess, call, [(None, RVector("integer", x.data, {"names": x.attrs["names"]} if "names" in x.attrs else None)), args[1]])
+        return make(picked.data, list(x.attrs["levels"].data), "ordered" in x.attrs["class"].data,
+                    picked.attrs.get("names") if picked.attrs else None)
+    if x.attrs and set(x.attrs) != {"names"}:
+        raise NotSupported("`[` of a vector with attributes other than names")
     n = len(x.data)
     names = _names(x)
     # (the whole peak, before any position is computed: no index takes more than max(n, length(i)) positions,
@@ -126,7 +153,8 @@ def _positions(i, x, call):
         where = {}
         if names is not None:
             for k, nm in enumerate(names.data):
-                if nm is not None and nm not in where:
+                # (an empty name never matches, not even "": list(a = 1, 2)[""] is $<NA> NULL, R 4.5.3)
+                if nm and nm not in where:
                     where[nm] = k
         return [where.get(s) if s is not None else None for s in i.data]
     raise NotSupported("a %s index" % i.type)
@@ -138,6 +166,16 @@ def dollar(sess, call, args):
         return NULL
     if isinstance(x, RVector):
         raise RError("$ operator is invalid for atomic vectors", call)
+    if isinstance(x, RList):
+        from .frames import dollar_df, is_df
+        if is_df(x):
+            f = call.args[1][1]
+            name = getattr(f, "name", None) or (f.data[0] if isinstance(f, RVector) and f.type == "character" and len(f.data) == 1 else None)
+            if name is None:
+                raise NotSupported("$ with this name")
+            return dollar_df(x, name)
+        from .lists import dollar_list
+        return dollar_list(x, call)
     raise NotSupported("$ on this kind of value")
 
 
@@ -149,8 +187,8 @@ def _length_arg(v, call):
         e = v.data[0]
         if v.type == "character":
             e = _parse_number(e)
-        if e is not None and e == e and not math.isinf(e) and e >= 0:
-            return int(e)
+        if e is not None and e == e and not math.isinf(e) and e > -1:
+            return int(e)  # (truncated toward zero: numeric(-0.5) is numeric(0), R 4.5.3)
     raise RError("invalid 'length' argument", call)
 
 
@@ -182,8 +220,11 @@ def complex_(sess, call, args):
         out = []
         for k in range(n):
             a, b = parts[0][k % len(parts[0])], parts[1][k % len(parts[1])]
-            if a is None or b is None:
+            if (a is None and b is None) or (polar and (a is None or b is None)):
                 out.append(None)
+            elif a is None or b is None:
+                # (one part missing is kept: R 4.5.3, Im(complex(real = NA, imaginary = 1)) is 1)
+                out.append(cplx_of(a, b))
             elif polar:
                 out.append(complex(a * math.cos(b), a * math.sin(b)))
             else:
@@ -197,29 +238,83 @@ def _doubles(v):
 
 # ---------------------------------------------------------------- coercions
 
-# (R's number syntax for as.numeric: decimal or hex, with exponent; Inf, NaN; spaces around. The string "NA"
-# isn't one: as.numeric("NA") warns, R 4.5.3)
-_NUMBER = re.compile(r"^\s*[+-]?(?:(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?|0[xX][0-9a-fA-F]+|Inf|inf|NaN)\s*$")
+# (R's number syntax for as.numeric, R 4.5.3: decimal or hex, with an exponent (a hex one in binary, p); Inf,
+# infinity and NaN in any case; ASCII spaces before; after, those and the Unicode spaces R strips there (not
+# U+00A0, U+2007, U+202F or U+0085).  "NA" isn't one: as.numeric("NA") warns.  An empty or all-space string is NA
+# without a warning)
+_LEAD_SPACE = " \t\n\v\f\r"
+_TRAIL_SPACE = _LEAD_SPACE + "\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2008\u2009\u200a\u2028\u2029\u205f\u3000"
+_DECIMAL = re.compile(r"(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?\Z")
+_HEX = re.compile(r"0[xX]([0-9a-fA-F]*)(\.[0-9a-fA-F]*)?(?:[pP]([+-]?[0-9]+))?\Z")
+_NAMED = {"inf": math.inf, "infinity": math.inf, "nan": math.nan}
 
 
 def _parse_number(s):
     """A string as R reads a number (None: NA; a float otherwise), or False where it isn't one."""
     if s is None:
         return None
-    if not _NUMBER.match(s):
-        return False
-    t = s.strip().lstrip("+")
-    neg = t.startswith("-")
-    body = t[1:] if neg else t
-    if body in ("Inf", "inf"):
-        x = math.inf
-    elif body == "NaN":
-        x = math.nan
-    elif body[:2] in ("0x", "0X"):
-        x = float(int(body, 16))
-    else:
+    t = s.lstrip(_LEAD_SPACE).rstrip(_TRAIL_SPACE)
+    if not t:
+        return None if not s.strip(_TRAIL_SPACE) else False
+    neg = t[0] == "-"
+    body = t[1:] if t[0] in "+-" else t
+    if body.lower() in _NAMED:
+        x = _NAMED[body.lower()]
+    elif _DECIMAL.match(body):
         x = float(body)
+    else:
+        m = _HEX.match(body)
+        if not m or (not m.group(1) and m.group(2) is None and m.group(3) is None):
+            return False
+        x = _hex_value(m.group(1), (m.group(2) or ".")[1:], int(m.group(3) or 0))
     return -x if neg else x
+
+
+def _ld(m, e):
+    """m * 2**e rounded to a 64-bit significand, ties to even (R reads hex digits in 80-bit extended precision)."""
+    b = m.bit_length()
+    if b <= 64:
+        return m, e
+    sh = b - 64
+    q, r = m >> sh, m & ((1 << sh) - 1)
+    half = 1 << (sh - 1)
+    if r > half or (r == half and q & 1):
+        q += 1
+    return q, e + sh
+
+
+def _ld_add(m, e, d, de):
+    """(m * 2**e) + (d * 2**de), rounded as _ld."""
+    if e > de:
+        m, e = m << (e - de), de
+    elif de > e:
+        d <<= de - e
+    return _ld(m + d, e)
+
+
+def _hex_value(ip, fp, p):
+    """A hex number's value, as R 4.5.3 gives it: the digits read one at a time in extended precision, each
+    fraction digit added as d / 16**k; then scaled by 2**p, exactly for p >= 0 (as.numeric("0x.8p1024") is 2^1023)
+    and as a division by the double 2**-p otherwise, which is infinite past 1023 (as.numeric("0x1p-1074") is 0, as R
+    gives it); rounded to a double once."""
+    m, e = 0, 0
+    for c in ip:
+        m, e = _ld_add(m, e + 4, int(c, 16), 0)
+    for k, c in enumerate(fp, 1):
+        m, e = _ld_add(m, e, int(c, 16), -4 * k)
+    if m == 0:
+        return 0.0
+    if p <= -1024:
+        return 0.0
+    e += p
+    if e + m.bit_length() > 1025:
+        return math.inf  # (past the double range, decided before any shift: "0x1p2147483647" is Inf)
+    if e >= 0:
+        try:
+            return float(m << e)
+        except OverflowError:
+            return math.inf
+    return m / (1 << -e)
 
 
 def _to(v, to, call, sess):
@@ -239,7 +334,7 @@ def _to(v, to, call, sess):
 def _elt(e, frm, to, bad):
     from .base import coerce_elt
     if e is None:
-        return None
+        return coerce_elt(e, frm, to) if frm != "character" else None
     if frm == "character" and to in ("integer", "double", "complex"):
         x = _parse_number(e)
         if x is False and to == "complex" and "i" in e:
@@ -252,6 +347,8 @@ def _elt(e, frm, to, bad):
             return None
         e, frm = x, "double"
     if frm == "complex" and to in ("integer", "double", "logical"):
+        if cplx_na(e):
+            return None  # (a part missing is NA, without a warning: R 4.5.3)
         raise NotSupported("coercing complex to %s" % to)
     if to == "integer":
         if frm == "double":
@@ -279,6 +376,18 @@ def _coercion(to):
         v = _atomic(args[0][1], "as.%s()" % to)
         if v is NULL:
             return RVector(to, [])
+        from .factors import is_factor, labels_of
+        if is_factor(v):
+            # (a factor's labels to character and logical, its codes to numbers: R 4.5.3)
+            if to == "complex":
+                raise NotSupported("as.complex() of a factor")
+            try:
+                # (codes keep their storage: arithmetic between factor kinds leaves doubles, which as.integer truncates)
+                v = RVector("character", labels_of(v)) if to in ("character", "logical") else RVector(v.type, v.data)
+            except RError as err:
+                # (a malformed factor: R names the call's own argument, as.character.factor(<it>))
+                err.call = Lang(sym("as.%s.factor" % to), call.args)
+                raise
         with mem.reserve(len(v.data), to):
             data = list(v.data) if v.type == to else _to(v, to, call, sess)
             return RVector(to, data)
@@ -294,7 +403,8 @@ def _type_test(test):
 
 
 def _is_type(*types):
-    return _type_test(lambda v: isinstance(v, RVector) and v.type in types)
+    # (a factor is an integer vector, but is.numeric, is.integer and the rest say FALSE for it, R 4.5.3)
+    return _type_test(lambda v: isinstance(v, RVector) and v.type in types and not (v.attrs and "class" in v.attrs))
 
 
 def _elementwise(test):
@@ -313,7 +423,9 @@ def _na(e, t):
 
 
 def _nan(e, t):
-    return e is not None and ((t == "double" and e != e) or (t == "complex" and (e.real != e.real or e.imag != e.imag)))
+    # (a complex part that is NA isn't NaN: R 4.5.3, is.nan(complex(real = NA, imaginary = 1)) is FALSE)
+    return e is not None and ((t == "double" and e != e) or
+                              (t == "complex" and any(p is not None and p != p for p in cplx_parts(e))))
 
 
 def _finite(e, t):
@@ -340,6 +452,9 @@ def is_vector(sess, call, args):
     m = "any" if mode is None else (mode.data[0] if isinstance(mode, RVector) and mode.type == "character" and len(mode.data) == 1 else None)
     if m is None:
         raise RError("invalid 'mode' argument", call)
+    if isinstance(x, RList):
+        # (a list is a vector, names its only allowed attribute: is.vector(list(a = 1), mode = "list"), R 4.5.3)
+        return RVector("logical", [m in ("any", "list") and not (x.attrs and set(x.attrs) != {"names"})])
     if not isinstance(x, RVector) or (x.attrs and set(x.attrs) != {"names"}):
         return RVector("logical", [False])
     want = {"any": TYPES, "numeric": ("integer", "double"), "double": ("double",), "integer": ("integer",),
@@ -349,8 +464,12 @@ def is_vector(sess, call, args):
 
 # ---------------------------------------------------------------- options
 
+SIGNIF_OPTIONS = ("show.signif.stars", "show.coef.Pvalues", "useFancyQuotes")
+SETTABLE_OPTIONS = ("digits", "scipen", "OutDec") + SIGNIF_OPTIONS
+
+
 def options(sess, call, args):
-    """options(name = value, ...): sets digits and scipen, as R checks them; returns the old values invisibly
+    """options(name = value, ...): sets supported print options; returns the old values invisibly
     (printing that list is A1.6's)."""
     if not args:
         raise NotSupported("listing every option with options()")
@@ -359,7 +478,7 @@ def options(sess, call, args):
         if name is None:
             raise NotSupported("options() with an unnamed argument")
         if name == "digits":
-            sess.options["digits"] = _digits_option(v, call)
+            sess.options["digits"] = _digits_option(v, call, sess)
         elif name == "scipen":
             if not (isinstance(v, RVector) and len(v.data) == 1 and v.type in ("logical", "integer", "double")
                     and v.data[0] is not None and v.data[0] == v.data[0]):
@@ -367,6 +486,18 @@ def options(sess, call, args):
             if math.isinf(v.data[0]):
                 raise RError("setting scipen=%s is out of range" % ("inf" if v.data[0] > 0 else "-inf"), call)
             sess.options["scipen"] = int(v.data[0])
+        elif name in SIGNIF_OPTIONS:
+            if isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None:
+                sess.options[name] = v.data[0]
+            elif name != "useFancyQuotes":
+                sess.options[name] = None
+            else:
+                raise NotSupported("options(%s =) other than one logical value" % name)
+        elif name == "OutDec":
+            # (printing reads only ".", so any other mark is refused rather than silently ignored)
+            if not (isinstance(v, RVector) and v.type == "character" and len(v.data) == 1 and v.data[0] == "."):
+                raise NotSupported('options(OutDec =) other than "."')
+            sess.options[name] = v.data[0]
         else:
             raise NotSupported("options(%s =)" % name)
     sess.visible = False

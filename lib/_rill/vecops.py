@@ -1,0 +1,707 @@
+"""Rill's vector operations (design/rill.md A3): which, which.max, which.min, range, cumsum, cumprod, cummax,
+cummin, diff, unique, duplicated, any, all, %in%, match, sort and order, as R 4.5.3 gives them
+(rill-tests/vec/).
+
+What R does, observed:
+
+- which keeps names and skips NA; which.max and which.min give the first position, ignoring NA.
+- cumsum and cumprod accumulate in extended precision (summary._LD) and round each element; an NA makes the rest
+  NA, an NaN (or Inf - Inf) the rest NaN until an NA; an integer cumsum that overflows is NA from there, with R's
+  warning.  cummax and cummin keep the type, NaN and NA as cumsum's.  All keep names.
+- diff takes its names from the later elements; an empty result keeps x's type (diff(TRUE) is logical(0)); an
+  integer that overflows is NA with R's warning.  R's diff dispatches to diff.default, which its errors name.
+- unique drops names; NA matches NA, and NaN matches NaN.
+- match and %in% compare in the higher of the two types (match("1", 1) is 1).
+- sort drops NA unless na.last = TRUE and keeps names; order puts NA last.  Both are stable, decreasing too.
+- any and all coerce a double or a string to logical with R's warning (integers silently).
+
+Memory (design section 8.5): each reserves its whole peak before building anything: the result and its names,
+and the copies it holds while it works (coerced operands, positions, sort keys); no index list is built beyond it.
+"""
+
+import itertools
+import math
+
+from . import mem
+from .eval import NotSupported, RError
+from .values import NULL, RVector
+
+ORDER = ("logical", "integer", "double", "complex", "character")
+INT_MAX = 2147483647
+
+
+def _arg(args, formal, default=None):
+    for name, v in args:
+        if name == formal:
+            return v
+    return default
+
+
+def _vec(v, what):
+    if v is NULL:
+        return RVector("logical", [])
+    if not isinstance(v, RVector):
+        raise NotSupported("%s() of this kind of value" % what)
+    return v
+
+
+def _names(v):
+    return v.attrs.get("names") if v.attrs else None
+
+
+def _with(t, data, names):
+    out = RVector(t, data)
+    if names is not None:
+        out.attrs = {"names": RVector("character", names)}
+    return out
+
+
+def _flag(v, what, call):
+    """A logical scalar argument such as na.rm or decreasing."""
+    if v is None:
+        return False
+    if isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None:
+        return v.data[0]
+    raise NotSupported("%s = other than TRUE or FALSE" % what)
+
+
+def _is_na(e):
+    """is.na(): NA, NaN, or a complex number with a part NaN."""
+    if isinstance(e, complex):
+        return e.real != e.real or e.imag != e.imag
+    return e is None or (isinstance(e, float) and e != e)
+
+
+# ---------------------------------------------------------------- which
+
+def which(sess, call, args):
+    # (arr.ind and useNames change nothing for a vector: names are kept, R 4.5.3)
+    arr_ind = _flag(_arg(args, "arr.ind"), "arr.ind", call)
+    un = _arg(args, "useNames")
+    use_names = True if un is None else _flag(un, "useNames", call)
+    x = _arg(args, "x")
+    dim = x.attrs.get("dim") if isinstance(x, RVector) and x.attrs else None
+    if arr_ind and dim is not None and x.type == "logical":
+        return _which_arr(x, dim, use_names)
+    if x is NULL or not isinstance(x, RVector) or x.type != "logical":
+        if x is not NULL and not isinstance(x, RVector):
+            raise NotSupported("which() of this kind of value")
+        raise RError("argument to 'which' is not logical", call)
+    nm = _names(x)
+    # (the result's length counted first: the positions are read twice, never listed)
+    count = sum(1 for e in x.data if e)
+    with mem.reserve(count, "integer", *([(count, "character")] if nm is not None else [])):
+        return _with("integer", [k + 1 for k, e in enumerate(x.data) if e],
+                     [nm.data[k] for k, e in enumerate(x.data) if e] if nm is not None else None)
+
+
+def _which_arr(x, dim, use_names):
+    """which(m, arr.ind = TRUE) for a matrix (R 4.5.3): a two-column integer matrix of the TRUE elements' rows and
+    columns, in x's order, its columns named row and col and its rows by the matrix's row names; no names with
+    useNames = FALSE."""
+    from .values import RList
+    if len(dim.data) != 2:
+        raise NotSupported("which(arr.ind = TRUE) of an array with %d dimensions" % len(dim.data))
+    nr = dim.data[0]
+    count = sum(1 for e in x.data if e)
+    dn = x.attrs.get("dimnames")
+    rn = dn.data[0] if dn is not None and dn.data[0] is not NULL else None
+    # (the result, the hits' positions, and the two columns built before they are joined)
+    with mem.reserve(2 * count, "integer", (count, "integer"), (2 * count, "integer"),
+                     *([(count + 2, "character")] if use_names else [])):
+        hits = [k for k, e in enumerate(x.data) if e]
+        out = RVector("integer", [k % nr + 1 for k in hits] + [k // nr + 1 for k in hits],
+                      {"dim": RVector("integer", [count, 2])})
+        if use_names:
+            # (no rows, no row names: which(matrix(FALSE, dimnames = list("a", NULL)), arr.ind = TRUE), R 4.5.3)
+            rows = RVector("character", [rn.data[k % nr] for k in hits]) if rn is not None and count else NULL
+            out.attrs["dimnames"] = RList([rows, RVector("character", ["row", "col"])])
+        return out
+
+
+def _which_extreme(args, which_, call):
+    x = _vec(_arg(args, "x"), which_)
+    if x.type not in ("logical", "integer", "double"):
+        raise NotSupported("%s() of a %s vector" % (which_, x.type))
+    nm = _names(x)
+    with mem.reserve(1, "integer", *([(1, "character")] if nm is not None else [])):
+        best = None
+        for k, e in enumerate(x.data):
+            if _is_na(e):
+                continue
+            if best is None or (e > x.data[best] if which_ == "which.max" else e < x.data[best]):
+                best = k
+        if best is None:
+            return RVector("integer", [])
+        return _with("integer", [best + 1], [nm.data[best]] if nm is not None else None)
+
+
+def which_max(sess, call, args):
+    return _which_extreme(args, "which.max", call)
+
+
+def which_min(sess, call, args):
+    return _which_extreme(args, "which.min", call)
+
+
+def range_(sess, call, args):
+    """range(..., na.rm, finite): the arguments combined as c() combines them (range(9, 10, "5") is "10" "9"),
+    then min and max of that; finite = TRUE drops NA, NaN and the infinities from numbers, and is na.rm for
+    strings (R 4.5.3)."""
+    from .base import combine
+    from .summary import max_, min_
+    na_rm = _flag(_arg(args, "na.rm"), "na.rm", call)
+    finite = _flag(_arg(args, "finite"), "finite", call)
+    vals = [(None, v) for name, v in args if name not in ("na.rm", "finite")]
+    x = combine(sess, call, vals) if vals else NULL
+    if x is NULL:
+        x = RVector("logical", [])
+    if not isinstance(x, RVector):
+        raise NotSupported("range() of this kind of value")
+    n = len(x.data)
+    # (the combined vector, and the finite copy, held while min and max run)
+    with mem.reserve(n, x.type, *([(n, x.type)] if finite else [])):
+        if finite and x.type in ("logical", "integer", "double"):
+            x = RVector(x.type, [e for e in x.data if not _is_na(e) and not (isinstance(e, float) and math.isinf(e))])
+        elif finite:
+            na_rm = True
+        rest = [("na.rm", RVector("logical", [na_rm]))]
+        before = len(sess.warnings)
+        lo = min_(sess, call, [(None, x)] + rest)
+        hi = max_(sess, call, [(None, x)] + rest)
+        if len(sess.warnings) > before:
+            # (R warns twice, from min and max: several warnings in one statement are refused for now)
+            del sess.warnings[before:]
+            raise NotSupported("range() with nothing to compare")
+        t = lo.type if ORDER.index(lo.type) >= ORDER.index(hi.type) else hi.type
+        with mem.reserve(2, t):
+            return RVector(t, [lo.data[0], hi.data[0]])
+
+
+# ---------------------------------------------------------------- cumulative
+
+def _cumulative(sess, call, args, op):
+    from .summary import _LD
+    x = _arg(args, "x")
+    if x is NULL:
+        # (R 4.5.3: cumsum(NULL), cummax(NULL) and the others are numeric(0))
+        return RVector("double", [])
+    x = _vec(x, op)
+    if x.type in ("character", "complex"):
+        raise NotSupported("%s() of a %s vector" % (op, x.type))
+    n = len(x.data)
+    nm = _names(x)
+    rtype = "double" if (x.type == "double" or op == "cumprod") else "integer"
+    with mem.reserve(n, rtype, *([(n, "character")] if nm is not None else [])):
+        # dead: NA from here on; nan (cummax, cummin): NaN until an NA
+        out, acc, dead, nan = [], None, False, False
+        for e in x.data:
+            if dead or e is None:
+                dead = True
+                out.append(None)
+                continue
+            if op in ("cummax", "cummin"):
+                if nan or (isinstance(e, float) and e != e):
+                    nan = True
+                    out.append(math.nan)
+                    continue
+                # (a tie takes the new element: cummin(c(0, -0)) ends in -0, R 4.5.3)
+                acc = e if acc is None or (e >= acc if op == "cummax" else e <= acc) else acc
+                out.append(float(acc) if rtype == "double" else int(acc))
+            elif rtype == "integer":
+                acc = int(e) + (acc or 0)
+                if not -INT_MAX <= acc <= INT_MAX:
+                    sess.warn("integer overflow in 'cumsum'; use 'cumsum(as.numeric(.))'")
+                    dead = True
+                    out.append(None)
+                    continue
+                out.append(acc)
+            else:
+                # (NaN and the infinities go through the extended arithmetic: Inf - Inf is NaN from there)
+                v = _LD.of(float(e))
+                # (a sum starts from +0, so cumsum(-0) is 0; a product from its first factor)
+                if acc is None:
+                    acc = _LD().add(v) if op == "cumsum" else v
+                else:
+                    acc = acc.add(v) if op == "cumsum" else acc.mul(v)
+                out.append(acc.to_double())
+        return _with(rtype, out, list(nm.data) if nm is not None else None)
+
+
+def cumsum(sess, call, args):
+    return _cumulative(sess, call, args, "cumsum")
+
+
+def cumprod(sess, call, args):
+    return _cumulative(sess, call, args, "cumprod")
+
+
+def cummax(sess, call, args):
+    return _cumulative(sess, call, args, "cummax")
+
+
+def cummin(sess, call, args):
+    return _cumulative(sess, call, args, "cummin")
+
+
+def _int_arg(v, what, call):
+    """diff's lag or differences: one number, truncated (1.5 is 1, TRUE is 1, Inf is no element left), at least
+    1 (R 4.5.3)."""
+    if isinstance(v, RVector) and v.type == "character":
+        raise NotSupported("diff() with a character %s" % what)
+    if isinstance(v, RVector) and v.type in ("logical", "integer", "double") and len(v.data) == 1:
+        e = v.data[0]
+        if e is None or e != e:
+            raise NotSupported("diff() with an NA %s" % what)
+        if e >= 1:
+            return math.inf if math.isinf(e) else int(e)
+    from .values import Lang, sym
+    e = RError("'lag' and 'differences' must be integers >= 1", Lang(sym("diff.default"), call.args))
+    e.frames = ("diff", "diff.default")
+    raise e
+
+
+def _minus(b, a, rtype):
+    """b - a as R's arithmetic gives it: the later operand's NA or NaN first (diff(c(NA, NaN)) is NaN)."""
+    if rtype == "integer":
+        return None if (a is None or b is None) else b - a
+    if b is None or b != b:
+        return b
+    if a is None or a != a:
+        return a
+    return b - a
+
+
+def diff(sess, call, args):
+    x = _arg(args, "x")
+    if x is NULL:
+        return NULL
+    x = _vec(x, "diff")
+    if x.type in ("character", "complex"):
+        raise NotSupported("diff() of a %s vector" % x.type)
+    # (other arguments go to diff's ..., which ignores them, R 4.5.3)
+    lag = 1 if _arg(args, "lag") is None else _int_arg(_arg(args, "lag"), "lag", call)
+    times = 1 if _arg(args, "differences") is None else _int_arg(_arg(args, "differences"), "differences", call)
+    nm = _names(x)
+    n = len(x.data)
+    span = lag * times
+    left = 0 if math.isinf(span) else max(0, n - span)
+    if left == 0:
+        # (nothing left: x[0], of x's own type, R 4.5.3)
+        return _with(x.type, [], [] if nm is not None else None)
+    rtype = "double" if x.type == "double" else "integer"
+    # (the whole peak: the working copy and the next difference, alive together, and the result's names)
+    with mem.reserve(n, rtype, (n, rtype), *([(left, "character")] if nm is not None else [])):
+        data = [None if e is None else (float(e) if rtype == "double" else int(e)) for e in x.data]
+        overflowed = 0
+        for _ in range(times):
+            data = [_minus(b, a, rtype) for a, b in zip(data, itertools.islice(data, lag, None))]
+            if rtype == "integer" and any(e is not None and not -INT_MAX <= e <= INT_MAX for e in data):
+                overflowed += 1
+                for k, e in enumerate(data):
+                    if e is not None and not -INT_MAX <= e <= INT_MAX:
+                        data[k] = None
+        if overflowed > 1:
+            raise NotSupported("an integer diff() that overflows more than once")
+        if overflowed:
+            sess.warn("NAs produced by integer overflow", _DIFF_CALL())
+        return _with(rtype, data, list(nm.data[lag * times:]) if nm is not None else None)
+
+
+def _DIFF_CALL():
+    """The call R's overflow warning names, as R 4.5.3 prints it for diff."""
+    from .parse import parse
+    return parse("r[i1] - r[-length(r):-(length(r) - lag + 1L)]")[0]
+
+
+# ---------------------------------------------------------------- matching
+
+def _part(v):
+    return "NaN" if v != v else (0.0 if v == 0 else v)
+
+
+def _key(e, t):
+    """An element as a matching key: NA and NaN each match only themselves; a complex number by its parts, an NaN
+    part matching an NaN part (match(NaN+1i, NaN+1i) is 1) and -0 matching 0."""
+    if e is None:
+        return ("NA",)
+    if isinstance(e, complex):
+        return ("C", _part(e.real), _part(e.imag))
+    if isinstance(e, float) and e != e:
+        return ("NaN",)
+    if t == "double" and e == 0:
+        return 0.0
+    return e
+
+
+def _common(x, table):
+    from .base import coerce
+    t = x.type if ORDER.index(x.type) >= ORDER.index(table.type) else table.type
+    return t, coerce(x, t), coerce(table, t)
+
+
+def _match_positions(x, table):
+    """Each element's first position in table (None when absent), streamed."""
+    t, xs, ts = _common(x, table)
+    first = {}
+    for k, e in enumerate(ts):
+        first.setdefault(_key(e, t), k + 1)
+    return (first.get(_key(e, t)) for e in xs)
+
+
+def _match_reserve(x, table, rtype):
+    """match's whole peak: the result, both operands coerced to the common type, and the table's index."""
+    t = x.type if ORDER.index(x.type) >= ORDER.index(table.type) else table.type
+    return mem.reserve(len(x.data), rtype, (len(x.data), t), (len(table.data), t), (len(table.data), "integer"))
+
+
+def _as_int1(sess, v, call):
+    """as.integer(v)[1] for match's nomatch: NA for none, NaN or NA; truncated; outside the integer range NA, with
+    R's warning (R 4.5.3)."""
+    if not (isinstance(v, RVector) and v.type in ("logical", "integer", "double")):
+        raise NotSupported("match(nomatch =) other than a number")
+    if not v.data:
+        return None
+    e = v.data[0]
+    if e is None or e != e:
+        return None
+    if isinstance(e, float) and (math.isinf(e) or not -2147483648.0 < e < 2147483648.0):
+        sess.warn("NAs introduced by coercion to integer range", call)
+        return None
+    return int(e)
+
+
+def _incomparables(v, what):
+    """The incomparables argument: None for none (FALSE or NULL), else its vector."""
+    if v is None or v is NULL or (isinstance(v, RVector) and v.type == "logical" and v.data == [False]):
+        return None
+    if not isinstance(v, RVector):
+        raise NotSupported("%s(incomparables =) of this kind" % what)
+    return v
+
+
+def _nmax(sess, v, what, call):
+    """nmax: only a hint, taken as an integer: NA is no hint, an infinite or out-of-range double is NA with R's
+    warning, and below 1 once truncated (0.5 included) is R's error (R 4.5.3)."""
+    if v is None:
+        return
+    if not (isinstance(v, RVector) and v.type in ("logical", "integer", "double") and len(v.data) == 1):
+        raise NotSupported("%s(nmax =) of this kind" % what)
+    e = v.data[0]
+    if e is None or e != e:
+        return
+    if isinstance(e, float) and (math.isinf(e) or not -2147483648.0 < e < 2147483648.0):
+        sess.warn("NAs introduced by coercion to integer range", call)
+        return
+    if int(e) < 1:
+        raise RError("'nmax' must be positive", call)
+
+
+def _incomparable_keys(inc, t):
+    """incomparables' elements as matching keys, coerced to the comparison's type t (R 4.5.3:
+    match(1L, 1:2, incomparables = 1.9) is NA, 1.9 being 1 as an integer).  A coercion that would need R's
+    coercion warnings (a string to a number, Inf or an out-of-range double to an integer, a complex number down)
+    is refused."""
+    from .base import coerce
+    if inc.type == t or ORDER.index(inc.type) < ORDER.index(t):
+        return set(_key(e, t) for e in (inc.data if inc.type == t else coerce(inc, t)))
+    if inc.type == "double" and t in ("logical", "integer"):
+        keys = set()
+        for e in inc.data:
+            if e is None or e != e:
+                keys.add(_key(None, t))
+            elif math.isinf(e) or not -2147483648.0 < e < 2147483648.0:
+                raise NotSupported("incomparables outside the integer range")
+            else:
+                # (to logical, any non-zero is TRUE, 0.5 included; to integer, truncated)
+                keys.add(_key(e != 0 if t == "logical" else int(e), t))
+        return keys
+    raise NotSupported("incomparables of a higher type than x (%s for %s)" % (inc.type, t))
+
+
+def _labels(v):
+    """match's view of an operand: a factor is its labels (match(factor("a"), 1L) is NA, R 4.5.3)."""
+    from .factors import is_factor, labels_of
+    return RVector("character", labels_of(v)) if is_factor(v) else v
+
+
+def _label_extra(*vs):
+    """The reservation for factor operands' labels (each a character vector as long as the factor)."""
+    from .factors import is_factor
+    return [(len(v.data), "character") for v in vs if is_factor(v)]
+
+
+def match(sess, call, args):
+    x, table = _vec(_arg(args, "x"), "match"), _vec(_arg(args, "table", NULL), "match")
+    with mem.reserve(0, "character", *_label_extra(x, table)):
+        return _match(sess, call, args, _labels(x), _labels(table))
+
+
+def _match(sess, call, args, x, table):
+    nomatch = _arg(args, "nomatch")
+    nm = None
+    if nomatch is not None:
+        nm = _as_int1(sess, nomatch, call)
+    inc = _incomparables(_arg(args, "incomparables"), "match")
+    if inc is not None:
+        # (an element of x among incomparables matches nothing: match(1, 1:2, incomparables = 1) is NA; the
+        # incomparables coerced to the comparison's type, and their keys reserved with the rest)
+        t = x.type if ORDER.index(x.type) >= ORDER.index(table.type) else table.type
+        with mem.reserve(len(x.data), "integer", (len(x.data), t), (len(x.data), t), (len(table.data), t),
+                         (len(table.data), "integer"), (len(inc.data), t)):
+            bad = _incomparable_keys(inc, t)
+            from .base import coerce
+            xs = x.data if x.type == t else coerce(x, t)
+            return RVector("integer", [nm if _key(e, t) in bad or p is None else p
+                                       for e, p in zip(xs, _match_positions(x, table))])
+    with _match_reserve(x, table, "integer"):
+        return RVector("integer", [p if p is not None else nm for p in _match_positions(x, table)])
+
+
+def in_(sess, call, args):
+    x, table = _vec(args[0][1], "%in%"), _vec(args[1][1], "%in%")
+    with mem.reserve(0, "character", *_label_extra(x, table)):
+        return _in(_labels(x), _labels(table))
+
+
+def _in(x, table):
+    with _match_reserve(x, table, "logical"):
+        return RVector("logical", [p is not None for p in _match_positions(x, table)])
+
+
+def _dup_flags(sess, call, args, what):
+    """(x, the duplicated() flags, in x's order): fromLast scans from the end; an incomparable value is never a
+    duplicate; nmax is only a hint; anything else goes to ..., which ignores it (R 4.5.3)."""
+    x = _vec(_arg(args, "x"), what)
+    from_last = _flag(_arg(args, "fromLast"), "fromLast", call)
+    _nmax(sess, _arg(args, "nmax"), what, call)
+    inc = _incomparables(_arg(args, "incomparables"), what)
+    bad = _incomparable_keys(inc, x.type) if inc is not None else ()
+    n = len(x.data)
+    seen = set()
+    out = [False] * n
+    for k in (range(n - 1, -1, -1) if from_last else range(n)):
+        key = _key(x.data[k], x.type)
+        if key in bad:
+            continue
+        out[k] = key in seen
+        seen.add(key)
+    return x, out
+
+
+def _inc_len(args):
+    inc = _arg(args, "incomparables")
+    return len(inc.data) if isinstance(inc, RVector) else 0
+
+
+def duplicated(sess, call, args):
+    x = _vec(_arg(args, "x"), "duplicated")
+    # (the flags, the keys seen and the incomparables' keys)
+    with mem.reserve(len(x.data), "logical", (len(x.data), x.type), (_inc_len(args), x.type)):
+        return RVector("logical", _dup_flags(sess, call, args, "duplicated")[1])
+
+
+def unique(sess, call, args):
+    x = _arg(args, "x")
+    if x is NULL:
+        return NULL
+    x = _vec(x, "unique")
+    # (the result, the keys seen, the flags and the incomparables' keys)
+    from .seqrep import _factor_extra, _keep_factor
+    with mem.reserve(len(x.data), x.type, (len(x.data), x.type), (len(x.data), "logical"), (_inc_len(args), x.type),
+                     *_factor_extra(x)):
+        _, dup = _dup_flags(sess, call, args, "unique")
+        # (a factor stays one, with its levels: unique(factor(c("a", "b", "a"))) is a b with levels a b, R 4.5.3)
+        return _keep_factor(RVector(x.type, [e for e, d in zip(x.data, dup) if not d]), x, None, ("levels", "class"))
+
+
+# ---------------------------------------------------------------- any and all
+
+def _any_all(sess, call, args, which_):
+    with mem.reserve(1, "logical"):
+        return _any_all_(sess, call, args, which_)
+
+
+def _any_all_(sess, call, args, which_):
+    na_rm = _flag(_arg(args, "na.rm"), "na.rm", call)
+    found_na = False
+    for name, v in args:
+        if name == "na.rm" or v is NULL:
+            continue
+        if not isinstance(v, RVector) or v.type == "complex":
+            raise NotSupported("%s() of this kind of value" % which_)
+        if v.type in ("double", "character"):
+            sess.warn("coercing argument of type '%s' to logical" % v.type, call)
+        for e in v.data:
+            if v.type == "character":
+                b = {"TRUE": True, "true": True, "T": True, "True": True, "FALSE": False, "false": False,
+                     "F": False, "False": False}.get(e)
+            elif _is_na(e):
+                b = None
+            else:
+                b = e != 0
+            if b is None:
+                found_na = True
+            elif b is (which_ == "any"):
+                return RVector("logical", [b])
+    if found_na and not na_rm:
+        return RVector("logical", [None])
+    return RVector("logical", [which_ == "all"])
+
+
+def any_(sess, call, args):
+    return _any_all(sess, call, args, "any")
+
+
+def all_(sess, call, args):
+    return _any_all(sess, call, args, "all")
+
+
+# ---------------------------------------------------------------- sort and order
+
+def _sort_key(t):
+    if t == "character":
+        # (R's collation, as factor levels use it: text it can't order exactly yet is refused, not guessed)
+        from .collate import key
+        return key
+    if t == "complex":
+        return lambda z: (z.real, z.imag)
+    return lambda e: e
+
+
+def _shell_gaps(n):
+    """Sedgewick's (1986) increments below n, largest first: 1, 8, 23, 77, 281, ... (4^k + 3 * 2^(k - 1) + 1)."""
+    gaps, k = [1], 1
+    while 4 ** k + 3 * 2 ** (k - 1) + 1 < n:
+        gaps.append(4 ** k + 3 * 2 ** (k - 1) + 1)
+        k += 1
+    return gaps[::-1]
+
+
+def _shell_order(x, decreasing):
+    """sort()'s order for complex numbers, by R's documented Shellsort (Sedgewick's increments): not stable, so
+    equal values that differ in a zero's sign end where R puts them (R 4.5.3: sort(c(1i, rep(0i, 7),
+    complex(real = -0))) starts with -0)."""
+    good = [k for k, e in enumerate(x.data) if not _is_na(e)]
+    bad = [k for k, e in enumerate(x.data) if _is_na(e)]
+    key = lambda k: (x.data[k].real, x.data[k].imag)
+    n = len(good)
+    for h in _shell_gaps(n):
+        for i in range(h, n):
+            v, j = good[i], i
+            while j >= h and ((key(good[j - h]) < key(v)) if decreasing else (key(good[j - h]) > key(v))):
+                good[j] = good[j - h]
+                j -= h
+            good[j] = v
+    return good, bad
+
+
+def _order_of(x, decreasing):
+    """Positions of x's non-NA elements in order (stable, decreasing too), then its NA positions."""
+    key = _sort_key(x.type)
+    good = [k for k, e in enumerate(x.data) if not _is_na(e)]
+    bad = [k for k, e in enumerate(x.data) if _is_na(e)]
+    good.sort(key=lambda k: key(x.data[k]), reverse=decreasing)
+    return good, bad
+
+
+def sort(sess, call, args):
+    for name, _ in args:
+        if name not in ("x", "decreasing", "na.last"):
+            # (R passes the rest to sort.int: method, partial, or R's "unused argument" error)
+            raise NotSupported("sort() with %s" % ("%s =" % name if name else "more arguments"))
+    x = _arg(args, "x")
+    if x is NULL:
+        return NULL
+    x = _vec(x, "sort")
+    decreasing = _flag(_arg(args, "decreasing"), "decreasing", call)
+    na_last = _arg(args, "na.last")
+    keep_na = na_first = False
+    if na_last is not None:
+        if not (isinstance(na_last, RVector) and na_last.type == "logical" and len(na_last.data) == 1):
+            raise NotSupported("sort(na.last =) of this kind")
+        keep_na = na_last.data[0] is not None
+        na_first = na_last.data[0] is False
+    from .seqrep import _factor_extra, _keep_factor
+    nm = _names(x)
+    n = len(x.data)
+    # (the whole peak: the result and its names, the positions, the sort keys, and a factor's levels and class)
+    with mem.reserve(n, x.type, (n, "integer"), (n, x.type), *([(n, "character")] if nm is not None else []),
+                     *_factor_extra(x)):
+        # (complex numbers without names by R's Shellsort; with names R sorts by order(), which is stable)
+        good, bad = _shell_order(x, decreasing) if x.type == "complex" and nm is None else _order_of(x, decreasing)
+        if not keep_na:
+            bad = []
+        # (na.last = FALSE puts the NAs first: sort(factor(c(NA, "a")), na.last = FALSE) is <NA> a, R 4.5.3)
+        seq_ = (bad, good) if na_first else (good, bad)
+        out = _with(x.type, [x.data[k] for k in itertools.chain(*seq_)],
+                    [nm.data[k] for k in itertools.chain(*seq_)] if nm is not None else None)
+        # (a factor sorts by its codes and stays a factor: sort(factor("a")) is a with level a, R 4.5.3)
+        return _keep_factor(out, x, out.attrs["names"] if out.attrs else None, ("levels", "class"))
+
+
+def _order_method(v, call):
+    """order's method, checked as R's match.arg checks it (errors under Calls: order -> match.arg)."""
+    from .values import Lang, sym
+    choices = ("auto", "shell", "radix")
+    # (none, NULL or the whole choices vector: the first, as match.arg takes it)
+    # (a named vector, even with empty names, is not the choices vector: R 4.5.3 rejects it as length 3)
+    if v is None or v is NULL or (isinstance(v, RVector) and v.type == "character" and tuple(v.data) == choices
+                                  and not (v.attrs and "names" in v.attrs)):
+        return "auto"
+    where = Lang(sym("match.arg"), [(None, sym("method"))])
+
+    def fail(message):
+        e = RError(message, where)
+        e.frames = ("order", "match.arg")
+        return e
+    if not (isinstance(v, RVector) and v.type == "character"):
+        raise fail("'arg' must be NULL or a character vector")
+    if len(v.data) != 1:
+        raise fail("'arg' must be of length 1")
+    hits = [c for c in choices if v.data[0] is not None and c.startswith(v.data[0])] if v.data[0] else []
+    if len(hits) != 1:
+        raise fail("'arg' should be one of \u201cauto\u201d, \u201cshell\u201d, \u201cradix\u201d")
+    return hits[0]
+
+
+def order(sess, call, args):
+    keys = [v for name, v in args if name is None]
+    decreasing = _flag(_arg(args, "decreasing"), "decreasing", call)
+    na_last = _arg(args, "na.last")
+    if na_last is None:
+        na_where = "last"
+    elif isinstance(na_last, RVector) and na_last.type == "logical" and len(na_last.data) == 1:
+        na_where = {True: "last", False: "first", None: "drop"}[na_last.data[0]]
+    else:
+        raise NotSupported("order(na.last =) of this kind")
+    method = _order_method(_arg(args, "method"), call)
+    if method == "radix" and any(isinstance(v, RVector) and v.type == "character" for v in keys):
+        # (R's radix method sorts strings in the C locale's order)
+        raise NotSupported("order(method = \"radix\") of strings")
+    for name, _ in args:
+        if name not in (None, "decreasing", "na.last", "method"):
+            raise NotSupported("order() with %s =" % name)
+    if not keys:
+        # (no keys: NULL, R 4.5.3)
+        return NULL
+    for k, v in enumerate(keys):
+        if v is NULL:
+            raise RError("argument %d is not a vector" % (k + 1), call)
+    vs = [_vec(v, "order") for v in keys]
+    n = len(vs[0].data)
+    if any(len(v.data) != n for v in vs):
+        raise RError("argument lengths differ", call)
+    if len(vs) == 1:
+        # (the result, the positions and the sort keys; NA last, first or dropped)
+        with mem.reserve(n, "integer", (n, "integer"), (n, vs[0].type)):
+            good, bad = _order_of(vs[0], decreasing)
+            parts = {"last": (good, bad), "first": (bad, good), "drop": (good,)}[na_where]
+            return RVector("integer", [k + 1 for k in itertools.chain(*parts)])
+    if any(_is_na(e) for v in vs for e in v.data):
+        raise NotSupported("order() of several keys with NA")
+    fs = [_sort_key(v.type) for v in vs]
+    # (the result, the sorted positions and one key per key vector for each element)
+    with mem.reserve(n, "integer", (n, "integer"), *[(n, v.type) for v in vs]):
+        idx = sorted(range(n), key=lambda k: tuple(f(v.data[k]) for f, v in zip(fs, vs)), reverse=decreasing)
+        return RVector("integer", [k + 1 for k in idx])

@@ -28,30 +28,51 @@ ERROR_LINE = 73
 WARNING_LINE = 75
 
 
-def _error_text(message, call):
-    """R's wording of an error, without the final newline."""
+def _error_text(message, call, frames=None):
+    """R's wording of an error, without the final newline.  frames: the R functions on the stack, outermost
+    first; R lists them on a "Calls:" line unless the only one is the call the header names."""
     from . import fmt
     if call is None:
         return "Error: " + message
     head = "Error in %s : " % fmt.deparse_call_line(call)
     first = message.split("\n", 1)[0]
-    if len(head) + len(first) > ERROR_LINE:
-        return head + "\n  " + message
-    return head + message
+    text = head + "\n  " + message if len(head) + len(first) > ERROR_LINE else head + message
+    if frames and not (len(frames) == 1 and getattr(call.fn, "name", None) == frames[0]):
+        text += "\nCalls: " + " -> ".join(frames)
+    return text
 
 
 def _warning_lines(warnings):
-    """R's report of a statement's warnings (A1.1: one warning; A1.4 the rest)."""
+    """R's report of a statement's warnings (R 4.5.3): one as "Warning message:", up to ten numbered under "Warning
+    messages:", and more than ten only counted (50 or more as "50 or more")."""
     from . import fmt
-    if len(warnings) > 1:
-        raise NotSupported("several warnings in one statement")
-    call, message = warnings[0]
-    if call is None:
-        return "Warning message:\n%s \n" % message
-    head = "In %s : " % fmt.deparse_call_line(call)
-    if len(head) + len(message) > WARNING_LINE:
-        return "Warning message:\n%s\n  %s\n" % (head.rstrip(), message)
-    return "Warning message:\n%s%s\n" % (head, message)
+    n = len(warnings)
+    if n >= 50:
+        return "There were 50 or more warnings (use warnings() to see the first 50)\n"
+    if n > 10:
+        return "There were %d warnings (use warnings() to see them)\n" % n
+    if n == 1:
+        call, message = warnings[0]
+        if call is None:
+            return "Warning message:\n%s \n" % message
+        head = "In %s : " % fmt.deparse_call_line(call)
+        if fmt.width(head) + fmt.width(message) > WARNING_LINE:
+            return "Warning message:\n%s\n  %s\n" % (head.rstrip(), message)
+        return "Warning message:\n%s%s\n" % (head, message)
+    out = ["Warning messages:\n"]
+    for i, (call, message) in enumerate(warnings, 1):
+        if call is None:
+            out.append("%d: %s \n" % (i, message))
+            continue
+        head = "In %s : " % fmt.deparse_call_line(call)
+        # (a numbered warning wraps 4 columns sooner: fitted to R 4.5.3, "2: In sqrt(<46 letters>) : NaNs produced"
+        # stays on one line and one letter more wraps)
+        # (display width, not characters: R 4.5.3 keeps "2: In 猫猫猫:3 : <56 chars>" (width 70) on one line)
+        if fmt.width(head) + fmt.width(message) > WARNING_LINE - 4:
+            out.append("%d: %s\n  %s\n" % (i, head.rstrip(), message))
+        else:
+            out.append("%d: %s%s\n" % (i, head, message))
+    return "".join(out)
 
 
 def _not_supported(what):
@@ -139,7 +160,15 @@ def _run(sess, src, write_err):
                 from .base import print_value
                 print_value(sess, value)
         except RError as e:
-            write_err(_error_text(e.message, e.call) + "\n")
+            text = _error_text(e.message, e.call, e.frames) + "\n"
+            if sess.warnings:
+                # (a warning raised before the error is reported after it, R 4.5.3: "In addition: Warning
+                # message:")
+                try:
+                    text += "In addition: " + _warning_lines(sess.warnings)
+                except NotSupported as n:
+                    text = _not_supported(n.what) + "\n"
+            write_err(text)
             return 1
         except NotSupported as e:
             write_err(_not_supported(e.what) + "\n")
