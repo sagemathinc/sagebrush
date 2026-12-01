@@ -108,6 +108,39 @@ pub fn bits_for(d: u64) -> u32 {
     (64 - d.leading_zeros()).max(1)
 }
 
+/// The dense slots of the exponent words in every variable: for each
+/// variable j, the words grouped by their other exponents, each group's
+/// largest exponent of j plus one (the vectors gcd's split makes), summed
+/// over the variables (its recursion holds one split per variable), with
+/// saturating arithmetic.  A factorization's images dense in one variable
+/// are no longer than that variable's group.
+pub(crate) fn dense_slots(pk: &order::Packing, words: &[u64]) -> u64 {
+    let mut s = 0u64;
+    for j in 0..pk.n {
+        let m = pk.mask() << pk.shift(j);
+        let mut top: std::collections::HashMap<u64, u64> = std::collections::HashMap::new();
+        for &w in words {
+            let e = top.entry(w & !m).or_insert(0);
+            *e = (*e).max(pk.exp(w, j));
+        }
+        for d in top.into_values() {
+            s = s.saturating_add(d.saturating_add(1));
+        }
+    }
+    s
+}
+
+/// The memory ledger's admission of `slots` dense slots of `bytes` each,
+/// before any is made, held for the call; a refusal is the error (Codex
+/// EN11d C6/C7: gcd(x^(2^31) - 1, x - 2) asked for 16 GiB, an abort natively
+/// and a trap in wasm32, where an exponent `as usize` truncates;
+/// factor(x^(10^8)*y + y) grew past 3 GiB under a 1 GiB total).  Once
+/// admitted, every exponent is below the allowance (a quarter of the total:
+/// under 2^30 in wasm32), so the dense indices are exact.
+pub(crate) fn reserve_dense(what: &str, slots: u64, bytes: u64) -> Result<sagebrush_ledger::Reservation, String> {
+    sagebrush_ledger::reserve(what, slots.saturating_mul(bytes)).map_err(|e| e.to_string())
+}
+
 impl ZPoly {
     pub fn zero(n: usize) -> ZPoly {
         ZPoly { n, bits: 1, exps: vec![], coeffs: Coeffs::Small(vec![]) }
