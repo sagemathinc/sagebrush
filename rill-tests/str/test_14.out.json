@@ -191,6 +191,48 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 6\n[1] \"0.000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001\"\n[2] \"1.000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000\"\n"
+  },
+  {
+   "id": "format-width-complex-coerced",
+   "status": 0,
+   "stderr": "Warning message:\nIn prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L,  :\n  imaginary parts discarded in coercion\n",
+   "stdout": "[1] \"   1\"\n"
+  },
+  {
+   "id": "format-character-width-error-header",
+   "status": 1,
+   "stderr": "Error in format.default(\"abc\", width = NA) : invalid 'width' argument\nCalls: format -> format.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "format-trim-error-first",
+   "status": 1,
+   "stderr": "Error in prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L,  : \n  invalid 'trim' argument\nCalls: format -> format.default -> prettyNum\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "format-trim-coerced",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\"  \"10\"\n[1] \"1\"  \"10\"\n[1] \" 1\" \"10\"\n"
+  },
+  {
+   "id": "formatC-string-width-compared-as-string",
+   "status": 1,
+   "stderr": "Error in -width : invalid argument to unary operator\nCalls: formatC -> format.char\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "formatC-string-width-leading-space",
+   "status": 1,
+   "stderr": "Error in -width : invalid argument to unary operator\nCalls: formatC -> format.char\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "formatC-empty-input-widths",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\ncharacter(0)\ncharacter(0)\n"
   }
  ],
  "file": "rill-tests/str/test_14.R",

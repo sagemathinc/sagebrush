@@ -65,3 +65,17 @@ format(1, width = -5); format(1, width = 2.7); format(c(1, 22), width = c(4, 1))
 format(1, nsmall = 21, scientific = -Inf)
 #-- format-session-scipen-subnormal
 options(scipen = 300); nchar(format(1e-310)); format(c(1e-300, 1), scientific = 400)
+#-- format-width-complex-coerced
+format(1, width = 4 + 1i)
+#-- format-character-width-error-header
+format("abc", width = NA)
+#-- format-trim-error-first
+format(1, trim = NA, width = Inf)
+#-- format-trim-coerced
+format(c(1, 10), trim = 2); format(c(1, 10), trim = "TRUE"); format(c(1, 10), trim = 0)
+#-- formatC-string-width-compared-as-string
+formatC("abc", width = "-0")
+#-- formatC-string-width-leading-space
+formatC("abc", width = " 5")
+#-- formatC-empty-input-widths
+formatC(numeric(), width = c(2, 3)); formatC(character(), width = "-0.5"); formatC(numeric(), format = "z")
