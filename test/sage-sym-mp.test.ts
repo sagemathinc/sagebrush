@@ -47,14 +47,15 @@ test("RealField(p) numbers in symbolic expressions: complex, infinite and undefi
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8", timeout: 120000 });
   const lines = out.trim().split("\n");
   assert.equal(lines.length, cases.length + 1, out);
-  cases.forEach((c, i) => assert.ok(lines[i].startsWith(c + " refused: ") && lines[i].endsWith(" is not available in sagebrush yet"), lines[i]));
+  cases.forEach((c, i) => assert.ok(lines[i].startsWith(c + " refused: ") && / is not available in sagebrush yet( \(CC holds doubles\))?$/.test(lines[i]), lines[i]));
   assert.equal(lines[cases.length], "arcsin(NaN)");
 });
 
 // A ComplexField(p) number meeting a 53-bit one in CC with a part past the doubles' normal range (rounded to 53 bits:
 // 2^1024 and the tie that rounds to it, below the smallest normal, a subnormal, an underflow), in either part, either
 // sign, either side, is refused: Sage's CC holds it (MPFR's exponents), sagebrush's CC of doubles doesn't, and a double
-// would be infinite or lose bits.  The values just inside are Sage's: sage-tests/test_complexfield_range.sage.
+// would be infinite or lose bits.  The values just inside are Sage's: sage-tests/test_complexfield_range.sage.  (CC on
+// the left of a product meets it in CC's 53-bit field instead, as Sage, a result of doubles kept: test_b77_complex.)
 test("ComplexField(p) numbers meeting CC beyond the doubles' range: refused", () => {
   const src = [
     "C = ComplexField(100)",
@@ -64,7 +65,7 @@ test("ComplexField(p) numbers meeting CC beyond the doubles' range: refused", ()
     "for v in vals:",
     "    for sgn in [1, -1]:",
     "        for z in [C(sgn * v, 1), C(1, sgn * v)]:",
-    "            for f in [lambda: z + RR(1), lambda: CC(1, 1) * z, lambda: RDF(1) + z, lambda: z * RDF(2), lambda: RR(1) - z]:",
+    "            for f in [lambda: z + RR(1), lambda: RDF(1) + z, lambda: z * RDF(2), lambda: RR(1) - z]:",
     "                n += 1",
     "                try:",
     "                    print('NOT REFUSED', f())",
@@ -73,7 +74,7 @@ test("ComplexField(p) numbers meeting CC beyond the doubles' range: refused", ()
     "print(n, r)",
   ].join("\n");
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8", timeout: 120000 });
-  assert.equal(out, "120 120\n");
+  assert.equal(out, "96 96\n");
 });
 
 // The canonical order is total with NaN, -0 and +0 among the numbers (a sort of
