@@ -11,8 +11,9 @@ Each builtin is called as f(session, call, args) with args a list of
 
 import math
 
-from . import collate, factors, fmt, lists, mem
+from . import collate, factors, fmt, frames, lists, mem
 from .factors import as_vector, cut, droplevels, factor, is_factor_, is_ordered, levels, nlevels, ordered
+from .frames import data_frame, dim_, head, ncol, nrow, tail
 from .lists import double_bracket, is_list, list_, unlist_
 from .access import (as_character, as_complex, as_double, as_integer, as_logical, character_, complex_, dollar,
                      double_, index, integer_, is_character, is_complex, is_double, is_finite, is_infinite,
@@ -756,6 +757,11 @@ def print_value(sess, v, digits=None):
     if factors.is_factor(v):
         _print_factor(sess, v, opts)
         return
+    if frames.is_df(v):
+        strings, extra = frames.print_need(v)
+        with mem.reserve(0, "character", (strings, "character"), extra_bytes=extra):
+            frames.print_df(v, sess.write_out, opts)
+        return
     if isinstance(v, RList):
         _print_list(sess, v, opts)
         return
@@ -1183,6 +1189,12 @@ FORMALS = {
     "list": Closure(DOTS),
     "is.list": Primitive("x"),
     "unlist": Closure("x", "recursive", "use.names", required=("x",)),
+    "data.frame": Closure(DOTS, "row.names", "check.rows", "check.names", "fix.empty.names", "stringsAsFactors"),
+    "nrow": Closure("x"),
+    "ncol": Closure("x"),
+    "dim": Primitive("x"),
+    "head": Closure("x", DOTS),
+    "tail": Closure("x", DOTS),
     "matrix": Closure("data", "nrow", "ncol", "byrow", "dimnames"),
     "t": Closure("x", required=("x",)),
     "crossprod": Closure("x", "y", required=("x",)),
@@ -1308,6 +1320,13 @@ BUILTINS["list"] = list_
 BUILTINS["is.list"] = is_list
 BUILTINS["[["] = double_bracket
 BUILTINS["unlist"] = unlist_
+# A3: data frames (frames.py)
+BUILTINS["data.frame"] = data_frame
+BUILTINS["nrow"] = nrow
+BUILTINS["ncol"] = ncol
+BUILTINS["dim"] = dim_
+BUILTINS["head"] = head
+BUILTINS["tail"] = tail
 BUILTINS["raw"] = refuse_raw
 BUILTINS["as.raw"] = refuse_raw
 # A3 strings (strings.py)
