@@ -18,6 +18,7 @@
 //                             engine entry point and non-polling wasm module.  Sign-off: a name newly without a case
 //                             (planned or a cheap candidate), a case lost, the compiler's back-edge check invalid or
 //                             fewer of its sites, fewer poll sites in a runtime file.
+// And for every record: a change to its generator, or to this gate's own files (records:generator-changed).
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -43,10 +44,14 @@ function interruptMatrix(root, tmp) {
   return JSON.parse(readFileSync(existsSync(out) ? out : join(root, "web", "interrupt-matrix.json"), "utf8"));
 }
 
+// (generators: the files that decide a record, besides its sources; a change to one is a sign-off class of its own,
+// records:generator-changed, since a generator that skips a pattern or calls a name a case shows only as mechanical
+// removals or status changes)
 export const RECORDS = {
-  "matrix-alloc-sites.json": { make: (root) => matrixAlloc(root), paths: ["lib", "test/matrix_alloc_sites.py"] },
+  "matrix-alloc-sites.json": { make: (root) => matrixAlloc(root), paths: ["lib", "test/matrix_alloc_sites.py"], generators: ["test/matrix_alloc_sites.py"] },
   "interrupt-matrix.json": {
     make: (root, tmp) => interruptMatrix(root, tmp),
+    generators: ["web/interrupt-census.mjs", "web/interrupt-matrix-gen.py"],
     paths: ["lib", "src", "engine/web/src/lib.rs", "engine/sym/src/api.rs", "engine/mpoly/src/lib.rs", "web/interrupt-census.mjs", "web/interrupt-matrix-gen.py"],
   },
 };
@@ -104,6 +109,15 @@ export function compareInterrupt(base, head) {
   return out;
 }
 
+// the gate's own files: a change to the comparison or the acceptance is a generator change too
+export const GATE_FILES = ["scripts/records.mjs", "scripts/accepted.mjs"];
+
+export function generatorChanges(baseRoot, headRoot) {
+  const files = [...new Set([...GATE_FILES, ...Object.values(RECORDS).flatMap((r) => r.generators)])];
+  const read = (root, f) => (existsSync(join(root, f)) ? readFileSync(join(root, f), "utf8") : null);
+  return files.filter((f) => read(baseRoot, f) !== read(headRoot, f)).map((f) => (read(baseRoot, f) === null ? `new: ${f}` : read(headRoot, f) === null ? `removed: ${f}` : `changed: ${f}`));
+}
+
 const COMPARE = { "matrix-alloc-sites.json": compareMatrixAlloc, "interrupt-matrix.json": compareInterrupt };
 
 // The classes needing a sign-off, each with its items; and the mechanical changes, per record.
@@ -149,7 +163,7 @@ export function report({ signoff, mechanical }, missing, accepted) {
 // ---- the base tree: the record generators' inputs, from git archive
 
 function extract(rev, dir) {
-  const paths = [...new Set(Object.values(RECORDS).flatMap((r) => r.paths))];
+  const paths = [...new Set([...GATE_FILES, ...Object.values(RECORDS).flatMap((r) => [...r.paths, ...r.generators])])];
   const present = paths.filter((p) => execFileSync("git", ["-C", ROOT, "ls-tree", "--name-only", rev, "--", p], { encoding: "utf8" }).trim());
   const tar = execFileSync("git", ["-C", ROOT, "archive", "--format=tar", rev, "--", ...present], { maxBuffer: 1 << 30 });
   execFileSync("tar", ["-x", "-C", dir], { input: tar });
@@ -177,6 +191,8 @@ function main(argv) {
       const base = buildAll(baseRoot, join(work, "out"));
       const head = buildAll(ROOT, join(ROOT, "build", "records"));
       const cmp = compareAll(base, head);
+      const gen = generatorChanges(baseRoot, ROOT);
+      if (gen.length) cmp.signoff["records:generator-changed"] = gen;
       const missing = rest.includes("--report-only") ? [] : verdict(cmp, accepted);
       const text = report(cmp, missing, accepted);
       process.stdout.write(text);

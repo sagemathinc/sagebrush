@@ -2,11 +2,11 @@
 // The generated records (scripts/records.mjs) and their acceptance (scripts/accepted.mjs): the comparison's classes
 // on planted records, the acceptance's exact form, and both generators run twice on this tree with the same result.
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildAll, compareAll, compareInterrupt, compareMatrixAlloc, report, verdict } from "./records.mjs";
+import { buildAll, compareAll, compareInterrupt, compareMatrixAlloc, generatorChanges, report, verdict } from "./records.mjs";
 import { collect, parseAcceptance } from "./accepted.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -88,6 +88,27 @@ const E = (transport, status, family) => ({ transport, status, family });
   assert.match(text, /FAILED: not accepted: c:d/);
   assert.match(report({ signoff: {}, mechanical: {} }, [], null), /No change needs a sign-off/);
   n += 7;
+}
+
+// ---- a generator change is its own sign-off class
+{
+  const t1 = mkdtempSync(join(tmpdir(), "records-g1-")), t2 = mkdtempSync(join(tmpdir(), "records-g2-"));
+  try {
+    for (const t of [t1, t2]) for (const f of ["scripts/records.mjs", "test/matrix_alloc_sites.py", "web/interrupt-matrix-gen.py"]) {
+      mkdirSync(join(t, dirname(f)), { recursive: true });
+      writeFileSync(join(t, f), "same\n");
+    }
+    assert.deepEqual(generatorChanges(t1, t2), []);
+    writeFileSync(join(t2, "test/matrix_alloc_sites.py"), "skips a pattern\n");
+    mkdirSync(join(t2, "web"), { recursive: true });
+    writeFileSync(join(t2, "web/interrupt-census.mjs"), "new\n");
+    rmSync(join(t2, "scripts/records.mjs"));
+    assert.deepEqual(generatorChanges(t1, t2), ["removed: scripts/records.mjs", "changed: test/matrix_alloc_sites.py", "new: web/interrupt-census.mjs"]);
+    n += 2;
+  } finally {
+    rmSync(t1, { recursive: true, force: true });
+    rmSync(t2, { recursive: true, force: true });
+  }
 }
 
 // ---- the generators on this tree: complete, and the same twice (no order or time in them)
