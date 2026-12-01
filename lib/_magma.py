@@ -2034,15 +2034,38 @@ def _global_name(obj):
     Magma names structures this way where it prints them inside others
     (checked against Magma: after `B := X; A := X; delete X;` a record of
     format X prints rec<B | ...>)."""
+    # (inside a function Magma doesn't see the globals: none names it there, $.1 or the format's own name)
+    if _in_magma_function():
+        return None
     main = _sys.modules.get("__main__")
     for k, v in (vars(main).items() if main is not None else ()):
-        # (a Magma name may begin with _, as _local; the translator's own names are _m..., unless a user's escaped
-        # one (_mx is _mx_), and Python's __...; _ alone discards, _<x> := ...)
-        if v is obj and k != "_" and not k.startswith("__") and not (k.startswith("_m") and not k.endswith("_")):
-            if k.endswith("_") and (k[:-1] in _PYKW or k.startswith("_m")):
+        # (a Magma name may begin with _, as _local or __ring; the translator's own names are _m..., unless a
+        # user's escaped one (_mx is _mx_, __ring is __ring_), and Python's __x__; _ alone discards, _<x> := ...)
+        if v is obj and k != "_" and not (k.startswith("__") and k.endswith("__")) and not (k.startswith("_m") and not k.endswith("_")):
+            if k.endswith("_") and (k[:-1] in _PYKW or k.startswith("_m") or k.startswith("__")):
                 return k[:-1]
             return k
     return None
+
+
+_NOT_FUNCTIONS = frozenset(("<module>", "<lambda>", "<genexpr>", "<listcomp>", "<setcomp>", "<dictcomp>"))
+
+
+def _in_magma_function():
+    """Whether a function of the Magma program (its def, not a lambda or a
+    comprehension the translator made) is running: a frame of its script
+    on the stack.  False where the frames can't be read."""
+    try:
+        f = _sys._getframe(1)
+        name = _src[0]
+        while f is not None:
+            c = f.f_code
+            if c.co_filename == name and c.co_name not in _NOT_FUNCTIONS:
+                return True
+            f = f.f_back
+    except Exception:
+        return False
+    return False
 
 
 def _format_name(fmt):
