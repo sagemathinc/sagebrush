@@ -208,6 +208,19 @@ await site.dispose();
       ok((await jsonOf(await real.gate("/api/fleet/v1/pairings/approve", { method: "POST", body: "{}", headers: { cookie: sg.cookie, ...SIGNER_POST } })))?.error === "bad_form", `I2 (${what}): and its approve reaches the handler (bad_form)`);
     } finally { await real.dispose(); }
   }
+  // I4: the deployed entries, prod.ts and dev.ts, refuse first too, before sync's and their other handlers: shown with
+  // index.ts's refusal AND the fleet's gate both cut out of the bundle, so only the entry's own line is left
+  for (const entry of ["prod.ts", "dev.ts"]) {
+    for (const [what, opts] of [["as built", {}], ["with index.ts's refusal and the fleet's gate cut out", { openGate: true, cutIndex: true }]]) {
+      const e = await signerSite({ script: siteBundle(join(here, "../site/src", entry), opts) });
+      try {
+        for (const r of writes) for (const path of [r.path, `${r.path}?x`, `${r.path}/`]) {
+          const res = await e.pub(path, { method: "POST", body: "{}", headers: { origin: APP_ORIGIN } });
+          ok(res.status === 403 && (await jsonOf(res))?.error === "signer_required", `I4: ${entry} ${what}: public POST ${path}: 403 signer_required`, res.status);
+        }
+      } finally { await e.dispose(); }
+    }
+  }
   // (the mutant's control: with the fleet's own gate cut out, the share and fleet handlers alone, without index.ts's
   // refusal, take a public append: so the refusal above was index.ts's)
   const bare = await signerSite({ script: siteBundle(join(here, "../share/test-signer-entry.ts"), { openGate: true }) });

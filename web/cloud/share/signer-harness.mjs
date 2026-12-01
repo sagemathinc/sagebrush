@@ -67,7 +67,7 @@ const FLEET_MIGRATIONS = ["0001_fleet_leases.sql", "0002_fleet_writers_chain_hos
 // (a bundle built with Bun.build: the site's generated build-id.ts stubbed, and, with `openGate`, the fleet's own
 // signer_required gate (person.ts, pairing.ts) cut out, a mutant for the rows that show the public fetch's refusal
 // stands without it)
-const BUILD = `const [entry, out, open] = process.argv.slice(2);
+const BUILD = `const [entry, out, open, cutIndex] = process.argv.slice(2);
 const cut = (text, path) => {
   const n = text.split('return refusal("signer_required")').length - 1;
   if (n !== 1) throw new Error(path + ": the gate to cut is there " + n + " times");
@@ -76,16 +76,22 @@ const cut = (text, path) => {
 const r = await Bun.build({ entrypoints: [entry], target: "browser", format: "esm", external: ["cloudflare:workers"], plugins: [{ name: "stub", setup(b) {
   b.onResolve({ filter: /\\/build-id\\.ts$/ }, (a) => ({ path: a.path, namespace: "build-id" }));
   b.onLoad({ filter: /.*/, namespace: "build-id" }, () => ({ contents: 'export const BUILD = "test-build";', loader: "ts" }));
+  if (cutIndex === "1") b.onLoad({ filter: /\\/site\\/src\\/index\\.ts$/ }, async (a) => {
+    const t = await Bun.file(a.path).text();
+    if (t.split("if (signedWrite) return signedWrite;").length !== 2) throw new Error("index.ts's refusal to cut isn't there once");
+    return { contents: t.replace("if (signedWrite) return signedWrite;", "void signedWrite;"), loader: "ts" };
+  });
   if (open === "1") b.onLoad({ filter: /\\/fleet\\/(person|pairing)\\.ts$/ }, async (a) => ({ contents: cut(await Bun.file(a.path).text(), a.path), loader: "ts" }));
 } }] });
 if (!r.success) { console.error(r.logs.map(String).join("\\n")); process.exit(1); }
 await Bun.write(out, await r.outputs[0].text());`;
-/** A site Worker's bundle: `entry` (a path), with build-id.ts stubbed; `openGate` cuts the fleet's own gate out. */
-export function siteBundle(entry, { openGate = false } = {}) {
+/** A site Worker's bundle: `entry` (a path), with build-id.ts stubbed; `openGate` cuts the fleet's own gate out, and
+ * `cutIndex` index.ts's first refusal (mutants, for the rows that show which line refuses). */
+export function siteBundle(entry, { openGate = false, cutIndex = false } = {}) {
   const tmp = mkdtempSync(join(tmpdir(), "signer-bundle-"));
   try {
     writeFileSync(join(tmp, "build.mjs"), BUILD);
-    execFileSync("bun", [join(tmp, "build.mjs"), entry, join(tmp, "out.js"), openGate ? "1" : "0"], { encoding: "utf8" });
+    execFileSync("bun", [join(tmp, "build.mjs"), entry, join(tmp, "out.js"), openGate ? "1" : "0", cutIndex ? "1" : "0"], { encoding: "utf8" });
     return readFileSync(join(tmp, "out.js"), "utf8");
   } finally {
     rmSync(tmp, { recursive: true, force: true });
