@@ -176,3 +176,19 @@ r3("x and heights that can't broadcast", lambda ax: (ax.bar([1, 2, 3], [1, 2]), 
 # empty categorical bar calls still register their category
 r3("an empty categorical bar call", lambda ax: (ax.bar("cat", []), T(ax.get_xticks()), L(ax.get_xticklabels()))[1:])
 r3("a category with an empty bottom", lambda ax: (ax.bar("cat", 1, bottom=[]), T(ax.get_xticks()), L(ax.get_xticklabels()))[1:])
+# minor ticks that widened a shared view: a log scale autoscales it again; the same scale set again keeps it
+def shared_log(a, b):
+    a.plot([0, 1], [1, 4]); a.set_yticks([.2, 10], minor=True); b.set_yscale("log")
+    return T(a.get_ylim()), T(b.get_ylim())
+def column(label, f):
+    fig, (a, b) = plt.subplots(2, sharey=True)
+    try:
+        print(label, f(a, b))
+    except Exception as e:
+        print(label, type(e).__name__, e)
+    plt.close(fig)
+column("minor ticks widened a shared view, a log scale set", shared_log)
+def shared_relinear(a, b):
+    b.use_sticky_edges = False; a.bar([0], [3], bottom=[1]); a.get_ylim(); a.set_yticks([.2, 10], minor=True); a.set_yscale("linear")
+    return T(a.get_ylim()), T(b.get_ylim())
+column("minor ticks widened a shared view, the same scale set again", shared_relinear)
