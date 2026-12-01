@@ -2807,7 +2807,7 @@ test("a call is located by the binding in scope at it: an optional parameter is,
 test("ext< F | ... : Param > is parsed, its parameter refused in words (Magma Handbook worked examples)", () => {
   const { spawnSync } = require("node:child_process");
   const { join } = require("node:path");
-  for (const src of ["K := ext<Rationals() | Polynomial([0, 1]) : DoLinearExtension>;", "P<y> := PolynomialRing(Rationals()); L := ext<Rationals() | y^2 + 1 : Check := false>;"]) {
+  for (const src of ["P<x> := PolynomialRing(Rationals()); K := ext<Rationals() | x : DoLinearExtension>;", "P<y> := PolynomialRing(Rationals()); L := ext<Rationals() | y^2 + 1 : Check := false>;"]) {
     const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src + '\nprint "AFTER";\n', encoding: "utf8", timeout: WALL(60000) });
     assert.equal(r.status, 0, src + r.stderr);
     assert.match(r.stdout.replace(/\s+/g, " "), /ext< \.\.\. > with the parameter (DoLinearExtension|Check) is not supported yet/, src + "\n" + r.stdout);
