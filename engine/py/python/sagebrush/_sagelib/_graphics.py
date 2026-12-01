@@ -1283,14 +1283,17 @@ def _mpl_decade_less(x):
     return less / 10.0 if less == x else less
 
 
-def _mpl_decade_greater(x):
+def _mpl_decade_greater(x, warn=None):
     # (matplotlib.ticker._decade_greater, base 10, for x > 0: the decade above x, strictly; past the doubles inf, with
-    # numpy's overflow warning)
+    # numpy's overflow warning, given by warn (once per autoscaling) if given)
     try:
         greater = 10.0 ** math.ceil(math.log(x) / math.log(10.0))
     except OverflowError:
-        import warnings
-        warnings.warn("overflow encountered in scalar power", RuntimeWarning, stacklevel=4)
+        if warn is not None:
+            warn()
+        else:
+            import warnings
+            warnings.warn("overflow encountered in scalar power", RuntimeWarning, stacklevel=4)
         return math.inf
     return greater * 10.0 if greater == x else greater
 
@@ -1308,11 +1311,13 @@ def _mpl_log_autoscale(lo, hi, margin, stickies=(), warned=None, key=""):
             warnings.warn(message, category, stacklevel=3)
             if warned is not None:
                 warned.add(k)
+    def power_overflow():
+        once(key + " power", "overflow encountered in scalar power", RuntimeWarning)
     if lo is None or hi is None:
         lo, hi = 1.0, 10.0
     minpos = lo  # (the smallest positive value: LogLocator's minpos)
     if lo == hi:
-        lo, hi = _mpl_decade_less(lo), _mpl_decade_greater(hi)
+        lo, hi = _mpl_decade_less(lo), _mpl_decade_greater(hi, power_overflow)
     if lo <= 0:  # (the decade below a tiny value underflowing: the value itself)
         lo = minpos
     # (sticky values only with a margin, as matplotlib's autoscale_view collects them)
@@ -1342,11 +1347,11 @@ def _mpl_log_autoscale(lo, hi, margin, stickies=(), warned=None, key=""):
     if lo == hi:
         # (LogLocator.view_limits' nonsingular, the decades around them; then, if they are still equal, set_xlim's
         # identical-limits warning and its nonsingular again, as matplotlib's autoscale_view goes)
-        lo, hi = _mpl_decade_less(lo), _mpl_decade_greater(hi)
+        lo, hi = _mpl_decade_less(lo), _mpl_decade_greater(hi, power_overflow)
         if lo == hi:
             once(key[:1] + " identical", "Attempting to set identical low and high %slims makes transformation "
                  "singular; automatically expanding." % key[:1], UserWarning)
-            lo, hi = _mpl_decade_less(lo), _mpl_decade_greater(hi)
+            lo, hi = _mpl_decade_less(lo), _mpl_decade_greater(hi, power_overflow)
     return lo, hi
 
 
