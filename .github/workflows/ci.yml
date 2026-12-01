@@ -756,6 +756,7 @@ jobs:
           (cd web/test-workers && npm ci --silent)
           # (the hosted site's own install and core's generated site files, as the cloud repository's overlaid web/site had them)
           if [ "${{ startsWith(matrix.shard, 'hosted-') }}" = true ]; then node web/cloud/prepare-site.mjs && (cd web/cloud/site && npm ci --silent); fi
+          if [ "${{ matrix.shard }}" = hosted-portable ]; then (cd web/cloud/portable && npm ci --silent); fi
       - name: sharing and sync (web-sync.1, about 3 min)
         if: matrix.shard == 'core'
         run: |
@@ -841,6 +842,12 @@ jobs:
         if: matrix.shard == 'hosted-tiered'
         timeout-minutes: 20
         run: node scripts/web-tests.mjs run web-sync.13
+      # (the portable server, MS-RSL: the cloud repository's portable job; its suites are .ts files run by bun, listed in
+      # web/cloud/ci-portable.sh)
+      - name: the portable server's suites and built-in sign-in's (hosted-portable)
+        if: matrix.shard == 'hosted-portable'
+        timeout-minutes: 30
+        run: bash web/cloud/ci-portable.sh "$RUNNER_TEMP/portable"
 
   # "Export all current files (.zip)" (E1): its browser test.  The scale test's CI pass, the controls (each rule
   # undone in a copy of the chunk, its named check failing) and the campaign check run in the long tier (export-controls).

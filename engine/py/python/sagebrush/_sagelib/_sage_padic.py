@@ -557,6 +557,16 @@ def _int_exponent(n):
         raise TypeError("exponent must be an integer or rational, not %r" % (n,))
 
 
+def _capped(x, cap):
+    """x with its relative precision at most cap, as a conversion into a
+    parent of precision cap gives (an exact zero stays exact)."""
+    if x.r is None and x.is_zero():
+        return x
+    if x.is_zero() or (x.r is not None and x.r <= cap):
+        return x
+    return _Padic(x.p, x.v, x.u % x.p ** cap, cap)
+
+
 def _pushout(A, B):
     """The parent of a binary operation on elements of A and B (same p):
     a field if either is; between two rings or two fields the larger cap;
@@ -1083,27 +1093,40 @@ class pAdicCappedRelativeElement:
         r = self.__eq__(b)
         return r if r is NotImplemented else not r
 
-    def _cmp_pair(self, b):
+    def _cmp(self, b):
+        # (at the common absolute precision, as Sage compares, B25-F5; each
+        # operand first converted into the common parent, which caps its
+        # relative precision: Zp(5, 7)(1) in Qp(5, 2) is 1 + O(5^2))
         t = self._coerce(b)
         if t is None:
             return None
-        return t[1].cmp_key(), t[2].cmp_key()
+        cap = t[0]._prec
+        return _capped(t[1], cap).cmp(_capped(t[2], cap))
+
+    def _cmp_scalar_left(self, b):
+        # (b < self with b on the left: Sage's comparison is not symmetric
+        # at unequal precisions, where the left operand is the greater)
+        t = self._coerce(b)
+        if t is None:
+            return None
+        cap = t[0]._prec
+        return _capped(t[2], cap).cmp(_capped(t[1], cap))
 
     def __lt__(self, b):
-        k = self._cmp_pair(b)
-        return NotImplemented if k is None else (not self == b and k[0] < k[1])
+        c = self._cmp(b)
+        return NotImplemented if c is None else c < 0
 
     def __le__(self, b):
-        k = self._cmp_pair(b)
-        return NotImplemented if k is None else (self == b or k[0] < k[1])
+        c = self._cmp(b)
+        return NotImplemented if c is None else c <= 0
 
     def __gt__(self, b):
-        k = self._cmp_pair(b)
-        return NotImplemented if k is None else (not self == b and k[0] > k[1])
+        c = self._cmp(b)
+        return NotImplemented if c is None else c > 0
 
     def __ge__(self, b):
-        k = self._cmp_pair(b)
-        return NotImplemented if k is None else (self == b or k[0] > k[1])
+        c = self._cmp(b)
+        return NotImplemented if c is None else c >= 0
 
     def __hash__(self):
         return hash(self._x.lift())
