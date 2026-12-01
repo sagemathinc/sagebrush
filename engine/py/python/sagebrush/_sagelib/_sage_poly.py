@@ -1714,10 +1714,11 @@ class Polynomial:
         size bound (Hadamard's, ||a||^deg b ||b||^deg a), against the memory
         share of one polynomial computation::
 
-            sage: R(2^100000 + 1).resultant(x^100000 + 1)  # sagebrush only
-            Traceback (most recent call last):
-            ...
-            SagebrushMemoryError: ...
+            sage: try:  # sagebrush only
+            ....:     R(2^100000 + 1).resultant(x^100000 + 1)
+            ....: except MemoryError as e:
+            ....:     print(type(e).__name__)
+            SagebrushMemoryError
         """
         a, b = self.change_ring(QQ), other.change_ring(QQ)
         if not a or not b:

@@ -5,7 +5,7 @@
     python3 bench/poly/bench.py flint [CASE...]                     # python-flint (black box)
 
 Prints one JSON line per case: {"case", "system", "seconds", "check"}.  seconds is the
-least of up to 5 runs after one warm-up (fewer when a run takes over 2 s); check is a
+least of 5 to 20 runs, the first a warm-up (20 or about half a second for small cases; one run past 2 s); check is a
 short hash of the answer, so the three systems' answers can be compared.  Inputs come
 from a fixed linear congruential generator, so every system builds the same polynomials.
 """
@@ -218,11 +218,14 @@ def run(name, build, op):
         return
     first = time.perf_counter() - t0
     best = first
-    reps = 1 if first > 2 else 5
-    for _ in range(reps - 1 if first <= 2 else 0):
+    # (small cases repeat more: up to 20 runs or about half a second, so a
+    # JIT warm-up or one slow run doesn't set the figure; over 2 s, one run)
+    spent, runs = first, 1
+    while first <= 2 and runs < 20 and (runs < 5 or spent < 0.5):
         t0 = time.perf_counter()
         op(x)
-        best = min(best, time.perf_counter() - t0)
+        dt = time.perf_counter() - t0
+        best, spent, runs = min(best, dt), spent + dt, runs + 1
     check = (
         hashlib.sha256(answer(v).encode()).hexdigest()[:12] if v is not None else None
     )
