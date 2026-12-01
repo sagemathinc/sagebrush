@@ -641,6 +641,21 @@
    "reason": "options(OutDec =) other than \".\" is refused until printing honours it (A1.6)",
    "sha256": "01085e615f9b82314b301979751740defcf606237a2d48536a0d65826a71563d"
   },
+  "rill-tests/inspect/test_3.R#str-extra-not-evaluated": {
+   "class": "not-implemented",
+   "reason": "arguments a builtin never uses are evaluated before it runs, then refused: lazy arguments, with closures (A1.3)",
+   "sha256": "bc4e268c5de5f7902670f06ec382a3aa6b9d37d19169d88ccf09200f4a283d36"
+  },
+  "rill-tests/inspect/test_3.R#str-object-empty": {
+   "class": "not-implemented",
+   "reason": "an explicitly empty argument (object = ) reaching a builtin's missing-argument error: empty arguments, with argument matching (A1.3)",
+   "sha256": "d5fefe7383b12f992d41635ac2d6d4a433d4ded2e84e0e1eb852fb76b5a4544a"
+  },
+  "rill-tests/inspect/test_3.R#str-object-twice": {
+   "class": "not-implemented",
+   "reason": "a formal matched by several arguments: R names the generic str(), not the method (A1.3: S3 dispatch)",
+   "sha256": "23fe1bcfed3fe6ecfd14156369657ff605ec716f712c2748dae0d18d48116a12"
+  },
   "rill-tests/ctrl/test_1.R#ctrl-4": {
    "class": "not-implemented",
    "reason": "closures (A1.3)",
