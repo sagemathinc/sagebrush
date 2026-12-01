@@ -102,3 +102,12 @@ as.character(factor("a") + ordered("a"))
 numeric(0) < complex(0); outer(c(1L, 2L), complex(0), "<")
 #-- brace-deparse-nested
 quote({1; {2; 3}}); quote(function(x) {x; {y}})
+#-- factor-ordered-codes-integer
+as.integer(factor("a") / ordered("b", levels = c("a", "b"))); x <- as.integer(factor("a") / ordered("b", levels = c("a", "b"))); x == 0L
+as.integer(ordered("b", levels = c("a", "b")) / factor("a"))
+#-- factor-ordered-codes-vector
+x <- factor(c("a", "b")) / ordered(c("b", "a")); as.integer(x); as.double(x); as.numeric(x); x + 1L
+x <- factor(c("a", "b")) ^ ordered(c("b", "a")); as.integer(x); as.double(x)
+x <- factor(c("a", "b")) %/% ordered(c("b", "a")); as.integer(x)
+#-- factor-codes-plain
+as.integer(factor(c("x", "y", "x"))); as.double(factor(c("x", "y", "x"))); x <- factor(c("a", "b")) / ordered(c("b", NA)); as.integer(x)
