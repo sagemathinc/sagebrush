@@ -194,8 +194,10 @@ class ListedColormap(Colormap):
                 elif bool_array and cs:
                     # (an empty one is no colors at all, as matplotlib's)
                     v = cs[0]
-                    if isinstance(v, list) and len(v) not in (3, 4) and not any(isinstance(x, list) for x in v):
-                        # (rows of numbers of another length: matplotlib's length error first)
+                    # (as matplotlib's to_rgba takes each entry: a row of one row is that row; one of another length
+                    # than 3 or 4 its length error, else the entry refused as it was)
+                    w = v[0] if isinstance(v, list) and len(v) == 1 and isinstance(v[0], list) else v
+                    if isinstance(w, list) and len(w) not in (3, 4):
                         raise ValueError("RGBA sequence should have length 3 or 4")
 
                     def body(x):
