@@ -659,6 +659,14 @@ def _universe_ctx(U, make):
     return make(U)
 
 
+def _in_ctx(U, x):
+    """An element written in [ U | ... ]: a cycle made in U's context is coerced into U (a permutation group), as
+    Magma's; anything else is admitted by the collection as before."""
+    if isinstance(x, (_MCycle, _MCycles)) and _is_perm_group(U):
+        return _coerce(U, x)
+    return x
+
+
 def _ctx_enter(R):
     """R, its context entered when it is a permutation group: _coerce_ctx's
     form for an operand evaluated in place (one that binds names, as

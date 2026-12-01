@@ -2101,7 +2101,7 @@ class Parser {
     this.expect(close);
     // ([ U | ... ] with U a permutation group: its elements are evaluated in U's context, so that a cycle written
     // there is made, as in G!(1, 2) (lib/_magma.py _universe_ctx))
-    if (universe !== "None") return `_m._universe_ctx(${universe}, lambda _mu: ${ctor}([${elems.join(", ")}], universe=_mu))`;
+    if (universe !== "None") return `_m._universe_ctx(${universe}, lambda _mu: ${ctor}([${elems.map((e) => `_m._in_ctx(_mu, ${e})`).join(", ")}], universe=_mu))`;
     return `${ctor}([${elems.join(", ")}], universe=${universe})`;
   }
 }
