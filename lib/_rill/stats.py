@@ -849,15 +849,16 @@ def _factor_counts(obj, m):
                 counts[k - 1] += 1
     names, out = list(levels), counts
     slots = m - 1 if nas else m
+    if not slots >= 0:
+        # (R 4.5.3 errors for a negative maxsum, an NA count's slot included; refused)
+        raise NotSupported("summary(maxsum =) below 0")
     n = len(levels)
     if n > slots:
         # (the levels in decreasing count dropped at positions slots, slots + 1, ... up to n, each truncated, as R 4.5.3
         # indexes them: maxsum = 2.7 keeps the first and the last)
         order = sorted(range(n), key=lambda i: -counts[i])
-        drop, x = set(), slots
-        while x <= n:
-            drop.add(int(x))
-            x += 1
+        # (slots + k for k = 0, 1, ..., the ones within the levels: at most n steps)
+        drop = {int(slots + k) for k in range(max(0, math.ceil(1 - slots)), math.floor(n - slots) + 1)}
         keep = [order[k - 1] for k in range(1, n + 1) if k not in drop]
         rest = [order[k - 1] for k in sorted(drop) if 1 <= k <= n]
         names = [levels[i] for i in keep] + ["(Other)"]

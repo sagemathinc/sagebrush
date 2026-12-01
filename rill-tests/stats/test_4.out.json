@@ -143,6 +143,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "       x          f   \n Min.   : NA   NULL:  \n 1st Qu.: NA          \n Median : NA          \n Mean   :NaN          \n 3rd Qu.: NA          \n Max.   : NA          \n       x          f    \n Min.   :1.0   NA's:3  \n 1st Qu.:1.5           \n Median :2.0           \n Mean   :2.0           \n 3rd Qu.:2.5           \n Max.   :3.0           \n"
+  },
+  {
+   "id": "sum-factor-maxsum-small",
+   "status": 0,
+   "stderr": "",
+   "stdout": "(Other) \n      8 \n(Other) \n      3 \n(Other)    NA's \n      3       1 \n"
   }
  ],
  "file": "rill-tests/stats/test_4.R",
