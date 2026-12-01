@@ -143,6 +143,66 @@
    "status": 1,
    "stderr": "Error in var(c(1, NA, 4), use = \"all.obs\") : \n  missing observations in cov/cor\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "cor-underflow",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NaN\n[1] 1\n[1] NaN\n"
+  },
+  {
+   "id": "cov-rank-pairwise",
+   "status": 1,
+   "stderr": "Error in cov(1:3, 3:1, method = \"spearman\", use = \"pairwise.complete.obs\") : \n  cannot handle 'pairwise.complete.obs'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cov-kendall-pairwise",
+   "status": 1,
+   "stderr": "Error in cov(1:3, 3:1, method = \"kendall\", use = \"pairwise.complete.obs\") : \n  cannot handle 'pairwise.complete.obs'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cor-rank-pairwise",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -1\n[1] NA\n"
+  },
+  {
+   "id": "cor-empty-all-obs",
+   "status": 1,
+   "stderr": "Error in cor(numeric(0), numeric(0), use = \"all.obs\") : 'x' is empty\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cov-empty-all-obs",
+   "status": 1,
+   "stderr": "Error in cov(numeric(0), numeric(0), use = \"all.obs\") : 'x' is empty\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cor-empty-pairwise",
+   "status": 1,
+   "stderr": "Error in cor(numeric(0), numeric(0), use = \"pairwise.complete.obs\") : \n  'x' is empty\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "var-empty-pairwise",
+   "status": 1,
+   "stderr": "Error in var(numeric(0), use = \"pairwise.complete.obs\") : 'x' is empty\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "var-two-empty-all-obs",
+   "status": 1,
+   "stderr": "Error in var(numeric(0), numeric(0), use = \"all.obs\") : 'x' is empty\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "cor-empty-other-uses",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n[1] NA\n[1] NA\n[1] NA\n"
   }
  ],
  "file": "rill-tests/stats/test_3.R",

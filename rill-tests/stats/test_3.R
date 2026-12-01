@@ -53,3 +53,23 @@ var(factor(1:3), 1:3)
 var(-Inf, NULL, use = "all.obs"); var(c(1, NA, 4), use = "complete.obs"); var(c(-0, 0), NULL, use = "everything")
 #-- var-one-use-all-obs
 var(c(1, NA, 4), use = "all.obs")
+#-- cor-underflow
+x <- c(1e-200, 2e-200); cor(x, x); cor(x, c(1, 2)); cor(c(1e-200, 3e-200, 2e-200), c(1e-200, -3e-200, 5e-200))
+#-- cov-rank-pairwise
+cov(1:3, 3:1, method = "spearman", use = "pairwise.complete.obs")
+#-- cov-kendall-pairwise
+cov(1:3, 3:1, method = "kendall", use = "pairwise.complete.obs")
+#-- cor-rank-pairwise
+cor(1:3, 3:1, method = "kendall", use = "pairwise.complete.obs"); cor(c(NA, NA), 1:2, use = "pairwise.complete.obs")
+#-- cor-empty-all-obs
+cor(numeric(0), numeric(0), use = "all.obs")
+#-- cov-empty-all-obs
+cov(numeric(0), numeric(0), use = "all.obs")
+#-- cor-empty-pairwise
+cor(numeric(0), numeric(0), use = "pairwise.complete.obs")
+#-- var-empty-pairwise
+var(numeric(0), use = "pairwise.complete.obs")
+#-- var-two-empty-all-obs
+var(numeric(0), numeric(0), use = "all.obs")
+#-- cor-empty-other-uses
+cor(numeric(0), numeric(0), use = "na.or.complete"); cor(numeric(0), numeric(0)); var(numeric(0), use = "na.or.complete"); cov(numeric(0), numeric(0), method = "kendall")

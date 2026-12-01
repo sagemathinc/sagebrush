@@ -485,6 +485,8 @@ def var(sess, call, args):
     vals = _var_values(sess, _arg(args, "x"), call)
     if use != ("na.or.complete" if na_rm else "everything"):
         # (one vector with use =: its missing values as cov's use treats them)
+        if not vals and use in ("all.obs", "pairwise.complete.obs"):
+            raise RError("'x' is empty", call)
         missing = any(_missing(v) for v in vals)
         if missing and use == "all.obs":
             raise RError("missing observations in cov/cor", call)
@@ -588,6 +590,8 @@ def _two(sess, call, x, y, use, method, cor):
             raise RError("both 'x' and 'y' must be non-empty", call)
     if len(xs) != len(ys):
         raise RError("incompatible dimensions", call)
+    if not xs and use in ("all.obs", "pairwise.complete.obs"):
+        raise RError("'x' is empty", call)
     with mem.reserve(1, "double", (2 * len(xs), "double")):
         pairs = list(zip(xs, ys))
         incomplete = any(_missing(a) or _missing(b) for a, b in pairs)
@@ -631,7 +635,9 @@ def _two(sess, call, x, y, use, method, cor):
         if sx == 0 or sy == 0:
             sess.warn("the standard deviation is zero", call)
             return RVector("double", [None])
-        r = cov / (sx * sy)
+        # (IEEE division: a product of the deviations that underflows to 0 gives NaN over 0, R 4.5.3)
+        d = sx * sy
+        r = cov / d if d != 0 else math.nan if cov == 0 or cov != cov else math.copysign(math.inf, cov)
         return RVector("double", [max(-1.0, min(1.0, r)) if r == r else r])
 
 
@@ -642,6 +648,8 @@ def _cor_cov(cor):
         use = _arg(args, "use")
         use = "everything" if use is MISSING else _use(use, call)
         method = _cor_method(_arg(args, "method"), fn)
+        if not cor and method != "pearson" and use == "pairwise.complete.obs":
+            raise RError("cannot handle 'pairwise.complete.obs'", call)
         return _two(sess, call, _arg(args, "x"), _arg(args, "y", NULL), use, method, cor)
     return f
 
