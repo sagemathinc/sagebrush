@@ -472,8 +472,8 @@ def compare(sess, call, args):
                 continue
             if t == "character" and op not in ("==", "!="):
                 # (R's collation, as sort and factor levels use it: text it can't order exactly yet is refused)
-                from .collate import key
-                a, b = key(a), key(b)
+                from .collate import compare
+                a, b = compare(a, b), 0
             out[i] = _COMPARE[op](a, b)
         return RVector("logical", out, _result_attrs(n, x, y))
 
