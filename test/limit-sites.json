@@ -6194,6 +6194,11 @@
   "owner": "Magma compatibility",
   "reason": "one budget of the existing ff.work limit (lib/_limits.py) shared by a vector's entries; not a new cap"
  },
+ "lib/_magma.py :: _ffvec_coerce :: out = [_ff_into(F, e, budget) for e in v] #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "passes the shared ff.work budget to each entry's coercion; not a new cap"
+ },
  "lib/_magma.py :: _fun_admit_fraction :: budget.charge(work=8 * (D + 1) ** 3 * _fun_scalar_cost(F, B), what=what + \" normalization\") #0": {
   "class": "2+3",
   "owner": "Magma compatibility/rational functions",
