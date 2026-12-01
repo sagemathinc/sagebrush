@@ -10380,7 +10380,7 @@ def _field(x, name, args=None):
     args = (x,) if args is None else args
     poly = isinstance(x, _sp.Polynomial)
     if (name == "MaximalOrder" and poly) or (name == "ClassNumber" and _int(x)):
-        raise MagmaError("%s of a %s is not supported yet" % (name, "polynomial" if poly else "integer"), "'%s'" % name)
+        raise MagmaError("%s of %s is not supported yet" % (name, "a polynomial" if poly else "an integer"), "'%s'" % name)
     if poly or _int(x):
         raise _bad_types(name, args, _located(name))
     raise MagmaError("%s of a %s is not supported yet" % (name, _type_of(x)), "'%s'" % name)
