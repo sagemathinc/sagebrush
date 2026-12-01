@@ -148,3 +148,12 @@ def nosticky(ax):
     ax.bar([1], [-5])
     return g(ax.get_ylim())
 wcase2("use_sticky_edges off, bar", nosticky)
+# use_sticky_edges off on one of shared Axes, the other read too; the overflow warning once over two reads; a
+# horizontal line on a sibling not repeating the x warning
+def nosticky_shared(a, b):
+    a.use_sticky_edges = False
+    a.bar([1], [-5])
+    return g(a.get_ylim()), g(b.get_ylim())
+wcase2("use_sticky_edges off on one shared Axes", nosticky_shared, 2, sharey=True)
+wcase2("singleton past the decades, read twice", lambda ax: (ax.semilogx([1.5e308], [0]), g(ax.get_xlim()), g(ax.get_xlim()))[1:])
+wcase2("no positive data, axhline on the sibling", lambda a, b: (a.semilogx([-2, -1], [0, 1]), g(a.get_xlim()), b.axhline(3), g(a.get_xlim()))[1::2], 2, sharex=True)

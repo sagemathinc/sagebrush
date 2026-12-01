@@ -223,3 +223,15 @@ def log_types():
         a = ax.set_xlim(10, 10, auto=True); b = ax.set_xlim(10, 10)
     print("log equal limits widened, types", [type(v).__name__ for v in a + b], t(a), t(b)); plt.close(fig)
 log_types()
+# an old-protocol sequence of more than two items, one endless, refused after the third item as Python unpacks
+class EndlessPair:
+    def __getitem__(self, i):
+        return i + 1
+class FailingThird:
+    def __getitem__(self, i):
+        if i >= 5:
+            raise IndexError
+        return 1 / (i - 3)
+runw("endless old sequence protocol", lambda ax: (ax.set_xlim(EndlessPair()), t(ax.get_xlim()))[1])
+runw("old sequence protocol, a fourth item failing", lambda ax: (ax.set_xlim(FailingThird()), t(ax.get_xlim()))[1])
+runw("three-item tuple", lambda ax: (ax.set_xlim((1, 2, 3)), t(ax.get_xlim()))[1])

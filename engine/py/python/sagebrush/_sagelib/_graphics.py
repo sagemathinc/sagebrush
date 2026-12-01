@@ -1287,14 +1287,17 @@ def _mpl_decade_less(x):
     return less / 10.0 if less == x else less
 
 
-def _mpl_decade_greater(x):
+def _mpl_decade_greater(x, warn=None):
     # (matplotlib.ticker._decade_greater, base 10, for x > 0: the decade above x, strictly; past the doubles inf, with
-    # numpy's overflow warning)
+    # numpy's overflow warning, given by warn (once per autoscaling) if given)
     try:
         greater = 10.0 ** math.ceil(math.log(x) / math.log(10.0))
     except OverflowError:
-        import warnings
-        warnings.warn("overflow encountered in scalar power", RuntimeWarning, stacklevel=4)
+        if warn is not None:
+            warn()
+        else:
+            import warnings
+            warnings.warn("overflow encountered in scalar power", RuntimeWarning, stacklevel=4)
         return math.inf
     return greater * 10.0 if greater == x else greater
 
@@ -1312,11 +1315,13 @@ def _mpl_log_autoscale(lo, hi, margin, stickies=(), warned=None, key=""):
             warnings.warn(message, category, stacklevel=3)
             if warned is not None:
                 warned.add(k)
+    def power_overflow():
+        once(key + " power", "overflow encountered in scalar power", RuntimeWarning)
     if lo is None or hi is None:
         lo, hi = 1.0, 10.0
     minpos = lo  # (the smallest positive value: LogLocator's minpos)
     if lo == hi:
-        lo, hi = _mpl_decade_less(lo), _mpl_decade_greater(hi)
+        lo, hi = _mpl_decade_less(lo), _mpl_decade_greater(hi, power_overflow)
     if lo <= 0:  # (the decade below a tiny value underflowing: the value itself)
         lo = minpos
     # (sticky values only with a margin, as matplotlib's autoscale_view collects them)
@@ -1346,11 +1351,11 @@ def _mpl_log_autoscale(lo, hi, margin, stickies=(), warned=None, key=""):
     if lo == hi:
         # (LogLocator.view_limits' nonsingular, the decades around them; then, if they are still equal, set_xlim's
         # identical-limits warning and its nonsingular again, as matplotlib's autoscale_view goes)
-        lo, hi = _mpl_decade_less(lo), _mpl_decade_greater(hi)
+        lo, hi = _mpl_decade_less(lo), _mpl_decade_greater(hi, power_overflow)
         if lo == hi:
             once(key[:1] + " identical", "Attempting to set identical low and high %slims makes transformation "
                  "singular; automatically expanding." % key[:1], UserWarning)
-            lo, hi = _mpl_decade_less(lo), _mpl_decade_greater(hi)
+            lo, hi = _mpl_decade_less(lo), _mpl_decade_greater(hi, power_overflow)
     return lo, hi
 
 
@@ -1857,8 +1862,9 @@ class Panel:
         if show_axes and o.get("tick_format") == "matplotlib" and getattr(self, "_offset_text", {}).get("y") \
                 and o.get("ytick_labels") is not False:
             # (a y offset text ('1e-10') is drawn above the axis's top, its baseline 0.4 tick-label sizes up: room for
-            # its height there)
-            top = max(top, ts * 1.4 + 2)
+            # its height there, as far as the plot keeps its smallest height (a short subplot keeps its room below,
+            # for the x offset text))
+            top = max(top, min(ts * 1.4 + 2, h - bottom - 20))
         lw = max([len(_strip_tags(s)) for _, s in yt] + [1]) * ts * 0.61 + 10 if yt else 4
         left = (lw + (ls + 6 if ylabel else 0)) if show_axes else 8
         if o.get("exact"):

@@ -273,8 +273,15 @@ def _lim_args(axis, lo, hi, kw):
     if hi is None and lo is not None and not isinstance(lo, (str, bytes)) \
             and (hasattr(lo, "__iter__") or hasattr(lo, "__getitem__")) and getattr(lo, "ndim", 1) != 0:
         # (any pair: a tuple, an array, a range, a generator, an object of the old sequence protocol (__getitem__
-        # alone), as matplotlib's np.iterable takes them)
-        lo, hi = tuple(lo)
+        # alone), as matplotlib's np.iterable takes them; unpacked as Python does, a third item not read past)
+        import itertools
+        items = list(itertools.islice(iter(lo), 3))
+        if len(items) != 2:
+            # (a sized one's count in the message, as Python gives it)
+            got = (", got %d" % len(lo)) if hasattr(lo, "__len__") else ""
+            raise ValueError("too many values to unpack (expected 2%s)" % got if len(items) > 2 else
+                             "not enough values to unpack (expected 2, got %d)" % len(items))
+        lo, hi = items
     kw = dict(kw)
     emit = kw.pop("emit", True)
     auto = kw.pop("auto", False)
@@ -456,7 +463,8 @@ class Axes:
         if p.kind in ("text", "arrow"):
             # (text and annotations aren't data: no autoscaling asked for, as matplotlib's)
             return p
-        _unwarn(self, "xy")
+        # (a reference line asks only its own axis to autoscale: that axis's warnings given again)
+        _unwarn(self, ("x" if p.vertical else "y") if p.kind == "axline" else "xy")
         # (new data autoscales again (on the axes scalex and scaley ask for): a view set_xticks widened, or
         # set_xlim(auto=True) or an image set, is forgotten, by the Axes sharing it too.  Plotted data without a
         # finite value on an axis asks the same, as matplotlib's autoscale_view: the view goes when other data has a
@@ -563,7 +571,10 @@ class Axes:
             oo[a + "margin"] = src._opts.get(a + "margin")
             oo["margins"] = src._opts.get("margins", o.get("margins", 0.05))
         # (every Axes' sticky values, its bars' bases, as matplotlib's sticky edges over a shared axis)
-        oo[a + "sticky"] = [v for ax in group for v in ax._opts.get("_" + a + "sticky", ())] if getattr(self, "use_sticky_edges", True) else []
+        # (none if any of them has use_sticky_edges off: one autoscaling of the shared view, as matplotlib's, which the
+        # first of them to read it does; that one's setting then holds for all)
+        use = all(getattr(ax, "use_sticky_edges", True) for ax in group)
+        oo[a + "sticky"] = [v for ax in group for v in ax._opts.get("_" + a + "sticky", ())] if use else []
         r = Panel(prims, **oo).ranges(500, 400)
         return (r[0], r[1]) if a == "x" else (r[2], r[3])
 
