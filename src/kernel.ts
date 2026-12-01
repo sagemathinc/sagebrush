@@ -682,11 +682,16 @@ export function kernelWorker(mode: Mode) {
         }
       }
     } else if (mode === "r") {
-      // R: run on lib/_rill in the kernel's one R session; R's error message is on stderr, and the cell is marked
-      // failed for Jupyter
+      // R: run on lib/_rill in the kernel's one R session; its error is Jupyter's error (as IRkernel's): ename Error,
+      // evalue R's message, the traceback R's text of it as R prints it, so the reply carries it (a silent request's
+      // only copy); kept from stderr, as MATLAB's is
+      const rill = R.importModule("_rill");
+      R.callObj(R.getattr(rill, "host_shows_errors"), []);
       run(rillCellSource(m.code), main, "exec", "<cell>");
-      if (R.callObj(R.getattr(R.importModule("_rill"), "cell_failed"), []) === true && errorReported === null) {
-        errorReported = { ename: "Error", evalue: "", traceback: [] };
+      const e = R.callObj(R.getattr(rill, "cell_error"), []);
+      if (e !== null && e !== undefined && errorReported === null) {
+        const [evalue, text] = R.toArray(R.builtins.list(e)).map((x: unknown) => String(x));
+        errorReported = { ename: "Error", evalue, traceback: text.split("\n") };
         port.postMessage({ id: m.id, error: errorReported });
       }
     } else {

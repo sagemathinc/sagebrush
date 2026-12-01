@@ -35,8 +35,33 @@ export function rillRefusal(o: { mod: string | null; emit: boolean }): string | 
   return null;
 }
 
-/** A .R file is R's. */
 /** The R prompt's first lines: Sagebrush's version (without its Python language), and how to leave. */
 export const rillBanner = (version: string) => `${version.replace(/ \(.*\)$/, "")} (R, a subset, on a JavaScript runtime: what is not implemented yet says so)\nType q() or Ctrl-D to leave.\n`;
 
+/** Tab completion in R (src/interactive.ts completeIn): the R name before the caret, completed from the session's
+ * variables, the functions and values Rill implements and R's reserved words (lib/_rill completions); never Python's
+ * names. Nothing inside a string, after $ or @ (an element's name) or :: (a package's). [matches, the name]. */
+export function rillCompletions(line: string): [string[], string] {
+  const m = /(?:[A-Za-z]|\.(?![0-9]))[A-Za-z0-9._]*$/.exec(line);
+  if (!m) return [[], ""];
+  const word = m[0], before = line.slice(0, m.index);
+  if (/(?:[$@]|::)\s*$/.test(before) || /[\w.]$/.test(before)) return [[], word];
+  // (inside a string or a comment, as far as the line shows: nothing)
+  let q: string | null = null;
+  for (let i = 0; i < before.length; i++) {
+    const c = before[i];
+    if (q) { if (c === "\\") i++; else if (c === q) q = null; }
+    else if (c === '"' || c === "'" || c === "`") q = c;
+    else if (c === "#") return [[], word];
+  }
+  if (q !== null) return [[], word];
+  try {
+    const v = R.callObj(getattr(R.importModule("_rill"), "completions"), [word]);
+    return [R.toArray(R.builtins.list(v)).filter((n: unknown) => typeof n === "string"), word];
+  } catch {
+    return [[], word];
+  }
+}
+
+/** A .R file is R's. */
 export const isRFile = (f: string | null) => f !== null && /\.[Rr]$/.test(f);

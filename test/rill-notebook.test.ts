@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { analyzeCell } from "../src/dataflow";
+import { startKernel } from "./kernel-harness";
 
 // R in a notebook (the worker protocol, src/notebook-session.ts): a run with the r flag runs its cell on lib/_rill
 // in the session's one R session, so variables stay for the next cells; R prints its own values; an error is R's
@@ -88,4 +89,36 @@ test("notebook run's language: R only by an exact signal, a Python language stay
   assert.equal(modeOf({ kernelspec: { name: "python-r", display_name: "Python (R)", language: "python" }, language_info: { name: "python" } }), "python");
   assert.equal(modeOf({ kernelspec: { name: "ir", language: "python" } }), "python");
   assert.equal(modeOf({ kernelspec: { name: "sagemath", language: "sage" } }), "sage");
+});
+
+// (the Jupyter kernel in R, `--jupyter-kernel --mode r`: completion is R's, from the session and Rill; an error is
+// Jupyter's error with R's message and R's text, in the reply too, so a silent request keeps it)
+test("the R Jupyter kernel: R's completions, and R's error as Jupyter's error", async () => {
+  const k = await startKernel([], {}, undefined, { kernel: (conn) => [join(__dirname, "..", "src", "cli.js"), "--jupyter-kernel", conn, "--mode", "r"] });
+  try {
+    assert.ok(k.started, k.out.stderr);
+    assert.equal((await k.exec("r_probe_unique <- 10")).status, "ok");
+    const c = await k.complete("r_probe_uni");
+    assert.deepEqual([c.status, c.matches, c.cursor_start, c.cursor_end], ["ok", ["r_probe_unique"], 0, 11]);
+    const t = await k.complete("x <- T");
+    assert.ok(t.matches.includes("TRUE") && !t.matches.includes("True"), JSON.stringify(t.matches));
+    assert.ok((await k.complete("past")).matches.includes("paste"));
+    assert.deepEqual((await k.complete("print('r_probe_uni")).matches, []);
+    const text = 'Error in not_a_function(1) : could not find function "not_a_function"';
+    const reply = await k.exec("not_a_function(1)");
+    assert.deepEqual([reply.status, reply.ename, reply.evalue, reply.traceback], ["error", "Error", 'could not find function "not_a_function"', [text]]);
+    // (silent: the reply is the only copy)
+    const quiet = await k.exec("not_a_function(1)", true);
+    assert.deepEqual([quiet.status, quiet.evalue, quiet.traceback], ["error", 'could not find function "not_a_function"', [text]]);
+    // (IOPub: the error once, as Jupyter's error, not also on stderr)
+    const out = await k.outputs("y <- 2\nnot_a_function(y)");
+    const errs = out.filter((o) => o.msg_type === "error");
+    assert.deepEqual(errs.map((o) => [o.content.ename, o.content.evalue, o.content.traceback]), [["Error", 'could not find function "not_a_function"', ['Error in not_a_function(y) : could not find function "not_a_function"']]]);
+    assert.equal(out.filter((o) => o.msg_type === "stream" && /not_a_function/.test(o.content.text)).length, 0);
+    // (and a cell after it runs, with no error left over)
+    assert.equal((await k.exec("y + 1")).status, "ok");
+  } finally {
+    k.close();
+    await k.stop();
+  }
 });
