@@ -4,6 +4,8 @@ import { globalsDict, realGlobals, namespaceOf, instanceDict, NS_DICT, NS_LAZY, 
 import { glibcLog, glibcExp, glibcExp2, glibcLog1p, glibcPow } from "./libm";
 import { T, DONE, markRaised, FloatBox, PyDict, PyBytes, NotImplemented, typeOf, raise, PrimBox, unbox, builtin, tuple, getattr, isinstance, dictSet, dictGet, dictDelete, typeName, callKw, callObj, positionalArray } from "./object";
 import * as O from "./ops";
+import * as UD from "./unicodedata";
+import { badArgument, strArg } from "./argconv";
 import { INTR, INTR_GRADING } from "./interrupt";
 import { fullGc } from "./gc";
 import * as Ty from "./types";
@@ -96,6 +98,33 @@ function checkModuleArity(m: any) {
     m[k] = w;
   }
 }
+
+newBuiltinModule("unicodedata", (m) => {
+  function character(name: string, value: any): number {
+    const s = unbox(value);
+    if (typeof s !== "string") return badArgument(name, "argument", "a unicode character", value);
+    const cp = s.codePointAt(0);
+    if (cp === undefined || s.length !== (cp > 0xffff ? 2 : 1)) {
+      raise(T.TypeError, `${name}(): argument must be a unicode character, not a string of length ${O.len(s)}`);
+    }
+    return cp;
+  }
+  m.unidata_version = "16.0.0";
+  fn(m, "category", (s: any) => UD.category(character("category", s)));
+  fn(m, "east_asian_width", (s: any) => UD.eastAsianWidth(character("east_asian_width", s)));
+  fn(m, "normalize", (form: any, value: any) => {
+    const f = strArg("normalize", "argument 1", form);
+    const s = strArg("normalize", "argument 2", value);
+    if (s === "") return s;
+    switch (f) {
+      case "NFC": return UD.normalize(s, false, true);
+      case "NFD": return UD.normalize(s, false, false);
+      case "NFKC": return UD.normalize(s, true, true);
+      case "NFKD": return UD.normalize(s, true, false);
+      default: return raise(T.ValueError, "invalid normalization form");
+    }
+  });
+});
 
 // (None in sys.modules stops an import, as CPython's _find_and_load: a way
 // to make a module unimportable)
