@@ -683,6 +683,12 @@
   },
   {
    "file": "engine/web/src/lib.rs",
+   "item": "fn sb_alloc_failed",
+   "hash": "f9093167046da378d86af6afd3e886567ae9cf09dccd911ceb9a4ae0291f1110",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. It contains no unsafe operation (the allow covers the no_mangle export only) and returns oom.rs's recorded size, a plain u64 in that module's own atomic."
+  },
+  {
+   "file": "engine/web/src/lib.rs",
    "item": "fn sb_reply_len",
    "hash": "83df5b2cd08d4c1e6d3d0438cd2cd10b2b48a917a659366751ca956258deabad",
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Its unsafe operations only read host-written request bytes and replace or read the REPLY byte buffer. Supported boundary for the REPLY argument: wasm's single thread; natively only the one-test ABI binaries call these exports, and any other native caller is unsupported (a restricted boundary, not a general safe-Rust API guarantee)."
@@ -782,6 +788,24 @@
    "item": "fn sb_progress_ptr",
    "hash": "d7c5f39cbf11bd8b2057c8919513c0939b0d369ef103778a386f2ded0e3071d8",
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. It has no unsafe operation: the allow is for no_mangle."
+  },
+  {
+   "file": "engine/web/src/oom.rs",
+   "item": "impl < A : GlobalAlloc > GlobalAlloc for Recording < A >",
+   "hash": "c482ff724ecd0c36828e7f618733ba06364d151a0f9c21c4458088b34826f833",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. It forwards every allocator call unchanged to the inner allocator (System, dlmalloc in WebAssembly) and stores the size of a refused request in its own atomic; it names no ledger type and touches no memory it didn't get from the inner allocator."
+  },
+  {
+   "file": "engine/web/src/oom.rs",
+   "item": "mod tests > impl GlobalAlloc for Small",
+   "hash": "c19cc74155e9bfbcb5bee560a4072b2e15f7af205f090b2110ece58dcfbe1472",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test only: it forwards accepted requests to System and refuses (null) the rest; no ledger type."
+  },
+  {
+   "file": "engine/web/src/oom.rs",
+   "item": "mod tests > fn a_refused_request_is_recorded_once",
+   "hash": "258bda91607bc6d1fa7665169fcdd74979ea0ac1c377a158ce2fd43b32aa9712",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test only: it allocates and frees one block through the test allocator with one layout; no ledger type."
   },
   {
    "file": "engine/web/tests/host_handles.rs",
