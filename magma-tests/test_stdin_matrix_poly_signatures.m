@@ -62,3 +62,9 @@ Factorisation(t+1 : Al := "Nonsense");
 Factorisation(Rationals()!2 : Proof := false);
 Factorization(1, 2 : Proof := false);
 print Roots(t^1001+t+1 : Max := 0);
+// a collection as a triple's entry: Magma's universe error, never a listed range
+F := GF(5);
+Matrix(F,1,1,[<1,1,[1..2^63]>,<1,1,[2..2]>]);
+Matrix(F,1,1,[<1,1,[2..2]>]);
+Matrix(Integers(),1,1,[<1,1,[1..2^63]>]);
+Matrix(Rationals(),1,1,[<1,1,{1}>]);

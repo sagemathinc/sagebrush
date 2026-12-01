@@ -11597,6 +11597,10 @@ def _matrix_entries(m, n, ent, err, fits=None):
     size = lambda r: r.size() if isinstance(r, MRange) else len(r)
     items = list(ent)
     if items and all(isinstance(t, MTuple) and len(t) == 3 for t in items):
+        if any(isinstance(t[2], (MSeq, MRange, MSet, MTuple, list)) for t in items):
+            # (a collection as an entry: the triples' universe isn't one,
+            # said before any is used, a range never listed: Magma 2.18's)
+            raise err("Universe of sequence must be car<Z, Z, R> for some ring R")
         out = [0] * (m * n)
         for k, t in enumerate(items, 1):
             i, j, x = t
