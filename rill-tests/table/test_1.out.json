@@ -161,6 +161,36 @@
    "status": 1,
    "stderr": "Error in table(1:2, 1:3) : all arguments must have the same length\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "tab-exclude-na-keeps-nan",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\n  1 NaN \n  1   1 \n\n  1   2 NaN \n  1   1   2 \n"
+  },
+  {
+   "id": "tab-exclude-nan-keeps-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\n   1 <NA> \n   1    1 \n"
+  },
+  {
+   "id": "tab-exclude-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\n   1 <NA>  NaN \n   1    1    1 \nx\n   1 <NA>  NaN \n   1    1    1 \n\n   a <NA> \n   1    1 \n\na \n1 \n"
+  },
+  {
+   "id": "tab-na-nan-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\n   1 <NA>  NaN \n   1    1    1 \nx\n   1 <NA>  NaN \n   1    1    1 \nx\n   1 <NA>  NaN \n   1    1    1 \ny\n   1  NaN <NA> \n   1    1    1 \ny\n   1  NaN <NA> \n   1    1    1 \n\n   1    2  NaN <NA> \n   1    1    2    1 \n\n   1  NaN <NA> \n   1    1    0 \n"
+  },
+  {
+   "id": "tab-empty-dimnames",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$w\nNULL\n\n$w\n[1] NA\n\nw\n<NA> \n   0 \n[[1]]\nNULL\n\n[[1]]\nNULL\n\n[[2]]\nNULL\n\n[[1]]\n[1] \"a\"\n\n"
   }
  ],
  "file": "rill-tests/table/test_1.R",

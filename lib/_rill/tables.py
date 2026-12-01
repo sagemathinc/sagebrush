@@ -66,43 +66,52 @@ def _name(tag, expr, level):
     return fmt.deparse(expr) if level == 2 else ""
 
 
-def _levels(v, use_na):
-    """(levels, the level index of each element or None where it isn't counted): factor()'s levels, NaN a level
-    of its own only when NA is (R 4.5.3), and NA last under useNA "always", or "ifany" when there is one."""
+def _levels(v, use_na, drop_nan, exclude):
+    """(levels, the level index of each element or None where it isn't counted): factor()'s levels, then NaN
+    (unless excluded) and NA (under useNA "always", or "ifany" when there is one) in the order they first appear,
+    an NA that doesn't appear last (R 4.5.3)."""
     from .base import coerce_elt
     if factors.is_factor(v):
         if set(v.attrs) - {"names", "levels", "class"}:
             raise NotSupported("table() of a factor with attributes other than names")
+        if exclude is not MISSING and exclude is not NULL:
+            raise NotSupported("table(exclude =) of a factor")
         levels = list(factors.levels_of(v))
-        labels = factors.labels_of(v)
         where = {l: k for k, l in enumerate(levels)}
-        codes = [None if s is None else where[s] for s in labels]
+        keys = [None if s is None else where[s] for s in factors.labels_of(v)]
     else:
         if not isinstance(v, RVector) or v.type == "complex" or (v.attrs and set(v.attrs) != {"names"}):
             raise NotSupported("table() of this kind of value")
+        if drop_nan and v.type != "double" and exclude is not MISSING:
+            raise NotSupported("table(exclude = NaN) of a %s vector" % v.type)
         levels, where = [], {}
         for s in factors._sorted_unique(v):
-            if s not in where:
-                where[s] = len(levels)
-                levels.append(s)
-        if use_na == "no" and "NaN" in where and v.type == "double":
-            del where["NaN"]
-            levels.remove("NaN")
-        codes = []
+            if s != "NaN" or v.type != "double":
+                if s not in where:
+                    where[s] = len(levels)
+                    levels.append(s)
+        keys = []
         for e in v.data:
             if e is None:
-                codes.append(None)
+                keys.append(None)
             elif v.type == "double" and e != e:
-                codes.append(where.get("NaN"))
+                keys.append("NaN")
             else:
-                codes.append(where[coerce_elt(e, v.type, "character")])
-    if use_na == "always" or (use_na == "ifany" and any(c is None for c in codes)):
-        na = len(levels)
-        levels.append(None)
-        if v.type == "double" and not factors.is_factor(v):
-            codes = [na if c is None and e == e else c for c, e in zip(codes, v.data)]
-        else:
-            codes = [na if c is None else c for c in codes]
+                keys.append(where[coerce_elt(e, v.type, "character")])
+    # (NaN and NA, levels of their own after the rest, in the order they first appear)
+    special = []
+    for c in keys:
+        if c is None and use_na != "no" and None not in special:
+            special.append(None)
+        elif c == "NaN" and not drop_nan and "NaN" not in special:
+            special.append("NaN")
+    if use_na == "always" and None not in special:
+        special.append(None)
+    at = {}
+    for s in special:
+        at[s] = len(levels)
+        levels.append(s)
+    codes = [at.get(c) if c is None or c == "NaN" else c for c in keys]
     return levels, codes
 
 
@@ -113,18 +122,26 @@ def table(sess, call, args):
         raise RError("nothing to tabulate", call)
     exclude = _arg(args, "exclude")
     u = _arg(args, "useNA")
-    if u is MISSING:
-        use_na = "ifany" if exclude is NULL else "no"
-    else:
+    if u is not MISSING:
         use_na = _string(u, "table(useNA =)")
         if use_na not in USE_NA:
             raise NotSupported("table(useNA =) other than \"no\", \"ifany\" or \"always\"")
-    if exclude is not MISSING and exclude is not NULL:
-        if not (isinstance(exclude, RVector) and not exclude.attrs and all(e is None or e != e for e in exclude.data)
-                and exclude.type in ("logical", "double")):
-            raise NotSupported("table(exclude =) other than NULL or NA")
-        if use_na != "no":
-            raise NotSupported("table(exclude = NA) with useNA")
+    # (what exclude leaves out, R 4.5.3: by default NA and NaN, with useNA "no"; NULL, nothing; else the NA and
+    # NaN it holds, each on its own, and useNA "ifany" unless it holds NA)
+    if exclude is MISSING:
+        use_na = "no" if u is MISSING else use_na
+        drop_nan = use_na == "no"
+    elif u is not MISSING:
+        raise NotSupported("table() with both exclude = and useNA =")
+    elif exclude is NULL:
+        use_na, drop_nan = "ifany", False
+    else:
+        if not (isinstance(exclude, RVector) and not exclude.attrs
+                and exclude.type in ("logical", "double", "character")
+                and all(e is None or e != e for e in exclude.data)):
+            raise NotSupported("table(exclude =) other than NULL, NA or NaN")
+        drop_nan = exclude.type == "double" and any(e is not None for e in exclude.data)
+        use_na = "no" if any(e is None for e in exclude.data) else "ifany"
     level = _arg(args, "deparse.level")
     if level is MISSING:
         level = 1
@@ -155,7 +172,7 @@ def table(sess, call, args):
     # extents are known only once their levels are, so their counts are reserved inside, a peak in two steps)
     bound = (len(factors.levels_of(items[0][1])) if factors.is_factor(items[0][1]) else n) + 1 if k == 1 else 0
     with mem.reserve(bound, "integer", *([(n, "character"), (n, "integer")] * k)):
-        parts = [_levels(v, use_na) for _, v, _ in items]
+        parts = [_levels(v, use_na, drop_nan, exclude) for _, v, _ in items]
         extents = [len(levels) for levels, _ in parts]
         total = 1
         for d in extents:
@@ -172,7 +189,8 @@ def table(sess, call, args):
                     stride *= len(levels)
                 else:
                     counts[at] += 1
-    dimnames = RList([RVector("character", levels) for levels, _ in parts],
+    # (a factor without levels has NULL in the dimnames, R 4.5.3)
+    dimnames = RList([RVector("character", levels) if levels else NULL for levels, _ in parts],
                      {"names": RVector("character", names)} if names is not None else None)
     return RVector("integer", counts, {"dim": RVector("integer", extents), "dimnames": dimnames,
                                        "class": RVector("character", ["table"])})
@@ -197,6 +215,8 @@ def _parts(v):
         raise NotSupported("printing a table whose dimnames aren't a list of the levels")
     levels = []
     for e, x in zip(dn.data, d.data):
+        if e is NULL and x == 0:
+            e = RVector("character", [])
         if not (isinstance(e, RVector) and e.type == "character" and len(e.data) == x and not e.attrs):
             raise NotSupported("printing a table whose dimnames aren't a list of the levels")
         levels.append(e.data)
