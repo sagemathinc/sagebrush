@@ -195,3 +195,18 @@ def fb_exact():
     fig, ax = plt.subplots(); ax.fill_between([0, 1], [1, 1], color=(.1, .2, .3, .123456789), label="Area")
     return tuple(float(v) for v in ax.legend().legend_handles[0].get_facecolor())
 r("fill_between handle color", fb_exact)
+# a handle's alpha cleared: the colors' own alpha back; an attached patch given a one-row array or a (color, alpha)
+# pair past 1 under its alpha
+import numpy as np
+def handle_alpha_reset():
+    fig, ax = plt.subplots(); ax.add_patch(Rectangle((0, 0), 1, 1, facecolor=(1, 0, 0, .5), edgecolor=(1, 0, 0, .5), alpha=.25, label="R"))
+    h = ax.legend().legend_handles[0]; h.set_alpha(None); return h.get_facecolor(), h.get_edgecolor()
+r("handle alpha cleared", handle_alpha_reset)
+def attached_forms():
+    out = []
+    for c in (np.array([[1, 0, 0, 2]]), ("red", 2)):
+        fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((0, 0), 1, 1, facecolor="blue", alpha=.25, label="R")); p.set_facecolor(c)
+        out.append((tuple(float(v) for v in p.get_facecolor()), tuple(float(v) for v in ax.legend().legend_handles[0].get_facecolor())))
+        plt.close(fig)
+    return out
+r("attached array and pair past 1 under an alpha", attached_forms)

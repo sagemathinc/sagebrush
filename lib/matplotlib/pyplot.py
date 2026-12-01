@@ -262,9 +262,11 @@ def _handle_artist(p):
         # back as RGBA)
         face = o.get("face_given") if o.get("face_given") is not None else _css_rgba(o.get("color"))
         edge = o.get("edge_given") if o.get("edge_given") is not None else _css_rgba(o.get("edgecolor"))
-        r = _PRect((0, 0), 1, 1, facecolor=face, edgecolor=edge, fill=o.get("fill", True),
+        r = _PRect((0, 0), 1, 1, fill=o.get("fill", True),
                    alpha=o.get("alpha"), linewidth=o.get("linewidth", o.get("thickness")),
                    label=o.get("label_given", o.get("label")))
+        # (the colors set as the patch had them, not checked again: one past 1 under its alpha stays as given)
+        r._face, r._edge = face, edge
         r._prim = p
         return r
     if p.kind == "axline":
@@ -302,16 +304,25 @@ def _patch_prim(p, face_default):
     from matplotlib.patches import Rectangle as _PRect
     vs = p.get_verts()
     def css(c):
-        # (an RGBA sequence under the patch's alpha: the alpha replaces its own (even one past 1), as matplotlib's)
-        if p._alpha is not None and not isinstance(c, str) and hasattr(c, "__len__") and len(c) == 4:
-            c = tuple(c[i] for i in range(3))
+        # (a color under the patch's alpha: the alpha replaces its own (even one past 1), as matplotlib's: an RGBA
+        # sequence (or a one-row array of one) its RGB, a (color, alpha) pair its color)
+        if p._alpha is not None and not isinstance(c, str):
+            if isinstance(c, tuple) and len(c) == 2 and isinstance(c[0], str):
+                c = c[0]
+            else:
+                if hasattr(c, "tolist"):
+                    c = c.tolist()
+                if isinstance(c, list) and len(c) == 1 and isinstance(c[0], list):
+                    c = c[0]
+                if hasattr(c, "__len__") and len(c) == 4:
+                    c = tuple(c[i] for i in range(3))
         return to_color(c)
     face = css(p._face) if p._face is not None else face_default
     edge = css(p._edge) if p._edge is not None else (to_color("black") if not p._fill else None)
     lab = p._label
     # (a patch's label is '' when not set, so a legend of explicit handles shows it with no text, as matplotlib's)
     opts = {"color": face, "fill": p._fill, "alpha": p._alpha, "label_given": "" if lab is None else lab,
-            "linewidth": p._lw, "face_given": _given_rgba(p._face, p._alpha), "edge_given": _given_rgba(p._edge, p._alpha),
+            "linewidth": p._lw, "face_given": _given_rgba(p._face), "edge_given": _given_rgba(p._edge),
             "label": None if lab is None or str(lab).startswith("_") else str(lab),
             # (a rectangle counts as its box for loc='best', another shape as its outline, as matplotlib's)
             "box_patch": isinstance(p, _PRect)}
@@ -725,7 +736,7 @@ class Axes:
         given = color if color is not None else kw.get("facecolor")
         if given is not None:
             import numpy as np
-            g = _given_rgba(given, alpha)
+            g = _given_rgba(given)
             # (numpy floats, as a collection's facecolors are an array)
             p.options["face_given"] = tuple(np.float64(v) for v in g) if isinstance(g, tuple) else g
         return _Artist(self._add(p), "collections.PolyCollection")
