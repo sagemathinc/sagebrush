@@ -1757,9 +1757,6 @@ test("finite-field polynomial work and storage use allowances in Magma mode", ()
       ["extension monomial", "print #Factorization(y^63);", "1"],
       ["extension factor work", "Factorization(y^63 + y + 1);", "Factorization"],
       ["large field trivial keys", "print #Factorization(z*(z + 1));", "2"],
-      // (Magma's order of other elements there isn't by generator powers: Codex on #2753)
-      ["large field ordered keys", "Factorization((z + a^20)*(z + a^21));", "order"],
-      ["large field roots order", "Roots((z + a^20)*(z + a^21));", "order"],
       // (Python's Euclid admitted at three copies of the dividend, never six: Codex on #2753)
       ["gcd of a long dividend", "print Degree(GCD(x^19000 + x + 1, x + 1));", "0"],
       ["short Euclidean step", "print Degree(GCD(x^1001, x^1000));", "1000"],
@@ -1782,6 +1779,10 @@ test("finite-field polynomial work and storage use allowances in Magma mode", ()
     run(5000000, [
       ["large field factors fit", `print IsIrreducible(${big});`, "false"],
       ["large field ordering work", `Factorization(${big});`, "Factorization"],
+      // (Magma's order of other elements there isn't by generator powers: Codex on #2753; at this
+      // allowance the factors fit, so the refusal is the order's)
+      ["large field ordered keys", "Factorization((z + a^20)*(z + a^21));", "order"],
+      ["large field roots order", "Roots((z + a^20)*(z + a^21));", "order"],
       ["degree below old cap", "print Degree(x^65535);", "65535"],
       ["degree above old cap", "print Degree(x^65537);", "65537"],
       ["composition above old cap", "print Degree(Evaluate(x^129, x^509));", "65661"],
