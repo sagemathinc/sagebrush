@@ -22,11 +22,13 @@ What R prints, observed:
   own extreme are compared as numbers while both are numbers, as strings
   (a number printed to 7 significant digits) once either is a string.  No
   elements: Inf or -Inf, or NA for strings, with R's warning.
-- mean: the extended-precision sum divided by n, corrected by the mean of the
-  residuals (also in extended precision), then rounded once (an infinite
-  first mean is the result); trim takes floor(n * trim) from each end of the
-  sorted values (0.5 or more: the median), an NA or NaN giving NA, and is an
-  error for complex numbers.  R's mean is a function that dispatches to
+- mean: the extended-precision sum divided by n, corrected (doubles only; not
+  integers or logicals) by the mean of the residuals, also in extended
+  precision, then rounded once (an infinite first mean is the result; a
+  complex mean is corrected only when both parts' first means are finite);
+  trim takes floor(n * trim) from each end of the sorted values (0.5 or more:
+  the median, an odd length's middle element in x's own type), an NA or NaN
+  giving NA, and is an error for complex numbers.  R's mean is a function that dispatches to
   mean.default, which its errors and warnings name (Calls: mean ->
   mean.default).
 
@@ -39,7 +41,7 @@ import math
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import NULL, RVector
+from .values import NULL, RVector, cplx_of, cplx_parts
 
 INT_MAX = 2147483647
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
@@ -300,20 +302,76 @@ def _sum_doubles(vs, na_rm):
     return RVector("double", [total])
 
 
+def _first_missing(ps):
+    """The missing value a running sum of the parts ps (None for NA) keeps (R 4.5.3): the first NA or NaN met, an
+    Inf against a -Inf being NaN (sum(complex(real = c(-Inf, Inf, NA), imaginary = 1)) is NaN+3i); NOTHING if there
+    is neither."""
+    pos = neg = False
+    for p in ps:
+        if p is None or p != p:
+            return p
+        if p == math.inf:
+            pos = True
+        elif p == -math.inf:
+            neg = True
+        if pos and neg:
+            return math.nan
+    return NOTHING
+
+
+NOTHING = object()  # (_first_missing: no missing value)
+
+
 def _sum_complex(vs, na_rm):
-    re = im = 0.0
+    # (each argument summed on its own, a complex one by parts keeping the first missing value each part meets, in
+    # extended precision; then added to the running total in a double, a complex argument's missing value before
+    # the total's and a number's after it, as R 4.5.3 adds them (sum(complex(real = NA, imaginary = 1),
+    # complex(real = NaN, imaginary = 1)) is NaN+2i, sum(1i, NA_real_, complex(real = NaN, imaginary = 0))
+    # NaN+1i); an NA in a logical or integer argument is NA_complex_; nothing proportional to the input is held)
+    tot = [0.0, 0.0]
     for v in vs:
-        acc_re, acc_im = _LD(), _LD()
-        for e in v.data:
-            if na_rm and (_complex_na(e) if v.type == "complex" else _is_na(e)):
-                continue
-            if e is None:
-                return RVector("complex", [None])
-            if v.type != "complex":
-                e = complex(float(e), 0.0)
-            acc_re, acc_im = acc_re.add(_LD.of(e.real)), acc_im.add(_LD.of(e.imag))
-        re, im = re + acc_re.to_double(), im + acc_im.to_double()
-    return RVector("complex", [complex(re, im)])
+        if v.type in ("logical", "integer"):
+            n = 0
+            for e in v.data:
+                if e is None:
+                    if na_rm:
+                        continue
+                    return RVector("complex", [None])
+                n += int(e)
+            part, own_first = (_double(n), 0.0), False
+        elif v.type == "double":
+            acc = _LD()
+            for e in v.data:
+                if na_rm and _is_na(e):
+                    continue
+                acc = acc.add(_LD.of(e))
+            x = acc.to_double()
+            part, own_first = (x, 0.0), False
+        else:
+            part, own_first = (_part_sum(v.data, 0, na_rm), _part_sum(v.data, 1, na_rm)), True
+        tot = [_fold(part[k], tot[k], own_first) for k in (0, 1)]
+    return RVector("complex", [cplx_of(*tot)])
+
+
+def _part_sum(data, k, na_rm):
+    """One part's sum over a complex vector, streamed: its first missing value, else the extended-precision sum."""
+    miss = _first_missing(cplx_parts(e)[k] for e in data if not (na_rm and _complex_na(e)))
+    if miss is not NOTHING:
+        return miss
+    acc = _LD()
+    for e in data:
+        if not (na_rm and _complex_na(e)):
+            acc = acc.add(_LD.of(cplx_parts(e)[k]))
+    return acc.to_double()
+
+
+def _fold(part, total, own_first):
+    """part added to total in a double: of two missing values the first operand's, part's when own_first."""
+    a, b = (part, total) if own_first else (total, part)
+    for v in (a, b):
+        if v is None or v != v:
+            return v
+    return a + b
 
 
 def prod(sess, call, args):
@@ -354,17 +412,18 @@ def _extreme(sess, call, args, which):
     t = _top(vs)
     if t == "complex":
         raise RError("invalid 'type' (complex) of argument", call)
-    from .base import _collate_key
+    # (strings in R's collation: collate.key refuses what Rill doesn't order exactly yet)
+    from .collate import key
     rtype = t if t in ("double", "character") else "integer"
     with mem.reserve(1, rtype):
         # cur: the running result, ("num", x, its type) or ("str", s); an NA anywhere is the result
         cur = None
         for v in vs:
-            got = _arg_extreme(v, which, na_rm, _collate_key)
+            got = _arg_extreme(v, which, na_rm, key)
             if got == "na":
                 return RVector(rtype, [None])
             if got is not None:
-                cur = got if cur is None else _better(cur, got, which, _collate_key)
+                cur = got if cur is None else _better(cur, got, which, key)
         if cur is None:
             if t == "character":
                 sess.warn("no non-missing arguments, returning NA", call)
@@ -473,47 +532,73 @@ def mean(sess, call, args):
     with mem.reserve(1, rtype, *([(n, "double")] if trimmed and not cplx else [])):
         if trimmed and cplx:
             raise RError("trimmed means are not defined for complex data", call)
-        if any(e is None for e in data if not dropped(e)):
+        if not cplx and any(e is None for e in data if not dropped(e)):
             return RVector(rtype, [None])
         if cplx:
-            def part(f):
-                return lambda: (f(e) for e in data if not dropped(e))
-            re = _ld_mean(part(lambda e: e.real), n)
-            im = _ld_mean(part(lambda e: e.imag), n)
-            return RVector("complex", [complex(re, im)])
+            # (a part's first missing value, as for sum(); the parts streamed, nothing proportional to x held)
+            miss_re = _first_missing(cplx_parts(e)[0] for e in data if not dropped(e))
+            miss_im = _first_missing(cplx_parts(e)[1] for e in data if not dropped(e))
+            def part(k):
+                return lambda: (cplx_parts(e)[k] for e in data if not dropped(e))
+            re, im = part(0), part(1)
+            # (a part with a missing value isn't summed; its mean is that value, and the other part's isn't
+            # corrected)
+            s_re = _ld_first(re, n) if miss_re is NOTHING else None
+            s_im = _ld_first(im, n) if miss_im is NOTHING else None
+            # (the correction only when both first means are finite: mean(complex(real = NaN, imaginary =
+            # c(1e16, 1, -1e16))) keeps the imaginary part's first mean, R 4.5.3)
+            if s_re is not None and s_im is not None and s_re.kind == "num" and s_im.kind == "num":
+                s_re, s_im = _ld_correct(re, n, s_re), _ld_correct(im, n, s_im)
+            return RVector("complex", [cplx_of(_ld_double(s_re) if miss_re is NOTHING else miss_re,
+                                               _ld_double(s_im) if miss_im is NOTHING else miss_im)])
+        # (integers and logicals: one pass, no correction, R 4.5.3)
+        exact = x.type in ("logical", "integer")
         if trimmed:
-            xs = [float(e) for e in data if not dropped(e)]
+            xs = [e if exact else float(e) for e in data if not dropped(e)]
             if any(e != e for e in xs):
                 # (a trimmed mean of an NaN is NA, R 4.5.3)
                 return RVector("double", [None])
             xs.sort()
             if trim >= 0.5:
-                return RVector("double", [_median(xs)])
+                if n % 2:
+                    # (an odd length's middle element, in x's own type: mean(c(FALSE, TRUE, TRUE), trim = 0.5) is
+                    # TRUE)
+                    return RVector(x.type, [xs[n // 2]])
+                return RVector("double", [_ld_mean(lambda: iter((float(xs[n // 2 - 1]), float(xs[n // 2]))), 2, not exact)])
             lo = int(math.floor(n * trim))
-            return RVector("double", [_ld_mean(lambda: (xs[i] for i in range(lo, n - lo)), n - 2 * lo)])
-        return RVector("double", [_ld_mean(lambda: (float(e) for e in data if not dropped(e)), n)])
+            return RVector("double", [_ld_mean(lambda: (float(xs[i]) for i in range(lo, n - lo)), n - 2 * lo, not exact)])
+        return RVector("double", [_ld_mean(lambda: (float(e) for e in data if not dropped(e)), n, not exact)])
 
 
-def _median(xs):
-    n = len(xs)
-    if n % 2:
-        return xs[n // 2]
-    return _ld_mean(lambda: iter((xs[n // 2 - 1], xs[n // 2])), 2)
-
-
-def _ld_mean(values, n):
-    """R's mean of n doubles, values() iterating them afresh: the extended-precision sum divided by n, then
-    corrected by the extended-precision mean of the residuals (R 4.5.3: mean(c(1e20, 1, -1e20)) is 0); an
-    infinite or NaN first mean is the result."""
+def _ld_first(values, n):
+    """The extended-precision sum of the n values divided by n (None for none)."""
     if n == 0:
-        return math.nan
+        return None
     s = _LD()
     for x in values():
         s = s.add(_LD.of(x))
-    s = s.div_int(n)
-    if s.kind != "num":
-        return s.to_double()
+    return s.div_int(n)
+
+
+def _ld_correct(values, n, s):
+    """s corrected by the extended-precision mean of the residuals."""
     t = _LD()
     for x in values():
         t = t.add(_LD.of(x).add(s.neg_()))
-    return s.add(t.div_int(n)).to_double()
+    return s.add(t.div_int(n))
+
+
+def _ld_double(s):
+    return math.nan if s is None else s.to_double()
+
+
+def _ld_mean(values, n, correct=True):
+    """R's mean of n doubles, values() iterating them afresh: the extended-precision sum divided by n, then (for
+    doubles) corrected by the extended-precision mean of the residuals (R 4.5.3: mean(c(1e20, 1, -1e20)) is 0);
+    an infinite or NaN first mean is the result."""
+    s = _ld_first(values, n)
+    if s is None:
+        return math.nan
+    if correct and s.kind == "num":
+        s = _ld_correct(values, n, s)
+    return s.to_double()

@@ -129,7 +129,15 @@ def _run(sess, src, write_err):
                 from .base import print_value
                 print_value(sess, value)
         except RError as e:
-            write_err(_error_text(e.message, e.call, e.frames) + "\n")
+            text = _error_text(e.message, e.call, e.frames) + "\n"
+            if sess.warnings:
+                # (a warning raised before the error is reported after it, R 4.5.3: "In addition: Warning
+                # message:")
+                try:
+                    text += "In addition: " + _warning_lines(sess.warnings)
+                except NotSupported as n:
+                    text = _not_supported(n.what) + "\n"
+            write_err(text)
             return 1
         except NotSupported as e:
             write_err(_not_supported(e.what) + "\n")

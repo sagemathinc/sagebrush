@@ -18,7 +18,7 @@ KEYWORDS = {
     "for": "FOR", "in": "IN", "next": "NEXT", "break": "BREAK",
     "TRUE": "NUM_CONST", "FALSE": "NUM_CONST", "NULL": "NULL_CONST", "Inf": "NUM_CONST",
     "NaN": "NUM_CONST", "NA": "NUM_CONST", "NA_integer_": "NUM_CONST", "NA_real_": "NUM_CONST",
-    "NA_character_": "NUM_CONST",
+    "NA_character_": "NUM_CONST", "NA_complex_": "NUM_CONST",
 }
 
 # operators, longest first ("**" is "^": ?Arithmetic)

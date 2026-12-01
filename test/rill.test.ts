@@ -173,6 +173,64 @@ print(json.dumps(r))
 // (grader's T-b, astra's and daybreak3's R2) each caller reserves its operation's whole peak (result, coerced
 // operands, element strings) before allocating: the peak, exactly, from the measured costs written out here
 // (integer 32, double 64, logical 8, string 136 bytes), admitted at the boundary and refused one byte short
+// (cat's join, measured: what it allocates for long character arguments, a newline separator, NULL and a
+// zero-length argument, never more than it reserved; on the host's CPython, whose tracemalloc counts every
+// allocation, with Rill's sources as Sagebrush runs them)
+test("§8.5: cat's measured peak stays within its reservation (long strings, newline sep, NULL, zero-length, wide characters)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+import _rill.base as B
+from _rill.eval import Session
+from _rill.parse import parse
+L = 200000
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse('a <- c("%s", "%s", "%s")' % ("a" * L, "b" * L, "c" * L))[0])
+s.evaluate(parse('b <- c("%s", "%s")' % ("d" * L, "e" * L))[0])
+s.evaluate(parse("n <- c(1.5, 2.25, 1e-20)")[0])
+s.evaluate(parse('w <- c("%s", "%s")' % ("f" * L, "g" * L))[0])
+s.evaluate(parse('u2 <- "\\u0100"')[0])
+s.evaluate(parse('u4 <- "\\U0001F642"')[0])
+from _rill.values import RVector
+s.globals["many"] = RVector("character", ["a"] * (L // 2))
+s.globals["w2"] = RVector("character", ["\\u0100" * L])
+s.globals["nas"] = RVector("character", [None] * (L // 2) + ["x" * L])
+mem.SMALL_BYTES = 0
+reserved = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+real_cat = B._cat
+peak = [0]
+def measured(sess, args):
+    tracemalloc.start()
+    try:
+        real_cat(sess, args)
+    finally:
+        peak[0] = tracemalloc.get_traced_memory()[1]
+        tracemalloc.stop()
+B._cat = measured
+out = {}
+for code in ['cat(a, b, sep = "\\n")', 'cat(a, NULL, b, character(0), sep = "--")', 'cat(NULL, a, n, b)',
+             'cat(w, u2, sep = "\\n")', 'cat(w, u4, sep = "\\n")', 'cat(w, sep = u4)', 'cat(u4, w, n)',
+             'cat(many, sep = u4)', 'cat(w2, u4)', 'cat(nas, sep = "")']:
+    reserved[0] = peak[0] = 0
+    s.evaluate(parse(code)[0])
+    out[code] = [peak[0], reserved[0]]
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  for (const [code, [peak, reserved]] of Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!))) {
+    assert.ok(peak > 400000, `${code}: the measure saw the output (${peak})`);
+    assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
+  }
+});
+
 test("§8.5: each builtin reserves its whole peak first: admitted at the boundary, refused one byte short", () => {
   const got = py(`
 import json
@@ -184,10 +242,13 @@ s = Session(lambda t: None, lambda t: None)
 s.evaluate(parse("x <- 1:50")[0])
 s.evaluate(parse("y <- 51:100")[0])
 s.evaluate(parse("z <- x + 0.5")[0])
+s.evaluate(parse("zc <- complex(real = x, imaginary = z)")[0])
 s.evaluate(parse("w <- c(a = z)")[0])
 s.evaluate(parse("j <- 50:1")[0])
 s.evaluate(parse("t10 <- 1:10")[0])
 s.evaluate(parse("t100 <- 1:100")[0])
+s.evaluate(parse('u4 <- "\\U0001F642"')[0])
+s.evaluate(parse('nq <- c("ab", NA)')[0])
 # (review: the tags in the peak, their widths, and one leaf's peak) lists to print: a 1,003-character non-syntactic tag over a short leaf, and three equal
 # leaves (built here, so their own reservations aren't the peak measured)
 TAGL = chr(96) + "t " * 501 + "t" + chr(96)
@@ -197,6 +258,20 @@ s.evaluate(parse('ch <- c("b", "a")')[0])
 s.evaluate(parse("cz <- complex(real = z, imaginary = 1)")[0])
 s.evaluate(parse("e0 <- integer(0)")[0])
 s.evaluate(parse("d <- data.frame(x, z)")[0])
+s.evaluate(parse("jc <- c(2, 1)")[0])
+s.evaluate(parse("fz <- factor(x)")[0])
+s.evaluate(parse("dfn <- data.frame(a = x, row.names = j)")[0])
+s.evaluate(parse("dfz <- data.frame(fz)")[0])
+s.evaluate(parse('fx <- factor(rep(c("a", "b"), 25))')[0])
+s.evaluate(parse("mx <- matrix(x, 5)")[0])
+s.evaluate(parse('mn <- matrix(x, 5, dimnames = list(c("a", "b", "c", "d", "e"), NULL))')[0])
+s.evaluate(parse("sp <- matrix(c(4, 1, 0, 1, 3, 1, 0, 1, 2), 3)")[0])
+s.evaluate(parse('dn <- matrix(1:9, 3, dimnames = list(c("a", "b", "c"), c("a", "b", "c")))')[0])
+s.evaluate(parse("ff <- factor(x)")[0])
+s.evaluate(parse("lx <- x > 25")[0])
+s.evaluate(parse("xa <- x")[0])
+s.evaluate(parse("xb <- x")[0])
+s.evaluate(parse("wa <- w")[0])
 mem.SMALL_BYTES = 0
 cases = {
   "1:100": 100 * 32,
@@ -206,7 +281,15 @@ cases = {
   "-x": 50 * 32 * 2,
   "!x": 50 * 8 * 2,
   "x & y": 50 * 8 * 3,
-  "cat(x)": 50 * 136 + 24 * 50 + 50,
+  # (cat: the element strings, the output and its separators, and the join's pieces: an element and a separator
+  # each, and the newline's slot, PIECE_BYTES each, and the list's and output's headers, JOIN_BYTES)
+  "cat(x)": 50 * 136 + 24 * 50 + 50 + 10 * (50 + 50 + 1) + 128,
+  # (a zero-length argument writes its separator alone: one more separator's text and piece, 51 in all)
+  "cat(x, character(0))": 50 * 136 + 24 * 50 + 51 + 10 * (50 + 51 + 1) + 128,
+  # (a 4-byte sep widens the whole output, its separators too: 4 bytes for each element character and each sep)
+  "cat(x, sep = u4)": 50 * 136 + 4 * (24 * 50 + 50) + 10 * (50 + 50 + 1) + 128,
+  # (an NA element prints as NA: its two characters are in the output)
+  "cat(nq)": 2 * 136 + (2 + 2) + 2 + 10 * (2 + 2 + 1) + 128,
   "print(x)": 50 * 136 + 24 * 50 + 2 * (50 * (24 + 1) + 50 * len("[50] ")),
   # (grader's M5) doubles at their own cost: the result and both operands coerced
   "z + z": 50 * 64 * 3,
@@ -256,6 +339,10 @@ cases = {
   "rep(e0, length.out = 50)": 50 * 32,
   "rep_len(x, 75)": 75 * 32,
   "rev(w)": 50 * 64 + 50 * 136,
+  # (B04) a factor's levels and class, copied: its 2 levels and "factor"
+  "rep(fx, 2)": 100 * 32 + 3 * 136,
+  "rep_len(fx, 75)": 75 * 32 + 3 * 136,
+  "rev(fx)": 50 * 32 + 3 * 136,
   "sum(x)": 64,
   "sum(z)": 64,
   "sum(cz)": 128,
@@ -270,13 +357,109 @@ cases = {
   "mean(z, trim = 0.5)": 50 * 64 + 64,
   # (data frames) data.frame: every column at n cells and the factors' codes; d[j, ]: the picked rows' positions,
   # their cells and row names, bounded by the frame's rows; head: its index, then the selection (the larger);
-  # order of strings: the permutation, a key per value and the collation key's two weights per character;
+  # (and the selected columns' positions, also before they're computed)
   # print: a string per cell, row name and column name, their escaped bounds, and the laid-out lines, twice
   "data.frame(x, z)": 50 * 2 * 136 + 50 * 32,
-  "d[j, ]": 50 * 2 * 136 + 50 * 32 + 50 * 136,
-  "head(d)": 50 * 2 * 136 + 50 * 32 + 50 * 136,
-  "order(ch)": 2 * 32 + 2 * 64 + 16 * 2,
+  "d[j, ]": 50 * 2 * 136 + 50 * 32 + 50 * 136 + 2 * 32,
+  "head(d)": 50 * 2 * 136 + 50 * 32 + 50 * 136 + 2 * 32 + 2 * 6 * 32,
   "print(d)": (100 + 50 + 2) * 136 + (10 * 91 + 10 * 2 + 24 * 50 * 2) + 2 * (51 * (2 * 20 + 2 * (1 + 24))),
+  # (review) d[jc], one index: the column positions, the result's column list and names, before any is built;
+  # data.frame and head of a factor: its 50 levels copied, a reference each
+  "d[jc]": 2 * 8 + 2 * 32 + 2 * 136,
+  "data.frame(fz)": 50 * 136 + 50 * 32 + 50 * 8,
+  "head(fz, 1)": 32 + 32 + 50 * 8,
+  # (head of no rows: the same reserved selection, bounded by the frame's rows, not a copy outside it)
+  "head(d, 0)": 50 * 2 * 136 + 50 * 32 + 50 * 136 + 2 * 32,
+  # (a nested frame with row names of its own, 50:1: they are made strings inside data.frame()'s reservation)
+  "data.frame(dfn)": 50 * 136 + 50 * 32 + 50 * 136,
+  # (tests review) head and tail hold their k positions and index through the selection: head(d, 50) is both;
+  # dfz[j, ] copies the factor column's 50 levels, a reference each
+  "head(d, 50)": 50 * 2 * 136 + 50 * 32 + 50 * 136 + 2 * 32 + 2 * 50 * 32,
+  "dfz[j, ]": 50 * 136 + 50 * 32 + 50 * 136 + 32 + 50 * 8,
+  # (#2509's review) matrices, admitted before any copy: t of a vector; matrix(); cbind/rbind (the result, its
+  # lines staged, the widest operand coerced, a label per line); %*% (the result and both operands as doubles);
+  # crossprod (the transposed copy, then the product)
+  "t(x)": 50 * 32,
+  # (the dim family) dim of a matrix: its two extents, a fresh integer vector
+  "dim(mx)": 2 * 32,
+  "matrix(x, 5)": 50 * 32,
+  "cbind(x, x)": 100 * 32 * 2 + 50 * 32 + 2 * 136,
+  "rbind(x, x)": 100 * 32 * 2 + 50 * 32 + 2 * 136,
+  "x %*% x": 64 + 50 * 64 * 2,
+  "crossprod(x)": 64 + 50 * 64 * 2,
+  # print of a 5 x 10 matrix: a string per cell, row label and column head; the cells' bound, the heads ([,1]
+  # ... [,10]: 41 characters) and the row labels ([5,] is 4); the laid-out lines held twice, 6 lines each of the
+  # row label once per column block (at most 10), the 10 columns at 24 + 1 and their 10 separators
+  "print(mx)": 65 * 136 + 50 * 24 + 41 + 5 * 4 + 2 * (6 * (4 * 10 + 10 * 25 + 10)),
+  # (row names: each up to ten times its one character, so the label width is 10)
+  "print(mn)": 65 * 136 + 50 * 24 + 41 + 5 * 10 + 2 * (6 * (10 * 10 + 10 * 25 + 10)),
+  # solve, det, chol, chol2inv and diag on a 3 x 3 matrix: the result and every array copy (solve: a, its inverse
+  # and b's array; det: a and the factorization's copy; chol: three n x n working copies; chol2inv: the block,
+  # R's inverse and its array)
+  "solve(sp)": 9 * 64 * 4,
+  "det(sp)": 64 + 9 * 64 * 2,
+  "chol(sp)": 9 * 64 * 4,
+  "chol2inv(sp)": 9 * 64 * 4,
+  "diag(sp)": 3 * 64,
+  # (a named diagonal: the values and their names, reserved before the names are compared)
+  "diag(dn)": 3 * 32 + 3 * 136,
+  # (#2607's follow-up) the distributions: the result and each argument's copy as floats, reserved before any
+  # copy (a default argument is one value)
+  "dnorm(z)": (50 + 50 + 1 + 1) * 64,
+  "pnorm(x, y)": (50 + 50 + 50 + 1) * 64,
+  "qexp(z)": (50 + 50 + 1) * 64,
+  # (outer's "*": the product matrix, its whole peak; another FUN holds both extended operands' reservation while
+  # FUN admits its own against what is left, a peak in two steps this one-reservation pin doesn't describe)
+  "outer(x, y)": 2500 * 64,
+  # (the binomial and Poisson: the same reservation; their tails are summed as they are made, so hold nothing)
+  "pbinom(x, 60, 0.5)": (50 + 50 + 1 + 1) * 64,
+  "dpois(x, y)": (50 + 50 + 50) * 64,
+  # (Re and Im: the doubles they return)
+  "Im(x)": 50 * 64,
+  # (complex sum and mean: the one result; their parts are streamed, nothing proportional to the input held)
+  "sum(zc)": 128,
+  "mean(zc)": 128,
+  "qpois(z / 51, y)": (50 + 50 + 50) * 64,
+  # (a factor rate: R's NA of the factor's length, made inside the same reservation)
+  "dexp(z, rate = ff)": (50 + 50 + 50) * 64,
+  "diag(3)": 9 * 64,
+  "diag(x)": 2500 * 32,
+  # the vector operations and replacement, one case for each branch: the result and its names, and the copies
+  # each holds while it works (the next difference, coerced operands and the table's index, positions and sort
+  # keys); a replacement's target keeps its size, so both runs reserve the same
+  "which(lx)": 25 * 32,
+  "which.max(z)": 32,
+  "which.max(w)": 32 + 136,
+  # (range combines its arguments as c() does: that copy, the result and its widest operand, is the peak)
+  "range(z)": 50 * 64 * 2,
+  "cumsum(z)": 50 * 64,
+  "cumsum(x)": 50 * 32,
+  "cumprod(x)": 50 * 64,
+  "cummax(w)": 50 * 64 + 50 * 136,
+  "diff(z)": 50 * 64 * 2,
+  "diff(w)": 50 * 64 * 2 + 49 * 136,
+  "diff(x, lag = 2, differences = 2)": 50 * 32 * 2,
+  "match(x, y)": 50 * 32 * 4,
+  "x %in% y": 50 * 8 + 50 * 32 * 3,
+  "duplicated(x)": 50 * 8 + 50 * 32,
+  "unique(x)": 50 * 32 * 2 + 50 * 8,
+  "any(lx)": 8,
+  "all(lx)": 8,
+  "sort(z)": 50 * 64 + 50 * 32 + 50 * 64,
+  "sort(w)": 50 * 64 + 50 * 32 + 50 * 64 + 50 * 136,
+  "order(z)": 50 * 32 * 2 + 50 * 64,
+  "order(x, y)": 50 * 32 * 2 + 50 * 32 * 2,
+  # (strings: the sort keys are the strings' collation keys, held as character elements)
+  "sort(ch)": 2 * 136 + 2 * 32 + 2 * 136,
+  "order(ch)": 2 * 32 * 2 + 2 * 136,
+  "xa[j] <- 0L": 50 * 32 + 50 * 32 + 32,
+  "xa[[3]] <- 7L": 50 * 32 + 50 * 32 + 32,
+  'wa["a1"] <- 1': 51 * 64 + 50 * 32 + 64 + 51 * 32 + 51 * 136,
+  "names(xb) <- ch": 50 * 136,
+  # (the incomparables' keys, held with the rest)
+  "unique(x, incomparables = y)": 50 * 32 * 3 + 50 * 8,
+  "duplicated(x, incomparables = y)": 50 * 8 + 50 * 32 * 2,
+  "match(x, y, incomparables = j)": 50 * 32 * 6,
 }
 TAG = "t" * 1001
 cases["c(%s = x)" % TAG] = 50 * 32 * 2 + 50 * 136 * 2 + 4 * (50 * 1001 + 91)
@@ -894,4 +1077,102 @@ print(json.dumps(r))
 test("uchar: Rill's character table is the one generated from R 4.5.3's recorded sweep", () => {
   const r = spawnSync("python3", [join(ROOT, "scripts", "rill-uchar.py"), "--check"], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stdout + r.stderr);
+});
+
+// (§8.5, the strings' review) each string builtin reserves its whole peak before it builds: n strings (136 bytes)
+// and 4 bytes for each character of their text, measured first where it isn't known in advance (sprintf, format,
+// formatC, substr); admitted at the boundary, refused one byte short, nothing left reserved
+test("§8.5: the string builtins reserve their whole peak first: admitted at the boundary, refused one byte short", () => {
+  const got = py(`
+import json
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+import _memguard
+s = Session(lambda t: None, lambda t: None)
+for src in ('x <- c(a = "ab", b = "cd")', "t3 <- 1:3", "y <- c(1, 10, 100)", "z <- c(1.5, 2)", 'w <- c(" a ", "b  ")'):
+    s.evaluate(parse(src)[0])
+mem.SMALL_BYTES = 0
+cases = {
+  "nchar(x)": 2 * 32,
+  "toupper(x)": 2 * 136 + 4 * 4,
+  # (a string built from its pieces: its characters, and the longest one's again while it is joined)
+  'substr("abcdef", 2, 4)': 136 + 4 * (3 + 3),
+  'paste(x, "z")': 2 * 136 + 4 * 8,
+  # (the two strings and the one joined from them, held at once)
+  'paste(x, collapse = "+")': 136 + 2 * 136 + 4 * (4 + 5),
+  'sprintf("%5d", t3)': 3 * 136 + 4 * (15 + 5),
+  'sprintf("%s-%s", x, "q")': 2 * 136 + 4 * (8 + 4),
+  'sprintf("%1024s", "a")': 136 + 4 * (1024 + 1024),
+  'sprintf("%.1200f", 1)': 136 + 4 * (1202 + 1202),
+  "format(y)": 3 * 136 + 4 * (9 + 3),
+  "format(y, width = 1000)": 3 * 136 + 4 * (3000 + 1000),
+  'formatC(z, format = "f", digits = 1)': 2 * 136 + 4 * (6 + 3),
+  'formatC(z, width = 1000)': 2 * 136 + 4 * (2000 + 1000),
+  # (substring and trimws build slices of their strings: the characters, and the longest again while it is joined)
+  "substring(x, 2)": 2 * 136 + 4 * (2 + 1),
+  "trimws(w)": 2 * 136 + 4 * (2 + 1),
+  'startsWith(x, "a")': 2 * 8,
+}
+peak = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    peak[0] = max(peak[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+out = {}
+for src, want in cases.items():
+    peak[0] = 0
+    mem._allowance = lambda: (want - mem.open_bytes(), None)
+    s.evaluate(parse(src)[0])
+    at = peak[0]
+    mem._allowance = lambda: (want - 1 - mem.open_bytes(), None)
+    try:
+        s.evaluate(parse(src)[0])
+        short = "admitted"
+    except _memguard.SagebrushMemoryError as e:
+        short = [e.need_bytes, e.limit_bytes]
+    out[src] = [want, at, short, mem.open_bytes()]
+print(json.dumps(out))
+`);
+  for (const [src, [want, at, short, open]] of Object.entries<any>(got)) {
+    assert.equal(at, want, `${src}: the whole peak reserved (${at} of ${want})`);
+    assert.deepEqual(short, [want, want - 1], `${src}: refused one byte short`);
+    assert.equal(open, 0, `${src}: nothing left reserved`);
+  }
+});
+
+test("§8.5: sprintf, format, formatC and substr build nothing before their reservation holds", () => {
+  const got = py(`
+import json
+from _rill import mem, strings
+from _rill.eval import Session
+from _rill.parse import parse
+import _memguard
+s = Session(lambda t: None, lambda t: None)
+for src in ('y <- c(1, 10, 100)', 'w <- "abcdef"'):
+    s.evaluate(parse(src)[0])
+mem.SMALL_BYTES = 0
+built = [0]
+real_piece = strings._piece
+def counted(p):
+    built[0] += 1
+    return real_piece(p)
+strings._piece = counted
+mem._allowance = lambda: (0 - mem.open_bytes(), None)
+out = {}
+for src in ('sprintf("%1048576s", "a")', 'sprintf("%.100000f", 1)', 'sprintf("%-1048576d", 1L)',
+            'format(y, width = 1048576)', 'format(y, nsmall = 20, width = 1048576)', 'formatC(y, width = 1048576)', 'substr(w, 2, 5)'):
+    built[0] = 0
+    try:
+        s.evaluate(parse(src)[0])
+        out[src] = "admitted"
+    except _memguard.SagebrushMemoryError as e:
+        out[src] = [built[0], mem.open_bytes()]
+print(json.dumps(out))
+`);
+  for (const [src, r] of Object.entries<any>(got)) {
+    assert.deepEqual(r, [0, 0], `${src}: refused with nothing built and nothing left reserved`);
+  }
 });

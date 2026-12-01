@@ -103,7 +103,7 @@ def double_bracket(sess, call, args):
     is_list = isinstance(x, RList)
     from .frames import double_bracket_df, is_df
     if is_df(x):
-        return double_bracket_df(x, i, call)
+        return double_bracket_df(x, i, call, exact)
     if is_list:
         _only_names(x, "[[")
     elif x.attrs and set(x.attrs) != {"names"}:
@@ -211,7 +211,8 @@ def unlist_(sess, call, args):
     leaves, total, top, any_name, chars = _leaves(x)
     if not leaves:
         return NULL
-    named = use_names and any_name
+    # (an empty result has no names, even under tags: names(unlist(list(a = integer(0)))) is NULL, R 4.5.3)
+    named = use_names and any_name and total > 0
     # (the result, a coerced copy of the largest leaf, and the names with their characters: the whole peak, first)
     widest = max(len(v.data) for _, v in leaves)
     from .base import NAME_CHAR_BYTES, coerce

@@ -287,6 +287,30 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] -Inf\n[1] Inf\n[1] Inf\n[1] -Inf\n[1] -Inf\n[1] NA\n[1] \"double\"\n"
+  },
+  {
+   "id": "mean-integer-one-pass",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.33333333333333331\n[1] TRUE\n[1] 0.66666666666666663\n[1] 4.333333333333333\n[1] 0\n"
+  },
+  {
+   "id": "mean-trim-median-type",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] TRUE\n[1] \"double\"\n[1] 2\n[1] 2.5\n[1] \"double\"\n[1] 2.5\n"
+  },
+  {
+   "id": "mean-complex-correction-joint",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NaN+0.33333333333333331i\n[1] 0+0.33365885416666669i\n[1] Inf+0.33333333333333331i\n[1] NaN+0.33333333333333331i\n"
+  },
+  {
+   "id": "complex-na-part-sum",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] NaN+1i\n[1] TRUE\n"
   }
  ],
  "file": "rill-tests/vec/test_3.R",

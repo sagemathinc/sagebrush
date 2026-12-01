@@ -108,3 +108,13 @@ max(character(0))
 min(NA_character_, na.rm = TRUE)
 #-- min-max-signed-zero
 1/max(-0, 0); 1/max(0, -0); 1/min(0, -0); 1/min(-0, 0); 1/max(c(-0, 0)); max(NaN, 1L, NA); typeof(min(NA_integer_, NaN))
+#-- mean-integer-one-pass
+print(mean(c(1L, 2147483647L, -2147483647L)), digits = 17); mean(c(1L, 2147483647L, -2147483647L)) == 1/3; print(mean(c(TRUE, FALSE, TRUE)), digits = 17)
+print(mean(c(1L, 2147483647L, -2147483647L, 5L, 7L), trim = 0.2), digits = 17); print(mean(c(1e20, 1, -1e20)), digits = 17)
+#-- mean-trim-median-type
+typeof(mean(1:3, trim = 0.5)); mean(c(FALSE, TRUE, TRUE), trim = 0.5); typeof(mean(1:4, trim = 0.5)); mean(c(3L, 1L, 2L), trim = 0.6); mean(c(2.5, 1, 3), trim = 0.5); typeof(mean(c(TRUE, FALSE), trim = 0.5)); mean(1:4, trim = 0.5)
+#-- mean-complex-correction-joint
+print(mean(complex(real = NaN, imaginary = c(1e16, 1, -1e16))), digits = 17); print(mean(complex(real = 0, imaginary = c(1e16, 1, -1e16))), digits = 17)
+print(mean(complex(real = Inf, imaginary = c(1e16, 1, -1e16))), digits = 17); print(mean(complex(real = c(1, NaN, 2), imaginary = c(1e16, 1, -1e16))), digits = 17)
+#-- complex-na-part-sum
+is.nan(sum(complex(real = NaN, imaginary = NA_real_))); sum(complex(real = c(-Inf, Inf, NA_real_), imaginary = c(0, 0, 1))); is.nan(mean(complex(real = NA_real_, imaginary = NaN)))
