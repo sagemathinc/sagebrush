@@ -594,6 +594,10 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:table": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:t": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -845,6 +849,54 @@
   "builtin:with": {
    "decision": "internal",
    "why": "evaluates R in an environment of the data's R values: binds only there, never the host's"
+  },
+  "builtin:sqrt": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:exp": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:expm1": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:log": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:log10": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:log2": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:log1p": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:floor": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:ceiling": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:trunc": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:round": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:signif": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
   },
   "builtin:isTRUE": {
    "decision": "internal",

@@ -460,12 +460,6 @@ def absolute(sess, call, args):
 
 # ---------------------------------------------------------------- comparison and logic
 
-def _collate_key(s):
-    """The order of strings in R's collation here: letters compare ignoring case
-    first, then lower case before upper (R 4.5.3: "a" < "B")."""
-    return (s.lower(), [c.isupper() for c in s])
-
-
 # (only the operator asked for: complex numbers have == and != but no order)
 # (lambdas, not the operator module: operator.py is in the core group, which Rill's start would then load, design/rill.md 6.1)
 _COMPARE = {"==": lambda a, b: a == b, "!=": lambda a, b: a != b, "<": lambda a, b: a < b, ">": lambda a, b: a > b,
@@ -492,7 +486,9 @@ def compare(sess, call, args):
             if a is None or b is None or (t in ("double", "complex") and (a != a or b != b)):
                 continue
             if t == "character" and op not in ("==", "!="):
-                a, b = _collate_key(a), _collate_key(b)
+                # (R's collation, as sort and factor levels use it: text it can't order exactly yet is refused)
+                from .collate import compare
+                a, b = compare(a, b), 0
             out[i] = _COMPARE[op](a, b)
         return RVector("logical", out, _result_attrs(n, x, y))
 
@@ -786,6 +782,10 @@ def print_value(sess, v, digits=None):
     if isinstance(v, RVector) and v.attrs and "class" in v.attrs and "summaryDefault" in v.attrs["class"].data:
         from .stats import print_summary_default
         print_summary_default(sess, v, digits)
+        return
+    if isinstance(v, RVector) and v.attrs and "class" in v.attrs and "table" in v.attrs["class"].data:
+        from .tables import print_table
+        print_table(sess, v, opts)
         return
     if frames.is_df(v):
         strings, extra = frames.print_need(v)
@@ -1114,13 +1114,15 @@ PREFLIGHT["attr"] = _preflight_attr
 # rill-more group)
 
 def _lazy(module, name):
-    """The builtin `name` of mat.py, dist.py, cplx.py, stats.py, strs.py, coefmat.py or formula.py, the module imported
-    at its first call."""
+    """The builtin `name` of mat.py, dist.py, cplx.py, stats.py, strs.py, tables.py, coefmat.py or formula.py, the
+    module imported at its first call."""
     def run(sess, call, args):
         if module == "mat":
             from .mat import ENTRIES
         elif module == "strs":
             from .strs import ENTRIES
+        elif module == "tables":
+            from .tables import ENTRIES
         elif module == "cplx":
             from .cplx import ENTRIES
         elif module == "coefmat":
@@ -1131,6 +1133,8 @@ def _lazy(module, name):
             from .formula import ENTRIES
         elif module == "withdata":
             from .withdata import ENTRIES
+        elif module == "mathfn":
+            from .mathfn import ENTRIES
         elif module == "equal":
             from .equal import ENTRIES
         elif module == "workspace":
@@ -1168,6 +1172,8 @@ cor_ = _lazy("stats", "cor")
 cov_ = _lazy("stats", "cov")
 # (str(), in rill-more)
 str_ = _lazy("strs", "str")
+# (table(), in rill-more)
+table_ = _lazy("tables", "table")
 Re_ = _lazy("cplx", "Re")
 Im_ = _lazy("cplx", "Im")
 outer_op_ = _lazy("mat", "%o%")
@@ -1203,6 +1209,19 @@ formula_ = _lazy("formula", "formula")
 as_formula_ = _lazy("formula", "as.formula")
 terms_ = _lazy("formula", "terms")
 labels_ = _lazy("formula", "labels")
+# (first-hour fh-005, fh-006, fh-069: mathfn.py, loaded at the first call)
+sqrt_ = _lazy("mathfn", "sqrt")
+exp_ = _lazy("mathfn", "exp")
+expm1_ = _lazy("mathfn", "expm1")
+log_ = _lazy("mathfn", "log")
+log10_ = _lazy("mathfn", "log10")
+log2_ = _lazy("mathfn", "log2")
+log1p_ = _lazy("mathfn", "log1p")
+floor_ = _lazy("mathfn", "floor")
+ceiling_ = _lazy("mathfn", "ceiling")
+trunc_ = _lazy("mathfn", "trunc")
+round_ = _lazy("mathfn", "round")
+signif_ = _lazy("mathfn", "signif")
 # (first-hour fh-082 and fh-085: equal.py and workspace.py, loaded at the first call)
 isTRUE_ = _lazy("equal", "isTRUE")
 isFALSE_ = _lazy("equal", "isFALSE")
@@ -1297,6 +1316,7 @@ FORMALS = {
     "head": Closure("x", DOTS),
     "tail": Closure("x", DOTS),
     "str": Closure("object", DOTS),
+    "table": Closure(DOTS, "exclude", "useNA", "dnn", "deparse.level"),
     "matrix": Closure("data", "nrow", "ncol", "byrow", "dimnames"),
     "t": Closure("x", required=("x",)),
     "crossprod": Closure("x", "y", required=("x",)),
@@ -1353,6 +1373,12 @@ FORMALS = {
 for _f in ("as.logical", "as.integer", "as.numeric", "as.double", "as.character", "as.complex"):
     FORMALS[_f] = Primitive("x", dots=True, least=0)
 FORMALS["abs"] = Primitive("x")
+for _f in ("sqrt", "exp", "expm1", "log10", "log2", "log1p", "floor", "ceiling"):
+    FORMALS[_f] = Primitive("x")
+FORMALS["trunc"] = Primitive("x", dots=True, least=0)
+FORMALS["log"] = Closure("x", "base", required=("x",))
+FORMALS["round"] = Closure("x", "digits", required=("x",))
+FORMALS["signif"] = Closure("x", "digits", required=("x",))
 FORMALS["Re"] = Primitive("z")
 FORMALS["isTRUE"] = Closure("x", required=("x",))
 FORMALS["isFALSE"] = Closure("x", required=("x",))
@@ -1440,6 +1466,19 @@ BUILTINS["IQR"] = IQR_
 BUILTINS["mad"] = mad_
 BUILTINS["summary"] = summary_
 BUILTINS["abs"] = absolute
+# (first-hour fh-005, fh-006, fh-069: mathfn.py, loaded at the first call)
+BUILTINS["sqrt"] = sqrt_
+BUILTINS["exp"] = exp_
+BUILTINS["expm1"] = expm1_
+BUILTINS["log"] = log_
+BUILTINS["log10"] = log10_
+BUILTINS["log2"] = log2_
+BUILTINS["log1p"] = log1p_
+BUILTINS["floor"] = floor_
+BUILTINS["ceiling"] = ceiling_
+BUILTINS["trunc"] = trunc_
+BUILTINS["round"] = round_
+BUILTINS["signif"] = signif_
 BUILTINS["cor"] = cor_
 BUILTINS["cov"] = cov_
 BUILTINS["dnorm"] = dnorm_
@@ -1487,6 +1526,7 @@ BUILTINS["head"] = head
 BUILTINS["tail"] = tail
 # A3: str (strs.py, rill-more)
 BUILTINS["str"] = str_
+BUILTINS["table"] = table_
 BUILTINS["raw"] = refuse_raw
 BUILTINS["as.raw"] = refuse_raw
 # A3 strings (strings.py)
@@ -1567,6 +1607,19 @@ BUILTINS["sort"] = sort
 BUILTINS["order"] = order
 # the builtins R writes as functions that dispatch to a method: their errors name the method, and R's
 # "Calls:" line lists both frames (rill-tests/vec/: seq -> seq.default, mean -> mean.default)
+# (the builtins a table may reach, each checked on one- and two-way tables against R 4.5.3: rill-tests/table/;
+# eval._table_checked refuses the rest)
+TABLE_BUILTINS = frozenset((
+    "IQR", "abs", "all", "all.vars", "any", "as.character", "as.complex", "as.double", "as.formula", "as.integer",
+    "as.logical", "as.numeric", "attr", "cat", "character", "class", "dbinom", "dexp", "df", "dim",
+    "dnorm", "double", "dpois", "dt", "dunif", "duplicated", "endsWith", "formula", "inherits", "integer",
+    "invisible", "is.character", "is.complex", "is.double", "is.factor", "is.integer", "is.list", "is.logical",
+    "is.null", "is.numeric", "is.ordered", "is.vector", "length", "levels", "list", "logical", "match", "max",
+    "mean", "min", "names", "ncol", "nlevels", "nrow", "numeric", "order", "outer", "paste", "paste0", "pbinom",
+    "pexp", "pf", "pnorm", "ppois", "print", "printCoefmat", "prod", "pt", "punif", "qbinom", "qf", "qpois", "qt",
+    "rep_len", "seq", "seq_along", "seq_len", "startsWith", "substr", "substring", "sum", "table", "terms",
+    "tolower", "toupper", "trimws", "typeof", "unique", "unlist", "which", "which.max", "which.min", "%in%", "$"))
+
 METHODS = {"seq": ("seq", "seq.default"), "str": ("str", "str.default"), "mean": ("mean", "mean.default"),
            "diff": ("diff", "diff.default"),
            "unique": ("unique", "unique.default"), "duplicated": ("duplicated", "duplicated.default"),

@@ -19,8 +19,8 @@ LATER = {"function": "A1.3"}
 LOOP_FRAMES = ("for_body", "while_body", "while_condition", "repeat_body")
 CONTROL_ARITY = {"for": 3, "while": 2, "repeat": 1, "break": 0, "next": 0}
 # R's function kinds where FORMALS describes argument matching without describing the call context.
-PRIMITIVES_WITH_CLOSURE_MATCHING = {"all", "any", "crossprod", "list", "max", "min", "prod", "range",
-                                    "rep", "sum", "tcrossprod"}
+PRIMITIVES_WITH_CLOSURE_MATCHING = {"all", "any", "crossprod", "list", "log", "max", "min", "prod", "range",
+                                    "rep", "round", "signif", "sum", "tcrossprod"}
 CLOSURES_WITHOUT_CLOSURE_MATCHING = {"%in%", "%o%", "levels", "raw"}
 # builtins written in R as closures, whose arguments R evaluates as their body asks for them, in their formals'
 # order (R 4.5.3: outer(Y = {cat("Y"); 2}, X = {cat("X"); 1}) prints XY), and which take an empty argument as
@@ -117,6 +117,12 @@ class Session:
         if call is None and self.scopes:
             from .withdata import warning_call
             call = warning_call(self)
+        # (R 4.5.3 keeps a warning's first 1000 bytes, then " [... truncated]"; a character cut there leaves its
+        # bytes' places to as many characters of that suffix: 999 bytes of "é" end "é  [... truncated]")
+        if len(message) > 250 and len(message.encode("utf-8")) > 1000:
+            kept = message.encode("utf-8")[:1000].decode("utf-8", "ignore")
+            cut = 1000 - len(kept.encode("utf-8"))
+            message = kept + " [... truncated]"[:cut] + " [... truncated]"
         self.warnings.append((call, message))
 
     def _bind(self, name, val, superassign=False):
@@ -608,6 +614,11 @@ class Session:
 
     def _apply(self, f, e, args):
         self.visible = True
+        for _, v in args:
+            if type(v) is RVector and v.attrs and "dim" in v.attrs and "class" in v.attrs \
+                    and "table" in v.attrs["class"].data:
+                _table_checked(self, f, e)
+                break
         before = len(self.warnings)
         try:
             return f(self, e, args)
@@ -728,3 +739,13 @@ def is_language(v):
 
 def as_name(v):
     return chr_([v.name]) if isinstance(v, Sym) else v
+
+
+def _table_checked(sess, f, e):
+    """A table reaches only the builtins whose results on one have been checked against R 4.5.3's
+    (base.TABLE_BUILTINS); any other is refused, never a result that drops what R keeps (its names, dim or
+    class)."""
+    from .base import TABLE_BUILTINS
+    name = e.fn.name if isinstance(e.fn, Sym) else None
+    if name not in TABLE_BUILTINS or sess.builtins.get(name) is not f:
+        raise NotSupported("%s of a table" % ("%s()" % name if name else "this call"))
