@@ -1,0 +1,26 @@
+// The production site's entry (sagebrush.space): the shared entry (./index.ts) with sync on (web/cloud/sync,
+// design/sync-server.md), as the dev entry (./dev.ts) has it, minus everything that is DEV's only: no
+// databaseSize probe (web/cloud/sync/dev-probe.ts) and no test seams (only web/cloud/sync/test-entry.ts sets them).
+// Sync answers first: /api/sync/, and its part of /auth/logout and /api/admin/ (sign-out's revoke, a purge's
+// sync part), before sharing's; then the shared entry answers as it always has.  Who may sync is
+// SYNC_ACCOUNTS, a secret (comma-separated CoCalc account ids; unset or empty, nobody: the kill switch);
+// production binds no SYNC_TEST_ACCOUNTS (test-no-test-accounts-in-prod.mjs).  Its two object classes, and
+// connected computers' two, are exported here, for the production config's bindings.
+import { env } from "cloudflare:workers";
+import { handleSync, type Env as SyncSiteEnv } from "../../sync/server.ts";
+import site from "./index.ts";
+export { SyncAccount } from "../../sync/account.ts";
+export { SyncDoc } from "../../sync/doc.ts";
+// (connected computers: the relay's and the account's object classes, for the production config's bindings)
+export { RemoteRelay } from "../../remote/relay.ts";
+export { RemoteAccount } from "../../remote/account.ts";
+
+export default {
+  async fetch(request, e, ctx) {
+    // (DEV's own sync routes, /api/sync/dev/ (the databaseSize probe's), don't exist here: a 404 before sync's gates,
+    // whatever the request carries, so an unauthenticated check can see it)
+    if (new URL(request.url).pathname.startsWith("/api/sync/dev/")) return Response.json({ error: "not found" }, { status: 404 });
+    return (await handleSync(request, env as unknown as SyncSiteEnv)) ?? site.fetch!(request, e, ctx);
+  },
+  scheduled: site.scheduled,
+} satisfies ExportedHandler;

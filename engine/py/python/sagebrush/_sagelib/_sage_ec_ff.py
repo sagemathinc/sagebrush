@@ -340,9 +340,10 @@ def _zz_text(x):
     other text: up to a NUL, underscores dropped anywhere, a sign, then
     decimal digits or digits after a base prefix ('0x2', '0b10', '0o2'),
     ASCII blanks ignored after the sign and among the digits."""
-    if isinstance(x, (bytes, bytearray)):
+    if isinstance(x, bytes):
         try:
-            x = bytes(x).decode("ascii")
+            # (up to a NUL first, as Sage reads it: b'3\x00\xff' is 3)
+            x = bytes(x).split(b"\0")[0].decode("ascii")
         except UnicodeDecodeError:
             return None
     # (one pass, never a regular expression: three runs of blanks that touch
@@ -715,14 +716,16 @@ class EllipticCurve_finite_field:
     def __call__(self, *args):
         if len(args) == 1:
             t = args[0]
-            if isinstance(t, EllipticCurvePoint_finite_field) and t._E == self:
-                return t
-            if isinstance(t, int) and not isinstance(t, bool) and t == 0:
+            if isinstance(t, EllipticCurvePoint_finite_field):
+                if t._E == self:
+                    return t
+                args = t._coords()
+            elif t == 0:
                 return self.zero()
-            if isinstance(t, (tuple, list)):
-                args = tuple(t)
-            elif isinstance(t, EllipticCurvePoint_finite_field):
-                args = tuple(t._coords())
+            elif isinstance(t, (tuple, list)):
+                from _sage_matrix import Vector
+                if not isinstance(t, Vector):
+                    args = tuple(t)
         if len(args) not in (2, 3):
             raise TypeError("cannot construct a point of %s from %r" % (self, args))
         R = self._R
@@ -861,11 +864,11 @@ class EllipticCurve_finite_field:
         # (an exact integer, as in Sage: True, QQ(2), 2.0 and '2' are 1, 2,
         # 2, 2, and text is read as ZZ reads it, '0x2' too; an infinite or
         # NaN float is int()'s error, and an RR one refused, as in Sage)
-        if (type(n) is float or type(n).__name__ == "RealDoubleElement") and (n != n or n in (float("inf"), float("-inf"))):
-            # (a Python float's or RDF's; RR's reals are float subclasses
-            # too, and refused below)
+        if isinstance(n, float) and type(n).__name__ not in ("RealNumber", "_RealLiteral") and (n != n or n in (float("inf"), float("-inf"))):
+            # (a float's, a float subclass's or RDF's; RR's reals are float
+            # subclasses too, and refused below)
             int(n)
-        if isinstance(n, (str, bytes, bytearray)):
+        if isinstance(n, (str, bytes)):
             v = _zz_text(n)
         else:
             try:
