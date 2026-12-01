@@ -83,9 +83,12 @@ def _remove(sess, call, args, todo):
             todo.append(e.data[0])
         else:
             raise RError("... must contain names or character strings", call)
+    bindings = sess._bindings(sess.frame)
     for n in todo:
-        if n in sess.globals:
-            del sess.globals[n]
+        if n in bindings:
+            del bindings[n]
+            if sess.frame is not None:
+                sess.frame.missing.discard(n)
         else:
             sess.warn("object '%s' not found" % n, call)
 

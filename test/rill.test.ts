@@ -564,6 +564,17 @@ cases = {
   "qpois(z / 51, y)": (50 + 50 + 50) * 64,
   # (a factor rate: R's NA of the factor's length, made inside the same reservation)
   "dexp(z, rate = ff)": (50 + 50 + 50) * 64,
+  # the elementary mathematical functions (mathfn.py): the doubles they return, a double copy of an integer or
+  # logical operand (or base, or digits), and round's and signif's digits as integers
+  "sqrt(z)": 50 * 64,
+  "sqrt(x)": 50 * 64 * 2,
+  "floor(w)": 50 * 64,
+  "log(z)": 50 * 64,
+  "log(x, 3)": 50 * 64 * 2,
+  "log(z, t10)": 50 * 64 + 10 * 64,
+  "round(z, 2)": 50 * 64 + 32,
+  "round(x)": 50 * 64 * 2 + 32,
+  "signif(z, t10)": 50 * 64 + 10 * 64 + 10 * 32,
   "diag(3)": 9 * 64,
   "diag(x)": 2500 * 32,
   # the vector operations and replacement, one case for each branch: the result and its names, and the copies

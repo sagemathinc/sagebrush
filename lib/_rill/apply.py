@@ -76,6 +76,9 @@ def _scalar_names(result, names):
             for i, v in enumerate(result.data):
                 parent = names.data[i] if names is not None else ""
                 own = names_of(v).data[0] if names_of(v) is not None else ""
+                if parent is None and own == "":
+                    combined.append(None)
+                    continue
                 parent = "NA" if parent is None else parent
                 own = "NA" if own is None else own
                 combined.append(f"{parent}.{own}" if parent and own else own or parent)
@@ -296,7 +299,17 @@ def _reduce(sess, call, vals):
         if all(isinstance(v, (RVector, RList)) and len(v) == 1 for v in totals):
             if all(isinstance(v, RVector) for v in totals):
                 return _simplify(result)
-            return RList([v.data[0] if isinstance(v, RList) else v for v in totals])
+            named = any(names_of(v) is not None for v in totals)
+            with mem.reserve(len(totals) if named else 0, "character"):
+                names = chr_([names_of(v).data[0] if names_of(v) is not None else "" for v in totals]) if named else None
+                parts = []
+                for v in totals:
+                    if isinstance(v, RList):
+                        parts.append(v.data[0])
+                    else:
+                        attrs = {k: a for k, a in v.attrs.items() if k != "names"} if v.attrs else None
+                        parts.append(RVector(v.type, v.data, attrs or None))
+                return RList(parts, _names(names))
         return result
 
 
@@ -334,10 +347,9 @@ def Filter(sess, call, args):
 def _apply(sess, call, vals, extra):
     from .mat import _make, dimnames, dims
     target = yield from _target(sess, vals["FUN"], call)
-    x, margin = (yield from _force(vals["X"], call)), (yield from _force(vals["MARGIN"], call))
     if "simplify" in vals:
         vals["simplify"] = yield from _force(vals["simplify"], call)
-    simplified = _simplify_flag(vals, "simplify", call)
+    x, margin = (yield from _force(vals["X"], call)), (yield from _force(vals["MARGIN"], call))
     shape = dims(x)
     if shape is None:
         if isinstance(x, RList) or isinstance(x, RVector) and x.attrs and "dim" in x.attrs:
@@ -367,6 +379,8 @@ def _apply(sess, call, vals, extra):
                 indices = range(i, i + rows * cols, rows) if by_rows else range(i * rows, (i + 1) * rows)
                 part = RVector(x.type, [x.data[j] for j in indices], _names(slice_names))
             out.append((yield _invoke(target, [(None, part)], extra)))
+        setting = vals.get("simplify")
+        simplified = setting is None or isinstance(setting, RVector) and setting.type == "logical" and setting.data == [True]
         result = _simplify(RList(out, _names(names)), scalar_names=False) if simplified else RList(out, _names(names))
         if len(margin) == 2:
             if len(result) != n or dims(result):
