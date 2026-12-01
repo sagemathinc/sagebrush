@@ -84,6 +84,15 @@ elif group == "long-normalize":
     del r
     r = u.normalize("NFKD", "a" + "\u0301\u0323" * 1_000_000)
     show(lambda: (len(r), r[:5]))
+    del r, s
+    # (an expansion past the heap is a MemoryError the program can catch: recorded
+    # with CPython under a 128 MiB address-space cap, ulimit -v 131072)
+    try:
+        u.normalize("NFKD", "\ufdfa" * 4_000_000)
+        print("normalized")
+    except MemoryError:
+        print("MemoryError")
+    show(lambda: u.normalize("NFKD", "\ufdfa")[:3])
 elif group == "long-identifier":
     s = "一" * 4_194_296
     show(str.isidentifier, s)

@@ -134,6 +134,21 @@ function decomposeInto(out: number[], cp: number, decomposition: (cp: number) =>
   return mapping.length;
 }
 
+const unitsCache = [new Map<number, number>(), new Map<number, number>()];
+// (a code point's full decomposition, in UTF-16 units)
+function decomposedUnits(cp: number, decomposition: (cp: number) => number[] | undefined, compatibility: boolean): number {
+  const cache = unitsCache[compatibility ? 1 : 0];
+  let v = cache.get(cp);
+  if (v === undefined) {
+    const out: number[] = [];
+    decomposeInto(out, cp, decomposition);
+    v = 0;
+    for (const c of out) v += c > 0xffff ? 2 : 1;
+    cache.set(cp, v);
+  }
+  return v;
+}
+
 function normalizePoints(chars: number[], t: Tables, composed: boolean): number[] {
   const combining = (cp: number) => t.classes.get(cp) ?? 0;
   orderMarks(chars, combining);
@@ -190,6 +205,19 @@ export function normalize(source: string, compatibility: boolean, composed: bool
       pending.length = 0;
     }
   };
+  // (the result's size bounded before any work: each code point's full
+  // decomposition, which composition only shortens; the bound's pieces and
+  // their joined copy admitted against the heap, so an expanding text is a
+  // MemoryError up front, never a host out-of-memory abort)
+  let bound = 0;
+  for (let k = 0, n = 0; k < source.length;) {
+    if ((n++ & 65535) === 0) pollInterrupt();
+    const cp = source.codePointAt(k)!;
+    const w = cp > 0xffff ? 2 : 1;
+    k += w;
+    bound += cp < 0x80 ? 1 : decomposedUnits(cp, decomposition, compatibility);
+  }
+  if (bound > source.length) admitHeap(4 * bound, "normalizing Unicode text");
   let copyFrom = 0, units = 0, seen = 0;
   let i = 0;
   while (i < source.length) {
