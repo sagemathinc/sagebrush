@@ -7,7 +7,7 @@ That doesn't make everything invisible. Each change is encrypted on its own, so 
 
 ## Status today {#status}
 
-End-to-end encrypted sync is being built. It can be turned on only on dev.sagebrush.space, only for an account with nothing synced (one that never synced, or whose synced data you deleted first), and adding a second device isn't finished yet. On sagebrush.space, and for accounts that synced before, sync is encrypted on the way and at rest, but Sagebrush's server can read it (see [Storage: Encryption](storage#encryption)). This page describes what holds once end-to-end encryption is on for your account.
+End-to-end encrypted sync is being built. It can be turned on only on dev.sagebrush.space, only for an account with nothing synced (one that never synced, or whose synced data you deleted first), and adding a second device isn't finished yet. On sagebrush.space, and for other accounts, sync is encrypted on the way and at rest, but Sagebrush's server can read it (see [Storage: Encryption](storage#encryption)). This page describes what holds once end-to-end encryption is on for your account.
 
 ## What's hidden from the server {#hidden}
 
@@ -37,7 +37,7 @@ These are encrypted on the way and at rest, but Sagebrush's server can read them
 
 - **Agents' conversation logs** that Sagebrush keeps so you can read them on another device.
 - **The relay to your own computers**: a remote notebook or terminal, and an agent's requests, pass through Sagebrush's relay.
-- **Agents' access to your files:** the folders you give an agent and the paths it calls are stored as you see them (listed above). Under end-to-end encryption the server can't list or read your files for an agent, so an agent's access doesn't reach them yet.
+- **Agents' access to your files:** the folders you name when you give an agent access, and the path each of its calls asks for (kept for 7 days in its access log), are stored in plaintext (listed above). Under end-to-end encryption the server can't list or read your files for an agent, so an agent's access doesn't reach them yet.
 
 ## The limits {#limits}
 
