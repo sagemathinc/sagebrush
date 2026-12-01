@@ -91,6 +91,7 @@ export const REVIEWED = {
   "cdn/build.mjs": "bundles with the lockfile's tools",
   "cdn/smoke.mjs": "loads the bundle just built",
   "packages/sagebrush-board/build.mjs": "bundles with the lockfile's tsc",
+  "scripts/ci-nightly-issue.mjs": "fetch to the GitHub REST API only (the run's jobs, the open issues, one issue or comment); installs and runs nothing",
 };
 // steps and repo shell scripts outside the grammar, reviewed, by reviewKey (the shell line, the working directory and
 // the exact text): what each runs
@@ -148,6 +149,9 @@ export const ENV_REVIEWED = {
   PROFILE: "read by the Windows signing check's own pwsh script",
   ALLOW_FRESH: "read by the wasm-modules action's own install step",
   RELEASE: "read by the wasm-modules action's own fetch step (its release input: add --release)",
+  // (ci.yml's workflow-wide env, which its nightly-report job, the one that can write there, inherits)
+  SAGEBRUSH_CPUS_OVERRIDE: "read by scripts/ci-cpus.sh, a CPU count; nightly-report doesn't run it",
+  SEGMENT_DOWNLOAD_TIMEOUT_MINS: "read by actions/cache's download, a timeout; nightly-report restores no cache",
 };
 // where a redirection may write: nowhere a later command reads code from ($GITHUB_ENV and $GITHUB_PATH, which set a
 // later step's environment and PATH, are not here)

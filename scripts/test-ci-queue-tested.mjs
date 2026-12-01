@@ -144,7 +144,13 @@ function paths(event, files, env = {}) {
   return Object.fromEntries(r.stdout.trim().split("\n").map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
 }
 const github = (event_name) => ({ event_name, ref: event_name === "merge_group" ? "refs/heads/gh-readonly-queue/master/pr-1-x" : "refs/heads/master", repository: REPO });
-const PUSH_ONLY = new Set(["wasm-publish"]);
+// (a push always builds the modules, to publish them; a merge group builds them only when its changes rebuild the
+// engine, as a pull request does, affected-only since Dec 1 2026: otherwise every suite of both runs the published pins)
+const PUSH_ONLY = new Set(["wasm-publish", "wasm-modules"]);
+const PUSH_ONLY_OUTPUTS = new Set(["files", "queue_tested", "wasm_build"]);
+// (and the engine's full passes, the Node, language and mode suites again on the engine this run built: a push always
+// runs them; a group whose changes don't rebuild the engine has no engine of its own to run them on)
+const ENGINE_PASSES = new Set(["engine-node", "engine-language", "engine-modes"]);
 const LIGHT = ["changes", "ci", "size-gate", "wasm-modules", "wasm-publish"];
 // (sample pushes: the runtime, web, the engine, a mode suite, prose, the CPython package's Python, a mix)
 for (const files of [["src/compile.ts"], ["web/notebook/x.ts"], ["engine/poly/src/lib.rs"], ["magma-tests/x.m"], ["design/x.md"],
@@ -158,10 +164,11 @@ for (const files of [["src/compile.ts"], ["web/notebook/x.ts"], ["engine/poly/sr
   assert.deepEqual([...full].sort(), [...runSet(before, github("push"))].sort(), `${files.join()}: an untested push runs what it ran before`);
   assert.ok(full.size > 30, `${files.join()}: an untested push runs the full set (${full.size})`);
   const mg = runSet(queue, github("merge_group"));
-  for (const job of full) if (!PUSH_ONLY.has(job)) assert.ok(mg.has(job), `${files.join()}: ${job} runs on a push, so the merge_group run must run it too`);
+  const pushOnly = (job) => PUSH_ONLY.has(job) || (queue.wasm_build !== "true" && ENGINE_PASSES.has(job));
+  for (const job of full) if (!pushOnly(job)) assert.ok(mg.has(job), `${files.join()}: ${job} runs on a push, so the merge_group run must run it too`);
   // (and each of the untested push's outputs is no wider than the merge_group run's: a selection it makes, the queue made)
   for (const [k, v] of Object.entries(untested)) {
-    if (k === "files" || k === "queue_tested") continue;
+    if (PUSH_ONLY_OUTPUTS.has(k) || (k === "engine_full" && queue.wasm_build !== "true")) continue;
     if (v === "true") assert.equal(queue[k], "true", `${files.join()}: ${k}`);
     else if (v.startsWith("[")) {
       const a = JSON.parse(v).map((x) => JSON.stringify(x)), b = new Set(JSON.parse(queue[k]).map((x) => JSON.stringify(x)));
@@ -211,8 +218,10 @@ for (const files of [["src/compile.ts"], ["web/notebook/x.ts"], ["engine/poly/sr
     assert.ok(!runSet(on, PR).has("web-artifacts"), `${files.join()}: light, no web-artifacts`);
     n += 2;
   }
-  // (latex_budget is a pull request's only: a queue group and a push follow the full tier, as before)
-  for (const event of ["merge_group", "push"]) assert.equal(paths(event, ["web/latex/split.ts"]).latex_budget, "false", event);
+  // (latex_budget: a pull request's and a queue group's, which classifies its changes as a pull request does since Dec 1
+  // 2026; a push follows the full tier, as before)
+  assert.equal(paths("merge_group", ["web/latex/split.ts"], { CI_QUEUE_FULL_CI: "false" }).latex_budget, "true", "merge_group");
+  assert.equal(paths("push", ["web/latex/split.ts"]).latex_budget, "false", "push");
   n += 2;
   // (a docs-only pull request: light changes nothing it runs)
   assert.deepEqual([...runSet(pr(["design/x.md"], { CI_PR_LIGHT: "true" }), PR)].sort(), [...runSet(pr(["design/x.md"]), PR)].sort());
@@ -291,6 +300,60 @@ n += 3;
   assert.equal(gate({ QUEUE_TESTED: "true", CHANGES: "failure" }).status, 1);
   assert.equal(gate({ QUEUE_TESTED: "true", CHANGES: "skipped", CHECKS: "success", BASE: "failure" }).status, 1);
   n += 9;
+}
+// ---- 3. the merge queue, affected-only (Dec 1 2026): a group classifies its changes as a pull request does
+// (scripts/ci-paths.mjs; CI_QUEUE_FULL_CI from scripts/ci-queue-labels.mjs).  Replayed on the last merged pull requests'
+// own file lists (test/fixtures/ci-queue-replay.json, Nov 29 to Dec 1 2026), alone and stacked four at a time as the
+// queue builds them: the group runs every job and makes every selection the same files make on a pull request (PR CI
+// light off), and a lookup that didn't say "false" is the full tier, at least as wide again.
+{
+  const replay = JSON.parse(readFileSync(join(root, "test", "fixtures", "ci-queue-replay.json"), "utf8"));
+  assert.ok(replay.length >= 90 && replay.every((r) => Number.isInteger(r.pr) && r.files.length > 0), "the replay fixture");
+  const PR = { event_name: "pull_request", ref: "refs/pull/1/merge", repository: REPO };
+  const pr = (files) => paths("pull_request", files, { GITHUB_REF: "refs/pull/1/merge" });
+  const group = (files, env = { CI_QUEUE_FULL_CI: "false" }) => paths("merge_group", files, env);
+  // (outputs only a pull request makes, or that differ by event alone: the light switch, the app's light build, the
+  // file count; and the three that say what may be skipped, not what runs: a full tier is never docs-only)
+  const EVENT_ONLY = new Set(["files", "pr_light", "app_build", "queue_tested", "pin_commit", "pin_group", "docs_only", "app_only", "optional_only"]);
+  const wider = (a, b, what) => {
+    for (const [k, v] of Object.entries(a)) {
+      if (EVENT_ONLY.has(k)) continue;
+      if (v === "true") assert.equal(b[k], "true", `${what}: ${k}`);
+      else if (v.startsWith("[")) {
+        // (web_matrix's jobs pack their groups: compared group by group)
+        const items = (t) => JSON.parse(t).flatMap((x) => (x && typeof x === "object" && "groups" in x ? x.groups.split(" ").map((g) => `${x.name}/${g}`) : [JSON.stringify(x)]));
+        const have = new Set(items(b[k]));
+        for (const x of items(v)) assert.ok(have.has(x), `${what}: ${k} ${x}`);
+      }
+    }
+  };
+  const cases = [...replay.map((r) => [`#${r.pr}`, r.files]),
+    ...replay.slice(0, -3).filter((_, i) => i % 3 === 0).map((_, i) => replay.slice(3 * i, 3 * i + 4)).map((rs) => [rs.map((r) => `#${r.pr}`).join("+"), [...new Set(rs.flatMap((r) => r.files))]])];
+  let narrower = 0;
+  for (const [what, files] of cases) {
+    const p = pr(files), g = group(files), unread = group(files, {});
+    const pj = runSet(p, PR), gj = runSet(g, github("merge_group"));
+    // (the pin's own group, master's pin commit queued: no test again by design, its build checked against the pins;
+    // the test above covers it)
+    if (g.pin_group === "true") { assert.ok(gj.has("wasm-modules"), `${what}: the pin group builds`); n++; continue; }
+    for (const job of pj) assert.ok(gj.has(job), `${what}: ${job} runs on the pull request, so the group runs it too`);
+    wider(p, g, `${what} (pull request vs group)`);
+    assert.equal(unread.full, "true", `${what}: no label answer is the full tier`);
+    wider(g, unread, `${what} (group vs unread labels)`);
+    if (g.full !== "true") narrower++;
+    n += 4;
+  }
+  // (and it is affected-only: most of these groups don't run the full tier)
+  assert.ok(narrower > cases.length / 3, `affected-only: ${narrower} of ${cases.length} below the full tier`);
+  // (the label: full-ci on any queued pull request is the full tier)
+  assert.equal(group(["lib/x.py"], { CI_QUEUE_FULL_CI: "true" }).full, "true");
+  assert.equal(group(["lib/x.py"]).full, "false");
+  // (what CI is, how the bundles are built, the runtime every page loads: everything)
+  for (const f of [".github/workflows/app.yml", ".github/actions/wasm-modules/action.yml", "scripts/ci-queue-labels.mjs", "scripts/build-cli.mjs",
+    "web/build.ts", "src/runtime/engine.ts", "web/worker.ts", "web/shims/x.ts", "package.json"]) assert.equal(group([f]).full, "true", f);
+  // (a pull request with those files keeps its own tiering: the queue's net is the queue's)
+  assert.equal(pr(["scripts/build-cli.mjs"]).full, "false");
+  n += 12;
 }
 rmSync(dir, { recursive: true, force: true });
 console.log(`ci queue-tested: ${n} checks pass`);
