@@ -245,3 +245,16 @@ runw("three-field named tuple", lambda ax: (ax.set_xlim(namedtuple("Bounds", "lo
 # a scale set after set_xlim(auto=True) keeps that view (linear and log)
 runw("auto True view, linear scale set", lambda ax: (ax.set_xlim(2, 4, auto=True), ax.set_xscale("linear"), t(ax.get_xlim()))[2])
 runw("auto True view, log scale set", lambda ax: (ax.set_ylim(2, 4, auto=True), ax.set_yscale("log"), t(ax.get_ylim()))[2])
+# a log scale set after a reference line or scalex=False data (the view autoscaled again from them); shared explicit
+# limits kept by the same scale set again; set_xlim(auto=True) over data, then a log scale (autoscaled again)
+runw("axvline, then a log scale", lambda ax: (ax.axvline(0.5), ax.set_xscale("log"), t(ax.get_xlim()))[2])
+runw("scalex False data, then a log scale", lambda ax: (ax.plot([1, 10], [1, 10], scalex=False), ax.set_xscale("log"), t(ax.get_xlim()))[2])
+runw("auto True over data, then a log scale", lambda ax: (ax.plot([1, 10], [1, 10]), ax.set_xlim(2, 4, auto=True), ax.set_xscale("log"), t(ax.get_xlim()))[3])
+def shared_relinear(a, b):
+    a.use_sticky_edges = False
+    a.bar([1], [5])
+    a.get_ylim()
+    a.set_ylim(2, 4, auto=True)
+    b.set_yscale("linear")
+    return t(a.get_ylim()), t(b.get_ylim())
+runw("shared auto True limits, the same scale set again", shared_relinear, 2, sharey=True)

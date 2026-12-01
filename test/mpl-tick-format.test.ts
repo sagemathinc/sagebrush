@@ -140,3 +140,17 @@ boxes = [tuple(float(v) for v in b.split()) for b in re.findall(r'data-box="([^"
 print(boxes[0][1] == boxes[1][1], boxes[2][1] == boxes[3][1], boxes[2][1] + boxes[2][3] == boxes[3][1] + boxes[3][3])`]);
   assert.equal(out, "True True True\n");
 });
+
+test("a y offset text's room isn't shared into a row whose neighbor can't afford it (its x label stays inside)", () => {
+  const out = run(["-c", `import re
+import matplotlib.pyplot as plt
+fig, axs = plt.subplots(5, 2, figsize=(6.4, 4.0))
+for i, a in enumerate(axs.flat):
+    a.plot([0, 1], [0, 1e-9] if i == 8 else [0, 1])
+axs[4, 1].set_xlabel("Elapsed time"); s = fig._svg()
+H = float(re.search(r'viewBox="0 0 [\\d.]+ ([\\d.]+)"', s).group(1))
+y = float(re.search(r'<text x="[\\d.]+" y="([\\d.]+)"[^>]*>Elapsed time', s).group(1))
+print(y + 0.25 * 13.89 <= H)`]);
+  // (matplotlib 3.11.2 shows the whole label)
+  assert.equal(out, "True\n");
+});
