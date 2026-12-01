@@ -15,7 +15,7 @@ import re
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, RList, RVector, cplx_na, cplx_of, cplx_parts, sym
+from .values import MISSING, NULL, Lang, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, sym
 
 INT_MAX = 2147483647
 TYPES = ("logical", "integer", "double", "complex", "character")
@@ -38,6 +38,16 @@ def _names(v):
     return v.attrs.get("names") if isinstance(v, (RVector, RList)) and v.attrs else None
 
 
+def names_or_1d(v):
+    """names(v): its names, or a one-dimensional array's (a table's) dimnames, R 4.5.3."""
+    nm = _names(v)
+    if nm is None and isinstance(v, RVector) and v.attrs and "dim" in v.attrs and len(v.attrs["dim"].data) == 1:
+        dn = v.attrs.get("dimnames")
+        if isinstance(dn, RList) and len(dn.data) == 1 and isinstance(dn.data[0], RVector):
+            return dn.data[0]
+    return nm
+
+
 def _with_names(t, data, names):
     return RVector(t, data, {"names": names} if names is not None else None)
 
@@ -48,6 +58,11 @@ def length_(sess, call, args):
     v = args[0][1]
     if isinstance(v, RList):
         return RVector("integer", [len(v.data)])
+    if isinstance(v, Lang):
+        # (a call counts its function: length(y ~ x) is 3)
+        return RVector("integer", [1 + len(v.args)])
+    if isinstance(v, Sym):
+        return RVector("integer", [1])
     v = _atomic(v, "length()")
     return RVector("integer", [0 if v is NULL else len(v.data)])
 
@@ -56,7 +71,7 @@ def names_(sess, call, args):
     v = args[0][1]
     if not isinstance(v, RList):
         v = _atomic(v, "names()")
-    nm = _names(v)
+    nm = names_or_1d(v)
     if nm is None:
         return NULL
     with mem.reserve(len(nm.data), "character"):
@@ -377,7 +392,8 @@ def _coercion(to):
             if to == "complex":
                 raise NotSupported("as.complex() of a factor")
             try:
-                v = RVector("character", labels_of(v)) if to in ("character", "logical") else RVector("integer", v.data)
+                # (codes keep their storage: arithmetic between factor kinds leaves doubles, which as.integer truncates)
+                v = RVector("character", labels_of(v)) if to in ("character", "logical") else RVector(v.type, v.data)
             except RError as err:
                 # (a malformed factor: R names the call's own argument, as.character.factor(<it>))
                 err.call = Lang(sym("as.%s.factor" % to), call.args)
@@ -397,8 +413,10 @@ def _type_test(test):
 
 
 def _is_type(*types):
-    # (a factor is an integer vector, but is.numeric, is.integer and the rest say FALSE for it, R 4.5.3)
-    return _type_test(lambda v: isinstance(v, RVector) and v.type in types and not (v.attrs and "class" in v.attrs))
+    # (a factor is an integer vector, but is.numeric, is.integer and the rest say FALSE for it; a table's counts
+    # are TRUE, R 4.5.3)
+    return _type_test(lambda v: isinstance(v, RVector) and v.type in types
+                      and not (v.attrs and "class" in v.attrs and "factor" in v.attrs["class"].data))
 
 
 def _elementwise(test):
@@ -458,8 +476,12 @@ def is_vector(sess, call, args):
 
 # ---------------------------------------------------------------- options
 
+SIGNIF_OPTIONS = ("show.signif.stars", "show.coef.Pvalues", "useFancyQuotes")
+SETTABLE_OPTIONS = ("digits", "scipen", "OutDec") + SIGNIF_OPTIONS
+
+
 def options(sess, call, args):
-    """options(name = value, ...): sets digits and scipen, as R checks them; returns the old values invisibly
+    """options(name = value, ...): sets supported print options; returns the old values invisibly
     (printing that list is A1.6's)."""
     if not args:
         raise NotSupported("listing every option with options()")
@@ -476,6 +498,18 @@ def options(sess, call, args):
             if math.isinf(v.data[0]):
                 raise RError("setting scipen=%s is out of range" % ("inf" if v.data[0] > 0 else "-inf"), call)
             sess.options["scipen"] = int(v.data[0])
+        elif name in SIGNIF_OPTIONS:
+            if isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None:
+                sess.options[name] = v.data[0]
+            elif name != "useFancyQuotes":
+                sess.options[name] = None
+            else:
+                raise NotSupported("options(%s =) other than one logical value" % name)
+        elif name == "OutDec":
+            # (printing reads only ".", so any other mark is refused rather than silently ignored)
+            if not (isinstance(v, RVector) and v.type == "character" and len(v.data) == 1 and v.data[0] == "."):
+                raise NotSupported('options(OutDec =) other than "."')
+            sess.options[name] = v.data[0]
         else:
             raise NotSupported("options(%s =)" % name)
     sess.visible = False
