@@ -150,3 +150,7 @@ def experimental():
 
 
 case("import-experimental", experimental)
+# weights of both signs summing to zero: refused (r2_score), or the unweighted mean (a weighted average of scores)
+case("r2-weights-cancel", lambda: r2_score([1, 2], [1, 2], sample_weight=[-1, 1]))
+case("prfs-weighted-weights-cancel",
+     lambda: precision_recall_fscore_support([0, 1], [0, 1], sample_weight=[-1, 1], average="weighted"))

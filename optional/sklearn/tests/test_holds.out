@@ -146,3 +146,7 @@ np.str_('a')
 (-inf, [])
 == import-experimental
 ('sklearn.experimental', True)
+== r2-weights-cancel
+!! ZeroDivisionError: Weights sum to zero, can't be normalized
+== prfs-weighted-weights-cancel
+(1.0, 1.0, 1.0, None)
