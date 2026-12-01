@@ -38,12 +38,29 @@ export const LEASE_NONCE_KEEP_MS = 1_200_000;
 /** The most expired nonce rows one decision deletes (B08 F1). Each decision inserts at most one row, so with any value
  * of at least 1 the expired rows can't accumulate, and a backlog drains by up to this many minus one per decision. */
 export const LEASE_NONCE_SWEEP = 16;
+/** The longest a lease request may take from its arrival (before its at_ms is checked) to the batch's issue-time sample:
+ * server.ts refuses past it (503, unsigned). */
+export const LEASE_ISSUE_DEADLINE_MS = 60_000;
+/** How far below the batch's `now` the nonce floor must be for the batch to reserve its nonce (#2539 SEC hold). A copy of
+ * a request decided at t has at_ms <= t + LEASE_SKEW_MS, passed its check at c <= at_ms + LEASE_SKEW_MS, and samples
+ * now <= c + LEASE_ISSUE_DEADLINE_MS; so its original row was created at t >= now - LEASE_NONCE_GUARD_MS, and it can
+ * only have been swept if the floor is at or above that. t, now and each sweep's cut come from different Worker
+ * instances' clocks, so the guard carries LEASE_CLOCK_MARGIN_MS for their difference. test-fleet.mjs checks this is
+ * 2 x the core's LEASE_SKEW_MS plus the deadline plus the margin. */
+export const LEASE_CLOCK_MARGIN_MS = 60_000;
+export const LEASE_NONCE_GUARD_MS = 2 * 300_000 + LEASE_ISSUE_DEADLINE_MS + LEASE_CLOCK_MARGIN_MS;
 
-// ---- leases.issue: the six statements of one batch (§2), each with its own bindings
-//   (reserve binds ?4 = now; sweep binds ?1 = now - LEASE_NONCE_KEEP_MS, ?2 = LEASE_NONCE_SWEEP; the others:)
+// ---- leases.issue: the seven statements of one batch (§2), each with its own bindings
+//   (reserve binds ?4 = now, ?5 = now - LEASE_NONCE_GUARD_MS; sweep binds ?1 = now - LEASE_NONCE_KEEP_MS,
+//    ?2 = LEASE_NONCE_SWEEP; floor binds ?1 = that cut; the others:)
 //   ?1 host  ?2 nonce  ?3 lease_id  ?4 fleet  ?5 agent  ?6 host_key  ?7 gen  ?8 now  ?9 ttl_ms  ?10 request
 export const ISSUE_SQL = Object.freeze({
-  reserve: "INSERT OR IGNORE INTO lease_nonces (host, nonce, lease_id, decided, created_ms) VALUES (?1, ?2, ?3, NULL, ?4)",
+  // (only while no sweep can have taken the row this one would duplicate: else nothing is written, the read finds no
+  // row of ours, and the handler answers 503 unsigned; a live duplicate is still there and reads as the replay)
+  // (v = 2 marks this reserve: migration 0015's trigger refuses any insert without it, so no older Worker's reserve can
+  // recreate a swept nonce, #2688 SEC hold)
+  reserve: "INSERT OR IGNORE INTO lease_nonces (host, nonce, lease_id, decided, created_ms, v) SELECT ?1, ?2, ?3, NULL, ?4, 2" +
+    " WHERE (SELECT cut FROM lease_nonce_floor WHERE id = 1) < ?5",
   decide:
     "UPDATE lease_nonces SET decided = CASE" +
     " WHEN NOT EXISTS (SELECT 1 FROM fleet_hosts WHERE host = ?1 AND fleet = ?4) THEN 'unknown_host'" +
@@ -70,6 +87,8 @@ export const ISSUE_SQL = Object.freeze({
   // (after the read: the oldest expired rows, any host's, by migration 0014's index; the row this batch wrote is
   // created at now, so it is never one of them)
   sweep: "DELETE FROM lease_nonces WHERE rowid IN (SELECT rowid FROM lease_nonces WHERE created_ms < ?1 ORDER BY created_ms LIMIT ?2)",
+  // (the floor: the newest cut any sweep has used, never lowered)
+  floor: "UPDATE lease_nonce_floor SET cut = MAX(cut, ?1) WHERE id = 1",
 });
 
 export interface IssueDecision { fleet: string; agent: string; host: string; host_key: string; gen: number; nonce: string; request: string; lease_id: string; ttl_ms: number; now: number }
@@ -81,12 +100,13 @@ export async function issueLease(db: D1, d: IssueDecision): Promise<{ ok: true }
   if (!Number.isSafeInteger(d.now) || !Number.isSafeInteger(d.ttl_ms) || d.now < 0 || d.ttl_ms <= 0 || d.ttl_ms > MAX_SAFE - d.now) throw new Error("the lease's expiry is out of range");
   const S = ISSUE_SQL;
   const res = await db.batch([
-    db.prepare(S.reserve).bind(d.host, d.nonce, d.lease_id, d.now),
+    db.prepare(S.reserve).bind(d.host, d.nonce, d.lease_id, d.now, d.now - LEASE_NONCE_GUARD_MS),
     db.prepare(S.decide).bind(d.host, d.nonce, d.lease_id, d.fleet, d.agent, d.host_key, d.gen, d.now),
     db.prepare(S.clock).bind(d.host, d.nonce, d.lease_id, null, d.agent, null, d.gen, d.now, d.ttl_ms, d.request),
     db.prepare(S.settle).bind(d.host, d.nonce, d.lease_id, null, d.agent),
     db.prepare(S.read).bind(d.host, d.nonce),
     db.prepare(S.sweep).bind(d.now - LEASE_NONCE_KEEP_MS, LEASE_NONCE_SWEEP),
+    db.prepare(S.floor).bind(d.now - LEASE_NONCE_KEEP_MS),
   ]);
   return readDecision(res[4]?.results, d.lease_id);
 }
@@ -243,11 +263,21 @@ export async function grantRead(db: D1, fleet: string, host: string, gen: number
  * One page of a fleet's chain, from ONE statement: the head (the highest seq, -1 before genesis) from an always-one-row
  * select, LEFT JOINed to the first `max` entries after `after`, so an empty page still carries the true head.
  */
-export async function chainPage(db: D1, fleet: string, after: number, max: number): Promise<{ head: number; entries: { seq: number; bytes: string }[] }> {
+/** A chain page read's stored bytes: what one page can serve (the core's CHAIN_PAGE_BYTES, 1 MiB; an entry's stored
+ * bytes are never more than its bytes on the wire). The read stops once this many bytes precede an entry, so it loads
+ * at most this plus one entry (at most CHAIN_ENTRY_MAX, 9,000), whatever the entry count. */
+export const CHAIN_READ_BYTES = 1_048_576;
+
+export async function chainPage(db: D1, fleet: string, after: number, max: number, maxBytes = CHAIN_READ_BYTES): Promise<{ head: number; entries: { seq: number; bytes: string }[] }> {
+  // (the page is cut by bytes inside D1: a window sum over bytes_len (migration 0009) keeps the entries whose bytes,
+  // before each, are under maxBytes, so at most maxBytes plus one entry is read; the first entry is always kept)
   const rows = (await db.prepare("SELECT h.head AS head, e.seq AS seq, e.bytes AS bytes" +
     " FROM (SELECT COALESCE((SELECT MAX(seq) FROM fleet_chain_entries WHERE fleet = ?1), -1) AS head) h" +
-    " LEFT JOIN (SELECT seq, bytes FROM fleet_chain_entries WHERE fleet = ?1 AND seq > ?2 ORDER BY seq LIMIT ?3) e ON 1 ORDER BY e.seq")
-    .bind(fleet, after, max).all<{ head: number; seq: number | null; bytes: string | null }>()).results;
+    " LEFT JOIN (SELECT c.seq AS seq, c.bytes AS bytes FROM fleet_chain_entries c JOIN" +
+    " (SELECT seq, SUM(bytes_len) OVER (ORDER BY seq ROWS UNBOUNDED PRECEDING) - bytes_len AS before FROM" +
+    " (SELECT seq, bytes_len FROM fleet_chain_entries WHERE fleet = ?1 AND seq > ?2 ORDER BY seq LIMIT ?3)) w" +
+    " ON c.fleet = ?1 AND c.seq = w.seq WHERE w.before < ?4) e ON 1 ORDER BY e.seq")
+    .bind(fleet, after, max, maxBytes).all<{ head: number; seq: number | null; bytes: string | null }>()).results;
   if (rows.length === 0) throw new Error("the page's head row");
   const head = rows[0].head;
   return { head, entries: rows.filter((r) => r.seq !== null).map((r) => ({ seq: r.seq as number, bytes: r.bytes as string })) };
