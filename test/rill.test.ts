@@ -30,8 +30,7 @@ function py(src: string, cwd = ROOT) {
 // has none of these functions, so each must be an R error before any effect)
 const ESCAPES = [
   '.Call("x")', '.External("x")', '.C("x")', ".Internal(f())", '.Primitive("sum")', 'get("__import__")', 'mget("x")',
-  'exists("x")', "as.environment(1)", "sys.function()", 'eval(parse(text = "1"))', "environment(sum)",
-  "ls()", 'as.name("x")', '`__import__`("os")', '`getattr`(1, "x")', '`exec`("1")',
+  "as.environment(1)", "sys.function()", 'eval(parse(text = "1"))', "environment(sum)", 'as.name("x")', '`__import__`("os")', '`getattr`(1, "x")', '`exec`("1")',
   '`open`("x")', 'source("x.R")', 'system("touch made-by-rill")', 'system2("touch", "made-by-rill")', 'shell("x")',
   'download.file("https://example.com", "made-by-rill")', 'url("https://example.com")', 'read.csv("x.csv")',
   'readLines("x")', 'file("made-by-rill", "w")', 'file.remove("x")', 'writeLines("a", "made-by-rill")',
@@ -113,6 +112,16 @@ for src in ${JSON.stringify(VARIANTS)}:
 print(json.dumps({"problems": results, "printed": "".join(out), "open": mem.open_bytes(), "depth": s.depth}))
 `);
   assert.deepEqual(got, { problems: [], printed: "", open: 0, depth: 0 });
+});
+
+// (design §9's pins: exists() and ls() are supported introspection) they answer with R's own values from the R
+// session's names only: the host's names are R's FALSE, as R 4.5.3 gives them (rill-tests/env/test_1.R
+// #env-exists-host-names), and ls() lists only the person's variables
+test("§9: exists() and ls() see only the R session's names, never the host's", () => {
+  const names = ["__import__", "__builtins__", "__class__", "__dict__", "getattr", "exec", "eval_", "os", "sys", "sess", "globals", "_rill"];
+  const src = names.map((n) => `exists("${n}"); exists("${n}", inherits = FALSE)`).join("; ");
+  assert.deepEqual(rill(src, ROOT), { stdout: "[1] FALSE\n".repeat(2 * names.length), stderr: "", status: 0 });
+  assert.deepEqual(rill("x <- 1; .y <- 2; ls(all.names = TRUE)", ROOT), { stdout: '[1] ".y" "x" \n', stderr: "", status: 0 });
 });
 
 test("§9: through the CLI too, each variant prints nothing to stdout and makes no file", () => {
@@ -537,6 +546,10 @@ cases = {
   "unique(x, incomparables = y)": 50 * 32 * 3 + 50 * 8,
   "duplicated(x, incomparables = y)": 50 * 8 + 50 * 32 * 2,
   "match(x, y, incomparables = j)": 50 * 32 * 6,
+  # all.equal: its messages' strings, the comparisons streaming without copies (ls() isn't pinned here: its result
+  # and sort keys follow this session's names, which every new setup line above would change)
+  "all.equal(x, y)": 136,
+  "all.equal(ch, x)": 3 * 136,
 }
 TAG = "t" * 1001
 cases["c(%s = x)" % TAG] = 50 * 32 * 2 + 50 * 136 * 2 + 4 * (50 * 1001 + 91)
