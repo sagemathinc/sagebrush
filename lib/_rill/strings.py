@@ -912,6 +912,8 @@ def _fixed_significant(x, flags, width, precision):
     if e > original_e and e >= 2 and decimals == 0:
         rounded = abs(rounded)
     scientific_carry = e > original_e and e == 1 and digits == 1
+    if scientific_carry and precision == 0:
+        raise NotSupported("formatC(format = \"fg\", digits = 0) at a scientific carry boundary")
     raw = ("%" + "".join(c for c in "+ #" if c in flags) + (".*e" if scientific_carry else ".*f")) % (decimals, rounded)
     if "#" not in flags and decimals:
         raw = raw.rstrip("0").rstrip(".")

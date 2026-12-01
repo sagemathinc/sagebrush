@@ -502,8 +502,13 @@
   },
   "rill-tests/print/test_9.R": {
    "cases": 10,
-   "out_sha256": "ef31b931ab1b1edc24413d50fd83b744969583548d66acf54926d554f2749bdf",
-   "r_sha256": "e18e3b967f7cc7457e613fc4e24ba73bbe74fb5affb0fcd726ea283b2e68c9e2"
+   "out_sha256": "11142d92eb909ab77959323e901fcf07c031ddaf9a4e5bbb57661953cabe888f",
+   "r_sha256": "5f918fb3d2f5cf45b0c5ff56557cac7a7b03f715a8e8be05c70da050ef3f302e"
+  },
+  "rill-tests/print/test_10.R": {
+   "cases": 6,
+   "out_sha256": "a8c607943d59f9a6716b6328e810abbea69fa1df17ea8a9c08e20afb1f302e30",
+   "r_sha256": "b8c4aef659d10eba79d3506787076e57b2ee1293ed5f5d3037b4a01b8e20d737"
   }
  },
  "format": "rill-provenance",

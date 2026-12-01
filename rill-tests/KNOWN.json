@@ -655,6 +655,26 @@
    "class": "not-implemented",
    "reason": "ifelse(), which R writes as a closure, comes with closures (A1.3)",
    "sha256": "9b2ff9b3adf73582ca76ebf1e9799c586c8dfffe9bed11bd23ed766e35a9c14a"
+  },
+  "rill-tests/print/test_10.R#fg-zero-negative-scientific-carry": {
+   "class": "not-implemented",
+   "reason": "A1.6: zero-digit fg scientific carries explicitly refused; context-dependent oracle output, Audit #3376",
+   "sha256": "2d2c271208de677cc333886d940b7b9260fb1680d26da4d7e12c88b200c83a3e"
+  },
+  "rill-tests/print/test_10.R#fg-zero-positive-scientific-carry": {
+   "class": "not-implemented",
+   "reason": "A1.6: zero-digit fg scientific carries explicitly refused; context-dependent oracle output, Audit #3376",
+   "sha256": "2d2c271208de677cc333886d940b7b9260fb1680d26da4d7e12c88b200c83a3e"
+  },
+  "rill-tests/print/test_10.R#fg-zero-scalar-context": {
+   "class": "not-implemented",
+   "reason": "A1.6: zero-digit fg scientific carries explicitly refused; context-dependent oracle output, Audit #3376",
+   "sha256": "2d2c271208de677cc333886d940b7b9260fb1680d26da4d7e12c88b200c83a3e"
+  },
+  "rill-tests/print/test_10.R#fg-zero-vector-context": {
+   "class": "not-implemented",
+   "reason": "A1.6: zero-digit fg scientific carries explicitly refused; context-dependent oracle output, Audit #3376",
+   "sha256": "2d2c271208de677cc333886d940b7b9260fb1680d26da4d7e12c88b200c83a3e"
   }
  }
 }

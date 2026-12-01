@@ -15,7 +15,7 @@ print(1:3, max = -1, quote = NA)
 formatC(-0.9999, format = "fg", digits = 1, width = 1)
 formatC(-9.999, format = "fg", digits = 2, width = 1)
 #-- formatC-carry-exponent-grid
-for (d in 1:4) formatC(c(-.9999, -9.999, -99.99, -999.9, -9999), format = "fg", digits = d, width = 1)
+for (d in 1:4) print(formatC(c(-.9999, -9.999, -99.99, -999.9, -9999), format = "fg", digits = d, width = 1))
 #-- formatC-positive-small-carry
 formatC(c(.9999, 9.999, 99.99), format = "fg", digits = 1, width = 1)
 #-- sprintf-negative-precision-integer-coercion-na
