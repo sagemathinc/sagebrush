@@ -22,11 +22,13 @@ for (const [group, title] of [
   ["data", "unicodedata properties and all four normalization forms match CPython"],
   ["args", "unicodedata's argument errors are CPython's"],
   ["long-normalize", "normalizes millions of characters in a 128 MiB heap; an unchanged string costs nothing"],
+  ["many-code-points", "normalizes 300,000 distinct code points in an 80 MiB heap (no memory kept per code point)"],
   ["long-identifier", "classifies a long identifier without regexp recursion"],
   ["long-numeric", "classifies astral digits in a 128 MiB heap"],
 ]) {
   test(title, () => {
-    const options = group === "long-numeric" || group === "long-normalize" ? ["--max-old-space-size=128"] : [];
+    const options = group === "many-code-points" ? ["--max-old-space-size=80"]
+      : group === "long-numeric" || group === "long-normalize" ? ["--max-old-space-size=128"] : [];
     assert.equal(run(group, options), recording(group));
   });
 }

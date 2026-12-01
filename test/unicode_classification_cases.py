@@ -93,6 +93,23 @@ elif group == "long-normalize":
     except MemoryError:
         print("MemoryError")
     show(lambda: u.normalize("NFKD", "\ufdfa")[:3])
+    # (an unchanged text reserves nothing, however much its decomposition would take)
+    s = "\uac01" * 12_000_000
+    show(lambda: u.normalize("NFC", s) == s)
+    show(lambda: u.normalize("NFKC", s) == s)
+    del s
+elif group == "many-code-points":
+    # (normalizing every code point of a range keeps no memory per code point:
+    # recorded with CPython under an 80 MiB address-space cap, ulimit -v 81920;
+    # run in an 80 MiB heap)
+    import unicodedata as u
+
+    same = 0
+    for start in range(0x30000, 0x30000 + 300_000, 8192):
+        block = "".join(chr(c) for c in range(start, min(start + 8192, 0x30000 + 300_000)))
+        for form in ("NFD", "NFKD", "NFC", "NFKC"):
+            same += u.normalize(form, block) == block
+    print(same)
 elif group == "long-identifier":
     s = "一" * 4_194_296
     show(str.isidentifier, s)

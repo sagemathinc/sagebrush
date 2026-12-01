@@ -113,8 +113,9 @@ function compose(chars: number[], combining: (cp: number) => number, pairs: Read
 // CPython's quick check does: an unchanged string is returned itself, and
 // the work space is one segment's.
 type Tables = ReturnType<typeof normalizationTables>;
-const inertCache = [new Map<number, boolean>(), new Map<number, boolean>(), new Map<number, boolean>(), new Map<number, boolean>()];
-const boundaryCache = [new Map<number, boolean>(), new Map<number, boolean>(), new Map<number, boolean>(), new Map<number, boolean>()];
+// (whether a code point with a decomposition recomposes to itself, per form: only code points the tables
+// map are kept, so each cache stays within the tables' size whatever text is normalized)
+const recomposeCache = [new Map<number, boolean>(), new Map<number, boolean>()];
 let seconds: Set<number> | undefined;
 
 function decomposeInto(out: number[], cp: number, decomposition: (cp: number) => number[] | undefined): number {
@@ -134,18 +135,14 @@ function decomposeInto(out: number[], cp: number, decomposition: (cp: number) =>
   return mapping.length;
 }
 
-const unitsCache = [new Map<number, number>(), new Map<number, number>()];
-// (a code point's full decomposition, in UTF-16 units)
-function decomposedUnits(cp: number, decomposition: (cp: number) => number[] | undefined, compatibility: boolean): number {
-  const cache = unitsCache[compatibility ? 1 : 0];
-  let v = cache.get(cp);
-  if (v === undefined) {
-    const out: number[] = [];
-    decomposeInto(out, cp, decomposition);
-    v = 0;
-    for (const c of out) v += c > 0xffff ? 2 : 1;
-    cache.set(cp, v);
-  }
+// (a code point's full decomposition, in UTF-16 units; nothing cached)
+function decomposedUnits(cp: number, decomposition: (cp: number) => number[] | undefined): number {
+  const s = cp - S_BASE;
+  if (s >= 0 && s < S_COUNT) return s % T_COUNT === 0 ? 2 : 3;
+  const mapping = decomposition(cp);
+  if (mapping === undefined) return cp > 0xffff ? 2 : 1;
+  let v = 0;
+  for (const c of mapping) v += c > 0xffff ? 2 : 1;
   return v;
 }
 
@@ -160,37 +157,32 @@ export function normalize(source: string, compatibility: boolean, composed: bool
   if (!/[^\x00-\x7f]/.test(source)) return source;
   const t = tables ??= normalizationTables();
   const decomposition = (cp: number) => (compatibility ? t.compatibility.get(cp) : undefined) ?? t.canonical.get(cp);
-  const cache = inertCache[(compatibility ? 2 : 0) + (composed ? 1 : 0)];
-  const bcache = boundaryCache[(compatibility ? 2 : 0) + (composed ? 1 : 0)];
+  const recomposes = recomposeCache[compatibility ? 1 : 0];
+  const hangul = (cp: number) => cp >= S_BASE && cp < S_BASE + S_COUNT;
   if (composed && seconds === undefined) {
     seconds = new Set<number>();
     for (const key of t.pairs.keys()) seconds.add(key % CODE_POINT_RADIX);
   }
   const second = (cp: number) => composed && (seconds!.has(cp) || (cp >= V_BASE && cp < V_BASE + V_COUNT) || (cp > T_BASE && cp < T_BASE + T_COUNT));
+  // (a Hangul syllable decomposes to a leading jamo L, a boundary)
   const boundary = (cp: number): boolean => {
-    if (cp < 0x80) return true;
-    let v = bcache.get(cp);
-    if (v === undefined) {
-      const one: number[] = [];
-      decomposeInto(one, cp, decomposition);
-      v = (t.classes.get(one[0]) ?? 0) === 0 && !second(one[0]);
-      bcache.set(cp, v);
-    }
-    return v;
+    if (cp < 0x80 || hangul(cp)) return true;
+    const first = decomposition(cp)?.[0] ?? cp;
+    return (t.classes.get(first) ?? 0) === 0 && !second(first);
   };
   const inert = (cp: number): boolean => {
     if (cp < 0x80) return true;
-    let v = cache.get(cp);
+    if ((t.classes.get(cp) ?? 0) !== 0 || second(cp)) return false;
+    // (a syllable recomposes to itself; decomposing forms take it apart)
+    if (hangul(cp)) return composed;
+    const mapping = decomposition(cp);
+    if (mapping === undefined) return true;
+    if (!composed) return false;
+    let v = recomposes.get(cp);
     if (v === undefined) {
-      if ((t.classes.get(cp) ?? 0) !== 0) v = false;
-      else if (second(cp)) v = false;
-      else {
-        const one: number[] = [];
-        decomposeInto(one, cp, decomposition);
-        const back = composed ? normalizePoints(one, t, true) : one;
-        v = back.length === 1 && back[0] === cp;
-      }
-      cache.set(cp, v);
+      const back = normalizePoints(mapping.slice(), t, true);
+      v = back.length === 1 && back[0] === cp;
+      recomposes.set(cp, v);
     }
     return v;
   };
@@ -205,19 +197,23 @@ export function normalize(source: string, compatibility: boolean, composed: bool
       pending.length = 0;
     }
   };
-  // (the result's size bounded before any work: each code point's full
-  // decomposition, which composition only shortens; the bound's pieces and
-  // their joined copy admitted against the heap, so an expanding text is a
-  // MemoryError up front, never a host out-of-memory abort)
-  let bound = 0;
-  for (let k = 0, n = 0; k < source.length;) {
-    if ((n++ & 65535) === 0) pollInterrupt();
-    const cp = source.codePointAt(k)!;
-    const w = cp > 0xffff ? 2 : 1;
-    k += w;
-    bound += cp < 0x80 ? 1 : decomposedUnits(cp, decomposition, compatibility);
-  }
-  if (bound > source.length) admitHeap(4 * bound, "normalizing Unicode text");
+  // (at the first segment that changes, the rest of the result bounded: each
+  // remaining code point's full decomposition, which composition only
+  // shortens; the bound's pieces and their joined copy admitted against the
+  // heap, so an expanding text is a MemoryError up front, never a host
+  // out-of-memory abort, and an unchanged text reserves nothing)
+  let admitted = false;
+  const admitRest = (from: number) => {
+    admitted = true;
+    let bound = from;
+    for (let k = from, n = 0; k < source.length;) {
+      if ((n++ & 65535) === 0) pollInterrupt();
+      const cp = source.codePointAt(k)!;
+      k += cp > 0xffff ? 2 : 1;
+      bound += cp < 0x80 ? 1 : decomposedUnits(cp, decomposition);
+    }
+    if (bound > source.length) admitHeap(4 * bound, "normalizing Unicode text");
+  };
   let copyFrom = 0, units = 0, seen = 0;
   let i = 0;
   while (i < source.length) {
@@ -253,6 +249,7 @@ export function normalize(source: string, compatibility: boolean, composed: bool
     let text = "";
     for (let k = 0; k < chars.length; k += 1024) text += String.fromCodePoint(...chars.slice(k, k + 1024));
     if (text !== source.slice(i, j)) {
+      if (!admitted) admitRest(i);
       if (copyFrom < i) add(source.slice(copyFrom, i));
       units += i - copyFrom + text.length;
       allocStr(units);
