@@ -46,8 +46,9 @@ backend, the share dialog's part 2). The long tier's steps inside other jobs
 are conditions on needs.*, so they are skipped here, as any such step is.
 
 The engine jobs come last: engine-wasm rebuilds wasm/sagebrush-engine.wasm, and
-the engine-* jobs that follow test that fresh engine, as CI's do (with
---only engine-node and no engine-wasm, they test the engine already there). The
+the jobs that follow (node-tests, language-node and the engine-* jobs) test that
+fresh engine, as CI's do (with --only node-tests and no engine-wasm, they test
+the engine already there). The
 pinned engine is restored at the end (node scripts/wasm-fetch.mjs --force), if
 it was the pinned one at the start; a run that would rebuild over an engine that
 isn't its pin (a local build) refuses to start.
@@ -101,7 +102,7 @@ GENERATED = ["build/cli", "web/dist", "engine/py/dist"]
 # (GitHub-only contexts: empty in an env value here, as on a run with no such event)
 CI_CONTEXT = re.compile(r"^(vars\.|github\.event\.|github\.token$|needs\.)")
 # (engine jobs last: engine-wasm rebuilds the engine, and the jobs after it test that fresh engine)
-ENGINE_ORDER = ["engine-rust", "engine-unsafe-sweep", "engine-wasm", "engine-node", "engine-language", "engine-modes", "engine-cpython"]
+ENGINE_ORDER = ["engine-rust", "engine-unsafe-sweep", "engine-wasm", "node-tests", "language-node", "engine-modes", "engine-cpython"]
 
 
 def load():

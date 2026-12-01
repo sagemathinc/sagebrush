@@ -374,8 +374,8 @@ const unsafeSweepPaths = [
   /^\.github\/workflows\/ci\.yml$/,
 ];
 const unsafeSweep = full || matches(unsafeSweepPaths);
-// The engine's full passes (engine-node, engine-language, engine-modes: the Node, language and mode suites again, on the
-// engine built in this run): every master or track/** integration push, a pull request whose changes rebuild the engine (wasm_build), and the
+// The engine's full passes (node-tests and language-node on the engine built in this run, with the CLI and engine-wasm's
+// smoke first; engine-modes: the mode suites again on it): every master or track/** integration push, a pull request whose changes rebuild the engine (wasm_build), and the
 // long tier.  Another pull request's engine is byte-identical to the published pin its ordinary suites already ran on,
 // so the pass would repeat them.  engine-wasm, which they need, still runs where it did (engine_smoke: the engine's
 // changes, the full tier and a pull request touching the engine's runtime, src/runtime/); a pull request's passes only
