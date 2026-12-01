@@ -90,6 +90,10 @@ class Fn {
   ) {}
 }
 
+// One level of the generated code's indentation: none, since every byte of the precompiled library is downloaded
+// and nothing reads JS columns (tracebacks map by line, the lineMap).  "  " makes the output readable when debugging.
+const PAD = "";
+
 export interface Compiled {
   code: string;
   lineMap: number[];
@@ -112,7 +116,7 @@ export class Emitter {
   // ------------------------------------------------------------ output
 
   w(text: string) {
-    this.fn.buf.push({ text: "  ".repeat(this.indent) + text, py: this.line });
+    this.fn.buf.push({ text: PAD.repeat(this.indent) + text, py: this.line });
   }
   // Temporaries live until the end of the statement that allocated them
   // (compound statements: until the end of their body), then are reused.
@@ -229,7 +233,8 @@ export class Emitter {
         // the code's builtins, $B)
         const ns = this.gns(id) === "$G" ? (nameLoad ? "$G" : "$GL") : "$g";
         if (!this.moduleBinds(id) && this.builtinNames.has(id)) return `((${t} = ${ns}${prop(id)}) !== undefined ? ${t} : (${t} = $B${prop(id)}) !== undefined ? ${t} : R.unboundName(${q(id)}))`;
-        return `((${t} = ${ns}${prop(id)}) !== undefined ? ${t} : R.builtinName($B, ${q(id)}))`;
+        // (a miss: $N, builtinName with $G, whose lazy names, Sage mode's session's, it may still find)
+        return `((${t} = ${ns}${prop(id)}) !== undefined ? ${t} : $N(${q(id)}))`;
       }
       case "class": {
         if (id[0] === "$") return this.classTemp(id);
@@ -592,8 +597,8 @@ export class Emitter {
     this.w(`${tv} = ${th} !== null ? (R.fileOnceS.v = ${es}, R.fileOnceEnd(${th})) : ${call}(${tobj}, ${es});`);
     this.indent--;
     this.w(`} finally {`);
-    this.w(`  if (${th} !== null) { R.fileOnceAbort(${th}); ${th} = null; }`);
-    this.w(`  ${tobj} = undefined;`);
+    this.w(`${PAD}if (${th} !== null) { R.fileOnceAbort(${th}); ${th} = null; }`);
+    this.w(`${PAD}${tobj} = undefined;`);
     this.w("}");
     if (after !== null) after(tv);
     return true;
@@ -661,7 +666,8 @@ export class Emitter {
       return `R.localsDict(${JSON.stringify(ls)}, [${vs.join(", ")}])`;
     };
     if (f.id === "locals" || f.id === "vars") return n === 0 ? localsExpr() : null;
-    if (f.id === "dir") return `sortedKeys(${localsExpr()})`;
+    // (at a module's top level, with a lazy namespace's names not loaded yet, Sage mode's session's: R.dirModule)
+    if (f.id === "dir") return scope.kind === "module" ? "R.dirModule($g)" : `sortedKeys(${localsExpr()})`;
     if (n < 1 || n > 3) return null;
     const args = e.args.map((a) => this.ex(a));
     const callerLocals = n === 1 && scope.kind !== "module" ? localsExpr() : "null";
@@ -964,7 +970,7 @@ export class Emitter {
       case "While":
         return this.loop(st.orelse, () => {
           this.w(`while (${this.bool(st.test)}) {`);
-          this.w(`  ${INTR_CHECK}`);
+          this.w(`${PAD}${INTR_CHECK}`);
           this.block(st.body);
           this.w("}");
         });
@@ -1151,7 +1157,7 @@ export class Emitter {
 
   // Splice compiled lines of a nested function into the current buffer.
   splice(lines: Line[]) {
-    const pad = "  ".repeat(this.indent);
+    const pad = PAD.repeat(this.indent);
     for (const l of lines) this.fn.buf.push({ text: pad + l.text, py: l.py });
   }
 
@@ -1287,7 +1293,7 @@ export class Emitter {
       if (ok !== null) this.w(`${ok} = false;`);
       this.w("try {");
       this.block(st.body);
-      if (ok !== null) this.w(`  ${ok} = true;`);
+      if (ok !== null) this.w(`${PAD}${ok} = true;`);
       this.fn.assigned = new Set(before);
       const e = this.temp();
       this.w(`} catch (${e}_) {`);
@@ -1404,6 +1410,8 @@ export class Emitter {
       "const $G = R.realGlobals($g);",
       "const $GL = R.globalLoads($G);",
       "const $B = R.builtinsOf($G);",
+      // (one function, so each global name's miss is a short call: the pre-compiled library's size)
+      "const $N = (k) => R.builtinName($B, k, $G);",
       ...this.hoisted,
     ];
     if (this.fn.temps.length) head.push(`let ${this.fn.temps.join(", ")};`);

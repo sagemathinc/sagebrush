@@ -20,7 +20,6 @@
    "interrupt",
    "modsym",
    "mp",
-   "mpoly",
    "nd",
    "poly",
    "raster",
@@ -99,6 +98,12 @@
    "item": "fn dense_axpy_avx2",
    "hash": "9bd049ea46105e1f52d61639a1999441b753031269a3e42ee611903003b7b20c",
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-arith (deps: bigint, interrupt, par) does not depend on sagebrush-ledger directly, and no crate re-exports a ledger type (par only uses them privately), so it cannot name those types, and it reinterprets an i64 slice as u64 / calls an AVX2-compiled copy of a safe kernel, on its own numeric slices. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+  },
+  {
+   "file": "engine/classgroup/tests/siqs_peak.rs",
+   "item": "impl GlobalAlloc for Count",
+   "hash": "d2f7e04caad69fb7f4a950d1f4b4e1463311df2a97ed1575d90f3829abfdb34b",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator (the quadratic sieve's peak against its bound); it writes only its own LIVE and PEAK counters, counting a reallocation at old + new while it runs."
   },
   {
    "file": "engine/flint/src/lib.rs",
@@ -295,8 +300,14 @@
   {
    "file": "engine/ledger/src/audit.rs",
    "item": "impl < A : GlobalAlloc > GlobalAlloc for Audit < A >",
-   "hash": "e65b9feb984eb46cc55251cfc7225b20ae220d3951afcaf2bf4e8986a60bdb59",
+   "hash": "3623b74e6c7c74cefe0a01151be0388884e82a8315d204f9de39afeacd78911a",
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. The audit allocator (feature ledger-audit, tests/CI only) forwards to the inner allocator; it reads the thread's CHAIN and COVER cells and the O/RES mirror atomics and writes only its own counters. It constructs, moves or mutates no ledger object; it is not generic over any ledger type."
+  },
+  {
+   "file": "engine/ledger/tests/alloc_moving.rs",
+   "item": "impl GlobalAlloc for Moving",
+   "hash": "a19703cfb1dcb31344e5388402365066fdab5d9b5ba8d7d3428929679170cfa2",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue under the audit allocator (feature ledger-audit): a System-backed allocator whose realloc always moves (allocate, copy the smaller size, free) or, once when asked, fails with null keeping the old block; it touches no ledger object."
   },
   {
    "file": "engine/modsym/src/linalg.rs",
@@ -398,37 +409,43 @@
    "file": "engine/mpoly/examples/kern.rs",
    "item": "fn run_i64",
    "hash": "a709747922f8cc686d9803422a2980f418e8394016883713ca0cc0e9fa53b800",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-mpoly (deps: bigint, arith, poly, interrupt, par) does not depend on sagebrush-ledger directly, and no crate re-exports a ledger type (par only uses them privately), so it cannot name those types, and its unchecked indexing is into numeric accumulator slices. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Re-audited for sagebrush-mpoly's direct sagebrush-ledger dependency (lib.rs reserve_dense: a safe call of sagebrush_ledger::reserve whose Reservation the gcd and factorization entry points hold by value): this item names no ledger type; its arguments are concrete numeric slices and integers, and its unchecked indexing is into numeric accumulator slices."
   },
   {
    "file": "engine/mpoly/examples/kern.rs",
    "item": "fn run_i128",
    "hash": "7d1e14ea6a9933d8116eecfc344f8a6d36cfa9423100a40a84f6e843783056fc",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-mpoly (deps: bigint, arith, poly, interrupt, par) does not depend on sagebrush-ledger directly, and no crate re-exports a ledger type (par only uses them privately), so it cannot name those types, and its unchecked indexing is into numeric accumulator slices. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Re-audited for sagebrush-mpoly's direct sagebrush-ledger dependency (lib.rs reserve_dense: a safe call of sagebrush_ledger::reserve whose Reservation the gcd and factorization entry points hold by value): this item names no ledger type; its arguments are concrete numeric slices and integers, and its unchecked indexing is into numeric accumulator slices."
   },
   {
    "file": "engine/mpoly/examples/kern.rs",
    "item": "fn run_split",
    "hash": "877e029447fff72b714c6693937981ebbd63650aaad986ef40aa57d39f96978c",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-mpoly (deps: bigint, arith, poly, interrupt, par) does not depend on sagebrush-ledger directly, and no crate re-exports a ledger type (par only uses them privately), so it cannot name those types, and its unchecked indexing is into numeric accumulator slices. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Re-audited for sagebrush-mpoly's direct sagebrush-ledger dependency (lib.rs reserve_dense: a safe call of sagebrush_ledger::reserve whose Reservation the gcd and factorization entry points hold by value): this item names no ledger type; its arguments are concrete numeric slices and integers, and its unchecked indexing is into numeric accumulator slices."
   },
   {
    "file": "engine/mpoly/examples/kern.rs",
    "item": "fn run_f64",
    "hash": "ad4ec7d323a17310df7fc9cc970a85d27579f51bbafe93cb3edae12a0e7d290f",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-mpoly (deps: bigint, arith, poly, interrupt, par) does not depend on sagebrush-ledger directly, and no crate re-exports a ledger type (par only uses them privately), so it cannot name those types, and its unchecked indexing is into numeric accumulator slices. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Re-audited for sagebrush-mpoly's direct sagebrush-ledger dependency (lib.rs reserve_dense: a safe call of sagebrush_ledger::reserve whose Reservation the gcd and factorization entry points hold by value): this item names no ledger type; its arguments are concrete numeric slices and integers, and its unchecked indexing is into numeric accumulator slices."
   },
   {
    "file": "engine/mpoly/src/lib.rs",
    "item": "impl W3 > fn addmul",
    "hash": "ae8665ed4ed5275c90772013b452e43c423cee629dc4c12475274be606a399af",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-mpoly (deps: bigint, arith, poly, interrupt, par) does not depend on sagebrush-ledger directly, and no crate re-exports a ledger type (par only uses them privately), so it cannot name those types, and its unchecked indexing is into numeric accumulator slices. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Re-audited for sagebrush-mpoly's direct sagebrush-ledger dependency (lib.rs reserve_dense: a safe call of sagebrush_ledger::reserve whose Reservation the gcd and factorization entry points hold by value): this item names no ledger type; its arguments are concrete numeric slices and integers, and its unchecked indexing is into numeric accumulator slices."
   },
   {
    "file": "engine/mpoly/src/lib.rs",
    "item": "impl<'a, F : Fn ( u64) -> u64 + Sync> DenseJob<'a, F> > fn run_with",
    "hash": "a6f37fec84df5806997a27c6f49028b1e6f280ae964bd43ba6cd7fdc5aa6bf03",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-mpoly (deps: bigint, arith, poly, interrupt, par) does not depend on sagebrush-ledger directly, and no crate re-exports a ledger type (par only uses them privately), so it cannot name those types, and its unchecked indexing is into numeric accumulator slices. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Re-audited for sagebrush-mpoly's direct sagebrush-ledger dependency (lib.rs reserve_dense: a safe call of sagebrush_ledger::reserve whose Reservation the gcd and factorization entry points hold by value): this item names no ledger type; it is generic only over Accum (a crate-private trait implemented for i64, i128 and Acc) and a tail Fn(u64) -> u64 called outside the unchecked block, and its unchecked indexing is into numeric accumulator slices."
+  },
+  {
+   "file": "engine/mpoly/tests/frames_alloc.rs",
+   "item": "impl GlobalAlloc for Counting",
+   "hash": "9a7688ace56889a86bdf76de35c6ee8542de21b5d7f4b61b74acb189c4ef62cd",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator."
   },
   {
    "file": "engine/nd/src/micro.rs",
@@ -569,6 +586,78 @@
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-raster (deps: wasmheap, which has no workspace deps; its own wasm module) does not depend on sagebrush-ledger, so it cannot name those types, and it handles the module's own byte buffers (request bytes, REPLY, the bounded heap's pages, refusal statics). (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
   },
   {
+   "file": "engine/skltree/src/wasm.rs",
+   "item": "fn skt_dataset_new",
+   "hash": "003b44a9abc8e263e0817ac1b7e95d4bb23e5c2d47c813ea75bbaa8cecb4d195",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-skltree (deps: interrupt and wasmheap, neither of which depends on the ledger; its own wasm module) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernel's wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it reads and writes the kernel's own instance state (its dataset table, a buffer's address, a failure's detail, and the bounded heap's bound and refusal) through wasm::with or wasmheap. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+  },
+  {
+   "file": "engine/skltree/src/wasm.rs",
+   "item": "fn skt_dataset_x",
+   "hash": "b8a6c39c645ab3baff25cfb9362cfb6c578036cc43e06f27a039992655ed557d",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-skltree (deps: interrupt and wasmheap, neither of which depends on the ledger; its own wasm module) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernel's wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it reads and writes the kernel's own instance state (its dataset table, a buffer's address, a failure's detail, and the bounded heap's bound and refusal) through wasm::with or wasmheap. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+  },
+  {
+   "file": "engine/skltree/src/wasm.rs",
+   "item": "fn skt_dataset_y",
+   "hash": "07690165242788ebb8da62c672112115e51455862606b5907e5d8aea4de335f9",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-skltree (deps: interrupt and wasmheap, neither of which depends on the ledger; its own wasm module) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernel's wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it reads and writes the kernel's own instance state (its dataset table, a buffer's address, a failure's detail, and the bounded heap's bound and refusal) through wasm::with or wasmheap. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+  },
+  {
+   "file": "engine/skltree/src/wasm.rs",
+   "item": "fn skt_dataset_mask",
+   "hash": "068ffefb124c1b75175181df76879b1afd09eb6973e8d6175b70b4f19093598f",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-skltree (deps: interrupt and wasmheap, neither of which depends on the ledger; its own wasm module) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernel's wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it reads and writes the kernel's own instance state (its dataset table, a buffer's address, a failure's detail, and the bounded heap's bound and refusal) through wasm::with or wasmheap. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+  },
+  {
+   "file": "engine/skltree/src/wasm.rs",
+   "item": "fn skt_dataset_seal",
+   "hash": "4a082a09bfbf7cbf190c29679e0b7aaad9d62453d9acf91559ab3ed0a3b5cbbe",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-skltree (deps: interrupt and wasmheap, neither of which depends on the ledger; its own wasm module) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernel's wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it reads and writes the kernel's own instance state (its dataset table, a buffer's address, a failure's detail, and the bounded heap's bound and refusal) through wasm::with or wasmheap. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+  },
+  {
+   "file": "engine/skltree/src/wasm.rs",
+   "item": "fn skt_dataset_release",
+   "hash": "962778633a5ecbb41f12d68a4a1735d08791996c5d9589a53564ac28ee433173",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-skltree (deps: interrupt and wasmheap, neither of which depends on the ledger; its own wasm module) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernel's wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it reads and writes the kernel's own instance state (its dataset table, a buffer's address, a failure's detail, and the bounded heap's bound and refusal) through wasm::with or wasmheap. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+  },
+  {
+   "file": "engine/skltree/src/wasm.rs",
+   "item": "fn skt_detail_row",
+   "hash": "c1b10e78575edc19a42dd54baa64e45b5be489fbf7b23a0ccf774b8e8c68f61b",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-skltree (deps: interrupt and wasmheap, neither of which depends on the ledger; its own wasm module) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernel's wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it reads and writes the kernel's own instance state (its dataset table, a buffer's address, a failure's detail, and the bounded heap's bound and refusal) through wasm::with or wasmheap. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+  },
+  {
+   "file": "engine/skltree/src/wasm.rs",
+   "item": "fn skt_detail_col",
+   "hash": "b3eab4ebe7611a4168029f2c501e467ac630d89a4085cb5ae253b2c86c7358ba",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-skltree (deps: interrupt and wasmheap, neither of which depends on the ledger; its own wasm module) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernel's wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it reads and writes the kernel's own instance state (its dataset table, a buffer's address, a failure's detail, and the bounded heap's bound and refusal) through wasm::with or wasmheap. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+  },
+  {
+   "file": "engine/skltree/src/wasm.rs",
+   "item": "fn skt_live_bytes",
+   "hash": "91fb6cb0a150ae71de7fb5919f54487fa1f6e007ddbe4438840fc830ac791a6e",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-skltree (deps: interrupt and wasmheap, neither of which depends on the ledger; its own wasm module) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernel's wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it reads and writes the kernel's own instance state (its dataset table, a buffer's address, a failure's detail, and the bounded heap's bound and refusal) through wasm::with or wasmheap. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+  },
+  {
+   "file": "engine/skltree/src/wasm.rs",
+   "item": "fn skt_begin",
+   "hash": "dca79a9809ce589d3551e67e2dec14bba57d6a37f6acd3cd9aea848b61d2dace",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-skltree (deps: interrupt and wasmheap, neither of which depends on the ledger; its own wasm module) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernel's wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it reads and writes the kernel's own instance state (its dataset table, a buffer's address, a failure's detail, and the bounded heap's bound and refusal) through wasm::with or wasmheap. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+  },
+  {
+   "file": "engine/skltree/src/wasm.rs",
+   "item": "fn skt_last_refusal",
+   "hash": "68e75c2b6f72c4cf7931f5847026ccb7c25b9a2db3c341011475372cf012a10d",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. sagebrush-skltree (deps: interrupt and wasmheap, neither of which depends on the ledger; its own wasm module) does not depend on sagebrush-ledger, so it cannot name those types. This item is an export of the kernel's wasm ABI with no unsafe operation (the allow covers #[no_mangle] only); it reads and writes the kernel's own instance state (its dataset table, a buffer's address, a failure's detail, and the bounded heap's bound and refusal) through wasm::with or wasmheap. (Premises machine-checked by scripts/unsafe-inventory.mjs: premises.no_ledger_dep against the manifests, no ledger re-export anywhere, and the pinned proc-macro/build-script closure.)"
+  },
+  {
+   "file": "engine/sym/tests/trace_stop.rs",
+   "item": "impl GlobalAlloc for Count",
+   "hash": "adb893caebecae695aeb476fbac8212fcf270ff80c423bb0cde4e94462b4a27a",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator (integration retains nothing after a stopped trace); it writes only its own LIVE counter."
+  },
+  {
    "file": "engine/wasmheap/src/lib.rs",
    "item": "impl Allocator for Bounded",
    "hash": "81adb2602206cc52cb57eae198ae88c2efda32facdb383a114794dcb0d90e482",
@@ -705,6 +794,12 @@
    "item": "fn reserve",
    "hash": "1e3da7ad6d258661041922ccd7589ac24a2f66ac518783d7304c31926cc5de0f",
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: it calls the C-ABI exports with pointers to live test-owned bytes; any reservation goes through sb_reserve's safe ledger calls."
+  },
+  {
+   "file": "engine/web/tests/json_parse_alloc.rs",
+   "item": "impl GlobalAlloc for Counting",
+   "hash": "9a7688ace56889a86bdf76de35c6ee8542de21b5d7f4b61b74acb189c4ef62cd",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator."
   },
   {
    "file": "engine/web/tests/nmod_alloc.rs",
