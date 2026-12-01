@@ -12381,7 +12381,7 @@ def DihedralGroup(*args):
     if isinstance(n, bool) or not isinstance(n, int):
         raise _bad_types("DihedralGroup", (n,))
     if n < 3:
-        raise _arg_error("DihedralGroup", "Argument %d (%d) should be >= 3" % (which, n))
+        raise MagmaError("Argument %d (%d) should be >= 3" % (which, n), "'DihedralGroup'", True, _call_pos("DihedralGroup"))
     if n > _SYM_MAX:
         raise MagmaError("DihedralGroup(n) for n above %d is not supported yet" % _SYM_MAX, "'DihedralGroup'")
     return _MDihedralGroup(n)
