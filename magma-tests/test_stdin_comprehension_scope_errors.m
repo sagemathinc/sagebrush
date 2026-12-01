@@ -13,3 +13,14 @@ x := 3;
 [ w : w in [ w^2 : w in [1..3] ] ];
 { x : x in [1..x] };
 exists{ t : t in [1..t] | t gt 1 };
+// reads evaluated only when reached; a map rule's parameter, a nested comprehension's own variable, an undeclared name first, assigned, a colon in a string, a function's own comprehension
+x := 3; [ x : x in (true select [1] else [x]) ];
+x := 3; [ <x,y> : x in [0..x], y in [] ];
+Z := Integers(); [ x : x in [ 3 @ map< Z -> Z | x :-> x > ] ];
+x := 3; [ x : x in [unknown, x] ];
+x := 3; [ x : x in (assigned x select [1] else [2]) ];
+x := "a"; [ x : x in [x, ":"] ];
+[ <u,v> : u in [1], v in [u, ":"] ];
+function f() return [ x : x in [1..x] ]; end function; print assigned f;
+x := 3; [ x : x in [ j : j in [1..x] ] ];
+x := 3; [ x : x in [ x : x in [1..2] ] ];

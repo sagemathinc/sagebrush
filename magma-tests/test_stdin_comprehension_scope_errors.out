@@ -41,3 +41,28 @@ Runtime error: Variable 'x' has not been initialized
                         ^
 Runtime error: Variable 't' has not been initialized
 
+[ 1 ]
+[]
+[ 3 ]
+
+>> x := 3; [ x : x in [unknown, x] ];
+                       ^
+User error: Identifier 'unknown' has not been declared or assigned
+[ 2 ]
+
+>> x := "a"; [ x : x in [x, ":"] ];
+                         ^
+Runtime error: Variable 'x' has not been initialized
+
+
+>> [ <u,v> : u in [1], v in [u, ":"] ];
+                            ^
+Runtime error in [ ... ]: No valid universe containing all elements
+
+true
+
+>> x := 3; [ x : x in [ j : j in [1..x] ] ];
+                                     ^
+Runtime error: Variable 'x' has not been initialized
+
+[ 1, 2 ]

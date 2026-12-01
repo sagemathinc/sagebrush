@@ -689,6 +689,9 @@ class Parser {
   // - a nested rule's or function's own reads don't count in the
   //   enclosing order, but its snapshot of a name imports it ("s").
   private capturing = 0;
+  // comprehension sets being parsed: their reads are recorded (uses) outside functions too, so that a read of the
+  // clause's own loop variable is found by the bindings, as in functions (comprehension)
+  private compRead = 0;
   // the scope depth (capturing) of each quantifier with witnesses parsed so far: its code binds names with :=
   // (quantifier) in that scope, which a lambda would make its own (the "!" operand's lazy evaluation checks it)
   private witnessDepths: number[] = [];
@@ -736,7 +739,7 @@ class Parser {
     }
     value = this.resolveUses(value, u0, u1);
     this.assigned.length = a0;
-    if (!this.capturing) this.uses.length = 0;
+    if (!this.capturing && !this.compRead) this.uses.length = 0;
     return { value, free, toks };
   }
 
@@ -1355,7 +1358,7 @@ class Parser {
     lines[0] = `def ${name}(${sig.join(", ")}):`;
     lines = lines.map((l) => this.resolveUses(l, u0, u1));
     this.assigned.length = a0;
-    if (!this.capturing) this.uses.length = 0;
+    if (!this.capturing && !this.compRead) this.uses.length = 0;
     return lines;
   }
 
@@ -1365,7 +1368,7 @@ class Parser {
    * first read. */
   capture(n: string, u0: number, u1: number): string {
     const t = this.uses.slice(u0, u1).find((u) => u.name === n && !u.bound && u.tok)?.tok;
-    const read = this.capturing ? this.useVar(n, "s") : n;
+    const read = (this.capturing || this.compRead) ? this.useVar(n, "s") : n;
     return `${n}=_m._capture(lambda: ${read}, ${JSON.stringify(n)}${t ? `, (${t.line}, ${t.col})` : ", None"})`;
   }
 
@@ -1696,7 +1699,7 @@ class Parser {
     if (t.t === "id") {
       this.next();
       const n = pyName(t.v);
-      const r = this.capturing ? this.useVar(n, "r", t) : n;
+      const r = (this.capturing || this.compRead) ? this.useVar(n, "r", t) : n;
       // (a witness exists(t){ } may have unassigned: Magma's error, not its old value)
       return this.witnesses.has(t.v) ? `_m._wread(${r}, ${JSON.stringify(n)}, (${t.line}, ${t.col}), ${this.fns.length ? "True" : "False"})` : r;
     }
@@ -1767,7 +1770,7 @@ class Parser {
         // (all of a call's values first: its text as the call was emitted)
         body = this.resolveUses(this.all(body), b0, b1);
         const caps = free.map((n) => this.capture(n, b0, b1));
-        if (!this.capturing) this.uses.length = 0;
+        if (!this.capturing && !this.compRead) this.uses.length = 0;
         this.expect(">");
         const sig = [...p.py, ...(p.opts.length || caps.length ? ["*", ...p.opts, ...caps] : [])];
         return `(lambda ${sig.join(", ")}: ${body})`;
@@ -1919,7 +1922,7 @@ class Parser {
         // enclosing rule, the name read is that rule's own snapshot
         const snap = (n: string) => {
           const t = toks.get(n);
-          return `${n}=_m._snap(lambda: ${this.capturing ? this.useVar(n, "s") : n}, ${JSON.stringify(n)}, ${t ? `(${t.line}, ${t.col})` : "None"})`;
+          return `${n}=_m._snap(lambda: ${(this.capturing || this.compRead) ? this.useVar(n, "s") : n}, ${JSON.stringify(n)}, ${t ? `(${t.line}, ${t.col})` : "None"})`;
         };
         return `lambda ${[v, ...free.map(snap)].join(", ")}: ${body}`;
       };
@@ -1952,13 +1955,13 @@ class Parser {
     // assigned r`f: the record r is read before anything in the path (a
     // computed field r``e), in the order free names are taken (classify)
     const id = this.peek();
-    const baseUse = this.capturing && id.t === "id" && (this.at("`", 1) || this.at("[", 1)) ? this.useVar(pyName(id.v), "r", id) : null;
+    const baseUse = (this.capturing || this.compRead) && id.t === "id" && (this.at("`", 1) || this.at("[", 1)) ? this.useVar(pyName(id.v), "r", id) : null;
     const t = this.tryLhs();
     if (!t || t.kind === "gens") this.fail("expected a variable after 'assigned'");
-    if (t.kind === "name") return this.capturing ? this.useVar(t.py, "a", kw) : `_m._assigned_name(lambda: ${t.read})`;
+    if (t.kind === "name") return (this.capturing || this.compRead) ? this.useVar(t.py, "a", kw) : `_m._assigned_name(lambda: ${t.read})`;
     const path = t.path!;
     const last = path[path.length - 1];
-    const base = this.readPath(baseUse ?? (this.capturing ? this.useVar(t.py) : t.py), path.slice(0, -1));
+    const base = this.readPath(baseUse ?? ((this.capturing || this.compRead) ? this.useVar(t.py) : t.py), path.slice(0, -1));
     if (last.kind === "idx") {
       this.reject(kw, "Argument to 'assigned' should be identifier, record field, or attribute");
       return "None";
@@ -1983,40 +1986,58 @@ class Parser {
     const loops: ((cond: boolean) => string)[] = [];
     const bound: string[] = [];
     const sets: { vars: string[]; from: number; to: number }[] = [];
-    const clauses: { vars: string[]; set: string; t0: number; t1: number }[] = [];
+    const clauses: { vars: string[]; set: string; from: number; to: number }[] = [];
+    const r0 = this.uses.length;
     do {
       const vars = [pyName(this.ident())];
       while (this.eat(",")) vars.push(pyName(this.ident()));
       bound.push(...vars);
       this.expect("in");
       const from = this.uses.length;
-      const t0 = this.i;
-      const set = this.expr();
-      clauses.push({ vars, set, t0, t1: this.i });
+      let set: string;
+      this.compRead++;
+      try {
+        set = this.expr();
+      } finally {
+        this.compRead--;
+      }
+      clauses.push({ vars, set, from, to: this.uses.length });
       sets.push({ vars, from, to: this.uses.length });
     } while (this.eat(","));
-    // A set sees the variables of the clauses after it (its outer loops), not
-    // its own: reading its own is Magma's "Variable 'x' has not been
-    // initialized" at that read, said before anything is iterated (an empty
-    // outer loop too), the outermost such set's; a variable of a clause before
-    // it is the one outside, its read located for an undeclared one
-    // (Handbook H10E6, checked against Magma 2.18).  (A nested comprehension
-    // in the set may bind the name again: such a set is left as it is.)
-    let uninit: Tok | undefined;
-    const readsOf = (c: { t0: number; t1: number }) => {
-      const toks = this.toks.slice(c.t0, c.t1);
-      return toks.some((t) => t.v === ":") ? [] : toks.filter((t, j) => t.t === "id" && toks[j - 1]?.v !== "`" && toks[j + 1]?.v !== ":=");
-    };
-    for (const c of clauses) uninit = readsOf(c).find((t) => c.vars.includes(pyName(t.v))) ?? uninit;
-    const last = clauses[clauses.length - 1];
-    if (uninit) last.set = `_m._uninitialized(${JSON.stringify(uninit.v)}, (${uninit.line}, ${uninit.col}))`;
-    else {
-      // (the outermost set is evaluated outside the comprehension: its read of
-      // an undeclared name is said there, not at the name's first use)
-      const before = new Set(clauses.slice(0, -1).flatMap((d) => d.vars));
-      const at = new Map<string, Tok>();
-      for (const t of readsOf(last)) if (before.has(pyName(t.v)) && !at.has(pyName(t.v))) at.set(pyName(t.v), t);
-      if (at.size) last.set = `_m._reads_at(lambda: ${last.set}, {${[...at].map(([n, t]) => `${JSON.stringify(n)}: (${t.line}, ${t.col})`).join(", ")}})`;
+    // A set sees the variables of the clauses after it (its outer loops),
+    // not its own: a read of its own, where nothing in the set binds it
+    // again (a nested comprehension, a map rule, a function), is Magma's
+    // "Variable 'x' has not been initialized" there, when it is evaluated,
+    // and `assigned x` false; a variable of a clause before it is the one
+    // outside, the outermost set's undeclared read said at that read
+    // (Handbook H10E6, checked against Magma 2.18 and 2.29).
+    sets.forEach((st, k) => this.bindUses(st.from, st.to, sets.slice(k + 1).flatMap((t) => t.vars)));
+    clauses.forEach((c, k) => {
+      const own = new Set(c.vars);
+      const before = new Set(clauses.slice(0, k).flatMap((d) => d.vars));
+      for (let j = c.from; j < c.to; j++) {
+        const u = this.uses[j];
+        if (u.done || u.bound) continue;
+        const at = u.tok ? `(${u.tok.line}, ${u.tok.col})` : "None";
+        if (own.has(u.name)) {
+          u.res = u.kind === "a" ? "False" : `_m._uninitialized(${JSON.stringify(magmaName(u.name))}, ${at})`;
+        } else if (!this.capturing && k === clauses.length - 1 && before.has(u.name) && u.kind === "r") {
+          u.res = `_m._read_at(lambda: ${u.name}, ${at})`;
+        } else continue;
+        u.bound = u.done = true;
+      }
+    });
+    if (!this.capturing && !this.compRead) {
+      // (outside functions the reads recorded in the sets are plain names,
+      // or the above; resolved here, as a function resolves its own)
+      for (let j = r0; j < this.uses.length; j++) {
+        const u = this.uses[j];
+        if (u.done) continue;
+        u.done = true;
+        u.res = u.kind === "a" ? `_m._assigned_name(lambda: ${u.name})` : u.name;
+      }
+      for (const c of clauses) c.set = this.resolveUses(c.set, r0, this.uses.length);
+      this.uses.length = r0;
     }
     for (const { vars, set } of clauses) {
       // x, y in S: each over S (evaluated once), x the outer loop, as
@@ -2035,7 +2056,6 @@ class Parser {
     // loops), not its own or those before it
     this.bindUses(h0, h1, bound);
     this.bindUses(c0, this.uses.length, bound);
-    sets.forEach((st, k) => this.bindUses(st.from, st.to, sets.slice(k + 1).flatMap((t) => t.vars)));
     this.expect(close);
     return { loops: loops.map((l) => l(cond !== null)).reverse().join(" "), cond };
   }
