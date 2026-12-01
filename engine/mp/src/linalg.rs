@@ -1,6 +1,7 @@
-//! mpmath's dense linear algebra on real matrices (matrices/linalg.py,
-//! mpmath 1.4.1, BSD-3-Clause, Copyright (c) 2005-2025 Fredrik Johansson and
-//! mpmath contributors), ported operation for operation: LU_decomp's pivoting
+//! mpmath's dense linear algebra on real matrices (approach after mpmath 1.4.1
+//! (BSD-3-Clause), libmp/libmpf.py and matrices/linalg.py, Copyright (c)
+//! 2005-2025 Fredrik Johansson and mpmath contributors; the comparison and
+//! mpf_sum follow libmpf.py), ported operation for operation: LU_decomp's pivoting
 //! (each row's scaled pivot, the tolerance from the 1-norm), L_solve, U_solve,
 //! and on them inverse, det and lu_solve, each a whole matrix operation in one
 //! call.  Each mpf operation is the one the reference's mpf type makes at the
