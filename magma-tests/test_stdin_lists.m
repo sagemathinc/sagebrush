@@ -1,0 +1,21 @@
+// Lists [* ... *]: literals, comprehensions, printing, #, indexing, assignment, Append, copies, membership
+L := [* 1, "a", [2,3] *];
+L;
+print #L, L[2], Type(L);
+L[1] := 5; L;
+Append(~L, 7/2); L;
+E := [* *]; E; print #E;
+print [* 1, [* 2 *] *];
+print [* x^2 : x in [1..4] | x ne 2 *];
+print [* [2], 1, 2 *];
+print [* 1, [2], 3, [4] *];
+print [* <1,2>, 3 *];
+print [* "ab", 1/2, true *];
+print [* 1, [* 2, [3] *] *];
+L := [* 1 *]; L[2] := 4; L;
+L[0] := 1;
+L[4] := 1;
+M := [* [1,2] *]; M[1][2] := 9; M;
+N := M; N[1] := 0; M; N;
+print 1 in [* 1, 2 *];
+print L[5];

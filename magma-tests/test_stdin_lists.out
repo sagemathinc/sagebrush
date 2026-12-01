@@ -1,0 +1,56 @@
+[* 1, a,
+    [ 2, 3 ]
+*]
+3 a List
+[* 5, a,
+    [ 2, 3 ]
+*]
+[* 5, a,
+    [ 2, 3 ],
+    7/2
+*]
+[* *]
+0
+[* 1, [* 2 *] *]
+[* 1, 9, 16 *]
+[*
+    [ 2 ],
+    1, 2
+*]
+[* 1,
+    [ 2 ],
+    3,
+    [ 4 ]
+*]
+[* <1, 2>, 3 *]
+[* ab, 1/2, true *]
+[* 1, [* 2,
+    [ 3 ]
+*] *]
+[* 1, 4 *]
+
+>> L[0] := 1;
+    ^
+Runtime error in :=: List index out of range
+
+>> L[4] := 1;
+    ^
+Runtime error in :=: List index out of range
+[*
+    [ 1, 9 ]
+*]
+[*
+    [ 1, 9 ]
+*]
+[* 0 *]
+
+>> print 1 in [* 1, 2 *];
+           ^
+Runtime error in 'in': Bad argument types
+Argument types given: RngIntElt, List
+
+
+>> print L[5];
+          ^
+Runtime error in '[]': Index 1 (5) should be in the range [1 .. 2]
+

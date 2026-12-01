@@ -63,7 +63,7 @@ const RESERVED_NAMES = new Set(("adj assert2 assert3 catch default exists forall
   "random read readi requirege requirerange restore save try vprintf vtime").split(" "));
 
 // longest first
-const OPS = [":->", "@@", "+:=", "-:=", "*:=", "/:=", "^:=", ":=", "::", "..", "->", "{@", "@}", "{*", "*}", "$$", "<", ">", "(", ")", "[", "]", "{", "}",
+const OPS = [":->", "@@", "+:=", "-:=", "*:=", "/:=", "^:=", ":=", "::", "..", "->", "{@", "@}", "{*", "*}", "[*", "*]", "$$", "<", ">", "(", ")", "[", "]", "{", "}",
   ",", ";", ":", "|", "#", "&", "~", "+", "-", "*", "/", "^", ".", "!", "`", "@", "=", "\\"];
 
 // A real literal's text as Python reads it: 1. as 1.0, 1.e5 as 1.0e5
@@ -77,7 +77,7 @@ const OPAS = ["+:=", "-:=", "*:=", "/:=", "^:=", ...[...OPA_KW].map((k) => k + "
 
 // After a literal zero denominator (Parser.zeroDenominator): the operators that start or bind an operand of their
 // own, which Magma doesn't take as continuing the expression, and the keywords it does (Magma 2.18-5, each checked)
-const ZERO_NOT_AFTER = new Set(["(", "[", "{", "{@", "{*", ".", "$", "$$", "#", "!", "@", "@@", "~", "&", "`", "\\", "::"]);
+const ZERO_NOT_AFTER = new Set(["(", "[", "{", "{@", "{*", "[*", ".", "$", "$$", "#", "!", "@", "@@", "~", "&", "`", "\\", "::"]);
 const ZERO_KW_AFTER = new Set(("eq ne lt le gt ge in notin subset notsubset cmpeq cmpne div mod and or xor join meet diff sdiff " +
   "then do to by select else where").split(" "));
 
@@ -443,8 +443,8 @@ class Parser {
     if (T[from].t === "kw" && ["print", "printf", "vprint", "return", "assert", "error", "delete", "require"].includes(T[from].v)) return false;
     let depth = 0;
     for (let q = from; q < k; q++) {
-      if ("([{<".includes(T[q].v) || T[q].v === "{@" || T[q].v === "{*") depth++;
-      else if (")]}>".includes(T[q].v) || T[q].v === "@}" || T[q].v === "*}") depth--;
+      if ("([{<".includes(T[q].v) || T[q].v === "{@" || T[q].v === "{*" || T[q].v === "[*") depth++;
+      else if (")]}>".includes(T[q].v) || T[q].v === "@}" || T[q].v === "*}" || T[q].v === "*]") depth--;
       else if (depth === 0 && (T[q].v === ":=" || T[q].v === ":")) return false;
     }
     return depth === 0;
@@ -1728,6 +1728,7 @@ class Parser {
     if (this.at("{")) return this.collection("{", "}", "_m._set");
     if (this.at("{@")) return this.collection("{@", "@}", "_m._iset");
     if (this.at("{*")) return this.collection("{*", "*}", "_m._mset");
+    if (this.at("[*")) return this.listLiteral();
     if (this.eat("<")) {
       const parts: string[] = [];
       if (!this.at(">")) {
@@ -2059,6 +2060,23 @@ class Parser {
     return kw === "exists"
       ? `((${found} is not None and (${assign}, True)[-1]) or (${unassign}, False)[-1])`
       : `((${found} is None and (${unassign}, True)[-1]) or (${assign}, False)[-1])`;
+  }
+
+  /** [* ... *]: a list, its elements or a comprehension [* e : x in S | cond *] (no universe and no range, as
+   * Magma's). */
+  listLiteral(): string {
+    this.expect("[*");
+    if (this.eat("*]")) return "_m._list([])";
+    const h0 = this.uses.length;
+    const first = this.expr();
+    if (this.eat(":")) {
+      const { loops, cond } = this.comprehension(h0, "*]", true);
+      return `_m._list(_m._collect((${first} ${loops}${cond ? ` if _m._bool(${cond})` : ""})))`;
+    }
+    const elems = [first];
+    while (this.eat(",")) elems.push(this.expr());
+    this.expect("*]");
+    return `_m._list([${elems.join(", ")}])`;
   }
 
   /** [ ... ], { ... }: elements, a range a..b [by c], or a comprehension. */
