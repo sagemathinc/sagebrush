@@ -1941,6 +1941,21 @@
   "owner": "sagebrush-matlab",
   "reason": "engine/nd oracle arithmetic: f64::max as the max function in norms and backward errors (tests); refuses nothing"
  },
+ "engine/nd/src/cond.rs :: rcond_of_the_largest_and_smallest_scalars :: for (v, want) in [(f64::MAX, 1.0), (-f64::MAX, 1.0), (f64::from_bits(1), 1.0)] { #0": {
+  "class": "none",
+  "owner": "engine/nd",
+  "reason": "refuses nothing: a unit test of rcond at the largest and smallest doubles; the census matches f64::MAX, the test's input, not a limit"
+ },
+ "engine/nd/src/cond.rs :: rcond_of_the_largest_and_smallest_scalars :: let l = [f64::MAX, 1.0, 0.0, f64::MAX]; #0": {
+  "class": "none",
+  "owner": "engine/nd",
+  "reason": "refuses nothing: a unit test of rcond at the largest and smallest doubles; the census matches f64::MAX, the test's input, not a limit"
+ },
+ "engine/nd/src/cond.rs :: rcond_of_the_largest_and_smallest_scalars :: let rc = trcon(&l, 2, 2, false, f64::MAX, &mut w); #0": {
+  "class": "none",
+  "owner": "engine/nd",
+  "reason": "refuses nothing: a unit test of rcond at the largest and smallest doubles; the census matches f64::MAX, the test's input, not a limit"
+ },
  "engine/nd/src/cond.rs :: the_diagonal_rcond_is_exact_at_the_ends_of_the_range :: assert_eq!(diagcon(&[-f64::MAX, 0.0, 0.0, t], 2, 2, f64::MAX), 0.0, \"(2^-2098: below the range)\"); #0": {
   "class": "none",
   "owner": "sagebrush-matlab",
@@ -2090,6 +2105,16 @@
   "class": "none",
   "owner": "sagebrush-matlab",
   "reason": "engine/nd tests: edge values (f64::MAX, 2^-1074) of the diagonal rcond and the MATLAB-mode solve at the ends of the range; refuses no user work"
+ },
+ "engine/nd/src/solve.rs :: the_report_rcond_of_the_largest_double_is_1 :: assert_eq!(x, [1.0 / f64::MAX]); #0": {
+  "class": "none",
+  "owner": "engine/nd",
+  "reason": "refuses nothing: a unit test of rcond at the largest and smallest doubles; the census matches f64::MAX, the test's input, not a limit"
+ },
+ "engine/nd/src/solve.rs :: the_report_rcond_of_the_largest_double_is_1 :: let (x, rep, _) = run(Kernel::Scalar, &[f64::MAX], &[1.0], 1, 1); #0": {
+  "class": "none",
+  "owner": "engine/nd",
+  "reason": "refuses nothing: a unit test of rcond at the largest and smallest doubles; the census matches f64::MAX, the test's input, not a limit"
  },
  "engine/nd/src/wasm.rs :: nd_gemm_part :: max_len: isize::MAX as u64, #0": {
   "class": "none",
@@ -6508,15 +6533,115 @@
   "explained": true,
   "owner": "Magma compatibility/runtime memory"
  },
+ "lib/_matlab.py ::  :: _UNMEASURED_MAX_BYTES = 1 << 31 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "arrays where the host's memory can't be measured (the browser today): at most 2 GiB estimated, the legacy full-array cap for doubles and half the wasm32 4 GiB; past it memory_guard (fixed), MATLAB:nomem; measured hosts use the Ledger"
+ },
+ "lib/_matlab.py :: _admit_bytes :: if need > _UNMEASURED_MAX_BYTES: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "arrays where the host's memory can't be measured (the browser today): at most 2 GiB estimated, the legacy full-array cap for doubles and half the wasm32 4 GiB; past it memory_guard (fixed), MATLAB:nomem; measured hosts use the Ledger"
+ },
+ "lib/_matlab.py :: _admit_bytes :: raise memory_guard(what, need, _UNMEASURED_MAX_BYTES, \"one array\", record=rec, fixed=True) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "arrays where the host's memory can't be measured (the browser today): at most 2 GiB estimated, the legacy full-array cap for doubles and half the wasm32 4 GiB; past it memory_guard (fixed), MATLAB:nomem; measured hosts use the Ledger"
+ },
+ "lib/_matlab.py :: _colon_plan :: raise _err(\"Maximum variable size allowed by the program is exceeded.\") #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: a colon range with an infinite end point, as MATLAB refuses it with this message; the census matches 'Maximum' in MATLAB's text"
+ },
+ "lib/_matlab.py :: _cum :: f = (lambda A, ax: np.fmax.accumulate(A, axis=ax)) if name == \"cummax\" else (lambda A, ax: np.fmin.accumulate(A, axis=ax)) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in the names cummax and cummin and in numpy's fmax; the line picks MATLAB's NaN-omitting accumulation for cummax and cummin, not a limit on a computation"
+ },
+ "lib/_matlab.py :: _cum :: if name in (\"cummax\", \"cummin\"): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in the names cummax and cummin and in numpy's fmax; the line picks MATLAB's NaN-omitting accumulation for cummax and cummin, not a limit on a computation"
+ },
+ "lib/_matlab.py :: _made._report :: \"MATLAB:array:SizeLimitExceeded\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: a memory-guard or allocation refusal (MemoryError) of an array of 5 GB or more is reported with MATLAB's array-size-preference identifier and message instead of nomem"
+ },
+ "lib/_matlab.py :: _made._report :: raise _err(\"Requested %s (%.1fGB) array exceeds maximum array size preference (5.0GB) and might cause MATLAB \" #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: a memory-guard or allocation refusal (MemoryError) of an array of 5 GB or more is reported with MATLAB's array-size-preference identifier and message instead of nomem"
+ },
+ "lib/_matlab.py :: _mfilename :: raise _err(\"Too many input arguments.\", \"MATLAB:maxrhs\") #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing by size: the census matches 'max' in MATLAB's identifier MATLAB:maxrhs, the error for more input arguments than mfilename takes"
+ },
  "lib/_matlab.py :: _oob :: return _err(\"Index exceeds the number of array elements. Index must not exceed %d.\" % n, \"MATLAB:badsubscript\") #0": {
   "class": "none",
   "owner": "matlab (@sagebrush-matlab)",
   "reason": "refuses nothing beyond MATLAB: the census matches 'exceeds' in MATLAB's own out-of-range index message; the line raises MATLAB's error (identifier MATLAB:badsubscript, as MATLAB Online printed it) for an index past the end, not a limit on a computation"
  },
+ "lib/_matlab.py :: _oob :: return _err(\"Index in position %d exceeds array bounds. Index must not exceed %d.\" % (pos + 1, n), \"MATLAB:badsubscript\") #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the census matches 'exceeds' in MATLAB's own out-of-range message for a subscript among several; the line raises MATLAB's error (MATLAB:badsubscript, observed R2026b) for a subscript past its dimension, not a limit"
+ },
+ "lib/_matlab.py :: _refuse_huge :: raise _err(\"Requested array exceeds the maximum possible variable size.\", \"MATLAB:pmaxsize\") #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the census matches 'exceeds' and 'maximum' in MATLAB's own message; the line raises MATLAB:pmaxsize, as MATLAB R2026b does, for an array of 2^48 bytes or more, before anything is allocated"
+ },
  "lib/_matlab.py :: brace :: raise _err(\"Index exceeds the number of array elements. Index must not exceed %d.\" % _numel(obj), \"MATLAB:badsubscript\") #0": {
   "class": "none",
   "owner": "matlab (@sagebrush-matlab)",
   "reason": "refuses nothing beyond MATLAB: the census matches 'exceeds' in MATLAB's own out-of-range index message; the line raises MATLAB's error (identifier MATLAB:badsubscript, as MATLAB Online printed it) for an index past the end, not a limit on a computation"
+ },
+ "lib/_matlab.py :: repmat_ :: raise _err(\"repmat: a result of %d elements (%d bytes) is not supported in Sagebrush: at most %d bytes.\" % (total, total * size, _REPMAT_BYTES_MAX), \"MATLAB:array:SizeLimitExceeded\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "followup": "FU-B16-4"
+   }
+  },
+  "owner": "matlab",
+  "reason": "repmat's fixed result caps (8 MiB numeric, 200,000 objects), refused with MATLAB's size-preference identifier until the memory guard admits repmat's result (FU-B16-4)"
+ },
+ "lib/_matlab.py :: repmat_ :: raise _err(\"repmat: a result of %d elements is not supported in Sagebrush: at most %d for a %s array.\" % (total, _REPMAT_OBJECT_MAX, class_(x)), \"MATLAB:array:SizeLimitExceeded\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "followup": "FU-B16-4"
+   }
+  },
+  "owner": "matlab",
+  "reason": "repmat's fixed result caps (8 MiB numeric, 200,000 objects), refused with MATLAB's size-preference identifier until the memory guard admits repmat's result (FU-B16-4)"
  },
  "lib/_matlab.py :: ws_call :: raise _err(\"Too many output arguments.\", \"MATLAB:TooManyOutputs\" if name == \"clearvars\" else \"MATLAB:maxlhs\") #0": {
   "class": "none",
@@ -6538,6 +6663,11 @@
   "owner": "MATLAB assert, Octave's form (@sagebrush-matlab)",
   "reason": "assert's mismatch report: Octave's 'Abs/Rel err ... exceeds tol' wording and an integer class's saturated difference (min/max to the class range); a comparison's message, not a cap; refuses nothing"
  },
+ "lib/_matlab_classdef.py :: index_scalar :: raise _err(\"Index exceeds the number of array elements. Index must not exceed 1.\", \"MATLAB:badsubscript\") #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing by size: MATLAB's error for an index past an object's one element (MATLAB:badsubscript); arrays of objects are the next stage"
+ },
  "lib/_matlab_cpow.py ::  :: _RESCUE_MAX = 100000 #0": {
   "class": "3",
   "owner": "MATLAB numeric",
@@ -6552,6 +6682,286 @@
   "class": "3",
   "owner": "MATLAB numeric",
   "row": "inv-22"
+ },
+ "lib/_matlab_data.py ::  :: maxk_ = _topk(\"maxk\") #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in the name maxk; the line names or documents maxk and mink, which take the k largest or smallest elements, not a limit on a computation"
+ },
+ "lib/_matlab_data.py :: _col_median :: hi = _m._take_along(S, np.maximum(n // 2, 0).reshape(1, -1), 0)[0] #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'maximum' in np.maximum, which keeps a sorted column's median or quantile index at least 0 or 1 (an empty column's); not a limit"
+ },
+ "lib/_matlab_data.py :: _col_median :: lo = _m._take_along(S, np.maximum((n - 1) // 2, 0).reshape(1, -1), 0)[0] #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'maximum' in np.maximum, which keeps a sorted column's median or quantile index at least 0 or 1 (an empty column's); not a limit"
+ },
+ "lib/_matlab_data.py :: _col_quantile :: lo = np.clip(np.floor(t).astype(np.int64), 1, np.maximum(n - 1, 1)) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'maximum' in np.maximum, which keeps a sorted column's median or quantile index at least 0 or 1 (an empty column's); not a limit"
+ },
+ "lib/_matlab_data.py :: _col_std :: v = ss / np.maximum(n - 1, 1).astype(ss.dtype) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: np.maximum(n - 1, 1) is the standard deviation's divisor, n - 1 and at least 1 (one value gives 0); not a limit"
+ },
+ "lib/_matlab_data.py :: _fill_vector :: def _fill_vector(x, miss, t, method, param, endv, maxgap): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in MATLAB's 'MaxGap', fillmissing's own argument that leaves wider gaps unfilled, as MATLAB's page describes; not a Sagebrush limit"
+ },
+ "lib/_matlab_data.py :: _fill_vector :: if maxgap is not None: #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in MATLAB's 'MaxGap', fillmissing's own argument that leaves wider gaps unfilled, as MATLAB's page describes; not a Sagebrush limit"
+ },
+ "lib/_matlab_data.py :: _fill_vector :: im, _ = _fill_vector(np.array(x.imag), miss, t, method, _part(param, 1), _part(endv, 1), maxgap) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxgap, MATLAB's 'MaxGap' argument passed on to each part of complex data; not a Sagebrush limit"
+ },
+ "lib/_matlab_data.py :: _fill_vector :: prev_k = np.maximum.accumulate(np.where(known, pos, -1)) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: np.maximum/np.minimum find the known value before or after each entry and keep its index in range; not a limit"
+ },
+ "lib/_matlab_data.py :: _fill_vector :: prev_k = np.maximum.accumulate(np.where(known, pos, -1)) #1": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: np.maximum/np.minimum find the known value before or after each entry and keep its index in range; not a limit"
+ },
+ "lib/_matlab_data.py :: _fill_vector :: prev_v = np.where(prev_k >= 0, x[np.maximum(prev_k, 0)], _math.nan) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: np.maximum/np.minimum find the known value before or after each entry and keep its index in range; not a limit"
+ },
+ "lib/_matlab_data.py :: _fill_vector :: re, _ = _fill_vector(np.array(x.real), miss, t, method, _part(param, 0), _part(endv, 0), maxgap) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxgap, MATLAB's 'MaxGap' argument passed on to each part of complex data; not a Sagebrush limit"
+ },
+ "lib/_matlab_data.py :: _fill_vector :: size = np.where(inner, t[np.minimum(next_k, n - 1)] - t[np.maximum(prev_k, 0)], 0.0) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: np.maximum/np.minimum find the known value before or after each entry and keep its index in range; not a limit"
+ },
+ "lib/_matlab_data.py :: _fill_vector :: want = want & (size <= maxgap) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in MATLAB's 'MaxGap', fillmissing's own argument that leaves wider gaps unfilled, as MATLAB's page describes; not a Sagebrush limit"
+ },
+ "lib/_matlab_data.py :: _fill_vector.nearest :: dp = np.where(prev_k >= 0, t - t[np.maximum(prev_k, 0)], _math.inf) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: np.maximum/np.minimum find the known value before or after each entry and keep its index in range; not a limit"
+ },
+ "lib/_matlab_data.py :: _fit_rows :: s = np.maximum(np.max(np.abs(x), axis=1, keepdims=True), 1.0) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' (dmax, np.maximum or np.max): smoothdata's local-fit window's half width, the farthest sample's distance, or its offsets' scale, not a limit on a computation"
+ },
+ "lib/_matlab_data.py :: _fit_windows :: dmax = np.maximum(i - lo, lo + m - 1 - i) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' (dmax, np.maximum or np.max): smoothdata's local-fit window's half width, the farthest sample's distance, or its offsets' scale, not a limit on a computation"
+ },
+ "lib/_matlab_data.py :: _fit_windows :: return lo, m, dmax #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' (dmax, np.maximum or np.max): smoothdata's local-fit window's half width, the farthest sample's distance, or its offsets' scale, not a limit on a computation"
+ },
+ "lib/_matlab_data.py :: _local_fit :: base = _tricube(x, dmax[b0:b1]) if tricube else np.ones(x.shape) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' (dmax, np.maximum or np.max): smoothdata's local-fit window's half width, the farthest sample's distance, or its offsets' scale, not a limit on a computation"
+ },
+ "lib/_matlab_data.py :: _local_fit :: lo, m, dmax = _fit_windows(n, kb, kf) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' (dmax, np.maximum or np.max): smoothdata's local-fit window's half width, the farthest sample's distance, or its offsets' scale, not a limit on a computation"
+ },
+ "lib/_matlab_data.py :: _local_fit :: w = _tricube(x, np.maximum(-keys, keys + m - 1)) if tricube else np.ones(x.shape) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' (dmax, np.maximum or np.max): smoothdata's local-fit window's half width, the farthest sample's distance, or its offsets' scale, not a limit on a computation"
+ },
+ "lib/_matlab_data.py :: _moving :: k = kb + kf + 1 - (np.minimum(i + kf, L - 1) - np.maximum(i - kb, 0) + 1) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in np.maximum; the line counts each window's positions outside the data, whose fill values a moving sum takes in at once, not a limit on a computation"
+ },
+ "lib/_matlab_data.py :: _moving :: res = np.minimum(res, v) if stat == \"min\" else np.maximum(res, v) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in np.maximum; the line takes a moving maximum's (or minimum's) fill value into each window's statistic, not a limit on a computation"
+ },
+ "lib/_matlab_data.py :: _topk.f :: \"\"\"[B, I] = maxk(A, k, dim, 'ComparisonMethod', c): the k largest (mink: smallest) elements along dim, in order, #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in the name maxk; the line names or documents maxk and mink, which take the k largest or smallest elements, not a limit on a computation"
+ },
+ "lib/_matlab_data.py :: _topk.f :: equal elements in their order in A; k past the dimension's length sorts it all (MATLAB's maxk page); by #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in the name maxk; the line names or documents maxk and mink, which take the k largest or smallest elements, not a limit on a computation"
+ },
+ "lib/_matlab_data.py :: _topk.f :: sargs = [float(axis + 1), _m.Char(\"descend\" if which == \"maxk\" else \"ascend\"), _m.Char(\"MissingPlacement\"), _m.Char(\"last\")] #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in the name maxk; the line names or documents maxk and mink, which take the k largest or smallest elements, not a limit on a computation"
+ },
+ "lib/_matlab_data.py :: _tricube :: \"\"\"(1 - |x/dmax|^3)^3 inside the half width dmax, 0 at and past it (1 where dmax is 0)\"\"\" #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' (dmax, np.maximum or np.max): smoothdata's local-fit window's half width, the farthest sample's distance, or its offsets' scale, not a limit on a computation"
+ },
+ "lib/_matlab_data.py :: _tricube :: d = np.asarray(dmax, dtype=np.float64) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' (dmax, np.maximum or np.max): smoothdata's local-fit window's half width, the farthest sample's distance, or its offsets' scale, not a limit on a computation"
+ },
+ "lib/_matlab_data.py :: _tricube :: def _tricube(x, dmax): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' (dmax, np.maximum or np.max): smoothdata's local-fit window's half width, the farthest sample's distance, or its offsets' scale, not a limit on a computation"
+ },
+ "lib/_matlab_data.py :: fillmissing_ :: and 'EndValues', 'MaxGap', 'SamplePoints' and 'MissingLocations': A's missing values (NaN in double and single #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in MATLAB's 'MaxGap', fillmissing's own argument that leaves wider gaps unfilled, as MATLAB's page describes; not a Sagebrush limit"
+ },
+ "lib/_matlab_data.py :: fillmissing_ :: elif key == \"maxgap\": #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in MATLAB's 'MaxGap', fillmissing's own argument that leaves wider gaps unfilled, as MATLAB's page describes; not a Sagebrush limit"
+ },
+ "lib/_matlab_data.py :: fillmissing_ :: endv, maxgap, sp, loc = \"extrap\", None, None, None #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in MATLAB's 'MaxGap', fillmissing's own argument that leaves wider gaps unfilled, as MATLAB's page describes; not a Sagebrush limit"
+ },
+ "lib/_matlab_data.py :: fillmissing_ :: if key not in (\"endvalues\", \"maxgap\", \"samplepoints\", \"missinglocations\") or not args: #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in MATLAB's 'MaxGap', fillmissing's own argument that leaves wider gaps unfilled, as MATLAB's page describes; not a Sagebrush limit"
+ },
+ "lib/_matlab_data.py :: fillmissing_ :: maxgap = _scalar(val) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in MATLAB's 'MaxGap', fillmissing's own argument that leaves wider gaps unfilled, as MATLAB's page describes; not a Sagebrush limit"
+ },
+ "lib/_matlab_data.py :: fillmissing_ :: out[:, c], tf[:, c] = _fill_vector(F[:, c], Fm[:, c], t, method, p, endv, maxgap) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in MATLAB's 'MaxGap', fillmissing's own argument that leaves wider gaps unfilled, as MATLAB's page describes; not a Sagebrush limit"
+ },
+ "lib/_matlab_data.py :: fillmissing_ :: raise _err(\"MaxGap must be a positive numeric scalar.\") #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in MATLAB's 'MaxGap', fillmissing's own argument that leaves wider gaps unfilled, as MATLAB's page describes; not a Sagebrush limit"
+ },
+ "lib/_matlab_data.py :: fillmissing_ :: raise _err(\"fillmissing: the name-value arguments are 'EndValues', 'MaxGap', 'SamplePoints' and 'MissingLocations'.\") #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in MATLAB's 'MaxGap', fillmissing's own argument that leaves wider gaps unfilled, as MATLAB's page describes; not a Sagebrush limit"
+ },
+ "lib/_matlab_data.py :: fillmissing_ :: wider than MaxGap left; TF marks the entries filled\"\"\" #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in MATLAB's 'MaxGap', fillmissing's own argument that leaves wider gaps unfilled, as MATLAB's page describes; not a Sagebrush limit"
+ },
+ "lib/_matlab_data.py :: rescale_ :: \"\"\"R = rescale(A, l, u, 'InputMin', m, 'InputMax', M): A's elements scaled linearly to [l, u] (0 and 1 by default) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in MATLAB's argument names ('InputMax', 'OutMinGreaterThanOutMax') and in rescale's description; the line names an argument, it is not a limit"
+ },
+ "lib/_matlab_data.py :: rescale_ :: \"MATLAB:rescale:OutMinGreaterThanOutMax\") #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in MATLAB's argument names ('InputMax', 'OutMinGreaterThanOutMax') and in rescale's description; the line names an argument, it is not a limit"
+ },
+ "lib/_matlab_data.py :: rescale_ :: Mx = _real_data(_md(opts[\"inputmax\"]), \"rescale\", \"in its bounds\") #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in MATLAB's argument names ('InputMax', 'OutMinGreaterThanOutMax') and in rescale's description; the line names an argument, it is not a limit"
+ },
+ "lib/_matlab_data.py :: rescale_ :: R = np.where(np.isnan(R), R, np.minimum(np.maximum(R, lo), hi)) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: rescale's results held to the interval [l, u], MATLAB's clipping of the data to [InputMin, InputMax]; not a limit"
+ },
+ "lib/_matlab_data.py :: rescale_ :: if \"inputmax\" in opts: #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in MATLAB's argument names ('InputMax', 'OutMinGreaterThanOutMax') and in rescale's description; the line names an argument, it is not a limit"
+ },
+ "lib/_matlab_data.py :: rescale_ :: if key not in (\"inputmin\", \"inputmax\") or not args: #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in MATLAB's argument names ('InputMax', 'OutMinGreaterThanOutMax') and in rescale's description; the line names an argument, it is not a limit"
+ },
+ "lib/_matlab_data.py :: rescale_ :: raise _err(\"rescale: the name-value arguments are 'InputMin' and 'InputMax'.\") #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in MATLAB's argument names ('InputMax', 'OutMinGreaterThanOutMax') and in rescale's description; the line names an argument, it is not a limit"
+ },
+ "lib/_matlab_data.py :: rescale_ :: sc = np.maximum(np.abs(m), np.abs(Mx)) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the extrema's largest magnitude, which scales a range that overflows; not a limit"
+ },
+ "lib/_matlab_data.py :: writematrix_ :: \"\"\"writematrix(A, filename, 'Delimiter', d, 'WriteMode', m, 'FileType', 'text'): a delimited text file (.txt, .dat #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'limit' in the option name Delimiter (and writematrix's other option names); the line reads writematrix's options, not a limit on a computation"
+ },
+ "lib/_matlab_data.py :: writematrix_ :: elif nm == \"filetype\" and _istext(val) and _text(val).lower() in (\"text\", \"delimitedtext\"): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'limit' in the option name Delimiter (and writematrix's other option names); the line reads writematrix's options, not a limit on a computation"
+ },
+ "lib/_matlab_data.py :: writematrix_ :: elif nm in (\"delimiter\", \"writemode\", \"filetype\"): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'limit' in the option name Delimiter (and writematrix's other option names); the line reads writematrix's options, not a limit on a computation"
+ },
+ "lib/_matlab_data.py :: writematrix_ :: if nm == \"delimiter\" and _istext(val) and _text(val).lower() in _DELIMS: #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'limit' in the option name Delimiter (and writematrix's other option names); the line reads writematrix's options, not a limit on a computation"
+ },
+ "lib/_matlab_extra.py :: _map_new :: raise _err(\"Specified KeyType is not valid.\", \"MATLAB:Containers:Map:UnsupportedKeyType\") #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the census matches a word of containers.Map's own error for an unsupported KeyType or ValueType (MATLAB:Containers:Map:Unsupported...); the line validates the option, it is not a limit on a computation"
+ },
+ "lib/_matlab_extra.py :: _map_new :: raise _err(\"Specified ValueType is not valid.\", \"MATLAB:Containers:Map:UnsupportedValueType\") #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the census matches a word of containers.Map's own error for an unsupported KeyType or ValueType (MATLAB:Containers:Map:Unsupported...); the line validates the option, it is not a limit on a computation"
+ },
+ "lib/_matlab_extra.py :: readmatrix_ :: \"\"\"readmatrix(filename, 'Delimiter', d, 'NumHeaderLines', n, 'OutputType', t): a delimited text file's numbers #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'limit' in the option name Delimiter (and readmatrix's documentation of it); the line reads readmatrix's options, not a limit on a computation"
+ },
+ "lib/_matlab_extra.py :: readmatrix_ :: as a matrix. The delimiter (comma, tab, semicolon, bar or spaces) and the header lines (leading lines that are #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'limit' in the option name Delimiter (and readmatrix's documentation of it); the line reads readmatrix's options, not a limit on a computation"
+ },
+ "lib/_matlab_extra.py :: readmatrix_ :: if nm == \"delimiter\": #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'limit' in the option name Delimiter (and readmatrix's documentation of it); the line reads readmatrix's options, not a limit on a computation"
+ },
+ "lib/_matlab_extra.py :: readmatrix_.split :: \"\"\"the line's fields: double-quoted fields may hold the delimiter (a doubled quote is a quote in one)\"\"\" #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'limit' in the word delimiter of readmatrix's field splitter's documentation; not a limit on a computation"
  },
  "lib/_matlab_files.py :: _left_out :: \"\"\"the folders genpath leaves out: private, resources, @class, +namespace and hidden ones\"\"\" #0": {
   "class": "none",
@@ -6764,6 +7174,491 @@
   "owner": "MATLAB JSON (@sagebrush-matlab)",
   "reason": "parser protection for untrusted JSON text, as lib/_matlab_mat.py's bounds: jsondecode refuses a text over 2^26 characters, or nested more than 512 deep, before it is parsed"
  },
+ "lib/_matlab_krylov.py ::  :: 1: \"the maximum number of iterations was reached\", #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in a solver's message, MATLAB's wording for why it stopped (its own maxit reached, or a scalar out of range), not a limit Sagebrush imposes"
+ },
+ "lib/_matlab_krylov.py ::  :: 4: \"a scalar quantity became too small or too large to continue computing\", #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in a solver's message, MATLAB's wording for why it stopped (its own maxit reached, or a scalar out of range), not a limit Sagebrush imposes"
+ },
+ "lib/_matlab_krylov.py ::  :: desired tolerance 1e-12 / because the maximum number of iterations was reached. / The iterate returned (number 0) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in a solver's message, MATLAB's wording for why it stopped (its own maxit reached, or a scalar out of range), not a limit Sagebrush imposes"
+ },
+ "lib/_matlab_krylov.py :: _Budget :: class _Budget: #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _History :: \"\"\"a residual history whose every entry is admitted (_Budget.take) before it is appended\"\"\" #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _History.__init__ :: def __init__(self, budget, first=()): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _History.__init__ :: self.budget = budget #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _History.append :: self.budget.take() #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _Op.prepare :: def prepare(self, budget, cplx): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _Op.prepare :: self.F = L.factor(v, \"The preconditioner's sparse LU\", ledger=budget) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _Op.retained :: in the same budget)\"\"\" #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _bicgstab :: def _bicgstab(op, b, tol, maxit, M, x0, budget): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _bicgstab :: for ii in range(1, maxit + 1): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: _bicgstab :: resvec = _History(budget, [normr]) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _gmres :: def _gmres(op, b, tol, restart, outer, M, x0, n, budget): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _gmres :: resvec = _History(budget, [normr]) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _gmres_inner :: \"\"\"(inner iterations per cycle, outer cycles) from gmres's restart and maxit, as its page gives them\"\"\" #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: _gmres_inner :: def _gmres_inner(n, restart, maxit): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: _gmres_inner :: return (min(n, 10) if maxit is None else min(maxit, n)), 1 #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: _gmres_inner :: return restart, (min(-(-n // restart), 10) if maxit is None else maxit) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: _gmres_work :: def _gmres_work(n, restart, maxit): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: _gmres_work :: inner, outer = _gmres_inner(n, restart, maxit) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: _its :: \"\"\"the iterations a short-recurrence solver may run: maxit, or the pages' default, min(n, 20)\"\"\" #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: _its :: def _its(n, maxit): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: _its :: return min(n, 20) if maxit is None else maxit #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: _lsqr :: def _lsqr(op, b, tol, maxit, M, x0, budget): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _lsqr :: for ii in range(1, maxit + 1): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: _lsqr :: resvec, lsvec = _History(budget, [beta]), _History(budget) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _minres :: Lanczos process restarts from the true residual, every step still counted against maxit, and from then on the #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: _minres :: def _minres(op, b, tol, maxit, M, x0, budget): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _minres :: if ii >= maxit: #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: _minres :: resvec = _History(budget, [normr]) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _minres :: while ii < maxit: #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: _nan_rhs :: (minres) or [0 0] (gmres). Otherwise pcg and minres flag 1 (maxit reached), x all NaN, iter maxit, resvec #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'maxit', MATLAB's iteration-limit argument, which sets the NaN-in-b answer's iteration count and history length as MATLAB's do; each history entry admitted by the solver's memory budget"
+ },
+ "lib/_matlab_krylov.py :: _nan_rhs :: at iteration 0, x0 returned, resvec [NaN], flag 2 preconditioned, else flag 1 at maxit 0 and 4 (a scalar #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'maxit', MATLAB's iteration-limit argument, which sets the NaN-in-b answer's iteration count and history length as MATLAB's do; each history entry admitted by the solver's memory budget"
+ },
+ "lib/_matlab_krylov.py :: _nan_rhs :: def _nan_rhs(fname, nargout, b, x0, tol, budget, maxit=0, inner=0, outer=0, capped=False, M=None, name=None): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _nan_rhs :: elif fname == \"bicgstab\" and maxit == 1: #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'maxit', MATLAB's iteration-limit argument, which sets the NaN-in-b answer's iteration count and history length as MATLAB's do; each history entry admitted by the solver's memory budget"
+ },
+ "lib/_matlab_krylov.py :: _nan_rhs :: elif maxit == 0 and fname != \"minres\" and not (pre and fname == \"gmres\"): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'maxit', MATLAB's iteration-limit argument, which sets the NaN-in-b answer's iteration count and history length as MATLAB's do; each history entry admitted by the solver's memory budget"
+ },
+ "lib/_matlab_krylov.py :: _nan_rhs :: flag 2); minres takes maxit 0 as 1. Preconditioned, from maxit 1 (minres from 0), pcg, minres, gmres and bicgstab #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'maxit', MATLAB's iteration-limit argument, which sets the NaN-in-b answer's iteration count and history length as MATLAB's do; each history entry admitted by the solver's memory budget"
+ },
+ "lib/_matlab_krylov.py :: _nan_rhs :: flag 4 (a scalar quantity NaN) at iteration 2, resvec 2 maxit + 1 entries, 3 NaNs then zeros, x all NaN; lsqr #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'maxit', MATLAB's iteration-limit argument, which sets the NaN-in-b answer's iteration count and history length as MATLAB's do; each history entry admitted by the solver's memory budget"
+ },
+ "lib/_matlab_krylov.py :: _nan_rhs :: flag, x, it, count = (2 if pre else 1 if maxit == 0 else 4), x0, 0, 1 #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'maxit', MATLAB's iteration-limit argument, which sets the NaN-in-b answer's iteration count and history length as MATLAB's do; each history entry admitted by the solver's memory budget"
+ },
+ "lib/_matlab_krylov.py :: _nan_rhs :: flag, x, it, count, nans = 4, xnan, 2, 2 * maxit + 1, 3 #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'maxit', MATLAB's iteration-limit argument, which sets the NaN-in-b answer's iteration count and history length as MATLAB's do; each history entry admitted by the solver's memory budget"
+ },
+ "lib/_matlab_krylov.py :: _nan_rhs :: m = max(maxit, 1) if fname == \"minres\" else maxit #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'maxit', MATLAB's iteration-limit argument, which sets the NaN-in-b answer's iteration count and history length as MATLAB's do; each history entry admitted by the solver's memory budget"
+ },
+ "lib/_matlab_krylov.py :: _nan_rhs :: maxit + 1 NaNs; gmres flag 1, x all NaN, iter [0 0], resvec inner*outer + 1 NaNs, its last 0 where maxit reached #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'maxit', MATLAB's iteration-limit argument, which sets the NaN-in-b answer's iteration count and history length as MATLAB's do; each history entry admitted by the solver's memory budget"
+ },
+ "lib/_matlab_krylov.py :: _nan_rhs :: maxit 0: pcg, bicgstab and gmres do nothing: flag 1, x0 returned, iter 0, resvec [NaN] (gmres preconditioned #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'maxit', MATLAB's iteration-limit argument, which sets the NaN-in-b answer's iteration count and history length as MATLAB's do; each history entry admitted by the solver's memory budget"
+ },
+ "lib/_matlab_krylov.py :: _nan_rhs :: quantity NaN) from maxit 1. name: gmres's name in its message (gmres(restart) when it #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'maxit', MATLAB's iteration-limit argument, which sets the NaN-in-b answer's iteration count and history length as MATLAB's do; each history entry admitted by the solver's memory budget"
+ },
+ "lib/_matlab_krylov.py :: _nan_rhs :: resvec = _History(budget) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _nan_rhs :: when it restarts, else once from maxit 2; bicgstab at maxit 1 flag 1 at iteration 1, resvec 3 NaNs, from maxit 2 #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'maxit', MATLAB's iteration-limit argument, which sets the NaN-in-b answer's iteration count and history length as MATLAB's do; each history entry admitted by the solver's memory budget"
+ },
+ "lib/_matlab_krylov.py :: _pcg :: def _pcg(op, b, tol, maxit, M, x0, budget): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _pcg :: for ii in range(1, maxit + 1): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: _pcg :: resvec = _History(budget, [normr]) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _setup :: \"\"\"the problem from a solver's arguments: (A, b, [restart,] tol, maxit, M1, M2, x0), as its page lists them; its #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: _setup :: budget = _Budget(\"%s of a system of %d unknowns\" % (fname, N)) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _setup :: budget.reserve(per * (N * count + extra) + C_HDR * (count + 2 * lists) + C_LIST * lists #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _setup :: budget.reserved = first #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _setup :: count, extra, history = vectors(max(m, n), r, maxit) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches max() choosing the problem's length for the memory charged, which is admitted by _m._admit_bytes, not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _setup :: histories)), admitted before any vector is made (_Budget)\"\"\" #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _setup :: maxit = None if _empty(maxit) else _scalar_arg(maxit, fname, \"maxit\", None, integer=True) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: _setup :: maxit = a.get(\"maxit\") #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: _setup :: names = [\"A\", \"b\"] + ([\"restart\"] if restart else []) + [\"tol\", \"maxit\", \"M1\", \"M2\", \"x0\"] #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: _setup :: o.prepare(budget, data_cplx) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _setup :: return op, bv, tol, maxit, r, _Precond(pre), x0v, m, n, cplx, budget #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _setup :: work, vectors(n, restart, maxit) -> (vectors of the problem's length, other elements, (history entries at most, #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: bicgstab_ :: \"\"\"[x, flag, relres, iter, resvec] = bicgstab(A, b, tol, maxit, M1, M2, x0): the biconjugate gradients #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: bicgstab_ :: maxit = min(n, 20) if maxit is None else maxit #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: bicgstab_ :: nan = _nan_rhs(\"bicgstab\", nargout, b, x0, tol, budget, maxit, M=M) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: bicgstab_ :: op, b, tol, maxit, _, M, x0, m, n, cplx, budget = _setup(\"bicgstab\", nargout, args, #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: bicgstab_ :: stabilized method, right preconditioned by M = M1*M2; tol 1e-6 and maxit min(size(A,1), 20) by default; iter #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: bicgstab_ :: x, flag, relres, it, resvec, stop = _bicgstab(op, b, tol, maxit, M, x0, budget) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: gmres_ :: \"\"\"[x, flag, relres, iter, resvec] = gmres(A, b, restart, tol, maxit, M1, M2, x0): the generalized minimum #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: gmres_ :: \"maximum number of outer iterations to %d.\" % (maxit, n), \"MATLAB:gmres:tooManyInnerItsMaxit\") #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: MATLAB's own warning (MATLAB:gmres:tooManyInnerItsMaxit), maxit capped at size(A,1) as MATLAB caps it, the census matching 'Maximum' in its text"
+ },
+ "lib/_matlab_krylov.py :: gmres_ :: M = M1*M2; tol 1e-6; maxit outer iterations, min(ceil(size(A,1)/restart), 10) by default, or min(size(A,1), 10) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: gmres_ :: _m.warning_(\"Maximum number of outer iterations is %d but should be bounded by size(A,1). Setting the \" #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: MATLAB's own warning (MATLAB:gmres:tooManyInnerItsMaxit), maxit capped at size(A,1) as MATLAB caps it, the census matching 'Maximum' in its text"
+ },
+ "lib/_matlab_krylov.py :: gmres_ :: capped=not restarts and maxit is not None and maxit >= n, M=M, name=name) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'maxit', MATLAB's iteration-limit argument, which sets the NaN-in-b answer's iteration count and history length as MATLAB's do; each history entry admitted by the solver's memory budget"
+ },
+ "lib/_matlab_krylov.py :: gmres_ :: if not restarts and maxit is not None and maxit > n: #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: MATLAB's own warning (MATLAB:gmres:tooManyInnerItsMaxit), maxit capped at size(A,1) as MATLAB caps it, the census matching 'Maximum' in its text"
+ },
+ "lib/_matlab_krylov.py :: gmres_ :: inner, outer = _gmres_inner(n, restart, maxit) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: gmres_ :: nan = _nan_rhs(\"gmres\", nargout, b, x0, tol, budget, maxit, inner=inner, outer=outer, #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'maxit', MATLAB's iteration-limit argument, which sets the NaN-in-b answer's iteration count and history length as MATLAB's do; each history entry admitted by the solver's memory budget"
+ },
+ "lib/_matlab_krylov.py :: gmres_ :: op, b, tol, maxit, restart, M, x0, m, n, cplx, budget = _setup(\"gmres\", nargout, args, _gmres_work, restart=True) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: gmres_ :: x, flag, relres, it, resvec, stop = _gmres(op, b, tol, max(inner, 1), outer if inner else 0, M, x0, n, budget) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: lsqr_ :: \"\"\"[x, flag, relres, iter, resvec, lsvec] = lsqr(A, b, tol, maxit, M1, M2, x0): least squares by LSQR for any #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: lsqr_ :: maxit = min(m, 20) if maxit is None else maxit #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: lsqr_ :: nan = _nan_rhs(\"lsqr\", nargout, b, x0, tol, budget, maxit, M=M) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: lsqr_ :: op, b, tol, maxit, _, M, x0, m, n, cplx, budget = _setup(\"lsqr\", nargout, args, #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: lsqr_ :: preconditioned by an n-by-n M = M1*M2; tol 1e-6 and maxit min(size(A,1), 20) by default (the page's); lsvec the #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: lsqr_ :: x, flag, relres, it, resvec, lsvec, stop = _lsqr(op, b, tol, maxit, M, x0, budget) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: minres_ :: \"\"\"[x, flag, relres, iter, resvec] = minres(A, b, tol, maxit, M1, M2, x0): the minimum residual method for a #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: minres_ :: maxit = min(n, 20) if maxit is None else maxit #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: minres_ :: nan = _nan_rhs(\"minres\", nargout, b, x0, tol, budget, maxit, M=M) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: minres_ :: op, b, tol, maxit, _, M, x0, m, n, cplx, budget = _setup(\"minres\", nargout, args, #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: minres_ :: tol 1e-6 and maxit min(size(A,1), 20) by default. The sixth output, resveccg, is not supported in Sagebrush\"\"\" #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: minres_ :: x, flag, relres, it, resvec, stop = _minres(op, b, tol, maxit, M, x0, budget) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: pcg_ :: \"\"\"[x, flag, relres, iter, resvec] = pcg(A, b, tol, maxit, M1, M2, x0): preconditioned conjugate gradients for a #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: pcg_ :: maxit = min(n, 20) if maxit is None else maxit #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: pcg_ :: nan = _nan_rhs(\"pcg\", nargout, b, x0, tol, budget, maxit, M=M) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: pcg_ :: op, b, tol, maxit, _, M, x0, m, n, cplx, budget = _setup(\"pcg\", nargout, args, #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: pcg_ :: preconditioner, matrices or handles returning M\\\\x; tol 1e-6 and maxit min(size(A,1), 20) by default\"\"\" #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: pcg_ :: x, flag, relres, it, resvec, stop = _pcg(op, b, tol, maxit, M, x0, budget) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
  "lib/_matlab_lu.py ::  :: - Work: matlab.lu_work (unlimited by default) is charged before each chunk #0": {
   "class": "none",
   "owner": "MATLAB sparse linear algebra"
@@ -6800,7 +7695,7 @@
   "class": "none",
   "owner": "MATLAB sparse linear algebra"
  },
- "lib/_matlab_lu.py :: solve :: \"\"\"S \\\\ Bm for a square sparse S, n > MAX_DENSE_SOLVE, by its band or its #0": {
+ "lib/_matlab_lu.py :: solve :: \"\"\"S \\\\ Bm for a square sparse S, n > MAX_DENSE_SOLVE, by substitution, its #0": {
   "class": "none",
   "owner": "MATLAB sparse linear algebra"
  },
@@ -6864,6 +7759,11 @@
   "owner": "file formats/runtime",
   "row": "inv-32"
  },
+ "lib/_matlab_numeric.py ::  :: _CAP_PLANES = {\"xmin\": (1, 0), \"xmax\": (1, 1), \"ymin\": (0, 0), \"ymax\": (0, 1), \"zmin\": (2, 0), \"zmax\": (2, 1)} #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in MATLAB's names of the volume's boundary planes ('xmax', 'ymax', 'zmax'), which isocaps takes as options; the line names or lists those planes, it is not a limit"
+ },
  "lib/_matlab_numeric.py ::  :: _CUBIC_SETUP_MAX = 1_000_000 #0": {
   "class": "3",
   "owner": "MATLAB interpolation",
@@ -6879,6 +7779,356 @@
   "owner": "MATLAB interpolation",
   "row": "inv-21"
  },
+ "lib/_matlab_numeric.py :: interp_method :: raise _err(\"%s: the '%s' method is not supported in Sagebrush.\" % (fname, method), \"Sagebrush:%s:unsupportedMethod\" % fname) #0": {
+  "class": "coverage",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "interp3 and slice refuse the interpolation methods Sagebrush doesn't implement (makima, and next and previous, which MATLAB's interp3 page doesn't list): an unsupported option, not a cap"
+ },
+ "lib/_matlab_numeric.py :: isocaps_mesh :: def isocaps_mesh(x, y, z, V, iso, below=False, planes=(\"xmin\", \"xmax\", \"ymin\", \"ymax\", \"zmin\", \"zmax\"), held=0): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in MATLAB's names of the volume's boundary planes ('xmax', 'ymax', 'zmax'), which isocaps takes as options; the line names or lists those planes, it is not a limit"
+ },
+ "lib/_matlab_ode_stiff.py ::  :: - ode15s is the variable-order (1 to MaxOrder, 5 by default) numerical differentiation formulas of section 2, kappa #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in the documentation of odeset's MaxOrder and MaxStep options; not a limit on a computation"
+ },
+ "lib/_matlab_ode_stiff.py :: _NDF :: \"\"\"ode15s's steps: the numerical differentiation formulas of orders 1 to maxorder in backward differences\"\"\" #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in the documentation of odeset's MaxOrder and MaxStep options; not a limit on a computation"
+ },
+ "lib/_matlab_ode_stiff.py :: _NDF.__init__ :: def __init__(self, fun, jac, M, wnorm, maxorder, bdf, n): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is odeset's own MaxOrder or MaxStep option (its documented default and range, set by the user), which bounds the formulas' order or the step as MATLAB's do; not a limit Sagebrush adds"
+ },
+ "lib/_matlab_ode_stiff.py :: _NDF.__init__ :: self.maxorder = maxorder #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is odeset's own MaxOrder or MaxStep option (its documented default and range, set by the user), which bounds the formulas' order or the step as MATLAB's do; not a limit Sagebrush adds"
+ },
+ "lib/_matlab_ode_stiff.py :: _NDF.start :: self.D = np.zeros((self.n, self.maxorder + 3)) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is odeset's own MaxOrder or MaxStep option (its documented default and range, set by the user), which bounds the formulas' order or the step as MATLAB's do; not a limit Sagebrush adds"
+ },
+ "lib/_matlab_ode_stiff.py :: _NDF.step :: _rescale(D, k, hmax / h) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is odeset's own MaxOrder or MaxStep option (its documented default and range, set by the user), which bounds the formulas' order or the step as MATLAB's do; not a limit Sagebrush adds"
+ },
+ "lib/_matlab_ode_stiff.py :: _NDF.step :: def step(self, tf, maxstep, direction): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is odeset's own MaxOrder or MaxStep option (its documented default and range, set by the user), which bounds the formulas' order or the step as MATLAB's do; not a limit Sagebrush adds"
+ },
+ "lib/_matlab_ode_stiff.py :: _NDF.step :: hmax = direction * maxstep #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is odeset's own MaxOrder or MaxStep option (its documented default and range, set by the user), which bounds the formulas' order or the step as MATLAB's do; not a limit Sagebrush adds"
+ },
+ "lib/_matlab_ode_stiff.py :: _NDF.step :: if abs(h) > maxstep: #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is odeset's own MaxOrder or MaxStep option (its documented default and range, set by the user), which bounds the formulas' order or the step as MATLAB's do; not a limit Sagebrush adds"
+ },
+ "lib/_matlab_ode_stiff.py :: _NDF.step :: if k < self.maxorder else _math.inf #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is odeset's own MaxOrder or MaxStep option (its documented default and range, set by the user), which bounds the formulas' order or the step as MATLAB's do; not a limit Sagebrush adds"
+ },
+ "lib/_matlab_ode_stiff.py :: _NDF.step :: self.h = h = hmax #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is odeset's own MaxOrder or MaxStep option (its documented default and range, set by the user), which bounds the formulas' order or the step as MATLAB's do; not a limit Sagebrush adds"
+ },
+ "lib/_matlab_ode_stiff.py :: _Rosenbrock.step :: def step(self, tf, maxstep, direction): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is odeset's own MaxOrder or MaxStep option (its documented default and range, set by the user), which bounds the formulas' order or the step as MATLAB's do; not a limit Sagebrush adds"
+ },
+ "lib/_matlab_ode_stiff.py :: _Rosenbrock.step :: self.h = direction * min(abs(h) * fac, maxstep) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is odeset's own MaxOrder or MaxStep option (its documented default and range, set by the user), which bounds the formulas' order or the step as MATLAB's do; not a limit Sagebrush adds"
+ },
+ "lib/_matlab_ode_stiff.py :: _solve :: h = min(maxstep, span, (rtol ** (1.0 / 3.0)) / rate if rate > 0 else span * 0.01) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the starting step is capped by MaxStep and the interval, as MATLAB's is; not a limit on a computation"
+ },
+ "lib/_matlab_ode_stiff.py :: _solve :: if not 1 <= maxorder <= 5: #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is odeset's own MaxOrder or MaxStep option (its documented default and range, set by the user), which bounds the formulas' order or the step as MATLAB's do; not a limit Sagebrush adds"
+ },
+ "lib/_matlab_ode_stiff.py :: _solve :: maxorder = int(_m._scalar(o(\"MaxOrder\"))) if o(\"MaxOrder\") is not None else 5 #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is odeset's own MaxOrder or MaxStep option (its documented default and range, set by the user), which bounds the formulas' order or the step as MATLAB's do; not a limit Sagebrush adds"
+ },
+ "lib/_matlab_ode_stiff.py :: _solve :: maxstep = float(_m._scalar(o(\"MaxStep\"))) if o(\"MaxStep\") is not None else 0.1 * span #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is odeset's own MaxOrder or MaxStep option (its documented default and range, set by the user), which bounds the formulas' order or the step as MATLAB's do; not a limit Sagebrush adds"
+ },
+ "lib/_matlab_ode_stiff.py :: _solve :: raise _err(\"%s: MaxOrder must be 1, 2, 3, 4 or 5.\" % solver) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is odeset's own MaxOrder or MaxStep option (its documented default and range, set by the user), which bounds the formulas' order or the step as MATLAB's do; not a limit Sagebrush adds"
+ },
+ "lib/_matlab_ode_stiff.py :: _solve :: res = stepper.step(tf, maxstep, direction) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is odeset's own MaxOrder or MaxStep option (its documented default and range, set by the user), which bounds the formulas' order or the step as MATLAB's do; not a limit Sagebrush adds"
+ },
+ "lib/_matlab_ode_stiff.py :: _solve :: stepper = _Rosenbrock(fun, jac, M, wnorm) if solver == \"ode23s\" else _NDF(fun, jac, M, wnorm, maxorder, bdf, n) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is odeset's own MaxOrder or MaxStep option (its documented default and range, set by the user), which bounds the formulas' order or the step as MATLAB's do; not a limit Sagebrush adds"
+ },
+ "lib/_matlab_ode_stiff.py :: _solve.wnorm :: return float(np.max(np.abs(e) / np.maximum(rtol * np.maximum(np.abs(ya), np.abs(yb)), atol))) if n else 0.0 #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches numpy's maximum in the error norm, each component against max(RelTol*|y|, AbsTol) as the odeset page documents; not a limit on a computation"
+ },
+ "lib/_matlab_ode_stiff.py :: ode15s_ :: (a constant matrix), MaxOrder and BDF.\"\"\" #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in the documentation of odeset's MaxOrder and MaxStep options; not a limit on a computation"
+ },
+ "lib/_matlab_ode_stiff.py :: ode15s_ :: InitialStep, MaxStep, Refine (1 by default), Stats, Events, Jacobian (a matrix or a function of t and y), Mass #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in the documentation of odeset's MaxOrder and MaxStep options; not a limit on a computation"
+ },
+ "lib/_matlab_ode_stiff.py :: ode15s_ :: Reichelt (BDF 'on' for the backward differentiation formulas, MaxOrder up to 5). Options: RelTol, AbsTol, #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in the documentation of odeset's MaxOrder and MaxStep options; not a limit on a computation"
+ },
+ "lib/_matlab_ode_stiff.py :: ode23s_ :: continuous extension). Options as ode15s's but MaxOrder and BDF.\"\"\" #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in the documentation of odeset's MaxOrder and MaxStep options; not a limit on a computation"
+ },
+ "lib/_matlab_optim.py ::  :: \"FunctionTolerance\": 1e-6, \"MaxFunctionEvaluations\": \"100*numberOfVariables\", \"MaxIterations\": 400.0, #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'limit' or 'max' in the documentation of MATLAB's MaxIterations, MaxFunctionEvaluations and older optimset option names; not a limit on a computation"
+ },
+ "lib/_matlab_optim.py ::  :: \"FunctionTolerance\": 1e-6, \"MaxFunctionEvaluations\": \"100*numberOfVariables\", \"MaxIterations\": 400.0, #1": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'limit' or 'max' in the documentation of MATLAB's MaxIterations, MaxFunctionEvaluations and older optimset option names; not a limit on a computation"
+ },
+ "lib/_matlab_optim.py ::  :: \"FunctionTolerance\": 1e-6, \"MaxFunctionEvaluations\": \"100*numberOfVariables\", #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'limit' or 'max' in the documentation of MATLAB's MaxIterations, MaxFunctionEvaluations and older optimset option names; not a limit on a computation"
+ },
+ "lib/_matlab_optim.py ::  :: \"MaxIterations\": \"10*(numberOfEqualities+numberOfInequalities+numberOfVariables)\", #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'limit' or 'max' in the documentation of MATLAB's MaxIterations, MaxFunctionEvaluations and older optimset option names; not a limit on a computation"
+ },
+ "lib/_matlab_optim.py ::  :: \"MaxIterations\": 400.0, \"OptimalityTolerance\": 1e-6, \"SpecifyObjectiveGradient\": False, #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'limit' or 'max' in the documentation of MATLAB's MaxIterations, MaxFunctionEvaluations and older optimset option names; not a limit on a computation"
+ },
+ "lib/_matlab_optim.py ::  :: \"evaluation limit.\\n\\n<stopping criteria details>\\n\") #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py ::  :: \"evaluation limit.\\n\\n<stopping criteria details>\\n\") #1": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py ::  :: \"evaluation limit.\\n\\n<stopping criteria details>\\n\") #2": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py ::  :: \"maxfunevals\": \"MaxFunctionEvaluations\", \"gradobj\": \"SpecifyObjectiveGradient\", #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'limit' or 'max' in the documentation of MATLAB's MaxIterations, MaxFunctionEvaluations and older optimset option names; not a limit on a computation"
+ },
+ "lib/_matlab_optim.py ::  :: _ALIASES = {\"tolfun\": \"FunctionTolerance\", \"tolx\": \"StepTolerance\", \"maxiter\": \"MaxIterations\", #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'limit' or 'max' in the documentation of MATLAB's MaxIterations, MaxFunctionEvaluations and older optimset option names; not a limit on a computation"
+ },
+ "lib/_matlab_optim.py ::  :: _FMINUNC_MAX = (\"\\nSolver stopped prematurely.\\n\\nfminunc stopped because it exceeded the iteration or function \" #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py ::  :: _FSOLVE_MAX = (\"\\nSolver stopped prematurely.\\n\\nfsolve stopped because it exceeded the iteration or function \" #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py ::  :: _LP_MAX = \"\\nSolver stopped prematurely.\\n\\nlinprog stopped because it exceeded the iteration limit.\\n\\n\" #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py ::  :: _LSQ_MAX = (\"\\nSolver stopped prematurely.\\n\\nlsqcurvefit stopped because it exceeded the iteration or function \" #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: _pivot_loop :: \"\"\"the simplex iterations on the tableau for the costs: 0 optimal, 2 unbounded, 3 at the MaxIterations option's #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'limit' or 'max' in the documentation of MATLAB's MaxIterations, MaxFunctionEvaluations and older optimset option names; not a limit on a computation"
+ },
+ "lib/_matlab_optim.py :: _pivot_loop :: def _pivot_loop(tab, basis, cost, ncols, it, maxit): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: _pivot_loop :: if it[0] >= maxit: #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: _simplex :: def _simplex(c, Ai, bi, Ae, be, lo, hi, maxit): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: _simplex :: status 0 optimal, 1 infeasible, 2 unbounded, 3 stopped at MaxIterations pivots. Each variable becomes nonnegative ones (x = lo + z, x = hi - z, or #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'limit' or 'max' in the documentation of MATLAB's MaxIterations, MaxFunctionEvaluations and older optimset option names; not a limit on a computation"
+ },
+ "lib/_matlab_optim.py :: _simplex :: status = _pivot_loop(tab, basis, cost1, N + m, it, maxit) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: _simplex :: status = _pivot_loop(tab2, basis2, cost2, N, it, maxit) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: fminunc_ :: OptimalityTolerance (relative to the first); 2: the step is below StepTolerance; 0: the limits.\"\"\" #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'limit' or 'max' in the documentation of MATLAB's MaxIterations, MaxFunctionEvaluations and older optimset option names; not a limit on a computation"
+ },
+ "lib/_matlab_optim.py :: fminunc_ :: if it >= maxit or count.n >= maxfev: #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: fminunc_ :: maxit, maxfev = _num(d, \"MaxIterations\"), _num(d, \"MaxFunctionEvaluations\", n) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: fminunc_ :: msg = _LOCAL_MIN if flag == 1 else (_FMINUNC_MAX if flag == 0 else _FMINUNC_POSSIBLE) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: fsolve_ :: if it >= maxit or count.n >= maxfev: #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: fsolve_ :: maxit, maxfev = _num(d, \"MaxIterations\"), _num(d, \"MaxFunctionEvaluations\", n) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: fsolve_ :: msg = {1: _FSOLVE_SOLVED, -2: _FSOLVE_NOT_SOLVED, 0: _FSOLVE_MAX}[flag] #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: fsolve_ :: stopped at a point that is not a root; 0: the iteration or evaluation limit. With Display 'final' (the #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: linprog_ :: maxit = _num(d, \"MaxIterations\", Ai.shape[0] + Ae.shape[0] + n) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: linprog_ :: msg, flag = _LP_MAX, 0.0 #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: linprog_ :: status, x, y_ineq, y_eq, red, it = _simplex(c, Ai, bi, Ae, be, lo, hi, maxit) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: lsqcurvefit_ :: flag = 2 if count.n < maxfev else 0 #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: lsqcurvefit_ :: if count.n >= maxfev: #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: lsqcurvefit_ :: if it >= maxit or count.n >= maxfev: #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: lsqcurvefit_ :: limits.\"\"\" #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'limit' or 'max' in the documentation of MATLAB's MaxIterations, MaxFunctionEvaluations and older optimset option names; not a limit on a computation"
+ },
+ "lib/_matlab_optim.py :: lsqcurvefit_ :: maxit, maxfev = _num(d, \"MaxIterations\"), _num(d, \"MaxFunctionEvaluations\", n) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: lsqcurvefit_ :: msg = {1: _LOCAL_MIN, 2: _LSQ_STEP, 3: _LSQ_POSSIBLE, 0: _LSQ_MAX}[flag] #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: lsqcurvefit_ :: p[free] = np.linalg.solve(A + mu * np.diag(np.maximum(np.diag(A), 1e-12)), -gf) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches numpy's maximum, a floor of 1e-12 on the Levenberg-Marquardt damping's diagonal scaling so that a zero column of the Jacobian is still damped; not a limit on a computation"
+ },
+ "lib/_matlab_optim.py :: lsqcurvefit_ :: x = np.minimum(np.maximum(x, lo), hi) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches numpy's minimum and maximum, which hold the iterate within the user's lb and ub, as lsqcurvefit's bounds require; not a limit on a computation"
+ },
+ "lib/_matlab_optim.py :: lsqcurvefit_ :: xn = np.minimum(np.maximum(x + p, lo), hi) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches numpy's minimum and maximum, which hold the iterate within the user's lb and ub, as lsqcurvefit's bounds require; not a limit on a computation"
+ },
+ "lib/_matlab_optim.py :: optimoptions_ :: MaxFunEvals, GradObj, Jacobian) are accepted for the current ones\"\"\" #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'limit' or 'max' in the documentation of MATLAB's MaxIterations, MaxFunctionEvaluations and older optimset option names; not a limit on a computation"
+ },
+ "lib/_matlab_optim.py :: optimoptions_ :: the solver's defaults with the options given set; the older optimset names (TolFun, TolX, MaxIter, #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'limit' or 'max' in the documentation of MATLAB's MaxIterations, MaxFunctionEvaluations and older optimset option names; not a limit on a computation"
+ },
  "lib/_matlab_plot.py ::  :: _SCENE_MAX_DRAWN = 1000000 #0": {
   "class": "1",
   "owner": "visualization/display",
@@ -6893,6 +8143,30 @@
   "class": "1",
   "owner": "visualization/display",
   "row": "inv-30"
+ },
+ "lib/_matlab_plot.py :: _scene_patch :: budget[0] -= 2 * corners #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "visualization/display",
+  "reason": "A patch's share of the 3-D viewer's vertex budget (_SCENE_MAX_VERTICES), as a surface's is: past it, the figure is shown as its SVG only."
+ },
+ "lib/_matlab_plot.py :: _scene_patch :: def _scene_patch(c, cmap, clim, objs, budget, lit): #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "visualization/display",
+  "reason": "A patch's share of the 3-D viewer's vertex budget (_SCENE_MAX_VERTICES), as a surface's is: past it, the figure is shown as its SVG only."
+ },
+ "lib/_matlab_plot.py :: _scene_patch :: u = c.used(budget[0] // 2) #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "visualization/display",
+  "reason": "A patch's share of the 3-D viewer's vertex budget (_SCENE_MAX_VERTICES), as a surface's is, checked from Faces' size before anything is copied: past it, the figure is shown as its SVG only."
  },
  "lib/_matlab_plot.py :: _scene_surface :: budget[0] -= 4 * m * n #0": {
   "class": "1",
@@ -6924,10 +8198,28 @@
   "owner": "visualization/display",
   "row": "inv-30"
  },
+ "lib/_matlab_plot.py :: figure_scene :: if not _scene_patch(c, cmap, clim, objs, budget, lit): #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "visualization/display",
+  "reason": "A patch's share of the 3-D viewer's vertex budget (_SCENE_MAX_VERTICES), as a surface's is: past it, the figure is shown as its SVG only."
+ },
  "lib/_matlab_plot.py :: figure_scene :: if not _scene_surface(c, cmap, clim, objs, budget): #0": {
   "class": "1",
   "owner": "visualization/display",
   "row": "inv-30"
+ },
+ "lib/_matlab_plot.py :: isocaps_ :: \"'ymax', 'zmin' and 'zmax'.\" % t) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in MATLAB's names of the volume's boundary planes ('xmax', 'ymax', 'zmax'), which isocaps takes as options; the line names or lists those planes, it is not a limit"
+ },
+ "lib/_matlab_plot.py :: isocaps_ :: raise _m._err(\"Invalid option '%s': isocaps' options are 'above', 'below', 'all', 'xmin', 'xmax', 'ymin', \" #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in MATLAB's names of the volume's boundary planes ('xmax', 'ymax', 'zmax'), which isocaps takes as options; the line names or lists those planes, it is not a limit"
  },
  "lib/_matlab_sparse.py ::  :: MAX_BAND_WORK = 1 << 29 #0": {
   "class": "2+3",
@@ -6949,6 +8241,11 @@
  "lib/_matlab_sparse.py ::  :: MAX_LU_WORK = 1 << 24 #0": {
   "class": "2+3",
   "owner": "D0 browser interim: master's sparse LU caps (until the browser's capacity covers js-heap and js-arraybuffer)"
+ },
+ "lib/_matlab_sparse.py :: _big_triangular :: \"\"\"the triangular route of mldivide above MAX_DENSE_SOLVE, offered by _matlab_lu.solve for every triangular A once #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'MAX' in MAX_DENSE_SOLVE, the existing switch between the dense and sparse routes this docstring names; the triangular route's need is admitted or refused by the ledger's guard"
  },
  "lib/_matlab_sparse.py :: _condest_b :: if type(A) is Sparse and n > MAX_DENSE_SOLVE: #0": {
   "class": "2+3",
@@ -7027,6 +8324,11 @@
   },
   "owner": "D0 browser interim (ruling d2): master's full and band caps and route (until every production browser's capacity covers js-heap and js-arraybuffer)"
  },
+ "lib/_matlab_sparse.py :: _small_triangular :: \"\"\"A \\\\ b for a triangular (or diagonal) sparse A of order at most MAX_DENSE_SOLVE, by substitution: O(nnz) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'MAX' in MAX_DENSE_SOLVE, the existing switch between the dense and sparse routes this docstring names; the triangular route admits its need by the ledger's guard"
+ },
  "lib/_matlab_sparse.py :: _sparse_lu :: before each step, Stop interrupts it, and the opt-in limit #0": {
   "class": "none",
   "owner": "MATLAB sparse linear algebra"
@@ -7034,6 +8336,11 @@
  "lib/_matlab_sparse.py :: _sparse_lu :: the largest candidate. No size or work cap: it reserves its memory #0": {
   "class": "none",
   "owner": "MATLAB sparse linear algebra"
+ },
+ "lib/_matlab_sparse.py :: big_triangular_need :: \"\"\"the bytes the triangular route above MAX_DENSE_SOLVE holds at once, from its choice (before any copy of b) to #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'MAX' in MAX_DENSE_SOLVE, the existing switch between the dense and sparse routes this docstring names; the triangular route's need is admitted or refused by the ledger's guard"
  },
  "lib/_matlab_sparse.py :: full_arr :: e.record, e.need_bytes, e.limit_bytes = g.record, g.need_bytes, g.limit_bytes #0": {
   "class": "none",
@@ -15313,7 +16620,7 @@
   "owner": "NumPy shim/runtime memory",
   "reason": "the FFT table cache's retention bound (and its test hook): evicts or skips caching a table, refuses nothing"
  },
- "src/runtime/numpy_linalg.ts ::  :: import { useNd, ndCholesky, ndLu, ndMemoryMax, ndPath, ndRequestWarm, ndScratch, ndWarmState } from \"./nd\"; #0": {
+ "src/runtime/numpy_linalg.ts ::  :: import { useNd, ndCholesky, ndLu, ndMatlabSolve, ndMemoryMax, ndPath, ndRequestWarm, ndScratch, ndWarmState } from \"./nd\"; #0": {
   "class": "none",
   "owner": "pyjs runtime",
   "reason": "engine/nd's shared memory's declared maximum (4 GiB, 1 GiB or 256 MiB, as much as can be reserved), recorded and reported in np.linalg._kernels(); no limit of ours"
