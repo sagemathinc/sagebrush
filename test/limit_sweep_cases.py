@@ -75,10 +75,12 @@ class Repo:
         self.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "M")
         self.M = self.git("rev-parse", "HEAD").strip()
         L.use_root(self.root)
+        # (M has the single-file registry, as the real manifest's revision does; the tree after it, the shards)
+        L.save(json.loads(self.read(L.LEGACY)))
+        os.remove(self.path(L.LEGACY))
         self.write("test/limit-sweep/rules.json", json.dumps(RULES, indent=1) + "\n")
         self.write("test/limit-sweep/routes.json", json.dumps({"v": 1, "routes": [{"id": "memguard", "kind": "memory", "where": "lib/_memguard.py::memory_guard"}]}) + "\n")
         self.write("test/limit-sweep/followups.json", json.dumps({"v": 1, "items": []}) + "\n")
-        self.write("test/limit-sweep/batches.json", json.dumps({"v": 1, "done": [], "active_baseline": None}) + "\n")
         self.write("test/limit-sweep/manifest.json", S.build_manifest(self.M, S.rules_bytes()))
         S.recount()
 
@@ -98,11 +100,21 @@ class Repo:
             return f.read()
 
     def reg(self, change=None):
-        r = json.loads(self.read("test/limit-sites.json"))
+        r = L.load()
         if change:
             change(r)
-            self.write("test/limit-sites.json", json.dumps(r, indent=1, sort_keys=True) + "\n")
+            L.save(r)
         return r
+
+    def shards(self):
+        """The registry's files and texts, as they are (the sweep's writes are compared by them)."""
+        out = {}
+        for n in L.shard_files():
+            out[n] = self.read(n)
+        return out
+
+    def done(self):
+        return sorted(S.done_batches(), key=lambda b: int(b[1:]))
 
     def sweep(self):
         return L.check()["problems"]["sweep"]
@@ -186,8 +198,8 @@ def membership_cases():
     try:
         r.reg(lambda g: g.pop(KK))
         errs = r.sweep()
-        ok(names(errs, KK, "isn't one of the manifest's") and any("active_baseline is 4, the tree's 5" in e for e in errs),
-           "an old registered baseline entry deleted: named, and the count differs: %s" % errs)
+        ok(names(errs, KK, "isn't one of the manifest's") and S.recount() == 5,
+           "an old registered baseline entry deleted: named, and the computed count is the tree's (5): %s" % errs)
     finally:
         r.close()
     # a seed-baseline line absent at M reappearing
@@ -203,8 +215,7 @@ def membership_cases():
     r = Repo()
     try:
         ok(S.apply(r.worksheet("B1", [reg_row(KA, "1", disposition={"1": "shared"}), reg_row(KB, "coverage")])) == [], "B1 applies")
-        st = json.loads(r.read("test/limit-sweep/batches.json"))
-        ok(st["done"] == ["B1"] and st["active_baseline"] == 2, "B1 is done, the count 2: %s" % st)
+        ok(r.done() == ["B1"] and S.recount() == 2, "B1 is done, the count 2: %s %s" % (r.done(), S.recount()))
         r.reg(lambda g: g.pop(KA))
         ok(S.apply(r.worksheet("B2", [reg_row(KC, "none")])) == [], "B2's c applies (the count goes down)")
         errs = r.sweep()
@@ -234,14 +245,13 @@ def membership_cases():
             subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "merge", "-q", "--no-commit", other], cwd=r.root, capture_output=True)
             errs = S.merge(other)
             c = L.check()
-            st = json.loads(r.read("test/limit-sweep/batches.json"))
-            ok(errs == [] and all(k in r.reg() for k in (KA, KB, KC, KD)) and c["active_baseline"] == 0 and c["problems"]["sweep"] == [] and st["done"] == ["B1", "B2"] and st["active_baseline"] == 0,
+            ok(errs == [] and all(k in r.reg() for k in (KA, KB, KC, KD)) and c["active_baseline"] == 0 and c["problems"]["sweep"] == [] and r.done() == ["B1", "B2"],
                "concurrent registrations merged into %s: all kept, both done, the count recounted (0): %s %s" % (into, errs, c["problems"]))
-            results.append((r.read("test/limit-sites.json"), r.read("test/limit-sweep/batches.json"), r.read("test/limit-sweep/followups.json")))
+            results.append((r.shards(), r.done(), r.read("test/limit-sweep/followups.json")))
             commit("merged")
-            before = (r.read("test/limit-sites.json"), r.read("test/limit-sweep/batches.json"))
-            ok(S.merge("HEAD") == [] and (r.read("test/limit-sites.json"), r.read("test/limit-sweep/batches.json")) == before and json.loads(before[1])["active_baseline"] == 0,
-               "a no-op merge (of HEAD itself) changes nothing and keeps a real count")
+            before = (r.shards(), r.done())
+            ok(S.merge("HEAD") == [] and (r.shards(), r.done()) == before and S.recount() == 0,
+               "a no-op merge (of HEAD itself) changes nothing, and the count is the tree's")
             if into == "b1":
                 # a conflict: the same key classified differently on two branches: refused, nothing written
                 r.git("checkout", "-q", "-b", "x1", "b2")
@@ -250,9 +260,9 @@ def membership_cases():
                 r.git("checkout", "-q", "-b", "x2", "b2")
                 r.reg(lambda g: g.__setitem__(KC, dict(g[KC], reason="two")))
                 commit("x2")
-                before = (r.read("test/limit-sites.json"), r.read("test/limit-sweep/batches.json"), r.read("test/limit-sweep/followups.json"))
+                before = (r.shards(), r.done(), r.read("test/limit-sweep/followups.json"))
                 errs = S.merge("x1")
-                ok(names(errs, KC, "changed differently") and (r.read("test/limit-sites.json"), r.read("test/limit-sweep/batches.json"), r.read("test/limit-sweep/followups.json")) == before,
+                ok(names(errs, KC, "changed differently") and (r.shards(), r.done(), r.read("test/limit-sweep/followups.json")) == before,
                    "a conflicting merge is refused, naming the key, with nothing written: %s" % errs)
         finally:
             r.close()
@@ -290,16 +300,16 @@ def write_cases():
         return err
 
     def state(r):
-        return r.read("test/limit-sites.json"), r.read("test/limit-sweep/batches.json")
+        return r.shards(), r.done()
 
-    # a failure at each staging step (the registry's new and old texts, then batches.json's): nothing replaced, nothing left
-    for k in (1, 2, 3, 4):
+    # a failure at each staging step (lib/one.py's shard's new and old texts, then done/B1.json's): nothing replaced, nothing left
+    for k in (1, 2, 3):
         r = Repo()
         try:
             before = state(r)
             os.remove(r.path("ws-B1.json")) if os.path.exists(r.path("ws-B1.json")) else None
             err = attempt(r, {"stage": {k}})
-            ok(err is not None and state(r) == before and stray(r) == [], "a failure at staging step %d of 4: the old state whole, no stray file (%s, %s)" % (k, err, stray(r)))
+            ok(err is not None and state(r) == before and stray(r) == [], "a failure at staging step %d of 3: the old state whole, no stray file (%s, %s)" % (k, err, stray(r)))
         finally:
             r.close()
     # ENOSPC at forward move k, the rollback working: the old state whole, no stray file
@@ -324,10 +334,11 @@ def write_cases():
                    "ENOSPC at move 1 and at any rollback: nothing was replaced, the old state whole (%s, %s)" % (err, stray(r)))
             else:
                 kept = getattr(err, "kept", [])
-                saved = r.path("test/limit-sites.json.sweep-old")
-                ok(isinstance(err, S.WriteIncomplete) and kept == [(L.REGISTRY, L.REGISTRY + ".sweep-old")] and os.path.exists(saved)
-                   and open(saved).read() == before[0] and r.read("test/limit-sweep/batches.json") == before[1] and stray(r) == ["limit-sites.json.sweep-old"],
-                   "ENOSPC at move 2 and at the rollback: WriteIncomplete, the registry's old text kept and named, batches.json unchanged (%s, %s)" % (err, stray(r)))
+                shard = r.path("test/limit-sites/lib/one.py.json")
+                saved = shard + ".sweep-old"
+                ok(isinstance(err, S.WriteIncomplete) and kept == [(shard, saved)] and os.path.exists(saved)
+                   and open(saved).read() == before[0]["test/limit-sites/lib/one.py.json"] and r.done() == before[1] and stray(r) == ["one.py.json.sweep-old"],
+                   "ENOSPC at move 2 and at the rollback: WriteIncomplete, the shard's old text kept and named, no batch marked done (%s, %s)" % (err, stray(r)))
         finally:
             r.close()
 
@@ -408,7 +419,7 @@ def followup_cases():
 def apply_cases():
     r = Repo()
     try:
-        before = r.read("test/limit-sites.json"), r.read("test/limit-sweep/batches.json")
+        before = r.shards(), r.done()
         cases = [
             ("a key not in the batch", "B1", [reg_row(KC, "none")], (KC, "isn't an item of B1")),
             ("a duplicated key", "B1", [reg_row(KA, "none"), reg_row(KA, "none")], (KA, "again")),
@@ -426,7 +437,7 @@ def apply_cases():
         for what, batch, rows, want in cases:
             errs = S.apply(r.worksheet(batch, rows))
             ok(names(errs, *want), "apply refuses %s, naming it: %s" % (what, errs))
-            ok((r.read("test/limit-sites.json"), r.read("test/limit-sweep/batches.json")) == before, "apply refusing %s writes nothing" % what)
+            ok((r.shards(), r.done()) == before, "apply refusing %s writes nothing" % what)
         # a wrong owner for the whole worksheet
         p = r.path("ws-owner.json")
         with open(p, "w") as f:
@@ -441,9 +452,9 @@ def apply_cases():
         g = r.reg()
         ok(g[KA] == {"class": "1+2", "owner": "python", "batch": "B1", "disposition": {"1": "shared", "2": {"route": "memguard"}}}
            and g[KB]["reason"] == "a message, not a cap", "apply writes class, owner, batch, disposition and reason: %s" % g.get(KA))
-        ok(json.loads(r.read("test/limit-sweep/batches.json")) == {"v": 1, "done": ["B1"], "active_baseline": 2}, "B1 done, the count 2")
+        ok(r.done() == ["B1"] and S.recount() == 2, "B1 done, the count 2")
         # a partial worksheet applies its rows and leaves the batch open
-        ok(S.apply(r.worksheet("B2", [reg_row(KC, "3", disposition={"3": {"limits": "ff.work"}}), reg_row(KD, "")])) == [] and json.loads(r.read("test/limit-sweep/batches.json"))["done"] == ["B1"]
+        ok(S.apply(r.worksheet("B2", [reg_row(KC, "3", disposition={"3": {"limits": "ff.work"}}), reg_row(KD, "")])) == [] and r.done() == ["B1"]
            and r.reg()[KC]["disposition"] == {"3": {"limits": "ff.work"}},
            "a partial worksheet: its rows applied (a _limits key read from lib/_limits.py's TABLE), the batch not done")
         # a disposition-only entry left without one in a done batch is named
@@ -517,7 +528,39 @@ def merge_cases():
         ok(len(c) == 1 and word in c[0] and (c[0].startswith("y:") or c[0].startswith("n:")), "merge: %s is a conflict naming the key: %s" % (what, c))
 
 
-for case in (manifest_cases, membership_cases, followup_cases, apply_cases, after_m_cases, route_cases, merge_cases, write_cases, partition_cases):
+def shard_cases():
+    """The registry's shards: one file per source file, a shard left empty removed, the union the same read from a
+    revision with shards and from one with the single file (M), an entry in the wrong shard refused, and the
+    single file, brought back, a census problem."""
+    r = Repo()
+    try:
+        ok(L.shard_files() == ["test/limit-sites/lib/one.py.json", "test/limit-sites/lib/two.py.json"], "a shard per source file: %s" % L.shard_files())
+        ok(L.load(r.M) == L.load(), "at M (the single file) and in the tree (the shards), the same registry")
+        r.git("add", "-A")
+        r.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "shards")
+        ok(L.load("HEAD") == L.load(), "at a revision with shards, the union of its shards")
+        r.reg(lambda g: g.pop(KE))
+        ok(not os.path.exists(r.path("test/limit-sites/lib/two.py.json")) and os.path.exists(r.path("test/limit-sites/lib/one.py.json")),
+           "a shard left empty is removed, the others kept")
+        text = r.read("test/limit-sites/lib/one.py.json")
+        L.save(L.load())
+        ok(r.read("test/limit-sites/lib/one.py.json") == text and not L.shard_writes(L.load()), "an unchanged registry writes nothing")
+        r.write("test/limit-sites/lib/two.py.json", json.dumps({KK: {"class": "none", "owner": "python"}}) + "\n")
+        try:
+            L.load()
+            ok(False, "an entry in another file's shard is refused")
+        except ValueError as e:
+            ok(KK in str(e) and "lib/one.py.json" in str(e), "an entry in another file's shard is refused, naming where it belongs: %s" % e)
+        os.remove(r.path("test/limit-sites/lib/two.py.json"))
+        r.write(L.LEGACY, "{}\n")
+        ok(L.check()["problems"]["legacy"] != [], "the single-file registry brought back (an old branch's merge) is a census problem")
+        os.remove(r.path(L.LEGACY))
+        ok(L.check()["problems"]["legacy"] == [], "and without it, none")
+    finally:
+        r.close()
+
+
+for case in (manifest_cases, membership_cases, followup_cases, apply_cases, after_m_cases, route_cases, merge_cases, write_cases, partition_cases, shard_cases):
     try:
         case()
     except Exception as exc:  # (a case that crashes is a failure, named)

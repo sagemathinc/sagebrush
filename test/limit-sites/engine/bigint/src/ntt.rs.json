@@ -1,0 +1,27 @@
+{
+ "engine/bigint/src/ntt.rs ::  :: const MAX_LOG: u32 = 50; #0": {
+  "class": "2",
+  "owner": "bigint",
+  "row": "inv-46"
+ },
+ "engine/bigint/src/ntt.rs :: mul_mod_matches_naive :: u64::MAX - 58, #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "NTT implementation metadata, internal invariants, routing thresholds, and test stress values; these sites refuse no user computation"
+ },
+ "engine/bigint/src/ntt.rs :: table_for :: let max_root_log = (p - 1).trailing_zeros(); #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "NTT implementation metadata, internal invariants, routing thresholds, and test stress values; these sites refuse no user computation"
+ },
+ "engine/bigint/src/ntt.rs :: table_for :: let table_log = log.max(8).min(max_root_log).max(log); #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "NTT implementation metadata, internal invariants, routing thresholds, and test stress values; these sites refuse no user computation"
+ },
+ "engine/bigint/src/ntt.rs :: table_for :: ntt_core::table_cached(&CACHE, p, g, max_root_log, table_log, 64) #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "NTT implementation metadata, internal invariants, routing thresholds, and test stress values; these sites refuse no user computation"
+ }
+}

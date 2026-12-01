@@ -1,0 +1,48 @@
+{
+ "engine/classgroup/src/api.rs :: a_refused_order_reduction_changes_no_result :: assert!(e.starts_with(\"LLL: resource limit exceeded\"), \"{e}\"); #0": {
+  "class": "none",
+  "owner": "class groups and matrix.LLL (engine/classgroup api)",
+  "reason": "test code: exercises the routes, refusals and admission; refuses nothing itself"
+ },
+ "engine/classgroup/src/api.rs :: bnf_certify :: pub fn bnf_certify(f: &[BigInt], norm_max: Option<u64>, index_max: Option<u64>) -> Result<BnfProofData, crate::nf::factor::FactorError> { #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the typed error the class group paths now carry (signatures, conversions, tests) and the sieve bound's terms: matched text that refuses nothing"
+ },
+ "engine/classgroup/src/api.rs :: lll :: let b = sagebrush_poly::Budget::default(); #0": {
+  "class": "none",
+  "owner": "class groups and matrix.LLL (engine/classgroup api)",
+  "reason": "a test-only switch (compiled in tests only) that refuses every LLL, for the optional order reduction's test"
+ },
+ "engine/classgroup/src/api.rs :: lll :: let b = sagebrush_poly::lll::reduce(&budget, b).map_err(|e| e.message(&sagebrush_poly::budget::LLL))?; #0": {
+  "class": "2+3",
+  "disposition": {
+   "2": {
+    "route": "engine-budget-memory"
+   },
+   "3": {
+    "host": "engine-budget-work"
+   }
+  },
+  "owner": "class groups and matrix.LLL (engine/classgroup api)",
+  "reason": "matrix.LLL()'s reduction within the default budget: memory (the host's share) and work (unlimited by default) through the engine Budget; a refusal is an error starting \"LLL:\""
+ },
+ "engine/classgroup/src/api.rs :: lll :: let budget = sagebrush_poly::Budget::default(); #0": {
+  "class": "2+3",
+  "disposition": {
+   "2": {
+    "route": "engine-budget-memory"
+   },
+   "3": {
+    "host": "engine-budget-work"
+   }
+  },
+  "owner": "class groups and matrix.LLL (engine/classgroup api)",
+  "reason": "matrix.LLL()'s reduction within the default budget: memory (the host's share) and work (unlimited by default) through the engine Budget; a refusal is an error starting \"LLL:\""
+ },
+ "engine/classgroup/src/api.rs :: lll :: return Err(b.refuse(\"memory\", 2, 1).message(&sagebrush_poly::budget::LLL)); #0": {
+  "class": "none",
+  "owner": "class groups and matrix.LLL (engine/classgroup api)",
+  "reason": "a test-only switch (compiled in tests only) that refuses every LLL, for the optional order reduction's test"
+ }
+}

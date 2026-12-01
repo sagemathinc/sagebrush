@@ -1,0 +1,7 @@
+{
+ "engine/sym/src/num.rs ::  :: pub const MAX_INT_BITS: u64 = 1 << 21; #0": {
+  "class": "2+3",
+  "owner": "symbolic engine",
+  "row": "inv-44"
+ }
+}

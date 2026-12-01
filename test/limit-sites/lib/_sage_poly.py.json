@@ -1,0 +1,30 @@
+{
+ "lib/_sage_poly.py ::  :: _MAX_DENSE_COEFFS = 1 << 20 #0": {
+  "class": "2",
+  "owner": "univariate polynomials/runtime memory",
+  "row": "inv-13"
+ },
+ "lib/_sage_poly.py ::  :: _QQ_ALGEBRAIC_MAX_DEGREE = 16 #0": {
+  "class": "3",
+  "owner": "polynomial coercion",
+  "row": "inv-14"
+ },
+ "lib/_sage_poly.py :: PolynomialRing_.__call__ :: (max(cs) + 1) * 8, _MAX_DENSE_COEFFS * 8, \"this conversion\", fixed=True) #0": {
+  "class": "2",
+  "explained": true,
+  "owner": "univariate polynomials/runtime memory",
+  "row": "inv-13"
+ },
+ "lib/_sage_poly.py :: PolynomialRing_.__call__ :: Converting this polynomial of degree 2000000 to a dense one needs about 17 MB, but Sagebrush has a fixed limit of about 8.3 MB for this conversion. #0": {
+  "class": "2",
+  "explained": true,
+  "owner": "univariate polynomials/runtime memory",
+  "row": "inv-13"
+ },
+ "lib/_sage_poly.py :: PolynomialRing_.__call__ :: if cs and max(cs) >= _MAX_DENSE_COEFFS: #0": {
+  "class": "2",
+  "explained": true,
+  "owner": "univariate polynomials/runtime memory",
+  "row": "inv-13"
+ }
+}

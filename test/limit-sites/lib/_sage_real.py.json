@@ -1,0 +1,42 @@
+{
+ "lib/_sage_real.py ::  :: _CPOW_SCALE_MAX = 512 #0": {
+  "class": "2+3",
+  "owner": "real/complex arithmetic",
+  "row": "inv-17"
+ },
+ "lib/_sage_real.py ::  :: _TRIG_MAX_MAG = 1 << 16 #0": {
+  "class": "2+3",
+  "owner": "real/complex arithmetic",
+  "row": "inv-17"
+ },
+ "lib/_sage_real.py :: RealField :: raise NotImplementedError(\"RealField(%d): a precision past the limit of %d bits is not available in sagebrush yet\" % (prec, _EXACT_BITS)) #0": {
+  "class": "2+3",
+  "owner": "real/complex arithmetic",
+  "row": "inv-17"
+ },
+ "lib/_sage_real.py :: RealNumberMP.__pow__ :: return _ziv_eval(R, fn, limit=4096, overflow=True, exact=exact) #0": {
+  "class": "2+3",
+  "owner": "real/complex arithmetic",
+  "row": "inv-17"
+ },
+ "lib/_sage_real.py :: RealNumberMP._trig_W :: if self._m and not self._special and self._mag() > _TRIG_MAX_MAG: #0": {
+  "class": "2+3",
+  "owner": "real/complex arithmetic",
+  "row": "inv-17"
+ },
+ "lib/_sage_real.py :: RealNumberMP.log :: return _ziv_eval(R, lambda F: F(self).log() / F(base).log(), limit=4096, exact=exact) #0": {
+  "class": "2+3",
+  "owner": "real/complex arithmetic",
+  "row": "inv-17"
+ },
+ "lib/_sage_real.py :: _real_complex_pow :: if _cpow_scale(a, b) >= _CPOW_SCALE_MAX: #0": {
+  "class": "2+3",
+  "owner": "real/complex arithmetic",
+  "row": "inv-17"
+ },
+ "lib/_sage_real.py :: _real_complex_pow :: raise NotImplementedError(\"a complex power of an infinite number is not available in sagebrush yet\") #0": {
+  "class": "2+3",
+  "owner": "real/complex arithmetic",
+  "row": "inv-17"
+ }
+}

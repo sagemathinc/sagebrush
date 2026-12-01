@@ -130,7 +130,7 @@ test("the browser init's text is counted in UTF-8 bytes, without a copy", () => 
 // The census of limit-like refusal sites (plan-c0 r2 section 4;
 // test/limit_sites.py): a lexical change detector, not a proof that every
 // hidden cap is caught.  A new or changed site matching the census
-// vocabulary needs a reviewed class and owner in test/limit-sites.json; the
+// vocabulary needs a reviewed class and owner in the registry, test/limit-sites/ (one shard per source file); the
 // baseline (the sites at the seed, unclassified, certifying nothing) is
 // pinned, so nothing joins it later.
 const LIMIT_SITES_BASELINE_SHA256 = "b0d463cb97ced28f8d3331c4a1dc3401cfd419d011ab37152227a11e498029e4";
@@ -140,16 +140,15 @@ test("every census-vocabulary refusal site is registered with a class and owner;
   assert.equal(got.baseline_sha256, LIMIT_SITES_BASELINE_SHA256, "test/limit-sites-baseline.txt changed: only a deliberate, reviewed --seed may change it");
   assert.deepEqual(
     got.problems,
-    { unregistered: [], stale: [], invalid: [], sweep: [] },
+    { unregistered: [], stale: [], invalid: [], sweep: [], legacy: [] },
     "register each new or changed site with its class (1, 2, 3, ..., coverage, none) and owner: python3 test/limit_sites.py --register CLASS OWNER [--key K ...]; drop stale entries: --prune; a baseline site the sweep's manifest doesn't excuse, or a sweep problem: test/limit_sweep.py",
   );
   assert.equal(r.status, 0, r.stderr);
   // (the class-2 sites whose guards say so in the memory guards' message,
   // item D: a count that only goes up, as doctest coverage's)
   assert.ok(got.explained >= 17, `${got.explained} explained memory-guard sites, fewer than D1's 17`);
-  // (the sweep's progress: the tree's count, which batches.json records and the sweep's check compares)
-  const state = JSON.parse(readFileSync(TEST + "limit-sweep/batches.json", "utf8"));
-  assert.equal(got.active_baseline, state.active_baseline, "the active-baseline count isn't batches.json's: python3 test/limit_sweep.py recount");
+  // (the sweep's progress: the tree's count, computed by the census each time, never stored)
+  assert.ok(Number.isInteger(got.active_baseline) && got.active_baseline >= 0, String(got.active_baseline));
 });
 
 // The baseline sweep (plan-limit-sites-sweep-r3): its manifest is the one

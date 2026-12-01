@@ -1,0 +1,32 @@
+{
+ "engine/bigint/src/ntt_core.rs :: new :: assert!(log <= max_root_log); #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "NTT implementation metadata, internal invariants, routing thresholds, and test stress values; these sites refuse no user computation"
+ },
+ "engine/bigint/src/ntt_core.rs :: new :: pub(crate) fn new(p: W, primitive_root: W, max_root_log: u32, log: u32) -> Table<W> { #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "NTT implementation metadata, internal invariants, routing thresholds, and test stress values; these sites refuse no user computation"
+ },
+ "engine/bigint/src/ntt_core.rs :: table_cached :: let t = Arc::new(Table::new(p, primitive_root, max_root_log, log)); #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "NTT implementation metadata, internal invariants, routing thresholds, and test stress values; these sites refuse no user computation"
+ },
+ "engine/bigint/src/ntt_core.rs :: table_cached :: max_root_log: u32, #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "NTT implementation metadata, internal invariants, routing thresholds, and test stress values; these sites refuse no user computation"
+ },
+ "engine/bigint/src/ntt_core.rs :: table_cached :: max_tables: usize, #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "NTT implementation metadata, internal invariants, routing thresholds, and test stress values; these sites refuse no user computation"
+ },
+ "engine/bigint/src/ntt_core.rs :: table_cached :: while !cache.is_empty() && (cache.len() >= max_tables || total > CACHE_BYTES) { #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "NTT implementation metadata, internal invariants, routing thresholds, and test stress values; these sites refuse no user computation"
+ }
+}

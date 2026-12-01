@@ -1,0 +1,7 @@
+{
+ "engine/py/src/lib.rs :: raster_render :: const RASTER_MAX_FILE_BYTES: usize = 256 << 20; #0": {
+  "class": "1+2",
+  "owner": "raster/image I/O",
+  "row": "inv-31"
+ }
+}
