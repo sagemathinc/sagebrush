@@ -99,10 +99,14 @@ def _shared(e):
 def _recycled_attrs(recycle1, n, x, y, rtype=None, call=None):
     """The result's attributes: after a one-element array's recycling, the names of the vector when it came first,
     and only when R reuses that vector for the result: a value computed in the call (not a variable's) of the
-    result's type (c(a = 1L, b = 2L) + matrix(1L, 1, 1) is named a b; v + matrix(1L, 1, 1), and c(a = 1L, b = 2L) +
-    matrix(1, 1, 1), whose result is double, are not, nor is the other way round, R 4.5.3)."""
+    result's type, or one complex arithmetic coerced (c(a = 1L, b = 2L) + matrix(1L, 1, 1) is named a b, and so is
+    v + matrix(1i, 1, 1); v + matrix(1L, 1, 1), and c(a = 1L, b = 2L) + matrix(1, 1, 1), whose result is double, are
+    not, nor is the other way round, R 4.5.3).  A variable's value reached through a call (invisible(v), {v}) is
+    taken as computed: #3164's backlog."""
     if recycle1 == "vector-first":
-        if rtype is not None and (x.type != rtype or call is None or _shared(call.args[0][1])):
+        # (complex arithmetic first coerces a non-complex vector to a new one, with its names, which it reuses)
+        coerced = rtype == "complex" and x.type != "complex"
+        if rtype is not None and not coerced and (x.type != rtype or call is None or _shared(call.args[0][1])):
             return None
         return {"names": x.attrs["names"]} if x.attrs and "names" in x.attrs else None
     if recycle1:

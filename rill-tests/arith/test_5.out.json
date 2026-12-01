@@ -305,6 +305,12 @@
    "status": 1,
    "stderr": "Error: unimplemented complex operation\nIn addition: Warning messages:\n1: In 1:3 + 1:2 :\n  longer object length is not a multiple of shorter object length\n2: In (1:3 + 1:2)%%z :\n  longer object length is not a multiple of shorter object length\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "recycle-names-complex",
+   "status": 0,
+   "stderr": "Warning message:\nIn c(a = 1L, b = 2L) + matrix(0+1i, 1, 1) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn v + matrix(0+1i, 1, 1) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn w + matrix(0+1i, 1, 1) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn c(a = 0+1i, b = 0+2i) + matrix(1, 1, 1) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn c(a = TRUE, b = FALSE) + matrix(0+1i, 1, 1) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\n",
+   "stdout": "[1] \"a\" \"b\"\n[1] \"a\" \"b\"\nNULL\n[1] \"a\" \"b\"\n[1] \"a\" \"b\"\n"
   }
  ],
  "file": "rill-tests/arith/test_5.R",

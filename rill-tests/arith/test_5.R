@@ -111,3 +111,11 @@ z <- c(1i, 2i)
 #-- complex-after-warning-mod
 z <- c(1i, 2i)
 (1:3 + 1:2) %% z
+#-- recycle-names-complex
+v <- c(a = 1L, b = 2L)
+names(c(a = 1L, b = 2L) + matrix(1i, 1, 1))
+names(v + matrix(1i, 1, 1))
+w <- c(a = 1i, b = 2i)
+names(w + matrix(1i, 1, 1))
+names(c(a = 1i, b = 2i) + matrix(1, 1, 1))
+names(c(a = TRUE, b = FALSE) + matrix(1i, 1, 1))
