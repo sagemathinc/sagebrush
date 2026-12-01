@@ -116,6 +116,21 @@
    "reason": "matrix(dimnames = list(NULL, NULL)) keeps that list in R (so the first operand's empty dimnames take precedence); Rill's matrix() drops it (A1.6)",
    "sha256": "fcc3ac59a7bb8bc2d171ba46aa3202ca9a6114c3a5c5a80869a6df1511aaa7c4"
   },
+  "rill-tests/arith/test_5.R#mat-error-complex-mod-one-recycle": {
+   "class": "not-implemented",
+   "reason": "the warning's call deparses %% with spaces; R writes it tight, fixed by the deparse PR #2484 (A1.6)",
+   "sha256": "23e2d6e36b8f8be2490850da2ef3a368efe8711909dbb48723b6424e24272d21"
+  },
+  "rill-tests/arith/test_5.R#mat-error-complex-mod-warn": {
+   "class": "not-implemented",
+   "reason": "the warning's call deparses %% with spaces; R writes it tight (m%%1:5), fixed by the deparse PR #2484 (A1.6)",
+   "sha256": "ac50e7256f1bbf19cc563f9f65ab8c51a8f9b561c375bf3a7ef6a1af09f53f73"
+  },
+  "rill-tests/arith/test_5.R#mat-one-recycle-overflow": {
+   "class": "not-implemented",
+   "reason": "two warnings in one statement (the recycling deprecation and integer overflow), refused until the several-warnings PR #2686 (A1.6)",
+   "sha256": "532e3cb719cb47db1523f3ae16e5df23534db38dd06d8feff427d3c0a8c33514"
+  },
   "rill-tests/core/test_1.R#colon-chr-bad": {
    "class": "not-implemented",
    "reason": "several warnings in one statement, after an error (A1.4)",

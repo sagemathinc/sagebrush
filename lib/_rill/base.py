@@ -62,26 +62,40 @@ def _conform_arrays(x, y, call):
         raise RError("non-conformable arrays", call)
 
 
-def _conform(sess, x, y, call, arith=False):
-    """R's rule for a binary operator's arrays (R 4.5.3, rill-tests/arith/test_5.R): two arrays need equal dims
-    ("non-conformable arrays"); with one array, a vector longer than it is an error naming no call (unless the
-    array is empty), after R's recycling warning when the lengths don't divide; a shorter one recycles.  In
-    arithmetic a one-element array recycles against a longer vector instead, with R's deprecation warning."""
+def _recycle_check(sess, x, y, call, arith=False):
+    """R's lengths for a binary operator (R 4.5.3, rill-tests/arith/test_5.R), its warnings given first, before any
+    error the operator then raises (a complex-number error included: matrix(1i, 2, 2) %% 1:5 warns, then fails).
+    With one array, a vector longer than it is an error naming no call (unless the array is empty), returned for
+    the caller to raise after its own errors; in arithmetic a one-element array recycles against a longer vector
+    instead, with R's deprecation warning.  Returns (the result's length, "vector-first" or "array-first" for that
+    recycling or None, the pending dims error or None)."""
+    nx, ny = len(x.data), len(y.data)
     xd, yd = _dim(x), _dim(y)
-    if xd is not None and yd is not None:
-        if list(xd.data) != list(yd.data):
-            raise RError("non-conformable arrays", call)
-    elif xd is not None or yd is not None:
+    recycle1 = dims_err = None
+    if (xd is None) != (yd is None):
         a, v = (x, y) if xd is not None else (y, x)
         if a.data and len(v.data) > len(a.data):
             if arith and len(a.data) == 1:
                 order = "array-vector" if a is x else "vector-array"
                 sess.warn("Recycling array of length 1 in %s arithmetic is deprecated.\n"
                           "  Use c() or as.vector() instead." % order, call)
-                return
-            if len(v.data) % len(a.data):
-                sess.warn("longer object length is not a multiple of shorter object length", call)
-            raise RError("dims [product %d] do not match the length of object [%d]" % (len(a.data), len(v.data)))
+                recycle1 = "vector-first" if v is x else "array-first"
+            else:
+                dims_err = RError("dims [product %d] do not match the length of object [%d]"
+                                  % (len(a.data), len(v.data)))
+    if nx and ny and max(nx, ny) % min(nx, ny):
+        sess.warn("longer object length is not a multiple of shorter object length", call)
+    return (0 if nx == 0 or ny == 0 else max(nx, ny)), recycle1, dims_err
+
+
+def _recycled_attrs(recycle1, n, x, y):
+    """The result's attributes: after a one-element array's recycling, the names of the vector when it came first
+    (c(a = 1L, b = 2L) + matrix(1L, 1, 1) is named a b; the other way round has none, R 4.5.3)."""
+    if recycle1 == "vector-first":
+        return {"names": x.attrs["names"]} if x.attrs and "names" in x.attrs else None
+    if recycle1:
+        return None
+    return _result_attrs(n, x, y)
 
 
 def _result_attrs(n, x, y=None):
@@ -403,16 +417,17 @@ def arith(sess, call, args):
     if x.type == "character" or y.type == "character":
         raise RError("non-numeric argument to binary operator", call)
     _conform_arrays(x, y, call)
+    n, recycle1, dims_err = _recycle_check(sess, x, y, call, arith=True)
     if (x.type == "complex" or y.type == "complex") and op in ("%%", "%/%") and x.data and y.data:
         raise RError("unimplemented complex operation")  # (R names no call here: rill-tests/print/)
-    _conform(sess, x, y, call, arith=True)
+    if dims_err is not None:
+        raise dims_err
     if x.type == "complex" or y.type == "complex":
         rtype = "complex"
     elif op in ("/", "^") or x.type == "double" or y.type == "double":
         rtype = "double"
     else:
         rtype = "integer"
-    n = _lengths(x, y, call, sess)
     with mem.reserve(n, rtype, (len(x.data), rtype), (len(y.data), rtype)):
         nx, ny = len(x.data), len(y.data)
         out = [None] * n
@@ -470,7 +485,7 @@ def arith(sess, call, args):
                 # (R 4.5.3 warns, with no call, once for each element whose |a/b| passes 2^63: 1 %% 1e-300 is 0 with
                 # this warning)
                 sess.warn("probable complete loss of accuracy in modulus")
-        return RVector(rtype, out, _result_attrs(n, x, y))
+        return RVector(rtype, out, _recycled_attrs(recycle1, n, x, y))
 
 
 def _cplx_op(op, a, b):
@@ -514,13 +529,14 @@ def compare(sess, call, args):
     _check_attrs(x, y)
     t = max(x.type, y.type, key=RANK.get)
     _conform_arrays(x, y, call)
+    n, _, dims_err = _recycle_check(sess, x, y, call)
     # (an empty operand compares to nothing, complex or not: complex(0) < 1 is logical(0), R 4.5.3)
     if t == "complex" and op not in ("==", "!=") and x.data and y.data:
         raise RError("invalid comparison with complex values", call)
-    _conform(sess, x, y, call)
+    if dims_err is not None:
+        raise dims_err
     if t == "logical":
         t = "integer"
-    n = _lengths(x, y, call, sess)
     with mem.reserve(n, "logical", (len(x.data), t), (len(y.data), t)):
         xd, yd = coerce(x, t), coerce(y, t)
         nx, ny = len(xd), len(yd)
@@ -563,8 +579,10 @@ def logic(sess, call, args):
     for v in (x, y):
         if v.type not in ("logical", "integer", "double", "complex"):
             raise RError("operations are possible only for numeric, logical or complex types", call)
-    _conform(sess, x, y, call)
-    n = _lengths(x, y, call, sess)
+    _conform_arrays(x, y, call)
+    n, _, dims_err = _recycle_check(sess, x, y, call)
+    if dims_err is not None:
+        raise dims_err
     with mem.reserve(n, "logical", (len(x.data), "logical"), (len(y.data), "logical")):
         xd, yd = _logical_data(x), _logical_data(y)
         nx, ny = len(xd), len(yd)

@@ -257,6 +257,36 @@
    "status": 0,
    "stderr": "",
    "stdout": "     [,1] [,2]\n[1,]    2    6\n[2,]    4    8\n"
+  },
+  {
+   "id": "mat-one-recycle-vector-first-names",
+   "status": 0,
+   "stderr": "Warning message:\nIn c(a = 1L, b = 2L) + matrix(1L, 1, 1) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn matrix(1L, 1, 1) * c(a = 1L, b = 2L) :\n  Recycling array of length 1 in array-vector arithmetic is deprecated.\n  Use c() or as.vector() instead.\n",
+   "stdout": "a b \n2 3 \n[1] 1 2\n"
+  },
+  {
+   "id": "mat-error-complex-mod-warn",
+   "status": 1,
+   "stderr": "Error: unimplemented complex operation\nIn addition: Warning message:\nIn m%%1:5 : longer object length is not a multiple of shorter object length\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat-error-complex-order-warn",
+   "status": 1,
+   "stderr": "Error in 1:5 < m : invalid comparison with complex values\nIn addition: Warning message:\nIn 1:5 < m :\n  longer object length is not a multiple of shorter object length\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat-error-complex-mod-one-recycle",
+   "status": 1,
+   "stderr": "Error: unimplemented complex operation\nIn addition: Warning message:\nIn matrix(0+1i, 1, 1)%%1:2 :\n  Recycling array of length 1 in array-vector arithmetic is deprecated.\n  Use c() or as.vector() instead.\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat-one-recycle-overflow",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In m + 1:2 :\n  Recycling array of length 1 in array-vector arithmetic is deprecated.\n  Use c() or as.vector() instead.\n2: In m + 1:2 : NAs produced by integer overflow\n",
+   "stdout": "[1] NA NA\n"
   }
  ],
  "file": "rill-tests/arith/test_5.R",

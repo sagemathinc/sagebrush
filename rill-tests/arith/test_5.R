@@ -86,3 +86,13 @@ complex(0) < 1; matrix(complex(0), 0, 3) < 1; 1i < complex(0)
 matrix(1i, 2, 2) & TRUE; !matrix(c(0i, 1i), 1, 2); c(NA_complex_, 1i) | FALSE
 #-- mat-dimnames-all-null-first
 matrix(1:4, 2, dimnames = list(NULL, NULL)) + matrix(1:4, 2, dimnames = list(NULL, c("x", "y")))
+#-- mat-one-recycle-vector-first-names
+c(a = 1L, b = 2L) + matrix(1L, 1, 1); matrix(1L, 1, 1) * c(a = 1L, b = 2L)
+#-- mat-error-complex-mod-warn
+m <- matrix(1i, 2, 2); m %% 1:5
+#-- mat-error-complex-order-warn
+m <- matrix(1i, 2, 2); 1:5 < m
+#-- mat-error-complex-mod-one-recycle
+matrix(1i, 1, 1) %% 1:2
+#-- mat-one-recycle-overflow
+m <- matrix(2147483647L, 1, 1); m + 1:2
