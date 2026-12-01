@@ -6,7 +6,8 @@ _operator's, binding to nothing as a class attribute (glob's _StringGlobber has
 concat_path = operator.add, which is not a method). Here each is operator.py's own
 pure-Python function, the same code, made one (_pyjs_types.as_builtin); the
 classes (attrgetter, itemgetter, methodcaller) stay operator.py's."""
-__all__ = ["index"]
+# (its __all__, the functions filled in, comes with them: `from _operator import *` fills them first)
+_names = ["index"]
 
 import _pyjs_types
 
@@ -46,7 +47,7 @@ def __getattr__(name):
     # (imported on its own, `import _operator` loads no other module, as CPython's; its functions,
     # operator.py's made builtins, come on first use: importing operator, which defines them,
     # imports this module back and calls _builtins_of_operator)
-    if not _populated and not name.startswith("__"):
+    if not _populated and (name == "__all__" or not name.startswith("__")):
         import operator  # noqa: F401
         if name in globals():
             return globals()[name]
@@ -65,12 +66,13 @@ def _builtins_of_operator():
     if op is None or _populated:
         return
     _populated = True
+    globals()["__all__"] = _names
     function = type(_builtins_of_operator)
     for name in op.__all__:
         f = getattr(op, name, None)
         if type(f) is function and name != "index":
             globals()[name] = _pyjs_types.as_builtin(f, "_operator", name != "call")
-            __all__.append(name)
+            _names.append(name)
 
 
 index = _pyjs_types.as_builtin(index, "_operator", True)
