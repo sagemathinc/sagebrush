@@ -207,6 +207,20 @@
       "search": "scipy.io"
     },
     {
+      "id": "scipy-linalg",
+      "title": "Direct dense solvers (scipy.linalg)",
+      "catalog": {
+        "files": [
+          "scipy-linalg.json"
+        ],
+        "tags": []
+      },
+      "suites": [
+        "scipy-tests/test_linalg.py"
+      ],
+      "search": "scipy.linalg"
+    },
+    {
       "id": "datetime",
       "title": "Dates and times (datetime, calendar, zoneinfo)",
       "catalog": {
