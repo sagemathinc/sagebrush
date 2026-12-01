@@ -4,9 +4,10 @@
     python3 rill-tests/run.py --regen [FILE ...]    # re-record from the oracle, files given or all
     python3 rill-tests/run.py --regen --all         # an oracle bump: re-record everything
 
-A case file is rill-tests/<area>/test_<n>.R: cases separated by lines "#-- <id>"
-(lines before the first are comments). Its outputs are test_<n>.out.json,
-written only by --regen from the oracle: each case's stdout, stderr and exit
+A case file is rill-tests/<area>/test_<n>.R or rill-tests/intro/ch<n>.R. Cases
+are separated by lines "#-- <id>" (lines before the first are comments). Its
+outputs are in the adjoining .out.json, written only by --regen from the
+oracle: each case's stdout, stderr and exit
 status from a fresh `Rscript --vanilla -` with the pinned environment
 (oracle.py). rill-tests/PROVENANCE.json records the oracle's environment, as
 recorded from inside the runs, and the sha256 of every case file and output.
@@ -28,6 +29,7 @@ PROVENANCE.json.
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -53,9 +55,11 @@ def rel(path):
 
 def case_files():
     out = []
+    intro = os.path.join(HERE, "intro")
     for d, _, fs in os.walk(HERE):
         for f in fs:
-            if f.startswith("test_") and f.endswith(".R"):
+            if ((f.startswith("test_") and f.endswith(".R"))
+                    or (d == intro and re.fullmatch(r"ch[0-9]+\.R", f))):
                 out.append(os.path.join(d, f))
     return sorted(out)
 
