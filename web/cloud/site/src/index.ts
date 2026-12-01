@@ -97,7 +97,7 @@ export default {
     return env.ASSETS.fetch(request);
   },
   // The daily jobs, side by side: sharing's, and sync's inventory and receipt prune
-  // (design/sync-server.md §9), each on its own, so one failing never stops the other.  Sync's returns at once where its
+  // (web/cloud/design/sync-server.md §9), each on its own, so one failing never stops the other.  Sync's returns at once where its
   // bindings aren't (the flag, §11), so this changes nothing until sync is bound.
   async scheduled() {
     const jobs = await Promise.allSettled([scheduled(env as ShareEnv), syncScheduled(env as unknown as SyncSiteEnv)]);

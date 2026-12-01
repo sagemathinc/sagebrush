@@ -123,7 +123,7 @@ const fullTierPaths = [
   // MS-RSL: their suites run only in web-sync's full-tier shards; and the mirror's format, which its Worker validates
   // uploads with)
   /^web\/cloud\/share\//, /^web\/cloud\/remote\//, /^web\/cloud\/mirror\//, /^web\/cloud\/lti\//, /^web\/cloud\/support\//,
-  /^web\/cloud\/(?:sync|files|site|fund)\//,
+  /^web\/cloud\/(?:sync|files|site|fund|portable)\//, /^web\/cloud\/ci-portable\.sh$/,
   // (the signer origin's keys Worker and the fleet's routes: the signer gate's rows, web-sync.1, run only in the full tier)
   /^web\/cloud\/(?:keys|fleet)\//,
   /^web\/workspace\/agent-chat\/mirror-format\.ts$/,
@@ -479,9 +479,10 @@ const outputs = {
   // (mpmath's suite: the core backend always; the Python backend, a rollback path, the long tier's)
   mpmath_backends: JSON.stringify(long ? ["sagebrush", "python"] : ["sagebrush"]),
   // (web-sync's shards: lti and lti-b, the hosted LTI tool's suites, web-sync.8 and .9; hosted-sync, -site, -ui and
-  // -tiered, the hosted sync server, site and files Worker's, web-sync.10 to .13; the share dialog's part 2, its
+  // -tiered, the hosted sync server, site and files Worker's, web-sync.10 to .13; hosted-portable, the portable
+  // server's (web/cloud/ci-portable.sh); the share dialog's part 2, its
   // big listing and upload leaks, the long tier's)
-  web_sync_shards: JSON.stringify(["core", "client", "pwa", "lti", "lti-b", "hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered", ...(long ? ["share-dialog-2"] : [])]),
+  web_sync_shards: JSON.stringify(["core", "client", "pwa", "lti", "lti-b", "hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered", "hosted-portable", ...(long ? ["share-dialog-2"] : [])]),
   wasm_build: wasmBuild,
   engine_cpython: engineCpython,
   webkit,

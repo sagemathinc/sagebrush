@@ -12,7 +12,7 @@
 // configured files host.  Its secrets are set on the Worker or come from the
 // deploy's secrets file, never from this repository.
 //
-// Both sites have sync (web/cloud/sync, design/sync-server.md): its two object
+// Both sites have sync (web/cloud/sync, web/cloud/design/sync-server.md): its two object
 // classes (SQLite storage), their bindings and limits, for the accounts in
 // SYNC_ACCOUNTS (a secret: comma-separated CoCalc account ids; unset or
 // empty, nobody: the kill switch) only, each from its own entry: src/dev.ts
@@ -90,7 +90,7 @@ export default defineConfig({
               REFRESH_KEYS: bindings.secret(),
               SESSION_KEY: bindings.secret(),
               DEV_AUTH_TOKEN: bindings.secret(),
-              // sync (design/sync-server.md §2, §3, §9, §11)
+              // sync (web/cloud/design/sync-server.md §2, §3, §9, §11)
               SYNC_ACCOUNT: bindings.durableObject({ worker: "sagebrush-site-dev", exportName: "SyncAccount" }),
               SYNC_DOC: bindings.durableObject({ worker: "sagebrush-site-dev", exportName: "SyncDoc" }),
               // (the databaseSize probe's own namespace, DEV only: web/cloud/sync/dev-probe.ts, plan-sync-dev-dbsize-probe r3)
@@ -113,7 +113,7 @@ export default defineConfig({
               // after each campaign, removed from here when it ends).  Each gets DEV's fixed plan (sync/test-plan.ts))
               SYNC_TEST_ACCOUNTS: bindings.text("5e5e5e5e-00d5-4e5e-8e5e-5e5e5e5e5ed5,623fcb7a-2eab-4172-9f29-f2a7554031dd,3e851d8a-5efe-4dd3-82c5-7f890bc4c2f8"),
               SYNC_URL_KEY: bindings.secret(),
-              // agents (design/agent-endpoint.md, fs-sync step 1a; release n19): on, DEV only (agentOn also needs
+              // agents (web/cloud/design/agent-endpoint.md, fs-sync step 1a; release n19): on, DEV only (agentOn also needs
               // SHARE_DEV "1" and GRANT_TAG_KEY, so unset means off); failed authentications per IP, 10 a minute (as
               // core's test-agent.mjs), a namespace of its own; the grant tag key a secret set by hand, never in the
               // deploy's secrets file: cf deploy inherits it, and refuses to deploy while it's unset.  Production binds
@@ -173,7 +173,7 @@ export default defineConfig({
               // (active users: /api/active, per client IP, 10 a minute; production's own namespace, 42xx as sync's,
               // files' and support's: namespace ids are account-wide, and 4104 is support's DEV SUPPORT_IP)
               ACTIVE_LIMIT: bindings.rateLimit({ namespace: "4205", simple: { limit: 10, period: 60 } }),
-              // sync (design/sync-server.md §2, §3, §9, §11): the dev site's bindings, production's own objects
+              // sync (web/cloud/design/sync-server.md §2, §3, §9, §11): the dev site's bindings, production's own objects
               SYNC_ACCOUNT: bindings.durableObject({ worker: "sagebrush-site", exportName: "SyncAccount" }),
               SYNC_DOC: bindings.durableObject({ worker: "sagebrush-site", exportName: "SyncDoc" }),
               // (§2: every sync request's raw ingress per IP, meant to leave room for ordinary classroom traffic behind

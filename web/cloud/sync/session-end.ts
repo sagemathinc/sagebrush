@@ -1,4 +1,4 @@
-// A sync socket's session, as the account and document objects check it (design/sync-server.md §2): the socket keeps
+// A sync socket's session, as the account and document objects check it (web/cloud/design/sync-server.md §2): the socket keeps
 // the session's end as it last read it, nothing is sent to it at or after that end, and at that end (or every
 // RECHECK_MS of use) D1 is asked again, by the one session lookup every authority read uses (web/cloud/share/server.ts
 // readSession, with the public path's kinds: a socket is never a signer session's).  A message the client sent is its holder's activity: a session with an idle limit is touched then
