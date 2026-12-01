@@ -1536,15 +1536,16 @@ class FFMatrix:
         return _sage_expr._latex_matrix(self._rows, self._ncols)
 
     def __getitem__(self, ij):
+        from _sage_matrix import _read_key
         if isinstance(ij, tuple):
-            i, j = ij
+            i, j = map(_read_key, ij)
             if isinstance(i, slice) or isinstance(j, slice):
                 rows = self._rows[i] if isinstance(i, slice) else [self._rows[i]]
                 return FFMatrix(self._base, [r[j] if isinstance(j, slice) else [r[j]] for r in rows])
             return self._rows[i][j]
         if isinstance(ij, slice):
             return FFMatrix(self._base, self._rows[ij], self._ncols)
-        return FFVector(self._base, self._rows[ij])
+        return FFVector(self._base, self._rows[_read_key(ij)])
 
     def __setitem__(self, ij, v):
         if getattr(self, "_immutable", False):

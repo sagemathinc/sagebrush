@@ -847,6 +847,13 @@ def _count(k, n):
     return 1
 
 
+def _read_key(k):
+    """Matrix retrieval truncates scalar Sage rationals toward zero."""
+    if isinstance(k, _F) and isinstance(k, _sa().Rational):
+        return int(k)
+    return k
+
+
 def _select(k, n, err="matrix index out of range"):
     """The rows (or columns) of n that an index k selects, and whether k
     was a single index: an integer (negative from the end), a slice, or a
@@ -1207,13 +1214,13 @@ class Matrix:
                 raise IndexError("a matrix index is a row and a column")
             # (lists may repeat indices: the block's shape is checked first)
             _shape(_count(ij[0], self.nrows()), _count(ij[1], self.ncols()))
-            rs, r1 = _select(ij[0], self.nrows())
-            cs, c1 = _select(ij[1], self.ncols())
+            rs, r1 = _select(_read_key(ij[0]), self.nrows())
+            cs, c1 = _select(_read_key(ij[1]), self.ncols())
             if r1 and c1:
                 return self._out(self._rows[rs[0]][cs[0]])
             return Matrix(self._base, [[self._rows[i][j] for j in cs] for i in rs], len(cs))
         _shape(_count(ij, self.nrows()), self.ncols())
-        rs, r1 = _select(ij, self.nrows())
+        rs, r1 = _select(_read_key(ij), self.nrows())
         if r1:
             return self._vector(self._rows[rs[0]])
         return Matrix(self._base, [list(self._rows[i]) for i in rs], self.ncols())

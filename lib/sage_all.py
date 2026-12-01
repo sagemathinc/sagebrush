@@ -2098,11 +2098,15 @@ def is_prime(n, proof=None):
         NotImplementedError: a primality proof above 3.3e24 is not implemented: n passes BPSW, which is not a proof (call is_prime with proof=False)
     """
     if isinstance(n, _Fraction):
-        # a rational (6/3 too) is never prime in QQ, a field; Sage says so
-        # (int() truncated: is_prime(7/2) tested 3)
         import warnings
         warnings.warn("Testing primality in Rational Field, which is a field, hence the result will always be False. To test whether n is a prime integer, use is_prime(ZZ(n)) or ZZ(n).is_prime(). Using n.is_prime() instead will silence this warning.", UserWarning)
         return False
+    if not isinstance(n, int) and hasattr(n, "parent"):
+        ring = n.parent()
+        if getattr(ring, "_is_generic_field", False) or getattr(ring, "is_field", lambda: False)():
+            import warnings
+            warnings.warn("Testing primality in %s, which is a field, hence the result will always be False. Using n.is_prime() instead will silence this warning." % ring, UserWarning)
+            return False
     n = int(n)
     if n < 2:
         return False
@@ -2621,6 +2625,12 @@ def divisors(n):
         sage: divisors(28)
         [1, 2, 4, 7, 14, 28]
     """
+    if isinstance(n, _Fraction):
+        if not n:
+            raise ArithmeticError("factorization of 0 is not defined")
+        n = n.numerator
+    elif n == 0:
+        raise ValueError("n must be nonzero")
     ds = [1]
     for p, e in factor(abs(int(n))):
         ds = [d * p ** k for d in ds for k in range(e + 1)]
@@ -3464,10 +3474,23 @@ def factorial(n):
         sage: factorial(SR(20)), factorial(SR(100)) / factorial(SR(98))
         (2432902008176640000, 9900)
     """
-    from _sage_expr import Expression
-    if _symbolic(n) or isinstance(n, Expression):
-        # (a constant expression too: factorial(SR(20)) is the symbolic 20!)
+    from _sage_expr import Expression, gamma
+    if isinstance(n, Expression):
+        try:
+            value = n.pyobject()
+        except TypeError:
+            return _symbolic_fun("factorial", n)
+        if isinstance(value, _Fraction) and value.denominator != 1:
+            return gamma(n + 1)
+        if isinstance(value, (int, _Fraction)) and value < 0:
+            raise ValueError("factorial only defined for nonnegative integers")
         return _symbolic_fun("factorial", n)
+    if isinstance(n, _Fraction):
+        if n.denominator != 1 or n < 0:
+            return gamma(n + 1)
+        n = n.numerator
+    if isinstance(n, int) and n < 0:
+        raise ValueError("factorial only defined for nonnegative integers")
     return _math.factorial(n)
 
 
