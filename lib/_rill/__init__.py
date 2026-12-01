@@ -43,17 +43,36 @@ def _error_text(message, call, frames=None):
 
 
 def _warning_lines(warnings):
-    """R's report of a statement's warnings (A1.1: one warning; A1.4 the rest)."""
+    """R's report of a statement's warnings (R 4.5.3): one as "Warning message:", up to ten numbered under "Warning
+    messages:", and more than ten only counted (50 or more as "50 or more")."""
     from . import fmt
-    if len(warnings) > 1:
-        raise NotSupported("several warnings in one statement")
-    call, message = warnings[0]
-    if call is None:
-        return "Warning message:\n%s \n" % message
-    head = "In %s : " % fmt.deparse_call_line(call)
-    if len(head) + len(message) > WARNING_LINE:
-        return "Warning message:\n%s\n  %s\n" % (head.rstrip(), message)
-    return "Warning message:\n%s%s\n" % (head, message)
+    n = len(warnings)
+    if n >= 50:
+        return "There were 50 or more warnings (use warnings() to see the first 50)\n"
+    if n > 10:
+        return "There were %d warnings (use warnings() to see them)\n" % n
+    if n == 1:
+        call, message = warnings[0]
+        if call is None:
+            return "Warning message:\n%s \n" % message
+        head = "In %s : " % fmt.deparse_call_line(call)
+        if fmt.width(head) + fmt.width(message) > WARNING_LINE:
+            return "Warning message:\n%s\n  %s\n" % (head.rstrip(), message)
+        return "Warning message:\n%s%s\n" % (head, message)
+    out = ["Warning messages:\n"]
+    for i, (call, message) in enumerate(warnings, 1):
+        if call is None:
+            out.append("%d: %s \n" % (i, message))
+            continue
+        head = "In %s : " % fmt.deparse_call_line(call)
+        # (a numbered warning wraps 4 columns sooner: fitted to R 4.5.3, "2: In sqrt(<46 letters>) : NaNs produced"
+        # stays on one line and one letter more wraps)
+        # (display width, not characters: R 4.5.3 keeps "2: In 猫猫猫:3 : <56 chars>" (width 70) on one line)
+        if fmt.width(head) + fmt.width(message) > WARNING_LINE - 4:
+            out.append("%d: %s\n  %s\n" % (i, head.rstrip(), message))
+        else:
+            out.append("%d: %s%s\n" % (i, head, message))
+    return "".join(out)
 
 
 def _not_supported(what):
