@@ -354,12 +354,17 @@ def _nonneg(x, name):
 
 
 def _check_p(p, n):
+    # NumPy tests the sum at the source array's floating precision, then
+    # builds the sampling CDF in float64 from the original probabilities.
+    atol = _math.sqrt(_np.finfo(_np.float64).eps)
+    if isinstance(p, _np.ndarray) and p.dtype.kind == "f":
+        atol = max(atol, _math.sqrt(_np.finfo(p.dtype).eps))
     p = _np.asarray(p, float)
     if p.ndim != 1 or len(p) != n:
         raise ValueError("'a' and 'p' must have same size")
     if _np.any(p < 0) or not _np.all(_np.isfinite(p)):
         raise ValueError("probabilities are not non-negative")
-    if abs(float(p.sum()) - 1.0) > _math.sqrt(_np.finfo(_np.float64).eps):
+    if abs(float(p.sum()) - 1.0) > atol:
         raise ValueError("probabilities do not sum to 1")
     return p
 
