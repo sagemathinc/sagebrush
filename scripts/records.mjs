@@ -119,6 +119,9 @@ export function compareInterrupt(base, head) {
   const bb = base.fingerprints.backedges, hb = head.fingerprints.backedges;
   if (!hb.valid) out["interrupt:backedges"].push("the compiler's back-edge check (src/emit.ts INTR_CHECK) is no longer valid");
   if (hb.sites < bb.sites) out["interrupt:backedges"].push(`back-edge check sites ${bb.sites} -> ${hb.sites}`);
+  // (the same count of sites, still valid, can still poll less: the emitted check's text or the sites that emit it
+  // changed, which the fingerprint's sha covers)
+  else if (hb.valid && (hb.check !== bb.check || hb.sha !== bb.sha)) out["interrupt:backedges"].push(`back-edge check or its emitting sites changed (sha ${bb.sha} -> ${hb.sha})`);
   const bp = base.fingerprints.pollSites, hp = head.fingerprints.pollSites;
   for (const [f, n] of Object.entries(bp)) if ((hp[f] ?? 0) < n) out["interrupt:poll-sites"].push(`${f}: ${n} -> ${hp[f] ?? 0}`);
   for (const [f, n] of Object.entries(hp)) if (n > (bp[f] ?? 0)) out.mechanical.push(`poll sites ${f}: ${bp[f] ?? 0} -> ${n}`);
