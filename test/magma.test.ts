@@ -125,6 +125,12 @@ test("a script file stops at an intrinsic Sagebrush lacks, with exit status 1, a
     const type = file("print 1;\nG := CyclicGroup(GrpPC, 12);\nprint \"AFTER\";\n");
     assert.equal(type.status, 1, type.stdout + type.stderr);
     assert.match(type.stdout, /\n>> G := CyclicGroup\(GrpPC, 12\);\n {20}\^\nUser error: the Magma type 'GrpPC' is not supported yet\n$/);
+    // (a name ending in _ is Magma's own name, never the type or intrinsic without it: undeclared, the file goes on)
+    for (const nm of ["GrpPC_", "Add_"]) {
+      const u = file(`print 1;\nprint ${nm};\nprint "AFTER";\n`);
+      assert.equal(u.status, 0, nm + u.stdout + u.stderr);
+      assert.match(u.stdout, new RegExp(`Identifier '${nm}' has not been declared or assigned\\nAFTER\\n$`), nm);
+    }
     const typeSession = spawnSync(process.execPath, [cli, "--magma"], { input: "G := CyclicGroup(GrpPC, 12);\nprint \"AFTER\";\n", encoding: "utf8", timeout: WALL(60000) });
     assert.equal(typeSession.status, 0);
     assert.match(typeSession.stdout, /the Magma type 'GrpPC' is not supported yet\nAFTER\n$/);
