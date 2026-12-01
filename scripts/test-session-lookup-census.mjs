@@ -11,8 +11,10 @@
 //   - A statement reads sessions if it names the table after FROM or JOIN in any spelling SQLite accepts (sessions,
 //     "sessions", `sessions`, [sessions], main.sessions), or interpolates a constant of the same file that does.
 //   - It is keyed by token if it compares token_hash (in any of those spellings, on either side, = or IN).
-//   - A keyed read whose statement is a write (INSERT, UPDATE, DELETE, REPLACE: a sub-select that only picks the rows it
-//     writes) is exempt.
+//   - The table is found after FROM, JOIN, UPDATE or INTO, and a same-file string constant interpolated anywhere is read
+//     as its text; a token-keyed statement whose table is any other interpolation fails, closed.
+//   - A keyed statement that is a write (INSERT, UPDATE, DELETE, REPLACE: a sub-select that only picks the rows it
+//     writes) is exempt only without RETURNING: a write that returns rows is a lookup like any read.
 //   - Every other keyed read is either THE lookup, readSession's, exactly one, or a re-check of a session a lookup
 //     already resolved, by its hash and its account together, listed in RECHECKS by file, enclosing function or
 //     constant, and EXPECTED COUNT, so a new one anywhere, or a second one in a listed place, fails, and so does a
@@ -27,6 +29,10 @@
 // only to a caller holding a SignerContext, which only web/cloud/keys/signer-gate.ts makes
 // (scripts/test-signer-gate-census.mjs).
 // And the census itself, on fixtures: every way around it found so far is a row that must fail.
+//
+// The accepted residual: a table name assembled at runtime (say "sess" + "ions" held in a variable, or built by a
+// function) isn't caught. That is deliberate obfuscation, not a mistake this check is for; the answer to it is owner
+// review of this census and of the protected entry files (the deploy's DRIFT protection).
 //
 //   node scripts/test-session-lookup-census.mjs
 import { execFileSync } from "node:child_process";
@@ -51,6 +57,11 @@ const RECHECKS = new Map([
   ["web/cloud/share/server.ts:A1_FROM", 1],
   // (a new session's own batch: the row it just inserted exists, for its account)
   ["web/cloud/share/server.ts:startIdentitySession", 1],
+  // (isLive: LIVE's condition read on its own, after a guarded write failed, to tell a gone session from a busy one)
+  ["web/cloud/share/server.ts:isLive", 1],
+  // (the idle touch: the exact session the lookup resolved, its last_used moved, its new end RETURNed; by hash alone,
+  // inside the lookup's own flow)
+  ["web/cloud/share/server.ts:touchIdle", 1],
   // (the relay token: the authenticated session's identity's verified address)
   ["web/cloud/site/src/relay-token.ts:verifiedEmail", 1],
 ]);
@@ -62,7 +73,10 @@ const ok = (cond, what) => {
 };
 
 const TABLE = String.raw`(?:main\s*\.\s*)?(?:"sessions"|\x60sessions\x60|\[sessions\]|sessions)(?![\w$])`;
-const READS = new RegExp(String.raw`\b(?:FROM|JOIN)\s+${TABLE}`, "i");
+// (every place a statement names its table: FROM and JOIN, DELETE FROM, UPDATE, INSERT or REPLACE INTO)
+const READS = new RegExp(String.raw`\b(?:FROM|JOIN|UPDATE|INTO)\s+${TABLE}`, "i");
+const UNRESOLVED = /\b(?:FROM|JOIN|UPDATE|INTO)\s+\$\{/i;
+const RETURNING = /\bRETURNING\b/i;
 const COL = String.raw`(?:\w+\s*\.\s*)?(?:"token_hash"|\x60token_hash\x60|\[token_hash\]|\btoken_hash\b)`;
 const KEYED = new RegExp(String.raw`${COL}\s*(?:=|\bIN\b)|=\s*${COL}`, "i");
 const WRITE = /^\s*(?:INSERT|UPDATE|DELETE|REPLACE)\b/i;
@@ -98,7 +112,8 @@ function statements(path, text) {
     // (a whole statement: the outermost literal or + chain, never its own pieces again)
     if (isPiece(n) && !(n.parent && isPiece(n.parent) && sqlText(n.parent) !== null)) {
       const t = sqlText(n);
-      if (t !== null) out.push({ text: t, name: enclosing(n), line: sf.getLineAndCharacterOfPosition(n.getStart()).line + 1 });
+      const constName = n.parent && ts.isVariableDeclaration(n.parent) && n.parent.initializer === n && ts.isIdentifier(n.parent.name) ? n.parent.name.text : null;
+      if (t !== null) out.push({ text: t, name: enclosing(n), constName, line: sf.getLineAndCharacterOfPosition(n.getStart()).line + 1 });
       if (t !== null && !ts.isTemplateExpression(n)) return;
     }
     ts.forEachChild(n, visit);
@@ -114,13 +129,24 @@ export function census(files) {
   const seen = new Map();
   for (const { path, text } of files) {
     const { sf, out } = statements(path, text);
-    // (constants whose own text reads sessions: an interpolation of one reads it too)
-    const consts = new Set(out.filter((s) => READS.test(s.text)).map((s) => s.name));
-    const uses = consts.size ? new RegExp(String.raw`\$\{\s*(?:${[...consts].join("|")})\s*\}`) : null;
+    // (the file's own string constants: an interpolation of one is read as its text, a few levels deep)
+    const consts = new Map(out.filter((s) => s.constName).map((s) => [s.constName, s.text]));
+    const resolve = (t) => {
+      for (let i = 0; i < 4; i++) t = t.replace(/\$\{\s*([A-Za-z_$][\w$]*)\s*\}/g, (m, k) => (consts.has(k) ? consts.get(k) : m));
+      return t;
+    };
     // (the lookups: web/cloud's sessions table)
-    for (const s of path.startsWith("web/cloud/") ? out : []) {
-      if (!READS.test(s.text) && !(uses && uses.test(s.text))) continue;
-      if (!KEYED.test(s.text) || WRITE.test(s.text)) continue;
+    for (const s0 of path.startsWith("web/cloud/") ? out : []) {
+      const s = { ...s0, text: resolve(s0.text) };
+      if (!KEYED.test(s.text)) continue;
+      // (fail closed: a token-keyed statement whose table is an interpolation this file doesn't resolve)
+      if (UNRESOLVED.test(s.text)) {
+        bad.push(`${path}:${s.line} (${s.name}): a token-keyed statement whose table is an unresolved interpolation: ${s.text.replace(/\s+/g, " ").slice(0, 140)}`);
+        continue;
+      }
+      if (!READS.test(s.text)) continue;
+      // (a write is exempt only without RETURNING: a write that returns rows is a lookup too)
+      if (WRITE.test(s.text) && !RETURNING.test(s.text)) continue;
       const key = `${path}:${s.name}`;
       if (key === LOOKUP) lookups.push(`${path}:${s.line}`);
       else if (RECHECKS.has(key)) seen.set(key, (seen.get(key) ?? 0) + 1);
@@ -184,6 +210,12 @@ ${body}` });
     ["a quoted column, reversed", "function b() { return db.prepare('SELECT account_id FROM sessions WHERE ?1 = \"token_hash\"').first(); }"],
     ["a lookup by IN", 'function b() { return db.prepare("SELECT account_id FROM sessions WHERE token_hash IN (?1)").all(); }'],
     ["C1 (b): hash and account, in an unlisted function", 'function b() { return db.prepare("SELECT 1 FROM sessions WHERE token_hash = ?1 AND account_id = ?2").first(); }'],
+    ["C2 (d): UPDATE ... RETURNING account_id, kind", "function b() { return db.prepare(`UPDATE sessions SET last_used = ?2\n  WHERE token_hash = ?1 RETURNING account_id, kind`).first(); }"],
+    ["C2 (e): DELETE ... RETURNING", 'function b() { return db.prepare("DELETE FROM sessions WHERE token_hash = ?1 RETURNING account_id").first(); }'],
+    ["C2: INSERT ... SELECT ... RETURNING", 'function b() { return db.prepare("INSERT INTO x (a) SELECT account_id FROM sessions WHERE token_hash = ?1 RETURNING a").first(); }'],
+    ["C2 (f): an imported table name", "import { T } from './t.ts';\nfunction b() { return db.prepare(`SELECT account_id FROM ${T} WHERE token_hash = ?1`).first(); }"],
+    ["C2: a table from a call", "function b() { return db.prepare(`UPDATE ${table()} SET x = 1 WHERE token_hash = ?1`).run(); }"],
+    ["a same-file constant naming the table", "const T = \"sessions\";\nfunction b() { return db.prepare(`SELECT account_id FROM ${T} WHERE token_hash = ?1`).first(); }"],
     ["a call with a kind set of its own", 'async function b() { await readSession(env, h, { context: "public" }); }'],
     ["a call passing a variable", "async function b() { await readSession(env, h, kinds); }"],
     ["the kind SQL used elsewhere", "function b() { return sessionKinds(env, PUBLIC_KINDS); }"],
@@ -207,6 +239,9 @@ ${body}` });
   // (a listed re-check's place with one more account-bound read: its count is off)
   const listed = census([{ path: "web/cloud/share/server.ts", text: 'async function startIdentitySession() { guard(db, "EXISTS (SELECT 1 FROM sessions WHERE token_hash = ?1 AND account_id = ?2)"); db.prepare("SELECT 1 FROM sessions WHERE token_hash = ?1 AND account_id = ?2").first(); }' }]);
   ok(listed.bad.length === 0 && listed.seen.get("web/cloud/share/server.ts:startIdentitySession") === 2 && !countsOk(listed.seen), "fixture: an extra account-bound read in a listed function: its count is off (found)");
+  // (touchIdle, as server.ts has it: listed, at count 1)
+  const touch = census([{ path: STORE, text: "export async function touchIdle() { return db.prepare(`UPDATE sessions SET last_used = ?2, expires = MIN(abs_expires, ?2 + idle_s) WHERE token_hash = ?1 AND last_used IS ?3 RETURNING expires`).first(); }" }]);
+  ok(touch.bad.length === 0 && touch.seen.get(`${STORE}:touchIdle`) === 1, "fixture: touchIdle's UPDATE ... RETURNING passes as listed (count 1)");
   for (const [what, text] of [
     ["a write's sub-select", 'function w() { db.prepare("DELETE FROM sessions WHERE token_hash = ?1"); db.prepare(`INSERT INTO revoke_outbox (sid) SELECT provider_sid FROM sessions WHERE token_hash = ?1`); }'],
     ["bookkeeping by account", 'function w() { db.prepare("SELECT token_hash, expires FROM sessions WHERE account_id = ?1").all(); }'],
