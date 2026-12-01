@@ -6,3 +6,6 @@ y := 10^78; print y, 5;
 print "a", 10^79, 7;
 print P, Matrix(Integers(),1,1,[7]);
 print 10^40, 10^37, "\n", 7;
+print P, [];
+print P, {};
+print P, [1..3];

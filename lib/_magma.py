@@ -5301,7 +5301,12 @@ def _print_line(vals):
         col = len(out) - (out.rfind("\n") + 1)
         # (ConjugacyClasses' sequence, as its table: printed as a value of
         # its own only, _str1)
-        out += v._table() if getattr(v, "_classes_table", False) else _str(v, 0, col)
+        text = v._table() if getattr(v, "_classes_table", False) else _str(v, 0, col)
+        if col >= WIDTH and text and text[0] != "\n":
+            # (after a full line, a value that its own layout didn't move to the next line goes there, as Magma's:
+            # print P, [] puts [] on a line of its own)
+            text = "\n" + (v._table() if getattr(v, "_classes_table", False) else _str(v, 0, 0))
+        out += text
     _sys.stdout.write(out + "\n")
 
 
