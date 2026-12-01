@@ -124,6 +124,8 @@ const fullTierPaths = [
   // uploads with)
   /^web\/cloud\/share\//, /^web\/cloud\/remote\//, /^web\/cloud\/mirror\//, /^web\/cloud\/lti\//, /^web\/cloud\/support\//,
   /^web\/cloud\/(?:sync|files|site|fund)\//,
+  // (the signer origin's keys Worker and the fleet's routes: the signer gate's rows, web-sync.1, run only in the full tier)
+  /^web\/cloud\/(?:keys|fleet)\//,
   /^web\/workspace\/agent-chat\/mirror-format\.ts$/,
   // data loss: save, Trash, export, purge, and the workspace's store and its migrations
   /^web\/workspace\/[^/]*(?:trash|export|purge|save)[^/]*$/, /^web\/workspace\/export\//,

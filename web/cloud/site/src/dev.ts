@@ -22,6 +22,8 @@ export { SyncDocProbe } from "../../sync/dev-probe.ts";
 // (the remotes' two object classes (b4a), for the dev config's bindings; production exports neither)
 export { RemoteRelay } from "../../remote/relay.ts";
 export { RemoteAccount } from "../../remote/account.ts";
+// (the signer origin's entrypoint, which only the keys Worker's service binding reaches: ./index.ts)
+export { SignerGate } from "./index.ts";
 
 export default {
   async fetch(request, e, ctx) {

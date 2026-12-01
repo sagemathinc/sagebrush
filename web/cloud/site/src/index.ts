@@ -18,6 +18,10 @@ import { handleActive, type ActiveEnv } from "./active.ts";
 import { handleRemote, type RemoteEnv } from "../../remote/server.ts";
 import { handleFleet, type FleetEnv } from "../../fleet/server.ts";
 import { shareSession } from "../../fleet/person.ts";
+// (the signer origin's entrypoint (signer-session-gate-d1.md): a named WorkerEntrypoint that only the keys Worker's
+// SITE service binding reaches, kept with the route table it enforces in web/cloud/keys; ./prod.ts and ./dev.ts export
+// it from here. The default fetch below never makes its signer context: no request to it reaches SignerGate)
+export { SignerGate } from "../../keys/signer-gate.ts";
 
 // Static assets are served before this runs.  The atlas's pages are
 // rendered here from its static data (web/atlas), and kept in the edge

@@ -1,0 +1,30 @@
+// The site Worker that web/cloud/share/test-signer-sessions.mjs and web/cloud/fleet/test-fleet-signer.mjs run in
+// Miniflare: the site's own SignerGate (../keys/signer-gate.ts), exported by name as the site's entries export it, and a
+// public fetch as the site's (../site/src/index.ts): the share API, then the fleet with the site's own session. The tests'
+// seams (/__scheduled, /__disable, /__drain) are on the public fetch only; SignerGate is the site's, unchanged.
+import { disableAccount, drainRevokes, handleShare, scheduled, type ShareEnv } from "./server.ts";
+import { handleFleet, type FleetEnv } from "../fleet/server.ts";
+import { shareSession } from "../fleet/person.ts";
+export { SignerGate } from "../keys/signer-gate.ts";
+
+export default {
+  async fetch(req: Request, env: FleetEnv, ctx: { waitUntil(p: Promise<unknown>): void }) {
+    const u = new URL(req.url);
+    if (u.pathname === "/__scheduled" && req.method === "POST") {
+      await scheduled(env as ShareEnv);
+      return Response.json({ ok: true });
+    }
+    if (u.pathname === "/__disable" && req.method === "POST") {
+      await disableAccount(env as ShareEnv, ((await req.json()) as { account: string }).account);
+      return Response.json({ ok: true });
+    }
+    if (u.pathname === "/__drain" && req.method === "POST") return Response.json(await drainRevokes(env as ShareEnv, 100));
+    const shared = await handleShare(req, env as ShareEnv, ctx);
+    if (shared) return shared;
+    if (u.pathname.startsWith("/api/fleet/v1/") && env.FLEET_DB) {
+      const fleet = await handleFleet(req, env, {}, shareSession(env, ctx));
+      if (fleet) return fleet;
+    }
+    return new Response("not the API", { status: 404 });
+  },
+};

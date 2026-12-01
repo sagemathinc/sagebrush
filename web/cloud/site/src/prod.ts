@@ -14,6 +14,8 @@ export { SyncDoc } from "../../sync/doc.ts";
 // (connected computers: the relay's and the account's object classes, for the production config's bindings)
 export { RemoteRelay } from "../../remote/relay.ts";
 export { RemoteAccount } from "../../remote/account.ts";
+// (the signer origin's entrypoint, which only the keys Worker's service binding reaches: ./index.ts)
+export { SignerGate } from "./index.ts";
 
 export default {
   async fetch(request, e, ctx) {
