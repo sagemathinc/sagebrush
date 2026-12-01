@@ -153,8 +153,10 @@ def _report(e, line, col):
     session goes on."""
     if isinstance(e, SystemExit):
         raise e
-    # (no permutation group's context outlives the statement an error ends: _ctx_enter's)
+    # (no permutation group's context outlives the statement an error ends: _ctx_enter's, and _univ_enter's
+    # universes)
     _CYCLE_CTX[0] = 0
+    del _UNIVS[:]
     m = _re.match(r"name '([A-Za-z_][A-Za-z0-9_]*)' is not defined", str(e)) if isinstance(e, NameError) else None
     if m:
         # Magma rejects a statement that uses an undeclared identifier
@@ -648,7 +650,7 @@ def _coerce_ctx(R, x, pos=None):
 
 
 # [ U | ... ]'s universes being evaluated, innermost last (one left by an error is never read: an element's
-# _in_ctx always follows its own collection's _univ_enter)
+# _in_ctx always follows its own collection's _univ_enter; _report clears them with the statement)
 _UNIVS = []
 
 
