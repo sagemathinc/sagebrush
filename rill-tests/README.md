@@ -17,7 +17,7 @@ Rill is Sagebrush's R mode (the design: `design/rill.md`). This directory holds 
 ## Distribution accuracy
 
 With mpmath installed, run `python3 rill-tests/check-dist.py` on a checkout with Rill's distribution builtins.
-The checker evaluates 2,856 seeded scalar calls across all 21 registered d/p/q functions through the Rill
+The checker evaluates 2,858 scalar calls (2,856 seeded plus two fixed boundaries) across all 21 registered d/p/q functions through the Rill
 parser and evaluator in CPython and reads the
 returned doubles before display rounding. The mathematical reference uses mpmath at 200 bits. This check
 requires no R installation. Use `--function pnorm` to rerun one function.
@@ -34,7 +34,8 @@ and formatting.
 
 The central t and F references use regularized incomplete beta probabilities and log-space inversion.
 Their grids cover finite positive degrees of freedom, both tails and both probability scales. Noncentral
-parameters and infinite degrees of freedom are not included. All 816 t/F grid points meet the 2/4-ulp target.
+parameters and infinite degrees of freedom are not included. All 818 t/F grid points meet the 2/4-ulp target,
+including two appended nonzero subnormal Cauchy-density witnesses where directly squaring the input overflows.
 The other families retain 264 individually pinned pre-existing outliers; these are regression tolerances,
 not claims that those results meet the mathematical accuracy target. Ten pins annotated
 `r_matched_inexactness` are oracle-confirmed R 4.5.3 results, not Rill compatibility errors. Their exact

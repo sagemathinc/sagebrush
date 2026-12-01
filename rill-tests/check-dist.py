@@ -104,7 +104,7 @@ def sample(family, i, rng):
 
 
 def cases(name):
-    """Generate 136 scalar calls, covering each flag combination equally."""
+    """Generate the seeded grid, then append fixed regression boundaries."""
     kind, family = name[0], name[1:]
     rng = random.Random(f"{SEED}:{name}")
     for lower in ((True,) if kind == "d" else (True, False)):
@@ -124,6 +124,11 @@ def cases(name):
                     else:
                         x = rng.random() if i % 3 == 0 else positive_sample(rng, -1022, -5)
                 yield (x, *params), lower, log_p
+    if name == "dt":
+        # Cauchy densities stay nonzero/subnormal even when binary64 x*x overflows.
+        # Append rather than renumbering the existing pointwise pins.
+        yield (1e155, 1.0), True, False
+        yield (-1e155, 1.0), True, False
 
 
 def log_complement(lp):
