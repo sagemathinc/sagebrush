@@ -640,7 +640,7 @@ def expand_dot(x, names, call):
         return e
 
     if not _is_op(rhs):
-        new = bare if isinstance(rhs, Sym) and rhs.name == "." else leaf(rhs, False)
+        new = leaf(rhs, True)
     else:
         stack = [[rhs, False, []]]
         new = None
@@ -662,7 +662,9 @@ def expand_dot(x, names, call):
                 stack[-1][2].append(r)
             else:
                 new = r
-    if not found[0] and new is rhs:
+    if not found[0]:
+        # (no `.`: data's names aren't read, so a repeated one is no error: terms(y ~ x, data = d) with two
+        # columns x is fine, R 4.5.3)
         return x
     dup = [n for k, n in enumerate(names) if n in names[:k]]
     if dup:

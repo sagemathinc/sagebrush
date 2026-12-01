@@ -103,3 +103,36 @@ model.matrix(y ~ g, m)
 d <- data.frame(y = 1:3, s = c("p", NA, "q"), b = c(TRUE, NA, FALSE))
 m <- model.frame(y ~ s + b, d, na.action = "na.pass")
 model.matrix(y ~ s + b, m)
+#-- mm-dup-names-no-dot
+d <- data.frame(y = 1:2, x = 2:3, x = 3:4, check.names = FALSE)
+model.matrix(y ~ x + 1, d)
+#-- mm-dup-names-dot
+d <- data.frame(y = 1:2, x = 2:3, x = 3:4, check.names = FALSE)
+model.matrix(y ~ ., d)
+#-- mm-frame-mismatch-response
+d2 <- data.frame(y = c(1, 2, 3), x = c(2, 5, 1))
+m <- model.frame(y ~ x, d2)
+model.matrix(~ x, m)
+model.matrix(z ~ x, m)
+#-- mm-frame-mismatch-variable
+d2 <- data.frame(y = c(1, 2, 3), x = c(2, 5, 1))
+m <- model.frame(y ~ x, d2)
+model.matrix(y ~ z, m)
+#-- mm-response-dropped
+d2 <- data.frame(y = c(1, 2, 3), x = c(2, 5, 1))
+m <- model.frame(y ~ x, d2)
+model.matrix(y ~ y + x, m)
+model.matrix(y ~ y + x, d2)
+attr(model.matrix(object = y ~ x + y, data = d2), "assign")
+model.matrix(y ~ x:y, d2)
+#-- mm-response-only
+d2 <- data.frame(y = c(1, 2, 3), x = c(2, 5, 1))
+model.matrix(y ~ y, d2)
+model.matrix(y ~ y - 1, d2)
+#-- mm-contrasts-backslash-name
+d3 <- data.frame(y = 1:3, `a\\b` = factor(c("u", "v", "u")), check.names = FALSE)
+mm <- model.matrix(y ~ `a\\b`, d3)
+names(attr(mm, "contrasts")); nchar(names(attr(mm, "contrasts"))); attr(mm, "contrasts"); attr(mm, "assign")
+#-- mm-many-levels
+g <- factor(c("1", "2"), levels = as.character(1:12000)); d4 <- data.frame(y = 1:2, g = g)
+dim(model.matrix(y ~ g, d4))

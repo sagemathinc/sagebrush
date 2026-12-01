@@ -154,3 +154,13 @@ model.frame(y ~ x, d, na.action = NULL)
 #-- asis-matrix
 I(matrix(1:4, 2))
 class(I(matrix(1:4, 2)))
+#-- mf-dup-names-dot
+d <- data.frame(y = 1:2, x = 2:3, x = 3:4, check.names = FALSE)
+model.frame(y ~ ., d)
+#-- terms-dup-names-no-dot
+d <- data.frame(y = 1:2, x = 2:3, x = 3:4, check.names = FALSE)
+attr(terms(y ~ x + 1, data = d), "term.labels")
+model.frame(y ~ x, d)
+#-- terms-dup-names-dot
+d <- data.frame(y = 1:2, x = 2:3, x = 3:4, check.names = FALSE)
+terms(y ~ ., data = d)

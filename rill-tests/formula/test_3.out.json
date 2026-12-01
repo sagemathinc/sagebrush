@@ -137,6 +137,54 @@
    "status": 0,
    "stderr": "",
    "stdout": "  (Intercept) sq bTRUE\n1           1  0     1\n2           1 NA    NA\n3           1  1     0\nattr(,\"assign\")\n[1] 0 1 2\nattr(,\"contrasts\")\nattr(,\"contrasts\")$s\n[1] \"contr.treatment\"\n\nattr(,\"contrasts\")$b\n[1] \"contr.treatment\"\n\n"
+  },
+  {
+   "id": "mm-dup-names-no-dot",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  (Intercept) x\n1           1 2\n2           1 3\nattr(,\"assign\")\n[1] 0 1\n"
+  },
+  {
+   "id": "mm-dup-names-dot",
+   "status": 1,
+   "stderr": "Error in terms.formula(object, data = data) : \n  duplicated name 'x' in data frame using '.'\nCalls: model.matrix -> model.matrix.default -> terms -> terms.formula\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mm-frame-mismatch-response",
+   "status": 1,
+   "stderr": "Error in model.matrix.default(z ~ x, m) : \n  model frame and formula mismatch in model.matrix()\nCalls: model.matrix -> model.matrix.default\nExecution halted\n",
+   "stdout": "  (Intercept) x\n1           1 2\n2           1 5\n3           1 1\nattr(,\"assign\")\n[1] 0 1\n"
+  },
+  {
+   "id": "mm-frame-mismatch-variable",
+   "status": 1,
+   "stderr": "Error in model.matrix.default(y ~ z, m) : \n  model frame and formula mismatch in model.matrix()\nCalls: model.matrix -> model.matrix.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mm-response-dropped",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In model.matrix.default(y ~ y + x, m) :\n  the response appeared on the right-hand side and was dropped\n2: In model.matrix.default(y ~ y + x, m) :\n  problem with term 1 in model.matrix: no columns are assigned\nWarning messages:\n1: In model.matrix.default(y ~ y + x, d2) :\n  the response appeared on the right-hand side and was dropped\n2: In model.matrix.default(y ~ y + x, d2) :\n  problem with term 1 in model.matrix: no columns are assigned\nWarning messages:\n1: In model.matrix.default(object = y ~ x + y, data = d2) :\n  the response appeared on the right-hand side and was dropped\n2: In model.matrix.default(object = y ~ x + y, data = d2) :\n  problem with term 2 in model.matrix: no columns are assigned\n",
+   "stdout": "  (Intercept) x\n1           1 2\n2           1 5\n3           1 1\nattr(,\"assign\")\n[1] 0 2\n  (Intercept) x\n1           1 2\n2           1 5\n3           1 1\nattr(,\"assign\")\n[1] 0 2\n[1] 0 1\n  (Intercept) y:x\n1           1   2\n2           1  10\n3           1   3\nattr(,\"assign\")\n[1] 0 1\n"
+  },
+  {
+   "id": "mm-response-only",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In model.matrix.default(y ~ y, d2) :\n  the response appeared on the right-hand side and was dropped\n2: In model.matrix.default(y ~ y, d2) :\n  problem with term 1 in model.matrix: no columns are assigned\nWarning messages:\n1: In model.matrix.default(y ~ y - 1, d2) :\n  the response appeared on the right-hand side and was dropped\n2: In model.matrix.default(y ~ y - 1, d2) :\n  problem with term 1 in model.matrix: no columns are assigned\n",
+   "stdout": "  (Intercept)\n1           1\n2           1\n3           1\nattr(,\"assign\")\n[1] 0\n \n1\n2\n3\nattr(,\"assign\")\ninteger(0)\n"
+  },
+  {
+   "id": "mm-contrasts-backslash-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\\\\b\"\n[1] 3\n$`a\\\\b`\n[1] \"contr.treatment\"\n\n[1] 0 1\n"
+  },
+  {
+   "id": "mm-many-levels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]     2 12000\n"
   }
  ],
  "file": "rill-tests/formula/test_3.R",

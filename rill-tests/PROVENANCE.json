@@ -195,6 +195,21 @@
    "out_sha256": "681011e6a5c493b37d3538e30309ec3f18599ea5e1ef64b16b7c0d9f290f7034",
    "r_sha256": "86d9b3d429bd579bb0d5183512adc3cbfc26d966e3d37c099bbb698c2d8ed479"
   },
+  "rill-tests/formula/test_1.R": {
+   "cases": 83,
+   "out_sha256": "be6796e7aaee579fbf8e957fb81cf2ce02c1775596497516360a85b9d6b1a9b9",
+   "r_sha256": "ab585238763ce8d16e8cb259d56288330b08a99e4165491ac5a82a0c1043b69e"
+  },
+  "rill-tests/formula/test_2.R": {
+   "cases": 35,
+   "out_sha256": "caacf8b1b97fc0d7c5e718db027d5620b712034e06fad7d97e66c766eb139476",
+   "r_sha256": "dc33b04fb4022169add1a8e90a23207cc53329ee39cc87a88b5ec1788b3945c5"
+  },
+  "rill-tests/formula/test_3.R": {
+   "cases": 31,
+   "out_sha256": "2b0c47a7859d412beef5675c61f526350012c8eeffe0527893107a2883a3a61f",
+   "r_sha256": "0aabedeb2b930076179b00c5c009d282914544510ceb8b07680fbb0a99c43332"
+  },
   "rill-tests/fun/test_1.R": {
    "cases": 15,
    "out_sha256": "171464672e7aed21a65c49a9f6cee7150910ba7597c2a36178af863f1c0c3198",
@@ -469,21 +484,6 @@
    "cases": 14,
    "out_sha256": "a1e360a55f2cbb92e97b520d838f642eecea9d54a1a124f0ded3280f39622bb2",
    "r_sha256": "b4a25be9e35396e87b90a45e2766c16254d7b10870fa3d22dbe4095445de911d"
-  },
-  "rill-tests/formula/test_1.R": {
-   "cases": 83,
-   "out_sha256": "be6796e7aaee579fbf8e957fb81cf2ce02c1775596497516360a85b9d6b1a9b9",
-   "r_sha256": "ab585238763ce8d16e8cb259d56288330b08a99e4165491ac5a82a0c1043b69e"
-  },
-  "rill-tests/formula/test_2.R": {
-   "cases": 32,
-   "out_sha256": "d637e56f4778589292068f7fb8e82511903e4970047b3f4edf16c76a13a51dd7",
-   "r_sha256": "6e655002abaf2368e7399231e074c236bcff0356fa5b6de2de58b449143e7d7d"
-  },
-  "rill-tests/formula/test_3.R": {
-   "cases": 23,
-   "out_sha256": "323a488d59096465a57a3e2666e18b54dc3c934fd65fde04b041b999ce01cc76",
-   "r_sha256": "2bca84dec7a3d1b347826e13a6a093385a1914629070514dcef80ca71018f498"
   }
  },
  "format": "rill-provenance",

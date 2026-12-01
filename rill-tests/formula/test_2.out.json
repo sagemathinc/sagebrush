@@ -191,6 +191,24 @@
    "status": 0,
    "stderr": "",
    "stdout": "     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n[1] \"AsIs\"\n"
+  },
+  {
+   "id": "mf-dup-names-dot",
+   "status": 1,
+   "stderr": "Error in terms.formula(formula, data = data) : \n  duplicated name 'x' in data frame using '.'\nCalls: model.frame -> model.frame.default -> terms -> terms.formula\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "terms-dup-names-no-dot",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"x\"\n  y x\n1 1 2\n2 2 3\n"
+  },
+  {
+   "id": "terms-dup-names-dot",
+   "status": 1,
+   "stderr": "Error in terms.formula(y ~ ., data = d) : \n  duplicated name 'x' in data frame using '.'\nCalls: terms -> terms.formula\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/formula/test_2.R",

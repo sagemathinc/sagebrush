@@ -1359,6 +1359,9 @@ from _rill.parse import parse
 s = Session(lambda t: None, lambda t: None)
 s.evaluate(parse("d <- data.frame(y = rep(c(1, NA, 3, 4), 25000), x = rep(c(2, 3, NA, 5), 25000), g = factor(rep(c('a', 'b'), 50000)), s = rep(c('p', 'q', NA, 'r'), 25000))")[0])
 s.evaluate(parse("d2 <- data.frame(y = as.numeric(1:100000), x = as.numeric(1:100000))")[0])
+# (review) a factor of 300 levels, 298 of them over 1,024 characters, on 2 rows: the columns' names are the long part
+s.evaluate(parse('lv <- c("a", "b", paste0(paste(rep("x", 1030), collapse = ""), 1:298))')[0])
+s.evaluate(parse('d5 <- data.frame(y = 1:2, g = factor(c("a", "b"), levels = lv))')[0])
 mem.SMALL_BYTES = 0
 mem._allowance = lambda: (1 << 40, None)
 peak = [0]
@@ -1390,7 +1393,7 @@ M.ENTRIES["model.matrix"] = measured_mm
 out = {}
 for code in ["m <- model.frame(y ~ x + g + s, d)", "m <- model.frame(y ~ x, d2)", "m <- model.frame(y ~ ., d)",
              "m <- model.frame(y ~ x, d, na.action = 'na.pass')", "m <- model.matrix(y ~ x * g + s, d)",
-             "m <- model.matrix(y ~ x, d2)", "m <- model.matrix(y ~ g:s - 1, d)"]:
+             "m <- model.matrix(y ~ x, d2)", "m <- model.matrix(y ~ g:s - 1, d)", "m <- model.matrix(y ~ g, d5)"]:
     peak[0] = 0
     s.evaluate(parse(code)[0])
     out[code] = [used[0], peak[0], mem.open_bytes()]
@@ -1419,11 +1422,13 @@ import _memguard
 s = Session(lambda t: None, lambda t: None)
 s.evaluate(parse('d <- data.frame(y = 1:3, a = factor(c("a","b","c"), levels = letters), b = factor(c("a","b","c"), levels = letters), c = factor(c("a","b","c"), levels = letters))')[0])
 s.evaluate(parse("x <- 1:100000")[0])
+# (review) a factor of 12,000 levels on 2 rows: its levels, not its rows, set the work
+s.evaluate(parse('d4 <- data.frame(y = 1:2, g = factor(c("1", "2"), levels = as.character(1:12000)))')[0])
 s.evaluate(parse("m0 <- model.matrix(y ~ 1, d)")[0])
 s.evaluate(parse("f0 <- model.frame(~ 1)")[0])
 mem.SMALL_BYTES = 0
 out = {}
-for code in ["m <- dim(model.matrix(y ~ a:b:c, d))", "f <- dim(model.frame(~ x))"]:
+for code in ["m <- dim(model.matrix(y ~ a:b:c, d))", "f <- dim(model.frame(~ x))", "m <- dim(model.matrix(y ~ g, d4))"]:
     mem._allowance = lambda: (131072 - mem.open_bytes(), None)
     tracemalloc.start()
     try:
