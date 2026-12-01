@@ -143,6 +143,24 @@
    "status": 0,
    "stderr": "Warning message:\nIncompatible methods (\"Ops.ordered\", \"Ops.factor\") for \"*\" \nWarning message:\nIncompatible methods (\"Ops.ordered\", \"Ops.factor\") for \"*\" \nWarning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"*\" \nWarning message:\nIncompatible methods (\"Ops.ordered\", \"Ops.factor\") for \"*\" \n",
    "stdout": "[1] \"a\" \"b\"\n[1] \"ordered\" \"factor\" \n[1] \"factor\"\n[1] \"x\" \"y\"\n"
+  },
+  {
+   "id": "factor-mixed-array-names",
+   "status": 0,
+   "stderr": "Warning message:\nIncompatible methods (\"Ops.ordered\", \"Ops.factor\") for \"*\" \nWarning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"*\" \n",
+   "stdout": "NULL\nNULL\n[1] 1 2\n[1] \"factor\"\n[1] \"a\" \"b\"\n"
+  },
+  {
+   "id": "factor-mixed-empty",
+   "status": 0,
+   "stderr": "Warning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"*\" \nWarning message:\nIncompatible methods (\"Ops.ordered\", \"Ops.factor\") for \"*\" \nWarning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"*\" \n",
+   "stdout": "[1] 0\nNULL\n[1] \"factor\"\ncharacter(0)\ninteger(0)\n[1] \"integer\"\nNULL\nNULL\n"
+  },
+  {
+   "id": "factor-mixed-nonconformable",
+   "status": 1,
+   "stderr": "Error in f * o : non-conformable arrays\nIn addition: Warning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"*\" \nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/mat/test_5.R",

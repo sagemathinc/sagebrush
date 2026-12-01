@@ -329,19 +329,28 @@ def _factor_ops(sess, call, op, vs):
     if len(vs) == 2 and None not in kinds and kinds[0] != kinds[1]:
         # (a factor against an ordered one: R 4.5.3 finds two Ops methods, warns without a call and does the
         # arithmetic on the codes with arithmetic's attributes, class and levels among them: the longer operand's,
-        # or at equal lengths both, the first's first (ordered("a") * factor(c("a", "b")) is a factor, and a
-        # dimensioned factor keeps its dim on either side))
+        # or at equal lengths both, the first's first, without names under a dim (ordered("a") * factor(c("a",
+        # "b")) is a factor, and a dimensioned factor keeps its dim on either side); against an empty operand, the
+        # empty one's, or none beside a dim; two different dims are non-conformable)
         methods = ['"Ops.%s"' % k for k in kinds]
         sess.warn('Incompatible methods (%s, %s) for "%s"' % (methods[0], methods[1], op))
         a, b = vs
-        if len(a.data) == len(b.data) and "dim" in a.attrs and "dim" in b.attrs and \
-                a.attrs["dim"].data != b.attrs["dim"].data:
-            raise NotSupported("arithmetic between factors of different dimensions")
+        la, lb = len(a.data), len(b.data)
+        if "dim" in a.attrs and "dim" in b.attrs and a.attrs["dim"].data != b.attrs["dim"].data:
+            raise RError("non-conformable arrays", call)
         r = arith(sess, call, [(None, RVector(v.type, v.data)) for v in vs])
-        if len(a.data) == len(b.data):
+        if la == lb:
             attrs = {**b.attrs, **a.attrs}
+            if "dim" in attrs:
+                attrs.pop("names", None)
+        elif la == 0 or lb == 0:
+            empty, other = (a, b) if la == 0 else (b, a)
+            attrs = {} if "dim" in other.attrs else dict(empty.attrs)
         else:
-            attrs = dict(a.attrs if len(a.data) > len(b.data) else b.attrs)
+            longer, shorter = (a, b) if la > lb else (b, a)
+            if "dim" in shorter.attrs:
+                raise NotSupported("arithmetic between a dimensioned factor and a longer one")
+            attrs = dict(longer.attrs)
         return RVector(r.type, r.data, attrs)
     if "ordered" in kinds and "factor" not in kinds:
         method, msg = "Ops.ordered", "'%s' is not meaningful for ordered factors" % op

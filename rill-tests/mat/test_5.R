@@ -58,3 +58,10 @@ outer(a, a)
 #-- factor-mixed-attributes
 f <- factor(c("a", "b")); o <- ordered("z"); x <- o * f; as.character(x)
 f2 <- factor(c("a", "b")); o2 <- ordered(c("a", "b")); class(o2 * f2); class(f2 * o2); attr(ordered(c("x", "y")) * factor(c("q", "r")), "levels")
+#-- factor-mixed-array-names
+o <- outer(1, 1:2, "ordered"); f <- factor(c(x = "a", y = "b")); names(o * f); x <- f * o; names(x); dim(x); class(x); attr(x, "levels")
+#-- factor-mixed-empty
+z <- factor(character()) * ordered(c(x = "a", y = "b")); length(z); names(z); class(z); attr(z, "levels")
+f <- outer(1, 1:2, "factor"); o <- ordered(character()); o * f; x <- f * o; class(x); attr(x, "levels"); dim(x)
+#-- factor-mixed-nonconformable
+f <- outer(1, 1:2, "factor"); o <- outer(1, 1:4, "ordered"); dim(f * o)
