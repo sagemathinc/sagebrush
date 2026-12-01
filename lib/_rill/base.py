@@ -795,9 +795,30 @@ def print_value(sess, v, digits=None):
     if isinstance(v, RList):
         _print_list(sess, v, opts)
         return
+    if isinstance(v, RVector) and v.attrs and "class" in v.attrs and "dim" not in v.attrs:
+        _print_classed(sess, v, digits)
+        return
     with _print_reservation(v):
         if fmt.print_value(v, sess.write_out, opts) is None:
             raise NotSupported("printing this value")
+
+
+# (classes Rill makes whose vectors R prints with print.default, showing the class as an attribute; "AsIs", whose
+# print method shows the vector alone, R 4.5.3)
+PRINTED_CLASSES = {"omit", "exclude"}
+
+
+def _print_classed(sess, v, digits):
+    """A classed vector without a print method of its own: the vector with its names, then attr(,"class"); an AsIs
+    vector without it."""
+    cls = list(v.attrs["class"].data)
+    if set(v.attrs) - {"names", "class"} or not (cls == ["AsIs"] or (len(cls) == 1 and cls[0] in PRINTED_CLASSES)):
+        raise NotSupported("printing this value")
+    plain = RVector(v.type, v.data, {"names": v.attrs["names"]} if "names" in v.attrs else None)
+    print_value(sess, plain, digits)
+    if cls != ["AsIs"]:
+        sess.write_out('attr(,"class")\n')
+        print_value(sess, v.attrs["class"])
 
 
 def _print_factor(sess, v, opts):
@@ -1114,8 +1135,8 @@ PREFLIGHT["attr"] = _preflight_attr
 # rill-more group)
 
 def _lazy(module, name):
-    """The builtin `name` of mat.py, dist.py, cplx.py, stats.py, strs.py, coefmat.py or formula.py, the module imported
-    at its first call."""
+    """The builtin `name` of mat.py, dist.py, cplx.py, stats.py, strs.py, coefmat.py, formula.py or models.py, the
+    module imported at its first call."""
     def run(sess, call, args):
         if module == "mat":
             from .mat import ENTRIES
@@ -1129,6 +1150,8 @@ def _lazy(module, name):
             from .stats import ENTRIES
         elif module == "formula":
             from .formula import ENTRIES
+        elif module == "models":
+            from .models import ENTRIES
         else:
             from .dist import ENTRIES
         return ENTRIES[name](sess, call, args)
@@ -1195,6 +1218,8 @@ formula_ = _lazy("formula", "formula")
 as_formula_ = _lazy("formula", "as.formula")
 terms_ = _lazy("formula", "terms")
 labels_ = _lazy("formula", "labels")
+model_frame_ = _lazy("models", "model.frame")
+I_ = _lazy("models", "I")
 
 
 # each builtin's signature for R's matching (args.py), as R declares it: a closure's formals, or a primitive's
@@ -1333,6 +1358,10 @@ FORMALS = {
     "as.formula": Closure("object", "env", required=("object",)),
     "terms": Closure("x", DOTS, required=("x",)),
     "labels": Closure("object", DOTS, required=("object",)),
+    # (model.frame's generic and model.frame.default's formals, as one: R 4.5.3 matches the method's)
+    "model.frame": Closure("formula", "data", "subset", "na.action", "drop.unused.levels", "xlev", DOTS,
+                           required=("formula",)),
+    "I": Closure("x", required=("x",)),
 }
 for _f in ("as.logical", "as.integer", "as.numeric", "as.double", "as.character", "as.complex"):
     FORMALS[_f] = Primitive("x", dots=True, least=0)
@@ -1514,6 +1543,8 @@ BUILTINS["formula"] = formula_
 BUILTINS["as.formula"] = as_formula_
 BUILTINS["terms"] = terms_
 BUILTINS["labels"] = labels_
+BUILTINS["model.frame"] = model_frame_
+BUILTINS["I"] = I_
 # replacement functions, called by eval.py's replacement path (assign.py)
 BUILTINS["[<-"] = subassign
 BUILTINS["[[<-"] = subassign2
@@ -1543,7 +1574,8 @@ METHODS = {"seq": ("seq", "seq.default"), "str": ("str", "str.default"), "mean":
            "unique": ("unique", "unique.default"), "duplicated": ("duplicated", "duplicated.default"),
            "solve": ("solve", "solve.default"), "det": ("det", "determinant", "determinant.matrix"),
            "chol": ("chol", "chol.default"), "quantile": ("quantile", "quantile.default"),
-           "median": ("median", "median.default"), "terms": ("terms", "terms.formula")}
+           "median": ("median", "median.default"), "terms": ("terms", "terms.formula"),
+           "model.frame": ("model.frame", "model.frame.default")}
 # base's constants (values, not functions)
 VALUES = {"pi": RVector("double", [math.pi]), "T": RVector("logical", [True]), "F": RVector("logical", [False])}
 VALUES["letters"] = letters

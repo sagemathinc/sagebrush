@@ -95,6 +95,7 @@ class Session:
         self.write_err = write_err
         self.visible = True
         self.depth = 0
+        self.data_columns = None
 
     def warn(self, message, call=None):
         self.warnings.append((call, message))
@@ -113,7 +114,10 @@ class Session:
     # ---------------------------------------------------------------- lookup
 
     def lookup(self, name):
-        """A variable's value: R's global environment, then the builtins and datasets."""
+        """A variable's value: R's global environment, then the builtins and datasets; first, while model.frame()
+        evaluates a formula's variables, its data's columns (self.data_columns)."""
+        if self.data_columns is not None and name in self.data_columns:
+            return self.data_columns[name]
         v = self.globals.get(name)
         if v is not None:
             return v

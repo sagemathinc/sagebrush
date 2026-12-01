@@ -541,6 +541,8 @@ cases["c(a = t100)"] = 100 * 32 * 2 + 100 * 136 * 2 + 4 * (100 + 192)
 cases["class(mx)"] = 2 * 136
 cases["inherits(x, ch, TRUE)"] = 2 * 32
 cases["all.vars(fxz)"] = 7 * 136 + 2 * 7 * 8
+# (I: its copy of x, classed)
+cases["I(x)"] = 50 * 32
 peak = [0]
 real_enter = mem.Reservation.__enter__
 def spy(self):
@@ -1338,5 +1340,55 @@ print(json.dumps(out))
     assert.ok(used > 1000, `${what}: the measure saw the work (${used})`);
     assert.ok(used <= reserved, `${what}: allocated ${used} bytes, reserved ${reserved}`);
     assert.equal(left, 0, `${what}: nothing left reserved`);
+  }
+});
+
+// (model frames) model.frame() reserves the kept-rows flags, its columns, the row names and the dropped rows'
+// positions and names, each for every row, before it builds them; on the host's CPython, whose tracemalloc counts
+// every allocation, its measured peak stays within that (100,000 rows with missing values, a factor and strings)
+test("§8.5: model.frame()'s measured peak stays within its reservation", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+import _rill.models as M
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse("d <- data.frame(y = rep(c(1, NA, 3, 4), 25000), x = rep(c(2, 3, NA, 5), 25000), g = factor(rep(c('a', 'b'), 50000)), s = rep(c('p', NA), 50000))")[0])
+s.evaluate(parse("d2 <- data.frame(y = as.numeric(1:100000), x = as.numeric(1:100000))")[0])
+mem.SMALL_BYTES = 0
+mem._allowance = lambda: (1 << 40, None)
+peak = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    peak[0] = max(peak[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+real_mf = M.model_frame
+used = [0]
+def measured(sess, call, args):
+    tracemalloc.start()
+    try:
+        return real_mf(sess, call, args)
+    finally:
+        used[0] = tracemalloc.get_traced_memory()[1]
+        tracemalloc.stop()
+M.ENTRIES["model.frame"] = measured
+out = {}
+for code in ["m <- model.frame(y ~ x + g + s, d)", "m <- model.frame(y ~ x, d2)", "m <- model.frame(y ~ ., d)",
+             "m <- model.frame(y ~ x, d, na.action = 'na.pass')"]:
+    peak[0] = 0
+    s.evaluate(parse(code)[0])
+    out[code] = [used[0], peak[0], mem.open_bytes()]
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  for (const [code, [used, reserved, left]] of Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!))) {
+    assert.ok(used > 100000, `${code}: the measure saw the work (${used})`);
+    assert.ok(used <= reserved, `${code}: allocated ${used} bytes, reserved ${reserved}`);
+    assert.equal(left, 0, `${code}: nothing left reserved`);
   }
 });

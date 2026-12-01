@@ -450,7 +450,7 @@ def _label(e):
     return "\n".join(fmt.deparse_lines(e, cutoff=500))
 
 
-def _variables(lhs, rhs, call, warn=None):
+def _variables(lhs, rhs, call, warn=None, data=False):
     """The variables, left to right, each once (by _key): [(expr, label)] and each key's index."""
     out, at = [], {}
 
@@ -488,7 +488,7 @@ def _variables(lhs, rhs, call, warn=None):
             raise RError("invalid model formula in ExtractVars", call)
         else:
             raise NotSupported("terms() of a formula with this operand")
-    if dot:
+    if dot and not data:
         raise RError("'.' in formula and no 'data' argument", call)
     return out, at
 
@@ -549,7 +549,10 @@ def _encode(rhs, at, charge, call):
             stack.append([e.args[0][1], parity, []])
             continue
         stack.pop()
-        if isinstance(e, Sym) or (isinstance(e, Lang) and not _is_op(e)):
+        if isinstance(e, Sym) and e.name == ".":
+            # (a `.` left after expansion, with data of no other columns: no terms, R 4.5.3)
+            r = []
+        elif isinstance(e, Sym) or (isinstance(e, Lang) and not _is_op(e)):
             r = [1 << at[_key(e)]]
         elif _number(e):
             intercept[0] = parity if e.data[0] == 1 else not parity
@@ -603,8 +606,71 @@ def _popcount(t):
     return bin(t).count("1")
 
 
-def terms_formula(x, keep_order, call, warn=None):
-    """terms(x) of a formula: the terms object (see the module's docstring)."""
+def _plus_chain(names):
+    e = sym(names[0])
+    for n in names[1:]:
+        e = Lang(sym("+"), [(None, e), (None, sym(n))])
+    return e
+
+
+def expand_dot(x, names, call):
+    """The formula with each `.` of its right side, outside any other call, standing for data's columns but those
+    on the left side (R 4.5.3: y ~ . is y ~ x + g; elsewhere they are parenthesized, y ~ a - (x + g), but as the
+    whole right side or a `+`'s left operand; one column is its name; none leaves the `.`).  A variable not in
+    the data after a `.` makes R warn that its variable list changed: refused."""
+    lhs = x.args[0][1] if len(x.args) == 2 else None
+    on_left = set(_all_vars(lhs, False, -1, True).data) if lhs is not None else set()
+    cols = [n for n in names if n not in on_left]
+    rhs = x.args[-1][1]
+    if not cols:
+        return x
+    bare = _plus_chain(cols)
+    wrapped = bare if len(cols) == 1 else Lang(sym("("), [(None, bare)])
+    # (rebuilt bottom-up on a stack: each frame an operator call and its rebuilt operands so far)
+    seen_dot, found = [False], [False]
+
+    def leaf(e, left_of_plus):
+        if isinstance(e, Sym) and e.name == ".":
+            seen_dot[0] = found[0] = True
+            return bare if left_of_plus else wrapped
+        if seen_dot[0] and (isinstance(e, Sym) and e.name not in names or isinstance(e, Lang) and not _is_op(e)):
+            raise NotSupported("a formula's '.' with other variables after it")
+        return e
+
+    if not _is_op(rhs):
+        new = bare if isinstance(rhs, Sym) and rhs.name == "." else leaf(rhs, False)
+    else:
+        stack = [[rhs, False, []]]
+        new = None
+        while stack:
+            frame = stack[-1]
+            e, left_of_plus, done = frame
+            if len(done) < len(e.args):
+                k = len(done)
+                a = e.args[k][1]
+                lp = (e.fn.name == "+" and len(e.args) == 2 and k == 0) or e.fn.name == "("
+                if _is_op(a) and not (e.fn.name == "^" and k == 1):
+                    stack.append([a, lp, []])
+                else:
+                    done.append(a if e.fn.name == "^" and k == 1 else leaf(a, lp))
+                continue
+            stack.pop()
+            r = Lang(e.fn, [(name, v) for (name, _), v in zip(e.args, done)])
+            if stack:
+                stack[-1][2].append(r)
+            else:
+                new = r
+    if not found[0] and new is rhs:
+        return x
+    args = list(x.args[:-1]) + [(x.args[-1][0], new)]
+    return Lang(x.fn, args, x.attrs)
+
+
+def terms_formula(x, keep_order, call, warn=None, data_names=None):
+    """terms(x) of a formula: the terms object (see the module's docstring); with data's column names, its `.`
+    expanded first (expand_dot)."""
+    if data_names is not None and len(x.args) in (1, 2):
+        x = expand_dot(x, data_names, call)
     if len(x.args) == 2:
         lhs, rhs = x.args[0][1], x.args[1][1]
     elif len(x.args) == 1:
@@ -617,7 +683,7 @@ def terms_formula(x, keep_order, call, warn=None):
     charge = _Charge(0)
     try:
         charge.hold(mem.reserve(nodes, "list", (nodes, "character"), extra_bytes=2 * chars + DEPARSE_PIECE_BYTES * nodes))
-        vars_, at = _variables(lhs, rhs, call, warn)
+        vars_, at = _variables(lhs, rhs, call, warn, data_names is not None)
         nv = len(vars_)
         charge.extra = nv // 8 + 1
         ts, intercept = _encode(rhs, at, charge, call)
@@ -675,8 +741,17 @@ def terms(sess, call, args):
     if sum(1 for name, _ in args if name == "keep.order") > 1:
         raise NotSupported("terms() with keep.order given twice")
     keep = False
+    data_names = None
     for name, v in args:
         if name == "x":
+            continue
+        if name == "data":
+            from .frames import is_df
+            if v is NULL:
+                continue
+            if not is_df(v):
+                raise NotSupported("terms() with this data =")
+            data_names = list(v.attrs["names"].data)
             continue
         if name != "keep.order":
             raise NotSupported("terms() with these arguments")
@@ -687,7 +762,7 @@ def terms(sess, call, args):
         if "terms" in _class_attr(x):
             return x
         # (its errors name terms.formula: base.METHODS)
-        return terms_formula(x, keep, call, sess.warn)
+        return terms_formula(x, keep, call, sess.warn, data_names)
     if isinstance(x, RVector):
         # (terms.default reads x$terms first: R 4.5.3's error for an atomic vector)
         err = RError("$ operator is invalid for atomic vectors", Lang(sym("$"), [(None, sym("x")), (None, sym("terms"))]))
