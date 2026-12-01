@@ -168,3 +168,9 @@ def h_cycle():
     with matplotlib.rc_context({"axes.prop_cycle": matplotlib.cycler(color=["red", "blue"])}):
         return h.get_facecolor(), h.get_edgecolor()
 r("handle C0 under another cycle", h_cycle)
+# a transparent ('none') patch under an alpha: its handle stays transparent; an invalid color refused when given
+def h_none():
+    fig, ax = plt.subplots(); ax.add_patch(Rectangle((0, 0), 1, 1, facecolor="none", edgecolor="none", alpha=.25, label="R"))
+    h = ax.legend().legend_handles[0]; return h.get_facecolor(), h.get_edgecolor()
+r("handle of a transparent patch under an alpha", h_none)
+r("an invalid face color", lambda: Rectangle((0, 0), 1, 1, facecolor=(1, 0, 0, 2)).get_facecolor())

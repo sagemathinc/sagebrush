@@ -274,12 +274,13 @@ def _handle_artist(p):
 def _given_rgba(c):
     """a color a patch was given, as RGBA when it was set, as matplotlib stores it: a list changed later, or a 'C0'
     under another color cycle, doesn't change it; None stays None (one it can't read, as it is)"""
-    if c is None:
-        return None
+    if c is None or (isinstance(c, str) and c.lower() == "none"):
+        # ('none' stays 'none': transparent under any alpha, as matplotlib's to_rgba('none', alpha))
+        return c
     from matplotlib.colors import to_rgba as _rgba
     try:
         return _rgba(c)
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, NotImplementedError):
         return c
 
 
