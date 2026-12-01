@@ -4151,14 +4151,22 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   const s1 = await commit(a, "a", "/ic1");
   await sleep(150);
   ok(JSON.stringify(notices(b)) === JSON.stringify([s1]) && notices(a).length === 0 && notices(c).length === 0, `index_changed (1): the other socket is told the head ${s1}; the sender and a socket before hello are not`);
-  // (2) A and B commit inside one window: A is told B's head, B gets nothing (auth's known-head case)
+  // (2) A and B commit inside one window: A is told B's head, B gets nothing (auth's known-head case).  (The window is
+  // 60 s from s2a's flush until both commits are in, so they land in one window however slow this box is; back to
+  // 250 ms, the pending flush is sent at that window's end, and its notice to A awaited)
   await quiet();
   const s2a = await commit(a, "a", "/ic2a"); // (flushed at once: B and D told s2a)
+  await acct.testNotifyMs({ ms: 60_000 });
   const s2b = await commit(a, "a", "/ic2b"); // (inside the window: the timer)
   const s2c = await commit(b, "b", "/ic2c");
-  await sleep(400);
-  const na = notices(a), nb = notices(b);
-  ok(JSON.stringify(na) === JSON.stringify([s2c]) && JSON.stringify(nb) === JSON.stringify([s2a]), `index_changed (2): in one window, A is told B's head ${s2c} and B nothing after its own commit (A ${JSON.stringify(na)}, B ${JSON.stringify(nb)})`);
+  const held2 = await acct.notifyPending();
+  await acct.testNotifyMs({ ms: 0 });
+  const na = [], nb = [];
+  await until(async () => (na.push(...notices(a)), na.includes(s2c)), 5000);
+  await sleep(150);
+  na.push(...notices(a));
+  nb.push(...notices(b));
+  ok(held2 === true && JSON.stringify(na) === JSON.stringify([s2c]) && JSON.stringify(nb) === JSON.stringify([s2a]), `index_changed (2): in one window (pending ${held2}), A is told B's head ${s2c} and B nothing after its own commit (A ${JSON.stringify(na)}, B ${JSON.stringify(nb)})`);
   notices(d);
   // (3) another device commits after the window's first send: A and B are both told its head
   await quiet();
