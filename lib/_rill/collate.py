@@ -135,22 +135,25 @@ def _prefix(a, b):
 
 def _level(a, b, i, table):
     """-1, 0 or 1 as a's weights at one level from a[i] on order before, with or after b's: translated a chunk at
-    a time and compared natively, holding at most two chunks' weights."""
+    a time, the chunks doubling from 64 characters to 4096 (an early difference costs little, a long equal
+    stretch is compared natively), holding at most two chunks' weights."""
     ia = ib = i
     wa = wb = ""
+    size = 64
     while True:
-        while len(wa) < _CHUNK and ia < len(a):
-            wa += a[ia:ia + _CHUNK].translate(table)
-            ia += _CHUNK
-        while len(wb) < _CHUNK and ib < len(b):
-            wb += b[ib:ib + _CHUNK].translate(table)
-            ib += _CHUNK
+        while len(wa) < size and ia < len(a):
+            wa += a[ia:ia + size].translate(table)
+            ia += size
+        while len(wb) < size and ib < len(b):
+            wb += b[ib:ib + size].translate(table)
+            ib += size
         if not wa or not wb:
             return (1 if wa else 0) - (1 if wb else 0)
         n = min(len(wa), len(wb))
         if wa[:n] != wb[:n]:
             return -1 if wa[:n] < wb[:n] else 1
         wa, wb = wa[n:], wb[n:]
+        size = min(2 * size, _CHUNK)
 
 
 def _compare(a, b):
