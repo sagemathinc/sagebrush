@@ -56,6 +56,8 @@ test("each widening operation is refused one byte under the typed buffers it all
       "S6 = rng.standard_normal((60, 60)); L.cholesky(S6 @ S6.T + 60 * np.eye(60))",
       "SPDI = 2 * np.eye(1024, dtype=np.int64)",
       "SPDT = (2.0 * np.eye(900))[::-1, ::-1].T",
+      // (cho_solve's factor of SPD with SPD itself as the source, as a float32 reversed transposed view: copied)
+      "CF = np.linalg.cholesky(SPD).T.copy(); SRC32 = SPD.astype(np.float32)[::-1, ::-1].T",
     ].join("\n"),
   });
   const main = Obj.getattr(require("../src/runtime").R.importModule("__main__"), "__dict__");
@@ -91,6 +93,8 @@ test("each widening operation is refused one byte under the typed buffers it all
     // which is counted too, below: astra ND657-ADMIT-1, at astra's n = 1024)
     ["cholesky int64", () => call("L", "cholesky", [g("SPDI")])],
     ["cholesky of a view", () => call("L", "cholesky", [g("SPDT")])],
+    ["cho_solve", () => call("L", "cho_solve", [g("CF"), g("BM"), false])],
+    ["cho_solve with a float32 view as the source", () => call("L", "cho_solve", [g("CF"), g("BM"), false, g("SRC32")])],
     ["eigh", () => call("L", "eigh", [g("SPD"), false])],
     ["eig", () => call("L", "eig", [g("S"), false])],
     ["eig complex", () => call("L", "eig", [g("ROT"), false])],
@@ -136,6 +140,51 @@ test("each widening operation is refused one byte under the typed buffers it all
           assert.ok(refused !== null && Obj.isinstance(refused, Obj.T.MemoryError), `${name}: not refused one byte under its ${A} bytes`);
       assert.match(F.str(refused), /needs .* of working memory, more than Sagebrush's limit of|Unable to allocate/, name);
       assert.equal(after, 0, `${name}: the refused call allocated ${after} bytes`);
+    }
+  } finally {
+    Object.assign(np.ARRAY_LIMITS, saved);
+  }
+});
+
+// _nplinalg.cho_solve's optional source (the matrix the factor came from, for rcond) is charged as n x n: a source
+// of another shape (here a large non-contiguous float32 view, which a float64 copy would double, and a 3-D one), or
+// a complex one, with a tiny factor and right-hand side, is refused with ValueError before anything is admitted or
+// allocated, under the default caps and under a cap that only the tiny call's own work fits.
+test("cho_solve refuses a source that is not the factor's n x n real matrix before allocating anything", async () => {
+  const { notebookSession } = require("../src/notebook-session");
+  const np = require("../src/runtime/numpy");
+  const Obj = require("../src/runtime/object");
+  const F = require("../src/runtime/format");
+  const s = notebookSession(() => {}, { captureStreams: true });
+  await s.ready;
+  await s.handle({
+    id: 1,
+    code: [
+      "import numpy as np, _nplinalg as L",
+      "C2 = np.array([[2.0, 1.0], [0.0, 2.0]]); B2 = np.array([[6.0], [7.0]])",
+      "BIG = np.ones((1600, 1200), dtype=np.float32).T[::2]",
+      "CUBE = np.ones((2, 2, 600)); CPLX = np.eye(2) + 0j",
+    ].join("\n"),
+  });
+  const main = Obj.getattr(require("../src/runtime").R.importModule("__main__"), "__dict__");
+  const g = (name: string) => Obj.callObj(Obj.getattr(main, "__getitem__"), [name]);
+  const f = (src: string) => () => Obj.callObj(Obj.getattr(g("L"), "cho_solve"), [g("C2"), g("B2"), false, g(src)]);
+  const saved = { ...np.ARRAY_LIMITS };
+  try {
+    for (const cap of [saved.bytes, 8 * 64]) {
+      np.ARRAY_LIMITS.bytes = cap;
+      for (const src of ["BIG", "CUBE", "CPLX"]) {
+        counter.bytes = 0;
+        let refused: any = null;
+        try {
+          f(src)();
+        } catch (e) {
+          refused = e;
+        }
+        assert.ok(refused !== null && Obj.isinstance(refused, Obj.T.ValueError), `${src} under ${cap}: ${refused && F.str(refused)}`);
+        assert.match(F.str(refused), /source must be the real n x n matrix/, src);
+        assert.equal(counter.bytes, 0, `${src} under ${cap}: the refused call allocated ${counter.bytes} bytes`);
+      }
     }
   } finally {
     Object.assign(np.ARRAY_LIMITS, saved);
