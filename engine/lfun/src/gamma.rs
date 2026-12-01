@@ -323,7 +323,12 @@ fn continued_fraction(a: C64, z: C64) -> Result<Scaled, String> {
         d = d.recip();
         let delta = c * d;
         f = f * delta;
-        if (delta - 1.0).abs() < 1e-16 {
+        let change = delta - 1.0;
+        // Norm convergence alone can miss an imaginary correction when the
+        // arguments are almost real, especially near an integer a where a
+        // real numerator vanishes. Use the scale of the imaginary parts.
+        let imag_scale = f.im.abs().max(a.im.abs()).max(z.im.abs());
+        if change.abs() < 1e-16 && (f * change).im.abs() <= 8.0 * f64::EPSILON * imag_scale {
             return Ok(Scaled { ln: a * z.ln() - z, m: f.recip() });
         }
         // (every 32 steps: a sweep of inputs used by the L-series observed about 130 at its slowest sampled point)
