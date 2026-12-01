@@ -1497,6 +1497,18 @@ test("a collection made from one over a field stays over that field when integer
   assert.match(u, /^Rational Field\nFinite field of size 7\nFinite field of size 7\nend\n$/, u);
 });
 
+test("Valuation of polynomials over the integers and over the rationals together is refused in words, never Magma 2.18's non-valuations (Codex on #2642)", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  const src = "Z<t> := PolynomialRing(Integers()); P<x> := PolynomialRing(Rationals());\n" +
+    "Valuation(x^4+1, t^2);\nValuation(t^2, x);\nValuation(x^2+2*x+1, t+1);\nValuation(x^2, Z!2);\nValuation(x^2, x);\n\"end\";\n";
+  const out = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src, encoding: "utf8" }).stdout as string;
+  const said = "Valuation of polynomials over the integers and over the rationals together is not supported yet";
+  assert.equal(out.replace(/\s+/g, " ").split(said).length - 1, 4, out);
+  assert.ok(out.endsWith("2\nend\n"), out);
+  assert.doesNotMatch(out, /TypeError|Traceback/);
+});
+
 test("GCD, GreatestCommonDivisor, LCM, LeastCommonMultiple, XGCD and ExtendedGreatestCommonDivisor name themselves in their errors; Xgcd takes integers or polynomials", () => {
   const { spawnSync } = require("node:child_process");
   const { join } = require("node:path");
