@@ -63,7 +63,7 @@ const NOW = new Date("2026-12-02T12:00:00Z");
 }
 // ---- none open: the hold deleted, the cleared issue's pull requests queued again, once
 {
-  const cleared = issue(12, "census", { state: "closed", cleared: { run: 7, at: "2026-12-02T11:00:00Z" }, held: [1, 2, 3, 4, 5, 6], closed_at: "2026-12-02T11:00:00Z" });
+  const cleared = issue(12, "census", { state: "closed", cleared: { run: 7, at: "2026-12-02T11:00:00Z", sha: SHA }, held: [1, 2, 3, 4, 5, 6], closed_at: "2026-12-02T11:00:00Z" });
   const prs = {
     1: { id: "P1", state: "OPEN", isDraft: false, isInMergeQueue: false, baseRefName: "master" },
     2: { id: "P2", state: "MERGED", isDraft: false, isInMergeQueue: false, baseRefName: "master" },
@@ -88,10 +88,10 @@ const NOW = new Date("2026-12-02T12:00:00Z");
 }
 // (not while any issue is still open; not an issue closed long ago)
 {
-  const cleared = issue(12, "census", { state: "closed", cleared: { run: 7, at: "x" }, held: [1], closed_at: "2026-12-02T11:00:00Z" });
+  const cleared = issue(12, "census", { state: "closed", cleared: { run: 7, at: "x", sha: SHA }, held: [1], closed_at: "2026-12-02T11:00:00Z" });
   const s = stub({ issues: [cleared, issue(13, "modes")], prs: { 1: { id: "P1", state: "OPEN", isDraft: false, isInMergeQueue: false, baseRefName: "master" } } });
   assert.deepEqual(plan({ gh: s.gh, repo: REPO, now: NOW }).requeue, [], "still held");
-  const old = issue(12, "census", { state: "closed", cleared: { run: 7, at: "x" }, held: [1], closed_at: "2026-11-25T11:00:00Z" });
+  const old = issue(12, "census", { state: "closed", cleared: { run: 7, at: "x", sha: SHA }, held: [1], closed_at: "2026-11-25T11:00:00Z" });
   assert.deepEqual(plan({ gh: stub({ issues: [old] }).gh, repo: REPO, now: NOW }).requeue, [], "closed a week ago");
   n += 2;
 }
@@ -109,7 +109,7 @@ const NOW = new Date("2026-12-02T12:00:00Z");
 }
 // ---- SEC H2: the marker is this login's own unedited comment, on any page
 {
-  const cleared = issue(12, "census", { state: "closed", cleared: { run: 7, at: "x" }, held: [1], closed_at: "2026-12-02T11:00:00Z" });
+  const cleared = issue(12, "census", { state: "closed", cleared: { run: 7, at: "x", sha: SHA }, held: [1], closed_at: "2026-12-02T11:00:00Z" });
   const prs = { 1: { id: "P1", state: "OPEN", isDraft: false, isInMergeQueue: false, baseRefName: "master" } };
   const filler = Array.from({ length: 100 }, (_, k) => ({ user: { login: "someone" }, created_at: "t", updated_at: "t", body: `note ${k}` }));
   const cases = [
@@ -121,5 +121,18 @@ const NOW = new Date("2026-12-02T12:00:00Z");
     assert.equal(plan({ gh: stub({ issues: [cleared], prs, comments: { 12: cs } }).gh, repo: REPO, now: NOW }).requeue.length, want, what);
     n++;
   }
+}
+// ---- TESTS-R2: a failed enqueue leaves no marker; the next run tries it again
+{
+  const cleared = issue(12, "census", { state: "closed", cleared: { run: 7, at: "x", sha: SHA }, held: [1], closed_at: "2026-12-02T11:00:00Z" });
+  const prs = { 1: { id: "P1", state: "OPEN", isDraft: false, isInMergeQueue: false, baseRefName: "master" } };
+  const s = stub({ issues: [cleared], prs });
+  const failing = (args) => { if (args.some((x) => String(x).includes("enqueuePullRequest"))) throw new Error("HTTP 503"); return s.gh(args); };
+  const p = plan({ gh: failing, repo: REPO, now: NOW });
+  const done = apply({ gh: failing, repo: REPO, p });
+  assert.match(done.join(" "), /1 enqueue\(s\) failed, tried again next run/);
+  assert.ok(!s.writes.some((w) => String(w[1]).endsWith("/comments")), "no marker after a failure");
+  assert.equal(plan({ gh: s.gh, repo: REPO, now: NOW }).requeue[0].prs[0].action, "enqueue", "planned again");
+  n += 3;
 }
 console.log(`queue health apply: ${n} checks pass`);

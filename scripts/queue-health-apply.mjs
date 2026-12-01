@@ -99,15 +99,23 @@ export function apply({ gh, repo, p }) {
     done.push(`${VARIABLE} deleted`);
   }
   for (const r of p.requeue) {
+    // (the marker only once every pull request is queued or terminally skipped: a failed enqueue, a 503 say, is tried
+    // again on the next run, for as long as the issue is recent, TESTS-R2 on #3331)
     const lines = [];
+    let failed = 0;
     for (const pr of r.prs) {
       if (pr.action !== "enqueue") { lines.push(`- #${pr.n}: not queued (${pr.why})`); continue; }
       try {
         graphql(gh, "mutation($id:ID!){enqueuePullRequest(input:{pullRequestId:$id}){mergeQueueEntry{position}}}", { id: pr.id });
         lines.push(`- #${pr.n}: queued again`);
       } catch (e) {
+        failed++;
         lines.push(`- #${pr.n}: queueing failed (${String(e?.message ?? e).split("\n")[0].slice(0, 120)})`);
       }
+    }
+    if (failed) {
+      done.push(`#${r.issue}: ${failed} enqueue(s) failed, tried again next run (${lines.join("; ")})`);
+      continue;
     }
     gh(["api", "-X", "POST", `repos/${repo}/issues/${r.issue}/comments`, "-f", `body=${MARKER}\nMaster is green again; the pull requests this hold stopped:\n${lines.join("\n") || "- none"}`]);
     done.push(`#${r.issue}: ${lines.length} pull request(s) handled`);

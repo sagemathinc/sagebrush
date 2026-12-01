@@ -58,7 +58,7 @@ export function parseBlock(body) {
   }
   const ints = (a) => Array.isArray(a) && a.every((x) => Number.isSafeInteger(x) && x > 0);
   if (b?.v !== 1 || typeof b.job !== "string" || !/^[\w .()/-]{1,100}$/.test(b.job) || !SHA.test(b.base ?? "") || !ints(b.runs) || !ints(b.held)) return null;
-  if (b.cleared !== null && !(Number.isSafeInteger(b.cleared?.run) && typeof b.cleared?.at === "string")) return null;
+  if (b.cleared !== null && !(Number.isSafeInteger(b.cleared?.run) && typeof b.cleared?.at === "string" && SHA.test(b.cleared?.sha ?? ""))) return null;
   return { v: 1, job: b.job, base: b.base, runs: b.runs, held: b.held, cleared: b.cleared ?? null };
 }
 
@@ -113,6 +113,21 @@ export async function health({ api, repo, runId, now = new Date() }) {
     }
     if (!Array.isArray(list) || list.length < 100) break;
   }
+  // (the recently cleared issues, same provenance rule: evidence from a base before a clear is stale, TESTS-R1 on #3331:
+  // a slow group on the old base finishing after the fix cleared the hold mustn't open it again)
+  const clearedRecently = [];
+  {
+    const since = new Date(now.getTime() - 2 * WINDOW_HOURS * 3600_000).toISOString();
+    const [owner, name] = repo.split("/");
+    const list = await api("GET", `/repos/${repo}/issues?state=closed&labels=${LABEL}&per_page=100&since=${since}`);
+    for (const i of Array.isArray(list) ? list : []) {
+      if (i?.pull_request || i?.user?.login !== "github-actions[bot]") continue;
+      const block = parseBlock(i.body);
+      if (!block?.cleared || i.title !== titleFor(block.job)) continue;
+      const g = await api("POST", "/graphql", { query: PROVENANCE_QUERY, variables: { o: owner, n: name, i: i.number } });
+      if (botOnly(g?.data?.repository?.issue)) clearedRecently.push(block);
+    }
+  }
   const save = async (issue, block, comment) => {
     await api("PATCH", `/repos/${repo}/issues/${issue}`, { body: renderBody(block, repo) });
     if (comment) await api("POST", `/repos/${repo}/issues/${issue}/comments`, { body: comment });
@@ -149,7 +164,7 @@ export async function health({ api, repo, runId, now = new Date() }) {
     const passed = passedNames(jobs);
     for (const o of open) {
       if (o.block.cleared || !passed.has(o.block.job) || !(await after(o.block.base, run.head_sha))) continue;
-      const block = { ...o.block, cleared: { run: run.id, at: now.toISOString() } };
+      const block = { ...o.block, cleared: { run: run.id, at: now.toISOString(), sha: run.head_sha } };
       await save(o.number, block, `Cleared: run ${run.id} passes \`${o.block.job}\` on ${run.head_sha.slice(0, 12)}, after ${o.block.base.slice(0, 12)}.`);
       await api("PATCH", `/repos/${repo}/issues/${o.number}`, { state: "closed", state_reason: "completed" });
       o.block = block;
@@ -215,6 +230,10 @@ export async function health({ api, repo, runId, now = new Date() }) {
         }
       }
       if (!evidence) continue;
+      // (stale: a clear of this job on a commit the group's base isn't strictly after)
+      let stale = false;
+      for (const c of clearedRecently) if (c.job === job && !(await after(c.cleared.sha, g.base))) { stale = true; break; }
+      if (stale) { out.push(`${job}: evidence from before a clear, ignored`); continue; }
       await ensureLabel(api, repo);
       const block = { v: 1, job, base: g.base, runs: evidence.runs, held: [...new Set(evidence.held)], cleared: null };
       const made = await api("POST", `/repos/${repo}/issues`, { title: titleFor(job), body: renderBody(block, repo), labels: [LABEL] });
@@ -229,7 +248,7 @@ export async function health({ api, repo, runId, now = new Date() }) {
   const passed = passedNames(jobs);
   for (const o of open) {
     if (o.block.cleared || !passed.has(o.block.job) || !(await after(o.block.base, run.head_sha))) continue;
-    const block = { ...o.block, cleared: { run: run.id, at: now.toISOString() } };
+    const block = { ...o.block, cleared: { run: run.id, at: now.toISOString(), sha: run.head_sha } };
     await save(o.number, block, `Cleared: the nightly run ${run.id} passes \`${o.block.job}\` on ${run.head_sha.slice(0, 12)}.`);
     await api("PATCH", `/repos/${repo}/issues/${o.number}`, { state: "closed", state_reason: "completed" });
     out.push(`#${o.number}: cleared`);

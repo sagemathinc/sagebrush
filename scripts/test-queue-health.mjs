@@ -11,7 +11,7 @@ const M = Array.from({ length: 120 }, (_, i) => i.toString(16).padStart(40, "0")
 let n = 0;
 
 function world() {
-  const runs = new Map(), jobs = new Map(), groups = new Map(), issues = new Map(), writes = [];
+  const runs = new Map(), jobs = new Map(), groups = new Map(), issues = new Map(), writes = [], reads = [];
   let nextIssue = 100, labelMade = false;
   const idx = (sha) => {
     if (M.includes(sha)) return { i: M.indexOf(sha), extra: false };
@@ -20,6 +20,7 @@ function world() {
   };
   const api = async (method, path, body) => {
     const p = path.replace(`/repos/${REPO}`, "");
+    if (method === "GET") reads.push(p);
     let m;
     if (method === "GET" && (m = /^\/actions\/runs\/(\d+)$/.exec(p))) return runs.get(Number(m[1])) ?? Promise.reject(new Error("404"));
     if (method === "GET" && (m = /^\/actions\/runs\/(\d+)\/jobs\?/.exec(p))) return { jobs: jobs.get(Number(m[1])) ?? [] };
@@ -40,7 +41,7 @@ function world() {
       const ahead = B.i - A.i + (B.extra ? 1 : 0);
       return ahead > 0 ? { status: "ahead", ahead_by: ahead, behind_by: 0 } : ahead === 0 ? { status: "identical", ahead_by: 0, behind_by: 0 } : { status: "behind", ahead_by: 0, behind_by: -ahead };
     }
-    if (method === "GET" && p.startsWith("/issues?")) return [...issues.values()].filter((i) => i.state === "open" && i.labels.includes(LABEL));
+    if (method === "GET" && p.startsWith("/issues?")) { const st = /state=(open|closed)/.exec(p)[1]; return [...issues.values()].filter((i) => i.state === st && i.labels.includes(LABEL)); }
     if (method === "GET" && p === `/labels/${LABEL}`) { if (!labelMade) throw new Error("404"); return {}; }
     if (method === "POST" && p === "/graphql") {
       // (provenance: the author as GraphQL names a bot, and the body's edits, each with its editor)
@@ -72,7 +73,7 @@ function world() {
     return id;
   };
   const run = (id, now = new Date("2026-12-02T10:00:00Z")) => health({ api, repo: REPO, runId: id, now });
-  return { runs, issues, writes, group, nightly, run };
+  return { runs, issues, writes, reads, group, nightly, run };
 }
 const openOf = (w) => [...w.issues.values()].filter((i) => i.state === "open");
 
@@ -220,5 +221,43 @@ for (const [what, setup] of [
   await w2.run(w2.group(M[10], [3], { census: "failure" }));
   assert.equal(w2.issues.get(100).body, b2, "an earlier human edit taints the issue for good");
   n += 4;
+}
+// ---- TESTS-R1: a slow group on the old base, finishing after the fix cleared the hold, doesn't open it again
+{
+  const w = world();
+  w.group(M[10], [1], { census: "failure" });
+  await w.run(w.group(M[10], [2], { census: "failure" }));
+  const slow = w.group(M[10], [3], { census: "failure" });
+  const fix = w.group(M[11], [6], { census: "success" });
+  assert.deepEqual(await w.run(fix), ["#100: cleared"]);
+  assert.deepEqual(await w.run(slow), ["census: evidence from before a clear, ignored"]);
+  assert.equal(openOf(w).length, 0, "no new issue from stale evidence");
+  // (a real new breakage, on a base after the fix merged: a new issue)
+  const fixHead = w.runs.get(fix).head_sha;
+  M.splice(12, 0, fixHead);
+  w.group(M[13], [7], { census: "failure" });
+  assert.deepEqual(await w.run(w.group(M[13], [8], { census: "failure" })), ["#101: census is red"]);
+  M.splice(12, 1);
+  n += 4;
+}
+// (the clear boundary: a nightly at the issue's own base passing the job doesn't clear; strictly newer only)
+{
+  const w = world();
+  w.nightly(M[20], { census: "failure" });
+  await w.run(w.group(M[21], [7], { census: "failure" }));
+  assert.deepEqual(await w.run(w.nightly(M[21], { census: "success" })), ["nightly: nothing to clear"]);
+  assert.equal(w.issues.get(100).state, "open");
+  assert.ok(!w.reads.includes(`/compare/${M[21]}...${M[21]}`), "the same commit is never after itself: no compare asked");
+  n += 3;
+}
+// (a cleared issue someone else touched suppresses nothing: a forged clear can't hide a real red)
+{
+  const w = world();
+  const forged = { number: 60, title: titleFor("census"), labels: [LABEL], state: "closed", user: { login: "github-actions[bot]" }, edits: ["someone"],
+    body: renderBody({ v: 1, job: "census", base: M[1], runs: [1], held: [], cleared: { run: 2, at: "x", sha: M[100] } }, REPO) };
+  w.issues.set(60, forged);
+  w.group(M[10], [1], { census: "failure" });
+  assert.deepEqual(await w.run(w.group(M[10], [2], { census: "failure" })), ["#100: census is red"]);
+  n++;
 }
 console.log(`queue health: ${n} checks pass`);
