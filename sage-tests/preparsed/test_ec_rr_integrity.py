@@ -177,3 +177,6 @@ for R in [QQ, ZZ]:
 # over ZZ, a non-integral value at its place, before a later infinity
 for a in [[QQ('1/2'), RDF('+infinity')], [float('0.5'), RDF('+infinity')], [RR(_sage_const_0p5 ), RDF('+infinity')], [RDF(_sage_const_0p5 ), _sage_const_1 ], [QQ(_sage_const_1 )/_sage_const_2 , CDF(_sage_const_1 )]]:
     show(lambda: EllipticCurve(ZZ, a))
+from fractions import Fraction as PyFraction
+for a in [[RealField(_sage_const_100 )('+infinity'), _sage_const_1 ], [RealField(_sage_const_100 )('NaN'), _sage_const_1 ], [PyFraction(int(_sage_const_2 ), int(_sage_const_3 )), CDF(_sage_const_1 )]]:
+    show(lambda: EllipticCurve(ZZ, a))

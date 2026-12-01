@@ -3675,9 +3675,21 @@ def EllipticCurve(x, y=None):
                     import _sage_lang
                     from fractions import Fraction
                     if isinstance(t, Fraction) and not isinstance(t, int) and t.denominator != 1:
+                        if type(t) is Fraction:
+                            # (Python's own fraction: Sage's coercion message)
+                            raise TypeError("unable to coerce <class 'fractions.Fraction'> to an integer")
                         raise TypeError("no conversion of this rational to integer")
-                    if isinstance(t, (float, _sage_real.RealNumberMP)) and t == t and t != int(t):
-                        if isinstance(t, (_sage_lang.RealNumber, _sage_real.RealNumberMP)):
+                    if isinstance(t, _sage_real.RealNumberMP):
+                        # (another precision's real, its infinities and NaN
+                        # included, is RR's error)
+                        try:
+                            integral = t == int(t)
+                        except (ValueError, OverflowError):
+                            integral = False
+                        if not integral:
+                            raise TypeError("Attempt to coerce non-integral RealNumber to Integer")
+                    elif isinstance(t, float) and t == t and t != int(t):
+                        if isinstance(t, _sage_lang.RealNumber):
                             raise TypeError("Attempt to coerce non-integral RealNumber to Integer")
                         raise TypeError("cannot convert non-integral float to integer")
                 # (another precision's real only over QQ: over ZZ it is

@@ -163,3 +163,6 @@ TypeError cannot convert non-integral float to integer
 TypeError Attempt to coerce non-integral RealNumber to Integer
 TypeError cannot convert non-integral float to integer
 TypeError no conversion of this rational to integer
+TypeError Attempt to coerce non-integral RealNumber to Integer
+TypeError Attempt to coerce non-integral RealNumber to Integer
+TypeError unable to coerce <class 'fractions.Fraction'> to an integer
