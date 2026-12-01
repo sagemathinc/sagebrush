@@ -124,7 +124,7 @@ def model_frame(sess, call, args):
     else:
         try:
             t = terms_formula(formula, False, Lang(sym("terms.formula"), [(None, sym("formula")), ("data", sym("data"))]),
-                              list(columns) if columns is not None else None)
+                              sess.warn, data_names=list(columns) if columns is not None else None)
         except RError as err:
             err.frames = ["model.frame", "model.frame.default", "terms", "terms.formula"]
             raise
@@ -228,7 +228,7 @@ def _matrix_frame(sess, call, obj, data):
         head = [(None, sym("object"))] + ([("data", sym("data"))] if data is not NULL else [])
         try:
             t = terms_formula(obj, False, Lang(sym("terms.formula"), head),
-                              list(data.attrs["names"].data) if is_df(data) else None)
+                              sess.warn, data_names=list(data.attrs["names"].data) if is_df(data) else None)
         except RError as err:
             err.frames = ["model.matrix", "model.matrix.default", "terms", "terms.formula"]
             raise
