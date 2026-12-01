@@ -753,14 +753,16 @@ USAGE = ("usage: sagebrush remote [--serve-agents --agent-cmd COMMAND]\n"
 
 def main(argv):
     """`sagebrush remote` (the relay), `sagebrush remote login ...`, or `sagebrush remote --loopback [--port N]`."""
+    if argv[:1] != ["login"] and any(a == "--relay-fd" or a.startswith("--relay-fd=") for a in argv):
+        # (the host channel's runner, before --help, so that no order of options can start or skip it: relay.py
+        # refuses it with any other option, --help and --loopback included.  login's arguments are login's own, a
+        # name that looks like an option among them, so they are never read for it)
+        from sagebrush.remote.relay import main_fd
+        return main_fd(argv)
     if argv[:1] in (["-h"], ["--help"]):
         # (the usage, on stdout, and nothing started: no relay, no port, no enrollment)
         sys.stdout.write(USAGE)
         return 0
-    if any(a == "--relay-fd" or a.startswith("--relay-fd=") for a in argv):
-        # (the host channel's runner: relay.py refuses it with any other option, login and --loopback included)
-        from sagebrush.remote.relay import main_fd
-        return main_fd(argv)
     if argv[:1] == ["login"]:
         from sagebrush.remote.enroll import main as login_main
         return login_main(argv[1:])

@@ -269,14 +269,31 @@ def test_fd_refused():
 
 def test_cli_refusals():
     """--relay-fd with any other option, or no fd number, is refused before anything is touched (exit 2)."""
-    for argv in (["--relay-fd", "5", "--serve-agents"], ["--serve-agents", "--relay-fd=5"], ["login", "--relay-fd", "5"],
+    for argv in (["--relay-fd", "5", "--serve-agents"], ["--serve-agents", "--relay-fd=5"],
                  ["--loopback", "--relay-fd", "5"], ["--relay-fd", "5", "--port", "1"], ["--relay-fd"],
                  ["--relay-fd", "x"], ["--relay-fd", "2"], ["--relay-fd", "-4"],
-                 ["--relay-fd", "5", "--origin", "https://a.b"]):
+                 ["--relay-fd", "5", "--origin", "https://a.b"],
+                 # (any order: --help doesn't skip the refusal)
+                 ["--help", "--relay-fd", "5"], ["--relay-fd", "5", "--help"], ["-h", "--relay-fd=5"],
+                 # (out of range or too long: a refusal, never a traceback)
+                 ["--relay-fd", "2147483648"], ["--relay-fd", "9" * 4301], ["--relay-fd=99999999999"]):
         err = io.StringIO()
         with redirect_stderr(err):
             assert P.main(argv) == 2, argv
         assert "--relay-fd" in err.getvalue(), (argv, err.getvalue())
+    # (login's arguments are login's own: a name that looks like --relay-fd goes to enrollment as before, never to
+    # the fd runner)
+    import sagebrush.remote.enroll as E
+    seen = []
+    real_login, real_fd = E.main, R.main_fd
+    E.main = lambda args: seen.append(list(args)) or 0
+    R.main_fd = lambda args: (_ for _ in ()).throw(AssertionError("routed to --relay-fd: %r" % (args,)))
+    try:
+        assert P.main(["login", "--name", "--relay-fd=lab"]) == 0
+        assert P.main(["login", "--relay-fd", "5"]) == 0
+    finally:
+        E.main, R.main_fd = real_login, real_fd
+    assert seen == [["--name", "--relay-fd=lab"], ["--relay-fd", "5"]], seen
 
 
 async def spawn(*fds):
