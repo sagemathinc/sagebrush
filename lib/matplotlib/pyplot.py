@@ -307,7 +307,7 @@ def _patch_prim(p, face_default):
         # (a color under the patch's alpha: the alpha replaces its own (even one past 1), as matplotlib's: an RGBA
         # sequence (or a one-row array of one) its RGB, a (color, alpha) pair its color)
         if p._alpha is not None and not isinstance(c, str):
-            if isinstance(c, tuple) and len(c) == 2 and isinstance(c[0], str):
+            if isinstance(c, tuple) and len(c) == 2 and isinstance(c[1], (int, float)) and not isinstance(c[0], (int, float)):
                 c = c[0]
             else:
                 if hasattr(c, "tolist"):

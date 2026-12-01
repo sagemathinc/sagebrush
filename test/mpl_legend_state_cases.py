@@ -210,3 +210,22 @@ def attached_forms():
         plt.close(fig)
     return out
 r("attached array and pair past 1 under an alpha", attached_forms)
+# a handle's alpha cleared over colors valid only under it (refused, nothing changed); a color list changed after;
+# an (RGB, alpha) pair under the patch's alpha
+def reset_refused():
+    fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((0, 0), 1, 1, alpha=.25, label="R")); p.set_facecolor((1, 0, 0, 2)); p.set_edgecolor((1, 0, 0, 2))
+    h = ax.legend().legend_handles[0]
+    try:
+        h.set_alpha(None)
+    except ValueError as e:
+        print("  error:", e)
+    return h.get_facecolor(), h.get_edgecolor()
+r("handle alpha cleared over colors past 1", reset_refused)
+def list_changed():
+    fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((0, 0), 1, 1, alpha=.25, label="R")); c = [1, 0, 0, 2]; p.set_facecolor(c); p.set_edgecolor(c)
+    h = ax.legend().legend_handles[0]; c[:2] = [0, 1]; return h.get_facecolor(), h.get_edgecolor()
+r("color list changed after, under an alpha", list_changed)
+def rgb_pair():
+    fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((0, 0), 1, 1, facecolor="blue", alpha=.25, label="R")); p.set_facecolor(((1, 0, 0), 2))
+    return p.get_facecolor(), ax.legend().legend_handles[0].get_facecolor()
+r("RGB pair past 1 under an alpha", rgb_pair)

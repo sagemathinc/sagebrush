@@ -29,6 +29,15 @@ def _check_color(c, alpha=None):
         pass
 
 
+def _frozen(c):
+    # (a color list or array as it is now: changed later, the patch keeps it, as matplotlib stores its RGBA)
+    if hasattr(c, "tolist") and hasattr(c, "copy"):
+        return c.copy()  # (an array: a copy, its shape kept)
+    if isinstance(c, list):
+        return tuple(tuple(v) if isinstance(v, list) else v for v in c)
+    return c
+
+
 class Patch:
     """A shape on an Axes (the common options of matplotlib's patches)."""
 
@@ -44,7 +53,7 @@ class Patch:
         # (before the alpha is set, as matplotlib's __init__ sets the colors first: an RGBA past 1 refused even with one)
         _check_color(face)
         _check_color(edge)
-        self._face, self._edge, self._fill = face, edge, bool(fill)
+        self._face, self._edge, self._fill = _frozen(face), _frozen(edge), bool(fill)
         self._alpha, self._lw, self._label = alpha, linewidth if linewidth is not None else lw, label
         self._face_default = "#1f77b4"  # (matplotlib's patch.facecolor, C0; add_patch's own)
         self.axes = None
@@ -88,12 +97,12 @@ class Patch:
 
     def set_facecolor(self, c):
         _check_color(c, self._alpha)
-        self._face = c
+        self._face = _frozen(c)
         self._restyle()
 
     def set_edgecolor(self, c):
         _check_color(c, self._alpha)
-        self._edge = c
+        self._edge = _frozen(c)
         self._restyle()
 
     def set_color(self, c):
@@ -101,6 +110,10 @@ class Patch:
         self.set_edgecolor(c)
 
     def set_alpha(self, a):
+        # (the colors checked under the new alpha first: one valid only under the old (past 1) refused, nothing
+        # changed, as matplotlib's)
+        _check_color(self._face, a)
+        _check_color(self._edge, a)
         self._alpha = a
         self._restyle()
 
