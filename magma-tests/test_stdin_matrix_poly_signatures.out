@@ -242,3 +242,27 @@ Runtime error in 'Factorization': Bad argument types
 Argument types given: RngIntElt, RngIntElt
 
 []
+
+>> Matrix(F,1,1,[<1,1,[1..2^63]>,<1,1,[2..2]>]);
+         ^
+Runtime error in 'Matrix': Universe of sequence must be car<Z, Z, R> for some 
+ring R
+
+
+>> Matrix(F,1,1,[<1,1,[2..2]>]);
+         ^
+Runtime error in 'Matrix': Universe of sequence must be car<Z, Z, R> for some 
+ring R
+
+
+>> Matrix(Integers(),1,1,[<1,1,[1..2^63]>]);
+         ^
+Runtime error in 'Matrix': Universe of sequence must be car<Z, Z, R> for some 
+ring R
+
+
+>> Matrix(Rationals(),1,1,[<1,1,{1}>]);
+         ^
+Runtime error in 'Matrix': Universe of sequence must be car<Z, Z, R> for some 
+ring R
+

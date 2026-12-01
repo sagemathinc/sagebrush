@@ -182,3 +182,43 @@ Argument types given: FldReElt
 Runtime error in 'IsPrime': Bad type for parameter 'Proof'
 Argument types given: RngIntElt
 
+
+>> XGCD(s);
+       ^
+Runtime error in 'XGCD': Bad argument types
+Argument types given: SeqEnum[RngIntResElt]
+
+
+>> XGCD(Remove([3/2], 1));
+       ^
+Runtime error in 'XGCD': Bad argument types
+Argument types given: SeqEnum[FldRatElt]
+
+
+>> XGCD([A|]);
+       ^
+Runtime error in 'XGCD': Bad argument types
+Argument types given: SeqEnum[RngIntResElt]
+
+
+>> XGCD([GF(5)|]);
+       ^
+Runtime error in 'XGCD': Bad argument types
+Argument types given: SeqEnum[FldFinElt]
+
+0 []
+0 []
+
+>> Divisors(Remove([4], 1));
+           ^
+Runtime error in 'Divisors': Bad argument types
+Argument types given: SeqEnum[RngIntElt]
+
+
+>> Divisors(Remove([A!4], 1));
+           ^
+Runtime error in 'Divisors': Bad argument types
+Argument types given: SeqEnum[RngIntResElt]
+
+0 Residue class ring of integers modulo 12
+1 Residue class ring of integers modulo 12
