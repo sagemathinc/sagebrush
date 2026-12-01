@@ -108,3 +108,17 @@ print([hasattr(gd, n) for n in ['curve', 'height', 'xy', 'has_finite_order', 'or
 # a long blank text is read in one pass
 for f in [lambda: F5.count_points(' ' * 20000 + '!'), lambda: F5.count_points(' ' * 20000 + '2'), lambda: TD([' ' * 20000 + '!'])]:
     show(f)
+# another torsion group's element converts by its coordinates; another
+# curve's identity into a trivial group; bytes up to a NUL, no bytearrays;
+# a float subclass's infinity; a non-finite coefficient in a membership test
+S4 = EllipticCurve([2, 0]).torsion_subgroup(); T4 = EllipticCurve([4, 0]).torsion_subgroup(); q4 = S4.gen(0)
+print((q4 in T4, T4(q4), T4(list(q4))), (TD.gen(0) in TD, TD(TD.gen(0)) == TD.gen(0)))
+z11 = D(0)
+print(z11 in U, U(z11))
+print(F5.count_points(b'2\x00\xff'), TD([b'2\x00\xff']))
+for f in [lambda: F5.count_points(bytearray(b'2')), lambda: TD([bytearray(b'2')])]:
+    show(f)
+class MyFloat(float):
+    pass
+for f in [lambda: F5.count_points(MyFloat('inf')), lambda: F5.count_points(MyFloat('nan')), lambda: [float('inf')] in TD, lambda: [float('nan')] in TD]:
+    show(f)

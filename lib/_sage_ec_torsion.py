@@ -339,6 +339,13 @@ class EllipticCurveTorsionSubgroup_with_category:
         # B26-F4, except that a trivial group refuses the point object E(0)
         # while it takes the integer 0 and its own elements, as Sage 10.10
         # does)
+        if isinstance(P, EllipticCurvePoint) and P._group is not None and P._group != self:
+            # (another torsion group's element by its coordinates, as Sage
+            # converts it: T(q) is T(list(q)))
+            return self(list(P._coordinates))
+        if isinstance(P, EllipticCurvePoint) and P._P is None and tuple(P._E._a) != tuple(self._E._a):
+            # (another curve's identity is the identity, as in Sage)
+            return self._element(self._E(0))
         if not self._gens and isinstance(P, EllipticCurvePoint) and P._group != self:
             raise TypeError("unable to find a common ring for all elements")
         Q = self._E(P)
@@ -362,9 +369,13 @@ def _coefficient_or_none(c):
 
 def _exact_coefficient(c):
     from _sage_ec_ff import _exact_integer, _zz_text
-    if isinstance(c, (str, bytes, bytearray)):
+    if isinstance(c, float) and c in (float("inf"), float("-inf")):
+        # (int()'s error, as Sage's: [float('inf')] in T is an OverflowError;
+        # a NaN is no coefficient, [float('nan')] in T is False)
+        int(c)
+    if isinstance(c, (str, bytes)):
         # (integer text is its integer, read as ZZ reads it: Sage's T(['2'])
-        # and T(['0x2']))
+        # and T(['0x2']); a bytearray is not text)
         v = _zz_text(c)
         if v is None:
             raise TypeError("unable to convert %r to an integer" % (c,))

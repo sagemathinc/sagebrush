@@ -76,3 +76,12 @@ ValueError
 TypeError
 [9, 27]
 TypeError
+(True, (2 : 4 : 1), (2 : 4 : 1)) (True, True)
+True (0 : 1 : 0)
+[9, 27] (16 : -61 : 1)
+TypeError
+TypeError
+OverflowError
+ValueError
+OverflowError
+False

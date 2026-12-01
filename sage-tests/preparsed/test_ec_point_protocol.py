@@ -1,5 +1,5 @@
 # Generated from ../test_ec_point_protocol.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_0 = Integer(0); _sage_const_5 = Integer(5); _sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_7 = Integer(7); _sage_const_11 = Integer(11); _sage_const_13 = Integer(13); _sage_const_3 = Integer(3); _sage_const_101 = Integer(101); _sage_const_6 = Integer(6); _sage_const_2p0 = RealNumber('2.0'); _sage_const_0p0 = RealNumber('0.0'); _sage_const_100 = Integer(100); _sage_const_20000 = Integer(20000)# Elliptic-curve points as Sage's group elements: truth value, parent, the
+_sage_const_0 = Integer(0); _sage_const_5 = Integer(5); _sage_const_2 = Integer(2); _sage_const_1 = Integer(1); _sage_const_7 = Integer(7); _sage_const_11 = Integer(11); _sage_const_13 = Integer(13); _sage_const_3 = Integer(3); _sage_const_101 = Integer(101); _sage_const_6 = Integer(6); _sage_const_2p0 = RealNumber('2.0'); _sage_const_0p0 = RealNumber('0.0'); _sage_const_100 = Integer(100); _sage_const_20000 = Integer(20000); _sage_const_4 = Integer(4)# Elliptic-curve points as Sage's group elements: truth value, parent, the
 # integer 0 as the identity in sums and differences, torsion-group
 # elements and their zero, a rational curve's base ring, and the Frobenius
 # polynomial and point counts over extensions from the trace, against Sage.
@@ -108,4 +108,18 @@ for n in ['0 x2', '2/1', RR('inf'), RR('nan'), RR('-inf'), RealField(_sage_const
 print([hasattr(gd, n) for n in ['curve', 'height', 'xy', 'has_finite_order', 'order', 'element', 'parent', 'is_zero']], [hasattr(p, n) for n in ['curve', 'height', 'xy', 'has_finite_order']])
 # a long blank text is read in one pass
 for f in [lambda: F5.count_points(' ' * _sage_const_20000  + '!'), lambda: F5.count_points(' ' * _sage_const_20000  + '2'), lambda: TD([' ' * _sage_const_20000  + '!'])]:
+    show(f)
+# another torsion group's element converts by its coordinates; another
+# curve's identity into a trivial group; bytes up to a NUL, no bytearrays;
+# a float subclass's infinity; a non-finite coefficient in a membership test
+S4 = EllipticCurve([_sage_const_2 , _sage_const_0 ]).torsion_subgroup(); T4 = EllipticCurve([_sage_const_4 , _sage_const_0 ]).torsion_subgroup(); q4 = S4.gen(_sage_const_0 )
+print((q4 in T4, T4(q4), T4(list(q4))), (TD.gen(_sage_const_0 ) in TD, TD(TD.gen(_sage_const_0 )) == TD.gen(_sage_const_0 )))
+z11 = D(_sage_const_0 )
+print(z11 in U, U(z11))
+print(F5.count_points(b'2\x00\xff'), TD([b'2\x00\xff']))
+for f in [lambda: F5.count_points(bytearray(b'2')), lambda: TD([bytearray(b'2')])]:
+    show(f)
+class MyFloat(float):
+    pass
+for f in [lambda: F5.count_points(MyFloat('inf')), lambda: F5.count_points(MyFloat('nan')), lambda: [float('inf')] in TD, lambda: [float('nan')] in TD]:
     show(f)
