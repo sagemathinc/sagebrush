@@ -7,7 +7,7 @@
 // (signer-session-gate-d1.md §1): it answers GET /healthz itself and forwards the signer routes (allow.ts) there, where
 // the signer's sessions, sign-in and signed fleet writes live; everything else is 404. A service binding can't be
 // reached from the internet, and this is the only configuration in the repository that binds SignerGate
-// (scripts/test-signer-gate-census.mjs). The site must be deployed first, with SignerGate: until it is, the binding has
+// (web/cloud/keys/test-signer-gate-census.mjs). The site must be deployed first, with SignerGate: until it is, the binding has
 // nothing to reach. It has no static assets, and it must never get the site's: the site's pages and scripts would then
 // be same-origin with the signer.
 // DEV deploys strip `domains` (the deploy's one reviewed transform), so a domain is attached to the Worker by hand,

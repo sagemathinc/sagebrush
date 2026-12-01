@@ -27,21 +27,21 @@
 // dynamic import, which could reach it by another name), and every readSession call's kinds argument is the bare
 // identifier PUBLIC_KINDS, imported by that name from signer.ts. signer.ts itself (readSessionFor) gives SIGNER_KINDS
 // only to a caller holding a SignerContext, which only web/cloud/keys/signer-gate.ts makes
-// (scripts/test-signer-gate-census.mjs).
+// (web/cloud/keys/test-signer-gate-census.mjs).
 // And the census itself, on fixtures: every way around it found so far is a row that must fail.
 //
 // The accepted residual: a table name assembled at runtime (say "sess" + "ions" held in a variable, or built by a
 // function) isn't caught. That is deliberate obfuscation, not a mistake this check is for; the answer to it is owner
 // review of this census and of the protected entry files (the deploy's DRIFT protection).
 //
-//   node scripts/test-session-lookup-census.mjs
+//   node web/cloud/keys/test-session-lookup-census.mjs
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript-api";
 
-const root = fileURLToPath(new URL("..", import.meta.url));
+const root = fileURLToPath(new URL("../../..", import.meta.url));
 const STORE = "web/cloud/share/server.ts";
 const SIGNER_TS = "web/cloud/share/signer.ts";
 /** Where SIGNER_KINDS may be named: signer.ts, and the keys Worker's directory (SignerGate's). */

@@ -33,15 +33,15 @@
 // parameter typed SignerContext, or signerOf(<one>) held in a const (sink rule (b)).
 // And the census itself, on fixtures: every way around it found so far is a row that must fail.
 //
-//   node scripts/test-signer-gate-census.mjs
+//   node web/cloud/keys/test-signer-gate-census.mjs
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript-api";
 
-const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const SELF = "scripts/test-signer-gate-census.mjs";
+const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+const SELF = "web/cloud/keys/test-signer-gate-census.mjs";
 /** The one configuration that may bind SignerGate, and the binding it must have, exactly. */
 const BINDER = "web/cloud/keys/cloudflare.config.ts";
 const BINDING = 'SITE: bindings.worker({ worker: dev ? "sagebrush-site-dev" : "sagebrush-site", exportName: "SignerGate" }),';

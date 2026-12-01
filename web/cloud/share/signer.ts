@@ -31,7 +31,7 @@ export interface SignerContext { readonly signer: true; readonly origin: string 
  */
 const MINTED = new WeakSet<object>();
 /** A signer context for `origin`, frozen and recorded. Called only by SignerGate's fetch (web/cloud/keys/signer-gate.ts;
- * scripts/test-signer-gate-census.mjs holds that). */
+ * web/cloud/keys/test-signer-gate-census.mjs holds that). */
 export function mintSignerContext(origin: string): SignerContext {
   const c: SignerContext = Object.freeze({ signer: true, origin });
   MINTED.add(c);
@@ -58,7 +58,7 @@ export const SIGNER_IDLE_S = 3600, SIGNER_ABS_S = 8 * 3600;
 
 /**
  * Which sessions a lookup accepts (B2): server.ts's readSession, the one function that reads the sessions table for
- * authentication, takes one of these two, required (scripts/test-session-lookup-census.mjs). By identity: any other
+ * authentication, takes one of these two, required (web/cloud/keys/test-session-lookup-census.mjs). By identity: any other
  * object accepts nothing.
  */
 export interface KindSet { readonly context: "signer" | "public" }
@@ -84,7 +84,7 @@ export function kindsSql(set: KindSet, mode: { workos: boolean; publicKinds: () 
 /**
  * The session a token names, as the context it comes in accepts it: under SignerGate's context (the only place one is
  * made), SIGNER_KINDS; anywhere else, PUBLIC_KINDS. The only place outside this file and web/cloud/keys that can reach
- * SIGNER_KINDS, and only with a SignerContext (scripts/test-session-lookup-census.mjs: nothing else may name it).
+ * SIGNER_KINDS, and only with a SignerContext (web/cloud/keys/test-session-lookup-census.mjs: nothing else may name it).
  */
 export function readSessionFor(env: ShareEnv, hash: string, signer: SignerContext | undefined): Promise<SessionRow | null> {
   return isSignerContext(signer) ? readSession(env, hash, SIGNER_KINDS) : readSession(env, hash, PUBLIC_KINDS);

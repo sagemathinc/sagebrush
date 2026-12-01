@@ -464,7 +464,7 @@ const SESSION_ROW = `SELECT s.account_id, s.expires, s.created, a.last_active, s
  * THE session lookup (B2): the one place the sessions table is read to learn whose a token is.  The row for token hash
  * `hash`, of an account not being deleted, unexpired unless a WorkOS row (whose hour is decided by refreshing), and of a
  * kind `kinds` accepts: required, and every caller names one of signer.ts's two sets
- * (scripts/test-session-lookup-census.mjs).  Every other read of sessions either writes, or re-checks a session this one
+ * (web/cloud/keys/test-session-lookup-census.mjs).  Every other read of sessions either writes, or re-checks a session this one
  * already resolved, by its hash and its account together.
  */
 export async function readSession(env: ShareEnv, hash: string, kinds: KindSet): Promise<SessionRow | null> {

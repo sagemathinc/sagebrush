@@ -3,7 +3,7 @@
 // (prod.ts, dev.ts) export it from there as a named WorkerEntrypoint. It lives here, beside the keys Worker and the route
 // table they share (./allow.ts), so that everything deciding what the signer origin can reach is in one reviewed place.
 // The keys Worker (./keys.ts) never imports it. Only ./cloudflare.config.ts binds it, as the keys Worker's SITE service
-// binding, which can't be reached from the internet (scripts/test-signer-gate-census.mjs).
+// binding, which can't be reached from the internet (web/cloud/keys/test-signer-gate-census.mjs).
 //
 // A call proves only that some Worker in this account binds it (G1), so it grants nothing: it runs the site's own share
 // and fleet handlers, unchanged, under the signer context, which only narrows them (a 'signer' session from the
