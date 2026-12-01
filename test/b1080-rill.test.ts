@@ -38,3 +38,31 @@ rill(25, [
 rill(26, [['stop("x")', 1, "", "Error: x\n"]]);
 
 rill(29, [["rep(1,a=0)", 0, "[1] 1\n", ""]]);
+
+// (the review's rows, R 4.5.3; Rscript's final "Execution halted" line is not Rill's)
+rill(29, [
+  ['rep(1,a=stop("unused"))', 1, "", "Error: unused\n"],
+]);
+rill(25, [
+  ['rep(1,times=c("x","2"))', 1, "", "Error in rep(1, times = c(\"x\", \"2\")) : invalid 'times' argument\nIn addition: Warning message:\nNAs introduced by coercion \n"],
+  ['rep(1,times="")', 1, "", "Error in rep(1, times = \"\") : invalid 'times' argument\n"],
+  ["rep(1,times=complex(real=2,imaginary=1))", 0, "[1] 1 1\n", "Warning message:\nimaginary parts discarded in coercion \n"],
+  ['as.numeric("")', 0, "[1] NA\n", ""],
+]);
+rill(23, [
+  ["length(seq(1e14,100000000000001,by=0.5))", 0, "[1] 1\n", ""],
+  ["is.integer(seq(1L,5L,by=TRUE))", 0, "[1] TRUE\n", ""],
+  ["is.integer(seq(1L,5L,by=2))", 0, "[1] FALSE\n", ""],
+]);
+rill(26, [
+  ['stop(c("a","b"))', 1, "", "Error: ab\n"],
+  ['stop("a", 1, c("b","c"))', 1, "", "Error: a1bc\n"],
+]);
+rill(12, [
+  ['complex(length.out="x")', 1, "", 'Error in complex(length.out = "x") : invalid length\nIn addition: Warning message:\nIn complex(length.out = "x") : NAs introduced by coercion\n'],
+  ['complex(length.out="")', 1, "", 'Error in complex(length.out = "") : invalid length\n'],
+  ['{ a <- as.integer("x"); integer("x") }', 1, "", 'Error in integer("x") : vector size cannot be NA/NaN\nIn addition: Warning messages:\n1: NAs introduced by coercion \n2: In integer("x") : NAs introduced by coercion\n'],
+  ['{ a <- as.integer("x"); b <- as.integer("y") }', 0, "", "Warning messages:\n1: NAs introduced by coercion \n2: NAs introduced by coercion \n"],
+  ["{ " + "abcdefghijk".split("").map((v) => `${v} <- as.integer("x")`).join("; ") + "; stop(\"z\") }", 1, "",
+    "Error: z\nIn addition: There were 11 warnings (use warnings() to see them)\n"],
+]);

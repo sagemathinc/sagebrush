@@ -37,17 +37,26 @@ def _error_text(message, call):
 
 
 def _warning_lines(warnings):
-    """R's report of a statement's warnings (A1.1: one warning; A1.4 the rest)."""
+    """R's report of a statement's warnings: one; several, numbered; more than ten, counted (R 4.5.3)."""
     from . import fmt
-    if len(warnings) > 1:
-        raise NotSupported("several warnings in one statement")
-    call, message = warnings[0]
-    if call is None:
-        return "Warning message:\n%s \n" % message
-    head = "In %s : " % fmt.deparse_call_line(call)
-    if len(head) + len(message) > WARNING_LINE:
-        return "Warning message:\n%s\n  %s\n" % (head.rstrip(), message)
-    return "Warning message:\n%s%s\n" % (head, message)
+    n = len(warnings)
+    if n > 10:
+        if n >= 50:
+            return "There were 50 or more warnings (use warnings() to see the first 50)\n"
+        return "There were %d warnings (use warnings() to see them)\n" % n
+
+    def line(prefix, call, message):
+        if call is None:
+            return "%s%s \n" % (prefix, message)
+        head = "%sIn %s : " % (prefix, fmt.deparse_call_line(call))
+        if len(head) + len(message) > WARNING_LINE:
+            return "%s\n  %s\n" % (head.rstrip(), message)
+        return "%s%s\n" % (head, message)
+
+    if n == 1:
+        call, message = warnings[0]
+        return "Warning message:\n" + line("", call, message)
+    return "Warning messages:\n" + "".join(line("%d: " % (k + 1), call, message) for k, (call, message) in enumerate(warnings))
 
 
 def _not_supported(what):
@@ -90,7 +99,7 @@ def _run(sess, src, write_err):
             write_err(_error_text(e.message, e.call) + "\n")
             if e.calls:
                 write_err("Calls: " + " -> ".join(e.calls) + "\n")
-            if len(sess.warnings) == 1:
+            if sess.warnings:
                 write_err("In addition: " + _warning_lines(sess.warnings))
             return 1
         except NotSupported as e:

@@ -52,8 +52,12 @@ def seq(sess, call, args):
         raise _seq_error("invalid '(to - from)/by'", method)
     if q < 0:
         raise _seq_error("wrong sign in 'by' argument", method)
+    # (endpoints equal to within 100 ulps of the larger: the sequence is from alone, as R 4.5.3)
+    if not half and abs(delta) / max(abs(a), abs(b)) < 100 * 2.0 ** -52:
+        return first
     n = math.floor(q + 1e-10) + 1
-    integral = all(v.type == "integer" for v in (first, last, values["by"]))
+    # (a logical step counts as an integer one: seq(1L, 5L, by=TRUE) is integer, as R 4.5.3)
+    integral = first.type == "integer" and last.type == "integer" and values["by"].type in ("integer", "logical")
     kind = "integer" if integral else "double"
     with mem.reserve(n, kind):
         if integral:
@@ -77,14 +81,20 @@ def rep(sess, call, args):
     times = values.get("times")
     if times is None or not x.data:
         return x
-    if not isinstance(times, RVector) or times.type not in ("logical", "integer", "double", "character"):
-        raise RError("invalid 'times' argument", call)
-    valid_length = len(times.data) in (1, len(x.data))
-    if not valid_length:
+    if not isinstance(times, RVector) or times.type not in ("logical", "integer", "double", "character", "complex"):
         raise RError("invalid 'times' argument", call)
     names = _names(x)
     with mem.reserve(len(times.data), "double"):
-        counts = _to(times, "double", call, sess)
+        # (the counts are coerced first, with R's warnings, then checked: rep(1, times=c("x","2")) warns, then
+        # refuses; a complex count keeps its real part, with R's warning)
+        if times.type == "complex":
+            if any(t is not None and t.imag != 0 for t in times.data):
+                sess.warn("imaginary parts discarded in coercion")
+            counts = [None if t is None else t.real for t in times.data]
+        else:
+            counts = _to(times, "double", call, sess)
+        if len(counts) not in (1, len(x.data)):
+            raise RError("invalid 'times' argument", call)
         if any(t is None or not math.isfinite(t) or t <= -1 for t in counts):
             raise RError("invalid 'times' argument", call)
         n = int(counts[0]) * len(x.data) if len(counts) == 1 else sum(int(t) for t in counts)

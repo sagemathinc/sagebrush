@@ -668,10 +668,8 @@ def stop(sess, call, args):
     if any(not isinstance(v, RVector) for v in values):
         raise NotSupported("stop() with this kind of value")
     with _cat_reservation([(None, v) for v in values], " "):
-        parts = []
-        for value in values:
-            parts.append(" ".join("NA" if x is None else x for x in coerce(value, "character")))
-        raise RError("".join(parts))
+        # (every element of every argument, pasted together without a separator, as R's .makeMessage)
+        raise RError("".join("NA" if x is None else x for value in values for x in coerce(value, "character")))
 
 
 # each builtin's signature for R's matching (args.py), as R declares it: a closure's formals, or a primitive's

@@ -164,17 +164,18 @@ def dollar(sess, call, args):
 
 # ---------------------------------------------------------------- constructors
 
-def _length_arg(sess, v, call):
-    """A constructor's length: one number (a string is read as one), at least 0 (R 4.5.3)."""
+def _length_arg(sess, v, call, na_message="vector size cannot be NA/NaN"):
+    """A constructor's length: one number (a string is read as one), at least 0 (R 4.5.3); an NA from a
+    string is na_message (complex()'s is "invalid length")."""
     if isinstance(v, RVector) and len(v.data) == 1 and v.type in ("integer", "double", "character"):
         e = v.data[0]
         if v.type == "character":
             text = e
             e = _parse_number(text)
-            if e is False and text.strip():
+            if e is False:
                 sess.warn("NAs introduced by coercion", call)
             if e is None or e is False or e != e:
-                raise RError("vector size cannot be NA/NaN", call)
+                raise RError(na_message, call)
         if e is not None and e == e and not math.isinf(e) and e >= 0:
             return int(e)
     raise RError("invalid 'length' argument", call)
@@ -194,7 +195,7 @@ def _constructor(rtype):
 
 def complex_(sess, call, args):
     out_len = _arg(args, "length.out", None)
-    n0 = 0 if out_len is None else _length_arg(sess, out_len, call)
+    n0 = 0 if out_len is None else _length_arg(sess, out_len, call, "invalid length")
     polar = _arg(args, "modulus", None) is not None or _arg(args, "argument", None) is not None
     pairs = (("modulus", 1.0), ("argument", 0.0)) if polar else (("real", 0.0), ("imaginary", 0.0))
     given = [_arg(args, formal, None) for formal, _ in pairs]
@@ -231,6 +232,9 @@ _NUMBER = re.compile(r"^\s*[+-]?(?:(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?|0[xX][0-
 def _parse_number(s):
     """A string as R reads a number (None: NA; a float otherwise), or False where it isn't one."""
     if s is None:
+        return None
+    if not s.strip():
+        # (a blank string is NA, without the coercion warning, as R's as.numeric(""))
         return None
     if not _NUMBER.match(s):
         return False

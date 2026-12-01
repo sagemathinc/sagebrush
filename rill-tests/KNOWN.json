@@ -86,11 +86,6 @@
    "reason": "lists: options()'s value printed (A1.6)",
    "sha256": "e823d2a0fb9447f7f0a0f25a57ba8284a20ce6cb553f52051adfa705e96208d6"
   },
-  "rill-tests/core/test_1.R#colon-chr-bad": {
-   "class": "not-implemented",
-   "reason": "warnings reported after an error, 'In addition:' (A1.4)",
-   "sha256": "0e1ace60880761d57c6bdaa37f08c8f4675223cf4f19bfc22b399ca7a04c0cc7"
-  },
   "rill-tests/core/test_2.R#cat-file-effect": {
    "class": "not-implemented",
    "reason": "files: cat(file =) is refused until Rill's files go through the file gate (A1.7)",

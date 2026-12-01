@@ -113,7 +113,7 @@ class Session:
                     done.append((e.args[i - 1][0], val))
                     if i < len(e.args):
                         konts.append(("args", e, f, done, i + 1, plan))
-                        expr, mode = self._arg(e, i, plan), "eval"
+                        expr, mode = self._arg(e, i), "eval"
                         continue
                     val = self._apply(f, e, _named(done, plan))
                 elif kind == "dollar":
@@ -155,10 +155,7 @@ class Session:
         finally:
             self.depth = depth0
 
-    def _arg(self, e, i, plan):
-        # rep() ignores arguments in ... without forcing their expressions.
-        if e.fn.name == "rep" and plan[i] is None:
-            return NULL
+    def _arg(self, e, i):
         return e.args[i][1]
 
     def _enter(self, e, konts):
@@ -229,7 +226,7 @@ class Session:
         if not args:
             return "return", None, self._apply_now(f, e, [], konts)
         konts.append(("args", e, f, [], 1, plan))
-        return "eval", self._arg(e, 0, plan), None
+        return "eval", self._arg(e, 0), None
 
     def _apply_now(self, f, e, done, konts):
         v = self._apply(f, e, done)
