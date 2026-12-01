@@ -219,3 +219,43 @@ fn the_app_s_folders_are_its_own() {
     fs::write(&file, b"").unwrap();
     assert!(own_dir(&file).is_err(), "not a folder");
 }
+
+// The bundle app/engine/bundle.mjs built beside this crate (CI runs it before these tests; agent_host_tests.rs
+// the_bundle_bundle_mjs_built_passes): the pin is one of the files its manifest lists, so the bytes read after
+// verify_bundle are the ones the build's manifest hash covers, and they parse as the supported set.
+#[test]
+fn the_pin_read_is_a_file_of_the_verified_bundle() {
+    use crate::agent_host::{verify_bundle, BundleError, NodeCheck};
+    let sha = env!("SAGEBRUSH_AGENT_MANIFEST_SHA256");
+    if sha.is_empty() {
+        assert!(std::env::var_os("CI").is_none(), "CI bundles the agent (app/engine/bundle.mjs) before the app's tests");
+        return;
+    }
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let nodes: Vec<_> = fs::read_dir(dir.join("binaries")).unwrap().map(|e| e.unwrap().path()).filter(|p| p.file_name().unwrap().to_string_lossy().starts_with("sagebrush-node-")).collect();
+    assert_eq!(nodes.len(), 1, "one Node in binaries/: {nodes:?}");
+    let agent = verify_bundle(dir, &nodes[0], sha, NodeCheck::Bytes).unwrap().agent;
+    let m: serde_json::Value = serde_json::from_slice(&fs::read(dir.join("agent/MANIFEST.json")).unwrap()).unwrap();
+    let listed = PIN_PATH.strip_prefix("agent/").unwrap();
+    let in_manifest = m["files"].as_array().unwrap().iter().any(|f| f["path"] == listed);
+    // (the agent ships lib/claude-pin.json from 0.8.17 on; a bundle of an older one has none, so connect reports
+    //  unavailable, pin_unreadable: closed, never a guess)
+    let v: Vec<u64> = agent.split('.').map(|p| p.parse().unwrap()).collect();
+    if v < vec![0, 8, 17] {
+        assert!(!in_manifest && !dir.join(PIN_PATH).exists(), "agent {agent}: no pin");
+        return;
+    }
+    assert!(in_manifest, "{listed} is in the manifest");
+    let pin = dir.join(PIN_PATH);
+    let orig = fs::read(&pin).unwrap();
+    assert!(supported_from_pin(&orig).is_some(), "the bundled pin is the supported set");
+    // (one byte of it changed: the bundle is refused, so no pin is read)
+    let mut b = orig.clone();
+    let at = b.iter().position(|c| c.is_ascii_digit()).unwrap();
+    b[at] = if b[at] == b'9' { b'8' } else { b[at] + 1 };
+    fs::write(&pin, &b).unwrap();
+    let r = verify_bundle(dir, &nodes[0], sha, NodeCheck::Bytes);
+    fs::write(&pin, &orig).unwrap();
+    assert_eq!(r.unwrap_err(), BundleError::Hash);
+    assert!(verify_bundle(dir, &nodes[0], sha, NodeCheck::Bytes).is_ok(), "restored");
+}
