@@ -1207,11 +1207,13 @@ print(json.dumps(out))
   }
 });
 
-// (formulas) terms() holds a reservation for its walks (a slot and a string per part of the formula, and twice
-// _bound's characters), one per list of terms it builds (a slot, an integer and a byte per eight variables, plus one,
-// each term), then the terms object's (the factors matrix, two strings and two integers per term, the attributes'
-// slots, and twice the labels' characters): y ~ a * b has 7 parts and 52 bounded characters; its lists hold
-// 1 + 1 + 1 (a:b) + 3 (a + b + a:b) + 3 (sorted) terms; its labels a, b and a:b count 2 + 2 + 4 characters
+// (formulas) terms() holds a reservation for its walks (a slot and a string per part of the formula, twice _bound's
+// characters, a name or a string's ten a character and a call's spacing, and a variable's deparse pieces, 256 bytes
+// a part), one per list of terms it builds (a slot, an integer and a byte per eight variables, plus one, each term),
+// then the terms object's (the factors matrix, two strings and two integers per term, the attributes' slots, and
+// twice the labels' characters): y ~ a * b has 7 parts and 92 bounded characters (its two calls 16 each, its five
+// one-character names 12 each); its lists hold 1 + 1 + 1 (a:b) + 3 (a + b + a:b) + 3 (sorted) terms; its labels a, b
+// and a:b count 2 + 2 + 4 characters
 test("§8.5: terms() reserves its whole peak first, refused one byte short", () => {
   const got = py(`
 import json
@@ -1229,7 +1231,7 @@ def spy(self):
     peak[0] = max(peak[0], mem.open_bytes())
     return r
 mem.Reservation.__enter__ = spy
-want = (7 * 8 + 7 * 136 + 2 * 52) + 9 * (8 + 32 + 1) + (9 * 32 + 6 * 136 + 6 * 32 + 14 * 8 + 2 * 8)
+want = (7 * 8 + 7 * 136 + 2 * 92 + 256 * 7) + 9 * (8 + 32 + 1) + (9 * 32 + 6 * 136 + 6 * 32 + 14 * 8 + 2 * 8)
 mem._allowance = lambda: (want - mem.open_bytes(), None)
 s.evaluate(parse("t <- terms(fab)")[0])
 at = peak[0]
