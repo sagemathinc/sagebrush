@@ -157,3 +157,14 @@ r("handle RGB tuple", h_tuple((.1, .2, .3)))
 def label_cleared():
     fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((0, 0), 1, 1, label="old")); p.set_label(None); return texts(ax.legend(handles=[p]))
 r("label cleared, explicit handle", label_cleared)
+# a handle's colors as they were when set: a list changed later, a 'C0' read under another color cycle
+import matplotlib
+def h_list():
+    c = [1, 0, 0, 1]; fig, ax = plt.subplots(); ax.add_patch(Rectangle((0, 0), 1, 1, facecolor=c, edgecolor=c, label="R")); h = ax.legend().legend_handles[0]
+    c[:] = [0, 1, 0, 1]; return h.get_facecolor(), h.get_edgecolor()
+r("handle colors after the list changes", h_list)
+def h_cycle():
+    fig, ax = plt.subplots(); ax.add_patch(Rectangle((0, 0), 1, 1, facecolor="C0", edgecolor="C0", label="R")); h = ax.legend().legend_handles[0]
+    with matplotlib.rc_context({"axes.prop_cycle": matplotlib.cycler(color=["red", "blue"])}):
+        return h.get_facecolor(), h.get_edgecolor()
+r("handle C0 under another cycle", h_cycle)

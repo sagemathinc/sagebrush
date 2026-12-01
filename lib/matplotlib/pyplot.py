@@ -271,6 +271,18 @@ def _handle_artist(p):
     return _Artist(p, "patches.Rectangle")
 
 
+def _given_rgba(c):
+    """a color a patch was given, as RGBA when it was set, as matplotlib stores it: a list changed later, or a 'C0'
+    under another color cycle, doesn't change it; None stays None (one it can't read, as it is)"""
+    if c is None:
+        return None
+    from matplotlib.colors import to_rgba as _rgba
+    try:
+        return _rgba(c)
+    except (ValueError, TypeError):
+        return c
+
+
 def _patch_prim(p, face_default):
     """the filled polygon a matplotlib.patches shape draws, as add_patch draws it: its face (face_default without
     one), no edge unless one is given or it isn't filled (then black)"""
@@ -281,7 +293,7 @@ def _patch_prim(p, face_default):
     lab = p._label
     # (a patch's label is '' when not set, so a legend of explicit handles shows it with no text, as matplotlib's)
     opts = {"color": face, "fill": p._fill, "alpha": p._alpha, "label_given": "" if lab is None else lab,
-            "linewidth": p._lw, "face_given": p._face, "edge_given": p._edge,
+            "linewidth": p._lw, "face_given": _given_rgba(p._face), "edge_given": _given_rgba(p._edge),
             "label": None if lab is None or str(lab).startswith("_") else str(lab),
             # (a rectangle counts as its box for loc='best', another shape as its outline, as matplotlib's)
             "box_patch": isinstance(p, _PRect)}

@@ -103,7 +103,9 @@ class Patch:
     def get_facecolor(self):
         """The face as RGBA, as matplotlib's: transparent when not filled, alpha (if set) replacing the color's."""
         from matplotlib.colors import to_rgba
-        c = to_rgba(self._face if self._face is not None else getattr(self, "_face_default", "#1f77b4"), self._alpha)
+        f = self._face if self._face is not None else getattr(self, "_face_default", "#1f77b4")
+        # (an RGBA tuple as stored, as matplotlib keeps the one it made when the color was set)
+        c = f if isinstance(f, tuple) and len(f) == 4 and self._alpha is None else to_rgba(f, self._alpha)
         return c[:3] + (0,) if not self._fill else c  # (an int 0, as matplotlib's)
 
     def get_edgecolor(self):
@@ -111,7 +113,8 @@ class Patch:
         from matplotlib.colors import to_rgba
         if self._edge is None:
             return (0.0, 0.0, 0.0, 0.0) if self._fill else to_rgba("black", self._alpha)
-        return to_rgba(self._edge, self._alpha)
+        e = self._edge
+        return e if isinstance(e, tuple) and len(e) == 4 and self._alpha is None else to_rgba(e, self._alpha)
 
 
 class Rectangle(Patch):
