@@ -236,3 +236,12 @@ x <- cbind(`Pr(t)` = .05)
 printCoefmat(x, has.Pvalue = TRUE)
 #-- coefmat-default-quotes
 printCoefmat(cbind(Estimate = c(a = 1.5, b = -2), `Std. Error` = c(.1, .2), `t value` = c(15, -10), `Pr(>|t|)` = c(1e-10, .03)))
+#-- coefmat-p-above-one
+printCoefmat(cbind(a = 1, b = 2, t = 3, `Pr(t)` = 1 + 2^-52))
+printCoefmat(cbind(a = 1, b = 2, t = 3, `Pr(t)` = 1.5))
+#-- coefmat-p-above-one-with-stars
+printCoefmat(cbind(a = c(1, 2), b = 2, t = 3, `Pr(t)` = c(0.01, 1.2)))
+#-- coefmat-fractional-dig-tst
+printCoefmat(cbind(a = c(1, 5), t = c(1.04567, -3.35123)), dig.tst = 1.5)
+printCoefmat(cbind(a = c(1, 5), t = c(1.04567, -3.35123)), dig.tst = 1)
+printCoefmat(cbind(a = c(1, 5), t = c(1.05, -3.35)), dig.tst = 2.7)

@@ -269,7 +269,8 @@ def print_coefmat(sess, call, args):
         raise _coefficient_index_error(message)
 
     digits = int(_number(_arg(args, "digits"), "printCoefmat(digits =)", max(3, sess.options["digits"] - 2)))
-    dig_tst = int(_number(_arg(args, "dig.tst"), "printCoefmat(dig.tst =)", max(1, min(5, digits - 1))))
+    # (a fractional dig.tst rounds to the nearest whole digit count: R 4.5.3, dig.tst = 1.5 shows two decimals)
+    dig_tst = int(math.floor(_number(_arg(args, "dig.tst"), "printCoefmat(dig.tst =)", max(1, min(5, digits - 1))) + 0.5))
     if not 1 <= digits <= 22 or not 1 <= dig_tst <= 22:
         raise NotSupported("printCoefmat() with digits or dig.tst outside 1...22")
     stars_arg = _arg(args, "signif.stars")
@@ -322,7 +323,8 @@ def print_coefmat(sess, call, args):
         if show_p:
             p = columns[-1]
             formatted[-1] = _p_strings(p, dig_tst, eps, "", scipen, decimal, outer=("printCoefmat", "format.pval"))
-            if stars:
+            # (stars only when some p-value is below 0.1, so p-values above 1 then print without a legend)
+            if stars and any(not _missing(v) and v < 0.1 for v in p):
                 codes = _star_codes(p)
         for j, col in enumerate(formatted):
             formatted[j] = [_cell(na if value is None else "NaN" if value != value else s, quote)
