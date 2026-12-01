@@ -464,6 +464,11 @@
    "cases": 27,
    "out_sha256": "94d9f083d32455f2d5c6ba14791b4d5743bae67cee2da16119301db8cd340025",
    "r_sha256": "a389c6052c7da2f788c9f0eb1f87ccf4bdb31c8aed040258094e56d614240fe0"
+  },
+  "rill-tests/vec/test_9.R": {
+   "cases": 14,
+   "out_sha256": "a1e360a55f2cbb92e97b520d838f642eecea9d54a1a124f0ded3280f39622bb2",
+   "r_sha256": "b4a25be9e35396e87b90a45e2766c16254d7b10870fa3d22dbe4095445de911d"
   }
  },
  "format": "rill-provenance",

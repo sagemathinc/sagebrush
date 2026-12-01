@@ -148,6 +148,11 @@ def seq(sess, call, args):
             one = RVector("integer", [1])
             return _colon(sess, None, from_ if from_ is not None else one, to if to is not None else one, call)
         return _seq_by(from_, to, by, call)
+    if along is not None and lo is NULL and n and from_ is None and to is None and by is None:
+        # (an explicit length.out = NULL beside along.with gives doubles, R 4.5.3:
+        # typeof(seq(length.out = NULL, along.with = 1L)) is "double"; none is integer(0))
+        with mem.reserve(n, "double"):
+            return RVector("double", [float(i) for i in range(1, n + 1)])
     return _seq_length(from_, to, by, lo if along is None else None, n, call)
 
 
@@ -278,7 +283,13 @@ def _seq_length(from_, to, by, lo, n, call):
             with mem.reserve(n, "integer"):
                 return RVector("integer", [ib - (n - 1 - i) * istep for i in range(n)])
         with mem.reserve(n, "double"):
-            return RVector("double", [b - (n - 1 - i) * s for i in range(n)])
+            if has_by:
+                # (by given: counted back from `to`, R 4.5.3: seq(to = 1, by = 0.3, length.out = 4)[2] is
+                # 0.40000000000000002)
+                return RVector("double", [b - (n - 1 - i) * s for i in range(n)])
+            # (no by: from = to - (n - 1) first, then from + i, the last element `to` itself, R 4.5.3:
+            # seq(to = 0.1, length.out = 3)[2] is -0.89999999999999991, not -0.9)
+            return RVector("double", [first + i * s for i in range(n - 1)] + [b])
     a = 1.0 if not has_from else _scalar(from_, "from", mc)
     last = a + (n - 1) * s
     if has_from and _int_like(from_) and step_int and -INT_MAX <= last <= INT_MAX:
@@ -286,7 +297,11 @@ def _seq_length(from_, to, by, lo, n, call):
         with mem.reserve(n, "integer"):
             return RVector("integer", [ia + i * istep for i in range(n)])
     with mem.reserve(n, "double"):
-        return RVector("double", [a + i * s for i in range(n)])
+        if has_by:
+            # (by given: from + 0 * by first, R 4.5.3: 1/seq(-0, by = 1, length.out = 2) is Inf 1)
+            return RVector("double", [a + i * s for i in range(n)])
+        # (no by: the first element is `from` itself, R 4.5.3: 1/seq(-0, length.out = 1) is -Inf)
+        return RVector("double", [a] + [a + i * s for i in range(1, n)])
 
 
 def _count(v):
@@ -491,6 +506,10 @@ def rev(sess, call, args):
         return NULL
     if not isinstance(x, RVector):
         raise NotSupported("rev() of this kind of value")
+    if not x.data:
+        # (an empty x is returned as it is, its attributes kept: rev(matrix(logical(0), 0, 1)) is a 0 x 1 matrix,
+        # R 4.5.3)
+        return x
     nm = _names(x)
     extra = ([(len(x.data), "character")] if nm is not None else []) + _factor_extra(x)
     with mem.reserve(len(x.data), x.type, *extra):
