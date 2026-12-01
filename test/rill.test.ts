@@ -124,6 +124,18 @@ test("§9: exists() and ls() see only the R session's names, never the host's", 
   assert.deepEqual(rill("x <- 1; .y <- 2; ls(all.names = TRUE)", ROOT), { stdout: '[1] ".y" "x" \n', stderr: "", status: 0 });
 });
 
+// (cx4's review of #3337) R errors from inside all.equal.numeric for a NaN or NA tolerance or scale; Rill refuses
+// them rather than compare: never TRUE (all.equal(1, 2, tolerance = NaN) was TRUE before the guard)
+test("all.equal() refuses a NaN or NA tolerance or scale", () => {
+  for (const [opt, what] of [["tolerance = NaN", "tolerance"], ["tolerance = NA", "tolerance"], ["tol = NA_real_", "tolerance"],
+                             ["scale = NaN", "scale"], ["scale = NA", "scale"]]) {
+    const r = rill(`all.equal(1, 2, ${opt})`, ROOT);
+    assert.equal(r.status, 1, opt);
+    assert.equal(r.stdout, "", opt);
+    assert.match(r.stderr, new RegExp(`doesn't support all\\.equal\\(\\) with this ${what} yet`), opt);
+  }
+});
+
 test("§9: through the CLI too, each variant prints nothing to stdout and makes no file", () => {
   const dir = mkdtempSync(join(tmpdir(), "rill-variants-"));
   try {
