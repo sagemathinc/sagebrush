@@ -12,6 +12,7 @@ key selected one item (so the result drops that axis).
 """
 
 import bisect
+import math
 
 import numpy as np
 
@@ -73,7 +74,7 @@ def _is_int(k):
     return isinstance(k, (int, np.integer)) and not isinstance(k, (bool, np.bool_))
 
 
-def iloc_positions(key, n, axis=0):
+def iloc_positions(key, n, axis=0, *, tuple_key=False, writing=False):
     """Positions for .iloc[key] on an axis of length n (axis 1: a frame's
     columns, whose out-of-bounds message is numpy's)."""
     if isinstance(key, tuple):
@@ -101,10 +102,16 @@ def iloc_positions(key, n, axis=0):
     if is_list_like(key):
         Index, Series = _ns()
         vals = key.tolist() if isinstance(key, (np.ndarray, Index, Series)) else list(key)
+        if any(not isinstance(k, (int, float, np.integer, np.floating, np.bool_)) for k in vals):
+            raise IndexError(".iloc requires numeric indexers, got %r" % (vals,))
+        if writing and any(isinstance(k, (float, np.floating)) for k in vals):
+            raise IndexError("only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean arrays are valid indices")
         out = []
         for k in vals:
-            if not _is_int(k):
-                raise IndexError(".iloc requires numeric indexers, got %r" % (vals,))
+            if isinstance(k, (float, np.floating)) and not math.isfinite(k):
+                raise IndexError("positional indexers are out-of-bounds")
+            if tuple_key and (k < -n or k >= n):
+                raise IndexError("positional indexers are out-of-bounds")
             k = int(k)
             if k < -n or k >= n:
                 raise IndexError("positional indexers are out-of-bounds")

@@ -113,7 +113,18 @@ def _list(v):
     tolist = getattr(v, "tolist", None)
     if tolist is not None:
         v = tolist()
+        if isinstance(v, (int, float)):
+            return [v]
     return [float(t) if not isinstance(t, (list, tuple)) else t for t in v]
+
+
+def _plot_shape(source, values):
+    shape = getattr(source, "shape", ())
+    if shape:
+        return tuple(shape)
+    if values and isinstance(values[0], (list, tuple)):
+        return (len(values), len(values[0]))
+    return (len(values),)
 
 
 class Line2D:
@@ -467,13 +478,14 @@ class Axes:
         out = []
         for x, y, fmt in groups:
             ys = _list(y)
-            if ys and isinstance(ys[0], (list, tuple)):  # 2-D y: one line per column
-                cols = list(zip(*ys))
-                xs0 = _list(x) if x is not None else list(range(len(ys)))
-                for col in cols:
-                    out.extend(self.plot(xs0, list(col), fmt, **kw))
-                continue
             xs = _list(x) if x is not None else list(range(len(ys)))
+            if len(xs) != len(ys):
+                raise ValueError("x and y must have same first dimension, but have shapes %s and %s"
+                                 % (_plot_shape(x, xs), _plot_shape(y, ys)))
+            if ys and isinstance(ys[0], (list, tuple)):  # 2-D y: one line per column
+                for col in zip(*ys):
+                    out.extend(self.plot(xs, list(col), fmt, **kw))
+                continue
             fc, fm, fl = _parse_fmt(fmt)
             color = given = self._color(kw.get("color", kw.get("c", fc)))
             if kw.get("alpha") is not None:
@@ -1068,16 +1080,17 @@ class Axes:
     def set_xlim(self, left=None, right=None, **kw):
         if isinstance(left, (tuple, list)):
             left, right = left
-        _same_limits(left, right, "x")
-        self._set_lim("x", left, right)
+        return self._set_lim("x", left, right)
 
     def set_ylim(self, bottom=None, top=None, **kw):
         if isinstance(bottom, (tuple, list)):
             bottom, top = bottom
-        _same_limits(bottom, top, "y")
-        self._set_lim("y", bottom, top)
+        return self._set_lim("y", bottom, top)
 
     def _set_lim(self, a, lo, hi):
+        if any(v is not None and not math.isfinite(v) for v in (lo, hi)):
+            raise ValueError("Axis limits cannot be NaN or Inf")
+        _same_limits(lo, hi, a)
         # (an axis inverted by invert_xaxis/invert_yaxis while autoscaled:
         # the limit not given is the view's, as matplotlib's, and the given
         # ones say the direction from then on)
@@ -1099,6 +1112,7 @@ class Axes:
             self._opts[a + "max"] = hi
         self._opts.pop("_" + a + "view", None)
         self._sync(a)
+        return self.get_xlim() if a == "x" else self.get_ylim()
 
     def _invert(self, a):
         # (as matplotlib's Axis.set_inverted: limits that were set are
@@ -2002,13 +2016,13 @@ yscale = _forward("set_yscale")
 def xlim(*args, **kw):
     if not args and not kw:
         return gca().get_xlim()
-    gca().set_xlim(*args, **kw)
+    return gca().set_xlim(*args, **kw)
 
 
 def ylim(*args, **kw):
     if not args and not kw:
         return gca().get_ylim()
-    gca().set_ylim(*args, **kw)
+    return gca().set_ylim(*args, **kw)
 
 
 def xticks(ticks=None, labels=None, **kw):

@@ -1706,9 +1706,9 @@ function intFromText(x: IntText, base: number): number | bigint {
 
 export function intCall(x: any = 0, base: any = undefined): any {
   if (base !== undefined) {
-    if (typeof x !== "string" && !(x instanceof PyBytes)) raise(T.TypeError, "int() can't convert non-string with explicit base");
-    const b = Number(base);
+    const b = Number(O.index(base));
     if (b !== 0 && (b < 2 || b > 36)) raise(T.ValueError, "int() base must be >= 2 and <= 36, or 0");
+    if (typeof x !== "string" && !(x instanceof PyBytes)) raise(T.TypeError, "int() can't convert non-string with explicit base");
     return intFromText(typeof x === "string" ? x : x.a.subarray(0, x.n), b);
   }
   if (typeof x === "number") {
@@ -2752,8 +2752,8 @@ method(list, "insert", (a: any[], i: any, x: any) => {
   return null;
 });
 method(list, "pop", (a: any[], i: any = -1) => {
+  let j = Number(AC.ssizeArg(i));
   if (a.length === 0) raise(T.IndexError, "pop from empty list");
-  let j = Number(O.index(i));
   if (j === -1) return a.pop();
   if (j < 0) j += a.length;
   if (j < 0 || j >= a.length) raise(T.IndexError, "pop index out of range");
