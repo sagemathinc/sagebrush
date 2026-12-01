@@ -2063,11 +2063,11 @@ class Parser {
       : `((${found} is None and (${unassign}, True)[-1]) or (${assign}, False)[-1])`;
   }
 
-  /** rep{ e : x in S | P }: the first e, in the order the loops take, for which P holds; Magma's error at the { for
+  /** rep{ e : x in S | P }: the first e, in the order the loops take, for which P holds; Magma's error at rep for
    * none (as Magma 2.18-5 does). */
   rep(): string {
-    this.next();
-    const open = this.peek();
+    // (Magma's error points at the word rep)
+    const open = this.next();
     this.expect("{");
     const h0 = this.uses.length;
     const head = this.expr();
