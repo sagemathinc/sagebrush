@@ -167,14 +167,14 @@ pass, and CI runs them.
   `np.True_`) print and promote as in NumPy.
 
 **Not yet:**
-- object and structured arrays (string arrays, dtype `<Un`, support creation,
-  `astype`, indexing, comparisons, sorting, `unique`, `where`, `isin` and
-  printing; other operations on them are refused);
+- object and structured arrays (string arrays, dtype `<Un` or big-endian
+  `>Un`, support creation, `astype`, indexing, comparisons, sorting, `unique`,
+  `where`, `isin` and printing; other operations on them are refused);
 - datetime;
 - masked arrays;
 - `.npz` archives and the pickle format (`np.save`/`np.load` handle `.npy`
-  files of numbers and booleans, and `np.load` reads string arrays, a
-  big-endian one as little-endian;
+  files of numbers, booleans and strings, a big-endian string array's
+  byte order kept;
   `savetxt`, `loadtxt` and `genfromtxt` exist);
 - complex `linalg` (other than `eigvals` and `lstsq`);
 - int64 and uint64 are exact only up to 2^53, since they are stored as

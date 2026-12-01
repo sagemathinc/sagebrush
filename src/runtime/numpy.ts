@@ -4344,7 +4344,11 @@ export class StrDType {
   ctor = function () {
     strRefuse();
   };
-  constructor(public n: number) {}
+  // (big: '>Un', big-endian, which only a sized dtype keeps: an unsized '>U' is as 'U' everywhere, as NumPy's)
+  constructor(
+    public n: number,
+    public big = false,
+  ) {}
   get itemsize() {
     return 4 * this.n;
   }
@@ -4352,7 +4356,7 @@ export class StrDType {
     return this.n ? `str${32 * this.n}` : "str";
   }
   get str() {
-    return `<U${this.n}`;
+    return `${this.big ? ">" : "<"}U${this.n}`;
   }
 }
 export class StrArray {
@@ -4390,9 +4394,10 @@ function strView(v: NDArray): StrArray {
   return s;
 }
 const STR_DTS = new Map<number, StrDType>();
-function strDtype(n: number): StrDType {
-  let d = STR_DTS.get(n);
-  if (d === undefined) STR_DTS.set(n, (d = new StrDType(n)));
+function strDtype(n: number, big = false): StrDType {
+  const key = 2 * n + Number(big);
+  let d = STR_DTS.get(key);
+  if (d === undefined) STR_DTS.set(key, (d = new StrDType(n, big)));
   return d;
 }
 // NumPy's scalar type for an element (np.str_, registered by lib/numpy)
@@ -4401,18 +4406,17 @@ const strScalarOf = (s: string): any => (strScalar === null ? s : Obj.callObj(st
 // a Python str, or an instance of a str subclass (np.str_)
 const strLike = (x: any): boolean => typeof x === "string" || (x instanceof Obj.PrimBox && typeof x.$v === "string");
 // The string dtype a dtype argument names, or null: 'U', 'U3', '<U3' (' ' or
-// '=' or '|' for '<'), 'str', str, np.str_, or a StrDType ('>U3', big-endian,
-// is not one: toDtype refuses it)
+// '=' or '|' for '<'), '>U3' (big-endian), 'str', str, np.str_, or a StrDType
 function strSpec(x: any): StrDType | null {
   if (x === null || x === undefined || x instanceof DType) return null;
   if (x instanceof StrDType) return x;
   if (x === T.str || (strScalar !== null && x === strScalar)) return strDtype(0);
   if (typeof x !== "string") return null;
   if (x === "str" || x === "str_" || x === "unicode") return strDtype(0);
-  const m = /^[<=|]?U *(\d*)$/.exec(x);
+  const m = /^([<>=|]?)U *(\d*)$/.exec(x);
   if (m === null) return null;
-  const n = m[1] ? Number(m[1]) : 0;
-  return n < 2 ** 29 ? strDtype(n) : null;
+  const n = m[2] ? Number(m[2]) : 0;
+  return n < 2 ** 29 ? strDtype(n, m[1] === ">") : null;
 }
 
 // Code points, as NumPy counts and orders them (a JS string's length and
@@ -4517,7 +4521,7 @@ function strReshape(a: StrArray, shape: number[]): StrArray {
 }
 function numToStr(a: NDArray, sd: StrDType): StrArray {
   const n = sd.n || defaultLen(a.dt);
-  const out = strEmpty(a.shape, strDtype(n)), od = out.data;
+  const out = strEmpty(a.shape, sd.n ? sd : strDtype(n)), od = out.data;
   loop1(a.shape, a.strides, a.offset, (p, k) => (od[k] = strStore(numStr(a.dt, a.data, p), n)));
   return out;
 }
@@ -4580,7 +4584,7 @@ function strFromPy(x: any, dtype: any, objOK = false): StrArray | NDArray {
   };
   walk(x, 0);
   const n = sized ? sd.n : Math.max(1, len);
-  const out = new StrArray(strDtype(n), vals.map((s) => strStore(s, n)), shape.slice(), cStrides(shape));
+  const out = new StrArray(sized ? sd : strDtype(n), vals.map((s) => strStore(s, n)), shape.slice(), cStrides(shape));
   admitArray(shape, out.dt as unknown as DType);
   return given || dtype === null || dtype === undefined ? out : strAstype(out, dtype);
 }
@@ -5189,7 +5193,7 @@ function objAstype(a: ObjArray, dtype: any): ObjArray | StrArray | NDArray {
     const vals: string[] = [];
     loop1(a.shape, a.strides, a.offset, (p) => vals.push(strLike(a.data[p]) ? (Obj.unbox(a.data[p]) as string) : F.str(a.data[p])));
     const n = sd.n || Math.max(1, ...vals.map(cpLen));
-    const out = strEmpty(a.shape, strDtype(n));
+    const out = strEmpty(a.shape, sd.n ? sd : strDtype(n));
     vals.forEach((s, k) => (out.data[k] = strStore(s, n)));
     return out;
   }
@@ -5496,7 +5500,7 @@ newBuiltinModule("_numpy", (m) => {
   fn("_cast_rule", (a: any, b: any, casting: string) => {
     const ka = a.kind, kb = b.kind, exact = casting === "no" || casting === "equiv";
     if (ka === "U" || kb === "U") {
-      if (ka === kb) return b.n === 0 || casting === "same_kind" || (exact ? a.n === b.n : a.n <= b.n);
+      if (ka === kb) return b.n === 0 || casting === "same_kind" || (exact ? a.n === b.n && (casting === "equiv" || a.big === b.big) : a.n <= b.n);
       if (ka === "U") return kb === "O" && !exact;
       return ka !== "O" && !exact && (casting === "same_kind" || b.n === 0 || b.n >= defaultLen(a));
     }
@@ -5558,12 +5562,25 @@ newBuiltinModule("_numpy", (m) => {
   Ty.getset(DT, "type", (d: DType) => (d instanceof StrDType ? strScalar : (d as unknown) instanceof ObjDType ? objScalarType : scalarCtors[d.name] ?? null));
   // (a string dtype's '<U3'; a numeric one's is not here yet)
   Ty.getset(DT, "str", (d: DType) => (d instanceof StrDType || (d as unknown) instanceof ObjDType ? (d as any).str : raise(T.AttributeError, "'numpy.dtype' object has no attribute 'str'")));
-  DM("__repr__", (d: DType) => (d instanceof StrDType ? `dtype('${d.n ? d.str : "<U"}')` : (d as unknown) instanceof ObjDType ? "dtype('O')" : `dtype('${d.name}')`));
+  // (a string dtype's byte order: '>' big-endian, '=' native, as NumPy's; a numeric one's is native here)
+  Ty.getset(DT, "byteorder", (d: DType) => (d instanceof StrDType ? (d.big ? ">" : "=") : d.itemsize === 1 || (d as unknown) instanceof ObjDType ? "|" : "="));
+  Ty.getset(DT, "isnative", (d: DType) => !(d instanceof StrDType && d.big));
+  DM("newbyteorder", (d: DType, order: any = "S") => {
+    if (!(d instanceof StrDType)) return raise(T.NotImplementedError, "dtype.newbyteorder: non-native byte order is supported only for string dtypes ('>U') yet");
+    if (typeof order !== "string") raise(T.TypeError, `byteorder must be str, not ${typeName(order)}`);
+    const o = order[0]?.toUpperCase();
+    if (o === "I" || o === "|") return d;
+    if (o === "S") return strDtype(d.n, !d.big);
+    if (o === "B" || o === ">") return strDtype(d.n, true);
+    if (o === "L" || o === "<" || o === "N" || o === "=") return strDtype(d.n);
+    return raise(T.ValueError, `byteorder not recognized (got ${F.repr(order)})`);
+  });
+  DM("__repr__", (d: DType) => (d instanceof StrDType ? `dtype('${d.n ? d.str : d.str.slice(0, -1)}')` : (d as unknown) instanceof ObjDType ? "dtype('O')" : `dtype('${d.name}')`));
   DM("__str__", (d: DType) => (d instanceof StrDType ? d.str : d.name));
   DM("__eq__", (d: DType, o: any) => {
     if ((d as unknown) instanceof ObjDType) return objSpec(o);
     if (objSpec(o)) return false;
-    if (d instanceof StrDType) return strSpec(o)?.n === d.n;
+    if (d instanceof StrDType) return strSpec(o) === d;
     try {
       return toDtype(o) === d;
     } catch {
@@ -5573,7 +5590,7 @@ newBuiltinModule("_numpy", (m) => {
   DM("__ne__", (d: DType, o: any) => {
     if ((d as unknown) instanceof ObjDType) return !objSpec(o);
     if (objSpec(o)) return true;
-    if (d instanceof StrDType) return strSpec(o)?.n !== d.n;
+    if (d instanceof StrDType) return strSpec(o) !== d;
     try {
       return toDtype(o) !== d;
     } catch {
@@ -5912,7 +5929,7 @@ newBuiltinModule("_numpy", (m) => {
     // for an equal descriptor not its own; another length a new array)
     if (obj instanceof StrArray) {
       const sd = dtype === null ? null : strSpec(dtype);
-      if (sd !== null && sd.n === obj.dt.n && typeof dtype === "string") return strView(viewOf(new NDArray(obj.dt as any, obj.data, obj.shape.slice(), obj.strides.slice(), obj.offset, N(obj)), N(obj)));
+      if (sd !== null && sd === obj.dt && typeof dtype === "string") return strView(viewOf(new NDArray(obj.dt as any, obj.data, obj.shape.slice(), obj.strides.slice(), obj.offset, N(obj)), N(obj)));
       return dtype === null || (sd !== null && (sd.n === 0 || sd === obj.dt)) ? obj : strAstype(obj, dtype);
     }
     if (obj instanceof NDArray) return dtype !== null && strSpec(dtype) !== null ? numToStr(obj, strSpec(dtype)!) : asarray(obj, dtype);

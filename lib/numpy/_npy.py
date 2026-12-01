@@ -69,7 +69,7 @@ def load(file):
         bo = "big" if order == ">" else "little"
         items = ["".join(chr(int.from_bytes(body[4 * (n * i + k):4 * (n * i + k + 1)], bo)) for k in range(n))
                  for i in range(count)]
-        a = array(items, dtype="<U%d" % max(n, 1))
+        a = array(items, dtype="%sU%d" % (">" if order == ">" else "<", max(n, 1)))
     elif kind not in _NPY_TYPES:
         raise ValueError("np.load: dtype %r is not supported" % descr)
     else:
@@ -89,17 +89,19 @@ def save(file, arr):
     kind = kinds.get(str(a.dtype))
     fortran = False
     if a.dtype.kind == "U":
-        # (a string array: each element's code points, a lone surrogate too, UTF-32-LE, NUL-padded to the dtype's
-        # length, as NumPy writes '<Un'; one only F-contiguous in Fortran order, as NumPy's)
+        # (a string array: each element's code points, a lone surrogate too, UTF-32 in the dtype's byte order,
+        # NUL-padded to the dtype's length, as NumPy writes '<Un' or '>Un'; one only F-contiguous in Fortran order,
+        # as NumPy's)
         n = a.dtype.itemsize // 4
+        bo = "big" if a.dtype.byteorder == ">" else "little"
         fortran = a.ndim > 1 and a.flags.f_contiguous and not a.flags.c_contiguous
-        kind, body = "U%d" % n, b"".join(b"".join(ord(c).to_bytes(4, "little") for c in s).ljust(4 * n, b"\0")
+        kind, body = "U%d" % n, b"".join(b"".join(ord(c).to_bytes(4, bo) for c in s).ljust(4 * n, b"\0")
                                          for s in (a.T if fortran else a).ravel().tolist())
     elif kind is None:
         raise ValueError("np.save: dtype %s is not supported" % a.dtype)
     else:
         body = a.tobytes()
-    descr = ("|" if kind in ("u1", "i1", "b1") else "<") + kind
+    descr = ("|" if kind in ("u1", "i1", "b1") else ">" if a.dtype.kind == "U" and a.dtype.byteorder == ">" else "<") + kind
     shape = tuple(a.shape)
     header = "{'descr': '%s', 'fortran_order': %s, 'shape': %s, }" % (descr, fortran, "(%s,)" % shape[0] if len(shape) == 1 else str(shape))
     pad = 64 - (10 + len(header) + 1) % 64

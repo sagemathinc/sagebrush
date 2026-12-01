@@ -17,7 +17,7 @@ test("string arrays refuse, in words, the operations they don't have", () => {
     "for k, f in enumerate([",
     "    lambda: u + u, lambda: u * 2, lambda: -u, lambda: u.sum(), lambda: np.mean(u), lambda: u.max(),",
     "    lambda: np.add(u, 'x'), lambda: np.cumsum(u), lambda: np.zeros(2) + u,",
-    "    lambda: np.ones(2, dtype='>U3'), lambda: np.arange(3, dtype='U3'), lambda: np.clip(u, None, None),",
+    "    lambda: u.prod(), lambda: np.arange(3, dtype='U3'), lambda: np.clip(u, None, None),",
     "    lambda: float(np.array('1.5')), lambda: np.cov(np.array(['1', '2'])), lambda: np.sinc(np.array(['1'])),",
     "    lambda: np.median(u), lambda: np.nextafter(u, 'b'), lambda: u.conj(), lambda: u.imag,",
     "    lambda: np.array([['a'], ['b']]) @ u, lambda: u.tobytes(), lambda: np.linspace(0, 1, 3, dtype='U3'),",

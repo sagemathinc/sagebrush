@@ -4262,8 +4262,8 @@ def frombuffer(buffer, dtype=float, count=-1, offset=0):
 
 
 def load(file, mmap_mode=None, allow_pickle=False, fix_imports=True, encoding="ASCII"):
-    """An array saved by np.save (the .npy format, version 1, 2 or 3): numbers, booleans and strings ('<Un', '>Un'
-    read as '<Un'), either byte order, C or Fortran order (lib/numpy/_npy.py)."""
+    """An array saved by np.save (the .npy format, version 1, 2 or 3): numbers, booleans and strings ('<Un', '>Un'),
+    either byte order, C or Fortran order (lib/numpy/_npy.py)."""
     import numpy._npy as m
     return m.load(file)
 
