@@ -297,7 +297,14 @@ fn pack(c: &Csv, slot: u64, words: usize) -> (Vec<u64>, bool) {
             }
         }
     }
-    // X = pos - neg; a borrow out of the top means X < 0: negate in place
+    let negative = subtract_packed(&mut pos, &neg);
+    (pos, negative)
+}
+
+/// Replace `pos` with |pos - neg| and return whether the difference was
+/// negative. Both packed magnitudes have the same number of words.
+pub(crate) fn subtract_packed(pos: &mut [u64], neg: &[u64]) -> bool {
+    let words = pos.len() as u64;
     let mut borrow = 0u64;
     for (k, (x, &y)) in pos.iter_mut().zip(neg.iter()).enumerate() {
         if k & 0xfff == 0 {
@@ -308,8 +315,7 @@ fn pack(c: &Csv, slot: u64, words: usize) -> (Vec<u64>, bool) {
         *x = d;
         borrow = (b1 || b2) as u64;
     }
-    drop(neg);
-    counted::add(words as u64);
+    counted::add(words);
     let negative = borrow != 0;
     if negative {
         let mut carry = 1u64;
@@ -321,9 +327,9 @@ fn pack(c: &Csv, slot: u64, words: usize) -> (Vec<u64>, bool) {
             *x = s;
             carry = c as u64;
         }
-        counted::add(words as u64);
+        counted::add(words);
     }
-    (pos, negative)
+    negative
 }
 
 /// Bits [start, start + len) of `z` into `t` (len <= 64 t.len()), zeros past

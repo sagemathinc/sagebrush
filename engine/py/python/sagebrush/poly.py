@@ -312,6 +312,11 @@ def qeval(a, v, raw=False):
     return r if raw else _token(r)
 
 
+def _compose(a, b):
+    """Hex coefficient tokens of a(b), with trailing zeros dropped."""
+    return call_hex("poly_compose", _qtokens(a, "compose"), _qtokens(b, "compose"))
+
+
 def resultant(a, b):
     """The resultant of integer polynomials (constant term first)."""
     return int(call("poly_resultant", a=_enc(a), b=_enc(b)), 16)

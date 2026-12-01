@@ -1499,6 +1499,11 @@ class Polynomial:
         else:
             (v,) = args
         from _sagebrush_lib import poly
+        if _is_polynomial(v):
+            ring = v._ring
+            if self._ring._base is QQ and ring._base is ZZ:
+                ring = v._qq_ring()
+            return _from_tokens(ring, poly._compose(self._c, v._c))
         # (an exact type, compared by identity only: no hash or equality of
         # the point's class runs while classifying it)
         t, Q = type(v), _sa().Rational

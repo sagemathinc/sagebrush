@@ -1628,10 +1628,45 @@
   "owner": "qpoly_clear",
   "reason": "qpoly_clear's derived bounds, plumbing (the meter's limit, the plan's sizes), an internal invariant or a test assertion: refuses nothing itself"
  },
+ "engine/arith/src/qpoly.rs :: compose_memory :: let inner_scratch = if nb == 0 { 0 } else { b.n_max + b.d_max + db.len() as u64 }; #0": {
+  "class": "none",
+  "owner": "poly_compose",
+  "reason": "A derived size, or the text of a refusal emitted by the composition meter."
+ },
+ "engine/arith/src/qpoly.rs :: compose_memory :: let outer_scratch = a.n_max + a.d_max + da.len() as u64; #0": {
+  "class": "none",
+  "owner": "poly_compose",
+  "reason": "A derived size, or the text of a refusal emitted by the composition meter."
+ },
+ "engine/arith/src/qpoly.rs :: compose_reply :: let caps = Caps { int: zmul::Caps { peak: u64::MAX, ..zmul::CAPS }, ..CAPS }; #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "followup": "FU-B18-3"
+   }
+  },
+  "owner": "poly_compose",
+  "reason": "Composition uses one meter with the existing polynomial work budget. Its peak is reserved on the memory ledger."
+ },
+ "engine/arith/src/qpoly.rs :: compose_reply :: let mut meter = Meter::new(plan_a.limit); #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "followup": "FU-B18-3"
+   }
+  },
+  "owner": "poly_compose",
+  "reason": "Composition uses one meter with the existing polynomial work budget. Its peak is reserved on the memory ledger."
+ },
  "engine/arith/src/qpoly.rs :: emit :: let left = plan.limit_b.checked_sub(meter.used()).ok_or_else(|| format!(\"{}: the scaling passed its bound\", INTERNAL_PREFIX))?; #0": {
   "class": "none",
   "owner": "qpoly_mul",
   "reason": "qpoly_mul's derived bounds, plumbing (the meter's limit, the plan's sizes) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/qpoly.rs :: emit_composition :: let hi = zpoly::max_bits(f).div_ceil(64).max(dw.len() as u64) as usize; #0": {
+  "class": "none",
+  "owner": "poly_compose",
+  "reason": "A derived size, or the text of a refusal emitted by the composition meter."
  },
  "engine/arith/src/qpoly.rs :: lcms :: Fault::Overrun => format!(\"the denominators' lcm needs more than {} word operations (fewer or simpler denominators per call)\", plan.limit), #0": {
   "class": "1+3",
@@ -2524,6 +2559,21 @@
   "class": "none",
   "owner": "poly_mul",
   "reason": "poly_mul's derived bounds, a closed form's const assertion, a field mask, a benchmark's output or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/zpoly.rs :: compose_affine :: let slot = max_bits(f) + (f.len() as u64 - 1) * grow + log2_ceil(f.len()) + 2; #0": {
+  "class": "none",
+  "owner": "poly_compose",
+  "reason": "A derived size, or the text of a refusal emitted by the composition meter."
+ },
+ "engine/arith/src/zpoly.rs :: compose_mul :: let (ab, bb) = (max_bits(a), max_bits(b)); #0": {
+  "class": "none",
+  "owner": "poly_compose",
+  "reason": "A derived size, or the text of a refusal emitted by the composition meter."
+ },
+ "engine/arith/src/zpoly.rs :: mul :: pub(crate) const COMPOSE_WORK: &str = \"the composition exceeds the polynomial work budget (use smaller inputs)\"; #0": {
+  "class": "none",
+  "owner": "poly_compose",
+  "reason": "A derived size, or the text of a refusal emitted by the composition meter."
  },
  "engine/arith/src/zpoly.rs :: norm_log2 :: max_bits(a) as f64 + (a.len() as f64).log2() / 2.0 + 1e-9 #0": {
   "class": "none",
@@ -9674,6 +9724,17 @@
   "class": "1+3",
   "owner": "engine web + finite-field matrices",
   "row": "inv-7"
+ },
+ "engine/web/src/series_ops.rs ::  :: SeriesOp { name: \"poly_compose\", max_request: zmul::REQUEST_MAX as usize, peak: u64::MAX, work: zmul::WORK_MAX, run: poly_compose }, #0": {
+  "class": "1+3",
+  "disposition": {
+   "1": "shared",
+   "3": {
+    "followup": "FU-B18-3"
+   }
+  },
+  "owner": "poly_compose",
+  "reason": "The shared series request and work budgets. The composition reserves its own peak on the memory ledger."
  },
  "engine/web/src/series_ops.rs ::  :: SeriesOp { name: \"poly_mul\", max_request: zmul::REQUEST_MAX as usize, peak: zmul::PEAK_MAX, work: zmul::WORK_MAX, run: poly_mul }, #0": {
   "class": "1+3",
