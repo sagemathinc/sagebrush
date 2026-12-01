@@ -163,3 +163,23 @@ def nosticky_shared_other(a, b):
     a.bar([1], [5])
     return g(b.get_ylim()), g(a.get_ylim())
 wcase2("use_sticky_edges off on one shared Axes, the other read first", nosticky_shared_other, 2, sharey=True)
+# the view the first reading realized, held: through a vertical line on the other, a toggled setting, an inversion; a
+# new scale autoscales it again
+def held(f):
+    def h(a, b):
+        a.use_sticky_edges = False
+        a.bar([1], [-5])
+        a.get_ylim()
+        f(a, b)
+        return g(b.get_ylim()), g(a.get_ylim())
+    return h
+wcase2("held view, axvline on the other", held(lambda a, b: b.axvline(3)), 2, sharey=True)
+wcase2("held view, setting toggled", held(lambda a, b: setattr(a, "use_sticky_edges", True)), 2, sharey=True)
+wcase2("held view, inverted", held(lambda a, b: a.invert_yaxis()), 2, sharey=True)
+def held_scale(a, b):
+    a.use_sticky_edges = False
+    a.plot([0, 1], [1, 10])
+    a.get_ylim()
+    b.set_yscale("log")
+    return g(a.get_ylim()), g(b.get_ylim())
+wcase2("held view, a log scale set", held_scale, 2, sharey=True)

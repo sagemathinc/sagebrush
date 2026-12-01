@@ -418,8 +418,8 @@ class Axes:
         # (a reference line asks only its own axis to autoscale: that axis's warnings given again)
         _unwarn(self, ("x" if p.vertical else "y") if p.kind == "axline" else "xy")
         # (new data autoscales again: a view set_xticks widened is forgotten,
-        # by the Axes sharing it too)
-        for a in ("x", "y"):
+        # by the Axes sharing it too; a reference line asks only its own axis, as matplotlib's axhline/axvline)
+        for a in ((("x",) if p.vertical else ("y",)) if p.kind == "axline" else ("x", "y")):
             for ax in self._group(a):
                 ax._opts.pop("_" + a + "view", None)
                 ax.__dict__["_mfrom_" + a] = self
@@ -499,10 +499,10 @@ class Axes:
         r = Panel(prims, **oo).ranges(500, 400)
         lim = (r[0], r[1]) if a == "x" else (r[2], r[3])
         if any(getattr(ax, "use_sticky_edges", True) != use for ax in group):
-            # (the others disagreeing: this first reading's view held on them too, until new data asks again, so the
-            # reading's setting holds for all, as matplotlib's one realized view)
+            # (the others disagreeing: this first reading's view held on all of them, this one too, until new data or a
+            # scale asks again, so the reading's setting holds for all, as matplotlib's one realized view)
             for ax in group:
-                if ax is not self and ax._opts.get(a + "min") is None and ax._opts.get(a + "max") is None:
+                if ax._opts.get(a + "min") is None and ax._opts.get(a + "max") is None:
                     ax._opts["_" + a + "view"] = (min(lim), max(lim))
         return lim
 
@@ -1233,12 +1233,18 @@ class Axes:
         _log_base(s, kw, "x")
         self._opts["xscale"] = s
         _unwarn(self, "x")
+        # (a new scale autoscales the shared view again, as matplotlib's set_xscale: a view held is forgotten)
+        for ax in self._group("x"):
+            ax._opts.pop("_xview", None)
         self._sync("x")
 
     def set_yscale(self, s, **kw):
         _log_base(s, kw, "y")
         self._opts["yscale"] = s
         _unwarn(self, "y")
+        # (a new scale autoscales the shared view again, as matplotlib's set_yscale: a view held is forgotten)
+        for ax in self._group("y"):
+            ax._opts.pop("_yview", None)
         self._sync("y")
 
     def get_xscale(self):
