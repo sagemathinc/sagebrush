@@ -37,6 +37,7 @@ export async function report({ env = process.env, fetch = globalThis.fetch, toda
   const title = titleFor(today);
   const lines = [`The nightly full CI run on master failed: ${web}/${repo}/actions/runs/${run}`, "",
     failed.length ? "Failed or cancelled jobs:" : "No job reads failed; the run's summary check did not pass.", ...failed, "",
+    "(windows-smoke doesn't gate a merge, by decision; it is reported here when it fails.)",
     "The merge queue runs only the jobs each group's changes select, so this run is the one that runs everything."];
   const open = await call("GET", `/repos/${repo}/issues?state=open&per_page=100&sort=created&direction=desc`);
   const same = (Array.isArray(open) ? open : []).find((i) => i?.title === title && !i?.pull_request);

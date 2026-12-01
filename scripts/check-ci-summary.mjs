@@ -16,8 +16,9 @@ export const NOT_GATED = new Map([
   ["wasm-pins", "a master push's pin commit, after the merge"],
   // (the nightly schedule's report of its own failures: it needs the summary)
   ["nightly-report", "the nightly run's failure issue, after the summary"],
-  // (outside the summary since it was added, #1496; whether a Windows failure should stop a merge is open)
-  ["windows-smoke", "outside the summary since #1496: a ruling is pending"],
+  // (outside the summary since it was added, #1496, and kept so by decision, Dec 1 2026: the nightly full run reports
+  // its failures, ci.yml's nightly-report)
+  ["windows-smoke", "not gated by decision; reported by nightly"],
 ]);
 
 // The jobs (two-space keys under `jobs:`) and, for the summary, its needs list and the jobs its RESULTS names

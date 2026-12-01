@@ -2498,10 +2498,11 @@ jobs:
 
   # (the nightly schedule runs everything, the long tier too: since Dec 1 2026 it is the merge queue's backstop, the
   # queue running only what each group's changes select.  When it fails, one issue says so, named by the night's date:
-  # opened, or commented on when a rerun fails again.  Read-only otherwise; issues: write only here)
+  # opened, or commented on when a rerun fails again.  Read-only otherwise; issues: write only here.  windows-smoke,
+  # not gated by decision (outside the ci summary), is reported here too, so a Windows break is seen within a day)
   nightly-report:
-    if: always() && github.event_name == 'schedule' && github.repository == 'sagemathinc/sagebrush' && needs.ci.result != 'success'
-    needs: [ci]
+    if: always() && github.event_name == 'schedule' && github.repository == 'sagemathinc/sagebrush' && (needs.ci.result != 'success' || contains(fromJSON('["failure", "cancelled"]'), needs.windows-smoke.result))
+    needs: [ci, windows-smoke]
     runs-on: ubuntu-24.04
     permissions:
       contents: read
