@@ -165,8 +165,8 @@ def summary_dispatch(sess, call, args):
         if len(args) != 1:
             raise NotSupported("summary() of a data frame with arguments other than its object")
         return _df_summary(x, fmt.Options(sess.options["digits"], sess.options["scipen"], sess.options["width"]))
-    from .base import summary_ as stats_summary
-    return stats_summary(sess, call, args)
+    from .base import summary_
+    return summary_(sess, call, args)
 
 
 # ---------------------------------------------------------------- data frames

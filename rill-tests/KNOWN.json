@@ -701,11 +701,6 @@
    "reason": "outer() of a matrix, whose result is an array of three or more dimensions, which Rill doesn't hold or print yet (A3)",
    "sha256": "43ce9c9339278a673052c72ea808a0afc094dd0ea4e8eeb807c9c3d89104fe90"
   },
-  "rill-tests/df/test_1.R#df-5": {
-   "class": "not-implemented",
-   "reason": "summary() of a data frame (A3: str and summary)",
-   "sha256": "05108f6bf646f8f9a41615a138c5289e4e07e20891942f1e0c1682aefc19c389"
-  },
   "rill-tests/stats/test_2.R#var-two-refused": {
    "class": "not-implemented",
    "reason": "var() and cov() of two variables, which come with cor (A3)",
