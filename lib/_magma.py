@@ -4540,6 +4540,9 @@ def _coerce(R, x, pos=None):
                 except MagmaError:
                     raise MagmaError("Cannot coerce sequence element %d into the coefficient ring" % (k + 1), "'!'", True, pos)
             return R(cs)
+        if isinstance(R, (bool, int, str, _Fraction)):
+            # (a number, a boolean or a string is no structure: Magma 2.18-5's #K!3 with #K = 7)
+            raise MagmaError("Illegal coercion", "'!'", True, pos)
         if not callable(R):
             raise MagmaError("coercion (!) into this structure is not supported yet", "'!'")
         return R(x)

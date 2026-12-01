@@ -1578,11 +1578,11 @@ class Parser {
   /** The operand of S!x and of #x, as Magma 2.18-5 binds them: a postfix expression, not a power, so S!x^n is
    * (S!x)^n (Integers()!2^-1 is 1/2, G!(1, 2)^2 is Id(G)) and #x^n is (#x)^n (#[1, 2, 3]^2 is 9); one that starts
    * with a sign is a whole unary expression, power and all, as elsewhere (GF(7)!-3^2 is GF(7)!(-9)) */
-  tightOperand(): string {
+  tightOperand(stop = false): string {
     // (a sign or # starts a unary expression: unary, whose # takes a tight operand in turn)
     if (this.at("#")) return this.deeper(() => this.cardExpr());
     if (this.at("-") || this.at("+")) return this.unary();
-    return this.postfix();
+    return this.postfix(stop);
   }
 
   /** #x and what applies to it: # takes the operand right after it, a postfix expression up to its !, @ and @@,
@@ -1700,7 +1700,8 @@ class Parser {
   }
 
   /** S!x, x @ f or y @@ f applied to e, or null when none follows: their operands are tight (tightOperand), so a
-   * power after them applies to the result (3 @ F^2 is (3 @ F)^2, 16 for n :-> n + 1: Magma 2.18-5) */
+   * power after them applies to the result (3 @ F^2 is (3 @ F)^2, 16 for n :-> n + 1: Magma 2.18-5); f stops
+   * before a further @ (3 @ F @ F is (3 @ F) @ F) */
   coerceOrApply(e: string): string | null {
     if (this.at("!")) {
       const t = this.next();
@@ -1715,12 +1716,12 @@ class Parser {
     }
     if (this.at("@")) {
       this.next();
-      return `_m._apply(${this.deeper(() => this.tightOperand())}, ${e})`;
+      return `_m._apply(${this.deeper(() => this.tightOperand(true))}, ${e})`;
     }
     if (this.at("@@")) {
       // y @@ f: the preimage
       const op = this.next();
-      return `_m._preimage(${this.deeper(() => this.tightOperand())}, ${e}, (${op.line}, ${op.col}))`;
+      return `_m._preimage(${this.deeper(() => this.tightOperand(true))}, ${e}, (${op.line}, ${op.col}))`;
     }
     return null;
   }

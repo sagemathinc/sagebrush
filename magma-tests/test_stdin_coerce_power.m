@@ -42,3 +42,8 @@ x := 3 @ F @ F; x;
 #{1,2}!3;
 #[1,2,3]^2;
 GF(7)!-3^2;
+// a number, a boolean or a string is no structure for !
+"a"!3;
+true!3;
+(1/2)!3;
+7!3;
