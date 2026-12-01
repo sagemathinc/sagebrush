@@ -468,7 +468,13 @@ class RealDoubleElement(float):
         """
         x = float(self)
         if x < 0:
-            return CDF(x).log() if base is None else CDF(x).log() / math.log(float(base))
+            z = cmath.log(complex(x))
+            if base is None:
+                return ComplexDoubleElement._of(z)
+            b = complex(base)
+            if not b:
+                return CDF(float("nan"), float("nan"))
+            return ComplexDoubleElement._of(_cdiv(z, cmath.log(b)))
         if x == 0:
             return RealDoubleElement(float("-inf"))
         return RealDoubleElement(math.log(x) if base is None else math.log(x) / math.log(float(base)))
