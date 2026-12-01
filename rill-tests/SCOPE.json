@@ -67,6 +67,7 @@
   "rill-tests/vec/test_4.R",
   "rill-tests/vec/test_5.R",
   "rill-tests/vec/test_6.R",
+  "rill-tests/core/test_7.R",
   "rill-tests/vec/test_9.R"
  ]
 }
