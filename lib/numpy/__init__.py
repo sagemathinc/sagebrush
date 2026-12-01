@@ -3102,35 +3102,83 @@ def lexsort(keys, axis=-1):
     return array(sorted(range(n), key=lambda i: tuple(k[i] for k in reversed(keys))), dtype=int64)
 
 
-def _sort_key(kind):
-    # (NumPy's sort order, which searchsorted and digitize search in: NaN after every number, +inf too; a complex
-    # number by real part, then imaginary part, as NumPy's [R + Rj, R + nanj, nan + Rj, nan + nanj]. Other kinds
-    # by their own order)
+def _sort_less(kind):
+    # (NumPy's sort order, which searchsorted and digitize search in, as NumPy's Tag::less: a float NaN after every
+    # number, +inf too; a complex number by real part, then imaginary part, as NumPy's [R + Rj, R + nanj, nan + Rj,
+    # nan + nanj]. Other kinds, ints, strings, bytes and objects, by their own <)
     if kind == "f":
-        return lambda x: (True, 0.0) if x != x else (False, x)
+        return lambda a, b: a < b or (b != b and a == a)
     if kind == "c":
-        def key(x):
-            x = complex(x)
-            rn, im = x.real != x.real, x.imag != x.imag
-            return (rn, im, 0.0 if rn else x.real, 0.0 if im else x.imag)
-        return key
-    return lambda x: x
+        def less(a, b):
+            if a.real < b.real:
+                return a.imag == a.imag or b.imag != b.imag
+            if a.real > b.real:
+                return b.imag != b.imag and a.imag == a.imag
+            if a.real == b.real or (a.real != a.real and b.real != b.real):
+                return a.imag < b.imag or (b.imag != b.imag and a.imag == a.imag)
+            return b.real != b.real
+        return less
+    return lambda a, b: a < b
 
 
 def searchsorted(a, v, side="left", sorter=None):
-    import bisect
     a = asarray(a)
     # (a sorted 1-D array, as NumPy's; any other depth refused in its words)
     if a.ndim != 1:
         raise ValueError("object of too small depth for desired array" if a.ndim == 0 else "object too deep for desired array")
     vv = asarray(v)
-    key = _sort_key(result_type(a.dtype, vv.dtype).kind)
-    a = a.tolist()
-    if sorter is not None:
-        a = [a[i] for i in asarray(sorter).tolist()]
-    a = [key(x) for x in a]
-    f = bisect.bisect_left if side == "left" else bisect.bisect_right
-    res = [f(a, key(x)) for x in vv.ravel().tolist()]
+    kinds = (a.dtype.kind, vv.dtype.kind)
+    # (the common type's order, as NumPy's: an object or string side makes it the generic search, by <)
+    kind = "O" if _builtins.any(k not in "biufc" for k in kinds) else "c" if "c" in kinds else "f" if "f" in kinds else "i"
+    less = _sort_less(kind)
+    # (left finds the first a[i] not less than the key, right the first greater: cmp is NumPy's less or less_equal)
+    cmp = less if side == "left" else (lambda x, y: not less(y, x))
+    arr = a.tolist()
+    keys = vv.ravel().tolist()
+    if kind == "c":
+        arr, keys = [complex(x) for x in arr], [complex(x) for x in keys]
+    n = len(arr)
+    order = list(range(n)) if sorter is None else asarray(sorter).tolist()
+
+    def at(i):
+        j = order[i]
+        if j < 0 or j >= n:
+            raise ValueError("Sorter index out of range.")
+        return arr[j]
+    res = []
+    if kind in "ifc":
+        # (as NumPy's numeric binsearch (binsearch.cpp): each key's candidates [base, base + length] halved, the
+        # pivot at base + length // 2, then one last comparison; on an unsorted array or interior NaNs this gives
+        # NumPy's index, not bisect's)
+        for key in keys:
+            if n == 0:
+                res.append(0)
+                continue
+            base, length = 0, n
+            while length > 1:
+                half = length >> 1
+                length -= half
+                if cmp(at(base + half), key):
+                    base += half
+            res.append(base + cmp(at(base), key))
+    else:
+        # (as NumPy's generic npy_binsearch, strings, bytes and objects: a plain binary search whose range starts
+        # from the last key's, kept above it when the keys ascend, widened by one otherwise)
+        lo, hi = 0, n
+        last = keys[0] if keys else None
+        for key in keys:
+            if cmp(last, key):
+                hi = n
+            else:
+                lo, hi = 0, _builtins.min(hi + 1, n)
+            last = key
+            while lo < hi:
+                mid = lo + ((hi - lo) >> 1)
+                if cmp(at(mid), key):
+                    lo = mid + 1
+                else:
+                    hi = mid
+            res.append(lo)
     return array(res, dtype=int64).reshape(vv.shape) if vv.ndim else int64(res[0])
 
 
@@ -3565,13 +3613,15 @@ def digitize(x, bins, right=False):
     x, bins = asarray(x), asarray(bins)
     if x.dtype.kind == "c":
         raise TypeError("x may not be complex")
+    # (bins as float64 under the safe rule, as NumPy's _monotonicity: complex, object and string edges refused)
+    if bins.dtype.kind not in "biuf":
+        raise TypeError(f"Cannot cast array data from {bins.dtype!r} to dtype('float64') according to the rule 'safe'")
     if bins.ndim != 1:
         raise ValueError("object of too small depth for desired array" if bins.ndim == 0 else "object too deep for desired array")
     mono = _monotonicity(bins.astype(float64).tolist())
     if mono == 0:
         raise ValueError("bins must be monotonically increasing or decreasing")
-    # (as NumPy's: the side is the same for decreasing bins, searched reversed and the result inverted; NaN is
-    # last either way, so a NaN x falls past every edge, or before them all in decreasing bins)
+    # (as NumPy's: the side is the same for decreasing bins, searched reversed and the result inverted)
     side = "left" if right else "right"
     if mono == -1:
         return len(bins) - searchsorted(bins[::-1], x, side=side)

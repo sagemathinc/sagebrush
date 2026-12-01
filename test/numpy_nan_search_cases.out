@@ -48,3 +48,23 @@ digitize 2-D bins -> ValueError object too deep for desired array
 sort -> (dtype('float64'), [-inf, 0.0, 1.0, inf, nan, nan])
 argsort -> (dtype('int64'), [3, 1, 2, 0])
 sort complex -> (dtype('complex128'), [0j, (1+1j), (1+nanj), (nan+0j), (nan+nanj)])
+searchsorted strings -> (dtype('int64'), [1])
+searchsorted strings method right -> (dtype('int64'), [1, 3, 1])
+searchsorted strings sorter -> (dtype('int64'), [2, 0])
+searchsorted bytes -> np.int64(1)
+searchsorted unsorted strings -> (dtype('int64'), [2, 0, 4, 2])
+searchsorted object nan -> (dtype('int64'), [2, 0])
+searchsorted object nan right -> (dtype('int64'), [4, 4])
+digitize complex bins -> TypeError Cannot cast array data from dtype('complex128') to dtype('float64') according to the rule 'safe'
+digitize object bins -> TypeError Cannot cast array data from dtype('O') to dtype('float64') according to the rule 'safe'
+digitize string bins -> TypeError Cannot cast array data from dtype('<U1') to dtype('float64') according to the rule 'safe'
+digitize uint64 bins -> (dtype('int64'), [0, 2])
+digitize bool bins -> (dtype('int64'), [1])
+digitize interior nan edges right=True -> (dtype('int64'), [4])
+digitize interior nan edges right=False -> (dtype('int64'), [6, 2, 4])
+searchsorted interior nan -> (dtype('int64'), [4, 1, 1, 4])
+searchsorted unsorted left -> (dtype('int64'), [0, 0, 2, 2, 2, 4, 7, 8, 8])
+searchsorted unsorted right -> (dtype('int64'), [0, 2, 2, 2, 4, 7, 8, 8, 8])
+searchsorted unsorted nan sorter -> (dtype('int64'), [4, 1, 1])
+searchsorted unsorted complex -> (dtype('int64'), [2, 4, 2])
+searchsorted sorter out of range -> ValueError Sorter index out of range.

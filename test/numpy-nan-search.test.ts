@@ -7,7 +7,10 @@ import { readFileSync } from "node:fs";
 // nor greater, landed anywhere) and digitize flipped the side for decreasing
 // bins: both search in NumPy's sort order, NaN after every number, +inf too,
 // complex numbers by real then imaginary part, NaNs last, and digitize's
-// decreasing bins are searched reversed on the same side, as NumPy's
+// decreasing bins are searched reversed on the same side, as NumPy's. The
+// searches are NumPy's own binary searches (numeric and generic), so interior
+// NaNs and unsorted arrays give NumPy's index; strings, bytes and objects
+// search by their own <; digitize's bins cast to float64 under the safe rule
 // (test/numpy_nan_search_cases.py; its expected output, .out, is NumPy 2.5.1's).
 const TEST = __dirname + "/../../test/";
 const CLI = __dirname + "/../src/cli.js";
