@@ -486,12 +486,17 @@ assert pow(2, _LOG_10_BASE_2_HI) > 10
 # one call.  (Below 10**640 the limit, at least 640 digits, never applies.)
 _STR_SAFE = 10**640
 
+# (Sagebrush's hook lifts the limit for the call without setting a new one,
+# so sys.flags stays the same object; elsewhere the limit is set and restored)
 _sys = sys    # (the module deletes its name sys at the end)
+_hook = getattr(sys, '_sagebrush_unlimited_digits', None)
 
 def _unlimited(convert, value):
     limit = _sys.get_int_max_str_digits()
     if not limit:
         return convert(value)
+    if _hook is not None:
+        return _hook(convert, value)
     _sys.set_int_max_str_digits(0)
     try:
         return convert(value)
@@ -6337,6 +6342,17 @@ try:
 except ImportError:
     pass
 
+def _format_field(digits):
+    # As the C module reads a width or precision: under the int-str digit
+    # limit (before anything is allocated), and in a Py_ssize_t.
+    try:
+        value = int(digits)
+    except ValueError:
+        raise ValueError('invalid format string') from None
+    if value > _ssize_max:
+        raise OverflowError("cannot fit 'int' into an index-sized integer")
+    return value
+
 def _parse_format_specifier(format_spec, _localeconv=None):
     """Parse and validate a format specifier.
 
@@ -6386,9 +6402,9 @@ def _parse_format_specifier(format_spec, _localeconv=None):
         format_dict['sign'] = '-'
 
     # minimumwidth defaults to 0; precision remains None if not given
-    format_dict['minimumwidth'] = _dint(format_dict['minimumwidth'] or '0')
+    format_dict['minimumwidth'] = _format_field(format_dict['minimumwidth'] or '0')
     if format_dict['precision'] is not None:
-        format_dict['precision'] = _dint(format_dict['precision'])
+        format_dict['precision'] = _format_field(format_dict['precision'])
 
     # if format type is 'g' or 'G' then a precision of 0 makes little
     # sense; convert it to 1.  Same if format type is unspecified.

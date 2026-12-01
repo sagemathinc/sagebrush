@@ -112,3 +112,10 @@ quantize zero rounding TypeError: valid values for rounding are:   [ROUND_CEILIN
 quantize nan rounding TypeError: valid values for rounding are:   [ROUND_CEILING, ROUND_FLOOR, ROUND_UP, ROUND_DOWN,    ROUND_HALF_UP, ROUND_HALF_DOWN, ROUND_HALF_EVEN,    ROUND_05UP]
 quantize rounding before operand TypeError: valid values for rounding are:   [ROUND_CEILING, ROUND_FLOOR, ROUND_UP, ROUND_DOWN,    ROUND_HALF_UP, ROUND_HALF_DOWN, ROUND_HALF_EVEN,    ROUND_05UP]
 quantize context before rounding TypeError: optional argument must be a context
+format width digit limit ValueError: invalid format string
+format precision digit limit ValueError: invalid format string
+conversion keeps sys.flags (640, 4300, True)
+format width under the limit '1.00'
+format huge width OverflowError: cannot fit 'int' into an index-sized integer
+format huge precision OverflowError: cannot fit 'int' into an index-sized integer
+format huge precision unlimited OverflowError: cannot fit 'int' into an index-sized integer

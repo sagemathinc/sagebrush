@@ -190,3 +190,29 @@ show("quantize zero rounding", lambda: D("0").quantize(D("1"), rounding="bad"))
 show("quantize nan rounding", lambda: D("NaN").quantize(D("1"), rounding="bad"))
 show("quantize rounding before operand", lambda: D("1").quantize("x", rounding="bad"))
 show("quantize context before rounding", lambda: D("1").quantize(D("1"), rounding="bad", context=3))
+
+
+def limited(case, digits=640):
+    saved = sys.get_int_max_str_digits()
+    sys.set_int_max_str_digits(digits)
+    try:
+        return case()
+    finally:
+        sys.set_int_max_str_digits(saved)
+
+
+# A format field's width and precision keep the digit limit (checked before any allocation).
+show("format width digit limit", lambda: limited(lambda: format(D("1"), "0" * 641 + "4.2f")))
+show("format precision digit limit", lambda: limited(lambda: format(D("1"), "." + "9" * 641 + "f")))
+
+
+def flags_kept():
+    flags = sys.flags
+    return D(10**640).adjusted(), sys.get_int_max_str_digits(), sys.flags is flags
+
+
+show("conversion keeps sys.flags", lambda: limited(flags_kept, 4300))
+show("format width under the limit", lambda: limited(lambda: format(D("1"), "0" * 639 + "4.2f")))
+show("format huge width", lambda: format(D("1"), "99999999999999999999.2f"))
+show("format huge precision", lambda: format(D("1"), ".99999999999999999999f"))
+show("format huge precision unlimited", lambda: format(D("1"), "." + "9" * 641 + "f"))
