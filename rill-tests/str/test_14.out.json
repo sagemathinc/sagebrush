@@ -269,6 +269,30 @@
    "status": 1,
    "stderr": "Error in formatC(1, flag = NA_character_) : \n  'flag' should contain only characters from [0+- #'I]\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "format-width-complex-nan-imaginary-error",
+   "status": 1,
+   "stderr": "Error in prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L,  : \n  invalid 'width' argument\nCalls: format -> format.default -> prettyNum\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "format-width-complex-infinite-error",
+   "status": 1,
+   "stderr": "Error in prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L,  : \n  invalid 'width' argument\nCalls: format -> format.default -> prettyNum\nIn addition: Warning message:\nIn prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L,  :\n  NAs introduced by coercion to integer range\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "format-width-complex-min-boundary-error",
+   "status": 1,
+   "stderr": "Error in prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L,  : \n  invalid 'width' argument\nCalls: format -> format.default -> prettyNum\nIn addition: Warning message:\nIn prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L,  :\n  NAs introduced by coercion to integer range\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "formatC-empty-input-any-flag",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\ncharacter(0)\n"
   }
  ],
  "file": "rill-tests/str/test_14.R",

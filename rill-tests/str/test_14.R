@@ -91,3 +91,11 @@ formatC(numeric(), flag = c("a", "b"))
 formatC(1, flag = 1)
 #-- formatC-flag-na-error
 formatC(1, flag = NA_character_)
+#-- format-width-complex-nan-imaginary-error
+format(1, width = complex(real = 4, imaginary = NaN))
+#-- format-width-complex-infinite-error
+format(1, width = as.complex(Inf))
+#-- format-width-complex-min-boundary-error
+format(1, width = -2147483648 + 1i)
+#-- formatC-empty-input-any-flag
+formatC(numeric(), flag = "I"); formatC(character(), flag = factor("-"))
