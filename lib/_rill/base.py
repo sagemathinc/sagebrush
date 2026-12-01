@@ -744,8 +744,8 @@ def _print_error(message, method):
     return error
 
 
-def _digits_integer(a):
-    """as.integer(a)[1] for a digits value, R 4.5.3: (the integer, None for NA; the warning it gives, or None).
+def _integer_scalar(a):
+    """R's scalar integer coercion: (the integer or None for NA, the warning or None).
     A string is read as a number; a complex value's real part, with R's warning when the imaginary part isn't 0;
     a factor's code; anything else (a list, an empty vector) is NA."""
     if not isinstance(a, RVector) or not a.data or a.type not in ("logical", "integer", "double", "character", "complex"):
@@ -775,12 +775,15 @@ def _digits_integer(a):
     return int(e), warning
 
 
+_digits_integer = _integer_scalar
+
+
 def _digits_option(a, call, sess=None):
     """options(digits =)'s value (R 4.5.3, rill-tests/args/): as.integer reads its first element, which must be
     1 to 22; NULL is "option 'digits' cannot be deleted"."""
     if a is NULL:
         raise RError("option 'digits' cannot be deleted", call)
-    d, warning = _digits_integer(a)
+    d, warning = _integer_scalar(a)
     if d is None or not 1 <= d <= 22:
         if warning:
             raise NotSupported("options(digits =) with a value that warns and is invalid")
