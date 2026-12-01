@@ -559,8 +559,9 @@ cases = {
   "duplicated(x, incomparables = y)": 50 * 8 + 50 * 32 * 2,
   "match(x, y, incomparables = j)": 50 * 32 * 6,
   # read.csv(text =): its fields' strings and its columns, bounded by the text's separators and newlines, plus one
-  # (4 here), and its staging: four bytes per character (7) four times, and 72 per field
-  'read.csv(text = "a,b\\n1,2")': 4 * 64 + 4 * 136 + 4 * 4 * 7 + 72 * 4,
+  # (4 here), and its staging: four bytes per character (7) four times, 72 per field, and 32 per cell (2 records
+  # by 2 columns)
+  'read.csv(text = "a,b\\n1,2")': 4 * 64 + 4 * 136 + 4 * 4 * 7 + 72 * 4 + 32 * 2 * 2,
 }
 TAG = "t" * 1001
 cases["c(%s = x)" % TAG] = 50 * 32 * 2 + 50 * 136 * 2 + 4 * (50 * 1001 + 91)
@@ -602,8 +603,9 @@ print(json.dumps(out))
   }
 });
 
-// (astra4b's review of #3354) read.csv's measured peak stays within its reservation, taken before the text is joined or
-// split: one long quoted field of "" fragments, wide characters, and text vectors of many short elements; one byte
+// (astra4b's and cx4's reviews of #3354) read.csv's measured peak stays within its reservation, taken before the text is
+// joined or split: one long quoted field of "" fragments, wide characters, text vectors of many short elements, and
+// short records under a wide header (their NA cells reserved before the columns are built); one byte
 // short, it is refused before it builds anything, with nothing left reserved
 test("§8.5: read.csv's measured peak stays within its reservation, and a refusal comes before the join", () => {
   const src = `
@@ -621,6 +623,8 @@ s.globals["quoted"] = RVector("character", ["x,y", '"' + 'ab""' * (L // 4) + '",
 s.globals["wide"] = RVector("character", ["x", '"' + "\\U0001F642" * (L // 2) + '"'])
 s.globals["many"] = RVector("character", ["x"] + ["1.5"] * (L // 2))
 s.globals["pairs"] = RVector("character", ["a,b"] + ["xy,zw"] * (L // 4))
+# (cx4's review: short records filled with NA cells the separators don't count)
+s.globals["ragged"] = RVector("character", [",".join("c%d" % k for k in range(500))] + ["1"] * 500)
 mem.SMALL_BYTES = 0
 reserved = [0]
 real_enter = mem.Reservation.__enter__
@@ -640,7 +644,7 @@ def measured(sess, call, args):
         tracemalloc.stop()
 C.ENTRIES["read.csv"] = measured
 out = {}
-for v in ["quoted", "wide", "many", "pairs"]:
+for v in ["quoted", "wide", "many", "pairs", "ragged"]:
     code = "d <- read.csv(text = %s)" % v
     reserved[0] = peak[0] = 0
     s.evaluate(parse(code)[0])

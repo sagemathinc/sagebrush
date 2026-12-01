@@ -28,7 +28,9 @@ What R does, observed with the corpus oracle (R 4.5.3) as a black box:
 Memory (design section 8.5): before the text is joined or split, read.csv reserves its whole peak, measured on the
 text's elements: a string and a column entry per field (the fields are at most its separators and newlines, plus
 one), and the joined text, the fields' characters and a quoted field's cut and unescaped copy, four bytes per
-character each, with each field's staging.
+character each, with each field's staging, and 32 bytes per cell of the columns, short records' NA fill included
+(the records, at most its newlines plus one, times the columns, at most its first lines' separators plus one; a
+header with a quoted newline, wider than that, is refused).
 """
 
 import math
@@ -202,6 +204,26 @@ def _convert(fields):
 # slots in the record and the column lists)
 CHAR_BYTES = 4
 FIELD_BYTES = 72
+# (per cell of the columns, filled or not: its slots in the column's lists while it is converted)
+CELL_BYTES = 32
+
+
+def _width(elements, sep, lines):
+    """The most fields any of the first `lines` non-empty lines can have (its separators, plus one), read in place
+    without a copy."""
+    most, seen = 0, 0
+    for e in elements:
+        start = 0
+        while start <= len(e) and seen < lines:
+            end = e.find("\n", start)
+            end = len(e) if end < 0 else end
+            if end > start:
+                most = max(most, e.count(sep, start, end) + 1)
+                seen += 1
+            start = end + 1
+        if seen >= lines:
+            break
+    return most
 
 
 def _staging_bytes(bound, chars):
@@ -253,7 +275,12 @@ def read_csv(sess, call, args):
         raise NotSupported("read.csv() of text with carriage returns")
     chars = sum(len(e) for e in text.data) + max(len(text.data) - 1, 0)
     bound = sum(e.count(sep) + e.count("\n") for e in text.data) + max(len(text.data) - 1, 0) + 1
-    with mem.reserve(bound, "double", (bound, "character"), extra_bytes=_staging_bytes(bound, chars)):
+    # (the columns' cells, short records' NA fill included: at most the records, bounded by the newlines, times the
+    # columns, bounded by the first lines' separators)
+    width = _width(text.data, sep, 1 if header else 5)
+    cells = (bound - sum(e.count(sep) for e in text.data)) * width
+    with mem.reserve(bound, "double", (bound, "character"),
+                     extra_bytes=_staging_bytes(bound, chars) + CELL_BYTES * cells):
         src = "\n".join(text.data)
         recs = _records(src, sep)
         if not recs:
@@ -270,6 +297,9 @@ def read_csv(sess, call, args):
             names = ["V%d" % (k + 1) for k in range(ncol)]
         if any(len(r) > ncol for r in rows):
             raise NotSupported("read.csv() of a record with more fields than the header")
+        if ncol > width:
+            # (a header wider than its first lines' separators show: a quoted newline in it)
+            raise NotSupported("read.csv() of a header with a quoted newline")
         cols = [_convert([r[k] if k < len(r) else None for r in rows]) for k in range(ncol)]
         return make_df(cols, names, _auto_rows(len(rows)))
 
