@@ -517,9 +517,11 @@ def _sort_key(t):
 
 
 def _key_extra(*xs):
-    """Beyond each sort key's element, what the strings' collation keys take (collate.key_bytes; none for others)."""
-    from .collate import key_bytes
-    return key_bytes(*[x.data for x in xs if x.type == "character"])
+    """Beyond each sort key's element, what the strings' collation keys take (collate.key_bytes; none for others),
+    and with any, the keying's own working set (collate.KEY_CALL_BYTES)."""
+    from .collate import KEY_CALL_BYTES, key_bytes
+    strings = [x.data for x in xs if x.type == "character"]
+    return key_bytes(*strings) + KEY_CALL_BYTES if strings else 0
 
 
 def _order_of(x, decreasing):

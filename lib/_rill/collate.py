@@ -29,6 +29,9 @@ KEY_BYTES_NONEMPTY = 216
 KEY_BYTES_PER_CHAR = 16
 KEY_BUILD_PER_CHAR = 9
 ELEMENT_BYTES = 136
+# the keying's own working set beyond the keys, whatever their number: the key function's frames and generators and
+# the sort's list of keys' header (measured 0.3 to 1.7 KB a call: rank, sort and order of one string to two keys)
+KEY_CALL_BYTES = 2048
 
 
 def key_bytes(*vectors):

@@ -507,16 +507,16 @@ cases = {
   "rank(z)": 50 * 64 * 2 + 50 * 32 * 2 + 50 * 64,
   'rank(x, ties.method = "min")': 50 * 32 * 2 + 50 * 32 * 2 + 50 * 32,
   "rank(w)": 50 * 64 * 2 + 50 * 32 * 2 + 50 * 64 + 50 * 136 * 2,
-  "rank(ch)": 2 * 64 * 2 + 2 * 32 * 2 + 2 * 136 + (80 + 16) * 2 + 9,
-  "rank(lch)": 2 * 64 * 2 + 2 * 32 * 2 + 2 * 136 + (80 + 16 * 1000) * 2 + 9 * 1000,
-  "sort(lch)": 2 * 136 + 2 * 32 + 2 * 136 + (80 + 16 * 1000) * 2 + 9 * 1000,
+  "rank(ch)": 2 * 64 * 2 + 2 * 32 * 2 + 2 * 136 + (80 + 16) * 2 + 9 + 2048,
+  "rank(lch)": 2 * 64 * 2 + 2 * 32 * 2 + 2 * 136 + (80 + 16 * 1000) * 2 + 9 * 1000 + 2048,
+  "sort(lch)": 2 * 136 + 2 * 32 + 2 * 136 + (80 + 16 * 1000) * 2 + 9 * 1000 + 2048,
   # (strings: the sort keys are the strings' collation keys, held as character elements, and each key's
-  # tuples beyond that: collate.key_bytes, 80 + 16 for each character of a non-empty string, and 8 for each
-  # character of the longest while its key is built)
-  "sort(ch)": 2 * 136 + 2 * 32 + 2 * 136 + (80 + 16) * 2 + 9,
-  "order(ch)": 2 * 32 * 2 + 2 * 136 + (80 + 16) * 2 + 9,
+  # tuples beyond that: collate.key_bytes, 80 + 16 for each character of a non-empty string, and 9 for each
+  # character of the one being built at the peak; and the keying's own working set, 2,048 bytes)
+  "sort(ch)": 2 * 136 + 2 * 32 + 2 * 136 + (80 + 16) * 2 + 9 + 2048,
+  "order(ch)": 2 * 32 * 2 + 2 * 136 + (80 + 16) * 2 + 9 + 2048,
   # (two key vectors: every key kept, and one build, of the longest string of all)
-  "order(lch, lch)": 2 * 32 + 2 * 32 + 2 * 136 * 2 + (80 + 16 * 1000) * 4 + 9 * 1000,
+  "order(lch, lch)": 2 * 32 + 2 * 32 + 2 * 136 * 2 + (80 + 16 * 1000) * 4 + 9 * 1000 + 2048,
   "xa[j] <- 0L": 50 * 32 + 50 * 32 + 32,
   "xa[[3]] <- 7L": 50 * 32 + 50 * 32 + 32,
   'wa["a1"] <- 1': 51 * 64 + 50 * 32 + 64 + 51 * 32 + 51 * 136,
