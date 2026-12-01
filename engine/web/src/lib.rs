@@ -1901,7 +1901,9 @@ fn dispatch(v: &Value) -> Result<Value, String> {
         // ---- sagebrush.poly: gcds and exact division in Z[x] (products:
         // poly_mul, admitted before any parse, series_ops.rs) ----
         "poly_gcd" => Ok(zvec(&sagebrush_arith::zpoly::gcd(&bigs(v.get("a"))?, &bigs(v.get("b"))?), v)),
-        "poly_resultant" => Ok(json!(sagebrush_arith::zpoly::resultant(&bigs(v.get("a"))?, &bigs(v.get("b"))?).to_string())),
+        // (the result in hex: 2 bytes per byte, linear to parse; the library
+        // admits it, its string and the reply before the call)
+        "poly_resultant" => Ok(json!(sagebrush_arith::zpoly::resultant(&bigs(v.get("a"))?, &bigs(v.get("b"))?).to_str_radix(16))),
         "poly_divexact" => {
             let a = sagebrush_arith::zpoly::trim(bigs(v.get("a"))?);
             let b = sagebrush_arith::zpoly::trim(bigs(v.get("b"))?);

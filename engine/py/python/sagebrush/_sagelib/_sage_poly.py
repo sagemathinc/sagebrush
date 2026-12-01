@@ -1710,8 +1710,8 @@ class Polynomial:
             sage: (x^2 - 2).resultant(x^2 - 3)
             1
 
-        The result is admitted before it is computed: about three times its
-        size bound (Hadamard's, ||a||^deg b ||b||^deg a), against the memory
+        The result is admitted before it is computed: five times its size
+        bound (Hadamard's, ||a||^deg b ||b||^deg a), against the memory
         share of one polynomial computation::
 
             sage: try:  # sagebrush only
@@ -2170,13 +2170,14 @@ def _resultant_bound_bits(A, B):
 
 
 def _admit_resultant(A, B):
-    """Refuse a resultant whose output and Chinese-remaindering state (about
-    three times its bound's size) cannot fit the memory share of one
-    polynomial computation (_capacity.poly_share), before the engine builds
-    them."""
+    """Refuse a resultant that cannot fit the memory share of one polynomial
+    computation (_capacity.poly_share), before the engine builds it: at the
+    end of the call the result (its bound's size, b bytes), its hex string
+    (2b) and the serialized reply (2b) coexist, 5b in all; the Chinese
+    remaindering before them holds less."""
     import _capacity
     import _memguard
-    need = 3 * _resultant_bound_bits(A, B) // 8
+    need = 5 * _resultant_bound_bits(A, B) // 8
     limit = _capacity.poly_share()
     if limit is None:
         limit = _ENGINE_POLY_DEFAULT_BYTES

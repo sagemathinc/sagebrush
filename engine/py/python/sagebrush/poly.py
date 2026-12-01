@@ -314,7 +314,7 @@ def qeval(a, v, raw=False):
 
 def resultant(a, b):
     """The resultant of integer polynomials (constant term first)."""
-    return int(call("poly_resultant", a=_enc(a), b=_enc(b)))
+    return int(call("poly_resultant", a=_enc(a), b=_enc(b)), 16)
 
 
 def gcd(a, b):

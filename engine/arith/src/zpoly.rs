@@ -640,6 +640,8 @@ mod tests {
         assert_eq!(resultant(&b(&[5]), &b(&[1, 2, 3])), BigInt::from(25));
         assert_eq!(resultant(&b(&[]), &b(&[1, 2])), BigInt::from(0));
         assert_eq!(resultant(&b(&[7]), &b(&[3])), BigInt::from(1));
+        // (the dispatch replies in hex; a negative is a leading '-', as Python's int(s, 16) reads)
+        assert_eq!(BigInt::from(-255).to_str_radix(16), "-ff");
         // against the Sylvester determinant on pseudo-random inputs
         let mut seed = 12345u64;
         let mut next = |lo: i64, hi: i64| {
