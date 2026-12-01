@@ -215,6 +215,24 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"(Other)\"\n[1] \"(Other)\"\n[1] \"(Other)\"\n[1] \"b\"       \"(Other)\"\n[1] \"a\"       \"b\"       \"(Other)\"\n[1] \"a\"       \"d\"       \"(Other)\"\n"
+  },
+  {
+   "id": "sdf-digits-null-session",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       x           \n Min.   :1.234568  \n 1st Qu.:1.234568  \n Median :1.234568  \n Mean   :1.234568  \n 3rd Qu.:1.234568  \n Max.   :1.234568  \n       x           \n Min.   :1.234568  \n 1st Qu.:1.300926  \n Median :1.367284  \n Mean   :1.367284  \n 3rd Qu.:1.433642  \n Max.   :1.500000  \n NA's   :1         \n       x      \n Min.   :1.2  \n 1st Qu.:1.4  \n Median :1.6  \n Mean   :1.6  \n 3rd Qu.:1.8  \n Max.   :2.0  \n      a (Other) \n      1       3 \n"
+  },
+  {
+   "id": "sdf-digits-twice",
+   "status": 1,
+   "stderr": "Error in summary.data.frame(data.frame(x = c(1.23456, 2)), digits = 2,  : \n  formal argument \"digits\" matched by multiple actual arguments\nCalls: summary\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "factor-maxsum-twice-partial",
+   "status": 1,
+   "stderr": "Error in summary.factor(factor(letters[1:4]), max = 2, maxs = 3) : \n  formal argument \"maxsum\" matched by multiple actual arguments\nCalls: summary\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/stats/test_4.R",

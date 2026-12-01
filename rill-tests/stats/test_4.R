@@ -76,3 +76,9 @@ summary(data.frame(x = TRUE), quantile.type = 10); summary(data.frame(f = factor
 summary(data.frame(f = factor(c("\n", "x"), levels = c("\n", "x")))); summary(data.frame(f = factor(c("ab\n", "x"), levels = c("ab\n", "x")))); summary(data.frame(f = factor(c("c\\d", "x")), g = c(1, 2)))
 #-- factor-maxsum-colon-fuzz
 f2 <- factor(letters[1:2]); names(summary(f2, maxsum = 1 + 1e-8)); names(summary(f2, maxsum = 1.0000000002)); names(summary(f2, maxsum = 1 + 1.1920928e-07)); names(summary(f2, maxsum = 1 + 1.2e-07)); names(summary(factor(letters[1:9]), maxsum = 3 + 1e-7)); names(summary(factor(letters[1:4]), maxsum = 2.000001))
+#-- sdf-digits-null-session
+summary(data.frame(x = 1.23456789), digits = NULL); summary(data.frame(x = c(1.5, NA, 1.23456789)), NULL, NULL); summary(data.frame(x = c(1.23456, 2)), digits = 2, digi = 4); summary(factor(letters[1:4]), maxsum = 2, max = 3)
+#-- sdf-digits-twice
+summary(data.frame(x = c(1.23456, 2)), digits = 2, digits = 4)
+#-- factor-maxsum-twice-partial
+summary(factor(letters[1:4]), max = 2, maxs = 3)

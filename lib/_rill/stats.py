@@ -794,7 +794,8 @@ def summary(sess, call, args):
         # (the method's formals before its dots, summary.data.frame(object, maxsum, digits, ...) or
         # summary.factor(object, maxsum, ...), matched as R matches them: exact names, then unique partial names,
         # then the unnamed arguments in order; the others go on in the dots)
-        args = _match_method(args, ["maxsum", "digits"] if _is_data_frame(obj) else ["maxsum"])
+        args = _match_method(args, ["maxsum", "digits"] if _is_data_frame(obj) else ["maxsum"],
+                             "summary.data.frame" if _is_data_frame(obj) else "summary.factor", call)
     digits = _arg(args, "digits")
     qtype = _arg(args, "quantile.type")
     maxsum = _arg(args, "maxsum")
@@ -837,19 +838,30 @@ def summary(sess, call, args):
         return RVector("double", out, {"names": RVector("character", names), "class": _summary_class()})
 
 
-def _match_method(args, formals):
+def _match_method(args, formals, method, call):
     """args with the method's formals bound by name: exact, then a unique partial name, then the unnamed ones in
-    order (R 4.5.3: summary(factor(letters[1:4]), maxs = 5, 2) leaves 2 in the dots)."""
+    order (R 4.5.3: summary(factor(letters[1:4]), maxs = 5, 2) leaves 2 in the dots); a formal matched twice is
+    R's error, under the method's call."""
+    def twice(f):
+        err = RError('formal argument "%s" matched by multiple actual arguments' % f,
+                     Lang(sym(method), call.args))
+        err.frames = ["summary"]
+        raise err
     bound, rest = {}, []
     for n, v in args:
-        if n in formals and n not in bound:
+        if n in formals:
+            if n in bound:
+                twice(n)
             bound[n] = v
         else:
             rest.append((n, v))
+    open_ = [f for f in formals if f not in bound]
     left = []
     for n, v in rest:
-        hits = [f for f in formals if f not in bound and n is not None and n != "" and f.startswith(n)]
-        if n not in (None, "object") and len(hits) == 1:
+        hits = [f for f in open_ if n not in (None, "", "object") and f.startswith(n)]
+        if len(hits) == 1:
+            if hits[0] in bound:
+                twice(hits[0])
             bound[hits[0]] = v
         else:
             left.append((n, v))
@@ -929,15 +941,19 @@ def _summary_df(sess, df, digits, maxsum, qtype, call):
     to their widest, under its name indented by floor(names' width - nchar(name) / 2); a "table" of strings,
     NA where a column has fewer cells (digits = max(3, digits - 3) by default, maxsum = 7)."""
     from . import fmt
-    if digits is MISSING or digits is NULL:
+    if digits is MISSING:
         d = max(3, sess.options["digits"] - 3)
+    elif digits is NULL:
+        # (R 4.5.3: an explicit NULL formats at the session's digits, 1.234568 at 7)
+        d = sess.options["digits"]
     else:
         d = _number(digits, "summary(digits =)")
         if not math.isfinite(d):
             # (R 4.5.3 errors in format(): "invalid value -2147483648 for 'digits' argument"; refused)
             raise NotSupported("summary(digits =) not finite")
         d = int(d)
-    m = 7 if maxsum is MISSING else _number(maxsum, "summary(maxsum =)")
+    # (maxsum is read only for a factor column: R 4.5.3 takes a NULL one in a frame without any)
+    m = 7 if maxsum is MISSING else maxsum
     cols, heads = [], []
     # (the peak: each column's copy as floats, one at a time, and every cell string; the cells' own widths are
     # reserved again, measured, when printed)
@@ -958,7 +974,7 @@ def _summary_df_cells(sess, df, d, m, qtype, call, cols, heads):
     lengths = []
     for col, name in zip(df.data, df.attrs["names"].data):
         if _is_factor(col):
-            names, counts = _factor_counts(col, m)
+            names, counts = _factor_counts(col, m if isinstance(m, (int, float)) else _number(m, "summary(maxsum =)"))
             vals = [str(c) for c in counts]
             w = max([len(v) for v in vals] + [0])
             vals = [v.rjust(w) for v in vals]
