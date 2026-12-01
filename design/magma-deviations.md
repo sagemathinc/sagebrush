@@ -17,4 +17,4 @@ Magma 2.18-5's results for such a pair are not valuations. With `Z<t> := Polynom
 
 `[Valuation(x^2, g) : g in [t, t^2, t+1, 2*t, t^2+1, t^3]]` gives `[ 2, 1, 2, 2, 0, 0 ]`. Only some entries agree with the valuation.
 
-Decided in the review of #2642 (Nov 30 2026): the finding asking to match Magma's values was declined, and the coordinator upheld the decline. Tracked in #3117.
+Decided in review (Nov 30 2026): the finding asking to match Magma's values was declined, and the decline was upheld; tracked in the backlog.
