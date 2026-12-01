@@ -424,16 +424,20 @@ const webGroups = [
   ["remote-preview", webRuntime || suiteGroups.has("remote-preview")],
   ["space", webRuntime || inArea("space") || suiteGroups.has("space")],
 ].filter(([, selected]) => web && selected).map(([group]) => group);
-// (the web-browser jobs: the selected groups packed into at most four, the CI capacity ruling, Nov 22 2026, the org's 60
+// (the web-browser jobs: the selected groups packed into a few, the CI capacity ruling, Nov 22 2026, the org's 60
 // concurrent jobs; 13 before, most of each its setup.  A job runs its groups in this order, every one even after one
 // failed.  latex is alone: its build has the editor on loopback hosts.  terminal is last in its job: it rebuilds
 // web/dist with the bash set.  notebook and remote-preview are apart since Nov 24 2026: notebook, remote-preview, space
 // and terminal in one job took 21.5 min (10.1 + 7.6 + 0.5 + 3.3), the longest job of a merge_group run; split, notebook
-// with space and remote-preview with terminal are about 11 each.  Every group is in exactly one job:
+// with space and remote-preview with terminal are about 11 each.  Since Dec 1 2026 five jobs (the throughput plan:
+// the queue's wall time is its longest job): board's one job took 17.9 min of a merge_group run (median of 30; its
+// groups board-a 3.2 with the bench 0.7, board-b 5.8, board-c 4.1, board-unit 1.2, preload 1.9), now two of about 8
+// and 10, space beside board-a and board-c; notebook, 10.0, alone.  Every group is in exactly one job:
 // test/ci-paths.test.ts)
 export const WEB_BUCKETS = [
-  ["board", ["board-a", "board-b", "board-c", "board-unit", "preload"]],
-  ["notebook", ["notebook", "space"]],
+  ["board", ["board-a", "board-c", "space"]],
+  ["board-b", ["board-b", "board-unit", "preload"]],
+  ["notebook", ["notebook"]],
   ["remote-terminal", ["remote-preview", "terminal"]],
   ["latex", ["latex"]],
 ];
