@@ -109,6 +109,12 @@ class Session:
         self._eval_level = 0
 
     def warn(self, message, call=None):
+        # (R 4.5.3 keeps a warning's first 1000 bytes, then " [... truncated]"; a character cut there leaves its
+        # bytes' places to as many characters of that suffix: 999 bytes of "é" end "é  [... truncated]")
+        if len(message) > 250 and len(message.encode("utf-8")) > 1000:
+            kept = message.encode("utf-8")[:1000].decode("utf-8", "ignore")
+            cut = 1000 - len(kept.encode("utf-8"))
+            message = kept + " [... truncated]"[:cut] + " [... truncated]"
         self.warnings.append((call, message))
 
     def _superassign_check(self, name):
