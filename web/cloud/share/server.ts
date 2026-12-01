@@ -63,7 +63,7 @@ import { seal, sealKeys, unseal } from "../../share/identity/seal.ts";
 import { periods } from "./periods.ts";
 // (the signer origin's own pieces, signer-session-gate-d1.md: its cookies, the kind sets every session lookup requires,
 // its sign-in's context and its /auth routes. This file calls them at a few points and holds none of their rules)
-import { kindsSql, PUBLIC_KINDS, readSessionFor, SIGNER_ABS_S, SIGNER_IDLE_S, SIGNER_KIND, signerAuth, signerCookie, signerRowsOnly, signerToken, signInOf, stateFits, type KindSet, type SignerContext } from "./signer.ts";
+import { kindsSql, PUBLIC_KINDS, readSessionFor, signerNoAccount, SIGNER_ABS_S, SIGNER_IDLE_S, SIGNER_KIND, signerAuth, signerCookie, signerRowsOnly, signerToken, signInOf, stateFits, type KindSet, type SignerContext } from "./signer.ts";
 
 export interface D1Result<T> { results: T[]; meta?: { changes?: number } }
 export interface D1Stmt {
@@ -860,13 +860,17 @@ async function workosLogin(req: Request, env: ShareEnv, signer?: SignerContext):
   return new Response(null, { status: 302, headers: { location: to, "set-cookie": cookie(si.stateCookie, signed, 600), ...AUTH_HEADERS } });
 }
 
+/** The account a WorkOS identity already has, or null: nothing is made. */
+export const existingIdentityAccount = (db: D1, issuer: string, subject: string) =>
+  db.prepare("SELECT identity_id, account_id FROM identities WHERE issuer = ?1 AND subject = ?2").bind(issuer, subject).first<{ identity_id: string; account_id: string }>();
+
 /**
  * The account for a WorkOS identity: the existing one, or a new account made with it in one batch.  The identity
  * insert has no ON CONFLICT: if a parallel sign-in made the same identity first, it fails on UNIQUE(issuer, subject),
  * the whole batch rolls back (so no account is left without its identity), and the winner's is read instead.
  */
 export async function identityAccount(db: D1, issuer: string, subject: string): Promise<{ identity_id: string; account_id: string } | null> {
-  const find = () => db.prepare("SELECT identity_id, account_id FROM identities WHERE issuer = ?1 AND subject = ?2").bind(issuer, subject).first<{ identity_id: string; account_id: string }>();
+  const find = () => existingIdentityAccount(db, issuer, subject);
   const found = await find();
   if (found) return found;
   const account_id = crypto.randomUUID(), identity_id = crypto.randomUUID(), t = now();
@@ -1097,6 +1101,14 @@ async function workosCallback(req: Request, env: ShareEnv, ctx: Ctx, signer?: Si
     await settleExchange(db, pending, { sid: v.ok ? v.sid : sidOf(x.accessToken), reason: "refused-token" });
     ctx.waitUntil(drainRevokes(env, 5, 6000));
     return !v.ok && v.kind === "unavailable" ? authErr(503, "sign-in is unavailable; try again soon") : authErr(401, "sign-in failed; try again");
+  }
+  // (at the signer origin, only an identity that already has an account here: a signer sign-in makes no account and no
+  // session for a new one, whose WorkOS session is queued for revoking in its slot; the person is told to sign up on
+  // the app first, by a page linking AUTH_ORIGIN, the configured one, never the request's)
+  if (signer && !(await existingIdentityAccount(db, c.issuer, v.subject))) {
+    await settleExchange(db, pending, { sid: v.sid, reason: "signer-no-account" });
+    ctx.waitUntil(drainRevokes(env, 5, 6000));
+    return signerNoAccount(env.AUTH_ORIGIN!, clear);
   }
   const ident = await identityAccount(db, c.issuer, v.subject);
   const session = ident && (await startSession(env, { account_id: ident.account_id }, undefined, { kind: "workos", identity_id: ident.identity_id, sid: v.sid, refreshToken: x.refreshToken, email: verifiedEmail(x.user, v.subject), ticket, started: st.started, pending, reauthUntil: reauthUntil({ reauth: st.reauth, started: st.started }, v.claims), ...(signer ? { signerSession: true as const } : {}) }));

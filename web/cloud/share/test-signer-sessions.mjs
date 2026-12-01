@@ -70,8 +70,21 @@ async function login(query = "", { app = false, url } = {}) {
   const loc = r.headers.get("location");
   return { r, to: loc ? new URL(loc) : null, oauth: cookieOf(r, app ? APP_OAUTH_COOKIE : SIGNER_OAUTH_COOKIE) };
 }
-/** Its second half: a code at the fake WorkOS for `subject`, and the callback, with the state cookie (or `cookie`). */
-async function callback(l, subject, sid, { app = false, cookie = l.oauth, query, authTime } = {}) {
+/** An account for `subject`'s identity, as an app sign-in makes one (a signer sign-in makes none: §2's no-account rows). */
+async function accountFor(subject) {
+  const got = await db.prepare("SELECT account_id FROM identities WHERE issuer = ?1 AND subject = ?2").bind(ISSUER, subject).first();
+  if (got) return got.account_id;
+  const account = crypto.randomUUID(), t = nowS();
+  await db.batch([
+    db.prepare("INSERT INTO accounts (account_id, created, last_login) VALUES (?1, ?2, ?2)").bind(account, t),
+    db.prepare("INSERT INTO identities (identity_id, issuer, subject, account_id, created, last_used) VALUES (?1, ?2, ?3, ?4, ?5, ?5)").bind(crypto.randomUUID(), ISSUER, subject, account, t),
+  ]);
+  return account;
+}
+/** Its second half: a code at the fake WorkOS for `subject`, and the callback, with the state cookie (or `cookie`). At
+ * the signer origin the person has an account already (as after an app sign-up) unless `noAccount`. */
+async function callback(l, subject, sid, { app = false, cookie = l.oauth, query, authTime, noAccount = false } = {}) {
+  if (!app && !noAccount) await accountFor(subject);
   const code = b64url(randomBytes(12));
   fake.codes.set(code, { subject, sid, challenge: l.to.searchParams.get("code_challenge"), authTime });
   const path = `/auth/callback${query ?? `?code=${code}&state=${l.to.searchParams.get("state")}`}`;
@@ -182,6 +195,31 @@ let alice;
   const l = await gate(`/auth/login?return=${encodeURIComponent("/fleet/hosts")}`);
   const cb = await callback({ to: new URL(l.headers.get("location")), oauth: cookieOf(l, SIGNER_OAUTH_COOKIE) }, "user_01RET", "session_retok");
   ok(cb.headers.get("location") === `${SIGNER_ORIGIN}/fleet/hosts`, "§9 (control): a plain path is kept, on SIGNER_ORIGIN", cb.headers.get("location"));
+}
+
+// §2: a signer sign-in for a person with no account here makes no account and no session: a plain page sends them to
+// sign up on the app (AUTH_ORIGIN, as configured), and their WorkOS session is revoked
+{
+  const tables = async () => JSON.stringify(await db.prepare("SELECT (SELECT COUNT(*) FROM accounts) a, (SELECT COUNT(*) FROM identities) i, (SELECT COUNT(*) FROM sessions) s").first());
+  for (const [what, url, headers] of [["at SIGNER_ORIGIN", null, {}], ["for another host, with X-Forwarded-Host", "https://evil.example/auth/login", { "x-forwarded-host": "evil.example" }]]) {
+    const l = url ? await (async () => { const r = await gate(url, { headers }); return { r, to: new URL(r.headers.get("location")), oauth: cookieOf(r, SIGNER_OAUTH_COOKIE) }; })() : await login("");
+    const before = await tables(), calls = fake.authCalls;
+    fake.revoked = [];
+    const sid = `session_noacct${count}`;
+    const r = await callback(l, `user_01NOACCT${count}`, sid, { noAccount: true });
+    const body = await r.text();
+    const links = [...body.matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
+    ok(r.status === 403 && /^text\/html/.test(r.headers.get("content-type") ?? "") && !cookieLine(r, SIGNER_COOKIE) && /^__Host-sb_signer_oauth=; .*Max-Age=0$/.test(cookieLine(r, SIGNER_OAUTH_COOKIE) ?? ""), `N1 (${what}): no account: a 403 page, no session cookie, the state cleared`, r.status);
+    ok(JSON.stringify(links) === JSON.stringify([`${APP_ORIGIN}/`]) && /sign up/i.test(body) && !/<script/i.test(body) && !body.includes("evil.example") && !body.includes(SIGNER_ORIGIN), `N1 (${what}): the page links the app (AUTH_ORIGIN) and nothing else, never the request's host`, links);
+    ok((await tables()) === before && fake.authCalls === calls + 1, `N1 (${what}): no account, no identity, no session made (one token call, WorkOS's own)`);
+    await pub("/__drain", { method: "POST" });
+    ok(fake.revoked.includes(sid), `N1 (${what}): the WorkOS session it made is revoked`, fake.revoked);
+  }
+  // (once the person has an account, by an app sign-up, the same sign-in makes the signer session)
+  const l = await login("");
+  const app = await appSignIn("user_01NOACCTLATER");
+  const r = await callback(l, "user_01NOACCTLATER", "session_noacctlater", { noAccount: true });
+  ok(app.cookie && r.status === 302 && cookieOf(r, SIGNER_COOKIE), "N1 (control): after an app sign-up, the signer sign-in makes its session");
 }
 
 // H2: each context's callback refuses the other's state, under either cookie name: no exchange, no session

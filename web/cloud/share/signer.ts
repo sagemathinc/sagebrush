@@ -201,3 +201,15 @@ export function publicSignedWriteRefusal(req: Request): Response | null {
   if (!publicSignedWrite(req.method, new URL(req.url))) return null;
   return new Response(JSON.stringify({ error: "signer_required" }), { status: 403, headers: { "content-type": "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
 }
+
+const html = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+/**
+ * The signer callback's answer for a person with no account here yet (a signer sign-in makes neither an account nor a
+ * session): a plain page, no script, telling them to sign up on the app first, linking `appOrigin`, the configured
+ * AUTH_ORIGIN, never anything the request carried; and the spent state cookie cleared (`clear`).
+ */
+export function signerNoAccount(appOrigin: string, clear: string): Response {
+  const app = html(new URL(appOrigin).origin + "/");
+  const body = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Sign up first</title></head><body><h1>Sign up first</h1><p>There is no Sagebrush account for this sign-in yet. Sign up on <a href="${app}">${app}</a> first, then come back here to sign in.</p></body></html>`;
+  return new Response(body, { status: 403, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff", "set-cookie": clear } });
+}
