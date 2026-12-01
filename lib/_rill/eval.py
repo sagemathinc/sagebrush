@@ -22,8 +22,9 @@ LATER = {"function": "A1.3", "if": "A1.3", "for": "A1.3", "while": "A1.3", "repe
 # builtins written in R as closures, whose arguments R evaluates as their body asks for them, in their formals'
 # order (R 4.5.3: outer(Y = {cat("Y"); 2}, X = {cat("X"); 1}) prints XY), and which take an empty argument as
 # missing (outer(1, 2, ) multiplies)
-FORMAL_ORDER = {"outer"}
-EMPTY_ARGS = {"[", "outer"}
+_T_F_DISTRIBUTIONS = {"dt", "pt", "qt", "df", "pf", "qf"}
+FORMAL_ORDER = {"outer"} | _T_F_DISTRIBUTIONS
+EMPTY_ARGS = {"[", "outer"} | _T_F_DISTRIBUTIONS
 # builtins (closures in R) whose `...` R forces only when the body passes them on: they reach the builtin
 # unevaluated, as LazyArg, and it evaluates each when R would (outer(1, 1, "nosuch", bad = unknownExtra) is the
 # lookup's error)
@@ -59,16 +60,16 @@ class NotSupported(Exception):
 
 # (the datasets package's names, also on R 4.5.3's search path and locked, recorded from R as a black box:
 # ls("package:datasets"); r_names.NAMES has the other attached packages')
-DATASETS = frozenset("""AirPassengers BJsales BJsales.lead BOD CO2 ChickWeight DNase EuStockMarkets Formaldehyde
+FRAME_DATASETS = frozenset("mtcars iris cars women faithful ToothGrowth PlantGrowth airquality".split())
+DATASETS = FRAME_DATASETS | frozenset("""AirPassengers BJsales BJsales.lead BOD CO2 ChickWeight DNase EuStockMarkets Formaldehyde
 HairEyeColor Harman23.cor Harman74.cor Indometh InsectSprays JohnsonJohnson LakeHuron LifeCycleSavings Loblolly Nile
-Orange OrchardSprays PlantGrowth Puromycin Seatbelts Theoph Titanic ToothGrowth UCBAdmissions UKDriverDeaths UKgas
+Orange OrchardSprays Puromycin Seatbelts Theoph Titanic UCBAdmissions UKDriverDeaths UKgas
 USAccDeaths USArrests USJudgeRatings USPersonalExpenditure UScitiesD VADeaths WWWusage WorldPhones ability.cov airmiles
-airquality anscombe attenu attitude austres beaver1 beaver2 cars chickwts co2 crimtab discoveries esoph euro euro.cross
-eurodist faithful fdeaths freeny freeny.x freeny.y gait infert iris iris3 islands ldeaths lh longley lynx mdeaths
-morley mtcars nhtemp nottem npk occupationalStatus penguins penguins_raw precip presidents pressure quakes randu rivers
+anscombe attenu attitude austres beaver1 beaver2 chickwts co2 crimtab discoveries esoph euro euro.cross
+eurodist fdeaths freeny freeny.x freeny.y gait infert iris3 islands ldeaths lh longley lynx mdeaths
+morley nhtemp nottem npk occupationalStatus penguins penguins_raw precip presidents pressure quakes randu rivers
 rock sleep stack.loss stack.x stackloss state.abb state.area state.center state.division state.name state.region
-state.x77 sunspot.m2014 sunspot.month sunspot.year sunspots swiss treering trees uspop volcano warpbreaks
-women""".split())
+state.x77 sunspot.m2014 sunspot.month sunspot.year sunspots swiss treering trees uspop volcano warpbreaks""".split())
 
 
 def _later(name):
@@ -87,7 +88,8 @@ class Session:
         self.values = base.VALUES
         self.preflight = base.PREFLIGHT
         self.formals = base.FORMALS
-        self.options = {"expressions": 5000, "digits": 7, "scipen": 0, "width": 80}
+        self.options = {"expressions": 5000, "digits": 7, "scipen": 0, "width": 80, "OutDec": ".",
+                        "show.signif.stars": True, "show.coef.Pvalues": True, "useFancyQuotes": True}
         self.warnings = []      # (call or None, message), printed after the statement
         self.write_out = write_out
         self.write_err = write_err
@@ -111,8 +113,7 @@ class Session:
     # ---------------------------------------------------------------- lookup
 
     def lookup(self, name):
-        """A variable's value: R's global environment, then the builtins.  Nothing
-        else is reachable by name (design §9's R-only boundary)."""
+        """A variable's value: R's global environment, then the builtins and datasets."""
         v = self.globals.get(name)
         if v is not None:
             return v
@@ -120,6 +121,12 @@ class Session:
             return self.values[name]
         if name in self.builtins:
             raise NotSupported("a function as a value")
+        if name in DATASETS:
+            # #2516 registers data.frame when its representation is available.
+            if name in FRAME_DATASETS and "data.frame" in self.builtins:
+                from . import datasets, frames
+                return datasets.make_dataset(name, frames.make_df, frames._auto_rows)
+            raise NotSupported("dataset '%s'" % name)
         raise RError("object '%s' not found" % name + _later(name))
 
     def function(self, name, call):

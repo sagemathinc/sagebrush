@@ -1,0 +1,379 @@
+{
+ "cases": [
+  {
+   "id": "coefmat-demo",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     Estimate Std. Error t value  Pr(>|t|)    \n[1,]   37.200      1.880   19.86 < 2.2e-16 ***\n[2,]   -5.340      0.559   -9.56  1.29e-10 ***\n---\nSignif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1\n"
+  },
+  {
+   "id": "coefmat-demo-digits-three",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     Estimate Std. Error t value Pr(>|t|)    \n[1,]   37.200      1.880   19.86  < 2e-16 ***\n[2,]   -5.340      0.559   -9.56  1.3e-10 ***\n---\nSignif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1\n"
+  },
+  {
+   "id": "coefmat-demo-digits-seven",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     Estimate Std. Error t value Pr(>|t|)    \n[1,]   37.200      1.880   19.86  < 2e-16 ***\n[2,]   -5.340      0.559   -9.56 1.29e-10 ***\n---\nSignif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1\n"
+  },
+  {
+   "id": "coefmat-digits-option",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     Estimate Std. Error t value Pr(>|t|)    \n[1,]   37.200      1.880   19.86  < 2e-16 ***\n[2,]   -5.340      0.559   -9.56 1.29e-10 ***\n---\nSignif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1\n"
+  },
+  {
+   "id": "coefmat-tst-one",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     Estimate Std. Error t value Pr(>|t|)    \n[1,]   37.200      1.880    19.9   <2e-16 ***\n[2,]   -5.340      0.559    -9.6    1e-10 ***\n---\nSignif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1\n"
+  },
+  {
+   "id": "coefmat-tst-five",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     Estimate Std. Error t value Pr(>|t|)    \n[1,]   37.200      1.880   19.86  < 2e-16 ***\n[2,]   -5.340      0.559   -9.56 1.29e-10 ***\n---\nSignif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1\n"
+  },
+  {
+   "id": "coefmat-z-and-p-value-heading",
+   "status": 0,
+   "stderr": "",
+   "stdout": "          Estimate Std. Error z value p-value   \nintercept   37.200      1.880   19.86    0.01 **\nslope       -5.340      0.559   -9.56    0.06 . \n---\nSignif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1\n"
+  },
+  {
+   "id": "coefmat-invisible-return",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     Estimate Std. Error t value  Pr(>|t|)    \n[1,]   37.200      1.880   19.86 < 2.2e-16 ***\n[2,]   -5.340      0.559   -9.56  1.29e-10 ***\n---\nSignif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1\n     Estimate Std. Error t value Pr(>|t|)\n[1,]    37.20      1.880   19.86 8.24e-19\n[2,]    -5.34      0.559   -9.56 1.29e-10\n"
+  },
+  {
+   "id": "coefmat-single-row",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      Estimate Std. Error z value Pr(>|z|)    \nslope   -5.340      0.559   -9.56 1.29e-10 ***\n---\nSignif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1\n"
+  },
+  {
+   "id": "coefmat-every-star-and-boundary",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      Estimate Std. Error t value Pr(>|t|)    \n [1,]        1          1       1   <2e-16 ***\n [2,]        1          1       1    1e-04 ***\n [3,]        1          1       1    1e-03 ***\n [4,]        1          1       1    2e-03 ** \n [5,]        1          1       1    1e-02 ** \n [6,]        1          1       1    2e-02 *  \n [7,]        1          1       1    5e-02 *  \n [8,]        1          1       1    6e-02 .  \n [9,]        1          1       1    1e-01 .  \n[10,]        1          1       1    2e-01    \n[11,]        1          1       1    1e+00    \n---\nSignif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1\n"
+  },
+  {
+   "id": "coefmat-above-boundaries",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     Estimate Std. Error t value Pr(>|t|)   \n[1,]       -1          2    -0.5    0.001 **\n[2,]       -1          2    -0.5    0.010 * \n[3,]       -1          2    -0.5    0.050 . \n[4,]       -1          2    -0.5    0.100   \n---\nSignif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1\n"
+  },
+  {
+   "id": "coefmat-none-significant",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     Estimate Std. Error t value Pr(>|t|)\n[1,]        1          1       1      0.2\n[2,]        2          2       2      1.0\n"
+  },
+  {
+   "id": "coefmat-stars-disabled-option",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     Estimate Std. Error t value  Pr(>|t|)\n[1,]   37.200      1.880   19.86 < 2.2e-16\n[2,]   -5.340      0.559   -9.56  1.29e-10\n"
+  },
+  {
+   "id": "coefmat-stars-override-option",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     Estimate Std. Error t value  Pr(>|t|)    \n[1,]   37.200      1.880   19.86 < 2.2e-16 ***\n[2,]   -5.340      0.559   -9.56  1.29e-10 ***\n---\nSignif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1\n"
+  },
+  {
+   "id": "coefmat-no-legend",
+   "status": 0,
+   "stderr": "",
+   "stdout": "          Estimate Std. Error z value p-value   \nintercept   37.200      1.880   19.86    0.01 **\nslope       -5.340      0.559   -9.56    0.06 . \n"
+  },
+  {
+   "id": "coefmat-legend-alone",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     Estimate Std. Error t value  Pr(>|t|)\n[1,]   37.200      1.880   19.86 < 2.2e-16\n[2,]   -5.340      0.559   -9.56  1.29e-10\n"
+  },
+  {
+   "id": "coefmat-typographic-legend",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     Estimate Std. Error t value  Pr(>|t|)    \n[1,]   37.200      1.880   19.86 < 2.2e-16 ***\n[2,]   -5.340      0.559   -9.56  1.29e-10 ***\n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n"
+  },
+  {
+   "id": "coefmat-p-suppressed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     Estimate Std. Error t value\n[1,]   37.200      1.880   19.86\n[2,]   -5.340      0.559   -9.56\n"
+  },
+  {
+   "id": "coefmat-p-suppressed-option",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     Estimate Std. Error t value\n[1,]   37.200      1.880   19.86\n[2,]   -5.340      0.559   -9.56\n"
+  },
+  {
+   "id": "coefmat-p-override-option",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     Estimate Std. Error t value  Pr(>|t|)    \n[1,]   37.200      1.880   19.86 < 2.2e-16 ***\n[2,]   -5.340      0.559   -9.56  1.29e-10 ***\n---\nSignif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1\n"
+  },
+  {
+   "id": "coefmat-p-unrecognized",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     Estimate Std. Error t value Pr(>|t|)\n[1,]   37.200      1.880  19.860        0\n[2,]   -5.340      0.559  -9.560        0\n"
+  },
+  {
+   "id": "coefmat-p-forced",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     coef    stat probability   \n[1,]    2  2.1560       0.320   \n[2,]   -4 -3.1416       0.003 **\n---\nSignif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1\n"
+  },
+  {
+   "id": "coefmat-p-forced-error",
+   "status": 1,
+   "stderr": "Error in printCoefmat(x, has.Pvalue = FALSE, P.values = TRUE) : \n  'P.values' is TRUE, but 'has.Pvalue' is not\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "coefmat-p-eps-override",
+   "status": 0,
+   "stderr": "",
+   "stdout": "          Estimate Std. Error z value p-value   \nintercept   37.200      1.880   19.86   <0.02 **\nslope       -5.340      0.559   -9.56    0.06 . \n---\nSignif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1\n"
+  },
+  {
+   "id": "coefmat-p-out-of-range",
+   "status": 1,
+   "stderr": "Error in symnum(pv, corr = FALSE, na = FALSE, cutpoints = c(0, 0.001,  : \n  'x' must be between 0 and 1\nCalls: printCoefmat -> symnum\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "coefmat-p-out-of-range-no-stars",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     a b t  Pr(t)\n[1,] 1 1 1 <2e-16\n[2,] 2 1 1    0.5\n[3,] 3 1 1    1.1\n"
+  },
+  {
+   "id": "coefmat-no-p",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Estimate Std. Error t value\na  -2.0000     0.5600  -3.570\nb   3.2345     1.1234   2.879\n"
+  },
+  {
+   "id": "coefmat-one-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     Estimate\n[1,]  -5.3424\n[2,]  37.2000\n"
+  },
+  {
+   "id": "coefmat-two-columns",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     Estimate Std. Error\n[1,]  -5.3424     0.5591\n[2,]  37.2000     1.8800\n"
+  },
+  {
+   "id": "coefmat-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Estimate Std. Error t value Pr(>|t|)    \na  1.00000         NA      NA       NA    \nb       NA    0.34568     NaN      NaN    \nc      NaN        Inf     Inf    5e-01    \nd      Inf    1.00000    -Inf    7e-04 ***\n---\nSignif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1\n"
+  },
+  {
+   "id": "coefmat-missing-with-label",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      Estimate   Std. Error      t value     Pr(>|t|)    \na      1.00000 missing data missing data missing data    \nb missing data      0.34568          NaN          NaN    \nc          NaN          Inf          Inf        5e-01    \nd          Inf      1.00000         -Inf        7e-04 ***\n---\nSignif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1\n"
+  },
+  {
+   "id": "coefmat-all-p-missing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     Estimate Std. Error t value Pr(>|t|)\n[1,]        1          1       1       NA\n[2,]        2          2       2      NaN\n"
+  },
+  {
+   "id": "coefmat-empty-na-label",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Estimate Std. Error t value Pr(>|t|)    \na  1.00000                                \nb             0.34568     NaN      NaN    \nc      NaN        Inf     Inf    5e-01    \nd      Inf    1.00000    -Inf    7e-04 ***\n---\nSignif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1\n"
+  },
+  {
+   "id": "coefmat-missing-na-label-quoted",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Estimate Std. Error t value Pr(>|t|)      \na \"1.00000\"         NA      NA       NA \"   \"\nb        NA  \"0.34568\"   \"NaN\"    \"NaN\" \"   \"\nc     \"NaN\"  \"    Inf\"  \" Inf\"  \"5e-01\" \"   \"\nd \"    Inf\"  \"1.00000\"  \"-Inf\"  \"7e-04\" \"***\"\n---\nSignif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1\n"
+  },
+  {
+   "id": "coefmat-zero-rows",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     Estimate Std. Error t value Pr(>|t|)\n"
+  },
+  {
+   "id": "coefmat-zero-columns",
+   "status": 1,
+   "stderr": "Error in xm[, cs.ind, drop = FALSE] : subscript out of bounds\nCalls: printCoefmat\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "coefmat-unnamed-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]   [,2]   [,3]   [,4]\n[1,] 37.200  1.880 19.860    0\n[2,] -5.340  0.559 -9.560    0\n"
+  },
+  {
+   "id": "coefmat-wide",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     Estimate  Std. Error t value  Pr(>|t|)    \na  1.0000e-14  1.2345e-08       0 1.234e-07 ***\nb -1.2346e+07  2.3456e-05  -41235      0.23    \n---\nSignif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1\n"
+  },
+  {
+   "id": "coefmat-narrow",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     Estimate  Std. Error t value  Pr(>|t|)    \na  1.0000e-10  1.2345e-08       0 1.234e-07 ***\nb -1.2346e-10  2.3456e-09       0      0.23    \n---\nSignif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1\n"
+  },
+  {
+   "id": "coefmat-shared-across-column-magnitudes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    Estimate Std. Error t value  Pr(>|t|)    \na 1.0000e+03 1.2346e-03       0 1.234e-07 ***\nb 1.0012e+03 2.3456e-05  -41235      0.23    \n---\nSignif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1\n"
+  },
+  {
+   "id": "coefmat-rounded-test-ties",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     a b     t Pr(t)\n[1,] 1 1 123.4   0.5\n[2,] 1 1 123.5   0.5\n[3,] 1 1   2.5   0.5\n[4,] 1 1  -2.5   0.5\n[5,] 1 1   1.6   0.5\n"
+  },
+  {
+   "id": "coefmat-custom-test-indices",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     Estimate Std. Error t value  Pr(>|t|)    \n[1,]    37.20      1.880   19.86 < 2.2e-16 ***\n[2,]    -5.34      0.559   -9.56  1.29e-10 ***\n---\nSignif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1\n"
+  },
+  {
+   "id": "coefmat-no-test-indices",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     Estimate Std. Error t value  Pr(>|t|)    \n[1,]   37.200      1.880  19.860 < 2.2e-16 ***\n[2,]   -5.340      0.559  -9.560  1.29e-10 ***\n---\nSignif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1\n"
+  },
+  {
+   "id": "coefmat-quote",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     Estimate Std. Error t value    Pr(>|t|)      \n[1,] \"37.200\"   \" 1.880\" \"19.86\" \"< 2.2e-16\" \"***\"\n[2,] \"-5.340\"   \" 0.559\" \"-9.56\"  \"1.29e-10\" \"***\"\n---\nSignif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1\n"
+  },
+  {
+   "id": "coefmat-left",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     Estimate Std. Error t value Pr(>|t|)     \n[1,] 37.200    1.880     19.86   < 2.2e-16 ***\n[2,] -5.340    0.559     -9.56   1.29e-10  ***\n---\nSignif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1\n"
+  },
+  {
+   "id": "coefmat-gap",
+   "status": 0,
+   "stderr": "",
+   "stdout": "            Estimate   Std. Error   z value   p-value     \nintercept     37.200        1.880     19.86      0.01   **\nslope         -5.340        0.559     -9.56      0.06   . \n---\nSignif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1\n"
+  },
+  {
+   "id": "coefmat-integer-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "         a     b     t  Pr(t)    \n[1,] 1e+03 1e+00 10000      1    \n[2,] 1e+06 2e+00     2 <2e-16 ***\n---\nSignif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1\n"
+  },
+  {
+   "id": "coefmat-wrapping-columns",
+   "status": 0,
+   "stderr": "",
+   "stdout": "                                             Estimate Std. Error\nlong non-ASCII coefficient: café with spaces    -0.12       0.01\n                                             t value with a long description\nlong non-ASCII coefficient: café with spaces                             -12\n                                             Pr(>|t|)    \nlong non-ASCII coefficient: café with spaces  0.00013 ***\n---\nSignif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1\n"
+  },
+  {
+   "id": "coefmat-out-dec",
+   "status": 0,
+   "stderr": "",
+   "stdout": "          Estimate Std. Error z value p-value   \nintercept   37,200      1,880   19,86    0,01 **\nslope       -5,340      0,559   -9,56    0,06 . \n---\nSignif. codes:  0 '***' 0,001 '**' 0,01 '*' 0,05 '.' 0,1 ' ' 1\n"
+  },
+  {
+   "id": "coefmat-invalid-shape",
+   "status": 1,
+   "stderr": "Error in printCoefmat(c(1, 2, 3)) : \n  'x' must be coefficient matrix/data frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "coefmat-scientific-legend",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     a b t Pr(t)    \n[1,] 1 2 3 1e-04 ***\n---\nSignif. codes:  0 '***' 1e-03 '**' 1e-02 '*' 5e-02 '.' 0.1 ' ' 1\n"
+  },
+  {
+   "id": "coefmat-row-label-width-at-nine",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      Estimate Std. Error t value Pr(t)  \n [1,]        1          1       1  0.06 .\n [2,]        2          1       1  0.06 .\n [3,]        3          1       1  0.06 .\n [4,]        4          1       1  0.06 .\n [5,]        5          1       1  0.06 .\n [6,]        6          1       1  0.06 .\n [7,]        7          1       1  0.06 .\n [8,]        8          1       1  0.06 .\n [9,]        9          1       1  0.06 .\n---\nSignif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1\n"
+  },
+  {
+   "id": "coefmat-columns-at-width-boundary",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     12345678901234567890123456789012345678901234567890123456789012345678901\n[1,]                                                                       1\n     Std t Pr(t)  \n[1,]   2 3  0.05 *\n---\nSignif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1\n"
+  },
+  {
+   "id": "coefmat-missing-labels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   NA  B T Pr(t)   \nNA NA  3 5  0.10 . \nx   2  4 6  0.01 **\n---\nSignif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1\n"
+  },
+  {
+   "id": "coefmat-p-option-invalid",
+   "status": 0,
+   "stderr": "Warning message:\nIn printCoefmat(x) : option \"show.coef.Pvalues\" is invalid: assuming TRUE\n",
+   "stdout": "        a    b  t Pr(t)  \n[1,] 1.00 0.23 10  0.05 *\n---\nSignif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1\n"
+  },
+  {
+   "id": "coefmat-p-only-column",
+   "status": 1,
+   "stderr": "Error in xm[, cs.ind, drop = FALSE] : \n  only 0's may be mixed with negative subscripts\nCalls: printCoefmat\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "coefmat-default-quotes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Estimate Std. Error t value Pr(>|t|)    \na      1.5        0.1      15    1e-10 ***\nb     -2.0        0.2     -10     0.03 *  \n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n"
+  },
+  {
+   "id": "coefmat-p-above-one",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     a b t Pr(t)\n[1,] 1 2 3     1\n     a b t Pr(t)\n[1,] 1 2 3   1.5\n"
+  },
+  {
+   "id": "coefmat-p-above-one-with-stars",
+   "status": 1,
+   "stderr": "Error in symnum(pv, corr = FALSE, na = FALSE, cutpoints = c(0, 0.001,  : \n  'x' must be between 0 and 1\nCalls: printCoefmat -> symnum\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "coefmat-fractional-dig-tst",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     a     t\n[1,] 1  1.05\n[2,] 5 -3.35\n     a    t\n[1,] 1  1.0\n[2,] 5 -3.4\n     a     t\n[1,] 1  1.05\n[2,] 5 -3.35\n"
+  },
+  {
+   "id": "coefmat-fractional-dig-tst-pvalue",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     a b t Pr(t)\n[1,] 1 2 3   0.1\n"
+  },
+  {
+   "id": "coefmat-dig-tst-22-5",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     a t\n[1,] 1 3\n     a b      t                    Pr(t)\n[1,] 1 2 3.1235 0.1234567889999999973361\n"
+  }
+ ],
+ "file": "rill-tests/print/test_5.R",
+ "format": "rill-out",
+ "v": 1
+}

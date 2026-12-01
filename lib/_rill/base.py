@@ -15,7 +15,7 @@ from . import factors, fmt, frames, lists, mem
 from .factors import as_vector, cut, droplevels, factor, is_factor_, is_ordered, levels, nlevels, ordered
 from .frames import data_frame, dim_, head, ncol, nrow, tail
 from .lists import double_bracket, is_list, list_, unlist_
-from .access import (as_character, as_complex, as_double, as_integer, as_logical, character_, complex_, dollar,
+from .access import (SETTABLE_OPTIONS, as_character, as_complex, as_double, as_integer, as_logical, character_, complex_, dollar,
                      double_, index, integer_, is_character, is_complex, is_double, is_finite, is_infinite,
                      is_integer, is_logical, is_na, is_nan, is_null, is_numeric, is_vector, length_, logical_,
                      names_, options, refuse_raw)
@@ -441,6 +441,21 @@ def unary(sess, call, op, x):
             # (a complex part that is NA stays NA: -complex(real = NA, imaginary = 2) is NA-2i)
             data = [None if e is None else cplx_of(*map(neg, cplx_parts(e))) if cplx_na(e) else -e for e in data]
         return RVector(rtype, list(data), _result_attrs(len(x.data), x))
+
+
+def absolute(sess, call, args):
+    x = args[0][1]
+    if not isinstance(x, RVector) or x.type not in ("logical", "integer", "double", "complex"):
+        raise RError("non-numeric argument to mathematical function", call)
+    if _factor_kind(x):
+        raise RError("‘abs’ not meaningful for factors", Lang(sym("Math.factor"), call.args))
+    kind = "integer" if x.type in ("logical", "integer") else "double"
+    with mem.reserve(len(x.data), kind):
+        if x.type == "complex":
+            data = [None if cplx_na(e) else math.hypot(e.real, e.imag) for e in x.data]
+        else:
+            data = [None if e is None else abs(e) for e in x.data]
+        return RVector(kind, data, x.attrs)
 
 
 # ---------------------------------------------------------------- comparison and logic
@@ -1070,14 +1085,21 @@ def _preflight_options(call, plan):
     for name, _ in call.args:
         if name is None:
             raise NotSupported("options() with an unnamed argument")
-        if name not in ("digits", "scipen"):
+        if name not in SETTABLE_OPTIONS:
             raise NotSupported("options(%s =)" % name)
+
+
+def _preflight_coefmat(call, plan):
+    from .coefmat import preflight
+    preflight(call, plan)
 
 
 PREFLIGHT = {"cat": _preflight_cat, "print": _preflight_print}
 PREFLIGHT["raw"] = _preflight_raw
 PREFLIGHT["as.raw"] = _preflight_raw
 PREFLIGHT["options"] = _preflight_options
+PREFLIGHT["format.pval"] = _preflight_coefmat
+PREFLIGHT["printCoefmat"] = _preflight_coefmat
 
 
 def _preflight_attr(e, plan):
@@ -1087,18 +1109,22 @@ def _preflight_attr(e, plan):
 
 PREFLIGHT["attr"] = _preflight_attr
 
-# ---------------------------------------------------------------- matrices, distributions and complex parts
-# (mat.py, dist.py and cplx.py, each imported at its first call: Rill's start doesn't carry them, design §6.1's
+# ---------------------------------------------------------------- matrices, distributions, complex parts and coefficient tables
+# (the modules are imported at their first call: Rill's start doesn't carry them, design §6.1's
 # rill-more group)
 
 def _lazy(module, name):
-    """The builtin `name` of mat.py, dist.py, cplx.py, stats.py or formula.py, the module imported at its first
-    call."""
+    """The builtin `name` of mat.py, dist.py, cplx.py, stats.py, strs.py, coefmat.py or formula.py, the module imported
+    at its first call."""
     def run(sess, call, args):
         if module == "mat":
             from .mat import ENTRIES
+        elif module == "strs":
+            from .strs import ENTRIES
         elif module == "cplx":
             from .cplx import ENTRIES
+        elif module == "coefmat":
+            from .coefmat import ENTRIES
         elif module == "stats":
             from .stats import ENTRIES
         elif module == "formula":
@@ -1130,6 +1156,10 @@ fivenum_ = _lazy("stats", "fivenum")
 IQR_ = _lazy("stats", "IQR")
 mad_ = _lazy("stats", "mad")
 summary_ = _lazy("stats", "summary")
+cor_ = _lazy("stats", "cor")
+cov_ = _lazy("stats", "cov")
+# (str(), in rill-more)
+str_ = _lazy("strs", "str")
 Re_ = _lazy("cplx", "Re")
 Im_ = _lazy("cplx", "Im")
 outer_op_ = _lazy("mat", "%o%")
@@ -1147,7 +1177,15 @@ pbinom_ = _lazy("dist", "pbinom")
 qbinom_ = _lazy("dist", "qbinom")
 dpois_ = _lazy("dist", "dpois")
 ppois_ = _lazy("dist", "ppois")
+format_pval_ = _lazy("coefmat", "format.pval")
+print_coefmat_ = _lazy("coefmat", "printCoefmat")
 qpois_ = _lazy("dist", "qpois")
+dt_ = _lazy("dist", "dt")
+pt_ = _lazy("dist", "pt")
+qt_ = _lazy("dist", "qt")
+df_ = _lazy("dist", "df")
+pf_ = _lazy("dist", "pf")
+qf_ = _lazy("dist", "qf")
 class__ = _lazy("formula", "class")
 inherits_ = _lazy("formula", "inherits")
 attr_ = _lazy("formula", "attr")
@@ -1221,6 +1259,9 @@ FORMALS = {
     "formatC": Closure("x", "width", "digits", "format", "flag", "mode", "big.mark", "big.interval", "small.mark",
                        "small.interval", "decimal.mark", "preserve.width", "zero.print", "replace.zero",
                        "drop0trailing", required=("x",)),
+    "format.pval": Closure("pv", "digits", "eps", "na.form", DOTS, required=("pv",)),
+    "printCoefmat": Closure("x", "digits", "signif.stars", "signif.legend", "dig.tst", "cs.ind", "tst.ind", "zap.ind",
+                           "P.values", "has.Pvalue", "eps.Pvalue", "na.print", "quote", "right", DOTS, required=("x",)),
     "factor": Closure("x", "levels", "labels", "exclude", "ordered", "nmax"),
     "ordered": Closure("x", "levels", "labels", "exclude", "nmax"),
     "levels": Primitive("x"),
@@ -1240,6 +1281,7 @@ FORMALS = {
     "dim": Primitive("x"),
     "head": Closure("x", DOTS),
     "tail": Closure("x", DOTS),
+    "str": Closure("object", DOTS),
     "matrix": Closure("data", "nrow", "ncol", "byrow", "dimnames"),
     "t": Closure("x", required=("x",)),
     "crossprod": Closure("x", "y", required=("x",)),
@@ -1260,6 +1302,8 @@ FORMALS = {
     "IQR": Closure("x", "na.rm", "type", required=("x",)),
     "mad": Closure("x", "center", "constant", "na.rm", "low", "high", required=("x",)),
     "summary": Closure("object", DOTS, required=("object",)),
+    "cor": Closure("x", "y", "use", "method", required=("x",)),
+    "cov": Closure("x", "y", "use", "method", required=("x",)),
     "dnorm": Closure("x", "mean", "sd", "log", required=("x",)),
     "pnorm": Closure("q", "mean", "sd", "lower.tail", "log.p", required=("q",)),
     "qnorm": Closure("p", "mean", "sd", "lower.tail", "log.p", required=("p",)),
@@ -1275,6 +1319,12 @@ FORMALS = {
     "dpois": Closure("x", "lambda", "log", required=("x", "lambda")),
     "ppois": Closure("q", "lambda", "lower.tail", "log.p", required=("q", "lambda")),
     "qpois": Closure("p", "lambda", "lower.tail", "log.p", required=("p", "lambda")),
+    "dt": Closure("x", "df", "ncp", "log", required=("x", "df")),
+    "pt": Closure("q", "df", "ncp", "lower.tail", "log.p", required=("q", "df")),
+    "qt": Closure("p", "df", "ncp", "lower.tail", "log.p", required=("p", "df")),
+    "df": Closure("x", "df1", "df2", "ncp", "log", required=("x", "df1", "df2")),
+    "pf": Closure("q", "df1", "df2", "ncp", "lower.tail", "log.p", required=("q", "df1", "df2")),
+    "qf": Closure("p", "df1", "df2", "ncp", "lower.tail", "log.p", required=("p", "df1", "df2")),
     "class": Primitive("x"),
     "inherits": Closure("x", "what", "which", required=("x", "what")),
     "environment": Closure("fun"),
@@ -1286,6 +1336,7 @@ FORMALS = {
 }
 for _f in ("as.logical", "as.integer", "as.numeric", "as.double", "as.character", "as.complex"):
     FORMALS[_f] = Primitive("x", dots=True, least=0)
+FORMALS["abs"] = Primitive("x")
 FORMALS["Re"] = Primitive("z")
 FORMALS["Im"] = Primitive("z")
 for _f in ("is.numeric", "is.character", "is.logical", "is.integer", "is.double", "is.complex", "is.null", "is.na",
@@ -1359,6 +1410,9 @@ BUILTINS["fivenum"] = fivenum_
 BUILTINS["IQR"] = IQR_
 BUILTINS["mad"] = mad_
 BUILTINS["summary"] = summary_
+BUILTINS["abs"] = absolute
+BUILTINS["cor"] = cor_
+BUILTINS["cov"] = cov_
 BUILTINS["dnorm"] = dnorm_
 BUILTINS["pnorm"] = pnorm_
 BUILTINS["qnorm"] = qnorm_
@@ -1374,6 +1428,12 @@ BUILTINS["qbinom"] = qbinom_
 BUILTINS["dpois"] = dpois_
 BUILTINS["ppois"] = ppois_
 BUILTINS["qpois"] = qpois_
+BUILTINS["dt"] = dt_
+BUILTINS["pt"] = pt_
+BUILTINS["qt"] = qt_
+BUILTINS["df"] = df_
+BUILTINS["pf"] = pf_
+BUILTINS["qf"] = qf_
 # A3: factors (factors.py)
 BUILTINS["factor"] = factor
 BUILTINS["ordered"] = ordered
@@ -1396,6 +1456,8 @@ BUILTINS["ncol"] = ncol
 BUILTINS["dim"] = dim_
 BUILTINS["head"] = head
 BUILTINS["tail"] = tail
+# A3: str (strs.py, rill-more)
+BUILTINS["str"] = str_
 BUILTINS["raw"] = refuse_raw
 BUILTINS["as.raw"] = refuse_raw
 # A3 strings (strings.py)
@@ -1412,6 +1474,8 @@ BUILTINS["endsWith"] = endsWith
 BUILTINS["sprintf"] = sprintf
 BUILTINS["format"] = format_
 BUILTINS["formatC"] = formatC
+BUILTINS["format.pval"] = format_pval_
+BUILTINS["printCoefmat"] = print_coefmat_
 # A3: sequences and repetition (seqrep.py), summaries (summary.py)
 BUILTINS["seq"] = seq
 BUILTINS["seq_len"] = seq_len
@@ -1474,7 +1538,8 @@ BUILTINS["sort"] = sort
 BUILTINS["order"] = order
 # the builtins R writes as functions that dispatch to a method: their errors name the method, and R's
 # "Calls:" line lists both frames (rill-tests/vec/: seq -> seq.default, mean -> mean.default)
-METHODS = {"seq": ("seq", "seq.default"), "mean": ("mean", "mean.default"), "diff": ("diff", "diff.default"),
+METHODS = {"seq": ("seq", "seq.default"), "str": ("str", "str.default"), "mean": ("mean", "mean.default"),
+           "diff": ("diff", "diff.default"),
            "unique": ("unique", "unique.default"), "duplicated": ("duplicated", "duplicated.default"),
            "solve": ("solve", "solve.default"), "det": ("det", "determinant", "determinant.matrix"),
            "chol": ("chol", "chol.default"), "quantile": ("quantile", "quantile.default"),
