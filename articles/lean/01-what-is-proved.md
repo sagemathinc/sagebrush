@@ -35,8 +35,9 @@ is much faster than reducing after every product. It is correct only if
 the accumulator never overflows, so the number of products allowed
 between reductions has to be right. With $U = 2^{128}-1$ and
 $S = (n-1)^2$, the largest product, the safe count is
-$k = \lfloor U/S \rfloor$, capped by the machine word size or, for
-matrices, by $2^{30}$. Off by one, and a sum silently wraps around and
+$k = \lfloor U/S \rfloor$, capped at a limit $C$: `usize::MAX`, the
+largest machine-word value, for polynomials, and $2^{30}$ for matrices.
+Off by one, and a sum silently wraps around and
 the answer is wrong, rarely, for large moduli only.
 
 **Row swaps.** An LU factorization records its pivots as row indices and
@@ -107,11 +108,14 @@ typical:
 - **It is exact, not a bound.** The result *is* $x \bmod p$, the
   canonical representative, not something congruent to it.
 - **The edge of the domain is recorded, not hidden.** At $p = 1$ the
-  constructor's reciprocal $2^{64}$ is truncated to $0$, and `rem`
-  returns $x$ itself, which is not reduced. The packet proves what
-  happens there and records $x = 2$, $p = 1$ as a counterexample to the
-  general contract, so nobody mistakes the theorem for "all $p > 0$".
-  The engine only calls it with primes.
+  constructor's reciprocal $2^{64}$ is truncated to $0$ (a Lean theorem),
+  so `rem` computes $q = 0$ and makes its one correction: it returns
+  $x - 1$ for $x \ge 1$, which is not reduced. The packet records
+  $x = 2$, $p = 1$ as a witness outside the contract: a debug build
+  fails the final assertion, and a release build returns $1$. So nobody
+  mistakes the theorem for "all $p > 0$". The engine's callers document
+  that $p$ is a prime below $2^{31}$; that is a caller invariant, read
+  from the code, not proved.
 - **The assertion is discharged.** `debug_assert!(t < p)` is extracted
   as a real check, and the proof shows it always holds.
 
@@ -122,12 +126,12 @@ every premise, are in each packet's `STATEMENTS.md`.
 
 | Packet | Rust | What is proved |
 |---|---|---|
-| [L10](https://github.com/sagemathinc/sagebrush/blob/master/formal/lean/L10/STATEMENTS.md) | `nmod_poly::batch`, `nmod_mat::batch_len` | For every modulus $2 \le n < 2^{64}$, the returned count is exactly $k = \min(\lfloor U/S \rfloor, C)$, so $kS \le U$, and $k$ is maximal: one more product could overflow. At $n = 1$ both return the word maximum. A corollary: any sum of at most $k$ products of reduced residues fits in 128 bits. |
-| [L11](https://github.com/sagemathinc/sagebrush/blob/master/formal/lean/L11/STATEMENTS.md) | `nd::lu::{swap_rows, laswp}` | The exact data movement: an ordered composition of transpositions, in the code's column-major order, with pivot order not reversed. Every index is in range under stated conditions, including the degenerate ones: zero columns, a zero stride, repeated pivots and self-swaps. Values are moved, never computed with, so NaNs and signed zeros survive. |
-| [L12](https://github.com/sagemathinc/sagebrush/blob/master/formal/lean/L12/STATEMENTS.md) | `gemm::span`, `lu::{getrf_work_len, getrs_work_len}`, `gemm::scratch_len` | The exact number of elements a column-major matrix spans, and the exact LU workspace lengths. Each returns `None` exactly when the true value exceeds the machine word, so an overflow is refused, not wrapped. |
+| [L10](https://github.com/sagemathinc/sagebrush/blob/master/formal/lean/L10/STATEMENTS.md) | `nmod_poly::batch`, `nmod_mat::batch_len` | For every modulus $2 \le n < 2^{64}$, the returned count is exactly $k = \min(\lfloor U/S \rfloor, C)$, with $C$ = `usize::MAX` for `batch` and $2^{30}$ for `batch_len`. So $kS \le U$, and when $k < C$ it is maximal: $(k+1)S > U$, so one more product could overflow. At the cap no such claim is made. At $n = 1$ both return `usize::MAX`. A corollary: any sum of at most $k$ products of reduced residues fits in 128 bits. |
+| [L11](https://github.com/sagemathinc/sagebrush/blob/master/formal/lean/L11/STATEMENTS.md) | `nd::lu::{swap_rows, laswp}` | The exact data movement: an ordered composition of transpositions, in the code's column-major order, with pivot order not reversed. Every index is in range under stated conditions, including the degenerate ones: zero columns, a zero stride, repeated pivots and self-swaps. Values are moved as opaque data, never computed with, so NaNs and signed zeros are permuted like any other value; the native bit-pattern checks of the Rust are separate evidence. |
+| [L12](https://github.com/sagemathinc/sagebrush/blob/master/formal/lean/L12/STATEMENTS.md) | `gemm::span`, `lu::{getrf_work_len, getrs_work_len}`, `gemm::scratch_len` | `span` first refuses a leading dimension smaller than $\max(\text{rows}, 1)$, even for an empty matrix; otherwise it returns $0$ for an empty matrix and the exact number of elements a column-major matrix spans, or `None` when that exceeds `usize::MAX`. The LU workspace lengths are exact and return `None` exactly when the formula exceeds `usize::MAX`. `scratch_len` is the constant $155648$. |
 | [L13](https://github.com/sagemathinc/sagebrush/blob/master/formal/lean/L13/STATEMENTS.md) | `chol::{potrf_work_len, potrs_work_len}`, `cond::cond_work_len`, `lu::solve_work_len` | The same for Cholesky, condition-number and LU-solve workspaces, with every intermediate overflow covered, and the arithmetic of how each workspace splits into blocks. |
-| [L14](https://github.com/sagemathinc/sagebrush/blob/master/formal/lean/L14/STATEMENTS.md) | `boundary::{span, region, desc_region_of, desc_region}` | Exactly which byte ranges the WebAssembly boundary accepts: a nonempty range is accepted exactly when it starts at a nonzero address at or above the floor, ends at or below the end of memory, fits the length cap and does not overflow. An accepted descriptor is 4-byte aligned and all its 44 bytes lie in the permitted region. |
-| [L15](https://github.com/sagemathinc/sagebrush/blob/master/formal/lean/L15/STATEMENTS.md) | `spelim::Red::{new, rem}` | The reciprocal reduction above: exactly $x \bmod p$ for every 64-bit $x$ and $p \ge 2$, with the $p = 1$ counterexample recorded. |
+| [L14](https://github.com/sagemathinc/sagebrush/blob/master/formal/lean/L14/STATEMENTS.md) | `boundary::{span, region, desc_region_of, desc_region}` | Exactly which byte ranges the WebAssembly boundary accepts: a nonempty range is accepted exactly when it starts at a nonzero address at or above the floor, ends at or below the end of memory, fits the length cap and does not overflow. `desc_region_of` checks an aligned region of 4 bytes per word for a given word count; the fixed 11-word wrapper `desc_region` accepts exactly the aligned 44-byte descriptors whose bytes all lie in the permitted region. |
+| [L15](https://github.com/sagemathinc/sagebrush/blob/master/formal/lean/L15/STATEMENTS.md) | `spelim::Red::{new, rem}` | The reciprocal reduction above: exactly $x \bmod p$ for every 64-bit $x$ and $p \ge 2$, with the $p = 1$ witness recorded. |
 
 Each packet is bound to the source commit it was proved at, linked from
 [the table in formal/lean](https://github.com/sagemathinc/sagebrush/tree/master/formal/lean#accepted-packets).
@@ -150,9 +154,12 @@ is generated mechanically from the unchanged Rust.
    the Rust through the Rust compiler and writes it out in an
    intermediate form (LLBC). [Aeneas](https://github.com/AeneasVerif/aeneas)
    turns that into a pure functional program in Lean. Every operation
-   that can fail in Rust, an arithmetic overflow, an out-of-range index,
-   a failed assertion, becomes an explicit failure in Lean. So a theorem
-   that a function *succeeds* is a theorem that none of those happens.
+   that can panic in Rust, an overflowing `+` or `*` (as in a debug
+   build), an out-of-range index, a failed assertion, becomes an
+   explicit failure in Lean. So a theorem that a function *succeeds* is
+   a theorem that none of those happens. Rust's `checked_add` and
+   `checked_mul` are different: they never panic, they return `None`,
+   and the theorems say exactly when.
 4. **Prove.** The proofs are ordinary Lean with Mathlib. The Lean
    kernel checks every step.
 5. **Rebuild independently.** Before a packet is accepted, a separate
@@ -193,20 +200,36 @@ reduced residues, is checked by reading the callers, which is recorded,
 but not proved. Each packet lists its callers this way, as audited
 links, separate from its theorems.
 
-**Debug and release arithmetic.** In Rust, an overflowing operation
-fails in a debug build but silently wraps in a release build, which is
-what Sagebrush ships. The extracted Lean follows the debug rules. When a
-theorem proves that a function succeeds, no overflow happens, so the
-release build computes the same thing. When a theorem says a function
-*fails* on overflow, that does not mean the release build refuses: it
-wraps. The packets record one such place so far. In L14, `words * 4`
-fails on overflow in debug, but would wrap in release. Every shipped
-caller passes a fixed small count (11, 13 or 8), for which the success
-theorem applies.
+**Debug and release arithmetic.** In Rust, an ordinary `+` or `*`
+that overflows panics in a debug build but silently wraps in a release
+build, which is what Sagebrush ships. Assertions written with
+`debug_assert!` are checked only in debug. The extracted Lean follows
+the debug rules. When a theorem proves that a function succeeds, none
+of its ordinary operations overflowed and its assertions held, so the
+release build computes the same thing. The checked operations are
+different again: `checked_mul` returns `None` on overflow in both
+builds, so the workspace helpers in L12 and L13 refuse an overflowing
+size in release too. For example, `getrs_work_len(usize::MAX, 1)`
+returns `None` in both.
+
+What a debug failure does *not* tell you is what release does. The
+packets record two such places. In L14, an overflowing `words * 4`
+fails in debug but would wrap in release. Every shipped caller passes a
+fixed small count (11, 13 or 8), for which the success theorem applies.
+In L15, outside the contract at $p = 1$, debug fails an assertion where
+release returns an unreduced value, as above.
 
 **Floating point.** No packet proves anything about floating-point
 accuracy. L11 moves floating-point values but never computes with them,
-and treats them as opaque data.
+and treats them as opaque data; it proves nothing about their bit
+layout.
+
+**Arithmetic capacities.** L13's block partitions are facts about the
+formulas: each block fits below the returned length. That the callers
+then carve their buffers at those offsets is read from the code, not
+proved. The separate `solve::solve_work_len` is not proved at all: its
+iterator code does not yet extract, and only the arithmetic of its
+formula is.
 
 **Later code.** A proof is about the code at its recorded commit. If
 that Rust changes, the proof says nothing about the new version until
@@ -236,11 +259,11 @@ so the build you run is the one that was checked.
 ## Why this is worth doing
 
 Most of Sagebrush's evidence of correctness is comparison: with Magma,
-PARI, Sage, FLINT and NumPy, on many inputs. That catches most bugs, and
-it is how most of the engine is checked. But the bugs comparison misses
-are the ones that need an extreme input: a modulus near $2^{64}$, a
-length near the word size, a pivot equal to its own row. These are the
-cases the proofs are about.
+PARI, Sage, FLINT and NumPy, on many inputs. That is how most of the
+engine is checked. But some bugs only show on an extreme input, a
+modulus near $2^{64}$, a length near the word size, a pivot equal to
+its own row, and a test has to think of it. A proof covers those inputs
+along with all the others.
 
 The proofs are also checkable by anyone. They need no access to
 Sagebrush's tools, only Lean, and their assumptions are written down.
