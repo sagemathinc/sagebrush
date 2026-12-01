@@ -233,8 +233,9 @@ def _parse_number(s):
     """A string as R reads a number (None: NA; a float otherwise), or False where it isn't one."""
     if s is None:
         return None
-    if not s.strip():
-        # (a blank string is NA, without the coercion warning, as R's as.numeric(""))
+    if not s.strip(" \t\n\v\f\r"):
+        # (a blank string is NA, without the coercion warning, as R's as.numeric(""); blank is R's isspace in
+        # the C locale, so a no-break space is not blank: NA with the warning)
         return None
     if not _NUMBER.match(s):
         return False

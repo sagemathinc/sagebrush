@@ -48,6 +48,8 @@ rill(25, [
   ['rep(1,times="")', 1, "", "Error in rep(1, times = \"\") : invalid 'times' argument\n"],
   ["rep(1,times=complex(real=2,imaginary=1))", 0, "[1] 1 1\n", "Warning message:\nimaginary parts discarded in coercion \n"],
   ['as.numeric("")', 0, "[1] NA\n", ""],
+  ['as.numeric(" \\t")', 0, "[1] NA\n", ""],
+  ['as.numeric("\u00a0")', 0, "[1] NA\n", "Warning message:\nNAs introduced by coercion \n"],
 ]);
 rill(23, [
   ["length(seq(1e14,100000000000001,by=0.5))", 0, "[1] 1\n", ""],
