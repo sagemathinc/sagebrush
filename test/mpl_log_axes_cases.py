@@ -136,3 +136,15 @@ wcase2("span rounding to a point", lambda ax: (ax.semilogx([10, 10 + 2 ** -49], 
 wcase2("shared, positive on the sibling", lambda a, b: (a.semilogx([-10, -2], [0, 1]), b.plot([10, 100], [0, 1]), g(a.get_xlim()), g(b.get_xlim()))[2:], 2, sharex=True)
 wcase2("no positive data, fixed limits", lambda ax: (ax.set_xscale("log"), ax.set_xlim(1, 10), ax.plot([-2, 0], [0, 1]), g(ax.get_xlim()))[3])
 wcase2("no positive data, autoscale() again", lambda ax: (ax.semilogx([-2, 0], [0, 1]), g(ax.get_xlim()), ax.autoscale(), g(ax.get_xlim()))[1:])
+# a singleton past the decades, fixed log limits with data past the doubles, one warning for a shared axis and one per
+# axis autoscaled, an omitted limit making the limits equal, use_sticky_edges off
+wcase2("singleton past the decades", lambda ax: (ax.semilogx([1.5e308], [0]), g(ax.get_xlim()))[1])
+wcase2("fixed log limits, data past the doubles", lambda ax: (ax.set_xscale("log"), ax.set_xlim(1, 10), ax.plot([1e-300, 1e300], [0, 1]), g(ax.get_xlim()))[3])
+wcase2("no positive data, shared, both read", lambda a, b: (a.semilogx([-2, -1], [0, 1]), g(a.get_xlim()), g(b.get_xlim()))[1:], 2, sharex=True)
+wcase2("no positive data, autoscale y between reads", lambda ax: (ax.semilogx([-2, -1], [0, 1]), g(ax.get_xlim()), ax.autoscale(axis="y"), g(ax.get_xlim()))[1:])
+wcase2("omitted limit equal to the other", lambda ax: (ax.semilogx([1, 10], [0, 1]), ax.set_xlim(left=ax.get_xlim()[1]), g(ax.get_xlim()))[2])
+def nosticky(ax):
+    ax.use_sticky_edges = False
+    ax.bar([1], [-5])
+    return g(ax.get_ylim())
+wcase2("use_sticky_edges off, bar", nosticky)
