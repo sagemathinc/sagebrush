@@ -53,23 +53,34 @@ from _inspect import parse_signature as _parse_signature
 
 
 def _signature_fromstr(cls, obj, s, skip_bound_arg=True):
-    # A leading $ marks Argument Clinic's module or bound receiver.
-    clinic = s.lstrip().startswith('($')
+    # (CPython's, its text parsed by the compiler's parser in place of ast: a leading $ marks Argument
+    # Clinic's module or bound receiver, stripped when bound, else positional-only; a parameter's
+    # annotation is refused; a default that is not a literal makes the signature invalid)
     s = s.strip()
+    clinic = s.startswith('($')
     if clinic:
         s = '(' + s[2:]
     try:
         rows = _parse_signature(s)
-        params = [cls._parameter_cls(name, kind, default=value if has_default else _empty)
-                  for name, kind, has_default, value in rows]
-        if clinic and params:
-            if skip_bound_arg and getattr(obj, '__self__', None) is not None:
-                params.pop(0)
-            else:
-                params[0] = params[0].replace(kind=Parameter.POSITIONAL_ONLY)
-        return cls(params)
-    except (TypeError, ValueError):
+    except ValueError as e:
+        if str(e) == "Annotations are not currently supported":
+            raise ValueError(str(e)) from None
         raise ValueError("{!r} builtin has invalid signature".format(obj)) from None
+    parameters = [cls._parameter_cls(name, kind, default=value if has_default else _empty)
+                  for name, kind, has_default, value in rows]
+    if clinic and parameters:
+        _self = getattr(obj, '__self__', None)
+        self_isbound = _self is not None
+        self_ismodule = ismodule(_self)
+        # (a builtin function of a module: CPython binds it to its module, which Sagebrush's
+        # builtins carry no __self__ for)
+        if not self_isbound and isbuiltin(obj) and rows[0][0] == 'module':
+            self_isbound = self_ismodule = True
+        if self_isbound and (self_ismodule or skip_bound_arg):
+            parameters.pop(0)
+        else:
+            parameters[0] = parameters[0].replace(kind=Parameter.POSITIONAL_ONLY)
+    return cls(parameters)
 
 
 TPFLAGS_IS_ABSTRACT = 1 << 20
@@ -1328,8 +1339,9 @@ def _signature_from_callable(obj, *,
         # Unwrap until we find an explicit signature or a MethodType (which will be
         # handled explicitly below).
         obj = unwrap(obj, stop=(lambda f: hasattr(f, "__signature__")
-                                or getattr(f, "__sagebrush_no_signature__", False)
                                 or isinstance(f, types.MethodType)))
+        # (Sagebrush's: an unwrapped object that is not callable, a TypeError as CPython's, which
+        # comes from its __call__ lookup)
         if not callable(obj):
             raise TypeError('{!r} is not a callable object'.format(obj))
         if isinstance(obj, types.MethodType):
@@ -1337,9 +1349,6 @@ def _signature_from_callable(obj, *,
             # skip its first parameter (self).
             # See test_signature_wrapped_bound_method for details.
             return _get_signature_of(obj)
-
-    if getattr(obj, '__sagebrush_no_signature__', False):
-        raise ValueError("no signature found for builtin {!r}".format(obj))
 
     try:
         sig = obj.__signature__

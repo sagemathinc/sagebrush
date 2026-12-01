@@ -242,6 +242,10 @@ class deque:
     def __getitem__(self, i):
         return self._get(deque._index(self, i))
 
+    # (CPython's deque indexes as a sequence, with no mapping subscript: types.MappingProxyType
+    # refuses it, and a subclass, unless it defines its own __getitem__)
+    _pyjs_sequence_getitem = __getitem__
+
     def __setitem__(self, i, v):
         i = deque._index(self, i)
         nl = len(self._l)
@@ -1719,3 +1723,14 @@ class UserString(_collections_abc.Sequence):
 
     def zfill(self, width):
         return self.__class__(self.data.zfill(width))
+
+
+# (deque and defaultdict stand for CPython's C types: messages name them by their tp_name)
+try:
+    import _pyjs_types as _pt
+except ImportError:  # (this file run by CPython itself, as some tests do)
+    pass
+else:
+    _pt.c_name(deque, "collections.deque")
+    _pt.c_name(defaultdict, "collections.defaultdict")
+    del _pt

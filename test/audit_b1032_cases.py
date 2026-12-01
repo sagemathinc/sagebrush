@@ -325,12 +325,192 @@ def case_36():
     print(type(it).__name__, next(it), type(iter([])).__name__)
 
 
+# Review round: the rows each fix of the first review pins (CPython 3.14.10).
+@functools.wraps(functools.reduce)
+def reduce_wrapper(*args, **kwargs):
+    return functools.reduce(*args, **kwargs)
+
+
+class HasReduce:
+    r = functools.reduce
+
+
+def case_r01():
+    print(inspect.signature(reduce_wrapper, follow_wrapped=False))
+    show(lambda: inspect.signature(functools.reduce))
+    show(lambda: inspect.signature(reduce_wrapper))
+    print(type(functools.reduce).__name__, functools.reduce.__module__, repr(functools.reduce))
+    print(HasReduce().r(lambda a, b: a + b, [1, 2]), functools.reduce(lambda a, b: a + b, [1, 2], initial=10))
+
+
+lambda_fixture = lambda x: x + 1
+
+
+def decorate(f):
+    return f
+
+
+@decorate
+def decorated_fixture(x):
+    return x
+    # a comment indented as the body
+
+
+def nested_fixture():
+    def inner(a,
+              b):
+        return a + b
+    return inner
+
+
+class ClassFixture:
+    """doc"""
+    def method(self):
+        pass
+
+
+def case_r02():
+    print(repr(inspect.getsource(lambda_fixture)))
+    print(inspect.getsourcelines(lambda_fixture)[1] == lambda_fixture.__code__.co_firstlineno)
+    print(repr(inspect.getsource(decorated_fixture)))
+    print(repr(inspect.getsource(nested_fixture())))
+    print(repr(inspect.getsource(ClassFixture)))
+    print(repr(inspect.getsource(ClassFixture.method)))
+    print(os.path.basename(inspect.getfile(sys._getframe())), inspect.isframe(sys._getframe()))
+
+
+def qualified_fixture(x: Missing.member, z: list[Missing.attr]):
+    pass
+
+
+def case_r03():
+    import annotationlib
+    a = annotationlib.get_annotations(qualified_fixture, format=annotationlib.Format.FORWARDREF)
+    print(type(a['x']).__name__, a['x'].__forward_arg__, a['x'].__owner__ is qualified_fixture)
+    print(a['z'].__origin__ is list, type(a['z'].__args__[0]).__name__, a['z'].__args__[0].__forward_arg__)
+    print(annotationlib.get_annotations(qualified_fixture, format=annotationlib.Format.STRING))
+
+
+class ListAnnotations:
+    __annotations__ = [('x', int)]
+
+    def __call__(self):
+        pass
+
+
+def case_r04():
+    import annotationlib
+    show(lambda: annotationlib.get_annotations(123))
+    for fmt in (annotationlib.Format.VALUE, annotationlib.Format.FORWARDREF):
+        try:
+            annotationlib.get_annotations(ListAnnotations(), format=fmt)
+        except ValueError as e:
+            print(str(e).endswith('.__annotations__ is neither a dict nor None'))
+
+
+def case_r05():
+    from annotationlib import ForwardRef, Format
+    print(ForwardRef('int').evaluate(globals=globals()), ForwardRef('list[int]').evaluate())
+    show(lambda: ForwardRef('Nope').evaluate(globals=globals()))
+    print(ForwardRef('Nope').evaluate(format=Format.FORWARDREF), ForwardRef('Nope').evaluate(format=Format.STRING))
+    print(ForwardRef('x').evaluate(locals={'x': 3}), ForwardRef('int') == ForwardRef('int'))
+    print(hash(ForwardRef('int')) == hash(ForwardRef('int')))
+
+
+class SlotA(N):
+    __slots__ = ('s',)
+
+
+class SlotB(N):
+    __slots__ = ('s',)
+
+
+class SlotC(N):
+    __slots__ = ('t',)
+
+
+def case_r06():
+    o = SlotA(x=1)
+    o.s = 5
+    o.__class__ = SlotB
+    print(type(o).__name__, o.s, o.x, vars(o))
+    show(lambda: setattr(SlotA(), '__class__', SlotC))
+
+
+class WeakNS(N):
+    pass
+
+
+class NoWeakNS(N):
+    __slots__ = ()
+
+
+class AddWeakNS(NoWeakNS):
+    __slots__ = ('__weakref__',)
+
+
+def case_r07():
+    def redeclare():
+        class Again(WeakNS):
+            __slots__ = ('__weakref__',)
+    show(redeclare)
+    o = AddWeakNS()
+    print(hasattr(o, '__weakref__'), o.__weakref__, hasattr(WeakNS(), '__weakref__'), hasattr(NoWeakNS(), '__weakref__'))
+    r = weakref.ref(o)
+    print(o.__weakref__ is r)
+
+
+def case_r08():
+    print((lambda: x for x in [1]).gi_code.co_varnames)
+    print((x for x in [1]).gi_code.co_varnames, ((x, y) for x in [1] for y in [2]).gi_code.co_varnames)
+
+
+def case_r09():
+    print(len.__text_signature__, inspect.signature(len))
+
+
+class OwnGetitemDeque(__import__('collections').deque):
+    def __getitem__(self, i):
+        return 'own'
+
+
+def case_t01():
+    import array
+    import collections
+    show(lambda: M(collections.deque([7, 8])))
+    show(lambda: M(type('D', (collections.deque,), {})()))
+    print(M(OwnGetitemDeque())[0], M(range(3))[1], M('abc')[1], M(b'abc')[1], M(array.array('b', [1]))[0], M(memoryview(b'a'))[0])
+    print(M(collections.UserList([1]))[0])
+
+
+def text_signature(text):
+    def f(*a):
+        pass
+    f.__text_signature__ = text
+    return inspect.signature(f)
+
+
+def case_t02():
+    for text in ('(a)->int', '(a, a)', '(x: int)', '($module, x, /)', '($self, x)'):
+        show(lambda: text_signature(text))
+
+
+def case_t03():
+    import collections
+    show(lambda: M())
+    show(lambda: M({}, {}))
+    show(lambda: N(x=1).__replace__(1))
+    show(lambda: [] | collections.defaultdict())
+    show(lambda: collections.defaultdict() | [])
+
+
 if len(sys.argv) == 2:
     globals()['case_' + sys.argv[1]]()
 else:
     # (06, distinct NaN identities, is a documented deviation: design/python-deviations.md)
-    for i in range(1, 37):
-        case = str(i).zfill(2)
+    cases = [str(i).zfill(2) for i in range(1, 37)]
+    cases += sorted(n[5:] for n in list(globals()) if n.startswith(('case_r', 'case_t')))
+    for case in cases:
         if 'case_' + case not in globals():
             continue
         print('[' + case + ']')

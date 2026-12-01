@@ -1717,7 +1717,7 @@ newBuiltinModule("_pyjs_types", (m) => {
   m.int_result = builtin((what: any, r: any) => O.intResult(String(what), r), "int_result");
   // (a function written in Python as one of CPython's C functions: the same code, called as it is, but a
   // builtin_function_or_method, which binds to nothing as a class attribute; lib/_operator.py's, as _operator's are)
-  m.as_builtin = builtin((f: any, module: any, positionalOnly = false) => {
+  m.as_builtin = builtin((f: any, module: any, positionalOnly = false, textSignature: any = null) => {
     const name = String(getattr(f, "__name__"));
     const w: any = (...a: any[]) => callObj(f, a);
     w.$kw = (pos: any[], names: string[], values: any[]) => {
@@ -1725,6 +1725,7 @@ newBuiltinModule("_pyjs_types", (m) => {
       return callKw(f, pos, names, values);
     };
     w.$kwPos = true;
+    if (typeof textSignature === "string") w.$textSignature = textSignature;
     builtin(w, name);
     w.__module__ = module;
     w.__doc__ = getattr(f, "__doc__");
@@ -1759,6 +1760,8 @@ newBuiltinModule("types", (m) => {
   for (const n of ["MethodWrapperType", "ClassMethodDescriptorType", "FrameType", "TracebackType", "AsyncGeneratorType", "CapsuleType"]) {
     m[n] = Ty.builtinTypeFor(n, class {}, "types", () => raise(T.TypeError, `cannot create '${n}' instances`));
   }
+  // (sys._getframe's frames' own type, so that inspect.isframe and getfile know them, as CPython's)
+  if ((T as any).frame !== undefined) m.FrameType = (T as any).frame;
   // A generator function whose generators may be awaited.
   fn(m, "coroutine", (f: any) => {
     if (typeof f !== "function") raise(T.TypeError, "types.coroutine() expects a callable");
@@ -1937,6 +1940,7 @@ newBuiltinModule("_weakref", (m) => {
   const ref = Ty.builtinTypeFor("weakref.ReferenceType", PyWeakRef, "weakref", (o: any, cb: any = null) => {
     if (!weakable(o) || (o?.$cls?.$nativeDict && !o.$cls.$namespaceWeakref)) raise(T.TypeError, `cannot create weak reference to '${typeName(o)}' object`);
     const r = new PyWeakRef(o, cb);
+    if (o?.$cls?.$nativeDict && Ty.namespaceWeakrefs.get(o)?.deref() === undefined) Ty.namespaceWeakrefs.set(o, new WeakRef(r));
     // the registry holds r until o dies: without a callback there is nothing
     // to run, and registering would leak every temporary ref to a long-lived
     // object (WeakSet.__contains__ makes one per isinstance check on an ABC)

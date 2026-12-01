@@ -81,7 +81,7 @@ function descrReceiver(d: { owner: PyType; name: string }, o: any): void {
 const object = objectType("object", [], new Map(), "builtins");
 T.object = object;
 Object.assign(objectInit, {
-  $owner: object, $builtinMethod: true, __qualname__: "object.__init__", $textSignature: "($self, /, *args, **kwargs)",
+  $builtinMethod: true, __qualname__: "object.__init__", $textSignature: "($self, /, *args, **kwargs)",
 });
 object.$dict.set("__init__", objectInit);
 object.$dict.set("__new__", objectNew);
@@ -191,9 +191,12 @@ export class MappingProxy {
 }
 const mappingProxySig = sig(["mapping"]);
 const mappingProxyCall = (...args: any[]) => {
-  if (args.length !== 1) raise(T.TypeError, `mappingproxy() takes exactly 1 argument (${args.length} given)`);
+  if (args.length === 0) raise(T.TypeError, "mappingproxy() missing required argument 'mapping' (pos 1)");
+  if (args.length > 1) raise(T.TypeError, `mappingproxy() takes at most 1 argument (${args.length} given)`);
   const m = args[0];
-  if (isinstance(m, T.list) || isinstance(m, T.tuple) || lookupType(typeOf(m), "__getitem__") === undefined) {
+  // (as CPython's PyMapping_Check: a mapping subscript, which a list, a tuple and a deque lack)
+  const getitem = lookupType(typeOf(m), "__getitem__");
+  if (isinstance(m, T.list) || isinstance(m, T.tuple) || getitem === undefined || getitem === lookupType(typeOf(m), "_pyjs_sequence_getitem")) {
     raise(T.TypeError, `mappingproxy() argument must be a mapping, not ${typeName(m)}`);
   }
   return new MappingProxy(m);
@@ -1050,6 +1053,8 @@ function buildClass(name: string, bases: any[], ns: Map<string, any>, module: st
         continue;
       }
       if (n === "__weakref__") {
+        // (a namespace subclass whose base already has weak references, as CPython's)
+        if (slotWeakref || bases.some((b: any) => b.$nativeDict && b.$namespaceWeakref === true)) raise(T.TypeError, "__weakref__ slot disallowed: we already got one");
         slotWeakref = true;
         continue;
       }
@@ -1061,8 +1066,12 @@ function buildClass(name: string, bases: any[], ns: Map<string, any>, module: st
   }
   const cls = objectType(name, bases.length ? bases : [object], ns, module);
   (cls as any).$heap = true;
-  if (cls.$nativeDict) (cls as any).$namespaceWeakref = slotNames === null || slotWeakref ||
-    bases.some((b: any) => b.$namespaceWeakref === true || (!b.$nativeDict && b.$heap === true && givesDict(b)));
+  if (cls.$nativeDict) {
+    const inherited = bases.some((b: any) => b.$namespaceWeakref === true || (!b.$nativeDict && b.$heap === true && givesDict(b)));
+    (cls as any).$namespaceWeakref = slotNames === null || slotWeakref || inherited;
+    // (the class that first gives a namespace weak references shows __weakref__: its first live weak reference, else None)
+    if ((cls as any).$namespaceWeakref && !inherited) getset(cls, "__weakref__", (o: any) => namespaceWeakrefs.get(o)?.deref() ?? null);
+  }
   (cls as any).$bestBase = best;
   if (slotNames !== null) {
     for (const n of slotNames) ns.set(n, new PyMember(cls, n));
@@ -4047,9 +4056,25 @@ export function builtinTypeFor(name: string, jsClass: any, module: string, call:
 getset(object, "__class__", (o) => typeOf(o), (o, c) => {
   if (!isType(c) || c === SimpleNamespace || typeOf(o) === SimpleNamespace || c.$ctor === null || !hasInstanceDict(o) || c.$jsBase !== null || o.$cls.$jsBase !== null) raise(T.TypeError, "__class__ assignment only supported for mutable types or ModuleType subclasses");
   const t = typeOf(o);
-  if ((c.$nativeDict || t.$nativeDict) && (solidBase(c) !== solidBase(t) ||
-      (c as any).$namespaceWeakref !== (t as any).$namespaceWeakref)) {
-    raise(T.TypeError, `__class__ assignment: '${c.$name}' object layout differs from '${t.$name}'`);
+  if (c.$nativeDict || t.$nativeDict) {
+    // (as CPython's compatible_for_assignment: one solid base, or two adding the same slots to the
+    // same base (same_slots_added), whose values move to the new class's members)
+    const sc = solidBase(c), st = solidBase(t);
+    const members = (k: any): PyMember[] => [...k.$dict.values()].filter((v: any) => v instanceof PyMember);
+    const same = sc === st || (sc.$heap === true && st.$heap === true && (sc.$bestBase ?? sc.$bases[0]) === (st.$bestBase ?? st.$bases[0]) &&
+      members(sc).map((m) => m.name).join("\0") === members(st).map((m) => m.name).join("\0"));
+    if (!same || (c as any).$namespaceWeakref !== (t as any).$namespaceWeakref) {
+      raise(T.TypeError, `__class__ assignment: '${c.$name}' object layout differs from '${t.$name}'`);
+    }
+    if (sc !== st) {
+      const to = members(sc);
+      members(st).forEach((m, i) => {
+        if (m.key in o) {
+          o[to[i].key] = o[m.key];
+          delete o[m.key];
+        }
+      });
+    }
   }
   Object.setPrototypeOf(o, c.$ctor!.prototype);
 });
@@ -4713,6 +4738,8 @@ getset(coroutine, "__name__", (g: any) => g.$fn?.__name__ ?? "?");
 getset(coroutine, "__qualname__", (g: any) => g.$fn?.__qualname__ ?? "?");
 
 // types.SimpleNamespace
+// (a namespace's first weak reference while it lives, for __weakref__: set by _weakref.ref, modules.ts)
+export const namespaceWeakrefs = new WeakMap<object, WeakRef<any>>();
 export const SimpleNamespace = objectType("SimpleNamespace", [object], new Map(), "types");
 SimpleNamespace.$nativeDict = true;
 {
@@ -4722,13 +4749,18 @@ SimpleNamespace.$nativeDict = true;
   const active = new WeakSet();
   getset(SimpleNamespace, "__dict__", instanceDict, readonlyDict, readonlyDict);
   const initialize = (pos: any[], names: string[], values: any[]) => {
-    if (pos.length > 2) raise(T.TypeError, `no positional arguments expected, got ${pos.length - 1}`);
+    if (pos.length > 2) raise(T.TypeError, `SimpleNamespace expected at most 1 argument, got ${pos.length - 1}`);
     const self = pos[0];
+    // (a name starting with '$' is the runtime's, refused as setattr refuses it: design/security.md)
+    const reservedWhy = "is reserved: names starting with '$' belong to the runtime";
+    for (const n of names) if (n.charCodeAt(0) === 36) raise(T.AttributeError, `'${typeName(self)}' object attribute '${n}' ${reservedWhy}`);
     if (pos.length === 2) {
       // Convert and validate the entire input before changing the namespace.
       const d: PyDict = callObj(T.dict, [pos[1]]);
       for (const key of d.$m.keys()) {
-        if (typeof unbox(dictKeyOf(d, key)) !== "string") raise(T.TypeError, "keywords must be strings");
+        const k = unbox(dictKeyOf(d, key));
+        if (typeof k !== "string") raise(T.TypeError, "keywords must be strings");
+        if (k.charCodeAt(0) === 36) raise(T.TypeError, `instance __dict__ key '${k}' ${reservedWhy}`);
       }
       O.dictUpdate(instanceDict(self), d);
     }
@@ -4764,11 +4796,11 @@ SimpleNamespace.$nativeDict = true;
     return result;
   };
   const replaceMethod = method(SimpleNamespace, "__replace__", (self: any, ...args: any[]) => {
-    if (args.length) raise(T.TypeError, "__replace__ takes no positional arguments");
+    if (args.length) raise(T.TypeError, "__replace__() takes no positional arguments");
     return replace(self, [], []);
   });
   replaceMethod.$kw = (pos: any[], names: string[], values: any[]) => {
-    if (pos.length !== 1) raise(T.TypeError, "__replace__ takes no positional arguments");
+    if (pos.length !== 1) raise(T.TypeError, "__replace__() takes no positional arguments");
     return replace(pos[0], names, values);
   };
   SimpleNamespace.$dict.set("__hash__", null);

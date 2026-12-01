@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 const fixture = __dirname + "/../../test/audit_b1032_cases";
-const expected = readFileSync(fixture + ".out", "utf8").split(/^\[(\d+)\]\n/m);
+const expected = readFileSync(fixture + ".out", "utf8").split(/^\[(\w+)\]\n/m);
 for (let i = 1; i < expected.length; i += 2) {
   const id = expected[i];
   test(`B1032 #${id}`, () => {

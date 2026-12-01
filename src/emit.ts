@@ -814,7 +814,12 @@ export class Emitter {
     // (compiler-only names: a leading $ no Python identifier can give, so
     // frames tell these apart from a def of the same name: sys._getframe)
     if (e.kind === "gen") {
-      const varnames = [...scope.bound].filter((n) => n !== ".0" && resolve(scope, n).kind === "local");
+      // (co_varnames: its locals, not those a nested scope closes over, which CPython keeps as cell variables)
+      const captured = (sc: Scope, n: string): boolean => [...sc.children.values()].some((c) => {
+        const r = c.before.has(n) ? resolve(c, n) : null;
+        return (r !== null && r.kind === "free" && r.scope === scope) || captured(c, n);
+      });
+      const varnames = [...scope.bound].filter((n) => n !== ".0" && resolve(scope, n).kind === "local" && !captured(scope, n));
       return `R.genExpr(function* $genexpr$$($it0) { ${inner} }, ${first}, $g, ${e.line}, ${JSON.stringify(varnames)})`;
     }
     return `(function $${e.kind}comp$$($it0) { ${inner} })(${first})`;
@@ -901,7 +906,8 @@ export class Emitter {
     const decls = [...locals, ...this.fn.temps];
     const star = scope.isGenerator ? "*" : "";
     this.fn = saved;
-    return `defn(function${star} ${self}(${ps}) { ${pro.join(" ")} ${decls.length ? `let ${decls.join(", ")}; ` : ""}return ${body}; }, "<lambda>", ${q(scope.qualname)}, $G.__name__, ${defaults}, ${kwdefaults}, ${sig}, null, $g)`;
+    // (its code's co_firstlineno its line, as a def's: inspect.getsource finds it by it)
+    return `R.lineAt(defn(function${star} ${self}(${ps}) { ${pro.join(" ")} ${decls.length ? `let ${decls.join(", ")}; ` : ""}return ${body}; }, "<lambda>", ${q(scope.qualname)}, $G.__name__, ${defaults}, ${kwdefaults}, ${sig}, null, $g), ${e.line})`;
   }
 
   isParam(p: A.Params, n: string): boolean {

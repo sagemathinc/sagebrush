@@ -1410,6 +1410,7 @@ function frameOf(c: Capture, i: number): PyFrame {
   return (c.made[i] ??= new PyFrame(c, i));
 }
 const frameType = Ty.builtinTypeFor("frame", PyFrame, "builtins", () => raise(T.TypeError, "cannot create 'frame' instances"));
+(T as any).frame = frameType; // (types.FrameType, modules.ts)
 // (co_name, as CPython's: <module>, <lambda> and <genexpr> for those)
 function coName(f: Frame): string {
   if (f.kind === "genexpr") return "<genexpr>";
@@ -1672,12 +1673,13 @@ export const R: any = {
     return 1;
   },
   markAnnotationProvider: (f: any) => annotationProviders.add(f),
+  lineAt: (f: any, line: number) => ((f.$line = line), f),
   annotationName: (load: () => any, name: string) => {
     try {
       return load();
     } catch (e) {
       if (!Obj.isinstance(e, T.NameError)) throw e;
-      return Obj.callObj(Obj.getattr(M.importModule("annotationlib"), "ForwardRef"), [name]);
+      return Obj.callObj(Obj.getattr(M.importModule("annotationlib"), "_Stringifier"), [name]);
     }
   },
   annotationText: (text: string | undefined) => text ?? raise(T.NotImplementedError, "this annotation cannot be converted to source text"),
@@ -1814,6 +1816,10 @@ export const R: any = {
 };
 
 // A small traceback module over the runtime's own traceback formatting.
+// The statement node types of pyparse's (CPython's) AST.
+const STATEMENTS = new Set(["FunctionDef", "AsyncFunctionDef", "ClassDef", "Return", "Delete", "Assign", "TypeAlias",
+  "AugAssign", "AnnAssign", "For", "AsyncFor", "While", "If", "With", "AsyncWith", "Match", "Raise", "Try", "TryStar",
+  "Assert", "Import", "ImportFrom", "Global", "Nonlocal", "Expr", "Pass", "Break", "Continue"]);
 // Parse Argument Clinic signatures with the same grammar as Python code.
 function signatureDefault(e: Expr): any {
   switch (e.k) {
@@ -1859,7 +1865,9 @@ M.newBuiltinModule("_inspect", (m) => {
     }
     const fn = tree.body[0];
     if (tree.body.length !== 1 || fn?.k !== "FunctionDef" || fn.name !== "_" ||
-        fn.annotations?.length || fn.body.length !== 1 || fn.body[0].k !== "Pass") return raise(T.ValueError);
+        fn.body.length !== 1 || fn.body[0].k !== "Pass") return raise(T.ValueError);
+    // (a parameter's annotation is refused, as CPython's _signature_fromstr; the return's is ignored)
+    if (fn.annotations?.some(([name]) => name !== "return")) return raise(T.ValueError, "Annotations are not currently supported");
     const p = fn.args, rows: any[] = [];
     const add = (name: string, kind: number, expr: Expr | null) =>
       rows.push(tuple([name, kind, expr !== null, expr === null ? null : signatureDefault(expr)]));
@@ -1877,21 +1885,59 @@ M.newBuiltinModule("_inspect", (m) => {
       if (!(e instanceof PegenError)) throw e;
       return raise(T.OSError, "could not parse source code");
     }
-    const pending = [root];
-    for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
-      if (node === null || typeof node !== "object") continue;
+    // (the block's lines as CPython's inspect.getblock finds them with its BlockFinder: a def or class
+    // through its last statement and the comments after it indented as far as its body; a lambda from
+    // its line to the end of the logical line it is on)
+    const text = source.split("\n");
+    const indentOf = (t: string) => t.length - t.trimStart().length;
+    const blockEnd = (node: any): number => {
+      let end = node.end_lineno;
+      const body0 = node.body?.[0];
+      if (body0 === undefined || text[body0.lineno - 1].slice(0, body0.col_offset).trim() !== "") return end;
+      for (let i = end; i < text.length; i++) {
+        const t = text[i], st = t.trim();
+        if (st === "") continue;
+        if (!st.startsWith("#")) break;
+        if (indentOf(t) >= body0.col_offset) end = i + 1;
+      }
+      return end;
+    };
+    const found = (node: any, stmt: any, top: any): [number, number] | null => {
       const type = node._type;
-      if ((kind === "class" ? type === "ClassDef" : type === "FunctionDef" || type === "AsyncFunctionDef" || type === "Lambda")) {
+      if (kind === "class" ? type === "ClassDef" : type === "FunctionDef" || type === "AsyncFunctionDef") {
         const first = node.decorator_list?.[0]?.lineno ?? node.lineno;
-        if (line === node.lineno || line === first) return tuple([first, node.end_lineno]);
+        if (line === node.lineno || line === first) return [first, blockEnd(node)];
       }
-      for (const child of Object.values(node)) {
-        if (Array.isArray(child)) {
-          for (let i = child.length - 1; i >= 0; i--) pending.push(child[i]);
-        } else if (child !== null && typeof child === "object") pending.push(child);
+      if (kind !== "class" && type === "Lambda" && line === node.lineno) {
+        if (stmt === null) return [line, node.end_lineno];
+        const simple = stmt.body === undefined || top === null;
+        return [line, Math.max(node.end_lineno, simple ? stmt.end_lineno : top.end_lineno)];
       }
-    }
-    return raise(T.OSError, "could not find code object");
+      return null;
+    };
+    const walk = (node: any, stmt: any, top: any): [number, number] | null => {
+      if (node === null || typeof node !== "object") return null;
+      if (Array.isArray(node)) {
+        for (const c of node) {
+          const r = walk(c, stmt, top);
+          if (r !== null) return r;
+        }
+        return null;
+      }
+      const r = found(node, stmt, top);
+      if (r !== null) return r;
+      const isStmt = typeof node.lineno === "number" && node._type !== undefined && STATEMENTS.has(node._type);
+      for (const [key, child] of Object.entries(node)) {
+        if (child === null || typeof child !== "object") continue;
+        // (inside a compound statement's header, the header expression the lambda is in: its logical line)
+        const inBody = key === "body" || key === "orelse" || key === "finalbody" || key === "handlers" || key === "cases";
+        const r = isStmt ? walk(child, inBody ? null : node, inBody ? null : child) : walk(child, stmt, top);
+        if (r !== null) return r;
+      }
+      return null;
+    };
+    const r = walk(root, null, null);
+    return r === null ? raise(T.OSError, "could not find code object") : tuple(r);
   }, "source_span");
   m.compiled_annotations = Obj.builtin((provider: any, format: any) => {
     if (!annotationProviders.has(provider)) return raise(T.NotImplementedError);

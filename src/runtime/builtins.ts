@@ -620,7 +620,7 @@ define("Ellipsis", Ellipsis);
 define("__debug__", true);
 define("print", print);
 define("len", O.len, [1, 1]);
-builtins.len.$textSignature = "(obj, /)";
+builtins.len.$textSignature = "($module, obj, /)";
 define("repr", repr, [1, 1]);
 define("ascii", asciiImpl);
 define("abs", absImpl);

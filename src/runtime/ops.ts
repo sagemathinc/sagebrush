@@ -420,7 +420,7 @@ export function binaryDunder(a: any, b: any, op: string): any {
     if (base === T.bytes || base === T.bytearray) return lookupType(base, "__add__")(a, b);
     raise(T.TypeError, `can only concatenate ${base.$name} (not "${tb.$name}") to ${base.$name}`);
   }
-  raise(T.TypeError, `unsupported operand type(s) for ${sym}: '${ta.$name}' and '${tb.$name}'`);
+  raise(T.TypeError, `unsupported operand type(s) for ${sym}: '${typeName(a)}' and '${typeName(b)}'`);
 }
 // The numeric part of a binary operator: the methods, in CPython's order,
 // NotImplemented if they all decline
@@ -1116,7 +1116,7 @@ export function imul(a: any, b: any): any {
   if (seqRepeats(a)) return seqRepeat(a, b);
   // A heap type's inplace slot does not fall back to repeating the right sequence.
   if (seqRepeats(b) && (typeOf(a) as any).$heap !== true) return seqRepeat(b, a);
-  raise(T.TypeError, `unsupported operand type(s) for *=: '${typeOf(a).$name}' and '${typeOf(b).$name}'`);
+  raise(T.TypeError, `unsupported operand type(s) for *=: '${typeName(a)}' and '${typeName(b)}'`);
 }
 export const itruediv = (a: any, b: any) => inplace(a, b, "truediv", "__itruediv__");
 export const ifloordiv = (a: any, b: any) => (typeof a === "number" && typeof b === "number" ? floordiv(a, b) : inplace(a, b, "floordiv", "__ifloordiv__"));
@@ -2459,7 +2459,7 @@ export function dictCopy(d: PyDict): PyDict {
   return r;
 }
 export function dictUpdate(d: PyDict, other: any) {
-  if (other instanceof PyDict && (plainDict(other) || lookupType(typeOf(other), "__iter__") === lookupType(T.dict, "__iter__"))) {
+  if (other instanceof PyDict && (plainDict(other) || inheritsNative(typeOf(other), T.dict, "__iter__"))) {
     for (const [k, v] of other.$m) dictSet(d, dictKeyOf(other, k), v);
     return;
   }
