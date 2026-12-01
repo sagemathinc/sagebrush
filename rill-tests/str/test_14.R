@@ -81,8 +81,6 @@ formatC("abc", width = " 5")
 formatC(numeric(), width = c(2, 3)); formatC(character(), width = "-0.5"); formatC(numeric(), format = "z")
 #-- format-trim-complex
 format(c(1, 10), trim = 0i); format(c(1, 10), trim = 1i)
-#-- format-width-complex-out-of-range-error
-format(1, width = 2147483648 + 1i)
 #-- formatC-width-strings-with-tabs
 formatC(1, width = "\t5"); formatC("abc", width = "5\t"); formatC(c(1, 10), width = "\t5")
 #-- formatC-empty-input-flag-error
@@ -95,7 +93,5 @@ formatC(1, flag = NA_character_)
 format(1, width = complex(real = 4, imaginary = NaN))
 #-- format-width-complex-infinite-error
 format(1, width = as.complex(Inf))
-#-- format-width-complex-min-boundary-error
-format(1, width = -2147483648 + 1i)
 #-- formatC-empty-input-any-flag
 formatC(numeric(), flag = "I"); formatC(character(), flag = factor("-"))

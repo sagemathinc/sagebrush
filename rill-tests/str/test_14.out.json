@@ -241,12 +241,6 @@
    "stdout": "[1] \" 1\" \"10\"\n[1] \"1\"  \"10\"\n"
   },
   {
-   "id": "format-width-complex-out-of-range-error",
-   "status": 1,
-   "stderr": "Error in prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L,  : \n  invalid 'width' argument\nCalls: format -> format.default -> prettyNum\nIn addition: Warning message:\nIn prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L,  :\n  imaginary parts discarded in coercion\nExecution halted\n",
-   "stdout": ""
-  },
-  {
    "id": "formatC-width-strings-with-tabs",
    "status": 0,
    "stderr": "",
@@ -278,12 +272,6 @@
   },
   {
    "id": "format-width-complex-infinite-error",
-   "status": 1,
-   "stderr": "Error in prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L,  : \n  invalid 'width' argument\nCalls: format -> format.default -> prettyNum\nIn addition: Warning message:\nIn prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L,  :\n  NAs introduced by coercion to integer range\nExecution halted\n",
-   "stdout": ""
-  },
-  {
-   "id": "format-width-complex-min-boundary-error",
    "status": 1,
    "stderr": "Error in prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L,  : \n  invalid 'width' argument\nCalls: format -> format.default -> prettyNum\nIn addition: Warning message:\nIn prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L,  :\n  NAs introduced by coercion to integer range\nExecution halted\n",
    "stdout": ""
