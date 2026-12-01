@@ -4,6 +4,7 @@ import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync }
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
+import { prSample, sampleSkip, slowSkip } from "./slow-tests";
 
 // Every binary operation and every sequence or set intrinsic that takes two
 // values, for every pair of values of the kinds Magma mode supports, against
@@ -21,12 +22,12 @@ function statements(): [string, string][] {
   return out;
 }
 
-/** Sagebrush's outcome for statements [lo, hi), in one session. */
-function run(stmts: [string, string][], lo: number, hi: number): string[] {
+/** Sagebrush's outcome for the statements numbered `ks`, in one session. */
+function run(stmts: [string, string][], ks: number[]): string[] {
   const prog = [
     ...table.prelude,
     ...table.values.map(([n, e]: [string, string]) => `v_${n} := ${e};`),
-    ...stmts.slice(lo, hi).flatMap(([, s], j) => [`print "@@${lo + j}";`, s]),
+    ...ks.flatMap((k) => [`print "@@${k}";`, stmts[k][1]]),
   ].join("\n") + "\n";
   // standard input from a file: the session goes on after each error
   const dir = mkdtempSync(join(tmpdir(), "magma-compare-"));
@@ -44,8 +45,8 @@ function run(stmts: [string, string][], lo: number, hi: number): string[] {
     if (m) cells.set((cur = Number(m[1])), []);
     else if (cur >= 0) cells.get(cur)!.push(line);
   }
-  return Array.from({ length: hi - lo }, (_, j) => {
-    const lines = cells.get(lo + j);
+  return ks.map((k) => {
+    const lines = cells.get(k);
     if (!lines) return "missing";
     const err = lines.find((l) => /error/i.test(l));
     if (err) return err.trim();
@@ -54,25 +55,44 @@ function run(stmts: [string, string][], lo: number, hi: number): string[] {
   });
 }
 
-test("every binary operation and two-value mutator agrees with Magma for every pair of kinds", () => {
+/** The statements numbered `ks` that differ from Magma, 6000 to a session. */
+function differences(ks: number[]): string[] {
   const stmts = statements();
   const codes: string[] = table.codes.split(",");
   assert.equal(codes.length, stmts.length);
   const bad: string[] = [];
-  for (let lo = 0; lo < stmts.length; lo += 6000) {
-    const hi = Math.min(lo + 6000, stmts.length);
-    const got = run(stmts, lo, hi);
-    for (let k = lo; k < hi; k++) {
-      if (codes[k] === "X") continue; // Magma itself crashes there
+  for (let lo = 0; lo < ks.length; lo += 6000) {
+    const part = ks.slice(lo, lo + 6000);
+    const got = run(stmts, part);
+    part.forEach((k, j) => {
+      if (codes[k] === "X") return; // Magma itself crashes there
       const key = stmts[k][0];
       const want = /^\d+$/.test(codes[k]) ? table.errors[Number(codes[k])] : codes[k];
-      const g = got[k - lo];
+      const g = got[j];
       if (key in table.fail_closed) {
         // Sagebrush refuses on purpose (the reason is in the table): an error
         if (!/error/i.test(g)) bad.push(`${key}: Magma ${want}, Sagebrush ${g} (should refuse)`);
       } else if (g !== want) bad.push(`${key}: Magma ${want}, Sagebrush ${g}`);
-    }
+    });
   }
+  return bad;
+}
+
+// (all 53,320 pairs: about 140 s on CI, so in the long tier; every pull request runs a fixed, spread sample of them)
+const PR_SAMPLE = 3000;
+
+test("every binary operation and two-value mutator agrees with Magma for every pair of kinds", { skip: slowSkip }, () => {
+  const bad = differences(statements().map((_, k) => k));
   if (process.env.MAGMA_COMPARE_DUMP) writeFileSync(process.env.MAGMA_COMPARE_DUMP, bad.join("\n") + "\n");
+  assert.deepEqual(bad.slice(0, 40), [], `${bad.length} differ`);
+});
+
+test(`a fixed sample of ${PR_SAMPLE} of those pairs agrees with Magma (every pull request)`, { skip: sampleSkip }, () => {
+  const stmts = statements();
+  const ks = prSample(stmts.map((_, k) => k), PR_SAMPLE);
+  // (PR_SAMPLE distinct statements, over every operation: an empty or one-operation sample would check little)
+  assert.equal(new Set(ks).size, PR_SAMPLE);
+  assert.equal(new Set(ks.map((k) => stmts[k][0].split(" ")[0])).size, table.pair_ops.length + table.universe_ops.length);
+  const bad = differences(ks);
   assert.deepEqual(bad.slice(0, 40), [], `${bad.length} differ`);
 });
