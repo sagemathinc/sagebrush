@@ -321,16 +321,6 @@
    "reason": "closures and control flow (A1.3)",
    "sha256": "493c4b597a1d45f72dff156aca3c2078c498ff4199b002f38a00f5cdd011d327"
   },
-  "rill-tests/parse/test_1.R#formula-one-sided": {
-   "class": "not-implemented",
-   "reason": "formulas, printed by their class (A1.6)",
-   "sha256": "2bc608b91218e9fd4094bce6ad46241b439f50722c3eb178798e01aa430f8f05"
-  },
-  "rill-tests/parse/test_1.R#formula-print": {
-   "class": "not-implemented",
-   "reason": "formulas, printed by their class (A1.6)",
-   "sha256": "36542b1055274a2501c5c0de95d98e756b99fa932d0a66615b5ae9a4e63f4521"
-  },
   "rill-tests/parse/test_1.R#function-newline-body": {
    "class": "not-implemented",
    "reason": "closures and control flow (A1.3)",
