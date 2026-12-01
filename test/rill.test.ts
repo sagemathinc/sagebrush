@@ -65,8 +65,7 @@ print(json.dumps(rows))
 // has none of these functions, so each must be an R error before any effect)
 const ESCAPES = [
   '.Call("x")', '.External("x")', '.C("x")', ".Internal(f())", '.Primitive("sum")', 'get("__import__")', 'mget("x")',
-  'exists("x")', "as.environment(1)", "sys.function()", 'eval(parse(text = "1"))', "environment(sum)",
-  "ls()", 'as.name("x")', '`__import__`("os")', '`getattr`(1, "x")', '`exec`("1")',
+  "as.environment(1)", "sys.function()", 'eval(parse(text = "1"))', "environment(sum)", 'as.name("x")', '`__import__`("os")', '`getattr`(1, "x")', '`exec`("1")',
   '`open`("x")', 'source("x.R")', 'system("touch made-by-rill")', 'system2("touch", "made-by-rill")', 'shell("x")',
   'download.file("https://example.com", "made-by-rill")', 'url("https://example.com")', 'read.csv("x.csv")',
   'readLines("x")', 'file("made-by-rill", "w")', 'file.remove("x")', 'writeLines("a", "made-by-rill")',
@@ -148,6 +147,28 @@ for src in ${JSON.stringify(VARIANTS)}:
 print(json.dumps({"problems": results, "printed": "".join(out), "open": mem.open_bytes(), "depth": s.depth}))
 `);
   assert.deepEqual(got, { problems: [], printed: "", open: 0, depth: 0 });
+});
+
+// (design §9's pins: exists() and ls() are supported introspection) they answer with R's own values from the R
+// session's names only: the host's names are R's FALSE, as R 4.5.3 gives them (rill-tests/env/test_1.R
+// #env-exists-host-names), and ls() lists only the person's variables
+test("§9: exists() and ls() see only the R session's names, never the host's", () => {
+  const names = ["__import__", "__builtins__", "__class__", "__dict__", "getattr", "exec", "eval_", "os", "sys", "sess", "globals", "_rill"];
+  const src = names.map((n) => `exists("${n}"); exists("${n}", inherits = FALSE)`).join("; ");
+  assert.deepEqual(rill(src, ROOT), { stdout: "[1] FALSE\n".repeat(2 * names.length), stderr: "", status: 0 });
+  assert.deepEqual(rill("x <- 1; .y <- 2; ls(all.names = TRUE)", ROOT), { stdout: '[1] ".y" "x" \n', stderr: "", status: 0 });
+});
+
+// (cx4's review of #3337) R errors from inside all.equal.numeric for a NaN or NA tolerance or scale; Rill refuses
+// them rather than compare: never TRUE (all.equal(1, 2, tolerance = NaN) was TRUE before the guard)
+test("all.equal() refuses a NaN or NA tolerance or scale", () => {
+  for (const [opt, what] of [["tolerance = NaN", "tolerance"], ["tolerance = NA", "tolerance"], ["tol = NA_real_", "tolerance"],
+                             ["scale = NaN", "scale"], ["scale = NA", "scale"]]) {
+    const r = rill(`all.equal(1, 2, ${opt})`, ROOT);
+    assert.equal(r.status, 1, opt);
+    assert.equal(r.stdout, "", opt);
+    assert.match(r.stderr, new RegExp(`doesn't support all\\.equal\\(\\) with this ${what} yet`), opt);
+  }
 });
 
 test("§9: through the CLI too, each variant prints nothing to stdout and makes no file", () => {
@@ -361,6 +382,7 @@ s.evaluate(parse("xa <- x")[0])
 s.evaluate(parse("xb <- x")[0])
 s.evaluate(parse("wa <- w")[0])
 s.evaluate(parse("fxz <- y ~ x + z")[0])
+s.evaluate(parse("tx <- table(x)")[0])
 mem.SMALL_BYTES = 0
 cases = {
   "1:100": 100 * 32,
@@ -481,6 +503,14 @@ cases = {
   # (a string of 200 combining marks has no width, so the budget admits it: its escaped length is counted, not
   # its width)
   "str(cm)": 136 + 2 * (64 + 64 + 4 + (2 + 10 * 1) + (2 + 10 * 200)),
+  # (table of one factor: each element's level string and index, and the counts, bounded by one per element and
+  # NA's; two factors reserve their counts once their levels are known, a peak in two steps this pin doesn't
+  # describe.  print of a one-way table: base._print_need of its counts under the levels as names (50 counts at
+  # 24, and 9 one- and 41 two-character names at ten times their length; 2 rows of 50 at 25, each with a
+  # 5-character label, held twice), two strings more, and its factor's name at ten times its length and a
+  # newline, twice)
+  "table(x)": 50 * 136 + 50 * 32 + 51 * 32,
+  "print(tx)": (100 + 2) * 136 + (50 * 24 + 10 * (9 + 2 * 41)) + 2 * (2 * 50 * 25 + 50 * 5) + 2 * (10 * 1 + 1),
   "matrix(x, 5)": 50 * 32,
   "cbind(x, x)": 100 * 32 * 2 + 50 * 32 + 2 * 136,
   "rbind(x, x)": 100 * 32 * 2 + 50 * 32 + 2 * 136,
@@ -572,6 +602,10 @@ cases = {
   "unique(x, incomparables = y)": 50 * 32 * 3 + 50 * 8,
   "duplicated(x, incomparables = y)": 50 * 8 + 50 * 32 * 2,
   "match(x, y, incomparables = j)": 50 * 32 * 6,
+  # all.equal: its messages' strings, the comparisons streaming without copies (ls() isn't pinned here: its result
+  # and sort keys follow this session's names, which every new setup line above would change)
+  "all.equal(x, y)": 136,
+  "all.equal(ch, x)": 3 * 136,
 }
 TAG = "t" * 1001
 cases["c(%s = x)" % TAG] = 50 * 32 * 2 + 50 * 136 * 2 + 4 * (50 * 1001 + 91)
@@ -611,6 +645,45 @@ print(json.dumps(out))
     assert.deepEqual(short, [want, want - 1], `${src}: refused one byte short`);
     assert.equal(open, 0, `${src}: nothing left reserved`);
   }
+});
+
+// (cx4's review of #3337) ls() and rm() on a fixed session of 1,000 names: each reserves its whole peak before it
+// copies a name (ls: its result and their sort keys; rm: the combined vector of names R builds), admitted at the
+// boundary, and refused one byte short with the session unchanged: rm removes nothing it was refused
+test("§8.5: ls() and rm() reserve before they copy or remove a name: admitted at the boundary, refused one byte short", () => {
+  const got = py(`
+import json
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+import _memguard
+s = Session(lambda t: None, lambda t: None)
+for i in range(1000):
+    s.globals["v%d" % i] = s.values["pi"]
+s.evaluate(parse("nm <- ls()")[0])
+mem.SMALL_BYTES = 0
+cases = {"ls()": 1001 * 136 * 2, "rm(v1, v2, list = c('v10', 'v100'))": 4 * 136, "rm(list = nm)": 1000 * 136}
+out = {}
+for src, want in cases.items():
+    before = sorted(s.globals)
+    mem._allowance = lambda: (want - 1 - mem.open_bytes(), None)
+    try:
+        s.evaluate(parse(src)[0])
+        short = "admitted"
+    except _memguard.SagebrushMemoryError as e:
+        short = [e.need_bytes, e.limit_bytes]
+    unchanged = sorted(s.globals) == before
+    mem._allowance = lambda: (want - mem.open_bytes(), None)
+    s.evaluate(parse(src)[0])
+    out[src] = [short, unchanged, len(s.globals), mem.open_bytes()]
+    mem._allowance = lambda: (None, "no memory figure")
+print(json.dumps(out))
+`);
+  assert.deepEqual(got, {
+    "ls()": [[1001 * 136 * 2, 1001 * 136 * 2 - 1], true, 1001, 0],
+    "rm(v1, v2, list = c('v10', 'v100'))": [[4 * 136, 4 * 136 - 1], true, 997, 0],
+    "rm(list = nm)": [[1000 * 136, 1000 * 136 - 1], true, 1, 0],
+  });
 });
 
 // (astra's R2 residual) print pads every element to the widest: one long string among short ones must be reserved
@@ -1424,5 +1497,37 @@ print(json.dumps(out))
     assert.ok(used > 1000, `${what}: the measure saw the work (${used})`);
     assert.ok(used <= reserved, `${what}: allocated ${used} bytes, reserved ${reserved}`);
     assert.equal(left, 0, `${what}: nothing left reserved`);
+  }
+});
+
+// (review of the string comparisons) comparing strings walks them in place: two strings of 1,000,001 characters
+// compare without anything as long as them being built (the collation keys' tuples were 16 bytes a character), so
+// the measured peak stays far below the strings' size; on the host's CPython, whose tracemalloc counts every
+// allocation (outer() run once first, as its module loads at its first call)
+test("§8.5: string comparisons build nothing proportional to the strings", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill.eval import Session
+from _rill.parse import parse
+from _rill.values import RVector
+s = Session(lambda t: None, lambda t: None)
+s.globals["x"] = RVector("character", ["a" * 1000000 + "a"])
+s.globals["y"] = RVector("character", ["A" * 1000000 + "b"])
+s.evaluate(parse("outer(1, 1, '<')")[0])
+out = {}
+for code in ["x < y", "y >= x", "x <= x", "outer(x, y, '<')"]:
+    tracemalloc.start()
+    v = s.evaluate(parse(code)[0])
+    out[code] = [tracemalloc.get_traced_memory()[1], v.data[0]]
+    tracemalloc.stop()
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.deepEqual(Object.values(got).map((v: any) => v[1]), [true, true, true, true]);
+  for (const [code, [peak]] of Object.entries<any>(got)) {
+    assert.ok(peak < 100000, `${code}: ${peak} bytes allocated for strings of 1,000,001 characters`);
   }
 });
