@@ -36,7 +36,9 @@ const ymd = (s) => new Date(s * 1000).toISOString().slice(0, 10);
 // (Z, U, T, W: core's web/cloud/mirror (the agent chat log mirror), which cloud/share/server.ts imports for the purge, and its format)
 const FILES = { A: "cloud/site/src/active.ts", E: "cloud/site/src/test-active-entry.ts", H: "cloud/share/server.ts", P: "cloud/share/periods.ts", S: "cloud/site/src/admin/server.ts", Q: "cloud/site/src/admin/queries.ts", R: "cloud/site/src/admin/render.ts", V: "cloud/site/src/admin/activity.ts", M: "cloud/share/migrations/0008_activity.sql", X: "cloud/remote/server.ts", Y: "cloud/remote/relay-caps.ts", I: "share/identity/workos.ts", J: "share/identity/seal.ts", Z: "cloud/mirror/server.ts", U: "cloud/mirror/crypto.ts", T: "cloud/mirror/account.ts", W: "workspace/agent-chat/mirror-format.ts" };
 // (site/src/relay-token.ts: the admin page's labels import its inDomain)
-const EXTRA = ["cloud/share/periods-fixtures.json", "cloud/site/src/index.ts", "cloud/site/cloudflare.config.ts", "cloud/site/src/relay-token.ts"];
+// (share/signer.ts and keys/allow.ts: the signer origin's share pieces, which cloud/share/server.ts imports, and the
+// route table they read)
+const EXTRA = ["cloud/share/periods-fixtures.json", "cloud/site/src/index.ts", "cloud/site/cloudflare.config.ts", "cloud/site/src/relay-token.ts", "cloud/share/signer.ts", "cloud/keys/allow.ts"];
 function build(subs = []) {
   const dir = mkdtempSync(join(tmpdir(), "sb-active-"));
   for (const f of [...Object.values(FILES), ...EXTRA]) { mkdirSync(dirname(join(dir, f)), { recursive: true }); cpSync(join(web, f), join(dir, f)); }
