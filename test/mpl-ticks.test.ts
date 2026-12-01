@@ -72,3 +72,13 @@ fig, ax = plt.subplots(); ax.set_xscale("log"); ax.set_xlim(1.000004, 100); ax.s
 fig, ax = plt.subplots(); ax.set_xticks([0, 1]); ax.set_xticklabels(["firstminor", "secondminor"], minor=True); ax.set_xticks([0, 0.5, 1], minor=True); s = fig._svg(); print("firstminor" in s, "secondminor" in s)`]);
   assert.equal(out, "False True\n2\nFalse\nTrue False\n");
 });
+
+test("tick_params' which: major labels hidden leave the minor ones drawn, as matplotlib's", () => {
+  // (matplotlib 3.11.2: which='major' (the default) hides M0 and M1 only; which='both' hides all four)
+  const out = run(["-c", `import matplotlib.pyplot as plt
+for which in ("major", None, "both"):
+    fig, ax = plt.subplots(); ax.set_yticks([0, 1], ["M0", "M1"]); ax.set_yticks([.25, .75], ["m1", "m2"], minor=True)
+    ax.tick_params(axis="y", labelleft=False, **({} if which is None else {"which": which})); s = fig._svg()
+    print([w for w in ("M0", "M1", "m1", "m2") if ">%s<" % w in s])`]);
+  assert.equal(out, "['m1', 'm2']\n['m1', 'm2']\n[]\n");
+});

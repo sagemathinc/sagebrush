@@ -114,3 +114,27 @@ r3("positional minor after overlap", lambda ax: (ax.set_xticks([0, 1]), ax.set_x
 r3("bar label broadcast", lambda ax: (ax.bar([1, 2], [3, 4], tick_label=["same"]), L(ax.get_xticklabels()))[1])
 r3("log nonpositive minor", lambda ax: (ax.set_xscale("log"), ax.set_xticks([0, 1, 10]), ax.set_xticks([-1, 2, 3], minor=True), ax.set_xlim(1, 100), T(ax.get_xticks(minor=True)), L(ax.get_xticklabels(minor=True)))[4:])
 r3("scale change drops the minor ticks set", lambda ax: (ax.set_xticks([0.25, 0.75], ["a", "b"], minor=True), ax.set_xscale("log"), ax.set_xlim(1, 100), [v for v in T(ax.get_xticks(minor=True)) if v in (0.25, 0.75)], [x for x in L(ax.get_xticklabels(minor=True)) if x in ("a", "b")])[3:])
+# joining a shared axis takes its minor ticks (none, or fixed ones with blank labels); a scale change on one shared
+# Axes drops both's minor ticks; nonpositive log minors with no matching major kept; a refused bar label count
+# changing nothing
+def join_default(A, B):
+    B.set_xticks([.25, .75], minor=True); B.set_xticklabels(["stale1", "stale2"], minor=True); B.sharex(A)
+    return T(B.get_xticks(minor=True)), L(B.get_xticklabels(minor=True))
+r3("joining a shared axis, its minor ticks", join_default, 2)
+def join_fixed(A, B):
+    A.set_xticks([.25, .75], minor=True); B.set_xticks([.25, .75], minor=True); B.set_xticklabels(["stale1", "stale2"], minor=True); B.sharex(A)
+    return T(B.get_xticks(minor=True)), L(B.get_xticklabels(minor=True))
+r3("joining a shared axis with fixed minors", join_fixed, 2)
+def shared_scale(A, B):
+    A.set_xscale("log"); A.set_xticks([.25, .75], minor=True); A.set_xticklabels(["m1", "m2"], minor=True); B.set_xscale("linear"); A.set_xlim(0, 1)
+    return T(A.get_xticks(minor=True)), L(A.get_xticklabels(minor=True)), T(B.get_xticks(minor=True))
+r3("a shared scale change, the minor ticks", shared_scale, 2, sharex=True)
+r3("log nonpositive minors without a major", lambda ax: (ax.set_xscale("log"), ax.set_xticks([1, 10]), ax.set_xticks([-1, 0, 2], minor=True), ax.set_xticklabels(["neg", "zero", "two"], minor=True), ax.set_xlim(1, 100), T(ax.get_xticks(minor=True)), L(ax.get_xticklabels(minor=True)))[5:])
+def bar_refused(ax):
+    ax.set_xlim(0, 1); ax.set_xticks([0, 1]); ax.set_xticklabels(["old0", "old1"])
+    try:
+        ax.bar([3, 4], [1, 1], tick_label=["x", "y", "z"])
+    except ValueError as e:
+        print("  error:", e)
+    return T(ax.get_xlim()), T(ax.get_xticks()), L(ax.get_xticklabels())
+r3("a refused bar label count", bar_refused)

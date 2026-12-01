@@ -2129,18 +2129,18 @@ class Panel:
                     continue
                 if a == "x":
                     tick.append("M%s %sv%s" % (_fmt(p[0]), _fmt(ax_y), "2.3" if frame else "1.7"))
-                    if lab and o.get("xtick_labels") is not False:
+                    if lab and o.get("xminor_labels") is not False:
                         ly = (P.top + P.h if frame else min(max(ax_y, P.top), P.top + P.h)) + ts * 1.43
                         rot = ' transform="rotate(%s %s %s)"' % (_fmt(-mrot), _fmt(p[0]), _fmt(ly - ts * 0.35)) if mrot else ""
                         labels.append('<text x="%s" y="%s" text-anchor="middle"%s>%s</text>' % (_fmt(p[0]), _fmt(ly), rot, lab))
                 elif right_y:
                     ytick.append("M%s %sh2.3" % (_fmt(P.left + P.w), _fmt(p[1])))
-                    if lab:
+                    if lab and o.get("yminor_labels") is not False:
                         ylabels.append('<text x="%s" y="%s" text-anchor="start" dominant-baseline="middle">%s</text>' % (
                             _fmt(P.left + P.w + 6), _fmt(p[1]), lab))
                 else:
                     ytick.append("M%s %sh%s" % (_fmt(ax_x), _fmt(p[1]), "-2.3" if frame else "-1.7"))
-                    if lab and o.get("ytick_labels") is not False:
+                    if lab and o.get("yminor_labels") is not False:
                         lx = (P.left if frame else min(max(ax_x, P.left), P.left + P.w)) - 6
                         rot = ' transform="rotate(%s %s %s)"' % (_fmt(-mrot), _fmt(lx), _fmt(p[1])) if mrot else ""
                         ylabels.append('<text x="%s" y="%s" text-anchor="end" dominant-baseline="middle"%s>%s</text>' % (
