@@ -1,5 +1,5 @@
 # Generated from ../test_cc_merge_followup.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_2 = Integer(2); _sage_const_3 = Integer(3); _sage_const_7 = Integer(7); _sage_const_6 = Integer(6); _sage_const_1 = Integer(1); _sage_const_30 = Integer(30); _sage_const_5 = Integer(5); _sage_const_100 = Integer(100); _sage_const_8 = Integer(8); _sage_const_53 = Integer(53)# CC and ComplexField(p) after #2249's merge with master's B77 work (#3124):
+_sage_const_2 = Integer(2); _sage_const_3 = Integer(3); _sage_const_7 = Integer(7); _sage_const_6 = Integer(6); _sage_const_1 = Integer(1); _sage_const_30 = Integer(30); _sage_const_5 = Integer(5); _sage_const_100 = Integer(100); _sage_const_8 = Integer(8); _sage_const_53 = Integer(53); _sage_const_0 = Integer(0); _sage_const_2p5 = RealNumber('2.5')# CC and ComplexField(p) after #2249's merge with master's B77 work (#3124):
 # a power to an exponent of another field takes log z in CC first; a
 # symbolic constant log base is its value; an RR base past the doubles is
 # not its float; a number past the doubles meets CC in CC's 53-bit field;
@@ -31,3 +31,11 @@ show("2 log SR3 base 53 fn", lambda: log(RealField(_sage_const_53 )(-_sage_const
 show("2 log SR3 base 100 fn", lambda: log(RealField(_sage_const_100 )(-_sage_const_2 ), SR(_sage_const_3 )))
 show("3 log RF100 base", lambda: RR(-_sage_const_8 ).log(RealField(_sage_const_100 )("1e400")))
 show("3 log RF30 base", lambda: RR(-_sage_const_8 ).log(RealField(_sage_const_30 )(_sage_const_3 )))
+show("2 log SR0 base", lambda: RealField(_sage_const_7 )(-_sage_const_2 ).log(SR(_sage_const_0 )))
+show("2 log SR0 base fn", lambda: log(RealField(_sage_const_7 )(-_sage_const_2 ), SR(_sage_const_0 )))
+show("2 log SR(RR(2)) base", lambda: RealField(_sage_const_7 )(-_sage_const_2 ).log(SR(RR(_sage_const_2 ))))
+show("2 log SR(RR(2)) base fn", lambda: log(RealField(_sage_const_7 )(-_sage_const_2 ), SR(RR(_sage_const_2 ))))
+show("2 log SR(RR(2.5)) base 100", lambda: RealField(_sage_const_100 )(-_sage_const_2 ).log(SR(RR(_sage_const_2p5 ))))
+show("2 log SR(CC(2, 0)) base", lambda: RealField(_sage_const_30 )(-_sage_const_2 ).log(SR(CC(_sage_const_2 , _sage_const_0 ))))
+show("2 log SR(-2) base", lambda: RealField(_sage_const_7 )(-_sage_const_2 ).log(SR(-_sage_const_2 )))
+show("2 log SR(1/2) base 53 fn", lambda: log(RealField(_sage_const_53 )(-_sage_const_2 ), SR(_sage_const_1 /_sage_const_2 )))

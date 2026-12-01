@@ -5046,6 +5046,18 @@ class ComplexNumberMP:
 _CC_WIDE = object()
 
 
+def _symbolic_log_base(base):
+    """The number a symbolic log base stands for, as Sage's x.log(b) of a
+    real x takes it: a numeric expression other than a non-integral
+    rational (SR(2), SR(0), SR(RR(2.5)), SR(CC(2, 0))), its value; any
+    other (pi, sqrt(2), SR(1/2)) refused with TypeError, as Sage."""
+    v = base.pyobject() if base.is_numeric() else None
+    d = getattr(v, "denominator", None)
+    if v is None or (d is not None and (d() if callable(d) else d) != 1):
+        raise TypeError("unable to convert %r to a real number" % (str(base),))
+    return v
+
+
 def _negative_real_log(x, base=None):
     """The principal log of a negative real, optionally divided by a real log."""
     from _sage_matrix import ComplexNumber
@@ -5054,11 +5066,7 @@ def _negative_real_log(x, base=None):
     re, im = (-R(x)).log(), R.pi()
     if base is not None:
         if getattr(base, "_s", None) is not None:
-            # (a symbolic base: a positive integer is that integer, as Sage;
-            # any other, pi or SR(1/2) too, is refused, as Sage)
-            if not (base.is_integer() and base.pyobject() > 0):
-                raise TypeError("unable to convert %r to a real number" % (str(base),))
-            base = int(base.pyobject())
+            base = _symbolic_log_base(base)
         # A real-valued complex base can be converted to the real field.
         if isinstance(base, complex):
             if base.imag != 0:

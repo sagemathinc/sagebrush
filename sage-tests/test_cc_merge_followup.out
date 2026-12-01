@@ -19,3 +19,11 @@
 2 log SR3 base 100 fn 0.63092975357145743709952711434 + 2.8596008673801272696521404203*I Complex Field with 100 bits of precision
 3 log RF100 base 0.00225772496747986 + 0.00341094088460460*I Complex Field with 53 bits of precision
 3 log RF30 base 1.89278926071437 + 2.85960086738013*I Complex Field with 53 bits of precision
+2 log SR0 base -0.00 Complex Field with 7 bits of precision
+2 log SR0 base fn -0.00 Complex Field with 7 bits of precision
+2 log SR(RR(2)) base 1.0 + 4.6*I Complex Field with 7 bits of precision
+2 log SR(RR(2)) base fn 1.0 + 4.6*I Complex Field with 7 bits of precision
+2 log SR(RR(2.5)) base 100 0.75647079736603002943210536096 + 3.4285980904380302535524285694*I Complex Field with 100 bits of precision
+2 log SR(CC(2, 0)) base 1.0000000 + 4.5323601*I Complex Field with 30 bits of precision
+2 log SR(-2) base ERR TypeError
+2 log SR(1/2) base 53 fn (0.693147180559945 + 3.14159265358979*I)/log(1/2) Symbolic Ring
