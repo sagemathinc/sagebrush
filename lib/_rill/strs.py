@@ -228,11 +228,20 @@ def _push_children(stack, lst, depth, in_df):
 
 def _string_bound(v, nested):
     """The characters a character vector's shown values take at most: nested, its first 4, escaped; at the top, the
-    budget and the first value, which is always shown whatever its width."""
+    budget and each value the budget may admit (the first always), escaped."""
     if nested:
         return sum(3 + (ESCAPED * len(e) if e is not None else 2) for e in v.data[:NESTED_STRINGS]) + 4
-    first = v.data[0] if v.data else None
-    return CHR_BUDGET + (2 + ESCAPED * len(first) if first is not None else 2) + 4
+    # (at the top, every value the budget's loop may escape: it runs as _values does, but on each value's own display
+    # width, never more than its escaped width, so it stops no sooner and its values include all those escaped; each
+    # counts its whole escaped length, which a zero-width string's marks can make far longer than its width)
+    chars, used = CHR_BUDGET + 4, 0
+    for k, e in enumerate(v.data):
+        w = 3 if e is None else fmt.width(e) + 3
+        if k and used + w > CHR_BUDGET:
+            break
+        chars += 2 if e is None else 2 + ESCAPED * len(e)
+        used += w
+    return chars
 
 
 def _names_bound(v, depth):

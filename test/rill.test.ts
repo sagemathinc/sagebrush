@@ -262,6 +262,7 @@ s.evaluate(parse("jc <- c(2, 1)")[0])
 s.evaluate(parse("fz <- factor(x)")[0])
 s.evaluate(parse("dfn <- data.frame(a = x, row.names = j)")[0])
 s.evaluate(parse('lo <- c("a", paste(rep("b", 1000), collapse = ""))')[0])
+s.evaluate(parse('cm <- c("a", paste(rep("\u0301", 200), collapse = ""))')[0])
 s.evaluate(parse("dfz <- data.frame(fz)")[0])
 s.evaluate(parse('fx <- factor(rep(c("a", "b"), 25))')[0])
 s.evaluate(parse("mx <- matrix(x, 5)")[0])
@@ -390,6 +391,9 @@ cases = {
   # (a top-level string too long for the budget is left out unescaped: the line is bounded by the budget and the
   # first value, here 1 character, escaped)
   "str(lo)": 136 + 2 * (64 + 64 + (2 + 10 * 1) + 4),
+  # (a string of 200 combining marks has no width, so the budget admits it: its escaped length is counted, not
+  # its width)
+  "str(cm)": 136 + 2 * (64 + 64 + 4 + (2 + 10 * 1) + (2 + 10 * 200)),
   "matrix(x, 5)": 50 * 32,
   "cbind(x, x)": 100 * 32 * 2 + 50 * 32 + 2 * 136,
   "rbind(x, x)": 100 * 32 * 2 + 50 * 32 + 2 * 136,
