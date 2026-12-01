@@ -1983,6 +1983,9 @@ class MPolynomial:
         lexicographic leading coefficients are positive. Over GF(p) they are
         monic in that order. The unit carries the remaining scalar.
 
+        Sagebrush only: Sage 10.10's multivariate polynomials have no
+        ``squarefree_decomposition``; this method extends the univariate one.
+
         EXAMPLES::
 
             sage: R.<x,y> = GF(3)[]  # sagebrush only

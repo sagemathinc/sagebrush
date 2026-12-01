@@ -1532,6 +1532,13 @@
    "owner": "multivariate (sage)"
   },
   {
+   "id": "mpCall:is_squarefree",
+   "transport": "mpCall:is_squarefree",
+   "status": "planned",
+   "family": "E6 multivariate",
+   "owner": "multivariate (sage)"
+  },
+  {
    "id": "mpCall:len",
    "transport": "mpCall:len",
    "status": "cheap-candidate",
@@ -1593,6 +1600,13 @@
    "status": "cheap-candidate",
    "evidence": null,
    "note": "needs an enforced input bound or a measured poll gap at the supported maximum"
+  },
+  {
+   "id": "mpCall:squarefree",
+   "transport": "mpCall:squarefree",
+   "status": "planned",
+   "family": "E6 multivariate",
+   "owner": "multivariate (sage)"
   },
   {
    "id": "mpCall:sub",
