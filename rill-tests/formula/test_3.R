@@ -71,3 +71,35 @@ d <- data.frame(y = 1:3, x = 1:3)
 model.matrix(y ~ x^b, d)
 #-- mm-dot-no-data
 model.matrix(y ~ .)
+#-- mm-contrasts-call-name
+d <- data.frame(y = 1:3, g = c("a", "b", "a"))
+model.matrix(y ~ factor(g), d)
+#-- mm-contrasts-backtick-name
+d <- data.frame(y = 1:3, `group type` = factor(c("a", "b", "a")), check.names = FALSE)
+model.matrix(y ~ `group type`, d)
+#-- mm-no-columns
+d <- data.frame(y = 1:3)
+m <- model.matrix(y ~ 0, d)
+dim(m)
+m
+#-- mm-no-rows
+d <- data.frame(y = c(NA, NA), x = 1:2)
+m <- model.matrix(y ~ x, d)
+m
+dim(m)
+#-- mm-frame-with-formula
+d <- data.frame(y = 1:3, x = c(1, 2, 3), z = c(4, 5, 7))
+m <- model.frame(y ~ x + z, d)
+model.matrix(y ~ z, m)
+model.matrix(y ~ 0 + x, m)
+#-- mm-keep-order-factor-after-interaction
+d <- data.frame(y = 1:4, g = factor(c("a", "b", "a", "b")), h = factor(c("u", "u", "v", "v")))
+model.matrix(terms(y ~ g:h + g - 1, keep.order = TRUE), d)
+#-- mm-na-pass-factor
+d <- data.frame(y = 1:3, g = factor(c("a", NA, "b")))
+m <- model.frame(y ~ g, d, na.action = "na.pass")
+model.matrix(y ~ g, m)
+#-- mm-na-pass-character-logical
+d <- data.frame(y = 1:3, s = c("p", NA, "q"), b = c(TRUE, NA, FALSE))
+m <- model.frame(y ~ s + b, d, na.action = "na.pass")
+model.matrix(y ~ s + b, m)

@@ -109,6 +109,10 @@ def model_frame(sess, call, args):
         elif name == "data":
             data = v
         elif name == "na.action":
+            if v is NULL:
+                # (no action: every row kept, R 4.5.3)
+                action = "na.pass"
+                continue
             if not (isinstance(v, RVector) and v.type == "character" and len(v.data) == 1 and v.data[0] in NA_ACTIONS):
                 raise NotSupported("model.frame() with this na.action =")
             action = v.data[0]
@@ -118,7 +122,7 @@ def model_frame(sess, call, args):
         raise NotSupported("model.frame() of this kind of value")
     if data is not NULL and not is_df(data):
         raise NotSupported("model.frame() with this data =")
-    columns = dict(zip(data.attrs["names"].data, data.data)) if data is not NULL else None
+    columns = _columns(data) if data is not NULL else None
     if "terms" in formula.attrs["class"].data:
         t = formula
     else:
@@ -145,13 +149,15 @@ def model_frame(sess, call, args):
         n = nrow_of(data)
     else:
         n = 0
-    rows = data.attrs["row.names"] if data is not NULL and nrow_of(data) == n else _auto_rows(n)
+    data_rows = data is not NULL and nrow_of(data) == n
     kind = NA_ACTIONS[action]
     # (the rows kept, a flag each; the columns, the row names and the dropped rows' positions and names, each at
     # most n; the frame's and the terms' attribute lists)
     k = len(values)
     with mem.reserve(n, "logical", *[(n, v.type) for v in values], (2 * n, "integer"), (2 * n, "character"),
                      (2 * k + 16, "list")):
+        # (the frame's own row names, 1..n, built within the reservation)
+        rows = data.attrs["row.names"] if data_rows else _auto_rows(n)
         keep = [True] * n
         if kind is not None:
             for v in values:
@@ -179,6 +185,16 @@ def model_frame(sess, call, args):
         return RList(df.data, attrs)
 
 
+def _columns(df):
+    """A data frame's columns by name, the first of a repeated name (R 4.5.3: with two columns x, x is the
+    first)."""
+    columns = {}
+    for name, col in zip(df.attrs["names"].data, df.data):
+        if name not in columns:
+            columns[name] = col
+    return columns
+
+
 def _label(e):
     from . import fmt
     return fmt.deparse(e)
@@ -195,7 +211,8 @@ def _take(v, keep):
 
 
 def _codes(v, label):
-    """A non-numeric variable as a factor's (codes, levels): 0-based codes, None where missing."""
+    """A non-numeric variable as a factor's (codes, levels): 0-based codes, None where missing (its row is NA in
+    every column the variable is part of, R 4.5.3 with a frame kept by na.pass)."""
     f = _factors()
     if f.is_factor(v):
         if "ordered" in v.attrs["class"].data:
@@ -211,8 +228,6 @@ def _codes(v, label):
         codes = [None if e is None else at[e] for e in v.data]
     else:
         raise NotSupported("model.matrix() of a variable of this kind")
-    if any(c is None for c in codes):
-        raise NotSupported("model.matrix() of a factor with missing values")
     if len(levels) < 2:
         raise NotSupported("model.matrix() of a factor of one level")
     return codes, levels
@@ -261,12 +276,23 @@ def model_matrix(sess, call, args):
     if data is not NULL and not is_df(data):
         raise NotSupported("model.matrix() with this data =")
     if data is not NULL and "terms" in data.attrs:
+        # (a model frame is used as it is, its columns read by the terms of the object given: R 4.5.3,
+        # model.matrix(y ~ z, m) of a frame of y ~ x + z has the columns (Intercept) and z)
         mf = data
-        t = obj if "terms" in obj.attrs["class"].data else data.attrs["terms"]
+        if "terms" in obj.attrs["class"].data:
+            t = obj
+        else:
+            from .formula import terms_formula
+            try:
+                t = terms_formula(obj, False, Lang(sym("terms.formula"), [(None, sym("object")), ("data", sym("data"))]),
+                                  sess.warn, data_names=list(data.attrs["names"].data))
+            except RError as err:
+                err.frames = ["model.matrix", "model.matrix.default", "terms", "terms.formula"]
+                raise
     else:
         mf = _matrix_frame(sess, call, obj, data)
         t = mf.attrs["terms"]
-    columns = dict(zip(mf.attrs["names"].data, mf.data))
+    columns = _columns(mf)
     labels = [_label(e) for _, e in t.attrs["variables"].args]
     n = len(mf.attrs["row.names"].data)
     factors = t.attrs["factors"]
@@ -294,39 +320,48 @@ def _model_matrix(columns, labels, n, factors, nv, terms, intercept, mf):
                     kinds[i] = None
                 else:
                     kinds[i] = _codes(v, labels[i])
-    # (the column plan: per term, its variables' parts, each (name, a number's index or a factor's level, or the
-    # intercept), counted before anything is built)
+    # (each term's parts: per variable, the columns it contributes, as (label, level) pairs.  Without an intercept,
+    # the first term holding a factor codes a factor coded 1 by every level; after it, contrasts again, R 4.5.3:
+    # g:h + g - 1, in that order, has gb but not ga)
     full_once = not intercept
-    plan = [("(Intercept)", 0, [])] if intercept else []
+    term_parts = []
     for j in range(len(terms)):
-        parts = [[("", None)]]
+        parts = []
+        has_factor = False
         for i in range(nv):
             code = factors.data[j * nv + i]
             if not code:
                 continue
             kind = kinds[i]
             if kind is None:
-                parts.append([(labels[i], (i, None))])
+                parts.append((i, [None]))
                 continue
-            full = code == 2
-            if code == 1 and full_once:
-                full, full_once = True, False
-            levels = kind[1]
-            parts.append([(labels[i] + levels[k], (i, k)) for k in range(0 if full else 1, len(levels))])
-        cols = [("", [])]
-        for part in parts[1:]:
-            cols = [((name + ":" + pn) if name else pn, picks + [pick]) for pn, pick in part for name, picks in cols]
-        plan.extend((name, j + 1, picks) for name, picks in cols)
-    p = len(plan)
-    if p == 0:
-        raise NotSupported("a model matrix of no columns")
+            has_factor = True
+            full = code == 2 or (code == 1 and full_once)
+            parts.append((i, list(range(0 if full else 1, len(kind[1])))))
+        if has_factor:
+            full_once = False
+        term_parts.append(parts)
+    # (the columns counted before any is planned: the plan holds a name, a term and its picks per column)
+    p = (1 if intercept else 0)
+    for parts in term_parts:
+        k = 1
+        for _, picks in parts:
+            k *= len(picks)
+        p += k
     factor_vars = [i for i in range(nv) if kinds.get(i) is not None]
     rn = mf.attrs["row.names"].data
-    # (the matrix, its row and column names, the assign vector and the contrasts' list)
-    # (the matrix, a column being built and its previous step, its row and column names, the assign vector and the
-    # contrasts' list)
-    with mem.reserve(n * p, "double", (2 * n, "double"), (n + p + len(factor_vars), "character"), (p, "integer"),
-                     (len(factor_vars) + 4, "list")):
+    # (the matrix, a column being built and its previous step, its row and column names, the assign vector, the
+    # contrasts' list, and the plan: a slot, a name and a list of picks per column)
+    with mem.reserve(n * p, "double", (2 * n, "double"), (n + 2 * p + len(factor_vars), "character"),
+                     (p, "integer"), (len(factor_vars) + 4 + 2 * p + nv * p, "list")):
+        plan = [("(Intercept)", 0, [])] if intercept else []
+        for j, parts in enumerate(term_parts):
+            cols = [("", [])]
+            for i, picks in parts:
+                part = [(labels[i] if k is None else labels[i] + kinds[i][1][k], (i, k)) for k in picks]
+                cols = [((name + ":" + pn) if name else pn, ps + [pick]) for pn, pick in part for name, ps in cols]
+            plan.extend((name, j + 1, ps) for name, ps in cols)
         data_out = []
         for name, j, picks in plan:
             col = [1.0] * n
@@ -336,15 +371,20 @@ def _model_matrix(columns, labels, n, factors, nv, terms, intercept, mf):
                     col = [None if (a is None or b is None) else a * float(b) for a, b in zip(col, v)]
                 else:
                     codes = kinds[i][0]
-                    col = [None if a is None else (a if codes[r] == k else a * 0.0) for r, a in enumerate(col)]
+                    col = [None if (a is None or codes[r] is None) else (a if codes[r] == k else a * 0.0)
+                           for r, a in enumerate(col)]
             data_out.extend(col)
+        # (no rows: NULL row names; no columns: NULL column names, R 4.5.3)
         attrs = {"dim": RVector("integer", [n, p]),
-                 "dimnames": RList([RVector("character", [str(x) for x in rn]),
-                                    RVector("character", [name for name, _, _ in plan])]),
+                 "dimnames": RList([RVector("character", [str(x) for x in rn]) if n else NULL,
+                                    RVector("character", [name for name, _, _ in plan]) if p else NULL]),
                  "assign": RVector("integer", [j for _, j, _ in plan])}
         if factor_vars:
+            # (named by the variable: a name as it is, without the backticks its columns' names keep, R 4.5.3)
+            names = [labels[i][1:-1].replace("\\`", "`") if labels[i].startswith("`") else labels[i]
+                     for i in factor_vars]
             attrs["contrasts"] = RList([RVector("character", ["contr.treatment"]) for _ in factor_vars],
-                                       {"names": RVector("character", [labels[i] for i in factor_vars])})
+                                       {"names": RVector("character", names)})
         return RVector("double", data_out, attrs)
 
 

@@ -795,6 +795,11 @@ def print_value(sess, v, digits=None):
     if isinstance(v, RList):
         _print_list(sess, v, opts)
         return
+    if isinstance(v, RVector) and v.attrs and "class" in v.attrs and "dim" in v.attrs \
+            and list(v.attrs["class"].data) == ["AsIs"]:
+        # (an AsIs matrix prints as the matrix, R 4.5.3)
+        print_value(sess, RVector(v.type, v.data, {k: a for k, a in v.attrs.items() if k != "class"}), digits)
+        return
     if isinstance(v, RVector) and v.attrs and "class" in v.attrs and "dim" not in v.attrs:
         _print_classed(sess, v, digits)
         return
@@ -841,10 +846,11 @@ def _print_with_attributes(sess, v, digits):
         sess.write_out('attr(,"%s")\n' % k)
         if isinstance(a, RList):
             names = lists.names_of(a)
-            if names is None or any(not fmt.syntactic(nm) for nm in names.data):
+            if names is None or any(nm is None or nm == "" for nm in names.data):
                 raise NotSupported("printing this attribute")
             for nm, e in zip(names.data, a.data):
-                sess.write_out('attr(,"%s")$%s\n' % (k, nm))
+                # (a name that isn't syntactic in backticks: attr(,"contrasts")$`factor(g)`, R 4.5.3)
+                sess.write_out('attr(,"%s")$%s\n' % (k, nm if fmt.syntactic(nm) else fmt.deparse_symbol(nm)))
                 print_value(sess, e, digits)
                 sess.write_out("\n")
         else:

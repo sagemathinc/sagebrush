@@ -1404,3 +1404,42 @@ print(json.dumps(out))
     assert.equal(left, 0, `${code}: nothing left reserved`);
   }
 });
+
+// (review of the model frames) model.matrix() counts its columns and reserves them, and model.frame() its row
+// names, before it builds either: under a 128 KiB allowance a 17,577-column matrix (three 26-level factors'
+// interaction) and a 100,000-row frame are refused with nothing proportional built (on the host's CPython)
+test("§8.5: model.matrix() and model.frame() refuse before building their columns or row names", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+import _memguard
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse('d <- data.frame(y = 1:3, a = factor(c("a","b","c"), levels = letters), b = factor(c("a","b","c"), levels = letters), c = factor(c("a","b","c"), levels = letters))')[0])
+s.evaluate(parse("x <- 1:100000")[0])
+s.evaluate(parse("m0 <- model.matrix(y ~ 1, d)")[0])
+s.evaluate(parse("f0 <- model.frame(~ 1)")[0])
+mem.SMALL_BYTES = 0
+out = {}
+for code in ["m <- dim(model.matrix(y ~ a:b:c, d))", "f <- dim(model.frame(~ x))"]:
+    mem._allowance = lambda: (131072 - mem.open_bytes(), None)
+    tracemalloc.start()
+    try:
+        s.evaluate(parse(code)[0])
+        res = "admitted"
+    except _memguard.SagebrushMemoryError:
+        res = "refused"
+    out[code] = [res, tracemalloc.get_traced_memory()[1], mem.open_bytes()]
+    tracemalloc.stop()
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  for (const [code, [res, peak, left]] of Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!))) {
+    assert.equal(res, "refused", `${code}: refused under the allowance`);
+    assert.ok(peak < 65536, `${code}: ${peak} bytes allocated before the refusal`);
+    assert.equal(left, 0, `${code}: nothing left reserved`);
+  }
+});

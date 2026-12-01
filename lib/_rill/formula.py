@@ -633,7 +633,9 @@ def expand_dot(x, names, call):
         if isinstance(e, Sym) and e.name == ".":
             seen_dot[0] = found[0] = True
             return bare if left_of_plus else wrapped
-        if seen_dot[0] and (isinstance(e, Sym) and e.name not in names or isinstance(e, Lang) and not _is_op(e)):
+        if seen_dot[0] and isinstance(e, Sym) and e.name not in names:
+            # (a name not in the data after a `.`: R warns that its variable list changed; a call is a variable
+            # of its own, y ~ . + I(x^2) and y ~ . + log(w) are fine, R 4.5.3)
             raise NotSupported("a formula's '.' with other variables after it")
         return e
 
@@ -662,6 +664,9 @@ def expand_dot(x, names, call):
                 new = r
     if not found[0] and new is rhs:
         return x
+    dup = [n for k, n in enumerate(names) if n in names[:k]]
+    if dup:
+        raise RError("duplicated name '%s' in data frame using '.'" % dup[0], call)
     args = list(x.args[:-1]) + [(x.args[-1][0], new)]
     return Lang(x.fn, args, x.attrs)
 

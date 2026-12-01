@@ -89,6 +89,54 @@
    "status": 1,
    "stderr": "Error in terms.formula(object) : '.' in formula and no 'data' argument\nCalls: model.matrix -> model.matrix.default -> terms -> terms.formula\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "mm-contrasts-call-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  (Intercept) factor(g)b\n1           1          0\n2           1          1\n3           1          0\nattr(,\"assign\")\n[1] 0 1\nattr(,\"contrasts\")\nattr(,\"contrasts\")$`factor(g)`\n[1] \"contr.treatment\"\n\n"
+  },
+  {
+   "id": "mm-contrasts-backtick-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  (Intercept) `group type`b\n1           1             0\n2           1             1\n3           1             0\nattr(,\"assign\")\n[1] 0 1\nattr(,\"contrasts\")\nattr(,\"contrasts\")$`group type`\n[1] \"contr.treatment\"\n\n"
+  },
+  {
+   "id": "mm-no-columns",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 0\n \n1\n2\n3\nattr(,\"assign\")\ninteger(0)\n"
+  },
+  {
+   "id": "mm-no-rows",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     (Intercept) x\nattr(,\"assign\")\n[1] 0 1\n[1] 0 2\n"
+  },
+  {
+   "id": "mm-frame-with-formula",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  (Intercept) z\n1           1 4\n2           1 5\n3           1 7\nattr(,\"assign\")\n[1] 0 1\n  x\n1 1\n2 2\n3 3\nattr(,\"assign\")\n[1] 1\n"
+  },
+  {
+   "id": "mm-keep-order-factor-after-interaction",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  ga:hu gb:hu ga:hv gb:hv gb\n1     1     0     0     0  0\n2     0     1     0     0  1\n3     0     0     1     0  0\n4     0     0     0     1  1\nattr(,\"assign\")\n[1] 1 1 1 1 2\nattr(,\"contrasts\")\nattr(,\"contrasts\")$g\n[1] \"contr.treatment\"\n\nattr(,\"contrasts\")$h\n[1] \"contr.treatment\"\n\n"
+  },
+  {
+   "id": "mm-na-pass-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  (Intercept) gb\n1           1  0\n2           1 NA\n3           1  1\nattr(,\"assign\")\n[1] 0 1\nattr(,\"contrasts\")\nattr(,\"contrasts\")$g\n[1] \"contr.treatment\"\n\n"
+  },
+  {
+   "id": "mm-na-pass-character-logical",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  (Intercept) sq bTRUE\n1           1  0     1\n2           1 NA    NA\n3           1  1     0\nattr(,\"assign\")\n[1] 0 1 2\nattr(,\"contrasts\")\nattr(,\"contrasts\")$s\n[1] \"contr.treatment\"\n\nattr(,\"contrasts\")$b\n[1] \"contr.treatment\"\n\n"
   }
  ],
  "file": "rill-tests/formula/test_3.R",

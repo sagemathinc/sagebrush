@@ -138,3 +138,19 @@ attr(terms(y ~ ., data = d0), "term.labels")
 #-- na-action-print
 d <- data.frame(y = c(NA, 2, NA), x = 1:3, row.names = c("p", "q", "r"))
 attr(model.frame(y ~ x, d), "na.action")
+#-- terms-data-dot-then-calls
+d <- data.frame(y = 1:3, x = 1:3, z = 1:3)
+attr(terms(y ~ . + I(x^2), data = d), "term.labels")
+attr(terms(y ~ . + log(w), data = d), "term.labels")
+#-- terms-data-dot-duplicated-names
+d <- data.frame(y = 1:2, x = 2:3, x = 3:4, check.names = FALSE)
+terms(y ~ ., data = d)
+#-- mf-duplicated-names
+d <- data.frame(y = 1:2, x = 2:3, x = 3:4, check.names = FALSE)
+model.frame(y ~ x, d)
+#-- mf-na-action-null
+d <- data.frame(y = 1:3, x = c(2, NA, 4))
+model.frame(y ~ x, d, na.action = NULL)
+#-- asis-matrix
+I(matrix(1:4, 2))
+class(I(matrix(1:4, 2)))
