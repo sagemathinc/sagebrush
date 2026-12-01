@@ -177,11 +177,14 @@ newBuiltinModule("array", (m) => {
   M("__setitem__", (r: PyArray, k: any, v: any) => (arraySetitem(r, k, v), null));
   M("__delitem__", (r: PyArray, k: any) => (arrayDelitem(r, k), null));
   M("__iter__", (r: PyArray) => new O.ListIter(r.items()));
-  M("__contains__", (r: PyArray, v: any) => r.items().some((x) => O.eqBool(x, v)));
+  // (an array's items are made fresh at each read, as CPython's getarrayitem: compared by value alone, never by
+  // identity, so a NaN is never equal, even to itself)
+  const same = (x: any, v: any) => O.truth(O.eq(x, v));
+  M("__contains__", (r: PyArray, v: any) => r.items().some((x) => same(x, v)));
   for (const op of ["__eq__", "__ne__", "__lt__", "__le__", "__gt__", "__ge__"]) {
     M(op, (r: PyArray, o: any) => {
       const b = items(o);
-      return b === undefined ? NotImplemented : O.seqCmp(r.items(), b, op);
+      return b === undefined ? NotImplemented : O.seqCmp(r.items(), b, op, false);
     });
   }
   A.$dict.set("__hash__", null);
@@ -267,16 +270,16 @@ newBuiltinModule("array", (m) => {
     return v;
   });
   M("remove", (r: PyArray, v: any) => {
-    const i = r.items().findIndex((x) => O.eqBool(x, v));
+    const i = r.items().findIndex((x) => same(x, v));
     if (i < 0) raise(T.ValueError, "array.remove(x): x not in array");
     r.a.copyWithin(i, i + 1, r.n);
     r.n--;
     return null;
   });
   M("tolist", (r: PyArray) => r.items());
-  M("count", (r: PyArray, v: any) => r.items().filter((x) => O.eqBool(x, v)).length);
+  M("count", (r: PyArray, v: any) => r.items().filter((x) => same(x, v)).length);
   M("index", (r: PyArray, v: any) => {
-    const i = r.items().findIndex((x) => O.eqBool(x, v));
+    const i = r.items().findIndex((x) => same(x, v));
     if (i < 0) raise(T.ValueError, "array.index(x): x not in array");
     return i;
   });

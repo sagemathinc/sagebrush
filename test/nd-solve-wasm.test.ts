@@ -306,6 +306,50 @@ test("nd_solve refuses every bad layout before writing anything: each region pai
   assert.equal(u32[L.report / 4], 1);
 });
 
+// Audit B157's witnesses on the Wasm module (h = 2^1023, t = 2^-1074): MATLAB mode's diag(t, 1) \ [t, 1] is [1, 1],
+// nearly singular (4) with rcond t; the largest f64 alone has rcond 1; [[1, 0, 1], [0, 1, 1], [1, 1, 6]] \ h [1, 1, 1]
+// is [5h/4, 5h/4, -h/4] by Cholesky (its forward substitution's dot h + h overflowed); [[1, 1], [0, 0]] \ [1, 0] is
+// [NaN, NaN], singular at column 1 (0 / 0, not a skipped step); and the order-65 LU whose trailing update h - h - h
+// overflowed in the GEMM gives the last unit vector, in both modes.
+test("nd_solve: audit B157's overflow, range and singular witnesses", () => {
+  const h = 2 ** 1023, t = 5e-324;
+  const solve = (A: number[] | Float64Array, B: number[] | Float64Array, n: number, mode = MATLAB) => {
+    const L = layout(n, 1, n, n, 0, mode);
+    const { memory, ex } = instance(Math.ceil(L.hi / PAGE) + 1);
+    const f64 = new Float64Array(memory.buffer), u32 = new Uint32Array(memory.buffer);
+    f64.set(A, L.a / 8);
+    f64.set(B, L.b / 8);
+    u32.set(L.words, BASE / 4);
+    assert.equal(ex.nd_solve(BASE), 1);
+    return { x: [...f64.slice(L.b / 8, L.b / 8 + n)], status: u32[L.report / 4], col: u32[L.report / 4 + 1], structure: u32[L.report / 4 + 4], rcond: rcondAt(u32, L.report) };
+  };
+  let o = solve([t, 0, 0, 1], [t, 1], 2);
+  assert.deepEqual([o.x, o.status, o.structure, o.rcond], [[1, 1], 4, 1, t]);
+  o = solve([Number.MAX_VALUE], [Number.MAX_VALUE], 1);
+  assert.deepEqual([o.x, o.status, o.rcond], [[1], 1, 1]);
+  // Pad the 3 x 3 witness to MATLAB's Cholesky threshold with an identity block.
+  const m = 17, spd = new Float64Array(m * m), rhs = new Float64Array(m);
+  const cols = [[1, 0, 1], [0, 1, 1], [1, 1, 6]];
+  for (let j = 0; j < cols.length; j++) spd.set(cols[j], j * m);
+  for (let j = cols.length; j < m; j++) spd[j * m + j] = 1;
+  rhs.fill(h, 0, cols.length);
+  o = solve(spd, rhs, m);
+  assert.deepEqual([o.x.slice(0, 3), o.status, o.structure], [[1.25 * h, 1.25 * h, -0.25 * h], 1, 4]);
+  assert.ok(o.x.slice(3).every((v) => v === 0));
+  o = solve([1, 0, 1, 0], [1, 0], 2);
+  assert.deepEqual([o.status, o.col, o.structure, o.rcond], [2, 1, 2, 0]);
+  assert.ok(o.x.every((v) => Number.isNaN(v)), `${o.x}`);
+  const n = 65, A = new Float64Array(n * n);
+  for (let i = 0; i < n; i++) A[i + i * n] = 1;
+  A[n - 1] = A[n - 1 + n] = 1;
+  A[(n - 1) * n] = A[1 + (n - 1) * n] = A[n - 1 + (n - 1) * n] = h;
+  for (const mode of [GESV, MATLAB]) {
+    o = solve(A, A.slice((n - 1) * n), n, mode);
+    assert.equal(o.status, 1, `mode ${mode}`);
+    assert.ok(o.x.every((v, i) => v === (i === n - 1 ? 1 : 0)), `mode ${mode}: ${o.x.slice(0, 2)} ... ${o.x[n - 1]}`);
+  }
+});
+
 // The sign of a zero sum on the Wasm SIMD128 kernel (grader's #630 follow-up; engine/nd/src/lu.rs
 // tests::signed_zero_system, where every native kernel, the FMA reference ScalarFma included, factors it to itself):
 // n = 128, so getrf's GEMM update A22 := A22 - A21 A12 runs with A21 = +0 against a negative A12 (every product -0).

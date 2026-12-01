@@ -7696,7 +7696,13 @@ def pinv_(x):
         dt = M.dtype if class_(x) != "single" else np.complex64 if M.dtype.kind == "c" else np.float32
         P = np.full(M.shape[::-1], np.nan, dtype=dt)
         return _canon(_contig(P.T)) if P.dtype.kind == "c" else _unmat(P)
-    return _unmat(np.linalg.pinv(M))
+    if M.size == 0:
+        return _unmat(np.linalg.pinv(M))
+    # (MATLAB's own order, (V.*s.')*U', in double: NumPy's pinv multiplies V*(s.*U'), which rounds differently)
+    u, s, vh = np.linalg.svd(np.linalg._float(M), full_matrices=False)
+    cutoff = 1e-15 * np.max(s, axis=-1, keepdims=True)
+    sinv = np.where(s > cutoff, 1.0 / np.where(s > cutoff, s, 1.0), 0.0)
+    return _unmat(np.matmul(np.swapaxes(vh, -1, -2) * sinv[..., None, :], np.swapaxes(u, -1, -2)))
 
 
 @_bs("det")

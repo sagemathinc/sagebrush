@@ -598,19 +598,19 @@ def _shape(shape):
 
 
 def zeros(shape, dtype=float, order="C", *, like=None):
-    return _np.zeros(_shape(shape), dtype)
+    return _np.zeros(shape, dtype)
 
 
 def ones(shape, dtype=None, order="C", *, like=None):
-    return _np.ones(_shape(shape), dtype)
+    return _np.ones(shape, dtype)
 
 
 def empty(shape, dtype=float, order="C", *, like=None):
-    return _np.empty(_shape(shape), dtype)
+    return _np.empty(shape, dtype)
 
 
 def full(shape, fill_value, dtype=None, order="C", *, like=None):
-    return _np.full(_shape(shape), fill_value, dtype)
+    return _np.full(shape, fill_value, dtype)
 
 
 def zeros_like(a, dtype=None, order="K", subok=True, shape=None):
@@ -1499,8 +1499,16 @@ def lcm(a, b):
 # ------------------------------------------------------------------ reductions
 
 def _normalize_axis_index(axis, ndim, msg_prefix=None):
-    # (as NumPy's normalize_axis_index: an integer in [-ndim, ndim), else AxisError)
+    # (as NumPy's normalize_axis_index: an integer in [-ndim, ndim), else AxisError; a float refused in its C
+    # conversion's words, any other non-index by operator.index's)
+    if isinstance(axis, float):
+        raise TypeError("integer argument expected, got float")
     axis = _operator.index(axis)
+    # (read into a C int, through a C long, as NumPy's conversion reads it)
+    if not -2 ** 63 <= axis < 2 ** 63:
+        raise OverflowError("Python int too large to convert to C long")
+    if not -2 ** 31 <= axis < 2 ** 31:
+        raise OverflowError("Python int too large to convert to C int")
     if not -ndim <= axis < ndim:
         raise _AxisError(axis, ndim, msg_prefix)
     return axis % ndim
@@ -1513,7 +1521,13 @@ def _normalize_axis_tuple(axis, ndim, argname=None, allow_duplicate=False):
             axis = [_operator.index(axis)]
         except TypeError:
             pass
-    axis = tuple(_normalize_axis_index(ax, ndim, argname) for ax in axis)
+    # (anything else is iterated: an array or a range gives its elements, a float or np.bool_ is not iterable)
+    try:
+        it = iter(axis)
+    except TypeError:
+        t = type(axis)
+        raise TypeError("'%s' object is not iterable" % (t.__name__ if t.__module__ == "builtins" else t.__module__ + "." + t.__name__)) from None
+    axis = tuple(_normalize_axis_index(ax, ndim, argname) for ax in it)
     if not allow_duplicate and len(set(axis)) != len(axis):
         if argname:
             raise ValueError(f"repeated axis in `{argname}` argument")
@@ -2154,23 +2168,18 @@ def median(a, axis=None, out=None, overwrite_input=False, keepdims=False):
     # (as NumPy's _median: the mean of the middle element, or of the two middle ones, so an integer array gives
     # float64 and a float array keeps its type; a NaN in a slice makes its median NaN)
     a = asarray(a)
+    if axis is not None:
+        # (read once, as NumPy's _ureduce reads it: an iterator is used up by the reading)
+        axis = _normalize_axis_tuple(axis, a.ndim)
     if out is not None:
         return _median_out(a, axis, out, keepdims)
     if axis is None:
         ax, s = 0, sort(a.ravel())
-    elif isinstance(axis, (tuple, list)):
-        # (several axes, as NumPy's: they are moved last and taken as one; keepdims keeps each of them; a float
-        # refused as the reductions refuse it, an axis named twice as NumPy's median does)
-        ax = _median_axes(a, axis)
-        keep = [i for i in range(a.ndim) if i not in ax]
-        m = 1
-        for i in ax:
-            m *= a.shape[i]
-        s = sort(_np.transpose(a, keep + list(ax)).reshape(tuple(a.shape[i] for i in keep) + (m,)), axis=-1)
     else:
-        # (sort checks the axis first, with NumPy's AxisError; then it is a valid index)
-        s = moveaxis(sort(a, axis=axis), axis, -1)
-        ax = axis % a.ndim
+        # (the axes as NumPy's _ureduce reads them, normalize_axis_tuple's: one or several, a list, an array or a
+        # range, moved last and taken as one; keepdims keeps each of them)
+        ax = _normalize_axis_tuple(axis, a.ndim)
+        s = sort(_axes_last(a, ax), axis=-1)
     n = s.shape[-1]
     k = n // 2
     r = asarray(mean(s[..., k:k + 1] if n % 2 else s[..., _builtins.max(k - 1, 0):k + 1], axis=-1))
@@ -2181,12 +2190,13 @@ def median(a, axis=None, out=None, overwrite_input=False, keepdims=False):
     return r if r.ndim else r[()]
 
 
-def _median_axes(a, axis):
-    # (median's several axes, as NumPy's normalize_axis_tuple takes them: a list too, a float refused as the
-    # reductions refuse it, an axis named twice NumPy's "repeated axis")
-    if _builtins.any(isinstance(x, float) for x in axis):
-        raise TypeError("integer argument expected, got float")
-    return _normalize_axis_tuple(axis, a.ndim)
+def _axes_last(a, axes):
+    # (the given axes moved last, in their order, and taken as one; the others kept in theirs)
+    keep = [i for i in range(a.ndim) if i not in axes]
+    m = 1
+    for i in axes:
+        m *= a.shape[i]
+    return _np.transpose(a, keep + list(axes)).reshape(tuple(a.shape[i] for i in keep) + (m,))
 
 
 def _keepdims_out_index(out, nd, axis, keepdims):
@@ -2197,25 +2207,25 @@ def _keepdims_out_index(out, nd, axis, keepdims):
         return Ellipsis
     if axis is None:
         return (Ellipsis,) + (0,) * nd
-    axes = set(_normalize_axis_tuple(axis, nd)) if isinstance(axis, (tuple, list)) else {axis % nd}
+    axes = set(_normalize_axis_tuple(axis, nd))
     return (Ellipsis,) + tuple(0 if i in axes else slice(None) for i in range(nd))
 
 
 def _median_out(a, axis, out, keepdims):
     # (median with out=, #2046's sibling: as NumPy's _median, the mean of the middle element or two, sorted along the
     # axis where it is, reduced into out by mean's own out=; then a slice's NaN copied in by np.copyto's same-kind rule)
-    ix = _keepdims_out_index(out, a.ndim, axis, keepdims)
-    if isinstance(axis, (tuple, list)):
-        # (several axes, as median's own: moved last and taken as one, the rest in their order)
-        axes = _median_axes(a, axis)
-        keep = [i for i in range(a.ndim) if i not in axes]
-        m = 1
-        for i in axes:
-            m *= a.shape[i]
-        b = _np.transpose(a, keep + list(axes)).reshape(tuple(a.shape[i] for i in keep) + (m,))
-        p, pax = sort(b, axis=-1), b.ndim - 1
+    if axis is None:
+        p, pax = sort(a.ravel()), 0
     else:
-        p, pax = (sort(a.ravel()), 0) if axis is None else (sort(a, axis=axis), axis % a.ndim)
+        # (the axes as median's own, normalize_axis_tuple's: one sorted where it is, as NumPy's _ureduce passes it on;
+        # several moved last and taken as one)
+        axes = _normalize_axis_tuple(axis, a.ndim)
+        if len(axes) == 1:
+            p, pax = sort(a, axis=axes[0]), axes[0]
+        else:
+            b = _axes_last(a, axes)
+            p, pax = sort(b, axis=-1), b.ndim - 1
+    ix = _keepdims_out_index(out, a.ndim, axis, keepdims)
     n = p.shape[pax]
     k = n // 2
     mid = [slice(None)] * p.ndim
@@ -2247,12 +2257,16 @@ def _median_out(a, axis, out, keepdims):
 def nanmedian(a, axis=None, out=None, overwrite_input=False, keepdims=False):
     a = asarray(a)
     if a.size == 0:
-        return nanmean(a, axis, out=out, keepdims=keepdims)  # (NumPy's: an empty array's is nanmean's)
+        # (NumPy's: an empty array's is nanmean's, given the axis argument as it came)
+        return nanmean(a, axis, out=out, keepdims=keepdims)
+    # (the axes as NumPy's _ureduce reads them, once (an iterator is used up), as median's: one or several, moved last
+    # and taken as one)
+    axes = axis = None if axis is None else _normalize_axis_tuple(axis, a.ndim)
     ix = Ellipsis if out is None else _keepdims_out_index(out, a.ndim, axis, keepdims)
     if axis is None:
         r = median(a.ravel()[~isnan(a.ravel())])
     else:
-        r = apply_along_axis(lambda v: median(v[~isnan(v)]), axis, a)
+        r = apply_along_axis(lambda v: median(v[~isnan(v)]), -1, _axes_last(a, axes))
     if out is not None:
         # (as NumPy writes it, out[...] = result, refused by assignment's own rule and words when the result doesn't
         # broadcast to out's shape)
@@ -2269,8 +2283,9 @@ def nanmedian(a, axis=None, out=None, overwrite_input=False, keepdims=False):
         out[ix] = r.reshape(rs)
         return out
     if keepdims:
-        r = asarray(r).reshape((1,) * a.ndim) if axis is None else expand_dims(r, axis % a.ndim)
-    return r
+        r = asarray(r).reshape((1,) * a.ndim) if axis is None else expand_dims(r, axes)
+    r = asarray(r)
+    return r if r.ndim else r[()]
 
 
 def quantile(a, q, axis=None, out=None, overwrite_input=False, method="linear", keepdims=False):
@@ -2311,14 +2326,12 @@ def _quantile(a, qa, weak_q, axis, method, keepdims, out_of_range, out=None):
     nd, all_axes, axes = a.ndim, axis is None, None
     if axis is None:
         a, axis = a.ravel(), 0
-    elif isinstance(axis, (tuple, list)):
-        # (several axes, as NumPy's: they are moved last and taken as one; keepdims keeps each of them)
-        axes = _normalize_axis_tuple(axis, a.ndim)
-        keep = [i for i in range(a.ndim) if i not in axes]
-        a = _np.transpose(a, keep + list(axes)).reshape(tuple(a.shape[i] for i in keep) + (-1,))
-        axis = a.ndim - 1
     else:
-        axis = _normalize_axis_index(axis, a.ndim)
+        # (the axes as NumPy's _ureduce reads them, normalize_axis_tuple's: one or several, a list, an array or a
+        # range, moved last and taken as one; keepdims keeps each of them)
+        axes = _normalize_axis_tuple(axis, a.ndim)
+        a = _axes_last(a, axes)
+        axis = a.ndim - 1
     s = moveaxis(sort(a, axis=axis), axis, -1)
     n = s.shape[-1]
     if method not in _QUANTILE_METHODS:
@@ -2487,19 +2500,23 @@ def percentile(a, q, axis=None, out=None, overwrite_input=False, method="linear"
 
 def average(a, axis=None, weights=None, returned=False, *, keepdims=False):
     a = asarray(a)
-    if isinstance(axis, list):
-        axis = tuple(axis)  # (NumPy's normalize_axis_tuple takes a list; mean then gets a tuple)
     if axis is not None:
-        _normalize_axis_tuple(axis, a.ndim, argname="axis")
+        # (NumPy's normalize_axis_tuple: a list, an array or a range taken; mean then gets the tuple)
+        axis = _normalize_axis_tuple(axis, a.ndim, argname="axis")
     if weights is None:
         avg = mean(a, axis, keepdims=keepdims)
         scl = float64(_count(a, axis))
     else:
         w = asarray(weights)
-        if w.shape != a.shape and axis is not None:
-            s = [1] * a.ndim
-            s[axis] = w.shape[0]
-            w = w.reshape(s)
+        if w.shape != a.shape:
+            # (as NumPy's _weights_are_valid: weights of another shape than a's need an axis, and must have exactly
+            # the shape of a along those axes; then they are set to broadcast along them)
+            if axis is None:
+                raise TypeError("Axis must be specified when shapes of a and weights differ.")
+            if w.shape != tuple(a.shape[ax] for ax in axis):
+                raise ValueError("Shape of weights must be consistent with shape of a along specified axis.")
+            w = _np.transpose(w, sorted(range(len(axis)), key=lambda i: axis[i]))
+            w = w.reshape(tuple(n if ax in axis else 1 for ax, n in enumerate(a.shape)))
         scl = sum(broadcast_to(w, a.shape) * 1.0, axis, keepdims=keepdims)
         avg = sum(a * w, axis, keepdims=keepdims) / scl
     return (avg, scl) if returned else avg
@@ -2572,11 +2589,13 @@ def _reshape(a, shape, order="C", copy=None):
     if isinstance(copy, str):
         raise ValueError("strings are not allowed for 'copy' keyword. Use True/False/None instead.")
     # (an array as the shape is a sequence of sizes, as a list is)
-    return _np.reshape(a, shape if isinstance(shape, ndarray) else _shape(shape), o, 0 if copy is None else 1 if copy else 2)
+    return _np.reshape(a, a.shape if shape is None else shape, o, 0 if copy is None else 1 if copy else 2)
 
 
-def reshape(a, shape=None, order="C", *, newshape=None, copy=None):
-    return _reshape(asarray(a), shape if shape is not None else newshape, order, copy)
+def reshape(a, shape=_NoValue, order="C", *, newshape=None, copy=None):
+    if shape is _NoValue and newshape is None:
+        raise TypeError("reshape() missing 1 required positional argument: 'shape'")
+    return _reshape(asarray(a), newshape if shape is _NoValue else shape, order, copy)
 
 
 def _m_reshape(self, *shape, order="C", copy=None):
@@ -2772,7 +2791,7 @@ def take(a, indices, axis=None):
     if axis is None:
         return a.ravel()[ind]
     idx = [slice(None)] * a.ndim
-    idx[_normalize_axis_index(axis, a.ndim)] = ind
+    idx[_normalize_axis_index(_operator.index(axis), a.ndim)] = ind  # (a float in index's own words, as NumPy's C take)
     return a[tuple(idx)]
 
 
@@ -2914,6 +2933,9 @@ def broadcast_to(array, shape, subok=False):
         raise ValueError("cannot broadcast a non-scalar to a scalar array")
     if _builtins.any(n < 0 for n in target):
         raise ValueError("all elements of broadcast shape must be non-negative")
+    # (the iterator's shape argument read as NumPy reads it: more than 64 dimensions, then one past intp, refused
+    # before the operand is matched against it)
+    target = _np.shape_dims(target)
     if a.ndim > len(target):
         raise ValueError("input operand has more dimensions than allowed by the axis remapping")
     for n, t in zip(a.shape[::-1], target[::-1]):
@@ -2929,14 +2951,18 @@ def broadcast_arrays(*args, subok=False):
 
 
 def broadcast_shapes(*args):
-    shapes = [_shape(s) for s in args]
-    # (NumPy makes an empty array of each shape first)
-    if _builtins.any(n < 0 for s in shapes for n in s):
-        raise ValueError("negative dimensions are not allowed")
+    # (NumPy makes an empty array of each shape first, in turn: its dimensions read, then any negative refused)
+    shapes = []
+    for s in args:
+        s = _np.shape_dims(s)
+        if _builtins.any(n < 0 for n in s):
+            raise ValueError("negative dimensions are not allowed")
+        shapes.append(s)
     # (NumPy's message where shapes don't broadcast, #1908: its broadcast iterator walks the result's dimensions from
     # the first, and in each the arguments in order, and names the first that disagrees and the one that set that
     # dimension's size)
     nd = _builtins.max([len(s) for s in shapes], default=0)
+    out = []
     for i in range(nd):
         size, src = 1, None
         for j, s in enumerate(shapes):
@@ -2948,7 +2974,15 @@ def broadcast_shapes(*args):
             elif s[k] != size:
                 raise ValueError("shape mismatch: objects cannot be broadcast to a single shape.  Mismatch is between arg "
                                  "%d with shape %s and arg %d with shape %s." % (src, tuple(shapes[src]), j, tuple(s)))
-    return _np.broadcast_shapes(*shapes)
+        out.append(size)
+    # (then np.broadcast's limit: the result's running product, first to last, past intp before a zero dimension makes
+    # it 0. The dimensions are Python ints, exact past 2**53)
+    run = 1
+    for n in out:
+        run *= n
+        if run > 9223372036854775807:
+            raise ValueError("broadcast dimensions too large.")
+    return tuple(out)
 
 
 def append(arr, values, axis=None):
