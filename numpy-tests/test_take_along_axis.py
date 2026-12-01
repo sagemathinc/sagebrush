@@ -11,7 +11,15 @@ def show(name, f):
         print(name, "->", repr(r), r.dtype, r.shape)
     except AxisError as e:
         print(name, "AxisError", str(e))
-    except (ValueError, IndexError, TypeError, AttributeError) as e:
+    except (ValueError, IndexError, TypeError, AttributeError, OverflowError, RuntimeError) as e:
+        print(name, type(e).__name__, str(e))
+
+
+def show_shape(name, f):
+    try:
+        r = f()
+        print(name, "->", r.dtype, r.shape)
+    except (IndexError, RuntimeError) as e:
         print(name, type(e).__name__, str(e))
 
 
@@ -63,3 +71,69 @@ show("fancy index lists", lambda: m[[0, 1], [0, 1, 2]])
 show("fancy index 3 arrays", lambda: np.zeros((2, 2, 2))[[0], [0, 1], [0, 1, 1]])
 show("fancy index broadcast ok", lambda: m[np.array([[0], [1]]), np.array([0, 2])])
 show("operands still ValueError", lambda: np.ones(3) + np.ones(2))
+
+# a uint64 index is cast to intp, as NumPy's: one past int64 wraps to a negative index
+show("uint64 index wraps", lambda: np.take_along_axis(np.arange(2049), np.array([2**64 - 2048], dtype=np.uint64)))
+show("uint64 index wraps, 2-d", lambda: np.take_along_axis(np.arange(6).reshape(2, 3), np.array([[2**64 - 2048], [1]], dtype=np.uint64), axis=1))
+show("uint64 fancy index", lambda: np.arange(2049)[np.array([2**64 - 2048, 3], dtype=np.uint64)])
+show("uint64 index 2**63", lambda: np.arange(5)[np.array([2**63], dtype=np.uint64)])
+show("np.take uint64", lambda: np.take(np.arange(2049), np.array([2**64 - 2048], dtype=np.uint64)))
+
+# the index arrays' limits: 63 arrays when no axis is left to slice (a boolean one counted once, integers not), and
+# axis None's flat iterator, at most 32 dimensions
+one = np.ones((1,) * 64)
+z = np.zeros(1, dtype=int)
+show_shape("64 index arrays", lambda: np.take_along_axis(one, np.zeros((1,) * 64, dtype=int)))
+show_shape("64 fancy arrays", lambda: one[(z,) * 64])
+show_shape("63 arrays and a slice", lambda: one[(z,) * 63 + (slice(None),)])
+show_shape("63 integers and an array", lambda: one[(0,) * 63 + (z,)])
+show_shape("63 0-d arrays and an array", lambda: one[(np.array(0),) * 63 + (z,)])
+show_shape("64 0-d arrays", lambda: one[(np.array(0),) * 64])
+show_shape("a 64-d boolean", lambda: one[np.ones((1,) * 64, dtype=bool)])
+show_shape("63 arrays and True", lambda: np.ones((1,) * 63)[(z,) * 63 + (True,)])
+show_shape("axis None, 33 dims", lambda: np.take_along_axis(np.ones((1,) * 33), np.array([0]), axis=None))
+show_shape("axis None, 32 dims", lambda: np.take_along_axis(np.ones((1,) * 32), np.array([0]), axis=None))
+show_shape("flat, 33 dims", lambda: np.array(np.ones((1,) * 33).flat))
+show("axis past a C int", lambda: np.take_along_axis(np.zeros((2, 3)), np.zeros((2, 1), dtype=int), axis=2**32 + 1))
+
+# a shape mismatch lists the index arrays, not an integer's
+c = np.zeros((2, 3, 4))
+show("mismatch with an integer", lambda: c[0, [0, 1, 2], [0, 1]])
+show("mismatch with a 0-d array", lambda: c[np.array(0), [0, 1, 2], [0, 1]])
+show("mismatch with np.int64", lambda: c[np.int64(0), [0, 1, 2], [0, 1]])
+show("mismatch with a 1-element array", lambda: c[np.array([0]), [0, 1, 2], [0, 1]])
+show("mismatch past a slice", lambda: np.zeros((2, 2, 3, 4))[0, :, [0, 1, 2], [0, 1]])
+show("mismatch in an assignment", lambda: c.copy().__setitem__((0, [0, 1, 2], [0, 1]), 1))
+
+# an empty list or tuple is an integer index, an empty boolean matches any axis, and a boolean scalar is a new axis
+# of length 1 indexed by [0] (True) or [] (False)
+show("[] and a list", lambda: m[[], [0, 1]])
+show("[] alone", lambda: m[[]])
+show("[] and a slice", lambda: m[[], :])
+show("[] and an integer", lambda: m[[], 1])
+show("[[]]", lambda: m[[[]]])
+show("[[]] and a list", lambda: m[[[]], [0, 1]])
+show("() as an index", lambda: m[(),])
+show("an empty float array", lambda: m[np.array([])])
+show("empty boolean and a list", lambda: m[np.array([], dtype=bool), [0, 1]])
+show("empty boolean alone", lambda: m[np.array([], dtype=bool)])
+show("empty boolean and an integer", lambda: m[np.array([], dtype=bool), 0])
+show("empty 2-d boolean", lambda: m[np.zeros((0, 0), dtype=bool)])
+show("short boolean and a list", lambda: m[np.array([True]), [0, 1]])
+show("False and a list", lambda: m[False, [0, 1]])
+show("np.False_ and a list", lambda: m[np.False_, [0, 1]])
+show("0-d False and a list", lambda: m[np.array(False), [0, 1]])
+show("True and a list", lambda: m[True, [0, 1]])
+show("True alone", lambda: m[True])
+show("np.True_ alone", lambda: m[np.True_])
+show("False alone", lambda: m[False])
+show("False and an integer", lambda: m[False, 0])
+show("True, slice, integer", lambda: m[True, :, 0])
+show("integer, True", lambda: m[0, True])
+show("True, True", lambda: m[True, True])
+show("ellipsis, True", lambda: m[..., True])
+show("True, two lists", lambda: m[True, [0, 1], [0]])
+show("False in an assignment", lambda: m.copy().__setitem__((False, [0, 1]), 1))
+t = m.copy()
+t[True] = 5
+print("True assignment:", t.tolist())
