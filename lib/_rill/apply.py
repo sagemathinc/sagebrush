@@ -39,8 +39,18 @@ def _invoke(target, args, extra=()):
     return Callback.call(target, [*args, *extra])
 
 
-def _target(sess, value, call):
+def _force(value, call):
     value = yield value
+    # Deferred arguments are invisible to Session._apply's eager table scan.
+    # No callback builtin is admitted for tables until its oracle checks land.
+    if (isinstance(value, RVector) and value.attrs and "dim" in value.attrs and "class" in value.attrs
+            and "table" in value.attrs["class"].data):
+        raise NotSupported("%s() of a table" % call.fn.name)
+    return value
+
+
+def _target(sess, value, call):
+    value = yield from _force(value, call)
     if isinstance(value, RVector) and value.type == "character" and len(value) == 1 and value.data[0] is not None:
         name, frame = value.data[0], sess.frame
         while True:
@@ -66,6 +76,8 @@ def _scalar_names(result, names):
             for i, v in enumerate(result.data):
                 parent = names.data[i] if names is not None else ""
                 own = names_of(v).data[0] if names_of(v) is not None else ""
+                parent = "NA" if parent is None else parent
+                own = "NA" if own is None else own
                 combined.append(f"{parent}.{own}" if parent and own else own or parent)
             return chr_(combined)
     return names
@@ -107,12 +119,12 @@ def _iterate(sess, call, args, name):
     options = {"lapply": (), "sapply": ("simplify", "USE.NAMES"), "vapply": ("FUN.VALUE", "USE.NAMES")}
     vals, extra = _args(args, ("X", "FUN", *options[name]))
     target = yield from _target(sess, vals["FUN"], call)
-    x = _data((yield vals["X"]), name)
+    x = _data((yield from _force(vals["X"], call)), name)
     n = len(x)
     names = names_of(x)
     if name == "vapply":
-        template = yield vals["FUN.VALUE"]
-        use_names = _condition((yield vals["USE.NAMES"]), call) if "USE.NAMES" in vals else True
+        template = yield from _force(vals["FUN.VALUE"], call)
+        use_names = _condition((yield from _force(vals["USE.NAMES"], call)), call) if "USE.NAMES" in vals else True
         if not use_names:
             names = None
         elif names is None and isinstance(x, RVector) and x.type == "character":
@@ -123,11 +135,11 @@ def _iterate(sess, call, args, name):
         for i in range(n):
             data.append((yield _invoke(target, [(None, _element(x, i))], extra)))
         if name == "sapply":
-            use_names = _condition((yield vals["USE.NAMES"]), call) if "USE.NAMES" in vals else True
+            use_names = _condition((yield from _force(vals["USE.NAMES"], call)), call) if "USE.NAMES" in vals else True
             if use_names and names is None and isinstance(x, RVector) and x.type == "character":
                 names = x
             if "simplify" in vals:
-                vals["simplify"] = yield vals["simplify"]
+                vals["simplify"] = yield from _force(vals["simplify"], call)
         result = RList(data, _names(names))
         if name == "sapply" and _simplify_flag(vals, "simplify", call):
             return _simplify(result)
@@ -188,14 +200,18 @@ def _multi(sess, call, args, map_only):
     target = yield from _target(sess, vals["f" if map_only else "FUN"], call)
     vectors = []
     for tag, v in rest:
-        vectors.append((tag, _data((yield v), name)))
+        vectors.append((tag, _data((yield from _force(v, call)), name)))
     sizes = [len(v) for _, v in vectors]
+    more = _data((yield from _force(vals.get("MoreArgs", NULL), call)), name)
+    if not isinstance(more, RList):
+        raise RError("argument 'MoreArgs' of 'mapply' is not a list or pairlist", call)
     if not sizes or not min(sizes):
+        if "USE.NAMES" in vals:
+            _condition((yield from _force(vals["USE.NAMES"], call)), call)
+        if "SIMPLIFY" in vals:
+            yield from _force(vals["SIMPLIFY"], call)
         return RList([])
     n = max(sizes)
-    more = _data((yield vals.get("MoreArgs", NULL)), name)
-    if not isinstance(more, RList):
-        raise RError("'MoreArgs' must be a list", call)
     if any(n % k for k in sizes):
         sess.warn("longer argument not a multiple of length of shorter", call)
     first = vectors[0][1]
@@ -206,13 +222,13 @@ def _multi(sess, call, args, map_only):
         for i in range(n):
             arguments = [(tag, _element(v, i % k)) for (tag, v), k in zip(vectors, sizes)]
             data.append((yield _invoke(target, arguments, extra)))
-        use_names = map_only or "USE.NAMES" not in vals or _condition((yield vals["USE.NAMES"]), call)
+        use_names = map_only or "USE.NAMES" not in vals or _condition((yield from _force(vals["USE.NAMES"], call)), call)
         if use_names:
             names = names_of(first)
             if names is None and isinstance(first, RVector) and first.type == "character":
                 names = first
         if "SIMPLIFY" in vals:
-            vals["SIMPLIFY"] = yield vals["SIMPLIFY"]
+            vals["SIMPLIFY"] = yield from _force(vals["SIMPLIFY"], call)
         if names is not None and len(names) != n:
             with mem.reserve(n, "character"):
                 names = chr_(names.data + [None] * (n - len(names)))
@@ -277,7 +293,11 @@ def _reduce(sess, call, vals):
         if right:
             totals.reverse()
         result = RList(totals)
-        return _simplify(result) if all(isinstance(v, RVector) and len(v) == 1 for v in totals) else result
+        if all(isinstance(v, (RVector, RList)) and len(v) == 1 for v in totals):
+            if all(isinstance(v, RVector) for v in totals):
+                return _simplify(result)
+            return RList([v.data[0] if isinstance(v, RList) else v for v in totals])
+        return result
 
 
 def Reduce(sess, call, args):
@@ -314,7 +334,10 @@ def Filter(sess, call, args):
 def _apply(sess, call, vals, extra):
     from .mat import _make, dimnames, dims
     target = yield from _target(sess, vals["FUN"], call)
-    x, margin = (yield vals["X"]), (yield vals["MARGIN"])
+    x, margin = (yield from _force(vals["X"], call)), (yield from _force(vals["MARGIN"], call))
+    if "simplify" in vals:
+        vals["simplify"] = yield from _force(vals["simplify"], call)
+    simplified = _simplify_flag(vals, "simplify", call)
     shape = dims(x)
     if shape is None:
         if isinstance(x, RList) or isinstance(x, RVector) and x.attrs and "dim" in x.attrs:
@@ -344,9 +367,6 @@ def _apply(sess, call, vals, extra):
                 indices = range(i, i + rows * cols, rows) if by_rows else range(i * rows, (i + 1) * rows)
                 part = RVector(x.type, [x.data[j] for j in indices], _names(slice_names))
             out.append((yield _invoke(target, [(None, part)], extra)))
-        if "simplify" in vals:
-            vals["simplify"] = yield vals["simplify"]
-        simplified = _simplify_flag(vals, "simplify", call)
         result = _simplify(RList(out, _names(names)), scalar_names=False) if simplified else RList(out, _names(names))
         if len(margin) == 2:
             if len(result) != n or dims(result):

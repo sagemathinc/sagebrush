@@ -82,6 +82,7 @@
   "rill-tests/ctrl/test_1.R",
   "rill-tests/ctrl/test_2.R",
   "rill-tests/closures/test_1.R",
-  "rill-tests/closures/test_2.R"
+  "rill-tests/closures/test_2.R",
+  "rill-tests/closures/test_3.R"
  ]
 }

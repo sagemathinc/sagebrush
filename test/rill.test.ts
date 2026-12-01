@@ -28,6 +28,39 @@ function py(src: string, cwd = ROOT) {
   return JSON.parse(r.stdout.trim().split("\n").pop()!);
 }
 
+test("deferred callback arguments retain the table refusal policy", () => {
+  const rows = py(`
+import json, _rill
+from _rill.eval import Session
+from _rill.values import RVector
+codes = [
+    ("lapply", "lapply(t,function(x)x)"),
+    ("sapply", "sapply(t,function(x)x)"),
+    ("vapply", "vapply(t,function(x)x,0L)"),
+    ("apply", "apply(t,1L,function(x)x)"),
+    ("mapply", "mapply(function(x)x,t)"),
+    ("vapply", "vapply(1L,function(x)x,t)"),
+    ("sapply", "sapply(1L,function(x)x,simplify=t)"),
+    ("mapply", "mapply(function(x)x,integer(0),SIMPLIFY=t)")]
+rows = []
+for shape in ([2], [1,2]):
+    table = RVector("integer", [1,1], {"dim":RVector("integer",shape),"class":RVector("character",["table"])})
+    for name, code in codes:
+        out, err = [], []
+        sess = Session(out.append, err.append)
+        sess.globals["t"] = table
+        status = _rill._run(sess,code,err.append)
+        rows.append([name,status,"".join(out),"".join(err)])
+print(json.dumps(rows))
+`);
+  assert.equal(rows.length, 16);
+  for (const [name, status, stdout, stderr] of rows) {
+    assert.equal(status, 1);
+    assert.equal(stdout, "");
+    assert.equal(stderr, `Error: Sagebrush's R doesn't support ${name}() of a table yet\n`);
+  }
+});
+
 // (§9: R calls shaped like escapes, foreign calls, introspection, and the file, network and process routes; A1.1
 // has none of these functions, so each must be an R error before any effect)
 const ESCAPES = [

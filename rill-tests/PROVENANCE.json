@@ -503,6 +503,11 @@
    "cases": 15,
    "out_sha256": "9b68ae603ee647d8f561973b5aa178799735e318db8fe001c431145bd1207242",
    "r_sha256": "7982d988dac0a12fe435bae29ecdedce4d85e314b1e9c50929c825dace10b306"
+  },
+  "rill-tests/closures/test_3.R": {
+   "cases": 10,
+   "out_sha256": "3b0eba990e5fe1e71fa75817f03052890d3be37191448e69b804baa9ac4c4ab2",
+   "r_sha256": "5506c31725da3191266c74d95a45d4f22ec7d0938ef5dbd8153ae595495b9769"
   }
  },
  "format": "rill-provenance",

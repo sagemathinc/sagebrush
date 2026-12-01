@@ -1512,6 +1512,8 @@ BUILTINS["max"] = max_
 BUILTINS["mean"] = mean
 def typeof_(sess, call, args):
     x = args[0][1]
+    if isinstance(x, RBuiltin) and x.name == "ifelse":
+        return RVector("character", ["closure"])
     if x is NULL:
         return RVector("character", ["NULL"])
     if isinstance(x, RVector):
