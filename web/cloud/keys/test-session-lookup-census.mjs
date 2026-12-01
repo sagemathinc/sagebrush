@@ -5,7 +5,7 @@
 // and the public path's refusal of it are decided in signer.ts and nowhere else.
 //
 // The rule, over every tracked TypeScript and JavaScript source under web/cloud/ but tests (a file whose name starts
-// with test-, or in a test/ directory), read with TypeScript's parser (the pinned typescript-api), so comments never count and every SQL
+// with test-, or in the portable server's web/cloud/portable/test/), read with TypeScript's parser (the pinned typescript-api), so comments never count and every SQL
 // statement is seen WHOLE: each string or template literal, and each chain of them joined by +, however many lines it
 // spans, with its interpolations kept as ${...}.
 //   - A statement reads sessions if it names the table after FROM or JOIN in any spelling SQLite accepts (sessions,
@@ -275,7 +275,7 @@ ${body}` });
 
 // ---- the repository
 const tracked = execFileSync("git", ["ls-files", "-z", "--", "web/"], { cwd: root, encoding: "utf8" }).split("\0").filter(Boolean)
-  .filter((p) => /\.(?:[cm]?[jt]s|tsx)$/.test(p) && !/(?:^|\/)test-[^/]*$/.test(p) && !/\/test\//.test(p) && !p.includes("/node_modules/"));
+  .filter((p) => /\.(?:[cm]?[jt]s|tsx)$/.test(p) && !/(?:^|\/)test-[^/]*$/.test(p) && !p.startsWith("web/cloud/portable/test/") && !p.includes("/node_modules/"));
 const files = tracked.map((path) => ({ path, text: readFileSync(join(root, path), "utf8") }));
 const r = census(files);
 for (const b of r.bad) console.log("  ", b);
