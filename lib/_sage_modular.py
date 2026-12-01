@@ -8,6 +8,7 @@ polynomials are exact and proven (the engine checks a coefficient bound).
 
 import re as _re
 from _sage_ff import _check_residue_list
+from _sage_nf import NumberFieldElement as _NumberFieldElement
 from _sagebrush_lib import mf as _mf, ap as _ap
 from _sagebrush_lib._engine import call as _call
 
@@ -255,6 +256,8 @@ class _Cyc:
         return self.to_field(n), other.to_field(n)
 
     def __add__(self, other):
+        if isinstance(other, _NumberFieldElement):
+            return NotImplemented  # let the number field coerce this element
         a, b = self._common(other)
         n = max(len(a.c), len(b.c))
         return _Cyc(a.m, [(a.c[i] if i < len(a.c) else 0) + (b.c[i] if i < len(b.c) else 0) for i in range(n)])
@@ -302,6 +305,8 @@ class _Cyc:
         return r
 
     def __eq__(self, other):
+        if isinstance(other, _NumberFieldElement):
+            return NotImplemented
         if isinstance(other, _Cyc):
             a, b = self._common(other)
             n = max(len(a.c), len(b.c))
@@ -314,7 +319,8 @@ class _Cyc:
             c.pop()
         if not c:
             return 0
-        return hash(c[0]) if len(c) == 1 else hash((self.m, tuple(c)))
+        # Nonconstant elements use the same full basis as NumberFieldElement.
+        return hash(c[0]) if len(c) == 1 else hash(tuple(self.c))
 
 
 def _field_order(chi):
@@ -616,10 +622,9 @@ def _unit_gens(N):
 
 def _cyclotomic_value(x):
     """The power-basis value for a cyclotomic element, or a rational."""
-    from _sage_nf import NumberFieldElement
     if isinstance(x, _Cyc):
         return x
-    if isinstance(x, NumberFieldElement):
+    if isinstance(x, _NumberFieldElement):
         m = getattr(x.parent(), "_cyclotomic_order", None)
         if m is not None:
             return _Cyc(m, x._c)
@@ -873,9 +878,22 @@ class DirichletCharacter:
         if self._G._finite or self._G._base is ZZ:
             raise NotImplementedError("Gauss sums only currently implemented when the base ring is a cyclotomic field, QQ, QQbar, or a complex field")
         a, n, lam = _qfrac(a), self.modulus(), self._G._lam
-        period = n * a.denominator
-        m = _lcm(lam, period)
-        additive_step = a.numerator * (m // period)
+        if a.denominator != 1 and n > 1:
+            from fractions import Fraction
+            from sage_all import I, QQ, SR, exp, pi
+            # Each term needs one rational phase, even for large denominators.
+            _check_residue_list(lam * n * a.denominator, n, "The terms of a symbolic Gauss sum")
+            phase = self._G._root_phase()
+            turn = 2 * pi * I
+            total = SR(0)
+            for r in range(n):
+                exponent = self._value_exponent(r)
+                if exponent is not None:
+                    angle = (Fraction(exponent * phase, lam) + a * r / n) % 1
+                    total += exp(turn * QQ(angle))
+            return total
+        m = _lcm(lam, n)
+        additive_step = a.numerator * (m // n)
         _check_residue_list(m, m, "The coefficients of a Gauss sum")
         coeffs = [0] * m
         phase = self._G._root_phase()

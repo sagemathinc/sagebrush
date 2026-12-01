@@ -1,6 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { Worker } from "node:worker_threads";
 
@@ -76,19 +75,18 @@ test("a set is admitted only from the exact bytes its id names", () => {
   refused(() => P.admitIndex(s.S, flipped, BUILD, reserved), /not the one its id names/);
 });
 
-test("level-107 package admission agrees with multi-object show availability", () => {
+test("package admission preserves the merge base's complete Core API level", () => {
+  const supported = makeSet([{ ...hello, level: 101 }]);
+  assert.ok(P.admitIndex(supported.S, supported.index, BUILD, reserved).modules.has("hello"));
+
   const program = "from sage_plot import line, show\nfirst = line([(0, 0), (1, 1)])\n" +
     "second = line([(0, 0), (2, 3)])\nshow(first, second)\n";
   const s = makeSet([{ ...hello, level: 107, files: {
     "py/hello/__init__.py": program,
     "py/hello/sub.py": "",
   } }]);
-  if (P.CORE_API_LEVEL < 107) {
-    refused(() => P.admitIndex(s.S, s.index, BUILD, reserved), /needs Sagebrush core API 1 level 107/);
-  } else {
-    assert.ok(P.admitIndex(s.S, s.index, BUILD, reserved).modules.has("hello"));
-    execFileSync(process.execPath, [DIST + "/src/cli.js", "--sage", "-c", program]);
-  }
+  refused(() => P.admitIndex(s.S, s.index, BUILD, reserved),
+    /needs Sagebrush core API 1 level 107; this engine is core API 1 level 101/);
 });
 
 test("strict JSON: duplicate keys, prototype keys, depth and trailing text are refused", () => {
@@ -114,8 +112,8 @@ test("hash-valid hostile sets are refused before anything changes (§4.2)", () =
     ["a cycle", [{ ...hello, requires: ["@sagebrush/b@0.1.0"] }, { name: "b", modules: ["bb"], files: { "py/bb.py": "" }, requires: ["@sagebrush/hello@0.1.0"] }], undefined, /cycle/],
     ["a missing dependency", [{ ...hello, requires: ["@sagebrush/nope@1.0.0"] }], undefined, /not in this set/],
     // (one level past this engine's, whatever it is: CORE_API_LEVEL rises as the core's API grows)
-    ["needs a newer core", [{ ...hello, level: P.CORE_API_LEVEL + 1 }], undefined,
-      new RegExp(`needs Sagebrush core API 1 level ${P.CORE_API_LEVEL + 1}; this engine is core API 1 level ${P.CORE_API_LEVEL}`)],
+    ["needs a newer core", [{ ...hello, level: P.CORE_API_ADMISSION_LEVEL + 1 }], undefined,
+      new RegExp(`needs Sagebrush core API 1 level ${P.CORE_API_ADMISSION_LEVEL + 1}; this engine is core API 1 level ${P.CORE_API_ADMISSION_LEVEL}`)],
     ["an unknown field", [hello], (ix) => (ix.packages["@sagebrush/hello@0.1.0"].extra = 1), /unknown field/],
     ["a dir that isn't its id's", [hello], (ix) => (ix.packages["@sagebrush/hello@0.1.0"].dir = "other"), /dir must be its id's name/],
     ["another core API", [hello], (ix) => (ix.core_api = 2), /core API 2/],

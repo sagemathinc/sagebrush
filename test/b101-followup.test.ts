@@ -23,9 +23,12 @@ print(tuple(float(c) for c in w.c))
 print(float(DirichletGroup(3).gen()(2)), int(DirichletGroup(5).gen()(0)))
 `, "-1.0 0"],
   ["cyclotomic parent round-trip", `
-z = DirichletGroup(5).gen()(2)
-print(z.parent()(z))
-`, "zeta4"],
+for modulus, r in [(5, 2), (7, 3)]:
+    x = DirichletGroup(modulus).gen()(r)
+    K = x.parent()
+    y = K(x)
+    print(x == y, y == x, x+y == 2*x, y+x == 2*x, (x+y).parent() == K, hash(x) == hash(y))
+`, "True True True True True True\nTrue True True True True True"],
   ["default and explicit group equality", `
 g = DirichletGroup(5)
 k = CyclotomicField(4)
@@ -40,8 +43,17 @@ print((a*b)(2), (b*a)(2))
 `, "3 3"],
   ["exact fractional Gauss frequency", `
 chi = DirichletGroup(3).gen()
-print(chi.gauss_sum(a=QQ(1)/2) == 1)
-`, "True"], // Sage 10.10: simplify_full() of the exact sum is 1
+print(bool(chi.gauss_sum(a=QQ(1)/2).simplify_full() == 1))
+for a in [QQ(1)/3, -QQ(1)/3]:
+    w = chi.gauss_sum(a=a)
+    z = w.n()
+    print(w.parent(), round(float(z.real()), 9), round(float(z.imag()), 9))
+`, "True\nSymbolic Ring 0.592396265 -0.342020143\nSymbolic Ring 0.592396265 0.342020143"],
+  ["exact Gauss frequency with a large denominator", `
+w = DirichletGroup(3).gen().gauss_sum(a=QQ(1)/10000019)
+z = w.n()
+print(w.parent(), (round(float(z.real()), 9) or float(0)), round(float(z.imag()), 9))
+`, "Symbolic Ring 0.0 -2.09e-07"],
   ["numerical fractional Gauss frequency", `
 chi = DirichletGroup(3).gen()
 for a in [QQ(1)/2, QQ(1)/3]:
