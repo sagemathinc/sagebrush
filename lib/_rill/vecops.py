@@ -184,7 +184,7 @@ def _range_na_rm(v, numeric, finite):
             msg = "NA in coercion to boolean"
         where = "min(x, na.rm = na.rm)"
     err = RError(msg, parse(where)[0])
-    err.frames = ("range", ".rangeNum")
+    err.frames = ["range", ".rangeNum"]
     raise err
 
 
@@ -202,7 +202,7 @@ def _cumulative(sess, call, args, op):
         # (R's cumulative functions dispatch to Math.factor, whose call is the argument as written, R 4.5.3)
         from .values import Lang, sym
         err = RError("\u2018%s\u2019 not meaningful for factors" % op, Lang(sym("Math.factor"), call.args))
-        err.frames = ("Math.factor",)
+        err.frames = ["Math.factor"]
         raise err
     if x.type in ("character", "complex"):
         raise NotSupported("%s() of a %s vector" % (op, x.type))
@@ -274,7 +274,7 @@ def _int_arg(v, what, call):
             return math.inf if math.isinf(e) else int(e)
     from .values import Lang, sym
     e = RError("'lag' and 'differences' must be integers >= 1", Lang(sym("diff.default"), call.args))
-    e.frames = ("diff", "diff.default")
+    e.frames = ["diff", "diff.default"]
     raise e
 
 
@@ -615,7 +615,7 @@ def _order_method(v, call):
 
     def fail(message):
         e = RError(message, where)
-        e.frames = ("order", "match.arg")
+        e.frames = ["order", "match.arg"]
         return e
     if not (isinstance(v, RVector) and v.type == "character"):
         raise fail("'arg' must be NULL or a character vector")

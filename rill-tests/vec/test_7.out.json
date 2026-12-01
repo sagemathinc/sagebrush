@@ -455,6 +455,66 @@
    "status": 1,
    "stderr": "Error in min(x, na.rm = na.rm) : NA in coercion to boolean\nCalls: range -> .rangeNum\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "outer-factor-sum",
+   "status": 1,
+   "stderr": "Error in Summary.factor(1L, 1, na.rm = FALSE) : \n  ‘sum’ not meaningful for factors\nCalls: outer -> Summary.factor\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-factor-range",
+   "status": 1,
+   "stderr": "Error in Summary.factor(1L, 1, na.rm = FALSE) : \n  ‘range’ not meaningful for factors\nCalls: outer -> Summary.factor\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-range-na-rm",
+   "status": 1,
+   "stderr": "Error in if (na.rm) x <- x[!is.na(x)] : \n  missing value where TRUE/FALSE needed\nCalls: outer -> FUN -> .rangeNum\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "outer-sum-na-rm-length",
+   "status": 1,
+   "stderr": "Error in FUN(X, Y, ...) : 'length = 2' in coercion to 'logical(1)'\nCalls: outer\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mean-malformed-factor",
+   "status": 0,
+   "stderr": "Warning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"/\" \n",
+   "stdout": "[1] 0.75\n"
+  },
+  {
+   "id": "sum-malformed-factor",
+   "status": 1,
+   "stderr": "Warning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"/\" \nError in Summary.factor(c(1, 0.5), na.rm = FALSE) : \n  ‘sum’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mean-factor-trim-na",
+   "status": 0,
+   "stderr": "Warning message:\nIn mean.default(factor(\"a\"), trim = NA) :\n  argument is not numeric or logical: returning NA\n",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "range-finite-first",
+   "status": 1,
+   "stderr": "Error in Summary.factor(1L, na.rm = TRUE) : \n  ‘min’ not meaningful for factors\nCalls: range -> .rangeNum -> Summary.factor\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "range-finite-first-na-rm",
+   "status": 1,
+   "stderr": "Error in Summary.factor(1L, na.rm = TRUE) : \n  ‘min’ not meaningful for factors\nCalls: range -> .rangeNum -> Summary.factor\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "range-na-rm-first",
+   "status": 1,
+   "stderr": "Error in Summary.factor(c(x = 1L), na.rm = TRUE) : \n  ‘range’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/vec/test_7.R",

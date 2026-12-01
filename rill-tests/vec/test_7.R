@@ -152,3 +152,25 @@ range(c("b", NA), na.rm = "yes")
 range(c("b", NA), na.rm = c(TRUE, FALSE))
 #-- range-na-rm-error-lgl
 range(c(TRUE, NA), na.rm = "yes")
+#-- outer-factor-sum
+outer(factor("a"), 1, "sum")
+#-- outer-factor-range
+outer(factor("a"), 1, "range")
+#-- outer-range-na-rm
+outer(1, 2, "range", na.rm = NA)
+#-- outer-sum-na-rm-length
+outer(1, 2, "sum", na.rm = c(TRUE, FALSE))
+#-- mean-malformed-factor
+f <- factor(c("a", "a")) / ordered(c("a", "b"))
+mean(f)
+#-- sum-malformed-factor
+f <- factor(c("a", "a")) / ordered(c("a", "b"))
+sum(f)
+#-- mean-factor-trim-na
+mean(factor("a"), trim = NA)
+#-- range-finite-first
+range(finite = TRUE, factor("a"))
+#-- range-finite-first-na-rm
+range(finite = FALSE, na.rm = TRUE, factor("a"))
+#-- range-na-rm-first
+range(na.rm = TRUE, factor(c(x = "a")))

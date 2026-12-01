@@ -332,6 +332,15 @@ def _header_value(v):
                            for e in (v.data[i] for i in range(_shown(len(v.data))))])
 
 
+def _codes_header(f, names):
+    """A factor's codes as R deparses them in the method's call: integers, or the doubles arithmetic left in a
+    malformed factor (R 4.5.3: Summary.factor(c(1, 0.5), na.rm = FALSE))."""
+    if f.type == "integer":
+        return _int_header(f.data, list(names.data) if names is not None else None)
+    attrs = {"names": names} if names is not None else None
+    return _header_value(RVector(f.type, f.data, attrs))
+
+
 def factor_dispatch(call, args, fn, others=("na.rm",)):
     """R's summaries dispatch on their first argument's class: a factor's sum, prod, min, max or range is
     Summary.factor's error (an ordered factor's sum or prod Summary.ordered's), its call the arguments' values
@@ -342,11 +351,29 @@ def factor_dispatch(call, args, fn, others=("na.rm",)):
     if not dots or not is_factor(dots[0][1]):
         return
     f = dots[0][1]
+    first = [name for name, _ in args if name != "na.rm"]
+    if fn == "range" and first and first[0] == "finite":
+        # (range dispatches on the first argument of its `...`, finite = included: written first, range.default's
+        # .rangeNum takes min() of the factor, na.rm TRUE when finite is, R 4.5.3: range(finite = TRUE,
+        # factor("a")) is 'min' in Summary.factor(1L, na.rm = TRUE))
+        if len(dots) != 1 or "ordered" in f.attrs["class"].data:
+            raise NotSupported("range() of a factor after its other arguments")
+        given = dict((name, v) for name, v in args if name in others)
+        fin = given["finite"]
+        if not (isinstance(fin, RVector) and fin.type == "logical" and len(fin.data) == 1 and fin.data[0] is not None):
+            raise NotSupported("range() of a factor after this finite =")
+        names = f.attrs.get("names")
+        na_rm = RVector("logical", [True]) if fin.data[0] else (
+            _header_value(given["na.rm"]) if "na.rm" in given else RVector("logical", [False]))
+        head = [(None, _codes_header(f, names)), ("na.rm", na_rm)]
+        err = RError("\u2018min\u2019 not meaningful for factors", Lang(sym("Summary.factor"), head))
+        err.frames = ["range", ".rangeNum", "Summary.factor"]
+        raise err
     ordered = "ordered" in f.attrs["class"].data
     if ordered and fn not in ("sum", "prod"):
         raise NotSupported("%s() of an ordered factor" % fn)
     names = f.attrs.get("names")
-    head = [(dots[0][0], _int_header(f.data, list(names.data) if names is not None else None))]
+    head = [(dots[0][0], _codes_header(f, names))]
     head += [(name, _header_value(v)) for name, v in dots[1:]]
     given = dict((name, v) for name, v in args if name in others)
     for name in others:
@@ -357,7 +384,7 @@ def factor_dispatch(call, args, fn, others=("na.rm",)):
     method = "Summary.ordered" if ordered else "Summary.factor"
     msg = ("'%s' not defined for ordered factors" if ordered else "\u2018%s\u2019 not meaningful for factors") % fn
     err = RError(msg, Lang(sym(method), head))
-    err.frames = (method,)
+    err.frames = [method]
     raise err
 
 
@@ -627,9 +654,7 @@ def mean(sess, call, args):
         if name == "x":
             x = v
         elif name == "trim":
-            if not (isinstance(v, RVector) and v.type in ("integer", "double") and len(v.data) == 1 and v.data[0] is not None):
-                raise NotSupported("mean(trim =) other than one number")
-            trim = float(v.data[0])
+            trim = v
         elif name == "na.rm":
             # (mean.default drops NAs only for one TRUE: any other na.rm, 1 and "TRUE" included, keeps them,
             # R 4.5.3, unlike sum's coercion)
@@ -637,11 +662,18 @@ def mean(sess, call, args):
         else:
             raise NotSupported("mean() with other arguments")
     from .factors import is_factor
-    if not isinstance(x, RVector) or x.type == "character" or is_factor(x):
+    # (a factor is not numeric only while its codes are integers: arithmetic between a factor and an ordered one
+    # leaves doubles, whose mean R takes, R 4.5.3; and the trim is read only after this check, so mean(factor("a"),
+    # trim = NA) is NA with the warning)
+    if not isinstance(x, RVector) or x.type == "character" or (is_factor(x) and x.type == "integer"):
         if x is NULL or isinstance(x, RVector):
             sess.warn("argument is not numeric or logical: returning NA", _method_call(call))
             return RVector("double", [None])
         raise NotSupported("mean() of this kind of value")
+    if isinstance(trim, RVector):
+        if not (trim.type in ("integer", "double") and len(trim.data) == 1 and trim.data[0] is not None):
+            raise NotSupported("mean(trim =) other than one number")
+        trim = float(trim.data[0])
     if trim != trim:
         raise NotSupported("mean(trim = NaN)")
     # (a negative trim, -Inf included, trims nothing: mean(1:3, trim = -0.1) is 2, R 4.5.3)
