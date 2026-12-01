@@ -1867,7 +1867,12 @@ def _assign_path(obj, path, val):
         else:
             if i == len(obj) + 1:
                 raise MagmaError("Illegal indexing of non-existent component", ":=", False, pos)
-            new = _assign_path(obj[i - 1], path[1:], val)
+            try:
+                new = _assign_path(obj[i - 1], path[1:], val)
+            except MagmaError as e:
+                if e.where == ":=" and pos is not None:
+                    e.pos = pos  # (said at the first "[", as Magma says it)
+                raise
         if new is _DELETE:
             raise MagmaError("deleting a list's element is not supported yet", ":=", True, pos)
         if i == len(obj) + 1:
@@ -5074,8 +5079,8 @@ def _str1(v, indent, col, tail):
         for k, x in enumerate(v):
             comma = "," if k < len(v) - 1 else ""
             if _atomic(x) or type(x).__name__ == "MList":
-                # (a list after another element on a line of its own goes there too, 4 deeper)
-                text = _inline(x) if _atomic(x) else _str(x, indent + 4 if after else indent)
+                # (a list on a line of its own, or after an element on one, is laid out 4 deeper)
+                text = _inline(x) if _atomic(x) else _str(x, indent + 4 if struct else indent)
                 out += ("\n" + pad if after else " ") + text + comma
                 after = False
             else:
@@ -10120,10 +10125,11 @@ class MList(list):
         return _str(self)
 
 
-def _list(items):
-    """[* a, b, ... *]: a list of the values (copied when the list is
-    assigned or passed, as a sequence literal's are: _own)."""
-    return MList(items)
+def _list(items, copy=True):
+    """[* a, b, ... *]: a list of the values, each its own copy (a loop over the literal doesn't see a later
+    change to a variable in it); a comprehension's (copy False) are copied only when the list is assigned or
+    passed, as a sequence comprehension's are, so that a large one fits the heap."""
+    return MList([_own(x) for x in items] if copy else items)
 
 
 def _qexp(a, prec):
