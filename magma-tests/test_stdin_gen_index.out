@@ -19,3 +19,43 @@ Runtime error in '.': Value for name index (3) should be in the range [1..1]
     ^
 Runtime error in '.': Value for name index (3) should be in the range [1..1]
 
+x
+x
+x
+
+>> F<w> := GF(4); F.(true);
+                   ^
+Runtime error in '.': Bad argument types
+Argument types given: FldFin, BoolElt
+
+
+>> F.(2);
+    ^
+Runtime error in '.': Argument 2 (2) should be in the range [1 .. 1]
+
+
+>> R<y> := PolynomialRing(F); s := "a"; R.s;
+                                         ^
+Runtime error in '.': Bad argument types
+Argument types given: RngUPol[FldFin], MonStgElt
+
+
+>> N<a> := NumberField(PolynomialRing(Rationals()).1^2 - 2); N.(2);
+                                                              ^
+Runtime error in '.': Value for name index (2) should be in the range [1..1]
+
+
+>> F.2;
+    ^
+Runtime error in '.': Argument 2 (2) should be in the range [1 .. 1]
+
+
+>> N.2;
+    ^
+Runtime error in '.': Value for name index (2) should be in the range [1..1]
+
+
+>> K<z> := CyclotomicField(5); K.(2);
+                                ^
+Runtime error in '.': Value for name index (2) should be in the range [1..1]
+
