@@ -121,7 +121,7 @@ PARI's `quadclassunit`, which does not certify:
     |d| = 10^20 (6x at 10^32-10^36), quartics from about 10^33 (3.6x at
     10^41). Quintics and sextics are 5-122x slower at every size tested.
     Rerun: `sagebrush bench nf --large`.
-- **Integer algorithms:** factoring (Pollard rho and ECM), the Hermite and
+- **Integer algorithms:** factoring (Pollard rho, ECM and the quadratic sieve), the Hermite and
   Smith normal forms, exact LLL, and complex roots to any precision.
 
 **Exact linear algebra and polynomial arithmetic** (`engine/arith`,
@@ -267,7 +267,7 @@ POSIX defaults.
   `solve_right` and `solve_left` (`sagebrush.linalg`; checked by
   `sage-tests/test_linalg.sage`), and over ZZ `hermite_form`,
   `elementary_divisors`, `smith_form` and `LLL`. Also
-  `roots(RR)`, `roots(CC)`, and `factor(n)` by ECM. In Magma mode:
+  `roots(RR)`, `roots(CC)`, and `factor(n)` by ECM and the quadratic sieve. In Magma mode:
   `NumberField`, `QuadraticField`, `MaximalOrder`, `IntegralBasis`,
   `ClassGroup`, `ClassNumber`, `UnitGroup`, `Signature`, `Decomposition`,
   `Matrix`, `HermiteForm`, `SmithForm`, `ElementaryDivisors` and `LLL`.
@@ -423,9 +423,11 @@ pnpm test                             # the Node tests (about 24 min one after a
 The engine's Rust toolchain is pinned (`engine/rust-toolchain.toml`, 1.99.1;
 rustup installs it on the first `cargo` command under `engine/`), so that
 a fresh build gives exactly the bytes `wasm/pins.json` pins: CI rebuilds
-the modules and fails on master pushes, dispatches and the schedule if they
-differ. Bumping the toolchain is a deliberate pull request that commits the
-new pins with their size marker. The modules embed the crate registry's
+the modules and fails if they differ from pins that record their own
+source. A pull request never commits pins: master's CI commits them after
+the merge (design/wasm-artifacts.md section 13), and a release ships only a
+commit whose pins record its own source. Bumping the toolchain is a
+deliberate pull request with its size marker. The modules embed the crate registry's
 paths, so a local build reproduces the pinned bytes only with CI's path:
 
 ```sh
@@ -573,7 +575,7 @@ use sagebrush_bigint::BigInt;
 
 fn main() -> Result<(), String> {
     let z = |v: &[i64]| v.iter().map(|&c| BigInt::from(c)).collect::<Vec<_>>();
-    // 2^128 + 1 = 59649589127497217 * 5704689200685129054721 (ECM)
+    // 2^128 + 1 = 59649589127497217 * 5704689200685129054721 (the quadratic sieve)
     let n: BigInt = (BigInt::from(1) << 128u32) + 1;
     println!("{:?}", sagebrush_classgroup::api::factor_integer(&n)?);
     // Q[x]/(x^3 - 11): h = 2, R = 5.5872066260609077619 (assuming GRH: see k.certified)
@@ -674,8 +676,9 @@ workflows landed needs a new run (a push, or a re-run) before it can enter the q
 
 Build concurrency limits how many queue builds run at once; the group limits set how many passing entries land
 together. Every queue run tests its cumulative head with the full tier, so labels such as `full-ci` cannot be
-lost; the slower nightly tier stays nightly. A queue run is strict about the engine's modules: a stale
-`wasm/pins.json` fails it, as on a master push. Size comparisons use the payload's `base_sha` and `head_sha`, not
+lost; the slower nightly tier stays nightly. A queue run builds the engine's modules and uses that build: the
+pins are committed on master after the merge (design/wasm-artifacts.md section 13), and a build that differs from
+pins recording its own source fails it. Size comparisons use the payload's `base_sha` and `head_sha`, not
 a moving master or `HEAD^1`, so a group is measured as one change.
 
 The guarded merge script must retain review, expected-head and required-check
