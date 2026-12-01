@@ -21,3 +21,8 @@ t := rec< RF | seq := [ <111111111111111111111111111111, 22222222222222222222222
 t := rec< RF | n := 1/33333333333333333333333333333333333333333333333333333333333333333333 >; t;
 RF := recformat< n : Integers(), misc, seq : SeqEnum >;
 t := rec< RF | seq := [ 4.7, 1.9 ], n := 51/3 >; t;
+// a string ending in "]" or "}" in column 79, and a record followed by a comma: no closer in column 80
+RF := recformat< n >;
+t := rec< RF | n := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa]" >; t;
+t := rec< RF | n := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}" >; t;
+[rec<RF | n := [111111111111111111111111111111, 222222222222222222222222222222]>, rec<RF | n := [1]>];

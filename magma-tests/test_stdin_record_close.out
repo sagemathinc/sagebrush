@@ -47,3 +47,16 @@ rec<RF |
 rec<RF | 
     n := 17,
     seq := [ 4.70000000000000000000000000000, 1.90000000000000000000000000000 ]>
+rec<RF | 
+    n := aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa]\
+    >
+rec<RF | 
+    n := aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}\
+    >
+[
+    rec<RF | 
+        n := [ 111111111111111111111111111111, 222222222222222222222222222222 
+        ]>,
+    rec<RF | 
+        n := [ 1 ]>
+]
