@@ -36,7 +36,7 @@ Steps:
 
 The corpus is regenerated from its seeds; `SHA256SUMS` pins it.
 
-## Algorithm (planned)
+## Algorithm
 
 1. **The determinant**, multimodular. For a nonsquare or singular A, first a maximal nonsingular
    minor: the rank profile modulo a random prime, checked by the end result.
@@ -67,16 +67,37 @@ Sage is a black box: run as the oracle, its source not read.
 
 | share | predicted | actual |
 |---|---:|---:|
-| research | 5% | |
-| benchmark and harness | 15% | |
-| running benchmarks | 10% | |
-| implementing | 25% | |
-| tests | 10% | |
-| performance | 15% | |
-| review, CI and integration | 20% | |
+| research | 5% | 5% |
+| benchmark and harness | 15% | 20% |
+| running benchmarks | 10% | 10% |
+| implementing | 25% | 35% |
+| tests | 10% | 10% |
+| performance | 15% | (step c) |
+| review, CI and integration | 20% | (pending) |
+
+(Actuals to the first engine version, about a day of work; review not started.)
 
 Total predicted: about 4 working days, the first PR after about 1.5.
 
 ## As built
 
-(Filled in with each step.)
+- **The fast route** (`engine/arith/src/snf.rs`), for square nonsingular matrices, as planned. One change: the
+  dual vector N need not have a unit coordinate. The modulus s is replaced by its largest divisor prime to some
+  N_j; the row lattice still lies in {z : z . N = 0 mod s'}, and only m = d / s' grows.
+- **U comes from one lift**: U A = D V^-1, from `lift_integral`. That is p-adic lifting with balanced digits, which
+  ends with a zero residual exactly when the solution is integral. The matrix's entries are split into limbs, so
+  the residual update stays in i128 arithmetic. Only V and V^-1 are recorded; row operations are free.
+- **The compression route**: rectangular and singular matrices are reduced to a square nonsingular one, as in the
+  module's notes. S = [A_P | E] with random E; U1 = T S^-1; then the same step on A1's transpose.
+- **The general route**: least-pivot elimination with transforms, the fallback whenever a step above gives up.
+- **Certificates**: the lift's exact end proves U A V = D, with |det U| = 1 since prod(D) = d and V is a product
+  of elementary operations. The benchmark's checker re-proves every output independently with FLINT.
+- **Tests**: unit tests cover each route, the block's divisibility step, the limbed lift and the lift's refusal of
+  a fraction. Ten planted mutants are all caught. `sage-tests/test_zz_smith_engine` holds Sage's D for fixed
+  formula matrices, with U and V only checked.
+
+Known gaps (step c):
+- Singular matrices whose pivot columns are far from saturated: the second compression's transforms get large
+  (13 s against Sage's 0.39 s at n = 100, rank 97).
+- Matrices with many nontrivial invariants (the chain family): the block reduction gives up, and the general route
+  is slow. Sage itself takes 43 s at n = 50 and over 300 s at n = 100.
