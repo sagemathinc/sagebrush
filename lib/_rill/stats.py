@@ -162,7 +162,8 @@ def zapsmall(vals, digits):
     if not fin:
         return list(vals)
     mx = max(fin)
-    d = max(0, digits - math.ceil(math.log10(mx))) if mx > 0 else digits
+    # (R 4.5.3 rounds log10 of the largest: zapsmall(c(0.123456789, 9.99), 5) keeps 4 decimals, 1.23's 5)
+    d = max(0, digits - round(math.log10(mx))) if mx > 0 else digits
     return [v if v is None or v != v or v in (math.inf, -math.inf) else round_digits(v, d) for v in vals]
 
 
@@ -791,6 +792,8 @@ def summary(sess, call, args):
     obj = _arg(args, "object")
     digits = _arg(args, "digits")
     qtype = _arg(args, "quantile.type")
+    if _is_data_frame(obj):
+        return _summary_df(sess, obj, digits, _arg(args, "maxsum"))
     if obj is NULL:
         return RVector("character", ["0", "NULL", "NULL"],
                        {"names": RVector("character", ["Length", "Class", "Mode"]), "class": _summary_class()})
@@ -828,24 +831,138 @@ def summary(sess, call, args):
         return RVector("double", out, {"names": RVector("character", names), "class": _summary_class()})
 
 
-def _summary_factor(obj, maxsum):
+def _factor_counts(obj, m):
+    """summary.factor's (names, counts): the levels' counts; past m slots (an NA count takes one), the m - 1 most
+    frequent, in decreasing order (ties in level order), and "(Other)" for the rest; then "NA's"."""
     from .factors import levels_of
     levels = levels_of(obj)
     counts = [0] * len(levels)
     nas = 0
     for e in obj.data:
-        if e is None:
+        if e is None or e != e:
             nas += 1
         else:
-            counts[e - 1] += 1
-    m = 100 if maxsum is MISSING else _number(maxsum, "summary(maxsum =)")
-    if len(levels) + (1 if nas else 0) > m:
-        raise NotSupported("summary() of a factor with more levels than maxsum")
+            # (codes as tabulate reads them: truncated, and only those of a level counted; factor/ordered arithmetic
+            # leaves doubles such as 0.5, R 4.5.3)
+            k = int(e)
+            if 1 <= k <= len(levels):
+                counts[k - 1] += 1
     names, out = list(levels), counts
+    slots = m - 1 if nas else m
+    if len(levels) > slots:
+        order = sorted(range(len(levels)), key=lambda i: -counts[i])
+        keep, rest = order[:max(0, slots - 1)], order[max(0, slots - 1):]
+        names = [levels[i] for i in keep] + ["(Other)"]
+        out = [counts[i] for i in keep] + [sum(counts[i] for i in rest)]
     if nas:
         names, out = names + ["NA's"], out + [nas]
+    return names, out
+
+
+def _summary_factor(obj, maxsum):
+    m = 100 if maxsum is MISSING else _number(maxsum, "summary(maxsum =)")
+    names, out = _factor_counts(obj, m)
     # (no levels and no NA: integer(0), unnamed)
     return RVector("integer", out, {"names": RVector("character", names)} if out else None)
+
+
+def _is_data_frame(v):
+    from .values import RList
+    cls = v.attrs.get("class") if isinstance(v, RList) and v.attrs else None
+    return cls is not None and "data.frame" in cls.data
+
+
+def _numeric_strings(vals, nas, d, scipen):
+    """format.summaryDefault's strings: the six values zapped and formatted together, an NA count apart."""
+    from . import fmt
+    vals = zapsmall(vals, d + 4)
+    strs = fmt.format_real(vals, d, scipen)
+    w = max(fmt.width(t) for t in strs)
+    return [t.rjust(w) for t in strs] + (fmt.format_real([float(nas)], d, scipen) if nas else [])
+
+
+def _summary_df(sess, df, digits, maxsum):
+    """summary.data.frame: each column's summary as cells "name:value  ", the names and the values each padded
+    to their widest, under its name indented by floor(names' width - nchar(name) / 2); a "table" of strings,
+    NA where a column has fewer cells (digits = max(3, digits - 3) by default, maxsum = 7)."""
+    from . import fmt
+    d = max(3, sess.options["digits"] - 3) if digits is MISSING else int(_number(digits, "summary(digits =)"))
+    m = 7 if maxsum is MISSING else _number(maxsum, "summary(maxsum =)")
+    cols, heads = [], []
+    # (the peak: each column's copy as floats, one at a time, and every cell string; the cells' own widths are
+    # reserved again, measured, when printed)
+    longest = max([len(c.data) for c in df.data if isinstance(c, RVector)] + [0])
+    with mem.reserve(0, "character", (longest, "double"), (9 * len(df.data), "character")):
+        return _summary_df_cells(sess, df, d, m, cols, heads)
+
+
+def _summary_df_cells(sess, df, d, m, cols, heads):
+    from . import fmt
+    for col, name in zip(df.data, df.attrs["names"].data):
+        if _is_factor(col):
+            names, counts = _factor_counts(col, m)
+            vals = [str(c) for c in counts]
+            w = max([len(v) for v in vals] + [0])
+            vals = [v.rjust(w) for v in vals]
+        elif not isinstance(col, RVector) or (col.attrs and set(col.attrs) - {"names"}):
+            raise NotSupported("summary() of a data frame with this kind of column")
+        elif col.type == "logical":
+            shown = [(k, c) for k, c in (("FALSE", col.data.count(False)), ("TRUE", col.data.count(True)),
+                                         ("NA's", sum(1 for e in col.data if e is None))) if c]
+            names, vals = ["Mode"] + [k for k, _ in shown], ["logical"] + [str(c) for _, c in shown]
+        elif col.type in ("integer", "double"):
+            keep = [float(e) for e in col.data if not _missing(e)]
+            nas = len(col.data) - len(keep)
+            q = _quantiles(sess, keep, [0.0, 0.25, 0.5, 0.75, 1.0], False, 7, None)
+            mean = _ld_mean(lambda: iter(keep), len(keep), col.type == "double")
+            names = list(SUMMARY_NAMES) + (["NA's"] if nas else [])
+            vals = _numeric_strings([q[0], q[1], q[2], mean, q[3], q[4]], nas, d, sess.options["scipen"])
+        else:
+            names, vals = ["Length", "Class", "Mode"], [str(len(col.data)), col.type, col.type]
+        lw = max(fmt.width(n) for n in names)
+        vw = max(fmt.width(v) for v in vals)
+        cols.append([n + " " * (lw - fmt.width(n)) + ":" + v + " " * (vw - fmt.width(v)) + "  "
+                     for n, v in zip(names, vals)])
+        heads.append(" " * max(0, math.floor(lw - fmt.width(name) / 2)) + name)
+    nrow = max([len(c) for c in cols] + [0])
+    data = []
+    for c in cols:
+        data.extend(c + [None] * (nrow - len(c)))
+    from .values import RList
+    return RVector("character", data, {
+        "dim": RVector("integer", [nrow, len(cols)]),
+        "dimnames": RList([RVector("character", [""] * nrow), RVector("character", heads)]),
+        "class": RVector("character", ["table"])})
+
+
+def print_table(sess, v):
+    """print() of a character "table" with dimnames (summary.data.frame's): unquoted, left-justified, NA blank,
+    each column the width of its widest cell or head, in blocks narrower than the line (R 4.5.3 wraps a block that
+    would fill it exactly)."""
+    from . import fmt
+    from .base import _print_reservation
+    nrow, ncol = v.attrs["dim"].data
+    rows, heads = (x.data for x in v.attrs["dimnames"].data)
+    if nrow == 0 or ncol == 0:
+        # (R 4.5.3: summary(data.frame()) prints "< table of extent 0 x 0 >")
+        sess.write_out("< table of extent %d x %d >\n" % (nrow, ncol))
+        return
+    cells = ["" if e is None else e for e in v.data]
+    with _print_reservation(RVector("character", cells)):
+        lab = max([fmt.width(r) for r in rows] + [0])
+        widths = [max([fmt.width(heads[j])] + [fmt.width(cells[j * nrow + i]) for i in range(nrow)]) for j in range(ncol)]
+        out, j = [], 0
+        while j < ncol:
+            k, used = j, lab
+            while k < ncol and (k == j or used + 1 + widths[k] < sess.options["width"]):
+                used += 1 + widths[k]
+                k += 1
+            pad = lambda t, w: t + " " * (w - fmt.width(t))
+            out.append(" " * lab + "".join(" " + pad(heads[c], widths[c]) for c in range(j, k)) + "\n")
+            for i in range(nrow):
+                out.append(pad(rows[i], lab) + "".join(" " + pad(cells[c * nrow + i], widths[c]) for c in range(j, k)) + "\n")
+            j = k
+        sess.write_out("".join(out))
 
 
 def print_summary_default(sess, v, digits=None):
@@ -860,10 +977,10 @@ def print_summary_default(sess, v, digits=None):
             strs = ["NA" if s is None else s for s in v.data]
         elif v.type == "double":
             has_na = bool(names) and names[-1] == "NA's"
-            vals = zapsmall(v.data[:-1] if has_na else v.data, d + 4)
             if has_na:
-                strs = fmt.format_real(vals, d, opts.scipen) + fmt.format_real([v.data[-1]], d, opts.scipen)
+                strs = _numeric_strings(v.data[:-1], v.data[-1], d, opts.scipen)
             else:
+                vals = zapsmall(v.data, d + 4)
                 strs = ["" if _missing(e) else s for e, s in zip(vals, fmt.format_real(vals, d, opts.scipen))]
         else:
             raise NotSupported("printing this summary")

@@ -765,6 +765,11 @@ def print_value(sess, v, digits=None):
         from .stats import print_summary_default
         print_summary_default(sess, v, digits)
         return
+    if isinstance(v, RVector) and v.type == "character" and v.attrs and "class" in v.attrs and \
+            "table" in v.attrs["class"].data and "dim" in v.attrs and "dimnames" in v.attrs:
+        from .stats import print_table
+        print_table(sess, v)
+        return
     if frames.is_df(v):
         strings, extra = frames.print_need(v)
         with mem.reserve(0, "character", (strings, "character"), extra_bytes=extra):

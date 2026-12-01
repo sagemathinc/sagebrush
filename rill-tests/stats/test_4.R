@@ -1,0 +1,47 @@
+# Rill corpus: summary() of a data frame and its printing as a table (lib/_rill/stats.py), against R 4.5.3.
+# Each case runs in a fresh R session; its recorded output is test_4.out.json (run.py --regen).
+# (sum-df-*, summary-df-no-columns and the factor folding cases were written for #3150's review.)
+#-- sum-df-mtcars
+summary(mtcars)
+#-- sum-df-iris
+summary(iris)
+#-- sum-df
+summary(data.frame(x = 1:4, y = c(2.5, 3, 4, 10)))
+#-- sum-df-mixed
+summary(data.frame(n = c(1, 2, 3), f = factor(c("u", "v", "u")), s = c("p", "q", "r")))
+#-- sum-df-na
+summary(data.frame(a = c(1, NA, 3))); summary(data.frame(a = c(1, 2, NA), b = c("x", "y", "z"), f = factor(c("u", "v", "u")), l = c(TRUE, NA, FALSE)))
+#-- sum-df-logical
+summary(data.frame(b = c(TRUE, FALSE, TRUE)))
+#-- sum-df-headers
+summary(data.frame(abcd = 1:3, abcdefghijkl = 1:3, averyveryverylongname = 1:3)); summary(data.frame(abcdefghijklmnop = c(1, 2), i = 1:2))
+#-- sum-df-factor-counts
+summary(data.frame(f = factor(c("a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "bb", NA))))
+#-- sum-df-logical-counts
+summary(data.frame(b = c(TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, FALSE, NA)))
+#-- sum-df-wrap
+summary(data.frame(alpha = c(10.4, 15.2, 33.9), beta = c(4, 6, 8), gamma = c(71.1, 120.8, 472),
+                   delta = c(52, 96.5, 335), epsilon = c(2.76, 3.08, 4.93), zeta = c(0, 0.4375, 1)))
+#-- sum-df-wrap-at-width
+summary(data.frame(a = c(10.4, 15.2, 33.9), b = c(10.4, 15.2, 33.9), c = c(10.4, 15.2, 33.9),
+                   d = c(10.4, 15.2, 33.9), e = c(10.4, 15.2, 33.9)))
+#-- summary-df-no-columns
+summary(data.frame()); summary(data.frame(a = 1:2)[, 0]); x <- summary(data.frame()); dim(x)
+#-- sum-df-factor-other
+summary(data.frame(f = factor(letters[1:10]))); summary(data.frame(f = factor(c(letters[1:10], NA)))); summary(data.frame(f = factor(rep(letters[1:9], 9:1))))
+#-- sum-df-factor-na-slot
+summary(data.frame(f = factor(c(rep(letters[1:8], 8:1), NA, NA)))); summary(data.frame(f = factor(letters[1:7]))); summary(data.frame(f = factor(c(letters[1:7], NA))))
+#-- sum-df-factor-sorted
+summary(data.frame(f = factor(letters[1:8]))); summary(data.frame(f = factor(c("b", "a", "b", "c", "c", "c", "d", "e", "f", "g", "h"))))
+#-- sum-df-padded-column
+summary(data.frame(x = 1:12, f = factor(letters[1:12])))
+#-- sum-df-zap-digits
+summary(data.frame(s = c(1e-10, 1, 2), t = c(NA, NaN, 1))); summary(data.frame(x = c(1.5, 2.25, 1000))); summary(data.frame(a = 1:3), digits = 2)
+#-- sum-df-table-dim
+x <- summary(data.frame(a = 1:3, b = c(0.001, 2, 3))); dim(x); x
+#-- sum-factor-double-codes
+f <- factor(c("a", "a")) / ordered(c("a", "b")); summary(f)
+#-- sum-factor-double-codes-frame
+f <- factor(c("a", "b", "b")) / ordered(c("b", "a", "b")); summary(f); summary(data.frame(f = f))
+#-- sum-factor-double-codes-na
+f <- factor(c("a", "b", NA)) * ordered(c("b", "b", "a")); summary(f)
