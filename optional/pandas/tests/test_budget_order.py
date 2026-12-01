@@ -148,8 +148,9 @@ case("mangle.unique-zero", lambda: (lambda h, b: (_mangle(h, b), h.reads))(Heade
 # dropped before its charge is returned (_mangle), so one candidate at most is
 # live at a time.  What Python can observe is the charge side: the least
 # budget that admits the chain is what the result keeps plus the names-seen
-# entries (100 B each), the same overhead as a chain with no collisions; the
-# 40 taken candidates add nothing.  (A str can't be weakly referenced, so the
+# and header-reserved entries (100 B each, two per label: every header label is
+# reserved, as pandas 3.1 de-duplicates), the same overhead as a chain with no
+# collisions; the 40 taken candidates add nothing.  (A str can't be weakly referenced, so the
 # reference's own drop is ordered in the code, not observed here.)
 LONG = "x" * 200
 CHAIN = [LONG + ".%d" % k for k in range(1, 41)] + [LONG, LONG]
