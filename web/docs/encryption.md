@@ -38,12 +38,12 @@ These are encrypted on the way and at rest, but Sagebrush's server can read them
 - **Agents' conversation logs** that Sagebrush keeps so you can read them on another device.
 - **The relay to your own computers**: a remote notebook or terminal, and an agent's requests, pass through Sagebrush's relay.
 - **Agents' access to your files:** the folders you name when you give an agent access, and the path each of its calls asks for (kept for 7 days in its access log), are stored in plaintext (listed above). Under end-to-end encryption the server can't list or read your files for an agent, so an agent's access doesn't reach them yet.
-- **Boards' contents and TimeTravel aren't synced yet.** Boards can appear in the synced file list, but their contents and history can't be opened on another device through sync yet.
 
 ## The limits {#limits}
 
 - **A web page uses its keys while it's open.** A page served by a compromised or compelled server could use them. This is true of any end-to-end encrypted web app.
 - **A device you add can read everything in your synced workspace,** and can keep a copy of what it has read. Removing a device stops it reading what's written afterwards, but it can't make it forget.
+- **Boards' contents and TimeTravel aren't synced yet.** Boards can appear in the synced file list, but their contents and history can't be opened on another device through sync yet.
 - **Live cursors aren't shared** between your devices while end-to-end encryption is on.
 - **Each browser keeps its own copy of your files and notebooks, unencrypted,** in that browser's storage on that device. End-to-end encryption protects what's on the server, not what's on your devices.
 
