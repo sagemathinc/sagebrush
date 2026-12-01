@@ -416,6 +416,11 @@
    "reason": "strings holding invalid UTF-8 and several warnings in one statement (A1.4)",
    "sha256": "8803a1e56a0393a458760f8b34aced6532561ba3a73928c7259c3b04b92ba593"
   },
+  "rill-tests/parse/test_8.R#surrogate-run-after-statement": {
+   "class": "not-implemented",
+   "reason": "strings holding invalid UTF-8 (unpaired surrogates) and several warnings in one statement (A1.4)",
+   "sha256": "3ab3d5dbb32be7dd4c4367694e3966b10ba569aebbdd66fcbf484e39c4b406b5"
+  },
   "rill-tests/str/test_1.R#str-10": {
    "class": "not-implemented",
    "reason": "strsplit isn't implemented yet (A3: strings, the next strings PR)",
