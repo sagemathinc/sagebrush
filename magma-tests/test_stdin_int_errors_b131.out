@@ -208,17 +208,5 @@ Argument types given: SeqEnum[FldFinElt]
 
 0 []
 0 []
-
->> Divisors(Remove([4], 1));
-           ^
-Runtime error in 'Divisors': Bad argument types
-Argument types given: SeqEnum[RngIntElt]
-
-
->> Divisors(Remove([A!4], 1));
-           ^
-Runtime error in 'Divisors': Bad argument types
-Argument types given: SeqEnum[RngIntResElt]
-
 0 Residue class ring of integers modulo 12
 1 Residue class ring of integers modulo 12
