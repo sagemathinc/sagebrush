@@ -250,6 +250,49 @@ try {
   const after = await PN6.ev(`code(async () => (await K.DeviceKeys.load(await idOf("A"), transport("A"))) === null)`);
   ok(gone.code === "stale" && after.ok === true, "N (second): another entry at h+1, so its pending record is erased and it has no device", { gone, after });
 
+  // ---- E's append fails and its chain read fails (a crash, in effect); a reload resumes it with the identical bytes
+  const PN7 = await open(ON2);
+  await PN7.ev(`code(async () => { const r = indexedDB.deleteDatabase("sagebrush-e2e-v1"); await new Promise((ok) => { r.onsuccess = r.onerror = r.onblocked = ok; }); return true; })`);
+  const s10 = await PN7.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("resume", await idOf("A"), transport("A")); return req.session; })`);
+  const e10 = PE.ev(`code(async () => {
+    window.posts = [];
+    const dead = async (m, path, body) => { if (path.includes("/e2e/chain")) { if (m === "POST") posts.push(body); throw new Error("offline"); } return transport("A")(m, path, body); };
+    const k = await K.DeviceKeys.load(await idOf("A"), transport("A"));
+    window.ap10 = await k.approveEnrollment(${J(s10.ok)}, fast);
+    ap10.a.t = dead;
+    await ap10.code(fast); return true; })`);
+  await PN7.ev(`code(() => req.code(fast))`);
+  await e10;
+  const app10 = await PE.ev(`code(async () => { const r0 = ap10.a.refresh; ap10.a.refresh = async () => { const t = ap10.a.t; ap10.a.t = transport("A"); try { return await r0(); } finally { ap10.a.t = t; } }; return await ap10.approve(); })`);
+  await PN7.ev(`code(() => req.approved(fast))`);
+  const len10 = (await chainOf("A")).entries.length;
+  const c10 = await PE.ev(`code(() => ap10.complete(fast))`);
+  ok(c10.code === "server" && (await chainOf("A")).entries.length === len10, "E: an append that can't be sent or confirmed stays stored (not re-signed)", { app10, c10 });
+  const res = await PE.ev(`code(async () => {
+    const sent = [];
+    const spy = async (m, path, body) => { if (m === "POST" && path.endsWith("/e2e/chain")) sent.push(body); return transport("A")(m, path, body); };
+    const k = await K.DeviceKeys.load(await idOf("A"), spy);
+    const out = await k.resumeEnrollments();
+    return { out, same: sent.length === 1 && posts.length >= 1 && posts.every((p) => p === sent[0]) && typeof sent[0] === "string" };
+  })`);
+  ok(res.ok?.out?.[0]?.outcome === "done" && res.ok.same === true, "E: a reload resumes the stored append with byte-identical request bytes", res);
+  const n10 = await PN7.ev(`code(async () => !!(await req.finish(fast)).device.id)`);
+  ok(n10.ok === true, "N: becomes the device after E's resumed append", n10);
+
+  // ---- Start over after phase 5 (the person's action): the record goes; a late add is an orphan device, removable
+  const PN8 = await open(ON2);
+  await PN8.ev(`code(async () => { const r = indexedDB.deleteDatabase("sagebrush-e2e-v1"); await new Promise((ok) => { r.onsuccess = r.onerror = r.onblocked = ok; }); return true; })`);
+  const s11 = await PN8.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("orphan", await idOf("A"), transport("A")); return req.session; })`);
+  const e11 = PE.ev(`code(async () => { window.ap11 = await keys.approveEnrollment(${J(s11.ok)}, fast); await ap11.code(fast); await ap11.approve(); return true; })`);
+  await PN8.ev(`code(() => req.code(fast))`);
+  await e11;
+  await PN8.ev(`code(() => req.approved(fast))`);
+  const so = await PN8.ev(`code(async () => { await K.startOverEnrollment(await idOf("A")); return (await K.DeviceKeys.load(await idOf("A"), transport("A"))) === null; })`);
+  ok(so.ok === true, "N: Start over (the person's action) erases the record: no device, no pending", so);
+  const c11 = await PE.ev(`code(() => ap11.complete(fast))`);
+  const orphan = await PE.ev(`code(async () => { const v = await keys.chain(true); return v.device(${J(c11.ok?.device ?? "")}) !== null; })`);
+  ok(typeof c11.ok?.device === "string" && orphan.ok === true, "the late add lands as an orphan device in the chain (listed, to be removed by the person)", { c11, orphan });
+
   // ---- an IndexedDB written by version 1 opens under version 2 with its device and pin unchanged
   const PV = await open(ON2);
   const upg = await PV.ev(`(async () => {

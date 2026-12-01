@@ -365,6 +365,24 @@ export class DeviceKeys implements OpKeys {
     }, o);
   }
 
+  /** Finish this device's enrollment approvals that reached their append (after a reload, a crash or a lost answer):
+   * each stored request is re-sent byte for byte, or found on the chain. Returns each session's outcome. */
+  async resumeEnrollments(): Promise<{ session: string; outcome: "done" | "stale" | "pending" }[]> {
+    await this.live();
+    const tx = (await open()).transaction("pending", "readonly");
+    const keys = (await req(tx.objectStore("pending").getAllKeys())) as string[];
+    const out: { session: string; outcome: "done" | "stale" | "pending" }[] = [];
+    for (const k of keys) {
+      if (!k.startsWith(`E:${this.account}:`)) continue;
+      const p = await pendingGet<PendingE>(k);
+      if (!p) continue;
+      // (an approval that never reached its append is abandoned: the new browser's session expires by itself)
+      if (!p.pkg) { await pendingDelete(k); continue; }
+      out.push({ session: p.session, outcome: await appendStored(this.account, p.session, this.t) });
+    }
+    return out;
+  }
+
   /** Epoch n's keys: from the device's wrapper (the current epoch) or the keyrings back from it; null if this device
    * can't reach them (it was added after that epoch's keyring chain began, or removed). */
   async epochKeys(n: number): Promise<EpochKeys | null> {
