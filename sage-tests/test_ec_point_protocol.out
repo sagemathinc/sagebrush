@@ -85,3 +85,9 @@ OverflowError
 ValueError
 OverflowError
 False
+False
+TypeError
+False
+TypeError
+OverflowError
+ValueError

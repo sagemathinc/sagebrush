@@ -123,3 +123,11 @@ class MyFloat(float):
     pass
 for f in [lambda: F5.count_points(MyFloat('inf')), lambda: F5.count_points(MyFloat('nan')), lambda: [float('inf')] in TD, lambda: [float('nan')] in TD]:
     show(f)
+# RR's infinities by their class: no coefficient; a float subclass named as RR's is a float
+for x in [RR('inf'), RR('-inf')]:
+    show(lambda: [x] in TD)
+    show(lambda: TD([x]))
+class RealNumber(float):
+    pass
+for f in [lambda: F5.count_points(RealNumber('inf')), lambda: F5.count_points(RealNumber('nan'))]:
+    show(f)

@@ -369,9 +369,12 @@ def _coefficient_or_none(c):
 
 def _exact_coefficient(c):
     from _sage_ec_ff import _exact_integer, _zz_text
-    if isinstance(c, float) and c in (float("inf"), float("-inf")):
+    import _sage_lang
+    if isinstance(c, float) and not isinstance(c, _sage_lang.RealNumber) and c in (float("inf"), float("-inf")):
         # (int()'s error, as Sage's: [float('inf')] in T is an OverflowError;
-        # a NaN is no coefficient, [float('nan')] in T is False)
+        # a NaN is no coefficient, [float('nan')] in T is False; RR's
+        # infinity, by its class, is no coefficient either: [RR('inf')] in T
+        # is False)
         int(c)
     if isinstance(c, (str, bytes)):
         # (integer text is its integer, read as ZZ reads it: Sage's T(['2'])

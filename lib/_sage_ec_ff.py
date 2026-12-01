@@ -864,9 +864,10 @@ class EllipticCurve_finite_field:
         # (an exact integer, as in Sage: True, QQ(2), 2.0 and '2' are 1, 2,
         # 2, 2, and text is read as ZZ reads it, '0x2' too; an infinite or
         # NaN float is int()'s error, and an RR one refused, as in Sage)
-        if isinstance(n, float) and type(n).__name__ not in ("RealNumber", "_RealLiteral") and (n != n or n in (float("inf"), float("-inf"))):
-            # (a float's, a float subclass's or RDF's; RR's reals are float
-            # subclasses too, and refused below)
+        import _sage_lang
+        if isinstance(n, float) and not isinstance(n, _sage_lang.RealNumber) and (n != n or n in (float("inf"), float("-inf"))):
+            # (a float's, a float subclass's or RDF's; RR's reals, by their
+            # class, are float subclasses too, and refused below)
             int(n)
         if isinstance(n, (str, bytes)):
             v = _zz_text(n)
