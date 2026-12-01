@@ -334,14 +334,15 @@ def dollar_assign(sess, call, args):
     x, name, value = args[0][1], args[1][1].data[0], args[2][1]
     if not is_df(x):
         raise NotSupported("$<- on this kind of value")
-    names = list(x.attrs["names"].data)
-    at = names.index(name) if name in names else None
+    old = x.attrs["names"].data
     if value is NULL:
-        # (the column list and names, at most as many as x's, reserved before the name is looked for)
-        with mem.reserve(0, "list", (len(x.data), "list"), (len(names), "character")):
-            if at is None:
+        # (the column list and names, at most as many as x's, reserved before the name is looked for or anything
+        # is copied)
+        with mem.reserve(0, "list", (len(x.data), "list"), (len(old), "character")):
+            if name not in old:
                 return x
-            kept = names[:at] + names[at + 1:]
+            at = old.index(name)
+            kept = old[:at] + old[at + 1:]
             return RList(x.data[:at] + x.data[at + 1:], dict(x.attrs, names=RVector("character", kept)))
     if not _column_ok(value):
         raise NotSupported("$<- with this kind of value")
@@ -356,15 +357,17 @@ def dollar_assign(sess, call, args):
                      Lang(sym("$<-.data.frame"), [(None, sym("*tmp*")), (None, sym(name)), ("value", shown)]))
         err.frames = ("$<-", "$<-.data.frame")
         raise err
-    attrs = {a: v for a, v in value.attrs.items() if a != "names"} if value.attrs else None
-    with mem.reserve(n if k != n else 0, value.type, (len(x.data) + 1, "list"), (len(names) + 1, "character")):
+    # (the column, recycled when it is shorter, and the column list and names, one more than x's, reserved before
+    # anything is copied)
+    with mem.reserve(n if k != n else 0, value.type, (len(x.data) + 1, "list"), (len(old) + 1, "character")):
+        attrs = {a: v for a, v in value.attrs.items() if a != "names"} if value.attrs else None
         col = RVector(value.type, value.data if k == n else value.data * (n // k), attrs or None)
-        cols = list(x.data)
-        if at is None:
+        cols, names = list(x.data), list(old)
+        if name in old:
+            cols[old.index(name)] = col
+        else:
             cols.append(col)
             names.append(name)
-        else:
-            cols[at] = col
         return RList(cols, dict(x.attrs, names=RVector("character", names)))
 
 
