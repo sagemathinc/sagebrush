@@ -4375,10 +4375,17 @@ getset(object, "__dict__", (o) => {
   const isNum = (x: any) => O.isPyInt(x) || O.isPyFloat(x);
   const bits = [["and", O.and], ["or", O.or], ["xor", O.xor]] as const;
   const intValue = (x: any) => typeof x === "boolean" ? +x : x;
+  // NumPy's wide ints are represented as boxed int subclasses. Leave them boxed
+  // here so a Python bool on the left can reach the NumPy reflected operator.
+  const numValue = (x: any): any => {
+    if (x instanceof IntLayout && x.$cls.$module === "numpy" && (x.$cls.$name === "int64" || x.$cls.$name === "uint64")) return x;
+    return unbox(x);
+  };
   const numDunders = (cls: PyType, ok: (x: any) => boolean, intOnly: boolean) => {
+    const operandValue = intOnly ? numValue : unbox;
     const bin = (name: string, f: (a: any, b: any) => any) => {
-      method(cls, `__${name}__`, (a: any, b: any) => ((b = unbox(b)), ok(b) ? f(unbox(a), b) : NotImplemented));
-      method(cls, `__r${name}__`, (a: any, b: any) => ((b = unbox(b)), ok(b) ? f(b, unbox(a)) : NotImplemented));
+      method(cls, `__${name}__`, (a: any, b: any) => ((b = operandValue(b)), ok(b) ? f(unbox(a), b) : NotImplemented));
+      method(cls, `__r${name}__`, (a: any, b: any) => ((b = operandValue(b)), ok(b) ? f(b, unbox(a)) : NotImplemented));
     };
     bin("add", O.add);
     bin("sub", O.sub);
@@ -4390,7 +4397,7 @@ getset(object, "__dict__", (o) => {
     // Float's slot refuses a modulus before looking at the other operand.
     method(cls, "__pow__", (a: any, b: any, m: any = null) => {
       if (m !== null && !intOnly) raise(T.TypeError, "pow() 3rd argument not allowed unless all arguments are integers");
-      b = unbox(b);
+      b = operandValue(b);
       if (!ok(b)) return NotImplemented;
       if (m === null) return O.pow(unbox(a), b);
       m = unbox(m);
@@ -4398,7 +4405,7 @@ getset(object, "__dict__", (o) => {
     });
     method(cls, "__rpow__", (a: any, b: any, m: any = null) => {
       if (m !== null && !intOnly) raise(T.TypeError, "pow() 3rd argument not allowed unless all arguments are integers");
-      b = unbox(b);
+      b = operandValue(b);
       if (!ok(b)) return NotImplemented;
       if (m === null) return O.pow(b, unbox(a));
       m = unbox(m);
@@ -4413,7 +4420,7 @@ getset(object, "__dict__", (o) => {
     // (int's take only ints, float's ints and floats: int.__eq__(1, 1.0) is
     // NotImplemented, as CPython's long_richcompare; astra3 A01)
     for (const [n, f] of [["eq", O.eq], ["ne", O.ne], ["lt", O.lt], ["le", O.le], ["gt", O.gt], ["ge", O.ge]] as const) {
-      method(cls, `__${n}__`, (a: any, b: any) => ((b = unbox(b)), ok(b) ? f(unbox(a), b) : NotImplemented));
+      method(cls, `__${n}__`, (a: any, b: any) => ((b = operandValue(b)), ok(b) ? f(unbox(a), b) : NotImplemented));
     }
     method(cls, "__neg__", (a: any) => O.neg(unbox(a)));
     method(cls, "__pos__", (a: any) => O.pos(unbox(a)));
@@ -4423,8 +4430,8 @@ getset(object, "__dict__", (o) => {
   numDunders(int, O.isPyInt, true);
   numDunders(float, isNum, false);
   for (const [name, f] of bits) {
-    method(T.bool, `__${name}__`, (a: any, b: any) => ((b = unbox(b)), O.isPyInt(b) ? f(a, b) : NotImplemented));
-    method(T.bool, `__r${name}__`, (a: any, b: any) => ((b = unbox(b)), O.isPyInt(b) ? f(b, a) : NotImplemented));
+    method(T.bool, `__${name}__`, (a: any, b: any) => ((b = numValue(b)), O.isPyInt(b) ? f(a, b) : NotImplemented));
+    method(T.bool, `__r${name}__`, (a: any, b: any) => ((b = numValue(b)), O.isPyInt(b) ? f(b, a) : NotImplemented));
   }
   method(T.bool, "__invert__", (a: any) => O.invert(a));
   method(S, "__ne__", (s: string, x: any) => ((x = unbox(x)), typeof x === "string" ? s !== x : NotImplemented));
