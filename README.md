@@ -383,6 +383,7 @@ toolchain, and rustup installs it), `uv` and Node.js 24:
 ```sh
 cd engine
 uv venv .venv && uv pip install --python .venv/bin/python maturin ipython
+(cd .. && pnpm install && pnpm run build && node scripts/build-cli.mjs && scripts/sync-python-package.sh)   # the Python module's documentation indexes
 (cd py && ../.venv/bin/maturin develop --release)   # Python module
 node/build.sh                                       # Node addon
 ./try-python                                        # IPython, m = sagebrush.modsym
