@@ -5942,6 +5942,18 @@ def _elt_type(s):
         if t not in types:
             types.append(t)
     if not types:
+        # (an empty one of a known universe, or emptied of its elements,
+        # names their type, as Magma's: SeqEnum[RngIntResElt] for [A|] or
+        # Remove([A!4], 1); else Any)
+        if getattr(s, "_inf", None) is _QQ:
+            return "FldRatElt"
+        if isinstance(u, _MFinField):
+            return "FldFinElt"
+        if isinstance(u, _MResRing):
+            return "RngIntResElt"
+        sample = getattr(s, "sample", None)
+        if sample is not None and not isinstance(sample, (MSeq, MSet, MTuple)):
+            return _ext_type(sample)
         return "Any"
     if len(types) == 1:
         return types[0]
@@ -8057,6 +8069,8 @@ def _xgcd_seq(name, Q):
     items = list(Q)
     if not all(_int(x) for x in items):
         raise _bad_types(name, (Q,))
+    if not items and _elt_type(Q) not in ("Any", "RngIntElt"):
+        raise _bad_types(name, (Q,))  # (an emptied sequence of residues, rationals: Magma's)
     if not items:
         return _multi([0, MSeq([], _ZZ)])
     if len(items) == 1:
