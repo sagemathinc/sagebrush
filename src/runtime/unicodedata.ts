@@ -103,60 +103,140 @@ function compose(chars: number[], combining: (cp: number) => number, pairs: Read
   chars.length = write;
 }
 
+// Normalization never crosses a boundary: a code point whose decomposition
+// starts with a class-0 code point that (for the composing forms) is never the
+// second of a composition pair (nor a Hangul V or T jamo). No mark is
+// reordered across it, and nothing before it composes with what follows. So
+// the text is normalized segment by segment, each from one boundary to the
+// next. A segment that is one inert code point (a boundary its form leaves
+// alone) is skipped, and segments that come out unchanged are copied, as
+// CPython's quick check does: an unchanged string is returned itself, and
+// the work space is one segment's.
+type Tables = ReturnType<typeof normalizationTables>;
+const inertCache = [new Map<number, boolean>(), new Map<number, boolean>(), new Map<number, boolean>(), new Map<number, boolean>()];
+const boundaryCache = [new Map<number, boolean>(), new Map<number, boolean>(), new Map<number, boolean>(), new Map<number, boolean>()];
+let seconds: Set<number> | undefined;
+
+function decomposeInto(out: number[], cp: number, decomposition: (cp: number) => number[] | undefined): number {
+  const s = cp - S_BASE;
+  if (s >= 0 && s < S_COUNT) {
+    const trail = s % T_COUNT;
+    out.push(L_BASE + Math.floor(s / N_COUNT), V_BASE + Math.floor((s % N_COUNT) / T_COUNT));
+    if (trail !== 0) out.push(T_BASE + trail);
+    return trail === 0 ? 2 : 3;
+  }
+  const mapping = decomposition(cp);
+  if (mapping === undefined) {
+    out.push(cp);
+    return 1;
+  }
+  for (const mapped of mapping) out.push(mapped);
+  return mapping.length;
+}
+
+function normalizePoints(chars: number[], t: Tables, composed: boolean): number[] {
+  const combining = (cp: number) => t.classes.get(cp) ?? 0;
+  orderMarks(chars, combining);
+  if (composed) compose(chars, combining, t.pairs);
+  return chars;
+}
+
 export function normalize(source: string, compatibility: boolean, composed: boolean): string {
   if (!/[^\x00-\x7f]/.test(source)) return source;
-  const { classes, canonical, compatibility: compat, pairs } = tables ??= normalizationTables();
-  const decomposition = (cp: number) => (compatibility ? compat.get(cp) : undefined) ?? canonical.get(cp);
-  // Run the decomposition twice. Count its exact size before allocating the
-  // intermediate array; the second pass writes into the admitted buffer.
-  function decompose(chars?: number[]): [number, number] {
-    let n = 0, units = 0;
-    for (let i = 0, seen = 0; i < source.length;) {
-      if ((seen++ & 65535) === 0) pollInterrupt();
-      const cp = source.codePointAt(i)!;
-      i += cp > 0xffff ? 2 : 1;
-      const s = cp - S_BASE;
-      if (s >= 0 && s < S_COUNT) {
-        const trail = s % T_COUNT;
-        if (chars !== undefined) {
-          chars[n] = L_BASE + Math.floor(s / N_COUNT);
-          chars[n + 1] = V_BASE + Math.floor((s % N_COUNT) / T_COUNT);
-          if (trail !== 0) chars[n + 2] = T_BASE + trail;
-        }
-        n += trail === 0 ? 2 : 3;
-        units += trail === 0 ? 2 : 3;
-        continue;
+  const t = tables ??= normalizationTables();
+  const decomposition = (cp: number) => (compatibility ? t.compatibility.get(cp) : undefined) ?? t.canonical.get(cp);
+  const cache = inertCache[(compatibility ? 2 : 0) + (composed ? 1 : 0)];
+  const bcache = boundaryCache[(compatibility ? 2 : 0) + (composed ? 1 : 0)];
+  if (composed && seconds === undefined) {
+    seconds = new Set<number>();
+    for (const key of t.pairs.keys()) seconds.add(key % CODE_POINT_RADIX);
+  }
+  const second = (cp: number) => composed && (seconds!.has(cp) || (cp >= V_BASE && cp < V_BASE + V_COUNT) || (cp > T_BASE && cp < T_BASE + T_COUNT));
+  const boundary = (cp: number): boolean => {
+    if (cp < 0x80) return true;
+    let v = bcache.get(cp);
+    if (v === undefined) {
+      const one: number[] = [];
+      decomposeInto(one, cp, decomposition);
+      v = (t.classes.get(one[0]) ?? 0) === 0 && !second(one[0]);
+      bcache.set(cp, v);
+    }
+    return v;
+  };
+  const inert = (cp: number): boolean => {
+    if (cp < 0x80) return true;
+    let v = cache.get(cp);
+    if (v === undefined) {
+      if ((t.classes.get(cp) ?? 0) !== 0) v = false;
+      else if (second(cp)) v = false;
+      else {
+        const one: number[] = [];
+        decomposeInto(one, cp, decomposition);
+        const back = composed ? normalizePoints(one, t, true) : one;
+        v = back.length === 1 && back[0] === cp;
       }
-      const mapping = decomposition(cp);
-      if (mapping === undefined) {
-        if (chars !== undefined) chars[n] = cp;
-        n++;
-        units += cp > 0xffff ? 2 : 1;
-      } else {
-        for (const mapped of mapping) {
-          if (chars !== undefined) chars[n] = mapped;
-          n++;
-          units += mapped > 0xffff ? 2 : 1;
-        }
+      cache.set(cp, v);
+    }
+    return v;
+  };
+  // (pieces of the result: copied runs of the source and normalized segments,
+  // joined 4096 at a time into flat strings, so a text of many short
+  // segments doesn't hold one small string per segment)
+  const pieces: string[] = [], pending: string[] = [];
+  const add = (piece: string) => {
+    pending.push(piece);
+    if (pending.length >= 4096) {
+      pieces.push(pending.join(""));
+      pending.length = 0;
+    }
+  };
+  let copyFrom = 0, units = 0, seen = 0;
+  let i = 0;
+  while (i < source.length) {
+    if ((seen++ & 65535) === 0) pollInterrupt();
+    const cp = source.codePointAt(i)!;
+    const w = cp > 0xffff ? 2 : 1;
+    // the segment: this code point and every one up to the next boundary
+    let j = i + w;
+    while (j < source.length) {
+      const next = source.codePointAt(j)!;
+      if (boundary(next)) break;
+      j += next > 0xffff ? 2 : 1;
+      if ((seen++ & 65535) === 0) pollInterrupt();
+    }
+    // (one inert code point: nothing to do)
+    if (j === i + w && inert(cp)) {
+      i = j;
+      continue;
+    }
+    const chars: number[] = [];
+    let n = 0, admitAt = 65536;
+    for (let k = i; k < j;) {
+      const c = source.codePointAt(k)!;
+      k += c > 0xffff ? 2 : 1;
+      n += decomposeInto(chars, c, decomposition);
+      // (a segment's work space: its decomposed points, their sort and its text)
+      if (n >= admitAt) {
+        admitHeap(40 * n, "normalizing Unicode text");
+        admitAt = 2 * n;
       }
     }
-    return [n, units];
+    normalizePoints(chars, t, composed);
+    let text = "";
+    for (let k = 0; k < chars.length; k += 1024) text += String.fromCodePoint(...chars.slice(k, k + 1024));
+    if (text !== source.slice(i, j)) {
+      if (copyFrom < i) add(source.slice(copyFrom, i));
+      units += i - copyFrom + text.length;
+      allocStr(units);
+      add(text);
+      copyFrom = j;
+    }
+    i = j;
   }
-  const [n, units] = decompose();
+  if (copyFrom === 0) return source;
+  if (copyFrom < source.length) add(source.slice(copyFrom));
+  units += source.length - copyFrom;
   allocStr(units);
-  // Decomposed points, the largest possible mark run and sort workspace,
-  // plus the output chunks and their joined UTF-16 string.
-  admitHeap(40 * n + 4 * units, "normalizing Unicode text");
-  const chars = new Array<number>(n);
-  decompose(chars);
-  const combining = (cp: number) => classes.get(cp) ?? 0;
-  orderMarks(chars, combining);
-  if (composed) compose(chars, combining, pairs);
-  const chunks: string[] = [];
-  const chunkSize = 1024;
-  for (let i = 0; i < chars.length; i += chunkSize) {
-    if ((i & 65535) === 0) pollInterrupt();
-    chunks.push(String.fromCodePoint(...chars.slice(i, i + chunkSize)));
-  }
-  return chunks.join("");
+  admitHeap(2 * units, "normalizing Unicode text");
+  return pieces.length === 0 ? pending.join("") : pieces.concat(pending).join("");
 }

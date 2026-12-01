@@ -49,10 +49,41 @@ elif group == "data":
         ("NFC", "\u0915\u093c"), ("NFC", "\u1100\u1161\u11a8"),
         ("NFD", "\uac01"), ("NFC", "\U00016121"), ("NFD", "\U00016121"),
         ("NFD", "\U00011b60\u0327\u0300"), ("NFD", "\ud800\u00e9"),
-        ("NFC", "\u0315 \u0300"), ("bad", ""), ("nfc", "a"), ("NFC\0", "a"),
+        ("NFC", "\u0315 \u0300"), ("NFC", "\u0b47\u0b3e"), ("NFC", "x\u0b47\u0b3ey"),
+        ("NFC", "\uac00\u11a8"), ("NFKC", "\ufb03\ufb03\u0301"), ("NFD", "\u1e0b\u0323\u00e9\u0323"),
+        ("NFC", "\u1100\u1161\u1100\u1161\u11a8"), ("bad", ""), ("nfc", "a"), ("NFC\0", "a"),
         (False, ""), ("NFC", 1),
     ):
         show(u.normalize, form, s)
+elif group == "args":
+    import unicodedata as u
+
+    show(lambda: u.normalize("NFC"))
+    show(lambda: u.normalize())
+    show(lambda: u.normalize("NFC", "a", "b"))
+    show(lambda: u.normalize(form="NFC", unistr="a"))
+    show(lambda: u.normalize("NFC", unistr="a"))
+    show(lambda: u.category())
+    show(lambda: u.category("a", "b"))
+    show(lambda: u.category(chr=" "))
+    show(lambda: u.east_asian_width())
+    show(lambda: u.east_asian_width("a", "b"))
+    show(lambda: u.east_asian_width(chr="a"))
+elif group == "long-normalize":
+    import unicodedata as u
+
+    s = "\xe9" * 3_100_000
+    r = u.normalize("NFC", s)
+    show(lambda: (len(r), r == s))
+    del r
+    r = u.normalize("NFKC", s[:-1] + "\ufb03")
+    show(lambda: (len(r), r[-4:]))
+    del r
+    r = u.normalize("NFD", s)
+    show(lambda: (len(r), r[:4]))
+    del r
+    r = u.normalize("NFKD", "a" + "\u0301\u0323" * 1_000_000)
+    show(lambda: (len(r), r[:5]))
 elif group == "long-identifier":
     s = "一" * 4_194_296
     show(str.isidentifier, s)

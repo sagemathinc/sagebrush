@@ -20,11 +20,13 @@ for (const [group, title] of [
   ["numeric", "numeric membership includes numeric ideographs"],
   ["version", "classification and decimal conversion use Unicode 16"],
   ["data", "unicodedata properties and all four normalization forms match CPython"],
+  ["args", "unicodedata's argument errors are CPython's"],
+  ["long-normalize", "normalizes millions of characters in a 128 MiB heap; an unchanged string costs nothing"],
   ["long-identifier", "classifies a long identifier without regexp recursion"],
   ["long-numeric", "classifies astral digits in a 128 MiB heap"],
 ]) {
   test(title, () => {
-    const options = group === "long-numeric" ? ["--max-old-space-size=128"] : [];
+    const options = group === "long-numeric" || group === "long-normalize" ? ["--max-old-space-size=128"] : [];
     assert.equal(run(group, options), recording(group));
   });
 }

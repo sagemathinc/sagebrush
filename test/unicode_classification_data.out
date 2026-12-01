@@ -41,6 +41,12 @@ TypeError: east_asian_width() argument must be a unicode character, not None
 '\U00011b60\u0327\u0300'
 '\ud800e\u0301'
 '\u0315 \u0300'
+'\u0b4b'
+'x\u0b4by'
+'\uac01'
+'ffiff\xed'
+'d\u0323\u0307e\u0323\u0301'
+'\uac00\uac01'
 ''
 ValueError: invalid normalization form
 ValueError: invalid normalization form

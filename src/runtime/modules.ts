@@ -110,9 +110,25 @@ newBuiltinModule("unicodedata", (m) => {
     return cp;
   }
   m.unidata_version = "16.0.0";
-  fn(m, "category", (s: any) => UD.category(character("category", s)));
-  fn(m, "east_asian_width", (s: any) => UD.eastAsianWidth(character("east_asian_width", s)));
-  fn(m, "normalize", (form: any, value: any) => {
+  // (CPython's own argument checks: METH_O for category and east_asian_width, a
+  // clinic positional-only pair for normalize, no keywords for any of them)
+  function define(name: string, count: number, f: (...a: any[]) => any) {
+    const arity = (n: number) => {
+      if (n !== count) raise(T.TypeError, count === 1 ? `unicodedata.${name}() takes exactly one argument (${n} given)` : `${name} expected ${count} arguments, got ${n}`);
+    };
+    const g = (...a: any[]) => {
+      arity(a.length);
+      return f(...a);
+    };
+    fn(m, name, g);
+    (g as any).$argRange = [count, count];
+    (g as any).$arity = arity;
+    (g as any).$kw = (pos: any[], names: string[]) => (names.length ? raise(T.TypeError, `unicodedata.${name}() takes no keyword arguments`) : g(...pos));
+    (g as any).$kwPos = true;
+  }
+  define("category", 1, (s: any) => UD.category(character("category", s)));
+  define("east_asian_width", 1, (s: any) => UD.eastAsianWidth(character("east_asian_width", s)));
+  define("normalize", 2, (form: any, value: any) => {
     const f = strArg("normalize", "argument 1", form);
     const s = strArg("normalize", "argument 2", value);
     if (s === "") return s;
