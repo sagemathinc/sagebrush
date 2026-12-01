@@ -1666,16 +1666,27 @@ jobs:
       # (cargo-nextest, a pinned release checked against its published sha256: it runs every test
       # binary's tests in parallel, each in its own process, where cargo test runs the ~185 binaries
       # one after another. Measured on 4 CPUs: the whole suite in 132 s, against about 8 min serially)
+      # (the runner's architecture picks the asset, each with its own published sha256; the binary goes to a
+      # directory of this job's own, named in $GITHUB_ENV and run by its path: it doesn't depend on CARGO_HOME
+      # or PATH, and scripts/ci-local.py, which emulates $GITHUB_ENV, runs it the same way)
       - name: install cargo-nextest
         run: |
           v=0.9.152
-          f=cargo-nextest-$v-x86_64-unknown-linux-gnu.tar.gz
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$f" "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-$v/$f"
-          echo "d039b43c3e0958441b6ad0a39c8884d018b3d2e8fb9928f209074b1100b5e17a  $RUNNER_TEMP/$f" | sha256sum -c -
-          tar xzf "$RUNNER_TEMP/$f" -C "$HOME/.cargo/bin" cargo-nextest
-          cargo nextest --version
+          case "$(uname -m)" in
+            x86_64) t=x86_64-unknown-linux-gnu; sum=d039b43c3e0958441b6ad0a39c8884d018b3d2e8fb9928f209074b1100b5e17a ;;
+            aarch64 | arm64) t=aarch64-unknown-linux-gnu; sum=ca1f81a5b86533eb45ab97e0064aa88e925e53aab9a698ca6331a7cad1f85f07 ;;
+            *) echo "::error::no pinned cargo-nextest for $(uname -m)"; exit 1 ;;
+          esac
+          f=cargo-nextest-$v-$t.tar.gz
+          d="$RUNNER_TEMP/cargo-nextest-$v"
+          mkdir -p "$d"
+          curl -fsSL --retry 3 -o "$d/$f" "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-$v/$f"
+          echo "$sum  $d/$f" | sha256sum -c -
+          tar xzf "$d/$f" -C "$d" cargo-nextest
+          "$d/cargo-nextest" nextest --version
+          echo "CARGO_NEXTEST=$d/cargo-nextest" >> "$GITHUB_ENV"
       - working-directory: engine
-        run: cargo nextest run --workspace --exclude sagebrush-flint --exclude sagebrush-oracle --no-fail-fast --test-threads "${SAGEBRUSH_CPUS:-num-cpus}"
+        run: '"$CARGO_NEXTEST" nextest run --workspace --exclude sagebrush-flint --exclude sagebrush-oracle --no-fail-fast --test-threads "${SAGEBRUSH_CPUS:-num-cpus}"'
       # (nextest doesn't run doctests; they build on the libraries above and take about a second)
       - name: doctests
         working-directory: engine
