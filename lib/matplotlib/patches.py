@@ -41,8 +41,9 @@ class Patch:
             face = color if face is None else face
             edge = color if edge is None else edge
         # (each color checked when given, as matplotlib's set_facecolor/set_edgecolor: an invalid one its ValueError)
-        _check_color(face, alpha)
-        _check_color(edge, alpha)
+        # (before the alpha is set, as matplotlib's __init__ sets the colors first: an RGBA past 1 refused even with one)
+        _check_color(face)
+        _check_color(edge)
         self._face, self._edge, self._fill = face, edge, bool(fill)
         self._alpha, self._lw, self._label = alpha, linewidth if linewidth is not None else lw, label
         self._face_default = "#1f77b4"  # (matplotlib's patch.facecolor, C0; add_patch's own)

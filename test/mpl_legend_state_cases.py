@@ -181,3 +181,17 @@ r("translucent fill_between legend", fb_legend)
 def set_under_alpha():
     p = Rectangle((0, 0), 1, 1, alpha=.25); p.set_facecolor((1, 0, 0, 2)); p.set_edgecolor((1, 0, 0, 2)); return p.get_facecolor(), p.get_edgecolor()
 r("RGBA past 1 under an alpha", set_under_alpha)
+# an attached patch's RGBA past 1 under its alpha (patch and handle); construction refusing it even with an alpha; a
+# translucent fill_between's handle color exact
+def attached_under_alpha():
+    fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((0, 0), 1, 1, facecolor="blue", alpha=.25, label="R")); p.set_facecolor((1, 0, 0, 2))
+    return p.get_facecolor(), ax.legend().legend_handles[0].get_facecolor()
+r("attached RGBA past 1 under an alpha", attached_under_alpha)
+def init_past_one():
+    Rectangle((0, 0), 1, 1, facecolor=(1, 0, 0, 2), alpha=.25)
+    return "constructed"
+r("construction with an RGBA past 1 and an alpha", init_past_one)
+def fb_exact():
+    fig, ax = plt.subplots(); ax.fill_between([0, 1], [1, 1], color=(.1, .2, .3, .123456789), label="Area")
+    return tuple(float(v) for v in ax.legend().legend_handles[0].get_facecolor())
+r("fill_between handle color", fb_exact)
