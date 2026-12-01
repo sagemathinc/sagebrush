@@ -55,13 +55,14 @@ try:
 except MemoryError as e:
     print(type(e).__name__, str(e)[:49])
 B.LIMITS['chars'] = 1
-try:
-    show([])
-except MemoryError as e:
-    print(type(e).__name__, str(e)[:49])
+show([])
+print('after show')
 `);
-  // (a list subclass is its text: the repr's brackets charged, 65536 at the limit)
-  assert.equal(out, ["65535", LIMIT, "65535 65535", LIMIT, "65536", LIMIT, LIMIT].join("\n") + "\n");
+  // (a list subclass is its text: the repr's brackets charged, 65536 at the
+  // limit; show([]) at one character shows nothing, and the cell goes on: the
+  // display reports a formatter's MemoryError, as IPython reports one that
+  // raises)
+  assert.equal(out, ["65535", LIMIT, "65535 65535", LIMIT, "65536", LIMIT, "after show"].join("\n") + "\n");
 });
 
 test("the text shown is what is charged: IPython's form, a lone value, a vector's LaTeX, show()'s separators", () => {
@@ -89,16 +90,16 @@ print(at(12, lambda: ''.join(Typeset(1, 2)._repr_mimebundle_()[k] for k in ('tex
 });
 
 test("a display shown inside a _latex_ is charged as well: the outer LaTeX is not charged less for it", () => {
-  // (show(1) inside P._latex_, which returns 'abcde': both are built, 12
-  // characters in all here, so 11 is refused: the 5 of 'abcde', show()'s
-  // $$1$$ and its text, and the text the CLI prints for it)
+  // (show(1) inside P._latex_, which returns 'abcde': both are built, 11
+  // characters in all, so 10 is refused: the 5 of 'abcde', and show()'s
+  // $$1$$ and its text)
   const out = cli("--sage", "-c", `
 import _display_budget as B
 class P:
     def _latex_(self):
         show(1)
         return 'abcde'
-for n in [12, 11, 6]:
+for n in [11, 10, 6]:
     B.LIMITS['chars'] = n
     try:
         r = latex(P())
@@ -106,5 +107,5 @@ for n in [12, 11, 6]:
     except MemoryError as e:
         print('refused', n)
 `);
-  assert.deepEqual(out.split("\n").filter((l) => /^(ok|refused) /.test(l)), ["ok 12 abcde", "refused 11", "refused 6"]);
+  assert.deepEqual(out.split("\n").filter((l) => /^(ok|refused) /.test(l)), ["ok 11 abcde", "refused 10", "refused 6"]);
 });
