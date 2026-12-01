@@ -5,8 +5,9 @@
 //      any is open, deleted when none is.
 //   2. When none is open: the pull requests each recently cleared issue held are queued again (those still open, not
 //      merged, not drafts, not queued already), and the issue gets a marker comment so it is done once.
-// Only issues the workflow's bot wrote and alone ever edited count (queue-health.mjs botOnly: author, editor and the
-// body's whole edit history): an edited body could name any pull request.  The once-only marker is a comment this
+// Only issues the workflow's bot wrote and alone ever edited are read (queue-health.mjs botOnly: author, editor and the
+// body's whole edit history): an edited body could name any pull request.  But every open master-red issue the bot
+// opened holds the queue, touched or not: an edit never lifts the hold.  The once-only marker is a comment this
 // login itself posted and nobody edited, found on any page (SEC H2 on #3331).  Nothing else is touched.
 //   plan({ gh, repo, now }) -> { hold: { from, to }, requeue: [{ issue, prs: [{ n, action, why }] }] }
 //   node scripts/queue-health-apply.mjs [--apply] [--repo owner/name]   (gh signed in with admin on the repository)
@@ -46,15 +47,28 @@ function botIssues(gh, repo, state, since) {
   return out;
 }
 
+// The open issues that hold the queue: every open master-red issue the bot opened, whether or not its body can still be
+// trusted.  A touched body supplies nothing (no pull requests, no block), but it still holds: an edit must never lift
+// the hold (SEC on #3331, fail closed).  A person closes such an issue when master is green.
+function holders(gh, repo) {
+  const out = [];
+  for (let page = 1; page <= 10; page++) {
+    const list = gh(["api", `repos/${repo}/issues?state=open&labels=${LABEL}&per_page=100&page=${page}`]) ?? [];
+    for (const i of list) if (!i?.pull_request && i?.user?.login === "github-actions[bot]" && Number.isSafeInteger(i?.number)) out.push(i.number);
+    if (list.length < 100) break;
+  }
+  return out;
+}
+
 export function plan({ gh, repo, now = new Date() }) {
-  const open = botIssues(gh, repo, "open").filter((i) => !i.block.cleared);
+  const open = holders(gh, repo);
   let current = "";
   try {
     current = String(gh(["api", `repos/${repo}/actions/variables/${VARIABLE}`])?.value ?? "");
   } catch (e) {
     if (!/404|Not Found/.test(String(e?.message ?? e))) throw e;
   }
-  const want = open.length ? String(Math.min(...open.map((i) => i.number))) : "";
+  const want = open.length ? String(Math.min(...open)) : "";
   const result = { hold: { from: current, to: want }, requeue: [] };
   if (want) return result;
   const since = new Date(now.getTime() - RECENT_HOURS * 3600_000).toISOString();

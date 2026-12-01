@@ -95,17 +95,22 @@ const NOW = new Date("2026-12-02T12:00:00Z");
   assert.deepEqual(plan({ gh: stub({ issues: [old] }).gh, repo: REPO, now: NOW }).requeue, [], "closed a week ago");
   n += 2;
 }
-// ---- only the bot's issues: written and last edited by github-actions
+// ---- only bodies the bot wrote and alone edited supply pull requests: a touched cleared issue queues nothing
 {
+  const cleared = (user) => issue(12, "census", { state: "closed", cleared: { run: 7, at: "x", sha: SHA }, held: [1], closed_at: "2026-12-02T11:00:00Z", user });
+  const prs = { 1: { id: "P1", state: "OPEN", isDraft: false, isInMergeQueue: false, baseRefName: "master" } };
   for (const [what, opts] of [
-    ["written by someone else", { issues: [issue(12, "census", { user: "someone" })] }],
-    ["last edited by someone else", { issues: [issue(12, "census")], editors: { 12: { author: "github-actions", edits: ["github-actions", "someone"] } } }],
-    ["edited by someone else, then by the bot (SEC H1)", { issues: [issue(12, "census")], editors: { 12: { author: "github-actions", edits: ["someone", "github-actions"] } } }],
-    ["a GraphQL author not the bot", { issues: [issue(12, "census")], editors: { 12: { author: "someone", edits: [] } } }],
+    ["written by someone else", { issues: [cleared("someone")], prs }],
+    ["last edited by someone else", { issues: [cleared()], prs, editors: { 12: { author: "github-actions", edits: ["github-actions", "someone"] } } }],
+    ["edited by someone else, then by the bot (SEC H1)", { issues: [cleared()], prs, editors: { 12: { author: "github-actions", edits: ["someone", "github-actions"] } } }],
+    ["a GraphQL author not the bot", { issues: [cleared()], prs, editors: { 12: { author: "someone", edits: [] } } }],
   ]) {
-    assert.deepEqual(plan({ gh: stub(opts).gh, repo: REPO, now: NOW }).hold, { from: "", to: "" }, what);
+    assert.deepEqual(plan({ gh: stub(opts).gh, repo: REPO, now: NOW }).requeue, [], what);
     n++;
   }
+  // (the same issue untouched: queued)
+  assert.equal(plan({ gh: stub({ issues: [cleared()], prs }).gh, repo: REPO, now: NOW }).requeue.length, 1);
+  n++;
 }
 // ---- SEC H2: the marker is this login's own unedited comment, on any page
 {
@@ -134,5 +139,19 @@ const NOW = new Date("2026-12-02T12:00:00Z");
   assert.ok(!s.writes.some((w) => String(w[1]).endsWith("/comments")), "no marker after a failure");
   assert.equal(plan({ gh: s.gh, repo: REPO, now: NOW }).requeue[0].prs[0].action, "enqueue", "planned again");
   n += 3;
+}
+// ---- an edit never lifts the hold: the hold is set, the only open issue is touched, nothing is deleted (SEC on #3331)
+{
+  const s = stub({ issues: [issue(12, "census")], hold: "12", editors: { 12: { author: "github-actions", edits: ["github-actions", "someone"] } } });
+  const p = plan({ gh: s.gh, repo: REPO, now: NOW });
+  assert.deepEqual(p.hold, { from: "12", to: "12" }, "the touched issue still holds");
+  assert.deepEqual(apply({ gh: s.gh, repo: REPO, p }), []);
+  assert.ok(!s.writes.some((w) => w[0] === "DELETE"), "no DELETE");
+  // (and from no hold: a touched open issue sets it)
+  const t = stub({ issues: [issue(13, "census")], editors: { 13: { author: "github-actions", edits: ["someone"] } } });
+  assert.deepEqual(plan({ gh: t.gh, repo: REPO, now: NOW }).hold, { from: "", to: "13" });
+  // (but someone else's issue with the label holds nothing)
+  assert.deepEqual(plan({ gh: stub({ issues: [issue(14, "census", { user: "someone" })] }).gh, repo: REPO, now: NOW }).hold, { from: "", to: "" });
+  n += 5;
 }
 console.log(`queue health apply: ${n} checks pass`);
