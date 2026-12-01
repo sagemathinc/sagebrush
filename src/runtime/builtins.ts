@@ -7,9 +7,8 @@ import {
 } from "./object";
 import * as O from "./ops";
 import { consumeCtrlC } from "./interrupt";
-import { repr, str, format, formatFixed } from "./format";
+import { repr, str, format, formatFixed, roundToDecimalMultiple } from "./format";
 import * as Ty from "./types";
-import { glibcPow } from "./libm";
 
 const isInt = Number.isInteger;
 
@@ -378,8 +377,9 @@ class CompSum {
 }
 const HALF_SAFE = 2 ** 52;
 
+// (the list made as list(it) makes it, its length hint asked: CPython's PySequence_List)
 function sorted(it: any, key: any = null, reverse: any = false) {
-  const a = O.toArray(it);
+  const a = Ty.listOf(it);
   Ty.sortList(a, key, reverse);
   return a;
 }
@@ -413,12 +413,11 @@ function roundImpl(x: any, nd: any = null): any {
     const n = Number(O.index(nd));
     if (!Number.isFinite(v) || v === 0) return x;
     if (n >= 0) return O.mkfloat(n > 330 ? v : parseFloat(formatFixed(v, n)));
-    if (n < -330) return O.mkfloat(0 * v);
-    const p = glibcPow(10, -n);
-    const q = v / p;
-    let r = Math.round(q);
-    if (Math.abs(q - Math.trunc(q)) === 0.5) r = 2 * Math.round(q / 2);
-    return O.mkfloat(r * p);
+    // Half of 10**309 exceeds the largest finite double.
+    if (n < -308) return O.mkfloat(0 * v);
+    const r = roundToDecimalMultiple(v, -n);
+    if (!Number.isFinite(r)) raise(T.OverflowError, "rounded value too large to represent");
+    return O.mkfloat(r);
   }
   if (lookupType(typeOf(x), "__round__") === undefined) raise(T.TypeError, `type ${typeName(x)} doesn't define __round__ method`);
   const f = O.lookupSpecial(x, "__round__");
@@ -586,7 +585,7 @@ function nextImpl(it: any, dflt: any = undefined): any {
 function powImpl(a: any, b: any, m: any = null): any {
   return O.pow(a, b, m);
 }
-function formatImpl(v: any, spec: any = ""): string {
+function formatImpl(v: any, spec: any = "") {
   return format(v, spec);
 }
 function asciiImpl(x: any): string {

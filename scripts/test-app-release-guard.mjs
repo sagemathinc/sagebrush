@@ -143,6 +143,20 @@ if (cond) {
     }
     ok(got === signs, `${what}: ${signs ? "signs" : "never signs"} (the condition says ${got})`);
   }
+  // (the page a signed app ships takes only published modules of pins that record its own source: its wasm-modules
+  // step's release input is true on every case that signs, design/wasm-artifacts.md section 13)
+  const pageJob = /^  page:\n([\s\S]*?)(?=^  [A-Za-z0-9_-]+:\n|(?![\s\S]))/m.exec(text)?.[1] ?? "";
+  const rel = /uses: \.\/\.github\/actions\/wasm-modules\n\s+with:\n(?:\s+[a-z-]+: .*\n)*?\s+release: \$\{\{\s*([\s\S]*?)\s*\}\}\n/.exec(pageJob)?.[1];
+  ok(rel !== undefined, "page's wasm-modules step has a release input");
+  if (rel !== undefined) {
+    for (const [what, event_name, ref, inputs, repository, signs] of cases) {
+      if (!signs) continue;
+      let got;
+      try { got = evaluate(rel, ctxOf(event_name, ref, inputs, repository)); } catch (e) { ok(false, `page's release input, ${what}: ${e.message}`); continue; }
+      ok(got === true, `${what}: the page's modules are a release's (published, current pins only); the input says ${got}`);
+    }
+    ok(evaluate(rel, ctxOf("pull_request", "refs/pull/1/merge", {}, REPO)) === false && evaluate(rel, ctxOf("push", "refs/heads/master", {}, REPO)) === false, "a pull request and a master push: not a release (a pending pin builds)");
+  }
   // (never after a page that failed, was skipped or was cancelled, nor in a cancelled run)
   const TAG = ["push", "refs/tags/app-v0.4.0", {}, REPO];
   for (const [what, page, cancelled] of [["the page failed", "failure", false], ["the page was skipped", "skipped", false], ["the page was cancelled", "cancelled", false], ["the run was cancelled", "success", true]]) {
@@ -334,6 +348,10 @@ if (jit) {
   const signStep = check.slice(sign, verify);
   ok(/cache-dependencies: false/.test(signStep) && /exclude-environment-credential: true/.test(signStep) && /exclude-azure-cli-credential: false/.test(signStep), "the sign step uses the Azure CLI sign-in alone, with no cache");
   ok(/timestamp-rfc3161: http:\/\/timestamp\.acs\.microsoft\.com/.test(signStep), "the signature is timestamped (RFC 3161)");
+  // (the sign-in is tenant-level: the identity's one role is on the certificate profile, so it sees no subscription,
+  //  and a subscription-id would make azure/login fail with "No subscriptions found" (the first real run, Nov 24))
+  const loginStep = check.slice(login, sign);
+  ok(/^\s+allow-no-subscriptions: true$/m.test(loginStep) && !/subscription-id|AZURE_SUBSCRIPTION_ID/.test(ws), "the sign-in allows no subscription and names none");
   ok(/files: \$\{\{ runner\.temp \}\}\\probe\\sagebrush-signing-probe\.exe/.test(signStep) && !/files-folder|files-catalog/.test(signStep), "the sign step signs the throwaway probe alone");
   const verifyStep = check.slice(verify, upload);
   ok(/verify \/pa \/all/.test(verifyStep) && /Get-AuthenticodeSignature/.test(verifyStep) && /TimeStamperCertificate/.test(verifyStep), "the check runs signtool verify /pa /all and Get-AuthenticodeSignature, timestamp included");

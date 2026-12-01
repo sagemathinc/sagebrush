@@ -640,7 +640,7 @@ class MatrixSpace_:
         [3 4]
     """
     def __init__(self, base, nrows, ncols):
-        nrows, ncols = _shape(nrows, ncols)
+        nrows, ncols = _dimensions(nrows, ncols)
         self._base, self._nrows, self._ncols = base, nrows, ncols
 
     def __repr__(self):
@@ -1085,6 +1085,7 @@ class Matrix:
     def _raw_columns(self):
         """The columns as tuples of stored entries (for computing: no
         wrapping)."""
+        _shape(self.ncols(), self.nrows())
         return list(zip(*self._rows)) if self._rows else [() for _ in range(self.ncols())]
 
     def _vector(self, entries):
@@ -1966,7 +1967,7 @@ class Matrix:
 
     def echelon_form(self):
         """Over ZZ the Hermite form; over QQ the reduced row echelon form
-        (an empty matrix keeps its shape: astra's SAGE-940-2).
+        (an empty matrix keeps its shape: the review's SAGE-940-2).
 
         EXAMPLES::
 
@@ -1987,7 +1988,7 @@ class Matrix:
 
     def rref(self):
         """The reduced row echelon form over the fraction field: over ZZ
-        that is over QQ, not the Hermite form (astra's SAGE-940-3).
+        that is over QQ, not the Hermite form (the review's SAGE-940-3).
 
         EXAMPLES::
 
@@ -2365,21 +2366,37 @@ class Matrix:
             [-2*I, 2*I]
             sage: matrix(QQ, [[1, 1, 0], [0, 2, 0], [0, 0, 3]]).eigenvalues()
             [3, 2, 1]
+
+        With extend=False, only the eigenvalues in the base ring (Integers
+        over ZZ, Rationals over QQ), as Sage::
+
+            sage: matrix(QQ, [[0, 2], [1, 0]]).eigenvalues(extend=False)
+            []
+            sage: e = matrix(ZZ, [[2, 1, 0, 0], [0, 2, 0, 0], [0, 0, 0, -1], [0, 0, 1, 0]]).eigenvalues(extend=False)
+            sage: e, e[0].parent()
+            ([2, 2], Integer Ring)
         """
         if self._base is _sa().SR:
             import _sage_matrix_sr
             return _sage_matrix_sr.eigenvalues(self)
         import _sage_qqbar
+        sa = _sa()
         out = []
         for g, e in self._eigen_factors():
             if len(g) == 2:
-                out += [_norm(_F(-g[0], g[1]))] * e
+                lam = _norm(_F(-g[0], g[1]))
+                if not extend:
+                    # (the base ring's own element: ZZ's eigenvalues are integers, the charpoly being monic)
+                    lam = (sa.ZZ if self._base is sa.ZZ else sa.QQ)(lam)
+                out += [lam] * e
+            elif not extend:
+                continue  # (no root of an irreducible factor of degree 2 or more is in the base ring)
             else:
                 for r in _sage_qqbar._roots_of(g):
                     out += [r] * e
         return out
 
-    def _eigenvectors(self, side):
+    def _eigenvectors(self, side, extend=True):
         if self._base is _sa().SR:
             import _sage_matrix_sr
             return _sage_matrix_sr.eigenvectors(self, side)
@@ -2392,7 +2409,11 @@ class Matrix:
             if len(g) == 2:
                 lam = _norm(_F(-g[0], g[1]))
                 k = _kernel(a - lam * identity_matrix(_sa().QQ, n), _sa().QQ)
+                if not extend:
+                    lam = _sa().QQ(lam)  # (a Rational, over ZZ too, as Sage's eigenvectors)
                 out.append((lam, _sage_ffmat._Basis([Vector(_norm(x) for x in r) for r in k._basis]), e))
+            elif not extend:
+                continue  # (only the eigenvalues in the base ring)
             else:
                 kb = _sage_qqbar._nf_eigen_kernel(a._rows, g)
                 for r in _sage_qqbar._roots_of(g):
@@ -2409,9 +2430,11 @@ class Matrix:
             [(3, [(0, 0, 1)], 1), (2, [(1, 1, 0)], 1), (1, [(1, 0, 0)], 1)]
             sage: matrix(QQ, [[1, 2], [3, 4]]).eigenvectors_right()
             [(-0.3722813232690144?, [(1, -0.6861406616345072?)], 1), (5.372281323269015?, [(1, 2.186140661634508?)], 1)]
+            sage: matrix(ZZ, [[0, 2], [1, 0]]).eigenvectors_right(extend=False)
+            []
         """
         _no_generalized(self, other)
-        return self._eigenvectors("right")
+        return self._eigenvectors("right", extend)
 
     right_eigenvectors = eigenvectors_right
 
@@ -2424,9 +2447,11 @@ class Matrix:
             [(4, [(1, 1)], 1), (-2, [(1, -1)], 1)]
             sage: matrix(QQ, [[1, 2], [3, 4]]).eigenvectors_left()
             [(-0.3722813232690144?, [(1, -0.4574271077563382?)], 1), (5.372281323269015?, [(1, 1.457427107756339?)], 1)]
+            sage: matrix(QQ, [[2, 1, 0, 0], [0, 2, 0, 0], [0, 0, 0, -1], [0, 0, 1, 0]]).eigenvectors_left(extend=False)
+            [(2, [(0, 1, 0, 0)], 2)]
         """
         _no_generalized(self, other)
-        return self._eigenvectors("left")
+        return self._eigenvectors("left", extend)
 
     left_eigenvectors = eigenvectors_left
 
@@ -2932,6 +2957,7 @@ class VectorSpace_QQ(FreeModule_):
         """
         if isinstance(x, int) and x == 0:
             return self.zero()
+        _admit_plain_vector(self._degree)
         v = _bounded_list(x, self._degree)
         if len(v) != self._degree:
             raise TypeError("entries must be a list of length %d" % self._degree)
@@ -2979,6 +3005,7 @@ class VectorSpace_QQ(FreeModule_):
             sage: VectorSpace(QQ, 2).zero()
             (0, 0)
         """
+        _admit_plain_vector(self._degree)
         w = Vector([0] * self._degree)
         w._ring = _sa().QQ
         return w
@@ -3013,11 +3040,12 @@ class VectorSpace_QQ(FreeModule_):
             3
         """
         import random as _r
+        _admit_plain_vector(self._degree)
         return Vector(_norm(_F(_r.randint(-2, 2), _r.randint(1, 2))) for _ in range(self._degree))
 
     def __contains__(self, v):
         try:
-            v = _bounded_list(v, self._degree)
+            v = _bounded_list(v, min(self._degree, _allocation_allowance() // _SLOT_BYTES))
             return len(v) == self._degree and all(_F(x) is not None for x in v)
         except (TypeError, ValueError):
             return False
@@ -3103,29 +3131,53 @@ def _kernel(a, base):
 # The most entries a constructor reads from an input (a list, a generator,
 # any object Python can iterate): never more, so an endless input is an
 # error, not a hang (Python's sequence protocol iterates any __getitem__).
-_MAX_ENTRIES = 1 << 22
+# A matrix is built from several copies of its entry references, plus the
+# row lists themselves. Charge these even for a matrix with zero columns.
+_SLOT_BYTES = 32
+_ROW_BYTES = 64
+
+
+def _allocation_allowance():
+    from _sage_ffmat import _heap_limit, _HEAP_SHARE
+    return _heap_limit() // _HEAP_SHARE
+
+
+def _check_allocation(what, need, allowance, allowance_for):
+    if need > allowance:
+        import _memguard
+        raise _memguard.memory_guard(what, need, allowance, allowance_for)
+
+
+def _admit_plain_vector(n):
+    _check_allocation("A vector of %d entries" % n, n * _SLOT_BYTES,
+                      _allocation_allowance(), "one vector")
 
 
 def _bounded_list(obj, limit=None, what="entries", total=None):
-    """list(obj), reading at most limit + 1 items: more than limit is a
-    ValueError (reported as more than total, when limit is what is left
-    of a budget of total)."""
+    """list(obj), reading at most limit + 1 items."""
+    allowance = _allocation_allowance() if limit is None else None
     if limit is None:
-        limit = _MAX_ENTRIES
+        limit = allowance // _SLOT_BYTES
     if total is None:
         total = limit
-    # (only an exact list or tuple is read directly: a subclass can
-    # override __iter__, so it goes through the bounded iterator)
-    if type(obj) is list or type(obj) is tuple:
+
+    def too_long():
+        if allowance is not None:
+            _check_allocation("A list of %s" % what, (limit + 1) * _SLOT_BYTES,
+                              allowance, "one list")
+        raise ValueError("more than %d %s" % (total, what))
+
+    # (a subclass can override __iter__: use the bounded iterator for it)
+    if type(obj) in (list, tuple, range):
         if len(obj) > limit:
-            raise ValueError("more than %d %s" % (total, what))
+            too_long()
         return list(obj)
     if isinstance(obj, (str, bytes)):
         raise TypeError("%r is not a list of %s" % (obj, what))
     import itertools
     out = list(itertools.islice(iter(obj), limit + 1))
     if len(out) > limit:
-        raise ValueError("more than %d %s" % (total, what))
+        too_long()
     return out
 
 
@@ -3146,66 +3198,107 @@ def _dim(v, what="rows", negative=ArithmeticError):
 
 
 def _vector_dim(n):
-    """The degree of a vector space: as _dim, at most the entry limit."""
-    n = _dim(n, "entries", ValueError)
-    if n > _MAX_ENTRIES:
-        raise NotImplementedError("a vector space of dimension %d exceeds sagebrush's limit of %d" % (n, _MAX_ENTRIES))
-    return n
+    """The degree of a vector space, which does not allocate entries."""
+    return _dim(n, "entries", ValueError)
 
 
-def _shape(m, n, limit=None):
-    """(m, n) checked before anything is allocated: exact non-negative
-    integers, each and their product at most limit (beyond, the memory
-    guard's SagebrushMemoryError, item D; a 65537 x 0 matrix still allocates
-    65537 rows).  The need and the allowance are said in bytes at
-    _SLOT_BYTES a slot (an entry's, a row's or a column's reference alone,
-    a lower bound), so that the need exceeds the allowance exactly when the
-    count does."""
-    if limit is None:
-        limit = _MAX_ENTRIES
+def _dimensions(m, n):
     m, n = _dim(m, "rows"), _dim(n, "columns")
-    if m > limit or n > limit or m * n > limit:
-        import _memguard
-        # (a fixed limit, not the heap's: more memory wouldn't help)
-        raise _memguard.memory_guard("A %d x %d matrix" % (m, n), max(m, n, m * n) * _SLOT_BYTES, limit * _SLOT_BYTES, "one matrix",
-                                     fixed=True)
+    if max(m, n) > _sys.maxsize:
+        raise OverflowError("matrix dimension does not fit in a signed machine integer")
     return m, n
 
 
-_SLOT_BYTES = 8  # (a reference: _shape's sizes, in bytes)
+def _shape(m, n):
+    """Admit the row lists and entry references before building a matrix."""
+    m, n = _dimensions(m, n)
+    _check_allocation("A %d x %d matrix" % (m, n), m * (_ROW_BYTES + n * _SLOT_BYTES),
+                      _allocation_allowance(), "one matrix")
+    return m, n
+
+
+def _matrix_rows_read(rows, limit, loose):
+    allowance = _allocation_allowance() if limit is None else None
+    if isinstance(rows, (str, bytes)):
+        raise TypeError("%r is not a list of rows" % (rows,))
+    if limit is not None:
+        rows = _bounded_list(rows, limit, "rows")
+    out, used = [], 0
+    for r in rows:
+        if loose and not _is_matrix_row(r):
+            r = (r,)
+        elif isinstance(r, str):
+            raise TypeError("a row of a matrix must be a list, not a string")
+        if allowance is None:
+            r = _bounded_list(r, limit - used, total=limit)
+            used += len(r)
+        else:
+            used += _ROW_BYTES
+            _check_allocation("The rows of a matrix", used, allowance, "one matrix")
+            left = (allowance - used) // _SLOT_BYTES
+            try:
+                r = _bounded_list(r, left)
+            except ValueError as e:
+                if str(e) != "more than %d entries" % left:
+                    raise
+                _check_allocation("The rows of a matrix", used + (left + 1) * _SLOT_BYTES,
+                                  allowance, "one matrix")
+            used += len(r) * _SLOT_BYTES
+        out.append(r)
+    return out
+
+
+def _is_matrix_row(x):
+    return (hasattr(x, "__iter__") and not isinstance(x, (str, bytes))
+            or type(x).__name__ == "FFVector")
 
 
 def _read_rows(rows, limit=None):
-    """The rows of a matrix, each a list: read boundedly (at most limit
-    entries, and rows, in all; every row must be an iterable), so that a
-    constructor can check the shape before converting anything."""
-    if limit is None:
-        limit = _MAX_ENTRIES
-    rows = _bounded_list(rows, limit, "rows")
-    out, used = [], 0
-    for r in rows:
-        if isinstance(r, str):
-            raise TypeError("a row of a matrix must be a list, not a string")
-        r = _bounded_list(r, limit - used, total=limit)
-        used += len(r)
-        out.append(r)
-    return out
+    """Read iterable rows within the allocation budget."""
+    return _matrix_rows_read(rows, limit, False)
 
 
-def _bounded_rows(obj, limit=None):
-    """Rows (each a list), at most limit entries and rows in all."""
-    if limit is None:
-        limit = _MAX_ENTRIES
-    rows = _bounded_list(obj, limit, "rows")
-    out, used = [], 0
-    for r in rows:
-        if isinstance(r, (list, tuple)) or (hasattr(r, "__iter__") and not isinstance(r, str)) or type(r).__name__ in ("Vector", "FFVector"):
-            r = _bounded_list(r, limit - used, total=limit)
+def _bounded_rows(rows, limit=None):
+    """Read rows within the allocation budget, letting a scalar be a row."""
+    return _matrix_rows_read(rows, limit, True)
+
+
+def _matrix_data(entries, m, n, admit):
+    """Read rectangular data with explicit dimensions and validate its shape."""
+    if type(entries) not in (list, tuple, range):
+        # An iterator must fit before it is read. Read at most m rows or
+        # m*n scalars, according to the first item.
+        admit(m, n)
+        if isinstance(entries, (str, bytes)):
+            raise TypeError("matrix data must be a sequence of entries")
+        from itertools import chain
+        items = iter(entries)
+        missing = object()
+        first = next(items, missing)
+        if first is missing:
+            entries = []
         else:
-            r = [r]
-        used += len(r)
-        out.append(r)
-    return out
+            limit = m if _is_matrix_row(first) else max(m * n, m)
+            entries = _bounded_list(chain((first,), items), limit)
+    count = len(entries)
+    if count and _is_matrix_row(entries[0]):
+        if count != m:
+            raise ValueError("entries do not fill a matrix with %d rows" % m)
+        if all(type(row) in (list, tuple, range) for row in entries):
+            if any(len(row) != n for row in entries):
+                raise ValueError("the rows of a matrix must all have %d entries" % n)
+        admit(m, n)
+        rows = _read_rows(entries, max(m * n, m))
+        if any(len(row) != n for row in rows):
+            raise ValueError("the rows of a matrix must all have %d entries" % n)
+        return rows
+    if count != m * n:
+        if count and count == m:
+            raise TypeError("a row of a matrix must be iterable")
+        raise ValueError("entries has the wrong length")
+    admit(m, n)
+    return [list(entries[i * n:(i + 1) * n]) for i in range(m)]
+
 
 
 def vector(*args):
@@ -3229,6 +3322,8 @@ def vector(*args):
     import _sage_ffmat
     if len(args) == 2 and _sage_ffmat._is_ff(args[0]):
         return _sage_ffmat.vector(args[0], args[1])
+    if len(args) == 1 and isinstance(args[0], _sage_ffmat.FFVector):
+        return _sage_ffmat.vector(args[0].base_ring(), args[0])
     if args and _is_padic(args[0]):
         raise NotImplementedError("vectors over %r are not available in sagebrush yet" % (args[0],))
     ring = None
@@ -3261,9 +3356,14 @@ def vector(*args):
             entries = conv
         elif ring is None:
             raise TypeError("unable to find a common ring for all elements")
-    ff = _ff_base_of(entries)
-    if ff is not None:
-        return _sage_ffmat.vector(ff, entries)
+    if ring is None:
+        ring = _inferred_field([entries])
+        if _sage_ffmat._is_ff(ring):
+            return _sage_ffmat.vector(ring, _inferred_rows(ring, [entries])[0])
+        if ring is sa.SR:
+            v = Vector(sa.SR(x) for x in entries)
+            v._ring = ring
+            return v
     v = Vector(_norm(x) for x in entries)
     sa = _sa()
     if ring is None and v.base_ring() is sa.QQ:
@@ -3283,8 +3383,8 @@ def _series_entry(R, x):
     """x as an element of the power series ring R, or TypeError."""
     if isinstance(x, str):
         raise TypeError("unable to convert %s to an element of %r" % (x, R))
-    ff = _ff_base_of([x])
-    if ff is not None and ff is not R._base:
+    import _sage_ff
+    if isinstance(x, (_sage_ff.IntegerMod, _sage_ff.FiniteFieldElement)) and x.parent() is not R._base:
         # (a finite-field element is not in a series ring over another field)
         raise TypeError("unable to convert %s to an element of %r" % (x, R))
     try:
@@ -3483,27 +3583,38 @@ class SeriesModule:
         return v
 
 
-def _ff_base_of(entries, _left=None):
-    """The finite field of the entries, if they are finite-field elements."""
+def _inferred_field(rows):
+    """Resolve the common parent when entries include a modular or inexact scalar."""
     import _sage_ff
-    # (read boundedly: a list subclass may iterate without end; the nested
-    # lists share one budget of entries, so [row] * 2^22 with a shared row
-    # of 2^22 entries is refused rather than scanned 2^44 times; the
-    # outer list's own scalars count against it too, as in _bounded_rows)
-    if _left is None:
-        xs = _bounded_list(entries, what="rows")
-        _left = [_MAX_ENTRIES - sum(1 for x in xs if not isinstance(x, (list, tuple)))]
-    else:
-        xs = _bounded_list(entries, _left[0], total=_MAX_ENTRIES)
-        _left[0] -= len(xs)
-    for x in xs:
-        if isinstance(x, (_sage_ff.IntegerMod, _sage_ff.FiniteFieldElement)):
-            return x.parent()
-        if isinstance(x, (list, tuple)):
-            b = _ff_base_of(x, _left)
-            if b is not None:
-                return b
-    return None
+    import _sage_ffmat
+    from itertools import chain
+
+    if not any(isinstance(x, (_sage_ff.IntegerMod, _sage_ff.FiniteFieldElement, float, complex))
+               or (not isinstance(x, (int, _F)) and _inexact_parent(x) is not None)
+               for x in chain.from_iterable(rows)):
+        return None
+
+    base = _sa().ZZ
+    for x in chain.from_iterable(rows):
+        parent = _sage_ffmat._scalar_parent(x)
+        if parent is None:
+            raise TypeError("unable to find a common ring for all elements")
+        base = _sage_ffmat._vector_pushout(base, parent)
+        if base is None:
+            raise TypeError("unable to find a common ring for all elements")
+    return base
+
+
+def _inferred_rows(base, rows):
+    # A residue with modulus divisible by the characteristic maps through
+    # the prime field before embedding in its extension.
+    import _sage_ff
+    if base is _sa().SR:
+        return [[base(x) for x in row] for row in rows]
+    if isinstance(base, _sage_ff.FiniteField_ext):
+        return [[base._prime_field(x) if isinstance(x, _sage_ff.IntegerMod) else x
+                 for x in row] for row in rows]
+    return rows
 
 
 def _identity_rows(K, m):
@@ -3517,15 +3628,6 @@ def _smith_field_shapes(m, n):
     [A | I], m x (n + m); beyond what _shape admits, the memory guard's
     SagebrushMemoryError (a 1 x 100000 matrix would ask for 10^10 entries
     of V).
-
-    EXAMPLES::
-
-        sage: from _sage_matrix import _smith_field_shapes
-        sage: _smith_field_shapes(2047, 2)
-        sage: _smith_field_shapes(2047, 3)
-        Traceback (most recent call last):
-        ...
-        SagebrushMemoryError: ...
     """
     _shape(m, m)
     _shape(n, n)
@@ -3601,25 +3703,15 @@ def _is_padic(R):
 
 
 def _padic_base_of(rows):
-    """The ring of a matrix with p-adic entries (rows: a list of rows or a
-    flat list): Sage's pushout of the entries' parents (a field if one is,
+    """The ring of a matrix with p-adic entries: Sage's pushout of the
+    entries' parents (a field if one is,
     the larger cap), None when no entry is p-adic.  Different primes are a
     TypeError (as Sage); other entries than integers and rationals with
     p-adic ones are refused."""
     import _sage_padic
-    # (read boundedly: a list subclass may iterate without end; the rows
-    # and the outer list's scalars share one budget of entries, as in
-    # _bounded_rows)
-    rows = _bounded_list(rows, what="rows")
-    flat, left = [], _MAX_ENTRIES - sum(1 for r in rows if not isinstance(r, (list, tuple)))
-    for r in rows:
-        if isinstance(r, (list, tuple)):
-            r = _bounded_list(r, left, total=_MAX_ENTRIES)
-            left -= len(r)
-            flat.extend(r)
-        else:
-            flat.append(r)
-    parents = [x.parent() for x in flat if isinstance(x, _sage_padic.pAdicCappedRelativeElement)]
+    from itertools import chain
+    parents = [x.parent() for x in chain.from_iterable(rows)
+               if isinstance(x, _sage_padic.pAdicCappedRelativeElement)]
     if not parents:
         return None
     P = parents[0]
@@ -3627,7 +3719,7 @@ def _padic_base_of(rows):
         if Q._p != P._p:
             raise TypeError("unable to find a common ring for all elements")
         P = _sage_padic._pushout(P, Q)
-    for x in flat:
+    for x in chain.from_iterable(rows):
         if not (isinstance(x, (_sage_padic.pAdicCappedRelativeElement, int, _F)) or type(x).__name__ in ("Integer", "Rational")):
             raise NotImplementedError("matrices of p-adic numbers and %r are not available in sagebrush yet" % (x,))
         if (isinstance(x, _F) or type(x).__name__ == "Rational") and not P._field:
@@ -3712,8 +3804,8 @@ def _dict_entries(d, dims):
     default, sparse constructor converts all of them), and whether a
     position was given twice (only possible with negative indices); the
     caller places them."""
-    if dict.__len__(d) > _MAX_ENTRIES:
-        raise ValueError("more than %d entries" % _MAX_ENTRIES)
+    _check_allocation("The entries of a matrix", dict.__len__(d) * _ROW_BYTES,
+                      _allocation_allowance(), "one matrix")
     items = dict.items(d)
     if dims:
         r, c = _dim(dims[0]), _dim(dims[-1], "columns")
@@ -3742,15 +3834,8 @@ def _dict_entries(d, dims):
 
 
 def _dict_base(vals):
-    """The ring of matrix(..., D) without one: inferred from every value
-    of the dict, the overwritten ones too, as Sage infers it (astra2's
-    CORR-PR107-2), by the rules of matrix(rows): a finite field, the
-    p-adics, else ZZ, QQ or SR (astra2's CORR-PR107-1: finite-field values
-    gave a symbolic matrix)."""
+    """Infer a p-adic, exact rational or symbolic base from dict values."""
     sa = _sa()
-    ff = _ff_base_of([vals]) if vals else None
-    if ff is not None:
-        return ff
     pb = _padic_base_of([vals]) if vals else None
     if pb is not None:
         return pb
@@ -3800,7 +3885,15 @@ def matrix(*args, **kwds):
         if len(dims) <= 2:
             r, c, placed, aliased = _dict_entries(args[-1], tuple(dims))
             vals = [v for _, v in placed]
-            base = ring[0] if ring else _dict_base(vals)
+            if ring:
+                base = ring[0]
+            else:
+                base = _inferred_field([vals])
+                if base is None:
+                    base = _dict_base(vals)
+                else:
+                    vals = _inferred_rows(base, [vals])[0]
+                    placed = [(p, v) for (p, _), v in zip(placed, vals)]
             ent = [0] * (r * c)
             # (Sage's flag by truth value: None, or no flag, is a dict's
             # default, sparse; 0 is False; astra2's CORR-PR107-2)
@@ -3856,18 +3949,12 @@ def matrix(*args, **kwds):
     import _sage_ffmat
     if args and _sage_ffmat._is_ff(args[0]):
         return _sage_ffmat.matrix(*args, **kwds)
-    if len(args) == 1 and isinstance(args[0], (list, tuple)):
-        ff = _ff_base_of(args[0])
-        if ff is not None:
-            return _sage_ffmat.matrix(ff, args[0])
+    if len(args) == 1 and isinstance(args[0], _sage_ffmat.FFMatrix):
+        a = args[0]
+        return _sage_ffmat.FFMatrix(a.base_ring(), a._rows, a.ncols())
     if args and _is_padic(args[0]):
         import _sage_padic
         return _sage_padic.padic_matrix(*args)
-    if len(args) == 1 and isinstance(args[0], (list, tuple)):
-        pb = _padic_base_of(args[0])
-        if pb is not None:
-            import _sage_padic
-            return _sage_padic.padic_matrix(pb, args[0])
     if args and (args[0] is sa.SR or args[0] in (sa.ZZ, sa.QQ)):
         base, args = args[0], args[1:]
     if base is None and args and not isinstance(args[0], (list, tuple, range)) and _is_parent(args[0]):
@@ -3875,13 +3962,18 @@ def matrix(*args, **kwds):
         # K[1], ... would build polynomial rings forever)
         raise NotImplementedError("matrices over %r are not available in sagebrush yet" % (args[0],))
     if len(args) >= 2 and isinstance(args[0], int) and isinstance(args[1], int):
-        r, c = _shape(args[0], args[1])
+        r, c = _dimensions(args[0], args[1])
         ent = args[2] if len(args) > 2 else 0
         ncols = c
+        if base is None and not _is_matrix_row(ent) and not callable(ent):
+            inferred = _inferred_field([[ent]])
+            if _sage_ffmat._is_ff(inferred):
+                return _sage_ffmat.matrix(inferred, r, c, ent)
         if isinstance(ent, (int, _F)) or type(ent).__name__ == "Rational":
             if ent != 0 and r != c:
                 # (matrix(QQ, 2, 3, 1) was a 2 x 3 "diagonal" matrix)
                 raise TypeError("nonzero scalar matrix must be square")
+            _shape(r, c)
             rows = [[ent if i == j else 0 for j in range(c)] for i in range(r)]
         elif callable(ent) and not hasattr(ent, "__iter__") and not hasattr(ent, "__len__") and not hasattr(ent, "__getitem__"):
             # matrix(QQ, 2, 2, lambda i, j: i + j): the entries f(i, j), as
@@ -3892,6 +3984,7 @@ def matrix(*args, **kwds):
             # (over ZZ and QQ strictly: a value that does not convert raises
             # its own error then, rather than being kept for a later
             # conversion, astra's CORR-798-1)
+            _shape(r, c)
             rows = []
             for i in range(r):
                 row = []
@@ -3907,14 +4000,7 @@ def matrix(*args, **kwds):
                     row.append(x)
                 rows.append(row)
         else:
-            # at most r c + 1 entries are read (r rows of a list of rows)
-            ent = _bounded_list(ent, max(r * c, r))
-            if ent and isinstance(ent[0], (list, tuple)):
-                rows = _bounded_rows(ent, max(r * c, r))
-            else:
-                if len(ent) != r * c:
-                    raise ValueError("entries has the wrong length")
-                rows = [ent[i * c:(i + 1) * c] for i in range(r)]
+            rows = _matrix_data(ent, r, c, _shape)
     elif len(args) == 2 and isinstance(args[0], int) and not isinstance(args[1], int):
         # matrix(QQ, nrows, entries): the number of columns from the entries
         ent = _bounded_list(args[1])
@@ -3932,7 +4018,7 @@ def matrix(*args, **kwds):
         rows = [[0] * n for _ in range(n)]
     else:
         rows = _bounded_list(args[0] if args else [], what="rows")
-        if rows and not any(isinstance(r, (list, tuple)) or hasattr(r, "__iter__") and not isinstance(r, str) for r in rows):
+        if rows and not any(_is_matrix_row(r) for r in rows):
             rows = [rows]  # matrix([1, 2, 3]): one row
         rows = _bounded_rows(rows)
     pb = _padic_base_of(rows)
@@ -3944,6 +4030,11 @@ def matrix(*args, **kwds):
         import _sage_padic
         return _sage_padic.padic_matrix(pb, rows)
     if base is None:
+        base = _inferred_field(rows)
+        if _sage_ffmat._is_ff(base):
+            return _sage_ffmat.FFMatrix(base, _inferred_rows(base, rows), ncols)
+        if base is sa.SR:
+            return Matrix(base, _inferred_rows(base, rows), ncols)
         for r in rows:
             for x in r:
                 if x is None:
@@ -4427,43 +4518,78 @@ class ComplexNumber(complex):
             return NotImplemented
         return ComplexNumber(c - complex(self))
 
+    def _as_mp(self):
+        from _sage_real import _complex_mp_field
+        return _complex_mp_field(53)(self)
+
+    @staticmethod
+    def _from_mp(z):
+        from _sage_lang import _RealBig, _rr_from_mp
+        if z._C._prec != 53:
+            return z
+        re, im = _rr_from_mp(z._re), _rr_from_mp(z._im)
+        if isinstance(re, _RealBig) or isinstance(im, _RealBig):
+            raise NotImplementedError("complex results beyond the range of doubles are not available in CC")
+        return ComplexNumber(float(re), float(im))
+
+    def _mp_operand(self, o):
+        from _sage_real import ComplexNumberMP, RealNumberMP
+        if isinstance(o, (ComplexNumberMP, RealNumberMP)):
+            return o
+        return _cc_or_none(o)
+
     def __mul__(self, o):
         if getattr(o, "_is_ffmatrix", False):
             return NotImplemented
-        c = _cc_or_none(o)
+        c = self._mp_operand(o)
         if c is None:
             return NotImplemented
-        return ComplexNumber(complex(self) * c)
+        return self._from_mp(self._as_mp() * c)
 
     __rmul__ = __mul__
 
     def __truediv__(self, o):
         if getattr(o, "_is_ffmatrix", False):
             return NotImplemented
-        c = _cc_or_none(o)
+        c = self._mp_operand(o)
         if c is None:
             return NotImplemented
-        return ComplexNumber(complex(self) / c)
+        return self._from_mp(self._as_mp().__truediv__(c))
 
     def __rtruediv__(self, o):
         if getattr(o, "_is_ffmatrix", False):
             return NotImplemented
-        c = _cc_or_none(o)
+        c = self._mp_operand(o)
         if c is None:
             return NotImplemented
-        return ComplexNumber(c / complex(self))
+        return self._from_mp(self._as_mp().__rtruediv__(c))
 
     def __neg__(self):
         return ComplexNumber(-complex(self))
 
     def __pow__(self, e, mod=None):
-        # (pow(z, e, m): Sage's CC ignores the modulus)
-        _cc(e)
-        if type(e).__name__ in ("RealNumberMP", "_RealLiteralMP") and e._R._prec != 53:
-            # (Sage's power is in the coarser complex field: not available,
-            # refused as before rather than rounded into CC, CORR-C9B-1)
-            raise TypeError("unable to convert %r to a real number" % complex(self))
-        return ComplexNumber(complex(self) ** e)
+        # Sage's complex power ignores the modulus.
+        from _sage_expr import Expression, SR, e as exponential_base
+        if isinstance(e, Expression):
+            return exponential_base ** (e * SR(self.log()))
+        z = self._as_mp().__pow__(e)
+        return NotImplemented if z is NotImplemented else self._from_mp(z)
+
+    def exp(self):
+        """The complex exponential."""
+        return self._from_mp(self._as_mp().exp())
+
+    def log(self):
+        """The principal complex logarithm."""
+        return self._from_mp(self._as_mp().log())
+
+    def sin(self):
+        """The complex sine."""
+        return self._from_mp(self._as_mp().sin())
+
+    def cos(self):
+        """The complex cosine."""
+        return self._from_mp(self._as_mp().cos())
 
     def __float__(self):
         # (as Sage: NaN for a NaN real part, the real part for a zero
@@ -4477,7 +4603,8 @@ class ComplexNumber(complex):
         raise TypeError("can't convert complex to int; use int(abs(z))")
 
     def __rpow__(self, b):
-        return ComplexNumber(_cc(b) ** complex(self))
+        z = self._as_mp().__rpow__(b)
+        return NotImplemented if z is NotImplemented else self._from_mp(z)
 
     def __eq__(self, o):
         # (an element of RR past the doubles compares by its value: its

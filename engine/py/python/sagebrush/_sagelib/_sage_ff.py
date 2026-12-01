@@ -1038,17 +1038,44 @@ class IntegerMod:
             sage: sorted(Mod(1, 9).nth_root(3, all=True))
             [1, 4, 7]
         """
-        if getattr(self._parent, "_prime", False):
-            return _ff_nth_root(self, k, all)
+        # (an integer exponent, as Sage's ZZ(k): 1/2 is a TypeError; int()
+        # truncated it to 0)
+        k = int(_Integer(k))
         n = self._parent._n
-        k = int(k)
+        if k < 0:
+            # (Sage's rule: (x^-1).nth_root(-k), the same roots, a unit's;
+            # through the k > 0 search or the prime field's, whichever this
+            # ring uses: the primality cache once sent k <= 0 to the field's,
+            # which hasn't these)
+            if _m.gcd(self._v, n) != 1:
+                if all:
+                    return []
+                raise ValueError("")
+            return (~self).nth_root(-k, all=all)
+        if k == 0:
+            # (as Sage's: every nonzero residue if self is 1, else none; the
+            # trivial ring's one element for a single root, though all=True
+            # gives [])
+            if not all:
+                if n == 1:
+                    return _elt(self._parent, 0)
+                if self._v != 1:
+                    raise ValueError("")
+                return _elt(self._parent, 1)
+            if n >= 10 ** 6:
+                raise NotImplementedError("nth_root for large moduli")
+            return [_elt(self._parent, v) for v in range(1, n)] if self._v == 1 % n else []
+        # (GF(p)'s own route; a Zmod(p) ring searches whether or not
+        # is_field() has cached its primality, which sent it there)
+        if getattr(self._parent, "_is_gf", False):
+            return _ff_nth_root(self, k, all)
         rs = [_elt(self._parent, v) for v in range(n) if pow(v, k, n) == self._v] if n < 10 ** 6 else None
         if rs is None:
             raise NotImplementedError("nth_root for large moduli")
         if all:
             return rs
         if not rs:
-            raise ValueError("no %d-th root" % k)
+            raise ValueError("no nth root")
         return rs[0]
 
     def log(self, b=None):
@@ -2971,7 +2998,7 @@ class RingExtensionElement_ff:
     def vector(self, base=None):
         """The coordinates over base (default: the extension's base), a
         vector of its VectorSpace, as Sage's; over the extension itself (a
-        vector of dimension 1 over L, in Sage) refused (astra CORR-FF2-4)."""
+        vector of dimension 1 over L, in Sage) refused (the correctness review CORR-FF2-4)."""
         L = self._L
         if L._check_base(base) is not L._F:
             raise NotImplementedError("the vector of an element over the extension itself is not supported yet")
@@ -3332,8 +3359,8 @@ def _ff_subfields(self, degree=0, name=None):
     list): the prime field, each proper subfield by its Conway embedding,
     and this field by the identity; computed by the shared core, for fields
     of at most 2^20 elements, admitted as a whole before anything is made
-    (daybreak2 LIMIT-PR53-1).  A proper subfield is named as Sage names it
-    (astra CORR-PR53-2): for one degree, name itself; else name with its
+    (the limits review LIMIT-PR53-1).  A proper subfield is named as Sage names it
+    (the correctness review CORR-PR53-2): for one degree, name itself; else name with its
     degree appended, or name[degree] for a dict (which must have every
     degree); with no name, the prefix field of a prefix field, else this
     field's name with the degree appended.
