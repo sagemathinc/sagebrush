@@ -281,7 +281,7 @@ def _proc_rlimit(name):
     didn't decode.  Read fresh: once per observation (capacity() or
     _machine_total(), both names from that one read, never kept past it, so
     a snapshot over that observation is no older than its own stamp:
-    astra2's H1), else once per call.  C delta plan-c-rlimit-pyjs r1."""
+    the TESTS review's H1), else once per call.  C delta plan-c-rlimit-pyjs r1."""
     if name not in _PROC_LIMIT_ROWS:
         return False
     if _proc_scope:
