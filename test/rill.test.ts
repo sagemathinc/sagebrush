@@ -471,7 +471,7 @@ test("§8.5: each builtin reserves its whole peak first: admitted at the boundar
   const got = py(`
 import json
 from _rill import mem
-from _rill.collate import PAIR_BYTES, key_bytes
+from _rill.collate import KEY_CALL_BYTES, key_bytes
 from _rill.eval import Session, RError, NotSupported
 from _rill.parse import parse
 import _memguard
@@ -498,6 +498,9 @@ s.evaluate(parse("lz <- list(z, z, z)")[0])
 s.evaluate(parse('ch <- c("b", "a")')[0])
 # (review: long strings' collation keys, beyond their elements)
 s.evaluate(parse('lch <- c("%s", "%s")' % ("b" * 1000, "a" * 1000))[0])
+# (review: one long string among NAs, never compared; and among empty strings, compared only with them)
+s.evaluate(parse('lna <- c("%s", NA, NA)' % ("a" * 5000))[0])
+s.evaluate(parse('lem <- c("%s", "", "")' % ("a" * 5000))[0])
 s.evaluate(parse("cz <- complex(real = z, imaginary = 1)")[0])
 s.evaluate(parse("e0 <- integer(0)")[0])
 s.evaluate(parse("d <- data.frame(x, z)")[0])
@@ -750,12 +753,16 @@ cases = {
   "rank(z)": 50 * 64 * 2 + 50 * 32 * 2 + 50 * 64,
   'rank(x, ties.method = "min")': 50 * 32 * 2 + 50 * 32 * 2 + 50 * 32,
   "rank(w)": 50 * 64 * 2 + 50 * 32 * 2 + 50 * 64 + 50 * 136 * 2,
-  # (short strings' keys, which take less than comparing without them (collate.PAIR_BYTES), are held)
+  # (short strings' keys, which take less than comparing without them, are held; two strings of 1,000 characters
+  # are compared without their keys, which take more: the comparisons' working set, KEY_CALL_BYTES + 20 * 1000)
   "rank(ch)": 2 * 64 * 2 + 2 * 32 * 2 + 2 * 136 + key_bytes(["b", "a"]),
-  "rank(lch)": 2 * 64 * 2 + 2 * 32 * 2 + 2 * 136 + key_bytes(["b" * 1000, "a" * 1000]),
-  "sort(lch)": 2 * 136 + 2 * 32 + 2 * 136 + key_bytes(["b" * 1000, "a" * 1000]),
-  # (four long strings' keys take more than comparing without them: without keys, PAIR_BYTES)
-  "order(lch, lch)": 2 * 32 + 2 * 32 + 2 * 136 * 2 + PAIR_BYTES,
+  "rank(lch)": 2 * 64 * 2 + 2 * 32 * 2 + 2 * 136 + KEY_CALL_BYTES + 20 * 1000,
+  "sort(lch)": 2 * 136 + 2 * 32 + 2 * 136 + KEY_CALL_BYTES + 20 * 1000,
+  "order(lch, lch)": 2 * 32 + 2 * 32 + 2 * 136 * 2 + KEY_CALL_BYTES + 20 * 1000,
+  # (one string to compare: nothing for comparisons; two empty strings beside a long one: the longest pair's, an
+  # empty string and the long one's chunk)
+  "sort(lna)": 3 * 136 + 3 * 32 + 3 * 136,
+  "sort(lem)": 3 * 136 + 3 * 32 + 3 * 136 + KEY_CALL_BYTES + 4 * 4096,
   # (strings: the sort keys are the strings' collation keys, held as character elements; the keys' own characters
   # are reserved too when that fits, else comparisons build keys two at a time, so what must fit is without them)
   "sort(ch)": 2 * 136 + 2 * 32 + 2 * 136 + key_bytes(["b", "a"]),

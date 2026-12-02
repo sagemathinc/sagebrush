@@ -147,10 +147,20 @@ class _Pair:
 
 # the characters _prefix compares at a time: what a comparison holds besides the two strings
 _CHUNK = 4096
-# what one comparison without keys holds at its peak, its slices and two chunks' weights, with the keying's call
-# (measured with tracemalloc, CPython 3.14: 8.4 KB for ASCII strings differing at their end, 12.5 KB for Latin
-# letters, 24.7 KB for expansions, strings of 300,000 characters)
-PAIR_BYTES = 16 * _CHUNK + KEY_CALL_BYTES
+# what one comparison without keys holds at its peak, with the keying's call: two chunks' weights, as far as the
+# strings agree, 16 bytes a character of the shorter string up to a chunk's, and the prefix's slices, 4 bytes a
+# character of the longer up to a chunk's (measured with tracemalloc, CPython 3.14: 8.4 KB for ASCII strings of
+# 300,000 characters differing at their end, 12.5 KB for Latin letters, 24.7 KB for expansions; at most 45% of the
+# bound over 960 pairs of 0 to 300,000 characters, equal, differing at the end or one a prefix of the other)
+PAIR_SHORTER_PER_CHAR = 16
+PAIR_LONGER_PER_CHAR = 4
+
+
+def _pair_bytes(longest, second):
+    """What comparing without keys holds, the two longest strings compared being of these lengths."""
+    return (KEY_CALL_BYTES + PAIR_SHORTER_PER_CHAR * min(_CHUNK, second)
+            + PAIR_LONGER_PER_CHAR * min(_CHUNK, longest))
+
 
 
 def _prefix(a, b):
@@ -226,8 +236,20 @@ class Sorting:
 
     def __enter__(self):
         import _memguard
-        nbytes = key_bytes(self.strings)
-        if nbytes and nbytes <= PAIR_BYTES:
+        # (one pass over the strings, each read once for both measures: the keys', and the comparisons' from the two
+        # longest strings, none when fewer than two are compared)
+        count, longest = [0], [0, 0]
+
+        def seen():
+            for s in self.strings:
+                if s is not None:
+                    count[0] += 1
+                    if len(s) > longest[1]:
+                        longest[:] = sorted([longest[0], len(s)], reverse=True)
+                yield s
+        nbytes = key_bytes(seen())
+        compare = _pair_bytes(*longest) if count[0] > 1 else 0
+        if nbytes and nbytes <= compare:
             # (keys that take no more than comparing without them: held, or the sort refused for them)
             r = self.make(nbytes)
             r.__enter__()
@@ -241,8 +263,9 @@ class Sorting:
                 return key
             except _memguard.SagebrushMemoryError:
                 pass
-        # (without keys, the comparisons' own working set: two strings' weights a chunk at a time)
-        r = self.make(PAIR_BYTES if nbytes else 0)
+        # (without keys, the comparisons' own working set: two strings' weights a chunk at a time; none with fewer
+        # than two strings, which are never compared)
+        r = self.make(compare if nbytes else 0)
         r.__enter__()
         self.held = r
         return key if not nbytes else _Pair
