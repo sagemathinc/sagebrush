@@ -92,3 +92,15 @@ Argument types given: RngIntElt
 Runtime error in '@': Bad argument types
 Argument types given: RngIntElt, RngIntElt
 
+
+>> F @ 4;
+     ^
+Runtime error in '@': Bad argument types
+Argument types given: Map[SeqEnum[RngIntElt], RngInt], RngIntElt
+
+
+>> G @ 4;
+     ^
+Runtime error in '@': Bad argument types
+Argument types given: Map[SeqEnum[Map], RngInt], RngIntElt
+

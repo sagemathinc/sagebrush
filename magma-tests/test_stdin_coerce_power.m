@@ -54,3 +54,7 @@ Z := Integers(); F := map<Z -> {[1], [1,2,3]} | n :-> [1,2,3]>;
 // the # error at its own #; x @ n of a number at the @
 print ##[1,2,3];
 3 @ 4;
+// a map applied to a number: the error names a map in a map's domain as Map
+Z := Integers(); F := map<[1] -> Z | n :-> 0>; G := map<[F,F] -> Z | n :-> 0>;
+F @ 4;
+G @ 4;
