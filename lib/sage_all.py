@@ -873,9 +873,13 @@ class Rational(_Fraction):
         # (its own method, not the shared comparison closure: == with an
         # integer is the commonest comparison, Python's int or the native
         # Integer: equal exactly when the denominator is 1 and the numerators agree)
+        # (an Integer is compared through its int value: int == Integer would
+        # miss the plain-int comparison fast path)
         t = type(b)
-        if t is int or t is _NativeInteger:
-            return self._numerator == b and self._denominator == 1
+        if t is int:
+            return self._denominator == 1 and self._numerator == b
+        if t is _NativeInteger:
+            return self._denominator == 1 and self._numerator == b.__index__()
         return _rational_eq(self, b)
     __ne__ = _rational_cmp("__ne__")
     __lt__ = _rational_cmp("__lt__")
