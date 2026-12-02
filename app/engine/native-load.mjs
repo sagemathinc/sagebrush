@@ -16,6 +16,7 @@ export function loadNativeAddon(path, sha256, p) {
   if (typeof path !== "string" || !pathMod.isAbsolute(path)) return { ok: false, why: "the native engine's path is not absolute" };
   if (typeof sha256 !== "string" || !/^[0-9a-f]{64}$/.test(sha256)) return { ok: false, why: "the native engine's expected sha256 is missing or malformed" };
   let fd = -1;
+  let dir = null;
   try {
     fd = fs.openSync(path, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
     const st = fs.fstatSync(fd);
@@ -30,7 +31,7 @@ export function loadNativeAddon(path, sha256, p) {
     if (p.platform === "linux") {
       p.dlopen(module, `/proc/self/fd/${fd}`);
     } else {
-      const dir = fs.mkdtempSync(pathMod.join(os.tmpdir(), "sagebrush-native-"));
+      dir = fs.mkdtempSync(pathMod.join(os.tmpdir(), "sagebrush-native-"));
       fs.chmodSync(dir, 0o700);
       const copy = pathMod.join(dir, "sagebrush-engine.node");
       fs.writeFileSync(copy, bytes, { mode: 0o600, flag: "wx" });
@@ -47,6 +48,13 @@ export function loadNativeAddon(path, sha256, p) {
     if (fd >= 0) {
       try {
         fs.closeSync(fd);
+      } catch {}
+    }
+    // (macOS: the private copy is mapped once dlopen returns, so it and its folder go now, loaded or not: nothing of
+    //  a session is left behind in the temporary folder)
+    if (dir) {
+      try {
+        fs.rmSync(dir, { recursive: true, force: true });
       } catch {}
     }
   }
