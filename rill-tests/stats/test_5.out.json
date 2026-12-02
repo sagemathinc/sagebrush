@@ -53,6 +53,54 @@
    "status": 0,
    "stderr": "",
    "stdout": "\nCall:\nlm(formula = Sepal.Length ~ Species, data = iris)\n\nCoefficients:\n      (Intercept)  Speciesversicolor   Speciesvirginica  \n            5.006              0.930              1.582  \n\n"
+  },
+  {
+   "id": "lm-zero-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = y ~ x)\n\nCoefficients:\n(Intercept)            x  \n          3           NA  \n\n[1] 1\n[1] 4\n\nCall:\nlm(formula = y ~ x)\n\nResiduals:\n        1         2         3         4         5 \n-2.00e+00  2.22e-16 -1.00e+00  2.00e+00  1.00e+00 \n\nCoefficients: (1 not defined because of singularities)\n            Estimate Std. Error t value Pr(>|t|)  \n(Intercept)   3.0000     0.7071   4.243   0.0132 *\nx                 NA         NA      NA       NA  \n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n\nResidual standard error: 1.581 on 4 degrees of freedom\n\n"
+  },
+  {
+   "id": "lm-zero-column-before",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = y ~ x + z)\n\nCoefficients:\n(Intercept)            x            z  \n        1.5           NA          0.5  \n\n\nCall:\nlm(formula = y ~ 0 + x + z)\n\nCoefficients:\n     x       z  \n    NA  0.9091  \n\n"
+  },
+  {
+   "id": "lm-zero-residuals",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = y ~ x)\n\nResiduals:\n1 2 3 4 5 \n0 0 0 0 0 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)\n(Intercept)        0          0     NaN      NaN\nx                  0          0     NaN      NaN\n\nResidual standard error: 0 on 3 degrees of freedom\nMultiple R-squared:    NaN,\tAdjusted R-squared:    NaN \nF-statistic:   NaN on 1 and 3 DF,  p-value: NA\n\n"
+  },
+  {
+   "id": "lm-exact-fit-no-intercept",
+   "status": 0,
+   "stderr": "Warning message:\nIn summary.lm(lm(y ~ 0 + x)) :\n  essentially perfect fit: summary may be unreliable\n",
+   "stdout": "\nCall:\nlm(formula = y ~ 0 + x)\n\nResiduals:\n1 2 3 4 \n0 0 0 0 \n\nCoefficients:\n  Estimate Std. Error t value Pr(>|t|)    \nx        2          0     Inf   <2e-16 ***\n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n\nResidual standard error: 0 on 3 degrees of freedom\nMultiple R-squared:      1,\tAdjusted R-squared:      1 \nF-statistic:   Inf on 1 and 3 DF,  p-value: < 2.2e-16\n\n"
+  },
+  {
+   "id": "lm-intercept-only-zero",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = y ~ 1)\n\nResiduals:\n1 2 3 \n0 0 0 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)\n(Intercept)        0          0     NaN      NaN\n\nResidual standard error: 0 on 2 degrees of freedom\n\n"
+  },
+  {
+   "id": "lm-zero-column-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = y ~ z + wt, data = d)\n\nCoefficients:\n(Intercept)            z           wt  \n     37.285           NA       -5.344  \n\n\nCall:\nlm(formula = y ~ z + wt, data = d)\n\nResiduals:\n    Min      1Q  Median      3Q     Max \n-4.5432 -2.3647 -0.1252  1.4096  6.8727 \n\nCoefficients: (1 not defined because of singularities)\n            Estimate Std. Error t value Pr(>|t|)    \n(Intercept)  37.2851     1.8776  19.858  < 2e-16 ***\nz                 NA         NA      NA       NA    \nwt           -5.3445     0.5591  -9.559 1.29e-10 ***\n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n\nResidual standard error: 3.046 on 30 degrees of freedom\nMultiple R-squared:  0.7528,\tAdjusted R-squared:  0.7446 \nF-statistic: 91.38 on 1 and 30 DF,  p-value: 1.294e-10\n\n"
+  },
+  {
+   "id": "lm-zero-response-eight",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = y ~ x)\n\nResiduals:\n   Min     1Q Median     3Q    Max \n     0      0      0      0      0 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)\n(Intercept)        0          0     NaN      NaN\nx                  0          0     NaN      NaN\n\nResidual standard error: 0 on 6 degrees of freedom\nMultiple R-squared:    NaN,\tAdjusted R-squared:    NaN \nF-statistic:   NaN on 1 and 6 DF,  p-value: NA\n\n"
+  },
+  {
+   "id": "lm-saturated",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = y ~ x)\n\nResiduals:\nALL 2 residuals are 0: no residual degrees of freedom!\n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)\n(Intercept)        1        NaN     NaN      NaN\nx                  2        NaN     NaN      NaN\n\nResidual standard error: NaN on 0 degrees of freedom\nMultiple R-squared:      1,\tAdjusted R-squared:    NaN \nF-statistic:   NaN on 1 and 0 DF,  p-value: NA\n\n"
   }
  ],
  "file": "rill-tests/stats/test_5.R",

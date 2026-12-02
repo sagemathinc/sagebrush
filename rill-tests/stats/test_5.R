@@ -18,3 +18,19 @@ summary(lm(mpg ~ wt + hp + disp + drat + qsec, data = mtcars))
 model <- lm(mpg ~ wt, data = mtcars); names(model); model$coefficients; model$df.residual; model$rank
 #-- lm-factor-refused
 lm(Sepal.Length ~ Species, data = iris)
+#-- lm-zero-column
+x <- c(0, 0, 0, 0, 0); y <- c(1, 3, 2, 5, 4); m <- lm(y ~ x); m; m$rank; m$df.residual; summary(m)
+#-- lm-zero-column-before
+x <- c(0, 0, 0, 0, 0); z <- c(1, 2, 4, 3, 5); y <- c(1, 3, 2, 5, 4); lm(y ~ x + z); lm(y ~ 0 + x + z)
+#-- lm-zero-residuals
+x <- 1:5; y <- c(0, 0, 0, 0, 0); summary(lm(y ~ x))
+#-- lm-exact-fit-no-intercept
+x <- c(1, 0, 0, 0); y <- c(2, 0, 0, 0); summary(lm(y ~ 0 + x))
+#-- lm-intercept-only-zero
+y <- c(0, 0, 0); summary(lm(y ~ 1))
+#-- lm-zero-column-frame
+d <- data.frame(y = mtcars$mpg, z = 0, wt = mtcars$wt); m <- lm(y ~ z + wt, data = d); m; summary(m)
+#-- lm-zero-response-eight
+x <- c(1, 2, 3, 4, 5, 6, 7, 8); y <- c(0, 0, 0, 0, 0, 0, 0, 0); summary(lm(y ~ x))
+#-- lm-saturated
+x <- c(1, 2); y <- c(3, 5); summary(lm(y ~ x))

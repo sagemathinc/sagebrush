@@ -43,8 +43,9 @@ def decompose(cols, n, tol=1e-7):
     lup = min(n, p)
     l = 0
     while l < lup:
-        # (limited pivoting: a column whose remaining norm is negligible against its original goes to the end)
-        while l < k and orig[l] > 0 and _norm(x[l], l) < orig[l] * tol:
+        # (limited pivoting: a column whose remaining norm is negligible against its original goes to the end, a
+        # column of zeros too: R 4.5.3's lm(y ~ x) for x all 0 has rank 1 and an NA coefficient)
+        while l < k and (orig[l] == 0 or _norm(x[l], l) < orig[l] * tol):
             x.append(x.pop(l))
             orig.append(orig.pop(l))
             pivot.append(pivot.pop(l))
@@ -113,8 +114,16 @@ def coef(q, effects):
 
 def fitted(q, effects):
     """Q %*% (the first rank effects, zeros below): the fitted values."""
+    return _apply_q(q, list(effects[:q.rank]) + [0.0] * (q.n - q.rank))
+
+
+def residuals(q, effects):
+    """Q %*% (zeros, then the effects past rank): the residuals, as R computes them (not y minus the fit)."""
+    return _apply_q(q, [0.0] * q.rank + list(effects[q.rank:q.n]))
+
+
+def _apply_q(q, y):
     n = q.n
-    y = list(effects[:q.rank]) + [0.0] * (n - q.rank)
     for j in range(min(q.rank, n - 1) - 1, -1, -1):
         if q.qraux[j] == 0:
             continue

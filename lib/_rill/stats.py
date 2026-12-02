@@ -804,7 +804,7 @@ def summary(sess, call, args):
     from .values import RList
     if isinstance(obj, RList) and obj.attrs and "class" in obj.attrs and "lm" in obj.attrs["class"].data:
         from .lm import summary_lm
-        return summary_lm(sess, obj)
+        return summary_lm(sess, obj, call)
     if obj is NULL:
         return RVector("character", ["0", "NULL", "NULL"],
                        {"names": RVector("character", ["Length", "Class", "Mode"]), "class": _summary_class()})

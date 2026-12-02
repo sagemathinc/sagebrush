@@ -15,7 +15,7 @@ import math
 
 from . import fmt, mem
 from .eval import NotSupported, RError
-from .qr import coef, decompose, fitted, qty
+from .qr import coef, decompose, fitted, qty, residuals
 from .values import MISSING, NULL, Lang, RList, RVector, Sym, sym
 
 LM_FORMALS = ("formula", "data", "subset", "weights", "na.action", "method", "model", "x", "y", "qr", "singular.ok",
@@ -139,7 +139,7 @@ def lm(sess, call, args):
     coefs = [None] * p
     for pos, col in enumerate(q.pivot):
         coefs[col - 1] = b[pos]
-    resid = [a - c for a, c in zip(y, fit)]
+    resid = residuals(q, eff)
     rn = RVector("character", rows)
     effnames = [xnames[c - 1] for c in q.pivot[:q.rank]] + [""] * (n - q.rank)
     qr_list = _named_list([
@@ -209,7 +209,16 @@ def _tail(sess, name, x, *df):
     return 2 * v if name == "t" else v
 
 
-def summary_lm(sess, obj):
+def _div(a, b):
+    """a / b as R divides doubles: by zero, an infinity of a's sign, or NaN for 0/0 (and NaN stays NaN)."""
+    if b == 0:
+        if a != a or a == 0:
+            return math.nan
+        return math.copysign(math.inf, a) * (1 if math.copysign(1, b) > 0 else -1)
+    return a / b
+
+
+def summary_lm(sess, obj, call=None):
     """summary.lm: the residuals, the coefficient table, sigma, R-squared and the F statistic, as a list of class
     "summary.lm"."""
     qrl = _get(obj, "qr")
@@ -245,7 +254,7 @@ def summary_lm(sess, obj):
             col = pivot[pos] - 1
             b = coefs.data[col]
             s = math.sqrt(cov[pos][pos] * resvar) if rdf else math.nan
-            t = b / s if s == s and s != 0 else math.nan
+            t = _div(b, s) if s == s else math.nan
             rows.append(names[col]); est.append(b); se.append(s); tv.append(t)
             pv.append(_tail(sess, "t", t, rdf) if rdf and t == t else math.nan)
         f = fit.data
@@ -254,11 +263,19 @@ def summary_lm(sess, obj):
             mss = sum((v - m) ** 2 for v in f)
         else:
             mss = sum(v * v for v in f)
-        r2 = mss / (mss + rss)
+        r2 = _div(mss, mss + rss)
+        # (R 4.5.3 warns when the residual variance is negligible against the fitted values': below 1e-30 times
+        # their mean squared plus their variance)
+        mf = sum(f) / len(f)
+        vf = sum((v - mf) ** 2 for v in f) / (len(f) - 1) if len(f) > 1 else math.nan
+        if resvar == resvar and resvar < 1e-30 * (mf * mf + vf):
+            sess.warn("essentially perfect fit: summary may be unreliable",
+                      Lang(sym("summary.lm"), call.args) if call is not None else None)
         df_int = 1 if intercept else 0
         adj = 1 - (1 - r2) * ((n - df_int) / rdf) if rdf else math.nan
         numdf = rank - df_int
-        fstat = (mss / numdf) / resvar if numdf and rdf else None
+        # (no F for a model without predictors; with no residual degrees of freedom it is NaN, R 4.5.3)
+        fstat = (_div(mss / numdf, resvar) if rdf else math.nan) if numdf else None
     k = len(rows)
     table = RVector("double", est + se + tv + pv, {
         "dim": RVector("integer", [k, 4]),
@@ -272,7 +289,8 @@ def summary_lm(sess, obj):
     if fstat is not None:
         pairs.append(("fstatistic", RVector("double", [fstat, float(numdf), float(rdf)],
                                             {"names": RVector("character", ["value", "numdf", "dendf"])})))
-        pairs.append(("p.fstat", RVector("double", [_tail(sess, "F", fstat, numdf, rdf)])))
+        pf = _tail(sess, "F", fstat, numdf, rdf) if fstat == fstat else math.nan
+        pairs.append(("p.fstat", RVector("double", [pf])))
     pairs.append(("cov.unscaled", RVector("double", [cov[i][j] for j in range(rank) for i in range(rank)],
                                           {"dim": RVector("integer", [rank, rank])})))
     na = _get(obj, "na.action")
@@ -283,6 +301,8 @@ def summary_lm(sess, obj):
 
 def _formatC(x, d):
     """formatC(x, digits = d): "%.{d}g", right-justified to at least d + 1 characters (R 4.5.3: " 1110")."""
+    if x != x or x in (math.inf, -math.inf):
+        return ("NaN" if x != x else "Inf" if x > 0 else "-Inf").rjust(d + 1)
     return ("%.*g" % (d, x)).rjust(d + 1)
 
 
@@ -343,7 +363,7 @@ def print_summary_lm(sess, v):
         pf = _get(v, "p.fstat").data[0]
         write("Multiple R-squared:  %s,\tAdjusted R-squared:  %s \nF-statistic: %s on %d and %d DF,  p-value: %s\n"
               % (_formatC(r2, d), _formatC(adj, d), _formatC(fs.data[0], d), fs.data[1], fs.data[2],
-                 coefmat._p_strings([pf], d, coefmat.DOUBLE_EPS, "", scipen, ".")[0].strip()))
+                 "NA" if pf != pf else coefmat._p_strings([pf], d, coefmat.DOUBLE_EPS, "", scipen, ".")[0].strip()))
     write("\n")
 
 
