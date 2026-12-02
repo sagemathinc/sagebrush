@@ -142,6 +142,29 @@ try {
     })()`);
     ok(r.fast === "stored" && /reset meanwhile/.test(r.out) && r.after === null && r.again === "stored", "R-11: a reset between the final transaction and the re-read is reported as the reset, not \"different\"; a store after works", r);
   }
+  for (const [name, refill] of [["matching", 12], ["different", 13]]) {
+    // (R-12: the slower of two stores finds the slot taken in its final transaction and is paused just after (in the
+    //  decrypt of what it found); a reset and a refill come in between; it reports the reset, never an answer read off
+    //  the refill: "same" for a refill of its own bytes, "different" for another's; the refill stays)
+    const P = await page();
+    const r = await P.ev(`(async () => {
+      const enc = crypto.subtle.encrypt.bind(crypto.subtle), dec = crypto.subtle.decrypt.bind(crypto.subtle);
+      let openE; const gateE = new Promise((g) => { openE = g; }); let inE; const pausedE = new Promise((e) => { inE = e; });
+      crypto.subtle.encrypt = async (...a) => { inE(); await gateE; return enc(...a); };
+      const slow = rk.storeRepoKey("${F1}", "${name}", "m1", ${bind("repoA", "a")}, ${key(12)}).then((x) => x, (e) => e.message);
+      await pausedE; crypto.subtle.encrypt = enc;
+      const fast = await rk.storeRepoKey("${F1}", "${name}", "m1", ${bind("repoA", "a")}, ${key(11)});
+      let openD; const gateD = new Promise((g) => { openD = g; }); let inD; const pausedD = new Promise((e) => { inD = e; });
+      crypto.subtle.decrypt = async (...a) => { crypto.subtle.decrypt = dec; inD(); await gateD; return dec(...a); };
+      openE(); await pausedD;
+      await rk.forgetRepoKeys("${F1}");
+      const fresh = await rk.storeRepoKey("${F1}", "${name}", "m1", ${bind("repoA", "a")}, ${key(refill)}).catch((e) => e.message);
+      openD(); const out = await slow;
+      const read = await rk.repoKey("${F1}", "${name}", "m1").then((k) => k && [...k.key].join(), (e) => e.message);
+      return { fast, out, fresh, read: read === [...${key(refill)}].join() };
+    })()`);
+    ok(r.fast === "stored" && /reset meanwhile/.test(r.out) && r.fresh === "stored" && r.read === true, `R-12 (${name} refill): a reset and refill after the final transaction is the reset, never an answer read off the refill; the refill stays readable`, r);
+  }
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));
 } finally {

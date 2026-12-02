@@ -103,12 +103,20 @@ export async function storeRepoKey(fleet: string, project: string, machine: stri
   if (current?.id !== w.id) { tx.abort(); throw reset(); }
   if (occupied) {
     tx.abort();
-    // (stored meanwhile under this same wrapping key: the same key and binding is "same", anything else "different";
-    //  a record gone or unreadable by the time it is read again means a reset came in between)
-    let again: "same" | null;
-    try { again = await held(); } catch (e) { if ((e as Error).message === "different") throw e; throw reset(); }
-    if (again) return "same";
-    throw reset();
+    // (stored meanwhile: decided from the record this transaction read, under the wrapping key it checked, never from a
+    //  later read a reset and refill may have changed; a record under another wrapping key is a reset's leftover)
+    const r = occupied as KeyRecord;
+    if (r.wrap !== w.id) throw reset();
+    const have = await openRecord(fleet, project, machine, r, w);
+    const same = sameKey(have, binding, key);
+    have.key.fill(0);
+    // (and a reset after that transaction, refilled or not, is still this call's reset: the wrapping key and the record
+    //  must be the very ones it read)
+    const t2 = d.transaction(["wrap", "keys"]);
+    const [now, nowWrap] = await Promise.all([req(t2.objectStore("keys").get(slot(fleet, project, machine))) as Promise<KeyRecord | undefined>, req(t2.objectStore("wrap").get(fleet)) as Promise<WrapRecord | undefined>]);
+    if (nowWrap?.id !== w.id || !now || now.wrap !== r.wrap || !now.iv.every((x, i) => x === r.iv[i])) throw reset();
+    if (same) return "same";
+    throw new Error("different");
   }
   s.put({ repo_id: binding.repo_id, key_fp: binding.key_fp, iv, ct, wrap: w.id, stored: Date.now() } satisfies KeyRecord, slot(fleet, project, machine));
   await done(tx);
@@ -133,6 +141,10 @@ export async function repoKey(fleet: string, project: string, machine: string): 
   if (!r) return null;
   const w = (await req(d.transaction("wrap").objectStore("wrap").get(fleet))) as WrapRecord | undefined;
   if (!w || w.id !== r.wrap) throw new Error("this device's wrapping key is gone");
+  return openRecord(fleet, project, machine, r, w);
+}
+
+async function openRecord(fleet: string, project: string, machine: string, r: KeyRecord, w: WrapRecord): Promise<RepoBinding & { key: Uint8Array }> {
   let key: Uint8Array;
   try {
     key = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: r.iv, additionalData: aad(fleet, project, machine, r) }, w.key, r.ct));
