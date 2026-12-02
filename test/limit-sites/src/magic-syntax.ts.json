@@ -1,0 +1,7 @@
+{
+ "src/magic-syntax.ts :: outputHistory :: \"        __import__('warnings').warn('Output cache limit (currently {sz} entries) hit.\\\\nFlushing oldest {cull_count} entries.'.format(sz=sz, cull_count=cull_count))\", #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-journals)",
+  "reason": "IPython's output cache (get_ipython().displayhook): the warning IPython 9 prints when Out reaches cache_size and the oldest entries are dropped; it refuses nothing, the value is still shown and recorded"
+ }
+}
