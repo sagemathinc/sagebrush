@@ -307,8 +307,9 @@ def _reduce(sess, call, vals):
                     if isinstance(v, RList):
                         parts.append(v.data[0])
                     else:
-                        attrs = {k: a for k, a in v.attrs.items() if k != "names"} if v.attrs else None
-                        parts.append(RVector(v.type, v.data, attrs or None))
+                        # Flattened atomic scalars lose all attributes, not
+                        # just names; a list element itself is still shared.
+                        parts.append(RVector(v.type, v.data))
                 return RList(parts, _names(names))
         return result
 

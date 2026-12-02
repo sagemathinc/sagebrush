@@ -91,6 +91,7 @@
   "rill-tests/closures/test_1.R",
   "rill-tests/closures/test_2.R",
   "rill-tests/closures/test_3.R",
+  "rill-tests/closures/test_5.R",
   "rill-tests/math/test_1.R",
   "rill-tests/closures/test_4.R"
  ]

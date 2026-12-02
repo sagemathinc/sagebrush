@@ -1,0 +1,55 @@
+{
+ "cases": [
+  {
+   "id": "reduce-matrix-scalar-left",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\"  \"z\"\nNULL\n[1] 1\n"
+  },
+  {
+   "id": "reduce-matrix-scalar-right",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"z\" \"\" \nNULL\n[1] 1\n"
+  },
+  {
+   "id": "reduce-factor-scalar-left",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\"  \"z\"\n[1] \"integer\"\nNULL\n[1] 1\n"
+  },
+  {
+   "id": "reduce-factor-scalar-right",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"z\" \"\" \n[1] \"integer\"\nNULL\n[1] 1\n"
+  },
+  {
+   "id": "reduce-initial-matrix-scalar",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\"  \"z\"\nNULL\n"
+  },
+  {
+   "id": "reduce-nested-list-matrix-preserved",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1\n"
+  },
+  {
+   "id": "reduce-nested-list-factor-preserved",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"factor\"\n[1] \"a\"\n"
+  },
+  {
+   "id": "reduce-without-accumulation-preserves-result",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1\n"
+  }
+ ],
+ "file": "rill-tests/closures/test_5.R",
+ "format": "rill-out",
+ "v": 1
+}
