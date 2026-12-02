@@ -725,8 +725,10 @@ def _outer_apply(sess, f, name, fun_call, x, y, xr, yr, extra, nx, ny, xn, yn):
     closure = isinstance(sig, Closure)
     # (the extra arguments, evaluated now, after FUN is found; an unused one is reported by its value, R 4.5.3:
     # outer(1, 1, "dnorm", foo = cat("x")) prints x, then "unused argument (foo = NULL)")
-    # (forwarded unevaluated only to a nested outer, whose dots R forces as its own body asks; rm and with take
-    # their arguments as language of their own, so they get the values, as before)
+    if name in ("rm", "with"):
+        # (they read their arguments as language, which R's FUN(X, Y, ...) hands them as ..1, X and Y: refused)
+        raise NotSupported("outer(FUN = %s)" % name)
+    # (forwarded unevaluated only to a nested outer, whose dots R forces as its own body asks)
     lazy = name == "outer"
     if not lazy:
         extra = [(n, force_arg(sess, v)) for n, v in extra]
