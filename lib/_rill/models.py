@@ -86,8 +86,8 @@ def _check_environment(sess, formula, fn):
     """Refuse what R evaluates in an environment Rill doesn't have: a call inside with() (R looks a variable up in
     the formula's environment, not the caller's), or a formula made inside with() (R's environment is with()'s)."""
     from .formula import GLOBAL_ENV
-    from .withdata import own_scopes
-    if sess.scopes and own_scopes(sess):
+    if sess.scopes:
+        # (with(NULL, ...) too: its assignments go where R's don't, and a nested model frame's lookups differ)
         raise NotSupported("%s() inside with()" % fn)
     if formula.attrs.get(".Environment", GLOBAL_ENV) is not GLOBAL_ENV:
         raise NotSupported("%s() of a formula made inside with()" % fn)

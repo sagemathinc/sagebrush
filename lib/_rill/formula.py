@@ -57,6 +57,14 @@ def mark_with(sess, f):
     return f
 
 
+def _made_here(sess, x, f):
+    """formula(x)'s result: made from text or a call here, it has the caller's environment (with()'s inside it);
+    from a formula or a terms object, that one's (R 4.5.3: with(list(x = 7:9), formula(terms(y ~ x))) prints y ~ x)."""
+    if isinstance(x, Lang) and x.attrs is not None:
+        return f
+    return mark_with(sess, f)
+
+
 def _formula_attrs():
     return {"class": _chr("formula"), ".Environment": GLOBAL_ENV}
 
@@ -356,8 +364,7 @@ def formula(sess, call, args):
         raise NotSupported("formula() with these arguments")
     x = args[0][1]
     f = _formula(sess, x, call, ["formula"], lambda m: Lang(sym(m), call.args))
-    # (a formula made here, not one passed through, has the caller's environment: with()'s inside it)
-    return f if f is x else mark_with(sess, f)
+    return _made_here(sess, x, f)
 
 
 def as_formula(sess, call, args):
@@ -368,7 +375,7 @@ def as_formula(sess, call, args):
         return x
     method = lambda m: Lang(sym(m), [(None, sym("object")), ("env", Lang(sym("baseenv"), []))])
     f = _formula(sess, x, call, ["as.formula", "formula"], method)
-    return f if f is x else mark_with(sess, f)
+    return _made_here(sess, x, f)
 
 
 # ---------------------------------------------------------------- terms()

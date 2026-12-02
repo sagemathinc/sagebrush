@@ -196,3 +196,11 @@ model.frame(f, d)[[2]]
 #-- mf-as-formula-quote-from-with-refused
 x <- 4:6; d <- data.frame(y = 1:3); f <- with(list(x = 7:9), as.formula(quote(y ~ x)))
 model.matrix(f, d)
+#-- formula-of-terms-in-with
+t <- terms(y ~ x); with(list(x = 7:9), formula(t))
+#-- mf-in-with-null-variable-refused
+x <- 4:6; d <- data.frame(x = 7:9)
+model.frame(~ I(with(NULL, model.frame(~ x)[[1]])), d)[[1]]
+#-- mm-in-with-null-refused
+d <- data.frame(y = 1:3, x = 10:12)
+with(NULL, { x <- 7:9; model.matrix(y ~ I(x), d) })

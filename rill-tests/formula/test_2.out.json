@@ -269,6 +269,24 @@
    "status": 0,
    "stderr": "",
    "stdout": "  (Intercept) x\n1           1 7\n2           1 8\n3           1 9\nattr(,\"assign\")\n[1] 0 1\n"
+  },
+  {
+   "id": "formula-of-terms-in-with",
+   "status": 0,
+   "stderr": "",
+   "stdout": "y ~ x\n"
+  },
+  {
+   "id": "mf-in-with-null-variable-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7 8 9\n"
+  },
+  {
+   "id": "mm-in-with-null-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  (Intercept) I(x)\n1           1   10\n2           1   11\n3           1   12\nattr(,\"assign\")\n[1] 0 1\n"
   }
  ],
  "file": "rill-tests/formula/test_2.R",
