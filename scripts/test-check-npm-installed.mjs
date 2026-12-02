@@ -3,6 +3,7 @@
 // scripts/check-npm-installed.mjs on small made-up installs: a complete one passes, and each way an install can be
 // incomplete fails, naming the package, so a check that lets everything through (or nothing) can't pass.
 //   node scripts/test-check-npm-installed.mjs
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -64,6 +65,11 @@ try {
   ok(/lockfileVersion 1/.test(first(install(FULL, { lock: { lockfileVersion: 1, dependencies: {} } }))), "a version-1 lockfile (no packages) fails rather than passing unchecked");
   const many = check(install([]));
   ok(many.length === 3 && many.every((p) => /missing/.test(p)), `an empty node_modules reports every non-optional package: ${JSON.stringify(many)}`);
+  // the command itself: its exit status and what it says (CI runs it, not check())
+  const cli = (dir) => spawnSync(process.execPath, [join(import.meta.dirname, "check-npm-installed.mjs"), dir], { encoding: "utf8" });
+  const good = cli(install(FULL)), bad = cli(install(without("node_modules/@scope/tool")));
+  ok(good.status === 0 && /every locked package installed/.test(good.stdout), `the command exits 0 on a complete install: ${good.status} ${good.stdout}`);
+  ok(bad.status === 1 && /::error title=npm ci::/.test(bad.stdout) && /@scope\/tool: missing/.test(bad.stdout), `and 1 on an incomplete one, naming what's missing: ${bad.status} ${bad.stdout}`);
 } finally {
   rmSync(root, { recursive: true, force: true });
 }
