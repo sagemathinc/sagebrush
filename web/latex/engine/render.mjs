@@ -387,7 +387,7 @@ const LENGTHS = new Set(["textwidth", "linewidth", "columnwidth", "textheight", 
   "floatsep", "textfloatsep", "intextsep", "dbltextfloatsep", "dblfloatsep", "footnotesep", "emergencystretch", "unitlength",
   "jot", "medskipamount", "bigskipamount", "parfillskip", "lineskiplimit", "hoffset", "voffset", "maxdepth", "marginparpush",
   "mathsurround", "nulldelimiterspace", "scriptspace", "delimitershortfall", "headwidth", "tabbingsep", "multicolsep"]);
-// (a \\dimexpr or \\glueexpr's nesting in an assignment, its parentheses and the expressions inside it together: past
+// (a \dimexpr or \glueexpr's nesting in an assignment, its parentheses and the expressions inside it together: past
 //  this, the assignment isn't read (the text after the register shows) and that is said)
 export const EXPR_DEPTH = 32;
 // (those of them that are glue, TeX's \skip registers and LaTeX's \newskip and \newlength ones, so an assignment to one
@@ -1612,12 +1612,13 @@ Renderer.prototype.lengthAssign = function (nodes, i) {
   let j = sp(i + 1);
   const eq = ch(j) === "="; if (eq) j++;
   let e = amount(j);
-  // (the machine drops the \\relax that ends an expression, so where it ended isn't known: \\dimexpr 10pt\\relax + 2pt B
-  //  and \\dimexpr 10pt + 2pt\\relax B read the same here; read by the grammar, and said)
+  if (e >= 0 && SKIPS.has(this.I.name(nodes[i].v))) for (const kw of ["plus", "minus"]) { const k = word(sp(e), kw); if (k < 0) continue; const e2 = amount(k); if (e2 < 0) break; e = e2; }
+  // (the machine drops the \relax that ends an expression, so where it ended isn't known: \dimexpr 10pt\relax + 2pt B
+  //  and \dimexpr 10pt + 2pt\relax B read the same here; read by the grammar, and said. Said once every amount is read,
+  //  the plus and minus parts too)
   if (expr0 && !deep) this.problem("lengthexpr", this.I.name(nodes[i].v));
   if (deep) this.problem("expansion", "\\" + this.I.name(nodes[i].v) + ": a \\dimexpr or \\glueexpr nested more than " + EXPR_DEPTH + " deep, not read");
   if (e < 0) return eq ? j - 1 : i;
-  if (SKIPS.has(this.I.name(nodes[i].v))) for (const kw of ["plus", "minus"]) { const k = word(sp(e), kw); if (k < 0) continue; const e2 = amount(k); if (e2 < 0) break; e = e2; }
   return e - 1;
 };
 // (a length register given as an amount, \kern\parindent or \hspace{\parindent}: the preview doesn't keep registers'

@@ -1456,14 +1456,19 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   // (an expression's end: the machine drops its \\relax, so \\dimexpr 10pt\\relax + 2pt B (LaTeX: A+ 2pt B) reads the same as
   //  \\dimexpr 10pt + 2pt\\relax B: said, never silent)
   const amb = run("\\noindent A\\textwidth=\\dimexpr 10pt\\relax + 2pt B"), ambg = run("\\noindent A\\parskip=\\glueexpr 10pt\\relax plus 2pt B");
-  check("length-registers-expr-end-said", names(amb).includes("lengthexpr:textwidth") && names(ambg).includes("lengthexpr:parskip"), [names(amb), names(ambg)]);
+  // (and in a glue's plus and minus parts: \\parskip=1pt plus \\dimexpr 2pt\\relax + 3pt B, LaTeX: A+ 3pt B)
+  const tailP = run("\\noindent A\\parskip=1pt plus \\dimexpr 2pt\\relax + 3pt B"), tailM = run("\\noindent A\\parskip=1pt minus \\dimexpr 2pt\\relax + 3pt B");
+  check("length-registers-expr-end-said", names(amb).includes("lengthexpr:textwidth") && names(ambg).includes("lengthexpr:parskip")
+    && names(tailP).includes("lengthexpr:parskip") && names(tailM).includes("lengthexpr:parskip"), [names(amb), names(ambg), names(tailP), names(tailM)]);
   // (the nesting, parentheses and nested expressions together, at most EXPR_DEPTH: past it the assignment isn't read and
   //  that is said; a nested \\dimexpr doesn't start the count again)
   const { EXPR_DEPTH } = await import("./engine/render.mjs");
   const nest = (open, n) => run("\\noindent A\\textwidth=\\dimexpr" + open.repeat(n) + "1pt" + ")".repeat(n) + "\\relax B");
   const okD = nest("(", EXPR_DEPTH - 1), overD = nest("(", EXPR_DEPTH), mixD = nest("\\dimexpr(", EXPR_DEPTH / 2 + 1);
+  // (in a glue's plus part too: past the depth, refused and said; the amount before it read)
+  const tailD = run("\\noindent A\\parskip=1pt plus \\glueexpr" + "(".repeat(EXPR_DEPTH) + "1pt" + ")".repeat(EXPR_DEPTH) + "\\relax B");
   const refused = (r) => r.problems.some((p) => p.kind === "expansion" && /nested more than 32 deep/.test(p.name));
-  check("length-registers-expr-depth", EXPR_DEPTH === 32 && txt(okD) === "AB" && !refused(okD) && refused(overD) && refused(mixD) && !names(overD).some((x) => x.startsWith("lengthexpr")), [txt(okD), names(okD), names(overD), names(mixD)]);
+  check("length-registers-expr-depth", EXPR_DEPTH === 32 && txt(okD) === "AB" && !refused(okD) && refused(overD) && refused(mixD) && !names(overD).some((x) => x.startsWith("lengthexpr")) && refused(tailD), [txt(okD), names(okD), names(overD), names(mixD), names(tailD)]);
   // (a register as an amount: its value isn't kept, so it is said, and the space is none)
   const kern = run("\\setlength{\\parindent}{20pt}\\noindent A\\kern\\parindent{}B"), hs = run("A\\hspace{\\parindent}B"), vs = run("A\\par\\vspace{-\\baselineskip}B");
   check("length-registers-amount-said", names(kern).includes("command:parindent") && names(hs).includes("command:parindent") && names(vs).includes("command:baselineskip"), [names(kern), names(hs), names(vs)]);
