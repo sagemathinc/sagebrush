@@ -309,8 +309,10 @@ def _values(v, n, pos=None):
         raise MagmaError("Expected to assign %d value(s) but only computed %d value(s)" % (n, m), ":=", False, pos)
     if isinstance(v, Multi):
         for x in v[:n]:
-            if isinstance(x, _IsoNotModelled):
-                x._refuse()  # (a value Sagebrush doesn't model: refused at the :=)
+            # (a value Sagebrush doesn't model: refused at the := (a further value _ValueNotModelled holds is refused
+            # where it is printed or used instead, so that a, _ := f() discards it))
+            if isinstance(x, _IsoNotModelled) and not isinstance(x, _ValueNotModelled):
+                x._refuse()
         return list(v[:n])
     return [v]
 
@@ -10330,7 +10332,8 @@ class _AbGroup:
 def TorsionSubgroup(E):
     if not hasattr(E, "torsion_order"):
         # (of an abelian group, or another structure Magma takes: not a Python exception)
-        raise MagmaError("TorsionSubgroup of a %s is not supported yet" % _type_name(E), "'TorsionSubgroup'")
+        t = _type_name(E)
+        raise MagmaError("TorsionSubgroup of %s is not supported yet" % ("a " + t if t else "this argument"), "'TorsionSubgroup'")
     n = E.torsion_order()
     # rational 2-torsion: the rational roots of 4x^3 + b2 x^2 + 2 b4 x + b6
     b2, b4, b6, _ = E.b_invariants()

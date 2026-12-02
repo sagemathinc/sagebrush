@@ -4,4 +4,5 @@ TorsionSubgroup(E);
 T := TorsionSubgroup(E);
 T;
 print #TorsionSubgroup(EllipticCurve([0, 0, 0, -1, 0]));
+T, _ := TorsionSubgroup(EllipticCurve([0, 0, 0, -1, 0])); print #T;
 print "END";
