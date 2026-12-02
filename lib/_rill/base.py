@@ -962,11 +962,11 @@ def print_value(sess, v, digits=None):
         return
     if isinstance(v, RList) and v.attrs and "class" in v.attrs and "lm" in v.attrs["class"].data:
         from .lm import print_lm
-        print_lm(sess, v)
+        print_lm(sess, v, digits)
         return
     if isinstance(v, RList) and v.attrs and "class" in v.attrs and "summary.lm" in v.attrs["class"].data:
         from .lm import print_summary_lm
-        print_summary_lm(sess, v)
+        print_summary_lm(sess, v, digits)
         return
     if isinstance(v, RList):
         _print_list(sess, v, opts)
