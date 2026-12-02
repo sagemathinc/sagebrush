@@ -9,3 +9,8 @@ print 10^40, 10^37, "\n", 7;
 print P, [];
 print P, {};
 print P, [1..3];
+Q<x> := PolynomialRing(Rationals());
+g, s, t := Xgcd(x, 1/2);
+print P, g;
+print P, x + 1;
+print P, x^2 - 3*x;
