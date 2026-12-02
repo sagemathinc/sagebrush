@@ -1808,7 +1808,7 @@
   "23a4aa7b80961dd5": {"decl":"src/runtime/integer.ts :: shiftOrBits","class":"no-new-store"},
   "140e618ff562cdc0": {"decl":"src/runtime/integer.ts :: zadd","class":"allocates","via":"src/runtime/integer.ts :: zaddSlow"},
   "7e51f3baf4ef971b": {"decl":"src/runtime/integer.ts :: zaddSlow","class":"allocates","via":"src/runtime/ops.ts :: add"},
-  "98ad3e3f4b5fc537": {"decl":"src/runtime/integer.ts :: zcmpSlow","class":"allocates","via":"src/limits.ts :: plain"},
+  "012fd041fb17c5c1": {"decl":"src/runtime/integer.ts :: zcmpSlow","class":"allocates","via":"src/limits.ts :: plain"},
   "4d98c8f446698c1c": {"decl":"src/runtime/integer.ts :: zdiv","class":"allocates","via":"src/runtime/integer.ts :: zdivSlow"},
   "09a2e47d8d2fa481": {"decl":"src/runtime/integer.ts :: zdivSlow","class":"allocates","via":"src/runtime/integer.ts :: rational"},
   "b31e5cd3733d55af": {"decl":"src/runtime/integer.ts :: zfloordiv","class":"allocates","via":"src/runtime/integer.ts :: zfloordivSlow"},
