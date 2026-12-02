@@ -975,7 +975,13 @@ fn compose_coeffs(f: &Factor, len: usize, d: &[u64], m: &mut Meter) -> Result<ZP
 // coefficient bound times the number of terms times max(||G||_1, E)^deg f,
 // where G/E is the inner polynomial. The same bound covers the powers of G.
 // The powers' total degrees are at most twice the result degree. The
-// recursive sibling results and their merges also occupy geometric sums.
+// recursive sibling results and their merges also occupy geometric sums:
+// with f, g, the result and the product being formed, six result-sized
+// vectors cover them. The largest packed product multiplies two operands
+// whose coefficient bits add up to at most the result's (num), so its slot
+// is num plus the carry bits, not twice num. (tests/compose_alloc.rs
+// measures the live heap against this bound: 2.1 to 4.5 times on its
+// shapes.)
 fn compose_memory(
     a: &Factor, b: &Factor, na: u64, nb: u64, da: &[u64], db: &[u64],
 ) -> Option<(u64, usize)> {
@@ -992,10 +998,10 @@ fn compose_memory(
     let outer_scratch = a.n_max + a.d_max + da.len() as u64;
     let inner_scratch = if nb == 0 { 0 } else { b.n_max + b.d_max + db.len() as u64 };
     let scratch = 8 * (outer_scratch + inner_scratch);
-    let mut peak = inputs.checked_add(4 * scratch)?.checked_add(12u64.checked_mul(terms)?.checked_mul(coeff_size)?)?;
+    let mut peak = inputs.checked_add(4 * scratch)?.checked_add(6u64.checked_mul(terms)?.checked_mul(coeff_size)?)?;
     peak = peak.checked_add(64 * num.max(den).div_ceil(64))?.checked_add(5 * reply)?;
     if n > 1 && k > 0 {
-        let slot = 2 * num + bl(terms) + 2;
+        let slot = num + bl(terms) + 2;
         let words = (terms + 1).checked_mul(slot)?.div_ceil(64).checked_add(2)?;
         let half = usize::try_from(words.div_ceil(2)).ok()?;
         let packed = mul_words_local_peak(half, half)?.checked_add(32 * words)?;

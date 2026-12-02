@@ -98,6 +98,9 @@ fn composition_reserves_its_peak_within_a_small_factor() {
         (65, 65, 20, 1),
         (129, 17, 20, 9),
         (300, 3, 30, 5),
+        (33, 33, 63, 1),
+        (2049, 3, 1, 1),
+        (9, 300, 40, 3),
     ];
     for &(na, nb, bits, den) in &shapes {
         let a = poly(na, bits, den, 1 + na as u64);
@@ -105,6 +108,6 @@ fn composition_reserves_its_peak_within_a_small_factor() {
         let (reserved, peak) = measure(&a, &b);
         println!("shape {na}x{nb} {bits} bits den {den}: reserved {reserved} peak {peak} ratio {:.2}", reserved as f64 / peak as f64);
         assert!(reserved >= peak, "{na}x{nb}: reserved {reserved} < peak {peak}");
-        assert!(reserved <= 8 * peak, "{na}x{nb}: reserved {reserved} > 8 x peak {peak}");
+        assert!(reserved <= 5 * peak, "{na}x{nb}: reserved {reserved} > 5 x peak {peak}");
     }
 }
