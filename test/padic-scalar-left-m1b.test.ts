@@ -1,12 +1,14 @@
-// A KNOWN DEVIATION, blocked on M1b (the distinct Integer type, design/integer.md):
+// A KNOWN DEVIATION (design/integer.md, M1b):
 // at the same valuation and unequal absolute precisions, Sage 10.10 answers a p-adic
 // comparison by operand order, the left operand being the greater.  Python sends
 // ZZ(26) < a and a > 26 to the same a.__gt__(26), and in Sagebrush's runtime Sage's
 // Integer is Python's int itself, so an Integer on the left answers as the p-adic-left
 // form does: (True, True, False, False) where Sage gives (False, False, True, True).
 // (A Rational on the left follows Sage: sage-tests/test_padic_compare.sage.)
-// The first assertion fails once Integer is a type of its own: then give the Integer
-// its comparison hook, as Rational's, expect Sage's answers here, and drop "KNOWN".
+// Integer is now a type of its own, but its comparisons with a non-int operand are the
+// runtime's (src/runtime/integer.ts): a Python-level __lt__ on it would slow every Integer
+// operation, so the fix waits for a comparison hook in the runtime, as "coerce" is for
+// arithmetic.  Then expect Sage's answers here and drop "KNOWN".
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -23,7 +25,7 @@ m = QQ(7)/2
 print((m < a, m <= a, m > a, m >= a))
 `);
   const [isInt, integerLeft, rationalLeft] = out.trim().split("\n");
-  assert.equal(isInt, "True", "Integer is no longer int: M1b has landed; fix the Integer-left comparison and update this test");
+  assert.equal(isInt, "False");
   // the deviation: Sage 10.10 gives (False, False, True, True) for n on the left, so once
   // M1b lands this row is "(False, False, True, True) (True, True, False, False)"
   // (design/integer.md's five: (ZZ(26) < a, ZZ(26) > a, a < ZZ(26), a > ZZ(26), ZZ(26) == a)

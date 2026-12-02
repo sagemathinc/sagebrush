@@ -2036,3 +2036,8 @@ def parallel_firing_graph(S, eff):
         if f in ks and f != k:
             D.add_edge(k, f)
     return D
+
+
+# (Sage mode's int/Integer boundary on this module's functions and classes: lib/_int_boundary.py)
+import _int_boundary
+_int_boundary.install(globals())

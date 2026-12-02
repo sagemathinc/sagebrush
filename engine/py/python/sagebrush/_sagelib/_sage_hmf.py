@@ -2614,3 +2614,8 @@ class QuadraticNewformOrbitWeight:
             return []
         F = self._space._F
         return [F.to_K(int(h[0][0]), int(h[0][1])) if h else F.K(0) for _, _, _, h in self._eigen(B - 1)]
+
+
+# (Sage mode's int/Integer boundary on this module's functions and classes: lib/_int_boundary.py)
+import _int_boundary
+_int_boundary.install(globals())

@@ -87,26 +87,29 @@ test("an integral literal of more than 15 digits is its 54-bit value (CORR-28E-3
   }
 });
 
-test("x + 0 and x * 1 with an int keep a literal in Sage only for a Python int; here they are refused (CORR-28E-3b)", async () => {
-  // (in this runtime a Sage Integer is a Python int: which rule applies
-  // cannot be known, so QQ refuses rather than guess; under CPython the
-  // two are told apart)
-  const cases = ["x + 0", "0 + x", "x * 1", "1 * x", "sum([x])", "-(x + 0)"];
-  for (const c of cases) {
-    const code = `import sage_all as S\nx = S.RealNumber('1e-20')\ny = ${c}\ntry:\n    S.QQ(y)\nexcept NotImplementedError as e:\n    raise ValueError(str(e)[:45])`;
-    assert.equal(await run(code, null), "ValueError: QQ of x + 0 or x * 1 for a decimal literal x", c);
+test("x + 0 and x * 1 keep a decimal literal for a Python int, and are its plain value for an Integer, as in Sage (CORR-28E-3b)", async () => {
+  // (Sage 10.10: QQ(x + int(0)) is QQ(x), 1/99999999999999990439; QQ(x + ZZ(0)) is QQ(float(x)))
+  const cases: [string, string][] = [
+    ["x + 0", "1/99999999999999990439"], ["0 + x", "1/99999999999999990439"], ["x * 1", "1/99999999999999990439"],
+    ["1 * x", "1/99999999999999990439"], ["sum([x])", "1/99999999999999990439"], ["-(x + 0)", "-1/99999999999999990439"],
+    ["x + S.ZZ(0)", "1/99999999999999997962"], ["S.ZZ(0) + x", "1/99999999999999997962"], ["x * S.ZZ(1)", "1/99999999999999997962"],
+    ["S.ZZ(1) * x", "1/99999999999999997962"],
+  ];
+  for (const [c, want] of cases) {
+    const code = `import sage_all as S\nx = S.RealNumber('1e-20')\nraise ValueError(str(S.QQ(${c})))`;
+    assert.equal(await run(code, null), "ValueError: " + want, c);
   }
   // (bools are Python bools everywhere: x + False is the literal, as in Sage)
   const lit = "import sage_all as S\nx = S.RealNumber('1e-20')\nraise ValueError(str(S.QQ(x + False)) + ' ' + str(S.QQ(x * True)))";
   assert.equal(await run(lit, null), "ValueError: 1/99999999999999990439 1/99999999999999990439");
 });
 
-test("an ambiguous x + 0 keeps its mark through RR, copies and RealNumber, and every conversion that reads a literal's digits refuses it (CORR-28E-3)", async () => {
-  const head = "import sage_all as S, copy\nb = S.RealNumber('1e-20') + 0\n";
+test("x + 0 with a Python int is the literal x itself: RR, copies, RealNumber and every conversion read its digits as x's (CORR-28E-3)", async () => {
+  const head = "import sage_all as S, copy\nx = S.RealNumber('1e-20')\nb = x + 0\n";
+  assert.equal(await run(head + "raise ValueError(str(b is x))", null), "ValueError: True");
   for (const c of ["S.QQ(S.RR(b))", "S.QQ(copy.copy(b))", "S.QQ(S.RealNumber(b))", "S.QQ(-b)", "S.RealField(100)(b)", "S.Rational(S.RealField(100)(b))", "S.RIF(b)", "S.RealField(30)(b)"]) {
-    const code = head + `try:\n    ${c}\nexcept NotImplementedError as e:\n    raise ValueError(str(e).split(' x + 0 or x * 1 for a decimal literal x ')[0])`;
-    const got = await run(code, null);
-    assert.ok(got === "ValueError: QQ of" || got === "ValueError: converting", c + " -> " + got);
+    const code = head + `raise ValueError(str(${c}) == str(${c.replace(/\bb\b/g, "x")}))`;
+    assert.equal(await run(code, null), "ValueError: True", c);
   }
   // (a plain value converts: float(b); and arithmetic at 53 bits goes on,
   // where digits and value agree: sum([RR(1e308)] * 4) starts from int 0)

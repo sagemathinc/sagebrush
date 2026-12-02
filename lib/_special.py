@@ -3967,3 +3967,8 @@ def assoc_legendre_p(n, m, x):
     m > n; negative m by DLMF 14.9.3, and m < -n by DLMF 14.3.1's
     terminating series, not 0) and real x in [-1, 1]; from legendre_all"""
     return _elementwise(_assoc_legendre_p1, n, m, x)
+
+
+# (Sage mode's int/Integer boundary on this module's functions and classes: lib/_int_boundary.py)
+import _int_boundary
+_int_boundary.install(globals())

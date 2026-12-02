@@ -3063,3 +3063,8 @@ _KRElement.__module__ = "sage.combinat.crystals.kirillov_reshetikhin"
 _KRElement.__qualname__ = "KR_type_A_with_category.element_class"
 _TableauElement.__module__ = "sage.combinat.crystals.tensor_product"
 _TableauElement.__qualname__ = "CrystalOfTableaux_with_category.element_class"
+
+
+# (Sage mode's int/Integer boundary on this module's functions and classes: lib/_int_boundary.py)
+import _int_boundary
+_int_boundary.install(globals())

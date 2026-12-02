@@ -5020,3 +5020,8 @@ def Newforms(group, weight=2, base_ring=None, names=None):
     if any(o.dimension() != 1 for o in orbits):
         raise NotImplementedError("newforms with non-rational coefficients: sagebrush describes them by newform_orbits(%s, %s) (label, dimension, trace form)" % (group, weight))
     return [Newform(o) for o in orbits]
+
+
+# (Sage mode's int/Integer boundary on this module's functions and classes: lib/_int_boundary.py)
+import _int_boundary
+_int_boundary.install(globals())

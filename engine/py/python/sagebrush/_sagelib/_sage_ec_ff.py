@@ -756,3 +756,8 @@ def elliptic_curve(R, ainvs):
         elif not isinstance(c, int):
             raise TypeError("unsupported operand parent(s) for -: '%s' and '%s'" % (_sa().parent(c), R))
     return EllipticCurve_finite_field(R, a)
+
+
+# (Sage mode's int/Integer boundary on this module's functions and classes: lib/_int_boundary.py)
+import _int_boundary
+_int_boundary.install(globals())

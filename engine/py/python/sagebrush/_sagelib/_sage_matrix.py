@@ -5589,3 +5589,8 @@ def numeric_roots(coeffs, ring):
 
 
 _matrix_constructors()
+
+
+# (Sage mode's int/Integer boundary on this module's functions and classes: lib/_int_boundary.py)
+import _int_boundary
+_int_boundary.install(globals())

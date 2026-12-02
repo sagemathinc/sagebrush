@@ -112,3 +112,8 @@ def mfraction_reduce(num, den):
             num = MPolynomial(R, {e: dom._mul(v, il) for e, v in num._d.items()})
             den = R.one()
     return num, den
+
+
+# (Sage mode's int/Integer boundary on this module's functions and classes: lib/_int_boundary.py)
+import _int_boundary
+_int_boundary.install(globals())

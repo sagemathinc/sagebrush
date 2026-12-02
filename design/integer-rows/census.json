@@ -1,9 +1,9 @@
 {
- "about": "Census of Sage 10.10's int/Integer results, joined with Sagebrush's callables by call site over sage-tests/ (design/integer.md section 3). Per Sagebrush callable and result position: how many times Sage gave a Python int or an Integer, and the Sage callables seen there. Input of scripts/integer_boundary.py.",
+ "about": "Census of Sage 10.10's int/Integer results, joined with Sagebrush's callables by call site over sage-tests/ and the Sage-mode doctests of lib/ (design/integer.md section 3). Per Sagebrush callable and result position: how many times Sage gave a Python int or an Integer, and the Sage callables seen there. Input of scripts/integer_boundary.py.",
  "sage": "10.10",
- "corpus": "sage-tests",
+ "corpus": "sage-tests + Sage-mode doctests",
  "callables": {
-  "_graphics:?": {
+  "_graphics:options": {
    "positions": {
     "value": {
      "Integer": 6,
@@ -15,21 +15,140 @@
     "sage.plot.text:Text.options"
    ]
   },
-  "_sage_coding:GRSGuruswamiSudanDecoder.<lambda>": {
+  "_sage_coding:AlphabeticStringMonoid.ngens": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.monoids.string_monoid:AlphabeticStringMonoid_with_category.ngens"
+   ]
+  },
+  "_sage_coding:ErrorErasureChannel.number_erasures": {
    "positions": {
     "item": {
-     "Integer": 1,
+     "Integer": 2
+    }
+   },
+   "sage": [
+    "sage.coding.channel:ErrorErasureChannel.number_erasures"
+   ]
+  },
+  "_sage_coding:ErrorErasureChannel.number_errors": {
+   "positions": {
+    "item": {
+     "Integer": 2
+    }
+   },
+   "sage": [
+    "sage.coding.channel:ErrorErasureChannel.number_errors"
+   ]
+  },
+  "_sage_coding:GRSGuruswamiSudanDecoder.guruswami_sudan_decoding_radius": {
+   "positions": {
+    "item": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.coding.guruswami_sudan.gs_decoder:GRSGuruswamiSudanDecoder.guruswami_sudan_decoding_radius"
+   ]
+  },
+  "_sage_coding:GRSGuruswamiSudanDecoder.parameters_given_tau": {
+   "positions": {
+    "item": {
      "int": 2
     }
    },
    "sage": [
-    "sage.coding.guruswami_sudan.gs_decoder:GRSGuruswamiSudanDecoder.guruswami_sudan_decoding_radius",
     "sage.coding.guruswami_sudan.gs_decoder:GRSGuruswamiSudanDecoder.parameters_given_tau"
+   ]
+  },
+  "_sage_coding:GeneralizedReedSolomonCode.minimum_distance": {
+   "positions": {
+    "result": {
+     "Integer": 2
+    }
+   },
+   "sage": [
+    "sage.coding.grs_code:GeneralizedReedSolomonCode_with_category.minimum_distance"
+   ]
+  },
+  "_sage_coding:HammingCode.cardinality": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.coding.hamming_code:HammingCode_with_category.cardinality"
+   ]
+  },
+  "_sage_coding:HammingCode.dimension": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.coding.hamming_code:HammingCode_with_category.dimension"
+   ]
+  },
+  "_sage_coding:HammingCode.information_set": {
+   "positions": {
+    "item": {
+     "int": 4
+    }
+   },
+   "sage": [
+    "sage.coding.linear_code_no_metric:information_set"
+   ]
+  },
+  "_sage_coding:HammingCode.length": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.coding.hamming_code:HammingCode_with_category.length"
+   ]
+  },
+  "_sage_coding:HammingCode.minimum_distance": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.coding.hamming_code:HammingCode_with_category.minimum_distance"
+   ]
+  },
+  "_sage_coding:HammingCode.weight_distribution": {
+   "positions": {
+    "item": {
+     "int": 8
+    }
+   },
+   "sage": [
+    "sage.coding.linear_code:weight_distribution"
+   ]
+  },
+  "_sage_coding:IndexedSequence.list": {
+   "positions": {
+    "item": {
+     "Integer": 3
+    }
+   },
+   "sage": [
+    "sage.calculus.transforms.dft:IndexedSequence.list"
    ]
   },
   "_sage_coding:LinearCode.dimension": {
    "positions": {
     "result": {
+     "Integer": 1,
      "int": 1
     }
    },
@@ -40,7 +159,7 @@
   "_sage_coding:LinearCode.length": {
    "positions": {
     "result": {
-     "int": 2
+     "int": 3
     }
    },
    "sage": [
@@ -50,7 +169,7 @@
   "_sage_coding:LinearCode.minimum_distance": {
    "positions": {
     "result": {
-     "int": 4
+     "int": 5
     }
    },
    "sage": [
@@ -60,28 +179,118 @@
   "_sage_coding:LinearCodeInformationSetDecoder.decoding_interval": {
    "positions": {
     "item": {
-     "Integer": 3,
-     "int": 1
+     "Integer": 6,
+     "int": 2
     }
    },
    "sage": [
     "sage.coding.information_set_decoder:LinearCodeInformationSetDecoder.decoding_interval"
    ]
   },
+  "_sage_coding:LinearCodeInformationSetDecoder.decoding_radius": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.coding.information_set_decoder:LinearCodeInformationSetDecoder.decoding_radius"
+   ]
+  },
+  "_sage_coding:LinearCodeNearestNeighborDecoder.decoding_radius": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.coding.linear_code:LinearCodeNearestNeighborDecoder.decoding_radius"
+   ]
+  },
+  "_sage_coding:LinearCodeSyndromeDecoder.decoding_radius": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.coding.linear_code:LinearCodeSyndromeDecoder.decoding_radius"
+   ]
+  },
   "_sage_coding:LinearCodeSystematicEncoder.systematic_positions": {
    "positions": {
     "item": {
-     "Integer": 1
+     "Integer": 2
     }
    },
    "sage": [
     "sage.coding.linear_code_no_metric:LinearCodeSystematicEncoder.systematic_positions"
    ]
   },
+  "_sage_coding:LinearRankMetricCode.extension_degree": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.coding.linear_rank_metric:LinearRankMetricCode_with_category.extension_degree"
+   ]
+  },
+  "_sage_coding:LinearRankMetricCode.minimum_distance": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.coding.linear_rank_metric:LinearRankMetricCode_with_category.minimum_distance"
+   ]
+  },
+  "_sage_coding:LinearRankMetricCode.rank_distance_between_vectors": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.coding.linear_rank_metric:LinearRankMetricCode_with_category.rank_distance_between_vectors"
+   ]
+  },
+  "_sage_coding:LinearRankMetricCode.rank_weight_of_vector": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.coding.linear_rank_metric:LinearRankMetricCode_with_category.rank_weight_of_vector"
+   ]
+  },
+  "_sage_coding:StaticErrorRateChannel.number_errors": {
+   "positions": {
+    "item": {
+     "Integer": 2
+    }
+   },
+   "sage": [
+    "sage.coding.channel:StaticErrorRateChannel.number_errors"
+   ]
+  },
+  "_sage_coding:TranspositionCryptosystem.block_length": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.crypto.classical:TranspositionCryptosystem.block_length"
+   ]
+  },
   "_sage_combinat:Combinations.cardinality": {
    "positions": {
     "result": {
-     "Integer": 3
+     "Integer": 6
     }
    },
    "sage": [
@@ -92,7 +301,7 @@
   "_sage_combinat:Compositions.cardinality": {
    "positions": {
     "result": {
-     "Integer": 2
+     "Integer": 3
     }
    },
    "sage": [
@@ -103,7 +312,7 @@
   "_sage_combinat:Partition.length": {
    "positions": {
     "result": {
-     "int": 1
+     "int": 2
     }
    },
    "sage": [
@@ -113,7 +322,7 @@
   "_sage_combinat:Partition.size": {
    "positions": {
     "result": {
-     "Integer": 1
+     "Integer": 2
     }
    },
    "sage": [
@@ -123,11 +332,12 @@
   "_sage_combinat:Partitions.cardinality": {
    "positions": {
     "result": {
-     "Integer": 1
+     "Integer": 2
     }
    },
    "sage": [
-    "sage.combinat.partition:Partitions_n_with_category._cardinality_from_list"
+    "sage.combinat.partition:Partitions_n_with_category._cardinality_from_list",
+    "sage.combinat.partition:Partitions_n_with_category.cardinality"
    ]
   },
   "_sage_combinat:Permutation.descents": {
@@ -163,7 +373,7 @@
   "_sage_combinat:Permutation.sign": {
    "positions": {
     "result": {
-     "Integer": 2
+     "Integer": 3
     }
    },
    "sage": [
@@ -173,12 +383,13 @@
   "_sage_combinat:Permutations.cardinality": {
    "positions": {
     "result": {
-     "Integer": 4
+     "Integer": 7
     }
    },
    "sage": [
     "sage.combinat.permutation:Permutations_mset_with_category.cardinality",
     "sage.combinat.permutation:Permutations_msetk_with_category._cardinality_from_list",
+    "sage.combinat.permutation:Permutations_msetk_with_category.cardinality",
     "sage.combinat.permutation:Permutations_setk_with_category._cardinality_from_list",
     "sage.combinat.permutation:StandardPermutations_n_with_category.cardinality"
    ]
@@ -186,7 +397,7 @@
   "_sage_combinat:Set_object_enumerated.cardinality": {
    "positions": {
     "result": {
-     "Integer": 1
+     "Integer": 2
     }
    },
    "sage": [
@@ -196,7 +407,7 @@
   "_sage_combinat:Subsets.cardinality": {
    "positions": {
     "result": {
-     "Integer": 3
+     "Integer": 5
     }
    },
    "sage": [
@@ -207,7 +418,7 @@
   "_sage_combinat:bell_number": {
    "positions": {
     "result": {
-     "Integer": 8
+     "Integer": 16
     }
    },
    "sage": [
@@ -217,7 +428,7 @@
   "_sage_combinat:number_of_partitions": {
    "positions": {
     "result": {
-     "Integer": 2
+     "Integer": 4
     }
    },
    "sage": [
@@ -227,7 +438,7 @@
   "_sage_combinat:stirling_number1": {
    "positions": {
     "result": {
-     "Integer": 1
+     "Integer": 3
     }
    },
    "sage": [
@@ -237,7 +448,7 @@
   "_sage_combinat:stirling_number2": {
    "positions": {
     "result": {
-     "Integer": 2
+     "Integer": 4
     }
    },
    "sage": [
@@ -254,50 +465,274 @@
     "sage.combinat.crystals.letters:ClassicalCrystalOfLetters_with_category.cardinality"
    ]
   },
+  "_sage_crystals:CrystalOfSpins.cardinality": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.combinat.crystals.spins:GenericCrystalOfSpins_with_category.cardinality"
+   ]
+  },
   "_sage_crystals:CrystalOfTableaux.cardinality": {
-   "positions": {
-    "result": {
-     "Integer": 13
-    }
-   },
-   "sage": [
-    "sage.combinat.crystals.tensor_product:CrystalOfTableaux_with_category.cardinality"
-   ]
-  },
-  "_sage_crystals:ElementaryCrystal.cardinality": {
-   "positions": {
-    "result": {
-     "Integer": 1
-    }
-   },
-   "sage": [
-    "sage.combinat.crystals.highest_weight_crystals:FiniteDimensionalHighestWeightCrystal_TypeE6_with_category.cardinality"
-   ]
-  },
-  "_sage_crystals:NakajimaMonomials.cardinality": {
-   "positions": {
-    "result": {
-     "Integer": 1
-    }
-   },
-   "sage": [
-    "sage.combinat.crystals.monomial_crystals:CrystalOfNakajimaMonomials_with_category.cardinality"
-   ]
-  },
-  "_sage_ec_ff:EllipticCurvePoint_finite_field.order": {
    "positions": {
     "result": {
      "Integer": 15
     }
    },
    "sage": [
+    "sage.combinat.crystals.tensor_product:CrystalOfTableaux_with_category.cardinality",
+    "sage.combinat.crystals.tensor_product:TensorProductOfRegularCrystalsWithGenerators_with_category.cardinality"
+   ]
+  },
+  "_sage_crystals:CrystalOfTableaux.index_set": {
+   "positions": {
+    "item": {
+     "int": 4
+    }
+   },
+   "sage": [
+    "sage.categories.crystals:index_set"
+   ]
+  },
+  "_sage_crystals:ElementaryCrystal.cardinality": {
+   "positions": {
+    "result": {
+     "Integer": 2
+    }
+   },
+   "sage": [
+    "sage.combinat.crystals.elementary_crystals:ComponentCrystal_with_category.cardinality",
+    "sage.combinat.crystals.highest_weight_crystals:FiniteDimensionalHighestWeightCrystal_TypeE6_with_category.cardinality"
+   ]
+  },
+  "_sage_crystals:KirillovReshetikhinGeneric.cardinality": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.combinat.crystals.kirillov_reshetikhin:KR_type_vertical_with_category.cardinality"
+   ]
+  },
+  "_sage_crystals:KirillovReshetikhinGeneric.index_set": {
+   "positions": {
+    "item": {
+     "int": 5
+    }
+   },
+   "sage": [
+    "sage.categories.crystals:index_set"
+   ]
+  },
+  "_sage_crystals:KirillovReshetikhinTypeA.cardinality": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.combinat.crystals.kirillov_reshetikhin:KR_type_A_with_category.cardinality"
+   ]
+  },
+  "_sage_crystals:KirillovReshetikhinTypeA.index_set": {
+   "positions": {
+    "item": {
+     "int": 4
+    }
+   },
+   "sage": [
+    "sage.categories.crystals:index_set"
+   ]
+  },
+  "_sage_crystals:NakajimaMonomials.cardinality": {
+   "positions": {
+    "result": {
+     "Integer": 2
+    }
+   },
+   "sage": [
+    "sage.combinat.crystals.monomial_crystals:CrystalOfNakajimaMonomials_with_category._cardinality_from_list",
+    "sage.combinat.crystals.monomial_crystals:CrystalOfNakajimaMonomials_with_category.cardinality"
+   ]
+  },
+  "_sage_crystals:Tableau.size": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.combinat.tableau:Tableaux_all_with_category.element_class.size"
+   ]
+  },
+  "_sage_crystals:TensorProductElement.epsilon": {
+   "positions": {
+    "result": {
+     "int": 2
+    }
+   },
+   "sage": [
+    "sage.combinat.crystals.tensor_product:FullTensorProductOfRegularCrystals_with_category.element_class.epsilon"
+   ]
+  },
+  "_sage_crystals:TensorProductElement.phi": {
+   "positions": {
+    "result": {
+     "int": 2
+    }
+   },
+   "sage": [
+    "sage.combinat.crystals.tensor_product:FullTensorProductOfRegularCrystals_with_category.element_class.phi"
+   ]
+  },
+  "_sage_crystals:TensorProductOfCrystals.cardinality": {
+   "positions": {
+    "result": {
+     "Integer": 2
+    }
+   },
+   "sage": [
+    "sage.combinat.crystals.tensor_product:FullTensorProductOfRegularCrystals_with_category.cardinality"
+   ]
+  },
+  "_sage_crystals:Word.length": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.combinat.words.word:FiniteWord_list.length"
+   ]
+  },
+  "_sage_crystals:_ElementaryElement.epsilon": {
+   "positions": {
+    "result": {
+     "Integer": 2
+    }
+   },
+   "sage": [
+    "sage.combinat.crystals.elementary_crystals:ElementaryCrystal_with_category.element_class.epsilon",
+    "sage.combinat.crystals.elementary_crystals:RCrystal_with_category.element_class.epsilon"
+   ]
+  },
+  "_sage_crystals:_ElementaryElement.phi": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.combinat.crystals.elementary_crystals:ElementaryCrystal_with_category.element_class.phi"
+   ]
+  },
+  "_sage_crystals:_InfTableauElement.epsilon": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.combinat.crystals.infinity_crystals:InfinityCrystalOfTableaux_with_category.element_class.epsilon"
+   ]
+  },
+  "_sage_crystals:_LSPath.epsilon": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.combinat.crystals.littelmann_path:CrystalOfLSPaths_with_category.element_class.epsilon"
+   ]
+  },
+  "_sage_crystals:_LSPath.phi": {
+   "positions": {
+    "result": {
+     "Integer": 3
+    }
+   },
+   "sage": [
+    "sage.combinat.crystals.littelmann_path:CrystalOfLSPaths_with_category.element_class.phi"
+   ]
+  },
+  "_sage_crystals:_LetterElement.epsilon": {
+   "positions": {
+    "result": {
+     "int": 2
+    }
+   },
+   "sage": [
+    "sage.combinat.crystals.letters:Crystal_of_letters_type_B_element.epsilon"
+   ]
+  },
+  "_sage_crystals:_LetterElement.phi": {
+   "positions": {
+    "result": {
+     "int": 2
+    }
+   },
+   "sage": [
+    "sage.combinat.crystals.letters:Crystal_of_letters_type_B_element.phi"
+   ]
+  },
+  "_sage_crystals:_MonomialElement.phi": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.combinat.crystals.monomial_crystals:CrystalOfNakajimaMonomials_with_category.element_class.phi"
+   ]
+  },
+  "_sage_crystals:_SpinElement.epsilon": {
+   "positions": {
+    "result": {
+     "int": 2
+    }
+   },
+   "sage": [
+    "sage.combinat.crystals.spins:Spin_crystal_type_B_element.epsilon"
+   ]
+  },
+  "_sage_crystals:_SpinElement.phi": {
+   "positions": {
+    "result": {
+     "int": 2
+    }
+   },
+   "sage": [
+    "sage.combinat.crystals.spins:Spin_crystal_type_B_element.phi"
+   ]
+  },
+  "_sage_ec_ff:EllipticCurvePoint_finite_field.order": {
+   "positions": {
+    "result": {
+     "Integer": 17
+    }
+   },
+   "sage": [
     "sage.schemes.elliptic_curves.ell_point:EllipticCurvePoint_finite_field.order"
+   ]
+  },
+  "_sage_ec_ff:EllipticCurve_finite_field.cardinality": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.schemes.elliptic_curves.ell_finite_field:EllipticCurve_finite_field_with_category.cardinality"
    ]
   },
   "_sage_ec_ff:EllipticCurve_finite_field.order": {
    "positions": {
     "result": {
-     "Integer": 66
+     "Integer": 69
     }
    },
    "sage": [
@@ -317,7 +752,7 @@
   "_sage_ec_torsion:EllipticCurveTorsionSubgroup_with_category.invariants": {
    "positions": {
     "item": {
-     "Integer": 64
+     "Integer": 69
     }
    },
    "sage": [
@@ -337,7 +772,7 @@
   "_sage_ec_torsion:EllipticCurveTorsionSubgroup_with_category.order": {
    "positions": {
     "result": {
-     "Integer": 3
+     "Integer": 5
     }
    },
    "sage": [
@@ -347,7 +782,7 @@
   "_sage_ec_torsion:_TorsionElement.order": {
    "positions": {
     "result": {
-     "Integer": 4
+     "Integer": 5
     }
    },
    "sage": [
@@ -374,10 +809,71 @@
     "sage.misc.functional:log"
    ]
   },
-  "_sage_ff:FiniteField_ext.unit_group_exponent": {
+  "_sage_ff:FiniteFieldElement.log": {
+   "positions": {
+    "result": {
+     "Integer": 7
+    }
+   },
+   "sage": [
+    "sage.rings.finite_rings.element_givaro:FiniteField_givaroElement.log",
+    "sage.rings.finite_rings.element_ntl_gf2e:FiniteField_ntl_gf2eElement.log"
+   ]
+  },
+  "_sage_ff:FiniteFieldElement.multiplicative_order": {
+   "positions": {
+    "result": {
+     "Integer": 3
+    }
+   },
+   "sage": [
+    "sage.rings.finite_rings.element_givaro:FiniteField_givaroElement.multiplicative_order"
+   ]
+  },
+  "_sage_ff:FiniteFieldElement.to_integer": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.rings.finite_rings.element_givaro:FiniteField_givaroElement.to_integer"
+   ]
+  },
+  "_sage_ff:FiniteField_ext.characteristic": {
    "positions": {
     "result": {
      "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.finite_rings.finite_field_givaro:FiniteField_givaro_with_category.characteristic"
+   ]
+  },
+  "_sage_ff:FiniteField_ext.degree": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.finite_rings.finite_field_givaro:FiniteField_givaro_with_category.degree"
+   ]
+  },
+  "_sage_ff:FiniteField_ext.order": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.finite_rings.finite_field_givaro:FiniteField_givaro_with_category.order"
+   ]
+  },
+  "_sage_ff:FiniteField_ext.unit_group_exponent": {
+   "positions": {
+    "result": {
+     "Integer": 2
     }
    },
    "sage": [
@@ -387,17 +883,58 @@
   "_sage_ff:FiniteField_ext.zeta_order": {
    "positions": {
     "result": {
-     "Integer": 1
+     "Integer": 2
     }
    },
    "sage": [
     "sage.rings.finite_rings.finite_field_givaro:FiniteField_givaro_with_category.zeta_order"
    ]
   },
+  "_sage_ff:IntegerModRing_.cardinality": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.finite_rings.finite_field_prime_modn:FiniteField_prime_modn_with_category.cardinality"
+   ]
+  },
+  "_sage_ff:IntegerModRing_.characteristic": {
+   "positions": {
+    "result": {
+     "Integer": 2
+    }
+   },
+   "sage": [
+    "sage.rings.finite_rings.finite_field_prime_modn:FiniteField_prime_modn_with_category.characteristic",
+    "sage.rings.finite_rings.integer_mod_ring:IntegerModRing_generic_with_category.characteristic"
+   ]
+  },
+  "_sage_ff:IntegerModRing_.degree": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.finite_rings.finite_field_prime_modn:FiniteField_prime_modn_with_category.degree"
+   ]
+  },
+  "_sage_ff:IntegerModRing_.krull_dimension": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.finite_rings.finite_field_prime_modn:FiniteField_prime_modn_with_category.krull_dimension"
+   ]
+  },
   "_sage_ff:IntegerModRing_.order": {
    "positions": {
     "result": {
-     "Integer": 137
+     "Integer": 139
     }
    },
    "sage": [
@@ -408,27 +945,57 @@
   "_sage_ff:IntegerModRing_.unit_group_exponent": {
    "positions": {
     "result": {
-     "Integer": 2
+     "Integer": 3
     }
    },
    "sage": [
     "sage.rings.finite_rings.finite_field_prime_modn:FiniteField_prime_modn_with_category.unit_group_exponent"
    ]
   },
+  "_sage_ff:IntegerModRing_.unit_group_order": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.finite_rings.integer_mod_ring:IntegerModRing_generic_with_category.unit_group_order"
+   ]
+  },
   "_sage_ff:IntegerModRing_.zeta_order": {
    "positions": {
     "result": {
-     "Integer": 2
+     "Integer": 4
     }
    },
    "sage": [
     "sage.rings.finite_rings.finite_field_prime_modn:FiniteField_prime_modn_with_category.zeta_order"
    ]
   },
+  "_sage_ff:PolynomialRing_ff_.characteristic": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.polynomial.polynomial_ring:PolynomialRing_dense_mod_p_with_category.characteristic"
+   ]
+  },
+  "_sage_ff:PolynomialRing_ff_.ngens": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.rings.polynomial.polynomial_ring:PolynomialRing_dense_mod_p_with_category.ngens"
+   ]
+  },
   "_sage_ff:Polynomial_ff.degree": {
    "positions": {
     "result": {
-     "Integer": 13
+     "Integer": 16
     }
    },
    "sage": [
@@ -439,7 +1006,7 @@
   "_sage_ff:Polynomial_ff.exponents": {
    "positions": {
     "item": {
-     "int": 5
+     "int": 8
     }
    },
    "sage": [
@@ -449,7 +1016,7 @@
   "_sage_ff:Polynomial_ff.number_of_terms": {
    "positions": {
     "result": {
-     "int": 2
+     "int": 3
     }
    },
    "sage": [
@@ -459,7 +1026,7 @@
   "_sage_ff:Polynomial_ff.valuation": {
    "positions": {
     "result": {
-     "Integer": 3
+     "Integer": 5
     }
    },
    "sage": [
@@ -479,7 +1046,7 @@
   "_sage_ff:RingExtension_ff.cardinality": {
    "positions": {
     "result": {
-     "Integer": 2
+     "Integer": 1
     }
    },
    "sage": [
@@ -507,6 +1074,16 @@
     "sage.rings.ring_extension:RingExtensionWithGen.degree"
    ]
   },
+  "_sage_ff:RingExtension_ff.order": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.ring_extension:__getattr__.<locals>.wrapper"
+   ]
+  },
   "_sage_ff:RingExtension_ff.relative_degree": {
    "positions": {
     "result": {
@@ -520,7 +1097,7 @@
   "_sage_ff:UnitGroup_.gens_orders": {
    "positions": {
     "item": {
-     "Integer": 5
+     "Integer": 7
     }
    },
    "sage": [
@@ -537,6 +1114,16 @@
     "sage.groups.abelian_gps.abelian_group:order"
    ]
   },
+  "_sage_ff:primitive_root": {
+   "positions": {
+    "result": {
+     "Integer": 4
+    }
+   },
+   "sage": [
+    "sage.arith.misc:primitive_root"
+   ]
+  },
   "_sage_ffmat:FFMatrix.density": {
    "positions": {
     "result": {
@@ -550,7 +1137,7 @@
   "_sage_ffmat:FFMatrix.dimensions": {
    "positions": {
     "item": {
-     "int": 72
+     "int": 74
     }
    },
    "sage": [
@@ -561,10 +1148,20 @@
     "sage.matrix.matrix_real_double_dense:Matrix_real_double_dense.dimensions"
    ]
   },
+  "_sage_ffmat:FFMatrix.multiplicative_order": {
+   "positions": {
+    "result": {
+     "Integer": 2
+    }
+   },
+   "sage": [
+    "sage.matrix.matrix_modn_dense_flint:Matrix_modn_dense_flint.multiplicative_order"
+   ]
+  },
   "_sage_ffmat:FFMatrix.ncols": {
    "positions": {
     "result": {
-     "int": 1557
+     "int": 1559
     }
    },
    "sage": [
@@ -577,7 +1174,7 @@
   "_sage_ffmat:FFMatrix.nonpivots": {
    "positions": {
     "item": {
-     "int": 4
+     "int": 6
     }
    },
    "sage": [
@@ -588,7 +1185,7 @@
   "_sage_ffmat:FFMatrix.nonzero_positions_in_column": {
    "positions": {
     "item": {
-     "int": 1
+     "int": 3
     }
    },
    "sage": [
@@ -598,7 +1195,7 @@
   "_sage_ffmat:FFMatrix.nonzero_positions_in_row": {
    "positions": {
     "item": {
-     "int": 3
+     "int": 5
     }
    },
    "sage": [
@@ -608,11 +1205,12 @@
   "_sage_ffmat:FFMatrix.nrows": {
    "positions": {
     "result": {
-     "int": 59
+     "int": 64
     }
    },
    "sage": [
     "sage.matrix.matrix_generic_dense:Matrix_generic_dense.nrows",
+    "sage.matrix.matrix_gf2e_dense:Matrix_gf2e_dense.nrows",
     "sage.matrix.matrix_mod2_dense:Matrix_mod2_dense.nrows",
     "sage.matrix.matrix_modn_dense_double:Matrix_modn_dense_double.nrows",
     "sage.matrix.matrix_modn_dense_flint:Matrix_modn_dense_flint.nrows",
@@ -622,8 +1220,8 @@
   "_sage_ffmat:FFMatrix.nullity": {
    "positions": {
     "result": {
-     "Integer": 1,
-     "int": 1
+     "Integer": 2,
+     "int": 2
     }
    },
    "sage": [
@@ -634,7 +1232,7 @@
   "_sage_ffmat:FFMatrix.pivot_rows": {
    "positions": {
     "item": {
-     "int": 9
+     "int": 11
     }
    },
    "sage": [
@@ -644,7 +1242,7 @@
   "_sage_ffmat:FFMatrix.pivots": {
    "positions": {
     "item": {
-     "int": 551
+     "int": 553
     }
    },
    "sage": [
@@ -657,58 +1255,190 @@
   "_sage_ffmat:FFMatrix.rank": {
    "positions": {
     "result": {
-     "Integer": 82,
-     "int": 22
+     "Integer": 85,
+     "int": 25
     }
    },
    "sage": [
     "sage.matrix.matrix_generic_dense:Matrix_generic_dense.rank",
+    "sage.matrix.matrix_gf2e_dense:Matrix_gf2e_dense.rank",
     "sage.matrix.matrix_mod2_dense:Matrix_mod2_dense.rank",
     "sage.matrix.matrix_modn_dense_double:Matrix_modn_dense_double.rank",
     "sage.matrix.matrix_modn_dense_flint:Matrix_modn_dense_flint.rank",
-    "sage.matrix.matrix_modn_dense_float:Matrix_modn_dense_float.rank"
+    "sage.matrix.matrix_modn_dense_float:Matrix_modn_dense_float.rank",
+    "sage.matrix.matrix_modn_sparse:Matrix_modn_sparse.rank"
    ]
   },
-  "_sage_ffmat:FFSubspace.dimension": {
+  "_sage_ffmat:FFMatrixSpace.cardinality": {
    "positions": {
     "result": {
-     "Integer": 6
+     "Integer": 1
     }
    },
    "sage": [
-    "sage.modules.free_module:FreeModule_submodule_field_with_category.dimension"
+    "sage.matrix.matrix_space:MatrixSpace_with_category.cardinality"
    ]
   },
-  "_sage_ffmat:FFVector.support": {
+  "_sage_ffmat:FFMatrixSpace.dims": {
    "positions": {
     "item": {
      "int": 2
     }
    },
    "sage": [
+    "sage.matrix.matrix_space:MatrixSpace_with_category.dims"
+   ]
+  },
+  "_sage_ffmat:FFMatrixSpace.ncols": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.matrix.matrix_space:MatrixSpace_with_category.ncols"
+   ]
+  },
+  "_sage_ffmat:FFMatrixSpace.nrows": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.matrix.matrix_space:MatrixSpace_with_category.nrows"
+   ]
+  },
+  "_sage_ffmat:FFSubspace.cardinality": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.modules.free_module:FreeModule_submodule_field_with_category.cardinality"
+   ]
+  },
+  "_sage_ffmat:FFSubspace.degree": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.modules.free_module:FreeModule_submodule_field_with_category.degree"
+   ]
+  },
+  "_sage_ffmat:FFSubspace.dimension": {
+   "positions": {
+    "result": {
+     "Integer": 8
+    }
+   },
+   "sage": [
+    "sage.modules.free_module:FreeModule_submodule_field_with_category.dimension"
+   ]
+  },
+  "_sage_ffmat:FFVector.degree": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.modules.vector_modn_dense:Vector_modn_dense.degree"
+   ]
+  },
+  "_sage_ffmat:FFVector.hamming_weight": {
+   "positions": {
+    "result": {
+     "int": 2
+    }
+   },
+   "sage": [
+    "sage.modules.vector_mod2_dense:Vector_mod2_dense.hamming_weight"
+   ]
+  },
+  "_sage_ffmat:FFVector.nonzero_positions": {
+   "positions": {
+    "item": {
+     "int": 7
+    }
+   },
+   "sage": [
+    "sage.modules.vector_mod2_dense:Vector_mod2_dense.nonzero_positions",
+    "sage.modules.vector_modn_dense:Vector_modn_dense.nonzero_positions"
+   ]
+  },
+  "_sage_ffmat:FFVector.support": {
+   "positions": {
+    "item": {
+     "int": 5
+    }
+   },
+   "sage": [
+    "sage.modules.vector_mod2_dense:Vector_mod2_dense.support",
     "sage.modules.vector_modn_dense:Vector_modn_dense.support"
+   ]
+  },
+  "_sage_ffmat:FFVectorSpace.cardinality": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.modules.free_module:FreeModule_ambient_field_with_category.cardinality"
+   ]
+  },
+  "_sage_ffmat:FFVectorSpace.degree": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.modules.free_module:FreeModule_ambient_field_with_category.degree"
    ]
   },
   "_sage_ffmat:FFVectorSpace.dimension": {
    "positions": {
     "result": {
-     "Integer": 2
+     "Integer": 3
     }
    },
    "sage": [
     "sage.modules.free_module:FreeModule_ambient_field_with_category.dimension"
    ]
   },
-  "_sage_lang:?": {
+  "_sage_frac:QuotientRing_.characteristic": {
    "positions": {
     "result": {
-     "Integer": 11900
+     "Integer": 1
     }
    },
    "sage": [
-    "sage.rings.integer:Integer.numerator",
-    "sage.rings.rational:Rational.denominator",
-    "sage.rings.rational:Rational.numerator"
+    "sage.rings.polynomial.polynomial_quotient_ring:PolynomialQuotientRing_field_with_category.characteristic"
+   ]
+  },
+  "_sage_frac:QuotientRing_.degree": {
+   "positions": {
+    "result": {
+     "Integer": 2
+    }
+   },
+   "sage": [
+    "sage.rings.polynomial.polynomial_quotient_ring:PolynomialQuotientRing_field_with_category.degree"
+   ]
+  },
+  "_sage_frac:QuotientRing_.order": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.polynomial.polynomial_quotient_ring:PolynomialQuotientRing_field_with_category.cardinality"
    ]
   },
   "_sage_lang:RealNumber.as_integer_ratio": {
@@ -731,20 +1461,70 @@
     "sage.rings.real_mpfr:RealNumber.floor"
    ]
   },
+  "_sage_lang:RealNumber.imag": {
+   "positions": {
+    "result": {
+     "Integer": 2
+    }
+   },
+   "sage": [
+    "sage.rings.real_mpfr:RealNumber.imag"
+   ]
+  },
+  "_sage_lang:RealNumber.prec": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.real_mpfr:RealNumber.precision"
+   ]
+  },
   "_sage_lang:RealNumber.sign": {
    "positions": {
     "result": {
-     "int": 2
+     "int": 4
     }
    },
    "sage": [
     "sage.rings.real_mpfr:RealNumber.sign"
    ]
   },
-  "_sage_lang:_RealLiteral.ceil": {
+  "_sage_lang:_RealField.characteristic": {
    "positions": {
     "result": {
      "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.real_mpfr:RealField_class.characteristic"
+   ]
+  },
+  "_sage_lang:_RealField.prec": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.real_mpfr:RealField_class.precision"
+   ]
+  },
+  "_sage_lang:_RealField.precision": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.real_mpfr:RealField_class.precision"
+   ]
+  },
+  "_sage_lang:_RealLiteral.ceil": {
+   "positions": {
+    "result": {
+     "Integer": 3
     }
    },
    "sage": [
@@ -754,67 +1534,463 @@
   "_sage_lang:_RealLiteral.floor": {
    "positions": {
     "result": {
-     "Integer": 1
+     "Integer": 3
     }
    },
    "sage": [
     "sage.rings.real_mpfr:RealLiteral.floor"
    ]
   },
+  "_sage_lang:_RealLiteral.round": {
+   "positions": {
+    "result": {
+     "Integer": 3
+    }
+   },
+   "sage": [
+    "sage.rings.real_mpfr:RealLiteral.round"
+   ]
+  },
+  "_sage_lang:denominator": {
+   "positions": {
+    "result": {
+     "Integer": 11897
+    }
+   },
+   "sage": [
+    "sage.rings.rational:Rational.denominator"
+   ]
+  },
   "_sage_lang:ellipsis_range": {
    "positions": {
     "item": {
-     "Integer": 184
+     "Integer": 515
     }
    },
    "sage": [
     "sage.arith.srange:ellipsis_range"
    ]
   },
-  "_sage_lazy:moebius_range": {
+  "_sage_lang:numerator": {
+   "positions": {
+    "result": {
+     "Integer": 9
+    }
+   },
+   "sage": [
+    "sage.rings.integer:Integer.numerator",
+    "sage.rings.rational:Rational.numerator"
+   ]
+  },
+  "_sage_lazy:range": {
    "positions": {
     "item": {
-     "Integer": 191
+     "Integer": 226
     }
    },
    "sage": [
     "sage.arith.misc:Moebius.range"
    ]
   },
-  "_sage_lie:CartanMatrixType.det": {
+  "_sage_lie:AffineWeight.coefficient": {
    "positions": {
     "result": {
      "Integer": 2
     }
    },
    "sage": [
+    "sage.combinat.root_system.weight_space:WeightSpace_with_category.element_class.coefficient"
+   ]
+  },
+  "_sage_lie:AffineWeight.level": {
+   "positions": {
+    "result": {
+     "Integer": 8
+    }
+   },
+   "sage": [
+    "sage.combinat.root_system.weight_space:WeightSpace_with_category.element_class.level"
+   ]
+  },
+  "_sage_lie:AmbientSpace.dimension": {
+   "positions": {
+    "result": {
+     "int": 2
+    }
+   },
+   "sage": [
+    "sage.combinat.root_system.type_A:AmbientSpace_with_category.dimension",
+    "sage.combinat.root_system.type_E:AmbientSpace_with_category.dimension"
+   ]
+  },
+  "_sage_lie:AmbientSpace.index_set": {
+   "positions": {
+    "item": {
+     "int": 3
+    }
+   },
+   "sage": [
+    "sage.combinat.root_system.type_B:AmbientSpace_with_category.index_set"
+   ]
+  },
+  "_sage_lie:AmbientSpace.rank": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.combinat.root_system.type_B:AmbientSpace_with_category.dimension"
+   ]
+  },
+  "_sage_lie:AmbientSpace.weyl_dimension": {
+   "positions": {
+    "result": {
+     "Integer": 9
+    }
+   },
+   "sage": [
+    "sage.combinat.root_system.type_E:AmbientSpace_with_category.weyl_dimension"
+   ]
+  },
+  "_sage_lie:CartanMatrixType.det": {
+   "positions": {
+    "result": {
+     "Integer": 4
+    }
+   },
+   "sage": [
     "sage.combinat.root_system.cartan_matrix:CartanMatrix.det"
    ]
   },
+  "_sage_lie:CartanMatrixType.index_set": {
+   "positions": {
+    "item": {
+     "int": 5
+    }
+   },
+   "sage": [
+    "sage.combinat.root_system.cartan_matrix:CartanMatrix.index_set"
+   ]
+  },
+  "_sage_lie:CartanType_.index_set": {
+   "positions": {
+    "item": {
+     "int": 6
+    }
+   },
+   "sage": [
+    "sage.combinat.root_system.type_A_affine:CartanType_with_superclass.index_set",
+    "sage.combinat.root_system.type_B:CartanType.index_set"
+   ]
+  },
   "_sage_lie:CartanType_.rank": {
+   "positions": {
+    "result": {
+     "Integer": 1,
+     "int": 2
+    }
+   },
+   "sage": [
+    "sage.combinat.root_system.type_A_affine:CartanType_with_superclass.rank",
+    "sage.combinat.root_system.type_D:CartanType.rank",
+    "sage.combinat.root_system.type_reducible:CartanType_with_superclass.rank"
+   ]
+  },
+  "_sage_lie:CartanType_.special_node": {
    "positions": {
     "result": {
      "int": 1
     }
    },
    "sage": [
-    "sage.combinat.root_system.type_D:CartanType.rank"
+    "sage.combinat.root_system.type_B_affine:CartanType.special_node"
+   ]
+  },
+  "_sage_lie:DynkinDiagram_.index_set": {
+   "positions": {
+    "item": {
+     "int": 6
+    }
+   },
+   "sage": [
+    "sage.combinat.root_system.dynkin_diagram:index_set"
+   ]
+  },
+  "_sage_lie:DynkinDiagram_.rank": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.combinat.root_system.dynkin_diagram:DynkinDiagram_class.rank"
+   ]
+  },
+  "_sage_lie:Family.cardinality": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.sets.family:FiniteFamily._cardinality_from_list"
+   ]
+  },
+  "_sage_lie:Family.keys": {
+   "positions": {
+    "item": {
+     "int": 2
+    }
+   },
+   "sage": [
+    "sage.sets.family:FiniteFamily.keys"
+   ]
+  },
+  "_sage_lie:RootSystem_.index_set": {
+   "positions": {
+    "item": {
+     "int": 3
+    }
+   },
+   "sage": [
+    "sage.combinat.root_system.root_system:index_set"
+   ]
+  },
+  "_sage_lie:WeightLattice.index_set": {
+   "positions": {
+    "item": {
+     "int": 9
+    }
+   },
+   "sage": [
+    "sage.combinat.root_system.weight_space:WeightSpace_with_category.index_set"
+   ]
+  },
+  "_sage_lie:WeightRingElement.coefficients": {
+   "positions": {
+    "item": {
+     "Integer": 3
+    }
+   },
+   "sage": [
+    "sage.combinat.root_system.weyl_characters:WeightRing_with_category.element_class.coefficients"
+   ]
+  },
+  "_sage_lie:WeylCharacterRingElement.coefficients": {
+   "positions": {
+    "item": {
+     "Integer": 4
+    }
+   },
+   "sage": [
+    "sage.combinat.root_system.weyl_characters:WeylCharacterRing_with_category.element_class.coefficients"
+   ]
+  },
+  "_sage_lie:WeylCharacterRingElement.degree": {
+   "positions": {
+    "result": {
+     "Integer": 3
+    }
+   },
+   "sage": [
+    "sage.combinat.root_system.weyl_characters:WeylCharacterRing_with_category.element_class.degree"
+   ]
+  },
+  "_sage_lie:WeylCharacterRingElement.frobenius_schur_indicator": {
+   "positions": {
+    "result": {
+     "int": 2
+    }
+   },
+   "sage": [
+    "sage.combinat.root_system.weyl_characters:WeylCharacterRing_with_category.element_class.frobenius_schur_indicator"
+   ]
+  },
+  "_sage_lie:WeylCharacterRingElement.invariant_degree": {
+   "positions": {
+    "result": {
+     "Integer": 7
+    }
+   },
+   "sage": [
+    "sage.combinat.root_system.weyl_characters:WeylCharacterRing_with_category.element_class.invariant_degree"
+   ]
+  },
+  "_sage_lie:WeylCharacterRingElement.multiplicity": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.combinat.root_system.weyl_characters:WeylCharacterRing_with_category.element_class.multiplicity"
+   ]
+  },
+  "_sage_lie:WeylCharacterRingElement.weight_multiplicities": {
+   "positions": {
+    "value": {
+     "Integer": 6
+    }
+   },
+   "sage": [
+    "sage.combinat.root_system.weyl_characters:WeylCharacterRing_with_category.element_class.weight_multiplicities"
+   ]
+  },
+  "_sage_lie:WeylCharacterRing_.rank": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.combinat.root_system.weyl_characters:WeylCharacterRing_with_category.rank"
    ]
   },
   "_sage_lie:WeylGroupElement.descents": {
    "positions": {
     "item": {
-     "int": 1
+     "int": 3
     }
    },
    "sage": [
     "sage.combinat.root_system.weyl_group:WeylGroup_gens_with_category.element_class.descents"
    ]
   },
-  "_sage_matrix:Matrix.determinant": {
+  "_sage_lie:WeylGroupElement.first_descent": {
    "positions": {
     "result": {
-     "Integer": 16
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.combinat.root_system.weyl_group:WeylGroup_gens_with_category.element_class.first_descent"
+   ]
+  },
+  "_sage_lie:WeylGroupElement.length": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.combinat.root_system.weyl_group:WeylGroup_gens_with_category.element_class.length"
+   ]
+  },
+  "_sage_lie:WeylGroupElement.reduced_word": {
+   "positions": {
+    "item": {
+     "int": 6
+    }
+   },
+   "sage": [
+    "sage.combinat.root_system.weyl_group:WeylGroup_gens_with_category.element_class.reduced_word"
+   ]
+  },
+  "_sage_lie:WeylGroup_.cardinality": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.combinat.root_system.weyl_group:WeylGroup_gens_with_category.cardinality"
+   ]
+  },
+  "_sage_lie:WeylGroup_.index_set": {
+   "positions": {
+    "item": {
+     "int": 3
+    }
+   },
+   "sage": [
+    "sage.combinat.root_system.weyl_group:index_set"
+   ]
+  },
+  "_sage_manifolds:EuclideanSpace_.dimension": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.manifolds.differentiable.examples.euclidean:Euclidean3dimSpace_with_category.dimension"
+   ]
+  },
+  "_sage_manifolds:Point.coord": {
+   "positions": {
+    "item": {
+     "Integer": 2
+    }
+   },
+   "sage": [
+    "sage.manifolds.differentiable.examples.euclidean:EuclideanPlane_with_category.element_class.coordinates"
+   ]
+  },
+  "_sage_manifolds:_Module.dimension": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.manifolds.differentiable.tangent_space:TangentSpace_with_category.dimension"
+   ]
+  },
+  "_sage_manifolds:_Module.rank": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.manifolds.differentiable.vectorfield_module:VectorFieldFreeModule_with_category.rank"
+   ]
+  },
+  "_sage_manifolds:dim": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.misc.functional:dimension"
+   ]
+  },
+  "_sage_manifolds:rank": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.misc.functional:rank"
+   ]
+  },
+  "_sage_matrix:FreeModule_.degree": {
+   "positions": {
+    "result": {
+     "Integer": 2
+    }
+   },
+   "sage": [
+    "sage.modules.free_module:FreeModule_submodule_field_with_category.degree"
+   ]
+  },
+  "_sage_matrix:FreeModule_.dimension": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.modules.free_module:FreeModule_submodule_field_with_category.dimension"
+   ]
+  },
+  "_sage_matrix:Matrix.det": {
+   "positions": {
+    "result": {
+     "Integer": 17
     }
    },
    "sage": [
@@ -824,7 +2000,7 @@
   "_sage_matrix:Matrix.diagonal": {
    "positions": {
     "item": {
-     "Integer": 3
+     "Integer": 7
     }
    },
    "sage": [
@@ -844,12 +2020,13 @@
   "_sage_matrix:Matrix.dimensions": {
    "positions": {
     "item": {
-     "int": 194
+     "int": 198
     }
    },
    "sage": [
     "sage.matrix.matrix_integer_dense:Matrix_integer_dense.dimensions",
-    "sage.matrix.matrix_rational_dense:Matrix_rational_dense.dimensions"
+    "sage.matrix.matrix_rational_dense:Matrix_rational_dense.dimensions",
+    "sage.matrix.matrix_symbolic_dense:Matrix_symbolic_dense.dimensions"
    ]
   },
   "_sage_matrix:Matrix.eigenvalues": {
@@ -872,6 +2049,18 @@
     "sage.matrix.matrix_integer_dense:Matrix_integer_dense.elementary_divisors"
    ]
   },
+  "_sage_matrix:Matrix.left_nullity": {
+   "positions": {
+    "result": {
+     "Integer": 2,
+     "int": 7
+    }
+   },
+   "sage": [
+    "sage.matrix.matrix_integer_dense:Matrix_integer_dense.left_nullity",
+    "sage.matrix.matrix_rational_dense:Matrix_rational_dense.left_nullity"
+   ]
+  },
   "_sage_matrix:Matrix.list": {
    "positions": {
     "item": {
@@ -886,17 +2075,18 @@
   "_sage_matrix:Matrix.ncols": {
    "positions": {
     "result": {
-     "int": 1
+     "int": 11
     }
    },
    "sage": [
+    "sage.matrix.matrix_integer_dense:Matrix_integer_dense.ncols",
     "sage.matrix.matrix_rational_dense:Matrix_rational_dense.ncols"
    ]
   },
   "_sage_matrix:Matrix.nrows": {
    "positions": {
     "result": {
-     "int": 13
+     "int": 23
     }
    },
    "sage": [
@@ -907,7 +2097,7 @@
   "_sage_matrix:Matrix.nullity": {
    "positions": {
     "result": {
-     "int": 5
+     "int": 4
     }
    },
    "sage": [
@@ -918,7 +2108,7 @@
   "_sage_matrix:Matrix.pivots": {
    "positions": {
     "item": {
-     "int": 27
+     "int": 29
     }
    },
    "sage": [
@@ -929,13 +2119,14 @@
   "_sage_matrix:Matrix.rank": {
    "positions": {
     "result": {
-     "Integer": 2,
-     "int": 5
+     "Integer": 6,
+     "int": 24
     }
    },
    "sage": [
     "sage.matrix.matrix_integer_dense:Matrix_integer_dense.rank",
-    "sage.matrix.matrix_rational_dense:Matrix_rational_dense.rank"
+    "sage.matrix.matrix_rational_dense:Matrix_rational_dense.rank",
+    "sage.matrix.matrix_symbolic_dense:Matrix_symbolic_dense.rank"
    ]
   },
   "_sage_matrix:Matrix.right_nullity": {
@@ -958,15 +2149,33 @@
     "sage.matrix.matrix_integer_dense:Matrix_integer_dense.trace"
    ]
   },
-  "_sage_matrix:SeriesModule.rank": {
+  "_sage_matrix:SeriesModule.degree": {
    "positions": {
     "result": {
-     "Integer": 4
+     "Integer": 1
     }
    },
    "sage": [
-    "sage.modules.free_module:FreeModule_ambient_pid_with_category.degree",
-    "sage.modules.free_module:FreeModule_ambient_pid_with_category.dimension",
+    "sage.modules.free_module:FreeModule_ambient_pid_with_category.degree"
+   ]
+  },
+  "_sage_matrix:SeriesModule.dimension": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.modules.free_module:FreeModule_ambient_pid_with_category.dimension"
+   ]
+  },
+  "_sage_matrix:SeriesModule.rank": {
+   "positions": {
+    "result": {
+     "Integer": 2
+    }
+   },
+   "sage": [
     "sage.modules.free_module:FreeModule_ambient_pid_with_category.rank"
    ]
   },
@@ -1014,10 +2223,50 @@
     "sage.modules.free_module:FreeModule_ambient_field_with_category.dimension"
    ]
   },
+  "_sage_milp:LinearFunction.dict": {
+   "positions": {
+    "key": {
+     "int": 3
+    }
+   },
+   "sage": [
+    "sage.numerical.linear_functions:LinearFunction.dict"
+   ]
+  },
+  "_sage_milp:MixedIntegerLinearProgram.get_values": {
+   "positions": {
+    "key": {
+     "Integer": 7
+    }
+   },
+   "sage": [
+    "sage.numerical.mip:MixedIntegerLinearProgram.get_values"
+   ]
+  },
+  "_sage_milp:MixedIntegerLinearProgram.number_of_constraints": {
+   "positions": {
+    "result": {
+     "int": 2
+    }
+   },
+   "sage": [
+    "sage.numerical.mip:MixedIntegerLinearProgram.number_of_constraints"
+   ]
+  },
+  "_sage_milp:MixedIntegerLinearProgram.number_of_variables": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.numerical.mip:MixedIntegerLinearProgram.number_of_variables"
+   ]
+  },
   "_sage_modsym:_ModularSymbolsSubspace.dimension": {
    "positions": {
     "result": {
-     "Integer": 19,
+     "Integer": 24,
      "int": 1
     }
    },
@@ -1039,27 +2288,110 @@
   "_sage_modular:DirichletCharacter.conductor": {
    "positions": {
     "result": {
-     "Integer": 1102
+     "Integer": 1107
     }
    },
    "sage": [
     "sage.modular.dirichlet:conductor"
    ]
   },
+  "_sage_modular:DirichletCharacter.modulus": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.modular.dirichlet:DirichletGroup_class_with_category.element_class.modulus"
+   ]
+  },
   "_sage_modular:DirichletCharacter.order": {
    "positions": {
     "result": {
-     "Integer": 1250
+     "Integer": 1257
     }
    },
    "sage": [
     "sage.modular.dirichlet:DirichletGroup_class_with_category.element_class.order"
    ]
   },
+  "_sage_modular:DirichletGroup.modulus": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.modular.dirichlet:DirichletGroup_class_with_category.modulus"
+   ]
+  },
+  "_sage_modular:DirichletGroup.ngens": {
+   "positions": {
+    "result": {
+     "int": 2
+    }
+   },
+   "sage": [
+    "sage.modular.dirichlet:DirichletGroup_class_with_category.ngens"
+   ]
+  },
+  "_sage_modular:DirichletGroup.order": {
+   "positions": {
+    "result": {
+     "Integer": 2
+    }
+   },
+   "sage": [
+    "sage.modular.dirichlet:order"
+   ]
+  },
+  "_sage_modular:EllipticCurveModularSymbol.sign": {
+   "positions": {
+    "result": {
+     "Integer": 2
+    }
+   },
+   "sage": [
+    "sage.schemes.elliptic_curves.ell_modular_symbols:ModularSymbolECLIB.sign"
+   ]
+  },
+  "_sage_modular:EllipticCurvePoint.order": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.schemes.elliptic_curves.ell_point:EllipticCurvePoint_number_field.order"
+   ]
+  },
+  "_sage_modular:EllipticCurve_rational_field.an": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.schemes.elliptic_curves.ell_rational_field:EllipticCurve_rational_field_with_category.an"
+   ]
+  },
+  "_sage_modular:EllipticCurve_rational_field.analytic_rank": {
+   "positions": {
+    "item": {
+     "Integer": 1
+    },
+    "result": {
+     "Integer": 3
+    }
+   },
+   "sage": [
+    "sage.schemes.elliptic_curves.ell_rational_field:EllipticCurve_rational_field_with_category.analytic_rank"
+   ]
+  },
   "_sage_modular:EllipticCurve_rational_field.anlist": {
    "positions": {
     "item": {
-     "Integer": 6076
+     "Integer": 6089
     }
    },
    "sage": [
@@ -1069,7 +2401,7 @@
   "_sage_modular:EllipticCurve_rational_field.ap": {
    "positions": {
     "result": {
-     "Integer": 860
+     "Integer": 866
     }
    },
    "sage": [
@@ -1079,7 +2411,7 @@
   "_sage_modular:EllipticCurve_rational_field.aplist": {
    "positions": {
     "item": {
-     "Integer": 6474
+     "Integer": 6491
     }
    },
    "sage": [
@@ -1089,7 +2421,7 @@
   "_sage_modular:EllipticCurve_rational_field.conductor": {
    "positions": {
     "result": {
-     "Integer": 614
+     "Integer": 618
     }
    },
    "sage": [
@@ -1099,17 +2431,87 @@
   "_sage_modular:EllipticCurve_rational_field.rank": {
    "positions": {
     "result": {
-     "Integer": 40
+     "Integer": 45
     }
    },
    "sage": [
     "sage.schemes.elliptic_curves.ell_rational_field:EllipticCurve_rational_field_with_category.rank"
    ]
   },
+  "_sage_modular:EllipticCurve_rational_field.rank_bounds": {
+   "positions": {
+    "item": {
+     "Integer": 6
+    }
+   },
+   "sage": [
+    "sage.schemes.elliptic_curves.ell_rational_field:EllipticCurve_rational_field_with_category.rank_bounds"
+   ]
+  },
+  "_sage_modular:EllipticCurve_rational_field.real_components": {
+   "positions": {
+    "result": {
+     "int": 2
+    }
+   },
+   "sage": [
+    "sage.schemes.elliptic_curves.ell_rational_field:EllipticCurve_rational_field_with_category.real_components"
+   ]
+  },
+  "_sage_modular:EllipticCurve_rational_field.root_number": {
+   "positions": {
+    "result": {
+     "Integer": 3
+    }
+   },
+   "sage": [
+    "sage.schemes.elliptic_curves.ell_rational_field:root_number"
+   ]
+  },
+  "_sage_modular:EllipticCurve_rational_field.saturation": {
+   "positions": {
+    "item": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.schemes.elliptic_curves.ell_rational_field:EllipticCurve_rational_field_with_category.saturation"
+   ]
+  },
+  "_sage_modular:EllipticCurve_rational_field.tamagawa_number": {
+   "positions": {
+    "result": {
+     "Integer": 2
+    }
+   },
+   "sage": [
+    "sage.schemes.elliptic_curves.ell_rational_field:EllipticCurve_rational_field_with_category.tamagawa_number"
+   ]
+  },
+  "_sage_modular:EllipticCurve_rational_field.tamagawa_numbers": {
+   "positions": {
+    "item": {
+     "Integer": 2
+    }
+   },
+   "sage": [
+    "sage.schemes.elliptic_curves.ell_rational_field:EllipticCurve_rational_field_with_category.tamagawa_numbers"
+   ]
+  },
+  "_sage_modular:EllipticCurve_rational_field.tamagawa_product": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.schemes.elliptic_curves.ell_rational_field:EllipticCurve_rational_field_with_category.tamagawa_product"
+   ]
+  },
   "_sage_modular:EllipticCurve_rational_field.torsion_order": {
    "positions": {
     "result": {
-     "Integer": 302
+     "Integer": 304
     }
    },
    "sage": [
@@ -1119,7 +2521,7 @@
   "_sage_modular:Gamma0.cusp_width": {
    "positions": {
     "result": {
-     "int": 27
+     "int": 39
     }
    },
    "sage": [
@@ -1129,7 +2531,7 @@
   "_sage_modular:Gamma0.dimension_cusp_forms": {
    "positions": {
     "result": {
-     "Integer": 158
+     "Integer": 189
     }
    },
    "sage": [
@@ -1140,7 +2542,7 @@
   "_sage_modular:Gamma0.dimension_eis": {
    "positions": {
     "result": {
-     "Integer": 158
+     "Integer": 161
     }
    },
    "sage": [
@@ -1151,7 +2553,7 @@
   "_sage_modular:Gamma0.dimension_modular_forms": {
    "positions": {
     "result": {
-     "Integer": 158
+     "Integer": 161
     }
    },
    "sage": [
@@ -1162,7 +2564,7 @@
   "_sage_modular:Gamma0.genus": {
    "positions": {
     "result": {
-     "Integer": 45
+     "Integer": 48
     }
    },
    "sage": [
@@ -1173,19 +2575,18 @@
   "_sage_modular:Gamma0.index": {
    "positions": {
     "result": {
-     "Integer": 5
+     "Integer": 7
     }
    },
    "sage": [
     "sage.modular.arithgroup.congroup_gamma0:Gamma0_class_with_category.index",
-    "sage.modular.arithgroup.congroup_gamma0:Gamma0_class_with_category.projective_index",
     "sage.modular.arithgroup.congroup_sl2z:SL2Z_class_with_category.index"
    ]
   },
   "_sage_modular:Gamma0.level": {
    "positions": {
     "result": {
-     "Integer": 1
+     "Integer": 3
     }
    },
    "sage": [
@@ -1195,7 +2596,7 @@
   "_sage_modular:Gamma0.ncusps": {
    "positions": {
     "result": {
-     "Integer": 4
+     "Integer": 6
     }
    },
    "sage": [
@@ -1206,7 +2607,7 @@
   "_sage_modular:Gamma0.nu2": {
    "positions": {
     "result": {
-     "Integer": 5
+     "Integer": 8
     }
    },
    "sage": [
@@ -1217,7 +2618,7 @@
   "_sage_modular:Gamma0.nu3": {
    "positions": {
     "result": {
-     "Integer": 5
+     "Integer": 8
     }
    },
    "sage": [
@@ -1225,10 +2626,20 @@
     "sage.modular.arithgroup.congroup_sl2z:SL2Z_class_with_category.nu3"
    ]
   },
+  "_sage_modular:Gamma0.projective_index": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.modular.arithgroup.congroup_gamma0:Gamma0_class_with_category.projective_index"
+   ]
+  },
   "_sage_modular:Gamma0.sturm_bound": {
    "positions": {
     "result": {
-     "Integer": 5
+     "Integer": 8
     }
    },
    "sage": [
@@ -1236,10 +2647,80 @@
     "sage.modular.arithgroup.congroup_sl2z:SL2Z_class_with_category.sturm_bound"
    ]
   },
+  "_sage_modular:ModularFormElement.level": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.modular.modform.cuspidal_submodule:CuspidalSubmodule_g0_Q_with_category.element_class.level"
+   ]
+  },
+  "_sage_modular:ModularFormElement.weight": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.modular.modform.cuspidal_submodule:CuspidalSubmodule_g0_Q_with_category.element_class.weight"
+   ]
+  },
+  "_sage_modular:ModularForms.dimension": {
+   "positions": {
+    "result": {
+     "Integer": 4
+    }
+   },
+   "sage": [
+    "sage.modular.modform.ambient:dimension"
+   ]
+  },
+  "_sage_modular:ModularForms.level": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.modular.modform.ambient_g0:ModularFormsAmbient_g0_Q_with_category.level"
+   ]
+  },
+  "_sage_modular:ModularForms.ngens": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.modular.modform.ambient_g0:ModularFormsAmbient_g0_Q_with_category.ngens"
+   ]
+  },
+  "_sage_modular:ModularForms.sturm_bound": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.modular.modform.ambient_g0:ModularFormsAmbient_g0_Q_with_category.sturm_bound"
+   ]
+  },
+  "_sage_modular:ModularForms.weight": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.modular.modform.ambient_g0:ModularFormsAmbient_g0_Q_with_category.weight"
+   ]
+  },
   "_sage_modular:ModularSymbols.dimension": {
    "positions": {
     "result": {
-     "int": 6
+     "int": 9
     }
    },
    "sage": [
@@ -1250,17 +2731,27 @@
   "_sage_modular:ModularSymbols.level": {
    "positions": {
     "result": {
-     "Integer": 1
+     "Integer": 2
     }
    },
    "sage": [
     "sage.modular.modsym.ambient:ModularSymbolsAmbient_wt2_g0_with_category.level"
    ]
   },
+  "_sage_modular:ModularSymbols.rank": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.modular.modsym.ambient:ModularSymbolsAmbient_wt2_g0_with_category.rank"
+   ]
+  },
   "_sage_modular:ModularSymbols.sign": {
    "positions": {
     "result": {
-     "int": 3
+     "int": 4
     }
    },
    "sage": [
@@ -1270,7 +2761,7 @@
   "_sage_modular:ModularSymbols.sturm_bound": {
    "positions": {
     "result": {
-     "Integer": 4
+     "Integer": 6
     }
    },
    "sage": [
@@ -1281,17 +2772,18 @@
   "_sage_modular:ModularSymbols.weight": {
    "positions": {
     "result": {
-     "int": 1
+     "int": 2
     }
    },
    "sage": [
-    "sage.modular.modsym.ambient:ModularSymbolsAmbient_wt2_g0_with_category.weight"
+    "sage.modular.modsym.ambient:ModularSymbolsAmbient_wt2_g0_with_category.weight",
+    "sage.modular.modsym.ambient:ModularSymbolsAmbient_wtk_g0_with_category.weight"
    ]
   },
   "_sage_modular:Newform.level": {
    "positions": {
     "result": {
-     "Integer": 1
+     "Integer": 2
     }
    },
    "sage": [
@@ -1301,37 +2793,279 @@
   "_sage_modular:Newform.weight": {
    "positions": {
     "result": {
-     "Integer": 1
+     "Integer": 2
     }
    },
    "sage": [
     "sage.modular.modform.element:Newform.weight"
    ]
   },
-  "_sage_nf:ClassGroup.invariants": {
+  "_sage_modular:_RealMatrix.nrows": {
    "positions": {
-    "item": {
-     "Integer": 10
+    "result": {
+     "int": 1
     }
    },
    "sage": [
-    "sage.rings.number_field.class_group:ClassGroup_with_category.invariants"
+    "sage.matrix.matrix_generic_dense:Matrix_generic_dense.nrows"
    ]
   },
-  "_sage_nf:ClassGroup.order": {
+  "_sage_modular:_Sha.an": {
+   "positions": {
+    "result": {
+     "Integer": 5
+    }
+   },
+   "sage": [
+    "sage.schemes.elliptic_curves.sha_tate:Sha.an"
+   ]
+  },
+  "_sage_modular:_Subspace.dimension": {
+   "positions": {
+    "result": {
+     "Integer": 7
+    }
+   },
+   "sage": [
+    "sage.modular.modform.cuspidal_submodule:CuspidalSubmodule_g0_Q_with_category.dimension",
+    "sage.modular.modform.cuspidal_submodule:CuspidalSubmodule_level1_Q_with_category.dimension",
+    "sage.modular.modform.submodule:ModularFormsSubmodule_with_category.dimension"
+   ]
+  },
+  "_sage_modular:_Subspace.level": {
    "positions": {
     "result": {
      "Integer": 1
     }
    },
    "sage": [
+    "sage.modular.modform.cuspidal_submodule:CuspidalSubmodule_g0_Q_with_category.level"
+   ]
+  },
+  "_sage_modular:_Subspace.sturm_bound": {
+   "positions": {
+    "result": {
+     "Integer": 2
+    }
+   },
+   "sage": [
+    "sage.modular.modform.cuspidal_submodule:CuspidalSubmodule_g0_Q_with_category.sturm_bound"
+   ]
+  },
+  "_sage_modular:_Subspace.weight": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.modular.modform.cuspidal_submodule:CuspidalSubmodule_g0_Q_with_category.weight"
+   ]
+  },
+  "_sage_modular:dimension_cusp_forms": {
+   "positions": {
+    "result": {
+     "Integer": 3
+    }
+   },
+   "sage": [
+    "sage.modular.dims:dimension_cusp_forms"
+   ]
+  },
+  "_sage_modular:dimension_eis": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.modular.dims:dimension_eis"
+   ]
+  },
+  "_sage_modular:dimension_modular_forms": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.modular.dims:dimension_modular_forms"
+   ]
+  },
+  "_sage_mpoly:MPolynomial.content": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.polynomial.multi_polynomial_libsingular:MPolynomial_libsingular.content"
+   ]
+  },
+  "_sage_mpoly:MPolynomial.degree": {
+   "positions": {
+    "result": {
+     "Integer": 8
+    }
+   },
+   "sage": [
+    "sage.rings.polynomial.multi_polynomial_libsingular:MPolynomial_libsingular.degree"
+   ]
+  },
+  "_sage_mpoly:MPolynomial.degrees": {
+   "positions": {
+    "item": {
+     "Integer": 2
+    }
+   },
+   "sage": [
+    "sage.rings.polynomial.multi_polynomial_libsingular:MPolynomial_libsingular.degrees"
+   ]
+  },
+  "_sage_mpoly:MPolynomial.denominator": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.polynomial.multi_polynomial_libsingular:MPolynomial_libsingular.denominator"
+   ]
+  },
+  "_sage_mpoly:MPolynomial.number_of_terms": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.rings.polynomial.multi_polynomial_libsingular:MPolynomial_libsingular.number_of_terms"
+   ]
+  },
+  "_sage_mpoly:MPolynomial.nvariables": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.rings.polynomial.multi_polynomial_libsingular:MPolynomial_libsingular.nvariables"
+   ]
+  },
+  "_sage_mpoly:MPolynomial.total_degree": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.polynomial.multi_polynomial_libsingular:MPolynomial_libsingular.total_degree"
+   ]
+  },
+  "_sage_mpoly:MPolynomialIdeal.dimension": {
+   "positions": {
+    "result": {
+     "Integer": 2
+    }
+   },
+   "sage": [
+    "sage.rings.polynomial.multi_polynomial_ideal:dimension"
+   ]
+  },
+  "_sage_mpoly:MPolynomialIdeal.ngens": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.rings.polynomial.multi_polynomial_ideal:MPolynomialIdeal.ngens"
+   ]
+  },
+  "_sage_mpoly:MPolynomialIdeal.vector_space_dimension": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.polynomial.multi_polynomial_ideal:vector_space_dimension"
+   ]
+  },
+  "_sage_mpoly:MPolynomialRing_.characteristic": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.polynomial.multi_polynomial_libsingular:MPolynomialRing_libsingular.characteristic"
+   ]
+  },
+  "_sage_mpoly:MPolynomialRing_.krull_dimension": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.rings.polynomial.multi_polynomial_libsingular:MPolynomialRing_libsingular.krull_dimension"
+   ]
+  },
+  "_sage_mpoly:MPolynomialRing_.ngens": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.rings.polynomial.multi_polynomial_libsingular:MPolynomialRing_libsingular.ngens"
+   ]
+  },
+  "_sage_nf:ClassGroup.invariants": {
+   "positions": {
+    "item": {
+     "Integer": 16
+    }
+   },
+   "sage": [
+    "sage.rings.number_field.class_group:ClassGroup_with_category.invariants"
+   ]
+  },
+  "_sage_nf:ClassGroup.ngens": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.groups.abelian_gps.abelian_group:ngens"
+   ]
+  },
+  "_sage_nf:ClassGroup.order": {
+   "positions": {
+    "result": {
+     "Integer": 3
+    }
+   },
+   "sage": [
     "sage.groups.abelian_gps.abelian_group:order"
+   ]
+  },
+  "_sage_nf:NumberField_absolute.characteristic": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.number_field.number_field:NumberField_quadratic_with_category.characteristic"
    ]
   },
   "_sage_nf:NumberField_absolute.class_number": {
    "positions": {
     "result": {
-     "Integer": 165
+     "Integer": 172
     }
    },
    "sage": [
@@ -1343,41 +3077,44 @@
   "_sage_nf:NumberField_absolute.degree": {
    "positions": {
     "result": {
-     "Integer": 3
+     "Integer": 6
     }
    },
    "sage": [
     "sage.rings.number_field.number_field:NumberField_absolute_with_category.degree",
+    "sage.rings.number_field.number_field:NumberField_cyclotomic_with_category.degree",
     "sage.rings.number_field.number_field:NumberField_quadratic_with_category.degree"
    ]
   },
   "_sage_nf:NumberField_absolute.discriminant": {
    "positions": {
     "result": {
-     "Integer": 47
+     "Integer": 51
     }
    },
    "sage": [
     "sage.rings.number_field.number_field:NumberField_absolute_with_category.discriminant",
+    "sage.rings.number_field.number_field:NumberField_cyclotomic_with_category.discriminant",
     "sage.rings.number_field.number_field:NumberField_quadratic_with_category.discriminant"
    ]
   },
   "_sage_nf:NumberField_absolute.number_of_roots_of_unity": {
    "positions": {
     "result": {
-     "Integer": 1,
-     "int": 1
+     "Integer": 2,
+     "int": 4
     }
    },
    "sage": [
     "sage.rings.number_field.number_field:NumberField_absolute_with_category.zeta_order",
+    "sage.rings.number_field.number_field:NumberField_cyclotomic_with_category.number_of_roots_of_unity",
     "sage.rings.number_field.number_field:NumberField_quadratic_with_category.number_of_roots_of_unity"
    ]
   },
   "_sage_nf:NumberField_absolute.signature": {
    "positions": {
     "item": {
-     "Integer": 8
+     "Integer": 12
     }
    },
    "sage": [
@@ -1385,10 +3122,40 @@
     "sage.rings.number_field.number_field:NumberField_quadratic_with_category.signature"
    ]
   },
+  "_sage_nf:Order.class_number": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.number_field.order:Order_absolute_with_category.class_number"
+   ]
+  },
+  "_sage_nf:Order.degree": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.number_field.order:Order_absolute_with_category.degree"
+   ]
+  },
+  "_sage_nf:Order.discriminant": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.number_field.order:Order_absolute_with_category.discriminant"
+   ]
+  },
   "_sage_nf:PrimeIdeal.ramification_index": {
    "positions": {
     "result": {
-     "Integer": 29
+     "Integer": 32
     }
    },
    "sage": [
@@ -1398,37 +3165,107 @@
   "_sage_nf:PrimeIdeal.residue_class_degree": {
    "positions": {
     "result": {
-     "Integer": 47
+     "Integer": 50
     }
    },
    "sage": [
     "sage.rings.number_field.number_field_ideal:NumberFieldFractionalIdeal.residue_class_degree"
    ]
   },
-  "_sage_nf:UnitGroup.rank": {
-   "positions": {
-    "result": {
-     "int": 2
-    }
-   },
-   "sage": [
-    "sage.rings.number_field.unit_group:UnitGroup_with_category.rank"
-   ]
-  },
-  "_sage_nfpoly:Polynomial_nf.degree": {
+  "_sage_nf:PrimeIdeal.smallest_integer": {
    "positions": {
     "result": {
      "Integer": 1
     }
    },
    "sage": [
+    "sage.rings.number_field.number_field_ideal:NumberFieldFractionalIdeal.smallest_integer"
+   ]
+  },
+  "_sage_nf:UnitGroup.ngens": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.groups.abelian_gps.abelian_group:ngens"
+   ]
+  },
+  "_sage_nf:UnitGroup.rank": {
+   "positions": {
+    "result": {
+     "int": 4
+    }
+   },
+   "sage": [
+    "sage.rings.number_field.unit_group:UnitGroup_with_category.rank"
+   ]
+  },
+  "_sage_nfpoly:PolynomialRing_nf_.characteristic": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.polynomial.polynomial_ring:PolynomialRing_field_with_category.characteristic"
+   ]
+  },
+  "_sage_nfpoly:PolynomialRing_nf_.ngens": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.rings.polynomial.polynomial_ring:PolynomialRing_field_with_category.ngens"
+   ]
+  },
+  "_sage_nfpoly:Polynomial_nf.degree": {
+   "positions": {
+    "result": {
+     "Integer": 5
+    }
+   },
+   "sage": [
     "sage.rings.polynomial.polynomial_ring:PolynomialRing_field_with_category.element_class.degree"
+   ]
+  },
+  "_sage_nfpoly:Polynomial_nf.dict": {
+   "positions": {
+    "key": {
+     "int": 2
+    }
+   },
+   "sage": [
+    "sage.rings.polynomial.polynomial_ring:PolynomialRing_field_with_category.element_class.monomial_coefficients"
+   ]
+  },
+  "_sage_nfpoly:Polynomial_nf.exponents": {
+   "positions": {
+    "item": {
+     "int": 2
+    }
+   },
+   "sage": [
+    "sage.rings.polynomial.polynomial_ring:PolynomialRing_field_with_category.element_class.exponents"
+   ]
+  },
+  "_sage_padic:PadicMatrix.__getattr__.<locals>.rank": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.matrix.matrix_generic_dense:Matrix_generic_dense.rank"
    ]
   },
   "_sage_padic:PadicMatrix.dimensions": {
    "positions": {
     "item": {
-     "int": 2
+     "int": 4
     }
    },
    "sage": [
@@ -1458,7 +3295,7 @@
   "_sage_padic:pAdicCappedRelativeElement.expansion": {
    "positions": {
     "result": {
-     "Integer": 2
+     "Integer": 3
     }
    },
    "sage": [
@@ -1468,7 +3305,7 @@
   "_sage_padic:pAdicCappedRelativeElement.lift": {
    "positions": {
     "result": {
-     "Integer": 4
+     "Integer": 23
     }
    },
    "sage": [
@@ -1478,7 +3315,7 @@
   "_sage_padic:pAdicCappedRelativeElement.multiplicative_order": {
    "positions": {
     "result": {
-     "Integer": 1
+     "Integer": 2
     }
    },
    "sage": [
@@ -1488,7 +3325,7 @@
   "_sage_padic:pAdicCappedRelativeElement.precision_absolute": {
    "positions": {
     "result": {
-     "Integer": 2
+     "Integer": 4
     }
    },
    "sage": [
@@ -1498,7 +3335,7 @@
   "_sage_padic:pAdicCappedRelativeElement.precision_relative": {
    "positions": {
     "result": {
-     "Integer": 3
+     "Integer": 5
     }
    },
    "sage": [
@@ -1508,17 +3345,27 @@
   "_sage_padic:pAdicCappedRelativeElement.valuation": {
    "positions": {
     "result": {
-     "Integer": 3
+     "Integer": 10
     }
    },
    "sage": [
     "sage.rings.padics.padic_capped_relative_element:pAdicCappedRelativeElement.valuation"
    ]
   },
-  "_sage_padic:pAdicRingCappedRelative.absolute_degree": {
+  "_sage_padic:pAdicFieldCappedRelative.precision_cap": {
    "positions": {
     "result": {
      "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.padics.padic_base_leaves:pAdicFieldCappedRelative_with_category.precision_cap"
+   ]
+  },
+  "_sage_padic:pAdicRingCappedRelative.absolute_degree": {
+   "positions": {
+    "result": {
+     "Integer": 2
     }
    },
    "sage": [
@@ -1528,7 +3375,7 @@
   "_sage_padic:pAdicRingCappedRelative.characteristic": {
    "positions": {
     "result": {
-     "Integer": 1
+     "Integer": 2
     }
    },
    "sage": [
@@ -1538,7 +3385,7 @@
   "_sage_padic:pAdicRingCappedRelative.ngens": {
    "positions": {
     "result": {
-     "int": 1
+     "int": 2
     }
    },
    "sage": [
@@ -1548,7 +3395,7 @@
   "_sage_padic:pAdicRingCappedRelative.precision_cap": {
    "positions": {
     "result": {
-     "Integer": 1
+     "Integer": 2
     }
    },
    "sage": [
@@ -1558,18 +3405,27 @@
   "_sage_padic:pAdicRingCappedRelative.prime": {
    "positions": {
     "result": {
-     "Integer": 2
+     "Integer": 3
     }
    },
    "sage": [
-    "sage.rings.padics.padic_base_leaves:pAdicRingCappedRelative_with_category.prime",
+    "sage.rings.padics.padic_base_leaves:pAdicRingCappedRelative_with_category.prime"
+   ]
+  },
+  "_sage_padic:pAdicRingCappedRelative.residue_characteristic": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
     "sage.rings.padics.padic_base_leaves:pAdicRingCappedRelative_with_category.residue_characteristic"
    ]
   },
   "_sage_padic_ext:EisensteinExtensionElement.precision_absolute": {
    "positions": {
     "result": {
-     "Integer": 254
+     "Integer": 257
     }
    },
    "sage": [
@@ -1579,7 +3435,7 @@
   "_sage_padic_ext:EisensteinExtensionElement.precision_relative": {
    "positions": {
     "result": {
-     "Integer": 22
+     "Integer": 23
     }
    },
    "sage": [
@@ -1589,7 +3445,7 @@
   "_sage_padic_ext:EisensteinExtensionElement.valuation": {
    "positions": {
     "result": {
-     "Integer": 256
+     "Integer": 258
     }
    },
    "sage": [
@@ -1599,7 +3455,7 @@
   "_sage_padic_ext:EisensteinExtensionFieldCappedRelative.degree": {
    "positions": {
     "result": {
-     "Integer": 1
+     "Integer": 3
     }
    },
    "sage": [
@@ -1609,7 +3465,7 @@
   "_sage_padic_ext:EisensteinExtensionFieldCappedRelative.e": {
    "positions": {
     "result": {
-     "Integer": 1
+     "Integer": 3
     }
    },
    "sage": [
@@ -1619,7 +3475,7 @@
   "_sage_padic_ext:EisensteinExtensionFieldCappedRelative.f": {
    "positions": {
     "result": {
-     "Integer": 1
+     "Integer": 3
     }
    },
    "sage": [
@@ -1629,7 +3485,7 @@
   "_sage_padic_ext:EisensteinExtensionFieldCappedRelative.precision_cap": {
    "positions": {
     "result": {
-     "Integer": 79
+     "Integer": 82
     }
    },
    "sage": [
@@ -1639,7 +3495,7 @@
   "_sage_padic_ext:EisensteinExtensionFieldCappedRelative.prime": {
    "positions": {
     "result": {
-     "Integer": 1
+     "Integer": 2
     }
    },
    "sage": [
@@ -1659,7 +3515,7 @@
   "_sage_padic_ext:Polynomial_padic.degree": {
    "positions": {
     "result": {
-     "Integer": 41
+     "Integer": 45
     }
    },
    "sage": [
@@ -1671,21 +3527,71 @@
   "_sage_padic_lseries:pAdicLseriesOrdinary.order_of_vanishing": {
    "positions": {
     "result": {
-     "Integer": 25
+     "Integer": 28
     }
    },
    "sage": [
     "sage.schemes.elliptic_curves.padic_lseries:pAdicLseriesOrdinary.order_of_vanishing"
    ]
   },
+  "_sage_padic_lseries:pAdicLseriesOrdinary.prime": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.schemes.elliptic_curves.padic_lseries:pAdicLseriesOrdinary.prime"
+   ]
+  },
   "_sage_padic_lseries:pAdicLseriesOrdinary.teichmuller": {
    "positions": {
     "item": {
-     "Integer": 8
+     "Integer": 13
     }
    },
    "sage": [
     "sage.schemes.elliptic_curves.padic_lseries:pAdicLseriesOrdinary.teichmuller"
+   ]
+  },
+  "_sage_poly:IntegerRing_class.characteristic": {
+   "positions": {
+    "result": {
+     "Integer": 2
+    }
+   },
+   "sage": [
+    "sage.rings.integer_ring:IntegerRing_class.characteristic"
+   ]
+  },
+  "_sage_poly:IntegerRing_class.coerce": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.integer_ring:IntegerRing_class.coerce"
+   ]
+  },
+  "_sage_poly:IntegerRing_class.random_element": {
+   "positions": {
+    "result": {
+     "Integer": 2
+    }
+   },
+   "sage": [
+    "sage.rings.integer_ring:IntegerRing_class.random_element"
+   ]
+  },
+  "_sage_poly:PolyFactorization.unit": {
+   "positions": {
+    "result": {
+     "Integer": 2
+    }
+   },
+   "sage": [
+    "sage.structure.factorization:Factorization.unit"
    ]
   },
   "_sage_poly:Polynomial.coefficients": {
@@ -1708,10 +3614,20 @@
     "sage.rings.polynomial.polynomial_integer_dense_flint:Polynomial_integer_dense_flint.constant_coefficient"
    ]
   },
+  "_sage_poly:Polynomial.content": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.polynomial.polynomial_integer_dense_flint:Polynomial_integer_dense_flint.content"
+   ]
+  },
   "_sage_poly:Polynomial.degree": {
    "positions": {
     "result": {
-     "Integer": 173
+     "Integer": 179
     }
    },
    "sage": [
@@ -1722,7 +3638,7 @@
   "_sage_poly:Polynomial.dict": {
    "positions": {
     "key": {
-     "int": 6
+     "int": 11
     },
     "value": {
      "Integer": 3
@@ -1736,11 +3652,21 @@
   "_sage_poly:Polynomial.discriminant": {
    "positions": {
     "result": {
-     "Integer": 2
+     "Integer": 4
     }
    },
    "sage": [
     "sage.rings.polynomial.polynomial_integer_dense_flint:Polynomial_integer_dense_flint.discriminant"
+   ]
+  },
+  "_sage_poly:Polynomial.exponents": {
+   "positions": {
+    "item": {
+     "int": 5
+    }
+   },
+   "sage": [
+    "sage.rings.polynomial.polynomial_rational_flint:Polynomial_rational_flint.exponents"
    ]
   },
   "_sage_poly:Polynomial.leading_coefficient": {
@@ -1766,7 +3692,7 @@
   "_sage_poly:Polynomial.resultant": {
    "positions": {
     "result": {
-     "Integer": 1
+     "Integer": 2
     }
    },
    "sage": [
@@ -1783,9 +3709,70 @@
     "sage.rings.polynomial.polynomial_integer_dense_flint:Polynomial_integer_dense_flint.roots"
    ]
   },
+  "_sage_poly:PolynomialRing_.characteristic": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.polynomial.polynomial_ring:PolynomialRing_field_with_category.characteristic"
+   ]
+  },
+  "_sage_poly:PolynomialRing_.ngens": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.rings.polynomial.polynomial_ring:PolynomialRing_field_with_category.ngens"
+   ]
+  },
+  "_sage_poly:RationalField.absolute_degree": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.rational_field:RationalField_with_category.absolute_degree"
+   ]
+  },
+  "_sage_poly:RationalField.characteristic": {
+   "positions": {
+    "result": {
+     "Integer": 2
+    }
+   },
+   "sage": [
+    "sage.rings.rational_field:RationalField_with_category.characteristic"
+   ]
+  },
+  "_sage_poly:RationalField.degree": {
+   "positions": {
+    "result": {
+     "Integer": 2
+    }
+   },
+   "sage": [
+    "sage.rings.rational_field:RationalField_with_category.degree"
+   ]
+  },
+  "_sage_polyhedra:Polyhedra_.ambient_dim": {
+   "positions": {
+    "result": {
+     "int": 2
+    }
+   },
+   "sage": [
+    "sage.geometry.polyhedron.parent:Polyhedra_ZZ_ppl_with_category.ambient_dim"
+   ]
+  },
   "_sage_polyhedra:PolyhedronFace.ambient_H_indices": {
    "positions": {
     "item": {
+     "Integer": 25,
      "int": 3
     }
    },
@@ -1796,37 +3783,321 @@
   "_sage_polyhedra:PolyhedronFace.ambient_V_indices": {
    "positions": {
     "item": {
-     "Integer": 71
+     "Integer": 111
     }
    },
    "sage": [
     "sage.geometry.polyhedron.face:PolyhedronFace.ambient_V_indices"
    ]
   },
-  "_sage_polyhedra:_HRep.b": {
+  "_sage_polyhedra:PolyhedronFace.dim": {
    "positions": {
     "result": {
-     "Integer": 3
+     "int": 12
     }
    },
    "sage": [
-    "sage.geometry.polyhedron.representation:Equation.b"
+    "sage.geometry.polyhedron.face:dim"
    ]
   },
-  "_sage_real:RealField_.precision": {
+  "_sage_polyhedra:PolyhedronFace.n_vertices": {
    "positions": {
     "result": {
-     "Integer": 1108
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.geometry.polyhedron.face:n_vertices"
+   ]
+  },
+  "_sage_polyhedra:Polyhedron_.integral_points_count": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.geometry.polyhedron.parent:Polyhedra_ZZ_ppl_with_category.element_class.integral_points_count"
+   ]
+  },
+  "_sage_polyhedra:Polyhedron_.n_inequalities": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.geometry.polyhedron.base0:n_inequalities"
+   ]
+  },
+  "_sage_polyhedra:Polyhedron_.n_vertices": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.geometry.polyhedron.base0:n_vertices"
+   ]
+  },
+  "_sage_polyhedra:_HRep.b": {
+   "positions": {
+    "result": {
+     "Integer": 4
+    }
+   },
+   "sage": [
+    "sage.geometry.polyhedron.representation:Equation.b",
+    "sage.geometry.polyhedron.representation:Inequality.b"
+   ]
+  },
+  "_sage_polyhedra:_HRep.eval": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.geometry.polyhedron.representation:Inequality.eval"
+   ]
+  },
+  "_sage_polyhedra:_HRep.index": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.geometry.polyhedron.representation:Inequality.index"
+   ]
+  },
+  "_sage_polyhedra:_HRep.type": {
+   "positions": {
+    "result": {
+     "int": 3
+    }
+   },
+   "sage": [
+    "sage.geometry.polyhedron.representation:Equation.type",
+    "sage.geometry.polyhedron.representation:Inequality.type"
+   ]
+  },
+  "_sage_polyhedra:_VRep.index": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.geometry.polyhedron.representation:Vertex.index"
+   ]
+  },
+  "_sage_polyhedra:_VRep.type": {
+   "positions": {
+    "result": {
+     "int": 4
+    }
+   },
+   "sage": [
+    "sage.geometry.polyhedron.representation:Line.type",
+    "sage.geometry.polyhedron.representation:Ray.type",
+    "sage.geometry.polyhedron.representation:Vertex.type"
+   ]
+  },
+  "_sage_qqbar:AlgebraicNumber.degree": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.qqbar:AlgebraicNumber.degree"
+   ]
+  },
+  "_sage_qqbar:AlgebraicReal.ceil": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.qqbar:AlgebraicReal.ceil"
+   ]
+  },
+  "_sage_qqbar:AlgebraicReal.floor": {
+   "positions": {
+    "result": {
+     "Integer": 2
+    }
+   },
+   "sage": [
+    "sage.rings.qqbar:AlgebraicReal.floor"
+   ]
+  },
+  "_sage_qqbar:_AlgebraicField.characteristic": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.qqbar:AlgebraicField_with_category.characteristic"
+   ]
+  },
+  "_sage_rdf:ComplexDoubleField_.characteristic": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.complex_double:ComplexDoubleField_class.characteristic"
+   ]
+  },
+  "_sage_rdf:ComplexDoubleField_.prec": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.rings.complex_double:ComplexDoubleField_class.prec"
+   ]
+  },
+  "_sage_rdf:ComplexDoubleField_.precision": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.rings.complex_double:ComplexDoubleField_class.prec"
+   ]
+  },
+  "_sage_rdf:RealDoubleElement.ceil": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.real_double_element_gsl:RealDoubleElement_gsl.ceil"
+   ]
+  },
+  "_sage_rdf:RealDoubleElement.floor": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.real_double_element_gsl:RealDoubleElement_gsl.floor"
+   ]
+  },
+  "_sage_rdf:RealDoubleElement.round": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.real_double_element_gsl:RealDoubleElement_gsl.round"
+   ]
+  },
+  "_sage_rdf:RealDoubleField_.characteristic": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.real_double:RealDoubleField_class.characteristic"
+   ]
+  },
+  "_sage_rdf:RealDoubleField_.precision": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.rings.real_double:RealDoubleField_class.precision"
+   ]
+  },
+  "_sage_real:ComplexField_.characteristic": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.complex_mpfr:ComplexField_class_with_category.characteristic"
+   ]
+  },
+  "_sage_real:ComplexField_.precision": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.rings.complex_mpfr:ComplexField_class_with_category.prec"
+   ]
+  },
+  "_sage_real:ComplexNumberMP.prec": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.rings.complex_mpfr:ComplexNumber.prec"
+   ]
+  },
+  "_sage_real:RealField_.characteristic": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.real_mpfr:RealField_class.characteristic"
+   ]
+  },
+  "_sage_real:RealField_.prec": {
+   "positions": {
+    "result": {
+     "Integer": 1109
     }
    },
    "sage": [
     "sage.rings.real_mpfr:RealField_class.precision"
    ]
   },
+  "_sage_real:RealField_.precision": {
+   "positions": {
+    "result": {
+     "Integer": 2
+    }
+   },
+   "sage": [
+    "sage.rings.real_mpfr:RealField_class.precision"
+   ]
+  },
+  "_sage_real:RealIntervalField_.precision": {
+   "positions": {
+    "result": {
+     "int": 2
+    }
+   },
+   "sage": [
+    "sage.rings.real_mpfi:RealIntervalField_class.precision"
+   ]
+  },
   "_sage_real:RealNumberMP.ceil": {
    "positions": {
     "result": {
-     "Integer": 7
+     "Integer": 9
     }
    },
    "sage": [
@@ -1836,17 +4107,37 @@
   "_sage_real:RealNumberMP.floor": {
    "positions": {
     "result": {
-     "Integer": 8
+     "Integer": 9
     }
    },
    "sage": [
     "sage.rings.real_mpfr:RealNumber.floor"
    ]
   },
+  "_sage_real:RealNumberMP.imag": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.real_mpfr:RealNumber.imag"
+   ]
+  },
+  "_sage_real:RealNumberMP.prec": {
+   "positions": {
+    "result": {
+     "Integer": 2
+    }
+   },
+   "sage": [
+    "sage.rings.real_mpfr:RealNumber.precision"
+   ]
+  },
   "_sage_real:RealNumberMP.round": {
    "positions": {
     "result": {
-     "Integer": 143
+     "Integer": 146
     }
    },
    "sage": [
@@ -1856,7 +4147,7 @@
   "_sage_real:RealNumberMP.sign": {
    "positions": {
     "result": {
-     "int": 3
+     "int": 4
     }
    },
    "sage": [
@@ -1866,7 +4157,7 @@
   "_sage_real:RealNumberMP.sign_mantissa_exponent": {
    "positions": {
     "item": {
-     "Integer": 13341
+     "Integer": 13344
     }
    },
    "sage": [
@@ -1876,7 +4167,7 @@
   "_sage_real:RealNumberMP.trunc": {
    "positions": {
     "result": {
-     "Integer": 9
+     "Integer": 10
     }
    },
    "sage": [
@@ -1936,14 +4227,606 @@
     "sage.rings.polynomial.polynomial_ring:PolynomialRing_field_with_category.characteristic"
    ]
   },
-  "_sage_series:Series._padded_list": {
+  "_sage_sandpile:Sandpile.all_k_config": {
    "positions": {
-    "item": {
+    "key": {
+     "int": 3
+    },
+    "value": {
+     "Integer": 3
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:Sandpile.all_k_config"
+   ]
+  },
+  "_sage_sandpile:Sandpile.all_k_div": {
+   "positions": {
+    "key": {
+     "int": 5
+    },
+    "value": {
      "Integer": 5
     }
    },
    "sage": [
-    "sage.rings.power_series_poly:PowerSeries_poly.padded_list"
+    "sage.sandpiles.sandpile:Sandpile.all_k_div"
+   ]
+  },
+  "_sage_sandpile:Sandpile.burning_config": {
+   "positions": {
+    "key": {
+     "int": 5
+    },
+    "value": {
+     "Integer": 5
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:Sandpile.burning_config"
+   ]
+  },
+  "_sage_sandpile:Sandpile.burning_script": {
+   "positions": {
+    "key": {
+     "int": 5
+    },
+    "value": {
+     "int": 5
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:Sandpile.burning_script"
+   ]
+  },
+  "_sage_sandpile:Sandpile.canonical_divisor": {
+   "positions": {
+    "key": {
+     "int": 9
+    },
+    "value": {
+     "Integer": 9
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:Sandpile.canonical_divisor"
+   ]
+  },
+  "_sage_sandpile:Sandpile.dict": {
+   "positions": {
+    "key": {
+     "Integer": 6,
+     "int": 26
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:Sandpile.dict"
+   ]
+  },
+  "_sage_sandpile:Sandpile.distance": {
+   "positions": {
+    "result": {
+     "int": 6
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:Sandpile.distance"
+   ]
+  },
+  "_sage_sandpile:Sandpile.group_order": {
+   "positions": {
+    "result": {
+     "Integer": 3
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:Sandpile.group_order"
+   ]
+  },
+  "_sage_sandpile:Sandpile.h_vector": {
+   "positions": {
+    "item": {
+     "int": 3
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:Sandpile.h_vector"
+   ]
+  },
+  "_sage_sandpile:Sandpile.hilbert_function": {
+   "positions": {
+    "item": {
+     "int": 3
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:Sandpile.hilbert_function"
+   ]
+  },
+  "_sage_sandpile:Sandpile.identity": {
+   "positions": {
+    "key": {
+     "int": 3
+    },
+    "value": {
+     "int": 3
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:Sandpile.identity"
+   ]
+  },
+  "_sage_sandpile:Sandpile.in_degree": {
+   "positions": {
+    "key": {
+     "int": 4
+    },
+    "value": {
+     "int": 4
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:Sandpile.in_degree"
+   ]
+  },
+  "_sage_sandpile:Sandpile.invariant_factors": {
+   "positions": {
+    "item": {
+     "Integer": 6
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:Sandpile.invariant_factors"
+   ]
+  },
+  "_sage_sandpile:Sandpile.max_stable": {
+   "positions": {
+    "key": {
+     "int": 24
+    },
+    "value": {
+     "int": 24
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:Sandpile.max_stable"
+   ]
+  },
+  "_sage_sandpile:Sandpile.max_stable_div": {
+   "positions": {
+    "key": {
+     "int": 4
+    },
+    "value": {
+     "int": 4
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:Sandpile.max_stable_div"
+   ]
+  },
+  "_sage_sandpile:Sandpile.n_vertices": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:Sandpile.order"
+   ]
+  },
+  "_sage_sandpile:Sandpile.nonsink_vertices": {
+   "positions": {
+    "item": {
+     "int": 3
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:Sandpile.nonsink_vertices"
+   ]
+  },
+  "_sage_sandpile:Sandpile.num_verts": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:Sandpile.order"
+   ]
+  },
+  "_sage_sandpile:Sandpile.out_degree": {
+   "positions": {
+    "key": {
+     "int": 4
+    },
+    "value": {
+     "int": 4
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:Sandpile.out_degree"
+   ]
+  },
+  "_sage_sandpile:Sandpile.postulation": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:Sandpile.postulation"
+   ]
+  },
+  "_sage_sandpile:Sandpile.sink": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:Sandpile.sink"
+   ]
+  },
+  "_sage_sandpile:Sandpile.vertices": {
+   "positions": {
+    "item": {
+     "int": 10
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:Sandpile.vertices"
+   ]
+  },
+  "_sage_sandpile:Sandpile.zero_config": {
+   "positions": {
+    "key": {
+     "int": 24
+    },
+    "value": {
+     "int": 24
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:Sandpile.zero_config"
+   ]
+  },
+  "_sage_sandpile:Sandpile.zero_div": {
+   "positions": {
+    "key": {
+     "int": 16
+    },
+    "value": {
+     "int": 16
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:Sandpile.zero_div"
+   ]
+  },
+  "_sage_sandpile:SandpileConfig.add_random": {
+   "positions": {
+    "key": {
+     "int": 3
+    },
+    "value": {
+     "int": 3
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:SandpileConfig.add_random"
+   ]
+  },
+  "_sage_sandpile:SandpileConfig.burst_size": {
+   "positions": {
+    "result": {
+     "int": 8
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:SandpileConfig.burst_size"
+   ]
+  },
+  "_sage_sandpile:SandpileConfig.deg": {
+   "positions": {
+    "result": {
+     "Integer": 1,
+     "int": 2
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:SandpileConfig.deg"
+   ]
+  },
+  "_sage_sandpile:SandpileConfig.dualize": {
+   "positions": {
+    "key": {
+     "int": 3
+    },
+    "value": {
+     "int": 3
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:SandpileConfig.dualize"
+   ]
+  },
+  "_sage_sandpile:SandpileConfig.equivalent_recurrent": {
+   "positions": {
+    "key": {
+     "int": 3
+    },
+    "value": {
+     "Integer": 3
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:SandpileConfig.equivalent_recurrent"
+   ]
+  },
+  "_sage_sandpile:SandpileConfig.equivalent_superstable": {
+   "positions": {
+    "key": {
+     "int": 3
+    },
+    "value": {
+     "Integer": 3
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:SandpileConfig.equivalent_superstable"
+   ]
+  },
+  "_sage_sandpile:SandpileConfig.fire_script": {
+   "positions": {
+    "key": {
+     "int": 3
+    },
+    "value": {
+     "Integer": 3
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:SandpileConfig.fire_script"
+   ]
+  },
+  "_sage_sandpile:SandpileConfig.fire_unstable": {
+   "positions": {
+    "key": {
+     "int": 3
+    },
+    "value": {
+     "Integer": 3
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:SandpileConfig.fire_unstable"
+   ]
+  },
+  "_sage_sandpile:SandpileConfig.fire_vertex": {
+   "positions": {
+    "key": {
+     "Integer": 3,
+     "int": 3
+    },
+    "value": {
+     "Integer": 6
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:SandpileConfig.fire_vertex"
+   ]
+  },
+  "_sage_sandpile:SandpileConfig.order": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:SandpileConfig.order"
+   ]
+  },
+  "_sage_sandpile:SandpileConfig.stabilize": {
+   "positions": {
+    "key": {
+     "Integer": 3
+    },
+    "value": {
+     "Integer": 3
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:SandpileConfig.stabilize"
+   ]
+  },
+  "_sage_sandpile:SandpileConfig.support": {
+   "positions": {
+    "item": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:SandpileConfig.support"
+   ]
+  },
+  "_sage_sandpile:SandpileConfig.unstable": {
+   "positions": {
+    "item": {
+     "int": 2
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:SandpileConfig.unstable"
+   ]
+  },
+  "_sage_sandpile:SandpileConfig.values": {
+   "positions": {
+    "item": {
+     "int": 3
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:SandpileConfig.values"
+   ]
+  },
+  "_sage_sandpile:SandpileDivisor.add_random": {
+   "positions": {
+    "key": {
+     "int": 4
+    },
+    "value": {
+     "int": 4
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:SandpileDivisor.add_random"
+   ]
+  },
+  "_sage_sandpile:SandpileDivisor.deg": {
+   "positions": {
+    "result": {
+     "Integer": 2,
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:SandpileDivisor.deg"
+   ]
+  },
+  "_sage_sandpile:SandpileDivisor.fire_script": {
+   "positions": {
+    "key": {
+     "int": 4
+    },
+    "value": {
+     "Integer": 4
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:SandpileDivisor.fire_script"
+   ]
+  },
+  "_sage_sandpile:SandpileDivisor.fire_unstable": {
+   "positions": {
+    "key": {
+     "int": 4
+    },
+    "value": {
+     "Integer": 4
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:SandpileDivisor.fire_unstable"
+   ]
+  },
+  "_sage_sandpile:SandpileDivisor.fire_vertex": {
+   "positions": {
+    "key": {
+     "int": 8
+    },
+    "value": {
+     "Integer": 8
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:SandpileDivisor.fire_vertex"
+   ]
+  },
+  "_sage_sandpile:SandpileDivisor.q_reduced": {
+   "positions": {
+    "key": {
+     "int": 4
+    },
+    "value": {
+     "Integer": 4
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:SandpileDivisor.q_reduced"
+   ]
+  },
+  "_sage_sandpile:SandpileDivisor.rank": {
+   "positions": {
+    "result": {
+     "int": 3
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:SandpileDivisor.rank"
+   ]
+  },
+  "_sage_sandpile:SandpileDivisor.support": {
+   "positions": {
+    "item": {
+     "int": 2
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:SandpileDivisor.support"
+   ]
+  },
+  "_sage_sandpile:SandpileDivisor.unstable": {
+   "positions": {
+    "item": {
+     "int": 2
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:SandpileDivisor.unstable"
+   ]
+  },
+  "_sage_sandpile:SandpileDivisor.values": {
+   "positions": {
+    "item": {
+     "Integer": 4
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:SandpileDivisor.values"
+   ]
+  },
+  "_sage_sandpile:SandpileDivisor.weierstrass_div": {
+   "positions": {
+    "key": {
+     "int": 4
+    },
+    "value": {
+     "int": 4
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:SandpileDivisor.weierstrass_div"
+   ]
+  },
+  "_sage_sandpile:SandpileDivisor.weierstrass_gap_seq": {
+   "positions": {
+    "item": {
+     "int": 3
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:SandpileDivisor.weierstrass_gap_seq"
+   ]
+  },
+  "_sage_sandpile:SandpileDivisor.weierstrass_pts": {
+   "positions": {
+    "item": {
+     "int": 2
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:SandpileDivisor.weierstrass_pts"
+   ]
+  },
+  "_sage_sandpile:SandpileDivisor.weierstrass_rank_seq": {
+   "positions": {
+    "item": {
+     "int": 2
+    }
+   },
+   "sage": [
+    "sage.sandpiles.sandpile:SandpileDivisor.weierstrass_rank_seq"
    ]
   },
   "_sage_series:Series.coefficients": {
@@ -1956,6 +4839,36 @@
     "sage.rings.power_series_poly:PowerSeries_poly.coefficients"
    ]
   },
+  "_sage_series:Series.common_prec": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.power_series_poly:PowerSeries_poly.common_prec"
+   ]
+  },
+  "_sage_series:Series.degree": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.power_series_poly:PowerSeries_poly.degree"
+   ]
+  },
+  "_sage_series:Series.exponents": {
+   "positions": {
+    "item": {
+     "int": 2
+    }
+   },
+   "sage": [
+    "sage.rings.power_series_poly:PowerSeries_poly.exponents"
+   ]
+  },
   "_sage_series:Series.list": {
    "positions": {
     "item": {
@@ -1966,21 +4879,51 @@
     "sage.rings.power_series_poly:PowerSeries_poly.list"
    ]
   },
+  "_sage_series:Series.padded_list": {
+   "positions": {
+    "item": {
+     "Integer": 5
+    }
+   },
+   "sage": [
+    "sage.rings.power_series_poly:PowerSeries_poly.padded_list"
+   ]
+  },
   "_sage_series:Series.prec": {
    "positions": {
     "result": {
-     "Integer": 110
+     "Integer": 113
     }
    },
    "sage": [
     "sage.rings.power_series_poly:PowerSeries_poly.prec"
    ]
   },
+  "_sage_series:Series.precision_absolute": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.power_series_poly:PowerSeries_poly.precision_absolute"
+   ]
+  },
+  "_sage_series:Series.precision_relative": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.power_series_poly:PowerSeries_poly.precision_relative"
+   ]
+  },
   "_sage_series:Series.valuation": {
    "positions": {
     "result": {
-     "Integer": 41,
-     "int": 46
+     "Integer": 44,
+     "int": 47
     }
    },
    "sage": [
@@ -1988,10 +4931,20 @@
     "sage.rings.power_series_poly:PowerSeries_poly.valuation"
    ]
   },
+  "_sage_series:SeriesRing_.characteristic": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.power_series_ring:PowerSeriesRing_over_field_with_category.characteristic"
+   ]
+  },
   "_sage_series:SeriesRing_.default_prec": {
    "positions": {
     "result": {
-     "Integer": 278
+     "Integer": 280
     }
    },
    "sage": [
@@ -2000,10 +4953,30 @@
     "sage.rings.power_series_ring:PowerSeriesRing_over_field_with_category.default_prec"
    ]
   },
+  "_sage_series:SeriesRing_.ngens": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.rings.power_series_ring:PowerSeriesRing_over_field_with_category.ngens"
+   ]
+  },
+  "sage.coding.grs_code:GRSGaoDecoder.decoding_radius": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.coding.grs_code:GRSGaoDecoder.decoding_radius"
+   ]
+  },
   "sage.coding.grs_code:GRSGuruswamiSudanDecoder.decoding_radius": {
    "positions": {
     "result": {
-     "Integer": 6
+     "Integer": 8
     }
    },
    "sage": [
@@ -2013,7 +4986,7 @@
   "sage.coding.grs_code:GRSGuruswamiSudanDecoder.parameters": {
    "positions": {
     "item": {
-     "int": 10
+     "int": 12
     }
    },
    "sage": [
@@ -2023,7 +4996,7 @@
   "sage.geometry.polyhedron.parent:element_class.ambient_dim": {
    "positions": {
     "result": {
-     "int": 5
+     "int": 6
     }
    },
    "sage": [
@@ -2034,7 +5007,7 @@
   "sage.geometry.polyhedron.parent:element_class.dim": {
    "positions": {
     "result": {
-     "int": 12
+     "int": 13
     }
    },
    "sage": [
@@ -2045,7 +5018,7 @@
   "sage.geometry.polyhedron.parent:element_class.n_Hrepresentation": {
    "positions": {
     "result": {
-     "int": 3
+     "int": 4
     }
    },
    "sage": [
@@ -2055,7 +5028,7 @@
   "sage.geometry.polyhedron.parent:element_class.n_Vrepresentation": {
    "positions": {
     "result": {
-     "int": 3
+     "int": 4
     }
    },
    "sage": [
@@ -2065,7 +5038,7 @@
   "sage.geometry.polyhedron.parent:element_class.n_equations": {
    "positions": {
     "result": {
-     "int": 3
+     "int": 4
     }
    },
    "sage": [
@@ -2085,7 +5058,7 @@
   "sage.geometry.polyhedron.parent:element_class.n_lines": {
    "positions": {
     "result": {
-     "int": 4
+     "int": 5
     }
    },
    "sage": [
@@ -2095,7 +5068,7 @@
   "sage.geometry.polyhedron.parent:element_class.n_rays": {
    "positions": {
     "result": {
-     "int": 4
+     "int": 5
     }
    },
    "sage": [
@@ -2122,27 +5095,238 @@
     "sage.geometry.polyhedron.base7:volume"
    ]
   },
-  "sage.graphs.graph:Graph.order": {
+  "sage.graphs.digraph:DiGraph.in_degree": {
    "positions": {
+    "item": {
+     "int": 3
+    },
     "result": {
-     "int": 21
+     "int": 1
     }
    },
    "sage": [
-    "sage.graphs.graph:Graph.order"
+    "sage.graphs.digraph:DiGraph.in_degree"
    ]
   },
-  "sage.graphs.graph:Graph.size": {
+  "sage.graphs.digraph:DiGraph.neighbors_in": {
+   "positions": {
+    "item": {
+     "int": 2
+    }
+   },
+   "sage": [
+    "sage.graphs.digraph:DiGraph.neighbors_in"
+   ]
+  },
+  "sage.graphs.digraph:DiGraph.neighbors_out": {
+   "positions": {
+    "item": {
+     "int": 2
+    }
+   },
+   "sage": [
+    "sage.graphs.digraph:DiGraph.neighbors_out"
+   ]
+  },
+  "sage.graphs.digraph:DiGraph.order": {
+   "positions": {
+    "result": {
+     "int": 2
+    }
+   },
+   "sage": [
+    "sage.graphs.digraph:DiGraph.order"
+   ]
+  },
+  "sage.graphs.digraph:DiGraph.out_degree": {
+   "positions": {
+    "item": {
+     "int": 15
+    },
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.graphs.digraph:DiGraph.out_degree"
+   ]
+  },
+  "sage.graphs.digraph:DiGraph.size": {
+   "positions": {
+    "result": {
+     "int": 4
+    }
+   },
+   "sage": [
+    "sage.graphs.digraph:DiGraph.size"
+   ]
+  },
+  "sage.graphs.graph:Graph.degree": {
+   "positions": {
+    "item": {
+     "int": 27
+    },
+    "result": {
+     "int": 2
+    }
+   },
+   "sage": [
+    "sage.graphs.graph:Graph.degree"
+   ]
+  },
+  "sage.graphs.graph:Graph.distance": {
+   "positions": {
+    "result": {
+     "int": 2
+    }
+   },
+   "sage": [
+    "sage.graphs.graph:Graph.distance"
+   ]
+  },
+  "sage.graphs.graph:Graph.get_pos": {
+   "positions": {
+    "key": {
+     "Integer": 2,
+     "int": 4
+    }
+   },
+   "sage": [
+    "sage.graphs.graph:Graph.get_pos"
+   ]
+  },
+  "sage.graphs.graph:Graph.neighbors": {
+   "positions": {
+    "item": {
+     "int": 2
+    }
+   },
+   "sage": [
+    "sage.graphs.graph:Graph.neighbors"
+   ]
+  },
+  "sage.graphs.graph:Graph.order": {
    "positions": {
     "result": {
      "int": 29
     }
    },
    "sage": [
+    "sage.graphs.graph:Graph.order"
+   ]
+  },
+  "sage.graphs.graph:Graph.shortest_path": {
+   "positions": {
+    "item": {
+     "Integer": 4,
+     "int": 2
+    }
+   },
+   "sage": [
+    "sage.graphs.graph:Graph.shortest_path"
+   ]
+  },
+  "sage.graphs.graph:Graph.size": {
+   "positions": {
+    "result": {
+     "int": 47
+    }
+   },
+   "sage": [
     "sage.graphs.graph:Graph.size"
    ]
   },
+  "sage.graphs.graph:Graph.spanning_trees_count": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.graphs.graph:Graph.number_of_spanning_trees"
+   ]
+  },
+  "sage.graphs.graph:Graph.to_dictionary": {
+   "positions": {
+    "key": {
+     "int": 4
+    }
+   },
+   "sage": [
+    "sage.graphs.graph:Graph.to_dictionary"
+   ]
+  },
+  "sage.graphs.graph:Graph.vertices": {
+   "positions": {
+    "item": {
+     "int": 9
+    }
+   },
+   "sage": [
+    "sage.graphs.graph:Graph.vertices"
+   ]
+  },
   "sage.rings.finite_rings.integer_mod:IntegerMod_int.additive_order": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.finite_rings.integer_mod:IntegerMod_int.additive_order"
+   ]
+  },
+  "sage.rings.finite_rings.integer_mod:IntegerMod_int.lift": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.finite_rings.integer_mod:IntegerMod_int.lift"
+   ]
+  },
+  "sage.rings.finite_rings.integer_mod:IntegerMod_int.lift_centered": {
+   "positions": {
+    "result": {
+     "Integer": 2
+    }
+   },
+   "sage": [
+    "sage.rings.finite_rings.integer_mod:IntegerMod_int.lift_centered"
+   ]
+  },
+  "sage.rings.finite_rings.integer_mod:IntegerMod_int.log": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.finite_rings.integer_mod:IntegerMod_int.log"
+   ]
+  },
+  "sage.rings.finite_rings.integer_mod:IntegerMod_int.modulus": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.finite_rings.integer_mod:IntegerMod_int.modulus"
+   ]
+  },
+  "sage.rings.finite_rings.integer_mod:IntegerMod_int.multiplicative_order": {
+   "positions": {
+    "result": {
+     "Integer": 3
+    }
+   },
+   "sage": [
+    "sage.rings.finite_rings.integer_mod:IntegerMod_int.multiplicative_order"
+   ]
+  },
+  "sage.rings.finite_rings.integer_mod:IntegerMod_int.order": {
    "positions": {
     "result": {
      "Integer": 3
@@ -2150,16 +5334,6 @@
    },
    "sage": [
     "sage.rings.finite_rings.integer_mod:IntegerMod_int.order"
-   ]
-  },
-  "sage.rings.finite_rings.integer_mod:IntegerMod_int.multiplicative_order": {
-   "positions": {
-    "result": {
-     "Integer": 1
-    }
-   },
-   "sage": [
-    "sage.rings.finite_rings.integer_mod:IntegerMod_int.multiplicative_order"
    ]
   },
   "sage.rings.finite_rings.integer_mod:IntegerMod_int64.multiplicative_order": {
@@ -2175,7 +5349,7 @@
   "sage.rings.integer:Integer.abs": {
    "positions": {
     "result": {
-     "Integer": 2
+     "Integer": 4
     }
    },
    "sage": [
@@ -2185,7 +5359,7 @@
   "sage.rings.integer:Integer.binomial": {
    "positions": {
     "result": {
-     "Integer": 1
+     "Integer": 3
     }
    },
    "sage": [
@@ -2195,17 +5369,27 @@
   "sage.rings.integer:Integer.bits": {
    "positions": {
     "item": {
-     "Integer": 32
+     "Integer": 48
     }
    },
    "sage": [
     "sage.rings.integer:Integer.bits"
    ]
   },
+  "sage.rings.integer:Integer.ceil": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.integer:Integer.ceil"
+   ]
+  },
   "sage.rings.integer:Integer.digits": {
    "positions": {
     "item": {
-     "Integer": 11
+     "Integer": 21
     }
    },
    "sage": [
@@ -2215,7 +5399,7 @@
   "sage.rings.integer:Integer.divisors": {
    "positions": {
     "item": {
-     "Integer": 13
+     "Integer": 22
     }
    },
    "sage": [
@@ -2225,17 +5409,27 @@
   "sage.rings.integer:Integer.factorial": {
    "positions": {
     "result": {
-     "Integer": 1
+     "Integer": 3
     }
    },
    "sage": [
     "sage.rings.integer:Integer.factorial"
    ]
   },
+  "sage.rings.integer:Integer.floor": {
+   "positions": {
+    "result": {
+     "Integer": 2
+    }
+   },
+   "sage": [
+    "sage.rings.integer:Integer.floor"
+   ]
+  },
   "sage.rings.integer:Integer.gcd": {
    "positions": {
     "result": {
-     "Integer": 1
+     "Integer": 3
     }
    },
    "sage": [
@@ -2245,27 +5439,57 @@
   "sage.rings.integer:Integer.inverse_mod": {
    "positions": {
     "result": {
-     "Integer": 77
+     "Integer": 78
     }
    },
    "sage": [
     "sage.rings.integer:Integer.inverse_mod"
    ]
   },
+  "sage.rings.integer:Integer.isqrt": {
+   "positions": {
+    "result": {
+     "Integer": 2
+    }
+   },
+   "sage": [
+    "sage.rings.integer:Integer.isqrt"
+   ]
+  },
   "sage.rings.integer:Integer.kronecker": {
    "positions": {
     "result": {
-     "int": 4
+     "int": 8
     }
    },
    "sage": [
     "sage.rings.integer:Integer.kronecker"
    ]
   },
+  "sage.rings.integer:Integer.lcm": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.integer:Integer.lcm"
+   ]
+  },
+  "sage.rings.integer:Integer.mod": {
+   "positions": {
+    "result": {
+     "Integer": 2
+    }
+   },
+   "sage": [
+    "sage.rings.integer:Integer.mod"
+   ]
+  },
   "sage.rings.integer:Integer.nbits": {
    "positions": {
     "result": {
-     "int": 4
+     "int": 9
     }
    },
    "sage": [
@@ -2275,7 +5499,7 @@
   "sage.rings.integer:Integer.ndigits": {
    "positions": {
     "result": {
-     "Integer": 1
+     "Integer": 5
     }
    },
    "sage": [
@@ -2285,44 +5509,134 @@
   "sage.rings.integer:Integer.next_prime": {
    "positions": {
     "result": {
-     "Integer": 1
+     "Integer": 3
     }
    },
    "sage": [
     "sage.rings.integer:Integer.next_prime"
    ]
   },
+  "sage.rings.integer:Integer.next_probable_prime": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.integer:Integer.next_probable_prime"
+   ]
+  },
   "sage.rings.integer:Integer.nth_root": {
    "positions": {
     "item": {
-     "Integer": 1
+     "Integer": 3
     },
     "result": {
-     "Integer": 3
+     "Integer": 5
     }
    },
    "sage": [
     "sage.rings.integer:Integer.nth_root"
    ]
   },
-  "sage.rings.integer:Integer.sqrt": {
+  "sage.rings.integer:Integer.popcount": {
+   "positions": {
+    "result": {
+     "Integer": 2
+    }
+   },
+   "sage": [
+    "sage.rings.integer:Integer.popcount"
+   ]
+  },
+  "sage.rings.integer:Integer.powermod": {
+   "positions": {
+    "result": {
+     "Integer": 2
+    }
+   },
+   "sage": [
+    "sage.rings.integer:Integer.powermod"
+   ]
+  },
+  "sage.rings.integer:Integer.previous_prime": {
+   "positions": {
+    "result": {
+     "Integer": 2
+    }
+   },
+   "sage": [
+    "sage.rings.integer:Integer.previous_prime"
+   ]
+  },
+  "sage.rings.integer:Integer.prime_divisors": {
+   "positions": {
+    "item": {
+     "Integer": 5
+    }
+   },
+   "sage": [
+    "sage.rings.integer:Integer.prime_divisors"
+   ]
+  },
+  "sage.rings.integer:Integer.quo_rem": {
+   "positions": {
+    "item": {
+     "Integer": 4
+    }
+   },
+   "sage": [
+    "sage.rings.integer:Integer.quo_rem"
+   ]
+  },
+  "sage.rings.integer:Integer.round": {
    "positions": {
     "result": {
      "Integer": 1
     }
    },
    "sage": [
+    "sage.rings.integer:Integer.round"
+   ]
+  },
+  "sage.rings.integer:Integer.sqrt": {
+   "positions": {
+    "result": {
+     "Integer": 2
+    }
+   },
+   "sage": [
     "sage.rings.integer:Integer.sqrt"
+   ]
+  },
+  "sage.rings.integer:Integer.squarefree_part": {
+   "positions": {
+    "result": {
+     "Integer": 3
+    }
+   },
+   "sage": [
+    "sage.rings.integer:Integer.squarefree_part"
    ]
   },
   "sage.rings.integer:Integer.valuation": {
    "positions": {
     "result": {
-     "Integer": 4
+     "Integer": 70
     }
    },
    "sage": [
     "sage.rings.integer:Integer.valuation"
+   ]
+  },
+  "sage.rings.integer:Integer.xgcd": {
+   "positions": {
+    "item": {
+     "Integer": 6
+    }
+   },
+   "sage": [
+    "sage.rings.integer:Integer.xgcd"
    ]
   },
   "sage.symbolic.expression:Expression.pyobject": {
@@ -2375,10 +5689,30 @@
     "sage.sets.primes:Primes_with_category.unrank"
    ]
   },
+  "sage_all:Rational.ceil": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.rational:Rational.ceil"
+   ]
+  },
+  "sage_all:Rational.floor": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.rings.rational:Rational.floor"
+   ]
+  },
   "sage_all:Rational.mod": {
    "positions": {
     "result": {
-     "int": 5
+     "int": 7
     }
    },
    "sage": [
@@ -2398,7 +5732,7 @@
   "sage_all:Rational.quo_rem": {
    "positions": {
     "item": {
-     "int": 5
+     "int": 6
     }
    },
    "sage": [
@@ -2408,7 +5742,7 @@
   "sage_all:Rational.round": {
    "positions": {
     "result": {
-     "Integer": 5
+     "Integer": 75
     }
    },
    "sage": [
@@ -2428,7 +5762,7 @@
   "sage_all:Rational.valuation": {
    "positions": {
     "result": {
-     "Integer": 309
+     "Integer": 310
     }
    },
    "sage": [
@@ -2518,7 +5852,7 @@
   "sage_all:divisors": {
    "positions": {
     "item": {
-     "Integer": 4
+     "Integer": 10
     }
    },
    "sage": [
@@ -2588,7 +5922,7 @@
   "sage_all:legendre_symbol": {
    "positions": {
     "result": {
-     "int": 13
+     "int": 14
     }
    },
    "sage": [
@@ -2605,10 +5939,20 @@
     "sage.arith.misc:next_prime"
    ]
   },
+  "sage_all:number_of_divisors": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.arith.misc:number_of_divisors"
+   ]
+  },
   "sage_all:power_mod": {
    "positions": {
     "result": {
-     "Integer": 1184
+     "Integer": 1450
     }
    },
    "sage": [
@@ -2638,7 +5982,7 @@
   "sage_all:prime_range": {
    "positions": {
     "item": {
-     "Integer": 148
+     "Integer": 152
     }
    },
    "sage": [
@@ -2648,8 +5992,8 @@
   "sage_all:prod": {
    "positions": {
     "result": {
-     "Integer": 24,
-     "int": 5
+     "Integer": 27,
+     "int": 8
     }
    },
    "sage": [
@@ -2676,6 +6020,20 @@
     "sage.misc.prandom:randrange"
    ]
   },
+  "sage_all:sage_eval": {
+   "positions": {
+    "item": {
+     "Integer": 8
+    },
+    "result": {
+     "Integer": 13,
+     "int": 3
+    }
+   },
+   "sage": [
+    "sage.misc.sage_eval:sage_eval"
+   ]
+  },
   "sage_all:sqrt": {
    "positions": {
     "result": {
@@ -2689,7 +6047,7 @@
   "sage_all:srange": {
    "positions": {
     "item": {
-     "Integer": 5
+     "Integer": 8
     }
    },
    "sage": [
@@ -2699,8 +6057,8 @@
   "sage_all:sum": {
    "positions": {
     "result": {
-     "Integer": 243,
-     "int": 2
+     "Integer": 245,
+     "int": 7
     }
    },
    "sage": [
@@ -2725,6 +6083,241 @@
    },
    "sage": [
     "sage.arith.misc:xgcd"
+   ]
+  },
+  "sage_permgroup:AlternatingGroup.order": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.groups.perm_gps.permgroup_named:AlternatingGroup_with_category.order"
+   ]
+  },
+  "sage_permgroup:DihedralGroup.ngens": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.groups.perm_gps.permgroup_named:DihedralGroup_with_category.ngens"
+   ]
+  },
+  "sage_permgroup:DihedralGroup.order": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.groups.perm_gps.permgroup_named:DihedralGroup_with_category.order"
+   ]
+  },
+  "sage_permgroup:MathieuGroup.order": {
+   "positions": {
+    "result": {
+     "Integer": 6
+    }
+   },
+   "sage": [
+    "sage.groups.perm_gps.permgroup_named:MathieuGroup_with_category.order"
+   ]
+  },
+  "sage_permgroup:PermutationGroup.degree": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.groups.perm_gps.permgroup:PermutationGroup_generic_with_category.degree"
+   ]
+  },
+  "sage_permgroup:PermutationGroup.orbit": {
+   "positions": {
+    "item": {
+     "int": 4
+    }
+   },
+   "sage": [
+    "sage.groups.perm_gps.permgroup:orbit"
+   ]
+  },
+  "sage_permgroup:PermutationGroup.order": {
+   "positions": {
+    "result": {
+     "Integer": 8
+    }
+   },
+   "sage": [
+    "sage.groups.perm_gps.permgroup:PermutationGroup_generic_with_category.order",
+    "sage.groups.perm_gps.permgroup:PermutationGroup_subgroup_with_category.order"
+   ]
+  },
+  "sage_permgroup:PermutationGroupElement.dict": {
+   "positions": {
+    "key": {
+     "int": 3
+    },
+    "value": {
+     "int": 3
+    }
+   },
+   "sage": [
+    "sage.groups.perm_gps.permgroup_element:SymmetricGroupElement.dict"
+   ]
+  },
+  "sage_permgroup:PermutationGroupElement.domain": {
+   "positions": {
+    "item": {
+     "int": 4
+    }
+   },
+   "sage": [
+    "sage.groups.perm_gps.permgroup_element:SymmetricGroupElement.domain"
+   ]
+  },
+  "sage_permgroup:PermutationGroupElement.order": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.groups.perm_gps.permgroup_element:SymmetricGroupElement.order"
+   ]
+  },
+  "sage_permgroup:PermutationGroupElement.sign": {
+   "positions": {
+    "result": {
+     "int": 2
+    }
+   },
+   "sage": [
+    "sage.groups.perm_gps.permgroup_element:SymmetricGroupElement.sign"
+   ]
+  },
+  "sage_permgroup:PermutationGroupElement.tuple": {
+   "positions": {
+    "item": {
+     "int": 4
+    }
+   },
+   "sage": [
+    "sage.groups.perm_gps.permgroup_element:SymmetricGroupElement.tuple"
+   ]
+  },
+  "sage_permgroup:SymmetricGroup.order": {
+   "positions": {
+    "result": {
+     "Integer": 2
+    }
+   },
+   "sage": [
+    "sage.groups.perm_gps.permgroup_named:SymmetricGroup_with_category.order"
+   ]
+  },
+  "sage_permgroup:TransitiveGroup.order": {
+   "positions": {
+    "result": {
+     "Integer": 3
+    }
+   },
+   "sage": [
+    "sage.groups.perm_gps.permgroup_named:TransitiveGroup_with_category.order"
+   ]
+  },
+  "sage_permgroup:TransitiveGroup.transitive_number": {
+   "positions": {
+    "result": {
+     "Integer": 1
+    }
+   },
+   "sage": [
+    "sage.groups.perm_gps.permgroup_named:TransitiveGroup_with_category.transitive_number"
+   ]
+  },
+  "sage_permgroup:TransitiveGroups.cardinality": {
+   "positions": {
+    "result": {
+     "Integer": 12
+    }
+   },
+   "sage": [
+    "sage.groups.perm_gps.permgroup_named:cardinality"
+   ]
+  },
+  "sage_permgroup:_Named.order": {
+   "positions": {
+    "result": {
+     "Integer": 2
+    }
+   },
+   "sage": [
+    "sage.groups.perm_gps.permgroup_named:PGL_with_category.order",
+    "sage.groups.perm_gps.permgroup_named:PSL_with_category.order"
+   ]
+  },
+  "sage_plot:Graphics.aspect_ratio": {
+   "positions": {
+    "result": {
+     "Integer": 2
+    }
+   },
+   "sage": [
+    "sage.plot.graphics:Graphics.aspect_ratio"
+   ]
+  },
+  "sage_plot:Graphics.get_minmax_data": {
+   "positions": {
+    "value": {
+     "int": 8
+    }
+   },
+   "sage": [
+    "sage.plot.graphics:Graphics.get_minmax_data"
+   ]
+  },
+  "sage_plot:Graphics.xmax": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.plot.graphics:Graphics.xmax"
+   ]
+  },
+  "sage_plot:Graphics.xmin": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.plot.graphics:Graphics.xmin"
+   ]
+  },
+  "sage_plot:Graphics.ymax": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.plot.graphics:Graphics.ymax"
+   ]
+  },
+  "sage_plot:Graphics.ymin": {
+   "positions": {
+    "result": {
+     "int": 1
+    }
+   },
+   "sage": [
+    "sage.plot.graphics:Graphics.ymin"
    ]
   }
  }

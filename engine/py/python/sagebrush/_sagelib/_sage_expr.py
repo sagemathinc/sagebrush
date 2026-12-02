@@ -7297,3 +7297,8 @@ _SIGN_ERRORS = {"mul": "cannot multiply infinity by zero", "div": "cannot multip
 class _LatexExpr(str):
     def __repr__(self):
         return str(self)
+
+
+# (Sage mode's int/Integer boundary on this module's functions and classes: lib/_int_boundary.py)
+import _int_boundary
+_int_boundary.install(globals())

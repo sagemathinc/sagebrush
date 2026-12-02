@@ -2538,3 +2538,8 @@ class _Cipher:
             Transposition cryptosystem on Free alphabetic string monoid on A-Z of block length 3
         """
         return self._E
+
+
+# (Sage mode's int/Integer boundary on this module's functions and classes: lib/_int_boundary.py)
+import _int_boundary
+_int_boundary.install(globals())

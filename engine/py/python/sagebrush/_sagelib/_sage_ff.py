@@ -5722,3 +5722,8 @@ def _edf(f, d, q):
 
 import _sage_frac as _frac
 _frac._install_ring_extras(PolynomialRing_ff_)
+
+
+# (Sage mode's int/Integer boundary on this module's functions and classes: lib/_int_boundary.py)
+import _int_boundary
+_int_boundary.install(globals())

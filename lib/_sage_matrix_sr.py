@@ -493,3 +493,8 @@ def jacobian(f, v):
     vs = _bounded_list(v)
     _shape(len(fs), len(vs))
     return _sr_matrix([[_norm(_sr(g).diff(x)) for x in vs] for g in fs], len(vs))
+
+
+# (Sage mode's int/Integer boundary on this module's functions and classes: lib/_int_boundary.py)
+import _int_boundary
+_int_boundary.install(globals())

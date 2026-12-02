@@ -1490,3 +1490,8 @@ NUMERIC = {
     "eigenmatrix_right": _eigenmatrix_right, "SVD": _SVD, "singular_values": _singular_values, "QR": _QR,
     "norm": _norm, "numpy": _numpy, "is_symmetric": _is_symmetric,
 }
+
+
+# (Sage mode's int/Integer boundary on this module's functions and classes: lib/_int_boundary.py)
+import _int_boundary
+_int_boundary.install(globals())

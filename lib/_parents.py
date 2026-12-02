@@ -163,7 +163,7 @@ def _numpy_kind(T):
 
 def parent_of(x):
     """The parent of x for the model: its parent() for an element, ZZ for an
-    Integer (and, until M1b-2, a plain int), its type for any other Python
+    Integer, its type for any other Python
     object (float, complex, str, NumPy's scalars, ...), as Sage's parent()
     gives it.
 
@@ -174,11 +174,7 @@ def parent_of(x):
         (Integer Ring, Rational Field, <class 'float'>)
     """
     T = type(x)
-    if T is int:
-        # (until the library boundary of M1b-2, a plain int stands for an
-        # Integer: ZZ; then a Python int is its own parent, as in Sage)
-        return _ZZ[0]
-    if T is bool or T is float or T is complex or T is str:
+    if T is int or T is bool or T is float or T is complex or T is str:
         return T
     if T.__module__ == "numpy":
         return T

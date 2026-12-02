@@ -865,10 +865,11 @@ def _negated_literal(lit):
 def _literal_identity(x, o, unit):
     """x + 0 or x * 1 (either side) for a decimal literal x: Sage returns x
     itself, still a literal, when 0 or 1 is a Python int (a bool too), and
-    a plain number when it is a Sage Integer (found by running Sage).  Under
-    CPython the two are told apart; in pyjs they are one type, so the
-    result is marked _lit_ambiguous and QQ refuses it (it cannot know which
-    rule Sage would follow).  None: not such a case."""
+    a plain number when it is a Sage Integer (found by running Sage).  The
+    two are told apart where Integer is a type of its own (pyjs's native
+    Integer, CPython's subclass); without one the result is marked
+    _lit_ambiguous and QQ refuses it (it cannot know which rule Sage would
+    follow).  None: not such a case."""
     lit = getattr(x, "_lit", None)
     amb = getattr(x, "_lit_ambiguous", None)
     # (the stored value, int.__int__: no comparison or conversion hook of an
@@ -2101,8 +2102,11 @@ def _install_int_methods(sa):
     Z = _sbinteger.Integer
     _sbengine.extend_type(Z, "numerator", property(lambda n: _CallableInt(n)))
     _sbengine.extend_type(Z, "denominator", property(lambda n: _CallableInt(1)))
+    # (on the Integer type, an int a method returns is an Integer, but where
+    # Sage gives a Python int: lib/_int_boundary.py)
+    import _int_boundary
     for name, f in methods.items():
-        _sbengine.extend_type(Z, name, f)
+        _sbengine.extend_type(Z, name, _int_boundary.method(Z, name, f))
     return Z
 
 
@@ -2261,3 +2265,8 @@ def _make_proof():
 
 
 proof = _make_proof()
+
+
+# (Sage mode's int/Integer boundary on this module's functions and classes: lib/_int_boundary.py)
+import _int_boundary
+_int_boundary.install(globals())

@@ -4654,3 +4654,8 @@ def branching_rule_from_plethysm(chi, cartan_type, return_matrix=False):
     R = CartanType(cartan_type)
     f = _plethysm_map(chi, R)
     return BranchingRule(R, chi._P._ct, lambda x: f(_xs(x)), "plethysm (along %r)" % (chi,))
+
+
+# (Sage mode's int/Integer boundary on this module's functions and classes: lib/_int_boundary.py)
+import _int_boundary
+_int_boundary.install(globals())

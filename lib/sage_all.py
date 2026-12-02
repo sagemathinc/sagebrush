@@ -492,17 +492,17 @@ def parent(x):
         (Integer Ring, Rational Field, Real Field with 53 bits of precision)
         sage: parent(True), parent([1, 2]), parent(float(1)), parent(complex(1))
         (<class 'bool'>, <class 'list'>, <class 'float'>, <class 'complex'>)
-        sage: parent(1), type(1)
-        (Integer Ring, <class 'sage.rings.integer.Integer'>)
+        sage: parent(1), type(1), parent(int(1))
+        (Integer Ring, <class 'sage.rings.integer.Integer'>, <class 'int'>)
         sage: import numpy
         sage: parent(numpy.int64(2)), parent(numpy.float64(1))
         (<class 'numpy.int64'>, <class 'numpy.float64'>)
     """
     T = type(x)
-    if T is bool or T is float or T.__module__ == "numpy":
-        # (a bool, a float and NumPy's scalars are their own parents, as in
-        # Sage; before .parent(): bools and NumPy's integers are ints here,
-        # which carry Integer's methods)
+    if T is int or T is bool or T is float or T.__module__ == "numpy":
+        # (a Python int, a bool, a float and NumPy's scalars are their own
+        # parents, as in Sage; before .parent(): ints, bools and NumPy's
+        # integers carry Integer's methods here)
         return T
     if hasattr(x, "parent"):
         return x.parent()
@@ -2488,6 +2488,7 @@ for _n, _o in (("__lt__", _op_cmp.lt), ("__le__", _op_cmp.le), ("__gt__", _op_cm
     setattr(Rational, _n, _padic_rational_cmp(_n, _o))
 del _n, _o
 
+
 class Primes:
     """The set of all prime numbers, in order (Sage's Primes()): sliceable, iterable, `in`.
 
@@ -4397,9 +4398,12 @@ import sys as _sys
 _Integer = _install_int_methods(_sys.modules[__name__])
 if _Integer is not None:
     Integer = _Integer
-    # (python_ints, Python's semantics for plain ints in Sage-mode operators,
-    # turns on with the library boundary of M1b-2: until then the library's
-    # results are plain ints that stand for Integers)
+    # (plain ints get Python's semantics in Sage-mode operators, as in Sage:
+    # the library's results are Integers where Sage's are, lib/_int_boundary.py;
+    # with the literals off, SAGEBRUSH_SAGE_INTEGER=0, ints stand for Integers
+    # as before)
+    import _sbinteger
+    _sbinteger.python_ints(_sbinteger.literals())
 
 # (sagebrush.poly.qclear accepts Sage's own Integer and Rational by exact type,
 # and the int a Rational's numerator() or denominator() returns)
@@ -4801,6 +4805,8 @@ def __getattr__(name):
         raise AttributeError(f"module 'sage_all' has no attribute '{name}'")
     try:
         value = getattr(__import__(module), target)
+        # (a domain's function as Sage mode sees it: Integers where Sage gives them, lib/_int_boundary.py)
+        value = _int_boundary.export(value, module, target)
     except Exception as e:
         # (the domain's own error, whatever it is, and the name it was loading; nothing is kept, so a later use tries
         # again)
@@ -4812,3 +4818,8 @@ def __getattr__(name):
 
 def __dir__():
     return sorted(set(globals()) | set(__all__))
+
+
+# (Sage mode's int/Integer boundary on this module's functions and classes: lib/_int_boundary.py)
+import _int_boundary
+_int_boundary.install(globals())

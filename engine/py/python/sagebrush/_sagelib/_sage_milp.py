@@ -1035,3 +1035,8 @@ def _simplex(c, le, eq, m):
         if basis[i] is not None and basis[i] < m:
             y[basis[i]] = T[i][-1]
     return sum((ci * yi for ci, yi in zip(c, y)), _F(0)), y
+
+
+# (Sage mode's int/Integer boundary on this module's functions and classes: lib/_int_boundary.py)
+import _int_boundary
+_int_boundary.install(globals())

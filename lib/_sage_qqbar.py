@@ -1844,3 +1844,8 @@ def _embed_nf(c, root):
         v = sum(_F(x) * root._q() ** i for i, x in enumerate(c))
         return AlgebraicNumber(None, [v], None)
     return AlgebraicNumber(root._gen, _pmod(list(c), root._gen.g), None)
+
+
+# (Sage mode's int/Integer boundary on this module's functions and classes: lib/_int_boundary.py)
+import _int_boundary
+_int_boundary.install(globals())

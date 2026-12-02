@@ -1132,3 +1132,8 @@ class FFVectorMethods:
         if _vec_base(other) is not self._base:
             raise TypeError("unable to find a common ring for all elements")
         return FFVector(self._base, self._e + list(other))
+
+
+# (Sage mode's int/Integer boundary on this module's functions and classes: lib/_int_boundary.py)
+import _int_boundary
+_int_boundary.install(globals())

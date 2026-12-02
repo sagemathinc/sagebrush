@@ -124,3 +124,8 @@ def _exact_sign_capped(d):
         return None
     finally:
         _sage_qqbar._degree_cap = old
+
+
+# (Sage mode's int/Integer boundary on this module's functions and classes: lib/_int_boundary.py)
+import _int_boundary
+_int_boundary.install(globals())

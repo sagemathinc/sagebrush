@@ -299,3 +299,8 @@ class EllipticCurvePoint_real_field:
         return r
 
     __rmul__ = __mul__
+
+
+# (Sage mode's int/Integer boundary on this module's functions and classes: lib/_int_boundary.py)
+import _int_boundary
+_int_boundary.install(globals())
