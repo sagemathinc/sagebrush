@@ -51,6 +51,35 @@ o = np.zeros(2)
 show("trace out", lambda: np.trace(b, 1, -1, -2, out=o) is o)
 print("out", o.tolist())
 
+
+# trace's out: checked before anything is written, as NumPy's sum checks it (a wrong shape refused, out left as it
+# was); a fitting out filled, cast to its dtype, and returned itself, by the function and the method alike
+def into(name, f, o):
+    before = o.copy()
+    try:
+        r = f(o)
+        print(name, "same" if r is o else "OTHER", o.shape, o.dtype, o.tolist())
+    except (ValueError, TypeError) as e:
+        print(name, type(e).__name__, str(e), "unchanged" if np.array_equal(o, before) else "WRITTEN", o.tolist())
+
+
+a2 = np.arange(16.0).reshape(4, 4)
+a3 = np.arange(24.0).reshape(2, 3, 4)  # (the diagonal over axes 0 and 1 has shape (4, 2): trace's shape (4,))
+outs = [((), float), ((1,), float), ((2,), float), ((4,), float), ((1, 4), float), ((4, 1), float), ((2, 4), float),
+        ((3,), float), ((1, 1), float), ((4,), np.float32), ((4,), np.int64), ((), np.int64), ((), np.float32),
+        ((4,), np.complex128), ((4,), bool)]
+for a in (a2, a3, a3 + 0.5):
+    for shp, dt in outs:
+        tag = "%s %s %s" % (a.shape, shp, np.dtype(dt).name)
+        into("trace out " + tag, lambda o: np.trace(a, out=o), np.full(shp, -7, dt))
+        into("mtrace out " + tag, lambda o: a.trace(out=o), np.full(shp, -7, dt))
+        into("mtrace out dtype " + tag, lambda o: a.trace(0, 0, 1, np.float32, o), np.full(shp, -7, dt))
+        into("trace out axes " + tag, lambda o: np.trace(a, 1, -1, 0, out=o), np.full(shp, -7, dt))
+into("trace out int8 sum", lambda o: np.trace(np.full((3, 3), 100, np.int8), out=o), np.zeros((), np.int8))
+into("trace out int8 dtype", lambda o: np.trace(np.full((3, 3), 100, np.int8), dtype=np.int64, out=o), np.zeros((), np.int16))
+into("trace out read-only", lambda o: np.trace(a2, out=o), np.broadcast_to(np.zeros(()), ()))
+into("trace out read-only wrong", lambda o: np.trace(a2, out=o), np.broadcast_to(np.zeros(1), (1,)))
+
 # np.linalg: always the last two axes
 for a in arrays:
     for off in (-1, 0, 1):

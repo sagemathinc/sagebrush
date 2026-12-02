@@ -913,6 +913,15 @@ def _one_out(out):
     return out
 
 
+def _reduction_out(name, a, axis, keepdims, out):
+    """np.sum's out= (and prod's, max's, all's and the others', name being their ufunc's) checked before anything is
+    computed or written, as their ufunc.reduce checks it: read-only refused, then a shape that doesn't fit the result,
+    in NumPy's words, so a refused out is left as it was. Anything but an array is left to the caller"""
+    if isinstance(out, ndarray):
+        _out_writeable(out)
+        _reduce_out_check(name, a, axis, keepdims, out)
+
+
 class _NoValueType:
     # (NumPy's np._NoValue: the default that tells an omitted argument from an explicit None)
     def __repr__(self):
@@ -1708,6 +1717,7 @@ def _no_identity(a, axis, where, name):
 
 def sum(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, where=True):
     a = asarray(a)
+    _reduction_out("add", a, axis, keepdims, out)
     if initial is None:
         _no_identity(a, axis, where, "add")
     # (where=: the runtime's masked sum, #2088: each run of kept elements summed as NumPy's masked loop sums it)
@@ -1722,6 +1732,7 @@ def sum(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, wh
 def prod(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, where=True):
     # (initial starts the product, as NumPy's reduction: not a last factor)
     a = asarray(a)
+    _reduction_out("multiply", a, axis, keepdims, out)
     if initial is None:
         _no_identity(a, axis, where, "multiply")
     if initial is _NoValue:
@@ -1869,6 +1880,7 @@ def var(a, axis=None, dtype=None, out=None, ddof=0, keepdims=False, *, where=Tru
             raise ValueError("ddof and correction can't be provided simultaneously.")
         ddof = correction
     a = asarray(a)
+    _reduction_out("add", a, axis, keepdims, out)
     if where is not True or mean is not None:
         return _var(a, axis, dtype, out, ddof, keepdims, where, mean)
     n = _count(a, axis)
@@ -1972,6 +1984,7 @@ def _into_two_steps(a, axis, out, keepdims, is_max, first, loop=None):
 
 
 def amax(a, axis=None, out=None, keepdims=False, initial=None, where=True):
+    _reduction_out("maximum", asarray(a), axis, keepdims, out)
     if out is not None and initial is None and where is True:
         r = _into_two_steps(a, axis, out, keepdims, True, False)
         if r is not None:
@@ -1980,6 +1993,7 @@ def amax(a, axis=None, out=None, keepdims=False, initial=None, where=True):
 
 
 def amin(a, axis=None, out=None, keepdims=False, initial=None, where=True):
+    _reduction_out("minimum", asarray(a), axis, keepdims, out)
     if out is not None and initial is None and where is True:
         r = _into_two_steps(a, axis, out, keepdims, False, False)
         if r is not None:
@@ -2035,10 +2049,12 @@ def ptp(a, axis=None, out=None, keepdims=False):
 
 
 def all(a, axis=None, out=None, keepdims=False, *, where=True):
+    _reduction_out("logical_and", asarray(a), axis, keepdims, out)
     return _out(_np.all(asarray(a), axis, keepdims), out, "reduce")
 
 
 def any(a, axis=None, out=None, keepdims=False, *, where=True):
+    _reduction_out("logical_or", asarray(a), axis, keepdims, out)
     return _out(_np.any(asarray(a), axis, keepdims), out, "reduce")
 
 
@@ -2112,6 +2128,7 @@ def _nan_minmax(a, axis, out, keepdims, initial, where, is_max):
     # (NumPy's nanmax/nanmin reduce with fmax/fmin, the names in their errors; a where mask needs initial first)
     # (the runtime's first-wins fold skips a NaN element itself; only a complex array is filled first)
     name = "fmax" if is_max else "fmin"
+    _reduction_out(name, asarray(a), axis, keepdims, out)
     if where is not True:
         _where_mask(asarray(a), where, axis)  # (checked first, as NumPy's reductions check it, #2088)
     if initial is None and where is not True:
