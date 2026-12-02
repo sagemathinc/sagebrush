@@ -1736,7 +1736,8 @@ def spy(self):
     peak[0] = max(peak[0], mem.open_bytes())
     return r
 mem.Reservation.__enter__ = spy
-want = (7 * 8 + 7 * 136 + 2 * 92 + 256 * 7) + 9 * (8 + 32 + 1) + (9 * 32 + 6 * 136 + 6 * 32 + 14 * 8 + 2 * 8)
+# (the terms' lists: an entry per variable of each term, 4, two per variable, and 8)
+want = (7 * 8 + 7 * 136 + 2 * 92 + 256 * 7) + 9 * (8 + 32 + 1) + (9 * 32 + 6 * 136 + 6 * 32 + 18 * 8 + 2 * 8)
 mem._allowance = lambda: (want - mem.open_bytes(), None)
 s.evaluate(parse("t <- terms(fab)")[0])
 at = peak[0]

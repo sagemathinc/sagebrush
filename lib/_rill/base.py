@@ -1378,6 +1378,14 @@ PREFLIGHT["format.pval"] = _preflight_coefmat
 PREFLIGHT["printCoefmat"] = _preflight_coefmat
 
 
+def _preflight_det(call, plan):
+    from .mat import preflight_det
+    preflight_det(call, plan)
+
+
+PREFLIGHT["det"] = _preflight_det
+
+
 def _preflight_attr(e, plan):
     from .formula import attr_check
     attr_check(e, plan)
@@ -1608,7 +1616,7 @@ FORMALS = {
     "droplevels": Closure("x", DOTS, required=("x",)),
     "as.vector": Closure("x", "mode", required=("x",)),
     "cut": Closure("x", "breaks", "labels", "include.lowest", "right", "dig.lab", "ordered_result", DOTS,
-                   required=("x", "breaks")),
+                   required=("x",)),
     "list": Closure(DOTS),
     "is.list": Primitive("x"),
     "is.array": Primitive("x"),
@@ -1959,7 +1967,7 @@ ARRAY_BUILTINS = frozenset((
     "==", "!=", "<", ">", "<=", ">=", "!", "nrow", "ncol"))
 
 METHODS = {"seq": ("seq", "seq.default"), "str": ("str", "str.default"), "mean": ("mean", "mean.default"),
-           "diff": ("diff", "diff.default"),
+           "diff": ("diff", "diff.default"), "cut": ("cut", "cut.default"),
            "unique": ("unique", "unique.default"), "duplicated": ("duplicated", "duplicated.default"),
            "solve": ("solve", "solve.default"), "det": ("det", "determinant", "determinant.matrix"),
            "chol": ("chol", "chol.default"), "quantile": ("quantile", "quantile.default"),
