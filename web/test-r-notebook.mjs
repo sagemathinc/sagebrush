@@ -88,6 +88,22 @@ try {
   await ev(`(sagebrush.notebook.setInput(sagebrush.notebook.cells()[1], "1L + 2L"), 1)`);
   await ev("sagebrush.notebook.run(sagebrush.notebook.cells()[1], true).then(() => 1)", 120000);
   ok(await until(`sagebrush.notebook.cells()[1].out.textContent.includes("[1] 3")`, 120000), "…and runs as R when run: " + J(await out(1)));
+  // (a person runs the reader in R while the Python run is still in flight: its run is queued behind it, and it keeps
+  // its queued/running marks and Stop until that run ends, so it can't be started a second time meanwhile)
+  await ev("sagebrush.notebook.setMode('python'); 1");
+  await ev(`(sagebrush.notebook.load(${J({ mode: "python", cells: [{ id: "q1", code: "x = 1" }, { id: "q2", code: "print(x + 1)" }] })}), 1)`);
+  await ev("sagebrush.notebook.setBudget(Infinity, { save: false }); sagebrush.notebook.setReactive(true); 1");
+  await ev("sagebrush.notebook.runAll(true).then(() => 1)", 120000);
+  ok(await until(`sagebrush.notebook.cells()[1].out.textContent.trim() === "2"`, 120000), "Python again: print(x + 1) prints 2");
+  await ev(`(sagebrush.notebook.setInput(sagebrush.notebook.cells()[0], "import time\\ntime.sleep(3)\\nx = 9"), 1)`);
+  void ev("sagebrush.notebook.run(sagebrush.notebook.cells()[0], true).then(() => 1)", 120000).catch(() => {});
+  await sleep(1000);
+  await ev(`(sagebrush.notebook.setMode("r"), 1)`);
+  await ev(`(sagebrush.notebook.setInput(sagebrush.notebook.cells()[1], "s <- sum(seq_len(1000000L)); 1L + 2L"), 1)`);
+  void ev("sagebrush.notebook.run(sagebrush.notebook.cells()[1], true).then(() => 1)", 120000).catch(() => {});
+  const unmarked = await ev(`new Promise((res) => { const c = sagebrush.notebook.cells()[1]; let bad = false; const t = setInterval(() => { const cl = c.el.classList; const done = c.out.textContent.includes("[1] 3"); if (!done && !cl.contains("queued") && !cl.contains("running")) bad = true; if (done) { clearInterval(t); res(bad); } }, 5); })`, 120000);
+  ok(unmarked === false, "the early-run reader stays queued or running (Stop shown) until its R run ends");
+  ok((await out(1)) === "[1] 3\n", "…and it ran once: " + J(await out(1)));
 } catch (e) {
   ok(false, String(e?.stack ?? e));
 } finally {

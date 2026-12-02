@@ -945,9 +945,10 @@ export function createNotebook(root, opts = {}) {
     for (const row of cell.out.querySelectorAll(".stdin")) row.remove();
   }
   // A cell the scheduler queued that never started (the page left the reactive notebook, into R): its marks go and
-  // its count is as before, so it runs as any cell does when a person runs it.
+  // its count is as before, so it runs as any cell does when a person runs it. Not a cell a run of is on its way
+  // (a person ran it meanwhile): its queued mark and Stop are that run's.
   function unqueue(cell) {
-    if (!cell.el.classList.contains("queued") || cell.el.classList.contains("running")) return;
+    if (!cell.el.classList.contains("queued") || cell.el.classList.contains("running") || cell.execs > 0) return;
     settle(cell);
     if (cell.n.textContent === "[*]") cell.n.textContent = cell.nBefore ?? "[ ]";
   }
@@ -1144,6 +1145,9 @@ export function createNotebook(root, opts = {}) {
     let waited = 0, waitFrom = null;
     const k = kernel;
     const send = viaWave ?? ((c, o, sink) => k.execute(c, o, sink));
+    // (a run of this cell is on its way: unqueue() leaves its marks and Stop alone until it ends)
+    cell.execs = (cell.execs ?? 0) + 1;
+    const ended = () => { cell.execs--; };
     return cellSeed(cell).then((seed) => new Promise((resolve) => send(code, { mode, cell: cell.id, forget, mangle: reactive(), ...(reactive() ? { above: cellsAbove(cell) } : {}), figures: figures(), ...(seed ? { seed } : {}), ...(scoped ? { scoped } : {}), ...(extra ?? {}) }, {
       start() {
         clear();
@@ -1229,7 +1233,7 @@ export function createNotebook(root, opts = {}) {
         }
         resolve({ ok: false, ms: 0, stopped: true });
       },
-    })));
+    }))).finally(ended);
   }
   // (a reactive cell's `above`: the keys of the code cells above it, nearest first, as the worker keys each cell's
   // shown value; _, __ and ___ in it are the values shown by the nearest of them that showed one)
