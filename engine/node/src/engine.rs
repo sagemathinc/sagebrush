@@ -313,6 +313,21 @@ const TEST_PANIC_VERSION: u32 = 0xdead;
 #[cfg(feature = "test-hooks")]
 const TEST_PANIC_SHARE: f64 = -12345.0;
 
+/// Tests only (feature test-hooks): a call that runs the engine's own Stop check in a loop until it is stopped
+/// (reported as interrupted, as any engine call is) or `ms` pass ("ran"): the Stop rows' call in flight.
+#[cfg(feature = "test-hooks")]
+#[napi(js_name = "testSpin")]
+pub fn test_spin(env: Env, ms: u32) -> Result<String> {
+    guarded(&env, || {
+        let end = std::time::Instant::now() + std::time::Duration::from_millis(u64::from(ms));
+        while std::time::Instant::now() < end {
+            sagebrush_interrupt::check();
+            std::thread::yield_now();
+        }
+        "ran".to_string()
+    })
+}
+
 /// Tests only (feature test-hooks): a panic inside a guarded export, "interrupt" with the interrupt's own payload,
 /// anything else an unrelated panic.
 #[cfg(feature = "test-hooks")]

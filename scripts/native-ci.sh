@@ -37,7 +37,7 @@ run() {
   echo "::endgroup::"
 }
 run node --test engine/node/test/abi.test.mjs
-run node --test engine/node/test/panic.test.mjs
+run node --test engine/node/test/panic.test.mjs engine/node/test/stop.test.mjs
 run python3 sage-tests/run.py -v
 run python3 sage-tests/run_calculus.py
 run python3 magma-tests/run.py -v
