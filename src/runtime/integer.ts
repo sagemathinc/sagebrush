@@ -57,7 +57,7 @@ export const isZZ = (x: any): x is ZZBox => x instanceof ZB;
 let fastVer = -1;
 function integerCall(x?: any): any {
   if (arguments.length === 1 && (Integer.$ver === fastVer || ownNew())) {
-    const v = iv(x);
+    const v = cv(x);
     if (v !== undefined) return new ZB(v);
   }
   return constructPlain(Integer, Array.prototype.slice.call(arguments));
@@ -133,6 +133,24 @@ function iv(x: any): number | bigint | undefined {
         const v = x.$v;
         return typeof v === "boolean" ? +v : v;
       }
+  }
+  return undefined;
+}
+// Integer(x)'s own fast path: an int, a bool or an Integer, as itself;
+// anything else, another int subclass's instance too (NumPy's bool_ and
+// integers, which are int subclasses here), through the convert hook,
+// sage_all._int_value: Integer(np.bool_(True)) is Sage's TypeError, as
+// there, and Integer(np.int64(5)) is 5 by the hook
+function cv(x: any): number | bigint | undefined {
+  switch (typeof x) {
+    case "number":
+      return isInt(x) ? x : undefined;
+    case "bigint":
+      return x;
+    case "boolean":
+      return +x;
+    case "object":
+      return x instanceof ZB ? x.$v : undefined;
   }
   return undefined;
 }
@@ -243,7 +261,7 @@ function other(op: string, a: any, b: any, reflected: boolean): any {
 
 let intValue: any = null;
 function newInteger(cls: any, x: any = 0, base: any = undefined): any {
-  let v = base === undefined ? iv(x) : undefined;
+  let v = base === undefined ? cv(x) : undefined;
   if (v === undefined) {
     const f = H.convert ?? (intValue ??= getattr(importModule("sage_all"), "_int_value"));
     v = iv(callObj(f, base === undefined ? [x] : [x, base]));
