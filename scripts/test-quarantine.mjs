@@ -172,18 +172,24 @@ n += 3;
     // none of the files: nothing run, a pass)
     const wrapRun = (args, env = {}) => spawnSync(process.execPath, [script, "run", ...args], { encoding: "utf8", env: { ...process.env, SB_QUARANTINE_LIST: list, ...env } });
     // (a test file in the command itself, before --files: refused, nothing run)
-    const strayRun = wrapRun(["--", process.execPath, "--test", "dist/test/sandbox-env.test.js", "--files", "dist/test/security.test.js"]);
-    assert.equal(strayRun.status, 1);
-    assert.match(strayRun.stderr, /test files go after --files, not in the command: dist\/test\/sandbox-env\.test\.js/);
-    n += 2;
-    const none = wrapRun(["--", process.execPath, "-e", "process.exit(0)", "--files"]);
+    // (anything positional in the command, before --files: a test file, any other file, a directory, a glob: refused,
+    // nothing run; an option whose value names a test file is an option, and runs)
+    for (const extra of ["dist/test/sandbox-env.test.js", "test-extra.js", "dist/test", "dist/test/*.js", "-e"]) {
+      const strayRun = wrapRun(["--", process.execPath, "--test", extra, "--files", "dist/test/security.test.js"]);
+      assert.equal(strayRun.status, 1, extra);
+      assert.match(strayRun.stderr, /the command takes options only/, extra);
+      n++;
+    }
+    assert.equal(wrapRun(["--", process.execPath, "--test-name-pattern=loads fixture.test.js", "--eval=process.exit(0)", "--files", "dist/test/x.test.js"]).status, 0, "an option naming a test file");
+    n++;
+    const none = wrapRun(["--", process.execPath, "--eval=process.exit(0)", "--files"]);
     assert.equal(none.status, 1);
     assert.match(none.stderr, /::error::quarantine\.mjs run: no test files given/);
-    assert.equal(wrapRun(["--shard", "2/2", "--", process.execPath, "-e", "process.exit(9)", "--files", "dist/test/only.test.js"]).status, 0, "an empty shard");
+    assert.equal(wrapRun(["--shard", "2/2", "--", process.execPath, "--eval=process.exit(9)", "--files", "dist/test/only.test.js"]).status, 0, "an empty shard");
     // (a run killed by a signal, which has no exit status, fails the wrapper)
-    if (process.platform !== "win32") assert.equal(wrapRun(["--", process.execPath, "-e", "process.kill(process.pid, 'SIGKILL')", "--files", "dist/test/x.test.js"]).status, 1, "a signal-killed run");
+    if (process.platform !== "win32") assert.equal(wrapRun(["--", process.execPath, "--eval=process.kill(process.pid, 'SIGKILL')", "--files", "dist/test/x.test.js"]).status, 1, "a signal-killed run");
     // (and a run that exits 2, not 1, fails it too)
-    assert.equal(wrapRun(["--", process.execPath, "-e", "process.exit(2)", "--files", "dist/test/x.test.js"]).status, 1);
+    assert.equal(wrapRun(["--", process.execPath, "--eval=process.exit(2)", "--files", "dist/test/x.test.js"]).status, 1);
     n += 5;
     assert.deepEqual(cli("nextest").stdout.split("\0"), [...nextestArgs([rust]), ""]);
     assert.equal(cli("nextest", { SB_QUARANTINE: "off" }).stdout, "");
@@ -194,7 +200,7 @@ n += 3;
     assert.match(checked.stdout, /::warning::quarantine expired: rust "nmod::tests::fast_alloc" \(#3601, expired 2026-11-25\)/);
     writeFileSync(list, JSON.stringify([{ ...node, issue: 0 }]));
     for (const cmd of ["run", "nextest", "check"]) {
-      const r = cmd === "run" ? spawnSync(process.execPath, [script, "run", "--", process.execPath, "-e", "0", "--files", "x"], { encoding: "utf8", env: { ...process.env, SB_QUARANTINE_LIST: list } }) : cli(cmd);
+      const r = cmd === "run" ? spawnSync(process.execPath, [script, "run", "--", process.execPath, "--eval=0", "--files", "x"], { encoding: "utf8", env: { ...process.env, SB_QUARANTINE_LIST: list } }) : cli(cmd);
       assert.equal(r.status, 1, cmd);
       assert.equal(r.stdout, "", cmd);
       assert.match(r.stderr, /::error::the flake quarantine list is malformed/);
@@ -232,7 +238,12 @@ n += 3;
       // (node's own sharding would split the wrapper's runs again: the wrapper shards)
       for (const i of runs) assert.doesNotMatch(lines[i], /--test-shard/, `${job}: the wrapper shards, not node`);
       // (and no test file in the command part, before --files: it would run outside the plan)
-      for (const i of runs) assert.doesNotMatch(lines[i].split(" --files ")[0], /\.test\.[cm]?[jt]s\b/, `${job}: test files only after --files`);
+      // (and the command part is the program and its options only: nothing positional before --files, as run itself requires)
+      for (const i of runs) {
+        const cmd = lines[i].split(" --files ")[0].split(" -- ")[1].split(/\s+/);
+        assert.equal(cmd[0], "node", job);
+        for (const a of cmd.slice(1)) assert.match(a, /^--[a-z-]+(=\S+)?$/, `${job}: only options before --files: ${a}`);
+      }
     }
     n += 3;
   }

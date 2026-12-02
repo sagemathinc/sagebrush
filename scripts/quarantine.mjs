@@ -138,10 +138,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     const at = args.indexOf("--files");
     if (args[0] !== "--" || at < 2) usage();
     const command = args.slice(1, at), files = args.slice(at + 1);
-    // (a test file among the command's own arguments would run beside every planned run, outside the plan)
-    const stray = command.filter((a) => /\.test\.[cm]?[jt]s$/.test(a));
-    if (stray.length) {
-      console.error(`::error::quarantine.mjs run: test files go after --files, not in the command: ${stray.join(" ")}`);
+    // (the command is the program and its options, every one written --name or --name=value: a positional argument (a
+    // test file, a directory, a glob) would run beside every planned run, outside the plan; the files go after --files)
+    const positional = command.slice(1).filter((a) => !a.startsWith("--"));
+    if (positional.length) {
+      console.error(`::error::quarantine.mjs run: the command takes options only (--name or --name=value); test files go after --files: ${positional.join(" ")}`);
       process.exit(1);
     }
     // (no files at all is a broken step (an empty find), never a pass; an empty shard of some files is fine)
