@@ -45,6 +45,7 @@ registered.  A baseline hash whose line is gone is harmless and stays (the
 pin is stable).
 
     python3 test/limit_sites.py --check           the differences (JSON); exit 1 if any
+    python3 test/limit_sites.py --check --since REV    also: a site the baseline excuses now but not at REV fails
     python3 test/limit_sites.py --register CLASS OWNER [--key K ...] [--disposition JSON] [--reason TEXT]
                                                   register the unregistered sites (or the keys given); a class
                                                   with a 1, 2 or 3 needs its disposition (test/limit_sweep.py)
@@ -358,7 +359,9 @@ def baseline_sha256():
         return hashlib.sha256(f.read()).hexdigest()
 
 
-def check():
+def check(since=None):
+    """The census.  SINCE (a revision, CI's merge base): a site the baseline excuses now that it didn't excuse there
+    (a removed refusal restored, a registration dropped) is a problem, "reappeared": the baseline only shrinks."""
     here = os.path.dirname(os.path.abspath(__file__))
     if here not in sys.path:
         sys.path.insert(0, here)
@@ -368,6 +371,7 @@ def check():
     now = {k for k, _, _ in found}
     base = baseline_keys()
     active = active_baseline(now, reg, base)
+    before = set(active_baseline({k for k, _, _ in sites(since)}, load(since), baseline_keys(since))) if since else set(active)
     bad = {
         "unregistered": sorted(k for k in now if k not in reg and short(k) not in base),
         "stale": sorted(set(reg) - now),
@@ -377,6 +381,7 @@ def check():
                           or v.get("explained", True) is not True or ("explained" in v and "2" not in v["class"])),
         # (the sweep's: entries' dispositions, follow-ups, the manifest's membership and done batches; each names its key)
         "sweep": limit_sweep.problems(found, reg, base, active),
+        "reappeared": sorted(set(active) - before),
         # (the single-file registry the shards replaced: an old branch merging it back would bring entries no reader
         # sees, so its presence fails the census)
         "legacy": [LEGACY + ": the registry is sharded in test/limit-sites/; move its entries there (limit_sites.py --register) and delete it"]
@@ -413,8 +418,8 @@ def seed(rev, seedfile):
 
 
 def main(argv):
-    if argv[:1] == ["--check"]:
-        r = check()
+    if argv[:1] == ["--check"] and (len(argv) == 1 or (len(argv) == 3 and argv[1] == "--since")):
+        r = check(argv[2] if len(argv) == 3 else None)
         print(json.dumps(r, indent=1))
         return 1 if any(r["problems"].values()) else 0
     if argv[:1] == ["--seed"] and len(argv) == 3:

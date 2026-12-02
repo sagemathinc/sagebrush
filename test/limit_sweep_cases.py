@@ -597,6 +597,30 @@ def shard_cases():
         r.close()
 
 
+def reappeared_cases():
+    """The baseline only shrinks against a base revision (CI's merge base): a refusal removed there and restored
+    here, or a registration dropped, is a problem, though the frozen manifest still lists its site."""
+    r = Repo()
+    try:
+        commit = lambda m: (r.git("add", "-A"), r.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", m))
+        r.write("lib/one.py", ONE.replace('    if n > LIMIT_A: raise ValueError("limit a")\n', ""))
+        commit("a refusal removed")
+        ok(L.check("HEAD")["problems"]["reappeared"] == [], "nothing new against the base: no problem")
+        r.write("lib/one.py", ONE)
+        c = L.check("HEAD")
+        ok(c["problems"]["reappeared"] == [KA], "a removed refusal restored: reappeared, named: %s" % c["problems"]["reappeared"])
+        ok(L.check()["problems"]["reappeared"] == [] and L.check(r.M)["problems"]["reappeared"] == [],
+           "without a base, or against M (where it was excused), not a problem")
+        commit("restored")
+        ok(S.apply(r.worksheet("B1", [reg_row(KA, "coverage"), reg_row(KB, "coverage")])) == [], "B1 applied")
+        os.remove(r.path("ws-B1.json"))
+        commit("B1")
+        r.reg(lambda g: g.pop(KB))
+        ok(L.check("HEAD")["problems"]["reappeared"] == [KB], "a registration dropped: reappeared, named")
+    finally:
+        r.close()
+
+
 def legacy_merge_cases():
     """A branch from before the shards and the done files (the single registry and batches.json), with a batch
     done, merged with the sweep's merge: its registrations kept, the batch still done, the single files gone."""
@@ -631,7 +655,7 @@ def legacy_merge_cases():
         r.close()
 
 
-for case in (manifest_cases, membership_cases, followup_cases, apply_cases, after_m_cases, route_cases, merge_cases, write_cases, partition_cases, shard_cases, legacy_merge_cases):
+for case in (manifest_cases, membership_cases, followup_cases, apply_cases, after_m_cases, route_cases, merge_cases, write_cases, partition_cases, shard_cases, legacy_merge_cases, reappeared_cases):
     try:
         case()
     except Exception as exc:  # (a case that crashes is a failure, named)

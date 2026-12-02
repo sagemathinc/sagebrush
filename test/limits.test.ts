@@ -140,7 +140,7 @@ test("every census-vocabulary refusal site is registered with a class and owner;
   assert.equal(got.baseline_sha256, LIMIT_SITES_BASELINE_SHA256, "test/limit-sites-baseline.txt changed: only a deliberate, reviewed --seed may change it");
   assert.deepEqual(
     got.problems,
-    { unregistered: [], stale: [], invalid: [], sweep: [], legacy: [] },
+    { unregistered: [], stale: [], invalid: [], sweep: [], reappeared: [], legacy: [] },
     "register each new or changed site with its class (1, 2, 3, ..., coverage, none) and owner: python3 test/limit_sites.py --register CLASS OWNER [--key K ...]; drop stale entries: --prune; a baseline site the sweep's manifest doesn't excuse, or a sweep problem: test/limit_sweep.py",
   );
   assert.equal(r.status, 0, r.stderr);
