@@ -636,6 +636,9 @@ def _rational_cmp(name):
     return f
 
 
+_rational_eq = _rational_cmp("__eq__")
+
+
 def _rational_power(b, e):
     """b^e for rationals b and e = p/q: exact when b is a q-th power (as
     (4/9)^(1/2) = 2/3), else symbolic (2^(1/3))."""
@@ -866,7 +869,14 @@ class Rational(_Fraction):
     __rmul__ = _lift("__rmul__")
     __truediv__ = _lift("__truediv__")
     __rtruediv__ = _lift("__rtruediv__")
-    __eq__ = _rational_cmp("__eq__")
+    def __eq__(self, b):
+        # (its own method, not the shared comparison closure: == with an
+        # integer is the commonest comparison, Python's int or the native
+        # Integer: equal exactly when the denominator is 1 and the numerators agree)
+        t = type(b)
+        if t is int or t is _NativeInteger:
+            return self._numerator == b and self._denominator == 1
+        return _rational_eq(self, b)
     __ne__ = _rational_cmp("__ne__")
     __lt__ = _rational_cmp("__lt__")
     __le__ = _rational_cmp("__le__")
