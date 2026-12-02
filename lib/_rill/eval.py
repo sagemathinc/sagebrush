@@ -594,7 +594,9 @@ class Session:
                 return "return", None, NULL
             if frame[0] == "for_sequence":
                 sequence = True
-            elif frame[0] in ("andand", "dollar"):
+            elif frame[0] in ("andand", "dollar") or frame[0] == "repl" and frame[2] is not None:
+                # (a replacement's value runs as the assignment's, transparent: x[1] <- break; its index
+                # arguments, which run after it, are a call's: x[break] <- 1 finds no loop)
                 opaque = True
             elif frame[0] == "args":
                 kind = self._jump_kind(frame)

@@ -94,3 +94,37 @@ repeat { for (j in floor(break)) 0 }; 9
 for (i in 1:3) { while (c(break)) 0 }; i
 #-- while-condition-closure
 for (i in 1:3) { while (paste(break) == "a") 0 }; i
+#-- seq-break-replacement-index
+x <- 1:2; for (i in 1:3) { for (j in (x[break] <- 1)) 0 }; i
+#-- seq-next-replacement-index
+x <- 1:2; for (i in 1:3) { for (j in (x[next] <- 1)) 0 }; i
+#-- seq-break-replacement-double-bracket
+x <- list(1); for (i in 1:3) { for (j in (x[[break]] <- 1)) 0 }; i
+#-- seq-break-replacement-names-index
+x <- c(a = 1); for (i in 1:3) { for (j in (names(x)[break] <- "b")) 0 }; i
+#-- seq-break-replacement-math-index
+x <- 1:2; for (i in 1:3) { for (j in (x[sqrt(break)] <- 1)) 0 }; i
+#-- seq-break-replacement-second-index
+x <- matrix(1:4, 2); for (i in 1:3) { for (j in (x[1, break] <- 1)) 0 }; i
+#-- seq-break-replacement-value
+x <- 1:2; for (i in 1:3) { for (j in (x[1] <- break)) 0 }; i
+#-- seq-next-replacement-value
+x <- 1:2; for (i in 1:3) { for (j in (x[1] <- next)) 0 }; i
+#-- seq-break-replacement-names-value
+x <- c(a = 1); for (i in 1:3) { for (j in (names(x)[1] <- break)) 0 }; i
+#-- body-break-replacement-index
+x <- 1:2; for (i in 1:3) { x[break] <- 1 }; i
+#-- seq-break-replacement-value-math
+x <- 1:2; for (i in 1:3) { for (j in (x[1] <- sqrt(break))) 0 }; i
+#-- seq-break-replacement-value-builtin
+x <- 1:2; for (i in 1:3) { for (j in (x[1] <- c(break))) 0 }; i
+#-- seq-break-replacement-index-top
+x <- 1:2; for (j in (x[break] <- 1)) 0
+#-- seq-next-replacement-double-bracket
+x <- 1:2; for (i in 1:3) { for (j in (x[[next]] <- 1)) 0 }; i
+#-- seq-next-replacement-second-index
+x <- 1:2; for (i in 1:3) { for (j in (x[1, next] <- 1)) 0 }; i
+#-- seq-break-replacement-builtin-index
+x <- 1:2; for (i in 1:3) { for (j in (x[c(break)] <- 1)) 0 }; i
+#-- seq-break-replacement-closure-index
+x <- 1:2; for (i in 1:3) { for (j in (x[paste(break)] <- 1)) 0 }; i
