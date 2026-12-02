@@ -1,0 +1,17 @@
+{
+ "lib/locale.py ::  :: \"LC_NUMERIC\", \"LC_ALL\", \"CHAR_MAX\", \"getencoding\"] #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "refuses nothing: CHAR_MAX is the C locale's 'no value' constant (127) in lib/_locale.py and CPython's unchanged locale.py; _locale's docstring text; calendar.weekday's MINYEAR..MAXYEAR test (CPython's unchanged calendar.py) only maps an out-of-range year into the 400-year cycle"
+ },
+ "lib/locale.py ::  :: CHAR_MAX = 127 #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "refuses nothing: CHAR_MAX is the C locale's 'no value' constant (127) in lib/_locale.py and CPython's unchanged locale.py; _locale's docstring text; calendar.weekday's MINYEAR..MAXYEAR test (CPython's unchanged calendar.py) only maps an out-of-range year into the 400-year cycle"
+ },
+ "lib/locale.py :: _grouping_intervals :: if interval == CHAR_MAX: #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "refuses nothing: CHAR_MAX is the C locale's 'no value' constant (127) in lib/_locale.py and CPython's unchanged locale.py; _locale's docstring text; calendar.weekday's MINYEAR..MAXYEAR test (CPython's unchanged calendar.py) only maps an out-of-range year into the 400-year cycle"
+ }
+}

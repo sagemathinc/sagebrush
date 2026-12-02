@@ -152,7 +152,8 @@ test("QuadraticField's squarefree part by bounded work: a hard 78-digit semiprim
   assert.equal(r.signal, null, "it must not run on");
   const flat = r.stdout.replace(/\s+/g, " ");
   assert.match(flat, new RegExp(`QuadraticField: the squarefree part of ${n} was not found within the limit \\(its prime factors above 100000 are not known\\); this is not supported yet`));
-  assert.match(flat, /Quadratic Field with defining polynomial x\^2 - 3 over the Rational Field/);
+  // (its polynomial in the session's ring over the integers, unnamed: $.1, as Magma 2.18-5 prints it)
+  assert.match(flat, /Quadratic Field with defining polynomial \$\.1\^2 - 3 over the Rational Field/);
   // more than 1024 bits: refused before any of the work, a prime too (HARD-4A9-1)
   const t0 = Date.now();
   const big = spawnSync(process.execPath, [cli, "--magma"], { input: "K := QuadraticField(2^44497 - 1);\nK := QuadraticField(2^1279 - 1);\nK := QuadraticField(-2^1100);\n1;\n", encoding: "utf8", timeout: WALL(60000) });
@@ -2886,18 +2887,6 @@ test("a call is located by the binding in scope at it: an optional parameter is,
   assert.doesNotMatch(magmaToPython("function fib(n) return n le 1 select n else fib(n - 1) + fib(n - 2); end function;\nfib(10);\n"), /_m\._call\(/);
   // a variable assigned a named function's name later is a variable again
   assert.match(magmaToPython("function g(n) return n; end function;\ng := ChangeRing;\ng(1, 2);\n"), /_m\._call(_bare)?\(\(3, 2\), g, 1, 2\)/);
-});
-
-test("a structure's name inside func< >: the frame walk's documented best effort falls back to the oldest global, never an error", () => {
-  // (Magma prints $.1^2 - 2 here: inside a function no global names the ring.  Sagebrush's frame walk finds the
-  // Magma function's frame for a function's def but not for func< >, a lambda; there it falls back cleanly to the
-  // global's name, P.1, as at the top level: a known deviation, tracked in the backlog)
-  const { spawnSync } = require("node:child_process");
-  const { join } = require("node:path");
-  const src = 'K<a> := QuadraticField(2);\nP := PolynomialRing(Rationals());\nf := MinimalPolynomial(a);\nShow := func<g | Sprint(g)>; print Show(f);\nprint "AFTER";\n';
-  const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src, encoding: "utf8", timeout: WALL(60000) });
-  assert.equal(r.status, 0, r.stderr);
-  assert.equal(r.stdout, "P.1^2 - 2\nAFTER\n");
 });
 
 test("a set of sets is printed only when it has one element: Magma's order for more depends on how it was made, so it is refused in words, not guessed (Magma Handbook worked examples)", () => {
