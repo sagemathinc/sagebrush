@@ -1839,6 +1839,32 @@ print(json.dumps({"quiet": [quiet, "".join(out), before], "cell": [cell, after_c
   assert.equal(got.red, true);
 });
 
+// A5: what a figure draws that Rscript's output doesn't show: R's colours (col2rgb's values, not CSS's), titles and
+// labels as written ("$x$" isn't math), a symbol's size from cex, and type "b"'s segments stopping short of the points
+test("A5: figures use R's colours, literal text, cex and type b's gaps", () => {
+  const src = `
+import builtins, json, re, sys
+sys.path.insert(0, "lib")
+import _rill
+shown = []
+builtins.__pyjs_display__ = lambda obj: (shown.append(obj), True)[1]
+_rill.host_shows_figures()
+_rill.run_cell('plot(1:3, c(1, 3, 2), type = "b", col = "purple", pch = 19, main = "$test$", xlab = "$x$")\\npoints(2, 1.5, cex = 2)\\nabline(h = 2, col = 8)\\nlines(1:3, col = "gray50")')
+svg = shown[0]._repr_mimebundle_()["image/svg+xml"]
+radii = sorted(set(float(r) for r in re.findall(r'<circle[^>]* r="([0-9.]+)"', svg)))
+print(json.dumps({"n": len(shown), "purple": "#A020F0" in svg, "css_purple": "#800080" in svg.upper(),
+                  "gray8": "#9E9E9E" in svg, "gray50": "#7F7F7F" in svg, "title": "$test$" in svg, "xlab": "$x$" in svg,
+                  "radii": radii, "text": shown[0].text}))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.equal(got.n, 1);
+  assert.deepEqual([got.purple, got.css_purple, got.gray8, got.gray50, got.title, got.xlab], [true, false, true, true, true, true]);
+  assert.deepEqual(got.radii, [3.5, 7]);
+  assert.ok(got.text.startsWith('Plot: "$test$"; line through 2 points, line through 2 points, 3 points'), got.text);
+});
+
 test("§8.5: string comparisons build nothing proportional to the strings", () => {
   const src = `
 import json, sys, tracemalloc

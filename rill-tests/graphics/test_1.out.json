@@ -113,6 +113,60 @@
    "status": 1,
    "stderr": "Error in xy.coords(x, y) : 'x' and 'y' lengths differ\nCalls: lines -> lines.default -> plot.xy -> xy.coords\nExecution halted\n",
    "stdout": "[1] \"drawn\"\n"
+  },
+  {
+   "id": "abline-nonfinite-coefficients-error",
+   "status": 1,
+   "stderr": "Error in int_abline(a = a, b = b, h = h, v = v, untf = untf, ...) : \n  'a' and 'b' must be finite\nCalls: abline -> int_abline\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "abline-nonfinite-pair-error",
+   "status": 1,
+   "stderr": "Error in int_abline(a = a, b = b, h = h, v = v, untf = untf, ...) : \n  'a' and 'b' must be finite\nCalls: abline -> int_abline\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "abline-three-coefficients-warns",
+   "status": 0,
+   "stderr": "Warning message:\nIn abline(lm(y ~ x + z)) :\n  only using the first two of 3 regression coefficients\n",
+   "stdout": ""
+  },
+  {
+   "id": "plot-nonfinite-xlim-error",
+   "status": 1,
+   "stderr": "Error in plot.window(...) : need finite 'xlim' values\nCalls: plot -> plot.default -> localWindow -> plot.window\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "plot-missing-ylim-error",
+   "status": 1,
+   "stderr": "Error in plot.window(...) : need finite 'ylim' values\nCalls: plot -> plot.default -> localWindow -> plot.window\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "plot-empty-type-error",
+   "status": 1,
+   "stderr": "Error in plot.xy(xy, type, ...) : invalid plot type\nCalls: plot -> plot.default -> plot.xy\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "plot-negative-color-error",
+   "status": 1,
+   "stderr": "Error in plot.xy(xy, type, ...) : \n  numerical color values must be >= 0, found -1\nCalls: plot -> plot.default -> plot.xy\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "plot-color-names-as-r-reads-them",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "plot-literal-dollar-labels",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/graphics/test_1.R",

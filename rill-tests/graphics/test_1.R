@@ -42,3 +42,21 @@ plot(1:3, col = "nosuchcolor")
 plot(1:3); abline(h = 2, col = "nosuchcolor")
 #-- output-before-error-kept
 plot(1:3); print("drawn"); lines(1:4, 1:3)
+#-- abline-nonfinite-coefficients-error
+plot(1:3); abline(NA_real_, 1)
+#-- abline-nonfinite-pair-error
+plot(1:3); abline(c(1, Inf))
+#-- abline-three-coefficients-warns
+x <- 1:5; z <- c(1, 0, 0, 1, 1); y <- c(2, 4, 7, 7, 9); plot(x, y); abline(lm(y ~ x + z))
+#-- plot-nonfinite-xlim-error
+plot(1:3, xlim = c(0, Inf))
+#-- plot-missing-ylim-error
+plot(1:3, ylim = c(NA, 2))
+#-- plot-empty-type-error
+plot(1:3, type = "")
+#-- plot-negative-color-error
+plot(1:3, col = -1)
+#-- plot-color-names-as-r-reads-them
+plot(1:3, col = "Dark Green"); points(2, 2, col = "purple", cex = 2); lines(1:3, col = "gray50"); abline(h = 2, col = 8)
+#-- plot-literal-dollar-labels
+plot(1:3, xlab = "$x$", main = "$test$")
