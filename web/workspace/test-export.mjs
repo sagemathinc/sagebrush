@@ -115,10 +115,11 @@ const openFiles = async () => {
 // (onHand stamps the handoff, window.__handT: the near-cap scenarios' long tasks end there, as the counted harness's
 // window does (test-export-scale.mjs, click to handoff); the harness's own read-back of the archive after it (base64 on
 // the page's thread, exportOnce) is the test's, not the export's)
-// (a near-cap record's read, inside the export, bounded by the same machine's plain read of it: one and a half times the
-// longest task that read showed (taken as 50 ms when it showed none: the long-task observer sees only tasks over 50 ms),
-// plus 25 ms)
-const readBound = (plain) => Math.round(1.5 * Math.max(plain, 50) + 25);
+// (a near-cap record's read, inside the export, bounded by the same machine's plain read of it: the longest task that
+// read showed (taken as 50 ms when it showed none: the long-task observer sees only tasks over 50 ms), plus 50 ms.  An
+// additive margin, not a factor: an extra copy of a board after its read showed as 252 ms against a 158 ms plain read,
+// which 1.5 times passed and this fails; CI's slow runners: 210 ms against 244)
+const readBound = (plain) => Math.max(plain, 50) + 50;
 const hooks = (extra = "") => ev(`(() => { window.__exp = null; window.__handT = 0; window.__SB_EXPORT_TEST__ = { noPicker: true, onHand: (blob, name, then) => { window.__handT = performance.now(); window.__exp = { blob, name, then }; }, stats: {}, ${extra} }; return 1; })()`);
 /** The handoff's cleanup let run (the test has read the archive), then its end awaited: no export's lock left. */
 const LOCKS = `navigator.locks.query().then((q) => q.held.filter((l) => l.name.startsWith("sagebrush-export:")).length)`;
