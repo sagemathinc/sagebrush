@@ -175,8 +175,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # (2 shards, the CI capacity ruling, Nov 22 2026: the org's 60 concurrent jobs; setup is most of a short shard)
-        shard: [1, 2]
+        # (3 shards: 2 since the CI capacity ruling, Nov 22 2026, the org's 60 concurrent jobs, setup most of a short
+        # shard; then 3, Dec 2 2026, when every merge group's node-tests ran on the same spot VMs (Xeon 8481C) at
+        # about 20 and 22 minutes a shard, the group's longest job. test/ci-paths.test.ts checks the count's three uses)
+        shard: [1, 2, 3]
     runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 30
     steps:
@@ -207,7 +209,7 @@ jobs:
       - run: python3 -m pip install -r .github/requirements-ci.txt
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build
-      - name: Node tests, shard ${{ matrix.shard }}/2
+      - name: Node tests, shard ${{ matrix.shard }}/3
         # CI 44540774555: slowest ordinary test 169 s. Default 300 s per
         # test; seven long sweeps observed at 205-432 s in 44487308167
         # explicitly request 900 s in their test definitions.
@@ -220,7 +222,7 @@ jobs:
           NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR"
         run: |
           mapfile -d '' files < <(find dist/test target -maxdepth 1 -type f -name '*.test.js' ! -name 'magma.test.js' ! -name 'matlab.test.js' ! -name 'sprig*.test.js' -print0 | sort -z)
-          node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" --test-shard=${{ matrix.shard }}/2 "${files[@]}"
+          node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" --test-shard=${{ matrix.shard }}/3 "${files[@]}"
       # (read-only memory and CPU telemetry: the cgroup this step runs in, which is the whole job so far, its
       # install, build and every test of the shard, not the parity test alone; printed even when a step before failed;
       # a file that is missing or unreadable is printed as unavailable, never as 0)
