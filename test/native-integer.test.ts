@@ -168,6 +168,40 @@ test("Sage mode: Integer(x) takes an int, a bool or an Integer itself; NumPy's s
   );
 });
 
+test("Sage mode: an Integer compared with anything not int-like answers as the shared comparison does, both orders, every op", () => {
+  // (the compiled comparisons go straight to the rich-comparison dispatch then; operator's functions, the shared
+  // comparison, are the reference)
+  const src = [
+    "import operator as op, fractions",
+    "class C:",
+    "    def __eq__(s, o): return 'C.eq'",
+    "    def __ne__(s, o): return 'C.ne'",
+    "    def __lt__(s, o): return 'C.lt'",
+    "    def __le__(s, o): return 'C.le'",
+    "    def __gt__(s, o): return 'C.gt'",
+    "    def __ge__(s, o): return 'C.ge'",
+    "class N:",
+    "    def __eq__(s, o): return NotImplemented",
+    "    def __lt__(s, o): return NotImplemented",
+    "    def __gt__(s, o): return NotImplemented",
+    "c, n = C(), N()",
+    "others = [fractions.Fraction(11, 2), fractions.Fraction(5), 11/2, 5.5, 5.0, 'a', [5], c, n, None]",
+    "def r(f):",
+    "    try:",
+    "        return repr(f())",
+    "    except TypeError:",
+    "        return 'TypeError'",
+    "got, ref = [], []",
+    "for o in others:",
+    "    got.append([r(lambda: 5 == o), r(lambda: 5 != o), r(lambda: 5 < o), r(lambda: 5 <= o), r(lambda: 5 > o), r(lambda: 5 >= o),",
+    "                r(lambda: o == 5), r(lambda: o != 5), r(lambda: o < 5), r(lambda: o <= 5), r(lambda: o > 5), r(lambda: o >= 5)])",
+    "    ref.append([r(lambda: f(5, o)) for f in (op.eq, op.ne, op.lt, op.le, op.gt, op.ge)] + [r(lambda: f(o, 5)) for f in (op.eq, op.ne, op.lt, op.le, op.gt, op.ge)])",
+    "print(type(5).__name__, got == ref)",
+    "for g in got: print(' '.join(g))",
+  ].join("\n");
+  assert.equal(cli("--sage", "-c", src), EXPECTED_CMP);
+});
+
 test("Sage mode: a Python subclass of Integer keeps its own methods", () => {
   const src = [
     "class Z(type(1)):",
@@ -245,3 +279,18 @@ test("Python mode's generated code is unchanged; Sage mode's calls Integer's ope
 });
 
 const PY_CODEGEN_SHA256 = "94269fe1fa12843b5d8a8c130bf90a59f36fd523abff395529c7269d831c698d";
+
+// (Fraction(11, 2), Fraction(5), the Rational 11/2, 5.5, 5.0, a str, a list, an object with its own comparisons,
+// one whose methods decline, None; each row: 5 op x for == != < <= > >=, then x op 5)
+const EXPECTED_CMP =
+  "Integer True\n" +
+  "False True True True False False False True False False True True\n" +
+  "True False False True False True True False False True False True\n" +
+  "False True True True False False False True False False True True\n" +
+  "False True True True False False False True False False True True\n" +
+  "True False False True False True True False False True False True\n" +
+  "False True TypeError TypeError TypeError TypeError False True TypeError TypeError TypeError TypeError\n" +
+  "False True TypeError TypeError TypeError TypeError False True TypeError TypeError TypeError TypeError\n" +
+  "'C.eq' 'C.ne' 'C.gt' 'C.ge' 'C.lt' 'C.le' 'C.eq' 'C.ne' 'C.lt' 'C.le' 'C.gt' 'C.ge'\n" +
+  "False True TypeError TypeError TypeError TypeError False True TypeError TypeError TypeError TypeError\n" +
+  "False True TypeError TypeError TypeError TypeError False True TypeError TypeError TypeError TypeError\n";
