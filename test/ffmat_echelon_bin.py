@@ -589,7 +589,7 @@ def case_kernelmem():
     ok("wide kernels within the first admission up to the second check; the reply dead before the basis")
 
 
-def stop_latency(step, delays, need=3, repeats=2):
+def stop_latency(step, delays, need=3, repeats=2, strict=True):
     """The worst time from a SIGINT, sent `delay` seconds after step()
     starts, to its KeyboardInterrupt, over the delays.  The signal comes
     from a helper process (no thread or lock in this one, which an
@@ -601,7 +601,11 @@ def stop_latency(step, delays, need=3, repeats=2):
     own start-up (tens of ms, which pushed an early delay past a copy).
     Each delay is measured `repeats` times and the least latency kept: an
     uninterruptible region gives the same latency each time, a stall of a
-    shared machine does not (596.7 ms once, where a frame copy took 65 ms)."""
+    shared machine does not (596.7 ms once, where a frame copy took 65 ms).
+    A SIGINT that arrives before the step starts (this process woke late)
+    is a delay that did not land.  With strict false, too few landed
+    delays give 0.0 (nothing seen) rather than an AssertionError, so a
+    caller's retry runs."""
     import signal
     import subprocess
     import time
@@ -612,12 +616,16 @@ def stop_latency(step, delays, need=3, repeats=2):
         helper = subprocess.Popen([sys.executable, "-c",
                                    "import os, sys, time\ntime.sleep(max(0.0, %r - time.time()))\nt = time.time()\nos.kill(%d, %d)\nprint(repr(t), flush=True)" % (start + d, os.getpid(), int(signal.SIGINT))],
                                   stdout=subprocess.PIPE, text=True)
-        time.sleep(max(0.0, start - time.time()))
         caught = None
+        entered = False
         try:
+            time.sleep(max(0.0, start - time.time()))
+            entered = True
             step()
         except KeyboardInterrupt:
-            caught = time.time()
+            # (before the step: not a measurement of it)
+            if entered:
+                caught = time.time()
         while True:
             # (the helper may still send: stop it, then drain its signal)
             try:
@@ -632,6 +640,8 @@ def stop_latency(step, delays, need=3, repeats=2):
         if caught is not None and sent is not None:
             least[d] = min(least.get(d, caught - sent), caught - sent)
     landed = len(least)
+    if landed < need and not strict:
+        return 0.0
     assert landed >= need, "only %d of %d delays landed inside the step" % (landed, len(delays))
     return max(least.values()) * 1e3
 
@@ -686,9 +696,11 @@ def case_cops():
     def mutant(step, ds, tries=3):
         # (a mutant control passes on the first of `tries` measurements that
         # sees its copy: on a loaded machine the copy can drift past a
-        # delay meant to land inside it)
+        # delay meant to land inside it.  One measurement per delay, not the
+        # least of two, which would hide the copy; a try where too few
+        # delays land is one that saw nothing, and the next try runs)
         for _ in range(tries):
-            ms = stop_latency(step, ds())
+            ms = stop_latency(step, ds(), repeats=1, strict=False)
             if ms > seen:
                 break
         return ms
@@ -732,8 +744,14 @@ def case_cops():
     dur = time.perf_counter() - t
     # (the binding borrows a single bytes request, and builds the reply as one
     # bytes at the end: a Stop in the call's last single copy lands in it)
-    late = [max(0.0, dur - copy * f) for f in (0.95, 0.8, 0.6)]
-    results["reply out (mutant: one bytes)"] = mutant(lambda: call_bin(one), lambda: late + delays(dur, 6))
+    # (each try times the call again and spreads its Stops over the call's
+    # tail, from one copy before its end to a quarter copy before it: under
+    # load the call's length and the copy's both drift, and one Stop at
+    # the start of the reply's copy is enough)
+    def tail():
+        d = timed(lambda: call_bin(one))
+        return [max(0.0, d - copy * f) for f in (1.0, 0.85, 0.7, 0.55, 0.4, 0.25)] + delays(d, 2)
+    results["reply out (mutant: one bytes)"] = mutant(lambda: call_bin(one), tail)
     del one
 
     # 3. the parse: the reply's runs against one frombytes of the rows
