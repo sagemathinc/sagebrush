@@ -379,7 +379,34 @@ endsWith = _affix(str.endswith, "suffix")
 # ---------------------------------------------------------------- sprintf
 
 # a conversion: flags, width, precision and its letter (positional %n$ and * widths are refused below)
-_SPEC = re.compile(r"%(?P<flags>[-+ 0#]*)(?P<width>\d*)(?:\.(?P<prec>\d*))?(?P<conv>[a-zA-Z%])")
+_SPEC = re.compile(r"%(?P<flags>[-+ 0#]*)(?P<width>\d*)(?:\.(?P<prec>\d*))?(?P<conv>[aAdifeEgGosxX])")
+_CONV = re.compile(r"[aAdifeEgGosxX]")
+
+
+def _chunks(f):
+    """The format f as text and conversions.  R 4.5.3 takes a % to the next conversion letter: "%%" is a percent sign,
+    a % with no letter after it is an error naming the rest of f (sprintf("%5%") and sprintf("100%") err), and a
+    conversion with something else before its letter is refused when reached (R errs for "%q%d" but writes "%5 d"
+    as it is)."""
+    out, at = [], 0
+    while True:
+        j = f.find("%", at)
+        if j < 0:
+            out.append(f[at:])
+            return out
+        out.append(f[at:j])
+        if f.startswith("%%", j):
+            out.append("%")
+            at = j + 2
+            continue
+        c = _CONV.search(f, j + 1)
+        if c is None:
+            out.append(("bad", f[j:]))
+            return out
+        m = _SPEC.fullmatch(f[j:c.end()])
+        # (refused when reached, as R's errors are: R 4.5.3, sprintf(c("%", "%q%d"), 1L) is the "%" error)
+        out.append(m if m is not None else ("refuse", f[j:c.end()]))
+        at = c.end()
 
 # (R 4.5.3's words for a value its conversion doesn't take, by the value's type)
 _USE = {"double": "use format %f, %e, %g or %a for numeric objects",
@@ -546,6 +573,9 @@ def sprintf(sess, call, args):
     lens = [len(fmt_v.data)] + [len(v.data) for v in vals]
     if min(lens) == 0:
         return RVector("character", [])
+    for v in vals:
+        if v.type not in _USE:
+            raise NotSupported("sprintf() of %s values" % v.type)
     n = max(lens)
     # (every argument recycles to the longest only if its length divides it: R 4.5.3, sprintf("%d:%d", 1:2, 1:3))
     if any(n % k for k in lens):
@@ -558,16 +588,9 @@ def sprintf(sess, call, args):
             continue
         if "*" in f or re.search(r"%\d+\$", f):
             raise NotSupported("sprintf() with * widths or numbered arguments")
-        pieces, at = [], 0
-        for m in _SPEC.finditer(f):
-            pieces.append(f[at:m.start()])
-            pieces.append(m)
-            at = m.end()
-        pieces.append(f[at:])
-        parsed.append(pieces)
-    used = max((sum(1 for p in ps if not isinstance(p, str) and p.group("conv") != "%") for ps in parsed if ps), default=0)
-    if used > len(vals):
-        raise RError("too few arguments", call)
+        parsed.append(_chunks(f))
+    used = max((sum(1 for p in ps if not isinstance(p, str) and not (isinstance(p, tuple) and p[0] == "bad"))
+                for ps in parsed if ps), default=0)
     sargs = [_Arg(v) for v in vals]
     first = [True]
 
@@ -580,9 +603,15 @@ def sprintf(sess, call, args):
         for p in ps:
             if isinstance(p, str):
                 out.append(p)
-            elif p.group("conv") == "%":
-                out.append("%")
+            elif isinstance(p, tuple) and p[0] == "bad":
+                raise RError("unrecognised format specification '%s'" % p[1], call)
             else:
+                # (a conversion with no argument left errs when it is reached, after the elements and conversions
+                # before it: R 4.5.3, sprintf(c("%", "%d")) is the "%" error, sprintf("%d %d", "a") the "%d" one)
+                if k == len(sargs):
+                    raise RError("too few arguments", call)
+                if isinstance(p, tuple):
+                    raise NotSupported("sprintf()'s format specification '%s'" % p[1])
                 if first[0] and i == 0:
                     sargs[k].convert(sess, call, p.group(0), p.group("conv"))
                 out.extend(sargs[k].pieces(i, p, call))
@@ -592,7 +621,15 @@ def sprintf(sess, call, args):
         return out
     held, build = _built(n, pieces)
     with held:
-        return RVector("character", build())
+        out = RVector("character", build())
+    if len(vals) > used:
+        # (R 4.5.3: sprintf("%d", 1L, 2L) warns "one argument not used by format '%d'", naming a format only if it is
+        # the only one: sprintf(c("x", "y"), 1, 2) warns "2 arguments not used by format")
+        k = len(vals) - used
+        f = fmt_v.data
+        sess.warn("%s not used by format%s" % ("one argument" if k == 1 else "%d arguments" % k,
+                                               " '%s'" % ("NA" if f[0] is None else f[0]) if len(f) == 1 else ""), call)
+    return out
 
 
 # ---------------------------------------------------------------- format and formatC
@@ -603,8 +640,8 @@ def _from_string(v, sess, call, first=True):
     if first and isinstance(v, RVector) and len(v.data) > 1 and v.type in ("logical", "integer", "double", "character"):
         v = RVector(v.type, v.data[:1])
     if isinstance(v, RVector) and v.type == "character" and len(v.data) == 1:
-        from .base import _digits_integer
-        k, warning = _digits_integer(v)
+        from .base import _integer_scalar
+        k, warning = _integer_scalar(v)
         if warning:
             sess.warn(warning, call)
         return RVector("integer", [k])
@@ -690,8 +727,8 @@ def _format(sess, call, args):
     else:
         # (as.integer of its first element, 1 to 22: R 4.5.3, format(pi, digits = "3") is "3.14", digits = 2.7 is
         # 2, digits = NA "invalid value -2147483648 for 'digits' argument")
-        from .base import _digits_integer
-        k, warning = _digits_integer(digits)
+        from .base import _integer_scalar
+        k, warning = _integer_scalar(digits)
         if warning:
             sess.warn(warning, call)
         if k is None or not 1 <= k <= 22:
@@ -722,7 +759,7 @@ def _format(sess, call, args):
         # (as.integer of its first element, strings and complex values as R coerces them; NA, out of range or
         # none is an error, a negative width pads nothing: R 4.5.3, format(1, width = Inf) warns "NAs introduced
         # by coercion to integer range" before its error, width = 4+1i is 4 with "imaginary parts discarded")
-        from .base import _digits_integer
+        from .base import _integer_scalar
         if isinstance(width, RVector) and width.type == "complex" and width.data and width.data[0] is not None:
             z = width.data[0]
             if z.imag == z.imag and z.imag != 0 and z.real == z.real and abs(z.real) != math.inf \
@@ -730,7 +767,7 @@ def _format(sess, call, args):
                 # (R 4.5.3's warning there depends on the value: 2147483648+1i warns of the imaginary part,
                 # -2147483648+1i of the range)
                 raise NotSupported("format(width =) of a complex value with an imaginary part, out of range")
-        k, warning = _digits_integer(width)
+        k, warning = _integer_scalar(width)
         if warning:
             sess.warn(warning, call)
         if k is None:
