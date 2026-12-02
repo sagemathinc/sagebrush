@@ -7,6 +7,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Database } from "bun:sqlite";
+import { sampleRecord } from "../cli.ts";
 
 const root = process.argv[2];
 if (!root) throw new Error("usage: auth-cli.ts <run-dir>");
@@ -26,6 +27,36 @@ const exitOf = (p: { exitCode: number | null; signalCode: string | null; once(e:
   p.exitCode !== null || p.signalCode !== null ? Promise.resolve() : new Promise<void>((res) => p.once("exit", () => res()));
 const run = (...a: string[]) => spawnSync(process.execPath, [CLI, ...a], { encoding: "utf8" });
 const otpOf = (s: string) => s.match(/One-time password[^:]*: ([0-9A-Z-]+)/)?.[1] ?? null;
+
+// ---- check's disk-state sample (sampleRecord), against scripted lock probes and records: each try's pair is its own
+{
+  type Probe = "take" | "held" | "absent";
+  const sample = (probes: Probe[], reads: string[]) => {
+    let closed = 0, taken = 0, p = 0, r = 0;
+    const out = sampleRecord(() => {
+      const x = probes[p++];
+      if (x === undefined) throw new Error("probed too often");
+      if (x !== "take") return x;
+      taken++;
+      return { close: () => { closed++; } };
+    }, () => reads[r++]);
+    return { ...out, probes: p, closed, taken };
+  };
+  let s = sample(["take"], ["clean"]);
+  ok(s.rec === "clean" && !s.running && s.probes === 1 && s.closed === 1, "sample: the lock taken: read under it, no server");
+  s = sample(["held", "held"], ["armed"]);
+  ok(s.rec === "armed" && s.running && s.probes === 2, "sample: held before and after the read: a running server's record");
+  s = sample(["held", "take", "take"], ["armed", "armed"]);
+  ok(s.rec === "armed" && !s.running && s.probes === 3 && s.closed === s.taken, `sample: a server stopping during the read: the lock taken on the retry, not running (${JSON.stringify(s)})`);
+  // (a try that saw a server start, then a retry that takes the lock: the server already gone; an "armed" read under the
+  // lock is a stopped server's, never taken for a running one's from the earlier try)
+  s = sample(["absent", "held", "take"], ["armed", "armed"]);
+  ok(s.rec === "armed" && !s.running && s.probes === 3 && s.closed === s.taken, `sample: running on one try, the lock taken on the next: not running (${JSON.stringify(s)})`);
+  s = sample(["absent", "held", "held", "held"], ["armed", "armed"]);
+  ok(s.rec === "armed" && s.running && s.probes === 4, "sample: a first serve starting during the read: the pair taken again, running");
+  s = sample(["held", "absent", "held", "absent", "held", "absent"], ["a", "b", "c"]);
+  ok(s.rec === "c" && !s.running && s.probes === 6, "sample: a server that keeps changing: three tries, then the last pair");
+}
 
 // ---- the data directory's checks
 const wide = join(root, "wide");
