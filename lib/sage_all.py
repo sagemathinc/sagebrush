@@ -16,6 +16,9 @@ import sys as _sys_limit
 # session's memory, admitted before any copy: src/runtime/format.ts)
 _sys_limit.set_int_max_str_digits(0)
 from fractions import Fraction as _Fraction
+# (the runtime's native Integer, or None: Rational's entry points take it as
+# a plain int, so their arithmetic stays on int's fast paths)
+from _sage_lang import _NativeInteger
 from copy import copy, deepcopy  # (globals in Sage)
 
 __all__ = [
@@ -551,7 +554,9 @@ def _lift(name):
     binop = getattr(_operator, base) if base in ("add", "sub", "mul", "truediv") else None
 
     def f(a, b):
-        if _real_kind(b) in ("rr", "rdf"):
+        if type(b) is _NativeInteger:
+            b = int(b)
+        elif _real_kind(b) in ("rr", "rdf"):
             # (RR and RDF convert the rational: Fraction would use a float)
             return NotImplemented
         try:
@@ -597,6 +602,8 @@ def _rational_cmp(name):
 
     def f(a, b):
         t = type(b)
+        if t is _NativeInteger:
+            b, t = int(b), int
         if t is Rational or t is int or t is bool:
             r = fop(a, b)
             return not r if negate else r
@@ -806,6 +813,8 @@ class Rational(_Fraction):
         # denominator are a tuple, Rational((1, 3)); a real number as QQ
         # converts it, the simplest rational that rounds to it: Rational(0.1)
         # is 1/10, not the double's exact value)
+        if type(x) is _NativeInteger:
+            return _Fraction.__new__(cls, int(x))
         if isinstance(x, (bytes, str)):
             n, d = _rational_from_str(x, base)
             return _Fraction.__new__(cls, n, d)
@@ -1968,6 +1977,10 @@ def _QQ(x, d=None):
     element) becomes the simplest rational that rounds to it, an integral
     one itself, as in Sage: QQ(0.1) is 1/10, not the double's exact value
     3602879701896397/36028797018963968 (that is x.exact_rational())."""
+    if type(x) is _NativeInteger:
+        x = int(x)
+    if type(d) is _NativeInteger:
+        d = int(d)
     if d is None and _real_kind(x) is not None:
         return _simplest_rational(x, "QQ of a real number", literal=True)
     return _QQ_exact(x, d)
@@ -1976,6 +1989,10 @@ def _QQ(x, d=None):
 def _QQ_exact(x, d=None):
     """The exact rational x (or x/d); a real number's exact binary value
     (examples of strings in QQ's documentation)."""
+    if type(x) is _NativeInteger:
+        x = int(x)
+    if type(d) is _NativeInteger:
+        d = int(d)
     if isinstance(x, (tuple, list)):
         # (a numerator and a denominator, QQ((1, 2)), as Rational((1, 2)) and
         # as Sage's, its second argument unused; a list or another length a
