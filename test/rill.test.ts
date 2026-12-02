@@ -478,10 +478,10 @@ cases = {
   # of them is built (a number of breaks, and breaks given)
   "cut(z, 4)": 50 * 32 + 50 * 64 + 5 * 64 + 4 * 136,
   "cut(z, c(0, 10, 20, 60))": 50 * 32 + 50 * 64 + 4 * 64 + 3 * 136,
-  # (#3580's review) array: the extents, reserved before they are read, then the values with the dimnames'
-  # strings made from numbers (here 50 of them)
-  "array(x, 50, list(x))": 32 + 50 * 32 + 50 * 136,
-  "array(x, c(5, 10))": 2 * 32 + 50 * 32,
+  # (#3580's review) array: its whole peak in one reservation: each extent (an integer and its conversion, a
+  # double), the values, and the dimnames' strings made from numbers (here 50 of them)
+  "array(x, 50, list(x))": (32 + 64) + 50 * 32 + 50 * 136,
+  "array(x, c(5, 10))": 2 * (32 + 64) + 50 * 32,
   # a list's print: the largest leaf's layout (as print(x) of it) and its longest tag, built then written with its
   # newline; the tag $ and the quoted t t ... t is 1,006 characters, [[k]] 5; three equal leaves are one leaf's peak, not three
   "print(lt)": 136 + 24 + 2 * (1 * (24 + 1) + 1 * len("[1] ")) + 2 * (1006 + 1),

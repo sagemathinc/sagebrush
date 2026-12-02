@@ -141,7 +141,8 @@ def array(sess, call, args):
     # (the whole peak reserved first: the extents, the values, and the dimnames' strings made from numbers)
     made = sum(len(d.data) for d in (dn_arg.data if isinstance(dn_arg, RList) else ())
                if isinstance(d, RVector) and d.type != "character")
-    with mem.reserve(count, "integer", (n, t), (made, "character")):
+    # (an extent costs an integer and its conversion from the value read: a double's, held while it is read)
+    with mem.reserve(count, "integer", (count, "double"), (n, t), (made, "character")):
         dims = [d for d, _ in _extent_values(a["dim"], "array(dim =)")] if "dim" in a else [n]
         vals = [None] * n if not data else list(itertools.islice(itertools.cycle(data), n))
         attrs = {"dim": RVector("integer", dims)}
@@ -162,7 +163,7 @@ def dim_assign(sess, call, args):
         return RVector(x.type, x.data, attrs or None)
     if not isinstance(value, RVector):
         raise NotSupported("dim<- of this kind of value")
-    with mem.reserve(len(value.data), "integer"):
+    with mem.reserve(len(value.data), "integer", (len(value.data), "double")):
         return _dim_assign(sess, call, x, value)
 
 
@@ -205,16 +206,20 @@ def print_array(v, write, opts, quote=True):
     nr, nc = dims[0], dims[1]
     size = nr * nc
     later = dims[2:]
-    labels = []
-    for k, d in enumerate(later):
-        names = dn.data[k + 2] if dn is not None else NULL
-        labels.append([names.data[i] if names is not NULL else str(i + 1) for i in range(d)])
+    slice_names = [dn.data[k + 2] if dn is not None else NULL for k in range(len(later))]
+
+    def label(k, i):
+        # (each heading's parts made as its slice prints: nothing proportional to the slices is built first)
+        if slice_names[k] is NULL:
+            return str(i + 1)
+        e = slice_names[k].data[i]
+        return "NA" if e is None else e
     rows_cols = None
     if dn is not None and (dn.data[0] is not NULL or dn.data[1] is not NULL):
         rows_cols = RList([dn.data[0], dn.data[1]])
     index = [0] * len(later)
     for s in range(len(v.data) // size if size else _count(later)):
-        lab = ", ".join("NA" if labels[k][index[k]] is None else labels[k][index[k]] for k in range(len(later)))
+        lab = ", ".join(label(k, index[k]) for k in range(len(later)))
         write(", , " + lab + "\n\n")
         attrs = {"dim": RVector("integer", [nr, nc])}
         if rows_cols is not None:
@@ -248,8 +253,8 @@ class _Slice:
 
 def print_need(v):
     """print_array's peak as (strings, bytes beyond them), base._print_reservation's rule: a one-dimensional
-    array as its named vector; for three or more, the largest slice's matrix need (mat.print_need, the slices
-    read in place) and its heading, the slice's copy reserved as it prints."""
+    array as its named vector; for three or more, every slice's matrix need (mat.print_need, the slices read in
+    place) and heading, as the whole printout is held; each slice's copy is reserved as it prints."""
     from . import mat
     from .base import ESCAPE_BOUND, _print_need
     dims = v.attrs["dim"].data
@@ -265,16 +270,24 @@ def print_need(v):
     heading = 0
     for k, d in enumerate(dims[2:]):
         names = dn.data[k + 2] if dn is not None else NULL
-        heading += 2 + (max([4 if e is None else ESCAPE_BOUND * len(e) for e in names.data] + [0])
-                        if names is not NULL else len(str(d)))
+        widest = len(str(d))
+        if names is not NULL:
+            widest = 0
+            for e in names.data:
+                b = 4 if e is None else ESCAPE_BOUND * len(e)
+                if b > widest:
+                    widest = b
+        heading += 2 + widest
+    # (the whole printout is held, every slice's lines and heading: the sum over the slices, read in place)
     strings = extra = 0
     for s in range(_count(dims[2:])):
         attrs = {"dim": RVector("integer", [nr, nc])}
         if rows_cols is not None:
             attrs["dimnames"] = rows_cols
         k, b = mat.print_need(RVector(v.type, _Slice(v.data, s * size, size), attrs))
-        strings, extra = max(strings, k), max(extra, b)
-    return strings, extra + 2 * (heading + 8)
+        strings += k
+        extra += b + 2 * (heading + 8)
+    return strings, extra
 
 
 def _count(later):
