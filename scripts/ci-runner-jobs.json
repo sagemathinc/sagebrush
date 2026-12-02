@@ -4,29 +4,22 @@
   "workflow": ".github/workflows/ci.yml",
   "events": [
     "merge_group",
-    "push refs/heads/master",
-    "push refs/heads/track/*"
+    "push refs/heads/master"
   ],
   "jobs": [
     "census",
     "changes",
-    "checks",
     "ci",
     "conformance",
     "engine-clippy",
-    "engine-cpython",
-    "engine-language",
     "engine-modes",
-    "engine-node",
     "engine-rust",
     "engine-unsafe-sweep",
     "engine-wasm",
     "examples",
     "examples-census",
-    "export-controls",
     "interrupt-matrix",
     "language-node",
-    "lookalike-controls",
     "modes",
     "mpmath-suite",
     "node-tests",
@@ -35,14 +28,12 @@
     "sprig",
     "wasm-modules",
     "web-artifacts",
-    "web-browser",
     "web-export",
     "web-lookalike",
     "web-runner",
     "web-runner-sync",
     "web-sync",
-    "web-sync-ops",
-    "webkit"
+    "web-sync-ops"
   ],
   "not_for": {
     "wasm-modules": [

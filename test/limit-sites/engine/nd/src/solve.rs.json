@@ -1,0 +1,42 @@
+{
+ "engine/nd/src/solve.rs :: empty_nonfinite_and_refused :: assert!(solve_work_len(mode, usize::MAX, 1).is_none() && solve_work_len(mode, 1 << 33, 1).is_none() && solve_work_len(mode, 4, usize::MAX).is_none()); #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd tests: deliberately overflowing sizes (usize::MAX, 1 << 33) that must be refused, and edge values (f64::MAX) for the square root; refuses no user work"
+ },
+ "engine/nd/src/solve.rs :: eta :: let an = (0..n).map(|i| (0..n).map(|p| a[i + p * n].abs()).sum::<f64>()).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd oracle arithmetic: f64::max as the max function in norms and backward errors (tests); refuses nothing"
+ },
+ "engine/nd/src/solve.rs :: eta :: let res = (0..n).map(|i| (b[i] - (0..n).map(|p| a[i + p * n] * x[p]).sum::<f64>()).abs()).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd oracle arithmetic: f64::max as the max function in norms and backward errors (tests); refuses nothing"
+ },
+ "engine/nd/src/solve.rs :: nearly_singular_on_each_path :: assert!((rep.rcond - d).abs() <= 2.0 * eps * d, \"diagonal rcond is (1 / max |1/d_i|) / max |d_i|: {rep:?}\"); #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd oracle arithmetic: f64::max as the max function in norms and backward errors (tests); refuses nothing"
+ },
+ "engine/nd/src/solve.rs :: structure_near_misses :: let want = (0..n).map(|j| (0..n).map(|i| t[i + j * n].abs()).sum::<f64>()).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd oracle arithmetic: f64::max as the max function in norms and backward errors (tests); refuses nothing"
+ },
+ "engine/nd/src/solve.rs :: the_audits_witnesses_in_matlab_mode :: let (x, rep, _) = run(k, &[f64::MAX], &[f64::MAX], 1, 1); #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd tests: edge values (f64::MAX, 2^-1074) of the diagonal rcond and the MATLAB-mode solve at the ends of the range; refuses no user work"
+ },
+ "engine/nd/src/solve.rs :: the_report_rcond_of_the_largest_double_is_1 :: assert_eq!(x, [1.0 / f64::MAX]); #0": {
+  "class": "none",
+  "owner": "engine/nd",
+  "reason": "refuses nothing: a unit test of rcond at the largest and smallest doubles; the census matches f64::MAX, the test's input, not a limit"
+ },
+ "engine/nd/src/solve.rs :: the_report_rcond_of_the_largest_double_is_1 :: let (x, rep, _) = run(Kernel::Scalar, &[f64::MAX], &[1.0], 1, 1); #0": {
+  "class": "none",
+  "owner": "engine/nd",
+  "reason": "refuses nothing: a unit test of rcond at the largest and smallest doubles; the census matches f64::MAX, the test's input, not a limit"
+ }
+}
