@@ -172,3 +172,247 @@ case("linear-predict-50x2", lambda: lin2.predict(np.zeros((50, 1))).shape)
 case("linear-predict-51x2", lambda: lin2.predict(np.zeros((51, 1))))
 ridge2 = Ridge().fit(rs_lin.rand(4, 1), rs_lin.rand(4, 2))
 case("ridge-predict-51x2", lambda: ridge2.predict(np.zeros((51, 1))))
+
+# KMeans: the n_samples x n_clusters distances and the n_clusters x n_features centers, charged before any seeding
+# (k-means++, "random" or a callable init) and before any Lloyd iteration; predict's distances before the product
+from sklearn.cluster import KMeans
+import sklearn.cluster as _cluster
+
+
+def should_not_init(*args, **kwargs):
+    raise AssertionError("called init before checking the distance budget")
+
+
+case("kmeans-fit-51x2", lambda: KMeans(2, init=should_not_init).fit(np.zeros((51, 1))))
+km = KMeans(2, random_state=0).fit(np.zeros((50, 1)))
+case("kmeans-predict-50x2", lambda: km.predict(np.zeros((50, 1))).shape)
+case("kmeans-predict-51x2", lambda: km.predict(np.zeros((51, 1))))
+
+
+def stages_before(fn):
+    """fn's exception (or its result) and the stages of the fit that ran, in order: k-means++ seeding, a Lloyd run
+    and a labels pass (each the first time it is called)."""
+    hits = []
+    names = ("_kmeans_plusplus", "_lloyd", "_labels")
+    saved = {n: getattr(_cluster, n) for n in names}
+
+    def recorded(n):
+        def f(*args, **kwargs):
+            if n not in hits:
+                hits.append(n)
+            return saved[n](*args, **kwargs)
+        return f
+
+    for n in names:
+        setattr(_cluster, n, recorded(n))
+    try:
+        return ("no exception", fn(), hits)
+    except Exception as e:
+        return (type(e).__name__, str(e), hits)
+    finally:
+        for n, f in saved.items():
+            setattr(_cluster, n, f)
+
+
+rs_km = np.random.RandomState(2)
+case("kmeans-fit-50x2-stages", lambda: stages_before(lambda: KMeans(2, random_state=0).fit(rs_km.rand(50, 1)).cluster_centers_.shape))
+case("kmeans-fit-51x2-refused-before", lambda: stages_before(lambda: KMeans(2, random_state=0).fit(rs_km.rand(51, 1))))
+case("kmeans-centers-2x50-stages", lambda: stages_before(lambda: KMeans(2, random_state=0).fit(rs_km.rand(2, 50)).cluster_centers_.shape))
+case("kmeans-centers-2x51-refused-before", lambda: stages_before(lambda: KMeans(2, random_state=0).fit(rs_km.rand(2, 51))))
+case("kmeans-centers-callable-2x51-refused-before", lambda: KMeans(2, init=should_not_init).fit(rs_km.rand(2, 51)))
+
+
+# (an array init: check_array copies it, so its cells are charged first, read from its shape without converting it.
+# A well-formed init is charged as the centers, any other shape at its own size. The seam wraps the check_array that
+# KMeans calls and, while that runs, records each np.asarray, np.ascontiguousarray and np.array call. Any of them
+# given more than a million cells refuses, so a copy that should not happen fails cleanly. At the limit the seam
+# sees the conversion and the copy; under it, a malformed init gets scikit-learn's shape error after them.)
+def conversions_before(fn):
+    """fn's exception (or its result) and the NumPy conversions reached inside KMeans's check_array."""
+    hits = []
+    names = ("asarray", "ascontiguousarray", "array")
+    saved_check = _cluster.check_array
+
+    def recorded(n, f):
+        def g(a, *args, **kwargs):
+            hits.append(n)
+            if getattr(a, "size", 0) > 10 ** 6:
+                raise RuntimeError("np.%s reached with %d cells" % (n, a.size))
+            return f(a, *args, **kwargs)
+        return g
+
+    def check_array(*args, **kwargs):
+        hits.append("check_array")
+        saved = {n: getattr(np, n) for n in names}
+        for n in names:
+            setattr(np, n, recorded(n, saved[n]))
+        try:
+            return saved_check(*args, **kwargs)
+        finally:
+            for n, f in saved.items():
+                setattr(np, n, f)
+
+    _cluster.check_array = check_array
+    try:
+        return ("no exception", fn(), hits)
+    except Exception as e:
+        return (type(e).__name__, str(e), hits)
+    finally:
+        _cluster.check_array = saved_check
+
+
+case("kmeans-init-2x50-conversions", lambda: conversions_before(
+    lambda: KMeans(2, init=rs_km.rand(2, 50)).fit(rs_km.rand(2, 50)).cluster_centers_.shape))
+case("kmeans-init-2x51-refused-before", lambda: conversions_before(
+    lambda: KMeans(2, init=rs_km.rand(2, 51)).fit(rs_km.rand(2, 51))))
+case("kmeans-init-list-2x51-refused-before", lambda: conversions_before(
+    lambda: KMeans(2, init=[[0.5] * 51, [1.5] * 51]).fit(rs_km.rand(2, 51))))
+# (malformed: 50 features for X's 3 fits, and gets scikit-learn's error; 51, or a billion in a broadcast view of one
+# value, is refused before any conversion)
+case("kmeans-init-bad-features-2x50", lambda: conversions_before(
+    lambda: KMeans(2, init=rs_km.rand(2, 50)).fit(rs_km.rand(2, 3))))
+case("kmeans-init-bad-features-2x51-refused-before", lambda: conversions_before(
+    lambda: KMeans(2, init=rs_km.rand(2, 51)).fit(rs_km.rand(2, 3))))
+case("kmeans-init-bad-features-huge-refused-before", lambda: conversions_before(
+    lambda: KMeans(2, init=np.broadcast_to(0.0, (2, 10 ** 9))).fit(rs_km.rand(2, 3))))
+case("kmeans-init-1d-huge-refused-before", lambda: conversions_before(
+    lambda: KMeans(2, init=np.broadcast_to(0.0, (10 ** 9,))).fit(rs_km.rand(2, 3))))
+
+
+# (an init with no shape: a range or another sized, indexable sequence is probed through len() and its first element,
+# never converted before its charge. An init whose shape can't be learned without converting it, such as one NumPy
+# converts through __array__, is refused under a finite limit before it is converted. For the whole fit call this
+# seam patches np.asarray, np.array, np.ascontiguousarray and np.shape. Each records, and refuses, a call given the
+# init itself. The __array__-only init also records its own __array__ calls. With no limit, test_kmeans_pinned shows
+# that init converted as before.)
+def init_reached(init, fn):
+    """fn's exception (or its result) and the NumPy calls given `init` itself (and init's own __array__ calls)."""
+    hits = []
+    names = ("asarray", "array", "ascontiguousarray", "shape")
+    saved = {n: getattr(np, n) for n in names}
+
+    def recorded(n):
+        def g(a, *args, **kwargs):
+            if a is init:
+                hits.append("np." + n)
+                raise RuntimeError("np.%s reached with the init" % n)
+            return saved[n](a, *args, **kwargs)
+        return g
+
+    if isinstance(init, ArrayOnly):
+        init.calls = hits
+    for n in names:
+        setattr(np, n, recorded(n))
+    try:
+        return ("no exception", fn(), hits)
+    except Exception as e:
+        return (type(e).__name__, str(e), hits)
+    finally:
+        for n, f in saved.items():
+            setattr(np, n, f)
+
+
+class ArrayOnly:
+    """An array-like known only through __array__: NumPy converts it, and no shape is given without that."""
+
+    def __init__(self, a):
+        self.a = a
+        self.calls = []
+
+    def __array__(self, dtype=None, copy=None):
+        self.calls.append("__array__")
+        return self.a
+
+
+class Rows:
+    """A sized, indexable sequence that is neither a list nor a tuple."""
+
+    def __init__(self, n, row):
+        self.n, self.row = n, row
+
+    def __len__(self):
+        return self.n
+
+    def __getitem__(self, i):
+        if not 0 <= i < self.n:
+            raise IndexError(i)
+        return self.row
+
+
+case("kmeans-init-range-101-refused-before", lambda: (lambda r: init_reached(
+    r, lambda: KMeans(2, init=r, n_init=1).fit(np.zeros((2, 1)))))(range(101)))
+case("kmeans-init-range-1e9-refused-before", lambda: (lambda r: init_reached(
+    r, lambda: KMeans(2, init=r, n_init=1).fit(np.zeros((2, 1)))))(range(10 ** 9)))
+case("kmeans-init-sequence-2x51-refused-before", lambda: (lambda r: init_reached(
+    r, lambda: KMeans(2, init=r).fit(rs_km.rand(2, 51))))(Rows(2, [0.5] * 51)))
+case("kmeans-init-sequence-of-ranges-refused-before", lambda: (lambda r: init_reached(
+    r, lambda: KMeans(2, init=r).fit(rs_km.rand(2, 3))))(Rows(2, range(10 ** 9))))
+case("kmeans-init-array-only-refused-before", lambda: (lambda r: init_reached(
+    r, lambda: KMeans(2, init=r, n_init=1).fit(np.zeros((2, 1)))))(ArrayOnly(np.array([[0.], [1.]]))))
+case("kmeans-init-set-refused-before", lambda: (lambda r: init_reached(
+    r, lambda: KMeans(2, init=r, n_init=1).fit(np.zeros((2, 1)))))({0.0, 1.0}))
+# (only an ndarray's, or pandas's own DataFrame's or Series's, .shape is trusted: any other object NumPy converts through
+# __array__ or __array_interface__ is refused under the limit before it is converted, whatever shape it reports and
+# even if it is a sequence. These objects' __array__ records each call, so each row shows it is never called)
+
+
+class Liar(ArrayOnly):
+    """Reports shape (2, 1), and gives a 2x51 array from __array__."""
+    shape = (2, 1)
+
+
+class InterfaceShaped:
+    """Reports shape (2, 1), and has an __array_interface__ (a plain attribute here) describing 2x51 cells."""
+    shape = (2, 1)
+    __array_interface__ = {"shape": (2, 51), "typestr": "<f8", "version": 3}
+
+
+class SequenceWithArray(ArrayOnly):
+    """Reads as a 2x3 sequence through len() and indexing, and gives 2 x 10**7 cells from __array__."""
+
+    def __len__(self):
+        return 2
+
+    def __getitem__(self, i):
+        if not 0 <= i < 2:
+            raise IndexError(i)
+        return [0., 1., 2.]
+
+
+case("kmeans-init-shape-liar-refused-before", lambda: (lambda r: init_reached(
+    r, lambda: KMeans(2, init=r, n_init=1).fit(np.zeros((2, 1)))))(Liar(np.zeros((2, 51)))))
+case("kmeans-init-shape-array-interface-refused-before", lambda: (lambda r: init_reached(
+    r, lambda: KMeans(2, init=r, n_init=1).fit(np.zeros((2, 1)))))(InterfaceShaped()))
+# (a pandas DataFrame's own shape is trusted: charged as the centers, never converted)
+import pandas as pd
+case("kmeans-init-dataframe-2x51-refused-before", lambda: (lambda r: init_reached(
+    r, lambda: KMeans(2, init=r, n_init=1).fit(rs_km.rand(2, 51))))(pd.DataFrame(np.zeros((2, 51)))))
+case("kmeans-init-sequence-with-array-refused-before", lambda: (lambda r: init_reached(
+    r, lambda: KMeans(2, init=r, n_init=1).fit(np.zeros((2, 3)))))(SequenceWithArray(np.broadcast_to(0.0, (2, 10 ** 7)))))
+
+
+# (predict: its X wrapped in an object that records each matrix product X takes part in, as the Ridge rows do)
+def km_products_before(model, X):
+    hits = []
+
+    class Recording:
+        def __init__(self, a):
+            self.a = a
+            self.shape, self.dtype = a.shape, a.dtype
+
+        def __matmul__(self, other):
+            hits.append("@")
+            return self.a @ other
+
+    saved = KMeans._check_test_data
+    KMeans._check_test_data = lambda self, X: Recording(saved(self, X))
+    try:
+        return ("no exception", model.predict(X).shape, hits)
+    except Exception as e:
+        return (type(e).__name__, str(e), hits)
+    finally:
+        KMeans._check_test_data = saved
+
+
+case("kmeans-predict-50x2-products", lambda: km_products_before(km, np.zeros((50, 1))))
+case("kmeans-predict-51x2-refused-before", lambda: km_products_before(km, np.zeros((51, 1))))

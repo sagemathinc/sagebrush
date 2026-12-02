@@ -120,6 +120,21 @@
       "case": "missing.linear-model",
       "printed": "!! NotImplementedError: sklearn.linear_model.Lasso is not in Sagebrush's sklearn 0.x subset",
       "reason": "as missing.svm: sklearn.linear_model has LinearRegression and Ridge; its other estimators raise NotImplementedError naming themselves"
+    },
+    {
+      "case": "kmeans.elkan",
+      "printed": "!! NotImplementedError: sklearn.cluster.KMeans(algorithm='elkan') is not in Sagebrush's sklearn 0.x subset: use algorithm='lloyd'",
+      "reason": "only Lloyd's algorithm is in the subset; fit refuses algorithm='elkan' rather than run Lloyd's, whose iterations and rounding differ"
+    },
+    {
+      "case": "kmeans.relocation-order",
+      "printed": "!! NotImplementedError: sklearn.cluster.KMeans relocating empty clusters to several farthest samples in NumPy's argpartition order is not in Sagebrush's sklearn 0.x subset",
+      "reason": "scikit-learn moves each empty cluster to one of the samples farthest from their centers, in the order np.argpartition leaves them; Sagebrush's argpartition is a full sort, whose order among the farthest samples can differ, so fit refuses when two or more empty clusters (or ties for the farthest) would make the choice matter. scikit-learn 1.9.1 gives labels [0, 0, 0, 2, 1] and centers [[1.0], [24.0], [15.0]] here. One empty cluster with a single farthest sample is relocated as scikit-learn does (test_kmeans's relocation row)"
+    },
+    {
+      "case": "kmeans.relocation-tie",
+      "printed": "!! NotImplementedError: sklearn.cluster.KMeans relocating empty clusters to several farthest samples in NumPy's argpartition order is not in Sagebrush's sklearn 0.x subset",
+      "reason": "as kmeans.relocation-order, with one empty cluster and two distinct samples tied for the farthest (-4 and 4 from a center at 0): which one np.argpartition puts last decides the fit, and Sagebrush's order can differ. scikit-learn 1.9.1 gives labels [0, 0, 1] and centers [[-2.0], [4.0]] here"
     }
   ],
   "tolerances": [
@@ -142,6 +157,11 @@
       "function": "sklearn.linear_model.Ridge(solver='auto' or 'cholesky').fit (dense): coef_, intercept_ and predict",
       "rule": "as LinearRegression's: within relative 1e-12 (float64) or 1e-5 (float32) of the exact penalized solution (Fractions), normwise; solver_, n_iter_, shapes, dtypes, types, warnings and errors exact; test_linear_model's ~ cases, and test_linear_model_pinned's bits. Observed against scikit-learn 1.9.1 (the largest difference over the largest value): coef_ and predictions 6e-16, intercept_ 4e-15 (the 30 x 5 fits); float32 1.4e-7 (2 float32 ulps)",
       "reason": "the Gram matrix X'X (or XX') and X'y are @ products, whose summation order isn't OpenBLAS's; the Cholesky solve itself multiplies by the diagonal's reciprocals as OpenBLAS's trsm, so small systems with exactly representable products (the 2 x 2 cases here, and #2847's) match scikit-learn to the bit"
+    },
+    {
+      "function": "sklearn.cluster.KMeans().fit (dense, Lloyd): inertia_",
+      "rule": "inertia_ within relative 1e-12 (float64) or 1e-5 (float32) of the exact weighted sum of squared distances (Fractions) from each sample to its fitted center, for the fitted cluster_centers_ and labels_. labels_, predict, cluster_centers_, n_iter_, warnings, errors and the RandomState's next draw are exact. test_kmeans's ~seed rows check this (scikit-learn 1.9.1 passes it too), and test_kmeans_pinned pins Sagebrush's own bits for them. Observed against scikit-learn 1.9.1: 1 ulp (float64 and float32), in a different subset of the 20 seeded rows on each oracle run; the #2847 cases and the small rows with exactly representable sums match to the bit",
+      "reason": "scikit-learn sums inertia_ in an OpenMP prange reduction over the samples, so its last bit depends on the number of threads and the order their partial sums are combined in; Sagebrush sums with NumPy's np.sum. The centers, which decide every later step, are summed in scikit-learn's order and match to the bit"
     }
   ]
 }

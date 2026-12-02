@@ -41,3 +41,16 @@ for name, f in [("few-nonzero", lambda: r.choice(4, 3, replace=False, p=[0.5, 0.
         show("edge " + name, f())
     except Exception as e:
         print("edge", name, "!!", type(e).__name__, e)
+
+# Float32 probabilities are validated at float32 precision. The CDF and
+# draws still use float64. The same values passed as float64 are refused.
+p = np.ones(15, dtype=np.float32) / 15
+for probabilities in (p, p.astype(np.float64)):
+    for replace in (True, False):
+        r = np.random.RandomState(4)
+        try:
+            show("choice-%s-%s" % (probabilities.dtype, replace),
+                 r.choice(15, 4, replace=replace, p=probabilities))
+        except ValueError as exc:
+            print(type(exc).__name__, str(exc))
+        print("next", r.uniform())

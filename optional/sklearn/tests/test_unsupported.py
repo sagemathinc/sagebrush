@@ -66,3 +66,9 @@ case("linear.positive", lambda: LinearRegression(positive=True).fit([[1.0], [2.0
 case("ridge.positive", lambda: Ridge(positive=True).fit([[1.0], [2.0]], [1.0, 2.0]))
 case("ridge.solver", lambda: Ridge(solver="svd").fit([[1.0], [2.0]], [1.0, 2.0]))
 case("missing.linear-model", lambda: __import__("sklearn.linear_model", fromlist=["Lasso"]).Lasso)
+
+# (KMeans: Lloyd's algorithm only, and no relocation whose result rests on np.argpartition's order)
+from sklearn.cluster import KMeans
+case("kmeans.elkan", lambda: KMeans(2, algorithm="elkan").fit([[0.], [1.]]))
+case("kmeans.relocation-order", lambda: KMeans(3, init=np.zeros((3, 1)), n_init=1).fit([[0.], [1.], [2.], [15.], [24.]]))
+case("kmeans.relocation-tie", lambda: KMeans(2, init=np.zeros((2, 1)), n_init=1).fit([[-4.], [0.], [4.]]))

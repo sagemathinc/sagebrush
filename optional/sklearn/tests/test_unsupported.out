@@ -46,3 +46,9 @@ dtype('<U2')
 !! NotImplementedError: sklearn.linear_model.Ridge(solver='svd') is not in Sagebrush's sklearn 0.x subset: use solver='auto' or 'cholesky'
 == missing.linear-model
 !! NotImplementedError: sklearn.linear_model.Lasso is not in Sagebrush's sklearn 0.x subset
+== kmeans.elkan
+!! NotImplementedError: sklearn.cluster.KMeans(algorithm='elkan') is not in Sagebrush's sklearn 0.x subset: use algorithm='lloyd'
+== kmeans.relocation-order
+!! NotImplementedError: sklearn.cluster.KMeans relocating empty clusters to several farthest samples in NumPy's argpartition order is not in Sagebrush's sklearn 0.x subset
+== kmeans.relocation-tie
+!! NotImplementedError: sklearn.cluster.KMeans relocating empty clusters to several farthest samples in NumPy's argpartition order is not in Sagebrush's sklearn 0.x subset
