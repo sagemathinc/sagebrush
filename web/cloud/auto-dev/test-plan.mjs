@@ -9,6 +9,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { makeGitHub } from "./github.mjs";
 import { planCycle, inputsFrom, REQUIRED_JOBS } from "./plan.mjs";
 import { FLAG } from "./flag.mjs";
@@ -193,7 +194,8 @@ test("master's own push run carries every required job: ci-paths' DEV deploy gat
   // (scripts/ci-paths.mjs deploy_gate) keeps these shards, or no master commit would ever be a candidate)
   const files = join(mkdtempSync(join(tmpdir(), "plan-gate-")), "files.txt");
   writeFileSync(files, "src/compile.ts\n");
-  const r = spawnSync(process.execPath, [new URL("../../../scripts/ci-paths.mjs", import.meta.url).pathname], {
+  // (a file path, not the URL's percent-encoded pathname: a checkout whose path has a space)
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL("../../../scripts/ci-paths.mjs", import.meta.url))], {
     encoding: "utf8",
     env: { PATH: process.env.PATH, CI_PATHS_FILES: files, GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master", CI_QUEUE_TESTED: "true" },
   });
