@@ -13,7 +13,7 @@ let n = 0;
 function world() {
   const runs = new Map(), jobs = new Map(), groups = new Map(), issues = new Map(), writes = [], reads = [];
   let nextIssue = 100, labelMade = false;
-  const faults = { closeFails: 0, runsListing: null };
+  const faults = { closeFails: 0, runsListing: null, bodyFails: 0 };
   // (one clock for issues and runs: each creation a second later, as GitHub's created_at)
   let tick = 0;
   const stamp = () => new Date(Date.parse("2026-12-02T00:00:00Z") + 1000 * tick++).toISOString().replace(".000Z", "Z");
@@ -61,6 +61,7 @@ function world() {
     if (method === "POST" && p === "/labels") { labelMade = true; return {}; }
     if (method === "POST" && p === "/issues") { const i = { number: nextIssue++, title: body.title, body: body.body, labels: body.labels, state: "open", user: { login: "github-actions[bot]" }, edits: [], created_at: stamp() }; issues.set(i.number, i); return i; }
     if (method === "PATCH" && (m = /^\/issues\/(\d+)$/.exec(p)) && body.state === "closed" && faults.closeFails > 0) { faults.closeFails--; throw new Error("PATCH answered 503"); }
+    if (method === "PATCH" && /^\/issues\/\d+$/.test(p) && body.body && faults.bodyFails > 0) { faults.bodyFails--; throw new Error("PATCH answered 503"); }
     if (method === "PATCH" && (m = /^\/issues\/(\d+)$/.exec(p))) { const i = issues.get(Number(m[1])); Object.assign(i, body); if (body.body) i.edits.push("github-actions"); return {}; }
     if (method === "POST" && /^\/issues\/\d+\/comments$/.test(p)) return {};
     throw new Error(`unexpected ${method} ${p}`);
@@ -314,7 +315,7 @@ for (const [what, setup] of [
   w.faults.closeFails = 1;
   await assert.rejects(w.run(w.group(M[11], [6], { census: "success" })), /503/);
   const held = w.group(M[11], [9], { changes: "failure" }, "failure", { steps: [{ name: HOLD_STEP, conclusion: "failure" }] });
-  assert.deepEqual(await w.run(held), ["#100: closed (cleared earlier)", "#100: held #9"]);
+  assert.deepEqual(await w.run(held), ["#100: held #9", "#100: closed (cleared earlier)"]);
   assert.equal(w.issues.get(100).state, "closed");
   assert.deepEqual(parseBlock(w.issues.get(100).body).held, [1, 2, 9]);
   // (and when the close fails again in that pass: still recorded)
@@ -324,7 +325,7 @@ for (const [what, setup] of [
   w2.faults.closeFails = 2;
   await assert.rejects(w2.run(w2.group(M[11], [6], { census: "success" })), /503/);
   const held2 = w2.group(M[11], [9], { changes: "failure" }, "failure", { steps: [{ name: HOLD_STEP, conclusion: "failure" }] });
-  assert.deepEqual(await w2.run(held2), ["#100: cleared, its close failed again", "#100: held #9"]);
+  assert.deepEqual(await w2.run(held2), ["#100: held #9", "#100: cleared, its close failed again"]);
   assert.deepEqual(parseBlock(w2.issues.get(100).body).held, [1, 2, 9]);
   n += 5;
 }
@@ -429,5 +430,43 @@ for (const [what, setup] of [
   assert.equal(w.writes.length, before, `${what}: no write`);
   assert.equal(w.issues.get(100).state, "open", `${what}: not closed`);
   n += 3;
+}
+// ---- Codex on #3331 at ba6ae2fc (1): overlapping incidents each keep their own held groups
+{
+  const w = world();
+  w.group(M[10], [1], { census: "failure" });
+  await w.run(w.group(M[10], [2], { census: "failure" }));
+  // (#8 held while only #100 is open; its own pass is replaced)
+  w.group(M[10], [8], { changes: "failure" }, "failure", { steps: [{ name: HOLD_STEP, conclusion: "failure" }] });
+  // (then #101 opens on another job; its pass records #8, on #100, the incident open when #8 ran)
+  w.group(M[10], [3], { modes: "failure" });
+  await w.run(w.group(M[10], [4], { modes: "failure" }));
+  assert.equal(w.issues.get(101).state, "open");
+  // (a passing group clears #100; the nightly clears #101)
+  await w.run(w.group(M[11], [6], { census: "success", modes: "failure" }));
+  await w.run(w.nightly(M[30], { modes: "success", census: "success" }));
+  assert.deepEqual([w.issues.get(100).state, w.issues.get(101).state], ["closed", "closed"]);
+  assert.ok(parseBlock(w.issues.get(100).body).held.includes(8), "#8 on #100, the incident open when it ran");
+  assert.ok(!parseBlock(w.issues.get(101).body).held.includes(8), "not on #101, opened after it");
+  n += 4;
+}
+// ---- (2): a failed write of a known held group stops the pass before the clear: the incident stays open, held
+{
+  for (const clearing of ["group", "nightly"]) {
+    const w = world();
+    w.group(M[10], [1], { census: "failure" });
+    await w.run(w.group(M[10], [2], { census: "failure" }));
+    w.group(M[10], [8], { changes: "failure" }, "failure", { steps: [{ name: HOLD_STEP, conclusion: "failure" }] });
+    w.faults.bodyFails = 1;
+    const id = clearing === "group" ? w.group(M[11], [6], { census: "success" }) : w.nightly(M[30], { census: "success" });
+    await assert.rejects(w.run(id), /503/, clearing);
+    assert.equal(w.issues.get(100).state, "open", `${clearing}: still open`);
+    assert.equal(parseBlock(w.issues.get(100).body).cleared, null, `${clearing}: not cleared`);
+    // (the next pass records #8 and clears)
+    const again = clearing === "group" ? w.group(M[11], [7], { census: "success" }) : w.nightly(M[31], { census: "success" });
+    await w.run(again);
+    assert.ok(parseBlock(w.issues.get(100).body).held.includes(8) && w.issues.get(100).state === "closed", `${clearing}: then recorded and cleared`);
+    n += 4;
+  }
 }
 console.log(`queue health: ${n} checks pass`);

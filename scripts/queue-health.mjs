@@ -192,19 +192,6 @@ export async function health({ api, repo, runId, now = new Date() }) {
       heldRuns.push({ created_at: r.created_at, prs: rg.prs });
     }
   }
-  // (an issue saved as cleared whose close failed, a 503 say, is closed again on every pass until it is: Codex on #3331;
-  // closed now or not, it is a cleared issue for the rest of this pass, so a group held in this same pass still has
-  // somewhere to record its pull requests: TESTS on #3331)
-  for (const o of open) {
-    if (!o.block.cleared) continue;
-    try {
-      await api("PATCH", `/repos/${repo}/issues/${o.number}`, { state: "closed", state_reason: "completed" });
-      out.push(`#${o.number}: closed (cleared earlier)`);
-    } catch {
-      out.push(`#${o.number}: cleared, its close failed again`);
-    }
-    if (!clearedRecently.some((c) => c.number === o.number)) clearedRecently.push({ number: o.number, created_at: o.created_at, closed_at: now.toISOString(), block: o.block });
-  }
   // Is `newer` strictly after `older` on master's history?
   const after = async (older, newer) => {
     if (older === newer) return false;
@@ -221,18 +208,47 @@ export async function health({ api, repo, runId, now = new Date() }) {
   // the hold stopped since the current incident's issue opened, idempotently, onto that issue (the oldest open one, or
   // the latest cleared one, whose held pull requests apply queues again).  All failed queue runs since then are read,
   // up to MAX_RUN_PAGES pages; a scan that fills its last page stops the pass before it writes (fail closed).
+  // Held groups, recorded FIRST, before any close retry or clear (Codex on #3331: a failed write after a clear could
+  // close the incident with a known held group unrecorded, and apply would lift the hold).  Each held run goes to the
+  // incident that was open when it ran (created at or before it, not closed before it; the earliest such), so
+  // overlapping incidents each keep their own; a run before every open window goes to the latest incident opened
+  // before it, else the earliest.  A write that fails stops the pass here, before anything is cleared or closed.
   const reconcileHeld = async () => {
-    const target = open.filter((o) => !o.block.cleared).sort((a, b) => a.number - b.number)[0]
-      ?? [...clearedRecently].sort((a, b) => (a.closed_at < b.closed_at ? 1 : a.closed_at > b.closed_at ? -1 : b.number - a.number))[0];
-    if (!target) return;
-    // (the groups held since this incident's issue opened, from the scan made before any write; every time valid there)
-    const prs = heldRuns.filter((h) => h.created_at >= target.created_at).flatMap((h) => h.prs);
-    const add = [...new Set(prs)].filter((n) => !target.block.held.includes(n));
-    if (!add.length) return;
-    target.block = { ...target.block, held: [...target.block.held, ...add] };
-    await save(target.number, target.block, null);
-    out.push(`#${target.number}: held ${add.map((n) => `#${n}`).join(", ")}`);
+    const byNumber = new Map();
+    for (const x of [...open, ...clearedRecently]) if (!byNumber.has(x.number)) byNumber.set(x.number, x);
+    const all = [...byNumber.values()].sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : a.number - b.number));
+    if (!all.length) return;
+    const adds = new Map();
+    for (const h of heldRuns) {
+      const openThen = all.filter((x) => x.created_at <= h.created_at && (!x.closed_at || x.closed_at >= h.created_at));
+      const target = openThen[0] ?? [...all].reverse().find((x) => x.created_at <= h.created_at) ?? all[0];
+      const list = adds.get(target.number) ?? [];
+      list.push(...h.prs);
+      adds.set(target.number, list);
+    }
+    for (const [number, prs] of adds) {
+      const target = byNumber.get(number);
+      const add = [...new Set(prs)].filter((n) => !target.block.held.includes(n));
+      if (!add.length) continue;
+      target.block = { ...target.block, held: [...target.block.held, ...add] };
+      await save(target.number, target.block, null);
+      out.push(`#${target.number}: held ${add.map((n) => `#${n}`).join(", ")}`);
+    }
   };
+  await reconcileHeld();
+  // (an issue saved as cleared whose close failed, a 503 say, is closed again on every pass until it is: Codex on #3331;
+  // closed now or not, it is a cleared issue for the rest of this pass, so a group held in this same pass still has
+  // somewhere to record its pull requests: TESTS on #3331)
+  for (const o of open) {
+    if (!o.block.cleared) continue;
+    try {
+      await api("PATCH", `/repos/${repo}/issues/${o.number}`, { state: "closed", state_reason: "completed" });
+      out.push(`#${o.number}: closed (cleared earlier)`);
+    } catch {
+      out.push(`#${o.number}: cleared, its close failed again`);
+    }
+    if (!clearedRecently.some((c) => c.number === o.number)) clearedRecently.push({ number: o.number, created_at: o.created_at, closed_at: now.toISOString(), block: o.block });
+  }
 
   if (run.event === "merge_group") {
     // (clears: an open issue's job passed on a group whose head is after the issue's base; the head, not the group's
@@ -249,7 +265,6 @@ export async function health({ api, repo, runId, now = new Date() }) {
       clearedRecently.push({ number: o.number, created_at: o.created_at, closed_at: now.toISOString(), block });
       out.push(`#${o.number}: cleared`);
     }
-    await reconcileHeld();
     if (run.conclusion !== "failure") return out.length ? out : ["passed"];
     const g = await groupOf(run);
     if (!g) return [...out, "the group's base and pull requests can't be read: nothing decided"];
@@ -335,7 +350,6 @@ export async function health({ api, repo, runId, now = new Date() }) {
     clearedRecently.push({ number: o.number, created_at: o.created_at, closed_at: now.toISOString(), block });
     out.push(`#${o.number}: cleared`);
   }
-  await reconcileHeld();
   return out.length ? out : ["nightly: nothing to clear"];
 }
 
