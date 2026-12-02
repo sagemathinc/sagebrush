@@ -433,6 +433,7 @@ s.evaluate(parse("xb <- x")[0])
 s.evaluate(parse("wa <- w")[0])
 s.evaluate(parse("fxz <- y ~ x + z")[0])
 s.evaluate(parse("tx <- table(x)")[0])
+s.evaluate(parse("txd <- tx / 1")[0])
 mem.SMALL_BYTES = 0
 cases = {
   "1:100": 100 * 32,
@@ -563,6 +564,12 @@ cases = {
   # 5-character label, held twice), two strings more, and its factor's name at ten times its length and a
   # newline, twice)
   "table(x)": 50 * 136 + 50 * 32 + 51 * 32,
+  # (prop.table: the result as doubles and one total per group, tables.GROUP_BYTES each (a measured bound, pinned
+  # below); arithmetic on a table: the result and each operand as doubles, as for any vector)
+  "prop.table(tx)": 50 * 64 + 192,
+  # (one total per row: 50 groups, each GROUP_BYTES)
+  "prop.table(txd, 1)": 50 * 64 + 50 * 192,
+  "tx / 2": 50 * 64 * 2 + 64,
   "print(tx)": (100 + 2) * 136 + (50 * 24 + 10 * (9 + 2 * 41)) + 2 * (2 * 50 * 25 + 50 * 5) + 2 * (10 * 1 + 1),
   "matrix(x, 5)": 50 * 32,
   "cbind(x, x)": 100 * 32 * 2 + 50 * 32 + 2 * 136,
@@ -1668,6 +1675,44 @@ print(json.dumps([want, peak[0], short, kept, list(s.lookup("d").attrs["names"].
   assert.equal(at, want, `d$a <- NULL: the whole peak reserved (${at} of ${want})`);
   assert.deepEqual(after, ["b"], "d$a <- NULL: admitted at the boundary, the column removed");
   assert.equal(open, 0, "d$a <- NULL: nothing left reserved");
+});
+
+// (review) prop.table's totals: one per group of cells sharing the margin's levels, each counted at
+// tables.GROUP_BYTES; with a total per cell of a 20,000-cell table of doubles, the memory it really holds while it
+// sums and rounds them (the engine's live heap after full collections) stays within what it reserves
+test("§8.5: prop.table() with a total per cell holds no more than it reserves", () => {
+  const got = py(`
+import json, sys
+from _rill import mem, tables
+from _rill.summary import _LD
+from _rill.eval import Session
+from _rill.parse import parse
+used = getattr(sys, "_sagebrush_heap_used", None)
+if used is None or used() is None:
+    raise SystemExit(print(json.dumps(None)))
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse("t <- table(1:20000) / 1")[0])
+e = parse("prop.table(t, 1)")[0]
+s.evaluate(e)
+# (the live heap after a full collection, at the first total's rounding and at the last, when every total is held)
+samples, real = [], _LD.to_double
+calls = [0]
+def sampled(self):
+    calls[0] += 1
+    if calls[0] in (1, 20000):
+        samples.append(used())
+    return real(self)
+base = used()
+_LD.to_double = sampled
+try:
+    s.evaluate(e)
+finally:
+    _LD.to_double = real
+print(json.dumps([max(samples) - base, 20000 * mem.ELEMENT_BYTES["double"] + 20000 * tables.GROUP_BYTES]))
+`);
+  if (got === null) return;
+  const [held, reserved] = got;
+  assert.ok(held <= reserved, `prop.table(t, 1) of 20,000 cells: held ${held} bytes, reserved ${reserved}`);
 });
 
 test("§8.5: terms() reserves its whole peak first, refused one byte short", () => {
