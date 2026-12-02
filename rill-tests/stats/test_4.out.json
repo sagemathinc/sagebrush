@@ -250,7 +250,7 @@
    "id": "sdf-twelve-digits-boundary",
    "status": 0,
    "stderr": "",
-   "stdout": "       x                \n Min.   :1.23456789013  \n 1st Qu.:1.23456789013  \n Median :1.23456789013  \n Mean   :1.23456789013  \n 3rd Qu.:1.23456789013  \n Max.   :1.23456789013  \n       x    \n Min.   :1  \n 1st Qu.:1  \n Median :1  \n Mean   :1  \n 3rd Qu.:1  \n Max.   :1  \n       x                 \n Min.   :0.123456789012  \n 1st Qu.:0.342592591763  \n Median :0.561728394514  \n Mean   :0.561728394514  \n 3rd Qu.:0.780864197264  \n Max.   :1.000000000020  \n"
+   "stdout": "       x                \n Min.   :1.23456789013  \n 1st Qu.:1.23456789013  \n Median :1.23456789013  \n Mean   :1.23456789013  \n 3rd Qu.:1.23456789013  \n Max.   :1.23456789013  \n       x    \n Min.   :1  \n 1st Qu.:1  \n Median :1  \n Mean   :1  \n 3rd Qu.:1  \n Max.   :1  \n       x                 \n Min.   :0.123456789012  \n 1st Qu.:0.342592591763  \n Median :0.561728394514  \n Mean   :0.561728394514  \n 3rd Qu.:0.780864197264  \n Max.   :1.000000000020  \n       x                    \n Min.   :2.23456789013e-12  \n 1st Qu.:2.95972103041e-12  \n Median :3.68487417068e-12  \n Mean   :3.68487417068e-12  \n 3rd Qu.:4.41002731095e-12  \n Max.   :5.13518045122e-12  \n"
   },
   {
    "id": "sdf-table-builtins",

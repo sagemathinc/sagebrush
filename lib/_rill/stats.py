@@ -965,18 +965,32 @@ def _summary_df(sess, df, digits, maxsum, qtype, call):
 
 
 def _signif12(x):
-    """signif(x, 12) as R 4.5.3 computes it: x scaled by a power of ten in double precision, rounded half to even,
-    scaled back (1.234567890135 keeps ...013, 1.000000000005 is 1, 1.000000000015 is 1.00000000002)."""
+    """signif(x, 12) as R 4.5.3 computes it: x scaled by the power of ten (raised by repeated squaring, so 10^23 is
+    1e23 rounded its own way) in double precision, rounded half to even, scaled back; past 10^308 in two steps
+    (1.234567890135 keeps ...013, 1.000000000005 is 1, 2.234567890135e-12 keeps ...013)."""
     if x != x or x in (math.inf, -math.inf) or x == 0:
         return x
     k = 11 - math.floor(math.log10(abs(x)))
-    if not -290 <= k <= 290:
-        return float("%.11e" % x)
+    if k > 308:
+        p1, p2 = _pow10(k - 308), _pow10(308)
+        return round(x * p1 * p2) / p2 / p1
     if k >= 0:
-        p = 10.0 ** k
+        p = _pow10(k)
         return round(x * p) / p
-    p = 10.0 ** -k
+    p = _pow10(-k)
     return round(x / p) * p
+
+
+def _pow10(n):
+    """10.0 ** n by repeated squaring in double precision, as R raises a double to an integer power."""
+    p, x = 1.0, 10.0
+    while n:
+        if n & 1:
+            p *= x
+        n >>= 1
+        if n:
+            x *= x
+    return p
 
 
 def _label_width(s):
