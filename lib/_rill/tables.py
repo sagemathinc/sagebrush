@@ -17,6 +17,11 @@ from .eval import NotSupported, RError
 from .values import MISSING, NULL, Lang, RList, RVector, Sym, sym
 
 USE_NA = ("no", "ifany", "always")
+# (prop.table's live bytes per group total while it sums, beyond the result's doubles: its list slot, an extended
+# accumulator (an object and its integer) and the transient ones each addition and the rounding make.  With a total
+# per cell of 20,000, the CLI's engine holds 738,576 bytes in all (its heap after full collections; test/rill.test.ts
+# pins it within the reservation) and CPython's tracemalloc 2,724,736; 192 covers both)
+GROUP_BYTES = 192
 
 
 def _arg(args, formal, default=MISSING):
@@ -235,8 +240,12 @@ def prop_table(sess, call, args):
     if any(e is None or (x.type == "double" and e != e) for e in x.data):
         raise NotSupported("prop.table() of a value with NA or NaN")
     n = len(x.data)
-    # (the result as doubles, and the sums, at most one per cell, each an extended accumulator: two doubles' room)
-    with mem.reserve(n, "double", (n, "complex")):
+    groups = 1
+    for k in keep:
+        groups *= extents[k]
+    # (the result as doubles; and one total per group of cells sharing the margin's levels, kept in one list: an
+    # extended accumulator while summing, GROUP_BYTES each with its slot, measured, then its double in its place)
+    with mem.reserve(n, "double", extra_bytes=groups * GROUP_BYTES):
         def group(i):
             # (the cell's position among the margin's level combinations: its index along each kept dim)
             at, stride, rest = 0, 1, i
@@ -248,14 +257,13 @@ def prop_table(sess, call, args):
             return at
         # (each total as R's sum makes it: integers exactly, doubles in an extended accumulator, rounded once)
         from .summary import _LD
-        sums = {}
+        double = x.type == "double"
+        sums = [_LD() if double else 0] * groups
         for i, e in enumerate(x.data):
             g = group(i)
-            if x.type == "double":
-                sums[g] = sums.get(g, _LD()).add(_LD.of(e))
-            else:
-                sums[g] = sums.get(g, 0) + int(e)
-        sums = {g: (t.to_double() if x.type == "double" else float(t)) for g, t in sums.items()}
+            sums[g] = sums[g].add(_LD.of(e)) if double else sums[g] + int(e)
+        for g in range(groups):
+            sums[g] = sums[g].to_double() if double else float(sums[g])
         out = []
         for i, e in enumerate(x.data):
             s = sums[group(i)]
