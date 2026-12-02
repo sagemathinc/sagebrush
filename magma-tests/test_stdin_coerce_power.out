@@ -80,3 +80,15 @@ Runtime error in '#': Bad argument types
 Argument types given: RngIntElt
 
 3
+
+>> print ##[1,2,3];
+         ^
+Runtime error in '#': Bad argument types
+Argument types given: RngIntElt
+
+
+>> 3 @ 4;
+     ^
+Runtime error in '@': Bad argument types
+Argument types given: RngIntElt, RngIntElt
+

@@ -1580,19 +1580,21 @@ class Parser {
    * with a sign is a whole unary expression, power and all, as elsewhere (GF(7)!-3^2 is GF(7)!(-9)) */
   tightOperand(stop = false): string {
     // (a sign or # starts a unary expression: unary, whose # takes a tight operand in turn)
-    if (this.at("#")) return this.deeper(() => this.cardExpr());
+    // (in @'s operand a # counts its own operand only: 3 @ #S @ F is (3 @ #S) @ F, as Magma's)
+    if (this.at("#")) return this.deeper(() => this.cardExpr(!stop));
     if (this.at("-") || this.at("+")) return this.unary();
     return this.postfix(stop);
   }
 
   /** #x and what applies to it: # takes the operand right after it, a postfix expression up to its !, @ and @@,
    * which then apply to the cardinality, as Magma 2.18-5 reads them (#K!3^2 is ((#K)!3)^2, #[1, 2, 3] @ F^2 is
-   * (#[1, 2, 3] @ F)^2, Integers()!#[1, 2, 3]^-1 is (Integers()!3)^-1: Codex on #1930); a power is the caller's */
+   * (#[1, 2, 3] @ F)^2, Integers()!#[1, 2, 3]^-1 is (Integers()!3)^-1); a power is the caller's */
   cardExpr(apply = true): string {
+    const h = this.peek();
     this.expect("#");
     // (a # in #'s operand counts its own operand only: ##S @ F is #(#S) @ F, the outer # of an integer, as Magma's)
     const inner = this.at("#") ? this.deeper(() => this.cardExpr(false)) : this.at("-") || this.at("+") ? this.unary() : this.postfix(true);
-    let e = `_m._card(${inner})`;
+    let e = `_m._card(${inner}, (${h.line}, ${h.col}))`;
     if (!apply) return e;
     for (let next = this.coerceOrApply(e); next !== null; next = this.coerceOrApply(e)) e = next;
     return e;
@@ -1717,8 +1719,8 @@ class Parser {
       return binds ? `_m._coerce_after(_m._ctx_enter(${e}), ${x}, (${t.line}, ${t.col}))` : `_m._coerce_ctx(${e}, lambda: ${x}, (${t.line}, ${t.col}))`;
     }
     if (this.at("@")) {
-      this.next();
-      return `_m._apply(${this.deeper(() => this.tightOperand(true))}, ${e})`;
+      const op = this.next();
+      return `_m._apply(${this.deeper(() => this.tightOperand(true))}, ${e}, (${op.line}, ${op.col}))`;
     }
     if (this.at("@@")) {
       // y @@ f: the preimage
