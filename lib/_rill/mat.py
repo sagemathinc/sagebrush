@@ -566,7 +566,8 @@ def det(sess, call, args):
             mod = float("inf")
         if (not sign or mod == float("inf")) and n <= _LAPACK_DET_MAX:
             # (an exact zero pivot or an overflowing modulus can come of the factorization's own rounding: then the
-            # LU as LAPACK orders it, R 4.5.3: det(matrix(c(1, 1e17, 1, 0, 1, 0, 0, 1e75, 1), 3)) is 1, not 0)
+            # LU as LAPACK orders it, R 4.5.3: det(t(matrix(c(1, 1e17, 1, 0, 1, 0, 0, 1e75, 1), 3))) is 1, not 0;
+            # the untransposed matrix is 1 in R only by OpenBLAS's order, and 0 here: a known difference)
             return RVector("double", [_lapack_det(data, n)])
         return RVector("double", [float(sign) * mod])
 
