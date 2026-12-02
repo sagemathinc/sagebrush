@@ -16991,10 +16991,6 @@
   "owner": "ideals/varieties",
   "row": "inv-12"
  },
- "lib/_sage_mpoly.py :: MPolynomial.is_squarefree :: raise NotImplementedError(\"squarefree testing requires ZZ or a field\") #0": {
-  "class": "coverage",
-  "owner": "multivariate polynomials"
- },
  "lib/_sage_mpoly.py :: MPolynomial.squarefree_decomposition :: raise NotImplementedError(\"squarefree decomposition requires ZZ, QQ or GF(p)\") #0": {
   "class": "coverage",
   "owner": "multivariate polynomials"

@@ -1994,7 +1994,7 @@ class MPolynomial:
 
         EXAMPLES::
 
-            sage: R.<x,y> = GF(3)[]  # sagebrush only
+            sage: R.<x,y> = GF(3)[]
             sage: ((x + y)^3 * (x + 1)^2).squarefree_decomposition()  # sagebrush only
             (x + 1)^2 * (x + y)^3
         """
