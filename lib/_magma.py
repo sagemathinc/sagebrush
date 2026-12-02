@@ -722,7 +722,24 @@ def _key(x):
         # (equal groups are one element: lib/_magma_groups.py)
         import _magma_groups
         return _magma_groups.GroupKey(x)
+    if isinstance(x, _MFunRatElt):
+        return _fun_key(x)
     return x
+
+
+def _fun_key(x):
+    """A rational function over Q or Z with denominator 1 keyed as the number
+    or the polynomial it equals: {(x+1)/(x+1), 1} and {(x+1)/P!1, x+1} have
+    one element, as Magma's (their universe the function field)."""
+    if x.F._char or x.v.denominator()._c != [1]:
+        return x
+    cs = [_Fraction(c) for c in x.v.numerator()._c]
+    if any(c.denominator != 1 for c in cs) and x.F._ground is _ZZ:
+        return x  # (over Z, (y + 1)/2 is no polynomial of Z[y])
+    cs = [int(c) if c.denominator == 1 else c for c in cs]
+    if len(cs) <= 1:
+        return cs[0] if cs else 0
+    return _zq_ring(_sp.ZZ if x.F._ground is _ZZ else _sp.QQ)(cs)
 
 
 def _sortkey(x):
@@ -6218,9 +6235,15 @@ def _fun_presentation_meta(F, v):
     dd, _, bd, td = _fun_poly_meta(v.denominator())
     B = max(bn, bd)
     if F._ground is _ZZ:
-        # Clearing all coefficient denominators uses an lcm whose bit length
-        # is at most their summed bit lengths; multiplication adds B bits.
-        B += tn + td + 1
+        # Clearing all coefficient denominators multiplies by their lcm: its
+        # bits, found first (at most the value's own size), not the summed
+        # bits of every coefficient, which would refuse 1/(y^2048 + 1)
+        L = 1
+        for f in (v.numerator(), v.denominator()):
+            for c in f._c:
+                q = int(_Fraction(c).denominator)
+                L = L * q // _math.gcd(L, q)
+        B += L.bit_length()
     return max(0, dn, dd), B
 
 
@@ -6390,10 +6413,12 @@ class _MFunRat:
         return _num(x) or (self._char != 0 and _is_ff(x))
 
     def _magma_contains(self, x):
-        if not self._accepts_operand(x):
-            return False
-        if self._char and (_num(x) or _is_ff(x)):
-            return _ff_into(self._ground, x) is not None
+        # (an element it doesn't take, a string, a polynomial over another ring, another field's element, a
+        # finite field's of another characteristic: Magma's bad argument types, not false)
+        if isinstance(x, bool) or not self._accepts_operand(x):
+            raise MagmaError("Bad argument types", "'in'", True)
+        if self._char and (_num(x) or _is_ff(x)) and _ff_into(self._ground, x) is None:
+            raise MagmaError("Bad argument types", "'in'", True)
         return True
 
     def _magma_coerce(self, x):
@@ -6418,6 +6443,17 @@ class _MFunRat:
         if hasattr(x, "parent") and x.parent() is self._backend_ring:
             return x
         return None
+
+    def _value0(self, x):
+        """x's value over Q or Z with no R0a admission, for the arithmetic of
+        characteristic 0 (_fun_binary): an operand _accepts_operand took."""
+        if isinstance(x, _MFunRatElt):
+            return x.v
+        if isinstance(x, bool):
+            raise TypeError("not a rational constant")
+        if isinstance(x, _sp.Polynomial):
+            return self._frac(self._backend_ring(x._c))
+        return self._frac(self._backend_ring([self._constant(x)]))
 
     def _coerce_value(self, x, budget):
         if isinstance(x, _MFunRatElt):
@@ -6671,12 +6707,15 @@ def _fun_binary(op, a, b, pos=None, budget=None):
         raise _bad_types(op, (a, b), pos)
     budget = budget or _FunBudget()
     try:
-        av, bv = F._coerce_value(a, budget), F._coerce_value(b, budget)
+        if F._char == 0:
+            # (over Q or Z by the fraction field's arithmetic, its operands' coercion too, no fixed work or
+            # size caps, as a quotient of polynomials was computed before this field existed)
+            av, bv = F._value0(a), F._value0(b)
+        else:
+            av, bv = F._coerce_value(a, budget), F._coerce_value(b, budget)
         if op in ("/", "/:=") and not bv:
             raise ZeroDivisionError("division by zero")
         if F._char == 0:
-            # (over Q or Z by the fraction field's arithmetic, no fixed work or size caps, as a quotient of
-            # polynomials was computed before this field existed: ENGINE on #1846)
             v = av + bv if op == "+" else av - bv if op == "-" else av * bv if op == "*" else av / bv
             return _MFunRatElt(F, v if isinstance(v, _sfrac.FractionFieldElement) else F._frac(v))
         Da = _fun_admit_fraction(F, av, False, budget, "left operand", normalize=False)

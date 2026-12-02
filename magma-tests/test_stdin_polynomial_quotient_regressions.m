@@ -32,3 +32,19 @@ q := (t + 1)^50/(t - 1)^50; print Degree(Numerator(q)), Degree(Denominator(q)), 
 q := (t^120 - 1)/(t^60 + 3); print Degree(Numerator(q)), Degree(Denominator(q));
 q := (t^34 - 1)/(t^17 + 3); print Degree(Numerator(q)), Degree(Denominator(q));
 q := (t^400 - 1)/(t^200 + 3); print Degree(Numerator(q)), Degree(Denominator(q));
+// sets of quotients with denominator 1 and of the numbers and polynomials they equal; membership of what the field doesn't take; a sparse quotient over the integers printed; arithmetic with a polynomial of degree 300
+P<x> := PolynomialRing(Rationals());
+Z<y> := PolynomialRing(Integers());
+F := FunctionField(Rationals());
+#{(x+1)/(x+1), 1};
+#{(x+1)/(P!1), x+1};
+#{x+1, (x+1)/(P!1)};
+"a" in F;
+y in F;
+1/2 in F;
+q := 1/(y^2048+1); Degree(q); q;
+a := x^40/(x^20+1);
+Evaluate(a*x^300, 1);
+Evaluate(a+x^300, 1), Evaluate(a-x^300, 1), Evaluate(a/x^300, 1);
+b := y^40/(y^20+1);
+Evaluate(b*y^300, 1);

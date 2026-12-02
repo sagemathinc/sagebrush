@@ -36,3 +36,22 @@ end
 120 60
 34 17
 400 200
+1
+1
+1
+
+>> "a" in F;
+       ^
+Runtime error in 'in': Bad argument types
+
+
+>> y in F;
+     ^
+Runtime error in 'in': Bad argument types
+
+true
+2048
+1/(y^2048 + 1)
+1/2
+3/2 -1/2 1/2
+1/2
