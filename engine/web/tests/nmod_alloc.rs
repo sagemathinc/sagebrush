@@ -5,56 +5,82 @@
 
 use sagebrush_web::nmod_ops::*;
 use std::alloc::{GlobalAlloc, Layout, System};
-use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+use std::cell::Cell;
 
 struct Counting;
 
-static LIVE: AtomicUsize = AtomicUsize::new(0);
-static PEAK: AtomicUsize = AtomicUsize::new(0);
-/// Armed (1): the live bytes just after the next allocation are recorded
-/// in FIRST_LIVE, with its size in FIRST_SIZE.
-static FIRST_ARMED: AtomicUsize = AtomicUsize::new(0);
-static FIRST_LIVE: AtomicUsize = AtomicUsize::new(0);
-static FIRST_SIZE: AtomicUsize = AtomicUsize::new(0);
+thread_local! {
+    // (per thread, so another thread's allocations never reach a measurement; const-initialized with no
+    // destructor: safe to touch from the allocator, even while the thread exits; signed, since a thread may
+    // free a block another thread allocated)
+    static LIVE: Cell<isize> = const { Cell::new(0) };
+    static PEAK: Cell<isize> = const { Cell::new(0) };
+    /// Armed: the live bytes just after the next allocation are recorded in FIRST_LIVE, with its size in
+    /// FIRST_SIZE.
+    static FIRST_ARMED: Cell<bool> = const { Cell::new(false) };
+    static FIRST_LIVE: Cell<isize> = const { Cell::new(0) };
+    static FIRST_SIZE: Cell<isize> = const { Cell::new(0) };
+}
+
+/// After an allocation of `size` bytes: record it if the first-allocation probe is armed.
+fn first(size: isize) {
+    if FIRST_ARMED.try_with(|a| a.replace(false)).unwrap_or(false) {
+        let _ = FIRST_LIVE.try_with(|f| f.set(live()));
+        let _ = FIRST_SIZE.try_with(|f| f.set(size));
+    }
+}
+
+/// This thread's live bytes grow by `grow`, with `transient` more bytes live at the moment (realloc's copy).
+fn count(grow: isize, transient: isize) {
+    let _ = LIVE.try_with(|live| {
+        let now = live.get();
+        let _ = PEAK.try_with(|peak| peak.set(peak.get().max(now + grow.max(0) + transient)));
+        live.set(now + grow);
+    });
+}
+
+fn live() -> isize {
+    LIVE.with(Cell::get)
+}
+
+fn peak() -> isize {
+    PEAK.with(Cell::get)
+}
+
+fn set_peak(v: isize) {
+    PEAK.with(|p| p.set(v));
+}
 
 // SAFETY: every method forwards to `System` with the caller's own arguments,
 // so System's GlobalAlloc contract carries over; the counting only updates
-// atomics.
+// this thread's cells, which never allocate.
 #[allow(unsafe_code)]
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, l: Layout) -> *mut u8 {
         let p = System.alloc(l);
         if !p.is_null() {
-            let live = LIVE.fetch_add(l.size(), Relaxed) + l.size();
-            PEAK.fetch_max(live, Relaxed);
-            if FIRST_ARMED.swap(0, Relaxed) == 1 {
-                FIRST_LIVE.store(live, Relaxed);
-                FIRST_SIZE.store(l.size(), Relaxed);
-            }
+            count(l.size() as isize, 0);
+            first(l.size() as isize);
         }
         p
     }
     unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
         System.dealloc(p, l);
-        LIVE.fetch_sub(l.size(), Relaxed);
+        count(-(l.size() as isize), 0);
     }
     unsafe fn realloc(&self, p: *mut u8, l: Layout, new: usize) -> *mut u8 {
         let q = System.realloc(p, l, new);
         if !q.is_null() {
             // (the old and new blocks may coexist while copying)
-            PEAK.fetch_max(LIVE.load(Relaxed) + new, Relaxed);
-            if new >= l.size() {
-                LIVE.fetch_add(new - l.size(), Relaxed);
-            } else {
-                LIVE.fetch_sub(l.size() - new, Relaxed);
-            }
+            let (old, new) = (l.size() as isize, new as isize);
+            count(new - old, old.min(new));
         }
         q
     }
 }
 
 #[global_allocator]
-static A: Counting = Counting;
+static ALLOC: Counting = Counting;
 
 fn rng(s: &mut u64) -> u64 {
     *s ^= *s << 13;
@@ -65,10 +91,10 @@ fn rng(s: &mut u64) -> u64 {
 
 /// The growth of live memory during call(req), the reply included.
 fn growth(req: &str) -> (usize, String) {
-    let base = LIVE.load(Relaxed);
-    PEAK.store(base, Relaxed);
+    let base = live();
+    set_peak(base);
     let r = sagebrush_web::call(req);
-    (PEAK.load(Relaxed) - base, r)
+    ((peak() - base) as usize, r)
 }
 
 fn csv(v: &[u64]) -> String {
@@ -201,15 +227,15 @@ fn peaks_within_bounds() {
         sagebrush_interrupt::clear();
         let stops = [ntt[0], ntt[ntt.len() / 4], ntt[ntt.len() / 2], hg[hg.len() / 2], *ntt.last().unwrap(), *hg.last().unwrap()];
         for &at in &stops {
-            let base = LIVE.load(Relaxed);
+            let base = live();
             hooks::arm_at(at);
             let stopped = sagebrush_interrupt::catch(|| sagebrush_web::call(&req)).is_err();
             hooks::reset();
             sagebrush_interrupt::clear();
             assert!(stopped, "no Stop at check {}", at);
-            let after = LIVE.load(Relaxed);
+            let after = live();
             eprintln!("nmod_poly_gcd Stop at check {}: live {} -> {}", at, base, after);
-            assert_eq!(after, base, "nmod_poly_gcd: a Stop at check {} left {} bytes live", at, after as isize - base as isize);
+            assert_eq!(after, base, "nmod_poly_gcd: a Stop at check {} left {} bytes live", at, after - base);
         }
         assert_eq!(sagebrush_web::call(&req), full);
     }
@@ -313,20 +339,21 @@ fn ops_beside_full_cache() {
 #[allow(unsafe_code)]
 fn abi_frees_the_old_reply_first() {
     let mut s = 0x51u64;
-    let abi = |req: &str| -> (usize, usize, usize, usize) {
+    let abi = |req: &str| -> (usize, isize, isize, isize) {
         unsafe {
             let p = sagebrush_web::sb_alloc(req.len());
             std::ptr::copy_nonoverlapping(req.as_ptr(), p, req.len());
             let old = sagebrush_web::sb_reply_len();
-            let base = LIVE.load(Relaxed);
-            PEAK.store(0, Relaxed);
-            FIRST_LIVE.store(0, Relaxed);
-            FIRST_ARMED.store(1, Relaxed);
+            let base = live();
+            // (the call's own maximum: it may free the old reply first and so stay below base)
+            set_peak(isize::MIN);
+            FIRST_LIVE.with(|f| f.set(0));
+            FIRST_ARMED.with(|a| a.set(true));
             sagebrush_web::sb_call(p, req.len());
-            FIRST_ARMED.store(0, Relaxed);
-            let peak = PEAK.load(Relaxed);
+            FIRST_ARMED.with(|a| a.set(false));
+            let peak = peak();
             sagebrush_web::sb_free(p, req.len());
-            (old, base, FIRST_LIVE.load(Relaxed) - FIRST_SIZE.load(Relaxed), peak)
+            (old, base, FIRST_LIVE.with(Cell::get) - FIRST_SIZE.with(Cell::get), peak)
         }
     };
     // (a large prior reply: a product of hex coefficients, no leading zeros)
@@ -353,10 +380,10 @@ fn abi_frees_the_old_reply_first() {
         let (old2, base, first, peak) = abi(req);
         assert_eq!(old2, old);
         // (without the early free, the first allocation would see it live)
-        assert!(first + old <= base, "{}: the old reply ({} bytes) still live at the first allocation", name, old);
+        assert!(first + old as isize <= base, "{}: the old reply ({} bytes) still live at the first allocation", name, old);
         // the call's peak above the heap at its first allocation (the old
         // reply freed, whatever its capacity)
-        let g = peak - first;
+        let g = (peak - first) as usize;
         eprintln!("{} via the ABI: old reply {} bytes, freed before the first allocation; then peak {} + request {} <= {}", name, old, g, req.len(), peak_of(name));
         assert!(req.len() + g <= peak_of(name), "{}", name);
     }
@@ -371,3 +398,38 @@ fn seeded_states() {
 }
 
 static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// The control: a measurement on this thread is exact while another thread allocates and frees throughout.
+#[test]
+fn another_thread_allocating_does_not_reach_a_measurement() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+    let stop = Arc::new(AtomicBool::new(false));
+    let started = Arc::new(AtomicBool::new(false));
+    let noise = {
+        let (stop, started) = (stop.clone(), started.clone());
+        std::thread::spawn(move || {
+            let mut held = Vec::new();
+            while !stop.load(Ordering::Relaxed) {
+                held.push(vec![0u8; 900]);
+                if held.len() > 64 {
+                    held.clear();
+                }
+                started.store(true, Ordering::Relaxed);
+            }
+        })
+    };
+    while !started.load(Ordering::Relaxed) {
+        std::thread::yield_now();
+    }
+    for _ in 0..200 {
+        let base = live();
+        set_peak(base);
+        let block = vec![1u8; 4096];
+        std::thread::yield_now();
+        drop(std::hint::black_box(block));
+        assert_eq!((peak() - base, live() - base), (4096, 0), "another thread's allocations reached the measurement");
+    }
+    stop.store(true, Ordering::Relaxed);
+    noise.join().unwrap();
+}
