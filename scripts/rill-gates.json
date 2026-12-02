@@ -6,6 +6,54 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:Filter": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:Map": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:Reduce": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:apply": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:conditionMessage": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:do.call": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:is.function": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:lapply": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:mapply": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:sapply": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:stop": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:vapply": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
   "builtin:!=": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -235,6 +283,10 @@
    "why": "computes on R values only: no host effect"
   },
   "builtin:length": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:lm": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
@@ -594,6 +646,14 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:prop.table": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:proportions": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:table": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -643,6 +703,10 @@
    "why": "computes on R values only: no host effect"
   },
   "builtin:[<-": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:$<-": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
@@ -846,9 +910,25 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "gate:read.csv(file =)": {
+   "decision": "refused",
+   "why": "a file route: an R error before any argument is evaluated until Rill's files go through the page's and the CLI's file gates (test/rill.test.ts)"
+  },
+  "preflight:read.csv": {
+   "decision": "refused",
+   "why": "read.csv's file = (by name or position) and any argument but text, header, sep and stringsAsFactors, refused before any argument is evaluated (gate:read.csv(file =))"
+  },
+  "builtin:read.csv": {
+   "decision": "internal",
+   "why": "parses only its text = string; a file, connection or URL is refused before any argument runs (design §9)"
+  },
+  "builtin:with": {
+   "decision": "internal",
+   "why": "evaluates R in an environment of the data's R values: binds only there, never the host's"
+  },
   "builtin:sqrt": {
    "decision": "internal",
-   "why": "computes on R values only: no host effect"
+   "why": "computes on R values and invokes only Rill callables in the session"
   },
   "builtin:exp": {
    "decision": "internal",
@@ -922,57 +1002,17 @@
    "decision": "internal",
    "why": "a constant R value"
   },
-  "builtin:Filter": {
+  "builtin:model.frame": {
    "decision": "internal",
-   "why": "computes on R values and invokes only Rill callables in the session"
+   "why": "computes on R values only: no host effect"
   },
-  "builtin:Map": {
+  "builtin:I": {
    "decision": "internal",
-   "why": "computes on R values and invokes only Rill callables in the session"
+   "why": "computes on R values only: no host effect"
   },
-  "builtin:Reduce": {
+  "builtin:model.matrix": {
    "decision": "internal",
-   "why": "computes on R values and invokes only Rill callables in the session"
-  },
-  "builtin:apply": {
-   "decision": "internal",
-   "why": "computes on R values and invokes only Rill callables in the session"
-  },
-  "builtin:conditionMessage": {
-   "decision": "internal",
-   "why": "computes on R values and invokes only Rill callables in the session"
-  },
-  "builtin:do.call": {
-   "decision": "internal",
-   "why": "computes on R values and invokes only Rill callables in the session"
-  },
-  "builtin:is.function": {
-   "decision": "internal",
-   "why": "computes on R values and invokes only Rill callables in the session"
-  },
-  "builtin:lapply": {
-   "decision": "internal",
-   "why": "computes on R values and invokes only Rill callables in the session"
-  },
-  "builtin:mapply": {
-   "decision": "internal",
-   "why": "computes on R values and invokes only Rill callables in the session"
-  },
-  "builtin:sapply": {
-   "decision": "internal",
-   "why": "computes on R values and invokes only Rill callables in the session"
-  },
-  "builtin:sqrt": {
-   "decision": "internal",
-   "why": "computes on R values and invokes only Rill callables in the session"
-  },
-  "builtin:stop": {
-   "decision": "internal",
-   "why": "computes on R values and invokes only Rill callables in the session"
-  },
-  "builtin:vapply": {
-   "decision": "internal",
-   "why": "computes on R values and invokes only Rill callables in the session"
+   "why": "computes on R values only: no host effect"
   }
  }
 }

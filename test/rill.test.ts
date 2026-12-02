@@ -28,6 +28,20 @@ function py(src: string, cwd = ROOT) {
   return JSON.parse(r.stdout.trim().split("\n").pop()!);
 }
 
+test("closure and data-environment combinations refuse before using the wrong scope", () => {
+  for (const source of [
+    "f <- function() with(list(x=2L),x); f()",
+    "f <- function() 1L; with(list(x=2L),f())",
+    "with(list(x=2L),function()x)",
+  ]) {
+    const result = rill(source, ROOT);
+    assert.equal(result.status, 1, source);
+    assert.equal(result.stdout, "", source);
+    assert.match(result.stderr, /with\(\)|data environment/, source);
+    assert.doesNotMatch(result.stderr, /Traceback/, source);
+  }
+});
+
 test("deferred callback arguments retain the table refusal policy", () => {
   const rows = py(`
 import json, _rill
@@ -147,6 +161,25 @@ for src in ${JSON.stringify(VARIANTS)}:
 print(json.dumps({"problems": results, "printed": "".join(out), "open": mem.open_bytes(), "depth": s.depth}))
 `);
   assert.deepEqual(got, { problems: [], printed: "", open: 0, depth: 0 });
+});
+
+// (design §9: read.csv reads its text = string only) a text naming a file is read as CSV text, never opened; a file,
+// by name or by position, is refused before any argument runs (the variants above), text = too
+test("§9: read.csv(text =) never opens a file", () => {
+  const dir = mkdtempSync(join(tmpdir(), "rill-csv-"));
+  try {
+    writeFileSync(join(dir, "x.csv"), "secret,1\n");
+    assert.deepEqual(rill('names(read.csv(text = "x.csv")); nrow(read.csv(text = "x.csv"))', dir),
+      { stdout: '[1] "x.csv"\n[1] 0\n', stderr: "", status: 0 });
+    for (const src of ['read.csv("x.csv", text = "a")', 'read.csv(file = "x.csv", text = "a")', 'read.csv(text = "a", f = "x.csv")']) {
+      const r = rill(src, dir);
+      assert.equal(r.status, 1, src);
+      assert.equal(r.stdout, "", src);
+      assert.doesNotMatch(r.stderr, /secret/, src);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 // (design §9's pins: exists() and ls() are supported introspection) they answer with R's own values from the R
@@ -338,6 +371,66 @@ print(json.dumps(out))
   }
 });
 
+// (review of lm) a logical predictor, which R expands into xFALSE and xTRUE columns as it does a factor, is refused
+// in words (a vector, a data frame's column, through I()), never fitted as one numeric column; a logical response is
+// fitted (rill-tests/stats/test_5.R#lm-logical-response)
+test("lm() refuses a logical predictor", () => {
+  const dir = mkdtempSync(join(tmpdir(), "rill-lm-"));
+  try {
+    for (const src of [
+      "x <- c(TRUE, FALSE, TRUE, FALSE); y <- c(1, 2, 3, 4); lm(y ~ 0 + x)",
+      "x <- c(FALSE, TRUE, FALSE, TRUE); y <- c(2, 3, 8, 10); lm(y ~ x)",
+      "d <- data.frame(x = c(TRUE, FALSE, TRUE, FALSE), y = c(1, 2, 3, 4)); lm(y ~ x, data = d)",
+    ]) {
+      const r = rill(src, dir);
+      assert.equal(r.stdout, "", src);
+      assert.equal(r.stderr, "Error: Sagebrush's R doesn't support lm() with a logical predictor (its columns come with model.matrix) yet\n", src);
+    }
+    const ok = rill("y <- c(TRUE, FALSE, TRUE, TRUE); x <- c(1, 2, 3, 5); lm(y ~ x)$coefficients", dir);
+    assert.equal(ok.stderr, "");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// (review of lm) the design matrix is built inside lm's reservation, never before it: on a 3000-row fit the
+// measured peak, the design, the QR's working copy and the fit included, stays within what was reserved
+test("§8.5: lm() builds its design inside its reservation (measured)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse("x <- as.double(1:3000)")[0])
+s.evaluate(parse("y <- x * 2 + (x %% 7)")[0])
+s.evaluate(parse("lm(y ~ x)")[0])
+reserved, before = [0], [None]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    held = tracemalloc.get_traced_memory()[0]
+    r = real_enter(self)
+    if mem.open_bytes() > reserved[0]:
+        # (what was already allocated when the largest reservation, lm's own, opened)
+        reserved[0], before[0] = mem.open_bytes(), held
+    return r
+mem.Reservation.__enter__ = spy
+tracemalloc.start()
+s.evaluate(parse("m <- lm(y ~ x)")[0])
+peak = tracemalloc.get_traced_memory()[1]
+tracemalloc.stop()
+print(json.dumps([peak, reserved[0], before[0]]))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const [peak, reserved, before] = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.ok(peak > 100000, `the measure saw the fit (${peak})`);
+  assert.ok(peak <= reserved, `lm allocated ${peak} bytes, reserved ${reserved}`);
+  // (admission first: when lm's reservation opens, nothing near the 3000-row design is allocated yet)
+  assert.ok(before < 50000, `lm held ${before} bytes when its reservation opened`);
+});
+
 test("§8.5: each builtin reserves its whole peak first: admitted at the boundary, refused one byte short", () => {
   const got = py(`
 import json
@@ -354,6 +447,10 @@ s.evaluate(parse("w <- c(a = z)")[0])
 s.evaluate(parse("j <- 50:1")[0])
 s.evaluate(parse("t10 <- 1:10")[0])
 s.evaluate(parse("t100 <- 1:100")[0])
+s.evaluate(parse("dz <- data.frame(a = z)")[0])
+# (review) one element with an empty name: c() names it by the tag itself, so only the name's slots are reserved
+s.evaluate(parse("e1 <- 1L")[0])
+s.evaluate(parse('names(e1) <- ""')[0])
 s.evaluate(parse('u4 <- "\\U0001F642"')[0])
 s.evaluate(parse('nq <- c("ab", NA)')[0])
 # (review: the tags in the peak, their widths, and one leaf's peak) lists to print: a 1,003-character non-syntactic tag over a short leaf, and three equal
@@ -383,6 +480,7 @@ s.evaluate(parse("xb <- x")[0])
 s.evaluate(parse("wa <- w")[0])
 s.evaluate(parse("fxz <- y ~ x + z")[0])
 s.evaluate(parse("tx <- table(x)")[0])
+s.evaluate(parse("txd <- tx / 1")[0])
 mem.SMALL_BYTES = 0
 cases = {
   "1:100": 100 * 32,
@@ -417,6 +515,9 @@ cases = {
   # name built from a tag (tag1 ... tag50: 50 tags and 91 digits; T.a1 ... T.a50: 50 tags, 50 dots and w's
   # names, 141 characters)
   "c(a = x)": 50 * 32 * 2 + 50 * 136 * 2 + 4 * (50 + 91),
+  # (review) with use.names = FALSE no names are built, so none are reserved
+  "c(a = x, use.names = FALSE)": 50 * 32 * 2,
+  "c(aaaa = e1)": 32 * 2 + 136 * 2,
   "complex(50)": 50 * 128 + 50 * 64 * 2,
   "is.na(z)": 50 * 8,
   "w[x]": 50 * 64 + 50 * 32 + 50 * 136,
@@ -510,6 +611,12 @@ cases = {
   # 5-character label, held twice), two strings more, and its factor's name at ten times its length and a
   # newline, twice)
   "table(x)": 50 * 136 + 50 * 32 + 51 * 32,
+  # (prop.table: the result as doubles and one total per group, tables.GROUP_BYTES each (a measured bound, pinned
+  # below); arithmetic on a table: the result and each operand as doubles, as for any vector)
+  "prop.table(tx)": 50 * 64 + 192,
+  # (one total per row: 50 groups, each GROUP_BYTES)
+  "prop.table(txd, 1)": 50 * 64 + 50 * 192,
+  "tx / 2": 50 * 64 * 2 + 64,
   "print(tx)": (100 + 2) * 136 + (50 * 24 + 10 * (9 + 2 * 41)) + 2 * (2 * 50 * 25 + 50 * 5) + 2 * (10 * 1 + 1),
   "matrix(x, 5)": 50 * 32,
   "cbind(x, x)": 100 * 32 * 2 + 50 * 32 + 2 * 136,
@@ -552,9 +659,13 @@ cases = {
   "IQR(z)": 64 + 50 * 64,
   "mad(z)": 64 + 50 * 64,
   "summary(z)": 7 * 64 + 50 * 64 + 7 * 136,
+  # (summary of a data frame: one column's copy as floats at a time, and nine cell strings a column)
+  "summary(dz)": 50 * 64 + 9 * 136,
   # (cor and cov: the result and both vectors' copies as floats)
   "cor(x, z)": 64 + 100 * 64,
   "cov(x, z)": 64 + 100 * 64,
+  # (lm: the design, response and fit as floats, three copies of each of the n x (p + 2) values)
+  "lm(z ~ x)": (2 + 3 * 4) * 50 * 64,
   "dpois(x, y)": (50 + 50 + 50) * 64,
   # (Re and Im: the doubles they return)
   "Im(x)": 50 * 64,
@@ -602,7 +713,8 @@ cases = {
   "sort(w)": 50 * 64 + 50 * 32 + 50 * 64 + 50 * 136,
   "order(z)": 50 * 32 * 2 + 50 * 64,
   "order(x, y)": 50 * 32 * 2 + 50 * 32 * 2,
-  # (strings: the sort keys are the strings' collation keys, held as character elements)
+  # (strings: the sort keys are the strings' collation keys, held as character elements; the keys' own characters
+  # are reserved too when that fits, else comparisons build keys two at a time, so what must fit is without them)
   "sort(ch)": 2 * 136 + 2 * 32 + 2 * 136,
   "order(ch)": 2 * 32 * 2 + 2 * 136,
   "xa[j] <- 0L": 50 * 32 + 50 * 32 + 32,
@@ -613,10 +725,23 @@ cases = {
   "unique(x, incomparables = y)": 50 * 32 * 3 + 50 * 8,
   "duplicated(x, incomparables = y)": 50 * 8 + 50 * 32 * 2,
   "match(x, y, incomparables = j)": 50 * 32 * 6,
+  # read.csv(text =): its fields' strings and its columns, bounded by the text's separators and newlines, plus one
+  # (4 here), and its staging: four bytes per character (7) four times, 72 per field, and 32 per cell (2 records
+  # by 2 columns)
+  'read.csv(text = "a,b\\n1,2")': 4 * 64 + 4 * 136 + 4 * 4 * 7 + 72 * 4 + 32 * 2 * 2,
   # all.equal: its messages' strings, the comparisons streaming without copies (ls() isn't pinned here: its result
   # and sort keys follow this session's names, which every new setup line above would change)
   "all.equal(x, y)": 136,
   "all.equal(ch, x)": 3 * 136,
+  # with(): its environment's names and bindings, one per column of the data, held while expr runs (d has 2)
+  "with(d, 1)": 2 * 136,
+  # (df$name <- value: the new column list and names, one slot and string more than d's; a value recycled to the
+  # rows, its copy.  Last, as they change d)
+  "d$x <- x": 3 * 8 + 3 * 136,
+  "d$x <- 1L": 50 * 32 + 3 * 8 + 3 * 136,
+  # (NULL removes a column: the list and names without it, bounded by d's two, reserved even for a name d lacks,
+  # which leaves d as it is)
+  "d$nope <- NULL": 2 * 8 + 2 * 136,
 }
 TAG = "t" * 1001
 cases["c(%s = x)" % TAG] = 50 * 32 * 2 + 50 * 136 * 2 + 4 * (50 * 1001 + 91)
@@ -629,6 +754,8 @@ cases["c(a = t100)"] = 100 * 32 * 2 + 100 * 136 * 2 + 4 * (100 + 192)
 cases["class(mx)"] = 2 * 136
 cases["inherits(x, ch, TRUE)"] = 2 * 32
 cases["all.vars(fxz)"] = 7 * 136 + 2 * 7 * 8
+# (I: its copy of x, classed)
+cases["I(x)"] = 50 * 32
 peak = [0]
 real_enter = mem.Reservation.__enter__
 def spy(self):
@@ -655,6 +782,76 @@ print(json.dumps(out))
     assert.equal(at, want, `${src}: the whole peak reserved (${at} of ${want})`);
     assert.deepEqual(short, [want, want - 1], `${src}: refused one byte short`);
     assert.equal(open, 0, `${src}: nothing left reserved`);
+  }
+});
+
+// (the SEC and Codex reviews of #3354) read.csv's measured peak stays within its reservation, taken before the text is
+// joined or split: one long quoted field of "" fragments, wide characters, text vectors of many short elements, and
+// short records under a wide header (their NA cells reserved before the columns are built); one byte
+// short, it is refused before it builds anything, with nothing left reserved
+test("§8.5: read.csv's measured peak stays within its reservation, and a refusal comes before the join", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+from _rill.values import RVector
+import _rill.readcsv as C
+import _memguard
+L = 200000
+s = Session(lambda t: None, lambda t: None)
+s.globals["quoted"] = RVector("character", ["x,y", '"' + 'ab""' * (L // 4) + '",1'])
+s.globals["wide"] = RVector("character", ["x", '"' + "\\U0001F642" * (L // 2) + '"'])
+s.globals["many"] = RVector("character", ["x"] + ["1.5"] * (L // 2))
+s.globals["pairs"] = RVector("character", ["a,b"] + ["xy,zw"] * (L // 4))
+# (the Codex review: short records filled with NA cells the separators don't count)
+s.globals["ragged"] = RVector("character", [",".join("c%d" % k for k in range(500))] + ["1"] * 500)
+mem.SMALL_BYTES = 0
+reserved = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+real = C.ENTRIES["read.csv"]
+peak = [0]
+def measured(sess, call, args):
+    tracemalloc.start()
+    try:
+        return real(sess, call, args)
+    finally:
+        peak[0] = tracemalloc.get_traced_memory()[1]
+        tracemalloc.stop()
+C.ENTRIES["read.csv"] = measured
+out = {}
+for v in ["quoted", "wide", "many", "pairs", "ragged"]:
+    code = "d <- read.csv(text = %s)" % v
+    reserved[0] = peak[0] = 0
+    s.evaluate(parse(code)[0])
+    at, big = reserved[0], peak[0]
+    mem._allowance = lambda: (at - 1 - mem.open_bytes(), None)
+    peak[0] = 0
+    s.globals.pop("d")
+    try:
+        s.evaluate(parse(code)[0])
+        short = "admitted"
+    except _memguard.SagebrushMemoryError as e:
+        short = [e.need_bytes, e.limit_bytes]
+    out[v] = [big, at, short, peak[0], "d" in s.globals, mem.open_bytes()]
+    mem._allowance = lambda: (None, "no memory figure")
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  for (const [v, [peak, reserved, short, refusedPeak, made, open]] of Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!))) {
+    assert.ok(peak > 400000, `${v}: the measure saw the text (${peak})`);
+    assert.ok(peak <= reserved, `${v}: allocated ${peak} bytes, reserved ${reserved}`);
+    assert.deepEqual(short, [reserved, reserved - 1], `${v}: refused one byte short`);
+    assert.ok(refusedPeak < 20000, `${v}: refused before the join (${refusedPeak} bytes)`);
+    assert.equal(made, false, `${v}: nothing assigned`);
+    assert.equal(open, 0, `${v}: nothing left reserved`);
   }
 });
 
@@ -990,7 +1187,7 @@ test("§8.1 (A1.1's part): no bare except, no except BaseException or Exception 
   }
 });
 
-test("R mode: --r (or --rill) runs -c, a .R file, stdin and the prompt; -m and --emit are refused; --help lists it", () => {
+test("R mode: --r (or --rill) runs -c, a .R (or .r) file, stdin and the prompt; -m and --emit are refused; --help lists it", () => {
   const dir = mkdtempSync(join(tmpdir(), "rill-flag-"));
   try {
     const run = (args: string[], input = "") => spawnSync(process.execPath, [CLI, ...args], { cwd: dir, encoding: "utf8", input, timeout: 60000 });
@@ -1005,13 +1202,23 @@ test("R mode: --r (or --rill) runs -c, a .R file, stdin and the prompt; -m and -
     writeFileSync(join(dir, "x.R"), "x <- c(1, 2)\nx * 3\nnot_a_function(1)\ncat('never')\n");
     const f = run(["x.R"]);
     assert.deepEqual([f.status, f.stdout, f.stderr], [1, "[1] 3 6\n", 'Error in not_a_function(1) : could not find function "not_a_function"\n']);
+    // (a lowercase .r file is R's too)
+    writeFileSync(join(dir, "y.r"), "z <- 2\nz\n");
+    assert.deepEqual([run(["y.r"]).status, run(["y.r"]).stdout], [0, "[1] 2\n"]);
     // (R on stdin, and -c)
     assert.equal(run(["--r"], "y <- 1:3\ny + 1\n").stdout, "[1] 2 3 4\n");
     assert.equal(run(["--r", "-c", "2 * 21"]).stdout, "[1] 42\n");
     // (a function R has and Rill doesn't implement yet says so)
     assert.match(run(["--r", "-c", "pbirthday(23)"]).stderr, /could not find function "pbirthday" \(R has it: not implemented in Sagebrush yet\)/);
+    // (and so do the names ls() hides; a dataset not made yet says so; a name R doesn't have gets no note)
+    for (const name of [".Platform", ".libPaths"]) assert.equal(run(["--r", "-c", name]).stderr, `Error: object '${name}' not found (R has it: not implemented in Sagebrush yet)\n`, name);
+    assert.equal(run(["--r", "-c", "Titanic"]).stderr, "Error: Sagebrush's R doesn't support dataset 'Titanic' yet\n");
+    assert.equal(run(["--r", "-c", "zzz"]).stderr, "Error: object 'zzz' not found\n");
     const help = run(["--help"]);
     assert.match(help.stdout, /--r +R: the program is R/);
+    // (the prompt's banner names R, not the Python language)
+    const banner = require("../src/rill").rillBanner("sagebrush 1.2 (Python 3.14 language on a JavaScript runtime)");
+    assert.equal(banner, "sagebrush 1.2 (R, a subset, on a JavaScript runtime: what is not implemented yet says so)\nType q() or Ctrl-D to leave.\n");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -1316,6 +1523,56 @@ print(json.dumps(r))
   assert.deepEqual(got, { "numeric(5)": 0, "x[2:3]": 0, "print(y)": 0 });
 });
 
+// with(): its environment is reserved for the whole of expr (a name and a binding per element of the data, 136 bytes
+// each), admitted at the boundary and refused one byte short; an R error or a Stop inside expr leaves no scope, no
+// continuation stack and no reservation behind, and the session works after both
+test("§8.5: with() reserves its environment for expr, and an R error or a Stop inside expr unwinds it", () => {
+  const got = py(`
+import json
+from _rill import mem, base
+from _rill.eval import Session
+from _rill.parse import parse
+import _memguard
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse("d <- list(" + ", ".join("v%d = %d" % (i, i) for i in range(1, 1001)) + ")")[0])
+mem.SMALL_BYTES = 0
+r = {}
+for want in (135999, 136000):
+    mem._allowance = lambda: (want - mem.open_bytes(), None)
+    try:
+        r[str(want)] = s.evaluate(parse("with(d, v1000)")[0]).data[0]
+    except _memguard.SagebrushMemoryError as e:
+        r[str(want)] = [e.need_bytes, e.limit_bytes]
+mem._allowance = lambda: (10 ** 9, None)
+def state():
+    return [len(s.scopes), len(s.stacks), mem.open_bytes()]
+try:
+    s.evaluate(parse('with(d, v1 + "a")')[0])
+    r["error"] = "no error"
+except Exception as e:
+    r["error"] = [type(e).__name__] + state()
+saved = base.BUILTINS["sum"]
+def stop(*a, **k):
+    r["inside"] = state()
+    raise KeyboardInterrupt
+base.BUILTINS["sum"] = stop
+try:
+    s.evaluate(parse("with(d, sum(v1))")[0])
+    r["stop"] = "no stop"
+except KeyboardInterrupt:
+    r["stop"] = state()
+finally:
+    base.BUILTINS["sum"] = saved
+r["after"] = s.evaluate(parse("with(d, sum(v1, v2))")[0]).data[0]
+print(json.dumps(r))
+`);
+  assert.deepEqual(got, {
+    "135999": [136000, 135999], "136000": 1000, error: ["RError", 0, 0, 0],
+    inside: [1, got.inside[1], 136000], stop: [0, 0, 0], after: 3,
+  });
+  assert.ok(got.inside[1] > 0, "expr runs inside an evaluation's continuation stack");
+});
+
 // (A1.2) lib/_rill/uchar.py is exactly what scripts/rill-uchar.py makes of R's recorded sweep
 // (rill-tests/print/uchar-sweep.txt): no hand edit, no drift
 test("uchar: Rill's character table is the one generated from R 4.5.3's recorded sweep", () => {
@@ -1428,6 +1685,83 @@ print(json.dumps(out))
 // twice the labels' characters): y ~ a * b has 7 parts and 92 bounded characters (its two calls 16 each, its five
 // one-character names 12 each); its lists hold 1 + 1 + 1 (a:b) + 3 (a + b + a:b) + 3 (sorted) terms; its labels a, b
 // and a:b count 2 + 2 + 4 characters
+// (review) df$name <- NULL removing a column the data frame has: the list and names without it, reserved before
+// they are copied; one byte short it is refused and the data frame is left as it was
+test("§8.5: df$name <- NULL reserves its peak first: refused one byte short, the data frame unchanged", () => {
+  const got = py(`
+import json
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+import _memguard
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse("d <- data.frame(a = 1:2, b = 3:4)")[0])
+mem.SMALL_BYTES = 0
+peak = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    peak[0] = max(peak[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+want = 2 * 8 + 2 * 136
+mem._allowance = lambda: (want - 1 - mem.open_bytes(), None)
+try:
+    s.evaluate(parse("d$a <- NULL")[0])
+    short = "admitted"
+except _memguard.SagebrushMemoryError:
+    short = "refused"
+kept = list(s.lookup("d").attrs["names"].data)
+mem._allowance = lambda: (want - mem.open_bytes(), None)
+s.evaluate(parse("d$a <- NULL")[0])
+print(json.dumps([want, peak[0], short, kept, list(s.lookup("d").attrs["names"].data), mem.open_bytes()]))
+`);
+  const [want, at, short, kept, after, open] = got;
+  assert.equal(short, "refused", "d$a <- NULL: refused one byte short");
+  assert.deepEqual(kept, ["a", "b"], "d$a <- NULL: refused, d is unchanged");
+  assert.equal(at, want, `d$a <- NULL: the whole peak reserved (${at} of ${want})`);
+  assert.deepEqual(after, ["b"], "d$a <- NULL: admitted at the boundary, the column removed");
+  assert.equal(open, 0, "d$a <- NULL: nothing left reserved");
+});
+
+// (review) prop.table's totals: one per group of cells sharing the margin's levels, each counted at
+// tables.GROUP_BYTES; with a total per cell of a 20,000-cell table of doubles, the memory it really holds while it
+// sums and rounds them (the engine's live heap after full collections) stays within what it reserves
+test("§8.5: prop.table() with a total per cell holds no more than it reserves", () => {
+  const got = py(`
+import json, sys
+from _rill import mem, tables
+from _rill.summary import _LD
+from _rill.eval import Session
+from _rill.parse import parse
+used = getattr(sys, "_sagebrush_heap_used", None)
+if used is None or used() is None:
+    raise SystemExit(print(json.dumps(None)))
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse("t <- table(1:20000) / 1")[0])
+e = parse("prop.table(t, 1)")[0]
+s.evaluate(e)
+# (the live heap after a full collection, at the first total's rounding and at the last, when every total is held)
+samples, real = [], _LD.to_double
+calls = [0]
+def sampled(self):
+    calls[0] += 1
+    if calls[0] in (1, 20000):
+        samples.append(used())
+    return real(self)
+base = used()
+_LD.to_double = sampled
+try:
+    s.evaluate(e)
+finally:
+    _LD.to_double = real
+print(json.dumps([max(samples) - base, 20000 * mem.ELEMENT_BYTES["double"] + 20000 * tables.GROUP_BYTES]))
+`);
+  if (got === null) return;
+  const [held, reserved] = got;
+  assert.ok(held <= reserved, `prop.table(t, 1) of 20,000 cells: held ${held} bytes, reserved ${reserved}`);
+});
+
 test("§8.5: terms() reserves its whole peak first, refused one byte short", () => {
   const got = py(`
 import json
@@ -1541,4 +1875,262 @@ print(json.dumps(out))
   for (const [code, [peak]] of Object.entries<any>(got)) {
     assert.ok(peak < 100000, `${code}: ${peak} bytes allocated for strings of 1,000,001 characters`);
   }
+});
+
+// (model frames) model.frame() reserves the kept-rows flags, its columns, the row names and the dropped rows'
+// positions and names, each for every row, before it builds them; model.matrix() its whole matrix, with its names,
+// after the frame; on the host's CPython, whose tracemalloc counts every allocation, each measured peak stays within
+// what it reserved (100,000 rows with missing values, a factor and strings; the model frame's own measure is part of
+// model.matrix()'s)
+test("§8.5: model.frame()'s and model.matrix()'s measured peaks stay within their reservations", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+import _rill.models as M
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse("d <- data.frame(y = rep(c(1, NA, 3, 4), 25000), x = rep(c(2, 3, NA, 5), 25000), g = factor(rep(c('a', 'b'), 50000)), s = rep(c('p', 'q', NA, 'r'), 25000))")[0])
+s.evaluate(parse("d2 <- data.frame(y = as.numeric(1:100000), x = as.numeric(1:100000))")[0])
+# (review) a factor of 300 levels, 298 of them over 1,024 characters, on 2 rows: the columns' names are the long part
+s.evaluate(parse('lv <- c("a", "b", paste0(paste(rep("x", 1030), collapse = ""), 1:298))')[0])
+s.evaluate(parse('d5 <- data.frame(y = 1:2, g = factor(c("a", "b"), levels = lv))')[0])
+mem.SMALL_BYTES = 0
+mem._allowance = lambda: (1 << 40, None)
+peak = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    peak[0] = max(peak[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+real_mf = M.model_frame
+used = [0]
+def measured(sess, call, args):
+    tracemalloc.start()
+    try:
+        return real_mf(sess, call, args)
+    finally:
+        used[0] = tracemalloc.get_traced_memory()[1]
+        tracemalloc.stop()
+M.ENTRIES["model.frame"] = measured
+real_mm = M.model_matrix
+def measured_mm(sess, call, args):
+    tracemalloc.start()
+    try:
+        return real_mm(sess, call, args)
+    finally:
+        used[0] = tracemalloc.get_traced_memory()[1]
+        tracemalloc.stop()
+M.ENTRIES["model.matrix"] = measured_mm
+out = {}
+for code in ["m <- model.frame(y ~ x + g + s, d)", "m <- model.frame(y ~ x, d2)", "m <- model.frame(y ~ ., d)",
+             "m <- model.frame(y ~ x, d, na.action = 'na.pass')", "m <- model.matrix(y ~ x * g + s, d)",
+             "m <- model.matrix(y ~ x, d2)", "m <- model.matrix(y ~ g:s - 1, d)", "m <- model.matrix(y ~ g, d5)"]:
+    peak[0] = 0
+    s.evaluate(parse(code)[0])
+    out[code] = [used[0], peak[0], mem.open_bytes()]
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  for (const [code, [used, reserved, left]] of Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!))) {
+    assert.ok(used > 100000, `${code}: the measure saw the work (${used})`);
+    assert.ok(used <= reserved, `${code}: allocated ${used} bytes, reserved ${reserved}`);
+    assert.equal(left, 0, `${code}: nothing left reserved`);
+  }
+});
+
+// (review of the model frames) model.matrix() counts its columns and reserves them, and model.frame() its row
+// names, before it builds either: under a 128 KiB allowance a 17,577-column matrix (three 26-level factors'
+// interaction) and a 100,000-row frame are refused with nothing proportional built (on the host's CPython)
+test("§8.5: model.matrix() and model.frame() refuse before building their columns or row names", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+import _memguard
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse('d <- data.frame(y = 1:3, a = factor(c("a","b","c"), levels = letters), b = factor(c("a","b","c"), levels = letters), c = factor(c("a","b","c"), levels = letters))')[0])
+s.evaluate(parse("x <- 1:100000")[0])
+# (review) a factor of 12,000 levels on 2 rows: its levels, not its rows, set the work
+s.evaluate(parse('d4 <- data.frame(y = 1:2, g = factor(c("1", "2"), levels = as.character(1:12000)))')[0])
+s.evaluate(parse("m0 <- model.matrix(y ~ 1, d)")[0])
+s.evaluate(parse("f0 <- model.frame(~ 1)")[0])
+mem.SMALL_BYTES = 0
+out = {}
+for code in ["m <- dim(model.matrix(y ~ a:b:c, d))", "f <- dim(model.frame(~ x))", "m <- dim(model.matrix(y ~ g, d4))"]:
+    mem._allowance = lambda: (131072 - mem.open_bytes(), None)
+    tracemalloc.start()
+    try:
+        s.evaluate(parse(code)[0])
+        res = "admitted"
+    except _memguard.SagebrushMemoryError:
+        res = "refused"
+    out[code] = [res, tracemalloc.get_traced_memory()[1], mem.open_bytes()]
+    tracemalloc.stop()
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  for (const [code, [res, peak, left]] of Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!))) {
+    assert.equal(res, "refused", `${code}: refused under the allowance`);
+    assert.ok(peak < 65536, `${code}: ${peak} bytes allocated before the refusal`);
+    assert.equal(left, 0, `${code}: nothing left reserved`);
+  }
+});
+
+// (review of the model matrices) 140 two-level factors' (g0 + ... + g139)^2 is 9,870 terms: their plans are
+// reserved from the factors matrix before any is built, so under a 1 MiB allowance the matrix is refused with the
+// measured peak within it (R 4.5.3 builds it, 2 x 9871), and at full capacity it stays within its reservations
+test("§8.5: model.matrix() reserves the plans of many terms before building them", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+import _memguard
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse('d7 <- data.frame(y = 1:2, %s)' % ", ".join('g%d = factor(c("a", "b"))' % k for k in range(140)))[0])
+s.evaluate(parse("t7 <- terms(y ~ (%s)^2)" % " + ".join("g%d" % k for k in range(140)))[0])
+s.evaluate(parse("m7 <- model.frame(t7, d7)")[0])
+# (review) the same with numbers: each term's plan is its numbers' shared picks
+s.evaluate(parse('d8 <- data.frame(y = 1:2, %s)' % ", ".join('g%d = c(1.5, 2)' % k for k in range(140)))[0])
+s.evaluate(parse("t8 <- terms(y ~ (%s)^2)" % " + ".join("g%d" % k for k in range(140)))[0])
+s.evaluate(parse("m8 <- model.frame(t8, d8)")[0])
+s.evaluate(parse("m0 <- model.matrix(~ 1, d7)")[0])
+mem.SMALL_BYTES = 0
+peak = [0]
+real = mem.Reservation.__enter__
+def spy(self):
+    r = real(self)
+    peak[0] = max(peak[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+out = []
+for cap, src in ((1 << 20, "dim(model.matrix(t7, m7))"), (1 << 40, "dim(model.matrix(t7, m7))"),
+                 (3200000, "dim(model.matrix(t8, m8))"), (1 << 40, "dim(model.matrix(t8, m8))")):
+    mem._allowance = lambda: (cap - mem.open_bytes(), None)
+    peak[0] = 0
+    tracemalloc.start()
+    try:
+        res = list(s.evaluate(parse(src)[0]).data)
+    except _memguard.SagebrushMemoryError:
+        res = "refused"
+    out.append([res, tracemalloc.get_traced_memory()[1], peak[0], cap])
+    tracemalloc.stop()
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 300000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  for (const k of [0, 2]) {
+    const [[res1, used1, , cap1], [res2, used2, reserved2]] = [got[k], got[k + 1]];
+    assert.equal(res1, "refused");
+    assert.ok(used1 < cap1, `${used1} bytes allocated under a ${cap1}-byte allowance`);
+    assert.deepEqual(res2, [2, 9871]);
+    assert.ok(used2 <= reserved2, `allocated ${used2} bytes, reserved ${reserved2}`);
+  }
+});
+
+// (review of the model matrices) a character variable's levels are sorted by their collation keys as
+// collate.Sorting admits them: 32 strings of 20,000 accented characters are refused under 256 KiB with the measured
+// peak within it, and at full capacity the 32 x 32 matrix stays within its reservations (on the host's CPython)
+test("§8.5: model.matrix() sorts a character variable's levels within its reservations (collation keys)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+import _memguard
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse('d <- data.frame(y = 1:32, x = paste0(paste(rep("\\u00e9", 20000L), collapse = ""), 1:32))')[0])
+s.evaluate(parse("m <- model.frame(y ~ x, d)")[0])
+s.evaluate(parse("m0 <- model.matrix(~ 1, d)")[0])
+mem.SMALL_BYTES = 0
+peak = [0]
+real = mem.Reservation.__enter__
+def spy(self):
+    r = real(self)
+    peak[0] = max(peak[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+out = []
+for cap in (262144, 1 << 40):
+    mem._allowance = lambda: (cap - mem.open_bytes(), None)
+    peak[0] = 0
+    tracemalloc.start()
+    try:
+        res = list(s.evaluate(parse("dim(model.matrix(y ~ x, m))")[0]).data)
+    except _memguard.SagebrushMemoryError:
+        res = "refused"
+    out.append([res, tracemalloc.get_traced_memory()[1], peak[0], cap])
+    tracemalloc.stop()
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const [[res1, used1, , cap1], [res2, used2, reserved2]] = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.equal(res1, "refused");
+  assert.ok(used1 < cap1, `${used1} bytes allocated under a ${cap1}-byte allowance`);
+  assert.deepEqual(res2, [32, 32]);
+  assert.ok(used2 <= reserved2, `allocated ${used2} bytes, reserved ${reserved2}`);
+});
+
+// (review of the model matrices) a variable no kept term uses costs nothing: a model frame's 12,000-level factor
+// response is not coded by model.matrix(y ~ x, m), so it is admitted under a 256 KiB allowance (R 4.5.3 builds it)
+// (review of the model matrices) a 5,000-level factor's interactions with 80 numbers on 2 rows are 400,000 columns:
+// their plan is counted from the levels' ranges, not lists of them, so under a 4 MiB allowance the matrix is refused
+// with the measured peak within the allowance (on the host's CPython)
+test("§8.5: model.matrix() plans many interaction columns within the allowance", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+import _memguard
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse('d6 <- data.frame(y = 1:2, g = factor(c("1", "2"), levels = as.character(1:5000)), %s)' % ", ".join("x%d = c(1.5, 2)" % k for k in range(80)))[0])
+s.evaluate(parse("m0 <- model.matrix(~ 1, d6)")[0])
+mem.SMALL_BYTES = 0
+cap = 4 << 20
+mem._allowance = lambda: (cap - mem.open_bytes(), None)
+tracemalloc.start()
+try:
+    s.evaluate(parse("m <- dim(model.matrix(y ~ %s, d6))" % " + ".join("g:x%d" % k for k in range(80)))[0])
+    res = "admitted"
+except _memguard.SagebrushMemoryError:
+    res = "refused"
+print(json.dumps([res, tracemalloc.get_traced_memory()[1], cap, mem.open_bytes()]))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const [res, peak, cap, left] = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.equal(res, "refused");
+  assert.ok(peak < cap, `${peak} bytes allocated under a ${cap}-byte allowance`);
+  assert.equal(left, 0);
+});
+
+test("§8.5: model.matrix() reserves nothing for an unused response's levels", () => {
+  const got = py(`
+import json
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse('d <- data.frame(y = factor(c("1", "2"), levels = as.character(1:12000)), x = c(1.5, 2))')[0])
+s.evaluate(parse("m <- model.frame(y ~ x, d)")[0])
+s.evaluate(parse("m0 <- model.matrix(~ 1, d)")[0])
+mem.SMALL_BYTES = 0
+mem._allowance = lambda: (262144 - mem.open_bytes(), None)
+v = s.evaluate(parse("dim(model.matrix(y ~ x, m))")[0])
+print(json.dumps(v.data))
+`);
+  assert.deepEqual(got, [2, 2]);
 });

@@ -174,7 +174,7 @@ const KEYS_HTML = `<form method="dialog"><b>Keyboard shortcuts</b><button aria-l
  * @param {HTMLElement} root
  * @param {object} [opts]
  * @param {import("./types").Kernel} [opts.kernel] runs code (none: cells cannot run)
- * @param {"python"|"sage"|"magma"|"matlab"} [opts.mode]
+ * @param {"python"|"sage"|"magma"|"matlab"|"r"} [opts.mode]
  * @param {string} [opts.assetBase] where sagebrush-math.js and sagebrush-viewer3d.js are (default: the page)
  * @param {(name: string) => string | undefined} [opts.assetUrl] the URL of one of them, if not under assetBase (a blob: in a downloaded file)
  * @param {boolean} [opts.readOnly]
@@ -227,6 +227,7 @@ export function createNotebook(root, opts = {}) {
   const isSage = () => mode === "sage";
   const isMagma = () => mode === "magma";
   const isMatlab = () => mode === "matlab";
+  const isR = () => mode === "r";
 
   root.classList.add("sbnb");
   root.replaceChildren();
@@ -251,7 +252,8 @@ export function createNotebook(root, opts = {}) {
   const cells = () => [...cellsEl.children].map((el) => el.cell).filter(Boolean);
   const index = (cell) => cells().indexOf(cell);
   function paint(cell) {
-    cell.hl.innerHTML = cell.type === "code" ? (isMatlab() ? highlightMatlab(cell.ta.value) : isMagma() ? highlightMagma(cell.ta.value) : highlight(cell.ta.value, isSage())) : cell.type === "markdown" ? highlightMarkdown(cell.ta.value, isSage()) : esc(cell.ta.value) + "\n";
+    // (R: plain text until it has a highlighter of its own)
+    cell.hl.innerHTML = cell.type === "code" ? (isMatlab() ? highlightMatlab(cell.ta.value) : isMagma() ? highlightMagma(cell.ta.value) : isR() ? esc(cell.ta.value) + "\n" : highlight(cell.ta.value, isSage())) : cell.type === "markdown" ? highlightMarkdown(cell.ta.value, isSage()) : esc(cell.ta.value) + "\n";
     // (a Markdown cell's blocks: its text changed elsewhere, merged, undone, an agent's)
     if (cell.blocks && cell.ta.value !== cell.blocksText) { cell.blocksText = cell.ta.value; cell.blocks.value = cell.ta.value; }
   }
@@ -942,6 +944,14 @@ export function createNotebook(root, opts = {}) {
     // (an input() field still waiting: its run ended, by a Stop or a restart)
     for (const row of cell.out.querySelectorAll(".stdin")) row.remove();
   }
+  // A cell the scheduler queued that never started (the page left the reactive notebook, into R): its marks go and
+  // its count is as before, so it runs as any cell does when a person runs it. Not a cell a run of is on its way
+  // (a person ran it meanwhile): its queued mark and Stop are that run's.
+  function unqueue(cell) {
+    if (!cell.el.classList.contains("queued") || cell.el.classList.contains("running") || cell.execs > 0) return;
+    settle(cell);
+    if (cell.n.textContent === "[*]") cell.n.textContent = cell.nBefore ?? "[ ]";
+  }
   // A code cell's last run time, kept in the document (for the estimates of
   // stale cells, and the time limit's choices, after a reload): two
   // significant digits, changed only when it changes noticeably (a rerun
@@ -1135,6 +1145,11 @@ export function createNotebook(root, opts = {}) {
     let waited = 0, waitFrom = null;
     const k = kernel;
     const send = viaWave ?? ((c, o, sink) => k.execute(c, o, sink));
+    // (a run of this cell is on its way: unqueue() leaves its marks and Stop alone until it ends)
+    // (the cell object counted, not `cell` as done() may rebind it to the one a reopened notebook shows)
+    const counted = cell;
+    counted.execs = (counted.execs || 0) + 1;
+    const ended = () => { counted.execs = Math.max(0, (counted.execs || 0) - 1); };
     return cellSeed(cell).then((seed) => new Promise((resolve) => send(code, { mode, cell: cell.id, forget, mangle: reactive(), ...(reactive() ? { above: cellsAbove(cell) } : {}), figures: figures(), ...(seed ? { seed } : {}), ...(scoped ? { scoped } : {}), ...(extra ?? {}) }, {
       start() {
         clear();
@@ -1220,7 +1235,7 @@ export function createNotebook(root, opts = {}) {
         }
         resolve({ ok: false, ms: 0, stopped: true });
       },
-    })));
+    }))).finally(ended);
   }
   // (a reactive cell's `above`: the keys of the code cells above it, nearest first, as the worker keys each cell's
   // shown value; _, __ and ___ in it are the values shown by the nearest of them that showed one)
@@ -1253,7 +1268,9 @@ export function createNotebook(root, opts = {}) {
   // the analysis a worker's: opts.analyzer.analyze(code, mode))
   let reactiveOn = !!opts.reactive;
   let budget = opts.budget ?? 10000;
-  const reactive = () => reactiveOn && !!kernel && !!opts.analyzer;
+  // (R: not reactive: lib/_rill has no def/use analysis yet, and R is never given to the Python analyzer; its cells run
+  // as a person runs them, as outside the reactive notebook)
+  const reactive = () => reactiveOn && !!kernel && !!opts.analyzer && !isR();
   const analyses = new Map(); // mode + code -> Promise<analysis>
   const cellById = (id) => cells().find((c) => c.id === id);
   // The scheduler of the interpreter's state: one per interpreter (kept on it).
@@ -1265,6 +1282,9 @@ export function createNotebook(root, opts = {}) {
       // cells it last saw, and it touches no other notebook's cells)
       const k = kernel;
       const shown = () => kernel === k;
+      // (runs only while the notebook is reactive: a run in flight when the page switched into R doesn't rerun its
+      // readers in R, which runs only what a person runs)
+      const live = () => shown() && reactive();
       let lastCells = [];
       const baseHost = {
         // (a cell's code is its text version's text: what a consent captured is what is registered)
@@ -1282,17 +1302,21 @@ export function createNotebook(root, opts = {}) {
           return analyses.get(key);
         },
         execute(id, code, forget, scoped, extra) {
-          if (!shown()) return Promise.resolve({ ok: false, ms: 0, stopped: true });
+          if (!live()) {
+            const c = shown() ? cellById(id) : null;
+            if (c) unqueue(c);
+            return Promise.resolve({ ok: false, ms: 0, stopped: true });
+          }
           const cell = cellById(id);
           return cell ? execCell(cell, code, forget, scoped, extra).then((x) => { markEdited(cell); return x; }) : Promise.resolve({ ok: false, ms: 0, stopped: true });
         },
-        forget: (names, _cells, extra) => new Promise((resolve) => k.execute("", { mode, forget: names, ...(extra ?? {}) }, { start() {}, out() {}, display() {}, interact() {}, clear() {}, done: resolve, stopped: resolve, skipped: resolve })),
+        forget: (names, _cells, extra) => !live() ? Promise.resolve() : new Promise((resolve) => k.execute("", { mode, forget: names, ...(extra ?? {}) }, { start() {}, out() {}, display() {}, interact() {}, clear() {}, done: resolve, stopped: resolve, skipped: resolve })),
         // one wave (a remote kernel that sends them: remote-kernel.js executeWave; the gate's host checks it): each
         // entry that runs gets its cell's sink (execCell, its output cleared only when it starts); the others are
         // placeholders.  null if a cell to run is gone (nothing was sent): the scheduler runs cell by cell.
         ...(k.executeWave ? {
           async executeWave(plan, extra) {
-            if (!shown()) return null;
+            if (!live()) return null;
             const cells = plan.entries.map((e) => (e.run ? cellById(e.cell) : null));
             if (plan.entries.some((e, i) => e.run && !cells[i])) return null;
             const regs = plan.entries.map(() => null);
@@ -1320,6 +1344,8 @@ export function createNotebook(root, opts = {}) {
         ...(opts.analyzer?.rename ? { rename: (q) => opts.analyzer.rename({ ...q, mode, sep: SCOPE_SEP }) } : {}),
         status(id, st) {
           if (!shown()) return;
+          // (out of the reactive notebook: nothing is shown for its runs, and a cell it had queued is runnable again)
+          if (!reactive()) { const c = cellById(id); if (c) unqueue(c); return; }
           const cell = cellById(id);
           if (cell) { showStatus(cell, st); markEdited(cell); }
           emit("status", id, st);
@@ -1356,6 +1382,7 @@ export function createNotebook(root, opts = {}) {
     if (st.state === "queued") {
       cls.remove("stale", "cancelled", "error");
       cls.add("queued");
+      if (cell.n.textContent !== "[*]") cell.nBefore = cell.n.textContent;
       cell.n.textContent = "[*]";
       armStop(cell);
       return;
@@ -1505,7 +1532,7 @@ export function createNotebook(root, opts = {}) {
   // one match or a longer common prefix is inserted, several are listed below
   // the caret and filtered as you type: ↑/↓ choose, Tab/Enter accept, Esc closes.
   let comp = null; // { cell, start, matches, sel }
-  const LANG_NAME = { python: "Python", sage: "Sage", magma: "Magma", matlab: "MATLAB" };
+  const LANG_NAME = { python: "Python", sage: "Sage", magma: "Magma", matlab: "MATLAB", r: "R" };
   let tabAsked = 0; // the latest Tab's number: only its answer takes the loading note away
   function closeCompleter() {
     comp = null;
@@ -1814,7 +1841,7 @@ export function createNotebook(root, opts = {}) {
       const v = ta.value, p = ta.selectionStart, line = v.slice(v.lastIndexOf("\n", p - 1) + 1, p);
       let ind = /^[ \t]*/.exec(line)[0];
       const atEol = ta.selectionEnd === (v.indexOf("\n", p) < 0 ? v.length : v.indexOf("\n", p));
-      if (isMatlab() ? /^\s*(if|for|parfor|while|function|switch|case|otherwise|try|catch|else|elseif)\b(?!.*\bend\b)/.test(line) : !isMagma() && /:\s*(#.*)?$/.test(line)) ind += "    ";
+      if (isMatlab() ? /^\s*(if|for|parfor|while|function|switch|case|otherwise|try|catch|else|elseif)\b(?!.*\bend\b)/.test(line) : isR() ? /\{\s*(#.*)?$/.test(line) : !isMagma() && /:\s*(#.*)?$/.test(line)) ind += isR() ? "  " : "    ";
       else if (atEol && /^\s*(return|pass|break|continue|raise)\b/.test(line)) ind = ind.slice(0, Math.max(0, ind.length - 4));
       document.execCommand("insertText", false, "\n" + ind);
     } else if (e.key === "Backspace" && !mod && !e.altKey && ta.selectionStart === ta.selectionEnd) {
@@ -2728,7 +2755,8 @@ export function createNotebook(root, opts = {}) {
     if (keepLocal) setSynced(rev, list, mode);
     lastJson = dirty ? null : JSON.stringify(snapshot()); // a merged change still has to be saved
     Promise.resolve().then(() => { loading = false; if (dirty) schedule(); });
-    reactiveSync();
+    // (a mode from there that the reactive notebook takes, out of R, with no scheduler yet: started, as load does it)
+    if (reactive() && !kernel.reactive) reactiveLoad(); else reactiveSync();
     seedTimes(); // (cells new from there)
     emit("remote", doc);
   }
@@ -2751,16 +2779,20 @@ export function createNotebook(root, opts = {}) {
     schedule();
   }
   function setMode(m, notify = true) {
-    const before = mode;
-    mode = ["python", "sage", "magma", "matlab"].includes(m) ? m : "python";
+    const before = mode, wasReactive = reactive();
+    mode = ["python", "sage", "magma", "matlab", "r"].includes(m) ? m : "python";
     gateCfg = null;
     for (const c of cells()) paint(c);
+    // (into R or out of it: the reactive notebook goes off or on, as setReactive does it)
+    if (wasReactive && !reactive()) { for (const c of cells()) { c.el.classList.remove("cancelled", "error"); unqueue(c); markEdited(c); } emit("budget", budget); }
     if (notify) { emit("mode", mode); schedule(); }
     // (the reactive notebook: its cells are analyzed again in the new language, and stale)
     if (mode !== before && reactive() && kernel.reactive) {
       kernel.reactive.reset();
       kernel.remoteGate?.documentReplaced();
     }
+    // (a document being shown starts it once its cells are in: load, applyRemote)
+    if (!wasReactive && reactive() && !loading) reactiveLoad();
   }
 
   // ---------------------------------------------------------- for agents

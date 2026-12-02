@@ -14,6 +14,9 @@ What R does, observed with the corpus oracle (R 4.5.3) as a black box:
   define (sum, pi, mtcars); with inherits = FALSE, only for the global environment's.  A first argument longer
   than one is "first argument has length > 1"; "" or one that isn't a string, "invalid first argument"; NA is
   FALSE.
+- Inside with(), ls(), rm() and exists(inherits = FALSE) act on with()'s environment, not the global one
+  (with(mtcars, ls()) lists its columns; rm(x) there warns for a global x and leaves it), and exists() searches
+  with()'s environments before the global one (rill-tests/env/test_2.R).
 - ls's other arguments (name, pos, envir, pattern, sorted), rm's pos, envir and inherits, and exists' where,
   envir, frame and mode are refused.
 
@@ -40,6 +43,12 @@ def _flag(v, what):
     raise NotSupported("%s = other than TRUE or FALSE" % what)
 
 
+def _frame(sess):
+    """The environment ls, rm and exists(inherits = FALSE) act on: the innermost with() environment, else the
+    global one (rill-tests/env/test_2.R)."""
+    return sess.scopes[-1][0] if sess.scopes else sess._bindings(sess.frame)
+
+
 def ls(sess, call, args):
     for name, _ in args:
         if name != "all.names":
@@ -47,9 +56,10 @@ def ls(sess, call, args):
     a = _arg(args, "all.names")
     every = False if a is None else _flag(a, "all.names")
     # (counted first, without a copy: the result and its sort keys are reserved before either is built)
-    n = sum(1 for k in sess.globals if every or not k.startswith("."))
+    env = _frame(sess)
+    n = sum(1 for k in env if every or not k.startswith("."))
     with mem.reserve(n, "character", (n, "character")):
-        return RVector("character", sorted((k for k in sess.globals if every or not k.startswith(".")), key=key))
+        return RVector("character", sorted((k for k in env if every or not k.startswith(".")), key=key))
 
 
 def rm(sess, call, args):
@@ -83,11 +93,11 @@ def _remove(sess, call, args, todo):
             todo.append(e.data[0])
         else:
             raise RError("... must contain names or character strings", call)
-    bindings = sess._bindings(sess.frame)
+    bindings = _frame(sess)
     for n in todo:
         if n in bindings:
             del bindings[n]
-            if sess.frame is not None:
+            if sess.frame is not None and not sess.scopes:
                 sess.frame.missing.discard(n)
         else:
             sess.warn("object '%s' not found" % n, call)
@@ -112,7 +122,10 @@ def exists(sess, call, args):
     if n == "":
         raise RError("invalid first argument", call)
     # (every builtin is one of R's base names, so NAMES covers them)
-    found = n in sess.globals or (inherits and (n in NAMES or n in DATASETS or n in sess.values))
+    env = _frame(sess)
+    binding, _ = sess._binding(n, sess.frame)
+    found = n in env or (inherits and (binding is not None or any(n in scope for scope, _ in sess.scopes) or n in sess.globals
+                                       or n in NAMES or n in DATASETS or n in sess.values))
     return RVector("logical", [found])
 
 
