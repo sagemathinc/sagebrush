@@ -654,9 +654,10 @@ T_2 and T_3 at about 100 levels up to 2003.
 
 ### Merge queue on master
 
-`master`'s branch ruleset already requires GitHub's merge queue (squash, build concurrency 4, groups of 1 to 5,
-status-check timeout 90 minutes) but no status checks. Once the queue-aware workflows have landed, and `app-ci`
-has run at least once, a repository administrator edits that ruleset (**Settings → Rules → Rulesets**):
+`master`'s branch ruleset requires GitHub's merge queue. Its settings on Dec 2 2026: squash, build concurrency 12,
+groups of 1 to 10 merged with no minimum and no wait, status-check timeout 360 minutes, required checks `ci` and
+`app-ci`, and **Only merge non-failing pull requests** off. A repository administrator set it up this way
+(**Settings → Rules → Rulesets**):
 
 - Add **Require status checks to pass**, with the checks `ci` and `app-ci`, source **GitHub Actions**. `ci`
   aggregates the selected core jobs (size included); `app-ci` requires the page and all three desktop platforms.
@@ -666,10 +667,10 @@ has run at least once, a repository administrator edits that ruleset (**Settings
   because of a path filter. `app-ci` appears in the check picker only after it has run once.
 - Add **Require a pull request before merging**, with **0** required approvals: changes are reviewed outside
   GitHub's approval flow.
-- In **Require merge queue**, turn **Only merge non-failing pull requests** on (it is off now), so an entry whose
-  own run failed never lands inside a passing group, and raise the status-check timeout to **120 minutes**: a
-  queue run of the desktop app can take about 80 minutes before it waits for a runner. Keep squash, build
-  concurrency 4 and groups of 1 to 5.
+- In **Require merge queue**, leave **Only merge non-failing pull requests** off: a later entry's passing run, which
+  tests every entry ahead of it, lands them together, so an earlier entry's flaky failure doesn't eject it. Keep the
+  status-check timeout well above a queue run of the desktop app, which can take about 80 minutes before it waits for
+  a runner.
 
 An open pull request reports `app-ci` only after its next CI run, so a pull request opened before these
 workflows landed needs a new run (a push, or a re-run) before it can enter the queue.
