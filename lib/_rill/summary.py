@@ -244,10 +244,78 @@ def _top(vs):
 
 # ---------------------------------------------------------------- sum and prod
 
+# ---------------------------------------------------------------- the Summary group on a factor
+
+def _is_factor(v):
+    return isinstance(v, RVector) and bool(v.attrs) and "class" in v.attrs and "factor" in v.attrs["class"].data
+
+
+def _codes_dput(codes):
+    """A factor's codes as dput writes them in R's error call: 5L, 1:3, c(2L, NA) or integer(0)."""
+    from .values import Lang, sym
+    if not codes:
+        return Lang(sym("integer"), [(None, RVector("double", [0.0]))])
+    if len(codes) == 1:
+        return RVector("integer", list(codes))
+    if None not in codes:
+        step = codes[1] - codes[0]
+        if step in (1, -1) and all(codes[i + 1] - codes[i] == step for i in range(len(codes) - 1)):
+            return Lang(sym(":"), [(None, RVector("double", [float(codes[0])])),
+                                   (None, RVector("double", [float(codes[-1])]))])
+    return Lang(sym("c"), [(None, RVector("integer", [e]) if e is not None else RVector("logical", [None]))
+                           for e in codes])
+
+
+def factor_summary(sess, call, args, name, skip=("na.rm",)):
+    """R's Summary.factor and Summary.ordered, when the first of the arguments is a factor (R dispatches on it):
+    an error for a factor ("'sum' not meaningful for factors"), and for an ordered one but from max, min and range,
+    which give the level at the extreme code as an ordered factor, NA where a code is NA and na.rm isn't TRUE.
+    None when the first argument isn't a factor."""
+    from .values import Lang, sym
+    vals = [(n, v) for n, v in args if n not in skip and v is not NULL]
+    if not vals or not _is_factor(vals[0][1]):
+        return None
+    na_rm = _na_rm(args, call)
+    x = vals[0][1]
+    ordered = "ordered" in x.attrs["class"].data
+    rest = []
+    for n, v in vals[1:]:
+        if _is_factor(v) and ordered:
+            rest.append((n, _codes_dput(v.data)))
+        elif isinstance(v, RVector) and (not v.attrs or set(v.attrs) == {"names"}):
+            rest.append((n, RVector(v.type, v.data)))
+        else:
+            raise NotSupported("%s() of a factor and this kind of value" % name)
+    method = "Summary.ordered" if ordered else "Summary.factor"
+    head = Lang(sym(method), [(None, _codes_dput(x.data))] + rest + [("na.rm", RVector("logical", [na_rm]))])
+    if not ordered:
+        raise RError("\u2018%s\u2019 not meaningful for factors" % name, head)
+    if name not in ("max", "min", "range"):
+        raise RError("'%s' not defined for ordered factors" % name, head)
+    levels = x.attrs["levels"].data
+    for _, v in vals[1:]:
+        if not (_is_factor(v) and "ordered" in v.attrs["class"].data and v.attrs["levels"].data == levels):
+            raise RError("'%s' is only meaningful for ordered factors if all arguments have the same level sets"
+                         % name, head)
+    codes = [c for _, v in vals for c in v.data]
+    if None in codes and not na_rm:
+        lo = hi = None
+    else:
+        codes = [c for c in codes if c is not None]
+        if not codes:
+            raise NotSupported("%s() of an ordered factor with no values" % name)
+        lo, hi = min(codes), max(codes)
+    from . import factors
+    with mem.reserve(2, "integer"):
+        out = {"min": [lo], "max": [hi], "range": [lo, hi]}[name]
+        return factors.make(out, list(levels), ordered=True)
+
+
 def sum_(sess, call, args):
     """Each argument summed on its own (exactly for integers, in extended precision for doubles), then the
     arguments' sums added in a double, or as integers while every running total fits (R 4.5.3:
     sum(0.1, 0.2, 0.3) is not 0.6, sum(1L, 2147483647L, -5L) is a double)."""
+    factor_summary(sess, call, args, "sum")
     na_rm = _na_rm(args, call)
     vs = _values(args, "sum")
     t = _top(vs)
@@ -377,6 +445,7 @@ def _fold(part, total, own_first):
 def prod(sess, call, args):
     """Each argument's product on its own, in extended precision, then the arguments' products multiplied in a
     double (R 4.5.3: prod(1e200, 1e200, 1e-200) is Inf)."""
+    factor_summary(sess, call, args, "prod")
     na_rm = _na_rm(args, call)
     vs = _values(args, "prod")
     t = _top(vs)
@@ -407,6 +476,9 @@ def _num_str(x, vtype):
 
 
 def _extreme(sess, call, args, which):
+    f = factor_summary(sess, call, args, which)
+    if f is not None:
+        return f
     na_rm = _na_rm(args, call)
     vs = _values(args, which)
     t = _top(vs)
@@ -512,7 +584,7 @@ def mean(sess, call, args):
             na_rm = _na_rm([(name, v)], call)
         else:
             raise NotSupported("mean() with other arguments")
-    if not isinstance(x, RVector) or x.type == "character":
+    if not isinstance(x, RVector) or x.type == "character" or _is_factor(x):
         if x is NULL or isinstance(x, RVector):
             sess.warn("argument is not numeric or logical: returning NA", _method_call(call))
             return RVector("double", [None])
