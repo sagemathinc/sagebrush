@@ -92,6 +92,37 @@ Runtime error in elt< ... >: Bad arguments to cycle or commutator construction
           ^
 Runtime error in elt< ... >: Bad arguments to cycle or commutator construction
 
+
+>> E := [ G | (1,2)(1,"two")(1,1 div 0) ];
+                   ^
+Runtime error: No constructor provided for this type of object
+
+
+>> E := [ G | (1,2)(1,"two")(1,pt()) ];
+                   ^
+Runtime error: No constructor provided for this type of object
+
+
+>> E := [ G | (1,5)(1,pt()) ];
+              ^
+Runtime error in elt< ... >: Bad arguments to cycle or commutator construction
+
+
+>> E := [ G | (1,5), pt() ];
+              ^
+Runtime error in elt< ... >: Bad arguments to cycle or commutator construction
+
+point evaluated
+
+>> E := [ G | (1,pt(),5) ];
+              ^
+Runtime error in elt< ... >: Bad arguments to cycle or commutator construction
+
+
+>> x := G!(1,5)(1,pt());
+          ^
+Runtime error in elt< ... >: Bad arguments to cycle or commutator construction
+
 (1, 2)(3, 4)
 
 >> F := [ G | (1,5) ];
