@@ -2,6 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { binPiecesTest, BinRequestRefused, BIN_FRAME_CAP, BIN_MAX_PIECES } from "../src/runtime/engine";
 import { INTR, INTR_CTRL_C, consumeCtrlC } from "../src/runtime/interrupt";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 // pyjs's binary call in pieces (src/runtime/engine.ts binCallPieces) at the
 // frame cap, on a fake engine (its memory, alloc, free, call and reply
@@ -229,4 +233,56 @@ test("pyjs pieces call, native: the gathered request is reserved first; refused 
   log.length = 0;
   assert.throws(() => binPiecesTest.runVia(() => { throw new Error("engine"); }, pieces, RUN, reserveUpTo(total)), /engine/);
   assert.deepEqual(log, [`reserve ${total}`, "release"]);
+});
+
+// The same at the Python boundary, through the CLI with a host-given native engine (a fake addon whose reserve
+// refuses, or is interrupted as when the ledger's total refresh takes a Ctrl-C): a refusal is the memory guards'
+// SagebrushMemoryError with the ledger formatter's figures (the room left after what is held, not the allowance),
+// and an interrupted reservation is KeyboardInterrupt; neither calls the engine.
+test("pyjs pieces call, native: a staging refusal is SagebrushMemoryError and an interrupted reservation KeyboardInterrupt", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sb-staging-"));
+  const preload = join(dir, "host.cjs");
+  writeFileSync(
+    preload,
+    `const mode = process.env.SB_FAKE_RESERVE;
+let calls = 0;
+const addon = {
+  init() {}, setRun() {}, setMemoryShare() {}, setInstanceTotal() {}, setRetiredBytes() {}, release() { return true; },
+  reserve(what, bytes) {
+    if (mode === "interrupted") throw new Error("interrupted: the computation was interrupted");
+    return JSON.stringify({ memory: { what, row: "shared", need: bytes, allowance: 1000000, live: 150000, outstanding: 0, retired: 0, total: 4000000, status: "observed", joint: false } });
+  },
+  binCall() { calls++; process.stderr.write("binCall reached\\n"); return Buffer.from([1]); },
+};
+globalThis.__SAGEBRUSH_NATIVE__ = { want: "native", given: true, ok: true, addon, why: "" };
+`,
+  );
+  const prog = join(dir, "staging.py");
+  writeFileSync(
+    prog,
+    [
+      "import _sbengine",
+      "try:",
+      "    _sbengine.bin([b'x' * 1024] * 256)",
+      "    print('ran')",
+      "except KeyboardInterrupt:",
+      "    print('KeyboardInterrupt')",
+      "except MemoryError as e:",
+      "    print(type(e).__name__, e.need_bytes, e.limit_bytes)",
+      "except Exception as e:",
+      "    print('other', type(e).__name__, e)",
+      "",
+    ].join("\n"),
+  );
+  const run = (mode: string) => {
+    const env: Record<string, string | undefined> = { ...process.env, SB_FAKE_RESERVE: mode, NODE_OPTIONS: `--require ${preload}` };
+    for (const k of ["SAGEBRUSH_ENGINE", "SAGEBRUSH_ADDON", "SAGEBRUSH_ADDON_SHA256"]) delete env[k];
+    const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), prog], { env, encoding: "utf8", timeout: 120000 });
+    assert.equal(r.status, 0, r.stderr);
+    assert.doesNotMatch(r.stderr, /binCall reached/);
+    return r.stdout.trim();
+  };
+  // (room: 8/21 of the allowance, less the 150000 held)
+  assert.equal(run("refused"), `SagebrushMemoryError 262144 ${Math.floor((1000000 * 8) / 21) - 150000}`);
+  assert.equal(run("interrupted"), "KeyboardInterrupt");
 });

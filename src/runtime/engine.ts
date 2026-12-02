@@ -276,20 +276,33 @@ function nativeCall<T>(addon: any, f: () => T): T {
   try {
     return f();
   } catch (err: any) {
-    // (the addon's errors are "code: message"; an interrupted call is the
-    // Ctrl-C that stopped it, taken by the caller's engineError)
     const m = String(err?.message ?? "");
-    if (/^interrupted:/.test(m)) {
-      Atomics.or(INTR, 0, INTR_CTRL_C);
-      Atomics.notify(INTR, 0);
-    }
     // (a fault: the process is faulted for good, every later call refused; in the app's engine the host is told,
     // and it ends this session's process with the fault frame (design N1 r3: app/engine/serve.mjs))
-    else if (/^engine_fault:/.test(m)) {
+    if (!nativeInterrupted(err) && /^engine_fault:/.test(m)) {
       try {
         (globalThis as any).postMessage?.({ engineFault: m.slice(0, 4096) });
       } catch {}
     }
+    throw err;
+  }
+}
+
+/** The addon's errors are "code: message"; an interrupted one (a call, or a reservation whose memory figures' refresh
+ *  took the Ctrl-C) is the Ctrl-C that stopped it, raised again for the caller's engineError: true for those. */
+function nativeInterrupted(err: any): boolean {
+  if (!/^interrupted:/.test(String(err?.message ?? ""))) return false;
+  Atomics.or(INTR, 0, INTR_CTRL_C);
+  Atomics.notify(INTR, 0);
+  return true;
+}
+
+/** An addon call outside nativeCall (a host reservation): an interrupted one is the Ctrl-C, as nativeCall's are. */
+function nativeHost<T>(f: () => T): T {
+  try {
+    return f();
+  } catch (err) {
+    nativeInterrupted(err);
     throw err;
   }
 }
@@ -1150,7 +1163,7 @@ export function hostReserve(what: string, bytes: number): HostHandle | { memory:
   if (creating !== 0) throw new Error("internal error: a host reservation while an engine instance is being created");
   const n = native();
   if (n) {
-    const reply = JSON.parse(n.reserve(what, bytes));
+    const reply = JSON.parse(nativeHost(() => n.reserve(what, bytes)));
     if (typeof reply.handle === "number") {
       oHost++;
       oHostBytes += bytes;
@@ -1181,7 +1194,7 @@ export function hostGrow(t: HostHandle, bytes: number): null | { memory: any } {
   if (creating !== 0) throw new Error("internal error: a host reservation while an engine instance is being created");
   if (t.instance === NATIVE_INSTANCE) {
     if (!t.open) throw new Error("internal error: a closed host handle");
-    const reply = JSON.parse(native().grow(t.handle, bytes));
+    const reply = JSON.parse(nativeHost(() => native().grow(t.handle, bytes)));
     if (reply.ok) {
       t.bytes += bytes;
       oHostBytes += bytes;
@@ -1226,13 +1239,15 @@ function creationRefusal(err: CreationRefused): any {
   return Obj.callObj(Obj.getattr(g, "memory_guard"), [what, int(err.need), int(err.limit), err.row === "instance" ? "one engine instance" : "the engine", record]);
 }
 
-/** The memory guard's refusal for a native pieces request whose staged copy the ledger refused. */
+/** The memory guard's refusal for a native pieces request whose staged copy the ledger refused: the ledger's own
+ *  formatter (_memguard.engine_refusal, as the Python-side engine calls' "memory" replies), whose limit is the room
+ *  the ledger had left, not its whole allowance. */
 function stagingRefusal(err: StagingRefused): any {
   const g = Obj.hooks.importModule("_memguard");
   const m = err.memory ?? {};
   const record = Obj.newDict();
-  for (const k of ["row", "status", "total", "allowance", "live", "outstanding", "retired"]) if (m[k] !== undefined) Obj.dictSet(record, k, m[k]);
-  return Obj.callObj(Obj.getattr(g, "memory_guard"), [`A binary engine request of ${Number(m.need) || 0} bytes, gathered from its pieces`, Number(m.need) || 0, Number(m.allowance) || 0, "the engine", record]);
+  for (const k of Object.keys(m)) if (typeof m[k] === "string" || typeof m[k] === "number" || typeof m[k] === "boolean") Obj.dictSet(record, k, m[k]);
+  return Obj.callObj(Obj.getattr(g, "engine_refusal"), [record]);
 }
 
 /** The builtins' catch: a Ctrl-C, a refused creation, or another error. */
@@ -1243,8 +1258,8 @@ function engineError(err: any): any {
   // holds the retired instance; a native session has no instance to free, so
   // its Ctrl-C is only taken)
   if (NATIVE ? consumeCtrlC() : takeCtrlC()) return Obj.raise(Obj.T.KeyboardInterrupt);
-  if (err instanceof CreationRefused) return Obj.raise(creationRefusal(err));
-  if (err instanceof StagingRefused) return Obj.raise(stagingRefusal(err));
+  if (err instanceof CreationRefused) throw Obj.raiseExc(creationRefusal(err));
+  if (err instanceof StagingRefused) throw Obj.raiseExc(stagingRefusal(err));
   return Obj.raise(Obj.T.RuntimeError, `Sagebrush engine: ${err?.message ?? err}`);
 }
 
