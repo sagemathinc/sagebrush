@@ -21,7 +21,10 @@ thread_local! {
 fn count(grow: isize, transient: isize) {
     let _ = LIVE.try_with(|live| {
         let now = live.get();
-        let _ = PEAK.try_with(|peak| peak.set(peak.get().max(now + grow.max(0) + transient)));
+        // (a free never raises the peak: only what is live after an allocation, or both blocks during a realloc)
+        if grow > 0 || transient > 0 {
+            let _ = PEAK.try_with(|peak| peak.set(peak.get().max(now + grow.max(0) + transient)));
+        }
         live.set(now + grow);
     });
 }
@@ -144,6 +147,8 @@ fn admitted_peak(req: &str) -> u64 {
 }
 
 /// The control: a measurement on this thread is exact while another thread allocates and frees throughout.
+/// (Not on wasm, which has no threads to spawn.)
+#[cfg(not(target_family = "wasm"))]
 #[test]
 fn another_thread_allocating_does_not_reach_a_measurement() {
     use std::sync::atomic::{AtomicBool, Ordering};
