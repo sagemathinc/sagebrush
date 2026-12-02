@@ -64,3 +64,5 @@ G := Factorization(1); print Type(Append(G, <2,1>)), Type(Append(G, <1,1>));
 F := Factorization(12); F[3] := <5,1>; print Type(F); print Divisors(F);
 F := Factorization(12); F[4] := <5,1>; print Type(F);
 F := Factorization(12); F[2] := <2,1>; print Divisors(F);
+// a power of 1 adds no size to the divisors
+F := Factorization(2); F[1] := <1, 30000>; #Divisors(F);
