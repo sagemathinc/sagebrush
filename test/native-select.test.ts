@@ -1,0 +1,79 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+// The backend's choice (src/runtime/engine.ts, design N1 r3 "How the runtime picks"), through the CLI, once per
+// process from its environment:
+// - a verified addon (SAGEBRUSH_ADDON + SAGEBRUSH_ADDON_SHA256) selects native;
+// - SAGEBRUSH_ENGINE=native with no addon fails every engine call in words, never a silent switch;
+// - an addon that doesn't verify falls back to wasm with exactly one diagnostic, or fails when native is forced;
+// - SAGEBRUSH_ENGINE=wasm never looks at the addon: a path that doesn't exist gives no diagnostic at all.
+// The row that loads a real addon needs SAGEBRUSH_ADDON and SAGEBRUSH_ADDON_SHA256 (scripts/native-ci.sh sets them).
+
+const CLI = join(__dirname, "..", "src", "cli.js");
+const dir = mkdtempSync(join(tmpdir(), "sb-native-select-"));
+const INFO = join(dir, "info.py");
+writeFileSync(INFO, "import sagebrush\ni = sagebrush.engine_info()\nprint(i['backend'], '|', i['why'])\n");
+// (an engine call: a big integer's factorization goes through the engine whatever the backend)
+const CALL = join(dir, "call.sage");
+writeFileSync(CALL, "print(factor(2^128 + 1))\n");
+
+/** The CLI on `file` with only these engine variables set (the rest of the environment kept). */
+function run(file: string, vars: Record<string, string>) {
+  const env: Record<string, string | undefined> = { ...process.env };
+  for (const k of ["SAGEBRUSH_ENGINE", "SAGEBRUSH_ADDON", "SAGEBRUSH_ADDON_SHA256"]) delete env[k];
+  Object.assign(env, vars);
+  const args = file.endsWith(".sage") ? ["--sage", file] : [file];
+  const r = spawnSync(process.execPath, [CLI, ...args], { env, encoding: "utf8", timeout: 120000 });
+  return { out: r.stdout, err: r.stderr, status: r.status };
+}
+const diagnostics = (err: string) => err.split("\n").filter((l) => l.startsWith("sagebrush: the native engine is not used")).length;
+
+test("native select: with no addon and no choice, wasm, and nothing said", () => {
+  const r = run(INFO, {});
+  assert.equal(r.out.trim(), "wasm | no native engine is installed");
+  assert.equal(diagnostics(r.err), 0);
+});
+
+test("native select: SAGEBRUSH_ENGINE=wasm never looks at the addon (a path that isn't there: no diagnostic)", () => {
+  const r = run(INFO, { SAGEBRUSH_ENGINE: "wasm", SAGEBRUSH_ADDON: join(dir, "no-such.node"), SAGEBRUSH_ADDON_SHA256: "0".repeat(64) });
+  assert.equal(r.out.trim(), "wasm | SAGEBRUSH_ENGINE=wasm");
+  assert.equal(diagnostics(r.err), 0, r.err);
+});
+
+test("native select: an addon that doesn't verify falls back to wasm with exactly one diagnostic", () => {
+  const fake = join(dir, "fake.node");
+  writeFileSync(fake, "not an addon");
+  const r = run(CALL, { SAGEBRUSH_ADDON: fake, SAGEBRUSH_ADDON_SHA256: "0".repeat(64) });
+  assert.equal(r.status, 0, r.err);
+  assert.equal(diagnostics(r.err), 1, r.err);
+  const info = run(INFO, { SAGEBRUSH_ADDON: fake, SAGEBRUSH_ADDON_SHA256: "0".repeat(64) });
+  assert.match(info.out, /^wasm \| /);
+});
+
+test("native select: SAGEBRUSH_ENGINE=native with no addon, or one that doesn't verify, fails the engine call in words", () => {
+  const cases: Record<string, string>[] = [{ SAGEBRUSH_ENGINE: "native" }, { SAGEBRUSH_ENGINE: "native", SAGEBRUSH_ADDON: join(dir, "no-such.node"), SAGEBRUSH_ADDON_SHA256: "0".repeat(64) }];
+  for (const vars of cases) {
+    const r = run(CALL, vars);
+    assert.notEqual(r.status, 0, `refused: ${JSON.stringify(vars)}`);
+    assert.match(r.out + r.err, /SAGEBRUSH_ENGINE=native, but /, r.err.slice(-400));
+  }
+});
+
+test("native select: SAGEBRUSH_ENGINE set to anything else is refused in words", () => {
+  const r = run(CALL, { SAGEBRUSH_ENGINE: "fast" });
+  assert.notEqual(r.status, 0);
+  assert.match(r.out + r.err, /SAGEBRUSH_ENGINE is "fast", not native or wasm/);
+});
+
+test("native select: a verified addon selects native, and the engine's answers are the same", { skip: !process.env.SAGEBRUSH_ADDON || !process.env.SAGEBRUSH_ADDON_SHA256 }, () => {
+  const vars = { SAGEBRUSH_ADDON: process.env.SAGEBRUSH_ADDON!, SAGEBRUSH_ADDON_SHA256: process.env.SAGEBRUSH_ADDON_SHA256! };
+  assert.equal(run(INFO, vars).out.trim(), "native | a verified native engine");
+  const native = run(CALL, { ...vars, SAGEBRUSH_ENGINE: "native" });
+  const wasm = run(CALL, { SAGEBRUSH_ENGINE: "wasm" });
+  assert.equal(native.status, 0, native.err);
+  assert.equal(native.out, wasm.out);
+});

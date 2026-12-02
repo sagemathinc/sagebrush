@@ -36,7 +36,7 @@ run() {
   "$@" || failed="$failed [$*]"
   echo "::endgroup::"
 }
-run node --test engine/node/test/abi.test.mjs
+run node --test engine/node/test/abi.test.mjs dist/test/native-select.test.js
 run node --test engine/node/test/panic.test.mjs engine/node/test/stop.test.mjs
 run python3 sage-tests/run.py -v
 run python3 sage-tests/run_calculus.py
