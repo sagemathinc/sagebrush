@@ -593,9 +593,9 @@ def eigh(a, upper):
             else:
                 raise LinAlgError("Eigenvalues did not converge")
         else:
-            if any(H[i][j] != 0 for i in range(n) for j in range(i)):
-                raise LinAlgError("Eigenvalues did not converge")
-            exponent = 0
+            # (NumPy returns NaN eigenvalues here, with vectors that depend on where the infs or NaNs are)
+            raise NotImplementedError("eigh of a complex matrix with infs or NaNs is not supported by "
+                                      "sagebrush's numpy.linalg yet")
         order = sorted(range(n), key=lambda j: H[j][j].real)
         w = _np.array([H[j][j].real for j in order], dtype=_np.float64)
         return _ldexp(w, exponent).astype(rt, copy=False), _array([[row[j] for j in order] for row in V], (n, n), ct)
@@ -672,7 +672,9 @@ def svd(a, full, uv, hermitian):
             if m == n == 1:
                 nan = complex(float("nan"), float("nan"))
                 return _np.full((1, 1), nan, dtype=ct), s, _np.eye(1, dtype=ct)
-            raise LinAlgError("SVD did not converge")
+            # (NumPy returns NaN singular values and vectors here, partly NaN and partly unit vectors)
+            raise NotImplementedError("svd with vectors of a complex matrix with infs is not supported by "
+                                      "sagebrush's numpy.linalg yet")
         wide = m < n
         if wide:
             H = [[H[i][j].conjugate() for i in range(m)] for j in range(n)]
