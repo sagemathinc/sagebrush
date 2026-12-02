@@ -358,6 +358,16 @@
   "owner": "matrices (constructor allocation)",
   "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
  },
+ "lib/_sage_matrix.py :: _read_key :: raise OverflowError(\"Python int too large to convert to C long\") #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "refuses nothing Sage accepts: a rational matrix index truncated past a C long, then a C int, raises the OverflowError Sage 10.10 raises there"
+ },
+ "lib/_sage_matrix.py :: _read_key :: raise OverflowError(\"value too large to convert to int\") #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "refuses nothing Sage accepts: a rational matrix index truncated past a C long, then a C int, raises the OverflowError Sage 10.10 raises there"
+ },
  "lib/_sage_matrix.py :: _read_rows :: \"\"\"Read iterable rows within the allocation budget.\"\"\" #0": {
   "class": "none",
   "owner": "matrices (constructor allocation)",
