@@ -1,0 +1,110 @@
+# merge() of two data frames (R 4.5.3): keys by name, position or flag; all, all.x and all.y; sort; suffixes; the
+# rows' order and the key columns' types; a cross join; R's errors.
+#-- merge-basic
+a <- data.frame(id = c(3, 1, 2, 4), x = c("c", "a", "b", "d"))
+b <- data.frame(id = c(1, 3, 3, 5), y = c(10, 30, 31, 50))
+merge(a, b)
+merge(a, b, all.x = TRUE)
+merge(a, b, all.y = TRUE)
+merge(a, b, all = TRUE)
+#-- merge-unsorted
+a <- data.frame(id = c(3, 1, 2, 4), x = c("c", "a", "b", "d"))
+b <- data.frame(id = c(1, 3, 3, 5), y = c(10, 30, 31, 50))
+merge(a, b, sort = FALSE)
+merge(a, b, all = TRUE, sort = FALSE)
+merge(data.frame(k = c(2, 1, 2), v = 1:3), data.frame(k = c(2, 3), w = 4:5), all = TRUE, sort = FALSE)
+#-- merge-str
+a <- data.frame(id = c(3, 1, 2, 4), x = c("c", "a", "b", "d"))
+b <- data.frame(id = c(1, 3, 3, 5), y = c(10, 30, 31, 50))
+str(merge(a, b, all = TRUE))
+#-- merge-by-xy
+a <- data.frame(id = c(3, 1, 2, 4), x = c("c", "a", "b", "d"))
+b2 <- data.frame(key = c(1, 3), x = c("p", "q"))
+merge(a, b2, by.x = "id", by.y = "key")
+merge(a, b2, by.x = "id", by.y = "key", suffixes = c("_a", "_b"))
+merge(a, b2, by.x = 1, by.y = 1, all.x = TRUE)
+merge(data.frame(id = 1:3, v = 1:3), data.frame(key = c(1, 3), id = c(7, 8)), by.x = "id", by.y = "key")
+#-- merge-two-keys
+c1 <- data.frame(k1 = c(1, 1, 2, 2), k2 = c("u", "v", "u", "v"), p = 1:4)
+c2 <- data.frame(k2 = c("v", "u", "v"), k1 = c(2, 1, 1), q = c(9, 8, 7))
+merge(c1, c2)
+merge(c1, c2, by = "k1")
+merge(c1, c2, by = c("k2", "k1"), all = TRUE)
+a <- data.frame(k1 = c(2, 1, 2, 1), k2 = c("a", "b", "b", "a"), p = 1:4)
+b <- data.frame(k1 = c(1, 2, 1, 2), k2 = c("a", "a", "b", "b"), q = 5:8)
+merge(a, b)
+merge(a, b, sort = FALSE)
+#-- merge-suffixes
+merge(data.frame(id = 1:3, nm = c("a", "b", "c")), data.frame(id = c(1, 3), id2 = 1:2, nm = c("x", "y")), by = "id")
+x <- data.frame(id = 1:3, v = c(10, 20, 30)); y <- data.frame(id = c(3, 1), v = c("c", "a"))
+merge(x, y, by = "id")
+merge(x, y, by = "id", suffixes = c("", ".new"))
+#-- merge-cross
+merge(data.frame(a = 1:2), data.frame(b = c("x", "y", "z")))
+merge(data.frame(k = 1:2, v = 3:4), data.frame(k = 5:6, w = 7:8), by = NULL)
+merge(data.frame(k = 1:2, v = 3:4), data.frame(k = 5:6, w = 7:8), by = character(0))
+#-- merge-keys-na
+d1 <- data.frame(id = c(NA, 1, 2), v = 1:3)
+d2 <- data.frame(id = c(2, NA), w = c("t", "n"))
+merge(d1, d2)
+merge(d1, d2, all = TRUE)
+merge(data.frame(k = c(2, NaN, NA), a = 1:3), data.frame(k = c(NA, NaN, 2), b = 4:6))
+merge(data.frame(k = c(1, NA, 2, NA), j = c("a", "b", NA, NA), v = 1:4),
+      data.frame(k = c(NA, 1, NA, 2), j = c(NA, "a", "b", NA), w = 5:8), all = TRUE)
+#-- merge-key-values
+merge(data.frame(k = 0.1 + 0.2, a = 1), data.frame(k = 0.3, b = 2))
+merge(data.frame(k = c(10, 9, 100), v = 1:3), data.frame(k = c(9, 100, 10), w = 4:6))
+merge(data.frame(k = c("b", "B", "a"), a = 1:3), data.frame(k = c("a", "B", "b", "A"), b = 4:7), all = TRUE)
+merge(data.frame(k = c(TRUE, FALSE), a = 1:2), data.frame(k = c(FALSE, TRUE, NA), b = 4:6), all = TRUE)
+merge(data.frame(k = c(TRUE, FALSE), v = 1:2), data.frame(k = c(1, 0), w = 3:4))
+#-- merge-key-types
+str(merge(data.frame(k = 1L, a = 1), data.frame(k = 1, b = 2)))
+str(merge(data.frame(k = 1L, a = 1), data.frame(k = 1, b = 2), all = TRUE))
+str(merge(data.frame(k = 1L, a = 1), data.frame(k = 1.5, b = 2), all = TRUE))
+str(merge(data.frame(k = c(TRUE, FALSE), v = 1:2), data.frame(k = c(1L, 5L), w = 3:4), all = TRUE))
+str(merge(data.frame(k = c(1L, 2L), v = factor(c("p", "q"))), data.frame(k = c(1L, 5L), w = c("s", "t")), all = TRUE))
+#-- merge-many
+merge(data.frame(k = c(1, 1), v = 1:2), data.frame(k = c(1, 1), w = 3:4))
+merge(data.frame(k = c(3, 1)), data.frame(k = c(1, 3, 3)))
+#-- merge-empty
+merge(data.frame(k = 1:3, v = 1:3), data.frame(k = 5:6, w = 1:2))
+str(merge(data.frame(k = 1:3, v = 1:3), data.frame(k = 5:6, w = 1:2)))
+#-- merge-mtcars
+cars <- data.frame(cyl = c(4, 6, 8), kind = c("small", "medium", "large"))
+m <- merge(mtcars[1:6, c("mpg", "cyl")], cars)
+m
+nrow(m)
+#-- merge-error-by
+a <- data.frame(id = c(3, 1), x = c("c", "a")); b <- data.frame(id = c(1, 3), y = c(10, 30))
+merge(a, b, by = "nope")
+#-- merge-error-by-y
+a <- data.frame(id = c(3, 1), x = c("c", "a")); b <- data.frame(id = c(1, 3), y = c(10, 30))
+merge(a, b, by.x = "id", by.y = "nope")
+#-- merge-error-by-lengths
+a <- data.frame(id = c(3, 1), x = c("c", "a")); b <- data.frame(id = c(1, 3), y = c(10, 30))
+merge(a, b, by.x = "id", by.y = c("id", "y"))
+#-- merge-error-by-number
+a <- data.frame(id = c(3, 1), x = c("c", "a")); b <- data.frame(id = c(1, 3), y = c(10, 30))
+merge(a, b, by = 5)
+#-- merge-error-by-flag
+a <- data.frame(id = c(3, 1), x = c("c", "a")); b <- data.frame(id = c(1, 3), y = c(10, 30))
+merge(a, b, by = TRUE)
+#-- merge-by-flags
+a <- data.frame(id = c(3, 1), x = c("c", "a")); b <- data.frame(id = c(1, 3), y = c(10, 30))
+merge(a, b, by = c(TRUE, FALSE))
+#-- merge-more
+merge(data.frame(k = numeric(0), v = character(0)), data.frame(k = c(1, 2), w = 3:4), all = TRUE)
+merge(data.frame(a = c(1, 2), b = c("x", "y"), v = 1:2), data.frame(bb = c("y", "x"), aa = c(2, 1), w = 3:4),
+      by.x = c("b", "a"), by.y = c("bb", "aa"))
+merge(data.frame(k = c("b", NA, "a"), v = 1:3), data.frame(k = c(NA, "a", "c"), w = 4:6), all = TRUE)
+merge(data.frame(k = c(-0, Inf, -Inf), v = 1:3), data.frame(k = c(0, -Inf, Inf), w = 4:6))
+merge(data.frame(k = c(1, 2), v = factor(c("p", "q"))), data.frame(k = c(3, 2), w = factor(c("s", "t"))), all = TRUE)
+merge(data.frame(k = c(1, 2, 2, 3), v = 1:4), data.frame(k = c(2, 2, 3, 4), w = 5:8), all.x = TRUE, sort = FALSE)
+merge(data.frame(k = c(1, 2)), data.frame(k = c(2, 1)), all = TRUE)
+#-- merge-row-names
+x <- data.frame(id = 1:3, v = c(10, 20, 30), row.names = c("r1", "r2", "r3"))
+merge(x, data.frame(id = c(3, 1), w = c("c", "a")))
+merge(mtcars[1:3, 1:3], mtcars[2:4, c(1, 4)])
+#-- merge-common-columns
+merge(data.frame(k = 1:2, v = 1:2), data.frame(k = 1:2, v = 3:4))
+merge(data.frame(k = 1:2, v = 1:2), data.frame(k = 1:2, v = 3:4), by = "k")
