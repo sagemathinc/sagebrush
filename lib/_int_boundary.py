@@ -212,6 +212,7 @@ def install(ns):
     if _I is None:
         return
     mod = ns.get("__name__")
+    _INSTALLED.add(mod)
     for name, v in list(ns.items()):
         if name.startswith("_"):
             continue
@@ -223,13 +224,13 @@ def install(ns):
             continue
         # (a domain's functions are wrapped where Sage mode gets them, export(); the library's own calls of them
         # stay unwrapped and fast.  sage_all's are Sage mode's namespace itself: wrapped here)
-        if m != mod or mod != "sage_all":
+        if mod != "sage_all" or name in _UNWRAPPED:
             continue
-        if name in _UNWRAPPED:
-            continue
-        w = export(v, mod, name)
-        if w is not v:
-            ns[name] = w
+        # (sage_all's own functions, and the Sage-layer modules' functions it imports: Sage mode's names)
+        if m == mod or m in _INSTALLED:
+            w = export(v, m, getattr(v, "__name__", name))
+            if w is not v:
+                ns[name] = w
 
 
 def export(v, mod, name):
@@ -255,6 +256,8 @@ def method(cls, attr, f):
 
 
 _DONE = set()
+# the Sage-layer modules install() has run for
+_INSTALLED = set()
 # (sage_all's functions that read their caller's frame, which a wrapper would hide)
 _UNWRAPPED = frozenset(("load", "attach", "detach"))
 

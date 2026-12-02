@@ -11747,6 +11747,26 @@
   "owner": "Sage graphics",
   "reason": "matplotlib's Normalize refusal of vmin above vmax (the colormap's range), input validation, not a cap"
  },
+ "lib/_integer_boundary.py ::  :: '_sage_sandpile:Sandpile.max_stable': ('key', 'value'), #0": {
+  "class": "none",
+  "owner": "sage"
+ },
+ "lib/_integer_boundary.py ::  :: '_sage_sandpile:Sandpile.max_stable_div': ('key', 'value'), #0": {
+  "class": "none",
+  "owner": "sage"
+ },
+ "lib/_integer_boundary.py ::  :: 'sage_plot:Graphics.get_minmax_data': ('value',), #0": {
+  "class": "none",
+  "owner": "sage"
+ },
+ "lib/_integer_boundary.py ::  :: 'sage_plot:Graphics.xmax': ('result',), #0": {
+  "class": "none",
+  "owner": "sage"
+ },
+ "lib/_integer_boundary.py ::  :: 'sage_plot:Graphics.ymax': ('result',), #0": {
+  "class": "none",
+  "owner": "sage"
+ },
  "lib/_io_text.py ::  :: from io import (BufferedIOBase, TextIOBase, UnsupportedOperation, SEEK_SET, SEEK_CUR, SEEK_END, #0": {
   "class": "none",
   "owner": "python (@sagebrush-python)",
