@@ -4987,6 +4987,9 @@ def _atomic(v):
         return True
     if isinstance(v, MTuple):
         return _nested(v, lambda: all(_atomic(x) for x in v))
+    if isinstance(v, _smod.EllipticCurvePoint):
+        # (a rational point, (x : y : 1): Magma lists them on lines of 80, as [ P, Q ], not one to a line)
+        return True
     return False
 
 
@@ -5373,13 +5376,28 @@ def _print_line(vals):
     out = ""
     for k, v in enumerate(vals):
         if k:
-            out += " " if _atomic(vals[k - 1]) else "\n"
+            # (after a value on the line, a space where the line has room; after one that reached column 80,
+            # nothing: the next value's own layout starts the new line, as Magma's (a long point, then the next
+            # on the line below; a matrix or a "\n" with no blank line before it))
+            if _atomic(vals[k - 1]):
+                out += " " if len(out) - (out.rfind("\n") + 1) < WIDTH else ""
+            else:
+                out += "\n"
             if getattr(v, "_magma_block", False) and _atomic(vals[k - 1]):
                 out += "\n"  # a group starts on its own line
         col = len(out) - (out.rfind("\n") + 1)
         # (ConjugacyClasses' sequence, as its table: printed as a value of
         # its own only, _str1)
-        out += v._table() if getattr(v, "_classes_table", False) else _str(v, 0, col)
+        if col >= WIDTH and not isinstance(v, str):
+            # (after a full line, the value starts the next line, laid out from its first column, as Magma's: print P, []
+            # puts [] on a line of its own, and print P, g a polynomial g at column 1, not as its own continuation)
+            text = "\n" + (v._table() if getattr(v, "_classes_table", False) else _str(v, 0, 0))
+        else:
+            text = v._table() if getattr(v, "_classes_table", False) else _str(v, 0, col)
+            if col >= WIDTH and text and text[0] != "\n":
+                # (a string: on the next line, unless it starts one itself)
+                text = "\n" + text
+        out += text
     _sys.stdout.write(out + "\n")
 
 
