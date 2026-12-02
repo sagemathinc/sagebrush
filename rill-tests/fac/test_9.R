@@ -338,3 +338,35 @@ toupper(f)
 as.integer(f)
 sum(as.integer(f))
 cor(as.integer(f), 1:3)
+#-- fac-summary-tags-null
+f <- factor(c("b", "a", NA))
+sum(NULL, f)
+#-- fac-summary-tag
+f <- factor(c("b", "a", NA))
+sum(z = f)
+#-- fac-summary-null-after
+f <- factor(c("b", "a", NA))
+sum(f, NULL)
+#-- fac-summary-two-factors
+f <- factor(c("b", "a", NA))
+sum(f, f)
+#-- fac-summary-tag-other
+f <- factor(c("b", "a", NA))
+max(f, z = 2)
+#-- fac-ordered-null-first
+o <- factor(c("a", "b"), ordered = TRUE)
+max(NULL, o)
+#-- fac-ordered-null-after
+o <- factor(c("a", "b"), ordered = TRUE)
+max(o, NULL)
+#-- fac-ordered-na-rm-between
+o <- factor(c("a", "b"), ordered = TRUE)
+range(o, na.rm = TRUE, o)
+#-- fac-summary-long
+f <- factor(rep(c("a", "b", NA), 400))
+any(f)
+#-- fac-ordered-long
+o <- factor(rep(c("lo", "hi", "mid"), 4000), levels = c("lo", "mid", "hi"), ordered = TRUE)
+max(o)
+min(o)
+range(o)

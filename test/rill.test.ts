@@ -1715,6 +1715,58 @@ print(json.dumps([max(samples) - base, 20000 * mem.ELEMENT_BYTES["double"] + 200
   assert.ok(held <= reserved, `prop.table(t, 1) of 20,000 cells: held ${held} bytes, reserved ${reserved}`);
 });
 
+// (review of #3573) a factor's summaries over 10,000 codes or levels: max, min and range of an ordered factor stream the
+// codes and share its levels, and an error's call holds only the start of them, built within its reservation: at
+// each reservation they enter, and at their peak, what they hold beyond their inputs (CPython's traced memory) is
+// under a byte a code beyond what is reserved
+test("§8.5: summaries of a long factor build nothing per code before their reservation", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session, RError
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse('o <- factor(rep(c("a", "b"), 5000), ordered = TRUE)')[0])
+s.evaluate(parse('f <- factor(rep(c("a", "b"), 5000))')[0])
+s.evaluate(parse('m <- factor(c("v1", "v2"), levels = paste0("v", 1:10000), ordered = TRUE)')[0])
+out = {}
+real_enter = mem.Reservation.__enter__
+tracemalloc.start()
+for src in ["max(o)", "min(o)", "range(o)", "sum(f)", "max(o, f)", "range(m)"]:
+    e = parse(src)[0]
+    for _ in range(2):
+        try:
+            s.evaluate(e)
+        except RError:
+            pass
+    seen, asked = [], [0]
+    def entering(self):
+        seen.append(tracemalloc.get_traced_memory()[0] - base - mem.open_bytes() - self.nbytes)
+        asked[0] = max(asked[0], mem.open_bytes() + self.nbytes)
+        return real_enter(self)
+    mem.Reservation.__enter__ = entering
+    base = tracemalloc.get_traced_memory()[0]
+    tracemalloc.reset_peak()
+    try:
+        s.evaluate(e)
+    except RError:
+        pass
+    finally:
+        mem.Reservation.__enter__ = real_enter
+    # (and its peak, the error's call included, within the most it reserved)
+    seen.append(tracemalloc.get_traced_memory()[1] - base - asked[0])
+    out[src] = [max(seen), len(seen) - 1]
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  for (const [code, [over, entries]] of Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!))) {
+    assert.ok(entries > 0, `${code}: reserved`);
+    assert.ok(over < 10000, `${code}: ${over} bytes held beyond the reservations`);
+  }
+});
+
 test("§8.5: terms() reserves its whole peak first, refused one byte short", () => {
   const got = py(`
 import json

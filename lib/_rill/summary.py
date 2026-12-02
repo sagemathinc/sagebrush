@@ -250,65 +250,93 @@ def _is_factor(v):
     return isinstance(v, RVector) and bool(v.attrs) and "class" in v.attrs and "factor" in v.attrs["class"].data
 
 
+# a factor's codes in an error's call: R writes the whole vector, of which the error's one line shows the start, so
+# a long one is built only this far (at least a character a code, more than the line holds)
+_CALL_CODES = 100
+# (each code in the call: its vector of one, an object, a list and an integer, and its slot in the call's arguments;
+# measured under CPython's tracemalloc at about 130 bytes, pinned in test/rill.test.ts)
+CALL_CODE_BYTES = 256
+
+
 def _codes_dput(codes):
-    """A factor's codes as dput writes them in R's error call: 5L, 1:3, c(2L, NA) or integer(0)."""
+    """A factor's codes as dput writes them in R's error call: 5L, 1:3, c(2L, NA) or integer(0) (only the start
+    of a long one: see _CALL_CODES)."""
     from .values import Lang, sym
-    if not codes:
+    n = len(codes)
+    if not n:
         return Lang(sym("integer"), [(None, RVector("double", [0.0]))])
-    if len(codes) == 1:
-        return RVector("integer", list(codes))
-    if None not in codes:
-        step = codes[1] - codes[0]
-        if step in (1, -1) and all(codes[i + 1] - codes[i] == step for i in range(len(codes) - 1)):
-            return Lang(sym(":"), [(None, RVector("double", [float(codes[0])])),
-                                   (None, RVector("double", [float(codes[-1])]))])
+    if n == 1:
+        return RVector("integer", [codes[0]])
+    step = codes[1] - codes[0] if codes[0] is not None and codes[1] is not None else 0
+    if step in (1, -1) and all(codes[i] is not None and codes[i + 1] is not None and codes[i + 1] - codes[i] == step
+                               for i in range(n - 1)):
+        return Lang(sym(":"), [(None, RVector("double", [float(codes[0])])),
+                               (None, RVector("double", [float(codes[-1])]))])
     return Lang(sym("c"), [(None, RVector("integer", [e]) if e is not None else RVector("logical", [None]))
-                           for e in codes])
+                           for e in codes[:_CALL_CODES]])
+
+
+def _summary_call(method, vals, na_rm):
+    """Summary.factor(...)'s call as R writes it: each argument as its tag and value, a factor as its codes, then
+    na.rm (a few hundred bytes: a long factor's codes only as far as the error's line shows)."""
+    from .values import Lang, sym
+    args = []
+    with mem.reserve(0, "list", extra_bytes=len(vals) * _CALL_CODES * CALL_CODE_BYTES):
+        for n, v in vals:
+            if v is NULL:
+                args.append((n, NULL))
+            elif _is_factor(v):
+                args.append((n, _codes_dput(v.data)))
+            elif isinstance(v, RVector) and (not v.attrs or set(v.attrs) == {"names"}) and len(v.data) <= _CALL_CODES:
+                args.append((n, RVector(v.type, v.data)))
+            else:
+                raise NotSupported("Summary.factor's error with an argument of this kind")
+        return Lang(sym(method), args + [("na.rm", RVector("logical", [na_rm]))])
 
 
 def factor_summary(sess, call, args, name, skip=("na.rm",)):
-    """R's Summary.factor and Summary.ordered, when the first of the arguments is a factor (R dispatches on it):
-    an error for a factor ("'sum' not meaningful for factors"), and for an ordered one but from max, min and range,
-    which give the level at the extreme code as an ordered factor, NA where a code is NA and na.rm isn't TRUE.
-    None when the first argument isn't a factor."""
-    from .values import Lang, sym
-    vals = [(n, v) for n, v in args if n not in skip and v is not NULL]
+    """R's Summary.factor and Summary.ordered, when the first of the arguments (NULL among them) is a factor, as R
+    dispatches: an error for a factor ("'sum' not meaningful for factors"), and for an ordered one but from max,
+    min and range, which give the level at the extreme code as an ordered factor, NA where a code is NA and na.rm
+    isn't TRUE, every argument an ordered factor of the same levels.  None when the first argument isn't a
+    factor."""
+    vals = [(n, v) for n, v in args if n not in skip]
     if not vals or not _is_factor(vals[0][1]):
         return None
     na_rm = _na_rm(args, call)
     x = vals[0][1]
     ordered = "ordered" in x.attrs["class"].data
-    rest = []
-    for n, v in vals[1:]:
-        if _is_factor(v) and ordered:
-            rest.append((n, _codes_dput(v.data)))
-        elif isinstance(v, RVector) and (not v.attrs or set(v.attrs) == {"names"}):
-            rest.append((n, RVector(v.type, v.data)))
-        else:
-            raise NotSupported("%s() of a factor and this kind of value" % name)
     method = "Summary.ordered" if ordered else "Summary.factor"
-    head = Lang(sym(method), [(None, _codes_dput(x.data))] + rest + [("na.rm", RVector("logical", [na_rm]))])
     if not ordered:
-        raise RError("\u2018%s\u2019 not meaningful for factors" % name, head)
+        raise RError("\u2018%s\u2019 not meaningful for factors" % name, _summary_call(method, vals, na_rm))
     if name not in ("max", "min", "range"):
-        raise RError("'%s' not defined for ordered factors" % name, head)
+        raise RError("'%s' not defined for ordered factors" % name, _summary_call(method, vals, na_rm))
     levels = x.attrs["levels"].data
     for _, v in vals[1:]:
         if not (_is_factor(v) and "ordered" in v.attrs["class"].data and v.attrs["levels"].data == levels):
             raise RError("'%s' is only meaningful for ordered factors if all arguments have the same level sets"
-                         % name, head)
-    codes = [c for _, v in vals for c in v.data]
-    if None in codes and not na_rm:
+                         % name, _summary_call(method, vals, na_rm))
+    # (the extremes, streamed over the codes)
+    lo = hi = None
+    missing = False
+    for _, v in vals:
+        for c in v.data:
+            if c is None:
+                missing = True
+            elif lo is None:
+                lo = hi = c
+            elif c < lo:
+                lo = c
+            elif c > hi:
+                hi = c
+    if missing and not na_rm:
         lo = hi = None
-    else:
-        codes = [c for c in codes if c is not None]
-        if not codes:
-            raise NotSupported("%s() of an ordered factor with no values" % name)
-        lo, hi = min(codes), max(codes)
-    from . import factors
+    elif lo is None:
+        raise NotSupported("%s() of an ordered factor with no values" % name)
+    # (the result shares x's levels and class)
     with mem.reserve(2, "integer"):
         out = {"min": [lo], "max": [hi], "range": [lo, hi]}[name]
-        return factors.make(out, list(levels), ordered=True)
+        return RVector("integer", out, {"levels": x.attrs["levels"], "class": x.attrs["class"]})
 
 
 def sum_(sess, call, args):

@@ -623,6 +623,66 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"B\" \"A\" \"B\"\n[1] 2 1 2\n[1] 5\n[1] 0\n"
+  },
+  {
+   "id": "fac-summary-tags-null",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NA\n"
+  },
+  {
+   "id": "fac-summary-tag",
+   "status": 1,
+   "stderr": "Error in Summary.factor(z = c(2L, 1L, NA), na.rm = FALSE) : \n  ‘sum’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-summary-null-after",
+   "status": 1,
+   "stderr": "Error in Summary.factor(c(2L, 1L, NA), NULL, na.rm = FALSE) : \n  ‘sum’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-summary-two-factors",
+   "status": 1,
+   "stderr": "Error in Summary.factor(c(2L, 1L, NA), c(2L, 1L, NA), na.rm = FALSE) : \n  ‘sum’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-summary-tag-other",
+   "status": 1,
+   "stderr": "Error in Summary.factor(c(2L, 1L, NA), z = 2, na.rm = FALSE) : \n  ‘max’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-ordered-null-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "fac-ordered-null-after",
+   "status": 1,
+   "stderr": "Error in Summary.ordered(1:2, NULL, na.rm = FALSE) : \n  'max' is only meaningful for ordered factors if all arguments have the same level sets\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-ordered-na-rm-between",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a b\nLevels: a < b\n"
+  },
+  {
+   "id": "fac-summary-long",
+   "status": 1,
+   "stderr": "Error in Summary.factor(c(1L, 2L, NA, 1L, 2L, NA, 1L, 2L, NA, 1L, 2L,  : \n  ‘any’ not meaningful for factors\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "fac-ordered-long",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] hi\nLevels: lo < mid < hi\n[1] lo\nLevels: lo < mid < hi\n[1] lo hi\nLevels: lo < mid < hi\n"
   }
  ],
  "file": "rill-tests/fac/test_9.R",
