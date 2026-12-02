@@ -2320,13 +2320,16 @@ class MMap:
         if isinstance(x, MSet) and not _in(x, self.dom):
             return _map_set_image(self, x)
         if _is_perm_group(x) or _is_struct(x):
-            # (a structure that isn't an element of the domain: its image, which Magma computes, h(G))
             try:
                 element = _in(x, self.dom)
             except MagmaError:
                 element = False
             if not element:
-                raise MagmaError("the image of a %s under a map is not supported yet" % _type_name(x), "map application")
+                # (a subgroup of a permutation group domain: its image, h(G), which Magma computes and Sagebrush
+                # doesn't yet; any other structure that isn't an element of the domain: Magma's error)
+                if _is_perm_group(x) and _is_perm_group(self.dom) and _perm_subgroup(x, self.dom):
+                    raise MagmaError("the image of a GrpPerm under a map is not supported yet", "map application")
+                raise MagmaError("Element is not in the domain of the map", "map application")
         if self.parts is not None:
             return self.parts[1](self.parts[0](x))
         if self.inverse_of is not None:
@@ -12491,6 +12494,13 @@ def _conjugacy_classes(G):
     (lib/_magma_classes.py, loaded when first used)."""
     import _magma_classes
     return _magma_classes.conjugacy_classes(G)
+
+
+def _perm_subgroup(H, G):
+    """Whether the permutation group H is a subgroup of G (same degree, its generators in G)."""
+    if H.n != G.n:
+        return False
+    return all(_in(_MPerm(H, tuple(g)), G) for g in _groups().gens_of(H))
 
 
 def _is_perm_group(x):
