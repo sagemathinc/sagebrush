@@ -2846,7 +2846,9 @@ test("translation stays linear in the number of top-level statements (a rejected
     return Number(process.hrtime.bigint() - t0) / 1e6;
   };
   time(2000);  // (warm up)
-  const small = time(5000), large = time(40000);
-  // (8 times the statements: about 8 times the time; a copy per statement would be about 64 times)
-  assert.ok(large < 25 * small + 500, `5000 statements: ${small.toFixed(0)} ms, 40000: ${large.toFixed(0)} ms`);
+  // (the least of 3 runs each, against runner jitter)
+  const best = (n: number) => Math.min(time(n), time(n), time(n));
+  const small = best(10000), large = best(40000);
+  // (4 times the statements: about 4 times the time; a copy per statement would be about 16 times)
+  assert.ok(large < 10 * small + 200, `10000 statements: ${small.toFixed(0)} ms, 40000: ${large.toFixed(0)} ms`);
 });
