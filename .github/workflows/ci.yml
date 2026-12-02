@@ -933,6 +933,9 @@ jobs:
           python-version: "3.14"
       - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
       - name: runner, workspace and board frame
+        # (the long tier's steps of these suites: SAGEBRUSH_LONG=true nightly and on a long dispatch, scripts/ci-paths.mjs)
+        env:
+          SAGEBRUSH_LONG: ${{ needs.changes.outputs.long }}
         run: |
           python3 web/serve.py 8765 &
           server_pid=$!
