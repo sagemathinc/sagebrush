@@ -1,7 +1,18 @@
 // The app's own commands are declared here, so that a capability can allow
 // them (the page is served from http://127.0.0.1, an origin that gets only
 // what capabilities/default.json grants).
+#[path = "src/build_guard.rs"]
+mod build_guard;
+
 fn main() {
+    // (K1: a signed build never has the self-test's controls, src/build_guard.rs)
+    let var = |k: &str| std::env::var(k).ok();
+    let (signed, team, macos_team) = (var("SAGEBRUSH_SIGNED_BUILD"), var("SAGEBRUSH_TEAM_ID"), var("SAGEBRUSH_MACOS_TEAM_ID"));
+    if let Some(why) = build_guard::refusal(var("CARGO_FEATURE_SELFTEST_CONTROLS").is_some(), signed.as_deref(), &[team.as_deref(), macos_team.as_deref()]) {
+        panic!("{why}");
+    }
+    println!("cargo:rerun-if-env-changed=SAGEBRUSH_SIGNED_BUILD");
+    println!("cargo:rerun-if-env-changed=SAGEBRUSH_TEAM_ID");
     // The commit this app is built from, for About and the page's version stamp (src/version.rs): git's HEAD, else
     // CI's GITHUB_SHA, else "unknown" (a build outside a checkout)
     let sha = |s: &str| s.len() == 40 && s.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase());
@@ -28,7 +39,7 @@ fn main() {
     println!("cargo:rustc-env=SAGEBRUSH_MACOS_TEAM_ID={team}");
     println!("cargo:rerun-if-env-changed=SAGEBRUSH_MACOS_TEAM_ID");
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
-        tauri_build::AppManifest::new().commands(&["startup_files", "selftest_file", "selftest_open", "file_open_dialog", "file_save_dialog", "file_read_text", "file_write_text", "folder_list", "folder_read", "folder_write", "selftest_persist", "selftest_report", "app_log", "engine_start", "engine_send", "engine_ack", "engine_stop", "window_open", "window_claim", "disk_list", "disk_stat", "disk_read", "disk_write", "disk_mkdir", "disk_rename", "disk_remove", "disk_where", "disk_reveal", "settings_write", "settings_read", "grants_read", "grants_write", "app_quit_hold", "app_quit_now"]),
+        tauri_build::AppManifest::new().commands(&["startup_files", "selftest_file", "selftest_open", "file_open_dialog", "file_save_dialog", "file_read_text", "file_write_text", "folder_list", "folder_read", "folder_write", "selftest_persist", "selftest_report", "app_log", "engine_start", "engine_send", "engine_ack", "engine_stop", "window_open", "window_claim", "disk_list", "disk_stat", "disk_read", "disk_write", "disk_mkdir", "disk_rename", "disk_remove", "disk_where", "disk_reveal", "settings_write", "settings_read", "grants_read", "grants_write", "app_quit_hold", "app_quit_now", "signer_probe_sign"]),
     ))
     .expect("failed to run tauri-build");
 }

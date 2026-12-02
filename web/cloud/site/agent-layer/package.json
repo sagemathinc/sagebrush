@@ -1,0 +1,8 @@
+{
+  "name": "sagebrush-agent-layer",
+  "private": true,
+  "description": "The agent layer's install: sagebrush-agent (the published tgz, checked by sha256 before npm sees it) with its dependencies, pinned by agent-lock.json",
+  "dependencies": {
+    "sagebrush-agent": "file:agent.tgz"
+  }
+}
