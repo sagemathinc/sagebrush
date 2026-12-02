@@ -2137,6 +2137,7 @@ class MRec:
             _IN_REC[0] -= 1
 
     def _str1(self, indent, tail):
+        followed, _FOLLOWED[0] = _FOLLOWED[0], False
         head = "rec<%s | " % _format_name(self.fmt)
         names = [n for n in self.fmt.names if n in self.vals]
         if not names:
@@ -2160,9 +2161,9 @@ class MRec:
         # (a last field that is a sequence or a set printed on one line, with
         # nothing after the record: its bracket in column 79 takes the > in
         # column 80, as Magma's; a string ending in "]", or a record
-        # followed by a comma, doesn't: Codex on #3125)
+        # followed by a comma or in a tuple, doesn't: checked against Magma)
         last = self.vals[names[-1]]
-        bracket = not tail and isinstance(last, (MSeq, MSet)) and not _multiline(last)
+        bracket = not tail and not followed and isinstance(last, (MSeq, MSet)) and not _multiline(last)
         return _close(head + "\n" + ",\n".join(lines), ">", indent + step, bracket) + tail
 
 
@@ -4991,6 +4992,9 @@ _SPRINT = [None]
 
 
 _NOMOVE = [False]
+# (set while a tuple prints a part over lines: a record there is followed
+# by the tuple's ", " or ">", so its closer never takes column 80, _close)
+_FOLLOWED = [False]
 
 
 def _sprint_str(v, nowidth=True, col=None):
@@ -5185,7 +5189,11 @@ def _tuple_str(v, indent, col, tail, cont=None):
             # (made before the text before it is laid out: printf's first
             # chunk flag kept for that text, _sprint_str)
             keep, _NOMOVE[0] = _NOMOVE[0], False
-            first, rest = _str(p, indent).split("\n", 1)
+            _FOLLOWED[0] = isinstance(p, MRec)
+            try:
+                first, rest = _str(p, indent).split("\n", 1)
+            finally:
+                _FOLLOWED[0] = False
             _NOMOVE[0] = keep
             c = flush(text, first, c)
             out.append("\n" + rest)

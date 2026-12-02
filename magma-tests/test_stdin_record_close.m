@@ -26,3 +26,11 @@ RF := recformat< n >;
 t := rec< RF | n := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa]" >; t;
 t := rec< RF | n := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}" >; t;
 [rec<RF | n := [111111111111111111111111111111, 222222222222222222222222222222]>, rec<RF | n := [1]>];
+// a record in a tuple: its closer never takes column 80
+p := 11111111111111111111111111111111; q := 22222222222222222222222222222222;
+<rec<RF | n := [p,q]>, 1>;
+<1, rec<RF | n := [p,q]>>;
+<rec<RF | n := [p,q]>>;
+p := 1111111111111111111111111111111; q := 2222222222222222222222222222222;
+<rec<RF | n := [p,q]>, 1>;
+rec<RF | n := [p,q]>;

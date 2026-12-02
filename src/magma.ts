@@ -907,7 +907,7 @@ class Parser {
           return;
         }
         // (its ; required in a session and a file, as any statement's: quit then print 2; on the next line is
-        // Magma's bad syntax at print, Codex on #3125)
+        // bad syntax at print in Magma 2.18)
         case "quit": case "exit": this.next(); if (this.recover === null) this.eat(";"); else this.expect(";"); this.emit("_m._quit()"); return;
         case "time": { this.next(); this.emit("_m._time_start()"); this.deeper(() => this.stmt()); this.emit("_m._time_end()"); return; }
       }
