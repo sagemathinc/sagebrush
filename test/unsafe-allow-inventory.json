@@ -114,8 +114,8 @@
   {
    "file": "engine/arith/tests/nmod_fast_alloc.rs",
    "item": "impl GlobalAlloc for Counting",
-   "hash": "644ec3433664359dcb0e4bbd1e87f577bc5b1b3189c68dea294cfb75d0f7e70a",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator (the fast product's peak against its planned words). Token-identical to engine/web/tests/bin_alloc.rs's audited item (same hash)."
+   "hash": "fc89395d11661cb5f1db6ebe1f02b9940e134ef9692eb28c96eb8dfe01401891",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator (the fast product's peak against its planned words). alloc, dealloc and realloc pass the caller's own pointer, layout and size to System unchanged; the counting only updates this thread's const-initialized Cell counters (no allocation, try_with so a thread's exit is safe), and touches no memory the allocator hands out."
   },
   {
    "file": "engine/arith/tests/wire_decode_alloc.rs",
