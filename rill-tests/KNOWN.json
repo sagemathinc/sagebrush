@@ -636,11 +636,6 @@
    "reason": "a formal matched by several arguments: R names the generic str(), not the method (A1.3: S3 dispatch)",
    "sha256": "23fe1bcfed3fe6ecfd14156369657ff605ec716f712c2748dae0d18d48116a12"
   },
-  "rill-tests/table/test_2.R#tabop-refused-arith": {
-   "class": "not-implemented",
-   "reason": "arithmetic on a table keeps its dim, dimnames and class (A3: table methods; refused until checked)",
-   "sha256": "e75b368aaba19dff9e59b644f2bf2c8ea2fd1a823525f09215506d555deb0204"
-  },
   "rill-tests/table/test_2.R#tabop-refused-cumsum": {
    "class": "not-implemented",
    "reason": "cumsum() of a table keeps the levels as names (A3: table methods; refused until checked)",
@@ -675,6 +670,16 @@
    "class": "not-implemented",
    "reason": "strings outside printable ASCII (accents) are compared by collation rules Rill doesn't model yet, so they are refused (A1.6)",
    "sha256": "4b7a0a74cb3c23a7e6e681acee38f9867b9b3cf7741711702cd6dd175f2013fb"
+  },
+  "rill-tests/table/test_3.R#tabarith-refused-longer": {
+   "class": "not-implemented",
+   "reason": "arithmetic on a table and a longer vector: R's dims/length error (A3: table methods; refused until checked)",
+   "sha256": "733b05718a6af17b29418583f4bea0360a3dd6c52f2a6b2d540dd1a3f5e007b3"
+  },
+  "rill-tests/table/test_3.R#tabarith-refused-margin": {
+   "class": "not-implemented",
+   "reason": "prop.table() with a margin past the table's dims: R's error from apply inside sweep (A3: table methods; refused)",
+   "sha256": "c18706ead547d2858021c8358d00b3f1298c8386cf69ce47914f077bd3581a6d"
   }
  }
 }

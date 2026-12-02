@@ -594,6 +594,14 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:prop.table": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:proportions": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:table": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"

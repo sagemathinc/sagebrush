@@ -10,6 +10,8 @@ order (numbers by value, strings by R's collation) as strings, values that print
 Each builtin is called as f(session, call, args), args being (formal or name, value) after R's matching.
 """
 
+import math
+
 from . import factors, fmt, mem
 from .eval import NotSupported, RError
 from .values import MISSING, NULL, RList, RVector, Sym, sym
@@ -196,7 +198,60 @@ def table(sess, call, args):
                                        "class": RVector("character", ["table"])})
 
 
-ENTRIES = {"table": table}
+def prop_table(sess, call, args):
+    """prop.table(x, margin = NULL) and proportions() (R 4.5.3, rill-tests/table/): x divided by its sum, or with a
+    margin by the sums over the cells that share the margin's levels (a row's for 1, a column's for 2, each cell's
+    own for both); a table stays a table, its attributes in the order arithmetic gives them (class, dim, dimnames).
+    A vector without a dim is divided by its sum, its names kept.  An empty table, a margin that isn't one or both
+    of the dims, and anything but a table or a numeric vector are refused."""
+    x, margin = _arg(args, "x"), _arg(args, "margin")
+    if not isinstance(x, RVector) or x.type not in ("logical", "integer", "double"):
+        raise NotSupported("prop.table() of this kind of value")
+    if is_table(x):
+        extents = _parts(x)[0]
+        if 0 in extents:
+            raise NotSupported("prop.table() of an empty table")
+    elif x.attrs and set(x.attrs) != {"names"} or factors.is_factor(x):
+        raise NotSupported("prop.table() of a value with attributes other than names")
+    else:
+        extents = [len(x.data)]
+    if margin is MISSING or margin is NULL:
+        keep = []
+    elif is_table(x) and isinstance(margin, RVector) and margin.type in ("integer", "double") and not margin.attrs \
+            and 0 < len(margin.data) <= len(extents) and len(set(margin.data)) == len(margin.data) \
+            and all(m is not None and m == int(m) and 1 <= m <= len(extents) for m in margin.data):
+        keep = sorted(int(m) - 1 for m in margin.data)
+    else:
+        raise NotSupported("prop.table(margin =) other than NULL or the table's dims")
+    if any(e is None or (x.type == "double" and e != e) for e in x.data):
+        raise NotSupported("prop.table() of a value with NA or NaN")
+    n = len(x.data)
+    # (the result and the sums, at most one per cell, as doubles)
+    with mem.reserve(n, "double", (n, "double")):
+        def group(i):
+            # (the cell's position among the margin's level combinations: its index along each kept dim)
+            at, stride, rest = 0, 1, i
+            for k, d in enumerate(extents):
+                if k in keep:
+                    at += (rest % d) * stride
+                    stride *= d
+                rest //= d
+            return at
+        sums = {}
+        for i, e in enumerate(x.data):
+            g = group(i)
+            sums[g] = sums.get(g, 0.0) + float(e)
+        out = []
+        for i, e in enumerate(x.data):
+            s = sums[group(i)]
+            out.append(float(e) / s if s else (math.nan if e == 0 else math.copysign(math.inf, e)))
+        if is_table(x):
+            return RVector("double", out, {"class": x.attrs["class"], "dim": x.attrs["dim"],
+                                           "dimnames": x.attrs["dimnames"]})
+        return RVector("double", out, dict(x.attrs) if x.attrs else None)
+
+
+ENTRIES = {"table": table, "prop.table": prop_table}
 
 
 # ---------------------------------------------------------------- printing
@@ -227,11 +282,14 @@ def _parts(v):
 
 
 def _cells(v, opts):
-    """The counts formatted together, as print() formats a vector; an NA or NaN cell is blank (R 4.5.3)."""
+    """The counts formatted together, as print() formats a vector, then an NA or NaN cell blanked to the common
+    width ("NA" and "NaN" count toward it); when every cell is NA or NaN, they are empty (R 4.5.3)."""
     cells = fmt.format_elements(RVector(v.type, v.data), False, opts)
-    if v.type == "double":
-        return ["" if e is None or e != e else s for e, s in zip(v.data, cells)]
-    return ["" if e is None else s for e, s in zip(v.data, cells)]
+    missing = [e is None or (v.type == "double" and e != e) for e in v.data]
+    if all(missing):
+        return [""] * len(cells)
+    w = max(fmt.width(s) for s in cells)
+    return [" " * w if m else s for m, s in zip(missing, cells)]
 
 
 def print_table(sess, v, opts):
@@ -248,9 +306,8 @@ def print_table(sess, v, opts):
         return
     if len(extents) > 2:
         raise NotSupported("printing a table of more than two factors")
-    if len(extents) == 2 and (names is None or v.type == "double"):
-        raise NotSupported("printing a two-way table %s" % ("without factor names" if names is None
-                                                            else "of double values"))
+    if len(extents) == 2 and names is None:
+        raise NotSupported("printing a two-way table without factor names")
     from .base import _print_need
     view = RVector(v.type, v.data, {"dim": v.attrs["dim"], "dimnames": v.attrs["dimnames"]} if len(extents) == 2
                    else {"names": RVector("character", levels[0])})

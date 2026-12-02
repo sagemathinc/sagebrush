@@ -343,10 +343,46 @@ def _factor_ops(sess, call, op, vs):
         return RVector("logical", [None] * n)
 
 
+def _is_table(v):
+    return isinstance(v, RVector) and bool(v.attrs) and "dim" in v.attrs and "class" in v.attrs \
+        and "table" in v.attrs["class"].data
+
+
+def _table_arith(sess, call, args):
+    """Arithmetic with a table (R 4.5.3, rill-tests/table/): computed on the counts, the result a table with the
+    table's dim and dimnames (the first table's, when both are), its attributes in the order R gives them: class,
+    dim, dimnames after a binary operator, as they were after a unary one.  The other operand is a table of the same
+    dim, or a vector whose length divides the table's (its names dropped); a table of different dim is R's
+    "non-conformable arrays", anything else refused."""
+    vs = [_vec(v) for _, v in args]
+    for v in vs:
+        if _is_table(v) and set(v.attrs) != {"dim", "dimnames", "class"}:
+            raise NotSupported("arithmetic on a table with other attributes")
+    t = vs[0] if _is_table(vs[0]) else vs[1]
+    if not t.data:
+        raise NotSupported("arithmetic on an empty table")
+    if len(vs) == 1:
+        r = unary(sess, call, call.fn.name, RVector(t.type, t.data))
+        r.attrs = dict(t.attrs)
+        return r
+    o = vs[1] if t is vs[0] else vs[0]
+    if _is_table(o):
+        if list(o.attrs["dim"].data) != list(t.attrs["dim"].data):
+            raise RError("non-conformable arrays", call)
+    elif (o.attrs and set(o.attrs) != {"names"}) or not o.data or len(o.data) > len(t.data) \
+            or len(t.data) % len(o.data):
+        raise NotSupported("arithmetic on a table and a value of another shape")
+    r = arith(sess, call, [(None, RVector(v.type, v.data)) for v in vs])
+    r.attrs = {"class": t.attrs["class"], "dim": t.attrs["dim"], "dimnames": t.attrs["dimnames"]}
+    return r
+
+
 def arith(sess, call, args):
     op = call.fn.name
     if any(_factor_kind(v) for _, v in args):
         return _factor_ops(sess, call, op, [_vec(v) for _, v in args])
+    if any(_is_table(v) for _, v in args):
+        return _table_arith(sess, call, args)
     if len(args) == 1:
         return unary(sess, call, op, _vec(args[0][1]))
     x, y = _vec(args[0][1]), _vec(args[1][1])
@@ -1174,6 +1210,7 @@ cov_ = _lazy("stats", "cov")
 str_ = _lazy("strs", "str")
 # (table(), in rill-more)
 table_ = _lazy("tables", "table")
+prop_table_ = _lazy("tables", "prop.table")
 Re_ = _lazy("cplx", "Re")
 Im_ = _lazy("cplx", "Im")
 outer_op_ = _lazy("mat", "%o%")
@@ -1317,6 +1354,8 @@ FORMALS = {
     "tail": Closure("x", DOTS),
     "str": Closure("object", DOTS),
     "table": Closure(DOTS, "exclude", "useNA", "dnn", "deparse.level"),
+    "prop.table": Closure("x", "margin", required=("x",)),
+    "proportions": Closure("x", "margin", required=("x",)),
     "matrix": Closure("data", "nrow", "ncol", "byrow", "dimnames"),
     "t": Closure("x", required=("x",)),
     "crossprod": Closure("x", "y", required=("x",)),
@@ -1527,6 +1566,8 @@ BUILTINS["tail"] = tail
 # A3: str (strs.py, rill-more)
 BUILTINS["str"] = str_
 BUILTINS["table"] = table_
+BUILTINS["prop.table"] = prop_table_
+BUILTINS["proportions"] = prop_table_
 BUILTINS["raw"] = refuse_raw
 BUILTINS["as.raw"] = refuse_raw
 # A3 strings (strings.py)
@@ -1610,6 +1651,7 @@ BUILTINS["order"] = order
 # (the builtins a table may reach, each checked on one- and two-way tables against R 4.5.3: rill-tests/table/;
 # eval._table_checked refuses the rest)
 TABLE_BUILTINS = frozenset((
+    "+", "-", "*", "/", "^", "%%", "%/%", "prop.table", "proportions",
     "IQR", "abs", "all", "all.vars", "any", "as.character", "as.complex", "as.double", "as.formula", "as.integer",
     "as.logical", "as.numeric", "attr", "cat", "character", "class", "dbinom", "dexp", "df", "dim",
     "dnorm", "double", "dpois", "dt", "dunif", "duplicated", "endsWith", "formula", "inherits", "integer",
