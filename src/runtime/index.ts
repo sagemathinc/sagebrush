@@ -1451,8 +1451,8 @@ M.sysExtras._getframemodulename = getframemodulename;
 // function's identity: its module's own code (never an exec's or another module's, whatever its filename), in
 // that module's namespace, at the def line. Keep the warning path independent of the replaceable sys._getframe
 // attribute.
-// The functions such a one calls in its own module are inside the C function too (lib/numpy's scalar methods call
-// its helpers, as NumPy's C code calls its own C): from a frame standing for C inward, frames of that module's own
+// In a module whose C functions are written over its own helpers (M.cHelperModules: lib/numpy's scalar methods call
+// its helpers, as NumPy's C code calls its own C), from a frame standing for C inward, frames of that module's own
 // code are dropped as well, up to the first frame of other code (a user's __index__, called back, has its frame).
 const ownModule = (f: Frame): any => {
   const ns = f.info.module ? f.info.globals?.deref() : undefined;
@@ -1466,7 +1466,7 @@ M.sysExtras._sagebrush_warning_frame = Obj.builtin(() => {
   for (let i = c.frames.length - 1; i >= 0; i--) {
     const f = c.frames[i], ns = ownModule(f);
     if (ns !== undefined && f.first !== undefined && M.cFunctions.get(ns)?.has(f.first) === true) {
-      inside.add(ns);
+      if (M.cHelperModules.has(ns)) inside.add(ns);
       keep[i] = false;
     } else if (ns !== undefined && inside.has(ns)) {
       keep[i] = false;

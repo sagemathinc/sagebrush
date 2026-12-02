@@ -1706,10 +1706,15 @@ newBuiltinModule("math", (m) => {
 // it was defined in (its module's, one object per module run) and its def line there; a frame matches only if it
 // runs that module's own code (ScriptInfo.module), so no other code, of whatever filename or line, is one
 export const cFunctions = new WeakMap<object, Set<number>>();
+// (the modules whose C functions run inside the module's own helpers, lib/numpy's: from such a function inward, the
+// frames of that module's code are inside the C function too.  Not functools': partial's __call__ calls back into a
+// Python function of functools, singledispatch's wrapper, whose frame CPython has)
+export const cHelperModules = new WeakSet<object>();
 export const ownNamespace = (ns: any): any => ns[NS_GLOBALS] ?? ns;
-function standsForC(f: any): void {
+function standsForC(f: any, helpers = false): void {
   if (typeof f !== "function" || typeof f.$line !== "number" || f.$globals === undefined) return;
   const ns = ownNamespace(f.$globals);
+  if (helpers) cHelperModules.add(ns);
   let lines = cFunctions.get(ns);
   if (lines === undefined) cFunctions.set(ns, (lines = new Set()));
   lines.add(f.$line);
@@ -1746,9 +1751,9 @@ newBuiltinModule("_pyjs_types", (m) => {
   // strict subclass's value with the DeprecationWarning; else TypeError)
   m.int_result = builtin((what: any, r: any) => O.intResult(String(what), r), "int_result");
   // (a Python function standing for one of CPython's C functions, which has no frame there: the frame a
-  // warning is attributed to is never its, standsForC)
-  m.stands_for_c = builtin((f: any) => {
-    standsForC(f);
+  // warning is attributed to is never its, standsForC; helpers=True: the functions of its module it calls are inside it)
+  m.stands_for_c = builtin((f: any, helpers: any = false) => {
+    standsForC(f, helpers === true);
     return f;
   }, "stands_for_c");
   // (a function written in Python as one of CPython's C functions: the same code, called as it is, but a

@@ -4428,9 +4428,15 @@ def _m_partition(self, kth, axis=-1, kind="introselect", order=None):
     self[...] = sort(self, axis)
 
 
+# (ndarray's methods are C in NumPy, so they stand for C here, with the functions of this module they call
+# (_stands_for_c's helpers): a warning in one goes to its caller.  Not the reductions and clip, whose C methods call
+# NumPy's Python numpy._core._methods, where CPython attributes their warnings; here, to this module. ptp is not
+# one of NumPy 2's methods)
 for _name, _f in list(globals().items()):
     if _name.startswith("_m_"):
-        _np.install(_name[3:], _stands_for_c(_f))
+        _py = _name[3:] in ("all", "any", "clip", "max", "mean", "min", "prod", "std", "sum", "var")
+        _np.install(_name[3:], _f if _py else _stands_for_c(_f, True))
+del _py
 
 
 def _contains(self, value):
