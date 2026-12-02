@@ -1,0 +1,22 @@
+{
+ "lib/_sage_lang.py :: RealNumber :: NotImplementedError: 1.15052360631188e310 + 1.07374182400000e9*I, an element of CC past the double range, has no symbolic form in sagebrush yet #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a docstring's expected output for that refusal of an RR or CC value past the doubles in a symbolic expression, not a cap"
+ },
+ "lib/_sage_lang.py :: RealNumber :: NotImplementedError: 1.15052360631188e310, an element of RR past the double range, has no symbolic form in sagebrush yet #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a docstring's expected output for that refusal of an RR or CC value past the doubles in a symbolic expression, not a cap"
+ },
+ "lib/_sage_lang.py :: RealNumber :: NotImplementedError: exp(1000.00000000000 + 1.00000000000000*I): the value in CC, past the double range, is not available in sagebrush yet #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a docstring's expected output for that refusal of an RR or CC value past the doubles in a symbolic expression, not a cap"
+ },
+ "lib/_sage_lang.py :: RealNumber :: NotImplementedError: exp(1000.00000000000): the value in RR, past the double range, is not available in sagebrush yet #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a docstring's expected output for that refusal of an RR or CC value past the doubles in a symbolic expression, not a cap"
+ }
+}

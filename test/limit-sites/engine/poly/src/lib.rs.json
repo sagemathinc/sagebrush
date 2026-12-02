@@ -1,0 +1,73 @@
+{
+ "engine/poly/src/lib.rs ::  :: pub use budget::{take_internal_raised, with_default_limits, Budget, FactorLimit, Kind, Limits, MemorySource, Phase, INTERNAL_PREFIX, LLL_INTERNAL_PREFIX}; #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "a re-export of the budget's names: refuses nothing"
+ },
+ "engine/poly/src/lib.rs :: factor_mod_draws :: fn factor_mod_draws(b: &Budget, f: &[BigInt], p: u64, meter: &mut sagebrush_arith::cost::Meter) -> FResult<Draws> { #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "the modular phase's budget parameter, imports and work bounds; its reservations and debits refuse through the engine Budget's own sites; refuses nothing itself"
+ },
+ "engine/poly/src/lib.rs :: factor_mod_region :: fn factor_mod_region(b: &Budget, f: &[BigInt], p: u64) -> FResult<Draws> { #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "the modular phase's budget parameter, imports and work bounds; its reservations and debits refuse through the engine Budget's own sites; refuses nothing itself"
+ },
+ "engine/poly/src/lib.rs :: factor_mod_region :: let _t = transients(b, 2, maxbits(f))?; #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "the modular phase's budget parameter, imports and work bounds; its reservations and debits refuse through the engine Budget's own sites; refuses nothing itself"
+ },
+ "engine/poly/src/lib.rs :: factor_mod_units :: let b = Budget::unlimited(); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "the modular phase's accounting meter (its units counted, never a refusal) and the unlimited budget of the units entry point for the calibration harness; refuses nothing itself"
+ },
+ "engine/poly/src/lib.rs :: factor_mod_units :: let mut meter = sagebrush_arith::cost::Meter::accounting(u64::MAX); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "the modular phase's accounting meter (its units counted, never a refusal) and the unlimited budget of the units entry point for the calibration harness; refuses nothing itself"
+ },
+ "engine/poly/src/lib.rs :: factor_mod_units :: let r = factor_mod_draws(&b, f, p, &mut meter).expect(\"no limits\").0; #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "the modular phase's accounting meter (its units counted, never a refusal) and the unlimited budget of the units entry point for the calibration harness; refuses nothing itself"
+ },
+ "engine/poly/src/lib.rs :: hensel :: pub(crate) fn hensel<'b>(b: &'b Budget, f: &[BigInt], fs: &[FPoly], p: u64, k: u64) -> FResult<Vec<Held<'b>>> { #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/lib.rs :: hensel_pair :: fn hensel_pair<'b>(b: &'b Budget, f: &[BigInt], g: &[u64], h: &[u64], p: u64, k: u64) -> FResult<(Held<'b>, Held<'b>)> { #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/lib.rs :: lift :: pub(crate) fn lift<'b>(b: &'b Budget, f: &[BigInt], m: &Modular, k: u64) -> FResult<Vec<Held<'b>>> { #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/lib.rs :: power :: pub(crate) fn power<'b>(b: &'b Budget, p: u64, k: u64) -> FResult<HeldInt<'b>> { #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/lib.rs :: try_factor_mod_with :: pub fn try_factor_mod_with(f: &[BigInt], p: u64, b: &Budget) -> Result<Vec<(Vec<u64>, u32)>, FactorLimit> { #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "the modular phase's budget parameter, imports and work bounds; its reservations and debits refuse through the engine Budget's own sites; refuses nothing itself"
+ },
+ "engine/poly/src/lib.rs :: try_is_squarefree :: let b = Budget::default(); #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)",
+  "reason": "the square-free decision within the default factoring limits, as try_factor: a refusal there is FactorLimit, never an answer"
+ },
+ "engine/poly/src/lib.rs :: try_is_squarefree :: pub fn try_is_squarefree(f: &[BigInt]) -> Result<bool, FactorLimit> { #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)",
+  "reason": "the square-free decision's signature: its limit is the default factoring budget's"
+ },
+ "engine/poly/src/lib.rs :: zassenhaus :: if max_size == usize::MAX && lifted.len() > vanhoeij::ZASSENHAUS_MAX { #0": {
+  "class": "none",
+  "note": "the no-subset audit counter (plan r3 4.2)",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ }
+}

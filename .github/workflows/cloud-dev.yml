@@ -7,6 +7,10 @@
 # with --ignore-scripts), checks it, and on any failure recovers: a rollback only of its own version, verified, which
 # halts the automation until a person clears it; record-stop records a gate's stop once.  Every stop, failure,
 # rollback or unknown outcome comments on the one open issue labelled auto-dev.
+# keys-dev (Environment dev), only after the site's deploy job succeeded: the keys Worker (web/cloud/keys, built into
+# the artifact's keys-dev/ when the commit has it), deployed to DEV the same way, read back and its /healthz checked;
+# fail-safe: it never blocks, rolls back, halts or records the site's deploy, and a failure is reported only (the
+# summary, and a line on the open auto-dev issue).  Its domain keys-dev.sagebrush.space is attached by hand, once.
 # The switch: web/cloud/deploy/auto-dev.config.json at master ({"enabled": true}) turns on the scheduled deploy; off, a
 # schedule event deploys nothing.  A person's dispatch (mode deploy) deploys whatever the switch says.  Every DEV deploy
 # goes through this workflow (the one concurrency group is the lock).  PROD is never touched here (cloud-prod.yml).
@@ -345,6 +349,96 @@ jobs:
           # (the attempt's terminal status only after its outcome is recorded; if this fails, the attempt stays open: halted)
           [ ! -f "$RUNNER_TEMP/attempt.json" ] || node web/cloud/deploy/attempt.mjs finish "$RUNNER_TEMP/attempt.json" failure "the deploy failed at $STEP"
           node web/cloud/deploy/issue.mjs "$RUNNER_TEMP/payload.json" "The DEV deploy failed at $STEP"
+
+  keys-dev:
+    # (the keys Worker, sagebrush-keys-dev, DEV only; PROD is a person's job by hand.  FAIL-SAFE: a job of its own, only
+    # after the site's deploy job has succeeded (deployed, read back, checked and recorded), which needs nothing from it,
+    # so nothing here can block the site's deploy, trigger its recovery or a halt, or touch its record; every step
+    # continues on error, and the last one reports (the summary, and a line on the open auto-dev issue).  It writes no
+    # record, so a keys failure never stops a future cycle.  web/cloud/deploy/check-workflow.mjs holds it to all of that.)
+    needs: [plan, build, deploy]
+    if: needs.deploy.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    continue-on-error: true
+    environment: dev
+    permissions:
+      contents: read
+      issues: write
+    env:
+      AUTO_DEV_MESSAGE: auto-dev run ${{ github.run_id }} attempt ${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        continue-on-error: true
+        with:
+          ref: ${{ needs.plan.outputs.main }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        continue-on-error: true
+        with:
+          node-version: "24.21.0"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        continue-on-error: true
+        with:
+          name: release-${{ github.run_id }}
+          path: ${{ runner.temp }}/release
+      - name: the keys Worker in the artifact (absent, or exactly the reviewed one)
+        id: check
+        continue-on-error: true
+        run: |
+          mkdir -p "$RUNNER_TEMP/keys"
+          node web/cloud/deploy/keys-dev.mjs check "$RUNNER_TEMP/release" "${{ needs.plan.outputs.main }}" "${{ needs.plan.outputs.core }}" "${{ github.run_id }}" "$RUNNER_TEMP/keys"
+          echo "deploy=$(jq -r .deploy "$RUNNER_TEMP/keys/check.json")" >> "$GITHUB_OUTPUT"
+      - name: the cf CLI, from web/site's lockfile, without install scripts
+        id: npm
+        if: steps.check.outputs.deploy == 'yes'
+        continue-on-error: true
+        run: cd web/cloud/site && npm ci --ignore-scripts
+      - name: deploy the DEV keys Worker (cf deploy --prebuilt; no domains, no secrets)
+        id: cf
+        if: steps.check.outputs.deploy == 'yes' && steps.npm.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_DEV_WORKER_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          SCAN_NAMES: CLOUDFLARE_API_TOKEN
+          NO_COLOR: "1"
+          CF_SEND_TELEMETRY: "false"
+        run: |
+          K=$(mktemp -d "$RUNNER_TEMP/k.XXXXXX")
+          mkdir "$K/.cloudflare" && cp -a "$RUNNER_TEMP/release/keys-dev/output" "$K/.cloudflare/output"
+          LOG="$RUNNER_TEMP/keys-deploy.log"
+          rc=0; (cd "$K" && "$GITHUB_WORKSPACE/web/cloud/site/node_modules/.bin/cf" deploy --prebuilt --mode dev --message "$AUTO_DEV_MESSAGE") > "$LOG" 2>&1 || rc=$?
+          node web/cloud/deploy/scan-log.mjs "$LOG"
+          tail -20 "$LOG"
+          exit "$rc"
+      - name: the keys Worker's live version is this run's (read back, read-only)
+        if: steps.cf.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_DEV_WORKER_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: node web/cloud/deploy/keys-dev.mjs readback "$RUNNER_TEMP/keys-deploy.log" "$RUNNER_TEMP/keys"
+      - name: GET https://keys-dev.sagebrush.space/healthz (no credential; before the domain is attached by hand, expected to fail)
+        if: steps.cf.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 2
+        run: node web/cloud/deploy/keys-dev.mjs health "$RUNNER_TEMP/keys"
+      - name: report the keys Worker (the summary; on a failure, a line on the open auto-dev issue)
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          KEYS_NPM: ${{ steps.npm.outcome }}
+          KEYS_DEPLOY: ${{ steps.cf.outcome }}
+          GITHUB_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/keys"
+          node web/cloud/deploy/keys-dev.mjs report "$RUNNER_TEMP/keys"
 
   token-check:
     # (read-only: GET with the DEV Worker token, status codes only; DEV must answer, PROD must refuse; and the files
