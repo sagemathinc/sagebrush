@@ -678,13 +678,15 @@ function recordPre(outDir, S, pkgs) {
 // Each program gets timeoutMs (120 s by default; the slowest, test_budget_map.py,
 // takes about 12 s on an idle 4-vCPU machine). One that runs past it is killed
 // and counted as failing, so the ratchet names it instead of the run stopping.
+// (SIGKILL: spawnSync waits for the child to exit, so a SIGTERM the program
+// ignored would hang the run with no name)
 function testPandas(dir, cli, set, write, timeoutMs = 120_000) {
   const rows = {};
   for (const name of readdirSync(dir).filter(f => /^test_.*\.py$/.test(f)).sort()) {
     const limits = name.replace(/\.py$/, ".limits.json");
     const want = readFileSync(join(dir, name.replace(/\.py$/, ".out")), "utf8");
     const run = spawnSync(process.execPath, [cli, ...(existsSync(join(dir, limits)) ? ["--limits", limits] : []),
-      "--pkgset", set, name], { cwd: dir, encoding: "utf8", timeout: timeoutMs });
+      "--pkgset", set, name], { cwd: dir, encoding: "utf8", timeout: timeoutMs, killSignal: "SIGKILL" });
     if (run.error?.code === "ETIMEDOUT") {
       rows[name] = false;
       console.log(`${name}: TIMEOUT (killed after ${timeoutMs / 1000} s)`);

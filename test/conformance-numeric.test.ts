@@ -24,20 +24,21 @@ test("pandas corpus expected-pass ratchet", t => {
   }
 });
 
-test("a pandas program past its timeout fails by name, and the others still run", () => {
+// (bounded twice: node:test's timeout cannot interrupt a synchronous spawnSync, so the harness's run has its own)
+test("a pandas program past its timeout fails by name, even one ignoring SIGTERM, and the others still run", { timeout: 60_000 }, () => {
   const dir = mkdtempSync(join(tmpdir(), "pandas-timeout-"));
   try {
-    // (a stand-in CLI: prints each program's .out, except that it hangs on one)
+    // (a stand-in CLI: prints each program's .out, except that it hangs on one, ignoring SIGTERM)
     const cli = join(dir, "cli.js");
     writeFileSync(cli, `const name = process.argv.at(-1);
-if (name === "test_budget_map.py") setTimeout(() => {}, 600000);
+if (name === "test_budget_map.py") { process.on("SIGTERM", () => {}); setTimeout(() => {}, 60000); }
 else process.stdout.write(require("fs").readFileSync(name.replace(/\\.py$/, ".out"), "utf8"));
 `);
-    const run = spawnSync(process.execPath, [packages, "test", "--pkgset", join(dir, "unused.json"), "--cli", cli, "--timeout", "5", "pandas"],
-      { cwd: root, encoding: "utf8" });
+    const run = spawnSync(process.execPath, [packages, "test", "--pkgset", join(dir, "unused.json"), "--cli", cli, "--timeout", "2", "pandas"],
+      { cwd: root, encoding: "utf8", timeout: 45_000, killSignal: "SIGKILL" });
     assert.ifError(run.error);
     assert.equal(run.status, 1, run.stdout + run.stderr);
-    assert.match(run.stdout, /^test_budget_map\.py: TIMEOUT \(killed after 5 s\)$/m);
+    assert.match(run.stdout, /^test_budget_map\.py: TIMEOUT \(killed after 2 s\)$/m);
     assert.match(run.stderr, /^\d+\/\d+ programs pass\nPass -> fail: test_budget_map\.py$/m);
   } finally {
     rmSync(dir, { recursive: true, force: true });
