@@ -13,7 +13,10 @@ let n = 0;
 function world() {
   const runs = new Map(), jobs = new Map(), groups = new Map(), issues = new Map(), writes = [], reads = [];
   let nextIssue = 100, labelMade = false;
-  const faults = { closeFails: 0 };
+  const faults = { closeFails: 0, runsListing: null };
+  // (one clock for issues and runs: each creation a second later, as GitHub's created_at)
+  let tick = 0;
+  const stamp = () => new Date(Date.parse("2026-12-02T00:00:00Z") + 1000 * tick++).toISOString().replace(".000Z", "Z");
   const idx = (sha) => {
     if (M.includes(sha)) return { i: M.indexOf(sha), extra: false };
     const g = groups.get(sha);
@@ -25,6 +28,7 @@ function world() {
     let m;
     if (method === "GET" && (m = /^\/actions\/runs\/(\d+)$/.exec(p))) return runs.get(Number(m[1])) ?? Promise.reject(new Error("404"));
     if (method === "GET" && (m = /^\/actions\/runs\/(\d+)\/jobs\?/.exec(p))) return { jobs: jobs.get(Number(m[1])) ?? [] };
+    if (method === "GET" && p.startsWith("/actions/workflows/ci.yml/runs?") && faults.runsListing && /event=merge_group/.test(p)) return faults.runsListing;
     if (method === "GET" && p.startsWith("/actions/workflows/ci.yml/runs?")) {
       const ev = /event=([a-z_]+)/.exec(p)[1];
       const list = [...runs.values()].filter((r) => r.event === ev && (ev !== "merge_group" || r.conclusion === "failure")).sort((a, b) => b.id - a.id);
@@ -55,7 +59,7 @@ function world() {
     }
     writes.push([method, p, body]);
     if (method === "POST" && p === "/labels") { labelMade = true; return {}; }
-    if (method === "POST" && p === "/issues") { const i = { number: nextIssue++, title: body.title, body: body.body, labels: body.labels, state: "open", user: { login: "github-actions[bot]" }, edits: [] }; issues.set(i.number, i); return i; }
+    if (method === "POST" && p === "/issues") { const i = { number: nextIssue++, title: body.title, body: body.body, labels: body.labels, state: "open", user: { login: "github-actions[bot]" }, edits: [], created_at: stamp() }; issues.set(i.number, i); return i; }
     if (method === "PATCH" && (m = /^\/issues\/(\d+)$/.exec(p)) && body.state === "closed" && faults.closeFails > 0) { faults.closeFails--; throw new Error("PATCH answered 503"); }
     if (method === "PATCH" && (m = /^\/issues\/(\d+)$/.exec(p))) { const i = issues.get(Number(m[1])); Object.assign(i, body); if (body.body) i.edits.push("github-actions"); return {}; }
     if (method === "POST" && /^\/issues\/\d+\/comments$/.test(p)) return {};
@@ -67,13 +71,13 @@ function world() {
     const head = "f" + (nextHead++).toString(16).padStart(39, "0");
     groups.set(head, { base, prs });
     const id = nextRun++;
-    runs.set(id, { id, path: WF, repository: { full_name: REPO }, status: "completed", conclusion, event: "merge_group", head_sha: head, head_branch: `gh-readonly-queue/master/pr-${prs.at(-1)}-${head}` });
+    runs.set(id, { id, path: WF, repository: { full_name: REPO }, status: "completed", conclusion, event: "merge_group", head_sha: head, head_branch: `gh-readonly-queue/master/pr-${prs.at(-1)}-${head}`, created_at: stamp() });
     jobs.set(id, Object.entries(results).map(([name, c]) => ({ name, conclusion: c, ...(name === "changes" && extra.steps ? { steps: extra.steps } : {}) })));
     return id;
   };
   const nightly = (at, results) => {
     const id = nextRun++;
-    runs.set(id, { id, path: WF, repository: { full_name: REPO }, status: "completed", conclusion: Object.values(results).includes("failure") ? "failure" : "success", event: "schedule", head_sha: at });
+    runs.set(id, { id, path: WF, repository: { full_name: REPO }, status: "completed", conclusion: Object.values(results).includes("failure") ? "failure" : "success", event: "schedule", head_sha: at, created_at: stamp() });
     jobs.set(id, Object.entries(results).map(([name, c]) => ({ name, conclusion: c })));
     return id;
   };
@@ -408,5 +412,22 @@ for (const clearing of ["group", "nightly"]) {
   assert.equal(w.issues.get(100).state, "open", `${clearing}: the incident stays open`);
   assert.equal(parseBlock(w.issues.get(100).body).cleared, null, `${clearing}: not cleared`);
   n += 4;
+}
+// (SEC on #3331: an unreadable run listing, or an incident or held run without its creation time, stops the pass
+// before any write, even one that would clear)
+for (const [what, setup] of [
+  ["a listing with no workflow_runs", (w) => { w.faults.runsListing = { message: "oops" }; }],
+  ["an incident without created_at", (w) => { delete w.issues.get(100).created_at; }],
+  ["a held run without created_at", (w) => { const id = w.group(M[10], [9], { changes: "failure" }, "failure", { steps: [{ name: HOLD_STEP, conclusion: "failure" }] }); delete w.runs.get(id).created_at; }],
+]) {
+  const w = world();
+  w.group(M[10], [1], { census: "failure" });
+  await w.run(w.group(M[10], [2], { census: "failure" }));
+  setup(w);
+  const before = w.writes.length;
+  await assert.rejects(w.run(w.group(M[11], [6], { census: "success" })), /nothing written/, what);
+  assert.equal(w.writes.length, before, `${what}: no write`);
+  assert.equal(w.issues.get(100).state, "open", `${what}: not closed`);
+  n += 3;
 }
 console.log(`queue health: ${n} checks pass`);

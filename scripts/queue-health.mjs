@@ -166,16 +166,19 @@ export async function health({ api, repo, runId, now = new Date() }) {
   // The held groups, scanned BEFORE this pass writes anything (TESTS on #3331): every failed queue run since the earliest
   // open or recently cleared incident opened, all pages up to MAX_RUN_PAGES; a scan that fills its last page stops the
   // pass here, with nothing written (no clear, no close), so an incident never closes with held groups unrecorded.
+  // (every timestamp it attributes by must be read, or the pass stops here too: SEC on #3331)
+  const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/;
   const incidents = [...open, ...clearedRecently];
   const heldRuns = [];
   if (incidents.length) {
-    const starts = incidents.map((x) => x.created_at).filter((t) => /^\d{4}-\d{2}-\d{2}T/.test(t ?? "")).sort();
-    const since = starts.length === incidents.length ? starts[0] : new Date(now.getTime() - 2 * WINDOW_HOURS * 3600_000).toISOString();
+    if (incidents.some((x) => !ISO.test(x.created_at ?? ""))) throw new Error("an incident's creation time can't be read: held groups can't be attributed; nothing written");
+    const since = incidents.map((x) => x.created_at).sort()[0];
     const runs = [];
     for (let page = 1; ; page++) {
       if (page > MAX_RUN_PAGES) throw new Error(`more than ${MAX_RUN_PAGES * 100} failed queue runs since the incident opened: held groups can't all be read; nothing written`);
       const r = await api("GET", `/repos/${repo}/actions/workflows/ci.yml/runs?event=merge_group&status=failure&per_page=100&page=${page}&created=%3E%3D${since}`);
-      const list = Array.isArray(r?.workflow_runs) ? r.workflow_runs : [];
+      if (!Array.isArray(r?.workflow_runs)) throw new Error("the failed queue runs can't be read: held groups unknown; nothing written");
+      const list = r.workflow_runs;
       runs.push(...list);
       if (list.length < 100) break;
     }
@@ -183,8 +186,10 @@ export async function health({ api, repo, runId, now = new Date() }) {
     for (const r of runs) {
       if (r?.path !== WORKFLOW || r?.repository?.full_name !== repo || !SHA.test(r?.head_sha ?? "")) continue;
       if (!heldStopped(r.id === run.id ? jobs : await jobsOf(r.id))) continue;
+      if (!ISO.test(r.created_at ?? "")) throw new Error(`held run ${r.id}'s creation time can't be read: nothing written`);
       const rg = await groupOf(r);
-      if (rg) heldRuns.push({ created_at: r.created_at ?? "", prs: rg.prs });
+      if (!rg) throw new Error(`held run ${r.id}'s pull requests can't be read: nothing written`);
+      heldRuns.push({ created_at: r.created_at, prs: rg.prs });
     }
   }
   // (an issue saved as cleared whose close failed, a 503 say, is closed again on every pass until it is: Codex on #3331;
@@ -220,9 +225,8 @@ export async function health({ api, repo, runId, now = new Date() }) {
     const target = open.filter((o) => !o.block.cleared).sort((a, b) => a.number - b.number)[0]
       ?? [...clearedRecently].sort((a, b) => (a.closed_at < b.closed_at ? 1 : a.closed_at > b.closed_at ? -1 : b.number - a.number))[0];
     if (!target) return;
-    // (the groups held since this incident's issue opened, from the scan made before any write)
-    const from = /^\d{4}-\d{2}-\d{2}T/.test(target.created_at ?? "") ? target.created_at : "";
-    const prs = heldRuns.filter((h) => !from || !h.created_at || h.created_at >= from).flatMap((h) => h.prs);
+    // (the groups held since this incident's issue opened, from the scan made before any write; every time valid there)
+    const prs = heldRuns.filter((h) => h.created_at >= target.created_at).flatMap((h) => h.prs);
     const add = [...new Set(prs)].filter((n) => !target.block.held.includes(n));
     if (!add.length) return;
     target.block = { ...target.block, held: [...target.block.held, ...add] };
