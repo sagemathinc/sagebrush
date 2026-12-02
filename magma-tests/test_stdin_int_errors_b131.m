@@ -76,3 +76,8 @@ NextPrime(Remove([RngIntElt], 1));
 s := Sort(Remove([A!4], 1)); GCD(s), Parent(GCD(s)), LCM(s), Parent(LCM(s));
 S := []; S[2] := 3; S := Remove(S, 1); S := Remove(S, 1); XGCD(S);
 S := []; S[2] := A!4; S := Remove(S, 1); S := Remove(S, 1); GCD(S), LCM(S);
+// emptied after a hole, of elements that aren't integers: XGCD names their type
+s := []; s[2] := false; Remove(~s, 1); Remove(~s, 1); XGCD(s);
+s := []; s[2] := RngIntElt; Remove(~s, 1); Remove(~s, 1); XGCD(s);
+S := []; S[2] := "s"; S := Remove(S, 1); S := Remove(S, 1); XGCD(S);
+S := []; S[2] := [1]; S := Remove(S, 1); S := Remove(S, 1); XGCD(S);
