@@ -1,6 +1,6 @@
 # Sage's Integer as its own type (coercion step M1b)
 
-Status: draft r3, for William, ENGINE, NUMERIC and Codex (Nov 29, 2026). r2 answers NUMERIC's D1 to D4 on r1 (132 Sage 10.10 rows, `design/integer-rows/numeric-*.sage`); r3 its E1 and E2 on r2 (the merge order, mixed census observations). It is a design with measurements. No
+Status: draft r3, for William, ENGINE, NUMERIC and Codex (Nov 29, 2026). r2 answers NUMERIC's D1 to D4 on r1 (132 Sage 10.10 rows, `design/integer-rows/numeric-*.sage`); r3 its E1 and E2 on r2 (the merge order, mixed census observations).; r4 answers the Codex review of r3 (the bool left operand, callbacks, the gate-time families, the `divmod` member types, the p-adic equality check and baseline; Dec 2). It is a design with measurements. No
 product code lands with it.
 
 **Why.** In the pyjs runtime, Sage mode has no `Integer` type. `lib/_sage_lang.py` installs Sage's integer methods on
@@ -51,7 +51,7 @@ pins every row:
 | `Integer(2)**int(3)`, `Integer**Integer` | Integer; a negative exponent gives a Rational (`Integer(2)**int(-1)` is `1/2`) |
 | `int(2)**Integer(3)`, `int(2)**Integer(-1)` | **int** `8`; **float** `0.5` (an int on the left keeps Python's power) |
 | `Integer(4)**(1/2)`, `Integer(2)**(1/2)`, `Integer(2)**float(0.5)` | `2` (QQ), `sqrt(2)` (SR), float |
-| `pow(Integer(3), int(4), int(5))`, `divmod(Integer(-7), int(2))` | Integer `1`; `(-4, 1)` |
+| `pow(Integer(3), int(4), int(5))`, `divmod(Integer(-7), int(2))` | Integer `1`; `(-4, 1)`, both members Integers (so `divmod(Integer(-7), int(2))[1]/int(2)` is `1/2`) |
 | `Integer(-7) % int(3)`, `int(-7) % Integer(3)`, `Integer(-7) // int(2)` | Integer `2`, `2`, `-4` (floors as Python) |
 | `Integer / Integer`, `Integer / int`, `int / Integer` | Rational |
 | `Integer(7) / float(2)`, `Integer(7) // float(2)`, `Integer(7) + float(0.5)` | float `3.5`, `3.0`, `7.5` |
@@ -64,6 +64,13 @@ pins every row:
 | `np.int64(3) + Integer(2)`, `np.int64(3) / Integer(2)`, `Integer(2) * np.float64(1.5)` | NumPy's: `np.int64(5)`, `np.float64(1.5)`, `np.float64(3.0)` |
 | `sum([])`, `sum([int(1)])`, `sum([Integer(1)])` | int `0`, int `1`, Integer `1` |
 | `max(int(1), Integer(1))`, `max(Integer(1), int(1))` | the first: int, Integer (Python's rule) |
+
+**A bool on the left.** Python calls the left operand's method first unless the right operand's type is a subclass of
+the left's. Integer is not a subclass of `bool`, so in `True + Integer(1)` and `True / Integer(2)` Python runs
+`bool`'s (that is, `int`'s) method, which gives `int` `2` and `float` `0.5`; an `int` subclass with reflected methods
+can't reach Sage's Integer `2` and Rational `1/2`. So the Sage-mode compiler routes an arithmetic operator whose left
+operand is a `bool` and whose right operand is an Integer through the model (as `Integer(left) op right`), in both
+runtimes. Code that isn't compiled in Sage mode (a Python module the user imports) keeps Python's answer.
 
 **A known difference from Sage (X7).** `isinstance(ZZ(2), int)` stays True, as the subclass makes it. Sage's Integer
 isn't an `int` (it is a `numbers.Integral`). But 230 `isinstance(..., int)` checks in `lib/_sage*.py` and `sage_all`
@@ -101,8 +108,11 @@ Integer at one (callable, position), for different inputs, `--check` fails until
 (which input gives which, as Sage decides it) and a row for each case; the table never takes the first type it saw. The whole-corpus test (below) uses the same instrumentation, so the
 census costs nothing extra, and it also shows which hot paths actually return ints.
 
-**Where the table applies.** In the Sage-mode compiler, at the result of a call to a Sage-layer callable, and at
-subscripts of Sage-layer objects (`P[0]`, `f[0]`). Python's builtins (`len`, `range`, `hash`, `int()`), Python
+**Where the table applies.** On the Sage-layer callables themselves: each callable in the table is wrapped where it is
+defined, so its result is converted however it is called, including by the runtime (`map`, `sorted(key=...)`, `filter`,
+`functools.reduce`). A conversion only at compiled call sites would miss those: `next(map(factorial, [Integer(5)])) /
+int(7)` is `120/7` in Sage 10.10 and would be a float. Subscripts of Sage-layer objects (`P[0]`, `f[0]`) go through
+their classes' `__getitem__`, as below. Python's builtins (`len`, `range`, `hash`, `int()`), Python
 objects and values that are already Sage elements are never touched. `bool` stays `bool`.
 
 **Iteration is the library's (D3).** Builtins that iterate (`list()`, `sorted()`, `sum()`, `max()`, `tuple()`,
@@ -141,7 +151,7 @@ On the CI image VM: pyjs as built at b4988e10, and CPython 3.12 for comparison. 
 | sum of squares, `10^5` | 0.002 → 0.151 s (×79) | ×8 |
 | Collatz, small ints with branching | 0.007 → 0.462 s (×62) | ×10 |
 | Fibonacci to F(20000), big ints | 0.005 → 0.018 s (×3.4) | ×2.2 |
-| `3000!` by a loop | 0.003 → 0.005 s (×1.7) | ×1.9 |
+| `2999!` by a loop (the product over `range(1, 3000)`) | 0.003 → 0.005 s (×1.7) | ×1.9 |
 
 **The boundary check**, `_w(r)` on a call's result: 0.25 µs a call in pyjs, 0.19 µs in CPython.
 
@@ -172,20 +182,23 @@ dispatch.
    - the 33 exact-type checks;
    - rows: section 1's table, section 2's operator table, B22's X6 rows (the gate's allow file shrinks by those 32
      rows), and `int`'s Python semantics (`int(2)/int(3)`, `len(l)/int(2)`, `int(7)//2`);
-   - p-adic comparison with an Integer on the left (from #2609; backlog #2764). Sage compares at the same valuation
-     and unequal absolute precisions by operand order, and the left operand is the greater. With
-     `a = Zp(5, 6)(2, absprec=2)`, Sage 10.10 gives `ZZ(26) < a` False, `ZZ(26) > a` True, `a < ZZ(26)` False,
-     `a > ZZ(26)` True and `ZZ(26) == a` False. While Integer is Python's int, Sagebrush gives the p-adic-left answer. Integer gets the
-     comparison hook that Rational has in #2609 (`_cmp_scalar_left` in `_sage_padic`), and
-     `test/padic-scalar-left-m1b.test.ts`, which then fails on purpose, flips to the Sage rows.
+   - p-adic comparison with an Integer (from #2609; backlog #2764). Sage first compares the operands at their common
+     absolute precision: if they agree there they are equal, whatever the operand order. With
+     `a = Zp(5, 6)(2, absprec=2)`, Sage 10.10 gives `(ZZ(27) == a, ZZ(27) > a, a > ZZ(27))` as `(True, False, False)`
+     (27 and 2 agree modulo $5^2$). Only when they differ there does the operand order decide, the left operand being the
+     greater: `(ZZ(26) < a, ZZ(26) > a, a < ZZ(26), a > ZZ(26))` is `(False, True, False, True)`. Sagebrush at the
+     #2631 merge gives `(False, True, True, False)`: it already matches the rows with the Integer on the left and
+     differs where the p-adic is on the left. Integer gets the comparison hook that Rational has, `_cmp_scalar_left`
+     in `lib/_sage_padic.py` (on master since #2609), and `test/padic-scalar-left-m1b.test.ts` (also from #2609),
+     which then fails on purpose, flips to the Sage rows. All six rows are pinned, both operand orders.
 2. **M1b-2**: the census under Sage 10.10 and the generated `lib/_integer_boundary.py`; the Sage-mode compiler's
    conversion at calls and subscripts by that table (`src/`); the generic container default of section 3; and the
    whole-corpus test of section 3.
 3. **M1b-3, per family:** where the census says Sage yields a Python int, the family's containers refine the default.
-   Until a family's refinement lands, its Python-int elements act as Integers, as every int does today (no worse than
-   now), and each such family is listed here with its rows so the window is visible. First: graphs (`for v in
-   graphs.PathGraph(3)` gives int vertices in Sage, so `v/int(2)` is a float there), matrices' `dimensions()` lists,
-   and polynomials' `exponents()` and `dict()` keys.
+   The families whose ints the whole-corpus test reaches refine **in the M1b-2 merge**, so the gate is green there:
+   graphs (`[v / int(2) for v in graphs.PathGraph(3)]` is `[0.0, 0.5, 1.0]` in Sage 10.10, while the default would
+   give `[0, 1/2, 1]`), matrices' `dimensions()` lists, and polynomials' `exponents()` and `dict()` keys. M1b-3 is the
+   rest: families the corpus doesn't reach, each with its own rows.
 
 **The merge order (E1).** Today the library's ints act as Integers, so `binomial(5,2)/factorial(3)` is `5/3`, as in
 Sage. M1b-1 alone would make `int` Python's (`int/int` a float) before anything converts the library's results, and
