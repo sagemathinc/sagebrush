@@ -390,6 +390,24 @@ def _is_intrinsic_name(name):
     return name in _INTRINSIC_NAMES
 
 
+def _uninitialized(name, pos=None):
+    """A comprehension's set reading its own loop variable: Magma's error at
+    that read, when it is evaluated (src/magma.ts comprehension)."""
+    raise MagmaError("Variable '%s' has not been initialized" % name, None, True, pos)
+
+
+def _read_at(f, pos):
+    """f(), the outermost set of a comprehension reading a name of an inner
+    clause from outside it: an undeclared one is said at this read, as
+    Magma says it (src/magma.ts comprehension)."""
+    try:
+        return f()
+    except NameError as e:
+        if getattr(e, "_mpos", None) is None:
+            e._mpos = pos
+        raise
+
+
 def _capture(read, name, pos=None):
     """A function's, func< >'s or map rule's capture of a free name, when
     it is made: its value (copied).  A name not bound then is
@@ -2176,6 +2194,7 @@ class MRec:
             _IN_REC[0] -= 1
 
     def _str1(self, indent, tail):
+        followed, _FOLLOWED[0] = _FOLLOWED[0], False
         head = "rec<%s | " % _format_name(self.fmt)
         names = [n for n in self.fmt.names if n in self.vals]
         if not names:
@@ -2196,7 +2215,13 @@ class MRec:
                 lines.append(pad + start + _nested(v, _tuple_str, v, indent + step, indent + step + len(start), "", indent + 2 * step))
             else:
                 lines.append(pad + start + _str(v, indent + (step if deep else 2 * step), indent + step + len(start)))
-        return _close(head + "\n" + ",\n".join(lines), ">", indent + step) + tail
+        # (a last field that is a sequence or a set printed on one line, with
+        # nothing after the record: its bracket in column 79 takes the > in
+        # column 80, as Magma's; a string ending in "]", or a record
+        # followed by a comma or in a tuple, doesn't: checked against Magma)
+        last = self.vals[names[-1]]
+        bracket = not tail and not followed and isinstance(last, (MSeq, MSet)) and not _multiline(last)
+        return _close(head + "\n" + ",\n".join(lines), ">", indent + step, bracket) + tail
 
 
 def _rec(fmt, assigns, pos=None):
@@ -5028,6 +5053,9 @@ _SPRINT = [None]
 
 
 _NOMOVE = [False]
+# (set while a tuple prints a part over lines: a record there is followed
+# by the tuple's ", " or ">", so its closer never takes column 80, _close)
+_FOLLOWED = [False]
 
 
 def _sprint_str(v, nowidth=True, col=None):
@@ -5171,10 +5199,11 @@ def _multiline(v, depth=0):
     return False
 
 
-def _close(text, closer, pad):
+def _close(text, closer, pad, bracket=False):
     """text (a record printed over lines) with its closer added as Magma's
     record printer adds it, after its last field is laid out: at the end
-    of the last line if it ends before column 79; else the line's last
+    of the last line if it ends before column 79 (or in it with a
+    sequence's or set's bracket); else the line's last
     word moves to a new line at the record's field indentation `pad` when
     _flow would move it (as "8>>>"), or the closer goes there after a
     backslash (checked against Magma 2.18, CORR-4F1-2)."""
@@ -5183,7 +5212,9 @@ def _close(text, closer, pad):
     nl = text.rfind("\n")
     line = text[nl + 1:]
     c = len(line)
-    if c < WIDTH - 1:
+    if c < WIDTH - 1 or (c == WIDTH - 1 and bracket and line.endswith(("]", "}"))):
+        # (a sequence's or set's bracket in column 79 takes the closer in
+        # column 80; an integer, rational or string there doesn't: Magma 2.18)
         return text + closer
     s = line.rfind(" ") + 1
     if s > pad and (2 * (s - pad) > WIDTH - pad and s > 2 * pad or s >= WIDTH - 1):
@@ -5219,7 +5250,11 @@ def _tuple_str(v, indent, col, tail, cont=None):
             # (made before the text before it is laid out: printf's first
             # chunk flag kept for that text, _sprint_str)
             keep, _NOMOVE[0] = _NOMOVE[0], False
-            first, rest = _str(p, indent).split("\n", 1)
+            _FOLLOWED[0] = isinstance(p, MRec)
+            try:
+                first, rest = _str(p, indent).split("\n", 1)
+            finally:
+                _FOLLOWED[0] = False
             _NOMOVE[0] = keep
             c = flush(text, first, c)
             out.append("\n" + rest)
