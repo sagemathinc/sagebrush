@@ -470,8 +470,8 @@ def solve(sess, call, args):
         return _make("double", out, n, m, cn, dimnames(b)[1])
 
 
-# (the size up to which a zero or overflowing LU determinant is checked exactly)
-_EXACT_DET_MAX = 32
+# (the size up to which a zero or overflowing LU determinant is recomputed by LAPACK's LU)
+_LAPACK_DET_MAX = 32
 
 
 def _lapack_det(data, n):
@@ -535,31 +535,6 @@ def _lapack_det(data, n):
         return sign * float("inf")
 
 
-def _exact_det(data, n):
-    """The determinant of the n x n column-ordered finite doubles, computed exactly (rational elimination) and
-    rounded once: an overflow is the signed infinity."""
-    import fractions
-    a = [[fractions.Fraction(float(data[j * n + i])) for j in range(n)] for i in range(n)]
-    d = fractions.Fraction(1)
-    for j in range(n):
-        p = next((i for i in range(j, n) if a[i][j] != 0), None)
-        if p is None:
-            return 0.0
-        if p != j:
-            a[j], a[p] = a[p], a[j]
-            d = -d
-        d *= a[j][j]
-        for i in range(j + 1, n):
-            f = a[i][j] / a[j][j]
-            if f:
-                for k in range(j + 1, n):
-                    a[i][k] -= f * a[j][k]
-    try:
-        return float(d)
-    except OverflowError:
-        return float("inf") if d > 0 else float("-inf")
-
-
 def det(sess, call, args):
     """det(x): sign times exp of the log modulus, as R computes it (determinant(x, logarithm = TRUE))."""
     import math
@@ -589,12 +564,10 @@ def det(sess, call, args):
             mod = math.exp(float(logdet)) if sign else 0.0
         except OverflowError:
             mod = float("inf")
-        if (not sign or mod == float("inf")) and n <= _EXACT_DET_MAX:
-            # (an exact zero pivot or an overflowing modulus can come of the factorization's own rounding: R 4.5.3's
-            # det(matrix(c(1, 1e17, 1, 0, 1, 0, 0, 1e75, 1), 3)) is 1, a cancellation away from 0; then the exact
-            # determinant, correctly rounded, is the answer)
-            d = _lapack_det(data, n)
-            return RVector("double", [d if d and d not in (float("inf"), float("-inf")) else _exact_det(data, n)])
+        if (not sign or mod == float("inf")) and n <= _LAPACK_DET_MAX:
+            # (an exact zero pivot or an overflowing modulus can come of the factorization's own rounding: then the
+            # LU as LAPACK orders it, R 4.5.3: det(matrix(c(1, 1e17, 1, 0, 1, 0, 0, 1e75, 1), 3)) is 1, not 0)
+            return RVector("double", [_lapack_det(data, n)])
         return RVector("double", [float(sign) * mod])
 
 

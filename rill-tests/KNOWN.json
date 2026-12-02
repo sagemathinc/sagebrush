@@ -271,6 +271,11 @@
    "reason": "attributes() as an R function, with the dim family (A1.6); matrix printing is in",
    "sha256": "86c917c7f11a6262cf3df507c1d4f23c0a43e3884104af7108397fe0b1b115ff"
   },
+  "rill-tests/mat/test_3.R#det-lu-cancellation-blas": {
+   "class": "lapack-rounding",
+   "reason": "R 4.5.3 on OpenBLAS gives 1 (the exact value); LAPACK's reference LU order, as Rill follows it, cancels to 0",
+   "sha256": "adc7e5362a3c2e1860ad51688ddea96f5b21aeeea50d9833e43b01ac5a27094c"
+  },
   "rill-tests/mat/test_3.R#mat3-21": {
    "class": "not-implemented",
    "reason": "solve, det and chol of a matrix with NA, NaN or Inf are refused, not guessed from a LAPACK's NaN pivots (A1.6)",

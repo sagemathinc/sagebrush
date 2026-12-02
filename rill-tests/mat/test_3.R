@@ -150,7 +150,9 @@ chol(diag(2), pivot = 0)
 #-- det-finite-past-lu-overflow
 det(matrix(c(0.13, 0.1, 15e307, -6.43846981016162e307), 2)); sprintf("%.17g", det(matrix(c(0.13, 0.1, 15e307, -6.43846981016162e307), 2)))
 #-- det-lu-cancellation
-det(matrix(c(1, 1e17, 1, 0, 1, 0, 0, 1e75, 1), 3, 3)); det(t(matrix(c(1, 1e17, 1, 0, 1, 0, 0, 1e75, 1), 3, 3))); det(matrix(c(1, 2, 2, 4), 2)); det(matrix(1:9, 3))
+det(t(matrix(c(1, 1e17, 1, 0, 1, 0, 0, 1e75, 1), 3, 3))); det(matrix(c(1, 2, 2, 4), 2)); det(matrix(1:9, 3)); det(matrix(c(3, 1, 1, 1/3), 2)); det(matrix(c(1, 0.1, 10, 1), 2)); det(matrix(c(1e300, 1, 1, 1e-300), 2))
+#-- det-lu-cancellation-blas
+det(matrix(c(1, 1e17, 1, 0, 1, 0, 0, 1e75, 1), 3, 3))
 #-- det-dots-unevaluated
 x <- 0; det(matrix(1), x <- 2); x; det(matrix(c(2, 1, 1, 3), 2), log = FALSE)
 #-- det-logarithm-twice
