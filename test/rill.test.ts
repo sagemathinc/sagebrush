@@ -1546,3 +1546,37 @@ print(json.dumps([res, len("".join(out)), whole > 4096]))
 `);
   assert.deepEqual(got, ["refused", 0, true]);
 });
+
+// (review of the named-matrix printing) printing it streams within what it reserves: the names' print is reserved
+// before the matrix is written, and nothing is held back to join at the end (a 16 x 8 matrix of 4-byte characters
+// and a 1,024-character name, about 1.3 MB of output; on the host's CPython, whose tracemalloc counts everything)
+test("§8.5: a named matrix's print stays within its reservations (measured)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+out = []
+s = Session(out.append, lambda t: None)
+s.evaluate(parse('m <- matrix("\\\\U0001F642", 16, 8)')[0])
+s.evaluate(parse('names(m) <- c(paste(rep("\\\\U0001FFFE", 1024), collapse = ""), rep("b", 127))')[0])
+mem.SMALL_BYTES = 0
+mem._allowance = lambda: (1 << 40, None)
+peak = [0]
+real = mem.Reservation.__enter__
+def spy(self):
+    r = real(self)
+    peak[0] = max(peak[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+tracemalloc.start()
+s.evaluate(parse("print(m)")[0])
+print(json.dumps([tracemalloc.get_traced_memory()[1], peak[0], len("".join(out))]))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const [used, reserved, chars] = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.ok(chars > 1000000, `the print was written (${chars} characters)`);
+  assert.ok(used <= reserved, `allocated ${used} bytes, reserved ${reserved}`);
+});
