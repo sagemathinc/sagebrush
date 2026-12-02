@@ -483,11 +483,22 @@ try {
     P = await fresh();
     await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#session")`);
     await P.ev(`(window.__fleetReads = {}, true)`);
-    r = await paste(P, line((await genesis({ at: NOW - 60_000 })).g));
+    const f22 = await genesis({ at: NOW - 60_000 });
+    r = await paste(P, line(f22.g));
     m = await send(P);
     let r22 = await P.ev(`window.__fleetReads`);
     ok(/Submitted: it is entry 0/.test(m) && r22.session === 1 && r22.post === 1 && Object.values(r22).reduce((a, b) => a + b, 0) <= 3, "U-22: a genesis's Check and Submit make at most 3 requests: one session read, the fleet read again, the post", { m, reads: r22 });
     ok(await P.ev(`!document.querySelector("#entry-check").disabled`), "U-22b: after a Submit, Check works again for the next entry");
+    // (the next entry is checked against the fleet as it is after that Submit, not as the view was loaded: the
+    //  new fleet's lease key previews and posts as entry 1, and the genesis already sent doesn't preview again)
+    {
+      r = await paste(P, line(await lease(f22, { at: NOW - 60_000 })));
+      ok(r.entry && !/no fleet yet/.test(r.msg) && /Entry\s*1\b/.test(r.entry), "U-22c: right after a genesis Submit, its fleet's lease key previews (Check reads the chain again)", r);
+      m = await send(P);
+      ok(/Submitted: it is entry 1/.test(m), "U-22c: and posts as entry 1", m);
+      r = await paste(P, line(f22.g));
+      ok(!r.entry && /already have a fleet/.test(r.msg), "U-22c: the genesis already sent doesn't preview again", r);
+    }
     // (a session read the service refuses (its rate limit) is said as such, not as another login)
     await P.ev(`(window.__fleetSessionError = { status: 429, code: "rate" }, true)`);
     r = await paste(P, line((await genesis({ at: NOW - 60_000 })).g));
@@ -500,7 +511,20 @@ try {
     await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#session")`);
     await P.ev(`(window.__fleetSessionDelay = 3400, true)`);
     r = await paste(P, line((await genesis({ at: NOW - 298_000 })).g));
-    ok(r.entry && !/more than 5 minutes ago/.test(r.msg), "U-24: a session answer 3.4 s slow before the service sampled: a 298 s old entry still previews (the delay isn't counted twice)", r);
+    ok(r.entry && !/more than 5 minutes ago/.test(r.msg) && /may expire/.test(r.msg), "U-24: a session answer 3.4 s slow: a 298 s old entry still previews (the delay isn't counted twice), with a warning that it may expire first", r);
+    // (the slow answer can't be placed before or after the service's sample: if the service then refuses the entry
+    //  as stale, that is said)
+    await P.ev(`(window.__fleetPostAnswer = { status: 401, body: { error: "stale_auth" } }, true)`);
+    m = await send(P);
+    ok(/more than 5 minutes ago/.test(m), "U-24: and if the service then finds it stale, that is said", m);
+    await P.ev(`(window.__fleetPostAnswer = undefined, true)`);
+    // (too old even on the lenient clock: refused at Check)
+    fixtures = { aud: F.aud, now_ms: NOW, fleet: null, session: { account: "acct-1", reauth_ms: NOW - 302_000, now_ms: NOW, fresh_ms: 300_000 } };
+    P = await fresh();
+    await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#session")`);
+    await P.ev(`(window.__fleetSessionDelay = 3400, true)`);
+    r = await paste(P, line((await genesis({ at: NOW - 302_000 })).g));
+    ok(!r.entry && /more than 5 minutes ago/.test(r.msg), "U-24b: a 302 s old entry with a slow answer: refused at Check", r);
     // (another account since the view was read: its fleet isn't this view's, so the view is read again for it)
     fixtures = { fleet: f1.fleet, aud: F.aud, now_ms: NOW, chain: [dec(f1.g)], hosts: [], grants: {}, state: {}, ops: {}, session: { account: "acct-1", reauth_ms: NOW - 60_000, now_ms: NOW, fresh_ms: 300_000 } };
     P = await fresh();

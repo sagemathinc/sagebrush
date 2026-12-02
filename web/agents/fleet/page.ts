@@ -78,6 +78,7 @@ const T = {
   entryNo: "Entry",
   signed: "Signed",
   done: (seq: number) => `Submitted: it is entry ${seq} of your fleet's device list.`,
+  mayExpire: "This entry is close to 5 minutes old, so it may expire before it reaches the service. Submit it now. If the service refuses it, make a new one in the desktop app.",
   why: {
     bad_line: "That isn't a line from the desktop app: it starts with “entry ” and goes on as one long word.",
     not_submittable: "This page submits only a new fleet or a lease key.",
@@ -328,6 +329,8 @@ async function readSession(): Promise<{ sess: Session | null; clock: () => numbe
   const t1 = Date.now(), at = sess.nowMs;
   return { sess: { ...sess, nowMs: at + (t1 - t0) }, clock: () => at + (Date.now() - t0), ageClock: () => at + (Date.now() - t1) };
 }
+/** How long the service accepts an entry's auth_time (the fleet core's AUTH_MS: 5 minutes). */
+const ENTRY_AGE_MS = 5 * 60_000;
 /** Said once by the next Submit view drawn (after the view was read again for another account). */
 let flash: string | null = null;
 
@@ -345,26 +348,33 @@ async function submitView(l: Loaded, ticket: { n: number; key: string }) {
   const say = (text: string, cls = "note") => { msg.className = `msg ${cls}`; msg.textContent = text; };
   // (each Check draws only if nothing was typed or checked since it started)
   let checkN = 0;
+  // (once an entry is submitted from this view, its fleet as loaded is out of date: Check reads the chain again)
+  let submitted = false;
+  const chainNow = () => loadChain().catch((e) => { throw codeOf(e) === "chain_fork" ? new NotSubmittable("chain_fork") : e; });
   box.oninput = () => { checkN++; out.replaceChildren(); say(""); };
   check.onclick = async () => {
     const n = ++checkN, text = box.value; // (the line as it was when Check was pressed)
     const current = () => n === checkN && fresh.current(ticket);
     out.replaceChildren(); say(T.checking);
     // (the login read again for this Check: an entry signed for a newer login is checked against that login)
-    const { sess, ageClock, err } = await readSession();
+    const { sess, clock, ageClock, err } = await readSession();
     await testHold("check");
     if (!current()) return;
     if (!sess && err instanceof ServiceError && err.code !== "unauthenticated" && err.status !== 401) return say(serviceText(err), "warn");
     // (another account than the one this view was read for: its fleet isn't this one, so the view is read again)
     if (sess && sess.account !== viewSess?.account) { loaded = null; flash = T.accountChanged; return void route(); }
     let s: Submittable;
-    try { s = await checkEntry(readLine(text), aud, mineOf(l), ageClock()); } catch (e) { return current() ? say(whyText(e instanceof NotSubmittable ? e.code : codeOf(e)), "warn") : undefined; }
+    try { s = await checkEntry(readLine(text), aud, submitted ? await chainNow() : mineOf(l), ageClock()); } catch (e) { return current() ? say(whyText(e instanceof NotSubmittable ? e.code : codeOf(e)), "warn") : undefined; }
     if (!current()) return;
     // (an entry goes only to the account and login it was made for: anything else is refused here, and the service
     //  compares the same two with the session of the posting request itself)
     if (!sess || sess.reauthMs === null || sess.reauthMs !== s.authTime) return say(sess ? T.otherSession : T.signIn, "warn");
     const expect = { account: sess.account, reauthMs: sess.reauthMs };
-    say("");
+    // (refused above only when too old on the lenient clock (from the answer's arrival); too old on the cautious one
+    //  (from the read's start) is shown but warned: a slow answer can't be placed before or after the service's
+    //  sample, and the service judges the age itself at POST)
+    if (clock() - s.authTime > ENTRY_AGE_MS) say(T.mayExpire, "warn");
+    else say("");
     const send = el("button", { type: "button", id: "entry-send", textContent: T.send });
     send.onclick = async () => {
       send.disabled = check.disabled = true; say(T.sending);
@@ -373,12 +383,13 @@ async function submitView(l: Loaded, ticket: { n: number; key: string }) {
         //  is now)
         // (the chain only: hosts and grants aren't read again, so a Submit costs a few requests, not two per host)
         loaded = null;
-        const again = await checkEntry(s.bytes, aud, await loadChain().catch((e) => { throw codeOf(e) === "chain_fork" ? new NotSubmittable("chain_fork") : e; }), ageClock());
+        const again = await checkEntry(s.bytes, aud, await chainNow(), ageClock());
         if (again.op !== s.op || (again.op === "lease-key" && s.op === "lease-key" && again.seq !== s.seq)) throw new NotSubmittable("changed");
         // (the login isn't read again here: the post names the account and login it was checked for, and the service
         //  compares them with the posting request's own session, refusing with session_changed. One request fewer)
         const r = await src.postEntry(s.bytes, expect);
         loaded = null;
+        submitted = true;
         out.replaceChildren(); box.value = ""; check.disabled = false;
         say(T.done(r.seq));
       } catch (e) {

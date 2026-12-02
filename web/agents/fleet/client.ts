@@ -295,6 +295,12 @@ export function fixtureSource(f: Fetch = (i, o) => fetch(i, o)): Source {
       const moved = !now || now.account !== expect.account || now.reauthMs !== expect.reauthMs;
       const a = w.__fleetPostAnswer ?? (moved ? { status: 409, body: { error: "session_changed" } } : { status: 200, body: { seq: Array.isArray(v.chain) ? v.chain.length : 0 } });
       if (a.status !== 200) throw refusal(a.status, new TextEncoder().encode(JSON.stringify(a.body)));
+      // (an entry it takes is appended, as the service does: a genesis starts the fleet)
+      if (!w.__fleetPostAnswer) {
+        const text = new TextDecoder().decode(bytes);
+        v.chain = [...(Array.isArray(v.chain) ? v.chain : []), text];
+        if (!str(v.fleet)) { try { v.fleet = JSON.parse(text).body.fleet; } catch { /* (not ours to judge here) */ } }
+      }
       return a.body as { seq: number };
     },
   };
