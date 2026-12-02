@@ -186,6 +186,11 @@
    "reason": "array() (A3: arrays, after the matrices core)",
    "sha256": "f720ed4a398b19173c8645f6a0110f3eb8be283da6ca3fcb4ca54c60d8cabbd3"
   },
+  "rill-tests/df/test_9.R#csv-doubles-r-inexact": {
+   "class": "r-inexact",
+   "reason": "R reads 0.00000491, 0.089687956026, -5.63635e-5, 7.966e-23 to a neighbouring double; Rill's read.csv rounds correctly, as its literals do (design/rill.md section 14)",
+   "sha256": "b04f09bb33483bf263d676a23f9b9dfa2ab1696b6689b6745970f2d7626bf12b"
+  },
   "rill-tests/distributions/test_1.R#dist-16": {
    "class": "not-implemented",
    "reason": "the gamma and beta distributions (pgamma, pbeta), a later distributions PR (A3)",
@@ -456,26 +461,6 @@
    "reason": "R's error line names prettyNum(.Internal(format(...))) with a Calls: line (and an In addition: warning for Inf); Rill names format() (A3: strings)",
    "sha256": "169d5a04b3aacd0f9666ef1f8286e06c7747295a4748dd648835619929d5e645"
   },
-  "rill-tests/vec/test_4.R#max-str-accent": {
-   "class": "not-implemented",
-   "reason": "strings outside printable ASCII (accents) are ordered by collation rules Rill doesn't model yet, so they are refused (A1.6)",
-   "sha256": "4b7a0a74cb3c23a7e6e681acee38f9867b9b3cf7741711702cd6dd175f2013fb"
-  },
-  "rill-tests/vec/test_4.R#order-str-accents": {
-   "class": "not-implemented",
-   "reason": "strings outside printable ASCII (accents) are ordered by collation rules Rill doesn't model yet, so they are refused (A1.6)",
-   "sha256": "4b7a0a74cb3c23a7e6e681acee38f9867b9b3cf7741711702cd6dd175f2013fb"
-  },
-  "rill-tests/vec/test_4.R#order-str-accents-case": {
-   "class": "not-implemented",
-   "reason": "strings outside printable ASCII (accents) are ordered by collation rules Rill doesn't model yet, so they are refused (A1.6)",
-   "sha256": "4b7a0a74cb3c23a7e6e681acee38f9867b9b3cf7741711702cd6dd175f2013fb"
-  },
-  "rill-tests/vec/test_4.R#sort-str-accent": {
-   "class": "not-implemented",
-   "reason": "strings outside printable ASCII (accents) are ordered by collation rules Rill doesn't model yet, so they are refused (A1.6)",
-   "sha256": "4b7a0a74cb3c23a7e6e681acee38f9867b9b3cf7741711702cd6dd175f2013fb"
-  },
   "rill-tests/arith/test_4.R#cx-div-subnormal-refused": {
    "class": "not-implemented",
    "reason": "complex division with a subnormal part, whose rounding R doesn't document and the black-box fit doesn't reach yet (A1.6)",
@@ -520,6 +505,26 @@
    "class": "r-inexact",
    "reason": "R's upper ppois(0, 1e-300) is 0x1.56e1fc2f8f3e8p-997, 143 ulps above exact ...359 (Rill's), R's quantile one step up",
    "sha256": "adc7e5362a3c2e1860ad51688ddea96f5b21aeeea50d9833e43b01ac5a27094c"
+  },
+  "rill-tests/formula/test_2.R#mf-variable-loop-refused": {
+   "class": "not-implemented",
+   "reason": "a variable's loops and assignments run in the data's own environment in R; refused until environments land (B)",
+   "sha256": "39532f2a3567d2b11e6256841316adda9a045a758c91433364a924a580e62082"
+  },
+  "rill-tests/formula/test_2.R#mf-nested-assignment-refused": {
+   "class": "not-implemented",
+   "reason": "a nested model frame's assignment runs in its data's own environment in R; refused until environments land (B)",
+   "sha256": "806a2006fbbac8dc98c8339c2879485d81b0fcc6434e51452f0ab2171723aaf0"
+  },
+  "rill-tests/formula/test_2.R#mf-inside-with-refused": {
+   "class": "not-implemented",
+   "reason": "R looks a formula's variables up in the formula's own environment, not with()'s; Rill's formulas don't capture one (B)",
+   "sha256": "1637a384079402d978f1164628595503c5ddd431cd3bea0005d02a7f46cdb820"
+  },
+  "rill-tests/formula/test_2.R#mf-formula-from-with-refused": {
+   "class": "not-implemented",
+   "reason": "a formula made inside with() has with()'s environment in R, which Rill doesn't capture (B)",
+   "sha256": "d9d0942d5f555934b3224937243ec09b102246ecafc428f47948a51e09b5fb88"
   },
   "rill-tests/distributions/test_3.R#dist3-71": {
    "class": "r-inexact",
@@ -670,31 +675,6 @@
    "class": "not-implemented",
    "reason": "ifelse(), which R writes as a closure, comes with closures (A1.3)",
    "sha256": "9b2ff9b3adf73582ca76ebf1e9799c586c8dfffe9bed11bd23ed766e35a9c14a"
-  },
-  "rill-tests/core/test_3.R#collate-compare-accent": {
-   "class": "not-implemented",
-   "reason": "strings outside printable ASCII (accents) are compared by collation rules Rill doesn't model yet, so they are refused (A1.6)",
-   "sha256": "4b7a0a74cb3c23a7e6e681acee38f9867b9b3cf7741711702cd6dd175f2013fb"
-  },
-  "rill-tests/formula/test_2.R#mf-variable-loop-refused": {
-   "class": "not-implemented",
-   "reason": "a variable's loops and assignments run in the data's own environment in R; refused until environments land (B)",
-   "sha256": "39532f2a3567d2b11e6256841316adda9a045a758c91433364a924a580e62082"
-  },
-  "rill-tests/formula/test_2.R#mf-nested-assignment-refused": {
-   "class": "not-implemented",
-   "reason": "a nested model frame's assignment runs in its data's own environment in R; refused until environments land (B)",
-   "sha256": "806a2006fbbac8dc98c8339c2879485d81b0fcc6434e51452f0ab2171723aaf0"
-  },
-  "rill-tests/formula/test_2.R#mf-inside-with-refused": {
-   "class": "not-implemented",
-   "reason": "R looks a formula's variables up in the formula's own environment, not with()'s; Rill's formulas don't capture one (B)",
-   "sha256": "1637a384079402d978f1164628595503c5ddd431cd3bea0005d02a7f46cdb820"
-  },
-  "rill-tests/formula/test_2.R#mf-formula-from-with-refused": {
-   "class": "not-implemented",
-   "reason": "a formula made inside with() has with()'s environment in R, which Rill doesn't capture (B)",
-   "sha256": "d9d0942d5f555934b3224937243ec09b102246ecafc428f47948a51e09b5fb88"
   }
  }
 }

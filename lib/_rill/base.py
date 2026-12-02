@@ -11,7 +11,7 @@ Each builtin is called as f(session, call, args) with args a list of
 
 import math
 
-from . import factors, fmt, frames, lists, mem
+from . import collate, factors, fmt, frames, lists, mem
 from .factors import as_vector, cut, droplevels, factor, is_factor_, is_ordered, levels, nlevels, ordered
 from .frames import data_frame, dim_, head, ncol, nrow, tail
 from .lists import double_bracket, is_list, list_, unlist_
@@ -486,9 +486,9 @@ def compare(sess, call, args):
             if a is None or b is None or (t in ("double", "complex") and (a != a or b != b)):
                 continue
             if t == "character" and op not in ("==", "!="):
-                # (R's collation, as sort and factor levels use it: text it can't order exactly yet is refused)
-                from .collate import compare
-                a, b = compare(a, b), 0
+                # (R's collation, as sort() uses it: R 4.5.3, "a" < "B" and "é" < "z"; walked in place, no key
+                # built; collate refuses what Rill doesn't order exactly yet)
+                a, b = collate.compare(a, b), 0
             out[i] = _COMPARE[op](a, b)
         return RVector("logical", out, _result_attrs(n, x, y))
 
@@ -1217,6 +1217,15 @@ def _preflight_attr(e, plan):
 
 PREFLIGHT["attr"] = _preflight_attr
 
+
+def _preflight_read_csv(call, plan):
+    # gate: read.csv(file =) refused (a file route: read.csv reads text = only, before any argument runs; design §9)
+    from .readcsv import preflight
+    preflight(call, plan)
+
+
+PREFLIGHT["read.csv"] = _preflight_read_csv
+
 # ---------------------------------------------------------------- matrices, distributions, complex parts and coefficient tables
 # (the modules are imported at their first call: Rill's start doesn't carry them, design §6.1's
 # rill-more group)
@@ -1226,6 +1235,8 @@ def _lazy(module, name):
     def run(sess, call, args):
         if module == "mat":
             from .mat import ENTRIES
+        elif module == "models":
+            from .models import ENTRIES
         elif module == "strs":
             from .strs import ENTRIES
         elif module == "tables":
@@ -1238,8 +1249,8 @@ def _lazy(module, name):
             from .stats import ENTRIES
         elif module == "formula":
             from .formula import ENTRIES
-        elif module == "models":
-            from .models import ENTRIES
+        elif module == "readcsv":
+            from .readcsv import ENTRIES
         elif module == "withdata":
             from .withdata import ENTRIES
         elif module == "mathfn":
@@ -1254,6 +1265,8 @@ def _lazy(module, name):
     return run
 
 
+# (first-hour fh-097: readcsv.py, loaded at the first call; text = only, design §9)
+read_csv_ = _lazy("readcsv", "read.csv")
 # (first-hour fh-053: withdata.py, loaded at the first call)
 with_ = _lazy("withdata", "with")
 matrix_ = _lazy("mat", "matrix")
@@ -1269,6 +1282,9 @@ chol_ = _lazy("mat", "chol")
 chol2inv_ = _lazy("mat", "chol2inv")
 diag_ = _lazy("mat", "diag")
 outer_ = _lazy("mat", "outer")
+model_frame_ = _lazy("models", "model.frame")
+model_matrix_ = _lazy("models", "model.matrix")
+I_ = _lazy("models", "I")
 median_ = _lazy("stats", "median")
 quantile_ = _lazy("stats", "quantile")
 var_ = _lazy("stats", "var")
@@ -1318,9 +1334,6 @@ formula_ = _lazy("formula", "formula")
 as_formula_ = _lazy("formula", "as.formula")
 terms_ = _lazy("formula", "terms")
 labels_ = _lazy("formula", "labels")
-model_frame_ = _lazy("models", "model.frame")
-model_matrix_ = _lazy("models", "model.matrix")
-I_ = _lazy("models", "I")
 # (first-hour fh-005, fh-006, fh-069: mathfn.py, loaded at the first call)
 sqrt_ = _lazy("mathfn", "sqrt")
 exp_ = _lazy("mathfn", "exp")
@@ -1441,6 +1454,7 @@ FORMALS = {
     "chol2inv": Closure("x", "size", "LINPACK", required=("x",)),
     "diag": Closure("x", "nrow", "ncol", "names"),
     "outer": Closure("X", "Y", "FUN", DOTS, required=("X", "Y")),
+    "read.csv": Closure("file", "header", "sep", "quote", "dec", "fill", "comment.char", DOTS),
     "with": Closure("data", DOTS, required=("data",)),
     "median": Closure("x", "na.rm", DOTS, required=("x",)),
     "quantile": Closure("x", "probs", "na.rm", "names", "type", "digits", "fuzz", DOTS, required=("x",)),
@@ -1573,6 +1587,7 @@ BUILTINS["chol"] = chol_
 BUILTINS["chol2inv"] = chol2inv_
 BUILTINS["diag"] = diag_
 BUILTINS["outer"] = outer_
+BUILTINS["read.csv"] = read_csv_
 BUILTINS["with"] = with_
 BUILTINS["%o%"] = outer_op_
 BUILTINS["median"] = median_
