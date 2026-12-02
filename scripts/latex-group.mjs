@@ -156,10 +156,10 @@ export const LATEX_LAZY = {
 //  (\\textwidth=10pt, glue, a register) read whole as TeX reads them, and a register given as an amount said: 313,823 /
 //  106,704 measured on the shipped build of its merge with master (980b63b0), with bun 1.4.4 and node 24.21.0 (+2,486 / +875
 //  over master's 311,337 / 105,829), + 64)
-// (315,120 raw / 107,115 gzip: Dec 2 2026, and a \\dimen's assignment reading no glue, \\dimexpr and \\glueexpr read by
-//  their grammar, scaled and signed register amounts said, \\the's register: 315,056 / 107,051 measured on the shipped
-//  build of its merge with master 908c769c, the same tools, + 64)
-export const LATEX_CAPS = { raw: 315120, gzip: 107115 };
+// (315,336 raw / 107,213 gzip: Dec 2 2026, and a \\dimen's assignment reading no glue, \\dimexpr and \\glueexpr read by
+//  their grammar (said, as their \\relax is gone; nested at most EXPR_DEPTH), scaled and signed register amounts said,
+//  \\the's register: 315,272 / 107,149 measured on the shipped build of its merge with master 908c769c, the same tools, + 64)
+export const LATEX_CAPS = { raw: 315336, gzip: 107213 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:
@@ -276,7 +276,9 @@ export const LATEX_LAZY_CAPS = {
   //  measured on master 6e3a0f71 with it, + 64)
   // (17,874 / 7,471: Nov 26 2026, latex_check's message for a document past the preview's 16 MiB (check.ts's
   //  "toolong"): 17,810 / 7,407 measured on master 20030715 with it, + 64)
-  TOOLS: { label: "the LaTeX agent tools' chunk", raw: 17874, gzip: 7471 },
+  // (18,035 / 7,547: Dec 2 2026, latex_check's message for a length assigned by \\dimexpr or \\glueexpr ("lengthexpr"):
+  //  17,971 / 7,483 measured on master 908c769c with it, + 64)
+  TOOLS: { label: "the LaTeX agent tools' chunk", raw: 18035, gzip: 7547 },
   // (the presenter: web/latex/present.ts with overlay.ts, fetched only when Present is pressed)
   PRESENT: { label: "the LaTeX presenter's chunk", raw: 16 * 1024, gzip: 6 * 1024 },
   // (a published document opened read only, doc.ts: fetched only for a /?tex-doc= link, the articles';

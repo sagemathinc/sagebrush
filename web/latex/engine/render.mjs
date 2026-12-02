@@ -387,6 +387,9 @@ const LENGTHS = new Set(["textwidth", "linewidth", "columnwidth", "textheight", 
   "floatsep", "textfloatsep", "intextsep", "dbltextfloatsep", "dblfloatsep", "footnotesep", "emergencystretch", "unitlength",
   "jot", "medskipamount", "bigskipamount", "parfillskip", "lineskiplimit", "hoffset", "voffset", "maxdepth", "marginparpush",
   "mathsurround", "nulldelimiterspace", "scriptspace", "delimitershortfall", "headwidth", "tabbingsep", "multicolsep"]);
+// (a \\dimexpr or \\glueexpr's nesting in an assignment, its parentheses and the expressions inside it together: past
+//  this, the assignment isn't read (the text after the register shows) and that is said)
+export const EXPR_DEPTH = 32;
 // (those of them that are glue, TeX's \skip registers and LaTeX's \newskip and \newlength ones, so an assignment to one
 //  reads "plus" and "minus" parts; the rest are \dimen's, and \textwidth=300pt Plus 1pt shows "Plus 1pt", as in TeX)
 const SKIPS = new Set(["baselineskip", "parskip", "lineskip", "topskip", "parfillskip", "abovedisplayskip", "belowdisplayskip",
@@ -1577,12 +1580,13 @@ Renderer.prototype.lengthAssign = function (nodes, i) {
   // (one amount from k: [index after it, or -1]; \dimexpr and \glueexpr read by their grammar, as the machine drops the
   //  \relax that ends one)
   const cs = (k, re) => { const n = nodes[k]; return !!n && n.t === "x" && isCs(n.v) && re.test(this.I.name(n.v)); };
-  const amount = (k) => {
+  let deep = false, expr0 = false;
+  const amount = (k, d = 0) => {
     k = sp(k); while (ch(k) === "-" || ch(k) === "+") k = sp(k + 1);
     let digits = 0; while (/[0-9.,]/.test(ch(k) || "")) { k++; digits++; }
     k = sp(k);
     if (reg(k)) return k + 1;
-    if (cs(k, /^(dimexpr|glueexpr)$/)) return expr(k + 1, 0);
+    if (cs(k, /^(dimexpr|glueexpr)$/)) { expr0 = true; return expr(k + 1, d + 1); }
     if (!digits) return -1;
     for (const u of ["filll", "fill", "fil", "true", "pt", "mm", "cm", "in", "em", "ex", "bp", "pc", "sp", "px", "dd", "cc", "mu"]) {
       const e = word(k, u); if (e < 0) continue;
@@ -1594,12 +1598,12 @@ Renderer.prototype.lengthAssign = function (nodes, i) {
   // (an expression: terms joined by + and -, each an amount or a (parenthesized) expression, times or over numbers)
   const num = (k) => { k = sp(k); while (ch(k) === "-" || ch(k) === "+") k = sp(k + 1); let d = 0; while (/[0-9.]/.test(ch(k) || "")) { k++; d++; } return d ? k : -1; };
   const expr = (k, depth) => {
-    if (depth > 32) return -1;
+    if (depth > EXPR_DEPTH) { deep = true; return -1; }
     for (;;) {
       k = sp(k);
       let e;
       if (ch(k) === "(") { e = expr(k + 1, depth + 1); if (e < 0) return -1; e = sp(e); if (ch(e) !== ")") return -1; e++; }
-      else { e = amount(k); if (e < 0) return -1; }
+      else { e = amount(k, depth); if (e < 0) return -1; }
       for (let q = sp(e); ch(q) === "*" || ch(q) === "/"; q = sp(e)) { e = num(q + 1); if (e < 0) return -1; }
       const q = sp(e); if (ch(q) === "+" || ch(q) === "-") { k = q + 1; continue; }
       return e;
@@ -1608,6 +1612,10 @@ Renderer.prototype.lengthAssign = function (nodes, i) {
   let j = sp(i + 1);
   const eq = ch(j) === "="; if (eq) j++;
   let e = amount(j);
+  // (the machine drops the \\relax that ends an expression, so where it ended isn't known: \\dimexpr 10pt\\relax + 2pt B
+  //  and \\dimexpr 10pt + 2pt\\relax B read the same here; read by the grammar, and said)
+  if (expr0 && !deep) this.problem("lengthexpr", this.I.name(nodes[i].v));
+  if (deep) this.problem("expansion", "\\" + this.I.name(nodes[i].v) + ": a \\dimexpr or \\glueexpr nested more than " + EXPR_DEPTH + " deep, not read");
   if (e < 0) return eq ? j - 1 : i;
   if (SKIPS.has(this.I.name(nodes[i].v))) for (const kw of ["plus", "minus"]) { const k = word(sp(e), kw); if (k < 0) continue; const e2 = amount(k); if (e2 < 0) break; e = e2; }
   return e - 1;
