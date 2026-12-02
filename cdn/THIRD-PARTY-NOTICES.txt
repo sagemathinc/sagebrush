@@ -45,6 +45,8 @@ Copyright (c) 2001 Python Software Foundation. See
   error object and character data buffering, ported to Python over the parser described under libexpat below.
 - `lib/_pydecimal.py`: CPython 3.14.10's `Lib/_pydecimal.py`, adapted for Sagebrush's single-threaded
   runtime and for compatibility with CPython's accelerated `decimal` module (PSF License clause 3).
+- `lib/functools.py`: CPython 3.14's `Lib/functools.py`, changed so `reduce` and `lru_cache` follow the
+  behavior of the accelerated versions when the C module is unavailable.
 - `lib/contextlib.py`: CPython 3.14's `Lib/contextlib.py`, changed (the PSF License's clause 3
   on derivative works): `_collections_abc._check_methods` is copied into it, and
   `suppress()` handles exception groups only when the builtins have

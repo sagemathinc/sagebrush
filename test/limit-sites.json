@@ -11978,6 +11978,36 @@
   "owner": "python (@sagebrush-python)",
   "reason": "live data's error vocabulary (no_key, rate_limited, ...) and yfinance's refusal text, relayed from upstream or the bridge: matched words that bound nothing here"
  },
+ "lib/functools.py ::  :: from sys import maxsize as _ssize_max #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython signed-size protocol and cache options, independent of computation budgets."
+ },
+ "lib/functools.py :: _lru_cache_wrapper :: if maxsize is not None: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython signed-size protocol and cache options, independent of computation budgets."
+ },
+ "lib/functools.py :: _lru_cache_wrapper :: if not -_ssize_max - 1 <= maxsize <= _ssize_max: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython signed-size protocol and cache options, independent of computation budgets."
+ },
+ "lib/functools.py :: _lru_cache_wrapper :: maxsize = int.__index__(maxsize) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython signed-size protocol and cache options, independent of computation budgets."
+ },
+ "lib/functools.py :: _lru_cache_wrapper :: maxsize = max(0, maxsize) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython signed-size protocol and cache options, independent of computation budgets."
+ },
+ "lib/functools.py :: _lru_cache_wrapper :: size_type = type(maxsize) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython signed-size protocol and cache options, independent of computation budgets."
+ },
  "lib/glob.py ::  :: @functools.lru_cache(maxsize=512) #0": {
   "class": "none",
   "owner": "python (@sagebrush-python)",
@@ -12252,6 +12282,36 @@
   "class": "none",
   "owner": "python (@sagebrush-python)",
   "reason": "lib/ipaddress.py vendored unchanged from CPython 3.14 (urllib.parse imports it): CPython's own prefix-length and address checks, Sagebrush adds no limit"
+ },
+ "lib/itertools.py :: _make_islice :: raise ValueError(\"Indices for islice() must be None or an integer: 0 <= x <= sys.maxsize.\") #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython signed-size protocol and cache options, independent of computation budgets."
+ },
+ "lib/itertools.py :: _make_islice :: raise ValueError(\"Stop argument for islice() must be None or an integer: 0 <= x <= sys.maxsize.\") #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython signed-size protocol and cache options, independent of computation budgets."
+ },
+ "lib/itertools.py :: _ssize :: if not -_sys.maxsize - 1 <= x <= _sys.maxsize: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython signed-size protocol and cache options, independent of computation budgets."
+ },
+ "lib/itertools.py :: _ssize_or :: return v if -_sys.maxsize - 1 <= v <= _sys.maxsize else failed #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython signed-size protocol and cache options, independent of computation budgets."
+ },
+ "lib/itertools.py :: count.__new__ :: if -_sys.maxsize - 1 <= n <= _sys.maxsize: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython signed-size protocol and cache options, independent of computation budgets."
+ },
+ "lib/itertools.py :: count.__next__ :: if self._fast and current < _sys.maxsize: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython signed-size protocol and cache options, independent of computation budgets."
  },
  "lib/locale.py ::  :: \"LC_NUMERIC\", \"LC_ALL\", \"CHAR_MAX\", \"getencoding\"] #0": {
   "class": "none",
