@@ -125,6 +125,24 @@
    "status": 0,
    "stderr": "",
    "stdout": "   Column\nRow  w  x\n  a  1  0\n   Column\nRow  y  z\n  a  1  0\n [ reached 'max' / getOption(\"max.print\") -- omitted 1 row ]\n   Column\nRow  w  x\n  a  1  0\n   Column\nRow  y  z\n  a  1  0\n [ reached 'max' / getOption(\"max.print\") -- omitted 1 row ]\n   Column\nRow  w  x  y\n  a  1  0  1\n   Column\nRow  z\n  a  0\n [ reached 'max' / getOption(\"max.print\") -- omitted 1 row ]\n"
+  },
+  {
+   "id": "scipen-repeated-setting-warning-final-zero",
+   "status": 0,
+   "stderr": "Warning message:\nIn options(scipen = -10000, scipen = 0) : invalid 'scipen' -10000, used -9\n",
+   "stdout": "[1] 1e+10\n"
+  },
+  {
+   "id": "scipen-repeated-setting-warning-final-positive",
+   "status": 0,
+   "stderr": "Warning message:\nIn options(scipen = -10000, scipen = 9999) :\n  invalid 'scipen' -10000, used -9\n",
+   "stdout": "[1] 10000000000\n"
+  },
+  {
+   "id": "scipen-warning-final-statement-setting",
+   "status": 0,
+   "stderr": "Warning message:\nIn options(scipen = -10000) : invalid 'scipen' -10000, used -9\n",
+   "stdout": "[1] 1e+10\n"
   }
  ],
  "file": "rill-tests/print/test_12.R",

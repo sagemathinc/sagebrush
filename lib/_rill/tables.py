@@ -335,13 +335,9 @@ def print_table(sess, v, opts, max_print=None, gap=1):
     view = RVector(v.type, v.data, {"dim": v.attrs["dim"], "dimnames": v.attrs["dimnames"]} if len(extents) == 2
                    else {"names": RVector("character", levels[0])})
     strings, extra = _print_need(view)
-    # Factor names escape to at most ten times their length. Each two-way block repeats the column name,
-    # and the row name can widen both headings and every row's padding. Reserve for at most nc blocks,
-    # before writing anything (including when max truncates the actual output).
+    # Reserve escaped factor names while computing the layout. Repeated heading/padding output is admitted
+    # separately below, using the actual number of blocks, before any output is written.
     head = sum(10 * len(s) + 1 for s in names) if names is not None else 0
-    if len(extents) == 2:
-        nr, nc = extents
-        head = nc * ((nr + 2) * (10 * len(names[0]) + 1) + 10 * len(names[1]) + 1)
     with mem.reserve(0, "character", (strings + 2, "character"),
                      extra_bytes=extra + 2 * head + 2 * max(0, gap - 1) * (len(v.data) + sum(extents))):
         cells = _cells(v, opts)
@@ -376,7 +372,7 @@ def print_table(sess, v, opts, max_print=None, gap=1):
         cells = ["" if empty[k // nr] else c for k, c in enumerate(cells)]
         # A single column always prints, even when its gap alone exceeds width.
         # Otherwise wrap whole columns into consecutive blocks, repeating labels.
-        start = 0
+        start, blocks = 0, 0
         while True:
             end, used = start, rw
             while end < shown_nc:
@@ -385,19 +381,37 @@ def print_table(sess, v, opts, max_print=None, gap=1):
                     break
                 used += need
                 end += 1
-            write(" " * rw + cols_name + "\n")
-            write(fmt._pad(rows_name, rw, True)
-                  + "".join(" " * gap + fmt._pad(heads[j], widths[j], False) for j in range(start, end)) + "\n")
-            for i in range(nr if shown_nc == 0 else shown_nr):
-                write(fmt._pad(fmt._pad(rlab[i], lw, True), rw, False)
-                      + "".join(" " * gap + fmt._pad(cells[j * nr + i], widths[j], False)
-                                for j in range(start, end)) + "\n")
+            blocks += 1
             if end == shown_nc:
                 break
             start = end
-        omitted = []
-        for count, label in ((nr - shown_nr, "row"), (nc - shown_nc, "column")):
-            if count:
-                omitted.append("%d %s%s" % (count, label, "s" if count != 1 else ""))
-        if omitted:
-            write(" [ reached 'max' / getOption(\"max.print\") -- omitted %s ]\n" % " and ".join(omitted))
+        rows = nr if shown_nc == 0 else shown_nr
+        # rw is the actual padding width, not the escaped-length upper bound of the row factor's name.
+        # The base reservation already holds cell/level layout; this covers every repeated factor heading
+        # and row prefix, with output buffered twice. No per-block list is allocated by the sizing pass.
+        with mem.reserve(0, "character", extra_bytes=2 * blocks * ((rows + 2) * rw + head)):
+            start = 0
+            while True:
+                end, used = start, rw
+                while end < shown_nc:
+                    need = widths[end] + gap
+                    if end > start and used + need >= opts.width:
+                        break
+                    used += need
+                    end += 1
+                write(" " * rw + cols_name + "\n")
+                write(fmt._pad(rows_name, rw, True)
+                      + "".join(" " * gap + fmt._pad(heads[j], widths[j], False) for j in range(start, end)) + "\n")
+                for i in range(rows):
+                    write(fmt._pad(fmt._pad(rlab[i], lw, True), rw, False)
+                          + "".join(" " * gap + fmt._pad(cells[j * nr + i], widths[j], False)
+                                    for j in range(start, end)) + "\n")
+                if end == shown_nc:
+                    break
+                start = end
+            omitted = []
+            for count, label in ((nr - shown_nr, "row"), (nc - shown_nc, "column")):
+                if count:
+                    omitted.append("%d %s%s" % (count, label, "s" if count != 1 else ""))
+            if omitted:
+                write(" [ reached 'max' / getOption(\"max.print\") -- omitted %s ]\n" % " and ".join(omitted))

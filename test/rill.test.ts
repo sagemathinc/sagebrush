@@ -933,6 +933,44 @@ print(json.dumps({"refused": refused, "empty": empty, "released": released,
   assert.equal(got.open, 0);
 });
 
+test("§8.5: a fitting table block stays under the fixed memory cap", () => {
+  const got = py(`
+import json
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+from _rill.values import RList, RVector
+nr = 100000
+rn = "r" * 70
+levels = RList([RVector("character", [str(i+1) for i in range(nr)]), RVector("character", ["1","2"])],
+               {"names": RVector("character", [rn,"g"])})
+counts = [1 if i % 2 == 0 else 0 for i in range(nr)] + [0 if i % 2 == 0 else 1 for i in range(nr)]
+t = RVector("integer", counts, {"class": RVector("character", ["table"]),
+                              "dim": RVector("integer", [nr,2]), "dimnames": levels})
+out = []
+s = Session(out.append, out.append)
+s.globals["t"] = t
+expr = parse("print(t,max=200000)")[0]
+mem.SMALL_BYTES = 0
+mem._allowance = lambda: (None, "test fallback")
+peak = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    peak[0] = max(peak[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+s.evaluate(expr)
+text = "".join(out)
+print(json.dumps({"printed": len(text), "lines": text.count(chr(10)), "peak": peak[0], "open": mem.open_bytes()}))
+  `);
+  assert.equal(got.printed, 7500147);
+  assert.equal(got.lines, 100002);
+  assert.ok(got.peak < 256 * 1024 * 1024, `whole peak ${got.peak} fits the fallback cap`);
+  assert.ok(got.peak >= 2 * got.printed);
+  assert.equal(got.open, 0);
+});
+
 // (review) printing a list reserves its whole peak before its first tag is written: a refusal, wherever the
 // largest leaf is (first, later, nested), leaves no partial output, and the reservation covers that leaf's layout;
 // the sizing walk counts the tags without building one (review: a 1,003-character tag was built before any reservation)

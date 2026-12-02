@@ -52,3 +52,12 @@ for (g in 0:2) for (w in 11:13) print(t,width=w,print.gap=g)
 #-- table-exact-width-named-truncated
 t <- table(c("a","b","a","b"), c("w","x","y","z"),dnn=c("Row","Column"))
 for (w in 11:13) print(t,width=w,print.gap=2,max=5)
+#-- scipen-repeated-setting-warning-final-zero
+options(scipen=-10000,scipen=0)
+print(1e10)
+#-- scipen-repeated-setting-warning-final-positive
+options(scipen=-10000,scipen=9999)
+print(1e10)
+#-- scipen-warning-final-statement-setting
+{options(scipen=-10000);options(scipen=0)}
+print(1e10)

@@ -44,7 +44,7 @@ def _error_text(message, call, frames=None):
     return text
 
 
-def _warning_lines(warnings):
+def _warning_lines(warnings, scipen=None):
     """R's report of a statement's warnings (R 4.5.3): one as "Warning message:", up to ten numbered under "Warning
     messages:", and more than ten only counted (50 or more as "50 or more")."""
     from . import fmt
@@ -57,7 +57,7 @@ def _warning_lines(warnings):
         call, message = warnings[0]
         if call is None:
             return "Warning message:\n%s \n" % message
-        head = "In %s : " % fmt.deparse_call_line(call)
+        head = "In %s : " % fmt.deparse_call_line(call, scipen=scipen)
         if fmt.width(head) + fmt.width(message.split("\n", 1)[0]) > WARNING_LINE:
             return "Warning message:\n%s\n  %s\n" % (head.rstrip(), message)
         return "Warning message:\n%s%s\n" % (head, message)
@@ -66,7 +66,7 @@ def _warning_lines(warnings):
         if call is None:
             out.append("%d: %s \n" % (i, message))
             continue
-        head = "In %s : " % fmt.deparse_call_line(call)
+        head = "In %s : " % fmt.deparse_call_line(call, scipen=scipen)
         # (a numbered warning wraps 4 columns sooner: fitted to R 4.5.3, "2: In sqrt(<46 letters>) : NaNs produced"
         # stays on one line and one letter more wraps)
         # (display width, not characters: R 4.5.3 keeps "2: In 猫猫猫:3 : <56 chars>" (width 70) on one line)
@@ -215,7 +215,7 @@ def _run(sess, src, write_err, error=None):
                 # (a warning raised before the error is reported after it, R 4.5.3: "In addition: Warning
                 # message:")
                 try:
-                    text += "In addition: " + _warning_lines(sess.warnings)
+                    text += "In addition: " + _warning_lines(sess.warnings, sess.options["scipen"])
                 except NotSupported as n:
                     text = _not_supported(n.what) + "\n"
                     message = text[len("Error: "):-1]
@@ -227,7 +227,7 @@ def _run(sess, src, write_err, error=None):
             return fail(text.split("\n", 1)[0][len("Error: "):], text + "\n")
         if sess.warnings:
             try:
-                write_err(_warning_lines(sess.warnings))
+                write_err(_warning_lines(sess.warnings, sess.options["scipen"]))
             except NotSupported as e:
                 return fail(_not_supported(e.what)[len("Error: "):], _not_supported(e.what) + "\n")
 

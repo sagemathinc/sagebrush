@@ -531,9 +531,7 @@ def options(sess, call, args):
                 k = int(e)
             used = 0 if k is None else max(-9, min(9999, k))
             if used != k:
-                from .fmt import deparse_call_line
-                sess.warn("invalid 'scipen' %d, used %d" % (-2147483648 if k is None else k, used),
-                          deparse_call_line(call, scipen=used))
+                sess.warn("invalid 'scipen' %d, used %d" % (-2147483648 if k is None else k, used), call)
             sess.options["scipen"] = used
         elif name in ("width", "max.print"):
             if v is NULL:
