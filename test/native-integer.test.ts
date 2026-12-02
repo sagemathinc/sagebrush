@@ -136,6 +136,38 @@ test("Sage mode: Python's library takes an Integer wherever it takes an int", ()
   ]);
 });
 
+test("Sage mode: Integer(x) takes an int, a bool or an Integer itself; NumPy's scalars go through the convert hook", () => {
+  // (a convert hook that refuses NumPy's bool, as Sage does, else sage_all._int_value: NumPy's bool_ is an int
+  // subclass here, and Integer's own fast path took it as 1 without asking the hook)
+  const hook = [
+    "import _sbinteger, sage_all, numpy as np",
+    "calls = []",
+    "def conv(x, *base):",
+    "    calls.append(type(x).__name__)",
+    "    if isinstance(x, np.bool_):",
+    "        raise TypeError('unable to coerce %r to an integer' % type(x))",
+    "    return sage_all._int_value(x, *base)",
+    "_sbinteger.set_hook('convert', conv)",
+    "Z = type(1)",
+    "def show(x):",
+    "    try:",
+    "        r = Z(x)",
+    "        return '%r %s' % (r, type(r).__name__)",
+    "    except TypeError as e:",
+    "        return 'TypeError: %s' % e",
+    "print([show(x) for x in (True, False, 7, 2^70, int(3), np.bool_(True), np.bool_(False), np.int64(5), np.int32(-3), np.uint8(7), np.int64(2**62), np.float64(5.0), np.float64(5.5))])",
+    "print(calls)",
+    "_sbinteger.set_hook('convert', None)",
+    "print(Z(np.int64(5)), type(Z(np.int64(5))).__name__, Z(True), type(Z(True)).__name__)",
+  ].join("\n");
+  assert.equal(
+    cli("--sage", "-c", hook),
+    "['1 Integer', '0 Integer', '7 Integer', '1180591620717411303424 Integer', '3 Integer', \"TypeError: unable to coerce <class 'numpy.bool'> to an integer\", \"TypeError: unable to coerce <class 'numpy.bool'> to an integer\", '5 Integer', '-3 Integer', '7 Integer', '4611686018427387904 Integer', '5 Integer', 'TypeError: cannot convert non-integral float to integer']\n" +
+      "['bool', 'bool', 'int64', 'int32', 'uint8', 'int64', 'float64', 'float64']\n" +
+      "5 Integer 1 Integer\n",
+  );
+});
+
 test("Sage mode: a Python subclass of Integer keeps its own methods", () => {
   const src = [
     "class Z(type(1)):",
