@@ -1243,7 +1243,7 @@ def _own_refusal():
 
 def _is_copied(x):
     """Whether _own copies x part by part (records too: HARD-319-1)."""
-    return isinstance(x, (MSeq, MSet, MTuple, MRec))
+    return isinstance(x, (MSeq, MSet, MTuple, MRec, MList))
 
 
 def _copied_parts(v):
@@ -1307,6 +1307,8 @@ def _own(v, name=None, depth=0):
         return s
     if isinstance(v, MTuple):
         return MTuple([_own(x, None, depth + 1) for x in v])
+    if isinstance(v, MList):
+        return MList([_own(x, None, depth + 1) for x in v])
     if isinstance(v, MRec):
         return v._copy(depth)
     return v
@@ -1917,6 +1919,30 @@ def _assign_path(obj, path, val):
                 obj._set(i, _assign_path(obj._get(i, pos), path[1:], val), pos)
             return obj
         raise _no_attributes(i, pos)
+    if isinstance(obj, MList):
+        # (L[i] := v for i in 1 .. #L + 1, as Magma's; else its words)
+        if isinstance(i, bool) or not isinstance(i, int):
+            raise MagmaError("Bad list index type", ":=", False, pos)
+        if not 1 <= i <= len(obj) + 1:
+            raise MagmaError("List index out of range", ":=", False, pos)
+        if len(path) == 1:
+            new = val if val is _DELETE else _own(val)
+        else:
+            if i == len(obj) + 1:
+                raise MagmaError("Illegal indexing of non-existent component", ":=", False, pos)
+            try:
+                new = _assign_path(obj[i - 1], path[1:], val)
+            except MagmaError as e:
+                if e.where == ":=" and pos is not None:
+                    e.pos = pos  # (said at the first "[", as Magma says it)
+                raise
+        if new is _DELETE:
+            raise MagmaError("deleting a list's element is not supported yet", ":=", True, pos)
+        if i == len(obj) + 1:
+            obj.append(new)
+        else:
+            obj[i - 1] = new
+        return obj
     if isinstance(obj, MRange):
         obj = _as_seq(obj)
     if obj is None:
@@ -3880,8 +3906,8 @@ def _in(x, s, pos=None, op="in"):
             raise
     if isinstance(s, str):
         return x in s
-    if isinstance(s, MTuple):
-        raise _bad_types(op, (x, s), pos)
+    if isinstance(s, (MTuple, MList)):
+        raise _bad_types(op, (x, s), pos)  # (Magma has no membership in a tuple or a list)
     if isinstance(s, (MSeq, MRange, MSet)) and isinstance(getattr(s, "universe", None), _MVectorSpace):
         # (over a declared vector space: x coerced into it first, as V!x,
         # then compared; one that doesn't go in is Magma's error)
@@ -5155,10 +5181,24 @@ def _str1(v, indent, col, tail):
         if all(_atomic(x) for x in v):
             t = "[* " + ", ".join(_inline(x) for x in v) + " *]"
             return (t if _making_string() else _wrap(t, indent, indent)), False
-        if all(type(x).__name__ == "MList" for x in v):
-            return "[* " + ", ".join(_str(x, indent) for x in v) + " *]", False
+        # (as Magma lays a list out: an atomic element (or a list) goes on the line it reaches, after a space; any
+        # other on a line of its own, 4 deeper, and so does the first atomic element after it; the closing *] on a
+        # line of its own after such an element, else after a space; checked against Magma 2.18)
         pad = " " * (indent + 4)
-        return "[*\n" + ",\n".join(pad + _str(x, indent + 4) for x in v) + "\n" + " " * indent + "*]", False
+        out, struct, after = "[*", False, False
+        for k, x in enumerate(v):
+            comma = "," if k < len(v) - 1 else ""
+            if _atomic(x) or type(x).__name__ == "MList":
+                # (a list on a line of its own, or after an element on one, is laid out 4 deeper)
+                text = _inline(x) if _atomic(x) else _str(x, indent + 4 if struct else indent)
+                out += ("\n" + pad if after else " ") + text + comma
+                after = False
+            else:
+                # (its comma as the tail, laid out with its last chunk, as in a sequence: a record followed by one
+                # never takes column 80 for its closer, _close)
+                out += "\n" + pad + _str(x, indent + 4, None, comma)
+                struct = after = True
+        return out + ("\n" + " " * indent + "*]" if struct else " *]"), False
     if isinstance(v, MRange):
         return _range_str(v), False
     if getattr(v, "_classes_table", False):
@@ -9648,6 +9688,11 @@ def IsPrimitive(x):
 # sequence, and the statement Append(~S, x) assigns it back to S.
 
 def Append(s, x):
+    if isinstance(s, MList):
+        # (a list has no universe: any value goes in, as Magma's)
+        t = _own(s)
+        t.append(_own(x))
+        return t
     x = _lift("Append", s, x, "Cannot coerce element into the universe")
     s = _own(s) if isinstance(s, MSeq) else _as_seq(s)
     s.append(x)
@@ -10332,6 +10377,13 @@ class MList(list):
 
     def __repr__(self):
         return _str(self)
+
+
+def _list(items):
+    """[* a, b, ... *] and [* e : x in S *]: a list of the values, copied when the list is assigned or passed, as
+    a sequence literal's and comprehension's are (_own), so that a large one fits the heap. (A loop over a literal
+    sees a later change to a variable in it, as a loop over a sequence literal does: tracked in the backlog.)"""
+    return MList(items)
 
 
 def _qexp(a, prec):
