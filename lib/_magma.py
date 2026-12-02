@@ -653,35 +653,54 @@ def _coerce_ctx(R, x, pos=None):
     return _coerce(R, x, pos)
 
 
-# [ U | ... ]'s universes being evaluated, innermost last (one left by an error is never read: an element's
-# _in_ctx always follows its own collection's _univ_enter; _report clears them with the statement)
+# [ U | ... ]'s universes being evaluated, innermost last, with where each collection is and its kind (one left by
+# an error is never read: an element's _in_ctx always follows its own collection's _univ_enter; _report and each
+# statement's start clear them)
 _UNIVS = []
 
 
-def _univ_enter(U):
+def _univ_enter(U, pos=None, kind="seq"):
     """[ U | a, b ]: U, its context entered when it is a permutation group (a cycle written in the collection is
     made, as Magma's), before the elements are evaluated."""
-    _UNIVS.append(U)
+    _UNIVS.append((U, pos, kind))
     if _is_perm_group(U):
         _CYCLE_CTX[0] += 1
     return U
 
 
-def _in_ctx(x):
-    """An element written in [ U | ... ]: a cycle made in U's context is coerced into U (a permutation group), as
-    Magma's; anything else is admitted by the collection as before."""
-    U = _UNIVS[-1]
-    if isinstance(x, (_MCycle, _MCycles)) and _is_perm_group(U):
-        return _coerce(U, x)
-    return x
-
-
-def _univ_collect(ctor, U, items):
-    """The collection, U's context left."""
+def _univ_leave(U):
     _UNIVS.pop()
     if _is_perm_group(U):
         _CYCLE_CTX[0] -= 1
+
+
+def _univ_collect(ctor, U, items):
+    """The collection, U's context left (_univ_enter's)."""
+    _univ_leave(U)
     return ctor(items, universe=U)
+
+
+def _universe_ctx(U, make, pos=None, kind="seq"):
+    """[ U | ... ]: make(U), the elements evaluated in U's context, which is left however make ends."""
+    _univ_enter(U, pos, kind)
+    try:
+        return make(U)
+    finally:
+        _univ_leave(U)
+
+
+def _in_ctx(x):
+    """An element written in [ U | ... ]: a cycle made in U's context is coerced into U (a permutation group), in
+    Magma's words for a collection when it isn't in U; anything else is admitted by the collection as before."""
+    U, pos, kind = _UNIVS[-1]
+    if isinstance(x, (_MCycle, _MCycles)) and _is_perm_group(U):
+        try:
+            return _coerce(U, x)
+        except MagmaError:
+            if kind == "seq":
+                raise MagmaError("Coerce failed for sequence element", "[ ... ]", True, pos)
+            raise MagmaError("Cannot coerce argument 1 into the universe", "{ ... }", True, pos)
+    return x
 
 
 def _ctx_enter(R):

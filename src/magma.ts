@@ -2061,6 +2061,18 @@ class Parser {
       : `((${found} is None and (${unassign}, True)[-1]) or (${assign}, False)[-1])`;
   }
 
+  /** [ U | ... ] and { U | ... } with U a permutation group: the elements are evaluated in U's context, so that a
+   * cycle written there is made and coerced into U, as in G!(1, 2); in a lambda whose finally leaves the context
+   * (lib/_magma.py _universe_ctx), or, when the elements bind names in this scope (a quantifier's witnesses), in
+   * place between _univ_enter and _univ_collect, as the "!" operand's are (an argument list is evaluated in
+   * order). */
+  inUniverse(ctor: string, universe: string, items: string, open: string, ot: Tok, w0: number, depth: number): string {
+    const at = `(${ot.line}, ${ot.col})`, kind = JSON.stringify(open === "[" ? "seq" : "set");
+    if (this.witnessDepths.slice(w0).some((d) => d === depth))
+      return `_m._univ_collect(${ctor}, _m._univ_enter(${universe}, ${at}, ${kind}), ${items})`;
+    return `_m._universe_ctx(${universe}, lambda _mu: ${ctor}(${items}, universe=_mu), ${at}, ${kind})`;
+  }
+
   /** [ ... ], { ... }: elements, a range a..b [by c], or a comprehension. */
   collection(open: string, close: string, ctor: string): string {
     const ot = this.peek();
@@ -2070,11 +2082,16 @@ class Parser {
     let h0 = this.uses.length;
     let first = this.expr();
     // [ U | ... ]: a universe
+    // (where the elements' witnesses begin: a collection whose elements bind names in this scope is evaluated in
+    // place, not in a lambda)
+    let w0 = this.witnessDepths.length;
+    const depth = this.capturing;
     if (this.at("|") && !this.at(close, 1)) {
       this.next();
       universe = first;
       if (this.eat(close)) return `${ctor}([], universe=${universe})`;
       h0 = this.uses.length;
+      w0 = this.witnessDepths.length;
       first = this.expr();
     } else if (this.at("|") && this.at(close, 1)) {
       this.next();
@@ -2092,6 +2109,10 @@ class Parser {
       // [ e : x in S, y in T | cond ]
       // (its elements through one bounded collector (HARD-FCC-1))
       const { loops, cond } = this.comprehension(h0, close, true);
+      if (universe !== "None") {
+        const gen = `(_m._in_ctx(${first}) ${loops}${cond ? ` if _m._bool(${cond})` : ""})`;
+        return this.inUniverse(ctor, universe, `_m._collect(${gen})`, open, ot, w0, depth);
+      }
       return `${ctor}(_m._collect((${first} ${loops}${cond ? ` if _m._bool(${cond})` : ""})), universe=${universe})`;
     }
     // x -> y: an arrow pair, as in a map's graph [ 1 -> 30, 2 -> 20 ]
@@ -2099,13 +2120,10 @@ class Parser {
     const elems = [arrow(first)];
     while (this.eat(",")) elems.push(arrow(this.expr()));
     this.expect(close);
-    // ([ U | ... ] with U a permutation group: its elements are evaluated in U's context, entered before them (the
-    // arguments are evaluated in order) and left after them, so that a cycle written there is made, as in G!(1, 2);
-    // no lambda and no :=, so that a witness written there is bound in this scope and the collection may be a
-    // comprehension's iterable (lib/_magma.py _univ_enter, _univ_collect))
-    if (universe !== "None") return `_m._univ_collect(${ctor}, _m._univ_enter(${universe}), [${elems.map((e) => `_m._in_ctx(${e})`).join(", ")}])`;
+    if (universe !== "None") return this.inUniverse(ctor, universe, `[${elems.map((e) => `_m._in_ctx(${e})`).join(", ")}]`, open, ot, w0, depth);
     return `${ctor}([${elems.join(", ")}], universe=${universe})`;
   }
+
 }
 
 /** The operators &op S reduces with (lib/_magma.py _reduce). */
