@@ -1681,7 +1681,9 @@ TABLE_BUILTINS = frozenset((
     "mean", "min", "names", "ncol", "nlevels", "nrow", "numeric", "order", "outer", "paste", "paste0", "pbinom",
     "pexp", "pf", "pnorm", "ppois", "print", "printCoefmat", "prod", "pt", "punif", "qbinom", "qf", "qpois", "qt",
     "rep_len", "seq", "seq_along", "seq_len", "startsWith", "substr", "substring", "sum", "table", "terms",
-    "tolower", "toupper", "trimws", "typeof", "unique", "unlist", "which", "which.max", "which.min", "%in%", "$"))
+    "tolower", "toupper", "trimws", "typeof", "unique", "unlist", "which", "which.max", "which.min", "%in%", "$",
+    # (the mathematical functions: a table's counts, its dim, dimnames and class kept, mathfn.py)
+    "sqrt", "exp", "expm1", "log", "log10", "log2", "log1p", "floor", "ceiling", "trunc", "round", "signif"))
 
 METHODS = {"seq": ("seq", "seq.default"), "str": ("str", "str.default"), "mean": ("mean", "mean.default"),
            "diff": ("diff", "diff.default"),
