@@ -1459,6 +1459,7 @@ class FFMatrix:
         else:
             self._rows = [[base(x) for x in r] for r in rows]
         self._ncols = ncols
+        self._immutable = False
 
     # ---- data
     def parent(self):
@@ -1547,18 +1548,18 @@ class FFMatrix:
         return FFVector(self._base, self._rows[ij])
 
     def __setitem__(self, ij, v):
-        if getattr(self, "_immutable", False):
+        if self._immutable:
             raise ValueError("matrix is immutable; please change a copy instead (i.e., use copy(M) to change a copy of M).")
         i, j = ij
         self._rows[i][j] = self._base(v)
 
     def set_immutable(self):
-        """Make the matrix immutable (an entry can no longer be set), as Sage's.
+        """Make the matrix immutable.
 
         EXAMPLES::
 
-            sage: M = matrix(GF(2), [[1]]); M.set_immutable(); M.is_immutable()
-            True
+            sage: A = matrix(GF(7), [[1, 2]]); A.set_immutable(); A.is_immutable(), A.is_mutable()
+            (True, False)
         """
         self._immutable = True
 
@@ -1567,10 +1568,20 @@ class FFMatrix:
 
         EXAMPLES::
 
-            sage: matrix(GF(2), [[1]]).is_immutable()
+            sage: matrix(GF(7), [[1, 2]]).is_immutable()
             False
         """
-        return getattr(self, "_immutable", False)
+        return self._immutable
+
+    def is_mutable(self):
+        """Whether the matrix can be changed.
+
+        EXAMPLES::
+
+            sage: matrix(GF(7), [[1, 2]]).is_mutable()
+            True
+        """
+        return not self._immutable
 
     def rows(self):
         """The rows, as vectors.
@@ -2023,7 +2034,9 @@ class FFMatrix:
         if getattr(base, "_numeric", False):
             import _sage_rdf
             f = _sage_rdf.NUMERIC.get(name)
-            if f is not None and not _double_field(base):
+            if f is not None and name in _sage_rdf._DOUBLE_ONLY and base is not _sage_rdf.RDF and base is not _sage_rdf.CDF:
+                f = None
+            if f is not None and not _double_field(base) and name not in _sage_rdf._ANY_PRECISION:
                 if name == "is_symmetric":
                     # (exactly, in the field: numpy compared doubles)
                     return lambda tol=0: self.is_square() and all(
@@ -2188,7 +2201,7 @@ class FFMatrix:
         """
         return self.transpose().row_space()
 
-    def solve_right(self, b):
+    def solve_right(self, b, check=True, *, extend=True):
         """x with self x = b (a vector, or a matrix of right-hand sides).
 
         EXAMPLES::
@@ -2197,6 +2210,10 @@ class FFMatrix:
             (1, 0, 0)
         """
         from _sage_matrix import Matrix
+        if getattr(self._base, "_numeric", False):
+            # (RDF and CDF by LAPACK, RR, CC and RealField(p) by the field's elimination, as Sage)
+            import _sage_rdf
+            return _sage_rdf._solve_right(self, b, check, extend)
         if isinstance(b, Matrix):
             # (over ZZ or QQ: its rows checked, then admitted, then converted: as Sage's coercion)
             if b.nrows() != self.nrows():
@@ -2209,12 +2226,6 @@ class FFMatrix:
                 raise ValueError("number of rows of self must equal number of rows of right-hand side")
         else:
             b = _rhs_entries(b, self.nrows(), "rows")
-        if _double_field(self._base) and self.is_square():
-            import _sage_rdf
-            return _sage_rdf._solve_right(self, b)
-        x = _mp(self, "solve_right", b) if _mp_field(self._base) and self.is_square() else None
-        if x is not None:
-            return x
         if isinstance(b, FFMatrix):
             _admit_size(self._base, self._ncols, b.ncols())
             n, k = self._ncols, b.ncols()
@@ -2242,7 +2253,7 @@ class FFMatrix:
             x[p] = m[i][self._ncols]
         return FFVector(self._base, x)
 
-    def solve_left(self, b):
+    def solve_left(self, b, check=True, *, extend=True):
         """x with x self = b.
 
         EXAMPLES::
@@ -2250,6 +2261,9 @@ class FFMatrix:
             sage: A = matrix(GF(7), [[1, 2], [3, 4]]); A.solve_left(vector(GF(7), [1, 0])) * A
             (1, 0)
         """
+        if getattr(self._base, "_numeric", False):
+            import _sage_rdf
+            return _sage_rdf._solve_left(self, b, check, extend)
         if isinstance(b, FFMatrix):
             if b.ncols() != self.ncols():
                 raise ValueError("number of columns of self must equal number of columns of right-hand side")

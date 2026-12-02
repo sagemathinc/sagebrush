@@ -86,6 +86,13 @@ TABLE = {
     # triangular solves), in elementary steps (_matlab_sparse, plan-matlab-
     # nocliffs r6 section 2.3); the finite value is the former MAX_LU_WORK
     "matlab.lu_work": (UNLIMITED, 10 ** 5, 2 ** 62),
+    # the work of an eigenvalue or singular value computation over RR, CC or
+    # RealField(p) by the exact characteristic polynomial (when the entries
+    # span more than the doubles' range, or are complex), admitted before
+    # any of it from the matrix's shape and its entries' exponents
+    # (_sage_rdf._spectrum_work, _square_work, _yun_work); at most 1.5 us a
+    # unit in the CLI (bench/sage-charpoly-work/results.md)
+    "matrix.charpoly_work": (UNLIMITED, 10 ** 4, 2 ** 62),
     # the bytes pandas' read_csv may decode (optional/pandas, plan-pandas
     # r7 section E): a budget charged before every allocation of the parse,
     # read through sagebrush.limit; a grading context sets it so that the
@@ -96,7 +103,7 @@ TABLE = {
 # the defaults before plan-c0 (a policy's finite values, and the tests')
 FINITE = {"ff.conway_work": 653528895, "ff.embed_max": 2 ** 20, "ff.root_bits": 1024, "ff.work": 10 ** 7,
           "nf.certify_index_max": 10 ** 6, "nf.certify_norm_max": 10 ** 6, "nf.relation_rounds": 60, "padic.kedlaya_work": 2 ** 20, "poly.work": 2 ** 33,
-          "matlab.lu_work": 2 ** 24}
+          "matlab.lu_work": 2 ** 24, "matrix.charpoly_work": 2 ** 20}
 MAX_BYTES = 4096   # the serialized text, in UTF-8 bytes
 MAX_ENTRIES = 16
 MAX_KEY = 64       # characters of a key (CPython mappings)

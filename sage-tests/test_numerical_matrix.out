@@ -1,0 +1,174 @@
+eig-symmetric-option | [-1.0, 1.0]
+eig-bad-keyword | TypeError eigenvalues() got an unexpected keyword argument 'unrecognized'
+eig-homogeneous | [(2.0, 1.0)]
+eig-tol | [(1.0, 2)]
+eig-parent | [(2.0, Complex Double Field)]
+eig-order | [1.0, -1.0]
+eig-zero-empty | []
+eig-nonsquare | ValueError matrix must be square, not 1 x 2
+eig-empty-nonsquare | ValueError matrix must be square, not 0 x 3
+eig-inf | ValueError array must not contain infs or NaNs
+eig-nan | ValueError array must not contain infs or NaNs
+eig-RR-parent | [(2.00000000000000000, Complex Field with 64 bits of precision)]
+eig-RR-extend | [-1.00000000000000000*I, 1.00000000000000000*I]
+eig-RR-repeated | [1.00000000000000000, 1.00000000000000000]
+eig-RR-extend-real | [1.00000000000000000, 1.00000000000000000]
+eig-RR-unknown-algorithm | ValueError algorithm value not recognized
+RR-overflow-solve | (1.00000000000000)
+RR-underflow-solve | (1.00000000000000)
+RR-left-overflow | (1.00000000000000)
+solve-RR-square-singular | (1.00000000000000, 0.000000000000000)
+solve-literal-right | TypeError the second argument must be a vector or a matrix
+solve-literal-left | AttributeError 'list' object has no attribute 'transpose'
+solve-check | (0.5)
+solve-extend | (0.5)
+solve-inconsistent | [2.0]
+solve-underdetermined | [1.0, 1.0]
+solve-CDF-underdetermined | 1.414213562373
+solve-square-singular | LinAlgError A singular matrix detected: slice(s) [0] are singular.
+solve-RDF-mixed-real | Real Double Field
+solve-RDF-mixed-complex | (0.5*I)
+solve-CDF | (-1.0*I)
+solve-left-exact-B | [0.5]
+solve-nan-B | ValueError array must not contain infs or NaNs
+solve-inf-B | ValueError array must not contain infs or NaNs
+solve-empty-rhs | []
+solve-empty | ()
+solve-empty-left | ()
+solve-wrong-rhs | ValueError number of rows of self must equal degree of right-hand side
+LU-RDF | ([1.0], [1.0], [2.0])
+LU-CDF | ([1.0], [1.0], [1.0*I])
+LU-RR | TypeError base ring of the matrix must be exact, not Real Field with 53 bits of precision
+cond-RDF | 2.0000000000000004
+cond-CDF | 2.0000000000000004
+norm-fro | ValueError matrix norm 'p' must be +/- infinity, 'frob' or an integer, not fro
+norm-nuc | ValueError matrix norm 'p' must be +/- infinity, 'frob' or an integer, not nuc
+norm-neg-infinity | 4.0
+norm-empty | 0.0
+norm-frob | 2.0
+norm-inf-float | 2.0
+norm-inf | 2.0
+norm-fraction | ValueError matrix norm 'p' must be +/- infinity, 'frob' or an integer, not 1.5
+norm-CDF | 1.0
+norm-RR-frob | 1.4142135623730951
+norm-RR-negative | None
+norm-RR-overflow | ValueError array must not contain infs or NaNs
+RR-singular-values-wide | [2.00000000000000000]
+RR-singular-values-tall | [0.000000000000000000, 2.00000000000000000]
+RR-singular-values-order | [1.00000000000000000, 2.00000000000000000]
+sv-CDF | [1.0]
+sv-eps | [0.0]
+sv-auto | [2.0, 0.0]
+SVD-empty-wide | [(0, 1), (0, 1), (1, 0)]
+SVD-empty-tall | [(1, 0), (1, 0), (0, 1)]
+QR-empty-tall | [(1, 1), (1, 0)]
+SVD-immutable | True
+QR-immutable | True
+SVD-factor-mutation | ValueError matrix is immutable; please change a copy instead (i.e., use copy(M) to change a copy of M).
+QR-factor-mutation | ValueError matrix is immutable; please change a copy instead (i.e., use copy(M) to change a copy of M).
+QR-nonfinite | ValueError array must not contain infs or NaNs
+SVD-nonfinite | ValueError array must not contain infs or NaNs
+QR-RR | NotImplementedError QR decomposition is implemented over exact rings, try CDF for numerical results, not Real Field with 53 bits of precision
+QR-RR-full | NotImplementedError QR decomposition is implemented over exact rings, try CDF for numerical results, not Real Field with 53 bits of precision
+QR-RR-empty | NotImplementedError QR decomposition is implemented over exact rings, try CDF for numerical results, not Real Field with 53 bits of precision
+solve-tiny-lstsq | [1.0]
+solve-QQbar-rhs | ((0.5*I), Vector space of dimension 1 over Complex Double Field)
+solve-CC-rhs | Vector space of dimension 1 over Complex Field with 53 bits of precision
+solve-GF7-rhs | TypeError no common canonical parent for objects with parents: 'Real Double Field' and 'Finite Field of size 7'
+solve-RR-GF7-rhs | TypeError no common canonical parent for objects with parents: 'Real Field with 53 bits of precision' and 'Finite Field of size 7'
+RR-singular-values-rank-1 | [0.0, 0.0, 9.16515]
+RR-singular-values-range | [1.00000000000000000, 1.00000000000000002e170]
+RR-overflow-eig | [1.00000000000000001e310]
+RR-eig-mpmath | [-1.00000000000000*I, 1.00000000000000*I]
+RR-eig-order | [2.00000000000000000 - 1.00000000000000000*I, 2.00000000000000000 + 1.00000000000000000*I, -1.00000000000000000 - 2.00000000000000000*I, -1.00000000000000000 + 2.00000000000000000*I]
+LU-tall-shapes | [(3, 3), (3, 3), (3, 2)]
+LU-subnormal-pivot | (1e-310, 2.0)
+cond-inf-sv | +Infinity
+cond-CDF-inf-sv | +Infinity
+cond-nan-sv | LinAlgError SVD did not converge
+cond-nan-frob | NaN
+solve-nan-empty-rhs | ValueError array must not contain infs or NaNs
+solve-mixed-columns | [1e+300 1e-300]
+solve-tall-mixed-columns | [1e+300 1e-300]
+solve-wide-range-diagonal | [1.0, 1.0]
+solve-SR-rhs | ((0.5*x), Vector space of dimension 1 over Symbolic Ring)
+RR-singular-values-rank-1-4 | [0.0, 0.0, 0.0, 51.67204]
+RR-singular-values-tiny | [1e-11, 10.0498756211209]
+CC-singular-values-range | [1.00000000000000000, 9.99999999999999985e199]
+RR-eig-range | [-1.00000000000000002e-100, 1.00000000000000001e310]
+RR-eig-doubles | [-0.372281323269, 5.372281323269]
+RR-eig-imaginary | [5.00000000000000000, -3.00000000000000000*I, 3.00000000000000000*I]
+cond-inf-orders | [0.0, 0.0, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+cond-CDF-inf-orders | [0.0, 0.0, +Infinity]
+R100-eig | [(-0.372281323269014330, Complex Field with 64 bits of precision), (5.37228132326901433, Complex Field with 64 bits of precision)]
+R100-singular-values | ([0.365966190626257820, 5.46498570421904265], Real Field with 64 bits of precision)
+R500-eig | [(-0.372281323269014330, Complex Field with 64 bits of precision), (5.37228132326901433, Complex Field with 64 bits of precision)]
+R500-singular-values | ([0.365966190626257820, 5.46498570421904265], Real Field with 64 bits of precision)
+C100-eig | [2.00000000000000000, 1.00000000000000000*I]
+C100-singular-values | [0.874032048897642142, 2.28824561127073719]
+RR-eig-defective-companion | [1.00000000000000000, 1.00000000000000000, 1.00000000000000000, 1.00000000000000000]
+RR-eig-order-flint | [1.00000000000000e300, 1.00000000000000e-30]
+RR-eig-order-mpmath | [1.00000000000000e300, 1.00000000000000e-30]
+CC-eig-tiny-real-part | [1.00000000000000008e-30 + 1.00000000000000000*I]
+RR-eig-inf | ValueError cannot convert NaN or infinity to Pari float
+CC-eig-inf | ValueError cannot convert NaN or infinity to Pari float
+lstsq-mixed-rhs-Real Double Field | [[1.0, 1.0]]
+lstsq-mixed-rhs-column-Real Double Field | [1.0]
+lstsq-mixed-rhs-left-Real Double Field | [[1.0], [1.0]]
+lstsq-mixed-rhs-Complex Double Field | [[1.0, 1.0]]
+lstsq-mixed-rhs-column-Complex Double Field | [1.0]
+lstsq-mixed-rhs-left-Complex Double Field | [[1.0], [1.0]]
+sv-graded-Real Double Field | 0.707106781187
+sv-graded-Complex Double Field | 0.707106781187
+sv-graded-Real Field with 53 bits of precision | 0.707106781187
+sv-graded-Complex Field with 53 bits of precision | 0.707106781187
+cond-sv-graded-Real Double Field | '2.0000000000e+100'
+norm-minus-2-graded-Real Double Field | 0.707106781187
+cond-sv-graded-Complex Double Field | '2.0000000000e+100'
+norm-minus-2-graded-Complex Double Field | 0.707106781187
+C100-sv-precision | ([6.43109871076874264e-13, 1.41421356237309505], [6.43109871076874264e-13, 1.41421356237309505])
+C500-sv-precision | ([6.43109871076874264e-13, 1.41421356237309505], [6.43109871076874264e-13, 1.41421356237309505])
+solve-SR-empty-Real Double Field | (2, 1)
+norm-empty-Real Double Field-0-0 | [0.0, 'ValueError', 0.0, 'ValueError', 0.0, 'ValueError', 0.0]
+norm-empty-Real Double Field-1-0 | [0.0, 'ValueError', 0.0, 'ValueError', 0.0, 0.0, 0.0]
+norm-empty-Real Double Field-0-1 | [0.0, 'ValueError', 0.0, 0.0, 0.0, 'ValueError', 0.0]
+solve-SR-empty-Complex Double Field | (2, 1)
+norm-empty-Complex Double Field-0-0 | [0.0, 'ValueError', 0.0, 'ValueError', 0.0, 'ValueError', 0.0]
+norm-empty-Complex Double Field-1-0 | [0.0, 'ValueError', 0.0, 'ValueError', 0.0, 0.0, 0.0]
+norm-empty-Complex Double Field-0-1 | [0.0, 'ValueError', 0.0, 0.0, 0.0, 'ValueError', 0.0]
+lstsq-small-components-Real Double Field | [['1.000000e+280', '1.000000e-150'], ['1.000000e-150', '1.000000e+280']]
+lstsq-small-components-left-Real Double Field | [['1.000000e+280', '1.000000e-150'], ['1.000000e-150', '1.000000e+280']]
+lstsq-near-largest-Real Double Field | ['7.500000e+307']
+lstsq-small-components-Complex Double Field | [['1.000000e+280', '1.000000e-150'], ['1.000000e-150', '1.000000e+280']]
+lstsq-small-components-left-Complex Double Field | [['1.000000e+280', '1.000000e-150'], ['1.000000e-150', '1.000000e+280']]
+lstsq-near-largest-Complex Double Field | ['7.500000e+307']
+RR-eig-order-tiny-flint | [1.00000000000000e300, 2.00000000000000e-30, 1.00000000000000e-30]
+RR-eig-order-tiny-mpmath | [1.00000000000000e300, 2.00000000000000e-30, 1.00000000000000e-30]
+LU-CDF-subnormal-parts | (1.6999999999999997e-308, 2.0)
+lstsq-subnormal-component-Real Double Field | ['0.000000e+00', '1.000000e-315']
+lstsq-subnormal-component-left-Real Double Field | ['0.000000e+00', '1.000000e-315']
+cond-past-largest-Real Double Field | [+Infinity, +Infinity, 0.0]
+lstsq-subnormal-component-Complex Double Field | ['0.000000e+00', '1.000000e-315']
+lstsq-subnormal-component-left-Complex Double Field | ['0.000000e+00', '1.000000e-315']
+cond-past-largest-Complex Double Field | [+Infinity, +Infinity, 0.0]
+norm-2-CDF-infinite | [NaN, NaN]
+RR-eig-order-tiny-repeated-flint | ValueError unable to isolate the eigenvalues (multiple eigenvalues?)
+RR-eig-order-tiny-repeated-mpmath | [1.00000000000000e300, 2.00000000000000e-30, 1.00000000000000e-30, 2.00000000000000e-30]
+cond-negative-subnormal-KNOWN-Real Double Field | 'as recorded'
+cond-negative-subnormal-KNOWN-Complex Double Field | 'as recorded'
+lstsq-cancelled-0-Real Double Field | ['2.626904e-287']
+lstsq-cancelled-left-0-Real Double Field | ['2.626904e-287']
+lstsq-cancelled-600-Real Double Field | ['5.225681e-200']
+lstsq-cancelled-left-600-Real Double Field | ['5.225681e-200']
+lstsq-cancelled-0-Complex Double Field | ['2.626904e-287']
+lstsq-cancelled-left-0-Complex Double Field | ['2.626904e-287']
+lstsq-cancelled-600-Complex Double Field | ['5.225681e-200']
+lstsq-cancelled-left-600-Complex Double Field | ['5.225681e-200']
+norm-2-CDF-inf-nan-[[+infinity + NaN*I]] | [NaN, NaN]
+norm-2-CDF-inf-nan-[[NaN + +infinity*I]] | [NaN, NaN]
+norm-2-CDF-inf-nan-[[-infinity + NaN*I, 1], [0, 1]] | [NaN, NaN]
+norm-2-CDF-inf-nan-[[+infinity, NaN]] | ['LinAlgError', 'LinAlgError']
+lstsq-subnormal-b-Real Double Field | ['8.086349e-174']
+lstsq-subnormal-b-left-Real Double Field | ['8.086349e-174']
+lstsq-subnormal-b-Complex Double Field | ['8.086349e-174']
+lstsq-subnormal-b-left-Complex Double Field | ['8.086349e-174']

@@ -288,6 +288,7 @@
         "sage-tests/test_ffmatrix_parents.sage",
         "sage-tests/test_ffmatrix_scalar.sage",
         "sage-tests/test_mpfield_matrix.sage",
+        "sage-tests/test_numerical_matrix.sage",
         "sage-tests/test_nf_matrix.sage",
         "sage-tests/test_realfield_matrix.sage",
         "sage-tests/test_qq_smith.sage",

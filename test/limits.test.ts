@@ -44,7 +44,7 @@ test("invalid limits stop the run before its first statement, with status 2 and 
     [file("bom.json", "\ufeff{}"), "is not JSON: Unexpected UTF-8 BOM"],
     [file("array.json", "[1]"), "sagebrush: limits: the limits must be a JSON object, not an array"],
     [file("many.json", JSON.stringify(Object.fromEntries(Array.from({ length: 17 }, (_, i) => [`k${i}`, i])))), "sagebrush: limits: more than 16 entries"],
-    [file("unknown.json", '{"ff.wrok": 1}'), "sagebrush: limits: ff.wrok is not a limit of this engine (its limits: ff.conway_work, ff.embed_max, ff.root_bits, ff.work, matlab.lu_work, nf.certify_index_max, nf.certify_norm_max, nf.relation_rounds, padic.kedlaya_work, pandas.decoded_bytes, poly.work)"],
+    [file("unknown.json", '{"ff.wrok": 1}'), "sagebrush: limits: ff.wrok is not a limit of this engine (its limits: ff.conway_work, ff.embed_max, ff.root_bits, ff.work, matlab.lu_work, matrix.charpoly_work, nf.certify_index_max, nf.certify_norm_max, nf.relation_rounds, padic.kedlaya_work, pandas.decoded_bytes, poly.work)"],
     [file("bool.json", '{"ff.work": true}'), 'sagebrush: limits: ff.work must be an integer or "unlimited", not true'],
     [file("float.json", '{"ff.work": 1e7}'), 'sagebrush: limits: ff.work must be an integer or "unlimited", not 10000000.0'],
     [file("range.json", '{"ff.work": 5}'), "sagebrush: limits: ff.work = 5 is outside the range this engine allows, [100000, 100000000]"],
@@ -177,10 +177,10 @@ test("the sweep's tooling: its fixture cases (test/limit_sweep_cases.py)", () =>
 test("unlimited by default, finite values opt in, mixed settings key by key (plan-c0 r2)", () => {
   const show = "import sys, _sage_ffsub as S; print(S.WORK, S.EMBED_MAX, S.ROOT_BITS, sys._sagebrush_limits)";
   const cases: [string, string][] = [
-    ['{"ff.work": 100000}', "100000 1048576 inf Limits({'ff.conway_work': unlimited, 'ff.embed_max': unlimited, 'ff.root_bits': unlimited, 'ff.work': 100000, 'matlab.lu_work': unlimited, 'nf.certify_index_max': unlimited, 'nf.certify_norm_max': unlimited, 'nf.relation_rounds': unlimited, 'padic.kedlaya_work': unlimited, 'pandas.decoded_bytes': unlimited, 'poly.work': unlimited})"],
-    ['{"ff.root_bits": 64}', "inf 10000000 64 Limits({'ff.conway_work': unlimited, 'ff.embed_max': unlimited, 'ff.root_bits': 64, 'ff.work': unlimited, 'matlab.lu_work': unlimited, 'nf.certify_index_max': unlimited, 'nf.certify_norm_max': unlimited, 'nf.relation_rounds': unlimited, 'padic.kedlaya_work': unlimited, 'pandas.decoded_bytes': unlimited, 'poly.work': unlimited})"],
-    ['{"ff.embed_max": 4096}', "inf 4096 inf Limits({'ff.conway_work': unlimited, 'ff.embed_max': 4096, 'ff.root_bits': unlimited, 'ff.work': unlimited, 'matlab.lu_work': unlimited, 'nf.certify_index_max': unlimited, 'nf.certify_norm_max': unlimited, 'nf.relation_rounds': unlimited, 'padic.kedlaya_work': unlimited, 'pandas.decoded_bytes': unlimited, 'poly.work': unlimited})"],
-    ['{"ff.work": "unlimited", "ff.embed_max": "unlimited"}', "inf 10000000 inf Limits({'ff.conway_work': unlimited, 'ff.embed_max': unlimited, 'ff.root_bits': unlimited, 'ff.work': unlimited, 'matlab.lu_work': unlimited, 'nf.certify_index_max': unlimited, 'nf.certify_norm_max': unlimited, 'nf.relation_rounds': unlimited, 'padic.kedlaya_work': unlimited, 'pandas.decoded_bytes': unlimited, 'poly.work': unlimited})"],
+    ['{"ff.work": 100000}', "100000 1048576 inf Limits({'ff.conway_work': unlimited, 'ff.embed_max': unlimited, 'ff.root_bits': unlimited, 'ff.work': 100000, 'matlab.lu_work': unlimited, 'matrix.charpoly_work': unlimited, 'nf.certify_index_max': unlimited, 'nf.certify_norm_max': unlimited, 'nf.relation_rounds': unlimited, 'padic.kedlaya_work': unlimited, 'pandas.decoded_bytes': unlimited, 'poly.work': unlimited})"],
+    ['{"ff.root_bits": 64}', "inf 10000000 64 Limits({'ff.conway_work': unlimited, 'ff.embed_max': unlimited, 'ff.root_bits': 64, 'ff.work': unlimited, 'matlab.lu_work': unlimited, 'matrix.charpoly_work': unlimited, 'nf.certify_index_max': unlimited, 'nf.certify_norm_max': unlimited, 'nf.relation_rounds': unlimited, 'padic.kedlaya_work': unlimited, 'pandas.decoded_bytes': unlimited, 'poly.work': unlimited})"],
+    ['{"ff.embed_max": 4096}', "inf 4096 inf Limits({'ff.conway_work': unlimited, 'ff.embed_max': 4096, 'ff.root_bits': unlimited, 'ff.work': unlimited, 'matlab.lu_work': unlimited, 'matrix.charpoly_work': unlimited, 'nf.certify_index_max': unlimited, 'nf.certify_norm_max': unlimited, 'nf.relation_rounds': unlimited, 'padic.kedlaya_work': unlimited, 'pandas.decoded_bytes': unlimited, 'poly.work': unlimited})"],
+    ['{"ff.work": "unlimited", "ff.embed_max": "unlimited"}', "inf 10000000 inf Limits({'ff.conway_work': unlimited, 'ff.embed_max': unlimited, 'ff.root_bits': unlimited, 'ff.work': unlimited, 'matlab.lu_work': unlimited, 'matrix.charpoly_work': unlimited, 'nf.certify_index_max': unlimited, 'nf.certify_norm_max': unlimited, 'nf.relation_rounds': unlimited, 'padic.kedlaya_work': unlimited, 'pandas.decoded_bytes': unlimited, 'poly.work': unlimited})"],
   ];
   for (const [text, want] of cases) {
     const r = run(["--limits", file("mixed.json", text), "-c", show]);
@@ -379,6 +379,97 @@ s.ready.then(() => s.handle({ id: 1, code: "${cell}" })).then(() => process.stdo
 const limitShow = "import sagebrush; print(sagebrush.limit('pandas.decoded_bytes'), sagebrush.limit('ff.work'))";
 const limitError = (arg: string) => run(["-c", `import sagebrush\ntry:\n    sagebrush.limit(${arg})\nexcept Exception as e:\n    print(type(e).__name__, e)`]);
 
+test("matrix.charpoly_work: RR eigenvalues and singular values of entries spanning more than the doubles' range are charged from their shape and exponents, refused past a finite limit; ordinary ones stay on LAPACK", () => {
+  const src = "A = diagonal_matrix(QQ, [1] * 11).change_ring(RR); A[0, 0] = RR('1e310')\n" +
+    "for f in (A.eigenvalues, A.singular_values):\n try: print(f())\n except NotImplementedError as e: print(e)\n" +
+    "print(matrix(RR, [[RR('1e310'), 0], [0, -RR('1e-100')]]).eigenvalues())\n" +
+    "print(len(matrix(RR, 20, 20, [(i * 7 + 3) % 11 for i in range(400)]).eigenvalues()))\n";
+  const lim = file("charpoly.json", '{"matrix.charpoly_work": 10000000}');
+  const out = run(["--limits", lim, "--sage", "-c", src]).stdout.trim().split("\n");
+  assert.deepEqual(out, [
+    "the eigenvalues of a 11 x 11 matrix whose entries span more than the doubles' range is beyond the limit matrix.charpoly_work (estimated work 853619117 > 10000000)",
+    "the singular values of a 11 x 11 matrix whose entries span more than the doubles' range is beyond the limit matrix.charpoly_work (estimated work 3265064054 > 10000000)",
+    "[-1.00000000000000002e-100, 1.00000000000000001e310]",
+    "20",
+  ]);
+  // (unlimited by default: the 11 x 11 one is computed, its spectrum Sage's)
+  assert.equal(run(["--sage", "-c", src]).stdout.split("\n")[0], "[1.00000000000000000, 1.00000000000000000, 1.00000000000000000, 1.00000000000000000, 1.00000000000000000, 1.00000000000000000, 1.00000000000000000, 1.00000000000000000, 1.00000000000000000, 1.00000000000000000, 1.00000000000000001e310]");
+});
+
+test("matrix.charpoly_work is admitted before any exact work: a 1 x N and an n x n wide-range matrix refuse with the exact routines patched to fail", () => {
+  // (the mutant: _hermitian_square, _exact, _charpoly_exact and _exact_spectrum raise if reached; under the
+  // smallest limit both refuse with the budget's message, under a large one the patch is reached)
+  const src = "import _sage_rdf as S\n" +
+    "def boom(*a, **k): raise AssertionError('exact work before admission')\n" +
+    "for f in ('_hermitian_square', '_exact', '_charpoly_exact', '_exact_spectrum'): setattr(S, f, boom)\n" +
+    "W = matrix(RR, 1, 20000, [RR(2) ** (600 if j == 0 else -600 if j == 1 else 0) for j in range(20000)])\n" +
+    "A = diagonal_matrix(QQ, [1] * 11).change_ring(RR); A[0, 0] = RR('1e310')\n" +
+    "for f in (W.singular_values, A.eigenvalues, A.singular_values):\n" +
+    " try: f(); print('computed')\n" +
+    " except (NotImplementedError, AssertionError) as e: print(type(e).__name__, str(e)[:60])\n";
+  const small = run(["--limits", file("charpoly-min.json", '{"matrix.charpoly_work": 10000}'), "--sage", "-c", src]).stdout.trim().split("\n");
+  assert.equal(small.length, 3, small.join("\n"));
+  for (const l of small) assert.match(l, /^NotImplementedError the (singular values|eigenvalues) of a /, l);
+  const large = run(["--limits", file("charpoly-large.json", '{"matrix.charpoly_work": 1000000000000}'), "--sage", "-c", src]).stdout.trim().split("\n");
+  assert.deepEqual(large, Array(3).fill("AssertionError exact work before admission"));
+});
+
+test("matrix.charpoly_work is one budget for the whole route: repeated eigenvalues refuse before Yun's decomposition when only the sum exceeds the limit", () => {
+  // (a 6 x 6 matrix of two equal wide 3 x 3 blocks: base 8,713,864, Yun 1,440,000; each fits 9,000,000, the sum
+  // 10,153,864 doesn't; _squarefree, Yun's routine, is patched to fail if it is reached)
+  const src = "import _sage_rdf as S\n" +
+    "def boom(*a, **k): raise AssertionError('Yun reached')\n" +
+    "S._squarefree = boom\n" +
+    "B = [[RR(2) ** 300, 3, 5], [7, RR(2) ** -300, 11], [13, 17, 19]]\n" +
+    "A = matrix(RR, [r + [0] * 3 for r in B] + [[0] * 3 + r for r in B])\n" +
+    "w, E = S._exponents(A._rows, False); b = S._bit_bound(RR, E)\n" +
+    "print(S._spectrum_work(6, b), S._yun_work(6, b))\n" +
+    "try: A.eigenvalues(); print('computed')\n" +
+    "except (NotImplementedError, AssertionError) as e: print(type(e).__name__, e)\n";
+  const at = (limit: number) => run(["--limits", file("yun-" + limit + ".json", `{"matrix.charpoly_work": ${limit}}`), "--sage", "-c", src]).stdout.trim().split("\n");
+  assert.deepEqual(at(9000000), ["8713864 1440000",
+    "NotImplementedError the eigenvalues of a 6 x 6 matrix whose entries span more than the doubles' range (with repeated eigenvalues) is beyond the limit matrix.charpoly_work (estimated work 10153864 > 9000000)"]);
+  assert.deepEqual(at(10153864), ["8713864 1440000", "AssertionError Yun reached"]);
+});
+
+test("matrix.charpoly_work: a repeated RR eigenvalue takes the exact route only within the limit; past a finite one LAPACK's eigenvalues, not a refusal", () => {
+  // (the defective companion matrix of (x - 1)^4: exact 1s, as Sage's PARI, unlimited; under the smallest
+  // limit LAPACK's perturbed ones, as before the route; a CC matrix still refuses there)
+  const src = "A = matrix(RR, [[0, 0, 0, -1], [1, 0, 0, 4], [0, 1, 0, -6], [0, 0, 1, 4]])\n" +
+    "print(sorted(set(x.imag() == 0 for x in A.eigenvalues())), len(A.eigenvalues()))\n" +
+    "try: matrix(CC, [[1, 2], [3, 4]]).eigenvalues(); print('computed')\n" +
+    "except NotImplementedError as e: print(type(e).__name__)\n";
+  assert.deepEqual(run(["--sage", "-c", src]).stdout.trim().split("\n"), ["[True] 4", "computed"]);
+  const small = run(["--limits", file("charpoly-repeated.json", '{"matrix.charpoly_work": 10000}'), "--sage", "-c", src]);
+  assert.deepEqual(small.stdout.trim().split("\n"), ["[False] 4", "NotImplementedError"], small.stderr);
+});
+
+test("matrix.charpoly_work: the repeated-root detector is admitted with the exact route and Yun's step before it runs; one unit below the charge never reaches it", () => {
+  // (the mutant: _repeated_mod_p raises if it is reached; the charge is the production one, _eigen_charge's
+  // detector + spectrum work and Yun's step on top; at the charge it is reached, below it and at the
+  // smallest limit LAPACK's eigenvalues answer)
+  const src = "import _sage_rdf as S\n" +
+    "def boom(*a, **k): raise AssertionError('detector reached')\n" +
+    "S._repeated_mod_p = boom\n" +
+    "for A in (identity_matrix(RR, 2), matrix(RR, [[0, 0, 0, -1], [1, 0, 0, 4], [0, 1, 0, -6], [0, 0, 1, 4]])):\n" +
+    " route, b, base = S._eigen_charge(A)\n" +
+    " print(route, base + S._yun_work(A.nrows(), b))\n" +
+    " try: print(len(A.eigenvalues()))\n" +
+    " except AssertionError as e: print(e)\n";
+  const at = (limit: number) => run(["--limits", file("detector-" + limit + ".json", `{"matrix.charpoly_work": ${limit}}`), "--sage", "-c", src]).stdout.trim().split("\n");
+  const charges = at(10000).filter((l) => l.startsWith("repeated ")).map((l) => Number(l.split(" ")[1]));
+  assert.equal(charges.length, 2);
+  assert.deepEqual(at(10000), [`repeated ${charges[0]}`, "2", `repeated ${charges[1]}`, "4"]);
+  for (const [i, c] of charges.entries()) {
+    const n = i === 0 ? "2" : "4";
+    const below = at(c - 1), exact = at(c);
+    assert.equal(below[2 * i + 1], n, below.join("\n"));
+    assert.equal(exact[2 * i + 1], "detector reached", exact.join("\n"));
+  }
+  // (pinned: the 2 x 2 identity's charge from its shape and exponents)
+  assert.equal(charges[0], 207816);
+});
+
 test("sagebrush.limit: unlimited by default (infinity)", () => {
   assert.equal(run(["-c", limitShow]).stdout, "inf inf\n");
 });
@@ -393,7 +484,7 @@ test("sagebrush.limit: the value SAGEBRUSH_LIMITS sets", () => {
 
 test("sagebrush.limit: an unknown name is the validator's ValueError, listing the limits", () => {
   const r = limitError("'pandas.decoded'");
-  assert.equal(r.stdout, "ValueError limits: pandas.decoded is not a limit of this engine (its limits: ff.conway_work, ff.embed_max, ff.root_bits, ff.work, matlab.lu_work, nf.certify_index_max, nf.certify_norm_max, nf.relation_rounds, padic.kedlaya_work, pandas.decoded_bytes, poly.work)\n", r.stderr);
+  assert.equal(r.stdout, "ValueError limits: pandas.decoded is not a limit of this engine (its limits: ff.conway_work, ff.embed_max, ff.root_bits, ff.work, matlab.lu_work, matrix.charpoly_work, nf.certify_index_max, nf.certify_norm_max, nf.relation_rounds, padic.kedlaya_work, pandas.decoded_bytes, poly.work)\n", r.stderr);
 });
 
 test("sagebrush.limit: a name 1 is a TypeError", () => {
