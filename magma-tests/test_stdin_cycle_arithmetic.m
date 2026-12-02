@@ -31,3 +31,11 @@ b/1;
 b/(1/2);
 y := a; y /:= a; y;
 print "end";
+// membership of a cycle; an equal group's element keeps its group; quotients in the covering group, their error at the /; a real power; a constructor's degree checked first
+G := Sym(3); K := Sym(3); H := Sym(4); D := DihedralGroup(4);
+G!((1,2) in G select (1,2)^2 else (2,3)^-1);
+a := G!(1,2); x := K!a^0; x; Parent(x) eq G;
+d := D!(1,2,3,4); s := H!(1,2,3,4); d/s; Parent(d/s);
+b := H!(1,2); a/b;
+G!((1,2)^1.1);
+T := PermutationGroup<true | (1,2)^2>;

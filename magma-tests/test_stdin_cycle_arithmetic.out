@@ -58,3 +58,27 @@ Argument types given: GrpPermElt, FldRatElt
 
 Id(G)
 end
+Id(G)
+Id(G)
+true
+Id(H)
+Symmetric group H acting on a set of cardinality 4
+Order = 24 = 2^3 * 3
+
+>> b := H!(1,2); a/b;
+                  ^
+Runtime error in '/': Arguments are not compatible
+Argument types given: GrpPermElt, GrpPermElt
+
+
+>> G!((1,2)^1.1);
+           ^
+Runtime error in '^': Bad argument types
+Argument types given: GrpPermElt, FldReElt
+
+
+>> T := PermutationGroup<true | (1,2)^2>;
+                        ^
+Runtime error in 'SymmetricGroup': Bad argument types
+Argument types given: BoolElt
+

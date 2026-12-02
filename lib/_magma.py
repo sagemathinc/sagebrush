@@ -644,7 +644,9 @@ def _cyc_value(x):
     (1, 2)(3, 4), D!((1, 2)*(1, 3)) Illegal coercion at the !); a point past
     n is Magma's error at the cycle's "(" (G!((1, 4)^2) in Sym(3))."""
     if isinstance(x, (_MCycle, _MCycles)) and getattr(x, "_grp", None) is not None:
-        return _coerce(_MSymGroup(x._grp.n), x, getattr(x, "_pos", None))
+        # (in a symmetric group's own context, that group: G!((1, 2)^2) is Id(G))
+        S = x._grp if isinstance(x._grp, _MSymGroup) else _MSymGroup(x._grp.n)
+        return _coerce(S, x, getattr(x, "_pos", None))
     return x
 
 
@@ -3167,6 +3169,9 @@ def _div1(a, b, pos, op):
     if isinstance(a, _MPerm) or isinstance(b, _MPerm):
         # (g/h is g*h^-1, as Magma's; with anything but a permutation, its "Bad argument types")
         if isinstance(a, _MPerm) and isinstance(b, _MPerm):
+            # (in their covering group: d/s for d in D4, s in Sym(4) is in Sym(4); of two degrees, Magma's error at the /)
+            if a.G != b.G and a.G.n != b.G.n:
+                raise MagmaError("Arguments are not compatible\nArgument types given: GrpPermElt, GrpPermElt", "'%s'" % op, True, pos)
             return a * b._inverse()
         raise _bad_types(op, (a, b), pos)
     if isinstance(a, _MFunRatElt) or isinstance(b, _MFunRatElt):
@@ -3255,6 +3260,8 @@ def _pow(a, b, pos=None, op="^"):
             return _intdiv(1, a ** -b)
         return a ** b
     a, b = _cyc_value(a), _cyc_value(b)
+    if isinstance(a, _MPerm) and (isinstance(b, bool) or not isinstance(b, (int, _MPerm))):
+        raise _bad_types(op, (a, b), pos)  # (g^1.1: Magma's, never a conversion error)
     if type(a) is str and type(b) is int:
         # Magma's s^n repeats a string
         if b < 0:
@@ -3831,6 +3838,7 @@ def _meets(x, s):
 
 
 def _in(x, s, pos=None, op="in"):
+    x = _cyc_value(x)  # (a cycle written in a group's context is that permutation: (1, 2) in G)
     if hasattr(s, "_magma_contains"):
         try:
             return s._magma_contains(x)
@@ -12156,11 +12164,10 @@ class _MSymGroup:
 
     def _magma_coerce(self, x):
         if isinstance(x, _MPerm):
-            if x.G is self:
-                return x
+            if x.G == self:
+                return x  # (an equal Sym(n)'s element stays its own: K!a for a in G is in G, as Magma's)
             if x.G.n == self.n:
-                # (a dihedral group's, of degree n, or an equal Sym(n)'s: G!((1, 2)^2) is G's identity, Id(G))
-                return _MPerm(self, x.images)
+                return _MPerm(self, x.images)  # (a dihedral group's, of degree n)
             raise _no_covering_group()
         if isinstance(x, (MSeq, MRange)):
             # G![images]: the permutation i -> images[i], integers only
@@ -12243,8 +12250,8 @@ class _MPerm:
             if o.G.n != G.n:
                 raise MagmaError("Arguments are not compatible\nArgument types given: GrpPermElt, GrpPermElt", "'*'", True)
             # (of two groups on one set, a dihedral group's and Sym(n)'s: in
-            # Sym(n), as Magma's)
-            G = _MSymGroup(G.n)
+            # that Sym(n), as Magma's; of two other groups, a new Sym(n))
+            G = G if isinstance(G, _MSymGroup) else o.G if isinstance(o.G, _MSymGroup) else _MSymGroup(G.n)
         # (left to right: i^(p*q) = (i^p)^q)
         return _MPerm(G, tuple(o.images[self.images[i] - 1] for i in range(G.n)))
 
@@ -12431,7 +12438,7 @@ def _group_ctor(kind, first, gens, pos):
     """PermutationGroup< n | gens > and sub< G | gens > (lib/_magma_groups.py):
     gens (a function of no arguments) evaluated in a permutation group's
     context, so that a cycle written there is made (_cycle), as Magma's."""
-    _CYCLE_CTX.append(_ctx_group(first))
+    _CYCLE_CTX.append(_ctx_group(first, pos))
     try:
         gens = gens()
     finally:
@@ -12439,20 +12446,26 @@ def _group_ctor(kind, first, gens, pos):
     return _group_built(kind, first, gens, pos)
 
 
-def _ctx_group(first):
+def _ctx_group(first, pos=None):
     """The group a cycle written in PermutationGroup< n | ... > or sub< G | ... >
-    belongs to (its arithmetic): G, or Sym(n) for a degree."""
-    if isinstance(first, int) and not isinstance(first, bool):
-        return _MSymGroup(first)
+    belongs to (its arithmetic): G, or Sym(n) for a degree, which is checked
+    first, before any generator, as Magma's SymmetricGroup checks it (true,
+    0 refused there; past Sym's bound, Sym's refusal)."""
+    if isinstance(first, bool):
+        raise MagmaError("Bad argument types\nArgument types given: BoolElt", "'SymmetricGroup'", True, pos)
+    if isinstance(first, int):
+        if first < 1:
+            raise MagmaError("Argument 1 (%d) should be >= 1" % first, "'SymmetricGroup'", True, pos)
+        return _sym(first)  # (its bound refused in words, Sym's own: N := 2^128 never makes N points)
     return first
 
 
-def _ctx_push(first):
+def _ctx_push(first, pos=None):
     """first, a permutation group's context entered for generators evaluated
     in place (ones that bind names, as exists(w){ ... } does), which
     _group_ctor_after leaves; an error in them ends the statement, where
     _report clears the context (_ctx_enter's invariant)."""
-    _CYCLE_CTX.append(_ctx_group(first))
+    _CYCLE_CTX.append(_ctx_group(first, pos))
     return first
 
 
