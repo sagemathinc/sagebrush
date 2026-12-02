@@ -1588,10 +1588,12 @@ class Parser {
   /** #x and what applies to it: # takes the operand right after it, a postfix expression up to its !, @ and @@,
    * which then apply to the cardinality, as Magma 2.18-5 reads them (#K!3^2 is ((#K)!3)^2, #[1, 2, 3] @ F^2 is
    * (#[1, 2, 3] @ F)^2, Integers()!#[1, 2, 3]^-1 is (Integers()!3)^-1: Codex on #1930); a power is the caller's */
-  cardExpr(): string {
+  cardExpr(apply = true): string {
     this.expect("#");
-    const inner = this.at("#") ? this.deeper(() => this.cardExpr()) : this.at("-") || this.at("+") ? this.unary() : this.postfix(true);
+    // (a # in #'s operand counts its own operand only: ##S @ F is #(#S) @ F, the outer # of an integer, as Magma's)
+    const inner = this.at("#") ? this.deeper(() => this.cardExpr(false)) : this.at("-") || this.at("+") ? this.unary() : this.postfix(true);
     let e = `_m._card(${inner})`;
+    if (!apply) return e;
     for (let next = this.coerceOrApply(e); next !== null; next = this.coerceOrApply(e)) e = next;
     return e;
   }

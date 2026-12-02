@@ -73,3 +73,10 @@ Runtime error in '!': Illegal coercion
     ^
 Runtime error in '!': Illegal coercion
 
+
+>> ##[1,2,3] @ F;
+   ^
+Runtime error in '#': Bad argument types
+Argument types given: RngIntElt
+
+3
