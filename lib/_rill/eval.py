@@ -45,6 +45,9 @@ EMPTY_ARGS = {"[", "outer", "%o%"} | _T_F_DISTRIBUTIONS
 # unevaluated, as LazyArg, and it evaluates each when R would (outer(1, 1, "nosuch", bad = unknownExtra) is the
 # lookup's error)
 LAZY_DOTS = {"outer", "rm", "with", "det"}
+# builtins (closures in R) with formals R forces only where the body reads them, or never: they reach the builtin
+# unevaluated too (eigen(Inf, symmetric = absent) is the matrix's error; eigen's EISPACK is never read)
+LAZY_FORMALS = {"eigen": {"symmetric", "only.values", "EISPACK"}}
 
 
 class LazyArg:
@@ -789,6 +792,8 @@ def _argument_order(name, sig, plan, count):
     if plan is not None:
         if name in LAZY_DOTS:
             order = [j for j in order if plan[j] is not None]
+        if name in LAZY_FORMALS:
+            order = [j for j in order if plan[j] not in LAZY_FORMALS[name]]
         if name in FORMAL_ORDER:
             fs = sig.formals
             order.sort(key=lambda j: fs.index(plan[j]))

@@ -27,18 +27,19 @@ eigen(matrix(c(4, 1, 2, 3), 2), symmetric = TRUE); eigen(matrix(c(2, 1, 5, 2), 2
 #-- eigen-arguments
 m <- matrix(c(2, 1, 1, 2), 2); eigen(m, only.values = "TRUE"); eigen(m, only.values = 0); eigen(m, symmetric = "TRUE")
 eigen(m, sym = TRUE, only = 1); eigen(m, TRUE, TRUE); eigen(m, EISPACK = TRUE); eigen(m, symmetric = "T", only.values = "F")
-#-- eigen-values-larger
-eigen(matrix(c(4, 1, 2, 1, 5, 3, 2, 3, 6), 3), only.values = TRUE)
-eigen(matrix(c(2, -1, 0, 0, -1, 2, -1, 0, 0, -1, 2, -1, 0, 0, -1, 2), 4), only.values = TRUE)$values
 #-- eigen-split-bound
 a <- -0.748; cc <- -0.789
 for (f in c(0.9, 1.1)) { b <- f * 2^-53 * sqrt(abs(a)) * sqrt(abs(cc)); print(eigen(matrix(c(a, b, b, cc), 2), only.values = TRUE)$values, digits = 17) }
-#-- eigen-values-near-bound
-v <- c(1, 2, 2); Q <- diag(3) - 2 * outer(v, v) / sum(v^2); A <- Q %*% diag(c(5, -2, 1.2e-4)) %*% t(Q); A <- (A + t(A)) / 2
-eigen(A, only.values = TRUE)
-#-- eigen-values-below-bound-refused
-v <- c(1, 2, 2); Q <- diag(3) - 2 * outer(v, v) / sum(v^2); A <- Q %*% diag(c(5, -2, 3e-7)) %*% t(Q); A <- (A + t(A)) / 2
-eigen(A, only.values = TRUE)
+#-- eigen-larger-refused
+eigen(matrix(c(4, 1, 2, 1, 5, 3, 2, 3, 6), 3), only.values = TRUE)
+#-- eigen-lazy-arguments
+z <- 0; eigen(diag(2), EISPACK = (z <- 1))$values; z; eigen(diag(2), only.values = 1i); eigen(diag(2), symmetric = 1i)$values
+for (i in 1:2) { eigen(diag(2), only.values = { cat("forced\n"); TRUE }); cat("after\n") }
+for (i in 1:2) { eigen(diag(2), symmetric = { break; TRUE }); cat("after") }; eigen(diag(2), symmetric = invisible(TRUE))
+#-- eigen-factor-shape-first
+eigen(factor(c("a", "b")))
+#-- eigen-values-before-symmetric
+eigen(matrix(c(Inf, 0, 0, 2), 2), symmetric = absent)
 #-- eigen-nonsymmetric-refused
 eigen(matrix(c(2, 1, 1.5, 2), 2))
 #-- eigen-range-refused

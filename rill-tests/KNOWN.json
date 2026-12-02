@@ -276,10 +276,10 @@
    "reason": "eigen() of a matrix with a nonzero entry outside [1e-120, 1e75], which LAPACK rescales with its own rounding (B)",
    "sha256": "c8e2721a94a57bd93bff080d43272a8db8554d5e7aafd509cbbfbbf26910cf2b"
   },
-  "rill-tests/mat/test_7.R#eigen-values-below-bound-refused": {
+  "rill-tests/mat/test_7.R#eigen-larger-refused": {
    "class": "not-implemented",
-   "reason": "an eigenvalue below 1e-5 times the largest past size 2: the engine's last digits differ from LAPACK's and could show at 7 digits (B)",
-   "sha256": "e6bd53191666006d3f212cb8719c9a3b61e281306b7492b7608eaaff9cb6d1ea"
+   "reason": "eigen() past size 2: LAPACK's values (in their last digits) and vector signs come of algorithms Rill doesn't reproduce yet (B)",
+   "sha256": "887d2a31a18d21119a5b091c2a3223d9c84e340b4725a6f6404eb177e1394838"
   },
   "rill-tests/mat/test_3.R#mat3-21": {
    "class": "not-implemented",

@@ -1065,24 +1065,26 @@ def _if_logical(v):
         return None if e != e else e != 0
     if v.type == "character":
         return _IF_STRINGS.get(e)
+    if v.type == "complex":
+        return None if e.real != e.real or e.imag != e.imag else e != 0
     return None
 
 
 def eigen(sess, call, args):
-    """eigen(x, symmetric, only.values, EISPACK): a symmetric matrix's eigenvalues, decreasing, with their unit
-    eigenvectors for sizes 1 and 2 (LAPACK's, signs included: rill-tests/mat/), class "eigen"; R reads the lower
-    triangle.  A nonsymmetric matrix, and a symmetric one's eigenvectors past size 2, are refused."""
+    """eigen(x, symmetric, only.values, EISPACK): a symmetric matrix of size 1 or 2, its eigenvalues decreasing
+    and its unit eigenvectors, as LAPACK gives them, signs included (rill-tests/mat/), class "eigen"; R reads the
+    lower triangle.  symmetric and only.values arrive unevaluated (eval.LAZY_FORMALS), forced where R forces them;
+    EISPACK, which R ignores, never is.  A nonsymmetric matrix and sizes past 2 are refused."""
     import math
     from . import factors
     a = dict(args)
     x = a["x"]
-    if factors.is_factor(x):
-        raise RError("infinite or missing values in 'x'", call)
     if not isinstance(x, RVector) or x.type not in ("logical", "integer", "double", "character"):
         if isinstance(x, RVector) and x.type == "complex":
             raise NotSupported("eigen() of a complex matrix")
         raise NotSupported("eigen() of this kind of value")
-    if x.attrs and "class" in x.attrs:
+    is_factor = factors.is_factor(x)
+    if x.attrs and "class" in x.attrs and not is_factor:
         raise NotSupported("eigen() of a classed value")
     nr, nc = dims(x) or (len(x.data), 1)
     if nr != nc:
@@ -1090,11 +1092,15 @@ def eigen(sess, call, args):
     n = nr
     if n == 0:
         raise RError("0 x 0 matrix", call)
-    if x.type == "character" or any(e is None or e != e or e in (math.inf, -math.inf) for e in x.data):
+    if is_factor or x.type == "character" or any(e is None or e != e or e in (math.inf, -math.inf) for e in x.data):
         raise RError("infinite or missing values in 'x'", call)
+    if n > 2:
+        # (past size 2, LAPACK's values and its vectors' signs come of algorithms Rill doesn't reproduce: the
+        # engine's values differ in the last digits, which can show at 7 digits for a small eigenvalue)
+        raise NotSupported("eigen() of a matrix larger than 2 x 2")
     v = [float(e) for e in x.data]
     if "symmetric" in a:
-        symmetric = _if_logical(a["symmetric"])
+        symmetric = _if_logical(force_arg(sess, a["symmetric"]))
         if symmetric is None:
             raise NotSupported("eigen(symmetric =) that isn't TRUE or FALSE")
     else:
@@ -1102,7 +1108,7 @@ def eigen(sess, call, args):
         symmetric = all(v[j * n + i] == v[i * n + j] for j in range(n) for i in range(j + 1, n))
     only = False
     if "only.values" in a:
-        o = a["only.values"]
+        o = force_arg(sess, a["only.values"])
         if not isinstance(o, RVector) or len(o.data) > 1:
             raise NotSupported("eigen(only.values =) of this kind or of length more than 1")
         only = _if_logical(o)
@@ -1114,37 +1120,26 @@ def eigen(sess, call, args):
     low = [v[min(i, j) * n + max(i, j)] for j in range(n) for i in range(n)]
     if any(e and not _EIGEN_RANGE[0] <= abs(e) <= _EIGEN_RANGE[1] for e in low):
         raise NotSupported("eigen() of a matrix with entries this large or this small")
-    if n > 2 and not only:
-        raise NotSupported("eigen() eigenvectors of a symmetric matrix larger than 2 x 2")
-    with mem.reserve(n * (n + 1), "double", (n * n, "double"), (n * n, "double")):
-        if n == 1:
-            values, vectors = [low[0]], [1.0]
-        elif n == 2 and only and abs(low[1]) <= math.sqrt(abs(low[0])) * math.sqrt(abs(low[3])) * 2.0 ** -53:
-            # (the values alone come of LAPACK's DSTERF, which splits off an off-diagonal this small: the
-            # diagonal itself)
-            values, vectors = sorted([low[0], low[3]], reverse=True), None
-        elif n == 2:
-            rt1, rt2, cs, sn = _dlaev2(low[0], low[1], low[3])
-            # (rt2's vector is (-sn, cs); LAPACK orders them increasing, a tie unswapped; R reverses that)
-            pairs = [(rt2, [-sn, cs]), (rt1, [cs, sn])]
-            if rt2 > rt1:
-                pairs.reverse()
-            values, vectors = [pairs[1][0], pairs[0][0]], pairs[1][1] + pairs[0][1]
-        else:
-            import _nplinalg
-            w, _ = _nplinalg.eigh(_array(low, n, n), False)
-            values = sorted((float(e) for e in w.tolist()), reverse=True)
-            top = max(abs(e) for e in values)
-            if any(abs(e) < 1e-5 * top for e in values):
-                # (the engine's values differ from LAPACK's by a few units of 1e-16 times the largest: an eigenvalue
-                # below 1e-5 times the largest could print differently from R's even at 7 digits, so it's refused)
-                raise NotSupported("eigen() of a matrix with an eigenvalue this close to 0")
-            vectors = None
+    if n == 1:
+        values, vectors = [low[0]], [1.0]
+    elif only and abs(low[1]) <= math.sqrt(abs(low[0])) * math.sqrt(abs(low[3])) * 2.0 ** -53:
+        # (the values alone come of LAPACK's DSTERF, which splits off an off-diagonal this small: the diagonal
+        # itself)
+        values, vectors = sorted([low[0], low[3]], reverse=True), None
+    else:
+        rt1, rt2, cs, sn = _dlaev2(low[0], low[1], low[3])
+        # (rt2's vector is (-sn, cs); LAPACK orders them increasing, a tie unswapped; R reverses that)
+        pairs = [(rt2, [-sn, cs]), (rt1, [cs, sn])]
+        if rt2 > rt1:
+            pairs.reverse()
+        values, vectors = [pairs[1][0], pairs[0][0]], pairs[1][1] + pairs[0][1]
     out = [("values", RVector("double", values)),
            ("vectors", NULL if only else _make("double", vectors, n, n))]
     attrs = {"names": RVector("character", [k for k, _ in out])}
     if not only:
         attrs["class"] = RVector("character", ["eigen"])
+    # (forcing an argument may have left it invisible: eigen's value is visible, as R's)
+    sess.visible = True
     return RList([e for _, e in out], attrs)
 
 

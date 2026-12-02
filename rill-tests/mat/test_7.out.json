@@ -49,28 +49,34 @@
    "stdout": "$values\n[1] 3 1\n\n$vectors\nNULL\n\neigen() decomposition\n$values\n[1] 3 1\n\n$vectors\n          [,1]       [,2]\n[1,] 0.7071068 -0.7071068\n[2,] 0.7071068  0.7071068\n\neigen() decomposition\n$values\n[1] 3 1\n\n$vectors\n          [,1]       [,2]\n[1,] 0.7071068 -0.7071068\n[2,] 0.7071068  0.7071068\n\n$values\n[1] 3 1\n\n$vectors\nNULL\n\n$values\n[1] 3 1\n\n$vectors\nNULL\n\neigen() decomposition\n$values\n[1] 3 1\n\n$vectors\n          [,1]       [,2]\n[1,] 0.7071068 -0.7071068\n[2,] 0.7071068  0.7071068\n\neigen() decomposition\n$values\n[1] 3 1\n\n$vectors\n          [,1]       [,2]\n[1,] 0.7071068 -0.7071068\n[2,] 0.7071068  0.7071068\n\n"
   },
   {
-   "id": "eigen-values-larger",
-   "status": 0,
-   "stderr": "",
-   "stdout": "$values\n[1] 9.418833 3.386770 2.194397\n\n$vectors\nNULL\n\n[1] 3.618034 2.618034 1.381966 0.381966\n"
-  },
-  {
    "id": "eigen-split-bound",
    "status": 0,
    "stderr": "",
    "stdout": "[1] -0.74800000000000000 -0.78900000000000003\n[1] -0.74800000000000011 -0.78899999999999992\n"
   },
   {
-   "id": "eigen-values-near-bound",
+   "id": "eigen-larger-refused",
    "status": 0,
    "stderr": "",
-   "stdout": "$values\n[1]  5.00000  0.00012 -2.00000\n\n$vectors\nNULL\n\n"
+   "stdout": "$values\n[1] 9.418833 3.386770 2.194397\n\n$vectors\nNULL\n\n"
   },
   {
-   "id": "eigen-values-below-bound-refused",
+   "id": "eigen-lazy-arguments",
    "status": 0,
    "stderr": "",
-   "stdout": "$values\n[1]  5e+00  3e-07 -2e+00\n\n$vectors\nNULL\n\n"
+   "stdout": "[1] 1 1\n[1] 0\n$values\n[1] 1 1\n\n$vectors\nNULL\n\n[1] 1 1\nforced\nafter\nforced\nafter\neigen() decomposition\n$values\n[1] 1 1\n\n$vectors\n     [,1] [,2]\n[1,]    0   -1\n[2,]    1    0\n\n"
+  },
+  {
+   "id": "eigen-factor-shape-first",
+   "status": 1,
+   "stderr": "Error in eigen(factor(c(\"a\", \"b\"))) : non-square matrix in 'eigen'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "eigen-values-before-symmetric",
+   "status": 1,
+   "stderr": "Error in eigen(matrix(c(Inf, 0, 0, 2), 2), symmetric = absent) : \n  infinite or missing values in 'x'\nExecution halted\n",
+   "stdout": ""
   },
   {
    "id": "eigen-nonsymmetric-refused",
