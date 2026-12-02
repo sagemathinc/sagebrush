@@ -1432,12 +1432,13 @@ def _mpl_labels(vals):
     return out
 
 
-def _log_ticks(lo, hi, base=10.0):
+def _log_ticks(lo, hi, base=10.0, thin=False):
     lb = math.log(base)
     a, b = math.floor(math.log(lo) / lb + 1e-9), math.ceil(math.log(hi) / lb - 1e-9)
-    # (every k-th power, at most about a dozen, as matplotlib's LogLocator
-    # thins them: a base near 1 has millions of powers in a decade)
-    step = max(1, -(-(b - a + 1) // 12))
+    # (Sage's axes: every k-th power, at most about a dozen, as matplotlib's
+    # LogLocator thins them: a base near 1 has millions of powers in a decade;
+    # the other modes keep every power of 10, as before)
+    step = max(1, -(-(b - a + 1) // 12)) if thin else 1
     return [base ** k for k in range(a, b + 1, step) if lo * (1 - 1e-9) <= base ** k <= hi * (1 + 1e-9)]
 
 
@@ -1615,7 +1616,7 @@ class Panel:
         if log:
             # (a log axis's base: xbase/ybase, 10 by default)
             base = float(self.options.get(axis + "base") or 10)
-            t = _log_ticks(lo, hi, base)
+            t = _log_ticks(lo, hi, base, thin=bool(self.options.get("log_power_limits")))
             if len(t) >= 2:
                 return [(v, _pow10_label(v, base)) for v in t]
         if bins and not log:
