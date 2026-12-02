@@ -10252,15 +10252,13 @@ class _PowerSeries(str):
 
 def _curve_from_polys(f, h):
     """EllipticCurve(f) and EllipticCurve(f, h): y^2 + h y = f, as Magma 2.18-5's (f monic of degree 3, h of degree at
-    most 1, over the integers or the rationals). Magma checks h's type first, then h's degree, then f; with h, its
-    words for f name it."""
+    most 1, over the integers or the rationals). Magma checks h's type first, then h's degree, then f, then that f and
+    h are in one ring; with h, its words for f name it."""
     if f.parent().base_ring() not in (_sp.ZZ, _sp.QQ):
         raise MagmaError("EllipticCurve of a polynomial over this ring is not supported yet", "'EllipticCurve'")
     if h is not None:
         if not isinstance(h, _sp.Polynomial):
             raise _bad_types("EllipticCurve", (f, h))
-        if h.parent() != f.parent():
-            raise MagmaError("EllipticCurve(f, h) with f and h in different rings is not supported yet", "'EllipticCurve'")
         if h.degree() > 1:
             raise MagmaError("h polynomial must have degree at most 1", "'EllipticCurve'")
     bad = "f polynomial must be monic of degree 3" if h is not None else "The given polynomial must be monic of degree 3"
@@ -10270,6 +10268,9 @@ def _curve_from_polys(f, h):
     c = [_m_num(_Fraction(x)) for x in f.list()]
     if c[3] != 1:
         raise MagmaError(bad, "'EllipticCurve'")
+    if h is not None and h.parent() != f.parent():
+        # (the rings last, as Magma 2.18-5 checks them)
+        raise MagmaError("Polynomials must lie in the same ring", "'EllipticCurve'")
     g = [0, 0] if h is None else ([_m_num(_Fraction(x)) for x in h.list()] + [0, 0])[:2]
     # (a1, a2, a3, a4, a6): h = a1 x + a3, f = x^3 + a2 x^2 + a4 x + a6
     return EllipticCurve(MSeq([g[1], c[2], g[0], c[1], c[0]]))
