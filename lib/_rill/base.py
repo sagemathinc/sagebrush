@@ -1400,6 +1400,8 @@ def _lazy(module, name):
     def run(sess, call, args):
         if module == "mat":
             from .mat import ENTRIES
+        elif module == "pretty":
+            from .pretty import ENTRIES
         elif module == "models":
             from .models import ENTRIES
         elif module == "strs":
@@ -1436,6 +1438,10 @@ def _lazy(module, name):
 read_csv_ = _lazy("readcsv", "read.csv")
 # (first-hour fh-053: withdata.py, loaded at the first call)
 with_ = _lazy("withdata", "with")
+# (pretty.py, loaded at the first call; the graphics' breakpoints, pretty.pretty_values)
+pretty_ = _lazy("pretty", "pretty")
+dot_pretty_ = _lazy("pretty", ".pretty")
+nclass_sturges_ = _lazy("pretty", "nclass.Sturges")
 matrix_ = _lazy("mat", "matrix")
 t_ = _lazy("mat", "t")
 matprod_ = _lazy("mat", "%*%")
@@ -1630,6 +1636,11 @@ FORMALS = {
     "with": Closure("data", DOTS, required=("data",)),
     "median": Closure("x", "na.rm", DOTS, required=("x",)),
     "quantile": Closure("x", "probs", "na.rm", "names", "type", "digits", "fuzz", DOTS, required=("x",)),
+    "pretty": Closure("x", "n", "min.n", "shrink.sml", "high.u.bias", "u5.bias", "eps.correct", "f.min", DOTS,
+                      required=("x",)),
+    ".pretty": Closure("x", "n", "min.n", "shrink.sml", "high.u.bias", "u5.bias", "eps.correct", "f.min", "bounds",
+                       required=("x",)),
+    "nclass.Sturges": Closure("x", required=("x",)),
     "var": Closure("x", "y", "na.rm", "use", required=("x",)),
     "sd": Closure("x", "na.rm", required=("x",)),
     "fivenum": Closure("x", "na.rm", required=("x",)),
@@ -1766,6 +1777,9 @@ BUILTINS["with"] = with_
 BUILTINS["%o%"] = outer_op_
 BUILTINS["median"] = median_
 BUILTINS["quantile"] = quantile_
+BUILTINS["pretty"] = pretty_
+BUILTINS[".pretty"] = dot_pretty_
+BUILTINS["nclass.Sturges"] = nclass_sturges_
 BUILTINS["var"] = var_
 BUILTINS["sd"] = sd_
 BUILTINS["fivenum"] = fivenum_
@@ -1942,6 +1956,7 @@ METHODS = {"seq": ("seq", "seq.default"), "str": ("str", "str.default"), "mean":
            "unique": ("unique", "unique.default"), "duplicated": ("duplicated", "duplicated.default"),
            "solve": ("solve", "solve.default"), "det": ("det", "determinant", "determinant.matrix"),
            "chol": ("chol", "chol.default"), "quantile": ("quantile", "quantile.default"),
+           "pretty": ("pretty", "pretty.default"),
            "median": ("median", "median.default"), "terms": ("terms", "terms.formula"),
            "model.frame": ("model.frame", "model.frame.default"),
            "model.matrix": ("model.matrix", "model.matrix.default")}

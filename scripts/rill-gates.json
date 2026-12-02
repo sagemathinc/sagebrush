@@ -774,6 +774,18 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:pretty": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:.pretty": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:nclass.Sturges": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:%o%": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
