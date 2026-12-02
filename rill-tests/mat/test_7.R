@@ -26,10 +26,23 @@ eigen(matrix(c(2L, 1L, 1L, 2L), 2)); eigen(matrix(c(2, 1, 1, 2), 2, dimnames = l
 eigen(matrix(c(4, 1, 2, 3), 2), symmetric = TRUE); eigen(matrix(c(2, 1, 5, 2), 2), symmetric = 1)
 #-- eigen-arguments
 m <- matrix(c(2, 1, 1, 2), 2); eigen(m, only.values = "TRUE"); eigen(m, only.values = 0); eigen(m, symmetric = "TRUE")
-eigen(m, sym = TRUE, only = 1); eigen(m, TRUE, TRUE); eigen(m, EISPACK = TRUE)
+eigen(m, sym = TRUE, only = 1); eigen(m, TRUE, TRUE); eigen(m, EISPACK = TRUE); eigen(m, symmetric = "T", only.values = "F")
 #-- eigen-values-larger
 eigen(matrix(c(4, 1, 2, 1, 5, 3, 2, 3, 6), 3), only.values = TRUE)
 eigen(matrix(c(2, -1, 0, 0, -1, 2, -1, 0, 0, -1, 2, -1, 0, 0, -1, 2), 4), only.values = TRUE)$values
+#-- eigen-split-bound
+a <- -0.748; cc <- -0.789
+for (f in c(0.9, 1.1)) { b <- f * 2^-53 * sqrt(abs(a)) * sqrt(abs(cc)); print(eigen(matrix(c(a, b, b, cc), 2), only.values = TRUE)$values, digits = 17) }
+#-- eigen-values-near-bound
+v <- c(1, 2, 2); Q <- diag(3) - 2 * outer(v, v) / sum(v^2); A <- Q %*% diag(c(5, -2, 1.2e-4)) %*% t(Q); A <- (A + t(A)) / 2
+eigen(A, only.values = TRUE)
+#-- eigen-values-below-bound-refused
+v <- c(1, 2, 2); Q <- diag(3) - 2 * outer(v, v) / sum(v^2); A <- Q %*% diag(c(5, -2, 3e-7)) %*% t(Q); A <- (A + t(A)) / 2
+eigen(A, only.values = TRUE)
+#-- eigen-nonsymmetric-refused
+eigen(matrix(c(2, 1, 1.5, 2), 2))
+#-- eigen-range-refused
+eigen(matrix(c(3, 1e-300, 1e-300, 3), 2))
 #-- eigen-nonsquare
 eigen(matrix(1:6, 2))
 #-- eigen-vector-nonsquare

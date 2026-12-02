@@ -1135,8 +1135,9 @@ def eigen(sess, call, args):
             w, _ = _nplinalg.eigh(_array(low, n, n), False)
             values = sorted((float(e) for e in w.tolist()), reverse=True)
             top = max(abs(e) for e in values)
-            if any(abs(e) <= 1e-10 * top for e in values):
-                # (an eigenvalue at rounding level: its digits are LAPACK's rounding, which Rill doesn't reproduce)
+            if any(abs(e) < 1e-5 * top for e in values):
+                # (the engine's values differ from LAPACK's by a few units of 1e-16 times the largest: an eigenvalue
+                # below 1e-5 times the largest could print differently from R's even at 7 digits, so it's refused)
                 raise NotSupported("eigen() of a matrix with an eigenvalue this close to 0")
             vectors = None
     out = [("values", RVector("double", values)),

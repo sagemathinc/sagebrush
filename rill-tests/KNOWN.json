@@ -266,6 +266,21 @@
    "reason": "R 4.5.3 on OpenBLAS gives 1 (the exact value); LAPACK's reference LU order, as Rill follows it, cancels to 0",
    "sha256": "adc7e5362a3c2e1860ad51688ddea96f5b21aeeea50d9833e43b01ac5a27094c"
   },
+  "rill-tests/mat/test_7.R#eigen-nonsymmetric-refused": {
+   "class": "not-implemented",
+   "reason": "eigen() of a nonsymmetric matrix: LAPACK's DGEEV ordering and vector signs not reproduced yet (B)",
+   "sha256": "c7de728d85f08c8a42fd6677f4b5e72287f213402c4e044c5d30e64eb1161a66"
+  },
+  "rill-tests/mat/test_7.R#eigen-range-refused": {
+   "class": "not-implemented",
+   "reason": "eigen() of a matrix with a nonzero entry outside [1e-120, 1e75], which LAPACK rescales with its own rounding (B)",
+   "sha256": "c8e2721a94a57bd93bff080d43272a8db8554d5e7aafd509cbbfbbf26910cf2b"
+  },
+  "rill-tests/mat/test_7.R#eigen-values-below-bound-refused": {
+   "class": "not-implemented",
+   "reason": "an eigenvalue below 1e-5 times the largest past size 2: the engine's last digits differ from LAPACK's and could show at 7 digits (B)",
+   "sha256": "e6bd53191666006d3f212cb8719c9a3b61e281306b7492b7608eaaff9cb6d1ea"
+  },
   "rill-tests/mat/test_3.R#mat3-21": {
    "class": "not-implemented",
    "reason": "solve, det and chol of a matrix with NA, NaN or Inf are refused, not guessed from a LAPACK's NaN pivots (A1.6)",

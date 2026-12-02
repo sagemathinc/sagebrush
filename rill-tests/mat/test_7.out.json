@@ -46,13 +46,43 @@
    "id": "eigen-arguments",
    "status": 0,
    "stderr": "",
-   "stdout": "$values\n[1] 3 1\n\n$vectors\nNULL\n\neigen() decomposition\n$values\n[1] 3 1\n\n$vectors\n          [,1]       [,2]\n[1,] 0.7071068 -0.7071068\n[2,] 0.7071068  0.7071068\n\neigen() decomposition\n$values\n[1] 3 1\n\n$vectors\n          [,1]       [,2]\n[1,] 0.7071068 -0.7071068\n[2,] 0.7071068  0.7071068\n\n$values\n[1] 3 1\n\n$vectors\nNULL\n\n$values\n[1] 3 1\n\n$vectors\nNULL\n\neigen() decomposition\n$values\n[1] 3 1\n\n$vectors\n          [,1]       [,2]\n[1,] 0.7071068 -0.7071068\n[2,] 0.7071068  0.7071068\n\n"
+   "stdout": "$values\n[1] 3 1\n\n$vectors\nNULL\n\neigen() decomposition\n$values\n[1] 3 1\n\n$vectors\n          [,1]       [,2]\n[1,] 0.7071068 -0.7071068\n[2,] 0.7071068  0.7071068\n\neigen() decomposition\n$values\n[1] 3 1\n\n$vectors\n          [,1]       [,2]\n[1,] 0.7071068 -0.7071068\n[2,] 0.7071068  0.7071068\n\n$values\n[1] 3 1\n\n$vectors\nNULL\n\n$values\n[1] 3 1\n\n$vectors\nNULL\n\neigen() decomposition\n$values\n[1] 3 1\n\n$vectors\n          [,1]       [,2]\n[1,] 0.7071068 -0.7071068\n[2,] 0.7071068  0.7071068\n\neigen() decomposition\n$values\n[1] 3 1\n\n$vectors\n          [,1]       [,2]\n[1,] 0.7071068 -0.7071068\n[2,] 0.7071068  0.7071068\n\n"
   },
   {
    "id": "eigen-values-larger",
    "status": 0,
    "stderr": "",
    "stdout": "$values\n[1] 9.418833 3.386770 2.194397\n\n$vectors\nNULL\n\n[1] 3.618034 2.618034 1.381966 0.381966\n"
+  },
+  {
+   "id": "eigen-split-bound",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -0.74800000000000000 -0.78900000000000003\n[1] -0.74800000000000011 -0.78899999999999992\n"
+  },
+  {
+   "id": "eigen-values-near-bound",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$values\n[1]  5.00000  0.00012 -2.00000\n\n$vectors\nNULL\n\n"
+  },
+  {
+   "id": "eigen-values-below-bound-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$values\n[1]  5e+00  3e-07 -2e+00\n\n$vectors\nNULL\n\n"
+  },
+  {
+   "id": "eigen-nonsymmetric-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "eigen() decomposition\n$values\n[1] 3.2247449 0.7752551\n\n$vectors\n          [,1]       [,2]\n[1,] 0.7745967 -0.7745967\n[2,] 0.6324555  0.6324555\n\n"
+  },
+  {
+   "id": "eigen-range-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "eigen() decomposition\n$values\n[1] 3 3\n\n$vectors\n          [,1]       [,2]\n[1,] 0.7071068 -0.7071068\n[2,] 0.7071068  0.7071068\n\n"
   },
   {
    "id": "eigen-nonsquare",
