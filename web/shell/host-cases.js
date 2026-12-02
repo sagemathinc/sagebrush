@@ -181,7 +181,7 @@ async function identity(check) {
     // (nbformat 3, as the regular .ipynb import takes it: its worksheets' cells, a Markdown cell's text kept)
     r = await h2.exec(PERSON, `printf '%s' '{"nbformat":3,"nbformat_minor":0,"metadata":{},"worksheets":[{"cells":[{"cell_type":"markdown","source":["# Hi"]},{"cell_type":"code","input":["1+1"],"outputs":[]}]}]}' > v3.ipynb`);
     const v3 = await w2.read("/v3.ipynb").catch(() => null);
-    check(r.code === 0 && v3?.content?.cells?.[0]?.type === "markdown" && v3.content.cells[0].code === "# Hi" && v3.content.cells[1]?.code === "1+1", `an nbformat 3 notebook redirected into an absent name: imported, its cells kept (${JSON.stringify(r).slice(0, 200)}; ${JSON.stringify(v3?.content).slice(0, 300)})`);
+    check(r.code === 0 && v3?.content?.cells?.[0]?.type === "markdown" && v3.content.cells[0].code === "# Hi" && v3.content.cells[1]?.code === "1+1", `an nbformat 3 notebook redirected into an absent name: imported, its cells kept (${JSON.stringify(r).slice(0, 200)}; ${String(JSON.stringify(v3?.content)).slice(0, 300)})`);
     r = await h2.exec(PERSON, "cat src.ipynb > copy.txt");
     check(r.code === 0 && (await w2.stat("/copy.txt"))?.kind === "file", `the control, a data file's name: created (${JSON.stringify(r).slice(0, 200)})`);
   }
