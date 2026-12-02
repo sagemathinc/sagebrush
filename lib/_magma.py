@@ -10456,8 +10456,15 @@ def QuadraticField(d):
         raise MagmaError("QuadraticField of a square (Magma's rational field) is not supported yet")
     K = _MNumberField([-s, 0, 1], quadratic=True)
     # (its defining polynomial is in the session's polynomial ring over the integers, as Magma 2.18-5 has it: it
-    # prints as $.1^2 - 5, P.1^2 - 5 for an unnamed ring P holds, w^2 - 5 once the ring is named w, even later)
-    K._fring = PolynomialRing(_ZZ)
+    # prints as $.1^2 - 5, P.1^2 - 5 for an unnamed ring a global P holds, w^2 - 5 once the ring is named w, even
+    # later; a function field's over the integers when there is one, as Magma's is that ring: never remembered
+    # here, so a function field made later keeps its own polynomial ring's names)
+    key = _fun_base_key(_ZZ)
+    F = _FUN_LIVE.get(key)
+    S = _FUN_POLY_BY_BASE.get(key)
+    if S is None:
+        S = F._integer_ring if F is not None else _zq_ring(_sp.ZZ)
+    K._fring = S
     return K
 
 
