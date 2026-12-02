@@ -8161,6 +8161,8 @@ def _call(pos, f, *args, **kw):
     refused there, in Magma 2.18-5's words: with one argument "Bad argument
     types" and its types (the argument's, then the value's), else "Attempting
     to call something that is not callable"."""
+    if isinstance(f, _IsoNotModelled):
+        f._refuse()  # (a value Sagebrush doesn't model, as TorsionSubgroup's map: refused in words where it is called)
     if not _magma_callable(f):
         if len(args) == 1 and not kw:
             raise MagmaError("Bad argument types\nArgument types given: %s, %s" % (_ext_type(args[0]), _ext_type(f)), None, True, pos)
