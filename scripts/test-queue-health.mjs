@@ -394,4 +394,19 @@ for (const [what, setup] of [
   assert.ok(w.reads.some((r) => r.includes("event=merge_group&status=failure") && /[?&]page=2(&|$)/.test(r)), "page 2 read");
   n += 3;
 }
+// (TESTS on #3331: a capped scan in a pass that would CLEAR: it stops before the clear, so the incident never closes
+// with held groups unrecorded; for a clearing group and a clearing nightly)
+for (const clearing of ["group", "nightly"]) {
+  const w = world();
+  w.group(M[10], [1], { census: "failure" });
+  await w.run(w.group(M[10], [2], { census: "failure" }));
+  for (let k = 0; k < 1000; k++) w.group(M[10], [7000 + k], { changes: "failure" }, "failure", { steps: [{ name: HOLD_STEP, conclusion: "failure" }] });
+  const before = w.writes.length;
+  const id = clearing === "group" ? w.group(M[11], [6], { census: "success" }) : w.nightly(M[30], { census: "success" });
+  await assert.rejects(w.run(id), /can't all be read; nothing written/, clearing);
+  assert.equal(w.writes.length, before, `${clearing}: no write at all`);
+  assert.equal(w.issues.get(100).state, "open", `${clearing}: the incident stays open`);
+  assert.equal(parseBlock(w.issues.get(100).body).cleared, null, `${clearing}: not cleared`);
+  n += 4;
+}
 console.log(`queue health: ${n} checks pass`);

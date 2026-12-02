@@ -163,6 +163,30 @@ export async function health({ api, repo, runId, now = new Date() }) {
       return null;
     }
   };
+  // The held groups, scanned BEFORE this pass writes anything (TESTS on #3331): every failed queue run since the earliest
+  // open or recently cleared incident opened, all pages up to MAX_RUN_PAGES; a scan that fills its last page stops the
+  // pass here, with nothing written (no clear, no close), so an incident never closes with held groups unrecorded.
+  const incidents = [...open, ...clearedRecently];
+  const heldRuns = [];
+  if (incidents.length) {
+    const starts = incidents.map((x) => x.created_at).filter((t) => /^\d{4}-\d{2}-\d{2}T/.test(t ?? "")).sort();
+    const since = starts.length === incidents.length ? starts[0] : new Date(now.getTime() - 2 * WINDOW_HOURS * 3600_000).toISOString();
+    const runs = [];
+    for (let page = 1; ; page++) {
+      if (page > MAX_RUN_PAGES) throw new Error(`more than ${MAX_RUN_PAGES * 100} failed queue runs since the incident opened: held groups can't all be read; nothing written`);
+      const r = await api("GET", `/repos/${repo}/actions/workflows/ci.yml/runs?event=merge_group&status=failure&per_page=100&page=${page}&created=%3E%3D${since}`);
+      const list = Array.isArray(r?.workflow_runs) ? r.workflow_runs : [];
+      runs.push(...list);
+      if (list.length < 100) break;
+    }
+    if (run.event === "merge_group" && run.conclusion === "failure" && !runs.some((r) => r?.id === run.id)) runs.push(run);
+    for (const r of runs) {
+      if (r?.path !== WORKFLOW || r?.repository?.full_name !== repo || !SHA.test(r?.head_sha ?? "")) continue;
+      if (!heldStopped(r.id === run.id ? jobs : await jobsOf(r.id))) continue;
+      const rg = await groupOf(r);
+      if (rg) heldRuns.push({ created_at: r.created_at ?? "", prs: rg.prs });
+    }
+  }
   // (an issue saved as cleared whose close failed, a 503 say, is closed again on every pass until it is: Codex on #3331;
   // closed now or not, it is a cleared issue for the rest of this pass, so a group held in this same pass still has
   // somewhere to record its pull requests: TESTS on #3331)
@@ -196,26 +220,9 @@ export async function health({ api, repo, runId, now = new Date() }) {
     const target = open.filter((o) => !o.block.cleared).sort((a, b) => a.number - b.number)[0]
       ?? [...clearedRecently].sort((a, b) => (a.closed_at < b.closed_at ? 1 : a.closed_at > b.closed_at ? -1 : b.number - a.number))[0];
     if (!target) return;
-    const since = /^\d{4}-\d{2}-\d{2}T/.test(target.created_at ?? "") ? target.created_at : new Date(now.getTime() - 2 * WINDOW_HOURS * 3600_000).toISOString();
-    const runs = [];
-    for (let page = 1; ; page++) {
-      if (page > MAX_RUN_PAGES) throw new Error(`more than ${MAX_RUN_PAGES * 100} failed queue runs since #${target.number} opened: held groups can't all be read; nothing written`);
-      const r = await api("GET", `/repos/${repo}/actions/workflows/ci.yml/runs?event=merge_group&status=failure&per_page=100&page=${page}&created=%3E%3D${since}`);
-      const list = Array.isArray(r?.workflow_runs) ? r.workflow_runs : [];
-      runs.push(...list);
-      if (list.length < 100) break;
-    }
-    const prs = [];
-    if (run.event === "merge_group" && run.conclusion === "failure" && heldStopped(jobs)) {
-      const g = await groupOf(run);
-      if (g) prs.push(...g.prs);
-    }
-    for (const r of runs) {
-      if (r?.id === run.id || r?.path !== WORKFLOW || r?.repository?.full_name !== repo || !SHA.test(r?.head_sha ?? "")) continue;
-      if (!heldStopped(await jobsOf(r.id))) continue;
-      const rg = await groupOf(r);
-      if (rg) prs.push(...rg.prs);
-    }
+    // (the groups held since this incident's issue opened, from the scan made before any write)
+    const from = /^\d{4}-\d{2}-\d{2}T/.test(target.created_at ?? "") ? target.created_at : "";
+    const prs = heldRuns.filter((h) => !from || !h.created_at || h.created_at >= from).flatMap((h) => h.prs);
     const add = [...new Set(prs)].filter((n) => !target.block.held.includes(n));
     if (!add.length) return;
     target.block = { ...target.block, held: [...target.block.held, ...add] };
