@@ -381,6 +381,8 @@ const NOOP = new Set(["relax", "protect", "makeatletter", "makeatother", "sloppy
 // (a \nameref's title as text: at most NAME_MAX characters each, NAME_TOTAL for all the \nameref's of a document
 //  together, and titles naming titles at most NAME_DEPTH deep (astra, REF682-EXPAND-1))
 export const NAME_MAX = 4096, NAME_TOTAL = 1 << 20, NAME_DEPTH = 64;
+// (the distinct keys a document's citations name, kept for its .bib's .bbl: a bound on what is kept, not on the document)
+export const CITE_KEYS = 4096;
 export const BOX_MAX = 1 << 20, BOX_KEY = 16;
 export const boxCost = (b) => b.h.length + BOX_KEY * b.keys.length;
 export const fitsBoxes = (used, add) => used + add <= BOX_MAX;
@@ -389,7 +391,7 @@ const CREF = { section: ["section", "sections"], subsection: ["section", "sectio
   equation: ["eq.", "eqs."], figure: ["fig.", "figs."], table: ["table", "tables"], item: ["item", "items"], footnote: ["footnote", "footnotes"] };
 const CREF_CAP = { "eq.": "Equation", "eqs.": "Equations", "fig.": "Figure", "figs.": "Figures" };
 const GOBBLE = { index: [0, 1], glossary: [0, 1], addcontentsline: [0, 3], markboth: [0, 2], markright: [0, 1], pagestyle: [0, 1], thispagestyle: [0, 1],
-  pagenumbering: [0, 1], hypersetup: [0, 1], lstset: [0, 1], bibliographystyle: [0, 1], nocite: [0, 1], addtolength: [0, 2], settowidth: [0, 2],
+  pagenumbering: [0, 1], hypersetup: [0, 1], lstset: [0, 1], bibliographystyle: [0, 1], addtolength: [0, 2], settowidth: [0, 2],
   settoheight: [0, 2], settodepth: [0, 2], newlength: [0, 1], hyphenation: [0, 1], graphicspath: [0, 1], DeclareGraphicsExtensions: [0, 1],
   DeclareGraphicsRule: [0, 4], lstdefinelanguage: [1, 1], lstdefinestyle: [0, 2], geometry: [0, 1], usetikzlibrary: [0, 1], pgfplotsset: [0, 1],
   sisetup: [0, 1], captionsetup: [1, 1], setlist: [1, 1], newgeometry: [0, 1], titleformat: [1, 5], titlespacing: [0, 4], fancyhead: [1, 1], fancyfoot: [1, 1],
@@ -588,7 +590,7 @@ class Renderer {
           if (UNSUPPORTED_ENVS.has(n.env)) { flow.block('<pre class="verbatim code">' + esc(n.text) + '</pre><div class="sagestate"><span class="sagechip s-notrun">' + esc(n.env) + " is not supported in this preview: not run</span></div>"); break; }
           if (n.env !== "comment" && !n.env.startsWith("filecontents")) flow.block('<pre class="verbatim' + (n.env === "lstlisting" || n.env === "minted" ? " code" : "") + '">' + esc(n.text) + "</pre>"); break;
         case "L": this.label(n.key); break;
-        case "R": flow.html(this.refPh(n), ctx.st); break;
+        case "R": this.cited(n); flow.html(this.refPh(n), ctx.st); break;
         case "S": this.sageSeen(n.n); this.magmaUsed(n.it); flow.html(inlineHtml(stateOf(this.sageStates, n.n, n.it, this.opts.run), n.it, esc, (l) => this.math(l, false), n.n + 1), ctx.st); break;
         case "own": this.problem("own", n.name); break;
         case "U": flow.html('<span class="sagechip s-notrun">' + esc(n.msg ?? "\\" + n.name + " is not supported in this preview: not run") + "</span>", ctx.st); break;
@@ -1052,7 +1054,16 @@ class Renderer {
     flow.html(h, ctx.st);
   }
   arrayEnv(n, ctx, flow) { flow.html(this.math("\\begin{array}" + this.mathStr(n.kids) + "\\end{array}", false), ctx.st); }
+  // (the keys the document cites, \cite's through macros included and \nocite's, outside the bibliography itself (its
+  //  "In ... \cite{parent}"): what BibTeX reads from the .aux, so a .bib's .bbl is made for these (inputs.ts citesDiffer);
+  //  at most CITE_KEYS)
+  cited(n, keys) {
+    if (this.inBib || !(keys !== undefined || /^cite/i.test(n?.cmd ?? ""))) return;
+    const c = (this.cites ??= { all: false, keys: new Set() });
+    for (const k of String(keys ?? n.key).split(",").map((x) => x.trim()).filter(Boolean)) { if (k === "*") c.all = true; else if (c.keys.size < CITE_KEYS) c.keys.add(k); }
+  }
   bibliography(n, ctx, flow) {
+    this.bibSeen = true; this.inBib = true;
     const [w, j] = this.arg(n.kids, -1);
     const kids = n.kids.slice(j + 1);
     flow.block('<h2 class="bibhead">' + (this.book ? "Bibliography" : "References") + "</h2>");
@@ -1079,7 +1090,7 @@ class Renderer {
     }
     if (li) flow.close(li);
     if (widest > 2.6) b.attrs += ' style="padding-left:' + widest.toFixed(2) + 'em"';
-    flow.close(b);
+    flow.close(b); this.inBib = false;
   }
 
   // ---- picture (LaTeX picture environment -> SVG)
@@ -1172,7 +1183,8 @@ class Renderer {
   //  mark's title); with none (BibTeX not run, no .bib read), the key, which is all there is to show)
   citeMiss(k, plain) {
     if (plain) return "?";
-    return this.bib.size ? '<span class="missing" title="' + esc(k) + '">?</span>' : '<span class="missing">' + esc(k) + "</span>";
+    // (a bibliography read, even one with none of the cited keys, makes a missing key "?")
+    return this.bib.size || this.bibSeen ? '<span class="missing" title="' + esc(k) + '">?</span>' : '<span class="missing">' + esc(k) + "</span>";
   }
   natCite(r, plain) {
     const link = (b) => (plain ? String(b.num) : '<a href="#' + b.id + '">' + b.num + "</a>");
@@ -1535,6 +1547,7 @@ const CMDS = {
   printindex: function (nodes, i, ctx, flow) { flow.block('<div class="placeholder">[index: not generated in this prototype]</div>'); return i; },
   includepdf: function (nodes, i, ctx, flow) { const [, j0] = this.opt(nodes, i); const [a, j] = this.arg(nodes, j0); flow.block('<div class="placeholder">[included PDF: ' + esc(this.str(a)) + "]</div>"); return j; },
   bibnote: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); this.footnote({ kids: a }, ctx, flow); return j; },
+  nocite: function (nodes, i) { const [a, j] = this.arg(nodes, i); this.cited(null, this.str(a)); return j; },
   footnotemark: function (nodes, i, ctx, flow) { const [, j] = this.opt(nodes, i); flow.html("<sup>" + (this.ctr.footnote + 1) + "</sup>", ctx.st); return j; },
   centerline: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.block('<div class="center"><div class="p al-c">' + this.inline(a, ctx) + "</div></div>"); return j; },
   bibitem: function (nodes, i) { const [, j0] = this.opt(nodes, i); const [, j] = this.arg(nodes, j0); return j; },
@@ -1690,6 +1703,7 @@ class PicParser {
 export function render(events, intern, opts) {
   const R = new Renderer(opts);
   const chunks = R.run(events, intern);
+  const cites = R.cites ? { all: R.cites.all, keys: [...R.cites.keys] } : { all: false, keys: [] };
   const unknown = [...R.unknown].sort((a, b) => b[1] - a[1]).slice(0, 40);
-  return { chunks, chunkPos: R.chunkPos, sageItems: R.sageItems, sageStates: R.sageStates, imageRefs: [...R.imageRefs], inputMisses: R.inputMisses, frames: R.frameList, problems: R.problems, beamer: R.cls === "beamer", needBeamer: !beamer && (R.cls === "beamer" || !!R.needBeamer), stats: Object.assign({}, R.stats, { unknown, labels: R.labels.size, refs: R.refs.length, toc: R.toc.length, sageItems: R.sageItems.length }) };
+  return { chunks, chunkPos: R.chunkPos, sageItems: R.sageItems, sageStates: R.sageStates, imageRefs: [...R.imageRefs], inputMisses: R.inputMisses, frames: R.frameList, problems: R.problems, cites, beamer: R.cls === "beamer", needBeamer: !beamer && (R.cls === "beamer" || !!R.needBeamer), stats: Object.assign({}, R.stats, { unknown, labels: R.labels.size, refs: R.refs.length, toc: R.toc.length, sageItems: R.sageItems.length }) };
 }

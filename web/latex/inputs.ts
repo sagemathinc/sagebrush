@@ -17,7 +17,8 @@ export type Known = { text: string } | { why: string } | { absent: true };
  * candidate paths the host should look at next: unknown ones for each name, in order, up to the first that might
  * be it). The .tex itself is the engine's main.tex; `jobname` is its name, as TeX's \jobname, and `jobname`.bbl is looked
  * for by that exact name. `relativeToFile`: the folders named from the file's (the CLI). */
-export function engineInputs(docPath: string, known: Map<string, Known>, relativeToFile = false, main?: string, makeBbl?: (texts: string[], read: (name: string) => string | undefined) => string | null) {
+type Cited = { all: boolean; keys: string[] };
+export function engineInputs(docPath: string, known: Map<string, Known>, relativeToFile = false, main?: string, makeBbl?: (texts: string[], read: (name: string) => string | undefined, cited?: Cited) => { bbl: string; cited: Cited } | null, cited?: Cited) {
   const files = new Map<string, string>();
   for (const [p, k] of known) if ("text" in k && p !== docPath) files.set(p, k.text);
   // (TeX's \jobname: the .tex's name without its folder and ".tex"; \bibliography reads \jobname.bbl by that exact name,
@@ -63,14 +64,41 @@ export function engineInputs(docPath: string, known: Map<string, Known>, relativ
   const k0 = known.get(bblPath);
   if (main !== undefined && makeBbl && k0 !== undefined && "absent" in k0) {
     const texts = [main, ...[...files].filter(([p]) => !/\.bib$/i.test(p)).map(([, t]) => t)];
-    const bbl0 = makeBbl(texts, (nm) => { const r = resolve(nm); return r.key ? files.get(r.key) : undefined; });
-    if (bbl0 !== null) { files.set(bblPath, bbl0); made = true; }
+    const m = makeBbl(texts, (nm) => { const r = resolve(nm); return r.key ? files.get(r.key) : undefined; }, cited);
+    if (m !== null) { files.set(bblPath, m.bbl); made = true; return { files, resolve, wanted, jobname, bbl: m.bbl, cited: m.cited }; }
   }
-  return { files, resolve, wanted, jobname };
+  return { files, resolve, wanted, jobname, bbl: undefined as string | undefined, cited: undefined as Cited | undefined };
 }
 
 /** An included file's bytes as the engine's text, or why not, against what is already kept (`kept` bytes, `count`
  * files). */
+/** Whether a render cited other keys than a .bbl was made for (a \\cite inside a macro, a \\nocite inside \\verb): then the
+ * .bbl is made again for the render's own, as LaTeX's second run reads the citations its first wrote. Keys as BibTeX
+ * matches them, whatever their case. */
+export function citesDiffer(a: Cited | undefined, b: Cited | undefined): boolean {
+  if (!a || !b) return false;
+  const set = (c: Cited) => [...new Set(c.keys.map((k) => k.toLowerCase()))].sort().join(",");
+  return a.all !== b.all || set(a) !== set(b);
+}
+
+type Made = ReturnType<typeof engineInputs>;
+/** The inputs' version the engine compares (pipeline.mjs: a change renders from the start): the host's, and a made .bbl's
+ * hash, so an edit that changes the citations, and so the .bbl, isn't rendered on the old one; the same .bbl keeps the
+ * incremental rendering. */
+export function inputsVersion(ei: Made, host: number): string | number {
+  if (ei.bbl === undefined) return host;
+  let h = 0x811c9dc5; for (let i = 0; i < ei.bbl.length; i++) { h ^= ei.bbl.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return host + ":" + (h >>> 0).toString(16);
+}
+/** A render with a .bib's .bbl made for the keys it cites: `make(cited)` the inputs (cited: the keys a render cited, or none
+ * for those the texts show), `render` with them; when the render cited other keys than the .bbl was made for, made again
+ * for those and rendered again, once (citesDiffer). The worker's and the tests' one way. */
+export function renderInputs<R extends { cites?: Cited }>(make: (cited?: Cited) => Made, render: (ei: Made) => R): { r: R; ei: Made } {
+  let ei = make(), r = render(ei);
+  if (citesDiffer(ei.cited, r.cites)) { ei = make(r.cites); r = render(ei); }
+  return { r, ei };
+}
+
 export function admitInput(bytes: Uint8Array, kept: number, count: number, b = INPUT_BOUNDS): Known {
   if (count >= b.files) return { why: "too many included files (" + b.files + ")" };
   if (bytes.length > b.perFile || kept + bytes.length > b.total) return { why: "too large" };

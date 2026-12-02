@@ -1252,20 +1252,25 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   //  .bbl recorded by BibTeX 0.99d (TeX Live 2025) with plain.bst and \nocite{*}: every entry the same (a tie as a space, as above), and in
   //  the same order: an entry with no author or key sorts first; inproceedings' organization; techreport's and
   //  mastersthesis' cases; proceedings; inbook's type; "Number n in series")
-  for (const n of ["probe", "probe2"]) {
+  // (probe3: only some keys cited, so BibTeX's min-crossrefs (a parent of two cited children listed, the children
+  //  "In Tan \\cite{proc}") and a lone child's parent not listed; "@" at a line start inside braces; plain's journal
+  //  macro ipl; the sort key's spacing, "Cruz, Zed" before "Cruz Baker, Ada")
+  const P3 = ["pa", "pb", "ic", "ja", "jb", "v1", "v2", "at", "ipl1", "short", "long"];
+  for (const [n, cites] of [["probe", null], ["probe2", null], ["probe3", P3]]) {
     const dir = new URL("../../test/fixtures/latex/bibtex/", import.meta.url).pathname;
     const raw = (s) => s.split("\\bibitem").slice(1).map((x) => x.replace(/\\end\{thebibliography\}[\s\S]*$/, "").replace(/~/g, " ").replace(/\s+/g, " ").trim());
-    const want = raw(readFileSync(dir + n + ".bbl", "utf8")), got = raw(B.bibToBbl([readFileSync(dir + n + ".bib", "utf8")], { all: true, keys: [] }));
+    const want = raw(readFileSync(dir + n + ".bbl", "utf8")), got = raw(B.bibToBbl([readFileSync(dir + n + ".bib", "utf8")], cites ? { all: false, keys: cites } : { all: true, keys: [] }));
     const diff = want.map((x, k) => [x, got[k]]).filter(([x, y]) => x !== y);
-    check("bib-plain-differential-" + n, want.length >= 16 && got.length === want.length && diff.length === 0, diff.slice(0, 2));
+    check("bib-plain-differential-" + n, want.length >= 14 && got.length === want.length && diff.length === 0, diff.slice(0, 2));
   }
   // (the cited ones only, each with the key as cited (BibTeX's keys match whatever their case); one not in the .bib left out)
   const some = B.bibToBbl([FIX], B.citedKeys(["\\cite{Knuth84} \\nocite{tr} % \\cite{thesis}\n\\citep[p.~2]{nosuch, lamport94}"]));
   check("bib-cited-only", JSON.stringify(items(some).map((x) => /^\{([^}]*)\}/.exec(x)[1])) === JSON.stringify(["Knuth84", "lamport94", "tr"]), items(some));
-  // (crossref: the fields the entry lacks from its parent, its title the booktitle; a doi, an eprint, a url, simply)
+  // (crossref, a parent not listed: the fields the entry lacks from its parent, as BibTeX gives them (no booktitle from
+  //  its title, so no "In ..."); a doi, an eprint, a url, simply)
   const CR = "@incollection{part, author={John Doe}, title={A Chapter}, crossref={coll}, pages={5-9}}\n@book{coll, editor={Ed Itor}, title={The Collection}, publisher={Springer}, year=2001}\n@misc{arx, author={Ann Arx}, title={A Preprint}, eprint={2401.00001}, archivePrefix={arXiv}, year={2024}, doi={10.1000/xyz}, url={https://example.org/a}}";
   const cr = items(B.bibToBbl([CR], { all: false, keys: ["part", "arx"] }));
-  check("bib-crossref-and-links", cr.length === 2 && cr[1] === "{part} John Doe. \\newblock A chapter. \\newblock In Ed Itor, editor, {\\em The Collection}, pages 5--9. Springer, 2001."
+  check("bib-crossref-and-links", cr.length === 2 && cr[1] === "{part} John Doe. \\newblock A chapter. \\newblock pages 5--9. Springer, 2001."
     && cr[0] === "{arx} Ann Arx. \\newblock A preprint, 2024. \\newblock doi:10.1000/xyz, arXiv:2401.00001, \\url{https://example.org/a}.", cr);
   // (a malformed entry ends at the next "@"; a repeated key keeps the first, as BibTeX does; @string's seen by the files after)
   const bad = B.parseBib("@article{x, title = {Unclosed\n@article{y, title={Y}}\n@article{y, title={Second}}\n@string{s={Shared}}");
@@ -1287,6 +1292,9 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   const r = run(new Map([["/ex/paper.bbl", { absent: true }], ["/ex/refs.bib", { text: FIX }]])), h = r.chunks.join(""), t = plain(h);
   check("bib-engine", /A \[1, 2\]\. B \[3\]\. C \[\?\]\./.test(t) && /\[1\] Donald E\. Knuth\. Literate programming\. The Computer Journal, 27\(2\):97–111, May 1984\./.test(t)
     && /\[3\] John von Neumann, Oskar Morgenstern, et al\./.test(t) && !/BibTeX is not run/.test(t) && /<span class="missing" title="nosuch">\?<\/span>/.test(h), t.slice(0, 600));
+  // (a .bib read but none of the cited keys in it: "?" all the same, as LaTeX shows, never the key)
+  const mo = run(new Map([["/ex/paper.bbl", { absent: true }], ["/ex/refs.bib", { text: FIX }]]), DOC.replace(/A \\cite[\s\S]*?C \\cite\{nosuch\}\./, "Only \\cite{missing}."));
+  check("bib-only-missing", /Only \[\?\]\./.test(plain(mo.chunks.join(""))) && !/\[missing\]/.test(plain(mo.chunks.join(""))), plain(mo.chunks.join("")).slice(0, 200));
   check("bib-asked", r.inputRefs.includes("paper.bbl") && r.inputRefs.includes("refs.bib") && JSON.stringify(engineInputs("/ex/paper.tex", new Map()).wanted(["refs.bib"])) === JSON.stringify(["/ex/refs.bib"]), r.inputRefs);
   // (a .bbl beside it wins: BibTeX's own; before the host knows whether there is one, or before refs.bib is read, or with
   //  no text given, nothing is made: the placeholder, keys in brackets, as before)
@@ -1300,6 +1308,29 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   const MAIN = "\\documentclass{article}\n\\begin{document}\n\\input{body}\n\\end{document}\n";
   const ib = plain(run(new Map([["/ex/body.tex", { text: "See \\cite{tr}.\n\\bibliography{refs}\n" }], ["/ex/paper.bbl", { absent: true }], ["/ex/refs.bib", { text: FIX }]]), MAIN).chunks.join(""));
   check("bib-from-input", /See \[1\]\./.test(ib) && /\[1\] Bob Writer\. A report\. Technical Report 42, MIT, 1999\./.test(ib), ib.slice(0, 300));
+  // ---- the keys the render cites, as BibTeX reads them from the .aux (inputs.ts renderInputs, the worker's way): a \cite
+  // inside a macro gets its entry; a \nocite{*} inside \verb is text, not a citation (pdfLaTeX with BibTeX's plain: [1]
+  // and only that entry, each)
+  const { renderInputs, inputsVersion } = await import("./inputs.ts");
+  const KNOWN = new Map([["/ex/paper.bbl", { absent: true }], ["/ex/refs.bib", { text: FIX }]]);
+  const live = (eng, main, version = 1, cold = false) => renderInputs((cited) => engineInputs("/ex/paper.tex", KNOWN, false, main, B.bblFor, cited),
+    (ei) => eng.update(main, { cold, inputs: { files: ei.files, resolve: ei.resolve, jobname: ei.jobname, version: inputsVersion(ei, version) } })).r;
+  const doc = (body, pre = "") => "\\documentclass{article}\n" + pre + "\\begin{document}\n" + body + "\n\\bibliographystyle{plain}\n\\bibliography{refs}\n\\end{document}\n";
+  const mc = plain(live(new Engine(), doc("See \\sourcecite{tr}.", "\\newcommand{\\sourcecite}[1]{\\cite{#1}}\n"), 1, true).chunks.join(""));
+  check("bib-cite-in-macro", /See \[1\]\./.test(mc) && /\[1\] Bob Writer\. A report\./.test(mc) && !/\[tr\]/.test(mc), mc.slice(0, 300));
+  const vb = plain(live(new Engine(), doc("\\verb|\\nocite{*}| and \\cite{tr}."), 1, true).chunks.join(""));
+  check("bib-nocite-in-verb", /and \[1\]\./.test(vb) && /\[1\] Bob Writer/.test(vb) && !/Knuth|Lamport/.test(vb), vb.slice(0, 300));
+  // (an edit that changes the citations, the host's version the same: rendered on the new .bbl, as a cold render is)
+  const eng = new Engine();
+  live(eng, doc("See \\cite{knuth84}."), 7, true);
+  const edited = plain(live(eng, doc("See \\cite{tr}."), 7).chunks.join("")), cold = plain(live(new Engine(), doc("See \\cite{tr}."), 7, true).chunks.join(""));
+  check("bib-edit-not-stale", edited === cold && /See \[1\]\./.test(edited) && /Bob Writer/.test(edited) && !/Knuth/.test(edited), { edited: edited.slice(0, 200), cold: cold.slice(0, 200) });
+  // (17 .bib files, each read: a key in the last one gets its entry)
+  const many = new Map([["/ex/paper.bbl", { absent: true }]]);
+  for (let k = 1; k <= 17; k++) many.set("/ex/b" + k + ".bib", { text: "@misc{k" + k + ", author={Ann Author" + k + "}, title={T" + k + "}, year=2000}" });
+  const M17 = "\\documentclass{article}\n\\begin{document}\nSee \\cite{k17}.\n\\bibliographystyle{plain}\n\\bibliography{" + Array.from({ length: 17 }, (_, k) => "b" + (k + 1)).join(",") + "}\n\\end{document}\n";
+  const r17 = run(many, M17), t17 = plain(r17.chunks.join(""));
+  check("bib-seventeen-files", /See \[1\]\./.test(t17) && /Ann Author17/.test(t17) && ["b1.bib", "b17.bib"].every((x) => r17.inputRefs.includes(x)), { t: t17.slice(0, 200), refs: r17.inputRefs });
 }
 
 // ---- \bibliography{refs} reads \jobname.bbl, the thebibliography BibTeX wrote beside the .tex (inputs.ts jobname, the

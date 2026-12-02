@@ -11,7 +11,17 @@ export type Bib = { entries: Map<string, Entry>; strings: Map<string, string> };
 const MONTHS: [string, string][] = [["jan", "January"], ["feb", "February"], ["mar", "March"], ["apr", "April"], ["may", "May"], ["jun", "June"],
   ["jul", "July"], ["aug", "August"], ["sep", "September"], ["oct", "October"], ["nov", "November"], ["dec", "December"]];
 
-export const newBib = (): Bib => ({ entries: new Map(), strings: new Map(MONTHS) });
+// (plain.bst's own MACROs besides the months: its journal abbreviations)
+const JOURNALS: [string, string][] = [["acmcs", "ACM Computing Surveys"], ["acta", "Acta Informatica"], ["cacm", "Communications of the ACM"],
+  ["ibmjrd", "IBM Journal of Research and Development"], ["ibmsj", "IBM Systems Journal"], ["ieeese", "IEEE Transactions on Software Engineering"],
+  ["ieeetc", "IEEE Transactions on Computers"], ["ieeetcad", "IEEE Transactions on Computer-Aided Design of Integrated Circuits"],
+  ["ipl", "Information Processing Letters"], ["jacm", "Journal of the ACM"], ["jcss", "Journal of Computer and System Sciences"],
+  ["scp", "Science of Computer Programming"], ["sicomp", "SIAM Journal on Computing"], ["tocs", "ACM Transactions on Computer Systems"],
+  ["tods", "ACM Transactions on Database Systems"], ["tog", "ACM Transactions on Graphics"], ["toms", "ACM Transactions on Mathematical Software"],
+  ["toois", "ACM Transactions on Office Information Systems"], ["toplas", "ACM Transactions on Programming Languages and Systems"],
+  ["tcs", "Theoretical Computer Science"]];
+
+export const newBib = (): Bib => ({ entries: new Map(), strings: new Map([...MONTHS, ...JOURNALS]) });
 
 /** One .bib's @string's and entries added to `bib` (its @string's are seen by the files after it, as BibTeX reads them in
  * order; an entry whose key is already there is left out, as BibTeX keeps the first). Text outside an entry is a
@@ -24,7 +34,13 @@ export function parseBib(text: string, bib: Bib = newBib()): Bib {
   // (an unclosed value ends at a line that starts an entry, "@" and a letter: the entries after it are read)
   const nextEntry = (j: number) => { const re = /\n[ \t]*@[A-Za-z]/y; re.lastIndex = j; return re.test(text); };
   // (the index of the "}" closing the "{" at `at`, or where an unclosed one ends)
-  const balanced = (at: number) => { let d = 0; for (let j = at; j < n; j++) { if (text[j] === "{") d++; else if (text[j] === "}" && --d === 0) return j; else if (nextEntry(j)) return j; } return n; };
+  // (as BibTeX: an "@" inside braces is text; only a group that never closes ends at the next line starting an entry)
+  const balanced = (at: number) => {
+    let d = 0;
+    for (let j = at; j < n; j++) { if (text[j] === "{") d++; else if (text[j] === "}" && --d === 0) return j; }
+    d = 0; for (let j = at; j < n; j++) { if (text[j] === "{") d++; else if (text[j] === "}" && --d === 0) return j; else if (nextEntry(j)) return j; }
+    return n;
+  };;
   const value = (): string => {
     let out = "";
     for (;;) {
@@ -155,20 +171,29 @@ export function titleCase(s: string): string {
 const lower = (s: string) => titleCase("x" + s).slice(1).replace(/^./, (c) => c.toLowerCase());
 const dashify = (p: string) => p.replace(/(\d)\s*-\s*(?=\d)/g, "$1--").replace(/(\d)\s*--+\s*(?=\d)/g, "$1--");
 /** BibTeX's purify$: letters, digits and spaces, a special character as its letter. */
-const purify = (s: string) => s.replace(/\\[A-Za-z]+\s*|\\./g, "").replace(/-/g, " ").replace(/[^A-Za-z0-9\s]/g, "").replace(/\s+/g, " ").trim();
+// (spaces kept as they are: plain's sort key separates a name's parts by two and the names by three)
+const purify = (s: string) => s.replace(/\\[A-Za-z]+\s*|\\./g, "").replace(/[-~]/g, " ").replace(/[^A-Za-z0-9\s]/g, "");
 
 // (the names part of plain's sort key, by type, as its presort: book and inbook author, else editor; proceedings editor,
 //  else organization; manual author, else organization; every other type author only; then the key field; else empty,
 //  so the entry sorts first: plain warns "to sort, need author or key")
 function sortKey(e: Entry): string {
   const f = e.fields, t = e.type;
-  const names = (s: string) => splitNames(s).map((x) => { const p = nameParts(x); return [p.von, p.last, p.first, p.jr].filter(Boolean).join(" "); }).join("   ");
-  const org = (o: string) => o.replace(/^The\s+/, "");
-  const by = (...ks: string[]) => { for (const k of ks) { const v = f.get(k); if (v) return k === "organization" ? org(v) : k === "key" ? v : names(v); } return ""; };
+  // (sort.format.names: each name "{vv{ } }{ll{ }}{  ff{ }}{  jj{ }}", sortified, the names joined by three spaces, a last
+  //  "others" as "et al"; so "Cruz  zed" sorts before "Cruz Baker  ada", as BibTeX's)
+  const sortify = (x: string) => purify(x).toLowerCase();
+  const names = (s: string) => splitNames(s).map((x, k, all) => {
+    if (k === all.length - 1 && k > 0 && x.toLowerCase() === "others") return "et al";
+    const p = nameParts(x);
+    return sortify((p.von ? p.von + " " : "") + p.last + (p.first ? "  " + p.first : "") + (p.jr ? "  " + p.jr : ""));
+  }).join("   ");
+  const chop = (x: string) => x.replace(/^The /, "");
+  const by = (...ks: string[]) => { for (const k of ks) { const v = f.get(k); if (v) return k === "organization" ? sortify(chop(v)) : k === "key" ? sortify(v) : names(v); } return ""; };
   const who = t === "book" || t === "inbook" ? by("author", "editor", "key") : t === "proceedings" ? by("editor", "organization", "key")
     : t === "manual" ? by("author", "organization", "key") : by("author", "key");
-  const title = (f.get("title") ?? "").replace(/^(A|An|The)\s+/, "");
-  return (purify(who) + "    " + (f.get("year") ?? "") + "    " + purify(title)).toLowerCase();
+  // (sort.format.title: "A ", "An ", "The " chopped, in that order, once each)
+  const title = (f.get("title") ?? "").replace(/^A /, "").replace(/^An /, "").replace(/^The /, "");
+  return (who + "    " + sortify(f.get("year") ?? "") + "    " + sortify(title)).slice(0, 250);
 }
 
 // (plain's output: a state machine of sentences and blocks. output writes ", " in a sentence, ". " after new.sentence,
@@ -202,7 +227,27 @@ export function formatEntry(e: Entry): string {
   const chapterPages = () => f("chapter") ? tie(f("type") ? lower(f("type")) : "chapter", f("chapter")) + (pages ? ", " + pages : "") : pages;
   const inEdBooktitle = f("booktitle") ? "In " + (eds ? eds + ", " : "") + em(f("booktitle")) : "";
   const thesis = (dflt: string) => (f("type") ? titleCase(f("type")) : dflt);
-  if (t === "article") {
+  // (a listed parent: plain's format.*.crossref, the parent named by \cite)
+  const xref = f("crossref");
+  const xEditor = () => {
+    const ns = splitNames(f("editor")), last = (x: string) => { const p = nameParts(x); return (p.von ? p.von + "~" : "") + p.last; };
+    if (ns.length > 2) return last(ns[0]) + " et~al.";
+    if (ns.length === 2) return last(ns[0]) + (ns[1].toLowerCase() === "others" ? " et~al." : " and " + last(ns[1]));
+    return last(ns[0]);
+  };
+  const noEditor = !f("editor") || f("editor") === f("author");
+  const xIncoll = () => (noEditor ? (f("key") ? "In " + f("key") : f("booktitle") ? "In {\\em " + f("booktitle") + "\\/}" : "") : "In " + xEditor()) + " \\cite{" + xref + "}";
+  const xBook = () => (f("volume") ? tie("Volume", f("volume")) + " of " : "In ") + (noEditor ? (f("key") ? f("key") : f("series") ? "{\\em " + f("series") + "\\/}" : "") : xEditor()) + " \\cite{" + xref + "}";
+  const xArticle = () => (f("key") ? "In " + f("key") : f("journal") ? "In {\\em " + f("journal") + "\\/}" : "") + " \\cite{" + xref + "}";
+  if (xref && t === "article") {
+    o.out(authors); o.block(); o.out(title); o.block(); o.out(xArticle()); o.out(pages);
+  } else if (xref && (t === "book" || t === "inbook")) {
+    o.out(authors || eds); o.block(); o.out(btitle);
+    if (t === "inbook") o.out(chapterPages());
+    o.block(); o.out(xBook()); o.out(edition); o.out(date);
+  } else if (xref && (t === "incollection" || t === "inproceedings" || t === "conference")) {
+    o.out(authors); o.block(); o.out(title); o.block(); o.out(xIncoll()); o.out(t === "incollection" ? chapterPages() : pages);
+  } else if (t === "article") {
     o.out(authors); o.block(); o.out(title); o.block(); o.out(em(f("journal")));
     let vnp = f("volume") + (f("number") ? "(" + f("number") + ")" : "");
     if (f("pages")) vnp = vnp ? vnp + ":" + dashify(f("pages")) : pages;
@@ -279,10 +324,19 @@ export function bibToBbl(bibs: string[], cited: { all: boolean; keys: string[] }
   const asCited = new Map<string, string>();
   for (const k of cited.keys) if (!asCited.has(k.toLowerCase())) asCited.set(k.toLowerCase(), k);
   const chosen = cited.all ? [...bib.entries.keys()] : [...asCited.keys()].filter((k) => bib.entries.has(k));
+  // (BibTeX's min-crossrefs, 2: a parent cross-referenced by two or more of the listed entries is listed too, and then
+  //  its children name it, "In ... \cite{parent}"; a parent not listed gives its fields to the child, whose crossref
+  //  field is then dropped, as BibTeX drops it)
+  const refs = new Map<string, number>();
+  for (const lk of chosen) { const p = bib.entries.get(lk)!.fields.get("crossref")?.toLowerCase(); if (p && bib.entries.has(p)) refs.set(p, (refs.get(p) ?? 0) + 1); }
+  for (const [p, k] of refs) if (k >= 2 && !chosen.includes(p)) chosen.push(p);
+  const listed = new Set(chosen);
   const items = chosen.map((lk) => {
     const e = bib.entries.get(lk)!, p = e.fields.get("crossref"), parent = p ? bib.entries.get(p.toLowerCase()) : undefined;
     const fields = new Map(e.fields);
-    if (parent) { for (const [k, v] of parent.fields) if (!fields.has(k) && k !== "crossref") fields.set(k, v); if (!e.fields.has("booktitle") && parent.fields.has("title")) fields.set("booktitle", parent.fields.get("title")!); }
+    // (the parent's fields the child lacks, as BibTeX gives them: its title is the parent's own, never the child's booktitle)
+    if (parent) { for (const [k, v] of parent.fields) if (!fields.has(k) && k !== "crossref") fields.set(k, v); }
+    if (!parent || !listed.has(p!.toLowerCase())) fields.delete("crossref");
     const ent = { type: e.type, key: asCited.get(lk) ?? e.key, fields };
     return { ent, sort: sortKey(ent) };
   });
@@ -292,7 +346,10 @@ export function bibToBbl(bibs: string[], cited: { all: boolean; keys: string[] }
 
 /** The .bbl for a document's texts (its own and its included files'), the .bib files its \bibliography names read by
  * `read` (undefined for one not read): null if none is. inputs.ts's engineInputs takes it as its `makeBbl`. */
-export function bblFor(texts: string[], read: (name: string) => string | undefined): string | null {
+export type Cited = { all: boolean; keys: string[] };
+/** `cited`: the keys a render cited (render.mjs's cites, \cite's through macros included), else those the texts show. */
+export function bblFor(texts: string[], read: (name: string) => string | undefined, cited?: Cited): { bbl: string; cited: Cited } | null {
   const bibs = bibNames(texts).map(read).filter((t): t is string => typeof t === "string");
-  return bibs.length ? bibToBbl(bibs, citedKeys(texts)) : null;
+  const c = cited ?? citedKeys(texts);
+  return bibs.length ? { bbl: bibToBbl(bibs, c), cited: c } : null;
 }
