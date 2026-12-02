@@ -1329,7 +1329,8 @@ jobs:
         timeout-minutes: 10
         run: cd "$RUNNER_TEMP/pw" && npx playwright install --with-deps firefox
       - name: code runs in the sandboxed runner in Firefox (a shared notebook and the notebook page)
-        timeout-minutes: 5
+        # (the install's two bounded attempts, scripts/ci-npm-ci.sh, and then the check)
+        timeout-minutes: 12
         run: |
           scripts/ci-npm-ci.sh web/site
           BROWSER=firefox PLAYWRIGHT="$RUNNER_TEMP/pw" node web/share/test-runner-engines.mjs
