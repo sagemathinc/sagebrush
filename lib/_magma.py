@@ -631,7 +631,15 @@ class _MCycle(MTuple):
     def __call__(self, *args):
         # (1, 2)(3, 4): a product of cycles, for G!(1, 2)(3, 4) (the
         # translator reads the next one as a call)
-        return _MCycles([self, _MCycle(args)])
+        return _MCycles([self, _next_cycle(args)])
+
+
+def _next_cycle(args):
+    """The next cycle of a product, (1, 5) in (1, 2)(1, 5): made as a cycle is (_cycle), at its own "(" (the call
+    being made, _call's), where Magma 2.18-5 says its errors: G!(1, 2)(1, 5) in Sym(4), G!(1, 2)(1, "two")."""
+    if not args:
+        return _MCycle(args)
+    return _cycle(list(args), _CALLPOS[-1][0] if _CALLPOS else None)
 
 
 # How many permutation groups' contexts the running code is in: G!x evaluates x in G's (_coerce_ctx), so that a
@@ -683,6 +691,18 @@ def _universe_ctx(U, make, pos=None, kind="seq"):
         _univ_leave(U)
 
 
+def _univ_scope(U, pos=None, kind="seq"):
+    """[ U | ... ] whose elements bind names in this scope (a quantifier's witnesses), which _universe_ctx's lambda
+    would make its own: the translator makes the collection in a one-pass comprehension over this, [ ctor(items)
+    for _mu in _univ_scope(U) ][0], whose := targets are the enclosing scope's (PEP 572); U's context is left when
+    the comprehension asks for the next value, or, when an element's error ends it, as the generator is closed."""
+    _univ_enter(U, pos, kind)
+    try:
+        yield U
+    finally:
+        _univ_leave(U)
+
+
 # Magma's words for an element of [ U | ... ] that isn't in U, by the kind of collection: (message, where, blank)
 _UNIVERSE_ERRORS = {
     "seq": ("Coerce failed for sequence element", "[ ... ]", True),
@@ -690,6 +710,9 @@ _UNIVERSE_ERRORS = {
     "iset": ("Cannot coerce argument %d into the universe", "{@ ... @}", True),
     "mset": ("Cannot coerce argument %d into the universe", "sub< ... >", True),
     "seq-comp": ("Cannot coerce element into the universe", "sequence construction", False),
+    "set-comp": ("Cannot coerce element into the universe", "set construction", False),
+    "iset-comp": ("Cannot coerce element into the universe", "indexed set construction", False),
+    "mset-comp": ("Cannot coerce element into the universe", "multiset construction", False),
 }
 
 
@@ -758,7 +781,7 @@ class _MCycles(list):
     coercion takes one."""
 
     def __call__(self, *args):
-        return _MCycles(list(self) + [_MCycle(args)])
+        return _MCycles(list(self) + [_next_cycle(args)])
 
     def __repr__(self):
         raise MagmaError("a product of cycles outside G!( ... ) is not supported yet")
