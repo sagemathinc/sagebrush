@@ -40,4 +40,8 @@ bad("name: x\n", /no jobs/, "no jobs block");
 bad(wf({ jobs: ["a", "b", "python_smoke"] }), /^python_smoke isn't in ci's needs$/, "an underscore job outside the needs");
 bad(wf({ jobs: ["a", "b", "Lint"], needs: ["a", "b", "Lint"] }), /^Lint isn't in ci's RESULTS$/, "a capitalised job outside RESULTS");
 ok(wf({ jobs: ["a", "b", "python_smoke"], needs: ["a", "b", "python_smoke"], results: ["a", "b", "python_smoke"] }), "an underscore job listed");
+// (a YAML comment after a job id, or after a needs entry: still read; Codex on #3313)
+bad(wf({ extra: "  python_smoke: # Check Python compatibility\n    runs-on: x\n    steps:\n      - run: false\n" }), /^python_smoke isn't in ci's needs$/, "a commented job outside the needs");
+bad(wf({ extra: "  python_smoke: # c\n    runs-on: x\n    steps:\n      - run: false\n" }), /^python_smoke isn't in ci's RESULTS$/, "a commented job outside RESULTS");
+ok(wf({ jobs: ["a", "b"], needs: ["a # the first", "b"] }), "a commented needs entry");
 console.log(`check-ci-summary: ${n} planted cases pass`);

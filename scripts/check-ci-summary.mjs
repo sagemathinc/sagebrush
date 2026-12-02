@@ -25,11 +25,13 @@ export const NOT_GATED = new Map([
 export function problems(text, notGated = NOT_GATED) {
   const body = String(text).split(/\njobs:\n/)[1];
   if (body === undefined) return ["no jobs: block"];
-  // (a job id: letters, digits, "-" and "_", starting with a letter or "_", as GitHub allows)
-  const names = [...body.matchAll(/^ {2}([A-Za-z_][A-Za-z0-9_-]*):\n/gm)].map((m) => m[1]);
+  // (a job id: letters, digits, "-" and "_", starting with a letter or "_", as GitHub allows; a YAML comment may follow
+  // the colon, as may a needs entry: Codex on #3313)
+  const KEY = /^ {2}([A-Za-z_][A-Za-z0-9_-]*):[ \t]*(?:#[^\n]*)?\n/gm;
+  const names = [...body.matchAll(KEY)].map((m) => m[1]);
   if (!names.includes(SUMMARY)) return [`no ${SUMMARY} job`];
-  const block = body.split(new RegExp(`^ {2}${SUMMARY}:\\n`, "m"))[1].split(/^ {2}[A-Za-z_][A-Za-z0-9_-]*:\n/m)[0];
-  const needsText = /^ {4}needs:\n((?: {6}- [A-Za-z_][A-Za-z0-9_-]*\n)+)/m.exec(block)?.[1];
+  const block = body.split(new RegExp(`^ {2}${SUMMARY}:[ \\t]*(?:#[^\\n]*)?\\n`, "m"))[1].split(/^ {2}[A-Za-z_][A-Za-z0-9_-]*:[ \t]*(?:#[^\n]*)?\n/m)[0];
+  const needsText = /^ {4}needs:[ \t]*(?:#[^\n]*)?\n((?: {6}- [A-Za-z_][A-Za-z0-9_-]*[ \t]*(?:#[^\n]*)?\n)+)/m.exec(block)?.[1];
   if (!needsText) return [`the ${SUMMARY} job has no needs list`];
   const needs = new Set([...needsText.matchAll(/- ([A-Za-z_][A-Za-z0-9_-]*)/g)].map((m) => m[1]));
   const resultsText = /RESULTS: >-\n((?: {12}.*\n)+)/.exec(block)?.[1];

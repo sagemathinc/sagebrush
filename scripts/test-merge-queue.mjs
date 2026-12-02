@@ -279,6 +279,18 @@ try {
   // (a stacked entry whose base_sha is the entry ahead of it: still classified from where the stack leaves master, both
   // entries' files, since a passing run merges the entry ahead too; Codex on #3313)
   assert.equal(full(event(first, second)).files, '2', 'a stacked entry classifies the whole stack');
+  // (a later entry reverting an earlier one: the stack's net diff hides it, but each entry's own files count, so the
+  // reverted file is still classified; Codex on #3313)
+  {
+    const reverted = commit('README.md', 'base');
+    const p = join(dir, 'event.json');
+    writeFileSync(p, JSON.stringify(event(base, reverted)));
+    const r = classify(event(base, reverted));
+    assert.equal(r.status, 0, r.stderr);
+    const o = Object.fromEntries(r.stdout.trim().split('\n').map((line) => line.split('=')));
+    assert.ok(Number(o.files) >= 2, `the reverted README and new-input.txt are both classified (${o.files})`);
+    git('reset', '-q', '--hard', second);
+  }
   // (without the target branch to find the stack's base: classification fails, never a narrower set)
   git('update-ref', '-d', 'refs/remotes/origin/master');
   assert.notEqual(classify(event(first, second)).status, 0, 'no origin/master: classification fails');

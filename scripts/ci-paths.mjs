@@ -49,7 +49,11 @@ function changedFiles() {
     const tip = git("rev-parse", "--verify", "--quiet", `refs/remotes/origin/${target}^{commit}`);
     const stackBase = git("merge-base", tip, groupHead);
     git("merge-base", "--is-ancestor", stackBase, base);
-    return git("diff", "--name-only", "--no-renames", stackBase, groupHead).split("\n").filter(Boolean);
+    // (and every entry's own changes, not only the stack's net diff: a later entry reverting an earlier one's runtime
+    // change nets to nothing, yet the earlier entry lands with it, untested on its own (Codex on #3313))
+    const net = git("diff", "--name-only", "--no-renames", stackBase, groupHead).split("\n").filter(Boolean);
+    const each = git("log", "--format=", "--name-only", "--no-renames", `${stackBase}..${groupHead}`).split("\n").filter(Boolean);
+    return [...new Set([...net, ...each])];
   }
   if (event === "pull_request") {
     const base = `origin/${process.env.GITHUB_BASE_REF}`;
