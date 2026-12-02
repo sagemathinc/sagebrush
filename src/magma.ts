@@ -498,6 +498,11 @@ class Parser {
     }
     const t = this.next();
     this.expect(";");
+    // (outside any loop, break x is rejected as break is, in Magma's words)
+    if (!this.loops.length) {
+      this.reject(w, `A '${word}' can only be used inside a loop`);
+      return;
+    }
     const v = pyName(t.v);
     let j = this.loops.length - 1;
     while (j >= 0 && this.loops[j].v !== v) j--;
@@ -542,6 +547,9 @@ class Parser {
       const t = this.peek();
       const i0 = this.i;
       const saved = { out: this.out, n: this.out.length, ind: this.ind, fns: this.fns.length };
+      // (what the statement binds at the top level, restored if Magma rejects it: a rejected function definition
+      // doesn't make its name a function's for later calls)
+      const bound0 = new Map(this.bindings[0]);
       try {
         // each top-level statement on its own, as Magma runs them; what an
         // error does is up to _m._report (a file stops, a session goes on)
@@ -563,6 +571,7 @@ class Parser {
           // (in a file too; a cell stops: lib/_magma.py _compile_error)
           const r = this.rejected as { line: number; col: number; msg: string };
           this.out.length = saved.n;
+          this.bindings[0] = bound0;
           this.emit(`_m._compile_error(${r.line}, ${r.col}, ${JSON.stringify(r.msg)})`);
         } else if (this.topWitnesses.length) {
           const names = [...new Set(this.topWitnesses)].map((n) => JSON.stringify(n)).join(", ");
