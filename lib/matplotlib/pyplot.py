@@ -1483,7 +1483,7 @@ class Axes:
         # whose locators are shared (the fixed major ticks go in _rescale_views); the labels' rotation, each Axes' own,
         # kept)
         for ax in self._group("x"):
-            for k in ("_xminor", "_xminorfmt", "_xfmt"):
+            for k in ("_xminor", "_xminorfmt", "_xfmt", "xticklabels_pos"):
                 ax._opts.pop(k, None)
         old = self._opts.get("xscale", "linear")
         self._opts["xscale"] = s
@@ -1497,7 +1497,7 @@ class Axes:
         # whose locators are shared (the fixed major ticks go in _rescale_views); the labels' rotation, each Axes' own,
         # kept)
         for ax in self._group("y"):
-            for k in ("_yminor", "_yminorfmt", "_yfmt"):
+            for k in ("_yminor", "_yminorfmt", "_yfmt", "yticklabels_pos"):
                 ax._opts.pop(k, None)
         old = self._opts.get("yscale", "linear")
         self._opts["yscale"] = s

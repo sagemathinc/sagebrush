@@ -196,3 +196,6 @@ column("minor ticks widened a shared view, the same scale set again", shared_rel
 # that widened a view kept through the same log scale set again
 r3("fixed labels, a scale set again", lambda ax: (ax.plot([0, 1], [0, 1]), ax.set_xticks([0, 1], ["a", "b"]), ax.set_xscale("linear"), L(ax.get_xticklabels())[:3])[3])
 r3("minor ticks widened a log view, log set again", lambda ax: (ax.semilogx([1, 2], [1, 2]), ax.set_xticks([0.1, 10], minor=True), ax.set_xscale("log"), T(ax.get_xlim()))[3])
+# labels by position on automatic ticks, then a scale set again: matplotlib's default formatter's labels
+r3("positional labels, a scale set again", lambda ax: (ax.set_xticklabels(["FirstCustom", "SecondCustom"]), ax.set_xscale("linear"), L(ax.get_xticklabels()))[2])
+r3("no labels, a scale set again", lambda ax: (ax.set_xticklabels([]), ax.set_xscale("linear"), L(ax.get_xticklabels()))[2])
