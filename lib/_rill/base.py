@@ -844,10 +844,17 @@ def print_value(sess, v, digits=None):
         return
     if (isinstance(v, RVector) and v.attrs and "dim" in v.attrs and "names" in v.attrs
             and set(v.attrs) <= {"dim", "dimnames", "names"}):
-        # (a matrix that also has element names: the matrix, then attr(,"names") and the names, R 4.5.3)
-        print_value(sess, RVector(v.type, v.data, {k: a for k, a in v.attrs.items() if k != "names"}), digits)
-        sess.write_out('attr(,"names")\n')
-        print_value(sess, v.attrs["names"], digits)
+        # (a matrix that also has element names: the matrix, then attr(,"names") and the names, R 4.5.3; built
+        # whole before any is written, so a refusal part way prints nothing)
+        out, write = [], sess.write_out
+        sess.write_out = out.append
+        try:
+            print_value(sess, RVector(v.type, v.data, {k: a for k, a in v.attrs.items() if k != "names"}), digits)
+            sess.write_out('attr(,"names")\n')
+            print_value(sess, v.attrs["names"], digits)
+        finally:
+            sess.write_out = write
+        write("".join(out))
         return
     with _print_reservation(v):
         if fmt.print_value(v, sess.write_out, opts) is None:

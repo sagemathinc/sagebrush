@@ -1517,3 +1517,32 @@ print(json.dumps(out))
     assert.ok(peak < 100000, `${code}: ${peak} bytes allocated for strings of 1,000,001 characters`);
   }
 });
+
+// (review of the named-matrix printing) a matrix with element names prints whole or not at all: refused part way
+// for memory, nothing of it is written (R 4.5.3 prints it; the refusal must not leave half a matrix)
+test("§8.5: a named matrix refused while printing writes nothing", () => {
+  const got = py(`
+import json
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+import _memguard
+out = []
+s = Session(out.append, lambda t: None)
+s.evaluate(parse("m <- matrix(1:128, 16)")[0])
+s.evaluate(parse('names(m) <- c(paste(rep("a", 4096), collapse = ""), rep("b", 127))')[0])
+s.evaluate(parse("f <- formatC(m)")[0])
+s.evaluate(parse("print(f)")[0])
+whole = len("".join(out))
+del out[:]
+mem.SMALL_BYTES = 0
+mem._allowance = lambda: (60000 - mem.open_bytes(), None)
+try:
+    s.evaluate(parse("print(f)")[0])
+    res = "admitted"
+except _memguard.SagebrushMemoryError:
+    res = "refused"
+print(json.dumps([res, len("".join(out)), whole > 4096]))
+`);
+  assert.deepEqual(got, ["refused", 0, true]);
+});
