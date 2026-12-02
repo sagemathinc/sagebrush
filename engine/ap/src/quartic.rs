@@ -210,11 +210,15 @@ pub fn is_square(n: u128) -> Option<u128> {
     if !matches!(n % 11, 0 | 1 | 3 | 4 | 5 | 9) {
         return None;
     }
-    let mut r = (n as f64).sqrt() as u128;
+    // every root of a u128 is below 2^64, so with r clamped to u64::MAX no
+    // square below overflows: the float estimate can round up to 2^64, whose
+    // square wrapped (EN08-p2 F1: n = (2^64 - 1)^2 looped)
+    let top = u64::MAX as u128;
+    let mut r = ((n as f64).sqrt() as u128).min(top);
     while r * r > n {
         r -= 1;
     }
-    while (r + 1) * (r + 1) <= n {
+    while r < top && (r + 1) * (r + 1) <= n {
         r += 1;
     }
     (r * r == n).then_some(r)
@@ -411,6 +415,23 @@ fn search_impl(i: i128, j: i128, use_sieve: bool, max_cost: u64) -> Result<Searc
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // EN08-p2 F1: the roots near 2^64 (the float estimate rounds up to 2^64,
+    // whose square used to wrap and loop), their neighbours, and u128::MAX
+    #[test]
+    fn is_square_at_the_top_of_u128() {
+        for k in [1u128, 2, 3, 511, 512, 1023, 1024, 2048, 4096] {
+            let r = (1u128 << 64) - k;
+            assert_eq!(is_square(r * r), Some(r), "(2^64 - {})^2", k);
+            assert_eq!(is_square(r * r - 1), None);
+            if r * r < u128::MAX {
+                assert_eq!(is_square(r * r + 1), None);
+            }
+        }
+        assert_eq!(is_square(u128::MAX), None);
+        assert_eq!(is_square(0), Some(0));
+        assert_eq!(is_square(1 << 126), Some(1 << 63));
+    }
 
     #[test]
     fn squares() {

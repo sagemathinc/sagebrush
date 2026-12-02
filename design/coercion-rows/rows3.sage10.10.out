@@ -1,0 +1,15 @@
+RR(1)+RDF(1) => 2.00000000000000 | Real Field with 53 bits of precision
+RDF(1)+RR(1) => 2.0 | Real Double Field
+CC(1)+CDF(1) => 2.00000000000000 | Complex Field with 53 bits of precision
+CDF(1)+RR(1) => 2.0 | Complex Double Field
+RealField(100)(1)+RDF(1) => 2.0 | Real Double Field
+float(1)+RR(1) => 2.00000000000000 | Real Field with 53 bits of precision
+float(1)+QQ(1) => 2.0 | <class 'float'>
+int(1)+QQ(1) => 2 | Rational Field
+complex(1)+RR(1) => (2+0j) | <class 'complex'>
+True+ZZ(1) => 2 | Integer Ring
+ZZ(1)+GF(5)(1) => 2 | Finite Field of size 5
+QQ(1)+GF(5)(1) => TypeError: unsupported operand parent(s) for +: 'Rational Field' and 'Finite Field of size 5'
+GF(5)(1) == QQ(1) => False | <class 'bool'>
+GF(5)(1) == 1/2 => False | <class 'bool'>
+ZZ['x'](1) == QQ(1) => True | <class 'bool'>
