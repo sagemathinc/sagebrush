@@ -123,7 +123,7 @@ const fullTierPaths = [
   // MS-RSL: their suites run only in web-sync's full-tier shards; and the mirror's format, which its Worker validates
   // uploads with)
   /^web\/cloud\/share\//, /^web\/cloud\/remote\//, /^web\/cloud\/mirror\//, /^web\/cloud\/lti\//, /^web\/cloud\/support\//,
-  /^web\/cloud\/(?:sync|files|site|fund|portable)\//, /^web\/cloud\/ci-portable\.sh$/,
+  /^web\/cloud\/(?:sync|files|site|fund|portable|deploy|auto-dev)\//, /^web\/cloud\/ci-portable\.sh$/,
   /^web\/workspace\/agent-chat\/mirror-format\.ts$/,
   // data loss: save, Trash, export, purge, and the workspace's store and its migrations
   /^web\/workspace\/[^/]*(?:trash|export|purge|save)[^/]*$/, /^web\/workspace\/export\//,
@@ -268,6 +268,8 @@ const cpythonPaths = [
   // (web/notebook/test-pair-runner.mjs) and the terminal page (engine/py/remote_terminal_page.mjs), and what they import)
   /^web\/notebook\/(?:pair-tunnel|remote-client|remote-kernel|remote-terminal)\.js$/, /^web\/notebook\/test-pair-runner\.mjs$/,
   /^src\/wave-policy\.ts$/,
+  // (bench/core: its tests run in engine-cpython, test_expected_inputs.py against the engine wheel)
+  /^bench\/core\//,
 ];
 // The WebKit job's inputs (plan-kedlaya-webkit-ci r4: detection, the
 // production refusal and Stop of Kedlaya's Frobenius matrix in Playwright's
