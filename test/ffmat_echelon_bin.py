@@ -644,11 +644,12 @@ def case_cops():
     harness's 250 ms Stop bound, web/interrupt-classify.mjs: one run of a
     chunk and a check), and for the whole engine call CALL_BOUND_MS (half
     of it: the release of its frame-sized buffers after a Stop is added),
-    or three single copies of the frame on this machine if that is more.
+    or three single copies of the frame on this machine if that is more,
+    never past the harness's 250 ms Stop contract.
     Each step's single-copy version (the mutant: the whole buffer in one C
     operation, as before) must show at least a quarter of one such copy, or
     miss BOUND_MS: the measurement sees one uninterruptible copy of that
-    size.  (A fast machine copies the frame in about 10 ms, within
+    size (the first of three tries that sees it).  (A fast machine copies the frame in about 10 ms, within
     BOUND_MS; a shared one stalls now and then: hence the copy measured
     here and stop_latency's repeats.)"""
     if PYJS:
@@ -659,6 +660,7 @@ def case_cops():
     import time
     BOUND_MS = 50
     CALL_BOUND_MS = 125
+    STOP_MS = 250
     from sagebrush._engine import call_bin
     e = (FB._ech_frame_cap() - 100) // 8
     rows, cols = e // 1024, 1024
@@ -674,6 +676,23 @@ def case_cops():
     def delays(total, k=5):
         return [total * (i + 1) / (k + 2) for i in range(k)]
 
+    # (one copy of a frame on this machine, the least of three: what a
+    # single-copy mutant must show a quarter of, unless it misses BOUND_MS)
+    blob = bytes(q)
+    copy = min(timed(lambda: b"".join([blob, b""])) for _ in range(3))
+    del blob
+    seen = min(BOUND_MS, copy * 1e3 / 4)
+
+    def mutant(step, ds, tries=3):
+        # (a mutant control passes on the first of `tries` measurements that
+        # sees its copy: on a loaded machine the copy can drift past a
+        # delay meant to land inside it)
+        for _ in range(tries):
+            ms = stop_latency(step, ds())
+            if ms > seen:
+                break
+        return ms
+
     # 1. pack: _ech_pack against the old words array and join
     src = lambda: (itertools.repeat(P63 - 2, cols) for _ in range(rows))
     dur = timed(lambda: FB._ech_pack(src(), rows, cols, P63, 3))
@@ -683,7 +702,7 @@ def case_cops():
         w = array.array("Q", [0]) * e
         return b"".join([b"h" * 76, memoryview(w).cast("B"), b"t" * 24])
     dur = timed(old_pack)
-    results["pack (mutant: words + join)"] = stop_latency(old_pack, delays(dur, 3))
+    results["pack (mutant: words + join)"] = mutant(old_pack, lambda: delays(dur, 3))
 
     # 2. the request into the binding: a frame-cap list of pieces (a zero
     # E-word matrix: the engine refuses nothing, the reply has its rows)
@@ -703,11 +722,9 @@ def case_cops():
 
     def old_copy_in():
         return b"".join(pieces)
-    # (one copy of the frame on this machine: the least of three)
-    copy = min(timed(old_copy_in) for _ in range(3))
     early = [copy * 0.1, copy * 0.3]
     dur = timed(old_copy_in)
-    results["copy in (mutant: one copy)"] = stop_latency(old_copy_in, early + delays(dur, 3))
+    results["copy in (mutant: one copy)"] = mutant(old_copy_in, lambda: early + delays(dur, 3))
     one = b"".join(pieces)
     del pieces
     t = time.perf_counter()
@@ -716,7 +733,7 @@ def case_cops():
     # (the binding borrows a single bytes request, and builds the reply as one
     # bytes at the end: a Stop in the call's last single copy lands in it)
     late = [max(0.0, dur - copy * f) for f in (0.95, 0.8, 0.6)]
-    results["reply out (mutant: one bytes)"] = stop_latency(lambda: call_bin(one), late + delays(dur, 6))
+    results["reply out (mutant: one bytes)"] = mutant(lambda: call_bin(one), lambda: late + delays(dur, 6))
     del one
 
     # 3. the parse: the reply's runs against one frombytes of the rows
@@ -741,15 +758,16 @@ def case_cops():
         a.frombytes(memoryview(flat)[66:66 + 8 * e])
         return a
     dur = timed(old_parse)
-    results["parse (mutant: one frombytes)"] = stop_latency(old_parse, early + delays(dur, 3))
+    results["parse (mutant: one frombytes)"] = mutant(old_parse, lambda: early + delays(dur, 3))
     del flat, reply
 
     # (the whole call's bound adds the release of its frame-sized buffers
     # after a Stop in the engine: the request's copy, the decoded matrix and
     # the reply, each one free of up to 2^28 bytes, about 25 ms each on the
     # project machine; the steps' bound is one run of a chunk and a check)
-    call_bound = max(CALL_BOUND_MS, 3 * copy * 1e3)
-    seen = min(BOUND_MS, copy * 1e3 / 4)
+    # (three copies of the frame, at most the interrupt harness's 250 ms Stop
+    # contract, web/interrupt-classify.mjs)
+    call_bound = min(STOP_MS, max(CALL_BOUND_MS, 3 * copy * 1e3))
     print("    one copy of the frame here %.1f ms; a mutant must show more than %.1f ms" % (copy * 1e3, seen), flush=True)
     bound = lambda name: call_bound if name.startswith("call") else BOUND_MS
     for name, ms in results.items():
