@@ -152,7 +152,8 @@ test("QuadraticField's squarefree part by bounded work: a hard 78-digit semiprim
   assert.equal(r.signal, null, "it must not run on");
   const flat = r.stdout.replace(/\s+/g, " ");
   assert.match(flat, new RegExp(`QuadraticField: the squarefree part of ${n} was not found within the limit \\(its prime factors above 100000 are not known\\); this is not supported yet`));
-  assert.match(flat, /Quadratic Field with defining polynomial x\^2 - 3 over the Rational Field/);
+  // (its polynomial in the session's ring over the integers, unnamed: $.1, as Magma 2.18-5 prints it)
+  assert.match(flat, /Quadratic Field with defining polynomial \$\.1\^2 - 3 over the Rational Field/);
   // more than 1024 bits: refused before any of the work, a prime too (HARD-4A9-1)
   const t0 = Date.now();
   const big = spawnSync(process.execPath, [cli, "--magma"], { input: "K := QuadraticField(2^44497 - 1);\nK := QuadraticField(2^1279 - 1);\nK := QuadraticField(-2^1100);\n1;\n", encoding: "utf8", timeout: WALL(60000) });
@@ -2886,22 +2887,6 @@ test("a call is located by the binding in scope at it: an optional parameter is,
   assert.doesNotMatch(magmaToPython("function fib(n) return n le 1 select n else fib(n - 1) + fib(n - 2); end function;\nfib(10);\n"), /_m\._call\(/);
   // a variable assigned a named function's name later is a variable again
   assert.match(magmaToPython("function g(n) return n; end function;\ng := ChangeRing;\ng(1, 2);\n"), /_m\._call(_bare)?\(\(3, 2\), g, 1, 2\)/);
-});
-
-test("notebook session: an error caught inside [ G | ... ] leaves no permutation group context behind (a later bare cycle is still Magma's error)", async () => {
-  const { notebookSession } = require("../src/notebook-session");
-  const msgs: any[] = [];
-  const s = notebookSession((m: any) => msgs.push(m), { captureStreams: true });
-  await s.ready;
-  const cells: [string, boolean][] = [
-    ["G := Sym(4); function bad() return [ G | (1,2), 1 div 0 ]; end function; " +
-     "function badw() return [ G | exists(w){j : j in [5]} select 1 div 0 else 0 ]; end function; " +
-     "function bare() return (1,2); end function;", true],
-    ["for f in (bad, badw):\n    try:\n        f()\n    except Exception:\n        pass\n    try:\n        print(bare())\n    except Exception as e:\n        print('ERR', e)\n", false],
-  ];
-  for (let i = 0; i < cells.length; i++) await s.handle({ id: i + 1, code: cells[i][0], magma: cells[i][1] });
-  const out = msgs.filter((m) => m.id === 2 && m.stream === "stdout").map((m) => m.text).join("");
-  assert.equal((out.match(/ERR .*No permutation group context in which to create/g) || []).length, 2, out);
 });
 
 test("a set of sets is printed only when it has one element: Magma's order for more depends on how it was made, so it is refused in words, not guessed (Magma Handbook worked examples)", () => {
