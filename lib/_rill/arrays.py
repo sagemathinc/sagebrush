@@ -32,30 +32,54 @@ from .values import NULL, RList, RVector
 MAX_PRINT = 100000
 
 
-def _extents(sess, call, v, what):
-    """value's extents as as.integer() makes them, or None for an NA among them; a string that isn't a number is NA
-    with R's coercion warning."""
+def _extent_values(v, what):
+    """value's extents as as.integer() makes them, one at a time (None for an NA), and whether a string had to be
+    read as NA (R's coercion warning, given once)."""
     if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double", "character") or v.attrs and \
             "class" in v.attrs:
         raise NotSupported("%s of this kind of value" % what)
-    out = []
     for e in v.data:
         if e is None:
-            out.append(None)
+            yield None, False
             continue
         if v.type == "character":
             try:
                 e = float(e.strip())
             except ValueError:
-                sess.warn("NAs introduced by coercion", call)
-                out.append(None)
+                yield None, True
                 continue
         if e != e:
-            out.append(None)
+            yield None, False
             continue
         if not abs(e) < 2147483648:
             raise NotSupported("%s of an extent past the integer range" % what)
-        out.append(int(e))
+        yield int(e), False
+
+
+def _scan(v, what):
+    """(count, product of the extents or None with an NA among them, a negative one seen, a coercion seen):
+    one pass, nothing built."""
+    count, product, negative, coerced = 0, 1, False, False
+    for d, c in _extent_values(v, what):
+        count += 1
+        coerced = coerced or c
+        if d is None:
+            product = None
+        elif d < 0:
+            negative = True
+        elif product is not None:
+            product *= d
+    return count, product, negative, coerced
+
+
+def _extents(sess, call, v, what):
+    """value's extents as a list, built under the caller's reservation; R's one coercion warning."""
+    out, coerced = [], False
+    for d, c in _extent_values(v, what):
+        out.append(d)
+        coerced = coerced or c
+    if coerced:
+        sess.warn("NAs introduced by coercion", call)
     return out
 
 
@@ -78,7 +102,8 @@ def _dimnames(dn, dims, call):
         raise NotSupported("array(dimnames =) longer than dim")
     entries = []
     for k, d in enumerate(list(dn.data) + [NULL] * (len(dims) - len(dn.data))):
-        if d is NULL:
+        if d is NULL or isinstance(d, RVector) and not d.data:
+            # (an empty entry is NULL: array(1:4, c(2, 2), dimnames = list(character(0), NULL)))
             entries.append(NULL)
             continue
         if not isinstance(d, RVector) or d.attrs or d.type not in ("character", "integer", "double", "logical"):
@@ -100,23 +125,27 @@ def array(sess, call, args):
     a = dict(args)
     t, data = _atomic_data(a.get("data", RVector("logical", [None])), "array()")
     if "dim" in a:
-        dims = _extents(sess, call, a["dim"], "array(dim =)")
-        if not dims:
+        count, n, negative, coerced = _scan(a["dim"], "array(dim =)")
+        if coerced:
+            sess.warn("NAs introduced by coercion", call)
+        if not count:
             raise RError("'dims' cannot be of length 0", call)
-        if any(d is None or d < 0 for d in dims):
+        if count > 1 and n is None and all(d is None for d, _ in _extent_values(a["dim"], "array(dim =)")):
+            # (R 4.5.3: array(1:4, c("bad", "worse")) is "vector is too large", by a rule not modelled here)
+            raise NotSupported("array(dim =) of only missing extents")
+        if n is None or negative:
             raise RError("negative length vectors are not allowed", call)
     else:
-        dims = [len(data)]
-    n = 1
-    for d in dims:
-        n *= d
-    with mem.reserve(n, t):
-        if not data:
-            vals = [None] * n
-        else:
-            vals = list(itertools.islice(itertools.cycle(data), n))
+        count, n = 1, len(data)
+    dn_arg = a.get("dimnames")
+    # (the whole peak reserved first: the extents, the values, and the dimnames' strings made from numbers)
+    made = sum(len(d.data) for d in (dn_arg.data if isinstance(dn_arg, RList) else ())
+               if isinstance(d, RVector) and d.type != "character")
+    with mem.reserve(count, "integer", (n, t), (made, "character")):
+        dims = [d for d, _ in _extent_values(a["dim"], "array(dim =)")] if "dim" in a else [n]
+        vals = [None] * n if not data else list(itertools.islice(itertools.cycle(data), n))
         attrs = {"dim": RVector("integer", dims)}
-        dn = _dimnames(a.get("dimnames"), dims, call)
+        dn = _dimnames(dn_arg, dims, call)
         if dn is not None:
             attrs["dimnames"] = dn
         return RVector(t, vals, attrs)
@@ -128,8 +157,16 @@ def dim_assign(sess, call, args):
     if not isinstance(x, RVector) or (x.attrs and set(x.attrs) - {"names", "dim", "dimnames"}):
         raise NotSupported("dim<- of this kind of value")
     if value is NULL:
-        attrs = {k: v for k, v in (x.attrs or {}).items() if k not in ("dim", "dimnames")}
+        # (R 4.5.3 drops names too: x <- c(a = 1, b = 2); dim(x) <- NULL; x["a"] is NA)
+        attrs = {k: v for k, v in (x.attrs or {}).items() if k not in ("dim", "dimnames", "names")}
         return RVector(x.type, x.data, attrs or None)
+    if not isinstance(value, RVector):
+        raise NotSupported("dim<- of this kind of value")
+    with mem.reserve(len(value.data), "integer"):
+        return _dim_assign(sess, call, x, value)
+
+
+def _dim_assign(sess, call, x, value):
     dims = _extents(sess, call, value, "dim<-")
     if not dims:
         raise RError("length-0 dimension vector is invalid", call)
@@ -142,8 +179,7 @@ def dim_assign(sess, call, args):
         p *= d
     if p != len(x.data):
         raise RError("dims [product %d] do not match the length of object [%d]" % (p, len(x.data)), call)
-    with mem.reserve(len(dims), "integer"):
-        return RVector(x.type, x.data, {"dim": RVector("integer", dims)})
+    return RVector(x.type, x.data, {"dim": RVector("integer", dims)})
 
 
 def is_array(sess, call, args):
@@ -178,7 +214,7 @@ def print_array(v, write, opts, quote=True):
         rows_cols = RList([dn.data[0], dn.data[1]])
     index = [0] * len(later)
     for s in range(len(v.data) // size if size else _count(later)):
-        lab = ", ".join("<NA>" if labels[k][index[k]] is None else labels[k][index[k]] for k in range(len(later)))
+        lab = ", ".join("NA" if labels[k][index[k]] is None else labels[k][index[k]] for k in range(len(later)))
         write(", , " + lab + "\n\n")
         attrs = {"dim": RVector("integer", [nr, nc])}
         if rows_cols is not None:
@@ -193,6 +229,52 @@ def print_array(v, write, opts, quote=True):
                 break
             index[k] = 0
     return True
+
+
+class _Slice:
+    """One slice of an array's values, read in place (nothing copied), for print_need."""
+    __slots__ = ("data", "start", "size")
+
+    def __init__(self, data, start, size):
+        self.data, self.start, self.size = data, start, size
+
+    def __len__(self):
+        return self.size
+
+    def __iter__(self):
+        for i in range(self.start, self.start + self.size):
+            yield self.data[i]
+
+
+def print_need(v):
+    """print_array's peak as (strings, bytes beyond them), base._print_reservation's rule: a one-dimensional
+    array as its named vector; for three or more, the largest slice's matrix need (mat.print_need, the slices
+    read in place) and its heading, the slice's copy reserved as it prints."""
+    from . import mat
+    from .base import ESCAPE_BOUND, _print_need
+    dims = v.attrs["dim"].data
+    dn = v.attrs.get("dimnames")
+    if len(dims) == 1:
+        names = dn.data[0] if dn is not None and dn.data[0] is not NULL else None
+        return _print_need(RVector(v.type, v.data, {"names": names} if names is not None else None))
+    nr, nc = dims[0], dims[1]
+    size = nr * nc
+    rows_cols = None
+    if dn is not None and (dn.data[0] is not NULL or dn.data[1] is not NULL):
+        rows_cols = RList([dn.data[0], dn.data[1]])
+    heading = 0
+    for k, d in enumerate(dims[2:]):
+        names = dn.data[k + 2] if dn is not None else NULL
+        heading += 2 + (max([4 if e is None else ESCAPE_BOUND * len(e) for e in names.data] + [0])
+                        if names is not NULL else len(str(d)))
+    strings = extra = 0
+    for s in range(_count(dims[2:])):
+        attrs = {"dim": RVector("integer", [nr, nc])}
+        if rows_cols is not None:
+            attrs["dimnames"] = rows_cols
+        k, b = mat.print_need(RVector(v.type, _Slice(v.data, s * size, size), attrs))
+        strings, extra = max(strings, k), max(extra, b)
+    return strings, extra + 2 * (heading + 8)
 
 
 def _count(later):

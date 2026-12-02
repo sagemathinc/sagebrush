@@ -293,6 +293,36 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 2\n[1] 3\n[1] 3\n[1] NA\n"
+  },
+  {
+   "id": "arr-dim-assign-null-drops-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\nNULL\n[1] NA\n"
+  },
+  {
+   "id": "arr-dimnames-empty-entry",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    3\n[2,]    2    4\n  [,1] [,2]\na    1    3\nb    2    4\n"
+  },
+  {
+   "id": "arr-print-na-heading",
+   "status": 0,
+   "stderr": "",
+   "stdout": ", , k\n\n     [,1]\n[1,]    1\n\n, , NA\n\n     [,1]\n[1,]    2\n\n"
+  },
+  {
+   "id": "arr-dim-assign-warns-once",
+   "status": 1,
+   "stderr": "Error in dim(x) <- c(\"bad\", \"worse\") : the dims contain missing values\nIn addition: Warning message:\nIn dim(x) <- c(\"bad\", \"worse\") : NAs introduced by coercion\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "arr-dims-one-bad",
+   "status": 1,
+   "stderr": "Error in array(1:4, c(\"2\", \"bad\")) : \n  negative length vectors are not allowed\nIn addition: Warning message:\nIn array(1:4, c(\"2\", \"bad\")) : NAs introduced by coercion\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/arr/test_1.R",

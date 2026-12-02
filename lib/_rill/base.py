@@ -1199,6 +1199,9 @@ def _print_need(v):
         from .mat import dims, print_need
         if dims(v) is not None:
             return print_need(v)
+        if set(v.attrs) <= {"dim", "dimnames"}:
+            from . import arrays
+            return arrays.print_need(v)
     n = len(v.data)
     # (the widest element and the total, as running scalars: nothing proportional to the vector exists before
     # the reservation is admitted; astra's R2)

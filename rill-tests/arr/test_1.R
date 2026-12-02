@@ -97,3 +97,13 @@ array(1:3) == 1:3; array(1:3) + c(a = 1, b = 2, c = 3)
 a <- array(c("a", "b", "cc", "d"), c(1, 2, 2)); a; a == "a"
 #-- arr-nrow-ncol
 a <- array(1:24, 2:4); nrow(a); ncol(a); b <- array(1:3); nrow(b); ncol(b)
+#-- arr-dim-assign-null-drops-names
+x <- c(a = 1, b = 2); dim(x) <- NULL; x; names(x); x["a"]
+#-- arr-dimnames-empty-entry
+array(1:4, c(2, 2), dimnames = list(character(0), NULL)); array(1:4, c(2, 2), dimnames = list(c("a", "b"), character(0)))
+#-- arr-print-na-heading
+array(1:2, c(1, 1, 2), list(NULL, NULL, c("k", NA)))
+#-- arr-dim-assign-warns-once
+x <- 1:4; dim(x) <- c("bad", "worse")
+#-- arr-dims-one-bad
+array(1:4, c("2", "bad"))

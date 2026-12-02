@@ -647,10 +647,9 @@ class Session:
             if type(v) is RVector and v.attrs and "dim" in v.attrs and "class" in v.attrs \
                     and "table" in v.attrs["class"].data:
                 _table_checked(self, f, e, v)
-                break
-            if type(v) is RVector and v.attrs and "dim" in v.attrs and len(v.attrs["dim"].data) != 2:
+            elif type(v) is RVector and v.attrs and "dim" in v.attrs and len(v.attrs["dim"].data) != 2:
+                # (every argument is checked: a table first doesn't let a later array through)
                 _array_checked(self, f, e)
-                break
         before = len(self.warnings)
         try:
             return f(self, e, args)
