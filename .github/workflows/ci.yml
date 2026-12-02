@@ -1636,6 +1636,11 @@ jobs:
     if: (github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_smoke == 'true'
     runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 25
+    # (line-table debug info only, in CI: the test profile is opt-level 3 with full debuginfo, and the
+    # workspace's own crates rebuild on every run (the cache keeps dependencies). Measured on 4 CPUs:
+    # the build 185 s against 248 s, the target directory 5.6 GB against 14 GB; backtraces keep file:line)
+    env:
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: detect CI CPU quota
@@ -1654,8 +1659,39 @@ jobs:
       # run must not pass for this one's)
       - name: clear the Smith estimate report
         run: rm -f engine/target/tmp/smith-estimate-rows.txt
+      # (cargo-nextest, a pinned release checked against its published sha256: it runs every test
+      # binary's tests in parallel, each in its own process, where cargo test runs the ~185 binaries
+      # one after another. Measured on 4 CPUs: the whole suite in 132 s, against about 8 min serially)
+      # (the runner's architecture picks the asset, each with its own published sha256; the binary goes under
+      # the engine's cargo target directory, as cargo itself resolves it (CARGO_TARGET_DIR, a config file, or
+      # engine/target; read from cargo metadata's JSON), where cargo runs every test binary from: an
+      # executable filesystem wherever the tests can run, even where the runner's temp directory is mounted
+      # noexec. It is named in $GITHUB_ENV and run by its path, so it doesn't depend on CARGO_HOME or PATH,
+      # and scripts/ci-local.py, which emulates $GITHUB_ENV, runs it the same way)
+      - name: install cargo-nextest
+        run: |
+          v=0.9.152
+          case "$(uname -m)" in
+            x86_64) t=x86_64-unknown-linux-gnu; sum=d039b43c3e0958441b6ad0a39c8884d018b3d2e8fb9928f209074b1100b5e17a ;;
+            aarch64 | arm64) t=aarch64-unknown-linux-gnu; sum=ca1f81a5b86533eb45ab97e0064aa88e925e53aab9a698ca6331a7cad1f85f07 ;;
+            *) echo "::error::no pinned cargo-nextest for $(uname -m)"; exit 1 ;;
+          esac
+          f=cargo-nextest-$v-$t.tar.gz
+          td=$(cd engine && cargo metadata --format-version 1 --no-deps | python3 -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')
+          [ -n "$td" ] || { echo "::error::cargo metadata gave no target_directory"; exit 1; }
+          d="$td/cargo-nextest-$v"
+          mkdir -p "$d"
+          curl -fsSL --retry 3 -o "$d/$f" "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-$v/$f"
+          echo "$sum  $d/$f" | sha256sum -c -
+          tar xzf "$d/$f" -C "$d" cargo-nextest
+          "$d/cargo-nextest" nextest --version
+          echo "CARGO_NEXTEST=$d/cargo-nextest" >> "$GITHUB_ENV"
       - working-directory: engine
-        run: cargo test --workspace --exclude sagebrush-flint --exclude sagebrush-oracle
+        run: '"$CARGO_NEXTEST" nextest run --workspace --exclude sagebrush-flint --exclude sagebrush-oracle --no-fail-fast --test-threads "${SAGEBRUSH_CPUS:-num-cpus}"'
+      # (nextest doesn't run doctests; they build on the libraries above and take about a second)
+      - name: doctests
+        working-directory: engine
+        run: cargo test --workspace --exclude sagebrush-flint --exclude sagebrush-oracle --doc
       # (the ledger's audit allocator is a test-only feature: its test files are cfg-gated on it,
       # so the workspace run above runs none of them; each is a binary of its own, the audit's
       # counters being process-wide)
