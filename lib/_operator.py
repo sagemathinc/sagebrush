@@ -47,8 +47,14 @@ def __getattr__(name):
     # (imported on its own, `import _operator` loads no other module, as CPython's; its functions,
     # operator.py's made builtins, come on first use: importing operator, which defines them,
     # imports this module back and calls _builtins_of_operator)
+    # (operator is imported for the definitions and, unless it was loaded already, taken out of
+    # sys.modules again: a later `import operator` takes these same builtins, as CPython's does)
     if not _populated and (name == "__all__" or not name.startswith("__")):
+        import sys
+        loaded = "operator" in sys.modules
         import operator  # noqa: F401
+        if not loaded:
+            sys.modules.pop("operator", None)
         if name in globals():
             return globals()[name]
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
