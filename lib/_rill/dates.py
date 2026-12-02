@@ -586,6 +586,10 @@ def _date_operands(sess, call, args, is_data):
 def combine_dates(sess, call, args):
     from .base import combine
     if _is_date(args[0][1]):
+        if any(name == "use.names" for name, _ in args):
+            # (c.Date has no use.names formal, so R takes it as one more date: as.numeric(c(as.Date(0),
+            # use.names = 1)) is 0 1, R 4.5.3; refused rather than read as base c()'s control)
+            raise NotSupported("c() of Dates with use.names =")
         return _date(combine(sess, call, list(_date_operands(sess, call, args, lambda _: True))))
     return combine(sess, call, [(name, bare(v)) for name, v in args])
 

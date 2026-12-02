@@ -705,6 +705,11 @@
    "class": "not-implemented",
    "reason": "strings outside printable ASCII (accents) are compared by collation rules Rill doesn't model yet, so they are refused (A1.6)",
    "sha256": "4b7a0a74cb3c23a7e6e681acee38f9867b9b3cf7741711702cd6dd175f2013fb"
+  },
+  "rill-tests/dates/test_1.R#date-c-use-names-refused": {
+   "class": "not-implemented",
+   "reason": "c.Date takes use.names as one more date; refused until c()'s dispatch passes it as data (B)",
+   "sha256": "42bb34e7e38008e20d65c6de1ceb0aea484c39ba2ce53640a8a66d323adc5d3d"
   }
  }
 }

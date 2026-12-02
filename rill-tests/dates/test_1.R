@@ -296,3 +296,5 @@ seq(as.Date(0), by = "3000000000 weeks", length.out = 2)
 seq(as.Date(0), by = "306783379 weeks", length.out = 2)
 #-- date-seq-weeks-largest
 seq(as.Date(0), by = "306783378 weeks", length.out = 2)
+#-- date-c-use-names-refused
+as.numeric(c(as.Date(0), use.names = 1))
