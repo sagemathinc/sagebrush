@@ -460,7 +460,8 @@ def print_value(x, write, opts, quote=True):
             return
         # (with its dim: a matrix of differences prints as a matrix, R 4.5.3)
         with _print_reservation(_unclassed(x)):
-            if len(x.data) == 1:
+            # (a one-cell matrix prints as a matrix, R 4.5.3)
+            if len(x.data) == 1 and "dim" not in x.attrs:
                 write("Time difference of %s %s\n" % (fmt.format_real(x.data, opts.digits, opts.scipen)[0], unit))
             else:
                 write("Time differences in " + unit + "\n")
@@ -527,7 +528,18 @@ def arithmetic(sess, call, args):
         if err.call is None:
             err.call = Lang(sym(".Date"), [(None, inner)])
         raise _framed(err, name, ".Date")
+    if out.attrs and "names" in out.attrs and _recycled_cell(x, y):
+        # (a one-cell array recycled: R 4.5.3 keeps no names on a Date result, c(a = 1L, b = 2L) + (d + matrix(1L))
+        # included, though plain integers would keep them)
+        out = RVector(out.type, out.data, {k: v for k, v in out.attrs.items() if k != "names"} or None)
     return _date(out)
+
+
+def _recycled_cell(x, y):
+    """Whether one operand is a one-cell array recycled over a longer other."""
+    def cell(v):
+        return isinstance(v, RVector) and v.attrs is not None and "dim" in v.attrs and len(v.data) == 1
+    return cell(x) and len(y.data) > 1 or cell(y) and len(x.data) > 1
 
 
 def comparison(sess, call, args):
@@ -580,11 +592,15 @@ def _seconds_between(sess, x, y, within=None, *frames):
     frames, those the subtraction reports without a call in within (difftime's call)."""
     from .base import arith
     try:
-        return arith(sess, _op_call("-", "time1", "time2"), [(None, _seconds(x)), (None, _seconds(y))])
+        out = arith(sess, _op_call("-", "time1", "time2"), [(None, _seconds(x)), (None, _seconds(y))])
     except RError as err:
         if err.call is None:
             err.call = within
         raise _framed(err, *frames)
+    if out.attrs and "names" in out.attrs and _recycled_cell(x, y):
+        # (as for arithmetic: no names after a one-cell array is recycled, R 4.5.3)
+        out = RVector(out.type, out.data, {k: v for k, v in out.attrs.items() if k != "names"} or None)
+    return out
 
 
 def _in_unit(secs, unit):

@@ -959,6 +959,18 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"1970-01-01\" \"1970-01-02\"\n"
+  },
+  {
+   "id": "difftime-one-cell-matrix-print",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time differences in days\n     [,1]\n[1,]    1\nTime difference of 1 days\n"
+  },
+  {
+   "id": "date-recycled-cell-no-names",
+   "status": 0,
+   "stderr": "Warning message:\nIn unclass(e1) + unclass(e2) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn unclass(e1) + unclass(e2) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn unclass(e1) + unclass(e2) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn unclass(as.Date(e1)) - e2 :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn unclass(time1) - unclass(time2) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn unclass(time1) - unclass(time2) :\n  Recycling array of length 1 in array-vector arithmetic is deprecated.\n  Use c() or as.vector() instead.\n",
+   "stdout": "NULL\nNULL\nNULL\nNULL\nNULL\nNULL\n[1] \"a\" \"b\"\n"
   }
  ],
  "file": "rill-tests/dates/test_1.R",

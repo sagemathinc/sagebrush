@@ -355,3 +355,15 @@ as.Date(0) %/% 2
 d <- as.Date(0:3) + matrix(1:4, 2, 2); dim(+d)
 #-- format-asis-date-refused
 format(I(as.Date(0:1)), format = "%Y")
+#-- difftime-one-cell-matrix-print
+(as.Date(0) + matrix(1)) - as.Date(0)
+as.Date(0) - as.Date(-1)
+#-- date-recycled-cell-no-names
+v <- c(a = 1L, b = 2L); w <- as.Date(c(a = 0L, b = 1L)); m <- as.Date(0L) + matrix(1L); n1 <- matrix(1L)
+names(v + m)
+names(c(a = 1L, b = 2L) + m)
+names(w + n1)
+names(w - n1)
+names(w - m)
+names(m - w)
+names(w + 1)
