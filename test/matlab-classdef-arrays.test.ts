@@ -93,6 +93,10 @@ test("making, indexing, growing, copying, deleting and listing arrays of objects
     "m = [Rect(1) 7]; fprintf('convnum|%s\\n', mat2str([m.Width]));",
     "try, y = x(9); catch err, fprintf('past|%s\\n', err.message), end",
     "try, y = Rect.empty(2, 3); catch err, fprintf('emptysize|%s\\n', err.identifier), end",
+    // (empty's sizes as MATLAB's empty page has them: a negative one is 0; a fractional or complex one is refused)
+    "fprintf('emptyneg|%s|%s|%s\\n', mat2str(size(Rect.empty(-1, 3))), mat2str(size(Rect.empty([0 -2]))), mat2str(size(Rect.empty(-1, 0))));",
+    "try, y = Rect.empty(1.5, 0); catch err, fprintf('emptyfrac|%s\\n', err.message), end",
+    "try, y = Rect.empty(0, 2i); catch err, fprintf('emptycplx|%s\\n', err.message), end",
     "fprintf('dotmethod|%g\\n', x.total());",
     "try, x(1) = 3; catch err, fprintf('conv|%s|%s\\n', err.identifier, err.message), end",
     "try, x.Width = 3; catch err, fprintf('dotasg|%s|%s\\n', err.identifier, err.message), end"));
@@ -101,6 +105,9 @@ test("making, indexing, growing, copying, deleting and listing arrays of objects
   assert.equal(got.get("order"), "Rect|[2 3]|[1 2 3 4 5 6]|[2 4 6]");
   assert.equal(got.get("transpose"), "[3 2]|[1 2]");
   assert.equal(got.get("empty"), "Rect|[0 3]|1|0");
+  assert.equal(got.get("emptyneg"), "[0 3]|[0 0]|[0 0]");
+  assert.equal(got.get("emptyfrac"), "Size inputs must be integers.");
+  assert.equal(got.get("emptycplx"), "Size inputs must be real.");
   assert.equal(got.get("cat"), "[1 3]|[2 1]|Rect|[1 1]");
   // (Cnt(7), then Cnt(9), the value, the second construction; then the gap's one default object, the third, copied
   // into both elements of the gap)
@@ -188,4 +195,13 @@ test("an object array's copies are admitted at their measured cost before any is
   const got = new Map(r.out.split("\n").filter((l) => l.includes("|")).map((l) => [l.split("|")[0], l.slice(l.indexOf("|") + 1)] as [string, string]));
   for (const k of ["grow", "index", "repelem"]) assert.match(got.get(k) ?? "", /^MATLAB:nomem\|Not enough memory for this computation\.\/An array of 100000 Big objects needs about 80\d GB/, k);
   assert.equal(got.get("small"), "[1 3]");
+});
+
+test("copies admitted: growth's gap and the whole array's new list and positions; objects inside cells and structs charged whole (stand-in class)", () => {
+  // (test/matlab_objarr_admit_cases.py: resize_array's admission recorded, nothing refused or allocated)
+  const r = spawnSync(process.execPath, [cli, join(__dirname, "..", "..", "test", "matlab_objarr_admit_cases.py")], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const lines = r.stdout.trim().split("\n");
+  assert.ok(lines.every((l) => l.startsWith("ok ")), r.stdout);
+  assert.equal(lines.length, 7, r.stdout);
 });

@@ -2805,8 +2805,9 @@ def index(obj, args):
         return _box(r)
     if t is Cell or t is Struct or t is StrArr or t is HandleArr or t is ObjArr:
         pos, out = _positions(obj.shape, args)
-        if t is ObjArr and pos.size > len(obj.a):
-            # (more objects than the array has, obj(ones(1, n)): each a copy, admitted first)
+        if t is ObjArr:
+            # (each selected object a copy, admitted first at its own cost: obj(ones(1, n)), or one large element
+            # selected many times, needs more than the array holds)
             _cd().admit_copies(obj, pos)
         items = [cp(obj.a[int(k)]) for k in pos.reshape(-1)]
         return obj._like(items, out)
@@ -7480,6 +7481,9 @@ def repmat_(x, *args):
     if t is Cell or t is Struct or t is StrArr or t is ObjArr:
         idx = np.arange(len(x.a), dtype=np.int64).reshape(tuple(reversed(d)))
         big = _canon(np.tile(idx, reps))
+        if t is ObjArr:
+            # (each object a copy, admitted first at its cost, not only by the count above)
+            _cd().admit_copies(x, big)
         return x._like([cp(x.a[int(k)]) for k in big.reshape(-1)], tuple(reversed(big.shape)))
     a = _arr(x).reshape(tuple(reversed(d)))
     out = _canon(_contig(np.tile(a, reps)))

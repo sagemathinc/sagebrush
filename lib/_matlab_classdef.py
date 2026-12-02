@@ -256,10 +256,10 @@ def static(cd, name, call, ctx=None):
     Name.empty, an empty array of the class (Name.empty(m, n, ...): of that size, one of whose dimensions is 0)"""
     if name == "empty" and name not in cd.methods:
         def empty(nargout, *dims):
-            shape = tuple(int(_m._scalar(d)) for d in dims) if len(dims) > 1 else \
-                (tuple(int(x) for x in _m._farr(dims[0]).real.reshape(-1)) if dims else (0, 0))
-            if len(shape) == 1:
-                shape = (shape[0], shape[0])
+            # (sizes as zeros takes them: real integers, a negative one taken as 0, as MATLAB's empty page says)
+            shape, cls = _m._dimsarg(dims, "empty") if dims else ((0, 0), None)
+            if cls is not None:
+                raise _err("empty: the size inputs must be numeric.")
             if 0 not in shape:
                 raise _err("At least one dimension must be zero.", "MATLAB:class:emptyMustBeZero")
             return ObjArr(cd, [], shape)
@@ -462,9 +462,23 @@ def _object_bytes(obj):
     n = _OBJ_ELEMENT_BYTES
     for v in obj.props.values():
         t = type(v)
-        n += _object_bytes(v) if t is Obj else sum(_object_bytes(o) for o in v.a) if t is ObjArr else \
-            _m._CELL_ELEMENT_BYTES + _m._bytes(v)
+        n += _value_bytes(v) if t is Obj or t is ObjArr else _m._CELL_ELEMENT_BYTES + _value_bytes(v)
     return n
+
+
+def _value_bytes(v):
+    """a value's estimated memory here, a copy of it being a copy of everything it holds: objects at their own cost,
+    through cells and structs at any depth; other values as _matlab's byte count has them"""
+    t = type(v)
+    if t is Obj:
+        return _object_bytes(v)
+    if t is ObjArr:
+        return sum(_object_bytes(o) for o in v.a)
+    if t is Cell:
+        return sum(112 + _value_bytes(e) for e in v.a)
+    if t is _m.Struct:
+        return sum(112 + _value_bytes(x) for d in v.a for x in d.values()) + 64 * len(v.fields)
+    return _m._bytes(v)
 
 
 def _admit_objects(need, n, cls):
@@ -473,9 +487,12 @@ def _admit_objects(need, n, cls):
 
 
 def admit_copies(arr, pos):
-    """copies of an object array's elements at pos (an index, repelem) admitted before any is made"""
-    costs = _m.np.array([_object_bytes(o) for o in arr.a], dtype=_m.np.float64)
-    _admit_objects(int(costs[pos.reshape(-1)].sum()) if pos.size else 0, pos.size, arr.cls)
+    """copies of an object array's elements at pos (an index, repelem, repmat) admitted before any is made: each
+    selected element at its own cost, however many times it is selected (only the selected elements are measured)"""
+    if not pos.size:
+        return
+    ks, counts = _m.np.unique(pos.reshape(-1), return_counts=True)
+    _admit_objects(sum(_object_bytes(arr.a[int(k)]) * int(c) for k, c in zip(ks, counts)), pos.size, arr.cls)
 
 
 def resize_array(cur, o, nw, total):
@@ -485,7 +502,9 @@ def resize_array(cur, o, nw, total):
     gap = total - len(cur.a)
     dflt = default_object(cur.cls) if gap else None
     if gap:
-        _admit_objects(gap * _object_bytes(dflt), total, cur.cls)
+        # (the gap's copies, and what the growth makes for the whole array: its new list of total slots and
+        # _combine's positions of the old elements, an int64 array and its temporary, 24 bytes an element at most)
+        _admit_objects(gap * _object_bytes(dflt) + 24 * total, total, cur.cls)
     items = [None] * total
     if cur.a:
         vecs = [_m.np.arange(x, dtype=_m.np.int64) for x in o]
@@ -503,6 +522,9 @@ def assign_array(cur, pos, v, nv):
         raise _err("Unable to perform assignment because value of type '%s' is not convertible to '%s'."
                    % (_m.class_(v), cur.cls.name), "MATLAB:UnableToConvert")
     items = [v] if tv is Obj else v.a
+    # (each target gets its own copy, a broadcast one included: the copies admitted before any is made)
+    _admit_objects(len(pos) * _object_bytes(items[0]) if nv == 1 else sum(_object_bytes(o) for o in items),
+                   len(pos), cur.cls)
     for k, p in enumerate(pos):
         cur.a[int(p)] = _m.cp(items[0 if nv == 1 else k])
     return objs(cur.cls, cur.a, cur.shape)

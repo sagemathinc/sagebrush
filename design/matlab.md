@@ -387,8 +387,10 @@ then enumerations, events and dynamic properties).
   `Name.empty`, indexed, assigned and deleted as struct arrays are, and
   grown as MATLAB grows them, the gap filled with copies of one object the
   constructor makes with no arguments. `arr.p` is a comma-separated list,
-  and a method called with an array gets the array. Concatenating objects
-  of different classes is refused.
+  and a method called with an array gets the array. Concatenating an object
+  with values of another class converts them with the leftmost object's
+  class's constructor, and is refused (`MATLAB:UnableToConvert`) only when
+  that constructor fails.
 
 ## Display
 
