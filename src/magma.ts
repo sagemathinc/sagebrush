@@ -2065,7 +2065,8 @@ class Parser {
    * cycle written there is made and coerced into U, as in G!(1, 2), in a lambda whose finally leaves the context
    * (lib/_magma.py _universe_ctx). When the elements bind names in this scope (a quantifier's witnesses), which a
    * lambda would make its own, they are evaluated in a one-pass comprehension over _univ_scope, whose := targets
-   * are this scope's (PEP 572) and whose generator leaves the context however the elements end. */
+   * are this scope's (PEP 572); the context is left when the elements are made, and an error's is cleared with its
+   * statement (lib/_magma.py _univ_scope). */
   inUniverse(ctor: string, universe: string, items: string, open: string, ot: Tok, w0: number, depth: number, comp: boolean): string {
     const kind = JSON.stringify((open === "[" ? "seq" : open === "{@" ? "iset" : open === "{*" ? "mset" : "set") + (comp ? "-comp" : ""));
     if (this.witnessDepths.slice(w0).some((d) => d === depth))

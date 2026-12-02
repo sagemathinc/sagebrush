@@ -695,7 +695,9 @@ def _univ_scope(U, pos=None, kind="seq"):
     """[ U | ... ] whose elements bind names in this scope (a quantifier's witnesses), which _universe_ctx's lambda
     would make its own: the translator makes the collection in a one-pass comprehension over this, [ ctor(items)
     for _mu in _univ_scope(U) ][0], whose := targets are the enclosing scope's (PEP 572); U's context is left when
-    the comprehension asks for the next value, or, when an element's error ends it, as the generator is closed."""
+    the comprehension asks for the next value.  An element's error ends the statement, where _report (and the next
+    statement's _here) clears the context: the engine's Python (pyjs) never runs a generator's finally when the
+    comprehension over it raises, so that cleanup is not relied on (_ctx_enter's invariant)."""
     _univ_enter(U, pos, kind)
     try:
         yield U
