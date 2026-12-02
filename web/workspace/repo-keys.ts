@@ -78,7 +78,10 @@ export async function storeRepoKey(fleet: string, project: string, machine: stri
   }
   const w = await wrapKey(fleet);
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: aad(fleet, project, machine, binding) }, w, Uint8Array.from(key)));
+  const plain = Uint8Array.from(key); // (an ArrayBuffer-backed copy for WebCrypto, wiped once encrypted)
+  let ct: Uint8Array<ArrayBuffer>;
+  try { ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: aad(fleet, project, machine, binding) }, w, plain)); }
+  finally { plain.fill(0); }
   const d = await open();
   const tx = d.transaction("keys", "readwrite");
   const s = tx.objectStore("keys");
