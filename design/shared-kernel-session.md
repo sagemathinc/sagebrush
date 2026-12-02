@@ -15,8 +15,10 @@ tools are specified with their own code.
 
 - The kernel stream's open meta becomes `{lang?, session?, title?}`.
   - `lang` is one of `sage`, `python`, `magma`, `matlab`, as today.
-  - `session` is the session's **key**: the full sha256 of the notebook's canonical path (project-relative, NFC,
-    `/`-separated), written as 52 lowercase base32 characters. It must match `^[a-z0-9][a-z0-9-]{0,63}$`.
+  - `session` is the session's **key**: the full sha256 of the notebook's canonical path, in RFC 4648 base32,
+    lowercase, without padding. It must match exactly `^[a-z2-7]{52}$`; anything else is refused. The canonical path is
+    project-relative, Unicode NFC, `/`-separated, with no leading `/` or `./` and no `.` or `..` segments, encoded
+    as UTF-8 before hashing.
   - `title` is a display label only (the notebook's name, at most 64 characters). It is never used to find a session.
 - With no `session`, the stream gets a private kernel, exactly as today (#3405's single-page mode).
 - Only the person's host-scope streams may name a session. The agent's tools reach a session host-locally through the
@@ -25,7 +27,9 @@ tools are specified with their own code.
   - another `lang` than the session's: `the session is <lang>`;
   - a malformed key or title;
   - more than 8 named sessions on the host;
-  - more than 8 attachments to one session.
+  - more than 8 attachments to one session;
+  - a second attachment of an agent that already has one in this session. Each agent has at most one attachment per
+    session, so a handover names exactly one page (section 5).
 
 ## 2. Actors
 
@@ -56,8 +60,12 @@ idle_timer}`.
 
   Then, still in order, the host closes every agent attachment made under an older `share_gen`. That also ends its
   watch and event subscriptions. The gateway treats the close as in section 5.
-- **No race with revocation.** Authorizing an agent call and dispatching it to the gateway happen under the same lock
-  and generation check. A call authorized before revocation can't start after it.
+- **No race with revocation.** An agent's attachment is bound to the `share_gen` it was made under. Authorizing an
+  agent call and writing it to the child's fd happen under the session lock, after checking that generation. Revocation
+  takes the same lock, bumps `share_gen`, and writes the attachment's `{p, close}` on the same ordered fd, after any
+  message already written. The gateway handles that close as a driver change (section 5), so the epoch bump refuses any
+  mutation from the old attachment that was decoded before it. A call authorized before revocation is therefore
+  either already in the gateway ahead of the close, and fenced by it, or never written.
 - **Lifetime.** The kernel child lives while any attachment is open, then for an idle grace (30 minutes, the host's
   `kernel_session_idle_ms`), then closes as streams close today. No share survives into the grace, and no agent may
   attach during it.
@@ -98,20 +106,26 @@ session**: `{actor, page, epoch}`, or none.
 - **Every mutating request** is serialized, and checked against the driver's `page` and `epoch` when it is decoded and
   again when it executes. A request queued under an earlier epoch is refused with `409 {error: "stale"}` and never
   starts.
+- **Driver changes.** One rule covers every change of driver: takeover, handover, and the driving attachment's close.
+  - If a run is in flight, it is interrupted (today's `g.interrupt`, with its fallback that ends the Worker after
+    `fallbackMs`), the epoch is bumped, and the session holds a **barrier** on that run until it reaches a terminal
+    state (done, interrupted or stopped). The fallback bounds the barrier's life.
+  - While a barrier holds, every mutating request **and every transition** is refused with
+    `409 {error: "barrier", run: <request>}`. A driver of none can't be acquired while a barrier holds. Only the
+    barrier's own interrupt and fallback act during it.
+  - Without a run in flight, the change takes effect at once with an epoch bump.
 - **Transitions** are asymmetric. There is no generic takeover:
-  - `g.takeover` by a **person** attachment always succeeds. It bumps the epoch, interrupts the run in flight if the
-    driver was an agent, and admits no run of the person's until that interrupted run has reached a terminal state
-    (done, interrupted or cancelled: the barrier).
-  - `g.takeover` by an **agent** attachment succeeds only if there is no driver. Against any driver it is refused:
-    `409 {error: "not-allowed", driver}`.
-  - `g.handover {to: <agent id>}` may be sent only by the **person** while driving, naming one attached agent with a
-    live share. It makes that agent the driver, with a new epoch.
-  - When the driving agent's attachment closes (revocation, or the agent leaving), the driver becomes none, with the
-    same barrier for the run it had in flight.
-  - When the driving person's attachment closes, the driver becomes none. The run in flight finishes; nothing new is
-    admitted until someone takes over.
-- **Interrupting on a transition** is today's `g.interrupt`. The run's outcome records which actor's transition
-  interrupted it.
+  - `g.takeover` by a **person** attachment succeeds whoever drives, unless a barrier holds. The person becomes the
+    driver at once, and may run only after the barrier the takeover set has cleared.
+  - `g.takeover` by an **agent** attachment succeeds only if there is no driver and no barrier. Otherwise it is
+    refused: `409 {error: "not-allowed", driver}`.
+  - `g.handover {to: <agent id>}` may be sent only by the **person** while driving, and with no barrier. The gateway
+    resolves the one attachment of that agent (section 1), refuses with `404 {error: "no-attachment"}` if there is
+    none or more than one, and installs exactly that page. It answers `{driver: {actor, page}, epoch}`.
+  - When the driving attachment closes (the person leaving, an agent leaving, or revocation), the driver becomes none,
+    with the same interrupt and barrier for a run in flight.
+- **Interrupting on a transition** is today's `g.interrupt`. The run's outcome records which transition interrupted
+  it, and by which actor.
 - **Single-page mode** (no `--pages`) keeps today's fence unchanged: bind owns, and `g.takeover` moves the binding to
   the newer page.
 
@@ -120,11 +134,20 @@ session**: `{actor, page, epoch}`, or none.
 `g.events` is per run, so observers need a session-level stream to see the driver change and runs start.
 
 - `g.watch` is `GET /bindings/{b}/watch?after=<seq>`, read-only and streamed like `g.events` (chunks, then end).
-- Its entries, in sequence:
-  - `{driver: {actor, epoch} | null}`: always first on a new watch, then on every transition;
+- **Opening.**
+  - With `after` 0, or a cursor older than the retained entries, the first chunk is a **snapshot**:
+    `{seq, driver: {actor, page, epoch} | null, run: <request> | null, barrier: <request> | null}`.
+    - `seq` is the sequence of the last entry the snapshot includes.
+    - Taking the snapshot and registering the stream after `seq` happen in one synchronous step, so no entry can fall
+      between them.
+  - With a cursor inside the retained entries, the stream replays every entry after it, then continues live, with
+    no snapshot.
+- **Entries,** each with its `seq`:
+  - `{driver: {actor, page, epoch} | null}` on every change;
   - `{run: {request, actor, state: "running" | "done"}}`: a run admitted, and its end. An observer opens that run's
     `g.events` to show its output live;
-  - `{transition: {from, to, interrupted: <request> | null}}`.
+  - `{transition: {from, to, interrupted: <request> | null}}`;
+  - `{barrier: <request> | null}`: a barrier set and cleared.
 - Every entry comes from the same driver state that the fence uses.
 - Bounds as for `g.events`: an entry cap and a byte cap per session. A watch that falls too far behind ends with
   `streamError: "slow"`, and the page reopens it from its last seq.
