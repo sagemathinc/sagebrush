@@ -1,0 +1,146 @@
+# aggregate() (R 4.5.3): the formula, data frame and vector forms; the groups' order (the first grouping vector
+# varying fastest), their values and types; FUN by name or string, with extra arguments; NA handling; R's errors.
+#-- agg-formula
+df <- data.frame(g = c("b", "a", "b", NA, "a"), h = factor(c("x", "y", "x", "x", "y"), levels = c("y", "x", "z")),
+                 v = c(1, 5, 3, 2, NA), w = 1:5)
+aggregate(v ~ g, data = df, FUN = mean)
+aggregate(v ~ g + h, data = df, FUN = sum)
+aggregate(w ~ h, data = df, FUN = sum)
+str(aggregate(v ~ h, data = df, FUN = sum))
+#-- agg-formula-cbind-dot
+df <- data.frame(g = c("b", "a", "b", NA, "a"), v = c(1, 5, 3, 2, NA), w = 1:5)
+aggregate(cbind(v, w) ~ g, data = df, FUN = sum)
+aggregate(cbind(w, v) ~ g, data = df, FUN = sum)
+aggregate(. ~ g, data = df, FUN = sum)
+aggregate(w ~ ., data = df, FUN = max)
+#-- agg-mtcars
+aggregate(mpg ~ cyl, data = mtcars, FUN = mean)
+aggregate(mpg ~ cyl + am, data = mtcars, FUN = length)
+aggregate(cbind(mpg, hp) ~ gear, data = mtcars, FUN = median)
+aggregate(. ~ cyl, data = mtcars[, c("mpg", "cyl", "wt")], FUN = mean)
+#-- agg-mtcars-by
+aggregate(mtcars$mpg, by = list(cyl = mtcars$cyl), FUN = mean)
+aggregate(mtcars[, c("mpg", "hp")], by = list(mtcars$cyl, mtcars$am), FUN = max)
+aggregate(mtcars["wt"], mtcars[c("vs", "am")], mean)
+#-- agg-by-forms
+df <- data.frame(g = c("b", "a", "b", NA, "a"), v = c(1, 5, 3, 2, NA), w = 1:5)
+aggregate(df$v, by = list(df$g), FUN = sum)
+aggregate(df$v, by = list(grp = df$g), FUN = sum, na.rm = TRUE)
+aggregate(df[, c("v", "w")], by = list(df$g), FUN = "max")
+aggregate(x = df$w, FUN = sum, by = list(df$g))
+aggregate(df$v, list(df$g, h = c(1, 1, 2, 2, 2), 3:7), FUN = sum)
+aggregate(df["w"], df["g"], FUN = sum)
+#-- agg-key-types
+v <- 1:5
+str(aggregate(v, by = list(k = c(0.1 + 0.2, 0.3, 1, NaN, 2L)), FUN = sum))
+str(aggregate(v, by = list(k = c(TRUE, NA, FALSE, TRUE, FALSE)), FUN = sum))
+str(aggregate(v, by = list(k = c(3L, 1L, 3L, 2L, NA)), FUN = sum))
+str(aggregate(v, by = list(k = c("b", "B", "a", "A", "b")), FUN = sum))
+aggregate(v, by = list(f = factor(c("u", "v", "u", "v", "u")), g = c(2, 2, 1, 1, 1)), FUN = sum)
+aggregate(v, list(factor(c("x", NA, "y", "x", "y"), levels = c("y", "x", "z"))), FUN = sum)
+#-- agg-first-value
+r <- aggregate(c(1, 2, 3), by = list(a = c(0.1 + 0.2, 0.3, 0.3), b = c(1, 2, 2)), FUN = sum)
+sprintf("%.17g", r$a)
+r <- aggregate(c(1, 2, 3), by = list(a = c(0.3, 0.1 + 0.2, 0.3), b = c(1, 2, 2)), FUN = sum)
+sprintf("%.17g", r$a)
+#-- agg-result-types
+g <- c(1, 1, 2, 2, 2)
+str(aggregate(c(1L, 3L, 5L, 7L, 9L), list(g), FUN = median))
+str(aggregate(c(1L, NA, 3L, 4L, 5L), list(g), FUN = sum))
+str(aggregate(c("p", "q", "r", "s", "t"), list(g), FUN = paste, collapse = "+"))
+str(aggregate(c(2, 5, 1, 4, 3), list(g), FUN = max, 4.5))
+aggregate(factor(c("x", "y", "y", "x", "x")), list(g), FUN = length)
+aggregate(c(a = 1, b = 2, c = 3, d = 4, e = 5), list(g), FUN = sum)
+#-- agg-na-action
+df <- data.frame(g = c("b", "a", "b", "a"), v = c(1, NA, 3, 4))
+aggregate(v ~ g, data = df, FUN = mean)
+aggregate(v ~ g, data = df, FUN = mean, na.action = na.pass)
+aggregate(v ~ g, data = df, FUN = mean, na.action = "na.omit")
+aggregate(v ~ g, data = df, FUN = mean, na.action = na.pass, na.rm = TRUE)
+#-- agg-formula-globals
+x <- c(1, 2, 3)
+g <- c("a", "b", "a")
+aggregate(x ~ g, FUN = sum)
+aggregate(log(x) ~ toupper(g), FUN = sum)
+#-- agg-formula-operators
+df <- data.frame(g = c("b", "a", "b", "a"), h = c(1, 1, 2, 2), v = c(1, 2, 3, 4))
+aggregate(v ~ g:h, df, sum)
+aggregate(v ~ g * h, df, sum)
+aggregate(v ~ g + g, df, sum)
+aggregate(v + h ~ g, df, sum)
+#-- agg-assign
+df <- data.frame(g = c("b", "a", "b", "a"), v = c(1, 2, 3, 4))
+r <- aggregate(v ~ g, data = df, FUN = sum)
+r$v
+nrow(r)
+names(r)
+r[2, ]
+#-- agg-warnings
+df <- data.frame(g = c("b", "a", "b", "a"), v = c(1, 2, 3, 4))
+aggregate(df$g, list(df$g), FUN = mean)
+#-- agg-error-by-list
+df <- data.frame(g = c("b", "a", "b", "a"), v = c(1, 2, 3, 4))
+aggregate(df$v, by = df$g, FUN = sum)
+#-- agg-error-by-list-df
+df <- data.frame(g = c("b", "a", "b", "a"), v = c(1, 2, 3, 4))
+aggregate(df, by = df$g, FUN = sum)
+#-- agg-error-length
+df <- data.frame(g = c("b", "a", "b", "a"), v = c(1, 2, 3, 4))
+aggregate(df$v, by = list(1:3), FUN = sum)
+#-- agg-error-fun-missing
+df <- data.frame(g = c("b", "a", "b", "a"), v = c(1, 2, 3, 4))
+aggregate(df$v, by = list(df$g))
+#-- agg-error-fun-missing-df
+df <- data.frame(g = c("b", "a", "b", "a"), v = c(1, 2, 3, 4))
+aggregate(df["v"], list(df$g))
+#-- agg-error-fun-missing-formula
+df <- data.frame(g = c("b", "a", "b", "a"), v = c(1, 2, 3, 4))
+aggregate(v ~ g, data = df)
+#-- agg-error-by-missing
+df <- data.frame(g = c("b", "a", "b", "a"), v = c(1, 2, 3, 4))
+aggregate(df$v, FUN = sum)
+#-- agg-error-fun-string
+df <- data.frame(g = c("b", "a", "b", "a"), v = c(1, 2, 3, 4))
+aggregate(df$v, by = list(df$g), FUN = "nosuch")
+#-- agg-error-fun-string-df
+df <- data.frame(g = c("b", "a", "b", "a"), v = c(1, 2, 3, 4))
+aggregate(df["v"], list(df$g), FUN = "nosuch")
+#-- agg-error-fun-symbol
+df <- data.frame(g = c("b", "a", "b", "a"), v = c(1, 2, 3, 4))
+aggregate(df$v, by = list(df$g), FUN = nosuch)
+#-- agg-error-fun-number
+df <- data.frame(g = c("b", "a", "b", "a"), v = c(1, 2, 3, 4))
+aggregate(df$v, list(df$g), FUN = 3)
+#-- agg-error-in-fun
+df <- data.frame(g = c("b", "a", "b", "a"), v = c(1, 2, 3, 4))
+aggregate(df$g, list(df$g), FUN = sum)
+#-- agg-error-in-fun-df
+df <- data.frame(g = c("b", "a", "b", "a"), v = c(1, 2, 3, 4))
+aggregate(df, list(df$g), FUN = sum)
+#-- agg-error-in-fun-formula
+df <- data.frame(g = c("b", "a", "b", "a"), v = c(1, 2, 3, 4))
+aggregate(g ~ v, df, sum)
+#-- agg-error-in-method
+df <- data.frame(g = c("b", "a", "b", "a"), v = c(1, 2, 3, 4))
+aggregate(df["v"], list(df$g), FUN = quantile, probs = 2)
+#-- agg-error-in-method-formula
+df <- data.frame(g = c("b", "a", "b", "a"), v = c(1, 2, 3, 4))
+aggregate(v ~ g, df, FUN = quantile, probs = 2)
+#-- agg-error-one-sided
+df <- data.frame(g = c("b", "a", "b", "a"), v = c(1, 2, 3, 4))
+aggregate(~ g, df, length)
+#-- agg-error-variable
+df <- data.frame(g = c("b", "a", "b", "a"), v = c(1, 2, 3, 4))
+aggregate(v ~ nosuch, data = df, FUN = sum)
+#-- agg-error-variable-lengths
+df <- data.frame(g = c("b", "a", "b", "a"), v = c(1, 2, 3, 4))
+x <- 1:3
+aggregate(v ~ x, df, sum)
+#-- agg-error-no-rows
+df <- data.frame(g = c("b", "a", "b", "a"), v = c(1, 2, 3, 4))
+aggregate(v ~ g, df[0, ], sum)
+#-- agg-error-no-rows-na
+df <- data.frame(g = c("b", "a"), v = c(NA, NA))
+aggregate(v ~ g, df, sum)
+#-- agg-error-no-rows-df
+aggregate(numeric(0), list(character(0)), sum)

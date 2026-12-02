@@ -36,7 +36,7 @@ EMPTY_ARGS = {"[", "outer", "%o%"} | _T_F_DISTRIBUTIONS
 # builtins (closures in R) whose `...` R forces only when the body passes them on: they reach the builtin
 # unevaluated, as LazyArg, and it evaluates each when R would (outer(1, 1, "nosuch", bad = unknownExtra) is the
 # lookup's error)
-LAZY_DOTS = {"outer", "rm", "with"}
+LAZY_DOTS = {"outer", "rm", "with", "aggregate"}
 
 
 class LazyArg:

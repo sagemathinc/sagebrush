@@ -101,11 +101,6 @@
    "reason": "files: cat(file =) is refused until Rill's files go through the file gate (A1.7)",
    "sha256": "733032151ea9e824e6603265181dece9357edc1184d2af299cc47e61cc0ccfa8"
   },
-  "rill-tests/df/test_1.R#df-10": {
-   "class": "not-implemented",
-   "reason": "aggregate() (A3: merge and aggregate)",
-   "sha256": "32fd1337f574263be6fc85ea46e118d4c50194205fa4647489c491ede56f5f07"
-  },
   "rill-tests/df/test_1.R#df-13": {
    "class": "not-implemented",
    "reason": "colMeans() and sapply() (A3: apply family)",

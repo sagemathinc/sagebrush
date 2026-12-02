@@ -695,6 +695,13 @@ cases = {
   # (NULL removes a column: the list and names without it, bounded by d's two, reserved even for a name d lacks,
   # which leaves d as it is)
   "d$nope <- NULL": 2 * 8 + 2 * 136,
+  # (aggregate, in two steps: first the groups (each row's combined key, at most a double; the rows sorted and the
+  # groups' starts, an index each; the vector's codes and its tables of distinct values, aggregate.TABLE_ROW_BYTES
+  # a row), then, the larger, FUN's results: 50 groups of one row, each result's value (at most a string), its
+  # coerced copy (at most a double) and three slots, the sorted rows and starts still held, one group's rows of the
+  # widest column, and the grouping column)
+  "aggregate(x, list(j), length)": 50 * 136 + 50 * 64 + 150 * 8 + 100 * 32 + 50 * 32 + 50 * 32,
+  "aggregate(z ~ j, FUN = length)": 50 * 136 + 50 * 64 + 150 * 8 + 100 * 32 + 50 * 64 + 50 * 32,
 }
 TAG = "t" * 1001
 cases["c(%s = x)" % TAG] = 50 * 32 * 2 + 50 * 136 * 2 + 4 * (50 * 1001 + 91)
@@ -1713,6 +1720,62 @@ print(json.dumps([max(samples) - base, 20000 * mem.ELEMENT_BYTES["double"] + 200
   if (got === null) return;
   const [held, reserved] = got;
   assert.ok(held <= reserved, `prop.table(t, 1) of 20,000 cells: held ${held} bytes, reserved ${reserved}`);
+});
+
+// aggregate()'s two steps: with 20,000 groups of a string, a double and an integer, and two columns, the memory it
+// really holds while it groups the rows and while FUN runs (the engine's live heap after full collections, sampled
+// at its tables' and results' building) stays within each step's reservation
+test("§8.5: aggregate() holds no more than it reserves, in each of its two steps", () => {
+  const got = py(`
+import json, sys, builtins
+from _rill import mem, aggregate as A
+from _rill.eval import Session
+from _rill.parse import parse
+used = getattr(sys, "_sagebrush_heap_used", None)
+if used is None or used() is None:
+    raise SystemExit(print(json.dumps(None)))
+s = Session(lambda t: None, lambda t: None)
+for src in ["x <- (1:20000) + 0.5", "y <- (1:20000) * 2L", 'ch <- paste0("k", 20000:1)', "d <- data.frame(x, y)",
+            "b <- list(ch, x, y)"]:
+    s.evaluate(parse(src)[0])
+e = parse("aggregate(d, b, sum)")[0]
+s.evaluate(e)
+step, held, reserved = [0], {1: [], 2: []}, {1: 0, 2: 0}
+real_groups, real_enter = A._groups, mem.Reservation.__enter__
+def groups(*a):
+    step[0] = 1
+    try:
+        return real_groups(*a)
+    finally:
+        step[0] = 2
+def enter(self):
+    if step[0] and not reserved[step[0]]:
+        reserved[step[0]] = self.nbytes
+    return real_enter(self)
+calls = [0]
+def sampled(f):
+    def run(*a, **k):
+        r = f(*a, **k)
+        calls[0] += 1
+        if step[0] and (step[0] == 1 or f is not builtins.len or calls[0] % 2000 == 0):
+            held[step[0]].append(used())
+        return r
+    return run
+A._groups, mem.Reservation.__enter__ = groups, enter
+A.len, A.max, A.zip = sampled(builtins.len), sampled(builtins.max), sampled(builtins.zip)
+base = used()
+try:
+    s.evaluate(e)
+finally:
+    A._groups, mem.Reservation.__enter__ = real_groups, real_enter
+    del A.len, A.max, A.zip
+print(json.dumps([[max(held[k]) - base, reserved[k], len(held[k])] for k in (1, 2)]))
+`);
+  if (got === null) return;
+  for (const [step, [held, reserved, samples]] of got.entries()) {
+    assert.ok(samples > 0, `aggregate step ${step + 1}: sampled`);
+    assert.ok(held <= reserved, `aggregate step ${step + 1}: held ${held} bytes, reserved ${reserved}`);
+  }
 });
 
 test("§8.5: terms() reserves its whole peak first, refused one byte short", () => {
