@@ -439,6 +439,8 @@ from _rill.parse import parse
 s = Session(lambda t: None, lambda t: None)
 s.evaluate(parse('x <- c("%s", "%s", rep("a", 4094L))' % ("a" * 2000000, "b" * 2000000))[0])
 s.evaluate(parse('o <- c("%s", "%s")' % ("b" * 2000000, "a" * 2000000))[0])
+# (review: one long string among NAs, checked but never compared)
+s.evaluate(parse('one <- c("%s", NA, NA)' % ("a" * 3000000))[0])
 mem._allowance = lambda: (max(0, 2000000 - mem._open[0]), None)
 reserved = [0]
 real_enter = mem.Reservation.__enter__
@@ -448,7 +450,8 @@ def spy(self):
     return r
 mem.Reservation.__enter__ = spy
 out = {}
-for code in ['r <- rank(x)', 'r <- sort(x)', 'r <- order(x)', 'r <- rank(o)', 'r <- sort(o)', 'r <- order(o, o)']:
+for code in ['r <- rank(x)', 'r <- sort(x)', 'r <- order(x)', 'r <- rank(o)', 'r <- sort(o)', 'r <- order(o, o)',
+             'r <- sort(one)', 'r <- rank(one)']:
     reserved[0] = 0
     tracemalloc.start()
     s.evaluate(parse(code)[0])
@@ -754,15 +757,16 @@ cases = {
   'rank(x, ties.method = "min")': 50 * 32 * 2 + 50 * 32 * 2 + 50 * 32,
   "rank(w)": 50 * 64 * 2 + 50 * 32 * 2 + 50 * 64 + 50 * 136 * 2,
   # (short strings' keys, which take less than comparing without them, are held; two strings of 1,000 characters
-  # are compared without their keys, which take more: the comparisons' working set, KEY_CALL_BYTES + 20 * 1000)
+  # are sorted without their keys, which take more: the check's and the comparisons' working set, KEY_CALL_BYTES +
+  # 10 * 1000)
   "rank(ch)": 2 * 64 * 2 + 2 * 32 * 2 + 2 * 136 + key_bytes(["b", "a"]),
-  "rank(lch)": 2 * 64 * 2 + 2 * 32 * 2 + 2 * 136 + KEY_CALL_BYTES + 20 * 1000,
-  "sort(lch)": 2 * 136 + 2 * 32 + 2 * 136 + KEY_CALL_BYTES + 20 * 1000,
-  "order(lch, lch)": 2 * 32 + 2 * 32 + 2 * 136 * 2 + KEY_CALL_BYTES + 20 * 1000,
-  # (one string to compare: nothing for comparisons; two empty strings beside a long one: the longest pair's, an
-  # empty string and the long one's chunk)
-  "sort(lna)": 3 * 136 + 3 * 32 + 3 * 136,
-  "sort(lem)": 3 * 136 + 3 * 32 + 3 * 136 + KEY_CALL_BYTES + 4 * 4096,
+  "rank(lch)": 2 * 64 * 2 + 2 * 32 * 2 + 2 * 136 + KEY_CALL_BYTES + 10 * 1000,
+  "sort(lch)": 2 * 136 + 2 * 32 + 2 * 136 + KEY_CALL_BYTES + 10 * 1000,
+  "order(lch, lch)": 2 * 32 + 2 * 32 + 2 * 136 * 2 + KEY_CALL_BYTES + 10 * 1000,
+  # (one string, never compared: its check's piece, 10 bytes a character of 1,024; two empty strings beside a long
+  # one: the check's too, more than comparing an empty string with the long one's chunk)
+  "sort(lna)": 3 * 136 + 3 * 32 + 3 * 136 + KEY_CALL_BYTES + 10 * 1024,
+  "sort(lem)": 3 * 136 + 3 * 32 + 3 * 136 + KEY_CALL_BYTES + 10 * 1024,
   # (strings: the sort keys are the strings' collation keys, held as character elements; the keys' own characters
   # are reserved too when that fits, else comparisons build keys two at a time, so what must fit is without them)
   "sort(ch)": 2 * 136 + 2 * 32 + 2 * 136 + key_bytes(["b", "a"]),

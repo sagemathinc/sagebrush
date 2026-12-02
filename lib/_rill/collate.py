@@ -132,9 +132,10 @@ class _Pair:
     __slots__ = ("s",)
 
     def __init__(self, s):
-        # (a chunk at a time, as compare() checks: translating the whole string builds a copy of it)
-        for i in range(0, len(s), _CHUNK):
-            if s[i:i + _CHUNK].translate(_KNOWN):
+        # (a piece at a time: translating the whole string builds a copy of it; a piece and its translation are
+        # what the check holds)
+        for i in range(0, len(s), _CHECK):
+            if s[i:i + _CHECK].translate(_KNOWN):
                 raise NotSupported("ordering strings with characters other than printable ASCII and Latin letters")
         self.s = s
 
@@ -147,19 +148,31 @@ class _Pair:
 
 # the characters _prefix compares at a time: what a comparison holds besides the two strings
 _CHUNK = 4096
-# what one comparison without keys holds at its peak, with the keying's call: two chunks' weights, as far as the
-# strings agree, 16 bytes a character of the shorter string up to a chunk's, and the prefix's slices, 4 bytes a
-# character of the longer up to a chunk's (measured with tracemalloc, CPython 3.14: 8.4 KB for ASCII strings of
-# 300,000 characters differing at their end, 12.5 KB for Latin letters, 24.7 KB for expansions; at most 45% of the
-# bound over 960 pairs of 0 to 300,000 characters, equal, differing at the end or one a prefix of the other)
-PAIR_SHORTER_PER_CHAR = 16
-PAIR_LONGER_PER_CHAR = 4
+# the characters a string is checked at a time when it is sorted without keys
+_CHECK = 1024
+# what a sort without keys holds at its peak beyond its storage, with the keying's call: checking each string, a
+# piece and its translation, 10 bytes a character up to a piece's (measured with tracemalloc, CPython 3.14: 2 bytes a
+# character for ASCII and Latin-1, 3 for wider letters, 9.2 for a 4-byte character with the refusal it raises); and
+# with two strings or more, comparing them, two chunks' weights as far as the strings agree, 8 bytes a character of
+# the shorter string up to a chunk's, and the prefix's slices, 2 bytes a character of the longer up to a chunk's
+# (8.4 KB for ASCII strings of 300,000 characters differing at their end, 12.5 KB for Latin letters, 24.7 KB for
+# expansions; at most 82% of the bound over 960 pairs of 0 to 300,000 characters, each built and compared, equal,
+# differing at the end or one a prefix of the other)
+CHECK_PER_CHAR = 10
+PAIR_SHORTER_PER_CHAR = 8
+PAIR_LONGER_PER_CHAR = 2
 
 
-def _pair_bytes(longest, second):
-    """What comparing without keys holds, the two longest strings compared being of these lengths."""
-    return (KEY_CALL_BYTES + PAIR_SHORTER_PER_CHAR * min(_CHUNK, second)
-            + PAIR_LONGER_PER_CHAR * min(_CHUNK, longest))
+def _without_keys_bytes(count, longest, second):
+    """What sorting count strings without keys holds, the two longest being of these lengths: nothing without
+    strings, the check's with one, the larger of the check's and the comparisons' with more."""
+    if not count:
+        return 0
+    check = CHECK_PER_CHAR * min(_CHECK, longest)
+    if count == 1:
+        return KEY_CALL_BYTES + check
+    return KEY_CALL_BYTES + max(check, PAIR_SHORTER_PER_CHAR * min(_CHUNK, second)
+                                + PAIR_LONGER_PER_CHAR * min(_CHUNK, longest))
 
 
 
@@ -236,8 +249,8 @@ class Sorting:
 
     def __enter__(self):
         import _memguard
-        # (one pass over the strings, each read once for both measures: the keys', and the comparisons' from the two
-        # longest strings, none when fewer than two are compared)
+        # (one pass over the strings, each read once for both measures: the keys', and the sort's without them, from
+        # the strings' count and the two longest)
         count, longest = [0], [0, 0]
 
         def seen():
@@ -248,7 +261,7 @@ class Sorting:
                         longest[:] = sorted([longest[0], len(s)], reverse=True)
                 yield s
         nbytes = key_bytes(seen())
-        compare = _pair_bytes(*longest) if count[0] > 1 else 0
+        compare = _without_keys_bytes(count[0], *longest)
         if nbytes and nbytes <= compare:
             # (keys that take no more than comparing without them: held, or the sort refused for them)
             r = self.make(nbytes)
@@ -263,8 +276,7 @@ class Sorting:
                 return key
             except _memguard.SagebrushMemoryError:
                 pass
-        # (without keys, the comparisons' own working set: two strings' weights a chunk at a time; none with fewer
-        # than two strings, which are never compared)
+        # (without keys, the check's and the comparisons' working set)
         r = self.make(compare if nbytes else 0)
         r.__enter__()
         self.held = r
