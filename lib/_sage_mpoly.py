@@ -1949,6 +1949,8 @@ class MPolynomial:
             False
             sage: PolynomialRing(Zmod(4), 'x,y')(1).is_squarefree()  # sagebrush only (Sage raises AttributeError)
             True
+            sage: PolynomialRing(GF(3), [])(1).is_squarefree()  # sagebrush only (Sage raises AttributeError)
+            True
         """
         R = self._ring
         sa = _sa()
@@ -1997,6 +1999,8 @@ class MPolynomial:
             sage: R.<x,y> = GF(3)[]
             sage: ((x + y)^3 * (x + 1)^2).squarefree_decomposition()  # sagebrush only
             (x + 1)^2 * (x + y)^3
+            sage: PolynomialRing(GF(3), [])(1).squarefree_decomposition()  # sagebrush only
+            1
         """
         R = self._ring
         dom = R._dom
@@ -2726,6 +2730,8 @@ def _squarefree_ring(f):
     normalized in last-variable-first lexicographic order), and variables
     that do not occur only enlarge the gcds' work."""
     R = f._ring
+    if not R._n:
+        return None, None
     active = [i for i in range(R._n) if any(e[i] for e in f._d)] or [0]
     if len(active) == R._n and R._order.is_global():
         return None, None
