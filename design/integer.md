@@ -187,9 +187,11 @@ dispatch.
      `a = Zp(5, 6)(2, absprec=2)`, Sage 10.10 gives `(ZZ(27) == a, ZZ(27) > a, a > ZZ(27))` as `(True, False, False)`
      (27 and 2 agree modulo $5^2$). Only when they differ there does the operand order decide, the left operand being the
      greater: `(ZZ(26) < a, ZZ(26) > a, a < ZZ(26), a > ZZ(26))` is `(False, True, False, True)`. Sagebrush at the
-     #2631 merge gives `(False, True, True, False)`: it already matches the rows with the Integer on the left and
-     differs where the p-adic is on the left. Integer gets the comparison hook that Rational has, `_cmp_scalar_left`
-     in `lib/_sage_padic.py` (on master since #2609), and `test/padic-scalar-left-m1b.test.ts` (also from #2609),
+     #2631 merge (65db010d) gives `(True, False, False, True)`: the rows with the p-adic on the left already match, and
+     the two with the Integer on the left differ, because an Integer there is still Python's `int`, so the comparison
+     reaches the p-adic's reflected method, which answers as if the p-adic were on the left. Integer gets the
+     comparison hook that Rational has, so that an Integer on the left answers by `_cmp_scalar_left` in
+     `lib/_sage_padic.py` (on master since #2609), and `test/padic-scalar-left-m1b.test.ts` (also from #2609),
      which then fails on purpose, flips to the Sage rows. All six rows are pinned, both operand orders.
 2. **M1b-2**: the census under Sage 10.10 and the generated `lib/_integer_boundary.py`; the Sage-mode compiler's
    conversion at calls and subscripts by that table (`src/`); the generic container default of section 3; and the
