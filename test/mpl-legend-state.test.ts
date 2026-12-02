@@ -124,3 +124,16 @@ for c in ("#f008", (1, 0, 0, .5)):
   assert.equal(out, ' fill="#f00" fill-opacity="0.25" stroke="#f00" stroke-width="1" stroke-opacity="0.25"\n' +
     ' fill="#ff0000" fill-opacity="0.25" stroke="#ff0000" stroke-width="1" stroke-opacity="0.25"\n');
 });
+
+test("a ('C0', alpha) pair under the patch's alpha drawn from the current color cycle, as matplotlib's", () => {
+  // (matplotlib 3.11.2: red swatch and patch under a red cycle)
+  const out = run(["-c", `import re
+from fractions import Fraction
+import matplotlib as mpl
+import matplotlib.pyplot as plt
+from matplotlib.patches import Rectangle
+with mpl.rc_context({"axes.prop_cycle": mpl.cycler(color=["red"])}):
+    fig, ax = plt.subplots(); ax.add_patch(Rectangle((0, 0), 1, 1, color=("C0", Fraction(1, 1)), alpha=.25, label="R")); ax.legend()
+    s = fig._svg(); print("#1f77b4" in s, len(re.findall(r'fill="#ff0000"', s)) >= 2)`]);
+  assert.equal(out, "False True\n");
+});

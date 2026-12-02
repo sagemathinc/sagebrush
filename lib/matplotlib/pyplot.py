@@ -314,6 +314,9 @@ def _patch_prim(p, face_default):
             from numbers import Real as _Real
             if isinstance(c, tuple) and len(c) == 2 and isinstance(c[1], _Real) and not isinstance(c[0], _Real):
                 c = c[0]
+                if isinstance(c, str) and c.lower() != "none":
+                    # (a name read as matplotlib reads it, 'C0' from the current color cycle)
+                    c = _to_rgba(c)[:3]
             else:
                 if hasattr(c, "tolist"):
                     c = c.tolist()
