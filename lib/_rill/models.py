@@ -26,7 +26,8 @@ matrix of a column per coefficient, rows named by the frame's rows:
 - a term's columns are the products of its variables' columns, the first variable's varying fastest ("ga:hu gb:hu
   ga:hv gb:hv"), named by joining theirs with ":".
 - its attributes: dim, dimnames, assign (each column's term, 0 the intercept's) and contrasts ("contr.treatment" for
-  each factor, as a list named by variable).
+  each factor, string or logical variable of the frame but the response, in a term or not, as a list named by
+  variable).
 """
 
 from . import mem
@@ -403,7 +404,8 @@ def _model_matrix(columns, exprs, labels, n, factors, nv, terms, intercept, mf, 
             # (a factor other than the response uses up the full coding: R 4.5.3, after the response's x:g in
             # g ~ g + x:g + h - 1 (keep.order) h still has hv and hw)
             has_factor = has_factor or i != response - 1
-            full = code == 2 or (code == 1 and full_once)
+            # (nor is the response coded by every level for want of an intercept: R 4.5.3, g ~ x + g:x - 1 has gb:x)
+            full = code == 2 or (code == 1 and full_once and i != response - 1)
             parts.append((i, range(0 if full else 1, len(kind[1]))))
         if has_factor:
             full_once = False
@@ -425,7 +427,29 @@ def _model_matrix(columns, exprs, labels, n, factors, nv, terms, intercept, mf, 
             # (each of this part's names in k // len(picks) columns, and once as the part's own name)
             chars += part_chars * (k // len(picks) + 1) + k
     # (the contrasts list every factor but the response: R 4.5.3, g ~ g + x:g + h - 1 lists h alone)
-    factor_vars = [i for i in range(nv) if kinds.get(i) is not None and i != response - 1]
+    # (every factor, string or logical variable of the frame but the response, whether a term holds it or not: R 4.5.3,
+    # y ~ y:x + x:h - x:h lists h)
+    f = _factors()
+    factor_vars = [i for i in range(nv) if i != response - 1 and (kinds.get(i) is not None or (
+        i not in kinds and isinstance(columns[labels[i]], RVector) and (
+            f.is_factor(columns[labels[i]]) or columns[labels[i]].type in ("logical", "character"))))]
+    # (an ordered factor's contrasts are contr.poly, R 4.5.3; one in no term is only named.  A factor or strings of
+    # one level in no term is R's contrasts error, refused as one in a term is)
+    contrast_names = []
+    for i in factor_vars:
+        v = columns[labels[i]]
+        if i not in kinds and v.type != "logical":
+            # (strings: whether a second distinct one is there, read until it is; nothing is built)
+            if f.is_factor(v):
+                levels = len(v.attrs["levels"].data)
+            else:
+                strings = (e for e in v.data if e is not None)
+                first = next(strings, None)
+                levels = (first is not None) + any(e != first for e in strings)
+            if levels < 2:
+                raise NotSupported("model.matrix() of a factor of one level")
+        cls = v.attrs.get("class") if v.attrs else None
+        contrast_names.append("contr.poly" if cls is not None and "ordered" in cls.data else "contr.treatment")
     rn = mf.attrs["row.names"].data
     # (the matrix, a column being built and its previous step, its row and column names, the assign vector, the
     # contrasts' list, and the plan: a slot, a name and a list of picks per column)
@@ -462,7 +486,7 @@ def _model_matrix(columns, exprs, labels, n, factors, nv, terms, intercept, mf, 
             # (named by the variable: a name as it is, without the backticks or escapes its columns' names keep,
             # R 4.5.3)
             names = [exprs[i].name if isinstance(exprs[i], Sym) else labels[i] for i in factor_vars]
-            attrs["contrasts"] = RList([RVector("character", ["contr.treatment"]) for _ in factor_vars],
+            attrs["contrasts"] = RList([RVector("character", [c]) for c in contrast_names],
                                        {"names": RVector("character", names)})
         return RVector("double", data_out, attrs)
 

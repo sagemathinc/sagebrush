@@ -51,3 +51,14 @@ with(list(sum=prod),do.call("lapply",list(list(2:3),"sum"),envir=g))
 #-- do-call-global-environment-restores-with-data
 g <- environment()
 with(list(sum=prod),c(do.call("sum",list(2L,3L),envir=g),sum(2L,3L)))
+#-- closure-transparent-sequence-break-and-exit
+f <- function(){on.exit(cat("exit\n"));for(i in 1:3) for(j in sqrt(break)) 0;i}
+f()
+#-- closure-transparent-sequence-next-and-exit
+f <- function(){on.exit(cat("exit\n"));for(i in 1:3) for(j in sqrt(next)) 0;i}
+f()
+#-- closure-promise-sequence-break-and-exit
+f <- function(x){on.exit(cat("exit\n"));x}
+i <- 0L
+repeat {i <- i+1L;for(j in sqrt(f(break))) 0;if(i>3L) break}
+i
