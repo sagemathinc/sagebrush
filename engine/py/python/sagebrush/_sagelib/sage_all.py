@@ -2488,6 +2488,25 @@ for _n, _o in (("__lt__", _op_cmp.lt), ("__le__", _op_cmp.le), ("__gt__", _op_cm
     setattr(Rational, _n, _padic_rational_cmp(_n, _o))
 del _n, _o
 
+_INTEGER_ORDER = {"__lt__": _op_cmp.lt, "__le__": _op_cmp.le, "__gt__": _op_cmp.gt, "__ge__": _op_cmp.ge}
+
+
+def _integer_compare(op, a, b):
+    # the native Integer's comparison hook (src/runtime/integer.ts, "compare": only a Sage-mode comparison with
+    # an operand that is not int-like comes here): an Integer on the left of a p-adic asks it with the
+    # Integer first, as a Rational does; anything else, the operands' own methods
+    o = _INTEGER_ORDER.get(op)
+    if o is not None and type(a) is _NativeInteger:
+        c = _padic_left(a, b)
+        if c is not None:
+            return o(c, 0)
+    return NotImplemented
+
+
+if _NativeInteger is not None:
+    import _sbinteger
+    _sbinteger.set_hook("compare", _integer_compare)
+
 
 class Primes:
     """The set of all prime numbers, in order (Sage's Primes()): sliceable, iterable, `in`.
