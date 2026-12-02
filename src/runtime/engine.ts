@@ -945,6 +945,13 @@ export const BIN_MAX_PIECES = 1 << 16;
  *  cap, or in too many pieces. */
 export class BinRequestRefused extends Error {}
 
+/** A native pieces request whose staged copy the ledger refused: its figures (the native ledger's refusal record). */
+export class StagingRefused extends Error {
+  constructor(readonly memory: any) {
+    super("the gathered request's memory was refused");
+  }
+}
+
 /** binCall with the request in pieces and the reply in pieces of at most
  *  BIN_CHUNK bytes (the Sage-mode echelon's frame-sized calls): neither copy
  *  is one step, and a pending Ctrl-C is seen after each run (before the
@@ -958,7 +965,26 @@ export function binCallPieces(pieces: Uint8Array[]): Uint8Array[] | null {
   // (native: the same pieces in, the same pieces out and the same checks for Ctrl-C, through the addon's one
   //  binCall; never the wasm engine once native is in force)
   const n = native();
-  if (n) return binCallPiecesVia((req) => new Uint8Array(nativeCall(n, () => n.binCall(req))), pieces, total, BIN_CHUNK);
+  if (n) {
+    // (the gathered request is a copy in this process's heap, outside the addon's own accounting: it is reserved on the
+    //  native ledger before it is made, and a refusal is the memory guard's, before anything is allocated or called;
+    //  the reply is the addon's fresh Buffer, handed out as views, never copied)
+    const reserve = (bytes: number) => {
+      const held = hostReserve("a binary engine request gathered from its pieces", bytes);
+      if ("memory" in held) throw new StagingRefused(held.memory);
+      return () => hostRelease(held);
+    };
+    return binCallPiecesVia(
+      (req) => {
+        const b: Uint8Array = nativeCall(n, () => n.binCall(req));
+        return new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
+      },
+      pieces,
+      total,
+      BIN_CHUNK,
+      reserve,
+    );
+  }
   const e = engine();
   if (!e.sb_bin_call) return null;
   pushShare(e);
@@ -968,7 +994,25 @@ export function binCallPieces(pieces: Uint8Array[]): Uint8Array[] | null {
 /** binCallPieces through a call that takes the whole request and gives the whole reply (the native addon's
  *  binCall): the request gathered and the reply split in runs of `chunk` bytes, a pending Ctrl-C seen after each
  *  run, as binCallPiecesOn does with the engine's memory. */
-function binCallPiecesVia(call: (req: Uint8Array) => Uint8Array, pieces: Uint8Array[], total: number, chunk: number): Uint8Array[] {
+function binCallPiecesVia(
+  call: (req: Uint8Array) => Uint8Array,
+  pieces: Uint8Array[],
+  total: number,
+  chunk: number,
+  reserve: (bytes: number) => () => void = () => () => {},
+): Uint8Array[] {
+  // (the request's staged copy reserved first: a refusal throws before it is allocated or anything is called)
+  const release = reserve(total);
+  try {
+    return gatherCallSplit(call, pieces, total, chunk);
+  } finally {
+    release();
+  }
+}
+
+/** binCallPiecesVia's body: the request gathered, one call, the reply split into views of at most `chunk` bytes (the
+ *  call's reply is a fresh buffer no one else holds, so its views are its pieces). */
+function gatherCallSplit(call: (req: Uint8Array) => Uint8Array, pieces: Uint8Array[], total: number, chunk: number): Uint8Array[] {
   const req = new Uint8Array(total);
   let at = 0;
   let since = 0;
@@ -987,7 +1031,7 @@ function binCallPiecesVia(call: (req: Uint8Array) => Uint8Array, pieces: Uint8Ar
   const r = call(req);
   const out: Uint8Array[] = [];
   for (let i = 0; i < r.length; i += chunk) {
-    out.push(r.slice(i, Math.min(r.length, i + chunk)));
+    out.push(r.subarray(i, Math.min(r.length, i + chunk)));
     if (INTR[0] & INTR_CTRL_C) throw new Error("interrupted while copying the reply");
   }
   return out;
@@ -1068,9 +1112,9 @@ export const binPiecesTest = {
   run(e: any, pieces: Uint8Array[], chunk: number = BIN_CHUNK): Uint8Array[] {
     return binCallPiecesOn(e, pieces, admitPieces(pieces, (a) => a.length), chunk);
   },
-  /** The native path's gathering and splitting, through a given whole-request call. */
-  runVia(call: (req: Uint8Array) => Uint8Array, pieces: Uint8Array[], chunk: number = BIN_CHUNK): Uint8Array[] {
-    return binCallPiecesVia(call, pieces, admitPieces(pieces, (a) => a.length), chunk);
+  /** The native path's gathering and splitting, through a given whole-request call and staging reservation. */
+  runVia(call: (req: Uint8Array) => Uint8Array, pieces: Uint8Array[], chunk: number = BIN_CHUNK, reserve?: (bytes: number) => () => void): Uint8Array[] {
+    return binCallPiecesVia(call, pieces, admitPieces(pieces, (a) => a.length), chunk, reserve);
   },
   views: pieceViews,
   BIN_CHUNK,
@@ -1182,6 +1226,15 @@ function creationRefusal(err: CreationRefused): any {
   return Obj.callObj(Obj.getattr(g, "memory_guard"), [what, int(err.need), int(err.limit), err.row === "instance" ? "one engine instance" : "the engine", record]);
 }
 
+/** The memory guard's refusal for a native pieces request whose staged copy the ledger refused. */
+function stagingRefusal(err: StagingRefused): any {
+  const g = Obj.hooks.importModule("_memguard");
+  const m = err.memory ?? {};
+  const record = Obj.newDict();
+  for (const k of ["row", "status", "total", "allowance", "live", "outstanding", "retired"]) if (m[k] !== undefined) Obj.dictSet(record, k, m[k]);
+  return Obj.callObj(Obj.getattr(g, "memory_guard"), [`A binary engine request of ${Number(m.need) || 0} bytes, gathered from its pieces`, Number(m.need) || 0, Number(m.allowance) || 0, "the engine", record]);
+}
+
 /** The builtins' catch: a Ctrl-C, a refused creation, or another error. */
 function engineError(err: any): any {
   // (a Stop traps the engine and retires the instance, whose memory, tens of
@@ -1191,6 +1244,7 @@ function engineError(err: any): any {
   // its Ctrl-C is only taken)
   if (NATIVE ? consumeCtrlC() : takeCtrlC()) return Obj.raise(Obj.T.KeyboardInterrupt);
   if (err instanceof CreationRefused) return Obj.raise(creationRefusal(err));
+  if (err instanceof StagingRefused) return Obj.raise(stagingRefusal(err));
   return Obj.raise(Obj.T.RuntimeError, `Sagebrush engine: ${err?.message ?? err}`);
 }
 

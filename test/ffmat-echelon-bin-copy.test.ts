@@ -173,9 +173,8 @@ test("pyjs pieces call, native: the request gathered whole and the reply split i
   assert.equal(seen[0].length, RUN + 4);
   assert.deepEqual(out.map((p) => p.length), [RUN, RUN, 3]);
   assert.deepEqual(Buffer.concat(out), Buffer.from(reply));
-  // (the pieces returned are copies: the reply changed after the call changes none of them)
-  reply[0] = 255;
-  assert.equal(out[0][0], 0);
+  // (the pieces are views of the call's fresh reply, never copies: no second copy of a frame-sized reply)
+  for (const p of out) assert.equal(p.buffer, reply.buffer);
   // an empty reply: no piece
   assert.deepEqual(binPiecesTest.runVia(() => new Uint8Array(0), [Uint8Array.of(1)]), []);
 });
@@ -200,4 +199,34 @@ test("pyjs pieces call, native: Ctrl-C stops the gathering after one run (no cal
   }
   // the next call works
   assert.deepEqual(binPiecesTest.runVia(() => Uint8Array.of(7), [Uint8Array.of(1)]).map((p) => [...p]), [[7]]);
+});
+
+// The native path's staged request (SEC on #2312): the gathered copy is reserved before it is made, so a request
+// built from many references to one small piece is refused before anything is allocated or called; at the
+// allowance it runs; the reservation is released after the call, and after a call that throws.
+test("pyjs pieces call, native: the gathered request is reserved first; refused before any call, at the allowance it runs", () => {
+  const small = new Uint8Array(1024).fill(7);
+  const pieces = Array(256).fill(small); // 256 KiB gathered from one 1 KiB piece
+  const total = 256 * 1024;
+  const log: string[] = [];
+  const reserveUpTo = (allowance: number) => (bytes: number) => {
+    log.push(`reserve ${bytes}`);
+    if (bytes > allowance) throw new Error(`refused ${bytes} > ${allowance}`);
+    return () => log.push("release");
+  };
+  let calls = 0;
+  const call = (req: Uint8Array) => (calls++, log.push(`call ${req.length}`), Uint8Array.of(1, 2, 3));
+  // one byte below the need: refused, nothing called, nothing to release
+  assert.throws(() => binPiecesTest.runVia(call, pieces, RUN, reserveUpTo(total - 1)), /refused 262144 > 262143/);
+  assert.deepEqual(log, [`reserve ${total}`]);
+  assert.equal(calls, 0);
+  // at the allowance: reserved, called with the whole request, released after
+  log.length = 0;
+  const out = binPiecesTest.runVia(call, pieces, RUN, reserveUpTo(total));
+  assert.deepEqual(log, [`reserve ${total}`, `call ${total}`, "release"]);
+  assert.deepEqual(out.map((p) => [...p]), [[1, 2, 3]]);
+  // a call that throws: released all the same
+  log.length = 0;
+  assert.throws(() => binPiecesTest.runVia(() => { throw new Error("engine"); }, pieces, RUN, reserveUpTo(total)), /engine/);
+  assert.deepEqual(log, [`reserve ${total}`, "release"]);
 });
