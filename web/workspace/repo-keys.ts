@@ -98,11 +98,17 @@ export async function storeRepoKey(fleet: string, project: string, machine: stri
   const tx = d.transaction(["wrap", "keys"], "readwrite");
   const s = tx.objectStore("keys");
   const [occupied, current] = await Promise.all([req(s.get(slot(fleet, project, machine))), req(tx.objectStore("wrap").get(fleet)) as Promise<WrapRecord | undefined>]);
-  if (occupied || current?.id !== w.id) {
+  const reset = () => new Error("this device's keys were reset meanwhile: store it again");
+  // (the reset check first: a slot refilled after a reset, by another call or tab, must not answer for this store)
+  if (current?.id !== w.id) { tx.abort(); throw reset(); }
+  if (occupied) {
     tx.abort();
-    // (stored meanwhile (another call or tab): the same key and binding is "same", anything else "different")
-    if (occupied) { if (await held()) return "same"; throw new Error("different"); }
-    throw new Error("this device's keys were reset meanwhile: store it again");
+    // (stored meanwhile under this same wrapping key: the same key and binding is "same", anything else "different";
+    //  a record gone or unreadable by the time it is read again means a reset came in between)
+    let again: "same" | null;
+    try { again = await held(); } catch (e) { if ((e as Error).message === "different") throw e; throw reset(); }
+    if (again) return "same";
+    throw reset();
   }
   s.put({ repo_id: binding.repo_id, key_fp: binding.key_fp, iv, ct, wrap: w.id, stored: Date.now() } satisfies KeyRecord, slot(fleet, project, machine));
   await done(tx);

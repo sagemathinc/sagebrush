@@ -99,6 +99,49 @@ try {
     })()`);
     ok(/reset meanwhile/.test(r.out) && r.after === null && r.again === "stored" && r.read === REPO.repoA, "R-9: a reset during a store refuses it, leaves the slot empty, and a store after works and reads back", r);
   }
+  {
+    // (R-10: a store paused after encrypting; meanwhile a reset and a fresh store of the same key (another tab); then the
+    //  first resumes: it reports the reset (never "same" for a slot another store refilled), and the fresh key stays)
+    const P = await page();
+    const r = await P.ev(`(async () => {
+      const orig = crypto.subtle.encrypt.bind(crypto.subtle); let open; const gate = new Promise((g) => { open = g; });
+      let entered; const encrypted = new Promise((e) => { entered = e; }); let first = true;
+      crypto.subtle.encrypt = async (...a) => { const out = await orig(...a); if (first) { first = false; entered(); await gate; } return out; };
+      const slow = rk.storeRepoKey("${F1}", "refill", "m1", ${bind("repoA", "a")}, ${key(9)}).then((x) => x, (e) => e.message);
+      await encrypted;
+      await rk.forgetRepoKeys("${F1}");
+      const fresh = await rk.storeRepoKey("${F1}", "refill", "m1", ${bind("repoA", "a")}, ${key(9)}).catch((e) => e.message);
+      open(); const out = await slow; crypto.subtle.encrypt = orig;
+      const read = await rk.repoKey("${F1}", "refill", "m1").then((k) => k && k.repo_id, (e) => e.message);
+      return { out, fresh, read };
+    })()`);
+    ok(/reset meanwhile/.test(r.out) && r.fresh === "stored" && r.read === REPO.repoA, "R-10: a store a reset overtook reports the reset even when another store refilled the slot; the fresh key stays readable", r);
+  }
+  {
+    // (R-11: two identical stores, the slower one's final transaction followed at once by a queued reset, before its
+    //  re-read: it reports the reset, never a false "different"; the slot ends empty, and a store after works)
+    const P = await page();
+    const r = await P.ev(`(async () => {
+      const orig = crypto.subtle.encrypt.bind(crypto.subtle); let open; const gate = new Promise((g) => { open = g; });
+      let entered; const paused = new Promise((e) => { entered = e; });
+      crypto.subtle.encrypt = async (...a) => { entered(); await gate; return orig(...a); };
+      const slow = rk.storeRepoKey("${F1}", "between", "m1", ${bind("repoA", "a")}, ${key(10)}).then((x) => x, (e) => e.message);
+      await paused; crypto.subtle.encrypt = orig;
+      const fast = await rk.storeRepoKey("${F1}", "between", "m1", ${bind("repoA", "a")}, ${key(10)});
+      // (the next readwrite wrap+keys transaction is the slow store's final one: a reset is queued right behind it)
+      const tx = IDBDatabase.prototype.transaction; let armed = true, forgot;
+      IDBDatabase.prototype.transaction = function (stores, mode) {
+        const t = tx.call(this, stores, mode);
+        if (armed && mode === "readwrite" && Array.isArray(stores) && stores.includes("wrap") && stores.includes("keys")) { armed = false; forgot = rk.forgetRepoKeys("${F1}"); }
+        return t;
+      };
+      open(); const out = await slow; await forgot; IDBDatabase.prototype.transaction = tx;
+      const after = await rk.repoBinding("${F1}", "between", "m1");
+      const again = await rk.storeRepoKey("${F1}", "between", "m1", ${bind("repoA", "a")}, ${key(10)}).catch((e) => e.message);
+      return { fast, out, after, again };
+    })()`);
+    ok(r.fast === "stored" && /reset meanwhile/.test(r.out) && r.after === null && r.again === "stored", "R-11: a reset between the final transaction and the re-read is reported as the reset, not \"different\"; a store after works", r);
+  }
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));
 } finally {
