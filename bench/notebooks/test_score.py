@@ -323,12 +323,12 @@ class BrowserStartup(unittest.TestCase):
     def test_uncaught_throw_says_why_and_cleans_up(self):
         # (a stand-in Chrome whose page target names no usable socket URL: the runner throws where nothing catches it)
         d = tempfile.mkdtemp(prefix="sbp-")
+        # (what the finally reads, set before anything can fail: a failure above the stand-in is never masked)
+        pidfile, fake = os.path.join(d, "pid"), os.path.join(d, "chrome")
         try:
             src = os.path.join(d, "c")
             os.mkdir(src)
             write(src, "n.ipynb", notebook([cell("print(1)", [stdout("1\n")])]))
-            pidfile = os.path.join(d, "pid")
-            fake = os.path.join(d, "chrome")
             with open(fake, "w") as f:
                 f.write("#!%s\n" % sys.executable + """import http.server, os, sys
 prof = next(a for a in sys.argv if a.startswith("--user-data-dir=")).split("=", 1)[1]
@@ -364,6 +364,7 @@ s.serve_forever()
                 self.fail("the stand-in Chrome %d outlived the runner" % pid)
         finally:
             # (a failed run leaves no stand-in behind: that one recorded PID, ours, if it is still the stand-in; no pattern kill)
+            # (no stand-in yet, its pidfile missing or partial: nothing to kill; the temp dir goes either way)
             try:
                 with open(pidfile) as f:
                     pid = int(f.read())
@@ -372,7 +373,8 @@ s.serve_forever()
                         os.kill(pid, 9)
             except (OSError, ValueError):
                 pass
-            shutil.rmtree(d)
+            finally:
+                shutil.rmtree(d, ignore_errors=True)
 
 
 def _chrome():
