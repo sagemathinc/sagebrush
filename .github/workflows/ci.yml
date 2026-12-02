@@ -1282,25 +1282,18 @@ jobs:
           restore-keys: ${{ steps.debs-key.outputs.prefix }}
       - name: WebKit's apt packages, verified against the signed index
         if: ${{ steps.debs-key.outcome == 'success' }}
-        # (room for its apt update to wait out one stalled mirror, about 3 min (below), and still check the cache)
-        timeout-minutes: 6
+        timeout-minutes: 3
         run: |
           scripts/ci-verify-debs.sh --self-test
           mkdir -p ~/sb-webkit-debs
           restored=$(cd ~/sb-webkit-debs && ls | grep -c '\.deb$' || true)
-          # (a mirror that stops answering part way, as kernel.org's did on Dec 1 for 10 min, times out after 30 s, for
-          # every apt run of the job from here on. Five retries, as before: apt retries the same mirror before the next
-          # one in the list, so a stalled one costs about 3 min (six 30 s timeouts), inside this step's 6 minutes and
-          # the install's 10; and an outage of several seconds (a 503) is still waited out, which fewer retries didn't:
-          # two gave up on a 4.5 s one)
-          printf 'Acquire::http::Timeout "30";\nAcquire::https::Timeout "30";\nAcquire::Retries "5";\n' | sudo tee /etc/apt/apt.conf.d/98sb-apt-timeouts > /dev/null
-          sudo apt-get update -qq
+          sudo apt-get -o Acquire::Retries=5 update -qq
           out=$(scripts/ci-verify-debs.sh ~/sb-webkit-debs)
           echo "$restored .debs restored; $out"
           if [ "$restored" -gt 0 ] && echo "$out" | grep -q '^kept 0,'; then echo "::warning::no restored .deb matched the apt index: the cache is doing nothing"; fi
           (cd ~/sb-webkit-debs && ls | grep '\.deb$' || true) > "$RUNNER_TEMP/debs-restored"
           mkdir -p ~/sb-webkit-debs/partial  # (after the check, which leaves only verified .debs)
-          printf 'Dir::Cache::Archives "%s/";\n' ~/sb-webkit-debs | sudo tee /etc/apt/apt.conf.d/99sb-webkit-debs > /dev/null
+          printf 'Dir::Cache::Archives "%s/";\nAcquire::Retries "5";\n' ~/sb-webkit-debs | sudo tee /etc/apt/apt.conf.d/99sb-webkit-debs > /dev/null
       # (WebKit and Firefox in one install, so apt reads its lists once and Firefox's packages are cached with
       # WebKit's: a second install read them again, uncached, and stalled on a mirror for its whole 10 minutes,
       # run 46642781460, Dec 1)
