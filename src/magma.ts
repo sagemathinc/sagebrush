@@ -2034,12 +2034,20 @@ class Parser {
     });
     sets.forEach((st, k) => this.bindUses(st.from, st.to, sets.slice(k + 1).flatMap((t) => t.vars)));
     if (!this.capturing && !this.compRead) {
-      // (a set reading its own variable reads its other names first: an undeclared one is Magma's error, said
-      // before the statement runs, not the uninitialized read)
+      // (a set reading its own variable reads its other names first, in their order, a nested comprehension's
+      // reads from outside it too: an undeclared one is Magma's error, said before the statement runs, not the
+      // uninitialized read; never a quantifier's witness, which the set itself assigns)
       clauses.forEach((c, k) => {
         if (!owns.has(k)) return;
-        const names = [...new Set(this.uses.slice(c.from, c.to).filter((u) => !u.done && !u.bound && u.kind === "r").map((u) => u.name))];
-        if (names.length) c.set = `((${names.join(", ")},), ${c.set})[1]`;
+        const seen = new Set<string>(), reads: string[] = [];
+        for (const u of this.uses.slice(c.from, c.to)) {
+          if (u.bound || u.kind !== "r" || seen.has(u.name) || this.witnesses.has(magmaName(u.name))) continue;
+          const read = !u.done ? u.name : u.res?.startsWith("_m._read_at(") ? u.res : null;
+          if (read === null) continue;
+          seen.add(u.name);
+          reads.push(read);
+        }
+        if (reads.length) c.set = `((${reads.join(", ")},), ${c.set})[1]`;
       });
       // (outside functions the reads recorded in the sets are plain names,
       // or the above; resolved here, as a function resolves its own)

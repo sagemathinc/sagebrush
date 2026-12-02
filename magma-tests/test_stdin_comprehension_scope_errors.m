@@ -30,3 +30,6 @@ x := 3;
 [ x : x in [1..x], x in [1..2] ];
 [ x : x in [ <x,j> : x in [1], j in [1..x] ] ];
 [ y : y in [ <x,j> : x in [1], j in [1..x] ] ];
+// a quantifier's witness in the set is assigned there; a nested comprehension's read from outside it said first
+x := 3; [ x : x in (exists(t){ j : j in [1] | true } select [t] else [x]) ];
+x := 3; [ x : x in [ <j,k> : j in [1], k in [j, x, missing] ] ];
