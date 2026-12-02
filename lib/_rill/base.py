@@ -47,15 +47,94 @@ def _vec(v):
 
 def _check_attrs(*vs):
     for v in vs:
-        if v.attrs and set(v.attrs) != {"names"}:
-            raise NotSupported("operands with attributes other than names")
+        if v.attrs and not set(v.attrs) <= {"names", "dim", "dimnames"}:
+            raise NotSupported("operands with attributes other than names, dim and dimnames")
+
+
+def _dim(v):
+    return v.attrs.get("dim") if v.attrs else None
+
+
+def _conform_arrays(x, y, call):
+    """Two arrays of different dims: R reports it before an operator's complex-number errors (R 4.5.3:
+    matrix(1i, 2, 2) < matrix(1, 3, 3) is non-conformable, while matrix(1i, 2, 2) < 1:8 is the complex error)."""
+    xd, yd = _dim(x), _dim(y)
+    if xd is not None and yd is not None and list(xd.data) != list(yd.data):
+        raise RError("non-conformable arrays", call)
+
+
+def _recycle_check(sess, x, y, call, arith=False):
+    """R's lengths for a binary operator (R 4.5.3, rill-tests/arith/test_5.R), its warnings given first, before any
+    error the operator then raises (a complex-number error included: matrix(1i, 2, 2) %% 1:5 warns, then fails).
+    With one array, a vector longer than it is an error naming no call (unless the array is empty), returned for
+    the caller to raise after its own errors; in arithmetic a one-element array recycles against a longer vector
+    instead, with R's deprecation warning.  Returns (the result's length, "vector-first" or "array-first" for that
+    recycling or None, the pending dims error or None)."""
+    nx, ny = len(x.data), len(y.data)
+    xd, yd = _dim(x), _dim(y)
+    recycle1 = dims_err = None
+    if (xd is None) != (yd is None):
+        a, v = (x, y) if xd is not None else (y, x)
+        if a.data and len(v.data) > len(a.data):
+            if arith and len(a.data) == 1:
+                order = "array-vector" if a is x else "vector-array"
+                sess.warn("Recycling array of length 1 in %s arithmetic is deprecated.\n"
+                          "  Use c() or as.vector() instead." % order, call)
+                recycle1 = "vector-first" if v is x else "array-first"
+            else:
+                dims_err = RError("dims [product %d] do not match the length of object [%d]"
+                                  % (len(a.data), len(v.data)))
+    if nx and ny and max(nx, ny) % min(nx, ny):
+        sess.warn("longer object length is not a multiple of shorter object length", call)
+    return (0 if nx == 0 or ny == 0 else max(nx, ny)), recycle1, dims_err
+
+
+def _shared(e):
+    """Whether an operand, as written, is a variable's value (x, or (x)), which R's arithmetic doesn't reuse."""
+    while isinstance(e, Lang) and isinstance(e.fn, Sym) and e.fn.name == "(" and len(e.args) == 1:
+        e = e.args[0][1]
+    return isinstance(e, Sym)
+
+
+def _recycled_attrs(recycle1, n, x, y, rtype=None, call=None):
+    """The result's attributes: after a one-element array's recycling, the names of the vector when it came first,
+    and only when R reuses that vector for the result: a value computed in the call (not a variable's) of the
+    result's type, or one complex arithmetic coerced (c(a = 1L, b = 2L) + matrix(1L, 1, 1) is named a b, and so is
+    v + matrix(1i, 1, 1); v + matrix(1L, 1, 1), and c(a = 1L, b = 2L) + matrix(1, 1, 1), whose result is double, are
+    not, nor is the other way round, R 4.5.3).  A variable's value reached through a call (invisible(v), {v}) is
+    taken as computed: #3164's backlog."""
+    if recycle1 == "vector-first":
+        # (complex arithmetic first coerces a non-complex vector to a new one, with its names, which it reuses)
+        coerced = rtype == "complex" and x.type != "complex"
+        if rtype is not None and not coerced and (x.type != rtype or call is None or _shared(call.args[0][1])):
+            return None
+        return {"names": x.attrs["names"]} if x.attrs and "names" in x.attrs else None
+    if recycle1:
+        return None
+    return _result_attrs(n, x, y)
 
 
 def _result_attrs(n, x, y=None):
-    """The names an operator's result keeps (R 4.5.3, rill-tests/access/): the longer operand's, or the first's
-    when they are as long; none where that operand has none."""
+    """The attributes an operator's result keeps (R 4.5.3, rill-tests/access/ and arith/test_3.R).
+    - A unary operator keeps all of its operand's.
+    - With an array among the operands: its dim, from an array as long as the result (none if the result is
+      shorter, as m + numeric(0) is), and the first array's dimnames, or the second's; never names.
+    - Else the names of the longer operand, or of the first when they are as long; none where it has none."""
+    if y is None:
+        return dict(x.attrs) if x.attrs else None
+    arrays = [v for v in (x, y) if _dim(v) is not None]
+    if arrays:
+        whole = [v for v in arrays if len(v.data) == n]
+        if not whole:
+            return None
+        attrs = {"dim": whole[0].attrs["dim"]}
+        for v in whole:
+            if "dimnames" in v.attrs:
+                attrs["dimnames"] = v.attrs["dimnames"]
+                break
+        return attrs
     for v in (x, y):
-        if v is not None and len(v.data) == n and v.attrs:
+        if len(v.data) == n and v.attrs:
             return {"names": v.attrs["names"]}
     return None
 
@@ -353,15 +432,19 @@ def arith(sess, call, args):
     _check_attrs(x, y)
     if x.type == "character" or y.type == "character":
         raise RError("non-numeric argument to binary operator", call)
+    _conform_arrays(x, y, call)
+    cplx_err = (x.type == "complex" or y.type == "complex") and op in ("%%", "%/%") and x.data and y.data
+    n, recycle1, dims_err = _recycle_check(sess, x, y, call, arith=True)
+    if cplx_err:
+        raise RError("unimplemented complex operation")  # (R names no call here: rill-tests/print/)
+    if dims_err is not None:
+        raise dims_err
     if x.type == "complex" or y.type == "complex":
-        if op in ("%%", "%/%") and x.data and y.data:
-            raise RError("unimplemented complex operation")  # (R names no call here: rill-tests/print/)
         rtype = "complex"
     elif op in ("/", "^") or x.type == "double" or y.type == "double":
         rtype = "double"
     else:
         rtype = "integer"
-    n = _lengths(x, y, call, sess)
     with mem.reserve(n, rtype, (len(x.data), rtype), (len(y.data), rtype)):
         nx, ny = len(x.data), len(y.data)
         out = [None] * n
@@ -419,7 +502,7 @@ def arith(sess, call, args):
                 # (R 4.5.3 warns, with no call, once for each element whose |a/b| passes 2^63: 1 %% 1e-300 is 0 with
                 # this warning)
                 sess.warn("probable complete loss of accuracy in modulus")
-        return RVector(rtype, out, _result_attrs(n, x, y))
+        return RVector(rtype, out, _recycled_attrs(recycle1, n, x, y, rtype, call))
 
 
 def _cplx_op(op, a, b):
@@ -471,12 +554,16 @@ def compare(sess, call, args):
     x, y = _vec(args[0][1]), _vec(args[1][1])
     _check_attrs(x, y)
     t = max(x.type, y.type, key=RANK.get)
-    if t == "complex" and op not in ("==", "!=") and x.data and y.data:
-        # (not for an empty operand, R 4.5.3: numeric(0) < complex(0) is logical(0))
+    _conform_arrays(x, y, call)
+    # (an empty operand compares to nothing, complex or not: complex(0) < 1 is logical(0), R 4.5.3)
+    cplx_err = t == "complex" and op not in ("==", "!=") and x.data and y.data
+    n, _, dims_err = _recycle_check(sess, x, y, call)
+    if cplx_err:
         raise RError("invalid comparison with complex values", call)
+    if dims_err is not None:
+        raise dims_err
     if t == "logical":
         t = "integer"
-    n = _lengths(x, y, call, sess)
     with mem.reserve(n, "logical", (len(x.data), t), (len(y.data), t)):
         xd, yd = coerce(x, t), coerce(y, t)
         nx, ny = len(xd), len(yd)
@@ -498,6 +585,9 @@ def _logical_data(v):
     for e in v.data:
         if e is None or (isinstance(e, float) and e != e):
             out.append(None)
+        elif isinstance(e, complex):
+            # (a complex value is TRUE unless 0, NA if a part is NA or NaN: c(NA_complex_, 1i) | FALSE is NA TRUE)
+            out.append(None if e.real != e.real or e.imag != e.imag else e != 0)
         else:
             out.append(bool(e))
     return out
@@ -508,7 +598,7 @@ def logic(sess, call, args):
     if op == "!":
         x = _vec(args[0][1])
         _check_attrs(x)
-        if x.type not in ("logical", "integer", "double"):
+        if x.type not in ("logical", "integer", "double", "complex"):
             raise RError("invalid argument type", call)
         with mem.reserve(len(x.data), "logical", (len(x.data), "logical")):
             return RVector("logical", [None if e is None else not e for e in _logical_data(x)],
@@ -516,9 +606,12 @@ def logic(sess, call, args):
     x, y = _vec(args[0][1]), _vec(args[1][1])
     _check_attrs(x, y)
     for v in (x, y):
-        if v.type not in ("logical", "integer", "double"):
+        if v.type not in ("logical", "integer", "double", "complex"):
             raise RError("operations are possible only for numeric, logical or complex types", call)
-    n = _lengths(x, y, call, sess)
+    _conform_arrays(x, y, call)
+    n, _, dims_err = _recycle_check(sess, x, y, call)
+    if dims_err is not None:
+        raise dims_err
     with mem.reserve(n, "logical", (len(x.data), "logical"), (len(y.data), "logical")):
         xd, yd = _logical_data(x), _logical_data(y)
         nx, ny = len(xd), len(yd)
