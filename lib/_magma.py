@@ -10125,11 +10125,11 @@ class MList(list):
         return _str(self)
 
 
-def _list(items, copy=True):
-    """[* a, b, ... *]: a list of the values, each its own copy (a loop over the literal doesn't see a later
-    change to a variable in it); a comprehension's (copy False) are copied only when the list is assigned or
-    passed, as a sequence comprehension's are, so that a large one fits the heap."""
-    return MList([_own(x) for x in items] if copy else items)
+def _list(items):
+    """[* a, b, ... *] and [* e : x in S *]: a list of the values, copied when the list is assigned or passed, as
+    a sequence literal's and comprehension's are (_own), so that a large one fits the heap. (A loop over a literal
+    sees a later change to a variable in it, as a loop over a sequence literal does: tracked in the backlog.)"""
+    return MList(items)
 
 
 def _qexp(a, prec):

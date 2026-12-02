@@ -2071,7 +2071,7 @@ class Parser {
     const first = this.expr();
     if (this.eat(":")) {
       const { loops, cond } = this.comprehension(h0, "*]", true);
-      return `_m._list(_m._collect((${first} ${loops}${cond ? ` if _m._bool(${cond})` : ""})), False)`;
+      return `_m._list(_m._collect((${first} ${loops}${cond ? ` if _m._bool(${cond})` : ""})))`;
     }
     const elems = [first];
     while (this.eat(",")) elems.push(this.expr());
