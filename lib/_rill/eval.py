@@ -615,11 +615,9 @@ class Session:
     def _apply(self, f, e, args):
         self.visible = True
         for _, v in args:
-            # (summary.data.frame's character table is a character matrix to the other builtins, as before tables
-            # of counts: rev(summary(df)) is its cells reversed, R 4.5.3)
-            if type(v) is RVector and v.type != "character" and v.attrs and "dim" in v.attrs and \
-                    "class" in v.attrs and "table" in v.attrs["class"].data:
-                _table_checked(self, f, e)
+            if type(v) is RVector and v.attrs and "dim" in v.attrs and "class" in v.attrs \
+                    and "table" in v.attrs["class"].data:
+                _table_checked(self, f, e, v)
                 break
         before = len(self.warnings)
         try:
@@ -743,11 +741,15 @@ def as_name(v):
     return chr_([v.name]) if isinstance(v, Sym) else v
 
 
-def _table_checked(sess, f, e):
+def _table_checked(sess, f, e, v):
     """A table reaches only the builtins whose results on one have been checked against R 4.5.3's
     (base.TABLE_BUILTINS); any other is refused, never a result that drops what R keeps (its names, dim or
     class)."""
     from .base import TABLE_BUILTINS
     name = e.fn.name if isinstance(e.fn, Sym) else None
+    # (summary.data.frame's character table also reaches rev and is.na, checked on it: rev(summary(df)) is its
+    # cells reversed, R 4.5.3)
+    if v.type == "character" and name in ("rev", "is.na") and sess.builtins.get(name) is f:
+        return
     if name not in TABLE_BUILTINS or sess.builtins.get(name) is not f:
         raise NotSupported("%s of a table" % ("%s()" % name if name else "this call"))

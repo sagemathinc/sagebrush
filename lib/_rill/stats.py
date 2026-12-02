@@ -964,6 +964,21 @@ def _summary_df(sess, df, digits, maxsum, qtype, call):
         return _summary_df_cells(sess, df, d, m, qtype, call, cols, heads)
 
 
+def _signif12(x):
+    """signif(x, 12) as R 4.5.3 computes it: x scaled by a power of ten in double precision, rounded half to even,
+    scaled back (1.234567890135 keeps ...013, 1.000000000005 is 1, 1.000000000015 is 1.00000000002)."""
+    if x != x or x in (math.inf, -math.inf) or x == 0:
+        return x
+    k = 11 - math.floor(math.log10(abs(x)))
+    if not -290 <= k <= 290:
+        return float("%.11e" % x)
+    if k >= 0:
+        p = 10.0 ** k
+        return round(x * p) / p
+    p = 10.0 ** -k
+    return round(x / p) * p
+
+
 def _label_width(s):
     """A label's width as summary.data.frame pads it: a control character takes none (R 4.5.3: a level "a\n" is
     one column wide, though it prints escaped)."""
@@ -994,11 +1009,9 @@ def _summary_df_cells(sess, df, d, m, qtype, call, cols, heads):
             q = _quantiles(sess, keep, [0.0, 0.25, 0.5, 0.75, 1.0], False, t, call)
             mean = _ld_mean(lambda: iter(keep), len(keep), col.type == "double")
             names = list(SUMMARY_NAMES) + (["NA's"] if nas else [])
-            # (each value kept to 12 significant digits whatever the digits, as signif() rounds the double's own
-            # decimal value, R 4.5.3: at options(digits = 17) 1.234567890123457 shows as 1.2345678901199999, and
-            # 1.234567890135, just below ...135, keeps ...013)
-            six = [e if e is None or e != e or e in (math.inf, -math.inf) else float("%.11e" % e)
-                   for e in (q[0], q[1], q[2], mean, q[3], q[4])]
+            # (each value kept to 12 significant digits whatever the digits, R 4.5.3: at options(digits = 17)
+            # 1.234567890123457 shows as 1.2345678901199999)
+            six = [e if e is None else _signif12(e) for e in (q[0], q[1], q[2], mean, q[3], q[4])]
             vals = _numeric_strings(six, nas, d, sess.options["scipen"])
         else:
             names, vals = ["Length", "Class", "Mode"], [str(len(col.data)), col.type, col.type]

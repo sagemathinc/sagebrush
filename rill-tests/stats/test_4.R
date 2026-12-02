@@ -87,6 +87,6 @@ options(digits = 15); summary(data.frame(x = 1.234567890123456), digits = NULL);
 #-- sdf-twice-formal-order
 d <- data.frame(x = 1:4); summary(d, digits = 2, digits = 4, maxsum = 2, maxsum = 3)
 #-- sdf-twelve-digits-boundary
-summary(data.frame(x = 1.234567890135), digits = 12)
+summary(data.frame(x = 1.234567890135), digits = 12); summary(data.frame(x = 1.000000000005), digits = 12); summary(data.frame(x = c(1.000000000015, 0.1234567890125)), digits = 12)
 #-- sdf-table-builtins
 rev(summary(data.frame(f = factor(c("a", "b"))))); s <- summary(data.frame(x = 1:2, f = factor(c("a", "b")))); which(is.na(s))
