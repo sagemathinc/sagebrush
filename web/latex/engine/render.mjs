@@ -1280,7 +1280,8 @@ class Renderer {
   titleHtml() {
     const m = this.meta;
     if (!m.title && !m.author) return "";
-    const date = m.date !== null ? m.date : this.ams() ? "" : esc(new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }));
+    // (acmart's and IEEEtran's \\maketitle print no date, \\date{} given or not; amsart's only one given)
+    const date = /^(acmart|IEEEtran)$/.test(this.cls || "") ? "" : m.date !== null ? m.date : this.ams() ? "" : esc(new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }));
     const notes = (m.subjclass ? "<div><i>" + m.subjclass.year + " Mathematics Subject Classification.</i> " + m.subjclass.h + "</div>" : "") + (m.keywords ? "<div><i>Key words and phrases.</i> " + m.keywords + "</div>" : "");
     return '<div class="titleblock">' + (m.title ? '<div class="title">' + m.title + "</div>" : "") + (m.author ? '<div class="author">' + m.author + "</div>" : "") + (m.institute ? '<div class="institute">' + m.institute + "</div>" : "") + (date ? '<div class="date">' + date + "</div>" : "") +
       (m.thanks.length || notes ? '<div class="thanks">' + m.thanks.map((t) => "<div>* " + t + "</div>").join("") + notes + "</div>" : "") + "</div>" + (this.absInTitle || "");
