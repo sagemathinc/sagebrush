@@ -1343,15 +1343,15 @@ jobs:
       fail-fast: false
       matrix:
         # (the groups a change selects, scripts/ci-paths.mjs webGroups: all of notebook, preload, latex, board-a, board-b, board-c,
-        # board-unit, terminal and remote-preview on the full tier, a core web, runtime or workflow change; packed into at
-        # most four jobs, ci-paths WEB_BUCKETS, since the CI capacity ruling, Nov 22 2026: board, notebook, remote-terminal
-        # and latex)
+        # board-unit, terminal and remote-preview on the full tier, a core web, runtime or workflow change; packed into a
+        # few jobs, ci-paths WEB_BUCKETS, since the CI capacity ruling, Nov 22 2026: board, board-b, notebook,
+        # remote-preview, terminal (with space) and latex, since Dec 1 2026)
         include: ${{ fromJSON(needs.changes.outputs.web_matrix) }}
     # (on GitHub's runners until the r18.10 runner image: this job failed its Q7 canary on r18.9, run 46456216150;
     #  back to SB_CI_RUNNER, and into scripts/ci-runner-jobs.json, once it passes Q7 on the new image)
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
-    # (each job about 11 min or less since notebook and remote-preview are apart: notebook about 10 and space under 1,
-    # remote compute's preview and the terminal about 8 and 3, board and latex less)
+    # (each job's groups about 10 min or less since Dec 1 2026: notebook about 10, remote compute's preview about 9,
+    # board about 8, board-b about 9, latex about 7.5, space and the terminal about 6)
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
