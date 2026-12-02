@@ -104,6 +104,39 @@ try {
   const unmarked = await ev(`new Promise((res) => { const c = sagebrush.notebook.cells()[1]; let bad = false; const t = setInterval(() => { const cl = c.el.classList; const done = c.out.textContent.includes("[1] 3"); if (!done && !cl.contains("queued") && !cl.contains("running")) bad = true; if (done) { clearInterval(t); res(bad); } }, 5); })`, 120000);
   ok(unmarked === false, "the early-run reader stays queued or running (Stop shown) until its R run ends");
   ok((await out(1)) === "[1] 3\n", "…and it ran once: " + J(await out(1)));
+  // (the same overlap after the notebook was left and reopened while one of its cells ran: that run ends on the
+  // reopened cell, and must not disarm the count of the person's later run of it)
+  const cur = () => ev("localStorage.getItem('sagebrush-current')");
+  const set = (codes) => ev(`(() => { const nb = sagebrush.notebook; const cs = ${J(codes)}; for (let i = 0; i < cs.length; i++) { while (nb.cells().length <= i) nb.addCell(''); nb.setInput(nb.cells()[i], cs[i]); } return 1; })()`);
+  const fileNew = async () => {
+    const k = await ev("sagebrush.kernel.uid");
+    await ev(`document.querySelector('#filebtn').click(); document.querySelector('[data-f="new"]').click(); true`);
+    await until(`sagebrush.kernel.uid !== ${k} && sagebrush.kernel.ready`, 30000);
+    await sleep(300);
+  };
+  await ev("sagebrush.notebook.setMode('python'); 1");
+  await fileNew();
+  const reopenId = await cur();
+  await set(["x = 1", "import time\ntime.sleep(4)\nprint(2)"]);
+  void ev("sagebrush.notebook.run(sagebrush.notebook.cells()[1], true).then(() => 1)", 120000).catch(() => {});
+  await sleep(1000);
+  await fileNew();
+  await ev(`sagebrush.open(${J(reopenId)})`);
+  ok(await until(`localStorage.getItem('sagebrush-current') === ${J(reopenId)}`, 15000), "the notebook is reopened while its cell runs");
+  ok(await until(`sagebrush.notebook.cells()[1].out.textContent.trim() === "2"`, 30000), "…and its run ends on the reopened cell: " + J(await out(1)));
+  await set(["x = 1", "print(x + 1)"]);
+  await ev("sagebrush.notebook.setBudget(Infinity, { save: false }); sagebrush.notebook.setReactive(true); 1");
+  await ev("sagebrush.notebook.runAll(true).then(() => 1)", 120000);
+  ok(await until(`sagebrush.notebook.cells()[1].out.textContent.trim() === "2"`, 120000), "reopened, reactive: print(x + 1) prints 2");
+  await ev(`(sagebrush.notebook.setInput(sagebrush.notebook.cells()[0], "import time\\ntime.sleep(3)\\nx = 9"), 1)`);
+  void ev("sagebrush.notebook.run(sagebrush.notebook.cells()[0], true).then(() => 1)", 120000).catch(() => {});
+  await sleep(1000);
+  await ev(`(sagebrush.notebook.setMode("r"), 1)`);
+  await ev(`(sagebrush.notebook.setInput(sagebrush.notebook.cells()[1], "s <- sum(seq_len(1000000L)); 1L + 2L"), 1)`);
+  void ev("sagebrush.notebook.run(sagebrush.notebook.cells()[1], true).then(() => 1)", 120000).catch(() => {});
+  const unmarked2 = await ev(`new Promise((res) => { const c = sagebrush.notebook.cells()[1]; let bad = false; const t = setInterval(() => { const cl = c.el.classList; const done = c.out.textContent.includes("[1] 3"); if (!done && !cl.contains("queued") && !cl.contains("running")) bad = true; if (done) { clearInterval(t); res(bad); } }, 5); })`, 120000);
+  ok(unmarked2 === false, "after a reopen, the early-run reader still stays queued or running until its R run ends");
+  ok((await out(1)) === "[1] 3\n", "…and it ran once: " + J(await out(1)));
 } catch (e) {
   ok(false, String(e?.stack ?? e));
 } finally {

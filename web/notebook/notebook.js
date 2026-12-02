@@ -1146,8 +1146,10 @@ export function createNotebook(root, opts = {}) {
     const k = kernel;
     const send = viaWave ?? ((c, o, sink) => k.execute(c, o, sink));
     // (a run of this cell is on its way: unqueue() leaves its marks and Stop alone until it ends)
-    cell.execs = (cell.execs ?? 0) + 1;
-    const ended = () => { cell.execs--; };
+    // (the cell object counted, not `cell` as done() may rebind it to the one a reopened notebook shows)
+    const counted = cell;
+    counted.execs = (counted.execs || 0) + 1;
+    const ended = () => { counted.execs = Math.max(0, (counted.execs || 0) - 1); };
     return cellSeed(cell).then((seed) => new Promise((resolve) => send(code, { mode, cell: cell.id, forget, mangle: reactive(), ...(reactive() ? { above: cellsAbove(cell) } : {}), figures: figures(), ...(seed ? { seed } : {}), ...(scoped ? { scoped } : {}), ...(extra ?? {}) }, {
       start() {
         clear();
