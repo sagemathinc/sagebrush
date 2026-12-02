@@ -76,8 +76,10 @@ test("ff.work at its ceiling: a power's size is admitted by the heap, not a fixe
   // (x^2000000 is a monomial made directly; x^200000000's storage, about 6.5 GB, is refused in words before
   // anything is made, at either work limit)
   for (const limits of [null, { "ff.work": 1e8 }]) {
+    // (exit status 0 and the degree as the whole output: a refusal echoes x^2000000 in its caret line)
     const ok = run("magma", "P<x> := PolynomialRing(GF(5)); f := x^2000000; Degree(f);\n", limits);
-    assert.ok(ok.out.includes("2000000"), ok.out);
+    assert.equal(ok.status, 0, ok.out);
+    assert.equal(ok.out.trim(), "2000000");
     const r = run("magma", "P<x> := PolynomialRing(GF(5)); f := x^200000000;\n", limits);
     assert.ok(/Not enough memory for this computation/.test(r.out), r.out);
   }
