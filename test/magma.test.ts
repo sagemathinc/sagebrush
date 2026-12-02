@@ -1330,6 +1330,9 @@ test("polynomials over a finite field refuse what Magma refuses, in its words, a
     ["d := x; for i in [1..40] do d := [d]; end for; IsSquare(d);", "IsSquare of a value too large or too deep for Sagebrush to check"],
     ["Evaluate(x, d);", "Evaluate of a value too large or too deep for Sagebrush to check"],
     ["Gcd(x, d);", "Gcd of a value too large or too deep for Sagebrush to check"],
+    // (Magma's coerces into the larger field's ring: audit B207, refused in words, never Bad argument types)
+    ["T<u> := PolynomialRing(GF(49)); Gcd(x, u);", "Gcd of polynomials over two finite fields (or rings) is not supported yet"],
+    ["T<u> := PolynomialRing(GF(49)); LCM(u, x);", "LCM of polynomials over two finite fields (or rings) is not supported yet"],
   ];
   const src = "R<x> := PolynomialRing(GF(7)); S<y> := PolynomialRing(GF(5)); Z<z> := PolynomialRing(Integers()); f := x^2 + 1;\n" +
     [...cases.map((c) => c[0]), ...own.map((c) => c[0])].join("\n") + "\nType(names); x;\n\"end\";\n";
@@ -1458,8 +1461,8 @@ test("Gcd and Lcm of an empty collection: of the integers 0 and 1, of nothing Ma
   assert.equal(out.split("Runtime error in 'Lcm': Illegal null set/sequence").length - 1, 2, out);
   assert.ok(out.includes("Runtime error in 'Gcd': GCD not defined for field"), out);
   assert.ok(out.includes("Runtime error in 'Lcm': LCM not defined for field"), out);
-  assert.ok(out.replace(/\s+/g, " ").includes("Gcd of an empty collection of polynomials is not supported yet"), out);
-  assert.match(out, /\nend\n$/);
+  // (of polynomials the ring's 0, as Magma's: audit B207)
+  assert.match(out, /\n0\nend\n$/);
 });
 
 test("an empty collection keeps what is known of its universe through copies, conversions and set operations (Gcd, Lcm)", () => {
@@ -1582,6 +1585,21 @@ test("GCD, GreatestCommonDivisor, LCM, LeastCommonMultiple, XGCD and ExtendedGre
     assert.ok(out.includes(want), want + "\n---\n" + out);
   assert.equal(out.split("'Xgcd': Bad argument types\nArgument types given: FldRatElt, FldRatElt").length - 1, 2, out);
   assert.doesNotMatch(out, /1\/2 1 0|TypeError|Traceback/);
+});
+
+test("XGCD of a sequence of more than two integers is refused by its length, before any of it is listed: a range too", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  const src = "XGCD([1..10^12]);\nXgcd([6, 10, 15]);\ng, s := XGCD([6, 10]); g, s;\n\"end\";\n";
+  const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src, encoding: "utf8", timeout: 120000 });
+  const out = r.stdout as string;
+  // (messages are wrapped at 80 columns, as Magma's are)
+  const flat = out.replace(/\s+/g, " ");
+  assert.equal(r.signal, null, "timed out:\n" + out);
+  assert.ok(flat.includes("'XGCD': XGCD of a sequence of more than two integers is not supported yet"), out);
+  assert.ok(flat.includes("'Xgcd': Xgcd of a sequence of more than two integers is not supported yet"), out);
+  assert.ok(out.includes("2 [ 2, -1 ]\nend\n"), out);
+  assert.doesNotMatch(out, /MemoryError/);
 });
 
 test("the image of a set under a map is over the map's codomain, empty or not (Universe, Gcd)", () => {
@@ -1799,9 +1817,11 @@ test("polynomial arithmetic over a finite field is admitted before it computes, 
   const r = run(src);
   assert.equal(r.signal, null, r.stderr);
   const out = r.stdout.replace(/\s+/g, " ");
-  assert.equal((out.match(/a polynomial of degree more than \d+ is not supported yet/g) ?? []).length, 3, r.stdout);
-  // (each of the three refused itself, before the next statement)
-  for (const input of ["(x+1)^100000", "x^(10^20)", "Evaluate(f, f)"]) {
+  assert.equal((out.match(/a polynomial of degree more than \d+ is not supported yet/g) ?? []).length, 2, r.stdout);
+  // (an exponent of 2^30 or more is Magma's own error, a constant's too: audit B207)
+  assert.equal((out.match(/Argument 1 \(100000000000000000000\) is too large/g) ?? []).length, 2, r.stdout);
+  // (each of the two refused itself, before the next statement)
+  for (const input of ["(x+1)^100000", "Evaluate(f, f)"]) {
     const esc = input.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     assert.match(out, new RegExp(`>> ${esc};[^>]*a polynomial of degree more than \\d+ is not supported yet`), input + r.stdout);
   }
@@ -1980,6 +2000,16 @@ test("a matrix's entry A[i, j] is read and assigned as Magma does, also of a mat
   assert.match(out, /\n-5\nend\n$/);
 });
 
+test("Matrix with a flat range of the wrong length says so in Magma's words, never listing it", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  const src = "Matrix(Integers(), 1, 1, [1..2^63]);\nMatrix(Rationals(), 1, 1, [1..2^63]);\nMatrix(GF(5), 1, 1, [1..2^63]);\n\"end\";\n";
+  const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.signal, null, r.stdout);
+  assert.equal(r.stdout.split("Runtime error in 'Matrix': Sequence should have length 1").length - 1, 3, r.stdout);
+  assert.doesNotMatch(r.stdout, /OverflowError|Traceback/);
+});
+
 test("every intrinsic goes through the argument guard, and help still shows its own signature", () => {
   const { mkdtempSync, writeFileSync } = require("node:fs");
   const { join } = require("node:path");
@@ -1995,7 +2025,7 @@ test("every intrinsic goes through the argument guard, and help still shows its 
     "",
   ].join("\n"));
   const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), f], { encoding: "utf8" });
-  assert.equal(r.stdout, "bare []\n(n, *, Proof=None) (f, R=None)\n", r.stderr);
+  assert.equal(r.stdout, "bare []\n(n, *, Proof=None) (f, R=None, *, Max=None)\n", r.stderr);
 });
 
 test("membership in a set is a keyed lookup: a large set costs as much as a small one", () => {
