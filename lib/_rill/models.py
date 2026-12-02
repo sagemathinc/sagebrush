@@ -80,28 +80,8 @@ def _missing_at(v, i):
     return False
 
 
-# the calls a variable may not make: R evaluates it in an environment of data's columns, so its assignments, loop
-# variables and workspace calls stay there (R 4.5.3: y ~ I({ for (i in 1:2) x; x + i }) leaves a global i alone,
-# and exists("x") sees data's x); Rill evaluates it over the global environment, so they are refused
-_LOCAL_CALLS = frozenset(("<-", "=", "<<-", "->", "->>", "for", "while", "repeat", "assign", "rm", "exists", "ls",
-                          "get", "get0", "mget", "environment", "local", "eval", "evalq"))
-
-
-def _check_local(expr):
-    """Refuse a variable whose expression assigns, loops or reads the workspace (see _LOCAL_CALLS)."""
-    stack = [expr]
-    while stack:
-        e = stack.pop()
-        if isinstance(e, Lang):
-            if isinstance(e.fn, Sym) and e.fn.name in _LOCAL_CALLS:
-                raise NotSupported("a model formula's variable that calls %s" % e.fn.name)
-            stack.append(e.fn)
-            stack.extend(v for _, v in e.args)
-
-
 def _eval_variable(sess, expr, columns):
     """One variable's value, data's columns in front of the global variables (R's eval(predvars, data, env))."""
-    _check_local(expr)
     if isinstance(expr, type(sym("x"))) and columns is not None and expr.name in columns:
         return columns[expr.name]
     saved = sess.data_columns, sess.visible
@@ -349,9 +329,13 @@ def model_matrix(sess, call, args):
             continue
         levels += len(v.attrs["levels"].data) if f.is_factor(v) else 2 if v.type == "logical" else (
             len(v.data) if v.type == "character" else 0)
+    # (each term's plan: a list of its parts, a tuple and a range for each variable in it; counted from the factors
+    # matrix without building anything, R 4.5.3 builds (g0 + ... + g139)^2's 9,870 terms)
+    entries = sum(1 for c in factors.data if c)
     # (each factor's codes and levels, an integer and a string per row at most and a level each, held while the
-    # matrix is built; a term's picks of them are ranges, built as the columns are)
-    with mem.reserve(0, "list", (n * nv, "integer"), (n * nv + levels, "character")):
+    # matrix is built, and the terms' plans; a term's picks of the levels are ranges, built as the columns are)
+    with mem.reserve(0, "list", (n * nv, "integer"), (n * nv + levels, "character"),
+                     (8 * len(terms) + 16 * entries, "list")):
         return _model_matrix(columns, exprs, labels, n, factors, nv, terms, intercept, mf, dropped, response)
 
 

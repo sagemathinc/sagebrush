@@ -17,6 +17,11 @@ from .values import MISSING, NULL, Formals, Lang, Placeholder, RList, Sym, RVect
 NESTED_TOO_DEEPLY = "evaluation nested too deeply: infinite recursion / options(expressions=)?"
 LATER = {"function": "A1.3"}
 LOOP_FRAMES = ("for_body", "while_body", "while_condition", "repeat_body")
+# the calls a model frame's variable may not make: R evaluates it in an environment of data's columns, so its
+# assignments, loop variables and workspace calls stay there (R 4.5.3: y ~ I({ for (i in 1:2) x; x + i }) leaves a
+# global i alone, and exists("x") sees data's x); Rill evaluates it over the global environment
+DATA_LOCAL_CALLS = frozenset(("<-", "=", "<<-", "for", "while", "repeat", "assign", "rm", "exists", "ls", "get",
+                              "get0", "mget", "environment", "local", "eval", "evalq"))
 CONTROL_ARITY = {"for": 3, "while": 2, "repeat": 1, "break": 0, "next": 0}
 # R's function kinds where FORMALS describes argument matching without describing the call context.
 PRIMITIVES_WITH_CLOSURE_MATCHING = {"all", "any", "crossprod", "list", "max", "min", "prod", "range",
@@ -380,6 +385,10 @@ class Session:
             raise NotSupported("calling a function value")
         name = fn.name
         args = e.args
+        if self.data_columns is not None and name in DATA_LOCAL_CALLS:
+            # (a model frame's variable runs over the global environment here, where R gives it one of data's
+            # columns: what it would assign or look up there is refused when it runs, see DATA_LOCAL_CALLS)
+            raise NotSupported("a model formula's variable that calls %s" % name)
         if name in CONTROL_ARITY and len(args) != CONTROL_ARITY[name]:
             n = len(args)
             raise RError("%d argument%s passed to '%s' which requires %d" %

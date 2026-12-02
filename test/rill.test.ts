@@ -1607,6 +1607,52 @@ print(json.dumps(out))
   }
 });
 
+// (review of the model matrices) 140 two-level factors' (g0 + ... + g139)^2 is 9,870 terms: their plans are
+// reserved from the factors matrix before any is built, so under a 1 MiB allowance the matrix is refused with the
+// measured peak within it (R 4.5.3 builds it, 2 x 9871), and at full capacity it stays within its reservations
+test("§8.5: model.matrix() reserves the plans of many terms before building them", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+import _memguard
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse('d7 <- data.frame(y = 1:2, %s)' % ", ".join('g%d = factor(c("a", "b"))' % k for k in range(140)))[0])
+s.evaluate(parse("t7 <- terms(y ~ (%s)^2)" % " + ".join("g%d" % k for k in range(140)))[0])
+s.evaluate(parse("m7 <- model.frame(t7, d7)")[0])
+s.evaluate(parse("m0 <- model.matrix(~ 1, d7)")[0])
+mem.SMALL_BYTES = 0
+peak = [0]
+real = mem.Reservation.__enter__
+def spy(self):
+    r = real(self)
+    peak[0] = max(peak[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+out = []
+for cap in (1 << 20, 1 << 40):
+    mem._allowance = lambda: (cap - mem.open_bytes(), None)
+    peak[0] = 0
+    tracemalloc.start()
+    try:
+        res = list(s.evaluate(parse("dim(model.matrix(t7, m7))")[0]).data)
+    except _memguard.SagebrushMemoryError:
+        res = "refused"
+    out.append([res, tracemalloc.get_traced_memory()[1], peak[0], cap])
+    tracemalloc.stop()
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 300000 });
+  assert.equal(r.status, 0, r.stderr);
+  const [[res1, used1, , cap1], [res2, used2, reserved2]] = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.equal(res1, "refused");
+  assert.ok(used1 < cap1, `${used1} bytes allocated under a ${cap1}-byte allowance`);
+  assert.deepEqual(res2, [2, 9871]);
+  assert.ok(used2 <= reserved2, `allocated ${used2} bytes, reserved ${reserved2}`);
+});
+
 // (review of the model matrices) a variable no kept term uses costs nothing: a model frame's 12,000-level factor
 // response is not coded by model.matrix(y ~ x, m), so it is admitted under a 256 KiB allowance (R 4.5.3 builds it)
 // (review of the model matrices) a 5,000-level factor's interactions with 80 numbers on 2 rows are 400,000 columns:
