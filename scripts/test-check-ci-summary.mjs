@@ -44,4 +44,8 @@ ok(wf({ jobs: ["a", "b", "python_smoke"], needs: ["a", "b", "python_smoke"], res
 bad(wf({ extra: "  python_smoke: # Check Python compatibility\n    runs-on: x\n    steps:\n      - run: false\n" }), /^python_smoke isn't in ci's needs$/, "a commented job outside the needs");
 bad(wf({ extra: "  python_smoke: # c\n    runs-on: x\n    steps:\n      - run: false\n" }), /^python_smoke isn't in ci's RESULTS$/, "a commented job outside RESULTS");
 ok(wf({ jobs: ["a", "b"], needs: ["a # the first", "b"] }), "a commented needs entry");
+// (a comment's text names no job: "# see - c" doesn't make c a dependency, and "# - a" can't stand in for a; SEC on
+// #3313)
+bad(wf({ jobs: ["a", "b", "c"], needs: ["a", "b # see - c"], results: ["a", "b", "c"] }), /^c isn't in ci's needs$/, "a job named only in a comment");
+bad(wf({ needs: ["b # - a"], results: ["b"] }), /^a isn't in ci's needs$/, "a missing job masked by a comment");
 console.log(`check-ci-summary: ${n} planted cases pass`);
