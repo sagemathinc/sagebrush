@@ -351,7 +351,12 @@ def print_table(sess, v, opts):
         rows_name, cols_name = (fmt.escape_string(s, "") for s in names)
         lw = max(fmt.width(s) for s in rlab)
         rw = max(fmt.width(rows_name), lw + 2)
-        widths = [max(cw, fmt.width(h)) for h in heads]
+        # (a column whose every count is NA or NaN is as wide as its head, its cells blank; the others take the
+        # common width, which "NA" and "NaN" count toward, R 4.5.3)
+        empty = [all(e is None or (v.type == "double" and e != e) for e in v.data[j * nr:(j + 1) * nr])
+                 for j in range(nc)]
+        widths = [fmt.width(h) if empty[j] else max(cw, fmt.width(h)) for j, h in enumerate(heads)]
+        cells = ["" if empty[k // nr] else c for k, c in enumerate(cells)]
         if rw + sum(w + 1 for w in widths) > opts.width:
             raise NotSupported("printing a two-way table wider than the line")
         write(" " * rw + cols_name + "\n")

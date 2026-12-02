@@ -113,3 +113,13 @@ prop.table(t2, NA)
 #-- tabarith-margin-one-way
 t1 <- table(c("b", "a"))
 prop.table(t1, 2)
+#-- tabarith-empty-column
+t <- table(c("a", "b"), factor(c("m", "m"), levels = c("m", "n")))
+prop.table(t, 2)
+t <- table(c("a", "b"), factor(c("m", "m"), levels = c("m", "n", "o")))
+prop.table(t, 2)
+t2 <- table(c(1, 2, 2, 3), c("u", "v", "v", "u"))
+t2 * c(NA, NA, NA, 1, 1, 1)
+t2 * c(NA, NA, NA, 1, 100, 1)
+t2 * c(NaN, NaN, NaN, 1.5, 1, 1)
+t2 * c(NA, NA, 1, NA, NA, NA)

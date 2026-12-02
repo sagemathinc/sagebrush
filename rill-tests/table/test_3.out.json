@@ -137,6 +137,12 @@
    "status": 1,
    "stderr": "Error in apply(x, margin, sum) : 'MARGIN' does not match dim(X)\nCalls: prop.table -> sweep -> aperm -> array -> marginSums -> apply\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "tabarith-empty-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   \n      m n\n  a 0.5  \n  b 0.5  \n   \n      m n o\n  a 0.5    \n  b 0.5    \n   \n    u  v\n  1    0\n  2    2\n  3    0\n   \n    u   v\n  1     0\n  2   200\n  3     0\n   \n    u   v\n  1     0\n  2     2\n  3     0\n   \n     u v\n  1     \n  2     \n  3  1  \n"
   }
  ],
  "file": "rill-tests/table/test_3.R",
