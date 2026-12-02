@@ -29,7 +29,7 @@ y := [1, 2];
 #y^2;
 2^#[1, 2, 3];
 print "end";
-// # takes the operand right after it, its ! and @ apply to the cardinality; @'s operand is tight too (Codex on #1930)
+// # takes the operand right after it, its ! and @ apply to the cardinality; @'s operand is tight too
 Z := Integers(); F := map<Z -> Z | n :-> n+1>;
 3 @ F^2;
 #[1,2,3] @ F^2;
