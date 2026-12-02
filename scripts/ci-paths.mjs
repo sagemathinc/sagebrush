@@ -262,7 +262,7 @@ const wasmBuildPaths = [
 // file the job reads belongs here, with a case in test/ci-paths.test.ts.
 const cpythonPaths = [
   /^engine\//, /^lib\//, /^sage-tests\//, /^Cargo(?:\.lock|\.toml)$/,
-  /^scripts\/sync-python-package\.sh$/, /^scripts\/ci-cpus\.sh$/, /^test\/limit-sites\.json$/, /^scripts\/clippy\//,
+  /^scripts\/sync-python-package\.sh$/, /^scripts\/ci-cpus\.sh$/, /^test\/limit-sites(\.json$|\/)/, /^scripts\/clippy\//,
   /^web\/workspace\/schema\.json$/, /^web\/workspace\/paths\.ts$/,
   // (the page's own modules that test_pairing.py's remote tests run under bun: the page tunnel's end-to-end case
   // (web/notebook/test-pair-runner.mjs) and the terminal page (engine/py/remote_terminal_page.mjs), and what they import)
@@ -354,7 +354,7 @@ const webkit = event === "merge_group" || event === "workflow_dispatch" || event
 // its WEB set included, selects this job, and the files the job reads)
 const censusPaths = [
   /^engine\//, /^lib\//, /^src\//, /^web\/workspace\/sync-ledger\.ts$/, /^web\/notebook\/text-overlap\.ts$/, /^web\/stall-fetch\.js$/,
-  /^test\/limit-sites\.json$/, /^test\/limit-sites-baseline\.txt$/, /^test\/limit_sites\.py$/, /^test\/limits\.test\.ts$/,
+  /^test\/limit-sites(\.json$|\/)/, /^test\/limit-sites-baseline\.txt$/, /^test\/limit_sites\.py$/, /^test\/limits\.test\.ts$/, /^test\/limit-registry\.ts$/,
   // (the baseline sweep's files and tooling, which the census's check reads: plan-limit-sites-sweep-r3)
   /^test\/limit-sweep\//, /^test\/limit_sweep\.py$/, /^test\/limit_sweep_cases\.py$/,
   // (the unsafe boundary's check, C-2c-ii scope r4 section 1.3: every build input it scans, from the one
@@ -426,17 +426,22 @@ const webGroups = [
   ["remote-preview", webRuntime || suiteGroups.has("remote-preview")],
   ["space", webRuntime || inArea("space") || suiteGroups.has("space")],
 ].filter(([, selected]) => web && selected).map(([group]) => group);
-// (the web-browser jobs: the selected groups packed into at most four, the CI capacity ruling, Nov 22 2026, the org's 60
+// (the web-browser jobs: the selected groups packed into a few, the CI capacity ruling, Nov 22 2026, the org's 60
 // concurrent jobs; 13 before, most of each its setup.  A job runs its groups in this order, every one even after one
 // failed.  latex is alone: its build has the editor on loopback hosts.  terminal is last in its job: it rebuilds
 // web/dist with the bash set.  notebook and remote-preview are apart since Nov 24 2026: notebook, remote-preview, space
 // and terminal in one job took 21.5 min (10.1 + 7.6 + 0.5 + 3.3), the longest job of a merge_group run; split, notebook
-// with space and remote-preview with terminal are about 11 each.  Every group is in exactly one job:
-// test/ci-paths.test.ts)
+// with space and remote-preview with terminal are about 11 each.  Since Dec 1 2026 six jobs (the throughput plan:
+// the queue's wall time is its longest job).  Board's one job took 17.9 min of a merge_group run (median of 30; its
+// groups board-a 3.2 with the bench 0.7, board-b 5.8, board-c 4.1, board-unit 1.2, preload 1.9), now two of about 8
+// and 9; remote-terminal's 13.1 (remote-preview 8.7, terminal 3.7 with its two rebuilds) two of about 9 and 6, space
+// before terminal; notebook, 10.0, alone, the longest.  Every group is in exactly one job: test/ci-paths.test.ts)
 export const WEB_BUCKETS = [
-  ["board", ["board-a", "board-b", "board-c", "board-unit", "preload"]],
-  ["notebook", ["notebook", "space"]],
-  ["remote-terminal", ["remote-preview", "terminal"]],
+  ["board", ["board-a", "board-c"]],
+  ["board-b", ["board-b", "board-unit", "preload"]],
+  ["notebook", ["notebook"]],
+  ["remote-preview", ["remote-preview"]],
+  ["terminal", ["space", "terminal"]],
   ["latex", ["latex"]],
 ];
 const webMatrix = WEB_BUCKETS
