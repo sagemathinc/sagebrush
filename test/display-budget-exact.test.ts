@@ -132,4 +132,9 @@ test("in the notebook, show() past its limit falls back to its text alone, never
   await s.handle({ id: n, code: "import _display_budget as B\nfrom _sage_expr import Typeset\nfrom IPython.display import display\nt = Typeset(1)\nB.LIMITS['chars'] = 5\ndisplay(t)\nB.LIMITS['chars'] = 6\ndisplay(t)\nB.LIMITS['chars'] = 1 << 26" });
   const again = msgs.filter((m) => m.id === n && m.display).map((m) => Object.keys(JSON.parse(JSON.stringify(m.display))).filter((k) => k.startsWith("text/")).sort().join(","));
   assert.deepEqual(again, ["text/latex,text/plain"]);
+  // (the refusal kept between them holds no traceback: not the refused render's frames, nor the text they built)
+  const k = ++id;
+  await s.handle({ id: k, code: "import _display_budget as B\nfrom _sage_expr import Typeset\nt = Typeset(1)\nB.LIMITS['chars'] = 5\ntry:\n    t._repr_mimebundle_()\nexcept MemoryError as e:\n    print(type(t._bundle_refused).__name__, t._bundle_refused.__traceback__ is None, t._bundle_refused is not e, t._bundle_refused.args == e.args)\nB.LIMITS['chars'] = 1 << 26" });
+  const kept = msgs.filter((m) => m.id === k && m.stream === "stdout").map((m) => m.text).join("");
+  assert.match(kept, /^\w*MemoryError True True True\n$/, kept);
 });

@@ -1773,9 +1773,12 @@ class Typeset:
                 return {"text/latex": self._repr_latex_(), "text/plain": self._plain(),
                         "application/vnd.sagebrush.typeset": "1"}
         except MemoryError as e:
-            # (without its traceback: the frames of the refused render, and
-            # the partial text they hold, are not kept)
-            self._bundle_refused = e.with_traceback(None)
+            # (a copy, made without a traceback: the frames of the refused
+            # render, and the partial text they hold, are not kept, whatever
+            # the raise below attaches to e itself)
+            kept = type(e).__new__(type(e), *e.args)
+            kept.__dict__.update(e.__dict__)
+            self._bundle_refused = kept
             raise
 
 
