@@ -377,6 +377,41 @@ fn fsub(x: &[u64], y: &[u64], p: u64) -> FPoly {
     ftrim((0..n).map(|i| (x.get(i).copied().unwrap_or(0) + p - y.get(i).copied().unwrap_or(0)) % p).collect())
 }
 
+/// Coefficient products between two host polls (check_coarse) in the
+/// modular kernels: a poll every so many rows would grow with the degree
+/// (704 ms between polls at degree 2000), this
+/// stays a few milliseconds whatever the degree.
+const POLL_PRODUCTS: u64 = 1 << 20;
+
+thread_local! {
+    /// The coefficient products since the last host poll, across calls: a
+    /// factorization makes many calls of fewer than POLL_PRODUCTS each.
+    static SINCE_POLL: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// How many coefficient products may run before the next host poll is
+/// due (at least 1): a row is cut there, so no poll waits for a long row.
+#[inline]
+fn poll_room() -> usize {
+    SINCE_POLL.with(|c| (POLL_PRODUCTS - c.get()) as usize)
+}
+
+/// Count `n` coefficient products (at most poll_room()) since the last host
+/// poll, polling (and so honouring Stop) when POLL_PRODUCTS have passed, in
+/// this call or the ones before it.
+#[inline]
+fn poll_products(n: u64) {
+    SINCE_POLL.with(|c| {
+        let since = c.get() + n;
+        if since >= POLL_PRODUCTS {
+            c.set(since - POLL_PRODUCTS);
+            sagebrush_interrupt::check_coarse();
+        } else {
+            c.set(since);
+        }
+    });
+}
+
 fn fmul(b: &Budget, x: &[u64], y: &[u64], p: u64) -> FResult<FPoly> {
     if x.is_empty() || y.is_empty() {
         return Ok(vec![]);
@@ -390,8 +425,16 @@ fn fmul(b: &Budget, x: &[u64], y: &[u64], p: u64) -> FResult<FPoly> {
         if u == 0 {
             continue;
         }
-        for (j, &w) in y.iter().enumerate() {
-            r[i + j] = (r[i + j] + u * w) % p;
+        // (in pieces that end where a host poll is due: Stop is seen within
+        // POLL_PRODUCTS products however long the row)
+        let mut j0 = 0;
+        while j0 < y.len() {
+            let j1 = y.len().min(j0 + poll_room());
+            for j in j0..j1 {
+                r[i + j] = (r[i + j] + u * y[j]) % p;
+            }
+            poll_products((j1 - j0) as u64);
+            j0 = j1;
         }
     }
     Ok(ftrim(r))
@@ -413,8 +456,14 @@ fn fdivrem(b: &Budget, x: &[u64], y: &[u64], p: u64) -> FResult<(FPoly, FPoly)> 
         let c = r[i + y.len() - 1] * inv % p;
         q[i] = c;
         if c != 0 {
-            for (j, &w) in y.iter().enumerate() {
-                r[i + j] = (r[i + j] + p - c * w % p) % p;
+            let mut j0 = 0;
+            while j0 < y.len() {
+                let j1 = y.len().min(j0 + poll_room());
+                for j in j0..j1 {
+                    r[i + j] = (r[i + j] + p - c * y[j] % p) % p;
+                }
+                poll_products((j1 - j0) as u64);
+                j0 = j1;
             }
         }
     }

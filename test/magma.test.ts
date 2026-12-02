@@ -1284,6 +1284,9 @@ test("polynomials over a finite field refuse what Magma refuses, in its words, a
     ["d := x; for i in [1..40] do d := [d]; end for; IsSquare(d);", "IsSquare of a value too large or too deep for Sagebrush to check"],
     ["Evaluate(x, d);", "Evaluate of a value too large or too deep for Sagebrush to check"],
     ["Gcd(x, d);", "Gcd of a value too large or too deep for Sagebrush to check"],
+    // (Magma's coerces into the larger field's ring: audit B207, refused in words, never Bad argument types)
+    ["T<u> := PolynomialRing(GF(49)); Gcd(x, u);", "Gcd of polynomials over two finite fields (or rings) is not supported yet"],
+    ["T<u> := PolynomialRing(GF(49)); LCM(u, x);", "LCM of polynomials over two finite fields (or rings) is not supported yet"],
   ];
   const src = "R<x> := PolynomialRing(GF(7)); S<y> := PolynomialRing(GF(5)); Z<z> := PolynomialRing(Integers()); f := x^2 + 1;\n" +
     [...cases.map((c) => c[0]), ...own.map((c) => c[0])].join("\n") + "\nType(names); x;\n\"end\";\n";
@@ -1407,8 +1410,8 @@ test("Gcd and Lcm of an empty collection: of the integers 0 and 1, of nothing Ma
   assert.equal(out.split("Runtime error in 'Lcm': Illegal null set/sequence").length - 1, 2, out);
   assert.ok(out.includes("Runtime error in 'Gcd': GCD not defined for field"), out);
   assert.ok(out.includes("Runtime error in 'Lcm': LCM not defined for field"), out);
-  assert.ok(out.replace(/\s+/g, " ").includes("Gcd of an empty collection of polynomials is not supported yet"), out);
-  assert.match(out, /\nend\n$/);
+  // (of polynomials the ring's 0, as Magma's: audit B207)
+  assert.match(out, /\n0\nend\n$/);
 });
 
 test("an empty collection keeps what is known of its universe through copies, conversions and set operations (Gcd, Lcm)", () => {
@@ -1531,6 +1534,21 @@ test("GCD, GreatestCommonDivisor, LCM, LeastCommonMultiple, XGCD and ExtendedGre
     assert.ok(out.includes(want), want + "\n---\n" + out);
   assert.equal(out.split("'Xgcd': Bad argument types\nArgument types given: FldRatElt, FldRatElt").length - 1, 2, out);
   assert.doesNotMatch(out, /1\/2 1 0|TypeError|Traceback/);
+});
+
+test("XGCD of a sequence of more than two integers is refused by its length, before any of it is listed: a range too", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  const src = "XGCD([1..10^12]);\nXgcd([6, 10, 15]);\ng, s := XGCD([6, 10]); g, s;\n\"end\";\n";
+  const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src, encoding: "utf8", timeout: 120000 });
+  const out = r.stdout as string;
+  // (messages are wrapped at 80 columns, as Magma's are)
+  const flat = out.replace(/\s+/g, " ");
+  assert.equal(r.signal, null, "timed out:\n" + out);
+  assert.ok(flat.includes("'XGCD': XGCD of a sequence of more than two integers is not supported yet"), out);
+  assert.ok(flat.includes("'Xgcd': Xgcd of a sequence of more than two integers is not supported yet"), out);
+  assert.ok(out.includes("2 [ 2, -1 ]\nend\n"), out);
+  assert.doesNotMatch(out, /MemoryError/);
 });
 
 test("the image of a set under a map is over the map's codomain, empty or not (Universe, Gcd)", () => {
@@ -1722,46 +1740,90 @@ test("Matrix checks its shape in Magma's words before it builds anything: no Pyt
   assert.ok(zw.endsWith("Matrix with 1 row and 0 columns\nMatrix with 0 rows and 1 column\n"), zw);
 });
 
-test("polynomial arithmetic over a finite field is admitted before it computes, under 96 MiB", () => {
+test("finite-field polynomial work and storage use allowances in Magma mode", () => {
   const { spawnSync } = require("node:child_process");
+  const { mkdtempSync, rmSync, writeFileSync } = require("node:fs");
+  const { tmpdir } = require("node:os");
   const { join } = require("node:path");
-  const run = (src: string) => spawnSync(process.execPath, ["--max-old-space-size=96", join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src, encoding: "utf8", timeout: WALL(60000) });
-  // (the degree bound is _COLLECT_MAX, the heap left over in 96 MiB, which
-  // moves with the build, the machine's load and between runs (29696 or
-  // 30720 on CI's Node 24 in late October 2026, 33792 on Node 26, 19456 on
-  // a loaded machine) and is never more than 49152: so the degree admitted
-  // here is half of the bound measured in a run of its own, D, under the
-  // bound of the run below by a wide margin, and the three refused, 100000,
-  // 10^20 and 3000^2, stay over it, whatever it is)
-  const probe = run("R<x> := PolynomialRing(GF(7));\n(x+1)^100000;\n");
-  const bound = Number(probe.stdout.replace(/\s+/g, " ").match(/a polynomial of degree more than (\d+) is not supported yet/)?.[1]);
-  assert.ok(bound > 4000 && bound <= 49152, probe.stdout + probe.stderr);
-  // (D's derivative, D (D - 1) coefficient products, stays over 10^6)
-  const D = Math.floor(bound / 2);
-  const t0 = Date.now();
-  const src = "R<x> := PolynomialRing(GF(7)); K<w> := GF(9); S<y> := PolynomialRing(K);\n" +
-    "(x+1)^100000;\nx^(10^20);\n(R!3)^(10^20);\nFactorization(x^1001 + 1);\nFactorization(y^70 + w);\nIsIrreducible(y^70 + w);\n" +
-    `f := x^3000 + 3*x + 1; g := f * f;\nh := y^400 + w; k := h * h;\nEvaluate(f, f);\nGCD(f, f);\nDerivative(x^${D} + x, ${D - 1});\n` +
-    // (each step within the allowance, the fold past it: HARD-53E-1)
-    "a := x^500 + 1; GCD([a, a, a, a, a, a]);\nLCM([x^300 + 1, x^300 + 2, x^300 + 3, x^300 + 4]);\n" +
-    `Degree(x^${D}); #Factorization(x^200 + x + 1);\n"end";\n`;
-  const r = run(src);
-  assert.equal(r.signal, null, r.stderr);
-  const out = r.stdout.replace(/\s+/g, " ");
-  assert.equal((out.match(/a polynomial of degree more than \d+ is not supported yet/g) ?? []).length, 3, r.stdout);
-  // (each of the three refused itself, before the next statement)
-  for (const input of ["(x+1)^100000", "x^(10^20)", "Evaluate(f, f)"]) {
-    const esc = input.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    assert.match(out, new RegExp(`>> ${esc};[^>]*a polynomial of degree more than \\d+ is not supported yet`), input + r.stdout);
+  const dir = mkdtempSync(join(tmpdir(), "magma-poly-work-"));
+  try {
+    const limits = join(dir, "limits.json");
+    const prelude = ["P<x> := PolynomialRing(GF(7)); Q<y> := PolynomialRing(GF(9));",
+      "K<a> := GF(2^21); R<z> := PolynomialRing(K); f := x^500 + x + 1;"];
+    const run = (work: number, rows: string[][]) => {
+      writeFileSync(limits, JSON.stringify({ "ff.work": work }));
+      const src = [...prelude, ...rows.flatMap(([label, code]) => [`print "@@${label}";`, code]), 'print "@@end";'].join("\n") + "\n";
+      const r = spawnSync(process.execPath, ["--max-old-space-size=96", join(__dirname, "..", "src", "cli.js"), "--limits", limits, "--magma"],
+        { input: src, encoding: "utf8", timeout: WALL(120000) });
+      assert.equal(r.status, 0, r.stderr + r.stdout);
+      const got = r.stdout.split(/^@@/m);
+      assert.equal(got.shift(), "", r.stdout);
+      assert.equal(got.pop(), "end\n", r.stdout);
+      assert.equal(got.length, rows.length, r.stdout);
+      for (const [i, [label, , expected]] of rows.entries()) {
+        const [printed, ...lines] = got[i].split("\n");
+        const out = lines.join(" ").replace(/\s+/g, " ").trim();
+        assert.equal(printed, label);
+        if (/^(\d+|false)$/.test(expected)) assert.equal(out, expected, label);
+        else if (expected === "order") assert.ok(out.replace(/\s+/g, " ").includes("over a finite field of more than 1048576 elements is not supported yet (the order Magma lists them in there isn't known)"), label + out);
+        else if (expected === "too large") assert.ok(out.includes("Runtime error in '^': Argument 1 (100000000000000000000) is too large"), label + out);
+        else if (expected === "heap") assert.match(out, /needs about .* but Sagebrush allows about .* for one finite-field polynomial operation/, label + out);
+        else assert.ok(out.includes(`Runtime error in '${expected}': ${expected} needs more work than Sagebrush allows for one finite-field polynomial operation`), label + out);
+        assert.doesNotMatch(out, /TypeError|Traceback|AttributeError/);
+      }
+    };
+    run(100000, [
+      ["prime monomial", "print #Factorization(x^1001);", "1"],
+      ["prime factor work", "Factorization(x^1001 + x + 1);", "Factorization"],
+      ["extension monomial", "print #Factorization(y^63);", "1"],
+      ["extension factor work", "Factorization(y^63 + y + 1);", "Factorization"],
+      ["large field trivial keys", "print #Factorization(z*(z + 1));", "2"],
+      ["short Euclidean step", "print Degree(GCD(x^1001, x^1000));", "1000"],
+      ["long Euclidean step", "GCD(x^1001, x^500 + x^499 + 1);", "GCD"],
+      ["short fold", "print Degree(GCD([f, f]));", "500"],
+      ["long fold", "GCD([f : i in [1..60]]);", "GCD"],
+      ["power within work", "print Degree(x^49998);", "49998"],
+      ["power over work", "x^49999;", "^"],
+      // (an exponent of 2^30 or more is Magma's own bound, before any storage: audit B207)
+      ["power past Magma's exponent bound", "x^(10^20);", "too large"],
+      ["dense power over heap", "(x + 1)^100000;", "heap"],
+      ["composition over heap", "Evaluate(x^3000 + 1, x^3000 + 1);", "heap"],
+      ["product work", "v := P![1 : i in [1..400]]; v*v;", "*"],
+      ["division work", "x^1001 div (x^500 + x^499 + 1);", "div"],
+      ["LCM work", "LCM(v, v+1);", "LCM"],
+      ["derivative work", "T<t> := PolynomialRing(GF(101)); Derivative(t^1000 + t, 60);", "Derivative"],
+    ]);
+    // The factors themselves fit this allowance. Their order over a field this large isn't computed: Magma's
+    // order there isn't by generator powers, so it is refused in words before any work.
+    const big = "(z + a^9000)*(z + a)*(z + 1)";
+    run(5000000, [
+      ["large field factors fit", `print IsIrreducible(${big});`, "false"],
+      ["large field ordering work", `Factorization(${big});`, "order"],
+      // (Magma's order of other elements there isn't by generator powers; at this
+      // allowance the factors fit, so the refusal is the order's)
+      ["large field ordered keys", "Factorization((z + a^20)*(z + a^21));", "order"],
+      ["large field roots order", "Roots((z + a^20)*(z + a^21));", "order"],
+      // (Python's Euclid admitted at three copies of the dividend, never six, in this 96 MiB heap)
+      ["gcd of a long dividend", "print Degree(GCD(x^19000 + x + 1, x + 1));", "0"],
+      // (the Python Euclid admitted at its measured peak, one copy: x^32766 fits a 96 MiB heap)
+      ["gcd of a longer dividend", "print Degree(GCD(x^32766 + x + 1, x + 1));", "0"],
+      ["degree below old cap", "print Degree(x^65535);", "65535"],
+      ["degree above old cap", "print Degree(x^65537);", "65537"],
+      ["composition above old cap", "print Degree(Evaluate(x^129, x^509));", "65661"],
+    ]);
+    // (the factors of degree 17 fit this allowance, comparing their coefficients to order them doesn't:
+    // each comparison is charged)
+    run(452604, [
+      ["ordering comparisons charged", "Factorization((x^17 + x + 3)*(x^17 + x + 4));", "Factorization"],
+    ]);
+    // (two cubics over GF(2^21): their factorization needs more than the allowance above)
+    run(20000000, [
+      // (an earlier 0 against 1 decides; the later coefficients' order isn't asked for, Magma lists z^3 + z + a^5 first)
+      ["large field order decided by 0 and 1", "f := z^3 + z + a^5; g := z^3 + z^2 + a^5; F := Factorization(f*g); print 10 * #F + ((F[1][1] eq f) select 1 else 0);", "21"],
+    ]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
-  assert.match(out, /Factorization of a polynomial over a finite field of degree more than 1000 is not supported yet/);
-  assert.match(out, /Factorization of a polynomial of degree 70 over this finite field is not supported yet/);
-  assert.match(out, /IsIrreducible of a polynomial of degree 70 over this finite field is not supported yet/);
-  for (const what of ["a product", "a Gcd", "a derivative", "a Lcm"])
-    assert.ok(out.includes(`${what} of polynomials over a finite field of more than 1000000 coefficient products is not supported yet`), what + r.stdout);
-  assert.doesNotMatch(out, /TypeError|Traceback|AttributeError/);
-  assert.match(r.stdout, new RegExp(`\\n${D}\\n\\d+\\nend\\n$`));
-  assert.ok(Date.now() - t0 < WALL(30000), `${Date.now() - t0} ms`);
 });
 
 test("the argument guard for finite fields' polynomials and matrices walks within a budget for a call and one for the run, under 96 MiB", () => {
@@ -1929,6 +1991,16 @@ test("a matrix's entry A[i, j] is read and assigned as Magma does, also of a mat
   assert.match(out, /\n-5\nend\n$/);
 });
 
+test("Matrix with a flat range of the wrong length says so in Magma's words, never listing it", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  const src = "Matrix(Integers(), 1, 1, [1..2^63]);\nMatrix(Rationals(), 1, 1, [1..2^63]);\nMatrix(GF(5), 1, 1, [1..2^63]);\n\"end\";\n";
+  const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.signal, null, r.stdout);
+  assert.equal(r.stdout.split("Runtime error in 'Matrix': Sequence should have length 1").length - 1, 3, r.stdout);
+  assert.doesNotMatch(r.stdout, /OverflowError|Traceback/);
+});
+
 test("every intrinsic goes through the argument guard, and help still shows its own signature", () => {
   const { mkdtempSync, writeFileSync } = require("node:fs");
   const { join } = require("node:path");
@@ -1944,7 +2016,7 @@ test("every intrinsic goes through the argument guard, and help still shows its 
     "",
   ].join("\n"));
   const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), f], { encoding: "utf8" });
-  assert.equal(r.stdout, "bare []\n(n, *, Proof=None) (f, R=None)\n", r.stderr);
+  assert.equal(r.stdout, "bare []\n(n, *, Proof=None) (f, R=None, *, Max=None)\n", r.stderr);
 });
 
 test("membership in a set is a keyed lookup: a large set costs as much as a small one", () => {

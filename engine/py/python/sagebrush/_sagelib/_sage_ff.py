@@ -1284,6 +1284,11 @@ def _inv_by_power(g, order, power):
 
 def _bsgs(g, h, n, mul, one, power):
     """d in [0, n) with g^d = h."""
+    return _bsgs_lookup(g, n, mul, one, power)(h)
+
+
+def _bsgs_lookup(g, n, mul, one, power):
+    """Build the baby steps once for targets with the same base and order."""
     m = _m.isqrt(n) + 1
     table = {}
     x = one
@@ -1291,14 +1296,16 @@ def _bsgs(g, h, n, mul, one, power):
         table.setdefault(_key(x), j)
         x = mul(x, g)
     ginv_m = power(g, (n - 1) * m % n) if n > 1 else one
-    y = h
-    for i in range(m + 1):
-        k = _key(y)
-        if k in table:
-            d = (i * m + table[k]) % n
-            return d
-        y = mul(y, ginv_m)
-    return None
+
+    def lookup(y):
+        for i in range(m + 1):
+            k = _key(y)
+            if k in table:
+                return (i * m + table[k]) % n
+            y = mul(y, ginv_m)
+        return None
+
+    return lookup
 
 
 def _key(x):
@@ -3940,6 +3947,9 @@ class Polynomial_ff:
         return b + (-self)
 
     def __mul__(self, b):
+        return self._mul(b)
+
+    def _mul(self, b, charge=None):
         refuse_inexact(self, b, "*")
         b = self._coerce(b)
         if b is None:
@@ -3947,10 +3957,13 @@ class Polynomial_ff:
         if not self._c or not b._c:
             return Polynomial_ff(self._ring, [])
         B = self._ring._base
+        la, lb = len(self._c), len(b._c)
+        if charge is not None:
+            charge(la + lb)
+            charge(sum(1 for x in self._c if x) * lb)
         if isinstance(B, IntegerModRing_):
-            la, lb = len(self._c), len(b._c)
             p = _engine_prime(B)
-            if p and la <= _ENGINE_POLY_MUL_MAX and lb <= _ENGINE_POLY_MUL_MAX and la * lb >= _ENGINE_POLY_MIN_WORK:
+            if charge is None and p and la <= _ENGINE_POLY_MUL_MAX and lb <= _ENGINE_POLY_MUL_MAX and la * lb >= _ENGINE_POLY_MIN_WORK:
                 # in Rust (engine/arith nmod_poly: schoolbook or NTT)
                 return Polynomial_ff(self._ring, _engine_coeffs(B, _engine_poly("mul", p, self._c, b._c)))
             n = B._n
@@ -3975,6 +3988,9 @@ class Polynomial_ff:
         return self.__mul__(b)
 
     def __pow__(self, e, mod=None):
+        return self._pow(e, mod)
+
+    def _pow(self, e, mod=None, charge=None):
         e = int(e)
         if e < 0:
             raise ValueError("negative exponent")
@@ -3982,16 +3998,17 @@ class Polynomial_ff:
         b = self
         if mod is not None:
             mod = self._coerce(mod)
-            b = b % mod
+            b = b._quo_rem(mod, charge)[1]
         while e:
             if e & 1:
-                r = r * b
+                r = r._mul(b, charge)
                 if mod is not None:
-                    r = r % mod
-            b = b * b
-            if mod is not None:
-                b = b % mod
+                    r = r._quo_rem(mod, charge)[1]
             e >>= 1
+            if e:
+                b = b._mul(b, charge)
+                if mod is not None:
+                    b = b._quo_rem(mod, charge)[1]
         return r
 
     def quo_rem(self, b):
@@ -4002,13 +4019,20 @@ class Polynomial_ff:
             sage: R.<x> = GF(7)[]; (x^3 + 1).quo_rem(x + 2)
             (x^2 + 5*x + 4, 0)
         """
+        return self._quo_rem(b)
+
+    def _quo_rem(self, b, charge=None):
         b = self._coerce(b)
         if not b._c:
             raise ZeroDivisionError("division by zero polynomial")
         B = self._ring._base
         la, lb = len(self._c), len(b._c)
+        if charge is not None:
+            if la < lb:
+                return Polynomial_ff(self._ring, []), self
+            charge(la + 2 * int(B.order()).bit_length())
         p = _engine_prime(B) if isinstance(B, IntegerModRing_) else None
-        if p and lb <= la <= _ENGINE_POLY_DIV_MAX and (la - lb + 1) * lb >= _ENGINE_POLY_MIN_WORK:
+        if charge is None and p and lb <= la <= _ENGINE_POLY_DIV_MAX and (la - lb + 1) * lb >= _ENGINE_POLY_MIN_WORK:
             # in Rust (engine/arith nmod_poly: classical or Newton division)
             r = _engine_poly("divrem", p, self._c, b._c)
             return Polynomial_ff(self._ring, _engine_coeffs(B, r["q"])), Polynomial_ff(self._ring, _engine_coeffs(B, r["r"]))
@@ -4020,6 +4044,8 @@ class Polynomial_ff:
         for i in range(len(a) - 1, db - 1, -1):
             c = a[i] * inv
             if c:
+                if charge is not None:
+                    charge(db + 1)
                 q[i - db] = c
                 for j in range(db + 1):
                     a[i - db + j] = a[i - db + j] - c * b._c[j]
@@ -4093,9 +4119,16 @@ class Polynomial_ff:
             sage: R.<x> = GF(7)[]; (3*x + 1).monic()
             x + 5
         """
+        return self._monic()
+
+    def _monic(self, charge=None):
         if not self._c:
             return self
-        return self * (1 / self._c[-1])
+        if charge is not None:
+            if self._c[-1] == 1:
+                return self
+            charge(2 * int(self._ring._base.order()).bit_length())
+        return self._mul(1 / self._c[-1], charge)
 
     def derivative(self, *args):
         """The derivative.
@@ -4123,17 +4156,20 @@ class Polynomial_ff:
             sage: R.<x> = GF(7)[]; (x^2 - 1).gcd(x^2 + 3*x + 2)
             x + 1
         """
+        return self._gcd(b)
+
+    def _gcd(self, b, charge=None):
         a, b = self, self._coerce(b)
         B = self._ring._base
         p = _engine_prime(B) if b is not None and isinstance(B, IntegerModRing_) else None
-        if p and a._c and b._c:
+        if charge is None and p and a._c and b._c:
             la, lb = len(a._c), len(b._c)
             if la <= _ENGINE_POLY_GCD_MAX and lb <= _ENGINE_POLY_GCD_MAX and la * lb >= _ENGINE_POLY_MIN_WORK:
                 # in Rust (engine/arith nmod_poly: Euclid's algorithm)
                 return Polynomial_ff(self._ring, _engine_coeffs(B, _engine_poly("gcd", p, a._c, b._c)))
         while b:
-            a, b = b, a % b
-        return a.monic()
+            a, b = b, a._quo_rem(b, charge)[1]
+        return a._monic(charge)
 
     def xgcd(self, b):
         """(g, s, t) with g = s self + t b.
@@ -4553,16 +4589,16 @@ class _FFFactorization(list):
         return self.value()
 
 
-def _cz_factor(f):
+def _cz_factor(f, charge=None):
     """Cantor-Zassenhaus over GF(q) for a monic f: [(g, e)]."""
     R = f._ring
     K = R._base
     q = int(K.order())
     p = int(K.characteristic())
     out = []
-    for g, e in _sqf(f, p, q):
-        for h, d in _ddf(g, q):
-            for factor in _edf(h, d, q):
+    for g, e in _sqf(f, p, q, charge):
+        for h, d in _ddf(g, q, charge):
+            for factor in _edf(h, d, q, charge):
                 out.append((factor, e))
     return out
 
@@ -4572,32 +4608,38 @@ def _pth_root(c, p, q):
     return c ** (q // p)
 
 
-def _sqf(f, p, q):
+def _sqf(f, p, q, charge=None):
     """Squarefree decomposition [(g, e)] in characteristic p."""
     R = f._ring
     out = []
+    if charge is not None:
+        charge(len(f._c))
     df = f.derivative()
     if not df:
         # f = g(x^p): take p-th roots
+        if charge is not None:
+            charge((f.degree() // p + 1) * 2 * q.bit_length())
         g = Polynomial_ff(R, [_pth_root(c, p, q) for c in f._c[::p]])
-        return [(h, e * p) for h, e in _sqf(g.monic(), p, q)]
-    c = f.gcd(df)
-    w = f // c
+        return [(h, e * p) for h, e in _sqf(g._monic(charge), p, q, charge)]
+    c = f._gcd(df, charge)
+    w = f._quo_rem(c, charge)[0]
     i = 1
     while w.degree() > 0:
-        y = w.gcd(c)
-        z = w // y
+        y = w._gcd(c, charge)
+        z = w._quo_rem(y, charge)[0]
         if z.degree() > 0:
-            out.append((z.monic(), i))
+            out.append((z._monic(charge), i))
         i += 1
-        w, c = y, c // y
+        w, c = y, c._quo_rem(y, charge)[0]
     if c.degree() > 0:
+        if charge is not None:
+            charge((c.degree() // p + 1) * 2 * q.bit_length())
         g = Polynomial_ff(R, [_pth_root(cc, p, q) for cc in c._c[::p]])
-        out += [(h, e * p) for h, e in _sqf(g.monic(), p, q)]
+        out += [(h, e * p) for h, e in _sqf(g._monic(charge), p, q, charge)]
     return out
 
 
-def _ddf(f, q):
+def _ddf(f, q, charge=None):
     """Distinct-degree factorization: [(product of the irreducible factors of
     degree d, d)]."""
     R = f._ring
@@ -4608,43 +4650,65 @@ def _ddf(f, q):
     g = f
     while g.degree() >= 2 * (d + 1):
         d += 1
-        h = pow(h, q, g)
-        a = (h - x).gcd(g)
+        h = h._pow(q, g, charge)
+        if charge is not None:
+            charge(len(h._c) + 2)
+        a = (h - x)._gcd(g, charge)
         if a.degree() > 0:
             out.append((a, d))
-            g = g // a
-            h = h % g
+            g = g._quo_rem(a, charge)[0]
+            h = h._quo_rem(g, charge)[1]
     if g.degree() > 0:
         out.append((g, g.degree()))
     return out
 
 
-def _edf(f, d, q):
+def _edf(f, d, q, charge=None):
     """Equal-degree splitting of f (product of irreducibles of degree d)."""
+    # Pending factors partition f. Keeping the pending siblings instead of
+    # the recursive ancestors bounds the live coefficient storage linearly.
+    pending, out = [f], []
+    while pending:
+        g = pending.pop()
+        if g.degree() == d:
+            out.append(g._monic(charge))
+        else:
+            h = _edf_split(g, d, q, charge)
+            pending.extend((g._quo_rem(h, charge)[0], h))
+    return out
+
+
+def _edf_split(f, d, q, charge):
     n = f.degree()
-    if n == d:
-        return [f.monic()]
     R = f._ring
     K = R._base
     p = int(K.characteristic())
     rng = _random.Random(n * 1000003 + d)
+    e = (q ** d - 1) // 2 if q % 2 else None
     while True:
+        if charge is not None:
+            charge(n)
         a = Polynomial_ff(R, [K(rng.randrange(p)) if isinstance(K, IntegerModRing_) else K._make([rng.randrange(p) for _ in range(K._n)]) for _ in range(n)])
         if a.degree() < 1:
             continue
-        if q % 2:
-            b = pow(a, (q ** d - 1) // 2, f) - 1
+        if e is not None:
+            b = a._pow(e, f, charge)
+            if charge is not None:
+                charge(len(b._c) + 1)
+            b = b - 1
         else:
             # the trace map a + a^2 + ... + a^(2^(k d - 1)), q = 2^k
             k = int(K.degree()) if isinstance(K, FiniteField_ext) else 1
             b = a
             t = a
             for _ in range(k * d - 1):
-                t = pow(t, 2, f)
+                t = t._pow(2, f, charge)
+                if charge is not None:
+                    charge(max(len(b._c), len(t._c)))
                 b = b + t
-        g = f.gcd(b)
+        g = f._gcd(b, charge)
         if 0 < g.degree() < n:
-            return _edf(g, d, q) + _edf(f // g, d, q)
+            return g
 
 
 import _sage_frac as _frac

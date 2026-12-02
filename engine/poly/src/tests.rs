@@ -467,3 +467,57 @@ fn a_huge_exponent_is_refused_by_its_reservation() {
     }
     assert_eq!(b.live(), 0);
 }
+
+/// The modular kernels poll the host (check_coarse, where Stop is seen in
+/// WebAssembly) by work: at least once per POLL_PRODUCTS coefficient
+/// products, whatever the degree, never only every 256 rows (which at
+/// degree 6000 is no host poll at all).  One test:
+/// the hooks are global.
+#[test]
+fn modular_kernels_poll_the_host_by_work() {
+    use sagebrush_interrupt::hooks;
+    let p = 1_000_003u64;
+    let n = 6000usize;
+    let mut s = 12345u64;
+    let mut rnd = |len: usize| -> Vec<u64> {
+        (0..len).map(|_| { s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407); (s >> 33) % p }).chain([1]).collect()
+    };
+    let (x, y, z) = (rnd(n), rnd(n), rnd(2 * n));
+    hooks::reset();
+    let r = fmul(&Budget::unlimited(), &x, &y, p).unwrap();
+    let products = (x.len() * y.len()) as u64;
+    let mul_polls = hooks::coarse();
+    hooks::reset();
+    let (q, _) = fdivrem(&Budget::unlimited(), &z, &y, p).unwrap();
+    let div_products = ((z.len() - y.len() + 1) * y.len()) as u64;
+    let div_polls = hooks::coarse();
+    hooks::reset();
+    assert_eq!((r.len(), q.len()), (2 * n + 1, n + 1));
+    assert!(mul_polls >= products / POLL_PRODUCTS - 1, "fmul: {} host polls for {} products", mul_polls, products);
+    assert!(div_polls >= div_products / POLL_PRODUCTS - 1, "fdivrem: {} host polls for {} products", div_polls, div_products);
+    // (and across calls: many products below POLL_PRODUCTS each still poll,
+    // as a factorization's steps of degree 1000 do)
+    let (a, b) = (rnd(500), rnd(500));
+    hooks::reset();
+    for _ in 0..64 {
+        fmul(&Budget::unlimited(), &a, &b, p).unwrap();
+    }
+    let many = (64 * a.len() * b.len()) as u64;
+    let many_polls = hooks::coarse();
+    hooks::reset();
+    assert!(many_polls >= many / POLL_PRODUCTS - 1, "64 small products: {} host polls for {} products", many_polls, many);
+    // (and within one row: a row of 3.5 x POLL_PRODUCTS products, one row
+    // only, polls at least 3 times while it runs, never once after it)
+    let long = rnd(7 * POLL_PRODUCTS as usize / 2);
+    hooks::reset();
+    fmul(&Budget::unlimited(), &[3], &long, p).unwrap();
+    let row_polls = hooks::coarse();
+    hooks::reset();
+    let mut top = long.clone();
+    top.push(1); // (one more coefficient: a quotient of one row)
+    fdivrem(&Budget::unlimited(), &top, &long, p).unwrap();
+    let div_row_polls = hooks::coarse();
+    hooks::reset();
+    assert!(row_polls >= 3, "fmul: {} host polls in one row of {} products", row_polls, long.len());
+    assert!(div_row_polls >= 3, "fdivrem: {} host polls in one row of {} products", div_row_polls, long.len());
+}
