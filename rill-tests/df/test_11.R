@@ -144,3 +144,40 @@ df <- data.frame(g = c("b", "a"), v = c(NA, NA))
 aggregate(v ~ g, df, sum)
 #-- agg-error-no-rows-df
 aggregate(numeric(0), list(character(0)), sum)
+#-- agg-response-repeated
+d <- data.frame(y = 1:4, g = c(1, 1, 2, 2), w = c(5, 6, 7, 8))
+aggregate(y ~ y + g, d, sum)
+aggregate(y ~ g - y, d, sum)
+aggregate(y ~ y:g, d, sum)
+aggregate(log(y) ~ g + log(y), d, sum)
+aggregate(cbind(y, w) ~ y + g, d, sum)
+#-- agg-response-matrix
+d <- data.frame(a = c(2, 10), b = c("b", "a"), f = factor(c("q", "p")), i = c(1L, 2L), g = c(1, 1))
+aggregate(cbind(a, b) ~ g, d, min)
+str(aggregate(. ~ g, d[c("a", "b", "g")], min))
+str(aggregate(. ~ g, d[c("a", "f", "g")], max))
+str(aggregate(cbind(a, i) ~ g, d, sum))
+str(aggregate(cbind(i, i) ~ g, d, sum))
+aggregate(cbind(f, b) ~ g, d, paste, collapse = "+")
+aggregate(f ~ g, d, paste, collapse = "+")
+#-- agg-response-names
+d <- data.frame(y = 1:4, g = c(1, 1, 2, 2), w = c(5, 6, 7, 8))
+aggregate(cbind(y, 2 * y, log(w), w) ~ g, d, sum)
+aggregate(cbind(a = y, w) ~ g, d, sum)
+#-- agg-visible
+aggregate(1:2, list(g = 1:2), print)
+#-- agg-factor-length
+aggregate(factor(c("a", "b", "a", "b")), list(c(1, 1, 2, 2)), length)
+aggregate(factor(c("a", "b", "a", "b")), list(c(1, 1, 2, 2)), paste, collapse = "")
+#-- agg-no-columns
+d <- data.frame(x = 1:4)
+d$x <- NULL
+aggregate(d, list(c(1, 1, 2, 2)), sum)
+#-- agg-error-data
+aggregate(y ~ g, data = nosuch, FUN = sum)
+#-- agg-long-strings
+s <- paste(rep("x", 4096), collapse = "")
+r <- aggregate(rep(s, 20), list(rep(1:10, each = 2)), paste, collapse = "")
+c(nrow(r), nchar(r$x)[1], sum(nchar(r$x)))
+#-- agg-factor-mean
+aggregate(factor(c("a", "b", "a", "b")), list(c(1, 1, 2, 2)), mean)

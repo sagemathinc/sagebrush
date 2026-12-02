@@ -4,9 +4,11 @@ in two steps: the groups, then FUN's results.
 
 aggregate(x, ...) dispatches on x as R's generic does, its other arguments reaching it unevaluated (eval.LAZY_DOTS):
 
-- a formula, aggregate.formula(x, data, FUN, ..., subset, na.action = na.omit): its left side is one variable,
-  cbind() of several, or `.` (data's columns not on the right); its right side is variables joined by +, :, * or -
-  (R groups by each variable, whatever the operator), or `.` (data's columns not on the left).  The variables are
+- a formula, aggregate.formula(x, data, FUN, ..., subset, na.action = na.omit): its left side is one variable
+  (which the right side doesn't repeat), or cbind() of several or `.` (data's columns not on the right), one matrix
+  variable: its columns of one type, a factor as its codes, named by tag, symbol or V<i>; its right side is variables
+  joined by +, :, * or - (R groups by each variable, whatever the operator), or `.` (data's columns not on the left).
+  The variables are
   evaluated as model.frame() evaluates them, data's columns in front of the global variables, and with na.omit (or
   na.exclude) a row missing any of them is dropped.  The left side's variables are aggregated by the right's.
 - a data frame, aggregate.data.frame(x, by, FUN, ..., simplify = TRUE, drop = TRUE): each column is aggregated by
@@ -20,9 +22,12 @@ digits) one value.  A group's grouping value is its first row's.  A factor stays
 
 FUN is a builtin, by name or as a string (match.fun).  It is called on each column's rows of each group in turn,
 columns outermost, with the extra arguments; each result must be one value, and a column's results are combined as
-unlist() combines them.  Its errors and warnings are R's under FUN(X[[i]], ...), the call R's lapply() makes.
+unlist() combines them.  Its errors and warnings are R's under FUN(X[[i]], ...), the call R's lapply() makes.  A
+string result is reserved while it is kept, by its length.
 
-Refused: FUN returning other than one value, simplify or drop FALSE, subset =, zero groups, and the `~ 1` form.
+Refused: FUN returning other than one value, a factor column with a FUN other than length or paste (Rill's
+summaries don't give a factor R's result yet), simplify or drop FALSE, subset =, zero groups, a formula without
+grouping variables (the `~ 1` form) or without response columns.
 """
 
 from . import mem
@@ -34,6 +39,10 @@ _RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
 # builtins that read their arguments as language, which R's FUN(X[[i]], ...) hands them as X[[i]]: refused
 _LANGUAGE = {"rm", "with", "outer", "%o%", "aggregate"}
 _NA_ACTIONS = ("na.omit", "na.exclude", "na.pass")
+# FUNs that give a factor R's result: any other is refused on a factor column for now
+_FACTOR_FUNS = {"length", "paste", "paste0"}
+# a kept string's bytes per character (UCS-4, its widest storage)
+STRING_CHAR_BYTES = 4
 # (a distinct value's entries in a grouping vector's tables of them, as factor() builds them: bounded per row,
 # measured on the CLI's engine (its heap after full collections) and CPython's tracemalloc; test/rill.test.ts pins
 # aggregate()'s two steps within their reservations)
@@ -105,8 +114,9 @@ def aggregate(sess, call, args):
         return _formula_method(sess, call, x, rest)
     if is_df(x):
         got, extra = _matched(call, rest, _sig("x", "by", "FUN", "...", "simplify", "drop"), "aggregate.data.frame")
+        from .frames import nrow_of
         path = _Path("aggregate.data.frame", Lang(sym("aggregate.data.frame"), call.args))
-        return _data_frame(sess, path, x, got, extra)
+        return _data_frame(sess, path, list(x.attrs["names"].data), list(x.data), nrow_of(x), got, extra)
     f = _factors()
     if isinstance(x, RVector) and (not x.attrs or set(x.attrs) == {"names"} or f.is_factor(x)):
         # (aggregate.default: aggregate.data.frame(as.data.frame(x), ...), x's names dropped)
@@ -115,9 +125,7 @@ def aggregate(sess, call, args):
                                                   (None, sym("..."))])
         attrs = {k: a for k, a in x.attrs.items() if k != "names"} if x.attrs else None
         col = RVector(x.type, x.data, attrs or None)
-        from .frames import _auto_rows, make_df
-        return _data_frame(sess, _Path("aggregate.default", head), make_df([col], ["x"], _auto_rows(len(x.data))),
-                           got, extra)
+        return _data_frame(sess, _Path("aggregate.default", head), ["x"], [col], len(x.data), got, extra)
     raise NotSupported("aggregate() of this kind of value")
 
 
@@ -165,8 +173,7 @@ def _flag_true(sess, v, what):
 
 # ---------------------------------------------------------------- aggregate.data.frame
 
-def _data_frame(sess, path, x, got, extra):
-    from .frames import nrow_of
+def _data_frame(sess, path, xnames, xcols, n, got, extra):
     name = _fun(sess, path, got.get("FUN", MISSING))
     by = got.get("by", MISSING)
     if by is MISSING:
@@ -174,7 +181,6 @@ def _data_frame(sess, path, x, got, extra):
     by = force_arg(sess, by)
     if not isinstance(by, RList):
         raise _error("'by' must be a list", path.head, path.frames())
-    n = nrow_of(x)
     names = by.attrs.get("names") if by.attrs else None
     keys = []
     for j, v in enumerate(by.data):
@@ -191,7 +197,7 @@ def _data_frame(sess, path, x, got, extra):
     _flag_true(sess, got.get("drop", MISSING), "drop")
     if not n:
         raise _error("no rows to aggregate", path.head, path.frames())
-    return _aggregate(sess, path, name, list(x.attrs["names"].data), list(x.data), keys, extra, n)
+    return _aggregate(sess, path, name, xnames, xcols, keys, extra, n)
 
 
 def _check_column(v, what):
@@ -236,8 +242,9 @@ def _groups(keys, n):
     """The groups, in R's order (the first grouping vector varying fastest): the rows sorted by group, each group's
     in their order, and where each group starts (and the last ends) among them."""
     from .collate import Sorting
-    strings = [s for _, v in keys if v.type == "character" and not _factors().is_factor(v) for s in v.data
-               if s is not None]
+    # (read once, to size their collation keys)
+    strings = (s for _, v in keys if v.type == "character" and not _factors().is_factor(v) for s in v.data
+               if s is not None)
     k = len(keys)
     doubles = sum(1 for _, v in keys if v.type == "double")
     # (each row's combined key, at most a double; the rows sorted by it and where the groups start, an index each;
@@ -274,7 +281,7 @@ def _aggregate(sess, path, name, xnames, xcols, keys, extra, n):
     if not g:
         raise NotSupported("aggregate() with no group")
     m = len(xcols)
-    widest = max((c.type for c in xcols), key=mem.ELEMENT_BYTES.get)
+    widest = max((c.type for c in xcols), key=mem.ELEMENT_BYTES.get, default="logical")
     # (the rows sorted by group and where the groups start, still held; one group's rows of a column at a time; each
     # result's value (at most a string) and type, and its cell in the column they make, a copy if it is coerced; the
     # grouping columns)
@@ -285,6 +292,7 @@ def _aggregate(sess, path, name, xnames, xcols, keys, extra, n):
             attrs = {a: v.attrs[a] for a in ("levels", "class")} if _factors().is_factor(v) else None
             out.append(RVector(v.type, [v.data[rows[starts[j]]] for j in range(g)], attrs))
         results = _apply_fun(sess, path, name, xcols, rows, starts, extra)
+        sess.visible = True
         return make_df(out + results, [t for t, _ in keys] + xnames, _auto_rows(g))
 
 
@@ -292,8 +300,6 @@ def _apply_fun(sess, path, name, xcols, rows, starts, extra):
     """FUN(X[[i]], ...) on each column's rows of each group, as R's lapply() calls it; each column's results
     combined."""
     from .args import match
-    from .base import coerce_elt
-    from .eval import _named
     f = sess.function(name, None)
     sig = sess.formals.get(name)
     xi = Lang(sym("[["), [(None, sym("X")), (None, sym("i"))])
@@ -309,6 +315,21 @@ def _apply_fun(sess, path, name, xcols, rows, starts, extra):
             err.call = fun_call
             err.frames = path.frames("lapply", "FUN", "lapply")
             raise
+    for col in xcols:
+        if _factors().is_factor(col) and name not in _FACTOR_FUNS:
+            # (Rill's summaries don't give a factor R's results yet: refused, never its codes' summary)
+            raise NotSupported("aggregate() of a factor with FUN = %s" % name)
+    held = []
+    try:
+        return _results(sess, path, name, f, plan, fun_call, as_call, xcols, rows, starts, extra, held)
+    finally:
+        for r in reversed(held):
+            r.__exit__(None, None, None)
+
+
+def _results(sess, path, name, f, plan, fun_call, as_call, xcols, rows, starts, extra, held):
+    from .base import coerce_elt
+    from .eval import _named
     columns = []
     for col in xcols:
         attrs = {a: col.attrs[a] for a in ("levels", "class")} if _factors().is_factor(col) else None
@@ -334,6 +355,11 @@ def _apply_fun(sess, path, name, xcols, rows, starts, extra):
                                         for c, w in sess.warnings[seen:]]
             if not (isinstance(r, RVector) and len(r.data) == 1 and not r.attrs and r.type in _RANK):
                 raise NotSupported("aggregate() whose FUN returns other than one value")
+            if r.type == "character" and r.data[0] is not None:
+                # (the string is kept until the column is made: its characters reserved while it is held)
+                kept = mem.reserve(0, "list", extra_bytes=STRING_CHAR_BYTES * len(r.data[0]))
+                kept.__enter__()
+                held.append(kept)
             values.append(r.data[0])
             types.append(r.type)
         t = max(types, key=_RANK.get)
@@ -374,7 +400,15 @@ def _formula_method(sess, call, x, rest):
     if "subset" in got:
         raise NotSupported("aggregate(subset =)")
     data_arg = got.get("data", MISSING)
-    data = force_arg(sess, data_arg) if data_arg is not MISSING else NULL
+    try:
+        data = force_arg(sess, data_arg) if data_arg is not MISSING else NULL
+    except RError as err:
+        if err.call is None and err.frames is None:
+            # (R evaluates data as eval(m$data, parent.frame()))
+            err.call = Lang(sym("eval"), [(None, Lang(sym("$"), [(None, sym("m")), (None, sym("data"))])),
+                                          (None, Lang(sym("parent.frame"), []))])
+            err.frames = ["aggregate", "aggregate.formula", "eval", "eval"]
+        raise
     if data is not NULL and not is_df(data):
         raise NotSupported("aggregate() with this data =")
     columns = _columns(data) if data is not NULL else None
@@ -389,17 +423,27 @@ def _formula_method(sess, call, x, rest):
             raise NotSupported("aggregate() of a formula with `.` among other variables")
         seen = set()
         right = [e for e in right if not (label(e) in seen or seen.add(label(e)))]
+    # (a `.` or cbind() response is one matrix variable: its columns of one type, a factor as its codes; any
+    # other response is one variable, which the right side doesn't repeat)
+    matrix = True
     if _is_dot(lhs):
         if columns is None or right is None:
             raise NotSupported("aggregate() of this formula with `.`")
         taken = {label(e) for e in right}
         left = [sym(c) for c in data.attrs["names"].data if c not in taken]
+        names = [e.name for e in left]
     elif isinstance(lhs, Lang) and isinstance(lhs.fn, Sym) and lhs.fn.name == "cbind":
-        if any(n is not None for n, _ in lhs.args) or not lhs.args:
-            raise NotSupported("aggregate() of a formula with this cbind()")
         left = [e for _, e in lhs.args]
+        # (cbind()'s column names: a tag, a symbol's name, else V and the position)
+        names = [n if n else e.name if isinstance(e, Sym) else "V%d" % (k + 1) for k, (n, e) in enumerate(lhs.args)]
     else:
+        matrix = False
         left = [lhs]
+        names = [label(lhs)]
+        if right is not None:
+            right = [e for e in right if label(e) != names[0]]
+    if not left:
+        raise NotSupported("aggregate() of a formula without response columns")
     if right is None:
         if columns is None:
             raise NotSupported("aggregate() of this formula with `.`")
@@ -426,12 +470,22 @@ def _formula_method(sess, call, x, rest):
                          ["aggregate ... aggregate.formula", "eval", "eval", "<Anonymous>", "model.frame.default"])
         values.append(v)
     n = first
-    if action != "na.pass":
-        keep = [not any(_missing_at(v, i) for v in values) for i in range(n)]
-        if not all(keep):
-            with mem.reserve(n, "integer", *[(n, v.type) for v in values]):
+    m = len(left)
+    if matrix:
+        t = max(("integer" if _factors().is_factor(v) else v.type for v in values[:m]), key=_RANK.get)
+    # (each row's flag; the response's columns as one type; the rows kept, a copy of each variable)
+    with mem.reserve(n, "logical", *[(n, t) for _ in range(m if matrix else 0)], *[(n, v.type) for v in values]):
+        if matrix:
+            from .base import coerce_elt
+            values[:m] = [v if v.type == t and not v.attrs else
+                          RVector(t, [coerce_elt(e, "integer" if _factors().is_factor(v) else v.type, t)
+                                      for e in v.data]) for v in values[:m]]
+        if action != "na.pass":
+            keep = [not any(_missing_at(v, i) for v in values) for i in range(n)]
+            if not all(keep):
                 values = [RVector(v.type, [e for e, k in zip(v.data, keep) if k], v.attrs) for v in values]
-            n = sum(keep)
+                n = sum(keep)
+            keep = None
     if not n:
         mf1 = Lang(sym("["), [(None, sym("mf")), (None, Lang(sym("-"), [(None, RVector("integer", [1]))]))])
         raise _error("no rows to aggregate", Lang(sym("aggregate.data.frame"), [
@@ -439,9 +493,8 @@ def _formula_method(sess, call, x, rest):
             ["aggregate", "aggregate.formula", "aggregate.data.frame"])
     path = _Path("aggregate.formula", head)
     name = _fun(sess, path, got.get("FUN", MISSING))
-    xv = values[:len(left)]
-    keys = [(label(e), v) for e, v in zip(right, values[len(left):])]
-    names = [label(e) for e in left]
+    xv = values[:m]
+    keys = [(label(e), v) for e, v in zip(right, values[m:])]
     return _aggregate(sess, path, name, names, xv, keys, extra, n)
 
 

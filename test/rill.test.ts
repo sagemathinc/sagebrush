@@ -1778,6 +1778,93 @@ print(json.dumps([[max(held[k]) - base, reserved[k], len(held[k])] for k in (1, 
   }
 });
 
+// (review of aggregate()) long string results: 1,000 of 8,192 characters, each kept until its column is made, stay
+// within what aggregate() has reserved at each FUN's return (CPython's traced memory, beyond the inputs); and with no
+// memory, each method is refused at its first reservation, before it builds anything per row of its 50,000
+test("§8.5: aggregate() reserves its kept strings, and is refused before it builds anything", () => {
+  const src = `
+import json, sys, builtins, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem, aggregate as A
+from _rill.eval import Session
+from _rill.parse import parse
+import _memguard
+s = Session(lambda t: None, lambda t: None)
+for src in ['s <- paste(rep("x", 4096), collapse = "")', "x <- rep(s, 2000)", "g <- rep(1:1000, each = 2)",
+            "n <- (1:50000) + 0.5", 'd <- data.frame(n, h = rep(c("a", "b"), 25000))', "k <- rep(c(1, 2), 25000)",
+            "b <- list(k)"]:
+    s.evaluate(parse(src)[0])
+out = {}
+tracemalloc.start()
+# (1,000 results of 8,192 characters: at each FUN's return, what aggregate holds beyond its inputs is reserved)
+worst = [None]
+inside = [False]
+real_results = A._results
+def results(*a):
+    inside[0] = True
+    try:
+        return real_results(*a)
+    finally:
+        inside[0] = False
+def sampled(f):
+    def run(*a, **k):
+        r = f(*a, **k)
+        if not inside[0]:
+            return r
+        over = tracemalloc.get_traced_memory()[0] - base - mem.open_bytes()
+        worst[0] = over if worst[0] is None else max(worst[0], over)
+        return r
+    return run
+A.len, A._results = sampled(builtins.len), results
+base = tracemalloc.get_traced_memory()[0]
+try:
+    s.evaluate(parse('r <- aggregate(x, list(g), paste, collapse = "")')[0])
+finally:
+    del A.len
+    A._results = real_results
+out["long strings"] = [worst[0], len(s.lookup("r").data[1].data[0])]
+s.evaluate(parse("rm(r)")[0])
+# (50,000 rows, no memory: each method is refused at its first reservation, before it builds anything of its own)
+real_enter = mem.Reservation.__enter__
+first = []
+def enter(self):
+    if not first:
+        first.append(tracemalloc.get_traced_memory()[0] - base)
+    return real_enter(self)
+srcs = ["aggregate(n, b, length)", "aggregate(d, b, length)", "aggregate(n ~ h, d, length)"]
+for src in srcs:
+    # (each method's modules imported first, so what is measured is the call's own data)
+    s.evaluate(parse(src)[0])
+mem.SMALL_BYTES = 0
+mem._allowance = lambda: (0, None)
+for src in srcs:
+    first.clear()
+    mem.Reservation.__enter__ = enter
+    base = tracemalloc.get_traced_memory()[0]
+    try:
+        s.evaluate(parse(src)[0])
+        refused = False
+    except _memguard.SagebrushMemoryError:
+        refused = True
+    finally:
+        mem.Reservation.__enter__ = real_enter
+    out[src] = [first[0] if first else None, refused, mem.open_bytes()]
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  const [over, width] = got["long strings"];
+  assert.equal(width, 8192, "the long results are built");
+  assert.ok(over <= 0, `long string results: ${over} bytes held beyond the reservation`);
+  for (const src of ["aggregate(n, b, length)", "aggregate(d, b, length)", "aggregate(n ~ h, d, length)"]) {
+    const [before, refused, open] = got[src];
+    assert.ok(refused, `${src}: refused`);
+    assert.ok(before !== null && before < 50000, `${src}: ${before} bytes built before its first reservation`);
+    assert.equal(open, 0, `${src}: nothing left reserved`);
+  }
+});
+
 test("§8.5: terms() reserves its whole peak first, refused one byte short", () => {
   const got = py(`
 import json

@@ -209,6 +209,60 @@
    "status": 1,
    "stderr": "Error in aggregate.data.frame(as.data.frame(x), ...) : \n  no rows to aggregate\nCalls: aggregate -> aggregate.default -> aggregate.data.frame\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "agg-response-repeated",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g y\n1 1 3\n2 2 7\n  g y\n1 1 3\n2 2 7\n  g y\n1 1 3\n2 2 7\n  g    log(y)\n1 1 0.6931472\n2 2 2.4849066\n  y g y w\n1 1 1 1 5\n2 2 1 2 6\n3 3 2 3 7\n4 4 2 4 8\n"
+  },
+  {
+   "id": "agg-response-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g  a b\n1 1 10 a\n'data.frame':\t1 obs. of  3 variables:\n $ g: num 1\n $ a: chr \"10\"\n $ b: chr \"a\"\n'data.frame':\t1 obs. of  3 variables:\n $ g: num 1\n $ a: num 10\n $ f: num 2\n'data.frame':\t1 obs. of  3 variables:\n $ g: num 1\n $ a: num 12\n $ i: num 3\n'data.frame':\t1 obs. of  3 variables:\n $ g: num 1\n $ i: int 3\n $ i: int 3\n  g   f   b\n1 1 2+1 b+a\n  g   f\n1 1 q+p\n"
+  },
+  {
+   "id": "agg-response-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g y V2       V3  w\n1 1 3  6 3.401197 11\n2 2 7 14 4.025352 15\n  g a  w\n1 1 3 11\n2 2 7 15\n"
+  },
+  {
+   "id": "agg-visible",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 2\n  g x\n1 1 1\n2 2 2\n"
+  },
+  {
+   "id": "agg-factor-length",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1 x\n1       1 2\n2       2 2\n  Group.1  x\n1       1 ab\n2       2 ab\n"
+  },
+  {
+   "id": "agg-no-columns",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1\n1       1\n2       2\n"
+  },
+  {
+   "id": "agg-error-data",
+   "status": 1,
+   "stderr": "Error in eval(m$data, parent.frame()) : object 'nosuch' not found\nCalls: aggregate -> aggregate.formula -> eval -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "agg-long-strings",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]    10  8192 81920\n"
+  },
+  {
+   "id": "agg-factor-mean",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In mean.default(X[[i]], ...) :\n  argument is not numeric or logical: returning NA\n2: In mean.default(X[[i]], ...) :\n  argument is not numeric or logical: returning NA\n",
+   "stdout": "  Group.1  x\n1       1 NA\n2       2 NA\n"
   }
  ],
  "file": "rill-tests/df/test_11.R",
