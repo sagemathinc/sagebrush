@@ -540,7 +540,8 @@ class Picture {
     let body, next;
     if (toks[i]?.t === "g") { body = toks[i].v; next = i + 1; }
     else { const end = bodyEnd(toks, i, hi); body = srcOf(toks.slice(i, end + 1)); next = end + 1; }
-    const res = vars.map((v) => new RegExp("\\\\" + v.replace(/[^A-Za-z@]/g, (c) => "\\" + c) + "(?![A-Za-z@])", "g"));
+    // (never a plot's variable= declaration: \\foreach \\t {... variable=\\t ...} keeps it, the plot's own name)
+    const res = vars.map((v) => new RegExp("(?<!variable\\s*=\\s*\\{?)\\\\" + v.replace(/[^A-Za-z@]/g, (c) => "\\" + c) + "(?![A-Za-z@])", "g"));
     const varBytes = vars.map((v) => utf8Len("\\" + v));
     for (const item of list) {
       if (++this.expansions > TIKZ_LIMITS.EXPAND) fail("\\foreach bodies expanded more than " + TIKZ_LIMITS.EXPAND + " times");
