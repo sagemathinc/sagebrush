@@ -2088,3 +2088,41 @@ test("L20 no retired without a cancel: a census over every case's frame log", ()
   }
   assert.ok(n >= 4, `L20 the census saw the retirements (${n})`);
 });
+
+// The native engine faulted (design N1 r3's engine_fault; src/runtime/engine.ts posts {engineFault} from the Worker):
+// the running run ends with the engine_fault outcome, the Worker is ended and no new one starts in this process
+// (its addon refuses every call from now on), a later run is refused the same way without reaching any Worker, and
+// the host is told once, so it can end the process.
+test("native engine fault: the run ends engine_fault, the Worker is ended and never restarted, the host told once", async () => {
+  const told: string[] = [];
+  const t = await setup({ gateway: { onEngineFault: (m: string) => told.push(m) } });
+  try {
+    const b = await bind(t.page);
+    await admitRun(t, b, "req-f1");
+    const workers = t.port.workers.length;
+    const w = t.port.last();
+    w.onMessage({ engineFault: "engine_fault: a panic in the engine" });
+    const run = t.s.gateway.binding!.runs.get("req-f1")!;
+    await until(() => run.outcome !== null, "the run ended");
+    assert.deepEqual(run.outcome, { status: "error", reason: "engine_fault", fault: true, detail: "engine_fault: a panic in the engine" });
+    assert.equal(w.terminated, true, "the Worker ended");
+    assert.deepEqual(told, ["engine_fault: a panic in the engine"]);
+    // (a second report, or the old Worker's late messages, change nothing)
+    w.onMessage({ engineFault: "again" });
+    w.onMessage({ id: 1, done: true, ms: 1 });
+    assert.equal(told.length, 1);
+    // a later run: refused with the fault, no Worker started, nothing posted
+    const posted = t.port.posted.length;
+    const a = await t.page.request("g.run", { b }, { request: "req-f2", epoch: 1, payload: { code: "y = 2" } }).answer();
+    assert.equal(a.status, 202);
+    const later = t.s.gateway.binding!.runs.get("req-f2")!;
+    await until(() => later.outcome !== null, "the later run ended");
+    assert.equal(later.outcome!.reason, "engine_fault");
+    assert.equal(t.port.workers.length, workers, "no Worker started again");
+    assert.equal(t.port.posted.length, posted, "nothing posted");
+    // a restart: answered, and still no Worker in this process
+    const rs = await t.page.request("g.restart", { b }, { epoch: 1 }).answer();
+    assert.equal(rs.status, 200);
+    assert.equal(t.port.workers.length, workers, "no Worker started by a restart");
+  } finally { await t.s.close(); }
+});

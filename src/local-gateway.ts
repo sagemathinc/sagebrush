@@ -199,12 +199,22 @@ export type GatewayOptions = {
   port?: SessionPort; // (tests: a scripted Worker)
   dir?: string; // the notebook's directory (the production port's)
   authHold?: (id: string, conn: Conn) => Promise<void>; // (tests: hold a request, by its socket and id, at its await; none in production)
+  // (the native engine faulted, design N1 r3: called once, after every run ended with the engine_fault outcome; the
+  //  process that hosts this gateway ends itself nonzero once what it sends has been flushed)
+  onEngineFault?: (message: string) => void;
 };
+
+/** A run's outcome when the native engine faulted (design N1 r3's engine_fault, as a run's outcome). */
+const FAULT_OUTCOME = (message: string): Outcome => ({ status: "error", reason: "engine_fault", fault: true, detail: message.slice(0, 120) });
 
 export class LocalGateway {
   readonly server: PairServer;
   readonly port: SessionPort;
   readonly authHold: ((id: string, conn: Conn) => Promise<void>) | null;
+  readonly onEngineFault: ((message: string) => void) | null;
+  // (the native engine's fault, once it happened: this process's addon refuses every call from now on, so no Worker
+  //  is started again here, and every later run is refused with it)
+  faulted: string | null = null;
   binding: Binding | null = null;
   worker: WorkerHandle | null = null;
   workerGen = 0; // the current Worker's generation (L43: any other's messages are dropped)
@@ -230,6 +240,7 @@ export class LocalGateway {
     this.server = server;
     this.port = opts.port ?? workerPort(opts.dir ?? process.cwd());
     this.authHold = opts.authHold ?? null;
+    this.onEngineFault = opts.onEngineFault ?? null;
     this.nonce = b64url(webcrypto.getRandomValues(new Uint8Array(16)));
     this.nonceAt = server.timers.now();
   }
@@ -585,13 +596,14 @@ export class LocalGateway {
   // ---- the Worker
 
   private ensureWorker() {
-    if (this.worker) return;
+    if (this.worker || this.faulted) return;
     const gen = ++this.workerGen;
     this.stats.workersStarted++;
     this.worker = this.port.start((m) => this.fromWorker(gen, m), (why) => this.workerGone(gen, why));
   }
   private fromWorker(gen: number, m: any) {
     if (gen !== this.workerGen) { this.stats.staleOutputs++; return; }
+    if (m && typeof m === "object" && typeof m.engineFault === "string") return this.engineFaulted(m.engineFault);
     if (!m || typeof m !== "object" || typeof m.id !== "number") return;
     if (this.completeWaiter && m.id === this.completeWaiter.workerId && (m.matches !== undefined || m.interrupted || m.error !== undefined)) {
       const w = this.completeWaiter;
@@ -599,6 +611,18 @@ export class LocalGateway {
       return w.done(m);
     }
     this.workerRuns.get(m.id)?.(m);
+  }
+  /** The native engine faulted (src/runtime/engine.ts posts {engineFault}): every run ends with the engine_fault
+   *  outcome, the Worker is ended and never restarted in this process, and the host is told once. */
+  private engineFaulted(message: string) {
+    if (this.faulted !== null) return;
+    this.faulted = message.slice(0, 4096);
+    const w = this.worker;
+    this.worker = null;
+    this.workerGen++; // (its late messages are dropped)
+    w?.terminate();
+    this.endAllRuns(FAULT_OUTCOME(this.faulted));
+    this.onEngineFault?.(this.faulted);
   }
   private workerGone(gen: number, why: string) {
     if (gen !== this.workerGen) return;
@@ -618,7 +642,7 @@ export class LocalGateway {
   /** One run's code to the Worker; its messages become the run's events; resolves to its outcome. */
   private execute(run: Run, code: string, p: any, onEvent: (ev: any) => void): Promise<Outcome | null> {
     const w = this.worker;
-    if (!w) return Promise.resolve({ status: "stopped", reason: "kernel exited" });
+    if (!w) return Promise.resolve(this.faulted !== null ? FAULT_OUTCOME(this.faulted) : { status: "stopped", reason: "kernel exited" });
     const id = this.nextWorkerId++;
     run.workerId = id;
     const mode = typeof p.mode === "string" ? p.mode : "python";

@@ -159,3 +159,45 @@ test("pyjs pieces call: the builtin's list admitted before a view of any piece i
   assert.equal(binPiecesTest.views(cap, sized, (x) => (views++, new Uint8Array(0))).length, 2);
   assert.equal(views, 2);
 });
+
+// The native path (binCallPiecesVia: the addon's one binCall with the whole request and the whole reply): the
+// pieces arrive as one request in order, the reply comes back in runs of at most one chunk, and a pending Ctrl-C
+// stops the gathering after one run (nothing called) and the splitting after one piece.
+test("pyjs pieces call, native: the request gathered whole and the reply split in runs, nothing of wasm", () => {
+  const seen: Uint8Array[] = [];
+  const reply = Uint8Array.from({ length: 2 * RUN + 3 }, (_, i) => i & 0xff);
+  const pieces = [Uint8Array.of(1, 2), new Uint8Array(0), Uint8Array.of(3), new Uint8Array(RUN + 1).fill(9)];
+  const out = binPiecesTest.runVia((req) => (seen.push(req.slice()), reply), pieces);
+  assert.equal(seen.length, 1, "one call");
+  assert.deepEqual([...seen[0].subarray(0, 3)], [1, 2, 3]);
+  assert.equal(seen[0].length, RUN + 4);
+  assert.deepEqual(out.map((p) => p.length), [RUN, RUN, 3]);
+  assert.deepEqual(Buffer.concat(out), Buffer.from(reply));
+  // (the pieces returned are copies: the reply changed after the call changes none of them)
+  reply[0] = 255;
+  assert.equal(out[0][0], 0);
+  // an empty reply: no piece
+  assert.deepEqual(binPiecesTest.runVia(() => new Uint8Array(0), [Uint8Array.of(1)]), []);
+});
+
+test("pyjs pieces call, native: Ctrl-C stops the gathering after one run (no call) and the splitting after one piece", () => {
+  try {
+    let calls = 0;
+    ctrlC();
+    assert.throws(() => binPiecesTest.runVia(() => (calls++, new Uint8Array(0)), [new Uint8Array(4 * RUN)]), /copying the request/);
+    assert.equal(calls, 0, "nothing called");
+    consumeCtrlC();
+    assert.throws(
+      () =>
+        binPiecesTest.runVia(() => {
+          ctrlC();
+          return new Uint8Array(4 * RUN);
+        }, [Uint8Array.of(1)]),
+      /copying the reply/,
+    );
+  } finally {
+    consumeCtrlC();
+  }
+  // the next call works
+  assert.deepEqual(binPiecesTest.runVia(() => Uint8Array.of(7), [Uint8Array.of(1)]).map((p) => [...p]), [[7]]);
+});

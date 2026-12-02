@@ -110,6 +110,9 @@ function interrupted(): number {
 }
 
 function engine(): Engine {
+  // (a native session never makes a wasm instance: a call that reached here without asking native() first is a
+  //  missed route, and fails in words rather than running half the session on another engine)
+  if (NATIVE) throw new Error("internal: the wasm engine was asked for in a native session");
   return E ?? createInstance();
 }
 
@@ -941,10 +944,42 @@ export function binCallPieces(pieces: Uint8Array[]): Uint8Array[] | null {
   // pieces' count and their summed size against the frame cap, whatever
   // they are made of, one array repeated included)
   const total = admitPieces(pieces, (a) => a.length);
+  // (native: the same pieces in, the same pieces out and the same checks for Ctrl-C, through the addon's one
+  //  binCall; never the wasm engine once native is in force)
+  const n = native();
+  if (n) return binCallPiecesVia((req) => new Uint8Array(nativeCall(n, () => n.binCall(req))), pieces, total, BIN_CHUNK);
   const e = engine();
   if (!e.sb_bin_call) return null;
   pushShare(e);
   return binCallPiecesOn(e, pieces, total, BIN_CHUNK);
+}
+
+/** binCallPieces through a call that takes the whole request and gives the whole reply (the native addon's
+ *  binCall): the request gathered and the reply split in runs of `chunk` bytes, a pending Ctrl-C seen after each
+ *  run, as binCallPiecesOn does with the engine's memory. */
+function binCallPiecesVia(call: (req: Uint8Array) => Uint8Array, pieces: Uint8Array[], total: number, chunk: number): Uint8Array[] {
+  const req = new Uint8Array(total);
+  let at = 0;
+  let since = 0;
+  for (const a of pieces) {
+    for (let i = 0; i < a.length; i += chunk) {
+      const part = a.subarray(i, Math.min(a.length, i + chunk));
+      req.set(part, at);
+      at += part.length;
+      since += part.length;
+      if (since >= chunk) {
+        since = 0;
+        if (INTR[0] & INTR_CTRL_C) throw new Error("interrupted while copying the request");
+      }
+    }
+  }
+  const r = call(req);
+  const out: Uint8Array[] = [];
+  for (let i = 0; i < r.length; i += chunk) {
+    out.push(r.slice(i, Math.min(r.length, i + chunk)));
+    if (INTR[0] & INTR_CTRL_C) throw new Error("interrupted while copying the reply");
+  }
+  return out;
 }
 
 /** The pieces' summed size, or BinRequestRefused: too many pieces (checked
@@ -1021,6 +1056,10 @@ function binCallPiecesOn(e: Engine, pieces: Uint8Array[], total: number, chunk: 
 export const binPiecesTest = {
   run(e: any, pieces: Uint8Array[], chunk: number = BIN_CHUNK): Uint8Array[] {
     return binCallPiecesOn(e, pieces, admitPieces(pieces, (a) => a.length), chunk);
+  },
+  /** The native path's gathering and splitting, through a given whole-request call. */
+  runVia(call: (req: Uint8Array) => Uint8Array, pieces: Uint8Array[], chunk: number = BIN_CHUNK): Uint8Array[] {
+    return binCallPiecesVia(call, pieces, admitPieces(pieces, (a) => a.length), chunk);
   },
   views: pieceViews,
   BIN_CHUNK,
