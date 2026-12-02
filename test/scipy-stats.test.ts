@@ -57,6 +57,66 @@ print(json.dumps(out))
   assert.equal(cases.length, 48);
 });
 
+test("scipy.stats.binom.ppf is the least k with the exact cdf(k) >= q, the literal q, by exact arithmetic near a boundary (isf too, SciPy's ppf(1 - q); SciPy 1.18 is wrong in 38 + 33 of the ties)", () => {
+  // (p = 1/2: each cdf(k) for n <= 40 is a sum of binomial coefficients over 2^n, exact as a double, and so is
+  // 1 - cdf(k), the sf; its quantile is k; with the medians of odd n to 201, where cdf((n - 1) / 2) = 1/2
+  // exactly.  And literal q beside exact cdf values: the double nearest each and its two neighbours, for dyadic
+  // and other p.  P(X <= 2) for n = 4, p = 7/8 is 323/4096: the next doubles up give 3, though the computed cdf(2)
+  // rounds above them.  So ppf(cdf(k)) may be k + 1 while the computed cdf is a few ulps off, #2533.  And ties
+  // past any fixed n, to n = 99999)
+  const got = py(`
+import math
+from fractions import Fraction
+import scipy.stats as st
+B = st.binom
+ties = [(sum(math.comb(n, j) for j in range(k + 1)) / 2 ** n, n, k) for n in range(2, 41) for k in range(n)]
+med = [(0.5, n, (n - 1) // 2) for n in range(3, 202, 2)]
+bad = [("ppf", q, n, k) for q, n, k in ties + med if float(B.ppf(q, n, 0.5)) != k]
+bad += [("isf", q, n, k) for q, n, k in ties if float(B.isf(1 - q, n, 0.5)) != k]
+adj = 0
+for p in (0.5, 0.875, 0.25, 0.3, 0.123):
+    P = Fraction(p)
+    for n in (2, 4, 7, 16, 40):
+        C, acc = [], Fraction(0)
+        for j in range(n + 1):
+            acc += math.comb(n, j) * P ** j * (1 - P) ** (n - j)
+            C.append(acc)
+        for k in range(n):
+            d = float(C[k])
+            for q in (math.nextafter(d, 0), d, math.nextafter(d, 1)):
+                if 0 < q < 1:
+                    adj += 1
+                    want = next(j for j in range(n + 1) if C[j] >= Fraction(q))
+                    if float(B.ppf(q, n, p)) != want:
+                        bad.append(("adjacent", q, n, p, want))
+bad += [("323/4096 above", q) for q in (0.07885742187500001, 0.07885742187500007) if float(B.ppf(q, 4, 0.875)) != 3]
+# (past any fixed n: exact ties at odd medians, where cdf((n - 1) / 2) = 1/2, and the next double up)
+for q, n, want in ((0.5, 2003, 1001), (0.5000000000000001, 5001, 2501), (0.5, 99999, 49999), (0.5000000000000001, 99999, 50000)):
+    if float(B.ppf(q, n, 0.5)) != want:
+        bad.append(("large n", q, n, want))
+print(len(ties) + len(med), adj, bad)
+`);
+  assert.match(got, /^919 \d+ \[\]\n$/);
+  assert.ok(Number(got.split(" ")[1]) >= 500, got);
+});
+
+test("scipy.stats.binom.ppf: a tie whose exact decision is past the measured work bound is refused, never an unverified k", () => {
+  // (a tie never separates the bounds, so it needs the exact sum; with the bounds set to 0 here, a tie at n = 10,
+  // p = 1/2, cdf(3) = 176/1024, is refused; and the one tie met at large n, cdf((n - 1)/2) = 1/2 for odd n at
+  // p = 1/2, is decided by symmetry at any n: the medians of 199999 and 250001)
+  const out = py(`
+import scipy.stats as st
+print(st.binom.median(199999, 0.5), st.binom.median(250001, 0.5), st.binom(199999, 0.5).interval(0), st.binom.ppf(0.5, 99999, 0.5))
+st._BINOM_EXACT_EASY, st._BINOM_EXACT_WORK = 0, 0
+try:
+    print(st.binom.ppf(176 / 1024, 10, 0.5))
+except NotImplementedError as e:
+    print("refused:", str(e).split(";")[0])
+`);
+  assert.equal(out, "99999.0 125000.0 (np.float64(99999.0), np.float64(99999.0)) 49999.0\n" +
+    "refused: scipy.stats.binom: q = 0.171875 is within 2^-2000 of cdf(3) for n = 10, p = 0.5\n");
+});
+
 test("scipy.stats: what Sagebrush doesn't compute raises NotImplementedError, never a guess", () => {
   const out = py(`
 import scipy.stats as st
@@ -96,3 +156,147 @@ except ValueError as e:
   ].join("\n"));
 });
 
+
+
+test("scipy.special.rgamma, the gamma and beta quantiles at subnormal probabilities, and the F density where SciPy's or Sagebrush's earlier value is wrong: within each row's bound of mpmath's value, rounded once (B29 F1-F3)", () => {
+  // (rgamma past Gamma's range: 1/Gamma(172) is 1/171!, subnormal, where SciPy gives 0, and 1/Gamma(-180.5) overflows
+  // to -inf; chi2.isf(q, 2) is -2 log q exactly, solved on the log tail so a subnormal q is not a rounded staircase;
+  // the F density where n x/m overflows or n/m underflows (its log finite) and where its large terms cancelled
+  // (SciPy's last digits wrong too, or its value 0 or inf).  Each [call, mpmath's 150-digit value rounded once, bound]: a quantile within 4e-15 relative of
+  // max(1, |log q|), a log density 4e-15 of max(1, |value|), a density 4e-15 relative of max(1, |log density|) (the
+  // density is exp of the log density, so its last digits are the log's error times |log density|: f.pdf(1e20, 1e6, 1)
+  // is 25 ulps from mpmath's though its log is mpmath's rounded value), rgamma's subnormal values mpmath's exactly
+  // and its normal ones 4e-16 relative; an infinite or zero value exactly)
+  const cases: [string, string, string][] = [
+    ["sp.rgamma(1e-310)", "1e-310", "0"],
+    ["sp.rgamma(-1e-310)", "-1e-310", "0"],
+    ["sp.rgamma(5e-324)", "5e-324", "0"],
+    ["sp.rgamma(172.0)", "8.05790039644312e-310", "0"],
+    ["sp.rgamma(175.25)", "4.2812577e-317", "0"],
+    ["sp.rgamma(177.5)", "3.8e-322", "0"],
+    ["sp.rgamma(178.0)", "3e-323", "0"],
+    ["sp.rgamma(190.0)", "0.0", "0"],
+    ["sp.rgamma(-180.5)", "-inf", "0"],
+    ["sp.rgamma(-170.5)", "-3.018649650835054e+307", "1.21e+292"],
+    ["sp.rgamma(-169.5)", "1.770469003422319e+305", "7.08e+289"],
+    ["sp.rgamma(-175.5)", "inf", "0"],
+    ["sp.rgamma(-184.1)", "-inf", "0"],
+    ["sp.rgamma(171.5)", "1.054477740057499e-308", "0"],
+    ["st.chi2.isf(1e-320, 2)", "1473.6544817819479", "4.34e-09"],
+    ["st.chi2.isf(5e-324, 2)", "1488.8801438427624", "4.43e-09"],
+    ["st.chi2.isf(1e-310, 2)", "1427.6027576563083", "4.08e-09"],
+    ["sp.gammainccinv(3, 1e-320)", "749.3752422953545", "2.21e-09"],
+    ["sp.betaincinv(200, 5, 1e-318)", "0.023495146500706988", "6.88e-14"],
+    ["st.t.ppf(2e-322, 12325.812135642305)", "-39.54723881730145", "1.17e-10"],
+    ["st.f.logpdf(1e+302, 10000, 0.0002)", "-704.6614398566807", "2.82e-12"],
+    ["st.f.pdf(1e+302, 10000, 0.0002)", "9.320196316625938e-307", "2.63e-318"],
+    ["st.f.logpdf(1e+20, 1000000.0, 1)", "-69.99649157302605", "2.8e-13"],
+    ["st.f.pdf(1e+20, 1000000.0, 1)", "3.989421806658751e-31", "1.12e-43"],
+    ["st.f.logpdf(1.0, 1000000.0, 1000000.0)", "5.295669315217519", "2.12e-14"],
+    ["st.f.pdf(1.0, 1000000.0, 1000000.0)", "199.47109033293754", "4.23e-12"],
+    ["st.f.logpdf(1.0001, 10000000.0, 10000000.0)", "6.434363341604846", "2.57e-14"],
+    ["st.f.pdf(1.0001, 10000000.0, 10000000.0)", "622.8858910666311", "1.6e-11"],
+    ["st.f.logpdf(1.7e+308, 2, 3)", "-1773.3034294628003", "7.09e-12"],
+    ["st.f.pdf(1.7e+308, 2, 3)", "0.0", "0"],
+    ["st.f.logpdf(0.99, 31, 31.5)", "0.11054846076484665", "4e-15"],
+    ["st.f.pdf(0.99, 31, 31.5)", "1.1168904731072378", "4.47e-15"],
+    ["st.f.logpdf(1.0, 1e-300, 1e+300)", "-691.4686750787737", "2.77e-12"],
+    ["st.f.pdf(1.0, 1e-300, 1e+300)", "5e-301", "1.38e-312"],
+    ["st.f.logpdf(1.0, 1e-200, 1e+200)", "-461.2101657793691", "1.84e-12"],
+    ["st.f.pdf(1.0, 1e-200, 1e+200)", "5e-201", "9.22e-213"],
+    ["st.f.logpdf(1e-05, 2.0, 1e+305)", "-1e-05", "4e-15"],
+    ["st.f.pdf(1e-05, 2.0, 1e+305)", "0.9999900000499998", "4e-15"],
+    ["st.f.logpdf(0.5, 40.0, 1e+308)", "-2.5950351467586352", "1.04e-14"],
+    ["st.f.pdf(0.5, 40.0, 1e+308)", "0.07464325255995038", "7.75e-16"],
+    ["st.f.logpdf(5e-324, 1e+300, 1e-20)", "-3.8066680534611196e+300", "1.52e+286"],
+    ["st.f.pdf(5e-324, 1e+300, 1e-20)", "0.0", "0"],
+    ["st.f.logpdf(0.5, 1e+308, 1e-10)", "-23.02585093116289", "9.21e-14"],
+    ["st.f.pdf(0.5, 1e+308, 1e-10)", "9.999999987775682e-11", "9.21e-24"],
+    // (F(2, m)'s log density is -(m/2 + 1) log1p(2x/m): within 16 ulps of it, not the absolute floor)
+    ["st.f.logpdf(5e-324, 2.0, 1e+308)", "-5e-324", "7.91e-323"],
+    ["st.f.logpdf(5e-324, 2.0, 1e+175)", "-5e-324", "7.91e-323"],
+    ["st.f.logpdf(1e-300, 2.0, 1e+308)", "-1e-300", "2.65e-315"],
+    ["st.f.logpdf(5e-324, 2.0, 1e+20)", "-5e-324", "7.91e-323"],
+    ["st.f.logpdf(1e-300, 2.0, 1e+150)", "-1e-300", "2.65e-315"],
+    ["st.f.logpdf(1e-300, 2.0, 1e+20)", "-1e-300", "2.65e-315"],
+    // (m/2 between 15 and 1e3, where a Stirling remainder of 3e-20 once gave the wrong sign)
+    ["st.f.logpdf(5e-324, 2, 1600)", "-5e-324", "7.91e-323"],
+    // (a degree of freedom below 2^-1021, whose half rounds, or is 0 at 5e-324: log B(n/2, m/2) from the dofs
+    // themselves, never an error that discards the array, SciPy's -inf or the earlier nan)
+    ["st.f.logpdf([1, 1], [2, 2], [2, 5e-324])[0]", "-1.3862943611198906", "4e-15"],
+    ["st.f.logpdf([1, 1], [2, 2], [2, 5e-324])[1]", "-745.1332191019412", "2.98e-12"],
+    ["st.f.logpdf(1, 5e-324, 2)", "-745.1332191019412", "2.98e-12"],
+    ["st.f.logpdf(1.5, 1.5e-323, 1e+300)", "-744.4400719213812", "2.98e-12"],
+    ["st.f.logpdf(5e-324, 4.4e-308, 5e-324)", "-0.6931471805599454", "4e-15"],
+    ["st.f.logpdf(1e-300, 3e-308, 0.5)", "-18.0152156358442", "7.21e-14"],
+    // (n z/m past the doubles with a tiny m: a/u as (a/n)(m/z), not from a subnormal 1/u or exp(-log u))
+    ["st.f.logpdf(2e-250, 1e308, 1e-250)", "-1.6362943611198906", "6.55e-15"],
+    // (a subnormal root: the correctly rounded subnormal, exactly; F's ppf through a subnormal w is limited by w's
+    // step, here 100 x 5e-324, so within half that step: SciPy's and the earlier 9.88e-321, never 1.0375e-320)
+    ["st.f.ppf(5e-324, 2, 0.99)", "5e-324", "0"],
+    ["sp.betaincinv(1, 0.495, 5e-324)", "1e-323", "0"],
+    ["st.f.ppf(1e-320, 2, 200)", "1e-320", "2.47e-322"],
+    // (near the mean with large dofs, the deviation from the mean formed from z - 1, not from a rounded n z/(n z + m))
+    ["st.f.logpdf(1.001, 1e+15, 1e+15)", "-124875093.62500018", "5e-07"],
+    ["st.f.pdf(0.9999999999999999, 2e+35, 2e+35)", "1.3276251999365848e-117", "1.43e-129"],
+    ["st.f.logpdf(0.999, 1e+20, 3e+20)", "-18765637314635.188", "0.0751"],
+    // (moderate dofs near z = 1, where SciPy's terms (62) and the 1/u form's (25) cancel to 0.14: the formula of the
+    // smallest rounding bound, not 8e-15 off)
+    ["st.f.logpdf(0.999999999991342, 67.3775467138399, 22.35712241823141)", "0.13671865028327185", "4e-15"],
+    // (a log density beyond the doubles is -inf and its density 0, never nan, nor an error that discards the array)
+    ["st.f.logpdf(1e-300, 1e307, 1e307)", "-inf", "0"],
+    ["st.f.pdf(1e-300, 1e307, 1e307)", "0.0", "0"],
+    ["st.f.pdf([1, 33], [2, 1.7e308], [2, 1.7e308])[0]", "0.25", "4e-15"],
+    ["st.f.pdf([1, 33], [2, 1.7e308], [2, 1.7e308])[1]", "0.0", "0"],
+    // (n z/m formed with no subnormal intermediate: n (z/m), not (n z)/m with n z = 10.25 x 5e-324 rounded)
+    ["st.f.logpdf(5e-324, 10.25, 5e-308)", "-140.78571635499316", "5.63e-13"],
+    // (n/2 far above m/2 where n z/m overflows: -(m/2) log u - log B with b log a cancelled analytically, not the
+    // logs' 711 against log B's 709)
+    ["st.f.logpdf(10, 1e+308, 2)", "-4.7051701859880914", "1.88e-14"],
+    // (both dofs near the largest double: a rounding bound past the doubles is no tie, and a form whose 1 + e2
+    // cancelled to nothing (finite, -1.24e308) is no candidate where the log density is below -1.8e308)
+    ["st.f.logpdf(22.321343571047226, 1.4540913267120784e+308, 1.7e+308)", "-1.4990847483702925e+308", "6e+293"],
+    ["st.f.logpdf(3.7904358594879756e+100, 7.645593592151445e+303, 6.759733964061283e+306)", "-inf", "0"],
+    // (a dof below 1e-200, not only below 2^-1021: -log B - log z as one log, where log Gamma(m/2) and log z cancel)
+    ["st.f.logpdf(1e-310, 1.9041592463122805, 2.497323364626783e-306)", "0.4051787768482463", "4e-15"],
+    ["st.f.logpdf(4.716851994603038e-304, 14.673945914103676, 5.956166567036184e-304)", "-1.0655312315984398", "4.27e-15"],
+  ];
+  const got: string[] = JSON.parse(py(`
+import json
+import scipy.special as sp, scipy.stats as st
+print(json.dumps([repr(float(eval(c))) for c in ${JSON.stringify(cases.map((c) => c[0]))}]))
+`));
+  const bad: string[] = [];
+  cases.forEach(([expr, truth, bound], i) => {
+    // (Python's repr of an infinity is inf, not JavaScript's Infinity)
+    const num = (r: string) => (r === "inf" ? Infinity : r === "-inf" ? -Infinity : Number(r));
+    const v = num(got[i]), t = num(truth);
+    if (!(Number.isFinite(t) && t !== 0 ? Math.abs(v - t) <= Number(bound) : v === t)) bad.push(`${expr}: ${got[i]} vs mpmath ${truth}`);
+  });
+  assert.deepEqual(bad, []);
+  assert.equal(cases.length, 75);
+});
+
+test("scipy.stats and scipy.special rows tracked in #2585 and #2591: no further from mpmath than pinned, in ulps", () => {
+  // (each [call, mpmath's value, the allowed error in units in the last place of it, the issue]: a quantile at a
+  // subnormal target or an F log density that is further from mpmath than master's, or out of tolerance on master
+  // too; an improvement passes, a slip fails; when a row improves, lower its pin in test/scipy-tracked-pins.json)
+  const pins: [string, string, number, number][] = JSON.parse(readFileSync(__dirname + "/../../test/scipy-tracked-pins.json", "utf8"));
+  const got: [string, number][] = JSON.parse(py(`
+import json, math
+import scipy.special as sp, scipy.stats as st
+out = []
+for c, ref in ${JSON.stringify(pins.map((p) => [p[0], p[1]]))}:
+    v, r = float(eval(c)), float(ref)
+    out.append([repr(v), 0.0 if v == r else abs(v - r) / math.ulp(r) if math.isfinite(v) else 1e308])
+print(json.dumps(out))
+`));
+  const bad: string[] = [];
+  pins.forEach(([call, ref, allowed, issue], i) => {
+    const [v, ulps] = got[i];
+    if (!(ulps <= allowed + 1e-9))
+      bad.push(`${call}: ${v}, ${ulps} ulps from mpmath's ${ref}, pinned at ${allowed} (tracked in #${issue}); a slip, not allowed`);
+  });
+  assert.deepEqual(bad, [], "a row tracked in #2585 or #2591 got further from mpmath; when one improves instead, tighten its pin");
+  assert.equal(pins.length, 20);
+});

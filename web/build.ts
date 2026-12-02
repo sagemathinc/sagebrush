@@ -287,6 +287,10 @@ if (!space3dResult.success) { for (const l of space3dResult.logs) console.error(
 // branches opens a review, never at its start; the site's only, with its own cap (web/workspace/review/test-review-size.mjs)
 const reviewResult = await Bun.build(<any>{ entrypoints: [join(here, "workspace", "review", "review-page.ts")], outdir: join(here, "dist"), naming: "sagebrush-review.js", target: "browser", format: "esm", minify: true });
 if (!reviewResult.success) { for (const l of reviewResult.logs) console.error(l); process.exit(1); }
+// End-to-end encryption's device keys and sealing kit (web/workspace/e2e-start.ts): fetched by the sync owner only when
+// the signed-in account has a key chain (web/workspace/sync-e2e.ts), never at a page's start; the site's only
+const e2eResult = await Bun.build(<any>{ entrypoints: [join(here, "workspace", "e2e-start.ts")], outdir: join(here, "dist"), naming: "sagebrush-e2e.js", target: "browser", format: "esm", minify: true });
+if (!e2eResult.success) { for (const l of e2eResult.logs) console.error(l); process.exit(1); }
 // The GPU kernel's preview (web/notebook/remote-ui.js): loaded only by a page opened with ?remote=1.  Wherever
 // the page goes, it goes too (the site; the CLI's embedded page, scripts/build-cli.mjs and src/notebook.ts; the
 // app, app/build-frontend.mjs), but the service worker doesn't precache it.
@@ -533,11 +537,16 @@ function boardMystClosure(what: string, r: any) {
   const heavy = inputs.filter((p) => /(^|\/)web\/notebook\/myst\.js$|(^|\/)web\/myst\//.test(p));
   if (heavy.length) throw new Error(`${what} contains ${heavy.join(", ")}: a board page takes only web/notebook/myst-head.ts`);
 }
+// (the examples the board page ships, each file's SHA-256 by its name, compiled into both its builds: only these, their
+// very bytes, count as Sagebrush's own code there, web/board/capability.ts isShippedExample)
+const { boardFiles } = await import("./examples/boards.ts");
+const { SHIPPED_NAME } = await import("./board/capability.ts");
+const SHIPPED_BOARDS = JSON.stringify(Object.fromEntries(boardFiles().filter(([f]) => SHIPPED_NAME.test(f)).map(([f, path]) => [f, new Bun.CryptoHasher("sha256").update(readFileSync(path)).digest("hex")])));
 // Boards (design/board.md), at /board/, with their example documents
 {
   const r = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "board", "page.ts")], outdir: join(here, "dist", "board"), naming: "board.js", target: "browser", format: "esm", minify: true,
     // (the engine it was built with, by its files' SHA-256s: an exported board pins it, design/engines.md)
-    define: { __SB_LATEX__: "false", __SB_LATEX_HOSTS__: BOARD_TEX_HOSTS, __SB_SPACE__: "false", __SB_SPACE_HOSTS__: "[]", __SB_ENGINE__: JSON.stringify(ENGINE), __SB_NO_SYNC__: "false" } });
+    define: { __SB_LATEX__: "false", __SB_LATEX_HOSTS__: BOARD_TEX_HOSTS, __SB_SPACE__: "false", __SB_SPACE_HOSTS__: "[]", __SB_ENGINE__: JSON.stringify(ENGINE), __SB_NO_SYNC__: "false", __SB_SHIPPED_BOARDS__: SHIPPED_BOARDS } });
   if (!r.success) {
     for (const l of r.logs) console.error(l);
     process.exit(1);
@@ -556,7 +565,6 @@ function boardMystClosure(what: string, r: any) {
   writeFileSync(join(here, "dist", "board", "index.html"), withAlphaBanner(readFileSync(join(here, "board", "index.html"), "utf8")));
   mkdirSync(join(here, "dist", "board", "examples"), { recursive: true });
   // (the corpus's boards, examples/board/<slug>/, under their own file names: web/examples/boards.ts)
-  const { boardFiles } = await import("./examples/boards.ts");
   for (const [f, path] of boardFiles()) copyFileSync(path, join(here, "dist", "board", "examples", f));
   // (and the generated ones: scripts/board-examples.mjs)
   const gen = Bun.spawnSync(["node", join(here, "..", "scripts", "board-examples.mjs"), join(here, "dist", "board", "examples")]);
@@ -577,7 +585,7 @@ function boardMystClosure(what: string, r: any) {
   // __SB_NO_SYNC__, never reached, and the stub keeps the modules themselves, and the client behind them, out of
   // this copy)
   const noSync = { name: "no-sync", setup(b: any) { b.onResolve({ filter: /(^|\/)sync-(owner|panel|rows)(\.ts)?$/ }, () => ({ path: join(here, "board", "no-sync-stub.ts") })); } };
-  const ns = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "board", "page.ts")], outdir: nosyncDir, naming: "board.js", target: "browser", format: "esm", minify: true, plugins: [noSync], define: { __SB_LATEX__: "false", __SB_LATEX_HOSTS__: BOARD_TEX_HOSTS, __SB_SPACE__: "false", __SB_SPACE_HOSTS__: "[]", __SB_ENGINE__: JSON.stringify(ENGINE), __SB_NO_SYNC__: "true" } });
+  const ns = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "board", "page.ts")], outdir: nosyncDir, naming: "board.js", target: "browser", format: "esm", minify: true, plugins: [noSync], define: { __SB_LATEX__: "false", __SB_LATEX_HOSTS__: BOARD_TEX_HOSTS, __SB_SPACE__: "false", __SB_SPACE_HOSTS__: "[]", __SB_ENGINE__: JSON.stringify(ENGINE), __SB_NO_SYNC__: "true", __SB_SHIPPED_BOARDS__: SHIPPED_BOARDS } });
   if (!ns.success) { for (const l of ns.logs) console.error(l); process.exit(1); }
   boardMystClosure("the board without sync (the frame, exports)", ns);
   // (its packages are the board build's: a subset, already listed in js-dependencies.json)
@@ -645,9 +653,9 @@ function boardMystClosure(what: string, r: any) {
 }
 // The Cloudflare site (web/site, when it is here: web/site-dir.mts) serves the same files.
 // (every write into web/site below is guarded by hasSite)
+// (the atlas isn't served by the site: none of it goes into its public files; an old copy is removed)
 if (hasSite) rmSync(join(siteDir, "public", "atlas"), { recursive: true, force: true });
-if (hasSite) cpSync(join(here, "dist", "atlas"), join(siteDir, "public", "atlas"), { recursive: true });
-// the site Worker's build id: its edge cache of atlas pages is keyed on it
+// the site Worker's build id
 if (hasSite) writeFileSync(join(siteDir, "src", "build-id.ts"), `// written by web/build.ts\nexport const BUILD = ${JSON.stringify(Date.now().toString(36))};\n`);
 // boards (/board/)
 if (hasSite) rmSync(join(siteDir, "public", "board"), { recursive: true, force: true });
@@ -856,6 +864,10 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
   const { modularSpace } = await import("./space/examples/modular.ts");
   writeFileSync(join(out, "modular-forms.space.json"), JSON.stringify(modularSpace(join(here, ".."))) + "\n");
   examples.push("modular-forms.space.json");
+  // (and the 3D view's own code, with tours: previews of its files and parts, so nothing is fetched)
+  const { selfSpace } = await import("./space/examples/self.ts");
+  writeFileSync(join(out, "self.space.json"), JSON.stringify(selfSpace(here)) + "\n");
+  examples.push("self.space.json");
   // (and the repository at this commit: paths, lengths and links only; a file's text is read from GitHub when opened)
   const { repositorySpace } = await import("./space/examples/repo.ts");
   writeFileSync(join(out, "repository.space.json"), JSON.stringify(repositorySpace(join(here, ".."))) + "\n");
@@ -918,7 +930,7 @@ if (hasSite) mkdirSync(join(siteDir, "public", "s"), { recursive: true });
 // The site's files from web/dist (the cloud overlay deploys web/site/public). Every top-level bundle is one of them,
 // or named as not for the site: a lazy chunk left off this list is a 404 on sagebrush.space (the zip export and
 // the GitHub push were, until Nov 2).
-const SITE_FILES = ["version.json", "index.html", "sagebrush-app.js", "sagebrush-space3d.js", "sagebrush-viewer3d-xr.js", "alpha-banner.js", "THIRD-PARTY-NOTICES.txt", "llms.txt", "board-format.md", "board-host-protocol.md", "board-format.schema.json", "capabilities.md", "docs-index.json", "docs-index-python.json", "docs-index-matlab.json", "docs-index-magma.json", ...UPSTREAM_FILES, "sagebrush-worker.js", "sagebrush-console.js", "sagebrush-math.js", "sagebrush-myst.js", "sagebrush-viewer3d.js", "sagebrush-graphview.js", "sagebrush-notebook.js", "sagebrush-history.js", "sagebrush-analyze.js", "sagebrush-share.js", "sagebrush-share-copy.js", "s/index.html", "sagebrush-share-deps.js", "sagebrush-share-folder.js", "sagebrush-share-mine.js", "sagebrush-agent.js", "sagebrush-agent-run.js", "sagebrush-review.js", "sagebrush-remote.js", "sagebrush-remote-terminal.js", "s/og.png", "badge/open-in-sagebrush.svg", "runner/index.html", "embed/index.html", "sagebrush-engine.wasm", "sw.js", "manifest.webmanifest", "offline-inventory.json", "sagebrush-raster.wasm", "sagebrush-nd.wasm", "sagebrush-mp.wasm", "sagebrush-skltree.wasm", "sagebrush-export.js", "sagebrush-export-worker.js", "sagebrush-gitpush-panel.js", "sagebrush-gitpush-worker.js", "sagebrush-examples-panel.js", "sagebrush-gradescope.js", "sagebrush-code.js"];
+const SITE_FILES = ["version.json", "index.html", "sagebrush-app.js", "sagebrush-space3d.js", "sagebrush-viewer3d-xr.js", "alpha-banner.js", "THIRD-PARTY-NOTICES.txt", "llms.txt", "board-format.md", "board-host-protocol.md", "board-format.schema.json", "capabilities.md", "docs-index.json", "docs-index-python.json", "docs-index-matlab.json", "docs-index-magma.json", ...UPSTREAM_FILES, "sagebrush-worker.js", "sagebrush-console.js", "sagebrush-math.js", "sagebrush-myst.js", "sagebrush-viewer3d.js", "sagebrush-graphview.js", "sagebrush-notebook.js", "sagebrush-history.js", "sagebrush-analyze.js", "sagebrush-share.js", "sagebrush-share-copy.js", "s/index.html", "sagebrush-share-deps.js", "sagebrush-share-folder.js", "sagebrush-share-mine.js", "sagebrush-agent.js", "sagebrush-agent-run.js", "sagebrush-review.js", "sagebrush-e2e.js", "sagebrush-remote.js", "sagebrush-remote-terminal.js", "s/og.png", "badge/open-in-sagebrush.svg", "runner/index.html", "embed/index.html", "sagebrush-engine.wasm", "sw.js", "manifest.webmanifest", "offline-inventory.json", "sagebrush-raster.wasm", "sagebrush-nd.wasm", "sagebrush-mp.wasm", "sagebrush-skltree.wasm", "sagebrush-export.js", "sagebrush-export-worker.js", "sagebrush-gitpush-panel.js", "sagebrush-gitpush-worker.js", "sagebrush-examples-panel.js", "sagebrush-gradescope.js", "sagebrush-code.js"];
 /** web/dist's top-level bundles the site doesn't serve: the desktop app's self-test (app/build-frontend.mjs). */
 const NOT_ON_SITE = ["sagebrush-selftest.js", "sagebrush-desktop.js"]; // (and the LaTeX editor's, sagebrush-latex*, copied below in a LaTeX build)
 {

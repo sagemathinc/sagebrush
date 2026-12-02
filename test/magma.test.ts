@@ -21,6 +21,15 @@ test("a statement's ';' may be left off at the end of a line or of the input", (
   assert.throws(() => magmaToPython("a := 10 b := 5;"), MagmaSyntaxError);
 });
 
+test("a parameter's type, x :: RngIntElt, is read and dropped, written as :: or as two :s (a Sagebrush extension)", () => {
+  // (Magma 2.18-5 takes a parameter's type only in an intrinsic's signature; :: is one token, as Magma's lexer has it)
+  const plain = py("function f(x) return x; end function;");
+  assert.equal(py("function f(x :: RngIntElt) return x; end function;"), plain);
+  assert.equal(py("function f(x : : RngIntElt) return x; end function;"), plain);
+  assert.equal(py("f := func<x :: RngIntElt | x>;"), py("f := func<x | x>;"));
+  assert.equal(py("procedure p(~x :: SeqEnum, y :: RngIntElt) x := [y]; end procedure;"), py("procedure p(~x, y) x := [y]; end procedure;"));
+});
+
 test("syntax errors: a file runs up to the first one, a session drops the line and goes on", () => {
   const src = "x := 1;\ny := (2 + ; x;\nx + 1;\nz := 3 $ 4;\nx + 2;\n";
   // without recovery nothing runs, as before
@@ -108,6 +117,27 @@ test("a script file stops at an intrinsic Sagebrush lacks, with exit status 1, a
     const session = spawnSync(process.execPath, [cli, "--magma"], { input: "Q := QuadraticForms(-23);\nprint \"AFTER\";\n", encoding: "utf8", timeout: WALL(60000) });
     assert.equal(session.status, 0);
     assert.match(session.stdout, /is a Magma intrinsic not implemented in Sagebrush\nAFTER\n$/);
+    // an intrinsic the Handbook's index lacks (found in its worked examples) is one too, not an undeclared name;
+    // a type name Sagebrush lacks is refused as a type; both stop a file, and a session goes on
+    const extra = file("print 1;\nb := IsRestrictedLieAlgebra(1);\nprint \"AFTER\";\n");
+    assert.equal(extra.status, 1, extra.stdout + extra.stderr);
+    assert.match(extra.stdout, /User error: 'IsRestrictedLieAlgebra' is a Magma intrinsic not implemented in Sagebrush\n$/);
+    const type = file("print 1;\nG := CyclicGroup(GrpPC, 12);\nprint \"AFTER\";\n");
+    assert.equal(type.status, 1, type.stdout + type.stderr);
+    assert.match(type.stdout, /\n>> G := CyclicGroup\(GrpPC, 12\);\n {20}\^\nUser error: the Magma type 'GrpPC' is not supported yet\n$/);
+    // (a name ending in _ is Magma's own name, never the type or intrinsic without it: undeclared, the file goes on)
+    for (const nm of ["GrpPC_", "Add_"]) {
+      const u = file(`print 1;\nprint ${nm};\nprint "AFTER";\n`);
+      assert.equal(u.status, 0, nm + u.stdout + u.stderr);
+      assert.match(u.stdout, new RegExp(`Identifier '${nm}' has not been declared or assigned\\nAFTER\\n$`), nm);
+    }
+    const typeSession = spawnSync(process.execPath, [cli, "--magma"], { input: "G := CyclicGroup(GrpPC, 12);\nprint \"AFTER\";\n", encoding: "utf8", timeout: WALL(60000) });
+    assert.equal(typeSession.status, 0);
+    assert.match(typeSession.stdout, /the Magma type 'GrpPC' is not supported yet\nAFTER\n$/);
+    // (a function that names one is made, the error where it is read, as for an intrinsic)
+    const typeInFunction = file("function f(n) return CyclicGroup(GrpPC, n); end function;\nprint 1;\nG := f(12);\nprint \"AFTER\";\n");
+    assert.equal(typeInFunction.status, 1, typeInFunction.stdout + typeInFunction.stderr);
+    assert.match(typeInFunction.stdout, /^1\n[\s\S]*the Magma type 'GrpPC' is not supported yet\n$/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -1465,6 +1495,18 @@ test("a collection made from one over a field stays over that field when integer
   // written empty, or of the integers, into the field)
   const u = run(E + "Universe(E join {Integers()|2});\nE:={4}; Exclude(~E,4); Universe(E join {GF(7)|2});\nUniverse({} join {GF(7)|2});");
   assert.match(u, /^Rational Field\nFinite field of size 7\nFinite field of size 7\nend\n$/, u);
+});
+
+test("Valuation of polynomials over the integers and over the rationals together is refused in words, never Magma 2.18's non-valuations (Codex on #2642)", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  const src = "Z<t> := PolynomialRing(Integers()); P<x> := PolynomialRing(Rationals());\n" +
+    "Valuation(x^4+1, t^2);\nValuation(t^2, x);\nValuation(x^2+2*x+1, t+1);\nValuation(x^2, Z!2);\nValuation(x^2, x);\n\"end\";\n";
+  const out = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src, encoding: "utf8" }).stdout as string;
+  const said = "Valuation of polynomials over the integers and over the rationals together is not supported yet";
+  assert.equal(out.replace(/\s+/g, " ").split(said).length - 1, 4, out);
+  assert.ok(out.endsWith("2\nend\n"), out);
+  assert.doesNotMatch(out, /TypeError|Traceback/);
 });
 
 test("GCD, GreatestCommonDivisor, LCM, LeastCommonMultiple, XGCD and ExtendedGreatestCommonDivisor name themselves in their errors; Xgcd takes integers or polynomials", () => {
