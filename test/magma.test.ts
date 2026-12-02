@@ -2906,3 +2906,32 @@ test("a set of sets is printed only when it has one element: Magma's order for m
     assert.match(r.stdout, /AFTER\n$/, src);
   }
 });
+
+// The Magma rows kept in test/magma/<area>.ts, one file per area, so that two PRs adding rows don't edit the same
+// lines: each file is loaded here, in sorted order, into this run (a file starting with "_" is shared code, not
+// rows). New rows go there, not here.
+const MAGMA_ROW_DIR = require("node:path").join(__dirname, "magma");
+const MAGMA_ROW_FILES: string[] = require("node:fs").readdirSync(MAGMA_ROW_DIR)
+  .filter((f: string) => f.endsWith(".js") && !f.startsWith("_")).sort();
+for (const f of MAGMA_ROW_FILES) require(require("node:path").join(MAGMA_ROW_DIR, f));
+
+test("every row file under test/magma/ is loaded, and every Magma test name is unique (the shards select by name)", () => {
+  const { readFileSync, readdirSync } = require("node:fs");
+  const { join } = require("node:path");
+  const src = join(__dirname, "..", "..", "test");
+  // (a row file that wasn't built, or a built one whose source is gone, fails here, not silently)
+  const sources = readdirSync(join(src, "magma")).filter((f: string) => f.endsWith(".ts") && !f.startsWith("_")).sort();
+  assert.deepEqual(MAGMA_ROW_FILES.map((f) => f.replace(/\.js$/, "")), sources.map((f: string) => f.replace(/\.ts$/, "")));
+  const names: string[] = [];
+  for (const file of [join(src, "magma.test.ts"), ...sources.map((f: string) => join(src, "magma", f))]) {
+    const text = readFileSync(file, "utf8");
+    const found = [...text.matchAll(/^test\("((?:\\.|[^"\\])*)"/gm)].map((m) => JSON.parse(`"${m[1]}"`));
+    assert.equal(found.length, [...text.matchAll(/^test\(/gm)].length, `${file}: every top-level test name must be a string literal`);
+    names.push(...found);
+  }
+  const seen = new Set<string>();
+  for (const n of names) {
+    assert.ok(!seen.has(n), `duplicate Magma test name: ${n}`);
+    seen.add(n);
+  }
+});
