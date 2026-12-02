@@ -3334,6 +3334,11 @@ def _assign_paren_any(cur, args, v, brace=False):
     # 2^45-by-0 A is refused, its 2^45 positions never built)
     grows = tuple(nd) != tuple(dims)
     made = _refuse_huge_growth(nd, cur, v, len(args) == 1) if grows else None
+    if made is not None:
+        # (the grown array admitted against the host's memory before its index is made too: out of memory at 5 GB
+        # or more is MATLAB:array:SizeLimitExceeded, as when the array itself is made)
+        with made:
+            pass
     pos, out = _positions(nd, args)
     pos = pos.reshape(-1)
     nv = _numel(v)
@@ -5248,10 +5253,13 @@ def isa_(x, name):
 def validateattributes_(nargout, value, classes, attributes, *names):
     """Validate the input class. Attribute lists with validators are not supported yet; the function name,
     variable name and argument index (names) are accepted, and a failure that would name them is refused by name."""
-    if nargout > 1:
+    # (validateattributes has no outputs: x = validateattributes(...) is MATLAB:maxlhs)
+    if nargout >= 1:
         raise _err("Too many output arguments.", "MATLAB:maxlhs")
     if len(names) > 3:
         raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
+    # (an empty function or variable name is ignored, as MATLAB documents)
+    names = [n for n in names if not (type(n) is Char and _numel(n) == 0)]
     if type(classes) is not Cell or not classes.a or any(type(c) is not Char for c in classes.a):
         raise _err("validateattributes: classes must be a nonempty cell array of character vectors.",
                    "Sagebrush:validateattributes:UnsupportedClasses")

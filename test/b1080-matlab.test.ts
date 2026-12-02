@@ -78,11 +78,17 @@ matlab(8, [
 // (growth past MATLAB's 2^48-byte limit is refused before any index is made)
 matlab(7, [
   ["A=zeros(2^45,0); A(:,1)=1", ["MATLAB:pmaxsize", "Requested array exceeds the maximum possible variable size."]],
+  ["A=zeros(2^40,0); A(:,1)=1", ["MATLAB:array:SizeLimitExceeded",
+    "Requested 1099511627776x1 (8192.0GB) array exceeds maximum array size preference (5.0GB) and might cause MATLAB to become unresponsive."]],
 ]);
 // (validateattributes with the function name, variable name and argument index: a passing input passes)
 matlab(27, [
   ["validateattributes(1,{'numeric'},{},'f')", ["OK", ""]],
   ["validateattributes(1,{'numeric'},{},'f','x',2)", ["OK", ""]],
+  ["validateattributes(1,{'char'},{},'')", ["MATLAB:invalidType",
+    "Expected input to be one of these types:  char  Instead its type was double."]],
+  ["x=validateattributes(1,{'numeric'},{},'f')", ["MATLAB:maxlhs", "Too many output arguments."]],
+  ["x=validateattributes(1,{'numeric'},{})", ["MATLAB:maxlhs", "Too many output arguments."]],
   ["validateattributes(1,{'char'},{},'f','x',2)", ["Sagebrush:validateattributes:UnsupportedAttributes",
     "validateattributes: a failure naming the function, variable or argument index is not supported yet."]],
 ]);
