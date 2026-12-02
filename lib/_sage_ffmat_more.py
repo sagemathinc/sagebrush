@@ -714,7 +714,7 @@ class FFMatrixMethods:
             M = self - lam * identity_matrix(self._base, n)
             if side == "left":
                 M = M.transpose()
-            out.append((lam, _Sequence(FFVector(self._base, r) for r in M._kernel_basis()), _sa().Integer(e)))
+            out.append((lam, _Sequence(FFVector(self._base, r) for r in M._kernel_basis()), int(e)))  # (a Python int multiplicity, as Sage's
         return out
 
     def eigenvectors_right(self, *args, **kwds):
