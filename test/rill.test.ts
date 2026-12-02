@@ -324,6 +324,28 @@ print(json.dumps(out))
   }
 });
 
+// (review of lm) a logical predictor, which R expands into xFALSE and xTRUE columns as it does a factor, is refused
+// in words (a vector, a data frame's column, through I()), never fitted as one numeric column; a logical response is
+// fitted (rill-tests/stats/test_5.R#lm-logical-response)
+test("lm() refuses a logical predictor", () => {
+  const dir = mkdtempSync(join(tmpdir(), "rill-lm-"));
+  try {
+    for (const src of [
+      "x <- c(TRUE, FALSE, TRUE, FALSE); y <- c(1, 2, 3, 4); lm(y ~ 0 + x)",
+      "x <- c(FALSE, TRUE, FALSE, TRUE); y <- c(2, 3, 8, 10); lm(y ~ x)",
+      "d <- data.frame(x = c(TRUE, FALSE, TRUE, FALSE), y = c(1, 2, 3, 4)); lm(y ~ x, data = d)",
+    ]) {
+      const r = rill(src, dir);
+      assert.equal(r.stdout, "", src);
+      assert.equal(r.stderr, "Error: Sagebrush's R doesn't support lm() with a logical predictor (its columns come with model.matrix) yet\n", src);
+    }
+    const ok = rill("y <- c(TRUE, FALSE, TRUE, TRUE); x <- c(1, 2, 3, 5); lm(y ~ x)$coefficients", dir);
+    assert.equal(ok.stderr, "");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // (review of lm) the design matrix is built inside lm's reservation, never before it: on a 3000-row fit the
 // measured peak, the design, the QR's working copy and the fit included, stays within what was reserved
 test("§8.5: lm() builds its design inside its reservation (measured)", () => {
