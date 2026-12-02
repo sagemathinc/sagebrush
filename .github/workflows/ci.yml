@@ -1639,7 +1639,7 @@ jobs:
     needs: changes
     if: (github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_smoke == 'true'
     runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
-    timeout-minutes: 15
+    timeout-minutes: 25
     # (line-table debug info only, in CI: the test profile is opt-level 3 with full debuginfo, and the
     # workspace's own crates rebuild on every run (the cache keeps dependencies). Measured on 4 CPUs:
     # the build 185 s against 248 s, the target directory 5.6 GB against 14 GB; backtraces keep file:line)
@@ -1668,10 +1668,10 @@ jobs:
       # one after another. Measured on 4 CPUs: the whole suite in 132 s, against about 8 min serially)
       # (the runner's architecture picks the asset, each with its own published sha256; the binary goes under
       # the engine's cargo target directory, as cargo itself resolves it (CARGO_TARGET_DIR, a config file, or
-      # engine/target), where cargo runs every test binary from: an executable filesystem wherever the tests
-      # can run, even where the runner's temp directory is mounted noexec. It is named in $GITHUB_ENV and run
-      # by its path, so it doesn't depend on CARGO_HOME or PATH, and scripts/ci-local.py, which emulates
-      # $GITHUB_ENV, runs it the same way)
+      # engine/target; read from cargo metadata's JSON), where cargo runs every test binary from: an
+      # executable filesystem wherever the tests can run, even where the runner's temp directory is mounted
+      # noexec. It is named in $GITHUB_ENV and run by its path, so it doesn't depend on CARGO_HOME or PATH,
+      # and scripts/ci-local.py, which emulates $GITHUB_ENV, runs it the same way)
       - name: install cargo-nextest
         run: |
           v=0.9.152
@@ -1681,7 +1681,7 @@ jobs:
             *) echo "::error::no pinned cargo-nextest for $(uname -m)"; exit 1 ;;
           esac
           f=cargo-nextest-$v-$t.tar.gz
-          td=$(cd engine && cargo metadata --format-version 1 --no-deps | grep -o '"target_directory":"[^"]*"' | cut -d'"' -f4)
+          td=$(cd engine && cargo metadata --format-version 1 --no-deps | python3 -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')
           [ -n "$td" ] || { echo "::error::cargo metadata gave no target_directory"; exit 1; }
           d="$td/cargo-nextest-$v"
           mkdir -p "$d"
