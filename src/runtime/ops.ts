@@ -105,12 +105,47 @@ function zzv(x: any): number | bigint | undefined {
   return undefined;
 }
 const plainInt = (x: any): boolean => (typeof x === "number" ? isInt(x) : typeof x === "bigint");
-function zzOp(a: any, b: any, f: (x: any, y: any) => any): any {
+// a op b (op one of OPS's names) for an Integer and an int, either side, or
+// two Integers, as Integer's methods give it; undefined otherwise.  (In the
+// numeric dispatch, binaryNumeric: the operators' own functions and their
+// slow paths are as they were.)
+function zzBinary(a: any, b: any, op: string): any {
+  let x: any, y: any;
   if (a instanceof ZB) {
-    const y = zzv(b);
-    return y === undefined ? undefined : new ZB(f(a.$v, y));
+    x = a.$v;
+    y = zzv(b);
+    if (y === undefined) return undefined;
+  } else if (plainInt(a)) {
+    x = a;
+    y = b.$v;
+  } else return undefined;
+  switch (op) {
+    case "add": return new ZB(add(x, y));
+    case "sub": return new ZB(sub(x, y));
+    case "mul": return new ZB(mul(x, y));
+    case "floordiv": return new ZB(floordiv(x, y));
+    case "mod": return new ZB(mod(x, y));
+    case "divmod": return tuple([new ZB(floordiv(x, y)), new ZB(mod(x, y))]);
+    case "lshift": return new ZB(lshift(x, y));
+    case "rshift": return new ZB(rshift(x, y));
+    case "and": return new ZB(and(x, y));
+    case "or": return new ZB(or(x, y));
+    case "xor": return new ZB(xor(x, y));
+    // (`/`: a Rational, through Integer's hook)
+    case "truediv": return zzHooks.rational(x, y);
+    // (an Integer base: its own power, a Rational for a negative exponent;
+    // an int base keeps int's, as Python dispatches it: Integer has no __rpow__)
+    case "pow": return a instanceof ZB ? (y < 0 ? zzHooks.rational(1, pow(x, neg(y))) : new ZB(pow(x, y))) : pow(x, y);
   }
-  if (b instanceof ZB && plainInt(a)) return new ZB(f(a, b.$v));
+  return undefined;
+}
+function zzUnary(a: ZZBox, name: string): any {
+  switch (name) {
+    case "__neg__": return new ZB(neg(a.$v));
+    case "__pos__": return a;
+    case "__abs__": return new ZB(abs(a.$v));
+    case "__invert__": return zzHooks.rational(1, a.$v);
+  }
   return undefined;
 }
 
@@ -456,6 +491,11 @@ export function binaryDunder(a: any, b: any, op: string): any {
 // The numeric part of a binary operator: the methods, in CPython's order,
 // NotImplemented if they all decline
 function binaryNumeric(a: any, b: any, op: string): any {
+  // (Sage's Integer with an int: its own methods' answer, without the dispatch, below)
+  if (a instanceof ZB || b instanceof ZB) {
+    const z = zzBinary(a, b, op);
+    if (z !== undefined) return z;
+  }
   const [name, rname] = OPS[op];
   const ta = typeOf(a), tb = typeOf(b);
   const seqMul = op === "mul";
@@ -527,8 +567,6 @@ function overrides(x: any, name: string): boolean {
   return lookupType(typeOf(x), name) !== lookupType(base, name);
 }
 function addSlow(a: any, b: any): any {
-  const z = zzOp(a, b, add);
-  if (z !== undefined) return z;
   if (isPyInt(a) && isPyInt(b)) return normBig(big(a) + big(b));
   const [x, y] = fv2(a, b);
   if (x !== undefined && y !== undefined) return mkfloat(x + y);
@@ -559,8 +597,6 @@ export function sub(a: any, b: any): any {
   return subSlow(a, b);
 }
 function subSlow(a: any, b: any): any {
-  const z = zzOp(a, b, sub);
-  if (z !== undefined) return z;
   if (isPyInt(a) && isPyInt(b)) return normBig(big(a) - big(b));
   const [x, y] = fv2(a, b);
   if (x !== undefined && y !== undefined) return mkfloat(x - y);
@@ -593,8 +629,6 @@ function repeatCount(n: any): Count | undefined {
   return exactCount(typeof n === "boolean" ? +n : n);
 }
 function mulSlow(a: any, b: any): any {
-  const z = zzOp(a, b, mul);
-  if (z !== undefined) return z;
   if (isPyInt(a) && isPyInt(b)) return normBig(big(a) * big(b));
   const [x, y] = fv2(a, b);
   if (x !== undefined && y !== undefined) return mkfloat(x * y);
@@ -645,11 +679,6 @@ export function truediv(a: any, b: any): any {
   return truedivSlow(a, b);
 }
 function truedivSlow(a: any, b: any): any {
-  // (an Integer and an int: Integer's own `/`, a Rational through its hook)
-  if (a instanceof ZB) {
-    const y = zzv(b);
-    if (y !== undefined) return zzHooks.rational(a.$v, y);
-  } else if (b instanceof ZB && plainInt(a)) return zzHooks.rational(a, b.$v);
   if (isPyInt(a) && isPyInt(b)) {
     if (big(b) === 0n) raise(T.ZeroDivisionError, "division by zero");
     return mkfloat(intTrueDiv(big(a), big(b)));
@@ -784,8 +813,6 @@ export function floordiv(a: any, b: any): any {
   return floordivSlow(a, b);
 }
 function floordivSlow(a: any, b: any): any {
-  const z = zzOp(a, b, floordiv);
-  if (z !== undefined) return z;
   if (isPyInt(a) && isPyInt(b)) {
     const x = big(a), y = big(b);
     if (y === 0n) raise(T.ZeroDivisionError, "division by zero");
@@ -849,8 +876,6 @@ export function mod(a: any, b: any): any {
   return modSlow(a, b);
 }
 function modSlow(a: any, b: any): any {
-  const z = zzOp(a, b, mod);
-  if (z !== undefined) return z;
   if (isPyInt(a) && isPyInt(b)) {
     const x = big(a), y = big(b);
     if (y === 0n) raise(T.ZeroDivisionError, "division by zero");
@@ -868,7 +893,6 @@ function modSlow(a: any, b: any): any {
 
 export function divmod(a: any, b: any): any {
   if (isPyInt(a) && isPyInt(b)) return tuple([floordiv(a, b), mod(a, b)]);
-  if ((a instanceof ZB && zzv(b) !== undefined) || (b instanceof ZB && plainInt(a))) return tuple([floordiv(a, b), mod(a, b)]);
   const [x, y] = fv2(a, b);
   if (x !== undefined && y !== undefined) {
     if (y === 0) raise(T.ZeroDivisionError, "division by zero");
@@ -890,12 +914,6 @@ export function pow(a: any, b: any, m?: any): any {
   return powSlow(a, b);
 }
 function powSlow(a: any, b: any): any {
-  // (an Integer base: Integer's own power, a Rational for a negative
-  // exponent; an int base keeps int's, as Python dispatches it)
-  if (a instanceof ZB) {
-    const y = zzv(b);
-    if (y !== undefined) return y < 0 ? zzHooks.rational(1, pow(a.$v, neg(y))) : new ZB(pow(a.$v, y));
-  } else if (b instanceof ZB && plainInt(a)) return pow(a, b.$v);
   if (isPyInt(a) && isPyInt(b)) {
     if (big(b) >= 0n) return normBig(big(a) ** big(b));
     if (big(a) === 0n) raise(T.ZeroDivisionError, "0.0 cannot be raised to a negative power");
@@ -1041,8 +1059,6 @@ export function lshift(a: any, b: any): any {
     if (big(b) < 0n) raise(T.ValueError, "negative shift count");
     return normBig(big(a) << big(b));
   }
-  const z = zzOp(a, b, lshift);
-  if (z !== undefined) return z;
   return binaryDunder(a, b, "lshift");
 }
 export function rshift(a: any, b: any): any {
@@ -1053,16 +1069,12 @@ export function rshift(a: any, b: any): any {
     if (big(b) < 0n) raise(T.ValueError, "negative shift count");
     return normBig(big(a) >> big(b));
   }
-  const z = zzOp(a, b, rshift);
-  if (z !== undefined) return z;
   return binaryDunder(a, b, "rshift");
 }
 export function and(a: any, b: any): any {
   if (I32(a) && I32(b)) return a & b;
   if (typeof a === "boolean" && typeof b === "boolean") return a && b;
   if (isPyInt(a) && isPyInt(b)) return normBig(big(a) & big(b));
-  const z = zzOp(a, b, and);
-  if (z !== undefined) return z;
   if (exactSets(a, b)) return setOp(a, b, "and");
   return binaryDunder(a, b, "and");
 }
@@ -1070,8 +1082,6 @@ export function or(a: any, b: any): any {
   if (I32(a) && I32(b)) return a | b;
   if (typeof a === "boolean" && typeof b === "boolean") return a || b;
   if (isPyInt(a) && isPyInt(b)) return normBig(big(a) | big(b));
-  const z = zzOp(a, b, or);
-  if (z !== undefined) return z;
   if (exactSets(a, b)) return setOp(a, b, "or");
   if (a instanceof PyDict && b instanceof PyDict && plainDict(a) && plainDict(b)) {
     const r = dictCopy(a);
@@ -1084,8 +1094,6 @@ export function xor(a: any, b: any): any {
   if (I32(a) && I32(b)) return a ^ b;
   if (typeof a === "boolean" && typeof b === "boolean") return a !== b;
   if (isPyInt(a) && isPyInt(b)) return normBig(big(a) ^ big(b));
-  const z = zzOp(a, b, xor);
-  if (z !== undefined) return z;
   if (exactSets(a, b)) return setOp(a, b, "xor");
   return binaryDunder(a, b, "xor");
 }
@@ -1199,23 +1207,25 @@ export function neg(a: any): any {
   if (typeof a === "bigint") return normBig(-a);
   if (typeof a === "boolean") return a ? -1 : 0;
   if (a instanceof FloatBox) return a.nanBits === undefined ? mkfloat(-a.v) : floatFromBits(a.nanBits ^ FLOAT_SIGN);
-  if (a instanceof ZB) return new ZB(neg(a.$v));
   return unaryDunder(a, "__neg__", "-");
 }
 export function pos(a: any): any {
   if (typeof a === "number" || typeof a === "bigint" || a instanceof FloatBox) return a;
   if (typeof a === "boolean") return +a;
-  if (a instanceof ZB) return a;
   return unaryDunder(a, "__pos__", "+");
 }
 export function invert(a: any): any {
   if (typeof a === "number" && isInt(a)) return -a - 1;
   if (typeof a === "boolean") deprecationWarning("Bitwise inversion '~' on bool is deprecated and will be removed in Python 3.16. This returns the bitwise inversion of the underlying int object and is usually not what you expect from negating a bool. Use the 'not' operator for boolean negation or ~int(x) if you really want the bitwise inversion of the underlying int.");
   if (isPyInt(a)) return normBig(-big(a) - 1n);
-  if (a instanceof ZB) return zzHooks.rational(1, a.$v);
   return unaryDunder(a, "__invert__", "~");
 }
 function unaryDunder(a: any, name: string, sym: string): any {
+  // (Sage's Integer: its own methods' answers, below)
+  if (a instanceof ZB) {
+    const r = zzUnary(a, name);
+    if (r !== undefined) return r;
+  }
   const f = special(a, name);
   if (f !== undefined) return settle(f, f(a));
   // (abs() is a function, not an operator, in CPython 3.14's message)
@@ -1227,7 +1237,6 @@ export function abs(a: any): any {
   if (typeof a === "bigint") return a < 0n ? -a : a;
   if (typeof a === "boolean") return +a;
   if (a instanceof FloatBox) return a.nanBits === undefined ? new FloatBox(Math.abs(a.v)) : floatFromBits(a.nanBits & (FLOAT_SIGN - 1n));
-  if (a instanceof ZB) return new ZB(abs(a.$v));
   return unaryDunder(a, "__abs__", "abs()");
 }
 
@@ -1251,14 +1260,18 @@ function plainCmp(t: any): boolean {
 }
 function numCmp(a: any, b: any): number | undefined {
   let x = a, y = b;
-  // (Sage's Integer compares as int, by int's methods; another int or float
-  // subclass's instance by value when its comparisons are its base's)
-  if (x instanceof ZB) x = x.$v;
-  else if (x instanceof PrimBox && plainCmp(x.$cls)) x = x.$v;
-  if (y instanceof ZB) y = y.$v;
-  else if (y instanceof PrimBox && plainCmp(y.$cls)) y = y.$v;
+  // (an int or float subclass's instance, Sage's Integer among them, by its
+  // value when its comparisons are its base's)
   if (x instanceof FloatBox) x = x.v;
+  else if (x instanceof PrimBox && plainCmp(x.$cls)) {
+    x = x.$v;
+    if (x instanceof FloatBox) x = x.v;
+  }
   if (y instanceof FloatBox) y = y.v;
+  else if (y instanceof PrimBox && plainCmp(y.$cls)) {
+    y = y.$v;
+    if (y instanceof FloatBox) y = y.v;
+  }
   const tx = typeof x, ty = typeof y;
   if ((tx === "number" || tx === "bigint" || tx === "boolean") && (ty === "number" || ty === "bigint" || ty === "boolean")) {
     if (tx === "boolean") x = +x;
@@ -1728,12 +1741,12 @@ export function hashAny(x: any): number {
   }
   if (x === null) return 0x5f5e1;
   if (x instanceof FloatBox) return hashFloat(x.v);
-  if (x instanceof ZB) return hashInt(x.$v); // (Sage's Integer hashes as int)
   if (Array.isArray(x) && (x as any).$cls === undefined) {
     if ((x as any).$t !== true) raise(T.TypeError, "unhashable type: 'list'");
     return hashTuple(x);
   }
   if (x instanceof PySet && x.$frozen) return Number(hashFrozensetExact(x));
+  if (x instanceof ZB) return hashInt(x.$v); // (Sage's Integer hashes as int)
   const f = hashSlot(x, typeOf(x));
   if (f !== undefined && f !== objectHash) {
     if (f === NONE_WRAPPED.__hash__) raise(T.TypeError, `unhashable type: '${typeOf(x).$name}'`);
