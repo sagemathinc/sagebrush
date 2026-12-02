@@ -77,7 +77,20 @@
     };
     fit();
     narrow?.addEventListener?.("change", fit);
-    root.style.setProperty("--sb-alpha-banner", `${bar.offsetHeight}px`);
+    // (its height follows the bar whenever it changes, not only at the phone breakpoint: the sentence wraps to two
+    // or three lines as a window narrows, and the pages keeping clear of it must move with it)
+    const sync = () => {
+      if (bar.isConnected) root.style.setProperty("--sb-alpha-banner", `${bar.offsetHeight}px`);
+    };
+    if (typeof ResizeObserver === "function") {
+      const seen = new ResizeObserver(sync);
+      seen.observe(bar);
+      close.addEventListener("click", () => seen.disconnect());
+    } else {
+      window.addEventListener?.("resize", sync);
+      close.addEventListener("click", () => window.removeEventListener?.("resize", sync));
+    }
+    sync();
   };
   if (document.body) show();
   else document.addEventListener("DOMContentLoaded", show, { once: true });
