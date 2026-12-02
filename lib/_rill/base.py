@@ -11,9 +11,9 @@ Each builtin is called as f(session, call, args) with args a list of
 
 import math
 
-from . import factors, fmt, frames, lists, mem
+from . import collate, factors, fmt, frames, lists, mem
 from .factors import as_vector, cut, droplevels, factor, is_factor_, is_ordered, levels, nlevels, ordered
-from .frames import data_frame, dim_, head, ncol, nrow, tail
+from .frames import data_frame, dim_, dollar_assign, head, ncol, nrow, tail
 from .lists import double_bracket, is_list, list_, unlist_
 from .access import (SETTABLE_OPTIONS, as_character, as_complex, as_double, as_integer, as_logical, character_, complex_, dollar,
                      double_, index, integer_, is_character, is_complex, is_double, is_finite, is_infinite,
@@ -486,9 +486,9 @@ def compare(sess, call, args):
             if a is None or b is None or (t in ("double", "complex") and (a != a or b != b)):
                 continue
             if t == "character" and op not in ("==", "!="):
-                # (R's collation, as sort and factor levels use it: text it can't order exactly yet is refused)
-                from .collate import compare
-                a, b = compare(a, b), 0
+                # (R's collation, as sort() uses it: R 4.5.3, "a" < "B" and "é" < "z"; walked in place, no key
+                # built; collate refuses what Rill doesn't order exactly yet)
+                a, b = collate.compare(a, b), 0
             out[i] = _COMPARE[op](a, b)
         return RVector("logical", out, _result_attrs(n, x, y))
 
@@ -1648,6 +1648,7 @@ BUILTINS["labels"] = labels_
 # replacement functions, called by eval.py's replacement path (assign.py)
 BUILTINS["[<-"] = subassign
 BUILTINS["[[<-"] = subassign2
+BUILTINS["$<-"] = dollar_assign
 BUILTINS["names<-"] = names_assign
 # vector operations (vecops.py)
 BUILTINS["which"] = which

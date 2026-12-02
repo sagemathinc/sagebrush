@@ -594,7 +594,8 @@ cases = {
   "sort(w)": 50 * 64 + 50 * 32 + 50 * 64 + 50 * 136,
   "order(z)": 50 * 32 * 2 + 50 * 64,
   "order(x, y)": 50 * 32 * 2 + 50 * 32 * 2,
-  # (strings: the sort keys are the strings' collation keys, held as character elements)
+  # (strings: the sort keys are the strings' collation keys, held as character elements; the keys' own characters
+  # are reserved too when that fits, else comparisons build keys two at a time, so what must fit is without them)
   "sort(ch)": 2 * 136 + 2 * 32 + 2 * 136,
   "order(ch)": 2 * 32 * 2 + 2 * 136,
   "xa[j] <- 0L": 50 * 32 + 50 * 32 + 32,
@@ -615,6 +616,13 @@ cases = {
   "all.equal(ch, x)": 3 * 136,
   # with(): its environment's names and bindings, one per column of the data, held while expr runs (d has 2)
   "with(d, 1)": 2 * 136,
+  # (df$name <- value: the new column list and names, one slot and string more than d's; a value recycled to the
+  # rows, its copy.  Last, as they change d)
+  "d$x <- x": 3 * 8 + 3 * 136,
+  "d$x <- 1L": 50 * 32 + 3 * 8 + 3 * 136,
+  # (NULL removes a column: the list and names without it, bounded by d's two, reserved even for a name d lacks,
+  # which leaves d as it is)
+  "d$nope <- NULL": 2 * 8 + 2 * 136,
 }
 TAG = "t" * 1001
 cases["c(%s = x)" % TAG] = 50 * 32 * 2 + 50 * 136 * 2 + 4 * (50 * 1001 + 91)
@@ -1546,6 +1554,45 @@ print(json.dumps(out))
 // twice the labels' characters): y ~ a * b has 7 parts and 92 bounded characters (its two calls 16 each, its five
 // one-character names 12 each); its lists hold 1 + 1 + 1 (a:b) + 3 (a + b + a:b) + 3 (sorted) terms; its labels a, b
 // and a:b count 2 + 2 + 4 characters
+// (review) df$name <- NULL removing a column the data frame has: the list and names without it, reserved before
+// they are copied; one byte short it is refused and the data frame is left as it was
+test("§8.5: df$name <- NULL reserves its peak first: refused one byte short, the data frame unchanged", () => {
+  const got = py(`
+import json
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+import _memguard
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse("d <- data.frame(a = 1:2, b = 3:4)")[0])
+mem.SMALL_BYTES = 0
+peak = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    peak[0] = max(peak[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+want = 2 * 8 + 2 * 136
+mem._allowance = lambda: (want - 1 - mem.open_bytes(), None)
+try:
+    s.evaluate(parse("d$a <- NULL")[0])
+    short = "admitted"
+except _memguard.SagebrushMemoryError:
+    short = "refused"
+kept = list(s.lookup("d").attrs["names"].data)
+mem._allowance = lambda: (want - mem.open_bytes(), None)
+s.evaluate(parse("d$a <- NULL")[0])
+print(json.dumps([want, peak[0], short, kept, list(s.lookup("d").attrs["names"].data), mem.open_bytes()]))
+`);
+  const [want, at, short, kept, after, open] = got;
+  assert.equal(short, "refused", "d$a <- NULL: refused one byte short");
+  assert.deepEqual(kept, ["a", "b"], "d$a <- NULL: refused, d is unchanged");
+  assert.equal(at, want, `d$a <- NULL: the whole peak reserved (${at} of ${want})`);
+  assert.deepEqual(after, ["b"], "d$a <- NULL: admitted at the boundary, the column removed");
+  assert.equal(open, 0, "d$a <- NULL: nothing left reserved");
+});
+
 test("§8.5: terms() reserves its whole peak first, refused one byte short", () => {
   const got = py(`
 import json
