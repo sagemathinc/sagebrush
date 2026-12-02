@@ -753,12 +753,14 @@ jobs:
         run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
       - if: matrix.shard != 'share-dialog-2' || needs.changes.outputs.web_share == 'true'
         name: the site and the test workers
+        # (each install bounded and retried once, scripts/ci-npm-ci.sh; the step's bound is theirs together)
+        timeout-minutes: 20
         run: |
-          (cd web/site && npm ci --silent)
-          (cd web/test-workers && npm ci --silent)
+          scripts/ci-npm-ci.sh web/site
+          scripts/ci-npm-ci.sh web/test-workers
           # (the hosted site's own install and core's generated site files, as the cloud repository's overlaid web/site had them)
-          if [ "${{ startsWith(matrix.shard, 'hosted-') }}" = true ]; then node web/cloud/prepare-site.mjs && (cd web/cloud/site && npm ci --silent); fi
-          if [ "${{ matrix.shard }}" = hosted-portable ]; then (cd web/cloud/portable && npm ci --silent); fi
+          if [ "${{ startsWith(matrix.shard, 'hosted-') }}" = true ]; then node web/cloud/prepare-site.mjs && scripts/ci-npm-ci.sh web/cloud/site; fi
+          if [ "${{ matrix.shard }}" = hosted-portable ]; then scripts/ci-npm-ci.sh web/cloud/portable; fi
       - name: sharing and sync (web-sync.1, about 3 min)
         if: matrix.shard == 'core'
         run: |
@@ -1329,7 +1331,7 @@ jobs:
       - name: code runs in the sandboxed runner in Firefox (a shared notebook and the notebook page)
         timeout-minutes: 5
         run: |
-          (cd web/site && npm ci --silent)
+          scripts/ci-npm-ci.sh web/site
           BROWSER=firefox PLAYWRIGHT="$RUNNER_TEMP/pw" node web/share/test-runner-engines.mjs
       - name: "code runs in the sandboxed runner in WebKit (its data: worker; site, network and storage refused inside it)"
         timeout-minutes: 5
