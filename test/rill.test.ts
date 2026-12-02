@@ -33,12 +33,29 @@ test("closure and data-environment combinations refuse before using the wrong sc
     "f <- function() with(list(x=2L),x); f()",
     "f <- function() 1L; with(list(x=2L),f())",
     "with(list(x=2L),function()x)",
+    "x<-1L; w<-with; f<-function(){x<-2L; w(list(),x<<-3L);x}; f();x",
+    "x<-1L; f<-function(){x<-2L; do.call(with,list(list(),quote(x<<-3L)));x}; f();x",
+    "f<-function(x)x*2L; d<-data.frame(x=10:11,y=1:2); model.frame(~f(y),d)[[1L]]",
+    "x<-10:11; f<-function(x)~x; model.frame(f(1:2))[[1L]]",
+    "x<-10:11; g<-~x; f<-function(x)model.frame(g)[[1L]]; f(1:2)",
   ]) {
     const result = rill(source, ROOT);
     assert.equal(result.status, 1, source);
     assert.equal(result.stdout, "", source);
-    assert.match(result.stderr, /with\(\)|data environment/, source);
+    assert.match(result.stderr, /with\(\)|data environment|non-global environment|user closure/, source);
     assert.doesNotMatch(result.stderr, /Traceback/, source);
+  }
+});
+
+test("resolved callable data bindings and local functions named with are honored", () => {
+  for (const [source, expected] of [
+    ["f<-function(){with<-sum;with(1L,2L)};f()", "[1] 3\n"],
+    ["with(list(sum=prod),sum(2L,3L))", "[1] 6\n"],
+    ["with(list(sum=prod),lapply(list(2:3),\"sum\"))", "[[1]]\n[1] 6\n\n"],
+  ]) {
+    const result = rill(source, ROOT);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, expected, source);
   }
 });
 

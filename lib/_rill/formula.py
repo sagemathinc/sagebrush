@@ -46,10 +46,15 @@ def _chr(s):
 # the environment of a formula made inside with(): R's is with()'s own, which Rill's formulas don't capture (a
 # model frame of one is refused)
 WITH_ENV = REnv()
+LEXICAL_ENV = REnv()
 
 
 def mark_with(sess, f):
     """f, made inside with() with data of its own: with with()'s environment, not the global one (R 4.5.3)."""
+    if is_formula(f) and sess.frame is not None:
+        # Keep non-global provenance until lexical formula environments are
+        # implemented; model evaluation must not silently fall back to globals.
+        return Lang(f.fn, f.args, {**f.attrs, ".Environment": LEXICAL_ENV})
     if sess.scopes and is_formula(f):
         from .withdata import own_scopes
         if own_scopes(sess):

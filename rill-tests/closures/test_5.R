@@ -35,3 +35,10 @@ levels(x[[1]])
 #-- reduce-without-accumulation-preserves-result
 x <- Reduce(function(a,b) matrix(2L,1), list(1L,2L))
 dim(x)
+#-- local-with-name-is-not-the-builtin
+f <- function(){with <- sum; with(1L,2L)}
+f()
+#-- callable-with-data-binding
+with(list(sum=prod),sum(2L,3L))
+#-- callable-with-data-string-callback
+with(list(sum=prod),lapply(list(2:3),"sum"))

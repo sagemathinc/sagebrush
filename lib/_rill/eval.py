@@ -549,6 +549,9 @@ class Session:
         if isinstance(candidate, (RClosure, RBuiltin)):
             return self._invoke(candidate, call, konts)
         name = call.fn.name
+        scoped = self._data_function(name)
+        if scoped is not None:
+            return self._invoke(scoped, call, konts)
         while True:
             candidate, owner = self._binding(name, frame)
             if isinstance(candidate, (RClosure, RBuiltin)):
@@ -566,8 +569,8 @@ class Session:
         return self._enter_builtin(name, call, konts)
 
     def _invoke(self, target, call, konts):
-        if isinstance(target, RClosure) and self.scopes:
-            raise NotSupported("a user closure called inside with()")
+        if isinstance(target, RClosure) and (self.scopes or self.data_columns is not None):
+            raise NotSupported("a user closure called inside a data environment")
         if isinstance(target, RClosure):
             return self._enter_closure(target, call, konts)
         if isinstance(target, RBuiltin):
@@ -829,6 +832,9 @@ class Session:
             return value
         if isinstance(value, RVector) and value.type == "character" and len(value) == 1 and value.data[0] is not None:
             name = value.data[0]
+            scoped = self._data_function(name)
+            if scoped is not None:
+                return scoped
             frame = self.frame
             while True:
                 target, owner = self._binding(name, frame)
@@ -842,6 +848,18 @@ class Session:
             self.function(name, Lang(sym("match.fun"), [(None, sym("FUN"))]))
             return RBuiltin(name)
         raise NotSupported("a callback specified by this kind of value")
+
+    def _data_function(self, name):
+        """Callable data bindings take priority just as data's value bindings do."""
+        for scope, _ in reversed(self.scopes):
+            candidate = scope.get(name)
+            if isinstance(candidate, (RClosure, RBuiltin)):
+                return candidate
+        if self.data_columns is not None:
+            candidate = self.data_columns.get(name)
+            if isinstance(candidate, (RClosure, RBuiltin)):
+                return candidate
+        return None
 
     def stop_call(self):
         return self.frame.call if self.frame is not None else None
@@ -972,8 +990,6 @@ class Session:
                 raise RError("no function to return from, jumping to top level")
             konts.append(("return_value",))
             return "eval", _control_arg(e, 0) if args else NULL, None
-        if name == "with" and self.frame is not None:
-            raise NotSupported("with() called inside a user closure")
         if name in CONTROL_ARITY and len(args) != CONTROL_ARITY[name]:
             n = len(args)
             raise RError("%d argument%s passed to '%s' which requires %d" %
@@ -1011,7 +1027,7 @@ class Session:
             self.visible = True
             self.depth -= 1
             f = tilde(e)
-            if self.scopes:
+            if self.scopes or self.frame is not None:
                 # (made inside with(): its environment is with()'s, not the global one, R 4.5.3; NULL data's
                 # is the global one)
                 from .formula import mark_with
@@ -1049,6 +1065,10 @@ class Session:
         return self._find_function(e, self.frame, konts)
 
     def _enter_builtin(self, name, e, konts):
+        # Check the resolved builtin, not the source spelling: aliases and
+        # do.call must not bypass the guard, nor local functions named with hit it.
+        if name == "with" and self.frame is not None:
+            raise NotSupported("with() called inside a user closure")
         args = self._expand_dots(e.args, builtin=True)
         if args != e.args:
             e = Lang(e.fn, args)

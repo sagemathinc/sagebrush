@@ -53,6 +53,9 @@ def _target(sess, value, call):
     value = yield from _force(value, call)
     if isinstance(value, RVector) and value.type == "character" and len(value) == 1 and value.data[0] is not None:
         name, frame = value.data[0], sess.frame
+        scoped = sess._data_function(name)
+        if scoped is not None:
+            return scoped
         while True:
             target, owner = sess._binding(name, frame)
             if isinstance(target, _Promise):

@@ -47,6 +47,24 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 1 1\n"
+  },
+  {
+   "id": "local-with-name-is-not-the-builtin",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n"
+  },
+  {
+   "id": "callable-with-data-binding",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n"
+  },
+  {
+   "id": "callable-with-data-string-callback",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 6\n\n"
   }
  ],
  "file": "rill-tests/closures/test_5.R",
