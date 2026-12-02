@@ -47,6 +47,30 @@ const BINDER = "web/cloud/keys/cloudflare.config.ts";
 const BINDING = 'SITE: bindings.worker({ worker: dev ? "sagebrush-site-dev" : "sagebrush-site", exportName: "SignerGate" }),';
 /** The test harnesses that bind it in Miniflare, to test it (never deployed). */
 const TEST_BINDERS = ["web/cloud/share/signer-harness.mjs", "web/cloud/keys/test-keys.mjs"];
+/** The DEV deploy's check of the keys Worker's build output (#3141): its expected output names the one SITE binding the
+ *  keys config makes, and the check's test names it too. Neither binds anything: the expected file is accepted only
+ *  while its single SignerGate mention is exactly that binding (DEPLOY_SITE, at workerWithSite.env.SITE). */
+const DEPLOY_EXPECTED = "web/cloud/deploy/keys-dev-output.expected.json";
+const DEPLOY_TEST = "web/cloud/deploy/test-deploy.mjs";
+const DEPLOY_SITE = { type: "worker", worker: "sagebrush-site-dev", exportName: "SignerGate" };
+
+/** Why the deploy check's expected output isn't exactly the keys config's one SITE binding to SignerGate, or null. */
+export function deployExpectedBad(text) {
+  let j;
+  try { j = JSON.parse(text); } catch { return "not JSON"; }
+  const at = [];
+  const walk = (v, path) => {
+    if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${path}[${i}]`));
+    else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) walk(x, `${path}.${k}`);
+    // (any string naming it, but a "//" comment's)
+    else if (typeof v === "string" && v.includes("SignerGate") && !path.endsWith(".//")) at.push(path);
+  };
+  walk(j, "");
+  const site = j?.workerWithSite?.env?.SITE;
+  if (at.length !== 1 || at[0] !== ".workerWithSite.env.SITE.exportName") return `SignerGate at ${at.join(", ") || "nowhere"}`;
+  if (JSON.stringify(site) !== JSON.stringify(DEPLOY_SITE)) return "the SITE binding isn't exactly sagebrush-site-dev's SignerGate";
+  return null;
+}
 // (SignerGate as a binding's target, however the key is written: exportName or entrypoint, quoted or not, : or =)
 const TARGET = /["']?(?:exportName|export_name|entrypoint)["']?\s*[:=]\s*["'`]SignerGate["'`]/;
 const CONFIG = /(^|\/)(cloudflare\.config\.[cm]?[jt]s|wrangler\.(toml|json|jsonc))$/;
@@ -70,7 +94,12 @@ export function census(files) {
       binder = text;
       continue;
     }
-    if (TEST_BINDERS.includes(path)) continue;
+    if (TEST_BINDERS.includes(path) || path === DEPLOY_TEST) continue;
+    if (path === DEPLOY_EXPECTED) {
+      const why = deployExpectedBad(text);
+      if (why) bad.push(`${path}: the deploy check's expected output: ${why}`);
+      continue;
+    }
     if (TARGET.test(text)) bad.push(`${path}: binds SignerGate`);
     // (a config may say why in a comment; in its code, the name alone is a binding by another spelling)
     else if (CONFIG.test(path) && uncommented(text).includes("SignerGate")) bad.push(`${path}: a Cloudflare config naming SignerGate`);
@@ -336,6 +365,15 @@ export function makerCensus(files) {
     ["a script outside the configs", { path: "web/cloud/other/worker.ts", text: "env.X = { exportName: 'SignerGate' };" }],
   ]) ok(census([keys, f]).bad.length === 1, `fixture: ${what}: found`);
   ok(census([keys, { path: "web/cloud/site/src/index.ts", text: 'export { SignerGate } from "../../keys/signer-gate.ts";' }]).bad.length === 0, "fixture: exporting it (the site's entries) is not binding it");
+  {
+    // (the DEV deploy check's expected output: exactly the one SITE binding, or it is found)
+    const exp = (env, extra = {}) => ({ path: DEPLOY_EXPECTED, text: JSON.stringify({ "//": "the SignerGate entrypoint, as cf build writes it", worker: { env: {} }, workerWithSite: { env }, ...extra }) });
+    ok(census([keys, exp({ SITE: DEPLOY_SITE })]).bad.length === 0, "fixture: the deploy check's expected output with exactly the SITE binding: clean");
+    ok(census([keys, exp({ SITE: DEPLOY_SITE, OTHER: DEPLOY_SITE })]).bad.length === 1, "fixture: the deploy check's expected output with a second SignerGate binding: found");
+    ok(census([keys, exp({ SITE: { ...DEPLOY_SITE, worker: "sagebrush-site" } })]).bad.length === 1, "fixture: the deploy check's expected output binding the PROD site: found");
+    ok(census([keys, exp({ SITE: DEPLOY_SITE }, { worker: { env: { SITE: DEPLOY_SITE } } })]).bad.length === 1, "fixture: the deploy check's expected output binding it in the plain form too: found");
+    ok(census([keys, { path: DEPLOY_EXPECTED, text: "{ not json" }]).bad.length === 1, "fixture: the deploy check's expected output not JSON: found");
+  }
   ok(census([keys, { path: "web/cloud/site/cloudflare.config.ts", text: "// (SignerGate serves the signer origin)\nSIGNER_ORIGIN: bindings.text(x)," }]).bad.length === 0, "fixture: a config's comment naming it is not binding it");
 
   // (the configs' census, on in-memory trees)

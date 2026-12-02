@@ -173,6 +173,7 @@ export function census(files) {
     // it; SIGNER_KINDS named only at home; signer.ts never imported whole)
     const publicImported = sf.statements.some((st) => ts.isImportDeclaration(st) && ts.isStringLiteral(st.moduleSpecifier) && /(^|\/)signer\.ts$/.test(st.moduleSpecifier.text)
       && st.importClause?.namedBindings && ts.isNamedImports(st.importClause.namedBindings) && st.importClause.namedBindings.elements.some((e) => e.name.text === "PUBLIC_KINDS" && !e.propertyName));
+    const cloud = path.startsWith("web/cloud/");
     const visit = (n) => {
       if (ts.isIdentifier(n) && n.text === "SIGNER_KINDS" && !kindsHome(path)) bad.push(`${path}:${sf.getLineAndCharacterOfPosition(n.getStart()).line + 1}: SIGNER_KINDS named outside signer.ts and web/cloud/keys`);
       if (!kindsHome(path)) {
@@ -181,12 +182,14 @@ export function census(files) {
           bad.push(`${path}: signer.ts imported or re-exported whole`);
         if (ts.isCallExpression(n) && n.expression.kind === ts.SyntaxKind.ImportKeyword && /signer\.ts/.test(n.arguments[0]?.getText() ?? "")) bad.push(`${path}: signer.ts imported dynamically`);
       }
-      if (ts.isFunctionDeclaration(n) && n.name?.text === "readSession") {
+      // (the server's readSession lives in web/cloud, which no page module may import (scripts/check-no-server-imports.mjs):
+      //  a page's own function of that name, outside web/cloud, is another function, and isn't held to these rules)
+      if (ts.isFunctionDeclaration(n) && n.name?.text === "readSession" && cloud) {
         const k = n.parameters[2];
         if (!k || k.name.getText() !== "kinds" || k.questionToken || k.initializer || k.type?.getText() !== "KindSet") bad.push(`${path}: readSession's kinds must be required (kinds: KindSet), no default, not optional`);
       }
       if (ts.isCallExpression(n) && ts.isIdentifier(n.expression)) {
-        if (n.expression.text === "readSession") {
+        if (n.expression.text === "readSession" && cloud) {
           const k = n.arguments[2];
           const bare = (name) => k && ts.isIdentifier(k) && k.text === name;
           if (path === SIGNER_TS ? !(bare("SIGNER_KINDS") || bare("PUBLIC_KINDS")) : !(bare("PUBLIC_KINDS") && publicImported))
@@ -212,6 +215,12 @@ export async function readSession(env: ShareEnv, hash: string, kinds: KindSet): 
 }
 ${body}` });
   const IMP = 'import { PUBLIC_KINDS } from "./signer.ts";\n';
+  {
+    // (a page's own function named readSession, outside web/cloud: not the server's lookup; the same under web/cloud is held)
+    const page = (path) => ({ path, text: "async function readSession() { return { sess: null }; }\nexport async function view() { return readSession(); }\n" });
+    ok(census([store(""), page("web/agents/fleet/page.ts")]).bad.length === 0, "fixture: a page's own readSession() outside web/cloud: not the server's lookup, clean");
+    ok(census([store(""), page("web/cloud/site/src/page.ts")]).bad.length === 2, "fixture: the same under web/cloud: its declaration and its call are both refused");
+  }
   const clean = census([store(IMP + 'async function a() { const r = await readSession(env, h, PUBLIC_KINDS); }')]);
   ok(clean.bad.length === 0 && clean.lookups.length === 1, "fixture: one lookup, in readSession, called with a set: clean");
   for (const [what, body] of [
