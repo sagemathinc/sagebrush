@@ -76,8 +76,16 @@ async function readyAt(gh, git, repo, c) {
 
 // (the tooling a deploy runs from the deployed commit's own checkout: the build checks out decision.main.  A commit
 // older than M whose tooling differs from M's isn't a candidate, so a fix to it at M protects the next deploy at once
-// rather than once a commit after it is green; SEC review A's N1)
-export const TOOLING_PATHS = ["web/cloud/deploy", "web/cloud/auto-dev", ".github/workflows"];
+// rather than once a commit after it is green; SEC review A's N1.  With the post-deploy sync probes cloud-dev.yml runs
+// from that checkout, and the one module they import)
+export const TOOLING_PATHS = [
+  "web/cloud/deploy",
+  "web/cloud/auto-dev",
+  ".github/workflows",
+  "web/cloud/sync/dev-dbsize-probe.mjs",
+  "web/cloud/sync/dev-purge-canary.mjs",
+  "web/cloud/sync/size-fixture.mts",
+];
 
 // The candidate C: the newest commit on M's first-parent line, M itself first, that readyAt finds ready and whose
 // tooling is M's; looked for back to, not including, the baseline's commit (nothing older is new to DEV), at most

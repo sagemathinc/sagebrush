@@ -6,9 +6,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, normalize } from "node:path";
+import { fileURLToPath } from "node:url";
 import { makeGitHub } from "./github.mjs";
 import { planCycle, inputsFrom, REQUIRED_JOBS, CANDIDATE_DEPTH, TOOLING_PATHS } from "./plan.mjs";
 import { FLAG } from "./flag.mjs";
@@ -149,6 +150,7 @@ test("plan, the candidate: never the baseline's commit or anything older; none r
   assert.equal(d.main, M);
   assert.match(d.deploy.reason, /queued/);
   assert.deepEqual(d.candidate.skipped.map((s) => s.commit), [M]);
+  assert.equal(d.candidate.behind, 0);
 });
 
 test("plan, the candidate: looked for at most CANDIDATE_DEPTH commits back; a green commit whose wasm pins aren't its own build is passed over", async () => {
@@ -178,9 +180,27 @@ test("plan, the candidate: an older commit whose deploy tooling isn't M's is pas
   assert.match(d.candidate.skipped[1].reason, /deploy tooling differs from master's \(web\/cloud\/deploy\/gates\.mjs\)/);
   // (M's own tooling is never diffed against itself; each older commit is, against M)
   assert.deepEqual(seen, [DEP, OLD]);
-  assert.deepEqual(TOOLING_PATHS, ["web/cloud/deploy", "web/cloud/auto-dev", ".github/workflows"]);
+  assert.deepEqual(TOOLING_PATHS.slice(0, 3), ["web/cloud/deploy", "web/cloud/auto-dev", ".github/workflows"]);
   // (the same tooling: DEP is the candidate)
   assert.equal((await plan(w)).main, DEP);
+});
+
+test("plan, the candidate: TOOLING_PATHS holds every script cloud-dev.yml runs from a checkout, and what each imports", () => {
+  const root = fileURLToPath(new URL("../../../", import.meta.url));
+  const yml = readFileSync(join(root, ".github/workflows/cloud-dev.yml"), "utf8");
+  const covered = (f) => TOOLING_PATHS.some((p) => f === p || f.startsWith(p + "/"));
+  const seen = new Set();
+  const visit = (f) => {
+    if (seen.has(f)) return;
+    seen.add(f);
+    assert.ok(existsSync(join(root, f)), `${f} is in the repository`);
+    // (a module's relative imports; a shell script's node -e runs from the checkout's root, the build's own business)
+    if (!/\.(m?[jt]s)$/.test(f)) return;
+    for (const [, rel] of readFileSync(join(root, f), "utf8").matchAll(/(?:from|import\()\s*"(\.{1,2}\/[^"]+)"/g)) visit(normalize(join(dirname(f), rel)));
+  };
+  for (const [, f] of yml.matchAll(/\b(?:node|bash)\s+((?:web|scripts)\/[^\s"']+)/g)) visit(f);
+  assert.ok(seen.has("web/cloud/sync/dev-purge-canary.mjs") && seen.has("web/cloud/auto-dev/plan.mjs"), [...seen].join(" "));
+  assert.deepEqual([...seen].filter((f) => !covered(f)), []);
 });
 
 test("plan: wasm pins that aren't M's own source's build: no deploy (the release build would refuse them)", async () => {
