@@ -2927,6 +2927,8 @@ test("every row file under test/magma/ is loaded, and every Magma test name is u
     const text = readFileSync(file, "utf8");
     const found = [...text.matchAll(/^test\("((?:\\.|[^"\\])*)"/gm)].map((m) => JSON.parse(`"${m[1]}"`));
     assert.equal(found.length, [...text.matchAll(/^test\(/gm)].length, `${file}: every top-level test name must be a string literal`);
+    // (a test registered in a loop or a function would run here but in no CI shard: refused)
+    assert.equal([...text.matchAll(/(?<![.\w$])test\(/g)].length, found.length, `${file}: every test must be registered at the top level with a literal name for the shards to select it`);
     names.push(...found);
   }
   const seen = new Set<string>();

@@ -28,6 +28,12 @@ test("test-name-shard: the shards of a test file and its row directory partition
     writeFileSync(join(dir, "x", "z.ts"), 'test("z1", () => {});\n');
     const after = [list(1), list(2)];
     for (const k of [0, 1]) for (const n of before[k]) assert.ok(after[k].includes(n), `${n} moved shard`);
+    // (a test registered in a loop, which no shard's pattern would select, is refused)
+    writeFileSync(join(dir, "x", "loop.ts"), 'for (const k of [1, 2]) {\n  test(`row ${k}`, () => {});\n}\n');
+    const loop = spawnSync(process.execPath, [script, main, "unused.js", "1/2", "--list"], { encoding: "utf8" });
+    assert.notEqual(loop.status, 0);
+    assert.match(loop.stderr, /not at the top level/);
+    rmSync(join(dir, "x", "loop.ts"));
     // (a duplicate name, in two files, is refused)
     writeFileSync(join(dir, "x", "dup.ts"), 'test("a", () => {});\n');
     const r = spawnSync(process.execPath, [script, main, "unused.js", "1/2", "--list"], { encoding: "utf8" });

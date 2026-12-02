@@ -31,6 +31,12 @@ for (const file of [sourceFile, ...rowFiles]) {
   if (found.length !== calls) {
     throw new Error(`${file}: all ${calls} top-level test names must be string literals (${found.length} are)`);
   }
+  // (a test(...) call anywhere else, as in a loop or a function, registers a test no shard's pattern selects: it
+  // would run unsharded but never in CI, so it is refused; a subtest, t.test(...), runs inside its parent)
+  const all = [...source.matchAll(/(?<![.\w$])test\(/g)].length;
+  if (all !== calls) {
+    throw new Error(`${file}: ${all - calls} test(...) call(s) not at the top level (in a loop or a function): every test must be a top-level test("literal name", ...) for the shards to select it`);
+  }
   names.push(...found);
 }
 // (a name twice would match in both shards' patterns: each test must be selected by exactly one shard)
