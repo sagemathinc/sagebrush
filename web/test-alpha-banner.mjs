@@ -88,6 +88,8 @@ function page({ framed = false, crossOrigin = false, dismissed = false, storage 
   const bar = p.els[0];
   ok(REVISION !== undefined && REVISION !== "1", "the notice has a revision, and it isn't the one-line notice's (\"1\")");
   ok(p.els.length === 1 && bar.id === "sb-alpha-banner" && bar.children[0].textContent === "Early alpha, pre-launch: Sagebrush is not yet security-hardened. Don't store anything sensitive here.", "a page of the site's own shows the notice, in exactly its words");
+  const below = Number(/matchMedia\("\(max-width: (\d+)px\)"\)/.exec(script)?.[1]);
+  ok(below >= 900, `the short form below ${below} px: the sentence and its link need about 880 px on one line at 15px bold, so a wider window never wraps it`);
   ok(/font:600 15px/.test(bar.style.cssText) && /padding:10px/.test(bar.style.cssText) && /border-top:2px/.test(bar.style.cssText), "large enough not to miss: 15px, bold, padded, with a strong edge");
   ok(/position:fixed/.test(bar.style.cssText) && /bottom:0/.test(bar.style.cssText), "fixed at the window's foot: it moves nothing on the page");
   ok(p.vars.get("--sb-alpha-banner") === "22px", "and says its height (--sb-alpha-banner), so a page that fills the window keeps clear of it");

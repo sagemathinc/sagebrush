@@ -60,10 +60,11 @@
     });
     bar.append(text, more, close);
     document.body.append(bar);
-    // (a narrow screen, a phone's: the short form, the link itself, so the notice keeps to a line or two; the whole
-    // sentence stays its title and what a screen reader says)
+    // (a window too narrow for the sentence on one line, a phone's or a half screen's: the short form, the link
+    // itself, so the notice keeps to one line; the whole sentence stays its title and what a screen reader says.
+    // The sentence and its link take about 880 px at this size, so below 900 px a window gets the short form)
     const LONG = text.textContent;
-    const narrow = window.matchMedia ? window.matchMedia("(max-width: 640px)") : null;
+    const narrow = window.matchMedia ? window.matchMedia("(max-width: 900px)") : null;
     let wasShort = false;
     const fit = () => {
       const short = !!narrow?.matches;
@@ -77,10 +78,10 @@
     };
     fit();
     narrow?.addEventListener?.("change", fit);
-    // (its height follows the bar whenever it changes, not only at the phone breakpoint: the sentence wraps to two
-    // or three lines as a window narrows, and the pages keeping clear of it must move with it)
+    // (its form and height follow the bar whenever it changes, not only at the breakpoint's own event: a window
+    // resized, or larger text, re-fits it, and the pages keeping clear of it move with it)
     const sync = () => {
-      if (bar.isConnected) root.style.setProperty("--sb-alpha-banner", `${bar.offsetHeight}px`);
+      if (bar.isConnected) fit();
     };
     if (typeof ResizeObserver === "function") {
       const seen = new ResizeObserver(sync);
