@@ -33,6 +33,12 @@ _PACKAGES = {"sage"} | {"sage." + p for p in (
 # modules whose `import *` gives only these names (as in Sage)
 _EXPLICIT = {"sage.manifolds.operators": ["grad", "div", "curl", "laplacian"]}
 
+# names the runtime itself gives, in pyjs: Sage's Integer is its native type
+# (_sbinteger, src/runtime/integer.ts), so sage.rings.integer.Integer is that
+# type and make_integer the constructor of Sage's pickles of it (a pickled
+# Integer loads in Sage and in Sagebrush, either way)
+_NATIVE = {"sage.rings.integer": {"Integer": ("_sbinteger", "Integer"), "make_integer": ("_sbinteger", "make_integer")}}
+
 
 def _source_of(name):
     """The Sage-layer module whose attribute `name` a sage.* module gives, as
@@ -89,6 +95,12 @@ class _SageModule(types.ModuleType):
             return self.__all__
         if name.startswith("__"):
             raise AttributeError(name)
+        native = _NATIVE.get(self.__name__, {}).get(name)
+        if native is not None:
+            try:
+                return getattr(__import__(native[0]), native[1])
+            except ImportError:
+                pass
         if name.islower() and self.__name__ in _PACKAGES and name != "all":
             # sage.rings.ideal is a module, not the function ideal
             return self._submodule(name)

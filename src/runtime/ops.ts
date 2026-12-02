@@ -2455,7 +2455,18 @@ const SAGE_SHIMS: Record<string, string> = {
   "_sage_rdf.RealDoubleElement": "sage.rings.real_double.RealDoubleElement",
   "_sage_matrix.ComplexNumber": "sage.rings.complex_mpfr.ComplexNumber",
 };
+// (per type and base, until the type changes: an int subclass's index, Sage's
+// Integer's in a list's l[1], walked its MRO and made a string per class, about
+// 450 ns an index)
 export function shimName(r: any, base: string): string | null {
+  const t: any = typeOf(r);
+  let c = t.$shimNames;
+  if (c === undefined || c.ver !== t.$ver) c = t.$shimNames = { ver: t.$ver };
+  const v = c[base];
+  if (v !== undefined) return v;
+  return (c[base] = shimNameOf(r, base));
+}
+function shimNameOf(r: any, base: string): string | null {
   for (const c of typeOf(r).$mro) {
     const sage = SAGE_SHIMS[`${c.$module}.${c.$name}`];
     if (sage !== undefined) return c === typeOf(r) ? sage : typeName(r);
@@ -2721,7 +2732,13 @@ function dictMissing(d: PyDict, k: any): any {
   throw markRaised(T.KeyError(k));
 }
 
+// An int subclass's instance as its value (CPython's PyLong_Check takes it:
+// Sage's Integer, a Python subclass of int), anything else as it is; NumPy's
+// integers, which no int subclass in NumPy, stay themselves (shimName)
+export const intSubValue = (x: any): any => (x instanceof PrimBox && typeOf(x).$mro.includes(T.int) && shimName(x, "int") === null ? x.$v : x);
+
 function byteValue(v: any): number {
+  v = intSubValue(v);
   if (!isPyInt(v)) raise(T.TypeError, `'${typeName(v)}' object cannot be interpreted as an integer`);
   const n = Number(v);
   if (n < 0 || n > 255) raise(T.ValueError, "byte must be in range(0, 256)");

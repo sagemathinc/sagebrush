@@ -2,7 +2,7 @@
 // which is CPython 3.14's own grammar generated in TypeScript.  Syntax
 // errors therefore match CPython exactly (message, line, offset, end).
 
-import { preparse } from "./sagepre";
+import { preparse, SAGE_RAW_INT } from "./sagepre";
 import * as A from "./ast";
 import { parse as pyparse, PegenError } from "../pyparse/src/index";
 import { PySingleton } from "../pyparse/src/helpers";
@@ -36,8 +36,10 @@ const CMP: Record<string, string> = {
 /** Parse `source` (mode "exec" or "eval") into the compiler's Module. */
 /** opts.sage: Sage syntax (`^` is `**`, `^^` is xor, int/int is a Rational). */
 /** opts.transform: changes pyparse's tree (CPython's AST) before it is lowered (the reactive notebook's renaming of a cell's `_` names). */
-export function parse(source: string, filename: string, mode: "exec" | "eval" = "exec", opts: { sage?: boolean; transform?: (tree: any) => void } = {}): A.Module {
-  if (opts.sage) source = preparse(source);
+/** opts.sageIntegers (with sage): integer literals are Sage's Integer (src/runtime/integer.ts), 5r Python's int. */
+export function parse(source: string, filename: string, mode: "exec" | "eval" = "exec", opts: { sage?: boolean; sageIntegers?: boolean; transform?: (tree: any) => void } = {}): A.Module {
+  const zz = !!opts.sage && !!opts.sageIntegers;
+  if (opts.sage) source = preparse(source, { markRawInts: zz });
   const lines = source.split("\n");
   let tree: any;
   try {
@@ -50,12 +52,13 @@ export function parse(source: string, filename: string, mode: "exec" | "eval" = 
     throw e;
   }
   opts.transform?.(tree);
-  const c = new Convert(filename, lines, !!opts.sage);
+  const c = new Convert(filename, lines, !!opts.sage, zz);
   if (mode === "eval") return { body: [{ k: "Expr", line: tree.body.lineno, value: c.expr(tree.body) }], lines };
   return { body: c.stmts(tree.body), lines };
 }
 
-// Sage's preparser: src/sagepre.ts
+// Sage's preparser: src/sagepre.ts (its raw integer literals, 5r, marked for the
+// front end: SAGE_RAW_INT)
 export { preparse as preparseSage } from "./sagepre";
 
 // what a value pattern or mapping key may be (the grammar has made sure of
@@ -181,7 +184,7 @@ function literalRepr(v: Exclude<Lit, { t: "overflow" }>): string {
 }
 
 class Convert {
-  constructor(private filename: string, private lines: string[], private sage = false) {}
+  constructor(private filename: string, private lines: string[], private sage = false, private zz = false) {}
 
   binop(t: string): string {
     if (this.sage && t === "Div") return "sage/";
@@ -761,6 +764,8 @@ class Convert {
       case "Name":
         return { k: "Name", line, id: this.m(e.id) };
       case "Constant":
+        // (Sage mode: an integer literal is Sage's Integer; a raw one, 5r, Python's int, SAGE_RAW_INT)
+        if (this.zz && typeof e.value === "bigint") return { k: "Const", line, value: { t: "zz", v: e.value } };
         return { k: "Const", line, value: this.constant(e.value) };
       case "JoinedStr":
         return { k: "FString", line, parts: this.fparts(e.values) };
@@ -772,6 +777,7 @@ class Convert {
         if (e.op._type === "USub" && operand.k === "Const") {
           const v = operand.value;
           if (v.t === "int") return { k: "Const", line, value: { t: "int", v: -v.v } };
+          if (v.t === "zz") return { k: "Const", line, value: { t: "zz", v: -v.v } };
           if (v.t === "float") return { k: "Const", line, value: { t: "float", v: -v.v } };
         }
         return { k: "UnaryOp", line, op: UNARY[e.op._type], operand };
@@ -783,6 +789,9 @@ class Convert {
       case "IfExp":
         return { k: "IfExp", line, test: this.expr(e.test), body: this.expr(e.body), orelse: this.expr(e.orelse) };
       case "Call":
+        if (this.zz && e.func._type === "Name" && e.func.id === SAGE_RAW_INT && e.args.length === 1 && e.keywords.length === 0 && e.args[0]._type === "Constant" && typeof e.args[0].value === "bigint") {
+          return { k: "Const", line, value: { t: "int", v: e.args[0].value } };
+        }
         return { k: "Call", line, func: this.expr(e.func), args: e.args.map((a: any) => this.expr(a)), keywords: e.keywords.map((k: any) => this.keyword(k)) };
       case "Attribute":
         return { k: "Attribute", line, value: this.expr(e.value), attr: this.m(e.attr) };

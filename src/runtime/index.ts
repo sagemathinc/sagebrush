@@ -19,6 +19,7 @@ import "./numpy_random";
 import "./numpy_linalg";
 import "./numpy_fft";
 import "./engine";
+import * as Z from "./integer";
 import "./progress-module";
 import * as Prog from "./progress";
 import "./raster";
@@ -1646,6 +1647,9 @@ export const R: any = {
   isagediv,
   sagepow,
   isagepow,
+  // Sage mode's operators and integer literals (./integer.ts: Sage's Integer, native)
+  ...Z.SAGE_OPS,
+  sageIntegerLiterals: Z.sageIntegerLiterals,
   T,
   FloatBox: Obj.FloatBox,
   PyDict: Obj.PyDict,

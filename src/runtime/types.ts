@@ -1707,7 +1707,8 @@ function intFromText(x: IntText, base: number): number | bigint {
 export function intCall(x: any = 0, base: any = undefined): any {
   if (base !== undefined) {
     if (typeof x !== "string" && !(x instanceof PyBytes)) raise(T.TypeError, "int() can't convert non-string with explicit base");
-    const b = Number(base);
+    // (an int subclass's instance as its value: Sage's Integer, ./integer.ts)
+    const b = Number(base instanceof PrimBox ? base.$v : base);
     if (b !== 0 && (b < 2 || b > 36)) raise(T.ValueError, "int() base must be >= 2 and <= 36, or 0");
     return intFromText(typeof x === "string" ? x : x.a.subarray(0, x.n), b);
   }

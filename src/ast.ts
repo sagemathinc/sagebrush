@@ -32,6 +32,8 @@ export type Expr =
 
 export type Constant =
   | { t: "int"; v: bigint }
+  // a Sage-mode integer literal: Sage's Integer (src/runtime/integer.ts), not a Python int
+  | { t: "zz"; v: bigint }
   | { t: "float"; v: number }
   | { t: "complex"; v: number }
   | { t: "str"; v: string }

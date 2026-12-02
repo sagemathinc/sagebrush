@@ -101,10 +101,13 @@ export function builtinType(name: string, bases: PyType[], call: (...args: any[]
 
 // A type whose instances are ordinary attribute-dict objects: classes defined
 // in Python, and builtin types that behave like them (exceptions, object).
-export function objectType(name: string, bases: PyType[], dict: Map<string, any>, module: string): PyType {
-  const cls = function (...args: any[]) {
-    return construct(cls, args);
-  } as PyType;
+// (`call`: the type's own call, a runtime type's faster one that passes what
+// it doesn't take to constructPlain: Sage's Integer, ./integer.ts)
+export function objectType(name: string, bases: PyType[], dict: Map<string, any>, module: string, call?: (...args: any[]) => any): PyType {
+  const cls = (call ??
+    function (...args: any[]) {
+      return construct(cls, args);
+    }) as PyType;
   cls.$kw = (pos, names, values) => constructKw(cls, pos, names, values);
   (cls as any).$kwPos = true;
   // Subclasses of list/tuple/dict/set use a JS subclass of the runtime
@@ -1788,8 +1791,16 @@ function primitiveKey(k: any): any {
         return Number.isSafeInteger(v) ? v : Number.isFinite(v) ? BigInt(v) : v;
       }
       // A str/int/float subclass keeping the base __hash__ and __eq__ is
-      // the same key as its value.
-      if (k instanceof PrimBox && lookupType(k.$cls, "__hash__")?.$unboxing === true && lookupType(k.$cls, "__eq__")?.$unboxing === true) return primitiveKey(k.$v);
+      // the same key as its value.  (Whether it does: per class, until the
+      // class changes; Sage's Integer's d[1].)
+      if (k instanceof PrimBox) {
+        const t: any = k.$cls;
+        if (t.$plainKeyVer !== t.$ver) {
+          t.$plainKey = lookupType(t, "__hash__")?.$unboxing === true && lookupType(t, "__eq__")?.$unboxing === true;
+          t.$plainKeyVer = t.$ver;
+        }
+        if (t.$plainKey) return primitiveKey(k.$v);
+      }
   }
   return undefined;
 }
