@@ -118,3 +118,10 @@ str(.pretty(1:3, bounds = 1)); str(.pretty(1:3, bounds = 0)); str(.pretty(1:3, b
 pretty(1:3, eps.correct = 2147483648)
 #-- pretty-default-u5-bias-overflow
 pretty(1:3, high.u.bias = 1.2e308)
+#-- pretty-result-type
+typeof(pretty(range(mtcars$mpg), n = 6, min.n = 1)); typeof(pretty(c(1e6, 5e6), n = 3, min.n = 1)); typeof(pretty(c(1, 10), n = 4, min.n = 1)); typeof(pretty(c(-3.5, 7), n = 3, min.n = 1))
+#-- pretty-result-type-grid
+for (r in list(c(10.4, 33.9), c(1, 15), c(0, 9), c(-7, 7), c(-7, 7.5), c(5, 5), c(0.1, 0.35), c(3e9, 4e9), c(1e6, 5e6), c(-20, -3))) for (ec in c(0, 2))
+  cat(r, ec, ":", typeof(pretty(r, eps.correct = ec)), is.integer(pretty(r, n = 3, eps.correct = ec)), "\n")
+#-- pretty-result-type-one-value
+typeof(pretty(5, min.n = 0)); typeof(pretty(0.5, min.n = 0)); typeof(pretty(c(5, 5), n = 0, min.n = 0))

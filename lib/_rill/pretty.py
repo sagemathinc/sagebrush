@@ -21,6 +21,9 @@ eps.correct and both the default and the graphics engine's settings.
 - bounds = TRUE: l = ns*unit and u = nu*unit, but no further in than the (moved) lo and hi; n = nu - ns.
 - pretty()'s values are l + i (u - l)/n for i < n, then u; with eps.correct 0, a value within 1e-14 of a step of 0
   is 0; a whole-number sequence within the integer range ends in 0, not -0.  n = 0 gives l.
+- pretty()'s result is integer when l, u and the step are whole numbers within the integer range and no value was
+  set to 0 (typeof(pretty(c(1e6, 5e6), n = 3, min.n = 1)) is "integer", pretty(c(1, 10), n = 4, min.n = 1) double);
+  pretty_vector() gives that vector, for hist()'s breaks.
 - Only the finite values of x count; with none, pretty() is numeric(0), before its arguments are checked.  They are
   checked in the order n, min.n, shrink.sml, high.u.bias, u5.bias, f.min, eps.correct, each by its first element.
 
@@ -116,16 +119,20 @@ def pretty_core(lo, hi, n, min_n, shrink_sml, high_u_bias, u5_bias, eps_correct,
 
 
 def _sequence(l, u, n, eps_correct):
+    """(values, whole): pretty()'s values, and whether R gives them as integers."""
     if n == 0:
-        return [l + 0.0]
+        return [l + 0.0], l == int(l) and abs(l) <= 2147483647
     by = (u - l) / n
-    if u == 0 and l == int(l) and by == int(by) and abs(l) <= 2147483647:
+    whole = l == int(l) and u == int(u) and by == int(by) and max(abs(l), abs(u)) <= 2147483647
+    if u == 0 and whole:
         # (a sequence of whole numbers within the integer range ends in 0, never -0)
         u = 0.0
     vals = [l + i * by for i in range(n)] + [u]
-    if not eps_correct:
+    if not eps_correct and any(abs(v) < 1e-14 * by for v in vals):
+        # (setting a value to 0 here makes R's integer sequence double: pretty(c(1, 10), n = 4) is double)
         vals = [0.0 if abs(v) < 1e-14 * by else v for v in vals]
-    return vals
+        whole = False
+    return vals, whole
 
 
 def pretty_values(lo, hi, n=5, min_n=None, shrink_sml=0.75, high_u_bias=1.5, u5_bias=None, eps_correct=0,
@@ -142,7 +149,30 @@ def pretty_values(lo, hi, n=5, min_n=None, shrink_sml=0.75, high_u_bias=1.5, u5_
     ns, nu, unit, l, u = pretty_core(lo, hi, n, min_n, shrink_sml, high_u_bias, u5_bias, eps_correct, f_min)
     if not bounds:
         l, u = ns * unit, nu * unit
-    return _sequence(l, u, int(nu - ns), eps_correct)
+    return _sequence(l, u, int(nu - ns), eps_correct)[0]
+
+
+def pretty_vector(sess, lo, hi, n=5, min_n=None, shrink_sml=0.75, high_u_bias=1.5, u5_bias=None, eps_correct=0,
+                  f_min=None):
+    """pretty()'s result as the R vector R gives (hist()'s breaks carry its type): integer when the values are
+    whole numbers within the integer range and none was set to 0, else double; its memory reserved."""
+    if min_n is None:
+        min_n = n // 3
+    if u5_bias is None:
+        u5_bias = 0.5 + 1.5 * high_u_bias
+    if f_min is None:
+        f_min = 2.0 ** -20
+    ns, nu, unit, l, u = pretty_core(lo, hi, n, min_n, shrink_sml, high_u_bias, u5_bias, eps_correct, f_min)
+    return _vector(l, u, int(nu - ns), eps_correct)
+
+
+def _vector(l, u, count, eps_correct):
+    vals, whole = _sequence(l, u, count, eps_correct)
+    if whole:
+        with mem.reserve(count + 1, "integer"):
+            return RVector("integer", [int(v) for v in vals])
+    with mem.reserve(count + 1, "double"):
+        return RVector("double", vals)
 
 
 # ---------------------------------------------------------------- the R functions
@@ -236,8 +266,7 @@ def pretty(sess, call, args):
         return RVector("double", [])
     n, min_n, s, h, f, ec, fm = _args(sess, call, a)
     ns, nu, unit, l, u = pretty_core(r[0], r[1], n, min_n, s, h, f, ec, fm)
-    with mem.reserve(int(nu - ns) + 1, "double"):
-        return RVector("double", _sequence(l, u, int(nu - ns), ec))
+    return _vector(l, u, int(nu - ns), ec)
 
 
 def dot_pretty(sess, call, args):
