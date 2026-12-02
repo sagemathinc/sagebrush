@@ -72,7 +72,7 @@ can't reach Sage's Integer `2` and Rational `1/2`. So the Sage-mode compiler rou
 operand is a `bool` and whose right operand is an Integer through the model (as `Integer(left) op right`), in both
 runtimes. Code that isn't compiled in Sage mode (a Python module the user imports) keeps Python's answer.
 
-**A known difference from Sage (X7).** `isinstance(ZZ(2), int)` stays True, as the subclass makes it. Sage's Integer
+**A difference from Sage, by design (X7; William's rationale in section 6).** `isinstance(ZZ(2), int)` stays True, as the subclass makes it. Sage's Integer
 isn't an `int` (it is a `numbers.Integral`). But 230 `isinstance(..., int)` checks in `lib/_sage*.py` and `sage_all`
 accept Sage's integers today, and Python's own APIs take them through `__index__` either way. Making Integer a
 non-`int` would break every one of those checks at once, for one row of parity. NUMERIC agrees, and William accepted it (section 6).
@@ -218,8 +218,10 @@ goes to ENGINE, NUMERIC and Codex.
 
 ## 6. William's decisions
 
-1. `isinstance(ZZ(2), int)` stays True (X7): **decided (Dec 1, 2026).** Integer stays a subclass of `int`, and this is
-   documented as a known difference from Sage.
+1. `isinstance(ZZ(2), int)` stays True (X7): **decided (Dec 1, 2026).** Integer stays a subclass of `int`. It is a
+   difference from Sage, and a deliberate improvement, not a compromise. William: *"in sagemath I WANTED to do that, but
+   it's just not possible, because in sage Integer is a Cython extension type and it can't derive from built in types.
+   So I'm glad we can do this in sagebrush."* It holds under option (a): the native box is an `int` subclass.
 2. Phase 1's cost in tight small-integer user loops (60–80× today's int speed): **decided (Dec 2, 2026).** Phase 1
    (Integer as a Python-level class) does not ship on its own. M1b-1 lands only together with phase 2, the native
    Integer type in pyjs (section 4), in one queue window. Python's measured model puts the boxed native type at about

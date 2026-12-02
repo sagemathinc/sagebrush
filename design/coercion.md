@@ -572,6 +572,7 @@ b4988e10 replays it with zero drift). Each step commits its allow file as `desig
    | X4 | Action base change without a coercion $B \to P$ | `Mat(RR,2) * RIF(1)` is over RIF (§6) | rows8 |
    | X5 | Comparison without a common parent | False, not an error (§6) | rows1, rows3 |
    | X6 | **Known wrong, not an accepted exception** (William, Nov 29: Python's `int` must keep Python's semantics in Sage mode, `int(2)/int(3)` is `0.6666666666666666` where `2/3` is a rational) | In pyjs `Integer` is `int` itself (its methods are installed on `int`), so `parent(int(2))` is ZZ, not `<class 'int'>`, `int(2)/int(3)` is `2/3`, and `ZZ(2) + numpy.int64(3)` is NumPy's reflected answer. M1b replaces this with a distinct Integer type. | B22's 32 `binary\|ZZ:*\|np*int*` add and mul rows (`design/coercion-rows/m1-gate-allow.json`, as known wrong until M1b) |
+   | X7 | **A deliberate improvement over Sage** (William, Dec 1-2): `Integer` is a subclass of `int`, so `isinstance(ZZ(2), int)` is True where Sage gives False. William: *"in sagemath I WANTED to do that, but it's just not possible, because in sage Integer is a Cython extension type and it can't derive from built in types. So I'm glad we can do this in sagebrush."* | The 230 `isinstance(..., int)` checks of the library and Python's own APIs accept Sage's integers directly (design/integer.md §2, §6). | design/integer.md's operator rows |
 
    How the model reproduces them:
    - X1 by terminal negatives (§4 step 2): SR's rule answers False for unembedded fields;
