@@ -734,11 +734,13 @@ def _fun_key(x):
     if x.F._char or x.v.denominator()._c != [1]:
         return x
     cs = [_Fraction(c) for c in x.v.numerator()._c]
+    if len(cs) <= 1:
+        # (a constant is the number it equals over Z too: {(Z!1)/(Z!2), 1/2} has one element)
+        c = cs[0] if cs else _Fraction(0)
+        return int(c) if c.denominator == 1 else c
     if any(c.denominator != 1 for c in cs) and x.F._ground is _ZZ:
         return x  # (over Z, (y + 1)/2 is no polynomial of Z[y])
     cs = [int(c) if c.denominator == 1 else c for c in cs]
-    if len(cs) <= 1:
-        return cs[0] if cs else 0
     return _zq_ring(_sp.ZZ if x.F._ground is _ZZ else _sp.QQ)(cs)
 
 
@@ -3864,8 +3866,10 @@ def _in(x, s, pos=None, op="in"):
         try:
             return s._magma_contains(x)
         except MagmaError as e:
-            if e.pos is None and e.where == "'in'":
-                e.pos = pos  # (at the in, as Magma shows it)
+            if e.where == "'in'":
+                if e.pos is None:
+                    e.pos = pos  # (at the in, as Magma shows it)
+                e.where = "'%s'" % op  # (notin's own name in its error, as Magma's)
             raise
     if isinstance(s, str):
         return x in s

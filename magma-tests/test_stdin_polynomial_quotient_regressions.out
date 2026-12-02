@@ -55,3 +55,10 @@ true
 1/2
 3/2 -1/2 1/2
 1/2
+1
+1
+
+>> "a" notin F;
+       ^
+Runtime error in 'notin': Bad argument types
+

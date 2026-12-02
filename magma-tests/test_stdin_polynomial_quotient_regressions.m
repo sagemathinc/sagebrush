@@ -48,3 +48,7 @@ Evaluate(a*x^300, 1);
 Evaluate(a+x^300, 1), Evaluate(a-x^300, 1), Evaluate(a/x^300, 1);
 b := y^40/(y^20+1);
 Evaluate(b*y^300, 1);
+// a constant quotient over Z in a set with the rational it equals; notin's error names notin
+#{(Z!1)/(Z!2), 1/2};
+#{1/2, (Z!1)/(Z!2)};
+"a" notin F;
