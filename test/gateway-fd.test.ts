@@ -161,6 +161,37 @@ test("not JSON, or a line over the frame bound, ends the transport with its clos
   assert.equal(await k2.exited, 1);
 });
 
+test("a hello that isn't UTF-8 ends the transport with 1007, as the paired WebSocket's text frames do", async () => {
+  const k = start();
+  k.io.write(Buffer.concat([Buffer.from('{"jsonrpc":"2.0","id":"a'), Buffer.from([0xff]), Buffer.from('","method":"hello","params":{}}\n')]));
+  assert.deepEqual(await k.next((m) => "close" in m), { close: 1007, reason: "not UTF-8" });
+  assert.equal(await k.exited, 1);
+});
+
+test("any inherited fd from 3 up: fd 4000 is served (its EOF closes 1000, exit 0); 10000 is parsed; a closed fd is said in words", async () => {
+  // (4000: past 1024; under the usual hard limit on open files, which a child needs above the fd it inherits)
+  const stdio: any[] = ["ignore", "pipe", "pipe", ...Array(4000 - 3).fill("ignore"), "pipe"];
+  const p = spawn(process.execPath, [join(DIST, "src", "cli.js"), "--gateway-fd", "4000", "--dir", mkdtempSync(join(tmpdir(), "sb-gw-fd-"))], { stdio });
+  const io = (p.stdio as any[])[4000] as Duplex;
+  let got = "";
+  io.setEncoding("utf8");
+  io.on("data", (c: string) => (got += c));
+  io.on("error", () => {});
+  const exited = new Promise<number | null>((res) => p.on("exit", (code) => res(code)));
+  io.end();
+  assert.equal(await exited, 0);
+  assert.deepEqual(JSON.parse(got.trim().split("\n").pop()!), { close: 1000, reason: "the host ended the stream" });
+  // (an fd that isn't open, as under npx, whose child keeps only 0-2; 10000 is an fd, not an unknown argument)
+  for (const fd of ["9", "10000"]) {
+    const q = spawn(process.execPath, [join(DIST, "src", "cli.js"), "--gateway-fd", fd], { stdio: ["ignore", "pipe", "pipe"] });
+    let err = "";
+    q.stderr!.setEncoding("utf8");
+    q.stderr!.on("data", (s: string) => (err += s));
+    assert.notEqual(await new Promise((res) => q.on("exit", res)), 0);
+    assert.match(err, new RegExp(`fd ${fd} is not an open stream .*not npx`));
+  }
+});
+
 test("the gate: a host that stops reading while a run prints a lot gets 1013 (or the stream's slow end), with the thread free", async () => {
   // (in-process, over a real unix socket, with a small gate: one run's events (at most 4 MiB) can't pass the 7 MiB
   // production gate, so the gate is the same code with smaller caps)

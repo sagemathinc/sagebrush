@@ -46,11 +46,11 @@ if (require("node:worker_threads").isMainThread && !process.versions.bun && !pro
   // Older Node 22 releases lack it; their synchronous wrapper never loads
   // the bundle or retries a program and preserves the child's exit status.
   if (typeof process.execve === "function") process.execve(process.execPath, args, env);
-  // (the fallback keeps the descriptor `--gateway-fd N` names, as execve would: "inherit" alone passes only 0-2)
-  const stdio = ["inherit", "inherit", "inherit"];
-  const g = process.argv.indexOf("--gateway-fd");
-  const fd = g >= 0 ? Number(process.argv[g + 1]) : NaN;
-  if (Number.isInteger(fd) && fd >= 3 && fd < 1024) { while (stdio.length < fd) stdio.push("ignore"); stdio.push(fd); }
+  // (the fallback keeps the descriptor of `sagebrush --gateway-fd N`, as execve would: "inherit" alone passes only
+  //  0-2.  Only as the command, the first argument, where the CLI reads it: anywhere else it is a program's argument)
+  let stdio = "inherit";
+  const fd = process.argv[2] === "--gateway-fd" && /^\d{1,5}$/.test(process.argv[3] ?? "") ? Number(process.argv[3]) : NaN;
+  if (fd >= 3 && fd <= 65535) stdio = [...["inherit", "inherit", "inherit"], ...Array(fd - 3).fill("ignore"), fd];
   const child = require("node:child_process").spawnSync(process.execPath, args.slice(1), { env, stdio });
   if (child.error) {
     process.stderr.write(`sagebrush: cannot restart Node with ${trapFlag}: ${child.error.message}\n`);

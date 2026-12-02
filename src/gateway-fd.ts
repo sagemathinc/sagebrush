@@ -26,6 +26,7 @@
 import { LocalGateway } from "./local-gateway";
 import { PAIR_LIMITS, pageKeyError, strictJson } from "./notebook-pair";
 import { randomBytes } from "crypto";
+import { fstatSync } from "fs";
 import { Socket } from "net";
 
 const GATE_DRAIN_MS = 2000;
@@ -150,19 +151,24 @@ export async function serveFd(sock: Socket, opts: { dir?: string; port?: any; ca
   const done = new Promise<void>((r) => (finished = r));
   const conn = new FdConn(sock, (code) => { closedWith = code; finished(); }, opts.caps);
   const server = new FdServer(conn, { dir: opts.dir, port: opts.port });
-  let buf = "";
-  sock.setEncoding("utf8");
-  sock.on("data", (chunk: string) => {
+  // (bytes, split on "\n" and each line decoded strictly: a line that isn't UTF-8 closes 1007, as the paired
+  //  WebSocket's text frames do, never a U+FFFD the gateway would then accept)
+  let buf: Buffer = Buffer.alloc(0);
+  const utf8 = new TextDecoder("utf-8", { fatal: true });
+  sock.on("data", (chunk: Buffer) => {
     if (conn.closed) return; // (nothing is read after the close)
-    buf += chunk;
+    buf = buf.length ? Buffer.concat([buf, chunk]) : chunk;
     let i;
-    while ((i = buf.indexOf("\n")) >= 0 && !conn.closed) {
-      const line = buf.slice(0, i);
-      buf = buf.slice(i + 1);
-      if (line.length) server.line(line);
+    while ((i = buf.indexOf(0x0a)) >= 0 && !conn.closed) {
+      const line = buf.subarray(0, i);
+      buf = buf.subarray(i + 1);
+      if (!line.length) continue;
+      let text: string;
+      try { text = utf8.decode(line); } catch { conn.close(1007, "not UTF-8"); break; }
+      server.line(text);
     }
     // (a line still unterminated past the frame bound is refused now, not buffered without end)
-    if (Buffer.byteLength(buf) > PAIR_LIMITS.frame) conn.close(1009, "message too big");
+    if (buf.length > PAIR_LIMITS.frame) conn.close(1009, "message too big");
   });
   sock.on("end", () => conn.close(1000, "the host ended the stream"));
   sock.on("error", () => conn.close(1011, "the stream broke"));
@@ -180,9 +186,18 @@ export async function runGatewayFd(args: string[]): Promise<number> {
   let dir: string | undefined, fd: number | null = null;
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--dir" && args[i + 1]) dir = args[++i];
-    else if (fd === null && /^[3-9]$|^[1-9]\d{1,3}$/.test(args[i])) fd = Number(args[i]);
+    else if (fd === null && /^(?:[3-9]|[1-9]\d{1,9})$/.test(args[i]) && Number(args[i]) <= 2 ** 31 - 1) fd = Number(args[i]);
     else throw new Error(`sagebrush --gateway-fd: unknown argument ${args[i]}`);
   }
   if (fd === null) throw new Error("sagebrush --gateway-fd takes the protocol's file descriptor, 3 or above");
-  return serveFd(new Socket({ fd, readable: true, writable: true }), { dir });
+  // (a descriptor that isn't open here, as under npx, whose child keeps only 0-2, is said in words, not as Node's
+  //  "Unsupported fd type")
+  let sock: Socket;
+  try {
+    fstatSync(fd);
+    sock = new Socket({ fd, readable: true, writable: true });
+  } catch (e: any) {
+    throw new Error(`sagebrush --gateway-fd: fd ${fd} is not an open stream (${e?.code ?? e?.message}); run the installed sagebrush itself, not npx, whose child keeps only fds 0-2`);
+  }
+  return serveFd(sock, { dir });
 }

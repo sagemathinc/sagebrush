@@ -88,7 +88,8 @@ const USAGE = `usage: sagebrush [-c cmd | -m mod | file | -] [args]
   --gateway-fd N [--dir DIR]
            a kernel for one page over the stream inherited as fd N (the
            agent host's kernel stream): the local gateway's protocol, all
-           four languages
+           four languages; run the installed sagebrush itself, not npx
+           (npx's child keeps only fds 0-2)
   notebook [DIR] [--port N] [--no-browser]
            the Sagebrush notebook in your browser, running Python here;
            notebooks are the .ipynb files in DIR

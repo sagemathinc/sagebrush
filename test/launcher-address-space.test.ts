@@ -19,7 +19,7 @@ function probe(options: any = {}) {
     platform: options.platform ?? "linux", versions: options.versions ?? { node: "26.13.1" },
     allowedNodeEnvironmentFlags: new Set(options.unsupported ? [] : ["--disable-wasm-trap-handler"]),
     execArgv: options.execArgv ?? ["--stack-trace-limit=12"], env,
-    execPath: "/usr/bin/node", argv: ["/usr/bin/node", "/tmp/sagebrush.cjs", "--sage", "-c", "print(1)"],
+    execPath: "/usr/bin/node", argv: ["/usr/bin/node", "/tmp/sagebrush.cjs", ...(options.args ?? ["--sage", "-c", "print(1)"])],
     pid: 123, stderr: { write: (s: string) => calls.push(["stderr", s]) },
     exit: (code: number) => { calls.push(["exit", code]); throw STOP; },
     kill: (pid: number, signal: string) => { calls.push(["kill", pid, signal]); throw STOP; },
@@ -106,4 +106,12 @@ test("real Node restart reaches the program worker once with bounds checks enabl
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("older Node fallback keeps the fd of `sagebrush --gateway-fd N`, and only as the command", () => {
+  const gw = probe({ oldNode: true, args: ["--gateway-fd", "5"] });
+  assert.deepEqual(Array.from(gw.calls[0][3].stdio), ["inherit", "inherit", "inherit", "ignore", "ignore", 5]);
+  // (a program's own arguments are its own: no descriptor is taken for them, stdio stays "inherit")
+  for (const args of [["-c", "import sys; print(sys.argv[1:])", "--gateway-fd", "200"], ["--sage", "--gateway-fd", "5"], ["--gateway-fd", "2"], ["--gateway-fd", "x"]])
+    assert.equal(probe({ oldNode: true, args }).calls[0][3].stdio, "inherit", args.join(" "));
 });

@@ -13474,6 +13474,14 @@
   "owner": "CLI/runtime configuration",
   "reason": "the session's limits handed to the prompt's worker unchanged (as cliWorker's); it refuses nothing."
  },
+ "src/cli.ts :: main :: if (!(await serverLimits(lim))) return; #3": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "sagebrush-remote-compute",
+  "reason": "sagebrush --gateway-fd checks the run's --limits before serving, as every server mode does: invalid limits end it with status 2 before anything starts."
+ },
  "src/cli.ts :: promptFront :: const worker = new Worker(entry, { stdout: true, stderr: true, workerData: { sagebrushPrompt: { argv, limits } } }); #0": {
   "class": "none",
   "owner": "CLI/runtime configuration",
@@ -13503,6 +13511,54 @@
   "class": "1",
   "owner": "CLI/runtime configuration",
   "row": "src-16"
+ },
+ "src/gateway-fd.ts ::  :: import { PAIR_LIMITS, pageKeyError, strictJson } from \"./notebook-pair\"; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "sagebrush-remote-compute",
+  "reason": "The agent host's kernel stream (sagebrush --gateway-fd): the pairing protocol's bounds on one inherited fd: hello timeout, frame cap (in and unterminated), output gate caps, the hello's limits answer. Over one, that one page's stream is closed (1008, 1009, 1013); nothing else is affected."
+ },
+ "src/gateway-fd.ts :: b64url :: constructor(private readonly out: Out, private readonly onClose: (code: number) => void, readonly caps = { data: PAIR_LIMITS.outData, total: PAIR_LIMITS.outTotal }) {} #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "sagebrush-remote-compute",
+  "reason": "The agent host's kernel stream (sagebrush --gateway-fd): the pairing protocol's bounds on one inherited fd: hello timeout, frame cap (in and unterminated), output gate caps, the hello's limits answer. Over one, that one page's stream is closed (1008, 1009, 1013); nothing else is affected."
+ },
+ "src/gateway-fd.ts :: end :: this.helloTimer = this.timers.setTimeout(() => { if (!conn.paired) conn.close(1008, \"no hello in time\"); }, PAIR_LIMITS.helloMs); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "sagebrush-remote-compute",
+  "reason": "The agent host's kernel stream (sagebrush --gateway-fd): the pairing protocol's bounds on one inherited fd: hello timeout, frame cap (in and unterminated), output gate caps, the hello's limits answer. Over one, that one page's stream is closed (1008, 1009, 1013); nothing else is affected."
+ },
+ "src/gateway-fd.ts :: hello :: c.send({ jsonrpc: \"2.0\", id: msg.id, result: { protocol: 1, purpose: \"kernel\", via: \"fd\", token: c.token, nonce: this.gateway.currentNonce(), limits: { frame: PAIR_LIMITS.frame } } }); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "sagebrush-remote-compute",
+  "reason": "The agent host's kernel stream (sagebrush --gateway-fd): the pairing protocol's bounds on one inherited fd: hello timeout, frame cap (in and unterminated), output gate caps, the hello's limits answer. Over one, that one page's stream is closed (1008, 1009, 1013); nothing else is affected."
+ },
+ "src/gateway-fd.ts :: line :: if (Buffer.byteLength(text) > PAIR_LIMITS.frame) return this.conn.close(1009, \"message too big\"); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "sagebrush-remote-compute",
+  "reason": "The agent host's kernel stream (sagebrush --gateway-fd): the pairing protocol's bounds on one inherited fd: hello timeout, frame cap (in and unterminated), output gate caps, the hello's limits answer. Over one, that one page's stream is closed (1008, 1009, 1013); nothing else is affected."
+ },
+ "src/gateway-fd.ts :: serveFd :: if (buf.length > PAIR_LIMITS.frame) conn.close(1009, \"message too big\"); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "sagebrush-remote-compute",
+  "reason": "sagebrush --gateway-fd checks the run's --limits before serving, as every server mode does: invalid limits end it with status 2 before anything starts."
  },
  "src/kernel.ts :: kernelWorker :: const LINE_MAX = 1000; #0": {
   "class": "1",
@@ -14364,6 +14420,22 @@
   "owner": "sagebrush-remote-compute",
   "reason": "Pairing server text that refuses nothing: a statistic (peak buffered output or fragments), a field or option declaration, or the frame cap the hello's result advertises."
  },
+ "src/notebook-pair.ts :: hello :: if (++this.sessionWrong >= PAIR_LIMITS.wrongAttempts) { this.session = null; this.sessionWrong = 0; } #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "sagebrush-remote-compute",
+  "reason": "Pairing server (notebook --pair) protocol bounds: hello timeout, code life and wrong attempts, session wrong attempts, key sizes, unpaired sockets, frame and fragment caps, closing sockets, output gate. Over one, that socket, code or session is refused or closed; nothing else is affected."
+ },
+ "src/notebook-pair.ts :: hello :: if (this.timers.now() - this.codeIssued > PAIR_LIMITS.codeMs) return this.refuse(c, msg.id, \"refused\", \"this code expired: run the command again for a new one\"); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "sagebrush-remote-compute",
+  "reason": "sagebrush --gateway-fd checks the run's --limits before serving, as every server mode does: invalid limits end it with status 2 before anything starts."
+ },
  "src/notebook-pair.ts :: paired :: c.send({ jsonrpc: \"2.0\", id, result: { protocol: 1, purpose: \"kernel\", token: c.token, nonce: this.gateway.currentNonce(), limits: { frame: PAIR_LIMITS.frame }, ...(session ? { session } : {}) } }); #0": {
   "class": "none",
   "owner": "sagebrush-remote-compute",
@@ -14378,22 +14450,6 @@
   "reason": "Pairing server (notebook --pair) protocol bounds: hello timeout, code life and wrong attempts, session wrong attempts, key sizes, unpaired sockets, frame and fragment caps, closing sockets, output gate. Over one, that socket, code or session is refused or closed; nothing else is affected."
  },
  "src/notebook-pair.ts :: tooLong :: const tooLong = (v: unknown) => typeof v === \"string\" && v.length > PAIR_LIMITS.keyChars; #0": {
-  "class": "1",
-  "disposition": {
-   "1": "shared"
-  },
-  "owner": "sagebrush-remote-compute",
-  "reason": "Pairing server (notebook --pair) protocol bounds: hello timeout, code life and wrong attempts, session wrong attempts, key sizes, unpaired sockets, frame and fragment caps, closing sockets, output gate. Over one, that socket, code or session is refused or closed; nothing else is affected."
- },
- "src/notebook-pair.ts :: tooLong :: if (++this.sessionWrong >= PAIR_LIMITS.wrongAttempts) { this.session = null; this.sessionWrong = 0; } #0": {
-  "class": "1",
-  "disposition": {
-   "1": "shared"
-  },
-  "owner": "sagebrush-remote-compute",
-  "reason": "Pairing server (notebook --pair) protocol bounds: hello timeout, code life and wrong attempts, session wrong attempts, key sizes, unpaired sockets, frame and fragment caps, closing sockets, output gate. Over one, that socket, code or session is refused or closed; nothing else is affected."
- },
- "src/notebook-pair.ts :: tooLong :: if (this.timers.now() - this.codeIssued > PAIR_LIMITS.codeMs) return this.refuse(c, msg.id, \"refused\", \"this code expired: run the command again for a new one\"); #0": {
   "class": "1",
   "disposition": {
    "1": "shared"
