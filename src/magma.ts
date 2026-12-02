@@ -276,6 +276,21 @@ interface Fn {
   procedure: boolean;
 }
 
+/** The deepest bracket nesting of generated Python code, outside its string literals. */
+export function bracketDepth(code: string): number {
+  let depth = 0, deepest = 0, quote = "";
+  for (let i = 0; i < code.length; i++) {
+    const c = code[i];
+    if (quote) {
+      if (c === "\\") i++;
+      else if (c === quote) quote = "";
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === "(" || c === "[" || c === "{") deepest = Math.max(deepest, ++depth);
+    else if (c === ")" || c === "]" || c === "}") depth--;
+  }
+  return deepest;
+}
+
 class Parser {
   private i = 0;
   private out: string[] = [];
@@ -374,9 +389,11 @@ class Parser {
    * chain is one flat _m._chain(first, op, lambda: r, pos, ...), each right operand evaluated when its step is
    * reached, so the Python stays shallow however long the chain.  An operand that binds names (a quantifier's
    * witnesses, :=) keeps the nested form, as a lambda would make them its own.  At most MAX_OPS operators. */
-  chain(first: string, steps: { nest: (l: string) => string; op: string; r: string; pos: string }[]): string {
+  chain(first: string, steps: { nest: (l: string) => string; op: string; r: string; pos: string }[], depth = 0): string {
     if (steps.length > MAX_OPS) this.refuse(TOO_LONG);
-    if (steps.length <= CHAIN_FLAT || first.includes(":=") || steps.some((s) => s.r.includes(":="))) {
+    // (depth: the operands' own bracket depth, which a nested chain adds to: setExpr; one step stays nested, as
+    // flat it is no shallower and its lambda costs a recursive function's stack)
+    if (steps.length <= 1 || steps.length + depth <= CHAIN_FLAT || first.includes(":=") || steps.some((s) => s.r.includes(":="))) {
       return steps.reduce((l, s) => s.nest(l), first);
     }
     return `_m._chain(${first}, ${steps.map((s) => `${s.op}, lambda: ${s.r}, ${s.pos}`).join(", ")})`;
@@ -1472,12 +1489,12 @@ class Parser {
   }
 
   cmpExpr(): string {
-    const l = this.catExpr();
+    const l = this.setExpr();
     const ops: Record<string, string> = { eq: "_eq", ne: "_ne", lt: "_lt", le: "_le", gt: "_gt", ge: "_ge", in: "_in", notin: "_notin", subset: "_subset", notsubset: "_notsubset", cmpeq: "_cmpeq", cmpne: "_cmpne" };
     const t = this.peek();
     if (t.t === "kw" && ops[t.v]) {
       this.next();
-      const r = this.catExpr();
+      const r = this.setExpr();
       // eq, ne, in and notin refuse values of different kinds, pointing at
       // the operator
       if (t.v !== "cmpeq" && t.v !== "cmpne") return `_m.${ops[t.v]}(${l}, ${r}, (${t.line}, ${t.col}))`;
@@ -1487,15 +1504,43 @@ class Parser {
     return l;
   }
 
+  // (cat binds tighter than * / div mod, + - and the set operators, looser than ^ and the unary operators, as Magma 2.18-5
+  // reads it: 2/1 cat [1] is 2/(1 cat [1]), (1/2) + 2 cat [1] is (1/2) + (2 cat [1]))
   catExpr(): string {
-    const first = this.addExpr();
+    const first = this.unary();
     const steps: Parameters<Parser["chain"]>[1] = [];
     while (this.at("cat")) {
       const t = this.next();
-      const r = this.addExpr(), pos = `(${t.line}, ${t.col})`;
+      const r = this.unary(), pos = `(${t.line}, ${t.col})`;
       steps.push({ nest: (l) => `_m._cat(${l}, ${r}, ${pos})`, op: "_m._cat", r, pos });
     }
     return this.chain(first, steps);
+  }
+
+  // The set operators bind looser than + and -, each its own level, from the loosest: join, diff, sdiff, meet
+  // (Magma 2.18-5: {3} join {1,2} meet {2} is {2, 3}, {1,2,3} diff {2} join {2} is {1, 2, 3}, {1,2} diff {2}
+  // sdiff {2,3} is {1, 2}, and 1 + {2} meet {2} cat [1] is (1 + {2}) meet ({2} cat [1]), its error at the +)
+  setExpr(): string {
+    // (each level calls the next, a fixed four deep, then + and -: bounded, so no charge of its own)
+    // (a level's chain nested in its operands adds up: d diff E diff E ... join E join E, or a parenthesized chain
+    // as an operand, is one flat chain of calls when the operands' bracket depth and the steps together pass
+    // CHAIN_FLAT, as a single long chain is)
+    const ops = ["join", "diff", "sdiff", "meet"];
+    const level = (k: number): string => {
+      if (k === ops.length) return this.addExpr();
+      const first = level(k + 1);
+      const steps: Parameters<Parser["chain"]>[1] = [];
+      let d = 0;
+      while (this.at(ops[k])) {
+        const t = this.next();
+        const f = `_m._${t.v}`;
+        const r = level(k + 1), pos = `(${t.line}, ${t.col})`;
+        d = Math.max(d, bracketDepth(r));
+        steps.push({ nest: (l) => `${f}(${l}, ${r}, ${pos})`, op: f, r, pos });
+      }
+      return steps.length ? this.chain(first, steps, Math.max(d, bracketDepth(first))) : first;
+    };
+    return level(0);
   }
 
   // + - * / div mod ^ go through runtime helpers, which refuse what only
@@ -1504,9 +1549,9 @@ class Parser {
   addExpr(): string {
     const first = this.mulExpr();
     const steps: Parameters<Parser["chain"]>[1] = [];
-    while (this.at("+") || this.at("-") || this.at("join") || this.at("diff") || this.at("sdiff")) {
+    while (this.at("+") || this.at("-")) {
       const t = this.next();
-      const f = `_m.${t.v === "+" ? "_add" : t.v === "-" ? "_sub" : `_${t.v}`}`;
+      const f = `_m.${t.v === "+" ? "_add" : "_sub"}`;
       const r = this.mulExpr(), pos = `(${t.line}, ${t.col})`;
       steps.push({ nest: (l) => `${f}(${l}, ${r}, ${pos})`, op: f, r, pos });
     }
@@ -1515,14 +1560,14 @@ class Parser {
 
   mulExpr(): string {
     const i0 = this.i;
-    const first = this.unary();
+    const first = this.catExpr();
     const i1 = this.i;
     const steps: Parameters<Parser["chain"]>[1] = [];
-    while (this.at("*") || this.at("/") || this.at("div") || this.at("mod") || this.at("meet")) {
+    while (this.at("*") || this.at("/") || this.at("div") || this.at("mod")) {
       const t = this.next();
-      const f = `_m.${{ "*": "_mul", "/": "_div", div: "_idiv", mod: "_mod", meet: "_meet" }[t.v]}`;
+      const f = `_m.${{ "*": "_mul", "/": "_div", div: "_idiv", mod: "_mod" }[t.v]}`;
       const r0 = this.i;
-      const r = this.unary(), pos = `(${t.line}, ${t.col})`;
+      const r = this.catExpr(), pos = `(${t.line}, ${t.col})`;
       if (t.v === "/" && !steps.length) this.zeroDenominator(i0, i1, r0, this.i);
       steps.push({ nest: (l) => `${f}(${l}, ${r}, ${pos})`, op: f, r, pos });
     }

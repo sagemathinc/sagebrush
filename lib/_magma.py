@@ -198,6 +198,9 @@ def _report(e, line, col):
         _sys.stdout.write("%s\n" % _wrap("Runtime error: %s" % e, 0, 0))
     else:
         um = _re.search(r"local variable '([A-Za-z_][A-Za-z0-9_]*)'", str(e)) if isinstance(e, UnboundLocalError) else None
+        if um is None and isinstance(e, NameError):
+            # (the same read from a lambda the code made, a long operator chain's operand: Python's free variable)
+            um = _re.search(r"free variable '([A-Za-z_][A-Za-z0-9_]*)'", str(e))
         if um:
             # a function's local read before it is assigned: Magma's words
             v = um.group(1)
