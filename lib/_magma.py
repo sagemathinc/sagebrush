@@ -5322,12 +5322,15 @@ def _print_line(vals):
         col = len(out) - (out.rfind("\n") + 1)
         # (ConjugacyClasses' sequence, as its table: printed as a value of
         # its own only, _str1)
-        if col >= WIDTH:
+        if col >= WIDTH and not isinstance(v, str):
             # (after a full line, the value starts the next line, laid out from its first column, as Magma's: print P, []
             # puts [] on a line of its own, and print P, g a polynomial g at column 1, not as its own continuation)
             text = "\n" + (v._table() if getattr(v, "_classes_table", False) else _str(v, 0, 0))
         else:
             text = v._table() if getattr(v, "_classes_table", False) else _str(v, 0, col)
+            if col >= WIDTH and text and text[0] != "\n":
+                # (a string: on the next line, unless it starts one itself)
+                text = "\n" + text
         out += text
     _sys.stdout.write(out + "\n")
 
