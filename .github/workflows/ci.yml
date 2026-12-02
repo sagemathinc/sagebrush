@@ -1889,7 +1889,8 @@ jobs:
           name: wasm-modules-${{ github.sha }}
           path: ${{ runner.temp }}/wasm-modules
           if-no-files-found: error
-          retention-days: 3
+          # (as long as GitHub lets a reader's failed job be re-run alone, 30 days, reusing this job's upload)
+          retention-days: 30
 
   # Publishes this run's modules to the release bucket (design/wasm-artifacts.md sections 5 and 13: the pinned build,
   # or master's build of a source whose pin is pending, which wasm-pins then commits): only for a push to master

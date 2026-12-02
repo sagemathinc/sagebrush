@@ -195,6 +195,11 @@ assert.ok(packed, "engine-wasm: the pack's directory");
 assert.equal(upload.with.path, `\${{ runner.temp }}/${packed}`, "engine-wasm: uploads the directory it packed");
 assert.ok(upload.with["retention-days"] >= 30, "engine-wasm: kept for engine-node's re-runs");
 n += 3;
+// (and the shared producer's upload, which engine-node and every other reader install where it ran, the same 30 days)
+const produced = ci.jobs["wasm-modules"].steps.find((s) => String(s.uses ?? "").startsWith("actions/upload-artifact@"));
+assert.equal(produced.with.name, "wasm-modules-${{ github.sha }}");
+assert.ok(produced.with["retention-days"] >= 30, "wasm-modules: kept for its readers' re-runs");
+n += 2;
 assert.equal(ci.jobs["engine-node"].steps.find((s) => s.uses === "./.github/actions/wasm-modules").with.artifact, "true", "engine-node: always this run's modules");
 n += 5;
 console.log(`ci runners: ${n} checks pass`);
