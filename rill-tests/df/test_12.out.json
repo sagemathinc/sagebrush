@@ -131,6 +131,60 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] k v\n<0 rows> (or 0-length row.names)\n  k v.x v.y\n1 1   1   3\n2 2   2   4\n"
+  },
+  {
+   "id": "merge-composite-exact",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  k j v w\n1 1 a 1 4\n2 2 b 2 3\n      k j v w\n1 FALSE 1 2 4\n2  TRUE 1 1 3\n  k j v w\n1 1 1 1 3\n2 2 1 2 4\n"
+  },
+  {
+   "id": "merge-composite-print-alike",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    k j  v  w\n1 0.3 1 10 20\n"
+  },
+  {
+   "id": "merge-composite-na-text",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     k j v w\n1    a 1 2 4\n2 <NA> 1 1 3\n"
+  },
+  {
+   "id": "merge-composite-cr",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     k    j v w\n1 a\\rb    c 1 3\n2    a b\\rc 2 3\n"
+  },
+  {
+   "id": "merge-one-key-print-alike",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] k v w\n<0 rows> (or 0-length row.names)\n"
+  },
+  {
+   "id": "merge-error-by-inf",
+   "status": 1,
+   "stderr": "Error in fix.by(by.x, x) : 'by' must match numbers of columns\nCalls: merge -> merge.data.frame -> fix.by\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "merge-error-by-negative",
+   "status": 1,
+   "stderr": "Error in fix.by(by.x, x) : 'by' must match numbers of columns\nCalls: merge -> merge.data.frame -> fix.by\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "merge-zero-columns",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5 0\n"
+  },
+  {
+   "id": "merge-by-row-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Row.names id.x x id.y  y\n1         1    3 c    1 10\n2         2    1 a    3 30\n"
   }
  ],
  "file": "rill-tests/df/test_12.R",

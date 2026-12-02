@@ -7,19 +7,29 @@ sort = TRUE, suffixes = c(".x", ".y")), as merge.data.frame:
 
 - by, by.x and by.y name the key columns (names, positions, or a logical per column).  A row of x and a row of y
   match when their keys are equal: numbers (and logicals) by value, strings exactly; NA matches NA and NaN NaN.
+  With several keys R matches their values joined as text instead: numbers that print alike match, a missing
+  string matches "NA", and a carriage return inside a key can match across keys.  Rill never copies those false
+  matches: it refuses where R's text would match otherwise.
   With no key columns, every row of x is paired with every row of y, x's varying fastest.
 - the result has a row per matching pair, each row of x with its matches in y's order; with all.x, then each row of x
   without a match (y's columns NA); with all.y, then each row of y without one (x's columns NA, the keys y's).
   sort = TRUE orders the rows by the keys, the first key first (numbers by value, strings by R's collation, NaN and
-  then NA last), keeping that order among equal keys.
+  then NA last), keeping that order among equal keys.  (R leaves the order of sort = FALSE unspecified; Rill's is
+  the one above.)
 - its columns: the keys (named by.x), x's other columns, then y's; a name in both x's and y's other columns gets
   suffixes[1] in x and suffixes[2] in y, and a column of y named as one of the keys gets suffixes[2].  A key column
   takes y's type where y's rows without a match make it wider (an integer key with a double one, as c()).
 
 Refused: factor keys (R orders their rows by codes or labels depending on the rows), a key that is a number in one
-data frame and a string in the other, incomparables, no.dups = FALSE, names left duplicated after the suffixes, and
-data frames with a repeated column name.
+data frame and a string in the other, by = 0 or "row.names" (the row names), a fractional position, incomparables,
+no.dups = FALSE, names left duplicated after the suffixes, and data frames with a repeated column name.
+
+Memory: the plan (names, key positions, the result's names) is reserved a column at a time before it is built, and
+its bytes join the two later reservations; the result's reservation counts its automatic row names and each row's
+pair of indices even without output columns.
 """
+
+import itertools
 
 from . import mem
 from .eval import NotSupported, RError
@@ -30,8 +40,12 @@ _RANK = {"logical": 0, "integer": 1, "double": 2}
 # themselves, at most a double each; measured on the CLI's engine and CPython's tracemalloc, and pinned in
 # test/rill.test.ts)
 KEY_ROW_BYTES = 96
+# (a column while merge() is planned: its name in copies and sets, its position in lists and sets, its suffixed name;
+# then its column object in the result.  Measured under CPython's tracemalloc at about 250 bytes, with 5,000 key
+# columns a side, and pinned in test/rill.test.ts)
+PLAN_COL_BYTES = 320
 # (a result row while it is ordered: its pair of row indices and its sort key's tuple, beyond the key values)
-PAIR_BYTES = 96
+PAIR_BYTES = 128
 
 
 def _factors():
@@ -62,7 +76,7 @@ def _flag(v, what, default):
 
 def _fix_by(by, df, which):
     """fix.by(by.x, x): the key columns' positions in df."""
-    names = list(df.attrs["names"].data)
+    names = df.attrs["names"].data
     call = Lang(sym("fix.by"), [(None, sym("by." + which)), (None, sym(which))])
     frames = ["merge", "merge.data.frame", "fix.by"]
     if by is NULL:
@@ -70,15 +84,24 @@ def _fix_by(by, df, which):
     if not isinstance(by, RVector) or (by.attrs and set(by.attrs) != {"names"}):
         raise NotSupported("merge(by =) of this kind of value")
     if by.type == "character":
+        if "row.names" in by.data:
+            raise NotSupported('merge(by = "row.names")')
+        where = {}
+        for j, n in enumerate(names):
+            where[n] = j if n not in where else None
         at = []
         for s in by.data:
-            hits = [j for j, n in enumerate(names) if n == s]
-            if s is None or len(hits) != 1:
+            if s is None or where.get(s) is None:
                 raise _error("'by' must specify a uniquely valid column", call, frames)
-            at.append(hits[0])
+            at.append(where[s])
     elif by.type in ("integer", "double"):
-        if any(e is None or e != e or e != int(e) or not 1 <= e <= len(names) for e in by.data):
+        if 0 in by.data:
+            raise NotSupported("merge(by = 0), by the row names")
+        if any(e is None or e != e or not 1 <= e <= len(names) for e in by.data):
             raise _error("'by' must match numbers of columns", call, frames)
+        if any(e != int(e) for e in by.data):
+            # (R truncates a fractional position)
+            raise NotSupported("merge(by =) of a fractional column position")
         at = [int(e) - 1 for e in by.data]
     elif by.type == "logical":
         if len(by.data) != len(names):
@@ -93,10 +116,8 @@ def _fix_by(by, df, which):
     return at
 
 
-def _check(df, what):
-    from .frames import _column_ok, is_df
-    if not is_df(df):
-        raise NotSupported("merge() of %s that isn't a data frame" % what)
+def _check(df):
+    from .frames import _column_ok
     names = df.attrs["names"].data
     if len(set(names)) != len(names):
         raise NotSupported("merge() of a data frame with a repeated column name")
@@ -126,9 +147,27 @@ def _hashable(e, kind):
 
 def merge(sess, call, args):
     """merge(x, y, ...): see the module's docstring."""
+    from .frames import is_df
     x, y = _arg(args, "x"), _arg(args, "y")
-    _check(x, "x")
-    _check(y, "y")
+    for v, what in ((x, "x"), (y, "y")):
+        if not is_df(v):
+            raise NotSupported("merge() of %s that isn't a data frame" % what)
+    # (the plan, each made a column at a time: the names, the keys' positions, the result's names; kept while the
+    # rows are matched and the result is made, its bytes joining their reservations)
+    held = (len(x.data) + len(y.data)) * PLAN_COL_BYTES
+    with mem.reserve(0, "list", extra_bytes=held):
+        x_, y_, bx, by_, kinds, names, flags = _plan(call, args, x, y)
+    all_x, all_y, order = flags
+    if bx:
+        pairs = _pairs(x, y, bx, by_, kinds, all_x, all_y, held)
+    else:
+        pairs = None
+    return _result(x, y, bx, by_, kinds, pairs, order, names, held)
+
+
+def _plan(call, args, x, y):
+    _check(x)
+    _check(y)
     if _arg(args, "incomparables", NULL) is not NULL:
         raise NotSupported("merge(incomparables =)")
     if not _flag(_arg(args, "no.dups"), "no.dups", True):
@@ -165,33 +204,34 @@ def merge(sess, call, args):
             raise NotSupported("merge() by a key that is a number in one data frame and a string in the other")
         kinds.append(kx)
     names = _names(xnames, ynames, bx, by_, suffixes)
-    if bx:
-        pairs = _pairs(x, y, bx, by_, kinds, all_x, all_y)
-    else:
-        pairs = None
-    return _result(x, y, bx, by_, kinds, pairs, order, names)
+    return x, y, bx, by_, kinds, names, (all_x, all_y, order)
 
 
 def _names(xnames, ynames, bx, by_, suffixes):
     """The result's names: the keys (x's), x's other columns, then y's, suffixed where they clash."""
+    sx, sy = set(bx), set(by_)
     keys = [xnames[i] for i in bx]
-    xr = [n for i, n in enumerate(xnames) if i not in bx]
-    yr = [n for j, n in enumerate(ynames) if j not in by_]
-    out = keys + [n + suffixes[0] if n in yr else n for n in xr] + \
-        [n + suffixes[1] if n in xr or n in keys else n for n in yr]
+    xr = [n for i, n in enumerate(xnames) if i not in sx]
+    yr = [n for j, n in enumerate(ynames) if j not in sy]
+    inx, iny = set(xr) | set(keys), set(yr)
+    out = keys + [n + suffixes[0] if n in iny else n for n in xr] + \
+        [n + suffixes[1] if n in inx else n for n in yr]
     if len(set(out)) != len(out):
         raise NotSupported("merge() whose result's names stay duplicated after the suffixes")
     return out
 
 
-def _pairs(x, y, bx, by_, kinds, all_x, all_y):
+def _pairs(x, y, bx, by_, kinds, all_x, all_y, held):
     """The result's rows as (x's row, y's row) pairs, None where a side has no row: the matches, each row of x with
     its matches in y's order, then x's rows without one (all.x), then y's (all.y)."""
     from .frames import nrow_of
     nx, ny = nrow_of(x), nrow_of(y)
     k = len(bx)
     # (each row's key, its values at most a double each, and y's table of them)
-    with mem.reserve(0, "list", (k * (nx + ny), "double"), extra_bytes=(nx + ny) * KEY_ROW_BYTES):
+    with mem.reserve(0, "list", (k * (nx + ny), "double"), *([(k * (nx + ny), "character")] if k > 1 else []),
+                     extra_bytes=(nx + ny) * KEY_ROW_BYTES + held):
+        if k > 1:
+            _composite_check(x, y, bx, by_, kinds)
         ykeys = {}
         for j in range(ny):
             key = tuple(_hashable(y.data[c].data[j], kd) for c, kd in zip(by_, kinds))
@@ -215,6 +255,36 @@ def _pairs(x, y, bx, by_, kinds, all_x, all_y):
     return nx, ny, hit, used, count, all_x, all_y
 
 
+def _composite_check(x, y, bx, by_, kinds):
+    """R matches two or more keys by their values joined as text (as.character, joined by a carriage return), not
+    by the values: numbers that print alike match, a string with a carriage return can match across keys, and a
+    missing string matches "NA".  Rill matches by the values, and refuses where R's text would match otherwise."""
+    from .base import coerce_elt
+    for i, j, kd in zip(bx, by_, kinds):
+        cx, cy = x.data[i], y.data[j]
+        if kd == "string":
+            seen_na = seen_text = False
+            for e in itertools.chain(cx.data, cy.data):
+                if e is None:
+                    seen_na = True
+                elif e == "NA":
+                    seen_text = True
+                elif "\r" in e:
+                    raise NotSupported("merge() by several keys, one of them a string with a carriage return")
+            if seen_na and seen_text:
+                raise NotSupported('merge() by several keys, one of them both NA and "NA"')
+            continue
+        text = {}
+        for c in (cx, cy):
+            for e in c.data:
+                if e is None or (c.type == "double" and e != e):
+                    continue
+                t = coerce_elt(e, c.type, "character") if c.type != "logical" else coerce_elt(int(e), "integer",
+                                                                                                "character")
+                if text.setdefault(t, e) != e:
+                    raise NotSupported("merge() by several keys, one of them numbers that print alike but differ")
+
+
 def _sort_key(values, kinds, skey):
     """A row's keys as sort = TRUE orders them: numbers by value, strings by R's collation, NaN then NA last."""
     out = []
@@ -230,7 +300,7 @@ def _sort_key(values, kinds, skey):
     return tuple(out)
 
 
-def _result(x, y, bx, by_, kinds, pairs, order, names):
+def _result(x, y, bx, by_, kinds, pairs, order, names, held):
     from .collate import Sorting
     from .base import coerce_elt
     from .frames import _auto_rows, make_df, nrow_of
@@ -239,18 +309,19 @@ def _result(x, y, bx, by_, kinds, pairs, order, names):
         count = nx * ny
     else:
         nx, ny, hit, used, count, all_x, all_y = pairs
-    xr = [i for i in range(len(x.data)) if i not in bx]
-    yr = [j for j in range(len(y.data)) if j not in by_]
+    xr = [i for i in range(len(x.data)) if i not in set(bx)]
+    yr = [j for j in range(len(y.data)) if j not in set(by_)]
     cols = [x.data[i] for i in bx] + [x.data[i] for i in xr] + [y.data[j] for j in yr]
     # (the string keys, read once to size their collation keys)
     strings = (s for i, j, kd in zip(bx, by_, kinds) if order and pairs is not None and kd == "string"
                for col in (x.data[i], y.data[j]) for s in col.data if s is not None)
     k = len(bx)
-    held = (nx + ny) * KEY_ROW_BYTES if pairs is not None else 0
-    # (the result's columns, a cell each; each row's pair of indices and, to sort them, its keys; x's rows' matches
-    # and y's matched rows, still held)
-    with Sorting(lambda extra: mem.reserve(0, "list", *[(count, c.type) for c in cols], (count * k, "double"),
-                                           extra_bytes=count * PAIR_BYTES + held + extra), strings) as skey:
+    held += (nx + ny) * KEY_ROW_BYTES if pairs is not None else 0
+    # (the result's columns, a cell each; each row's pair of indices, its automatic row name and, to sort them, its
+    # keys; the plan, x's rows' matches and y's matched rows, still held)
+    with Sorting(lambda extra: mem.reserve(count, "integer", *[(count, c.type) for c in cols], (count * k, "double"),
+                                           extra_bytes=count * PAIR_BYTES + len(cols) * PLAN_COL_BYTES + held
+                                           + extra), strings) as skey:
         if pairs is None:
             rows = [(i, j) for j in range(ny) for i in range(nx)]
         else:

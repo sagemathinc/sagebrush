@@ -108,3 +108,26 @@ merge(mtcars[1:3, 1:3], mtcars[2:4, c(1, 4)])
 #-- merge-common-columns
 merge(data.frame(k = 1:2, v = 1:2), data.frame(k = 1:2, v = 3:4))
 merge(data.frame(k = 1:2, v = 1:2), data.frame(k = 1:2, v = 3:4), by = "k")
+#-- merge-composite-exact
+merge(data.frame(k = c(1, 2), j = c("a", "b"), v = 1:2), data.frame(k = c(2, 1), j = c("b", "a"), w = 3:4))
+merge(data.frame(k = c(TRUE, FALSE), j = 1, v = 1:2), data.frame(k = c(1, 0), j = 1, w = 3:4))
+merge(data.frame(k = c(1L, 2L), j = 1, v = 1:2), data.frame(k = c(1, 2), j = 1, w = 3:4))
+#-- merge-composite-print-alike
+merge(data.frame(k = 0.1 + 0.2, j = 1, v = 10), data.frame(k = 0.3, j = 1, w = 20))
+#-- merge-composite-na-text
+merge(data.frame(k = c(NA, "a"), j = 1, v = 1:2), data.frame(k = c("NA", "a"), j = 1, w = 3:4))
+#-- merge-composite-cr
+merge(data.frame(k = c("a\rb", "a"), j = c("c", "b\rc"), v = 1:2), data.frame(k = "a", j = "b\rc", w = 3))
+#-- merge-one-key-print-alike
+merge(data.frame(k = 0.1 + 0.2, v = 10), data.frame(k = 0.3, w = 20))
+#-- merge-error-by-inf
+a <- data.frame(id = c(3, 1), x = c("c", "a")); b <- data.frame(id = c(1, 3), y = c(10, 30))
+merge(a, b, by = Inf)
+#-- merge-error-by-negative
+a <- data.frame(id = c(3, 1), x = c("c", "a")); b <- data.frame(id = c(1, 3), y = c(10, 30))
+merge(a, b, by = -1)
+#-- merge-zero-columns
+dim(merge(data.frame(k = 1:5)[FALSE], data.frame(k = 1)[FALSE]))
+#-- merge-by-row-names
+a <- data.frame(id = c(3, 1), x = c("c", "a")); b <- data.frame(id = c(1, 3), y = c(10, 30))
+merge(a, b, by = 0)

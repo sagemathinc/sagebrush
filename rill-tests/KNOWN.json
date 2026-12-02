@@ -191,6 +191,26 @@
    "reason": "the chi-squared distribution (pchisq, qchisq), a later distributions PR (A3)",
    "sha256": "e47851eaebd5f8daf6718f0ac16116664f9ecb7fe56563d9dd1675125c58b98e"
   },
+  "rill-tests/df/test_12.R#merge-composite-print-alike": {
+   "class": "r-inexact",
+   "reason": "R matches several keys by their printed text, so 0.1 + 0.2 meets 0.3: Rill matches values and refuses where the text would differ",
+   "sha256": "7c62fb6c2ae484b993838119b8c2010ee8cfdba290d4d2d7e847120f0a30716b"
+  },
+  "rill-tests/df/test_12.R#merge-composite-na-text": {
+   "class": "r-inexact",
+   "reason": "R matches several keys by their printed text, so NA meets \"NA\": Rill matches values and refuses where the text would differ",
+   "sha256": "6c0f5aa25f3587f6afbabe5991f79d753526ce6c8e0de71050a3c3374ce66aff"
+  },
+  "rill-tests/df/test_12.R#merge-by-row-names": {
+   "class": "not-implemented",
+   "reason": "merge(by = 0), by the row names (A3: merge and aggregate)",
+   "sha256": "edb546fa956d06b296cebf6a827065bfc6854f075ae0a153f2b2c437e512e95a"
+  },
+  "rill-tests/df/test_12.R#merge-composite-cr": {
+   "class": "r-inexact",
+   "reason": "R joins several keys with a carriage return, so one inside a key can match across keys: Rill refuses such keys",
+   "sha256": "2895225944cb2f3f20f7360349b7881a3fba25b9e27453ce674083799f6f38b5"
+  },
   "rill-tests/fac/test_1.R#fac-12": {
    "class": "not-implemented",
    "reason": "replacement assignment levels(f)[2] <- (A3: replacement forms)",
