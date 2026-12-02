@@ -97,12 +97,12 @@ def _zero_nan(x):
     return math.copysign(0.0, _v(x)) if _isnan(x) else x
 
 
-def _cmul(a, b, c, d):
+def _cmul(a, b, c, d, matrix=False):
     """(a+bi)(c+di) as C's Annex G multiplication: the plain products, then, where both parts are NaN, the infinite
     operands recovered from them (Inf * (NA+1i) is NaN+Infi)."""
-    # (the operand order of each step, fitted to R 4.5.3's NA and NaN parts)
-    ac, bd, ad, bc = _m(a, c, 1), _m(b, d, 1), _m(a, d, 0), _m(b, c, 1)
-    x, y = _s(ac, bd, 0), _a(ad, bc, 1)
+    # (the operand order of each step, fitted to R 4.5.3's NA and NaN parts; outer() differs from scalar *)
+    ac, bd, ad, bc = _m(a, c, not matrix), _m(b, d, not matrix), _m(a, d, 0), _m(b, c, 1)
+    x, y = _s(ac, bd), _a(ad, bc, not matrix)
     if _isnan(x) and _isnan(y):
         inf = lambda p: p is not None and math.isinf(p)
         again = False

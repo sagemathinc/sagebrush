@@ -461,6 +461,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "  0%  25%  50%  75% 100% \n 1.0  1.5  2.0  2.5  3.0 \n[1] \"26%\"  \"100%\" \"33%\"  \"5%\"   \"12%\"  \"100%\" \"1%\"  \n[1] \"26%\"  \"1.2%\"\n50% \n  2 \n"
+  },
+  {
+   "id": "zapsmall-rounded-log",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n 0.1235  2.5617  5.0000  5.0378  7.4950  9.9900 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n0.01235 0.13117 0.25000 0.25412 0.37500 0.50000 \n   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. \n  1.000   1.050   1.100   1.112   1.167   1.235 \n"
   }
  ],
  "file": "rill-tests/stats/test_2.R",
