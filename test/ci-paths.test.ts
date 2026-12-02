@@ -794,20 +794,6 @@ test("ci.yml: node-tests sets SAGEBRUSH_SLOW_TESTS to the changes job's slow_sco
   assert.match(yml, /^ {10}SAGEBRUSH_SLOW_TESTS: \$\{\{ needs\.changes\.outputs\.slow_scope \}\}$/m);
 });
 
-test("ci.yml: node-tests' shard count is the same in its matrix, its step's name and --test-shard", () => {
-  // (a matrix of N shards over --test-shard=K/M with M != N runs some files twice or never)
-  const yml = readFileSync(join(__dirname, "..", "..", ".github", "workflows", "ci.yml"), "utf8");
-  const job = /^ {2}node-tests:\n([\s\S]*?)(?=^ {2}[\w-]+:\n)/m.exec(yml)?.[1] ?? "";
-  const matrix = /^ {8}shard: \[([\d, ]+)\]$/m.exec(job);
-  assert.ok(matrix, "node-tests has a shard matrix");
-  const shards = matrix[1].split(",").map((x) => Number(x.trim()));
-  const n = shards.length;
-  assert.deepEqual(shards, Array.from({ length: n }, (_, i) => i + 1));
-  assert.ok(n >= 3, `${n} shards`);
-  assert.deepEqual([...job.matchAll(/Node tests, shard \$\{\{ matrix\.shard \}\}\/(\d+)/g)].map((m) => Number(m[1])), [n]);
-  assert.deepEqual([...job.matchAll(/--test-shard=\$\{\{ matrix\.shard \}\}\/(\d+)/g)].map((m) => Number(m[1])), [n]);
-});
-
 test("Rill's recorded outputs select the node suite, which checks their provenance (design/rill.md §7.5)", () => {
   // (runtime paths, not an unknown path: the engine's smoke test isn't selected)
   assert.deepEqual(suites(classify(["rill-tests/arith/test_1.out.json", "rill-tests/PROVENANCE.json"])), { node: "true", web: "true", modes: "true", engine_smoke: "false", docs_only: "false" });

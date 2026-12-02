@@ -177,7 +177,7 @@ jobs:
       matrix:
         # (3 shards: 2 since the CI capacity ruling, Nov 22 2026, the org's 60 concurrent jobs, setup most of a short
         # shard; then 3, Dec 2 2026, when every merge group's node-tests ran on the same spot VMs (Xeon 8481C) at
-        # about 20 and 22 minutes a shard, the group's longest job. test/ci-paths.test.ts checks the count's three uses)
+        # about 20 and 22 minutes a shard, the group's longest job. scripts/test-ci-runners.mjs checks the count's three uses, in checks)
         shard: [1, 2, 3]
     runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 30
