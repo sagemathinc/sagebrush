@@ -292,3 +292,7 @@ x <- as.Date(0); d <- difftime(as.Date(1), x); c(is.numeric(x), is.numeric(d), i
 b <- paste0(paste(rep("9", 310), collapse = ""), " days"); seq(as.Date(0), by = b, length.out = 3)
 #-- date-seq-step-past-integer-weeks
 seq(as.Date(0), by = "3000000000 weeks", length.out = 2)
+#-- date-seq-weeks-overflow
+seq(as.Date(0), by = "306783379 weeks", length.out = 2)
+#-- date-seq-weeks-largest
+seq(as.Date(0), by = "306783378 weeks", length.out = 2)

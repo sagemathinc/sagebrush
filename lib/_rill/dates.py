@@ -640,6 +640,11 @@ def seq(sess, call, args):
             raise error("'by' is NA")
         # (a fractional count is truncated: "1.5 days" steps by 1 and "2.7 weeks" by 14, R 4.5.3)
         step = float(math.trunc(count))
+        if unit == "week" and abs(step * 7) > 2147483647:
+            # (weeks are days times 7 in integers: R 4.5.3, by = "306783379 weeks" overflows to NA)
+            from .parse import parse
+            sess.warn("NAs produced by integer overflow", parse("by * as.integer(by2[1L])")[0])
+            raise error("'by' is NA")
         if not math.isfinite(step):
             raise NotSupported("seq.Date() with a non-finite step")
         if unit in ("month", "year"):
