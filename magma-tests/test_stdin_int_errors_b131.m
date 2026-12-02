@@ -66,3 +66,13 @@ XGCD([Integers()|]);
 A := Integers(12); s := Remove([A!4], 1);
 x := GCD(s); print x, Parent(x);
 y := LCM(s); print y, Parent(y);
+// emptied sequences through a hole, a sort, of sequences: XGCD, GCD and LCM by their element type
+A := Integers(12);
+s := []; s[2] := 4; Remove(~s, 1); Remove(~s, 1); g, c := XGCD(s); g, c, Universe(c);
+XGCD(Sort(Remove([A!4], 1)));
+XGCD(Remove([[1]], 1));
+s := []; s[2] := A!4; Remove(~s, 1); Remove(~s, 1); XGCD(s);
+NextPrime(Remove([RngIntElt], 1));
+s := Sort(Remove([A!4], 1)); GCD(s), Parent(GCD(s)), LCM(s), Parent(LCM(s));
+S := []; S[2] := 3; S := Remove(S, 1); S := Remove(S, 1); XGCD(S);
+S := []; S[2] := A!4; S := Remove(S, 1); S := Remove(S, 1); GCD(S), LCM(S);
