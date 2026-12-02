@@ -15576,6 +15576,10 @@
   "owner": "pyjs JSON/runtime memory",
   "row": "src-8"
  },
+ "src/runtime/memoryview.ts :: byteFormat :: if (shape.length > 1) raise(T.NotImplementedError, \"memoryview.cast: shapes of more than one dimension are not supported\"); #0": {
+  "class": "coverage",
+  "owner": "python"
+ },
  "src/runtime/modules.ts ::  :: import { admitHeap, heapLimit } from \"./heap\"; #0": {
   "class": "none",
   "owner": "python (@sagebrush-python)"
@@ -17156,6 +17160,10 @@
   },
   "owner": "file formats/raster",
   "row": "src-13"
+ },
+ "src/runtime/zlib.ts :: zlibCompress :: if (w !== 15) raise(T.NotImplementedError, \"zlib.compress: only wbits=15 is supported\"); #0": {
+  "class": "coverage",
+  "owner": "python"
  },
  "src/sagepre.ts :: parseEllipsis :: const stack = new Int32Array(PY_MAX_NESTING + 1); #0": {
   "class": "1",

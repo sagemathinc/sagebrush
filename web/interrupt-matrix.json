@@ -8,10 +8,11 @@
    "sha": "a115103accd7f237"
   },
   "pollSites": {
+   "array.ts": 1,
    "crmath.ts": 5,
    "engine.ts": 1,
    "format.ts": 5,
-   "index.ts": 1,
+   "index.ts": 2,
    "interrupt.ts": 2,
    "json.ts": 3,
    "ld80.ts": 2,
@@ -19,7 +20,7 @@
    "mpcore.ts": 7,
    "numpy.ts": 5,
    "numpy_linalg.ts": 8,
-   "ops.ts": 3,
+   "ops.ts": 4,
    "raster.ts": 2,
    "re.ts": 2,
    "skltree.ts": 3,
