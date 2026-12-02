@@ -1,5 +1,5 @@
-# Warnings issued in NumPy's C functions (scalar and ndarray methods, multiarray functions, casts), attributed to
-# the caller as CPython attributes them; test/numpy-warning-attribution.test.ts pins the rows.
+# Warnings issued in C functions written in Python (NumPy's scalar and ndarray methods, multiarray functions, casts;
+# functools' partial and lru_cache), attributed as CPython attributes them; test/numpy-warning-attribution.test.ts pins the rows.
 import functools
 import warnings
 import numpy as np
@@ -115,3 +115,16 @@ probe_caller("ndarray.std", lambda: np.array([1j, 2j]).std(dtype=np.float64))
 probe_caller("ndarray.max", lambda: np.array([np.nan]).max(out=np.zeros((), np.int64)))
 probe_caller("ndarray.min", lambda: np.array([np.nan]).min(out=np.zeros((), np.int64)))
 probe_caller("partial(singledispatch)", lambda: functools.partial(dispatch, 7)(), "^functools$")
+
+
+def lru(maxsize):
+    @functools.lru_cache(maxsize=maxsize)
+    def cached(arg):
+        warnings.warn("cached callback", stacklevel=2)
+        return arg
+    return cached
+
+
+for size in (0, None, 128):
+    probe_caller("lru_cache(%r)" % (size,), lambda: lru(size)(7), "^functools$")
+    probe_caller("partial(lru_cache(%r))" % (size,), lambda: functools.partial(lru(size), 7)(), "^functools$")

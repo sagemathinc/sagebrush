@@ -10,6 +10,7 @@ import { join } from "node:path";
 // (category, filename, lineno), then the call under an "error" filter for module ^__main__$ and for ^numpy$.
 // The reductions' and partial(singledispatch)'s rows are the other way: CPython attributes their warnings to
 // numpy._core._methods and functools, Python code, so the caller's error filter must not match.
+// lru_cache's wrapper is C in CPython (_functools._lru_cache_wrapper), so its rows go to the caller again.
 // The rows were recorded with CPython 3.14.10 and NumPy 2.5.1 (python3 -c "$(cat test/numpy_warning_attribution_cases.py)").
 const cli = join(__dirname, "../src/cli.js");
 const code = readFileSync(join(__dirname, "../../test/numpy_warning_attribution_cases.py"), "utf8");
@@ -40,6 +41,12 @@ const CPYTHON = [
   "['ndarray.max', ['RuntimeWarning', 'RuntimeWarning'], '^__main__$ returned array(-9223372036854775808), 2 recorded']",
   "['ndarray.min', ['RuntimeWarning', 'RuntimeWarning'], '^__main__$ returned array(-9223372036854775808), 2 recorded']",
   "['partial(singledispatch)', ['UserWarning'], '^__main__$ returned 7, 1 recorded', '^functools$ raised UserWarning, 0 recorded']",
+  "['lru_cache(0)', ['UserWarning'], '^__main__$ raised UserWarning, 0 recorded', '^functools$ returned 7, 1 recorded']",
+  "['partial(lru_cache(0))', ['UserWarning'], '^__main__$ raised UserWarning, 0 recorded', '^functools$ returned 7, 1 recorded']",
+  "['lru_cache(None)', ['UserWarning'], '^__main__$ raised UserWarning, 0 recorded', '^functools$ returned 7, 1 recorded']",
+  "['partial(lru_cache(None))', ['UserWarning'], '^__main__$ raised UserWarning, 0 recorded', '^functools$ returned 7, 1 recorded']",
+  "['lru_cache(128)', ['UserWarning'], '^__main__$ raised UserWarning, 0 recorded', '^functools$ returned 7, 1 recorded']",
+  "['partial(lru_cache(128))', ['UserWarning'], '^__main__$ raised UserWarning, 0 recorded', '^functools$ returned 7, 1 recorded']",
 ];
 
 test("numpy: warnings in NumPy's C functions are attributed to their caller, as CPython's", () => {

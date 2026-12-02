@@ -1722,12 +1722,16 @@ function standsForC(f: any, helpers = false): void {
 // (a library file just run as a module, `path` its path in lib/: functools.py's own class partial, whose __call__
 // stands for C, as CPython's partial is _functools' C type.  Marked by the loader from that run's own namespace, so
 // each run of the file, a re-import too, marks its own class, and no file on sys.path, a _functools.py included,
-// takes part)
+// takes part.  So are its lru_cache wrappers, as CPython's _functools._lru_cache_wrapper is a C type: one of each of
+// _lru_cache_wrapper's three (no cache, unbounded, bounded) is made and marked, by its def line)
 export function libraryModuleRan(m: any, path: string | null): void {
   if (path !== "functools.py") return;
+  const own = (f: any): boolean => typeof f === "function" && f.$globals !== undefined && ownNamespace(f.$globals) === ownNamespace(m);
   const cls = m.partial;
   const call = isType(cls) ? lookupType(cls, "__call__") : undefined;
-  if (typeof call === "function" && call.$globals !== undefined && ownNamespace(call.$globals) === ownNamespace(m)) standsForC(call);
+  if (own(call)) standsForC(call);
+  const lru = m._lru_cache_wrapper;
+  if (own(lru)) for (const size of [0, null, 1]) standsForC(callObj(lru, [null, size, false, null]));
 }
 
 // A type's attribute as CPython's _PyType_Lookup finds it: from the type's
