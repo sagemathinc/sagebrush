@@ -232,3 +232,16 @@ goes to ENGINE, NUMERIC and Codex.
    - (d) Python's `int` semantics unchanged: the operator table, `bool`, hash and dict keys, `json`, `pickle`,
      `isinstance` and the library's 230 `int` checks.
    William: the fix must not be "integer performance fixed, everything else broken because nobody looked".
+3. Phase 2's form: **decided (Dec 2, 2026): option (a).** The prototype showed that an Integer check inside the
+   shared operators slows plain Python ints (pyperformance +2.9% at the fastest variant), and placed last it leaves
+   Integer at 5–11×. So Integer is a native box, a subclass of `int`, and only Sage-mode compiled code calls new
+   operator functions that test it first (about 2.2–3.1× on the small-integer loops, at or below today's speed on
+   big-integer loops). Python-mode code is untouched: its generated code is asserted byte-identical. William's
+   conditions hold, as measured: `int(5)*int(7)` in Sage mode stays a plain int at plain-int speed, and `range()`
+   yields plain ints, as in SageMath. The gate adds to (a)–(d):
+   - Sage-mode rows on plain ints within about 5%, interleaved and repeated;
+   - QQ, GF(p), Mod, RR, RDF, and polynomials and matrices over them: results byte-identical, with before-and-after
+     timings in both directions (Integer op X and X op Integer). Those classes unwrap an Integer to `int` where they
+     take it in (constructors, coercion maps), so their inner arithmetic stays on plain ints;
+   - the full Sage corpora and doctests.
+   The unboxed variant (about 1.2–1.5×) comes later, only if the corpora need it.
