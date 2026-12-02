@@ -118,7 +118,7 @@
   "rill-tests/df/test_12.R": {
    "cases": 22,
    "out_sha256": "b0f7cf274a9b67369676592f937705a6aa09ef568b96293bbde437f69f6249e6",
-   "r_sha256": "31bca8eddf2cb615f48a530c23e2132730bf0e17e5b6cf6dc0ce1c4046645152"
+   "r_sha256": "d8dcf1046e0903f6aec61621b56681ebdfb455d3d96e4e5ae2f493b93c15bb3d"
   },
   "rill-tests/df/test_2.R": {
    "cases": 27,

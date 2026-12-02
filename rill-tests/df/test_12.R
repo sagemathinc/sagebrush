@@ -102,7 +102,7 @@ merge(data.frame(k = c(1, 2), v = factor(c("p", "q"))), data.frame(k = c(3, 2), 
 merge(data.frame(k = c(1, 2, 2, 3), v = 1:4), data.frame(k = c(2, 2, 3, 4), w = 5:8), all.x = TRUE, sort = FALSE)
 merge(data.frame(k = c(1, 2)), data.frame(k = c(2, 1)), all = TRUE)
 #-- merge-row-names
-x <- data.frame(id = 1:3, v = c(10, 20, 30), row.names = c("r1", "r2", "r3"))
+x <- data.frame(id = 1:3, v = c(10, 20, 30), row.names = c("p1", "p2", "p3"))
 merge(x, data.frame(id = c(3, 1), w = c("c", "a")))
 merge(mtcars[1:3, 1:3], mtcars[2:4, c(1, 4)])
 #-- merge-common-columns
