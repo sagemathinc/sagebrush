@@ -122,4 +122,7 @@ python(17, ["--sage"], "from sage.all import *\nA = matrix(ZZ, [[7,8],[9,10]])\n
   ["B[float(1.5), 2]", ["TypeError", "index must be an integer"]],
   ["B[1, float(1.5)]", ["TypeError", "index must be an integer"]],
   ["B[0, 0]", ["ok", "2"]],
+  ["B[0:0, []].dimensions()", ["ok", "(0, 0)"]],
+  ["B[slice(None, None, 0), float(1.5)]", ["ValueError", "slice step cannot be zero"]],
+  ["B[0:2, 1]", ["ok", "[3]\n[0]"]],
 ]);

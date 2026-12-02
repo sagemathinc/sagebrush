@@ -1430,6 +1430,12 @@ def _ff_index(k, n):
     """a finite-field matrix's row or column index as Sage reads it: a slice as it is, else an integer (a float
     is "index must be an integer"), in range"""
     if isinstance(k, slice):
+        # (a zero step is refused here, before the other index is read, as Sage's)
+        if k.step == 0:
+            raise ValueError("slice step cannot be zero")
+        return k
+    if isinstance(k, (list, tuple)):
+        # (a list of indices, as before: an empty one selects nothing)
         return k
     import operator
     try:
