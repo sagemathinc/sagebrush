@@ -681,6 +681,21 @@ pins are committed on master after the merge (design/wasm-artifacts.md section 1
 pins recording its own source fails it. Size comparisons use the payload's `base_sha` and `head_sha`, not
 a moving master or `HEAD^1`, so a group is measured as one change.
 
+#### Reordering the queue
+
+Every queue entry is tested on top of the entries ahead of it, so a change at the front of the queue (a jump, a
+dequeue or a re-enqueue) cancels and rebuilds every group behind it; a group takes about an hour to run. On Dec 2
+2026, 134 of 206 queue runs since 07:00 UTC were cancelled this way, and master merged twice in four hours. The
+queue's policy since then:
+
+1. No jump, dequeue or re-enqueue among the entries whose groups are building (the first four, the build
+   concurrency) while they run. The one exception: dequeue just the pull request whose own change breaks groups.
+2. Jumps are batched by the coordinator, in one move, right after a group merges, at most once an hour.
+3. A jumped pull request is never reordered again before it lands.
+4. A re-enqueue after a fix goes to the back, never with `jump: true`, unless the pull request fixes master for
+   everyone.
+5. The CI report counts queue runs cancelled by reordering, per hour; the target is under 10% of runs.
+
 The guarded merge script must retain review, expected-head and required-check
 checks, first verify that master actively requires the queue (refuse if that cannot
 be confirmed), and replace its final direct merge/push with
