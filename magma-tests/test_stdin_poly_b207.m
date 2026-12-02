@@ -25,7 +25,7 @@ print (P!1)^(2^30);
 print (Q!1)^(-2^30);
 print (F!0)^(2^30);
 print Factorization((x-x)^(10^20));
-// Codex review of #2748: ^:= has no bound, negative exponents, chained empty selections, universes compared
+// ^:= has no bound, negative exponents, chained empty selections, universes compared
 f := P!(-1); f ^:= 2^30; print f;
 g := F!2; g ^:= 2^30; print g;
 print (F!0)^(-2^30);
