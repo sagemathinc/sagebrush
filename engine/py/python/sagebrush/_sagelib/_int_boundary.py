@@ -88,7 +88,8 @@ def _named(w, f):
         if v is not None:
             setattr(w, a, v)
     w.__dict__.update(getattr(f, "__dict__", None) or {})
-    w.__wrapped__ = f
+    # (to the innermost function: help() and the docs index show its signature)
+    w.__wrapped__ = getattr(f, "__wrapped__", f)
     w._int_boundary = True
     return w
 
