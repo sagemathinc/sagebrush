@@ -13,7 +13,7 @@ import math
 
 from . import collate, factors, fmt, frames, lists, mem
 from .factors import as_vector, cut, droplevels, factor, is_factor_, is_ordered, levels, nlevels, ordered
-from .frames import data_frame, dim_, head, ncol, nrow, tail
+from .frames import data_frame, dim_, dollar_assign, head, ncol, nrow, tail
 from .lists import double_bracket, is_list, list_, unlist_
 from .access import (SETTABLE_OPTIONS, as_character, as_complex, as_double, as_integer, as_logical, character_, complex_, dollar,
                      double_, index, integer_, is_character, is_complex, is_double, is_finite, is_infinite,
@@ -1689,6 +1689,7 @@ BUILTINS["labels"] = labels_
 # replacement functions, called by eval.py's replacement path (assign.py)
 BUILTINS["[<-"] = subassign
 BUILTINS["[[<-"] = subassign2
+BUILTINS["$<-"] = dollar_assign
 BUILTINS["names<-"] = names_assign
 # vector operations (vecops.py)
 BUILTINS["which"] = which
