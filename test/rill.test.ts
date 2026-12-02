@@ -594,7 +594,8 @@ cases = {
   "sort(w)": 50 * 64 + 50 * 32 + 50 * 64 + 50 * 136,
   "order(z)": 50 * 32 * 2 + 50 * 64,
   "order(x, y)": 50 * 32 * 2 + 50 * 32 * 2,
-  # (strings: the sort keys are the strings' collation keys, held as character elements)
+  # (strings: the sort keys are the strings' collation keys, held as character elements; the keys' own characters
+  # are reserved too when that fits, else comparisons build keys two at a time, so what must fit is without them)
   "sort(ch)": 2 * 136 + 2 * 32 + 2 * 136,
   "order(ch)": 2 * 32 * 2 + 2 * 136,
   "xa[j] <- 0L": 50 * 32 + 50 * 32 + 32,

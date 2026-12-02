@@ -73,8 +73,9 @@ def _strings(v, what):
     return [coerce_elt(e, v.type, "character") for e in v.data]
 
 
-def _sorted_unique(x):
-    """x's distinct non-NA values in R's order (numbers by value, strings by R's collation), as level strings."""
+def _sorted_unique(x, skey=collate.key):
+    """x's distinct non-NA values in R's order (numbers by value, strings by R's collation, skey their key
+    function: collate.Sorting's), as level strings."""
     from .base import coerce_elt
     seen = set()
     vals = []
@@ -91,7 +92,7 @@ def _sorted_unique(x):
         seen.add(e)
         vals.append(e)
     if x.type == "character":
-        vals.sort(key=collate.key)
+        vals.sort(key=skey)
     else:
         vals.sort()
     return [coerce_elt(e, x.type, "character") for e in vals] + (["NaN"] if nan else [])
@@ -119,7 +120,11 @@ def factor(sess, call, args, force_ordered=False):
         ordered = "ordered" in _class(x) if o is MISSING else _flag(o, "ordered =")
     if _arg(args, "nmax") is not MISSING:
         raise NotSupported("factor(nmax =)")
-    with mem.reserve(n, "integer", (n, "character"), (n, "character")):
+    # (the codes, the values as strings, the levels, and when they are sorted the levels' collation keys, at most
+    # one a value)
+    sorting = x.type == "character" and _arg(args, "levels") is MISSING and not was_factor
+    with collate.Sorting(lambda extra: mem.reserve(n, "integer", (n, "character"), (n, "character"), extra_bytes=extra),
+                         x.data if sorting else []) as skey:
         values = _strings(x, "factor()")
         lv = _arg(args, "levels")
         if lv is MISSING:
@@ -127,7 +132,7 @@ def factor(sess, call, args, force_ordered=False):
                 used = {c for c in x.data if c is not None}
                 levels = [l for k, l in enumerate(levels_of(x)) if k + 1 in used]
             else:
-                levels = _sorted_unique(x)
+                levels = _sorted_unique(x, skey)
         else:
             levels = _strings(lv, "factor(levels =)")
             if any(l is None for l in levels):
