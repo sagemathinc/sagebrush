@@ -96,3 +96,9 @@ options(useFancyQuotes = FALSE); order(3:1, method = "bogus")
 options(useFancyQuotes = FALSE); outer(1, 2, "rank", ties.method = "bogus")
 #-- order-error-method-in-outer
 options(useFancyQuotes = FALSE); outer(1, 2, "order", method = "bogus")
+#-- rank-error-na-last-length-in-outer
+outer(1:2, 1, "rank")
+#-- rank-error-na-last-type-in-outer
+outer(NA, "bad", "rank")
+#-- quantile-error-probs-in-outer
+outer(1:2, 1:2, "quantile")

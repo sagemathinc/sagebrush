@@ -258,7 +258,7 @@ def _int_arg(v, what, call):
             return math.inf if math.isinf(e) else int(e)
     from .values import Lang, sym
     e = RError("'lag' and 'differences' must be integers >= 1", Lang(sym("diff.default"), call.args))
-    e.frames = ("diff", "diff.default")
+    e.frames = ["diff", "diff.default"]
     raise e
 
 
@@ -745,7 +745,7 @@ def _rank_na_last_length(v, call):
         raise NotSupported("rank(na.last =) of a language object")
     if v is not None and (not isinstance(v, (RVector, RList)) or len(v.data) != 1):
         e = RError("length(na.last) == 1L is not TRUE", call)
-        e.frames = ("rank", "stopifnot")
+        e.frames = ["rank", "stopifnot"]
         raise e
 
 
@@ -777,7 +777,7 @@ def _rank_na_last(v, has_na):
         return "keep"
     if isinstance(v, RList) or is_factor(v) or v.type == "character":
         e = RError("invalid 'y' type in 'x || y'", parse("NAkeep || na.last")[0])
-        e.frames = ("rank",)
+        e.frames = ["rank"]
         raise e
     return "last" if v.data[0] != 0 else "first"
 
@@ -798,14 +798,14 @@ def rank(sess, call, args):
             # (R breaks ties with order(x, runif(...)), which meets NULL first: no random numbers drawn, R 4.5.3)
             from .parse import parse
             e = RError("argument 1 is not a vector", parse("order(x, stats::runif(sum(!nas)))")[0])
-            e.frames = ("rank", "sort.list", "order")
+            e.frames = ["rank", "sort.list", "order"]
             raise e
         if method in ("first", "last"):
             # (R sorts NULL with sort.list for these two: its error, decreasing for "last", R 4.5.3)
             where = [(None, sym("x"))] + ([("decreasing", RVector("logical", [True]))] if method == "last" else [])
             e = RError("'x' must be atomic for 'sort.list', method \"shell\" and \"quick\"\n"
                        "Have you called 'sort' on a list?", Lang(sym("sort.list"), where))
-            e.frames = ("rank", "sort.list") + ((("rev.default",) if method == "last" else ()) + ("sort.list",))
+            e.frames = ["rank", "sort.list"] + (["rev.default"] if method == "last" else []) + ["sort.list"]
             raise e
         return RVector(rtype, [])
     if not isinstance(x, RVector):

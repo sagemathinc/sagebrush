@@ -132,8 +132,10 @@ class _Pair:
     __slots__ = ("s",)
 
     def __init__(self, s):
-        if s.translate(_KNOWN):
-            raise NotSupported("ordering strings with characters other than printable ASCII and Latin letters")
+        # (a chunk at a time, as compare() checks: translating the whole string builds a copy of it)
+        for i in range(0, len(s), _CHUNK):
+            if s[i:i + _CHUNK].translate(_KNOWN):
+                raise NotSupported("ordering strings with characters other than printable ASCII and Latin letters")
         self.s = s
 
     def __lt__(self, other):
@@ -145,6 +147,10 @@ class _Pair:
 
 # the characters _prefix compares at a time: what a comparison holds besides the two strings
 _CHUNK = 4096
+# what one comparison without keys holds at its peak, its slices and two chunks' weights, with the keying's call
+# (measured with tracemalloc, CPython 3.14: 8.4 KB for ASCII strings differing at their end, 12.5 KB for Latin
+# letters, 24.7 KB for expansions, strings of 300,000 characters)
+PAIR_BYTES = 16 * _CHUNK + KEY_CALL_BYTES
 
 
 def _prefix(a, b):
@@ -221,6 +227,12 @@ class Sorting:
     def __enter__(self):
         import _memguard
         nbytes = key_bytes(self.strings)
+        if nbytes and nbytes <= PAIR_BYTES:
+            # (keys that take no more than comparing without them: held, or the sort refused for them)
+            r = self.make(nbytes)
+            r.__enter__()
+            self.held = r
+            return key
         if nbytes:
             r = self.make(nbytes)
             try:
@@ -229,7 +241,8 @@ class Sorting:
                 return key
             except _memguard.SagebrushMemoryError:
                 pass
-        r = self.make(0)
+        # (without keys, the comparisons' own working set: two strings' weights a chunk at a time)
+        r = self.make(PAIR_BYTES if nbytes else 0)
         r.__enter__()
         self.held = r
         return key if not nbytes else _Pair

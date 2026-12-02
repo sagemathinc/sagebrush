@@ -426,10 +426,52 @@ print(json.dumps(out))
   }
 });
 
+// (review of rank: the sort without keys, where their reservation doesn't fit) rank, sort and order of two strings of
+// 2,000,000 characters under a 2,000,000-byte allowance: compared without keys, a chunk at a time, within the
+// reservation (on the host's CPython, whose tracemalloc counts every allocation), and the ranks are R's
+test("§8.5: rank, sort and order of strings without their keys stay within their reservation", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse('x <- c("%s", "%s", rep("a", 4094L))' % ("a" * 2000000, "b" * 2000000))[0])
+s.evaluate(parse('o <- c("%s", "%s")' % ("b" * 2000000, "a" * 2000000))[0])
+mem._allowance = lambda: (max(0, 2000000 - mem._open[0]), None)
+reserved = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+out = {}
+for code in ['r <- rank(x)', 'r <- sort(x)', 'r <- order(x)', 'r <- rank(o)', 'r <- sort(o)', 'r <- order(o, o)']:
+    reserved[0] = 0
+    tracemalloc.start()
+    s.evaluate(parse(code)[0])
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    out[code] = [peak, reserved[0]]
+ranks = s.evaluate(parse('rank(x)[1:4]')[0]).data
+print(json.dumps({"peaks": out, "ranks": ranks}))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  for (const [code, [peak, reserved]] of Object.entries<any>(got.peaks)) {
+    assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
+  }
+  assert.deepEqual(got.ranks, [4095, 4096, 2047.5, 2047.5]);
+});
+
 test("§8.5: each builtin reserves its whole peak first: admitted at the boundary, refused one byte short", () => {
   const got = py(`
 import json
 from _rill import mem
+from _rill.collate import PAIR_BYTES, key_bytes
 from _rill.eval import Session, RError, NotSupported
 from _rill.parse import parse
 import _memguard
@@ -708,14 +750,16 @@ cases = {
   "rank(z)": 50 * 64 * 2 + 50 * 32 * 2 + 50 * 64,
   'rank(x, ties.method = "min")': 50 * 32 * 2 + 50 * 32 * 2 + 50 * 32,
   "rank(w)": 50 * 64 * 2 + 50 * 32 * 2 + 50 * 64 + 50 * 136 * 2,
-  "rank(ch)": 2 * 64 * 2 + 2 * 32 * 2 + 2 * 136,
-  "rank(lch)": 2 * 64 * 2 + 2 * 32 * 2 + 2 * 136,
-  "sort(lch)": 2 * 136 + 2 * 32 + 2 * 136,
-  "order(lch, lch)": 2 * 32 + 2 * 32 + 2 * 136 * 2,
+  # (short strings' keys, which take less than comparing without them (collate.PAIR_BYTES), are held)
+  "rank(ch)": 2 * 64 * 2 + 2 * 32 * 2 + 2 * 136 + key_bytes(["b", "a"]),
+  "rank(lch)": 2 * 64 * 2 + 2 * 32 * 2 + 2 * 136 + key_bytes(["b" * 1000, "a" * 1000]),
+  "sort(lch)": 2 * 136 + 2 * 32 + 2 * 136 + key_bytes(["b" * 1000, "a" * 1000]),
+  # (four long strings' keys take more than comparing without them: without keys, PAIR_BYTES)
+  "order(lch, lch)": 2 * 32 + 2 * 32 + 2 * 136 * 2 + PAIR_BYTES,
   # (strings: the sort keys are the strings' collation keys, held as character elements; the keys' own characters
   # are reserved too when that fits, else comparisons build keys two at a time, so what must fit is without them)
-  "sort(ch)": 2 * 136 + 2 * 32 + 2 * 136,
-  "order(ch)": 2 * 32 * 2 + 2 * 136,
+  "sort(ch)": 2 * 136 + 2 * 32 + 2 * 136 + key_bytes(["b", "a"]),
+  "order(ch)": 2 * 32 * 2 + 2 * 136 + key_bytes(["b", "a"]),
   "xa[j] <- 0L": 50 * 32 + 50 * 32 + 32,
   "xa[[3]] <- 7L": 50 * 32 + 50 * 32 + 32,
   'wa["a1"] <- 1': 51 * 64 + 50 * 32 + 64 + 51 * 32 + 51 * 136,

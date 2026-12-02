@@ -256,7 +256,7 @@
    "id": "rank-random",
    "status": 0,
    "stderr": "",
-   "stdout": "[1] 3 1 2\n"
+   "stdout": "[1] 2 1 3\n"
   },
   {
    "id": "rank-list",
@@ -286,6 +286,24 @@
    "id": "order-error-method-in-outer",
    "status": 1,
    "stderr": "Error in match.arg(method) : \n  'arg' should be one of \"auto\", \"shell\", \"radix\"\nCalls: outer -> FUN -> match.arg\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rank-error-na-last-length-in-outer",
+   "status": 1,
+   "stderr": "Error in FUN(X, Y, ...) : length(na.last) == 1L is not TRUE\nCalls: outer -> FUN -> stopifnot\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rank-error-na-last-type-in-outer",
+   "status": 1,
+   "stderr": "Error in NAkeep || na.last : invalid 'y' type in 'x || y'\nCalls: outer -> FUN\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "quantile-error-probs-in-outer",
+   "status": 1,
+   "stderr": "Error in quantile.default(X, Y, ...) : 'probs' outside [0,1]\nCalls: outer -> FUN -> quantile.default\nExecution halted\n",
    "stdout": ""
   }
  ],

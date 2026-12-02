@@ -658,7 +658,7 @@ OPERATORS = ("+", "-", "*", "/", "^", "%%", "%/%", "==", "!=", "<", ">", "<=", "
 def _in_outer(err):
     """An error from inside outer() lists it first on Rscript's "Calls:" line."""
     if not err.frames or err.frames[0] != "outer":
-        err.frames = ["outer"] + (err.frames or [])
+        err.frames = ["outer"] + list(err.frames or [])
     return err
 
 
@@ -762,7 +762,8 @@ def _outer_apply(sess, f, name, fun_call, x, y, xr, yr, extra, nx, ny, xn, yn):
         if err.call is as_call or err.call is None:
             err.call = fun_call
         if closure:
-            frames = err.frames or []
+            # (a builtin may set its frames as a tuple)
+            frames = list(err.frames or [])
             err.frames = ["FUN"] + (frames[1:] if frames[:1] == [name] else frames)
         raise _in_outer(err)
     finally:
@@ -798,7 +799,7 @@ def _outer_op(sess, call, args):
     try:
         return outer(sess, call, pair)
     except RError as err:
-        err.frames = ["%o%"] + (err.frames or [])
+        err.frames = ["%o%"] + list(err.frames or [])
         raise
 
 
