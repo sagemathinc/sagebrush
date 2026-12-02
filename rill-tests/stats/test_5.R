@@ -44,3 +44,7 @@ a <- c(a = 1, b = 2, c = 4); b <- c(2, 3, 7); m <- lm(a ~ b); m$residuals; names
 m <- lm(mpg ~ wt, data = mtcars); s <- summary(m); attr(s$cov.unscaled, "dimnames"); names(s); class(attr(m$model, "terms")); d <- data.frame(x = 1:4, y = c(2, 3, 1, 5)); lm(data = d, formula = y ~ x)$call
 #-- lm-print-controls
 m <- lm(mpg ~ wt, data = mtcars); print(m, digits = 9); print(summary(m), digits = 6); options(show.signif.stars = FALSE); summary(m)
+#-- lm-logical-response
+y <- c(TRUE, FALSE, TRUE, TRUE); x <- c(1, 2, 3, 5); lm(y ~ x)$coefficients
+#-- lm-large-offset
+x <- 1:6; y <- 1e15 + c(2, 1, 6, 7, 11, 13); summary(lm(y ~ x))

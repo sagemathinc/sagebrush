@@ -15,7 +15,7 @@ import math
 
 from . import fmt, mem
 from .eval import NotSupported, RError
-from .qr import coef, decompose, fitted, qty, residuals
+from .qr import coef, decompose, qty, residuals
 from .values import MISSING, NULL, Lang, RList, RVector, Sym, sym
 
 LM_FORMALS = ("formula", "data", "subset", "weights", "na.action", "method", "model", "x", "y", "qr", "singular.ok",
@@ -84,6 +84,9 @@ def _design(sess, terms, data, call):
     for e, v in zip(exprs, values):
         if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double") or _is_factor(v):
             raise NotSupported("lm() with a variable that isn't numeric (factors come with model.matrix)")
+        if v.type == "logical" and e is not exprs[0]:
+            # (R 4.5.3 expands a logical predictor to xFALSE and xTRUE columns, as it does a factor: refused)
+            raise NotSupported("lm() with a logical predictor (its columns come with model.matrix)")
         if n is None:
             n = len(v.data)
         elif len(v.data) != n:
@@ -175,12 +178,13 @@ def _fit(sess, call, args, terms, data, values, exprs, labels, attrs, nv, p):
     q = decompose(X, n)
     eff = qty(q, y)
     b = coef(q, eff)
-    fit = fitted(q, eff)
     # (coefficients back in the columns' order; an aliased column's is NA)
     coefs = [None] * p
     for pos, col in enumerate(q.pivot):
         coefs[col - 1] = b[pos]
     resid = residuals(q, eff)
+    # (the fit as R's lm.fit makes it: the response minus the residuals, not Q times the effects)
+    fit = [a - r for a, r in zip(y, resid)]
     rn = RVector("character", rows)
     effnames = [xnames[c - 1] for c in q.pivot[:q.rank]] + [""] * (n - q.rank)
     qr_list = _named_list([
@@ -252,6 +256,15 @@ def _tail(sess, name, x, *df):
     return 2 * v if name == "t" else v
 
 
+def _ld_sum(values):
+    """sum(x) as R sums doubles, in extended precision."""
+    from .summary import _LD
+    s = _LD()
+    for x in values:
+        s = s.add(_LD.of(x))
+    return s.to_double()
+
+
 def _div(a, b):
     """a / b as R divides doubles: by zero, an infinity of a's sign, or NaN for 0/0 (and NaN stays NaN)."""
     if b == 0:
@@ -278,9 +291,7 @@ def summary_lm(sess, obj, call=None):
     intercept = terms.attrs["intercept"].data[0]
     rdf = n - rank
     with mem.reserve(0, "double", (rank * rank + 6 * p + 2 * n, "double")):
-        rss = 0.0
-        for e in resid.data:
-            rss += e * e
+        rss = _ld_sum(e * e for e in resid.data)
         resvar = rss / rdf if rdf else math.nan
         # ((R'R)^-1 from R's inverse, in the pivoted order)
         Rinv = [[0.0] * rank for _ in range(rank)]
@@ -301,11 +312,13 @@ def summary_lm(sess, obj, call=None):
             rows.append(names[col]); est.append(b); se.append(s); tv.append(t)
             pv.append(_tail(sess, "t", t, rdf) if rdf and t == t else math.nan)
         f = fit.data
+        # (R's sums and mean in extended precision: with y near 1e15 the fitted values' spread survives)
         if intercept:
-            m = sum(f) / len(f)
-            mss = sum((v - m) ** 2 for v in f)
+            from . import summary
+            m = summary._ld_mean(lambda: iter(f), len(f))
+            mss = _ld_sum((v - m) ** 2 for v in f)
         else:
-            mss = sum(v * v for v in f)
+            mss = _ld_sum(v * v for v in f)
         r2 = _div(mss, mss + rss)
         # (R 4.5.3 warns when the residual variance is negligible against the fitted values': below 1e-30 times
         # their mean squared plus their variance)

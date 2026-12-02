@@ -131,6 +131,18 @@
    "status": 0,
    "stderr": "",
    "stdout": "\nCall:\nlm(formula = mpg ~ wt, data = mtcars)\n\nCoefficients:\n(Intercept)           wt  \n37.28512617  -5.34447157  \n\n\nCall:\nlm(formula = mpg ~ wt, data = mtcars)\n\nResiduals:\n      Min        1Q    Median        3Q       Max \n-4.543151 -2.364709 -0.125196  1.409561  6.872711 \n\nCoefficients:\n             Estimate Std. Error  t value   Pr(>|t|)    \n(Intercept) 37.285126   1.877627 19.85758 < 2.22e-16 ***\nwt          -5.344472   0.559101 -9.55904  1.294e-10 ***\n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n\nResidual standard error: 3.04588 on 30 degrees of freedom\nMultiple R-squared:  0.752833,\tAdjusted R-squared:  0.744594 \nF-statistic: 91.3753 on 1 and 30 DF,  p-value: 1.29396e-10\n\n\nCall:\nlm(formula = mpg ~ wt, data = mtcars)\n\nResiduals:\n    Min      1Q  Median      3Q     Max \n-4.5432 -2.3647 -0.1252  1.4096  6.8727 \n\nCoefficients:\n            Estimate Std. Error t value Pr(>|t|)\n(Intercept)  37.2851     1.8776  19.858  < 2e-16\nwt           -5.3445     0.5591  -9.559 1.29e-10\n\nResidual standard error: 3.046 on 30 degrees of freedom\nMultiple R-squared:  0.7528,\tAdjusted R-squared:  0.7446 \nF-statistic: 91.38 on 1 and 30 DF,  p-value: 1.294e-10\n\n"
+  },
+  {
+   "id": "lm-logical-response",
+   "status": 0,
+   "stderr": "",
+   "stdout": "(Intercept)           x \n 0.51428571  0.08571429 \n"
+  },
+  {
+   "id": "lm-large-offset",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\nCall:\nlm(formula = y ~ x)\n\nResiduals:\n      1       2       3       4       5       6 \n 1.8392 -2.2713  0.3804 -0.9678  0.6839  0.3357 \n\nCoefficients:\n             Estimate Std. Error   t value Pr(>|t|)    \n(Intercept) 1.000e+15  1.487e+00 6.726e+14  < 2e-16 ***\nx           2.348e+00  3.818e-01 6.151e+00  0.00354 ** \n---\nSignif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1\n\nResidual standard error: 1.597 on 4 degrees of freedom\nMultiple R-squared:  0.9126,\tAdjusted R-squared:  0.8908 \nF-statistic: 41.79 on 1 and 4 DF,  p-value: 0.00295\n\n"
   }
  ],
  "file": "rill-tests/stats/test_5.R",
