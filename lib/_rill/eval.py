@@ -648,6 +648,9 @@ class Session:
                     and "table" in v.attrs["class"].data:
                 _table_checked(self, f, e, v)
                 break
+            if type(v) is RVector and v.attrs and "dim" in v.attrs and len(v.attrs["dim"].data) != 2:
+                _array_checked(self, f, e)
+                break
         before = len(self.warnings)
         try:
             return f(self, e, args)
@@ -794,6 +797,16 @@ def _table_checked(sess, f, e, v):
         return
     if name not in TABLE_BUILTINS or sess.builtins.get(name) is not f:
         raise NotSupported("%s of a table" % ("%s()" % name if name else "this call"))
+
+
+def _array_checked(sess, f, e):
+    """An array of one dimension or of three and more reaches only the builtins whose results on one have been
+    checked against R 4.5.3's (base.ARRAY_BUILTINS); any other is refused, never a result that drops its dim."""
+    from .base import ARRAY_BUILTINS
+    name = e.fn.name if isinstance(e.fn, Sym) else None
+    # (by the function itself: a replacement such as dim(x) <- NULL calls `dim<-` under the call `<-`)
+    if not any(sess.builtins.get(allowed) is f for allowed in ARRAY_BUILTINS):
+        raise NotSupported("%s of an array" % ("%s()" % name if name else "this call"))
 
 
 def _dollar_name(a):

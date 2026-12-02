@@ -1400,6 +1400,8 @@ def _lazy(module, name):
     def run(sess, call, args):
         if module == "mat":
             from .mat import ENTRIES
+        elif module == "arrays":
+            from .arrays import ENTRIES
         elif module == "models":
             from .models import ENTRIES
         elif module == "strs":
@@ -1436,6 +1438,10 @@ def _lazy(module, name):
 read_csv_ = _lazy("readcsv", "read.csv")
 # (first-hour fh-053: withdata.py, loaded at the first call)
 with_ = _lazy("withdata", "with")
+# (arrays.py, loaded at the first call: arrays of one dimension or of three and more)
+array_ = _lazy("arrays", "array")
+dim_assign_ = _lazy("arrays", "dim<-")
+is_array_ = _lazy("arrays", "is.array")
 matrix_ = _lazy("mat", "matrix")
 t_ = _lazy("mat", "t")
 matprod_ = _lazy("mat", "%*%")
@@ -1602,6 +1608,8 @@ FORMALS = {
                    required=("x", "breaks")),
     "list": Closure(DOTS),
     "is.list": Primitive("x"),
+    "is.array": Primitive("x"),
+    "array": Closure("data", "dim", "dimnames"),
     "unlist": Closure("x", "recursive", "use.names", required=("x",)),
     "data.frame": Closure(DOTS, "row.names", "check.rows", "check.names", "fix.empty.names", "stringsAsFactors"),
     "nrow": Closure("x"),
@@ -1901,6 +1909,9 @@ BUILTINS["[<-"] = subassign
 BUILTINS["[[<-"] = subassign2
 BUILTINS["$<-"] = dollar_assign
 BUILTINS["names<-"] = names_assign
+BUILTINS["array"] = array_
+BUILTINS["dim<-"] = dim_assign_
+BUILTINS["is.array"] = is_array_
 # vector operations (vecops.py)
 BUILTINS["which"] = which
 BUILTINS["which.max"] = which_max
@@ -1936,6 +1947,13 @@ TABLE_BUILTINS = frozenset((
     "tolower", "toupper", "trimws", "typeof", "unique", "unlist", "which", "which.max", "which.min", "%in%", "$",
     # (the mathematical functions: a table's counts, its dim, dimnames and class kept, mathfn.py)
     "sqrt", "exp", "expm1", "log", "log10", "log2", "log1p", "floor", "ceiling", "trunc", "round", "signif"))
+
+# (the builtins an array of one dimension or of three and more may reach, each checked on one against R 4.5.3:
+# rill-tests/arr/; eval._array_checked refuses the rest)
+ARRAY_BUILTINS = frozenset((
+    "+", "-", "*", "/", "^", "dim", "dim<-", "is.array", "length", "typeof", "class", "print", "sum", "prod",
+    "min", "max", "mean", "is.numeric", "is.integer", "is.double", "is.character", "is.logical", "array", "names",
+    "==", "!=", "<", ">", "<=", ">=", "!", "nrow", "ncol"))
 
 METHODS = {"seq": ("seq", "seq.default"), "str": ("str", "str.default"), "mean": ("mean", "mean.default"),
            "diff": ("diff", "diff.default"),

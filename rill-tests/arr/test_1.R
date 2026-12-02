@@ -1,0 +1,99 @@
+# Rill corpus: arrays of one dimension and of three and more, as R 4.5.3 gives them (arrays.py): array(), dim<-, is.array, printing, and the builtins checked on them.
+#-- arr-intro-dim-assign
+z <- 1:1500; dim(z) <- c(3, 5, 100); dim(z)
+#-- arr-intro-matrix
+data_vector <- 1:6; dim_vector <- c(2, 3); Z <- array(data_vector, dim_vector); Z
+#-- arr-intro-recycled
+h <- 1:12; Z <- array(h, dim = c(3, 4, 2)); Z
+#-- arr-intro-dim-assign-print
+h <- 1:24; Z <- h; dim(Z) <- c(3, 4, 2); Z
+#-- arr-intro-constant
+Z <- array(0, c(3, 4, 2)); Z
+#-- arr-print-doubles
+array(c(1, 2000, 3.5, 4, 5, 6, 7, 8), c(2, 2, 2))
+#-- arr-print-one-dim
+array(1:3); array(1:3, 3, list(c("a", "b", "c"))); array(1:4, 4, list(c("a", "b", "c", "d")))
+#-- arr-print-dimnames
+array(1:8, c(2, 2, 2), list(c("r1", "r2"), c("c1", "c2"), c("k1", "k2")))
+#-- arr-print-four-dims
+array(1:16, c(2, 2, 2, 2))
+#-- arr-print-one-slice
+array(1:4, c(2, 2, 1))
+#-- arr-print-empty-columns
+array(numeric(0), c(2, 0, 2))
+#-- arr-print-empty-rows
+array(numeric(0), c(0, 2, 2))
+#-- arr-print-strings
+array(c("a", "bb"), c(1, 1, 2))
+#-- arr-print-logical
+array(c(TRUE, NA), c(1, 2, 2))
+#-- arr-print-column-names
+array(1:6, c(1, 2, 3), list(NULL, c("x", "y"), NULL))
+#-- arr-print-many-slices
+array(1:24, 2:4)
+#-- arr-print-na-name
+array(1:2, c(2, 1, 1), list(c("a", NA), NULL, "z"))
+#-- arr-print-na-double
+a <- array(c(1.5, NA), c(1, 1, 2)); a
+#-- arr-data-recycled-and-cut
+array(numeric(0), 3); array(1:3, 2.7); array(1:10, c(2, 2)); array(); array(1:3, TRUE)
+#-- arr-data-attributes-dropped
+array(c(a = 1, b = 2), 2); array(matrix(1:4, 2), c(4, 1, 1))
+#-- arr-dimnames-short-list
+array(1:4, c(2, 2), list(c("a", "b"))); array(1:4, c(2, 2), list(1:2, NULL))
+#-- arr-error-dims-empty
+array(1:3, numeric(0))
+#-- arr-error-dims-negative
+array(1:3, -1)
+#-- arr-error-dims-na
+array(1:3, c(2, NA))
+#-- arr-error-dims-string
+array(1:3, "a")
+#-- arr-error-dimnames-extent
+array(1:4, c(2, 2), list(c("a", "b", "c"), NULL))
+#-- arr-error-dimnames-not-list
+array(1:4, c(2, 2), "x")
+#-- arr-dim-assign-forms
+x <- 1:6; dim(x) <- c(2, 3); x; x <- 1:6; dim(x) <- 6; x; dim(x)
+#-- arr-dim-assign-drops-names
+x <- c(a = 1, b = 2); dim(x) <- 2; x; names(x)
+#-- arr-dim-assign-null
+x <- 1:6; dim(x) <- c(2, 3, 1); dim(x) <- NULL; x
+#-- arr-dim-assign-truncates
+x <- 1:6; dim(x) <- c(2.9, 3); dim(x)
+#-- arr-dim-assign-reshape
+x <- 1:6; dim(x) <- c(1, 2, 3); dim(x); x; dim(x) <- c(3, 2); x
+#-- arr-dim-assign-error-product
+x <- 1:6; dim(x) <- c(2, 4)
+#-- arr-dim-assign-error-negative
+x <- 1:6; dim(x) <- c(-2, -3)
+#-- arr-dim-assign-error-na
+x <- 1:6; dim(x) <- c(NA, 3)
+#-- arr-dim-assign-error-string
+x <- 1:6; dim(x) <- "a"
+#-- arr-dim-assign-error-empty
+x <- 1:6; dim(x) <- numeric(0)
+#-- arr-queries
+a <- array(1:24, 2:4); length(a); dim(a); typeof(a); sum(a); max(a); mean(a); is.array(a); class(a); prod(array(1:8, c(2, 2, 2))); min(a)
+#-- arr-is-array
+is.array(1:3); is.array(matrix(1)); is.array(array(1:3)); class(array(1:3)); names(array(1:3))
+#-- arr-arithmetic
+a <- array(1:8, c(2, 2, 2)); a * 2; a + a; -a; a / 2; a ^ 2; 10 - a
+#-- arr-arithmetic-recycling
+array(1:8, c(2, 2, 2)) + 1:2; a <- array(1:8, c(2, 2, 2)); a + 1:3
+#-- arr-arithmetic-non-conformable
+array(1:8, c(2, 2, 2)) + array(1:8, c(2, 4))
+#-- arr-arithmetic-matrix
+a <- array(1:8, c(2, 2, 2)); a + matrix(1:4, 2)
+#-- arr-comparisons
+a <- array(1:8, c(2, 2, 2)); a == 1; a != 2; a < 3; a >= 7; !(a > 4)
+#-- arr-na-arithmetic
+a <- array(c(1.5, NA, 3, 4), c(1, 2, 2)); a > 2; a * a; a - 1; a / 0; 2 ^ a
+#-- arr-one-dim-names
+a <- array(1:3, 3, list(c("x", "y", "z"))); names(a); a + 1; a == 2; -a
+#-- arr-one-dim-mixed
+array(1:3) == 1:3; array(1:3) + c(a = 1, b = 2, c = 3)
+#-- arr-strings-compare
+a <- array(c("a", "b", "cc", "d"), c(1, 2, 2)); a; a == "a"
+#-- arr-nrow-ncol
+a <- array(1:24, 2:4); nrow(a); ncol(a); b <- array(1:3); nrow(b); ncol(b)
