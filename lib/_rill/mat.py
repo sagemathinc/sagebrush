@@ -378,8 +378,9 @@ def _method_error(message, call):
     return RError(message, call)
 
 
-def _square(v, call, method, what="'a'"):
-    """v as a square numeric matrix's (n, data): a scalar is 1 x 1, as R's solve() takes it."""
+def _square(v, call, method, what="'a'", finite=True):
+    """v as a square numeric matrix's (n, data): a scalar is 1 x 1, as R's solve() takes it. NA, NaN and Inf
+    entries are refused, unless finite is False (the caller then refuses them with _finite)."""
     if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double"):
         if isinstance(v, RVector) and v.type == "complex":
             raise NotSupported("complex matrices in solve, det and chol")
@@ -395,10 +396,15 @@ def _square(v, call, method, what="'a'"):
         if method == "chol.default":
             raise _method_error("'a' must be a square matrix", call)
         raise _method_error("%s (%d x %d) must be square" % (what, d[0], d[1]), call)
+    if finite:
+        _finite(v, method)
+    return d[0], v.data
+
+
+def _finite(v, method):
     if any(e is None or e != e or e in (float("inf"), float("-inf")) for e in v.data):
         # (R's answer then depends on its LAPACK's handling of NaN pivots: refused, not guessed)
         raise NotSupported("%s of a matrix with NA, NaN or Inf" % method.split(".")[0])
-    return d[0], v.data
 
 
 def _no_linpack(a, call, method=True):
@@ -522,20 +528,22 @@ def chol(sess, call, args):
     _no_linpack(a, call)
     if dims(x) is None:
         raise NotSupported("chol() of a vector")
-    n, data = _square(x, call, "chol.default")
+    n, data = _square(x, call, "chol.default", finite=False)
+    if n == 0:
+        raise _method_error("'a' must have dims > 0", call)
     if "pivot" in a:
-        # (read as.integer reads it, after the shape check, R 4.5.3: "0.9" and 0+1i are 0, false, the second with
-        # its warning; NA, text that isn't a number and a value past the integer range are invalid)
+        # (read as as.integer reads it, after the shape checks and before the entries, R 4.5.3: "0.9", -0.5 and
+        # 0+1i are 0, false, the last with its warning; 1.9 is 1; NA, 2, -1, text that isn't a number and a value
+        # past the integer range are invalid)
         from .base import _integer_scalar
         e, warning = _integer_scalar(a["pivot"])
         if warning:
             sess.warn(warning, Lang(sym("chol.default"), call.args))
-        if e is None:
+        if e not in (0, 1):
             raise _method_error("invalid 'pivot' value", call)
         if e:
             raise NotSupported("chol(pivot = TRUE)")
-    if n == 0:
-        raise _method_error("'a' must have dims > 0", call)
+    _finite(x, "chol.default")
     # (the result; the mirrored copy, its array and the factor)
     with mem.reserve(n * n, "double", (n * n, "double"), (n * n, "double"), (n * n, "double")):
         # (the upper triangle, mirrored: R reads only it)

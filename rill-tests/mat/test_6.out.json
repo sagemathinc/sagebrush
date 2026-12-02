@@ -131,6 +131,42 @@
    "status": 1,
    "stderr": "Error in chol2inv(diag(2), size = 3e+09 + (0+1i)) : \n  'size' argument must be a positive integer\nIn addition: Warning message:\nIn chol2inv(diag(2), size = 3e+09 + (0+1i)) :\n  NAs introduced by coercion to integer range\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "chol-pivot-two",
+   "status": 1,
+   "stderr": "Error in chol.default(diag(2), pivot = \"2\") : invalid 'pivot' value\nCalls: chol -> chol.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "chol-pivot-two-complex",
+   "status": 1,
+   "stderr": "Error in chol.default(diag(2), pivot = 2 + (0+1i)) : \n  invalid 'pivot' value\nCalls: chol -> chol.default\nIn addition: Warning message:\nIn chol.default(diag(2), pivot = 2 + (0+1i)) :\n  imaginary parts discarded in coercion\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "chol-pivot-minus-one",
+   "status": 1,
+   "stderr": "Error in chol.default(diag(2), pivot = -1) : invalid 'pivot' value\nCalls: chol -> chol.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "chol-pivot-fractions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    0\n[2,]    0    1\n     [,1] [,2]\n[1,]    1    0\n[2,]    0    1\n"
+  },
+  {
+   "id": "chol-pivot-before-entries",
+   "status": 1,
+   "stderr": "Error in chol.default(matrix(Inf, 1, 1), pivot = NA) : \n  invalid 'pivot' value\nCalls: chol -> chol.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "chol-pivot-after-dims",
+   "status": 1,
+   "stderr": "Error in chol.default(matrix(numeric(0), 0, 0), pivot = 0 + (0+1i)) : \n  'a' must have dims > 0\nCalls: chol -> chol.default\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/mat/test_6.R",

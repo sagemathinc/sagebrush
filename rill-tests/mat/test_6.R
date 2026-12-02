@@ -45,3 +45,15 @@ chol2inv(diag(2), size = complex(real = 1, imaginary = NA))
 chol2inv(diag(2), size = "2147483648")
 #-- chol2inv-size-integer-range-complex
 chol2inv(diag(2), size = 3e9+1i)
+#-- chol-pivot-two
+chol(diag(2), pivot = "2")
+#-- chol-pivot-two-complex
+chol(diag(2), pivot = 2+1i)
+#-- chol-pivot-minus-one
+chol(diag(2), pivot = -1)
+#-- chol-pivot-fractions
+chol(diag(2), pivot = -0.5); chol(diag(2), pivot = "0.9")
+#-- chol-pivot-before-entries
+chol(matrix(Inf, 1, 1), pivot = NA)
+#-- chol-pivot-after-dims
+chol(matrix(numeric(0), 0, 0), pivot = 0+1i)
