@@ -169,9 +169,9 @@ dispatch.
 - Getting near native int (about 0.03 µs) needs an unboxed tag for Integer in the runtime's value representation.
   That is a larger change in `src/runtime` (`ops.ts`, `object.ts`): every fast path that tests "is this a small
   int" learns a second tag.
-- I propose phase 1 first, the Python-level class, which is correct everywhere and in both runtimes. Phase 2 follows
-  only if real workloads (the tutorial and sagebook corpora, the sage-tests timings) show the cost, with the boxed
-  native type before any unboxed tag. Each phase gets the same before-and-after table.
+- Phase 1 alone is not shippable (William, section 6): phase 1 and the boxed native type land together, in one
+  queue window. The unboxed tag follows only if the corpora timings show the boxed type's cost. Each step gets the
+  same before-and-after table.
 
 ## 5. Plan and acceptance
 
@@ -207,7 +207,8 @@ that quotient, `divisors(6)[0]/divisors(6)[1]`, `list(Partition([3,1]))[0]/int(2
 master: silent wrong values. So M1b-1 and M1b-2 land in one merge (one PR, or M1b-1 behind a switch, off, until M1b-2
 turns it on), with the whole-corpus test green at that merge and these transition rows pinned in it. M1b-3 only
 refines types the default already gets mostly right, so it has no such window.
-4. **Phase 2, if measured to be needed:** the native Integer type.
+4. **Phase 2, with M1b-1 (section 6):** the boxed native Integer type in pyjs, stacked with M1b-1 and M1b-2 and
+   enqueued back to back in one window, under the merge gate of section 6.
 
 Each PR runs the B22 replay gate, the full sage-tests, the doctests and section 4's benchmarks, before and after, and
 goes to ENGINE, NUMERIC and Codex.
@@ -219,7 +220,15 @@ goes to ENGINE, NUMERIC and Codex.
 
 1. `isinstance(ZZ(2), int)` stays True (X7): **decided (Dec 1, 2026).** Integer stays a subclass of `int`, and this is
    documented as a known difference from Sage.
-2. Phase 1's cost in tight small-integer user loops (60–80× today's int speed, about 0.6 µs an operation): accept it
-   until measured on real workloads, or require phase 2 before M1b-1 merges? **Pending:** reopened Dec 2, because the
-   question first put to William didn't include the slowdown figure. M1b-1 does not merge until he answers. Whichever
-   way it goes, the M1b-1/2 PR pins section 4's loop rows as a before-and-after table.
+2. Phase 1's cost in tight small-integer user loops (60–80× today's int speed): **decided (Dec 2, 2026).** Phase 1
+   (Integer as a Python-level class) does not ship on its own. M1b-1 lands only together with phase 2, the native
+   Integer type in pyjs (section 4), in one queue window. Python's measured model puts the boxed native type at about
+   2–3× on the small-integer loops and 1.1–1.3× on big-integer loops; an unboxed variant (about 1.2–1.5×) follows
+   only if the corpora timings call for it. The phase-1+2 stack's merge gate shows, before and after:
+   - (a) `bench_loops.py` under its budget, in a pinned before-and-after table;
+   - (b) no timing regression in Python-mode code on plain ints: pyjs's own performance set and the corpora timings;
+   - (c) every existing corpus and census green, including the NumPy, matplotlib, MATLAB and Sage corpora, which pass
+     ints through the runtime;
+   - (d) Python's `int` semantics unchanged: the operator table, `bool`, hash and dict keys, `json`, `pickle`,
+     `isinstance` and the library's 230 `int` checks.
+   William: the fix must not be "integer performance fixed, everything else broken because nobody looked".
