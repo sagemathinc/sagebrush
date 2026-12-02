@@ -12,6 +12,7 @@ import { existsSync, readFileSync, readdirSync, writeFileSync, mkdtempSync, mkdi
 import { join, relative } from "node:path";
 import { tmpdir } from "node:os";
 import { browser } from "../agents/a14-cases.mjs";
+import { parse as parseModule } from "@babel/parser";
 
 const here = new URL(".", import.meta.url).pathname;
 const fleet = join(here, "fleet");
@@ -77,34 +78,45 @@ if (process.env.SAGEBRUSH_AGENT_DIR) {
 } else console.log("skip M-3: no SAGEBRUSH_AGENT_DIR (the sha256 pins above stand for it)");
 // (the mirror stays pure here as upstream: no Node built-ins, no Buffer or process, no import.meta, and each directory
 //  imports only what it may: core/ itself; channel/ itself, the core, and @noble's five modules; client/ itself, the
-//  core and the channel. The scan reads every import form, an import spread over lines included, with comments blanked;
-//  and every `import` or `from` left in the code must be one it read, so a form it can't read is refused, not missed)
+//  core and the channel. A parser reads the imports, so no string, template, regular expression or comment can hide
+//  one; an import() of anything but a plain string, or a module that doesn't parse, is refused, not missed)
 const NOBLE = ["@noble/curves/ed25519.js", "@noble/ciphers/aes.js", "@noble/ciphers/chacha.js", "@noble/hashes/sha2.js", "@noble/hashes/hmac.js"];
 const MAY_IMPORT = {
   core: (s) => /^\.\/[a-z0-9-]+\.mjs$/.test(s),
   channel: (s) => /^\.\/[a-z0-9-]+\.mjs$/.test(s) || /^\.\.\/core\/[a-z0-9-]+\.mjs$/.test(s) || NOBLE.includes(s),
   client: (s) => /^\.\/[a-z0-9-]+\.mjs$/.test(s) || /^\.\.\/(?:core|channel)\/[a-z0-9-]+\.mjs$/.test(s),
 };
-/** `src` with its comments blanked (a comment can sit anywhere, an import's parentheses included). */
-const uncomment = (src) => src.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|[^:"'`])\/\/[^\n]*/g, "$1");
-/** { specs: every module specifier, unread: how many import/export-from forms were left unread } of a module's text. */
+/**
+ * A module's imports, read by a parser (@babel/parser), so nothing in a string, a template literal, a regular
+ * expression or a comment is taken for code or hides it: { specs: every literal module specifier (import ... from,
+ * export ... from, a side-effect import, import("x")), unread: the imports it can't name (an import() of anything but
+ * a plain string), code: the source with its comments blanked, failed: a parse error }. A module that doesn't parse
+ * is impure.
+ */
 const importsOf = (raw) => {
-  const src = uncomment(raw);
-  const forms = [
-    ...src.matchAll(/(?:^|[;\n])\s*(?:import|export)\b[^;"'`]*?\bfrom\s*["']([^"'\n]+)["']/g),
-    ...src.matchAll(/(?:^|[;\n])\s*import\s*["']([^"'\n]+)["']/g),
-    ...src.matchAll(/\bimport\s*\(\s*["']([^"'\n]+)["']\s*\)/g),
-  ];
-  // (every import keyword but import.meta, and every export ... from a string, must be one of the forms read above)
-  const keywords = [...src.matchAll(/\bimport\b(?!\.meta)/g)].length + [...src.matchAll(/(?:^|[;\n])\s*export\b[^;"'`]*?\bfrom\s*["'`]/g)].length;
-  return { specs: forms.map((m) => m[1]), unread: keywords - forms.length };
+  let ast;
+  try { ast = parseModule(raw, { sourceType: "module", errorRecovery: false }); } catch (e) { return { specs: [], unread: 0, code: raw, failed: String(e.message) }; }
+  const specs = [];
+  let unread = 0;
+  const walk = (n) => {
+    if (!n || typeof n !== "object") return;
+    if (Array.isArray(n)) { for (const x of n) walk(x); return; }
+    if ((n.type === "ImportDeclaration" || n.type === "ExportAllDeclaration" || n.type === "ExportNamedDeclaration") && n.source) specs.push(n.source.value);
+    const dynamic = n.type === "ImportExpression" ? n.source : n.type === "CallExpression" && n.callee?.type === "Import" ? n.arguments[0] : undefined;
+    if (dynamic !== undefined) { if (dynamic?.type === "StringLiteral") specs.push(dynamic.value); else unread++; }
+    for (const [k, v] of Object.entries(n)) if (k !== "loc" && k !== "leadingComments" && k !== "trailingComments" && k !== "innerComments") walk(v);
+  };
+  walk(ast.program);
+  let code = raw;
+  for (const c of [...ast.comments].sort((a, b) => b.start - a.start)) code = code.slice(0, c.start) + " ".repeat(c.end - c.start) + code.slice(c.end);
+  return { specs, unread, code };
 };
 const impureIn = (f, s) => {
-  const hits = [], { specs, unread } = importsOf(s), may = MAY_IMPORT[f.split("/")[0]];
+  const hits = [], { specs, unread, code, failed } = importsOf(s), may = MAY_IMPORT[f.split("/")[0]];
+  if (failed) hits.push(`${f}: doesn't parse (${failed})`);
   for (const spec of specs) if (!may(spec)) hits.push(`${f}: import ${spec}`);
-  if (unread !== 0) hits.push(`${f}: ${unread} import form(s) the scan can't read`);
+  if (unread !== 0) hits.push(`${f}: ${unread} import(s) of something other than a plain string`);
   // (in the code: a comment saying what the module doesn't import is no import)
-  const code = uncomment(s);
   for (const w of ["node:", "Buffer", "process.", "import.meta", "require("]) if (code.includes(w)) hits.push(`${f}: ${w}`);
   return hits;
 };
@@ -122,6 +134,11 @@ ok(impure.length === 0, "M-4: the mirror is pure (core/ imports only itself; cha
     "client/g.mjs": 'import { x25519 } from "@noble/curves/ed25519.js";\n',
     "client/h.mjs": "import { x } from `./x.mjs`;\n",
     "core/i.mjs": "const s = process.env.X;\n",
+    "core/n.mjs": 'const s = "a//b"; import x from "node:fs";\n',
+    "core/o.mjs": "const s = `x//y`; import x from \"node:fs\";\n",
+    "core/p.mjs": 'const a = "/*"; const m = await import("node:fs"); const b = "*/";\n',
+    "core/q.mjs": "const r = /[\"']/; import x from \"node:fs\";\n",
+    "core/t.mjs": "const t = `/* ${1} */`; import x from \"node:fs\";\n",
     "channel/m.mjs": 'const n = "node:" + "crypto"; // (a string, not a comment)\n',
   };
   const good = {
@@ -131,7 +148,7 @@ ok(impure.length === 0, "M-4: the mirror is pure (core/ imports only itself; cha
   };
   const missed = Object.entries(bad).filter(([f, s]) => impureIn(f, s).length === 0).map(([f]) => f);
   const wronglyRefused = Object.entries(good).filter(([f, s]) => impureIn(f, s).length !== 0).map(([f, s]) => impureIn(f, s));
-  ok(missed.length === 0 && wronglyRefused.length === 0, `M-4: (its controls) ${Object.keys(bad).length} imports out of bounds are refused (spread over lines, behind comments, a re-export, a dynamic or computed import, another @noble module, a template literal, process, node: in a string), and ${Object.keys(good).length} allowed ones pass`, { missed, wronglyRefused });
+  ok(missed.length === 0 && wronglyRefused.length === 0, `M-4: (its controls) ${Object.keys(bad).length} imports out of bounds are refused (spread over lines, behind comments, a re-export, a dynamic or computed import, another @noble module, a template literal, process, node: in a string, an import after a // or between /* and */ inside strings or templates, or after a quote in a regular expression), and ${Object.keys(good).length} allowed ones pass`, { missed, wronglyRefused });
 }
 
 // ---- the core's page users: the end-to-end crypto (e2e/), and the fleet verifier (fleet-verify.ts, which signs nothing,
@@ -143,6 +160,8 @@ ok(impure.length === 0, "M-4: the mirror is pure (core/ imports only itself; cha
 // the core are held to the same rule by that tree's own tests, under its licence.
 // (any other web/ module, fleet/ itself and the tests aside, that imports fleet/install or fleet/core fails this row)
 const web = join(here, "..");
+// (every module a page build can take: TypeScript and JavaScript in each form, React's included)
+const MODULE = /\.(?:[cm]?[jt]sx?)$/;
 const e2e = join(here, "e2e");
 const e2eCore = join(e2e, "core");
 const INSTALLERS = /\b(?:useCrypto|useSchemas|webCrypto)\b/;
@@ -162,7 +181,7 @@ const coreUsers = (webDir) => {
   const scan = (d) => { for (const e of readdirSync(d, { withFileTypes: true })) {
     const p = join(d, e.name);
     if (e.isDirectory()) { if (!["node_modules", "dist", ".cache"].includes(e.name) && p !== fleetDir && !existsSync(join(p, "LICENSE.md"))) scan(p); continue; }
-    if (!/\.(?:ts|mts|js|mjs)$/.test(e.name) || /^test-/.test(e.name)) continue;
+    if (!MODULE.test(e.name) || /^test-/.test(e.name)) continue;
     const t = readFileSync(p, "utf8");
     const inCore = p.startsWith(coreDir + "/") && p.endsWith(".mjs");
     const verifier = relative(webDir, p) === join("workspace", "fleet-verify.ts");
@@ -184,7 +203,7 @@ const verifierUsersIn = (webDir) => {
   const scan = (d) => { for (const e of readdirSync(d, { withFileTypes: true })) {
     const p = join(d, e.name);
     if (e.isDirectory()) { if (!["node_modules", "dist", ".cache"].includes(e.name)) scan(p); continue; }
-    if (!/\.(?:ts|mts|js|mjs)$/.test(e.name) || /^test-/.test(e.name)) continue;
+    if (!MODULE.test(e.name) || /^test-/.test(e.name)) continue;
     if (p.startsWith(fleetDir + "/") && Object.hasOwn(PINS, relative(fleetDir, p))) continue;
     if (/fleet-verify/.test(readFileSync(p, "utf8")) && relative(webDir, p) !== join("workspace", "fleet-verify.ts")) out.push(relative(webDir, p));
   } };
@@ -209,10 +228,10 @@ ok(JSON.stringify(verifierUsers) === JSON.stringify([join("agents", "fleet", "pa
   // (N-1's entry for the host channel is its exact path: the same file anywhere else that imports fleet/install is reported)
   const root = mkdtempSync(join(tmpdir(), "sb-n1c-"));
   mkdirSync(join(root, "workspace", "x"), { recursive: true });
-  for (const f of ["workspace/fleet-channel.ts", "workspace/x/fleet-channel.ts"]) writeFileSync(join(root, f), 'import { fleetCore } from "./fleet/install";\n');
-  const found = coreUsers(root);
+  for (const f of ["workspace/fleet-channel.ts", "workspace/x/fleet-channel.ts", "workspace/x/probe.tsx", "workspace/x/probe.jsx"]) writeFileSync(join(root, f), 'import { fleetCore } from "./fleet/install";\n');
+  const found = coreUsers(root).sort();
   rmSync(root, { recursive: true, force: true });
-  ok(JSON.stringify(found) === JSON.stringify([join("workspace", "x", "fleet-channel.ts")]), "N-1: (its control) workspace/fleet-channel.ts may import fleet/install; a fleet-channel.ts anywhere else is reported", found);
+  ok(JSON.stringify(found) === JSON.stringify([join("workspace", "x", "fleet-channel.ts"), join("workspace", "x", "probe.jsx"), join("workspace", "x", "probe.tsx")]), "N-1: (its control) workspace/fleet-channel.ts may import fleet/install; a fleet-channel.ts anywhere else, or a React module (.tsx, .jsx), is reported", found);
 }
 // ---- the host channel (fleet/channel/, fleet/client/: @noble's Noise and the browser channel): one module names them,
 // fleet-channel.ts, which reaches the core only through fleet/install.ts (N-1) and never names fleet/core itself; and the
@@ -225,7 +244,7 @@ const channelUsersIn = (webDir) => {
   const scan = (d) => { for (const e of readdirSync(d, { withFileTypes: true })) {
     const p = join(d, e.name);
     if (e.isDirectory()) { if (!["node_modules", "dist", ".cache"].includes(e.name)) scan(p); continue; }
-    if (!/\.(?:ts|mts|js|mjs|html)$/.test(e.name) || /^test-/.test(e.name)) continue;
+    if (!(MODULE.test(e.name) || e.name.endsWith(".html")) || /^test-/.test(e.name)) continue;
     if (p.startsWith(fleetDir + "/") && Object.hasOwn(PINS, relative(fleetDir, p))) continue;
     const t = readFileSync(p, "utf8");
     // (the two directories by path, and from inside fleet/, its installer, by ./channel/ or ./client/ as well)
@@ -268,14 +287,17 @@ const CHANNEL_USERS = []; // (the pages that load fleet-channel.ts, each reviewe
   const viaCore = plant({ "workspace/fleet-channel.ts": 'import { fleetCore } from "./fleet/install";\nimport { b64 } from "./fleet/core/bytes.mjs";\nimport "./fleet/client/web-channel.mjs";\n' });
   const unlisted = plant({ "agents/page.ts": 'const m = await import("../workspace/fleet-channel");\n' });
   const nobleUser = plant({ "agents/page.ts": 'import { x25519 } from "@noble/curves/ed25519.js";\n' });
+  // (and a React module, each of its forms: .tsx, .jsx, .cts, .cjs)
+  const react = ["tsx", "jsx", "cts", "cjs"].map((x) => [x, plant({ [`agents/probe.${x}`]: 'import { openWebChannel } from "../workspace/fleet/client/web-channel.mjs";\nimport { x25519 } from "@noble/curves/ed25519.js";\nconst m = () => import("../workspace/fleet-channel");\n' })]);
   const installer = plant({ "workspace/fleet/install.ts": 'import * as core from "./core/index.mjs";\nexport const ch = () => import("./channel/streams.mjs");\n' });
   ok(JSON.stringify(clean) === JSON.stringify({ namers: ["workspace/fleet-channel.ts"], core: false, users: [], noble: [] })
     && JSON.stringify(nobleUser.noble) === JSON.stringify(["agents/page.ts"])
+    && react.every(([x, r]) => r.namers.includes(`agents/probe.${x}`) && JSON.stringify(r.noble) === JSON.stringify([`agents/probe.${x}`]) && JSON.stringify(r.users) === JSON.stringify([`agents/probe.${x}`]))
     && JSON.stringify(second.namers) === JSON.stringify(["agents/page.ts", "workspace/fleet-channel.ts"])
     && viaCore.core === true
     && JSON.stringify(unlisted.users) === JSON.stringify(["agents/page.ts"])
     && JSON.stringify(installer.namers) === JSON.stringify(["workspace/fleet-channel.ts", "workspace/fleet/install.ts"]),
-  "N-3: (its controls, on real files) a second module naming the channel, fleet-channel.ts naming fleet/core, an unlisted page loading fleet-channel.ts, a page naming @noble, and fleet/install.ts naming the channel are each reported; the pinned mirror isn't scanned", { clean, second, viaCore, unlisted, nobleUser, installer });
+  "N-3: (its controls, on real files) a second module naming the channel, fleet-channel.ts naming fleet/core, an unlisted page loading fleet-channel.ts, a page naming @noble, a React module (.tsx, .jsx, .cts, .cjs) doing all three, and fleet/install.ts naming the channel are each reported; the pinned mirror isn't scanned", { clean, second, viaCore, unlisted, nobleUser, react, installer });
 }
 
 // (the rule's own controls: what it lets through and what it refuses)
