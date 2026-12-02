@@ -2,7 +2,7 @@
 // scripts/nightly-red.mjs: the failing suites and tests it reads from a job's log (the web-tests runner's FAILED lines,
 // node:test's not-ok and ✖ lines, timestamps stripped, each once), and the report it posts.
 import assert from "node:assert/strict";
-import { failuresIn, report, TITLE, LABEL } from "./nightly-red.mjs";
+import { failuresIn, findOpen, report, TITLE, LABEL } from "./nightly-red.mjs";
 
 const log = [
   "﻿2026-12-01T23:23:57.6951910Z FAILED web-runner: CHROME=google-chrome bun web/notebook/test-journal.mjs (exit 1) after 37.1s",
@@ -36,6 +36,15 @@ const long = report({ url: "u", sha: "c".repeat(40), date: "d" }, [{ name: "j", 
 assert.ok(long.includes("x".repeat(300) + "...") && !long.includes("x".repeat(301)));
 const huge = report({ url: "u", sha: "c".repeat(40), date: "d" }, Array.from({ length: 300 }, (_, i) => ({ name: `job ${i}`, url: "v", failures: Array.from({ length: 30 }, (_, k) => `${i}-${k}-` + "y".repeat(250)) })));
 assert.ok(huge.length <= 60100 && huge.endsWith("(cut at 60000 characters: see the run)"));
+// (the open issue found on any page: newest first, so it is often past the first hundred)
+const pages = (n, at) => (path) => {
+  const page = Number(/[?&]page=(\d+)/.exec(path)[1]);
+  if (page > n) return [];
+  return Array.from({ length: page < n ? 100 : 7 }, (_, i) => (page === at && i === 3 ? { number: 9001, title: TITLE } : { number: page * 1000 + i, title: `other ${i}` }));
+};
+assert.equal(findOpen(pages(3, 2), "o/r"), 9001, "on page 2");
+assert.equal(findOpen(pages(3, 0), "o/r"), null, "none: every page read, the last short");
+assert.equal(findOpen(() => [{ number: 5, title: TITLE, pull_request: {} }], "o/r"), null, "a pull request of that title isn't it");
 assert.equal(TITLE, "Nightly long tier is red");
 assert.equal(LABEL, "backlog");
-console.log("nightly-red: 12 checks passed");
+console.log("nightly-red: 15 checks passed");

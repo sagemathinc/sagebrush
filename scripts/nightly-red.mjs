@@ -48,6 +48,19 @@ export function report(run, jobs) {
   return text.length > MAX_BODY ? text.slice(0, MAX_BODY) + `\n\n(cut at ${MAX_BODY} characters: see the run)` : text;
 }
 
+// The open nightly-red issue's number, or null: every page of the open backlog issues read (the newest first, and the
+// repository has hundreds), matched by its exact title.  (`api` returns one page's array: a test's stand-in, or gh.)
+export function findOpen(api, repo) {
+  for (let page = 1; page <= 50; page++) {
+    const items = api(`repos/${repo}/issues?state=open&labels=${LABEL}&per_page=100&page=${page}`);
+    if (!Array.isArray(items)) throw new Error("nightly-red: the open issues can't be read");
+    const hit = items.find((i) => i.title === TITLE && !i.pull_request);
+    if (hit) return hit.number;
+    if (items.length < 100) return null;
+  }
+  throw new Error("nightly-red: more than 5,000 open backlog issues: the lookup stops");
+}
+
 const gh = (args, input) => execFileSync("gh", args, { encoding: "utf8", maxBuffer: 1 << 28, input, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"] });
 
 function main() {
@@ -65,10 +78,10 @@ function main() {
     return { name: j.name, url: j.html_url, failures: failuresIn(log) };
   });
   const body = report({ url: run.html_url, sha: run.head_sha, date: run.created_at.slice(0, 10) }, failed);
-  const open = JSON.parse(gh(["api", `repos/${repo}/issues?state=open&labels=${LABEL}&per_page=100`, "--jq", `[.[] | select(.title == ${JSON.stringify(TITLE)} and (.pull_request | not)) | .number]`]));
-  if (open.length) {
-    gh(["api", `repos/${repo}/issues/${open[0]}/comments`, "-F", "body=@-"], body);
-    console.log(`nightly-red: commented on #${open[0]}`);
+  const open = findOpen((path) => JSON.parse(gh(["api", path])), repo);
+  if (open !== null) {
+    gh(["api", `repos/${repo}/issues/${open}/comments`, "-F", "body=@-"], body);
+    console.log(`nightly-red: commented on #${open}`);
   } else {
     const n = JSON.parse(gh(["api", `repos/${repo}/issues`, "-f", `title=${TITLE}`, "-f", `labels[]=${LABEL}`, "-F", "body=@-", "--jq", "{number}"], body)).number;
     console.log(`nightly-red: opened #${n}`);
