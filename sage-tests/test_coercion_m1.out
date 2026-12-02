@@ -376,3 +376,15 @@ parent(1/2) | <class 'float'>
 parent('a') | <class 'str'>
 parent([1]) | <class 'list'>
 parent(None) | <class 'NoneType'>
+QQ(2) + Legacy() | (Rational Field, '2')
+QQ and ZZ integer maps share their domain | True
+QQ(2) * L() | (Rational Field, '2')
+QQ(1/2) * L() | (Rational Field, '1/2')
+QQ(1/2) * Inherited() | (Rational Field, '1/2')
+QQ(2) * Plain([1]) | [1, 1]
+QQ(1/2) * Plain([1]) | ERR TypeError | unable to convert rational 1/2 to an integer
+QQ(1/2) * Refuses() | ERR TypeError | unsupported operand parent(s) for *: 'Rational Field' and '<class '__main__.Refuses'>'
+QQ(2) == Both() | True
+QQ(2) != Both() | True
+QQ(2) != EqOnly() | False
+QQ(2) != NeOnly() | 'custom'

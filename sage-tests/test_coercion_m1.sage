@@ -108,3 +108,47 @@ show("{QQ(2): 1}[2]", lambda: {QQ(2): 1}[2])
 for v in ["float(1)", "complex(1)", "True", "np.float64(1)", "np.float32(1)", "np.int8(1)", "np.int32(1)", "np.int64(1)",
           "np.uint64(1)", "np.bool_(True)", "np.complex128(1)", "1.5", "ZZ(2)", "1/2", "'a'", "[1]", "None"]:
     show("parent(%s)" % v, lambda: parent(eval(v)))
+
+# Public observations alongside the model's guard and eviction tests.
+class Legacy:
+    def __radd__(self, n):
+        return (parent(n), str(n))
+
+show("QQ(2) + Legacy()", lambda: QQ(2) + Legacy())
+show("QQ and ZZ integer maps share their domain", lambda: QQ.coerce_map_from(int).domain() is ZZ.coerce_map_from(int).domain())
+
+class L(list):
+    def __rmul__(self, n):
+        return (parent(n), str(n))
+
+class Inherited(L):
+    pass
+
+class Plain(list):
+    pass
+
+class Refuses(list):
+    def __rmul__(self, n):
+        return NotImplemented
+
+show("QQ(2) * L()", lambda: QQ(2) * L())
+show("QQ(1/2) * L()", lambda: QQ(1/2) * L())
+show("QQ(1/2) * Inherited()", lambda: QQ(1/2) * Inherited())
+show("QQ(2) * Plain([1])", lambda: QQ(2) * Plain([1]))
+show("QQ(1/2) * Plain([1])", lambda: QQ(1/2) * Plain([1]))
+show("QQ(1/2) * Refuses()", lambda: QQ(1/2) * Refuses())
+
+class Both:
+    def __eq__(self, other): return True
+    def __ne__(self, other): return True
+
+class EqOnly:
+    def __eq__(self, other): return True
+
+class NeOnly:
+    def __ne__(self, other): return "custom"
+
+show("QQ(2) == Both()", lambda: QQ(2) == Both())
+show("QQ(2) != Both()", lambda: QQ(2) != Both())
+show("QQ(2) != EqOnly()", lambda: QQ(2) != EqOnly())
+show("QQ(2) != NeOnly()", lambda: QQ(2) != NeOnly())

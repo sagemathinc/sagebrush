@@ -119,9 +119,11 @@ const fullTierPaths = [
   /^web\/share\//, /^web\/share-client\//, /^web\/csp(?:-policy)?\.m?ts$/, /^web\/safe-html\.ts$/,
   // (the account at the top right, which reads the share dialog's first check: the share dialog's suite, below)
   /^web\/workspace\/account\.ts$/,
-  // (the hosted service's sharing, remotes, log mirror, LTI tool and support Worker, MS-RSL: their suites run only in
-  // web-sync's full-tier shards; and the mirror's format, which its Worker validates uploads with)
+  // (the hosted service's sharing, remotes, log mirror, LTI tool, support Worker, sync server, site and files Worker, fund ledger,
+  // MS-RSL: their suites run only in web-sync's full-tier shards; and the mirror's format, which its Worker validates
+  // uploads with)
   /^web\/cloud\/share\//, /^web\/cloud\/remote\//, /^web\/cloud\/mirror\//, /^web\/cloud\/lti\//, /^web\/cloud\/support\//,
+  /^web\/cloud\/(?:sync|files|site|fund|portable|deploy|auto-dev)\//, /^web\/cloud\/ci-portable\.sh$/,
   /^web\/workspace\/agent-chat\/mirror-format\.ts$/,
   // data loss: save, Trash, export, purge, and the workspace's store and its migrations
   /^web\/workspace\/[^/]*(?:trash|export|purge|save)[^/]*$/, /^web\/workspace\/export\//,
@@ -474,9 +476,11 @@ const outputs = {
   long,
   // (mpmath's suite: the core backend always; the Python backend, a rollback path, the long tier's)
   mpmath_backends: JSON.stringify(long ? ["sagebrush", "python"] : ["sagebrush"]),
-  // (web-sync's shards: lti and lti-b, the hosted LTI tool's suites, web-sync.8 and .9; the share dialog's part 2, its
+  // (web-sync's shards: lti and lti-b, the hosted LTI tool's suites, web-sync.8 and .9; hosted-sync, -site, -ui and
+  // -tiered, the hosted sync server, site and files Worker's, web-sync.10 to .13; hosted-portable, the portable
+  // server's (web/cloud/ci-portable.sh); the share dialog's part 2, its
   // big listing and upload leaks, the long tier's)
-  web_sync_shards: JSON.stringify(["core", "client", "pwa", "lti", "lti-b", ...(long ? ["share-dialog-2"] : [])]),
+  web_sync_shards: JSON.stringify(["core", "client", "pwa", "lti", "lti-b", "hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered", "hosted-portable", ...(long ? ["share-dialog-2"] : [])]),
   wasm_build: wasmBuild,
   engine_cpython: engineCpython,
   webkit,
@@ -511,13 +515,20 @@ const queueTested = event === "push" && ref === "refs/heads/master" && process.e
 // only change is wasm/pins.json changes no source, so nothing is tested again either.  Its modules are still built,
 // and since its pins now record its own source, the wasm-modules job fails unless the build equals them.
 const pinCommitPush = event === "push" && ref === "refs/heads/master" && files.length === 1 && files[0] === "wasm/pins.json";
-if (queueTested || pinCommitPush) {
+// And the pin's own merge queue group (scripts/wasm-pin-commit.mjs opens the pin as a pull request and queues it, so
+// master moves only through the queue): a group whose whole diff from the queue's own base_sha (changedFiles, renames
+// as a deletion and an addition) is exactly wasm/pins.json changes no source either.  Its modules are still built and
+// checked against the pins (wasm_build is on for every merge_group run), so a pin of this source with other bytes
+// fails; one of another source is pending, and harmless (design/wasm-artifacts.md section 13).
+const pinGroup = event === "merge_group" && files.length === 1 && files[0] === "wasm/pins.json";
+if (queueTested || pinCommitPush || pinGroup) {
   for (const key of ["full", "node", "web", "modes", "engine_smoke", "engine_full", "engine_cpython", "webkit", "web_runner", "web_export",
     "web_lookalike", "web_share", "census", "unsafe_sweep", "slow_tests", "size_inputs"]) outputs[key] = false;
   Object.assign(outputs, { web_groups: "[]", web_matrix: "[]", examples_ids: "[]", examples_matrix: "[]", slow_scope: "" });
 }
 outputs.queue_tested = queueTested;
 outputs.pin_commit = pinCommitPush;
+outputs.pin_group = pinGroup;
 // PR CI light (the checked-in switch .github/pr-ci-light, exactly "true", set by William while the merge queue is starved
 // of runners; ci.yml's changes job passes its first line as CI_PR_LIGHT, a file so that a fork's pull request reads it
 // too): a pull request runs only checks and the size gate (with its
