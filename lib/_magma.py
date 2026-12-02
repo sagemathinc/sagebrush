@@ -690,11 +690,17 @@ def _coerce_after(R, x, pos=None):
 
 
 def _cycle(items, pos=None):
-    """The cycle (a, b, ...): Magma makes one only in a permutation group's
+    """The commutator (x, y) of permutations; the cycle (a, b, ...): Magma makes one only in a permutation group's
     context; elsewhere its error depends on the last item's type, as Magma
     2.18-5's does (checked against it: an integer is "No permutation group
     context", an element of a ring or a tuple "Bad arguments", a string,
     boolean, collection or structure "No constructor")."""
+    if all(isinstance(g, _MPerm) for g in items) and all(g.G.n == items[0].G.n for g in items):
+        # (x, y): the commutator x^-1 y^-1 x y, and (x, y, z) is ((x, y), z), as Magma's
+        c = items[0]
+        for g in items[1:]:
+            c = c._inverse() * g._inverse() * c * g
+        return c
     t = _type_name(items[-1]) or _type(items[-1])
     if t == "GrpPermElt":
         raise MagmaError("Bad arguments to cycle or commutator construction", "elt< ... >", True, pos)
