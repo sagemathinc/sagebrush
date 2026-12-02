@@ -127,7 +127,8 @@ function main(argv) {
     return 0;
   }
   const logs = mkdtempSync(join(tmpdir(), "precheck-"));
-  const env = { ...process.env, PRECHECK_BASE: base };
+  // (the census's base, as CI's: the baseline may only shrink against the branch's merge base)
+  const env = { ...process.env, PRECHECK_BASE: base, CENSUS_SINCE: process.env.CENSUS_SINCE || base };
   const results = [];
   const ciLines = workflowLines();
   const run = (s) => {
