@@ -1893,7 +1893,7 @@
   "07a9b58fea645f21": {"decl":"src/runtime/mpcore.ts :: core","class":"allocates","via":"src/limits.ts :: plain"},
   "cf51582eb9b037c6": {"decl":"src/runtime/mpcore.ts :: intAt","class":"allocates","via":"src/runtime/mpcore.ts :: ioAt"},
   "b8e31ab26604a8ce": {"decl":"src/runtime/mpcore.ts :: mpBytes","class":"allocates","via":"src/runtime/wasm-asset.ts :: assetBytes"},
-  "4f8626e0207412d5": {"decl":"src/runtime/mpcore.ts :: mpfsAt","class":"allocates","via":"src/limits.ts :: plain"},
+  "5f00a2a63721f914": {"decl":"src/runtime/mpcore.ts :: mpfsAt","class":"allocates","via":"src/limits.ts :: plain"},
   "3c2997e2c4d5d7dc": {"decl":"src/runtime/mpcore.ts :: operand","class":"allocates","via":"web/worker.ts :: obligation: ... ( sources . size ? { sources : [ ... sources ] } : { } ) #0"},
   "70d6320e1f931d7a": {"decl":"src/runtime/mpcore.ts :: out","class":"allocates","via":"web/lib-lazy.ts :: get"},
   "9eb029452b8d8f3f": {"decl":"src/runtime/mpcore.ts :: res","class":"no-new-store"},
