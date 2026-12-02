@@ -580,6 +580,18 @@ def shard_cases():
         ok(L.check()["problems"]["legacy"] != [], "the single-file registry brought back (an old branch's merge) is a census problem")
         os.remove(r.path(L.LEGACY))
         ok(L.check()["problems"]["legacy"] == [], "and without it, none")
+        r.write(S.LEGACY_BATCHES, json.dumps({"v": 1, "done": ["B2"], "active_baseline": 0}) + "\n")
+        ok(any(S.LEGACY_BATCHES in p for p in L.check()["problems"]["legacy"]),
+           "the single batches.json brought back (its done list read by no census) is a census problem too")
+        os.remove(r.path(S.LEGACY_BATCHES))
+        # a revision with shards and a stale single file beside them: the manifest's registry hash is the shards'
+        r.write(L.LEGACY, "{}\n")
+        r.git("add", "-A")
+        r.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "stale single file")
+        union = hashlib.sha256(L.shard_text(L.load("HEAD")).encode("utf-8")).hexdigest()
+        ok(L.load("HEAD") != {} and S.input_sha256("HEAD", L.LEGACY) == union,
+           "beside shards, a stale single registry file is not what the manifest hashes")
+        os.remove(r.path(L.LEGACY))
         # shard names with a space and a non-ASCII character, read back from a revision as they are
         odd = {k.replace("lib/one.py", p): v for p in ("lib/my probe.py", "lib/été.py") for k, v in L.load().items() if k.startswith("lib/one.py ")}
         reg = dict(L.load(), **odd)

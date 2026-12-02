@@ -382,10 +382,12 @@ def check(since=None):
         # (the sweep's: entries' dispositions, follow-ups, the manifest's membership and done batches; each names its key)
         "sweep": limit_sweep.problems(found, reg, base, active),
         "reappeared": sorted(set(active) - before),
-        # (the single-file registry the shards replaced: an old branch merging it back would bring entries no reader
-        # sees, so its presence fails the census)
-        "legacy": [LEGACY + ": the registry is sharded in test/limit-sites/; move its entries there (limit_sites.py --register) and delete it"]
-                  if os.path.exists(os.path.join(ROOT, LEGACY)) else [],
+        # (the single files the shards and done files replaced: an old branch merging one back would bring entries or
+        # done batches no reader sees, so the presence of either fails the census)
+        "legacy": ([LEGACY + ": the registry is sharded in test/limit-sites/; move its entries there (limit_sites.py --register) and delete it"]
+                   if os.path.exists(os.path.join(ROOT, LEGACY)) else [])
+                  + ([limit_sweep.LEGACY_BATCHES + ": the batches done are files in test/limit-sweep/done/; merge with limit_sweep.py merge, or write them, and delete it"]
+                     if os.path.exists(os.path.join(ROOT, limit_sweep.LEGACY_BATCHES)) else []),
     }
     return {"baseline_sha256": baseline_sha256(), "sites": len(now), "registered": len(reg),
             "explained": sum(1 for v in reg.values() if v.get("explained")), "active_baseline": len(active),
