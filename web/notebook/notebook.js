@@ -1271,7 +1271,7 @@ export function createNotebook(root, opts = {}) {
       const shown = () => kernel === k;
       // (runs only while the notebook is reactive: a run in flight when the page switched into R doesn't rerun its
       // readers in R, which runs only what a person runs)
-      const live = () => shown();
+      const live = () => shown() && reactive();
       let lastCells = [];
       const baseHost = {
         // (a cell's code is its text version's text: what a consent captured is what is registered)
