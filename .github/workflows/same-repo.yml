@@ -1,0 +1,52 @@
+# The required "same-repo" check (CI batch 2b, SEC): a pull request whose head is not this repository (a fork) can't
+# pass it, so it can't enter the merge queue, and no fork's commits ever reach the merge queue's spot runners.
+#
+# The trust boundary it completes (William, Nov 28 2026): CI runners trust write-access accounts, whose PRs may edit
+# any workflow, ci.yml and app.yml included, and run those steps on our runners in their merge groups. Forks never.
+#
+# Inert by construction: no checkout of any ref, no secret, no environment; the workflow file is the base branch's
+# (pull_request_target), and the decision reads only the head repository's name and fork flag, passed by env, never
+# interpolated into a script.
+#   - pull_request_target: the PR's head repository must be this one, and not a fork.
+#   - merge_group: the queue ref names the PR (gh-readonly-queue/<base>/pr-<n>-<sha>); that PR, fetched from the API
+#     with a read-only token, must be this repository's. Any API error fails the check (closed).
+name: same-repo
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, edited]
+  merge_group:
+
+permissions: {}
+
+jobs:
+  same-repo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    steps:
+      - name: the pull request's head is this repository
+        if: github.event_name == 'pull_request_target'
+        env:
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_FORK: ${{ github.event.pull_request.head.repo.fork }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ "$HEAD_REPO" = "$REPO" ] && [ "$HEAD_FORK" = false ]; then echo "head: $HEAD_REPO"; exit 0; fi
+          echo "::error::the head is ${HEAD_REPO:-unknown} (fork: ${HEAD_FORK:-unknown}), not $REPO: a fork can't enter the merge queue"
+          exit 1
+      - name: the merge group's pull request is this repository's
+        if: github.event_name == 'merge_group'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QUEUE_REF: ${{ github.event.merge_group.head_ref }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          # (a whole-string match: no character class here admits a newline, and $ is the string's end)
+          [[ $QUEUE_REF =~ ^refs/heads/gh-readonly-queue/[A-Za-z0-9._/-]+/pr-([0-9]{1,9})-[0-9a-f]{40}$ ]] || { echo "::error::not a merge-queue ref"; exit 1; }
+          n=${BASH_REMATCH[1]}
+          head=$(gh api "repos/$REPO/pulls/$n" --jq '[.head.repo.full_name, (.head.repo.fork | tostring)] | join(" ")')
+          [ "$head" = "$REPO false" ] || { echo "::error::PR $n's head is not this repository: $head"; exit 1; }
+          echo "PR $n: head $REPO"
