@@ -128,7 +128,7 @@ function termsAndLayouts() {
 }
 
 // (the object-size tests, about 65 s (CPython), 115 s (V8) and 100 s (JavaScriptCore) on CI, run in the long tier
-// (test/slow-tests.ts); every pull request runs each one's sample: the layouts and p = 5 to precision 50)
+// (test/slow-tests.ts); elsewhere, wherever this file runs, each one's sample: the layouts and p = 5 to precision 50)
 test("the CPython object sizes: high-water, per-term and lifetime checks with their mutants, layout steps (python3)", { skip: slowSkip }, () => {
   const peaks = py3(TEST + "kedlaya_peaks.py", "peaks");
   for (const l of peaks.trim().split("\n")) assert.match(l, /U >= peak: True/, peaks);
@@ -328,8 +328,8 @@ for (const [what, p, prec, stage] of [
   ["reduce dx/y", 2003, 1, 4],
   ["check: setup Q^p", 2003, 1, 6],
 ] as [string, number, number, number][]) {
-  // (p = 2003's stages 4 and 6, about 50 to 100 s each on CI, run in the long tier; every pull request runs stages 1
-  // and 3)
+  // (p = 2003's stages 4 and 6, about 50 to 100 s each on CI, run in the long tier; stages 1 and 3 run
+  // wherever this file does)
   test(`Stop during stage ${stage} (${what}), p = ${p}, prec ${prec}: KeyboardInterrupt within 1 s, the slot released, a later call right`, { skip: p === 2003 && slowSkip }, async () => {
     const r = await stopAt(p, prec, stage);
     assert.equal(r.done[0], "interrupted", JSON.stringify(r));

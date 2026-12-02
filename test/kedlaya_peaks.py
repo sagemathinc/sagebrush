@@ -7,8 +7,8 @@
 #             fails its own check; the phase lifetimes, by gc identity
 #   layouts   the object sizes against sys.getsizeof at each layout step
 # sys.argv[2] == "full": the whole case list (a long run, for the record);
-# "sample": FAST's quickest case alone, p = 5 to precision 50 (every pull
-# request's check; the long tier runs FAST).
+# "sample": FAST's quickest case alone, p = 5 to precision 50 (the check
+# outside the long tier, which runs FAST).
 import gc
 import os
 import sys

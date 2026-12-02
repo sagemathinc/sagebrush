@@ -78,8 +78,10 @@ function differences(ks: number[]): string[] {
   return bad;
 }
 
-// (all 53,320 pairs: about 140 s on CI, so in the long tier; every pull request runs a fixed, spread sample of them)
-const PR_SAMPLE = 3000;
+// (all 53,320 pairs: about 140 s on CI, so in the long tier, test/slow-tests.ts. Elsewhere, wherever this file runs,
+// its companion checks every pair Magma accepts, where a narrowed operation shows (about 5,000), and a fixed, spread
+// sample of the pairs it refuses)
+const REFUSED_SAMPLE = 2000;
 
 test("every binary operation and two-value mutator agrees with Magma for every pair of kinds", { skip: slowSkip }, () => {
   const bad = differences(statements().map((_, k) => k));
@@ -87,12 +89,18 @@ test("every binary operation and two-value mutator agrees with Magma for every p
   assert.deepEqual(bad.slice(0, 40), [], `${bad.length} differ`);
 });
 
-test(`a fixed sample of ${PR_SAMPLE} of those pairs agrees with Magma (every pull request)`, { skip: sampleSkip }, () => {
+test(`every pair Magma accepts, and a fixed sample of ${REFUSED_SAMPLE} it refuses, agree with Magma`, { skip: sampleSkip }, () => {
   const stmts = statements();
-  const ks = prSample(stmts.map((_, k) => k), PR_SAMPLE);
-  // (PR_SAMPLE distinct statements, over every operation: an empty or one-operation sample would check little)
-  assert.equal(new Set(ks).size, PR_SAMPLE);
-  assert.equal(new Set(ks.map((k) => stmts[k][0].split(" ")[0])).size, table.pair_ops.length + table.universe_ops.length);
-  const bad = differences(ks);
+  const codes: string[] = table.codes.split(",");
+  const all = stmts.map((_, k) => k);
+  const accepted = all.filter((k) => /^[TFV]$/.test(codes[k]));
+  const refused = prSample(all.filter((k) => /^\d+$/.test(codes[k])), REFUSED_SAMPLE);
+  // (every operation on both sides: an empty or one-operation set would check little)
+  const ops = (ks: number[]) => new Set(ks.map((k) => stmts[k][0].split(" ")[0])).size;
+  assert.ok(accepted.length >= 5000, `${accepted.length} accepted`);
+  assert.equal(new Set(refused).size, REFUSED_SAMPLE);
+  assert.equal(ops(accepted), table.pair_ops.length + table.universe_ops.length);
+  assert.equal(ops(refused), table.pair_ops.length + table.universe_ops.length);
+  const bad = differences([...accepted, ...refused].sort((a, b) => a - b));
   assert.deepEqual(bad.slice(0, 40), [], `${bad.length} differ`);
 });
