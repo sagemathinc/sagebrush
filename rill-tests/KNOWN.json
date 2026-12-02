@@ -121,16 +121,6 @@
    "reason": "subset(), which evaluates its condition in the frame (A3: subset)",
    "sha256": "feda21e6023b45f7160b487cbf232ab75393c1d91170ea70a9009dd8726dce76"
   },
-  "rill-tests/df/test_1.R#df-5": {
-   "class": "not-implemented",
-   "reason": "summary() of a data frame (A3: str and summary)",
-   "sha256": "05108f6bf646f8f9a41615a138c5289e4e07e20891942f1e0c1682aefc19c389"
-  },
-  "rill-tests/df/test_1.R#df-6": {
-   "class": "not-implemented",
-   "reason": "replacement assignment df$z <- (A3: replacement forms)",
-   "sha256": "922e9b3866229f1df779ee2bcb707c556d2a92541616f386d76f2934823db24e"
-  },
   "rill-tests/df/test_4.R#df-columns-infinite": {
    "class": "not-implemented",
    "reason": "R's undefined columns selected names the S3 method `[.data.frame`, with its Calls: line (A1.3: S3 dispatch); the message itself is R's",
@@ -269,7 +259,7 @@
   "rill-tests/list/test_1.R#list-4": {
    "class": "not-implemented",
    "reason": "str() and list replacement ($<-), later A3 PRs",
-   "sha256": "6cdff1ae6025988583d1b31613cbcc7405f5bc2c491873d2f1edb5edd7c6e2ef"
+   "sha256": "c517aaaf641cfb967513e5993aaf3db1bf0ee0518323aea89432fea9383155fa"
   },
   "rill-tests/mat/test_2.R#mat2-12": {
    "class": "not-implemented",
@@ -441,6 +431,11 @@
    "reason": "strings holding invalid UTF-8 (unpaired surrogates) and several warnings in one statement (A1.4)",
    "sha256": "3ab3d5dbb32be7dd4c4367694e3966b10ba569aebbdd66fcbf484e39c4b406b5"
   },
+  "rill-tests/stats/test_5.R#lm-factor-refused": {
+   "class": "not-implemented",
+   "reason": "lm() of a factor variable, whose dummy columns come with model.frame and model.matrix (A3)",
+   "sha256": "81c1e9385570b40959bdd52bdcfa4c75eceb2c0fbed3899be521a8e70a23b919"
+  },
   "rill-tests/str/test_1.R#str-10": {
    "class": "not-implemented",
    "reason": "strsplit isn't implemented yet (A3: strings, the next strings PR)",
@@ -456,31 +451,6 @@
    "reason": "a %s precision that cuts inside a multibyte character (R cuts its bytes) is refused for now (A3: strings)",
    "sha256": "d59bccdd54c521664f6d68598d0732e038dde7b7595406dfeb6e3623871c9c3b"
   },
-  "rill-tests/str/test_5.R#format-nsmall-inf-error": {
-   "class": "not-implemented",
-   "reason": "R's error line names prettyNum(.Internal(format(...))) with a Calls: line (and an In addition: warning for Inf); Rill names format() (A3: strings)",
-   "sha256": "5472d6bbf48eca8cb787b73951d8fb57aa0c233fadd74fefe0cb0e634642af9f"
-  },
-  "rill-tests/str/test_5.R#format-nsmall-minus-inf-error": {
-   "class": "not-implemented",
-   "reason": "R's error line names prettyNum(.Internal(format(...))) with a Calls: line (and an In addition: warning for Inf); Rill names format() (A3: strings)",
-   "sha256": "4a39f52d61f7f5ff5fc527640465cc0ca5121ec6ac7b76c0f80a251ad509cee7"
-  },
-  "rill-tests/str/test_5.R#format-nsmall-na-error": {
-   "class": "not-implemented",
-   "reason": "R's error line names prettyNum(.Internal(format(...))) with a Calls: line (and an In addition: warning for Inf); Rill names format() (A3: strings)",
-   "sha256": "38298ac6885c87220f2545ab2839b619747c05c835eee193eb15e4b9724e261e"
-  },
-  "rill-tests/str/test_5.R#format-nsmall-nan-error": {
-   "class": "not-implemented",
-   "reason": "R's error line names prettyNum(.Internal(format(...))) with a Calls: line (and an In addition: warning for Inf); Rill names format() (A3: strings)",
-   "sha256": "103a51aaf6354f3f4df8532dc82702253c4ec442a6c9149046d38a4283b0925d"
-  },
-  "rill-tests/str/test_5.R#format-nsmall-too-large-error": {
-   "class": "not-implemented",
-   "reason": "R's error line names prettyNum(.Internal(format(...))) with a Calls: line (and an In addition: warning for Inf); Rill names format() (A3: strings)",
-   "sha256": "169d5a04b3aacd0f9666ef1f8286e06c7747295a4748dd648835619929d5e645"
-  },
   "rill-tests/arith/test_4.R#cx-div-subnormal-refused": {
    "class": "not-implemented",
    "reason": "complex division with a subnormal part, whose rounding R doesn't document and the black-box fit doesn't reach yet (A1.6)",
@@ -490,6 +460,11 @@
    "class": "libm-rounding",
    "reason": "complex power's last bit at 17 digits: R uses glibc's libm, Rill the runtime's; each part 1 ulp from R's, the same at 7 digits",
    "sha256": "ee51ca06041a2677b7f1a02d1383b7b58cf2deffedc2243f5a74f0490bbc124c"
+  },
+  "rill-tests/arith/test_5.R#mat-dimnames-all-null-first": {
+   "class": "not-implemented",
+   "reason": "matrix(dimnames = list(NULL, NULL)) keeps that list in R (so the first operand's empty dimnames take precedence); Rill's matrix() drops it (A1.6)",
+   "sha256": "fcc3ac59a7bb8bc2d171ba46aa3202ca9a6114c3a5c5a80869a6df1511aaa7c4"
   },
   "rill-tests/distributions/test_3.R#dist3-33": {
    "class": "not-implemented",
@@ -525,6 +500,51 @@
    "class": "r-inexact",
    "reason": "R's upper ppois(0, 1e-300) is 0x1.56e1fc2f8f3e8p-997, 143 ulps above exact ...359 (Rill's), R's quantile one step up",
    "sha256": "adc7e5362a3c2e1860ad51688ddea96f5b21aeeea50d9833e43b01ac5a27094c"
+  },
+  "rill-tests/formula/test_2.R#mf-variable-loop-refused": {
+   "class": "not-implemented",
+   "reason": "a variable's loops and assignments run in the data's own environment in R; refused until environments land (B)",
+   "sha256": "39532f2a3567d2b11e6256841316adda9a045a758c91433364a924a580e62082"
+  },
+  "rill-tests/formula/test_2.R#mf-nested-assignment-refused": {
+   "class": "not-implemented",
+   "reason": "a nested model frame's assignment runs in its data's own environment in R; refused until environments land (B)",
+   "sha256": "806a2006fbbac8dc98c8339c2879485d81b0fcc6434e51452f0ab2171723aaf0"
+  },
+  "rill-tests/formula/test_2.R#mf-inside-with-refused": {
+   "class": "not-implemented",
+   "reason": "R looks a formula's variables up in the formula's own environment, not with()'s; Rill's formulas don't capture one (B)",
+   "sha256": "1637a384079402d978f1164628595503c5ddd431cd3bea0005d02a7f46cdb820"
+  },
+  "rill-tests/formula/test_2.R#mf-formula-from-with-refused": {
+   "class": "not-implemented",
+   "reason": "a formula made inside with() has with()'s environment in R, which Rill doesn't capture (B)",
+   "sha256": "d9d0942d5f555934b3224937243ec09b102246ecafc428f47948a51e09b5fb88"
+  },
+  "rill-tests/formula/test_2.R#mf-as-formula-from-with-refused": {
+   "class": "not-implemented",
+   "reason": "a formula made inside with() has with()'s environment in R, which Rill doesn't capture (B)",
+   "sha256": "d9d0942d5f555934b3224937243ec09b102246ecafc428f47948a51e09b5fb88"
+  },
+  "rill-tests/formula/test_2.R#mf-formula-text-from-with-refused": {
+   "class": "not-implemented",
+   "reason": "a formula made inside with() has with()'s environment in R, which Rill doesn't capture (B)",
+   "sha256": "d9d0942d5f555934b3224937243ec09b102246ecafc428f47948a51e09b5fb88"
+  },
+  "rill-tests/formula/test_2.R#mf-as-formula-quote-from-with-refused": {
+   "class": "not-implemented",
+   "reason": "a formula made inside with() has with()'s environment in R, which Rill doesn't capture (B)",
+   "sha256": "f5fbce4f975e60a61519ae5f546b06966bfc307e81358ccdc2c42d0d134292e6"
+  },
+  "rill-tests/formula/test_2.R#mf-in-with-null-variable-refused": {
+   "class": "not-implemented",
+   "reason": "R looks a formula's variables up in the formula's own environment, not with()'s; Rill's formulas don't capture one (B)",
+   "sha256": "1637a384079402d978f1164628595503c5ddd431cd3bea0005d02a7f46cdb820"
+  },
+  "rill-tests/formula/test_2.R#mm-in-with-null-refused": {
+   "class": "not-implemented",
+   "reason": "R looks a formula's variables up in the formula's own environment, not with()'s; Rill's formulas don't capture one (B)",
+   "sha256": "446c5ba35230159264a1c1c248c92ca6b0879c1405e581cffafe66854fd9cc3c"
   },
   "rill-tests/distributions/test_3.R#dist3-71": {
    "class": "r-inexact",
