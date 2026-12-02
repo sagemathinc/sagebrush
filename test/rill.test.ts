@@ -2121,6 +2121,42 @@ print(json.dumps([res, len("".join(out)), whole > 4096]))
 // (review of the named-matrix printing) printing it streams within what it reserves: the names' print is reserved
 // before the matrix is written, and nothing is held back to join at the end (a 16 x 8 matrix of 4-byte characters
 // and a 1,024-character name, about 1.3 MB of output; on the host's CPython, whose tracemalloc counts everything)
+// (review of the named-matrix printing: memory that shrinks between its parts) the first reservation admitted, then
+// no memory left at all: the print is whole, its one reservation held through both parts (it was half a matrix
+// with a refusal after attr(,"names") when the names' part reserved again)
+test("§8.5: a named matrix prints whole or nothing when memory shrinks after its admission", () => {
+  const got = py(`
+import json
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+import _memguard
+out = []
+s = Session(out.append, lambda t: None)
+s.evaluate(parse("m <- matrix(1:128, 16)")[0])
+s.evaluate(parse('names(m) <- c(paste(rep("a", 4096), collapse = ""), rep("b", 127))')[0])
+s.evaluate(parse("f <- formatC(m)")[0])
+s.evaluate(parse("print(f)")[0])
+whole = "".join(out)
+del out[:]
+mem.SMALL_BYTES = 0
+calls = [0]
+def shrinking():
+    calls[0] += 1
+    return ((1 << 30) if calls[0] == 1 else 0) - mem.open_bytes(), None
+mem._allowance = shrinking
+try:
+    s.evaluate(parse("print(f)")[0])
+    res = "admitted"
+except _memguard.SagebrushMemoryError:
+    res = "refused"
+printed = "".join(out)
+print(json.dumps([res, printed == whole or printed == "", len(printed), len(whole)]))
+`);
+  assert.equal(got[1], true, `printed ${got[2]} of ${got[3]} characters (${got[0]})`);
+  assert.equal(got[0], "admitted");
+});
+
 test("§8.5: a named matrix's print stays within its reservations (measured)", () => {
   const src = `
 import json, sys, tracemalloc

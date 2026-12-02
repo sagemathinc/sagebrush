@@ -1013,15 +1013,19 @@ def print_value(sess, v, digits=None):
         return
     if (isinstance(v, RVector) and v.attrs and "dim" in v.attrs and "names" in v.attrs
             and set(v.attrs) <= {"dim", "dimnames", "names"}):
-        # (a matrix that also has element names: the matrix, then attr(,"names") and the names, R 4.5.3.  The names'
-        # print is tried first, so a refusal prints nothing; then each part prints within its own reservation, the
-        # matrix's freed before the names', as for the matrix and the names alone)
+        # (a matrix that also has element names: the matrix, then attr(,"names") and the names, R 4.5.3.  One
+        # reservation, the larger part's, is admitted before anything is written and held through both parts, which
+        # print one after the other: a refusal prints nothing, and memory that shrinks between the parts can't stop
+        # the print half way)
         names = v.attrs["names"]
-        with _print_reservation(names):
-            pass
-        print_value(sess, RVector(v.type, v.data, {k: a for k, a in v.attrs.items() if k != "names"}), digits)
-        sess.write_out('attr(,"names")\n')
-        print_value(sess, names, digits)
+        m = RVector(v.type, v.data, {k: a for k, a in v.attrs.items() if k != "names"})
+        parts = [_print_reservation(m), _print_reservation(names)]
+        with max(parts, key=lambda r: r.nbytes):
+            if fmt.print_value(m, sess.write_out, opts) is None:
+                raise NotSupported("printing this value")
+            sess.write_out('attr(,"names")\n')
+            if fmt.print_value(names, sess.write_out, opts) is None:
+                raise NotSupported("printing this value")
         return
     if isinstance(v, RVector) and v.attrs and "class" in v.attrs and "dim" in v.attrs \
             and list(v.attrs["class"].data) == ["AsIs"]:
