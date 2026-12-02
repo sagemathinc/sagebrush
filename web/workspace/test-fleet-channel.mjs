@@ -26,6 +26,7 @@ const device = { id: core.newId(), seed: core.b64(seed) };
 const hostKey = x25519GenerateNoble(), fleet = core.newId(), host = core.newId();
 const { responder } = makeNoise(nobleCrypto);
 const seen = [];
+const files = { tree: new Map(), rev: 0, seen: [], mode: null };
 
 // ---- the host: one session per socket, after checking the open as the listener would
 const hostServer = Bun.serve({ port: 0, hostname: "127.0.0.1",
@@ -58,6 +59,30 @@ const hostServer = Bun.serve({ port: 0, hostname: "127.0.0.1",
           seen.at(-1).meta = meta;
           for await (const b of st) { const t = new TextDecoder().decode(b); if (t === "bye") return st.close("done"); st.send(core.enc(`${meta.lang}: ${t}`)); }
         }, { accept: (meta) => meta?.lang === "python" || "forbidden" });
+        // (a files stream: an in-memory tree; files.mode makes the host misbehave for a row; files.seen records
+        //  each request as it arrives and the most in flight at once)
+        s.handle("files", async (st) => {
+          for await (const b of st) {
+            const q = JSON.parse(new TextDecoder().decode(b));
+            files.seen.push(q);
+            const answer = (a) => st.send(core.enc(JSON.stringify({ id: q.id, ...a })));
+            if (files.mode === "wrong-id") { await st.send(core.enc(JSON.stringify({ id: "nope", ok: true, result: null }))); continue; }
+            if (files.mode === "not-json") { await st.send(Uint8Array.of(0x7b, 0xff)); continue; }
+            const p = q.params ?? {};
+            if (q.verb === "workspace.write") {
+              const cur = files.tree.get(p.path);
+              if (cur && p.base !== cur.revision) { await answer({ ok: false, error: "conflict", detail: cur }); continue; }
+              const e = { path: p.path, kind: "file", size: p.content.text.length, mtime_ms: 1, revision: `r${++files.rev}`, text: p.content.text };
+              files.tree.set(p.path, e);
+              await answer({ ok: true, result: { ...e, text: undefined } });
+            } else if (q.verb === "workspace.read") {
+              const e = files.tree.get(p.path);
+              await answer(e ? { ok: true, result: { entry: { ...e, text: undefined }, content: { text: e.text }, offset: 0, eof: true } } : { ok: false, error: "not_found" });
+            } else if (q.verb === "workspace.list") {
+              await answer({ ok: true, result: { entries: [...files.tree.values()].map((e) => ({ ...e, text: undefined })), cursor: null } });
+            } else await answer({ ok: false, error: "bad_form" });
+          }
+        }, { accept: () => true });
         ws.data.link = s.attach({ cipher: { send: r2.send, receive: r2.receive }, sink: { write: (ct, cb) => { ws.send(ct); queueMicrotask(() => cb?.(null)); return true; }, once() {}, end: () => ws.close(1000), destroy: () => ws.close() } });
       } catch (e) { seen.push({ error: String(e?.message ?? e) }); ws.close(1008); }
     },
@@ -121,7 +146,29 @@ try {
     ok(badUrl.error === "bad_form", "E-3: a channel URL with a query of its own is bad_form before any socket", badUrl);
     // (the module's whole surface: one function, so nothing a page loads it for can hold a device key or a session)
     const seedKept = await P.ev(`(async () => { const m = await import("/fleet-channel.js"); return Object.keys(m).sort(); })()`);
-    ok(JSON.stringify(seedKept) === '["openHostKernel"]', "E-4: fleet-channel.ts exports openHostKernel only (nothing that holds a device key or a session)", seedKept);
+    ok(JSON.stringify(seedKept) === '["HostFilesError","openHostFiles","openHostKernel"]', "E-4: fleet-channel.ts exports openHostKernel, openHostFiles and HostFilesError only (nothing that holds a device key or a session)", seedKept);
+  }
+  {
+    // ---- the host's files (a remote view: sagebrush-agent's files provider protocol), from the page
+    const P = await page();
+    const fx = (body) => P.ev(`(async () => { const { openHostFiles } = await import("/fleet-channel.js"); const f = await openHostFiles(${JSON.stringify(channel)}); try { ${body} } finally { f.close(); } })()`);
+    const r1 = await fx(`const w = await f.call("workspace.write", { path: "/a.txt", content: { text: "hello" } });
+      const r = await f.call("workspace.read", { path: "/a.txt" }); const l = await f.call("workspace.list", { folder: "/" });
+      return { w: w.revision, text: r.content.text, n: l.entries.length };`);
+    ok(r1.text === "hello" && r1.n === 1 && /^r\d+$/.test(r1.w), "F-1: write, read and list on the host's files round-trip (one files stream, JSON requests answered in order)", r1);
+    const r2 = await fx(`try { await f.call("workspace.write", { path: "/a.txt", content: { text: "again" } }); return null; } catch (e) { return { code: e.code, detail: e.detail?.path }; }`);
+    ok(r2?.code === "conflict" && r2.detail === "/a.txt", "F-2: a host's refusal comes back as its code and detail (a write without the read revision: conflict, with the current entry)", r2);
+    files.seen.length = 0;
+    const r3 = await fx(`const out = await Promise.all([1, 2, 3].map((i) => f.call("workspace.read", { path: "/a.txt" }).then((r) => i + ":" + r.content.text))); return out;`);
+    ok(JSON.stringify(r3) === '["1:hello","2:hello","3:hello"]' && JSON.stringify(files.seen.map((q) => q.id)) === "[1,2,3]", "F-3: calls made together are sent in order, and each gets its own reply (by id)", { r3, ids: files.seen.map((q) => q.id) });
+    for (const mode of ["wrong-id", "not-json"]) {
+      files.mode = mode;
+      const r4 = await fx(`const a = f.call("workspace.list", { folder: "/" }).then(() => "ok", (e) => e.code); const b = f.call("workspace.list", { folder: "/" }).then(() => "ok", (e) => e.code); return [await a, await b];`);
+      ok(JSON.stringify(r4) === '["protocol","protocol"]', `F-4 (${mode}): an answer that isn't the request's ends the stream: the call and every waiting one fail "protocol"`, r4);
+    }
+    files.mode = null;
+    const r5 = await fx(`try { await f.call("workspace.write", { path: "/big", content: { text: "x".repeat(1100 * 1024) } }); return null; } catch (e) { return e.code; }`);
+    ok(r5 === "too_large", "F-5: a request over the files stream's cap is refused before it is sent", r5);
   }
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));
