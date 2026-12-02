@@ -67,3 +67,10 @@ S meet S meet S meet S meet S meet S meet S meet S meet S meet S meet S meet S m
 // a parenthesized chain as an operand counts in its depth
 S := {1}; E := S diff S;
 S diff (E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E) diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E join E join E join E join E join E join E join E join E join E join E join E join E join E join E join E join E join E;
+// one set operator after a deeply parenthesized operand stays a nested call: a recursive function keeps its depth
+function F(n)
+  S := {1};
+  if n eq 0 then return S; end if;
+  return ((((((((((((((((((((((((((((((((S)))))))))))))))))))))))))))))))) join $$(n-1);
+end function;
+F(450);

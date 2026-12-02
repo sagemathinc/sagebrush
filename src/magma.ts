@@ -389,8 +389,9 @@ class Parser {
    * witnesses, :=) keeps the nested form, as a lambda would make them its own.  At most MAX_OPS operators. */
   chain(first: string, steps: { nest: (l: string) => string; op: string; r: string; pos: string }[], depth = 0): string {
     if (steps.length > MAX_OPS) this.refuse(TOO_LONG);
-    // (depth: the operands' own bracket depth, which a nested chain adds to: setExpr)
-    if (steps.length + depth <= CHAIN_FLAT || first.includes(":=") || steps.some((s) => s.r.includes(":="))) {
+    // (depth: the operands' own bracket depth, which a nested chain adds to: setExpr; one step stays nested, as
+    // flat it is no shallower and its lambda costs a recursive function's stack)
+    if (steps.length <= 1 || steps.length + depth <= CHAIN_FLAT || first.includes(":=") || steps.some((s) => s.r.includes(":="))) {
       return steps.reduce((l, s) => s.nest(l), first);
     }
     return `_m._chain(${first}, ${steps.map((s) => `${s.op}, lambda: ${s.r}, ${s.pos}`).join(", ")})`;
