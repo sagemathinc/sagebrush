@@ -382,6 +382,7 @@ jobs:
           node scripts/web-tests.mjs run checks.6
           node scripts/heap-budget.mjs --check
           python3 scripts/sage_names.py --check
+          python3 scripts/integer_boundary.py --check
           python3 test/sage_shim_index.py
           node scripts/pypi-import.mjs --check
           node scripts/tzdata-import.mjs --check
