@@ -953,6 +953,18 @@
   "value:.Machine": {
    "decision": "internal",
    "why": "a constant R value"
+  },
+  "builtin:model.frame": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:I": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:model.matrix": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
   }
  }
 }

@@ -91,9 +91,19 @@ def warning_call(sess):
     return EVAL_CALL
 
 
+class NullScope(dict):
+    """with(NULL, ...)'s scope: no variables, and R evaluates in the enclosing (global) environment itself, so a
+    formula made there keeps the global environment (R 4.5.3: with(NULL, y ~ x) prints y ~ x)."""
+
+
+def own_scopes(sess):
+    """The with() scopes that are an environment of their own (not NULL data's)."""
+    return [s for s, _ in sess.scopes if not isinstance(s, NullScope)]
+
+
 def _scope(data):
     if data is NULL:
-        return {}
+        return NullScope()
     if isinstance(data, RList):
         names = data.attrs.get("names") if data.attrs else None
         scope = {}

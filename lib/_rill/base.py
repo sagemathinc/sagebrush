@@ -967,6 +967,10 @@ def print_value(sess, v, digits=None):
         print_formula(sess, v)
         return
     if isinstance(v, REnv):
+        from .values import GLOBAL_ENV
+        if v is not GLOBAL_ENV:
+            # (with()'s environment: R prints its address, which differs from run to run)
+            raise NotSupported("printing an environment made by with()")
         sess.write_out("<environment: R_GlobalEnv>\n")
         return
     if is_language(v):
@@ -1007,9 +1011,66 @@ def print_value(sess, v, digits=None):
     if isinstance(v, RList):
         _print_list(sess, v, opts)
         return
+    if isinstance(v, RVector) and v.attrs and "class" in v.attrs and "dim" in v.attrs \
+            and list(v.attrs["class"].data) == ["AsIs"]:
+        # (an AsIs matrix prints as the matrix, R 4.5.3)
+        print_value(sess, RVector(v.type, v.data, {k: a for k, a in v.attrs.items() if k != "class"}), digits)
+        return
+    if isinstance(v, RVector) and v.attrs and "class" in v.attrs and "dim" not in v.attrs:
+        _print_classed(sess, v, digits)
+        return
+    if isinstance(v, RVector) and v.attrs and "dim" in v.attrs and set(v.attrs) - {"dim", "dimnames"}:
+        _print_with_attributes(sess, v, digits)
+        return
     with _print_reservation(v):
         if fmt.print_value(v, sess.write_out, opts) is None:
             raise NotSupported("printing this value")
+
+
+# (classes Rill makes whose vectors R prints with print.default, showing the class as an attribute; "AsIs", whose
+# print method shows the vector alone, R 4.5.3)
+PRINTED_CLASSES = {"omit", "exclude"}
+
+
+def _print_classed(sess, v, digits):
+    """A classed vector without a print method of its own: the vector with its names, then attr(,"class"); an AsIs
+    vector without it."""
+    cls = list(v.attrs["class"].data)
+    if set(v.attrs) - {"names", "class"} or not (cls == ["AsIs"] or (len(cls) == 1 and cls[0] in PRINTED_CLASSES)):
+        raise NotSupported("printing this value")
+    plain = RVector(v.type, v.data, {"names": v.attrs["names"]} if "names" in v.attrs else None)
+    print_value(sess, plain, digits)
+    if cls != ["AsIs"]:
+        sess.write_out('attr(,"class")\n')
+        print_value(sess, v.attrs["class"])
+
+
+# (a model matrix's attributes beyond its dim and dimnames, which print.default shows after it, R 4.5.3)
+MATRIX_EXTRA_ATTRIBUTES = ("assign", "contrasts")
+
+
+def _print_with_attributes(sess, v, digits):
+    """A matrix, then each further attribute: attr(,"assign") and its value; a list's elements each under
+    attr(,"contrasts")$name, followed by a blank line."""
+    extra = [k for k in v.attrs if k not in ("dim", "dimnames")]
+    if any(k not in MATRIX_EXTRA_ATTRIBUTES for k in extra) or "class" in v.attrs:
+        raise NotSupported("printing this value")
+    print_value(sess, RVector(v.type, v.data, {k: a for k, a in v.attrs.items() if k in ("dim", "dimnames")}),
+                digits)
+    for k in extra:
+        a = v.attrs[k]
+        sess.write_out('attr(,"%s")\n' % k)
+        if isinstance(a, RList):
+            names = lists.names_of(a)
+            if names is None or any(nm is None or nm == "" for nm in names.data):
+                raise NotSupported("printing this attribute")
+            for nm, e in zip(names.data, a.data):
+                # (a name that isn't syntactic in backticks: attr(,"contrasts")$`factor(g)`, R 4.5.3)
+                sess.write_out('attr(,"%s")$%s\n' % (k, nm if fmt.syntactic(nm) else fmt.deparse_symbol(nm)))
+                print_value(sess, e, digits)
+                sess.write_out("\n")
+        else:
+            print_value(sess, a, digits)
 
 
 def _print_factor(sess, v, opts):
@@ -1335,11 +1396,12 @@ PREFLIGHT["read.csv"] = _preflight_read_csv
 # rill-more group)
 
 def _lazy(module, name):
-    """The builtin `name` of mat.py, dist.py, cplx.py, stats.py, strs.py, tables.py, coefmat.py or formula.py, the
-    module imported at its first call."""
+    """The builtin `name` of a rill-more module, imported at its first call."""
     def run(sess, call, args):
         if module == "mat":
             from .mat import ENTRIES
+        elif module == "models":
+            from .models import ENTRIES
         elif module == "strs":
             from .strs import ENTRIES
         elif module == "tables":
@@ -1387,6 +1449,9 @@ chol_ = _lazy("mat", "chol")
 chol2inv_ = _lazy("mat", "chol2inv")
 diag_ = _lazy("mat", "diag")
 outer_ = _lazy("mat", "outer")
+model_frame_ = _lazy("models", "model.frame")
+model_matrix_ = _lazy("models", "model.matrix")
+I_ = _lazy("models", "I")
 median_ = _lazy("stats", "median")
 quantile_ = _lazy("stats", "quantile")
 var_ = _lazy("stats", "var")
@@ -1604,6 +1669,12 @@ FORMALS = {
     "as.formula": Closure("object", "env", required=("object",)),
     "terms": Closure("x", DOTS, required=("x",)),
     "labels": Closure("object", DOTS, required=("object",)),
+    # (model.frame's generic and model.frame.default's formals, as one: R 4.5.3 matches the method's)
+    "model.frame": Closure("formula", "data", "subset", "na.action", "drop.unused.levels", "xlev", DOTS,
+                           required=("formula",)),
+    "I": Closure("x", required=("x",)),
+    # (model.matrix's generic and model.matrix.default's formals, as one)
+    "model.matrix": Closure("object", "data", "contrasts.arg", "xlev", DOTS, required=("object",)),
 }
 for _f in ("as.logical", "as.integer", "as.numeric", "as.double", "as.character", "as.complex"):
     FORMALS[_f] = Primitive("x", dots=True, least=0)
@@ -1822,6 +1893,9 @@ BUILTINS["formula"] = formula_
 BUILTINS["as.formula"] = as_formula_
 BUILTINS["terms"] = terms_
 BUILTINS["labels"] = labels_
+BUILTINS["model.frame"] = model_frame_
+BUILTINS["model.matrix"] = model_matrix_
+BUILTINS["I"] = I_
 # replacement functions, called by eval.py's replacement path (assign.py)
 BUILTINS["[<-"] = subassign
 BUILTINS["[[<-"] = subassign2
@@ -1868,7 +1942,9 @@ METHODS = {"seq": ("seq", "seq.default"), "str": ("str", "str.default"), "mean":
            "unique": ("unique", "unique.default"), "duplicated": ("duplicated", "duplicated.default"),
            "solve": ("solve", "solve.default"), "det": ("det", "determinant", "determinant.matrix"),
            "chol": ("chol", "chol.default"), "quantile": ("quantile", "quantile.default"),
-           "median": ("median", "median.default"), "terms": ("terms", "terms.formula")}
+           "median": ("median", "median.default"), "terms": ("terms", "terms.formula"),
+           "model.frame": ("model.frame", "model.frame.default"),
+           "model.matrix": ("model.matrix", "model.matrix.default")}
 # base's constants (values, not functions)
 VALUES = {"pi": RVector("double", [math.pi]), "T": RVector("logical", [True]), "F": RVector("logical", [False])}
 VALUES["letters"] = letters
