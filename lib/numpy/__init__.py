@@ -669,6 +669,8 @@ def identity(n, dtype=None, *, like=None):
 
 def diag(v, k=0):
     v = asarray(v)
+    if v.ndim != 1 and v.ndim != 2:
+        raise ValueError("Input must be 1- or 2-d.")
     if v.ndim == 1:
         n = v.shape[0] + _builtins.abs(k)
         out = zeros((n, n), v.dtype)
@@ -678,11 +680,35 @@ def diag(v, k=0):
     return diagonal(v, k)
 
 
+def _c_int_arg(x):
+    # (an integer argument read into a C int, as NumPy's argument parsing reads diagonal's offset and axes)
+    x = _operator.index(x)
+    if not -2 ** 63 <= x < 2 ** 63:
+        raise OverflowError("Python int too large to convert to C long")
+    if x >= 2 ** 31:
+        raise OverflowError("signed integer is greater than maximum")
+    if x < -2 ** 31:
+        raise OverflowError("signed integer is less than minimum")
+    return x
+
+
 def diagonal(a, offset=0, axis1=0, axis2=1):
+    # (as NumPy's: axis1 and axis2 normalized, each in its own AxisError's words, and refused when the same; those two
+    # axes removed and the diagonal appended as the last axis)
+    offset, axis1, axis2 = _c_int_arg(offset), _c_int_arg(axis1), _c_int_arg(axis2)
     a = asarray(a)
-    n = _builtins.min(a.shape[0] - _builtins.max(-offset, 0), a.shape[1] - _builtins.max(offset, 0))
-    idx = arange(_builtins.max(n, 0))
-    return a[idx + _builtins.max(-offset, 0), idx + _builtins.max(offset, 0)]
+    if a.ndim < 2:
+        raise ValueError("diag requires an array of at least two dimensions")
+    axis1 = _normalize_axis_index(axis1, a.ndim, "axis1")
+    axis2 = _normalize_axis_index(axis2, a.ndim, "axis2")
+    if axis1 == axis2:
+        raise ValueError("axis1 and axis2 cannot be the same")
+    if (axis1, axis2) != (a.ndim - 2, a.ndim - 1):
+        a = a.transpose([i for i in range(a.ndim) if i != axis1 and i != axis2] + [axis1, axis2])
+    r0, c0 = _builtins.max(-offset, 0), _builtins.max(offset, 0)
+    n = _builtins.max(_builtins.min(a.shape[-2] - r0, a.shape[-1] - c0), 0)
+    idx = arange(n)
+    return a[..., idx + r0, idx + c0]
 
 
 def tri(N, M=None, k=0, dtype=float):
@@ -3662,7 +3688,7 @@ def kron(a, b):
 
 
 def trace(a, offset=0, axis1=0, axis2=1, dtype=None, out=None):
-    return sum(diagonal(asarray(a), offset))
+    return sum(diagonal(a, offset, axis1, axis2), -1, dtype, out)
 
 
 # ------------------------------------------------------------------ comparisons and helpers
@@ -4189,11 +4215,11 @@ def _m_searchsorted(self, v, side="left", sorter=None):
 
 
 def _m_diagonal(self, offset=0, axis1=0, axis2=1):
-    return diagonal(self, offset)
+    return diagonal(self, offset, axis1, axis2)
 
 
 def _m_trace(self, offset=0, axis1=0, axis2=1, dtype=None, out=None):
-    return trace(self, offset)
+    return trace(self, offset, axis1, axis2, dtype, out)
 
 
 def _m_repeat(self, repeats, axis=None):

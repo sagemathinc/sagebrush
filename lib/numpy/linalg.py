@@ -702,7 +702,7 @@ def multi_dot(arrays, *, out=None):
 
 
 def trace(x, /, *, offset=0, dtype=None):
-    return _np.trace(x, offset)
+    return _np.trace(x, offset, -2, -1, dtype)
 
 
 def outer(x1, x2, /):
@@ -718,7 +718,7 @@ def matmul(x1, x2, /):
 
 
 def diagonal(x, /, *, offset=0):
-    return _np.diagonal(x, offset)
+    return _np.diagonal(x, offset, -2, -1)
 
 
 def tensorsolve(a, b, axes=None):
