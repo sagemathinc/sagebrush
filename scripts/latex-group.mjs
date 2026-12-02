@@ -156,7 +156,11 @@ export const LATEX_LAZY = {
 //  handler, plot coordinates) and pgfmath's stray ), in the worker's bundle with the paths: 313,322 / 106,551 measured on
 //  the shipped build of it on master 5963e768, with bun 1.4.4 and node 24.21.0 (+2,089 / +760 over master's 311,233 /
 //  105,791), + 64)
-export const LATEX_CAPS = { raw: 313386, gzip: 106615 };
+// (314,080 raw / 106,944 gzip: Dec 2 2026, the plot after its review: TikZ's samples as \\foreach's "..." in TeX's fixed
+//  point (for \\foreach too), samples at written in as text, the plot's own transform, + points in plot coordinates,
+//  pgfmath's ^ left to right, braces grouping as TeX's in a point: 314,016 / 106,880 measured on the shipped build of its
+//  merge with master (bdcdb9ce), with bun 1.4.4 and node 24.21.0 (+2,679 / +1,051 over master's 311,337 / 105,829), + 64)
+export const LATEX_CAPS = { raw: 314080, gzip: 106944 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:

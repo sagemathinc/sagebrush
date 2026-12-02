@@ -139,7 +139,8 @@ export function evalMath(text) {
   const term = () => { let v = unary(); for (;;) { ws(); const c = s[i]; if (c === "*") { i++; v *= unary(); } else if (c === "/") { i++; const r = unary(); if (r === 0) fail("division by 0"); v /= r; } else return v; } };
   // (^ binds tighter than a sign, as pgfmath's: -2^2 is -4; its exponent may have a sign: 2^-1)
   const unary = () => { if (carry !== null) return power(); ws(); if (s[i] === "-") { i++; return -unary(); } if (s[i] === "+") { i++; return unary(); } return power(); };
-  const power = () => { const b = atom(); ws(); if (s[i] === "^") { i++; return b ** unary(); } return b; };
+  // (^ binds left to right in pgfmath: 2^3^2 is 64 (TeX Live 2025); an exponent may have a sign: 2^-1)
+  const power = () => { let b = atom(); ws(); while (s[i] === "^") { i++; ws(); let sg = 1; while (s[i] === "-" || s[i] === "+") { if (s[i] === "-") sg = -sg; i++; ws(); } b = b ** (sg * atom()); ws(); } return b; };
   const atom = () => {
     if (carry !== null) { const c = carry; carry = null; return c; }
     ws();
@@ -187,13 +188,16 @@ export function evalMath(text) {
 // ------------------------------------------------------------------ options: key=value lists, styles, colours
 /** Split an option list at top-level commas (none inside {}, (), $...$). */
 export function splitOptions(text) {
-  const out = []; let d = 0, cur = "";
+  // (braces group as TeX's do, whatever is inside them: {1+2)*\x} is one item; parentheses count only outside braces)
+  const out = []; let bd = 0, pd = 0, cur = "";
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
     if (c === "\\" && i + 1 < text.length) { cur += c + text[++i]; continue; }
-    if (c === "{" || c === "(") d++;
-    else if (c === "}" || c === ")") d--;
-    if (c === "," && d === 0) { if (cur.trim()) out.push(cur.trim()); cur = ""; continue; }
+    if (c === "{") bd++;
+    else if (c === "}") bd--;
+    else if (bd === 0 && c === "(") pd++;
+    else if (bd === 0 && c === ")") pd--;
+    if (c === "," && bd === 0 && pd === 0) { if (cur.trim()) out.push(cur.trim()); cur = ""; continue; }
     cur += c;
   }
   if (cur.trim()) out.push(cur.trim());
@@ -335,7 +339,7 @@ class Picture {
     // (plot's keys, as TikZ's: domain a:b (-5:5), samples (25, at least 2), samples at (a \foreach list), variable (\x),
     //  tension (0.5): pgf's support points at 0.2775 x tension of the neighbours' difference)
     if (key === "domain") { const d = /^([^:]+):([^:]+)$/.exec(val); if (!d) fail("a domain the preview can't read: " + val); st.plotDomain = [evalMath(d[1]).v, evalMath(d[2]).v]; st.plotAt = null; return; }
-    if (key === "samples") { st.plotSamples = Math.max(2, Math.floor(num())); st.plotAt = null; return; }
+    if (key === "samples") { st.plotSamples = Math.max(2, num()); st.plotAt = null; return; }
     if (key === "samples at") { st.plotAt = val; return; }
     if (key === "variable") { const v = /^\\([A-Za-z]+)$/.exec(val.trim()); if (!v) fail("a plot variable the preview can't read: " + val); st.plotVar = v[1]; return; }
     if (key === "tension") { st.plotTension = num(); return; }
@@ -418,7 +422,8 @@ class Picture {
     }
     // polar: angle:radius
     let d = 0, k = -1;
-    for (let i = 0; i < t.length; i++) { const c = t[i]; if (c === "{" || c === "(") d++; else if (c === "}" || c === ")") d--; else if (d === 0 && c === ":" && k < 0) k = i; }
+    let bd = 0;
+    for (let i = 0; i < t.length; i++) { const c = t[i]; if (c === "{") bd++; else if (c === "}") bd--; else if (bd === 0 && c === "(") d++; else if (bd === 0 && c === ")") d--; else if (bd === 0 && d === 0 && c === ":" && k < 0) k = i; }
     if (k >= 0) {
       const a = evalMath(unbrace(t.slice(0, k))).v, rr = evalMath(unbrace(t.slice(k + 1)));
       const c = rr.v * Math.cos((a * Math.PI) / 180), sn = rr.v * Math.sin((a * Math.PI) / 180);
@@ -599,26 +604,43 @@ class Picture {
     const plot = (k, lineFirst) => {
       let ps = st;
       if (toks[k]?.t === "o") { ps = this.options(toks[k].v, { ...st, arrows: { ...st.arrows } }); k++; }
+      // (the plot's own options transform its points (plot[yshift=1cm]); the path is drawn in the enclosing one's space)
+      const local = ps.m === st.m ? null : mul(inverse(st.m), ps.m);
+      const at = (p) => checkPt(local ? apply(local, p) : p);
       const pts = [];
       if (isWord(toks, k, "coordinates")) {
         k += 11;
         if (toks[k]?.t !== "g") fail("plot coordinates without its {...}");
-        for (const t of this.lex(toks[k].v)) { if (t.t === "c") { this.count(); pts.push(checkPt(this.pointOf(t.v, ps))); } else if (!(t.t === "ch" && /\s/.test(t.v))) fail("plot coordinates with something not a point: " + JSON.stringify(srcOf([t]))); }
+        // (+(a,b) relative to the reference point, ++(a,b) moving it, as on a path)
+        let pref = ref, mode = 0;
+        for (const t of this.lex(toks[k].v)) {
+          if (t.t === "ch" && t.v === "+") { mode = Math.min(2, mode + 1); continue; }
+          if (t.t !== "c") { if (!(t.t === "ch" && /\s/.test(t.v))) fail("plot coordinates with something not a point: " + JSON.stringify(srcOf([t]))); continue; }
+          let p;
+          if (mode) { if (!pref) fail("a relative point with nothing before it"); const v = this.pointOf(t.v, ps, { rel: true }); p = [pref[0] + v[0], pref[1] + v[1]]; }
+          else p = this.pointOf(t.v, ps);
+          if (mode !== 1) pref = p;
+          mode = 0; pts.push(at(p));
+        }
         k++;
       } else if (toks[k]?.t === "c") {
+        // (TikZ's samples: \foreach over "start, start + (end - start)/(samples - 1), ..., end", samples at least 2 and not
+        //  rounded, or over samples at; each item written in for the variable as \foreach writes it, so \x^2 at -1 is -1,
+        //  as pgfmath reads -1^2, and samples at={1+2} is 1+2^2 in \x^2)
         const v = ps.plotVar ?? "x", text = toks[k].v, re = new RegExp("\\\\" + v + "(?![A-Za-z])", "g");
         let xs;
-        if (ps.plotAt) xs = expandList(ps.plotAt).map((x) => evalMath(x).v);
+        if (ps.plotAt) xs = expandList(ps.plotAt, TIKZ_LIMITS.ITEMS, "a plot");
         else {
-          const [a, b] = ps.plotDomain ?? [-5, 5], n = ps.plotSamples ?? 25;
-          xs = []; for (let q = 0; q < n; q++) { this.count(); xs.push(n === 1 ? a : a + (q * (b - a)) / (n - 1)); }
+          const [a, b] = ps.plotDomain ?? [-5, 5], n = ps.plotSamples ?? 25, d = (b - a) / (n - 1);
+          const A = texNum(toSp(a)), B = texNum(toSp(b));
+          xs = Math.abs(d) < 0.0001 ? [A, B] : expandList(A + "," + texNum(toSp(a + d)) + ",...," + B, TIKZ_LIMITS.ITEMS, "a plot");
         }
-        for (const x of xs) { this.count(); const r = +x.toFixed(5), w = Object.is(r, -0) ? "0" : String(r); pts.push(checkPt(this.pointOf(text.replace(re, () => w), ps))); }
+        for (const x of xs) pts.push(at(this.pointOf(text.replace(re, () => x), ps)));
         k++;
       } else if (isWord(toks, k, "function") || isWord(toks, k, "file")) fail("plot " + (isWord(toks, k, "file") ? "file" : "function") + " (gnuplot or a data file) isn't drawn by the preview");
       else fail("plot without its points");
       if (!pts.length) return k;
-      if (lineFirst && cur) line(pts[0]); else move(pts[0]);
+      if (lineFirst && cur) { line(pts[0]); placeInline(); } else move(pts[0]);
       if (!ps.plotSmooth) for (const p of pts.slice(1)) line(p);
       else if (pts.length > 1) {
         const T = 0.2775 * (ps.plotTension ?? 0.5);
@@ -1175,25 +1197,38 @@ function bodyEnd(toks, i, hi = toks.length) {
 function toEnd(toks, i, hi = toks.length) { for (let k = i; k < hi; k++) if (toks[k].t === "ch" && toks[k].v === ";") return k; fail("a command without its ;"); }
 function srcOf(toks) { return toks.map((t) => (t.t === "cs" ? "\\" + t.v + " " : t.t === "g" ? "{" + t.v + "}" : t.t === "o" ? "[" + t.v + "]" : t.t === "c" ? "(" + t.v + ")" : t.v)).join(""); }
 // \foreach's list: items, with "a,...,b" and "a,b,...,c" ranges
-function expandList(text) {
+// (a number as TeX prints a dimension's value in pt, as \foreach writes its "..." items: the shortest decimal that reads
+//  back to the same multiple of 2^-16 pt (tex.web's print_scaled), ".0" dropped)
+export function texNum(sp) {
+  let out = sp < 0 ? "-" : "", v = Math.abs(sp);
+  out += Math.floor(v / 65536); let f = v % 65536;
+  if (f === 0) return out === "-0" ? "0" : out;
+  out += "."; f = 10 * f + 5; let delta = 10;
+  do { if (delta > 65536) f = f + 0x8000 - 50000; out += Math.floor(f / 65536); f = 10 * (f % 65536); delta *= 10; } while (f > delta);
+  return out;
+}
+const toSp = (x) => Math.round(x * 65536);
+/** A \foreach list, its "..." ranges expanded as pgffor does: the step is the last two items' difference (1 or -1 with
+ * one item before), in TeX's fixed point (2^-16 pt), added again and again while the value hasn't passed the end, each
+ * value written as TeX prints it; the items written out kept as written. At most `limit` items. */
+function expandList(text, limit = TIKZ_LIMITS.EXPAND, what = "a \\foreach list") {
   const items = splitOptions(text).map(unbrace);
   const out = [];
+  const push = (x) => { out.push(x); if (out.length > limit) fail(what + " of more than " + limit + " items"); };
   for (let k = 0; k < items.length; k++) {
     if (items[k] === "..." || items[k] === "\\ldots") {
       if (k === 0 || k + 1 >= items.length) fail("a \\foreach range without its ends");
-      const a = evalMath(items[k - 1]).v, z = evalMath(items[k + 1]).v;
-      const step = k >= 2 && /^[-\d.]+$/.test(items[k - 2]) ? a - evalMath(items[k - 2]).v : z >= a ? 1 : -1;
+      const a = toSp(evalMath(items[k - 1]).v), z = toSp(evalMath(items[k + 1]).v);
+      const step = k >= 2 && /^[-+\d.]+$/.test(items[k - 2]) ? a - toSp(evalMath(items[k - 2]).v) : z >= a ? 65536 : -65536;
       if (step === 0 || Math.sign(step) !== Math.sign(z - a || step)) fail("a \\foreach range that never ends");
-      if (Math.abs((z - a) / step) > TIKZ_LIMITS.EXPAND) fail("a \\foreach range of more than " + TIKZ_LIMITS.EXPAND + " items");
-      // (the number of steps first: a + step can round back to a, so a loop on the value might never end)
-      const n = Math.floor(Math.abs((z - a) / step) + 1e-9);
-      for (let j = 1; j <= n; j++) { out.push(fmtNum(a + j * step)); if (out.length > TIKZ_LIMITS.EXPAND) fail("a \\foreach list of more than " + TIKZ_LIMITS.EXPAND + " items"); }
+      // (the number of steps first, from the ends: then a loop can't run on)
+      const n = Math.floor((z - a) / step);
+      if (n > limit) fail(what.replace(" list", " range") + " of more than " + limit + " items");
+      for (let j = 1; j <= n; j++) push(texNum(a + j * step));
       k++;
-      // (the end item itself was pushed by the loop; skip pushing it again)
       continue;
     }
-    out.push(items[k]);
-    if (out.length > TIKZ_LIMITS.EXPAND) fail("a \\foreach list of more than " + TIKZ_LIMITS.EXPAND + " items");
+    push(items[k]);
   }
   return out;
 }

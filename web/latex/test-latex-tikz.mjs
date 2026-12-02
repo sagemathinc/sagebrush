@@ -46,6 +46,17 @@ const TEX = [
   ["plot-x-squared", "\\draw[domain=-1:1, samples=5] plot (\\x, \\x^2);", [-28.65274, -28.65274, 28.65274, 28.65274]],
   ["plot-coords-smooth", "\\draw[smooth] plot coordinates {(0,0) (1,1) (2,0) (3,1)};", [-0.2, -0.2, 85.55823, 28.65274]],
   ["plot-line-to", "\\draw (0,-1) -- plot[domain=0:1, samples=3] (\\x, {(\\x)^2});", [-0.2, -28.65274, 28.65274, 28.65274]],
+  // (Dec 2 2026, a review's cases: TikZ's samples (\foreach's "..." in TeX's fixed point: the default domain stops at
+  //  4.583, 24 points; samples=2.5 isn't rounded), samples at written in as text (1+2 in \x^2 is 5; 1cm is a length), a
+  //  range's precision, the plot's own shift, + points in plot coordinates, a stray ) in the x part)
+  ["plot-default-domain", "\\draw plot (\\x,\\x);", [-142.46371, -142.46371, 130.61172, 130.61172]],
+  ["plot-samples-fractional", "\\draw[domain=0:1,samples=2.5] plot (\\x,\\x);", [-0.2, -0.2, 19.1695, 19.1695]],
+  ["plot-samples-at-text", "\\draw[samples at={1+2,4}] plot (\\x,{\\x^2});", [85.15823, 142.06372, 114.01097, 455.4439]],
+  ["plot-samples-at-units", "\\draw[x=2cm,samples at={1cm,2cm}] plot (\\x,0);", [28.25275, -0.2, 57.1055, 0.2]],
+  ["plot-local-shift", "\\draw (0,0) -- (0,0.1); \\draw plot[yshift=1cm] coordinates {(0,0) (1,0)};", [-0.2, -0.2, 28.65274, 28.65274]],
+  ["plot-relative", "\\draw (3,2) -- plot coordinates {+(1,0) +(0,1)};", [85.15823, 56.70549, 114.01097, 85.55823]],
+  ["plot-stray-paren-x", "\\draw[domain=1:2,samples=2] plot ({1+2)*\\x},\\x);", [85.15823, 28.25275, 170.91646, 57.10548]],
+  ["plot-samples-at-range", "\\draw[samples at={0,0.125,...,0.5}] plot ({8*\\x},0);", [-0.2, -0.2, 114.01097, 0.2]],
   ["thickline", "\\draw[line width=4pt] (0,0) -- (2,0);", [-2.0, -2.0, 58.90549, 2.0]],
   ["arrow", "\\draw[->] (0,0) -- (2,0);", [-0.2, -2.59998, 57.10548, 2.59998]],
   ["stealth", "\\draw[-Stealth] (0,0) -- (2,0);", [-0.2, -1.79999, 57.10548, 1.79999]],
@@ -98,7 +109,7 @@ section("tex-boxes", () => {
     const d = Math.max(...b.map((v, q) => Math.abs(v - t[q])));
     if (!(d <= 0.05)) bad.push([name, b, t, +d.toFixed(3)]);
   }
-  check("tex-bounding-boxes", bad.length === 0 && TEX.length === 49, bad);
+  check("tex-bounding-boxes", bad.length === 0 && TEX.length === 57, bad);
   // (the transform order TeX applies: the last option first. shift then rotate is not rotate then shift)
   const tb = (n) => TEX.find((r) => r[0] === n)[2];
   check("transform-order-pinned", tb("shift-rotate")[1] > 28 && tb("rotate-shift")[1] > 56 && tb("scale-xshift")[0] > 113 && tb("xshift-scale")[0] < 86, null);
@@ -446,6 +457,13 @@ section("engine", () => {
 //      pgf's curveto handler (pgflibraryplothandlers.code.tex: support points at 0.2775 x tension (0.5) of the neighbours'
 //      difference; the first and last support points the ends themselves), the variable's samples, and what isn't drawn
 section("plot", () => {
+  // (pgfmath's ^ left to right: 2^3^2 is 64, 2)^3^2 too (TeX Live 2025); \foreach's "..." as pgffor's: {0,0.1,...,1}
+  //  is ten items, 0.20001 the third, 1 not reached (TeX Live 2025's own list)
+  check("plot-pgfmath-power-left", evalMath("2^3^2").v === 64 && evalMath("2)^3^2").v === 64 && evalMath("2^-1").v === 0.5 && evalMath("-2^2").v === -4, [evalMath("2^3^2").v, evalMath("2)^3^2").v]);
+  const fe = draw("\\foreach \\v in {0,0.1,...,1} \\draw (\\v,0) -- (\\v,1);");
+  check("plot-foreach-dots-as-pgffor", (fe.match(/M/g) || []).length === 10, (fe.match(/M/g) || []).length);
+  // (an inline node before -- plot is drawn)
+  check("plot-inline-node", /class="tikz-n"/.test(draw("\\draw (0,0) -- node {a} plot coordinates {(1,0) (2,0)};")), null);
   check("plot-pgfmath-stray-paren", evalMath("(2)^2)").v === 4 && evalMath("1+2)*3").v === 9 && evalMath("2*3)+4").v === 10 && evalMath("(1+2))*3").v === 9 && evalMath("2)-4").v === -2, null);
   // (three points, smooth: M p0 C p0 (p1 - d) p1 C (p1 + d) p2 p2, d = 0.13875 (p2 - p0); in cm, y up)
   const pts = points(draw("\\draw[smooth] plot coordinates {(0,0) (1,1) (2,0)};")).map(([x, y]) => [x / CM, y / CM]);
@@ -462,7 +480,10 @@ section("plot", () => {
   check("plot-line-to-and-move", (lt.match(/M/g) || []).length === 1 && (lt.match(/L/g) || []).length === 2 && (mv.match(/M/g) || []).length === 2 && (mv.match(/L/g) || []).length === 1, [lt, mv]);
   // (what the preview doesn't draw, named; a plot past the picture's segments bound, named)
   check("plot-file-function-named", /plot file/.test(named("\\draw plot file {data.txt};")) && /plot function/.test(named("\\draw plot function {x**2};")), [named("\\draw plot file {data.txt};"), named("\\draw plot function {x**2};")]);
-  check("plot-bounded", /20000|segments|items/i.test(named("\\draw[samples=30000, domain=0:1] plot (\\x, \\x);") ?? ""), named("\\draw[samples=30000, domain=0:1] plot (\\x, \\x);"));
+  // (the bound: each drawn segment counted once, so a plot of 19,000 samples is drawn and one of 30,000 refused by name;
+  //  a step under 0.0001 gives the two ends, as TikZ's: samples=30000 over 0:1 is two points)
+  check("plot-bounded", /20000|segments|items/i.test(named("\\draw[samples=30000, domain=0:30000] plot (\\x, 0);") ?? "") && named("\\draw[samples=19000, domain=0:19000] plot (\\x, 0);") === null
+    && (/d="([^"]+)"/.exec(draw("\\draw[samples=30000, domain=0:1] plot (\\x, 0);"))[1].match(/[ML]/g) || []).length === 2, [named("\\draw[samples=30000, domain=0:30000] plot (\\x, 0);"), named("\\draw[samples=19000, domain=0:19000] plot (\\x, 0);")]);
 });
 
 const failed = results.filter(([, ok]) => !ok).map(([n]) => n);
