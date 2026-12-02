@@ -76,3 +76,13 @@ f = h*(x0 + 1)
 g = h*(x1 + 1)
 emit('packing gcd', lambda: f.gcd(g) == h)
 emit('packing lcm', lambda: monic(f.lcm(g)) == monic(h*(x0 + 1)*(x1 + 1)))
+
+# single-term operands, answered without the engine's dense arithmetic
+R = PolynomialRing(GF(7), 30, 'x')
+m = prod(R.gens())
+emit('monomial gcd', lambda: m.gcd(2*m) == m)
+emit('monomial lcm', lambda: monic(m.lcm(2*m)) == m)
+R = PolynomialRing(GF(7), names=('x', 'y'))
+x, y = R.gens()
+a = x^(2^24)
+emit('high power gcd', lambda: a.gcd(a) == a)

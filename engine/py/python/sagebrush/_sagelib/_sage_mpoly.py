@@ -1882,6 +1882,8 @@ class MPolynomial:
 
             sage: R.<x,y> = QQ[]; (x*y).lcm(x^2)
             x^2*y
+            sage: S.<u,v> = GF(7)[]; a = S({(2^64, 0): 1}); a.lcm(S(0)), S(0).lcm(a)  # sagebrush only (Sage cannot build a)
+            (0, 0)
         """
         other = self._coerce(other)
         if self._ring._dom.p is not None and self._ring._n:
@@ -2415,6 +2417,10 @@ def _prime_gcd_lcm(op, f, g):
     takes the general route."""
     R = f._ring
     if R._engine != "p":
+        return None
+    if len(f._d) <= 1 or len(g._d) <= 1:
+        # (zero or a single term: the general route answers from the
+        # exponents directly, without the engine's dense arithmetic)
         return None
     order = R._order._name
     try:

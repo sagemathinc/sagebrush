@@ -1,5 +1,5 @@
 # Generated from ../test_mpoly_gcd_gfp.sage by Sage's preparser (run_cpython.py --regen).
-_sage_const_0 = Integer(0); _sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_3 = Integer(3); _sage_const_7 = Integer(7); _sage_const_32003 = Integer(32003); _sage_const_536870909 = Integer(536870909); _sage_const_10 = Integer(10); _sage_const_126 = Integer(126); _sage_const_70 = Integer(70); _sage_const_69 = Integer(69); _sage_const_9 = Integer(9); _sage_const_65 = Integer(65)# Inputs and expected output pinned from Sage 10.10. Canonicalize Sage's
+_sage_const_0 = Integer(0); _sage_const_1 = Integer(1); _sage_const_2 = Integer(2); _sage_const_3 = Integer(3); _sage_const_7 = Integer(7); _sage_const_32003 = Integer(32003); _sage_const_536870909 = Integer(536870909); _sage_const_10 = Integer(10); _sage_const_126 = Integer(126); _sage_const_70 = Integer(70); _sage_const_69 = Integer(69); _sage_const_9 = Integer(9); _sage_const_65 = Integer(65); _sage_const_30 = Integer(30); _sage_const_24 = Integer(24)# Inputs and expected output pinned from Sage 10.10. Canonicalize Sage's
 # lcm by its leading coefficient to test the monic representative.
 import sys
 sys.tracebacklimit = _sage_const_0 
@@ -77,3 +77,13 @@ f = h*(x0 + _sage_const_1 )
 g = h*(x1 + _sage_const_1 )
 emit('packing gcd', lambda: f.gcd(g) == h)
 emit('packing lcm', lambda: monic(f.lcm(g)) == monic(h*(x0 + _sage_const_1 )*(x1 + _sage_const_1 )))
+
+# single-term operands, answered without the engine's dense arithmetic
+R = PolynomialRing(GF(_sage_const_7 ), _sage_const_30 , 'x')
+m = prod(R.gens())
+emit('monomial gcd', lambda: m.gcd(_sage_const_2 *m) == m)
+emit('monomial lcm', lambda: monic(m.lcm(_sage_const_2 *m)) == m)
+R = PolynomialRing(GF(_sage_const_7 ), names=('x', 'y'))
+x, y = R.gens()
+a = x**(_sage_const_2 **_sage_const_24 )
+emit('high power gcd', lambda: a.gcd(a) == a)
