@@ -123,7 +123,7 @@ const fullTierPaths = [
   // MS-RSL: their suites run only in web-sync's full-tier shards; and the mirror's format, which its Worker validates
   // uploads with)
   /^web\/cloud\/share\//, /^web\/cloud\/remote\//, /^web\/cloud\/mirror\//, /^web\/cloud\/lti\//, /^web\/cloud\/support\//,
-  /^web\/cloud\/(?:sync|files|site|fund|portable)\//, /^web\/cloud\/ci-portable\.sh$/,
+  /^web\/cloud\/(?:sync|files|site|fund|portable|deploy|auto-dev)\//, /^web\/cloud\/ci-portable\.sh$/,
   /^web\/workspace\/agent-chat\/mirror-format\.ts$/,
   // data loss: save, Trash, export, purge, and the workspace's store and its migrations
   /^web\/workspace\/[^/]*(?:trash|export|purge|save)[^/]*$/, /^web\/workspace\/export\//,
