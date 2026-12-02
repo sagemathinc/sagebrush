@@ -22,4 +22,8 @@ AFTER
          ^
 Runtime error in { ... }: Could not find a representative
 
+
+>> print rep{ y : y in [1] | 1 };
+         ^
+Runtime error in random/rep construction: Logical expected
 END

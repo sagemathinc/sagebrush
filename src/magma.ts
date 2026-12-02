@@ -428,7 +428,7 @@ class Parser {
       if (a.t === "id" && (a.v === "try" || a.v === "catch") && k === from) return found("try ... catch");
       if (a.v === ".." && b.v === "." && next(a, b)) return found("... (a function with a variable number of arguments)");
       if (a.v === "case" && b.v === "<") return found("case< ... >");
-      if (a.v === "random" && a.t === "id" && b.v === "{") return found("random{ ... }");
+      if (a.v === "random" && a.t === "id" && b.v === "{" && b.t === "op") return found("random{ ... }");
       if (a.v === "." && b.t === "id" && k > from && (T[k - 1].t === "id" || T[k - 1].v === ")" || T[k - 1].v === "]")) return found(`${T[k - 1].v}.${b.v} (a generator by a variable's index)`);
       if (a.v === "!" && b.v === "!" && next(a, b)) return found("!! (a coercion that may change the structure)");
       if (a.v === "\\") return found("\\ (a line continued)");
@@ -2073,7 +2073,9 @@ class Parser {
     const head = this.expr();
     this.expect(":");
     const { loops, cond } = this.comprehension(h0, "}");
-    return `_m._rep((${head} ${loops}${cond ? ` if _m._bool(${cond})` : ""}), (${open.line}, ${open.col}))`;
+    // (a condition that isn't a boolean is Magma's "Logical expected", at rep)
+    const at = `(${open.line}, ${open.col})`;
+    return `_m._rep((${head} ${loops}${cond ? ` if _m._rep_test(${cond}, ${at})` : ""}), ${at})`;
   }
 
   /** [ ... ], { ... }: elements, a range a..b [by c], or a comprehension. */

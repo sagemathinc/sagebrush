@@ -16,4 +16,5 @@ T := rep{ [x, x] : x in [4] }; T[1] := 0; T;
 print rep{ x : x in [5,3,4] | x gt 9 };
 print "AFTER";
 print rep{ x : x in [] };
+print rep{ y : y in [1] | 1 };
 print "END";
