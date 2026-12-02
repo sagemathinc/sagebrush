@@ -26,6 +26,11 @@ rows = [
     lambda: (q/7)(y),
     lambda: (x**3 - 2*x + 5)(x=y+2),
     lambda: (q**2 + 1)(QQ(1)/3),
+    # a constant outer polynomial ignores its argument's coefficients
+    lambda: Z(1)(W(1 << (1 << 25))),
+    # a sparse outer polynomial at a constant
+    lambda: Z([0] * 20000 + [1])(W(1)),
+    lambda: Z([0] * 20000 + [3])(W(-2)) - W(3 * 2**20000),
 ]
 
 for row in rows:

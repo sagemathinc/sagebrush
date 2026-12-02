@@ -994,7 +994,11 @@ fn compose_memory(
     let terms = n.checked_mul(k)?.checked_add(1)?;
     let reply = terms.checked_mul(num.div_ceil(4) + den.div_ceil(4) + 3)?.checked_add(9)?;
     let coeff_size = 64 + 8 * num.div_ceil(64);
-    let inputs = na.checked_mul(coeff_size)?.checked_add(nb.checked_mul(64 + 8 * b_bits.div_ceil(64))?)?;
+    // (the inputs at their own sizes: f's coefficients scaled by at most
+    // E^n, not the result's growth, so a sparse or constant case is not
+    // charged the result's bound once per outer coefficient)
+    let f_bits = a_bits.checked_add(n.checked_mul(if db == [1] { 0 } else { db_bits })?)?;
+    let inputs = na.checked_mul(64 + 8 * f_bits.div_ceil(64))?.checked_add(nb.checked_mul(64 + 8 * b_bits.div_ceil(64))?)?;
     let outer_scratch = a.n_max + a.d_max + da.len() as u64;
     let inner_scratch = if nb == 0 { 0 } else { b.n_max + b.d_max + db.len() as u64 };
     let scratch = 8 * (outer_scratch + inner_scratch);

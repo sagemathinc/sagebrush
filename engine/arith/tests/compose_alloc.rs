@@ -101,6 +101,8 @@ fn composition_reserves_its_peak_within_a_small_factor() {
         (33, 33, 63, 1),
         (2049, 3, 1, 1),
         (9, 300, 40, 3),
+        (20001, 1, 1, 1),
+        (4001, 2, 1, 1),
     ];
     for &(na, nb, bits, den) in &shapes {
         let a = poly(na, bits, den, 1 + na as u64);

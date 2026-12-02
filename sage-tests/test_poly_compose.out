@@ -15,3 +15,6 @@ y^16 + 8*y^15 + 20*y^14 - 70*y^12 - 56*y^11 + 115*y^10 + 135*y^9 - 110*y^8 - 150
 1/7*y Univariate Polynomial Ring in y over Rational Field
 y^3 + 6*y^2 + 10*y + 9 Univariate Polynomial Ring in y over Integer Ring
 10/9 Rational Field
+1 Univariate Polynomial Ring in y over Integer Ring
+1 Univariate Polynomial Ring in y over Integer Ring
+0 Univariate Polynomial Ring in y over Integer Ring
