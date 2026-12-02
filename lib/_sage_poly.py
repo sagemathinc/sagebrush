@@ -149,6 +149,22 @@ class _Ring:
             sage: ZZ(7), QQ(3/6), QQ('2/3'), ZZ(4/2)
             (7, 1/2, 2/3, 2)
 
+        Integer's conversion, as Sage's (Integer is ZZ's element type, the
+        runtime's native sage.rings.integer.Integer)::
+
+            sage: ZZ('123456789012345678901234567890'), ZZ(2.0^70)
+            (123456789012345678901234567890, 1180591620717411303424)
+            sage: Integer('-0x1f'), Integer('ff', 16), Integer('1_000'), Integer(4/2), Integer(None)
+            (-31, 255, 1000, 2, 0)
+            sage: Integer(3.5)
+            Traceback (most recent call last):
+            ...
+            TypeError: Attempt to coerce non-integral RealNumber to Integer
+            sage: Integer(1/2)
+            Traceback (most recent call last):
+            ...
+            TypeError: no conversion of this rational to integer
+
         NumPy's integers and float64 convert; its bool, complex numbers and
         other floats are refused, as in Sage::
 
