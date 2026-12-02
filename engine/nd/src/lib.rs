@@ -13,6 +13,8 @@
 
 pub mod boundary;
 pub mod chol;
+#[cfg(target_arch = "wasm32")]
+mod complex_lu;
 pub mod cond;
 pub mod gemm;
 pub mod lu;

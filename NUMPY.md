@@ -126,6 +126,17 @@ pass, and CI runs them.
   complex eigenvectors normalized as LAPACK does), `svd` (one-sided Jacobi),
   `pinv`, `lstsq`, `matrix_rank`, `norm`, `cond`, `matrix_power`, and stacked
   (batched) inputs.
+  - Complex `solve`, `inv`, `det` and `slogdet` use pivoted complex LU, and
+    negative `matrix_power` uses that inverse. Complex `cholesky` and `eigh`
+    read the requested triangle and the real part of the diagonal. Complex
+    `qr` uses Householder reflectors, `eig` uses the complex Schur form,
+    and `svd` uses Jacobi rotations. Complex64 gives single-precision
+    outputs, with real outputs for eigenvalues of Hermitian matrices,
+    singular values and log determinant magnitudes. Complex `eigh` with an
+    Inf or NaN, and complex `svd` with vectors of a matrix with an Inf
+    (larger than 1 x 1), raise NotImplementedError, where NumPy returns NaN
+    arrays. Rounding-level differences from NumPy's results are listed in
+    numpy-tests/test_linalg_complex.deviations.md.
   - `lstsq` is a port of LAPACK's `dgelsd`. Where an exactly or nearly
     rank-deficient matrix's smallest singular value is computed as a rounding
     residue near eps·max(s), which side of the cutoff it lands on depends on
@@ -175,7 +186,6 @@ pass, and CI runs them.
 - `.npz` archives and the pickle format (`np.save`/`np.load` handle `.npy`
   files of numbers and booleans, and `np.load` reads string arrays;
   `savetxt`, `loadtxt` and `genfromtxt` exist);
-- complex `linalg` (other than `eigvals` and `lstsq`);
 - int64 and uint64 are exact only up to 2^53, since they are stored as
   doubles;
 - float16 (half) and longdouble: using them raises NotImplementedError, as

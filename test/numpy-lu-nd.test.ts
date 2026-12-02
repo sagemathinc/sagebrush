@@ -350,6 +350,13 @@ test("each engine/nd call admits its exact work, the module's scratch and solve'
     ["slogdet", call("slogdet", [g("A")]), 5 * nn + sc],
     ["inv", call("inv", [g("A")]), 10 * nn + sc],
   ];
+  await s.handle({ id: 2, code: "AC = np.eye(3, dtype=np.complex128) * (2 + 1j)\nBC = np.ones((3, 2), dtype=np.complex64)" });
+  CASES.push(
+    ["complex solve", call("complex_solve", [g("AC"), g("BC")]), 4 * (9 + 6)],
+    ["complex det", call("complex_det", [g("AC")]), 4 * 9],
+    ["complex slogdet", call("complex_slogdet", [g("AC")]), 4 * 9],
+    ["complex inv", call("complex_inv", [g("AC")]), 4 * (9 + 9)],
+  );
   const saved = np.ARRAY_LIMITS.bytes;
   try {
     for (const [name, f, units] of CASES) {

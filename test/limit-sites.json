@@ -2136,6 +2136,11 @@
   "owner": "sagebrush-matlab",
   "reason": "refuses nothing itself: passes Rust's slice-length bound (isize::MAX bytes) to the Wasm solve's boundary check (engine/nd/src/boundary.rs); a soundness rule for any slice, not a policy cap"
  },
+ "engine/nd/src/wasm.rs :: nd_zgesv :: max_len: isize::MAX as u64, #0": {
+  "class": "none",
+  "owner": "engine/nd",
+  "reason": "passes Rust's slice-length bound to the Wasm layout check"
+ },
  "engine/node/src/mp.rs :: mp_io :: if n as usize > sagebrush_mp::nat::max_limbs().saturating_mul(2) { #0": {
   "class": "2",
   "disposition": {
@@ -16570,7 +16575,7 @@
   "owner": "NumPy shim/runtime memory",
   "reason": "the FFT table cache's retention bound (and its test hook): evicts or skips caching a table, refuses nothing"
  },
- "src/runtime/numpy_linalg.ts ::  :: import { useNd, ndCholesky, ndLu, ndMatlabSolve, ndMemoryMax, ndPath, ndRequestWarm, ndScratch, ndWarmState } from \"./nd\"; #0": {
+ "src/runtime/numpy_linalg.ts ::  :: import { useNd, ndCholesky, ndComplexLu, ndLu, ndMatlabSolve, ndMemoryMax, ndPath, ndRequestWarm, ndScratch, ndWarmState } from \"./nd\"; #0": {
   "class": "none",
   "owner": "pyjs runtime",
   "reason": "engine/nd's shared memory's declared maximum (4 GiB, 1 GiB or 256 MiB, as much as can be reserved), recorded and reported in np.linalg._kernels(); no limit of ours"

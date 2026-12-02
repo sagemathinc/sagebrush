@@ -6,7 +6,8 @@
 //! The boundary is checked before any pointer is read or slice made ([`crate::boundary`], safe code: the
 //! memory model, what is enforced and what the host must guarantee). A job that fails a check returns 0
 //! having written nothing. `nd_gemm_part`, `nd_solve` (single-threaded, numerics-core P2b-1) and `nd_potrf`
-//! (single-threaded, CHOL-1) are the only exports that write memory.
+//! (single-threaded, CHOL-1) and `nd_zgesv` (single-threaded complex LU) write
+//! the admitted operand and scratch regions.
 
 use crate::boundary::{check_part, check_potrf, check_solve, desc_region, desc_region_of, pool_regions, Facts, Pool, DESC_WORDS, POTRF_DESC_WORDS, POTRF_REPORT_WORDS, REPORT_WORDS, SOLVE_DESC_WORDS};
 use crate::gemm::{gemm_cols, partition, scratch_len, Kernel, Mat};
@@ -245,6 +246,37 @@ pub unsafe extern "C" fn nd_potrf(desc: u32) -> u32 {
     };
     report.copy_from_slice(&[code, col, kern.name().as_ptr() as usize as u32, kern.name().len() as u32]);
     1
+}
+
+/// In-place complex LU and solve, returning 1/2 for even/odd permutations,
+/// 3 on a zero pivot, and 0 for a refused layout.
+///
+/// # Safety
+/// The host owns the arena at `start` exclusively for the duration of this call,
+/// disjoint from any other job and all participant stack slots.
+#[no_mangle]
+#[allow(unsafe_code)]
+pub unsafe extern "C" fn nd_zgesv(start: u32, n: u32, r: u32) -> u32 {
+    let probe = 0u8;
+    let facts = Facts {
+        mem: memory_bytes(),
+        floor: addr_of!(__heap_base) as usize as u64,
+        max_len: isize::MAX as u64,
+        frame: core::hint::black_box(addr_of!(probe)) as usize as u64,
+    };
+    let Some((a_len, b_len)) = crate::boundary::check_complex_lu(start, n, r, &facts) else { return 0 };
+    if n == 0 {
+        return 1;
+    }
+    // SAFETY: the checked arena is aligned, above the frame, inside memory, and no larger than
+    // isize::MAX bytes. Splitting it creates disjoint views of A and B.
+    let arena = core::slice::from_raw_parts_mut(with_exposed_provenance_mut(start as usize), a_len + b_len);
+    let (a, b) = arena.split_at_mut(a_len);
+    match crate::complex_lu::gesv(a, b, n as usize, r as usize) {
+        1 => 1,
+        -1 => 2,
+        _ => 3,
+    }
 }
 
 #[panic_handler]

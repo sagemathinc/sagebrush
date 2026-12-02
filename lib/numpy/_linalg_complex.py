@@ -1,12 +1,12 @@
-"""numpy.linalg's eigvals for complex matrices (LAPACK's zlahqr algorithm) and lstsq (complex ones as an
-equivalent real problem). Its own module, imported by numpy.linalg on the first complex eigvals or the first
-lstsq, so that numpy's start doesn't load it."""
+"""Complex decompositions for numpy.linalg, loaded on the first complex call."""
 
 import cmath as _cmath
 import math as _math
 
 import numpy as _np
-from numpy.linalg import LinAlgError, _float, _ldexp, _square, svd
+from _numpy import _admit_work
+from numpy.linalg import (LinAlgError, _complex_stack, _complex_types, _count, _float, _lead_indices, _ldexp, _square,
+                          svd as _real_svd)
 
 
 def ceigvals(a):
@@ -16,18 +16,50 @@ def ceigvals(a):
     if a.ndim < 2:
         raise LinAlgError("%d-dimensional array given. Array must be at least two-dimensional" % a.ndim)
     _square(a)
-    if not _np.all(_np.isfinite(a)):
-        raise LinAlgError("Array must not contain infs or NaNs")
     t = _np.complex64 if a.dtype == _np.complex64 else _np.complex128
     n = a.shape[-1]
     lead = a.shape[:-2]
+    # (one admission before anything is allocated: the finite mask, the stack's complex128 eigenvalues and their
+    # cast to t, and one matrix's workspace)
+    _admit_work(a.size + _count(lead) * n * (16 + _np.dtype(t).itemsize) + (_eig_work(n) if a.size else 0),
+                "eigvals")
+    if not _np.all(_np.isfinite(a)):
+        raise LinAlgError("Array must not contain infs or NaNs")
     if n == 0 or a.size == 0:
         return _np.zeros(lead + (n,), dtype=t)
-    flat = a.reshape((-1, n, n))
-    out = _np.empty((flat.shape[0], n), dtype=_np.complex128)
-    for i in range(flat.shape[0]):
-        out[i] = _ceigvals1([[complex(z) for z in row] for row in flat[i].tolist()], n)
+    out = _np.empty((_count(lead), n), dtype=_np.complex128)
+    # (each matrix by its index, never a reshaped copy of a non-contiguous stack)
+    for flat, i in enumerate(_lead_indices(lead)):
+        out[flat] = _ceigvals1([[complex(z) for z in row] for row in a[i].tolist()], n)
     return out.reshape(lead + (n,)).astype(t)
+
+
+# One matrix's peak working memory in bytes, its results included, for the admissions of _complex_stack. The
+# nested Python lists (a copy of the matrix from tolist(), the working rows, the vectors or factors as lists) are
+# counted at 64 bytes per complex entry each (a complex object and its list slot measure about 51 bytes of heap),
+# and each array result and temporary at 16 bytes per entry.
+def _eig_work(n):
+    return 256 * n * n
+
+
+def _cholesky_work(n):
+    return 192 * n * n
+
+
+def _qr_work(m, n, mode):
+    k = min(m, n)
+    q = m if mode == "complete" else k
+    return 128 * (m * n + (m * q + q * n if mode in ("reduced", "complete") else 0)) + 128 * k
+
+
+def _svd_work(m, n, full, uv):
+    k, large = min(m, n), max(m, n)
+    return 256 * m * n + (256 * (k * k + large * (large if full else k)) if uv else 0)
+
+
+def _hermitian_svd_work(n):
+    # (eigh's, then the reordered vectors, their conjugate and its scaled copy, and the length-n temporaries)
+    return _eig_work(n) + 64 * n * n + 64 * n
 
 
 _SAFMIN, _ULP = 2.0 ** -1022, 2.0 ** -52
@@ -133,7 +165,9 @@ def _zlarfg(alpha, x):
     return complex(beta), tau, [z * scal for z in x]
 
 
-def _ceigvals1(H, n):
+def _ceigvals1(H, n, vectors=False):
+    Z = _eye_rows(n, n) if vectors else None
+    perm = list(range(n)) if vectors else None
     abs1 = lambda z: abs(z.real) + abs(z.imag)
     # (zgeev: a matrix whose largest entry is out of [2^-459, 2^459] scaled into it, its eigenvalues scaled back)
     # (the largest modulus by hypot, which is inf where abs() would raise, as LAPACK's zlange)
@@ -147,6 +181,8 @@ def _ceigvals1(H, n):
         for row in H:
             row[i], row[j] = row[j], row[i]
         H[i], H[j] = H[j], H[i]
+        if vectors:
+            perm[i], perm[j] = perm[j], perm[i]
     lo, hi = 0, n - 1
     found = True
     while found:
@@ -214,12 +250,18 @@ def _ceigvals1(H, n):
             sm = sum(H[r][i + 1 + k] * v[k] for k in range(m))
             for k in range(m):
                 H[r][i + 1 + k] -= tau * sm * v[k].conjugate()
+        if vectors:
+            for row in Z:
+                sm = sum(row[i + 1 + k] * v[k] for k in range(m))
+                for k in range(m):
+                    row[i + 1 + k] -= tau * sm * v[k].conjugate()
         ct = tau.conjugate()
         for c in range(i + 1, n):
             sm = sum(v[k].conjugate() * H[i + 1 + k][c] for k in range(m))
             for k in range(m):
                 H[i + 1 + k][c] -= ct * v[k] * sm
-    # LAPACK's zlahqr (eigenvalues only: rows and columns of the active block)
+    # ZLAHQR: accumulate the similarities for a Schur form when vectors
+    # are requested, otherwise update only the active block.
     w = [0j] * n
     for i in list(range(lo)) + list(range(hi + 1, n)):
         w[i] = H[i][i]
@@ -230,10 +272,13 @@ def _ceigvals1(H, n):
             sc = _rdiv(H[i][i - 1], abs1(H[i][i - 1]))
             sc = _rdiv(sc.conjugate(), abs(sc))
             H[i][i - 1] = complex(abs(H[i][i - 1]))
-            for j in range(i, ihi + 1):
+            for j in range(i, n if vectors else ihi + 1):
                 H[i][j] *= sc
-            for j in range(ilo, min(ihi, i + 1) + 1):
+            for j in range(0 if vectors else ilo, min(ihi, i + 1) + 1):
                 H[j][i] *= sc.conjugate()
+            if vectors:
+                for row in Z:
+                    row[i] *= sc.conjugate()
     ulp = 2.0 ** -52
     smlnum = 2.0 ** -1022 * ((ihi - ilo + 1) / ulp)
     itmax = 30 * max(10, ihi - ilo + 1)
@@ -268,7 +313,7 @@ def _ceigvals1(H, n):
             if l >= i:
                 break
             kdefl += 1
-            i1, i2 = l, i
+            i1, i2 = (0, n - 1) if vectors else (l, i)
             if kdefl % 20 == 0:
                 t = 0.75 * abs(H[i][i - 1].real) + H[i][i]
             elif kdefl % 10 == 0:
@@ -321,6 +366,11 @@ def _ceigvals1(H, n):
                     sm = t1 * H[j][k] + t2 * H[j][k + 1]
                     H[j][k] -= sm
                     H[j][k + 1] -= sm * v2.conjugate()
+                if vectors:
+                    for row in Z:
+                        sm = t1 * row[k] + t2 * row[k + 1]
+                        row[k] -= sm
+                        row[k + 1] -= sm * v2.conjugate()
                 if k == m and m > l:
                     temp = 1 - t1
                     temp = _rdiv(temp, abs(temp))
@@ -333,6 +383,9 @@ def _ceigvals1(H, n):
                                 H[j][jj] *= temp
                             for jj in range(i1, j):
                                 H[jj][j] *= temp.conjugate()
+                            if vectors:
+                                for row in Z:
+                                    row[j] *= temp.conjugate()
             temp = H[i][i - 1]
             if temp.imag != 0:
                 rtemp = abs(temp)
@@ -342,14 +395,355 @@ def _ceigvals1(H, n):
                     H[i][jj] *= temp.conjugate()
                 for jj in range(i1, i):
                     H[jj][i] *= temp
+                if vectors:
+                    for row in Z:
+                        row[i] *= temp
         else:
             raise LinAlgError("Eigenvalues did not converge")
         w[i] = H[i][i]
         kdefl = 0
         i = l - 1
+    if vectors:
+        V = _triangular_vectors(H, w, Z, perm, scale)
     if cscale is not None:
         _zlascl([w], cscale, anrm)
-    return w
+    return (w, V) if vectors else w
+
+
+def _triangular_vectors(T, w, Z, perm, scale):
+    """Right Schur vectors by triangular substitution (ZTREVC), then undo balance."""
+    n = len(w)
+    V = _eye_rows(n, n)
+    norm1 = lambda z: abs(z.real) + abs(z.imag)
+    for j, lam in enumerate(w):
+        small = max(_SAFMIN * n / _ULP, _ULP * norm1(lam))
+        x = [0j] * j + [1 + 0j]
+        for i in range(j - 1, -1, -1):
+            d = T[i][i] - lam
+            if norm1(d) < small:
+                d = complex(small)
+            value = -sum(T[i][k] * x[k] for k in range(i + 1, j + 1))
+            size = norm1(value)
+            if size > norm1(d):
+                # Keep max(abs1(x)) near one even when two roots coincide.
+                ratio = norm1(d) / size
+                for k in range(i + 1, j + 1):
+                    x[k] *= ratio
+                x[i] = _zladiv(_rdiv(value, size), _rdiv(d, norm1(d)))
+            else:
+                x[i] = _zladiv(value, d)
+        col = [sum(row[k] * x[k] for k in range(j + 1)) * f for row, f in zip(Z, scale)]
+        norm = _nrm2([v for z in col for v in (z.real, z.imag)])
+        col = [_rdiv(z, norm) for z in col]
+        pivot = max(range(n), key=lambda k: abs(col[k]))
+        mag = abs(col[pivot])
+        phase = _rdiv(col[pivot].conjugate(), mag)
+        for i, k in enumerate(perm):
+            V[k][j] = complex(mag) if i == pivot else col[i] * phase
+    return V
+
+
+def eig(a):
+    ct, _ = _complex_types(a)
+
+    def factor(a):
+        n = a.shape[0]
+        if not _np.all(_np.isfinite(a)):
+            raise LinAlgError("Array must not contain infs or NaNs")
+        w, v = _ceigvals1(a.tolist(), n, vectors=True) if n else ([], [])
+        return _np.array(w, dtype=ct), _array(v, (n, n), ct)
+
+    return _complex_stack(factor, a, lambda m, n: [((n,), ct), ((n, n), ct)], "eig", lambda m, n: _eig_work(n))
+
+
+def _eye_rows(n, m):
+    return [[1 + 0j if i == j else 0j for j in range(m)] for i in range(n)]
+
+
+def _array(rows, shape, dtype):
+    return _np.array(rows, dtype=dtype).reshape(shape)
+
+
+def cholesky(a, upper):
+    ct, _ = _complex_types(a)
+
+    def factor(m):
+        n = m.shape[0]
+        A = m.tolist()
+        L = [[0j] * n for _ in range(n)]
+        for j in range(n):
+            s = A[j][j].real - sum(z.real * z.real + z.imag * z.imag for z in L[j][:j])
+            if s <= 0:
+                raise LinAlgError("Matrix is not positive definite")
+            d = _math.sqrt(s)
+            L[j][j] = complex(d)
+            for i in range(j + 1, n):
+                v = A[j][i].conjugate() if upper else A[i][j]
+                L[i][j] = _rdiv(v - sum(L[i][k] * L[j][k].conjugate() for k in range(j)), d)
+        if upper:
+            L = [[L[j][i].conjugate() if i < j else L[i][i] if i == j else 0j
+                  for j in range(n)] for i in range(n)]
+        return _array(L, (n, n), ct)
+
+    return _complex_stack(factor, a, lambda m, n: ((m, n), ct), "cholesky", lambda m, n: _cholesky_work(n))
+
+
+def qr(a, mode):
+    ct, _ = _complex_types(a)
+
+    def shapes(m, n):
+        k = min(m, n)
+        if mode == "raw":
+            return [((n, m), ct), ((k,), ct)]
+        if mode == "economic":
+            return (m, n), ct
+        if mode == "r":
+            return (k, n), ct
+        q = m if mode == "complete" else k
+        return [((m, q), ct), ((q, n), ct)]
+
+    def factor(a):
+        m, n = a.shape
+        k = min(m, n)
+        q = m if mode == "complete" else k
+        form_q = mode in ("reduced", "complete")
+        if k == 0:
+            if form_q:
+                return _np.eye(m, q, dtype=ct), _np.empty((q, n), dtype=ct)
+            if mode == "raw":
+                return _np.empty((n, m), dtype=ct), _np.empty(0, dtype=ct)
+            return _np.empty((m if mode == "economic" else 0, n), dtype=ct)
+        H = a.tolist()
+        tau = []
+        # ZGEQRF: the real beta replaces the diagonal and the reflector tail
+        # occupies the strict lower triangle. H^H acts on the trailing columns.
+        for j in range(k):
+            beta, t, v = _zlarfg(H[j][j], [H[i][j] for i in range(j + 1, m)])
+            H[j][j] = beta
+            for i, x in enumerate(v, j + 1):
+                H[i][j] = x
+            tau.append(t)
+            if t != 0:
+                ctau = t.conjugate()
+                for c in range(j + 1, n):
+                    dot = H[j][c] + sum(x.conjugate() * H[i][c] for i, x in enumerate(v, j + 1))
+                    dot *= ctau
+                    H[j][c] -= dot
+                    for i, x in enumerate(v, j + 1):
+                        H[i][c] -= x * dot
+        if mode == "raw":
+            return _array(H, (m, n), ct).T, _np.array(tau, dtype=ct)
+        if mode == "economic":
+            return _array(H, (m, n), ct)
+        R = _array([[H[i][j] if i <= j else 0j for j in range(n)] for i in range(q)], (q, n), ct)
+        if mode == "r":
+            return R
+        Q = _eye_rows(m, q)
+        # ZUNGQR: apply the stored reflectors to the identity, last first.
+        for j in range(k - 1, -1, -1):
+            if tau[j] == 0:
+                continue
+            for c in range(q):
+                dot = Q[j][c] + sum(H[i][j].conjugate() * Q[i][c] for i in range(j + 1, m))
+                dot *= tau[j]
+                Q[j][c] -= dot
+                for i in range(j + 1, m):
+                    Q[i][c] -= H[i][j] * dot
+        return _array(Q, (m, q), ct), R
+
+    return _complex_stack(factor, a, shapes, "qr", lambda m, n: _qr_work(m, n, mode))
+
+
+def _rotation(a, b, z, rho):
+    """Right Jacobi rotation diagonalizing a Hermitian 2x2 pivot."""
+    delta = (b - a) * 0.5
+    t = _math.copysign(rho / (abs(delta) + _math.hypot(delta, rho)), delta)
+    c = 1 / _math.hypot(1, t)
+    return t, c, _rdiv(z, rho) * (t * c)
+
+
+def _rotate(rows, p, q, c, s):
+    cs = s.conjugate()
+    for row in rows:
+        x, y = row[p], row[q]
+        row[p], row[q] = c * x - cs * y, s * x + c * y
+
+
+def _power_scale(rows):
+    """Scale finite data before rotations so that sums of squares stay in range."""
+    big = max((max(abs(z.real), abs(z.imag)) for row in rows for z in row), default=0.0)
+    exponent = _math.frexp(big)[1] if big else 0
+    if not -450 < exponent < 450:
+        for row in rows:
+            for i, z in enumerate(row):
+                row[i] = complex(_math.ldexp(z.real, -exponent), _math.ldexp(z.imag, -exponent))
+        return exponent
+    return 0
+
+
+def eigh(a, upper):
+    ct, rt = _complex_types(a)
+
+    def factor(a):
+        n = a.shape[0]
+        data = a.tolist()
+        H = [[0j] * n for _ in range(n)]
+        for i in range(n):
+            H[i][i] = complex(data[i][i].real)
+            for j in range(i):
+                z = data[j][i].conjugate() if upper else data[i][j]
+                H[i][j], H[j][i] = z, z.conjugate()
+        V = _eye_rows(n, n)
+        if all(_math.isfinite(z.real) and _math.isfinite(z.imag) for row in H for z in row):
+            exponent = _power_scale(H)
+            # Two-sided cyclic Jacobi for the Hermitian eigenproblem.
+            for _ in range(50):
+                changed = False
+                for p in range(n):
+                    for q in range(p + 1, n):
+                        ap, aq, z = H[p][p].real, H[q][q].real, H[p][q]
+                        rho = abs(z)
+                        if rho <= (_ULP / 4) * max(abs(ap), abs(aq)):
+                            continue
+                        t, c, s = _rotation(ap, aq, z, rho)
+                        cs = s.conjugate()
+                        for i in range(n):
+                            if i != p and i != q:
+                                x, y = H[i][p], H[i][q]
+                                x, y = c * x - cs * y, s * x + c * y
+                                H[i][p], H[p][i] = x, x.conjugate()
+                                H[i][q], H[q][i] = y, y.conjugate()
+                        H[p][p], H[q][q] = complex(ap - t * rho), complex(aq + t * rho)
+                        H[p][q] = H[q][p] = 0j
+                        _rotate(V, p, q, c, s)
+                        changed = True
+                if not changed:
+                    break
+            else:
+                raise LinAlgError("Eigenvalues did not converge")
+        else:
+            # (NumPy returns NaN eigenvalues here, with vectors that depend on where the infs or NaNs are)
+            raise NotImplementedError("eigh of a complex matrix with infs or NaNs is not supported by "
+                                      "sagebrush's numpy.linalg yet")
+        order = sorted(range(n), key=lambda j: H[j][j].real)
+        w = _np.array([H[j][j].real for j in order], dtype=_np.float64)
+        return _ldexp(w, exponent).astype(rt, copy=False), _array([[row[j] for j in order] for row in V], (n, n), ct)
+
+    return _complex_stack(factor, a, lambda m, n: [((n,), rt), ((n, n), ct)], "eigh", lambda m, n: _eig_work(n))
+
+
+def _unit_vectors(cols, size, count):
+    """Replace missing columns and extend the orthonormal basis to count."""
+    basis = [v for v in cols if v is not None]
+    cursor = 0
+    for j in range(count):
+        if j < len(cols) and cols[j] is not None:
+            continue
+        while cursor < size:
+            v = [1 + 0j if i == cursor else 0j for i in range(size)]
+            cursor += 1
+            for _ in range(2):
+                for u in basis:
+                    dot = sum(x.conjugate() * y for x, y in zip(u, v))
+                    v = [y - x * dot for x, y in zip(u, v)]
+            norm = _nrm2([x for z in v for x in (z.real, z.imag)])
+            if norm > _math.sqrt(_ULP):
+                v = [_rdiv(z, norm) for z in v]
+                basis.append(v)
+                if j < len(cols):
+                    cols[j] = v
+                else:
+                    cols.append(v)
+                break
+        else:
+            raise LinAlgError("SVD did not converge")
+    return cols
+
+
+def svd(a, full, uv, hermitian):
+    ct, rt = _complex_types(a)
+    if hermitian:
+        _square(a)
+        n = a.shape[-1]
+        spec = [((n, n), ct), ((n,), rt), ((n, n), ct)] if uv else ((n,), rt)
+
+        def hermitian_svd(m):
+            w, v = eigh(m, False)
+            # (an integer index array, also when it is empty, n = 0)
+            order = _np.array(sorted(range(n), key=lambda j: (abs(w[j]), j), reverse=True), dtype=_np.int64)
+            s = _np.abs(w[order])
+            if not uv:
+                return s
+            v = v[:, order]
+            return v, s, (v.conj() * _np.sign(w[order])).T
+
+        return _complex_stack(hermitian_svd, a, lambda m, n: spec, "svd", lambda m, n: _hermitian_svd_work(n))
+
+    def shapes(m, n):
+        k = min(m, n)
+        return [((m, m if full else k), ct), ((k,), rt), ((n if full else k, n), ct)] if uv else ((k,), rt)
+
+    def factor(a):
+        m, n = a.shape
+        k, large = min(m, n), max(m, n)
+        if k == 0:
+            s = _np.empty(0, dtype=rt)
+            if not uv:
+                return s
+            return (_np.eye(m, m if full else 0, dtype=ct), s, _np.eye(n if full else 0, n, dtype=ct))
+        H = a.tolist()
+        if any(_math.isnan(z.real) or _math.isnan(z.imag) for row in H for z in row):
+            raise LinAlgError("SVD did not converge")
+        if any(_math.isinf(z.real) or _math.isinf(z.imag) for row in H for z in row):
+            s = _np.full(k, float("nan"), dtype=rt)
+            if not uv:
+                return s
+            if m == n == 1:
+                nan = complex(float("nan"), float("nan"))
+                return _np.full((1, 1), nan, dtype=ct), s, _np.eye(1, dtype=ct)
+            # (NumPy returns NaN singular values and vectors here, partly NaN and partly unit vectors)
+            raise NotImplementedError("svd with vectors of a complex matrix with infs is not supported by "
+                                      "sagebrush's numpy.linalg yet")
+        wide = m < n
+        if wide:
+            H = [[H[i][j].conjugate() for i in range(m)] for j in range(n)]
+        V = _eye_rows(k, k) if uv else None
+        exponent = _power_scale(H)
+        # One-sided cyclic Jacobi: orthogonalize columns of the taller operand.
+        for _ in range(50):
+            changed = False
+            for p in range(k):
+                for q in range(p + 1, k):
+                    ap, aq, z = 0.0, 0.0, 0j
+                    for row in H:
+                        x, y = row[p], row[q]
+                        ap += x.real * x.real + x.imag * x.imag
+                        aq += y.real * y.real + y.imag * y.imag
+                        z += x.conjugate() * y
+                    rho = abs(z)
+                    if rho <= (_ULP / 2) * _math.sqrt(ap) * _math.sqrt(aq):
+                        continue
+                    _, c, s = _rotation(ap, aq, z, rho)
+                    _rotate(H, p, q, c, s)
+                    if uv:
+                        _rotate(V, p, q, c, s)
+                    changed = True
+            if not changed:
+                break
+        else:
+            raise LinAlgError("SVD did not converge")
+        norms = [_nrm2([x for row in H for x in (row[j].real, row[j].imag)]) for j in range(k)]
+        order = sorted(range(k), key=lambda j: -norms[j])
+        S = _ldexp(_np.array([norms[j] for j in order], dtype=_np.float64), exponent).astype(rt, copy=False)
+        if not uv:
+            return S
+        cols = [[_rdiv(row[j], norms[j]) for row in H] if norms[j] else None for j in order]
+        cols = _unit_vectors(cols, large, large if full else k)
+        U = _array(cols, (len(cols), large), ct).T
+        Vh = _array([[row[j].conjugate() for row in V] for j in order], (k, k), ct)
+        return (Vh.conj().T, S, U.conj().T) if wide else (U, S, Vh)
+
+    return _complex_stack(factor, a, shapes, "svd", lambda m, n: _svd_work(m, n, full, uv))
 
 
 def _inrange(m):
@@ -471,7 +865,7 @@ def lstsq(a, b, rcond):
     kr = [kj for _, kj in cols]
     if cols:
         R = _np.stack([c for c, _ in cols], axis=1)
-    u, s, vh = svd(M, full_matrices=False)
+    u, s, vh = _real_svd(M, full_matrices=False)
     sv = s[::2] if cplx else s
     # (dropped where at most the cutoff, as LAPACK's dlalsd: a NaN cutoff keeps all; a zero matrix has rank 0
     # and x 0 whatever b, as dgelsd's)
