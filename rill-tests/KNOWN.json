@@ -316,11 +316,6 @@
    "reason": "closures and control flow (A1.3)",
    "sha256": "92ab3d083a785af8a1d8b4362321e29d15a03ff42bd1985167d48d631fc6b23d"
   },
-  "rill-tests/parse/test_1.R#pipe": {
-   "class": "not-implemented",
-   "reason": "the builtin sqrt (A1.2b)",
-   "sha256": "9d0173cdcf85f8e4f34089020e1cc02b67bdc586243100d73adcd79716c387cd"
-  },
   "rill-tests/parse/test_2.R#tok-arg-name-backtick": {
    "class": "not-implemented",
    "reason": "closures and control flow (A1.3)",
@@ -415,6 +410,11 @@
    "class": "not-implemented",
    "reason": "strings holding invalid UTF-8 and several warnings in one statement (A1.4)",
    "sha256": "8803a1e56a0393a458760f8b34aced6532561ba3a73928c7259c3b04b92ba593"
+  },
+  "rill-tests/parse/test_8.R#surrogate-run-after-statement": {
+   "class": "not-implemented",
+   "reason": "strings holding invalid UTF-8 (unpaired surrogates) and several warnings in one statement (A1.4)",
+   "sha256": "3ab3d5dbb32be7dd4c4367694e3966b10ba569aebbdd66fcbf484e39c4b406b5"
   },
   "rill-tests/str/test_1.R#str-10": {
    "class": "not-implemented",
@@ -670,6 +670,11 @@
    "class": "not-implemented",
    "reason": "ifelse(), which R writes as a closure, comes with closures (A1.3)",
    "sha256": "9b2ff9b3adf73582ca76ebf1e9799c586c8dfffe9bed11bd23ed766e35a9c14a"
+  },
+  "rill-tests/core/test_3.R#collate-compare-accent": {
+   "class": "not-implemented",
+   "reason": "strings outside printable ASCII (accents) are compared by collation rules Rill doesn't model yet, so they are refused (A1.6)",
+   "sha256": "4b7a0a74cb3c23a7e6e681acee38f9867b9b3cf7741711702cd6dd175f2013fb"
   }
  }
 }
