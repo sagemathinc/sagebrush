@@ -155,9 +155,18 @@ n += 3;
       const r = spawnSync(process.execPath, [script, ...args], { encoding: "utf8", env: { ...process.env, SB_QUARANTINE_LIST: list } });
       assert.equal(r.status, 2, args.join(" "));
     }
-    // (no files, or none in this shard: node --test isn't run at all, which would find test files of its own)
-    const none = spawnSync(process.execPath, [script, "run", "--", process.execPath, "-e", "process.exit(9)", "--files"], { encoding: "utf8", env: { ...process.env, SB_QUARANTINE_LIST: list } });
-    assert.equal(none.status, 0);
+    // (no files at all: an error, and the command isn't run (node --test would find test files of its own); a shard with
+    // none of the files: nothing run, a pass)
+    const wrapRun = (args, env = {}) => spawnSync(process.execPath, [script, "run", ...args], { encoding: "utf8", env: { ...process.env, SB_QUARANTINE_LIST: list, ...env } });
+    const none = wrapRun(["--", process.execPath, "-e", "process.exit(0)", "--files"]);
+    assert.equal(none.status, 1);
+    assert.match(none.stderr, /::error::quarantine\.mjs run: no test files given/);
+    assert.equal(wrapRun(["--shard", "2/2", "--", process.execPath, "-e", "process.exit(9)", "--files", "dist/test/only.test.js"]).status, 0, "an empty shard");
+    // (a run killed by a signal, which has no exit status, fails the wrapper)
+    if (process.platform !== "win32") assert.equal(wrapRun(["--", process.execPath, "-e", "process.kill(process.pid, 'SIGKILL')", "--files", "dist/test/x.test.js"]).status, 1, "a signal-killed run");
+    // (and a run that exits 2, not 1, fails it too)
+    assert.equal(wrapRun(["--", process.execPath, "-e", "process.exit(2)", "--files", "dist/test/x.test.js"]).status, 1);
+    n += 5;
     assert.deepEqual(cli("nextest").stdout.split("\0"), [...nextestArgs([rust]), ""]);
     assert.equal(cli("nextest", { SB_QUARANTINE: "off" }).stdout, "");
     // (an entry that expired in the past: reported, and the list still passes)

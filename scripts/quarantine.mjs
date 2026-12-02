@@ -137,12 +137,18 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     const at = args.indexOf("--files");
     if (args[0] !== "--" || at < 2) usage();
     const command = args.slice(1, at), files = args.slice(at + 1);
+    // (no files at all is a broken step (an empty find), never a pass; an empty shard of some files is fine)
+    if (!files.length) {
+      console.error("::error::quarantine.mjs run: no test files given");
+      process.exit(1);
+    }
     const runs = plan(off ? [] : list, files, shard);
     for (const r of runs) for (const sk of r.skips) console.error(`quarantine: skipped in ${r.files[0]} (it runs nightly): ${sk.slice("--test-skip-pattern=".length)}`);
     if (off) console.error("quarantine: the long tier, so every quarantined node test runs");
     let failed = 0;
     for (const r of runs) {
       const res = spawnSync(command[0], [...command.slice(1), ...r.skips, ...r.files], { stdio: "inherit" });
+      // (a run killed by a signal has no status: a failure too)
       if (res.status !== 0) failed++;
     }
     process.exit(failed ? 1 : 0);
