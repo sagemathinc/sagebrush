@@ -92,6 +92,9 @@
   "rill-tests/dist-inexact/test_1.R",
   "rill-tests/parse/test_8.R",
   "rill-tests/str/test_12.R",
-  "rill-tests/math/test_1.R"
+  "rill-tests/math/test_1.R",
+  "rill-tests/df/test_9.R",
+  "rill-tests/str/test_13.R",
+  "rill-tests/access/test_2.R"
  ]
 }
