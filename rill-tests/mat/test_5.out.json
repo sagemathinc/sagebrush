@@ -163,10 +163,10 @@
    "stdout": ""
   },
   {
-   "id": "factor-mixed-both-empty",
+   "id": "factor-mixed-empty-arrays",
    "status": 0,
-   "stderr": "Warning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"*\" \nWarning message:\nIncompatible methods (\"Ops.ordered\", \"Ops.factor\") for \"*\" \nWarning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"*\" \n",
-   "stdout": "[1] \"ordered\" \"factor\" \n[1] \"factor\"\n[1] \"x\" \"y\"\n"
+   "stderr": "Warning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"*\" \nWarning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"*\" \nWarning message:\nIncompatible methods (\"Ops.ordered\", \"Ops.factor\") for \"*\" \nWarning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"*\" \nWarning message:\nIncompatible methods (\"Ops.ordered\", \"Ops.factor\") for \"*\" \n",
+   "stdout": "[1] 0 2\n[[1]]\nNULL\n\n[[2]]\n[1] \"a\" \"b\"\n\n[[1]]\nNULL\n\n[[2]]\n[1] \"c\" \"d\"\n\ncharacter(0)\nNULL\n"
   }
  ],
  "file": "rill-tests/mat/test_5.R",

@@ -330,8 +330,8 @@ def _factor_ops(sess, call, op, vs):
         # (a factor against an ordered one: R 4.5.3 finds two Ops methods, warns without a call and does the
         # arithmetic on the codes with arithmetic's attributes, class and levels among them: the longer operand's,
         # or at equal lengths both, the first's first, without names under a dim (ordered("a") * factor(c("a",
-        # "b")) is a factor, and a dimensioned factor keeps its dim on either side); against an empty operand, the
-        # empty one's, or none beside a dim; two different dims are non-conformable)
+        # "b")) is a factor, and a dimensioned factor keeps its dim on either side); two different dims are
+        # non-conformable)
         methods = ['"Ops.%s"' % k for k in kinds]
         sess.warn('Incompatible methods (%s, %s) for "%s"' % (methods[0], methods[1], op))
         a, b = vs
@@ -339,16 +339,15 @@ def _factor_ops(sess, call, op, vs):
         if "dim" in a.attrs and "dim" in b.attrs and a.attrs["dim"].data != b.attrs["dim"].data:
             raise RError("non-conformable arrays", call)
         r = arith(sess, call, [(None, RVector(v.type, v.data)) for v in vs])
-        if la == lb == 0:
-            # (both empty: the second's, R 4.5.3: factor(character()) * ordered(character()) is ordered)
-            attrs = dict(b.attrs)
+        if la == 0 or lb == 0:
+            # (an empty operand: none beside a dimensioned nonempty one, as R 4.5.3 gives integer(0); else the
+            # first's, as before; R's own result here can depend on whether an operand is a temporary, backlog)
+            other = b if la == 0 else a
+            attrs = {} if len(other.data) and "dim" in other.attrs else dict(a.attrs)
         elif la == lb:
             attrs = {**b.attrs, **a.attrs}
             if "dim" in attrs:
                 attrs.pop("names", None)
-        elif la == 0 or lb == 0:
-            empty, other = (a, b) if la == 0 else (b, a)
-            attrs = {} if "dim" in other.attrs else dict(empty.attrs)
         else:
             longer, shorter = (a, b) if la > lb else (b, a)
             if "dim" in shorter.attrs:
