@@ -685,6 +685,16 @@
    "class": "not-implemented",
    "reason": "a nested model frame's assignment runs in its data's own environment in R; refused until environments land (B)",
    "sha256": "806a2006fbbac8dc98c8339c2879485d81b0fcc6434e51452f0ab2171723aaf0"
+  },
+  "rill-tests/formula/test_2.R#mf-inside-with-refused": {
+   "class": "not-implemented",
+   "reason": "R looks a formula's variables up in the formula's own environment, not with()'s; Rill's formulas don't capture one (B)",
+   "sha256": "1637a384079402d978f1164628595503c5ddd431cd3bea0005d02a7f46cdb820"
+  },
+  "rill-tests/formula/test_2.R#mf-formula-from-with-refused": {
+   "class": "not-implemented",
+   "reason": "a formula made inside with() has with()'s environment in R, which Rill doesn't capture (B)",
+   "sha256": "d9d0942d5f555934b3224937243ec09b102246ecafc428f47948a51e09b5fb88"
   }
  }
 }

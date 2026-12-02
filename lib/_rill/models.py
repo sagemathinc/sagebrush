@@ -82,6 +82,16 @@ def _missing_at(v, i):
     return False
 
 
+def _check_environment(sess, formula, fn):
+    """Refuse what R evaluates in an environment Rill doesn't have: a call inside with() (R looks a variable up in
+    the formula's environment, not the caller's), or a formula made inside with() (R's environment is with()'s)."""
+    from .formula import GLOBAL_ENV
+    if sess.scopes:
+        raise NotSupported("%s() inside with()" % fn)
+    if formula.attrs.get(".Environment", GLOBAL_ENV) is not GLOBAL_ENV:
+        raise NotSupported("%s() of a formula made inside with()" % fn)
+
+
 def _eval_variable(sess, expr, columns):
     """One variable's value, data's columns in front of the global variables (R's eval(predvars, data, env))."""
     if isinstance(expr, type(sym("x"))) and columns is not None and expr.name in columns:
@@ -126,6 +136,7 @@ def model_frame(sess, call, args):
             raise NotSupported("model.frame() with these arguments")
     if not is_formula(formula):
         raise NotSupported("model.frame() of this kind of value")
+    _check_environment(sess, formula, "model.frame")
     if data is not NULL and not is_df(data):
         raise NotSupported("model.frame() with this data =")
     columns = _columns(data) if data is not NULL else None
@@ -279,6 +290,7 @@ def model_matrix(sess, call, args):
             raise NotSupported("model.matrix() with these arguments")
     if not is_formula(obj):
         raise NotSupported("model.matrix() of this kind of value")
+    _check_environment(sess, obj, "model.matrix")
     if data is not NULL and not is_df(data):
         raise NotSupported("model.matrix() with this data =")
     if data is not NULL and "terms" in data.attrs:

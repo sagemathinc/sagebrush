@@ -162,12 +162,14 @@ class Session:
     def lookup(self, name):
         """A variable's value: while model.frame() evaluates a formula's variables, its data's columns
         (self.data_columns); with()'s data environments; R's global environment, then the builtins and datasets."""
-        if self.data_columns is not None and name in self.data_columns:
-            return self.data_columns[name]
+        # (a with() inside a formula's variable comes first: R 4.5.3, y ~ I(with(list(x = 7:9), x)) is 7 8 9 over
+        # data's x; model.frame() inside with() is refused, so every scope here is the variable's own)
         for scope, _ in reversed(self.scopes):
             v = scope.get(name)
             if v is not None:
                 return v
+        if self.data_columns is not None and name in self.data_columns:
+            return self.data_columns[name]
         v = self.globals.get(name)
         if v is not None:
             return v
@@ -457,7 +459,12 @@ class Session:
             from .formula import tilde
             self.visible = True
             self.depth -= 1
-            return "return", None, tilde(e)
+            f = tilde(e)
+            if self.scopes:
+                # (made inside with(): its environment is with()'s, not the global one, R 4.5.3)
+                from .formula import WITH_ENV
+                f.attrs[".Environment"] = WITH_ENV
+            return "return", None, f
         if name in ("<-", "=", "<<-"):
             target = args[0][1]
             if isinstance(target, Sym):

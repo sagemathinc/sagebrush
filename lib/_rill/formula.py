@@ -43,6 +43,11 @@ def _chr(s):
     return RVector("character", [s])
 
 
+# the environment of a formula made inside with(): R's is with()'s own, which Rill's formulas don't capture (a
+# model frame of one is refused)
+WITH_ENV = REnv()
+
+
 def _formula_attrs():
     return {"class": _chr("formula"), ".Environment": GLOBAL_ENV}
 
@@ -74,7 +79,9 @@ def print_formula(sess, v):
     if cls == ["formula"] and set(v.attrs) == {"class", ".Environment"} and v.attrs[".Environment"] is GLOBAL_ENV:
         sess.write_out(fmt.deparse(v) + "\n")
         return
-    if cls != ["terms", "formula"]:
+    if cls != ["terms", "formula"] or v.attrs.get(".Environment", GLOBAL_ENV) is not GLOBAL_ENV:
+        # (with()'s environment among them: R prints its address, which differs from run to run; refused before
+        # anything is written)
         raise NotSupported("printing a call with these attributes")
     sess.write_out(fmt.deparse(v) + "\n")
     for name, a in v.attrs.items():

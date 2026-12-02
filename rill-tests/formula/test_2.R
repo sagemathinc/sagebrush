@@ -174,3 +174,13 @@ model.frame(y ~ I(x + length(quote(z <- 42L))), d)[[2]]
 #-- mf-nested-assignment-refused
 z <- 42L; d <- data.frame(x = 4:6)
 model.frame(~ I(model.frame(~ I({ z <- 2L; 1:3 + z }))[[1]]), d)[[1]]
+#-- mf-with-inside-variable
+d <- data.frame(y = 1:3, x = 4:6)
+model.frame(y ~ I(with(list(x = 7:9), x)), d)[[2]]
+model.matrix(y ~ I(with(list(x = 7:9), x)), d)
+#-- mf-inside-with-refused
+x <- 4:6; f <- y ~ x; d <- data.frame(y = 1:3)
+with(list(x = 7:9), model.frame(f, d)[[2]])
+#-- mf-formula-from-with-refused
+x <- 4:6; d <- data.frame(y = 1:3); f <- with(list(x = 7:9), y ~ x)
+model.frame(f, d)[[2]]

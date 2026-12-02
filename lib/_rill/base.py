@@ -817,6 +817,10 @@ def print_value(sess, v, digits=None):
         print_formula(sess, v)
         return
     if isinstance(v, REnv):
+        from .values import GLOBAL_ENV
+        if v is not GLOBAL_ENV:
+            # (with()'s environment: R prints its address, which differs from run to run)
+            raise NotSupported("printing an environment made by with()")
         sess.write_out("<environment: R_GlobalEnv>\n")
         return
     if is_language(v):
