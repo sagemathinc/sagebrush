@@ -27,7 +27,7 @@ jobs:
   sweep:
     if: github.repository == 'sagemathinc/sagebrush'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - name: cancel runs of deleted queue groups
         env:

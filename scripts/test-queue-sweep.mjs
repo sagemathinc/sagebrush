@@ -53,6 +53,7 @@ try {
       [13, "gh-readonly-queue/master/pr-3-dead"],
     ],
     waiting: [[16, "gh-readonly-queue/master/pr-5-dead"]],
+    pending: [[17, "gh-readonly-queue/master/pr-6-dead"]],
   };
   const refs = ["refs/heads/gh-readonly-queue/master/pr-1-aaaa", "refs/heads/gh-readonly-queue/master/pr-2-bbbb"];
   writeFileSync(
@@ -68,8 +69,9 @@ if ((m = /actions\\/runs\\?event=merge_group&status=(\\w+)/.exec(path))) for (co
 else if (/git\\/matching-refs\\/heads\\/gh-readonly-queue\\//.test(path)) for (const r of ${JSON.stringify(refs)}) console.log(r);
 else if (/actions\\/runs\\/15\\/force-cancel$/.test(path) && args.includes("POST")) require("node:fs").writeFileSync(${JSON.stringify(join(dir, "forced"))}, "");
 else if (/actions\\/runs\\/\\d+\\/(force-)?cancel$/.test(path) && args.includes("POST")) {}
-// (run 15: its cancel is accepted, but it stays queued until it is force-cancelled; the others complete on cancel)
-else if ((m = /actions\\/runs\\/(\\d+)$/.exec(path))) console.log(m[1] === "15" && !require("node:fs").existsSync(${JSON.stringify(join(dir, "forced"))}) ? "queued" : "completed");
+// (run 15: its cancel is accepted, but it stays queued until it is force-cancelled; run 17 stays queued even then;
+// the others complete on cancel)
+else if ((m = /actions\\/runs\\/(\\d+)$/.exec(path))) console.log(m[1] === "17" || (m[1] === "15" && !require("node:fs").existsSync(${JSON.stringify(join(dir, "forced"))})) ? "queued" : "completed");
 else { console.error("unexpected gh call: " + args.join(" ")); process.exit(3); }
 `,
   );
@@ -81,23 +83,26 @@ else { console.error("unexpected gh call: " + args.join(" ")); process.exit(3); 
     assert.equal(r.status, 0, r.stderr);
     return { out: r.stdout, calls: readFileSync(log, "utf8").trim().split("\n") };
   };
-  const dead = ["cancel 13 gh-readonly-queue/master/pr-3-dead", "cancel 15 gh-readonly-queue/master/pr-4-dead", "cancel 16 gh-readonly-queue/master/pr-5-dead"];
+  const dead = ["cancel 13 gh-readonly-queue/master/pr-3-dead", "cancel 15 gh-readonly-queue/master/pr-4-dead", "cancel 16 gh-readonly-queue/master/pr-5-dead", "cancel 17 gh-readonly-queue/master/pr-6-dead"];
   const dry = run("1");
   assert.deepEqual(dry.out.split("\n").filter((l) => l.startsWith("cancel ")), dead);
-  assert.match(dry.out, /6 open merge_group runs, 2 live queue branches; 3 of dead groups: 0 force-cancelled, 0 completed, 0 still open/);
+  assert.match(dry.out, /7 open merge_group runs, 2 live queue branches; 4 of dead groups: 0 force-cancelled, 0 completed, 0 still open/);
   assert.ok(!dry.calls.some((c) => c.includes("POST")), "a dry run cancels nothing");
   // (the runs are read before the branches: a live group's branch exists before its run is made)
   const firstRef = dry.calls.findIndex((c) => c.includes("matching-refs"));
   assert.ok(firstRef > 0 && dry.calls.slice(0, firstRef).every((c) => c.includes("actions/runs?event=merge_group")));
   const wet = run("");
-  assert.deepEqual(wet.calls.filter((c) => /POST .*\/cancel$/.test(c)).sort(), ["13", "15", "16"].map((id) => `api -X POST repos/o/r/actions/runs/${id}/cancel`));
+  assert.deepEqual(wet.calls.filter((c) => /POST .*\/cancel$/.test(c)).sort(), ["13", "15", "16", "17"].map((id) => `api -X POST repos/o/r/actions/runs/${id}/cancel`));
   assert.ok(!wet.calls.some((c) => /runs\/(11|12|14)\//.test(c)), "live groups' runs and non-queue runs are never touched");
-  // (the cancel was accepted, but run 15's job still waits for a runner: it, and only it, is force-cancelled)
-  assert.deepEqual(wet.calls.filter((c) => c.includes("force-cancel")), ["api -X POST repos/o/r/actions/runs/15/force-cancel"]);
+  // (the cancels were accepted, but runs 15 and 17 still wait for a runner: they, and only they, are force-cancelled)
+  assert.deepEqual(wet.calls.filter((c) => c.includes("force-cancel")), ["15", "17"].map((id) => `api -X POST repos/o/r/actions/runs/${id}/force-cancel`));
   assert.match(wet.out, /^force-cancel 15 \(queued\)$/m);
-  // (and success is counted as runs that reached completed: all three, run 15 after its force-cancel)
-  assert.match(wet.out, /3 of dead groups: 1 force-cancelled, 3 completed, 0 still open/);
-  n += 9;
+  // (and success is counted as runs that reached completed: run 15 after its force-cancel; run 17, still queued after
+  // its, is reported open by name)
+  assert.match(wet.out, /4 of dead groups: 2 force-cancelled, 3 completed, 1 still open/);
+  assert.match(wet.out, /^still open: 17 \(queued\)$/m);
+  assert.doesNotMatch(wet.out, /^still open: (13|15|16) /m);
+  n += 11;
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }
