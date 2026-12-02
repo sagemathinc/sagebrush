@@ -137,17 +137,23 @@ function dataDir(raw: string | undefined): string {
 /**
  * An exclusive lock held as long as the returned handle is open: an exclusive SQLite transaction on its own file, which
  * the operating system drops if the process dies.  Null if another process holds it.
+ * (Tried again for up to 250 ms: two processes taking it at the same moment can each see the other's passing shared
+ * lock and both be refused, with busy_timeout 0, so neither would hold it; two inits at once then both failed (CI,
+ * Dec 2 2026; 6 in 60 in a probe, none in 60 with this). A lock really held is still refused, 250 ms later.)
  */
 export function takeLock(file: string): Database | null {
   const db = new Database(file, { create: true });
   db.exec("PRAGMA busy_timeout = 0");
-  try {
-    db.exec("BEGIN EXCLUSIVE");
-    db.exec("CREATE TABLE IF NOT EXISTS held (at INTEGER)");
-    return db;
-  } catch {
-    db.close();
-    return null;
+  const until = Date.now() + 250;
+  for (;;) {
+    try {
+      db.exec("BEGIN EXCLUSIVE");
+      db.exec("CREATE TABLE IF NOT EXISTS held (at INTEGER)");
+      return db;
+    } catch {
+      if (Date.now() >= until) { db.close(); return null; }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
+    }
   }
 }
 
