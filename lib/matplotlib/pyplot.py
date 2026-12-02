@@ -110,6 +110,12 @@ def _list(v):
         return None
     if isinstance(v, (int, float)):
         return [v]
+    if isinstance(v, bytes):
+        # (bytes is one categorical value to matplotlib, never its byte values)
+        raise NotImplementedError("plotting bytes values (categorical data) is not supported in Sagebrush's matplotlib")
+    if not isinstance(v, (list, tuple, dict)) and _is_sequence(v) and getattr(v, "tolist", None) is None:
+        # (a sequence other than a list or tuple, a UserDict or ChainMap too, read by index as numpy reads it)
+        v = [v[i] for i in range(len(v))]
     tolist = getattr(v, "tolist", None)
     if tolist is not None:
         v = tolist()
@@ -119,11 +125,10 @@ def _list(v):
 
 
 def _is_sequence(v):
-    """whether numpy reads v as a sequence (an array's dimension): not a string or bytes (a scalar), not a
-    mapping (one object), but anything else with a length and item access"""
-    import collections.abc
-    return (not isinstance(v, (str, bytes, collections.abc.Mapping)) and hasattr(v, "__len__")
-            and hasattr(v, "__getitem__"))
+    """whether numpy reads v as a sequence (an array's dimension): not a string or bytes (a scalar), not a dict
+    (one object; a defaultdict is never indexed), but anything else with a length and item access, a UserDict or
+    ChainMap too"""
+    return not isinstance(v, (str, bytes, dict)) and hasattr(v, "__len__") and hasattr(v, "__getitem__")
 
 
 def _plot_shape(v):
@@ -167,6 +172,10 @@ def _lim_args(lo, hi, kw, lo_name, hi_name, min_name, max_name):
     return lo, hi
 
 
+# (matplotlib.units.ConversionError, a TypeError, without a public module of its own here)
+_ConversionError = type("ConversionError", (TypeError,), {"__module__": "matplotlib.units"})
+
+
 def _limit(v):
     """an axis limit as matplotlib takes it: a number (a numeric string too, "0" is 0.0), finite"""
     if v is None:
@@ -175,6 +184,9 @@ def _limit(v):
         f = float(v)
     except (TypeError, ValueError):
         return v
+    if isinstance(v, str) and not math.isfinite(f):
+        # (a string goes through the axis's units: "inf" is not a value they convert)
+        raise _ConversionError("Failed to convert value(s) to axis units: %r" % (v,))
     # (matplotlib refuses a nonfinite real number; a 0-d array isn't one: NaN there makes the default view)
     import numbers
     if isinstance(v, numbers.Real) and not math.isfinite(f):
