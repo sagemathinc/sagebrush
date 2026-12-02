@@ -1015,3 +1015,16 @@ _src_f32r = (
 _out_f32r = _sp_f32.run([_sys_f32.executable, "-c", _src_f32r], capture_output=True, text=True, timeout=120)
 assert _out_f32r.stdout.strip() == "SagebrushMemoryError 1105 True True", (_out_f32r.stdout, _out_f32r.stderr[-2000:])
 print("engine memory refusal, the package's import paused under the Sage layer's: ok")
+
+# p-adic comparisons with an Integer on the left: Sage answers by the
+# operand order at unequal precisions, and CPython's Integer is a class of
+# its own, so it asks the p-adic with the integer first (a plain int stays
+# reflected, the p-adic-left form)
+from sagebrush.sage import Zp as _Zp, ZZ as _ZZ
+
+_a = _Zp(5, 6)(2, absprec=2)
+_n = _ZZ(26)
+assert (_n < _a, _n <= _a, _n > _a, _n >= _a) == (False, False, True, True)
+assert (_a > _n, _a >= _n, _a < _n, _a <= _n) == (True, True, False, False)
+assert (26 < _a, 26 > _a, _ZZ(27) < _a, _ZZ(2) == _a) == (True, False, False, True)
+print("p-adic integer-left order: ok")
