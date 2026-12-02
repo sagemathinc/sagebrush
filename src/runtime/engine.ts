@@ -631,6 +631,21 @@ function callEnded(trapped: boolean) {
   P.endFrames(trapped);
 }
 
+/** A call's request buffer in the engine's memory (sb_alloc), at the call's entry.  The allocation-failure record is
+ * taken first, so that one left by an earlier call (a refusal its code recovered from) can't name a later, unrelated
+ * trap; a refused request buffer is that call's MemoryError, its instance retired, as a trap inside the call is. */
+function allocIn(e: Engine, n: number, what: string): number {
+  allocFailed(e);
+  try {
+    return e.sb_alloc(n);
+  } catch (err) {
+    const failed = allocFailed(e);
+    retire(e);
+    callEnded(true);
+    throw failed ? new EngineOutOfMemory(what, failed) : err;
+  }
+}
+
 export function engineCall(request: string): string {
   const e = engine();
   pushShare(e);
@@ -638,12 +653,12 @@ export function engineCall(request: string): string {
   // into the engine's memory: no request-sized copy outside it (plan F4
   // r4 §2a: a 1024 x 1024 echelon request is 20 MiB); otherwise as before
   let n = request.length;
-  let p = e.sb_alloc(n);
+  let p = allocIn(e, n, opName(request));
   if (new TextEncoder().encodeInto(request, new Uint8Array(e.memory.buffer, p, n)).read !== n) {
     e.sb_free(p, n);
     const req = new TextEncoder().encode(request);
     n = req.length;
-    p = e.sb_alloc(n);
+    p = allocIn(e, n, opName(request));
     new Uint8Array(e.memory.buffer, p, n).set(req);
   }
   let r: number;
@@ -671,7 +686,7 @@ export function symCall(request: string): string {
   const e = engine();
   pushShare(e);
   const req = new TextEncoder().encode(request);
-  const p = e.sb_alloc(req.length);
+  const p = allocIn(e, req.length, "the symbolic engine");
   new Uint8Array(e.memory.buffer, p, req.length).set(req);
   let r: number;
   inCall++;
@@ -712,7 +727,7 @@ export function symCall(request: string): string {
 export function mpCall(req: Uint8Array): Uint8Array {
   const e = engine();
   pushShare(e);
-  const p = e.sb_alloc(req.length);
+  const p = allocIn(e, req.length, "the polynomial engine");
   new Uint8Array(e.memory.buffer, p, req.length).set(req);
   let r: number;
   inCall++;

@@ -39,6 +39,11 @@ const vec = (xs: number[][]) => [...uleb(xs.length), ...xs.flat()];
 const section = (id: number, body: number[]) => [id, ...uleb(body.length), ...body];
 const I32 = 0x7f, F64 = 0x7c;
 const i32c = (n: number) => [0x41, ...sleb(n)];
+const f64c = (x: number) => {
+  const f = Buffer.alloc(8);
+  f.writeDoubleLE(x);
+  return [0x44, ...f];
+};
 
 interface ModOpts {
   pages: number;
@@ -50,6 +55,10 @@ interface ModOpts {
   invalid?: boolean;
   /** sb_alloc_failed answers this size (engine/web/src/oom.rs's record). */
   allocFailed?: number;
+  /** sb_alloc_failed takes the record as oom.rs does: the f64 at 64, cleared when read. */
+  recorded?: boolean;
+  /** sb_alloc records this refused size (at 64) and traps: the request buffer itself refused. */
+  allocTrap?: number;
 }
 
 /** A module with the engine's ABI: each call traps when its request starts
@@ -70,7 +79,7 @@ function module(o: ModOpts): Uint8Array {
   const trapIfT = [0x20, 0, 0x2d, 0, 0, ...i32c(84), 0x46, 0x04, 0x40, 0x00, 0x0b, ...i32c(0)];
   // [name, type, body] (function index = 1 + position: import 0 is interrupted)
   const funcs: [string, number, number[]][] = [
-    ["sb_alloc", 0, i32c(1024)],
+    ["sb_alloc", 0, o.allocTrap !== undefined ? [...i32c(0), ...f64c(o.allocTrap), 0x39, 3, 64, 0x00, ...i32c(0)] : i32c(1024)],
     ["sb_free", 1, []],
     ["sb_call", 2, o.invalid ? [0xff] : trapIfT],
     ["sb_sym_call", 2, trapIfT],
@@ -82,11 +91,8 @@ function module(o: ModOpts): Uint8Array {
     ["sb_set_memory_share", 6, []],
     ["sb_set_instance_total", 5, [...i32c(48), 0x20, 0, 0x39, 3, 0, ...i32c(56), 0x20, 1, 0x36, 2, 0, ...i32c(0)]],
   ];
-  if (o.allocFailed !== undefined) {
-    const f = Buffer.alloc(8);
-    f.writeDoubleLE(o.allocFailed);
-    funcs.push(["sb_alloc_failed", 8, [0x44, ...f]]);
-  }
+  if (o.allocFailed !== undefined) funcs.push(["sb_alloc_failed", 8, f64c(o.allocFailed)]);
+  else if (o.recorded || o.allocTrap !== undefined) funcs.push(["sb_alloc_failed", 8, [...i32c(0), 0x2b, 3, 64, ...i32c(0), ...f64c(0), 0x39, 3, 64]]);
   if (o.trapStart) funcs.push(["start", 7, [0x00]]);
   const bytes = [
     0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00,
@@ -703,5 +709,35 @@ test("a trap on a refused allocation is a MemoryError naming its bytes, the inst
   // (a trap that is not an allocation failure stays what it was)
   fresh({ pages: 16, allocFailed: 0 }, 4 * 1024 * MiB);
   assert.throws(() => E.engineCall("T"), (e: any) => e.constructor.name !== "EngineOutOfMemory");
+  H.reset();
+});
+
+test("a refused request buffer is that call's MemoryError, the instance retired (Codex #3168 finding 1)", () => {
+  for (const [path, run, what] of [
+    ["call", () => E.engineCall('{"fn":"factor","n":1}'), "factor"],
+    ["sym", () => E.symCall("x"), "the symbolic engine"],
+    ["mp", () => E.mpCall(new Uint8Array([1])), "the polynomial engine"],
+  ] as [string, () => unknown, string][]) {
+    fresh({ pages: 16, allocTrap: 654321 }, 4 * 1024 * MiB);
+    assert.throws(run, (e: any) => e.constructor.name === "EngineOutOfMemory" && e.bytes === 654321 && e.message.startsWith(`${what} needs 654321 more bytes`), path);
+    assert.equal(H.state().liveId, 0, path);
+    assert.equal(H.state().retired, 16 * PAGE, path);
+  }
+  H.reset();
+});
+
+test("a refusal an earlier call recovered from doesn't name a later, unrelated trap (Codex #3168 finding 2)", () => {
+  for (const [path, run] of [
+    ["call", () => E.engineCall("T")],
+    ["sym", () => E.symCall("T")],
+    ["mp", () => E.mpCall(new Uint8Array([84]))],
+  ] as [string, () => unknown][]) {
+    fresh({ pages: 16, recorded: true }, 4 * 1024 * MiB);
+    E.engineCall("x");
+    // (the record a recovered 654321-byte refusal left, as oom.rs's allocator writes it; then a successful call)
+    new Float64Array(H.live().memory.buffer, 64, 1)[0] = 654321;
+    E.engineCall("x");
+    assert.throws(run, (e: any) => e.constructor.name !== "EngineOutOfMemory" && /unreachable/.test(String(e?.message)), path);
+  }
   H.reset();
 });
