@@ -12047,6 +12047,11 @@
   "owner": "python (@sagebrush-python)",
   "reason": "Sagebrush has one locale, the C locale: _locale.setlocale refuses any other name with CPython's own locale.Error('unsupported locale setting'), as CPython does for a locale the host lacks; a missing feature, not a size cap"
  },
+ "lib/_magma.py ::  :: \"Roots\": {\"Max\": _param_int}, \"Determinant\": {\"Divisor\": _param_int, \"Proof\": _param_bool}, #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Magma's Max parameter of Roots and its value range (Magma 2.18's own check and error), not a Sagebrush limit"
+ },
  "lib/_magma.py ::  :: _CYCLO_CLASS_MAX = 12 #0": {
   "class": "3",
   "owner": "Magma compatibility",
@@ -12056,6 +12061,11 @@
   "class": "3",
   "owner": "Magma compatibility",
   "row": "inv-25"
+ },
+ "lib/_magma.py ::  :: _FF_PARAMS = {\"Factorization\": {\"Al\", \"Proof\"}, \"Factorisation\": {\"Al\", \"Proof\"}, \"Roots\": {\"Max\"}, \"Determinant\": {\"Divisor\", \"Proof\"}, #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Magma's Max parameter of Roots (Max := 0: none asked for) and the parameters admitted by the finite-field guard; Magma's names, not Sagebrush limits"
  },
  "lib/_magma.py ::  :: _FF_POWERS_MAX = 2 ** 20 #0": {
   "class": "3",
@@ -12196,6 +12206,31 @@
   "class": "2+3",
   "owner": "Magma compatibility/rational functions",
   "row": "inv-24"
+ },
+ "lib/_magma.py :: Roots :: def Roots(f, R=None, *, Max=None): #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Magma's Max parameter of Roots (a name, not a resource bound)"
+ },
+ "lib/_magma.py :: Roots :: if Max == 0 and R is None and isinstance(f, (_MFFPoly, _sp.Polynomial)) and (f.p._c if isinstance(f, _MFFPoly) else not f.is_zero()): #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Magma's Max parameter of Roots (Max := 0: none asked for) and the parameters admitted by the finite-field guard; Magma's names, not Sagebrush limits"
+ },
+ "lib/_magma.py :: Roots :: if Max is not None and not 0 <= Max < 2 ** 30: #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Magma's Max parameter of Roots and its value range (Magma 2.18's own check and error), not a Sagebrush limit"
+ },
+ "lib/_magma.py :: Roots :: raise MagmaError(\"Bad value for parameter 'Max': value not small non-negative\", \"'Roots'\") #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Magma's Max parameter of Roots and its value range (Magma 2.18's own check and error), not a Sagebrush limit"
+ },
+ "lib/_magma.py :: Roots :: return _roots_upto(_roots(f, R), Max) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Magma's Max parameter of Roots (a name, not a resource bound)"
  },
  "lib/_magma.py :: RootsInSplittingField :: then L of at most EMBED_MAX elements (ff.embed_max, unlimited by default; #0": {
   "class": "none",
