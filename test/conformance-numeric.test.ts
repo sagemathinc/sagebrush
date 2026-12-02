@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -29,6 +29,26 @@ test("pandas corpus expected-pass ratchet", t => {
     const id = node([packages, "build", "--out", dir, "pandas"]);
     const set = join(dir, "pkgset", `${id}.json`);
     t.diagnostic(node([packages, "test", "--pkgset", set, "--cli", join(root, "dist/src/cli.js"), "pandas"]).split("\n").at(-1)!);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a pandas program past its timeout fails by name, and the others still run", () => {
+  const dir = mkdtempSync(join(tmpdir(), "pandas-timeout-"));
+  try {
+    // (a stand-in CLI: prints each program's .out, except that it hangs on one)
+    const cli = join(dir, "cli.js");
+    writeFileSync(cli, `const name = process.argv.at(-1);
+if (name === "test_budget_map.py") setTimeout(() => {}, 600000);
+else process.stdout.write(require("fs").readFileSync(name.replace(/\\.py$/, ".out"), "utf8"));
+`);
+    const run = spawnSync(process.execPath, [packages, "test", "--pkgset", join(dir, "unused.json"), "--cli", cli, "--timeout", "5", "pandas"],
+      { cwd: root, encoding: "utf8" });
+    assert.ifError(run.error);
+    assert.equal(run.status, 1, run.stdout + run.stderr);
+    assert.match(run.stdout, /^test_budget_map\.py: TIMEOUT \(killed after 5 s\)$/m);
+    assert.match(run.stderr, /^\d+\/\d+ programs pass\nPass -> fail: test_budget_map\.py$/m);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

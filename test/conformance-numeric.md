@@ -8,6 +8,10 @@ its filename. The optional package workflow also checks pandas on package change
 NumPy and SciPy use the existing `run.py` comparisons with CPython 3.14.10,
 NumPy 2.5.1 and SciPy 1.18.1. pandas uses its checked-in `.out` fixtures,
 including the documented Sagebrush-specific cases and per-program limits.
+Each pandas program has 120 seconds (`--timeout SECONDS` changes it). A
+program that runs past that is killed and counted as failing, so the ratchet
+reports it by name. On an idle 4-vCPU machine the slowest program takes about
+12 seconds.
 
 After reviewing a change in the pass set, regenerate the relevant list from the
 repository root with the TypeScript build and WebAssembly modules in place.
