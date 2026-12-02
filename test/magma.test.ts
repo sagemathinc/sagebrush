@@ -2824,3 +2824,27 @@ test("a call is located by the binding in scope at it: an optional parameter is,
   // a variable assigned a named function's name later is a variable again
   assert.match(magmaToPython("function g(n) return n; end function;\ng := ChangeRing;\ng(1, 2);\n"), /_m\._call(_bare)?\(\(3, 2\), g, 1, 2\)/);
 });
+
+test("x @ n of a number is Magma's error at the @ without running a later map, and names nested maps in one pass", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  // (3 @ #[1,2] @ F is (3 @ #[1,2]) @ F: F never runs; a map 27 deep in its own domain is named Map inside, at once)
+  const src = [
+    "Z := Integers();",
+    'f := function(n) print "map ran"; return n + 1; end function;',
+    "F := map<Z -> Z | n :-> f(n)>;",
+    "3 @ #[1,2] @ F;",
+    "M := map<[1] -> Z | n :-> 0>;",
+    "for i in [1..27] do M := map<[M,M] -> Z | n :-> 0>; end for;",
+    "M @ 4;",
+    '"continued";',
+  ].join("\n") + "\n";
+  const t0 = Date.now();
+  const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src, encoding: "utf8", timeout: WALL(60000) });
+  const out = r.stdout.replace(/\s+/g, " ");
+  assert.equal(r.signal, null, "it must not run on");
+  assert.ok(!out.includes("map ran"), out);
+  assert.match(out, /Bad argument types Argument types given: Map\[SeqEnum\[Map\], RngInt\], RngIntElt/, out);
+  assert.ok(out.includes("continued"), out);
+  assert.ok(Date.now() - t0 < WALL(30000), "named in one pass");
+});
