@@ -101,7 +101,8 @@ class Patch:
             return
         from matplotlib.pyplot import _patch_prim
         o = _patch_prim(self, getattr(self, "_face_default", "#1f77b4")).options
-        for k in ("color", "fill", "alpha", "edgecolor", "thickness", "linewidth", "face_given", "edge_given"):
+        for k in ("color", "fill", "alpha", "edgecolor", "thickness", "linewidth", "face_given", "edge_given",
+                  "edge_alpha"):
             pr.options.pop(k, None)
             if k in o:
                 pr.options[k] = o[k]
