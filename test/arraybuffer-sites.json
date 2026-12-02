@@ -1802,7 +1802,7 @@
   "ead190223ea9688c": {"decl":"src/runtime/index.ts :: yieldFrom","class":"allocates","via":"web/worker.ts :: obligation: ... ( sources . size ? { sources : [ ... sources ] } : { } ) #0"},
   "6131cf1141579a60": {"decl":"src/runtime/integer.ts :: asFloat","class":"no-new-store"},
   "2de44b048e953d2c": {"decl":"src/runtime/integer.ts :: makeInteger","class":"allocates","via":"web/lib-lazy.ts :: get"},
-  "7646ba3f2bda78a1": {"decl":"src/runtime/integer.ts :: newInteger","class":"allocates","via":"web/lib-lazy.ts :: get"},
+  "52a65d25cb433563": {"decl":"src/runtime/integer.ts :: newInteger","class":"allocates","via":"web/lib-lazy.ts :: get"},
   "ab4b8806faf703ca": {"decl":"src/runtime/integer.ts :: other","class":"allocates","via":"src/runtime/object.ts :: callObj"},
   "eaa85764bcad2341": {"decl":"src/runtime/integer.ts :: rational","class":"allocates","via":"src/runtime/object.ts :: getattr"},
   "23a4aa7b80961dd5": {"decl":"src/runtime/integer.ts :: shiftOrBits","class":"no-new-store"},
