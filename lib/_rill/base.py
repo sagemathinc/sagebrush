@@ -1156,6 +1156,15 @@ def _preflight_attr(e, plan):
 
 PREFLIGHT["attr"] = _preflight_attr
 
+
+def _preflight_read_csv(call, plan):
+    # gate: read.csv(file =) refused (a file route: read.csv reads text = only, before any argument runs; design §9)
+    from .readcsv import preflight
+    preflight(call, plan)
+
+
+PREFLIGHT["read.csv"] = _preflight_read_csv
+
 # ---------------------------------------------------------------- matrices, distributions, complex parts and coefficient tables
 # (the modules are imported at their first call: Rill's start doesn't carry them, design §6.1's
 # rill-more group)
@@ -1178,6 +1187,8 @@ def _lazy(module, name):
             from .stats import ENTRIES
         elif module == "formula":
             from .formula import ENTRIES
+        elif module == "readcsv":
+            from .readcsv import ENTRIES
         elif module == "withdata":
             from .withdata import ENTRIES
         elif module == "mathfn":
@@ -1192,6 +1203,8 @@ def _lazy(module, name):
     return run
 
 
+# (first-hour fh-097: readcsv.py, loaded at the first call; text = only, design §9)
+read_csv_ = _lazy("readcsv", "read.csv")
 # (first-hour fh-053: withdata.py, loaded at the first call)
 with_ = _lazy("withdata", "with")
 matrix_ = _lazy("mat", "matrix")
@@ -1376,6 +1389,7 @@ FORMALS = {
     "chol2inv": Closure("x", "size", "LINPACK", required=("x",)),
     "diag": Closure("x", "nrow", "ncol", "names"),
     "outer": Closure("X", "Y", "FUN", DOTS, required=("X", "Y")),
+    "read.csv": Closure("file", "header", "sep", "quote", "dec", "fill", "comment.char", DOTS),
     "with": Closure("data", DOTS, required=("data",)),
     "median": Closure("x", "na.rm", DOTS, required=("x",)),
     "quantile": Closure("x", "probs", "na.rm", "names", "type", "digits", "fuzz", DOTS, required=("x",)),
@@ -1502,6 +1516,7 @@ BUILTINS["chol"] = chol_
 BUILTINS["chol2inv"] = chol2inv_
 BUILTINS["diag"] = diag_
 BUILTINS["outer"] = outer_
+BUILTINS["read.csv"] = read_csv_
 BUILTINS["with"] = with_
 BUILTINS["%o%"] = outer_op_
 BUILTINS["median"] = median_
