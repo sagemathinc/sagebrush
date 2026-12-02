@@ -139,14 +139,17 @@ try {
   {
     const P = await page();
     const wrongKey = await P.ev(run({ ...channel, hostKey: core.b64(x25519GenerateNoble().raw) }, "python", ["x"]));
+    const before3 = seen.length;
     ok(wrongKey.error === "refused", "E-3: a host key that isn't the host's: the host can't read message 1, and the open is refused", wrongKey);
     const otherLang = await P.ev(run(channel, "julia", ["x"]));
-    ok(otherLang.error === "forbidden", "E-3: a kernel the host's accept hook declines is refused with its reason", otherLang);
+    ok(otherLang.error === "bad_form" && seen.length === before3, "E-3: a language no host runs is refused here, before any socket", otherLang);
+    const declined = await P.ev(run(channel, "magma", ["x"]));
+    ok(declined.error === "forbidden", "E-3: a kernel the host's accept hook declines is refused with its reason", declined);
     const badUrl = await P.ev(run({ ...channel, url: channel.url + "?x=1" }, "python", ["x"]));
     ok(badUrl.error === "bad_form", "E-3: a channel URL with a query of its own is bad_form before any socket", badUrl);
     // (the module's whole surface: one function, so nothing a page loads it for can hold a device key or a session)
     const seedKept = await P.ev(`(async () => { const m = await import("/fleet-channel.js"); return Object.keys(m).sort(); })()`);
-    ok(JSON.stringify(seedKept) === '["HostFilesError","openHostFiles","openHostKernel"]', "E-4: fleet-channel.ts exports openHostKernel, openHostFiles and HostFilesError only (nothing that holds a device key or a session)", seedKept);
+    ok(JSON.stringify(seedKept) === '["HostFilesError","KERNEL_LANGS","openHostFiles","openHostKernel"]', "E-4: fleet-channel.ts exports openHostKernel, openHostFiles, HostFilesError and KERNEL_LANGS only (nothing that holds a device key or a session)", seedKept);
   }
   {
     // ---- the host's files (a remote view: sagebrush-agent's files provider protocol), from the page

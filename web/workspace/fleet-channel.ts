@@ -47,7 +47,12 @@ async function openSession(h: HostChannel) {
  * the socket ends the stream; close() ends the whole session. Rejects as openWebChannel does (code "unreachable",
  * "refused", "timeout", "bad_form").
  */
+/** The languages a host's kernel provider runs (sagebrush-agent kernel-provider.mjs: any other is refused there). */
+export const KERNEL_LANGS = Object.freeze(["sage", "python", "magma", "matlab"]);
+
 export async function openHostKernel(h: HostChannel, lang: string): Promise<{ socket: KernelSocket; close: () => void }> {
+  // (checked here too, before any socket: the host would refuse it "forbidden" after a whole handshake)
+  if (!KERNEL_LANGS.includes(lang)) throw Object.assign(new Error(`not a kernel language: ${lang}`), { code: "bad_form" });
   const ch = await openSession(h);
   let st;
   try { st = await ch.session.open("kernel", { lang }); } catch (e) { ch.close(); throw e; }
@@ -69,10 +74,11 @@ export interface HostFiles {
 
 /**
  * The host's files, a REMOTE view only (ruling Dec 2: a pod's files never land in the project): one host-scope `files`
- * stream (sagebrush-agent lib/fleet/host/files-provider.mjs), rooted at the host's kernel_workdir. Each call is one
- * request message {id, verb, params} answered by one {id, ok, result | error, detail}; answers come in order, one
- * request at a time. An answer that isn't JSON, isn't for the request in flight, or has another shape ends the stream
- * ("error", detail "protocol") and every call waiting fails with code "protocol"; the stream's end fails them "closed".
+ * stream (sagebrush-agent lib/fleet/host/files-provider.mjs), rooted at the host's kernel_workdir (the person's home).
+ * Each call is one request message {id, verb, params} answered by one {id, ok, result | error, detail}; answers come in
+ * order, one request at a time. An answer that isn't JSON, isn't for the request in flight, or has another shape ends
+ * the stream ("error", detail "protocol") and every call waiting fails with code "protocol"; the stream's end fails
+ * them "closed".
  */
 export async function openHostFiles(h: HostChannel): Promise<HostFiles> {
   const ch = await openSession(h);
