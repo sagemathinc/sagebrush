@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { loadLimitRegistry } from "./limit-registry";
 
 // MATLAB mode's sparse solves, rank-13 PR 2 (plan-matlab-nocliffs r6 sections
 // 2.4, 2.4a, 2.5; ruling d2): the chunked bandwidths (master's exact result),
@@ -41,7 +42,7 @@ test("ruling d2's legacy bodies are master's, and reached only from the unmeasur
 });
 
 test("ruling d2: master's full and band caps are registered to D0, and only the legacy lines, the constants and the routing floor are", () => {
-  const reg = JSON.parse(readFileSync(TEST + "limit-sites.json", "utf8"));
+  const reg = loadLimitRegistry(TEST + "..");
   // (the routing floor, William's D-W1: master's predicate as a route, its own site and follow-up FU-B16-3)
   const FLOOR = "lib/_matlab_sparse.py :: legacy_band_route :: return (2 * kl + ku + 1) * n <= MAX_FULL and n * (kl + 1) * (kl + ku + 1) <= MAX_BAND_WORK #0";
   const caps = Object.entries(reg).filter(([k]) => k.startsWith("lib/_matlab_sparse.py") && /MAX_(FULL|BAND_WORK)\b/.test(k) && !/"""|full_arr :: master's/.test(k) && k !== FLOOR);
