@@ -10,7 +10,7 @@ import {
   isinstance, getattr, genericGetattr, setattr, genericSetattr, delattr, objectInit, objectNew, objectSetattr, selfChecked, unboundFunction,
   bindMethod, bindArgs, genericDelattr, callKw, callObj, captureTraceback, dictGet, dictKeyHash, dictSet, dictDelete, dictKeyOf, dictClear, hasOwn, hasInstanceDict, Signature,
   hooks, unbox, toPyExc, instanceDict, detachInstanceDict, attrNames, PrimBox, NS_DICT, NS_GLOBALS, globalsDict, IntLayout, FloatLayout, StrLayout, TypeLayout, constructPlain, constructPlainKw, positionalArray, bumpVersion, typeGetattr, typeSetattr, typeDelattr, notForType, slotArgs, noKeywords,
-  dunderFn, dunderOf, setSlotMemberProto,
+  dunderFn, dunderOf, setSlotMemberProto, ZZBox,
   callDescrHook, callDescrGet,
 } from "./object";
 import * as O from "./ops";
@@ -1721,6 +1721,7 @@ export function intCall(x: any = 0, base: any = undefined): any {
   }
   if (typeof x === "bigint") return x;
   if (typeof x === "boolean") return +x;
+  if (x instanceof ZZBox) return x.$v; // (Sage's Integer: int's __int__, its value)
   if (x instanceof FloatBox) return intCall(x.v === 0 ? 0 : x.v);
   if (typeof x === "string" || x instanceof PyBytes) return intCall(x, 10);
   // (a view of its bytes, not a copy; the error shows them as bytes, as

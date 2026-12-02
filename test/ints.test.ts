@@ -22,9 +22,11 @@ test("sum(range(10**9)) stays fast past 2^53", () => {
 // prints them); otherwise _py_abc's WeakSet caches never hit and every
 // isinstance(x, numbers.Rational) added a ref (1000 here): Fraction arithmetic
 // with ints leaked ~2.5 KB per operation, and E.gens() over a few hundred
-// curves ran out of memory
+// curves ran out of memory.  (numbers' ABCs now answer for the runtime's
+// numbers without ABCMeta, src/runtime/builtins.ts numbersAbc: no entry at
+// all; another ABC's registered class is one entry, however many checks)
 test("weakref equality and hashing; isinstance on an ABC hits its cache", () => {
-  assert.equal(cli("-c", "import weakref, numbers\nclass C: pass\nc, d = C(), C(); r = weakref.ref(c)\nprint(r == weakref.ref(c), r != weakref.ref(d), r == weakref.ref(d), {r: 1}[weakref.ref(c)], r == 3)\nws = weakref.WeakSet([c]); print(c in ws, d in ws, len(ws))\nfor i in range(1000): isinstance(i, numbers.Rational)\nprint(len(numbers.Rational._abc_cache), len(numbers.Integral._abc_negative_cache))\n"), "True True False 1 False\nTrue False 1\n1 0\n");
+  assert.equal(cli("-c", "import weakref, numbers, abc\nclass C: pass\nc, d = C(), C(); r = weakref.ref(c)\nprint(r == weakref.ref(c), r != weakref.ref(d), r == weakref.ref(d), {r: 1}[weakref.ref(c)], r == 3)\nws = weakref.WeakSet([c]); print(c in ws, d in ws, len(ws))\nfor i in range(1000): isinstance(i, numbers.Rational)\nprint(len(numbers.Rational._abc_cache), len(numbers.Integral._abc_negative_cache))\nclass A(abc.ABC): pass\nA.register(C)\nfor i in range(1000): isinstance(c, A) and not isinstance(i, A)\nprint(len(A._abc_cache), isinstance(c, A), isinstance(d, A), isinstance(1, A))\n"), "True True False 1 False\nTrue False 1\n0 0\n1 True True False\n");
 });
 
 // %-formatting an int subclass uses its exact value (it went through a

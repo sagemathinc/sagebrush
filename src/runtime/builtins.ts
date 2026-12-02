@@ -431,6 +431,45 @@ function metaCheck(spec: any, name: string): any {
   const f = lookupType(m, name);
   return f === T.type.$dict.get(name) ? undefined : dunderOf(f);
 }
+// numbers' ABCs (Number, Complex, Real, Rational, Integral) for the
+// runtime's numbers: an int, float or complex, or an instance of a subclass
+// of one (Sage's Integer, a NumPy scalar), is an instance of the ABCs
+// numbers.py registers its base with (int with Integral and up, float with
+// Real and up, complex with Complex and up); a subclass of an ABC itself is
+// one of it.  Answered here, true, while the ABC keeps ABCMeta's own
+// __instancecheck__ and __subclasscheck__ and has no __subclasshook__ of its
+// own, as numbers.py makes them; anything else (and every negative answer)
+// asks ABCMeta, as before.  (The Python ABCMeta's isinstance, a WeakSet
+// lookup, was a third of Fraction(Integer(5)) == ... and of RR's operators
+// with an Integer: Fraction.__eq__ and __new__ test numbers.Rational for
+// anything but an exact int.)
+const NUMBERS_ABC: Record<string, number> = { Number: 0, Complex: 1, Real: 2, Rational: 3, Integral: 4 };
+// (spec's ABCMeta, when its metaclass keeps ABCMeta's own __instancecheck__
+// and __subclasscheck__ (abc's, which is _py_abc's here), else null; per
+// class version)
+function abcMetaOf(spec: any): any {
+  if (spec.$abcMetaVer !== spec.$ver) {
+    spec.$abcMetaVer = spec.$ver;
+    const m = spec.$meta;
+    const abcMeta = m === undefined ? undefined : m.$mro.find((c: any) => c.$name === "ABCMeta" && c.$dict.has("_abc_invalidation_counter"));
+    spec.$abcMeta =
+      abcMeta !== undefined && lookupType(m, "__instancecheck__") === abcMeta.$dict.get("__instancecheck__") && lookupType(m, "__subclasscheck__") === abcMeta.$dict.get("__subclasscheck__")
+        ? abcMeta
+        : null;
+  }
+  return spec.$abcMeta;
+}
+function numbersAbc(spec: any, t: PyType): boolean {
+  if (spec.$module !== "numbers") return false;
+  const level = NUMBERS_ABC[spec.$name];
+  if (level === undefined) return false;
+  if (abcMetaOf(spec) === null || hookOf(spec) !== null) return false;
+  const mro = t.$mro;
+  if (mro.includes(spec) || mro.includes(T.int)) return true;
+  if (mro.includes(T.float)) return level <= 2;
+  if (mro.includes(T.complex)) return level <= 1;
+  return false;
+}
 function isinstanceImpl(x: any, spec: any): boolean {
   if (Array.isArray(spec)) return spec.some((s) => isinstanceImpl(x, s));
   if (!isType(spec)) {
@@ -441,22 +480,60 @@ function isinstanceImpl(x: any, spec: any): boolean {
   const t = typeOf(x);
   if (t === spec) return true;
   const mc = metaCheck(spec, "__instancecheck__");
-  if (mc !== undefined) return O.truth(mc(spec, x));
+  if (mc !== undefined) {
+    if (numbersAbc(spec, t)) return true;
+    return plainClassAttr(t) ? abcCheck(spec, t, () => O.truth(mc(spec, x))) : O.truth(mc(spec, x));
+  }
   if (t.$mro.includes(spec) || spec === T.object) return true;
   if (subclassHook(spec, t)) return true;
+  // (x.__class__ is type(x) unless a class in its MRO defines __class__ or
+  // __getattribute__:
+  // asked per type and version, not read through the descriptor at each
+  // negative answer, a quarter of Rational(Integer(5)))
+  if (plainClassAttr(t)) return false;
   const advertised = getattr(x, "__class__", null);
   if (!isType(advertised)) return false;
   return advertised === spec || advertised.$mro.includes(spec);
 }
+// An ABC's negative answers for a class, kept as ABCMeta keeps them (its
+// negative cache): until the next register() on any ABC, which moves
+// ABCMeta._abc_invalidation_counter.  The Python ABCMeta's own check (a
+// WeakSet lookup each time) is asked only for the first one.  Positive
+// answers are ABCMeta's as before.  (isinstance(Integer(3), Fraction), each
+// time a Rational meets an Integer)
+function abcCheck(spec: any, t: any, ask: () => boolean): boolean {
+  const meta = abcMetaOf(spec);
+  if (meta === null) return ask();
+  const tok = meta.$dict.get("_abc_invalidation_counter");
+  let neg = spec.$abcNeg;
+  if (neg !== undefined && neg.tok === tok && neg.set.has(t)) return false;
+  const r = ask();
+  if (!r && typeof tok === "number" && meta.$dict.get("_abc_invalidation_counter") === tok) {
+    if (neg === undefined || neg.tok !== tok) spec.$abcNeg = neg = { tok, set: new WeakSet() };
+    neg.set.add(t);
+  }
+  return r;
+}
+function plainClassAttr(t: any): boolean {
+  if (t.$plainClassVer !== t.$ver) {
+    t.$plainClassVer = t.$ver;
+    // (and no __getattribute__ of its own, which may answer __class__ itself)
+    t.$plainClass = !t.$customGet && lookupType(t, "__class__") === T.object.$dict.get("__class__");
+  }
+  return t.$plainClass;
+}
 // ABC-style structural checks: a class's __subclasshook__ classmethod,
 // looked up once per class version.
 function subclassHook(spec: any, c: PyType): boolean {
+  return hookOf(spec) !== null && spec.$hook.f(spec, c) === true;
+}
+function hookOf(spec: any): any {
   if (spec.$hookVer !== spec.$ver) {
     spec.$hookVer = spec.$ver;
     const h = spec.$ctor === null ? undefined : lookupType(spec, "__subclasshook__");
     spec.$hook = h instanceof Ty.PyClassMethod && h.f.$default !== true ? h : null;
   }
-  return spec.$hook !== null && spec.$hook.f(spec, c) === true;
+  return spec.$hook;
 }
 function issubclassImpl(c: any, spec: any): boolean {
   if (Array.isArray(spec)) return spec.some((s) => issubclassImpl(c, s));
@@ -467,7 +544,7 @@ function issubclassImpl(c: any, spec: any): boolean {
     raise(T.TypeError, "issubclass() arg 2 must be a class, a tuple of classes, or a union");
   }
   const mc = metaCheck(spec, "__subclasscheck__");
-  if (mc !== undefined) return O.truth(mc(spec, c));
+  if (mc !== undefined) return numbersAbc(spec, c) || abcCheck(spec, c, () => O.truth(mc(spec, c)));
   return c.$mro.includes(spec) || subclassHook(spec, c);
 }
 

@@ -5,7 +5,7 @@
 import * as SP from "./strpos";
 import {
   T, markRaised, FloatBox, DONE, NotImplemented, PyDict, PyType, typeOf, typeName, lookupType, raise, isType, tuple, callObj, dunderFn, bindsAsDunder, getattr, typeGetattr, isinstance,
-  dictGet, dictSet, dictDelete, dictKeyOf, dictMeta, DictMeta, hooks, PyBytes, PyByteArray, checkResizable, unbox, PrimBox, StrLayout, table, handledExceptions,
+  dictGet, dictSet, dictDelete, dictKeyOf, dictMeta, DictMeta, hooks, PyBytes, PyByteArray, checkResizable, unbox, PrimBox, StrLayout, table, handledExceptions, ZZBox,
 } from "./object";
 import { glibcPow } from "./libm";
 import { takeCtrlC } from "./interrupt";
@@ -76,6 +76,78 @@ export function floatBits(value: any, x: number): bigint {
 }
 
 const big = (x: any): bigint => (typeof x === "bigint" ? x : BigInt(x));
+
+// Sage's Integer (ZZBox, object.ts; ./integer.ts) in the shared operators'
+// slow paths, reached only when the number/number fast path has failed:
+// Python-mode code (the library) computing with an Integer gets the answer
+// Integer's own methods give, without the dunder dispatch (special lookups,
+// the subclass-priority test, the method call): an Integer and an int, either
+// side, or two Integers, an Integer of the int result.  A bool on the left of
+// an Integer is left to bool's own method (a plain int), as Python dispatches
+// it; anything else (a float, another type) too.  Integer's arithmetic, hash
+// and comparisons are the runtime's: the Sage layer customizes them through
+// ./integer.ts's hooks, never by replacing the dunders.
+// (a local binding: an import is a property of the exports object, read at
+// each use, so instanceof could not fold the prototype check)
+const ZB: typeof ZZBox = ZZBox;
+export const zzHooks: { rational: (a: any, b: any) => any } = { rational: () => raise(T.SystemError, "Integer's division hook is not set") };
+function zzv(x: any): number | bigint | undefined {
+  switch (typeof x) {
+    case "number":
+      return isInt(x) ? x : undefined;
+    case "bigint":
+      return x;
+    case "boolean":
+      return +x;
+    case "object":
+      return x instanceof ZB ? x.$v : undefined;
+  }
+  return undefined;
+}
+const plainInt = (x: any): boolean => (typeof x === "number" ? isInt(x) : typeof x === "bigint");
+// a op b (op one of OPS's names) for an Integer and an int, either side, or
+// two Integers, as Integer's methods give it; undefined otherwise.  (In the
+// numeric dispatch, binaryNumeric: the operators' own functions and their
+// slow paths are as they were.)
+function zzBinary(a: any, b: any, op: string): any {
+  let x: any, y: any;
+  if (a instanceof ZB) {
+    x = a.$v;
+    y = zzv(b);
+    if (y === undefined) return undefined;
+  } else if (plainInt(a)) {
+    x = a;
+    y = b.$v;
+  } else return undefined;
+  switch (op) {
+    case "add": return new ZB(add(x, y));
+    case "sub": return new ZB(sub(x, y));
+    case "mul": return new ZB(mul(x, y));
+    case "floordiv": return new ZB(floordiv(x, y));
+    case "mod": return new ZB(mod(x, y));
+    case "divmod": return tuple([new ZB(floordiv(x, y)), new ZB(mod(x, y))]);
+    case "lshift": return new ZB(lshift(x, y));
+    case "rshift": return new ZB(rshift(x, y));
+    case "and": return new ZB(and(x, y));
+    case "or": return new ZB(or(x, y));
+    case "xor": return new ZB(xor(x, y));
+    // (`/`: a Rational, through Integer's hook)
+    case "truediv": return zzHooks.rational(x, y);
+    // (an Integer base: its own power, a Rational for a negative exponent;
+    // an int base keeps int's, as Python dispatches it: Integer has no __rpow__)
+    case "pow": return a instanceof ZB ? (y < 0 ? zzHooks.rational(1, pow(x, neg(y))) : new ZB(pow(x, y))) : pow(x, y);
+  }
+  return undefined;
+}
+function zzUnary(a: ZZBox, name: string): any {
+  switch (name) {
+    case "__neg__": return new ZB(neg(a.$v));
+    case "__pos__": return a;
+    case "__abs__": return new ZB(abs(a.$v));
+    case "__invert__": return zzHooks.rational(1, a.$v);
+  }
+  return undefined;
+}
 
 export function isPyInt(x: any): boolean {
   const t = typeof x;
@@ -419,6 +491,11 @@ export function binaryDunder(a: any, b: any, op: string): any {
 // The numeric part of a binary operator: the methods, in CPython's order,
 // NotImplemented if they all decline
 function binaryNumeric(a: any, b: any, op: string): any {
+  // (Sage's Integer with an int: its own methods' answer, without the dispatch, below)
+  if (a instanceof ZB || b instanceof ZB) {
+    const z = zzBinary(a, b, op);
+    if (z !== undefined) return z;
+  }
   const [name, rname] = OPS[op];
   const ta = typeOf(a), tb = typeOf(b);
   const seqMul = op === "mul";
@@ -1144,6 +1221,11 @@ export function invert(a: any): any {
   return unaryDunder(a, "__invert__", "~");
 }
 function unaryDunder(a: any, name: string, sym: string): any {
+  // (Sage's Integer: its own methods' answers, below)
+  if (a instanceof ZB) {
+    const r = zzUnary(a, name);
+    if (r !== undefined) return r;
+  }
   const f = special(a, name);
   if (f !== undefined) return settle(f, f(a));
   // (abs() is a function, not an operator, in CPython 3.14's message)
@@ -1164,10 +1246,32 @@ const REFLECT: Record<string, string> = table({ __lt__: "__gt__", __le__: "__ge_
 const SYM: Record<string, string> = table({ __lt__: "<", __le__: "<=", __gt__: ">", __ge__: ">=" });
 
 // -1, 0, 1 or NaN (unordered) when both are numbers, else undefined.
+// An int or float subclass whose six comparisons are its base's (the hidden
+// copy's unboxing methods): its instances compare by value, as those methods
+// would (Sage's RR elements, float subclasses, against an Integer); per class
+// and version.  (A str subclass's value is no number: left to its methods.)
+function plainCmp(t: any): boolean {
+  if (t === undefined) return false;
+  if (t.$plainCmpVer !== t.$ver) {
+    t.$plainCmpVer = t.$ver;
+    t.$plainCmp = ["__eq__", "__ne__", "__lt__", "__le__", "__gt__", "__ge__"].every((n) => lookupType(t, n)?.$unboxing === true);
+  }
+  return t.$plainCmp;
+}
 function numCmp(a: any, b: any): number | undefined {
   let x = a, y = b;
+  // (an int or float subclass's instance, Sage's Integer among them, by its
+  // value when its comparisons are its base's)
   if (x instanceof FloatBox) x = x.v;
+  else if (x instanceof PrimBox && plainCmp(x.$cls)) {
+    x = x.$v;
+    if (x instanceof FloatBox) x = x.v;
+  }
   if (y instanceof FloatBox) y = y.v;
+  else if (y instanceof PrimBox && plainCmp(y.$cls)) {
+    y = y.$v;
+    if (y instanceof FloatBox) y = y.v;
+  }
   const tx = typeof x, ty = typeof y;
   if ((tx === "number" || tx === "bigint" || tx === "boolean") && (ty === "number" || ty === "bigint" || ty === "boolean")) {
     if (tx === "boolean") x = +x;
@@ -1381,6 +1485,7 @@ export function truth(x: any): boolean {
 }
 function truthSlow(x: any): boolean {
   if (x === null) return false;
+  if (x instanceof ZB) return x.$v != 0;
   if (typeof x === "string") return x.length !== 0;
   if (typeof x === "bigint") return x !== 0n;
   if (x instanceof FloatBox) return x.v !== 0;
@@ -1641,6 +1746,7 @@ export function hashAny(x: any): number {
     return hashTuple(x);
   }
   if (x instanceof PySet && x.$frozen) return Number(hashFrozensetExact(x));
+  if (x instanceof ZB) return hashInt(x.$v); // (Sage's Integer hashes as int)
   const f = hashSlot(x, typeOf(x));
   if (f !== undefined && f !== objectHash) {
     if (f === NONE_WRAPPED.__hash__) raise(T.TypeError, `unhashable type: '${typeOf(x).$name}'`);

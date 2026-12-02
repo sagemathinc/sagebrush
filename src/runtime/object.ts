@@ -171,6 +171,17 @@ export class IntLayout extends PrimBox {}
 export class FloatLayout extends PrimBox {}
 export class StrLayout extends PrimBox {}
 export const unbox = (x: any): any => (x instanceof PrimBox ? x.$v : x);
+// Sage's Integer (./integer.ts, which makes its type): an int box of its own,
+// so that `instanceof ZZBox` is its exact class (a Python subclass of Integer
+// gets an IntLayout box).  `$v` is the value, a safe JS number or a bigint, as
+// an int's.  (A base constructor, not a class: a derived class's super() chain
+// was not inlined into the operators, about a fifth of an Integer add.)
+export interface ZZBox extends IntLayout {}
+export const ZZBox: { new (v?: number | bigint): ZZBox; prototype: ZZBox } = function (this: any, v: any) {
+  this.$v = v;
+} as any;
+ZZBox.prototype = Object.create(IntLayout.prototype);
+(ZZBox.prototype as any).constructor = ZZBox;
 
 export function isType(x: any): x is PyType {
   return typeof x === "function" && x.$dict !== undefined;
