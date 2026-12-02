@@ -1510,8 +1510,6 @@ def _to_real(R, x, base=10):
         # Certified endpoints, refined when cancellation needs more precision.
         if not x._is_real():
             raise TypeError("unable to convert %r to a real number" % (x,))
-        if rnd == "RNDN":
-            return _to_real(R, x._comparison_midpoint(prec)[0])
         return _to_real(R, x._rounded(lambda v: _to_real(R, v), prec)[0])
     try:
         return _to_real(R, _F(x))
@@ -3943,7 +3941,7 @@ class ComplexField_:
             return ComplexNumberMP(self, R(v), R(0))
         if type(x).__name__ in ("AlgebraicNumber", "AlgebraicReal"):
             # each part correctly rounded, from certified balls
-            re, im = x._comparison_midpoint(self._prec)
+            re, im = x._rounded(R, self._prec)
             return ComplexNumberMP(self, R(re), R(im))
         return ComplexNumberMP(self, R(x), R(0))
 

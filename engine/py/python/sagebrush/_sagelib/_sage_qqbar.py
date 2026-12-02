@@ -1083,15 +1083,6 @@ class AlgebraicNumber:
         return bool(self._c)
 
     # ---- comparison
-    def _comparison_midpoint(self, p):
-        # Sage's round-to-nearest inexact conversion uses the midpoint of
-        # the outward p-bit interval, rounded back into the target field.
-        down = lambda q: _rnd(q, False, p)
-        up = lambda q: _rnd(q, True, p)
-        lo = self._rounded(down, p)
-        hi = self._rounded(up, p)
-        return tuple((down(a) + up(b)) / 2 for a, b in zip(lo, hi))
-
     def __eq__(self, o):
         if getattr(o, "_is_ffmatrix", False):
             return NotImplemented  # (the matrix compares: a == A as A == a)
@@ -1167,10 +1158,10 @@ class AlgebraicNumber:
     def __float__(self):
         if not self._is_real():
             raise TypeError("unable to convert to float: the number is not real")
-        return float(self._comparison_midpoint(53)[0])
+        return float(self._rounded(float, 53)[0])
 
     def __complex__(self):
-        re, im = self._comparison_midpoint(53)
+        re, im = self._rounded(float, 53)
         return complex(float(re), float(im))
 
     def __int__(self):
