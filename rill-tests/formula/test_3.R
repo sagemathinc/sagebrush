@@ -152,3 +152,63 @@ d <- data.frame(y = 1:6, g = factor(c("a","b","a","b","a","b")), h = factor(c("u
 attr(model.matrix(terms(y ~ g:h + h - 1, keep.order = TRUE), d), "assign"); attr(model.matrix(terms(y ~ x:g + k + h - 1, keep.order = TRUE), d), "assign")
 attr(model.matrix(terms(y ~ x + g + h - 1, keep.order = TRUE), d), "assign"); attr(model.matrix(terms(y ~ g + x:h - 1, keep.order = TRUE), d), "assign")
 attr(model.matrix(terms(y ~ g:h:k + g - 1, keep.order = TRUE), d), "assign")
+#-- mm-factor-response-interactions
+d <- data.frame(g = factor(c("a","b","a","b","a","b")), h = factor(c("u","u","v","v","w","w")), k = c(TRUE, FALSE, FALSE, TRUE, TRUE, FALSE), x = c(1,3,2,5,4,7))
+m <- model.frame(g ~ x + h + k, d)
+dim(model.matrix(terms(g ~ g:x + g:h + k:h, keep.order = TRUE), m))
+#-- mm-factor-response-beside-interaction
+d <- data.frame(g = factor(c("a","b","a","b","a","b")), h = factor(c("u","u","v","v","w","w")), x = c(1,3,2,5,4,7))
+m <- model.frame(g ~ x + h, d)
+dim(model.matrix(terms(g ~ g:x + x:h, keep.order = TRUE), m))
+#-- mm-factor-response-interactions-kept
+d <- data.frame(g = factor(c("a","b","a","b","a","b")), h = factor(c("u","u","v","v","w","w")), k = c(TRUE, FALSE, FALSE, TRUE, TRUE, FALSE), x = c(1,3,2,5,4,7))
+m <- model.frame(g ~ x + h + k, d)
+attr(model.matrix(terms(g ~ h + g:h, keep.order = TRUE), m), "assign"); attr(model.matrix(terms(g ~ g:k, keep.order = TRUE), m), "assign")
+attr(model.matrix(terms(g ~ x:g:h, keep.order = TRUE), m), "assign"); attr(model.matrix(terms(g ~ g:h - 1, keep.order = TRUE), m), "assign")
+#-- mm-numeric-response-interactions
+d <- data.frame(y = c(2, 4, 3, 8, 6, 9), h = factor(c("u","u","v","v","w","w")), x = c(1,3,2,5,4,7))
+attr(model.matrix(terms(y ~ y:x + x:h, keep.order = TRUE), d), "assign")
+#-- mm-response-interaction-alone-kept
+d <- data.frame(y = c(2, 4, 3, 8, 6, 9), h = factor(c("u","u","v","v","w","w")), x = c(1,3,2,5,4,7))
+attr(model.matrix(terms(y ~ y:x + h, keep.order = TRUE), d), "assign"); attr(model.matrix(terms(y ~ x + y:h, keep.order = TRUE), d), "assign")
+#-- mm-numeric-response-interactions-exact
+d <- data.frame(y = c(2,4,3,8,6,9), x = c(1,3,2,5,4,7), z = c(1,2,6,3,5,4), g = factor(c("a","b","a","b","a","b")), h = factor(c("u","u","v","v","w","w")))
+model.matrix(y ~ y:x + x:z, d)
+model.matrix(y ~ y:x + x:z - 1, d)
+#-- mm-factor-response-two-interactions
+d <- data.frame(y = c(2,4,3,8,6,9), x = c(1,3,2,5,4,7), z = c(1,2,6,3,5,4), g = factor(c("a","b","a","b","a","b")), h = factor(c("u","u","v","v","w","w")))
+model.matrix(g ~ g:x + g:h, d)
+#-- mm-interaction-within-earlier-term
+d <- data.frame(y = c(2,4,3,8,6,9), x = c(1,3,2,5,4,7), z = c(1,2,6,3,5,4), g = factor(c("a","b","a","b","a","b")), h = factor(c("u","u","v","v","w","w")))
+model.matrix(~ y:x + x:h, d)
+model.matrix(I(y^2) ~ y:x + x:h, d)
+#-- mm-removed-term-contrasts
+d <- data.frame(y = c(2,4,3,8,6,9), x = c(1,3,2,5,4,7), z = c(1,2,6,3,5,4), g = factor(c("a","b","a","b","a","b")), h = factor(c("u","u","v","v","w","w")))
+model.matrix(y ~ y:x + x:h - x:h, d)
+attr(model.matrix(y ~ x + g + h - g, d), "contrasts")
+#-- mm-interactions-sharing-a-factor
+d <- data.frame(a = factor(c("A","B","A","B","B","A","A","B")), b = factor(c("c","c","d","d","c","d","d","c")), c = factor(c("e","f","f","e","e","f","e","f")), x = c(1,3,2,5,4,7,6,8))
+model.matrix(~ a:b + a:c, d)
+model.matrix(~ a:b + a:c - 1, d)
+#-- mm-interactions-subset-rule
+d <- data.frame(a = factor(c("A","B","A","B","B","A","A","B")), b = factor(c("c","c","d","d","c","d","d","c")), c = factor(c("e","f","f","e","e","f","e","f")), x = c(1,3,2,5,4,7,6,8))
+attr(model.matrix(~ a:b + b:c + a:c, d), "assign"); attr(model.matrix(~ a + b:c + a:b, d), "assign")
+attr(model.matrix(~ x:a:b + a:c, d), "assign"); attr(model.matrix(terms(~ a:b:c + a:b, keep.order = TRUE), d), "assign")
+model.matrix(~ a:b + c + b:c, d)
+model.matrix(~ x + x:a + a:b, d)
+#-- terms-factors-subset-rule
+attr(terms(~ y:x + x:h), "factors")
+attr(terms(g ~ g:x + g:h + k:h), "factors")
+attr(terms(~ a:b:c + a:b:d + c:d), "factors")
+attr(terms(~ a:c + a:b + b, keep.order = TRUE), "factors")
+#-- mm-removed-ordered-contrasts
+d <- data.frame(x=1:3, g=c(TRUE,TRUE,FALSE), h=ordered(c("a","b","a")), k=factor(c("p","q","p")))
+attr(model.matrix(~ x + g + k + h - h, d), "contrasts")
+#-- mm-removed-one-level-refused
+d <- data.frame(x=1:2, g=factor(c("a","a")))
+attr(model.matrix(~ x + g - g, d), "contrasts")
+#-- mm-response-no-intercept-contrasts
+d <- data.frame(g = factor(c("a","b","a","b","a","b")), h = factor(c("u","u","v","v","w","w")), x = c(1,3,2,5,4,7), z = c(2,3,5,4,6,1))
+model.matrix(g ~ x + g:x + x:z - 1, d)
+model.matrix(terms(g ~ x + g:x + h - 1, keep.order = TRUE), d)
+model.matrix(terms(h ~ x + g:x - 1, keep.order = TRUE), d)
