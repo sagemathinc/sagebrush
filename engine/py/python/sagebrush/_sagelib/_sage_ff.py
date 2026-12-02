@@ -916,13 +916,15 @@ class IntegerMod:
         return _elt(self._parent, pow(self._v, e, n))
 
     def inverse_of_unit(self):
-        """The inverse (ZeroDivisionError for a non-unit).
+        """The inverse of a unit.
 
         EXAMPLES::
 
             sage: Mod(5, 12).inverse_of_unit()
             5
         """
+        if not self._parent._is_gf and _m.gcd(self._v, self._parent._n) != 1:
+            raise ArithmeticError("element is not a unit")
         return self ** -1
 
     def __invert__(self):
