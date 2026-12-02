@@ -84,10 +84,23 @@ ok(run("init", "--data", join(root, "x"), "--admin-email", "not an email").statu
   other.query("SELECT count(*) FROM sqlite_master").get();
   const held = takeLock(f);
   ok(held !== null, "the lock is taken while another contender holds a shared lock on its way in");
+  const t0 = Date.now();
   ok(takeLock(f) === null, "…and a second taker is refused while it is held");
+  const waited = Date.now() - t0;
+  ok(waited >= 200 && waited < 2000, `…after trying again for its 250 ms (${waited} ms)`);
   other.exec("COMMIT");
   other.close();
   held?.close();
+  // (a lock held only for a moment, as check holds the server lock to read the disk-state record under it: another
+  // process holds it for 100 ms, and a taker waits that out and takes it, never refused as if a server held it)
+  const ready = join(root, "lock-brief-ready");
+  const brief = spawn(process.execPath, ["-e", `const { Database } = require("bun:sqlite"); const d = new Database(${JSON.stringify(f)}); d.exec("BEGIN IMMEDIATE"); require("node:fs").writeFileSync(${JSON.stringify(ready)}, ""); setTimeout(() => d.close(), 100);`], { stdio: "ignore" });
+  for (const t = Date.now(); !existsSync(ready) && Date.now() - t < 10_000; ) await new Promise((r) => setTimeout(r, 5));
+  const t1 = Date.now();
+  const after = existsSync(ready) ? takeLock(f) : null;
+  ok(after !== null && Date.now() - t1 < 1000, `a lock held for a moment (check's read) is waited out and taken (${Date.now() - t1} ms)`);
+  after?.close();
+  await exitOf(brief);
 }
 const dir = join(root, "site");
 const [p1, p2] = [0, 1].map(() => new Promise<{ code: number | null; out: string }>((res) => {
