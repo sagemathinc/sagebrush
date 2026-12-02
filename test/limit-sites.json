@@ -5721,6 +5721,11 @@
   "owner": "plotting (axes ranges and validation)",
   "reason": "Figure axis coordinates and tick placement for rendering, not computation or allocation budgets"
  },
+ "lib/_graphics.py :: Panel.ticks :: t = _log_ticks(lo, hi, base, thin=bool(self.options.get(\"log_power_limits\"))) #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "reads the Sage-scale flag named log_power_limits to choose tick thinning; it refuses nothing"
+ },
  "lib/_graphics.py :: _log_power_limits :: def _log_power_limits(lo, hi, base): #0": {
   "class": "none",
   "owner": "plotting (axes ranges and validation)",
@@ -12297,15 +12302,15 @@
   "owner": "plotting (axes ranges)",
   "reason": "xmin/xmax/ymin/ymax range keys and the data's min/max extent, not caps"
  },
- "lib/sage_plot.py :: Graphics._panel :: lower, upper = a + \"min\", a + \"max\" #0": {
-  "class": "none",
-  "owner": "plotting (axes ranges and validation)",
-  "reason": "Figure axis coordinates and tick placement for rendering, not computation or allocation budgets"
- },
  "lib/sage_plot.py :: Graphics._panel :: lo, hi = p.get(axis + \"min\"), p.get(axis + \"max\") #0": {
   "class": "none",
   "owner": "plotting (axes ranges)",
   "reason": "Axis coordinates passed to the tick helper, not allocation budgets"
+ },
+ "lib/sage_plot.py :: Graphics._panel :: lower, upper = a + \"min\", a + \"max\" #0": {
+  "class": "none",
+  "owner": "plotting (axes ranges and validation)",
+  "reason": "Figure axis coordinates and tick placement for rendering, not computation or allocation budgets"
  },
  "lib/sage_plot.py :: Graphics._panel :: mm = self.get_minmax_data() #0": {
   "class": "none",
