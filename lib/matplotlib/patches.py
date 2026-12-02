@@ -34,7 +34,9 @@ def _frozen(c):
     if hasattr(c, "tolist") and hasattr(c, "copy"):
         return c.copy()  # (an array: a copy, its shape kept)
     if isinstance(c, list):
-        return tuple(tuple(v) if isinstance(v, list) else v for v in c)
+        return tuple(_frozen(v) for v in c)
+    if isinstance(c, tuple):
+        return tuple(_frozen(v) for v in c)  # (a (color, alpha) pair's color list too)
     return c
 
 

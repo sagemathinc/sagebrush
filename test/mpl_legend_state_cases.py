@@ -229,3 +229,13 @@ def rgb_pair():
     fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((0, 0), 1, 1, facecolor="blue", alpha=.25, label="R")); p.set_facecolor(((1, 0, 0), 2))
     return p.get_facecolor(), ax.legend().legend_handles[0].get_facecolor()
 r("RGB pair past 1 under an alpha", rgb_pair)
+# a ('none', alpha) pair under the patch's alpha stays transparent; a color list inside a (color, alpha) pair kept as set
+from fractions import Fraction
+def none_pair():
+    fig, ax = plt.subplots(); ax.add_patch(Rectangle((0, 0), 1, 1, facecolor=("none", Fraction(1, 2)), edgecolor=("none", Fraction(1, 2)), alpha=.25, label="R"))
+    h = ax.legend().legend_handles[0]; return h.get_facecolor(), h.get_edgecolor()
+r("('none', alpha) under an alpha", none_pair)
+def pair_list_changed():
+    c = [1, 0, 0]; fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((0, 0), 1, 1, alpha=.25, label="R")); p.set_facecolor((c, 2)); p.set_edgecolor((c, 2))
+    h = ax.legend().legend_handles[0]; c[:2] = [0, 1]; return h.get_facecolor(), h.get_edgecolor()
+r("pair's color list changed after", pair_list_changed)

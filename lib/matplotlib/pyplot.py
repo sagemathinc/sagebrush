@@ -288,6 +288,10 @@ def _css_rgba(c):
 def _given_rgba(c, alpha=None):
     """a color a patch was given, as RGBA when it was set, as matplotlib stores it: a list changed later, or a 'C0'
     under another color cycle, doesn't change it; None stays None (one it can't read, as it is)"""
+    from numbers import Real as _Real
+    if isinstance(c, tuple) and len(c) == 2 and isinstance(c[1], _Real) and isinstance(c[0], str) \
+            and c[0].lower() == "none":
+        c = c[0]  # (a ('none', alpha) pair is 'none', transparent under any alpha)
     if c is None or (isinstance(c, str) and c.lower() == "none"):
         # ('none' stays 'none': transparent under any alpha, as matplotlib's to_rgba('none', alpha))
         return c
@@ -307,7 +311,8 @@ def _patch_prim(p, face_default):
         # (a color under the patch's alpha: the alpha replaces its own (even one past 1), as matplotlib's: an RGBA
         # sequence (or a one-row array of one) its RGB, a (color, alpha) pair its color)
         if p._alpha is not None and not isinstance(c, str):
-            if isinstance(c, tuple) and len(c) == 2 and isinstance(c[1], (int, float)) and not isinstance(c[0], (int, float)):
+            from numbers import Real as _Real
+            if isinstance(c, tuple) and len(c) == 2 and isinstance(c[1], _Real) and not isinstance(c[0], _Real):
                 c = c[0]
             else:
                 if hasattr(c, "tolist"):
