@@ -77,11 +77,12 @@ def time_statements(lines):
 
 def norm(s, timed=0):
     lines = [l.rstrip(" \t") for l in s.replace("\r\n", "\n").split("\n")]
-    # (the seconds of at most as many Time: lines, the first ones, as the
-    # cell has time statements: a Time: line it prints itself is output)
+    # (the seconds of every Time: line in a cell with a time statement: one
+    # in a loop prints one per pass; a Time: line such a cell prints itself
+    # is normalised too, a known gap)
     for k, l in enumerate(lines):
         if timed and TIME.match(l):
-            lines[k], timed = "Time: T", timed - 1
+            lines[k] = "Time: T"
     while lines and not lines[0]:
         lines.pop(0)
     while lines and not lines[-1]:
