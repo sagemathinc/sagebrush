@@ -379,7 +379,7 @@ fn fsub(x: &[u64], y: &[u64], p: u64) -> FPoly {
 
 /// Coefficient products between two host polls (check_coarse) in the
 /// modular kernels: a poll every so many rows would grow with the degree
-/// (engine review on #2753: 704 ms between polls at degree 2000), this
+/// (704 ms between polls at degree 2000), this
 /// stays a few milliseconds whatever the degree.
 const POLL_PRODUCTS: u64 = 1 << 20;
 

@@ -1794,31 +1794,31 @@ test("finite-field polynomial work and storage use allowances in Magma mode", ()
       ["derivative work", "T<t> := PolynomialRing(GF(101)); Derivative(t^1000 + t, 60);", "Derivative"],
     ]);
     // The factors themselves fit this allowance. Their order over a field this large isn't computed: Magma's
-    // order there isn't by generator powers, so it is refused in words before any work (Codex on #2753).
+    // order there isn't by generator powers, so it is refused in words before any work.
     const big = "(z + a^9000)*(z + a)*(z + 1)";
     run(5000000, [
       ["large field factors fit", `print IsIrreducible(${big});`, "false"],
       ["large field ordering work", `Factorization(${big});`, "order"],
-      // (Magma's order of other elements there isn't by generator powers: Codex on #2753; at this
+      // (Magma's order of other elements there isn't by generator powers; at this
       // allowance the factors fit, so the refusal is the order's)
       ["large field ordered keys", "Factorization((z + a^20)*(z + a^21));", "order"],
       ["large field roots order", "Roots((z + a^20)*(z + a^21));", "order"],
-      // (Python's Euclid admitted at three copies of the dividend, never six, in this 96 MiB heap: Codex on #2753)
+      // (Python's Euclid admitted at three copies of the dividend, never six, in this 96 MiB heap)
       ["gcd of a long dividend", "print Degree(GCD(x^19000 + x + 1, x + 1));", "0"],
-      // (the Python Euclid admitted at its measured peak, one copy: x^32766 fits a 96 MiB heap, Codex on #2753)
+      // (the Python Euclid admitted at its measured peak, one copy: x^32766 fits a 96 MiB heap)
       ["gcd of a longer dividend", "print Degree(GCD(x^32766 + x + 1, x + 1));", "0"],
       ["degree below old cap", "print Degree(x^65535);", "65535"],
       ["degree above old cap", "print Degree(x^65537);", "65537"],
       ["composition above old cap", "print Degree(Evaluate(x^129, x^509));", "65661"],
     ]);
     // (the factors of degree 17 fit this allowance, comparing their coefficients to order them doesn't:
-    // each comparison is charged, Codex on #2753)
+    // each comparison is charged)
     run(452604, [
       ["ordering comparisons charged", "Factorization((x^17 + x + 3)*(x^17 + x + 4));", "Factorization"],
     ]);
     // (two cubics over GF(2^21): their factorization needs more than the allowance above)
     run(20000000, [
-      // (an earlier 0 against 1 decides; the later coefficients' order isn't asked for: astra on #2753, Magma lists z^3 + z + a^5 first)
+      // (an earlier 0 against 1 decides; the later coefficients' order isn't asked for, Magma lists z^3 + z + a^5 first)
       ["large field order decided by 0 and 1", "f := z^3 + z + a^5; g := z^3 + z^2 + a^5; F := Factorization(f*g); print 10 * #F + ((F[1][1] eq f) select 1 else 0);", "21"],
     ]);
   } finally {

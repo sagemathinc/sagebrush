@@ -7813,8 +7813,8 @@ def _ffp_sort_equal_degree(items, key, meter):
         # The leading coefficients are all one.  Compared a coefficient at a
         # time from the top, a key asked for only where two differ: over a
         # field whose order beyond 0 and 1 isn't known (_ffp_order_key) an
-        # earlier 0 against 1 decides without the later coefficients' keys
-        # (astra on #2753).  Each element's key once (memo).
+        # earlier 0 against 1 decides without the later coefficients' keys.
+        # Each element's key once (memo).
         memo = {}
 
         def k(c):
@@ -7829,7 +7829,7 @@ def _ffp_sort_equal_degree(items, key, meter):
         def cmp(s, t):
             a, b = s[0]._c, t[0]._c
             for i in range(len(a) - 2, -1, -1):
-                meter.spend(1)  # (each coefficient compared is charged, as the keys are: Codex on #2753)
+                meter.spend(1)  # (each coefficient compared is charged, as the keys are)
                 if a[i] != b[i]:
                     return -1 if k(a[i]) < k(b[i]) else 1
             return 0
@@ -7916,8 +7916,8 @@ def _ffp_gcd_pair(R, a, b, meter):
     else:
         # (Python's Euclid: its measured peak is 0.19 to 0.25 of three
         # copies of a's coefficients (GF(3^5), degrees 4000/2000 and
-        # 8000/10: ENGINE on #2753), within one copy, which is admitted;
-        # three refused GCD(x^32766+x+1, x+1) in a 96 MiB heap: Codex on #2753)
+        # 8000/10), within one copy, which is admitted;
+        # three refused GCD(x^32766+x+1, x+1) in a 96 MiB heap)
         meter.storage(len(a._c), copies=1)
     return a._gcd(b, meter.charge)
 

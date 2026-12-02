@@ -471,7 +471,7 @@ fn a_huge_exponent_is_refused_by_its_reservation() {
 /// The modular kernels poll the host (check_coarse, where Stop is seen in
 /// WebAssembly) by work: at least once per POLL_PRODUCTS coefficient
 /// products, whatever the degree, never only every 256 rows (which at
-/// degree 6000 is no host poll at all; engine review on #2753).  One test:
+/// degree 6000 is no host poll at all).  One test:
 /// the hooks are global.
 #[test]
 fn modular_kernels_poll_the_host_by_work() {
@@ -507,8 +507,7 @@ fn modular_kernels_poll_the_host_by_work() {
     hooks::reset();
     assert!(many_polls >= many / POLL_PRODUCTS - 1, "64 small products: {} host polls for {} products", many_polls, many);
     // (and within one row: a row of 3.5 x POLL_PRODUCTS products, one row
-    // only, polls at least 3 times while it runs, never once after it;
-    // astra's SEC review of #2753)
+    // only, polls at least 3 times while it runs, never once after it)
     let long = rnd(7 * POLL_PRODUCTS as usize / 2);
     hooks::reset();
     fmul(&Budget::unlimited(), &[3], &long, p).unwrap();
