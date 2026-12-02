@@ -2843,10 +2843,12 @@ test("notebook session: an error caught inside [ G | ... ] leaves no permutation
   const s = notebookSession((m: any) => msgs.push(m), { captureStreams: true });
   await s.ready;
   const cells: [string, boolean][] = [
+    // (a collection whose elements bind witnesses is made in place, as G!x's are: an error there is cleared with
+    // its Magma statement (_report, _here), Magma having no try/catch, so only the lambda form is checked here)
     ["G := Sym(4); function bad() return [ G | (1,2), 1 div 0 ]; end function; " +
-     "function badw() return [ G | exists(w){j : j in [5]} select 1 div 0 else 0 ]; end function; " +
+     "function bad2() return { G | (1,i) : i in [2, 0] }; end function; " +
      "function bare() return (1,2); end function;", true],
-    ["for f in (bad, badw):\n    try:\n        f()\n    except Exception:\n        pass\n    try:\n        print(bare())\n    except Exception as e:\n        print('ERR', e)\n", false],
+    ["for f in (bad, bad2):\n    try:\n        f()\n    except Exception:\n        pass\n    try:\n        print(bare())\n    except Exception as e:\n        print('ERR', e)\n", false],
   ];
   for (let i = 0; i < cells.length; i++) await s.handle({ id: i + 1, code: cells[i][0], magma: cells[i][1] });
   const out = msgs.filter((m) => m.id === 2 && m.stream === "stdout").map((m) => m.text).join("");
