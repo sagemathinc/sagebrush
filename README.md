@@ -1,5 +1,8 @@
 # Sagebrush
 
+> **Early alpha, pre-launch:** Sagebrush is not yet security-hardened.
+> Don't store anything sensitive in it. See [SECURITY.md](SECURITY.md).
+
 *What Sagebrush is, in one page: [PRODUCT.md](PRODUCT.md) (Sagebrush Space, the Sagebrush app and the Sagebrush engine).*
 
 Fast, certified, parallel engines for research mathematics, written in Rust
