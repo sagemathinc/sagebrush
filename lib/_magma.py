@@ -2368,6 +2368,19 @@ class MMap:
         # lift the map over its elements, including for an empty set.
         if isinstance(x, MSet) and not _in(x, self.dom):
             return _map_set_image(self, x)
+        if _is_perm_group(x) or _is_struct(x):
+            try:
+                element = _in(x, self.dom)
+            except MagmaError:
+                element = False
+            if not element:
+                # (a subgroup of a permutation group domain: its image, h(G), which Magma computes and Sagebrush
+                # doesn't yet; any other structure that isn't an element of the domain: Magma's error)
+                # (at the call's "(", as Magma says it)
+                at = _CALLPOS[-1][0] if _CALLPOS else None
+                if _is_perm_group(x) and _is_perm_group(self.dom) and _perm_subgroup(x, self.dom):
+                    raise MagmaError("the image of a GrpPerm under a map is not supported yet", "map application", True, at)
+                raise MagmaError("Element is not in the domain of the map", "map application", True, at)
         if self.parts is not None:
             return self.parts[1](self.parts[0](x))
         if self.inverse_of is not None:
@@ -4603,8 +4616,17 @@ def _coerce(R, x, pos=None):
         raise
 
 
-def _apply(f, x):
-    return f(x)
+def _apply(f, x, pos=None):
+    """x @ f, its "@" at pos: the application being made there (_CALLPOS),
+    so that a map's error is said at the "@", as Magma's, not at an
+    enclosing call's "("."""
+    if pos is None:
+        return f(x)
+    _CALLPOS.append((pos, None))
+    try:
+        return f(x)
+    finally:
+        _CALLPOS.pop()
 
 
 # ------------------------------------------------------------------ reals
@@ -12596,6 +12618,19 @@ def _conjugacy_classes(G):
     (lib/_magma_classes.py, loaded when first used)."""
     import _magma_classes
     return _magma_classes.conjugacy_classes(G)
+
+
+def _perm_subgroup(H, G):
+    """Whether the permutation group H is a subgroup of G (same degree, its
+    generators in G); undecided (a membership test the engine refuses, as
+    for a large degree) counts as a subgroup, so its image is refused in
+    words, never Magma's not-in-the-domain error on a guess."""
+    if H.n != G.n:
+        return False
+    try:
+        return all(_in(_MPerm(H, tuple(g)), G) for g in _groups().gens_of(H))
+    except (MagmaError, ValueError, MemoryError):
+        return True
 
 
 def _is_perm_group(x):
