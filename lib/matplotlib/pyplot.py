@@ -546,6 +546,12 @@ class Axes:
                 sx, sy = _plot_shape(x), _plot_shape(y)
                 if sx[0] != sy[0]:
                     raise ValueError("x and y must have same first dimension, but have shapes %s and %s" % (sx, sy))
+            # (a dict or a read-only view of one is a single object to numpy, which matplotlib can't make a number
+            # of: its TypeError, never a line of the keys with unequal x and y counts)
+            import types
+            for v in (x, y):
+                if isinstance(v, (dict, types.MappingProxyType)):
+                    raise TypeError("float() argument must be a string or a real number, not '%s'" % type(v).__name__)
             # (bytes is one categorical value to matplotlib, never its byte values: refused here, in plot)
             if isinstance(y, bytes) or isinstance(x, bytes):
                 raise NotImplementedError("plotting bytes values (categorical data) is not supported in Sagebrush's matplotlib")

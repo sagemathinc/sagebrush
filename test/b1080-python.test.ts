@@ -117,3 +117,7 @@ python(3, [], "import matplotlib.pyplot as plt\nclass Odd:\n    pass\ndef string
 python(2, [], "import matplotlib.pyplot as plt", [
   ["plt.plot([0], b'34')", ["NotImplementedError", "plotting bytes values (categorical data) is not supported in Sagebrush's matplotlib"]],
 ]);
+python(2, [], "import matplotlib.pyplot as plt\nfrom types import MappingProxyType", [
+  ["plt.plot(MappingProxyType({4: 20, 5: 30}), [7])", ["TypeError", "float() argument must be a string or a real number, not 'mappingproxy'"]],
+  ["plt.plot({4: 20, 5: 30}, [7])", ["TypeError", "float() argument must be a string or a real number, not 'dict'"]],
+]);
