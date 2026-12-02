@@ -43,3 +43,21 @@ s <- -99; d <- 3; options(scipen = s, digits = d); print(123456)
 s <- -50; options(scipen = s); print(1); options(scipen = 0); print(1)
 #-- scipen-length-two
 options(scipen = c(1, 2))
+#-- scipen-fraction-above-int-max
+s <- 2147483647.5; options(scipen = s); print(1e20)
+#-- scipen-fraction-below-negative-int-max
+s <- -2147483647.5; options(scipen = s); print(1e20)
+#-- scipen-fraction-just-above-int-max
+s <- 2147483647.000001; options(scipen = s); print(1e20)
+#-- scipen-fraction-near-int-max-negative
+s <- -2147483647.9; options(scipen = s); print(1e20)
+#-- scipen-negative-int-max
+s <- -2147483647; options(scipen = s); print(1e20)
+#-- scipen-rounds-to-two-to-31
+s <- 2147483647.99999999; options(scipen = s)
+#-- scipen-two-to-31-variable
+s <- 2147483648; options(scipen = s)
+#-- scipen-factor
+options(scipen = factor("b")); print(1e5)
+#-- scipen-null
+options(scipen = NULL)

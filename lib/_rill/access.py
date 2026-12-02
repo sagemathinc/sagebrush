@@ -492,12 +492,16 @@ def options(sess, call, args):
         if name == "digits":
             sess.options["digits"] = _digits_option(v, call, sess)
         elif name == "scipen":
-            if not (isinstance(v, RVector) and len(v.data) == 1 and v.type in ("logical", "integer", "double")):
+            if v is NULL:
+                raise RError("option 'scipen' cannot be deleted", call)
+            from .factors import is_factor
+            if not (isinstance(v, RVector) and len(v.data) == 1 and v.type in ("logical", "integer", "double")
+                    and not is_factor(v)):
                 raise RError("invalid 'scipen'", call)
             x = v.data[0]
             if x is None or x != x:
                 n = None
-            elif abs(x) > 2147483647:
+            elif abs(x) >= 2147483648:
                 raise RError("setting scipen=%g is out of range" % x, call)
             else:
                 n = int(x)

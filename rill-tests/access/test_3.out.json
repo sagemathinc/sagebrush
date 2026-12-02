@@ -131,6 +131,60 @@
    "status": 1,
    "stderr": "Error in options(scipen = c(1, 2)) : invalid 'scipen'\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "scipen-fraction-above-int-max",
+   "status": 0,
+   "stderr": "Warning message:\nIn options(scipen = s) : invalid 'scipen' 2147483647, used 9999\n",
+   "stdout": "[1] 100000000000000000000\n"
+  },
+  {
+   "id": "scipen-fraction-below-negative-int-max",
+   "status": 0,
+   "stderr": "Warning message:\nIn options(scipen = s) : invalid 'scipen' -2147483647, used -9\n",
+   "stdout": "[1] 1e+20\n"
+  },
+  {
+   "id": "scipen-fraction-just-above-int-max",
+   "status": 0,
+   "stderr": "Warning message:\nIn options(scipen = s) : invalid 'scipen' 2147483647, used 9999\n",
+   "stdout": "[1] 100000000000000000000\n"
+  },
+  {
+   "id": "scipen-fraction-near-int-max-negative",
+   "status": 0,
+   "stderr": "Warning message:\nIn options(scipen = s) : invalid 'scipen' -2147483647, used -9\n",
+   "stdout": "[1] 1e+20\n"
+  },
+  {
+   "id": "scipen-negative-int-max",
+   "status": 0,
+   "stderr": "Warning message:\nIn options(scipen = s) : invalid 'scipen' -2147483647, used -9\n",
+   "stdout": "[1] 1e+20\n"
+  },
+  {
+   "id": "scipen-rounds-to-two-to-31",
+   "status": 1,
+   "stderr": "Error in options(scipen = s) : setting scipen=2.14748e+09 is out of range\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "scipen-two-to-31-variable",
+   "status": 1,
+   "stderr": "Error in options(scipen = s) : setting scipen=2.14748e+09 is out of range\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "scipen-factor",
+   "status": 1,
+   "stderr": "Error in options(scipen = factor(\"b\")) : invalid 'scipen'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "scipen-null",
+   "status": 1,
+   "stderr": "Error in options(scipen = NULL) : option 'scipen' cannot be deleted\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/access/test_3.R",
