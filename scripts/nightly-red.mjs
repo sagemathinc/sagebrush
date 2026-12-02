@@ -45,7 +45,8 @@ export function report(run, jobs) {
   }
   lines.push("", "A test that fails here repeatedly is a flake to fix or a real regression; the CI flake rule applies.");
   const text = lines.join("\n");
-  return text.length > MAX_BODY ? text.slice(0, MAX_BODY) + `\n\n(cut at ${MAX_BODY} characters: see the run)` : text;
+  // (cut at a line's end, never inside a name's code span: an unclosed backtick would let the rest render as markdown)
+  return text.length > MAX_BODY ? text.slice(0, text.lastIndexOf("\n", MAX_BODY)) + `\n\n(cut at ${MAX_BODY} characters: see the run)` : text;
 }
 
 // The open nightly-red issue's number, or null: every page of the open backlog issues read (the newest first, and the

@@ -36,6 +36,8 @@ const long = report({ url: "u", sha: "c".repeat(40), date: "d" }, [{ name: "j", 
 assert.ok(long.includes("x".repeat(300) + "...") && !long.includes("x".repeat(301)));
 const huge = report({ url: "u", sha: "c".repeat(40), date: "d" }, Array.from({ length: 300 }, (_, i) => ({ name: `job ${i}`, url: "v", failures: Array.from({ length: 30 }, (_, k) => `${i}-${k}-` + "y".repeat(250)) })));
 assert.ok(huge.length <= 60100 && huge.endsWith("(cut at 60000 characters: see the run)"));
+// (cut at whole lines: every name's code span closed)
+assert.ok(huge.split("\n").every((l) => (l.match(/`/g) ?? []).length % 2 === 0), "no line left with an unclosed code span");
 // (the open issue found on any page: newest first, so it is often past the first hundred)
 const pages = (n, at) => (path) => {
   const page = Number(/[?&]page=(\d+)/.exec(path)[1]);
@@ -47,4 +49,4 @@ assert.equal(findOpen(pages(3, 0), "o/r"), null, "none: every page read, the las
 assert.equal(findOpen(() => [{ number: 5, title: TITLE, pull_request: {} }], "o/r"), null, "a pull request of that title isn't it");
 assert.equal(TITLE, "Nightly long tier is red");
 assert.equal(LABEL, "backlog");
-console.log("nightly-red: 15 checks passed");
+console.log("nightly-red: 16 checks passed");
