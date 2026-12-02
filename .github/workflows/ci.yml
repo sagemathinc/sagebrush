@@ -1667,9 +1667,11 @@ jobs:
       # binary's tests in parallel, each in its own process, where cargo test runs the ~185 binaries
       # one after another. Measured on 4 CPUs: the whole suite in 132 s, against about 8 min serially)
       # (the runner's architecture picks the asset, each with its own published sha256; the binary goes under
-      # engine/target, where cargo runs every test binary from, so it is on an executable filesystem even where
-      # the runner's temp directory is mounted noexec; it is named in $GITHUB_ENV and run by its path, so it
-      # doesn't depend on CARGO_HOME or PATH, and scripts/ci-local.py, which emulates $GITHUB_ENV, runs it the same way)
+      # the engine's cargo target directory, as cargo itself resolves it (CARGO_TARGET_DIR, a config file, or
+      # engine/target), where cargo runs every test binary from: an executable filesystem wherever the tests
+      # can run, even where the runner's temp directory is mounted noexec. It is named in $GITHUB_ENV and run
+      # by its path, so it doesn't depend on CARGO_HOME or PATH, and scripts/ci-local.py, which emulates
+      # $GITHUB_ENV, runs it the same way)
       - name: install cargo-nextest
         run: |
           v=0.9.152
@@ -1679,7 +1681,9 @@ jobs:
             *) echo "::error::no pinned cargo-nextest for $(uname -m)"; exit 1 ;;
           esac
           f=cargo-nextest-$v-$t.tar.gz
-          d="$PWD/engine/target/cargo-nextest-$v"
+          td=$(cd engine && cargo metadata --format-version 1 --no-deps | grep -o '"target_directory":"[^"]*"' | cut -d'"' -f4)
+          [ -n "$td" ] || { echo "::error::cargo metadata gave no target_directory"; exit 1; }
+          d="$td/cargo-nextest-$v"
           mkdir -p "$d"
           curl -fsSL --retry 3 -o "$d/$f" "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-$v/$f"
           echo "$sum  $d/$f" | sha256sum -c -
