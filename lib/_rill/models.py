@@ -33,6 +33,8 @@ from . import mem
 from .eval import NotSupported, RError
 from .values import MISSING, NULL, Lang, RList, RVector, Sym, cplx_na, sym
 
+# a number's one pick in a term's plan, shared
+_NUMBER_PICK = (None,)
 NA_ACTIONS = {"na.omit": "omit", "na.exclude": "exclude", "na.pass": None}
 # a Python string's widest storage for one character (UCS-4)
 NAME_CHAR_BYTES = 4
@@ -85,7 +87,9 @@ def _eval_variable(sess, expr, columns):
     if isinstance(expr, type(sym("x"))) and columns is not None and expr.name in columns:
         return columns[expr.name]
     saved = sess.data_columns, sess.visible
-    sess.data_columns = columns
+    # (an empty mapping, not None, for a frame without data: the guard on assignments stays on, R 4.5.3 keeps a
+    # nested model.frame()'s assignments local too)
+    sess.data_columns = columns if columns is not None else {}
     try:
         return sess.evaluate(expr)
     except RError as err:
@@ -335,7 +339,7 @@ def model_matrix(sess, call, args):
     # (each factor's codes and levels, an integer and a string per row at most and a level each, held while the
     # matrix is built, and the terms' plans; a term's picks of the levels are ranges, built as the columns are)
     with mem.reserve(0, "list", (n * nv, "integer"), (n * nv + levels, "character"),
-                     (8 * len(terms) + 16 * entries, "list")):
+                     (8 * len(terms) + 24 * entries, "list")):
         return _model_matrix(columns, exprs, labels, n, factors, nv, terms, intercept, mf, dropped, response)
 
 
@@ -372,7 +376,7 @@ def _model_matrix(columns, exprs, labels, n, factors, nv, terms, intercept, mf, 
                 continue
             kind = kinds[i]
             if kind is None:
-                parts.append((i, [None]))
+                parts.append((i, _NUMBER_PICK))
                 continue
             # (a factor other than the response uses up the full coding: R 4.5.3, after the response's x:g in
             # g ~ g + x:g + h - 1 (keep.order) h still has hv and hw)

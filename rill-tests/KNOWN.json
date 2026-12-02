@@ -113,8 +113,8 @@
   },
   "rill-tests/df/test_1.R#df-16": {
    "class": "not-implemented",
-   "reason": "with() and tapply() (A3: apply family)",
-   "sha256": "28f3664351953caba42271ab50986bd697e871c9faff275b553925ca8ce835bf"
+   "reason": "tapply() (A3: apply family); with() itself is supported (rill-tests/env/test_2.R)",
+   "sha256": "20b79ab08cfdc612577a30d7d356356256cb075141095356c672bc987b671f79"
   },
   "rill-tests/df/test_1.R#df-17": {
    "class": "not-implemented",
@@ -680,6 +680,11 @@
    "class": "not-implemented",
    "reason": "a variable's loops and assignments run in the data's own environment in R; refused until environments land (B)",
    "sha256": "39532f2a3567d2b11e6256841316adda9a045a758c91433364a924a580e62082"
+  },
+  "rill-tests/formula/test_2.R#mf-nested-assignment-refused": {
+   "class": "not-implemented",
+   "reason": "a nested model frame's assignment runs in its data's own environment in R; refused until environments land (B)",
+   "sha256": "806a2006fbbac8dc98c8339c2879485d81b0fcc6434e51452f0ab2171723aaf0"
   }
  }
 }

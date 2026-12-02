@@ -171,3 +171,6 @@ model.frame(y ~ I({ for (i in 1:2) x; x + i }), d)[[2]]
 d <- data.frame(y = 1:3, x = 4:6)
 model.frame(y ~ I(if (any(is.na(x))) { x[is.na(x)] <- 0; x } else x), d)[[2]]
 model.frame(y ~ I(x + length(quote(z <- 42L))), d)[[2]]
+#-- mf-nested-assignment-refused
+z <- 42L; d <- data.frame(x = 4:6)
+model.frame(~ I(model.frame(~ I({ z <- 2L; 1:3 + z }))[[1]]), d)[[1]]

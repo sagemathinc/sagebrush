@@ -321,6 +321,9 @@ s.evaluate(parse("w <- c(a = z)")[0])
 s.evaluate(parse("j <- 50:1")[0])
 s.evaluate(parse("t10 <- 1:10")[0])
 s.evaluate(parse("t100 <- 1:100")[0])
+# (review) one element with an empty name: c() names it by the tag itself, so only the name's slots are reserved
+s.evaluate(parse("e1 <- 1L")[0])
+s.evaluate(parse('names(e1) <- ""')[0])
 s.evaluate(parse('u4 <- "\\U0001F642"')[0])
 s.evaluate(parse('nq <- c("ab", NA)')[0])
 # (review: the tags in the peak, their widths, and one leaf's peak) lists to print: a 1,003-character non-syntactic tag over a short leaf, and three equal
@@ -384,6 +387,9 @@ cases = {
   # name built from a tag (tag1 ... tag50: 50 tags and 91 digits; T.a1 ... T.a50: 50 tags, 50 dots and w's
   # names, 141 characters)
   "c(a = x)": 50 * 32 * 2 + 50 * 136 * 2 + 4 * (50 + 91),
+  # (review) with use.names = FALSE no names are built, so none are reserved
+  "c(a = x, use.names = FALSE)": 50 * 32 * 2,
+  "c(aaaa = e1)": 32 * 2 + 136 * 2,
   "complex(50)": 50 * 128 + 50 * 64 * 2,
   "is.na(z)": 50 * 8,
   "w[x]": 50 * 64 + 50 * 32 + 50 * 136,
@@ -584,6 +590,8 @@ cases = {
   # and sort keys follow this session's names, which every new setup line above would change)
   "all.equal(x, y)": 136,
   "all.equal(ch, x)": 3 * 136,
+  # with(): its environment's names and bindings, one per column of the data, held while expr runs (d has 2)
+  "with(d, 1)": 2 * 136,
 }
 TAG = "t" * 1001
 cases["c(%s = x)" % TAG] = 50 * 32 * 2 + 50 * 136 * 2 + 4 * (50 * 1001 + 91)
@@ -1633,6 +1641,10 @@ s = Session(lambda t: None, lambda t: None)
 s.evaluate(parse('d7 <- data.frame(y = 1:2, %s)' % ", ".join('g%d = factor(c("a", "b"))' % k for k in range(140)))[0])
 s.evaluate(parse("t7 <- terms(y ~ (%s)^2)" % " + ".join("g%d" % k for k in range(140)))[0])
 s.evaluate(parse("m7 <- model.frame(t7, d7)")[0])
+# (review) the same with numbers: each term's plan is its numbers' shared picks
+s.evaluate(parse('d8 <- data.frame(y = 1:2, %s)' % ", ".join('g%d = c(1.5, 2)' % k for k in range(140)))[0])
+s.evaluate(parse("t8 <- terms(y ~ (%s)^2)" % " + ".join("g%d" % k for k in range(140)))[0])
+s.evaluate(parse("m8 <- model.frame(t8, d8)")[0])
 s.evaluate(parse("m0 <- model.matrix(~ 1, d7)")[0])
 mem.SMALL_BYTES = 0
 peak = [0]
@@ -1643,12 +1655,13 @@ def spy(self):
     return r
 mem.Reservation.__enter__ = spy
 out = []
-for cap in (1 << 20, 1 << 40):
+for cap, src in ((1 << 20, "dim(model.matrix(t7, m7))"), (1 << 40, "dim(model.matrix(t7, m7))"),
+                 (3200000, "dim(model.matrix(t8, m8))"), (1 << 40, "dim(model.matrix(t8, m8))")):
     mem._allowance = lambda: (cap - mem.open_bytes(), None)
     peak[0] = 0
     tracemalloc.start()
     try:
-        res = list(s.evaluate(parse("dim(model.matrix(t7, m7))")[0]).data)
+        res = list(s.evaluate(parse(src)[0]).data)
     except _memguard.SagebrushMemoryError:
         res = "refused"
     out.append([res, tracemalloc.get_traced_memory()[1], peak[0], cap])
@@ -1657,11 +1670,14 @@ print(json.dumps(out))
 `;
   const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 300000 });
   assert.equal(r.status, 0, r.stderr);
-  const [[res1, used1, , cap1], [res2, used2, reserved2]] = JSON.parse(r.stdout.trim().split("\n").pop()!);
-  assert.equal(res1, "refused");
-  assert.ok(used1 < cap1, `${used1} bytes allocated under a ${cap1}-byte allowance`);
-  assert.deepEqual(res2, [2, 9871]);
-  assert.ok(used2 <= reserved2, `allocated ${used2} bytes, reserved ${reserved2}`);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  for (const k of [0, 2]) {
+    const [[res1, used1, , cap1], [res2, used2, reserved2]] = [got[k], got[k + 1]];
+    assert.equal(res1, "refused");
+    assert.ok(used1 < cap1, `${used1} bytes allocated under a ${cap1}-byte allowance`);
+    assert.deepEqual(res2, [2, 9871]);
+    assert.ok(used2 <= reserved2, `allocated ${used2} bytes, reserved ${reserved2}`);
+  }
 });
 
 // (review of the model matrices) a variable no kept term uses costs nothing: a model frame's 12,000-level factor
