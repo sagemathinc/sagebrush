@@ -324,6 +324,66 @@ print(json.dumps(out))
   }
 });
 
+// (review of lm) a logical predictor, which R expands into xFALSE and xTRUE columns as it does a factor, is refused
+// in words (a vector, a data frame's column, through I()), never fitted as one numeric column; a logical response is
+// fitted (rill-tests/stats/test_5.R#lm-logical-response)
+test("lm() refuses a logical predictor", () => {
+  const dir = mkdtempSync(join(tmpdir(), "rill-lm-"));
+  try {
+    for (const src of [
+      "x <- c(TRUE, FALSE, TRUE, FALSE); y <- c(1, 2, 3, 4); lm(y ~ 0 + x)",
+      "x <- c(FALSE, TRUE, FALSE, TRUE); y <- c(2, 3, 8, 10); lm(y ~ x)",
+      "d <- data.frame(x = c(TRUE, FALSE, TRUE, FALSE), y = c(1, 2, 3, 4)); lm(y ~ x, data = d)",
+    ]) {
+      const r = rill(src, dir);
+      assert.equal(r.stdout, "", src);
+      assert.equal(r.stderr, "Error: Sagebrush's R doesn't support lm() with a logical predictor (its columns come with model.matrix) yet\n", src);
+    }
+    const ok = rill("y <- c(TRUE, FALSE, TRUE, TRUE); x <- c(1, 2, 3, 5); lm(y ~ x)$coefficients", dir);
+    assert.equal(ok.stderr, "");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// (review of lm) the design matrix is built inside lm's reservation, never before it: on a 3000-row fit the
+// measured peak, the design, the QR's working copy and the fit included, stays within what was reserved
+test("§8.5: lm() builds its design inside its reservation (measured)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse("x <- as.double(1:3000)")[0])
+s.evaluate(parse("y <- x * 2 + (x %% 7)")[0])
+s.evaluate(parse("lm(y ~ x)")[0])
+reserved, before = [0], [None]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    held = tracemalloc.get_traced_memory()[0]
+    r = real_enter(self)
+    if mem.open_bytes() > reserved[0]:
+        # (what was already allocated when the largest reservation, lm's own, opened)
+        reserved[0], before[0] = mem.open_bytes(), held
+    return r
+mem.Reservation.__enter__ = spy
+tracemalloc.start()
+s.evaluate(parse("m <- lm(y ~ x)")[0])
+peak = tracemalloc.get_traced_memory()[1]
+tracemalloc.stop()
+print(json.dumps([peak, reserved[0], before[0]]))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const [peak, reserved, before] = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.ok(peak > 100000, `the measure saw the fit (${peak})`);
+  assert.ok(peak <= reserved, `lm allocated ${peak} bytes, reserved ${reserved}`);
+  // (admission first: when lm's reservation opens, nothing near the 3000-row design is allocated yet)
+  assert.ok(before < 50000, `lm held ${before} bytes when its reservation opened`);
+});
+
 test("§8.5: each builtin reserves its whole peak first: admitted at the boundary, refused one byte short", () => {
   const got = py(`
 import json
@@ -550,6 +610,8 @@ cases = {
   # (cor and cov: the result and both vectors' copies as floats)
   "cor(x, z)": 64 + 100 * 64,
   "cov(x, z)": 64 + 100 * 64,
+  # (lm: the design, response and fit as floats, three copies of each of the n x (p + 2) values)
+  "lm(z ~ x)": (2 + 3 * 4) * 50 * 64,
   "dpois(x, y)": (50 + 50 + 50) * 64,
   # (Re and Im: the doubles they return)
   "Im(x)": 50 * 64,

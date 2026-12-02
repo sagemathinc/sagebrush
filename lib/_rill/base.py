@@ -960,6 +960,14 @@ def print_value(sess, v, digits=None):
         with mem.reserve(0, "character", (strings, "character"), extra_bytes=extra):
             frames.print_df(v, sess.write_out, opts)
         return
+    if isinstance(v, RList) and v.attrs and "class" in v.attrs and "lm" in v.attrs["class"].data:
+        from .lm import print_lm
+        print_lm(sess, v, digits)
+        return
+    if isinstance(v, RList) and v.attrs and "class" in v.attrs and "summary.lm" in v.attrs["class"].data:
+        from .lm import print_summary_lm
+        print_summary_lm(sess, v, digits)
+        return
     if isinstance(v, RList):
         _print_list(sess, v, opts)
         return
@@ -1318,6 +1326,8 @@ def _lazy(module, name):
             from .equal import ENTRIES
         elif module == "workspace":
             from .workspace import ENTRIES
+        elif module == "lm":
+            from .lm import ENTRIES
         else:
             from .dist import ENTRIES
         return ENTRIES[name](sess, call, args)
@@ -1355,6 +1365,7 @@ cov_ = _lazy("stats", "cov")
 str_ = _lazy("strs", "str")
 # (table(), in rill-more)
 table_ = _lazy("tables", "table")
+lm_ = _lazy("lm", "lm")
 Re_ = _lazy("cplx", "Re")
 Im_ = _lazy("cplx", "Im")
 outer_op_ = _lazy("mat", "%o%")
@@ -1523,6 +1534,8 @@ FORMALS = {
     "summary": Closure("object", DOTS, required=("object",)),
     "cor": Closure("x", "y", "use", "method", required=("x",)),
     "cov": Closure("x", "y", "use", "method", required=("x",)),
+    "lm": Closure("formula", "data", "subset", "weights", "na.action", "method", "model", "x", "y", "qr", "singular.ok",
+                  "contrasts", "offset", DOTS),
     "dnorm": Closure("x", "mean", "sd", "log", required=("x",)),
     "pnorm": Closure("q", "mean", "sd", "lower.tail", "log.p", required=("q",)),
     "qnorm": Closure("p", "mean", "sd", "lower.tail", "log.p", required=("p",)),
@@ -1665,6 +1678,7 @@ BUILTINS["round"] = round_
 BUILTINS["signif"] = signif_
 BUILTINS["cor"] = cor_
 BUILTINS["cov"] = cov_
+BUILTINS["lm"] = lm_
 BUILTINS["dnorm"] = dnorm_
 BUILTINS["pnorm"] = pnorm_
 BUILTINS["qnorm"] = qnorm_
