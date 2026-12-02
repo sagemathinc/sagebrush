@@ -795,6 +795,13 @@ def print_value(sess, v, digits=None):
     if isinstance(v, RList):
         _print_list(sess, v, opts)
         return
+    if (isinstance(v, RVector) and v.attrs and "dim" in v.attrs and "names" in v.attrs
+            and set(v.attrs) <= {"dim", "dimnames", "names"}):
+        # (a matrix that also has element names: the matrix, then attr(,"names") and the names, R 4.5.3)
+        print_value(sess, RVector(v.type, v.data, {k: a for k, a in v.attrs.items() if k != "names"}), digits)
+        sess.write_out('attr(,"names")\n')
+        print_value(sess, v.attrs["names"], digits)
+        return
     with _print_reservation(v):
         if fmt.print_value(v, sess.write_out, opts) is None:
             raise NotSupported("printing this value")

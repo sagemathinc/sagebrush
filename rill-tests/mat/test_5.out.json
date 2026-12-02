@@ -83,6 +83,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"a\" \"b\" \"c\" \"d\"\n[1] 2 2\n[1] \"a\" \"b\" \"c\" \"d\"\nNULL\n"
+  },
+  {
+   "id": "dims-print-matrix-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,] \"1\" \nattr(,\"names\")\n[1] \"a\"\n     [,1]\n[1,]    1\nattr(,\"names\")\n[1] \"a\"\n  u     v  \nr \"1.5\" \"3\"\ns \"2\"   \"4\"\nattr(,\"names\")\n[1] \"a\" \"b\" \"c\" \"d\"\n  u v\nr 3 1\ns 1 1\nattr(,\"names\")\n[1] \"a\" \"b\" \"c\" \"d\"\n"
   }
  ],
  "file": "rill-tests/mat/test_5.R",

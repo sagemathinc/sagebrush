@@ -52,3 +52,6 @@ diff(matrix("x", 1, 1)); diff(c(a = "x"))
 #-- dims-formatC-numeric-names
 m <- matrix(1:4, 2); names(m) <- letters[1:4]; names(formatC(m)); dim(formatC(m))
 d <- matrix(c(1.5, 2, 3, 4), 2); names(d) <- letters[1:4]; names(formatC(d)); names(format(d))
+#-- dims-print-matrix-names
+m <- matrix(1L, 1, 1); names(m) <- "a"; formatC(m); m
+d <- matrix(c(1.5, 2, 3, 4), 2, dimnames = list(c("r", "s"), c("u", "v"))); names(d) <- letters[1:4]; print(formatC(d)); nchar(d)
