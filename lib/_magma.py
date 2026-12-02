@@ -5928,6 +5928,16 @@ def _ring_cat(b):
     return "RngInt" if b == _sp.ZZ else "FldRat" if b == _sp.QQ else "Any"
 
 
+def _emptied_elt(s):
+    """The element an emptied collection keeps for its universe: its first
+    defined one remembered (_wit, carried by Sort), else its sample, never
+    a hole's undefined (s := []; s[2] := 4; then emptied)."""
+    for w in (getattr(s, "_wit", None), getattr(s, "sample", None)):
+        if w is not None and w is not _UNDEF:
+            return w
+    return None
+
+
 def _elt_type(s):
     u = getattr(s, "universe", None)
     if isinstance(s, MRange) or u is _ZZ:
@@ -5951,8 +5961,12 @@ def _elt_type(s):
             return "FldFinElt"
         if isinstance(u, _MResRing):
             return "RngIntResElt"
-        sample = getattr(s, "sample", None)
-        if sample is not None and not isinstance(sample, (MSeq, MSet, MTuple)):
+        sample = _emptied_elt(s)
+        if isinstance(sample, _Cat):
+            return "Cat"  # (as an element: SeqEnum[Cat], as Magma's)
+        if isinstance(sample, MSeq):
+            return "SeqEnum[%s]" % _elt_type(sample)
+        if sample is not None and not isinstance(sample, (MSet, MTuple)):
             return _ext_type(sample)
         return "Any"
     if len(types) == 1:
@@ -7827,8 +7841,8 @@ def _null_int_collection(name, given):
         raise _arg_error(name, "%s not defined for field" % _gcd_word(name))
     if isinstance(u, _MResRing):
         return u  # (of residues: the ring's 0 or 1, as Magma's)
-    if u is None and isinstance(getattr(s, "sample", None), _MResElt):
-        return s.sample.R  # (emptied of its residues, Remove([A!4], 1): the same)
+    if u is None and isinstance(_emptied_elt(s), _MResElt):
+        return _emptied_elt(s).R  # (emptied of its residues, Remove([A!4], 1), sorted too: the same)
     if isinstance(u, (_sp.PolynomialRing_, _MFFPolyRing)):
         raise MagmaError("%s of an empty collection of polynomials is not supported yet" % name, "'%s'" % name)
     if u is None:
@@ -8071,8 +8085,8 @@ def _xgcd_seq(name, Q):
     items = list(Q)
     if not all(_int(x) for x in items):
         raise _bad_types(name, (Q,))
-    if not items and _elt_type(Q) not in ("Any", "RngIntElt"):
-        raise _bad_types(name, (Q,))  # (an emptied sequence of residues, rationals: Magma's)
+    if not items and (_elt_type(Q) not in ("Any", "RngIntElt") or not _int(_emptied_elt(Q) or 0)):
+        raise _bad_types(name, (Q,))  # (an emptied sequence of residues, rationals, sequences: Magma's)
     if not items:
         return _multi([0, MSeq([], _ZZ)])
     if len(items) == 1:
