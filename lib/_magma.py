@@ -4987,7 +4987,17 @@ def _atomic(v):
         return True
     if isinstance(v, MTuple):
         return _nested(v, lambda: all(_atomic(x) for x in v))
+    if isinstance(v, _smod.EllipticCurvePoint):
+        # (a rational point, (x : y : 1): Magma lists them on lines of 80, as [ P, Q ], not one to a line)
+        return True
     return False
+
+
+def _no_set_of_sets(v):
+    """Magma prints a set (or multiset) of two or more sets in an order of its own, which depends on how the set was
+    made: two equal sets can print differently. Not modelled, so refused wherever it would be printed, not guessed."""
+    if isinstance(v, MSet) and v.kind in ("set", "multi") and len(v.items) > 1 and any(isinstance(x, MSet) for x in v.items):
+        raise MagmaError("printing a set of sets is not supported yet")
 
 
 def _inline(v, in_tuple=False):
@@ -5006,6 +5016,7 @@ def _inline1(v, in_tuple):
         return _range_str(v)
     if isinstance(v, MRec):
         return v._str(0)  # (one without fields: rec<F | >)
+    _no_set_of_sets(v)
     if isinstance(v, (MSeq, MSet)):
         o, c = _brackets(v)
         items = _items(v)
@@ -5133,6 +5144,7 @@ def _str1(v, indent, col, tail):
         # (Magma lists a set of groups in an order of its own, and names
         # DihedralGroup(3) and Sym(3) as one group: not modelled)
         raise MagmaError("printing a set of permutation groups is not supported yet")
+    _no_set_of_sets(v)
     if isinstance(v, (MSeq, MSet)):
         o, c = _brackets(v)
         raw = v.ordered() if isinstance(v, MSet) else list(v)
@@ -5364,13 +5376,28 @@ def _print_line(vals):
     out = ""
     for k, v in enumerate(vals):
         if k:
-            out += " " if _atomic(vals[k - 1]) else "\n"
+            # (after a value on the line, a space where the line has room; after one that reached column 80,
+            # nothing: the next value's own layout starts the new line, as Magma's (a long point, then the next
+            # on the line below; a matrix or a "\n" with no blank line before it))
+            if _atomic(vals[k - 1]):
+                out += " " if len(out) - (out.rfind("\n") + 1) < WIDTH else ""
+            else:
+                out += "\n"
             if getattr(v, "_magma_block", False) and _atomic(vals[k - 1]):
                 out += "\n"  # a group starts on its own line
         col = len(out) - (out.rfind("\n") + 1)
         # (ConjugacyClasses' sequence, as its table: printed as a value of
         # its own only, _str1)
-        out += v._table() if getattr(v, "_classes_table", False) else _str(v, 0, col)
+        if col >= WIDTH and not isinstance(v, str):
+            # (after a full line, the value starts the next line, laid out from its first column, as Magma's: print P, []
+            # puts [] on a line of its own, and print P, g a polynomial g at column 1, not as its own continuation)
+            text = "\n" + (v._table() if getattr(v, "_classes_table", False) else _str(v, 0, 0))
+        else:
+            text = v._table() if getattr(v, "_classes_table", False) else _str(v, 0, col)
+            if col >= WIDTH and text and text[0] != "\n":
+                # (a string: on the next line, unless it starts one itself)
+                text = "\n" + text
+        out += text
     _sys.stdout.write(out + "\n")
 
 
