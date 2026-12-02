@@ -338,7 +338,7 @@ def print_table(sess, v, opts, max_print=None, gap=1):
     # (the header lines besides: the factors' names, escaped, at most ten times their length)
     head = sum(10 * len(s) + 1 for s in names) if names is not None else 0
     with mem.reserve(0, "character", (strings + 2, "character"),
-                     extra_bytes=extra + 2 * head + 2 * gap * (len(v.data) + sum(extents))):
+                     extra_bytes=extra + 2 * head + 2 * max(0, gap - 1) * (len(v.data) + sum(extents))):
         cells = _cells(v, opts)
         if len(extents) == 1:
             if names is not None:

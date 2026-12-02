@@ -962,6 +962,7 @@ def _format(sess, call, args):
     field_width = 0
     if x.type == "double":
         (kind, d), width_e, _ = fmt._layout_widths(x.data, digits, scipen)
+        field_width = width_e
         if wraps is True and width_e + scipen > _INT_MAX:
             # (R adds the penalty to the scientific width in 32 bits, and a sum past 2^31 - 1 wraps negative:
             # R 4.5.3, format(1, scientific = 2147483643L) is "1e+00", 2147483642L "1")

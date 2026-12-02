@@ -572,6 +572,8 @@ cases = {
   "prop.table(txd, 1)": 50 * 64 + 50 * 192,
   "tx / 2": 50 * 64 * 2 + 64,
   "print(tx)": (100 + 2) * 136 + (50 * 24 + 10 * (9 + 2 * 41)) + 2 * (2 * 50 * 25 + 50 * 5) + 2 * (10 * 1 + 1),
+  # (the default gap is already in the layout bound; a larger gap adds two held rows' separators/padding)
+  "print(tx, print.gap=2)": (100 + 2) * 136 + (50 * 24 + 10 * (9 + 2 * 41)) + 2 * (2 * 50 * 25 + 50 * 5) + 2 * (10 * 1 + 1) + 2 * (50 + 50),
   "matrix(x, 5)": 50 * 32,
   "cbind(x, x)": 100 * 32 * 2 + 50 * 32 + 2 * 136,
   "rbind(x, x)": 100 * 32 * 2 + 50 * 32 + 2 * 136,
