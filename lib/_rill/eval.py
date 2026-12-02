@@ -615,8 +615,10 @@ class Session:
     def _apply(self, f, e, args):
         self.visible = True
         for _, v in args:
-            if type(v) is RVector and v.attrs and "dim" in v.attrs and "class" in v.attrs \
-                    and "table" in v.attrs["class"].data:
+            # (summary.data.frame's character table is a character matrix to the other builtins, as before tables
+            # of counts: rev(summary(df)) is its cells reversed, R 4.5.3)
+            if type(v) is RVector and v.type != "character" and v.attrs and "dim" in v.attrs and \
+                    "class" in v.attrs and "table" in v.attrs["class"].data:
                 _table_checked(self, f, e)
                 break
         before = len(self.warnings)

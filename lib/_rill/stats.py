@@ -994,9 +994,11 @@ def _summary_df_cells(sess, df, d, m, qtype, call, cols, heads):
             q = _quantiles(sess, keep, [0.0, 0.25, 0.5, 0.75, 1.0], False, t, call)
             mean = _ld_mean(lambda: iter(keep), len(keep), col.type == "double")
             names = list(SUMMARY_NAMES) + (["NA's"] if nas else [])
-            # (each value kept to 12 significant digits whatever the digits, R 4.5.3: at options(digits = 17)
-            # 1.234567890123457 shows as 1.2345678901199999)
-            six = [e if e is None else signif_digits(e, 12) for e in (q[0], q[1], q[2], mean, q[3], q[4])]
+            # (each value kept to 12 significant digits whatever the digits, as signif() rounds the double's own
+            # decimal value, R 4.5.3: at options(digits = 17) 1.234567890123457 shows as 1.2345678901199999, and
+            # 1.234567890135, just below ...135, keeps ...013)
+            six = [e if e is None or e != e or e in (math.inf, -math.inf) else float("%.11e" % e)
+                   for e in (q[0], q[1], q[2], mean, q[3], q[4])]
             vals = _numeric_strings(six, nas, d, sess.options["scipen"])
         else:
             names, vals = ["Length", "Class", "Mode"], [str(len(col.data)), col.type, col.type]

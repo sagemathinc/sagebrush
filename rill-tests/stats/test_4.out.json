@@ -245,6 +245,18 @@
    "status": 1,
    "stderr": "Error in summary.data.frame(d, digits = 2, digits = 4, maxsum = 2, maxsum = 3) : \n  formal argument \"maxsum\" matched by multiple actual arguments\nCalls: summary\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "sdf-twelve-digits-boundary",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       x                \n Min.   :1.23456789013  \n 1st Qu.:1.23456789013  \n Median :1.23456789013  \n Mean   :1.23456789013  \n 3rd Qu.:1.23456789013  \n Max.   :1.23456789013  \n"
+  },
+  {
+   "id": "sdf-table-builtins",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"b:1  \" \"a:1  \"\n[1]  9 10 11 12\n"
   }
  ],
  "file": "rill-tests/stats/test_4.R",
