@@ -4304,9 +4304,15 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   // (an open hold: a batch whose answer is lost holds its charge until it settles; never counted while open)
   const s1w = await socket(s1);
   await hello(s1w, dev1);
+  // (the hold's window made 8 s, not the 1 s pin, so it can't settle between the budget read and status's under load;
+  // the row keeps the window it was made with, and the reads after status show it still open, #3500)
+  await acct1.testPinMs({ ms: 8000 });
   const lostSL = await s1w.ask(batch(LOSE, 1, [[1, pid(1, "clientSL1LO"), [], "s".repeat(300)]], { kind: "board" }));
+  await acct1.testPinMs({ ms: 0 });
   const bh = await acct1.budget();
   const a3 = await stOf(s1);
+  const bh2 = await acct1.budget();
+  ok(bh2.held === bh.held && bh2.files === bh.files && bh2.documents === bh.documents, "(the hold still open, nothing settled, across status's read: " + JSON.stringify({ before: pick(bh), after: pick(bh2) }) + ")");
   ok(lostSL?.code === "busy" && bh.held > 0 && a3.b.used_bytes === 1234 + bh.files + bh.documents, "with a batch held (its answer lost): used counts settled bytes only, not the hold (" + JSON.stringify({ used: a3.b.used_bytes, held: bh.held, files: bh.files, documents: bh.documents }) + ")");
   ok(a3.b.used_bytes !== 1234 + bh.files + bh.documents + bh.held, "(the control a mutation counting held_bytes would fail: " + (1234 + bh.files + bh.documents + bh.held) + " is not what status says)");
   ok(await until(async () => (await acct1.budget()).held === 0), "(the hold settles: the alarm asks the document)");
