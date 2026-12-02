@@ -278,10 +278,11 @@ def _rescale_views(ax, a, old):
     # data keeps it; the initial one (0 to 1) autoscales to the scale's default)
     i = 0 if a == "x" else 2
     def finite(q):
-        # (a bar chart's valid bars count even beside one with a NaN position)
+        # (a bar chart's valid bars count even beside one with a NaN position or height)
         if getattr(q, "rects", None):
             j = 0 if a == "x" else 1
-            return any(math.isfinite(r[j]) and math.isfinite(r[j] + r[j + 2]) for r in q.rects)
+            # (a bar with any coordinate not finite adds nothing, as matplotlib's data limits skip its path)
+            return any(all(math.isfinite(v) for v in r) for r in q.rects)
         b = q.bbox()
         return b is not None and b[i] is not None and math.isfinite(b[i]) and math.isfinite(b[i + 1])
     has_data = any(finite(q) for g in group for q in g._prims)
@@ -1670,23 +1671,50 @@ class Axes:
             return np.array(self._opts[axis + "ticks"], dtype=float)
         p = self._panel()
         if p.options.get(axis + "scale") == "log":
-            # (matplotlib's LogLocator, base 10, for a view of few decades: every decade, one more on each side, as
-            # its tick_values with stride 1 gives (ported from matplotlib, NOTICE.md); wider views, which stride the
-            # decades by the axis's tick space, are not supported yet)
+            # (matplotlib's LogLocator, base 10, major ticks: its tick_values, ported from matplotlib (NOTICE.md), with
+            # the axis's tick space as its get_tick_space estimates it: the axes' length in points over three
+            # (x) or two (y) tick label sizes, 10 points)
             r = p.ranges(500, 400)
             lo, hi = sorted((r[0], r[1]) if axis == "x" else (r[2], r[3]))
             if lo > 0 and math.isfinite(hi):
+                pos = self.get_position()
+                fw, fh = self.figure._size
+                length = (pos.width * fw if axis == "x" else pos.height * fh) * 72
+                space = int(math.floor(length / (10.0 * (3 if axis == "x" else 2))))
+                n_request = min(max(space, 2), 9)
                 efmin, efmax = math.log10(lo), math.log10(hi)
                 emin, emax = math.ceil(efmin), math.floor(efmax)
                 n_avail = emax - emin + 1
-                if n_avail == 0:
-                    return np.array([10.0 ** (emin - 1), 10.0 ** (emax + 1)])
-                if n_avail == 1:
+                stride = n_avail // (n_request + 1) + 1
+                nr = math.ceil(n_avail / stride)
+                if nr <= n_request:
+                    n_request = nr
+                if n_request == 0:
+                    decades = [emin - 1, emax + 1]
+                elif n_request == 1:
                     mid = round((efmin + efmax) / 2)
-                    st = max(mid - (emin - 1), (emax + 1) - mid)
-                    return np.array([10.0 ** (mid - st), 10.0 ** mid, 10.0 ** (mid + st)])
-                if n_avail <= 6:
-                    return np.array([10.0 ** e for e in builtin_range(emin - 1, emax + 2)])
+                    stride = max(mid - (emin - 1), (emax + 1) - mid)
+                    decades = [mid - stride, mid, mid + stride]
+                else:
+                    stride = (n_avail - 1) // (n_request - 1)
+                    if stride < n_avail / n_request:
+                        stride = n_avail // n_request
+                    olo = max(n_avail - stride * n_request, 0)
+                    ohi = min(n_avail - stride * (n_request - 1), stride)
+                    offset = (-emin) % stride
+                    if not olo <= offset < ohi:
+                        offset = olo
+                    decades = builtin_range(emin + offset - stride, emax + stride + 1, stride)
+
+                def power(e):
+                    # (past the doubles inf, with numpy's overflow warning)
+                    try:
+                        return 10.0 ** e
+                    except OverflowError:
+                        import warnings
+                        warnings.warn("overflow encountered in power", RuntimeWarning, stacklevel=4)
+                        return math.inf
+                return np.array([power(e) for e in decades])
             raise NotImplementedError("get_%sticks of a log axis is not supported by sagebrush's matplotlib" % axis)
         r = p.ranges(500, 400)
         lo, hi = (r[0], r[1]) if axis == "x" else (r[2], r[3])
