@@ -6404,26 +6404,6 @@
   "owner": "Magma compatibility/runtime memory",
   "row": "inv-26"
  },
- "lib/_magma.py :: _list :: if n > _OWN_CONTAINERS_MAX: #0": {
-  "class": "2",
-  "disposition": {
-   "2": {
-    "route": "admit-heap"
-   }
-  },
-  "owner": "Magma compatibility",
-  "reason": "a list literal's element copies are admitted together before any is made, as _own admits one value's: refused in words instead of V8 heap exhaustion"
- },
- "lib/_magma.py :: _list :: raise MagmaError(\"a value of more than %d sequences, sets, tuples and records (a record counting as %d) is not supported yet\" % (_OWN_CONTAINERS_MAX, _OWN_RECORD_WEIGHT)) #0": {
-  "class": "2",
-  "disposition": {
-   "2": {
-    "route": "admit-heap"
-   }
-  },
-  "owner": "Magma compatibility",
-  "reason": "a list literal's element copies are admitted together before any is made, as _own admits one value's: refused in words instead of V8 heap exhaustion"
- },
  "lib/_magma.py :: _memory_error :: for k in (\"what\", \"need_bytes\", \"limit_bytes\", \"allowance_for\", \"record\", \"partial\", \"checkpoint\", \"fixed\"): #0": {
   "class": "none",
   "owner": "memory guards' message (item D)"
