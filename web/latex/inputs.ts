@@ -17,7 +17,7 @@ export type Known = { text: string } | { why: string } | { absent: true };
  * candidate paths the host should look at next: unknown ones for each name, in order, up to the first that might
  * be it). The .tex itself is the engine's main.tex; `jobname` is its name, as TeX's \jobname, and `jobname`.bbl is looked
  * for by that exact name. `relativeToFile`: the folders named from the file's (the CLI). */
-type Cited = { all: boolean; keys: string[] };
+type Cited = { all: boolean; keys: string[]; over?: boolean };
 export function engineInputs(docPath: string, known: Map<string, Known>, relativeToFile = false, main?: string, makeBbl?: (texts: string[], read: (name: string) => string | undefined, cited?: Cited) => { bbl: string; cited: Cited } | null, cited?: Cited) {
   const files = new Map<string, string>();
   for (const [p, k] of known) if ("text" in k && p !== docPath) files.set(p, k.text);
@@ -95,8 +95,14 @@ export function inputsVersion(ei: Made, host: number): string | number {
  * for those and rendered again, once (citesDiffer). The worker's and the tests' one way. */
 export function renderInputs<R extends { cites?: Cited }>(make: (cited?: Cited) => Made, render: (ei: Made) => R): { r: R; ei: Made } {
   let ei = make(), r = render(ei);
-  if (citesDiffer(ei.cited, r.cites)) { ei = make(r.cites); r = render(ei); }
+  const want = citesWanted(r.cites);
+  if (citesDiffer(ei.cited, want)) { ei = make(want); r = render(ei); }
   return { r, ei };
+}
+/** The keys a .bbl is made for from a render's: its own, or, when it cited more different keys than the render records
+ * (render.mjs CITE_KEYS, a problem said), every entry, as \nocite{*}: none cited is left out. */
+export function citesWanted(c: Cited | undefined): Cited | undefined {
+  return c?.over ? { all: true, keys: [] } : c;
 }
 
 export function admitInput(bytes: Uint8Array, kept: number, count: number, b = INPUT_BOUNDS): Known {

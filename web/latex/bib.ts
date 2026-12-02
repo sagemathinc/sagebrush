@@ -346,7 +346,7 @@ export function bibToBbl(bibs: string[], cited: { all: boolean; keys: string[] }
 
 /** The .bbl for a document's texts (its own and its included files'), the .bib files its \bibliography names read by
  * `read` (undefined for one not read): null if none is. inputs.ts's engineInputs takes it as its `makeBbl`. */
-export type Cited = { all: boolean; keys: string[] };
+export type Cited = { all: boolean; keys: string[]; over?: boolean };
 /** `cited`: the keys a render cited (render.mjs's cites, \cite's through macros included), else those the texts show. */
 export function bblFor(texts: string[], read: (name: string) => string | undefined, cited?: Cited): { bbl: string; cited: Cited } | null {
   const bibs = bibNames(texts).map(read).filter((t): t is string => typeof t === "string");

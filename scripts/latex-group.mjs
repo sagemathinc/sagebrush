@@ -153,12 +153,13 @@ export const LATEX_LAZY = {
 // (311,401 raw / 105,893 gzip: Nov 27 2026, a sageblock whose last line is a plot shows it under its code (sagetex.mjs's
 //  plotImg for a block): 311,337 / 105,829 measured on the shipped build of its merge with master 5963e768, with bun 1.4.4
 //  and node 24.21.0 (+104 / +38 over master's 311,233 / 105,791), + 64)
-// (313,947 raw / 106,835 gzip: Dec 2 2026, a .bib read when there is no .bbl (the expander asks for each \bibliography
+// (314,212 raw / 106,910 gzip: Dec 2 2026, a .bib read when there is no .bbl (the expander asks for each \bibliography
 //  name's .bib, inputs.ts gives the engine the .bbl the .bib chunk makes, the worker fetches that chunk; a \cite of a key
 //  with no entry "?"), made for the keys the render cites (a second render when they differ) and versioned by its hash:
-//  313,883 / 106,771 measured on the shipped build over master 0f42e0b8, with bun 1.4.4 and node 24.21.0 (+2,546 / +942
+//  and the cited keys bounded (each once, the first past CITE_KEYS a problem, then every entry listed):
+//  314,148 / 106,846 measured on the shipped build over master 0f42e0b8, with bun 1.4.4 and node 24.21.0 (+2,811 / +1,017
 //  over master's 311,337 / 105,829), + 64)
-export const LATEX_CAPS = { raw: 313947, gzip: 106835 };
+export const LATEX_CAPS = { raw: 314212, gzip: 106910 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:
@@ -275,7 +276,9 @@ export const LATEX_LAZY_CAPS = {
   //  measured on master 6e3a0f71 with it, + 64)
   // (17,874 / 7,471: Nov 26 2026, latex_check's message for a document past the preview's 16 MiB (check.ts's
   //  "toolong"): 17,810 / 7,407 measured on master 20030715 with it, + 64)
-  TOOLS: { label: "the LaTeX agent tools' chunk", raw: 17874, gzip: 7471 },
+  // (18,018 / 7,546: Dec 2 2026, latex_check's message for citations past the preview's 4,096 different keys ("cites"):
+  //  17,954 / 7,482 measured over master 0f42e0b8 with it, + 64)
+  TOOLS: { label: "the LaTeX agent tools' chunk", raw: 18018, gzip: 7546 },
   // (the presenter: web/latex/present.ts with overlay.ts, fetched only when Present is pressed)
   PRESENT: { label: "the LaTeX presenter's chunk", raw: 16 * 1024, gzip: 6 * 1024 },
   // (a published document opened read only, doc.ts: fetched only for a /?tex-doc= link, the articles';

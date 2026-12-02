@@ -22,7 +22,7 @@ import * as pythontexCode from "../web/latex/engine/pythontex.mjs";
 import { itemKey, MAX_RESULT, WRAPPER_VERSION, depsOf, safeRel, DEPS_MAX, DEPS_BYTES, staleOfSync, readComplete, BLOCKED } from "../web/latex/engine/sagetex.mjs";
 import { PAGE_CSS } from "../web/latex/style";
 import { imageCandidates, graphicsPathOf, notFoundWhy, sniffImage, admitImageBytes, IMAGE_EXTS } from "../web/latex/images";
-import { engineInputs, admitInput, citesDiffer, INPUT_BOUNDS, type Known } from "../web/latex/inputs";
+import { engineInputs, admitInput, citesDiffer, citesWanted, INPUT_BOUNDS, type Known } from "../web/latex/inputs";
 import { bblFor } from "../web/latex/bib";
 import { checkResult, checkText, lineOf, type CheckResult, type ImageReport } from "../web/latex/check";
 import { applyStep } from "../web/latex/overlay";
@@ -204,7 +204,7 @@ export function renderTex(file: string, text: string): { result: CheckResult; ht
       known.set(w, k);
     }
   }
-  { const { ei } = inputsNow(); if (citesDiffer(ei.cited, first.cites)) cited = first.cites; }
+  { const { ei } = inputsNow(), want = citesWanted(first.cites); if (citesDiffer(ei.cited, want)) cited = want; }
   let kept = 0;
   for (const name of first.imageRefs as string[]) {
     const c = doc ? imageCandidates(name, doc, dirs) : { ok: false as const, why: "the .tex is outside the folder the command runs in: run it from a folder that holds it" };

@@ -1056,11 +1056,19 @@ class Renderer {
   arrayEnv(n, ctx, flow) { flow.html(this.math("\\begin{array}" + this.mathStr(n.kids) + "\\end{array}", false), ctx.st); }
   // (the keys the document cites, \cite's through macros included and \nocite's, outside the bibliography itself (its
   //  "In ... \cite{parent}"): what BibTeX reads from the .aux, so a .bib's .bbl is made for these (inputs.ts citesDiffer);
-  //  at most CITE_KEYS)
+  //  each key once, whatever its case, as BibTeX matches them; at most CITE_KEYS different keys: the first past them is
+  //  a problem, said once, and over set, so the .bbl lists every entry, as \nocite{*} (inputs.ts citesWanted), never one
+  //  cited past the bound left out)
   cited(n, keys) {
     if (this.inBib || !(keys !== undefined || /^cite/i.test(n?.cmd ?? ""))) return;
-    const c = (this.cites ??= { all: false, keys: new Set() });
-    for (const k of String(keys ?? n.key).split(",").map((x) => x.trim()).filter(Boolean)) { if (k === "*") c.all = true; else if (c.keys.size < CITE_KEYS) c.keys.add(k); }
+    const c = (this.cites ??= { all: false, keys: new Map(), over: false });
+    for (const k of String(keys ?? n.key).split(",").map((x) => x.trim()).filter(Boolean)) {
+      const low = k.toLowerCase();
+      if (k === "*") c.all = true;
+      else if (c.keys.has(low)) continue;
+      else if (c.keys.size < CITE_KEYS) c.keys.set(low, k);
+      else if (!c.over) { c.over = true; if (this.problems.length < 500) this.problems.push({ kind: "cites", name: k, ...this.where() }); }
+    }
   }
   bibliography(n, ctx, flow) {
     this.bibSeen = true; this.inBib = true;
@@ -1703,7 +1711,7 @@ class PicParser {
 export function render(events, intern, opts) {
   const R = new Renderer(opts);
   const chunks = R.run(events, intern);
-  const cites = R.cites ? { all: R.cites.all, keys: [...R.cites.keys] } : { all: false, keys: [] };
+  const cites = R.cites ? { all: R.cites.all, keys: [...R.cites.keys.values()], over: R.cites.over } : { all: false, keys: [], over: false };
   const unknown = [...R.unknown].sort((a, b) => b[1] - a[1]).slice(0, 40);
   return { chunks, chunkPos: R.chunkPos, sageItems: R.sageItems, sageStates: R.sageStates, imageRefs: [...R.imageRefs], inputMisses: R.inputMisses, frames: R.frameList, problems: R.problems, cites, beamer: R.cls === "beamer", needBeamer: !beamer && (R.cls === "beamer" || !!R.needBeamer), stats: Object.assign({}, R.stats, { unknown, labels: R.labels.size, refs: R.refs.length, toc: R.toc.length, sageItems: R.sageItems.length }) };
 }

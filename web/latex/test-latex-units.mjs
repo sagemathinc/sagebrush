@@ -1325,6 +1325,24 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   live(eng, doc("See \\cite{knuth84}."), 7, true);
   const edited = plain(live(eng, doc("See \\cite{tr}."), 7).chunks.join("")), cold = plain(live(new Engine(), doc("See \\cite{tr}."), 7, true).chunks.join(""));
   check("bib-edit-not-stale", edited === cold && /See \[1\]\./.test(edited) && /Bob Writer/.test(edited) && !/Knuth/.test(edited), { edited: edited.slice(0, 200), cold: cold.slice(0, 200) });
+  // (the render records CITE_KEYS different keys, each once whatever its case; the first past them is a "cites" problem,
+  //  said once, and the .bbl lists every entry, as \\nocite{*} (inputs.ts citesWanted): a valid key cited past the bound,
+  //  through a macro, still gets its entry)
+  const { CITE_KEYS } = await import("./engine/render.mjs");
+  const ks = (n, from = 1) => Array.from({ length: n }, (_, k) => "k" + (k + from)).join(",");
+  const atCap = new Engine().update(doc("\\nocite{" + ks(CITE_KEYS) + "}\\cite{K1,k1,k" + CITE_KEYS + "}"), { cold: true });
+  const past = new Engine().update(doc("\\nocite{" + ks(CITE_KEYS + 2) + "}"), { cold: true });
+  const pastP = past.problems.filter((p) => p.kind === "cites");
+  check("bib-cite-keys-bound", CITE_KEYS === 4096 && atCap.cites.keys.length === CITE_KEYS && !atCap.cites.over && !atCap.problems.some((p) => p.kind === "cites")
+    && past.cites.keys.length === CITE_KEYS && past.cites.over && pastP.length === 1 && pastP[0].name === "k" + (CITE_KEYS + 1), { at: atCap.cites.keys.length, past: past.cites.keys.length, pastP });
+  // (latex_check's message for it names the bound, CITE_KEYS written as 4,096 in check.ts)
+  const { checkResult: cr2 } = await import("./check.ts");
+  const msg = cr2("p.tex", "", { outcome: "ok", beamer: false, problems: past.problems, frames: [], sage: [] }, []).problems.find((p) => p.kind === "cites")?.message ?? "";
+  check("bib-cite-keys-message", msg.includes(CITE_KEYS.toLocaleString("en-US")) && msg.includes("k" + (CITE_KEYS + 1)) && /nocite/.test(msg), msg);
+  for (const [nm, pre] of [["macro", ""], ["nocite-all", "\\nocite{*}"]]) {
+    const r = live(new Engine(), doc(pre + "\\nocite{" + ks(CITE_KEYS + 1) + "}See \\sourcecite{tr}.", "\\newcommand{\\sourcecite}[1]{\\cite{#1}}\n"), 1, true), t = plain(r.chunks.join(""));
+    check("bib-cite-keys-over-" + nm, /See \[\d+\]\./.test(t) && /Bob Writer/.test(t) && /Knuth/.test(t) && (nm === "macro" ? r.problems.some((p) => p.kind === "cites") : true), { t: t.slice(0, 200), probs: r.problems.slice(0, 3) });
+  }
   // (17 .bib files, each read: a key in the last one gets its entry)
   const many = new Map([["/ex/paper.bbl", { absent: true }]]);
   for (let k = 1; k <= 17; k++) many.set("/ex/b" + k + ".bib", { text: "@misc{k" + k + ", author={Ann Author" + k + "}, title={T" + k + "}, year=2000}" });

@@ -106,10 +106,10 @@ const LATEX_FIRST_USE = ["sagebrush-agent-run.js", "sagebrush-latex.js", "sagebr
 //  name's .bib, the inputs' .bib lookup and the "?" mark, in the page module and the worker (the .bib's own reading is its
 //  lazy chunk, outside this aggregate): 161,603 / 58,928 measured by CI on the shipped build of its merge with master
 //  bd4a014f (+366 / +159 over master's 161,237 / 58,769), + 64)
-// (162,247 / 59,152: Dec 2 2026, the .bib read above, its .bbl made for the keys the render cites (the render's cited
-//  keys, a second render when they differ, the inputs' version with the .bbl's hash): 162,183 / 59,088 measured on the
-//  shipped build over master 0f42e0b8 (+468 / +196 over master's 161,715 / 58,892), + 64)
-const AGG_RAW = 162247, AGG_GZIP = 59152;
+// (162,391 / 59,227: Dec 2 2026, the .bib read above, its .bbl made for the keys the render cites (the render's cited
+//  keys, bounded, a second render when they differ, the inputs' version with the .bbl's hash): 162,327 / 59,163 measured
+//  on the shipped build over master 0f42e0b8 (+612 / +271 over master's 161,715 / 58,892), + 64)
+const AGG_RAW = 162391, AGG_GZIP = 59227;
 // (the reviewed inputs, relative to web/: the entry and what it imports)
 // (the review page's run line: a finished run's note in its branch, canon-doc.ts's canonical bytes and blob id, and branch-wake.ts's
 //  wake, which needs sha256-hex.ts for the branch store's name)
