@@ -25,7 +25,7 @@ multivariate rational fields remain later reviewed stages.
 ## Admission table
 
 Every public arithmetic operation owns one non-resetting work/live ledger.
-All degree, bit and output envelopes are checked before the corresponding
+Work, memory, coefficient size and applicable degree envelopes are checked before the corresponding
 normalization, gcd, factorization or result allocation.
 
 | quantity | cap |
@@ -33,19 +33,19 @@ normalization, gcd, factorization or result allocation.
 | aggregate scalar work | `2^26` |
 | aggregate live size-dependent memory | 16 MiB |
 | input fractions / dense coefficients | 1024 / 32768 |
-| Q input/result x-degree | 512 / 1024 |
 | GF(p) input/result x-degree | 2048 / 4096 |
 | one Q coefficient / total Q input bits | `2^16` / `2^23` bits |
 | absolute exponent | 4096, also subject to the result envelope |
 | partial-fraction factors/output terms | 1024 / 4096 |
 | parent/source discovery | 64 strong parent LRU entries (4 MiB); at most 64 weak source-ring entries |
 
-The normalization charge is `8*(D+1)^3*C`, with the roadmap's
-`C_Q(B)=(1+ceil(B/30))^2` (and its prime-field analogue).  Therefore the aggregate work
-cap is intentionally stricter than the standalone degree cap for some
-inputs: with unit-size rational coefficients, degree 127 is admitted exactly
-at `2^26` and degree 128 is refused before normalization.  Tests pin this intersection of
-the limits, the coefficient and exponent boundaries, and post-refusal cache
+The general normalization charge is `8*(D+1)^3*C`, with the roadmap's
+`C_Q(B)=(1+ceil(B/30))^2` (and its prime-field analogue). A polynomial quotient
+over Q or Z uses the existing work and memory ledgers. Equal operands, zero
+numerators and constant operands use their own linear work estimates because
+they need no polynomial gcd. Explicit polynomial coercion with unit-size
+rational coefficients still reaches `2^26` at degree 127 and is refused at
+degree 128. Tests pin the coefficient and exponent boundaries and post-refusal cache
 and name atomicity.  `test/function-field-alloc-sites.json` registers every
 new R0 iteration/materialization site as a change detector.  Direct live
 spies pin every result family one byte below and exactly at its preflight

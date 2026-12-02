@@ -1,0 +1,57 @@
+u/(u + 1)
+true
+1
+true
+1
+
+>> (t/(P!1)) eq y;
+             ^
+Runtime error in 'eq': Bad argument types
+Argument types given: FldFunRatUElt[FldRat], RngUPolElt[RngInt]
+
+
+>> q + y;
+     ^
+Runtime error in '+': Bad argument types
+Argument types given: FldFunRatUElt[FldRat], RngUPolElt[RngInt]
+
+true
+
+>> q div [1,2];
+     ^
+Runtime error in 'div': Bad argument types
+Argument types given: FldFunRatUElt[FldRat], SeqEnum[RngIntElt]
+
+
+>> q /:= t-t;
+     ^
+Runtime error in '/:=': Argument 1 is not invertible
+
+1
+true
+513
+end
+40 20 true
+50 50 true
+120 60
+34 17
+400 200
+1
+1
+1
+
+>> "a" in F;
+       ^
+Runtime error in 'in': Bad argument types
+
+
+>> y in F;
+     ^
+Runtime error in 'in': Bad argument types
+
+true
+2048
+1/(y^2048 + 1)
+1/2
+3/2 -1/2 1/2
+1/2

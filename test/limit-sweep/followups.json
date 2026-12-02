@@ -73,6 +73,22 @@
    "owner": "matlab",
    "status": "open",
    "what": "repmat's fixed result caps (8 MiB for a numeric, char or logical result; 200,000 elements for a cell, struct or string array) refuse below the memory guard, with MATLAB's identifier for its own size-preference refusal (MATLAB:array:SizeLimitExceeded); give them way to the memory guard's route (memguard), so a result the host can hold is made"
+  },
+  {
+   "id": "FU-B13-1",
+   "keys": [
+    "lib/_magma.py :: _MFunRat._coerce_value :: raise MagmaError(\"coercion polynomial of x-degree %d exceeds the rational-function R0a limit of %d\" % (D, _FUN_FP_INPUT_DEG), #0",
+    "lib/_magma.py :: _fun_admit_poly :: cap = _FUN_FP_RESULT_DEG if result else _FUN_FP_INPUT_DEG #0",
+    "lib/_magma.py :: _fun_admit_poly :: if F._char and d > cap: #0",
+    "lib/_magma.py :: _fun_equal :: budget.charge(work=2 * (Da + Db + 2), what=\"rational-function comparison\") #0",
+    "lib/_magma.py :: _fun_poly_quotient :: _fun_preflight_result(F, D, Bout, budget, \"polynomial quotient\", work=work) #0",
+    "lib/_magma.py :: _fun_poly_quotient :: _fun_preflight_result(F, D, Bout, budget, \"polynomial quotient\", work=work, copies=2) #0",
+    "lib/_magma.py :: _fun_poly_quotient :: budget.charge(work=(na + nb) * _fun_scalar_cost(F, B), what=\"polynomial quotient operands\") #0",
+    "lib/_magma.py :: _fun_preflight_result :: raise MagmaError(\"%s x-degree envelope %d exceeds the R0a limit of %d\" % (what, degree, _FUN_FP_RESULT_DEG), #0"
+   ],
+   "owner": "magma",
+   "status": "open",
+   "what": "Route the existing default-on R0a rational-function work and prime-field degree limits through the opt-in limits policy."
   }
  ],
  "note": "The sweep's follow-ups, the source of truth (plan-limit-sites-sweep-r3 section 2): {id FU-<batch>-<n>, status open|fixed|withdrawn, keys, what, owner, withdrawn_because; fixed_by {pr?, commit?} is optional history, checked when given}. A fixed one needs no fixed_by: master's squash merge puts the fix and the status in one commit, its provenance. An open one has at least one active key, and its active keys and the entries pointing to it agree; no active key points to a fixed or withdrawn one.",

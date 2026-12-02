@@ -52,6 +52,11 @@
    "id": "skltree-footprint",
    "kind": "memory",
    "where": "src/runtime/skltree.ts::check"
+  },
+  {
+   "id": "magma-rational-function-memory",
+   "kind": "memory",
+   "where": "lib/_magma.py::_FunBudget.charge"
   }
  ]
 }
