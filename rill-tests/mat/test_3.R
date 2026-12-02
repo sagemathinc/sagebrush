@@ -157,3 +157,7 @@ det(matrix(c(1, 1e17, 1, 0, 1, 0, 0, 1e75, 1), 3, 3))
 x <- 0; det(matrix(1), x <- 2); x; det(matrix(c(2, 1, 1, 3), 2), log = FALSE)
 #-- det-logarithm-twice
 det(matrix(1), logarithm = FALSE)
+#-- det-logarithm-twice-before-x
+det({ cat("forced\n"); matrix(1) }, logarithm = FALSE)
+#-- det-logarithm-twice-x-undefined
+det(undefined_object, logarithm = FALSE)

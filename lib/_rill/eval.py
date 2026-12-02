@@ -37,6 +37,9 @@ EMPTY_ARGS = {"[", "outer", "%o%"} | _T_F_DISTRIBUTIONS
 # unevaluated, as LazyArg, and it evaluates each when R would (outer(1, 1, "nosuch", bad = unknownExtra) is the
 # lookup's error)
 LAZY_DOTS = {"outer", "rm", "with", "det"}
+# of those, the builtins whose every argument arrives unevaluated: R raises their argument-matching errors before
+# forcing any (det(stop("x"), logarithm = FALSE) is determinant()'s duplicate-argument error)
+LAZY_ALL = {"det"}
 
 
 class LazyArg:
@@ -752,7 +755,9 @@ def _argument_order(name, sig, plan, count):
     """The actuals to force, in evaluation order, for both direct and forwarded calls."""
     order = list(range(count))
     if plan is not None:
-        if name in LAZY_DOTS:
+        if name in LAZY_ALL:
+            order = []
+        elif name in LAZY_DOTS:
             order = [j for j in order if plan[j] is not None]
         if name in FORMAL_ORDER:
             fs = sig.formals

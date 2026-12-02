@@ -539,7 +539,6 @@ def det(sess, call, args):
     """det(x): sign times exp of the log modulus, as R computes it (determinant(x, logarithm = TRUE))."""
     import math
     import _nplinalg
-    x = dict(args)["x"]
     # (det(x, ...) passes its dots to determinant(x, logarithm = TRUE, ...), which ignores them, never forced; a
     # second logarithm is R's error there, R 4.5.3)
     if any(name == "logarithm" for name, v in args if isinstance(v, LazyArg)):
@@ -548,6 +547,7 @@ def det(sess, call, args):
                                                (None, sym("..."))]))
         err.frames = ["det"]
         raise err
+    x = force_arg(sess, dict(args)["x"])
     head = Lang(sym("determinant.matrix"), [(None, sym("x")), ("logarithm", RVector("logical", [True])), (None, sym("..."))])
     if isinstance(x, RVector) and dims(x) is not None and dims(x)[0] != dims(x)[1]:
         raise RError("'x' must be a square matrix", head)

@@ -365,6 +365,18 @@
    "status": 1,
    "stderr": "Error in determinant(x, logarithm = TRUE, ...) : \n  formal argument \"logarithm\" matched by multiple actual arguments\nCalls: det\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "det-logarithm-twice-before-x",
+   "status": 1,
+   "stderr": "Error in determinant(x, logarithm = TRUE, ...) : \n  formal argument \"logarithm\" matched by multiple actual arguments\nCalls: det\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "det-logarithm-twice-x-undefined",
+   "status": 1,
+   "stderr": "Error in determinant(x, logarithm = TRUE, ...) : \n  formal argument \"logarithm\" matched by multiple actual arguments\nCalls: det\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/mat/test_3.R",
