@@ -156,7 +156,10 @@ export const LATEX_LAZY = {
 //  (\\textwidth=10pt, glue, a register) read whole as TeX reads them, and a register given as an amount said: 313,823 /
 //  106,704 measured on the shipped build of its merge with master (980b63b0), with bun 1.4.4 and node 24.21.0 (+2,486 / +875
 //  over master's 311,337 / 105,829), + 64)
-export const LATEX_CAPS = { raw: 313887, gzip: 106768 };
+// (315,120 raw / 107,115 gzip: Dec 2 2026, and a \\dimen's assignment reading no glue, \\dimexpr and \\glueexpr read by
+//  their grammar, scaled and signed register amounts said, \\the's register: 315,056 / 107,051 measured on the shipped
+//  build of its merge with master 908c769c, the same tools, + 64)
+export const LATEX_CAPS = { raw: 315120, gzip: 107115 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:
