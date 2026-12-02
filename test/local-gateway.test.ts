@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { slowSkip } from "./slow-tests";
 import { createHash, generateKeyPairSync, randomBytes, sign as edSign } from "node:crypto";
 import { PairServer, PAIR_LIMITS } from "../src/notebook-pair";
+import { sessionLimits, setSessionLimits } from "../src/limits";
 import { GATEWAY_LIMITS, SYNTHETIC_BASE, BODY_MAX, RESPONSE_MAX, workerPort, processPort, nativeSessions, type SessionPort, type WorkerHandle } from "../src/local-gateway";
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -1642,6 +1643,55 @@ test("native sessions: the gateway's port is a process per Worker exactly when a
   assert.equal(nativeSessions({ SAGEBRUSH_ADDON: "/x/sagebrush.node", SAGEBRUSH_ENGINE: "native" }), true);
   assert.equal(nativeSessions({ SAGEBRUSH_ADDON: "/x/sagebrush.node", SAGEBRUSH_ENGINE: "wasm" }), false);
 });
+// The session limits the gateway selected (src/limits.ts sessionLimits: --limits / SAGEBRUSH_LIMITS) reach the
+// Worker of a process-per-Worker session exactly as they reach an in-process one (SEC on #2312): the host's first
+// message carries them; a host given anything else first ends.
+test("native sessions: a process port's Worker starts with the gateway's session limits, as workerPort's does", { timeout: 120_000 }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "lk-limits-"));
+  const ask = (port: SessionPort) => new Promise<string>((res, rej) => {
+    let out = "";
+    const h = port.start((m) => {
+      if (m.id === 1 && typeof m.stream === "string") out += m.text;
+      if (m.id === 1 && (m.done || m.error)) { h.terminate(); res(out.trim()); }
+    }, (why) => rej(new Error(`exited: ${why}`)));
+    h.post({ init: { limits: null } });
+    h.post({ id: 1, code: "import sys\nprint(sys._sagebrush_limits['ff.work'], sys._sagebrush_limits['ff.root_bits'])\n" });
+  });
+  const before = sessionLimits();
+  try {
+    setSessionLimits({ text: '{"ff.work": 100000}', name: "lk-limits.json" });
+    const inProcess = await ask(workerPort(dir, CLI_ENTRY));
+    assert.match(inProcess, /^100000 /, "the in-process Worker: the selected limit");
+    assert.equal(await ask(processPort(dir, CLI_ENTRY)), inProcess, "the process port's Worker: the same limits");
+    setSessionLimits(null);
+    assert.notEqual(await ask(processPort(dir, CLI_ENTRY)), inProcess, "no limits selected: the defaults, not the earlier ones");
+  } finally { setSessionLimits(before); }
+});
+// The session host's own duties (TESTS T7, T8 on #2312): a Stop relayed to its Worker's interrupt words ends the run
+// promptly, not at the fallback; and the parent's channel closing ends the host, so none is left behind.
+test("native sessions: a process port relays a Stop to its Worker (the run ends interrupted, promptly), and its host ends when the channel closes", { timeout: 120_000 }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "lk-host-"));
+  let child: any = null;
+  const msgs: any[] = [];
+  let exited = false;
+  const h = processPort(dir, CLI_ENTRY, (c) => { child = c; c.on("exit", () => { exited = true; }); }).start((m) => msgs.push(m), () => {});
+  try {
+    h.post({ init: { limits: null } });
+    h.post({ id: 1, code: "try:\n    while True:\n        pass\nexcept KeyboardInterrupt:\n    print('lk-stopped')\n" });
+    await until(() => msgs.some((m) => m.id === 1 && m.start), "the run's start", 60_000);
+    await new Promise((r) => setTimeout(r, 200));
+    const t = Date.now();
+    h.interrupt(1);
+    await until(() => msgs.some((m) => m.id === 1 && (m.done || m.error)), "the run's end after the Stop", 10_000);
+    assert.ok(Date.now() - t < GATEWAY_LIMITS.fallbackMs, "ended by the relayed Stop, before any fallback would");
+    assert.ok(msgs.some((m) => m.id === 1 && m.stream === "stdout" && String(m.text).includes("lk-stopped")), "the program saw KeyboardInterrupt");
+    // the channel closing (as when the gateway's process ends): the host exits on its own
+    child.disconnect();
+    await until(() => exited, "the host's exit after its channel closed", 10_000);
+  } finally {
+    if (!exited) h.terminate();
+  }
+});
 test("native sessions on the real port: after the fallback and after a restart the new Worker is native again, each in a new process", { skip: !process.env.SAGEBRUSH_ADDON || !process.env.SAGEBRUSH_ADDON_SHA256, timeout: 300_000 }, async () => {
   const clk = clock();
   const seen = { workers: [] as any[], msgs: [] as any[][], exits: [] as number[], onMsg: null as null | ((m: any, k: number) => void) };
@@ -2118,7 +2168,7 @@ test("L41w the production Worker: local-gateway.ts constructs it as notebook.ts 
   }
   assert.match(gw, /this\.port = opts\.port \?\? \(nativeSessions\(\) \? processPort\(opts\.dir \?\? process\.cwd\(\)\) : workerPort\(opts\.dir \?\? process\.cwd\(\)\)\);/, "the default port (a process per Worker for native sessions): no entry, no observer");
   // (a native session's process runs the same Worker: its host starts workerPort's with no entry or observer)
-  assert.match(gw, /const h = workerPort\(dir\)\.start\(/, "the session host's Worker: workerPort's, no entry, no observer");
+  assert.match(gw, /h = workerPort\(dir\)\.start\(/, "the session host's Worker: workerPort's, no entry, no observer");
   assert.match(nb, /\.runNotebookPair\(args\);/, "the CLI's one call: no options");
   assert.match(np, /new LocalGateway\(this, opts\.gateway\);/, "the gateway's options are only the caller's");
   assert.doesNotMatch(nb, /authHold|observe|gateway:/, "notebook.ts passes no test hook");

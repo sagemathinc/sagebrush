@@ -27,7 +27,7 @@ import { fork, type ChildProcess } from "child_process";
 import type { Conn, PairServer } from "./notebook-pair";
 import { waveEnvelopeInvalid, newWaveState, waveDecide, waveRecord, waveRunResult, waveStop } from "./wave-policy";
 import { requestCtrlC } from "./runtime/interrupt";
-import { sessionLimits } from "./limits";
+import { sessionLimits, setSessionLimits } from "./limits";
 import { modeFlag } from "./modes";
 
 const MiB = 1024 * 1024;
@@ -138,6 +138,8 @@ export function processPort(dir: string, entry: string = require.main?.filename 
       const env = { ...process.env, SAGEBRUSH_SESSION_HOST: dir };
       const child = fork(entry, [], { env, serialization: "advanced", stdio: ["ignore", "inherit", "inherit", "ipc"] });
       observe?.(child);
+      // (first, the limits this gateway's Worker would have started with: the session host's Worker starts with them)
+      child.send({ $limits: sessionLimits() });
       let gone = false;
       const exit = (why: string) => { if (!gone) { gone = true; onExit(why); } };
       child.on("message", (m: any) => {
@@ -161,11 +163,23 @@ export function processPort(dir: string, entry: string = require.main?.filename 
  * the Worker's interrupt words here; the Worker's exit is the host's, and so is the parent going away. */
 export function sessionHost(dir: string): void {
   const send = (m: any, done?: () => void) => { if (process.connected) process.send!(m, undefined, {}, done); else done?.(); };
-  const h = workerPort(dir).start(
-    (m) => send(m),
-    (why) => send({ $exit: why }, () => process.exit(0)),
-  );
+  let h: WorkerHandle | null = null;
   process.on("message", (m: any) => {
+    // (the parent's first message is its session limits (processPort): the Worker starts only then, with exactly
+    //  those; anything else first is refused by ending this host)
+    if (h === null) {
+      if (!m || typeof m !== "object" || !("$limits" in m)) return void send({ $exit: "error: no session limits" }, () => process.exit(1));
+      const lim = m.$limits;
+      if (lim !== null && !(lim && typeof lim === "object" && typeof lim.text === "string" && (lim.name === null || typeof lim.name === "string"))) {
+        return void send({ $exit: "error: malformed session limits" }, () => process.exit(1));
+      }
+      setSessionLimits(lim === null ? null : { text: lim.text, name: lim.name });
+      h = workerPort(dir).start(
+        (w) => send(w),
+        (why) => send({ $exit: why }, () => process.exit(0)),
+      );
+      return;
+    }
     if (m && typeof m === "object" && typeof m.$interrupt === "number") h.interrupt(m.$interrupt);
     else h.post(m);
   });
