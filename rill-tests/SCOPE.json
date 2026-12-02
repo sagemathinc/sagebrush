@@ -86,6 +86,11 @@
   "rill-tests/ctrl/test_2.R",
   "rill-tests/table/test_1.R",
   "rill-tests/table/test_2.R",
-  "rill-tests/inspect/test_4.R"
+  "rill-tests/inspect/test_4.R",
+  "rill-tests/dist-boundaries/test_1.R",
+  "rill-tests/dist-inexact/test_1.R",
+  "rill-tests/parse/test_8.R",
+  "rill-tests/str/test_12.R",
+  "rill-tests/math/test_1.R"
  ]
 }
