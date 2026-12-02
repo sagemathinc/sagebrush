@@ -156,7 +156,9 @@ export async function health({ api, repo, runId, now = new Date() }) {
       return null;
     }
   };
-  // (an issue saved as cleared whose close failed, a 503 say, is closed again on every pass until it is: Codex on #3331)
+  // (an issue saved as cleared whose close failed, a 503 say, is closed again on every pass until it is: Codex on #3331;
+  // closed now or not, it is a cleared issue for the rest of this pass, so a group held in this same pass still has
+  // somewhere to record its pull requests: TESTS on #3331)
   for (const o of open) {
     if (!o.block.cleared) continue;
     try {
@@ -165,6 +167,7 @@ export async function health({ api, repo, runId, now = new Date() }) {
     } catch {
       out.push(`#${o.number}: cleared, its close failed again`);
     }
+    if (!clearedRecently.some((c) => c.number === o.number)) clearedRecently.push({ number: o.number, closed_at: now.toISOString(), block: o.block });
   }
   // Is `newer` strictly after `older` on master's history?
   const after = async (older, newer) => {

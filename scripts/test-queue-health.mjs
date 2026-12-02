@@ -300,4 +300,27 @@ for (const [what, setup] of [
   assert.deepEqual(parseBlock(w.issues.get(100).body).held, [1, 2, 9]);
   n += 3;
 }
+// ---- (A)+(C) in one pass (TESTS on #3331): the close failed after the clear, and the next event is a held group: the
+// retried close and the held pull request both land, on that issue
+{
+  const w = world();
+  w.group(M[10], [1], { census: "failure" });
+  await w.run(w.group(M[10], [2], { census: "failure" }));
+  w.faults.closeFails = 1;
+  await assert.rejects(w.run(w.group(M[11], [6], { census: "success" })), /503/);
+  const held = w.group(M[11], [9], { changes: "failure" }, "failure", { steps: [{ name: HOLD_STEP, conclusion: "failure" }] });
+  assert.deepEqual(await w.run(held), ["#100: closed (cleared earlier)", "#100: held #9"]);
+  assert.equal(w.issues.get(100).state, "closed");
+  assert.deepEqual(parseBlock(w.issues.get(100).body).held, [1, 2, 9]);
+  // (and when the close fails again in that pass: still recorded)
+  const w2 = world();
+  w2.group(M[10], [1], { census: "failure" });
+  await w2.run(w2.group(M[10], [2], { census: "failure" }));
+  w2.faults.closeFails = 2;
+  await assert.rejects(w2.run(w2.group(M[11], [6], { census: "success" })), /503/);
+  const held2 = w2.group(M[11], [9], { changes: "failure" }, "failure", { steps: [{ name: HOLD_STEP, conclusion: "failure" }] });
+  assert.deepEqual(await w2.run(held2), ["#100: cleared, its close failed again", "#100: held #9"]);
+  assert.deepEqual(parseBlock(w2.issues.get(100).body).held, [1, 2, 9]);
+  n += 5;
+}
 console.log(`queue health: ${n} checks pass`);
