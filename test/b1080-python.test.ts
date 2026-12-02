@@ -101,9 +101,12 @@ python(3, [], "import matplotlib.pyplot as plt\nclass IterableWithNdim:\n    ndi
 ]);
 // (review round 4, matplotlib 3.11.2: a UserDict or ChainMap is read by index, a dict is one value and is never
 // indexed; a string limit that isn't a finite number is a ConversionError and the limits stay; bytes is one value)
-python(2, [], "import matplotlib.pyplot as plt\nfrom collections import UserDict, ChainMap\ndef xy(lines):\n    return [tuple(float(v) for v in l.get_xdata()) + tuple(float(v) for v in l.get_ydata()) for l in lines]", [
-  ["xy(plt.plot(UserDict({0: 0, 1: 1}), [7, 9]))", ["ok", "[(0.0, 1.0, 7.0, 9.0)]"]],
-  ["xy(plt.plot(ChainMap({0: 0, 1: 1}), [7, 9]))", ["ok", "[(0.0, 1.0, 7.0, 9.0)]"]],
+python(2, [], "import matplotlib.pyplot as plt\nfrom collections import UserDict, ChainMap, defaultdict\nfrom types import MappingProxyType\ndef xy(lines):\n    return [tuple(float(v) for v in l.get_xdata()) + tuple(float(v) for v in l.get_ydata()) for l in lines]\ndef proxy_keys():\n    d = defaultdict(int, {2: 100, 3: 200})\n    try:\n        plt.plot(MappingProxyType(d), [7, 9])\n        r = 'plotted'\n    except ValueError as e:\n        r = str(e)\n    return r, sorted(d)", [
+  ["xy(plt.plot(UserDict({0: 20, 1: 30}), [7, 9]))", ["ok", "[(0.0, 1.0, 7.0, 9.0)]"]],
+  ["xy(plt.plot(UserDict({4: 20, 5: 30}), [7, 9]))", ["ok", "[(4.0, 5.0, 7.0, 9.0)]"]],
+  ["xy(plt.plot(ChainMap({4: 20, 5: 30}), [7, 9]))", ["ok", "[(4.0, 5.0, 7.0, 9.0)]"]],
+  ["proxy_keys()", ["ok", "('x and y must have same first dimension, but have shapes (1,) and (2,)', [2, 3])"]],
+  ["(lambda r: ([float(c) for c in r[0]], [float(e) for e in r[1]]))(plt.hist(b'0', bins=[0, 100]))", ["ok", "([1.0], [0.0, 100.0])"]],
 ]);
 python(3, [], "import matplotlib.pyplot as plt\nclass Odd:\n    pass\ndef string_limit():\n    plt.figure()\n    ax = plt.gca()\n    try:\n        ax.set_xlim(0, 'inf')\n        kind = 'returned'\n    except Exception as e:\n        kind = type(e).__name__ + ': ' + str(e)\n    return kind, tuple(float(v) for v in ax.get_xlim())\ndef shared_rollback():\n    fig, (a1, a2) = plt.subplots(2, 1, sharex=True)\n    a1.set_xlim(4.0, 5.0)\n    try:\n        r = a1.set_xlim(Odd(), 6.0)\n        kind = 'returned ' + repr(r)\n    except Exception as e:\n        kind = type(e).__name__\n    return kind, tuple(float(v) for v in a1.get_xlim()), tuple(float(v) for v in a2.get_xlim())", [
   ["string_limit()", ["ok", "(\"ConversionError: Failed to convert value(s) to axis units: 'inf'\", (0.0, 1.0))"]],

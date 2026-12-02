@@ -110,12 +110,6 @@ def _list(v):
         return None
     if isinstance(v, (int, float)):
         return [v]
-    if isinstance(v, bytes):
-        # (bytes is one categorical value to matplotlib, never its byte values)
-        raise NotImplementedError("plotting bytes values (categorical data) is not supported in Sagebrush's matplotlib")
-    if not isinstance(v, (list, tuple, dict)) and _is_sequence(v) and getattr(v, "tolist", None) is None:
-        # (a sequence other than a list or tuple, a UserDict or ChainMap too, read by index as numpy reads it)
-        v = [v[i] for i in range(len(v))]
     tolist = getattr(v, "tolist", None)
     if tolist is not None:
         v = tolist()
@@ -125,10 +119,12 @@ def _list(v):
 
 
 def _is_sequence(v):
-    """whether numpy reads v as a sequence (an array's dimension): not a string or bytes (a scalar), not a dict
-    (one object; a defaultdict is never indexed), but anything else with a length and item access, a UserDict or
-    ChainMap too"""
-    return not isinstance(v, (str, bytes, dict)) and hasattr(v, "__len__") and hasattr(v, "__getitem__")
+    """whether v is a sequence to plot's shape check: not a string or bytes (a scalar), not a dict or a read-only
+    view of one (one object, never indexed: a defaultdict gains no key), but anything else with a length and item
+    access; a UserDict or ChainMap too, whose coordinates are its keys, by iteration"""
+    import types
+    return (not isinstance(v, (str, bytes, dict, types.MappingProxyType)) and hasattr(v, "__len__")
+            and hasattr(v, "__getitem__"))
 
 
 def _plot_shape(v):
@@ -139,10 +135,11 @@ def _plot_shape(v):
         return tuple(shape) or (1,)
     if not _is_sequence(v):
         return (1,)
-    # (a list, tuple, range, deque or other sequence: its length, then its first element's shape)
+    # (a list, tuple, range, deque or other sequence: its length, then its first element's shape, the first one
+    # iteration gives, so a mapping is never indexed)
     if len(v) == 0:
         return (0,)
-    inner = v[0]
+    inner = next(iter(v))
     rest = _plot_shape(inner) if _is_sequence(inner) or getattr(inner, "shape", None) is not None else ()
     return (len(v),) + rest
 
@@ -549,6 +546,9 @@ class Axes:
                 sx, sy = _plot_shape(x), _plot_shape(y)
                 if sx[0] != sy[0]:
                     raise ValueError("x and y must have same first dimension, but have shapes %s and %s" % (sx, sy))
+            # (bytes is one categorical value to matplotlib, never its byte values: refused here, in plot)
+            if isinstance(y, bytes) or isinstance(x, bytes):
+                raise NotImplementedError("plotting bytes values (categorical data) is not supported in Sagebrush's matplotlib")
             ys = _list(y)
             xs = _list(x) if x is not None else list(range(len(ys)))
             if ys and isinstance(ys[0], (list, tuple)):  # 2-D y: one line per column
