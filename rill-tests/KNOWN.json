@@ -481,6 +481,51 @@
    "reason": "R's upper ppois(0, 1e-300) is 0x1.56e1fc2f8f3e8p-997, 143 ulps above exact ...359 (Rill's), R's quantile one step up",
    "sha256": "adc7e5362a3c2e1860ad51688ddea96f5b21aeeea50d9833e43b01ac5a27094c"
   },
+  "rill-tests/formula/test_2.R#mf-variable-loop-refused": {
+   "class": "not-implemented",
+   "reason": "a variable's loops and assignments run in the data's own environment in R; refused until environments land (B)",
+   "sha256": "39532f2a3567d2b11e6256841316adda9a045a758c91433364a924a580e62082"
+  },
+  "rill-tests/formula/test_2.R#mf-nested-assignment-refused": {
+   "class": "not-implemented",
+   "reason": "a nested model frame's assignment runs in its data's own environment in R; refused until environments land (B)",
+   "sha256": "806a2006fbbac8dc98c8339c2879485d81b0fcc6434e51452f0ab2171723aaf0"
+  },
+  "rill-tests/formula/test_2.R#mf-inside-with-refused": {
+   "class": "not-implemented",
+   "reason": "R looks a formula's variables up in the formula's own environment, not with()'s; Rill's formulas don't capture one (B)",
+   "sha256": "1637a384079402d978f1164628595503c5ddd431cd3bea0005d02a7f46cdb820"
+  },
+  "rill-tests/formula/test_2.R#mf-formula-from-with-refused": {
+   "class": "not-implemented",
+   "reason": "a formula made inside with() has with()'s environment in R, which Rill doesn't capture (B)",
+   "sha256": "d9d0942d5f555934b3224937243ec09b102246ecafc428f47948a51e09b5fb88"
+  },
+  "rill-tests/formula/test_2.R#mf-as-formula-from-with-refused": {
+   "class": "not-implemented",
+   "reason": "a formula made inside with() has with()'s environment in R, which Rill doesn't capture (B)",
+   "sha256": "d9d0942d5f555934b3224937243ec09b102246ecafc428f47948a51e09b5fb88"
+  },
+  "rill-tests/formula/test_2.R#mf-formula-text-from-with-refused": {
+   "class": "not-implemented",
+   "reason": "a formula made inside with() has with()'s environment in R, which Rill doesn't capture (B)",
+   "sha256": "d9d0942d5f555934b3224937243ec09b102246ecafc428f47948a51e09b5fb88"
+  },
+  "rill-tests/formula/test_2.R#mf-as-formula-quote-from-with-refused": {
+   "class": "not-implemented",
+   "reason": "a formula made inside with() has with()'s environment in R, which Rill doesn't capture (B)",
+   "sha256": "f5fbce4f975e60a61519ae5f546b06966bfc307e81358ccdc2c42d0d134292e6"
+  },
+  "rill-tests/formula/test_2.R#mf-in-with-null-variable-refused": {
+   "class": "not-implemented",
+   "reason": "R looks a formula's variables up in the formula's own environment, not with()'s; Rill's formulas don't capture one (B)",
+   "sha256": "1637a384079402d978f1164628595503c5ddd431cd3bea0005d02a7f46cdb820"
+  },
+  "rill-tests/formula/test_2.R#mm-in-with-null-refused": {
+   "class": "not-implemented",
+   "reason": "R looks a formula's variables up in the formula's own environment, not with()'s; Rill's formulas don't capture one (B)",
+   "sha256": "446c5ba35230159264a1c1c248c92ca6b0879c1405e581cffafe66854fd9cc3c"
+  },
   "rill-tests/distributions/test_3.R#dist3-71": {
    "class": "r-inexact",
    "reason": "R's upper pbinom(0, 2, 1e-15) is 0x1.203af9ee75622p-49, 15 ulps above exact ...613 (Rill's within 1 ulp), R's quantile one step up",
