@@ -433,6 +433,7 @@ s.evaluate(parse("xb <- x")[0])
 s.evaluate(parse("wa <- w")[0])
 s.evaluate(parse("fxz <- y ~ x + z")[0])
 s.evaluate(parse("tx <- table(x)")[0])
+s.evaluate(parse("txd <- tx / 1")[0])
 mem.SMALL_BYTES = 0
 cases = {
   "1:100": 100 * 32,
@@ -563,6 +564,12 @@ cases = {
   # 5-character label, held twice), two strings more, and its factor's name at ten times its length and a
   # newline, twice)
   "table(x)": 50 * 136 + 50 * 32 + 51 * 32,
+  # (prop.table: the result as doubles and one total per group, tables.GROUP_BYTES each (a measured bound, pinned
+  # below); arithmetic on a table: the result and each operand as doubles, as for any vector)
+  "prop.table(tx)": 50 * 64 + 192,
+  # (one total per row: 50 groups, each GROUP_BYTES)
+  "prop.table(txd, 1)": 50 * 64 + 50 * 192,
+  "tx / 2": 50 * 64 * 2 + 64,
   "print(tx)": (100 + 2) * 136 + (50 * 24 + 10 * (9 + 2 * 41)) + 2 * (2 * 50 * 25 + 50 * 5) + 2 * (10 * 1 + 1),
   "matrix(x, 5)": 50 * 32,
   "cbind(x, x)": 100 * 32 * 2 + 50 * 32 + 2 * 136,
@@ -700,6 +707,8 @@ cases["c(a = t100)"] = 100 * 32 * 2 + 100 * 136 * 2 + 4 * (100 + 192)
 cases["class(mx)"] = 2 * 136
 cases["inherits(x, ch, TRUE)"] = 2 * 32
 cases["all.vars(fxz)"] = 7 * 136 + 2 * 7 * 8
+# (I: its copy of x, classed)
+cases["I(x)"] = 50 * 32
 peak = [0]
 real_enter = mem.Reservation.__enter__
 def spy(self):
@@ -1668,6 +1677,44 @@ print(json.dumps([want, peak[0], short, kept, list(s.lookup("d").attrs["names"].
   assert.equal(open, 0, "d$a <- NULL: nothing left reserved");
 });
 
+// (review) prop.table's totals: one per group of cells sharing the margin's levels, each counted at
+// tables.GROUP_BYTES; with a total per cell of a 20,000-cell table of doubles, the memory it really holds while it
+// sums and rounds them (the engine's live heap after full collections) stays within what it reserves
+test("§8.5: prop.table() with a total per cell holds no more than it reserves", () => {
+  const got = py(`
+import json, sys
+from _rill import mem, tables
+from _rill.summary import _LD
+from _rill.eval import Session
+from _rill.parse import parse
+used = getattr(sys, "_sagebrush_heap_used", None)
+if used is None or used() is None:
+    raise SystemExit(print(json.dumps(None)))
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse("t <- table(1:20000) / 1")[0])
+e = parse("prop.table(t, 1)")[0]
+s.evaluate(e)
+# (the live heap after a full collection, at the first total's rounding and at the last, when every total is held)
+samples, real = [], _LD.to_double
+calls = [0]
+def sampled(self):
+    calls[0] += 1
+    if calls[0] in (1, 20000):
+        samples.append(used())
+    return real(self)
+base = used()
+_LD.to_double = sampled
+try:
+    s.evaluate(e)
+finally:
+    _LD.to_double = real
+print(json.dumps([max(samples) - base, 20000 * mem.ELEMENT_BYTES["double"] + 20000 * tables.GROUP_BYTES]))
+`);
+  if (got === null) return;
+  const [held, reserved] = got;
+  assert.ok(held <= reserved, `prop.table(t, 1) of 20,000 cells: held ${held} bytes, reserved ${reserved}`);
+});
+
 test("§8.5: terms() reserves its whole peak first, refused one byte short", () => {
   const got = py(`
 import json
@@ -1781,6 +1828,264 @@ print(json.dumps(out))
   for (const [code, [peak]] of Object.entries<any>(got)) {
     assert.ok(peak < 100000, `${code}: ${peak} bytes allocated for strings of 1,000,001 characters`);
   }
+});
+
+// (model frames) model.frame() reserves the kept-rows flags, its columns, the row names and the dropped rows'
+// positions and names, each for every row, before it builds them; model.matrix() its whole matrix, with its names,
+// after the frame; on the host's CPython, whose tracemalloc counts every allocation, each measured peak stays within
+// what it reserved (100,000 rows with missing values, a factor and strings; the model frame's own measure is part of
+// model.matrix()'s)
+test("§8.5: model.frame()'s and model.matrix()'s measured peaks stay within their reservations", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+import _rill.models as M
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse("d <- data.frame(y = rep(c(1, NA, 3, 4), 25000), x = rep(c(2, 3, NA, 5), 25000), g = factor(rep(c('a', 'b'), 50000)), s = rep(c('p', 'q', NA, 'r'), 25000))")[0])
+s.evaluate(parse("d2 <- data.frame(y = as.numeric(1:100000), x = as.numeric(1:100000))")[0])
+# (review) a factor of 300 levels, 298 of them over 1,024 characters, on 2 rows: the columns' names are the long part
+s.evaluate(parse('lv <- c("a", "b", paste0(paste(rep("x", 1030), collapse = ""), 1:298))')[0])
+s.evaluate(parse('d5 <- data.frame(y = 1:2, g = factor(c("a", "b"), levels = lv))')[0])
+mem.SMALL_BYTES = 0
+mem._allowance = lambda: (1 << 40, None)
+peak = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    peak[0] = max(peak[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+real_mf = M.model_frame
+used = [0]
+def measured(sess, call, args):
+    tracemalloc.start()
+    try:
+        return real_mf(sess, call, args)
+    finally:
+        used[0] = tracemalloc.get_traced_memory()[1]
+        tracemalloc.stop()
+M.ENTRIES["model.frame"] = measured
+real_mm = M.model_matrix
+def measured_mm(sess, call, args):
+    tracemalloc.start()
+    try:
+        return real_mm(sess, call, args)
+    finally:
+        used[0] = tracemalloc.get_traced_memory()[1]
+        tracemalloc.stop()
+M.ENTRIES["model.matrix"] = measured_mm
+out = {}
+for code in ["m <- model.frame(y ~ x + g + s, d)", "m <- model.frame(y ~ x, d2)", "m <- model.frame(y ~ ., d)",
+             "m <- model.frame(y ~ x, d, na.action = 'na.pass')", "m <- model.matrix(y ~ x * g + s, d)",
+             "m <- model.matrix(y ~ x, d2)", "m <- model.matrix(y ~ g:s - 1, d)", "m <- model.matrix(y ~ g, d5)"]:
+    peak[0] = 0
+    s.evaluate(parse(code)[0])
+    out[code] = [used[0], peak[0], mem.open_bytes()]
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  for (const [code, [used, reserved, left]] of Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!))) {
+    assert.ok(used > 100000, `${code}: the measure saw the work (${used})`);
+    assert.ok(used <= reserved, `${code}: allocated ${used} bytes, reserved ${reserved}`);
+    assert.equal(left, 0, `${code}: nothing left reserved`);
+  }
+});
+
+// (review of the model frames) model.matrix() counts its columns and reserves them, and model.frame() its row
+// names, before it builds either: under a 128 KiB allowance a 17,577-column matrix (three 26-level factors'
+// interaction) and a 100,000-row frame are refused with nothing proportional built (on the host's CPython)
+test("§8.5: model.matrix() and model.frame() refuse before building their columns or row names", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+import _memguard
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse('d <- data.frame(y = 1:3, a = factor(c("a","b","c"), levels = letters), b = factor(c("a","b","c"), levels = letters), c = factor(c("a","b","c"), levels = letters))')[0])
+s.evaluate(parse("x <- 1:100000")[0])
+# (review) a factor of 12,000 levels on 2 rows: its levels, not its rows, set the work
+s.evaluate(parse('d4 <- data.frame(y = 1:2, g = factor(c("1", "2"), levels = as.character(1:12000)))')[0])
+s.evaluate(parse("m0 <- model.matrix(y ~ 1, d)")[0])
+s.evaluate(parse("f0 <- model.frame(~ 1)")[0])
+mem.SMALL_BYTES = 0
+out = {}
+for code in ["m <- dim(model.matrix(y ~ a:b:c, d))", "f <- dim(model.frame(~ x))", "m <- dim(model.matrix(y ~ g, d4))"]:
+    mem._allowance = lambda: (131072 - mem.open_bytes(), None)
+    tracemalloc.start()
+    try:
+        s.evaluate(parse(code)[0])
+        res = "admitted"
+    except _memguard.SagebrushMemoryError:
+        res = "refused"
+    out[code] = [res, tracemalloc.get_traced_memory()[1], mem.open_bytes()]
+    tracemalloc.stop()
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  for (const [code, [res, peak, left]] of Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!))) {
+    assert.equal(res, "refused", `${code}: refused under the allowance`);
+    assert.ok(peak < 65536, `${code}: ${peak} bytes allocated before the refusal`);
+    assert.equal(left, 0, `${code}: nothing left reserved`);
+  }
+});
+
+// (review of the model matrices) 140 two-level factors' (g0 + ... + g139)^2 is 9,870 terms: their plans are
+// reserved from the factors matrix before any is built, so under a 1 MiB allowance the matrix is refused with the
+// measured peak within it (R 4.5.3 builds it, 2 x 9871), and at full capacity it stays within its reservations
+test("§8.5: model.matrix() reserves the plans of many terms before building them", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+import _memguard
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse('d7 <- data.frame(y = 1:2, %s)' % ", ".join('g%d = factor(c("a", "b"))' % k for k in range(140)))[0])
+s.evaluate(parse("t7 <- terms(y ~ (%s)^2)" % " + ".join("g%d" % k for k in range(140)))[0])
+s.evaluate(parse("m7 <- model.frame(t7, d7)")[0])
+# (review) the same with numbers: each term's plan is its numbers' shared picks
+s.evaluate(parse('d8 <- data.frame(y = 1:2, %s)' % ", ".join('g%d = c(1.5, 2)' % k for k in range(140)))[0])
+s.evaluate(parse("t8 <- terms(y ~ (%s)^2)" % " + ".join("g%d" % k for k in range(140)))[0])
+s.evaluate(parse("m8 <- model.frame(t8, d8)")[0])
+s.evaluate(parse("m0 <- model.matrix(~ 1, d7)")[0])
+mem.SMALL_BYTES = 0
+peak = [0]
+real = mem.Reservation.__enter__
+def spy(self):
+    r = real(self)
+    peak[0] = max(peak[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+out = []
+for cap, src in ((1 << 20, "dim(model.matrix(t7, m7))"), (1 << 40, "dim(model.matrix(t7, m7))"),
+                 (3200000, "dim(model.matrix(t8, m8))"), (1 << 40, "dim(model.matrix(t8, m8))")):
+    mem._allowance = lambda: (cap - mem.open_bytes(), None)
+    peak[0] = 0
+    tracemalloc.start()
+    try:
+        res = list(s.evaluate(parse(src)[0]).data)
+    except _memguard.SagebrushMemoryError:
+        res = "refused"
+    out.append([res, tracemalloc.get_traced_memory()[1], peak[0], cap])
+    tracemalloc.stop()
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 300000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  for (const k of [0, 2]) {
+    const [[res1, used1, , cap1], [res2, used2, reserved2]] = [got[k], got[k + 1]];
+    assert.equal(res1, "refused");
+    assert.ok(used1 < cap1, `${used1} bytes allocated under a ${cap1}-byte allowance`);
+    assert.deepEqual(res2, [2, 9871]);
+    assert.ok(used2 <= reserved2, `allocated ${used2} bytes, reserved ${reserved2}`);
+  }
+});
+
+// (review of the model matrices) a character variable's levels are sorted by their collation keys as
+// collate.Sorting admits them: 32 strings of 20,000 accented characters are refused under 256 KiB with the measured
+// peak within it, and at full capacity the 32 x 32 matrix stays within its reservations (on the host's CPython)
+test("§8.5: model.matrix() sorts a character variable's levels within its reservations (collation keys)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+import _memguard
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse('d <- data.frame(y = 1:32, x = paste0(paste(rep("\\u00e9", 20000L), collapse = ""), 1:32))')[0])
+s.evaluate(parse("m <- model.frame(y ~ x, d)")[0])
+s.evaluate(parse("m0 <- model.matrix(~ 1, d)")[0])
+mem.SMALL_BYTES = 0
+peak = [0]
+real = mem.Reservation.__enter__
+def spy(self):
+    r = real(self)
+    peak[0] = max(peak[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+out = []
+for cap in (262144, 1 << 40):
+    mem._allowance = lambda: (cap - mem.open_bytes(), None)
+    peak[0] = 0
+    tracemalloc.start()
+    try:
+        res = list(s.evaluate(parse("dim(model.matrix(y ~ x, m))")[0]).data)
+    except _memguard.SagebrushMemoryError:
+        res = "refused"
+    out.append([res, tracemalloc.get_traced_memory()[1], peak[0], cap])
+    tracemalloc.stop()
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const [[res1, used1, , cap1], [res2, used2, reserved2]] = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.equal(res1, "refused");
+  assert.ok(used1 < cap1, `${used1} bytes allocated under a ${cap1}-byte allowance`);
+  assert.deepEqual(res2, [32, 32]);
+  assert.ok(used2 <= reserved2, `allocated ${used2} bytes, reserved ${reserved2}`);
+});
+
+// (review of the model matrices) a variable no kept term uses costs nothing: a model frame's 12,000-level factor
+// response is not coded by model.matrix(y ~ x, m), so it is admitted under a 256 KiB allowance (R 4.5.3 builds it)
+// (review of the model matrices) a 5,000-level factor's interactions with 80 numbers on 2 rows are 400,000 columns:
+// their plan is counted from the levels' ranges, not lists of them, so under a 4 MiB allowance the matrix is refused
+// with the measured peak within the allowance (on the host's CPython)
+test("§8.5: model.matrix() plans many interaction columns within the allowance", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+import _memguard
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse('d6 <- data.frame(y = 1:2, g = factor(c("1", "2"), levels = as.character(1:5000)), %s)' % ", ".join("x%d = c(1.5, 2)" % k for k in range(80)))[0])
+s.evaluate(parse("m0 <- model.matrix(~ 1, d6)")[0])
+mem.SMALL_BYTES = 0
+cap = 4 << 20
+mem._allowance = lambda: (cap - mem.open_bytes(), None)
+tracemalloc.start()
+try:
+    s.evaluate(parse("m <- dim(model.matrix(y ~ %s, d6))" % " + ".join("g:x%d" % k for k in range(80)))[0])
+    res = "admitted"
+except _memguard.SagebrushMemoryError:
+    res = "refused"
+print(json.dumps([res, tracemalloc.get_traced_memory()[1], cap, mem.open_bytes()]))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const [res, peak, cap, left] = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.equal(res, "refused");
+  assert.ok(peak < cap, `${peak} bytes allocated under a ${cap}-byte allowance`);
+  assert.equal(left, 0);
+});
+
+test("§8.5: model.matrix() reserves nothing for an unused response's levels", () => {
+  const got = py(`
+import json
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse('d <- data.frame(y = factor(c("1", "2"), levels = as.character(1:12000)), x = c(1.5, 2))')[0])
+s.evaluate(parse("m <- model.frame(y ~ x, d)")[0])
+s.evaluate(parse("m0 <- model.matrix(~ 1, d)")[0])
+mem.SMALL_BYTES = 0
+mem._allowance = lambda: (262144 - mem.open_bytes(), None)
+v = s.evaluate(parse("dim(model.matrix(y ~ x, m))")[0])
+print(json.dumps(v.data))
+`);
+  assert.deepEqual(got, [2, 2]);
 });
 
 // (review of the named-matrix printing) a matrix with element names prints whole or not at all: refused part way
