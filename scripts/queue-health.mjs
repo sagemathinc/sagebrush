@@ -23,6 +23,8 @@ export const BLOCK_END = "-->";
 export const NIGHTLY_AHEAD = 50;
 // (merge_group runs looked at for signal (a): the last ones, within this many hours)
 export const WINDOW_HOURS = 12;
+// (held runs looked at again on every pass, so one whose own detector run GitHub replaced is still recorded)
+export const RECONCILE_HOURS = 3;
 const SHA = /^[0-9a-f]{40}$/;
 // (jobs that say nothing of master by themselves: the summary fails whenever another job does)
 const NOT_SIGNALS = new Set(["ci"]);
@@ -96,6 +98,11 @@ export async function health({ api, repo, runId, now = new Date() }) {
     return all;
   };
   const jobs = await jobsOf(runId);
+  // (a run the hold stopped: its changes job failed at the hold step; it says nothing of master)
+  const heldStopped = (js) => {
+    const c = js.find((j) => j?.name === "changes");
+    return c?.conclusion === "failure" && (c.steps ?? []).some((st) => st?.name === HOLD_STEP && st?.conclusion === "failure");
+  };
   const failedNames = (js) => new Set(js.filter((j) => j?.conclusion === "failure" || j?.conclusion === "timed_out").map((j) => String(j.name)).filter((n) => !NOT_SIGNALS.has(n)));
   const passedNames = (js) => new Set(js.filter((j) => j?.conclusion === "success").map((j) => String(j.name)));
   // (the open master-red issues, written by this workflow's bot only: anything else with the label is ignored)
@@ -197,16 +204,25 @@ export async function health({ api, repo, runId, now = new Date() }) {
     if (run.conclusion !== "failure") return out.length ? out : ["passed"];
     const g = await groupOf(run);
     if (!g) return [...out, "the group's base and pull requests can't be read: nothing decided"];
-    // (a group the hold stopped: its pull requests join the oldest open issue's held list)
-    const changes = jobs.find((j) => j?.name === "changes");
-    const held = changes?.conclusion === "failure" && (changes.steps ?? []).some((s) => s?.name === HOLD_STEP && s?.conclusion === "failure");
-    if (held) {
+    // (a group the hold stopped: its pull requests join the oldest open issue's held list; and every held group of the
+    // last RECONCILE_HOURS with it, idempotently, since queue-health.yml's one concurrency group keeps only the newest
+    // pending run and may have replaced a held group's own pass: Codex/SEC on #3331)
+    if (heldStopped(jobs)) {
       // (no open issue: QUEUE_HOLD outlived it until apply's next poll, so the group joins the latest cleared issue,
       // whose held pull requests apply queues again: Codex on #3331)
       const oldest = open.filter((o) => !o.block.cleared).sort((a, b) => a.number - b.number)[0]
         ?? [...clearedRecently].sort((a, b) => (a.closed_at < b.closed_at ? 1 : a.closed_at > b.closed_at ? -1 : b.number - a.number))[0];
       if (!oldest) return ["held, but no master-red issue open or recently cleared: nothing to record"];
-      const add = g.prs.filter((n) => !oldest.block.held.includes(n));
+      const prs = [...g.prs];
+      const since = new Date(now.getTime() - RECONCILE_HOURS * 3600_000).toISOString();
+      const recent = await api("GET", `/repos/${repo}/actions/workflows/ci.yml/runs?event=merge_group&status=failure&per_page=100&created=%3E%3D${since}`);
+      for (const r of recent?.workflow_runs ?? []) {
+        if (r?.id === run.id || r?.path !== WORKFLOW || r?.repository?.full_name !== repo || !SHA.test(r?.head_sha ?? "")) continue;
+        if (!heldStopped(await jobsOf(r.id))) continue;
+        const rg = await groupOf(r);
+        if (rg) prs.push(...rg.prs);
+      }
+      const add = [...new Set(prs)].filter((n) => !oldest.block.held.includes(n));
       if (add.length) {
         await save(oldest.number, { ...oldest.block, held: [...oldest.block.held, ...add] }, null);
         out.push(`#${oldest.number}: held ${add.map((n) => `#${n}`).join(", ")}`);
@@ -235,7 +251,10 @@ export async function health({ api, repo, runId, now = new Date() }) {
       for (const o of others) {
         const og = await groupOf(o);
         if (!og || og.base !== g.base || og.prs.some((n) => g.prs.includes(n))) continue;
-        if (failedNames(await jobsOf(o.id)).has(job)) { evidence = { runs: [o.id, run.id], held: [...og.prs, ...g.prs] }; break; }
+        // (a run the hold stopped is no evidence: its changes failure was the hold's, Codex/SEC on #3331)
+        const oj = await jobsOf(o.id);
+        if (heldStopped(oj)) continue;
+        if (failedNames(oj).has(job)) { evidence = { runs: [o.id, run.id], held: [...og.prs, ...g.prs] }; break; }
       }
       if (!evidence) {
         if (nightly === undefined) {

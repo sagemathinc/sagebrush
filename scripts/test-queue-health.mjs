@@ -323,4 +323,31 @@ for (const [what, setup] of [
   assert.deepEqual(parseBlock(w2.issues.get(100).body).held, [1, 2, 9]);
   n += 5;
 }
+// ---- Codex/SEC on #3331 (4): held groups whose own detector run GitHub replaced are still recorded, by the next pass
+{
+  const w = world();
+  w.group(M[10], [1], { census: "failure" });
+  await w.run(w.group(M[10], [2], { census: "failure" }));
+  const heldGroup = (pr) => w.group(M[10], [pr], { changes: "failure" }, "failure", { steps: [{ name: HOLD_STEP, conclusion: "failure" }] });
+  const h7 = heldGroup(7);
+  w.group(M[10], [5], { modes: "failure" });
+  heldGroup(8);
+  const h9 = heldGroup(9);
+  await w.run(h7);
+  // (#8's pass never runs: its pending run was replaced by #9's)
+  await w.run(h9);
+  assert.deepEqual([...parseBlock(w.issues.get(100).body).held].sort((a, b) => a - b), [1, 2, 7, 8, 9], "all three held groups recorded, and no genuine failure's pull request (#5)");
+  n += 1;
+}
+// ---- (5): a run the hold stopped is no evidence for a later genuine changes failure on the same base
+{
+  const w = world();
+  w.group(M[20], [8], { changes: "failure" }, "failure", { steps: [{ name: HOLD_STEP, conclusion: "failure" }] });
+  assert.deepEqual(await w.run(w.group(M[20], [9], { changes: "failure" }, "failure", { steps: [{ name: "lint", conclusion: "failure" }] })),
+    ["failed, but nothing shows master itself red"]);
+  assert.equal(openOf(w).length, 0, "one genuine changes failure is not enough");
+  // (two genuine ones are)
+  assert.deepEqual(await w.run(w.group(M[20], [10], { changes: "failure" }, "failure", { steps: [{ name: "lint", conclusion: "failure" }] })), ["#100: changes is red"]);
+  n += 3;
+}
 console.log(`queue health: ${n} checks pass`);
