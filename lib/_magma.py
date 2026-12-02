@@ -6023,6 +6023,7 @@ def _type(x):
 
 
 _IN_MAP_TYPE = [0]
+_MAP_NAMED = [None]
 
 
 def _ext_type(x):
@@ -6080,7 +6081,20 @@ def _ext_type(x):
                 return _ext_type(y)
             finally:
                 _IN_MAP_TYPE[0] -= 1
-        return "Map[%s, %s]" % (part(x.dom), part(x.cod))
+        # (each map named once per error, and a name past a few kB plain Map: a map of maps on both sides, M :=
+        # map< M -> M | ... > k times, would double its name at each level)
+        top = _MAP_NAMED[0] is None
+        if top:
+            _MAP_NAMED[0] = {}
+        try:
+            named = _MAP_NAMED[0]
+            if id(x) not in named:
+                t = "Map[%s, %s]" % (part(x.dom), part(x.cod))
+                named[id(x)] = t if len(t) <= 4096 else "Map"
+            return named[id(x)]
+        finally:
+            if top:
+                _MAP_NAMED[0] = None
     if isinstance(x, MRec):
         return "Rec"
     if getattr(type(x), "_lazy_magma_type", None) is not None:

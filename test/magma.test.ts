@@ -2935,3 +2935,17 @@ test("a set of sets is printed only when it has one element: Magma's order for m
     assert.match(r.stdout, /AFTER\n$/, src);
   }
 });
+
+test("a map of maps on both sides is named in its error in one pass, a long name plainly Map", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  // (M := map< M -> M | ... > twenty times: each map named once, past a few kB plain Map, never a name doubling per level)
+  const src = "M := map< Integers() -> Integers() | x :-> x >;\nfor i in [1..20] do M := map< M -> M | x :-> x >; end for;\nM @ 4;\n\"continued\";\n";
+  const t0 = Date.now();
+  const r = spawnSync(process.execPath, ["--max-old-space-size=96", join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src, encoding: "utf8", timeout: WALL(60000) });
+  const out = r.stdout.replace(/\s+/g, " ");
+  assert.equal(r.signal, null, "it must not run on");
+  assert.match(out, /Bad argument types Argument types given: Map\[/, out);
+  assert.ok(out.includes("continued") && out.length < 20000, out.slice(0, 400));
+  assert.ok(Date.now() - t0 < WALL(30000), "named in one pass");
+});
