@@ -120,26 +120,26 @@
   {
    "file": "engine/arith/tests/wire_decode_alloc.rs",
    "item": "impl GlobalAlloc for Counting",
-   "hash": "644ec3433664359dcb0e4bbd1e87f577bc5b1b3189c68dea294cfb75d0f7e70a",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator. Token-identical to engine/web/tests/bin_alloc.rs's audited item (same hash)."
+   "hash": "fc89395d11661cb5f1db6ebe1f02b9940e134ef9692eb28c96eb8dfe01401891",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator (wire decoding's peaks). alloc, dealloc and realloc pass the caller's own pointer, layout and size to System unchanged; the counting only updates this thread's const-initialized Cell counters (no allocation, try_with so a thread's exit is safe), and touches no memory the allocator hands out."
   },
   {
    "file": "engine/arith/tests/zmul_admission_targets.rs",
    "item": "impl GlobalAlloc for Counting",
-   "hash": "d3a1238bcc351b761cda2a67e1bdf806619dbc4260378b0f0cd60c5549c30c30",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator (alloc, dealloc and realloc pass the caller's own pointer and layout to System unchanged; the counting only updates one atomic), the audited series_alloc item without its peak. Here it checks that poly_mul's admission refusals leave the heap at its baseline."
+   "hash": "fc89395d11661cb5f1db6ebe1f02b9940e134ef9692eb28c96eb8dfe01401891",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator (poly_mul's admission refusals leaving the heap at its baseline). alloc, dealloc and realloc pass the caller's own pointer, layout and size to System unchanged; the counting only updates this thread's const-initialized Cell counters (no allocation, try_with so a thread's exit is safe), and touches no memory the allocator hands out."
   },
   {
    "file": "engine/bigint/tests/ntt_local_peak.rs",
    "item": "impl GlobalAlloc for Counting",
-   "hash": "288c6281672cdb8eef99026977a4bfaa0bc9e73cadbbc361e9ab45e2026bb091",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator (alloc, dealloc and realloc pass the caller's own pointer and layout to System unchanged; the counting only updates two atomics), as engine/web/tests/series_alloc.rs's audited item. Here it measures ntt::mul_words_local's live bytes against mul_words_local_peak, natively and under wasm32-wasip1."
+   "hash": "fc89395d11661cb5f1db6ebe1f02b9940e134ef9692eb28c96eb8dfe01401891",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator (the local NTT product's peak). alloc, dealloc and realloc pass the caller's own pointer, layout and size to System unchanged; the counting only updates this thread's const-initialized Cell counters (no allocation, try_with so a thread's exit is safe), and touches no memory the allocator hands out."
   },
   {
    "file": "engine/classgroup/tests/siqs_peak.rs",
-   "item": "impl GlobalAlloc for Count",
-   "hash": "d2f7e04caad69fb7f4a950d1f4b4e1463311df2a97ed1575d90f3829abfdb34b",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator (the quadratic sieve's peak against its bound); it writes only its own LIVE and PEAK counters, counting a reallocation at old + new while it runs."
+   "item": "impl GlobalAlloc for Counting",
+   "hash": "fc89395d11661cb5f1db6ebe1f02b9940e134ef9692eb28c96eb8dfe01401891",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator (SIQS's peak against its charged bound). alloc, dealloc and realloc pass the caller's own pointer, layout and size to System unchanged; the counting only updates this thread's const-initialized Cell counters (no allocation, try_with so a thread's exit is safe), and touches no memory the allocator hands out."
   },
   {
    "file": "engine/flint/src/lib.rs",
@@ -480,8 +480,8 @@
   {
    "file": "engine/mpoly/tests/frames_alloc.rs",
    "item": "impl GlobalAlloc for Counting",
-   "hash": "9a7688ace56889a86bdf76de35c6ee8542de21b5d7f4b61b74acb189c4ef62cd",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator."
+   "hash": "fc89395d11661cb5f1db6ebe1f02b9940e134ef9692eb28c96eb8dfe01401891",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator (malformed framed requests' allocations). alloc, dealloc and realloc pass the caller's own pointer, layout and size to System unchanged; the counting only updates this thread's const-initialized Cell counters (no allocation, try_with so a thread's exit is safe), and touches no memory the allocator hands out."
   },
   {
    "file": "engine/nd/src/micro.rs",
@@ -888,13 +888,13 @@
   {
    "file": "engine/web/tests/nmod_alloc.rs",
    "item": "impl GlobalAlloc for Counting",
-   "hash": "644ec3433664359dcb0e4bbd1e87f577bc5b1b3189c68dea294cfb75d0f7e70a",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator."
+   "hash": "8e0873555d7e698a095388747dfe99d0e9839d230e29b52d2f9b489489c4521c",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator (the nmod calls' peaks and the ABI's early free of the old reply). alloc, dealloc and realloc pass the caller's own pointer, layout and size to System unchanged; the counting only updates this thread's const-initialized Cell counters (no allocation, try_with so a thread's exit is safe), and touches no memory the allocator hands out."
   },
   {
    "file": "engine/web/tests/nmod_alloc.rs",
    "item": "fn abi_frees_the_old_reply_first",
-   "hash": "7293ba0ac7c55df119a567ab4d70509416dcf774dabc63e02dd80a4e7698e68c",
+   "hash": "428a1edf65f9836ecbf57c3634e8e41e704038aab2f5771f8e377053e127283e",
    "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: it calls the C-ABI exports with pointers to live test-owned bytes; any reservation goes through sb_reserve's safe ledger calls."
   },
   {
@@ -912,8 +912,8 @@
   {
    "file": "engine/web/tests/series_alloc.rs",
    "item": "impl GlobalAlloc for Counting",
-   "hash": "288c6281672cdb8eef99026977a4bfaa0bc9e73cadbbc361e9ab45e2026bb091",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator (alloc, dealloc and realloc pass the caller's own pointer and layout to System unchanged; the counting only updates two atomics). It differs from engine/web/tests/nmod_alloc.rs's audited item only in what it counts: live bytes and their peak, with realloc's old and new blocks counted as coexisting while copying. Here it measures the series ops' peak live memory against their admitted peaks."
+   "hash": "fc89395d11661cb5f1db6ebe1f02b9940e134ef9692eb28c96eb8dfe01401891",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding counting allocator (the series calls' peaks). alloc, dealloc and realloc pass the caller's own pointer, layout and size to System unchanged; the counting only updates this thread's const-initialized Cell counters (no allocation, try_with so a thread's exit is safe), and touches no memory the allocator hands out."
   }
  ]
 }
