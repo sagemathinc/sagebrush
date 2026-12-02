@@ -35,6 +35,7 @@
   "rill-tests/fac/test_4.R",
   "rill-tests/fac/test_5.R",
   "rill-tests/fac/test_6.R",
+  "rill-tests/fac/test_7.R",
   "rill-tests/inspect/test_1.R",
   "rill-tests/inspect/test_2.R",
   "rill-tests/inspect/test_3.R",

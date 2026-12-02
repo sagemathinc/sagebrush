@@ -201,20 +201,10 @@
    "reason": "tapply() (A3: merge and aggregate)",
    "sha256": "9ed6f8409bf8250d519c6282ed1032cd556739809666b173e44f59a324496e8f"
   },
-  "rill-tests/fac/test_3.R#cut-duplicate-breaks": {
-   "class": "not-implemented",
-   "reason": "the S3 method's call in R's message, Error in cut.default(...) and its Calls: line (A1.3: S3 dispatch)",
-   "sha256": "0b7db99c6cbb1391c6decde6c4cac50623b2edb89e94246ab76cb2d926a8565c"
-  },
   "rill-tests/fac/test_4.R#cut-infinite-range": {
    "class": "not-implemented",
    "reason": "R's error comes from seq.int inside the S3 method, with its Calls: line (A1.3: S3 dispatch); Rill refuses",
    "sha256": "e5c7b183e159b4632bb6fc93b76ce0e67926429636443fcd0c16660b716960fd"
-  },
-  "rill-tests/fac/test_4.R#cut-logical": {
-   "class": "not-implemented",
-   "reason": "R's 'x' must be numeric names the S3 method cut.default, with its Calls: line (A1.3: S3 dispatch); Rill refuses",
-   "sha256": "1d070b5d1d971fe88c062d1b6551ab5774e4a5dd9d58ddce7287701349e1e486"
   },
   "rill-tests/fac/test_4.R#fac-nlevels-missing-x": {
    "class": "not-implemented",
