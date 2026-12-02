@@ -440,13 +440,17 @@ def _is_type(*types):
 
 
 def _elementwise(test):
-    """is.na and kin: one logical per element, names kept (R 4.5.3)."""
+    """is.na and kin: one logical per element, the names, dim and dimnames kept (R 4.5.3: a matrix's test is a
+    matrix with its dimension names, and an array's names attribute isn't kept)."""
     def f(sess, call, args):
         v = _atomic(args[0][1], "this is.*() test")
         if v is NULL:
             return RVector("logical", [])
         with mem.reserve(len(v.data), "logical"):
-            return RVector("logical", [test(e, v.type) for e in v.data], {"names": _names(v)} if _names(v) else None)
+            attrs = {k: a for k, a in (v.attrs or {}).items() if k in ("names", "dim", "dimnames")}
+            if "dim" in attrs:
+                attrs.pop("names", None)
+            return RVector("logical", [test(e, v.type) for e in v.data], attrs or None)
     return f
 
 
@@ -512,14 +516,19 @@ def options(sess, call, args):
         if name == "digits":
             sess.options["digits"] = _digits_option(v, call, sess)
         elif name == "scipen":
-            if not (isinstance(v, RVector) and len(v.data) == 1 and v.type in ("logical", "integer", "double")):
+            if v is NULL:
+                raise RError("option 'scipen' cannot be deleted", call)
+            from .factors import is_factor
+            if not (isinstance(v, RVector) and len(v.data) == 1 and v.type in ("logical", "integer", "double")
+                    and not is_factor(v)):
                 raise RError("invalid 'scipen'", call)
             e = v.data[0]
-            if e is not None and math.isinf(e):
-                raise RError("setting scipen=%s is out of range" % ("inf" if e > 0 else "-inf"), call)
-            k, warning = _digits_integer(v)
-            if warning:
-                raise NotSupported("options(scipen =) with a value outside the integer range")
+            if e is None or e != e:
+                k = None
+            elif abs(e) >= 2147483648:
+                raise RError("setting scipen=%g is out of range" % e, call)
+            else:
+                k = int(e)
             used = 0 if k is None else max(-9, min(9999, k))
             if used != k:
                 from .fmt import deparse_call_line
