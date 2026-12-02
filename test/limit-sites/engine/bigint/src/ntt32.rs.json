@@ -1,10 +1,15 @@
 {
- "engine/bigint/src/ntt32.rs ::  :: const MAX_LOG: u32 = 23; #0": {
+ "engine/bigint/src/ntt32.rs ::  :: const MAX_LOG: u32 = crate::ntt::LOCAL32_MAX_LOG; #0": {
   "class": "none",
   "owner": "bigint",
   "reason": "NTT implementation metadata, internal invariants, routing thresholds, and test stress values; these sites refuse no user computation"
  },
  "engine/bigint/src/ntt32.rs :: cache_and_fresh_memory_have_separate_bounds :: let a = vec![u32::MAX; 10_000]; #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "NTT implementation metadata, internal invariants, routing thresholds, and test stress values; these sites refuse no user computation"
+ },
+ "engine/bigint/src/ntt32.rs :: mul_words_local :: assert!(log <= MAX_LOG, \"transform too long\"); #0": {
   "class": "none",
   "owner": "bigint",
   "reason": "NTT implementation metadata, internal invariants, routing thresholds, and test stress values; these sites refuse no user computation"
@@ -40,6 +45,11 @@
   "reason": "NTT implementation metadata, internal invariants, routing thresholds, and test stress values; these sites refuse no user computation"
  },
  "engine/bigint/src/ntt32.rs :: table :: ntt_core::table_cached(&CACHE, p, g, max_log, log.max(8), usize::MAX) #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "NTT implementation metadata, internal invariants, routing thresholds, and test stress values; these sites refuse no user computation"
+ },
+ "engine/bigint/src/ntt32.rs :: words :: (0..n).map(|_| if ones { u64::MAX } else { rng(s) }).collect() #0": {
   "class": "none",
   "owner": "bigint",
   "reason": "NTT implementation metadata, internal invariants, routing thresholds, and test stress values; these sites refuse no user computation"

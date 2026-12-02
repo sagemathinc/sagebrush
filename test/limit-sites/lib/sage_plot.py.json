@@ -9,10 +9,20 @@
   "owner": "Sage graphics (@sagebrush-matlab)",
   "reason": "xmax/ymax are a figure's axis limits (the data's ranges kept for an aspect ratio), not a cap: nothing is refused"
  },
+ "lib/sage_plot.py :: Graphics._panel :: lims = [float(o[k]) if o.get(k) is not None else float(v) for k, v in zip((\"xmin\", \"xmax\", \"ymin\", \"ymax\"), bb)] #0": {
+  "class": "none",
+  "owner": "Sage graphics",
+  "reason": "vmin/vmax are the colormap's range and xmin/xmax/ymin/ymax a figure's box (matrix_plot, its colorbar and integer ticks), not caps: nothing is refused"
+ },
  "lib/sage_plot.py :: Graphics._panel :: p.update(xmin=xa, xmax=xb, ymin=ya, ymax=yb, fit_aspect=True) #0": {
   "class": "none",
   "owner": "Sage graphics (@sagebrush-matlab)",
   "reason": "xmax/ymax are a figure's axis limits (the data's ranges kept for an aspect ratio), not a cap: nothing is refused"
+ },
+ "lib/sage_plot.py :: Graphics._svg :: xmin=0.0, xmax=1.0, ymin=lo, ymax=hi, margins=0, xticks=[], yaxis_side=\"right\", frame=True) #0": {
+  "class": "none",
+  "owner": "Sage graphics",
+  "reason": "vmin/vmax are the colormap's range and xmin/xmax/ymin/ymax a figure's box (matrix_plot, its colorbar and integer ticks), not caps: nothing is refused"
  },
  "lib/sage_plot.py :: Graphics.get_minmax_data :: bb = tuple(f(v for v in (b[i] for b in boxes) if v is not None) for i, f in enumerate((min, max, min, max))) #0": {
   "class": "none",

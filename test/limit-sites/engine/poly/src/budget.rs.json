@@ -184,6 +184,16 @@
   "class": "none",
   "owner": "polynomial factorization (@sagebrush-sage2)"
  },
+ "engine/poly/src/budget.rs :: merge :: return Err(self.b.internal(\"budget: a merged reservation overflowed\")); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "an internal error (a broken invariant of a reservation merge), never a resource limit"
+ },
+ "engine/poly/src/budget.rs :: merge :: return Err(self.b.internal(\"budget: a reservation merged across budgets\")); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "an internal error (a broken invariant of a reservation merge), never a resource limit"
+ },
  "engine/poly/src/budget.rs :: message :: MemorySource::HostShare => write!(m, \"; the limit, {} bytes, is {} share of the memory observed free\", self.memory_limit, op.share), #0": {
   "class": "2",
   "disposition": {

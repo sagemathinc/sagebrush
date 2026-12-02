@@ -14,7 +14,17 @@
   "owner": "arithmetic kernels (engine/arith)",
   "reason": "the product's poll weight (usize::MAX / max_bits) and its unit test: how often Stop is polled, saturated at the target's usize; not a limit"
  },
- "engine/arith/src/zmat.rs :: mul :: let w = mul_weight(self.max_bits(), o.max_bits(), usize::MAX as u64) as usize; #0": {
+ "engine/arith/src/zmat.rs :: det_with_solve :: if n <= 6 || (n <= 12 && a.max_bits() > 200) { #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "the determinant's route choice (Bareiss for small or very wide-entry matrices, else multimodular): a crossover on the size and the entries' bits, not a cap; refuses nothing"
+ },
+ "engine/arith/src/zmat.rs :: mul :: let (abits, obits) = (self.max_bits(), o.max_bits()); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "the operands' largest entry sizes, for the product's i128 route and its unit count: sizes, not a cap; refuses nothing"
+ },
+ "engine/arith/src/zmat.rs :: mul :: let w = mul_weight(abits, obits, usize::MAX as u64) as usize; #0": {
   "class": "none",
   "owner": "arithmetic kernels (engine/arith)",
   "reason": "the product's poll weight (usize::MAX / max_bits) and its unit test: how often Stop is polled, saturated at the target's usize; not a limit"

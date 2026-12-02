@@ -7,6 +7,30 @@
   "class": "2",
   "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)"
  },
+ "src/runtime/engine.ts :: admitPieces :: if (pieces.length > BIN_MAX_PIECES) throw new BinRequestRefused(`a request in more than ${BIN_MAX_PIECES} pieces`); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the binary pieces transport (both hosts), before any allocation: at most 2^16 pieces, summed size within the frame cap; the echelon sends about 2^12 pieces at most and keeps its memory-admitted Python path past the cap, so no computation is limited"
+ },
+ "src/runtime/engine.ts :: admitPieces :: if (total > BIN_FRAME_CAP) throw new BinRequestRefused(`a request past the frame cap of ${BIN_FRAME_CAP} bytes`); #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the binary pieces transport (both hosts), before any allocation: at most 2^16 pieces, summed size within the frame cap; the echelon sends about 2^12 pieces at most and keeps its memory-admitted Python path past the cap, so no computation is limited"
+ },
+ "src/runtime/engine.ts :: binCall :: export const BIN_MAX_PIECES = 1 << 16; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "the binary pieces transport (both hosts), before any allocation: at most 2^16 pieces, summed size within the frame cap; the echelon sends about 2^12 pieces at most and keeps its memory-admitted Python path past the cap, so no computation is limited"
+ },
  "src/runtime/engine.ts :: createInstance :: const SHARE_MAX_AGE_MS = 250, WASM_CEILING = 2 ** 32; #0": {
   "class": "2",
   "owner": "python (@sagebrush-python)"

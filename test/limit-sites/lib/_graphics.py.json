@@ -29,5 +29,10 @@
   },
   "owner": "figures (@sagebrush-board)",
   "reason": "a display's protection: a figure whose SVG would be over 1 MiB of UTF-8 (about a notebook cell's output limit, CoCalc's) is shown as a PNG instead, and said; nothing is refused, a PNG that can't be drawn falls back to the SVG, and figures('svg') shows the SVG anyway"
+ },
+ "lib/_graphics.py :: image_rgba :: raise ValueError(\"minvalue must be less than or equal to maxvalue\") #0": {
+  "class": "none",
+  "owner": "Sage graphics",
+  "reason": "matplotlib's Normalize refusal of vmin above vmax (the colormap's range), input validation, not a cap"
  }
 }

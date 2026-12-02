@@ -4,6 +4,11 @@
   "owner": "symbolic engine",
   "reason": "Sage's own refusal of a derivative count past a C int or C long (diff(x, x, 2^63) is OverflowError in Sage 10.10), or the error kind table and tests naming it; not a Sagebrush limit"
  },
+ "lib/_sage_expr.py ::  :: _MP_MAX_EXP = 4096 #0": {
+  "class": "coverage",
+  "owner": "sage kernel",
+  "reason": "RealField(p) numbers in symbolic expressions: a case not represented yet (complex values, mixed doubles, values past 2^+-4096, other rounding modes), refused as not available, never a wrong value; not a resource cap"
+ },
  "lib/_sage_expr.py ::  :: _SUM_SHIFT_LIMIT = 2000 # work limit of the shifted closed forms #0": {
   "class": "coverage",
   "owner": "Sage kernel",
@@ -33,6 +38,26 @@
   "class": "none",
   "owner": "Sage kernel (@sagebrush-sage2)",
   "reason": "a docstring naming Maxima (Sage's simplify); it refuses nothing"
+ },
+ "lib/_sage_expr.py :: _cc_function :: element of CC, or NotImplementedError past the doubles, never a #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a docstring's words or a doctest's expected output for that refusal of a CC value past the doubles, not a cap"
+ },
+ "lib/_sage_expr.py :: _cc_function :: raise NotImplementedError(\"%s(%s): the value in CC, past the double range, is not available in sagebrush yet\" #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a CC value past the doubles: Sage's CC has MPFR's exponents and sagebrush's holds doubles, so a result whose part is past them (computed in the 53-bit MP field, as Sage's) is refused, never an infinity or a lost bit; an unsupported case, not a resource cap"
+ },
+ "lib/_sage_expr.py :: _complete_mp :: raise NotImplementedError(\"the value of %s is not available in sagebrush yet\" % _call(\"str\", calls[0])[0]) #0": {
+  "class": "coverage",
+  "owner": "sage kernel",
+  "reason": "RealField(p) numbers in symbolic expressions: a case not represented yet (complex values, mixed doubles, values past 2^+-4096, other rounding modes), refused as not available, never a wrong value; not a resource cap"
+ },
+ "lib/_sage_expr.py :: _function.f :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "an element of CC whose engine value was refused past the doubles goes to the 53-bit MP field; refuses nothing itself"
  },
  "lib/_sage_expr.py :: _ilt_term :: raise NotImplementedError(\"inverse_laplace: no inverse known for %s\" % F) #0": {
   "class": "coverage",
@@ -73,6 +98,81 @@
   "class": "coverage",
   "owner": "Sage kernel (@sagebrush-sage2)",
   "reason": "laplace/inverse_laplace: no rule for this input; the public function returns it unevaluated, as Sage does (an unsupported case, not a cap)"
+ },
+ "lib/_sage_expr.py :: _mp_call_value :: or NotImplementedError.\"\"\" #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a docstring naming the error a function raises; refuses nothing"
+ },
+ "lib/_sage_expr.py :: _mp_call_value :: raise NotImplementedError(\"%s of a real number of RealField(%d) with a complex, infinite, undefined \" #0": {
+  "class": "coverage",
+  "owner": "sage kernel",
+  "reason": "RealField(p) numbers in symbolic expressions: a case not represented yet (complex values, mixed doubles, values past 2^+-4096, other rounding modes), refused as not available, never a wrong value; not a resource cap"
+ },
+ "lib/_sage_expr.py :: _mp_call_value :: raise NotImplementedError(\"%s of a real number of RealField(%d) with an infinite or undefined complex value \" #0": {
+  "class": "coverage",
+  "owner": "sage kernel",
+  "reason": "ComplexField(p) numbers in symbolic expressions: a case not represented yet (a function Sage computes with Arb or PARI, an infinite or undefined value, a part past 2^+-4096, an element of CC past the doubles), refused as not available, never a wrong value; not a resource cap"
+ },
+ "lib/_sage_expr.py :: _mp_call_value :: raise NotImplementedError(\"%s of a real number of RealField(p) with a double or a complex number \" #0": {
+  "class": "coverage",
+  "owner": "sage kernel",
+  "reason": "RealField(p) numbers in symbolic expressions: a case not represented yet (complex values, mixed doubles, values past 2^+-4096, other rounding modes), refused as not available, never a wrong value; not a resource cap"
+ },
+ "lib/_sage_expr.py :: _mp_call_value :: unavailable = NotImplementedError(\"%s of a real number of RealField(%d) in a symbolic expression is not \" #0": {
+  "class": "coverage",
+  "owner": "sage kernel",
+  "reason": "RealField(p) numbers in symbolic expressions: a case not represented yet (complex values, mixed doubles, values past 2^+-4096, other rounding modes), refused as not available, never a wrong value; not a resource cap"
+ },
+ "lib/_sage_expr.py :: _mp_s :: \"symbolic expression is not available in sagebrush yet\" % (v, _MP_MAX_EXP, _MP_MAX_EXP + 1)) #0": {
+  "class": "coverage",
+  "owner": "sage kernel",
+  "reason": "RealField(p) numbers in symbolic expressions: a case not represented yet (complex values, mixed doubles, values past 2^+-4096, other rounding modes), refused as not available, never a wrong value; not a resource cap"
+ },
+ "lib/_sage_expr.py :: _mp_s :: if abs(v._e + abs(v._m).bit_length()) > _MP_MAX_EXP: #0": {
+  "class": "coverage",
+  "owner": "sage kernel",
+  "reason": "RealField(p) numbers in symbolic expressions: a case not represented yet (complex values, mixed doubles, values past 2^+-4096, other rounding modes), refused as not available, never a wrong value; not a resource cap"
+ },
+ "lib/_sage_expr.py :: _mp_s :: m (p != 53), as a double for 53 bits; NotImplementedError where the #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a docstring naming the error a function raises; refuses nothing"
+ },
+ "lib/_sage_expr.py :: _mp_s :: raise NotImplementedError(\"%s, an element of RR past the double range, has no symbolic form in sagebrush yet\" % (v,)) #0": {
+  "class": "coverage",
+  "owner": "sage kernel",
+  "reason": "RealField(p) numbers in symbolic expressions: a case not represented yet (complex values, mixed doubles, values past 2^+-4096, other rounding modes), refused as not available, never a wrong value; not a resource cap"
+ },
+ "lib/_sage_expr.py :: _mp_s :: raise NotImplementedError(\"%s: a real number of absolute value at least 2^%d or less than 2^-%d in a \" #0": {
+  "class": "coverage",
+  "owner": "sage kernel",
+  "reason": "RealField(p) numbers in symbolic expressions: a case not represented yet (complex values, mixed doubles, values past 2^+-4096, other rounding modes), refused as not available, never a wrong value; not a resource cap"
+ },
+ "lib/_sage_expr.py :: _mp_s :: raise NotImplementedError(\"an element of %s in a symbolic expression is not available in sagebrush yet \" #0": {
+  "class": "coverage",
+  "owner": "sage kernel",
+  "reason": "RealField(p) numbers in symbolic expressions: a case not represented yet (complex values, mixed doubles, values past 2^+-4096, other rounding modes), refused as not available, never a wrong value; not a resource cap"
+ },
+ "lib/_sage_expr.py :: _mpc_call_value :: of RealField(p) with an exact complex one), or NotImplementedError. #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a docstring naming the error a function raises; refuses nothing"
+ },
+ "lib/_sage_expr.py :: _mpc_call_value :: raise NotImplementedError(\"%s of a complex number of ComplexField(%d) with an infinite or undefined value in a \" #0": {
+  "class": "coverage",
+  "owner": "sage kernel",
+  "reason": "ComplexField(p) numbers in symbolic expressions: a case not represented yet (a function Sage computes with Arb or PARI, an infinite or undefined value, a part past 2^+-4096, an element of CC past the doubles), refused as not available, never a wrong value; not a resource cap"
+ },
+ "lib/_sage_expr.py :: _mpc_call_value :: unavailable = NotImplementedError(\"%s of a complex number of ComplexField(%d) in a symbolic expression is not \" #0": {
+  "class": "coverage",
+  "owner": "sage kernel",
+  "reason": "ComplexField(p) numbers in symbolic expressions: a case not represented yet (a function Sage computes with Arb or PARI, an infinite or undefined value, a part past 2^+-4096, an element of CC past the doubles), refused as not available, never a wrong value; not a resource cap"
+ },
+ "lib/_sage_expr.py :: _mpc_s :: raise NotImplementedError(\"%s, an element of CC past the double range, has no symbolic form in sagebrush yet\" % (v,)) #0": {
+  "class": "coverage",
+  "owner": "sage kernel",
+  "reason": "ComplexField(p) numbers in symbolic expressions: a case not represented yet (a function Sage computes with Arb or PARI, an infinite or undefined value, a part past 2^+-4096, an element of CC past the doubles), refused as not available, never a wrong value; not a resource cap"
  },
  "lib/_sage_expr.py :: _negative_field_log :: raise NotImplementedError(\"symbolic logarithms of negative RealField elements at this precision are not available\") #0": {
   "class": "coverage",
