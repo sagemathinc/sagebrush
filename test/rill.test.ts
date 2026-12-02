@@ -584,6 +584,8 @@ cases = {
   # and sort keys follow this session's names, which every new setup line above would change)
   "all.equal(x, y)": 136,
   "all.equal(ch, x)": 3 * 136,
+  # with(): its environment's names and bindings, one per column of the data, held while expr runs (d has 2)
+  "with(d, 1)": 2 * 136,
   # (df$name <- value: the new column list and names, one slot and string more than d's; a value recycled to the
   # rows, its copy.  Last, as they change d)
   "d$x <- x": 3 * 8 + 3 * 136,

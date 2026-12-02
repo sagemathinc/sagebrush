@@ -113,8 +113,8 @@
   },
   "rill-tests/df/test_1.R#df-16": {
    "class": "not-implemented",
-   "reason": "with() and tapply() (A3: apply family)",
-   "sha256": "28f3664351953caba42271ab50986bd697e871c9faff275b553925ca8ce835bf"
+   "reason": "tapply() (A3: apply family); with() itself is supported (rill-tests/env/test_2.R)",
+   "sha256": "20b79ab08cfdc612577a30d7d356356256cb075141095356c672bc987b671f79"
   },
   "rill-tests/df/test_1.R#df-17": {
    "class": "not-implemented",

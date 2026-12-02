@@ -850,6 +850,10 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:with": {
+   "decision": "internal",
+   "why": "evaluates R in an environment of the data's R values: binds only there, never the host's"
+  },
   "builtin:sqrt": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
