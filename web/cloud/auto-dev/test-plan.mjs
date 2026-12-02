@@ -10,7 +10,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { makeGitHub } from "./github.mjs";
-import { planCycle, inputsFrom, REQUIRED_JOBS } from "./plan.mjs";
+import { planCycle, inputsFrom, REQUIRED_JOBS, CANDIDATE_DEPTH } from "./plan.mjs";
 import { FLAG } from "./flag.mjs";
 
 const REPO = "sagemathinc/sagebrush";
@@ -58,6 +58,7 @@ const git = (over = {}) => ({
   has: (r) => ORDER.includes(r),
   isAncestor: (a, b) => ORDER.indexOf(a) <= ORDER.indexOf(b),
   isFirstParentAncestor: (a, b) => ORDER.includes(a) && ORDER.indexOf(a) <= ORDER.indexOf(b),
+  firstParents: (rev, max) => ORDER.slice(0, ORDER.indexOf(rev) + 1).reverse().slice(0, max),
   show: (rev, path) => (path === "wasm/pins.json" ? OWN_PINS : path === "scripts/wasm-modules.mjs" ? PIN_RULE : path === FLAG ? '{"enabled": true}\n' : path === "web/cloud/site/src/index.ts" ? "handleVersion(request, BUILD_ID)" : ""),
   revParse: (spec) => (spec.endsWith("^{commit}") ? (ORDER.includes(spec.slice(0, -9)) ? spec.slice(0, -9) : "-") : "e".repeat(40)),
   diffNames: () => [],
@@ -70,13 +71,18 @@ const nOf = (m) => { if (!(m in N)) throw new Error(`${m.slice(0, 8)} isn't on m
 const run = (o) => ({ id: 50, name: "ci", event: "push", head_branch: "master", head_sha: M, run_attempt: 1, status: "completed", conclusion: "success", ...o });
 const JOBS = REQUIRED_JOBS.map((name) => ({ name, conclusion: "success" }));
 const SEEDREC = { id: 1, creator: "wstein-agents", payload: { cloud: SEED, core: CORE0, n: 63, seed: true, migrations_applied: MIG }, state: "success" };
-function world({ runs = [run({})], jobs = JOBS, records = [SEEDREC] } = {}) {
+// (runs: M's push runs; older: the push runs of commits before M, by commit (none by default, as for a commit whose run
+// a newer push replaced); jobsOf: a run's jobs by its id, JOBS by default)
+function world({ runs = [run({})], jobs = JOBS, records = [SEEDREC], older = {}, jobsOf = {} } = {}) {
   const routes = { [`/repos/${REPO}/branches/master`]: { commit: { sha: M } } };
   const lists = {
-    [`/repos/${REPO}/actions/runs?head_sha=${M}&event=push&branch=master`]: { items: runs, key: "workflow_runs" },
     [`/repos/${REPO}/deployments?environment=dev-site`]: { items: records.map((r) => ({ id: r.id, creator: { login: r.creator }, payload: r.payload })) },
   };
-  for (const r of runs) lists[`/repos/${REPO}/actions/runs/${r.id}/attempts/1/jobs`] = { items: jobs, key: "jobs" };
+  const at = { ...Object.fromEntries(ORDER.map((c) => [c, []])), ...older, [M]: runs };
+  for (const [c, rs] of Object.entries(at)) {
+    lists[`/repos/${REPO}/actions/runs?head_sha=${c}&event=push&branch=master`] = { items: rs, key: "workflow_runs" };
+    for (const r of rs) lists[`/repos/${REPO}/actions/runs/${r.id}/attempts/1/jobs`] = { items: jobsOf[r.id] ?? jobs, key: "jobs" };
+  }
   for (const r of records) routes[`/repos/${REPO}/deployments/${r.id}/statuses?per_page=1`] = [{ state: r.state }];
   return { routes, lists };
 }
@@ -107,6 +113,55 @@ test("plan: a re-run, a run still going, a red run, or a required job missing or
 test("plan: master's runs not all read (N3) waits", async () => {
   const w = world({ runs: Array.from({ length: 1001 }, (_, i) => run({ id: 100 + i, name: "other" })) });
   assert.match((await plan(w)).deploy.reason, /weren't all read/);
+});
+
+test("plan, the candidate: M's run still going, the commit before it green: that commit is deployed, built and recorded, with its own n", async () => {
+  const d = await plan(world({ runs: [run({ status: "in_progress", conclusion: null })], older: { [DEP]: [run({ id: 61, head_sha: DEP })] } }));
+  assert.equal(d.deploy.action, "deploy", d.deploy.reason);
+  assert.deepEqual([d.head, d.main, d.lock, d.deploy.main, d.deploy.core, d.deploy.n], [M, DEP, DEP, DEP, DEP, 75]);
+  assert.equal(d.candidate.behind, 1);
+  assert.equal(d.candidate.skipped[0].commit, M);
+  assert.match(d.candidate.skipped[0].reason, /in_progress/);
+  // (M green: M itself, nothing skipped)
+  const m = await plan(world({ older: { [DEP]: [run({ id: 61, head_sha: DEP })] } }));
+  assert.deepEqual([m.main, m.candidate.behind, m.candidate.skipped.length, m.deploy.n], [M, 0, 0, 80]);
+});
+
+test("plan, the candidate: past a red run and a commit with no run (its pending run replaced); each older commit judged by the same rules", async () => {
+  const d = await plan(world({ runs: [], older: { [DEP]: [run({ id: 61, head_sha: DEP, conclusion: "failure" })], [OLD]: [run({ id: 62, head_sha: OLD })] } }));
+  assert.equal(d.deploy.action, "deploy", d.deploy.reason);
+  assert.deepEqual([d.main, d.deploy.n, d.candidate.behind], [OLD, 70, 2]);
+  assert.deepEqual(d.candidate.skipped.map((s) => s.commit), [M, DEP]);
+  // (an older commit's re-run, or a required job missing from it, doesn't make it a candidate either)
+  for (const older of [{ [DEP]: [run({ id: 61, head_sha: DEP, run_attempt: 2 })] }, { [DEP]: [run({ id: 61, head_sha: DEP })] }]) {
+    const e = await plan(world({ runs: [], older, jobsOf: { 61: JOBS.slice(1) } }));
+    assert.equal(e.main, M, JSON.stringify(older));
+    assert.equal(e.deploy.action, "skip");
+    assert.match(e.deploy.reason, /no push run of ci at 33333333/);
+  }
+});
+
+test("plan, the candidate: never the baseline's commit or anything older; none ready: M itself, with M's own reason", async () => {
+  // (DEV runs DEP: OLD is green but older, so nothing is new to deploy)
+  const rec = { id: 2, creator: "github-actions[bot]", payload: { cloud: DEP, core: DEP, n: 75, migrations_applied: MIG }, state: "success" };
+  const d = await plan(world({ runs: [run({ status: "queued", conclusion: null })], records: [rec, SEEDREC], older: { [OLD]: [run({ id: 62, head_sha: OLD })] } }));
+  assert.equal(d.deploy.action, "skip");
+  assert.equal(d.main, M);
+  assert.match(d.deploy.reason, /queued/);
+  assert.deepEqual(d.candidate.skipped.map((s) => s.commit), [M]);
+});
+
+test("plan, the candidate: looked for at most CANDIDATE_DEPTH commits back; a green commit whose wasm pins aren't its own build is passed over", async () => {
+  let asked = null;
+  await plan(world(), { git: { firstParents: (rev, max) => ((asked = max), git().firstParents(rev, max)) } });
+  assert.equal(asked, CANDIDATE_DEPTH);
+  const stale = JSON.stringify({ v: 1, source: "0".repeat(64), modules: {} });
+  const d = await plan(world({ older: { [DEP]: [run({ id: 61, head_sha: DEP })], [OLD]: [run({ id: 62, head_sha: OLD })] } }), {
+    git: { show: (rev, path) => (path === "wasm/pins.json" && rev !== OLD ? stale : git().show(rev, path)) },
+  });
+  assert.equal(d.deploy.action, "deploy", d.deploy.reason);
+  assert.deepEqual([d.main, d.candidate.behind], [OLD, 2]);
+  assert.match(d.candidate.skipped[1].reason, /wasm pins/);
 });
 
 test("plan: wasm pins that aren't M's own source's build: no deploy (the release build would refuse them)", async () => {

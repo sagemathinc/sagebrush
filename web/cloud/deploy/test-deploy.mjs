@@ -867,6 +867,33 @@ test("gitOps(core).migrations: core's two migration directories at a commit, mer
   }
 });
 
+test("gitOps.firstParents: a commit and those before it on its first-parent line, newest first, at most max; a merged branch's commits never", async () => {
+  const { gitOps } = await import("../auto-dev/git.mjs");
+  const { mkdtempSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { execFileSync } = await import("node:child_process");
+  const repo = mkdtempSync(join(tmpdir(), "first-parents-"));
+  const git = (...a) => execFileSync("git", ["-C", repo, "-c", "user.email=t@t", "-c", "user.name=t", ...a], { encoding: "utf8" }).trim();
+  try {
+    git("init", "-q", "-b", "master");
+    git("commit", "-q", "--allow-empty", "-m", "a"); const a = git("rev-parse", "HEAD");
+    git("commit", "-q", "--allow-empty", "-m", "b"); const b = git("rev-parse", "HEAD");
+    git("checkout", "-q", "-b", "side");
+    git("commit", "-q", "--allow-empty", "-m", "s"); const s = git("rev-parse", "HEAD");
+    git("checkout", "-q", "master");
+    git("merge", "-q", "--no-ff", "-m", "m", "side"); const m = git("rev-parse", "HEAD");
+    const g = gitOps(repo);
+    assert.deepEqual(g.firstParents(m, 10), [m, b, a]);
+    assert.ok(!g.firstParents(m, 10).includes(s));
+    assert.deepEqual(g.firstParents(m, 2), [m, b]);
+    // (no commit, or no positive max: none)
+    for (const [rev, max] of [["HEAD", 3], [m, 0], [m, -1], [m, 1.5], [m, undefined]]) assert.deepEqual(g.firstParents(rev, max), [], `${rev} ${max}`);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
 // ---- the release build's core wasm (web/cloud/deploy/core-wasm.mjs --release): a core whose pins are another source's build
 // is refused before anything is fetched; one whose pins are its own passes that check.  A tiny core checkout with
 // core's pinsState rule (its shape: sourceOf over SOURCE_PATHS at HEAD, against pins.json's source).
