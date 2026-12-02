@@ -1,5 +1,12 @@
 # The coercion model: parents, elements, conversion and coercion
 
+**The principle (William, Dec 2, 2026).** *"These basics are tricky. We did work them out in sagemath as correctly as
+we could and our decisions stood the test of time."* So for the basics (types, parents, `int` against `Integer`,
+division, coercion), SageMath's behaviour is the default. Sagebrush deviates only where Sage was technically
+constrained, such as X7 (Cython can't subclass `int`), or silently wrong, such as Sage's misrounded conversion of
+algebraic numbers (sage-tests/test_b104_p1.deviations.md). Each deviation is recorded with its reason: in the
+exceptions table below, or in a test's deviations file.
+
 Status: draft r4 for review by ENGINE and NUMERIC (Nov 29, 2026). r2 answers ENGINE's E1-E7 on r1, r3 NUMERIC's
 N1-N5, and r4 the Codex review's seven items on r1 (K1-K6; K7, cache lifecycle, is r2's E1 and E2), both lanes' notes
 on r3, the numpy question, and NUMERIC's N6 on r4 (the embedded-field precision wording). r5 answers the Codex review's K5 and K7 on r4
