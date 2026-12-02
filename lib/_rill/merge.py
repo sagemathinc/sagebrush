@@ -36,6 +36,8 @@ from .eval import NotSupported, RError
 from .values import MISSING, NULL, Lang, RVector, sym
 
 _RANK = {"logical": 0, "integer": 1, "double": 2}
+# a name's bytes per character (UCS-4, the widest storage of a string)
+NAME_CHAR_BYTES = 4
 # (a row's key while the rows are matched: its tuple and its entry in y's table of keys, beyond the key values
 # themselves, at most a double each; measured on the CLI's engine and CPython's tracemalloc, and pinned in
 # test/rill.test.ts)
@@ -154,7 +156,7 @@ def merge(sess, call, args):
             raise NotSupported("merge() of %s that isn't a data frame" % what)
     # (the plan, each made a column at a time: the names, the keys' positions, the result's names; kept while the
     # rows are matched and the result is made, its bytes joining their reservations)
-    held = (len(x.data) + len(y.data)) * PLAN_COL_BYTES
+    held = (len(x.data) + len(y.data)) * PLAN_COL_BYTES + NAME_CHAR_BYTES * _name_chars(x, y, _arg(args, "suffixes"))
     with mem.reserve(0, "list", extra_bytes=held):
         x_, y_, bx, by_, kinds, names, flags = _plan(call, args, x, y)
     all_x, all_y, order = flags
@@ -163,6 +165,19 @@ def merge(sess, call, args):
     else:
         pairs = None
     return _result(x, y, bx, by_, kinds, pairs, order, names, held)
+
+
+def _name_chars(x, y, suffixes):
+    """A bound on the characters of the result's names, counted before any is made: every name with the longer
+    suffix (a suffixed name is new text, kept until the result is made)."""
+    longest = 2
+    if isinstance(suffixes, RVector) and suffixes.type == "character":
+        longest = max([len(e) for e in suffixes.data[:2] if e is not None] + [0])
+    total = 0
+    for df in (x, y):
+        for n in df.attrs["names"].data:
+            total += (len(n) if n is not None else 2) + longest
+    return total
 
 
 def _plan(call, args, x, y):

@@ -698,8 +698,9 @@ cases = {
   # (merge: the plan, merge.PLAN_COL_BYTES a column; then each row's key, a double, and merge.KEY_ROW_BYTES a row;
   # then, the largest, the result: 50 rows of one double column and their automatic row names, each row's sort key
   # (a double) and merge.PAIR_BYTES, the column's PLAN_COL_BYTES, and the plan and the first step's KEY_ROW_BYTES a
-  # row still held)
-  "merge(dz, dz)": 50 * 32 + 50 * 64 + 50 * 64 + 50 * 128 + 320 + 2 * 320 + 100 * 96,
+  # row still held, with its names' characters: "a" each side and the longer suffix, 2 * (1 + 2) at
+  # merge.NAME_CHAR_BYTES)
+  "merge(dz, dz)": 50 * 32 + 50 * 64 + 50 * 64 + 50 * 128 + 320 + 2 * 320 + 4 * 6 + 100 * 96,
 }
 TAG = "t" * 1001
 cases["c(%s = x)" % TAG] = 50 * 32 * 2 + 50 * 136 * 2 + 4 * (50 * 1001 + 91)
@@ -1721,7 +1722,8 @@ print(json.dumps([max(samples) - base, 20000 * mem.ELEMENT_BYTES["double"] + 200
 });
 
 // merge() of 20,000 rows on a string and a double key, and of 50,000 on a double key, all = TRUE and sorted, of one row
-// of 5,000 key columns a side, and of 50,000 rows by none and no columns: what it holds beyond its inputs (CPython's
+// of 5,000 key columns a side, of 50,000 rows by none and no columns, and with a 100,000-character suffix or column
+// name (new name text): what it holds beyond its inputs (CPython's
 // traced memory) fits what is open at each reservation it enters, with that reservation, at each sort, set, sum and
 // zip it makes inside one, and at its peak; with no memory, merge() of 50,000 rows is refused at its first
 // reservation, before it builds anything per row
@@ -1737,11 +1739,16 @@ s = Session(lambda t: None, lambda t: None)
 for src in ['a <- data.frame(s = paste0("k", 1:20000), n = (1:20000) + 0.5, v = 1:20000)',
             'b <- data.frame(s = paste0("k", 20001:2), n = (20001:2) + 0.5, w = (1:20000) * 2)',
             'p <- data.frame(k = (1:50000) + 0.5, v = 1:50000)', 'q <- data.frame(k = (50000:1) + 0.5, w = 1:50000)',
-            "zx <- data.frame(k = 1:50000)[FALSE]", "zy <- data.frame(k = 1)[FALSE]"]:
+            "zx <- data.frame(k = 1:50000)[FALSE]", "zy <- data.frame(k = 1)[FALSE]",
+            'sf <- paste(rep("s", 100000), collapse = "")', "s1 <- data.frame(k = 1, v = 10)",
+            "s2 <- data.frame(k = 1, v = 20)"]:
     s.evaluate(parse(src)[0])
 # (one row of 5,000 key columns each side: merge's plan is a column at a time)
 from _rill.values import RVector
 from _rill.frames import make_df, _auto_rows
+# (a column named by 100,000 characters each side, suffixed in the result)
+for nm, v in (("l1", 10.0), ("l2", 20.0)):
+    s.globals[nm] = make_df([RVector("double", [1.0]), RVector("double", [v])], ["k", "v" * 100000], _auto_rows(1))
 for nm in ("wx", "wy"):
     s.globals[nm] = make_df([RVector("double", [float(i)]) for i in range(5000)], ["k%d" % i for i in range(5000)],
                             _auto_rows(1))
@@ -1762,7 +1769,8 @@ def sampled(f):
             note(tracemalloc.get_traced_memory()[0] - base - mem.open_bytes())
         return r
     return run
-for src in ["merge(a, b, all = TRUE)", "merge(p, q, all = TRUE)", "merge(wx, wy)", "merge(zx, zy)"]:
+for src in ["merge(a, b, all = TRUE)", "merge(p, q, all = TRUE)", "merge(wx, wy)", "merge(zx, zy)",
+            'merge(s1, s2, by = "k", suffixes = c(sf, ".y"))', 'merge(l1, l2, by = "k")']:
     e = parse("r <- " + src)[0]
     s.evaluate(e)
     s.evaluate(parse("rm(r)")[0])
@@ -1806,7 +1814,8 @@ print(json.dumps(out))
   const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
   // (within 4 KB: the evaluator's own frames and arguments for the call, beyond merge's)
   for (const [src, n] of [["merge(a, b, all = TRUE)", 20001], ["merge(p, q, all = TRUE)", 50000], ["merge(wx, wy)", 1],
-                          ["merge(zx, zy)", 50000]] as const) {
+                          ["merge(zx, zy)", 50000], ['merge(s1, s2, by = "k", suffixes = c(sf, ".y"))', 1],
+                          ['merge(l1, l2, by = "k")', 1]] as const) {
     const [over, rows] = got[src];
     assert.equal(rows, n, `${src}: the merge is built`);
     assert.ok(over <= 4096, `${src}: ${over} bytes held beyond the reservations`);

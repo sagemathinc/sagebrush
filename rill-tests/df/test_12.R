@@ -131,3 +131,7 @@ dim(merge(data.frame(k = 1:5)[FALSE], data.frame(k = 1)[FALSE]))
 #-- merge-by-row-names
 a <- data.frame(id = c(3, 1), x = c("c", "a")); b <- data.frame(id = c(1, 3), y = c(10, 30))
 merge(a, b, by = 0)
+#-- merge-long-suffix
+sf <- paste(rep("s", 100000), collapse = "")
+z <- merge(data.frame(k = 1, v = 10), data.frame(k = 1, v = 20), by = "k", suffixes = c(sf, ".y"))
+c(dim(z), nchar(names(z)))
