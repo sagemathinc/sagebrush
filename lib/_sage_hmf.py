@@ -1703,7 +1703,7 @@ class _QuadraticField:
             sage: Q.gens(7), Q.gens(K.primes_above(7)[0]), Q.gens([b, 3])  # sagebrush only
             ([[7, 0]], [[7, 0], [3, 1]], [[1, 1], [3, 0]])
         """
-        if type(X) is int or type(X) is _CallableInt or (hasattr(X, "parent") and hasattr(X, "list")):
+        if type(X) is int or type(X) is _CallableInt or type(X) is _NativeInteger or (hasattr(X, "parent") and hasattr(X, "list")):
             return [self.elt(X)]
         if hasattr(X, "gens") and hasattr(X, "number_field"):
             if X.number_field() is not self.K:

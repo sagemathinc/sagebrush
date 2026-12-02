@@ -20,6 +20,7 @@ import math as _m
 import random as _random
 import collections as _collections
 from fractions import Fraction as _F
+from _sage_lang import _NativeInteger
 import sys as _sys
 
 
@@ -997,6 +998,9 @@ class IntegerMod:
         if isinstance(b, IntegerMod) or getattr(b, "_is_ffmatrix", False):
             return NotImplemented
         if isinstance(b, (int, float, _F)) or type(b).__name__ in ("Rational", "Integer"):
+            if type(b) is int and _NativeInteger is not None:
+                # (a Python int base gives an Integer, as Sage's int(3)^GF(2)(1))
+                b = _NativeInteger(b)
             return b ** self._v
         return NotImplemented
 
