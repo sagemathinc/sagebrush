@@ -1003,6 +1003,161 @@ def _as_cplx(e, t):
     return coerce_elt(e, t, "complex")
 
 
+# ---------------------------------------------------------------- eigen
+
+# (outside these bounds on its largest entry, LAPACK rescales the matrix before its eigenvalues (dsyevr, dsterf),
+# with a rounding Rill doesn't reproduce: refused)
+_EIGEN_RANGE = (1e-120, 1e75)
+# (the strings R's if() reads as TRUE and FALSE)
+_IF_STRINGS = {"TRUE": True, "true": True, "T": True, "True": True,
+               "FALSE": False, "false": False, "F": False, "False": False}
+
+
+def _dlaev2(a, b, c):
+    """The eigen decomposition of the symmetric 2 x 2 [[a, b], [b, c]], as LAPACK's DLAEV2 computes it (BSD): the
+    eigenvalue of larger absolute value rt1, the other rt2, and (cs1, sn1), rt1's unit eigenvector."""
+    import math
+    sm, df, tb = a + c, a - c, b + b
+    adf, ab = abs(df), abs(tb)
+    acmx, acmn = (a, c) if abs(a) > abs(c) else (c, a)
+    if adf > ab:
+        rt = adf * math.sqrt(1.0 + (ab / adf) ** 2)
+    elif adf < ab:
+        rt = ab * math.sqrt(1.0 + (adf / ab) ** 2)
+    else:
+        rt = ab * math.sqrt(2.0)
+    if sm < 0.0:
+        rt1, sgn1 = 0.5 * (sm - rt), -1
+        rt2 = (acmx / rt1) * acmn - (b / rt1) * b
+    elif sm > 0.0:
+        rt1, sgn1 = 0.5 * (sm + rt), 1
+        rt2 = (acmx / rt1) * acmn - (b / rt1) * b
+    else:
+        rt1, rt2, sgn1 = 0.5 * rt, -0.5 * rt, 1
+    if df >= 0.0:
+        cs, sgn2 = df + rt, 1
+    else:
+        cs, sgn2 = df - rt, -1
+    if abs(cs) > ab:
+        ct = -tb / cs
+        sn1 = 1.0 / math.sqrt(1.0 + ct * ct)
+        cs1 = ct * sn1
+    elif ab == 0.0:
+        cs1, sn1 = 1.0, 0.0
+    else:
+        tn = -cs / tb
+        cs1 = 1.0 / math.sqrt(1.0 + tn * tn)
+        sn1 = tn * cs1
+    if sgn1 == sgn2:
+        cs1, sn1 = -sn1, cs1
+    return rt1, rt2, cs1, sn1
+
+
+def _if_logical(v):
+    """v as R's if() reads it, or None where if() errors (NA, length other than 1, other kinds)."""
+    from . import factors
+    if not isinstance(v, RVector) or len(v.data) != 1 or v.data[0] is None or factors.is_factor(v):
+        return None
+    e = v.data[0]
+    if v.type == "logical":
+        return e
+    if v.type in ("integer", "double"):
+        return None if e != e else e != 0
+    if v.type == "character":
+        return _IF_STRINGS.get(e)
+    return None
+
+
+def eigen(sess, call, args):
+    """eigen(x, symmetric, only.values, EISPACK): a symmetric matrix's eigenvalues, decreasing, with their unit
+    eigenvectors for sizes 1 and 2 (LAPACK's, signs included: rill-tests/mat/), class "eigen"; R reads the lower
+    triangle.  A nonsymmetric matrix, and a symmetric one's eigenvectors past size 2, are refused."""
+    import math
+    from . import factors
+    a = dict(args)
+    x = a["x"]
+    if factors.is_factor(x):
+        raise RError("infinite or missing values in 'x'", call)
+    if not isinstance(x, RVector) or x.type not in ("logical", "integer", "double", "character"):
+        if isinstance(x, RVector) and x.type == "complex":
+            raise NotSupported("eigen() of a complex matrix")
+        raise NotSupported("eigen() of this kind of value")
+    if x.attrs and "class" in x.attrs:
+        raise NotSupported("eigen() of a classed value")
+    nr, nc = dims(x) or (len(x.data), 1)
+    if nr != nc:
+        raise RError("non-square matrix in 'eigen'", call)
+    n = nr
+    if n == 0:
+        raise RError("0 x 0 matrix", call)
+    if x.type == "character" or any(e is None or e != e or e in (math.inf, -math.inf) for e in x.data):
+        raise RError("infinite or missing values in 'x'", call)
+    v = [float(e) for e in x.data]
+    if "symmetric" in a:
+        symmetric = _if_logical(a["symmetric"])
+        if symmetric is None:
+            raise NotSupported("eigen(symmetric =) that isn't TRUE or FALSE")
+    else:
+        # (exactly symmetric; R also takes a matrix symmetric within a tolerance, which Rill refuses below)
+        symmetric = all(v[j * n + i] == v[i * n + j] for j in range(n) for i in range(j + 1, n))
+    only = False
+    if "only.values" in a:
+        o = a["only.values"]
+        if not isinstance(o, RVector) or len(o.data) > 1:
+            raise NotSupported("eigen(only.values =) of this kind or of length more than 1")
+        only = _if_logical(o)
+        if only is None:
+            raise RError("invalid 'only.values' argument", call)
+    if not symmetric:
+        raise NotSupported("eigen() of a nonsymmetric matrix")
+    # (the lower triangle, mirrored)
+    low = [v[min(i, j) * n + max(i, j)] for j in range(n) for i in range(n)]
+    if any(e and not _EIGEN_RANGE[0] <= abs(e) <= _EIGEN_RANGE[1] for e in low):
+        raise NotSupported("eigen() of a matrix with entries this large or this small")
+    if n > 2 and not only:
+        raise NotSupported("eigen() eigenvectors of a symmetric matrix larger than 2 x 2")
+    with mem.reserve(n * (n + 1), "double", (n * n, "double"), (n * n, "double")):
+        if n == 1:
+            values, vectors = [low[0]], [1.0]
+        elif n == 2 and only and abs(low[1]) <= math.sqrt(abs(low[0])) * math.sqrt(abs(low[3])) * 2.0 ** -53:
+            # (the values alone come of LAPACK's DSTERF, which splits off an off-diagonal this small: the
+            # diagonal itself)
+            values, vectors = sorted([low[0], low[3]], reverse=True), None
+        elif n == 2:
+            rt1, rt2, cs, sn = _dlaev2(low[0], low[1], low[3])
+            # (rt2's vector is (-sn, cs); LAPACK orders them increasing, a tie unswapped; R reverses that)
+            pairs = [(rt2, [-sn, cs]), (rt1, [cs, sn])]
+            if rt2 > rt1:
+                pairs.reverse()
+            values, vectors = [pairs[1][0], pairs[0][0]], pairs[1][1] + pairs[0][1]
+        else:
+            import _nplinalg
+            w, _ = _nplinalg.eigh(_array(low, n, n), False)
+            values = sorted((float(e) for e in w.tolist()), reverse=True)
+            top = max(abs(e) for e in values)
+            if any(abs(e) <= 1e-10 * top for e in values):
+                # (an eigenvalue at rounding level: its digits are LAPACK's rounding, which Rill doesn't reproduce)
+                raise NotSupported("eigen() of a matrix with an eigenvalue this close to 0")
+            vectors = None
+    out = [("values", RVector("double", values)),
+           ("vectors", NULL if only else _make("double", vectors, n, n))]
+    attrs = {"names": RVector("character", [k for k, _ in out])}
+    if not only:
+        attrs["class"] = RVector("character", ["eigen"])
+    return RList([e for _, e in out], attrs)
+
+
+def print_eigen(sess, v, digits):
+    """print.eigen: its heading, then the list without its class, each element under its tag and followed by a
+    blank line (a list holding a matrix, which Rill's list printing doesn't take yet)."""
+    from .base import print_value
+    sess.write_out("eigen() decomposition\n")
+    for name, e in zip(v.attrs["names"].data, v.data):
+        sess.write_out("$%s\n" % name)
+        print_value(sess, e, digits)
+        sess.write_out("\n")
+
+
 # the builtins base.py registers, by R name (each reached through base._lazy at its first call)
 ENTRIES = {
     "matrix": matrix,
@@ -1016,6 +1171,7 @@ ENTRIES = {
     "det": det,
     "chol": chol,
     "chol2inv": chol2inv,
+    "eigen": eigen,
     "diag": diag,
     "outer": outer,
     # (X %o% Y is outer(X, Y))

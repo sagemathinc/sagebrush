@@ -498,6 +498,10 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:eigen": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:det": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"

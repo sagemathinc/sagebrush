@@ -1004,6 +1004,10 @@ def print_value(sess, v, digits=None):
         from .lm import print_lm
         print_lm(sess, v, digits)
         return
+    if isinstance(v, RList) and v.attrs and "class" in v.attrs and list(v.attrs["class"].data) == ["eigen"]:
+        from .mat import print_eigen
+        print_eigen(sess, v, digits)
+        return
     if isinstance(v, RList) and v.attrs and "class" in v.attrs and "summary.lm" in v.attrs["class"].data:
         from .lm import print_summary_lm
         print_summary_lm(sess, v, digits)
@@ -1455,6 +1459,7 @@ solve_ = _lazy("mat", "solve")
 det_ = _lazy("mat", "det")
 chol_ = _lazy("mat", "chol")
 chol2inv_ = _lazy("mat", "chol2inv")
+eigen_ = _lazy("mat", "eigen")
 diag_ = _lazy("mat", "diag")
 outer_ = _lazy("mat", "outer")
 model_frame_ = _lazy("models", "model.frame")
@@ -1631,6 +1636,7 @@ FORMALS = {
     "det": Closure("x", DOTS, required=("x",)),
     "chol": Closure("x", DOTS, required=("x",)),
     "chol2inv": Closure("x", "size", "LINPACK", required=("x",)),
+    "eigen": Closure("x", "symmetric", "only.values", "EISPACK", required=("x",)),
     "diag": Closure("x", "nrow", "ncol", "names"),
     "outer": Closure("X", "Y", "FUN", DOTS, required=("X", "Y")),
     "%o%": Closure("X", "Y"),
@@ -1767,6 +1773,7 @@ BUILTINS["solve"] = solve_
 BUILTINS["det"] = det_
 BUILTINS["chol"] = chol_
 BUILTINS["chol2inv"] = chol2inv_
+BUILTINS["eigen"] = eigen_
 BUILTINS["diag"] = diag_
 BUILTINS["outer"] = outer_
 BUILTINS["read.csv"] = read_csv_

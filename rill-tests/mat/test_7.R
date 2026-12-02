@@ -1,0 +1,52 @@
+# Rill corpus: eigen() of symmetric matrices (lib/_rill/mat.py), against R 4.5.3: values, and for sizes 1 and 2
+# the eigenvectors with LAPACK's signs.
+# Each case runs in a fresh R session; its recorded output is test_7.out.json (run.py --regen).
+#-- eigen-intro
+Sm <- matrix(c(2, 1, 1, 2), nrow = 2); ev <- eigen(Sm); ev; evals <- eigen(Sm)$values; evals; eigen(Sm)
+evals <- eigen(Sm, only.values = TRUE)$values; evals; eigen(Sm, only.values = TRUE)
+#-- eigen-list
+ev <- eigen(matrix(c(2, 1, 1, 2), 2)); class(ev); names(ev); length(ev); ev[[1]]; ev[["vectors"]]; ev$vec; ev$values[1]
+ev$vectors %*% diag(ev$values) %*% t(ev$vectors)
+#-- eigen-signs-2x2
+eigen(matrix(c(-2, 1, 1, -2), 2)); eigen(matrix(c(1, 2, 2, 1), 2)); eigen(matrix(c(0, 1, 1, 0), 2)); eigen(matrix(c(0, -2, -2, 0), 2))
+eigen(matrix(c(-0.51, -1.568, -1.568, 0.416), 2)); eigen(matrix(c(-1.846, -0.636, -0.636, 0), 2)); eigen(matrix(c(0.444, 1.117, 1.117, -1.318), 2))
+#-- eigen-signs-diagonal
+eigen(diag(2)); eigen(matrix(0, 2, 2)); eigen(matrix(c(5, 0, 0, 3), 2)); eigen(matrix(c(3, 0, 0, 5), 2)); eigen(matrix(c(-3, 0, 0, 5), 2))
+eigen(matrix(c(TRUE, FALSE, FALSE, TRUE), 2))
+#-- eigen-digits
+e <- eigen(matrix(c(0.5, -1, -1, 3), 2)); print(e$values, digits = 17); print(e$vectors, digits = 17)
+e <- eigen(matrix(c(1e5, 0.5, 0.5, -1e5), 2)); print(e$values, digits = 17); print(e$vectors, digits = 17)
+e <- eigen(matrix(c(1, 1e-17, 1e-17, 2), 2), only.values = TRUE); print(e$values, digits = 17)
+e <- eigen(matrix(c(-0.748, 0, 0, -0.789), 2), only.values = TRUE); print(e$values, digits = 17)
+print(eigen(matrix(c(2, 1, 1, 2), 2)), digits = 3); eigen(matrix(c(1e70, 1e70, 1e70, 1e70), 2))
+#-- eigen-one
+eigen(4); eigen(c(a = 3)); eigen(matrix(-2.5, dimnames = list("a", "b")))
+#-- eigen-input-kinds
+eigen(matrix(c(2L, 1L, 1L, 2L), 2)); eigen(matrix(c(2, 1, 1, 2), 2, dimnames = list(c("a", "b"), c("c", "d"))))
+eigen(matrix(c(4, 1, 2, 3), 2), symmetric = TRUE); eigen(matrix(c(2, 1, 5, 2), 2), symmetric = 1)
+#-- eigen-arguments
+m <- matrix(c(2, 1, 1, 2), 2); eigen(m, only.values = "TRUE"); eigen(m, only.values = 0); eigen(m, symmetric = "TRUE")
+eigen(m, sym = TRUE, only = 1); eigen(m, TRUE, TRUE); eigen(m, EISPACK = TRUE)
+#-- eigen-values-larger
+eigen(matrix(c(4, 1, 2, 1, 5, 3, 2, 3, 6), 3), only.values = TRUE)
+eigen(matrix(c(2, -1, 0, 0, -1, 2, -1, 0, 0, -1, 2, -1, 0, 0, -1, 2), 4), only.values = TRUE)$values
+#-- eigen-nonsquare
+eigen(matrix(1:6, 2))
+#-- eigen-vector-nonsquare
+eigen(1:4)
+#-- eigen-empty
+eigen(matrix(numeric(0), 0, 0))
+#-- eigen-missing-values
+eigen(matrix(c(NA, 1, 1, 2), 2))
+#-- eigen-infinite-values
+eigen(matrix(c(Inf, 1, 1, 2), 2), only.values = NA)
+#-- eigen-character
+eigen(matrix(c("1", "2", "2", "1"), 2))
+#-- eigen-factor
+eigen(factor(1))
+#-- eigen-only-values-invalid
+eigen(matrix(c(2, 1, 1, 2), 2), only.values = "yes")
+#-- eigen-only-values-na
+eigen(matrix(c(2, 1, 1, 2), 2), only.values = NA)
+#-- eigen-unused-argument
+eigen(matrix(c(2, 1, 1, 2), 2), foo = 1)
