@@ -57,6 +57,9 @@ for (const [e, want] of bad) {
   n++;
 }
 assert.match(problems([node, { ...node }]).join(), /listed twice/);
+// (the same title in another file: a second entry, not a duplicate)
+assert.deepEqual(problems([node, { ...node, file: "dist/test/other.test.js" }]), []);
+n++;
 assert.match(problems({}).join(), /not an array/);
 assert.deepEqual(expired([node, rust], "2026-12-05").map((e) => e.name), [rust.name], "past its expiry: the day after");
 assert.deepEqual(expired([node, rust], "2026-12-04"), [], "on its expiry day: not yet");
@@ -129,6 +132,16 @@ test("outer", async (t) => { await t.test("inner flake", () => { throw new Error
     const longer = wrap(["q.test.mjs", "longer.test.mjs"]);
     assert.equal(longer.status, 0);
     assert.ok(longer.ok.includes(`prefix: ${node.name}`));
+    // (Codex's case: the same failing title quarantined in two files, one entry each: both files pass, their other
+    // tests run; through the CLI, so the list's own validation is part of it)
+    put("twin.test.mjs", `test(${JSON.stringify(node.name)}, () => { throw new Error("the twin flake"); });\ntest("twin control", () => {});`);
+    const both = [...entries, { ...node, file: at("twin.test.mjs") }];
+    writeFileSync(listFile, JSON.stringify(both));
+    const twins = wrap(["q.test.mjs", "twin.test.mjs"]);
+    writeFileSync(listFile, JSON.stringify(entries));
+    assert.equal(twins.status, 0, twins.out + twins.err);
+    assert.ok(twins.ok.includes("twin control") && twins.ok.includes("inner fine"), "both files' other tests ran");
+    n += 2;
     // (the long tier: everything runs, so the flake fails the run)
     assert.equal(wrap(["q.test.mjs"], { env: { SB_QUARANTINE: "off" } }).status, 1);
     // (a failing run fails the wrapper even when a later one passes)
@@ -158,6 +171,11 @@ n += 3;
     // (no files at all: an error, and the command isn't run (node --test would find test files of its own); a shard with
     // none of the files: nothing run, a pass)
     const wrapRun = (args, env = {}) => spawnSync(process.execPath, [script, "run", ...args], { encoding: "utf8", env: { ...process.env, SB_QUARANTINE_LIST: list, ...env } });
+    // (a test file in the command itself, before --files: refused, nothing run)
+    const strayRun = wrapRun(["--", process.execPath, "--test", "dist/test/sandbox-env.test.js", "--files", "dist/test/security.test.js"]);
+    assert.equal(strayRun.status, 1);
+    assert.match(strayRun.stderr, /test files go after --files, not in the command: dist\/test\/sandbox-env\.test\.js/);
+    n += 2;
     const none = wrapRun(["--", process.execPath, "-e", "process.exit(0)", "--files"]);
     assert.equal(none.status, 1);
     assert.match(none.stderr, /::error::quarantine\.mjs run: no test files given/);
@@ -213,6 +231,8 @@ n += 3;
       assert.ok(runs.length >= 1);
       // (node's own sharding would split the wrapper's runs again: the wrapper shards)
       for (const i of runs) assert.doesNotMatch(lines[i], /--test-shard/, `${job}: the wrapper shards, not node`);
+      // (and no test file in the command part, before --files: it would run outside the plan)
+      for (const i of runs) assert.doesNotMatch(lines[i].split(" --files ")[0], /\.test\.[cm]?[jt]s\b/, `${job}: test files only after --files`);
     }
     n += 3;
   }

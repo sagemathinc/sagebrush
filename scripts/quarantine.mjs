@@ -65,7 +65,8 @@ export function problems(list) {
     if (!dates) out.push(`${at}: since and expires must be dates, YYYY-MM-DD`);
     else if (!(day(e.expires) > day(e.since) && day(e.expires) - day(e.since) <= MAX_DAYS)) out.push(`${at}: expires must be 1 to ${MAX_DAYS} days after since`);
     if (!Array.isArray(e.evidence) || !e.evidence.length || !e.evidence.every((r) => Number.isInteger(r) && r > 0)) out.push(`${at}: evidence must list the failed runs' ids`);
-    const key = `${e.suite}\0${e.name}\0${e.binary ?? ""}`;
+    // (the same title in two files is two entries: each file's run skips its own)
+    const key = `${e.suite}\0${e.name}\0${e.file ?? ""}\0${e.binary ?? ""}`;
     if (seen.has(key)) out.push(`${at}: listed twice`);
     seen.add(key);
   });
@@ -137,6 +138,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     const at = args.indexOf("--files");
     if (args[0] !== "--" || at < 2) usage();
     const command = args.slice(1, at), files = args.slice(at + 1);
+    // (a test file among the command's own arguments would run beside every planned run, outside the plan)
+    const stray = command.filter((a) => /\.test\.[cm]?[jt]s$/.test(a));
+    if (stray.length) {
+      console.error(`::error::quarantine.mjs run: test files go after --files, not in the command: ${stray.join(" ")}`);
+      process.exit(1);
+    }
     // (no files at all is a broken step (an empty find), never a pass; an empty shard of some files is fine)
     if (!files.length) {
       console.error("::error::quarantine.mjs run: no test files given");
