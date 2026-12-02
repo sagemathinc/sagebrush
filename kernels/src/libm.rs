@@ -305,9 +305,13 @@ unsafe fn log_main(z: f64, k: i32, i: usize, t: &LogTab) -> f64 {
     let kd = k as f64;
     let w = kd * t.ln2hi() + logc;
     let hi = w + r;
-    let lo = w - hi + r + kd * t.ln2lo();
     let r2 = r * r;
-    lo + r2 * t.a(0) + r * r2 * (t.a(1) + r * t.a(2) + r2 * (t.a(3) + r * t.a(4))) + hi
+    // as glibc's x86-64 __log_fma, from its disassembly: GCC fuses lo's kd ln2lo,
+    // the polynomial's products and the r2 a0 and r r2 p terms (one ULP apart
+    // from the unfused sum near halfway cases; log(0x1.56b3b63a0ef03p-1) one)
+    let lo = fma(kd, t.ln2lo(), w - hi + r);
+    let p = fma(r2, fma(r, t.a(4), t.a(3)), fma(r, t.a(2), t.a(1)));
+    fma(r * r2, p, fma(r2, t.a(0), lo)) + hi
 }
 
 /// y[i] = log(x[i]), i < n; tab: (invc, logc)[128], a[5], b[11], ln2hi, ln2lo.
@@ -345,11 +349,11 @@ pub unsafe extern "C" fn vlog(x: *const f64, y: *mut f64, n: usize, tab: *const 
         let r = fma2(z, invc, f64x2_neg(one));
         let w = f64x2_add(f64x2_mul(kd, l2h), logc);
         let hi = f64x2_add(w, r);
-        let lo = f64x2_add(f64x2_add(f64x2_sub(w, hi), r), f64x2_mul(kd, l2l));
         let r2 = f64x2_mul(r, r);
-        let inner = f64x2_add(f64x2_add(a1, f64x2_mul(r, a2)), f64x2_mul(r2, f64x2_add(a3, f64x2_mul(r, a4))));
-        let mut res = f64x2_add(lo, f64x2_mul(r2, a0));
-        res = f64x2_add(res, f64x2_mul(f64x2_mul(r, r2), inner));
+        // fused as log_main's (glibc's __log_fma)
+        let lo = fma2(kd, l2l, f64x2_add(f64x2_sub(w, hi), r));
+        let p = fma2(r2, fma2(r, a4, a3), fma2(r, a2, a1));
+        let res = fma2(f64x2_mul(r, r2), p, fma2(r2, a0, lo));
         st(y.add(i), f64x2_add(res, hi));
         i += 2;
     }
