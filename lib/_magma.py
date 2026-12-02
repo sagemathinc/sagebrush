@@ -5083,6 +5083,10 @@ def _str1(v, indent, col, tail):
         # (Magma lists a set of groups in an order of its own, and names
         # DihedralGroup(3) and Sym(3) as one group: not modelled)
         raise MagmaError("printing a set of permutation groups is not supported yet")
+    if isinstance(v, MSet) and v.kind == "set" and len(v.items) > 1 and any(isinstance(x, MSet) for x in v.items):
+        # (Magma prints a set of sets in an order of its own, which depends on how the set was made: two equal
+        # sets can print differently; not modelled, so not guessed)
+        raise MagmaError("printing a set of sets is not supported yet")
     if isinstance(v, (MSeq, MSet)):
         o, c = _brackets(v)
         raw = v.ordered() if isinstance(v, MSet) else list(v)

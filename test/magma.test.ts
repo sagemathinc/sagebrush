@@ -2836,3 +2836,19 @@ test("a call is located by the binding in scope at it: an optional parameter is,
   // a variable assigned a named function's name later is a variable again
   assert.match(magmaToPython("function g(n) return n; end function;\ng := ChangeRing;\ng(1, 2);\n"), /_m\._call(_bare)?\(\(3, 2\), g, 1, 2\)/);
 });
+
+test("a set of sets is printed only when it has one element: Magma's order for more depends on how it was made, so it is refused in words, not guessed (Magma Handbook worked examples)", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  const cases = [
+    "S := { {1,2}, {3,4}, {1,3} }; S;",
+    "function choose(S, k) if k eq 0 then return { { } }; else return &join{ { s join { x } : s in choose(S diff { x }, k-1) } : x in S }; end if; end function; choose({ 1, 2, 3, 4 }, 2);",
+    "print [ { {1}, {2} } ];",
+  ];
+  for (const src of cases) {
+    const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src + '\nprint "AFTER";\n', encoding: "utf8", timeout: WALL(60000) });
+    assert.equal(r.status, 0, src + r.stderr);
+    assert.match(r.stdout.replace(/\s+/g, " "), /printing a set of sets is not supported yet/, src + "\n" + r.stdout);
+    assert.match(r.stdout, /AFTER\n$/, src);
+  }
+});
