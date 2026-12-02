@@ -3,11 +3,13 @@
 // for each as the oracle. A fixture's folder has:
 //   - main.tex: the document;
 //   - tex.txt: its PDF's text, `pdftotext -enc UTF-8 main.pdf tex.txt` after `latexmk -pdf main.tex` (TeX Live 2025);
-//   - expect.json: what the preview must reach, a ratchet: {"recall": the least share of TeX's tokens the preview shows,
-//     "stray": the most tokens the preview shows that TeX's PDF doesn't (a chip's name, an argument shown as text),
-//     "problems": the most problems check says, "note": why, where one isn't 1, 0 and 0}.
-// The tokens are bench/latex/fidelity.mjs's (words of letters or digits, lowercased, one-letter words dropped); TeX's
-// page number, a line of digits alone at the end, is not one.
+//   - expect.json: what the preview shows today, exactly, so any change is seen: {"recall": the share of TeX's tokens
+//     the preview shows (4 decimals), "stray": the tokens the preview shows that TeX's body text doesn't (a chip's
+//     name, an argument shown as text, page furniture leaked into the body), "problems": the problems check says,
+//     "furniture": the tokens of TeX's page furniture, not body text, each taken out once ("1", the page number, when
+//     it isn't given; the preview is one long page and shows none), "note": why, where the numbers aren't 1, 0 and 0}.
+// The tokens are bench/latex/fidelity.mjs's (words of letters or digits, lowercased, one-letter words dropped). Page
+// furniture is taken out by token, not by line: pdftotext can place a footer's page number before the body's last line.
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import katex from "katex";
@@ -20,10 +22,15 @@ export const FIXTURES = new URL("../../test/fixtures/latex/packages/", import.me
 /** The fixtures' names. */
 export const fixtureNames = () => readdirSync(FIXTURES, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
 
-/** A fixture's TeX text as tokens, its page number dropped. */
+/** A fixture's TeX text as tokens, its page furniture (expect.json's "furniture", else the page number "1") taken out. */
 export function texTokens(name) {
-  const txt = readFileSync(join(FIXTURES, name, "tex.txt"), "utf8").replace(/\f/g, "\n").replace(/\n\s*\d+\s*\n*$/, "\n");
-  return tokens(txt);
+  const t = tokens(readFileSync(join(FIXTURES, name, "tex.txt"), "utf8"));
+  for (const w of expectOf(name).furniture ?? ["1"]) {
+    const k = t.get(w);
+    if (!k) throw new Error(name + ": furniture token " + JSON.stringify(w) + " isn't in tex.txt");
+    if (k === 1) t.delete(w); else t.set(w, k - 1);
+  }
+  return t;
 }
 
 /** A fixture rendered by the preview's engine, with KaTeX's HTML (not its MathML, which would count math twice). */
