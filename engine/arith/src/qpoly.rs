@@ -1028,13 +1028,18 @@ pub fn compose_reply<R>(
     let caps = Caps { int: zmul::Caps { peak: u64::MAX, ..zmul::CAPS }, ..CAPS };
     let plan_a = admit_clear(a, request, &caps)?.unwrap();
     let plan_b = if nb == 0 { None } else { admit_clear(b, request, &caps)? };
-    let mut meter = Meter::new(plan_a.limit);
+    // The denominators' lcms run within the clearing admission's own work
+    // bound. The composition itself has no work cap (the engine cost
+    // policy): an accounting meter counts its work and polls Stop, and its
+    // memory is reserved on the ledger first.
+    let mut clear_meter = Meter::new(plan_a.limit);
     let _clear = reserve(plan_a.row + plan_b.map_or(0, |plan| plan.row))?;
-    let da = if a.sd == a.tokens { vec![1] } else { clear_lcm(a, &plan_a, &mut meter).map_err(compose_fault)? };
+    let da = if a.sd == a.tokens { vec![1] } else { clear_lcm(a, &plan_a, &mut clear_meter).map_err(compose_fault)? };
     let db = match plan_b {
-        Some(plan) if b.sd != b.tokens => clear_lcm(b, &plan, &mut meter).map_err(compose_fault)?,
+        Some(plan) if b.sd != b.tokens => clear_lcm(b, &plan, &mut clear_meter).map_err(compose_fault)?,
         _ => vec![1],
     };
+    let mut meter = Meter::accounting(u64::MAX);
     let (peak, reply) = compose_memory(a, b, na, nb, &da, &db)
         .ok_or_else(|| "the composition's memory bound overflows".to_string())?;
     let _compose = reserve(peak)?;
