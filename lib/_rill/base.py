@@ -407,11 +407,32 @@ def _factor_ops(sess, call, op, vs):
     kinds = [_factor_kind(v) for v in vs]
     if len(vs) == 2 and None not in kinds and kinds[0] != kinds[1]:
         # (a factor against an ordered one: R 4.5.3 finds two Ops methods, warns without a call and does the
-        # arithmetic on the codes, keeping the first operand's attributes: factor("a") * ordered("b") is factor a)
+        # arithmetic on the codes with arithmetic's attributes, class and levels among them: the longer operand's,
+        # or at equal lengths both, the first's first, without names under a dim (ordered("a") * factor(c("a",
+        # "b")) is a factor, and a dimensioned factor keeps its dim on either side); two different dims are
+        # non-conformable)
         methods = ['"Ops.%s"' % k for k in kinds]
         sess.warn('Incompatible methods (%s, %s) for "%s"' % (methods[0], methods[1], op))
+        a, b = vs
+        la, lb = len(a.data), len(b.data)
+        if "dim" in a.attrs and "dim" in b.attrs and a.attrs["dim"].data != b.attrs["dim"].data:
+            raise RError("non-conformable arrays", call)
         r = arith(sess, call, [(None, RVector(v.type, v.data)) for v in vs])
-        return RVector(r.type, r.data, dict(vs[0].attrs))
+        if la == 0 or lb == 0:
+            # (an empty operand: none beside a dimensioned nonempty one, as R 4.5.3 gives integer(0); else the
+            # first's, as before; R's own result here can depend on whether an operand is a temporary, backlog)
+            other = b if la == 0 else a
+            attrs = {} if len(other.data) and "dim" in other.attrs else dict(a.attrs)
+        elif la == lb:
+            attrs = {**b.attrs, **a.attrs}
+            if "dim" in attrs:
+                attrs.pop("names", None)
+        else:
+            longer, shorter = (a, b) if la > lb else (b, a)
+            if "dim" in shorter.attrs:
+                raise NotSupported("arithmetic between a dimensioned factor and a longer one")
+            attrs = dict(longer.attrs)
+        return RVector(r.type, r.data, attrs)
     if "ordered" in kinds and "factor" not in kinds:
         method, msg = "Ops.ordered", "'%s' is not meaningful for ordered factors" % op
     else:
@@ -1482,6 +1503,7 @@ FORMALS = {
     "chol2inv": Closure("x", "size", "LINPACK", required=("x",)),
     "diag": Closure("x", "nrow", "ncol", "names"),
     "outer": Closure("X", "Y", "FUN", DOTS, required=("X", "Y")),
+    "%o%": Closure("X", "Y"),
     "read.csv": Closure("file", "header", "sep", "quote", "dec", "fill", "comment.char", DOTS),
     "with": Closure("data", DOTS, required=("data",)),
     "median": Closure("x", "na.rm", DOTS, required=("x",)),
