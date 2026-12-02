@@ -42,20 +42,6 @@ export const parseWork = { fails: 0, statements: 0 };
 export const MAX_NESTING = 100, MAX_PY_NEST = 50, MAX_PY_BLOCKS = 90, CHAIN_FLAT = 32, MAX_OPS = 2000;
 export const TOO_DEEP = "this statement is nested too deeply for Sagebrush";
 export const TOO_LONG = "this expression is too long for Sagebrush";
-/** The deepest bracket nesting of generated Python code, outside its string literals. */
-export function bracketDepth(code: string): number {
-  let depth = 0, max = 0, quote = "";
-  for (let i = 0; i < code.length; i++) {
-    const c = code[i];
-    if (quote) {
-      if (c === "\\") i++;
-      else if (c === quote) quote = "";
-    } else if (c === '"' || c === "'") quote = c;
-    else if (c === "(" || c === "[" || c === "{") max = Math.max(max, ++depth);
-    else if (c === ")" || c === "]" || c === "}") depth--;
-  }
-  return max;
-}
 
 // ------------------------------------------------------------------ lexer
 
@@ -288,6 +274,21 @@ interface Fn {
   name: string; // the Python function's name ($$)
   refs: string[]; // reference (~) parameters, returned by a procedure
   procedure: boolean;
+}
+
+/** The deepest bracket nesting of generated Python code, outside its string literals. */
+export function bracketDepth(code: string): number {
+  let depth = 0, deepest = 0, quote = "";
+  for (let i = 0; i < code.length; i++) {
+    const c = code[i];
+    if (quote) {
+      if (c === "\\") i++;
+      else if (c === quote) quote = "";
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === "(" || c === "[" || c === "{") deepest = Math.max(deepest, ++depth);
+    else if (c === ")" || c === "]" || c === "}") depth--;
+  }
+  return deepest;
 }
 
 class Parser {
