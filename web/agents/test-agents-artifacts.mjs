@@ -576,6 +576,10 @@ try {
       event(tB, { type: "message_revised", message: "mb", revision: 1 });
       event(tB, { type: "text_delta", message: "mb", revision: 1, text: "still at it" });
       await until(`[...document.querySelectorAll('.turn')].some((d) => /still at it/.test(d.textContent))`);
+      // (the precondition, established rather than assumed (flake #3546: a case once ran against a page whose pairing
+      //  wasn't up yet, and the page rightly left): this page shows the agent connected, and the agent's call answers)
+      await until(`document.querySelector('#connect')?.textContent === "Connected"`, 30000);
+      for (let i = 0; i < 50 && (await call("workspace.list", { folder: "/" }).then(() => false, () => true)); i++) await sleep(200);
       await ev(click);
       await sleep(1000);
       await until(`document.readyState === "complete"`, 30000).catch(() => {}); // (a page that left: read where it is)
