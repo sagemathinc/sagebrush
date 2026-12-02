@@ -1,4 +1,4 @@
-// Expected values and errors from the Magma 2.18-5 review of PR #1846.
+// Expected values and errors from the Magma 2.18-5 review.
 F<u> := FunctionField(Rationals());
 R := IntegerRing(F);
 a := R.1/(R.1+1);
@@ -26,7 +26,7 @@ same in S;
 // The numerator is a unit, so there is no polynomial gcd to compute.
 Degree(1/(t^513+1));
 print "end";
-// ordinary quotients over Q compute, with no fixed work cap (ENGINE on #1846)
+// ordinary quotients over Q compute, with no fixed work cap
 q := t^40/(t^20 + 1); print Degree(Numerator(q)), Degree(Denominator(q)), q*(t^20 + 1) eq t^40;
 q := (t + 1)^50/(t - 1)^50; print Degree(Numerator(q)), Degree(Denominator(q)), q*(t - 1)^50 eq (t + 1)^50;
 q := (t^120 - 1)/(t^60 + 3); print Degree(Numerator(q)), Degree(Denominator(q));

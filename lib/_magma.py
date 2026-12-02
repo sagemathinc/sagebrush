@@ -6649,8 +6649,8 @@ def _fun_poly_quotient(F, a, b):
     Over Q or Z (a session polynomial's own ring) the quotient is computed as
     before this field existed, by the fraction field's arithmetic, with no
     fixed work or size caps: x^40/(x^20 + 1) and (x + 1)^50/(x - 1)^50 are
-    immediate, and a refusal there would block feasible work (ENGINE on
-    #1846); only characteristic p goes through R0a's admission."""
+    immediate, and a refusal there would block feasible work; only
+    characteristic p goes through R0a's admission."""
     if F._char == 0:
         R = F._backend_ring
         if not a:
