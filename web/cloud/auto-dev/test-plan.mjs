@@ -10,7 +10,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { makeGitHub } from "./github.mjs";
-import { planCycle, inputsFrom, REQUIRED_JOBS, CANDIDATE_DEPTH } from "./plan.mjs";
+import { planCycle, inputsFrom, REQUIRED_JOBS, CANDIDATE_DEPTH, TOOLING_PATHS } from "./plan.mjs";
 import { FLAG } from "./flag.mjs";
 
 const REPO = "sagemathinc/sagebrush";
@@ -162,6 +162,25 @@ test("plan, the candidate: looked for at most CANDIDATE_DEPTH commits back; a gr
   assert.equal(d.deploy.action, "deploy", d.deploy.reason);
   assert.deepEqual([d.main, d.candidate.behind], [OLD, 2]);
   assert.match(d.candidate.skipped[1].reason, /wasm pins/);
+});
+
+test("plan, the candidate: an older commit whose deploy tooling isn't M's is passed over, green or not (N1)", async () => {
+  const seen = [];
+  const diffNames = (a, b, paths) => {
+    if (paths === TOOLING_PATHS) seen.push(a);
+    return paths === TOOLING_PATHS && a === DEP && b === M ? ["web/cloud/deploy/gates.mjs"] : [];
+  };
+  const w = world({ runs: [run({ status: "in_progress", conclusion: null })], older: { [DEP]: [run({ id: 61, head_sha: DEP })], [OLD]: [run({ id: 62, head_sha: OLD })] } });
+  const d = await plan(w, { git: { diffNames } });
+  assert.equal(d.deploy.action, "deploy", d.deploy.reason);
+  assert.deepEqual([d.main, d.deploy.n, d.candidate.behind], [OLD, 70, 2]);
+  assert.deepEqual(d.candidate.skipped.map((s) => s.commit), [M, DEP]);
+  assert.match(d.candidate.skipped[1].reason, /deploy tooling differs from master's \(web\/cloud\/deploy\/gates\.mjs\)/);
+  // (M's own tooling is never diffed against itself; each older commit is, against M)
+  assert.deepEqual(seen, [DEP, OLD]);
+  assert.deepEqual(TOOLING_PATHS, ["web/cloud/deploy", "web/cloud/auto-dev", ".github/workflows"]);
+  // (the same tooling: DEP is the candidate)
+  assert.equal((await plan(w)).main, DEP);
 });
 
 test("plan: wasm pins that aren't M's own source's build: no deploy (the release build would refuse them)", async () => {

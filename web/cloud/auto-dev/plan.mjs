@@ -74,13 +74,22 @@ async function readyAt(gh, git, repo, c) {
   return pins.state === "current" ? ci : { wait: true, reason: `the wasm pins at ${c.slice(0, 8)} are ${pins.state}${pins.reason ? ` (${pins.reason})` : ""}` };
 }
 
-// The candidate C: the newest commit on M's first-parent line, M itself first, that readyAt finds ready; looked for back
-// to, not including, the baseline's commit (nothing older is new to DEV), at most CANDIDATE_DEPTH commits.  None ready:
-// M itself with M's own answer, so the cycle says why M waits.  -> { target, ci, skipped: [{ commit, reason }] }
+// (the tooling a deploy runs from the deployed commit's own checkout: the build checks out decision.main.  A commit
+// older than M whose tooling differs from M's isn't a candidate, so a fix to it at M protects the next deploy at once
+// rather than once a commit after it is green; SEC review A's N1)
+export const TOOLING_PATHS = ["web/cloud/deploy", "web/cloud/auto-dev", ".github/workflows"];
+
+// The candidate C: the newest commit on M's first-parent line, M itself first, that readyAt finds ready and whose
+// tooling is M's; looked for back to, not including, the baseline's commit (nothing older is new to DEV), at most
+// CANDIDATE_DEPTH commits.  None ready: M itself with M's own answer, so the cycle says why M waits.
+//   -> { target, ci, skipped: [{ commit, reason }] }
 export async function candidateOf(gh, git, repo, head, base) {
   const skipped = [];
   for (const c of git.firstParents(head, CANDIDATE_DEPTH)) {
     if (base && c === base.cloud) break;
+    // (git only, before any API call: an older commit with other tooling is never one, whatever its run)
+    const tooling = c === head ? [] : git.diffNames(c, head, TOOLING_PATHS);
+    if (tooling.length) { skipped.push({ commit: c, reason: `its deploy tooling differs from master's (${tooling.slice(0, 3).join(", ")}${tooling.length > 3 ? ", ..." : ""})` }); continue; }
     const ci = await readyAt(gh, git, repo, c);
     if (ci.green) return { target: c, ci, skipped };
     skipped.push({ commit: c, reason: ci.reason });
