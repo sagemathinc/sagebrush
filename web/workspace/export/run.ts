@@ -75,6 +75,9 @@ type TestHooks = {
   /** (tests) after preflight's name check, before its measuring pass: an entry made here is one that appears mid-export */
   afterNameCheck?(): Promise<void> | void;
   onMember?(path: string): Promise<void> | void;
+  /** (tests) capture's read held this long once it has its record, inside the promise Cancel races (stoppable): a
+   * read still under way, which Cancel must not wait for */
+  readHeld?(path: string): Promise<void> | void;
   /** the tree check, after its first page of ops (a test trims the log there) */
   duringTreeScan?(): Promise<void> | void;
   /** "Last export prepared" can't be written (E1-A6's test) */
@@ -306,7 +309,7 @@ function stoppable<T>(read: Promise<T>, signal: AbortSignal): Promise<T> {
 async function capture(w: Workspace, e: Entry, signal: AbortSignal): Promise<{ entry: Entry; content: any; rev: number; at: number }> {
   let r;
   try {
-    r = await stoppable(w.readLocked(e.path, signal), signal);
+    r = await stoppable(w.readLocked(e.path, signal).then(async (x) => { await T().readHeld?.(e.path); return x; }), signal);
   } catch (err) {
     stopIf(signal);
     // (nothing at its path any more: it was moved, renamed or deleted since it was listed; there, but its contents

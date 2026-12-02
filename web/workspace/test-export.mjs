@@ -1579,6 +1579,16 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
     };
     await cancelIn("while preflight serializes a near-cap document", "preflightMember");
     await cancelIn("while a near-cap document is serialized and hashed into the archive", "onMember");
+    // (and while the document's read is itself still under way, in each phase: capture's read held 1.5 s once it has
+    // its record (the readHeld hook), Cancel clicked 100 ms into that: it stops within 250 ms, not when the read ends.
+    // Before capture raced its read against Cancel, these took the whole hold, about 1.4 s)
+    for (const [label, writing] of [["preflight", false], ["writing", true]]) {
+      await hooks(`beforeReplay: () => { window.__writing = true; }, readHeld: (p) => { if (!/^\\/Near\\./.test(p) || window.__clickAt || !!window.__writing !== ${writing}) return; return new Promise((done) => { setTimeout(() => { const b = [...document.querySelectorAll(".sbfprev button")].find((x) => x.textContent === "Cancel"); window.__clickAt = performance.now(); b?.click(); }, 100); setTimeout(done, 1500); }); }`);
+      await ev(`(() => { window.__writing = false; window.__clickAt = 0; window.__cancelledAt = 0; new MutationObserver(() => { if (!window.__cancelledAt && /The export was cancelled/.test(document.querySelector(".sbfprev")?.textContent ?? "")) window.__cancelledAt = performance.now(); }).observe(document.body, { subtree: true, childList: true, characterData: true }); return 1; })()`);
+      const r = await exportOnce(join(out, "ncr.zip"));
+      const took = await ev(`window.__cancelledAt && window.__clickAt ? window.__cancelledAt - window.__clickAt : -1`);
+      check(!!r.stopped && took >= 0 && took <= 250, "Cancel " + label + ", while a near-cap document's read is still under way, stops within 250 ms, not when the read ends: " + Math.round(took) + " ms");
+    }
     await ev(`Promise.all([${W}.remove("/Near.ipynb"), ${W}.remove("/Near.board.json")]).then(() => 1)`);
   });
 
