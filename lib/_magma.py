@@ -4338,12 +4338,12 @@ def _cmpeq_in(x, s):
     return x in s or any(_cmpeq(x, y) for y in s.items)
 
 
-def _card(s):
+def _card(s, pos=None):
     if hasattr(s, "_magma_card"):
         return s._magma_card()
     if isinstance(s, (bool, int, _Fraction)) or not hasattr(s, "__len__"):
-        # (# of a number: ##S counts #S, an integer; Magma's error, never Python's)
-        raise _bad_types("#", (s,))
+        # (# of a number: ##S counts #S, an integer; Magma's error at that #, never Python's)
+        raise _bad_types("#", (s,), pos)
     return len(s)
 
 
@@ -4582,7 +4582,10 @@ def _coerce(R, x, pos=None):
         raise
 
 
-def _apply(f, x):
+def _apply(f, x, pos=None):
+    if not callable(f) or isinstance(f, (bool, int, _Fraction, str)):
+        # (x @ n of a number: 3 @ #S @ F applies #S first; Magma's error at the @, never Python's)
+        raise _bad_types("@", (x, f), pos)
     return f(x)
 
 

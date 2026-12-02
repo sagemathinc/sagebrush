@@ -51,3 +51,6 @@ true!3;
 Z := Integers(); F := map<Z -> {[1], [1,2,3]} | n :-> [1,2,3]>;
 ##[1,2,3] @ F;
 #(#[1,2,3] @ F);
+// the # error at its own #; x @ n of a number at the @
+print ##[1,2,3];
+3 @ 4;
