@@ -2844,6 +2844,10 @@ test("EllipticCurve of a polynomial that isn't monic of degree 3, or with a cons
     ["P<x> := PolynomialRing(Rationals()); E := EllipticCurve(x^2 + 1);", /Runtime error in 'EllipticCurve': The given polynomial must be monic of degree 3/],
     ["P<x> := PolynomialRing(Rationals()); E := EllipticCurve(2*x^3 + 1);", /Runtime error in 'EllipticCurve': The given polynomial must be monic of degree 3/],
     ["P<x> := PolynomialRing(Rationals()); E := EllipticCurve(x^3 + 1, 3);", /Runtime error in 'EllipticCurve': Bad argument types\nArgument types given: RngUPolElt\[FldRat\], RngIntElt/],
+    // (with h, Magma checks h's type, then h's degree, then f, in its words for the two-argument form)
+    ["P<x> := PolynomialRing(Rationals()); E := EllipticCurve(x^2 + 1, 3);", /Runtime error in 'EllipticCurve': Bad argument types\nArgument types given: RngUPolElt\[FldRat\], RngIntElt/],
+    ["P<x> := PolynomialRing(Rationals()); E := EllipticCurve(x^3 + 1, x^2 + 1);", /Runtime error in 'EllipticCurve': h polynomial must have degree at most 1/],
+    ["P<x> := PolynomialRing(Rationals()); E := EllipticCurve(x^2 + 1, x);", /Runtime error in 'EllipticCurve': f polynomial must be monic of degree 3/],
     // (a non-integral coefficient, in a sequence or a polynomial: refused in words, not a Python TypeError)
     ["E := EllipticCurve([0, 0, 0, 1/2, 1]);", /EllipticCurve with a non-integral rational\s+coefficient is not supported yet/],
     ["P<x> := PolynomialRing(Rationals()); E := EllipticCurve(x^3 + 1/2);", /EllipticCurve with a non-integral rational\s+coefficient is not supported yet/],
