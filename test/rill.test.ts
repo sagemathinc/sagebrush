@@ -1802,6 +1802,43 @@ print(json.dumps(out))
 // compare without anything as long as them being built (the collation keys' tuples were 16 bytes a character), so
 // the measured peak stays far below the strings' size; on the host's CPython, whose tracemalloc counts every
 // allocation (outer() run once first, as its module loads at its first call)
+// A5 base graphics: a session whose host shows figures (the R notebook, the Jupyter kernel) shows the page a cell
+// draws once, at the end of the cell, as an SVG whose description carries R's title, axis labels and ticks
+// (fh-000: par("usr") 1.35656 5.58044 9.46 34.84 and axTicks 2:5, seq(10, 30, 5), R 4.5.3); without that, as under
+// Rscript, nothing is shown or printed
+test("A5: plot() and abline() show one figure per cell when the host shows figures, and nothing otherwise", () => {
+  const src = `
+import builtins, json, sys
+sys.path.insert(0, "lib")
+import _rill
+shown = []
+builtins.__pyjs_display__ = lambda obj: (shown.append(obj), True)[1]
+demo = ('plot(mtcars$wt, mtcars$mpg, xlab="Weight (1000 lbs)", ylab="Miles per Gallon", '
+        'main="Fuel Efficiency vs Vehicle Weight", pch=19)\\n'
+        'trend <- lm(mpg ~ wt, data=mtcars)\\nabline(trend, col="red", lwd=2)\\n')
+out = []
+quiet = _rill.run(demo, out.append, out.append)
+before = len(shown)
+_rill.host_shows_figures()
+cell = _rill.run_cell(demo)
+after_cell = len(shown)
+later = _rill.run_cell("abline(h = 20)")
+svg = shown[0]._repr_mimebundle_()["image/svg+xml"] if shown else ""
+print(json.dumps({"quiet": [quiet, "".join(out), before], "cell": [cell, after_cell], "later": later,
+                  "text": shown[0].text if shown else None, "ticks": [t in svg for t in (">2<", ">5<", ">10<", ">30<")],
+                  "red": "#ff0000" in svg.lower() or "red" in svg}))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.deepEqual(got.quiet, [0, "", 0]);
+  assert.deepEqual(got.cell, [0, 1]);
+  assert.equal(got.later, 1);
+  assert.equal(got.text, 'Plot: "Fuel Efficiency vs Vehicle Weight"; 32 points, line through 2 points; x (Weight (1000 lbs)) from 1.357 to 5.58, y (Miles per Gallon) from 9.46 to 34.84');
+  assert.deepEqual(got.ticks, [true, true, true, true]);
+  assert.equal(got.red, true);
+});
+
 test("§8.5: string comparisons build nothing proportional to the strings", () => {
   const src = `
 import json, sys, tracemalloc
