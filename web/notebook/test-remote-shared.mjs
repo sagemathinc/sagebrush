@@ -105,6 +105,36 @@ const A = await page(fake, "agent:a1");
   check(!(await A.kernel.takeDriver()) && P.kernel.driving && takeovers(fake) === before + 1, "an agent's takeover from the person is refused (not-allowed)");
 }
 
+// ================= a page that doesn't drive asks nothing; its own attachment can't be replaced (the person drives)
+{
+  // (completion is the driver's: nothing sent)
+  const c0 = fake.calls.filter(([m, p]) => m === "POST" && /\/complete$/.test(p)).length;
+  const ans = await A.kernel.ask({ complete: "pri" }, "python", "FALLBACK");
+  check(ans === "FALLBACK" && fake.calls.filter(([m, p]) => m === "POST" && /\/complete$/.test(p)).length === c0, "a page that doesn't drive sends no completion");
+  // (a watch snapshot naming another page as this one: not applied, the watch stopped, never driving)
+  const Q = await page(fake, "person");
+  const enc2 = new TextEncoder();
+  fake.raws.push({ method: "GET", re: /\/watch$/, make: () => new Response(new ReadableStream({ start(c) {
+    c.enqueue(enc2.encode(`data: ${JSON.stringify({ seq: 999, self: { actor: "person", page: P.att.page }, driver: { actor: "person", page: P.att.page, epoch: fake.epoch }, run: null, barrier: null })}\n\n`));
+  } }), { status: 200, headers: { "Content-Type": "text/event-stream", "DPoP-Nonce": fake.nonce } }) });
+  check(await Q.kernel.start(), "another person tab binds");
+  check(await until(() => Q.statuses.some((t) => /named another page as this one/.test(t))) && Q.kernel.session.self.page === Q.att.page && !Q.kernel.driving && Q.kernel.watchCtl.signal.aborted,
+    "a watch snapshot naming the driver's page as this one is refused: self unchanged, not driving, the watch stopped");
+  // (a takeover answer naming another page as this one: refused)
+  fake.intercept("POST", /\/takeover$/, { respond: { status: 200, body: { role: "owner", self: { actor: "person", page: P.att.page }, driver: { actor: "person", page: P.att.page }, epoch: fake.epoch, barrier: null } } });
+  check(!(await Q.kernel.takeDriver()) && !Q.kernel.driving && Q.kernel.session.self.page === Q.att.page && Q.statuses.some((t) => /Take over: the gateway's answer was not valid/.test(t)),
+    "a takeover answer naming another page as this one is refused, and said");
+  Q.kernel.close();
+  fake.detach(Q.att.page);
+  // (the driver's Restart whose answer is lost: said, and no fence, no takeover)
+  const t0 = takeovers(fake);
+  fake.intercept("POST", /\/restart$/, { lose: true });
+  P.kernel.restart();
+  check(await until(() => P.statuses.some((t) => /restart's answer was lost; whether the kernel restarted is unknown/.test(t))), "a lost Restart answer is said as unknown");
+  await tick(50);
+  check(takeovers(fake) === t0 && !P.kernel.needsFence && P.kernel.driving, "…and never starts a fence or a takeover");
+}
+
 // ================= refusals are said, never retried, never a takeover
 {
   const t0 = takeovers(fake), calls0 = fake.calls.length;

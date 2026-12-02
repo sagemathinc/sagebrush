@@ -141,6 +141,7 @@ export function actorName(actor, self) {
 }
 const isActorRef = (x) => !!x && typeof x === "object" && typeof x.actor === "string" && x.actor.length > 0 && Number.isSafeInteger(x.page) && x.page > 0;
 const isDriver = (x) => x === null || (isActorRef(x) && Number.isSafeInteger(x.epoch));
+const sameRef = (a, b) => !!a && !!b && a.actor === b.actor && a.page === b.page;
 
 // (a refusal's reason -> its note: the gateway's no-effect terminals, [G] §6.2.3)
 const REFUSED = {
@@ -270,6 +271,9 @@ export class RemoteKernel {
   // joins; clearing it closes the transaction.
   get needsFence() { return this.fenceWanted; }
   set needsFence(v) {
+    // (a shared session never fences: a fence ends in a takeover, and a page takes over only on the person's click, §5;
+    // an unknown outcome there is said, and the watch tells the session's state)
+    if (this.shared) { this.fenceWanted = false; return; }
     this.fenceWanted = !!v;
     if (!v) this.recoveryEndedAt = null;
     // (no transaction for a kernel that is gone: moved to another tab, or closed)
@@ -942,6 +946,11 @@ export class RemoteKernel {
 
   /** The session's state changed: kept, and told as {self, driver, barrier, driving}. */
   setSession(patch) {
+    // (self is the attachment bind was told, and never changes: anything naming another is not this session's)
+    if ("self" in patch && this.session.self && !sameRef(patch.self, this.session.self)) {
+      const { self, ...rest } = patch;
+      patch = rest;
+    }
     const before = JSON.stringify(this.session);
     this.session = { ...this.session, ...patch };
     // (driving: this page's requests carry the driver's epoch)
@@ -968,7 +977,7 @@ export class RemoteKernel {
     }
     // (stale only if the binding or its generation changed: the epoch moving under the watch is this takeover's own)
     if (this.lc.binding !== lc.binding || this.lc.generation !== lc.generation || this.closed) return false;
-    if (!(r?.role === "owner" && isActorRef(r.self) && isActorRef(r.driver) && r.driver.page === r.self.page && isInt(r.epoch))) {
+    if (!(r?.role === "owner" && isActorRef(r.self) && sameRef(r.self, this.session.self) && isActorRef(r.driver) && sameRef(r.driver, r.self) && isInt(r.epoch))) {
       this.emit("status", "error: Take over: the gateway's answer was not valid");
       return false;
     }
@@ -1029,7 +1038,12 @@ export class RemoteKernel {
     if (!isSnapshot && ev.seq <= this.session.seq) return; // (a replayed duplicate)
     this.session.seq = ev.seq;
     if (isSnapshot) {
-      if (isActorRef(ev.self) && isDriver(ev.driver ?? null)) this.setSession({ self: { actor: ev.self.actor, page: ev.self.page }, driver: ev.driver ?? null, barrier: typeof ev.barrier === "string" ? ev.barrier : null });
+      if (!isActorRef(ev.self) || (this.session.self && !sameRef(ev.self, this.session.self))) {
+        this.emit("status", "error: the session's watch named another page as this one; it was stopped");
+        this.watchCtl?.abort();
+        return;
+      }
+      if (isDriver(ev.driver ?? null)) this.setSession({ self: { actor: ev.self.actor, page: ev.self.page }, driver: ev.driver ?? null, barrier: typeof ev.barrier === "string" ? ev.barrier : null });
       if (typeof ev.run === "string") this.emit("watch", { run: { request: ev.run, actor: ev.driver?.actor ?? null, state: "running" } });
       return;
     }
@@ -1071,6 +1085,11 @@ export class RemoteKernel {
       this.emit("status", `error: the restart failed: ${clip(err.message)}`);
       return;
     }
+    // (a shared session: never a takeover (§5): said, and the next run or the watch tells whether it restarted)
+    if (this.shared) {
+      this.emit("status", "error: the restart's answer was lost; whether the kernel restarted is unknown");
+      return;
+    }
     // (sent, without a valid answer: whether it restarted is found out first)
     this.emit("status", "the restart's answer was lost; checking with the gateway…");
     this.needsFence = true;
@@ -1094,6 +1113,8 @@ export class RemoteKernel {
   async ask(msg, mode, fallback) {
     const lc0 = this.lc;
     if (msg?.complete === undefined || lc0.phase !== "ready") return fallback;
+    // (a shared session: completion is the driver's, like a run: nothing is sent from a page that doesn't drive)
+    if (this.shared && !this.driving) return fallback;
     try {
       const code = String(msg.complete);
       const r = await this.client.request("POST", `/bindings/${lc0.binding}/complete`, { epoch: lc0.epoch, op_id: this.opId(), code, cursor_pos: code.length }, { signal: this.abortCtl.signal });
