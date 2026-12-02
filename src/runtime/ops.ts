@@ -1249,14 +1249,26 @@ const SYM: Record<string, string> = table({ __lt__: "<", __le__: "<=", __gt__: "
 // An int or float subclass whose six comparisons are its base's (the hidden
 // copy's unboxing methods): its instances compare by value, as those methods
 // would (Sage's RR elements, float subclasses, against an Integer); per class
-// and version.  (A str subclass's value is no number: left to its methods.)
+// and version.  (Only int's and float's: a str subclass is left to its methods.)
 function plainCmp(t: any): boolean {
   if (t === undefined) return false;
   if (t.$plainCmpVer !== t.$ver) {
     t.$plainCmpVer = t.$ver;
-    t.$plainCmp = ["__eq__", "__ne__", "__lt__", "__le__", "__gt__", "__ge__"].every((n) => lookupType(t, n)?.$unboxing === true);
+    t.$plainCmp = (t.$mro.includes(T.int) || t.$mro.includes(T.float)) && ["__eq__", "__ne__", "__lt__", "__le__", "__gt__", "__ge__"].every((n) => lookupType(t, n)?.$unboxing === true);
+    // (which base's: int's take only ints, float's ints and floats)
+    t.$plainCmpInt = t.$plainCmp && t.$mro.includes(T.int);
   }
   return t.$plainCmp;
+}
+// Whether x's comparison with y is its base's and declines y: an int or float
+// subclass's instance (Sage's Integer, RR's elements) against what its base
+// type's method answers NotImplemented for (int's take only ints, float's ints
+// and floats), as that method would, without looking it up and calling it:
+// Integer(5) == QQ(5) goes straight to the Rational's reflected method.
+function baseDeclines(x: any, t: any, y: any): boolean {
+  if (!(x instanceof PrimBox) || !plainCmp(t)) return false;
+  const v = unbox(y);
+  return t.$plainCmpInt ? !isPyInt(v) : !isPyInt(v) && !isPyFloat(v);
 }
 function numCmp(a: any, b: any): number | undefined {
   let x = a, y = b;
@@ -1355,10 +1367,12 @@ export function richCompare(a: any, b: any, op: string): any {
   // as CPython's do_richcompare, which asks only that the subtype have a tp_richcompare)
   const reflectedFirst = ta !== tb && tb.$mro.includes(ta) && typeDunder(tb, rop) !== undefined;
   const left = () => {
+    if (baseDeclines(a, ta, b)) return NotImplemented;
     const f = typeDunder(ta, op);
     return f === undefined ? NotImplemented : f(a, b);
   };
   const right = () => {
+    if (baseDeclines(b, tb, a)) return NotImplemented;
     const f = typeDunder(tb, rop);
     return f === undefined ? NotImplemented : f(b, a);
   };
