@@ -46,9 +46,13 @@ export function renderFixture(name) {
 export function measure(name) {
   const r = renderFixture(name), tex = texTokens(name), prev = tokens(r.text);
   const c = compare(tex, prev);
-  const stray = [];
+  const stray = [], missing = [];
   for (const [w, k] of prev) { const j = tex.get(w) ?? 0; if (k > j) stray.push([w, k - j]); }
-  return { recall: c.recall, missing: c.missing, stray, strayCount: stray.reduce((n, [, k]) => n + k, 0), problems: r.problems, html: r.html };
+  for (const [w, k] of tex) { const j = prev.get(w) ?? 0; if (k > j) missing.push([w, k - j]); }
+  // (each as "token×count", sorted: compared whole, so a change that swaps one token for another, the counts unchanged,
+  //  is seen)
+  const tally = (xs) => xs.map(([w, k]) => w + "×" + k).sort();
+  return { recall: c.recall, missing: c.missing, stray, strayCount: stray.reduce((n, [, k]) => n + k, 0), strayTokens: tally(stray), missingTokens: tally(missing), problems: r.problems, html: r.html };
 }
 
 export const expectOf = (name) => JSON.parse(readFileSync(join(FIXTURES, name, "expect.json"), "utf8"));

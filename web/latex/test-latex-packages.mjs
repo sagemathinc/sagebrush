@@ -15,13 +15,18 @@ check("fixtures-found", names.length >= 11, names);
 for (const name of names) {
   const m = measure(name), e = expectOf(name);
   const probs = [...new Set(m.problems.map((p) => p.kind + ":" + p.name))];
-  if (report) console.log(name, JSON.stringify({ recall: Math.round(m.recall * 1e4) / 1e4, stray: m.strayCount, problems: m.problems.length, missing: m.missing, strayTokens: m.stray.slice(0, 20), problemNames: probs }));
+  if (report) console.log(name, JSON.stringify({ recall: Math.round(m.recall * 1e4) / 1e4, stray: m.strayCount, problems: m.problems.length, missing: m.missing, strayTokens: m.strayTokens, missingTokens: m.missingTokens, problemNames: probs }));
   // (better than recorded fails too: record the gain in expect.json in the same change)
   const way = (got, want, better) => (got === want ? "" : better ? " (better: record it in expect.json)" : " (worse)");
   const r4 = Math.round(m.recall * 1e4) / 1e4;
   check(name + "-recall" + way(r4, e.recall, r4 > e.recall), r4 === e.recall, { recall: r4, want: e.recall, missing: m.missing });
   check(name + "-stray" + way(m.strayCount, e.stray, m.strayCount < e.stray), m.strayCount === e.stray, { stray: m.strayCount, want: e.stray, tokens: m.stray.slice(0, 20) });
   check(name + "-problems" + way(m.problems.length, e.problems, m.problems.length < e.problems), m.problems.length === e.problems, { problems: m.problems.length, want: e.problems, names: probs });
+  // (the tokens themselves too: a swap the counts don't show (the body's "Body" lost a letter while a leaked header word
+  //  stands in for it) is a change)
+  const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+  check(name + "-stray-tokens", same(m.strayTokens, e.strayTokens), { got: m.strayTokens, want: e.strayTokens });
+  check(name + "-missing-tokens", same(m.missingTokens, e.missingTokens), { got: m.missingTokens, want: e.missingTokens });
 }
 
 const failed = results.filter(([, ok]) => !ok).map(([n]) => n);

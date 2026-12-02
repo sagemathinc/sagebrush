@@ -2,6 +2,14 @@
  "recall": 1,
  "stray": 5,
  "problems": 1,
+ "strayTokens": [
+  "body\u00d71",
+  "from\u00d71",
+  "lhead\u00d71",
+  "notes\u00d71",
+  "the\u00d71"
+ ],
+ "missingTokens": [],
  "furniture": [
   "notes",
   "from",
