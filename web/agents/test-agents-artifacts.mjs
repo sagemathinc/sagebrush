@@ -582,7 +582,14 @@ try {
       //  connected, and the agent's call answers)
       await until(`document.querySelector('#stop')?.hidden === false`, 30000);
       await until(`document.querySelector('#connect')?.textContent === "Connected"`, 30000);
-      for (let i = 0; i < 50 && (await call("workspace.list", { folder: "/" }).then(() => false, () => true)); i++) await sleep(200);
+      // (each call bounded, so a socket that closes mid-call can't hang the wait; and if no call answers within the
+      //  budget the case fails here rather than clicking an unpaired page)
+      let paired = false;
+      for (const t0 = Date.now(); !paired && Date.now() - t0 < 15000; ) {
+        paired = await Promise.race([call("workspace.list", { folder: "/" }).then(() => true, () => false), sleep(2000).then(() => false)]);
+        if (!paired) await sleep(200);
+      }
+      if (!paired) throw new Error("the agent's calls never answered within 15 s: this page isn't paired, so Files isn't clicked");
       await ev(click);
       await sleep(1000);
       await until(`document.readyState === "complete"`, 30000).catch(() => {}); // (a page that left: read where it is)
