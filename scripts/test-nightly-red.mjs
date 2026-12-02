@@ -31,6 +31,11 @@ assert.match(text, /- \*\*web-runner\*\* \(\[log\]\(https:\/\/x\/job\/2\)\)\n  -
 assert.match(text, /- \*\*webkit\*\* .*\n  - \(no failing test named in its log: see the log\)/);
 const many = report({ url: "u", sha: "b".repeat(40), date: "d" }, [{ name: "j", url: "v", failures: Array.from({ length: 35 }, (_, i) => `t${i}`) }]);
 assert.match(many, /- \.\.\. and 5 more/);
+// (a very long name is cut; a body over GitHub's limit is cut and says so)
+const long = report({ url: "u", sha: "c".repeat(40), date: "d" }, [{ name: "j", url: "v", failures: ["x".repeat(1000)] }]);
+assert.ok(long.includes("x".repeat(300) + "...") && !long.includes("x".repeat(301)));
+const huge = report({ url: "u", sha: "c".repeat(40), date: "d" }, Array.from({ length: 300 }, (_, i) => ({ name: `job ${i}`, url: "v", failures: Array.from({ length: 30 }, (_, k) => `${i}-${k}-` + "y".repeat(250)) })));
+assert.ok(huge.length <= 60100 && huge.endsWith("(cut at 60000 characters: see the run)"));
 assert.equal(TITLE, "Nightly long tier is red");
 assert.equal(LABEL, "backlog");
-console.log("nightly-red: 10 checks passed");
+console.log("nightly-red: 12 checks passed");

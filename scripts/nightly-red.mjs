@@ -12,6 +12,9 @@ import { fileURLToPath } from "node:url";
 export const TITLE = "Nightly long tier is red";
 export const LABEL = "backlog";
 const MAX_NAMES = 30;
+// (each name and the whole body bounded: a very long failure line must not push the body past GitHub's 65,536
+// characters, where the issue call would fail and the run go unreported)
+const MAX_NAME = 300, MAX_BODY = 60000;
 
 // The failing suites and tests a job's log names: the web-tests runner's FAILED lines, node:test's not-ok and ✖ lines,
 // and the scripts' own "FAIL"/"FAILED:" summaries.  Each once, in order, without the log's timestamps.
@@ -36,12 +39,13 @@ export function report(run, jobs) {
   const lines = [`The nightly run ${run.url} (${run.sha.slice(0, 12)}, ${run.date}) failed:`, ""];
   for (const j of jobs) {
     lines.push(`- **${j.name}** ([log](${j.url}))`);
-    for (const f of j.failures.slice(0, MAX_NAMES)) lines.push(`  - \`${f.replace(/`/g, "'")}\``);
+    for (const f of j.failures.slice(0, MAX_NAMES)) lines.push(`  - \`${(f.length > MAX_NAME ? f.slice(0, MAX_NAME) + "..." : f).replace(/`/g, "'")}\``);
     if (j.failures.length > MAX_NAMES) lines.push(`  - ... and ${j.failures.length - MAX_NAMES} more`);
     if (!j.failures.length) lines.push("  - (no failing test named in its log: see the log)");
   }
   lines.push("", "A test that fails here repeatedly is a flake to fix or a real regression; the CI flake rule applies.");
-  return lines.join("\n");
+  const text = lines.join("\n");
+  return text.length > MAX_BODY ? text.slice(0, MAX_BODY) + `\n\n(cut at ${MAX_BODY} characters: see the run)` : text;
 }
 
 const gh = (args, input) => execFileSync("gh", args, { encoding: "utf8", maxBuffer: 1 << 28, input, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"] });
