@@ -51,6 +51,10 @@ fn owner() -> Result<()> {
 #[allow(unsafe_code)]
 pub fn init(env: Env, control: JsTypedArray, version: u32, total_source: Option<JsFunction>) -> Result<()> {
     guarded_unclaimed(&env, || -> Result<()> {
+        #[cfg(feature = "test-hooks")]
+        if version == TEST_PANIC_VERSION {
+            panic!("an injected panic in init");
+        }
         if version != CONTROL_VERSION {
             return Err(coded("bad_control", format!("control version {} (this addon speaks {})", version, CONTROL_VERSION)));
         }
@@ -149,6 +153,11 @@ fn take_reentered() -> bool {
 /// is reported as such; any other panic faults the process.
 fn guarded<T>(env: &Env, f: impl FnOnce() -> T) -> Result<T> {
     let _depth = enter(env)?;
+    // (a fault is the process's state, whatever else holds: it is what every later call reports, before the
+    //  session's own checks, so a panic in init reads as the fault it was and not as a missing init)
+    if FAULTED.load(SeqCst) {
+        return Err(coded(ENGINE_FAULT, "the engine faulted earlier in this process".into()));
+    }
     owner()?;
     run(f)
 }
@@ -289,7 +298,32 @@ pub fn release(env: Env, handle: f64) -> Result<bool> {
 /// The memory share of a default polynomial factorization (sb_set_memory_share).
 #[napi(js_name = "setMemoryShare")]
 pub fn set_memory_share(env: Env, v: f64) -> Result<()> {
-    guarded(&env, || sagebrush_interrupt::set_memory_share(sagebrush_interrupt::share_from_f64(v)))
+    guarded(&env, || {
+        #[cfg(feature = "test-hooks")]
+        if v == TEST_PANIC_SHARE {
+            panic!("an injected panic in a setter");
+        }
+        sagebrush_interrupt::set_memory_share(sagebrush_interrupt::share_from_f64(v))
+    })
+}
+
+/// Tests only (feature test-hooks): `init`'s version, and the memory share, that panic inside their guarded bodies.
+#[cfg(feature = "test-hooks")]
+const TEST_PANIC_VERSION: u32 = 0xdead;
+#[cfg(feature = "test-hooks")]
+const TEST_PANIC_SHARE: f64 = -12345.0;
+
+/// Tests only (feature test-hooks): a panic inside a guarded export, "interrupt" with the interrupt's own payload,
+/// anything else an unrelated panic.
+#[cfg(feature = "test-hooks")]
+#[napi(js_name = "testPanic")]
+pub fn test_panic(env: Env, kind: String) -> Result<()> {
+    guarded(&env, || {
+        if kind == "interrupt" {
+            std::panic::panic_any(sagebrush_interrupt::Interrupted)
+        }
+        panic!("an injected panic")
+    })
 }
 
 /// A WebAssembly instance's total: not applicable natively (no instance

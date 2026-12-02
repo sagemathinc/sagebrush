@@ -1,6 +1,6 @@
 #!/bin/sh
-# The native engine's CI (design N1 r3, "Native CI"): the Sage, calculus, Magma and MATLAB corpora, conformance and
-# the doctests, run on the native engine (engine/node), on linux-x64, against the same oracle-derived goldens the
+# The native engine's CI (design N1 r3, "Native CI"): the addon's ABI and panic rows, then the Sage, calculus, Magma
+# and MATLAB corpora, conformance and the doctests, run on the native engine (engine/node), on linux-x64, against the same oracle-derived goldens the
 # wasm runs use.  The goldens are never regenerated from native output: the job fails if any file under the
 # corpora changed.  Native is forced (SAGEBRUSH_ENGINE=native), so a worker whose addon is missing or refused fails
 # every engine call in words instead of running wasm, and one run checks the backend in force before the corpora.
@@ -18,6 +18,12 @@ SAGEBRUSH_ADDON_SHA256=$(sha256sum "$SAGEBRUSH_ADDON" | cut -d' ' -f1)
 SAGEBRUSH_ENGINE=native
 export SAGEBRUSH_ADDON SAGEBRUSH_ADDON_SHA256 SAGEBRUSH_ENGINE
 
+# (a second addon, with the test hooks, for the panic rows only: never the one the corpora run on)
+(cd engine/node && cargo build --release -p sagebrush-node --features test-hooks)
+install -m 755 engine/target/release/libsagebrush_node.so "$dir/hooks.node"
+SAGEBRUSH_TEST_HOOKS_ADDON="$dir/hooks.node"
+export SAGEBRUSH_TEST_HOOKS_ADDON
+
 # (once: the backend in force is native, for the reason a verified addon gives)
 printf 'import sagebrush\ni = sagebrush.engine_info()\nprint(i["backend"], i["why"])\n' > "$dir/backend.py"
 got=$(node dist/src/cli.js "$dir/backend.py")
@@ -30,6 +36,8 @@ run() {
   "$@" || failed="$failed [$*]"
   echo "::endgroup::"
 }
+run node --test engine/node/test/abi.test.mjs
+run node --test engine/node/test/panic.test.mjs
 run python3 sage-tests/run.py -v
 run python3 sage-tests/run_calculus.py
 run python3 magma-tests/run.py -v

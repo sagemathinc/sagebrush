@@ -547,8 +547,8 @@
   {
    "file": "engine/node/src/engine.rs",
    "item": "fn init",
-   "hash": "49655621648542d582470dd63d66cac64125e75c8d263778d3b3bf9f66b3a6b3",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Its unsafe operations: viewing the checked typed array's data (Uint32, exactly WORDS long, byte offset a multiple of 4) as WORDS AtomicU32s, and node_host::install with that pointer after the buffer is strongly referenced (never released). The ledger's total source is registered through register_total_source (its own item); no ledger object is touched here."
+   "hash": "7680b286c09dc65159f06957044b4caff715c8d3542862cbb9b04b2f23f8e935",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Its unsafe operations: viewing the checked typed array's data (Uint32, exactly WORDS long, byte offset a multiple of 4) as WORDS AtomicU32s, and node_host::install with that pointer after the buffer is strongly referenced (never released). The ledger's total source is registered through register_total_source (its own item); no ledger object is touched here. Re-reviewed with the test-hooks feature: under it, init's guarded body first panics for the test version (0xdead), before any unsafe operation, to show that a panic in init is a fault; without the feature (every addon built for use) the block is absent."
   },
   {
    "file": "engine/node/src/engine.rs",
