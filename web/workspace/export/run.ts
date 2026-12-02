@@ -295,14 +295,12 @@ const stopIf = (signal: AbortSignal) => { if (signal.aborted) throw new ExportSt
 /** A read, or stopped at a Cancel even while the read is still under way: a near-cap record's IndexedDB read can take
  * half a second on a busy machine, longer than Cancel's 250 ms (CI, Dec 1 and 2 2026: 349 and 350 ms, the click
  * landing inside the read). What the read gives after a Cancel is dropped; it ends, and lets the lock go, on its own. */
-function stoppable<T>(read: Promise<T>, signal: AbortSignal): Promise<T> {
-  if (signal.aborted) { read.catch(() => {}); return Promise.reject(new ExportStopped("cancelled")); }
-  return new Promise<T>((resolve, reject) => {
-    const stop = () => { read.catch(() => {}); reject(new ExportStopped("cancelled")); };
-    signal.addEventListener("abort", stop, { once: true });
-    read.then((v) => { signal.removeEventListener("abort", stop); resolve(v); }, (err) => { signal.removeEventListener("abort", stop); reject(err); });
-  });
-}
+const stoppable = <T,>(read: Promise<T>, signal: AbortSignal) => new Promise<T>((ok, no) => {
+  const stop = () => no(new ExportStopped("cancelled"));
+  // (the read's own end, success or failure, settles this unless a Cancel already has; either way the listener goes)
+  read.then(ok, no).finally(() => signal.removeEventListener("abort", stop));
+  if (signal.aborted) stop(); else signal.addEventListener("abort", stop);
+});
 
 /** The read that captures one entry (E1 r2c §2 rule 2): its identity, kind and path as enumerated, or stopped.  The
  * lock is waited for under the export's Cancel (astra's E1-A4). */
