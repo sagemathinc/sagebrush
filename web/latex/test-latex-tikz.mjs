@@ -472,6 +472,11 @@ section("plot", () => {
     && JSON.stringify(sh("\\foreach \\t in {2} { \\draw[variable=\\t,domain=0:1,samples=3] plot (\\t,\\t); }")) === JSON.stringify([[0, 0], [0.5, 0.5], [1, 1]])
     && JSON.stringify(sh("\\foreach \\t in {2} { \\draw plot[variable=\\t,domain=0:1,samples=3] (\\t,\\t); }")) === JSON.stringify([[0, 0], [0.5, 0.5], [1, 1]]),
     [sh("\\foreach \\x in {2} { \\draw[domain=0:1,samples=3] plot (\\x,\\x); }"), sh("\\foreach \\x in {2} { \\draw[variable=\\t,domain=0:1,samples=3] plot (\\t,\\x); }")]);
+  // (a node's text "variable=\\t" is text, not a declaration: the \\foreach's value written in, as PGF 3.1.11a shows
+  //  variable=2 and variable=3; a braced declaration on the path still kept)
+  const nv = draw("\\foreach \\t in {2,3} { \\node at (\\t,0) {variable=\\t}; }");
+  check("plot-variable-in-node-text", /variable=2/.test(nv) && /variable=3/.test(nv) && !/variable=\\t/.test(nv) && !/can.t typeset/.test(nv)
+    && JSON.stringify(sh("\\foreach \\t in {2} { \\draw[variable={\\t},domain=0:1,samples=3] plot (\\t,\\t); }")) === JSON.stringify([[0, 0], [0.5, 0.5], [1, 1]]), nv.slice(0, 400));
   // (an inline node before -- plot is drawn)
   check("plot-inline-node", /class="tikz-n"/.test(draw("\\draw (0,0) -- node {a} plot coordinates {(1,0) (2,0)};")), null);
   check("plot-pgfmath-stray-paren", evalMath("(2)^2)").v === 4 && evalMath("1+2)*3").v === 9 && evalMath("2*3)+4").v === 10 && evalMath("(1+2))*3").v === 9 && evalMath("2)-4").v === -2, null);

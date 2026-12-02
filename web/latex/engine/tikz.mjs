@@ -540,8 +540,7 @@ class Picture {
     let body, next;
     if (toks[i]?.t === "g") { body = toks[i].v; next = i + 1; }
     else { const end = bodyEnd(toks, i, hi); body = srcOf(toks.slice(i, end + 1)); next = end + 1; }
-    // (never a plot's variable= declaration: \\foreach \\t {... variable=\\t ...} keeps it, the plot's own name)
-    const res = vars.map((v) => new RegExp("(?<!variable\\s*=\\s*\\{?)\\\\" + v.replace(/[^A-Za-z@]/g, (c) => "\\" + c) + "(?![A-Za-z@])", "g"));
+    const res = vars.map((v) => new RegExp("\\\\" + v.replace(/[^A-Za-z@]/g, (c) => "\\" + c) + "(?![A-Za-z@])", "g"));
     const varBytes = vars.map((v) => utf8Len("\\" + v));
     for (const item of list) {
       if (++this.expansions > TIKZ_LIMITS.EXPAND) fail("\\foreach bodies expanded more than " + TIKZ_LIMITS.EXPAND + " times");
@@ -554,8 +553,10 @@ class Picture {
       for (let q = 0; q < res.length; q++) {
         if (this.lexed + size > TIKZ_LIMITS.LEX_TEXT) fail(MORE_TEXT());
         this.lexed += size; this.peak(this.lexed);
-        // (a plot's point whose variable is this one keeps it: inside the plot it is the plot's, as in TeX)
-        const keep = plotSpans(text, vars[q]);
+        // (a plot's point whose variable is this one keeps it: inside the plot it is the plot's, as in TeX; and a plot's
+        //  variable= declaration in an option list keeps it, the plot's own name (a node's text "variable=\\t" is
+        //  replaced, as any text))
+        const keep = [...plotSpans(text, vars[q]), ...varDecls(text).filter((d) => d.v === vars[q]).map((d) => [d.a, d.b])].sort((x, y) => x[0] - y[0]);
         const uses = outside(text, keep).reduce((n, [a, b]) => n + (text.slice(a, b).match(res[q]) || []).length, 0);
         if (!uses) continue;
         const next = size + uses * (utf8Len(vals[q]) - varBytes[q]);
@@ -1217,7 +1218,7 @@ function closing(text, j, open, close) {
 // (the spans of text holding a plot's point, plot[...] (...), whose variable (the plot's variable=, else its statement's,
 //  else x) is v)
 function plotSpans(text, v) {
-  const spans = [], re = /plot(?![A-Za-z])/g, VAR = /variable\s*=\s*\{?\\([A-Za-z@]+)/g;
+  const spans = [], re = /plot(?![A-Za-z])/g;
   let m;
   while ((m = re.exec(text))) {
     let j = m.index + 4; while (/\s/.test(text[j] ?? "")) j++;
@@ -1225,11 +1226,24 @@ function plotSpans(text, v) {
     if (text[j] === "[") { const k = closing(text, j, "[", "]"); if (k < 0) break; opt = text.slice(j, k + 1); j = k + 1; while (/\s/.test(text[j] ?? "")) j++; }
     if (text[j] !== "(") continue;
     const k = closing(text, j, "(", ")"); if (k < 0) break;
-    const vm = [...opt.matchAll(VAR)].pop() ?? [...text.slice(text.lastIndexOf(";", m.index) + 1, m.index).matchAll(VAR)].pop();
-    if ((vm ? vm[1] : "x") === v) spans.push([j, k + 1]);
+    const from = text.lastIndexOf(";", m.index) + 1;
+    const vm = varDecls("plot" + opt).pop() ?? varDecls(text).filter((d) => d.a >= from && d.b <= m.index).pop();
+    if ((vm ? vm.v : "x") === v) spans.push([j, k + 1]);
     re.lastIndex = k + 1;
   }
   return spans;
+}
+// (the variable= declarations in option lists, [...] right after plot, a \\command (\\draw[...]) or \\begin{scope}: each
+//  [a, b) span of "variable=\\v" and v, in order; one in a node's text, {variable=\\t}, is text, not a declaration)
+function varDecls(text) {
+  const out = [], re = /(?:plot|\\[A-Za-z@]+|\\begin\s*\{[^{}]*\})\s*\[/g;
+  let m;
+  while ((m = re.exec(text))) {
+    const j = m.index + m[0].length - 1, k = closing(text, j, "[", "]"); if (k < 0) break;
+    for (const d of text.slice(j, k).matchAll(/variable\s*=\s*\{?\\([A-Za-z@]+)/g)) out.push({ a: j + d.index, b: j + d.index + d[0].length, v: d[1] });
+    re.lastIndex = k + 1;
+  }
+  return out;
 }
 // (the [start, end) pieces of text outside the spans, in order; one piece, the whole, when there are none)
 function outside(text, spans) {

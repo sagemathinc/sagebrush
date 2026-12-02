@@ -162,7 +162,9 @@ export const LATEX_LAZY = {
 //  merge with master (bdcdb9ce), with bun 1.4.4 and node 24.21.0 (+2,679 / +1,051 over master's 311,337 / 105,829), + 64)
 // (315,039 raw / 107,288 gzip: Dec 2 2026, and a plot's variable shadowing an outer \\foreach's: 314,975 / 107,224
 //  measured on the same merge, the same tools (+3,638 / +1,395 over master's 311,337 / 105,829), + 64)
-export const LATEX_CAPS = { raw: 315039, gzip: 107288 };
+// (315,390 raw / 107,427 gzip: Dec 2 2026, and a plot's variable= declaration read only in an option list (a node's
+//  text "variable=\\t" replaced as any text): 315,326 / 107,363 measured on the same build, + 64)
+export const LATEX_CAPS = { raw: 315390, gzip: 107427 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:
