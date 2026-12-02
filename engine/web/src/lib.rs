@@ -19,6 +19,7 @@ use serde_json::{json, Value};
 
 mod hmf;
 mod hmfq;
+mod oom;
 pub mod nmod_ops;
 
 static mut REPLY: Vec<u8> = Vec::new();
@@ -43,6 +44,17 @@ pub extern "C" fn sb_alloc(len: usize) -> *mut u8 {
 #[allow(unsafe_code)]
 pub unsafe extern "C" fn sb_free(ptr: *mut u8, len: usize) {
     drop(Vec::from_raw_parts(ptr, 0, len));
+}
+
+/// The size of the last allocation the engine's allocator refused, cleared:
+/// 0 when none (oom.rs).  Read by the host after a trap, so that an abort on
+/// an allocation failure becomes a MemoryError naming the bytes.
+#[no_mangle]
+// SAFETY: an export of the engine's wasm ABI (no_mangle; the sb_ prefix keeps
+// the symbol unique); no unsafe operation.
+#[allow(unsafe_code)]
+pub extern "C" fn sb_alloc_failed() -> f64 {
+    oom::take() as f64
 }
 
 #[no_mangle]

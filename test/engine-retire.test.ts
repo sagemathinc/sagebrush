@@ -48,6 +48,8 @@ interface ModOpts {
   trapStart?: boolean;
   /** an invalid function body (a compile error). */
   invalid?: boolean;
+  /** sb_alloc_failed answers this size (engine/web/src/oom.rs's record). */
+  allocFailed?: number;
 }
 
 /** A module with the engine's ABI: each call traps when its request starts
@@ -63,6 +65,7 @@ function module(o: ModOpts): Uint8Array {
     [0x60, ...vec([[F64], [I32]]), ...vec([[I32]])], // 5 (f64, i32) -> i32
     [0x60, ...vec([[F64]]), ...vec([])], // 6 (f64)
     [0x60, ...vec([]), ...vec([])], // 7 ()
+    [0x60, ...vec([]), ...vec([[F64]])], // 8 () -> f64
   ];
   const trapIfT = [0x20, 0, 0x2d, 0, 0, ...i32c(84), 0x46, 0x04, 0x40, 0x00, 0x0b, ...i32c(0)];
   // [name, type, body] (function index = 1 + position: import 0 is interrupted)
@@ -79,6 +82,11 @@ function module(o: ModOpts): Uint8Array {
     ["sb_set_memory_share", 6, []],
     ["sb_set_instance_total", 5, [...i32c(48), 0x20, 0, 0x39, 3, 0, ...i32c(56), 0x20, 1, 0x36, 2, 0, ...i32c(0)]],
   ];
+  if (o.allocFailed !== undefined) {
+    const f = Buffer.alloc(8);
+    f.writeDoubleLE(o.allocFailed);
+    funcs.push(["sb_alloc_failed", 8, [0x44, ...f]]);
+  }
   if (o.trapStart) funcs.push(["start", 7, [0x00]]);
   const bytes = [
     0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00,
@@ -676,4 +684,24 @@ test("C r16b 5: no ArrayBuffer/external counter: creation and admission read no 
   } finally {
     p.memoryUsage = real;
   }
+});
+
+test("a trap on a refused allocation is a MemoryError naming its bytes, the instance retired and replaced (engine/web/src/oom.rs)", () => {
+  for (const [path, run, what] of [
+    ["call", () => E.engineCall('T{"fn":"factor","n":1}'), "factor"],
+    ["sym", () => E.symCall("T"), "the symbolic engine"],
+    ["mp", () => E.mpCall(new Uint8Array([84])), "the polynomial engine"],
+  ] as [string, () => unknown, string][]) {
+    fresh({ pages: 16, allocFailed: 123456 }, 4 * 1024 * MiB);
+    E.engineCall("x");
+    const before = H.live();
+    assert.throws(run, (e: any) => e.constructor.name === "EngineOutOfMemory" && e.bytes === 123456 && e.message.startsWith(`${what} needs 123456 more bytes`), path);
+    assert.equal(H.state().retired, 16 * PAGE, path);
+    E.engineCall("x");
+    assert.notEqual(H.live(), before, path);
+  }
+  // (a trap that is not an allocation failure stays what it was)
+  fresh({ pages: 16, allocFailed: 0 }, 4 * 1024 * MiB);
+  assert.throws(() => E.engineCall("T"), (e: any) => e.constructor.name !== "EngineOutOfMemory");
+  H.reset();
 });

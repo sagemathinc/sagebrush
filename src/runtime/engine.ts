@@ -41,6 +41,33 @@ interface Engine {
   sb_grow?(handle: number, bytes: number): number;
   sb_release?(handle: number): number;
   sb_reply_ptr?(): number;
+  // (optional: engines built before the alloc-failure record lack it)
+  sb_alloc_failed?(): number;
+}
+
+/** An engine call that trapped on an allocation its instance couldn't get (engine/web/src/oom.rs): raised as a
+ * Python MemoryError naming the bytes (engineError), the instance retired and the next call on a fresh one. */
+class EngineOutOfMemory extends Error {
+  constructor(readonly what: string, readonly bytes: number) {
+    super(`${what} needs ${bytes} more bytes, more than the engine could get (one WebAssembly engine holds at most 4 GiB; larger jobs need the native engine)`);
+  }
+}
+
+/** The size of the allocation the trapped instance refused, 0 when the trap was something else (read before the
+ * instance is retired; an engine without the record, or one that can't answer, is 0). */
+function allocFailed(e: Engine): number {
+  try {
+    const n = typeof e.sb_alloc_failed === "function" ? e.sb_alloc_failed() : 0;
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** An engine request's op name (its "fn"), for a message; "an engine call" when there is none. */
+function opName(request: string): string {
+  const m = /"fn"\s*:\s*"([A-Za-z0-9_]{1,64})"/.exec(request.slice(0, 256));
+  return m ? m[1] : "an engine call";
 }
 
 // The live instance.  Assigned only by createInstance (an admitted
@@ -624,11 +651,13 @@ export function engineCall(request: string): string {
   try {
     r = e.sb_call(p, n);
   } catch (err) {
-    // a Rust panic (wasm unreachable) leaves the instance unusable
+    // a Rust panic (wasm unreachable) leaves the instance unusable; an
+    // allocation failure is a MemoryError naming its bytes
+    const failed = allocFailed(e);
     inCall--;
     retire(e);
     callEnded(true);
-    throw err;
+    throw failed ? new EngineOutOfMemory(opName(request), failed) : err;
   }
   inCall--;
   callEnded(false);
@@ -650,7 +679,15 @@ export function symCall(request: string): string {
     r = e.sb_sym_call(p, req.length);
   } catch (err) {
     // an error or an interrupt trapped: read the error (an engine call that
-    // may grow the memory: before D_i is frozen), then retire the instance
+    // may grow the memory: before D_i is frozen), then retire the instance;
+    // an allocation failure is a MemoryError naming its bytes
+    const failed = allocFailed(e);
+    if (failed) {
+      inCall--;
+      retire(e);
+      callEnded(true);
+      throw new EngineOutOfMemory("the symbolic engine", failed);
+    }
     let msg = "";
     try {
       const q = e.sb_last_error();
@@ -682,11 +719,13 @@ export function mpCall(req: Uint8Array): Uint8Array {
   try {
     r = e.sb_mp_call(p, req.length);
   } catch (err) {
-    // an interrupt (or a bug) trapped: retire the instance
+    // an interrupt (or a bug) trapped: retire the instance; an allocation
+    // failure is a MemoryError naming its bytes
+    const failed = allocFailed(e);
     inCall--;
     retire(e);
     callEnded(true);
-    throw err;
+    throw failed ? new EngineOutOfMemory("the polynomial engine", failed) : err;
   }
   inCall--;
   callEnded(false);
@@ -793,6 +832,7 @@ function engineError(err: any): any {
     return Obj.raise(Obj.T.KeyboardInterrupt);
   }
   if (err instanceof CreationRefused) return Obj.raise(creationRefusal(err));
+  if (err instanceof EngineOutOfMemory) return Obj.raise(Obj.T.MemoryError, err.message);
   return Obj.raise(Obj.T.RuntimeError, `Sagebrush engine: ${err?.message ?? err}`);
 }
 
