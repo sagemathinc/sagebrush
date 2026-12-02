@@ -4516,12 +4516,39 @@ def _empty_identity(op, s, pos):
     raise unsupported()
 
 
-def _gen(R, i):
+def _gen_word(R, word, pos=None):
+    """S.[i, j, ...]: the word (monomial) in S's generators, as Magma's free
+    algebras and Lie algebras have it: not modelled."""
+    raise MagmaError("a word in the generators, S.[i, j, ...], is not supported yet", "'.'", True, pos)
+
+
+def _gen(R, i, pos=None):
+    if isinstance(R, (_MFinField, _snf.NumberField_absolute, _MFFPolyRing, _MFunRat)):
+        # (one generator: an index that isn't an integer is Bad argument types, another integer Magma's own
+        # words for the structure, checked against Magma 2.18)
+        if isinstance(i, bool) or not isinstance(i, int):
+            raise _bad_types(".", (R, i), pos)
+        if abs(i) >= 1 << 30 and isinstance(R, _MFinField):
+            raise MagmaError("Argument 2 (%d) is too large" % i, "'.'", True, pos)
+        if i != 1 and isinstance(R, _MFinField):
+            raise MagmaError("Argument 2 (%d) should be in the range [1 .. 1]" % i, "'.'", True, pos)
+        if i != 1 and isinstance(R, _snf.NumberField_absolute):
+            raise MagmaError("Value for name index (%d) should be in the range [1..1]" % i, "'.'", True, pos)
     if hasattr(R, "_magma_gen"):
-        return R._magma_gen(i)
+        try:
+            return R._magma_gen(i)
+        except MagmaError as e:
+            if e.pos is None and e.where == "'.'":
+                e.pos = pos  # (at the ., as Magma shows it)
+            raise
     if not callable(getattr(R, "gen", None)):
         # (not a Python AttributeError)
         raise MagmaError("generators of this structure (its .i) are not supported yet")
+    if isinstance(i, bool) or not isinstance(i, int):
+        raise _bad_types(".", (R, i), pos)  # (R.m of a string m: Magma's)
+    n = R.ngens() if callable(getattr(R, "ngens", None)) else 1
+    if not 1 <= i <= n:
+        raise MagmaError("Value for name index (%d) should be in the range [1..%d]" % (i, n), "'.'", True, pos)
     return R.gen(i - 1)
 
 
@@ -5907,7 +5934,9 @@ def _ext_type(x):
     if isinstance(x, _MFFPolyRing):
         return "RngUPol[FldFin]"
     if isinstance(x, _MFunRat):
-        return "FldFunRat"
+        # (with its ground, as Magma lists it: FldFunRat[FldRat])
+        g = x._ground
+        return "FldFunRat[%s]" % ("FldRat" if g is _QQ else "RngInt" if g is _ZZ else "FldFin")
     if isinstance(x, _MFunRatElt):
         return "FldFunRatUElt[%s]" % ("RngInt" if x.F._ground is _ZZ else "FldRat" if x.F._ground is _QQ else "FldFin")
     if isinstance(x, (_MFFMat, _MFFVec)):

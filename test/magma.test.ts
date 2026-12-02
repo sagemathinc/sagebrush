@@ -271,7 +271,6 @@ test("Magma syntax Sagebrush doesn't have is named, not called bad syntax (cover
     ["try x := 1; catch e x := 2; end try;", "try ... catch"],
     ["f := function(x, ...) return x; end function;", "... (a function with a variable number of arguments)"],
     ["z := case< 1 | 1: 2, default: 3 >;", "case< ... >"],
-    ["G := [1, 2]; i := 2; G.i;", "G.i (a generator by a variable's index)"],
     ["y := Integers()!!3;", "!! (a coercion that may change the structure)"],
     ["load galpols;", "load (Magma's library files)"],
     ["for i in [1..3], j in [i+1..4] do i; end for;", "for i in S, j in T (several loops in one for)"],
@@ -2835,4 +2834,24 @@ test("a call is located by the binding in scope at it: an optional parameter is,
   assert.doesNotMatch(magmaToPython("function fib(n) return n le 1 select n else fib(n - 1) + fib(n - 2); end function;\nfib(10);\n"), /_m\._call\(/);
   // a variable assigned a named function's name later is a variable again
   assert.match(magmaToPython("function g(n) return n; end function;\ng := ChangeRing;\ng(1, 2);\n"), /_m\._call(_bare)?\(\(3, 2\), g, 1, 2\)/);
+});
+
+test("S.[i, j]: a word in the generators is parsed and refused in words (Magma Handbook worked examples)", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: 'G := Sym(3);\nw := G.[2, 1];\nprint "AFTER";\n', encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout.replace(/\s+/g, " "), /a word in the generators, S\.\[i, j, \.\.\.\], is not supported yet/, r.stdout);
+  assert.doesNotMatch(r.stdout, /bad syntax/);
+  assert.match(r.stdout, /AFTER\n$/);
+});
+
+test("after a generator index chain refused at the parser's depth bound, the next statements parse whole (P.i @ m)", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  const src = "P<x> := PolynomialRing(Integers()); Z := Integers(); i := 1; m := map< P -> Z | a :-> 3 >;\n" +
+    "P" + ".i".repeat(101) + ";\nx @ m;\nx @ m;\n";
+  const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src, encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /\n3\n3\n$/, r.stdout);
 });

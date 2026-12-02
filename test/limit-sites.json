@@ -6414,6 +6414,11 @@
   "owner": "Magma compatibility/rational functions",
   "row": "inv-24"
  },
+ "lib/_magma.py :: _gen :: raise MagmaError(\"Argument 2 (%d) is too large\" % i, \"'.'\", True, pos) #0": {
+  "class": "none",
+  "owner": "Magma compatibility",
+  "reason": "Magma's own error for a finite field's generator index of 2^30 or more (checked against Magma 2.18), not a Sagebrush limit"
+ },
  "lib/_magma.py :: _guarded.intrinsic :: \"limit for this run; this call is not supported\" % name, \"'%s'\" % name) #0": {
   "class": "3",
   "owner": "Magma compatibility",
