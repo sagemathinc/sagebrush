@@ -23,3 +23,25 @@ chol(matrix(1, 2, 3))
 chol2inv(matrix(c(2, 0, 1, 3), 2), size = "1"); chol2inv(matrix(c(2, 0, 1, 3), 2), size = " 2 "); chol2inv(matrix(c(2, 0, 1, 3), 2), size = 1 + 0i); chol(diag(2), pivot = 0 + 0i); chol(diag(2), pivot = c(FALSE, TRUE))
 #-- chol2inv-size-text
 chol2inv(matrix(c(2, 0, 1, 3), 2), size = "x")
+#-- isna-array-names-dropped
+m <- matrix(c(NA, 1), 2); names(m) <- c("a", "b"); names(is.na(m)); names(is.nan(m)); names(is.finite(m)); names(is.infinite(m)); is.na(m); x <- c(a = 1, b = NA); is.na(x)
+#-- chol-pivot-integer-coercion
+chol(diag(2), pivot = 0+1i); chol(diag(2), pivot = "0.9"); chol(diag(2), pivot = 0.5); chol(diag(2), pivot = c(0+1i, 1))
+#-- chol-pivot-text-na
+chol(diag(2), pivot = "TRUE")
+#-- chol-pivot-integer-range
+chol(diag(2), pivot = 1e10)
+#-- chol-pivot-complex-nan
+chol(diag(2), pivot = complex(real = 0, imaginary = NaN))
+#-- chol-pivot-after-shape
+chol(matrix(1, 2, 3), pivot = "x")
+#-- chol2inv-size-integer-coercion
+chol2inv(diag(2), size = 1+1i); chol2inv(diag(2), size = 2.5+1i); chol2inv(diag(2), size = c(1+1i, 2))
+#-- chol2inv-size-complex-nan
+chol2inv(diag(2), size = complex(real = 1, imaginary = NaN))
+#-- chol2inv-size-complex-na
+chol2inv(diag(2), size = complex(real = 1, imaginary = NA))
+#-- chol2inv-size-integer-range
+chol2inv(diag(2), size = "2147483648")
+#-- chol2inv-size-integer-range-complex
+chol2inv(diag(2), size = 3e9+1i)

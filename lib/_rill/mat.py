@@ -520,28 +520,20 @@ def chol(sess, call, args):
     a = dict(args)
     x = a["x"]
     _no_linpack(a, call)
-    if "pivot" in a:
-        v = a["pivot"]
-        # (its first element read as a number, R 4.5.3: zero is false (0+0i too), text that isn't a number is NA
-        # with the coercion warning, and NA is invalid)
-        e = v.data[0] if isinstance(v, RVector) and v.data and \
-            v.type in ("logical", "integer", "double", "complex", "character") else None
-        if isinstance(v, RVector) and v.type == "character" and e is not None:
-            from .access import _parse_number
-            e = _parse_number(e)
-            if e is False:
-                sess.warn("NAs introduced by coercion", Lang(sym("chol.default"), call.args))
-                e = None
-        elif isinstance(v, RVector) and v.type == "complex" and e is not None:
-            e = None if e.real != e.real or e.imag != e.imag else e != 0
-        if e is None or e != e:
-            raise _method_error("invalid 'pivot' value", call)
-        v = RVector("logical", [bool(e)])
-        if v.data[0]:
-            raise NotSupported("chol(pivot = TRUE)")
     if dims(x) is None:
         raise NotSupported("chol() of a vector")
     n, data = _square(x, call, "chol.default")
+    if "pivot" in a:
+        # (read as.integer reads it, after the shape check, R 4.5.3: "0.9" and 0+1i are 0, false, the second with
+        # its warning; NA, text that isn't a number and a value past the integer range are invalid)
+        from .base import _integer_scalar
+        e, warning = _integer_scalar(a["pivot"])
+        if warning:
+            sess.warn(warning, Lang(sym("chol.default"), call.args))
+        if e is None:
+            raise _method_error("invalid 'pivot' value", call)
+        if e:
+            raise NotSupported("chol(pivot = TRUE)")
     if n == 0:
         raise _method_error("'a' must have dims > 0", call)
     # (the result; the mirrored copy, its array and the factor)
@@ -570,22 +562,13 @@ def chol2inv(sess, call, args):
     nr, nc = dims(x) or (len(x.data), 1)
     size = nc
     if "size" in a:
-        v = a["size"]
-        if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double", "character", "complex") \
-                or not v.data:
-            raise RError("'size' argument must be a positive integer", call)
-        e = v.data[0]
-        # (its first element as an integer, R 4.5.3: size = "1.9" is 1, a complex one its real part; text that
-        # isn't a number is NA, with the coercion warning)
-        if v.type == "character" and e is not None:
-            from .access import _parse_number
-            e = _parse_number(e)
-            if e is False:
-                sess.warn("NAs introduced by coercion", call)
-                e = None
-        elif v.type == "complex" and e is not None:
-            e = e.real
-        size = 0 if e is None or e != e or not -2147483648 < e < 2147483648 else int(e)
+        # (as.integer of its first element, R 4.5.3: "1.9" is 1, 1+1i is 1 with its warning; a NaN part, text
+        # that isn't a number and a value past the integer range are NA, with as.integer's warnings)
+        from .base import _integer_scalar
+        e, warning = _integer_scalar(a["size"])
+        if warning:
+            sess.warn(warning, call)
+        size = 0 if e is None else e
     if size <= 0:
         raise RError("'size' argument must be a positive integer", call)
     if size > nc:
