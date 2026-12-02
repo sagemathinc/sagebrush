@@ -2843,7 +2843,7 @@ test("a map applied to a structure (its image, h(G)) is refused in words, not Ba
   const src = "C15 := CyclicGroup(15);\nh := hom< C15 -> C15 | g :-> g^3 >;\nim := h(C15);\nK := sub< C15 | C15.1^3 >;\nim := h(K);\n";
   const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src + 'print "AFTER";\n', encoding: "utf8", timeout: WALL(60000) });
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(r.stdout.split("the image of a GrpPerm under a map is not supported yet").length, 3, r.stdout);  // (both: the group and a subgroup)
+  assert.equal(r.stdout.replace(/\s+/g, " ").split("the image of a GrpPerm under a map is not supported yet").length, 3, r.stdout);  // (both: the group and a subgroup)
   assert.doesNotMatch(r.stdout, /Bad argument types/);
   assert.match(r.stdout, /AFTER\n$/);
 });
