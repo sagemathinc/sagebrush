@@ -1416,13 +1416,19 @@ def _iter(s):
         return iter(list(s))
     if isinstance(s, str):
         raise MagmaError("Iteration is not possible over this object", "for")
+    t = _type_name(s)
+    if isinstance(s, (int, _Fraction, MReal, _sp.Polynomial)) or (t and t.endswith("Elt")) or t in _NO_ITERATION:
+        # (an element (a number, a polynomial, a finite field's or a residue ring's), or an infinite structure: Magma's
+        # words, as Magma 2.18-5 says them)
+        raise MagmaError("Iteration is not possible over this object", "for")
     if hasattr(s, "__iter__"):
         return iter(s)
-    if isinstance(s, (int, _Fraction, MReal, _sp.Polynomial)):
-        # (a number, a boolean or a polynomial: Magma's words)
-        raise MagmaError("Iteration is not possible over this object", "for")
     # (a group and other structures Magma enumerates, in an order not modelled)
-    raise MagmaError("iteration over a %s is not supported yet" % _type_name(s), "for")
+    raise MagmaError("iteration over %s is not supported yet" % ("a " + t if t else "this object"), "for")
+
+
+# Infinite structures, which Magma doesn't iterate over
+_NO_ITERATION = frozenset("RngInt FldRat FldRe FldCom RngUPol RngMPol FldNum FldQuad FldCyc FldFunRat".split())
 
 
 def _to(a, b, c):
