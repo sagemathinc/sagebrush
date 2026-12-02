@@ -53,7 +53,11 @@ if (require("node:worker_threads").isMainThread && !process.versions.bun && !pro
   const a = process.argv.slice(2);
   const c = a[0] === "--limits" && a.length > 1 ? 2 : 0;
   const fd = a[c] === "--gateway-fd" && /^\d{1,5}$/.test(a[c + 1] ?? "") ? Number(a[c + 1]) : NaN;
-  if (fd >= 3 && fd <= 65535) stdio = [...["inherit", "inherit", "inherit"], ...Array(fd - 3).fill("ignore"), fd];
+  // (only an fd open here: a closed one would fail the restart itself with EBADF, hiding the CLI's own words about
+  //  it, or about a missing --limits file; the CLI, restarted without it, says which)
+  let open = false;
+  try { require("node:fs").fstatSync(fd); open = true; } catch {}
+  if (fd >= 3 && fd <= 65535 && open) stdio = [...["inherit", "inherit", "inherit"], ...Array(fd - 3).fill("ignore"), fd];
   const child = require("node:child_process").spawnSync(process.execPath, args.slice(1), { env, stdio });
   if (child.error) {
     process.stderr.write(`sagebrush: cannot restart Node with ${trapFlag}: ${child.error.message}\n`);
