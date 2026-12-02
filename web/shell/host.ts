@@ -142,7 +142,14 @@ function docOf(p: string, b: Uint8Array): unknown {
   } catch {
     v = null;
   }
-  if (!v || typeof v !== "object" || Array.isArray(v) || (kindOf(p) === "notebook" && !Array.isArray(v.cells))) throw refuse("EINVAL", p, "not a notebook's or board's JSON");
+  // (a notebook as the regular .ipynb import takes it: nbformat 3's worksheets, their cells in order, made one list that
+  // the workspace converts as it does nbformat 4's; every cell an object, or the editor can't load it)
+  if (kindOf(p) === "notebook" && v && typeof v === "object" && !Array.isArray(v.cells) && Array.isArray(v.worksheets)) {
+    const { worksheets, ...rest } = v;
+    v = { ...rest, cells: worksheets.flatMap((w: any) => w?.cells ?? [null]) };
+  }
+  const cell = (c: unknown) => !!c && typeof c === "object" && !Array.isArray(c);
+  if (!v || typeof v !== "object" || Array.isArray(v) || (kindOf(p) === "notebook" && !(Array.isArray(v.cells) && v.cells.every(cell)))) throw refuse("EINVAL", p, "not a notebook's or board's JSON");
   return v;
 }
 // (what cp keeps of a document it measured: the identity and record revision its duplicate must still find, and its size)
@@ -868,6 +875,8 @@ export class ShellRun {
       throw refuse("ENOENT", p);
     }
     if (e.kind === "folder" && !recursive) throw refuse("EISDIR", p);
+    // (rmdir: a folder, as the caller found it; something else put there since is refused, never moved to Trash)
+    if (empty && e.kind !== "folder") throw refuse("ENOTDIR", p);
     // (always to Trash, everything in it, as one op; a large folder's rewrite settled before the next request: §3.4)
     let full = false;
     try {

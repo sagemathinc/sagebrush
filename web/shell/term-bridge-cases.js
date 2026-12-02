@@ -759,9 +759,15 @@ async function oracle(check) {
 // rmdir's emptiness checked with the removal, holding the workspace's lock: a child added after the handler looked
 // (between its check and the removal) refuses it, ENOTEMPTY, the folder and the child left where they are
 async function rmdirRace(check) {
-  let add = null;
+  let add = null, afterList = null;
   const wrap = (ws) => {
     const v = Object.create(ws);
+    v.list = async function (...a) {
+      const l = await ws.list.apply(this, a), f = afterList;
+      afterList = null;
+      if (f) await f(ws);
+      return l;
+    };
     v.remove = async function (...a) {
       const f = add;
       add = null;
@@ -781,6 +787,11 @@ async function rmdirRace(check) {
   await ws.mkdir("/r/e");
   check((await call("remove", { path: "/r/e", folder: true, recursive: false })).json === true && !(await ws.stat("/r/e")), "rmdir of an empty folder: removed");
   check(err(await call("remove", { path: "/r/d", folder: true, recursive: false })) === "ENOTEMPTY", "rmdir of a folder that isn't empty: ENOTEMPTY");
+  // (the folder replaced by a file after the handler found it empty: ENOTDIR, the file kept where it is)
+  await ws.mkdir("/r/s");
+  afterList = async (w) => { await w.remove("/r/s"); await put(w, "/r/s", "swap"); };
+  const s = await call("remove", { path: "/r/s", folder: true, recursive: false });
+  check(err(s) === "ENOTDIR" && (await ws.stat("/r/s"))?.kind === "file" && (await read(ws, "/r/s")) === "swap", `rmdir of a folder replaced by a file after the check: ENOTDIR, the file kept (${JSON.stringify(s)})`);
 }
 
 async function races(check) {
