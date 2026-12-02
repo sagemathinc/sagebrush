@@ -688,8 +688,8 @@ dequeue or a re-enqueue) cancels and rebuilds every group behind it; a group tak
 2026, 134 of 206 queue runs since 07:00 UTC were cancelled this way, and master merged twice in four hours. The
 queue's policy since then:
 
-1. No jump, dequeue or re-enqueue among the entries whose groups are building (the first four, the build
-   concurrency) while they run. The one exception: dequeue just the pull request whose own change breaks groups.
+1. No jump, dequeue or re-enqueue among the entries whose groups are building (up to the build concurrency, 12 on
+   Dec 2 2026) while they run. The one exception: dequeue just the pull request whose own change breaks groups.
 2. Jumps are batched by the coordinator, in one move, right after a group merges, at most once an hour.
 3. A jumped pull request is never reordered again before it lands.
 4. A re-enqueue after a fix goes to the back, never with `jump: true`, unless the pull request fixes master for
