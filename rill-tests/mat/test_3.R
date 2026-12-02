@@ -161,3 +161,5 @@ det(matrix(1), logarithm = FALSE)
 det({ cat("forced\n"); matrix(1) }, logarithm = FALSE)
 #-- det-logarithm-twice-x-undefined
 det(undefined_object, logarithm = FALSE)
+#-- det-x-invisible-or-jump
+det(invisible(matrix(7))); det(m <- matrix(2)); for (i in 1:2) { det({ break; matrix(1) }); cat("after\n") }; for (i in 1:2) { det({ next; matrix(1) }); cat("after\n") }; cat("done\n")

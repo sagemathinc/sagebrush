@@ -377,6 +377,12 @@
    "status": 1,
    "stderr": "Error in determinant(x, logarithm = TRUE, ...) : \n  formal argument \"logarithm\" matched by multiple actual arguments\nCalls: det\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "det-x-invisible-or-jump",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n[1] 2\ndone\n"
   }
  ],
  "file": "rill-tests/mat/test_3.R",
