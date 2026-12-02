@@ -5,6 +5,11 @@
    "out_sha256": "cab1bc846abf78617571f7886b607eab94a2cc395114405bf32322c5d53a15f6",
    "r_sha256": "3e08bd744881b6d3882ec29e74563f5a03cfa622894eb54aa3952720a9ea97d0"
   },
+  "rill-tests/access/test_2.R": {
+   "cases": 12,
+   "out_sha256": "ffac42e328e234c55ba832aae581b51e35bb0d9057de902716316928a735e3d6",
+   "r_sha256": "2fd715f2380e35fc8069c2557706228cdc0c04ae0bc85f993afc720f91d28001"
+  },
   "rill-tests/apply/test_1.R": {
    "cases": 9,
    "out_sha256": "b3ec2f21fb36e11be147a6ec0408a6d6419f8005515badf143edd30b9dd147cb",

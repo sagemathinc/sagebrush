@@ -91,6 +91,7 @@
   "rill-tests/ctrl/test_1.R",
   "rill-tests/ctrl/test_2.R",
   "rill-tests/inspect/test_4.R",
-  "rill-tests/math/test_1.R"
+  "rill-tests/math/test_1.R",
+  "rill-tests/access/test_2.R"
  ]
 }
