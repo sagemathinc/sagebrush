@@ -635,11 +635,13 @@ class _MCycle(MTuple):
 
 
 def _next_cycle(args):
-    """The next cycle of a product, (1, 5) in (1, 2)(1, 5): made as a cycle is (_cycle), at its own "(" (the call
-    being made, _call's), where Magma 2.18-5 says its errors: G!(1, 2)(1, 5) in Sym(4), G!(1, 2)(1, "two")."""
-    if not args:
-        return _MCycle(args)
-    return _cycle(list(args), _CALLPOS[-1][0] if _CALLPOS else None)
+    """The next cycle of a product, (1, 5) in (1, 2)(1, 5), at its own "(" (the call being made, _call's): checked
+    as a cycle is (_cycle_check) when the group takes the product, after the cycles before it, so that the first bad
+    one is said, at its "(", as Magma 2.18-5 does: G!(1, 2)(1, 5) in Sym(4), G!(1, 5)(1, "two")."""
+    c = _MCycle(args)
+    if args:
+        c._pos, c._unchecked = (_CALLPOS[-1][0] if _CALLPOS else None), True
+    return c
 
 
 # How many permutation groups' contexts the running code is in: G!x evaluates x in G's (_coerce_ctx), so that a
@@ -687,20 +689,6 @@ def _universe_ctx(U, make, pos=None, kind="seq"):
     _univ_enter(U, pos, kind)
     try:
         return make(U)
-    finally:
-        _univ_leave(U)
-
-
-def _univ_scope(U, pos=None, kind="seq"):
-    """[ U | ... ] whose elements bind names in this scope (a quantifier's witnesses), which _universe_ctx's lambda
-    would make its own: the translator makes the collection in a one-pass comprehension over this, [ ctor(items)
-    for _mu in _univ_scope(U) ][0], whose := targets are the enclosing scope's (PEP 572); U's context is left when
-    the comprehension asks for the next value.  An element's error ends the statement, where _report (and the next
-    statement's _here) clears the context: the engine's Python (pyjs) never runs a generator's finally when the
-    comprehension over it raises, so that cleanup is not relied on (_ctx_enter's invariant)."""
-    _univ_enter(U, pos, kind)
-    try:
-        yield U
     finally:
         _univ_leave(U)
 
@@ -764,6 +752,16 @@ def _cycle(items, pos=None):
     2.18-5's does (checked against it: an integer is "No permutation group
     context", an element of a ring or a tuple "Bad arguments", a string,
     boolean, collection or structure "No constructor")."""
+    _cycle_check(items, pos)
+    if not _CYCLE_CTX[0]:
+        raise MagmaError("No permutation group context in which to create cycle", "elt< ... >", True, pos)
+    c = _MCycle(items)
+    c._pos = pos  # (said at its "(" when the group finds it bad: G!(1, 4) in Sym(3))
+    return c
+
+
+def _cycle_check(items, pos=None):
+    """A cycle's items, by the last one's type, in Magma 2.18-5's words (_cycle)."""
     t = _type_name(items[-1]) or _type(items[-1])
     if t == "GrpPermElt":
         raise MagmaError("Bad arguments to cycle or commutator construction", "elt< ... >", True, pos)
@@ -771,11 +769,6 @@ def _cycle(items, pos=None):
         raise MagmaError("No constructor provided for this type of object", None, True, pos)
     if t != "RngIntElt":
         raise MagmaError("Bad arguments", "elt< ... >", True, pos)
-    if not _CYCLE_CTX[0]:
-        raise MagmaError("No permutation group context in which to create cycle", "elt< ... >", True, pos)
-    c = _MCycle(items)
-    c._pos = pos  # (said at its "(" when the group finds it bad: G!(1, 4) in Sym(3))
-    return c
 
 
 class _MCycles(list):
@@ -12338,6 +12331,9 @@ class _MSymGroup:
         p = self._identity()
         for c in cycles:
             pts = list(c)
+            if getattr(c, "_unchecked", False):
+                # (a product's later cycle, (1, "two") in (1, 2)(1, "two"): checked in turn, at its "(")
+                _cycle_check(pts, c._pos)
             if not pts or len(set(pts)) != len(pts) or any(isinstance(a, bool) or not isinstance(a, int) or not 1 <= a <= self.n for a in pts):
                 raise MagmaError("Bad arguments to cycle or commutator construction", "elt< ... >", True, getattr(c, "_pos", None))
             img = list(range(1, self.n + 1))

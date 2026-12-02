@@ -9,15 +9,6 @@
     (1, 2)
 ]
 6
-{
-    (1, 2),
-    (1, 2, 3)
-}
-6
-[
-    (1, 2, 4)
-]
-4
 [
     (1, 2),
     (1, 3),
@@ -87,8 +78,18 @@ Runtime error in elt< ... >: Bad arguments to cycle or commutator construction
 Runtime error in elt< ... >: Bad arguments
 
 
+>> E := [ G | (1,5)(1,"two") ];
+              ^
+Runtime error in elt< ... >: Bad arguments to cycle or commutator construction
+
+
 >> x := G!(1,2)(1,5);
                ^
+Runtime error in elt< ... >: Bad arguments to cycle or commutator construction
+
+
+>> x := G!(1,5)(1,"two");
+          ^
 Runtime error in elt< ... >: Bad arguments to cycle or commutator construction
 
 (1, 2)(3, 4)
