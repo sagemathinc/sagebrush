@@ -6,8 +6,8 @@
 // plugins, no <base>, no forms.  (Images and fetches may
 // come from elsewhere: Markdown's images, ?doc= boards.  The Python worker,
 // which compiles to JavaScript, has its own response and so its own policy:
-// none.)  Static pages get it from _headers (web/csp.ts writes them), the
-// atlas's pages, which its Worker renders, from web/atlas/server.ts.
+// none.)  Static pages get it from _headers (web/csp.ts writes them); the
+// atlas's pages (not served now) from web/atlas/server.ts.
 // Framing (security audit G-1): a page may be framed by this site's own pages
 // only, and the agents page (frameAncestors 'none') by none at all, so no
 // other site can show it in a frame and steer its clicks (its Allow, and
