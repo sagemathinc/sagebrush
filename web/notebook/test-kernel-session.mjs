@@ -38,6 +38,14 @@ for (const bad of ["", "/", ".", "./", "../x.ipynb", "a/../b.ipynb", "a/..", nul
   check(canonicalPath(bad) === null && (await sessionKey(bad)) === null, `no key for ${JSON.stringify(bad)}`);
 }
 check(canonicalPath("/a//./b/") === "a/b", "canonicalPath drops leading, empty and . segments");
+// (not well-formed Unicode: a lone surrogate has no key, so two paths differing only there can't collide)
+for (const bad of ["x\uD800.ipynb", "x\uD801.ipynb", "x\uDC00.ipynb", "a/\uDBFF", "\uDFFFb.ipynb", "x\uDC00\uD800.ipynb"]) {
+  check(canonicalPath(bad) === null && (await sessionKey(bad)) === null, `no key for a lone surrogate (${JSON.stringify(bad)})`);
+}
+const k1 = await sessionKey("x\uD800.ipynb"), k2 = await sessionKey("x\uD801.ipynb");
+check(!(k1 !== null && k1 === k2), "two paths differing only in a lone surrogate never share a key");
+const pair = await sessionKey("x\uD83D\uDE00.ipynb");
+check(pair !== null && SESSION_KEY_RE.test(pair), "a well-formed pair (an emoji) has a key");
 
 // (the title: a label, trimmed)
 check(sessionTitle("  My   notebook  ") === "My notebook", "the title collapses and trims spaces");

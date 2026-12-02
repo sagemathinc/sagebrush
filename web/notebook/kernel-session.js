@@ -4,16 +4,20 @@
 //   const key = await sessionKey("notebooks/Analysis.ipynb");   // the stream's open meta: {lang, session: key, title}
 //
 // The key is the full sha256 of the notebook's canonical path, in RFC 4648 base32, lowercase, without padding (52
-// characters). The canonical path is project-relative, Unicode NFC and `/`-separated, with no leading `/` or `./` and
+// characters). The canonical path is well-formed Unicode (no lone surrogates), project-relative, NFC and `/`-separated, with no leading `/` or `./` and
 // no `.` or `..` segments, encoded as UTF-8 before hashing. Two notebooks share a kernel only if their paths are the
 // same; the title is a label and never finds a session.
 
 export const SESSION_KEY_RE = /^[a-z2-7]{52}$/;
 export const TITLE_MAX = 64;
 
-/** The canonical form of a project-relative notebook path, or null if it can't be one (empty, or with `..`). */
+// (a lone UTF-16 surrogate: TextEncoder would turn each into U+FFFD, so two paths that differ only there would collide)
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
+/** The canonical form of a project-relative notebook path, or null if it can't be one (empty, with `..`, or not
+ *  well-formed Unicode: a lone surrogate). */
 export function canonicalPath(path) {
-  if (typeof path !== "string") return null;
+  if (typeof path !== "string" || LONE_SURROGATE.test(path)) return null;
   const parts = path.normalize("NFC").split("/").filter((s) => s !== "" && s !== ".");
   if (parts.length === 0 || parts.includes("..")) return null;
   return parts.join("/");
