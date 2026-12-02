@@ -4,7 +4,8 @@
 # wasm runs use.  The goldens are never regenerated from native output: the job fails if any file under the
 # corpora changed.  Native is forced (SAGEBRUSH_ENGINE=native), so a worker whose addon is missing or refused fails
 # every engine call in words instead of running wasm, and one run checks the backend in force before the corpora.
-# Run from a checkout after `pnpm run build && node scripts/build-cli.mjs`:  sh scripts/native-ci.sh
+# Run from a checkout after `pnpm run build && node scripts/build-cli.mjs` (bun builds the page if it isn't built):
+#   sh scripts/native-ci.sh
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -38,6 +39,9 @@ run() {
 }
 run node --test engine/node/test/abi.test.mjs dist/test/native-select.test.js
 run node --test engine/node/test/panic.test.mjs engine/node/test/stop.test.mjs
+# (the host path: the engine's per-session processes, which serve the built page)
+[ -f web/dist/sagebrush-worker.js ] || bun web/build.ts
+run node --test engine/node/test/host.test.mjs
 run python3 sage-tests/run.py -v
 run python3 sage-tests/run_calculus.py
 run python3 magma-tests/run.py -v
