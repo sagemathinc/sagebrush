@@ -156,7 +156,8 @@ full run its step stopped at a failure (since fixed: the first paragraph of this
 didn't cover the whole step.
 
 Each job keeps CI's `timeout-minutes`. The first `engine-cpython` builds the CPython extension with
-`maturin build --release` from cold (CI restores a Rust cache), and that can take it past its 20 min limit.
+`maturin build --release` from cold (CI restores a Rust cache), after the CLI build that writes the package's
+documentation indexes, and that can take it past its 30 min limit.
 Run `scripts/test-all.sh --only engine-cpython` again: with the build warm it takes about 4 minutes here. Running
 `scripts/build-all.sh` first does the same: its wheel build uses the same cargo target and profile, so it leaves
 engine-cpython's warm. `--only engine-node` (or any `engine-*` job without `engine-wasm`) tests the engine already
