@@ -1,0 +1,95 @@
+// ci: checks.6 order=50
+// .github/workflows/queue-sweep.yml (issue #3494): its step, run against a stand-in gh with SWEEP_DRY_RUN=1, names
+// exactly the open merge_group runs whose gh-readonly-queue branch is gone, and with it unset cancels exactly those;
+// and the workflow's contract: its triggers, actions: write only, no checkout, no other event read.
+//   node scripts/test-queue-sweep.mjs
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const file = join(root, ".github/workflows/queue-sweep.yml");
+const text = readFileSync(file, "utf8");
+const wf = JSON.parse(execFileSync("python3", ["-c", "import json,sys,yaml; print(json.dumps(yaml.safe_load(open(sys.argv[1]))))", file], { encoding: "utf8" }));
+let n = 0;
+
+// ---- the contract
+{
+  const on = wf.on ?? wf[true];
+  assert.deepEqual(Object.keys(on).sort(), ["merge_group", "schedule", "workflow_dispatch"]);
+  assert.deepEqual(on.schedule, [{ cron: "*/10 * * * *" }]);
+  assert.deepEqual(wf.permissions, { actions: "write" });
+  const steps = wf.jobs.sweep.steps;
+  assert.equal(steps.length, 1);
+  assert.ok(!steps.some((s) => s.uses), "no action is used (no checkout)");
+  assert.doesNotMatch(text, /actions\/checkout/);
+  assert.doesNotMatch(steps[0].run, /event=(push|pull_request)/);
+  assert.match(steps[0].run, /event=merge_group/);
+  n += 7;
+}
+
+// ---- the step against a stand-in gh
+const step = wf.jobs.sweep.steps[0].run;
+const dir = mkdtempSync(join(tmpdir(), "sb-queue-sweep-"));
+try {
+  const bin = join(dir, "bin");
+  execFileSync("mkdir", ["-p", bin]);
+  const log = join(dir, "calls");
+  // (runs: two live groups' runs, three dead groups' runs, one listed under two statuses (counted once), and a run on
+  // a branch outside the queue, never touched; refs: the two live groups' branches)
+  const runs = {
+    queued: [
+      [11, "gh-readonly-queue/master/pr-1-aaaa"],
+      [12, "gh-readonly-queue/master/pr-2-bbbb"],
+      [13, "gh-readonly-queue/master/pr-3-dead"],
+      [14, "some-other-branch"],
+    ],
+    in_progress: [
+      [15, "gh-readonly-queue/master/pr-4-dead"],
+      [13, "gh-readonly-queue/master/pr-3-dead"],
+    ],
+    waiting: [[16, "gh-readonly-queue/master/pr-5-dead"]],
+  };
+  const refs = ["refs/heads/gh-readonly-queue/master/pr-1-aaaa", "refs/heads/gh-readonly-queue/master/pr-2-bbbb"];
+  writeFileSync(
+    join(bin, "gh"),
+    `#!/usr/bin/env node
+const { appendFileSync } = require("node:fs");
+const args = process.argv.slice(2);
+appendFileSync(${JSON.stringify(log)}, args.join(" ") + "\\n");
+const path = args.find((a) => a.startsWith("repos/"));
+const runs = ${JSON.stringify(runs)};
+let m;
+if ((m = /actions\\/runs\\?event=merge_group&status=(\\w+)/.exec(path))) for (const [id, b] of runs[m[1]] ?? []) console.log(id + " " + b);
+else if (/git\\/matching-refs\\/heads\\/gh-readonly-queue\\//.test(path)) for (const r of ${JSON.stringify(refs)}) console.log(r);
+else if (/actions\\/runs\\/\\d+\\/cancel$/.test(path) && args.includes("POST")) {}
+else { console.error("unexpected gh call: " + args.join(" ")); process.exit(3); }
+`,
+  );
+  chmodSync(join(bin, "gh"), 0o755);
+  const run = (dry) => {
+    writeFileSync(log, "");
+    const r = spawnSync("bash", ["-c", step], { encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, REPO: "o/r", SWEEP_DRY_RUN: dry } });
+    assert.equal(r.status, 0, r.stderr);
+    return { out: r.stdout, calls: readFileSync(log, "utf8").trim().split("\n") };
+  };
+  const dead = ["cancel 13 gh-readonly-queue/master/pr-3-dead", "cancel 15 gh-readonly-queue/master/pr-4-dead", "cancel 16 gh-readonly-queue/master/pr-5-dead"];
+  const dry = run("1");
+  assert.deepEqual(dry.out.split("\n").filter((l) => l.startsWith("cancel ")), dead);
+  assert.match(dry.out, /6 open merge_group runs, 2 live queue branches, 3 cancelled/);
+  assert.ok(!dry.calls.some((c) => c.includes("POST")), "a dry run cancels nothing");
+  // (the runs are read before the branches: a live group's branch exists before its run is made)
+  const firstRef = dry.calls.findIndex((c) => c.includes("matching-refs"));
+  assert.ok(firstRef > 0 && dry.calls.slice(0, firstRef).every((c) => c.includes("actions/runs?event=merge_group")));
+  const wet = run("");
+  assert.deepEqual(wet.calls.filter((c) => c.includes("POST")).sort(), ["13", "15", "16"].map((id) => `api -X POST repos/o/r/actions/runs/${id}/cancel`));
+  assert.ok(!wet.calls.some((c) => /runs\/(11|12|14)\/cancel/.test(c)), "live groups' runs and non-queue runs are never cancelled");
+  n += 6;
+} finally {
+  rmSync(dir, { recursive: true, force: true });
+}
+
+console.log(`queue-sweep: ${n} checks passed`);

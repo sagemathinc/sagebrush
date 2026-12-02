@@ -1,0 +1,52 @@
+# Cancels merge-queue runs whose queue group no longer exists (issue #3494).  When the merge queue drops or rebuilds
+# a group (a failure ahead of it, a dequeue, a reorder), GitHub deletes the group's gh-readonly-queue/... branch but
+# doesn't cancel the runs already started for it: they keep their runners and can never merge anything.  On Dec 2 2026
+# 92 of 115 open merge_group runs were such runs, and the live groups waited two hours for runners.
+#
+# One pass: the open merge_group runs, then (read after them, so a live group's branch, made before its run, is always
+# seen) the gh-readonly-queue branches; a run is cancelled only if its head_branch starts with gh-readonly-queue/ and
+# that branch is absent.  No other event's runs are read.  No checkout: nothing of the repository runs here.
+# scripts/test-queue-sweep.mjs runs this step against a stand-in gh with SWEEP_DRY_RUN=1.
+name: queue-sweep
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  merge_group:
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+concurrency:
+  group: queue-sweep
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    if: github.repository == 'sagemathinc/sagebrush'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: cancel runs of deleted queue groups
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          runs=$(mktemp) live=$(mktemp)
+          for status in queued in_progress waiting pending requested; do
+            gh api --paginate "repos/$REPO/actions/runs?event=merge_group&status=$status&per_page=100" \
+              --jq '.workflow_runs[] | "\(.id) \(.head_branch)"'
+          done | sort -u > "$runs"
+          gh api --paginate "repos/$REPO/git/matching-refs/heads/gh-readonly-queue/" --jq '.[].ref' \
+            | sed 's#^refs/heads/##' | sort -u > "$live"
+          n=0
+          while read -r id branch; do
+            case "$branch" in gh-readonly-queue/*) ;; *) continue ;; esac
+            grep -qxF -- "$branch" "$live" && continue
+            echo "cancel $id $branch"
+            if [ -z "${SWEEP_DRY_RUN:-}" ]; then gh api -X POST "repos/$REPO/actions/runs/$id/cancel" > /dev/null || true; fi
+            n=$((n + 1))
+          done < "$runs"
+          echo "queue-sweep: $(wc -l < "$runs") open merge_group runs, $(wc -l < "$live") live queue branches, $n cancelled"
