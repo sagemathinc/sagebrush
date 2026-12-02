@@ -52,7 +52,9 @@ export const RECORDS = {
   "interrupt-matrix.json": {
     make: (root, tmp) => interruptMatrix(root, tmp),
     generators: ["web/interrupt-census.mjs", "web/interrupt-matrix-gen.py"],
-    paths: ["lib", "src", "engine/web/src/lib.rs", "engine/sym/src/api.rs", "engine/mpoly/src/lib.rs", "web/interrupt-census.mjs", "web/interrupt-matrix-gen.py"],
+    // (whole source directories, not the files the census reads today: a census that starts reading a new file,
+    // e.g. engine/web/src/series_ops.rs, must find it in the base tree too)
+    paths: ["lib", "src", "engine/web/src", "engine/sym/src", "engine/mpoly/src", "web/interrupt-census.mjs", "web/interrupt-matrix-gen.py"],
   },
 };
 
