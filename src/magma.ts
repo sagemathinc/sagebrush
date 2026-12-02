@@ -2011,23 +2011,36 @@ class Parser {
     // and `assigned x` false; a variable of a clause before it is the one
     // outside, the outermost set's undeclared read said at that read
     // (Handbook H10E6, checked against Magma 2.18 and 2.29).
-    sets.forEach((st, k) => this.bindUses(st.from, st.to, sets.slice(k + 1).flatMap((t) => t.vars)));
+    // (its own variable first: one a later clause binds too is still its own; a read a nested comprehension
+    // resolved as its earlier clause's variable, the one outside, is this set's own variable when named so)
+    const owns = new Set<number>();
     clauses.forEach((c, k) => {
       const own = new Set(c.vars);
       const before = new Set(clauses.slice(0, k).flatMap((d) => d.vars));
       for (let j = c.from; j < c.to; j++) {
         const u = this.uses[j];
-        if (u.done || u.bound) continue;
+        if (u.bound) continue;
         const at = u.tok ? `(${u.tok.line}, ${u.tok.col})` : "None";
         if (own.has(u.name)) {
           u.res = u.kind === "a" ? "False" : `_m._uninitialized(${JSON.stringify(magmaName(u.name))}, ${at})`;
-        } else if (!this.capturing && k === clauses.length - 1 && before.has(u.name) && u.kind === "r") {
+          u.bound = u.done = true;
+          owns.add(k);
+        } else if (!u.done && !this.capturing && k === clauses.length - 1 && before.has(u.name) && u.kind === "r") {
+          // (not bound: an enclosing comprehension's set may have it as its own)
           u.res = `_m._read_at(lambda: ${u.name}, ${at})`;
-        } else continue;
-        u.bound = u.done = true;
+          u.done = true;
+        }
       }
     });
+    sets.forEach((st, k) => this.bindUses(st.from, st.to, sets.slice(k + 1).flatMap((t) => t.vars)));
     if (!this.capturing && !this.compRead) {
+      // (a set reading its own variable reads its other names first: an undeclared one is Magma's error, said
+      // before the statement runs, not the uninitialized read)
+      clauses.forEach((c, k) => {
+        if (!owns.has(k)) return;
+        const names = [...new Set(this.uses.slice(c.from, c.to).filter((u) => !u.done && !u.bound && u.kind === "r").map((u) => u.name))];
+        if (names.length) c.set = `((${names.join(", ")},), ${c.set})[1]`;
+      });
       // (outside functions the reads recorded in the sets are plain names,
       // or the above; resolved here, as a function resolves its own)
       for (let j = r0; j < this.uses.length; j++) {

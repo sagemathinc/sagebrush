@@ -65,3 +65,18 @@ true
 Runtime error: Variable 'x' has not been initialized
 
 [ 1, 2 ]
+
+>> [ x : x in [x..unknown by #":"] ];
+                  ^
+User error: Identifier 'unknown' has not been declared or assigned
+
+>> [ x : x in [1..x], x in [1..2] ];
+                  ^
+Runtime error: Variable 'x' has not been initialized
+
+
+>> [ x : x in [ <x,j> : x in [1], j in [1..x] ] ];
+                                           ^
+Runtime error: Variable 'x' has not been initialized
+
+[ <1, 1>, <1, 2>, <1, 3> ]

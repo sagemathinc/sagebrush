@@ -24,3 +24,9 @@ x := "a"; [ x : x in [x, ":"] ];
 function f() return [ x : x in [1..x] ]; end function; print assigned f;
 x := 3; [ x : x in [ j : j in [1..x] ] ];
 x := 3; [ x : x in [ x : x in [1..2] ] ];
+// an undeclared name in a set that reads its own variable: said first; a clause's own variable that a later clause binds too; a nested comprehension's earlier clause variable that is the enclosing set's own
+x := 3;
+[ x : x in [x..unknown by #":"] ];
+[ x : x in [1..x], x in [1..2] ];
+[ x : x in [ <x,j> : x in [1], j in [1..x] ] ];
+[ y : y in [ <x,j> : x in [1], j in [1..x] ] ];
