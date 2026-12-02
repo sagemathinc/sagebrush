@@ -289,12 +289,24 @@ export class Missing extends ExportStopped {}
 const paceOf = (signal: AbortSignal): Pace => ({ signal, breathe: async () => { const p = breathe(); if (p) await p; }, stopped: () => { throw new ExportStopped("cancelled"); } });
 const stopIf = (signal: AbortSignal) => { if (signal.aborted) throw new ExportStopped("cancelled"); };
 
+/** A read, or stopped at a Cancel even while the read is still under way: a near-cap record's IndexedDB read can take
+ * half a second on a busy machine, longer than Cancel's 250 ms (CI, Dec 1 and 2 2026: 349 and 350 ms, the click
+ * landing inside the read). What the read gives after a Cancel is dropped; it ends, and lets the lock go, on its own. */
+function stoppable<T>(read: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) { read.catch(() => {}); return Promise.reject(new ExportStopped("cancelled")); }
+  return new Promise<T>((resolve, reject) => {
+    const stop = () => { read.catch(() => {}); reject(new ExportStopped("cancelled")); };
+    signal.addEventListener("abort", stop, { once: true });
+    read.then((v) => { signal.removeEventListener("abort", stop); resolve(v); }, (err) => { signal.removeEventListener("abort", stop); reject(err); });
+  });
+}
+
 /** The read that captures one entry (E1 r2c §2 rule 2): its identity, kind and path as enumerated, or stopped.  The
  * lock is waited for under the export's Cancel (astra's E1-A4). */
 async function capture(w: Workspace, e: Entry, signal: AbortSignal): Promise<{ entry: Entry; content: any; rev: number; at: number }> {
   let r;
   try {
-    r = await w.readLocked(e.path, signal);
+    r = await stoppable(w.readLocked(e.path, signal), signal);
   } catch (err) {
     stopIf(signal);
     // (nothing at its path any more: it was moved, renamed or deleted since it was listed; there, but its contents
