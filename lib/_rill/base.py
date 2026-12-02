@@ -944,6 +944,13 @@ def print_value(sess, v, digits=None):
         from .stats import print_summary_default
         print_summary_default(sess, v, digits)
         return
+    if isinstance(v, RVector) and v.type == "character" and v.attrs and "class" in v.attrs and \
+            "table" in v.attrs["class"].data and "dim" in v.attrs and \
+            ("dimnames" in v.attrs or not all(v.attrs["dim"].data)):
+        # (summary.data.frame's character table)
+        from .stats import print_table
+        print_table(sess, v)
+        return
     if isinstance(v, RVector) and v.attrs and "class" in v.attrs and "table" in v.attrs["class"].data:
         from .tables import print_table
         print_table(sess, v, opts)
