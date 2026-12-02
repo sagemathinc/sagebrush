@@ -23,7 +23,10 @@ const ID = /^[0-9a-f]{64}$/;
 const FP = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
 
 export type RepoBinding = { repo_id: string; key_fp: string };
-type KeyRecord = RepoBinding & { iv: Uint8Array<ArrayBuffer>; ct: Uint8Array<ArrayBuffer>; stored: number };
+type KeyRecord = RepoBinding & { iv: Uint8Array<ArrayBuffer>; ct: Uint8Array<ArrayBuffer>; wrap: string; stored: number };
+/** A fleet's wrapping key and its random id: a record names the id it was made under, so one written after a reset
+ *  (forgetRepoKeys) under a key that's gone is never kept. */
+type WrapRecord = { key: CryptoKey; id: string };
 
 const req = <T>(r: IDBRequest<T>) => new Promise<T>((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 const done = (tx: IDBTransaction) => new Promise<void>((ok, no) => { tx.oncomplete = () => ok(); tx.onerror = () => no(tx.error); tx.onabort = () => no(tx.error ?? new Error("aborted")); });
@@ -47,19 +50,24 @@ function check(fleet: string, project: string, machine: string, b?: RepoBinding)
 }
 
 /** This device's wrapping key for `fleet`, made (non-extractable) the first time. */
-async function wrapKey(fleet: string): Promise<CryptoKey> {
+async function wrapKey(fleet: string): Promise<WrapRecord> {
   const d = await open();
-  const have = (await req(d.transaction("wrap").objectStore("wrap").get(fleet))) as CryptoKey | undefined;
+  const have = (await req(d.transaction("wrap").objectStore("wrap").get(fleet))) as WrapRecord | undefined;
   if (have) return have;
-  const k = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  const made: WrapRecord = {
+    key: await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]),
+    id: [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join(""),
+  };
   const tx = d.transaction("wrap", "readwrite");
   const s = tx.objectStore("wrap");
   // (another tab may have made one meanwhile: the first one stored is the one kept)
-  const raced = (await req(s.get(fleet))) as CryptoKey | undefined;
-  if (!raced) s.put(k, fleet);
+  const raced = (await req(s.get(fleet))) as WrapRecord | undefined;
+  if (!raced) s.put(made, fleet);
   await done(tx);
-  return raced ?? k;
+  return raced ?? made;
 }
+const sameKey = (have: RepoBinding & { key: Uint8Array }, binding: RepoBinding, key: Uint8Array) =>
+  have.repo_id === binding.repo_id && have.key_fp === binding.key_fp && have.key.every((x, i) => x === key[i]);
 
 /**
  * Keep `key` (32 bytes) for (fleet, project, machine) with its binding. "stored" the first time; "same" when this device already
@@ -69,24 +77,34 @@ async function wrapKey(fleet: string): Promise<CryptoKey> {
 export async function storeRepoKey(fleet: string, project: string, machine: string, binding: RepoBinding, key: Uint8Array): Promise<"stored" | "same"> {
   check(fleet, project, machine, binding);
   if (!(key instanceof Uint8Array) || key.length !== 32) throw new Error("a repo key is 32 bytes");
-  const have = await repoKey(fleet, project, machine);
-  if (have) {
-    const same = have.repo_id === binding.repo_id && have.key_fp === binding.key_fp && have.key.every((x, i) => x === key[i]);
+  const held = async (): Promise<"same" | null> => {
+    const have = await repoKey(fleet, project, machine);
+    if (!have) return null;
+    const same = sameKey(have, binding, key);
     have.key.fill(0);
     if (same) return "same";
     throw new Error("different");
-  }
+  };
+  if (await held()) return "same";
   const w = await wrapKey(fleet);
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const plain = Uint8Array.from(key); // (an ArrayBuffer-backed copy for WebCrypto, wiped once encrypted)
   let ct: Uint8Array<ArrayBuffer>;
-  try { ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: aad(fleet, project, machine, binding) }, w, plain)); }
+  try { ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: aad(fleet, project, machine, binding) }, w.key, plain)); }
   finally { plain.fill(0); }
+  // (written only if, in this same transaction, the slot is still empty and the fleet's wrapping key is still the one
+  //  it was encrypted under: a reset meanwhile refuses the store, and nothing unreadable is kept)
   const d = await open();
-  const tx = d.transaction("keys", "readwrite");
+  const tx = d.transaction(["wrap", "keys"], "readwrite");
   const s = tx.objectStore("keys");
-  if (await req(s.get(slot(fleet, project, machine)))) { tx.abort(); throw new Error("different"); } // (stored meanwhile, by another tab)
-  s.put({ repo_id: binding.repo_id, key_fp: binding.key_fp, iv, ct, stored: Date.now() } satisfies KeyRecord, slot(fleet, project, machine));
+  const [occupied, current] = await Promise.all([req(s.get(slot(fleet, project, machine))), req(tx.objectStore("wrap").get(fleet)) as Promise<WrapRecord | undefined>]);
+  if (occupied || current?.id !== w.id) {
+    tx.abort();
+    // (stored meanwhile (another call or tab): the same key and binding is "same", anything else "different")
+    if (occupied) { if (await held()) return "same"; throw new Error("different"); }
+    throw new Error("this device's keys were reset meanwhile: store it again");
+  }
+  s.put({ repo_id: binding.repo_id, key_fp: binding.key_fp, iv, ct, wrap: w.id, stored: Date.now() } satisfies KeyRecord, slot(fleet, project, machine));
   await done(tx);
   return "stored";
 }
@@ -107,11 +125,11 @@ export async function repoKey(fleet: string, project: string, machine: string): 
   const d = await open();
   const r = (await req(d.transaction("keys").objectStore("keys").get(slot(fleet, project, machine)))) as KeyRecord | undefined;
   if (!r) return null;
-  const w = (await req(d.transaction("wrap").objectStore("wrap").get(fleet))) as CryptoKey | undefined;
-  if (!w) throw new Error("this device's wrapping key is gone");
+  const w = (await req(d.transaction("wrap").objectStore("wrap").get(fleet))) as WrapRecord | undefined;
+  if (!w || w.id !== r.wrap) throw new Error("this device's wrapping key is gone");
   let key: Uint8Array;
   try {
-    key = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: r.iv, additionalData: aad(fleet, project, machine, r) }, w, r.ct));
+    key = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: r.iv, additionalData: aad(fleet, project, machine, r) }, w.key, r.ct));
   } catch { throw new Error("a stored repo key doesn't open under its binding"); }
   return { repo_id: r.repo_id, key_fp: r.key_fp, key };
 }

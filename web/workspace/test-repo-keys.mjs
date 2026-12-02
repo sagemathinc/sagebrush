@@ -55,9 +55,9 @@ try {
   {
     // (the stored form: ciphertext under a non-extractable wrapping key, bound to its binding)
     const P = await page();
-    const stored = await P.ev(`new Promise((done) => { const r = indexedDB.open("sagebrush-repo-keys-v1"); r.onsuccess = () => { const tx = r.result.transaction(["wrap", "keys"]); const w = tx.objectStore("wrap").get("${F1}"); const k = tx.objectStore("keys").get("${F1}/proj1/m1"); tx.oncomplete = async () => { let exported; try { await crypto.subtle.exportKey("raw", w.result); exported = "exported"; } catch (e) { exported = e.name; } done({ extractable: w.result.extractable, alg: w.result.algorithm.name, exported, fields: Object.keys(k.result).sort().join(), ctLen: k.result.ct.length }); }; }; })`);
+    const stored = await P.ev(`new Promise((done) => { const r = indexedDB.open("sagebrush-repo-keys-v1"); r.onsuccess = () => { const tx = r.result.transaction(["wrap", "keys"]); const w = tx.objectStore("wrap").get("${F1}"); const k = tx.objectStore("keys").get("${F1}/proj1/m1"); tx.oncomplete = async () => { let exported; try { await crypto.subtle.exportKey("raw", w.result.key); exported = "exported"; } catch (e) { exported = e.name; } done({ extractable: w.result.key.extractable, alg: w.result.key.algorithm.name, exported, fields: Object.keys(k.result).sort().join(), ctLen: k.result.ct.length, wrapId: w.result.id === k.result.wrap }); }; }; })`);
     ok(stored.extractable === false && stored.alg === "AES-GCM" && stored.exported === "InvalidAccessError", "R-4: the wrapping key is a non-extractable AES-GCM key; exporting it fails", stored);
-    ok(stored.fields === "ct,iv,key_fp,repo_id,stored" && stored.ctLen === 48, "R-4: the record holds ciphertext (32 bytes and the tag), never the key", stored);
+    ok(stored.fields === "ct,iv,key_fp,repo_id,stored,wrap" && stored.ctLen === 48 && stored.wrapId, "R-4: the record holds ciphertext (32 bytes and the tag), never the key, and names its wrapping key's id", stored);
     const plain = await P.ev(`new Promise((done) => { const r = indexedDB.open("sagebrush-repo-keys-v1"); r.onsuccess = () => { const g = r.result.transaction("keys").objectStore("keys").get("${F1}/proj1/m1"); g.onsuccess = () => { const ct = g.result.ct, k = ${key(1)}; done([...Array(ct.length - k.length + 1).keys()].some((i) => k.every((x, j) => ct[i + j] === x))); }; }; })`);
     ok(plain === false, "R-4: the key's bytes appear nowhere in the stored ciphertext");
     // (a record whose binding was changed in storage doesn't open: never released under another binding)
@@ -72,6 +72,32 @@ try {
     await P.ev(`rk.storeRepoKey("${F2}", "p", "m", ${bind("r", "a")}, ${key(3)})`);
     await P.ev(`rk.forgetRepoKeys("${F1}")`);
     ok((await P.ev(`rk.repoBinding("${F1}", "proj1", "m1")`)) === null && (await P.ev(`rk.repoBinding("${F2}", "p", "m").then((b) => b?.repo_id)`)) === REPO.r, "R-7: forgetting a fleet's keys removes its keys only");
+  }
+  {
+    // (R-8: two identical stores at once: one stored, one same, never "different" for the same key and binding)
+    const P = await page();
+    const r = await P.ev(`Promise.all([0, 1].map(() => rk.storeRepoKey("${F1}", "race", "m1", ${bind("repoA", "a")}, ${key(5)}).catch((e) => e.message))).then((x) => x.sort())`);
+    ok(JSON.stringify(r) === '["same","stored"]', "R-8: two identical stores at once: one stored, one same", r);
+    const r2 = await P.ev(`Promise.all([${key(6)}, ${key(7)}].map((k) => rk.storeRepoKey("${F1}", "race2", "m1", ${bind("repoA", "a")}, k).catch((e) => e.message))).then((x) => x.sort())`);
+    ok(JSON.stringify(r2) === '["different","stored"]', "R-8: two different keys at once: one stored, the other refused", r2);
+  }
+  {
+    // (R-9: a fleet reset between a store's encryption and its write: the store is refused, nothing unreadable is kept,
+    //  and storing again works; the pause is made by gating WebCrypto's encrypt)
+    const P = await page();
+    const r = await P.ev(`(async () => {
+      const orig = crypto.subtle.encrypt.bind(crypto.subtle); let open; const gate = new Promise((g) => { open = g; });
+      let entered; const inEncrypt = new Promise((e) => { entered = e; });
+      crypto.subtle.encrypt = async (...a) => { entered(); await gate; return orig(...a); };
+      const store = rk.storeRepoKey("${F1}", "reset", "m1", ${bind("repoA", "a")}, ${key(8)}).then(() => "stored", (e) => e.message);
+      await inEncrypt; await rk.forgetRepoKeys("${F1}"); open();
+      const out = await store; crypto.subtle.encrypt = orig;
+      const after = await rk.repoBinding("${F1}", "reset", "m1");
+      const again = await rk.storeRepoKey("${F1}", "reset", "m1", ${bind("repoA", "a")}, ${key(8)}).catch((e) => e.message);
+      const read = await rk.repoKey("${F1}", "reset", "m1").then((k) => k && k.repo_id, (e) => e.message);
+      return { out, after, again, read };
+    })()`);
+    ok(/reset meanwhile/.test(r.out) && r.after === null && r.again === "stored" && r.read === REPO.repoA, "R-9: a reset during a store refuses it, leaves the slot empty, and a store after works and reads back", r);
   }
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));
