@@ -35,10 +35,6 @@
   "class": "2",
   "owner": "python (@sagebrush-python)"
  },
- "src/runtime/engine.ts :: engine :: const PAGE = 65536, MAX_SAFE = 2 ** 53 - 1; #0": {
-  "class": "none",
-  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)"
- },
  "src/runtime/engine.ts :: int :: const int = (n: bigint) => (n <= BigInt(MAX_SAFE) ? Number(n) : n); #0": {
   "class": "none",
   "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)"
@@ -51,9 +47,28 @@
   "class": "2",
   "owner": "python (@sagebrush-python)"
  },
+ "src/runtime/engine.ts :: nativeTotalSource :: const cap = Obj.hooks.importModule(\"_capacity\"); #0": {
+  "class": "none",
+  "owner": "native engine N1 (#7, @sagebrush-sage2)",
+  "reason": "the native engine's total source: asks _capacity for the host's total and rows; refuses nothing itself"
+ },
+ "src/runtime/engine.ts :: nativeTotalSource :: const r = Obj.callObj(Obj.getattr(cap, \"native_total_answer\"), []); #0": {
+  "class": "none",
+  "owner": "native engine N1 (#7, @sagebrush-sage2)",
+  "reason": "the native engine's total source: asks _capacity for the host's total and rows; refuses nothing itself"
+ },
  "src/runtime/engine.ts :: only :: parts.push(Obj.tuple([\"js heap\", heapLimit(), typeof used === \"number\" && used >= 0 ? Math.floor(used) : null, only(\"js-heap\"), only(\"js-heap\")])); #0": {
   "class": "2",
   "owner": "python (@sagebrush-python)"
+ },
+ "src/runtime/engine.ts :: pushNativeShare :: const PAGE = 65536, MAX_SAFE = 2 ** 53 - 1; #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)"
+ },
+ "src/runtime/engine.ts :: pushNativeShare :: if (now - nativeShareAt < SHARE_MAX_AGE_MS) return; #0": {
+  "class": "none",
+  "owner": "native engine N1 (#7, @sagebrush-sage2)",
+  "reason": "how often the native engine's share of this process's heap is refreshed (a time between refreshes); refuses nothing"
  },
  "src/runtime/engine.ts :: pushRetired :: const bytes = overflow ? Math.floor(MAX_SAFE / PAGE) * PAGE : retiredSum; #0": {
   "class": "none",
