@@ -117,7 +117,9 @@ assert.equal(ci.jobs["engine-cpython"]["runs-on"], "${{ vars.CI_RUNNER || 'ubunt
 // they pass on the one-job spot VMs; the partial return of the pool, @sagebrush's approval, Dec 1 2026. Batch 1, the
 // plain node jobs, moved once the one-job VMs gave node GitHub's default heap (@sagebrush, Dec 1 2026); web-browser stays
 // on GitHub's runners until Chrome layout parity is shown.)
-const Q7_HOSTED = ["checks", "ci", "web-browser"];
+// (export-controls and lookalike-controls run only on the nightly schedule and long dispatches, which GitHub's runners
+// keep: moving them would change nothing a merge group runs, and a merge-group canary couldn't test them)
+const Q7_HOSTED = ["checks", "ci", "export-controls", "lookalike-controls", "web-browser"];
 for (const name of Q7_HOSTED) {
   assert.equal(ci.jobs[name]["runs-on"], "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}", `${name}: GitHub's runners until it passes Q7`);
   assert.ok(!spec.jobs.includes(name), `${name}: not on the runner list until it passes Q7`);
