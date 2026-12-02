@@ -30,3 +30,19 @@ for (m in 0:9) print(t,max=m)
 #-- table-option-max
 options(max.print=1)
 print(table(c("a","b","c")))
+#-- table-null-gap-default
+print(table("a"), print.gap=NULL)
+#-- table-empty-unused-invalid-gap
+print(table(character()), print.gap=-1)
+print(table(character()), print.gap=NA)
+#-- table-wide-gap-column-blocks
+print(table(c("a","b"),c("x","y")), width=10, print.gap=6)
+#-- table-gap-wider-than-line-single-column
+print(table(c("a","b"),c("x","y")), width=10, print.gap=20)
+#-- table-omitted-count-width
+print(table(c("a",rep("b",10),"c")), max=1)
+#-- table-omitted-name-does-not-widen
+print(table(c("a","loooooong","c")), max=1)
+#-- table-named-blocks-with-truncation
+t <- table(factor(c("a","b","c")),factor(c("x","y","z")),dnn=c("Rows","Cols"))
+print(t,width=10,print.gap=3,max=4)

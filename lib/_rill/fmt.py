@@ -283,10 +283,10 @@ def print_factor(labels, levels, ordered, names, write, opts=DEFAULT):
     return True
 
 
-def _print_named(strs, names, write, opts, complex_values=False, gap=1):
+def _print_named(strs, names, write, opts, complex_values=False, gap=1, value_width=0):
     """Print each block's names above its values, escaping names without quotes."""
     shown = ["<NA>" if nm is None else escape_string(nm, "") for nm in names]
-    value_w = max(map(width, strs))
+    value_w = max(value_width, max(map(width, strs)))
     w = value_w
     for s in shown:
         w = max(w, width(s))

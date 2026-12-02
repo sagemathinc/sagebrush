@@ -888,7 +888,7 @@ def _c_names(tag, v):
 # ---------------------------------------------------------------- printing
 
 def _print_control_order(args):
-    for formal in ("x", "digits", "quote", "right", "max", "width", "print.gap"):
+    for formal in ("x", "digits", "quote", "print.gap", "right", "max", "width"):
         for name, value in args:
             if name == formal:
                 yield name, value
@@ -931,7 +931,7 @@ def print_(sess, call, args):
             from .strings import _trim_value
             if _trim_value(a) is None:
                 raise _print_error("invalid 'right' argument", method)
-        elif name == "print.gap":
+        elif name == "print.gap" and a is not NULL and not (_is_table(v) and not v.data):
             gap, warning = _digits_integer(a)
             if warning:
                 sess.warn(warning, method)

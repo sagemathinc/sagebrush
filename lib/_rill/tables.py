@@ -345,7 +345,8 @@ def print_table(sess, v, opts, max_print=None, gap=1):
                 write(fmt.escape_string(names[0], "") + "\n")
             limit = len(cells) if max_print is None or len(cells) <= max_print + 1 else max_print
             if limit:
-                fmt._print_named(cells[:limit], levels[0][:limit], write, opts, gap=gap)
+                fmt._print_named(cells[:limit], levels[0][:limit], write, opts, gap=gap,
+                                 value_width=max(fmt.width(s) for s in cells))
             else:
                 write("\n")
             if limit < len(cells):
@@ -368,14 +369,27 @@ def print_table(sess, v, opts, max_print=None, gap=1):
                  for j in range(nc)]
         widths = [fmt.width(h) if empty[j] else max(cw, fmt.width(h)) for j, h in enumerate(heads)]
         cells = ["" if empty[k // nr] else c for k, c in enumerate(cells)]
-        if rw + sum(w + gap for w in widths[:shown_nc]) > opts.width:
-            raise NotSupported("printing a two-way table wider than the line")
-        write(" " * rw + cols_name + "\n")
-        write(fmt._pad(rows_name, rw, True) + "".join(" " * gap + fmt._pad(h, w, False) for h, w in zip(heads[:shown_nc], widths))
-              + "\n")
-        for i in range(nr if shown_nc == 0 else shown_nr):
-            write(fmt._pad(fmt._pad(rlab[i], lw, True), rw, False)
-                  + "".join(" " * gap + fmt._pad(cells[j * nr + i], widths[j], False) for j in range(shown_nc)) + "\n")
+        # A single column always prints, even when its gap alone exceeds width.
+        # Otherwise wrap whole columns into consecutive blocks, repeating labels.
+        start = 0
+        while True:
+            end, used = start, rw
+            while end < shown_nc:
+                need = widths[end] + gap
+                if end > start and used + need > opts.width:
+                    break
+                used += need
+                end += 1
+            write(" " * rw + cols_name + "\n")
+            write(fmt._pad(rows_name, rw, True)
+                  + "".join(" " * gap + fmt._pad(heads[j], widths[j], False) for j in range(start, end)) + "\n")
+            for i in range(nr if shown_nc == 0 else shown_nr):
+                write(fmt._pad(fmt._pad(rlab[i], lw, True), rw, False)
+                      + "".join(" " * gap + fmt._pad(cells[j * nr + i], widths[j], False)
+                                for j in range(start, end)) + "\n")
+            if end == shown_nc:
+                break
+            start = end
         omitted = []
         for count, label in ((nr - shown_nr, "row"), (nc - shown_nc, "column")):
             if count:

@@ -71,6 +71,48 @@
    "status": 0,
    "stderr": "",
    "stdout": "\na \n1 \n [ reached 'max' / getOption(\"max.print\") -- omitted 2 entries ]\n"
+  },
+  {
+   "id": "table-null-gap-default",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\na \n1 \n"
+  },
+  {
+   "id": "table-empty-unused-invalid-gap",
+   "status": 0,
+   "stderr": "",
+   "stdout": "< table of extent 0 >\n< table of extent 0 >\n"
+  },
+  {
+   "id": "table-wide-gap-column-blocks",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   \n         x\n  a      1\n  b      0\n   \n         y\n  a      0\n  b      1\n"
+  },
+  {
+   "id": "table-gap-wider-than-line-single-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   \n                       x\n  a                    1\n  b                    0\n   \n                       y\n  a                    0\n  b                    1\n"
+  },
+  {
+   "id": "table-omitted-count-width",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\n a \n 1 \n [ reached 'max' / getOption(\"max.print\") -- omitted 2 entries ]\n"
+  },
+  {
+   "id": "table-omitted-name-does-not-widen",
+   "status": 0,
+   "stderr": "",
+   "stdout": "\na \n1 \n [ reached 'max' / getOption(\"max.print\") -- omitted 2 entries ]\n"
+  },
+  {
+   "id": "table-named-blocks-with-truncation",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    Cols\nRows   x\n   a   1\n    Cols\nRows   y\n   a   0\n    Cols\nRows   z\n   a   0\n [ reached 'max' / getOption(\"max.print\") -- omitted 2 rows ]\n"
   }
  ],
  "file": "rill-tests/print/test_12.R",

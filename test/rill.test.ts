@@ -29,6 +29,16 @@ function py(src: string, cwd = ROOT) {
   return JSON.parse(r.stdout.trim().split("\n").pop()!);
 }
 
+test("table gap errors precede right/max/width errors without claiming wrapper diagnostic bytes", () => {
+  for (const invalid of ["max=-1", "right=NA", "width=1"]) {
+    const result = rill('print(table("a"), print.gap=-1, ' + invalid + ')', ROOT);
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, /'gap' must be non-negative integer/);
+    assert.doesNotMatch(result.stderr, /invalid '(max|right)' argument|invalid printing width/);
+  }
+});
+
 // (§9: R calls shaped like escapes, foreign calls, introspection, and the file, network and process routes; A1.1
 // has none of these functions, so each must be an R error before any effect)
 const ESCAPES = [
