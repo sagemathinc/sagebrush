@@ -5,6 +5,10 @@ __pycache__/
 dist/
 pyparse/dist/
 build/
+# (generated records, built by scripts/records.mjs into build/records/ and never committed; their old paths, so a stale
+# copy is never added back)
+web/interrupt-matrix.json
+test/matrix-alloc-sites.json
 # (the portable server's build scripts are source: web/cloud/portable/build/)
 !web/cloud/portable/build/
 packages/sagebrush/dist/
