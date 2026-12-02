@@ -1,0 +1,47 @@
+{
+ "engine/hmf/src/classes.rs :: coprime_to :: const MAX_CLASSES: usize = 5000; #0": {
+  "class": "2+3",
+  "owner": "HMF engine",
+  "row": "inv-38"
+ },
+ "engine/hmf/src/classes.rs :: coprime_to :: if lower > 120 * MAX_CLASSES as i128 { #0": {
+  "class": "2+3",
+  "owner": "HMF engine",
+  "row": "inv-38"
+ },
+ "engine/hmf/src/classes.rs :: coprime_to :: if mass.gt(&Rat::new(BigInt::from(MAX_CLASSES as i64), BigInt::one())) { #0": {
+  "class": "2+3",
+  "owner": "HMF engine",
+  "row": "inv-38"
+ },
+ "engine/hmf/src/classes.rs :: coprime_to :: let mut set = ClassSet { budget: Budget::new(MAX_NODES), order: order.clone(), class_group, classes: vec![], mass, primes: vec![] }; #0": {
+  "class": "2+3",
+  "owner": "HMF engine",
+  "row": "inv-38"
+ },
+ "engine/hmf/src/classes.rs :: coprime_to :: return Err(format!(\"the class number exceeds {} (the mass is at least {}/120; unsupported)\", MAX_CLASSES, lower)); #0": {
+  "class": "2+3",
+  "owner": "HMF engine",
+  "row": "inv-38"
+ },
+ "engine/hmf/src/classes.rs :: coprime_to :: return Err(format!(\"the class number exceeds {} (the mass is {}; unsupported)\", MAX_CLASSES, mass)); #0": {
+  "class": "2+3",
+  "owner": "HMF engine",
+  "row": "inv-38"
+ },
+ "engine/hmf/src/classes.rs :: inverse :: const MAX_GRAM_BITS: u64 = 4096; #0": {
+  "class": "2+3",
+  "owner": "HMF engine",
+  "row": "inv-38"
+ },
+ "engine/hmf/src/classes.rs :: inverse :: const MAX_RESULTS: usize = 100_000; #0": {
+  "class": "2+3",
+  "owner": "HMF engine",
+  "row": "inv-38"
+ },
+ "engine/hmf/src/classes.rs :: inverse :: pub(crate) const MAX_NODES: u64 = 2_500_000; #0": {
+  "class": "2+3",
+  "owner": "HMF engine",
+  "row": "inv-38"
+ }
+}
