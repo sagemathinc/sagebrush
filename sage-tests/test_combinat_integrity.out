@@ -167,6 +167,8 @@ OverflowError m must fit in an unsigned long
 9007199254740993 Integer Ring
 257 Integer Ring
 1095939/1953125 Rational Field
+0 Integer Ring
+0 Integer Ring
 OverflowError cannot convert float infinity to integer
 ValueError cannot convert float NaN to integer
 OverflowError cannot convert float infinity to integer

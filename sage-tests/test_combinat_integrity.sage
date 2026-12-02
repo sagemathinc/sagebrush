@@ -167,7 +167,7 @@ for a in [(QQ(7)/2, RR(0.5)), (QQ(7)/2, RR(1.5)), (QQ(1)/3, RealField(80)(1)/3),
 for a in [(QQ(2)/3, RR(1)/3), (RR(2**66), 3*2**64 - 1)]:
     show(lambda: binomial(*a))
 # n - d exact: the shorter product from the exact n; RDF's infinities, int()'s errors
-for a in [(2**53 + 1, RR(0.5)), (257, RealField(8)(0.5)), (QQ(39)/5, RealField(4)(-QQ(1)/5))]:
+for a in [(2**53 + 1, RR(0.5)), (257, RealField(8)(0.5)), (QQ(39)/5, RealField(4)(-QQ(1)/5)), (999999, RealField(16)(-1.5)), (2**55 - 1, RR(-1.5))]:
     r = binomial(*a)
     print(r, parent(r))
 for a in [(QQ(1)/3, RDF('+infinity')), (QQ(1)/3, RDF('NaN')), (QQ(1)/3, float('inf'))]:

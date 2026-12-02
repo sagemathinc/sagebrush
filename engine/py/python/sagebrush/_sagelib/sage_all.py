@@ -3450,6 +3450,11 @@ def _binom_general(n, k):
     rational = isinstance(n, _Fraction) and not isinstance(n, int)
     if k < 0:
         return _q(_Fraction(0)) if rational else Integer(0) if isinstance(n, int) else 0
+    if isinstance(n, int) and 0 <= n < k:
+        # (a factor n - i is 0, before any product or bound: a complement
+        # rounded to n + 1 or past it, as binomial(999999, RealField(16)(-1.5))
+        # and binomial(2^55 - 1, RR(-1.5)), is 0, as Sage's)
+        return Integer(0)
     if k > 1 << 24 and isinstance(n, (int, _Fraction)):
         # (a product of more than 2^24 factors, from a complement: refused,
         # never a loop that long)
