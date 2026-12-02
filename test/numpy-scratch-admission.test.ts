@@ -229,6 +229,9 @@ test("complex linalg admits a stack's outputs and one matrix's workspace togethe
       "H3 = hpd(3, 5, 5); H3S = hpd(3, 5, 5, dt=np.complex64)",
       "T2 = cm(2, 7, 4); W2 = cm(2, 3, 5); M3 = cm(3, 5, 5); B3 = cm(3, 5, 2); V5 = cm(5)",
       "M5 = cm(5, 5); B52 = cm(5, 2, dt=np.complex64)",
+      "c64 = np.complex64",
+      "M20S = cm(20, 20, dt=c64); B20S = cm(20, 5, dt=c64); M5S = cm(5, 5, dt=c64); V5S = cm(5, dt=c64)",
+      "M3S = cm(3, 5, 5, dt=c64); B3S = cm(3, 5, 2, dt=c64); T2S = cm(2, 7, 4, dt=c64); H3SS = hpd(3, 5, 5, dt=c64)",
       "L.solve(M5, V5)",
       "CASES = {",
       "    'eigvals': lambda: L.eigvals(E8),",
@@ -256,6 +259,18 @@ test("complex linalg admits a stack's outputs and one matrix's workspace togethe
       "    'inv stack': lambda: L.inv(M3),",
       "    'det stack': lambda: L.det(M3),",
       "    'slogdet stack': lambda: L.slogdet(M3),",
+      "    'solve complex64': lambda: L.solve(M20S, B20S),",
+      "    'solve complex64, vector': lambda: L.solve(M5S, V5S),",
+      "    'solve stack complex64': lambda: L.solve(M3S, B3S),",
+      "    'solve stack complex64, one vector': lambda: L.solve(M3S, V5S),",
+      "    'inv complex64': lambda: L.inv(M5S),",
+      "    'inv stack complex64': lambda: L.inv(M3S),",
+      "    'det stack complex64': lambda: L.det(M3S),",
+      "    'slogdet stack complex64': lambda: L.slogdet(M3S),",
+      "    'eig stack complex64': lambda: L.eig(S4),",
+      "    'cholesky stack complex64': lambda: L.cholesky(H3SS),",
+      "    'qr stack complex64': lambda: L.qr(T2S),",
+      "    'svd stack complex64': lambda: L.svd(T2S),",
       "}",
       "def SAME(x, y):",
       "    xs, ys = (tuple(x), tuple(y)) if isinstance(x, tuple) else ((x,), (y,))",
@@ -301,6 +316,20 @@ test("complex linalg admits a stack's outputs and one matrix's workspace togethe
     ["inv stack", 3 * 25 * 16, lu(5, 5)],
     ["det stack", 3 * 16, lu(5, 0)],
     ["slogdet stack", 3 * (16 + 8), lu(5, 0)],
+    // (complex64: solve's and inv's complex128 LU result is live while its complex64 copy is made, 8 bytes per
+    // entry; a stack's rows are cast as they are stored, in place; the others build their complex64 results directly)
+    ["solve complex64", 0, lu(20, 5) + 8 * 100],
+    ["solve complex64, vector", 0, lu(5, 1) + 8 * 5],
+    ["solve stack complex64", 3 * 10 * 8, lu(5, 2)],
+    ["solve stack complex64, one vector", 3 * 5 * 8, lu(5, 1)],
+    ["inv complex64", 0, lu(5, 5) + 8 * 25],
+    ["inv stack complex64", 3 * 25 * 8, lu(5, 5) + 8 * 25],
+    ["det stack complex64", 3 * 8, lu(5, 0)],
+    ["slogdet stack complex64", 3 * (8 + 4), lu(5, 0)],
+    ["eig stack complex64", 4 * (6 + 36) * 8, eig(6)],
+    ["cholesky stack complex64", 3 * 25 * 8, 192 * 25],
+    ["qr stack complex64", 2 * (7 * 4 + 4 * 4) * 8, qr(7, 4, 4)],
+    ["svd stack complex64", 2 * (49 * 8 + 4 * 4 + 16 * 8), svd(7, 4, true)],
   ];
   const saved = { ...np.ARRAY_LIMITS };
   try {
@@ -309,6 +338,8 @@ test("complex linalg admits a stack's outputs and one matrix's workspace togethe
       counter.bytes = 0;
       const want = run(name);
       assert.ok(counter.bytes > 0, `${name}: allocates something`);
+      // (a single matrix: every typed buffer it allocates is within the figure)
+      if (outputs === 0) assert.ok(counter.bytes <= need, `${name}: allocates ${counter.bytes} typed bytes, over ${need}`);
       np.ARRAY_LIMITS.bytes = need - 1;
       counter.bytes = 0;
       let refused: any = null;

@@ -149,6 +149,11 @@ def _complex_lu_work(n, r):
     return 32 * (n * n + n * r)
 
 
+def _complex_cast_work(ct, count):
+    # (the complex64 copy of a complex128 LU result, allocated while that result is live)
+    return 8 * count if ct == _np.complex64 else 0
+
+
 def _complex_types(*a):
     single = all(m.dtype in (_np.float32, _np.complex64) for m in a)
     return (_np.complex64, _np.float32) if single else (_np.complex128, _np.float64)
@@ -276,6 +281,8 @@ def _complex_solve(a, b):
                          "%s (size %d is different from %d)" % (name, sig, b.shape[-bcore], n))
     ct, _ = _complex_types(a, b)
     if a.ndim == 2 and b.ndim <= 2:
+        r = 1 if b.ndim == 1 else b.shape[-1]
+        _admit_work(_complex_lu_work(n, r) + _complex_cast_work(ct, n * r), "solve")
         return _L.complex_solve(a, b).astype(ct, copy=False)
     tail = b.shape[-bcore:]
     try:
@@ -309,7 +316,7 @@ def inv(a):
         _square(a)
         ct, _ = _complex_types(a)
         return _complex_stack(lambda m: _L.complex_inv(m).astype(ct, copy=False), a, lambda m, n: ((m, n), ct), "inv",
-                              lambda m, n: _complex_lu_work(n, n))
+                              lambda m, n: _complex_lu_work(n, n) + _complex_cast_work(ct, n * n))
     return _single_out(_inv(a), a)
 
 
