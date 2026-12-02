@@ -148,15 +148,19 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        # (the merge's first parent, the base: the baseline may only shrink against it)
+        # (depth 2: the merge's first parent, the census's base; a push's base is fetched by its sha)
         with:
           fetch-depth: 2
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.14"
       - name: "limits census: every census-vocabulary site registered, the baseline the seed's (test/limit_sites.py --check)"
+        env:
+          # (the base the baseline may only shrink against: a push's first commit's parent, else the merge's first parent)
+          CENSUS_SINCE: ${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}
         run: |
-          python3 test/limit_sites.py --check --since HEAD^1 > census.json || { cat census.json; exit 1; }
+          git cat-file -e "$CENSUS_SINCE^{commit}" 2>/dev/null || git fetch -q --depth=1 origin "$CENSUS_SINCE" || CENSUS_SINCE=HEAD^1
+          python3 test/limit_sites.py --check ${CENSUS_SINCE:+--since "$CENSUS_SINCE"} > census.json || { cat census.json; exit 1; }
           pinned=$(sed -n 's/^const LIMIT_SITES_BASELINE_SHA256 = "\([0-9a-f]*\)";$/\1/p' test/limits.test.ts)
           python3 -c 'import json, sys; d = json.load(open("census.json")); print(json.dumps({k: d[k] for k in ("sites", "registered", "explained", "active_baseline", "problems")})); sys.exit(0 if d["baseline_sha256"] == sys.argv[1] and d["explained"] >= 17 else 1)' "$pinned"
       # (the baseline sweep: its manifest rebuilt from the commit it names, fetched if this shallow checkout lacks it, and its tooling's fixture cases)
