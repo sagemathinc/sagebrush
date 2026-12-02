@@ -209,6 +209,36 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 1 1 1 1 1 1 2 2\n[1] 1 1 2 3 3\n[1] 1 2 2 3 3\n[1] 1 1 2 2 2\n [1] 1 1 1 1 1 1 1 1 1 1 1 1 2\n"
+  },
+  {
+   "id": "mm-factor-response-interactions-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  6 10\n"
+  },
+  {
+   "id": "mm-factor-response-interactions-refused-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6 5\n"
+  },
+  {
+   "id": "mm-factor-response-interactions-kept",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 1 1 2 2 2\n[1] 0 1 1 1 1\n[1] 0 1 1 1 1 1 1\n[1] 1 1 1 1 1 1\n"
+  },
+  {
+   "id": "mm-numeric-response-interactions-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 1 2 2\n"
+  },
+  {
+   "id": "mm-response-interaction-alone-kept",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 1 2 2\n[1] 0 1 2 2 2\n"
   }
  ],
  "file": "rill-tests/formula/test_3.R",

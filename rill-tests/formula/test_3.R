@@ -152,3 +152,22 @@ d <- data.frame(y = 1:6, g = factor(c("a","b","a","b","a","b")), h = factor(c("u
 attr(model.matrix(terms(y ~ g:h + h - 1, keep.order = TRUE), d), "assign"); attr(model.matrix(terms(y ~ x:g + k + h - 1, keep.order = TRUE), d), "assign")
 attr(model.matrix(terms(y ~ x + g + h - 1, keep.order = TRUE), d), "assign"); attr(model.matrix(terms(y ~ g + x:h - 1, keep.order = TRUE), d), "assign")
 attr(model.matrix(terms(y ~ g:h:k + g - 1, keep.order = TRUE), d), "assign")
+#-- mm-factor-response-interactions-refused
+d <- data.frame(g = factor(c("a","b","a","b","a","b")), h = factor(c("u","u","v","v","w","w")), k = c(TRUE, FALSE, FALSE, TRUE, TRUE, FALSE), x = c(1,3,2,5,4,7))
+m <- model.frame(g ~ x + h + k, d)
+dim(model.matrix(terms(g ~ g:x + g:h + k:h, keep.order = TRUE), m))
+#-- mm-factor-response-interactions-refused-2
+d <- data.frame(g = factor(c("a","b","a","b","a","b")), h = factor(c("u","u","v","v","w","w")), x = c(1,3,2,5,4,7))
+m <- model.frame(g ~ x + h, d)
+dim(model.matrix(terms(g ~ g:x + x:h, keep.order = TRUE), m))
+#-- mm-factor-response-interactions-kept
+d <- data.frame(g = factor(c("a","b","a","b","a","b")), h = factor(c("u","u","v","v","w","w")), k = c(TRUE, FALSE, FALSE, TRUE, TRUE, FALSE), x = c(1,3,2,5,4,7))
+m <- model.frame(g ~ x + h + k, d)
+attr(model.matrix(terms(g ~ h + g:h, keep.order = TRUE), m), "assign"); attr(model.matrix(terms(g ~ g:k, keep.order = TRUE), m), "assign")
+attr(model.matrix(terms(g ~ x:g:h, keep.order = TRUE), m), "assign"); attr(model.matrix(terms(g ~ g:h - 1, keep.order = TRUE), m), "assign")
+#-- mm-numeric-response-interactions-refused
+d <- data.frame(y = c(2, 4, 3, 8, 6, 9), h = factor(c("u","u","v","v","w","w")), x = c(1,3,2,5,4,7))
+attr(model.matrix(terms(y ~ y:x + x:h, keep.order = TRUE), d), "assign")
+#-- mm-response-interaction-alone-kept
+d <- data.frame(y = c(2, 4, 3, 8, 6, 9), h = factor(c("u","u","v","v","w","w")), x = c(1,3,2,5,4,7))
+attr(model.matrix(terms(y ~ y:x + h, keep.order = TRUE), d), "assign"); attr(model.matrix(terms(y ~ x + y:h, keep.order = TRUE), d), "assign")
