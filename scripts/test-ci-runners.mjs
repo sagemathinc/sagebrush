@@ -120,8 +120,10 @@ for (const name of Q7_HOSTED) {
   assert.equal(ci.jobs[name]["runs-on"], "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}", `${name}: GitHub's runners until it passes Q7`);
   assert.ok(!spec.jobs.includes(name), `${name}: not on the runner list until it passes Q7`);
 }
-assert.ok(!spec.jobs.includes("wasm-publish") && !spec.jobs.includes("wasm-pins") && !spec.jobs.includes("webkit") && !spec.jobs.includes("engine-cpython") && spec.jobs.length === Object.keys(ci.jobs).length - 6 - Q7_HOSTED.length);
-n += 7 + Q7_HOSTED.length;
+assert.ok(!spec.jobs.includes("wasm-publish") && !spec.jobs.includes("wasm-pins") && !spec.jobs.includes("webkit") && !spec.jobs.includes("engine-cpython") && !spec.jobs.includes("nightly-red") && spec.jobs.length === Object.keys(ci.jobs).length - 7 - Q7_HOSTED.length);
+// (nightly-red writes an issue: GitHub's runner, never the pool)
+assert.equal(ci.jobs["nightly-red"]["runs-on"], "ubuntu-24.04");
+n += 8 + Q7_HOSTED.length;
 // (the pinned bytes are what master's push builds, publishes and commits, so that push never moves those three jobs to
 // the pool, whatever the variables: design/wasm-artifacts.md section 13; the SEC review of #2473, P2)
 const masterPush = { event_name: "push", ref: "refs/heads/master" };
