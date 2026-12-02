@@ -82,3 +82,5 @@ Argument types given: GrpPermElt, FldReElt
 Runtime error in 'SymmetricGroup': Bad argument types
 Argument types given: BoolElt
 
+(1, 2)
+10001

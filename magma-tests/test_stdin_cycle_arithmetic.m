@@ -39,3 +39,6 @@ d := D!(1,2,3,4); s := H!(1,2,3,4); d/s; Parent(d/s);
 b := H!(1,2); a/b;
 G!((1,2)^1.1);
 T := PermutationGroup<true | (1,2)^2>;
+// a cycle in a sequence of cycles; a degree past Sym's own bound in the constructor
+P := PermutationGroup<3 | ((1,2) in [(1,2)]) select (1,2) else (2,3)>; P.1;
+P := PermutationGroup<10001 | >; Degree(P);

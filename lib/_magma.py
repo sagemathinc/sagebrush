@@ -3885,7 +3885,8 @@ def _meets(x, s):
 
 
 def _in(x, s, pos=None, op="in"):
-    x = _cyc_value(x)  # (a cycle written in a group's context is that permutation: (1, 2) in G)
+    if _is_perm_group(s):
+        x = _cyc_value(x)  # (a cycle written in a group's context is that permutation: (1, 2) in G; in [(1, 2)] it stays a cycle)
     if hasattr(s, "_magma_contains"):
         try:
             return s._magma_contains(x)
@@ -12650,13 +12651,16 @@ def _ctx_group(first, pos=None):
     """The group a cycle written in PermutationGroup< n | ... > or sub< G | ... >
     belongs to (its arithmetic): G, or Sym(n) for a degree, which is checked
     first, before any generator, as Magma's SymmetricGroup checks it (true,
-    0 refused there; past Sym's bound, Sym's refusal)."""
+    0 refused there; past the collection bound, its refusal)."""
     if isinstance(first, bool):
         raise MagmaError("Bad argument types\nArgument types given: BoolElt", "'SymmetricGroup'", True, pos)
     if isinstance(first, int):
         if first < 1:
             raise MagmaError("Argument 1 (%d) should be >= 1" % first, "'SymmetricGroup'", True, pos)
-        return _sym(first)  # (its bound refused in words, Sym's own: N := 2^128 never makes N points)
+        # (the constructor's own admission of its points, before any are made: N := 2^128 is refused in words;
+        # PermutationGroup< 10001 | > is made, as before)
+        _groups()._admit_points(first)
+        return _MSymGroup(first)
     return first
 
 
