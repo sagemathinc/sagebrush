@@ -268,20 +268,20 @@ def print_factor(labels, levels, ordered, names, write, opts=DEFAULT):
     return True
 
 
-def _print_named(strs, names, write, opts, complex_values=False):
+def _print_named(strs, names, write, opts, complex_values=False, gap=1):
     """Print each block's names above its values, escaping names without quotes."""
     shown = ["<NA>" if nm is None else escape_string(nm, "") for nm in names]
     value_w = max(map(width, strs))
     w = value_w
     for s in shown:
         w = max(w, width(s))
-    per = max(1, opts.width // (w + 1))
+    per = max(1, opts.width // max(1, w + gap))
     for i in range(0, len(strs), per):
-        write("".join(_pad(s, w, False) + " " for s in shown[i:i + per]) + "\n")
+        write("".join(_pad(s, w, False) + " " * gap for s in shown[i:i + per]) + "\n")
         if complex_values:
             write(" ".join(_pad(s, value_w, False) for s in strs[i:i + per]) + "\n")
         else:
-            write("".join(_pad(s, w, False) + " " for s in strs[i:i + per]) + "\n")
+            write("".join(_pad(s, w, False) + " " * gap for s in strs[i:i + per]) + "\n")
 
 
 # ---------------------------------------------------------------- deparse

@@ -691,7 +691,7 @@ def _c_names(tag, v):
 # ---------------------------------------------------------------- printing
 
 def _print_control_order(args):
-    for formal in ("x", "digits", "quote", "right", "max", "width"):
+    for formal in ("x", "digits", "quote", "right", "max", "width", "print.gap"):
         for name, value in args:
             if name == formal:
                 yield name, value
@@ -699,7 +699,7 @@ def _print_control_order(args):
 
 def print_(sess, call, args):
     # (each value by the formal it matched: print(digits = 3, x) is legal R; astra's #999 SEC 2)
-    v, digits, width, max_print, quote = NULL, None, None, None, True
+    v, digits, width, max_print, quote, gap = NULL, None, None, None, True, 1
     method = Lang(sym("print.default"), call.args)
     for name, a in _print_control_order(args):
         if name == "x":
@@ -734,13 +734,19 @@ def print_(sess, call, args):
             from .strings import _trim_value
             if _trim_value(a) is None:
                 raise _print_error("invalid 'right' argument", method)
+        elif name == "print.gap":
+            gap, warning = _digits_integer(a)
+            if warning:
+                sess.warn(warning, method)
+            if gap is None or gap < 0:
+                raise _print_error("'gap' must be non-negative integer", method)
     table = _is_table(v)
     for name, _ in args:
         if name in ("print.gap", "na.print") and not table:
             raise NotSupported("print(%s =) of this kind of value" % name)
     if not quote and not table and (not isinstance(v, RVector) or v.type == "character" or v.attrs):
         raise NotSupported("print(quote = FALSE) of this kind of value")
-    print_value(sess, v, digits, width, max_print)
+    print_value(sess, v, digits, width, max_print, gap)
     sess.visible = False
     return v
 
@@ -802,7 +808,7 @@ def _digits_option(a, call, sess=None):
     return d
 
 
-def print_value(sess, v, digits=None, width=None, max_print=None):
+def print_value(sess, v, digits=None, width=None, max_print=None, gap=1):
     from .eval import is_language
     atomic = isinstance(v, RVector) and (not v.attrs or set(v.attrs) == {"names"})
     if max_print is not None and not atomic and v is not NULL and not _is_table(v):
@@ -828,7 +834,7 @@ def print_value(sess, v, digits=None, width=None, max_print=None):
         return
     if _is_table(v):
         from .tables import print_table
-        print_table(sess, v, opts)
+        print_table(sess, v, opts, sess.options["max.print"] if max_print is None else max_print, gap)
         return
     if frames.is_df(v):
         strings, extra = frames.print_need(v)

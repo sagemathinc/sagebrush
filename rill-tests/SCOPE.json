@@ -94,6 +94,7 @@
   "rill-tests/print/test_9.R",
   "rill-tests/print/test_10.R",
   "rill-tests/math/test_1.R",
-  "rill-tests/print/test_11.R"
+  "rill-tests/print/test_11.R",
+  "rill-tests/print/test_12.R"
  ]
 }
