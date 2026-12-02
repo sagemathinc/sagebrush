@@ -295,6 +295,8 @@ def _given_rgba(c, alpha=None):
     if c is None or (isinstance(c, str) and c.lower() == "none"):
         # ('none' stays 'none': transparent under any alpha, as matplotlib's to_rgba('none', alpha))
         return c
+    if alpha is None and type(c).__name__ == "_Resolved":
+        return tuple(c)  # (a color matplotlib's to_rgba already read when it was set, kept as it is)
     from matplotlib.colors import to_rgba as _rgba
     try:
         return _rgba(c, alpha)
@@ -337,6 +339,8 @@ def _patch_prim(p, face_default):
     if edge is not None:
         opts["edgecolor"] = edge
         opts["thickness"] = float(p._lw) if p._lw is not None else 1.0
+        if p._alpha is not None:
+            opts["edge_alpha"] = p._alpha
     return Polygon([v[0] for v in vs], [v[1] for v in vs], **opts)
 
 

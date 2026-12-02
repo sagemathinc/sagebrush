@@ -29,8 +29,17 @@ def _check_color(c, alpha=None):
         pass
 
 
+class _Resolved(tuple):
+    """an RGBA tuple to_rgba made of a color when it was set (a cycle color 'C0'), kept as it is"""
+
+
 def _frozen(c):
-    # (a color list or array as it is now: changed later, the patch keeps it, as matplotlib stores its RGBA)
+    # (a color list or array as it is now: changed later, the patch keeps it, as matplotlib stores its RGBA; a
+    # cycle color 'C0' read from the cycle now, as matplotlib resolves it when set)
+    import re
+    if isinstance(c, str) and re.fullmatch(r"C[0-9]+", c):
+        from matplotlib.colors import to_rgba
+        return _Resolved(to_rgba(c))
     if hasattr(c, "tolist") and hasattr(c, "copy"):
         return c.copy()  # (an array: a copy, its shape kept)
     if isinstance(c, list):

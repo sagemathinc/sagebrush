@@ -137,3 +137,18 @@ with mpl.rc_context({"axes.prop_cycle": mpl.cycler(color=["red"])}):
     s = fig._svg(); print("#1f77b4" in s, len(re.findall(r'fill="#ff0000"', s)) >= 2)`]);
   assert.equal(out, "False True\n");
 });
+
+test("a patch's alpha on its edge too (an RGBA edge's own alpha replaced), and a cycle color kept from when it was set", () => {
+  // (matplotlib 3.11.2: the edge at 0.5 on the patch and the swatch; the patch blue after a linewidth change under a red cycle)
+  const out = run(["-c", `import re
+import matplotlib as mpl
+import matplotlib.pyplot as plt
+from matplotlib.patches import Rectangle
+fig, ax = plt.subplots(); ax.add_patch(Rectangle((0, 0), 1, 1, facecolor="none", edgecolor=("#ff000080", .5), alpha=.5, label="R")); ax.legend(); s = fig._svg()
+print(re.findall(r'stroke="(#[0-9a-f]+)" stroke-width="1" stroke-opacity="([0-9.]+)"', s))
+fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((0, 0), 1, 1, color=("C0", 1.0), alpha=.25, label="R"))
+with mpl.rc_context({"axes.prop_cycle": mpl.cycler(color=["red"])}):
+    p.set_linewidth(2)
+ax.legend(); s = fig._svg(); print("#ff0000" in s)`]);
+  assert.equal(out, "[('#ff0000', '0.5'), ('#ff0000', '0.5')]\nFalse\n");
+});

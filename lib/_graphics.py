@@ -861,9 +861,14 @@ class Polygon(Primitive):
         # (its outline's linestyle, as a line's: circle(..., linestyle='--')
         # was drawn solid, W11)
         dash = DASHES.get(o.get("linestyle", "-"), None) if edge else None
-        return '<path d="%s" fill="%s"%s%s%s/>' % (
+        # (a matplotlib patch's alpha on its edge too, replacing the edge color's own, as matplotlib draws it)
+        ea = o.get("edge_alpha")
+        if edge and ea is not None:
+            edge = _without_alpha(edge)
+        return '<path d="%s" fill="%s"%s%s%s%s/>' % (
             d, _esc(fill), ' fill-opacity="%s"' % _fmt(a) if a is not None else "",
             ' stroke="%s" stroke-width="%s"' % (_esc(edge), _fmt(o.get("thickness", 1))) if edge else "",
+            ' stroke-opacity="%s"' % _fmt(ea) if edge and ea is not None else "",
             ' stroke-dasharray="%s"' % dash if dash else "")
 
     def describe(self):
