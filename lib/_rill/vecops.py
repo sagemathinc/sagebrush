@@ -608,6 +608,19 @@ def _shell_order(x, decreasing):
     return good, bad
 
 
+def _keyed(x):
+    """How many of x's elements a sort keys: all but NA (the keys are built for those alone), counted in a scalar."""
+    return sum(1 for e in x.data if not _is_na(e))
+
+
+def _keys_peak(n, keyed, t):
+    """The sort keys' temporaries for n elements of type t, keyed of them: a key each, and for each NA an integer's
+    worth, which covers its positions' integers where they take more than the integers charged for them (measured
+    with tracemalloc, CPython 3.14: order() of 883,000 strings, all NA but one, holds 72 bytes an element in its
+    positions and result, a 28-byte integer and its slot twice, against the 64 charged for them)."""
+    return [(keyed, t), (n - keyed, "integer")]
+
+
 def _order_of(x, decreasing, skey):
     """Positions of x's non-NA elements in order (stable, decreasing too), then its NA positions."""
     key = _sort_key(x.type, skey)
@@ -637,8 +650,10 @@ def sort(sess, call, args):
     from .seqrep import _factor_extra, _keep_factor
     nm = _names(x)
     n = len(x.data)
-    # (the whole peak: the result and its names, the positions, the sort keys, and a factor's levels and class)
-    with _sorting(lambda extra: mem.reserve(n, x.type, (n, "integer"), (n, x.type),
+    # (the whole peak: the result and its names, the positions, the sort keys (one per element but NA, counted
+    # without building anything), and a factor's levels and class)
+    keyed = _keyed(x)
+    with _sorting(lambda extra: mem.reserve(n, x.type, (n, "integer"), *_keys_peak(n, keyed, x.type),
                                             *([(n, "character")] if nm is not None else []), *_factor_extra(x),
                                             extra_bytes=extra), _strings(x)) as skey:
         # (complex numbers without names by R's Shellsort; with names R sorts by order(), which is stable)
@@ -717,8 +732,9 @@ def order(sess, call, args):
     if any(len(v.data) != n for v in vs):
         raise RError("argument lengths differ", call)
     if len(vs) == 1:
-        # (the result, the positions and the sort keys; NA last, first or dropped)
-        with _sorting(lambda extra: mem.reserve(n, "integer", (n, "integer"), (n, vs[0].type),
+        # (the result, the positions and the sort keys, one per element but NA; NA last, first or dropped)
+        keyed = _keyed(vs[0])
+        with _sorting(lambda extra: mem.reserve(n, "integer", (n, "integer"), *_keys_peak(n, keyed, vs[0].type),
                                                        extra_bytes=extra), _strings(vs[0])) as skey:
             good, bad = _order_of(vs[0], decreasing, skey)
             parts = {"last": (good, bad), "first": (bad, good), "drop": (good,)}[na_where]
@@ -826,11 +842,13 @@ def rank(sess, call, args):
         def missing(k):
             return _is_na(data[k])
     # (the whole peak, before any element is read: the ranks as built and as returned, the positions (good and
-    # bad, then those kept), the sort keys, and the names as read and as returned; the strings' collation keys as
-    # Sorting admits them)
+    # bad, then those kept), the sort keys (one per element but NA), and the names as read and as returned; the
+    # strings' collation keys as Sorting admits them)
     names_peak = [(n, "character"), (n, "character")] if nm is not None else []
-    with _sorting(lambda extra: mem.reserve(n, rtype, (n, rtype), (n, "integer"), (n, "integer"), (n, x.type),
-                                            *names_peak, extra_bytes=extra), _strings(x)) as skey:
+    keyed = n - sum(1 for k in range(n) if missing(k))
+    with _sorting(lambda extra: mem.reserve(n, rtype, (n, rtype), (n, "integer"), (n, "integer"),
+                                            *_keys_peak(n, keyed, x.type), *names_peak, extra_bytes=extra),
+                  _strings(x)) as skey:
         key = _sort_key(x.type, skey)
         where = _rank_na_last(na_last, any(missing(k) for k in range(n)))
         good = [k for k in range(n) if not missing(k)]

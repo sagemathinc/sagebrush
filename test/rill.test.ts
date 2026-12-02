@@ -470,6 +470,40 @@ print(json.dumps({"peaks": out, "ranks": ranks}))
   assert.deepEqual(got.ranks, [4095, 4096, 2047.5, 2047.5]);
 });
 
+// (review of rank: inputs well below the fixed cap are admitted, #3223's ruling) one long string among 882,999 NAs,
+// sorted, ranked and ordered under the 256 MiB cap that applies where the host's memory can't be measured: each is
+// admitted with R's result, its sort keys charged for the one element that has one; and its measured peak (on the
+// host's CPython, whose tracemalloc counts every allocation) is under 60% of the cap
+test("§8.5: string sorts mostly of NA are admitted under the fixed cap (keys charged for the elements keyed)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse('x <- c("%s", rep(NA_character_, 882999L))' % ("a" * 5000))[0])
+mem._allowance = lambda: (None, "no memory figure")
+out = {}
+for code in ["length(sort(x))", "length(rank(x))", "length(order(x))"]:
+    tracemalloc.start()
+    v = s.evaluate(parse(code)[0])
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    out[code] = [v.data[0], peak / mem.UNMEASURED_OPERATION_BYTES]
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 240000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.deepEqual(got["length(sort(x))"][0], 1);
+  assert.deepEqual(got["length(rank(x))"][0], 883000);
+  assert.deepEqual(got["length(order(x))"][0], 883000);
+  for (const [code, [, share]] of Object.entries<any>(got)) {
+    assert.ok(share < 0.6, `${code}: measured at ${share} of the cap`);
+  }
+});
+
 test("§8.5: each builtin reserves its whole peak first: admitted at the boundary, refused one byte short", () => {
   const got = py(`
 import json
@@ -765,7 +799,8 @@ cases = {
   "order(lch, lch)": 2 * 32 + 2 * 32 + 2 * 136 * 2 + KEY_CALL_BYTES + 10 * 1000,
   # (one string, never compared: its check's piece, 10 bytes a character of 1,024; two empty strings beside a long
   # one: the check's too, more than comparing an empty string with the long one's chunk)
-  "sort(lna)": 3 * 136 + 3 * 32 + 3 * 136 + KEY_CALL_BYTES + 10 * 1024,
+  # (and a sort key for each element but NA, one here, and an integer's worth for each NA)
+  "sort(lna)": 3 * 136 + 3 * 32 + 1 * 136 + 2 * 32 + KEY_CALL_BYTES + 10 * 1024,
   "sort(lem)": 3 * 136 + 3 * 32 + 3 * 136 + KEY_CALL_BYTES + 10 * 1024,
   # (strings: the sort keys are the strings' collation keys, held as character elements; the keys' own characters
   # are reserved too when that fits, else comparisons build keys two at a time, so what must fit is without them)
@@ -830,7 +865,8 @@ for src, want in cases.items():
     except _memguard.SagebrushMemoryError as e:
         short = [e.need_bytes, e.limit_bytes]
     out[src] = [want, at, short, mem.open_bytes()]
-# (review: rank reserves before it reads an element, so a refused rank has tested none for NA)
+# (review: rank reserves before it builds anything from x: a refused rank has built no NA flags, only counted the
+# elements it keys in one pass over z's 50, its keys being charged for those alone)
 import _rill.vecops as vecops
 tested = [0]
 real_is_na = vecops._is_na
@@ -852,7 +888,7 @@ print(json.dumps({"peaks": out, "rankGuard": guard}))
     assert.deepEqual(short, [want, want - 1], `${src}: refused one byte short`);
     assert.equal(open, 0, `${src}: nothing left reserved`);
   }
-  assert.equal(got.rankGuard, 0, "rank refused before testing any element for NA");
+  assert.ok(got.rankGuard !== "admitted" && got.rankGuard <= 50, `rank refused after one pass at most (${got.rankGuard} tests)`);
 });
 
 // (the SEC and Codex reviews of #3354) read.csv's measured peak stays within its reservation, taken before the text is
