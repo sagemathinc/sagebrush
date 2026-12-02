@@ -891,6 +891,48 @@ print(json.dumps({"peak": peak[0], "printed": len("".join(out))}))
   });
 }
 
+test("§8.5: wrapped tables reserve repeated factor headings and row padding before writing", () => {
+  const got = py(`
+import json
+import _memguard
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+out = []
+s = Session(out.append, out.append)
+s.evaluate(parse('rn <- paste(rep("R",30000),collapse="")')[0])
+s.evaluate(parse('cn <- paste(rep("C",30000),collapse="")')[0])
+s.evaluate(parse('t <- table(rep(c("a","b"),50), 1:100, dnn=c(rn,cn))')[0])
+expr = parse('print(t,width=10)')[0]
+mem.SMALL_BYTES = 0
+peak = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    peak[0] = max(peak[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+mem._allowance = lambda: (1500000, None)
+refused = False
+try:
+    s.evaluate(expr)
+except _memguard.SagebrushMemoryError:
+    refused = True
+empty = not out
+released = mem.open_bytes() == 0
+mem._allowance = lambda: (10 ** 9, None)
+s.evaluate(expr)
+print(json.dumps({"refused": refused, "empty": empty, "released": released,
+                  "peak": peak[0], "printed": len("".join(out)), "open": mem.open_bytes()}))
+  `);
+  assert.equal(got.refused, true);
+  assert.equal(got.empty, true);
+  assert.equal(got.released, true);
+  assert.equal(got.printed, 15001276);
+  assert.ok(got.peak >= 2 * got.printed, `reserved ${got.peak} for ${got.printed} characters held twice`);
+  assert.equal(got.open, 0);
+});
+
 // (review) printing a list reserves its whole peak before its first tag is written: a refusal, wherever the
 // largest leaf is (first, later, nested), leaves no partial output, and the reservation covers that leaf's layout;
 // the sizing walk counts the tags without building one (review: a 1,003-character tag was built before any reservation)

@@ -335,8 +335,13 @@ def print_table(sess, v, opts, max_print=None, gap=1):
     view = RVector(v.type, v.data, {"dim": v.attrs["dim"], "dimnames": v.attrs["dimnames"]} if len(extents) == 2
                    else {"names": RVector("character", levels[0])})
     strings, extra = _print_need(view)
-    # (the header lines besides: the factors' names, escaped, at most ten times their length)
+    # Factor names escape to at most ten times their length. Each two-way block repeats the column name,
+    # and the row name can widen both headings and every row's padding. Reserve for at most nc blocks,
+    # before writing anything (including when max truncates the actual output).
     head = sum(10 * len(s) + 1 for s in names) if names is not None else 0
+    if len(extents) == 2:
+        nr, nc = extents
+        head = nc * ((nr + 2) * (10 * len(names[0]) + 1) + 10 * len(names[1]) + 1)
     with mem.reserve(0, "character", (strings + 2, "character"),
                      extra_bytes=extra + 2 * head + 2 * max(0, gap - 1) * (len(v.data) + sum(extents))):
         cells = _cells(v, opts)
@@ -376,7 +381,7 @@ def print_table(sess, v, opts, max_print=None, gap=1):
             end, used = start, rw
             while end < shown_nc:
                 need = widths[end] + gap
-                if end > start and used + need > opts.width:
+                if end > start and used + need >= opts.width:
                     break
                 used += need
                 end += 1

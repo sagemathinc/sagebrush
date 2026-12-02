@@ -46,3 +46,9 @@ print(table(c("a","loooooong","c")), max=1)
 #-- table-named-blocks-with-truncation
 t <- table(factor(c("a","b","c")),factor(c("x","y","z")),dnn=c("Rows","Cols"))
 print(t,width=10,print.gap=3,max=4)
+#-- table-exact-width-neighbor-grid
+t <- table(c("a","b","a","b"), c("w","x","y","z"))
+for (g in 0:2) for (w in 11:13) print(t,width=w,print.gap=g)
+#-- table-exact-width-named-truncated
+t <- table(c("a","b","a","b"), c("w","x","y","z"),dnn=c("Row","Column"))
+for (w in 11:13) print(t,width=w,print.gap=2,max=5)

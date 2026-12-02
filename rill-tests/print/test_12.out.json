@@ -113,6 +113,18 @@
    "status": 0,
    "stderr": "",
    "stdout": "    Cols\nRows   x\n   a   1\n    Cols\nRows   y\n   a   0\n    Cols\nRows   z\n   a   0\n [ reached 'max' / getOption(\"max.print\") -- omitted 2 rows ]\n"
+  },
+  {
+   "id": "table-exact-width-neighbor-grid",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   \n   wxyz\n  a1010\n  b0101\n   \n   wxyz\n  a1010\n  b0101\n   \n   wxyz\n  a1010\n  b0101\n   \n    w x y\n  a 1 0 1\n  b 0 1 0\n   \n    z\n  a 0\n  b 1\n   \n    w x y z\n  a 1 0 1 0\n  b 0 1 0 1\n   \n    w x y z\n  a 1 0 1 0\n  b 0 1 0 1\n   \n     w  x\n  a  1  0\n  b  0  1\n   \n     y  z\n  a  1  0\n  b  0  1\n   \n     w  x\n  a  1  0\n  b  0  1\n   \n     y  z\n  a  1  0\n  b  0  1\n   \n     w  x  y\n  a  1  0  1\n  b  0  1  0\n   \n     z\n  a  0\n  b  1\n"
+  },
+  {
+   "id": "table-exact-width-named-truncated",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   Column\nRow  w  x\n  a  1  0\n   Column\nRow  y  z\n  a  1  0\n [ reached 'max' / getOption(\"max.print\") -- omitted 1 row ]\n   Column\nRow  w  x\n  a  1  0\n   Column\nRow  y  z\n  a  1  0\n [ reached 'max' / getOption(\"max.print\") -- omitted 1 row ]\n   Column\nRow  w  x  y\n  a  1  0  1\n   Column\nRow  z\n  a  0\n [ reached 'max' / getOption(\"max.print\") -- omitted 1 row ]\n"
   }
  ],
  "file": "rill-tests/print/test_12.R",
