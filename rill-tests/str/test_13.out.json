@@ -1,0 +1,205 @@
+{
+ "cases": [
+  {
+   "id": "compare-accented-vs-ascii",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] FALSE\n[1] TRUE\n[1] TRUE\n[1] FALSE\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "compare-case-before-code-point",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] FALSE\n[1] FALSE\n[1] TRUE\n[1] TRUE\n[1] FALSE FALSE FALSE\n"
+  },
+  {
+   "id": "compare-punctuation-and-digits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "compare-vectors-recycled",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  TRUE FALSE FALSE FALSE  TRUE  TRUE\n[1] FALSE  TRUE  TRUE FALSE FALSE  TRUE\n[1] TRUE TRUE TRUE TRUE TRUE TRUE\n"
+  },
+  {
+   "id": "compare-na-and-equal",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE   NA TRUE\n[1] NA\n[1] FALSE\n[1] TRUE\n"
+  },
+  {
+   "id": "compare-own-letters",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "compare-expansions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "compare-expansion-beats-case",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "compare-accent-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE TRUE TRUE TRUE TRUE TRUE TRUE TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "sort-accented",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"e\" \"E\" \"é\" \"É\" \"ê\" \"f\" \"z\"\n[1] 3 1 2\n[1] \"b\"  \"Æ\"  \"æ\"  \"ae\" \"ä\"  \"a\" \n"
+  },
+  {
+   "id": "factor-levels-accented",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] é e f É z\nLevels: e é É f z\n[1] \"sr\" \"ss\" \"ß\"  \"st\"\n"
+  },
+  {
+   "id": "max-min-accented",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"f\"\n[1] \"e\"\n[1] \"o\" \"p\"\n"
+  },
+  {
+   "id": "grid-sort-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": "-#p\n-#P\nă\naàU\næęñĂ\nÆęñĂ\nÆĘñĂ\nÁęñĂ\nÆÔñĂ\naħ\naĦ\naŅĸ\naŅu\naŅU\năŒ\nĂœ\nĂŒ\nĂŬoa\nĊĔ\nÇUĄ\nÇÚÑ\nçUu\nÇUu\nÇUU\nĎĉğĎ\ndĔ\nĎøiď\nĎøiĎ\nĎøIď\nĎøiň\nĎOS\nÐOs\nÈČ\něE\nĚE\nÈŃ\nêŃ\nÊõ\nêØ\nėOs\nģ#SÙ\nģ#sY\nģ#SY\nģŲSY\nÎÀ\nÎğ\niŀ\niù\nlÀ\nlą\nŁĈt\nŁnt\nŁNt\nlŬŀa\nlŭOa\nlŬOa\nlŭŶa\noĳ\noĲ\nOĳ\nOĲ\nōžĢ\npĘvZ\npzvz\npzvZ\nř#P\nŝ#SY\nŠ#SY\nŜNìü\nŢä\nŢÄĉ\nŢč\nŢČ\nu\nU\nÛ#p\nůÄą\nůÄĉ\nŮÄĉ\nüČ\nùĲ\núĵ\nŭŀ\nůŀ\nŪzvZ\nýÄĉ\nŷNĕÜ\nŷNìü\nŷNìÜ\nŷNÌü\nŷNìÿ\nzaőp\nzaőP\nZaőp\nZaőP\n\n [1]  6 49 22  8 20 83 45 65 44 77 82 88  3 78 50 64 43 73 59 69 39 55  7 86 56\n[26] 85 70  5  4 66 47 62 38 79 42 41 33 26 71 74 87 48 17 36  2  9 14 93 52 94\n[51] 35 80 95 18 27 19 11 92 75 24 72 37 84 67 46 30 63 90 21 15 81 51 23 76 54\n[76] 40 58 12 28 57 32 10 60 29 16 91 31 13 61 53 25 34 68 89  1\n"
+  },
+  {
+   "id": "grid-compare-1",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1]  3  6  8  9 11 12 14 15 17 18 20 22 24 26 27 28 30 33 36 39 45 47 49 50 52\n[26] 55 56 59 60 62 65 66 67 69 70 71 73 74 75 77 78 79 80 83 86 88 90 93 94\n [1]  1  2  4  5  7 10 13 16 19 21 23 25 29 31 32 34 35 37 38 40 41 42 43 44 46\n[26] 48 51 53 54 57 58 61 63 64 68 72 76 81 82 84 85 87 89 91 92\n [1]  1  9 10 11 12 13 14 16 17 18 19 21 23 25 26 27 29 30 31 32 34 37 40 41 46\n[26] 47 51 52 53 54 57 58 60 61 63 68 72 74 76 81 88 89 90 91 92 93 94\n"
+  },
+  {
+   "id": "grid-sort-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": "0iK\n0IK\n0ŽK\nÅ\nÆÑ\nĄîÆí\nb\nB\nĊ\nĐ\nÐ\ndø\nDø\ndos\ndOS\ndOý\neå\néaË\néAë\nÉø\nÉŠ\nÉŨ\neź\neŹ\nĞ\nħĜ\ni=\nÍÑ\nīÑ\nĭu0\nĬu0\nŀ\nĿ\nlEĨO\nļîÆÍ\nLÍĂO\nŁl\nŁL\nŁù\nŁŰ\nlŭĨO\nŇ\nnĊúŌ\nňĚÆí\nNeãn\nNEúê\nNEún\nňîÆí\nňÎÆū\nňîĝí\nnłún\nö\nŐ\nŌ\nOč\nOEaē\noEAġ\nōEĨé\nOEľē\nöĞČa\nöğia\nöĞiA\nöĞŏa\noŲAē\noy\nOY\nĸl\nS\nś\nÙ\nÜ\nûŲ\nÛŲ\nŲŲ\nW\nŸ\n\n [1] 19 12 71 56 14 29 52 36 53 54 62 67  6  7 69 59 66 31 58 41 17 37 15 45 23\n[26] 73  4 70 26 75 24 72 18  5 60 57 25 44 33  3 42 20 40 50 64 21 22  9 49 35\n[51] 68 76 39 16 47 74 61  1 13 43 28 10 27 55  8 11 32 38 51 34 63 65 46  2 48\n[76] 30\n"
+  },
+  {
+   "id": "grid-compare-2",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1]  1  4  6  7  9 10 12 14 15 17 19 20 21 23 24 26 29 31 33 36 37 41 42 45 47\n[26] 50 52 53 54 56 59 60 62 64 67 69 71 73 75\n [1]  2  3  5  8 11 13 16 18 22 25 27 28 30 32 34 35 38 39 40 43 44 46 48 49 51\n[26] 55 57 58 61 63 65 66 68 70 72 74\n [1]  1  2  4  5  6  8 10 11 13 15 18 20 21 23 24 25 27 28 30 32 33 34 35 38 40\n[26] 41 46 48 51 55 58 60 61 63 65 68 70 74\n"
+  },
+  {
+   "id": "grid-sort-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": "{ŏŦ\n{ŎŦ\n5śŔ\n5ũò\n5ũŔ\nÁ\nâć\nç\nÇ\nca\nça\nçA\nÇA\nçĂ\nçÅ\ncð\ncÐ\ncï\nçţ\nCŵ\nd\nD\nðĠĬ\nðĠP\nðžP\nÊA\nÊELc\nÊlt\nÊlT\nÊLt\nĠelC\nh\nĤ\nĤAa\nĤAŔ\nĤAþ\ni\nI\nïÎĶŜ\nĪlt\niñçį\niÑçį\nÏOĶĐ\nÏOķŝ\nÏOķŜ\nÏOĶŜ\nİũŔ\nmŗ\nň\nnãĄZ\nNãąZ\nNãĄZ\nnãÞZ\nNŁZ\nŇň`ł\nnNĉd\nnNĉD\nnNĠD\nNNïd\nňŚ`ť\nŇś`ť\nŇś`ú\nŇśŭť\nnUĆ\nnuZ\nnUZ\nNþĄZ\nò\noĔ\nOĔ\noŬ\nŘñçį\nŚ\nŜ\nteēc\ntelc\ntelC\nTelC\núI\nÚI\nũĸ\nŴAŖ\nŶìP\nŶŜa\nŻAķ\nŻaŖ\nŻAŗ\nŻAŖ\n\n [1] 75  9 25  7 74 11  1 81 19 61 33 85 27 13 22 31 24  4 35 71 60 76 78 87 80\n[26] 12 16 34 26 20 68 50 29 67 86 42 70 64 40 46  8  5 44 39 41 84  6 56 77 32\n[51] 14 66 55 36 63 83 73 21 48 43 57 37 69 58 47 45 49 53 59 28 17 65 88 82 15\n[76] 23  2 72  3 51 79 54 38 62 52 10 30 18\n"
+  },
+  {
+   "id": "grid-compare-3",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1]  1  2  4  5  7  9 11 13 14 16 17 19 20 22 25 27 29 31 33 35 36 37 40 42 44\n[26] 46 48 50 51 53 56 57 58 61 64 68 71 75 76 78 81 85 87\n [1]  3  6  8 10 12 15 18 21 23 24 26 28 30 32 34 38 39 41 43 45 47 49 52 54 55\n[26] 59 60 62 63 65 66 67 69 70 72 73 74 77 79 80 82 83 84 86\n [1]  2  3  4  8 10 14 15 18 21 23 28 29 30 38 39 43 45 47 48 49 52 53 54 55 56\n[26] 57 58 62 63 64 65 67 69 70 72 73 76 77 78 80 82 83 84 88\n"
+  },
+  {
+   "id": "grid-sort-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Ā\naĔA\nAĕA\năéÂĶ\nĂéÂķ\nĂéÂĶ\nĂÉÂĶ\năéĥī\naŨA\nažA\nc\nç\nčOĮ\nČOį\nČOĮ\nduĨE\nduÑE\nduTE\nêĄ%\nêŘ%\ng\nĢÁ\nĞe\nĞE\ngžl\nGžl\nĦN#\nÏ\nĨ\nîæ\nîÆ\nîĎ\nĪE\nĳ\nĲ\nĲuōE\nıŦĔ\nıuĔ\nıUĔ\nĺn#\nĻŏ\nĻŎ\nĻź\nŊ\nò\nÔ\nõ\nÕ\nŎđľ\nØÈ\nöï\nöÏ\nsąĿ\nsè\nsÈ\nšoĮ\nsÿŀ\nsÿĿ\nŜÿĿ\nsž\nt\nu\nU\nūè\nùÏ\nųuTe\nŹ\nŻè\nzn#\nzN#\n\n [1] 16  5 11 40 55 26 62 48 32 65 28  6 24  7 50 39 15 33 59 31 53 69 58 52 63\n[26] 21 12 51 46 34 67 35 37 14 68 30 18 38  2  1  8  3 44 19  9 54 22 20 25 23\n[51] 10 56 45  4 36 64 13 60 27 66 61 29 70 17 47 49 42 41 43 57\n"
+  },
+  {
+   "id": "grid-compare-4",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1]  2  3  5  6  7  8  9 11 12 16 18 19 21 22 24 26 28 32 33 34 35 37 40 42 44\n[26] 46 48 50 53 55 56 59 60 62 63 65 67 69\n [1]  1  4 10 13 14 15 17 20 23 25 27 29 30 31 36 38 39 41 43 45 47 49 51 52 54\n[26] 57 58 61 64 66 68\n [1]  2  3  4  6  8  9 12 13 17 18 19 20 21 23 25 27 31 36 37 38 39 41 42 43 45\n[26] 47 49 55 56 57 60 61 64 66 70\n"
+  },
+  {
+   "id": "grid-expansions-sort",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ae\naE\nAe\nAE\næ\nÆ\naea\naeA\naEa\naEA\nAea\nAeA\nAEa\nAEA\næa\næA\nÆa\nÆA\nij\niJ\nĳ\nIj\nIJ\nĲ\nija\nijA\niJa\niJA\nĳa\nĳA\nIja\nIjA\nIJa\nIJA\nĲa\nĲA\noe\noE\nOe\nOE\nœ\nŒ\noea\noeA\noEa\noEA\nOea\nOeA\nOEa\nOEA\nœa\nœA\nŒa\nŒA\nss\nsS\nSs\nSS\nß\nssa\nssA\nsSa\nsSA\nSsa\nSsA\nSSa\nSSA\nßa\nßA\n\n"
+  },
+  {
+   "id": "compare-whitespace-controls",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "compare-ignored-controls",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n[1] FALSE\n[1] FALSE\n[1] FALSE\n[1] FALSE\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "sort-controls",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 8 9 3 2 7 4 1 6 5\n[1] \"a\\001\" \"\\001a\" \"b\\001\" \"b\"    \n"
+  },
+  {
+   "id": "sort-order-long-strings",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2000\n[1] 2000\n[1] 2 1\n"
+  },
+  {
+   "id": "factor-levels-controls",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\\ta\" \"\\na\" \"a\"   \"b\"  \n[1] \"a\"\n"
+  },
+  {
+   "id": "factor-long-strings-levels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 500\n[1] 1\n"
+  },
+  {
+   "id": "sort-order-long-distinct-strings",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE TRUE TRUE TRUE\n[1] 4 8 3 7 2 6 1 5\n[1] 1 5 2 6 3 7 4 8\n"
+  },
+  {
+   "id": "order-two-keys-long-strings",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] 379 763 567 625 374 753 123 502 881 251\n"
+  },
+  {
+   "id": "factor-long-distinct-levels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4000\n[1] 20\n"
+  },
+  {
+   "id": "order-two-keys-shared-prefix-chunks",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] 379 763 567 625 374 753 123 502 881 251\n[1] 5 4 1 2 3\n"
+  },
+  {
+   "id": "order-two-keys-shared-suffix-chunks",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] 625 374 753 123 502 881 251 630 567 946\n"
+  },
+  {
+   "id": "order-two-keys-case-only-variants",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] 397 393 389 385 381 377 373 369 365 361\n[1] 2 3 1 4\n"
+  }
+ ],
+ "file": "rill-tests/str/test_13.R",
+ "format": "rill-out",
+ "v": 1
+}
