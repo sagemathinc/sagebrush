@@ -253,7 +253,9 @@ def _push_memory_limit():
     except ImportError:
         return  # (a native build without the setting: the share applies)
     code = C.limit_code()
-    push((1 << 64) - 1 if code < 0 else code)
+    # (2^64 - 1 is the ledger's code for "all": bytes stop one short of it,
+    # more than any total either way; Codex #3167 finding 4)
+    push((1 << 64) - 1 if code < 0 else min(code, (1 << 64) - 2))
 
 
 _push_memory_limit()

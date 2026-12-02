@@ -623,6 +623,24 @@ check("cache shrank mid-read", mid_read("mr2", ["%d\n" % (1000 * MiB), "%d\n" % 
 check("cache fits both reads", mid_read("mr3", ["%d\n" % (1100 * MiB), "%d\n" % (1050 * MiB)], "inactive_file %d\n" % (1000 * MiB)), [("cgroup /job", 2 * GiB, 100 * MiB)])
 check("second usage unreadable", mid_read("mr4", ["%d\n" % (1000 * MiB)], "inactive_file %d\n" % (990 * MiB)), [("cgroup /job", 2 * GiB, None)])
 
+# 23. the person's own limit takes effect at once, also when what is free is
+# unknown (Codex #3167 findings 1 and 2): a lowered limit within the share's
+# 250 ms snapshot, bytes with no free figure, "all" with none (the default),
+# and back to the share
+r23 = tree("limit", {"/proc/self/cgroup": "0::/\n", "/proc/meminfo": meminfo(16 * GiB, 12 * GiB)})
+t23 = [0.0]
+C._set_sources(root=r23, platform="linux", rlimits=NOLIM, runtime=NO_RUNTIME, clock=lambda: t23[0])
+check("limit: the share before", C.poly_share() > 1024, True)
+t23[0] = 0.1
+C.set_memory_limit(1024)
+check("limit: lowered, within the snapshot", C.poly_share(), 1024)
+check("limit: bytes, nothing observed free", C.share_of(None), 1024)
+C.set_memory_limit("all")
+check("limit: all of 8 GiB", C.share_of(8 * GiB), 8 * GiB)
+check("limit: all, nothing observed free", C.share_of(None), None)
+C.set_memory_limit(None)
+check("limit: none again", (C.share_of(None), C.share_of(8 * GiB) < 8 * GiB), (None, True))
+
 C._set_sources()
 if had_limit is not None:
     sys._sagebrush_heap_limit = had_limit

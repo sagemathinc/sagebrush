@@ -1085,3 +1085,17 @@ fn the_persons_own_limit_sets_the_allowance() {
     set_memory_limit(0);
     assert_eq!(allowance(t), share(8 * GIB));
 }
+
+#[test]
+fn all_of_the_memory_takes_no_reserve_on_the_physical_row() {
+    // Codex #3167 finding 5: "all" with an 8 GiB total, 1 GiB available,
+    // nothing in use or reserved: a 900 MiB request fits (the reserve would
+    // leave 1 GiB - 256 MiB - 103 MiB); under the share the reserve applies
+    const GIB: u64 = 1 << 30;
+    let _g = fresh(8 * GIB);
+    hooks::set_fake_usage(Some((0, Some(GIB))));
+    assert!(matches!(reserve("900 MiB under the share", 900 << 20), Err(EngineError::Memory(r)) if r.available == Some(GIB - reserve_for(GIB))));
+    set_memory_limit(u64::MAX);
+    assert!(reserve("900 MiB with all", 900 << 20).is_ok());
+    set_memory_limit(0);
+}

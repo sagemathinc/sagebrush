@@ -218,6 +218,32 @@ test("pushShare: an engine without sb_set_memory_share is left alone; once per 2
   }
 });
 
+// Codex #3167 findings 1, 3 and 4 on the WebAssembly host: a share past 4 GiB is pushed as 4 GiB (all one instance
+// can address), never as "none" (the 512 MiB default); a limit past 2^53 bytes is pushed as 2^53, never as 0 (the
+// share); and a limit set through _capacity is pushed at the next call, not after the 250 ms between pushes
+test("pushShare: a share past 4 GiB is 4 GiB, a limit past 2^53 is 2^53, and a new limit is pushed at once", async () => {
+  const c = require("../src/compile");
+  await (c.initParser && c.initParser());
+  const E = require("../src/runtime/engine");
+  c.R.importModule("sys").path.push(c.libDir());
+  let t = 5000;
+  E.setShareClock(() => t);
+  try {
+    c.execModule("import _capacity as C\nC._real_poly_share = C.poly_share\nC.poly_share = lambda: 4 * 2**30 + 1\nC.set_memory_limit(2**60)", "<t>", "__main__");
+    const shares: number[] = [], limits: number[] = [];
+    const e: any = { sb_set_memory_share: (v: number) => shares.push(v), sb_set_memory_total: () => {}, sb_set_memory_limit: (v: number) => limits.push(v) };
+    E.pushShare(e);
+    assert.deepEqual([shares, limits], [[2 ** 32], [2 ** 53]]);
+    c.execModule("import _capacity as C\nC.set_memory_limit(1024)", "<t>", "__main__");
+    t += 1;
+    E.pushShare(e);
+    assert.deepEqual(limits, [2 ** 53, 1024]);
+  } finally {
+    E.setShareClock(null);
+    c.execModule("import _capacity as C\nC.poly_share = C._real_poly_share\nC.set_memory_limit(None)", "<t>", "__main__");
+  }
+});
+
 // One freshness budget across the two caches (CORR-PR122-3): the
 // collector's 250 ms snapshot and the host's 250 ms between pushes.  The
 // host's window starts at the observation, not at its push: a replacement

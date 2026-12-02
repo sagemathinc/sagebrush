@@ -1024,9 +1024,19 @@ def set_memory_limit(v):
     bytes, "all" (all the memory there is, less nothing), or None (the
     default: what is free less a reserve, share_of).  No platform ceiling
     applies (William, Dec 1 2026).  SAGEBRUSH_MEMORY_LIMIT sets it at
-    start.  The engine's ledger reads it at its next call."""
-    global _limit
+    start.  It applies from the next call on: the share's snapshot is
+    dropped, and the WebAssembly host pushes the limit afresh (Codex #3167
+    finding 1: a lowered limit was bypassed for up to 250 ms)."""
+    global _limit, _poly_snap
     _limit = _parse_limit(v)
+    _poly_snap = None
+    try:
+        import _sbengine
+        changed = getattr(_sbengine, "memory_limit_changed", None)
+    except ImportError:  # (CPython: the native ledger takes the limit at once, sagebrush.set_memory_limit)
+        changed = None
+    if changed is not None:
+        changed()
 
 
 def memory_limit():
@@ -1049,8 +1059,12 @@ def share_of(n):
     alone, under about 284 MiB free every factorization would be refused).
     0 stays 0 (refused), as None stays None (the default).  The person's
     own limit (set_memory_limit) replaces it: "all" is n, bytes are those."""
+    if _limit is not None and _limit != "all":
+        # (bytes are those bytes, also when what is free is unknown: Codex
+        # #3167 finding 2)
+        return _limit
     if n is None:
         return None
-    if _limit is not None:
-        return n if _limit == "all" else _limit
+    if _limit == "all":
+        return n
     return max(n - reserve_bytes(n), n // 2)

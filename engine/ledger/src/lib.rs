@@ -1049,7 +1049,8 @@ fn row_refuses(figure: u64, live: u64, retired: u64, available: Option<u64>, out
         return Some((e, None));
     }
     if let Some(a) = available {
-        let room = a.saturating_sub(reserve_for(a));
+        // ("all" is all of it, the reserve too: Codex #3167 finding 5)
+        let room = if LIMIT.load(Relaxed) == u64::MAX { a } else { a.saturating_sub(reserve_for(a)) };
         if outstanding as u128 + x as u128 > room as u128 {
             return Some((e, Some(room)));
         }

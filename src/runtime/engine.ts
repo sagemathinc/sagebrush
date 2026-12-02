@@ -316,13 +316,16 @@ function admissionTotals(): Totals {
   return testTotals ?? memoryTotals();
 }
 
+const LIMIT_MAX = 2 ** 53;
+
 /** The person's own memory limit, lib/_capacity.py limit_code: 0 none, -1 all of the total, else bytes (0 when it
  * can't be read: the share applies). */
 function memoryLimitCode(): number {
   try {
     const v = Obj.unbox(Obj.callObj(Obj.getattr(Obj.hooks.importModule("_capacity"), "limit_code"), []));
-    const n = typeof v === "bigint" ? (v <= 9007199254740991n && v >= -1n ? Number(v) : 0) : v;
-    return typeof n === "number" && Number.isInteger(n) && n >= -1 ? n : 0;
+    // (a limit past 2^53 bytes is 2^53, more than any total: never 0, the share; Codex #3167 finding 4)
+    const n = typeof v === "bigint" ? (v > BigInt(LIMIT_MAX) ? LIMIT_MAX : v >= -1n ? Number(v) : 0) : v;
+    return typeof n === "number" && Number.isInteger(n) && n >= -1 ? Math.min(n, LIMIT_MAX) : 0;
   } catch {
     return 0;
   }
@@ -584,7 +587,8 @@ function rowsUncertified(m: any): number {
   }
 }
 /** [poly_share() as an integer from 0 to 4 GiB, or -1; the age of its
- * observation in ms, from 0 to 250]. */
+ * observation in ms, from 0 to 250].  A share past 4 GiB is 4 GiB, all one
+ * instance can address, never the 512 MiB default (Codex #3167 finding 3). */
 function memoryShare(): [number, number] {
   try {
     const m = Obj.hooks.importModule("_capacity");
@@ -592,7 +596,8 @@ function memoryShare(): [number, number] {
     // has no snapshot)
     Obj.setattr(m, "_poly_age", 0);
     let v: any = Obj.callObj(Obj.getattr(m, "poly_share"), []);
-    if (typeof v === "bigint") v = v <= BigInt(WASM_CEILING) && v >= 0n ? Number(v) : -1;
+    if (typeof v === "bigint") v = v >= 0n ? Number(v > BigInt(WASM_CEILING) ? BigInt(WASM_CEILING) : v) : -1;
+    if (typeof v === "number" && Number.isInteger(v) && v > WASM_CEILING) v = WASM_CEILING;
     let age: any = Obj.getattr(m, "_poly_age");
     age = age instanceof Obj.FloatBox ? age.v : Number(Obj.unbox(age));
     const ageMs = Number.isFinite(age) ? Math.min(SHARE_MAX_AGE_MS, Math.max(0, age * 1000)) : SHARE_MAX_AGE_MS;
@@ -904,6 +909,12 @@ export const retireTest = {
 };
 
 newBuiltinModule("_sbengine", (m) => {
+  // (lib/_capacity.py set_memory_limit: the next engine call pushes the share, the totals and the limit
+  // afresh, not a push up to 250 ms old; Codex #3167 finding 1)
+  m.memory_limit_changed = Obj.builtin(() => {
+    shareTo = null;
+    return null;
+  }, "memory_limit_changed");
   m.mp = Obj.builtin((req: any) => {
     try {
       const a = req instanceof Obj.PyBytes ? req.a.subarray(0, req.n) : new TextEncoder().encode(String(req));

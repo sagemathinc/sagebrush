@@ -204,3 +204,9 @@ ok cache grew mid-read [('cgroup /job', 2147483648, 1090519040)]
 ok cache shrank mid-read [('cgroup /job', 2147483648, 1048576000)]
 ok cache fits both reads [('cgroup /job', 2147483648, 104857600)]
 ok second usage unreadable [('cgroup /job', 2147483648, None)]
+ok limit: the share before True
+ok limit: lowered, within the snapshot 1024
+ok limit: bytes, nothing observed free 1024
+ok limit: all of 8 GiB 8589934592
+ok limit: all, nothing observed free None
+ok limit: none again (None, True)
