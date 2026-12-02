@@ -25,6 +25,7 @@ import { MAGIC_PRE, MAGIC_POST, GET_IPYTHON, magicTransform } from "./magic-synt
 import { getattr, unbox } from "./runtime/object";
 import { isMainThread, workerData, parentPort, Worker } from "worker_threads";
 import { installKernel, runKernel, kernelWorker, Mode, FIGURE_MODES } from "./kernel";
+import { runGatewayStdio } from "./gateway-stdio";
 import { runNotebookServer, notebookWorker } from "./notebook";
 import { takeLimitsOption, launcherLimits, startLimits, setSessionLimits, type LimitsText } from "./limits";
 import { selectLimits } from "./limits-file";
@@ -84,6 +85,9 @@ const USAGE = `usage: sagebrush [-c cmd | -m mod | file | -] [args]
            how its figures are shown (default auto: an SVG, or a sharp PNG
            when the SVG would be over 1 MiB; also SAGEBRUSH_FIGURES)
   --uninstall-jupyter-kernel [the same options]
+  --gateway-stdio [--dir DIR]
+           a kernel for one page over stdin and stdout (the agent host's
+           kernel stream): the local gateway's protocol, all four languages
   notebook [DIR] [--port N] [--no-browser]
            the Sagebrush notebook in your browser, running Python here;
            notebooks are the .ipynb files in DIR
@@ -948,6 +952,13 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
     if (!(await serverLimits(lim))) return;
     await runNotebookServer(argv.slice(1));
     return;
+  }
+  // sagebrush --gateway-stdio [--dir DIR]: the local gateway for one page over stdin/stdout (the agent host's kernel
+  // stream; src/gateway-stdio.ts)
+  if (argv[0] === "--gateway-stdio") {
+    if (!(await serverLimits(lim))) return;
+    process.exitCode = await runGatewayStdio(argv.slice(1));
+    process.exit();
   }
   if (argv[0] === "--jupyter-kernel") {
     const i = argv.indexOf("--mode");
