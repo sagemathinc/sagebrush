@@ -1604,7 +1604,8 @@ try {
     await until(`!!document.querySelector(${JSON.stringify(treeRow("/h3 alone"))})`, 20000);
     await ev(`(document.querySelector(${JSON.stringify(treeRow("/h3 alone"))} + " .more").click(), 1)`);
     await menu("Move to…");
-    const said = await until(`/There's no folder to move it to/.test(document.querySelector("#wssidebar .ftoast")?.textContent ?? "")`, 5000);
+    // (said once the whole workspace has been listed, as the folder menu would be drawn: the same wait, folderMenu's)
+    const said = await until(`/There's no folder to move it to/.test(document.querySelector("#wssidebar .ftoast")?.textContent ?? "")`, 30000);
     check(said && !(await ev(`!!document.querySelector(".sbfmenu")`)), "H3: the only folder there is: Move to… says there's no folder to move it to, with no menu");
   }
   // last modified: each row's time, shown only where the list is wide enough (the default sidebar shows names only);
