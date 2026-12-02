@@ -1871,6 +1871,11 @@ def _int_value(x=0, base=0):
     """Integer(x, base) as a Python int (also CPython's Integer class's)."""
     if type(x) is int:
         return x
+    k = _parents._numpy_kind(type(x))
+    if k == "bool" or (k in ("float", "complex") and type(x).__name__ != "float64"):
+        # (Sage refuses NumPy's bool, its complex numbers and its floats
+        # other than float64, the one that is a Python float)
+        raise TypeError("unable to coerce %s to an integer" % type(x))
     if isinstance(x, bytes):
         x = x.decode()
     if isinstance(x, str):
@@ -1879,9 +1884,6 @@ def _int_value(x=0, base=0):
         return 0
     if isinstance(x, bool):
         return int(x)
-    if type(x).__module__ == "numpy" and _parents._numpy_kind(type(x)) == "bool":
-        # (Sage refuses NumPy's bool, which doesn't coerce into ZZ either)
-        raise TypeError("unable to coerce %s to an integer" % type(x))
     if isinstance(x, int):
         # (an int subclass, NumPy's integers: its value, in ZZ)
         return x if type(x) is int else int(x)

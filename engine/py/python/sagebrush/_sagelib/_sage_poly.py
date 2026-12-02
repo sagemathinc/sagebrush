@@ -148,6 +148,21 @@ class _Ring:
 
             sage: ZZ(7), QQ(3/6), QQ('2/3'), ZZ(4/2)
             (7, 1/2, 2/3, 2)
+
+        NumPy's integers and float64 convert; its bool, complex numbers and
+        other floats are refused, as in Sage::
+
+            sage: import numpy as np
+            sage: ZZ(np.int8(3)), ZZ(np.float64(5.0))
+            (3, 5)
+            sage: for v in (np.bool_(True), np.float32(2.0), np.complex128(2)):
+            ....:     try:
+            ....:         ZZ(v)
+            ....:     except TypeError as e:
+            ....:         print(e)
+            unable to coerce <class 'numpy.bool'> to an integer
+            unable to coerce <class 'numpy.float32'> to an integer
+            unable to coerce <class 'numpy.complex128'> to an integer
         """
         if isinstance(x, Polynomial):
             if x.degree() > 0:
