@@ -264,3 +264,28 @@ Argument types given: SeqEnum[MonStgElt]
 Runtime error in 'XGCD': Bad argument types
 Argument types given: SeqEnum[SeqEnum[RngIntElt]]
 
+
+>> s := []; s[2] := {1}; Remove(~s, 1); Remove(~s, 1); XGCD(s);
+                                                           ^
+Runtime error in 'XGCD': Bad argument types
+Argument types given: SeqEnum[SetEnum[RngIntElt]]
+
+
+>> s := []; s[2] := <1,2>; Remove(~s, 1); Remove(~s, 1); XGCD(s);
+                                                             ^
+Runtime error in 'XGCD': Bad argument types
+Argument types given: SeqEnum[Tup]
+
+
+>> s := []; s[2] := {Integers()|}; Remove(~s, 1); Remove(~s, 1); XGCD(s);
+                                                                     ^
+Runtime error in 'XGCD': Bad argument types
+Argument types given: SeqEnum[SetEnum[RngIntElt]]
+
+
+>> s := []; s[2] := <>; Remove(~s, 1); Remove(~s, 1); XGCD(s);
+                                                          ^
+Runtime error in 'XGCD': Bad argument types
+Argument types given: SeqEnum[Tup]
+
+{ 1/2 }

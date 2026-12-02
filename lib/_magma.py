@@ -1339,8 +1339,10 @@ def _remember(s):
     a number field element (astra2 on de17ca12)."""
     if isinstance(s, MSeq) and s.sample is _UNDEF:
         # (its first slot a hole, s := []; s[2] := false: its first defined
-        # element stands for it, as any other sequence's first one does)
-        s.sample = _first_defined(s)
+        # element stands for it, as any other sequence's first one does; as
+        # its sample only, not _wit, which would send an emptied sequence of
+        # integers down a structure's path: Seqset(S) join {1/2})
+        s.sample = next((y for y in s if y is not _UNDEF), None)
     if getattr(s, "universe", None) is not None or getattr(s, "_wit", None) is not None:
         return
     for y in (s.items if isinstance(s, MSet) else s):
@@ -6043,6 +6045,10 @@ def _elt_type(s):
             return "Cat"  # (as an element: SeqEnum[Cat], as Magma's)
         if isinstance(sample, MSeq):
             return "SeqEnum[%s]" % _elt_type(sample)
+        if isinstance(sample, MSet) and sample.kind == "set":
+            return "SetEnum[%s]" % _elt_type(sample)
+        if isinstance(sample, MTuple):
+            return "Tup"
         if sample is not None and not isinstance(sample, (MSet, MTuple)):
             return _ext_type(sample)
         return "Any"
@@ -8360,7 +8366,8 @@ def _xgcd_seq(name, Q):
     items = list(Q)
     if not all(_int(x) for x in items):
         raise _bad_types(name, (Q,))
-    if not items and (_elt_type(Q) not in ("Any", "RngIntElt") or not _int(_emptied_elt(Q) or 0)):
+    w = _emptied_elt(Q)
+    if not items and (_elt_type(Q) not in ("Any", "RngIntElt") or (w is not None and not _int(w))):
         raise _bad_types(name, (Q,))  # (an emptied sequence of residues, rationals, sequences: Magma's)
     if not items:
         return _multi([0, MSeq([], _ZZ)])

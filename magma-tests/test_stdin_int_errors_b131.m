@@ -81,3 +81,9 @@ s := []; s[2] := false; Remove(~s, 1); Remove(~s, 1); XGCD(s);
 s := []; s[2] := RngIntElt; Remove(~s, 1); Remove(~s, 1); XGCD(s);
 S := []; S[2] := "s"; S := Remove(S, 1); S := Remove(S, 1); XGCD(S);
 S := []; S[2] := [1]; S := Remove(S, 1); S := Remove(S, 1); XGCD(S);
+// emptied after a hole, of sets and tuples: XGCD names them; of integers: a set made from it still joins a set of rationals
+s := []; s[2] := {1}; Remove(~s, 1); Remove(~s, 1); XGCD(s);
+s := []; s[2] := <1,2>; Remove(~s, 1); Remove(~s, 1); XGCD(s);
+s := []; s[2] := {Integers()|}; Remove(~s, 1); Remove(~s, 1); XGCD(s);
+s := []; s[2] := <>; Remove(~s, 1); Remove(~s, 1); XGCD(s);
+S := []; S[2] := 3; Remove(~S, 1); Remove(~S, 1); T := Seqset(S); print T join {1/2};
