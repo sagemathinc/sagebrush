@@ -72,10 +72,14 @@ test("ff.work at its ceiling: MinimalPolynomial in GF(2^79) (79373117 cops) is a
   boundary("sage", "ff.work", 79373117, src, "ADMITTED 79", "is not supported yet (work)", true);
 });
 
-test("ff.work at its ceiling: the polynomial-degree bound still refuses first", () => {
+test("ff.work at its ceiling: a power's size is admitted by the heap, not a fixed degree bound", () => {
+  // (x^2000000 is a monomial made directly; x^200000000's storage, about 6.5 GB, is refused in words before
+  // anything is made, at either work limit)
   for (const limits of [null, { "ff.work": 1e8 }]) {
-    const r = run("magma", "P<x> := PolynomialRing(GF(5)); f := x^2000000;\n", limits);
-    assert.ok(/a polynomial of degree more than \d+ is not supported/.test(r.out), r.out);
+    const ok = run("magma", "P<x> := PolynomialRing(GF(5)); f := x^2000000; Degree(f);\n", limits);
+    assert.ok(ok.out.includes("2000000"), ok.out);
+    const r = run("magma", "P<x> := PolynomialRing(GF(5)); f := x^200000000;\n", limits);
+    assert.ok(/Not enough memory for this computation/.test(r.out), r.out);
   }
 });
 
