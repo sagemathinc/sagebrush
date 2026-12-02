@@ -33,6 +33,17 @@ export const DRIFT = [
   /^\.github\/workflows\/cloud-[^/]+\.yml$/,
   /^\.github\/CODEOWNERS$/,
   /^web\/cloud\/(?:deploy|auto-dev)\//,
+  // (the signer: the keys Worker, which will hold the signer's route table the site imports, so it has the same gate as
+  // a config change; and the site side of the signer, the SignerGate entrypoint's exports and the share code the
+  // signer uses (web/cloud/share/signer.ts: its cookies, session kinds, login and Origin check; server.ts keeps only
+  // call sites, so a change to it alone doesn't stop the cycle))
+  /^web\/cloud\/keys\//,
+  /^web\/cloud\/site\/src\/(?:index|prod|dev)\.ts$/,
+  /^web\/cloud\/share\/signer\.ts$/,
+  // (the censuses that pin which code reaches the session lookup and the signer gate: a change to either is a change
+  // to what the signer's boundary allows)
+  /^scripts\/test-session-lookup-census\.mjs$/,
+  /^scripts\/test-signer-gate-census\.mjs$/,
 ];
 const SHA = /^[0-9a-f]{40}$/;
 // (documentation in the sync paths: a Markdown file, which no build or runtime reads)

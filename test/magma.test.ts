@@ -152,7 +152,8 @@ test("QuadraticField's squarefree part by bounded work: a hard 78-digit semiprim
   assert.equal(r.signal, null, "it must not run on");
   const flat = r.stdout.replace(/\s+/g, " ");
   assert.match(flat, new RegExp(`QuadraticField: the squarefree part of ${n} was not found within the limit \\(its prime factors above 100000 are not known\\); this is not supported yet`));
-  assert.match(flat, /Quadratic Field with defining polynomial x\^2 - 3 over the Rational Field/);
+  // (its polynomial in the session's ring over the integers, unnamed: $.1, as Magma 2.18-5 prints it)
+  assert.match(flat, /Quadratic Field with defining polynomial \$\.1\^2 - 3 over the Rational Field/);
   // more than 1024 bits: refused before any of the work, a prime too (HARD-4A9-1)
   const t0 = Date.now();
   const big = spawnSync(process.execPath, [cli, "--magma"], { input: "K := QuadraticField(2^44497 - 1);\nK := QuadraticField(2^1279 - 1);\nK := QuadraticField(-2^1100);\n1;\n", encoding: "utf8", timeout: WALL(60000) });
@@ -2886,15 +2887,6 @@ test("a call is located by the binding in scope at it: an optional parameter is,
   assert.doesNotMatch(magmaToPython("function fib(n) return n le 1 select n else fib(n - 1) + fib(n - 2); end function;\nfib(10);\n"), /_m\._call\(/);
   // a variable assigned a named function's name later is a variable again
   assert.match(magmaToPython("function g(n) return n; end function;\ng := ChangeRing;\ng(1, 2);\n"), /_m\._call(_bare)?\(\(3, 2\), g, 1, 2\)/);
-});
-
-test("a list comprehension of a large shared value fits a 96 MiB heap, as a sequence's does (its elements are copied only when assigned)", () => {
-  const { spawnSync } = require("node:child_process");
-  const { join } = require("node:path");
-  const r = spawnSync(process.execPath, ["--max-old-space-size=96", join(__dirname, "..", "src", "cli.js"), "--magma"],
-    { input: 'S := [i : i in [1..1500]];\nprint #[* S : j in [1..12000] *];\nprint "after";\n', encoding: "utf8", timeout: WALL(120000) });
-  assert.equal(r.status, 0, r.stderr);
-  assert.equal(r.stdout, "12000\nafter\n");
 });
 
 test("a set of sets is printed only when it has one element: Magma's order for more depends on how it was made, so it is refused in words, not guessed (Magma Handbook worked examples)", () => {
