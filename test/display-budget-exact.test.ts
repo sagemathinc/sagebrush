@@ -137,4 +137,11 @@ test("in the notebook, show() past its limit falls back to its text alone, never
   await s.handle({ id: k, code: "import _display_budget as B\nfrom _sage_expr import Typeset\nt = Typeset(1)\nB.LIMITS['chars'] = 5\ntry:\n    t._repr_mimebundle_()\nexcept MemoryError as e:\n    print(type(t._bundle_refused).__name__, t._bundle_refused.__traceback__ is None, t._bundle_refused is not e, t._bundle_refused.args == e.args)\nB.LIMITS['chars'] = 1 << 26" });
   const kept = msgs.filter((m) => m.id === k && m.stream === "stdout").map((m) => m.text).join("");
   assert.match(kept, /^\w*MemoryError True True True\n$/, kept);
+  // (a MemoryError subclass whose __new__ takes other arguments: the refusal still kept, so the display stays within
+  // its limit, the plain text alone)
+  const q = ++id;
+  await s.handle({ id: q, code: "import _display_budget as B\nfrom sage_all import show, latex\nclass QuotaError(MemoryError):\n    def __new__(cls, *, limit):\n        e = super().__new__(cls, 'quota')\n        e.limit = limit\n        return e\n    def __init__(self, *, limit):\n        MemoryError.__init__(self, 'quota')\nclass P:\n    def _latex_(self):\n        return 'x'\n    def __repr__(self):\n        try:\n            return str(latex(1))\n        except MemoryError:\n            raise QuotaError(limit=5)\nB.LIMITS['chars'] = 5\nshow(P())\nB.LIMITS['chars'] = 1 << 26" });
+  const mine = msgs.filter((m) => m.id === q);
+  const shown = mine.filter((m) => m.display).map((m) => Object.keys(JSON.parse(JSON.stringify(m.display))).filter((k) => k.startsWith("text/")).sort().join(",")).join(";");
+  assert.deepEqual({ shown, out: mine.filter((m) => m.stream === "stdout").map((m) => m.text).join("") }, { shown: "", out: "1\n" }, JSON.stringify(mine));
 });
