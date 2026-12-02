@@ -637,7 +637,9 @@ class _MCycle(MTuple):
 def _next_cycle(args):
     """The next cycle of a product, (1, 5) in (1, 2)(1, 5): made as a cycle is (_cycle), at its own "(" (the call
     being made, _call's), where Magma 2.18-5 says its errors: G!(1, 2)(1, 5) in Sym(4), G!(1, 2)(1, "two")."""
-    if not args:
+    if not args or (_CYCLE_CTX and _CYCLE_CTX[-1] is None):
+        # (in a context whose degree isn't known, PermutationGroup< n | ... >'s and sub< G | ... >'s generators,
+        # it is left to the group, as before: its first bad cycle, and its degree, are said there)
         return _MCycle(args)
     return _cycle(list(args), _CALLPOS[-1][0] if _CALLPOS else None)
 
