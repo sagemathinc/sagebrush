@@ -1122,7 +1122,7 @@ def _rep_test(v, pos):
     """rep{ ... | P }'s condition: a boolean, or Magma's error at rep."""
     if isinstance(v, bool):
         return v
-    raise MagmaError("Logical expected", "random/rep construction", True, pos)
+    raise MagmaError("Logical expected", "random/rep construction", False, pos)
 
 
 def _rep(gen, pos):
