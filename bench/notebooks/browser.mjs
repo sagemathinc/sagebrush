@@ -30,6 +30,11 @@ const children = [];
 // goes no further)
 const end = (code) => { for (const k of children) try { k(); } catch {} process.stdout.write("", () => process.exit(code)); return new Promise(() => {}); };
 setTimeout(() => { say({ page: "error", detail: `no end within ${TOTAL_S + 120} s` }); end(1); }, (TOTAL_S + 120) * 1000).unref();
+// (anything thrown and not caught below still says why, as {page: "error"}, and still stops the children: never only
+// node's own last stderr line, "Node.js v...", with serve.py left running)
+const crashed = (e) => { say({ page: "error", detail: `the page runner: ${String(e?.stack ?? e).slice(0, 500)}` }); end(1); };
+process.on("uncaughtException", crashed);
+process.on("unhandledRejection", crashed);
 
 const dir = dirname(nbPath);
 const nbBytes = readFileSync(nbPath);
@@ -42,6 +47,38 @@ const files = [...chosen.keys()];
 // (a failure before the page is ready says why, as {page: "error"}, which score.py records as the notebook's
 // harness_error: an uncaught throw would leave only node's last stderr line)
 const startup = async (what, f) => { try { return await f(); } catch (e) { say({ page: "error", detail: `${what}: ${String(e?.message ?? e).slice(0, 500)}` }); return end(1); } };
+
+// Chromium first (it needs nothing of the site), in a fresh profile (short TMPDIR paths: its socket's path has a length
+// limit).  A Chrome that doesn't say its DevTools port within CHROME_ATTEMPT_MS is killed and started once more
+// (startChrome, as the web tests do): a loaded CI machine now and then has one that never does, and the whole run came
+// back not-run (merge queue, Dec 2).
+const CHROME_ATTEMPT_MS = 20_000;
+const profile = await startup("Chrome's profile", () => mkdtempSync(join(tmpdir(), "sbnb-")));
+children.push(() => rmSync(profile, { recursive: true, force: true }));
+const launchChrome = () => {
+  const c = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--password-store=basic", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"], detached: true });
+  // (each attempt's process group, ours alone, is killed at the end: a killed first attempt's helpers too; before the profile goes)
+  children.unshift(() => { try { process.kill(-c.pid, "SIGKILL"); } catch {} });
+  return c;
+};
+const { port } = await startup("Chrome", () => startChrome(profile, launchChrome, CHROME_ATTEMPT_MS));
+// the page target, then its DevTools socket, open, each within its own deadline (the target's one deadline spans every
+// request, headers and body alike: a reply that stalls halfway is cut off at TARGET_MS too)
+const TARGET_MS = 30_000;
+const target = await startup("the DevTools page target", async () => {
+  const stop = AbortSignal.timeout(TARGET_MS);
+  while (!stop.aborted) {
+    try { const p = (await (await fetch(`http://127.0.0.1:${port}/json`, { signal: stop })).json()).find((t) => t.type === "page"); if (p) return p; } catch {}
+    if (!stop.aborted) await sleep(100);
+  }
+  throw new Error(`Chrome (DevTools port ${port}) listed no page within ${TARGET_MS / 1000} s`);
+});
+const ws = new WebSocket(target.webSocketDebuggerUrl);
+await startup("the DevTools socket", () => new Promise((r, no) => {
+  const timer = setTimeout(() => no(new Error("not open within 30 s")), 30_000);
+  ws.onopen = () => { clearTimeout(timer); r(); };
+  ws.onerror = () => { clearTimeout(timer); no(new Error("it did not open")); };
+}));
 
 // web/dist behind a front server: /t/<name> is the notebook (the bytes read above) or a chosen file beside it
 const serve = startServe(() => spawn("python3", [join(web, "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }));
@@ -63,32 +100,6 @@ const front = createServer((req, res) => {
 await new Promise((r) => front.listen(0, "127.0.0.1", r));
 const site = `http://127.0.0.1:${front.address().port}/`;
 
-// Chromium, a fresh profile (short TMPDIR paths: its socket's path has a length limit).  A Chrome that doesn't say
-// its DevTools port within CHROME_ATTEMPT_MS is killed and started once more (startChrome, as the web tests do): a
-// loaded CI machine now and then has one that never does, and the whole run came back not-run (merge queue, Dec 2).
-const CHROME_ATTEMPT_MS = 20_000;
-const profile = mkdtempSync(join(tmpdir(), "sbnb-"));
-children.push(() => rmSync(profile, { recursive: true, force: true }));
-const launchChrome = () => {
-  const c = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--password-store=basic", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"], detached: true });
-  // (each attempt's process group, ours alone, is killed at the end: a killed first attempt's helpers too; before the profile goes)
-  children.unshift(() => { try { process.kill(-c.pid, "SIGKILL"); } catch {} });
-  return c;
-};
-const { port } = await startup("Chrome", () => startChrome(profile, launchChrome, CHROME_ATTEMPT_MS));
-// the page target, then its DevTools socket, open (each within its own deadline)
-const target = await startup("the DevTools page target", async () => {
-  for (let t = Date.now(); Date.now() - t < 30_000; await sleep(100)) {
-    try { const p = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === "page"); if (p) return p; } catch {}
-  }
-  throw new Error(`Chrome (DevTools port ${port}) listed no page within 30 s`);
-});
-const ws = new WebSocket(target.webSocketDebuggerUrl);
-await startup("the DevTools socket", () => new Promise((r, no) => {
-  const timer = setTimeout(() => no(new Error("not open within 30 s")), 30_000);
-  ws.onopen = () => { clearTimeout(timer); r(); };
-  ws.onerror = () => { clearTimeout(timer); no(new Error("it did not open")); };
-}));
 let n = 0;
 const waiting = new Map();
 ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); } };

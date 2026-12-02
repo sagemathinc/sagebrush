@@ -291,6 +291,36 @@ class Run(unittest.TestCase):
             shutil.rmtree(d)
 
 
+@unittest.skipUnless(shutil.which("node"), "the browser level's runner needs node")
+class BrowserStartup(unittest.TestCase):
+    """A Chrome that can't start: the record says so, from the runner's own {page: "error"}, not its last stderr line
+    (the merge-queue flake of run 46832884433: every cell not-run, and why lost).  Chrome starts before the site, so no
+    built site is needed."""
+
+    def test_chrome_exits_at_once(self):
+        d = tempfile.mkdtemp(prefix="sbp-")
+        try:
+            src = os.path.join(d, "c")
+            os.mkdir(src)
+            write(src, "n.ipynb", notebook([cell("print(1)", [stdout("1\n")])]))
+            # (a stand-in Chrome that exits at once, both attempts: no real browser, nothing killed but its own)
+            fake = os.path.join(d, "chrome")
+            with open(fake, "w") as f:
+                f.write("#!/bin/sh\nexit 1\n")
+            os.chmod(fake, 0o755)
+            out = os.path.join(d, "r.json")
+            p = subprocess.run([sys.executable, score.__file__, src, "--browser", "--out", out], capture_output=True, text=True,
+                               timeout=300, env=dict(os.environ, CHROME=fake, TMPDIR="/tmp"))
+            self.assertEqual(p.returncode, 0, p.stderr)
+            with open(out) as f:
+                r = json.load(f)[0]
+            self.assertEqual([c["status"] for c in r["cells"]], ["not-run"])
+            self.assertTrue(r.get("harness_error", "").startswith("the page: Chrome: Chrome startup failed after 2 attempts: "
+                                                                  "Chrome exited (1) before saying its DevTools port"), r)
+        finally:
+            shutil.rmtree(d)
+
+
 def _chrome():
     c = os.environ.get("CHROME") or shutil.which("chromium") or shutil.which("google-chrome")
     return c if c and os.path.exists(c) else None
