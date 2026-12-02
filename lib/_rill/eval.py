@@ -344,7 +344,11 @@ class Session:
             else:
                 raise RError("invalid (do_set) left-hand side to assignment", e)
             setters = []
-            for lv in levels:
+            for k, lv in enumerate(levels):
+                if lv.fn.name == "$" and (k or len(lv.args) != 2 or _dollar_name(lv.args[1][1]) is None):
+                    # (x$name <- value, outermost only: `$` as a getter inside a target reads its name from the
+                    # call it is part of)
+                    raise NotSupported("this replacement target")
                 f = self.builtins.get(lv.fn.name + "<-")
                 if f is None:
                     # (R's message, with the note for a replacement function R has and Rill doesn't yet)
@@ -389,6 +393,10 @@ class Session:
         while st["pending"]:
             j = st["pending"].pop(0)
             a = st["levels"][k].args[j][1]
+            if st["levels"][k].fn.name == "$":
+                # ($'s name is taken as written, never evaluated: x$y <- v names the column y)
+                st["args"].append((None, chr_([_dollar_name(a)])))
+                continue
             if a is MISSING:
                 st["args"].append((st["levels"][k].args[j][0], MISSING))
                 continue
@@ -749,3 +757,12 @@ def _table_checked(sess, f, e):
     name = e.fn.name if isinstance(e.fn, Sym) else None
     if name not in TABLE_BUILTINS or sess.builtins.get(name) is not f:
         raise NotSupported("%s of a table" % ("%s()" % name if name else "this call"))
+
+
+def _dollar_name(a):
+    """The name in x$name: a symbol's, or a string's (x$"name")."""
+    if isinstance(a, Sym):
+        return a.name
+    if isinstance(a, RVector) and a.type == "character" and len(a.data) == 1 and a.data[0] is not None:
+        return a.data[0]
+    return None
