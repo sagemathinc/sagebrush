@@ -221,7 +221,7 @@ jobs:
         run: |
           mapfile -d '' files < <(find dist/test target -maxdepth 1 -type f -name '*.test.js' ! -name 'magma.test.js' ! -name 'matlab.test.js' ! -name 'sprig*.test.js' -print0 | sort -z)
           node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" --test-shard=${{ matrix.shard }}/2 "${files[@]}"
-      # (read-only memory telemetry: the cgroup this step runs in, which is the whole job so far, its
+      # (read-only memory and CPU telemetry: the cgroup this step runs in, which is the whole job so far, its
       # install, build and every test of the shard, not the parity test alone; printed even when a step before failed;
       # a file that is missing or unreadable is printed as unavailable, never as 0)
       - name: memory telemetry, this job's cgroup
@@ -233,6 +233,10 @@ jobs:
           for f in memory.peak memory.max memory.events; do show "/sys/fs/cgroup${cg}/$f"; done
           echo "== MemTotal"
           grep '^MemTotal:' /proc/meminfo || echo unavailable
+          # (the CPU model: a shard's tests all run about 1.4x slower on some hosted runners than on others, 20+ min
+          # against 13, so a slow shard is read against the machine it ran on)
+          echo "== CPU"
+          grep -m1 '^model name' /proc/cpuinfo || echo unavailable
 
   # (Sprig's suites in their own job, so its corpus and memory pins don't push a
   # node-tests shard past 10 minutes; node-tests and engine-node exclude sprig* in
