@@ -1536,7 +1536,7 @@ test("GCD, GreatestCommonDivisor, LCM, LeastCommonMultiple, XGCD and ExtendedGre
   assert.doesNotMatch(out, /1\/2 1 0|TypeError|Traceback/);
 });
 
-test("XGCD of a sequence of more than two integers is refused by its length, before any of it is listed: a range too (engine review on #2715)", () => {
+test("XGCD of a sequence of more than two integers is refused by its length, before any of it is listed: a range too", () => {
   const { spawnSync } = require("node:child_process");
   const { join } = require("node:path");
   const src = "XGCD([1..10^12]);\nXgcd([6, 10, 15]);\ng, s := XGCD([6, 10]); g, s;\n\"end\";\n";
@@ -1949,7 +1949,7 @@ test("a matrix's entry A[i, j] is read and assigned as Magma does, also of a mat
   assert.match(out, /\n-5\nend\n$/);
 });
 
-test("Matrix with a flat range of the wrong length says so in Magma's words, never listing it (Codex on #2692)", () => {
+test("Matrix with a flat range of the wrong length says so in Magma's words, never listing it", () => {
   const { spawnSync } = require("node:child_process");
   const { join } = require("node:path");
   const src = "Matrix(Integers(), 1, 1, [1..2^63]);\nMatrix(Rationals(), 1, 1, [1..2^63]);\nMatrix(GF(5), 1, 1, [1..2^63]);\n\"end\";\n";
