@@ -49,3 +49,6 @@ names(is.na(m)); names(format(m)); names(formatC(m)); names(nchar(m)); names(tou
 m <- matrix(1:2, 2); names(m) <- c("a", "b"); diff(m, lag = 2)
 diff(matrix(1:6, 3), lag = 1.5, differences = 2); diff(1:3, lag = 1.5, differences = 2); diff(1:5, lag = 1.5, differences = 2)
 diff(matrix("x", 1, 1)); diff(c(a = "x"))
+#-- dims-formatC-numeric-names
+m <- matrix(1:4, 2); names(m) <- letters[1:4]; names(formatC(m)); dim(formatC(m))
+d <- matrix(c(1.5, 2, 3, 4), 2); names(d) <- letters[1:4]; names(formatC(d)); names(format(d))

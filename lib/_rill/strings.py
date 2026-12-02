@@ -772,7 +772,9 @@ def formatC(sess, call, args):
     with held:
         # (an empty result is a plain character(0): R 4.5.3, formatC(matrix(character(0), 0, 2)) has no dim)
         out = build()
-        return _keep_names("character", out, x, names_with_dim=False) if out else RVector("character", [])
+        # (a numeric matrix keeps its element names, a character one drops them: R 4.5.3)
+        return (_keep_names("character", out, x, names_with_dim=x.type != "character") if out
+                else RVector("character", []))
 
 
 # ---------------------------------------------------------------- base's character constants

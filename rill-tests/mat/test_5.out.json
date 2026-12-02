@@ -77,6 +77,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "named integer(0)\ninteger(0)\ninteger(0)\n[1] 0 0 0\ncharacter(0)\nnamed character(0)\n"
+  },
+  {
+   "id": "dims-formatC-numeric-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"b\" \"c\" \"d\"\n[1] 2 2\n[1] \"a\" \"b\" \"c\" \"d\"\nNULL\n"
   }
  ],
  "file": "rill-tests/mat/test_5.R",
