@@ -211,11 +211,12 @@ export function check(all, workflows) {
 // suite has its own temporary site, Chromium profile and DevTools port
 // (0, as CDP_PORT is unset), so concurrent suites share only the step's
 // read-only site server. web-browser/latex runs test-latex-page in two
-// parts at once (LATEX_PAGE_PART). web-sync.1 and web-sync.2 (core's and
+// parts at once (LATEX_PAGE_PART). web-runner-sync.1 runs test-doc-sync in two parts at once
+// (DOC_SYNC_PART): one at a time it took the whole job, about 8 minutes. web-sync.1 and web-sync.2 (core's and
 // pwa's long lists of independent suites, each with its own Miniflare or
 // reference server, port 0 and temporary profiles) run three at a time: one
 // at a time they took 9.4 and 6.8 minutes, the longest of their shards.
-export const WORKERS = { "web-runner": 3, "web-browser/latex": 2, "web-sync.1": 3, "web-sync.2": 3 };
+export const WORKERS = { "web-runner": 3, "web-browser/latex": 2, "web-runner-sync.1": 2, "web-sync.1": 3, "web-sync.2": 3 };
 
 export function shard(runs, spec) {
   if (spec === undefined) return runs;

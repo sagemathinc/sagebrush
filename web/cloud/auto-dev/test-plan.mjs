@@ -1,0 +1,189 @@
+// ci: web-sync.11 order=41
+// The cycle's decision on a fake GitHub API and fake git: pagination (a review's N3), which ci run makes master green,
+// the pins, the release n and master's history, the switch, the checkout guard, and the plan job's outputs.
+//   node --test web/cloud/auto-dev/test-plan.mjs
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { makeGitHub } from "./github.mjs";
+import { planCycle, inputsFrom, REQUIRED_JOBS } from "./plan.mjs";
+import { FLAG } from "./flag.mjs";
+
+const REPO = "sagemathinc/sagebrush";
+const S = (c) => c.repeat(40);
+const M = S("3"), SEED = S("4"), CORE0 = S("5"), OLD = S("7"), DEP = S("8");
+
+// a fake API: GET routes (a list route answers per page); every other request recorded
+function fakeApi({ routes = {}, lists = {} } = {}) {
+  const calls = [];
+  const fetch = async (url, init = {}) => {
+    const u = new URL(url), method = init.method ?? "GET";
+    calls.push([method, u.pathname + u.search]);
+    const reply = (status, data) => ({ status, text: async () => JSON.stringify(data) });
+    if (method !== "GET") return reply(201, {});
+    const path = u.pathname + u.search;
+    const page = Number(u.searchParams.get("page") ?? 0);
+    u.searchParams.delete("page"); u.searchParams.delete("per_page");
+    const base = u.pathname + (u.searchParams.toString() ? "?" + u.searchParams.toString() : "");
+    if (page && base in lists) {
+      const { items, key, total } = lists[base];
+      const got = items.slice((page - 1) * 100, page * 100);
+      return reply(200, key ? { total_count: total ?? items.length, [key]: got } : got);
+    }
+    if (path in routes) return reply(200, routes[path]);
+    return reply(404, { message: "Not Found" });
+  };
+  return { gh: makeGitHub({ token: "t".repeat(40), fetch }), calls };
+}
+
+test("github: a list is read page by page to its total; a cut-off list says so; stop ends it", async () => {
+  const items = Array.from({ length: 250 }, (_, i) => ({ i }));
+  const { gh } = fakeApi({ lists: { "/x?a=1": { items, key: "runs" } } });
+  assert.deepEqual(await gh.list("/x?a=1", "runs").then((r) => [r.items.length, r.complete]), [250, true]);
+  assert.deepEqual(await gh.list("/x?a=1", "runs", { maxPages: 2 }).then((r) => [r.items.length, r.complete]), [200, false]);
+  const { gh: g2 } = fakeApi({ lists: { "/x?a=1": { items, key: "runs", total: 999 } } });
+  assert.equal((await g2.list("/x?a=1", "runs")).complete, false, "total_count beyond what exists");
+});
+
+// fake git: everything descends from everything older in this order, all on master's first-parent line
+const ORDER = [CORE0, SEED, OLD, DEP, M];
+const PIN_RULE = 'export const SOURCE_PATHS = [\n  "engine",\n];\nh.update("wasm-source v1\\n");\n';
+const OWN_PINS = JSON.stringify({ v: 1, source: createHash("sha256").update("wasm-source v1\n").update(`engine ${"e".repeat(40)}\n`).digest("hex"), modules: {} });
+const MIG = [{ name: "web/share/migrations/0001_init.sql", sha256: "1".repeat(64) }];
+const git = (over = {}) => ({
+  has: (r) => ORDER.includes(r),
+  isAncestor: (a, b) => ORDER.indexOf(a) <= ORDER.indexOf(b),
+  isFirstParentAncestor: (a, b) => ORDER.includes(a) && ORDER.indexOf(a) <= ORDER.indexOf(b),
+  show: (rev, path) => (path === "wasm/pins.json" ? OWN_PINS : path === "scripts/wasm-modules.mjs" ? PIN_RULE : path === FLAG ? '{"enabled": true}\n' : path === "web/cloud/site/src/index.ts" ? "handleVersion(request, BUILD_ID)" : ""),
+  revParse: (spec) => (spec.endsWith("^{commit}") ? (ORDER.includes(spec.slice(0, -9)) ? spec.slice(0, -9) : "-") : "e".repeat(40)),
+  diffNames: () => [],
+  migrations: () => MIG,
+  ...over,
+});
+// (the release n: one per commit on the fake line, the seed's frozen 63 below every derived one)
+const N = { [OLD]: 70, [DEP]: 75, [M]: 80 };
+const nOf = (m) => { if (!(m in N)) throw new Error(`${m.slice(0, 8)} isn't on master's first-parent line`); return N[m]; };
+const run = (o) => ({ id: 50, name: "ci", event: "push", head_branch: "master", head_sha: M, run_attempt: 1, status: "completed", conclusion: "success", ...o });
+const JOBS = REQUIRED_JOBS.map((name) => ({ name, conclusion: "success" }));
+const SEEDREC = { id: 1, creator: "wstein-agents", payload: { cloud: SEED, core: CORE0, n: 63, seed: true, migrations_applied: MIG }, state: "success" };
+function world({ runs = [run({})], jobs = JOBS, records = [SEEDREC] } = {}) {
+  const routes = { [`/repos/${REPO}/branches/master`]: { commit: { sha: M } } };
+  const lists = {
+    [`/repos/${REPO}/actions/runs?head_sha=${M}&event=push&branch=master`]: { items: runs, key: "workflow_runs" },
+    [`/repos/${REPO}/deployments?environment=dev-site`]: { items: records.map((r) => ({ id: r.id, creator: { login: r.creator }, payload: r.payload })) },
+  };
+  for (const r of runs) lists[`/repos/${REPO}/actions/runs/${r.id}/attempts/1/jobs`] = { items: jobs, key: "jobs" };
+  for (const r of records) routes[`/repos/${REPO}/deployments/${r.id}/statuses?per_page=1`] = [{ state: r.state }];
+  return { routes, lists };
+}
+const plan = (w = world(), o = {}) => planCycle({ ...fakeApi(w), git: git(o.git), repo: REPO, nOf: o.nOf ?? nOf, inputs: o.inputs });
+
+test("plan: master green over the seed deploys master's head, with its n; the decision's core is M itself", async () => {
+  const d = await plan();
+  assert.equal(d.deploy.action, "deploy", d.deploy.reason);
+  assert.deepEqual([d.main, d.lock, d.deploy.main, d.deploy.core, d.deploy.n], [M, M, M, M, 80]);
+  assert.deepEqual(d.deploy.baseline, { cloud: SEED, core: CORE0, seed: true, n: 63, worker_version: null, stamp: false });
+  assert.equal(d.enabled, true);
+});
+
+test("plan: only master's own push run of ci counts, read from the API: a pull request's, another branch's, another workflow's or another commit's isn't one", async () => {
+  for (const o of [{ event: "pull_request" }, { head_branch: "feature" }, { name: "app" }, { head_sha: OLD }]) {
+    const d = await plan(world({ runs: [run(o)] }));
+    assert.equal(d.deploy.action, "skip", JSON.stringify(o));
+    assert.match(d.deploy.reason, /no push run of ci/);
+  }
+});
+test("plan: a re-run, a run still going, a red run, or a required job missing or red: no deploy", async () => {
+  assert.match((await plan(world({ runs: [run({ run_attempt: 2 })] }))).deploy.reason, /re-run/);
+  assert.match((await plan(world({ runs: [run({ status: "in_progress", conclusion: null })] }))).deploy.reason, /in_progress/);
+  assert.match((await plan(world({ runs: [run({ conclusion: "failure" })] }))).deploy.reason, /concluded failure/);
+  assert.match((await plan(world({ jobs: JOBS.slice(1) }))).deploy.reason, new RegExp(`job ${REQUIRED_JOBS[0].replace(/[()]/g, "\\$&")} x0`));
+  assert.match((await plan(world({ jobs: JOBS.map((j, i) => (i === 2 ? { ...j, conclusion: "failure" } : j)) }))).deploy.reason, /failure/);
+});
+test("plan: master's runs not all read (N3) waits", async () => {
+  const w = world({ runs: Array.from({ length: 1001 }, (_, i) => run({ id: 100 + i, name: "other" })) });
+  assert.match((await plan(w)).deploy.reason, /weren't all read/);
+});
+
+test("plan: wasm pins that aren't M's own source's build: no deploy (the release build would refuse them)", async () => {
+  const pins = JSON.stringify({ v: 1, source: "0".repeat(64), modules: {} });
+  const d = await plan(world(), { git: { show: (rev, path) => (path === "wasm/pins.json" ? pins : git().show(rev, path)) } });
+  assert.equal(d.deploy.action, "skip");
+  assert.match(d.deploy.reason, /wasm pins at 33333333 are pending/);
+});
+
+test("plan: the release order: an n at or below the last deploy's stops; a commit with no n stops", async () => {
+  const dep = { id: 2, creator: "github-actions[bot]", payload: { cloud: DEP, core: DEP, n: 75, migrations_applied: MIG }, state: "success" };
+  assert.equal((await plan(world({ records: [dep, SEEDREC] }))).deploy.action, "deploy");
+  const low = await plan(world({ records: [dep, SEEDREC] }), { nOf: (m) => (m === M ? 74 : nOf(m)) });
+  assert.equal(low.deploy.action, "stop");
+  assert.match(low.deploy.reason, /isn't above DEV's n 75/);
+  const none = await plan(world(), { nOf: () => { throw new Error("the clone is shallow"); } });
+  assert.equal(none.deploy.action, "stop");
+  assert.match(none.nRefused, /shallow/);
+});
+test("plan: master's history must hold the baseline: on M's first-parent line, and its recorded n still its own", async () => {
+  const dep = { id: 2, creator: "github-actions[bot]", payload: { cloud: DEP, core: DEP, n: 75, migrations_applied: MIG }, state: "success" };
+  const off = await plan(world({ records: [dep, SEEDREC] }), { git: { isFirstParentAncestor: (a) => a !== DEP } });
+  assert.equal(off.deploy.action, "stop");
+  assert.match(off.deploy.reason, /isn't on 33333333's first-parent line/);
+  const moved = await plan(world({ records: [dep, SEEDREC] }), { nOf: (m) => (m === DEP ? 76 : nOf(m)) });
+  assert.equal(moved.deploy.action, "stop");
+  assert.match(moved.deploy.reason, /recorded n 75, and derives 76 now/);
+  // (the seed's n is the frozen registry's, never derived)
+  assert.equal((await plan(world(), { nOf: (m) => (m === SEED ? 1 : nOf(m)) })).deploy.action, "deploy");
+});
+
+test("plan: the switch at M: off, the schedule skips; a person's dispatch deploys", async () => {
+  const off = { show: (rev, path) => (path === FLAG ? '{"enabled": false}\n' : git().show(rev, path)) };
+  const d = await plan(world(), { git: off });
+  assert.equal(d.enabled, false);
+  assert.match(d.deploy.reason, /automatic deploy is off/);
+  assert.equal((await plan(world(), { git: off, inputs: { event: "workflow_dispatch", ack: null, ackDrift: null, ackSync: null, resume: false } })).deploy.action, "deploy");
+});
+test("plan: the sync gate diffs from the baseline's core (the core DEV really ran), drift from its cloud", async () => {
+  const seen = [];
+  const d = await plan(world(), { git: { diffNames: (a, b, paths) => { seen.push([a, b, paths.length]); return paths.length ? ["web/sync-protocol/p.ts"] : []; } } });
+  assert.deepEqual(seen, [[SEED, M, 0], [CORE0, M, 2]]);
+  assert.equal(d.deploy.action, "stop");
+  assert.match(d.deploy.reason, /the sync protocol changed web\/sync-protocol\/p\.ts/);
+});
+
+test("plan: decides only for the commit its scripts came from", async () => {
+  await assert.rejects(planCycle({ ...fakeApi(world()), git: git(), repo: REPO, nOf, checkoutHead: OLD }), /master moved during this cycle/);
+  assert.equal((await planCycle({ ...fakeApi(world()), git: git(), repo: REPO, nOf, checkoutHead: M })).main, M);
+});
+test("plan CLI: CHECKOUT_HEAD is required", () => {
+  const p = new URL("./plan.mjs", import.meta.url).pathname;
+  for (const extra of [{}, { CHECKOUT_HEAD: "" }, { CHECKOUT_HEAD: "abc" }]) {
+    const r = spawnSync(process.execPath, [p, "/nonexistent"], { env: { PATH: process.env.PATH, REPO, ...extra }, encoding: "utf8" });
+    assert.equal(r.status, 1, JSON.stringify(extra));
+    assert.match(r.stderr, /CHECKOUT_HEAD must be the checkout's commit/);
+  }
+});
+
+test("outputs: probe only for a deploy that acknowledges a sync change; main and core one commit; an unknown action refused", () => {
+  const SY = ["web/sync-protocol/protocol.ts"];
+  assert.deepEqual(inputsFrom({ EVENT: "workflow_dispatch", ACK_SYNC: JSON.stringify(SY) }).ackSync, SY);
+  for (const v of [undefined, "", "  "]) assert.equal(inputsFrom({ ACK_SYNC: v }).ackSync, null, JSON.stringify(v));
+  assert.equal(inputsFrom({ ACK_SYNC: "[" }).ackSync, "unparseable");
+  const dir = mkdtempSync(join(tmpdir(), "outputs-"));
+  const outputs = (deploy, d = {}) => {
+    const f = join(dir, "d.json");
+    writeFileSync(f, JSON.stringify({ main: M, lock: M, deploy, ...d }));
+    return spawnSync(process.execPath, [new URL("./outputs.mjs", import.meta.url).pathname, f], { encoding: "utf8" });
+  };
+  const ok = (deploy) => { const r = outputs(deploy); assert.equal(r.status, 0, r.stderr); return Object.fromEntries(r.stdout.trim().split("\n").map((l) => l.split("="))); };
+  assert.equal(ok({ action: "deploy", probe: true, sync: SY }).probe, "yes");
+  assert.equal(ok({ action: "deploy" }).probe, "no");
+  assert.equal(ok({ action: "stop", sync: SY }).probe, "no");
+  assert.equal(ok({ action: "skip", probe: true }).probe, "no");
+  assert.equal(ok({ action: "deploy", probe: "true" }).probe, "no");
+  assert.deepEqual(Object.keys(ok({ action: "deploy" })).sort(), ["core", "deploy_action", "main", "probe"]);
+  assert.match(outputs({ action: "deploy" }, { lock: OLD }).stderr, /main and core differ/);
+  assert.match(outputs({ action: "merge" }).stderr, /unknown action/);
+});
