@@ -145,6 +145,8 @@ ok(impure.length === 0, "M-4: the mirror is pure (core/ imports only itself; cha
     "core/t.mjs": "const t = `/* ${1} */`; import x from \"node:fs\";\n",
     "core/u.mjs": "export const u = import /* c */ .meta.url;\n",
     "client/v.mjs": "const fs = require /* c */ (\"fs\");\n",
+    "core/w.mjs": 'export const load = () => import("../channel/link.mjs");\n',
+    "channel/x.mjs": 'export * from "../client/web-channel.mjs";\n',
     "channel/m.mjs": 'const n = "node:" + "crypto"; // (a string, not a comment)\n',
   };
   const good = {
@@ -154,7 +156,7 @@ ok(impure.length === 0, "M-4: the mirror is pure (core/ imports only itself; cha
   };
   const missed = Object.entries(bad).filter(([f, s]) => impureIn(f, s).length === 0).map(([f]) => f);
   const wronglyRefused = Object.entries(good).filter(([f, s]) => impureIn(f, s).length !== 0).map(([f, s]) => impureIn(f, s));
-  ok(missed.length === 0 && wronglyRefused.length === 0, `M-4: (its controls) ${Object.keys(bad).length} imports out of bounds are refused (spread over lines, behind comments, a re-export, a dynamic or computed import, another @noble module, a template literal, process, node: in a string, an import after a // or between /* and */ inside strings or templates, or after a quote in a regular expression; import.meta or require( split by a comment), and ${Object.keys(good).length} allowed ones pass`, { missed, wronglyRefused });
+  ok(missed.length === 0 && wronglyRefused.length === 0, `M-4: (its controls) ${Object.keys(bad).length} imports out of bounds are refused (spread over lines, behind comments, a re-export, a dynamic or computed import, another @noble module, a template literal, process, node: in a string, an import after a // or between /* and */ inside strings or templates, or after a quote in a regular expression; import.meta or require( split by a comment; a core/ import() of the channel; an export * from out of bounds), and ${Object.keys(good).length} allowed ones pass`, { missed, wronglyRefused });
 }
 
 // ---- the core's page users: the end-to-end crypto (e2e/), and the fleet verifier (fleet-verify.ts, which signs nothing,
