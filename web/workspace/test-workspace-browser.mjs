@@ -1531,19 +1531,23 @@ try {
     await clearSel();
     check(nested && notAlone && /Moved "h3D" to "h3E"/.test(toast2) && !/not moved|gone/i.test(toast2), "H3: a folder and its own file selected: the folder moves with the file in it, the file not on its own, said as one: " + JSON.stringify({ nested, notAlone, toast2 }));
     // (TESTS972-4: a selection one of which is already in the folder: the other moves, and nothing is said about the first)
-    await ev(`${W}.mkdir("/h3d2").then(() => ${W}.create("/h3d2/a.txt", { content: "a" })).then(() => ${W}.create("/h3b.txt", { content: "b" })).then(() => 1)`);
-    await until(`!!document.querySelector(${JSON.stringify(treeRow("/h3d2"))}) && !!document.querySelector(${JSON.stringify(treeRow("/h3b.txt"))})`, 10000);
-    await click(treeRow("/h3d2"));
-    await until(`!!document.querySelector(${JSON.stringify(treeRow("/h3d2/a.txt"))})`, 10000);
-    await box3("/h3d2/a.txt"); await box3("/h3b.txt");
-    await offers("/h3b.txt");
-    const toastBefore4 = await ev(`document.querySelector("#wssidebar .ftoast")?.textContent ?? ""`);
-    await menu("h3d2");
-    const movedB = await until(`${W}.stat("/h3d2/h3b.txt").then((a) => !!a)`, 10000);
-    await until(`((t) => /Moved/.test(t) && t !== ${JSON.stringify(toastBefore4)})(document.querySelector("#wssidebar .ftoast")?.textContent ?? "")`, 5000);
-    const toast4 = await ev(`document.querySelector("#wssidebar .ftoast")?.textContent ?? ""`);
-    await clearSel();
-    check(movedB && /Moved "h3b.txt" to "h3d2"/.test(toast4) && !/already|not moved/i.test(toast4), "H3: a selection with one already there: the other moves, and nothing is said about the first: " + JSON.stringify({ movedB, toast4 }));
+    // (in the long tier only, until its race is fixed: it failed twice on Dec 1 2026 at the move menu, an uncaught
+    // evaluation, on unrelated pull requests; CI's flake rule, the CI health ruling of Dec 1.  SAGEBRUSH_LONG=true runs it)
+    if (process.env.SAGEBRUSH_LONG === "true") {
+      await ev(`${W}.mkdir("/h3d2").then(() => ${W}.create("/h3d2/a.txt", { content: "a" })).then(() => ${W}.create("/h3b.txt", { content: "b" })).then(() => 1)`);
+      await until(`!!document.querySelector(${JSON.stringify(treeRow("/h3d2"))}) && !!document.querySelector(${JSON.stringify(treeRow("/h3b.txt"))})`, 10000);
+      await click(treeRow("/h3d2"));
+      await until(`!!document.querySelector(${JSON.stringify(treeRow("/h3d2/a.txt"))})`, 10000);
+      await box3("/h3d2/a.txt"); await box3("/h3b.txt");
+      await offers("/h3b.txt");
+      const toastBefore4 = await ev(`document.querySelector("#wssidebar .ftoast")?.textContent ?? ""`);
+      await menu("h3d2");
+      const movedB = await until(`${W}.stat("/h3d2/h3b.txt").then((a) => !!a)`, 10000);
+      await until(`((t) => /Moved/.test(t) && t !== ${JSON.stringify(toastBefore4)})(document.querySelector("#wssidebar .ftoast")?.textContent ?? "")`, 5000);
+      const toast4 = await ev(`document.querySelector("#wssidebar .ftoast")?.textContent ?? ""`);
+      await clearSel();
+      check(movedB && /Moved "h3b.txt" to "h3d2"/.test(toast4) && !/already|not moved/i.test(toast4), "H3: a selection with one already there: the other moves, and nothing is said about the first: " + JSON.stringify({ movedB, toast4 }));
+    } else console.log("skip (long tier): H3 TESTS972-4, a selection one of which is already in the folder (SAGEBRUSH_LONG=true runs it)");
   }
   // U9 (William, Nov 2): rename knows a file's extension: the box preselects the base; a name typed without one keeps
   // the old; another one is allowed, said beside the box as it is typed; a folder's name is all name
