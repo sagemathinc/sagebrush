@@ -477,9 +477,9 @@ cases = {
   # 5-character label, held twice), two strings more, and its factor's name at ten times its length and a
   # newline, twice)
   "table(x)": 50 * 136 + 50 * 32 + 51 * 32,
-  # (prop.table: the result and the sums, at most one per cell, as doubles; arithmetic on a table: the result and
-  # each operand as doubles, as for any vector)
-  "prop.table(tx)": 50 * 64 * 2,
+  # (prop.table: the result as doubles and the sums, at most one per cell, each an extended accumulator held in two
+  # doubles' room; arithmetic on a table: the result and each operand as doubles, as for any vector)
+  "prop.table(tx)": 50 * 64 + 50 * 128,
   "tx / 2": 50 * 64 * 2 + 64,
   "print(tx)": (100 + 2) * 136 + (50 * 24 + 10 * (9 + 2 * 41)) + 2 * (2 * 50 * 25 + 50 * 5) + 2 * (10 * 1 + 1),
   "matrix(x, 5)": 50 * 32,

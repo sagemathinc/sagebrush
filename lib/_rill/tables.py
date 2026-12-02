@@ -14,7 +14,7 @@ import math
 
 from . import factors, fmt, mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, RList, RVector, Sym, sym
+from .values import MISSING, NULL, Lang, RList, RVector, Sym, sym
 
 USE_NA = ("no", "ifany", "always")
 
@@ -217,17 +217,26 @@ def prop_table(sess, call, args):
         extents = [len(x.data)]
     if margin is MISSING or margin is NULL:
         keep = []
+    elif is_table(x) and isinstance(margin, RVector) and margin.type in ("logical", "integer", "double") \
+            and not margin.attrs and len(margin.data) == 1 and (margin.data[0] is None or margin.data[0] != margin.data[0]
+                                                               or margin.data[0] > len(extents)):
+        # (one margin that is NA, NaN or past the dims: R's error from the apply() inside, R 4.5.3)
+        err = RError("'MARGIN' does not match dim(X)", Lang(sym("apply"), [(None, sym("x")), (None, sym("margin")),
+                                                                           (None, sym("sum"))]))
+        err.frames = ("prop.table", "sweep", "aperm", "array", "marginSums", "apply")
+        raise err
     elif is_table(x) and isinstance(margin, RVector) and margin.type in ("integer", "double") and not margin.attrs \
             and 0 < len(margin.data) <= len(extents) and len(set(margin.data)) == len(margin.data) \
-            and all(m is not None and m == int(m) and 1 <= m <= len(extents) for m in margin.data):
+            and all(m is not None and m == m and not math.isinf(m) and m == int(m) and 1 <= m <= len(extents)
+                    for m in margin.data):
         keep = sorted(int(m) - 1 for m in margin.data)
     else:
         raise NotSupported("prop.table(margin =) other than NULL or the table's dims")
     if any(e is None or (x.type == "double" and e != e) for e in x.data):
         raise NotSupported("prop.table() of a value with NA or NaN")
     n = len(x.data)
-    # (the result and the sums, at most one per cell, as doubles)
-    with mem.reserve(n, "double", (n, "double")):
+    # (the result as doubles, and the sums, at most one per cell, each an extended accumulator: two doubles' room)
+    with mem.reserve(n, "double", (n, "complex")):
         def group(i):
             # (the cell's position among the margin's level combinations: its index along each kept dim)
             at, stride, rest = 0, 1, i
@@ -237,10 +246,16 @@ def prop_table(sess, call, args):
                     stride *= d
                 rest //= d
             return at
+        # (each total as R's sum makes it: integers exactly, doubles in an extended accumulator, rounded once)
+        from .summary import _LD
         sums = {}
         for i, e in enumerate(x.data):
             g = group(i)
-            sums[g] = sums.get(g, 0.0) + float(e)
+            if x.type == "double":
+                sums[g] = sums.get(g, _LD()).add(_LD.of(e))
+            else:
+                sums[g] = sums.get(g, 0) + int(e)
+        sums = {g: (t.to_double() if x.type == "double" else float(t)) for g, t in sums.items()}
         out = []
         for i, e in enumerate(x.data):
             s = sums[group(i)]

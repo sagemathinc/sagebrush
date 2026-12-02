@@ -675,11 +675,6 @@
    "class": "not-implemented",
    "reason": "arithmetic on a table and a longer vector: R's dims/length error (A3: table methods; refused until checked)",
    "sha256": "733b05718a6af17b29418583f4bea0360a3dd6c52f2a6b2d540dd1a3f5e007b3"
-  },
-  "rill-tests/table/test_3.R#tabarith-refused-margin": {
-   "class": "not-implemented",
-   "reason": "prop.table() with a margin past the table's dims: R's error from apply inside sweep (A3: table methods; refused)",
-   "sha256": "c18706ead547d2858021c8358d00b3f1298c8386cf69ce47914f077bd3581a6d"
   }
  }
 }

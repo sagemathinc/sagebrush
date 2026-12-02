@@ -103,7 +103,37 @@
    "stdout": ""
   },
   {
-   "id": "tabarith-refused-margin",
+   "id": "tabarith-margin-past-dims",
+   "status": 1,
+   "stderr": "Error in apply(x, margin, sum) : 'MARGIN' does not match dim(X)\nCalls: prop.table -> sweep -> aperm -> array -> marginSums -> apply\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "tabarith-prop-extended-total",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  1e+16  1e+00 -1e+16\n\n     a      b      c \n 1e+16  1e+00 -1e+16 \n   \n       u    v\n  1  Inf    0\n  2         1\n  3 -Inf    0\n[1]  1e+16  1e+00 -1e+16\n"
+  },
+  {
+   "id": "tabarith-margin-nan",
+   "status": 1,
+   "stderr": "Error in apply(x, margin, sum) : 'MARGIN' does not match dim(X)\nCalls: prop.table -> sweep -> aperm -> array -> marginSums -> apply\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "tabarith-margin-inf",
+   "status": 1,
+   "stderr": "Error in apply(x, margin, sum) : 'MARGIN' does not match dim(X)\nCalls: prop.table -> sweep -> aperm -> array -> marginSums -> apply\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "tabarith-margin-na",
+   "status": 1,
+   "stderr": "Error in apply(x, margin, sum) : 'MARGIN' does not match dim(X)\nCalls: prop.table -> sweep -> aperm -> array -> marginSums -> apply\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "tabarith-margin-one-way",
    "status": 1,
    "stderr": "Error in apply(x, margin, sum) : 'MARGIN' does not match dim(X)\nCalls: prop.table -> sweep -> aperm -> array -> marginSums -> apply\nExecution halted\n",
    "stdout": ""

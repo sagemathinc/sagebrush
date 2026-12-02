@@ -91,6 +91,25 @@ t1 + t2
 #-- tabarith-refused-longer
 t1 <- table(c("b", "a", "b", "c", "c", "c"))
 t1 + 1:6
-#-- tabarith-refused-margin
+#-- tabarith-margin-past-dims
 t2 <- table(c(1, 2, 2, 3), c("u", "v", "v", "u"))
 prop.table(t2, 3)
+#-- tabarith-prop-extended-total
+prop.table(c(1e16, 1, -1e16))
+t <- table(c("a", "b", "c"))
+prop.table(t * c(1e16, 1, -1e16))
+t2 <- table(c(1, 2, 2, 3), c("u", "v", "v", "u"))
+prop.table(t2 * c(1e16, 1, -1e16, 1, 1, 1), 2)
+proportions(c(1e16, 1, -1e16))
+#-- tabarith-margin-nan
+t2 <- table(c(1, 2, 2, 3), c("u", "v", "v", "u"))
+prop.table(t2, NaN)
+#-- tabarith-margin-inf
+t2 <- table(c(1, 2, 2, 3), c("u", "v", "v", "u"))
+prop.table(t2, Inf)
+#-- tabarith-margin-na
+t2 <- table(c(1, 2, 2, 3), c("u", "v", "v", "u"))
+prop.table(t2, NA)
+#-- tabarith-margin-one-way
+t1 <- table(c("b", "a"))
+prop.table(t1, 2)
