@@ -2836,3 +2836,17 @@ test("a call is located by the binding in scope at it: an optional parameter is,
   // a variable assigned a named function's name later is a variable again
   assert.match(magmaToPython("function g(n) return n; end function;\ng := ChangeRing;\ng(1, 2);\n"), /_m\._call(_bare)?\(\(3, 2\), g, 1, 2\)/);
 });
+
+test("translation stays linear in the number of top-level statements (a rejected statement's bindings are undone by a journal, not by copying them all)", () => {
+  const prog = (n: number) => Array.from({ length: n }, (_, i) => `x${i} := ${i};\n`).join("");
+  const time = (n: number) => {
+    const src = prog(n);
+    const t0 = process.hrtime.bigint();
+    magmaToPython(src);
+    return Number(process.hrtime.bigint() - t0) / 1e6;
+  };
+  time(2000);  // (warm up)
+  const small = time(5000), large = time(40000);
+  // (8 times the statements: about 8 times the time; a copy per statement would be about 64 times)
+  assert.ok(large < 25 * small + 500, `5000 statements: ${small.toFixed(0)} ms, 40000: ${large.toFixed(0)} ms`);
+});

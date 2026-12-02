@@ -547,9 +547,10 @@ class Parser {
       const t = this.peek();
       const i0 = this.i;
       const saved = { out: this.out, n: this.out.length, ind: this.ind, fns: this.fns.length };
-      // (what the statement binds at the top level, restored if Magma rejects it: a rejected function definition
-      // doesn't make its name a function's for later calls)
-      const bound0 = new Map(this.bindings[0]);
+      // (what the statement binds at the top level is journaled and undone if Magma rejects it: a rejected function
+      // definition doesn't make its name a function's for later calls; only the keys it sets, so translation stays
+      // linear in the program's length)
+      this.bindJournal = [];
       try {
         // each top-level statement on its own, as Magma runs them; what an
         // error does is up to _m._report (a file stops, a session goes on)
@@ -571,7 +572,12 @@ class Parser {
           // (in a file too; a cell stops: lib/_magma.py _compile_error)
           const r = this.rejected as { line: number; col: number; msg: string };
           this.out.length = saved.n;
-          this.bindings[0] = bound0;
+          const journal = this.bindJournal;
+          for (let k = journal.length - 1; k >= 0; k--) {
+            const [name, prev] = journal[k];
+            if (prev === undefined) this.bindings[0].delete(name);
+            else this.bindings[0].set(name, prev);
+          }
           this.emit(`_m._compile_error(${r.line}, ${r.col}, ${JSON.stringify(r.msg)})`);
         } else if (this.topWitnesses.length) {
           const names = [...new Set(this.topWitnesses)].map((n) => JSON.stringify(n)).join(", ");
@@ -626,8 +632,14 @@ class Parser {
   // optional parameter's absence, says nothing here.
   private bindings: Map<string, "var" | "fn">[] = [new Map()];
 
+  // (the top-level bindings the current statement has set, with their earlier values: program() undoes them if
+  // Magma rejects the statement)
+  private bindJournal: [string, "var" | "fn" | undefined][] = [];
+
   private bind(name: string, kind: "var" | "fn") {
-    this.bindings[this.bindings.length - 1].set(name, kind);
+    const scope = this.bindings[this.bindings.length - 1];
+    if (this.bindings.length === 1) this.bindJournal.push([name, scope.get(name)]);
+    scope.set(name, kind);
   }
 
   private boundVar(name: string): boolean {
