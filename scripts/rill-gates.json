@@ -854,6 +854,18 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "gate:read.csv(file =)": {
+   "decision": "refused",
+   "why": "a file route: an R error before any argument is evaluated until Rill's files go through the page's and the CLI's file gates (test/rill.test.ts)"
+  },
+  "preflight:read.csv": {
+   "decision": "refused",
+   "why": "read.csv's file = (by name or position) and any argument but text, header, sep and stringsAsFactors, refused before any argument is evaluated (gate:read.csv(file =))"
+  },
+  "builtin:read.csv": {
+   "decision": "internal",
+   "why": "parses only its text = string; a file, connection or URL is refused before any argument runs (design §9)"
+  },
   "builtin:with": {
    "decision": "internal",
    "why": "evaluates R in an environment of the data's R values: binds only there, never the host's"
