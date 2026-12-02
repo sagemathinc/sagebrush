@@ -18,7 +18,9 @@ const site = `http://127.0.0.1:${server.port}`;
 
 const F1 = "a".repeat(25) + "a", F2 = "b".repeat(25) + "e";
 const FP = (c) => c.repeat(42) + "A";
-const bind = (repo, fp) => JSON.stringify({ repo_id: repo, key_fp: FP(fp) });
+// (repo ids are rustic's: 64 lowercase hex, as the chain's repo op takes them)
+const REPO = { repoA: "a".repeat(64), repoB: "b".repeat(64), repoEvil: "e".repeat(64), r: "c".repeat(64) };
+const bind = (repo, fp) => JSON.stringify({ repo_id: REPO[repo], key_fp: FP(fp) });
 const key = (n) => `Uint8Array.from({ length: 32 }, (_, i) => (i * 7 + ${n}) & 255)`;
 const B = await browser();
 const settle = async (P, before) => { for (const t = Date.now(); P.loads === before && Date.now() - t < 10000; ) await new Promise((r) => setTimeout(r, 50)); await P.until(`window.ready === true`, 10000); };
@@ -35,9 +37,9 @@ try {
     ok((await P.ev(`rk.storeRepoKey("${F1}", "proj1", "m1", ${bind("repoA", "a")}, ${key(1)})`)) === "stored", "R-2: a key is stored for (fleet, project, machine)");
     const got = await P.ev(`rk.repoKey("${F1}", "proj1", "m1").then((k) => ({ repo_id: k.repo_id, key_fp: k.key_fp, key: [...k.key] }))`);
     const want = await P.ev(`[...${key(1)}]`);
-    ok(got.repo_id === "repoA" && got.key_fp === FP("a") && JSON.stringify(got.key) === JSON.stringify(want), "R-2: it reads back: the key and its binding", got);
+    ok(got.repo_id === REPO.repoA && got.key_fp === FP("a") && JSON.stringify(got.key) === JSON.stringify(want), "R-2: it reads back: the key and its binding", got);
     await reload(P);
-    ok((await P.ev(`rk.repoBinding("${F1}", "proj1", "m1").then((b) => b?.repo_id)`)) === "repoA", "R-2: it survives a reload (this origin's IndexedDB)");
+    ok((await P.ev(`rk.repoBinding("${F1}", "proj1", "m1").then((b) => b?.repo_id)`)) === REPO.repoA, "R-2: it survives a reload (this origin's IndexedDB)");
     ok((await P.ev(`rk.repoKey("${F1}", "proj1", "m2")`)) === null && (await P.ev(`rk.repoKey("${F2}", "proj1", "m1")`)) === null, "R-2: keys are per machine and per fleet");
   }
   {
@@ -59,16 +61,17 @@ try {
     const plain = await P.ev(`new Promise((done) => { const r = indexedDB.open("sagebrush-repo-keys-v1"); r.onsuccess = () => { const g = r.result.transaction("keys").objectStore("keys").get("${F1}/proj1/m1"); g.onsuccess = () => { const ct = g.result.ct, k = ${key(1)}; done([...Array(ct.length - k.length + 1).keys()].some((i) => k.every((x, j) => ct[i + j] === x))); }; }; })`);
     ok(plain === false, "R-4: the key's bytes appear nowhere in the stored ciphertext");
     // (a record whose binding was changed in storage doesn't open: never released under another binding)
-    await P.ev(`new Promise((done) => { const r = indexedDB.open("sagebrush-repo-keys-v1"); r.onsuccess = () => { const tx = r.result.transaction("keys", "readwrite"); const s = tx.objectStore("keys"); const g = s.get("${F1}/proj1/m1"); g.onsuccess = () => { s.put({ ...g.result, repo_id: "repoEvil" }, "${F1}/proj1/m1"); }; tx.oncomplete = () => done(true); }; })`);
+    await P.ev(`new Promise((done) => { const r = indexedDB.open("sagebrush-repo-keys-v1"); r.onsuccess = () => { const tx = r.result.transaction("keys", "readwrite"); const s = tx.objectStore("keys"); const g = s.get("${F1}/proj1/m1"); g.onsuccess = () => { s.put({ ...g.result, repo_id: "${REPO.repoEvil}" }, "${F1}/proj1/m1"); }; tx.oncomplete = () => done(true); }; })`);
     ok(/doesn't open under its binding/.test((await err(P, `rk.repoKey("${F1}", "proj1", "m1")`)) ?? ""), "R-5: a record whose repo_id was changed in storage doesn't decrypt: an error, never the key");
   }
   {
     const P = await page();
     ok((await err(P, `rk.storeRepoKey("${F1}", "a/b", "m1", ${bind("r", "a")}, ${key(1)})`)) === "not a project id" && (await err(P, `rk.storeRepoKey("${F1}", "p", "m\\n1", ${bind("r", "a")}, ${key(1)})`)) === "not a machine id", "R-6: project and machine ids are the core's REPO_ID_PART (no / or newline to make two slots alike)");
     ok((await err(P, `rk.storeRepoKey("${F1}", "p", "m", ${bind("r", "a")}, new Uint8Array(31))`)) === "a repo key is 32 bytes", "R-6: a key is 32 bytes");
+    ok((await err(P, `rk.storeRepoKey("${F1}", "p", "m", { repo_id: "repoA", key_fp: "${FP("a")}" }, ${key(1)})`)) === "not a repo binding", "R-6: a repo id is rustic's 64 lowercase hex, as the chain takes it");
     await P.ev(`rk.storeRepoKey("${F2}", "p", "m", ${bind("r", "a")}, ${key(3)})`);
     await P.ev(`rk.forgetRepoKeys("${F1}")`);
-    ok((await P.ev(`rk.repoBinding("${F1}", "proj1", "m1")`)) === null && (await P.ev(`rk.repoBinding("${F2}", "p", "m").then((b) => b?.repo_id)`)) === "r", "R-7: forgetting a fleet's keys removes its keys only");
+    ok((await P.ev(`rk.repoBinding("${F1}", "proj1", "m1")`)) === null && (await P.ev(`rk.repoBinding("${F2}", "p", "m").then((b) => b?.repo_id)`)) === REPO.r, "R-7: forgetting a fleet's keys removes its keys only");
   }
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));

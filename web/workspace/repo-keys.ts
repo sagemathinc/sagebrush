@@ -17,8 +17,8 @@ const FLEET_ID = /^[a-z2-7]{25}[aeimquy4]$/;
 /** A project or machine id, the core's REPO_ID_PART (chain.mjs): 1-64 of [A-Za-z0-9_-], so no "/" or "\n" can make
  *  two slots or two bindings alike. */
 const PART = /^[A-Za-z0-9_-]{1,64}$/;
-/** A repo id (rustic's): 1-128 of [A-Za-z0-9_.:-]. */
-const ID = /^[A-Za-z0-9_.:-]{1,128}$/;
+/** A repo id: rustic's, 64 lowercase hex characters (the chain's `repo` op, fleet.schema.json). */
+const ID = /^[0-9a-f]{64}$/;
 /** key_fp: a base64url SHA-256 (43 characters, the last carrying 4 bits and 2 zero pad bits). */
 const FP = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
 
