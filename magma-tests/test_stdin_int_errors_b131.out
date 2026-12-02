@@ -240,3 +240,27 @@ Argument types given: SeqEnum[Cat]
 1 Residue class ring of integers modulo 12
 0 []
 0 1
+
+>> s := []; s[2] := false; Remove(~s, 1); Remove(~s, 1); XGCD(s);
+                                                             ^
+Runtime error in 'XGCD': Bad argument types
+Argument types given: SeqEnum[BoolElt]
+
+
+>> s := []; s[2] := RngIntElt; Remove(~s, 1); Remove(~s, 1); XGCD(s);
+                                                                 ^
+Runtime error in 'XGCD': Bad argument types
+Argument types given: SeqEnum[Cat]
+
+
+>> S := []; S[2] := "s"; S := Remove(S, 1); S := Remove(S, 1); XGCD(S);
+                                                                   ^
+Runtime error in 'XGCD': Bad argument types
+Argument types given: SeqEnum[MonStgElt]
+
+
+>> S := []; S[2] := [1]; S := Remove(S, 1); S := Remove(S, 1); XGCD(S);
+                                                                   ^
+Runtime error in 'XGCD': Bad argument types
+Argument types given: SeqEnum[SeqEnum[RngIntElt]]
+

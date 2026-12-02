@@ -1297,6 +1297,10 @@ def _remember(s):
     space, a finite field, Integers(m)), so that s emptied keeps its
     universe, as Magma's: S := [a]; Remove(~S, 1); Append(~S, 2) puts in
     a number field element (astra2 on de17ca12)."""
+    if isinstance(s, MSeq) and s.sample is _UNDEF:
+        # (its first slot a hole, s := []; s[2] := false: its first defined
+        # element stands for it, as any other sequence's first one does)
+        s.sample = _first_defined(s)
     if getattr(s, "universe", None) is not None or getattr(s, "_wit", None) is not None:
         return
     for y in (s.items if isinstance(s, MSet) else s):
