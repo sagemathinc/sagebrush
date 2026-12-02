@@ -1669,6 +1669,36 @@ test("native sessions: a process port's Worker starts with the gateway's session
 });
 // The session host's own duties (TESTS T7, T8 on #2312): a Stop relayed to its Worker's interrupt words ends the run
 // promptly, not at the fallback; and the parent's channel closing ends the host, so none is left behind.
+// Through the npm launcher (packages/sagebrush/bin/sagebrush.cjs, as `npx sagebrush` runs): the session host reads no
+// limits file of its own, so a SAGEBRUSH_LIMITS the gateway's environment names but no longer has (or never had)
+// neither ends the host nor replaces the limits the gateway selected (Codex on #2312).
+const BUNDLE_BUILT = join(__dirname, "..", "..", "build", "cli", "pyjs.cjs");
+test("native sessions through the npm launcher: the host takes the gateway's limits, never SAGEBRUSH_LIMITS's file", { skip: !existsSync(BUNDLE_BUILT) && "needs the built bundle (node scripts/build-cli.mjs)", timeout: 120_000 }, async () => {
+  const pkg = mkdtempSync(join(tmpdir(), "lk-pkg-"));
+  mkdirSync(join(pkg, "bin"));
+  mkdirSync(join(pkg, "dist"));
+  writeFileSync(join(pkg, "bin", "sagebrush.cjs"), readFileSync(join(REPO, "packages", "sagebrush", "bin", "sagebrush.cjs")));
+  symlinkSync(realpathSync(BUNDLE_BUILT), join(pkg, "dist", "sagebrush.cjs"));
+  const dir = mkdtempSync(join(tmpdir(), "lk-launch-"));
+  const before = sessionLimits(), envBefore = process.env.SAGEBRUSH_LIMITS;
+  try {
+    setSessionLimits({ text: '{"ff.work": 100000}', name: "lk-limits.json" });
+    process.env.SAGEBRUSH_LIMITS = join(dir, "gone.json");
+    const out = await new Promise<string>((res, rej) => {
+      let text = "";
+      const h = processPort(dir, join(pkg, "bin", "sagebrush.cjs")).start((m) => {
+        if (m.id === 1 && typeof m.stream === "string") text += m.text;
+        if (m.id === 1 && (m.done || m.error)) { h.terminate(); res(text.trim()); }
+      }, (why) => rej(new Error(`the host ended: ${why}`)));
+      h.post({ init: { limits: null } });
+      h.post({ id: 1, code: "import sys\nprint(sys._sagebrush_limits['ff.work'])\n" });
+    });
+    assert.equal(out, "100000");
+  } finally {
+    setSessionLimits(before);
+    if (envBefore === undefined) delete process.env.SAGEBRUSH_LIMITS; else process.env.SAGEBRUSH_LIMITS = envBefore;
+  }
+});
 test("native sessions: a process port relays a Stop to its Worker (the run ends interrupted, promptly), and its host ends when the channel closes", { timeout: 120_000 }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "lk-host-"));
   let child: any = null;

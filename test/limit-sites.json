@@ -26056,5 +26056,10 @@
   "class": "none",
   "owner": "sagebrush-macapp",
   "reason": "Native session host (processPort/sessionHost): the gateway's selected session limits sent to the child and set before its Worker starts; a first message that isn't them ends that host. Refuses nothing of the computation."
+ },
+ "src/local-gateway.ts :: start :: delete env.SAGEBRUSH_LIMITS; #0": {
+  "class": "none",
+  "owner": "sagebrush-macapp",
+  "reason": "Native session host: the child gets no SAGEBRUSH_LIMITS (its limits are the gateway's first message, already selected), so it reads no file of its own. Refuses nothing."
  }
 }

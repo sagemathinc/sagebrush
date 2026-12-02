@@ -127,7 +127,13 @@ function readLimits(path) {
 // (only on the main thread: the bundle's own workers start this file too,
 // #88, and take their limits from their workerData, never from a file again)
 const mainThread = require("node:worker_threads").isMainThread;
-const limitsPath = mainThread ? limitsFile() : null;
+// (nor in a local gateway's native session host, src/local-gateway.ts processPort: its limits are the parent's
+// first message, never a file read here)
+let sessionHost = false;
+try {
+  sessionHost = !!process.env.SAGEBRUSH_SESSION_HOST && typeof process.send === "function";
+} catch {} // (a Deno without --allow-env)
+const limitsPath = mainThread && !sessionHost ? limitsFile() : null;
 const limits = limitsPath === null ? null : readLimits(limitsPath);
 
 // Whether the arguments run a program, by the rules of src/cli.ts's main().

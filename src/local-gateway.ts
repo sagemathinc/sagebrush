@@ -135,7 +135,10 @@ export function workerPort(dir: string, entry: string = require.main?.filename ?
 export function processPort(dir: string, entry: string = require.main?.filename ?? process.argv[1], observe?: (c: ChildProcess) => void): SessionPort {
   return {
     start(onMessage, onExit) {
-      const env = { ...process.env, SAGEBRUSH_SESSION_HOST: dir };
+      // (no SAGEBRUSH_LIMITS: the session limits are the first message, already read and selected here; the child
+      //  reads no limits file of its own, which could differ from, or no longer be, the one this gateway read)
+      const env: NodeJS.ProcessEnv = { ...process.env, SAGEBRUSH_SESSION_HOST: dir };
+      delete env.SAGEBRUSH_LIMITS;
       const child = fork(entry, [], { env, serialization: "advanced", stdio: ["ignore", "inherit", "inherit", "ipc"] });
       observe?.(child);
       // (first, the limits this gateway's Worker would have started with: the session host's Worker starts with them)
