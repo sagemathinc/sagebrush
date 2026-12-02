@@ -51,6 +51,25 @@ const SYSTEMS = [
   "S = spdiags([e -2*e e], -1:1, n, n) + speye(n);",
 ];
 
+test("pcg measures tiny right-hand sides and recognizes an exact initial guess", () => {
+  const { rows } = run([
+    SHOW,
+    "b = [1e-200; 0];",
+    "[x, f, r, it, rv] = pcg(eye(2), b, 1e-6, 2, [], [], b); show('exact', x, f, r, it, rv);",
+    "[x, f, r, it, rv] = pcg(eye(2), b, 1e-6, 0); show('zero', x, f, r, it, rv);",
+  ]);
+  const check = (name: string, x: number[], flag: number, relres: number, residual: number) => {
+    const row = rows.get(name)!;
+    assert.deepEqual(nums(row[0]), x);
+    assert.equal(Number(row[1]), flag);
+    assert.equal(Number(row[2]), relres);
+    assert.deepEqual(nums(row[3]), [0]);
+    assert.deepEqual(nums(row[4]), [residual]);
+  };
+  check("exact", [1e-200, 0], 0, 0, 0);
+  check("zero", [0, 0], 1, 1, 1e-200);
+});
+
 test("each solver's flag, iter, resvec, x and relres on MATLAB's recorded systems (test/matlab-krylov-oracle.json)", () => {
   const calls: [string, string][] = [
     ["pcg_default", "pcg(T, b)"], ["pcg_tol", "pcg(T, b, 1e-10, 100)"], ["pcg_maxit", "pcg(T, b, 1e-10, 3)"],

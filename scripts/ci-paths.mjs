@@ -9,6 +9,7 @@ import { headers } from "./web-tests.mjs";
 import { BUILD_INPUT_PATHS } from "./build-inputs.mjs";
 import { listExamples, select as selectExamples, shardCount } from "./examples-lib.mjs";
 import { onTrack, runRefs } from "./pin-policy.mjs";
+import { ROOT, sourceOf } from "./wasm-modules.mjs";
 
 const event = process.env.GITHUB_EVENT_NAME ?? "local";
 const ref = process.env.GITHUB_REF ?? "";
@@ -64,6 +65,17 @@ function changedFiles() {
 }
 
 // (tests replay a file list through the classifier: one path a line)
+// The pins' state at `rev` in this checkout ("pending" when anything can't be read: then the run builds)
+function pinsStateOf(rev) {
+  try {
+    const at = execFileSync("git", ["-C", ROOT, "show", `${rev}:wasm/pins.json`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    const recorded = JSON.parse(at).source ?? null;
+    const source = sourceOf(ROOT, rev);
+    return recorded !== null && source !== null && recorded === source ? "current" : "pending";
+  } catch {
+    return "pending";
+  }
+}
 const files = process.env.CI_PATHS_FILES
   ? readFileSync(process.env.CI_PATHS_FILES, "utf8").split("\n").filter(Boolean)
   : changedFiles();
@@ -85,7 +97,7 @@ const latexBudgetPaths = [
   // its answers (entry-url.ts, with the code page's languages and address))
   // (the agent pairing chunk's doc-protocol.ts: also a sync path, fullTierPaths, but listed here for latex_budget)
   /^web\/sync-protocol\/doc-protocol\.ts$/,
-  /^web\/workspace\/(?:agent-ui|agent-pair|agent-made-tex|pair-link|notebook-edit|notebook-form|agent-grant|agent-schema|verbs|verbs-page|branch-rules|git-branch|view-state|entry-url)\.ts$/, /^src\/modes\.ts$/,
+  /^web\/workspace\/(?:agent-ui|agent-pair|agent-made-tex|pair-link|notebook-edit|notebook-form|agent-grant|agent-schema|verbs|verbs-page|branch-rules|git-branch|view-state|entry-url|image-store)\.ts$/, /^src\/modes\.ts$/,
   /^web\/code\/(?:langs|url)\.ts$/,
   // (and the highlighting chunk's highlighter, the notebook's)
   /^web\/notebook\/highlight\.js$/,
@@ -107,9 +119,11 @@ const fullTierPaths = [
   /^web\/share\//, /^web\/share-client\//, /^web\/csp(?:-policy)?\.m?ts$/, /^web\/safe-html\.ts$/,
   // (the account at the top right, which reads the share dialog's first check: the share dialog's suite, below)
   /^web\/workspace\/account\.ts$/,
-  // (the hosted service's sharing, remotes, log mirror, LTI tool and support Worker, MS-RSL: their suites run only in
-  // web-sync's full-tier shards; and the mirror's format, which its Worker validates uploads with)
+  // (the hosted service's sharing, remotes, log mirror, LTI tool, support Worker, sync server, site and files Worker, fund ledger,
+  // MS-RSL: their suites run only in web-sync's full-tier shards; and the mirror's format, which its Worker validates
+  // uploads with)
   /^web\/cloud\/share\//, /^web\/cloud\/remote\//, /^web\/cloud\/mirror\//, /^web\/cloud\/lti\//, /^web\/cloud\/support\//,
+  /^web\/cloud\/(?:sync|files|site|fund|portable|deploy|auto-dev)\//, /^web\/cloud\/ci-portable\.sh$/,
   /^web\/workspace\/agent-chat\/mirror-format\.ts$/,
   // data loss: save, Trash, export, purge, and the workspace's store and its migrations
   /^web\/workspace\/[^/]*(?:trash|export|purge|save)[^/]*$/, /^web\/workspace\/export\//,
@@ -248,12 +262,14 @@ const wasmBuildPaths = [
 // file the job reads belongs here, with a case in test/ci-paths.test.ts.
 const cpythonPaths = [
   /^engine\//, /^lib\//, /^sage-tests\//, /^Cargo(?:\.lock|\.toml)$/,
-  /^scripts\/sync-python-package\.sh$/, /^scripts\/ci-cpus\.sh$/, /^test\/limit-sites\.json$/, /^scripts\/clippy\//,
+  /^scripts\/sync-python-package\.sh$/, /^scripts\/ci-cpus\.sh$/, /^test\/limit-sites(\.json$|\/)/, /^scripts\/clippy\//,
   /^web\/workspace\/schema\.json$/, /^web\/workspace\/paths\.ts$/,
   // (the page's own modules that test_pairing.py's remote tests run under bun: the page tunnel's end-to-end case
   // (web/notebook/test-pair-runner.mjs) and the terminal page (engine/py/remote_terminal_page.mjs), and what they import)
   /^web\/notebook\/(?:pair-tunnel|remote-client|remote-kernel|remote-terminal)\.js$/, /^web\/notebook\/test-pair-runner\.mjs$/,
   /^src\/wave-policy\.ts$/,
+  // (bench/core: its tests run in engine-cpython, test_expected_inputs.py against the engine wheel)
+  /^bench\/core\//,
 ];
 // The WebKit job's inputs (plan-kedlaya-webkit-ci r4: detection, the
 // production refusal and Stop of Kedlaya's Frobenius matrix in Playwright's
@@ -320,7 +336,11 @@ const engineSmoke = full || workflowOrBuild || engineChange || fallback;
 // (scripts/pin-policy.mjs), so the published modules its pins name may not be its engine)
 // (the CPython package's own Python, enginePythonOnlyPaths, is in no module: engine/py is its own crate, not one of
 // the four builds (engine/web, engine/nd, engine/raster, engine/mp); the CI capacity ruling, Nov 22 2026, item 2)
-const wasmBuild = event !== "pull_request" || fallback || onTrack(runRefs(process.env)) ||
+// (and a pull request whose pins are pending, design/wasm-artifacts.md section 13: wasm/pins.json records another
+// source than its merge's, as after an engine change merges and before master's pin commit, so the published modules
+// aren't its engine.  CI_PATHS_PINS (current or pending) stands in for the checkout's state: the classifier's tests.)
+const pinsPending = process.env.CI_PATHS_PINS ? process.env.CI_PATHS_PINS === "pending" : pinsStateOf(head) === "pending";
+const wasmBuild = event !== "pull_request" || fallback || onTrack(runRefs(process.env)) || pinsPending ||
   files.some((file) => wasmBuildPaths.some((p) => p.test(file)) && !enginePythonOnlyPaths.some((p) => p.test(file)));
 const engineCpython = full || workflowOrBuild || matches(cpythonPaths) || fallback;
 const webkit = event === "merge_group" || event === "workflow_dispatch" || event === "schedule" ||
@@ -334,7 +354,7 @@ const webkit = event === "merge_group" || event === "workflow_dispatch" || event
 // its WEB set included, selects this job, and the files the job reads)
 const censusPaths = [
   /^engine\//, /^lib\//, /^src\//, /^web\/workspace\/sync-ledger\.ts$/, /^web\/notebook\/text-overlap\.ts$/, /^web\/stall-fetch\.js$/,
-  /^test\/limit-sites\.json$/, /^test\/limit-sites-baseline\.txt$/, /^test\/limit_sites\.py$/, /^test\/limits\.test\.ts$/,
+  /^test\/limit-sites(\.json$|\/)/, /^test\/limit-sites-baseline\.txt$/, /^test\/limit_sites\.py$/, /^test\/limits\.test\.ts$/, /^test\/limit-registry\.ts$/,
   // (the baseline sweep's files and tooling, which the census's check reads: plan-limit-sites-sweep-r3)
   /^test\/limit-sweep\//, /^test\/limit_sweep\.py$/, /^test\/limit_sweep_cases\.py$/,
   // (the unsafe boundary's check, C-2c-ii scope r4 section 1.3: every build input it scans, from the one
@@ -406,17 +426,22 @@ const webGroups = [
   ["remote-preview", webRuntime || suiteGroups.has("remote-preview")],
   ["space", webRuntime || inArea("space") || suiteGroups.has("space")],
 ].filter(([, selected]) => web && selected).map(([group]) => group);
-// (the web-browser jobs: the selected groups packed into at most four, the CI capacity ruling, Nov 22 2026, the org's 60
+// (the web-browser jobs: the selected groups packed into a few, the CI capacity ruling, Nov 22 2026, the org's 60
 // concurrent jobs; 13 before, most of each its setup.  A job runs its groups in this order, every one even after one
 // failed.  latex is alone: its build has the editor on loopback hosts.  terminal is last in its job: it rebuilds
 // web/dist with the bash set.  notebook and remote-preview are apart since Nov 24 2026: notebook, remote-preview, space
 // and terminal in one job took 21.5 min (10.1 + 7.6 + 0.5 + 3.3), the longest job of a merge_group run; split, notebook
-// with space and remote-preview with terminal are about 11 each.  Every group is in exactly one job:
-// test/ci-paths.test.ts)
+// with space and remote-preview with terminal are about 11 each.  Since Dec 1 2026 six jobs (the throughput plan:
+// the queue's wall time is its longest job).  Board's one job took 17.9 min of a merge_group run (median of 30; its
+// groups board-a 3.2 with the bench 0.7, board-b 5.8, board-c 4.1, board-unit 1.2, preload 1.9), now two of about 8
+// and 9; remote-terminal's 13.1 (remote-preview 8.7, terminal 3.7 with its two rebuilds) two of about 9 and 6, space
+// before terminal; notebook, 10.0, alone, the longest.  Every group is in exactly one job: test/ci-paths.test.ts)
 export const WEB_BUCKETS = [
-  ["board", ["board-a", "board-b", "board-c", "board-unit", "preload"]],
-  ["notebook", ["notebook", "space"]],
-  ["remote-terminal", ["remote-preview", "terminal"]],
+  ["board", ["board-a", "board-c"]],
+  ["board-b", ["board-b", "board-unit", "preload"]],
+  ["notebook", ["notebook"]],
+  ["remote-preview", ["remote-preview"]],
+  ["terminal", ["space", "terminal"]],
   ["latex", ["latex"]],
 ];
 const webMatrix = WEB_BUCKETS
@@ -458,9 +483,11 @@ const outputs = {
   long,
   // (mpmath's suite: the core backend always; the Python backend, a rollback path, the long tier's)
   mpmath_backends: JSON.stringify(long ? ["sagebrush", "python"] : ["sagebrush"]),
-  // (web-sync's shards: lti and lti-b, the hosted LTI tool's suites, web-sync.8 and .9; the share dialog's part 2, its
+  // (web-sync's shards: lti and lti-b, the hosted LTI tool's suites, web-sync.8 and .9; hosted-sync, -site, -ui and
+  // -tiered, the hosted sync server, site and files Worker's, web-sync.10 to .13; hosted-portable, the portable
+  // server's (web/cloud/ci-portable.sh); the share dialog's part 2, its
   // big listing and upload leaks, the long tier's)
-  web_sync_shards: JSON.stringify(["core", "client", "pwa", "lti", "lti-b", ...(long ? ["share-dialog-2"] : [])]),
+  web_sync_shards: JSON.stringify(["core", "client", "pwa", "lti", "lti-b", "hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered", "hosted-portable", ...(long ? ["share-dialog-2"] : [])]),
   wasm_build: wasmBuild,
   engine_cpython: engineCpython,
   webkit,
@@ -491,12 +518,24 @@ const outputs = {
 // sets), the size gate's docs-only record and the ci summary.  Every other selection is off, whatever it was (the CI
 // capacity ruling's second cut, Nov 22 2026; test/ci-paths.test.ts checks each output).
 const queueTested = event === "push" && ref === "refs/heads/master" && process.env.CI_QUEUE_TESTED === "true";
-if (queueTested) {
+// And master's pin commit (scripts/wasm-pin-commit.mjs, design/wasm-artifacts.md section 13): a push to master whose
+// only change is wasm/pins.json changes no source, so nothing is tested again either.  Its modules are still built,
+// and since its pins now record its own source, the wasm-modules job fails unless the build equals them.
+const pinCommitPush = event === "push" && ref === "refs/heads/master" && files.length === 1 && files[0] === "wasm/pins.json";
+// And the pin's own merge queue group (scripts/wasm-pin-commit.mjs opens the pin as a pull request and queues it, so
+// master moves only through the queue): a group whose whole diff from the queue's own base_sha (changedFiles, renames
+// as a deletion and an addition) is exactly wasm/pins.json changes no source either.  Its modules are still built and
+// checked against the pins (wasm_build is on for every merge_group run), so a pin of this source with other bytes
+// fails; one of another source is pending, and harmless (design/wasm-artifacts.md section 13).
+const pinGroup = event === "merge_group" && files.length === 1 && files[0] === "wasm/pins.json";
+if (queueTested || pinCommitPush || pinGroup) {
   for (const key of ["full", "node", "web", "modes", "engine_smoke", "engine_full", "engine_cpython", "webkit", "web_runner", "web_export",
     "web_lookalike", "web_share", "census", "unsafe_sweep", "slow_tests", "size_inputs"]) outputs[key] = false;
   Object.assign(outputs, { web_groups: "[]", web_matrix: "[]", examples_ids: "[]", examples_matrix: "[]", slow_scope: "" });
 }
 outputs.queue_tested = queueTested;
+outputs.pin_commit = pinCommitPush;
+outputs.pin_group = pinGroup;
 // PR CI light (the checked-in switch .github/pr-ci-light, exactly "true", set by William while the merge queue is starved
 // of runners; ci.yml's changes job passes its first line as CI_PR_LIGHT, a file so that a fork's pull request reads it
 // too): a pull request runs only checks and the size gate (with its
@@ -521,7 +560,9 @@ outputs.pr_light = prLight;
 // a light pull request builds it only when it changes the app itself (app/, the pins it bundles, app.yml); its merge
 // group always builds it, on all three, and gates the merge.  Every other run builds it as before.  (CI job cuts, cut
 // 4b, William Nov 24 2026: 344 of 383 job-minutes an hour of pull requests' app builds touched no app/ file)
-const appBuildPaths = [/^app\//, /^wasm\/pins\.json$/, /^\.github\/workflows\/app\.yml$/];
+// (and the self-test's in-page probe, web/workspace/persist-probe.ts: only the app's self-test runs it, so a change to it
+//  is tested only by the app build)
+const appBuildPaths = [/^app\//, /^wasm\/pins\.json$/, /^\.github\/workflows\/app\.yml$/, /^web\/workspace\/persist-probe\.ts$/];
 outputs.app_build = !prLight || matches(appBuildPaths);
 for (const [key, value] of Object.entries(outputs)) console.log(`${key}=${value}`);
 console.error(`ci paths (${event}, ${files.length} files): ${JSON.stringify(outputs)}`);

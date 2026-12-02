@@ -40,6 +40,7 @@ import { FleetError, enc, refuse } from "./bytes.mjs";
 import { canonText, parseCanonical, SIGNED_MAX } from "./canonical.mjs";
 import { AUDIENCES } from "./envelope.mjs";
 import { SKEW_MS, parseSig, verifyRequest } from "./request.mjs";
+import { SOURCE_FAIL_LIMIT, SOURCE_WINDOW_MS, sourceAdmit, sourceFail, sourceFailRate } from "./source-rate.mjs";
 
 export const CHAIN_ROUTE = "/api/fleet/v1/host/chain";
 /** §1.8: the device-chain entries one page holds. */
@@ -50,7 +51,9 @@ export const CHAIN_READ_MS = 10_000;
 /** §5.3: nonces are kept 10 minutes. */
 export const CHAIN_NONCE_KEEP_MS = 600_000;
 export const CHAIN_RATE_HOST = Object.freeze({ limit: 60, windowMs: 60_000 });
-export const CHAIN_RATE_SOURCE = Object.freeze({ limit: 600, windowMs: 60_000 });
+// (failed authentications per source address, before any work: see source-rate.mjs; honest hosts behind one address
+//  are charged to their own host buckets, never to this one)
+export const CHAIN_RATE_SOURCE = Object.freeze({ limit: SOURCE_FAIL_LIMIT, windowMs: SOURCE_WINDOW_MS });
 
 const COUNT = /^(0|[1-9][0-9]{0,15})$/;
 const STATUS = Object.freeze({
@@ -111,10 +114,13 @@ export async function handleChainRead({ method, target, scheme, source, header, 
   if (scheme !== "https") return bare(403);
   if (!(body instanceof Uint8Array)) return bare(400);
   let h, f, after, now;
+  let authed = false, srcRate = null;
+  const srcKey = `chain-src:${source}`;
   try {
     if (body.length !== 0) refuse("bad_form", "a chain read has no body");
-    // (before authentication: a per-source bucket; nothing else is written for an unauthenticated request)
-    if (!(await ctx.bucket(`chain-src:${source}`, CHAIN_RATE_SOURCE.limit, CHAIN_RATE_SOURCE.windowMs))) return rateRefusal(CHAIN_RATE_SOURCE);
+    // (before any work: the source's failed-authentication bound, charged below only if authentication fails)
+    srcRate = sourceFailRate(ctx);
+    if (!(await sourceAdmit(ctx, srcKey, srcRate))) return rateRefusal(srcRate);
     // 1. the form: the target, then the header (gen=0 is the header's bad_form), then a host read's fields
     after = parseChainTarget(target);
     if (typeof header !== "string") refuse("bad_form", "no Sagebrush-Sig header");
@@ -124,7 +130,7 @@ export async function handleChainRead({ method, target, scheme, source, header, 
     // request is refused for what it is, whatever the store would say
     now = sample(ctx);
     if (!AUDIENCES.includes(ctx.aud)) refuse("bad_audience");
-    if (Math.abs(Number(p.ts) - now) > SKEW_MS) return refusal("clock_skew", { service_time_ms: now, skew_ms: Number(p.ts) - now });
+    if (Math.abs(Number(p.ts) - now) > SKEW_MS) { await sourceFail(ctx, srcKey, srcRate); return refusal("clock_skew", { service_time_ms: now, skew_ms: Number(p.ts) - now }); }
     // 4-5. the host and its generation, the signature: core verifyRequest, unchanged (its aud and window checks repeat
     // the above on the same sample)
     h = await ctx.host(p.host);
@@ -146,11 +152,13 @@ export async function handleChainRead({ method, target, scheme, source, header, 
         },
       });
     } catch (e) {
-      if (e instanceof FleetError && e.code === "clock_skew") return refusal("clock_skew", { service_time_ms: now, skew_ms: Number(p.ts) - now });
+      if (e instanceof FleetError && e.code === "clock_skew") { await sourceFail(ctx, srcKey, srcRate); return refusal("clock_skew", { service_time_ms: now, skew_ms: Number(p.ts) - now }); }
       throw e;
     }
+    authed = true;
     if (!(await ctx.bucket(`chain-host:${f.host}`, CHAIN_RATE_HOST.limit, CHAIN_RATE_HOST.windowMs))) return rateRefusal(CHAIN_RATE_HOST);
   } catch (e) {
+    if (!authed && srcRate) await sourceFail(ctx, srcKey, srcRate);
     const code = e instanceof FleetError ? e.code : null;
     if (code === null || !Object.hasOwn(STATUS, code)) return bare(500);
     return refusal(code);
@@ -162,15 +170,20 @@ export async function handleChainRead({ method, target, scheme, source, header, 
     page = await ctx.chain.page(h.fleet, after, CHAIN_PAGE_ENTRIES);
   } catch { return bare(503); }
   try {
-    return { status: 200, headers: { ...HEADERS }, body: pageBody(page, after) };
+    return { status: 200, headers: { ...HEADERS }, body: chainPageBody(page, after) };
   } catch {
     // (a gap, a page past its head or over its bytes: a store fault, and nothing is served)
     return bare(500);
   }
 }
 
-/** The response's bytes: the page's contiguous entries after `after`, stopped before CHAIN_PAGE_BYTES. */
-function pageBody(page, after) {
+/**
+ * The response's bytes for one page: the page's contiguous entries after `after`, stopped before CHAIN_PAGE_BYTES. The
+ * ONE encoder of a chain page: this route and the person's own chain read (the page's) both use it, so the two answers
+ * are byte-identical for the same fleet and `after`. `page` is chain.page()'s { head, entries: [{ seq, bytes }] }.
+ * Throws (a store fault) on a gap, a page past its head, an entry over SIGNED_MAX or one too big for any page.
+ */
+export function chainPageBody(page, after) {
   const head = page?.head;
   const rows = page?.entries;
   if (!Number.isSafeInteger(head) || head < -1 || !Array.isArray(rows) || rows.length > CHAIN_PAGE_ENTRIES) throw new Error("the page's form");

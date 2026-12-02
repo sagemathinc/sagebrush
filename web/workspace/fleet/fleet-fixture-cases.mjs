@@ -73,6 +73,15 @@ export async function checkFixtures(core, F) {
     const got = await result(() => core.open(enc(c.bytes), { ...(c.ctx ?? ctx), resolveKey: (s, t, b) => core.deviceKey(st, s, b.chain_seq).raw }));
     check("envelopes", c.name, got, c.expect);
   }
+  // agent messages (agent-messages r6 §2, with r7 to r10): a device's message against the chain, a host's record against
+  // the certified host's own key (the certificate above), each through its own verifier
+  const msgChains = { honest: st, removed: await core.replayChain(F.transfers.chain_removed.map(enc), ctx) };
+  for (const c of O.agent_messages ?? []) {
+    check("agent_messages", c.name, await result(() => core.verifyAgentMessage(enc(c.bytes), { ...(c.ctx ?? ctx), chain: msgChains[c.chain ?? "honest"], host: F.ids.host, agent: F.ids.agent })), c.expect);
+  }
+  for (const c of O.agent_replies ?? []) {
+    check("agent_replies", c.name, await result(() => core.verifyAgentReply(enc(c.bytes), { ...ctx, cert })), c.expect);
+  }
   for (const c of O.grants) {
     const current = c.current && { gen: c.current.gen, bytes: enc(c.current.bytes), body: JSON.parse(c.current.bytes).body };
     check("grants", c.name, await result(() => core.verifyGrant(enc(c.bytes), { ...ctx, chain: st, cert, current, now: F.now_ms })), c.expect);
@@ -87,6 +96,12 @@ export async function checkFixtures(core, F) {
   for (const c of O.approvals) {
     const got = await result(() => core.verifyApproval(enc(c.bytes), { ...ctx, chain: st, now: F.now_ms, expect: c.expect_op, current: c.current, used: (a) => c.used.includes(a) }));
     check("approvals", c.name, got, c.expect);
+  }
+
+  // the fleet fingerprint: computed from the fleet id and the genesis's exact bytes, never taken from a reply
+  for (const c of F.fleet_fingerprints ?? []) {
+    const full = await core.fleetFingerprint(c.fleet, enc(c.genesis));
+    check("fleet_fingerprints", c.name, core.b64(full) === c.full && core.showFingerprint(full) === c.shown ? "ok" : "differs", "ok");
   }
 
   // moving an agent (r2.4 §3.7): the receipt pair (checks 1-3), then the host's records (checks 4-6)
