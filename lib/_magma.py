@@ -5989,6 +5989,7 @@ def _type(x):
 
 _IN_MAP_TYPE = [0]
 _MAP_NAMED = [None]
+_MAP_DEPTH = [0]
 
 
 def _ext_type(x):
@@ -6040,7 +6041,15 @@ def _ext_type(x):
 
         def part(y):
             if isinstance(y, MMap):
-                return _ext_type(y)
+                # (a chain of maps, each the next one's domain, named to a fixed depth: its full name would pass
+                # the few kB below anyway, and a deeper descent would pass the interpreter's stack)
+                if _MAP_DEPTH[0] >= 256:
+                    return "Map"
+                _MAP_DEPTH[0] += 1
+                try:
+                    return _ext_type(y)
+                finally:
+                    _MAP_DEPTH[0] -= 1
             _IN_MAP_TYPE[0] += 1
             try:
                 return _ext_type(y)

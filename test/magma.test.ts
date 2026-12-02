@@ -2948,4 +2948,9 @@ test("a map of maps on both sides is named in its error in one pass, a long name
   assert.match(out, /Bad argument types Argument types given: Map\[/, out);
   assert.ok(out.includes("continued") && out.length < 20000, out.slice(0, 400));
   assert.ok(Date.now() - t0 < WALL(30000), "named in one pass");
+  // (a chain of 1450 maps, each the next one's domain: named to a fixed depth, never the interpreter's stack)
+  const deep = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: "Z := Integers();\nM := map<Z -> Z | x :-> x>;\nfor i in [1..1450] do M := map<M -> Z | x :-> 0>; end for;\n-M;\n\"continued\";\n", encoding: "utf8", timeout: WALL(60000) });
+  const dout = deep.stdout.replace(/\s+/g, " ");
+  assert.match(dout, /Bad argument types Argument types given: Map\[Map\[/, dout.slice(0, 400));
+  assert.ok(!dout.includes("RecursionError") && dout.includes("continued"), dout.slice(-400));
 });
