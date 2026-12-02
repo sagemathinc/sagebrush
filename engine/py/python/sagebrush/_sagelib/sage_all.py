@@ -600,11 +600,26 @@ def _rational_cmp(name):
     negate = cmp is _operator.ne
     fop = getattr(_Fraction, "__eq__" if negate else name)
 
-    def f(a, b):
-        t = type(b)
-        if t is _NativeInteger:
-            b, t = int(b), int
-        if t is Rational or t is int or t is bool:
+    if name in ("__eq__", "__ne__"):
+        def f(a, b):
+            t = type(b)
+            if t is int or t is _NativeInteger:
+                # (an integer: equal exactly when the denominator is 1 and the
+                # numerators agree; no Fraction call, no conversion)
+                r = a._denominator == 1 and a._numerator == b
+                return not r if negate else r
+            return g(a, b, t)
+    else:
+        def f(a, b):
+            t = type(b)
+            if t is int or t is _NativeInteger:
+                # (a < b and the like for an integer b: a's numerator against
+                # b times a's positive denominator)
+                return cmp(a._numerator, b * a._denominator)
+            return g(a, b, t)
+
+    def g(a, b, t):
+        if t is Rational or t is bool:
             r = fop(a, b)
             return not r if negate else r
         if isinstance(b, float) and _real_kind(b) == "float":
