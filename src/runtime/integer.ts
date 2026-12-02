@@ -746,6 +746,7 @@ export function zne(a: any, b: any): any {
   return zcmpSlow(a, b, 5);
 }
 const CMPS = [O.lt, O.le, O.gt, O.ge, O.eq, O.ne];
+const CMP_NAMES = ["__lt__", "__le__", "__gt__", "__ge__", "__eq__", "__ne__"];
 function zcmpSlow(a: any, b: any, op: number): any {
   if (a instanceof ZB || b instanceof ZB) {
     const x = pv(a), y = pv(b);
@@ -759,6 +760,11 @@ function zcmpSlow(a: any, b: any, op: number): any {
         default: return x != y;
       }
     }
+    // (an Integer and anything else: the shared comparison's rich-comparison
+    // dispatch itself, which is all the shared operator would come to here:
+    // its fast paths need two numbers, two strs or two Nones, and its identity
+    // shortcut a type of no layout, which an Integer never is)
+    return O.richCompare(a, b, CMP_NAMES[op]);
   }
   return CMPS[op](a, b);
 }
