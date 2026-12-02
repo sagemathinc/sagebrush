@@ -650,7 +650,7 @@ William tried Rill on Nov 30 2026 and his first five commands mostly failed: `su
 | 94 | `format` | parses | `format` (A3) |
 | 95 | `round-print-digits` | exact |  |
 | 96 | `dates` | parses | dates (A3) |
-| 97 | `read-csv-text` | parses | `read.csv` (A3, §9's file gate) |
+| 97 | `read-csv-text` | exact |  |
 | 98 | `table-two-way` | parses | `table` (A3) |
 | 99 | `boxplot-hist` | parses | graphics (A5) |
 
