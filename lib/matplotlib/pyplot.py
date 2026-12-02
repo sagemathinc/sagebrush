@@ -595,7 +595,8 @@ class Axes:
         Axes sharing it."""
         for ax in self._group(a):
             if ax is not self:
-                for k in (a + "min", a + "max", a + "invert", a + "scale", "_" + a + "view"):
+                # (a view held, with whether only autoscaling made it)
+                for k in (a + "min", a + "max", a + "invert", a + "scale", "_" + a + "view", "_" + a + "view_auto"):
                     if k in self._opts:
                         ax._opts[k] = self._opts[k]
                     else:

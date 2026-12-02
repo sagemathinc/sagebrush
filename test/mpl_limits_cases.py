@@ -270,3 +270,10 @@ runw("ticks, log, axvline, linear", lambda ax: (ax.set_xticks([1]), ax.set_xscal
 runw("inverted auto view, log, one limit", lambda ax: (ax.set_xlim(1, 0, auto=True), ax.set_xscale("log"), ax.set_xlim(right=0.5), t(ax.get_xlim()))[3])
 runw("empty autoscaled, then log", lambda ax: (ax.autoscale(axis="x"), ax.set_xscale("log"), t(ax.get_xlim()))[2])
 runw("empty autoscaled tight, then log", lambda ax: (ax.autoscale(axis="x", tight=True), ax.set_xscale("log"), t(ax.get_xlim()))[2])
+# an empty shared axis autoscaled, then switched to log (the scale's default, the SVG saves); a NaN-only bar is no data
+def shared_empty_log(a, b):
+    import io
+    a.autoscale(axis="x"); a.set_xscale("log"); s = io.StringIO(); a.figure.savefig(s, format="svg")
+    return t(a.get_xlim()), t(b.get_xlim())
+runw("shared empty autoscaled, then log", shared_empty_log, 2, sharex=True)
+runw("NaN-only bar, auto True view, log", lambda ax: (ax.bar([3], [float("nan")]), ax.set_xlim(2, 4, auto=True), ax.set_xscale("log"), t(ax.get_xlim()))[3])
