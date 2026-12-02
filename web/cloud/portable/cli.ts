@@ -544,9 +544,11 @@ async function check(argv: string[]) {
   // below: what reached the disk is unknown until a reboot and serve's check)
   let diskGood = false;
   {
-    const rec = readRecord(paths(dir).state);
     const probe = existsSync(paths(dir).serverLock) ? takeLock(paths(dir).serverLock) : null;
     const running = existsSync(paths(dir).serverLock) && !probe;
+    // (read once the lock is settled, still held if it was taken: a server that stops while takeLock waits writes its
+    // "clean" before letting the lock go, and a record read before the wait would be that server's stale "armed")
+    const rec = readRecord(paths(dir).state);
     probe?.close();
     const good = rec?.state === "clean" || (running && rec?.state === "armed");
     diskGood = good;
