@@ -98,7 +98,7 @@ lim["RLIMIT_AS"] = (4 * GiB + 950 * MiB, -1)
 print("rlimit shrinks", a, C.capacity()["bytes"])
 
 # 6. the reserve: its base, rounding up, underflow
-for n in (None, 0, 10 * 1000, 10 * 1000 + 1, 256 * MiB, 300 * MiB):
+for n in (None, 0, 10 * 1000, 10 * 1000 + 1, 256 * MiB, 300 * MiB, 10 * GiB, 10 * GiB + 1, 64 * GiB):
     rec = {"bytes": n, "reserve_bytes": C.reserve_bytes(n)}
     print("reserve", n, rec["reserve_bytes"], C.effective_guard_bytes(rec))
 
@@ -119,9 +119,9 @@ C._set_sources(root=os.path.join(BASE, "none"), platform="linux", rlimits={}, ru
 print("poly none", C.poly_share())
 # the share's arithmetic at its exact boundaries, against the formula
 # written out here: the largest n the reserve exhausts, and the next; the
-# first n where half the effective figure reaches a quarter of n, and the
-# one before; small n; a 256 MiB session
-res = lambda n: 256 * MiB + (n + 9) // 10
+# first n where the effective figure reaches half of n, and the one before;
+# small n; a 256 MiB session; the reserve's tenth capped at 1 GiB
+res = lambda n: 256 * MiB + min((n + 9) // 10, GiB)
 lo, hi = 0, 1 << 32
 while lo < hi:
     m = (lo + hi + 1) // 2
@@ -133,23 +133,28 @@ exhausted = lo
 lo, hi = exhausted, 1 << 34
 while lo < hi:
     m = (lo + hi) // 2
-    if (m - res(m)) // 2 >= m // 4:
+    if m - res(m) >= m // 2:
         hi = m
     else:
         lo = m + 1
 cross = lo
-for n in (0, 1, 2, 3, 4, 5, exhausted, exhausted + 1, cross - 1, cross, 256 * MiB, 4 * GiB):
+for n in (0, 1, 2, 3, 4, 5, exhausted, exhausted + 1, cross - 1, cross, 256 * MiB, 4 * GiB, 8 * GiB, 64 * GiB):
     sh = C.share_of(n)
-    assert n // 4 <= sh <= n // 2, n
-    print("share_of", n, sh, max(0, n - res(n)) // 2, n // 4, C.reserve_bytes(n) == res(n))
+    assert n // 2 <= sh <= n, n
+    print("share_of", n, sh, max(0, n - res(n)), n // 2, C.reserve_bytes(n) == res(n))
 print("share_of None", C.share_of(None))
-# a small session: a quarter of what is free, where the reserve leaves less;
+# most of what is free (William, Dec 1 2026: "math software != web
+# servers"): 8 GiB free gives one computation about 7 GiB
+print("share_of 8 GiB in GiB", round(C.share_of(8 * GiB) / GiB, 3), C.share_of(8 * GiB) >= 7 * GiB - 64 * MiB)
+# and a big machine keeps nearly all of it: 64 GiB free admits a 48 GiB job
+print("share_of 64 GiB in GiB", round(C.share_of(64 * GiB) / GiB, 3), C.share_of(64 * GiB) >= 48 * GiB)
+# a small session: half of what is free, where the reserve leaves less;
 # the reserve alone leaves nothing under about 284 MiB free; the two
 # figures meet near 640 MiB
 for free in (100 * MiB, 284 * MiB, 285 * MiB, 300 * MiB, 639 * MiB, 641 * MiB, 2 * GiB):
     C._set_sources(root=os.path.join(BASE, "none"), platform="linux", rlimits={}, runtime=lambda free=free: [("wasm engine", free, 0)])
     rec = C.capacity()
-    print("poly small", free, C.poly_share(), C.effective_guard_bytes(rec) // 2, free // 4)
+    print("poly small", free, C.poly_share(), C.effective_guard_bytes(rec), free // 2)
 C._set_sources(root=os.path.join(BASE, "none"), platform="linux", rlimits={}, runtime=NO_RUNTIME)
 
 # 8. nothing readable: unknown parts, the nominal total

@@ -28,16 +28,27 @@ fn fresh(total_bytes: u64) -> std::sync::MutexGuard<'static, ()> {
     hooks::set_fake_unreadable(false);
     hooks::set_fake_committed(None);
     hooks::set_fake_usage(Some((0, None)));
+    set_memory_limit(0);
     set_total(Some(Total { bytes: total_bytes, status: TotalStatus::Observed, joint: false, uncertified: false }));
     g
 }
 
-/// E = total / 4 and phi = FRAG_NUM / FRAG_DEN (21/8): a total of 4 phi n
-/// gives exactly n usable bytes when n is a multiple of FRAG_DEN (then E is
-/// exact), which every test's figure is.
+/// E = share(total) and phi = FRAG_NUM / FRAG_DEN (21/8 in WebAssembly, 1
+/// natively): the least total
+/// whose share is exactly phi n gives exactly n usable bytes when n is a
+/// multiple of FRAG_DEN (then phi n is whole), which every test's figure is.
+/// share is nondecreasing, so a binary search finds it; one exists for every
+/// figure the tests use (asserted).
 fn total_for_usable(n: u64) -> u64 {
     assert_eq!(n % FRAG_DEN, 0, "usable figures are multiples of FRAG_DEN");
-    n * SHARE_DEN * FRAG_NUM / FRAG_DEN
+    let e = n * FRAG_NUM / FRAG_DEN;
+    let (mut lo, mut hi) = (e, 2 * e + 1);
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if share(mid) < e { lo = mid + 1 } else { hi = mid }
+    }
+    assert_eq!(share(lo), e, "no total has share {e}");
+    lo
 }
 
 #[test]
@@ -310,15 +321,15 @@ fn internal_errors_are_not_memory_errors() {
 #[test]
 fn every_applicable_row_is_checked_not_only_the_least() {
     // astra2's probe (C r17 section 1.1), natively: the least figure is 4 GiB
-    // (here 256 MiB used), a larger joint row is 8 GiB (2304 MiB used).  With
-    // phi = 21/8, 32 MiB fits the least row (21/8 (256 + 32) = 756 <= 1024
-    // MiB) but not the joint one (21/8 (2304 + 32) > 2048 MiB): refused, on
-    // the joint row's figures.
+    // (here 256 MiB used), a larger joint row is 8 GiB (7100 MiB used).  With
+    // phi = 1 natively, 32 MiB fits the least row (256 + 32 <= share(4 GiB),
+    // about 3430 MiB) but not the joint one (7100 + 32 > share(8 GiB), about
+    // 7116 MiB): refused, on the joint row's figures.
     const MIB: u64 = 1 << 20;
     let _g = fresh(4096 * MIB);
-    hooks::set_fake_rows(Some(vec![(4096 * MIB, 256 * MIB, None), (8192 * MIB, 2304 * MIB, None)]));
+    hooks::set_fake_rows(Some(vec![(4096 * MIB, 256 * MIB, None), (8192 * MIB, 7100 * MIB, None)]));
     match reserve("probe", 32 * MIB) {
-        Err(EngineError::Memory(r)) => assert_eq!((r.total, r.allowance, r.live), (8192 * MIB, 2048 * MIB, 2304 * MIB)),
+        Err(EngineError::Memory(r)) => assert_eq!((r.total, r.allowance, r.live), (8192 * MIB, share(8192 * MIB), 7100 * MIB)),
         other => panic!("the joint row must refuse: {:?}", other.map(|r| r.amount())),
     }
     assert_eq!(outstanding_bytes(), 0);
@@ -328,7 +339,7 @@ fn every_applicable_row_is_checked_not_only_the_least() {
     let r = reserve("probe", 32 * MIB).unwrap();
     drop(r);
     // the order of the rows doesn't matter; the first refusing row is reported
-    hooks::set_fake_rows(Some(vec![(8192 * MIB, 2304 * MIB, None), (4096 * MIB, 256 * MIB, None)]));
+    hooks::set_fake_rows(Some(vec![(8192 * MIB, 7100 * MIB, None), (4096 * MIB, 256 * MIB, None)]));
     assert!(matches!(reserve("probe", 32 * MIB), Err(EngineError::Memory(r)) if r.total == 8192 * MIB));
 }
 
@@ -760,7 +771,7 @@ fn the_instance_row_takes_no_retired_pages_by_one_byte_and_at_equality() {
             // (LIMIT-C2BII-2: the instance row's own figures, never the
             // absent shared record's, and no R_ret)
             let inst = total_for_usable(80 * P);
-            assert_eq!((r.status, r.total, r.allowance, r.joint, r.retired), (TotalStatus::Observed, inst, inst / SHARE_DEN, false, 0));
+            assert_eq!((r.status, r.total, r.allowance, r.joint, r.retired), (TotalStatus::Observed, inst, share(inst), false, 0));
             let m = EngineError::Memory(r).to_string();
             assert!(m.contains("this engine instance") && !m.contains("retired"), "{}", m);
         }
@@ -781,7 +792,7 @@ fn both_scopes_are_checked_and_the_shared_row_still_takes_retired_pages() {
     match reserve("x", 60 * P + FRAG_DEN) {
         Err(EngineError::Memory(r)) => {
             let t = total_for_usable(100 * P);
-            assert_eq!((r.row, r.status, r.total, r.allowance, r.retired), ("shared", TotalStatus::Observed, t, t / SHARE_DEN, 30 * P));
+            assert_eq!((r.row, r.status, r.total, r.allowance, r.retired), ("shared", TotalStatus::Observed, t, share(t), 30 * P));
         }
         _ => panic!("the shared row must refuse"),
     }
@@ -795,7 +806,7 @@ fn both_scopes_are_checked_and_the_shared_row_still_takes_retired_pages() {
         Err(EngineError::Memory(r)) => {
             // (its own status, zero here, and no R_ret though 5 pages are retired)
             let i = total_for_usable(80 * P);
-            assert_eq!((r.row, r.status, r.total, r.allowance, r.retired), ("instance", TotalStatus::Zero, i, i / SHARE_DEN, 0));
+            assert_eq!((r.row, r.status, r.total, r.allowance, r.retired), ("instance", TotalStatus::Zero, i, share(i), 0));
         }
         _ => panic!("the instance row must refuse"),
     }
@@ -819,7 +830,7 @@ fn the_growth_room_is_the_least_over_the_rows_in_force() {
 
 /// The room of the nominal shared total (D0's 1 GiB) at L and R_ret.
 fn nominal_room(live: u64, retired: u64) -> u64 {
-    (NOMINAL_TOTAL / SHARE_DEN) * FRAG_DEN / FRAG_NUM - live - retired
+    share(NOMINAL_TOTAL) * FRAG_DEN / FRAG_NUM - live - retired
 }
 
 #[test]
@@ -845,7 +856,7 @@ fn no_usable_row_is_never_permission_the_nominal_total_is_checked() {
     hooks::set_fake_usage(Some((10 * P, None)));
     match reserve("x", 1 << 40) {
         Err(EngineError::Memory(r)) => {
-            assert_eq!((r.row, r.status, r.total, r.allowance, r.retired), ("shared", TotalStatus::Nominal, NOMINAL_TOTAL, NOMINAL_TOTAL / SHARE_DEN, 30 * P));
+            assert_eq!((r.row, r.status, r.total, r.allowance, r.retired), ("shared", TotalStatus::Nominal, NOMINAL_TOTAL, share(NOMINAL_TOTAL), 30 * P));
         }
         _ => panic!("1 TiB with no usable row must refuse"),
     }
@@ -876,7 +887,7 @@ fn growth_refusals_name_the_binding_row_with_its_own_figures() {
     assert_eq!(g.granted(), 40 * P);
     match g.permit(41 * P) {
         Err(EngineError::Memory(r)) => {
-            assert_eq!((r.row, r.status, r.total, r.allowance, r.joint, r.retired), ("instance", TotalStatus::Observed, inst.bytes, inst.bytes / SHARE_DEN, false, 0));
+            assert_eq!((r.row, r.status, r.total, r.allowance, r.joint, r.retired), ("instance", TotalStatus::Observed, inst.bytes, share(inst.bytes), false, 0));
         }
         _ => panic!("a permit over the grant must refuse"),
     }
@@ -892,7 +903,7 @@ fn growth_refusals_name_the_binding_row_with_its_own_figures() {
     assert_eq!(g.granted(), 30 * P);
     match g.permit(31 * P) {
         Err(EngineError::Memory(r)) => {
-            assert_eq!((r.row, r.status, r.total, r.allowance, r.retired), ("shared", TotalStatus::Observed, shared.bytes, shared.bytes / SHARE_DEN, 30 * P));
+            assert_eq!((r.row, r.status, r.total, r.allowance, r.retired), ("shared", TotalStatus::Observed, shared.bytes, share(shared.bytes), 30 * P));
         }
         _ => panic!("a permit over the grant must refuse"),
     }
@@ -1042,4 +1053,35 @@ fn a_cache_that_changes_mid_read_is_not_subtracted() {
         "a cache that grew between the reads is not subtracted from the first usage");
     assert!(!admitted("shrinks", "1000000\n", "inactive_file 990000\n", &|u, _| vec![(2, u.to_string(), "20000\n".into())]),
         "a cache that shrank after its read is not subtracted from the later usage");
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn a_big_machine_admits_most_of_its_memory_natively() {
+    // William, Dec 1 2026: needing 48 GiB on a 64 GiB machine must work.
+    // E = 64 GiB - (256 MiB + 1 GiB), the reserve's tenth capped; phi = 1
+    // natively: a 48 GiB estimate is admitted, 63 GiB is not
+    const GIB: u64 = 1 << 30;
+    let _g = fresh(64 * GIB);
+    assert_eq!(share(64 * GIB), 64 * GIB - (256 << 20) - GIB);
+    let r = reserve("a 48 GiB job", 48 * GIB).expect("64 GiB admits 48 GiB");
+    drop(r);
+    assert!(matches!(reserve("a 63 GiB job", 63 * GIB), Err(EngineError::Memory(_))));
+}
+
+#[test]
+fn the_persons_own_limit_sets_the_allowance() {
+    // SAGEBRUSH_MEMORY_LIMIT / sagebrush.set_memory_limit: "all" is the whole
+    // total (no reserve), bytes are those bytes, 0 the share again
+    const GIB: u64 = 1 << 30;
+    let _g = fresh(8 * GIB);
+    let t = Total { bytes: 8 * GIB, status: TotalStatus::Observed, joint: false, uncertified: false };
+    assert_eq!(allowance(t), share(8 * GIB));
+    set_memory_limit(u64::MAX);
+    assert_eq!(allowance(t), 8 * GIB);
+    set_memory_limit(GIB);
+    assert_eq!(allowance(t), GIB);
+    assert!(matches!(reserve("past the limit", 2 * GIB), Err(EngineError::Memory(r)) if r.allowance == GIB));
+    set_memory_limit(0);
+    assert_eq!(allowance(t), share(8 * GIB));
 }

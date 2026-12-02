@@ -60,7 +60,8 @@ if not any(f is _PrivateName for f in _sys.meta_path):
 
 from . import _compat  # noqa: E402,F401  (first: Python 3.10/3.11 get what the Sage layer uses of 3.12's)
 
-__all__ = ["ap", "capabilities", "limit", "linalg", "mf", "modsym", "nf", "poly", "progress_snapshot", "set_limits", "stop_points"]
+__all__ = ["ap", "capabilities", "limit", "linalg", "mf", "modsym", "nf", "poly", "progress_snapshot", "set_limits",
+           "set_memory_limit", "stop_points"]
 
 
 def _limits_module():
@@ -232,6 +233,30 @@ def _register_capacity():
 
 
 _register_capacity()
+
+
+def set_memory_limit(limit):
+    """Set how much memory this session's computations may use: a number of
+    bytes, "all" (everything there is), or None (the default: what is free
+    less a small reserve).  Yours to set, with no ceiling of ours (William,
+    Dec 1 2026: "math software != web servers").  SAGEBRUSH_MEMORY_LIMIT
+    sets it at import."""
+    C = _capacity_module()
+    C.set_memory_limit(limit)
+    _push_memory_limit()
+
+
+def _push_memory_limit():
+    C = _capacity_module()
+    try:
+        from ._native import set_memory_limit as push
+    except ImportError:
+        return  # (a native build without the setting: the share applies)
+    code = C.limit_code()
+    push((1 << 64) - 1 if code < 0 else code)
+
+
+_push_memory_limit()
 
 
 # ---- the agent API (estimates plan r3 §1.1): what this build provides,

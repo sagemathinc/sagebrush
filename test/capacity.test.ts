@@ -117,7 +117,7 @@ for bad in (-5, 2 ** 40, 1.5, "x"):
     C.poly_share = lambda bad=bad: 1024 if bad is None else bad
     print(repr(bad), factor())
 # the real share, under a small observed headroom (400000 bytes free:
-# share_of gives 100000): x^2 - 1 still factors
+# share_of gives 200000, half of it): x^2 - 1 still factors
 C.poly_share = real_share
 C._set_sources(root="/nonexistent", rlimits={}, runtime=lambda: [("wasm engine", 400000, 0)])
 time.sleep(0.26)
@@ -143,7 +143,7 @@ except KeyboardInterrupt:
   assert.match(out[2], /the limit, 1024 bytes/);
   assert.equal(out[3], "2");
   assert.deepEqual(out.slice(4, 8), ["-5 2", "1099511627776 2", "1.50000000000000 2", "'x' 2"]);
-  assert.equal(out[8], "100000 [[['-1', '1'], 1], [['1', '1'], 1]]");
+  assert.equal(out[8], "200000 [[['-1', '1'], 1], [['1', '1'], 1]]");
   assert.equal(out[9], "KeyboardInterrupt");
 });
 

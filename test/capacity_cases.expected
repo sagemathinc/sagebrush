@@ -13,34 +13,41 @@ reserve 10000 268436456 0
 reserve 10001 268436457 0
 reserve 268435456 295279002 0
 reserve 314572800 299892736 14680064
-poly 393111148 196555574 196555574
-poly snapshot 196555574
-poly after 78643200 7340032
+reserve 10737418240 1342177280 9395240960
+reserve 10737418241 1342177280 9395240961
+reserve 68719476736 1342177280 67377299456
+poly 393111148 393111148 196555574
+poly snapshot 393111148
+poly after 157286400 7340032
 poly none None
 share_of 0 0 0 0 True
 share_of 1 0 0 0 True
-share_of 2 0 0 0 True
-share_of 3 0 0 0 True
-share_of 4 1 0 1 True
-share_of 5 1 0 1 True
-share_of 298261618 74565404 0 74565404 True
-share_of 298261619 74565404 0 74565404 True
-share_of 671088637 167772159 167772158 167772159 True
-share_of 671088638 167772159 167772159 167772159 True
-share_of 268435456 67108864 0 67108864 True
-share_of 4294967296 1798517555 1798517555 1073741824 True
+share_of 2 1 0 1 True
+share_of 3 1 0 1 True
+share_of 4 2 0 2 True
+share_of 5 2 0 2 True
+share_of 298261618 149130809 0 149130809 True
+share_of 298261619 149130809 1 149130809 True
+share_of 671088638 335544319 335544318 335544319 True
+share_of 671088639 335544319 335544319 335544319 True
+share_of 268435456 134217728 0 134217728 True
+share_of 4294967296 3597035110 3597035110 2147483648 True
+share_of 8589934592 7462505676 7462505676 4294967296 True
+share_of 68719476736 67377299456 67377299456 34359738368 True
 share_of None None
-poly small 104857600 26214400 0 26214400
-poly small 297795584 74448896 0 74448896
-poly small 298844160 74711040 262144 74711040
-poly small 314572800 78643200 7340032 78643200
-poly small 670040064 167510016 167300300 167510016
-poly small 672137216 168244019 168244019 168034304
-poly small 2147483648 832149913 832149913 536870912
+share_of 8 GiB in GiB 6.95 True
+share_of 64 GiB in GiB 62.75 True
+poly small 104857600 52428800 0 52428800
+poly small 297795584 148897792 0 148897792
+poly small 298844160 149422080 524288 149422080
+poly small 314572800 157286400 14680064 157286400
+poly small 670040064 335020032 334600601 335020032
+poly small 672137216 336488038 336488038 336068608
+poly small 2147483648 1664299827 1664299827 1073741824
 nothing | bytes None | reserve 268435456 | effective None |  | unknown ['cgroup', 'RLIMIT_AS', 'RLIMIT_DATA', 'MemAvailable']
 total 1073741824 (1073741824, ['nominal'])
 runtime | bytes 209715200 | reserve 289406976 | effective 0 | MemAvailable 4294967296/4085252096 rem 209715200, wasm engine 4294967296/104857600 rem 4190109696, js heap 2147483648/None rem None | unknown ['js heap usage']
-poly without the js heap 10485760 301780172 301780172
+poly without the js heap 10485760 603560345 301780172
 windows no job | bytes 4294967296 | reserve 697932186 | effective 3597035110 | physical available 17179869184/6442450944 rem 10737418240, wasm engine 4294967296/0 rem 4294967296 | unknown []
 windows total no job 17179869184
 windows job | bytes 1610612736 | reserve 429496730 | effective 1181116006 | physical available 17179869184/6442450944 rem 10737418240, windows job 2147483648/536870912 rem 1610612736, wasm engine 4294967296/0 rem 4294967296 | unknown []
@@ -67,7 +74,7 @@ ok v1 larger leaf, tighter grandparent (155189248, 2147483648)
 ok v1 tighter leaf (524288000, 536870912)
 ok v1 all unlimited (12884901888, 17179869184)
 ok age fresh 0.0
-ok age reused (348966092, 0.249)
+ok age reused (697932185, 0.249)
 ok age resampled 0.0
 ok vocabulary ('child', 'cpython-heap', 'js-arraybuffer', 'js-heap', 'wasm-engine', 'wasm-instance')
 ok contradicted ['js-heap']
@@ -114,7 +121,7 @@ macos total fail physical (1073741824, ['nominal'])
 macos fail available | bytes None | reserve 268435456 | effective None |  | unknown ['macos-host']
 macos diagnosis fail available [('macos-host', 'available: host_statistics64: kern_return 5')]
 macos total fail available (1073741824, ['nominal'])
-macos available past total | bytes 17179869184 | reserve 1986422375 | effective 15193446809 | macos-host 17179869184/0 rem 17179869184 | unknown []
+macos available past total | bytes 17179869184 | reserve 1342177280 | effective 15837691904 | macos-host 17179869184/0 rem 17179869184 | unknown []
 macos diagnosis available past total []
 macos total available past total (17179869184, ['hw.memsize'])
 macos zero total | bytes None | reserve 268435456 | effective None |  | unknown ['macos-host']

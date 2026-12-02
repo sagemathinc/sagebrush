@@ -2,7 +2,8 @@
 //!
 //! - The engine's total from the host (lib/_capacity.py `engine_total`, D0's
 //!   consumer contract) with the binding rows' usage measures, and its
-//!   reviewed share E = total / 4 ([`SHARE_DEN`]).
+//!   share E = max(total - reserve, total / 2) ([`share`]), the reserve D0's
+//!   256 MiB + min(total / 10, 1 GiB) ([`reserve_for`]).
 //! - An admission reads the binding rows' usage measure FRESH, holding the
 //!   ledger's lock, and commits in the same critical section (C r13 §1: no
 //!   cached measure), checking
@@ -47,9 +48,14 @@ pub mod audit;
 
 // ------------------------------------------------------------------ the total
 
-/// The share of the engine's total the ledger may hold: E = total / 4
-/// (plan C r4 section 1.1, a reviewed constant).
-pub const SHARE_DEN: u64 = 4;
+/// The share of the engine's total the ledger may hold: most of it, less
+/// D0's reserve, E = max(total - reserve_for(total), total / 2) (William,
+/// Dec 1 2026: "math software != web servers"; a guard exists only to turn
+/// an allocation abort into a MemoryError, never to refuse work the machine
+/// can do).  It was total / 4 (plan C r4 section 1.1).
+pub fn share(total: u64) -> u64 {
+    total.saturating_sub(reserve_for(total)).max(total / 2)
+}
 /// The allocator-overhead factor phi = FRAG_NUM / FRAG_DEN = 21/8, calibrated
 /// (no-cliffs C r4 section 1.2) against the committed pages a fresh
 /// WebAssembly instance grows by per byte requested at the peak: the worst
@@ -57,8 +63,19 @@ pub const SHARE_DEN: u64 = 4;
 /// margin = 2.516 <= 2.625 (VM3, Oct 25; the phi-probe build on
 /// nocliffs/phi-probe).  A finite sample, not a general bound: the page
 /// growth itself stays bounded by the growth envelope and its permits.
+///
+/// Natively phi is 1 (@sagebrush's ruling, Dec 1 2026): the live measure is
+/// the process's real usage and the estimates are already upper bounds, so
+/// the WebAssembly figure would count the margin twice.  A native overshoot,
+/// if one is ever measured, gets its own calibration, never this one.
+#[cfg(target_arch = "wasm32")]
 pub const FRAG_NUM: u64 = 21;
+#[cfg(target_arch = "wasm32")]
 pub const FRAG_DEN: u64 = 8;
+#[cfg(not(target_arch = "wasm32"))]
+pub const FRAG_NUM: u64 = 1;
+#[cfg(not(target_arch = "wasm32"))]
+pub const FRAG_DEN: u64 = 1;
 /// The nominal total when the host gives none: D0's fallback (1 GiB).
 pub const NOMINAL_TOTAL: u64 = 1 << 30;
 
@@ -108,9 +125,29 @@ pub struct Total {
 
 const NOMINAL: Total = Total { bytes: NOMINAL_TOTAL, status: TotalStatus::Nominal, joint: false, uncertified: false };
 
-/// E: the bytes the ledger may hold for this total.
+/// The person's own memory limit (SAGEBRUSH_MEMORY_LIMIT,
+/// sagebrush.set_memory_limit; lib/_capacity.py memory_limit): 0 none (the
+/// share), u64::MAX all of the total, otherwise that many bytes.  Theirs to
+/// set, with no platform ceiling (William, Dec 1 2026).
+static LIMIT: AtomicU64 = AtomicU64::new(0);
+
+/// Set the person's memory limit ([`share_for`]): 0 none, u64::MAX all.
+pub fn set_memory_limit(code: u64) {
+    LIMIT.store(code, Relaxed);
+}
+
+/// E for a figure: the person's limit when one is set, else [`share`].
+pub fn share_for(figure: u64) -> u64 {
+    match LIMIT.load(Relaxed) {
+        0 => share(figure),
+        u64::MAX => figure,
+        b => b,
+    }
+}
+
+/// E: the bytes the ledger may hold for this total ([`share_for`]).
 pub fn allowance(t: Total) -> u64 {
-    t.bytes / SHARE_DEN
+    share_for(t.bytes)
 }
 
 /// The total pushed as WebAssembly numbers: bytes an integer from 0 to
@@ -378,17 +415,17 @@ impl fmt::Display for EngineError {
                 Some(a) => write!(f, "{}: {} more bytes do not fit in the {} bytes this machine has available (beyond its reserve)", r.what, r.need, a),
                 None if r.row == "instance" => write!(
                     f,
-                    "{}: {} more bytes do not fit in this engine instance: {} in use and {} reserved, against {} (a quarter of its {} bytes of address space)",
+                    "{}: {} more bytes do not fit in this engine instance: {} in use and {} reserved, against {} (the share of its {} bytes of address space)",
                     r.what, r.need, r.live, r.outstanding, r.allowance, r.total
                 ),
                 None if r.retired > 0 => write!(
                     f,
-                    "{}: {} more bytes do not fit: {} in use, {} held by retired engine instances and {} reserved, against {} (a quarter of the engine's {} total of {} bytes)",
+                    "{}: {} more bytes do not fit: {} in use, {} held by retired engine instances and {} reserved, against {} (the share of the engine's {} total of {} bytes)",
                     r.what, r.need, r.live, r.retired, r.outstanding, r.allowance, r.status.name(), r.total
                 ),
                 None => write!(
                     f,
-                    "{}: {} more bytes do not fit: {} in use and {} reserved, against {} (a quarter of the engine's {} total of {} bytes)",
+                    "{}: {} more bytes do not fit: {} in use and {} reserved, against {} (the share of the engine's {} total of {} bytes)",
                     r.what, r.need, r.live, r.outstanding, r.allowance, r.status.name(), r.total
                 ),
             },
@@ -580,9 +617,11 @@ fn live_locked(s: &mut State) -> (u64, Option<u64>, bool) {
     }
 }
 
-/// D0's reserve for an availability figure: 256 MiB + ceil(a / 10).
+/// D0's reserve for an availability figure: 256 MiB + min(ceil(a / 10),
+/// 1 GiB), the tenth capped so a big machine keeps most of its memory
+/// (William, Dec 1 2026: 64 GiB leaves about 62.7 GiB).
 pub fn reserve_for(available: u64) -> u64 {
-    (256 << 20) + available.div_ceil(10)
+    (256 << 20) + available.div_ceil(10).min(1 << 30)
 }
 
 // ------------------------------------------------------------------ chains
@@ -1000,12 +1039,12 @@ pub mod hooks {
 /// One row's check (C r13; C r17 section 1.3; C r16 section 1's per-row
 /// measure rule): phi (L_r + R_ret + O + x) <= E_r, R_ret only on the
 /// WebAssembly watermark row (0 on native rows),
-/// E_r = figure / 4, L_r = max(the row's usage, R_res); and for the physical
+/// E_r = share_for(figure), L_r = max(the row's usage, R_res); and for the physical
 /// row, O + x <= available - reserve.  In u128: no overflow for any u64
 /// inputs.  Some((allowance, room)) when it refuses (room: Some for the
 /// availability check).
 fn row_refuses(figure: u64, live: u64, retired: u64, available: Option<u64>, outstanding: u64, x: u64) -> Option<(u64, Option<u64>)> {
-    let e = figure / SHARE_DEN;
+    let e = share_for(figure);
     if FRAG_NUM as u128 * (live as u128 + retired as u128 + outstanding as u128 + x as u128) > FRAG_DEN as u128 * e as u128 {
         return Some((e, None));
     }

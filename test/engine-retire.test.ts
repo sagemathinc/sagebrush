@@ -8,7 +8,7 @@ import { join } from "node:path";
 // C-2b scope r2 section 2; src/runtime/engine.ts): the three call paths
 // retire a trapped instance through retire(), its bytes stay in R_ret until
 // both of its finalizers fire, and the next instance is created only through
-// the admission phi (M0 + R_ret + O_host) <= total / 4, at the outer
+// the admission phi (M0 + R_ret + O_host) <= share(total), at the outer
 // boundary, with a debt per failed creation that may have allocated.
 const E = require("../src/runtime/engine");
 const H = E.retireTest;
@@ -110,9 +110,19 @@ function pushedRetired(): [number, number] {
 }
 
 const MiB = 1 << 20;
-/** A total whose E (total / 4) admits exactly need = M0 + R_ret (phi = 21/8):
- * 21 need = 8 E.  need must be a multiple of 8. */
-const equalityTotal = (need: number) => (21 * need / 8) * 4;
+/** A total whose E (its share, E.shareOf) admits exactly need = M0 + R_ret
+ * (phi = 21/8): 21 need = 8 E, the least such total (shareOf is
+ * nondecreasing).  need must be a multiple of 8. */
+const equalityTotal = (need: number) => {
+  const e = BigInt(21 * need / 8);
+  let lo = e, hi = 2n * e + 1n;
+  while (lo < hi) {
+    const m = (lo + hi) / 2n;
+    if (E.shareOf(m) < e) lo = m + 1n; else hi = m;
+  }
+  assert.equal(E.shareOf(lo), e, `no total has share ${e}`);
+  return Number(lo);
+};
 
 function fresh(o: ModOpts, total: number) {
   H.reset();
@@ -147,7 +157,7 @@ test("retained old memory: R_ret stays and the next creation is refused at phi (
   const m0 = 16 * PAGE;
   for (const [path, run] of Object.entries(trap)) {
     // E admits M0 alone, not M0 plus the retained instance
-    fresh({ pages: 16 }, 4 * 4 * MiB);
+    fresh({ pages: 16 }, 8 * MiB); // (E = 4 MiB, half of a small total: M0 = 1 MiB fits at phi, M0 + R_ret does not)
     H.setRegister(() => {});
     E.engineCall("x");
     const kept = H.live().memory; // (the fixture keeps the old instance reachable)
@@ -211,7 +221,7 @@ test("symCall reads the error before D_i is frozen: an error read that grows the
 
 test("retirement drops every root (E, the frames view and the share cache): the old instance is collected even when the next creation is refused", async () => {
   const { fullGc } = require("../src/runtime/gc");
-  fresh({ pages: 16 }, 4 * 4 * MiB);
+  fresh({ pages: 16 }, 8 * MiB); // (E = 4 MiB, half of a small total: M0 = 1 MiB fits at phi, M0 + R_ret does not)
   // (the real finalizers)
   let weak: WeakRef<object> | null = null;
   (() => {
@@ -362,16 +372,17 @@ test("R_ret through the real engine_total push (fake /proc/meminfo, basis MemAva
     await Promise.resolve(c.initParser && c.initParser());
     c.R.importModule("sys").path.push(c.libDir());
     c.execModule(`import _capacity as C\nC._set_sources(root=${JSON.stringify(dir)}, rlimits={}, runtime=lambda: [])\nt = C.engine_total()\nassert (t["bytes"], t["status"], t["basis"]) == (1 << 30, "observed", ["MemAvailable"]), t\n`, "<t>", "__main__");
-    // E = 1 GiB / 4 = 256 MiB, E / phi = 97.5 MiB: M0 = 64 MiB is admitted
-    // alone, not with a retained 64 MiB instance
+    // E = share(1 GiB) = 1 GiB - 256 MiB - ceil(1 GiB / 10), about 665.6 MiB,
+    // E / phi about 253.6 MiB: M0 = 192 MiB is admitted alone, not with a
+    // retained 192 MiB instance
     H.reset();
-    H.setModule(module({ pages: 1024 }));
+    H.setModule(module({ pages: 3072 }));
     H.setRegister(() => {});
     E.engineCall("x");
     const kept = H.live().memory;
     trap.engineCall();
-    assert.equal(H.state().retired, 64 * MiB);
-    assert.throws(() => E.engineCall("x"), (e: any) => e.constructor.name === "CreationRefused" && e.limit === 256n * BigInt(MiB));
+    assert.equal(H.state().retired, 192 * MiB);
+    assert.throws(() => E.engineCall("x"), (e: any) => e.constructor.name === "CreationRefused" && e.limit === E.shareOf(1n << 30n));
     assert.ok(kept);
     c.execModule("import _capacity as C\nC._set_sources()\n", "<t>", "__main__");
   } finally {
@@ -509,12 +520,12 @@ test("C r16b 3: the real MemAvailable case is a SHARED row: with the instance ro
     mkdirSync(join(dir, "proc"));
     writeFileSync(join(dir, "proc/meminfo"), "MemTotal:       1048576 kB\nMemAvailable:    943718 kB\n");
     await withSources(`C._set_sources(root=${JSON.stringify(dir)}, rlimits={}, runtime=lambda: [${INSTANCE_PART}])\nt = C.engine_totals()\nassert t["instance"]["bytes"] == 1 << 32 and t["shared"]["bytes"] == 1 << 30 and t["shared"]["basis"] == ["MemAvailable"], t`, () => {
-      H.setModule(module({ pages: 1024 }));
+      H.setModule(module({ pages: 3072 }));
       H.setRegister(() => {});
       E.engineCall("x");
       const kept = H.live().memory;
       trap.engineCall();
-      assert.throws(() => E.engineCall("x"), (e: any) => e.constructor.name === "CreationRefused" && e.row === "shared" && e.limit === 256n * BigInt(MiB));
+      assert.throws(() => E.engineCall("x"), (e: any) => e.constructor.name === "CreationRefused" && e.row === "shared" && e.limit === E.shareOf(1n << 30n));
       assert.ok(kept);
     });
   } finally {
@@ -586,9 +597,9 @@ test("C r16b: absent is not zero, unreadable or malformed: no shared row pushes 
 // LIMIT-C2BII-1 (astra2, daybreak2): absence comes only from an explicit
 // None shared record beside a VALID instance record; anything else is the
 // nominal shared total, refused before allocation beyond its boundary.  A
-// 1600-page module (100 MiB) needs ceil(21/8 * 100 MiB) > 256 MiB, a quarter
-// of the nominal 1 GiB: refused before any instance memory exists.
-const NOMINAL_E = 256n * BigInt(MiB);
+// 4800-page module (300 MiB) needs ceil(21/8 * 300 MiB) > share(1 GiB), about
+// 665.6 MiB of the nominal 1 GiB: refused before any instance memory exists.
+const NOMINAL_E = E.shareOf(1n << 30n);
 const OBS = `{"bytes": 1 << 32, "status": "observed"}`;
 for (const [what, totals] of [
   ["a malformed instance record beside shared None", `{"instance": {"bytes": -1, "status": "observed"}, "shared": None}`],
@@ -613,7 +624,7 @@ for (const [what, totals] of [
       E.engineCall("x");
       assert.deepEqual(pushedTotals().shared.slice(1, 2), [-1], "the nominal total, never status 3");
       trap.engineCall();
-      H.setModule(module({ pages: 1600 }));
+      H.setModule(module({ pages: 4800 }));
       const before = H.state().retired;
       assert.throws(() => E.engineCall("x"), (e: any) => e.constructor.name === "CreationRefused" && e.row === "shared" && e.limit === NOMINAL_E);
       assert.equal(H.live(), null, "no instance was created");
@@ -622,13 +633,13 @@ for (const [what, totals] of [
   });
 }
 
-test("LIMIT-C2BII-1 (astra2 r2 witness): an instance status \"toString\" beside shared None: after a retired 64 MiB instance, a second 64 MiB creation is refused by the nominal shared total (21/8 x 128 MiB = 336 MiB > 256 MiB)", async () => {
+test("LIMIT-C2BII-1 (astra2 r2 witness): an instance status \"toString\" beside shared None: after a retired 192 MiB instance, a second 192 MiB creation is refused by the nominal shared total (21/8 x 384 MiB = 1008 MiB > share(1 GiB), about 665.6 MiB)", async () => {
   await withSources(`C.engine_totals = lambda: {"instance": {"bytes": 1 << 32, "status": "toString"}, "shared": None}`, () => {
     H.setRegister(() => {}); // (no finalizer fires: the retired instance stays charged)
-    H.setModule(module({ pages: 1024 }));
+    H.setModule(module({ pages: 3072 }));
     createAndTrap();
-    assert.equal(H.state().retired, 64 * MiB);
-    assert.throws(() => E.engineCall("x"), (e: any) => e.constructor.name === "CreationRefused" && e.row === "shared" && e.limit === NOMINAL_E && e.retired === 64 * MiB);
+    assert.equal(H.state().retired, 192 * MiB);
+    assert.throws(() => E.engineCall("x"), (e: any) => e.constructor.name === "CreationRefused" && e.row === "shared" && e.limit === NOMINAL_E && e.retired === 192 * MiB);
     assert.equal(H.live(), null, "no instance was created");
   });
 });
@@ -642,7 +653,7 @@ test("LIMIT-C2BII-1: the explicit None shared record beside a valid instance rec
     assert.deepEqual(p.instance, [GiB, 0]);
     assert.deepEqual(p.shared.slice(1, 2), [3]);
     trap.engineCall();
-    H.setModule(module({ pages: 1600 }));
+    H.setModule(module({ pages: 4800 }));
     assert.throws(() => E.engineCall("x"), (e: any) => e.constructor.name === "CreationRefused" && e.row === "instance" && e.limit === NOMINAL_E && e.retired === 0);
   });
 });
@@ -655,7 +666,7 @@ test("LIMIT-C2BII-1: with neither row (a host bypassing the parser) creation che
   const p = pushedTotals();
   assert.deepEqual([p.instance[1], p.shared[1]], [3, -1]);
   trap.engineCall();
-  H.setModule(module({ pages: 1600 }));
+  H.setModule(module({ pages: 4800 }));
   assert.throws(() => E.engineCall("x"), (e: any) => e.constructor.name === "CreationRefused" && e.row === "shared" && e.limit === NOMINAL_E);
   assert.equal(H.live(), null);
 });
