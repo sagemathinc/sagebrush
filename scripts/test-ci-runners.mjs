@@ -114,8 +114,12 @@ assert.equal(ci.jobs.webkit["runs-on"], "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
 // cache as live use; back on the list once the guard's ledger fix merges)
 assert.equal(ci.jobs["engine-cpython"]["runs-on"], "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}");
 // (the jobs that failed the Q7 canary on the r18.9 image, run 46456216150, or were skipped there: GitHub's runners until
-// they pass Q7 on r18.10; the partial return of the pool, @sagebrush's approval, Dec 1 2026)
-const Q7_HOSTED = ["checks", "ci", "engine-language", "engine-node", "export-controls", "language-node", "lookalike-controls", "node-tests", "size-gate", "web-browser"];
+// they pass on the one-job spot VMs; the partial return of the pool, @sagebrush's approval, Dec 1 2026. Batch 1, the
+// plain node jobs, moved once the one-job VMs gave node GitHub's default heap (@sagebrush, Dec 1 2026); web-browser stays
+// on GitHub's runners until Chrome layout parity is shown.)
+// (export-controls and lookalike-controls run only on the nightly schedule and long dispatches, which GitHub's runners
+// keep: moving them would change nothing a merge group runs, and a merge-group canary couldn't test them)
+const Q7_HOSTED = ["checks", "ci", "export-controls", "lookalike-controls", "web-browser"];
 for (const name of Q7_HOSTED) {
   assert.equal(ci.jobs[name]["runs-on"], "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}", `${name}: GitHub's runners until it passes Q7`);
   assert.ok(!spec.jobs.includes(name), `${name}: not on the runner list until it passes Q7`);
