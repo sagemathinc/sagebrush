@@ -5,10 +5,14 @@ import { createHash, generateKeyPairSync, randomBytes, sign as edSign } from "no
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Duplex } from "node:stream";
+import { createServer, connect, Socket } from "node:net";
+import { serveFd } from "../src/gateway-fd";
+import { workerPort } from "../src/local-gateway";
 import { SYNTHETIC_BASE } from "../src/local-gateway";
 
-// UNREVIEWED (tech debt, tracked in #3404): `sagebrush --gateway-stdio` (src/gateway-stdio.ts), driven as the agent
-// host drives it: one process, JSON lines on stdin and stdout, the hello, then the gateway's DPoP-bound frames.
+// UNREVIEWED (tech debt, tracked in #3404): `sagebrush --gateway-fd 3` (src/gateway-fd.ts), driven as the agent host
+// drives it: one process, JSON lines on fd 3, the hello, then the gateway's DPoP-bound frames.
 const DIST = __dirname + "/..";
 const b64u = (b: Buffer | string) => Buffer.from(b).toString("base64url");
 
@@ -26,42 +30,46 @@ const ROUTES: Record<string, { method: string; path: (r: any) => string }> = {
 };
 
 function start() {
-  const p = spawn(process.execPath, [join(DIST, "src", "cli.js"), "--gateway-stdio", "--dir", mkdtempSync(join(tmpdir(), "sb-gw-stdio-"))], { stdio: ["pipe", "pipe", "pipe"] });
+  // (as the host spawns it: the protocol on fd 3, stdout and stderr only logs)
+  const p = spawn(process.execPath, [join(DIST, "src", "cli.js"), "--gateway-fd", "3", "--dir", mkdtempSync(join(tmpdir(), "sb-gw-fd-"))], { stdio: ["ignore", "pipe", "pipe", "pipe"] });
+  const io = p.stdio[3] as unknown as Duplex;
   const seen: any[] = [];
   const waiters: { pred: (m: any) => boolean; res: (m: any) => void }[] = [];
   let buf = "";
-  p.stdout.setEncoding("utf8");
-  p.stdout.on("data", (c: string) => {
+  io.setEncoding("utf8");
+  io.on("data", (c: string) => {
     buf += c;
     let i;
     while ((i = buf.indexOf("\n")) >= 0) {
-      const m = JSON.parse(buf.slice(0, i)); // (every stdout line is one JSON message)
+      const m = JSON.parse(buf.slice(0, i)); // (every protocol line is one JSON message)
       buf = buf.slice(i + 1);
       seen.push(m);
       for (const w of [...waiters]) if (w.pred(m)) waiters.splice(waiters.indexOf(w), 1), w.res(m);
     }
   });
-  p.stdin.on("error", () => {}); // (a write after the process ended it: the test reads the close instead)
-  let stderr = "";
-  p.stderr.setEncoding("utf8");
-  p.stderr.on("data", (s: string) => (stderr += s));
+  io.on("error", () => {}); // (a write after the process ended it: the test reads the close instead)
+  let stdout = "", stderr = "";
+  p.stdout!.setEncoding("utf8");
+  p.stdout!.on("data", (s: string) => (stdout += s));
+  p.stderr!.setEncoding("utf8");
+  p.stderr!.on("data", (s: string) => (stderr += s));
   const exited = new Promise<number | null>((res) => p.on("exit", (code) => res(code)));
-  const next = (pred: (m: any) => boolean, what = "a message") => {
+  const next = (pred: (m: any) => boolean, what = "a message", ms = 60000) => {
     const hit = seen.find(pred);
     if (hit) return Promise.resolve(hit);
     return Promise.race([
       new Promise<any>((res) => waiters.push({ pred, res })),
-      new Promise<never>((_, no) => setTimeout(() => no(new Error(`no ${what} within 60 s: ${JSON.stringify(seen.slice(-4))} ${stderr}`)), 60000).unref()),
+      new Promise<never>((_, no) => setTimeout(() => no(new Error(`no ${what} within ${ms / 1000} s: ${JSON.stringify(seen.slice(-4))} ${stderr}`)), ms).unref()),
     ]);
   };
-  const send = (m: unknown) => p.stdin.write((typeof m === "string" ? m : JSON.stringify(m)) + "\n");
-  return { p, seen, next, send, exited, end: () => (p.stdin.end(), exited) };
+  const send = (m: unknown) => io.write((typeof m === "string" ? m : JSON.stringify(m)) + "\n");
+  return { p, io, seen, next, send, exited, out: () => stdout, end: () => (io.end(), exited) };
 }
 
 async function pair(k: ReturnType<typeof start>, key = keyPair()) {
   k.send({ jsonrpc: "2.0", id: "h1", method: "hello", params: { protocol: 1, purpose: "kernel", jwk: key.jwk, jkt: key.jkt } });
   const r = (await k.next((m) => m.id === "h1", "the hello's answer")).result;
-  assert.equal(r.via, "stdio");
+  assert.equal(r.via, "fd");
   let n = 0, nonce = r.nonce as string;
   const token = r.token as string;
   const request = async (rpc: string, ref: any, body?: unknown) => {
@@ -106,7 +114,9 @@ test("pair, bind, and one line in each of the four modes: sage, python, magma, m
   assert.equal(shown(await run(k, page, b, "r3", "Factorization(100);", "magma")), "[ <2, 2>, <5, 2> ]");
   assert.match(shown(await run(k, page, b, "r4", "x = [1 2 3]; sum(x)", "matlab")), /ans =\s+6$/);
   assert.equal(await k.end(), 0);
-  assert.deepEqual(k.seen.at(-1), { close: 1000, reason: "stdin ended" });
+  assert.deepEqual(k.seen.at(-1), { close: 1000, reason: "the host ended the stream" });
+  // (the protocol never reaches stdout)
+  assert.ok(!k.out().includes('"jsonrpc"') && !k.out().includes('"status"'), k.out().slice(0, 200));
 });
 
 test("the hello: a code or a session is refused, and so is a key whose thumbprint doesn't match", async () => {
@@ -146,7 +156,56 @@ test("not JSON, or a line over the frame bound, ends the transport with its clos
   assert.deepEqual(await k.next((m) => "close" in m), { close: 1007, reason: "malformed JSON" });
   assert.equal(await k.exited, 1);
   const k2 = start();
-  k2.p.stdin.write("x".repeat(2.5 * 1024 * 1024));
+  k2.io.write("x".repeat(2.5 * 1024 * 1024));
   assert.equal((await k2.next((m) => "close" in m)).close, 1009);
   assert.equal(await k2.exited, 1);
+});
+
+test("the gate: a host that stops reading while a run prints a lot gets 1013 (or the stream's slow end), with the thread free", async () => {
+  // (in-process, over a real unix socket, with a small gate: one run's events (at most 4 MiB) can't pass the 7 MiB
+  // production gate, so the gate is the same code with smaller caps)
+  const dir = mkdtempSync(join(tmpdir(), "sb-gw-gate-"));
+  const path = join(dir, "s.sock");
+  const accepted = new Promise<Socket>((res) => { const srv = createServer((s) => { srv.close(); res(s); }); srv.listen(path); });
+  const client = connect(path);
+  const sock = await accepted;
+  const served = serveFd(sock, { dir, port: workerPort(dir, join(DIST, "src", "cli.js")), caps: { data: 256 * 1024, total: 512 * 1024 } });
+  const seen: any[] = [];
+  let buf = "";
+  client.setEncoding("utf8");
+  client.on("data", (c: string) => {
+    buf += c;
+    let i;
+    while ((i = buf.indexOf("\n")) >= 0) { seen.push(JSON.parse(buf.slice(0, i))); buf = buf.slice(i + 1); }
+  });
+  client.on("error", () => {});
+  const k: any = {
+    seen,
+    send: (m: unknown) => client.write(JSON.stringify(m) + "\n"),
+    next: async (pred: (m: any) => boolean, what = "a message") => {
+      for (let t = 0; t < 600; t++) { const hit = seen.find(pred); if (hit) return hit; await new Promise((r) => setTimeout(r, 100)); }
+      throw new Error(`no ${what}: ${JSON.stringify(seen.slice(-3))}`);
+    },
+  };
+  const page = await pair(k);
+  const b = (await page.request("g.bind", {}, {})).body.binding;
+  const a = await page.request("g.run", { b }, { request: "r1", epoch: 1, payload: { code: "import sys, time\ntime.sleep(1)\nfor i in range(3000):\n    sys.stdout.write('x' * 1000 + '\\n')", mode: "python" } });
+  assert.ok(a.answer.status < 300, JSON.stringify(a.answer));
+  page.request("g.events", { b, r: "r1", after: 0 }).catch(() => {}); // (not awaited: the host stops reading now)
+  client.pause();
+  const t0 = Date.now();
+  // (the gate acts while nothing is read: the server's side ends within the bound, not blocked in a write)
+  const status = await Promise.race([served, new Promise<string>((r) => setTimeout(() => r("still serving"), 8000).unref())]);
+  client.resume();
+  if (status === "still serving") {
+    // (a stream ended slow leaves the transport open: the stream's end must be there, and the gateway still answers)
+    const slow = await k.next((m: any) => m.streamError === "slow", "the stream's slow end");
+    assert.equal(slow.streamError, "slow");
+    client.end();
+    assert.equal(await served, 0);
+  } else {
+    assert.equal(status, 1);
+    assert.ok(Date.now() - t0 < 8000);
+    assert.equal((await k.next((m: any) => "close" in m, "the close")).close, 1013);
+  }
 });

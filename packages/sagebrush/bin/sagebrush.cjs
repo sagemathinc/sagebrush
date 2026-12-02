@@ -142,7 +142,7 @@ function runsProgram(a) {
     if (process.env.SAGEBRUSH_NO_WORKER) return false;
   } catch {} // (a Deno without --allow-env)
   const first = a[0];
-  if (["board", "notebook", "--notebook", "--jupyter-kernel", "--install-jupyter-kernel", "--uninstall-jupyter-kernel", "--gateway-stdio"].includes(first)) return false;
+  if (["board", "notebook", "--notebook", "--jupyter-kernel", "--install-jupyter-kernel", "--uninstall-jupyter-kernel", "--gateway-fd"].includes(first)) return false;
   if (first === "--search" || first === "search") return true;
   for (let i = 0; i < a.length; i++) {
     const x = a[i];

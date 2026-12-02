@@ -101,13 +101,9 @@ function onCurve(j: any) {
   try { createPublicKey({ key: { kty: j.kty, crv: j.crv, x: j.x, y: j.y }, format: "jwk" }); return true; } catch { return false; }
 }
 
-/**
- * Strict JSON: valid JSON (RFC 8259) with no key twice in an object, or an Error.  (JSON.parse takes the last of
- * two equal keys silently; the pairing refuses such a message as malformed, 1007.)
- */
 /** Why a hello's page key (params.jwk and params.jkt) is refused, or null: cheapest first (sizes, shape, canonical
  * encoding, the curve), only then its thumbprint (counted in stats.thumbprints).  The pairing's hello and
- * `sagebrush --gateway-stdio`'s (src/gateway-stdio.ts) share it. */
+ * `sagebrush --gateway-fd`'s (src/gateway-fd.ts) share it. */
 export function pageKeyError(p: any, stats: { thumbprints: number }): string | null {
   const tooLong = (v: unknown) => typeof v === "string" && v.length > PAIR_LIMITS.keyChars;
   if (tooLong(p.jkt) || tooLong(p.jwk?.x) || tooLong(p.jwk?.y)) return "the page's key is too long";
@@ -119,6 +115,10 @@ export function pageKeyError(p: any, stats: { thumbprints: number }): string | n
   return null;
 }
 
+/**
+ * Strict JSON: valid JSON (RFC 8259) with no key twice in an object, or an Error.  (JSON.parse takes the last of
+ * two equal keys silently; the pairing refuses such a message as malformed, 1007.)
+ */
 export function strictJson(text: string): any {
   let i = 0;
   const ws = () => { while (i < text.length && " \t\n\r".includes(text[i])) i++; };
