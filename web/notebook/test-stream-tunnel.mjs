@@ -96,6 +96,11 @@ async function open({ answer = RESULT, state = 1, timers = new Timers() } = {}) 
     ["a frame limit of 0", { ...RESULT, limits: { frame: 0 } }],
     ["a fractional frame limit", { ...RESULT, limits: { frame: 1.5 } }],
     ["another id", { jsonrpc: "2.0", id: "h2", result: RESULT }],
+    ["no JSON-RPC version", { id: "h1", result: RESULT }],
+    ["JSON-RPC 1.0", { jsonrpc: "1.0", id: "h1", result: RESULT }],
+    ["a result and an error both", { jsonrpc: "2.0", id: "h1", result: RESULT, error: { code: -32000, message: "no" } }],
+    ["neither a result nor an error", { jsonrpc: "2.0", id: "h1" }],
+    ["an array", [{ jsonrpc: "2.0", id: "h1", result: RESULT }]],
     ["not JSON", "{not json"],
     ["a binary frame", null],
   ];
@@ -115,7 +120,8 @@ async function open({ answer = RESULT, state = 1, timers = new Timers() } = {}) 
   check(out.every(([, ok]) => ok), `anything but the gateway's stream answer fails the pairing (protocol) and closes the stream: ${out.filter(([, ok]) => !ok).map(([w]) => w).join(", ") || "all"}`);
   const big = await open({ answer: JSON.stringify({ jsonrpc: "2.0", id: "h1", result: { ...RESULT, pad: "x".repeat(STREAM_TUNNEL.answerMax) } }) });
   check(big.r.e instanceof PairError && big.r.e.kind === "protocol", "an answer over its limit isn't read");
-  check(streamAnswerProblem({ id: "h1", result: RESULT }) === null && streamAnswerProblem({ id: "h1", result: { ...RESULT, via: "relay" } }) !== null, "streamAnswerProblem: the stream answer, and only it");
+  check(streamAnswerProblem({ jsonrpc: "2.0", id: "h1", result: RESULT }) === null && streamAnswerProblem({ jsonrpc: "2.0", id: "h1", result: { ...RESULT, via: "relay" } }) !== null
+    && streamAnswerProblem({ id: "h1", result: RESULT }) !== null, "streamAnswerProblem: the stream answer in a JSON-RPC 2.0 response, and only it");
 }
 {
   // (a refusal: the gateway's own words, kind refused; a protocol error: kind protocol)
@@ -123,6 +129,17 @@ async function open({ answer = RESULT, state = 1, timers = new Timers() } = {}) 
   check(r.e instanceof PairError && r.e.kind === "refused" && /kernel's channel/.test(r.e.message) && s.closedWith === 1000, `a refusal is the gateway's own message (${r.e?.message})`);
   const p2 = await open({ answer: { jsonrpc: "2.0", id: "h1", error: { code: -32600, message: "bad hello", data: { code: "protocol" } } } });
   check(p2.r.e?.kind === "protocol", "a protocol error is kind protocol");
+  // (a refusal is read only from a whole JSON-RPC 2.0 error response: else the answer is malformed, not a refusal)
+  const bad = [
+    ["no version", { id: "h1", error: { code: -32000, message: "no" } }],
+    ["version 1.0", { jsonrpc: "1.0", id: "h1", error: { code: -32000, message: "no" } }],
+    ["with a result too", { jsonrpc: "2.0", id: "h1", result: RESULT, error: { code: -32000, message: "no" } }],
+    ["an error without a message", { jsonrpc: "2.0", id: "h1", error: { code: -32000 } }],
+    ["an error that isn't an object", { jsonrpc: "2.0", id: "h1", error: "no" }],
+  ];
+  const out = [];
+  for (const [what, answer] of bad) { const { r, s } = await open({ answer }); out.push([what, r.e instanceof PairError && r.e.kind === "protocol" && s.closedWith === 1000]); }
+  check(out.every(([, ok]) => ok), `a refusal outside a JSON-RPC 2.0 error response is malformed (protocol), not a refusal: ${out.filter(([, ok]) => !ok).map(([w]) => w).join(", ") || "all"}`);
 }
 {
   // (the stream closes before an answer: closed, with the host's code and reason)

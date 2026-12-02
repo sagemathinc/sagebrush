@@ -26,10 +26,20 @@ export const STREAM_TUNNEL = {
 
 const B64URL43 = /^[A-Za-z0-9_-]{43}$/;
 
+/** Why `m` isn't a JSON-RPC 2.0 response to hello "h1" (exactly one of result and error), or null. */
+export function helloEnvelopeProblem(m) {
+  if (!m || typeof m !== "object" || Array.isArray(m)) return "not a JSON-RPC response";
+  if (m.jsonrpc !== "2.0") return "not JSON-RPC 2.0";
+  if (m.id !== "h1") return "not the hello's answer";
+  if (("result" in m) === ("error" in m)) return "not exactly one of a result and an error";
+  return null;
+}
+
 /** Why `m` isn't the gateway's answer to hello "h1" over a stream, or null. */
 export function streamAnswerProblem(m) {
-  const r = m?.result;
-  if (m?.id !== "h1" || !r || typeof r !== "object") return "not the hello's answer";
+  if (helloEnvelopeProblem(m) !== null || !("result" in m)) return "not the hello's answer";
+  const r = m.result;
+  if (!r || typeof r !== "object") return "not the hello's answer";
   if (r.protocol !== 1 || r.purpose !== "kernel" || r.via !== "fd") return "not a kernel answer over a stream";
   if (typeof r.token !== "string" || !B64URL43.test(r.token)) return "no token";
   if (typeof r.nonce !== "string" || r.nonce.length === 0 || r.nonce.length > 256) return "no nonce";
@@ -78,7 +88,12 @@ export function streamTunnel({ socket, jwk, jkt, onClose, timeoutMs = STREAM_TUN
       } catch {
         return finish(new PairError("your host's answer wasn't a pairing answer", { kind: "protocol", sent }));
       }
-      if (m?.id === "h1" && m.error && typeof m.error.message === "string") return finish(new PairError(m.error.message.slice(0, 200), { kind: m.error.data?.code === "protocol" ? "protocol" : "refused", sent }));
+      // (the envelope first: JSON-RPC 2.0, the hello's id, exactly one of result and error, before either is read)
+      if (helloEnvelopeProblem(m) !== null) return finish(new PairError("your host's answer wasn't a pairing answer", { kind: "protocol", sent }));
+      if ("error" in m) {
+        if (!m.error || typeof m.error !== "object" || typeof m.error.message !== "string") return finish(new PairError("your host's answer wasn't a pairing answer", { kind: "protocol", sent }));
+        return finish(new PairError(m.error.message.slice(0, 200), { kind: m.error.data?.code === "protocol" ? "protocol" : "refused", sent }));
+      }
       if (streamAnswerProblem(m) !== null) return finish(new PairError("your host's answer wasn't a pairing answer", { kind: "protocol", sent }));
       finish(null, new Tunnel(socket, m.result, { onClose }));
     };
