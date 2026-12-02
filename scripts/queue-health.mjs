@@ -23,8 +23,8 @@ export const BLOCK_END = "-->";
 export const NIGHTLY_AHEAD = 50;
 // (merge_group runs looked at for signal (a): the last ones, within this many hours)
 export const WINDOW_HOURS = 12;
-// (held runs looked at again on every pass, so one whose own detector run GitHub replaced is still recorded)
-export const RECONCILE_HOURS = 3;
+// (pages of 100 failed queue runs read when reconciling held groups; a full last page stops the pass before writing)
+export const MAX_RUN_PAGES = 10;
 const SHA = /^[0-9a-f]{40}$/;
 // (jobs that say nothing of master by themselves: the summary fails whenever another job does)
 const NOT_SIGNALS = new Set(["ci"]);
@@ -116,7 +116,7 @@ export async function health({ api, repo, runId, now = new Date() }) {
       const [owner, name] = repo.split("/");
       const g = await api("POST", "/graphql", { query: PROVENANCE_QUERY, variables: { o: owner, n: name, i: i.number } });
       if (!botOnly(g?.data?.repository?.issue)) continue;
-      open.push({ number: i.number, block });
+      open.push({ number: i.number, created_at: i.created_at ?? "", block });
     }
     if (!Array.isArray(list) || list.length < 100) break;
   }
@@ -132,7 +132,7 @@ export async function health({ api, repo, runId, now = new Date() }) {
       const block = parseBlock(i.body);
       if (!block?.cleared || i.title !== titleFor(block.job)) continue;
       const g = await api("POST", "/graphql", { query: PROVENANCE_QUERY, variables: { o: owner, n: name, i: i.number } });
-      if (botOnly(g?.data?.repository?.issue)) clearedRecently.push({ number: i.number, closed_at: i.closed_at ?? "", block });
+      if (botOnly(g?.data?.repository?.issue)) clearedRecently.push({ number: i.number, created_at: i.created_at ?? "", closed_at: i.closed_at ?? "", block });
     }
   }
   const save = async (issue, block, comment) => {
@@ -174,7 +174,7 @@ export async function health({ api, repo, runId, now = new Date() }) {
     } catch {
       out.push(`#${o.number}: cleared, its close failed again`);
     }
-    if (!clearedRecently.some((c) => c.number === o.number)) clearedRecently.push({ number: o.number, closed_at: now.toISOString(), block: o.block });
+    if (!clearedRecently.some((c) => c.number === o.number)) clearedRecently.push({ number: o.number, created_at: o.created_at, closed_at: now.toISOString(), block: o.block });
   }
   // Is `newer` strictly after `older` on master's history?
   const after = async (older, newer) => {
@@ -185,6 +185,42 @@ export async function health({ api, repo, runId, now = new Date() }) {
     } catch {
       return false;
     }
+  };
+
+  // Held groups, reconciled on EVERY pass (Codex/SEC on #3331): queue-health.yml's one concurrency group keeps only the
+  // newest pending run, so a held group's own pass may never run; every later pass, held or not, records every group
+  // the hold stopped since the current incident's issue opened, idempotently, onto that issue (the oldest open one, or
+  // the latest cleared one, whose held pull requests apply queues again).  All failed queue runs since then are read,
+  // up to MAX_RUN_PAGES pages; a scan that fills its last page stops the pass before it writes (fail closed).
+  const reconcileHeld = async () => {
+    const target = open.filter((o) => !o.block.cleared).sort((a, b) => a.number - b.number)[0]
+      ?? [...clearedRecently].sort((a, b) => (a.closed_at < b.closed_at ? 1 : a.closed_at > b.closed_at ? -1 : b.number - a.number))[0];
+    if (!target) return;
+    const since = /^\d{4}-\d{2}-\d{2}T/.test(target.created_at ?? "") ? target.created_at : new Date(now.getTime() - 2 * WINDOW_HOURS * 3600_000).toISOString();
+    const runs = [];
+    for (let page = 1; ; page++) {
+      if (page > MAX_RUN_PAGES) throw new Error(`more than ${MAX_RUN_PAGES * 100} failed queue runs since #${target.number} opened: held groups can't all be read; nothing written`);
+      const r = await api("GET", `/repos/${repo}/actions/workflows/ci.yml/runs?event=merge_group&status=failure&per_page=100&page=${page}&created=%3E%3D${since}`);
+      const list = Array.isArray(r?.workflow_runs) ? r.workflow_runs : [];
+      runs.push(...list);
+      if (list.length < 100) break;
+    }
+    const prs = [];
+    if (run.event === "merge_group" && run.conclusion === "failure" && heldStopped(jobs)) {
+      const g = await groupOf(run);
+      if (g) prs.push(...g.prs);
+    }
+    for (const r of runs) {
+      if (r?.id === run.id || r?.path !== WORKFLOW || r?.repository?.full_name !== repo || !SHA.test(r?.head_sha ?? "")) continue;
+      if (!heldStopped(await jobsOf(r.id))) continue;
+      const rg = await groupOf(r);
+      if (rg) prs.push(...rg.prs);
+    }
+    const add = [...new Set(prs)].filter((n) => !target.block.held.includes(n));
+    if (!add.length) return;
+    target.block = { ...target.block, held: [...target.block.held, ...add] };
+    await save(target.number, target.block, null);
+    out.push(`#${target.number}: held ${add.map((n) => `#${n}`).join(", ")}`);
   };
 
   if (run.event === "merge_group") {
@@ -199,34 +235,20 @@ export async function health({ api, repo, runId, now = new Date() }) {
       await save(o.number, block, `Cleared: run ${run.id} passes \`${o.block.job}\` on ${run.head_sha.slice(0, 12)}, after ${o.block.base.slice(0, 12)}.`);
       await api("PATCH", `/repos/${repo}/issues/${o.number}`, { state: "closed", state_reason: "completed" });
       o.block = block;
+      clearedRecently.push({ number: o.number, created_at: o.created_at, closed_at: now.toISOString(), block });
       out.push(`#${o.number}: cleared`);
     }
+    await reconcileHeld();
     if (run.conclusion !== "failure") return out.length ? out : ["passed"];
     const g = await groupOf(run);
     if (!g) return [...out, "the group's base and pull requests can't be read: nothing decided"];
     // (a group the hold stopped: its pull requests join the oldest open issue's held list; and every held group of the
     // last RECONCILE_HOURS with it, idempotently, since queue-health.yml's one concurrency group keeps only the newest
     // pending run and may have replaced a held group's own pass: Codex/SEC on #3331)
+    // (a group the hold stopped: reconcileHeld above recorded it, with every other held group of the incident; no open
+    // or recently cleared issue means there is nothing to record it on)
     if (heldStopped(jobs)) {
-      // (no open issue: QUEUE_HOLD outlived it until apply's next poll, so the group joins the latest cleared issue,
-      // whose held pull requests apply queues again: Codex on #3331)
-      const oldest = open.filter((o) => !o.block.cleared).sort((a, b) => a.number - b.number)[0]
-        ?? [...clearedRecently].sort((a, b) => (a.closed_at < b.closed_at ? 1 : a.closed_at > b.closed_at ? -1 : b.number - a.number))[0];
-      if (!oldest) return ["held, but no master-red issue open or recently cleared: nothing to record"];
-      const prs = [...g.prs];
-      const since = new Date(now.getTime() - RECONCILE_HOURS * 3600_000).toISOString();
-      const recent = await api("GET", `/repos/${repo}/actions/workflows/ci.yml/runs?event=merge_group&status=failure&per_page=100&created=%3E%3D${since}`);
-      for (const r of recent?.workflow_runs ?? []) {
-        if (r?.id === run.id || r?.path !== WORKFLOW || r?.repository?.full_name !== repo || !SHA.test(r?.head_sha ?? "")) continue;
-        if (!heldStopped(await jobsOf(r.id))) continue;
-        const rg = await groupOf(r);
-        if (rg) prs.push(...rg.prs);
-      }
-      const add = [...new Set(prs)].filter((n) => !oldest.block.held.includes(n));
-      if (add.length) {
-        await save(oldest.number, { ...oldest.block, held: [...oldest.block.held, ...add] }, null);
-        out.push(`#${oldest.number}: held ${add.map((n) => `#${n}`).join(", ")}`);
-      }
+      if (!out.some((l) => / held #/.test(l)) && !open.length && !clearedRecently.length) return ["held, but no master-red issue open or recently cleared: nothing to record"];
       return out.length ? out : ["held: already listed"];
     }
     // (new reds: signal (a), then (b))
@@ -298,8 +320,11 @@ export async function health({ api, repo, runId, now = new Date() }) {
     const block = { ...o.block, cleared: { run: run.id, at: now.toISOString(), sha: run.head_sha, base: run.head_sha } };
     await save(o.number, block, `Cleared: the nightly run ${run.id} passes \`${o.block.job}\` on ${run.head_sha.slice(0, 12)}.`);
     await api("PATCH", `/repos/${repo}/issues/${o.number}`, { state: "closed", state_reason: "completed" });
+    o.block = block;
+    clearedRecently.push({ number: o.number, created_at: o.created_at, closed_at: now.toISOString(), block });
     out.push(`#${o.number}: cleared`);
   }
+  await reconcileHeld();
   return out.length ? out : ["nightly: nothing to clear"];
 }
 

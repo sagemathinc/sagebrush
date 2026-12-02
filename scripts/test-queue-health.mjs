@@ -28,7 +28,8 @@ function world() {
     if (method === "GET" && p.startsWith("/actions/workflows/ci.yml/runs?")) {
       const ev = /event=([a-z_]+)/.exec(p)[1];
       const list = [...runs.values()].filter((r) => r.event === ev && (ev !== "merge_group" || r.conclusion === "failure")).sort((a, b) => b.id - a.id);
-      return { workflow_runs: ev === "schedule" ? list.slice(0, 1) : list };
+      const page = Number(/[?&]page=(\d+)/.exec(p)?.[1] ?? 1);
+      return { workflow_runs: ev === "schedule" ? list.slice(0, 1) : list.slice((page - 1) * 100, page * 100) };
     }
     if (method === "GET" && (m = /^\/compare\/([^.]+)\.\.\.([0-9a-f]{40})$/.exec(p))) {
       const [a, b] = [m[1], m[2]];
@@ -349,5 +350,34 @@ for (const [what, setup] of [
   // (two genuine ones are)
   assert.deepEqual(await w.run(w.group(M[20], [10], { changes: "failure" }, "failure", { steps: [{ name: "lint", conclusion: "failure" }] })), ["#100: changes is red"]);
   n += 3;
+}
+// ---- SEC on #3331 (4, again): a held group's pass replaced by a later NON-held pass is still recorded, by that pass
+{
+  const w = world();
+  w.group(M[10], [1], { census: "failure" });
+  await w.run(w.group(M[10], [2], { census: "failure" }));
+  w.group(M[10], [7], { changes: "failure" }, "failure", { steps: [{ name: HOLD_STEP, conclusion: "failure" }] });
+  // (#7's own pass never runs; the next pass is a group with an ordinary failure of another job)
+  const out = await w.run(w.group(M[10], [12], { modes: "failure" }));
+  assert.ok(out.includes("#100: held #7"), JSON.stringify(out));
+  // (and a passing group's pass too)
+  w.group(M[10], [8], { changes: "failure" }, "failure", { steps: [{ name: HOLD_STEP, conclusion: "failure" }] });
+  assert.ok((await w.run(w.group(M[9], [13], { modes: "success" }))).includes("#100: held #8"));
+  // (and the nightly's)
+  w.group(M[10], [14], { changes: "failure" }, "failure", { steps: [{ name: HOLD_STEP, conclusion: "failure" }] });
+  assert.ok((await w.run(w.nightly(M[9], { modes: "success" }))).includes("#100: held #14"));
+  assert.deepEqual([...parseBlock(w.issues.get(100).body).held].sort((a, b) => a - b), [1, 2, 7, 8, 14]);
+  n += 4;
+}
+// (more failed queue runs since the incident than the scan reads: the pass stops before writing anything)
+{
+  const w = world();
+  w.group(M[10], [1], { census: "failure" });
+  await w.run(w.group(M[10], [2], { census: "failure" }));
+  for (let k = 0; k < 1000; k++) w.group(M[10], [5000 + k], { modes: "failure" });
+  const before = w.writes.length;
+  await assert.rejects(w.run(w.group(M[10], [9], { changes: "failure" }, "failure", { steps: [{ name: HOLD_STEP, conclusion: "failure" }] })), /can't all be read; nothing written/);
+  assert.equal(w.writes.length, before, "no write");
+  n += 2;
 }
 console.log(`queue health: ${n} checks pass`);
