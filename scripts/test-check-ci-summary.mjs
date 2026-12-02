@@ -36,4 +36,8 @@ real(wf({ jobs: ["a", "b", ...NOT_GATED.keys()] }), null, "NOT_GATED jobs outsid
 real(wf({ jobs: ["a", ...NOT_GATED.keys()], needs: ["a", "wasm-pins"], results: ["a", "wasm-pins"] }), /wasm-pins is NOT_GATED but in ci/, "a NOT_GATED job inside");
 real(wf({ jobs: ["a", "b"] }), /NOT_GATED lists wasm-pins, which isn't a job/, "a stale NOT_GATED entry");
 bad("name: x\n", /no jobs/, "no jobs block");
+// (job ids with "_" or capitals, as GitHub allows: an omitted python_smoke is caught; Codex on #3313)
+bad(wf({ jobs: ["a", "b", "python_smoke"] }), /^python_smoke isn't in ci's needs$/, "an underscore job outside the needs");
+bad(wf({ jobs: ["a", "b", "Lint"], needs: ["a", "b", "Lint"] }), /^Lint isn't in ci's RESULTS$/, "a capitalised job outside RESULTS");
+ok(wf({ jobs: ["a", "b", "python_smoke"], needs: ["a", "b", "python_smoke"], results: ["a", "b", "python_smoke"] }), "an underscore job listed");
 console.log(`check-ci-summary: ${n} planted cases pass`);

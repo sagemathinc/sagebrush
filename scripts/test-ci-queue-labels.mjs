@@ -2,6 +2,10 @@
 // scripts/ci-queue-labels.mjs: a merge queue group's pull requests read from its squash commits, and their labels
 // looked up; "false" (affected-only) only when every one was read and none has full-ci, anything else the full tier
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { groupPrs, queueFullCi, MAX_PRS } from "./ci-queue-labels.mjs";
 
 const REF = (n) => `refs/heads/gh-readonly-queue/master/pr-${n}-${"c".repeat(40)}`;
@@ -70,5 +74,33 @@ for (const [what, env, c, fetch] of doubt) {
   const r = await queueFullCi({ env, commits: c, fetch });
   assert.deepEqual([r.fullCi, r.masterFix], [true, false], what);
   n++;
+}
+// ---- the real commits of a stacked group: every entry's pull request, from where the stack leaves origin/master, even
+// when base_sha is the entry ahead (Codex on #3313: an earlier entry's full-ci must count)
+{
+  const dir = mkdtempSync(join(tmpdir(), "queue-labels-"));
+  const git = (...a) => execFileSync("git", a, { cwd: dir, encoding: "utf8" }).trim();
+  const commit = (msg) => { writeFileSync(join(dir, "f.txt"), msg); git("add", "f.txt"); git("commit", "-qm", msg); return git("rev-parse", "HEAD"); };
+  const here = process.cwd();
+  try {
+    git("init", "-q", "-b", "master"); git("config", "user.name", "T"); git("config", "user.email", "t@example.invalid");
+    const base = commit("base (#1)");
+    git("update-ref", "refs/remotes/origin/master", base);
+    const first = commit("first entry (#10)"), second = commit("second entry (#11)");
+    const ev = join(dir, "event.json");
+    writeFileSync(ev, JSON.stringify({ merge_group: { base_sha: first, head_sha: second, base_ref: "refs/heads/master" } }));
+    process.chdir(dir);
+    const a = issues({ 10: ["full-ci"], 11: [] });
+    const r = await queueFullCi({ env: { ...ENV, GITHUB_REF: REF(11), GITHUB_EVENT_PATH: ev }, fetch: a.fetch });
+    assert.equal(r.fullCi, true, r.reason);
+    assert.deepEqual(a.seen.map(([u]) => Number(/(\d+)$/.exec(u)[1])), [10, 11], "every entry read (master_fix needs them all), the earlier one with full-ci");
+    // (no origin/master: the commits can't be bounded, the full tier)
+    git("update-ref", "-d", "refs/remotes/origin/master");
+    assert.equal((await queueFullCi({ env: { ...ENV, GITHUB_REF: REF(11), GITHUB_EVENT_PATH: ev }, fetch: issues({}).fetch })).fullCi, true);
+  } finally {
+    process.chdir(here);
+    rmSync(dir, { recursive: true, force: true });
+  }
+  n += 3;
 }
 console.log(`ci queue labels: ${n} checks pass`);

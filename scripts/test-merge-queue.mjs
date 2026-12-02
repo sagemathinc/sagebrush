@@ -265,6 +265,8 @@ try {
   git('init', '-q', '-b', 'master');
   git('config', 'user.name', 'Test'); git('config', 'user.email', 'test@example.invalid');
   const base = commit('README.md', 'base');
+  // (the target branch as the checkout's fetch-depth: 0 brings it: the stack leaves it at base)
+  git('update-ref', 'refs/remotes/origin/master', base);
   const first = commit('README.md', 'first queue entry');
   assert.deepEqual(resolve(event(base, first)), { mode: 'transition', merge: first, base, head: first });
   const unlabeled = full(event(base, first));
@@ -274,6 +276,13 @@ try {
   assert.deepEqual(resolve(event(base, second)), { mode: 'transition', merge: second, base, head: second });
   assert.equal(full(event(base, second)).files, '2', 'classify every entry, not just the last commit');
   assert.equal(resolve(event(first, second)).mode, 'transition', 'a base from a prior queue group is valid');
+  // (a stacked entry whose base_sha is the entry ahead of it: still classified from where the stack leaves master, both
+  // entries' files, since a passing run merges the entry ahead too; Codex on #3313)
+  assert.equal(full(event(first, second)).files, '2', 'a stacked entry classifies the whole stack');
+  // (without the target branch to find the stack's base: classification fails, never a narrower set)
+  git('update-ref', '-d', 'refs/remotes/origin/master');
+  assert.notEqual(classify(event(first, second)).status, 0, 'no origin/master: classification fails');
+  git('update-ref', 'refs/remotes/origin/master', base);
   for (const bad of [event(base, first), event(base, undefined), event(undefined, second), event(second, second)]) {
     assert.throws(() => resolve(bad), /merge_group/);
   }
