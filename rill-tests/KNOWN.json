@@ -526,21 +526,6 @@
    "reason": "R looks a formula's variables up in the formula's own environment, not with()'s; Rill's formulas don't capture one (B)",
    "sha256": "446c5ba35230159264a1c1c248c92ca6b0879c1405e581cffafe66854fd9cc3c"
   },
-  "rill-tests/formula/test_3.R#mm-factor-response-interactions-refused": {
-   "class": "not-implemented",
-   "reason": "R codes an interaction by reading a term with the response as the term without it; terms() doesn't yet (#3398) (B)",
-   "sha256": "77c87291d00e6d09bd9fa4507ecad51410832a8b920d2de3a22f710a8fa6b305"
-  },
-  "rill-tests/formula/test_3.R#mm-factor-response-interactions-refused-2": {
-   "class": "not-implemented",
-   "reason": "R codes an interaction by reading a term with the response as the term without it; terms() doesn't yet (#3398) (B)",
-   "sha256": "77c87291d00e6d09bd9fa4507ecad51410832a8b920d2de3a22f710a8fa6b305"
-  },
-  "rill-tests/formula/test_3.R#mm-numeric-response-interactions-refused": {
-   "class": "not-implemented",
-   "reason": "R codes an interaction by reading a term with the response as the term without it; terms() doesn't yet (#3398) (B)",
-   "sha256": "77c87291d00e6d09bd9fa4507ecad51410832a8b920d2de3a22f710a8fa6b305"
-  },
   "rill-tests/distributions/test_3.R#dist3-71": {
    "class": "r-inexact",
    "reason": "R's upper pbinom(0, 2, 1e-15) is 0x1.203af9ee75622p-49, 15 ulps above exact ...613 (Rill's within 1 ulp), R's quantile one step up",

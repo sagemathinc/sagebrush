@@ -26,7 +26,8 @@ matrix of a column per coefficient, rows named by the frame's rows:
 - a term's columns are the products of its variables' columns, the first variable's varying fastest ("ga:hu gb:hu
   ga:hv gb:hv"), named by joining theirs with ":".
 - its attributes: dim, dimnames, assign (each column's term, 0 the intercept's) and contrasts ("contr.treatment" for
-  each factor, as a list named by variable).
+  each factor, string or logical variable of the frame but the response, in a term or not, as a list named by
+  variable).
 """
 
 from . import mem
@@ -334,17 +335,6 @@ def model_matrix(sess, call, args):
     # (a term that is the response alone is dropped, its columns none, with R's two warnings: R 4.5.3,
     # model.matrix(y ~ y + x, d) has (Intercept) and x, assign 0 2; an interaction with the response is kept)
     response = t.attrs["response"].data[0] if "response" in t.attrs else 0
-    if response:
-        # (a response inside an interaction beside another interaction changes how R codes that other one: R reads a
-        # term holding the response as the term without it, R 4.5.3, g ~ g:x + g:h + k:h has 10 columns and
-        # y ~ y:x + x:h codes h by contrasts; refused until terms() fits it, #3398.  Interactions that all hold the
-        # response, as g ~ h + g:h, are coded as R codes them)
-        r = response - 1
-        sizes = [sum(1 for i in range(nv) if factors.data[j * nv + i]) for j in range(len(terms))]
-        with_r = any(sizes[j] > 1 and factors.data[j * nv + r] for j in range(len(terms)))
-        without_r = any(sizes[j] > 1 and not factors.data[j * nv + r] for j in range(len(terms)))
-        if with_r and without_r:
-            raise NotSupported("model.matrix() of a response inside an interaction beside other interactions")
     dropped = None
     if response:
         for j in range(len(terms)):
@@ -432,7 +422,12 @@ def _model_matrix(columns, exprs, labels, n, factors, nv, terms, intercept, mf, 
             # (each of this part's names in k // len(picks) columns, and once as the part's own name)
             chars += part_chars * (k // len(picks) + 1) + k
     # (the contrasts list every factor but the response: R 4.5.3, g ~ g + x:g + h - 1 lists h alone)
-    factor_vars = [i for i in range(nv) if kinds.get(i) is not None and i != response - 1]
+    # (every factor, string or logical variable of the frame but the response, whether a term holds it or not: R 4.5.3,
+    # y ~ y:x + x:h - x:h lists h)
+    f = _factors()
+    factor_vars = [i for i in range(nv) if i != response - 1 and (kinds.get(i) is not None or (
+        i not in kinds and isinstance(columns[labels[i]], RVector) and (
+            f.is_factor(columns[labels[i]]) or columns[labels[i]].type in ("logical", "character"))))]
     rn = mf.attrs["row.names"].data
     # (the matrix, a column being built and its previous step, its row and column names, the assign vector, the
     # contrasts' list, and the plan: a slot, a name and a list of picks per column)
