@@ -351,6 +351,44 @@ case("kmeans-init-array-only-refused-before", lambda: (lambda r: init_reached(
     r, lambda: KMeans(2, init=r, n_init=1).fit(np.zeros((2, 1)))))(ArrayOnly(np.array([[0.], [1.]]))))
 case("kmeans-init-set-refused-before", lambda: (lambda r: init_reached(
     r, lambda: KMeans(2, init=r, n_init=1).fit(np.zeros((2, 1)))))({0.0, 1.0}))
+# (only an ndarray's, or pandas's own DataFrame's or Series's, .shape is trusted: any other object NumPy converts through
+# __array__ or __array_interface__ is refused under the limit before it is converted, whatever shape it reports and
+# even if it is a sequence. These objects' __array__ records each call, so each row shows it is never called)
+
+
+class Liar(ArrayOnly):
+    """Reports shape (2, 1), and gives a 2x51 array from __array__."""
+    shape = (2, 1)
+
+
+class InterfaceShaped:
+    """Reports shape (2, 1), and has an __array_interface__ (a plain attribute here) describing 2x51 cells."""
+    shape = (2, 1)
+    __array_interface__ = {"shape": (2, 51), "typestr": "<f8", "version": 3}
+
+
+class SequenceWithArray(ArrayOnly):
+    """Reads as a 2x3 sequence through len() and indexing, and gives 2 x 10**7 cells from __array__."""
+
+    def __len__(self):
+        return 2
+
+    def __getitem__(self, i):
+        if not 0 <= i < 2:
+            raise IndexError(i)
+        return [0., 1., 2.]
+
+
+case("kmeans-init-shape-liar-refused-before", lambda: (lambda r: init_reached(
+    r, lambda: KMeans(2, init=r, n_init=1).fit(np.zeros((2, 1)))))(Liar(np.zeros((2, 51)))))
+case("kmeans-init-shape-array-interface-refused-before", lambda: (lambda r: init_reached(
+    r, lambda: KMeans(2, init=r, n_init=1).fit(np.zeros((2, 1)))))(InterfaceShaped()))
+# (a pandas DataFrame's own shape is trusted: charged as the centers, never converted)
+import pandas as pd
+case("kmeans-init-dataframe-2x51-refused-before", lambda: (lambda r: init_reached(
+    r, lambda: KMeans(2, init=r, n_init=1).fit(rs_km.rand(2, 51))))(pd.DataFrame(np.zeros((2, 51)))))
+case("kmeans-init-sequence-with-array-refused-before", lambda: (lambda r: init_reached(
+    r, lambda: KMeans(2, init=r, n_init=1).fit(np.zeros((2, 3)))))(SequenceWithArray(np.broadcast_to(0.0, (2, 10 ** 7)))))
 
 
 # (predict: its X wrapped in an object that records each matrix product X takes part in, as the Ridge rows do)

@@ -161,25 +161,36 @@ def _lloyd(X, weights, centers, max_iter, tol, verbose):
     return labels, _inertia(X, weights, centers, labels), centers, i + 1
 
 
+def _pandas_frame_or_series(x):
+    # (exactly Sagebrush's pandas DataFrame or Series, told by type, not by name. The name is only a filter, so that
+    # pandas is imported only for an object whose class claims to be one of them; then pandas is already loaded)
+    t = type(x)
+    if t.__name__ not in ("DataFrame", "Series") or t.__module__.split(".")[0] != "pandas":
+        return False
+    try:
+        import pandas as pd
+    except ImportError:
+        return False
+    return t is pd.DataFrame or t is pd.Series
+
+
 def _init_shape(init):
     """The shape np.asarray would give an array init, read without converting or copying it, or None where that can't
-    be learned without converting it. An array's (or a DataFrame's) own shape is used. A number, a string or None
-    reads as (). Any other sized, indexable sequence (a list, a tuple, a range, or an object with __len__ and
-    __getitem__) reads as its length, then the shape of its first element. A ragged sequence's probe can be wrong,
-    but converting that sequence fails anyway. None is returned for an object NumPy would convert through
-    __array__ or __array_interface__ (whose result can have any shape), for a sized container that can't be indexed
-    (a set, say) and for any other object."""
+    be learned without converting it.
+    - Only concrete types whose conversion can't substitute another array have their .shape trusted: an ndarray, and
+      a pandas DataFrame or Series, whose values check_array reads itself.
+    - Any other object that NumPy would convert through __array__ or __array_interface__ gives None, whatever .shape
+      it reports and even if it is a sequence: either protocol can return an array of any shape.
+    - A number, a NumPy scalar, a string or None reads as ().
+    - Any other sized, indexable sequence (a list, a tuple, a range, or an object with __len__ and __getitem__) reads
+      as its length, then the shape of its first element. A ragged sequence's probe can be wrong, but converting that
+      sequence fails anyway.
+    - A sized container that can't be indexed (a set, say), and any other object, give None."""
     dims = []
     x = init
     while len(dims) <= 64:
-        try:
-            shape = x.shape
-        except AttributeError:
-            shape = None
-        if isinstance(shape, tuple):
-            return tuple(dims) + tuple(int(n) for n in shape)
-        if x is None or isinstance(x, (Number, str, bytes)):
-            return tuple(dims)
+        if isinstance(x, np.ndarray) or _pandas_frame_or_series(x):
+            return tuple(dims) + tuple(int(n) for n in x.shape)
         try:
             x.__array__
             return None
@@ -190,6 +201,8 @@ def _init_shape(init):
             return None
         except AttributeError:
             pass
+        if x is None or isinstance(x, (Number, np.generic, str, bytes)):
+            return tuple(dims)
         try:
             n = len(x)
         except TypeError:
