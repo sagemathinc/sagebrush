@@ -7,6 +7,11 @@
 //! memory model, what is enforced and what the host must guarantee). A job that fails a check returns 0
 //! having written nothing. `nd_gemm_part`, `nd_solve` (single-threaded, numerics-core P2b-1) and `nd_potrf`
 //! (single-threaded, CHOL-1) are the only exports that write memory.
+//!
+//! Stop (the browser's): `nd_solve` and `nd_potrf` ask the host's `sb.poll` import at coarse points of their
+//! work ([`crate::stop`]: at most some tens of millions of flops apart) and, while it answers 1 (a Stop
+//! pending), give up and report "interrupted". `nd_gemm_part` never asks: its host splits a product into row
+//! panels and polls between them.
 
 use crate::boundary::{check_part, check_potrf, check_solve, desc_region, desc_region_of, pool_regions, Facts, Pool, DESC_WORDS, POTRF_DESC_WORDS, POTRF_REPORT_WORDS, REPORT_WORDS, SOLVE_DESC_WORDS};
 use crate::gemm::{gemm_cols, partition, scratch_len, Kernel, Mat};
@@ -17,6 +22,20 @@ use core::sync::atomic::{AtomicU32, Ordering::{AcqRel, Acquire, Relaxed, Release
 extern "C" {
     /// The linker's end of the module's own memory (static data and its stack): the host's part starts here.
     static __heap_base: u8;
+}
+
+#[link(wasm_import_module = "sb")]
+extern "C" {
+    /// The host's Stop flag: 1 while a Stop is pending (the host doesn't consume it: it goes on answering 1),
+    /// else 0. It takes nothing and reads or writes none of this module's memory.
+    fn poll() -> i32;
+}
+
+/// Whether the host has a Stop pending (`sb.poll`: the solve's and the factorization's [`crate::stop::Poll`]).
+#[allow(unsafe_code)]
+fn stop_pending() -> bool {
+    // SAFETY: a host import with no arguments returning an i32, touching none of this module's memory
+    unsafe { poll() != 0 }
 }
 
 /// The memory's current size in bytes (64-bit: a 4 GiB memory is 2^32).
@@ -134,16 +153,18 @@ pub unsafe extern "C" fn nd_gemm_part(desc: u32, id: u32) -> u32 {
     gemm_cols(&am, &bm, cv, j.m.max(1), j0, j1, sv) as u32
 }
 
-/// X = A \\ B on one thread (numerics-core P2b-2: [`crate::solve::solve`] in the descriptor's mode: gesv, LU
+/// X = A \\ B on one thread (numerics-core P2b-2: [`crate::solve::solve_polled`] in the descriptor's mode: gesv, LU
 /// whatever A is, no estimate (rcond NaN), as NumPy's solve; or MATLAB, the structure pass, then the diagonal,
 /// triangular, Cholesky or LU path, and rcond from the factors, as mldivide): A is overwritten by its LU factors
 /// on the LU paths, B by X, ipiv and work are used, and the report is written as [status, first zero diagonal
 /// element or pivot's column, kernel name address, kernel name length, structure, rcond's f64 bits (low word,
 /// high word)]: status 1 solved, 2 solved with an exactly zero diagonal element or pivot (Inf/NaN in X; rcond
-/// 0), 3 not computed (A or B has an Inf or NaN; rcond NaN), 4 solved but nearly singular (0 < rcond < eps);
-/// structure 0 general (LU), 1 diagonal, 2 upper triangular, 3 lower triangular, 4 symmetric positive definite
-/// (Cholesky), 5 symmetric with a positive diagonal but not positive definite (Cholesky failed, then LU).
-/// Returns 1, or 0 if the job was refused, having written nothing.
+/// 0), 3 not computed (A or B has an Inf or NaN; rcond NaN), 4 solved but nearly singular (0 < rcond < eps),
+/// 5 interrupted (the host's `sb.poll` said a Stop is pending: the solve was abandoned at a poll point, A, B,
+/// ipiv and work hold nothing meaningful, and the report is [5, 0, kernel name address, kernel name length, 0,
+/// NaN's bits]); structure 0 general (LU), 1 diagonal, 2 upper triangular, 3 lower triangular, 4 symmetric
+/// positive definite (Cholesky), 5 symmetric with a positive diagonal but not positive definite (Cholesky
+/// failed, then LU). Returns 1 (a stopped job included), or 0 if the job was refused, having written nothing.
 ///
 /// Checked here, before any pointer is read or slice made ([`check_solve`]): the descriptor is 4-aligned and
 /// in the host's part; each of the five regions (A, B, ipiv, work, report) is aligned, nonzero, at or above
@@ -184,7 +205,12 @@ pub unsafe extern "C" fn nd_solve(desc: u32) -> u32 {
     let ipiv: &mut [usize] = if j.n == 0 { &mut [] } else { core::slice::from_raw_parts_mut(with_exposed_provenance_mut(j.ipiv), j.n) };
     let work: &mut [f64] = if j.work_len == 0 { &mut [] } else { core::slice::from_raw_parts_mut(with_exposed_provenance_mut(j.work), j.work_len) };
     let report: &mut [u32] = core::slice::from_raw_parts_mut(with_exposed_provenance_mut(j.report), REPORT_WORDS);
-    let Ok(rep) = crate::solve::solve(kern, j.mode, a, j.n, j.lda, b, j.nrhs, j.ldb, ipiv, work) else { return 0 };
+    let Ok(done) = crate::solve::solve_polled(kern, j.mode, a, j.n, j.lda, b, j.nrhs, j.ldb, ipiv, work, crate::stop::Poll::new(&stop_pending)) else { return 0 };
+    let Ok(rep) = done else {
+        let nan = f64::NAN.to_bits();
+        report.copy_from_slice(&[5, 0, kern.name().as_ptr() as usize as u32, kern.name().len() as u32, 0, nan as u32, (nan >> 32) as u32]);
+        return 1;
+    };
     use crate::solve::{Status, Structure};
     let (code, col) = match rep.status {
         Status::Solved => (1, 0),
@@ -205,10 +231,12 @@ pub unsafe extern "C" fn nd_solve(desc: u32) -> u32 {
     1
 }
 
-/// A = R'R on one thread ([`crate::chol::potrf`], numerics-core CHOL-1): R overwrites A's upper triangle (A's
+/// A = R'R on one thread ([`crate::chol::potrf_polled`], numerics-core CHOL-1): R overwrites A's upper triangle (A's
 /// strictly lower part is not meaningful afterwards), work is used, and the report is written as [status, column, kernel
 /// name address, kernel name length]: status 1 factored, 2 not positive definite at the 1-based column (A then
-/// holds a partial factorization). Returns 1, or 0 if the job was refused, having written nothing.
+/// holds a partial factorization), 3 interrupted (the host's `sb.poll` said a Stop is pending: abandoned at a
+/// poll point, A and work hold nothing meaningful; column 0). Returns 1 (a stopped job included), or 0 if the
+/// job was refused, having written nothing.
 ///
 /// Checked here, before any pointer is read or slice made ([`check_potrf`]): as [`nd_solve`]'s rules, for the
 /// three regions A, work and report; lda >= max(n, 1); work holds `potrf_work_len(n)`.
@@ -237,10 +265,11 @@ pub unsafe extern "C" fn nd_potrf(desc: u32) -> u32 {
     let a: &mut [f64] = if a_len == 0 { &mut [] } else { core::slice::from_raw_parts_mut(with_exposed_provenance_mut(j.a), a_len) };
     let work: &mut [f64] = if j.work_len == 0 { &mut [] } else { core::slice::from_raw_parts_mut(with_exposed_provenance_mut(j.work), j.work_len) };
     let report: &mut [u32] = core::slice::from_raw_parts_mut(with_exposed_provenance_mut(j.report), POTRF_REPORT_WORDS);
-    let Ok(info) = crate::chol::potrf(kern, a, j.n, j.lda, work) else { return 0 };
+    let Ok(info) = crate::chol::potrf_polled(kern, a, j.n, j.lda, work, crate::stop::Poll::new(&stop_pending)) else { return 0 };
     let (code, col) = match info {
-        None => (1, 0),
-        Some(k) => (2, k as u32 + 1),
+        Ok(None) => (1, 0),
+        Ok(Some(k)) => (2, k as u32 + 1),
+        Err(crate::stop::Stopped) => (3, 0),
     };
     report.copy_from_slice(&[code, col, kern.name().as_ptr() as usize as u32, kern.name().len() as u32]);
     1

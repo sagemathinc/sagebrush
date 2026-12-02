@@ -173,7 +173,8 @@ pub fn check_part(desc: u64, d: &[u32; DESC_WORDS], pool: Option<&Pool>, id: u64
 /// [`REPORT_WORDS`] u32s; mode 1 gesv, 2 MATLAB ([`crate::solve::Mode`]), any other value refused).
 pub const SOLVE_DESC_WORDS: usize = 13;
 /// The solve's report: [status, first zero diagonal or pivot column, kernel name address, kernel name length,
-/// structure, rcond's f64 bits low word, high word].
+/// structure, rcond's f64 bits low word, high word]; status 1 solved, 2 singular, 3 not computed (non-finite),
+/// 4 nearly singular, 5 interrupted (a Stop: [`crate::stop`]; the other words then carry nothing).
 pub const REPORT_WORDS: usize = 7;
 
 /// A solve that passed [`check_solve`]: byte addresses and sizes.
@@ -239,7 +240,8 @@ pub fn check_solve(desc: u64, d: &[u32; SOLVE_DESC_WORDS], l: &Facts) -> Option<
 /// [`POTRF_REPORT_WORDS`] u32s).
 pub const POTRF_DESC_WORDS: usize = 8;
 /// The Cholesky report: [status, first column whose pivot is not positive (1-based; 0 if none), kernel name
-/// address, kernel name length].
+/// address, kernel name length]; status 1 factored, 2 not positive definite, 3 interrupted (a Stop:
+/// [`crate::stop`]).
 pub const POTRF_REPORT_WORDS: usize = 4;
 
 /// A Cholesky factorization that passed [`check_potrf`]: byte addresses and sizes.

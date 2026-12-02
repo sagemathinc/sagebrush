@@ -34,7 +34,7 @@ for (const MOD of MODULES) {
 
   function instance(pages: number) {
     const memory = new WebAssembly.Memory({ initial: pages, maximum: 65536, shared: true });
-    const ex = new WebAssembly.Instance(new WebAssembly.Module(bytes), { env: { memory } }).exports as unknown as Exports;
+    const ex = new WebAssembly.Instance(new WebAssembly.Module(bytes), { env: { memory }, sb: { poll: () => 0 } }).exports as unknown as Exports;
     return { memory, ex };
   }
   const SCRATCH_LEN = instance(256).ex.nd_info(0);
@@ -274,7 +274,7 @@ for (const MOD of MODULES) {
   const workerSrc = `
     const { workerData, parentPort } = require("node:worker_threads");
     const { bytes, memory, desc, id, stackTop } = workerData;
-    const ex = new WebAssembly.Instance(new WebAssembly.Module(bytes), { env: { memory } }).exports;
+    const ex = new WebAssembly.Instance(new WebAssembly.Module(bytes), { env: { memory }, sb: { poll: () => 0 } }).exports;
     ex.__stack_pointer.value = stackTop;
     parentPort.postMessage(ex.nd_gemm_part(desc, id));`;
   function onWorker(memory: WebAssembly.Memory, desc: number, id: number, stackTop: number) {
@@ -329,3 +329,11 @@ for (const MOD of MODULES) {
     assert.equal(ex.nd_gemm_part(BASE, 0), 1, "a (2^31 - 8)-byte A was refused");
   });
 }
+
+// The module imports only what src/runtime/nd.ts gives every instance (and nd-helper.ts its helpers): env.memory and
+// sb.poll. A new import would fail to link there; this names it at review time instead.
+test("engine/nd's module imports only env.memory and sb.poll, what the runtime supplies", () => {
+  const nd = readFileSync(join(root, "wasm", "sagebrush-nd.wasm"));
+  const got = WebAssembly.Module.imports(new WebAssembly.Module(nd)).map((i) => `${i.module}.${i.name}`);
+  assert.deepEqual(got.filter((k) => k !== "env.memory" && k !== "sb.poll"), []);
+});

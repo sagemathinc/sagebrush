@@ -19,7 +19,8 @@ const GEN = 0, DONE = 1, FAIL = 2;
 const STALL_MS = 15000;
 
 function instantiate(module: WebAssembly.Module, memory: WebAssembly.Memory, stackTop: number): Exports {
-  const ex = new WebAssembly.Instance(module, { env: { memory } }).exports as unknown as Exports;
+  // (sb.poll: the module's Stop import, as src/runtime/nd-helper.ts gives its helpers: never a Stop here)
+  const ex = new WebAssembly.Instance(module, { env: { memory }, sb: { poll: () => 0 } }).exports as unknown as Exports;
   ex.__stack_pointer.value = stackTop;
   return ex;
 }

@@ -20,8 +20,14 @@
 //! **Pivots** (LAPACK's idamax): the largest |a| in the column, the first on ties, a NaN never chosen after
 //! the first element (comparisons with NaN are false). An exact zero pivot is not an error: like dgetf2 the
 //! factorization goes on (that column is left unscaled) and the first one is reported.
+//!
+//! **Stopping** ([`crate::stop`]): the `_polled` entries ask their [`Poll`] at each node of the recursive LU
+//! and of the triangular solves (before its work), inside each GEMM update (per MC x KC x NC block), and every
+//! [`cols_per_poll`] right-hand sides of a direct substitution; a yes unwinds as `Err(Stopped)`. Nothing else
+//! changes: with a poll that says no, the bits are the unpolled entries'.
 
 use crate::gemm::{scratch_len, span, Kernel, Mat};
+use crate::stop::{cols_per_poll, Poll, Stopped};
 
 /// At or below this many columns, a panel is factored unblocked (dgetf2); above it, recursively (dgetrf2).
 pub const LU_SMALL: usize = 64;
@@ -235,23 +241,25 @@ fn sub4x2(c: &mut [f64], d: &mut [f64], l: [&[f64]; 4], t: [f64; 4], u: [f64; 4]
 }
 
 /// The recursive LU of the m x n panel (the module's steps 1-6). `work` holds a GEMM scratch then at least
-/// min(m, n) * n more elements (checked by the public entry).
+/// min(m, n) * n more elements (checked by the public entry). `poll` is asked first (so before each unblocked
+/// panel: at most about 2 m LU_SMALL^2 flops), then within steps 3 and 4 and by the recursive calls.
 #[allow(clippy::too_many_arguments)]
-fn getrf_rec(kern: Kernel, a: &mut [f64], lda: usize, m: usize, n: usize, ipiv: &mut [usize], work: &mut [f64]) -> Option<usize> {
+fn getrf_rec(kern: Kernel, a: &mut [f64], lda: usize, m: usize, n: usize, ipiv: &mut [usize], work: &mut [f64], poll: Poll) -> Result<Option<usize>, Stopped> {
+    poll.check()?;
     let mn = m.min(n);
     if n <= LU_SMALL || mn <= 1 {
-        return if n <= GETF2_TINY { getf2(a, lda, m, n, ipiv) } else { getf2b_on(kern, a, lda, m, n, ipiv) };
+        return Ok(if n <= GETF2_TINY { getf2(a, lda, m, n, ipiv) } else { getf2b_on(kern, a, lda, m, n, ipiv) });
     }
     let (n1, n2) = (mn / 2, n - mn / 2);
     let (left, right) = a.split_at_mut(n1 * lda);
     // 1. the tall left panel
-    let info1 = getrf_rec(kern, left, lda, m, n1, &mut ipiv[..n1], work);
+    let info1 = getrf_rec(kern, left, lda, m, n1, &mut ipiv[..n1], work, poll)?;
     // 2. its interchanges across the right half
     laswp(right, lda, n2, ipiv, 0, n1);
     // 3. A12 := L11^-1 A12, in place (L11 is in the left half, A12 in the right)
     let (scratch, rest) = work.split_at_mut(scratch_len());
     let (w, rest) = rest.split_at_mut(n1 * n2);
-    trsm_lower_unit(kern, &left[..], lda, n1, right, lda, n2, rest, scratch);
+    trsm_lower_unit(kern, &left[..], lda, n1, right, lda, n2, rest, scratch, poll)?;
     // 4. A22 := A22 - A21 A12, from a copy of A12 (A12 and A22 share columns: one is read, the other written)
     for j in 0..n2 {
         w[j * n1..(j + 1) * n1].copy_from_slice(&right[j * lda..j * lda + n1]);
@@ -259,14 +267,14 @@ fn getrf_rec(kern: Kernel, a: &mut [f64], lda: usize, m: usize, n: usize, ipiv: 
     if m > n1 {
         let a21 = Mat::new(&left[n1..], m - n1, n1, lda).expect("A21 lies in the left panel");
         let a12 = Mat::new(w, n1, n2, n1).expect("A12's copy");
-        let ok = kern.gemm_update(&a21, &a12, &mut right[n1..], lda, scratch);
+        let ok = kern.gemm_update_polled(&a21, &a12, &mut right[n1..], lda, scratch, poll)?;
         debug_assert!(ok);
     }
     // 5. A22's LU, its pivots offset into the panel's rows
     let mut info = info1;
     if m > n1 {
         let k2 = mn - n1;
-        let info2 = getrf_rec(kern, &mut right[n1..], lda, m - n1, n2, &mut ipiv[n1..mn], work);
+        let info2 = getrf_rec(kern, &mut right[n1..], lda, m - n1, n2, &mut ipiv[n1..mn], work, poll)?;
         for p in &mut ipiv[n1..mn] {
             *p += n1;
         }
@@ -276,7 +284,7 @@ fn getrf_rec(kern: Kernel, a: &mut [f64], lda: usize, m: usize, n: usize, ipiv: 
         // 6. A22's interchanges back across the left half
         laswp(left, lda, n1, ipiv, n1, n1 + k2);
     }
-    info
+    Ok(info)
 }
 
 /// One column of X := L^-1 X (unit lower, n x n, leading dimension `ldl`) by forward substitution, blocked by
@@ -356,20 +364,33 @@ pub(crate) fn upper_col(u: &[f64], ldu: usize, n: usize, col: &mut [f64]) {
 
 /// X := L^-1 X for the n x n unit lower triangle of `l` (leading dimension `ldl`) and the n x r matrix X
 /// (`x`, leading dimension `ldx`): top first, then the bottom updated, then the bottom (dtrsm, left, lower,
-/// no transpose, unit). `tmp` holds at least (n / 2) * r elements; `scratch` is a GEMM scratch.
+/// no transpose, unit). `tmp` holds at least (n / 2) * r elements; `scratch` is a GEMM scratch. `poll` is
+/// asked first, by the GEMM update and the halves, and every [`cols_per_poll`] columns of a direct solve
+/// (each column's bits don't depend on the grouping: [`lower_unit_pairs`]).
 #[allow(clippy::too_many_arguments)]
-fn trsm_lower_unit(kern: Kernel, l: &[f64], ldl: usize, n: usize, x: &mut [f64], ldx: usize, r: usize, tmp: &mut [f64], scratch: &mut [f64]) {
+fn trsm_lower_unit(kern: Kernel, l: &[f64], ldl: usize, n: usize, x: &mut [f64], ldx: usize, r: usize, tmp: &mut [f64], scratch: &mut [f64], poll: Poll) -> Result<(), Stopped> {
     if n == 0 || r == 0 {
-        return;
+        return Ok(());
     }
+    poll.check()?;
     if n <= TRSM_SMALL || r <= TRSM_NARROW {
-        for j in lower_unit_pairs(kern, l, ldl, n, x, ldx, r)..r {
-            lower_unit_col(l, ldl, n, &mut x[j * ldx..j * ldx + n]);
+        let step = cols_per_poll(poll, n);
+        let mut j0 = 0;
+        while j0 < r {
+            if j0 > 0 {
+                poll.check()?;
+            }
+            // (columns j0..j0 + rc: a multiple of four unless the last)
+            let (xc, rc) = (&mut x[j0 * ldx..], step.min(r - j0));
+            for j in lower_unit_pairs(kern, l, ldl, n, xc, ldx, rc)..rc {
+                lower_unit_col(l, ldl, n, &mut xc[j * ldx..j * ldx + n]);
+            }
+            j0 += rc;
         }
-        return;
+        return Ok(());
     }
     let h = n / 2;
-    trsm_lower_unit(kern, l, ldl, h, x, ldx, r, tmp, scratch);
+    trsm_lower_unit(kern, l, ldl, h, x, ldx, r, tmp, scratch, poll)?;
     // X2 := X2 - L21 X1 (X1 copied: X1 and X2 share columns)
     let (t, rest) = tmp.split_at_mut(h * r);
     for j in 0..r {
@@ -377,37 +398,48 @@ fn trsm_lower_unit(kern: Kernel, l: &[f64], ldl: usize, n: usize, x: &mut [f64],
     }
     let l21 = Mat::new(&l[h..], n - h, h, ldl).expect("L21 lies in the triangle");
     let x1 = Mat::new(t, h, r, h).expect("X1's copy");
-    let ok = kern.gemm_update(&l21, &x1, &mut x[h..], ldx, scratch);
+    let ok = kern.gemm_update_polled(&l21, &x1, &mut x[h..], ldx, scratch, poll)?;
     debug_assert!(ok);
-    trsm_lower_unit(kern, &l[h + h * ldl..], ldl, n - h, &mut x[h..], ldx, r, rest, scratch);
+    trsm_lower_unit(kern, &l[h + h * ldl..], ldl, n - h, &mut x[h..], ldx, r, rest, scratch, poll)
 }
 
 /// X := U^-1 X for the n x n upper triangle of `u` (non-unit diagonal) and the n x r X: bottom first, then the
 /// top updated, then the top (dtrsm, left, upper, no transpose, non-unit; a zero x_k skips its division, as
-/// the reference BLAS does). `tmp` holds at least (n - n / 2) * r elements.
+/// the reference BLAS does). `tmp` holds at least (n - n / 2) * r elements. `poll` as [`trsm_lower_unit`]'s.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn trsm_upper(kern: Kernel, u: &[f64], ldu: usize, n: usize, x: &mut [f64], ldx: usize, r: usize, tmp: &mut [f64], scratch: &mut [f64]) {
+pub(crate) fn trsm_upper(kern: Kernel, u: &[f64], ldu: usize, n: usize, x: &mut [f64], ldx: usize, r: usize, tmp: &mut [f64], scratch: &mut [f64], poll: Poll) -> Result<(), Stopped> {
     if n == 0 || r == 0 {
-        return;
+        return Ok(());
     }
+    poll.check()?;
     if n <= TRSM_SMALL || r <= TRSM_NARROW {
-        for j in upper_pairs(kern, u, ldu, n, x, ldx, r)..r {
-            upper_col(u, ldu, n, &mut x[j * ldx..j * ldx + n]);
+        let step = cols_per_poll(poll, n);
+        let mut j0 = 0;
+        while j0 < r {
+            if j0 > 0 {
+                poll.check()?;
+            }
+            // (columns j0..j0 + rc: a multiple of four unless the last)
+            let (xc, rc) = (&mut x[j0 * ldx..], step.min(r - j0));
+            for j in upper_pairs(kern, u, ldu, n, xc, ldx, rc)..rc {
+                upper_col(u, ldu, n, &mut xc[j * ldx..j * ldx + n]);
+            }
+            j0 += rc;
         }
-        return;
+        return Ok(());
     }
     let h = n / 2;
     // X2 := U22^-1 X2 (the bottom), then X1 := X1 - U12 X2, then X1 := U11^-1 X1
-    trsm_upper(kern, &u[h + h * ldu..], ldu, n - h, &mut x[h..], ldx, r, tmp, scratch);
+    trsm_upper(kern, &u[h + h * ldu..], ldu, n - h, &mut x[h..], ldx, r, tmp, scratch, poll)?;
     let (t, rest) = tmp.split_at_mut((n - h) * r);
     for j in 0..r {
         t[j * (n - h)..(j + 1) * (n - h)].copy_from_slice(&x[h + j * ldx..n + j * ldx]);
     }
     let u12 = Mat::new(&u[h * ldu..], h, n - h, ldu).expect("U12 lies in the triangle");
     let x2 = Mat::new(t, n - h, r, n - h).expect("X2's copy");
-    let ok = kern.gemm_update(&u12, &x2, x, ldx, scratch);
+    let ok = kern.gemm_update_polled(&u12, &x2, x, ldx, scratch, poll)?;
     debug_assert!(ok);
-    trsm_upper(kern, u, ldu, h, x, ldx, r, rest, scratch);
+    trsm_upper(kern, u, ldu, h, x, ldx, r, rest, scratch, poll)
 }
 
 /// The workspace [`getrf`] needs for an m x n matrix: a GEMM scratch and min(m, n) * n more; `None` if that
@@ -438,6 +470,13 @@ pub enum Refused {
 /// `ipiv[k]` (k < min(m, n)) is the row interchanged with row k. Returns the first zero pivot's column (an
 /// exactly singular U; the factorization still completes, as dgetrf's info > 0), or why it was refused.
 pub fn getrf(kern: Kernel, a: &mut [f64], m: usize, n: usize, lda: usize, ipiv: &mut [usize], work: &mut [f64]) -> Result<Option<usize>, Refused> {
+    getrf_polled(kern, a, m, n, lda, ipiv, work, Poll::NEVER).map(Stopped::never)
+}
+
+/// [`getrf`], asking `poll` at the module's poll points: `Ok(Err(Stopped))` when it says yes (A and ipiv
+/// then unspecified); the same checks, refusals and bits otherwise.
+#[allow(clippy::too_many_arguments)]
+pub fn getrf_polled(kern: Kernel, a: &mut [f64], m: usize, n: usize, lda: usize, ipiv: &mut [usize], work: &mut [f64], poll: Poll) -> Result<Result<Option<usize>, Stopped>, Refused> {
     match span(m, n, lda) {
         Some(need) if a.len() >= need => {}
         _ => return Err(Refused::Layout),
@@ -450,15 +489,22 @@ pub fn getrf(kern: Kernel, a: &mut [f64], m: usize, n: usize, lda: usize, ipiv: 
         _ => return Err(Refused::Work),
     }
     if m == 0 || n == 0 {
-        return Ok(None);
+        return Ok(Ok(None));
     }
-    Ok(getrf_rec(kern, a, lda, m, n, &mut ipiv[..m.min(n)], work))
+    Ok(getrf_rec(kern, a, lda, m, n, &mut ipiv[..m.min(n)], work, poll))
 }
 
 /// X = A^-1 B from [`getrf`]'s factors of the n x n A: B (n x r, leading dimension `ldb`) is overwritten by X.
 /// Applies P, then L^-1, then U^-1 (dgetrs). A zero pivot gives the Inf and NaN that division by it gives.
 #[allow(clippy::too_many_arguments)]
 pub fn getrs(kern: Kernel, lu: &[f64], n: usize, lda: usize, ipiv: &[usize], b: &mut [f64], r: usize, ldb: usize, work: &mut [f64]) -> Result<(), Refused> {
+    getrs_polled(kern, lu, n, lda, ipiv, b, r, ldb, work, Poll::NEVER).map(Stopped::never)
+}
+
+/// [`getrs`], asking `poll` at the module's poll points: `Ok(Err(Stopped))` when it says yes (B then
+/// unspecified).
+#[allow(clippy::too_many_arguments)]
+pub fn getrs_polled(kern: Kernel, lu: &[f64], n: usize, lda: usize, ipiv: &[usize], b: &mut [f64], r: usize, ldb: usize, work: &mut [f64], poll: Poll) -> Result<Result<(), Stopped>, Refused> {
     match (span(n, n, lda), span(n, r, ldb)) {
         (Some(na), Some(nb)) if lu.len() >= na && b.len() >= nb => {}
         _ => return Err(Refused::Layout),
@@ -471,13 +517,11 @@ pub fn getrs(kern: Kernel, lu: &[f64], n: usize, lda: usize, ipiv: &[usize], b: 
         _ => return Err(Refused::Work),
     }
     if n == 0 || r == 0 {
-        return Ok(());
+        return Ok(Ok(()));
     }
     laswp(b, ldb, r, ipiv, 0, n);
     let (scratch, tmp) = work.split_at_mut(scratch_len());
-    trsm_lower_unit(kern, lu, lda, n, b, ldb, r, tmp, scratch);
-    trsm_upper(kern, lu, lda, n, b, ldb, r, tmp, scratch);
-    Ok(())
+    Ok(trsm_lower_unit(kern, lu, lda, n, b, ldb, r, tmp, scratch, poll).and_then(|()| trsm_upper(kern, lu, lda, n, b, ldb, r, tmp, scratch, poll)))
 }
 
 /// What [`solve`] found.
@@ -518,6 +562,13 @@ pub fn solve_work_len(n: usize, r: usize) -> Option<usize> {
 /// (overwritten by X): one pass checking that A and B are finite, then [`getrf`] and [`getrs`].
 #[allow(clippy::too_many_arguments)]
 pub fn solve(kern: Kernel, a: &mut [f64], n: usize, lda: usize, b: &mut [f64], r: usize, ldb: usize, ipiv: &mut [usize], work: &mut [f64]) -> Result<Status, Refused> {
+    solve_polled(kern, a, n, lda, b, r, ldb, ipiv, work, Poll::NEVER).map(Stopped::never)
+}
+
+/// [`solve`], asking `poll` at the module's poll points (in [`getrf_polled`] and [`getrs_polled`]):
+/// `Ok(Err(Stopped))` when it says yes (A, B, ipiv and work then unspecified).
+#[allow(clippy::too_many_arguments)]
+pub fn solve_polled(kern: Kernel, a: &mut [f64], n: usize, lda: usize, b: &mut [f64], r: usize, ldb: usize, ipiv: &mut [usize], work: &mut [f64], poll: Poll) -> Result<Result<Status, Stopped>, Refused> {
     match (span(n, n, lda), span(n, r, ldb)) {
         (Some(na), Some(nb)) if a.len() >= na && b.len() >= nb => {}
         _ => return Err(Refused::Layout),
@@ -531,16 +582,21 @@ pub fn solve(kern: Kernel, a: &mut [f64], n: usize, lda: usize, b: &mut [f64], r
     }
     if n == 0 {
         // (an empty system: nothing to check, factor or solve; B's columns are empty, whatever ldb says)
-        return Ok(Status::Solved);
+        return Ok(Ok(Status::Solved));
     }
     // (branch-free: the sum of x - x over every element is 0 exactly when all are finite)
     let bad = |m: &[f64], rows: usize, cols: usize, ld: usize| (0..cols).map(|j| nonfinite(&m[j * ld..j * ld + rows])).sum::<f64>();
     if bad(a, n, n, lda) + bad(b, n, r, ldb) != 0.0 {
-        return Ok(Status::NonFinite);
+        return Ok(Ok(Status::NonFinite));
     }
-    let info = getrf(kern, a, n, n, lda, ipiv, work)?;
-    getrs(kern, a, n, lda, ipiv, b, r, ldb, work)?;
-    Ok(info.map_or(Status::Solved, Status::Singular))
+    let info = match getrf_polled(kern, a, n, n, lda, ipiv, work, poll)? {
+        Ok(info) => info,
+        Err(Stopped) => return Ok(Err(Stopped)),
+    };
+    if let Err(Stopped) = getrs_polled(kern, a, n, lda, ipiv, b, r, ldb, work, poll)? {
+        return Ok(Err(Stopped));
+    }
+    Ok(Ok(info.map_or(Status::Solved, Status::Singular)))
 }
 
 /// Native only: [`lower_unit_col`] on columns j, j+1 of X for each pair of right-hand sides, the rows below a
@@ -1267,9 +1323,9 @@ pub(crate) mod tests {
         let mut tmp = vec![0.0; n * r];
         let mut scratch = vec![0.0; scratch_len()];
         let mut x = x0.to_vec();
-        trsm_lower_unit(Kernel::Scalar, l, n, n, &mut x, n, r, &mut tmp, &mut scratch);
+        trsm_lower_unit(Kernel::Scalar, l, n, n, &mut x, n, r, &mut tmp, &mut scratch, Poll::NEVER).unwrap();
         let mut y = x0.to_vec();
-        trsm_upper(Kernel::Scalar, u, n, n, &mut y, n, r, &mut tmp, &mut scratch);
+        trsm_upper(Kernel::Scalar, u, n, n, &mut y, n, r, &mut tmp, &mut scratch, Poll::NEVER).unwrap();
         (x, y)
     }
 
@@ -1326,7 +1382,7 @@ pub(crate) mod tests {
             }
             let mut tmp = vec![0.0; n * r];
             let mut scratch = vec![0.0; scratch_len()];
-            trsm_lower_unit(Kernel::Scalar, &l, n, n, &mut xp, ldx, r, &mut tmp, &mut scratch);
+            trsm_lower_unit(Kernel::Scalar, &l, n, n, &mut xp, ldx, r, &mut tmp, &mut scratch, Poll::NEVER).unwrap();
             for j in 0..r {
                 assert!(same_bits(&xp[j * ldx..j * ldx + n], &x[j * n..(j + 1) * n]), "ldx n={n} r={r} j={j}");
                 assert!(xp[j * ldx + n..(j + 1) * ldx].iter().all(|&v| v == 7.0), "padding written");

@@ -107,3 +107,27 @@ test("np.arange with one value and a step past int64 is that value (int64 and ui
     "import numpy as np\nprint([np.arange(0, 1, s, dtype=d).tolist() for s in (10**400, -10**400, 10**30) for d in (np.int64, np.uint64)])"], { encoding: "utf8" });
   assert.equal(out, "[[0], [0], [], [], [0], [0]]\n");
 });
+
+// engine/nd's single-call LU and Cholesky (inv, solve, det, slogdet and cholesky at their engine/nd sizes) poll through
+// the module's own sb.poll import; a module pinned before it has no such import, and this waits for the one that does
+const ndPolls = (() => {
+  try {
+    const bytes = require("node:fs").readFileSync(DIST + "/../wasm/sagebrush-nd.wasm");
+    return WebAssembly.Module.imports(new WebAssembly.Module(bytes)).some((i) => i.module === "sb" && i.name === "poll");
+  } catch {
+    return false;
+  }
+})();
+const ndCases: [string, string, string, string, string][] = [
+  ["inv", "A = np.random.default_rng(1).random((3000, 3000))", "np.linalg.inv(A)", `np.linalg.inv(${B} + np.eye(2)).round(6).tolist()`, "[[2.0, -0.5], [-1.0, 0.5]]"],
+  ["solve", "A = np.random.default_rng(1).random((3000, 3000)); y = np.ones(3000)", "np.linalg.solve(A, y)", `np.linalg.solve(${B} + np.eye(2), np.ones(2)).round(6).tolist()`, "[1.5, -0.5]"],
+  ["det", "A = np.random.default_rng(1).random((3000, 3000))", "np.linalg.det(A)", `round(float(np.linalg.det(${B} + np.eye(2))), 6)`, "2.0"],
+  ["cholesky", "A = np.random.default_rng(1).random((3000, 3000)); A = A @ A.T + 3000 * np.eye(3000)", "np.linalg.cholesky(A)", "np.linalg.cholesky(np.array([[4.0, 2.0], [2.0, 5.0]])).tolist()", "[[2.0, 0.0], [1.0, 2.0]]"],
+];
+for (const [name, setup, call, after, want] of ndCases) {
+  test(`Stop interrupts np.linalg.${name} at 3000 (engine/nd's poll), and numpy works after it (EN11d §5)`, { skip: ndPolls ? false : "the pinned engine/nd module has no sb.poll import yet" }, async () => {
+    const { last, late } = await interruptAfter("import numpy as np\n" + setup, run(call, after), 500);
+    assert.equal(last, `ValueError: KeyboardInterrupt ${want}`);
+    assert.ok(late >= 0 && late < 1000, `${late} ms`);
+  });
+}
