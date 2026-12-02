@@ -1775,9 +1775,15 @@ class Typeset:
         except MemoryError as e:
             # (a copy, made without a traceback: the frames of the refused
             # render, and the partial text they hold, are not kept, whatever
-            # the raise below attaches to e itself)
-            kept = type(e).__new__(type(e), *e.args)
-            kept.__dict__.update(e.__dict__)
+            # the raise below attaches to e itself; made by MemoryError's own
+            # __new__, never a subclass's, whose signature may differ, and
+            # e itself if even that fails, as the refusal must be kept)
+            try:
+                kept = MemoryError.__new__(type(e))
+                kept.args = e.args
+                kept.__dict__.update(e.__dict__)
+            except Exception:
+                kept = e.with_traceback(None)
             self._bundle_refused = kept
             raise
 
