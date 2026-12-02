@@ -562,3 +562,11 @@ The B12 grid is rerun after each PR, with the per-observation diff above.
      table's patterns X1 to X5;
    - each exception has its row and its reason, and a new one enters the list only with a Sage 10.10 row in the same
      PR.
+
+   **X7: Sage's Integer is a subclass of Python's `int`, a deliberate difference from Sage** (design/integer.md
+   section 2; decided Dec 1, 2026). In Sagebrush `isinstance(ZZ(2), int)` is True, where Sage gives False; Sage mode's
+   Integer is the runtime's native type (`sage.rings.integer.Integer`, `src/runtime/integer.ts`), an `int` subclass,
+   and its row pins the True. The project lead calls it an improvement over Sage, not a compromise:
+
+   > "in sagemath I WANTED to do that, but it's just not possible, because in sage Integer is a Cython extension type
+   > and it can't derive from built in types. So I'm glad we can do this in sagebrush."
