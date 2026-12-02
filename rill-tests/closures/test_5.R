@@ -62,3 +62,15 @@ f <- function(x){on.exit(cat("exit\n"));x}
 i <- 0L
 repeat {i <- i+1L;for(j in sqrt(f(break))) 0;if(i>3L) break}
 i
+#-- caller-promise-break-through-callee-sequence
+f <- function(x) for(j in x) 0
+for(i in 1:3) f(break)
+i
+#-- caller-promise-next-through-callee-sequence-cleanup
+f <- function(x){on.exit(cat("exit\n"));for(j in x) 0}
+for(i in 1:3) f(next)
+i
+#-- caller-promise-break-through-callee-transparent-sequence
+f <- function(x){on.exit(cat("exit\n"));for(j in sqrt(x)) 0}
+for(i in 1:3) f(break)
+i

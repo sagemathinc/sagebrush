@@ -1158,12 +1158,16 @@ class Session:
                 return self._transfer(_LoopJump(call, scope), i, frame, konts)
             if frame[0] in ("closure", "closure_exit", "promise"):
                 current = frame[2]
-                if frame[0] != "promise":
+                if frame[0] != "promise" and current is scope:
                     opaque = True
                     if closure is None:
                         closure = frame[1].call
             elif frame[0] == "environment":
                 current = frame[1]
+            # A promise can run in its caller's environment while its callee's for sequence remains on
+            # the continuation stack. Only the loop owner's environment contributes sequence barriers.
+            if current is not scope:
+                continue
             if frame[0] == "for_sequence":
                 sequence = True
             elif frame[0] in ("andand", "dollar") or frame[0] == "repl" and frame[2] is not None:
