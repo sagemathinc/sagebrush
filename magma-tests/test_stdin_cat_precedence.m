@@ -28,7 +28,7 @@ S := [1]; S cat:= [2] cat [3]; S;
 &cat [[1], [2]];
 [1..2] cat [3];
 print "end";
-// the set operators bind looser than + and -, from the loosest: join, diff, sdiff, meet (Codex on #1982)
+// the set operators bind looser than + and -, from the loosest: join, diff, sdiff, meet
 1 + {2} meet {2} cat [1];
 {2} meet {2} cat [1];
 [1] cat [2] meet {3};
