@@ -1417,7 +1417,9 @@ def _iter(s):
     if isinstance(s, str):
         raise MagmaError("Iteration is not possible over this object", "for")
     t = _type_name(s)
-    if isinstance(s, (int, _Fraction, MReal, _sp.Polynomial)) or (t and t.endswith("Elt")) or t in _NO_ITERATION:
+    if (isinstance(s, (int, _Fraction, MReal, _sp.Polynomial, _sp.PolynomialRing_, _MFFPolyRing, _IntegerRing, _RationalField,
+                       RealField_, _snf.NumberField_absolute, _MFunRat))
+            or (t and t.endswith("Elt")) or t in _NO_ITERATION):
         # (an element (a number, a polynomial, a finite field's or a residue ring's), or an infinite structure: Magma's
         # words, as Magma 2.18-5 says them)
         raise MagmaError("Iteration is not possible over this object", "for")
