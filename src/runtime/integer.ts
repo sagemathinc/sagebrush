@@ -25,7 +25,7 @@
 // Hooks for the Sage layer (`_sbinteger.set_hook`, documented there): the
 // rational division, rounding with digits, and other parents' operands.
 
-import { T, PyType, FloatBox, NotImplemented, IntLayout, PrimBox, PyDict, objectType, constructPlain, isinstance, tuple, raise, builtin, getattr, callObj, typeOf, unbox, hasInstanceDict, bindArgs, sig, dictGet } from "./object";
+import { T, PyType, FloatBox, NotImplemented, PrimBox, PyDict, ZZBox, objectType, constructPlain, isinstance, tuple, raise, builtin, getattr, callObj, typeOf, unbox, hasInstanceDict, bindArgs, sig, dictGet } from "./object";
 import * as O from "./ops";
 import { method, allocator } from "./types";
 import { newBuiltinModule, importModule, sysModules } from "./modules";
@@ -36,14 +36,8 @@ const normBig = O.normBig;
 
 // ------------------------------------------------------------------ the box
 
-// (a base constructor, not a class: a derived class's super() chain was not
-// inlined into the operators, about a fifth of an Integer add, prototype v5)
-export interface ZZBox extends IntLayout {}
-export const ZZBox: { new (v?: number | bigint): ZZBox; prototype: ZZBox } = function (this: any, v: any) {
-  this.$v = v;
-} as any;
-ZZBox.prototype = Object.create(IntLayout.prototype);
-(ZZBox.prototype as any).constructor = ZZBox;
+// (object.ts defines the box, so that ops.ts's slow paths know it too)
+export { ZZBox };
 // (a local binding: an import is a property of the exports object, read at
 // each use, so instanceof could not fold the prototype check)
 const ZB = ZZBox;
@@ -115,6 +109,8 @@ const H: { truediv: any; round: any; coerce: any; convert: any } = { truediv: nu
 let PY_INTS = false;
 
 let intdiv: any = null;
+// (the shared operators' slow paths divide an Integer through it too: ops.ts)
+O.zzHooks.rational = (a: any, b: any) => rational(a, b);
 /** a / b for int values a and b: a Rational, through the truediv hook (by
  * default sage_all._intdiv, Sage mode's division of two ints until now). */
 function rational(a: any, b: any): any {

@@ -168,6 +168,20 @@ test("Python mode: ints unchanged; an Integer an int subclass with Sage's operat
   );
 });
 
+test("Python mode: the shared operators' slow paths give an Integer what its own methods give", () => {
+  const Z = "(__import__('_sbinteger').Integer)";
+  rows(
+    [
+      [`(lambda Z: [type(v).__name__ for v in (Z(7) - 2, 2 - Z(7), Z(7) * Z(2), 7 // Z(2), Z(7) % 3, Z(1) << 3, 6 & Z(3), Z(6) ^ 3, -Z(2), +Z(2), abs(Z(-2)), divmod(Z(7), 2)[0], True + Z(1), True & Z(1), 2 ** Z(3), Z(2) ** 3)])${Z}`, "['Integer', 'Integer', 'Integer', 'Integer', 'Integer', 'Integer', 'Integer', 'Integer', 'Integer', 'Integer', 'Integer', 'Integer', 'int', 'int', 'int', 'Integer']"],
+      [`(lambda Z: (Z(7) - 2, 7 // Z(2), Z(-7) % 3, divmod(Z(-7), 2), 2 ** Z(-1), Z(5) == 5.0, Z(5) < 5.5, 2.5 < Z(3), Z(2**70) > 2.0**69, hash(Z(-1)), hash(Z(2**80)) == hash(2**80), bool(Z(0)), bool(Z(2**70)), int(Z(9)), type(int(Z(9))).__name__))${Z}`, "(5, 3, 2, (-4, 1), 0.5, True, True, True, True, -2, True, False, True, 9, 'int')"],
+      ["(lambda n: [isinstance(x, c) for x in (1, True, 2.5, 1j, 'a', __import__('_sbinteger').Integer(3)) for c in (n.Integral, n.Rational, n.Real, n.Complex, n.Number)])(__import__('numbers'))", "[True, True, True, True, True, True, True, True, True, True, False, False, True, True, True, False, False, False, True, True, False, False, False, False, False, True, True, True, True, True]"],
+      ["(lambda n: (issubclass(int, n.Rational), issubclass(float, n.Rational), issubclass(bool, n.Integral), issubclass(__import__('fractions').Fraction, n.Rational), issubclass(str, n.Number)))(__import__('numbers'))", "(True, False, True, True, False)"],
+      ["(lambda abc: (lambda A: (isinstance(1, A), A.register(int), isinstance(1, A), isinstance(True, A), issubclass(float, A))[0::2])(abc.ABCMeta('A', (), {})))(__import__('abc'))", "(False, True, False)"],
+    ],
+    false,
+  );
+});
+
 test("Python mode's generated code is unchanged; Sage mode's calls Integer's operators", () => {
   const C = require("../src/compile");
   const src = readFileSync(__dirname + "/../../test/integer_codegen_cases.py", "utf8");
