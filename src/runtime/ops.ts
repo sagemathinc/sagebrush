@@ -1293,6 +1293,13 @@ function numCmp(a: any, b: any): number | undefined {
   return undefined;
 }
 
+// richCompare's first step alone: two numbers (or an int or float
+// subclass's instance comparing as its base) compared by value, else
+// undefined (Sage mode's comparison, with a compare hook set: ./integer.ts)
+export function numCompare(a: any, b: any, op: string): boolean | undefined {
+  const c = numCmp(a, b);
+  return c === undefined ? undefined : cmpResult(c, op);
+}
 function cmpResult(c: number, op: string): boolean {
   switch (op) {
     case "__lt__": return c < 0;
