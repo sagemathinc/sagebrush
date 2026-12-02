@@ -238,9 +238,10 @@ function startNative(addon: any): void {
   native[2] = 0xffffffff;
   native[3] = 0;
   Atomics.store(native, 0, CONTROL_VERSION);
-  // (the capacity module's engine domain: this process's heap from now on)
-  Obj.callObj(Obj.getattr(Obj.hooks.importModule("_capacity"), "_set_native_engine"), []);
   addon.init(native, CONTROL_VERSION, nativeTotalSource);
+  // (the capacity module's engine domain becomes this process's heap only once the addon is in force: an init that
+  //  refuses leaves it the wasm engine's, as the session that falls back to wasm needs)
+  Obj.callObj(Obj.getattr(Obj.hooks.importModule("_capacity"), "_set_native_engine"), []);
   control = native;
   nativeRun = 0xffffffff;
 }

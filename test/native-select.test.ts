@@ -98,3 +98,18 @@ test("native select: SAGEBRUSH_NATIVE_WHY says why no addon was set, its first l
   const withAddon = run(INFO, { SAGEBRUSH_ADDON: fake, SAGEBRUSH_ADDON_SHA256: "0".repeat(64), SAGEBRUSH_NATIVE_WHY: "should not show" });
   assert.doesNotMatch(withAddon.out, /should not show/);
 });
+
+// A verified addon whose init refuses (here, claimed earlier in the same process by a preload, so the CLI's own init
+// is refused already_claimed): the session falls back to wasm with its one diagnostic, and the capacity module's
+// engine domain is still the wasm engine's: the native domain is set only once the addon is in force.
+test("native select: a verified addon whose init refuses falls back to wasm, the memory domain still wasm's", { skip: !process.env.SAGEBRUSH_ADDON || !process.env.SAGEBRUSH_ADDON_SHA256 }, () => {
+  const preload = join(dir, "claim.cjs");
+  writeFileSync(preload, `const m = { exports: {} }; process.dlopen(m, ${JSON.stringify(process.env.SAGEBRUSH_ADDON)}); const w = new Uint32Array(new SharedArrayBuffer(16), 0, 4); w[0] = 1; w[1] = 0xffffffff; w[2] = 0xffffffff; m.exports.init(w, 1);\n`);
+  const probe = join(dir, "domain.py");
+  writeFileSync(probe, "import sagebrush, _capacity\ni = sagebrush.engine_info()\nprint(i['backend'], '|', _capacity._engine_domain())\n");
+  const r = run(probe, { SAGEBRUSH_ADDON: process.env.SAGEBRUSH_ADDON!, SAGEBRUSH_ADDON_SHA256: process.env.SAGEBRUSH_ADDON_SHA256!, NODE_OPTIONS: `--require ${preload}` });
+  assert.equal(r.status, 0, r.err);
+  assert.equal(r.out.trim(), "wasm | wasm-engine");
+  assert.equal(diagnostics(r.err), 1, r.err);
+  assert.match(r.err, /already_claimed/);
+});
