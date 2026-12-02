@@ -10,6 +10,7 @@ import { TokState, decodeBytes } from "../pyparse/src/lexer";
 import * as TK from "../pyparse/src/tokens.gen";
 import { analyze, SyntaxErr } from "./scope";
 import { Emitter, Compiled } from "./emit";
+import { encodeLineMap, expandLineMap } from "./linemap";
 import { R, ENTRY_FILE, ENTRY_NAME, frameState } from "./runtime/index";
 import { cwdPath, isBuiltinModule, isConfined, oserr as fsOSError } from "./runtime/modules";
 import { dictDelete } from "./runtime/object";
@@ -149,7 +150,9 @@ function precompiled(source: string, filename: string, name: string, sage: boole
   if (optKeys.has(filename)) {
     if (mounted.get(filename) !== source) return null;
     const e = optPre.get(filename + (sage ? "\0sage" : "\0py"));
-    return e === undefined || e.module !== name ? null : { code: e.code, lineMap: e.lineMap as any };
+    if (e === undefined || e.module !== name) return null;
+    const lineMap = expandLineMap(e.lineMap, e.code);
+    return lineMap === null ? null : { code: e.code, lineMap };
   }
   const g = globalThis as any;
   const p: Precompiled | undefined = g.__SAGEBRUSH_PRECOMPILED__;
@@ -162,8 +165,10 @@ function precompiled(source: string, filename: string, name: string, sage: boole
   } else if (lib === undefined || !Object.hasOwn(lib, rel) || lib[rel] !== source) return null;
   const key = precompiledKey(name, sage);
   const m = Object.hasOwn(p.modules, key) ? p.modules[key] : undefined;
-  if (m === undefined || m === null || typeof m !== "object" || m.path !== rel || typeof m.code !== "string" || !Array.isArray(m.lineMap)) return null;
-  return { code: m.code, lineMap: m.lineMap };
+  if (m === undefined || m === null || typeof m !== "object" || m.path !== rel || typeof m.code !== "string") return null;
+  // (stored run-length encoded, src/linemap.ts: malformed runs refuse the entry)
+  const lineMap = expandLineMap(m.lineMap, m.code);
+  return lineMap === null ? null : { code: m.code, lineMap };
 }
 // (making them: every library module compiled in this process, written at exit)
 const recording: Record<string, Compiled & { path: string }> | null = process.versions?.node && process.env.SAGEBRUSH_PRECOMPILE_OUT ? {} : null;
@@ -186,7 +191,7 @@ function compileCached(source: string, filename: string, name: string, sage: boo
   if (pre !== null) return { compiled: pre, script: new Script(pre.code, { filename: jsName }) };
   if (recording !== null && precompiledPath(filename) !== null) {
     const compiled = compile(source, filename, name, false, false, { sage });
-    recording[precompiledKey(name, sage)] = { ...compiled, path: precompiledPath(filename)! };
+    recording[precompiledKey(name, sage)] = { code: compiled.code, lineMap: encodeLineMap(compiled.lineMap) as any, path: precompiledPath(filename)! };
     return { compiled, script: new Script(compiled.code, { filename: jsName }) };
   }
   // (a package's module too, by its checked bytes, which the key covers)
@@ -202,13 +207,12 @@ function compileCached(source: string, filename: string, name: string, sage: boo
     let compiled: Compiled | null = null;
     try {
       const c = JSON.parse(readFileSync(jsonPath, "utf8"));
-      if (typeof c?.code === "string" && Array.isArray(c.lineMap) && c.sum === sum(c.code)) {
-        compiled = { code: c.code, lineMap: c.lineMap };
-      }
+      const lineMap = typeof c?.code === "string" && c.sum === sum(c.code) ? expandLineMap(c.lineMap, c.code) : null;
+      if (lineMap !== null) compiled = { code: c.code, lineMap };
     } catch {}
     if (compiled === null) {
       compiled = compile(source, filename, name, false, false, { sage });
-      writeAtomic(jsonPath, JSON.stringify({ ...compiled, sum: sum(compiled.code) }));
+      writeAtomic(jsonPath, JSON.stringify({ code: compiled.code, lineMap: encodeLineMap(compiled.lineMap), sum: sum(compiled.code) }));
     }
     let cachedData: Buffer | undefined;
     try {
@@ -275,7 +279,7 @@ export function execModule(source: string, filename: string, name: string, isPac
   R.scripts.set(jsName, { filename, lines: source.split("\n"), lineMap: compiled.lineMap, globals: new WeakRef(m) });
   const fn = script.runInThisContext();
   try {
-    if (sage) R.loader.exec("from sage_all import *\nimport _sage_lazy as _sage_lazy_; _sage_lazy_.bind(globals()); del _sage_lazy_\n", m, "exec", "<sage>");
+    if (sage) R.loader.exec("import _sage_lazy as _sage_lazy_; _sage_lazy_.session(globals()); del _sage_lazy_\n", m, "exec", "<sage>");
     pyEntry(fn, m, R, frameState);
   } catch (e) {
     for (const k of keys) dictDelete(R.sysModules, k);

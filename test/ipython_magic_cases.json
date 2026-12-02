@@ -1,0 +1,228 @@
+{
+  "oracle": "IPython 9.17.1 on CPython 3.14.10",
+  "cases": [
+    {
+      "name": "11 restore bindings and recover",
+      "module": "b154_rollback",
+      "steps": [
+        {
+          "code": "%load_ext autoreload\n%autoreload 2"
+        },
+        {
+          "write": "x = 1\ny = 3\ndef value(): return x + y\n"
+        },
+        {
+          "code": "import b154_rollback as m\nns = vars(m)"
+        },
+        {
+          "write": "x = 2\ndel x\ny = 4\npartial = 5\nraise ValueError('broken edit')\n"
+        },
+        {
+          "code": "print(m.x, m.y, m.value(), ns is vars(m), m.partial)"
+        },
+        {
+          "code": "print(m.x, m.y)"
+        },
+        {
+          "write": "x = 7\ny = 8\ndef value(: pass\n"
+        },
+        {
+          "code": "print(m.x, m.y, m.value())"
+        },
+        {
+          "write": "x = 10\ny = 20\ndef value(): return x + y\n"
+        },
+        {
+          "code": "print(m.x, m.y, m.value(), ns is vars(m), hasattr(m, 'partial'))"
+        }
+      ],
+      "expected": [
+        {
+          "out": "",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "1 3 4 True 5\n",
+          "warning": "ValueError",
+          "timed": false
+        },
+        {
+          "out": "1 3\n",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "1 3 4\n",
+          "warning": "SyntaxError",
+          "timed": false
+        },
+        {
+          "out": "10 20 30 True False\n",
+          "warning": null,
+          "timed": false
+        }
+      ]
+    },
+    {
+      "name": "12 clear deleted module names",
+      "module": "b154_exports",
+      "steps": [
+        {
+          "code": "%load_ext autoreload\n%autoreload 2"
+        },
+        {
+          "write": "x = 1\ny = 2\ndef deleted(): return y\n"
+        },
+        {
+          "code": "import b154_exports as m\nfrom b154_exports import y, deleted\nns = vars(m)"
+        },
+        {
+          "write": "x = 3\ndef value(): return x\n"
+        },
+        {
+          "code": "print(m.x, m.value(), y, hasattr(m, 'y'), hasattr(m, 'deleted'), 'y' in ns, ns is vars(m))"
+        },
+        {
+          "code": "try:\n    deleted()\nexcept Exception as e:\n    print(type(e).__name__)"
+        }
+      ],
+      "expected": [
+        {
+          "out": "",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "3 3 2 False False False True\n",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "NameError\n",
+          "warning": null,
+          "timed": false
+        }
+      ]
+    },
+    {
+      "name": "12 keep a module's __doc__",
+      "module": "b154_doc",
+      "steps": [
+        {
+          "code": "%load_ext autoreload\n%autoreload 2"
+        },
+        {
+          "write": "x = 1\n"
+        },
+        {
+          "code": "import b154_doc as m"
+        },
+        {
+          "write": "x = 2\n"
+        },
+        {
+          "code": "print(m.x, hasattr(m, '__doc__'))"
+        }
+      ],
+      "expected": [
+        {
+          "out": "",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "2 True\n",
+          "warning": null,
+          "timed": false
+        }
+      ]
+    },
+    {
+      "name": "14 return a timed expression",
+      "steps": [
+        {
+          "code": "print(repr(get_ipython().run_cell_magic('time', '', '2')))"
+        },
+        {
+          "code": "timed = []\nprint(repr(get_ipython().run_cell_magic('time', '', '(timed.append(7), timed)[1]')))\nprint(timed)"
+        },
+        {
+          "code": "print(repr(get_ipython().run_cell_magic('time', '', '(\\n    1 ^ 4, 1 / 2\\n)')))"
+        },
+        {
+          "code": "print(repr(get_ipython().run_cell_magic('time', '', 'timed_assignment = 5')))\nprint(timed_assignment)"
+        },
+        {
+          "code": "try:\n    print(repr(get_ipython().run_cell_magic('time', '', '1 / 0')))\nexcept Exception as e:\n    print(type(e).__name__)"
+        },
+        {
+          "code": "try:\n    print(repr(get_ipython().run_cell_magic('time', '', '1 +')))\nexcept Exception as e:\n    print(type(e).__name__)"
+        },
+        {
+          "code": "try:\n    print(repr(get_ipython().run_cell_magic('time', 'unexpected', '2')))\nexcept Exception as e:\n    print(type(e).__name__)"
+        },
+        {
+          "code": "print(repr(get_ipython().run_cell_magic('time', '', '2;')))"
+        }
+      ],
+      "expected": [
+        {
+          "out": "2\n",
+          "warning": null,
+          "timed": true
+        },
+        {
+          "out": "[7]\n[7]\n",
+          "warning": null,
+          "timed": true
+        },
+        {
+          "out": "(5, 0.5)\n",
+          "warning": null,
+          "timed": true
+        },
+        {
+          "out": "None\n5\n",
+          "warning": null,
+          "timed": true
+        },
+        {
+          "out": "ZeroDivisionError\n",
+          "warning": null,
+          "timed": true
+        },
+        {
+          "out": "SyntaxError\n",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "UsageError\n",
+          "warning": null,
+          "timed": false
+        },
+        {
+          "out": "None\n",
+          "warning": null,
+          "timed": true
+        }
+      ]
+    }
+  ]
+}

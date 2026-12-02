@@ -1,0 +1,31 @@
+{
+ "src/live-data.ts ::  :: export const LIVE_ERRORS = [\"no_key\", \"not_in_catalog\", \"rate_limited\", \"unavailable\", \"timeout\", \"interrupted\"] as const; #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "live data's error vocabulary (no_key, rate_limited, ...) and yfinance's refusal text, relayed from upstream or the bridge: matched words that bound nothing here"
+ },
+ "src/live-data.ts :: checkAnswer :: if (dates.length !== values.length || dates.length > LIVE_MAX_POINTS) return { error: \"unavailable\" }; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "python (@sagebrush-python)",
+  "reason": "the live-data bridge's answer bounds (points and bytes): protect the worker from an oversized relay answer, which becomes the 'unavailable' error; a protocol bound, not a cap on the user's computation"
+ },
+ "src/live-data.ts :: isError :: export const LIVE_MAX_BYTES = 8 << 20; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "python (@sagebrush-python)",
+  "reason": "the live-data bridge's answer bounds (points and bytes): protect the worker from an oversized relay answer, which becomes the 'unavailable' error; a protocol bound, not a cap on the user's computation"
+ },
+ "src/live-data.ts :: isError :: export const LIVE_MAX_POINTS = 200_000; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "python (@sagebrush-python)",
+  "reason": "the live-data bridge's answer bounds (points and bytes): protect the worker from an oversized relay answer, which becomes the 'unavailable' error; a protocol bound, not a cap on the user's computation"
+ }
+}

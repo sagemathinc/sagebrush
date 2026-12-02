@@ -19,6 +19,9 @@ on:
   pull_request:
   merge_group:
     types: [checks_requested]
+  # (nightly: the desktop builds of master, which the merge queue no longer runs)
+  schedule:
+    - cron: "41 10 * * *"
   workflow_dispatch:
     inputs:
       sign:
@@ -82,7 +85,7 @@ jobs:
         run: |
           node scripts/build-engine.mjs
           node scripts/check-engine-module.mjs wasm/sagebrush-engine.wasm
-          node scripts/wasm-artifact.mjs policy --allow-fresh
+          node scripts/wasm-artifact.mjs policy
           node scripts/wasm-artifact.mjs pack "$RUNNER_TEMP/wasm-modules"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -107,11 +110,17 @@ jobs:
         with:
           node-version: 24
           cache: ${{ github.event_name != 'merge_group' && 'pnpm' || '' }}
-      # (the four WebAssembly modules wasm/pins.json names: this run's build on a track ref or an engine-changing pull
-      # request, else the published ones: design/wasm-artifacts.md sections 4 and 6)
+      - name: the signer page and its judge (node only)
+        run: node app/selftest/test-signer-page.mjs && node app/selftest/test-signer-judge.mjs
+      # (the WebAssembly modules wasm/pins.json names: this run's build on a track ref or an engine-changing pull
+      # request, else the published ones: design/wasm-artifacts.md sections 4 and 6.  For a run that may sign,
+      # mac-release's app-v tag or a dispatch with sign, only the published modules of pins that record this commit's
+      # own source, or a failure: a signed app never ships a pending pin's fresh build, section 13;
+      # scripts/test-app-release-guard.mjs holds it for every case mac-release signs)
       - uses: ./.github/actions/wasm-modules
         with:
           artifact: ${{ needs.wasm-modules.result == 'success' }}
+          release: ${{ (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/app-v')) || (github.event_name == 'workflow_dispatch' && inputs.sign) }}
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: "1.4.4"
@@ -127,18 +136,20 @@ jobs:
 
   app:
     # (explicitly on page's result: a job after a skipped one, wasm-modules when nothing changed it, is otherwise skipped too)
-    if: ${{ !cancelled() && github.repository == 'sagemathinc/sagebrush' && needs.page.result == 'success' }}
+    # (not in the merge queue: up to 12 groups each wanted a macos-latest build against the account's few macOS slots,
+    #  and the queue waited on them. The desktop builds run on pull requests that change the app, on every push to master
+    #  that does, and nightly; a master failure is fixed forward. The native engine's addon builds are elsewhere and
+    #  unaffected. @sagebrush's ruling, Dec 2 2026)
+    if: ${{ !cancelled() && github.repository == 'sagemathinc/sagebrush' && github.event_name != 'merge_group' && needs.page.result == 'success' }}
     needs: page
     strategy:
       fail-fast: false
+      # (a pull request builds the Linux app only; the merge group, master, track/ pushes and dispatches build all three.
+      #  The macOS and Windows legs are long and each holds a hosted runner slot, so on every pull request they
+      #  starved the account's job concurrency, Nov 30 2026. app-ci requires the matrix as a whole, so it passes on one
+      #  leg for a pull request and on all three in the merge group, before anything lands)
       matrix:
-        include:
-          - os: macos-latest
-            exe: app/src-tauri/target/release/sagebrush-app
-          - os: ubuntu-22.04
-            exe: app/src-tauri/target/release/sagebrush-app
-          - os: windows-latest
-            exe: app/src-tauri/target/release/sagebrush-app.exe
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"ubuntu-22.04","exe":"app/src-tauri/target/release/sagebrush-app"}]' || '[{"os":"macos-latest","exe":"app/src-tauri/target/release/sagebrush-app"},{"os":"ubuntu-22.04","exe":"app/src-tauri/target/release/sagebrush-app"},{"os":"windows-latest","exe":"app/src-tauri/target/release/sagebrush-app.exe"}]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
@@ -260,17 +271,22 @@ jobs:
         env:
           SB_TEST_PYTHON: ${{ steps.py.outputs.python-path }}
         run: cargo test --lib
+      # (C1, the native signing design note: this build, which CI self-tests, has the self-test's controls, each
+      # leaving one guard out, and its stand-in signing command, behind the cargo feature selftest-controls; the
+      # release build, mac-release's signed one, has none of them, and its self-test checks that,
+      # app/selftest/release-judge.mjs.  Neither build of this job is signed, so neither may ever enroll as native:
+      # src/device_key.rs native_tier)
       - name: build
         if: runner.os != 'Linux'
         working-directory: app/src-tauri
-        run: tauri build --ci
+        run: tauri build --ci --features selftest-controls
       # (Linux: its output kept, for the check below)
       - name: build (Linux)
         if: runner.os == 'Linux'
         working-directory: app/src-tauri
         # (an explicit bash is -eo pipefail: the build's status, not tee's)
         shell: bash
-        run: tauri build --ci 2>&1 | tee /tmp/tauri-build.log
+        run: tauri build --ci --features selftest-controls 2>&1 | tee /tmp/tauri-build.log
       # (the bundler must have used the pinned tools: it downloaded nothing,
       # and they are still the pinned bytes, linuxdeploy with only its patch)
       - name: the AppImage tools were the pinned ones
@@ -334,7 +350,7 @@ jobs:
     needs: [wasm-changes, wasm-modules, page, app]
     runs-on: ubuntu-latest
     steps:
-      - name: require the page and every desktop platform to pass
+      - name: require the page, and every desktop platform outside the merge queue, to pass
         env:
           PAGE: ${{ needs.page.result }}
           APP: ${{ needs.app.result }}
@@ -344,10 +360,14 @@ jobs:
           APP_BUILD: ${{ needs.wasm-changes.outputs.app_build }}
         run: |
           # (a light pull request that changes no app file skips the build, scripts/ci-paths.mjs app_build: only then,
-          # and only both of its jobs, may be skipped)
+          # and only both of its jobs, may be skipped. In the merge queue the page is built and the desktop builds are
+          # not: they run on master's push and nightly)
           if [ "$EVENT" = pull_request ] && [ "$APP_BUILD" = false ] && [ "$WASM_CHANGES" = success ]; then
             [ "$PAGE" = skipped ] && [ "$APP" = skipped ] || exit 1
-            echo "app build: not run on this pull request (PR CI light, no app/ change); its merge group builds it"
+            echo "app build: not run on this pull request (PR CI light, no app/ change); master's push and the nightly build it"
+          elif [ "$EVENT" = merge_group ]; then
+            [ "$PAGE" = success ] && [ "$APP" = skipped ] || exit 1
+            echo "app build: not run in the merge queue; master's push and the nightly build it"
           else
             [ "$PAGE" = success ] && [ "$APP" = success ] || exit 1
           fi
@@ -461,7 +481,13 @@ jobs:
           APPLE_SIGNING_IDENTITY: ${{ secrets.SAGEBRUSH_MACOS_SIGN_ID }}
           APPLE_API_KEY: ${{ secrets.SAGEBRUSH_APPLE_NOTARY_KEY_ID }}
           APPLE_API_ISSUER: ${{ secrets.SAGEBRUSH_APPLE_NOTARY_ISSUER_ID }}
-        run: APPLE_API_KEY_PATH="$SAGEBRUSH_NOTARY_KEY" tauri build --ci --bundles app -- --locked
+        # (only this job's build may enroll as native, N1: SAGEBRUSH_SIGNED_BUILD and the team id from the identity's
+        # "(TEAMID)" are compiled in; at run time the app checks its own code is signed by that team, src/device_key.rs)
+        run: |
+          team=$(printf '%s' "$APPLE_SIGNING_IDENTITY" | sed -n 's/.*(\([A-Z0-9]\{10\}\))$/\1/p')
+          [ -n "$team" ] || { echo "The signing identity doesn't end in a team id" >&2; exit 1; }
+          echo "SAGEBRUSH_TEAM_ID=$team" >> "$GITHUB_ENV"
+          SAGEBRUSH_SIGNED_BUILD=1 SAGEBRUSH_TEAM_ID="$team" APPLE_API_KEY_PATH="$SAGEBRUSH_NOTARY_KEY" tauri build --ci --bundles app -- --locked
       # (the engine's Node runs V8, which needs the JIT entitlements in the signature Tauri gave it, each the boolean
       # true: a key that is false or absent fails.  Checked after the Tauri build and before the separate DMG
       # notarization step and the app's self-test, so a mis-signed engine fails there and says why;
@@ -523,6 +549,7 @@ jobs:
           codesign --verify --deep --strict --verbose=2 "$app"
           codesign -d --verbose=2 "$app" 2>&1 | grep -E '^(Authority|TeamIdentifier|Runtime Version|Timestamp)='
           codesign -d --verbose=2 "$app" 2>&1 | grep -q 'flags=.*runtime' || { echo "FAIL: the app isn't signed with the hardened runtime" >&2; exit 1; }
+          codesign -d --verbose=2 "$app" 2>&1 | grep -qx "TeamIdentifier=$SAGEBRUSH_TEAM_ID" || { echo "FAIL: the app isn't signed by the team compiled into it" >&2; exit 1; }
           spctl --assess --type execute --verbose=4 "$app"
           xcrun stapler validate "$app"
           spctl --assess --type open --context context:primary-signature --verbose=4 "$SAGEBRUSH_DMG"
@@ -534,8 +561,38 @@ jobs:
           spctl --assess --type execute --verbose=4 "$mnt"/*.app
           hdiutil detach "$mnt"
       # the signed app runs: the app's own self-test (app/selftest), on the binary inside the signed bundle
+      # (the release build: it must say its self-test controls are compiled out, or this fails, app/selftest/run.mjs K3;
+      # build.rs refuses the controls in a signed build, and native_tier refuses a build with them)
       - name: self-test the signed app
+        env:
+          SAGEBRUSH_EXPECT_RELEASE: "1"
         run: node app/selftest/run.mjs "$(ls -d app/src-tauri/target/release/bundle/macos/*.app)/Contents/MacOS/sagebrush-app"
+      # The native tier (N1, src/device_key.rs) on copies of the signed app: intact, it may enroll as native; with one
+      # sealed resource changed, or one byte of the executable (where the signer's pages are compiled in), it never may.
+      # The probe prints one line and exits before any window.
+      - name: native tier, intact and tampered
+        run: |
+          app=$(ls -d app/src-tauri/target/release/bundle/macos/*.app)
+          probe() { SAGEBRUSH_APP_SELFTEST=1 SAGEBRUSH_APP_TIER_PROBE=1 "$1/Contents/MacOS/sagebrush-app" 2>&1 | grep '^\[tier\]' || true; }
+          t="$RUNNER_TEMP/tier"
+          rm -rf "$t" && mkdir -p "$t"
+          ditto "$app" "$t/intact.app"
+          out=$(probe "$t/intact.app"); echo "intact: $out"
+          [ "$out" = "[tier] native: yes" ] || { echo "FAIL: the intact signed copy doesn't enroll as native" >&2; exit 1; }
+          ditto "$app" "$t/resource.app"
+          r=$(find "$t/resource.app/Contents/Resources" -type f | LC_ALL=C sort | head -1)
+          [ -n "$r" ] || { echo "FAIL: no sealed resource to change" >&2; exit 1; }
+          printf 'x' >> "$r"; echo "changed: ${r#"$t/resource.app/"}"
+          if codesign --verify --deep --strict "$t/resource.app" 2>/dev/null; then echo "FAIL: codesign still accepts the changed copy" >&2; exit 1; fi
+          out=$(probe "$t/resource.app"); echo "changed resource: $out"
+          case "$out" in "[tier] native: no ("*) ;; *) echo "FAIL: a copy with a changed sealed resource isn't refused" >&2; exit 1 ;; esac
+          ditto "$app" "$t/exec.app"
+          exe="$t/exec.app/Contents/MacOS/sagebrush-app"
+          at=$(grep -obUa 'signer/index.html' "$exe" | head -1 | cut -d: -f1)
+          [ -n "$at" ] || { echo "FAIL: the signer page's name isn't in the executable" >&2; exit 1; }
+          printf 'S' | dd of="$exe" bs=1 seek="$at" conv=notrunc 2>/dev/null
+          out=$(probe "$t/exec.app"); echo "changed executable: ${out:-(killed at launch)}"
+          [ "$out" != "[tier] native: yes" ] || { echo "FAIL: a changed executable still enrolls as native" >&2; exit 1; }
       - name: SHA-256
         run: |
           cd "$(dirname "$SAGEBRUSH_DMG")"
