@@ -27,6 +27,20 @@ def _one(v, pos, keep, leave):
     return v
 
 
+# A converted copy is admitted before it is built (lib/_sage_matrix.py's allowance): each element a list slot
+# and, for an int, the Integer boxing it.  Small results skip the check.
+_SLOT_BYTES = 32
+_BOX_BYTES = 32
+_ADMIT_FROM = 4096
+
+
+def _admit(n, what):
+    if n >= _ADMIT_FROM:
+        from _sage_matrix import _check_allocation, _allocation_allowance
+        _check_allocation("The Integers of %s of %d entries" % (what, n), n * (_SLOT_BYTES + _BOX_BYTES),
+                          _allocation_allowance(), "one converted result")
+
+
 def _convert(r, keep, leave=()):
     # keep: the positions that are plain ints; leave: the positions left as they are
     t = type(r)
@@ -43,9 +57,21 @@ def _convert(r, keep, leave=()):
                 break
         else:
             return r
-        r2 = [_one(v, "item", keep, leave) for v in r]
+        _admit(len(r), "a list" if t is list else "a tuple")
+        if down:
+            r2 = [int.__int__(v) if type(v) is _I else v for v in r]
+        else:
+            I = _I
+            r2 = [I(v) if type(v) is int else v for v in r]
         return r2 if t is list else tuple(r2)
     if t is dict:
+        for k, v in r.items():
+            tk, tv = type(k), type(v)
+            if (tk is int or tk is _I) and not ("key" in leave) or (tv is int or tv is _I) and not ("value" in leave):
+                break
+        else:
+            return r
+        _admit(len(r), "a dict")
         return {_one(k, "key", keep, leave): _one(v, "value", keep, leave) for k, v in r.items()}
     return r
 
@@ -64,11 +90,33 @@ _RULE_KEEP = {
     "int": lambda self, a, attr: True,
     "int_unless_odd_prime_field": lambda self, a, attr: not _odd_prime_field(self),
     "int_if_whole_ambient": lambda self, a, attr: self.dimension.__wrapped__(self) == self.ambient().dimension(),
-    "int_unless_affine": lambda self, a, attr: not getattr(self, "is_affine", lambda: False)(),
+    "int_if_F_or_G": lambda self, a, attr: self.type() in ("F", "G"),
     "int_if_empty_face": lambda self, a, attr: self.dim() == -1,
     "int_unless_over_itself": lambda self, a, attr: not (len(a) > 1 and a[1] is self),
     "int_if_quadratic": lambda self, a, attr: attr == "number_of_roots_of_unity" and self.degree() == 2,
     "int_if_laurent": lambda self, a, attr: bool(getattr(getattr(self, "parent", lambda: None)(), "_laurent", False)),
+}
+
+
+def _interval_by_form(self, a, r):
+    # (0, w) for a number of errors w: the 0 an int, w as given; an interval given as one: both Integers
+    lo, hi = r
+    if getattr(self, "_one", False):
+        return (int.__int__(lo), hi)
+    return (_I(lo), _I(hi))
+
+
+def _path_ends_given(self, a, r):
+    # the ends as the caller gave them (a[1], a[2]: u and v); the vertices between them as the graph has them
+    if type(r) is not list or len(r) < 2 or len(a) < 3:
+        return r
+    return [a[1]] + [int.__int__(v) if type(v) is _I else v for v in r[1:-1]] + [a[2]]
+
+
+# rule -> post(self, args, result): the whole result, where one rule decides every position of it
+_RULE_POST = {
+    "interval_by_form": _interval_by_form,
+    "path_ends_given": _path_ends_given,
 }
 
 
@@ -146,6 +194,8 @@ def _wrap(f, attr, spec_of, deep=False):
         if rules:
             keep, leave = set(keep), set()
             for pos, rule in rules:
+                if rule in _RULE_POST:
+                    return _RULE_POST[rule](a[0] if a else None, a, r)
                 if rule == "as_given":
                     leave.add(pos)
                 elif _RULE_KEEP[rule](a[0] if a else None, a, attr):
@@ -274,7 +324,8 @@ def _install_class(cls):
             continue
         for b in cls.__mro__[1:]:
             if attr in b.__dict__:
-                if b.__module__ in _PY_BASES:
+                # (not a dict's: its keys are the ones it was given, a SandpileConfig's vertices)
+                if b.__module__ in _PY_BASES and not issubclass(b, dict):
                     f = b.__dict__[attr]
                     setattr(cls, attr, _wrap_iter(f) if attr == "__iter__" else _wrap(f, attr, _method_spec(cls.__name__, attr), deep=True))
                 break

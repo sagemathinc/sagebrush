@@ -1031,16 +1031,21 @@ class SandpileConfig(dict):
     """
     _latex_container = True  # (latex() writes it as a dict, as before; not yet as Sage writes it)
 
-    def __init__(self, S, c):
+    def __init__(self, S, c, keys=None):
         self._S = S
         if isinstance(c, dict):
+            # (its keys are the dict's own objects, as Sage keeps them: an
+            # Integer for a literal vertex, the sandpile's vertex otherwise)
+            given = {k: k for k in c}
+            keys = tuple(given.get(v, v) for v in S._nonsink)
             vals = [int(c.get(v, 0)) for v in S._nonsink]
         else:
             c = list(c)
             if len(c) != len(S._nonsink):
                 raise ValueError("wrong number of vertices")
             vals = [int(x) for x in c]
-        super().__init__((v, _Z(x)) for v, x in zip(S._nonsink, vals))
+        self._keys = tuple(S._nonsink) if keys is None else keys
+        super().__init__((k, _Z(x)) for k, x in zip(self._keys, vals))
 
     def _t(self):
         return tuple(int(self[v]) for v in self._S._nonsink)
@@ -1089,7 +1094,7 @@ class SandpileConfig(dict):
         return hash(self._t())
 
     def _new(self, vals):
-        return SandpileConfig(self._S, list(vals))
+        return SandpileConfig(self._S, list(vals), self._keys)
 
     def __add__(self, o):
         if isinstance(o, SandpileConfig):

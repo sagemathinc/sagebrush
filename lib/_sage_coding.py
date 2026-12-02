@@ -1143,7 +1143,9 @@ class LinearCodeInformationSetDecoder(Decoder):
             lo, hi = (int(x) for x in number_errors)
             self._one = False
         else:
-            lo, hi = 0, int(number_errors)
+            # (the number as given: Sage's interval is (0, w), w an Integer for
+            # a literal, an int for an int)
+            lo, hi = 0, number_errors if isinstance(number_errors, int) else int(number_errors)
             self._one = True
         if lo < 0 or hi < lo:
             raise ValueError("number_errors should be a positive integer or a valid interval within the positive integers")
