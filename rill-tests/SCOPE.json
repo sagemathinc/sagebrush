@@ -13,7 +13,6 @@
   "rill-tests/core/test_4.R",
   "rill-tests/core/test_5.R",
   "rill-tests/core/test_6.R",
-  "rill-tests/dates/test_1.R",
   "rill-tests/df/test_1.R",
   "rill-tests/df/test_2.R",
   "rill-tests/df/test_3.R",
@@ -24,10 +23,12 @@
   "rill-tests/df/test_8.R",
   "rill-tests/dist-boundaries/test_1.R",
   "rill-tests/dist-inexact/test_1.R",
+  "rill-tests/dates/test_1.R",
   "rill-tests/distributions/test_1.R",
   "rill-tests/distributions/test_2.R",
   "rill-tests/distributions/test_3.R",
   "rill-tests/env/test_1.R",
+  "rill-tests/env/test_2.R",
   "rill-tests/errfmt/test_2.R",
   "rill-tests/fac/test_1.R",
   "rill-tests/fac/test_2.R",
@@ -91,6 +92,7 @@
   "rill-tests/ctrl/test_1.R",
   "rill-tests/ctrl/test_2.R",
   "rill-tests/inspect/test_4.R",
-  "rill-tests/math/test_1.R"
+  "rill-tests/math/test_1.R",
+  "rill-tests/access/test_2.R"
  ]
 }
