@@ -115,3 +115,13 @@ else:
         show_predicate("predicate without polynomial factoring", f)
     finally:
         cls.factor = factor
+
+# A local term order, and variables that do not occur
+R = PolynomialRing(GF(3), 9, "x", order="neglex")
+x0, x1 = R.gen(0), R.gen(1)
+show_predicate("GF(3) neglex", (x0 + x1 + 1)**2)
+show_layers("GF(3) neglex", (x0 + x1 + 1)**2)
+R = PolynomialRing(GF(65521), ("x", "y", "z", "w"))
+x, y, z, w = R.gens()
+show_layers("GF(65521) unused variable", (x**65521 + y**65521)*(y + z + 1))
+show_predicate("GF(65521) unused variable", (x**65521 + y**65521)*(y + z + 1))

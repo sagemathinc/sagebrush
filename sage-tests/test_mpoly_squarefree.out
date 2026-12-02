@@ -75,3 +75,7 @@ GF(65537) Frobenius 1 [(x + y, 65537)] True True
 GF(65537) sparse Frobenius 1 [(x*y^2 + 1, 65537)] True True
 GF(65537) mixed derivatives 1 [(y + z + 1, 1), (x + y, 65537)] True True
 predicate without polynomial factoring False
+GF(3) neglex False
+GF(3) neglex 1 [(1 + x1 + x0, 2)] True True
+GF(65521) unused variable 1 [(y + z + 1, 1), (x + y, 65521)] True True
+GF(65521) unused variable False

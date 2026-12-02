@@ -1947,6 +1947,8 @@ class MPolynomial:
 
             sage: R.<x,y> = QQ[]; ((x + y)^2).is_squarefree()
             False
+            sage: PolynomialRing(Zmod(4), 'x,y')(1).is_squarefree()  # sagebrush only (Sage raises AttributeError)
+            True
         """
         R = self._ring
         sa = _sa()
@@ -1957,7 +1959,11 @@ class MPolynomial:
             if content != 1 and not sa.is_squarefree(content):
                 return False
         elif R._dom.generic and not R._base.is_field():
-            raise NotImplementedError("squarefree testing requires ZZ or a field")
+            # (no gcd route over other rings: the factorization decides)
+            return all(e == 1 for _, e in self.factor())
+        S, active = _squarefree_ring(self)
+        if S is not None:
+            return _squarefree_project(self, S, active).is_squarefree()
         result = _squarefree_engine(self, "is_squarefree")
         if result is not None:
             flag = bytes(result[0])
@@ -1996,6 +2002,11 @@ class MPolynomial:
         dom = R._dom
         if dom.generic:
             raise NotImplementedError("squarefree decomposition requires ZZ, QQ or GF(p)")
+        S, active = _squarefree_ring(self)
+        if S is not None:
+            F = _squarefree_project(self, S, active).squarefree_decomposition()
+            return MPolyFactorization([(_squarefree_lift(h, R, active), m) for h, m in F],
+                                      _squarefree_lift(F.unit(), R, active), R)
         result = _squarefree_engine(self, "squarefree")
         if result is not None:
             unit = _from_bytes(R, result[0])
@@ -2707,6 +2718,33 @@ def _bareiss_det(M, R):
 
 
 # ------------------------------------------------------------------ factoring
+
+def _squarefree_ring(f):
+    """(S, active): a ring of f's active variables in a global order, where
+    the squarefree computation runs, or (None, None) when f's own ring is
+    one. The answers do not depend on the term order (the layers are
+    normalized in last-variable-first lexicographic order), and variables
+    that do not occur only enlarge the gcds' work."""
+    R = f._ring
+    active = [i for i in range(R._n) if any(e[i] for e in f._d)] or [0]
+    if len(active) == R._n and R._order.is_global():
+        return None, None
+    return MPolynomialRing(R._base, None, tuple(R._names[i] for i in active), "degrevlex"), active
+
+
+def _squarefree_project(f, S, active):
+    return MPolynomial(S, {tuple(e[i] for i in active): c for e, c in f._d.items()})
+
+
+def _squarefree_lift(h, R, active):
+    d = {}
+    for e, c in h._d.items():
+        x = [0] * R._n
+        for i, k in zip(active, e):
+            x[i] = k
+        d[tuple(x)] = c
+    return MPolynomial(R, d)
+
 
 def _squarefree_engine(f, op):
     if f._ring._engine in ("q", "p"):
