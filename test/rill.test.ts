@@ -324,6 +324,66 @@ print(json.dumps(out))
   }
 });
 
+// (review of lm) a logical predictor, which R expands into xFALSE and xTRUE columns as it does a factor, is refused
+// in words (a vector, a data frame's column, through I()), never fitted as one numeric column; a logical response is
+// fitted (rill-tests/stats/test_5.R#lm-logical-response)
+test("lm() refuses a logical predictor", () => {
+  const dir = mkdtempSync(join(tmpdir(), "rill-lm-"));
+  try {
+    for (const src of [
+      "x <- c(TRUE, FALSE, TRUE, FALSE); y <- c(1, 2, 3, 4); lm(y ~ 0 + x)",
+      "x <- c(FALSE, TRUE, FALSE, TRUE); y <- c(2, 3, 8, 10); lm(y ~ x)",
+      "d <- data.frame(x = c(TRUE, FALSE, TRUE, FALSE), y = c(1, 2, 3, 4)); lm(y ~ x, data = d)",
+    ]) {
+      const r = rill(src, dir);
+      assert.equal(r.stdout, "", src);
+      assert.equal(r.stderr, "Error: Sagebrush's R doesn't support lm() with a logical predictor (its columns come with model.matrix) yet\n", src);
+    }
+    const ok = rill("y <- c(TRUE, FALSE, TRUE, TRUE); x <- c(1, 2, 3, 5); lm(y ~ x)$coefficients", dir);
+    assert.equal(ok.stderr, "");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// (review of lm) the design matrix is built inside lm's reservation, never before it: on a 3000-row fit the
+// measured peak, the design, the QR's working copy and the fit included, stays within what was reserved
+test("§8.5: lm() builds its design inside its reservation (measured)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse("x <- as.double(1:3000)")[0])
+s.evaluate(parse("y <- x * 2 + (x %% 7)")[0])
+s.evaluate(parse("lm(y ~ x)")[0])
+reserved, before = [0], [None]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    held = tracemalloc.get_traced_memory()[0]
+    r = real_enter(self)
+    if mem.open_bytes() > reserved[0]:
+        # (what was already allocated when the largest reservation, lm's own, opened)
+        reserved[0], before[0] = mem.open_bytes(), held
+    return r
+mem.Reservation.__enter__ = spy
+tracemalloc.start()
+s.evaluate(parse("m <- lm(y ~ x)")[0])
+peak = tracemalloc.get_traced_memory()[1]
+tracemalloc.stop()
+print(json.dumps([peak, reserved[0], before[0]]))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const [peak, reserved, before] = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.ok(peak > 100000, `the measure saw the fit (${peak})`);
+  assert.ok(peak <= reserved, `lm allocated ${peak} bytes, reserved ${reserved}`);
+  // (admission first: when lm's reservation opens, nothing near the 3000-row design is allocated yet)
+  assert.ok(before < 50000, `lm held ${before} bytes when its reservation opened`);
+});
+
 test("§8.5: each builtin reserves its whole peak first: admitted at the boundary, refused one byte short", () => {
   const got = py(`
 import json
@@ -340,6 +400,7 @@ s.evaluate(parse("w <- c(a = z)")[0])
 s.evaluate(parse("j <- 50:1")[0])
 s.evaluate(parse("t10 <- 1:10")[0])
 s.evaluate(parse("t100 <- 1:100")[0])
+s.evaluate(parse("dz <- data.frame(a = z)")[0])
 # (review) one element with an empty name: c() names it by the tag itself, so only the name's slots are reserved
 s.evaluate(parse("e1 <- 1L")[0])
 s.evaluate(parse('names(e1) <- ""')[0])
@@ -551,9 +612,13 @@ cases = {
   "IQR(z)": 64 + 50 * 64,
   "mad(z)": 64 + 50 * 64,
   "summary(z)": 7 * 64 + 50 * 64 + 7 * 136,
+  # (summary of a data frame: one column's copy as floats at a time, and nine cell strings a column)
+  "summary(dz)": 50 * 64 + 9 * 136,
   # (cor and cov: the result and both vectors' copies as floats)
   "cor(x, z)": 64 + 100 * 64,
   "cov(x, z)": 64 + 100 * 64,
+  # (lm: the design, response and fit as floats, three copies of each of the n x (p + 2) values)
+  "lm(z ~ x)": (2 + 3 * 4) * 50 * 64,
   "dpois(x, y)": (50 + 50 + 50) * 64,
   # (Re and Im: the doubles they return)
   "Im(x)": 50 * 64,
@@ -1073,7 +1138,7 @@ test("§8.1 (A1.1's part): no bare except, no except BaseException or Exception 
   }
 });
 
-test("R mode: --r (or --rill) runs -c, a .R file, stdin and the prompt; -m and --emit are refused; --help lists it", () => {
+test("R mode: --r (or --rill) runs -c, a .R (or .r) file, stdin and the prompt; -m and --emit are refused; --help lists it", () => {
   const dir = mkdtempSync(join(tmpdir(), "rill-flag-"));
   try {
     const run = (args: string[], input = "") => spawnSync(process.execPath, [CLI, ...args], { cwd: dir, encoding: "utf8", input, timeout: 60000 });
@@ -1088,13 +1153,23 @@ test("R mode: --r (or --rill) runs -c, a .R file, stdin and the prompt; -m and -
     writeFileSync(join(dir, "x.R"), "x <- c(1, 2)\nx * 3\nnot_a_function(1)\ncat('never')\n");
     const f = run(["x.R"]);
     assert.deepEqual([f.status, f.stdout, f.stderr], [1, "[1] 3 6\n", 'Error in not_a_function(1) : could not find function "not_a_function"\n']);
+    // (a lowercase .r file is R's too)
+    writeFileSync(join(dir, "y.r"), "z <- 2\nz\n");
+    assert.deepEqual([run(["y.r"]).status, run(["y.r"]).stdout], [0, "[1] 2\n"]);
     // (R on stdin, and -c)
     assert.equal(run(["--r"], "y <- 1:3\ny + 1\n").stdout, "[1] 2 3 4\n");
     assert.equal(run(["--r", "-c", "2 * 21"]).stdout, "[1] 42\n");
     // (a function R has and Rill doesn't implement yet says so)
     assert.match(run(["--r", "-c", "pbirthday(23)"]).stderr, /could not find function "pbirthday" \(R has it: not implemented in Sagebrush yet\)/);
+    // (and so do the names ls() hides; a dataset not made yet says so; a name R doesn't have gets no note)
+    for (const name of [".Platform", ".libPaths"]) assert.equal(run(["--r", "-c", name]).stderr, `Error: object '${name}' not found (R has it: not implemented in Sagebrush yet)\n`, name);
+    assert.equal(run(["--r", "-c", "Titanic"]).stderr, "Error: Sagebrush's R doesn't support dataset 'Titanic' yet\n");
+    assert.equal(run(["--r", "-c", "zzz"]).stderr, "Error: object 'zzz' not found\n");
     const help = run(["--help"]);
     assert.match(help.stdout, /--r +R: the program is R/);
+    // (the prompt's banner names R, not the Python language)
+    const banner = require("../src/rill").rillBanner("sagebrush 1.2 (Python 3.14 language on a JavaScript runtime)");
+    assert.equal(banner, "sagebrush 1.2 (R, a subset, on a JavaScript runtime: what is not implemented yet says so)\nType q() or Ctrl-D to leave.\n");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

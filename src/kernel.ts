@@ -34,6 +34,7 @@ import { typeName } from "./runtime/object";
 import { exitStatus } from "./notebook-session";
 import { MAGIC_PRE, MAGIC_POST, GET_IPYTHON, magicTransform, outputHistory } from "./magic-syntax";
 import { KERNEL_MODES, KERNEL_SPECS, isModeName, type KernelMode } from "./modes";
+import { rillCellSource, rillIsIncomplete } from "./rill";
 
 export type Mode = KernelMode;
 
@@ -629,7 +630,7 @@ export function kernelWorker(mode: Mode) {
   port.on("message", async (m: any) => {
     const { main, host } = await ready;
     if (m.check !== undefined) {
-      port.postMessage({ id: m.id, more: needsMore(m.check, { sage: mode === "sage" }) });
+      port.postMessage({ id: m.id, more: mode === "r" ? rillIsIncomplete(m.check) : needsMore(m.check, { sage: mode === "sage" }) });
       return;
     }
     if (m.complete !== undefined) {
@@ -679,6 +680,21 @@ export function kernelWorker(mode: Mode) {
           errorReported = { ename: "MATLAB", evalue: lines[0], traceback: lines };
           port.postMessage({ id: m.id, error: errorReported });
         }
+      }
+    } else if (mode === "r") {
+      // R: run on lib/_rill in the kernel's one R session; its error is Jupyter's error (as IRkernel's): ename Error,
+      // evalue R's message, the traceback R's text of it as R prints it, so the reply carries it (a silent request's
+      // only copy); kept from stderr, as MATLAB's is
+      const rill = R.importModule("_rill");
+      R.callObj(R.getattr(rill, "host_shows_errors"), []);
+      run(rillCellSource(m.code), main, "exec", "<cell>");
+      const e = R.callObj(R.getattr(rill, "cell_error"), []);
+      if (e !== null && e !== undefined && errorReported === null) {
+        const [evalue, text] = R.toArray(R.builtins.list(e)).map((x: unknown) => String(x));
+        errorReported = { ename: "Error", evalue, traceback: text.split("\n") };
+        // (what the cell printed before its error first, as R shows it and as a Python error is sent)
+        flush();
+        port.postMessage({ id: m.id, error: errorReported });
       }
     } else {
       run(MAGIC_PRE, host, "exec", "<autoreload>");

@@ -71,7 +71,9 @@ def _values(x, call, name, arg_expr=True):
             if arg_expr:
                 raise RError("‘%s’ not meaningful for factors" % name, Lang(sym("Math.factor"), call.args))
             raise NotSupported("%s() of a factor as this argument" % name)
-        raise NotSupported("%s() of a classed value" % name)
+        # (a table is its counts with their dim, dimnames and class, all of which the result keeps)
+        if list(x.attrs["class"].data) != ["table"]:
+            raise NotSupported("%s() of a classed value" % name)
     return x
 
 

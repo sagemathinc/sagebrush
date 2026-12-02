@@ -26,8 +26,8 @@ CLOSURES_WITHOUT_CLOSURE_MATCHING = {"%in%", "%o%", "levels", "raw"}
 # order (R 4.5.3: outer(Y = {cat("Y"); 2}, X = {cat("X"); 1}) prints XY), and which take an empty argument as
 # missing (outer(1, 2, ) multiplies)
 _T_F_DISTRIBUTIONS = {"dt", "pt", "qt", "df", "pf", "qf"}
-FORMAL_ORDER = {"outer"} | _T_F_DISTRIBUTIONS
-EMPTY_ARGS = {"[", "outer"} | _T_F_DISTRIBUTIONS
+FORMAL_ORDER = {"outer", "%o%"} | _T_F_DISTRIBUTIONS
+EMPTY_ARGS = {"[", "outer", "%o%"} | _T_F_DISTRIBUTIONS
 # builtins (closures in R) whose `...` R forces only when the body passes them on: they reach the builtin
 # unevaluated, as LazyArg, and it evaluates each when R would (outer(1, 1, "nosuch", bad = unknownExtra) is the
 # lookup's error)
@@ -40,6 +40,10 @@ class LazyArg:
 
     def __init__(self, expr):
         self.expr = expr
+
+
+def force_arg(sess, arg):
+    return sess.evaluate(arg.expr) if isinstance(arg, LazyArg) else arg
 
 
 class RError(Exception):
@@ -514,15 +518,12 @@ class Session:
             raise
         if not args:
             return "return", None, self._apply_now(f, e, [], konts)
-        order = list(range(len(args)))
-        if name in FORMAL_ORDER and plan is not None:
-            fs = list(getattr(sig, "formals", ()))
-            at = lambda j: fs.index(plan[j]) if plan[j] in fs else (fs.index("...") if "..." in fs else len(fs))
-            order.sort(key=lambda j: (at(j), j))
-        if name in LAZY_DOTS and plan is not None:
-            order = [j for j in order if plan[j] is not None]
-            if not order:
-                return "return", None, self._apply_now(f, e, _named(_in_call_order(e, [], []), plan), konts)
+        order = _argument_order(name, sig, plan, len(args))
+        if name == "%o%" and ("X" not in plan or args[order[0]][1] is MISSING):
+            # A missing X is used before Y is forced.
+            return "return", None, self._apply_now(f, e, [], konts)
+        if not order:
+            return "return", None, self._apply_now(f, e, _named(_in_call_order(e, [], []), plan), konts)
         konts.append(("args", e, f, [], 1, plan, order))
         return "eval", self._arg(e, order[0]), None
 
@@ -625,7 +626,7 @@ class Session:
         for _, v in args:
             if type(v) is RVector and v.attrs and "dim" in v.attrs and "class" in v.attrs \
                     and "table" in v.attrs["class"].data:
-                _table_checked(self, f, e)
+                _table_checked(self, f, e, v)
                 break
         before = len(self.warnings)
         try:
@@ -727,6 +728,18 @@ def _as_method(e, err):
     err.frames = frames
 
 
+def _argument_order(name, sig, plan, count):
+    """The actuals to force, in evaluation order, for both direct and forwarded calls."""
+    order = list(range(count))
+    if plan is not None:
+        if name in LAZY_DOTS:
+            order = [j for j in order if plan[j] is not None]
+        if name in FORMAL_ORDER:
+            fs = sig.formals
+            order.sort(key=lambda j: fs.index(plan[j]))
+    return order
+
+
 def _in_call_order(e, order, done):
     """The arguments evaluated in `order`, back in the call's order, those not evaluated as LazyArg."""
     at = {j: n for n, j in enumerate(order)}
@@ -749,12 +762,16 @@ def as_name(v):
     return chr_([v.name]) if isinstance(v, Sym) else v
 
 
-def _table_checked(sess, f, e):
+def _table_checked(sess, f, e, v):
     """A table reaches only the builtins whose results on one have been checked against R 4.5.3's
     (base.TABLE_BUILTINS); any other is refused, never a result that drops what R keeps (its names, dim or
     class)."""
     from .base import TABLE_BUILTINS
     name = e.fn.name if isinstance(e.fn, Sym) else None
+    # (summary.data.frame's character table also reaches rev and is.na, checked on it: rev(summary(df)) is its
+    # cells reversed, R 4.5.3)
+    if v.type == "character" and name in ("rev", "is.na") and sess.builtins.get(name) is f:
+        return
     if name not in TABLE_BUILTINS or sess.builtins.get(name) is not f:
         raise NotSupported("%s of a table" % ("%s()" % name if name else "this call"))
 

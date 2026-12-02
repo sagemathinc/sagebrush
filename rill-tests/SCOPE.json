@@ -7,6 +7,7 @@
   "rill-tests/arith/test_2.R",
   "rill-tests/arith/test_3.R",
   "rill-tests/arith/test_4.R",
+  "rill-tests/arith/test_5.R",
   "rill-tests/core/test_1.R",
   "rill-tests/core/test_2.R",
   "rill-tests/core/test_3.R",
@@ -45,6 +46,7 @@
   "rill-tests/mat/test_2.R",
   "rill-tests/mat/test_3.R",
   "rill-tests/mat/test_4.R",
+  "rill-tests/mat/test_5.R",
   "rill-tests/na/test_1.R",
   "rill-tests/parse/test_1.R",
   "rill-tests/parse/test_2.R",
@@ -58,6 +60,8 @@
   "rill-tests/print/test_3.R",
   "rill-tests/stats/test_2.R",
   "rill-tests/stats/test_3.R",
+  "rill-tests/stats/test_4.R",
+  "rill-tests/stats/test_5.R",
   "rill-tests/str/test_1.R",
   "rill-tests/str/test_10.R",
   "rill-tests/str/test_11.R",
@@ -94,8 +98,10 @@
   "rill-tests/parse/test_8.R",
   "rill-tests/str/test_12.R",
   "rill-tests/math/test_1.R",
+  "rill-tests/math/test_2.R",
   "rill-tests/df/test_9.R",
   "rill-tests/str/test_13.R",
+  "rill-tests/str/test_14.R",
   "rill-tests/access/test_2.R"
  ]
 }

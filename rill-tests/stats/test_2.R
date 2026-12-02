@@ -163,3 +163,5 @@ quantile(1:3, 0.5, digits = "2")
 quantile(1:3, 0.5, names = FALSE, digits = 0); quantile(1:3, numeric(0), digits = 0); quantile(1:3, 1/3); quantile(1:3, c(NA, NaN, 1/3))
 #-- quantile-names-few-digits
 quantile(1:3, digits = 1); names(quantile(1:3, c(0.255, 0.995, 0.333, 0.05, 0.125, 0.9995, 0.0123), digits = 1)); names(quantile(1:3, c(0.255, 0.0123), digits = 2)); quantile(1:3, 0.5, digits = 2.5)
+#-- zapsmall-rounded-log
+summary(c(0.123456789, 9.99, 5)); summary(c(0.0123456789, 0.5, 0.25)); summary(c(1.23456789, 1, 1.1))
