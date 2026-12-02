@@ -390,6 +390,24 @@ def _is_intrinsic_name(name):
     return name in _INTRINSIC_NAMES
 
 
+def _uninitialized(name, pos=None):
+    """A comprehension's set reading its own loop variable: Magma's error at
+    that read, when it is evaluated (src/magma.ts comprehension)."""
+    raise MagmaError("Variable '%s' has not been initialized" % name, None, True, pos)
+
+
+def _read_at(f, pos):
+    """f(), the outermost set of a comprehension reading a name of an inner
+    clause from outside it: an undeclared one is said at this read, as
+    Magma says it (src/magma.ts comprehension)."""
+    try:
+        return f()
+    except NameError as e:
+        if getattr(e, "_mpos", None) is None:
+            e._mpos = pos
+        raise
+
+
 def _capture(read, name, pos=None):
     """A function's, func< >'s or map rule's capture of a free name, when
     it is made: its value (copied).  A name not bound then is
@@ -1196,10 +1214,25 @@ def _frange(a, b, c):
 _NEST_MAX = 100
 # and a copy that would make more containers than this (a value sharing
 # its parts, x := [x, x], copies to a tree of them) is refused before it
-# starts; with what it copies from, the largest copy admitted fits a 96 MB
-# heap (measured: about 90000 small sequences fit, HARD-756-1)
-_OWN_CONTAINERS_MAX = 5 * 10 ** 4
+# starts, by the collection memory guard: each container the copy makes
+# counts as one collection element (_COLLECT_COST bytes; measured on node
+# 24.21.0 at about 220 bytes live and 500 at the copy's peak, with the
+# count's memo about 40 bytes a part), so the bound is the collection
+# bound, from the heap (set at the end of this module, with _COLLECT_MAX;
+# HARD-756-1)
+_OWN_CONTAINERS_MAX = 0
 _OWN_RECORD_WEIGHT = 8
+
+
+def _own_refusal():
+    """The collection memory guard's refusal of a copy of more than
+    _OWN_CONTAINERS_MAX containers (each one collection element)."""
+    import _capacity
+    e = _memory_error(_memguard.memory_guard(
+        "A copy of a value of more than %d sequences, sets, tuples and records (a record counting as %d)" % (_OWN_CONTAINERS_MAX, _OWN_RECORD_WEIGHT),
+        (_OWN_CONTAINERS_MAX + 1) * _COLLECT_COST, _OWN_CONTAINERS_MAX * _COLLECT_COST, "one collection", fixed=_COLLECT_MAX == 10 ** 6))
+    e.capacity = _capacity.capacity()
+    return e
 
 
 def _is_copied(x):
@@ -1221,7 +1254,7 @@ def _own_size(v, memo, depth=0):
         return 1  # (_own refuses it for its depth)
     got = memo.get(id(v))
     if got is not None:
-        return got[1]
+        return got if type(got) is int else got[1]
     memo[id(v)] = (v, _OWN_CONTAINERS_MAX + 1)  # (in progress: a cycle is too many)
     # (a record, with its fields' dictionary, costs several times a small
     # sequence: it counts as _OWN_RECORD_WEIGHT, so that a refused copy
@@ -1233,7 +1266,10 @@ def _own_size(v, memo, depth=0):
             if n > _OWN_CONTAINERS_MAX:
                 break
     n = min(n, _OWN_CONTAINERS_MAX + 1)
-    memo[id(v)] = (v, n)
+    # (once counted, a part keeps only its count: every part is reachable from
+    # the value being copied while it is counted, so no id is reused, and a
+    # refused copy's count fits a 96 MB heap with the library loaded)
+    memo[id(v)] = n
     return n
 
 
@@ -1249,7 +1285,7 @@ def _own(v, name=None, depth=0):
     if depth == 0 and _is_copied(v) and any(_is_copied(x) for x in _copied_parts(v)):
         # (a value with containers in it: the size of its copy first)
         if _own_size(v, {}) > _OWN_CONTAINERS_MAX:
-            raise MagmaError("a value of more than %d sequences, sets, tuples and records (a record counting as %d) is not supported yet" % (_OWN_CONTAINERS_MAX, _OWN_RECORD_WEIGHT))
+            raise _own_refusal()
     if isinstance(v, MSeq):
         t = MSeq([_own(x, None, depth + 1) for x in v], v.universe, getattr(v, "sample", None))
         _keep_inf(t, v, v[0] if len(v) else _UNDEF)
@@ -2158,6 +2194,7 @@ class MRec:
             _IN_REC[0] -= 1
 
     def _str1(self, indent, tail):
+        followed, _FOLLOWED[0] = _FOLLOWED[0], False
         head = "rec<%s | " % _format_name(self.fmt)
         names = [n for n in self.fmt.names if n in self.vals]
         if not names:
@@ -2178,7 +2215,13 @@ class MRec:
                 lines.append(pad + start + _nested(v, _tuple_str, v, indent + step, indent + step + len(start), "", indent + 2 * step))
             else:
                 lines.append(pad + start + _str(v, indent + (step if deep else 2 * step), indent + step + len(start)))
-        return _close(head + "\n" + ",\n".join(lines), ">", indent + step) + tail
+        # (a last field that is a sequence or a set printed on one line, with
+        # nothing after the record: its bracket in column 79 takes the > in
+        # column 80, as Magma's; a string ending in "]", or a record
+        # followed by a comma or in a tuple, doesn't: checked against Magma)
+        last = self.vals[names[-1]]
+        bracket = not tail and not followed and isinstance(last, (MSeq, MSet)) and not _multiline(last)
+        return _close(head + "\n" + ",\n".join(lines), ">", indent + step, bracket) + tail
 
 
 def _rec(fmt, assigns, pos=None):
@@ -3154,6 +3197,10 @@ def _div1(a, b, pos, op):
     if isinstance(a, _sp.Polynomial) and _num(b) and (b == 0 or b not in (1, -1) and a.parent().base_ring() == _sp.ZZ):
         # over the integers a number divides only if it is a unit, and over a field only if it isn't 0
         raise MagmaError("Argument 2 is not a unit", "'%s'" % op, True, pos)
+    if isinstance(a, _sp.Polynomial) and _num(b) and a.parent().base_ring() == _sp.ZZ:
+        # (by a unit, 1 or -1, an integer or a rational (1/1, 3/3): the polynomial in its own ring over the
+        # integers, as Magma; Sage's x/1 is over QQ)
+        return a if b == 1 else -a
     if isinstance(a, MReal) or isinstance(b, MReal):
         a, b = _real_pair(a, b)
         return a / b
@@ -4943,6 +4990,13 @@ def _atomic(v):
     return False
 
 
+def _no_set_of_sets(v):
+    """Magma prints a set (or multiset) of two or more sets in an order of its own, which depends on how the set was
+    made: two equal sets can print differently. Not modelled, so refused wherever it would be printed, not guessed."""
+    if isinstance(v, MSet) and v.kind in ("set", "multi") and len(v.items) > 1 and any(isinstance(x, MSet) for x in v.items):
+        raise MagmaError("printing a set of sets is not supported yet")
+
+
 def _inline(v, in_tuple=False):
     """v on one line (as inside a tuple)."""
     return _nested(v, _inline1, v, in_tuple) if _container(v) else _inline1(v, in_tuple)
@@ -4959,6 +5013,7 @@ def _inline1(v, in_tuple):
         return _range_str(v)
     if isinstance(v, MRec):
         return v._str(0)  # (one without fields: rec<F | >)
+    _no_set_of_sets(v)
     if isinstance(v, (MSeq, MSet)):
         o, c = _brackets(v)
         items = _items(v)
@@ -5006,6 +5061,9 @@ _SPRINT = [None]
 
 
 _NOMOVE = [False]
+# (set while a tuple prints a part over lines: a record there is followed
+# by the tuple's ", " or ">", so its closer never takes column 80, _close)
+_FOLLOWED = [False]
 
 
 def _sprint_str(v, nowidth=True, col=None):
@@ -5083,6 +5141,7 @@ def _str1(v, indent, col, tail):
         # (Magma lists a set of groups in an order of its own, and names
         # DihedralGroup(3) and Sym(3) as one group: not modelled)
         raise MagmaError("printing a set of permutation groups is not supported yet")
+    _no_set_of_sets(v)
     if isinstance(v, (MSeq, MSet)):
         o, c = _brackets(v)
         raw = v.ordered() if isinstance(v, MSet) else list(v)
@@ -5149,10 +5208,11 @@ def _multiline(v, depth=0):
     return False
 
 
-def _close(text, closer, pad):
+def _close(text, closer, pad, bracket=False):
     """text (a record printed over lines) with its closer added as Magma's
     record printer adds it, after its last field is laid out: at the end
-    of the last line if it ends before column 79; else the line's last
+    of the last line if it ends before column 79 (or in it with a
+    sequence's or set's bracket); else the line's last
     word moves to a new line at the record's field indentation `pad` when
     _flow would move it (as "8>>>"), or the closer goes there after a
     backslash (checked against Magma 2.18, CORR-4F1-2)."""
@@ -5161,7 +5221,9 @@ def _close(text, closer, pad):
     nl = text.rfind("\n")
     line = text[nl + 1:]
     c = len(line)
-    if c < WIDTH - 1:
+    if c < WIDTH - 1 or (c == WIDTH - 1 and bracket and line.endswith(("]", "}"))):
+        # (a sequence's or set's bracket in column 79 takes the closer in
+        # column 80; an integer, rational or string there doesn't: Magma 2.18)
         return text + closer
     s = line.rfind(" ") + 1
     if s > pad and (2 * (s - pad) > WIDTH - pad and s > 2 * pad or s >= WIDTH - 1):
@@ -5197,7 +5259,11 @@ def _tuple_str(v, indent, col, tail, cont=None):
             # (made before the text before it is laid out: printf's first
             # chunk flag kept for that text, _sprint_str)
             keep, _NOMOVE[0] = _NOMOVE[0], False
-            first, rest = _str(p, indent).split("\n", 1)
+            _FOLLOWED[0] = isinstance(p, MRec)
+            try:
+                first, rest = _str(p, indent).split("\n", 1)
+            finally:
+                _FOLLOWED[0] = False
             _NOMOVE[0] = keep
             c = flush(text, first, c)
             out.append("\n" + rest)
@@ -12832,3 +12898,4 @@ __all__ += _CATEGORIES
 # (the comprehension bound, taken once, now that this module and all it
 # imports are loaded: see _collect_max)
 _COLLECT_MAX, _COLLECT_USED = _collect_max()
+_OWN_CONTAINERS_MAX = _COLLECT_MAX

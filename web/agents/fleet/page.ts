@@ -2,11 +2,14 @@
 // - This device (#device): this browser's place in the device chain, its pin, a fork and Reset this device.
 // - Hosts (#hosts): each host's verified certificate, the grant the person signed, and whether the host applied it.
 // - A host (#host/<id>): the agents its verified grant lists, each with the host's unverified report beside it.
+// - Submit a signed entry (#submit): a line the desktop app signed (a new fleet, a lease key), checked, shown, and sent
+//   only when the person confirms (fleet-verify.ts checkEntry; fleet-key app flows d1).
 // Every signed object is verified on this page (fleet-verify.ts) before anything about it is shown. The host's state is
-// an unverified report (view.ts). This page signs nothing; its one write is Reset this device (fleet-device.ts).
-import { PinMoved, StorageFailed, fleetFingerprintShown, hostFingerprintShown, readChainPage, syncChain, verifyGrant, verifyGrantAck, verifyHostCert, verifyHostRevocation, type Chain, type FleetCtx, type HostCert } from "../../workspace/fleet-verify";
+// an unverified report (view.ts). This page signs nothing; its writes are Reset this device (fleet-device.ts) and
+// posting an entry the app signed.
+import { NotSubmittable, PinMoved, StorageFailed, checkEntry, fleetFingerprintShown, hostFingerprintShown, readChainPage, readLine, syncChain, verifyGrant, verifyGrantAck, verifyHostCert, verifyHostRevocation, type Chain, type FleetCtx, type HostCert, type Submittable } from "../../workspace/fleet-verify";
 import { deviceKey, resetDevice } from "../../workspace/fleet-device";
-import { ServiceError, fixtureSource, isLoopback, serviceSource, sourceKind, type HostRow, type OpRow, type Source } from "./client";
+import { ServiceError, fixtureSource, isLoopback, serviceSource, sourceKind, type HostRow, type OpRow, type Session, type Source } from "./client";
 import * as V from "./view";
 
 const T = {
@@ -53,6 +56,52 @@ const T = {
   reportFrom: (host: string, age: string) => `from host ${host}, received ${age}`,
   ops: "Narrowings you asked for",
   approx: "about",
+  submit: "Submit a signed entry",
+  submitHelp: "The Sagebrush desktop app signs some changes to your fleet on its own and shows each as one line starting with “entry”. Paste it here: this page checks it and shows what it is, and sends it only when you confirm.",
+  check: "Check",
+  send: "Submit",
+  checking: "Checking…",
+  sending: "Submitting…",
+  genesis: "Create your fleet",
+  genesisLine: "This makes the fleet, with the desktop app below as its first device.",
+  leaseKey: "Pin a lease key",
+  leaseLine: "Check that the id and key are exactly what the lease-seed command printed.",
+  fp: "Fleet fingerprint",
+  firstDevice: "First device",
+  tierNative: "desktop app (native)",
+  tierBrowser: "browser",
+  deviceKeyId: "Device key",
+  recoveryKeyId: "Recovery key",
+  leaseId: "Lease key id",
+  leaseKeyIs: "Lease key",
+  signedBy: "Signed by",
+  entryNo: "Entry",
+  signed: "Signed",
+  done: (seq: number) => `Submitted: it is entry ${seq} of your fleet's device list.`,
+  mayExpire: "This entry is close to 5 minutes old, so it may expire before it reaches the service. Submit it now. If the service refuses it, make a new one in the desktop app.",
+  why: {
+    bad_line: "That isn't a line from the desktop app: it starts with “entry ” and goes on as one long word.",
+    not_submittable: "This page submits only a new fleet or a lease key.",
+    bad_audience: "This entry is for another Sagebrush site.",
+    has_fleet: "You already have a fleet, so a new one can't be created.",
+    no_fleet: "You have no fleet yet: create it first.",
+    another_fleet: "This entry is for another fleet.",
+    stale_auth: "This entry was signed more than 5 minutes ago, so it can't be submitted. Sign it again in the desktop app.",
+    device_tier: "Only the desktop app, a signed build, can pin a lease key.",
+  } as Record<string, string>,
+  notVerified: (code: string) => `This entry didn't verify (${code}). Nothing was sent.`,
+  changed: "Your fleet changed since this entry was checked. Check it again.",
+  session: "Your login",
+  account: (a: string) => `Signed in as account ${a}. Entries you submit go to this account's fleet.`,
+  sessionLine: "Before the desktop app signs, it asks for this line. Copy it into the app:",
+  sessionStale: "The desktop app can only make a fleet change with a recent login. Confirm it's you, then come back here.",
+  confirmYou: "Confirm it's you",
+  copy: "Copy",
+  copied: "Copied",
+  otherSession: "This entry was made for another login than this page's, so it can't be submitted here. Copy this page's line into the app and make the entry again.",
+  accountChanged: "You're signed in to another account now, so this page was read again for it. Paste the entry and check it again.",
+  serviceLoginChanged: "The service refused the entry: your login changed since it was checked (another account, or a newer login). Your fleet didn't change. Check it again.",
+  destination: "Goes to",
 } as const;
 
 // ---- the source, and the guard against late answers
@@ -218,10 +267,147 @@ async function load(): Promise<Loaded> {
   return { kind: "ok", ctx, chain, hosts, fleetFp };
 }
 
+/** The fleet and its verified chain only (no hosts or grants): what a Submit needs, in a few reads. */
+async function loadChain(): Promise<{ ctx: FleetCtx; chain: Chain } | null> {
+  const f = await src.fleet();
+  if (!f) return null;
+  const ctx: FleetCtx = { aud: f.aud, fleet: f.fleet };
+  return { ctx, chain: (await verifiedChain(ctx)).chain };
+}
+
 // ---- the views
-const tabs = (on: "device" | "hosts") => el("nav", { className: "tabs" },
-  el("a", { href: "#device", className: on === "device" ? "on" : "", textContent: T.device }), " ",
-  el("a", { href: "#hosts", className: on === "hosts" ? "on" : "", textContent: T.hosts }));
+const tabs = (on: "device" | "hosts" | "submit", fleet = true) => el("nav", { className: "tabs" },
+  ...(fleet ? [el("a", { href: "#device", className: on === "device" ? "on" : "", textContent: T.device }), " ",
+    el("a", { href: "#hosts", className: on === "hosts" ? "on" : "", textContent: T.hosts }), " "] : []),
+  el("a", { href: "#submit", className: on === "submit" ? "on" : "", textContent: T.submit }));
+
+// ---- Submit a signed entry: read the line, verify it against the fleet as this page knows it, show it from its typed
+//  fields, and post its exact bytes only when the person confirms, after checking it once more against a fresh load
+const whyText = (code: string) => T.why[code] ?? T.notVerified(code);
+const when = (t: number) => { const m = Math.round((src.now() - t) / 60_000); return m <= 0 ? "just now" : `${m} min ago`; };
+function summary(s: Submittable) {
+  const tier = (t: string) => (t === "native" ? T.tierNative : T.tierBrowser);
+  if (s.op === "genesis") return el("div", { className: "card entry", id: "entry" },
+    el("h2", { textContent: T.genesis }), note(T.genesisLine),
+    row(T.fp, s.fingerprint), row(T.firstDevice, `“${s.deviceName}”, ${tier(s.tier)}`), row(T.deviceKeyId, s.deviceKey), row(T.recoveryKeyId, s.recoveryId), row(T.signed, when(s.madeAt)));
+  return el("div", { className: "card entry", id: "entry" },
+    el("h2", { textContent: T.leaseKey }), note(T.leaseLine),
+    row(T.leaseId, s.leaseId), row(T.leaseKeyIs, s.leaseKey), row(T.signedBy, `“${s.deviceName}”, ${tier(s.tier)}`), row(T.entryNo, String(s.seq)), row(T.signed, when(s.madeAt)));
+}
+/** The fleet this page knows (verified, pinned), or null when the person has none; a refusal otherwise. */
+const mineOf = (l: Loaded) => (l.kind === "ok" ? { ctx: l.ctx, chain: l.chain } : l.kind === "no-fleet" ? null : (() => { throw new NotSubmittable(l.kind === "fork" ? "chain_fork" : "unavailable"); })());
+/** Fresh enough to sign with: re-authenticated within the window, less half a minute for copying and signing. */
+const recent = (s: Session) => s.reauthMs !== null && s.nowMs - s.reauthMs < s.freshMs - 30_000;
+/** The session line the desktop app signs with (fleet-key flows d2 §5.1): its auth_time_ms is this reauth_ms. */
+const sessionLine = (aud: string, s: Session) => `sb-session v1 ${aud} ${s.reauthMs}`;
+function sessionCard(aud: string, s: Session | null) {
+  if (!s) return el("div", { className: "card", id: "session" }, el("h2", { textContent: T.session }), note(T.signIn, "warn"));
+  const back = encodeURIComponent(location.pathname + location.search + "#submit");
+  const body = recent(s)
+    ? (() => {
+        const line = sessionLine(aud, s);
+        const b = el("button", { type: "button", id: "session-copy", textContent: T.copy });
+        b.onclick = () => void navigator.clipboard?.writeText(line).then(() => { b.textContent = T.copied; setTimeout(() => (b.textContent = T.copy), 1200); }, () => {});
+        return [note(T.sessionLine), el("code", { className: "fp", id: "session-line", textContent: line }), " ", b];
+      })()
+    : [note(T.sessionStale, "warn"), el("a", { href: `/auth/login?reauth=1&return=${back}`, id: "reauth", textContent: T.confirmYou })];
+  return el("div", { className: "card", id: "session" }, el("h2", { textContent: T.session }), note(T.account(s.account)), ...body);
+}
+/**
+ * The session, read now, with the service's clock run on from its now_ms two ways, each erring on its own safe side:
+ * - `sess.nowMs` and `clock()` count from when this read was STARTED, so a late answer never makes a login look more
+ *   recent than it is (the login line is withdrawn early, never late);
+ * - `ageClock()` counts from when the answer ARRIVED, so a slow request never makes an entry look older than the
+ *   service will find it (the service's now_ms already includes any delay before it answered; the service judges
+ *   the entry's age itself at POST in any case).
+ * `err` is why the read failed (a ServiceError, e.g. rate), when it did.
+ */
+async function readSession(): Promise<{ sess: Session | null; clock: () => number; ageClock: () => number; err?: unknown }> {
+  const t0 = Date.now();
+  let sess: Session;
+  try { sess = await src.session(); } catch (err) { return { sess: null, clock: () => src.now(), ageClock: () => src.now(), err }; }
+  const t1 = Date.now(), at = sess.nowMs;
+  return { sess: { ...sess, nowMs: at + (t1 - t0) }, clock: () => at + (Date.now() - t0), ageClock: () => at + (Date.now() - t1) };
+}
+/** How long the service accepts an entry's auth_time (the fleet core's AUTH_MS: 5 minutes). */
+const ENTRY_AGE_MS = 5 * 60_000;
+/** Said once by the next Submit view drawn (after the view was read again for another account). */
+let flash: string | null = null;
+
+async function submitView(l: Loaded, ticket: { n: number; key: string }) {
+  const aud = await src.audience();
+  const { sess: viewSess, clock: viewClock } = await readSession();
+  const sess = viewSess;
+  await testHold("session");
+  // (drawn only if the person is still on this view)
+  if (!fresh.current(ticket)) return;
+  const box = el("textarea", { id: "entry-line", rows: 4, autocomplete: "off", spellcheck: false, ariaLabel: T.submit });
+  const check = el("button", { type: "button", id: "entry-check", textContent: T.check });
+  const out = el("div", { id: "entry-out" });
+  const msg = el("p", { className: "msg", role: "status", id: "entry-msg" });
+  const say = (text: string, cls = "note") => { msg.className = `msg ${cls}`; msg.textContent = text; };
+  // (each Check draws only if nothing was typed or checked since it started)
+  let checkN = 0;
+  // (once an entry is submitted from this view, its fleet as loaded is out of date: Check reads the chain again)
+  let submitted = false;
+  const chainNow = () => loadChain().catch((e) => { throw codeOf(e) === "chain_fork" ? new NotSubmittable("chain_fork") : e; });
+  box.oninput = () => { checkN++; out.replaceChildren(); say(""); };
+  check.onclick = async () => {
+    const n = ++checkN, text = box.value; // (the line as it was when Check was pressed)
+    const current = () => n === checkN && fresh.current(ticket);
+    out.replaceChildren(); say(T.checking);
+    // (the login read again for this Check: an entry signed for a newer login is checked against that login)
+    const { sess, clock, ageClock, err } = await readSession();
+    await testHold("check");
+    if (!current()) return;
+    if (!sess && err instanceof ServiceError && err.code !== "unauthenticated" && err.status !== 401) return say(serviceText(err), "warn");
+    // (another account than the one this view was read for: its fleet isn't this one, so the view is read again)
+    if (sess && sess.account !== viewSess?.account) { loaded = null; flash = T.accountChanged; return void route(); }
+    let s: Submittable;
+    try { s = await checkEntry(readLine(text), aud, submitted ? await chainNow() : mineOf(l), ageClock()); } catch (e) { return current() ? say(whyText(e instanceof NotSubmittable ? e.code : codeOf(e)), "warn") : undefined; }
+    if (!current()) return;
+    // (an entry goes only to the account and login it was made for: anything else is refused here, and the service
+    //  compares the same two with the session of the posting request itself)
+    if (!sess || sess.reauthMs === null || sess.reauthMs !== s.authTime) return say(sess ? T.otherSession : T.signIn, "warn");
+    const expect = { account: sess.account, reauthMs: sess.reauthMs };
+    // (refused above only when too old on the lenient clock (from the answer's arrival); too old on the cautious one
+    //  (from the read's start) is shown but warned: a slow answer can't be placed before or after the service's
+    //  sample, and the service judges the age itself at POST)
+    if (clock() - s.authTime > ENTRY_AGE_MS) say(T.mayExpire, "warn");
+    else say("");
+    const send = el("button", { type: "button", id: "entry-send", textContent: T.send });
+    send.onclick = async () => {
+      send.disabled = check.disabled = true; say(T.sending);
+      try {
+        // (checked again against a fresh load at the click: what is posted is still what was shown, on the fleet as it
+        //  is now)
+        // (the chain only: hosts and grants aren't read again, so a Submit costs a few requests, not two per host)
+        loaded = null;
+        const again = await checkEntry(s.bytes, aud, await chainNow(), ageClock());
+        if (again.op !== s.op || (again.op === "lease-key" && s.op === "lease-key" && again.seq !== s.seq)) throw new NotSubmittable("changed");
+        // (the login isn't read again here: the post names the account and login it was checked for, and the service
+        //  compares them with the posting request's own session, refusing with session_changed. One request fewer)
+        const r = await src.postEntry(s.bytes, expect);
+        loaded = null;
+        submitted = true;
+        out.replaceChildren(); box.value = ""; check.disabled = false;
+        say(T.done(r.seq));
+      } catch (e) {
+        say(e instanceof ServiceError ? (e.code === "stale_auth" ? T.why.stale_auth : e.code === "session_changed" ? T.serviceLoginChanged : serviceText(e)) : e instanceof NotSubmittable && e.code === "changed" ? T.changed : whyText(codeOf(e)), "warn");
+        send.disabled = check.disabled = false;
+      }
+    };
+    out.replaceChildren(summary(s), ...(sess ? [row(T.destination, T.account(sess.account))] : []), send);
+  };
+  // (the login line goes when its login stops being recent: the card is drawn again then, as stale, if the person is
+  //  still here. The time left is the service's own clock difference, run on this page's timer)
+  if (sess && recent(sess)) {
+    const left = sess.reauthMs! + sess.freshMs - 30_000 - viewClock();
+    setTimeout(() => { if (fresh.current(ticket)) document.querySelector("#session")?.replaceWith(sessionCard(aud, { ...sess, nowMs: sess.reauthMs! + sess.freshMs })); }, Math.max(0, left));
+  }
+  draw(tabs("submit", l.kind === "ok" || l.kind === "fork"), sessionCard(aud, sess), el("div", { className: "card" }, el("h2", { textContent: T.submit }), note(T.submitHelp), box, el("div", {}, check)), out, msg);
+  if (flash) { say(flash, "warn"); flash = null; }
+}
 
 /** Tests only, on a loopback page: an answer held before it is drawn (`what` names it), so a test can move on meanwhile. */
 const testHold = async (what: string) => {
@@ -341,8 +527,9 @@ async function route() {
   draw(note(T.loading));
   const l = await (loaded ??= load());
   if (!fresh.current(ticket)) return;
-  if (l.kind === "no-fleet") return draw(note(T.noFleet));
   if (l.kind === "error") return draw(note(l.text, "warn"));
+  if (hash === "submit") return void submitView(l, ticket);
+  if (l.kind === "no-fleet") return draw(tabs("device", false), note(T.noFleet));
   if (id !== null) return hostView(l, id, ticket);
   if (hash === "hosts") return hostsView(l);
   return deviceView(l, ticket);
