@@ -166,13 +166,28 @@ def pretty_vector(sess, lo, hi, n=5, min_n=None, shrink_sml=0.75, high_u_bias=1.
     return _vector(l, u, int(nu - ns), eps_correct)
 
 
+def _whole(l, u, count, eps_correct):
+    """Whether pretty()'s values are an integer result, decided before any is built: l, u and the step whole
+    numbers in the integer range, and (with eps.correct 0) no value of exactly 0, which R's setting to 0 makes
+    double; whole values are exact, so a value near 0 is 0 itself, there when the step divides -l."""
+    if count == 0:
+        return l == int(l) and abs(l) <= 2147483647
+    by = (u - l) / count
+    if not (l == int(l) and u == int(u) and by == int(by) and max(abs(l), abs(u)) <= 2147483647):
+        return False
+    return bool(eps_correct) or not (l <= 0 <= u and (-l) % by == 0)
+
+
 def _vector(l, u, count, eps_correct):
-    vals, whole = _sequence(l, u, count, eps_correct)
-    if whole:
-        with mem.reserve(count + 1, "integer"):
-            return RVector("integer", [int(v) for v in vals])
-    with mem.reserve(count + 1, "double"):
-        return RVector("double", vals)
+    # (the whole peak reserved before anything is built: the values as doubles, and an integer result's copy
+    # beside them)
+    whole = _whole(l, u, count, eps_correct)
+    with mem.reserve(count + 1, "double", *([(count + 1, "integer")] if whole else [])):
+        vals, built_whole = _sequence(l, u, count, eps_correct)
+        assert built_whole == whole
+        if not whole:
+            return RVector("double", vals)
+        return RVector("integer", [int(v) for v in vals])
 
 
 # ---------------------------------------------------------------- the R functions

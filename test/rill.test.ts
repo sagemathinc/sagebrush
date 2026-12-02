@@ -481,6 +481,9 @@ cases = {
   # (#3572's review) pretty: its 7 values only (0 to 60), x's range found in one pass in constant space;
   # .pretty: l, u and n; with bounds = FALSE ns, nu, unit and n; nclass.Sturges: its count
   "pretty(z)": 7 * 64,
+  # (an integer result, 1000 to 1050 by 10: the 6 values built as doubles under their reservation, then their
+  # integer copy beside them; c()'s own reservation has closed by then)
+  "pretty(c(1001, 1050))": 6 * 64 + 6 * 32,
   ".pretty(z)": 2 * 64 + 32,
   ".pretty(z, bounds = FALSE)": 3 * 64 + 32,
   "nclass.Sturges(z)": 64,
