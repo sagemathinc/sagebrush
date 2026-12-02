@@ -58,7 +58,7 @@ export function parseBlock(body) {
   }
   const ints = (a) => Array.isArray(a) && a.every((x) => Number.isSafeInteger(x) && x > 0);
   if (b?.v !== 1 || typeof b.job !== "string" || !/^[\w .()/-]{1,100}$/.test(b.job) || !SHA.test(b.base ?? "") || !ints(b.runs) || !ints(b.held)) return null;
-  if (b.cleared !== null && !(Number.isSafeInteger(b.cleared?.run) && typeof b.cleared?.at === "string" && SHA.test(b.cleared?.sha ?? ""))) return null;
+  if (b.cleared !== null && !(Number.isSafeInteger(b.cleared?.run) && typeof b.cleared?.at === "string" && SHA.test(b.cleared?.sha ?? "") && SHA.test(b.cleared?.base ?? ""))) return null;
   return { v: 1, job: b.job, base: b.base, runs: b.runs, held: b.held, cleared: b.cleared ?? null };
 }
 
@@ -125,7 +125,7 @@ export async function health({ api, repo, runId, now = new Date() }) {
       const block = parseBlock(i.body);
       if (!block?.cleared || i.title !== titleFor(block.job)) continue;
       const g = await api("POST", "/graphql", { query: PROVENANCE_QUERY, variables: { o: owner, n: name, i: i.number } });
-      if (botOnly(g?.data?.repository?.issue)) clearedRecently.push(block);
+      if (botOnly(g?.data?.repository?.issue)) clearedRecently.push({ number: i.number, closed_at: i.closed_at ?? "", block });
     }
   }
   const save = async (issue, block, comment) => {
@@ -147,6 +147,25 @@ export async function health({ api, repo, runId, now = new Date() }) {
     groups.set(r.id, g);
     return g;
   };
+  // Where a commit leaves master (itself, once it is master's): the base a clear happened on, or null
+  const masterBase = async (sha) => {
+    try {
+      const c = await api("GET", `/repos/${repo}/compare/master...${sha}`);
+      return SHA.test(c?.merge_base_commit?.sha ?? "") ? c.merge_base_commit.sha : null;
+    } catch {
+      return null;
+    }
+  };
+  // (an issue saved as cleared whose close failed, a 503 say, is closed again on every pass until it is: Codex on #3331)
+  for (const o of open) {
+    if (!o.block.cleared) continue;
+    try {
+      await api("PATCH", `/repos/${repo}/issues/${o.number}`, { state: "closed", state_reason: "completed" });
+      out.push(`#${o.number}: closed (cleared earlier)`);
+    } catch {
+      out.push(`#${o.number}: cleared, its close failed again`);
+    }
+  }
   // Is `newer` strictly after `older` on master's history?
   const after = async (older, newer) => {
     if (older === newer) return false;
@@ -164,7 +183,9 @@ export async function health({ api, repo, runId, now = new Date() }) {
     const passed = passedNames(jobs);
     for (const o of open) {
       if (o.block.cleared || !passed.has(o.block.job) || !(await after(o.block.base, run.head_sha))) continue;
-      const block = { ...o.block, cleared: { run: run.id, at: now.toISOString(), sha: run.head_sha } };
+      const clearBase = await masterBase(run.head_sha);
+      if (!clearBase) continue;
+      const block = { ...o.block, cleared: { run: run.id, at: now.toISOString(), sha: run.head_sha, base: clearBase } };
       await save(o.number, block, `Cleared: run ${run.id} passes \`${o.block.job}\` on ${run.head_sha.slice(0, 12)}, after ${o.block.base.slice(0, 12)}.`);
       await api("PATCH", `/repos/${repo}/issues/${o.number}`, { state: "closed", state_reason: "completed" });
       o.block = block;
@@ -177,8 +198,11 @@ export async function health({ api, repo, runId, now = new Date() }) {
     const changes = jobs.find((j) => j?.name === "changes");
     const held = changes?.conclusion === "failure" && (changes.steps ?? []).some((s) => s?.name === HOLD_STEP && s?.conclusion === "failure");
     if (held) {
-      const oldest = open.filter((o) => !o.block.cleared).sort((a, b) => a.number - b.number)[0];
-      if (!oldest) return ["held, but no open master-red issue: nothing to record"];
+      // (no open issue: QUEUE_HOLD outlived it until apply's next poll, so the group joins the latest cleared issue,
+      // whose held pull requests apply queues again: Codex on #3331)
+      const oldest = open.filter((o) => !o.block.cleared).sort((a, b) => a.number - b.number)[0]
+        ?? [...clearedRecently].sort((a, b) => (a.closed_at < b.closed_at ? 1 : a.closed_at > b.closed_at ? -1 : b.number - a.number))[0];
+      if (!oldest) return ["held, but no master-red issue open or recently cleared: nothing to record"];
       const add = g.prs.filter((n) => !oldest.block.held.includes(n));
       if (add.length) {
         await save(oldest.number, { ...oldest.block, held: [...oldest.block.held, ...add] }, null);
@@ -230,9 +254,10 @@ export async function health({ api, repo, runId, now = new Date() }) {
         }
       }
       if (!evidence) continue;
-      // (stale: a clear of this job on a commit the group's base isn't strictly after)
+      // (stale: the group's base is at or before the master commit a clear of this job happened on; a clear by a fix
+      // that never merged doesn't hide fresh failures on a newer master: Codex on #3331)
       let stale = false;
-      for (const c of clearedRecently) if (c.job === job && !(await after(c.cleared.sha, g.base))) { stale = true; break; }
+      for (const { block: c } of clearedRecently) if (c.job === job && !(await after(c.cleared.base, g.base))) { stale = true; break; }
       if (stale) { out.push(`${job}: evidence from before a clear, ignored`); continue; }
       await ensureLabel(api, repo);
       const block = { v: 1, job, base: g.base, runs: evidence.runs, held: [...new Set(evidence.held)], cleared: null };
@@ -248,7 +273,7 @@ export async function health({ api, repo, runId, now = new Date() }) {
   const passed = passedNames(jobs);
   for (const o of open) {
     if (o.block.cleared || !passed.has(o.block.job) || !(await after(o.block.base, run.head_sha))) continue;
-    const block = { ...o.block, cleared: { run: run.id, at: now.toISOString(), sha: run.head_sha } };
+    const block = { ...o.block, cleared: { run: run.id, at: now.toISOString(), sha: run.head_sha, base: run.head_sha } };
     await save(o.number, block, `Cleared: the nightly run ${run.id} passes \`${o.block.job}\` on ${run.head_sha.slice(0, 12)}.`);
     await api("PATCH", `/repos/${repo}/issues/${o.number}`, { state: "closed", state_reason: "completed" });
     out.push(`#${o.number}: cleared`);

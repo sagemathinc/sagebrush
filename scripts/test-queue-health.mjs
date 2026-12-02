@@ -13,6 +13,7 @@ let n = 0;
 function world() {
   const runs = new Map(), jobs = new Map(), groups = new Map(), issues = new Map(), writes = [], reads = [];
   let nextIssue = 100, labelMade = false;
+  const faults = { closeFails: 0 };
   const idx = (sha) => {
     if (M.includes(sha)) return { i: M.indexOf(sha), extra: false };
     const g = groups.get(sha);
@@ -38,6 +39,8 @@ function world() {
       }
       const A = idx(a), B = idx(b);
       if (!A || !B) throw new Error("404");
+      // (an unmerged group head is no ancestor of a master commit: they've diverged)
+      if (A.extra && !B.extra) return { status: "diverged", ahead_by: Math.max(0, B.i - A.i), behind_by: 1 };
       const ahead = B.i - A.i + (B.extra ? 1 : 0);
       return ahead > 0 ? { status: "ahead", ahead_by: ahead, behind_by: 0 } : ahead === 0 ? { status: "identical", ahead_by: 0, behind_by: 0 } : { status: "behind", ahead_by: 0, behind_by: -ahead };
     }
@@ -52,6 +55,7 @@ function world() {
     writes.push([method, p, body]);
     if (method === "POST" && p === "/labels") { labelMade = true; return {}; }
     if (method === "POST" && p === "/issues") { const i = { number: nextIssue++, title: body.title, body: body.body, labels: body.labels, state: "open", user: { login: "github-actions[bot]" }, edits: [] }; issues.set(i.number, i); return i; }
+    if (method === "PATCH" && (m = /^\/issues\/(\d+)$/.exec(p)) && body.state === "closed" && faults.closeFails > 0) { faults.closeFails--; throw new Error("PATCH answered 503"); }
     if (method === "PATCH" && (m = /^\/issues\/(\d+)$/.exec(p))) { const i = issues.get(Number(m[1])); Object.assign(i, body); if (body.body) i.edits.push("github-actions"); return {}; }
     if (method === "POST" && /^\/issues\/\d+\/comments$/.test(p)) return {};
     throw new Error(`unexpected ${method} ${p}`);
@@ -73,7 +77,7 @@ function world() {
     return id;
   };
   const run = (id, now = new Date("2026-12-02T10:00:00Z")) => health({ api, repo: REPO, runId: id, now });
-  return { runs, issues, writes, reads, group, nightly, run };
+  return { runs, issues, writes, reads, faults, group, nightly, run };
 }
 const openOf = (w) => [...w.issues.values()].filter((i) => i.state === "open");
 
@@ -254,10 +258,46 @@ for (const [what, setup] of [
 {
   const w = world();
   const forged = { number: 60, title: titleFor("census"), labels: [LABEL], state: "closed", user: { login: "github-actions[bot]" }, edits: ["someone"],
-    body: renderBody({ v: 1, job: "census", base: M[1], runs: [1], held: [], cleared: { run: 2, at: "x", sha: M[100] } }, REPO) };
+    body: renderBody({ v: 1, job: "census", base: M[1], runs: [1], held: [], cleared: { run: 2, at: "x", sha: M[100], base: M[100] } }, REPO) };
   w.issues.set(60, forged);
   w.group(M[10], [1], { census: "failure" });
   assert.deepEqual(await w.run(w.group(M[10], [2], { census: "failure" })), ["#100: census is red"]);
   n++;
+}
+// ---- Codex on #3331 (A): a close that fails after the clear is saved is retried on the next pass
+{
+  const w = world();
+  w.group(M[10], [1], { census: "failure" });
+  await w.run(w.group(M[10], [2], { census: "failure" }));
+  w.faults.closeFails = 1;
+  await assert.rejects(w.run(w.group(M[11], [6], { census: "success" })), /503/);
+  assert.equal(w.issues.get(100).state, "open");
+  assert.ok(parseBlock(w.issues.get(100).body).cleared, "the clear was saved before the close failed");
+  assert.deepEqual(await w.run(w.nightly(M[30], { modes: "success" })), ["#100: closed (cleared earlier)"]);
+  assert.equal(w.issues.get(100).state, "closed");
+  n += 4;
+}
+// ---- (B): a fix that cleared but never merged doesn't hide fresh failures on a newer master
+{
+  const w = world();
+  w.group(M[10], [1], { census: "failure" });
+  await w.run(w.group(M[10], [2], { census: "failure" }));
+  assert.deepEqual(await w.run(w.group(M[11], [6], { census: "success" })), ["#100: cleared"]);
+  // (the fix's group never merged; master moves on without it, and two disjoint groups on M14 fail census)
+  w.group(M[14], [7], { census: "failure" });
+  assert.deepEqual(await w.run(w.group(M[14], [8], { census: "failure" })), ["#101: census is red"]);
+  n += 2;
+}
+// ---- (C): a group the hold stopped after its issue closed joins that cleared issue, for apply to queue again
+{
+  const w = world();
+  w.group(M[10], [1], { census: "failure" });
+  await w.run(w.group(M[10], [2], { census: "failure" }));
+  await w.run(w.group(M[11], [6], { census: "success" }));
+  assert.equal(w.issues.get(100).state, "closed");
+  const held = w.group(M[11], [9], { changes: "failure" }, "failure", { steps: [{ name: HOLD_STEP, conclusion: "failure" }] });
+  assert.deepEqual(await w.run(held), ["#100: held #9"]);
+  assert.deepEqual(parseBlock(w.issues.get(100).body).held, [1, 2, 9]);
+  n += 3;
 }
 console.log(`queue health: ${n} checks pass`);

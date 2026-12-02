@@ -128,16 +128,22 @@ export function plan({ gh, repo, now = new Date() }) {
   const [owner, name] = repo.split("/");
   for (const i of botIssues(gh, repo, "closed", since)) {
     if (!i.block.cleared || !i.closed_at || i.closed_at < since) continue;
-    let marked = false;
-    for (let page = 1; page <= 30 && !marked; page++) {
+    // (the pull requests already handled: those this login's own unedited marker comments list as queued again or not
+    // queued; a group held after the clear joins the list later and is handled on the next run: Codex on #3331)
+    const handled = new Set();
+    for (let page = 1; page <= 30; page++) {
       const comments = gh(["api", `repos/${repo}/issues/${i.number}/comments?per_page=100&page=${page}`]) ?? [];
-      marked = comments.some((c) => c?.user?.login === me && c?.created_at === c?.updated_at && String(c?.body ?? "").startsWith(MARKER));
+      for (const c of comments) {
+        if (c?.user?.login !== me || c?.created_at !== c?.updated_at || !String(c?.body ?? "").startsWith(MARKER)) continue;
+        for (const m of String(c.body).matchAll(/^- #([1-9][0-9]*): (?:queued again|not queued)/gm)) handled.add(Number(m[1]));
+      }
       if (comments.length < 100) break;
       if (page === 30) throw new Error(`#${i.number} has more than 3000 comments: not re-queued`);
     }
-    if (marked) continue;
+    const remaining = i.block.held.filter((n) => !handled.has(n));
+    if (!remaining.length) continue;
     const prs = [];
-    for (const n of i.block.held) {
+    for (const n of remaining) {
       const q = graphql(gh, "query($o:String!,$n:String!,$p:Int!){repository(owner:$o,name:$n){pullRequest(number:$p){id state isDraft isInMergeQueue baseRefName}}}", { o: owner, n: name, p: n });
       const pr = q?.data?.repository?.pullRequest;
       if (!pr) prs.push({ n, action: "skip", why: "not found" });
@@ -178,12 +184,10 @@ export function apply({ gh, repo, p }) {
         lines.push(`- #${pr.n}: queueing failed (${String(e?.message ?? e).split("\n")[0].slice(0, 120)})`);
       }
     }
-    if (failed) {
-      done.push(`#${r.issue}: ${failed} enqueue(s) failed, tried again next run (${lines.join("; ")})`);
-      continue;
-    }
-    gh(["api", "-X", "POST", `repos/${repo}/issues/${r.issue}/comments`, "-f", `body=${MARKER}\nMaster is green again; the pull requests this hold stopped:\n${lines.join("\n") || "- none"}`]);
-    done.push(`#${r.issue}: ${lines.length} pull request(s) handled`);
+    // (the marker lists only what is handled; a failed enqueue isn't listed, so the next run tries it again)
+    const settled = lines.filter((l) => !l.includes("queueing failed"));
+    if (settled.length) gh(["api", "-X", "POST", `repos/${repo}/issues/${r.issue}/comments`, "-f", `body=${MARKER}\nMaster is green again; the pull requests this hold stopped:\n${settled.join("\n")}`]);
+    done.push(failed ? `#${r.issue}: ${settled.length} handled, ${failed} enqueue(s) failed, tried again next run (${lines.join("; ")})` : `#${r.issue}: ${lines.length} pull request(s) handled`);
   }
   return done;
 }

@@ -76,7 +76,7 @@ const NOW = new Date("2026-12-02T12:00:00Z");
 }
 // ---- none open: the hold deleted, the cleared issue's pull requests queued again, once
 {
-  const cleared = issue(12, "census", { state: "closed", cleared: { run: 7, at: "2026-12-02T11:00:00Z", sha: SHA }, held: [1, 2, 3, 4, 5, 6], closed_at: "2026-12-02T11:00:00Z" });
+  const cleared = issue(12, "census", { state: "closed", cleared: { run: 7, at: "2026-12-02T11:00:00Z", sha: SHA, base: SHA }, held: [1, 2, 3, 4, 5, 6], closed_at: "2026-12-02T11:00:00Z" });
   const prs = {
     1: { id: "P1", state: "OPEN", isDraft: false, isInMergeQueue: false, baseRefName: "master" },
     2: { id: "P2", state: "MERGED", isDraft: false, isInMergeQueue: false, baseRefName: "master" },
@@ -95,22 +95,29 @@ const NOW = new Date("2026-12-02T12:00:00Z");
   assert.ok(comment && comment.at(-1).startsWith(`body=${MARKER}`), "the marker comment");
   // (once: the marker is there next time)
   const mine = (body, extra = {}) => ({ user: { login: "admin-person" }, created_at: "t1", updated_at: "t1", body, ...extra });
-  const again = stub({ issues: [cleared], prs, comments: { 12: [mine(`${MARKER}\ndone`)] } });
+  // (the marker apply itself posted, read back: every held pull request listed, nothing left to do)
+  const posted = comment.at(-1).slice("body=".length);
+  const again = stub({ issues: [cleared], prs, comments: { 12: [mine(posted)] } });
   assert.deepEqual(plan({ gh: again.gh, repo: REPO, now: NOW }).requeue, []);
-  n += 6;
+  // (a pull request held after that marker, Codex on #3331: only it is planned)
+  const later = { ...cleared, body: renderBody({ v: 1, job: "census", base: SHA, runs: [1], held: [1, 2, 3, 4, 5, 6, 7], cleared: { run: 7, at: "x", sha: SHA, base: SHA } }, REPO) };
+  const p7 = { ...prs, 7: { id: "P7", state: "OPEN", isDraft: false, isInMergeQueue: false, baseRefName: "master" } };
+  const late = plan({ gh: stub({ issues: [later], prs: p7, comments: { 12: [mine(posted)] } }).gh, repo: REPO, now: NOW });
+  assert.deepEqual(late.requeue[0].prs.map((x) => [x.n, x.action]), [[7, "enqueue"]]);
+  n += 7;
 }
 // (not while any issue is still open; not an issue closed long ago)
 {
-  const cleared = issue(12, "census", { state: "closed", cleared: { run: 7, at: "x", sha: SHA }, held: [1], closed_at: "2026-12-02T11:00:00Z" });
+  const cleared = issue(12, "census", { state: "closed", cleared: { run: 7, at: "x", sha: SHA, base: SHA }, held: [1], closed_at: "2026-12-02T11:00:00Z" });
   const s = stub({ issues: [cleared, issue(13, "modes")], prs: { 1: { id: "P1", state: "OPEN", isDraft: false, isInMergeQueue: false, baseRefName: "master" } } });
   assert.deepEqual(plan({ gh: s.gh, repo: REPO, now: NOW }).requeue, [], "still held");
-  const old = issue(12, "census", { state: "closed", cleared: { run: 7, at: "x", sha: SHA }, held: [1], closed_at: "2026-11-25T11:00:00Z" });
+  const old = issue(12, "census", { state: "closed", cleared: { run: 7, at: "x", sha: SHA, base: SHA }, held: [1], closed_at: "2026-11-25T11:00:00Z" });
   assert.deepEqual(plan({ gh: stub({ issues: [old] }).gh, repo: REPO, now: NOW }).requeue, [], "closed a week ago");
   n += 2;
 }
 // ---- only bodies the bot wrote and alone edited supply pull requests: a touched cleared issue queues nothing
 {
-  const cleared = (user) => issue(12, "census", { state: "closed", cleared: { run: 7, at: "x", sha: SHA }, held: [1], closed_at: "2026-12-02T11:00:00Z", user });
+  const cleared = (user) => issue(12, "census", { state: "closed", cleared: { run: 7, at: "x", sha: SHA, base: SHA }, held: [1], closed_at: "2026-12-02T11:00:00Z", user });
   const prs = { 1: { id: "P1", state: "OPEN", isDraft: false, isInMergeQueue: false, baseRefName: "master" } };
   for (const [what, opts] of [
     ["written by someone else", { issues: [cleared("someone")], prs }],
@@ -127,13 +134,14 @@ const NOW = new Date("2026-12-02T12:00:00Z");
 }
 // ---- SEC H2: the marker is this login's own unedited comment, on any page
 {
-  const cleared = issue(12, "census", { state: "closed", cleared: { run: 7, at: "x", sha: SHA }, held: [1], closed_at: "2026-12-02T11:00:00Z" });
+  const cleared = issue(12, "census", { state: "closed", cleared: { run: 7, at: "x", sha: SHA, base: SHA }, held: [1], closed_at: "2026-12-02T11:00:00Z" });
   const prs = { 1: { id: "P1", state: "OPEN", isDraft: false, isInMergeQueue: false, baseRefName: "master" } };
   const filler = Array.from({ length: 100 }, (_, k) => ({ user: { login: "someone" }, created_at: "t", updated_at: "t", body: `note ${k}` }));
   const cases = [
-    ["someone else's marker doesn't stop the re-queue", [{ user: { login: "someone" }, created_at: "t", updated_at: "t", body: `${MARKER}\nfake` }], 1],
-    ["an edited marker of ours doesn't count", [{ user: { login: "admin-person" }, created_at: "t1", updated_at: "t2", body: `${MARKER}\nx` }], 1],
-    ["our marker on page 2 does", [...filler, { user: { login: "admin-person" }, created_at: "t1", updated_at: "t1", body: `${MARKER}\nreal` }], 0],
+    ["someone else's marker doesn't stop the re-queue", [{ user: { login: "someone" }, created_at: "t", updated_at: "t", body: `${MARKER}\n- #1: queued again` }], 1],
+    ["an edited marker of ours doesn't count", [{ user: { login: "admin-person" }, created_at: "t1", updated_at: "t2", body: `${MARKER}\n- #1: queued again` }], 1],
+    ["our marker on page 2 does", [...filler, { user: { login: "admin-person" }, created_at: "t1", updated_at: "t1", body: `${MARKER}\n- #1: queued again` }], 0],
+    ["our marker without that pull request doesn't", [{ user: { login: "admin-person" }, created_at: "t1", updated_at: "t1", body: `${MARKER}\n- #99: queued again` }], 1],
   ];
   for (const [what, cs, want] of cases) {
     assert.equal(plan({ gh: stub({ issues: [cleared], prs, comments: { 12: cs } }).gh, repo: REPO, now: NOW }).requeue.length, want, what);
@@ -142,7 +150,7 @@ const NOW = new Date("2026-12-02T12:00:00Z");
 }
 // ---- TESTS-R2: a failed enqueue leaves no marker; the next run tries it again
 {
-  const cleared = issue(12, "census", { state: "closed", cleared: { run: 7, at: "x", sha: SHA }, held: [1], closed_at: "2026-12-02T11:00:00Z" });
+  const cleared = issue(12, "census", { state: "closed", cleared: { run: 7, at: "x", sha: SHA, base: SHA }, held: [1], closed_at: "2026-12-02T11:00:00Z" });
   const prs = { 1: { id: "P1", state: "OPEN", isDraft: false, isInMergeQueue: false, baseRefName: "master" } };
   const s = stub({ issues: [cleared], prs });
   const failing = (args) => { if (args.some((x) => String(x).includes("enqueuePullRequest"))) throw new Error("HTTP 503"); return s.gh(args); };
@@ -176,7 +184,7 @@ const NOW = new Date("2026-12-02T12:00:00Z");
   const renamed = issue(21, "x", { title: titleFor("census"), timeline: [["RenamedTitleEvent", "someone", "Nightly full CI failed on master, 2026-12-02"], ["LabeledEvent", "someone", LABEL]] });
   assert.deepEqual(plan({ gh: stub({ issues: [renamed] }).gh, repo: REPO, now: NOW }).hold, { from: "", to: "" }, "a person's rename and label");
   // (2) a cleared bot issue a person reopened: no hold
-  const reopened = issue(22, "census", { state: "open", cleared: { run: 7, at: "x", sha: SHA }, timeline: [["LabeledEvent", "github-actions", LABEL], ["ClosedEvent", "github-actions"], ["ReopenedEvent", "someone"]] });
+  const reopened = issue(22, "census", { state: "open", cleared: { run: 7, at: "x", sha: SHA, base: SHA }, timeline: [["LabeledEvent", "github-actions", LABEL], ["ClosedEvent", "github-actions"], ["ReopenedEvent", "someone"]] });
   assert.deepEqual(plan({ gh: stub({ issues: [reopened] }).gh, repo: REPO, now: NOW }).hold, { from: "", to: "" }, "a person's reopen");
   // (3) the real holder closed, or unlabelled, by a person while the hold is set: it still holds, nothing deleted
   for (const [what, extra] of [["closed", ["ClosedEvent", "someone"]], ["unlabelled", ["UnlabeledEvent", "someone", LABEL]]]) {
