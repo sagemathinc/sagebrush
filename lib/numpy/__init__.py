@@ -50,6 +50,10 @@ little_endian = True
 class generic:
     """Base of NumPy's scalar types."""
     __slots__ = ()
+    # (read by the runtime's binary operators: a builtin bool, float or
+    # complex on the left gives way to these scalars' reflected methods, as
+    # NumPy's own decline them; src/runtime/ops.ts binaryNumeric)
+    _pyjs_numpy_scalar = True
 
     @property
     def dtype(self):
@@ -191,9 +195,27 @@ def _arith(cls):
     return cls
 
 
+def _bits(cls):
+    # (the bitwise operators of an integer or bool scalar as NumPy's typed,
+    # wrapped ufuncs: those inherited from int give a Python int, unwrapped,
+    # so np.int8(100) << 3 was 800 where NumPy gives np.int8(32); a class's
+    # own (np.bool_'s logical & | ~) are kept)
+    for py, op in (("lshift", "left_shift"), ("rshift", "right_shift"), ("and", "bitwise_and"),
+                   ("or", "bitwise_or"), ("xor", "bitwise_xor")):
+        if "__%s__" % py not in cls.__dict__:
+            setattr(cls, "__%s__" % py, _binop(op))
+        setattr(cls, "__r%s__" % py, _binop(op, True))
+    if "__invert__" not in cls.__dict__:
+        cls.__invert__ = _unop("invert")
+    return cls
+
+
 @_arith
 class float64(float, floating):
     __slots__ = ()
+    # (a real float subclass in NumPy too: the builtin operators' usual order
+    # already gives NumPy's result, so not the scalars' reflected-first rule)
+    _pyjs_numpy_scalar = False
     __hash__ = float.__hash__
 
     def __new__(cls, v=0.0):
@@ -230,6 +252,11 @@ class float32(float, floating):
 
     def __str__(self):
         return _np.format_f32(float(self))
+
+    def __format__(self, spec):
+        # (as NumPy's gentype_format: a floating scalar formats as the Python
+        # float of its value, so f"{np.float32(1e7)}" is '10000000.0')
+        return format(float(self), spec)
 
 
 class float16(floating):
@@ -277,10 +304,11 @@ for _name in _INT_NAMES:
     _base = unsignedinteger if _name.startswith("u") else signedinteger
     _cls = type(_name, (int, _base), {"__slots__": (), "__repr__": _intrepr(_name), "__new__": _int_new,
                                      "__str__": int.__repr__, "__hash__": int.__hash__})
-    _arith(_cls)
+    _bits(_arith(_cls))
     _g[_name] = _cls
 
 
+@_bits
 @_arith
 class bool(int, generic):
     """np.bool_ (an int subclass here; NumPy's is not, but it compares the same)."""
@@ -321,6 +349,9 @@ bool_ = bool  # NumPy 2 calls it np.bool, with np.bool_ an alias
 @_arith
 class complex128(complex, complexfloating):
     __slots__ = ()
+    # (a real complex subclass in NumPy too: the builtin operators' usual order
+    # already gives NumPy's result, so not the scalars' reflected-first rule)
+    _pyjs_numpy_scalar = False
     __hash__ = complex.__hash__
 
     def __repr__(self):
@@ -376,22 +407,19 @@ def _scalar_round(self, ndigits=None):
     scalar rounded as np.round rounds it, of its own type"""
     if ndigits is None:
         return _builtins.round(_PLAIN[type(self)](self))
+    d = _round_digits(ndigits)
     name = _INT_TYPES.get(type(self))
     if name is not None:
         # (exactly: Sagebrush's int64 arrays hold doubles, its scalars hold ints)
-        d = _index(ndigits)
         if d >= 0:
             return type(self)(int(self))
         # NumPy's integer rounding: through doubles, x / 10**-d rounded to
         # even, times 10**-d, then converted back to the type
-        try:
-            f = 10.0 ** -d
-        except OverflowError:
-            f = _math.inf
+        f = _round_scale(-d)
         q = float(int(self)) / f
         r = (float(_builtins.round(q)) if _math.isfinite(q) else q) * f
         return type(self)(_c_double_to_int(r, name))
-    return around(self, ndigits)
+    return around(self, d)
 
 
 def _c_double_to_int(r, name):
@@ -1325,7 +1353,30 @@ def isrealobj(x):
     return not iscomplexobj(x)
 
 
+def _round_digits(decimals):
+    # NumPy takes a C int, through the index protocol and then a C long.
+    d = _index(decimals)
+    if not -(2**63) <= d < 2**63:
+        raise OverflowError("Python int too large to convert to C long")
+    if d < -(2**31):
+        raise OverflowError("signed integer is less than minimum")
+    if d >= 2**31:
+        raise OverflowError("signed integer is greater than maximum")
+    return d
+
+
+def _round_scale(places):
+    # NumPy forms the power by successive double multiplications, and uses
+    # infinity once the scale overflows. Exponentiation rounds differently.
+    scale = 1.0
+    while places and _math.isfinite(scale):
+        scale *= 10.0
+        places -= 1
+    return scale
+
+
 def around(a, decimals=0, out=None):
+    decimals = _round_digits(decimals)
     a = asarray(a)
     if out is not None:
         return _around_out(a, decimals, out)
@@ -1340,7 +1391,9 @@ def around(a, decimals=0, out=None):
 def _round_float(a, decimals):
     if decimals == 0:
         return rint(a)
-    f = 10.0 ** decimals
+    f = _round_scale(abs(decimals))
+    if decimals < 0:
+        return rint(a / f) * f
     return rint(a * f) / f
 
 
@@ -1391,7 +1444,7 @@ def _around_out(a, decimals, out):
             return out
         rint(a, out=out)
         return out
-    f = 10.0 ** (decimals if decimals > 0 else -decimals)
+    f = _round_scale(abs(decimals))
     first, last = (multiply, true_divide) if decimals > 0 else (true_divide, multiply)
     first(a, f, out=out)
     rint(out, out=out)
