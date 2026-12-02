@@ -215,10 +215,11 @@ goes to ENGINE, NUMERIC and Codex.
 **Not affected:** Python mode (no preparser, no boundary) and Magma mode (its own integer type, `RngIntElt`, through
 `_magma.py`).
 
-## 6. Decided by William (Dec 1, 2026)
+## 6. William's decisions
 
-1. `isinstance(ZZ(2), int)` stays True (X7): **accepted.** Integer stays a subclass of `int`, and this is documented
-   as a known difference from Sage.
-2. Phase 1's cost in tight small-integer user loops (60–80× today's int speed, about 0.6 µs an operation): **phase 1
-   ships first**, before the native fast path. Phase 2 follows if real workloads show the cost, and the M1b-1/2 PR
-   pins section 4's loop rows as a before-and-after table.
+1. `isinstance(ZZ(2), int)` stays True (X7): **decided (Dec 1, 2026).** Integer stays a subclass of `int`, and this is
+   documented as a known difference from Sage.
+2. Phase 1's cost in tight small-integer user loops (60–80× today's int speed, about 0.6 µs an operation): accept it
+   until measured on real workloads, or require phase 2 before M1b-1 merges? **Pending:** reopened Dec 2, because the
+   question first put to William didn't include the slowdown figure. M1b-1 does not merge until he answers. Whichever
+   way it goes, the M1b-1/2 PR pins section 4's loop rows as a before-and-after table.
