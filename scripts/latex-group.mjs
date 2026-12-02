@@ -160,7 +160,9 @@ export const LATEX_LAZY = {
 //  point (for \\foreach too), samples at written in as text, the plot's own transform, + points in plot coordinates,
 //  pgfmath's ^ left to right, braces grouping as TeX's in a point: 314,016 / 106,880 measured on the shipped build of its
 //  merge with master (bdcdb9ce), with bun 1.4.4 and node 24.21.0 (+2,679 / +1,051 over master's 311,337 / 105,829), + 64)
-export const LATEX_CAPS = { raw: 314080, gzip: 106944 };
+// (315,039 raw / 107,288 gzip: Dec 2 2026, and a plot's variable shadowing an outer \\foreach's: 314,975 / 107,224
+//  measured on the same merge, the same tools (+3,638 / +1,395 over master's 311,337 / 105,829), + 64)
+export const LATEX_CAPS = { raw: 315039, gzip: 107288 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:

@@ -553,13 +553,17 @@ class Picture {
       for (let q = 0; q < res.length; q++) {
         if (this.lexed + size > TIKZ_LIMITS.LEX_TEXT) fail(MORE_TEXT());
         this.lexed += size; this.peak(this.lexed);
-        const uses = (text.match(res[q]) || []).length;
+        // (a plot's point whose variable is this one keeps it: inside the plot it is the plot's, as in TeX)
+        const keep = plotSpans(text, vars[q]);
+        const uses = outside(text, keep).reduce((n, [a, b]) => n + (text.slice(a, b).match(res[q]) || []).length, 0);
         if (!uses) continue;
         const next = size + uses * (utf8Len(vals[q]) - varBytes[q]);
         if (next > TIKZ_LIMITS.SRC_MAX) fail("a \\foreach body over " + TIKZ_LIMITS.SRC_MAX / 1024 + " KiB once its variables are replaced");
         if (this.lexed + next > TIKZ_LIMITS.LEX_TEXT) fail(MORE_TEXT());
         this.peak(this.lexed + next);
-        text = text.replace(res[q], () => vals[q]); size = next;
+        const pieces = outside(text, keep); let out = "";
+        for (let k = 0; k < pieces.length; k++) { out += text.slice(pieces[k][0], pieces[k][1]).replace(res[q], () => vals[q]); if (k < keep.length) out += text.slice(keep[k][0], keep[k][1]); }
+        text = out; size = next;
       }
       this.run(this.lex(text), st, depth + 1, 0, undefined, sdepth);
     }
@@ -1197,6 +1201,42 @@ function bodyEnd(toks, i, hi = toks.length) {
 function toEnd(toks, i, hi = toks.length) { for (let k = i; k < hi; k++) if (toks[k].t === "ch" && toks[k].v === ";") return k; fail("a command without its ;"); }
 function srcOf(toks) { return toks.map((t) => (t.t === "cs" ? "\\" + t.v + " " : t.t === "g" ? "{" + t.v + "}" : t.t === "o" ? "[" + t.v + "]" : t.t === "c" ? "(" + t.v + ")" : t.v)).join(""); }
 // \foreach's list: items, with "a,...,b" and "a,b,...,c" ranges
+// (the end of the group opened at text[j] (open/close; braces group whatever is inside them), or -1)
+function closing(text, j, open, close) {
+  let d = 0, bd = 0;
+  for (let k = j; k < text.length; k++) {
+    const c = text[k];
+    if (c === "\\") { k++; continue; }
+    if (c === "{") bd++; else if (c === "}") bd--;
+    else if (bd === 0 && c === open) d++;
+    else if (bd === 0 && c === close && --d === 0) return k;
+  }
+  return -1;
+}
+// (the spans of text holding a plot's point, plot[...] (...), whose variable (the plot's variable=, else its statement's,
+//  else x) is v)
+function plotSpans(text, v) {
+  const spans = [], re = /plot(?![A-Za-z])/g, VAR = /variable\s*=\s*\{?\\([A-Za-z@]+)/g;
+  let m;
+  while ((m = re.exec(text))) {
+    let j = m.index + 4; while (/\s/.test(text[j] ?? "")) j++;
+    let opt = "";
+    if (text[j] === "[") { const k = closing(text, j, "[", "]"); if (k < 0) break; opt = text.slice(j, k + 1); j = k + 1; while (/\s/.test(text[j] ?? "")) j++; }
+    if (text[j] !== "(") continue;
+    const k = closing(text, j, "(", ")"); if (k < 0) break;
+    const vm = [...opt.matchAll(VAR)].pop() ?? [...text.slice(text.lastIndexOf(";", m.index) + 1, m.index).matchAll(VAR)].pop();
+    if ((vm ? vm[1] : "x") === v) spans.push([j, k + 1]);
+    re.lastIndex = k + 1;
+  }
+  return spans;
+}
+// (the [start, end) pieces of text outside the spans, in order; one piece, the whole, when there are none)
+function outside(text, spans) {
+  const out = []; let a = 0;
+  for (const [s0, e0] of spans) { out.push([a, s0]); a = e0; }
+  out.push([a, text.length]);
+  return out;
+}
 // (a number as TeX prints a dimension's value in pt, as \foreach writes its "..." items: the shortest decimal that reads
 //  back to the same multiple of 2^-16 pt (tex.web's print_scaled), ".0" dropped)
 export function texNum(sp) {

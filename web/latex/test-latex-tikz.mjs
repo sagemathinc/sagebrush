@@ -462,6 +462,13 @@ section("plot", () => {
   check("plot-pgfmath-power-left", evalMath("2^3^2").v === 64 && evalMath("2)^3^2").v === 64 && evalMath("2^-1").v === 0.5 && evalMath("-2^2").v === -4, [evalMath("2^3^2").v, evalMath("2)^3^2").v]);
   const fe = draw("\\foreach \\v in {0,0.1,...,1} \\draw (\\v,0) -- (\\v,1);");
   check("plot-foreach-dots-as-pgffor", (fe.match(/M/g) || []).length === 10, (fe.match(/M/g) || []).length);
+  // (a plot's variable shadows an outer \\foreach's of the same name, as in TeX: through (0,0), (0.5,0.5), (1,1) cm; with
+  //  variable=\\t the outer \\x is the \\foreach's, y = 2 cm; the \\foreach's other uses still replaced)
+  const sh = (src) => points(draw(src)).map(([x, y]) => [+(x / CM).toFixed(3), +(y / CM).toFixed(3)]);
+  check("plot-shadows-foreach", JSON.stringify(sh("\\foreach \\x in {2} { \\draw[domain=0:1,samples=3] plot (\\x,\\x); }")) === JSON.stringify([[0, 0], [0.5, 0.5], [1, 1]])
+    && JSON.stringify(sh("\\foreach \\x in {2} { \\draw[variable=\\t,domain=0:1,samples=3] plot (\\t,\\x); }")) === JSON.stringify([[0, 2], [0.5, 2], [1, 2]])
+    && JSON.stringify(sh("\\foreach \\x in {3} { \\draw (\\x,0) -- (\\x,1); }")) === JSON.stringify([[3, 0], [3, 1]]),
+    [sh("\\foreach \\x in {2} { \\draw[domain=0:1,samples=3] plot (\\x,\\x); }"), sh("\\foreach \\x in {2} { \\draw[variable=\\t,domain=0:1,samples=3] plot (\\t,\\x); }")]);
   // (an inline node before -- plot is drawn)
   check("plot-inline-node", /class="tikz-n"/.test(draw("\\draw (0,0) -- node {a} plot coordinates {(1,0) (2,0)};")), null);
   check("plot-pgfmath-stray-paren", evalMath("(2)^2)").v === 4 && evalMath("1+2)*3").v === 9 && evalMath("2*3)+4").v === 10 && evalMath("(1+2))*3").v === 9 && evalMath("2)-4").v === -2, null);
