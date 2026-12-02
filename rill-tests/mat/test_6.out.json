@@ -1,0 +1,73 @@
+{
+ "cases": [
+  {
+   "id": "isna-keeps-dim",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      c     d\na FALSE  TRUE\nb  TRUE FALSE\n      c     d\na FALSE  TRUE\nb FALSE FALSE\n      c     d\na  TRUE FALSE\nb FALSE FALSE\n      c     d\na FALSE FALSE\nb FALSE  TRUE\n      [,1] [,2]\n[1,] FALSE TRUE\n     [,1] [,2] [,3]\n     row col\n[1,]   2   1\n[2,]   1   2\n"
+  },
+  {
+   "id": "crossprod-na-nan-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]  NaN\n     [,1]\n[1,]   NA\n     [,1]\n[1,]   NA\n     [,1]\n[1,]   NA\n     [,1]\n[1,]   NA\n     [,1]\n[1,]  NaN\n     [,1]\n[1,]  NaN\n"
+  },
+  {
+   "id": "bind-na-labels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     a <NA>\na    1    3\n<NA> 2    4\n     a <NA>\na    1    3\n<NA> 2    4\n     a <NA> a <NA>\na    1    3 1    3\n<NA> 2    4 2    4\n     x a <NA>\na    1 1    3\n<NA> 2 2    4\n"
+  },
+  {
+   "id": "product-zero-extent",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 0\n[1] 0 2\n[1] 0 1\n[1] 2 0\n[1] 2 0\n"
+  },
+  {
+   "id": "product-zero-extent-error",
+   "status": 1,
+   "stderr": "Error in matrix(numeric(0), 2, 2) %*% 1:3 : non-conformable arguments\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "solve-tiny-singular",
+   "status": 0,
+   "stderr": "",
+   "stdout": "              [,1]\n[1,] 4.347826e+307\n       [,1]\n[1,] 1e+308\n        [,1]    [,2]\n[1,]  6e+299 -2e+299\n[2,] -2e+299  4e+299\n"
+  },
+  {
+   "id": "solve-tiny-singular-error",
+   "status": 1,
+   "stderr": "Error in solve.default(matrix(1e-308)) : \n  system is computationally singular: reciprocal condition number = 0\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "solve-zero-rows",
+   "status": 1,
+   "stderr": "Error in solve.default(matrix(numeric(0), 0, 2)) : 'a' is 0-diml\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "chol-nonsquare",
+   "status": 1,
+   "stderr": "Error in chol.default(matrix(1, 2, 3)) : 'a' must be a square matrix\nCalls: chol -> chol.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "chol-coercible-arguments",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,] 0.25\n            [,1]        [,2]\n[1,]  0.27777778 -0.05555556\n[2,] -0.05555556  0.11111111\n     [,1]\n[1,] 0.25\n     [,1] [,2]\n[1,]    1    0\n[2,]    0    1\n     [,1] [,2]\n[1,]    1    0\n[2,]    0    1\n"
+  },
+  {
+   "id": "chol2inv-size-text",
+   "status": 1,
+   "stderr": "Error in chol2inv(matrix(c(2, 0, 1, 3), 2), size = \"x\") : \n  'size' argument must be a positive integer\nIn addition: Warning message:\nIn chol2inv(matrix(c(2, 0, 1, 3), 2), size = \"x\") :\n  NAs introduced by coercion\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/mat/test_6.R",
+ "format": "rill-out",
+ "v": 1
+}

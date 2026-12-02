@@ -171,9 +171,11 @@ def _shapes(x, y, call):
     if dx is not None and dy is not None:
         pass
     elif dx is None and dy is not None:
-        dx = (1, lx) if lx == dy[0] else (lx, 1)
+        # (a row when it fits, else a column; against a matrix of no rows an empty 0 x 0, R 4.5.3: 1:2 %*%
+        # matrix(0, 0, 2) is 0 x 2)
+        dx = (1, lx) if lx == dy[0] else (lx, 1) if dy[0] == 1 else (0, 0) if dy[0] == 0 else (lx, 1)
     elif dx is not None and dy is None:
-        dy = (ly, 1) if dx[1] == ly else (1, ly)
+        dy = (ly, 1) if dx[1] == ly else (1, ly) if dx[1] == 1 else (0, 0) if dx[1] == 0 else (1, ly)
     elif lx == ly:
         dx, dy = (1, lx), (ly, 1)
     elif lx == 1:
@@ -195,7 +197,7 @@ def _array(vals, nr, nc):
     return _numpy.frombuffer(buf.tobytes(), "float64").reshape((nc, nr)).T
 
 
-def _product(x, xs, y, ys, call):
+def _product(x, xs, y, ys, call, right_first=False):
     (n, k), (_, m) = xs, ys
     with mem.reserve(n * m, "double", (n * k, "double"), (k * m, "double")):
         if n * m == 0:
@@ -212,21 +214,21 @@ def _product(x, xs, y, ys, call):
             for j in range(m):
                 for i in range(n):
                     if i in na_rows or j in na_cols:
-                        out[j * n + i] = _missing_dot(xv, yv, n, k, i, j)
+                        out[j * n + i] = _missing_dot(xv, yv, n, k, i, j, right_first)
         rn = dimnames(x)[0] if dims(x) else None
         cn = dimnames(y)[1] if dims(y) else None
         return _make("double", out, n, m, rn, cn)
 
 
-def _missing_dot(xv, yv, n, k, i, j):
+def _missing_dot(xv, yv, n, k, i, j, right_first=False):
     """A product cell whose row or column holds an NA: NA or NaN, whichever R's sum meets first.  Each term is
-    the left factor's kind when it is NA or NaN, else the right one's; Inf times 0, and Inf plus -Inf in the
-    running sum, are NaN; the first missing value met is the result (R 4.5.3: c(NaN, 1) %*% c(NA, 0) is NaN,
-    c(NA, 1) %*% c(NaN, 0) is NA)."""
+    the left factor's kind when it is NA or NaN, else the right one's (crossprod's the right factor's first:
+    crossprod(NA, NaN) is NaN, R 4.5.3); Inf times 0, and Inf plus -Inf in the running sum, are NaN; the first
+    missing value met is the result (R 4.5.3: c(NaN, 1) %*% c(NA, 0) is NaN, c(NA, 1) %*% c(NaN, 0) is NA)."""
     acc = 0.0
     for p in range(k):
         a, b = xv[p * n + i], yv[j * k + p]
-        for f in (a, b):
+        for f in ((b, a) if right_first else (a, b)):
             if f is None:
                 return None
             if f != f:
@@ -263,17 +265,24 @@ def cross(sess, call, args, left):
     y = _operand(args[1][1], call) if len(args) > 1 and args[1][1] is not NULL else x
     # (the transposed operand is a vector taken as one column, so its transpose is one row; the other operand
     # is promoted as %*% promotes it: crossprod(1, 1:3) is 1 by 3)
+    vector_left = left and dims(x) is None
     with mem.reserve(len(x.data if left else y.data), "double"):
         if left:
             x = _transposed(x)
         else:
             y = _transposed(y)
+    if vector_left and dims(y) is not None and dims(y)[0] == 0 and len(x.data):
+        # (crossprod(v, m) with m of no rows: 0 x ncol(m), R 4.5.3)
+        return _make("double", [], 0, dims(y)[1], None, dimnames(y)[1])
     # (R names no call for this one: "Error: non-conformable arguments")
     xs, ys = _shapes(x, y, None)
-    return _product(x, xs, y, ys, call)
+    return _product(x, xs, y, ys, call, right_first=left)
 
 
 # ---------------------------------------------------------------- cbind(), rbind()
+
+_NO_LABEL = object()
+
 
 def bind(sess, call, args, cols):
     """cbind (cols) or rbind: each argument a vector (one column or row, recycled or cut to the binding extent)
@@ -332,18 +341,18 @@ def bind(sess, call, args, cols):
                 if cols:
                     for j in range(nc):
                         lines.append(data[j * nr:(j + 1) * nr])
-                    labels.extend([None] * nc if cn is None else cn.data)
+                    labels.extend([_NO_LABEL] * nc if cn is None else cn.data)
                     other = other or rn
                 else:
                     for i in range(nr):
                         lines.append([data[j * nr + i] for j in range(nc)])
-                    labels.extend([None] * nr if rn is None else rn.data)
+                    labels.extend([_NO_LABEL] * nr if rn is None else rn.data)
                     other = other or cn
                 continue
             n = 0 if v is NULL else len(v.data)
             data = coerce(v, t) if n else []
             lines.append([data[i % n] for i in range(ext)] if n else [])
-            labels.append(tag)
+            labels.append(_NO_LABEL if tag is None else tag)
             names = v.attrs.get("names") if n and v.attrs else None
             if other is None and names is not None and n == ext:
                 other = names
@@ -353,8 +362,9 @@ def bind(sess, call, args, cols):
         else:
             out = [lines[i][j] for j in range(ext) for i in range(m)]
             nr, nc = m, ext
-        named = any(lb is not None for lb in labels)
-        lab = RVector("character", ["" if lb is None else lb for lb in labels]) if named else None
+        # (a matrix's NA label stays NA, R 4.5.3: cbind(a) keeps a column named NA; a line without one is "")
+        named = any(lb is not _NO_LABEL for lb in labels)
+        lab = RVector("character", ["" if lb is _NO_LABEL else lb for lb in labels]) if named else None
         oth = RVector("character", other.data) if other is not None else None
         rn, cn = (oth, lab) if cols else (lab, oth)
         return _make(t, out, nr, nc, rn, cn)
@@ -376,9 +386,14 @@ def _square(v, call, method, what="'a'"):
         raise NotSupported("solve, det and chol of this kind of value")
     _atomic(v, method)
     d = dims(v) or (len(v.data), 1)
+    if method == "solve.default" and d[0] == 0:
+        # (R 4.5.3 checks for no rows before squareness: solve(matrix(0, 0, 2)) is "'a' is 0-diml")
+        raise _method_error("'a' is 0-diml", call)
     if d[0] != d[1] and not (d == (1, 1)):
         if method == "determinant.matrix":
             raise RError("'x' must be a square matrix", call)
+        if method == "chol.default":
+            raise _method_error("'a' must be a square matrix", call)
         raise _method_error("%s (%d x %d) must be square" % (what, d[0], d[1]), call)
     if any(e is None or e != e or e in (float("inf"), float("-inf")) for e in v.data):
         # (R's answer then depends on its LAPACK's handling of NaN pivots: refused, not guessed)
@@ -456,7 +471,10 @@ def solve(sess, call, args):
             k = _first_zero_pivot(data, n)
             raise _method_error("Lapack routine dgesv: system is exactly singular: U[%d,%d] = 0" % (k, k), call)
         # (R refuses a system whose reciprocal condition number, in the 1-norm, is below tol: rill-tests/mat/)
-        rcond = 1.0 / (_norm1(data, n) * _norm1(inv, n))
+        # (a matrix whose 1-norm is below the smallest normal double has reciprocal condition number 0, as
+        # R 4.5.3's estimate gives it: solve(matrix(2.2e-308)) is singular, solve(matrix(2.3e-308)) is not)
+        anorm = _norm1(data, n)
+        rcond = 0.0 if anorm < 2.2250738585072014e-308 else 1.0 / (anorm * _norm1(inv, n))
         if rcond < tol:
             raise _method_error("system is computationally singular: reciprocal condition number = %g" % rcond, call)
         if b is None:
@@ -504,10 +522,21 @@ def chol(sess, call, args):
     _no_linpack(a, call)
     if "pivot" in a:
         v = a["pivot"]
-        # (read as a logical: a number is false when zero; NA, a string or another length is invalid)
-        if not (isinstance(v, RVector) and v.type in ("logical", "integer", "double") and len(v.data) == 1 and
-                v.data[0] is not None and v.data[0] == v.data[0]):
+        # (its first element read as a number, R 4.5.3: zero is false (0+0i too), text that isn't a number is NA
+        # with the coercion warning, and NA is invalid)
+        e = v.data[0] if isinstance(v, RVector) and v.data and \
+            v.type in ("logical", "integer", "double", "complex", "character") else None
+        if isinstance(v, RVector) and v.type == "character" and e is not None:
+            from .access import _parse_number
+            e = _parse_number(e)
+            if e is False:
+                sess.warn("NAs introduced by coercion", Lang(sym("chol.default"), call.args))
+                e = None
+        elif isinstance(v, RVector) and v.type == "complex" and e is not None:
+            e = None if e.real != e.real or e.imag != e.imag else e != 0
+        if e is None or e != e:
             raise _method_error("invalid 'pivot' value", call)
+        v = RVector("logical", [bool(e)])
         if v.data[0]:
             raise NotSupported("chol(pivot = TRUE)")
     if dims(x) is None:
@@ -542,9 +571,20 @@ def chol2inv(sess, call, args):
     size = nc
     if "size" in a:
         v = a["size"]
-        if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double") or not v.data:
+        if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double", "character", "complex") \
+                or not v.data:
             raise RError("'size' argument must be a positive integer", call)
         e = v.data[0]
+        # (its first element as an integer, R 4.5.3: size = "1.9" is 1, a complex one its real part; text that
+        # isn't a number is NA, with the coercion warning)
+        if v.type == "character" and e is not None:
+            from .access import _parse_number
+            e = _parse_number(e)
+            if e is False:
+                sess.warn("NAs introduced by coercion", call)
+                e = None
+        elif v.type == "complex" and e is not None:
+            e = e.real
         size = 0 if e is None or e != e or not -2147483648 < e < 2147483648 else int(e)
     if size <= 0:
         raise RError("'size' argument must be a positive integer", call)

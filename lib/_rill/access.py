@@ -420,13 +420,15 @@ def _is_type(*types):
 
 
 def _elementwise(test):
-    """is.na and kin: one logical per element, names kept (R 4.5.3)."""
+    """is.na and kin: one logical per element, the names, dim and dimnames kept (R 4.5.3: a matrix's test is a
+    matrix with its dimension names)."""
     def f(sess, call, args):
         v = _atomic(args[0][1], "this is.*() test")
         if v is NULL:
             return RVector("logical", [])
         with mem.reserve(len(v.data), "logical"):
-            return RVector("logical", [test(e, v.type) for e in v.data], {"names": _names(v)} if _names(v) else None)
+            attrs = {k: a for k, a in (v.attrs or {}).items() if k in ("names", "dim", "dimnames")}
+            return RVector("logical", [test(e, v.type) for e in v.data], attrs or None)
     return f
 
 
