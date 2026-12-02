@@ -1,48 +1,208 @@
-"""How R 4.5.3 orders strings (sort, factor levels, table), as the oracle does: R built with ICU, in C.UTF-8, which
-orders by ICU's root collation (rill-tests/fac/; observed by sorting every printable ASCII character and pairs of
-them).  For ASCII text that is:
+"""How R 4.5.3 orders strings (sort, order, factor levels, table, and the comparisons < > <= >=), as the oracle
+does: R built with ICU, in C.UTF-8, which orders by ICU's root collation (rill-tests/fac/, rill-tests/str/test_13.R;
+observed by sorting printable ASCII and the Latin letters U+00C0..U+017F, alone, in pairs and in random grids).
 
-- first, character by character, by a primary weight that ignores case: space, then the punctuation and symbols
-  in the order below, then the digits, then the letters a..z (a shorter string that begins a longer one first);
-- then, where those tie, character by character, a lowercase letter before its uppercase one.
+A string's key compares at three levels, each over the whole string before the next:
 
-Text outside ASCII (accents, other scripts) is ordered by rules Rill doesn't model yet, and is refused.
+- primary, character by character: tab, newline, vertical tab, form feed, return and space, then the
+  punctuation and symbols in the order below, then the digits, then the letters a..z, an accented letter as its
+  base letter; ı, ŋ, ĸ, ŧ and þ are letters of their own, right after i, n, q, t and z; æ, œ and ß are "ae", "oe"
+  and "ss", and ĳ is "ij" (a shorter string that begins a longer one first);
+- secondary, character by character: no accent, then the accents in the order below (æ and œ have one past
+  every accent, ß one between the cedilla and ſ's);
+- tertiary, character by character: lowercase, then ĳ's, then uppercase, then Ĳ's.
+
+The other control characters are ignored.  Other text (other symbols and scripts, combining accents) is ordered
+by rules Rill doesn't model yet, and is refused.
 """
 
 from .eval import NotSupported
 
-# the printable ASCII characters that aren't letters, in the oracle's order (R 4.5.3: sort() of each as a string)
-_ORDER = " _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$0123456789"
+# the ASCII characters that aren't letters, in the oracle's order (R 4.5.3: sort() of each as a string): the
+# whitespace controls tab, newline, vertical tab, form feed and return before the space; the other controls are
+# ignored altogether ("a\001b" neither < nor > "ab")
+_ORDER = "\t\n\v\f\r _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$0123456789"
+_IGNORED = frozenset(chr(c) for c in list(range(1, 9)) + list(range(14, 32)) + [127])
 _PRIMARY = {c: k for k, c in enumerate(_ORDER)}
 for _k, _c in enumerate("abcdefghijklmnopqrstuvwxyz"):
-    _PRIMARY[_c] = len(_ORDER) + _k
-    _PRIMARY[_c.upper()] = len(_ORDER) + _k
+    _PRIMARY[_c] = len(_ORDER) + 2 * _k
+for _c, _b in zip("ıŋĸŧþ", "inqtz"):
+    _PRIMARY[_c] = _PRIMARY[_b] + 1
+
+# the accented letters by accent, in the oracle's secondary order: each group is a base letter and its accented
+# forms, lowercase then uppercase (İ has no lowercase here)
+_ACCENTS = ["aáÁ cćĆ eéÉ iíÍ lĺĹ nńŃ oóÓ rŕŔ sśŚ uúÚ yýÝ zźŹ", "aàÀ eèÈ iìÌ oòÒ uùÙ",
+            "aăĂ eĕĔ gğĞ iĭĬ oŏŎ uŭŬ", "aâÂ cĉĈ eêÊ gĝĜ hĥĤ iîÎ jĵĴ oôÔ sŝŜ uûÛ wŵŴ yŷŶ",
+            "cčČ dďĎ eěĚ lľĽ nňŇ rřŘ sšŠ tťŤ zžŽ", "aåÅ uůŮ", "aäÄ eëË iïÏ oöÖ uüÜ yÿŸ", "oőŐ uűŰ",
+            "aãÃ iĩĨ nñÑ oõÕ uũŨ", "cċĊ eėĖ gġĠ iİ zżŻ", "cçÇ gģĢ kķĶ lļĻ nņŅ rŗŖ sşŞ tţŢ",
+            "aąĄ eęĘ iįĮ uųŲ", "dđĐ hħĦ lłŁ oøØ", "aāĀ eēĒ iīĪ oōŌ uūŪ", "", "dðÐ", "lŀĿ", "", "sſ"]
+_LIGATURE, _SHARP = 15, 18
+_LETTER = {}
+for _k, _groups in enumerate(_ACCENTS):
+    for _g in _groups.split():
+        for _c in _g[1:]:
+            _LETTER[_c] = (_PRIMARY[_g[0]], _k + 1)
+# (letters, first secondary, tertiary)
+_EXPANDS = {"æ": ("ae", _LIGATURE, 0), "Æ": ("ae", _LIGATURE, 2), "œ": ("oe", _LIGATURE, 0),
+            "Œ": ("oe", _LIGATURE, 2), "ß": ("ss", _SHARP, 0), "ĳ": ("ij", 0, 1), "Ĳ": ("ij", 0, 3)}
+
+
+def _weights(c):
+    """c's weights at the three levels, each a string of one character per weight (weight + 1, so that a NUL is
+    below every weight), or None for a character Rill doesn't order."""
+    if c in _IGNORED:
+        return "", "", ""
+    if c in _EXPANDS:
+        letters, acc, case = _EXPANDS[c]
+        return ("".join(chr(_PRIMARY[b] + 1) for b in letters), chr(acc + 1) + "\1" * (len(letters) - 1),
+                chr(case + 1) * len(letters))
+    lc = c.lower() if c.isupper() and (c.isascii() or c in "ŊŦÞ") else c
+    if lc in _PRIMARY:
+        w, acc = _PRIMARY[lc], 0
+    elif c in _LETTER:
+        w, acc = _LETTER[c]
+    else:
+        return None
+    return chr(w + 1), chr(acc + 1), chr(3 if c.isupper() else 1)
+
+
+# str.translate's tables, one a level, and the characters Rill orders (each translated to nothing)
+_LEVELS, _KNOWN = ({}, {}, {}), {}
+for _c in [chr(_k) for _k in range(1, 128)] + list(_LETTER) + list(_EXPANDS) + list("ıŋĸŧþŊŦÞ"):
+    _w = _weights(_c)
+    if _w is not None:
+        _KNOWN[ord(_c)] = None
+        for _table, _x in zip(_LEVELS, _w):
+            _table[ord(_c)] = _x
 
 
 def key(s):
-    """A sort key for s: (primary weights, case weights)."""
-    try:
-        primary = tuple(_PRIMARY[c] for c in s)
-    except KeyError:
-        raise NotSupported("ordering strings with characters other than printable ASCII")
-    return primary, tuple(1 if c.isupper() else 0 for c in s)
+    """A sort key for s: its primary, secondary and tertiary weights, each level a string of one character per
+    weight (3 characters a character of s, 6 for an expansion), the levels joined by NULs."""
+    if s.translate(_KNOWN):
+        raise NotSupported("ordering strings with characters other than printable ASCII and Latin letters")
+    return "\0".join(s.translate(table) for table in _LEVELS)
+
+
+def key_bytes(strings):
+    """The bytes the keys of strings hold at once (a sort's keys, reserved with it): 6 a key character (measured on
+    the CLI's engine, Node 24.21.0: sorting 4000 strings of 2000 characters grows the peak by about 28 KB a key of
+    6002 characters over sorting 1000, 4.7 bytes a character), 3 key characters a character of s (6 for an
+    expansion), 2 separators and a string's header."""
+    total = 0
+    for s in strings:
+        if s is not None:
+            total += 6 * (3 * len(s) + 2 + 3 * sum(s.count(c) for c in _EXPANDS if c in s)) + 64
+    return total
+
+
+class _Pair:
+    """A string under a sort that holds no key: two strings compare level by level from where they first differ,
+    their weights translated a chunk at a time (checked for characters Rill orders first, as a key would be)."""
+    __slots__ = ("s",)
+
+    def __init__(self, s):
+        if s.translate(_KNOWN):
+            raise NotSupported("ordering strings with characters other than printable ASCII and Latin letters")
+        self.s = s
+
+    def __lt__(self, other):
+        return _compare(self.s, other.s) < 0
+
+    def __eq__(self, other):
+        return _compare(self.s, other.s) == 0
+
+
+# the characters _prefix compares at a time: what a comparison holds besides the two strings
+_CHUNK = 4096
+
+
+def _prefix(a, b):
+    """The length of a's and b's common prefix, found a chunk at a time (a shared prefix has the same weights at
+    every level of both strings, so the walk starts after it)."""
+    i, n = 0, min(len(a), len(b))
+    while i < n and a.startswith(b[i:i + _CHUNK], i):
+        i = min(n, i + _CHUNK)
+    hi = min(n, i + _CHUNK)
+    while i < hi:
+        mid = (i + hi + 1) // 2
+        if a.startswith(b[i:mid], i):
+            i = mid
+        else:
+            hi = mid - 1
+    return i
+
+
+def _level(a, b, i, table):
+    """-1, 0 or 1 as a's weights at one level from a[i] on order before, with or after b's: translated a chunk at
+    a time, the chunks doubling from 64 characters to 4096 (an early difference costs little, a long equal
+    stretch is compared natively), holding at most two chunks' weights."""
+    ia = ib = i
+    wa = wb = ""
+    size = 64
+    while True:
+        while len(wa) < size and ia < len(a):
+            wa += a[ia:ia + size].translate(table)
+            ia += size
+        while len(wb) < size and ib < len(b):
+            wb += b[ib:ib + size].translate(table)
+            ib += size
+        if not wa or not wb:
+            return (1 if wa else 0) - (1 if wb else 0)
+        n = min(len(wa), len(wb))
+        if wa[:n] != wb[:n]:
+            return -1 if wa[:n] < wb[:n] else 1
+        wa, wb = wa[n:], wb[n:]
+        size = min(2 * size, _CHUNK)
+
+
+def _compare(a, b):
+    """-1, 0 or 1 as a orders before, with or after b in R's collation, holding no key: level by level from their
+    first difference."""
+    if a == b:
+        return 0
+    i = _prefix(a, b)
+    for table in _LEVELS:
+        r = _level(a, b, i, table)
+        if r:
+            return r
+    return 0
 
 
 def compare(a, b):
-    """-1, 0 or 1 as a sorts before, with or after b by key(), walking the two strings in place: nothing as long as
-    them is built (a comparison of long strings holds no per-character tuples)."""
+    """-1, 0 or 1 as a orders before, with or after b in R's collation (comparison operators): holding no key, both
+    checked a chunk at a time for characters Rill orders first, as key() checks."""
     for s in (a, b):
-        for c in s:
-            if c not in _PRIMARY:
-                raise NotSupported("ordering strings with characters other than printable ASCII")
-    for ca, cb in zip(a, b):
-        pa, pb = _PRIMARY[ca], _PRIMARY[cb]
-        if pa != pb:
-            return -1 if pa < pb else 1
-    if len(a) != len(b):
-        return -1 if len(a) < len(b) else 1
-    for ca, cb in zip(a, b):
-        ua, ub = ca.isupper(), cb.isupper()
-        if ua != ub:
-            return 1 if ua else -1
-    return 0
+        for i in range(0, len(s), _CHUNK):
+            if s[i:i + _CHUNK].translate(_KNOWN):
+                raise NotSupported("ordering strings with characters other than printable ASCII and Latin letters")
+    return _compare(a, b)
+
+
+class Sorting:
+    """A sort's reservation, with its strings' keys when that is admitted: `with Sorting(make, strings) as k`, where
+    make(extra_bytes) builds the reservation of the sort's other storage, enters it with the keys of every string in
+    strings (each built once: k is key) if that fits, else without them (k is _Pair: comparisons build two keys at
+    a time).  R 4.5.3 sorts 2000 strings of 2000 characters in a 128 MiB heap; their keys alone would take 72 MB."""
+
+    def __init__(self, make, strings):
+        self.make, self.strings, self.held = make, strings, None
+
+    def __enter__(self):
+        import _memguard
+        nbytes = key_bytes(self.strings)
+        if nbytes:
+            r = self.make(nbytes)
+            try:
+                r.__enter__()
+                self.held = r
+                return key
+            except _memguard.SagebrushMemoryError:
+                pass
+        r = self.make(0)
+        r.__enter__()
+        self.held = r
+        return key if not nbytes else _Pair
+
+    def __exit__(self, *exc):
+        return self.held.__exit__(*exc)
