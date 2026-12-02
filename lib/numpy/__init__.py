@@ -1984,7 +1984,9 @@ def _into_two_steps(a, axis, out, keepdims, is_max, first, loop=None):
 
 
 def amax(a, axis=None, out=None, keepdims=False, initial=None, where=True):
-    _reduction_out("maximum", asarray(a), axis, keepdims, out)
+    # (converted once, for out's check and the reduction alike: an array-like's __array__ called once, as by NumPy)
+    a = asarray(a)
+    _reduction_out("maximum", a, axis, keepdims, out)
     if out is not None and initial is None and where is True:
         r = _into_two_steps(a, axis, out, keepdims, True, False)
         if r is not None:
@@ -1993,7 +1995,9 @@ def amax(a, axis=None, out=None, keepdims=False, initial=None, where=True):
 
 
 def amin(a, axis=None, out=None, keepdims=False, initial=None, where=True):
-    _reduction_out("minimum", asarray(a), axis, keepdims, out)
+    # (converted once, for out's check and the reduction alike: an array-like's __array__ called once, as by NumPy)
+    a = asarray(a)
+    _reduction_out("minimum", a, axis, keepdims, out)
     if out is not None and initial is None and where is True:
         r = _into_two_steps(a, axis, out, keepdims, False, False)
         if r is not None:
@@ -2049,13 +2053,17 @@ def ptp(a, axis=None, out=None, keepdims=False):
 
 
 def all(a, axis=None, out=None, keepdims=False, *, where=True):
-    _reduction_out("logical_and", asarray(a), axis, keepdims, out)
-    return _out(_np.all(asarray(a), axis, keepdims), out, "reduce")
+    # (converted once, for out's check and the reduction alike: an array-like's __array__ called once, as by NumPy)
+    a = asarray(a)
+    _reduction_out("logical_and", a, axis, keepdims, out)
+    return _out(_np.all(a, axis, keepdims), out, "reduce")
 
 
 def any(a, axis=None, out=None, keepdims=False, *, where=True):
-    _reduction_out("logical_or", asarray(a), axis, keepdims, out)
-    return _out(_np.any(asarray(a), axis, keepdims), out, "reduce")
+    # (converted once, for out's check and the reduction alike: an array-like's __array__ called once, as by NumPy)
+    a = asarray(a)
+    _reduction_out("logical_or", a, axis, keepdims, out)
+    return _out(_np.any(a, axis, keepdims), out, "reduce")
 
 
 def cumsum(a, axis=None, dtype=None, out=None):
@@ -2128,9 +2136,11 @@ def _nan_minmax(a, axis, out, keepdims, initial, where, is_max):
     # (NumPy's nanmax/nanmin reduce with fmax/fmin, the names in their errors; a where mask needs initial first)
     # (the runtime's first-wins fold skips a NaN element itself; only a complex array is filled first)
     name = "fmax" if is_max else "fmin"
-    _reduction_out(name, asarray(a), axis, keepdims, out)
+    # (converted once, for out's check and the reduction alike: an array-like's __array__ called once, as by NumPy)
+    a = asarray(a)
+    _reduction_out(name, a, axis, keepdims, out)
     if where is not True:
-        _where_mask(asarray(a), where, axis)  # (checked first, as NumPy's reductions check it, #2088)
+        _where_mask(a, where, axis)  # (checked first, as NumPy's reductions check it, #2088)
     if initial is None and where is not True:
         raise ValueError("reduction operation '%s' does not have an identity, so to use a where mask one has to "
                          "specify 'initial'" % name)
@@ -2175,6 +2185,7 @@ def nanvar(a, axis=None, dtype=None, out=None, ddof=0, keepdims=False, *, where=
     # (as NumPy's: no NaN to skip in another dtype, its var; otherwise the NaNs as 0, the others (kept by where=,
     # #2088) counted, their mean (unless given), each deviation from it in the operand's dtype (a NaN's 0), the kept
     # ones' squares summed (into out if given) and divided by the count less ddof: NaN where that is not above 0)
+    a = asarray(a)  # (converted once: an array-like's __array__ called once, as by NumPy; its layout read below)
     arr, isn = _replace_nan(a, 0)
     if isn is None:
         return var(arr, axis, dtype, out, ddof, keepdims, where=where, mean=None if mean is _NoValue else mean,
