@@ -178,3 +178,38 @@ case("prfs-weighted-uint64-weights",
 import sklearn
 with sklearn.config_context(skip_parameter_validation=True):
     case("resample-replace-int-skip-validation", lambda: resample([0, 1, 2], replace=1, random_state=1))
+# the weighted values summed in np.average's float result dtype too, not only the weights: integer weights near
+# their dtype's limits (the largest each holds that a double holds exactly, as Sagebrush's numpy needs), with
+# several correct predictions, never wrap the numerator
+w_u64_max = np.array([2 ** 64 - 2 ** 11] * 5, dtype=np.uint64)
+w_i64_max = np.array([2 ** 63 - 2 ** 10] * 5, dtype=np.int64)
+w_i64_4 = np.array([2 ** 62] * 4, dtype=np.int64)
+case("accuracy-uint64-weights-all-correct", lambda: accuracy_score([0, 1], [0, 1], sample_weight=w_u64))
+case("accuracy-int64-weights-half", lambda: accuracy_score([0, 1, 2, 3], [0, 1, 0, 1], sample_weight=w_i64_4))
+case("accuracy-uint64-max-3-of-5", lambda: accuracy_score([0, 1, 2, 3, 4], [0, 1, 2, 0, 0], sample_weight=w_u64_max))
+case("accuracy-int64-max-3-of-5", lambda: accuracy_score([0, 1, 2, 3, 4], [0, 1, 2, 0, 0], sample_weight=w_i64_max))
+case("accuracy-int64-mixed",
+     lambda: accuracy_score([0, 1, 2, 3], [0, 1, 0, 3],
+                            sample_weight=np.array([2 ** 63 - 2 ** 10, 2 ** 63 - 2 ** 10, 1, 2 ** 62], dtype=np.int64)))
+case("mae-int64-multioutput-half", lambda: mean_absolute_error([[0, 0, 0, 0]], [[1, 0, 1, 0]], multioutput=w_i64_4))
+case("mae-uint64-max-multioutput",
+     lambda: mean_absolute_error([[0, 0, 0, 0, 0]], [[1, 1, 1, 0, 0]], multioutput=w_u64_max))
+case("r2-int64-multioutput",
+     lambda: r2_score([[0, 0, 0, 0], [1, 2, 3, 4]], [[0, 1, 0, 1], [1, 2, 3, 3]], multioutput=w_i64_4))
+for avg in ["micro", "macro", "weighted"]:
+    case("prfs-uint64-max-" + avg, lambda: precision_recall_fscore_support(
+        [0, 1, 2, 0, 1], [0, 1, 2, 1, 1], sample_weight=w_u64_max, average=avg))
+    case("prfs-int64-max-" + avg, lambda: precision_recall_fscore_support(
+        [0, 1, 2, 0, 1], [0, 1, 2, 1, 1], sample_weight=w_i64_max, average=avg))
+case("f1-int64-max-binary", lambda: f1_score([0, 1, 1, 0, 1], [0, 1, 1, 1, 1], sample_weight=w_i64_max))
+case("report-uint64-max-avgs", lambda: {k: v for k, v in classification_report(
+    [0, 1, 2, 0, 1], [0, 1, 2, 1, 1], sample_weight=w_u64_max, output_dict=True).items() if "avg" in k})
+# resample's weights checked as NumPy's choice checks p, in its order, before the draw: even a draw of no samples
+with sklearn.config_context(skip_parameter_validation=True):
+    case("resample-n0-negative-weight",
+         lambda: resample([0, 1, 2], n_samples=0, sample_weight=[1, -1, 2], random_state=1))
+    case("resample-n0-weights-cancel", lambda: resample([0, 1], n_samples=0, sample_weight=[1, -1], random_state=1))
+    case("resample-n2-weights-cancel", lambda: resample([0, 1], n_samples=2, sample_weight=[1, -1], random_state=1))
+    case("resample-n0-weights-overflow",
+         lambda: resample([0, 1, 2], n_samples=0, sample_weight=[1e308, 1e308, 1], random_state=1))
+    case("resample-n0-weights-ok", lambda: resample([0, 1, 2], n_samples=0, sample_weight=[1, 1, 2], random_state=1))
