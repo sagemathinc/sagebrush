@@ -30,7 +30,7 @@ ok(covers(["public/", "!.env.example"], "public"), "(control) the root's line be
 ok(Array.isArray(SITE_GENERATED_ROOTS) && SITE_GENERATED_ROOTS.length > 0, "core's SITE_GENERATED_ROOTS is a non-empty list");
 const lines = readFileSync(join(here, ".gitignore"), "utf8").split("\n");
 for (const r of SITE_GENERATED_ROOTS ?? []) {
-  ok(typeof r === "string" && /^[A-Za-z0-9._-]+$/.test(r) && r !== "." && r !== "../..", `${JSON.stringify(r)} is one directory name`);
+  ok(typeof r === "string" && /^[A-Za-z0-9._-]+$/.test(r) && r !== "." && r !== "..", `${JSON.stringify(r)} is one directory name`);
   ok(covers(lines, r), `web/cloud/site/.gitignore has the line ${JSON.stringify(`${r}/`)}, and no "!" line that could un-ignore it`);
 }
 
