@@ -49,7 +49,17 @@ class _Sentinel:
 NOVAL = _Sentinel("NOVAL")  # a call that returned no value
 NOVAR = _Sentinel("NOVAR")  # (an anonymous function's capture) not a variable
 COLON = _Sentinel("COLON")  # a bare `:` index
-_NULL_ASSIGN = _Sentinel("NULL_ASSIGN")  # a literal [] assigned through parentheses
+class _NullAssign:
+    """x(i) = [] or x(i) = '' written literally: a deletion where x is an array; elsewhere (a map's value, an
+    object, an empty x) the value itself"""
+    __slots__ = ("v",)
+
+    def __init__(self, v):
+        self.v = v
+
+
+def null_assign(v):
+    return _NullAssign(v)
 
 
 class Undef:
@@ -3130,7 +3140,7 @@ def set1(cur, i, v):
                     return g
     if type(cur) is MapObj:
         # (m(key) = v: the map itself changes, every variable holding it sees it; m(key) = [] stores [])
-        cur.put(i, _empty_double() if v is _NULL_ASSIGN else v)
+        cur.put(i, v.v if type(v) is _NullAssign else v)
         return cur
     return _assign_paren(None if isinstance(cur, Undef) else cur, [i], v)
 
@@ -3254,9 +3264,9 @@ def _resize(cur, dims):
 
 
 def _assign_paren(cur, args, v, brace=False):
-    if v is _NULL_ASSIGN and type(cur) is Obj:
+    if type(v) is _NullAssign and type(cur) is Obj:
         # (an object has no deletion yet: x(1) = [] is an assignment of [], refused as before)
-        v = _empty_double()
+        v = v.v
     if not brace and (type(cur) is Obj or (type(v) is Obj and (cur is None or (type(cur) is np.ndarray and cur.size == 0)))):
         # (an object at x(1), or x(1) = obj for an x that is new: one object, until object arrays)
         return _cd().assign_scalar(cur, args, v)
@@ -3267,12 +3277,12 @@ def _assign_paren_any(cur, args, v, brace=False):
     """cur(args) = v (brace: v is a 1-by-1 Cell holding the value of cur{args} = v)"""
     if isinstance(cur, Undef):
         cur = None
-    if v is _NULL_ASSIGN:
+    if type(v) is _NullAssign:
         if type(cur) is Sparse:
             return _sp.delete(cur, args)
         if cur is not None and not _isempty_double(cur):
             return _delete(cur, args)
-        v = _empty_double()
+        v = v.v
     if type(cur) is Sparse and not brace:
         return _sp.assign(cur, args, v)
     tv = type(v)
@@ -3314,9 +3324,16 @@ def _assign_paren_any(cur, args, v, brace=False):
         tc = StrArr
     if tv is Cell and (tc is np.ndarray or tc is Char):
         raise _err("Conversion to %s from cell is not possible." % class_(cur), "MATLAB:invalidConversion")
+    if tc is Struct and _isempty_double(v):
+        # (an empty value that isn't the literal [] is assigned, not deleted: into a struct array, MATLAB's error)
+        raise _err("Assignment between unlike types is not allowed.")
     vd = _dims(v)
     dims = _dims(cur)
     nd = _grow_dims(dims, args, vd)
+    # (the growth's refusals first, MATLAB:pmaxsize past 2^48 bytes, before any index is made: A(:,1) = 1 on a
+    # 2^45-by-0 A is refused, its 2^45 positions never built)
+    grows = tuple(nd) != tuple(dims)
+    made = _refuse_huge_growth(nd, cur, v, len(args) == 1) if grows else None
     pos, out = _positions(nd, args)
     pos = pos.reshape(-1)
     nv = _numel(v)
@@ -3328,8 +3345,7 @@ def _assign_paren_any(cur, args, v, brace=False):
             raise _err("Unable to perform assignment because the left and right sides have a different number of elements.",
                        "MATLAB:matrix:singleSubscriptNumelMismatch")
         raise _err("Unable to perform assignment because the indices on the left side are not compatible with the size of the right side.", "MATLAB:subsassigndimmismatch")
-    if tuple(nd) != tuple(dims):
-        made = _refuse_huge_growth(nd, cur, v, len(args) == 1)
+    if grows:
         if made is None:
             cur = _resize(cur, nd)
         else:
@@ -5229,14 +5245,20 @@ def isa_(x, name):
 
 
 @_bi("validateattributes")
-def validateattributes_(nargout, value, classes, attributes):
-    """Validate the input class. Attribute lists with validators are not supported yet."""
+def validateattributes_(nargout, value, classes, attributes, *names):
+    """Validate the input class. Attribute lists with validators are not supported yet; the function name,
+    variable name and argument index (names) are accepted, and a failure that would name them is refused by name."""
     if nargout > 1:
         raise _err("Too many output arguments.", "MATLAB:maxlhs")
+    if len(names) > 3:
+        raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
     if type(classes) is not Cell or not classes.a or any(type(c) is not Char for c in classes.a):
         raise _err("validateattributes: classes must be a nonempty cell array of character vectors.",
                    "Sagebrush:validateattributes:UnsupportedClasses")
     if not any(isa_(value, c) for c in classes.a):
+        if names:
+            raise _err("validateattributes: a failure naming the function, variable or argument index is not "
+                       "supported yet.", "Sagebrush:validateattributes:UnsupportedAttributes")
         raise _err("Expected input to be one of these types:\n\n%s\n\nInstead its type was %s."
                    % (", ".join(c.text() for c in classes.a), class_(value)), "MATLAB:invalidType")
     if type(attributes) is not Cell or attributes.a:

@@ -64,3 +64,25 @@ matlab(22, [["A=[1 2 3]; A(2)={}", ["MATLAB:invalidConversion", "Conversion to d
 
 matlab(27, [["validateattributes(1,{'char'},{})", ["MATLAB:invalidType",
   "Expected input to be one of these types:  char  Instead its type was double."]]]);
+
+// (review rows: a literal [] or '' deletes only from an array; a map stores the value, '' as an empty char, as
+// MATLAB documents and as before this change)
+matlab(8, [
+  ["M=containers.Map(); M('k')=''; assert(strcmp(class(M('k')),'char') && isempty(M('k')))", ["OK", ""]],
+  ["M=containers.Map('KeyType','char','ValueType','char'); M('k')=''; assert(ischar(M('k')) && isempty(M('k')))", ["OK", ""]],
+  ["M=containers.Map(); M('k')=[]; assert(strcmp(class(M('k')),'double') && isempty(M('k')))", ["OK", ""]],
+  // (an empty value into a struct array: the vendored test_null_assignment.m's message; [] still deletes)
+  ["S=struct('a',{1,2,3}); S(2)=zeros(0,0)", ["", "Assignment between unlike types is not allowed."]],
+  ["S=struct('a',{1,2,3}); S(2)=[]; assert(numel(S)==2)", ["OK", ""]],
+]);
+// (growth past MATLAB's 2^48-byte limit is refused before any index is made)
+matlab(7, [
+  ["A=zeros(2^45,0); A(:,1)=1", ["MATLAB:pmaxsize", "Requested array exceeds the maximum possible variable size."]],
+]);
+// (validateattributes with the function name, variable name and argument index: a passing input passes)
+matlab(27, [
+  ["validateattributes(1,{'numeric'},{},'f')", ["OK", ""]],
+  ["validateattributes(1,{'numeric'},{},'f','x',2)", ["OK", ""]],
+  ["validateattributes(1,{'char'},{},'f','x',2)", ["Sagebrush:validateattributes:UnsupportedAttributes",
+    "validateattributes: a failure naming the function, variable or argument index is not supported yet."]],
+]);

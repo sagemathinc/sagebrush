@@ -1717,7 +1717,8 @@ class Emitter {
       const last = lv.path.at(-1);
       // (x(i) = [] deletes only when the right side is the literal [] (also [ ], ([]), [[]]) or ''; any other
       // empty value, E = [] then x(i) = E, is an ordinary assignment)
-      const rhs = last?.k === "index" && !last.brace && isNullLiteral(s.rhs) ? "_m._NULL_ASSIGN" : this.valueExpr(s.rhs, scope);
+      const value = this.valueExpr(s.rhs, scope);
+      const rhs = last?.k === "index" && !last.brace && isNullLiteral(s.rhs) ? `_m.null_assign(${value})` : value;
       this.store(lv, rhs, scope);
       if (s.print) this.emit(`_m.display(${JSON.stringify(lv.name)}, ${pyName(lv.name)})`);
       return;

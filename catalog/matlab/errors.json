@@ -40,12 +40,16 @@
         "expected": ""
       },
       {
+        "code": "validateattributes(1, {'numeric'}, {}, 'f', 'x', 2)",
+        "expected": ""
+      },
+      {
         "code": "validateattributes(1, {'char'}, {})",
         "expected": "Expected input to be one of these types:\n\nchar\n\nInstead its type was double.\n"
       }
     ],
     "differs": [
-      "Only the class check is supported: attributes must be an empty cell array ({}). Attributes such as 'positive' or 'size', and the optional function name, variable name and argument index, are refused by name (Sagebrush:validateattributes:UnsupportedAttributes).",
+      "Only the class check is supported: attributes must be an empty cell array ({}); attributes such as 'positive' or 'size' are refused by name (Sagebrush:validateattributes:UnsupportedAttributes). The optional function name, variable name and argument index are accepted: an input that passes passes, and one that fails is refused by the same name instead of MATLAB's message naming them.",
       "classes must be a nonempty cell array of character vectors; string arrays there are refused (Sagebrush:validateattributes:UnsupportedClasses)."
     ],
     "status": "partial",
