@@ -592,6 +592,22 @@ def shard_cases():
         ok(L.load("HEAD") != {} and S.input_sha256("HEAD", L.LEGACY) == union,
            "beside shards, a stale single registry file is not what the manifest hashes")
         os.remove(r.path(L.LEGACY))
+        # a revision with the single file and no JSON shard (only another file in the shard directory): the file's bytes
+        saved = {n: r.read(n) for n in L.shard_files()}
+        for n in saved:
+            os.remove(r.path(n))
+        r.write(L.LEGACY, '{\n  "%s": {"class": "none", "owner": "python"}\n}\n' % KK)
+        r.write(L.SHARDS + "/README.md", "notes\n")
+        r.git("add", "-A")
+        r.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "single file, a README beside")
+        ok(S.input_sha256("HEAD", L.LEGACY) == hashlib.sha256(r.read(L.LEGACY).encode("utf-8")).hexdigest() and KK in L.load("HEAD"),
+           "with no JSON shard, the manifest hashes the single file's own bytes, as load() reads it")
+        os.remove(r.path(L.LEGACY))
+        os.remove(r.path(L.SHARDS + "/README.md"))
+        for n, t in saved.items():
+            r.write(n, t)
+        r.git("add", "-A")
+        r.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "shards back")
         # shard names with a space and a non-ASCII character, read back from a revision as they are
         odd = {k.replace("lib/one.py", p): v for p in ("lib/my probe.py", "lib/été.py") for k, v in L.load().items() if k.startswith("lib/one.py ")}
         reg = dict(L.load(), **odd)

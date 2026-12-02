@@ -264,7 +264,7 @@ def input_sha256(sha, p):
     """An input's sha256 at SHA.  The registry, at a revision with its shards (after the frozen manifest's),
     is hashed as the single file it replaced: its union's canonical text (the registry load() reads there, even
     if a stale single file is also present)."""
-    if p == L.LEGACY and git("ls-tree", "-r", "-z", "--name-only", sha, "--", L.SHARDS + "/"):
+    if p == L.LEGACY and any(n.endswith(".json") for n in git("ls-tree", "-r", "-z", "--name-only", sha, "--", L.SHARDS + "/").split("\0")):
         return hashlib.sha256(L.shard_text(L.load(sha)).encode("utf-8")).hexdigest()
     try:
         return hashlib.sha256(git("show", "%s:%s" % (sha, p), text=False)).hexdigest()
