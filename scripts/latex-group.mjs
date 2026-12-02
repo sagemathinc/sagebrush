@@ -152,7 +152,11 @@ export const LATEX_LAZY = {
 // (311,401 raw / 105,893 gzip: Nov 27 2026, a sageblock whose last line is a plot shows it under its code (sagetex.mjs's
 //  plotImg for a block): 311,337 / 105,829 measured on the shipped build of its merge with master 5963e768, with bun 1.4.4
 //  and node 24.21.0 (+104 / +38 over master's 311,233 / 105,791), + 64)
-export const LATEX_CAPS = { raw: 311401, gzip: 105893 };
+// (313,887 raw / 106,768 gzip: Dec 2 2026, LaTeX's length registers met in the text show nothing, their assignments
+//  (\\textwidth=10pt, glue, a register) read whole as TeX reads them, and a register given as an amount said: 313,823 /
+//  106,704 measured on the shipped build of its merge with master (980b63b0), with bun 1.4.4 and node 24.21.0 (+2,486 / +875
+//  over master's 311,337 / 105,829), + 64)
+export const LATEX_CAPS = { raw: 313887, gzip: 106768 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:

@@ -1444,6 +1444,20 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   // (an unknown command of a length's look is still said: only LaTeX's own registers are silent)
   const c = run("\\textwidthx y");
   check("length-registers-only-latexs", names(c).includes("command:textwidthx"), names(c));
+  // (a register's assignment in the text read whole, as TeX: a number and one unit keyword and its optional space, or a
+  //  register, with plus/minus glue; LaTeX prints AB for each)
+  const txt = (r) => r.chunks.join("").replace(/<[^>]+>/g, "").trim();
+  for (const [k, b] of [["relax", "\\noindent A\\textwidth=10pt\\relax B"], ["space", "\\noindent A\\textwidth=10pt B"], ["glue", "\\noindent A\\parskip 4pt plus 1pt B"],
+    ["register", "\\noindent A\\textwidth=\\linewidth B"], ["true", "\\noindent A\\hsize=3truecm B"]]) {
+    const r = run(b);
+    check("length-registers-assignment-" + k, txt(r) === "AB" && !r.problems.length, [txt(r), names(r)]);
+  }
+  // (a register as an amount: its value isn't kept, so it is said, and the space is none)
+  const kern = run("\\setlength{\\parindent}{20pt}\\noindent A\\kern\\parindent{}B"), hs = run("A\\hspace{\\parindent}B"), vs = run("A\\par\\vspace{-\\baselineskip}B");
+  check("length-registers-amount-said", names(kern).includes("command:parindent") && names(hs).includes("command:parindent") && names(vs).includes("command:baselineskip"), [names(kern), names(hs), names(vs)]);
+  // (\jot and the other standard registers: \Needspace{4\jot} says \Needspace alone)
+  const ns = run("\\Needspace{4\\jot}X");
+  check("length-registers-jot", JSON.stringify(names(ns)) === JSON.stringify(["command:Needspace"]), names(ns));
 }
 
 const failed = results.filter(([, ok]) => !ok).map(([n]) => n);
