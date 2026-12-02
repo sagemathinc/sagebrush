@@ -6031,15 +6031,21 @@ def _ext_type(x):
     if isinstance(x, _sp.PolynomialRing_):
         return "RngUPol[%s]" % _ring_cat(x.base_ring())
     if isinstance(x, MMap):
-        # (a map inside a map's domain or codomain is plain Map, as Magma names it, Map[SeqEnum[Map], RngInt]: so
-        # maps of maps nested deep are named in one pass, never one per path)
+        # (a map in a collection that is a map's domain or codomain is plain Map, as Magma names it,
+        # Map[SeqEnum[Map], RngInt]; a map that is the domain or codomain itself is named in full,
+        # Map[Map[SeqEnum[RngIntElt], RngInt], RngInt]: so maps of maps nested deep are named in one pass)
         if _IN_MAP_TYPE[0]:
             return "Map"
-        _IN_MAP_TYPE[0] += 1
-        try:
-            return "Map[%s, %s]" % (_ext_type(x.dom), _ext_type(x.cod))
-        finally:
-            _IN_MAP_TYPE[0] -= 1
+
+        def part(y):
+            if isinstance(y, MMap):
+                return _ext_type(y)
+            _IN_MAP_TYPE[0] += 1
+            try:
+                return _ext_type(y)
+            finally:
+                _IN_MAP_TYPE[0] -= 1
+        return "Map[%s, %s]" % (part(x.dom), part(x.cod))
     if isinstance(x, MRec):
         return "Rec"
     if getattr(type(x), "_lazy_magma_type", None) is not None:

@@ -104,3 +104,15 @@ Argument types given: Map[SeqEnum[RngIntElt], RngInt], RngIntElt
 Runtime error in '@': Bad argument types
 Argument types given: Map[SeqEnum[Map], RngInt], RngIntElt
 
+
+>> -L;
+   ^
+Runtime error in '-': Bad argument types
+Argument types given: Map[Map[SeqEnum[RngIntElt], RngInt], RngInt]
+
+
+>> -K;
+   ^
+Runtime error in '-': Bad argument types
+Argument types given: Map[RngInt, Map[SeqEnum[RngIntElt], RngInt]]
+

@@ -58,3 +58,9 @@ print ##[1,2,3];
 Z := Integers(); F := map<[1] -> Z | n :-> 0>; G := map<[F,F] -> Z | n :-> 0>;
 F @ 4;
 G @ 4;
+// a map that is a map's domain or codomain is named in full
+Z := Integers(); F := map<[1] -> Z | n :-> 0>;
+L := map<F -> Z | n :-> 0>;
+-L;
+K := map<Z -> F | n :-> F>;
+-K;
