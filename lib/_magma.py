@@ -11764,16 +11764,20 @@ def _ffvec_coerce(V, x):
         # (its degree, then each entry into V's field, as Magma's: a vector
         # over GF(25) whose entries are in GF(5), or over the rationals
         # whose denominators are prime to p, goes into GF(5)'s spaces; one
-        # work budget for the whole vector, Codex on #2707)
+        # work budget for the whole vector, the first entry not in the field
+        # said at once, before a later entry's work)
         v = x.v if isinstance(x, _MFFVec) else list(x)
         if len(v) != V.n:
             raise MagmaError("Arguments have incompatible degrees\nLHS: ModTupFld\nRHS: ModTupFldElt", "'!'", False)
         if isinstance(x, _MFFVec) and x.F is F:
             return _MFFVec(F, v)
         budget = [_ffsub.WORK]
-        out = [_ff_into(F, e, budget) for e in v]
-        if any(e is None for e in out):
-            raise MagmaError("Cannot coerce element from source coefficent ring into the destination coefficient ring", "'!'", True)
+        out = []
+        for e in v:
+            y = _ff_into(F, e, budget)
+            if y is None:
+                raise MagmaError("Cannot coerce element from source coefficent ring into the destination coefficient ring", "'!'", True)
+            out.append(y)
         return _MFFVec(F, out)
     if isinstance(x, (MSeq, MRange)):
         n = x.size() if isinstance(x, MRange) else len(x)
