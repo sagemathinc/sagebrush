@@ -62,10 +62,12 @@ jobs:
       docs_only: ${{ steps.paths.outputs.docs_only }}
       app_only: ${{ steps.paths.outputs.app_only }}
       node: ${{ steps.paths.outputs.node }}
+      node_tests: ${{ steps.paths.outputs.node_tests }}
       web: ${{ steps.paths.outputs.web }}
       modes: ${{ steps.paths.outputs.modes }}
       engine_smoke: ${{ steps.paths.outputs.engine_smoke }}
       engine_full: ${{ steps.paths.outputs.engine_full }}
+      engine_node: ${{ steps.paths.outputs.engine_node }}
       long: ${{ steps.paths.outputs.long }}
       mpmath_backends: ${{ steps.paths.outputs.mpmath_backends }}
       web_sync_shards: ${{ steps.paths.outputs.web_sync_shards }}
@@ -178,7 +180,7 @@ jobs:
 
   node-tests:
     needs: [changes, wasm-modules]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.node == 'true') }}
+    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.node_tests == 'true') }}
     strategy:
       fail-fast: false
       matrix:
@@ -1978,7 +1980,7 @@ jobs:
 
   engine-wasm:
     needs: [changes, wasm-modules]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_smoke == 'true') }}
+    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && (needs.changes.outputs.engine_smoke == 'true' || needs.changes.outputs.engine_node == 'true')) }}
     runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 18
     steps:
@@ -2041,7 +2043,7 @@ jobs:
 
   engine-node:
     needs: [changes, engine-wasm, wasm-modules]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.engine-wasm.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_full == 'true') }}
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.engine-wasm.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_node == 'true') }}
     strategy:
       fail-fast: false
       matrix:

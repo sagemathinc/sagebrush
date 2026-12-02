@@ -555,6 +555,12 @@ if (prLight) {
 // (the LaTeX group's caps, checked only in web-artifacts: a pull request changing the group's inputs keeps that job,
 // light or not; elsewhere it follows the full tier, as before)
 outputs.latex_budget = event === "pull_request" && matches(latexBudgetPaths);
+// node-tests and engine-node on every pull request, whatever it changes and light or not (William, Dec 2 2026: together
+// they were 72% of the failed merge groups in a week, each a pull request whose affected-only run had skipped them,
+// e.g. #3307's deleted file another suite read; they run on GitHub's runners, free for a public repository).
+// Elsewhere they follow node and engine_full as before.  engine-node needs the engine built here: engine-wasm runs too.
+outputs.node_tests = outputs.node || event === "pull_request";
+outputs.engine_node = outputs.engine_full || event === "pull_request";
 outputs.pr_light = prLight;
 // The desktop app's build in app.yml (its page, then Linux, macOS and Windows: about 27 job-minutes) under PR CI light:
 // a light pull request builds it only when it changes the app itself (app/, the pins it bundles, app.yml); its merge

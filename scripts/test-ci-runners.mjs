@@ -155,4 +155,12 @@ assert.match(labelStep, /command -v gh > \/dev\/null \|\| \{ echo "::error::[^"]
 assert.match(labelStep, /labels=\$\(gh api "repos\/\$GITHUB_REPOSITORY\/issues\/\$n\/labels" --jq '\[\.\[\]\.name\]'\) \|\| \{ echo "::error::[^"]*"; exit 1; \}/, "size-gate: a failed labels call is an error");
 assert.ok(!/gh api[^\n]*\| *jq -e/.test(labelStep), "size-gate: gh's output isn't piped straight into the test (a failed call would read as no label)");
 n += 3;
+// node-tests and engine-node run on every pull request (William, Dec 2 2026): gated on ci-paths' node_tests and
+// engine_node, which the changes job passes on; engine-wasm, which engine-node needs, runs when engine-node does
+assert.match(ci.jobs["node-tests"].if, /needs\.changes\.outputs\.node_tests == 'true'/, "node-tests: gated on node_tests");
+assert.match(ci.jobs["engine-node"].if, /needs\.changes\.outputs\.engine_node == 'true'/, "engine-node: gated on engine_node");
+assert.match(ci.jobs["engine-wasm"].if, /needs\.changes\.outputs\.engine_node == 'true'/, "engine-wasm: runs when engine-node does");
+assert.equal(ci.jobs.changes.outputs.node_tests, "${{ steps.paths.outputs.node_tests }}");
+assert.equal(ci.jobs.changes.outputs.engine_node, "${{ steps.paths.outputs.engine_node }}");
+n += 5;
 console.log(`ci runners: ${n} checks pass`);
