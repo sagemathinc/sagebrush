@@ -1142,6 +1142,7 @@ class LinearCodeInformationSetDecoder(Decoder):
         if isinstance(number_errors, (tuple, list)):
             lo, hi = (int(x) for x in number_errors)
             self._one = False
+            self._given = tuple(number_errors)
         else:
             # (the number as given: Sage's interval is (0, w), w an Integer for
             # a literal, an int for an int)

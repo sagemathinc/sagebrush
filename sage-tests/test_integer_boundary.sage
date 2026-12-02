@@ -28,8 +28,8 @@ print('cartan', [k(CartanType(ct).rank()) for ct in [[['G', 2], ['F', 4]], ['A',
 for F in [GF(2), GF(3), GF(4)]:
     C = LinearCode(matrix(F, [[1, 0, 1, 1], [0, 1, 1, F.gen()]]))
     print('code', F, k(C.dimension()), k(C.length()), k(C.dual_code().dimension()))
-C = LinearCode(matrix(GF(2), [[1, 0, 0, 1, 1], [0, 1, 0, 1, 0], [0, 0, 1, 0, 1]]))
-print('interval', [[k(t) for t in C.decoder("InformationSet", w).decoding_interval()] for w in [1, int(2), (1, 2), (int(1), 2), (int(1), int(2))]])
+# (a fresh code for each: Sage caches a code's decoders by equal arguments, so (int(1), int(2)) would get (1, 2)'s)
+print('interval', [[k(t) for t in LinearCode(matrix(GF(2), [[1, 0, 0, 1, 1], [0, 1, 0, 1, 0], [0, 0, 1, 0, 1]])).decoder("InformationSet", w).decoding_interval()] for w in [1, int(2), (1, 2), (int(1), 2), (int(1), int(2))]])
 S = sandpiles.Diamond()
 print('sandpile', sorted({k(v) for v in SandpileConfig(S, {1: 1, 2: 0, 3: 2}).fire_vertex(1)}), sorted({k(v) for v in SandpileConfig(S, {int(1): 1, int(2): 0, int(3): 2}).fire_vertex(int(1))}), sorted({k(v) for v in SandpileConfig(S, [1, 0, 2])}))
 G = Graph({1: [2], 2: [3, 4], 4: [5]})

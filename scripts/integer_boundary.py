@@ -38,7 +38,7 @@ RULES = {
     ("sage_all:prod", "result"): ("follow_elements", "int when every factor is a Python int, Integer otherwise (and for the empty product)"),
     ("sage_all:sum", "result"): ("follow_elements_empty_int", "int when every term is a Python int (the empty sum too: Python's 0), Integer otherwise"),
     ("_graphics:options", "value"): ("as_given", "built-in defaults are int; values the user passed are kept as given"),
-    ("_sage_coding:LinearCodeInformationSetDecoder.decoding_interval", "item"): ("interval_by_form", "a number of errors w: (0, w), 0 an int and w as given; an interval: both Integers (a pair of Python ints too, in a fresh Sage 10.10 session)"),
+    ("_sage_coding:LinearCodeInformationSetDecoder.decoding_interval", "item"): ("interval_by_form", "a number of errors w: (0, w), 0 an int and w as given; an interval: each end as given (int for a Python int, else Integer)"),
     ("_sage_ff:RingExtension_ff.degree", "result"): ("int_unless_over_itself", "int over its base; Integer for degree(L) over L itself"),
 }
 

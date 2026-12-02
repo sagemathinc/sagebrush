@@ -19,6 +19,6 @@ cartan ['int', 'Integer', 'Integer', 'Integer', 'int', 'int', 'Integer', 'int']
 code Finite Field of size 2 int int int
 code Finite Field of size 3 Integer int Integer
 code Finite Field in z2 of size 2^2 int int int
-interval [['int', 'Integer'], ['int', 'int'], ['Integer', 'Integer'], ['Integer', 'Integer'], ['Integer', 'Integer']]
+interval [['int', 'Integer'], ['int', 'int'], ['Integer', 'Integer'], ['int', 'Integer'], ['int', 'int']]
 sandpile ['Integer'] ['int'] ['int']
 path ['Integer', 'int', 'int', 'Integer'] ['Integer', 'int', 'int', 'Integer'] ['int', 'int', 'int', 'int']

@@ -99,11 +99,13 @@ _RULE_KEEP = {
 
 
 def _interval_by_form(self, a, r):
-    # (0, w) for a number of errors w: the 0 an int, w as given; an interval given as one: both Integers
+    # (0, w) for a number of errors w: the 0 an int, w as given
     lo, hi = r
     if getattr(self, "_one", False):
         return (int.__int__(lo), hi)
-    return (_I(lo), _I(hi))
+    # (an interval: each end as it was given, an int for a Python int and an Integer otherwise, as Sage gives them)
+    given = getattr(self, "_given", (None, None))
+    return tuple(int.__int__(v) if type(g) is int else _I(v) for v, g in zip((lo, hi), given))
 
 
 def _path_ends_given(self, a, r):
