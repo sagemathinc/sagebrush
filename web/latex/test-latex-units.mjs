@@ -1441,6 +1441,11 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     const r = new Engine().update(doc(["Hello\\", "world. Tab\\\tthere."], nl));
     check(name, text(r) === "Hello world. Tab there." && !r.problems.length && !/class="unk"/.test(r.chunks.join("")), [text(r), r.problems]);
   }
+  // (a citation's note, read by its own path: [1, Hello world], as LaTeX prints it)
+  for (const nl of ["\n", "\r\n"]) {
+    const c = new Engine().update(doc(["See \\cite[Hello\\", "world]{k}.", "\\begin{thebibliography}{1}\\bibitem{k} K.\\end{thebibliography}"], nl));
+    check("control-return-in-cite-note" + (nl === "\n" ? "-lf" : "-crlf"), /See \[ ?1 ?, Hello world\]\./.test(text(c)) && !c.problems.length, [text(c).slice(0, 120), c.problems]);
+  }
   const m = new Engine().update(doc(["$a\\", "b$ end."], "\r\n"));
   check("control-return-in-math", !m.problems.length && !/\r/.test(m.chunks.join("")) && m.chunks.join("").includes("a\\ b"), [m.chunks.join("").slice(0, 300), m.problems]);
 }
