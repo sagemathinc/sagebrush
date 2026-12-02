@@ -225,9 +225,13 @@ jobs:
           # dispatch run them anyway. Not in engine-node)
           SAGEBRUSH_SLOW_TESTS: ${{ needs.changes.outputs.slow_scope }}
           NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR"
+          SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
         run: |
+          # (the flake quarantine, test/quarantine.json: its tests skipped here, run in the long tier; scripts/quarantine.mjs)
+          node scripts/quarantine.mjs node > "$RUNNER_TEMP/quarantine"
+          mapfile -d '' skip < "$RUNNER_TEMP/quarantine"
           mapfile -d '' files < <(find dist/test target -maxdepth 1 -type f -name '*.test.js' ! -name 'magma.test.js' ! -name 'matlab.test.js' ! -name 'sprig*.test.js' -print0 | sort -z)
-          node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" --test-shard=${{ matrix.shard }}/2 "${files[@]}"
+          node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" --test-shard=${{ matrix.shard }}/2 "${skip[@]}" "${files[@]}"
       # (read-only memory and CPU telemetry: the cgroup this step runs in, which is the whole job so far, its
       # install, build and every test of the shard, not the parity test alone; printed even when a step before failed;
       # a file that is missing or unreadable is printed as unavailable, never as 0)
@@ -281,11 +285,15 @@ jobs:
       - name: Sprig Node tests
         env:
           SAGEBRUSH_TIME_SCALE: "2"
+          SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
         run: |
+          # (the flake quarantine, test/quarantine.json: its tests skipped here, run in the long tier; scripts/quarantine.mjs)
+          node scripts/quarantine.mjs node > "$RUNNER_TEMP/quarantine"
+          mapfile -d '' skip < "$RUNNER_TEMP/quarantine"
           mapfile -d '' files < <(find dist/test -maxdepth 1 -type f -name 'sprig*.test.js' -print0 | sort -z)
           # (master has Sprig suites: none found means the build or the pattern broke)
           if [ "${#files[@]}" -eq 0 ]; then echo "no Sprig suites: the build or the pattern is wrong"; exit 1; fi
-          node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" "${files[@]}"
+          node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" "${skip[@]}" "${files[@]}"
 
   language-node:
     needs: [changes, wasm-modules]
@@ -1701,7 +1709,13 @@ jobs:
           "$d/cargo-nextest" nextest --version
           echo "CARGO_NEXTEST=$d/cargo-nextest" >> "$GITHUB_ENV"
       - working-directory: engine
-        run: '"$CARGO_NEXTEST" nextest run --workspace --exclude sagebrush-flint --exclude sagebrush-oracle --no-fail-fast --test-threads "${SAGEBRUSH_CPUS:-num-cpus}"'
+        env:
+          SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
+        run: |
+          # (the flake quarantine, test/quarantine.json: its rust tests filtered out here, run in the long tier)
+          node ../scripts/quarantine.mjs nextest > "$RUNNER_TEMP/quarantine"
+          mapfile -d '' skip < "$RUNNER_TEMP/quarantine"
+          "$CARGO_NEXTEST" nextest run --workspace --exclude sagebrush-flint --exclude sagebrush-oracle --no-fail-fast --test-threads "${SAGEBRUSH_CPUS:-num-cpus}" "${skip[@]}"
       # (nextest doesn't run doctests; they build on the libraries above and take about a second)
       - name: doctests
         working-directory: engine
@@ -2022,6 +2036,7 @@ jobs:
           PRODUCED: ${{ needs.wasm-modules.result == 'success' }}
           SAGEBRUSH_TIME_SCALE: "3"
           NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR"
+          SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
         run: |
           # (the five modules: this run's wasm-modules build when it ran, installed by the step above; else built here)
           [ "$PRODUCED" = true ] || node scripts/build-engine.mjs
@@ -2036,7 +2051,10 @@ jobs:
           node scripts/third-party-notices.mjs --check
           pnpm run build
           node scripts/build-cli.mjs
-          node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" dist/test/groups.test.js dist/test/kernels.test.js dist/test/mpfield-matrix.test.js dist/test/special.test.js dist/test/sage.test.js dist/test/scipy-integrate.test.js
+          # (the flake quarantine, test/quarantine.json: its tests skipped here, run in the long tier; scripts/quarantine.mjs)
+          node scripts/quarantine.mjs node > "$RUNNER_TEMP/quarantine"
+          mapfile -d '' skip < "$RUNNER_TEMP/quarantine"
+          node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" "${skip[@]}" dist/test/groups.test.js dist/test/kernels.test.js dist/test/mpfield-matrix.test.js dist/test/special.test.js dist/test/sage.test.js dist/test/scipy-integrate.test.js
           python3 sage-tests/run_calculus.py
 
   engine-node:
@@ -2080,9 +2098,13 @@ jobs:
         env:
           SAGEBRUSH_TIME_SCALE: "3"
           NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR"
+          SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
         run: |
+          # (the flake quarantine, test/quarantine.json: its tests skipped here, run in the long tier; scripts/quarantine.mjs)
+          node scripts/quarantine.mjs node > "$RUNNER_TEMP/quarantine"
+          mapfile -d '' skip < "$RUNNER_TEMP/quarantine"
           mapfile -d '' files < <(find dist/test -maxdepth 1 -type f -name '*.test.js' ! -name 'magma.test.js' ! -name 'matlab.test.js' ! -name 'sprig*.test.js' -print0 | sort -z)
-          node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" --test-shard=${{ matrix.shard }}/2 "${files[@]}"
+          node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" --test-shard=${{ matrix.shard }}/2 "${skip[@]}" "${files[@]}"
 
   engine-language:
     needs: [changes, engine-wasm, wasm-modules]
