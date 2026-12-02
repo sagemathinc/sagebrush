@@ -62,6 +62,7 @@ jobs:
       docs_only: ${{ steps.paths.outputs.docs_only }}
       app_only: ${{ steps.paths.outputs.app_only }}
       node: ${{ steps.paths.outputs.node }}
+      node_tests: ${{ steps.paths.outputs.node_tests }}
       web: ${{ steps.paths.outputs.web }}
       modes: ${{ steps.paths.outputs.modes }}
       engine_smoke: ${{ steps.paths.outputs.engine_smoke }}
@@ -180,7 +181,7 @@ jobs:
     # (also the engine's full pass, the former engine-node: where engine_full is set it waits for engine-wasm's smoke of
     #  this run's engine and runs on it, with the CLI built; the same files and shards, so one job, not two, Dec 1 2026)
     needs: [changes, wasm-modules, engine-wasm]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && contains(fromJSON('["success", "skipped"]'), needs.engine-wasm.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && (needs.changes.outputs.node == 'true' || needs.changes.outputs.engine_full == 'true')) }}
+    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && contains(fromJSON('["success", "skipped"]'), needs.engine-wasm.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.node_tests == 'true') }}
     strategy:
       fail-fast: false
       matrix:
@@ -1903,7 +1904,8 @@ jobs:
           name: wasm-modules-${{ github.sha }}
           path: ${{ runner.temp }}/wasm-modules
           if-no-files-found: error
-          retention-days: 3
+          # (as long as GitHub lets a reader's failed job be re-run alone, 30 days, reusing this job's upload)
+          retention-days: 30
 
   # Publishes this run's modules to the release bucket (design/wasm-artifacts.md sections 5 and 13: the pinned build,
   # or master's build of a source whose pin is pending, which wasm-pins then commits): only for a push to master

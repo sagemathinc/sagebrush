@@ -158,4 +158,32 @@ assert.match(labelStep, /command -v gh > \/dev\/null \|\| \{ echo "::error::[^"]
 assert.match(labelStep, /labels=\$\(gh api "repos\/\$GITHUB_REPOSITORY\/issues\/\$n\/labels" --jq '\[\.\[\]\.name\]'\) \|\| \{ echo "::error::[^"]*"; exit 1; \}/, "size-gate: a failed labels call is an error");
 assert.ok(!/gh api[^\n]*\| *jq -e/.test(labelStep), "size-gate: gh's output isn't piped straight into the test (a failed call would read as no label)");
 n += 3;
+// node-tests (with the former engine-node, #3290) runs on every pull request (William, Dec 2 2026): gated on ci-paths'
+// node_tests, which the changes job passes on, and evaluated, not only matched
+assert.match(ci.jobs["node-tests"].if, /needs\.changes\.outputs\.node_tests == 'true'/, "node-tests: gated on node_tests");
+assert.equal(ci.jobs.changes.outputs.node_tests, "${{ steps.paths.outputs.node_tests }}");
+n += 2;
+const gate = (job, { outputs, results = {} }) => {
+  // (a job name with a hyphen, needs.wasm-modules, read as needs["wasm-modules"])
+  const expr = ci.jobs[job].if.replace(/^\$\{\{|\}\}$/g, "").replace(/needs\.([a-z0-9]+(?:-[a-z0-9]+)+)/g, 'needs["$1"]');
+  const needs = { changes: { result: "success", outputs: { ...outputs } } };
+  for (const [k, v] of Object.entries(results)) needs[k] = { result: v };
+  // (the expression syntax these gates use: GitHub's ==/!=, &&, ||, !, and three functions; strings compared as strings)
+  const f = new Function("needs", "github", "vars", "cancelled", "contains", "fromJSON", `return (${expr});`);
+  return f(needs, { repository: "sagemathinc/sagebrush" }, { CI_RUNNER: "" }, () => false, (a, x) => a.includes(x), JSON.parse);
+};
+// (a docs-only pull request: node and engine_full off, node_tests on; engine-wasm and wasm-modules skipped)
+const docsOnly = { node: "false", engine_full: "false", node_tests: "true" };
+const skipped = { "wasm-modules": "skipped", "engine-wasm": "skipped" };
+assert.equal(gate("node-tests", { outputs: docsOnly, results: skipped }), true, "node-tests: runs on a docs-only pull request");
+assert.equal(gate("node-tests", { outputs: { ...docsOnly, node_tests: "false", node: "true" }, results: skipped }), false, "node-tests: node_tests alone decides");
+assert.equal(gate("node-tests", { outputs: docsOnly, results: { ...skipped, "engine-wasm": "success" } }), true, "node-tests: after engine-wasm where it ran");
+assert.equal(gate("node-tests", { outputs: docsOnly, results: { ...skipped, "engine-wasm": "failure" } }), false, "node-tests: not after a failed engine-wasm");
+n += 4;
+// (the shared producer's upload, which node-tests and every other reader install where it ran: kept as long as GitHub
+// lets a failed job be re-run alone, 30 days)
+const produced = ci.jobs["wasm-modules"].steps.find((s) => String(s.uses ?? "").startsWith("actions/upload-artifact@"));
+assert.equal(produced.with.name, "wasm-modules-${{ github.sha }}");
+assert.ok(produced.with["retention-days"] >= 30, "wasm-modules: kept for its readers' re-runs");
+n += 2;
 console.log(`ci runners: ${n} checks pass`);
