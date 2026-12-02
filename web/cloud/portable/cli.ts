@@ -544,12 +544,19 @@ async function check(argv: string[]) {
   // below: what reached the disk is unknown until a reboot and serve's check)
   let diskGood = false;
   {
-    const probe = existsSync(paths(dir).serverLock) ? takeLock(paths(dir).serverLock) : null;
-    const running = existsSync(paths(dir).serverLock) && !probe;
-    // (read once the lock is settled, still held if it was taken: a server that stops while takeLock waits writes its
-    // "clean" before letting the lock go, and a record read before the wait would be that server's stale "armed")
-    const rec = readRecord(paths(dir).state);
-    probe?.close();
+    // (the record and whether a server runs, taken together: read under the server lock when check can take it, so no
+    // server starts or stops meanwhile; otherwise the server's state looked at again after the read and the pair read
+    // anew if it changed (a server that stopped during takeLock's wait wrote "clean", one that started wrote "armed"))
+    const lockFile = paths(dir).serverLock;
+    const runningNow = () => { if (!existsSync(lockFile)) return false; const l = takeLock(lockFile); l?.close(); return !l; };
+    let rec: ReturnType<typeof readRecord>, running = false;
+    for (let tries = 0; ; tries++) {
+      const had = existsSync(lockFile), probe = had ? takeLock(lockFile) : null, before = had && !probe;
+      rec = readRecord(paths(dir).state);
+      if (probe) { probe.close(); break; }
+      running = runningNow();
+      if (running === before || tries >= 2) break;
+    }
     const good = rec?.state === "clean" || (running && rec?.state === "armed");
     diskGood = good;
     say(good, good ? `the disk-state record: ${rec!.state}${running ? " (the server is running)" : ""}` : `the disk-state record: ${rec ? `${rec.state} since ${rec.at}${rec.reason ? `: ${rec.reason}` : ""}` : "missing or unreadable"} (serve checks every database after a reboot: RUNBOOK.md, "After a disk error")`);
