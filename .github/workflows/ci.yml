@@ -110,6 +110,8 @@ jobs:
         run: bun scripts/test-check-no-server-imports.mjs && bun scripts/check-no-server-imports.mjs
       # (here, in the one job every ci run has, so a change to ANY workflow is
       # checked: ci.yml has no paths filter and this job no tier condition)
+      - name: the post-install check of npm ci on its made-up installs (scripts/check-npm-installed.mjs)
+        run: node scripts/test-check-npm-installed.mjs
       - name: every action pinned to a commit (scripts/check-action-pins.mjs, on its fixtures first)
         run: bun scripts/test-check-action-pins.mjs && bun scripts/check-action-pins.mjs
       # (and the toolchain they install, in every job that can write: an action's commit doesn't pin it)

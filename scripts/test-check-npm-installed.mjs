@@ -1,0 +1,72 @@
+#!/usr/bin/env node
+// ci: inline (ci.yml)
+// scripts/check-npm-installed.mjs on small made-up installs: a complete one passes, and each way an install can be
+// incomplete fails, naming the package, so a check that lets everything through (or nothing) can't pass.
+//   node scripts/test-check-npm-installed.mjs
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { check } from "./check-npm-installed.mjs";
+
+let checks = 0;
+const fails = [];
+const ok = (cond, what) => {
+  checks++;
+  if (!cond) {
+    fails.push(what);
+    console.log("FAIL " + what);
+  }
+};
+
+const LOCK = {
+  name: "site",
+  lockfileVersion: 3,
+  packages: {
+    "": { name: "site", devDependencies: { miniflare: "4.1.0" } },
+    "node_modules/miniflare": { version: "4.1.0", dev: true },
+    "node_modules/miniflare/node_modules/undici": { version: "7.0.0", dev: true },
+    "node_modules/@scope/tool": { version: "1.2.3" },
+    "node_modules/workerd-linux-arm64": { version: "1.0.0", optional: true },
+    "node_modules/local": { resolved: "../local", link: true },
+  },
+};
+const root = mkdtempSync(join(tmpdir(), "npm-installed-"));
+let n = 0;
+// an install: the lockfile, and each [key, version] (version null: the directory with no package.json)
+function install(pkgs, { lock = LOCK, links = ["node_modules/local"] } = {}) {
+  const dir = join(root, String(n++));
+  mkdirSync(dir, { recursive: true });
+  if (lock) writeFileSync(join(dir, "package-lock.json"), typeof lock === "string" ? lock : JSON.stringify(lock));
+  for (const [key, version] of pkgs) {
+    mkdirSync(join(dir, key), { recursive: true });
+    if (version !== null) writeFileSync(join(dir, key, "package.json"), version === "bad" ? "{" : JSON.stringify({ version }));
+  }
+  mkdirSync(join(dir, "local"), { recursive: true });
+  mkdirSync(join(dir, "node_modules"), { recursive: true });
+  for (const l of links) symlinkSync(join(dir, "local"), join(dir, l));
+  return dir;
+}
+const FULL = [["node_modules/miniflare", "4.1.0"], ["node_modules/miniflare/node_modules/undici", "7.0.0"], ["node_modules/@scope/tool", "1.2.3"]];
+const without = (key) => FULL.filter(([k]) => k !== key);
+const first = (dir) => check(dir)[0] ?? "ok";
+
+try {
+  ok(first(install(FULL)) === "ok", "a complete install passes (the optional platform package absent, as npm skips it)");
+  ok(first(install([...FULL, ["node_modules/workerd-linux-arm64", "1.0.0"]])) === "ok", "an optional package that is there, at its version, passes");
+  ok(/^node_modules\/miniflare: missing$/.test(first(install(without("node_modules/miniflare").filter(([k]) => !k.startsWith("node_modules/miniflare/"))))), "a missing top-level package fails, named (the merge group's 'Cannot find module miniflare')");
+  ok(/undici: missing/.test(first(install(without("node_modules/miniflare/node_modules/undici")))), "a missing nested package fails, named");
+  ok(/@scope\/tool: missing/.test(first(install([...without("node_modules/@scope/tool"), ["node_modules/@scope/tool", null]]))), "a directory without its package.json (an install cut short) fails");
+  ok(/@scope\/tool: version 1\.2\.2, locked 1\.2\.3/.test(first(install([...without("node_modules/@scope/tool"), ["node_modules/@scope/tool", "1.2.2"]]))), "a package at another version fails");
+  ok(/@scope\/tool: package.json unreadable/.test(first(install([...without("node_modules/@scope/tool"), ["node_modules/@scope/tool", "bad"]]))), "a truncated package.json fails");
+  ok(/workerd-linux-arm64: version 0\.9\.0, locked 1\.0\.0/.test(first(install([...FULL, ["node_modules/workerd-linux-arm64", "0.9.0"]]))), "an optional package that is there at another version fails");
+  ok(/local: missing/.test(first(install(FULL, { links: [] }))), "a missing link fails");
+  ok(/no lockfile/.test(first(install(FULL, { lock: null }))), "no lockfile fails");
+  ok(/lockfileVersion 1/.test(first(install(FULL, { lock: { lockfileVersion: 1, dependencies: {} } }))), "a version-1 lockfile (no packages) fails rather than passing unchecked");
+  const many = check(install([]));
+  ok(many.length === 3 && many.every((p) => /missing/.test(p)), `an empty node_modules reports every non-optional package: ${JSON.stringify(many)}`);
+} finally {
+  rmSync(root, { recursive: true, force: true });
+}
+
+console.log(`${checks - fails.length}/${checks} passed`);
+if (fails.length) process.exit(1);
