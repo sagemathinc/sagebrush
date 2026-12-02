@@ -2036,6 +2036,15 @@ def symbolic_expression(e):
 
 # ------------------------------------------------------------------ Integer methods
 
+# The runtime's native Integer (sage.rings.integer.Integer, a subclass of
+# int; pyjs only), for the exact-type checks that accept Sage's integers;
+# None under CPython.
+try:
+    from _sbinteger import Integer as _NativeInteger
+except ImportError:
+    _NativeInteger = None
+
+
 class _CallableInt(int):
     """An int that is also a method returning itself: Sage's x.numerator()
     next to Python's x.numerator."""
@@ -2083,6 +2092,18 @@ def _install_int_methods(sa):
     _sbengine.extend_type(int, "denominator", property(lambda n: _CallableInt(1)))
     for name, f in methods.items():
         _sbengine.extend_type(int, name, f)
+    # (the runtime's native Integer, sage.rings.integer.Integer, a subclass of
+    # int: Sage's methods on it too, and sage_all.Integer is that type)
+    try:
+        import _sbinteger
+    except ImportError:
+        return None
+    Z = _sbinteger.Integer
+    _sbengine.extend_type(Z, "numerator", property(lambda n: _CallableInt(n)))
+    _sbengine.extend_type(Z, "denominator", property(lambda n: _CallableInt(1)))
+    for name, f in methods.items():
+        _sbengine.extend_type(Z, name, f)
+    return Z
 
 
 def _integer_class(sa, methods):

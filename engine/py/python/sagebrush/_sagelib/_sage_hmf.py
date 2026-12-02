@@ -61,7 +61,7 @@ EXAMPLES::
 """
 
 from _sagebrush_lib._engine import call as _call
-from _sage_lang import _CallableInt
+from _sage_lang import _CallableInt, _NativeInteger
 
 
 def _strict_int(x, what):
@@ -77,6 +77,8 @@ def _strict_int(x, what):
     t = type(x)
     if t is int:
         return x
+    if t is _NativeInteger:
+        return int(x)
     if t is _CallableInt:
         # an exact _sage_lang class: int() runs int's own conversion
         v = int(x)
@@ -1629,7 +1631,7 @@ class _QuadraticField:
             ValueError: Number Field in i with defining polynomial -x^2 - 2 is not a real quadratic field
         """
         from fractions import Fraction
-        if type(x) is int or type(x) is _CallableInt:
+        if type(x) is int or type(x) is _CallableInt or type(x) is _NativeInteger:
             return [_strict_int(x, "an element"), 0]
         if not (hasattr(x, "list") and hasattr(x, "parent")) or x.parent() is not self.K:
             raise TypeError("%r is not an element of %r" % (x, self.K))

@@ -489,11 +489,17 @@ def parent(x):
         (Integer Ring, Rational Field, Real Field with 53 bits of precision)
         sage: parent(True), parent([1, 2]), parent(float(1)), parent(complex(1))
         (<class 'bool'>, <class 'list'>, <class 'float'>, <class 'complex'>)
+        sage: parent(int(1)), parent(1), type(1)
+        (<class 'int'>, Integer Ring, <class 'sage.rings.integer.Integer'>)
         sage: import numpy
         sage: parent(numpy.int64(2)), parent(numpy.float64(1))
         (<class 'numpy.int64'>, <class 'numpy.float64'>)
     """
     T = type(x)
+    if T is int:
+        # (a Python int is its own parent, as in Sage: parent(int(1)) is
+        # <class 'int'>; Sage's integers are the native Integer, whose parent is ZZ)
+        return int
     if T is bool or T is float or T.__module__ == "numpy":
         # (a bool, a float and NumPy's scalars are their own parents, as in
         # Sage; before .parent(): bools and NumPy's integers are ints here,
@@ -4347,12 +4353,18 @@ import sys as _sys
 _Integer = _install_int_methods(_sys.modules[__name__])
 if _Integer is not None:
     Integer = _Integer
+    # (M1b: Python's ints keep Python's semantics in Sage-mode operators:
+    # int(2)/int(3) is 0.666..., as in Sage, while Integer / int is a Rational)
+    import _sbinteger
+    _sbinteger.python_ints(True)
 
 # (sagebrush.poly.qclear accepts Sage's own Integer and Rational by exact type,
 # and the int a Rational's numerator() or denominator() returns)
 import _sagebrush_lib.poly as _sb_poly
 _sb_poly._QCLEAR_FRACTIONS.add(Rational)
 _sb_poly._QCLEAR_INTS.add(_CallableInt)
+if _Integer is not None:
+    _sb_poly._QCLEAR_INTS.add(_Integer)
 if isinstance(Integer, type):
     _sb_poly._QCLEAR_INTS.add(Integer)
 
