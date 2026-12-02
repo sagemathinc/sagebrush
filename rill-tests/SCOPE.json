@@ -27,6 +27,7 @@
   "rill-tests/distributions/test_2.R",
   "rill-tests/distributions/test_3.R",
   "rill-tests/env/test_1.R",
+  "rill-tests/env/test_2.R",
   "rill-tests/errfmt/test_2.R",
   "rill-tests/fac/test_1.R",
   "rill-tests/fac/test_2.R",
@@ -46,6 +47,7 @@
   "rill-tests/mat/test_2.R",
   "rill-tests/mat/test_3.R",
   "rill-tests/mat/test_4.R",
+  "rill-tests/mat/test_5.R",
   "rill-tests/na/test_1.R",
   "rill-tests/parse/test_1.R",
   "rill-tests/parse/test_2.R",
@@ -91,6 +93,6 @@
   "rill-tests/ctrl/test_2.R",
   "rill-tests/inspect/test_4.R",
   "rill-tests/math/test_1.R",
-  "rill-tests/mat/test_5.R"
+  "rill-tests/access/test_2.R"
  ]
 }
