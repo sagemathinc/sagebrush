@@ -216,7 +216,12 @@ function chooseBackend(): void {
       info = { backend: "native", why: "a verified native engine" };
       return;
     } catch (err: any) {
-      why = `the native engine could not start (${err?.message ?? err})`;
+      // (any thrown value, one without a string conversion included: the refusal is still said, in words)
+      let said = "an error";
+      try {
+        said = String(err?.message ?? err);
+      } catch {}
+      why = `the native engine could not start (${said})`;
     }
   }
   if (want === "native") return refuse(why);

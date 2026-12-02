@@ -140,6 +140,8 @@ function runsProgram(a) {
   if (!require("node:worker_threads").isMainThread) return false;
   try {
     if (process.env.SAGEBRUSH_NO_WORKER) return false;
+    // (a local gateway's native session host, src/local-gateway.ts processPort: no arguments, the bundle's own)
+    if (process.env.SAGEBRUSH_SESSION_HOST && typeof process.send === "function") return false;
   } catch {} // (a Deno without --allow-env)
   const first = a[0];
   if (["board", "notebook", "--notebook", "--jupyter-kernel", "--install-jupyter-kernel", "--uninstall-jupyter-kernel"].includes(first)) return false;

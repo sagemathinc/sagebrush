@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { slowSkip } from "./slow-tests";
 import { createHash, generateKeyPairSync, randomBytes, sign as edSign } from "node:crypto";
 import { PairServer, PAIR_LIMITS } from "../src/notebook-pair";
-import { GATEWAY_LIMITS, SYNTHETIC_BASE, BODY_MAX, RESPONSE_MAX, workerPort, type SessionPort, type WorkerHandle } from "../src/local-gateway";
+import { GATEWAY_LIMITS, SYNTHETIC_BASE, BODY_MAX, RESPONSE_MAX, workerPort, processPort, nativeSessions, type SessionPort, type WorkerHandle } from "../src/local-gateway";
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
@@ -1632,6 +1632,52 @@ test("L33b the fallback on the fake clock, the real Worker ignoring the interrup
   } finally { await t.s.close(); }
 });
 
+// The native engine on the gateway (design N1 r3: one native engine claim per OS process, never reset): with an addon
+// each Worker runs in a process of its own (processPort), so the Worker the 2 s fallback or a restart starts gets the
+// native engine again instead of finding this process's claim taken (TESTS T1 on #2312).  Needs a verified addon
+// (SAGEBRUSH_ADDON, SAGEBRUSH_ADDON_SHA256: scripts/native-ci.sh sets them).
+test("native sessions: the gateway's port is a process per Worker exactly when an addon is given and wasm isn't forced", () => {
+  assert.equal(nativeSessions({}), false);
+  assert.equal(nativeSessions({ SAGEBRUSH_ADDON: "/x/sagebrush.node" }), true);
+  assert.equal(nativeSessions({ SAGEBRUSH_ADDON: "/x/sagebrush.node", SAGEBRUSH_ENGINE: "native" }), true);
+  assert.equal(nativeSessions({ SAGEBRUSH_ADDON: "/x/sagebrush.node", SAGEBRUSH_ENGINE: "wasm" }), false);
+});
+test("native sessions on the real port: after the fallback and after a restart the new Worker is native again, each in a new process", { skip: !process.env.SAGEBRUSH_ADDON || !process.env.SAGEBRUSH_ADDON_SHA256, timeout: 300_000 }, async () => {
+  const clk = clock();
+  const seen = { workers: [] as any[], msgs: [] as any[][], exits: [] as number[], onMsg: null as null | ((m: any, k: number) => void) };
+  const dir = mkdtempSync(join(tmpdir(), "lk-native-"));
+  const port = processPort(dir, CLI_ENTRY, (c) => {
+    const k = seen.workers.length;
+    seen.workers.push(c);
+    seen.msgs.push([]);
+    c.on("message", (m: any) => { seen.msgs[k].push(m); });
+    c.on("exit", () => seen.exits.push(k));
+  });
+  const s = new PairServer({ timers: clk, err: () => {}, gateway: { port } });
+  const t: any = { s, clk, page: newPage(s, clk), seen, dir };
+  const BACKEND = "import sagebrush\nfrom sagebrush import modsym\nprint(sagebrush.engine_info()['backend'], len(modsym.charpoly_exact(401, 2)) > 0)\n";
+  const backend = async (request: string) => {
+    const run = await startReal(t, t.s.gateway.binding.id, request, BACKEND);
+    await until(() => run.outcome !== null, `${request}: its end`, 60_000);
+    assert.equal(run.outcome!.status, "ok", JSON.stringify(run.outcome));
+    return seen.msgs.flat().filter((m) => m.id === run.workerId && m.stream === "stdout").map((m) => m.text).join("").trim();
+  };
+  try {
+    const b = await bind(t.page);
+    assert.equal(await backend("before"), "native True");
+    // the fallback: the held Worker's process ended, a new process's Worker native
+    const held = await startReal(t, b, "hold", HOLD);
+    await fallbackWitnessed(t, held, held.workerId);
+    assert.equal(await backend("after-fallback"), "native True");
+    // a restart: the same
+    assert.equal((await t.page.request("g.restart", { b }, { epoch: t.s.gateway.binding.epoch }).answer()).status, 200);
+    assert.equal(await backend("after-restart"), "native True");
+    const pids = seen.workers.map((c) => c.pid);
+    assert.equal(new Set(pids).size, 3, `three processes: ${pids}`);
+    await until(() => seen.exits.length === 2, "the two replaced processes' exits", 30_000);
+  } finally { await t.s.close(); }
+});
+
 // ================= 4.8 Payload
 
 test("L36a-c on the real Worker: a held run of exactly BODY_MAX.run bytes charged gateway- and Worker-owned, 0 only after its end; L36b a 64 KiB completion: peak 2,424,832; L36c another run and completion busy, uncharged", async () => {
@@ -2070,7 +2116,9 @@ test("L41w the production Worker: local-gateway.ts constructs it as notebook.ts 
     assert.ok(t.includes(CANON_ENTRY), `${name}: the CLI's own entry`);
     assert.match(t, /new Worker\(entry, \{ workerData: \{ sagebrushNotebook: \{ dir/, `${name}: the same workerData key`);
   }
-  assert.match(gw, /this\.port = opts\.port \?\? workerPort\(opts\.dir \?\? process\.cwd\(\)\);/, "the default port: no entry, no observer");
+  assert.match(gw, /this\.port = opts\.port \?\? \(nativeSessions\(\) \? processPort\(opts\.dir \?\? process\.cwd\(\)\) : workerPort\(opts\.dir \?\? process\.cwd\(\)\)\);/, "the default port (a process per Worker for native sessions): no entry, no observer");
+  // (a native session's process runs the same Worker: its host starts workerPort's with no entry or observer)
+  assert.match(gw, /const h = workerPort\(dir\)\.start\(/, "the session host's Worker: workerPort's, no entry, no observer");
   assert.match(nb, /\.runNotebookPair\(args\);/, "the CLI's one call: no options");
   assert.match(np, /new LocalGateway\(this, opts\.gateway\);/, "the gateway's options are only the caller's");
   assert.doesNotMatch(nb, /authHold|observe|gateway:/, "notebook.ts passes no test hook");

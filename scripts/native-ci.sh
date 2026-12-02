@@ -42,6 +42,8 @@ run node --test engine/node/test/panic.test.mjs engine/node/test/stop.test.mjs
 # (the host path: the engine's per-session processes, which serve the built page)
 [ -f web/dist/sagebrush-worker.js ] || bun web/build.ts
 run node --test engine/node/test/host.test.mjs
+# (the local gateway: each Worker in a process of its own, native again after the fallback and a restart)
+run node --test --test-name-pattern "native sessions" dist/test/local-gateway.test.js
 run python3 sage-tests/run.py -v
 run python3 sage-tests/run_calculus.py
 run python3 magma-tests/run.py -v

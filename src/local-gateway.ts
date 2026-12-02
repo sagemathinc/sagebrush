@@ -23,6 +23,7 @@
 // fenceInvariant), which the fence asserts, failing closed.
 import { createHash, createPublicKey, webcrypto } from "crypto";
 import { Worker } from "worker_threads";
+import { fork, type ChildProcess } from "child_process";
 import type { Conn, PairServer } from "./notebook-pair";
 import { waveEnvelopeInvalid, newWaveState, waveDecide, waveRecord, waveRunResult, waveStop } from "./wave-policy";
 import { requestCtrlC } from "./runtime/interrupt";
@@ -125,6 +126,55 @@ export function workerPort(dir: string, entry: string = require.main?.filename ?
     },
   };
 }
+
+/** The port for a native session (design N1 r3: one native engine session per OS process, its claim never reset):
+ * each Worker in a process of its own, this CLI as a session host (sessionHost below), so the Worker a Stop's
+ * fallback, a restart or a takeover starts claims a new process instead of finding this one's claim taken.  The same
+ * messages both ways (structured clones, the Worker's interrupt words kept in the child); terminate ends the child.
+ * (`observe` sees each child, as workerPort's sees each Worker.) */
+export function processPort(dir: string, entry: string = require.main?.filename ?? process.argv[1], observe?: (c: ChildProcess) => void): SessionPort {
+  return {
+    start(onMessage, onExit) {
+      const env = { ...process.env, SAGEBRUSH_SESSION_HOST: dir };
+      const child = fork(entry, [], { env, serialization: "advanced", stdio: ["ignore", "inherit", "inherit", "ipc"] });
+      observe?.(child);
+      let gone = false;
+      const exit = (why: string) => { if (!gone) { gone = true; onExit(why); } };
+      child.on("message", (m: any) => {
+        if (m && typeof m === "object" && typeof m.$exit === "string") return exit(m.$exit.slice(0, 200));
+        if (!gone) onMessage(m);
+      });
+      child.on("error", (e: any) => exit(`error: ${String(e?.message ?? e).slice(0, 200)}`));
+      child.on("exit", (code, signal) => exit(`exit ${code ?? signal}`));
+      const send = (m: any) => { if (!gone && child.connected) child.send(m); };
+      return {
+        post: (m) => send(m),
+        interrupt: (upTo) => send({ $interrupt: upTo }),
+        terminate: () => { gone = true; child.kill("SIGKILL"); },
+      };
+    },
+  };
+}
+
+/** A session host (processPort's child: this CLI with SAGEBRUSH_SESSION_HOST set to the notebook's directory): one
+ * Worker as workerPort starts it, its messages relayed to the parent and the parent's to it, a {$interrupt} applied to
+ * the Worker's interrupt words here; the Worker's exit is the host's, and so is the parent going away. */
+export function sessionHost(dir: string): void {
+  const send = (m: any, done?: () => void) => { if (process.connected) process.send!(m, undefined, {}, done); else done?.(); };
+  const h = workerPort(dir).start(
+    (m) => send(m),
+    (why) => send({ $exit: why }, () => process.exit(0)),
+  );
+  process.on("message", (m: any) => {
+    if (m && typeof m === "object" && typeof m.$interrupt === "number") h.interrupt(m.$interrupt);
+    else h.post(m);
+  });
+  process.on("disconnect", () => process.exit(0));
+}
+
+/** Whether this process's sessions run on the native engine, and so each in a process of its own: an addon given and
+ * wasm not forced (as the app's engine decides it, app/engine/serve.mjs). */
+export const nativeSessions = (env: NodeJS.ProcessEnv = process.env): boolean => !!env.SAGEBRUSH_ADDON && env.SAGEBRUSH_ENGINE !== "wasm";
 
 // ---- records, runs and the binding
 
@@ -238,7 +288,8 @@ export class LocalGateway {
 
   constructor(server: PairServer, opts: GatewayOptions = {}) {
     this.server = server;
-    this.port = opts.port ?? workerPort(opts.dir ?? process.cwd());
+    // (native: each Worker in a process of its own, so a replaced Worker gets the native engine again)
+    this.port = opts.port ?? (nativeSessions() ? processPort(opts.dir ?? process.cwd()) : workerPort(opts.dir ?? process.cwd()));
     this.authHold = opts.authHold ?? null;
     this.onEngineFault = opts.onEngineFault ?? null;
     this.nonce = b64url(webcrypto.getRandomValues(new Uint8Array(16)));
