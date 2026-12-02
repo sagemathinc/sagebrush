@@ -330,7 +330,8 @@ class Browser(unittest.TestCase):
                     ("permission", "writes a file"),
                     ("error", "SyntaxError: '(' was never closed"),
                     ("ok", None),
-                ], extra)
+                # (a run with no cell rows is all not-run: why is the record's harness_error, the page runner's word)
+                ], (extra, r.get("harness_error"), r.get("cls"), r.get("detail"), p.stderr[-2000:]))
                 self.assertEqual(sorted(os.listdir(src)), ["d.csv", "n.ipynb"])
         finally:
             shutil.rmtree(d)
