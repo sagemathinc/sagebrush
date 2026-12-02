@@ -6,7 +6,7 @@ from . import mem
 from .args import Closure, match
 from .eval import Callback, NotSupported, RError, _Promise, _condition
 from .lists import RANK, _element, names_of
-from .values import MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, chr_, lgl, sym
+from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, chr_, lgl, sym
 
 
 def _data(value, caller):
@@ -254,6 +254,8 @@ def _do_call(sess, call, vals):
     env = vals.get("envir")
     if env is not None and not isinstance(env, REnv):
         raise RError("'envir' must be an environment", call)
+    if env is not None and env.frame is None and env is not GLOBAL_ENV:
+        raise NotSupported("do.call() in a formula's non-global environment")
     what = vals["what"]
     if isinstance(what, RVector) and what.type == "character" and len(what) == 1 and what.data[0] is not None:
         target = sym(what.data[0])

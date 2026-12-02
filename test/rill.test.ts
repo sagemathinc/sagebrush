@@ -38,6 +38,7 @@ test("closure and data-environment combinations refuse before using the wrong sc
     "f<-function(x)x*2L; d<-data.frame(x=10:11,y=1:2); model.frame(~f(y),d)[[1L]]",
     "x<-10:11; f<-function(x)~x; model.frame(f(1:2))[[1L]]",
     "x<-10:11; g<-~x; f<-function(x)model.frame(g)[[1L]]; f(1:2)",
+    'x<-10:11; f<-function(x)~x; e<-environment(f(1:2)); do.call("model.frame",list(quote(~x)),envir=e)[[1L]]',
   ]) {
     const result = rill(source, ROOT);
     assert.equal(result.status, 1, source);
@@ -45,6 +46,46 @@ test("closure and data-environment combinations refuse before using the wrong sc
     assert.match(result.stderr, /with\(\)|data environment|non-global environment|user closure/, source);
     assert.doesNotMatch(result.stderr, /Traceback/, source);
   }
+});
+
+test("explicit do.call environments isolate data lookups and restore the caller", () => {
+  for (const [source, expected] of [
+    ['g<-environment();with(list(sum=prod),do.call("sum",list(2L,3L),envir=g))', "[1] 5\n"],
+    ['g<-environment();with(list(sum=prod),do.call("lapply",list(list(2:3),"sum"),envir=g))', "[[1]]\n[1] 5\n\n"],
+    ['g<-environment();with(list(sum=prod),c(do.call("sum",list(2L,3L),envir=g),sum(2L,3L)))', "[1] 5 6\n"],
+  ]) {
+    const result = rill(source, ROOT);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, expected, source);
+  }
+  const restored = py(`
+import json
+from _rill.eval import Callback, Session, RError
+from _rill.parse import parse
+from _rill.values import GLOBAL_ENV, RVector
+s = Session(lambda x: None, lambda x: None)
+scope = [({"x": RVector("integer", [20])}, 0)]
+data = {"x": RVector("integer", [30])}
+s.scopes, s.data_columns = scope, data
+s.globals["x"] = RVector("integer", [10])
+v = s.evaluate(Callback.in_environment(parse("x")[0], GLOBAL_ENV))
+normal = v.data == [10] and s.scopes is scope and s.data_columns is data
+error = False
+try:
+    s.evaluate(Callback.in_environment(parse('stop("x")')[0], GLOBAL_ENV))
+except RError:
+    error = s.scopes is scope and s.data_columns is data
+def stop_now(sess, call, args):
+    raise KeyboardInterrupt()
+s.builtins["stop_now"] = stop_now
+stopped = False
+try:
+    s.evaluate(Callback.in_environment(parse("stop_now()")[0], GLOBAL_ENV))
+except KeyboardInterrupt:
+    stopped = s.scopes is scope and s.data_columns is data
+print(json.dumps([normal, error, stopped, s.depth, len(s.stacks)]))
+  `);
+  assert.deepEqual(restored, [true, true, true, 0, 0]);
 });
 
 test("resolved callable data bindings and local functions named with are honored", () => {

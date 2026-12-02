@@ -358,7 +358,8 @@ class Session:
                         elif isinstance(e, _Literal):
                             val, self.visible, mode = e.value, True, "return"
                         elif isinstance(e, _InEnvironment):
-                            konts.append(("environment", self.frame))
+                            konts.append(("environment", self.frame, self.scopes, self.data_columns))
+                            self.scopes, self.data_columns = [], None
                             self.frame, expr = e.frame, e.expr
                         elif isinstance(e, Lang):
                             mode, expr, val = self._enter(e, konts)
@@ -378,7 +379,7 @@ class Session:
                         _, promise, self.frame = k
                         promise.value, promise.forcing = val, False
                     elif kind == "environment":
-                        self.frame = k[1]
+                        self.frame, self.scopes, self.data_columns = k[1:]
                     elif kind == "closure":
                         _, frame, caller = k
                         exits, frame.exits = iter(frame.exits), []
@@ -790,7 +791,7 @@ class Session:
             _, promise, self.frame = k
             promise.forcing, promise.interrupted = False, True
         elif k[0] == "environment":
-            self.frame = k[1]
+            self.frame, self.scopes, self.data_columns = k[1:]
         elif k[0] == "callback":
             k[1].steps.close()
         self.depth -= 1

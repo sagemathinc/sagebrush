@@ -42,3 +42,12 @@ f()
 with(list(sum=prod),sum(2L,3L))
 #-- callable-with-data-string-callback
 with(list(sum=prod),lapply(list(2:3),"sum"))
+#-- do-call-global-environment-excludes-with-data
+g <- environment()
+with(list(sum=prod),do.call("sum",list(2L,3L),envir=g))
+#-- do-call-global-callback-excludes-with-data
+g <- environment()
+with(list(sum=prod),do.call("lapply",list(list(2:3),"sum"),envir=g))
+#-- do-call-global-environment-restores-with-data
+g <- environment()
+with(list(sum=prod),c(do.call("sum",list(2L,3L),envir=g),sum(2L,3L)))

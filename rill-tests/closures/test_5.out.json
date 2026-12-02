@@ -65,6 +65,24 @@
    "status": 0,
    "stderr": "",
    "stdout": "[[1]]\n[1] 6\n\n"
+  },
+  {
+   "id": "do-call-global-environment-excludes-with-data",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "do-call-global-callback-excludes-with-data",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 5\n\n"
+  },
+  {
+   "id": "do-call-global-environment-restores-with-data",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5 6\n"
   }
  ],
  "file": "rill-tests/closures/test_5.R",
