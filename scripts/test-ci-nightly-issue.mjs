@@ -11,6 +11,7 @@ function api(openIssues) {
   const fetch = async (url, init) => {
     calls.push([init.method, url.replace("https://api.github.com", ""), init.body ? JSON.parse(init.body) : undefined]);
     const path = url.replace("https://api.github.com", "");
+    if (path === "/repos/o/r/actions/runs/42") return new Response(JSON.stringify({ id: 42, created_at: "2026-11-30T23:58:03Z" }));
     if (path.startsWith("/repos/o/r/actions/runs/42/jobs")) return new Response(JSON.stringify({ jobs: [
       { name: "node-tests (1)", conclusion: "success" }, { name: "web-browser (board)", conclusion: "failure" },
       { name: "modes", conclusion: "cancelled" }, { name: "webkit", conclusion: "skipped" }] }));
@@ -71,6 +72,12 @@ for (const [env, re] of [[{ ...ENV, GITHUB_REPOSITORY: "" }, /no repository/], [
   const a = api([]);
   const failing = async (url, init) => (url.includes("/issues?") ? new Response("{}", { status: 500 }) : a.fetch(url, init));
   await assert.rejects(report({ env: ENV, fetch: failing }), /answered 500/);
+  n++;
+}
+{
+  // (a rerun after midnight: the issue is the run's own date, not the clock's; Codex on #3313)
+  const a = api([{ number: 9, title: titleFor("2026-11-30") }]);
+  assert.deepEqual(await report({ env: ENV, fetch: a.fetch }), { action: "commented", number: 9 });
   n++;
 }
 console.log(`ci nightly issue: ${n} checks pass`);

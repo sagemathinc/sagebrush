@@ -350,7 +350,11 @@ n += 3;
   assert.equal(group(["lib/x.py"]).full, "false");
   // (what CI is, how the bundles are built, the runtime every page loads: everything)
   for (const f of [".github/workflows/app.yml", ".github/actions/wasm-modules/action.yml", "scripts/ci-queue-labels.mjs", "scripts/build-cli.mjs",
-    "web/build.ts", "src/runtime/engine.ts", "web/worker.ts", "web/shims/x.ts", "package.json"]) assert.equal(group([f]).full, "true", f);
+    "web/build.ts", "src/runtime/engine.ts", "web/worker.ts", "web/shims/x.ts", "package.json"]) {
+    // (and everything means everything: the modules' build, the engine's full passes, the share dialog; Codex on #3313)
+    const o = group([f]);
+    assert.deepEqual([o.full, o.wasm_build, o.engine_full, o.web_share], ["true", "true", "true", "true"], f);
+  }
   // (a pull request with those files keeps its own tiering: the queue's net is the queue's)
   assert.equal(pr(["scripts/build-cli.mjs"]).full, "false");
   n += 12;

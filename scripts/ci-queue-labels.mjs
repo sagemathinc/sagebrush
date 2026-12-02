@@ -2,7 +2,8 @@
 // Does any pull request in this merge queue group carry the `full-ci` label?  A merge_group payload has no labels, and
 // the queue runs affected-only since Dec 1 2026 (scripts/ci-paths.mjs, CI_QUEUE_FULL_CI), so the label has to be read
 // back.  The group's pull requests are its squash commits from the queue's base_sha to the checked-out head_sha, each
-// subject ending "(#N)"; the newest is the pull request the queue's ref names (gh-readonly-queue/<base>/pr-N-<sha>).
+// subject ending "(#N)", from where the whole stack leaves the target branch; the newest is the pull request the
+// queue's ref names (gh-readonly-queue/<base>/pr-N-<sha>).
 // Each one's labels are read from the issues API with the run's read-only token.  The answer is "false" only when
 // every commit names exactly one pull request, the newest is the ref's, and every lookup answered with a label list
 // without full-ci; anything else (another event, an odd commit, a failed or partial lookup) is "true": the full tier.
@@ -75,7 +76,13 @@ function readSubjects(env) {
   const git = (...a) => execFileSync("git", a, { encoding: "utf8" }).trim();
   if (git("rev-parse", "HEAD") !== head) throw new Error("the checkout isn't the group's head");
   git("merge-base", "--is-ancestor", base, head);
-  return git("log", "--reverse", "--first-parent", "--format=%s", `${base}..${head}`).split("\n").filter(Boolean);
+  // (every entry of the stack, not only the newest: a stacked entry's base_sha is the entry ahead of it, and a passing
+  // run merges the entries ahead too; so from where the stack leaves origin/<base_ref>, as ci-paths.mjs classifies)
+  const target = String(ev.merge_group.base_ref ?? "").replace(/^refs\/heads\//, "");
+  if (!/^[A-Za-z0-9._/-]+$/.test(target)) throw new Error("no base_ref");
+  const stackBase = git("merge-base", git("rev-parse", "--verify", "--quiet", `refs/remotes/origin/${target}^{commit}`), head);
+  git("merge-base", "--is-ancestor", stackBase, base);
+  return git("log", "--reverse", "--first-parent", "--format=%s", `${stackBase}..${head}`).split("\n").filter(Boolean);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

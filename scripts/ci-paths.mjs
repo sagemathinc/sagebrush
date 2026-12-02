@@ -40,7 +40,16 @@ function changedFiles() {
     if (!/^[0-9a-f]{40}$/.test(base ?? "") || !/^[0-9a-f]{40}$/.test(groupHead ?? "") || base === groupHead || git("rev-parse", head) !== groupHead)
       throw new Error("merge_group needs its exact base_sha and checked-out head_sha");
     git("merge-base", "--is-ancestor", base, groupHead);
-    return git("diff", "--name-only", "--no-renames", base, groupHead).split("\n").filter(Boolean);
+    // (a stacked entry's base_sha is the entry ahead of it, not the target branch: classify from where the whole stack
+    // leaves the target (its merge-base with origin/<base_ref>), so this run tests every entry it may merge.  With
+    // "only merge non-failing" off, a passing later run merges the entries ahead of it, so it must have run what each
+    // of them selects (Codex on #3313).  The checkout's fetch-depth: 0 brings origin/<base_ref>; without it, fail)
+    const target = String(ev.merge_group.base_ref ?? "").replace(/^refs\/heads\//, "");
+    if (!/^[A-Za-z0-9._/-]+$/.test(target)) throw new Error("merge_group needs its base_ref");
+    const tip = git("rev-parse", "--verify", "--quiet", `refs/remotes/origin/${target}^{commit}`);
+    const stackBase = git("merge-base", tip, groupHead);
+    git("merge-base", "--is-ancestor", stackBase, base);
+    return git("diff", "--name-only", "--no-renames", stackBase, groupHead).split("\n").filter(Boolean);
   }
   if (event === "pull_request") {
     const base = `origin/${process.env.GITHUB_BASE_REF}`;
@@ -190,8 +199,11 @@ const queueAllPaths = [
   /^package\.json$/, /^pnpm-lock\.yaml$/, /^tsconfig(?:\.[^/]*)?\.json$/, /^web\/build(?:-[^/]+)?\.(?:ts|mts|mjs)$/,
   /^src\/runtime\//, /^web\/worker\.ts$/, /^web\/shims\//, /^web\/runner\//, /^web\/lib-[^/]+$/,
 ];
+// (everything, in a group: full-ci, unread labels, or a change to CI, the build or the runtime every page loads: the
+// old merge_group set, the modules' build, the engine's full passes and the share dialog's suite included)
+const queueEverything = queue && (queueFullCi || matches(queueAllPaths));
 const fullTier = classified &&
-  (labels.includes("full-ci") || queueFullCi || (queue && matches(queueAllPaths)) || matches(fullTierPaths) || fullOnlyJobs.some((job) => suiteJobs.has(job)));
+  (labels.includes("full-ci") || queueEverything || matches(fullTierPaths) || fullOnlyJobs.some((job) => suiteJobs.has(job)));
 const integrationPush = event === "push" &&
   (ref === "refs/heads/master" || ref.startsWith("refs/heads/track/"));
 // (a merge group: its own classification, fullTier above; the nightly schedule, a dispatch and an integration push
@@ -356,7 +368,7 @@ const pinsPending = process.env.CI_PATHS_PINS ? process.env.CI_PATHS_PINS === "p
 const pinGroupFiles = queue && files.length === 1 && files[0] === "wasm/pins.json";
 // (a queue group with full-ci, or whose labels weren't read, runs everything as every group did before: the modules'
 // build and the engine's full passes too, queueFullCi)
-const wasmBuild = !classified || queueFullCi || pinGroupFiles || fallback || onTrack(runRefs(process.env)) || pinsPending ||
+const wasmBuild = !classified || queueEverything || pinGroupFiles || fallback || onTrack(runRefs(process.env)) || pinsPending ||
   files.some((file) => wasmBuildPaths.some((p) => p.test(file)) && !enginePythonOnlyPaths.some((p) => p.test(file)));
 const engineCpython = full || workflowOrBuild || matches(cpythonPaths) || fallback;
 const webkit = event === "workflow_dispatch" || event === "schedule" ||
@@ -399,7 +411,7 @@ const unsafeSweep = full || matches(unsafeSweepPaths);
 // changes, the full tier and a pull request touching the engine's runtime, src/runtime/); a pull request's passes only
 // where it runs (the modules' fetcher sets wasm_build, but builds no engine engine-wasm would test).
 const engineRuntime = full || matches([/^src\/runtime\//]);
-const engineFull = long || integrationPush || queueFullCi || (classified && wasmBuild && (engineSmoke || engineRuntime));
+const engineFull = long || integrationPush || queueEverything || (classified && wasmBuild && (engineSmoke || engineRuntime));
 
 // The web jobs by area (CI speed plan option 7): a pull request whose web changes are all inside one area's
 // directories runs that area's suites, not every web job.  Anything else under web/ (web/index.html, the build, the
@@ -467,7 +479,7 @@ const webLookalike = webWorkspace || (web && suiteJobs.has("web-lookalike"));
 // pull request only when it changes sharing (web/share/, web/share-client/, web/cloud/share/, the suites among them) or the
 // account at the top right (web/workspace/account.ts, which reads the same first check as Share), or has the full-ci
 // label; a master push, the schedule and a dispatch always run it (grader's web-sync CI-time plan, Nov 9: PR CI <= 10 min)
-const webShare = full && (!classified || labels.includes("full-ci") || queueFullCi || matches([/^web\/share\//, /^web\/share-client\//, /^web\/cloud\/share\//, /^web\/workspace\/account\.ts$/]));
+const webShare = full && (!classified || labels.includes("full-ci") || queueEverything || matches([/^web\/share\//, /^web\/share-client\//, /^web\/cloud\/share\//, /^web\/workspace\/account\.ts$/]));
 
 // The slow node tests (test/slow-tests.ts: skipped in place unless SAGEBRUSH_SLOW_TESTS=1; William, Nov 4, his pick
 // of option B), and the GF(p) echelon admission's memory cases (test/ffmat-echelon-admission.test.ts): the long tier
