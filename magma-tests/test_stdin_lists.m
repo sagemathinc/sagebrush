@@ -35,3 +35,10 @@ print [* [* [1] *], [* [2] *] *];
 L := [* [* 1 *] *];
 L[1][true] := 5;
 L[1][2][1] := 5;
+// a record followed by a comma in a list: its closer on its own line when the bracket reaches column 79, as in a sequence
+RF := recformat< n >;
+p := 111111111111111111111111111111;
+q := 222222222222222222222222222222;
+print [* rec<RF | n := [p,q]>, 1 *];
+print [* 1, rec<RF | n := [p,q]> *];
+print [ rec<RF | n := [p,q]>, rec<RF | n := 1> ];

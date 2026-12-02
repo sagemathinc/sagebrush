@@ -5163,7 +5163,9 @@ def _str1(v, indent, col, tail):
                 out += ("\n" + pad if after else " ") + text + comma
                 after = False
             else:
-                out += "\n" + pad + _str(x, indent + 4) + comma
+                # (its comma as the tail, laid out with its last chunk, as in a sequence: a record followed by one
+                # never takes column 80 for its closer, _close)
+                out += "\n" + pad + _str(x, indent + 4, None, comma)
                 struct = after = True
         return out + ("\n" + " " * indent + "*]" if struct else " *]"), False
     if isinstance(v, MRange):
