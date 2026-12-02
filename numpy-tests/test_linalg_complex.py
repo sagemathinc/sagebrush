@@ -46,6 +46,11 @@ for ct, rt in ((np.complex64, np.float32), (np.complex128, np.float64)):
           "(2,2,2)->(2,newaxis,newaxis) (3,2,1)->(3,newaxis,newaxis)  and requested shape (2,1)")
     error(lambda: np.linalg.solve(np.array([[1+2j, 1+2j], [3+4j, 3+4j]], dtype=ct), b),
           np.linalg.LinAlgError, "Singular matrix")
+    # (a stack with no right-hand side columns still factors each matrix)
+    singular = np.array([[1+1j, 2+2j], [1j, 2j]], dtype=ct)
+    error(lambda: np.linalg.solve(np.stack([singular, singular]), np.empty((2, 2, 0), dtype=ct)),
+          np.linalg.LinAlgError, "Singular matrix")
+    pin(np.linalg.solve(np.stack([a, a]), np.empty((2, 2, 0), dtype=ct)), np.empty((2, 2, 0)), ct)
     print("solve", np.dtype(ct).name)
 
     pin(np.linalg.inv(a), inv, ct)
@@ -107,6 +112,25 @@ for ct, rt in ((np.complex64, np.float32), (np.complex128, np.float64)):
         pin(vh @ vh.conj().T, np.eye(2), ct)
     pin(np.linalg.svd(h.conj().T, compute_uv=False, hermitian=True),
         [6.192582403567252, 0.8074175964327477], rt)
+    # Hermitian route with vectors: Vh carries the eigenvalues' signs, and singular values tied in magnitude come
+    # in NumPy's order (the larger eigenvalue index first).
+    for d, uw, vw in (([2, -2, 1], np.eye(3), np.diag([1, -1, 1])), ([-1, 1], [[0, 1], [1, 0]], [[0, 1], [-1, 0]])):
+        u, s, vh = np.linalg.svd(np.diag(np.array(d, dtype=ct)), hermitian=True)
+        pin(u, uw, ct)
+        pin(s, sorted(np.abs(d), reverse=True), rt)
+        pin(vh, vw, ct)
+    indefinite = np.array([[1, 2j, 0], [-2j, -1, 1-1j], [0, 1+1j, 0.5]], dtype=ct)
+    u, s, vh = np.linalg.svd(indefinite, hermitian=True)
+    pin(s, [2.7040897035169715, 2.5519931296246443, 0.6520965738923261], rt)
+    pin((u * s) @ vh, indefinite, ct)
+    pin(np.diag(vh @ u), [-1, 1, 1], ct)
+    u, s, vh = np.linalg.svd(np.stack([indefinite, -indefinite]), hermitian=True)
+    pin([np.diag(m) for m in vh @ u], [[-1, 1, 1], [1, -1, -1]], ct)
+    pin(np.linalg.svd(np.empty((0, 0), dtype=ct), compute_uv=False, hermitian=True), np.empty(0), rt)
+    u, s, vh = np.linalg.svd(np.empty((0, 0), dtype=ct), hermitian=True)
+    pin(u, np.empty((0, 0)), ct)
+    pin(s, np.empty(0), rt)
+    pin(vh, np.empty((0, 0)), ct)
     u, s, vh = np.linalg.svd(np.array([[1j, 2j], [2j, 4j], [0, 0]], dtype=ct))
     pin(s, [5.000000000000001, 9.539438735234933e-17], rt)
     pin(u.conj().T @ u, np.eye(3), ct)

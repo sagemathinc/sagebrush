@@ -193,3 +193,141 @@ test("the FFT's cached tables are counted in bytes and dropped to fit the cap", 
   await s.handle({ id: 2, code: "assert all((a == b).all() for a, b in zip(WANT, GOT))" });
   for (const id of [1, 2]) assert.ok(!msgs.find((m) => m.id === id && m.done)?.error, `cell ${id}: ${JSON.stringify(msgs.filter((m) => m.id === id))}`);
 });
+
+// Complex numpy.linalg (lib/numpy/linalg.py, lib/numpy/_linalg_complex.py): a
+// stack's outputs and one matrix's workspace (its nested Python lists, which
+// the spy can't see, included) are live at once, so the operation's first
+// admission covers both. Genuinely complex inputs, a nontrivial stack for each
+// function. Each figure below is that combined admission in bytes: outputs
+// at their dtypes' sizes plus the per-matrix workspace of _linalg_complex.py
+// (_eig_work 256 n^2, _cholesky_work 192 n^2, _qr_work, _svd_work,
+// _hermitian_svd_work) or of _nplinalg's complex LU (32 (n^2 + n r)). One byte
+// under it the call is refused before allocating anything; at it the call
+// runs and gives what it gives under the default caps. (Admitting the outputs
+// and the workspace separately, or eigvals not at all, runs one byte under.)
+test("complex linalg admits a stack's outputs and one matrix's workspace together, before allocating", async () => {
+  const { notebookSession } = require("../src/notebook-session");
+  const np = require("../src/runtime/numpy");
+  const Obj = require("../src/runtime/object");
+  const F = require("../src/runtime/format");
+  const msgs: any[] = [];
+  const s = notebookSession((m: any) => msgs.push(m), { captureStreams: true });
+  await s.ready;
+  await s.handle({
+    id: 1,
+    code: [
+      "import numpy as np",
+      "L = np.linalg",
+      "rng = np.random.default_rng(29)",
+      "def cm(*shape, dt=np.complex128):",
+      "    return (rng.standard_normal(shape) + 1j * rng.standard_normal(shape)).astype(dt)",
+      "def hpd(*shape, dt=np.complex128):",
+      "    m = cm(*shape)",
+      "    return (m @ np.conj(np.swapaxes(m, -1, -2)) + shape[-1] * np.eye(shape[-1])).astype(dt)",
+      "E8 = cm(8, 8); S4 = cm(4, 6, 6, dt=np.complex64); S3 = cm(3, 6, 6)",
+      "NC = cm(6, 3, 6).transpose(1, 0, 2)",
+      "H3 = hpd(3, 5, 5); H3S = hpd(3, 5, 5, dt=np.complex64)",
+      "T2 = cm(2, 7, 4); W2 = cm(2, 3, 5); M3 = cm(3, 5, 5); B3 = cm(3, 5, 2); V5 = cm(5)",
+      "M5 = cm(5, 5); B52 = cm(5, 2, dt=np.complex64)",
+      "L.solve(M5, V5)",
+      "CASES = {",
+      "    'eigvals': lambda: L.eigvals(E8),",
+      "    'eigvals stack complex64': lambda: L.eigvals(S4),",
+      "    'eigvals non-contiguous stack': lambda: L.eigvals(NC),",
+      "    'eig': lambda: L.eig(E8),",
+      "    'eig stack': lambda: L.eig(S3),",
+      "    'eigh stack': lambda: L.eigh(H3),",
+      "    'eigh stack complex64, upper': lambda: L.eigh(H3S, 'U'),",
+      "    'cholesky stack': lambda: L.cholesky(H3),",
+      "    'cholesky stack, upper': lambda: L.cholesky(H3, upper=True),",
+      "    'qr stack': lambda: L.qr(T2),",
+      "    'qr stack complete': lambda: L.qr(T2, 'complete'),",
+      "    'qr stack r': lambda: L.qr(T2, 'r'),",
+      "    'qr stack raw': lambda: L.qr(T2, 'raw'),",
+      "    'svd stack full': lambda: L.svd(T2),",
+      "    'svd wide stack reduced': lambda: L.svd(W2, full_matrices=False),",
+      "    'svd stack, no vectors': lambda: L.svd(T2, compute_uv=False),",
+      "    'svd hermitian stack': lambda: L.svd(H3, hermitian=True),",
+      "    'svd hermitian stack, no vectors': lambda: L.svd(H3, compute_uv=False, hermitian=True),",
+      "    'solve': lambda: L.solve(M5, B52),",
+      "    'solve stack': lambda: L.solve(M3, B3),",
+      "    'solve stack, one vector': lambda: L.solve(M3, V5),",
+      "    'inv': lambda: L.inv(M5),",
+      "    'inv stack': lambda: L.inv(M3),",
+      "    'det stack': lambda: L.det(M3),",
+      "    'slogdet stack': lambda: L.slogdet(M3),",
+      "}",
+      "def SAME(x, y):",
+      "    xs, ys = (tuple(x), tuple(y)) if isinstance(x, tuple) else ((x,), (y,))",
+      "    return len(xs) == len(ys) and all(np.asarray(p).dtype == np.asarray(q).dtype and",
+      "                                      np.array_equal(p, q) for p, q in zip(xs, ys))",
+    ].join("\n"),
+  });
+  assert.ok(!msgs.find((m) => m.id === 1 && m.done)?.error, JSON.stringify(msgs.filter((m) => m.id === 1)));
+  const main = Obj.getattr(require("../src/runtime").R.importModule("__main__"), "__dict__");
+  const g = (name: string) => Obj.callObj(Obj.getattr(main, "__getitem__"), [name]);
+  const run = (name: string) => Obj.callObj(Obj.callObj(Obj.getattr(g("CASES"), "__getitem__"), [name]), []);
+  const eig = (n: number) => 256 * n * n, lu = (n: number, r: number) => 32 * (n * n + n * r);
+  const qr = (m: number, n: number, q: number) => 128 * (m * n + m * q + q * n) + 128 * Math.min(m, n);
+  const svd = (m: number, n: number, full: boolean) => {
+    const k = Math.min(m, n), large = Math.max(m, n);
+    return 256 * m * n + 256 * (k * k + large * (full ? large : k));
+  };
+  const herm = (n: number) => eig(n) + 64 * n * n + 64 * n;
+  // [case, bytes of the batch outputs (or one 2-D result, inside its workspace: 0), one matrix's workspace]
+  const CASES: [string, number, number][] = [
+    ["eigvals", 64 + 8 * (16 + 16), eig(8)], // (the finite mask, the complex128 values and their cast)
+    ["eigvals stack complex64", 144 + 4 * 6 * (16 + 8), eig(6)],
+    ["eigvals non-contiguous stack", 108 + 3 * 6 * (16 + 16), eig(6)],
+    ["eig", 0, eig(8)],
+    ["eig stack", 3 * (6 + 36) * 16, eig(6)],
+    ["eigh stack", 3 * (5 * 8 + 25 * 16), eig(5)],
+    ["eigh stack complex64, upper", 3 * (5 * 4 + 25 * 8), eig(5)],
+    ["cholesky stack", 3 * 25 * 16, 192 * 25],
+    ["cholesky stack, upper", 3 * 25 * 16, 192 * 25],
+    ["qr stack", 2 * (7 * 4 + 4 * 4) * 16, qr(7, 4, 4)],
+    ["qr stack complete", 2 * (7 * 7 + 7 * 4) * 16, qr(7, 4, 7)],
+    ["qr stack r", 2 * 4 * 4 * 16, 128 * 28 + 128 * 4],
+    ["qr stack raw", 2 * (4 * 7 + 4) * 16, 128 * 28 + 128 * 4],
+    ["svd stack full", 2 * (49 * 16 + 4 * 8 + 16 * 16), svd(7, 4, true)],
+    ["svd wide stack reduced", 2 * (9 * 16 + 3 * 8 + 15 * 16), svd(3, 5, false)],
+    ["svd stack, no vectors", 2 * 4 * 8, 256 * 28],
+    ["svd hermitian stack", 3 * (25 * 16 + 5 * 8 + 25 * 16), herm(5)],
+    ["svd hermitian stack, no vectors", 3 * 5 * 8, herm(5)],
+    ["solve", 0, lu(5, 2)],
+    ["solve stack", 3 * 10 * 16, lu(5, 2)],
+    ["solve stack, one vector", 3 * 5 * 16, lu(5, 1)],
+    ["inv", 0, lu(5, 5)],
+    ["inv stack", 3 * 25 * 16, lu(5, 5)],
+    ["det stack", 3 * 16, lu(5, 0)],
+    ["slogdet stack", 3 * (16 + 8), lu(5, 0)],
+  ];
+  const saved = { ...np.ARRAY_LIMITS };
+  try {
+    for (const [name, outputs, work] of CASES) {
+      const need = outputs + work;
+      counter.bytes = 0;
+      const want = run(name);
+      assert.ok(counter.bytes > 0, `${name}: allocates something`);
+      np.ARRAY_LIMITS.bytes = need - 1;
+      counter.bytes = 0;
+      let refused: any = null;
+      try {
+        run(name);
+      } catch (e) {
+        refused = e;
+      }
+      const after = counter.bytes;
+      np.ARRAY_LIMITS.bytes = saved.bytes;
+      assert.ok(refused !== null && Obj.isinstance(refused, Obj.T.MemoryError), `${name}: not refused one byte under ${need} bytes${refused ? ": " + F.str(refused) : ""}`);
+      assert.match(F.str(refused), /needs .* of working memory, more than Sagebrush's limit of/, name);
+      assert.equal(after, 0, `${name}: the refused call allocated ${after} bytes`);
+      np.ARRAY_LIMITS.bytes = need;
+      const got = run(name);
+      np.ARRAY_LIMITS.bytes = saved.bytes;
+      assert.equal(F.str(Obj.callObj(g("SAME"), [want, got])), "True", `${name}: a different result at the cap`);
+    }
+  } finally {
+    Object.assign(np.ARRAY_LIMITS, saved);
+  }
+});

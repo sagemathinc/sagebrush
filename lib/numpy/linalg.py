@@ -98,20 +98,30 @@ def _stacked(f, a, *rest, empty=None):
     return _np.array(res).reshape(lead + _np.asarray(res[0]).shape)
 
 
-def _complex_outputs(f, lead, spec, name, *, evaluate_empty=False):
-    """Fill each result in-place with its final dtype, including empty batches."""
-    multiple = isinstance(spec, list)
-    specs = spec if multiple else [spec]
-    _admit_work(sum(_count(lead + sh) * _np.dtype(dt).itemsize for sh, dt in specs), name)
-    out = [_np.empty(lead + sh, dtype=dt) for sh, dt in specs]
-    if not evaluate_empty and all(x.size == 0 for x in out):
-        return tuple(out) if multiple else out[0]
+def _lead_indices(lead):
+    """The index tuples of a stack's leading dimensions, in C order."""
     for flat in range(_count(lead)):
         index = []
         for dim in reversed(lead):
             flat, j = divmod(flat, dim)
             index.append(j)
-        i = tuple(reversed(index))
+        yield tuple(reversed(index))
+
+
+def _complex_outputs(f, lead, spec, name, *, work=0, evaluate_empty=False):
+    """Fill each result in-place with its final dtype, including empty batches.
+    `work` is one matrix's peak working memory in bytes (its own results
+    included). The batch outputs and that workspace are live at once, so they
+    are admitted together, before either is allocated."""
+    multiple = isinstance(spec, list)
+    specs = spec if multiple else [spec]
+    outputs = sum(_count(lead + sh) * _np.dtype(dt).itemsize for sh, dt in specs)
+    evaluated = _count(lead) and (evaluate_empty or outputs)
+    _admit_work(outputs + (work if evaluated else 0), name)
+    out = [_np.empty(lead + sh, dtype=dt) for sh, dt in specs]
+    if not evaluate_empty and all(x.size == 0 for x in out):
+        return tuple(out) if multiple else out[0]
+    for i in _lead_indices(lead):
         r = f(i)
         if multiple:
             for dest, value in zip(out, r):
@@ -121,12 +131,22 @@ def _complex_outputs(f, lead, spec, name, *, evaluate_empty=False):
     return tuple(out) if multiple else out[0]
 
 
-def _complex_stack(f, a, shape, name):
+def _complex_stack(f, a, shape, name, work):
+    """f on each matrix of a. work(m, n) is one matrix's peak working memory in
+    bytes, its results and any nested Python lists included: one admission
+    covers it (with a stack's outputs) before anything is allocated."""
     if a.ndim < 2:
         raise LinAlgError("%d-dimensional array given. Array must be at least two-dimensional" % a.ndim)
     if a.ndim == 2:
+        _admit_work(work(*a.shape), name)
         return f(a)
-    return _complex_outputs(lambda i: f(a[i]), a.shape[:-2], shape(*a.shape[-2:]), name)
+    return _complex_outputs(lambda i: f(a[i]), a.shape[:-2], shape(*a.shape[-2:]), name, work=work(*a.shape[-2:]))
+
+
+def _complex_lu_work(n, r):
+    # (_nplinalg's complex LU, its own admission: complex128 copies of A and B
+    # and their copies in engine/nd's arena, 32 bytes per complex entry)
+    return 32 * (n * n + n * r)
 
 
 def _complex_types(*a):
@@ -147,7 +167,8 @@ def det(a):
     if a.dtype.kind == "c":
         _square(a)
         ct, _ = _complex_types(a)
-        return _complex_stack(lambda m: ct(_L.complex_det(m)), a, lambda m, n: ((), ct), "det")
+        return _complex_stack(lambda m: ct(_L.complex_det(m)), a, lambda m, n: ((), ct), "det",
+                              lambda m, n: _complex_lu_work(n, 0))
     return _single_out(_det(a), a)
 
 
@@ -169,7 +190,8 @@ def slogdet(a):
             sign, logabsdet = _L.complex_slogdet(m)
             return ct(sign), rt(logabsdet)
 
-        return _SlogdetResult(*_complex_stack(slogdet1, a, lambda m, n: [((), ct), ((), rt)], "slogdet"))
+        return _SlogdetResult(*_complex_stack(slogdet1, a, lambda m, n: [((), ct), ((), rt)], "slogdet",
+                                                    lambda m, n: _complex_lu_work(n, 0)))
     return _single_out(_slogdet(a), a)
 
 
@@ -270,6 +292,7 @@ def _complex_solve(a, b):
     A = _np.broadcast_to(a, lead + a.shape[-2:])
     B = b if vector else _np.broadcast_to(b, lead + tail)
     return _complex_outputs(lambda i: _L.complex_solve(A[i], b if vector else B[i]), lead, (tail, ct), "solve",
+                            work=_complex_lu_work(n, 1 if vector else b.shape[-1]),
                             evaluate_empty=n != 0 and not vector and b.shape[-1] == 0)
 
 
@@ -285,7 +308,8 @@ def inv(a):
     if a.dtype.kind == "c":
         _square(a)
         ct, _ = _complex_types(a)
-        return _complex_stack(lambda m: _L.complex_inv(m).astype(ct, copy=False), a, lambda m, n: ((m, n), ct), "inv")
+        return _complex_stack(lambda m: _L.complex_inv(m).astype(ct, copy=False), a, lambda m, n: ((m, n), ct), "inv",
+                              lambda m, n: _complex_lu_work(n, n))
     return _single_out(_inv(a), a)
 
 

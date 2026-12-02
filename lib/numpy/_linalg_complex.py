@@ -5,7 +5,8 @@ import math as _math
 
 import numpy as _np
 from _numpy import _admit_work
-from numpy.linalg import LinAlgError, _complex_stack, _complex_types, _float, _ldexp, _square, svd as _real_svd
+from numpy.linalg import (LinAlgError, _complex_stack, _complex_types, _count, _float, _lead_indices, _ldexp, _square,
+                          svd as _real_svd)
 
 
 def ceigvals(a):
@@ -15,18 +16,50 @@ def ceigvals(a):
     if a.ndim < 2:
         raise LinAlgError("%d-dimensional array given. Array must be at least two-dimensional" % a.ndim)
     _square(a)
-    if not _np.all(_np.isfinite(a)):
-        raise LinAlgError("Array must not contain infs or NaNs")
     t = _np.complex64 if a.dtype == _np.complex64 else _np.complex128
     n = a.shape[-1]
     lead = a.shape[:-2]
+    # (one admission before anything is allocated: the finite mask, the stack's complex128 eigenvalues and their
+    # cast to t, and one matrix's workspace)
+    _admit_work(a.size + _count(lead) * n * (16 + _np.dtype(t).itemsize) + (_eig_work(n) if a.size else 0),
+                "eigvals")
+    if not _np.all(_np.isfinite(a)):
+        raise LinAlgError("Array must not contain infs or NaNs")
     if n == 0 or a.size == 0:
         return _np.zeros(lead + (n,), dtype=t)
-    flat = a.reshape((-1, n, n))
-    out = _np.empty((flat.shape[0], n), dtype=_np.complex128)
-    for i in range(flat.shape[0]):
-        out[i] = _ceigvals1([[complex(z) for z in row] for row in flat[i].tolist()], n)
+    out = _np.empty((_count(lead), n), dtype=_np.complex128)
+    # (each matrix by its index, never a reshaped copy of a non-contiguous stack)
+    for flat, i in enumerate(_lead_indices(lead)):
+        out[flat] = _ceigvals1([[complex(z) for z in row] for row in a[i].tolist()], n)
     return out.reshape(lead + (n,)).astype(t)
+
+
+# One matrix's peak working memory in bytes, its results included, for the admissions of _complex_stack. The
+# nested Python lists (a copy of the matrix from tolist(), the working rows, the vectors or factors as lists) are
+# counted at 64 bytes per complex entry each (a complex object and its list slot measure about 51 bytes of heap),
+# and each array result and temporary at 16 bytes per entry.
+def _eig_work(n):
+    return 256 * n * n
+
+
+def _cholesky_work(n):
+    return 192 * n * n
+
+
+def _qr_work(m, n, mode):
+    k = min(m, n)
+    q = m if mode == "complete" else k
+    return 128 * (m * n + (m * q + q * n if mode in ("reduced", "complete") else 0)) + 128 * k
+
+
+def _svd_work(m, n, full, uv):
+    k, large = min(m, n), max(m, n)
+    return 256 * m * n + (256 * (k * k + large * (large if full else k)) if uv else 0)
+
+
+def _hermitian_svd_work(n):
+    # (eigh's, then the reordered vectors, their conjugate and its scaled copy, and the length-n temporaries)
+    return _eig_work(n) + 64 * n * n + 64 * n
 
 
 _SAFMIN, _ULP = 2.0 ** -1022, 2.0 ** -52
@@ -415,13 +448,12 @@ def eig(a):
 
     def factor(a):
         n = a.shape[0]
-        _admit_work(256 * n * n, "eig")
         if not _np.all(_np.isfinite(a)):
             raise LinAlgError("Array must not contain infs or NaNs")
         w, v = _ceigvals1(a.tolist(), n, vectors=True) if n else ([], [])
         return _np.array(w, dtype=ct), _array(v, (n, n), ct)
 
-    return _complex_stack(factor, a, lambda m, n: [((n,), ct), ((n, n), ct)], "eig")
+    return _complex_stack(factor, a, lambda m, n: [((n,), ct), ((n, n), ct)], "eig", lambda m, n: _eig_work(n))
 
 
 def _eye_rows(n, m):
@@ -437,7 +469,6 @@ def cholesky(a, upper):
 
     def factor(m):
         n = m.shape[0]
-        _admit_work(192 * n * n, "cholesky")
         A = m.tolist()
         L = [[0j] * n for _ in range(n)]
         for j in range(n):
@@ -454,7 +485,7 @@ def cholesky(a, upper):
                   for j in range(n)] for i in range(n)]
         return _array(L, (n, n), ct)
 
-    return _complex_stack(factor, a, lambda m, n: ((m, n), ct), "cholesky")
+    return _complex_stack(factor, a, lambda m, n: ((m, n), ct), "cholesky", lambda m, n: _cholesky_work(n))
 
 
 def qr(a, mode):
@@ -476,7 +507,6 @@ def qr(a, mode):
         k = min(m, n)
         q = m if mode == "complete" else k
         form_q = mode in ("reduced", "complete")
-        _admit_work(128 * (m * n + (m * q + q * n if form_q else 0)) + 128 * k, "qr")
         if k == 0:
             if form_q:
                 return _np.eye(m, q, dtype=ct), _np.empty((q, n), dtype=ct)
@@ -521,7 +551,7 @@ def qr(a, mode):
                     Q[i][c] -= H[i][j] * dot
         return _array(Q, (m, q), ct), R
 
-    return _complex_stack(factor, a, shapes, "qr")
+    return _complex_stack(factor, a, shapes, "qr", lambda m, n: _qr_work(m, n, mode))
 
 
 def _rotation(a, b, z, rho):
@@ -556,7 +586,6 @@ def eigh(a, upper):
 
     def factor(a):
         n = a.shape[0]
-        _admit_work(256 * n * n, "eigh")
         data = a.tolist()
         H = [[0j] * n for _ in range(n)]
         for i in range(n):
@@ -600,7 +629,7 @@ def eigh(a, upper):
         w = _np.array([H[j][j].real for j in order], dtype=_np.float64)
         return _ldexp(w, exponent).astype(rt, copy=False), _array([[row[j] for j in order] for row in V], (n, n), ct)
 
-    return _complex_stack(factor, a, lambda m, n: [((n,), rt), ((n, n), ct)], "eigh")
+    return _complex_stack(factor, a, lambda m, n: [((n,), rt), ((n, n), ct)], "eigh", lambda m, n: _eig_work(n))
 
 
 def _unit_vectors(cols, size, count):
@@ -640,14 +669,15 @@ def svd(a, full, uv, hermitian):
 
         def hermitian_svd(m):
             w, v = eigh(m, False)
-            order = sorted(range(n), key=lambda j: (abs(w[j]), j), reverse=True)
+            # (an integer index array, also when it is empty, n = 0)
+            order = _np.array(sorted(range(n), key=lambda j: (abs(w[j]), j), reverse=True), dtype=_np.int64)
             s = _np.abs(w[order])
             if not uv:
                 return s
             v = v[:, order]
             return v, s, (v.conj() * _np.sign(w[order])).T
 
-        return _complex_stack(hermitian_svd, a, lambda m, n: spec, "svd")
+        return _complex_stack(hermitian_svd, a, lambda m, n: spec, "svd", lambda m, n: _hermitian_svd_work(n))
 
     def shapes(m, n):
         k = min(m, n)
@@ -656,7 +686,6 @@ def svd(a, full, uv, hermitian):
     def factor(a):
         m, n = a.shape
         k, large = min(m, n), max(m, n)
-        _admit_work(256 * m * n + (256 * (k * k + large * (large if full else k)) if uv else 0), "svd")
         if k == 0:
             s = _np.empty(0, dtype=rt)
             if not uv:
@@ -714,7 +743,7 @@ def svd(a, full, uv, hermitian):
         Vh = _array([[row[j].conjugate() for row in V] for j in order], (k, k), ct)
         return (Vh.conj().T, S, U.conj().T) if wide else (U, S, Vh)
 
-    return _complex_stack(factor, a, shapes, "svd")
+    return _complex_stack(factor, a, shapes, "svd", lambda m, n: _svd_work(m, n, full, uv))
 
 
 def _inrange(m):
