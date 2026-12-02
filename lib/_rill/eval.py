@@ -19,8 +19,8 @@ LATER = {"function": "A1.3"}
 LOOP_FRAMES = ("for_body", "while_body", "while_condition", "repeat_body")
 CONTROL_ARITY = {"for": 3, "while": 2, "repeat": 1, "break": 0, "next": 0}
 # R's function kinds where FORMALS describes argument matching without describing the call context.
-PRIMITIVES_WITH_CLOSURE_MATCHING = {"all", "any", "crossprod", "list", "max", "min", "prod", "range",
-                                    "rep", "sum", "tcrossprod"}
+PRIMITIVES_WITH_CLOSURE_MATCHING = {"all", "any", "crossprod", "list", "log", "max", "min", "prod", "range",
+                                    "rep", "round", "signif", "sum", "tcrossprod"}
 CLOSURES_WITHOUT_CLOSURE_MATCHING = {"%in%", "%o%", "levels", "raw"}
 # builtins written in R as closures, whose arguments R evaluates as their body asks for them, in their formals'
 # order (R 4.5.3: outer(Y = {cat("Y"); 2}, X = {cat("X"); 1}) prints XY), and which take an empty argument as
@@ -31,7 +31,7 @@ EMPTY_ARGS = {"[", "outer"} | _T_F_DISTRIBUTIONS
 # builtins (closures in R) whose `...` R forces only when the body passes them on: they reach the builtin
 # unevaluated, as LazyArg, and it evaluates each when R would (outer(1, 1, "nosuch", bad = unknownExtra) is the
 # lookup's error)
-LAZY_DOTS = {"outer", "rm"}
+LAZY_DOTS = {"outer", "rm", "with"}
 
 
 class LazyArg:
@@ -106,9 +106,39 @@ class Session:
         self.visible = True
         self.depth = 0
         self._eval_level = 0
+        # (with()'s data environments, innermost last: each a dict of the data's variables and the depth of
+        # `stacks` where it began; withdata.py)
+        self.scopes = []
+        # (each running evaluate()'s continuation stack, outermost first: the calls whose arguments are being
+        # evaluated, which with() reads for R's frames)
+        self.stacks = []
 
     def warn(self, message, call=None):
+        if call is None and self.scopes:
+            from .withdata import warning_call
+            call = warning_call(self)
+        # (R 4.5.3 keeps a warning's first 1000 bytes, then " [... truncated]"; a character cut there leaves its
+        # bytes' places to as many characters of that suffix: 999 bytes of "é" end "é  [... truncated]")
+        if len(message) > 250 and len(message.encode("utf-8")) > 1000:
+            kept = message.encode("utf-8")[:1000].decode("utf-8", "ignore")
+            cut = 1000 - len(kept.encode("utf-8"))
+            message = kept + " [... truncated]"[:cut] + " [... truncated]"
         self.warnings.append((call, message))
+
+    def _bind(self, name, val, superassign=False):
+        """Assign name: in the innermost with() environment if there is one, else the global environment.  <<-
+        searches from the parent of the current one (with()'s enclosing data, then the global environment), and
+        past those R's locked base bindings (_superassign_check)."""
+        if not superassign:
+            (self.scopes[-1][0] if self.scopes else self.globals)[name] = val
+            return
+        for scope, _ in reversed(self.scopes[:-1]):
+            if name in scope:
+                scope[name] = val
+                return
+        if not (self.scopes and name in self.globals):
+            self._superassign_check(name)
+        self.globals[name] = val
 
     def _superassign_check(self, name):
         """x <<- v at top level searches the global environment's parents (the attached packages and base), never
@@ -124,7 +154,12 @@ class Session:
     # ---------------------------------------------------------------- lookup
 
     def lookup(self, name):
-        """A variable's value: R's global environment, then the builtins and datasets."""
+        """A variable's value: with()'s data environments, R's global environment, then the builtins and
+        datasets."""
+        for scope, _ in reversed(self.scopes):
+            v = scope.get(name)
+            if v is not None:
+                return v
         v = self.globals.get(name)
         if v is not None:
             return v
@@ -156,6 +191,7 @@ class Session:
         mode, val = "eval", None
         depth0 = self.depth
         self._eval_level += 1
+        self.stacks.append(konts)
         try:
             while True:
                 if mode == "eval":
@@ -199,7 +235,7 @@ class Session:
                     _, e = k
                     name = e.args[0][1].name
                     items = _for_items(val, e)
-                    self.globals[name] = NULL
+                    self._bind(name, NULL)
                     mode, expr, val = self._loop_step(("for_body", e, name, items), konts)
                     if mode == "eval":
                         continue
@@ -244,9 +280,7 @@ class Session:
                     self.visible = False
                 elif kind == "assign":
                     _, e, name, superassign = k
-                    if superassign:
-                        self._superassign_check(name)
-                    self.globals[name] = val
+                    self._bind(name, val, superassign)
                     self.visible = False
                 elif kind == "paren":
                     self.visible = True
@@ -276,9 +310,14 @@ class Session:
                         val = RVector("logical", [r])
                     self.visible = True
                 self.depth -= 1
+        except RError as err:
+            # (the calls whose arguments were being evaluated when it was raised, outermost first: with()'s frames)
+            err.pending = tuple(k[1] for k in konts if k[0] == "args") + (getattr(err, "pending", None) or ())
+            raise
         finally:
             self.depth = depth0
             self._eval_level -= 1
+            self.stacks.pop()
 
     def _arg(self, e, i):
         return e.args[i][1]
@@ -335,7 +374,7 @@ class Session:
                     st["new"] = self._apply(st["setters"][k], e, [(None, objs[k])] + st["args"] + [("value", st["new"])])
                 st["cur"] = None
             if not st["steps"]:
-                self.globals[st["var"]] = st["new"]
+                self._bind(st["var"], st["new"])
                 return None, st
             st["cur"] = st["steps"].pop(0)
             k = st["cur"][1]
@@ -487,7 +526,7 @@ class Session:
             if item is MISSING:
                 self.visible = False
                 return "return", None, NULL
-            self.globals[name] = item
+            self._bind(name, item)
             konts.append(frame)
             return "eval", _control_arg(e, 2), None
         if kind in ("while_body", "while_condition"):

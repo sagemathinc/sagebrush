@@ -460,12 +460,6 @@ def absolute(sess, call, args):
 
 # ---------------------------------------------------------------- comparison and logic
 
-def _collate_key(s):
-    """The order of strings in R's collation here: letters compare ignoring case
-    first, then lower case before upper (R 4.5.3: "a" < "B")."""
-    return (s.lower(), [c.isupper() for c in s])
-
-
 # (only the operator asked for: complex numbers have == and != but no order)
 # (lambdas, not the operator module: operator.py is in the core group, which Rill's start would then load, design/rill.md 6.1)
 _COMPARE = {"==": lambda a, b: a == b, "!=": lambda a, b: a != b, "<": lambda a, b: a < b, ">": lambda a, b: a > b,
@@ -492,7 +486,9 @@ def compare(sess, call, args):
             if a is None or b is None or (t in ("double", "complex") and (a != a or b != b)):
                 continue
             if t == "character" and op not in ("==", "!="):
-                a, b = _collate_key(a), _collate_key(b)
+                # (R's collation, as sort and factor levels use it: text it can't order exactly yet is refused)
+                from .collate import compare
+                a, b = compare(a, b), 0
             out[i] = _COMPARE[op](a, b)
         return RVector("logical", out, _result_attrs(n, x, y))
 
@@ -613,11 +609,46 @@ def colon(sess, call, args):
         return RVector("double", [a + step * i for i in range(n)])
 
 
+# c()'s two control arguments, matched by their exact names (R 4.5.3: c(1, recursiv = TRUE) has two elements)
+C_CONTROLS = ("recursive", "use.names")
+# the strings as.logical reads as FALSE
+_FALSE_STRINGS = frozenset(("F", "FALSE", "false", "False"))
+
+
+def _c_use_names(v):
+    """use.names as c() reads it: FALSE only for a first element as.logical takes as FALSE (FALSE, 0, 0i, "FALSE"), so
+    NA, NULL and other strings keep the names (R 4.5.3)."""
+    if not isinstance(v, RVector) or not v.data:
+        return True
+    e = v.data[0]
+    if v.type == "logical":
+        return e is not False
+    if v.type in ("integer", "double", "complex"):
+        # (a complex zero too: names(c(a = 1, use.names = 0i)) is NULL, while NA_complex_ keeps them, R 4.5.3)
+        return e is None or e != 0
+    if v.type == "character":
+        return e not in _FALSE_STRINGS
+    return True
+
+
 def combine(sess, call, args):
     vals = []
     named = False
-    for name, v in args:
+    use_names = True
+    seen = set()
+    for at, (name, v) in enumerate(args):
+        if name in C_CONTROLS:
+            # (the control arguments aren't data: R 4.5.3, length(c(1, use.names = FALSE)) is 1)
+            if name in seen:
+                raise RError("repeated formal argument '%s'" % name, call)
+            seen.add(name)
+            if name == "use.names":
+                use_names = _c_use_names(v)
+            continue
         if v is NULL:
+            # (a tag on NULL makes the result named only as the first argument: names(c(a = NULL, 1)) is "", while
+            # names(c(1, a = NULL)) and names(c(use.names = TRUE, a = NULL, 1)) are NULL, R 4.5.3)
+            named = named or (name is not None and at == 0)
             continue
         if not isinstance(v, RVector):
             raise NotSupported("c() of this type")
@@ -633,13 +664,16 @@ def combine(sess, call, args):
     # are n strings, one argument's list of them at a time, and the characters of the ones built from a tag, as
     # counted by a scan that builds nothing (astra's #999 SEC 1)
     widest = max(len(v.data) for _, v in vals)
-    extra = [(n, "character"), (widest, "character")] if named else []
-    chars = _c_name_chars(vals) if named else 0
+    # (no names are built when use.names is FALSE, so none are reserved)
+    keep = named and use_names
+    extra = [(n, "character"), (widest, "character")] if keep else []
+    chars = _c_name_chars(vals) if keep else 0
     with mem.reserve(n, t, (widest, t), *extra, extra_bytes=NAME_CHAR_BYTES * chars):
         out = []
         for _, v in vals:
             out.extend(coerce(v, t))
-        if not named:
+        # (an empty result has no names: names(c(a = integer())) is NULL, R 4.5.3)
+        if not keep or not out:
             return RVector(t, out)
         names = []
         for tag, v in vals:
@@ -669,8 +703,11 @@ def _c_name_chars(vals):
         inner = v.attrs.get("names").data if v.attrs else None
         k = len(v.data)
         if inner is not None:
+            if k == 1 and inner[0] == "":
+                # (the tag itself is the name: nothing built)
+                continue
             for i, nm in enumerate(inner):
-                chars += len(tag) + (1 + len(nm) if nm else len(str(i + 1)))
+                chars += len(tag) + (1 + len(nm) if nm else (3 if nm is None else len(str(i + 1))))
         elif k > 1:
             chars += k * len(tag) + _digits_upto(k)
     return chars
@@ -678,13 +715,19 @@ def _c_name_chars(vals):
 
 def _c_names(tag, v):
     """The names c() gives v's elements under argument name `tag` (R 4.5.3: rill-tests/access/): its own names,
-    prefixed "tag." where it has a tag; a tag alone on one element; tag1, tag2, ... on several."""
+    prefixed "tag." where it has a tag (an empty one by position, tag2); a tag alone on one element; tag1, tag2, ...
+    on several."""
     inner = v.attrs.get("names").data if v.attrs else None
     k = len(v.data)
     if inner is not None:
         if tag is None:
             return list(inner)
-        return [("%s.%s" % (tag, nm)) if nm else "%s%d" % (tag, i + 1) for i, nm in enumerate(inner)]
+        # (one element with an empty name takes the tag alone: names(c(a = x)) is "a" for x <- c(1) named "", R 4.5.3)
+        if k == 1 and inner[0] == "":
+            return [tag]
+        # (an NA name is written "NA": c(a = x) with x's name NA is named "a.NA"; an empty one by position)
+        return [("%s.%s" % (tag, "NA" if nm is None else nm)) if nm or nm is None else "%s%d" % (tag, i + 1)
+                for i, nm in enumerate(inner)]
     if tag is None:
         return [""] * k
     if k == 1:
@@ -1120,6 +1163,15 @@ def _preflight_attr(e, plan):
 
 PREFLIGHT["attr"] = _preflight_attr
 
+
+def _preflight_read_csv(call, plan):
+    # gate: read.csv(file =) refused (a file route: read.csv reads text = only, before any argument runs; design §9)
+    from .readcsv import preflight
+    preflight(call, plan)
+
+
+PREFLIGHT["read.csv"] = _preflight_read_csv
+
 # ---------------------------------------------------------------- matrices, distributions, complex parts and coefficient tables
 # (the modules are imported at their first call: Rill's start doesn't carry them, design §6.1's
 # rill-more group)
@@ -1142,6 +1194,12 @@ def _lazy(module, name):
             from .stats import ENTRIES
         elif module == "formula":
             from .formula import ENTRIES
+        elif module == "readcsv":
+            from .readcsv import ENTRIES
+        elif module == "withdata":
+            from .withdata import ENTRIES
+        elif module == "mathfn":
+            from .mathfn import ENTRIES
         elif module == "equal":
             from .equal import ENTRIES
         elif module == "workspace":
@@ -1152,6 +1210,10 @@ def _lazy(module, name):
     return run
 
 
+# (first-hour fh-097: readcsv.py, loaded at the first call; text = only, design §9)
+read_csv_ = _lazy("readcsv", "read.csv")
+# (first-hour fh-053: withdata.py, loaded at the first call)
+with_ = _lazy("withdata", "with")
 matrix_ = _lazy("mat", "matrix")
 t_ = _lazy("mat", "t")
 matprod_ = _lazy("mat", "%*%")
@@ -1214,6 +1276,19 @@ formula_ = _lazy("formula", "formula")
 as_formula_ = _lazy("formula", "as.formula")
 terms_ = _lazy("formula", "terms")
 labels_ = _lazy("formula", "labels")
+# (first-hour fh-005, fh-006, fh-069: mathfn.py, loaded at the first call)
+sqrt_ = _lazy("mathfn", "sqrt")
+exp_ = _lazy("mathfn", "exp")
+expm1_ = _lazy("mathfn", "expm1")
+log_ = _lazy("mathfn", "log")
+log10_ = _lazy("mathfn", "log10")
+log2_ = _lazy("mathfn", "log2")
+log1p_ = _lazy("mathfn", "log1p")
+floor_ = _lazy("mathfn", "floor")
+ceiling_ = _lazy("mathfn", "ceiling")
+trunc_ = _lazy("mathfn", "trunc")
+round_ = _lazy("mathfn", "round")
+signif_ = _lazy("mathfn", "signif")
 # (first-hour fh-082 and fh-085: equal.py and workspace.py, loaded at the first call)
 isTRUE_ = _lazy("equal", "isTRUE")
 isFALSE_ = _lazy("equal", "isFALSE")
@@ -1321,6 +1396,8 @@ FORMALS = {
     "chol2inv": Closure("x", "size", "LINPACK", required=("x",)),
     "diag": Closure("x", "nrow", "ncol", "names"),
     "outer": Closure("X", "Y", "FUN", DOTS, required=("X", "Y")),
+    "read.csv": Closure("file", "header", "sep", "quote", "dec", "fill", "comment.char", DOTS),
+    "with": Closure("data", DOTS, required=("data",)),
     "median": Closure("x", "na.rm", DOTS, required=("x",)),
     "quantile": Closure("x", "probs", "na.rm", "names", "type", "digits", "fuzz", DOTS, required=("x",)),
     "var": Closure("x", "y", "na.rm", "use", required=("x",)),
@@ -1364,6 +1441,12 @@ FORMALS = {
 for _f in ("as.logical", "as.integer", "as.numeric", "as.double", "as.character", "as.complex"):
     FORMALS[_f] = Primitive("x", dots=True, least=0)
 FORMALS["abs"] = Primitive("x")
+for _f in ("sqrt", "exp", "expm1", "log10", "log2", "log1p", "floor", "ceiling"):
+    FORMALS[_f] = Primitive("x")
+FORMALS["trunc"] = Primitive("x", dots=True, least=0)
+FORMALS["log"] = Closure("x", "base", required=("x",))
+FORMALS["round"] = Closure("x", "digits", required=("x",))
+FORMALS["signif"] = Closure("x", "digits", required=("x",))
 FORMALS["Re"] = Primitive("z")
 FORMALS["isTRUE"] = Closure("x", required=("x",))
 FORMALS["isFALSE"] = Closure("x", required=("x",))
@@ -1440,6 +1523,8 @@ BUILTINS["chol"] = chol_
 BUILTINS["chol2inv"] = chol2inv_
 BUILTINS["diag"] = diag_
 BUILTINS["outer"] = outer_
+BUILTINS["read.csv"] = read_csv_
+BUILTINS["with"] = with_
 BUILTINS["%o%"] = outer_op_
 BUILTINS["median"] = median_
 BUILTINS["quantile"] = quantile_
@@ -1450,6 +1535,19 @@ BUILTINS["IQR"] = IQR_
 BUILTINS["mad"] = mad_
 BUILTINS["summary"] = summary_
 BUILTINS["abs"] = absolute
+# (first-hour fh-005, fh-006, fh-069: mathfn.py, loaded at the first call)
+BUILTINS["sqrt"] = sqrt_
+BUILTINS["exp"] = exp_
+BUILTINS["expm1"] = expm1_
+BUILTINS["log"] = log_
+BUILTINS["log10"] = log10_
+BUILTINS["log2"] = log2_
+BUILTINS["log1p"] = log1p_
+BUILTINS["floor"] = floor_
+BUILTINS["ceiling"] = ceiling_
+BUILTINS["trunc"] = trunc_
+BUILTINS["round"] = round_
+BUILTINS["signif"] = signif_
 BUILTINS["cor"] = cor_
 BUILTINS["cov"] = cov_
 BUILTINS["dnorm"] = dnorm_
