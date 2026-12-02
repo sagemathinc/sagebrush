@@ -2844,6 +2844,9 @@ test("a set of sets is printed only when it has one element: Magma's order for m
     "S := { {1,2}, {3,4}, {1,3} }; S;",
     "function choose(S, k) if k eq 0 then return { { } }; else return &join{ { s join { x } : s in choose(S diff { x }, k-1) } : x in S }; end if; end function; choose({ 1, 2, 3, 4 }, 2);",
     "print [ { {1}, {2} } ];",
+    // (a map's domain, printed on one line, and a multiset of sets: the same order, not modelled)
+    "print map< {{1,2},{3,4},{1,3}} -> Integers() | x :-> #x >;",
+    "print {* {3,4}, {1,3}, {1,2}, {1,3} *};",
   ];
   for (const src of cases) {
     const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src + '\nprint "AFTER";\n', encoding: "utf8", timeout: WALL(60000) });
