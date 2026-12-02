@@ -140,9 +140,9 @@ function dataDir(raw: string | undefined): string {
  * (Not BEGIN EXCLUSIVE: that also waits out every shared lock, and each contender holds one for a moment on its way
  * in, so two at once could both be refused, e.g. two inits, neither making the admin.  Only one can hold the reserved
  * lock, and a shared one never blocks it.  Nothing is written, so a crash leaves no journal to roll back.)
- * A held lock is tried again for up to `waitMs`: check holds the server lock for a moment to read the disk-state record
- * under it, and a serve starting then, or a second check, must wait that out rather than take check for a running
- * server.  A server holds it for its life, so it is still refused `waitMs` later.
+ * A held lock is tried again for up to `waitMs`: check's probe of the server lock holds it for a moment, and a serve
+ * starting then, or another check's probe, must wait that out rather than take it for a running server.  A server
+ * holds it for its life, so it is still refused `waitMs` later.
  */
 export function takeLock(file: string, waitMs = 250): Database | null {
   const db = new Database(file, { create: true });
@@ -159,21 +159,19 @@ export function takeLock(file: string, waitMs = 250): Database | null {
   }
 }
 
-/** check's disk-state sample: `read()` and whether a server runs, taken together.  `probe` is the server lock taken
- * (a handle, closed here), "held" (a server holds it) or "absent" (no lock file).  Whenever a probe takes the lock,
- * the record is read under it and that is the answer: no server runs (a server that started and stopped cleanly after
- * an earlier read wrote "clean" since).  Otherwise the lock is probed again after the read and the pair taken anew if
- * that changed, up to three times.  Each try's pair is its own (never an earlier try's "running").
+/** check's disk-state sample: `read()` and whether a server runs, taken together, without holding the server lock
+ * across the read (a slow read under it would refuse a serve starting then, and a second check would take it for a
+ * running server).  `probe` takes the lock and lets it go at once: "free", "held" (a server holds it) or "absent" (no
+ * lock file).  A sample is the lock probed, the record read, the lock probed again; it stands when both probes agree.
+ * Not running with an unclean record (`unclean`), it is taken again: a server that started and stopped cleanly during
+ * the read wrote "clean" since, while a crashed server's "armed" stays.  At most three samples; each its own pair.
  */
-export function sampleRecord<R>(probe: () => { close(): void } | "held" | "absent", read: () => R): { rec: R; running: boolean } {
+export function sampleRecord<R>(probe: () => "free" | "held" | "absent", read: () => R, unclean: (rec: R) => boolean): { rec: R; running: boolean } {
   for (let tries = 0; ; tries++) {
-    const p = probe();
+    const before = probe() === "held";
     const rec = read();
-    if (typeof p === "object") { p.close(); return { rec, running: false }; }
-    const q = probe();
-    if (typeof q === "object") { const now = read(); q.close(); return { rec: now, running: false }; }
-    const running = q === "held";
-    if (running === (p === "held") || tries >= 2) return { rec, running };
+    const running = probe() === "held";
+    if ((running === before && (running || !unclean(rec))) || tries >= 2) return { rec, running };
   }
 }
 
@@ -564,10 +562,15 @@ async function check(argv: string[]) {
   // below: what reached the disk is unknown until a reboot and serve's check)
   let diskGood = false;
   {
-    // (the record and whether a server runs, taken together: sampleRecord.  A server that stopped between the probe
-    // and the read wrote "clean", one that started wrote "armed")
+    // (the record and whether a server runs, taken together: sampleRecord, the lock never held across the read)
     const lockFile = paths(dir).serverLock;
-    const { rec, running } = sampleRecord(() => existsSync(lockFile) ? takeLock(lockFile) ?? "held" : "absent", () => readRecord(paths(dir).state));
+    const probe = () => {
+      if (!existsSync(lockFile)) return "absent";
+      const l = takeLock(lockFile);
+      l?.close();
+      return l ? "free" : "held";
+    };
+    const { rec, running } = sampleRecord(probe, () => readRecord(paths(dir).state), (r) => r?.state !== "clean");
     const good = rec?.state === "clean" || (running && rec?.state === "armed");
     diskGood = good;
     say(good, good ? `the disk-state record: ${rec!.state}${running ? " (the server is running)" : ""}` : `the disk-state record: ${rec ? `${rec.state} since ${rec.at}${rec.reason ? `: ${rec.reason}` : ""}` : "missing or unreadable"} (serve checks every database after a reboot: RUNBOOK.md, "After a disk error")`);

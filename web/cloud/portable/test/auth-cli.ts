@@ -28,38 +28,39 @@ const exitOf = (p: { exitCode: number | null; signalCode: string | null; once(e:
 const run = (...a: string[]) => spawnSync(process.execPath, [CLI, ...a], { encoding: "utf8" });
 const otpOf = (s: string) => s.match(/One-time password[^:]*: ([0-9A-Z-]+)/)?.[1] ?? null;
 
-// ---- check's disk-state sample (sampleRecord), against scripted lock probes and records: each try's pair is its own
+// ---- check's disk-state sample (sampleRecord), against scripted lock probes and records: a sample stands when its two
+//      probes agree, and not running with an unclean record it is taken again (at most three); each its own pair
 {
-  type Probe = "take" | "held" | "absent";
+  type Probe = "free" | "held" | "absent";
   const sample = (probes: Probe[], reads: string[]) => {
-    let closed = 0, taken = 0, p = 0, r = 0;
+    let p = 0, r = 0;
     const out = sampleRecord(() => {
       const x = probes[p++];
       if (x === undefined) throw new Error("probed too often");
-      if (x !== "take") return x;
-      taken++;
-      return { close: () => { closed++; } };
-    }, () => reads[r++]);
-    return { ...out, probes: p, closed, taken };
+      return x;
+    }, () => reads[r++], (rec) => rec !== "clean");
+    return { ...out, probes: p, reads: r };
   };
-  let s = sample(["take"], ["clean"]);
-  ok(s.rec === "clean" && !s.running && s.probes === 1 && s.closed === 1, "sample: the lock taken: read under it, no server");
+  let s = sample(["free", "free"], ["clean"]);
+  ok(s.rec === "clean" && !s.running && s.probes === 2, "sample: no server, clean: one sample");
   s = sample(["held", "held"], ["armed"]);
   ok(s.rec === "armed" && s.running && s.probes === 2, "sample: held before and after the read: a running server's record");
-  s = sample(["held", "take"], ["armed", "clean"]);
-  ok(s.rec === "clean" && !s.running && s.probes === 2 && s.closed === s.taken, `sample: a server stopping during the read: the record read again under the lock (${JSON.stringify(s)})`);
-  // (no lock file, "armed" read, then a first serve that started and stopped cleanly before the second probe: the lock
-  // taken there, and the record read under it, "clean" by then; never the "armed" read before)
-  s = sample(["absent", "take"], ["armed", "clean"]);
-  ok(s.rec === "clean" && !s.running && s.probes === 2 && s.closed === s.taken, `sample: a first serve started and stopped between the probes: the record read under the lock (${JSON.stringify(s)})`);
-  // (a try that saw a server start, then a retry that takes the lock: the server already gone; an "armed" read under the
-  // lock is a stopped server's, never taken for a running one's from the earlier try)
-  s = sample(["absent", "held", "take"], ["armed", "armed"]);
-  ok(s.rec === "armed" && !s.running && s.probes === 3 && s.closed === s.taken, `sample: running on one try, the lock taken on the next: not running (${JSON.stringify(s)})`);
+  s = sample(["held", "free", "free", "free"], ["armed", "clean"]);
+  ok(s.rec === "clean" && !s.running && s.reads === 2, `sample: a server stopping during the read: taken again, "clean" (${JSON.stringify(s)})`);
+  // (no lock file, then a first serve that started and stopped cleanly during the read: "armed" read, the lock free
+  // after; taken again, "clean" by then, never the "armed" read before)
+  s = sample(["absent", "free", "free", "free"], ["armed", "clean"]);
+  ok(s.rec === "clean" && !s.running && s.reads === 2, `sample: a first serve started and stopped during the read: taken again (${JSON.stringify(s)})`);
   s = sample(["absent", "held", "held", "held"], ["armed", "armed"]);
-  ok(s.rec === "armed" && s.running && s.probes === 4, "sample: a first serve starting during the read: the pair taken again, running");
+  ok(s.rec === "armed" && s.running && s.reads === 2, "sample: a first serve starting during the read: taken again, running");
+  // (a crashed server: its "armed" stays, the lock free: three samples, then not running with "armed", which fails)
+  s = sample(["free", "free", "free", "free", "free", "free"], ["armed", "armed", "armed"]);
+  ok(s.rec === "armed" && !s.running && s.reads === 3, `sample: a crashed server's "armed": three samples, not running (${JSON.stringify(s)})`);
+  // (running on one sample, then free on the next: never an earlier sample's "running")
+  s = sample(["absent", "held", "free", "free", "free", "free"], ["armed", "armed", "armed"]);
+  ok(s.rec === "armed" && !s.running && s.reads === 3, `sample: running on one sample, free on the next: not running (${JSON.stringify(s)})`);
   s = sample(["held", "absent", "held", "absent", "held", "absent"], ["a", "b", "c"]);
-  ok(s.rec === "c" && !s.running && s.probes === 6, "sample: a server that keeps changing: three tries, then the last pair");
+  ok(s.rec === "c" && !s.running && s.probes === 6, "sample: a server that keeps changing: three samples, then the last pair");
 }
 
 // ---- the data directory's checks
