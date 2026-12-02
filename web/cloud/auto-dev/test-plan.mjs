@@ -187,3 +187,18 @@ test("outputs: probe only for a deploy that acknowledges a sync change; main and
   assert.match(outputs({ action: "deploy" }, { lock: OLD }).stderr, /main and core differ/);
   assert.match(outputs({ action: "merge" }).stderr, /unknown action/);
 });
+
+test("master's own push run carries every required job: ci-paths' DEV deploy gate runs exactly these web-sync shards", () => {
+  // (a master push the merge queue already tested, or one changing no web path, turns the rest of web-sync off; the gate
+  // (scripts/ci-paths.mjs deploy_gate) keeps these shards, or no master commit would ever be a candidate)
+  const files = join(mkdtempSync(join(tmpdir(), "plan-gate-")), "files.txt");
+  writeFileSync(files, "src/compile.ts\n");
+  const r = spawnSync(process.execPath, [new URL("../../../scripts/ci-paths.mjs", import.meta.url).pathname], {
+    encoding: "utf8",
+    env: { PATH: process.env.PATH, CI_PATHS_FILES: files, GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master", CI_QUEUE_TESTED: "true" },
+  });
+  assert.equal(r.status, 0, r.stderr);
+  const out = Object.fromEntries(r.stdout.trim().split("\n").map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
+  assert.equal(out.deploy_gate, "true");
+  assert.deepEqual(JSON.parse(out.web_sync_shards).map((s) => `web-sync (${s})`).sort(), [...REQUIRED_JOBS].sort());
+});
