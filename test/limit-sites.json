@@ -819,10 +819,35 @@
   "owner": "class group/number fields",
   "reason": "the typed error the class group paths now carry (signatures, conversions, tests) and the sieve bound's terms: matched text that refuses nothing"
  },
+ "engine/galois/src/lib.rs :: find_invariant :: Ok(Invariant { terms, degree: (n * (n - 1) / 2) as u32, max_exp: (n - 1) as u8, diffs: vec![], seeds: vec![] }) #0": {
+  "class": "none",
+  "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
+  "reason": "an invariant's degree and exponent, and an example's printout of the largest number of blocks: computations, not limits (re-spelled for the fallible group API)"
+ },
+ "engine/galois/src/lib.rs :: find_invariant :: let mut best: Option<Invariant> = find_product_invariant(n, g, k)?.map(|(d, seeds)| Invariant { terms: vec![], degree: d.len() as u32, max_exp: 1, diffs: d, seeds }); #0": {
+  "class": "none",
+  "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
+  "reason": "an invariant's degree and exponent, and an example's printout of the largest number of blocks: computations, not limits (re-spelled for the fallible group API)"
+ },
  "engine/galois/src/tables.rs ::  :: pub const MAX_DEGREE: usize = 23; #0": {
   "class": "3",
   "owner": "Galois groups/data",
   "row": "inv-43"
+ },
+ "engine/group/examples/profile16.rs :: main :: let t0 = Instant::now(); let mut mx = 0; for g in &groups { mx = mx.max(g.blocks_containing(0).unwrap().len()); } println!(\"blocks {:?} (max {})\", t0.elapsed(), mx); #0": {
+  "class": "none",
+  "owner": "Galois groups and permutation groups (engine/galois, engine/group)",
+  "reason": "an invariant's degree and exponent, and an example's printout of the largest number of blocks: computations, not limits (re-spelled for the fallible group API)"
+ },
+ "engine/group/examples/write_lattice.rs :: amb :: maxes = maximal_transitive(a, &groups, &gens, &small).unwrap(); #0": {
+  "class": "none",
+  "owner": "permutation groups (engine/group)",
+  "reason": "maximal_transitive's signature and an example's call (re-spelled for the fallible group API): the word maximal, not a limit"
+ },
+ "engine/group/src/embed.rs :: maximal_transitive :: pub fn maximal_transitive(a: &Ambient, candidates: &[Group], gens: &[Vec<Perm>], counts: &[Vec<(Vec<usize>, usize)>]) -> Result<Vec<(usize, Perm)>, String> { #0": {
+  "class": "none",
+  "owner": "permutation groups (engine/group)",
+  "reason": "maximal_transitive's signature and an example's call (re-spelled for the fallible group API): the word maximal, not a limit"
  },
  "engine/hmf/src/classes.rs :: coprime_to :: const MAX_CLASSES: usize = 5000; #0": {
   "class": "2+3",
@@ -1896,17 +1921,17 @@
   "owner": "sagebrush-matlab",
   "reason": "engine/nd oracle arithmetic: f64::max as the max function in norms and backward errors (tests); refuses nothing"
  },
- "engine/nd/src/cond.rs :: lacn2 :: if x[last] == x[j].abs() || it >= ITMAX { #0": {
+ "engine/nd/src/cond.rs :: lacn2_scaled :: if x[last] == x[j].abs() || it >= ITMAX { #0": {
   "class": "none",
   "owner": "sagebrush-matlab",
   "reason": "engine/nd cond.rs: dlacn2's iteration count ITMAX = 5 (LAPACK's and the Python _rcond_estimate's; Higham's estimator converges in a few steps): part of the estimate's definition, refuses and limits no user work"
  },
- "engine/nd/src/cond.rs :: lacn2 :: j = argmax_abs(x); #0": {
+ "engine/nd/src/cond.rs :: lacn2_scaled :: j = argmax_abs(x); #0": {
   "class": "none",
   "owner": "sagebrush-matlab",
   "reason": "engine/nd cond.rs: argmax_abs is the index of the largest |x_i| (numpy's argmax, dlacn2's idamax), not a cap; refuses nothing"
  },
- "engine/nd/src/cond.rs :: lacn2 :: let mut j = argmax_abs(x); #0": {
+ "engine/nd/src/cond.rs :: lacn2_scaled :: let mut j = argmax_abs(x); #0": {
   "class": "none",
   "owner": "sagebrush-matlab",
   "reason": "engine/nd cond.rs: argmax_abs is the index of the largest |x_i| (numpy's argmax, dlacn2's idamax), not a cap; refuses nothing"
@@ -1915,6 +1940,31 @@
   "class": "none",
   "owner": "sagebrush-matlab",
   "reason": "engine/nd oracle arithmetic: f64::max as the max function in norms and backward errors (tests); refuses nothing"
+ },
+ "engine/nd/src/cond.rs :: rcond_of_the_largest_and_smallest_scalars :: for (v, want) in [(f64::MAX, 1.0), (-f64::MAX, 1.0), (f64::from_bits(1), 1.0)] { #0": {
+  "class": "none",
+  "owner": "engine/nd",
+  "reason": "refuses nothing: a unit test of rcond at the largest and smallest doubles; the census matches f64::MAX, the test's input, not a limit"
+ },
+ "engine/nd/src/cond.rs :: rcond_of_the_largest_and_smallest_scalars :: let l = [f64::MAX, 1.0, 0.0, f64::MAX]; #0": {
+  "class": "none",
+  "owner": "engine/nd",
+  "reason": "refuses nothing: a unit test of rcond at the largest and smallest doubles; the census matches f64::MAX, the test's input, not a limit"
+ },
+ "engine/nd/src/cond.rs :: rcond_of_the_largest_and_smallest_scalars :: let rc = trcon(&l, 2, 2, false, f64::MAX, &mut w); #0": {
+  "class": "none",
+  "owner": "engine/nd",
+  "reason": "refuses nothing: a unit test of rcond at the largest and smallest doubles; the census matches f64::MAX, the test's input, not a limit"
+ },
+ "engine/nd/src/cond.rs :: the_diagonal_rcond_is_exact_at_the_ends_of_the_range :: assert_eq!(diagcon(&[-f64::MAX, 0.0, 0.0, t], 2, 2, f64::MAX), 0.0, \"(2^-2098: below the range)\"); #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd tests: edge values (f64::MAX, 2^-1074) of the diagonal rcond and the MATLAB-mode solve at the ends of the range; refuses no user work"
+ },
+ "engine/nd/src/cond.rs :: the_diagonal_rcond_is_exact_at_the_ends_of_the_range :: assert_eq!(diagcon(&[f64::MAX], 1, 1, f64::MAX), 1.0); #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd tests: edge values (f64::MAX, 2^-1074) of the diagonal rcond and the MATLAB-mode solve at the ends of the range; refuses no user work"
  },
  "engine/nd/src/cond.rs :: the_tie_and_the_starting_vector :: assert_eq!(ITMAX, 5); #0": {
   "class": "none",
@@ -1925,6 +1975,21 @@
   "class": "none",
   "owner": "sagebrush-matlab",
   "reason": "engine/nd test: a deliberately invalid kernel tile (MR near usize::MAX) that the blocking layer must refuse; refuses no user work"
+ },
+ "engine/nd/src/gemm.rs :: blocks :: let blk = Block { a, b, sa, sb, jc, j_begin, nc, ic, mc, pc, kc, ldc, subtract, x_max }; #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd gemm.rs: the overflow screen's thresholds (each tile's block sums under 2^(1021 - bits(k / KC)), an update's starting C under 2^1020): below them no partial sum can overflow and the tile is written unchecked, above them it is checked and rescued; ranges of values, they limit no user work"
+ },
+ "engine/nd/src/gemm.rs :: blocks :: let x_max = crate::scale::ldexp(1.0, 1021 - (usize::BITS - nb.leading_zeros()) as i32); #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd gemm.rs: the overflow screen's thresholds (each tile's block sums under 2^(1021 - bits(k / KC)), an update's starting C under 2^1020): below them no partial sum can overflow and the tile is written unchecked, above them it is checked and rescued; ranges of values, they limit no user work"
+ },
+ "engine/nd/src/gemm.rs :: blocks :: x_max: f64, #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd gemm.rs: the overflow screen's thresholds (each tile's block sums under 2^(1021 - bits(k / KC)), an update's starting C under 2^1020): below them no partial sum can overflow and the tile is written unchecked, above them it is checked and rescued; ranges of values, they limit no user work"
  },
  "engine/nd/src/gemm.rs :: overflow_and_bad_layouts_are_refused_without_writing :: assert!(!gemm_cols(&a, &b, &mut c, usize::MAX, 0, 4, &mut s)); #0": {
   "class": "none",
@@ -1950,6 +2015,26 @@
   "class": "none",
   "owner": "sagebrush-matlab",
   "reason": "engine/nd: overflow controls in tests (usize::MAX layouts that must be refused) and the host's name-buffer size (truncated to fit); none refuses or limits user work"
+ },
+ "engine/nd/src/gemm.rs :: tiles :: SUMS_AND_C => sums_ok && dst.iter().fold(true, |f, d| f & (d.abs() <= c_max)), #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd gemm.rs: the overflow screen's thresholds (each tile's block sums under 2^(1021 - bits(k / KC)), an update's starting C under 2^1020): below them no partial sum can overflow and the tile is written unchecked, above them it is checked and rescued; ranges of values, they limit no user work"
+ },
+ "engine/nd/src/gemm.rs :: tiles :: let Block { a, b, sa, sb, jc, j_begin, nc, ic, mc, pc, kc, ldc, subtract, x_max } = *blk; #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd gemm.rs: the overflow screen's thresholds (each tile's block sums under 2^(1021 - bits(k / KC)), an update's starting C under 2^1020): below them no partial sum can overflow and the tile is written unchecked, above them it is checked and rescued; ranges of values, they limit no user work"
+ },
+ "engine/nd/src/gemm.rs :: tiles :: let c_max = crate::scale::ldexp(1.0, 1020); #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd gemm.rs: the overflow screen's thresholds (each tile's block sums under 2^(1021 - bits(k / KC)), an update's starting C under 2^1020): below them no partial sum can overflow and the tile is written unchecked, above them it is checked and rescued; ranges of values, they limit no user work"
+ },
+ "engine/nd/src/gemm.rs :: tiles :: xs.iter().fold(true, |f, x| f & (x.abs() <= x_max)) #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd gemm.rs: the overflow screen's thresholds (each tile's block sums under 2^(1021 - bits(k / KC)), an update's starting C under 2^1020): below them no partial sum can overflow and the tile is written unchecked, above them it is checked and rescued; ranges of values, they limit no user work"
  },
  "engine/nd/src/lu.rs :: eta :: .fold(0.0, f64::max) #0": {
   "class": "none",
@@ -1981,6 +2066,16 @@
   "owner": "sagebrush-matlab",
   "reason": "engine/nd tests: deliberately overflowing sizes (u32::MAX, usize::MAX) that must be refused, and wasm32's limits in a test Facts; refuses no user work"
  },
+ "engine/nd/src/scale.rs :: exponents_and_exact_scaling :: assert_eq!(ilogb(f64::MAX), Some(1023)); #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd tests: edge values (f64::MAX) of the power-of-two scaling helpers; refuses no user work"
+ },
+ "engine/nd/src/scale.rs :: exponents_and_exact_scaling :: assert_eq!(ldexp(f64::MAX, -2000), f64::MAX / 2f64.powi(1000) / 2f64.powi(1000)); #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd tests: edge values (f64::MAX) of the power-of-two scaling helpers; refuses no user work"
+ },
  "engine/nd/src/solve.rs :: empty_nonfinite_and_refused :: assert!(solve_work_len(mode, usize::MAX, 1).is_none() && solve_work_len(mode, 1 << 33, 1).is_none() && solve_work_len(mode, 4, usize::MAX).is_none()); #0": {
   "class": "none",
   "owner": "sagebrush-matlab",
@@ -2005,6 +2100,21 @@
   "class": "none",
   "owner": "sagebrush-matlab",
   "reason": "engine/nd oracle arithmetic: f64::max as the max function in norms and backward errors (tests); refuses nothing"
+ },
+ "engine/nd/src/solve.rs :: the_audits_witnesses_in_matlab_mode :: let (x, rep, _) = run(k, &[f64::MAX], &[f64::MAX], 1, 1); #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd tests: edge values (f64::MAX, 2^-1074) of the diagonal rcond and the MATLAB-mode solve at the ends of the range; refuses no user work"
+ },
+ "engine/nd/src/solve.rs :: the_report_rcond_of_the_largest_double_is_1 :: assert_eq!(x, [1.0 / f64::MAX]); #0": {
+  "class": "none",
+  "owner": "engine/nd",
+  "reason": "refuses nothing: a unit test of rcond at the largest and smallest doubles; the census matches f64::MAX, the test's input, not a limit"
+ },
+ "engine/nd/src/solve.rs :: the_report_rcond_of_the_largest_double_is_1 :: let (x, rep, _) = run(Kernel::Scalar, &[f64::MAX], &[1.0], 1, 1); #0": {
+  "class": "none",
+  "owner": "engine/nd",
+  "reason": "refuses nothing: a unit test of rcond at the largest and smallest doubles; the census matches f64::MAX, the test's input, not a limit"
  },
  "engine/nd/src/wasm.rs :: nd_gemm_part :: max_len: isize::MAX as u64, #0": {
   "class": "none",
@@ -4371,6 +4481,16 @@
   "owner": "symbolic calculus (@sagebrush-matlab)",
   "reason": "try_limit is the name of the limit function: this line asks for a one-sided limit and refuses nothing"
  },
+ "engine/sym/src/diff.rs :: derivative_count :: None => crate::err::overflow_error(\"Python int too large to convert to C long\"), #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "Sage's own refusal of a derivative count past a C int or C long (diff(x, x, 2^63) is OverflowError in Sage 10.10), or the error kind table and tests naming it; not a Sagebrush limit"
+ },
+ "engine/sym/src/diff.rs :: derivative_count :: Some(c) if c > i32::MAX as i64 => crate::err::overflow_error(\"value too large to convert to int\"), #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "Sage's own refusal of a derivative count past a C int or C long (diff(x, x, 2^63) is OverflowError in Sage 10.10), or the error kind table and tests naming it; not a Sagebrush limit"
+ },
  "engine/sym/src/num.rs ::  :: pub const MAX_INT_BITS: u64 = 1 << 21; #0": {
   "class": "2+3",
   "owner": "symbolic engine",
@@ -4410,6 +4530,36 @@
   "class": "2+3",
   "owner": "symbolic engine",
   "row": "inv-44"
+ },
+ "engine/sym/tests/audit_a07.rs ::  :: use sagebrush_sym::{expr::*, limit::{limit, Dir}, parse::parse, series::taylor, simplify::simplify_full, to_string}; #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "a test's import of the limit function: refuses nothing"
+ },
+ "engine/sym/tests/audit_a07.rs :: lim :: to_string(&limit(&parse(f), \"x\", &zero(), dir)) #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "a test calling the limit function (a mathematical limit): refuses nothing"
+ },
+ "engine/sym/tests/audit_a07b.rs :: f1_derivative_counts_as_sage :: (\"diff(x, x, 9223372036854775808)\", SymError::Overflow(\"Python int too large to convert to C long\".into())), #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "Sage's own refusal of a derivative count past a C int or C long (diff(x, x, 2^63) is OverflowError in Sage 10.10), or the error kind table and tests naming it; not a Sagebrush limit"
+ },
+ "engine/sym/tests/audit_a07b.rs :: f1_derivative_counts_as_sage :: (\"diff(x^2, x, 18446744073709551616)\", SymError::Overflow(\"Python int too large to convert to C long\".into())), #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "Sage's own refusal of a derivative count past a C int or C long (diff(x, x, 2^63) is OverflowError in Sage 10.10), or the error kind table and tests naming it; not a Sagebrush limit"
+ },
+ "engine/sym/tests/audit_a07b.rs :: f1_derivative_counts_as_sage :: (\"diff(x^3, x, 9223372036854775807)\", SymError::Overflow(\"value too large to convert to int\".into())), #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "Sage's own refusal of a derivative count past a C int or C long (diff(x, x, 2^63) is OverflowError in Sage 10.10), or the error kind table and tests naming it; not a Sagebrush limit"
+ },
+ "engine/sym/tests/runaway_stop.rs :: n_of_erf_answers :: \"n\\u{1f}F3:sgn1{M2{F3:erf1{F3:arg1{ce}}}{F4:@max2{n1/2;}{F4:@max2{f0;}{n0/1;}}}}\", #0": {
+  "class": "none",
+  "owner": "Symbolic engine tests (Stop and runaway cases)",
+  "reason": "a fuzz request string in a test that contains @max (Sage's max_symbolic), not a limit"
  },
  "engine/sym/tests/stage2_interrupt.rs ::  :: use sagebrush_poly::{Budget, Limits}; #0": {
   "class": "none",
@@ -5551,6 +5701,11 @@
   "owner": "matplotlib mathtext (@sagebrush-matlab)",
   "reason": "\"cap\" is TeX's \\cap, the set intersection symbol (∩) in the mathtext tables, not a cap: nothing is refused"
  },
+ "lib/_graphics.py :: Line._minmax :: \"\"\"Sage's extent of the line: Python's min and max of its #0": {
+  "class": "none",
+  "owner": "plotting (graphics extent and range keywords)",
+  "reason": "xmax/max as plot range keys and Python's min/max of data, not caps"
+ },
  "lib/_graphics.py :: _plan_of :: if m == \"svg\" or (m == \"auto\" and _svg_bytes(svg) <= AUTO_SVG_MAX): #0": {
   "class": "1",
   "disposition": {
@@ -6393,15 +6548,115 @@
   "explained": true,
   "owner": "Magma compatibility/runtime memory"
  },
+ "lib/_matlab.py ::  :: _UNMEASURED_MAX_BYTES = 1 << 31 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "arrays where the host's memory can't be measured (the browser today): at most 2 GiB estimated, the legacy full-array cap for doubles and half the wasm32 4 GiB; past it memory_guard (fixed), MATLAB:nomem; measured hosts use the Ledger"
+ },
+ "lib/_matlab.py :: _admit_bytes :: if need > _UNMEASURED_MAX_BYTES: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "arrays where the host's memory can't be measured (the browser today): at most 2 GiB estimated, the legacy full-array cap for doubles and half the wasm32 4 GiB; past it memory_guard (fixed), MATLAB:nomem; measured hosts use the Ledger"
+ },
+ "lib/_matlab.py :: _admit_bytes :: raise memory_guard(what, need, _UNMEASURED_MAX_BYTES, \"one array\", record=rec, fixed=True) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "arrays where the host's memory can't be measured (the browser today): at most 2 GiB estimated, the legacy full-array cap for doubles and half the wasm32 4 GiB; past it memory_guard (fixed), MATLAB:nomem; measured hosts use the Ledger"
+ },
+ "lib/_matlab.py :: _colon_plan :: raise _err(\"Maximum variable size allowed by the program is exceeded.\") #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: a colon range with an infinite end point, as MATLAB refuses it with this message; the census matches 'Maximum' in MATLAB's text"
+ },
+ "lib/_matlab.py :: _cum :: f = (lambda A, ax: np.fmax.accumulate(A, axis=ax)) if name == \"cummax\" else (lambda A, ax: np.fmin.accumulate(A, axis=ax)) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in the names cummax and cummin and in numpy's fmax; the line picks MATLAB's NaN-omitting accumulation for cummax and cummin, not a limit on a computation"
+ },
+ "lib/_matlab.py :: _cum :: if name in (\"cummax\", \"cummin\"): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in the names cummax and cummin and in numpy's fmax; the line picks MATLAB's NaN-omitting accumulation for cummax and cummin, not a limit on a computation"
+ },
+ "lib/_matlab.py :: _made._report :: \"MATLAB:array:SizeLimitExceeded\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: a memory-guard or allocation refusal (MemoryError) of an array of 5 GB or more is reported with MATLAB's array-size-preference identifier and message instead of nomem"
+ },
+ "lib/_matlab.py :: _made._report :: raise _err(\"Requested %s (%.1fGB) array exceeds maximum array size preference (5.0GB) and might cause MATLAB \" #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: a memory-guard or allocation refusal (MemoryError) of an array of 5 GB or more is reported with MATLAB's array-size-preference identifier and message instead of nomem"
+ },
+ "lib/_matlab.py :: _mfilename :: raise _err(\"Too many input arguments.\", \"MATLAB:maxrhs\") #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing by size: the census matches 'max' in MATLAB's identifier MATLAB:maxrhs, the error for more input arguments than mfilename takes"
+ },
  "lib/_matlab.py :: _oob :: return _err(\"Index exceeds the number of array elements. Index must not exceed %d.\" % n, \"MATLAB:badsubscript\") #0": {
   "class": "none",
   "owner": "matlab (@sagebrush-matlab)",
   "reason": "refuses nothing beyond MATLAB: the census matches 'exceeds' in MATLAB's own out-of-range index message; the line raises MATLAB's error (identifier MATLAB:badsubscript, as MATLAB Online printed it) for an index past the end, not a limit on a computation"
  },
+ "lib/_matlab.py :: _oob :: return _err(\"Index in position %d exceeds array bounds. Index must not exceed %d.\" % (pos + 1, n), \"MATLAB:badsubscript\") #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the census matches 'exceeds' in MATLAB's own out-of-range message for a subscript among several; the line raises MATLAB's error (MATLAB:badsubscript, observed R2026b) for a subscript past its dimension, not a limit"
+ },
+ "lib/_matlab.py :: _refuse_huge :: raise _err(\"Requested array exceeds the maximum possible variable size.\", \"MATLAB:pmaxsize\") #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the census matches 'exceeds' and 'maximum' in MATLAB's own message; the line raises MATLAB:pmaxsize, as MATLAB R2026b does, for an array of 2^48 bytes or more, before anything is allocated"
+ },
  "lib/_matlab.py :: brace :: raise _err(\"Index exceeds the number of array elements. Index must not exceed %d.\" % _numel(obj), \"MATLAB:badsubscript\") #0": {
   "class": "none",
   "owner": "matlab (@sagebrush-matlab)",
   "reason": "refuses nothing beyond MATLAB: the census matches 'exceeds' in MATLAB's own out-of-range index message; the line raises MATLAB's error (identifier MATLAB:badsubscript, as MATLAB Online printed it) for an index past the end, not a limit on a computation"
+ },
+ "lib/_matlab.py :: repmat_ :: raise _err(\"repmat: a result of %d elements (%d bytes) is not supported in Sagebrush: at most %d bytes.\" % (total, total * size, _REPMAT_BYTES_MAX), \"MATLAB:array:SizeLimitExceeded\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "followup": "FU-B16-4"
+   }
+  },
+  "owner": "matlab",
+  "reason": "repmat's fixed result caps (8 MiB numeric, 200,000 objects), refused with MATLAB's size-preference identifier until the memory guard admits repmat's result (FU-B16-4)"
+ },
+ "lib/_matlab.py :: repmat_ :: raise _err(\"repmat: a result of %d elements is not supported in Sagebrush: at most %d for a %s array.\" % (total, _REPMAT_OBJECT_MAX, class_(x)), \"MATLAB:array:SizeLimitExceeded\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "followup": "FU-B16-4"
+   }
+  },
+  "owner": "matlab",
+  "reason": "repmat's fixed result caps (8 MiB numeric, 200,000 objects), refused with MATLAB's size-preference identifier until the memory guard admits repmat's result (FU-B16-4)"
  },
  "lib/_matlab.py :: ws_call :: raise _err(\"Too many output arguments.\", \"MATLAB:TooManyOutputs\" if name == \"clearvars\" else \"MATLAB:maxlhs\") #0": {
   "class": "none",
@@ -6423,6 +6678,11 @@
   "owner": "MATLAB assert, Octave's form (@sagebrush-matlab)",
   "reason": "assert's mismatch report: Octave's 'Abs/Rel err ... exceeds tol' wording and an integer class's saturated difference (min/max to the class range); a comparison's message, not a cap; refuses nothing"
  },
+ "lib/_matlab_classdef.py :: index_scalar :: raise _err(\"Index exceeds the number of array elements. Index must not exceed 1.\", \"MATLAB:badsubscript\") #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing by size: MATLAB's error for an index past an object's one element (MATLAB:badsubscript); arrays of objects are the next stage"
+ },
  "lib/_matlab_cpow.py ::  :: _RESCUE_MAX = 100000 #0": {
   "class": "3",
   "owner": "MATLAB numeric",
@@ -6437,6 +6697,286 @@
   "class": "3",
   "owner": "MATLAB numeric",
   "row": "inv-22"
+ },
+ "lib/_matlab_data.py ::  :: maxk_ = _topk(\"maxk\") #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in the name maxk; the line names or documents maxk and mink, which take the k largest or smallest elements, not a limit on a computation"
+ },
+ "lib/_matlab_data.py :: _col_median :: hi = _m._take_along(S, np.maximum(n // 2, 0).reshape(1, -1), 0)[0] #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'maximum' in np.maximum, which keeps a sorted column's median or quantile index at least 0 or 1 (an empty column's); not a limit"
+ },
+ "lib/_matlab_data.py :: _col_median :: lo = _m._take_along(S, np.maximum((n - 1) // 2, 0).reshape(1, -1), 0)[0] #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'maximum' in np.maximum, which keeps a sorted column's median or quantile index at least 0 or 1 (an empty column's); not a limit"
+ },
+ "lib/_matlab_data.py :: _col_quantile :: lo = np.clip(np.floor(t).astype(np.int64), 1, np.maximum(n - 1, 1)) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'maximum' in np.maximum, which keeps a sorted column's median or quantile index at least 0 or 1 (an empty column's); not a limit"
+ },
+ "lib/_matlab_data.py :: _col_std :: v = ss / np.maximum(n - 1, 1).astype(ss.dtype) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: np.maximum(n - 1, 1) is the standard deviation's divisor, n - 1 and at least 1 (one value gives 0); not a limit"
+ },
+ "lib/_matlab_data.py :: _fill_vector :: def _fill_vector(x, miss, t, method, param, endv, maxgap): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in MATLAB's 'MaxGap', fillmissing's own argument that leaves wider gaps unfilled, as MATLAB's page describes; not a Sagebrush limit"
+ },
+ "lib/_matlab_data.py :: _fill_vector :: if maxgap is not None: #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in MATLAB's 'MaxGap', fillmissing's own argument that leaves wider gaps unfilled, as MATLAB's page describes; not a Sagebrush limit"
+ },
+ "lib/_matlab_data.py :: _fill_vector :: im, _ = _fill_vector(np.array(x.imag), miss, t, method, _part(param, 1), _part(endv, 1), maxgap) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxgap, MATLAB's 'MaxGap' argument passed on to each part of complex data; not a Sagebrush limit"
+ },
+ "lib/_matlab_data.py :: _fill_vector :: prev_k = np.maximum.accumulate(np.where(known, pos, -1)) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: np.maximum/np.minimum find the known value before or after each entry and keep its index in range; not a limit"
+ },
+ "lib/_matlab_data.py :: _fill_vector :: prev_k = np.maximum.accumulate(np.where(known, pos, -1)) #1": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: np.maximum/np.minimum find the known value before or after each entry and keep its index in range; not a limit"
+ },
+ "lib/_matlab_data.py :: _fill_vector :: prev_v = np.where(prev_k >= 0, x[np.maximum(prev_k, 0)], _math.nan) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: np.maximum/np.minimum find the known value before or after each entry and keep its index in range; not a limit"
+ },
+ "lib/_matlab_data.py :: _fill_vector :: re, _ = _fill_vector(np.array(x.real), miss, t, method, _part(param, 0), _part(endv, 0), maxgap) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxgap, MATLAB's 'MaxGap' argument passed on to each part of complex data; not a Sagebrush limit"
+ },
+ "lib/_matlab_data.py :: _fill_vector :: size = np.where(inner, t[np.minimum(next_k, n - 1)] - t[np.maximum(prev_k, 0)], 0.0) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: np.maximum/np.minimum find the known value before or after each entry and keep its index in range; not a limit"
+ },
+ "lib/_matlab_data.py :: _fill_vector :: want = want & (size <= maxgap) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in MATLAB's 'MaxGap', fillmissing's own argument that leaves wider gaps unfilled, as MATLAB's page describes; not a Sagebrush limit"
+ },
+ "lib/_matlab_data.py :: _fill_vector.nearest :: dp = np.where(prev_k >= 0, t - t[np.maximum(prev_k, 0)], _math.inf) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: np.maximum/np.minimum find the known value before or after each entry and keep its index in range; not a limit"
+ },
+ "lib/_matlab_data.py :: _fit_rows :: s = np.maximum(np.max(np.abs(x), axis=1, keepdims=True), 1.0) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' (dmax, np.maximum or np.max): smoothdata's local-fit window's half width, the farthest sample's distance, or its offsets' scale, not a limit on a computation"
+ },
+ "lib/_matlab_data.py :: _fit_windows :: dmax = np.maximum(i - lo, lo + m - 1 - i) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' (dmax, np.maximum or np.max): smoothdata's local-fit window's half width, the farthest sample's distance, or its offsets' scale, not a limit on a computation"
+ },
+ "lib/_matlab_data.py :: _fit_windows :: return lo, m, dmax #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' (dmax, np.maximum or np.max): smoothdata's local-fit window's half width, the farthest sample's distance, or its offsets' scale, not a limit on a computation"
+ },
+ "lib/_matlab_data.py :: _local_fit :: base = _tricube(x, dmax[b0:b1]) if tricube else np.ones(x.shape) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' (dmax, np.maximum or np.max): smoothdata's local-fit window's half width, the farthest sample's distance, or its offsets' scale, not a limit on a computation"
+ },
+ "lib/_matlab_data.py :: _local_fit :: lo, m, dmax = _fit_windows(n, kb, kf) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' (dmax, np.maximum or np.max): smoothdata's local-fit window's half width, the farthest sample's distance, or its offsets' scale, not a limit on a computation"
+ },
+ "lib/_matlab_data.py :: _local_fit :: w = _tricube(x, np.maximum(-keys, keys + m - 1)) if tricube else np.ones(x.shape) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' (dmax, np.maximum or np.max): smoothdata's local-fit window's half width, the farthest sample's distance, or its offsets' scale, not a limit on a computation"
+ },
+ "lib/_matlab_data.py :: _moving :: k = kb + kf + 1 - (np.minimum(i + kf, L - 1) - np.maximum(i - kb, 0) + 1) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in np.maximum; the line counts each window's positions outside the data, whose fill values a moving sum takes in at once, not a limit on a computation"
+ },
+ "lib/_matlab_data.py :: _moving :: res = np.minimum(res, v) if stat == \"min\" else np.maximum(res, v) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in np.maximum; the line takes a moving maximum's (or minimum's) fill value into each window's statistic, not a limit on a computation"
+ },
+ "lib/_matlab_data.py :: _topk.f :: \"\"\"[B, I] = maxk(A, k, dim, 'ComparisonMethod', c): the k largest (mink: smallest) elements along dim, in order, #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in the name maxk; the line names or documents maxk and mink, which take the k largest or smallest elements, not a limit on a computation"
+ },
+ "lib/_matlab_data.py :: _topk.f :: equal elements in their order in A; k past the dimension's length sorts it all (MATLAB's maxk page); by #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in the name maxk; the line names or documents maxk and mink, which take the k largest or smallest elements, not a limit on a computation"
+ },
+ "lib/_matlab_data.py :: _topk.f :: sargs = [float(axis + 1), _m.Char(\"descend\" if which == \"maxk\" else \"ascend\"), _m.Char(\"MissingPlacement\"), _m.Char(\"last\")] #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in the name maxk; the line names or documents maxk and mink, which take the k largest or smallest elements, not a limit on a computation"
+ },
+ "lib/_matlab_data.py :: _tricube :: \"\"\"(1 - |x/dmax|^3)^3 inside the half width dmax, 0 at and past it (1 where dmax is 0)\"\"\" #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' (dmax, np.maximum or np.max): smoothdata's local-fit window's half width, the farthest sample's distance, or its offsets' scale, not a limit on a computation"
+ },
+ "lib/_matlab_data.py :: _tricube :: d = np.asarray(dmax, dtype=np.float64) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' (dmax, np.maximum or np.max): smoothdata's local-fit window's half width, the farthest sample's distance, or its offsets' scale, not a limit on a computation"
+ },
+ "lib/_matlab_data.py :: _tricube :: def _tricube(x, dmax): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' (dmax, np.maximum or np.max): smoothdata's local-fit window's half width, the farthest sample's distance, or its offsets' scale, not a limit on a computation"
+ },
+ "lib/_matlab_data.py :: fillmissing_ :: and 'EndValues', 'MaxGap', 'SamplePoints' and 'MissingLocations': A's missing values (NaN in double and single #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in MATLAB's 'MaxGap', fillmissing's own argument that leaves wider gaps unfilled, as MATLAB's page describes; not a Sagebrush limit"
+ },
+ "lib/_matlab_data.py :: fillmissing_ :: elif key == \"maxgap\": #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in MATLAB's 'MaxGap', fillmissing's own argument that leaves wider gaps unfilled, as MATLAB's page describes; not a Sagebrush limit"
+ },
+ "lib/_matlab_data.py :: fillmissing_ :: endv, maxgap, sp, loc = \"extrap\", None, None, None #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in MATLAB's 'MaxGap', fillmissing's own argument that leaves wider gaps unfilled, as MATLAB's page describes; not a Sagebrush limit"
+ },
+ "lib/_matlab_data.py :: fillmissing_ :: if key not in (\"endvalues\", \"maxgap\", \"samplepoints\", \"missinglocations\") or not args: #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in MATLAB's 'MaxGap', fillmissing's own argument that leaves wider gaps unfilled, as MATLAB's page describes; not a Sagebrush limit"
+ },
+ "lib/_matlab_data.py :: fillmissing_ :: maxgap = _scalar(val) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in MATLAB's 'MaxGap', fillmissing's own argument that leaves wider gaps unfilled, as MATLAB's page describes; not a Sagebrush limit"
+ },
+ "lib/_matlab_data.py :: fillmissing_ :: out[:, c], tf[:, c] = _fill_vector(F[:, c], Fm[:, c], t, method, p, endv, maxgap) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in MATLAB's 'MaxGap', fillmissing's own argument that leaves wider gaps unfilled, as MATLAB's page describes; not a Sagebrush limit"
+ },
+ "lib/_matlab_data.py :: fillmissing_ :: raise _err(\"MaxGap must be a positive numeric scalar.\") #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in MATLAB's 'MaxGap', fillmissing's own argument that leaves wider gaps unfilled, as MATLAB's page describes; not a Sagebrush limit"
+ },
+ "lib/_matlab_data.py :: fillmissing_ :: raise _err(\"fillmissing: the name-value arguments are 'EndValues', 'MaxGap', 'SamplePoints' and 'MissingLocations'.\") #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in MATLAB's 'MaxGap', fillmissing's own argument that leaves wider gaps unfilled, as MATLAB's page describes; not a Sagebrush limit"
+ },
+ "lib/_matlab_data.py :: fillmissing_ :: wider than MaxGap left; TF marks the entries filled\"\"\" #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in MATLAB's 'MaxGap', fillmissing's own argument that leaves wider gaps unfilled, as MATLAB's page describes; not a Sagebrush limit"
+ },
+ "lib/_matlab_data.py :: rescale_ :: \"\"\"R = rescale(A, l, u, 'InputMin', m, 'InputMax', M): A's elements scaled linearly to [l, u] (0 and 1 by default) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in MATLAB's argument names ('InputMax', 'OutMinGreaterThanOutMax') and in rescale's description; the line names an argument, it is not a limit"
+ },
+ "lib/_matlab_data.py :: rescale_ :: \"MATLAB:rescale:OutMinGreaterThanOutMax\") #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in MATLAB's argument names ('InputMax', 'OutMinGreaterThanOutMax') and in rescale's description; the line names an argument, it is not a limit"
+ },
+ "lib/_matlab_data.py :: rescale_ :: Mx = _real_data(_md(opts[\"inputmax\"]), \"rescale\", \"in its bounds\") #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in MATLAB's argument names ('InputMax', 'OutMinGreaterThanOutMax') and in rescale's description; the line names an argument, it is not a limit"
+ },
+ "lib/_matlab_data.py :: rescale_ :: R = np.where(np.isnan(R), R, np.minimum(np.maximum(R, lo), hi)) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: rescale's results held to the interval [l, u], MATLAB's clipping of the data to [InputMin, InputMax]; not a limit"
+ },
+ "lib/_matlab_data.py :: rescale_ :: if \"inputmax\" in opts: #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in MATLAB's argument names ('InputMax', 'OutMinGreaterThanOutMax') and in rescale's description; the line names an argument, it is not a limit"
+ },
+ "lib/_matlab_data.py :: rescale_ :: if key not in (\"inputmin\", \"inputmax\") or not args: #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in MATLAB's argument names ('InputMax', 'OutMinGreaterThanOutMax') and in rescale's description; the line names an argument, it is not a limit"
+ },
+ "lib/_matlab_data.py :: rescale_ :: raise _err(\"rescale: the name-value arguments are 'InputMin' and 'InputMax'.\") #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in MATLAB's argument names ('InputMax', 'OutMinGreaterThanOutMax') and in rescale's description; the line names an argument, it is not a limit"
+ },
+ "lib/_matlab_data.py :: rescale_ :: sc = np.maximum(np.abs(m), np.abs(Mx)) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the extrema's largest magnitude, which scales a range that overflows; not a limit"
+ },
+ "lib/_matlab_data.py :: writematrix_ :: \"\"\"writematrix(A, filename, 'Delimiter', d, 'WriteMode', m, 'FileType', 'text'): a delimited text file (.txt, .dat #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'limit' in the option name Delimiter (and writematrix's other option names); the line reads writematrix's options, not a limit on a computation"
+ },
+ "lib/_matlab_data.py :: writematrix_ :: elif nm == \"filetype\" and _istext(val) and _text(val).lower() in (\"text\", \"delimitedtext\"): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'limit' in the option name Delimiter (and writematrix's other option names); the line reads writematrix's options, not a limit on a computation"
+ },
+ "lib/_matlab_data.py :: writematrix_ :: elif nm in (\"delimiter\", \"writemode\", \"filetype\"): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'limit' in the option name Delimiter (and writematrix's other option names); the line reads writematrix's options, not a limit on a computation"
+ },
+ "lib/_matlab_data.py :: writematrix_ :: if nm == \"delimiter\" and _istext(val) and _text(val).lower() in _DELIMS: #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'limit' in the option name Delimiter (and writematrix's other option names); the line reads writematrix's options, not a limit on a computation"
+ },
+ "lib/_matlab_extra.py :: _map_new :: raise _err(\"Specified KeyType is not valid.\", \"MATLAB:Containers:Map:UnsupportedKeyType\") #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the census matches a word of containers.Map's own error for an unsupported KeyType or ValueType (MATLAB:Containers:Map:Unsupported...); the line validates the option, it is not a limit on a computation"
+ },
+ "lib/_matlab_extra.py :: _map_new :: raise _err(\"Specified ValueType is not valid.\", \"MATLAB:Containers:Map:UnsupportedValueType\") #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the census matches a word of containers.Map's own error for an unsupported KeyType or ValueType (MATLAB:Containers:Map:Unsupported...); the line validates the option, it is not a limit on a computation"
+ },
+ "lib/_matlab_extra.py :: readmatrix_ :: \"\"\"readmatrix(filename, 'Delimiter', d, 'NumHeaderLines', n, 'OutputType', t): a delimited text file's numbers #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'limit' in the option name Delimiter (and readmatrix's documentation of it); the line reads readmatrix's options, not a limit on a computation"
+ },
+ "lib/_matlab_extra.py :: readmatrix_ :: as a matrix. The delimiter (comma, tab, semicolon, bar or spaces) and the header lines (leading lines that are #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'limit' in the option name Delimiter (and readmatrix's documentation of it); the line reads readmatrix's options, not a limit on a computation"
+ },
+ "lib/_matlab_extra.py :: readmatrix_ :: if nm == \"delimiter\": #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'limit' in the option name Delimiter (and readmatrix's documentation of it); the line reads readmatrix's options, not a limit on a computation"
+ },
+ "lib/_matlab_extra.py :: readmatrix_.split :: \"\"\"the line's fields: double-quoted fields may hold the delimiter (a doubled quote is a quote in one)\"\"\" #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'limit' in the word delimiter of readmatrix's field splitter's documentation; not a limit on a computation"
  },
  "lib/_matlab_files.py :: _left_out :: \"\"\"the folders genpath leaves out: private, resources, @class, +namespace and hidden ones\"\"\" #0": {
   "class": "none",
@@ -6649,6 +7189,491 @@
   "owner": "MATLAB JSON (@sagebrush-matlab)",
   "reason": "parser protection for untrusted JSON text, as lib/_matlab_mat.py's bounds: jsondecode refuses a text over 2^26 characters, or nested more than 512 deep, before it is parsed"
  },
+ "lib/_matlab_krylov.py ::  :: 1: \"the maximum number of iterations was reached\", #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in a solver's message, MATLAB's wording for why it stopped (its own maxit reached, or a scalar out of range), not a limit Sagebrush imposes"
+ },
+ "lib/_matlab_krylov.py ::  :: 4: \"a scalar quantity became too small or too large to continue computing\", #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in a solver's message, MATLAB's wording for why it stopped (its own maxit reached, or a scalar out of range), not a limit Sagebrush imposes"
+ },
+ "lib/_matlab_krylov.py ::  :: desired tolerance 1e-12 / because the maximum number of iterations was reached. / The iterate returned (number 0) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in a solver's message, MATLAB's wording for why it stopped (its own maxit reached, or a scalar out of range), not a limit Sagebrush imposes"
+ },
+ "lib/_matlab_krylov.py :: _Budget :: class _Budget: #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _History :: \"\"\"a residual history whose every entry is admitted (_Budget.take) before it is appended\"\"\" #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _History.__init__ :: def __init__(self, budget, first=()): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _History.__init__ :: self.budget = budget #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _History.append :: self.budget.take() #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _Op.prepare :: def prepare(self, budget, cplx): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _Op.prepare :: self.F = L.factor(v, \"The preconditioner's sparse LU\", ledger=budget) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _Op.retained :: in the same budget)\"\"\" #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _bicgstab :: def _bicgstab(op, b, tol, maxit, M, x0, budget): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _bicgstab :: for ii in range(1, maxit + 1): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: _bicgstab :: resvec = _History(budget, [normr]) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _gmres :: def _gmres(op, b, tol, restart, outer, M, x0, n, budget): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _gmres :: resvec = _History(budget, [normr]) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _gmres_inner :: \"\"\"(inner iterations per cycle, outer cycles) from gmres's restart and maxit, as its page gives them\"\"\" #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: _gmres_inner :: def _gmres_inner(n, restart, maxit): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: _gmres_inner :: return (min(n, 10) if maxit is None else min(maxit, n)), 1 #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: _gmres_inner :: return restart, (min(-(-n // restart), 10) if maxit is None else maxit) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: _gmres_work :: def _gmres_work(n, restart, maxit): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: _gmres_work :: inner, outer = _gmres_inner(n, restart, maxit) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: _its :: \"\"\"the iterations a short-recurrence solver may run: maxit, or the pages' default, min(n, 20)\"\"\" #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: _its :: def _its(n, maxit): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: _its :: return min(n, 20) if maxit is None else maxit #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: _lsqr :: def _lsqr(op, b, tol, maxit, M, x0, budget): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _lsqr :: for ii in range(1, maxit + 1): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: _lsqr :: resvec, lsvec = _History(budget, [beta]), _History(budget) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _minres :: Lanczos process restarts from the true residual, every step still counted against maxit, and from then on the #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: _minres :: def _minres(op, b, tol, maxit, M, x0, budget): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _minres :: if ii >= maxit: #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: _minres :: resvec = _History(budget, [normr]) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _minres :: while ii < maxit: #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: _nan_rhs :: (minres) or [0 0] (gmres). Otherwise pcg and minres flag 1 (maxit reached), x all NaN, iter maxit, resvec #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'maxit', MATLAB's iteration-limit argument, which sets the NaN-in-b answer's iteration count and history length as MATLAB's do; each history entry admitted by the solver's memory budget"
+ },
+ "lib/_matlab_krylov.py :: _nan_rhs :: at iteration 0, x0 returned, resvec [NaN], flag 2 preconditioned, else flag 1 at maxit 0 and 4 (a scalar #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'maxit', MATLAB's iteration-limit argument, which sets the NaN-in-b answer's iteration count and history length as MATLAB's do; each history entry admitted by the solver's memory budget"
+ },
+ "lib/_matlab_krylov.py :: _nan_rhs :: def _nan_rhs(fname, nargout, b, x0, tol, budget, maxit=0, inner=0, outer=0, capped=False, M=None, name=None): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _nan_rhs :: elif fname == \"bicgstab\" and maxit == 1: #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'maxit', MATLAB's iteration-limit argument, which sets the NaN-in-b answer's iteration count and history length as MATLAB's do; each history entry admitted by the solver's memory budget"
+ },
+ "lib/_matlab_krylov.py :: _nan_rhs :: elif maxit == 0 and fname != \"minres\" and not (pre and fname == \"gmres\"): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'maxit', MATLAB's iteration-limit argument, which sets the NaN-in-b answer's iteration count and history length as MATLAB's do; each history entry admitted by the solver's memory budget"
+ },
+ "lib/_matlab_krylov.py :: _nan_rhs :: flag 2); minres takes maxit 0 as 1. Preconditioned, from maxit 1 (minres from 0), pcg, minres, gmres and bicgstab #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'maxit', MATLAB's iteration-limit argument, which sets the NaN-in-b answer's iteration count and history length as MATLAB's do; each history entry admitted by the solver's memory budget"
+ },
+ "lib/_matlab_krylov.py :: _nan_rhs :: flag 4 (a scalar quantity NaN) at iteration 2, resvec 2 maxit + 1 entries, 3 NaNs then zeros, x all NaN; lsqr #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'maxit', MATLAB's iteration-limit argument, which sets the NaN-in-b answer's iteration count and history length as MATLAB's do; each history entry admitted by the solver's memory budget"
+ },
+ "lib/_matlab_krylov.py :: _nan_rhs :: flag, x, it, count = (2 if pre else 1 if maxit == 0 else 4), x0, 0, 1 #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'maxit', MATLAB's iteration-limit argument, which sets the NaN-in-b answer's iteration count and history length as MATLAB's do; each history entry admitted by the solver's memory budget"
+ },
+ "lib/_matlab_krylov.py :: _nan_rhs :: flag, x, it, count, nans = 4, xnan, 2, 2 * maxit + 1, 3 #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'maxit', MATLAB's iteration-limit argument, which sets the NaN-in-b answer's iteration count and history length as MATLAB's do; each history entry admitted by the solver's memory budget"
+ },
+ "lib/_matlab_krylov.py :: _nan_rhs :: m = max(maxit, 1) if fname == \"minres\" else maxit #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'maxit', MATLAB's iteration-limit argument, which sets the NaN-in-b answer's iteration count and history length as MATLAB's do; each history entry admitted by the solver's memory budget"
+ },
+ "lib/_matlab_krylov.py :: _nan_rhs :: maxit + 1 NaNs; gmres flag 1, x all NaN, iter [0 0], resvec inner*outer + 1 NaNs, its last 0 where maxit reached #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'maxit', MATLAB's iteration-limit argument, which sets the NaN-in-b answer's iteration count and history length as MATLAB's do; each history entry admitted by the solver's memory budget"
+ },
+ "lib/_matlab_krylov.py :: _nan_rhs :: maxit 0: pcg, bicgstab and gmres do nothing: flag 1, x0 returned, iter 0, resvec [NaN] (gmres preconditioned #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'maxit', MATLAB's iteration-limit argument, which sets the NaN-in-b answer's iteration count and history length as MATLAB's do; each history entry admitted by the solver's memory budget"
+ },
+ "lib/_matlab_krylov.py :: _nan_rhs :: quantity NaN) from maxit 1. name: gmres's name in its message (gmres(restart) when it #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'maxit', MATLAB's iteration-limit argument, which sets the NaN-in-b answer's iteration count and history length as MATLAB's do; each history entry admitted by the solver's memory budget"
+ },
+ "lib/_matlab_krylov.py :: _nan_rhs :: resvec = _History(budget) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _nan_rhs :: when it restarts, else once from maxit 2; bicgstab at maxit 1 flag 1 at iteration 1, resvec 3 NaNs, from maxit 2 #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'maxit', MATLAB's iteration-limit argument, which sets the NaN-in-b answer's iteration count and history length as MATLAB's do; each history entry admitted by the solver's memory budget"
+ },
+ "lib/_matlab_krylov.py :: _pcg :: def _pcg(op, b, tol, maxit, M, x0, budget): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _pcg :: for ii in range(1, maxit + 1): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: _pcg :: resvec = _History(budget, [normr]) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _setup :: \"\"\"the problem from a solver's arguments: (A, b, [restart,] tol, maxit, M1, M2, x0), as its page lists them; its #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: _setup :: budget = _Budget(\"%s of a system of %d unknowns\" % (fname, N)) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _setup :: budget.reserve(per * (N * count + extra) + C_HDR * (count + 2 * lists) + C_LIST * lists #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _setup :: budget.reserved = first #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _setup :: count, extra, history = vectors(max(m, n), r, maxit) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches max() choosing the problem's length for the memory charged, which is admitted by _m._admit_bytes, not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _setup :: histories)), admitted before any vector is made (_Budget)\"\"\" #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _setup :: maxit = None if _empty(maxit) else _scalar_arg(maxit, fname, \"maxit\", None, integer=True) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: _setup :: maxit = a.get(\"maxit\") #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: _setup :: names = [\"A\", \"b\"] + ([\"restart\"] if restart else []) + [\"tol\", \"maxit\", \"M1\", \"M2\", \"x0\"] #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: _setup :: o.prepare(budget, data_cplx) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _setup :: return op, bv, tol, maxit, r, _Precond(pre), x0v, m, n, cplx, budget #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: _setup :: work, vectors(n, restart, maxit) -> (vectors of the problem's length, other elements, (history entries at most, #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: bicgstab_ :: \"\"\"[x, flag, relres, iter, resvec] = bicgstab(A, b, tol, maxit, M1, M2, x0): the biconjugate gradients #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: bicgstab_ :: maxit = min(n, 20) if maxit is None else maxit #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: bicgstab_ :: nan = _nan_rhs(\"bicgstab\", nargout, b, x0, tol, budget, maxit, M=M) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: bicgstab_ :: op, b, tol, maxit, _, M, x0, m, n, cplx, budget = _setup(\"bicgstab\", nargout, args, #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: bicgstab_ :: stabilized method, right preconditioned by M = M1*M2; tol 1e-6 and maxit min(size(A,1), 20) by default; iter #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: bicgstab_ :: x, flag, relres, it, resvec, stop = _bicgstab(op, b, tol, maxit, M, x0, budget) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: gmres_ :: \"\"\"[x, flag, relres, iter, resvec] = gmres(A, b, restart, tol, maxit, M1, M2, x0): the generalized minimum #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: gmres_ :: \"maximum number of outer iterations to %d.\" % (maxit, n), \"MATLAB:gmres:tooManyInnerItsMaxit\") #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: MATLAB's own warning (MATLAB:gmres:tooManyInnerItsMaxit), maxit capped at size(A,1) as MATLAB caps it, the census matching 'Maximum' in its text"
+ },
+ "lib/_matlab_krylov.py :: gmres_ :: M = M1*M2; tol 1e-6; maxit outer iterations, min(ceil(size(A,1)/restart), 10) by default, or min(size(A,1), 10) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: gmres_ :: _m.warning_(\"Maximum number of outer iterations is %d but should be bounded by size(A,1). Setting the \" #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: MATLAB's own warning (MATLAB:gmres:tooManyInnerItsMaxit), maxit capped at size(A,1) as MATLAB caps it, the census matching 'Maximum' in its text"
+ },
+ "lib/_matlab_krylov.py :: gmres_ :: capped=not restarts and maxit is not None and maxit >= n, M=M, name=name) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'maxit', MATLAB's iteration-limit argument, which sets the NaN-in-b answer's iteration count and history length as MATLAB's do; each history entry admitted by the solver's memory budget"
+ },
+ "lib/_matlab_krylov.py :: gmres_ :: if not restarts and maxit is not None and maxit > n: #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: MATLAB's own warning (MATLAB:gmres:tooManyInnerItsMaxit), maxit capped at size(A,1) as MATLAB caps it, the census matching 'Maximum' in its text"
+ },
+ "lib/_matlab_krylov.py :: gmres_ :: inner, outer = _gmres_inner(n, restart, maxit) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: gmres_ :: nan = _nan_rhs(\"gmres\", nargout, b, x0, tol, budget, maxit, inner=inner, outer=outer, #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'maxit', MATLAB's iteration-limit argument, which sets the NaN-in-b answer's iteration count and history length as MATLAB's do; each history entry admitted by the solver's memory budget"
+ },
+ "lib/_matlab_krylov.py :: gmres_ :: op, b, tol, maxit, restart, M, x0, m, n, cplx, budget = _setup(\"gmres\", nargout, args, _gmres_work, restart=True) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: gmres_ :: x, flag, relres, it, resvec, stop = _gmres(op, b, tol, max(inner, 1), outer if inner else 0, M, x0, n, budget) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: lsqr_ :: \"\"\"[x, flag, relres, iter, resvec, lsvec] = lsqr(A, b, tol, maxit, M1, M2, x0): least squares by LSQR for any #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: lsqr_ :: maxit = min(m, 20) if maxit is None else maxit #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: lsqr_ :: nan = _nan_rhs(\"lsqr\", nargout, b, x0, tol, budget, maxit, M=M) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: lsqr_ :: op, b, tol, maxit, _, M, x0, m, n, cplx, budget = _setup(\"lsqr\", nargout, args, #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: lsqr_ :: preconditioned by an n-by-n M = M1*M2; tol 1e-6 and maxit min(size(A,1), 20) by default (the page's); lsvec the #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: lsqr_ :: x, flag, relres, it, resvec, lsvec, stop = _lsqr(op, b, tol, maxit, M, x0, budget) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: minres_ :: \"\"\"[x, flag, relres, iter, resvec] = minres(A, b, tol, maxit, M1, M2, x0): the minimum residual method for a #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: minres_ :: maxit = min(n, 20) if maxit is None else maxit #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: minres_ :: nan = _nan_rhs(\"minres\", nargout, b, x0, tol, budget, maxit, M=M) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: minres_ :: op, b, tol, maxit, _, M, x0, m, n, cplx, budget = _setup(\"minres\", nargout, args, #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: minres_ :: tol 1e-6 and maxit min(size(A,1), 20) by default. The sixth output, resveccg, is not supported in Sagebrush\"\"\" #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: minres_ :: x, flag, relres, it, resvec, stop = _minres(op, b, tol, maxit, M, x0, budget) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: pcg_ :: \"\"\"[x, flag, relres, iter, resvec] = pcg(A, b, tol, maxit, M1, M2, x0): preconditioned conjugate gradients for a #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: pcg_ :: maxit = min(n, 20) if maxit is None else maxit #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: pcg_ :: nan = _nan_rhs(\"pcg\", nargout, b, x0, tol, budget, maxit, M=M) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: pcg_ :: op, b, tol, maxit, _, M, x0, m, n, cplx, budget = _setup(\"pcg\", nargout, args, #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
+ "lib/_matlab_krylov.py :: pcg_ :: preconditioner, matrices or handles returning M\\\\x; tol 1e-6 and maxit min(size(A,1), 20) by default\"\"\" #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in maxit, MATLAB's name for the iteration count the caller chooses (default min(size(A,1), 20), or gmres's), which the solvers run up to as MATLAB does; the work each iteration does is admitted before the first"
+ },
+ "lib/_matlab_krylov.py :: pcg_ :: x, flag, relres, it, resvec, stop = _pcg(op, b, tol, maxit, M, x0, budget) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing itself: the census matches 'budget', the solver's memory ledger, whose every reservation is admitted as the total owned by _m._admit_bytes (the memory guard), not a limit of its own"
+ },
  "lib/_matlab_lu.py ::  :: - Work: matlab.lu_work (unlimited by default) is charged before each chunk #0": {
   "class": "none",
   "owner": "MATLAB sparse linear algebra"
@@ -6685,7 +7710,7 @@
   "class": "none",
   "owner": "MATLAB sparse linear algebra"
  },
- "lib/_matlab_lu.py :: solve :: \"\"\"S \\\\ Bm for a square sparse S, n > MAX_DENSE_SOLVE, by its band or its #0": {
+ "lib/_matlab_lu.py :: solve :: \"\"\"S \\\\ Bm for a square sparse S, n > MAX_DENSE_SOLVE, by substitution, its #0": {
   "class": "none",
   "owner": "MATLAB sparse linear algebra"
  },
@@ -6749,6 +7774,11 @@
   "owner": "file formats/runtime",
   "row": "inv-32"
  },
+ "lib/_matlab_numeric.py ::  :: _CAP_PLANES = {\"xmin\": (1, 0), \"xmax\": (1, 1), \"ymin\": (0, 0), \"ymax\": (0, 1), \"zmin\": (2, 0), \"zmax\": (2, 1)} #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in MATLAB's names of the volume's boundary planes ('xmax', 'ymax', 'zmax'), which isocaps takes as options; the line names or lists those planes, it is not a limit"
+ },
  "lib/_matlab_numeric.py ::  :: _CUBIC_SETUP_MAX = 1_000_000 #0": {
   "class": "3",
   "owner": "MATLAB interpolation",
@@ -6764,6 +7794,356 @@
   "owner": "MATLAB interpolation",
   "row": "inv-21"
  },
+ "lib/_matlab_numeric.py :: interp_method :: raise _err(\"%s: the '%s' method is not supported in Sagebrush.\" % (fname, method), \"Sagebrush:%s:unsupportedMethod\" % fname) #0": {
+  "class": "coverage",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "interp3 and slice refuse the interpolation methods Sagebrush doesn't implement (makima, and next and previous, which MATLAB's interp3 page doesn't list): an unsupported option, not a cap"
+ },
+ "lib/_matlab_numeric.py :: isocaps_mesh :: def isocaps_mesh(x, y, z, V, iso, below=False, planes=(\"xmin\", \"xmax\", \"ymin\", \"ymax\", \"zmin\", \"zmax\"), held=0): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in MATLAB's names of the volume's boundary planes ('xmax', 'ymax', 'zmax'), which isocaps takes as options; the line names or lists those planes, it is not a limit"
+ },
+ "lib/_matlab_ode_stiff.py ::  :: - ode15s is the variable-order (1 to MaxOrder, 5 by default) numerical differentiation formulas of section 2, kappa #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in the documentation of odeset's MaxOrder and MaxStep options; not a limit on a computation"
+ },
+ "lib/_matlab_ode_stiff.py :: _NDF :: \"\"\"ode15s's steps: the numerical differentiation formulas of orders 1 to maxorder in backward differences\"\"\" #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in the documentation of odeset's MaxOrder and MaxStep options; not a limit on a computation"
+ },
+ "lib/_matlab_ode_stiff.py :: _NDF.__init__ :: def __init__(self, fun, jac, M, wnorm, maxorder, bdf, n): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is odeset's own MaxOrder or MaxStep option (its documented default and range, set by the user), which bounds the formulas' order or the step as MATLAB's do; not a limit Sagebrush adds"
+ },
+ "lib/_matlab_ode_stiff.py :: _NDF.__init__ :: self.maxorder = maxorder #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is odeset's own MaxOrder or MaxStep option (its documented default and range, set by the user), which bounds the formulas' order or the step as MATLAB's do; not a limit Sagebrush adds"
+ },
+ "lib/_matlab_ode_stiff.py :: _NDF.start :: self.D = np.zeros((self.n, self.maxorder + 3)) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is odeset's own MaxOrder or MaxStep option (its documented default and range, set by the user), which bounds the formulas' order or the step as MATLAB's do; not a limit Sagebrush adds"
+ },
+ "lib/_matlab_ode_stiff.py :: _NDF.step :: _rescale(D, k, hmax / h) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is odeset's own MaxOrder or MaxStep option (its documented default and range, set by the user), which bounds the formulas' order or the step as MATLAB's do; not a limit Sagebrush adds"
+ },
+ "lib/_matlab_ode_stiff.py :: _NDF.step :: def step(self, tf, maxstep, direction): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is odeset's own MaxOrder or MaxStep option (its documented default and range, set by the user), which bounds the formulas' order or the step as MATLAB's do; not a limit Sagebrush adds"
+ },
+ "lib/_matlab_ode_stiff.py :: _NDF.step :: hmax = direction * maxstep #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is odeset's own MaxOrder or MaxStep option (its documented default and range, set by the user), which bounds the formulas' order or the step as MATLAB's do; not a limit Sagebrush adds"
+ },
+ "lib/_matlab_ode_stiff.py :: _NDF.step :: if abs(h) > maxstep: #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is odeset's own MaxOrder or MaxStep option (its documented default and range, set by the user), which bounds the formulas' order or the step as MATLAB's do; not a limit Sagebrush adds"
+ },
+ "lib/_matlab_ode_stiff.py :: _NDF.step :: if k < self.maxorder else _math.inf #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is odeset's own MaxOrder or MaxStep option (its documented default and range, set by the user), which bounds the formulas' order or the step as MATLAB's do; not a limit Sagebrush adds"
+ },
+ "lib/_matlab_ode_stiff.py :: _NDF.step :: self.h = h = hmax #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is odeset's own MaxOrder or MaxStep option (its documented default and range, set by the user), which bounds the formulas' order or the step as MATLAB's do; not a limit Sagebrush adds"
+ },
+ "lib/_matlab_ode_stiff.py :: _Rosenbrock.step :: def step(self, tf, maxstep, direction): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is odeset's own MaxOrder or MaxStep option (its documented default and range, set by the user), which bounds the formulas' order or the step as MATLAB's do; not a limit Sagebrush adds"
+ },
+ "lib/_matlab_ode_stiff.py :: _Rosenbrock.step :: self.h = direction * min(abs(h) * fac, maxstep) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is odeset's own MaxOrder or MaxStep option (its documented default and range, set by the user), which bounds the formulas' order or the step as MATLAB's do; not a limit Sagebrush adds"
+ },
+ "lib/_matlab_ode_stiff.py :: _solve :: h = min(maxstep, span, (rtol ** (1.0 / 3.0)) / rate if rate > 0 else span * 0.01) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the starting step is capped by MaxStep and the interval, as MATLAB's is; not a limit on a computation"
+ },
+ "lib/_matlab_ode_stiff.py :: _solve :: if not 1 <= maxorder <= 5: #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is odeset's own MaxOrder or MaxStep option (its documented default and range, set by the user), which bounds the formulas' order or the step as MATLAB's do; not a limit Sagebrush adds"
+ },
+ "lib/_matlab_ode_stiff.py :: _solve :: maxorder = int(_m._scalar(o(\"MaxOrder\"))) if o(\"MaxOrder\") is not None else 5 #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is odeset's own MaxOrder or MaxStep option (its documented default and range, set by the user), which bounds the formulas' order or the step as MATLAB's do; not a limit Sagebrush adds"
+ },
+ "lib/_matlab_ode_stiff.py :: _solve :: maxstep = float(_m._scalar(o(\"MaxStep\"))) if o(\"MaxStep\") is not None else 0.1 * span #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is odeset's own MaxOrder or MaxStep option (its documented default and range, set by the user), which bounds the formulas' order or the step as MATLAB's do; not a limit Sagebrush adds"
+ },
+ "lib/_matlab_ode_stiff.py :: _solve :: raise _err(\"%s: MaxOrder must be 1, 2, 3, 4 or 5.\" % solver) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is odeset's own MaxOrder or MaxStep option (its documented default and range, set by the user), which bounds the formulas' order or the step as MATLAB's do; not a limit Sagebrush adds"
+ },
+ "lib/_matlab_ode_stiff.py :: _solve :: res = stepper.step(tf, maxstep, direction) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is odeset's own MaxOrder or MaxStep option (its documented default and range, set by the user), which bounds the formulas' order or the step as MATLAB's do; not a limit Sagebrush adds"
+ },
+ "lib/_matlab_ode_stiff.py :: _solve :: stepper = _Rosenbrock(fun, jac, M, wnorm) if solver == \"ode23s\" else _NDF(fun, jac, M, wnorm, maxorder, bdf, n) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is odeset's own MaxOrder or MaxStep option (its documented default and range, set by the user), which bounds the formulas' order or the step as MATLAB's do; not a limit Sagebrush adds"
+ },
+ "lib/_matlab_ode_stiff.py :: _solve.wnorm :: return float(np.max(np.abs(e) / np.maximum(rtol * np.maximum(np.abs(ya), np.abs(yb)), atol))) if n else 0.0 #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches numpy's maximum in the error norm, each component against max(RelTol*|y|, AbsTol) as the odeset page documents; not a limit on a computation"
+ },
+ "lib/_matlab_ode_stiff.py :: ode15s_ :: (a constant matrix), MaxOrder and BDF.\"\"\" #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in the documentation of odeset's MaxOrder and MaxStep options; not a limit on a computation"
+ },
+ "lib/_matlab_ode_stiff.py :: ode15s_ :: InitialStep, MaxStep, Refine (1 by default), Stats, Events, Jacobian (a matrix or a function of t and y), Mass #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in the documentation of odeset's MaxOrder and MaxStep options; not a limit on a computation"
+ },
+ "lib/_matlab_ode_stiff.py :: ode15s_ :: Reichelt (BDF 'on' for the backward differentiation formulas, MaxOrder up to 5). Options: RelTol, AbsTol, #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in the documentation of odeset's MaxOrder and MaxStep options; not a limit on a computation"
+ },
+ "lib/_matlab_ode_stiff.py :: ode23s_ :: continuous extension). Options as ode15s's but MaxOrder and BDF.\"\"\" #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in the documentation of odeset's MaxOrder and MaxStep options; not a limit on a computation"
+ },
+ "lib/_matlab_optim.py ::  :: \"FunctionTolerance\": 1e-6, \"MaxFunctionEvaluations\": \"100*numberOfVariables\", \"MaxIterations\": 400.0, #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'limit' or 'max' in the documentation of MATLAB's MaxIterations, MaxFunctionEvaluations and older optimset option names; not a limit on a computation"
+ },
+ "lib/_matlab_optim.py ::  :: \"FunctionTolerance\": 1e-6, \"MaxFunctionEvaluations\": \"100*numberOfVariables\", \"MaxIterations\": 400.0, #1": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'limit' or 'max' in the documentation of MATLAB's MaxIterations, MaxFunctionEvaluations and older optimset option names; not a limit on a computation"
+ },
+ "lib/_matlab_optim.py ::  :: \"FunctionTolerance\": 1e-6, \"MaxFunctionEvaluations\": \"100*numberOfVariables\", #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'limit' or 'max' in the documentation of MATLAB's MaxIterations, MaxFunctionEvaluations and older optimset option names; not a limit on a computation"
+ },
+ "lib/_matlab_optim.py ::  :: \"MaxIterations\": \"10*(numberOfEqualities+numberOfInequalities+numberOfVariables)\", #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'limit' or 'max' in the documentation of MATLAB's MaxIterations, MaxFunctionEvaluations and older optimset option names; not a limit on a computation"
+ },
+ "lib/_matlab_optim.py ::  :: \"MaxIterations\": 400.0, \"OptimalityTolerance\": 1e-6, \"SpecifyObjectiveGradient\": False, #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'limit' or 'max' in the documentation of MATLAB's MaxIterations, MaxFunctionEvaluations and older optimset option names; not a limit on a computation"
+ },
+ "lib/_matlab_optim.py ::  :: \"evaluation limit.\\n\\n<stopping criteria details>\\n\") #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py ::  :: \"evaluation limit.\\n\\n<stopping criteria details>\\n\") #1": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py ::  :: \"evaluation limit.\\n\\n<stopping criteria details>\\n\") #2": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py ::  :: \"maxfunevals\": \"MaxFunctionEvaluations\", \"gradobj\": \"SpecifyObjectiveGradient\", #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'limit' or 'max' in the documentation of MATLAB's MaxIterations, MaxFunctionEvaluations and older optimset option names; not a limit on a computation"
+ },
+ "lib/_matlab_optim.py ::  :: _ALIASES = {\"tolfun\": \"FunctionTolerance\", \"tolx\": \"StepTolerance\", \"maxiter\": \"MaxIterations\", #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'limit' or 'max' in the documentation of MATLAB's MaxIterations, MaxFunctionEvaluations and older optimset option names; not a limit on a computation"
+ },
+ "lib/_matlab_optim.py ::  :: _FMINUNC_MAX = (\"\\nSolver stopped prematurely.\\n\\nfminunc stopped because it exceeded the iteration or function \" #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py ::  :: _FSOLVE_MAX = (\"\\nSolver stopped prematurely.\\n\\nfsolve stopped because it exceeded the iteration or function \" #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py ::  :: _LP_MAX = \"\\nSolver stopped prematurely.\\n\\nlinprog stopped because it exceeded the iteration limit.\\n\\n\" #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py ::  :: _LSQ_MAX = (\"\\nSolver stopped prematurely.\\n\\nlsqcurvefit stopped because it exceeded the iteration or function \" #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: _pivot_loop :: \"\"\"the simplex iterations on the tableau for the costs: 0 optimal, 2 unbounded, 3 at the MaxIterations option's #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'limit' or 'max' in the documentation of MATLAB's MaxIterations, MaxFunctionEvaluations and older optimset option names; not a limit on a computation"
+ },
+ "lib/_matlab_optim.py :: _pivot_loop :: def _pivot_loop(tab, basis, cost, ncols, it, maxit): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: _pivot_loop :: if it[0] >= maxit: #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: _simplex :: def _simplex(c, Ai, bi, Ae, be, lo, hi, maxit): #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: _simplex :: status 0 optimal, 1 infeasible, 2 unbounded, 3 stopped at MaxIterations pivots. Each variable becomes nonnegative ones (x = lo + z, x = hi - z, or #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'limit' or 'max' in the documentation of MATLAB's MaxIterations, MaxFunctionEvaluations and older optimset option names; not a limit on a computation"
+ },
+ "lib/_matlab_optim.py :: _simplex :: status = _pivot_loop(tab, basis, cost1, N + m, it, maxit) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: _simplex :: status = _pivot_loop(tab2, basis2, cost2, N, it, maxit) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: fminunc_ :: OptimalityTolerance (relative to the first); 2: the step is below StepTolerance; 0: the limits.\"\"\" #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'limit' or 'max' in the documentation of MATLAB's MaxIterations, MaxFunctionEvaluations and older optimset option names; not a limit on a computation"
+ },
+ "lib/_matlab_optim.py :: fminunc_ :: if it >= maxit or count.n >= maxfev: #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: fminunc_ :: maxit, maxfev = _num(d, \"MaxIterations\"), _num(d, \"MaxFunctionEvaluations\", n) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: fminunc_ :: msg = _LOCAL_MIN if flag == 1 else (_FMINUNC_MAX if flag == 0 else _FMINUNC_POSSIBLE) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: fsolve_ :: if it >= maxit or count.n >= maxfev: #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: fsolve_ :: maxit, maxfev = _num(d, \"MaxIterations\"), _num(d, \"MaxFunctionEvaluations\", n) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: fsolve_ :: msg = {1: _FSOLVE_SOLVED, -2: _FSOLVE_NOT_SOLVED, 0: _FSOLVE_MAX}[flag] #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: fsolve_ :: stopped at a point that is not a root; 0: the iteration or evaluation limit. With Display 'final' (the #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: linprog_ :: maxit = _num(d, \"MaxIterations\", Ai.shape[0] + Ae.shape[0] + n) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: linprog_ :: msg, flag = _LP_MAX, 0.0 #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: linprog_ :: status, x, y_ineq, y_eq, red, it = _simplex(c, Ai, bi, Ae, be, lo, hi, maxit) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: lsqcurvefit_ :: flag = 2 if count.n < maxfev else 0 #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: lsqcurvefit_ :: if count.n >= maxfev: #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: lsqcurvefit_ :: if it >= maxit or count.n >= maxfev: #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: lsqcurvefit_ :: limits.\"\"\" #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'limit' or 'max' in the documentation of MATLAB's MaxIterations, MaxFunctionEvaluations and older optimset option names; not a limit on a computation"
+ },
+ "lib/_matlab_optim.py :: lsqcurvefit_ :: maxit, maxfev = _num(d, \"MaxIterations\"), _num(d, \"MaxFunctionEvaluations\", n) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: lsqcurvefit_ :: msg = {1: _LOCAL_MIN, 2: _LSQ_STEP, 3: _LSQ_POSSIBLE, 0: _LSQ_MAX}[flag] #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing beyond MATLAB: the line is MATLAB's own MaxIterations or MaxFunctionEvaluations option (its documented default, set by the user, and the exit flag 0 and message at it); not a limit Sagebrush adds"
+ },
+ "lib/_matlab_optim.py :: lsqcurvefit_ :: p[free] = np.linalg.solve(A + mu * np.diag(np.maximum(np.diag(A), 1e-12)), -gf) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches numpy's maximum, a floor of 1e-12 on the Levenberg-Marquardt damping's diagonal scaling so that a zero column of the Jacobian is still damped; not a limit on a computation"
+ },
+ "lib/_matlab_optim.py :: lsqcurvefit_ :: x = np.minimum(np.maximum(x, lo), hi) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches numpy's minimum and maximum, which hold the iterate within the user's lb and ub, as lsqcurvefit's bounds require; not a limit on a computation"
+ },
+ "lib/_matlab_optim.py :: lsqcurvefit_ :: xn = np.minimum(np.maximum(x + p, lo), hi) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches numpy's minimum and maximum, which hold the iterate within the user's lb and ub, as lsqcurvefit's bounds require; not a limit on a computation"
+ },
+ "lib/_matlab_optim.py :: optimoptions_ :: MaxFunEvals, GradObj, Jacobian) are accepted for the current ones\"\"\" #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'limit' or 'max' in the documentation of MATLAB's MaxIterations, MaxFunctionEvaluations and older optimset option names; not a limit on a computation"
+ },
+ "lib/_matlab_optim.py :: optimoptions_ :: the solver's defaults with the options given set; the older optimset names (TolFun, TolX, MaxIter, #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'limit' or 'max' in the documentation of MATLAB's MaxIterations, MaxFunctionEvaluations and older optimset option names; not a limit on a computation"
+ },
  "lib/_matlab_plot.py ::  :: _SCENE_MAX_DRAWN = 1000000 #0": {
   "class": "1",
   "owner": "visualization/display",
@@ -6778,6 +8158,30 @@
   "class": "1",
   "owner": "visualization/display",
   "row": "inv-30"
+ },
+ "lib/_matlab_plot.py :: _scene_patch :: budget[0] -= 2 * corners #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "visualization/display",
+  "reason": "A patch's share of the 3-D viewer's vertex budget (_SCENE_MAX_VERTICES), as a surface's is: past it, the figure is shown as its SVG only."
+ },
+ "lib/_matlab_plot.py :: _scene_patch :: def _scene_patch(c, cmap, clim, objs, budget, lit): #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "visualization/display",
+  "reason": "A patch's share of the 3-D viewer's vertex budget (_SCENE_MAX_VERTICES), as a surface's is: past it, the figure is shown as its SVG only."
+ },
+ "lib/_matlab_plot.py :: _scene_patch :: u = c.used(budget[0] // 2) #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "visualization/display",
+  "reason": "A patch's share of the 3-D viewer's vertex budget (_SCENE_MAX_VERTICES), as a surface's is, checked from Faces' size before anything is copied: past it, the figure is shown as its SVG only."
  },
  "lib/_matlab_plot.py :: _scene_surface :: budget[0] -= 4 * m * n #0": {
   "class": "1",
@@ -6809,10 +8213,28 @@
   "owner": "visualization/display",
   "row": "inv-30"
  },
+ "lib/_matlab_plot.py :: figure_scene :: if not _scene_patch(c, cmap, clim, objs, budget, lit): #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "visualization/display",
+  "reason": "A patch's share of the 3-D viewer's vertex budget (_SCENE_MAX_VERTICES), as a surface's is: past it, the figure is shown as its SVG only."
+ },
  "lib/_matlab_plot.py :: figure_scene :: if not _scene_surface(c, cmap, clim, objs, budget): #0": {
   "class": "1",
   "owner": "visualization/display",
   "row": "inv-30"
+ },
+ "lib/_matlab_plot.py :: isocaps_ :: \"'ymax', 'zmin' and 'zmax'.\" % t) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in MATLAB's names of the volume's boundary planes ('xmax', 'ymax', 'zmax'), which isocaps takes as options; the line names or lists those planes, it is not a limit"
+ },
+ "lib/_matlab_plot.py :: isocaps_ :: raise _m._err(\"Invalid option '%s': isocaps' options are 'above', 'below', 'all', 'xmin', 'xmax', 'ymin', \" #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'max' in MATLAB's names of the volume's boundary planes ('xmax', 'ymax', 'zmax'), which isocaps takes as options; the line names or lists those planes, it is not a limit"
  },
  "lib/_matlab_sparse.py ::  :: MAX_BAND_WORK = 1 << 29 #0": {
   "class": "2+3",
@@ -6834,6 +8256,11 @@
  "lib/_matlab_sparse.py ::  :: MAX_LU_WORK = 1 << 24 #0": {
   "class": "2+3",
   "owner": "D0 browser interim: master's sparse LU caps (until the browser's capacity covers js-heap and js-arraybuffer)"
+ },
+ "lib/_matlab_sparse.py :: _big_triangular :: \"\"\"the triangular route of mldivide above MAX_DENSE_SOLVE, offered by _matlab_lu.solve for every triangular A once #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'MAX' in MAX_DENSE_SOLVE, the existing switch between the dense and sparse routes this docstring names; the triangular route's need is admitted or refused by the ledger's guard"
  },
  "lib/_matlab_sparse.py :: _condest_b :: if type(A) is Sparse and n > MAX_DENSE_SOLVE: #0": {
   "class": "2+3",
@@ -6912,6 +8339,11 @@
   },
   "owner": "D0 browser interim (ruling d2): master's full and band caps and route (until every production browser's capacity covers js-heap and js-arraybuffer)"
  },
+ "lib/_matlab_sparse.py :: _small_triangular :: \"\"\"A \\\\ b for a triangular (or diagonal) sparse A of order at most MAX_DENSE_SOLVE, by substitution: O(nnz) #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'MAX' in MAX_DENSE_SOLVE, the existing switch between the dense and sparse routes this docstring names; the triangular route admits its need by the ledger's guard"
+ },
  "lib/_matlab_sparse.py :: _sparse_lu :: before each step, Stop interrupts it, and the opt-in limit #0": {
   "class": "none",
   "owner": "MATLAB sparse linear algebra"
@@ -6919,6 +8351,11 @@
  "lib/_matlab_sparse.py :: _sparse_lu :: the largest candidate. No size or work cap: it reserves its memory #0": {
   "class": "none",
   "owner": "MATLAB sparse linear algebra"
+ },
+ "lib/_matlab_sparse.py :: big_triangular_need :: \"\"\"the bytes the triangular route above MAX_DENSE_SOLVE holds at once, from its choice (before any copy of b) to #0": {
+  "class": "none",
+  "owner": "matlab (@sagebrush-matlab)",
+  "reason": "refuses nothing: the census matches 'MAX' in MAX_DENSE_SOLVE, the existing switch between the dense and sparse routes this docstring names; the triangular route's need is admitted or refused by the ledger's guard"
  },
  "lib/_matlab_sparse.py :: full_arr :: e.record, e.need_bytes, e.limit_bytes = g.record, g.need_bytes, g.limit_bytes #0": {
   "class": "none",
@@ -7097,10 +8534,30 @@
   "owner": "raster/image I/O",
   "row": "inv-31"
  },
+ "lib/_pydatetime.py :: date._add_days :: if 0 < ordinal <= _MAXORDINAL: #0": {
+  "class": "none",
+  "owner": "sagebrush-python",
+  "reason": "CPython date and datetime representable range"
+ },
+ "lib/_pydatetime.py :: datetime._add_delta :: if 0 < ordinal <= _MAXORDINAL: #0": {
+  "class": "none",
+  "owner": "sagebrush-python",
+  "reason": "CPython date and datetime representable range"
+ },
  "lib/_pyjs_digest.py :: _compare_digest :: raise TypeError(\"unsupported operand types(s) or combination of types: '%s' and '%s'\" #0": {
   "class": "none",
   "owner": "python (@sagebrush-python)",
   "reason": "CPython's code, no size bound: _compare_digest's TypeError for operands neither two str nor buffers (CPython's message); hmac.py's except clauses for OpenSSL's UnsupportedDigestmodError, unreachable here (no _hashlib)"
+ },
+ "lib/_sage_coding.py :: _gs_decoding_radius :: tau = _gs_max_radius(C._length, C._dimension) #0": {
+  "class": "none",
+  "owner": "coding theory",
+  "reason": "the largest Guruswami-Sudan radius below the Johnson bound, a mathematical maximum, not a cap"
+ },
+ "lib/_sage_coding.py :: _gs_max_radius :: def _gs_max_radius(n, k): #0": {
+  "class": "none",
+  "owner": "coding theory",
+  "reason": "the largest Guruswami-Sudan radius below the Johnson bound, a mathematical maximum, not a cap"
  },
  "lib/_sage_combinat.py :: Partitions :: \"\"\"The partitions of n (keywords length, max_part, min_part). #0": {
   "class": "none",
@@ -7417,10 +8874,25 @@
   "owner": "curves over QQ (@sagebrush-sage2)",
   "reason": "base_extend of a curve over RR to a ring other than RR: not available yet (Sage has them)"
  },
+ "lib/_sage_expr.py ::  :: \"NotImplementedError\": NotImplementedError, \"TypeError\": TypeError, #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "Sage's own refusal of a derivative count past a C int or C long (diff(x, x, 2^63) is OverflowError in Sage 10.10), or the error kind table and tests naming it; not a Sagebrush limit"
+ },
  "lib/_sage_expr.py ::  :: _SUM_SHIFT_LIMIT = 2000 # work limit of the shifted closed forms #0": {
   "class": "coverage",
   "owner": "Sage kernel",
   "reason": "the closed-form strategy's cutoff (symbolic_sum's direct-sum bound, 2000 prefix terms of shifts in all): past it the exact unevaluated sum is returned; not an error, a truncation or a limit on what can be represented (ruling LIMIT-1, #781)"
+ },
+ "lib/_sage_expr.py :: Expression.diff :: raise OverflowError(\"Python int too large to convert to C long\") #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "Sage's own refusal of a derivative count past a C int or C long (diff(x, x, 2^63) is OverflowError in Sage 10.10), or the error kind table and tests naming it; not a Sagebrush limit"
+ },
+ "lib/_sage_expr.py :: Expression.diff :: raise OverflowError(\"value too large to convert to int\") #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "Sage's own refusal of a derivative count past a C int or C long (diff(x, x, 2^63) is OverflowError in Sage 10.10), or the error kind table and tests naming it; not a Sagebrush limit"
  },
  "lib/_sage_expr.py :: Expression.n :: except (NotImplementedError, TypeError, ValueError, ArithmeticError): #0": {
   "class": "none",
@@ -7452,6 +8924,11 @@
   "owner": "Sage kernel (@sagebrush-sage2)",
   "reason": "laplace/inverse_laplace: no rule for this input; the public function returns it unevaluated, as Sage does (an unsupported case, not a cap)"
  },
+ "lib/_sage_expr.py :: _implied :: except (ValueError, TypeError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage-mode assumptions (implied relations)",
+  "reason": "_implied skips an assumption it cannot compare (an operation refused or undefined) and assume's doctest names Maxima: neither refuses anything, not limits"
+ },
  "lib/_sage_expr.py :: _inverse_laplace :: except (NotImplementedError, ValueError, TypeError): #0": {
   "class": "none",
   "owner": "Sage kernel (@sagebrush-sage2)",
@@ -7472,6 +8949,10 @@
   "owner": "Sage kernel (@sagebrush-sage2)",
   "reason": "laplace/inverse_laplace: no rule for this input; the public function returns it unevaluated, as Sage does (an unsupported case, not a cap)"
  },
+ "lib/_sage_expr.py :: _negative_field_log :: raise NotImplementedError(\"symbolic logarithms of negative RealField elements at this precision are not available\") #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
  "lib/_sage_expr.py :: _sum_signed_rational :: if sum(n for _, _, n, _ in shifts) > _SUM_SHIFT_LIMIT: # past the work limit: unevaluated #0": {
   "class": "coverage",
   "owner": "Sage kernel",
@@ -7486,6 +8967,11 @@
   "class": "coverage",
   "owner": "symbolic sums (@sagebrush-matlab)",
   "reason": "an unsupported case (Sage 10.10 answers ind, und or divergent by the polynomial; @sagebrush's N8 ruling), not a cap"
+ },
+ "lib/_sage_expr.py :: assume :: sage: forget(); var('y'); assume(x > y); bool(x - y > 0), bool(x + 1 > y) # sagebrush only (Sage: True, False: undecided by Maxima, though x + 1 > x > y) #0": {
+  "class": "none",
+  "owner": "Sage-mode assumptions (implied relations)",
+  "reason": "_implied skips an assumption it cannot compare (an operation refused or undefined) and assume's doctest names Maxima: neither refuses anything, not limits"
  },
  "lib/_sage_expr.py :: inverse_laplace :: except NotImplementedError: #0": {
   "class": "none",
@@ -7802,88 +9288,57 @@
   "owner": "linear algebra/runtime memory",
   "row": "inv-6"
  },
- "lib/_sage_ffmat.py :: _admit_vector :: NotImplementedError, before anything is built, if not.\"\"\" #0": {
+ "lib/_sage_ffmat.py :: _admit_vector :: allowance = _heap_limit() // _HEAP_SHARE #0": {
   "class": "2",
-  "owner": "linear algebra/runtime memory",
-  "row": "inv-6"
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matrices (constructor allocation)",
+  "reason": "matrix/vector construction admitted against the heap share, no fixed cap"
  },
- "lib/_sage_ffmat.py :: _admit_vector :: for its working space) fits this process's budget for one matrix: #0": {
-  "class": "2",
-  "owner": "linear algebra/runtime memory",
-  "row": "inv-6"
+ "lib/_sage_ffmat.py :: _admitted_entries :: \"\"\"Read the entries within the heap budget, including the working copy.\"\"\" #0": {
+  "class": "none",
+  "owner": "matrices (constructor allocation)",
+  "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
  },
- "lib/_sage_ffmat.py :: _admit_vector :: if need > limit // _HEAP_SHARE: #0": {
+ "lib/_sage_ffmat.py :: _admitted_entries :: _admit_vector(base, cap + 1, 2, allowance) #0": {
   "class": "2",
-  "owner": "linear algebra/runtime memory",
-  "row": "inv-6"
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matrices (constructor allocation)",
+  "reason": "matrix/vector construction admitted against the heap share, no fixed cap"
  },
- "lib/_sage_ffmat.py :: _admit_vector :: limit = _heap_limit() #0": {
+ "lib/_sage_ffmat.py :: _admitted_entries :: allowance = _heap_limit() // _HEAP_SHARE #0": {
   "class": "2",
-  "owner": "linear algebra/runtime memory",
-  "row": "inv-6"
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matrices (constructor allocation)",
+  "reason": "matrix/vector construction admitted against the heap share, no fixed cap"
  },
- "lib/_sage_ffmat.py :: _admit_vector :: n, base, -(-need // mib), \" with its working space\" if factor > 1 else \"\", limit // _HEAP_SHARE // mib, _HEAP_SHARE, limit // mib), need, limit // _HEAP_SHARE) #0": {
+ "lib/_sage_ffmat.py :: _admitted_entries :: cap = allowance // (2 * _entry_cost(base)) #0": {
   "class": "2",
-  "owner": "python (@sagebrush-python)"
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matrices (constructor allocation)",
+  "reason": "matrix/vector construction admitted against the heap share, no fixed cap"
  },
- "lib/_sage_ffmat.py :: _admit_vector :: raise _refusal(\"a vector of %d entries over %r needs about %d MiB%s, more than sagebrush's budget of %d MiB for one matrix or vector (1/%d of this process's %d MiB heap)\" % ( #0": {
-  "class": "2",
-  "owner": "python (@sagebrush-python)"
- },
- "lib/_sage_ffmat.py :: _admitted_entries :: base, cap, limit // _HEAP_SHARE // mib, _HEAP_SHARE, limit // mib), None, limit // _HEAP_SHARE) #0": {
-  "class": "2",
-  "owner": "python (@sagebrush-python)"
- },
- "lib/_sage_ffmat.py :: _admitted_entries :: cap = _heap_limit() // _HEAP_SHARE // (2 * _entry_cost(base)) #0": {
-  "class": "2",
-  "owner": "linear algebra/runtime memory",
-  "row": "inv-6"
- },
- "lib/_sage_ffmat.py :: _admitted_entries :: from _sage_matrix import _bounded_list, _MAX_ENTRIES #0": {
-  "class": "2",
-  "owner": "linear algebra/runtime memory",
-  "row": "inv-6"
- },
- "lib/_sage_ffmat.py :: _admitted_entries :: if cap >= _MAX_ENTRIES: #0": {
-  "class": "2",
-  "owner": "linear algebra/runtime memory",
-  "row": "inv-6"
- },
- "lib/_sage_ffmat.py :: _admitted_entries :: if len(entries) <= _MAX_ENTRIES: #0": {
-  "class": "2",
-  "owner": "linear algebra/runtime memory",
-  "row": "inv-6"
- },
- "lib/_sage_ffmat.py :: _admitted_entries :: if not str(e).startswith(\"more than %d \" % cap): #0": {
-  "class": "2",
-  "owner": "linear algebra/runtime memory",
-  "row": "inv-6"
- },
- "lib/_sage_ffmat.py :: _admitted_entries :: mib, limit = 1 << 20, _heap_limit() #0": {
-  "class": "2",
-  "owner": "linear algebra/runtime memory",
-  "row": "inv-6"
- },
- "lib/_sage_ffmat.py :: _admitted_entries :: more than the budget first.\"\"\" #0": {
-  "class": "2",
-  "owner": "linear algebra/runtime memory",
-  "row": "inv-6"
- },
- "lib/_sage_ffmat.py :: _admitted_entries :: raise _refusal(\"a vector over %r of more than %d entries, as they are read, needs more than sagebrush's budget of %d MiB for one matrix or vector (1/%d of this process's %d MiB heap)\" % ( #0": {
-  "class": "2",
-  "owner": "python (@sagebrush-python)"
+ "lib/_sage_ffmat.py :: _admitted_entries :: if str(e) != \"more than %d entries\" % cap: #0": {
+  "class": "none",
+  "owner": "matrices (constructor allocation)",
+  "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
  },
  "lib/_sage_ffmat.py :: _admitted_entries :: return _bounded_list(entries, cap) #0": {
-  "class": "2",
-  "owner": "linear algebra/runtime memory",
-  "row": "inv-6"
- },
- "lib/_sage_ffmat.py :: _admitted_entries :: the budget allows: a list, tuple, range or vector is admitted by its #0": {
-  "class": "2",
-  "owner": "linear algebra/runtime memory",
-  "row": "inv-6"
- },
- "lib/_sage_ffmat.py :: _admitted_entries :: the budget as the limit (the entries as read and the vector converted #0": {
   "class": "2",
   "owner": "linear algebra/runtime memory",
   "row": "inv-6"
@@ -8120,10 +9575,19 @@
   "owner": "HMF Python API",
   "row": "inv-27"
  },
- "lib/_sage_matrix.py ::  :: _MAX_ENTRIES = 1 << 22 #0": {
-  "class": "2",
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
+ "lib/_sage_lie.py :: WeylGroupElement.__mul__ :: raise TypeError(\"unsupported operand parent(s) for *: '%r' and '%r'\" % (self._W, other._W)) #0": {
+  "class": "none",
+  "owner": "Lie theory",
+  "reason": "Sage's own refusal of an operation between elements of different parents (different Cartan types): a same-type check, not a cap"
+ },
+ "lib/_sage_lie.py :: _same_parent :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % (op, P, Q)) #0": {
+  "class": "none",
+  "owner": "Lie theory",
+  "reason": "Sage's own refusal of an operation between elements of different parents (different Cartan types): a same-type check, not a cap"
+ },
+ "lib/_sage_matrix.py :: ComplexNumber._from_mp :: raise NotImplementedError(\"complex results beyond the range of doubles are not available in CC\") #0": {
+  "class": "coverage",
+  "owner": "sage"
  },
  "lib/_sage_matrix.py :: Matrix :: NotImplementedError: non-integral exponents not supported #0": {
   "class": "none",
@@ -8209,15 +9673,40 @@
   "owner": "Sage-mode matrices (shape and exponent checks)",
   "reason": "Sage's TypeError for a sum, difference or product of matrices and vectors of incompatible shapes (Sage's parent wording); it was zipped or truncated, a wrong answer; refuses nothing Sage computes"
  },
- "lib/_sage_matrix.py :: _bounded_list :: \"\"\"list(obj), reading at most limit + 1 items: more than limit is a #0": {
+ "lib/_sage_matrix.py :: _allocation_allowance :: from _sage_ffmat import _heap_limit, _HEAP_SHARE #0": {
   "class": "2",
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matrices (constructor allocation)",
+  "reason": "matrix/vector construction admitted against the heap share, no fixed cap"
  },
- "lib/_sage_matrix.py :: _bounded_list :: ValueError (reported as more than total, when limit is what is left #0": {
+ "lib/_sage_matrix.py :: _allocation_allowance :: return _heap_limit() // _HEAP_SHARE #0": {
   "class": "2",
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matrices (constructor allocation)",
+  "reason": "matrix/vector construction admitted against the heap share, no fixed cap"
+ },
+ "lib/_sage_matrix.py :: _bounded_list :: \"\"\"list(obj), reading at most limit + 1 items.\"\"\" #0": {
+  "class": "none",
+  "owner": "matrices (constructor allocation)",
+  "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
+ },
+ "lib/_sage_matrix.py :: _bounded_list :: allowance = _allocation_allowance() if limit is None else None #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matrices (constructor allocation)",
+  "reason": "matrix/vector construction admitted against the heap share, no fixed cap"
  },
  "lib/_sage_matrix.py :: _bounded_list :: def _bounded_list(obj, limit=None, what=\"entries\", total=None): #0": {
   "class": "2",
@@ -8239,15 +9728,15 @@
   "owner": "matrices/runtime memory",
   "row": "inv-8"
  },
- "lib/_sage_matrix.py :: _bounded_list :: limit = _MAX_ENTRIES #0": {
+ "lib/_sage_matrix.py :: _bounded_list :: limit = allowance // _SLOT_BYTES #0": {
   "class": "2",
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
- },
- "lib/_sage_matrix.py :: _bounded_list :: of a budget of total).\"\"\" #0": {
-  "class": "2",
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matrices (constructor allocation)",
+  "reason": "matrix/vector construction admitted against the heap share, no fixed cap"
  },
  "lib/_sage_matrix.py :: _bounded_list :: out = list(itertools.islice(iter(obj), limit + 1)) #0": {
   "class": "2",
@@ -8259,130 +9748,90 @@
   "owner": "matrices/runtime memory",
   "row": "inv-8"
  },
- "lib/_sage_matrix.py :: _bounded_rows :: \"\"\"Rows (each a list), at most limit entries and rows in all.\"\"\" #0": {
+ "lib/_sage_matrix.py :: _bounded_list.too_long :: _check_allocation(\"A list of %s\" % what, (limit + 1) * _SLOT_BYTES, #0": {
   "class": "2",
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matrices (constructor allocation)",
+  "reason": "matrix/vector construction admitted against the heap share, no fixed cap"
  },
- "lib/_sage_matrix.py :: _bounded_rows :: def _bounded_rows(obj, limit=None): #0": {
-  "class": "2",
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
+ "lib/_sage_matrix.py :: _bounded_rows :: \"\"\"Read rows within the allocation budget, letting a scalar be a row.\"\"\" #0": {
+  "class": "none",
+  "owner": "matrices (constructor allocation)",
+  "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
  },
- "lib/_sage_matrix.py :: _bounded_rows :: if limit is None: #0": {
-  "class": "2",
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
+ "lib/_sage_matrix.py :: _bounded_rows :: def _bounded_rows(rows, limit=None): #0": {
+  "class": "none",
+  "owner": "matrices (constructor allocation)",
+  "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
  },
- "lib/_sage_matrix.py :: _bounded_rows :: limit = _MAX_ENTRIES #0": {
-  "class": "2",
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
+ "lib/_sage_matrix.py :: _bounded_rows :: return _matrix_rows_read(rows, limit, True) #0": {
+  "class": "none",
+  "owner": "matrices (constructor allocation)",
+  "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
  },
- "lib/_sage_matrix.py :: _bounded_rows :: r = _bounded_list(r, limit - used, total=limit) #0": {
-  "class": "2",
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
+ "lib/_sage_matrix.py :: _dimensions :: if max(m, n) > _sys.maxsize: #0": {
+  "class": "none",
+  "owner": "matrices (constructor allocation)",
+  "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
  },
- "lib/_sage_matrix.py :: _bounded_rows :: rows = _bounded_list(obj, limit, \"rows\") #0": {
-  "class": "2",
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
+ "lib/_sage_matrix.py :: _matrix_data :: entries = _bounded_list(chain((first,), items), limit) #0": {
+  "class": "none",
+  "owner": "matrices (constructor allocation)",
+  "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
  },
- "lib/_sage_matrix.py :: _dict_entries :: if dict.__len__(d) > _MAX_ENTRIES: #0": {
-  "class": "2",
-  "owner": "matrices/runtime memory"
+ "lib/_sage_matrix.py :: _matrix_data :: limit = m if _is_matrix_row(first) else max(m * n, m) #0": {
+  "class": "none",
+  "owner": "matrices (constructor allocation)",
+  "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
  },
- "lib/_sage_matrix.py :: _dict_entries :: raise ValueError(\"more than %d entries\" % _MAX_ENTRIES) #0": {
+ "lib/_sage_matrix.py :: _matrix_rows_read :: allowance = _allocation_allowance() if limit is None else None #0": {
   "class": "2",
-  "owner": "matrices/runtime memory"
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matrices (constructor allocation)",
+  "reason": "matrix/vector construction admitted against the heap share, no fixed cap"
  },
- "lib/_sage_matrix.py :: _read_rows :: \"\"\"The rows of a matrix, each a list: read boundedly (at most limit #0": {
-  "class": "2",
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
+ "lib/_sage_matrix.py :: _matrix_rows_read :: def _matrix_rows_read(rows, limit, loose): #0": {
+  "class": "none",
+  "owner": "matrices (constructor allocation)",
+  "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
+ },
+ "lib/_sage_matrix.py :: _matrix_rows_read :: if limit is not None: #0": {
+  "class": "none",
+  "owner": "matrices (constructor allocation)",
+  "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
+ },
+ "lib/_sage_matrix.py :: _matrix_rows_read :: r = _bounded_list(r, limit - used, total=limit) #0": {
+  "class": "none",
+  "owner": "matrices (constructor allocation)",
+  "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
+ },
+ "lib/_sage_matrix.py :: _matrix_rows_read :: rows = _bounded_list(rows, limit, \"rows\") #0": {
+  "class": "none",
+  "owner": "matrices (constructor allocation)",
+  "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
+ },
+ "lib/_sage_matrix.py :: _read_rows :: \"\"\"Read iterable rows within the allocation budget.\"\"\" #0": {
+  "class": "none",
+  "owner": "matrices (constructor allocation)",
+  "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
  },
  "lib/_sage_matrix.py :: _read_rows :: def _read_rows(rows, limit=None): #0": {
   "class": "2",
   "owner": "matrices/runtime memory",
   "row": "inv-8"
  },
- "lib/_sage_matrix.py :: _read_rows :: if limit is None: #0": {
-  "class": "2",
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
- },
- "lib/_sage_matrix.py :: _read_rows :: limit = _MAX_ENTRIES #0": {
-  "class": "2",
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
- },
- "lib/_sage_matrix.py :: _read_rows :: r = _bounded_list(r, limit - used, total=limit) #0": {
-  "class": "2",
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
- },
- "lib/_sage_matrix.py :: _read_rows :: rows = _bounded_list(rows, limit, \"rows\") #0": {
-  "class": "2",
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
- },
- "lib/_sage_matrix.py :: _shape :: a lower bound), so that the need exceeds the allowance exactly when the #0": {
-  "class": "2",
-  "explained": true,
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
- },
- "lib/_sage_matrix.py :: _shape :: def _shape(m, n, limit=None): #0": {
-  "class": "2",
-  "explained": true,
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
- },
- "lib/_sage_matrix.py :: _shape :: if limit is None: #0": {
-  "class": "2",
-  "explained": true,
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
- },
- "lib/_sage_matrix.py :: _shape :: if m > limit or n > limit or m * n > limit: #0": {
-  "class": "2",
-  "explained": true,
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
- },
- "lib/_sage_matrix.py :: _shape :: integers, each and their product at most limit (beyond, the memory #0": {
-  "class": "2",
-  "explained": true,
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
- },
- "lib/_sage_matrix.py :: _shape :: limit = _MAX_ENTRIES #0": {
-  "class": "2",
-  "explained": true,
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
- },
- "lib/_sage_matrix.py :: _shape :: raise _memguard.memory_guard(\"A %d x %d matrix\" % (m, n), max(m, n, m * n) * _SLOT_BYTES, limit * _SLOT_BYTES, \"one matrix\", #0": {
-  "class": "2",
-  "explained": true,
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
- },
- "lib/_sage_matrix.py :: _vector_dim :: \"\"\"The degree of a vector space: as _dim, at most the entry limit.\"\"\" #0": {
-  "class": "2",
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
- },
- "lib/_sage_matrix.py :: _vector_dim :: if n > _MAX_ENTRIES: #0": {
-  "class": "2",
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
- },
- "lib/_sage_matrix.py :: _vector_dim :: raise NotImplementedError(\"a vector space of dimension %d exceeds sagebrush's limit of %d\" % (n, _MAX_ENTRIES)) #0": {
-  "class": "2",
-  "owner": "matrices/runtime memory",
-  "row": "inv-8"
+ "lib/_sage_matrix.py :: _read_rows :: return _matrix_rows_read(rows, limit, False) #0": {
+  "class": "none",
+  "owner": "matrices (constructor allocation)",
+  "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
  },
  "lib/_sage_matrix_more.py :: refuse_generalized :: raise NotImplementedError(\"generalized eigenvector decomposition is implemented for RDF and CDF, but not for %s\" % (m.base_ring(),)) #0": {
   "class": "coverage",
@@ -8927,6 +10376,31 @@
   "owner": "p-adic linear algebra",
   "row": "inv-9"
  },
+ "lib/_sage_padic.py :: _capped :: \"\"\"x with its relative precision at most cap, as a conversion into a #0": {
+  "class": "none",
+  "owner": "p-adics (Sage layer)",
+  "reason": "a p-adic parent's precision cap (Sage's capped-relative precision), applied to a comparison's operands: a mathematical precision, it refuses nothing"
+ },
+ "lib/_sage_padic.py :: _capped :: def _capped(x, cap): #0": {
+  "class": "none",
+  "owner": "p-adics (Sage layer)",
+  "reason": "a p-adic parent's precision cap (Sage's capped-relative precision), applied to a comparison's operands: a mathematical precision, it refuses nothing"
+ },
+ "lib/_sage_padic.py :: _capped :: if x.is_zero() or (x.r is not None and x.r <= cap): #0": {
+  "class": "none",
+  "owner": "p-adics (Sage layer)",
+  "reason": "a p-adic parent's precision cap (Sage's capped-relative precision), applied to a comparison's operands: a mathematical precision, it refuses nothing"
+ },
+ "lib/_sage_padic.py :: _capped :: parent of precision cap gives (an exact zero stays exact).\"\"\" #0": {
+  "class": "none",
+  "owner": "p-adics (Sage layer)",
+  "reason": "a p-adic parent's precision cap (Sage's capped-relative precision), applied to a comparison's operands: a mathematical precision, it refuses nothing"
+ },
+ "lib/_sage_padic.py :: _capped :: return _Padic(x.p, x.v, x.u % x.p ** cap, cap) #0": {
+  "class": "none",
+  "owner": "p-adics (Sage layer)",
+  "reason": "a p-adic parent's precision cap (Sage's capped-relative precision), applied to a comparison's operands: a mathematical precision, it refuses nothing"
+ },
  "lib/_sage_padic.py :: _check_entries :: \"\"\"Each dimension and the number of entries at most the limit (a #0": {
   "class": "2+3",
   "owner": "p-adic linear algebra",
@@ -8951,6 +10425,26 @@
   "class": "2+3",
   "owner": "p-adic linear algebra",
   "row": "inv-9"
+ },
+ "lib/_sage_padic.py :: pAdicCappedRelativeElement._cmp :: cap = t[0]._prec #0": {
+  "class": "none",
+  "owner": "p-adics (Sage layer)",
+  "reason": "a p-adic parent's precision cap (Sage's capped-relative precision), applied to a comparison's operands: a mathematical precision, it refuses nothing"
+ },
+ "lib/_sage_padic.py :: pAdicCappedRelativeElement._cmp :: return _capped(t[1], cap).cmp(_capped(t[2], cap)) #0": {
+  "class": "none",
+  "owner": "p-adics (Sage layer)",
+  "reason": "a p-adic parent's precision cap (Sage's capped-relative precision), applied to a comparison's operands: a mathematical precision, it refuses nothing"
+ },
+ "lib/_sage_padic.py :: pAdicCappedRelativeElement._cmp_scalar_left :: cap = t[0]._prec #0": {
+  "class": "none",
+  "owner": "p-adics (Sage layer)",
+  "reason": "the common parent's precision cap, read for a comparison with the scalar on the left (no limit)"
+ },
+ "lib/_sage_padic.py :: pAdicCappedRelativeElement._cmp_scalar_left :: return _capped(t[2], cap).cmp(_capped(t[1], cap)) #0": {
+  "class": "none",
+  "owner": "p-adics (Sage layer)",
+  "reason": "the common parent's precision cap, read for a comparison with the scalar on the left (no limit)"
  },
  "lib/_sage_padic_lseries.py :: _kd_admit :: cap = total // 4 #0": {
   "class": "2",
@@ -10747,6 +12241,11 @@
   "owner": "Sage kernel",
   "reason": "load() of a URL or a saved object (.sobj): an unsupported form, not a cap"
  },
+ "lib/sage_all.py :: _padic_left :: m = _sys_limit.modules.get(\"_sage_padic\") #0": {
+  "class": "none",
+  "owner": "p-adics",
+  "reason": "the sys module's local name, _sys_limit: finds the loaded p-adic module, no limit"
+ },
  "lib/sage_all.py :: _rational_from_str :: raise OverflowError(\"Python int too large to convert to C unsigned long\") #0": {
   "class": "1",
   "disposition": {
@@ -10813,6 +12312,11 @@
   "owner": "Sage graphics (@sagebrush-matlab)",
   "reason": "xmax/ymax are a figure's axis limits (the data's ranges kept for an aspect ratio), not a cap: nothing is refused"
  },
+ "lib/sage_plot.py :: Graphics.get_minmax_data :: bb = tuple(f(v for v in (b[i] for b in boxes) if v is not None) for i, f in enumerate((min, max, min, max))) #0": {
+  "class": "none",
+  "owner": "plotting (graphics extent and range keywords)",
+  "reason": "xmax/max as plot range keywords and Python's min/max of data, not caps"
+ },
  "lib/sage_plot.py :: Graphics.get_minmax_data :: return {\"xmin\": -1, \"xmax\": 1, \"ymin\": -1, \"ymax\": 1} #0": {
   "class": "none",
   "owner": "Sage graphics (@sagebrush-matlab)",
@@ -10847,6 +12351,86 @@
   "class": "none",
   "owner": "Sage graphics (@sagebrush-matlab)",
   "reason": "xmin/xmax/ymin/ymax are a figure's axis bounds (Graphics.xmin/xmax/ymin/ymax: the range set for the axis, else the primitives' extent), not a cap: nothing is refused"
+ },
+ "lib/sage_plot.py :: _admit_samples :: if need > limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "plotting (plot samples)",
+  "reason": "a plot's samples admitted against heap_figure()//4 as refinement adds them"
+ },
+ "lib/sage_plot.py :: _admit_samples :: need, limit = count * _SAMPLE_BYTES, _capacity.heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "plotting (plot samples)",
+  "reason": "a plot's samples admitted against heap_figure()//4 as refinement adds them"
+ },
+ "lib/sage_plot.py :: _admit_samples :: raise _memguard.memory_guard(\"%d plot samples\" % count, need, limit, \"one list\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "plotting (plot samples)",
+  "reason": "a plot's samples admitted against heap_figure()//4 as refinement adds them"
+ },
+ "lib/sage_plot.py :: line :: sage: line([(0, 1), (2, float('nan'))]).get_minmax_data() #0": {
+  "class": "none",
+  "owner": "plotting (graphics extent and range keywords)",
+  "reason": "xmax/max as plot range keywords and Python's min/max of data, not caps"
+ },
+ "lib/sage_plot.py :: line :: sage: line([(0, float('inf')), (2, float('-inf'))]).get_minmax_data() #0": {
+  "class": "none",
+  "owner": "plotting (graphics extent and range keywords)",
+  "reason": "xmax/max as plot range keys and Python's min/max of data, not caps"
+ },
+ "lib/sage_plot.py :: line :: sage: line([(0, float('nan')), (2, 1)]).get_minmax_data() #0": {
+  "class": "none",
+  "owner": "plotting (graphics extent and range keywords)",
+  "reason": "xmax/max as plot range keys and Python's min/max of data, not caps"
+ },
+ "lib/sage_plot.py :: line :: {'xmax': 2.0, 'xmin': 0.0, 'ymax': 1, 'ymin': -1} #0": {
+  "class": "none",
+  "owner": "plotting (graphics extent and range keywords)",
+  "reason": "xmax/max as plot range keys and Python's min/max of data, not caps"
+ },
+ "lib/sage_plot.py :: line :: {'xmax': 2.0, 'xmin': 0.0, 'ymax': 2.0, 'ymin': 0.0} #0": {
+  "class": "none",
+  "owner": "plotting (graphics extent and range keywords)",
+  "reason": "xmax/max as plot range keywords and Python's min/max of data, not caps"
+ },
+ "lib/sage_plot.py :: line :: {'xmax': 2.0, 'xmin': 0.0, 'ymax': inf, 'ymin': -inf} #0": {
+  "class": "none",
+  "owner": "plotting (graphics extent and range keywords)",
+  "reason": "xmax/max as plot range keys and Python's min/max of data, not caps"
+ },
+ "lib/sage_plot.py :: plot :: a, b = float(gopts.pop(\"xmin\", -1)), float(gopts.pop(\"xmax\", 1)) #0": {
+  "class": "none",
+  "owner": "plotting (graphics extent and range keywords)",
+  "reason": "xmax/max as plot range keywords and Python's min/max of data, not caps"
+ },
+ "lib/sage_plot.py :: plot :: base = 0.0 if fill in (True, \"axis\") else min(ys) if fill == \"min\" else max(ys) if fill == \"max\" else float(fill) #0": {
+  "class": "none",
+  "owner": "plotting (graphics extent and range keywords)",
+  "reason": "xmax/max as plot range keywords and Python's min/max of data, not caps"
+ },
+ "lib/sage_plot.py :: plot :: if (\"xmin\" in options or \"xmax\" in options) and not args: #0": {
+  "class": "none",
+  "owner": "plotting (graphics extent and range keywords)",
+  "reason": "xmax/max as plot range keywords and Python's min/max of data, not caps"
+ },
+ "lib/sage_plot.py :: plot :: sage: list(plot(lambda z: z, xmax=2, **K)[0].xdata) #0": {
+  "class": "none",
+  "owner": "plotting (graphics extent and range keywords)",
+  "reason": "xmax/max as plot range keywords and Python's min/max of data, not caps"
  },
  "lib/sage_plot3d.py ::  :: _GC_BUDGET_S = 0.05 # (a pass's work, at most; the next pass goes on from its cursor) #0": {
   "class": "1",
@@ -13704,6 +15288,11 @@
   "owner": "pyjs containers/runtime memory",
   "row": "src-4"
  },
+ "src/runtime/builtins.ts :: roundImpl :: if (!Number.isFinite(r)) raise(T.OverflowError, \"rounded value too large to represent\"); #0": {
+  "class": "none",
+  "owner": "sagebrush-python",
+  "reason": "CPython OverflowError for a rounded value outside the binary64 range."
+ },
  "src/runtime/engine.ts ::  :: import { newBuiltinModule, heapLimit } from \"./modules\"; #0": {
   "class": "none",
   "owner": "python (@sagebrush-python)"
@@ -13845,6 +15434,16 @@
   "owner": "pyjs display/runtime",
   "row": "src-3"
  },
+ "src/runtime/format.ts :: specNumber :: if (ascii.length > SSIZE_MAX.length || (ascii.length === SSIZE_MAX.length && ascii > SSIZE_MAX)) { #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "not a cap: a format spec's width or precision is a Py_ssize_t, ValueError past its range, as CPython's get_integer (Too many decimal digits in format string)"
+ },
+ "src/runtime/format.ts :: str :: const SSIZE_MAX = \"9223372036854775807\"; #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "not a cap: a format spec's width or precision is a Py_ssize_t, ValueError past its range, as CPython's get_integer (Too many decimal digits in format string)"
+ },
  "src/runtime/format.ts :: strReprPrefix :: export function strReprPrefix(s: string, max: number, single: boolean, double: boolean): string { #0": {
   "class": "2",
   "owner": "python (@sagebrush-python)"
@@ -13961,6 +15560,11 @@
  "src/runtime/heap.ts :: readHeapLimit :: n = g.process?.getBuiltinModule?.(\"node:v8\")?.getHeapStatistics?.().heap_size_limit; #0": {
   "class": "2",
   "owner": "python (@sagebrush-python)"
+ },
+ "src/runtime/index.ts :: formatError :: if (Obj.isinstance(e, T.NotImplementedError)) return; #0": {
+  "class": "none",
+  "owner": "the display formatters (agents UI)",
+  "reason": "IPython's catch_format_error: a formatter's NotImplementedError says it has no such format, so it is left out quietly; refuses nothing of Sagebrush's"
  },
  "src/runtime/index.ts :: pyFrames :: captureLimit: Infinity, #0": {
   "class": "none",
@@ -14511,11 +16115,6 @@
   "owner": "sagebrush-python",
   "reason": "engine/nd's thread pool: min(cores - 1, 8) helpers per product, and the module's bound of 16 participants; they share the machine's cores and change a product's time, never its bits"
  },
- "src/runtime/numpy.ts :: admitArray :: if (bytes > 2n ** 63n - 1n) raise(T.ValueError, \"array is too big; `arr.size * arr.dtype.itemsize` is larger than the maximum possible size.\"); #0": {
-  "class": "2",
-  "owner": "NumPy shim/runtime memory",
-  "row": "src-10"
- },
  "src/runtime/numpy.ts :: admitArray :: if (n > BigInt(ARRAY_LIMITS.elements) || bytes + BigInt(scratch) > BigInt(ARRAY_LIMITS.bytes)) { #0": {
   "class": "2",
   "owner": "NumPy shim/runtime memory",
@@ -14545,6 +16144,11 @@
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: isMax and the names of the complex maximum/minimum fold (NumPy's ordering of complex numbers), not a limit"
+ },
+ "src/runtime/numpy.ts :: arrayTooBig :: if (bytes > INTP_MAX) raise(T.ValueError, \"array is too big; `arr.size * arr.dtype.itemsize` is larger than the maximum possible size.\"); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: INTP_MAX, NumPy's NPY_MAX_INTP (2**63 - 1), past which NumPy itself raises these errors (or clamps a slice step); NumPy's semantics, not a Sagebrush limit; moved from admitArray (was class 2, src-10): the memory guard is admitArray's ARRAY_LIMITS line"
  },
  "src/runtime/numpy.ts :: axesArg :: const axes = axis.map((x) => normAxis(axisInt(x), nd)); #0": {
   "class": "none",
@@ -14621,6 +16225,36 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: MAX_DIMS, NumPy's NPY_MAXDIMS (64), past which NumPy itself refuses to make an array, with these messages (ValueError, the indexing IndexError, ndmin's ValueError, nested data's ValueError); NumPy's semantics, not a Sagebrush limit"
  },
+ "src/runtime/numpy.ts :: consumes :: const SAFE = BigInt(Number.MAX_SAFE_INTEGER); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: Number.MAX_SAFE_INTEGER (2**53 - 1) chooses the exact BigInt path for an axis, index, step or stride a double may not hold; the computation is the same, only exact"
+ },
+ "src/runtime/numpy.ts :: consumes :: const [start, step, n] = a.shape[d] > Number.MAX_SAFE_INTEGER ? longSlice(k, a.shape[d], empty0 ? 0 : a.strides[d]) : O.sliceIndices(k, a.shape[d]); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: Number.MAX_SAFE_INTEGER (2**53 - 1) chooses the exact BigInt path for an axis, index, step or stride a double may not hold; the computation is the same, only exact"
+ },
+ "src/runtime/numpy.ts :: consumes :: const i = a.shape[d] > Number.MAX_SAFE_INTEGER ? longIndex(k, a.shape[d], d, empty0 ? 0 : a.strides[d]) : intIndex(k, a.shape[d], d); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: Number.MAX_SAFE_INTEGER (2**53 - 1) chooses the exact BigInt path for an axis, index, step or stride a double may not hold; the computation is the same, only exact"
+ },
+ "src/runtime/numpy.ts :: consumes :: ents.push({ axis: d, kind: \"adv\", idx: fromPy(a.shape[d] > Number.MAX_SAFE_INTEGER ? longIndex(k, a.shape[d], d, empty0 ? 0 : a.strides[d]) : intIndex(k, a.shape[d], d)) }); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: Number.MAX_SAFE_INTEGER (2**53 - 1) chooses the exact BigInt path for an axis, index, step or stride a double may not hold; the computation is the same, only exact"
+ },
+ "src/runtime/numpy.ts :: consumes :: if ((a.strides as any).exact !== undefined || strides.some((v) => Math.abs(v) > Number.MAX_SAFE_INTEGER) || steps.some((v) => v > SAFE || v < -SAFE)) { #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: Number.MAX_SAFE_INTEGER (2**53 - 1) chooses the exact BigInt path for an axis, index, step or stride a double may not hold; the computation is the same, only exact"
+ },
+ "src/runtime/numpy.ts :: consumes :: if (n > Number.MAX_SAFE_INTEGER) { #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: Number.MAX_SAFE_INTEGER (2**53 - 1) chooses the exact BigInt path for an axis, index, step or stride a double may not hold; the computation is the same, only exact"
+ },
  "src/runtime/numpy.ts :: consumes :: if (resultDims > MAX_DIMS) raise(T.IndexError, `number of dimensions must be within [0, ${MAX_DIMS}], indexing result would have ${resultDims}`); #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -14671,10 +16305,40 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: U64MAX and I64MIN, the uint64 and int64 ranges, past which NumPy discovers a Python int as an object; NumPy's semantics, not a Sagebrush limit"
  },
+ "src/runtime/numpy.ts :: exStrides :: if (a.strides.some((v) => Math.abs(v) > Number.MAX_SAFE_INTEGER) && ROUNDED_STRIDES.has(a.data)) return null; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: Number.MAX_SAFE_INTEGER (2**53 - 1) chooses the exact BigInt path for an axis, index, step or stride a double may not hold; the computation is the same, only exact (here: null where a rounded stride's exact value is lost, so the doubles are kept as before)"
+ },
+ "src/runtime/numpy.ts :: fromExact :: if (st.every((v) => Math.abs(v) <= Number.MAX_SAFE_INTEGER)) return st; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: Number.MAX_SAFE_INTEGER (2**53 - 1) chooses the exact BigInt path for an axis, index, step or stride a double may not hold; the computation is the same, only exact"
+ },
+ "src/runtime/numpy.ts :: indexIntp :: if (b > INTP_MAX || b < -INTP_MAX - 1n) raise(T.ValueError, \"Maximum allowed dimension exceeded\"); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: INTP_MAX, NumPy's NPY_MAX_INTP (2**63 - 1), past which NumPy itself raises these errors (or clamps a slice step); NumPy's semantics, not a Sagebrush limit"
+ },
  "src/runtime/numpy.ts :: itemIndex :: if (typeof x === \"bigint\" && (x > I64MAX || x < I64MIN)) raise(T.OverflowError, \"Python int too large to convert to C long\"); #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: I64MAX, the int64 range, past which NumPy's item index raises OverflowError (C long)"
+ },
+ "src/runtime/numpy.ts :: keepExact :: if (st.every((v) => Math.abs(v) <= Number.MAX_SAFE_INTEGER)) return st; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: Number.MAX_SAFE_INTEGER (2**53 - 1) chooses the exact BigInt path for an axis, index, step or stride a double may not hold; the computation is the same, only exact"
+ },
+ "src/runtime/numpy.ts :: longSlice :: const step = step0 > INTP_MAX ? INTP_MAX : step0 < -INTP_MAX ? -INTP_MAX : step0; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: INTP_MAX, NumPy's NPY_MAX_INTP (2**63 - 1), past which NumPy itself raises these errors (or clamps a slice step); NumPy's semantics, not a Sagebrush limit"
+ },
+ "src/runtime/numpy.ts :: longSliceNeeded :: len > Number.MAX_SAFE_INTEGER || !(k.step === null || k.step === undefined || (typeof k.step === \"number\" && Number.isSafeInteger(k.step))); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: Number.MAX_SAFE_INTEGER (2**53 - 1) chooses the exact BigInt path for an axis, index, step or stride a double may not hold; the computation is the same, only exact"
  },
  "src/runtime/numpy.ts :: minmax :: : isMax ? (x: number, y: number) => (x !== x || y !== y ? NaN : x > y ? x : y) : (x: number, y: number) => (x !== x || y !== y ? NaN : x < y ? x : y); #0": {
   "class": "none",
@@ -14706,6 +16370,11 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: maximum is the reduction's name in NumPy's no-identity ValueError for a max/min over no elements without initial="
  },
+ "src/runtime/numpy.ts :: mismatch :: if (known > INTP_MAX) mismatch(); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: INTP_MAX, NumPy's NPY_MAX_INTP (2**63 - 1), past which NumPy itself raises these errors (or clamps a slice step); NumPy's semantics, not a Sagebrush limit"
+ },
  "src/runtime/numpy.ts :: mulIn :: if (BigInt(w) !== wb) raise(T.NotImplementedError, `${what}: the ${rt.name} product ${wb} is not exactly representable in Sagebrush's ${rt.name} arrays (doubles) yet`); #0": {
   "class": "3",
   "owner": "NumPy shim",
@@ -14716,6 +16385,11 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: MAX_DIMS, NumPy's NPY_MAXDIMS (64), past which NumPy itself refuses to make an array, with these messages (ValueError, the indexing IndexError, ndmin's ValueError, nested data's ValueError); NumPy's semantics, not a Sagebrush limit"
  },
+ "src/runtime/numpy.ts :: noCopy :: if (ROUNDED_STRIDES.has(a.data)) raise(T.NotImplementedError, \"a stride past 2**53, which a double may not hold exactly, is not supported yet (the int64 storage project, #2637)\"); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "an unsupported feature, not a cap: NotImplementedError where Sagebrush's arrays can't represent what NumPy would (a non-native byte order; a dimension or stride past 2**53 that a double doesn't hold exactly, the int64 storage project, #2637), never a wrong or rounded result"
+ },
  "src/runtime/numpy.ts :: normAxis :: function normAxis(ax: number, nd: number, prefix: string | null = null): number { #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -14725,41 +16399,6 @@
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: amax/amin, the max/min reduction's names, registered with initial= and the fmax tie flag"
- },
- "src/runtime/numpy.ts :: notIndex :: fn(\"set_printoptions\", (precision: any, threshold: any, edgeitems: any, linewidth: any, suppress: any, sign: any, floatmode: any, nanstr: any, infstr: any, fb: any, fi: any, ff: any, fc: any, fU: any, overrideRepr: any) => { #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter"
- },
- "src/runtime/numpy.ts :: notIndex :: if (a instanceof ObjArray) return axis === null ? objSort(objReshape(a, [a.size]), 0, false, O.truth(stable)) : objSort(a, normAxis(intNum(axis), a.ndim), false, O.truth(stable)); #0": {
-  "class": "none",
-  "owner": "python",
-  "reason": "normAxis (an axis argument normalized), matched only by the letters m-a-x inside its name; it refuses nothing"
- },
- "src/runtime/numpy.ts :: notIndex :: if (a instanceof ObjArray) return axis === null ? objSort(objReshape(a, [a.size]), 0, true, O.truth(stable)) : objSort(a, normAxis(intNum(axis), a.ndim), true, O.truth(stable)); #0": {
-  "class": "none",
-  "owner": "python",
-  "reason": "normAxis (an axis argument normalized), matched only by the letters m-a-x inside its name; it refuses nothing"
- },
- "src/runtime/numpy.ts :: notIndex :: if (a instanceof StrArray) return axis === null ? strSort(strReshape(a, [a.size]), 0, false) : strSort(a, normAxis(intNum(axis), a.ndim), false); #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter"
- },
- "src/runtime/numpy.ts :: notIndex :: if (a instanceof StrArray) return axis === null ? strSort(strReshape(a, [a.size]), 0, true) : strSort(a, normAxis(intNum(axis), a.ndim), true); #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter"
- },
- "src/runtime/numpy.ts :: notIndex :: return sortAxis(x, normAxis(intNum(axis), x.ndim), false); #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing of a cap: normAxis's 'max'; the axis read as an index (#1944)"
- },
- "src/runtime/numpy.ts :: notIndex :: return sortAxis(x, normAxis(intNum(axis), x.ndim), true); #0": {
-  "class": "none",
-  "owner": "NumPy shim",
-  "reason": "matched text that refuses nothing of a cap: normAxis's 'max'; the axis read as an index (#1944)"
  },
  "src/runtime/numpy.ts :: objConcat :: const ax = normAxis(axis, nd); #0": {
   "class": "none",
@@ -14775,6 +16414,11 @@
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter"
+ },
+ "src/runtime/numpy.ts :: prod :: const INTP_MAX = 2n ** 63n - 1n; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: INTP_MAX, NumPy's NPY_MAX_INTP (2**63 - 1), past which NumPy itself raises these errors (or clamps a slice step); NumPy's semantics, not a Sagebrush limit"
  },
  "src/runtime/numpy.ts :: prod :: export const ARRAY_LIMITS = { elements: 2 ** 32, bytes: 2 ** 32 }; #0": {
   "class": "2",
@@ -14816,6 +16460,76 @@
   "owner": "python",
   "reason": "NumPy's own NPY_MAXDIMS = 64 for object and discovered data, its errors and behaviour reproduced (deeper data stays an element or raises NumPy's ValueError): NumPy semantics, not a Sagebrush cap"
  },
+ "src/runtime/numpy.ts :: shapeBig :: if (s instanceof NDArray && s.shape[0] > MAX_DIMS) tooManyDims(s.shape[0]); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: MAX_DIMS, NumPy's NPY_MAXDIMS (64), past which NumPy itself refuses to make an array, with these messages (ValueError, the indexing IndexError, ndmin's ValueError, nested data's ValueError); NumPy's semantics, not a Sagebrush limit"
+ },
+ "src/runtime/numpy.ts :: shapeBig :: if (xs.length > MAX_DIMS) tooManyDims(xs.length); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: MAX_DIMS, NumPy's NPY_MAXDIMS (64), past which NumPy itself refuses to make an array, with these messages (ValueError, the indexing IndexError, ndmin's ValueError, nested data's ValueError); NumPy's semantics, not a Sagebrush limit"
+ },
+ "src/runtime/numpy.ts :: shapeNums :: if (BigInt(n) !== d) raise(T.NotImplementedError, `the dimension ${d} is past 2**53 and not a double's integer: exact 64-bit dimensions are not supported yet (the int64 storage project, #2637)`); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "an unsupported feature, not a cap: NotImplementedError where Sagebrush's arrays can't represent what NumPy would (a non-native byte order; a dimension or stride past 2**53 that a double doesn't hold exactly, the int64 storage project, #2637), never a wrong or rounded result"
+ },
+ "src/runtime/numpy.ts :: ssize :: const dt = x instanceof DType ? x : x instanceof NDArray ? x.dt : (() => { try { return toDtype(x); } catch (e) { if (typeof x === \"string\" || Obj.isinstance(e, T.NotImplementedError)) throw e; // (float16, longdouble: refused, not float64; an unknown name: TypeError) #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing itself: a dtype argument read by toDtype, whose own NotImplementedError (float16, longdouble, a non-native byte order) is passed on rather than read as float64; a baseline line, keyed afresh when the enclosing-function heuristic moved it from notIndex to ssize"
+ },
+ "src/runtime/numpy.ts :: ssize :: fn(\"set_printoptions\", (precision: any, threshold: any, edgeitems: any, linewidth: any, suppress: any, sign: any, floatmode: any, nanstr: any, infstr: any, fb: any, fi: any, ff: any, fc: any, fU: any, overrideRepr: any) => { #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter"
+ },
+ "src/runtime/numpy.ts :: ssize :: if (a instanceof ObjArray) return axis === null ? objSort(objReshape(a, [a.size]), 0, false, O.truth(stable)) : objSort(a, normAxis(intNum(axis), a.ndim), false, O.truth(stable)); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "normAxis (an axis argument normalized), matched only by the letters m-a-x inside its name; it refuses nothing"
+ },
+ "src/runtime/numpy.ts :: ssize :: if (a instanceof ObjArray) return axis === null ? objSort(objReshape(a, [a.size]), 0, true, O.truth(stable)) : objSort(a, normAxis(intNum(axis), a.ndim), true, O.truth(stable)); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "normAxis (an axis argument normalized), matched only by the letters m-a-x inside its name; it refuses nothing"
+ },
+ "src/runtime/numpy.ts :: ssize :: if (a instanceof StrArray) return axis === null ? strSort(strReshape(a, [a.size]), 0, false) : strSort(a, normAxis(intNum(axis), a.ndim), false); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter"
+ },
+ "src/runtime/numpy.ts :: ssize :: if (a instanceof StrArray) return axis === null ? strSort(strReshape(a, [a.size]), 0, true) : strSort(a, normAxis(intNum(axis), a.ndim), true); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: normAxis's 'max' and set_printoptions's threshold parameter"
+ },
+ "src/runtime/numpy.ts :: ssize :: if (b > INTP_MAX || b < -INTP_MAX - 1n) raise(T.OverflowError, \"Python int too large to convert to C ssize_t\"); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: INTP_MAX, NumPy's NPY_MAX_INTP (2**63 - 1), past which NumPy itself raises these errors (or clamps a slice step); NumPy's semantics, not a Sagebrush limit"
+ },
+ "src/runtime/numpy.ts :: ssize :: if (cnt * BigInt(isz) > INTP_MAX) raise(T.ValueError, \"array is too big; `arr.size * arr.dtype.itemsize` is larger than the maximum possible size.\"); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: INTP_MAX, NumPy's NPY_MAX_INTP (2**63 - 1), past which NumPy itself raises these errors (or clamps a slice step); NumPy's semantics, not a Sagebrush limit; frombuffer's count * itemsize, before admitArray"
+ },
+ "src/runtime/numpy.ts :: ssize :: printopts.threshold = Number(threshold); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing: set_printoptions's threshold, a print option stored; a baseline line, keyed afresh when the enclosing-function heuristic moved it from notIndex to ssize"
+ },
+ "src/runtime/numpy.ts :: ssize :: return sortAxis(x, normAxis(intNum(axis), x.ndim), false); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: normAxis's 'max'; the axis read as an index (#1944)"
+ },
+ "src/runtime/numpy.ts :: ssize :: return sortAxis(x, normAxis(intNum(axis), x.ndim), true); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: normAxis's 'max'; the axis read as an index (#1944)"
+ },
  "src/runtime/numpy.ts :: str :: if (shape.length > MAX_DIMS) tooManyDims(shape.length); #0": {
   "class": "none",
   "owner": "NumPy shim",
@@ -14831,10 +16545,20 @@
   "owner": "NumPy shim",
   "reason": "string arrays: an operation v1 doesn't have, refused in words (NotImplementedError); not a cap"
  },
+ "src/runtime/numpy.ts :: toDtype :: if (n && !bigEndianOk && x.startsWith(\">\") && D[n] && D[n].itemsize > 1) raise(T.NotImplementedError, `non-native byte order dtype '${x}' is not supported yet`); #0": {
+  "class": "coverage",
+  "owner": "NumPy shim",
+  "reason": "an unsupported feature, not a cap: NotImplementedError where Sagebrush's arrays can't represent what NumPy would (a non-native byte order; a dimension or stride past 2**53 that a double doesn't hold exactly, the int64 storage project, #2637), never a wrong or rounded result"
+ },
  "src/runtime/numpy.ts :: toNum :: if (!(n >= -9223372036854775808 && n < (dt.kind === \"u\" && dt.itemsize >= 4 ? 18446744073709551616 : 9223372036854775808))) raise(T.OverflowError, \"Python int too large to convert to C long\"); #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: NumPy's own OverflowError for a Python float past a C long, as int() packs it (#2149)"
+ },
+ "src/runtime/numpy.ts :: tooBig :: if (run > INTP_MAX) raise(T.ValueError, \"iterator is too large\"); #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "matched text that refuses nothing of a cap: INTP_MAX, NumPy's NPY_MAX_INTP (2**63 - 1), past which NumPy itself raises these errors (or clamps a slice step); NumPy's semantics, not a Sagebrush limit"
  },
  "src/runtime/numpy.ts :: tooDeep :: return raise(T.ValueError, `setting an array element with a sequence. The requested array would exceed the maximum number of dimension of ${OBJ_MAXDIMS}.`); #0": {
   "class": "none",
@@ -14881,10 +16605,120 @@
   "owner": "NumPy shim/runtime memory",
   "reason": "the FFT table cache's retention bound (and its test hook): evicts or skips caching a table, refuses nothing"
  },
- "src/runtime/numpy_linalg.ts ::  :: import { useNd, ndCholesky, ndLu, ndMemoryMax, ndPath, ndRequestWarm, ndScratch, ndWarmState } from \"./nd\"; #0": {
+ "src/runtime/numpy_linalg.ts ::  :: import { useNd, ndCholesky, ndLu, ndMatlabSolve, ndMemoryMax, ndPath, ndRequestWarm, ndScratch, ndWarmState } from \"./nd\"; #0": {
   "class": "none",
   "owner": "pyjs runtime",
   "reason": "engine/nd's shared memory's declared maximum (4 GiB, 1 GiB or 256 MiB, as much as can be reserved), recorded and reported in np.linalg._kernels(); no limit of ours"
+ },
+ "src/runtime/numpy_linalg.ts :: D :: const maxitdivn = maxitr * n; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd: dbdsqr's MAXITR = 6 iteration count and threshold, and the non-finite check, are LAPACK's; past them NumPy's own LinAlgError (SVD did not converge); limits no user work"
+ },
+ "src/runtime/numpy_linalg.ts :: D :: const maxitr = 6, tol = Math.max(10, Math.min(100, LS_EPS ** -0.125)) * LS_EPS; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd: dbdsqr's MAXITR = 6 iteration count and threshold, and the non-finite check, are LAPACK's; past them NumPy's own LinAlgError (SVD did not converge); limits no user work"
+ },
+ "src/runtime/numpy_linalg.ts :: D :: const thresh = Math.max(tol * sminoa, maxitr * (n * (n * LS_SAFMIN))); #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd: dbdsqr's MAXITR = 6 iteration count and threshold, and the non-finite check, are LAPACK's; past them NumPy's own LinAlgError (SVD did not converge); limits no user work"
+ },
+ "src/runtime/numpy_linalg.ts :: D :: if (!(n * tol * (smin / smax) <= Math.max(LS_EPS, 0.01 * tol))) { #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: D :: if (iterdivn >= maxitdivn) return false; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd: dbdsqr's MAXITR = 6 iteration count and threshold, and the non-finite check, are LAPACK's; past them NumPy's own LinAlgError (SVD did not converge); limits no user work"
+ },
+ "src/runtime/numpy_linalg.ts :: D :: let smax = Math.abs(D(m)), ll = 0, split = false; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: D :: smax = Math.max(smax, abss, abse); #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: finish :: if (!(v <= Number.MAX_VALUE)) linalgError(\"SVD did not converge in Linear Least Squares\"); #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd: dbdsqr's MAXITR = 6 iteration count and threshold, and the non-finite check, are LAPACK's; past them NumPy's own LinAlgError (SVD did not converge); limits no user work"
+ },
+ "src/runtime/numpy_linalg.ts :: lapy2 :: if (z === 0 || w > Number.MAX_VALUE) return w; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: lartg :: const safmax = 1 / LS_SAFMIN, rtmin = Math.sqrt(LS_SAFMIN), rtmax = Math.sqrt(safmax / 2); #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: lartg :: const u = Math.min(safmax, Math.max(LS_SAFMIN, f1, g1)), fs = f / u, gs = g / u; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: lartg :: if (f1 > rtmin && f1 < rtmax && g1 > rtmin && g1 < rtmax) { #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: lasv2 :: [ssmin, ssmax, clt, crt, slt, srt] = [ha, fa, 1, 1, 0, 0]; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: lasv2 :: let ft = f, fa = Math.abs(ft), ht = h, ha = Math.abs(h), pmax = 1; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: lasv2 :: let ssmin: number, ssmax: number, clt: number, crt: number, slt: number, srt: number; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: lasv2 :: pmax = 2; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: lasv2 :: pmax = 3; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: lasv2 :: pmax === 1 ? fsign(1, csr) * fsign(1, csl) * fsign(1, f) : pmax === 2 ? fsign(1, snr) * fsign(1, csl) * fsign(1, g) : fsign(1, snr) * fsign(1, snl) * fsign(1, h); #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: lasv2 :: return [fsign(ssmin, tsign * fsign(1, f) * fsign(1, h)), fsign(ssmax, tsign), snr, csr, snl, csl]; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: lasv2 :: ssmax = fa * a; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: lasv2 :: ssmax = ga; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
+ },
+ "src/runtime/numpy_linalg.ts :: lasv2 :: ssmin = ssmax = clt = crt = slt = srt = 0; #0": {
+  "class": "none",
+  "owner": "pyjs runtime",
+  "reason": "numpy.linalg.lstsq's dgelsd (src/runtime/numpy_linalg.ts): LAPACK's names (smax, ssmax, pmax, rtmax, safmax) and Number.MAX_VALUE as an overflow test, not a cap; refuses nothing"
  },
  "src/runtime/object.ts :: engineLimit :: function engineLimit(message: string): string | undefined { #0": {
   "class": "none",
@@ -14973,12 +16807,12 @@
  },
  "src/runtime/re.ts :: split :: const n = ssize(maxsplit); #0": {
   "class": "none",
-  "owner": "python runtime",
+  "owner": "python (@sagebrush-python)",
   "reason": "refuses nothing beyond CPython: the census matches 'max' in maxsplit, re.split's argument, taken by __index__ as CPython's Py_ssize_t converter takes it"
  },
  "src/runtime/re.ts :: ssize :: if (v > 9223372036854775807n || v < -9223372036854775808n) raise(T.OverflowError, \"Python int too large to convert to C ssize_t\"); #0": {
   "class": "none",
-  "owner": "python runtime",
+  "owner": "python (@sagebrush-python)",
   "reason": "CPython's own contract, not a Sagebrush cap: re's count, maxsplit, pos and endpos are Py_ssize_t arguments, and an int outside that range is CPython's OverflowError 'Python int too large to convert to C ssize_t'"
  },
  "src/runtime/retired-debt.ts ::  :: const MAX_SAFE = 2 ** 53 - 1; #0": {
@@ -15016,6 +16850,26 @@
   "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
   "reason": "the decision-tree kernel's footprint bound B = min(4 GiB, ARRAY_LIMITS.bytes, the engine's E), retired debt included (fails closed on an inexact sum): MemoryError through memoryGuard before anything is made (design note sklearn-trees r3 section 6)"
  },
+ "src/runtime/str-unicode.ts ::  :: import { allocStr, MAX_STR } from \"./argconv\"; #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "not a cap: a fast-path test that the host's casing, at most three units per unit, fits MAX_STR; past it the exact length goes to allocStr, the shared MemoryError guard"
+ },
+ "src/runtime/str-unicode.ts :: hostChanges :: if (t.length * MAX_GROWTH <= MAX_STR) return (mode === \"upper\" ? /\\p{CWU}/u : /\\p{CWL}/u).test(t); #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "not a cap: a fast-path test that the host's casing, at most three units per unit, fits MAX_STR; past it the exact length goes to allocStr, the shared MemoryError guard"
+ },
+ "src/runtime/str-unicode.ts :: precededByCased :: const MAX_GROWTH = 3; #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "not a cap: a fast-path test that the host's casing, at most three units per unit, fits MAX_STR; past it the exact length goes to allocStr, the shared MemoryError guard"
+ },
+ "src/runtime/types.ts :: descrReceiver :: if (formatSpecText(spec, \"__format__\") !== \"\") raise(T.TypeError, `unsupported format string passed to ${typeName(self)}.__format__`); #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "not a cap: object.__format__ accepts only an empty format spec and raises TypeError for any other, as CPython's object___format___impl"
+ },
  "src/runtime/types.ts :: flush :: if (size > MAX_STR) raise(T.MemoryError); #0": {
   "class": "2",
   "owner": "pyjs containers/runtime memory",
@@ -15028,7 +16882,7 @@
  },
  "src/runtime/types.ts :: intDoubleOverflow :: raise(T.OverflowError, \"int too large to convert to float\"); #0": {
   "class": "none",
-  "owner": "python runtime",
+  "owner": "python (@sagebrush-python)",
   "reason": "CPython's own semantics, not a Sagebrush cap: from_number of an int past the largest double (int's own conversion) raises this same OverflowError as CPython 3.14's PyLong_AsDouble; no size, memory or work bound (Codex audit P01)"
  },
  "src/runtime/types.ts :: intOfScan :: const m = intDigits.max; #0": {
