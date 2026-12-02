@@ -19,7 +19,7 @@ let failures = 0;
 const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 600) : "")); if (!c) failures++; };
 
 // ---- the mirror: the upstream commit and each file's sha256 there (a new upstream version means new pins, reviewed)
-const UPSTREAM = "7ef0220a6a22a2609d8738c2954fbe4b02296583";
+const UPSTREAM = "42f8e3cff056d12a1ad7973fac487e57feefd574";
 const PINS = {
   "core/agent-bounds.mjs": ["lib/fleet/core/agent-bounds.mjs", "a74ea70c01581f2d0d5e3a09e98307d9ff6fcd96464d8a87888afc6a99314d50"],
   "core/bytes.mjs": ["lib/fleet/core/bytes.mjs", "be5c199fcadf375336c49dae692fce6af96644af6f98b11161a4fb0d65eaaf6b"],
@@ -54,8 +54,8 @@ const PINS = {
   "channel/noise-core.mjs": ["lib/fleet/channel/noise-core.mjs", "c9c1a83fabbe23fc14792705b6c0b63a77fc9b709099f61efaf05d2a9287983b"],
   "channel/crypto-noble.mjs": ["lib/fleet/channel/crypto-noble.mjs", "05d47a26b64212c54836444bf4b1b5352168167f0065c477c92330f5891a517e"],
   "channel/prologue.mjs": ["lib/fleet/channel/prologue.mjs", "8731f4210846d676da21ebf83679ffa0090784cf4db7f75cbbb94efcfe69c62b"],
-  "channel/streams.mjs": ["lib/fleet/channel/streams.mjs", "cce26fd1b7bd92246275afe8746691eb4710f285e12f5e9409393501c09551d7"],
-  "client/web-channel.mjs": ["lib/fleet/client/web-channel.mjs", "eb991ab113be986890e3afa4704c9b183e1aab10728958838f7b2444872a5175"],
+  "channel/streams.mjs": ["lib/fleet/channel/streams.mjs", "53f74f9f1f6943d6cc283df6c5465354c7efb11f0192b56fb2ef694d50f5e45d"],
+  "client/web-channel.mjs": ["lib/fleet/client/web-channel.mjs", "973e1c5b23ea67b4ea29cd04d8b93943ed53890c7fe08a8d3669a155f7638ba5"],
   "fleet.schema.json": ["schema/fleet/fleet.schema.json", "ed4d5b9f80f2822d0876f42c9d0a3cd2460f8922059f5bf4b52e8c087c3b8cb9"],
   "reasons.json": ["schema/fleet/reasons.json", "6f16b735b2b6169781d98868a69e251a48e7f9a26c418301acbb889b611d7705"],
   "fleet-fixtures.json": ["test/fixtures/fleet-fixtures.json", "84c3cdbb013271d3c19444df9f0b17f1585864ec4e2f949d5fd27c9948d4a8a0"],

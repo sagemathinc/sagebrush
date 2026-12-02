@@ -51,6 +51,7 @@ export const SESSION_QUEUE = 16 * 1024 * 1024;
 export const WAITING = 64; // sends waiting for queue room, per stream
 export const WAITING_BYTES = 16 * 1024 * 1024; // and their bytes (held by reference, not copied)
 export const CLOSE_MS = 30_000; // a close the peer never answers stops counting after this
+export const KEEP_MS = CLOSE_MS; // what a peer's done kept is dropped after this, read or not
 export const RETIRED = 256; // retired (timed-out) closes remembered, so their late frames are dropped quietly
 export const RESUME_MS = 60_000;
 export const ACK_MS = 50;
@@ -64,19 +65,25 @@ const FIN = 1;
 /** A queue that an async iterator drains. */
 function inbox(onTake) {
   let items = [], waiters = [];
-  let done = null;
+  let done = null, lost = null; // (lost: the error the next read gets, once, after kept messages were dropped unread)
   return {
     get waiting() { return items.length; },
+    /** Drop what an ended inbox still holds (the session ended while a graceful end was being read). */
+    discard() { items = []; },
+    /** Drop what an ended inbox holds and make the loss seen: the next read rejects with `err`, once. */
+    expire(err) { if (items.length) lost = err; items = []; },
     push(x) { if (done) return; const w = waiters.shift(); if (w) { w.resolve({ value: x, done: false }); onTake(x); } else items.push(x); },
-    end(reason) {
+    /** End the inbox. keep: what was received and not yet taken is still read before the end (a graceful close). */
+    end(reason, keep = false) {
       if (done) return;
       done = reason;
-      items = [];
+      if (!keep) items = [];
       for (const w of waiters.splice(0)) w.resolve({ value: undefined, done: true });
       waiters = [];
     },
     next() {
       if (items.length) { const x = items.shift(); onTake(x); return Promise.resolve({ value: x, done: false }); }
+      if (lost) { const e = lost; lost = null; return Promise.reject(e); }
       if (done) return Promise.resolve({ value: undefined, done: true });
       return new Promise((resolve) => waiters.push({ resolve }));
     },
@@ -106,6 +113,18 @@ export function streams({ role, clock = SYSTEM_CLOCK, resumeMs = RESUME_MS, init
   let cur = null, synced = false, ended = null, resumeTimer = null, ackTimer = null, pumpTimer = null;
   let lastId = 0, rr = 0, queued = 0;
   const byId = new Map(); // id -> stream state, until both ends have closed it
+  // (streams the peer ended "done" whose inbox still holds what came before it: each counts toward STREAMS until it is
+  //  released, at the first of its last kept message taken, its reader letting go, its handler settling, KEEP_MS, or
+  //  the session's end)
+  const draining = new Set();
+  const release = (st, why) => {
+    st.released = true; // (nothing reads it any more: a later done keeps nothing)
+    if (!draining.has(st)) return;
+    if (st.keepTimer !== null) { clock.clearTimeout(st.keepTimer); st.keepTimer = null; }
+    // (KEEP_MS dropped it unread: the reader's next read rejects, so a slow reader never takes the loss for a clean end)
+    if (why === "expired") st.in.expire(new FleetError("limit", "expired")); else st.in.discard();
+    draining.delete(st);
+  };
   const handlers = new Map();
   let resolveClosed;
   const closed = new Promise((r) => { resolveClosed = r; });
@@ -124,6 +143,8 @@ export function streams({ role, clock = SYSTEM_CLOCK, resumeMs = RESUME_MS, init
       endStream(st, reason);
     }
     byId.clear();
+    // (a session end discards every kept inbox too: nothing of a stream is read after its session has ended)
+    for (const st of [...draining]) release(st);
     sent = [];
     sentBytes = 0;
     resolveClosed(ended);
@@ -228,7 +249,8 @@ export function streams({ role, clock = SYSTEM_CLOCK, resumeMs = RESUME_MS, init
 
   // ---- streams
 
-  const endStream = (st, reason) => {
+  // (keep: the peer's per-stream "done", whose earlier messages are still read; every other end discards them)
+  const endStream = (st, reason, keep = false) => {
     if (st.done) return;
     st.done = true;
     const err = new FleetError(reason, `the stream ended (${reason})`);
@@ -240,7 +262,12 @@ export function streams({ role, clock = SYSTEM_CLOCK, resumeMs = RESUME_MS, init
     if (st.closeTimer !== null) { clock.clearTimeout(st.closeTimer); st.closeTimer = null; }
     st.parts = [];
     st.size = 0;
-    st.in.end(reason);
+    const kept = keep && !st.released && st.in.waiting > 0;
+    st.in.end(reason, kept);
+    if (kept) {
+      draining.add(st);
+      if (!ended) st.keepTimer = clock.setTimeout(() => { st.keepTimer = null; release(st, "expired"); }, KEEP_MS);
+    }
     st.resolveClosed({ reason });
     if (st.resolveOpen) { st.resolveOpen.reject(err); st.resolveOpen = null; }
     if (freed && !ended) admitAll();
@@ -251,6 +278,7 @@ export function streams({ role, clock = SYSTEM_CLOCK, resumeMs = RESUME_MS, init
     const st = {
       id, type, meta, ready: false, done: false, closedHere: false, openOwed: false, sendCredit: initial, recvCredit: initial, granted: 0,
       outq: [], waiting: [], waitingBytes: 0, queued: 0, parts: [], size: 0, resolveOpen: null, closeTimer: null,
+      keepTimer: null, released: false,
       closed: new Promise((r) => { resolveClosed = r; }),
     };
     st.resolveClosed = resolveClosed;
@@ -265,7 +293,8 @@ export function streams({ role, clock = SYSTEM_CLOCK, resumeMs = RESUME_MS, init
         st.waitingBytes += bytes.length;
         return new Promise((resolve, reject) => { st.waiting.push({ bytes, resolve, reject }); admit(st); });
       },
-      [Symbol.asyncIterator]() { return { next: () => st.in.next(), return: () => { st.api.close("cancel"); return Promise.resolve({ done: true, value: undefined }); } }; },
+      // (a reader letting go: an open stream is cancelled; an ended one's kept messages are dropped)
+      [Symbol.asyncIterator]() { return { next: () => st.in.next(), return: () => { if (st.done) release(st); else st.api.close("cancel"); return Promise.resolve({ done: true, value: undefined }); } }; },
       close(reason = "done", detail) {
         if (st.done || ended) return;
         if (!CLOSE_REASONS.includes(reason)) throw new Error("a close reason");
@@ -283,7 +312,8 @@ export function streams({ role, clock = SYSTEM_CLOCK, resumeMs = RESUME_MS, init
 
   // (received bytes come back as credit once half the window is due, but not while a message waits untaken)
   const grant = (st) => {
-    if (st.done || st.in.waiting > 0 || st.granted < initial / 2) return;
+    if (st.done) { if (st.in.waiting === 0) release(st); return; } // (the last kept message taken)
+    if (st.in.waiting > 0 || st.granted < initial / 2) return;
     const credit = st.granted;
     st.granted = 0;
     st.recvCredit += credit;
@@ -311,7 +341,8 @@ export function streams({ role, clock = SYSTEM_CLOCK, resumeMs = RESUME_MS, init
     s.ready = true;
     byId.set(v.stream, s);
     sendSt({ op: "open_ok", stream: v.stream });
-    Promise.resolve().then(() => h.run(s.api, v.meta)).catch(() => { if (!s.done) s.api.close("error"); });
+    Promise.resolve().then(() => h.run(s.api, v.meta)).catch(() => { if (!s.done) s.api.close("error"); })
+      .finally(() => release(s)); // (the handler is done with it: nothing it kept, or keeps later, is read)
   };
 
   /** A data chunk's credit and shape, checked for a stream whether or not it's still open here. */
@@ -342,7 +373,7 @@ export function streams({ role, clock = SYSTEM_CLOCK, resumeMs = RESUME_MS, init
         lastId = v.stream;
         const h = handlers.get(v.type);
         if (!h) return sendSt({ op: "refuse", stream: v.stream, reason: "unknown-type" });
-        if (byId.size >= STREAMS) return sendSt({ op: "refuse", stream: v.stream, reason: "limit" });
+        if (byId.size + draining.size >= STREAMS) return sendSt({ op: "refuse", stream: v.stream, reason: "limit" });
         let ok;
         try { ok = h.accept(v.meta, v.type); } catch { ok = false; }
         if (ok && typeof ok.then === "function") {
@@ -402,7 +433,7 @@ export function streams({ role, clock = SYSTEM_CLOCK, resumeMs = RESUME_MS, init
         if (SERVER_CLOSE.includes(v.reason) && role !== "client") return fail("bad_form"); // (server-only reasons)
         byId.delete(v.stream);
         sendSt({ op: "close", stream: v.stream, reason: "done" }); // (the answer, always "done": now both ends have closed it)
-        endStream(st, v.reason);
+        endStream(st, v.reason, v.reason === "done"); // (a graceful close: the messages that came before it are still read)
         return;
       }
     }
@@ -467,7 +498,7 @@ export function streams({ role, clock = SYSTEM_CLOCK, resumeMs = RESUME_MS, init
       if (role !== "client") return Promise.reject(new Error("only the client opens streams"));
       if (ended) return Promise.reject(new FleetError(ended.reason, "this session has ended"));
       if (!STREAM_TYPES.includes(type)) return Promise.reject(new FleetError("unknown-type", "an unknown stream type"));
-      if (byId.size >= STREAMS) return Promise.reject(new FleetError("limit", "too many open streams"));
+      if (byId.size + draining.size >= STREAMS) return Promise.reject(new FleetError("limit", "too many open streams"));
       const value = { op: "open", stream: lastId + 1, type, meta };
       // (checked before it takes an id or a seq: a bad open is refused here, the session untouched)
       try { encodeBody("st", value); } catch (e) { return Promise.reject(e); }

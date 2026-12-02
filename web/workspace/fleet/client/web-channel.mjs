@@ -19,13 +19,15 @@ import { makeNoise } from "../channel/noise-core.mjs";
 import { nobleCrypto, x25519GenerateNoble } from "../channel/crypto-noble.mjs";
 import { prologueBytes } from "../channel/prologue.mjs";
 import { message2Outcome } from "../channel/message2.mjs";
-import { CAPS, streams } from "../channel/streams.mjs";
+import { CAPS, streams, WAITING_BYTES } from "../channel/streams.mjs";
 
 const { initiator } = makeNoise(nobleCrypto);
 export const RECORD_MS = 3_600_000;
 /** The whole open, from the socket's creation to message 2, is bounded (the host's own handshake bound is 10 s). */
 export const HANDSHAKE_MS = 15_000;
 const HIGH_WATER = 1 << 20;
+/** Sends a socket holds while the one before is checked (a burst in one turn), and their bytes. */
+export const HELD = 4096, HELD_BYTES = WAITING_BYTES;
 const fail = (message, code) => { throw Object.assign(new Error(message), { code }); };
 
 /**
@@ -167,25 +169,67 @@ async function handshakeAndAttach(o, ws, app, prologue, record, suite, deadline)
 /**
  * A WebSocket-shaped object over one streams.mjs stream (a kernel stream), for the page's tunnel (sagebrush
  * web/notebook/stream-tunnel.js, pair-tunnel.js's Tunnel): each stream message is one UTF-8 text message both ways.
- * - send(text): handed to the stream in the caller's turn (the tunnel's dispatch rule). A message over the stream
- *   type's cap (streams.mjs CAPS) is refused there and then; a send the stream refuses later (its queue or WAITING
- *   bounds) ends the socket. Either way the socket ends: no later send can follow a lost one, so the host never sees
- *   a silent gap.
+ * - send(text): handed to the stream in order, and none past one the stream refused. The stream refuses a send only
+ *   when it is made (over the type's cap, or past its WAITING bounds: an already-rejected promise), so each handoff is
+ *   checked before the next: a send made while one is being checked waits here, in order (at most HELD sends and
+ *   HELD_BYTES, the stream's own WAITING_BYTES), and is handed over once the one before it was taken. A refusal ends the
+ *   socket and drops what waits here, so no later send can follow a lost one: the host never sees a silent gap. A
+ *   message over the cap is refused in the caller's turn (send throws), and the socket ends the same way.
  * - onmessage({data}): each message, decoded strictly. Bytes that aren't UTF-8, or an onmessage that throws, end
  *   the socket too.
- * - Ending on a fault: the stream is closed "error", onerror fires once, readyState goes to 2, and onclose follows.
+ * - Ending on a fault: the stream is closed "error", onerror fires once, readyState goes to 2, and onclose follows
+ *   with 1006. A fault in reading the messages a graceful end left to deliver is the same: onerror once, then 1006.
+ * - A send the stream drops because the stream ended (the peer's close, the session's end) is no fault: onclose
+ *   reports that end, as a WebSocket reports its close, with no onerror.
  * - onclose({code, reason}): once, when the stream ends: 1000 for "done", 1006 for any other end; reason is
  *   "<code> <the stream's end reason>", at most 120 bytes.
- * - close(code): ends the stream, "done" for 1000 and "cancel" otherwise. readyState: 1 open, 2 closing, 3 closed.
+ * - close(code): readyState goes to 2. For 1000 the stream ends "done" once every send made before it has been taken
+ *   and written (as a WebSocket's close follows its sends), so a refusal still waiting to be seen ends the socket as a
+ *   fault instead; any other code ends it "cancel" at once, dropping what waits. readyState: 1 open, 2 closing, 3
+ *   closed.
  */
 export function streamSocket(st) {
   const enc = new TextEncoder(), dec = new TextDecoder("utf-8", { fatal: true });
   const cap = CAPS[st.type] ?? 0;
-  const fail = () => {
-    if (sock.readyState !== 1) return;
+  const held = []; // (sends waiting here for the handoff before them to be checked)
+  let heldBytes = 0, checking = false, inflight = 0, closing = null, faulted = false, ended = false;
+  const fail = (inRead = false) => {
+    // (after the stream's end, only a fault in reading what came before it counts: a send then is the end's, not a fault)
+    if (faulted || (ended && !inRead)) return;
+    faulted = true;
+    held.length = 0;
+    heldBytes = 0;
     sock.readyState = 2;
     try { sock.onerror?.({}); } catch { /* (the handler's own fault: the stream ends all the same) */ }
-    try { st.close("error"); } catch { /* (already ended) */ }
+    if (!ended) try { st.close("error"); } catch { /* (already ended) */ }
+  };
+  // (the clean close, once nothing waits here, nothing is being checked and every send taken has been written)
+  const settle = () => {
+    if (closing === 1000 && !faulted && !ended && !checking && held.length === 0 && inflight === 0) {
+      closing = "sent";
+      try { st.close("done"); } catch { /* (already ended) */ }
+    }
+  };
+  const PENDING = Symbol("pending");
+  const hand = (bytes) => {
+    let sent;
+    try { sent = st.send(bytes); } catch { return fail(); }
+    checking = true;
+    inflight++;
+    // (refused when made: the promise is already rejected, and wins this race; taken: the marker wins. Either way the
+    //  answer comes before any later send is handed over)
+    Promise.race([sent, Promise.resolve(PENDING)]).then(() => { checking = false; pump(); }, () => { checking = false; fail(); });
+    // (a send rejected later was dropped by the stream's end, which closed reports; a written one counts down)
+    Promise.resolve(sent).then(() => { inflight--; settle(); }, () => { inflight--; });
+  };
+  const pump = () => {
+    if (faulted || ended) return;
+    if (held.length && !checking) {
+      const bytes = held.shift();
+      heldBytes -= bytes.length;
+      return hand(bytes);
+    }
+    settle();
   };
   const sock = {
     readyState: 1, onmessage: null, onclose: null, onerror: null,
@@ -194,31 +238,42 @@ export function streamSocket(st) {
       if (typeof text !== "string") throw new Error("text messages only");
       const bytes = enc.encode(text);
       if (bytes.length > cap) { fail(); throw new Error(`a message over the ${st.type} stream's ${cap} bytes`); }
-      let sent;
-      try { sent = st.send(bytes); } catch { fail(); throw new Error("the stream refused the message"); }
-      Promise.resolve(sent).catch(fail);
+      if (!checking && held.length === 0) return hand(bytes);
+      if (held.length >= HELD || heldBytes + bytes.length > HELD_BYTES) { fail(); throw new Error("too many sends waiting"); }
+      held.push(bytes);
+      heldBytes += bytes.length;
     },
     close(code = 1000) {
       if (sock.readyState !== 1) return;
       sock.readyState = 2;
-      try { st.close(code === 1000 ? "done" : "cancel"); } catch { /* (already ended) */ }
+      if (code === 1000) { closing = 1000; return settle(); }
+      closing = code;
+      held.length = 0;
+      heldBytes = 0;
+      try { st.close("cancel"); } catch { /* (already ended) */ }
     },
   };
-  (async () => {
+  const reading = (async () => {
     try {
       for await (const m of st) {
-        if (sock.readyState !== 1) return;
+        if (faulted) return;
+        if (sock.readyState !== 1) continue; // (closing: its own sends still going out; what arrives is not delivered)
         let text;
-        try { text = dec.decode(m); } catch { return fail(); }
-        try { sock.onmessage?.({ data: text }); } catch { return fail(); }
+        try { text = dec.decode(m); } catch { return fail(true); }
+        try { sock.onmessage?.({ data: text }); } catch { return fail(true); }
       }
-    } catch { /* (the end is reported by closed) */ }
+    } catch { fail(true); } // (a read that rejects: what came before the end was lost, so it's an error end, never 1000)
   })();
-  st.closed.then(({ reason }) => {
+  // (onclose follows every message that came before the end: a graceful close's last messages are still delivered)
+  st.closed.then(async ({ reason }) => {
+    ended = true;
+    held.length = 0;
+    await reading;
     sock.readyState = 3;
-    const code = reason === "done" ? 1000 : 1006;
+    // (a fault in reading, the drain after a graceful end included, makes it an error end: 1006, never a clean 1000)
+    const end = faulted ? "error" : reason, code = end === "done" ? 1000 : 1006;
     // (the reason the tunnel shows the person: "<code> <the stream's end reason>", at most 120 bytes)
-    sock.onclose?.({ code, reason: closeReason(code, reason) });
+    sock.onclose?.({ code, reason: closeReason(code, end) });
   });
   return sock;
 }

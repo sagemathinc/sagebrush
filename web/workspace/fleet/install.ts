@@ -1,5 +1,5 @@
 // The page's one way into the fleet core. core/ is a byte-for-byte mirror of sagebrush-agent's lib/fleet/core/ at
-// 7ef0220a6a22a2609d8738c2954fbe4b02296583, with fleet.schema.json and reasons.json from its schema/fleet/
+// 42f8e3cff056d12a1ad7973fac487e57feefd574, with fleet.schema.json and reasons.json from its schema/fleet/
 // (test-fleet-core.mjs pins every file's sha256; channel/ and client/, the host channel, are pinned the same way
 // and reached only through ../fleet-channel.ts). The core takes one crypto backend and one schema loader per page
 // and refuses any other after that, so every page module that verifies goes through fleetCore() here, never through
