@@ -1,6 +1,6 @@
 # Sage's Integer as its own type (coercion step M1b)
 
-Status: draft r3, for William, ENGINE, NUMERIC and Codex (Nov 29, 2026). r2 answers NUMERIC's D1 to D4 on r1 (132 Sage 10.10 rows, `design/integer-rows/numeric-*.sage`); r3 its E1 and E2 on r2 (the merge order, mixed census observations).; r4 answers the Codex review of r3 (the bool left operand, callbacks, the gate-time families, the `divmod` member types, the p-adic equality check and baseline; Dec 2). It is a design with measurements. No
+Status: draft r4, for William, ENGINE, NUMERIC and Codex (Nov 29, 2026). r2 answers NUMERIC's D1 to D4 on r1 (132 Sage 10.10 rows, `design/integer-rows/numeric-*.sage`); r3 its E1 and E2 on r2 (the merge order, mixed census observations); r4 answers the Codex review of r3 (the bool left operand, callbacks, the gate-time families, the `divmod` member types, the p-adic equality check and baseline; Dec 2). It is a design with measurements. No
 product code lands with it.
 
 **Why.** In the pyjs runtime, Sage mode has no `Integer` type. `lib/_sage_lang.py` installs Sage's integer methods on
