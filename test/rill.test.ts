@@ -1285,6 +1285,56 @@ print(json.dumps(r))
   assert.deepEqual(got, { "numeric(5)": 0, "x[2:3]": 0, "print(y)": 0 });
 });
 
+// with(): its environment is reserved for the whole of expr (a name and a binding per element of the data, 136 bytes
+// each), admitted at the boundary and refused one byte short; an R error or a Stop inside expr leaves no scope, no
+// continuation stack and no reservation behind, and the session works after both
+test("§8.5: with() reserves its environment for expr, and an R error or a Stop inside expr unwinds it", () => {
+  const got = py(`
+import json
+from _rill import mem, base
+from _rill.eval import Session
+from _rill.parse import parse
+import _memguard
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse("d <- list(" + ", ".join("v%d = %d" % (i, i) for i in range(1, 1001)) + ")")[0])
+mem.SMALL_BYTES = 0
+r = {}
+for want in (135999, 136000):
+    mem._allowance = lambda: (want - mem.open_bytes(), None)
+    try:
+        r[str(want)] = s.evaluate(parse("with(d, v1000)")[0]).data[0]
+    except _memguard.SagebrushMemoryError as e:
+        r[str(want)] = [e.need_bytes, e.limit_bytes]
+mem._allowance = lambda: (10 ** 9, None)
+def state():
+    return [len(s.scopes), len(s.stacks), mem.open_bytes()]
+try:
+    s.evaluate(parse('with(d, v1 + "a")')[0])
+    r["error"] = "no error"
+except Exception as e:
+    r["error"] = [type(e).__name__] + state()
+saved = base.BUILTINS["sum"]
+def stop(*a, **k):
+    r["inside"] = state()
+    raise KeyboardInterrupt
+base.BUILTINS["sum"] = stop
+try:
+    s.evaluate(parse("with(d, sum(v1))")[0])
+    r["stop"] = "no stop"
+except KeyboardInterrupt:
+    r["stop"] = state()
+finally:
+    base.BUILTINS["sum"] = saved
+r["after"] = s.evaluate(parse("with(d, sum(v1, v2))")[0]).data[0]
+print(json.dumps(r))
+`);
+  assert.deepEqual(got, {
+    "135999": [136000, 135999], "136000": 1000, error: ["RError", 0, 0, 0],
+    inside: [1, got.inside[1], 136000], stop: [0, 0, 0], after: 3,
+  });
+  assert.ok(got.inside[1] > 0, "expr runs inside an evaluation's continuation stack");
+});
+
 // (A1.2) lib/_rill/uchar.py is exactly what scripts/rill-uchar.py makes of R's recorded sweep
 // (rill-tests/print/uchar-sweep.txt): no hand edit, no drift
 test("uchar: Rill's character table is the one generated from R 4.5.3's recorded sweep", () => {
