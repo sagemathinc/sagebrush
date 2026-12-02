@@ -1,8 +1,11 @@
 name: download artifact, retried
 description: >-
   actions/download-artifact with up to three attempts, 20 s and then 60 s apart, for a network failure of the download
-  itself (a merge_group run failed on an ECONNRESET there, Dec 1 2026).  Only the download is retried, never a test: an
-  artifact that isn't there fails all three, and the third failure fails the step.  The inputs are download-artifact's.
+  itself (a merge_group run failed on an ECONNRESET there, Dec 1 2026).  Only the download is retried, never a test.  A
+  download that fails three times fails the step; a named artifact that doesn't exist is such a failure.  A pattern that
+  matches nothing isn't one: download-artifact succeeds with no artifacts, as without this wrapper, and the job that
+  reads them says so.  The retries key on each attempt's outcome, which stays "failure" under continue-on-error (its
+  conclusion reads "success").  The inputs are download-artifact's.
 inputs:
   name:
     description: "the artifact's name (download-artifact's name)"

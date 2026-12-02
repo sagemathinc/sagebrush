@@ -53,6 +53,13 @@ const ci = workflow('ci'), app = workflow('app');
   assert.equal(downloads.length, 3, 'three attempts');
   for (const st of downloads) assert.deepEqual(Object.keys(st.with).sort(), ['merge-multiple', 'name', 'path', 'pattern']);
   assert.equal(downloads.at(-1)['continue-on-error'], undefined, 'the last attempt fails the step');
+  // (the retries key on each attempt's outcome: under continue-on-error its conclusion reads success, so a guard on
+  // conclusion would never retry; Codex on #3327)
+  assert.deepEqual(downloads.map((st) => st['continue-on-error'] ?? null), [true, true, null]);
+  assert.deepEqual(downloads.map((st) => st.id ?? null).slice(0, 2), ['first', 'second']);
+  assert.deepEqual(downloads.map((st) => st.if ?? null), [null, "steps.first.outcome == 'failure'", "steps.second.outcome == 'failure'"]);
+  const waits = retry.runs.steps.filter((st) => st.run);
+  assert.deepEqual(waits.map((st) => st.if), ["steps.first.outcome == 'failure'", "steps.second.outcome == 'failure'"]);
 }
 for (const w of [ci, app]) {
   assert.deepEqual(w.permissions, { contents: 'read' }, 'queue code gets only a read-only repository token');
