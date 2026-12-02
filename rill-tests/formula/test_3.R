@@ -201,3 +201,14 @@ attr(terms(~ y:x + x:h), "factors")
 attr(terms(g ~ g:x + g:h + k:h), "factors")
 attr(terms(~ a:b:c + a:b:d + c:d), "factors")
 attr(terms(~ a:c + a:b + b, keep.order = TRUE), "factors")
+#-- mm-removed-ordered-contrasts
+d <- data.frame(x=1:3, g=c(TRUE,TRUE,FALSE), h=ordered(c("a","b","a")), k=factor(c("p","q","p")))
+attr(model.matrix(~ x + g + k + h - h, d), "contrasts")
+#-- mm-removed-one-level-refused
+d <- data.frame(x=1:2, g=factor(c("a","a")))
+attr(model.matrix(~ x + g - g, d), "contrasts")
+#-- mm-response-no-intercept-contrasts
+d <- data.frame(g = factor(c("a","b","a","b","a","b")), h = factor(c("u","u","v","v","w","w")), x = c(1,3,2,5,4,7), z = c(2,3,5,4,6,1))
+model.matrix(g ~ x + g:x + x:z - 1, d)
+model.matrix(terms(g ~ x + g:x + h - 1, keep.order = TRUE), d)
+model.matrix(terms(h ~ x + g:x - 1, keep.order = TRUE), d)
