@@ -641,12 +641,107 @@ def sprintf(sess, call, args):
 
 # ---------------------------------------------------------------- format and formatC
 
+def _from_string(v, sess, call, first=True):
+    """A numeric argument as R reads it: its first element (unless first is False), a string as a number (R 4.5.3:
+    format(1, nsmall = c("2", "bogus")) is "1.00"; "a" is NA with a warning)."""
+    if first and isinstance(v, RVector) and len(v.data) > 1 and v.type in ("logical", "integer", "double", "character"):
+        v = RVector(v.type, v.data[:1])
+    if isinstance(v, RVector) and v.type == "character" and len(v.data) == 1:
+        from .base import _integer_scalar
+        k, warning = _integer_scalar(v)
+        if warning:
+            sess.warn(warning, call)
+        return RVector("integer", [k])
+    return v
+
+
+# scientific = FALSE's penalty: past any width
+_FIXED = _INT_MAX - 1000
+
+
+def _scipen(v, sess, call):
+    """format(scientific =) as the penalty fmt._layout takes, and whether it is the user's integer (which R adds
+    to the scientific width in 32 bits): TRUE always scientific, FALSE never, a number the penalty itself as an
+    integer (out of range: NA, with R's warning), NA the session's (R 4.5.3: format(1e5, scientific = 2) is
+    "100000", scientific = -2 "1e+05")."""
+    from .factors import is_factor
+    if v is MISSING:
+        return sess.options["scipen"], False
+    if not (isinstance(v, RVector) and len(v.data) == 1 and v.type in ("logical", "integer", "double")) \
+            or is_factor(v):
+        raise RError("invalid 'scientific' argument", call)
+    e = v.data[0]
+    if e is not None and e == e and v.type == "double" and (abs(e) == math.inf or not -_INT_MAX <= int(e) <= _INT_MAX):
+        sess.warn("NAs introduced by coercion to integer range", call)
+        e = None
+    if e is None or e != e:
+        return sess.options["scipen"], False
+    if v.type == "logical":
+        return (-_INT_MAX if e else _FIXED), "fixed" if not e else False
+    return int(e), True
+
+
+# the call R names in format()'s errors and warnings: format.default's call to prettyNum, whose deparse R cuts after
+# its first line (R 4.5.3: "Error in prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L,  : ", then
+# "Calls: format -> format.default -> prettyNum"); only that line is ever shown
+_FORMAT_CALL = []
+
+
 def format_(sess, call, args):
+    if not _FORMAT_CALL:
+        from .parse import parse
+        _FORMAT_CALL.append(parse("prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L, na.encode)))")[0])
+    # (strings are formatted in format.default itself, which R's errors then name: R 4.5.3, format("abc", width =
+    # NA) is "Error in format.default("abc", width = NA)", with "Calls: format -> format.default")
+    x = _arg(args, "x")
+    if isinstance(x, RVector) and x.type == "character" and not (x.attrs and "levels" in x.attrs):
+        from .values import Lang, sym
+        where, frames = Lang(sym("format.default"), call.args), ("format", "format.default")
+    else:
+        where, frames = _FORMAT_CALL[0], ("format", "format.default", "prettyNum")
+    try:
+        return _format(sess, where, args)
+    except RError as e:
+        if e.call is where:
+            e.frames = frames
+        raise
+
+
+def _format(sess, call, args):
     for name, _ in args:
-        if name not in ("x", "nsmall", "width", "trim"):
+        if name not in ("x", "nsmall", "width", "trim", "digits", "scientific"):
             raise NotSupported("format(%s =)" % name if name else "format() with more arguments")
     x = _arg(args, "x")
-    nsmall = _arg(args, "nsmall")
+    trim = _arg(args, "trim")
+    if trim is not MISSING:
+        # (as.logical of its first element; NA is an error, read first, as R reads trim, digits, nsmall and width in
+        # that order: R 4.5.3, format(1, trim = NA, width = Inf) is the trim error alone; trim = 2 and trim =
+        # "TRUE" are TRUE)
+        t = trim.data[0] if isinstance(trim, RVector) and trim.data else None
+        if isinstance(trim, RVector) and trim.type == "character" and t is not None:
+            t = {"TRUE": True, "true": True, "T": True, "True": True,
+                 "FALSE": False, "false": False, "F": False, "False": False}.get(t)
+        elif isinstance(trim, RVector) and trim.type in ("integer", "double", "complex") and t is not None:
+            t = None if t != t else t != 0
+        elif not (isinstance(trim, RVector) and trim.type == "logical"):
+            t = None
+        if t is None:
+            raise RError("invalid 'trim' argument", call)
+        trim = bool(t)
+    digits = _arg(args, "digits")
+    if digits is MISSING or digits is NULL:
+        digits = sess.options["digits"]
+    else:
+        # (as.integer of its first element, 1 to 22: R 4.5.3, format(pi, digits = "3") is "3.14", digits = 2.7 is
+        # 2, digits = NA "invalid value -2147483648 for 'digits' argument")
+        from .base import _integer_scalar
+        k, warning = _integer_scalar(digits)
+        if warning:
+            sess.warn(warning, call)
+        if k is None or not 1 <= k <= 22:
+            raise RError("invalid value %d for 'digits' argument" % (-_INT_MAX - 1 if k is None else k), call)
+        digits = k
+    nsmall = _from_string(_arg(args, "nsmall"), sess, call)
     if nsmall is MISSING:
         nsmall = 0
     else:
@@ -665,9 +760,30 @@ def format_(sess, call, args):
             raise RError("invalid 'nsmall' argument", call)
         nsmall = int(k)
     width = _arg(args, "width")
-    width = 0 if width is MISSING else _int1(width, "format(width =)")
-    trim = _arg(args, "trim")
-    trim = False if trim is MISSING else (isinstance(trim, RVector) and trim.type == "logical" and trim.data == [True])
+    if width is MISSING or width is NULL:
+        width = 0
+    else:
+        # (as.integer of its first element, strings and complex values as R coerces them; NA, out of range or
+        # none is an error, a negative width pads nothing: R 4.5.3, format(1, width = Inf) warns "NAs introduced
+        # by coercion to integer range" before its error, width = 4+1i is 4 with "imaginary parts discarded")
+        from .base import _integer_scalar
+        if isinstance(width, RVector) and width.type == "complex" and width.data and width.data[0] is not None:
+            z = width.data[0]
+            if z.imag == z.imag and z.imag != 0 and z.real == z.real and abs(z.real) != math.inf \
+                    and not -_INT_MAX <= int(z.real) <= _INT_MAX:
+                # (R 4.5.3's warning there depends on the value: 2147483648+1i warns of the imaginary part,
+                # -2147483648+1i of the range)
+                raise NotSupported("format(width =) of a complex value with an imaginary part, out of range")
+        k, warning = _integer_scalar(width)
+        if warning:
+            sess.warn(warning, call)
+        if k is None:
+            raise RError("invalid 'width' argument", call)
+        width = k
+    # (scientific = is read after nsmall and width: R 4.5.3, format(1, nsmall = 21, scientific = -Inf) is the nsmall
+    # error alone)
+    scipen, wraps = _scipen(_arg(args, "scientific"), sess, call)
+    trim = False if trim is MISSING else trim
     if not isinstance(x, RVector):
         raise NotSupported("format() of this kind of value")
     from .factors import is_factor, labels_of
@@ -677,7 +793,16 @@ def format_(sess, call, args):
         x = RVector("character", labels_of(x), {"names": nm} if nm is not None else None)
     width_e = 0
     if x.type == "double":
-        (kind, d), width_e = fmt._layout(x.data)
+        (kind, d), width_e = fmt._layout(x.data, digits, scipen)
+        if wraps is True and width_e + scipen > _INT_MAX:
+            # (R adds the penalty to the scientific width in 32 bits, and a sum past 2^31 - 1 wraps negative:
+            # R 4.5.3, format(1, scientific = 2147483643L) is "1e+00", 2147483642L "1")
+            (kind, d), width_e = fmt._layout(x.data, digits, -_INT_MAX)
+        if kind == "f" and wraps == "fixed" \
+                and any(e and abs(e) < 2.2250738585072014e-308 for e in x.data):
+            # (R's fixed layout of a subnormal under scientific = FALSE depends on the value: 1.5e-315 is fixed,
+            # 1e-315 scientific)
+            raise NotSupported("format(scientific = FALSE) of subnormal numbers")
         if kind == "f":
             d = max(d, nsmall)
         raw = lambda e: fmt.format_real1(e, (kind, d))
@@ -712,6 +837,53 @@ def format_(sess, call, args):
         return _keep_names("character", build(), x, names_with_dim=False)
 
 
+# the ASCII characters that order before "0" in R's collation (collate.py: whitespace, punctuation and symbols)
+_BEFORE_ZERO = frozenset("\t\n\v\f\r _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$")
+# the ASCII controls R's collation ignores
+_IGNORED = frozenset(chr(c) for c in list(range(1, 9)) + list(range(14, 32)) + [127])
+
+
+def _text_width_negative(v):
+    """Whether v is one string that R's formatC() takes as negative for strings: it compares the string itself
+    with "0", in its collation (R 4.5.3: "-0", "-0.5" and " 5" are, "5", "0.5" and "5<tab>" aren't), which its first
+    character not ignored decides."""
+    if not (isinstance(v, RVector) and v.type == "character" and len(v.data) == 1 and v.data[0] is not None):
+        return False
+    for c in v.data[0]:
+        if c in _IGNORED:
+            continue
+        if not c.isascii():
+            raise NotSupported("formatC() of strings with a width string starting with non-ASCII text")
+        return c in _BEFORE_ZERO
+    return True
+
+
+def _flag_text(flag, call):
+    """formatC()'s flag as R checks it, before anything else: one element, read as a string (a factor's label, a
+    list's one string), of R's flag characters (R 4.5.3: formatC(numeric(), flag = "?") is "'flag' should contain
+    only characters from [0+- #'I]", flag = factor("-") and list("-") are "-")."""
+    from .values import RList
+    from .factors import is_factor, labels_of
+    in_list = isinstance(flag, RList) and len(flag.data) == 1
+    if in_list:
+        flag = flag.data[0]
+    if not isinstance(flag, RVector) or len(flag.data) != 1:
+        raise RError("'flag' must be a character string", call)
+    if in_list and (flag.type != "character" or flag.attrs):
+        # (R reads a list's element as as.character of the list does: deparsed, by the session's scipen, with any
+        # names; only a plain string is modelled)
+        raise NotSupported("formatC(flag =) as a list holding other than a plain string")
+    if is_factor(flag):
+        text = labels_of(flag)[0]
+    elif flag.type == "character":
+        text = flag.data[0]
+    else:
+        text = _as_chars(flag, "formatC(flag =)")[0]
+    if text is None or any(c not in "0+- #'I" for c in text):
+        raise RError("'flag' should contain only characters from [0+- #'I]", call)
+    return text
+
+
 def formatC(sess, call, args):
     for name, _ in args:
         if name not in ("x", "width", "digits", "format", "flag"):
@@ -724,16 +896,36 @@ def formatC(sess, call, args):
         raise NotSupported("formatC() of a factor")
     if x.type not in ("integer", "double", "character"):
         raise RError("unsupported type ", call)
+    # (the flag first, then nothing more for empty input: R 4.5.3, formatC(numeric(), flag = c("a", "b")) is
+    # "'flag' must be a character string", formatC(numeric(), width = c(2, 3)) character(0))
+    flag = _arg(args, "flag")
+    if flag is MISSING:
+        flag = ""
+    else:
+        flag = _flag_text(flag, call)
+    if not x.data:
+        return RVector("character", [])
+    if any(c in "'I" for c in flag):
+        raise NotSupported("formatC(flag =) with ' or I")
+    # (a numeric string width is its number, R 4.5.3: formatC(1, width = "2") is " 1"; a negative one for strings is
+    # R's error in format.char, and strings ignore digits: formatC("abc", width = 5, digits = "2") is "  abc")
     width = _arg(args, "width")
+    if x.data and x.type == "character" and _text_width_negative(width):
+        # (R negates a string width for strings: formatC("abc", width = "-0.5") is "Error in -width : invalid
+        # argument to unary operator", under "Calls: formatC -> format.char")
+        from .values import Lang, sym
+        e = RError("invalid argument to unary operator", Lang(sym("-"), [(None, sym("width"))]))
+        e.frames = ("formatC", "format.char")
+        raise e
+    width = _from_string(width, sess, call, first=False)
     width = None if width is MISSING or width is NULL else _int1(width, "formatC(width =)")
     digits = _arg(args, "digits")
-    digits = None if digits is MISSING or digits is NULL else _int1(digits, "formatC(digits =)")
+    if digits is MISSING or digits is NULL or x.type == "character":
+        digits = None
+    else:
+        digits = _int1(digits, "formatC(digits =)")
     form = _arg(args, "format")
     form = None if form is MISSING or form is NULL else _string1(form, "formatC(format =)", call)
-    flag = _arg(args, "flag")
-    flag = "" if flag is MISSING else _string1(flag, "formatC(flag =)", call)
-    if any(c not in "-0 +#" for c in flag):
-        raise NotSupported("formatC(flag =) other than '-', '0', ' ', '+' and '#'")
     if form is None:
         form = {"integer": "d", "double": "g", "character": "s"}[x.type]
     if form not in ("d", "f", "e", "E", "g", "G", "s"):

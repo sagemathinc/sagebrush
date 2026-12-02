@@ -121,16 +121,6 @@
    "reason": "subset(), which evaluates its condition in the frame (A3: subset)",
    "sha256": "feda21e6023b45f7160b487cbf232ab75393c1d91170ea70a9009dd8726dce76"
   },
-  "rill-tests/df/test_1.R#df-5": {
-   "class": "not-implemented",
-   "reason": "summary() of a data frame (A3: str and summary)",
-   "sha256": "05108f6bf646f8f9a41615a138c5289e4e07e20891942f1e0c1682aefc19c389"
-  },
-  "rill-tests/df/test_1.R#df-6": {
-   "class": "not-implemented",
-   "reason": "replacement assignment df$z <- (A3: replacement forms)",
-   "sha256": "922e9b3866229f1df779ee2bcb707c556d2a92541616f386d76f2934823db24e"
-  },
   "rill-tests/df/test_4.R#df-columns-infinite": {
    "class": "not-implemented",
    "reason": "R's undefined columns selected names the S3 method `[.data.frame`, with its Calls: line (A1.3: S3 dispatch); the message itself is R's",
@@ -185,6 +175,11 @@
    "class": "not-implemented",
    "reason": "array() (A3: arrays, after the matrices core)",
    "sha256": "f720ed4a398b19173c8645f6a0110f3eb8be283da6ca3fcb4ca54c60d8cabbd3"
+  },
+  "rill-tests/df/test_9.R#csv-doubles-r-inexact": {
+   "class": "r-inexact",
+   "reason": "R reads 0.00000491, 0.089687956026, -5.63635e-5, 7.966e-23 to a neighbouring double; Rill's read.csv rounds correctly, as its literals do (design/rill.md section 14)",
+   "sha256": "b04f09bb33483bf263d676a23f9b9dfa2ab1696b6689b6745970f2d7626bf12b"
   },
   "rill-tests/distributions/test_1.R#dist-16": {
    "class": "not-implemented",
@@ -264,7 +259,7 @@
   "rill-tests/list/test_1.R#list-4": {
    "class": "not-implemented",
    "reason": "str() and list replacement ($<-), later A3 PRs",
-   "sha256": "6cdff1ae6025988583d1b31613cbcc7405f5bc2c491873d2f1edb5edd7c6e2ef"
+   "sha256": "c517aaaf641cfb967513e5993aaf3db1bf0ee0518323aea89432fea9383155fa"
   },
   "rill-tests/mat/test_2.R#mat2-12": {
    "class": "not-implemented",
@@ -416,6 +411,11 @@
    "reason": "strings holding invalid UTF-8 (unpaired surrogates) and several warnings in one statement (A1.4)",
    "sha256": "3ab3d5dbb32be7dd4c4367694e3966b10ba569aebbdd66fcbf484e39c4b406b5"
   },
+  "rill-tests/stats/test_5.R#lm-factor-refused": {
+   "class": "not-implemented",
+   "reason": "lm() of a factor variable, whose dummy columns come with model.frame and model.matrix (A3)",
+   "sha256": "81c1e9385570b40959bdd52bdcfa4c75eceb2c0fbed3899be521a8e70a23b919"
+  },
   "rill-tests/str/test_1.R#str-10": {
    "class": "not-implemented",
    "reason": "strsplit isn't implemented yet (A3: strings, the next strings PR)",
@@ -431,51 +431,6 @@
    "reason": "a %s precision that cuts inside a multibyte character (R cuts its bytes) is refused for now (A3: strings)",
    "sha256": "d59bccdd54c521664f6d68598d0732e038dde7b7595406dfeb6e3623871c9c3b"
   },
-  "rill-tests/str/test_5.R#format-nsmall-inf-error": {
-   "class": "not-implemented",
-   "reason": "R's error line names prettyNum(.Internal(format(...))) with a Calls: line (and an In addition: warning for Inf); Rill names format() (A3: strings)",
-   "sha256": "5472d6bbf48eca8cb787b73951d8fb57aa0c233fadd74fefe0cb0e634642af9f"
-  },
-  "rill-tests/str/test_5.R#format-nsmall-minus-inf-error": {
-   "class": "not-implemented",
-   "reason": "R's error line names prettyNum(.Internal(format(...))) with a Calls: line (and an In addition: warning for Inf); Rill names format() (A3: strings)",
-   "sha256": "4a39f52d61f7f5ff5fc527640465cc0ca5121ec6ac7b76c0f80a251ad509cee7"
-  },
-  "rill-tests/str/test_5.R#format-nsmall-na-error": {
-   "class": "not-implemented",
-   "reason": "R's error line names prettyNum(.Internal(format(...))) with a Calls: line (and an In addition: warning for Inf); Rill names format() (A3: strings)",
-   "sha256": "38298ac6885c87220f2545ab2839b619747c05c835eee193eb15e4b9724e261e"
-  },
-  "rill-tests/str/test_5.R#format-nsmall-nan-error": {
-   "class": "not-implemented",
-   "reason": "R's error line names prettyNum(.Internal(format(...))) with a Calls: line (and an In addition: warning for Inf); Rill names format() (A3: strings)",
-   "sha256": "103a51aaf6354f3f4df8532dc82702253c4ec442a6c9149046d38a4283b0925d"
-  },
-  "rill-tests/str/test_5.R#format-nsmall-too-large-error": {
-   "class": "not-implemented",
-   "reason": "R's error line names prettyNum(.Internal(format(...))) with a Calls: line (and an In addition: warning for Inf); Rill names format() (A3: strings)",
-   "sha256": "169d5a04b3aacd0f9666ef1f8286e06c7747295a4748dd648835619929d5e645"
-  },
-  "rill-tests/vec/test_4.R#max-str-accent": {
-   "class": "not-implemented",
-   "reason": "strings outside printable ASCII (accents) are ordered by collation rules Rill doesn't model yet, so they are refused (A1.6)",
-   "sha256": "4b7a0a74cb3c23a7e6e681acee38f9867b9b3cf7741711702cd6dd175f2013fb"
-  },
-  "rill-tests/vec/test_4.R#order-str-accents": {
-   "class": "not-implemented",
-   "reason": "strings outside printable ASCII (accents) are ordered by collation rules Rill doesn't model yet, so they are refused (A1.6)",
-   "sha256": "4b7a0a74cb3c23a7e6e681acee38f9867b9b3cf7741711702cd6dd175f2013fb"
-  },
-  "rill-tests/vec/test_4.R#order-str-accents-case": {
-   "class": "not-implemented",
-   "reason": "strings outside printable ASCII (accents) are ordered by collation rules Rill doesn't model yet, so they are refused (A1.6)",
-   "sha256": "4b7a0a74cb3c23a7e6e681acee38f9867b9b3cf7741711702cd6dd175f2013fb"
-  },
-  "rill-tests/vec/test_4.R#sort-str-accent": {
-   "class": "not-implemented",
-   "reason": "strings outside printable ASCII (accents) are ordered by collation rules Rill doesn't model yet, so they are refused (A1.6)",
-   "sha256": "4b7a0a74cb3c23a7e6e681acee38f9867b9b3cf7741711702cd6dd175f2013fb"
-  },
   "rill-tests/arith/test_4.R#cx-div-subnormal-refused": {
    "class": "not-implemented",
    "reason": "complex division with a subnormal part, whose rounding R doesn't document and the black-box fit doesn't reach yet (A1.6)",
@@ -485,6 +440,11 @@
    "class": "libm-rounding",
    "reason": "complex power's last bit at 17 digits: R uses glibc's libm, Rill the runtime's; each part 1 ulp from R's, the same at 7 digits",
    "sha256": "ee51ca06041a2677b7f1a02d1383b7b58cf2deffedc2243f5a74f0490bbc124c"
+  },
+  "rill-tests/arith/test_5.R#mat-dimnames-all-null-first": {
+   "class": "not-implemented",
+   "reason": "matrix(dimnames = list(NULL, NULL)) keeps that list in R (so the first operand's empty dimnames take precedence); Rill's matrix() drops it (A1.6)",
+   "sha256": "fcc3ac59a7bb8bc2d171ba46aa3202ca9a6114c3a5c5a80869a6df1511aaa7c4"
   },
   "rill-tests/distributions/test_3.R#dist3-33": {
    "class": "not-implemented",
@@ -670,11 +630,6 @@
    "class": "not-implemented",
    "reason": "ifelse(), which R writes as a closure, comes with closures (A1.3)",
    "sha256": "9b2ff9b3adf73582ca76ebf1e9799c586c8dfffe9bed11bd23ed766e35a9c14a"
-  },
-  "rill-tests/core/test_3.R#collate-compare-accent": {
-   "class": "not-implemented",
-   "reason": "strings outside printable ASCII (accents) are compared by collation rules Rill doesn't model yet, so they are refused (A1.6)",
-   "sha256": "4b7a0a74cb3c23a7e6e681acee38f9867b9b3cf7741711702cd6dd175f2013fb"
   }
  }
 }

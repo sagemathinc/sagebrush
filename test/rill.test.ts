@@ -116,6 +116,25 @@ print(json.dumps({"problems": results, "printed": "".join(out), "open": mem.open
   assert.deepEqual(got, { problems: [], printed: "", open: 0, depth: 0 });
 });
 
+// (design §9: read.csv reads its text = string only) a text naming a file is read as CSV text, never opened; a file,
+// by name or by position, is refused before any argument runs (the variants above), text = too
+test("§9: read.csv(text =) never opens a file", () => {
+  const dir = mkdtempSync(join(tmpdir(), "rill-csv-"));
+  try {
+    writeFileSync(join(dir, "x.csv"), "secret,1\n");
+    assert.deepEqual(rill('names(read.csv(text = "x.csv")); nrow(read.csv(text = "x.csv"))', dir),
+      { stdout: '[1] "x.csv"\n[1] 0\n', stderr: "", status: 0 });
+    for (const src of ['read.csv("x.csv", text = "a")', 'read.csv(file = "x.csv", text = "a")', 'read.csv(text = "a", f = "x.csv")']) {
+      const r = rill(src, dir);
+      assert.equal(r.status, 1, src);
+      assert.equal(r.stdout, "", src);
+      assert.doesNotMatch(r.stderr, /secret/, src);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // (design §9's pins: exists() and ls() are supported introspection) they answer with R's own values from the R
 // session's names only: the host's names are R's FALSE, as R 4.5.3 gives them (rill-tests/env/test_1.R
 // #env-exists-host-names), and ls() lists only the person's variables
@@ -305,6 +324,66 @@ print(json.dumps(out))
   }
 });
 
+// (review of lm) a logical predictor, which R expands into xFALSE and xTRUE columns as it does a factor, is refused
+// in words (a vector, a data frame's column, through I()), never fitted as one numeric column; a logical response is
+// fitted (rill-tests/stats/test_5.R#lm-logical-response)
+test("lm() refuses a logical predictor", () => {
+  const dir = mkdtempSync(join(tmpdir(), "rill-lm-"));
+  try {
+    for (const src of [
+      "x <- c(TRUE, FALSE, TRUE, FALSE); y <- c(1, 2, 3, 4); lm(y ~ 0 + x)",
+      "x <- c(FALSE, TRUE, FALSE, TRUE); y <- c(2, 3, 8, 10); lm(y ~ x)",
+      "d <- data.frame(x = c(TRUE, FALSE, TRUE, FALSE), y = c(1, 2, 3, 4)); lm(y ~ x, data = d)",
+    ]) {
+      const r = rill(src, dir);
+      assert.equal(r.stdout, "", src);
+      assert.equal(r.stderr, "Error: Sagebrush's R doesn't support lm() with a logical predictor (its columns come with model.matrix) yet\n", src);
+    }
+    const ok = rill("y <- c(TRUE, FALSE, TRUE, TRUE); x <- c(1, 2, 3, 5); lm(y ~ x)$coefficients", dir);
+    assert.equal(ok.stderr, "");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// (review of lm) the design matrix is built inside lm's reservation, never before it: on a 3000-row fit the
+// measured peak, the design, the QR's working copy and the fit included, stays within what was reserved
+test("§8.5: lm() builds its design inside its reservation (measured)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse("x <- as.double(1:3000)")[0])
+s.evaluate(parse("y <- x * 2 + (x %% 7)")[0])
+s.evaluate(parse("lm(y ~ x)")[0])
+reserved, before = [0], [None]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    held = tracemalloc.get_traced_memory()[0]
+    r = real_enter(self)
+    if mem.open_bytes() > reserved[0]:
+        # (what was already allocated when the largest reservation, lm's own, opened)
+        reserved[0], before[0] = mem.open_bytes(), held
+    return r
+mem.Reservation.__enter__ = spy
+tracemalloc.start()
+s.evaluate(parse("m <- lm(y ~ x)")[0])
+peak = tracemalloc.get_traced_memory()[1]
+tracemalloc.stop()
+print(json.dumps([peak, reserved[0], before[0]]))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const [peak, reserved, before] = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.ok(peak > 100000, `the measure saw the fit (${peak})`);
+  assert.ok(peak <= reserved, `lm allocated ${peak} bytes, reserved ${reserved}`);
+  // (admission first: when lm's reservation opens, nothing near the 3000-row design is allocated yet)
+  assert.ok(before < 50000, `lm held ${before} bytes when its reservation opened`);
+});
+
 test("§8.5: each builtin reserves its whole peak first: admitted at the boundary, refused one byte short", () => {
   const got = py(`
 import json
@@ -321,6 +400,7 @@ s.evaluate(parse("w <- c(a = z)")[0])
 s.evaluate(parse("j <- 50:1")[0])
 s.evaluate(parse("t10 <- 1:10")[0])
 s.evaluate(parse("t100 <- 1:100")[0])
+s.evaluate(parse("dz <- data.frame(a = z)")[0])
 # (review) one element with an empty name: c() names it by the tag itself, so only the name's slots are reserved
 s.evaluate(parse("e1 <- 1L")[0])
 s.evaluate(parse('names(e1) <- ""')[0])
@@ -525,9 +605,13 @@ cases = {
   "IQR(z)": 64 + 50 * 64,
   "mad(z)": 64 + 50 * 64,
   "summary(z)": 7 * 64 + 50 * 64 + 7 * 136,
+  # (summary of a data frame: one column's copy as floats at a time, and nine cell strings a column)
+  "summary(dz)": 50 * 64 + 9 * 136,
   # (cor and cov: the result and both vectors' copies as floats)
   "cor(x, z)": 64 + 100 * 64,
   "cov(x, z)": 64 + 100 * 64,
+  # (lm: the design, response and fit as floats, three copies of each of the n x (p + 2) values)
+  "lm(z ~ x)": (2 + 3 * 4) * 50 * 64,
   "dpois(x, y)": (50 + 50 + 50) * 64,
   # (Re and Im: the doubles they return)
   "Im(x)": 50 * 64,
@@ -575,7 +659,8 @@ cases = {
   "sort(w)": 50 * 64 + 50 * 32 + 50 * 64 + 50 * 136,
   "order(z)": 50 * 32 * 2 + 50 * 64,
   "order(x, y)": 50 * 32 * 2 + 50 * 32 * 2,
-  # (strings: the sort keys are the strings' collation keys, held as character elements)
+  # (strings: the sort keys are the strings' collation keys, held as character elements; the keys' own characters
+  # are reserved too when that fits, else comparisons build keys two at a time, so what must fit is without them)
   "sort(ch)": 2 * 136 + 2 * 32 + 2 * 136,
   "order(ch)": 2 * 32 * 2 + 2 * 136,
   "xa[j] <- 0L": 50 * 32 + 50 * 32 + 32,
@@ -586,12 +671,23 @@ cases = {
   "unique(x, incomparables = y)": 50 * 32 * 3 + 50 * 8,
   "duplicated(x, incomparables = y)": 50 * 8 + 50 * 32 * 2,
   "match(x, y, incomparables = j)": 50 * 32 * 6,
+  # read.csv(text =): its fields' strings and its columns, bounded by the text's separators and newlines, plus one
+  # (4 here), and its staging: four bytes per character (7) four times, 72 per field, and 32 per cell (2 records
+  # by 2 columns)
+  'read.csv(text = "a,b\\n1,2")': 4 * 64 + 4 * 136 + 4 * 4 * 7 + 72 * 4 + 32 * 2 * 2,
   # all.equal: its messages' strings, the comparisons streaming without copies (ls() isn't pinned here: its result
   # and sort keys follow this session's names, which every new setup line above would change)
   "all.equal(x, y)": 136,
   "all.equal(ch, x)": 3 * 136,
   # with(): its environment's names and bindings, one per column of the data, held while expr runs (d has 2)
   "with(d, 1)": 2 * 136,
+  # (df$name <- value: the new column list and names, one slot and string more than d's; a value recycled to the
+  # rows, its copy.  Last, as they change d)
+  "d$x <- x": 3 * 8 + 3 * 136,
+  "d$x <- 1L": 50 * 32 + 3 * 8 + 3 * 136,
+  # (NULL removes a column: the list and names without it, bounded by d's two, reserved even for a name d lacks,
+  # which leaves d as it is)
+  "d$nope <- NULL": 2 * 8 + 2 * 136,
 }
 TAG = "t" * 1001
 cases["c(%s = x)" % TAG] = 50 * 32 * 2 + 50 * 136 * 2 + 4 * (50 * 1001 + 91)
@@ -630,6 +726,76 @@ print(json.dumps(out))
     assert.equal(at, want, `${src}: the whole peak reserved (${at} of ${want})`);
     assert.deepEqual(short, [want, want - 1], `${src}: refused one byte short`);
     assert.equal(open, 0, `${src}: nothing left reserved`);
+  }
+});
+
+// (the SEC and Codex reviews of #3354) read.csv's measured peak stays within its reservation, taken before the text is
+// joined or split: one long quoted field of "" fragments, wide characters, text vectors of many short elements, and
+// short records under a wide header (their NA cells reserved before the columns are built); one byte
+// short, it is refused before it builds anything, with nothing left reserved
+test("§8.5: read.csv's measured peak stays within its reservation, and a refusal comes before the join", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+from _rill.values import RVector
+import _rill.readcsv as C
+import _memguard
+L = 200000
+s = Session(lambda t: None, lambda t: None)
+s.globals["quoted"] = RVector("character", ["x,y", '"' + 'ab""' * (L // 4) + '",1'])
+s.globals["wide"] = RVector("character", ["x", '"' + "\\U0001F642" * (L // 2) + '"'])
+s.globals["many"] = RVector("character", ["x"] + ["1.5"] * (L // 2))
+s.globals["pairs"] = RVector("character", ["a,b"] + ["xy,zw"] * (L // 4))
+# (the Codex review: short records filled with NA cells the separators don't count)
+s.globals["ragged"] = RVector("character", [",".join("c%d" % k for k in range(500))] + ["1"] * 500)
+mem.SMALL_BYTES = 0
+reserved = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+real = C.ENTRIES["read.csv"]
+peak = [0]
+def measured(sess, call, args):
+    tracemalloc.start()
+    try:
+        return real(sess, call, args)
+    finally:
+        peak[0] = tracemalloc.get_traced_memory()[1]
+        tracemalloc.stop()
+C.ENTRIES["read.csv"] = measured
+out = {}
+for v in ["quoted", "wide", "many", "pairs", "ragged"]:
+    code = "d <- read.csv(text = %s)" % v
+    reserved[0] = peak[0] = 0
+    s.evaluate(parse(code)[0])
+    at, big = reserved[0], peak[0]
+    mem._allowance = lambda: (at - 1 - mem.open_bytes(), None)
+    peak[0] = 0
+    s.globals.pop("d")
+    try:
+        s.evaluate(parse(code)[0])
+        short = "admitted"
+    except _memguard.SagebrushMemoryError as e:
+        short = [e.need_bytes, e.limit_bytes]
+    out[v] = [big, at, short, peak[0], "d" in s.globals, mem.open_bytes()]
+    mem._allowance = lambda: (None, "no memory figure")
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  for (const [v, [peak, reserved, short, refusedPeak, made, open]] of Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!))) {
+    assert.ok(peak > 400000, `${v}: the measure saw the text (${peak})`);
+    assert.ok(peak <= reserved, `${v}: allocated ${peak} bytes, reserved ${reserved}`);
+    assert.deepEqual(short, [reserved, reserved - 1], `${v}: refused one byte short`);
+    assert.ok(refusedPeak < 20000, `${v}: refused before the join (${refusedPeak} bytes)`);
+    assert.equal(made, false, `${v}: nothing assigned`);
+    assert.equal(open, 0, `${v}: nothing left reserved`);
   }
 });
 
@@ -965,7 +1131,7 @@ test("§8.1 (A1.1's part): no bare except, no except BaseException or Exception 
   }
 });
 
-test("R mode: --r (or --rill) runs -c, a .R file, stdin and the prompt; -m and --emit are refused; --help lists it", () => {
+test("R mode: --r (or --rill) runs -c, a .R (or .r) file, stdin and the prompt; -m and --emit are refused; --help lists it", () => {
   const dir = mkdtempSync(join(tmpdir(), "rill-flag-"));
   try {
     const run = (args: string[], input = "") => spawnSync(process.execPath, [CLI, ...args], { cwd: dir, encoding: "utf8", input, timeout: 60000 });
@@ -980,13 +1146,23 @@ test("R mode: --r (or --rill) runs -c, a .R file, stdin and the prompt; -m and -
     writeFileSync(join(dir, "x.R"), "x <- c(1, 2)\nx * 3\nnot_a_function(1)\ncat('never')\n");
     const f = run(["x.R"]);
     assert.deepEqual([f.status, f.stdout, f.stderr], [1, "[1] 3 6\n", 'Error in not_a_function(1) : could not find function "not_a_function"\n']);
+    // (a lowercase .r file is R's too)
+    writeFileSync(join(dir, "y.r"), "z <- 2\nz\n");
+    assert.deepEqual([run(["y.r"]).status, run(["y.r"]).stdout], [0, "[1] 2\n"]);
     // (R on stdin, and -c)
     assert.equal(run(["--r"], "y <- 1:3\ny + 1\n").stdout, "[1] 2 3 4\n");
     assert.equal(run(["--r", "-c", "2 * 21"]).stdout, "[1] 42\n");
     // (a function R has and Rill doesn't implement yet says so)
     assert.match(run(["--r", "-c", "pbirthday(23)"]).stderr, /could not find function "pbirthday" \(R has it: not implemented in Sagebrush yet\)/);
+    // (and so do the names ls() hides; a dataset not made yet says so; a name R doesn't have gets no note)
+    for (const name of [".Platform", ".libPaths"]) assert.equal(run(["--r", "-c", name]).stderr, `Error: object '${name}' not found (R has it: not implemented in Sagebrush yet)\n`, name);
+    assert.equal(run(["--r", "-c", "Titanic"]).stderr, "Error: Sagebrush's R doesn't support dataset 'Titanic' yet\n");
+    assert.equal(run(["--r", "-c", "zzz"]).stderr, "Error: object 'zzz' not found\n");
     const help = run(["--help"]);
     assert.match(help.stdout, /--r +R: the program is R/);
+    // (the prompt's banner names R, not the Python language)
+    const banner = require("../src/rill").rillBanner("sagebrush 1.2 (Python 3.14 language on a JavaScript runtime)");
+    assert.equal(banner, "sagebrush 1.2 (R, a subset, on a JavaScript runtime: what is not implemented yet says so)\nType q() or Ctrl-D to leave.\n");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -1291,6 +1467,56 @@ print(json.dumps(r))
   assert.deepEqual(got, { "numeric(5)": 0, "x[2:3]": 0, "print(y)": 0 });
 });
 
+// with(): its environment is reserved for the whole of expr (a name and a binding per element of the data, 136 bytes
+// each), admitted at the boundary and refused one byte short; an R error or a Stop inside expr leaves no scope, no
+// continuation stack and no reservation behind, and the session works after both
+test("§8.5: with() reserves its environment for expr, and an R error or a Stop inside expr unwinds it", () => {
+  const got = py(`
+import json
+from _rill import mem, base
+from _rill.eval import Session
+from _rill.parse import parse
+import _memguard
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse("d <- list(" + ", ".join("v%d = %d" % (i, i) for i in range(1, 1001)) + ")")[0])
+mem.SMALL_BYTES = 0
+r = {}
+for want in (135999, 136000):
+    mem._allowance = lambda: (want - mem.open_bytes(), None)
+    try:
+        r[str(want)] = s.evaluate(parse("with(d, v1000)")[0]).data[0]
+    except _memguard.SagebrushMemoryError as e:
+        r[str(want)] = [e.need_bytes, e.limit_bytes]
+mem._allowance = lambda: (10 ** 9, None)
+def state():
+    return [len(s.scopes), len(s.stacks), mem.open_bytes()]
+try:
+    s.evaluate(parse('with(d, v1 + "a")')[0])
+    r["error"] = "no error"
+except Exception as e:
+    r["error"] = [type(e).__name__] + state()
+saved = base.BUILTINS["sum"]
+def stop(*a, **k):
+    r["inside"] = state()
+    raise KeyboardInterrupt
+base.BUILTINS["sum"] = stop
+try:
+    s.evaluate(parse("with(d, sum(v1))")[0])
+    r["stop"] = "no stop"
+except KeyboardInterrupt:
+    r["stop"] = state()
+finally:
+    base.BUILTINS["sum"] = saved
+r["after"] = s.evaluate(parse("with(d, sum(v1, v2))")[0]).data[0]
+print(json.dumps(r))
+`);
+  assert.deepEqual(got, {
+    "135999": [136000, 135999], "136000": 1000, error: ["RError", 0, 0, 0],
+    inside: [1, got.inside[1], 136000], stop: [0, 0, 0], after: 3,
+  });
+  assert.ok(got.inside[1] > 0, "expr runs inside an evaluation's continuation stack");
+});
+
 // (A1.2) lib/_rill/uchar.py is exactly what scripts/rill-uchar.py makes of R's recorded sweep
 // (rill-tests/print/uchar-sweep.txt): no hand edit, no drift
 test("uchar: Rill's character table is the one generated from R 4.5.3's recorded sweep", () => {
@@ -1403,6 +1629,45 @@ print(json.dumps(out))
 // twice the labels' characters): y ~ a * b has 7 parts and 92 bounded characters (its two calls 16 each, its five
 // one-character names 12 each); its lists hold 1 + 1 + 1 (a:b) + 3 (a + b + a:b) + 3 (sorted) terms; its labels a, b
 // and a:b count 2 + 2 + 4 characters
+// (review) df$name <- NULL removing a column the data frame has: the list and names without it, reserved before
+// they are copied; one byte short it is refused and the data frame is left as it was
+test("§8.5: df$name <- NULL reserves its peak first: refused one byte short, the data frame unchanged", () => {
+  const got = py(`
+import json
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+import _memguard
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse("d <- data.frame(a = 1:2, b = 3:4)")[0])
+mem.SMALL_BYTES = 0
+peak = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    peak[0] = max(peak[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+want = 2 * 8 + 2 * 136
+mem._allowance = lambda: (want - 1 - mem.open_bytes(), None)
+try:
+    s.evaluate(parse("d$a <- NULL")[0])
+    short = "admitted"
+except _memguard.SagebrushMemoryError:
+    short = "refused"
+kept = list(s.lookup("d").attrs["names"].data)
+mem._allowance = lambda: (want - mem.open_bytes(), None)
+s.evaluate(parse("d$a <- NULL")[0])
+print(json.dumps([want, peak[0], short, kept, list(s.lookup("d").attrs["names"].data), mem.open_bytes()]))
+`);
+  const [want, at, short, kept, after, open] = got;
+  assert.equal(short, "refused", "d$a <- NULL: refused one byte short");
+  assert.deepEqual(kept, ["a", "b"], "d$a <- NULL: refused, d is unchanged");
+  assert.equal(at, want, `d$a <- NULL: the whole peak reserved (${at} of ${want})`);
+  assert.deepEqual(after, ["b"], "d$a <- NULL: admitted at the boundary, the column removed");
+  assert.equal(open, 0, "d$a <- NULL: nothing left reserved");
+});
+
 test("§8.5: terms() reserves its whole peak first, refused one byte short", () => {
   const got = py(`
 import json

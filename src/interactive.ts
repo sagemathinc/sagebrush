@@ -4,6 +4,7 @@ import { R } from "./compile";
 import { parse, PySyntaxError } from "./parse";
 import { matlabCompletions } from "./matlab-complete";
 import { magmaCompletions } from "./magma-complete";
+import { rillCompletions } from "./rill";
 
 // IPython's help syntax (obj?): src/help-syntax.ts
 import { helpSyntax, ipythonSyntax } from "./help-syntax";
@@ -58,11 +59,14 @@ export function complete(main: any, line: string, moduleNames: () => string[]): 
 }
 
 /** Tab completion in the session's language (the notebook, the Jupyter kernel and the CLI prompt all ask here):
- * MATLAB's names in MATLAB (src/matlab-complete.ts), Magma's in Magma, Python's (complete) in Python and Sage.
+ * MATLAB's names in MATLAB (src/matlab-complete.ts), Magma's in Magma, R's in R (src/rill.ts), Python's (complete) in
+ * Python and Sage.
  * [matches, the text they replace]. */
 export function completeIn(mode: string, main: any, line: string, moduleNames: () => string[]): [string[], string] {
   if (mode === "matlab") return matlabCompletions(main, line);
   // (Magma's names: src/magma-complete.ts, @sagebrush-magma's, joins here; until then nothing, as before)
   if (mode === "magma") return magmaCompletions(main, line);
+  // (R's names, lib/_rill: the session's and Rill's, never Python's)
+  if (mode === "r") return rillCompletions(line);
   return complete(main, line, moduleNames);
 }
