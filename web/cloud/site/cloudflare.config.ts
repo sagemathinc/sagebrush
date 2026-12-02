@@ -34,17 +34,23 @@ import * as devEntrypoint from "./src/dev.ts" with { type: "cf-worker" };
 // The fleet (core's web/cloud/fleet: agent hosts' leases, chain, grants and the person's fleet routes, /api/fleet/v1/*),
 // mounted in this Worker (src/index.ts), on the site's own host and session. Its D1 per mode is created in the first
 // deploy (wrangler d1 create, the owner's Cloudflare turn) and its id written here; until then the id is empty, the
-// fleet has no bindings, and every /api/fleet/v1 route stays a 404, as before. LEASE_KEY_SEED is a secret set with
-// `wrangler secret put` in that same turn, never in a repository or the deploy's secrets file.
-const FLEET_DB_ID: { dev: string; prod: string } = { dev: "", prod: "" };
+// fleet has no bindings, and every /api/fleet/v1 route stays a 404, as before. LEASE_KEY_SEED and LEASE_KEY_ID are set
+// together by the lease-seed command, in that same turn, never in a repository or the deploy's
+// secrets file. The id isn't secret (the command prints it, and the chain pins it), but it's made with the seed, a
+// fresh core id each time, so it's set where the seed is, both in one `wrangler secret bulk`. Until the seed is set, the
+// lease and pairing routes answer 503; the lease route also needs the id (pairing doesn't use it).
+// The two are declared only once they're set (LEASE_KEY_SET, flipped in the commit that follows the lease-seed
+// command): a deploy refuses a declared secret that has no value (auto-dev run 46485380320), so declaring them
+// earlier would stop every deploy of that mode.
+const FLEET_DB_ID: { dev: string; prod: string } = { dev: "d98bf41f-98d0-471c-889e-d00e6bd41adf", prod: "" };
+const LEASE_KEY_SET: { dev: boolean; prod: boolean } = { dev: false, prod: false };
 const fleetBindings = (dev: boolean) => {
   const id = dev ? FLEET_DB_ID.dev : FLEET_DB_ID.prod;
   if (!id) return {};
   return {
     FLEET_DB: bindings.d1({ name: dev ? "sagebrush-fleet-dev" : "sagebrush-fleet", id }),
     FLEET_AUD: bindings.text(dev ? "https://dev.sagebrush.space" : "https://sagebrush.space"),
-    LEASE_KEY_ID: bindings.text(dev ? "fleet-lease-dev-1" : "fleet-lease-1"),
-    LEASE_KEY_SEED: bindings.secret(),
+    ...((dev ? LEASE_KEY_SET.dev : LEASE_KEY_SET.prod) ? { LEASE_KEY_ID: bindings.secret(), LEASE_KEY_SEED: bindings.secret() } : {}),
   };
 };
 

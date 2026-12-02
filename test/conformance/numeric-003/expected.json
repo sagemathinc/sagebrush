@@ -1,0 +1,1699 @@
+[
+  {
+    "id": "PD310-construct-001",
+    "value": {
+      "sequence": "tuple",
+      "items": [
+        {
+          "str": "int64"
+        },
+        {
+          "sequence": "list",
+          "items": [
+            {
+              "int": "1"
+            },
+            {
+              "int": "2"
+            },
+            {
+              "int": "3"
+            }
+          ]
+        },
+        {
+          "sequence": "list",
+          "items": [
+            {
+              "int": "0"
+            },
+            {
+              "int": "1"
+            },
+            {
+              "int": "2"
+            }
+          ]
+        }
+      ]
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-construct-002",
+    "value": {
+      "sequence": "tuple",
+      "items": [
+        {
+          "str": "int64"
+        },
+        {
+          "sequence": "list",
+          "items": []
+        },
+        {
+          "sequence": "list",
+          "items": []
+        }
+      ]
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-construct-003",
+    "value": {
+      "sequence": "tuple",
+      "items": [
+        {
+          "str": "int64"
+        },
+        {
+          "sequence": "list",
+          "items": [
+            {
+              "int": "1"
+            },
+            {
+              "int": "0"
+            }
+          ]
+        },
+        {
+          "sequence": "list",
+          "items": [
+            {
+              "int": "0"
+            },
+            {
+              "int": "1"
+            }
+          ]
+        }
+      ]
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-construct-004",
+    "error": {
+      "class": "TypeError",
+      "message": "int() argument must be a string, a bytes-like object or a real number, not 'NoneType'",
+      "phase": "setup"
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-construct-005",
+    "value": {
+      "sequence": "tuple",
+      "items": [
+        {
+          "str": "float64"
+        },
+        {
+          "sequence": "list",
+          "items": [
+            {
+              "float64": "3ff0000000000000"
+            },
+            {
+              "float64": "4000000000000000"
+            },
+            {
+              "float64": "4008000000000000"
+            }
+          ]
+        },
+        {
+          "sequence": "list",
+          "items": [
+            {
+              "int": "0"
+            },
+            {
+              "int": "1"
+            },
+            {
+              "int": "2"
+            }
+          ]
+        }
+      ]
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-construct-006",
+    "value": {
+      "sequence": "tuple",
+      "items": [
+        {
+          "str": "float64"
+        },
+        {
+          "sequence": "list",
+          "items": []
+        },
+        {
+          "sequence": "list",
+          "items": []
+        }
+      ]
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-construct-007",
+    "value": {
+      "sequence": "tuple",
+      "items": [
+        {
+          "str": "float64"
+        },
+        {
+          "sequence": "list",
+          "items": [
+            {
+              "float64": "nan"
+            },
+            {
+              "float64": "3ff8000000000000"
+            }
+          ]
+        },
+        {
+          "sequence": "list",
+          "items": [
+            {
+              "int": "0"
+            },
+            {
+              "int": "1"
+            }
+          ]
+        }
+      ]
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-construct-008",
+    "value": {
+      "sequence": "tuple",
+      "items": [
+        {
+          "str": "float64"
+        },
+        {
+          "sequence": "list",
+          "items": [
+            {
+              "float64": "nan"
+            },
+            {
+              "float64": "8000000000000000"
+            }
+          ]
+        },
+        {
+          "sequence": "list",
+          "items": [
+            {
+              "int": "0"
+            },
+            {
+              "int": "1"
+            }
+          ]
+        }
+      ]
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-construct-009",
+    "value": {
+      "sequence": "tuple",
+      "items": [
+        {
+          "str": "bool"
+        },
+        {
+          "sequence": "list",
+          "items": [
+            {
+              "bool": true
+            },
+            {
+              "bool": false
+            }
+          ]
+        },
+        {
+          "sequence": "list",
+          "items": [
+            {
+              "int": "0"
+            },
+            {
+              "int": "1"
+            }
+          ]
+        }
+      ]
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-construct-010",
+    "value": {
+      "sequence": "tuple",
+      "items": [
+        {
+          "str": "bool"
+        },
+        {
+          "sequence": "list",
+          "items": []
+        },
+        {
+          "sequence": "list",
+          "items": []
+        }
+      ]
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-construct-011",
+    "value": {
+      "sequence": "tuple",
+      "items": [
+        {
+          "str": "bool"
+        },
+        {
+          "sequence": "list",
+          "items": [
+            {
+              "bool": false
+            },
+            {
+              "bool": true
+            }
+          ]
+        },
+        {
+          "sequence": "list",
+          "items": [
+            {
+              "int": "0"
+            },
+            {
+              "int": "1"
+            }
+          ]
+        }
+      ]
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-construct-012",
+    "value": {
+      "sequence": "tuple",
+      "items": [
+        {
+          "str": "bool"
+        },
+        {
+          "sequence": "list",
+          "items": [
+            {
+              "bool": false
+            },
+            {
+              "bool": true
+            }
+          ]
+        },
+        {
+          "sequence": "list",
+          "items": [
+            {
+              "int": "0"
+            },
+            {
+              "int": "1"
+            }
+          ]
+        }
+      ]
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-construct-013",
+    "value": {
+      "sequence": "tuple",
+      "items": [
+        {
+          "str": "str"
+        },
+        {
+          "sequence": "list",
+          "items": [
+            {
+              "str": "a"
+            },
+            {
+              "str": "b"
+            }
+          ]
+        },
+        {
+          "sequence": "list",
+          "items": [
+            {
+              "int": "0"
+            },
+            {
+              "int": "1"
+            }
+          ]
+        }
+      ]
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-construct-014",
+    "value": {
+      "sequence": "tuple",
+      "items": [
+        {
+          "str": "str"
+        },
+        {
+          "sequence": "list",
+          "items": []
+        },
+        {
+          "sequence": "list",
+          "items": []
+        }
+      ]
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-construct-015",
+    "value": {
+      "sequence": "tuple",
+      "items": [
+        {
+          "str": "str"
+        },
+        {
+          "sequence": "list",
+          "items": [
+            {
+              "str": "a"
+            },
+            {
+              "float64": "nan"
+            }
+          ]
+        },
+        {
+          "sequence": "list",
+          "items": [
+            {
+              "int": "0"
+            },
+            {
+              "int": "1"
+            }
+          ]
+        }
+      ]
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-construct-016",
+    "value": {
+      "sequence": "tuple",
+      "items": [
+        {
+          "str": "str"
+        },
+        {
+          "sequence": "list",
+          "items": [
+            {
+              "str": "1"
+            },
+            {
+              "str": "2"
+            }
+          ]
+        },
+        {
+          "sequence": "list",
+          "items": [
+            {
+              "int": "0"
+            },
+            {
+              "int": "1"
+            }
+          ]
+        }
+      ]
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-iloc-001",
+    "value": {
+      "scalar": "int64",
+      "value": {
+        "int": "1"
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-iloc-002",
+    "value": {
+      "scalar": "int64",
+      "value": {
+        "int": "3"
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-iloc-003",
+    "value": {
+      "series": "int64",
+      "name": {
+        "none": true
+      },
+      "index": {
+        "sequence": "list",
+        "items": [
+          {
+            "str": "x"
+          },
+          {
+            "str": "y"
+          }
+        ]
+      },
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "int": "1"
+          },
+          {
+            "int": "2"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-iloc-004",
+    "value": {
+      "series": "int64",
+      "name": {
+        "none": true
+      },
+      "index": {
+        "sequence": "list",
+        "items": [
+          {
+            "str": "z"
+          },
+          {
+            "str": "x"
+          }
+        ]
+      },
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "int": "3"
+          },
+          {
+            "int": "1"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-iloc-005",
+    "value": {
+      "series": "int64",
+      "name": {
+        "none": true
+      },
+      "index": {
+        "sequence": "list",
+        "items": [
+          {
+            "str": "x"
+          },
+          {
+            "str": "z"
+          }
+        ]
+      },
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "int": "1"
+          },
+          {
+            "int": "3"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-iloc-006",
+    "error": {
+      "class": "IndexError",
+      "message": "single positional indexer is out-of-bounds",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-iloc-007",
+    "value": {
+      "scalar": "float64",
+      "value": {
+        "float64": "4024000000000000"
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-iloc-008",
+    "value": {
+      "scalar": "float64",
+      "value": {
+        "float64": "403e000000000000"
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-iloc-009",
+    "value": {
+      "series": "float64",
+      "name": {
+        "none": true
+      },
+      "index": {
+        "sequence": "list",
+        "items": [
+          {
+            "str": "x"
+          },
+          {
+            "str": "y"
+          }
+        ]
+      },
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "4024000000000000"
+          },
+          {
+            "float64": "nan"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-iloc-010",
+    "value": {
+      "series": "float64",
+      "name": {
+        "none": true
+      },
+      "index": {
+        "sequence": "list",
+        "items": [
+          {
+            "str": "z"
+          },
+          {
+            "str": "x"
+          }
+        ]
+      },
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "403e000000000000"
+          },
+          {
+            "float64": "4024000000000000"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-iloc-011",
+    "value": {
+      "series": "float64",
+      "name": {
+        "none": true
+      },
+      "index": {
+        "sequence": "list",
+        "items": [
+          {
+            "str": "x"
+          },
+          {
+            "str": "z"
+          }
+        ]
+      },
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "float64": "4024000000000000"
+          },
+          {
+            "float64": "403e000000000000"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-iloc-012",
+    "error": {
+      "class": "IndexError",
+      "message": "single positional indexer is out-of-bounds",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-iloc-013",
+    "value": {
+      "str": "a"
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-iloc-014",
+    "value": {
+      "str": "c"
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-iloc-015",
+    "value": {
+      "series": "str",
+      "name": {
+        "none": true
+      },
+      "index": {
+        "sequence": "list",
+        "items": [
+          {
+            "str": "x"
+          },
+          {
+            "str": "y"
+          }
+        ]
+      },
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "str": "a"
+          },
+          {
+            "str": "b"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-iloc-016",
+    "value": {
+      "series": "str",
+      "name": {
+        "none": true
+      },
+      "index": {
+        "sequence": "list",
+        "items": [
+          {
+            "str": "z"
+          },
+          {
+            "str": "x"
+          }
+        ]
+      },
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "str": "c"
+          },
+          {
+            "str": "a"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-iloc-017",
+    "value": {
+      "series": "str",
+      "name": {
+        "none": true
+      },
+      "index": {
+        "sequence": "list",
+        "items": [
+          {
+            "str": "x"
+          },
+          {
+            "str": "z"
+          }
+        ]
+      },
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "str": "a"
+          },
+          {
+            "str": "c"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-iloc-018",
+    "error": {
+      "class": "IndexError",
+      "message": "single positional indexer is out-of-bounds",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-loc-001",
+    "value": {
+      "scalar": "int64",
+      "value": {
+        "int": "10"
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-loc-002",
+    "error": {
+      "class": "KeyError",
+      "message": "'missing'",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-loc-003",
+    "value": {
+      "series": "int64",
+      "name": {
+        "none": true
+      },
+      "index": {
+        "sequence": "list",
+        "items": [
+          {
+            "str": "z"
+          },
+          {
+            "str": "x"
+          }
+        ]
+      },
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "int": "30"
+          },
+          {
+            "int": "10"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-loc-004",
+    "value": {
+      "series": "int64",
+      "name": {
+        "none": true
+      },
+      "index": {
+        "sequence": "list",
+        "items": [
+          {
+            "str": "x"
+          },
+          {
+            "str": "y"
+          }
+        ]
+      },
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "int": "10"
+          },
+          {
+            "int": "20"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-loc-005",
+    "error": {
+      "class": "KeyError",
+      "message": "\"['missing'] not in index\"",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-loc-006",
+    "value": {
+      "series": "int64",
+      "name": {
+        "none": true
+      },
+      "index": {
+        "sequence": "list",
+        "items": [
+          {
+            "str": "x"
+          },
+          {
+            "str": "z"
+          }
+        ]
+      },
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "int": "10"
+          },
+          {
+            "int": "30"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-reduce-001",
+    "value": {
+      "scalar": "int64",
+      "value": {
+        "int": "6"
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-reduce-002",
+    "value": {
+      "scalar": "int64",
+      "value": {
+        "int": "1"
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-reduce-003",
+    "value": {
+      "scalar": "int64",
+      "value": {
+        "int": "3"
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-reduce-004",
+    "value": {
+      "scalar": "int64",
+      "value": {
+        "int": "3"
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-reduce-005",
+    "value": {
+      "scalar": "bool",
+      "value": {
+        "bool": true
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-reduce-006",
+    "value": {
+      "scalar": "bool",
+      "value": {
+        "bool": true
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-reduce-007",
+    "value": {
+      "scalar": "float64",
+      "value": {
+        "float64": "4010000000000000"
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-reduce-008",
+    "value": {
+      "scalar": "float64",
+      "value": {
+        "float64": "3ff0000000000000"
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-reduce-009",
+    "value": {
+      "scalar": "float64",
+      "value": {
+        "float64": "4008000000000000"
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-reduce-010",
+    "value": {
+      "scalar": "int64",
+      "value": {
+        "int": "2"
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-reduce-011",
+    "value": {
+      "scalar": "bool",
+      "value": {
+        "bool": true
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-reduce-012",
+    "value": {
+      "scalar": "bool",
+      "value": {
+        "bool": true
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-reduce-013",
+    "value": {
+      "scalar": "int64",
+      "value": {
+        "int": "2"
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-reduce-014",
+    "value": {
+      "scalar": "bool",
+      "value": {
+        "bool": false
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-reduce-015",
+    "value": {
+      "scalar": "bool",
+      "value": {
+        "bool": true
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-reduce-016",
+    "value": {
+      "scalar": "int64",
+      "value": {
+        "int": "3"
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-reduce-017",
+    "value": {
+      "scalar": "bool",
+      "value": {
+        "bool": true
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-reduce-018",
+    "value": {
+      "scalar": "bool",
+      "value": {
+        "bool": false
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-take-001",
+    "value": {
+      "series": "int64",
+      "name": {
+        "none": true
+      },
+      "index": {
+        "sequence": "list",
+        "items": [
+          {
+            "str": "z"
+          },
+          {
+            "str": "x"
+          }
+        ]
+      },
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "int": "30"
+          },
+          {
+            "int": "10"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-take-002",
+    "value": {
+      "series": "int64",
+      "name": {
+        "none": true
+      },
+      "index": {
+        "sequence": "list",
+        "items": [
+          {
+            "str": "z"
+          },
+          {
+            "str": "x"
+          }
+        ]
+      },
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "int": "30"
+          },
+          {
+            "int": "10"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-take-003",
+    "value": {
+      "series": "int64",
+      "name": {
+        "none": true
+      },
+      "index": {
+        "sequence": "list",
+        "items": []
+      },
+      "values": {
+        "sequence": "list",
+        "items": []
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-take-004",
+    "error": {
+      "class": "IndexError",
+      "message": "indices are out-of-bounds",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-take-005",
+    "value": {
+      "series": "int64",
+      "name": {
+        "none": true
+      },
+      "index": {
+        "sequence": "list",
+        "items": [
+          {
+            "str": "y"
+          }
+        ]
+      },
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "int": "20"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-take-006",
+    "error": {
+      "class": "TypeError",
+      "message": "Argument 'values' has incorrect type (expected numpy.ndarray, got str)",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-frame-001",
+    "value": {
+      "dict": [
+        [
+          {
+            "int": "0"
+          },
+          {
+            "int": "1"
+          }
+        ],
+        [
+          {
+            "int": "1"
+          },
+          {
+            "int": "2"
+          }
+        ]
+      ]
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-frame-002",
+    "error": {
+      "class": "KeyError",
+      "message": "'missing'",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-frame-003",
+    "value": {
+      "dict": [
+        [
+          {
+            "str": "b"
+          },
+          {
+            "dict": [
+              [
+                {
+                  "int": "0"
+                },
+                {
+                  "int": "3"
+                }
+              ],
+              [
+                {
+                  "int": "1"
+                },
+                {
+                  "int": "4"
+                }
+              ]
+            ]
+          }
+        ],
+        [
+          {
+            "str": "a"
+          },
+          {
+            "dict": [
+              [
+                {
+                  "int": "0"
+                },
+                {
+                  "int": "1"
+                }
+              ],
+              [
+                {
+                  "int": "1"
+                },
+                {
+                  "int": "2"
+                }
+              ]
+            ]
+          }
+        ]
+      ]
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-frame-004",
+    "error": {
+      "class": "KeyError",
+      "message": "\"['missing'] not in index\"",
+      "phase": "expression"
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-frame-005",
+    "value": {
+      "sequence": "tuple",
+      "items": [
+        {
+          "sequence": "tuple",
+          "items": [
+            {
+              "int": "2"
+            },
+            {
+              "int": "2"
+            }
+          ]
+        },
+        {
+          "sequence": "list",
+          "items": [
+            {
+              "str": "a"
+            },
+            {
+              "str": "b"
+            }
+          ]
+        },
+        {
+          "sequence": "list",
+          "items": [
+            {
+              "int": "0"
+            },
+            {
+              "int": "1"
+            }
+          ]
+        }
+      ]
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-frame-006",
+    "value": {
+      "series": "int64",
+      "name": {
+        "int": "0"
+      },
+      "index": {
+        "sequence": "list",
+        "items": [
+          {
+            "str": "a"
+          },
+          {
+            "str": "b"
+          }
+        ]
+      },
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "int": "1"
+          },
+          {
+            "int": "3"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-frame-007",
+    "value": {
+      "series": "int64",
+      "name": {
+        "str": "a"
+      },
+      "index": {
+        "sequence": "list",
+        "items": [
+          {
+            "int": "0"
+          },
+          {
+            "int": "1"
+          }
+        ]
+      },
+      "values": {
+        "sequence": "list",
+        "items": [
+          {
+            "int": "1"
+          },
+          {
+            "int": "2"
+          }
+        ]
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-frame-008",
+    "value": {
+      "scalar": "int64",
+      "value": {
+        "int": "3"
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-frame-009",
+    "value": {
+      "dict": [
+        [
+          {
+            "str": "a"
+          },
+          {
+            "sequence": "list",
+            "items": [
+              {
+                "int": "1"
+              },
+              {
+                "int": "2"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "str": "b"
+          },
+          {
+            "sequence": "list",
+            "items": [
+              {
+                "int": "3"
+              },
+              {
+                "int": "4"
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-frame-010",
+    "value": {
+      "sequence": "list",
+      "items": [
+        {
+          "sequence": "list",
+          "items": [
+            {
+              "int": "1"
+            },
+            {
+              "int": "3"
+            }
+          ]
+        },
+        {
+          "sequence": "list",
+          "items": [
+            {
+              "int": "2"
+            },
+            {
+              "int": "4"
+            }
+          ]
+        }
+      ]
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-copy-001",
+    "value": {
+      "sequence": "tuple",
+      "items": [
+        {
+          "sequence": "list",
+          "items": [
+            {
+              "int": "1"
+            },
+            {
+              "int": "2"
+            },
+            {
+              "int": "3"
+            }
+          ]
+        },
+        {
+          "sequence": "list",
+          "items": [
+            {
+              "int": "99"
+            },
+            {
+              "int": "2"
+            },
+            {
+              "int": "3"
+            }
+          ]
+        }
+      ]
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-copy-002",
+    "value": {
+      "sequence": "tuple",
+      "items": [
+        {
+          "sequence": "list",
+          "items": [
+            {
+              "int": "1"
+            },
+            {
+              "int": "2"
+            },
+            {
+              "int": "3"
+            }
+          ]
+        },
+        {
+          "sequence": "list",
+          "items": [
+            {
+              "int": "99"
+            },
+            {
+              "int": "2"
+            },
+            {
+              "int": "3"
+            }
+          ]
+        }
+      ]
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-attrs-001",
+    "value": {
+      "sequence": "list",
+      "items": [
+        {
+          "int": "1"
+        },
+        {
+          "int": "2"
+        }
+      ]
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-attrs-002",
+    "value": {
+      "sequence": "list",
+      "items": [
+        {
+          "int": "1"
+        },
+        {
+          "int": "2"
+        }
+      ]
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-attrs-003",
+    "value": {
+      "dict": [
+        [
+          {
+            "str": "tag"
+          },
+          {
+            "str": "original"
+          }
+        ]
+      ]
+    },
+    "warnings": []
+  },
+  {
+    "id": "PD310-attrs-004",
+    "value": {
+      "dict": [
+        [
+          {
+            "str": "tag"
+          },
+          {
+            "str": "copy"
+          }
+        ]
+      ]
+    },
+    "warnings": []
+  }
+]
