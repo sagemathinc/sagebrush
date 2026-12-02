@@ -617,8 +617,11 @@ def _keys_peak(n, keyed, t):
     """The sort keys' temporaries for n elements of type t, keyed of them: a key each, and for each NA an integer's
     worth, which covers its positions' integers where they take more than the integers charged for them (measured
     with tracemalloc, CPython 3.14: order() of 883,000 strings, all NA but one, holds 72 bytes an element in its
-    positions and result, a 28-byte integer and its slot twice, against the 64 charged for them)."""
-    return [(keyed, t), (n - keyed, "integer")]
+    positions and result, a 28-byte integer and its slot twice, against the 64 charged for them); but never more
+    than a key of t, as every element was charged before (a logical NA's 8 bytes: sort(rep(NA, 3750000)) peaks at
+    56% of the fixed cap)."""
+    na = "integer" if mem.ELEMENT_BYTES["integer"] <= mem.ELEMENT_BYTES[t] else t
+    return [(keyed, t), (n - keyed, na)]
 
 
 def _order_of(x, decreasing, skey):
