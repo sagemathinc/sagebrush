@@ -1824,6 +1824,31 @@ finally:
     A._results = real_results
 out["long strings"] = [worst[0], len(s.lookup("r").data[1].data[0])]
 s.evaluate(parse("rm(r)")[0])
+# (review: a cbind() response's copies, 12 double columns and a string one coerced to strings, outlive the formula's
+# own reservation: at each later reservation, and at each FUN's return, they are within what is reserved)
+from _rill.values import RVector as _V
+from _rill.frames import make_df, _auto_rows
+m = 10000
+s.globals["w"] = make_df([_V("double", [100000.123456789 + i for i in range(m)]) for _ in range(12)]
+                         + [_V("character", ["a"] * m), _V("integer", [1] * m)],
+                         ["v%d" % i for i in range(12)] + ["z", "g"], _auto_rows(m))
+e = parse("aggregate(cbind(" + ", ".join("v%d" % i for i in range(12)) + ", z) ~ g, w, min)")[0]
+s.evaluate(e)
+worst = [None]
+real_enter = mem.Reservation.__enter__
+def entering(self):
+    over = tracemalloc.get_traced_memory()[0] - base - mem.open_bytes() - self.nbytes
+    worst[0] = over if worst[0] is None else max(worst[0], over)
+    return real_enter(self)
+inside[0] = False
+A.len, A._results, mem.Reservation.__enter__ = sampled(builtins.len), results, entering
+base = tracemalloc.get_traced_memory()[0]
+try:
+    s.evaluate(e)
+finally:
+    del A.len
+    A._results, mem.Reservation.__enter__ = real_results, real_enter
+out["cbind copies"] = worst[0]
 # (50,000 rows, no memory: each method is refused at its first reservation, before it builds anything of its own)
 real_enter = mem.Reservation.__enter__
 first = []
@@ -1857,6 +1882,7 @@ print(json.dumps(out))
   const [over, width] = got["long strings"];
   assert.equal(width, 8192, "the long results are built");
   assert.ok(over <= 0, `long string results: ${over} bytes held beyond the reservation`);
+  assert.ok(got["cbind copies"] <= 0, `cbind() response copies: ${got["cbind copies"]} bytes held beyond the reservations`);
   for (const src of ["aggregate(n, b, length)", "aggregate(d, b, length)", "aggregate(n ~ h, d, length)"]) {
     const [before, refused, open] = got[src];
     assert.ok(refused, `${src}: refused`);

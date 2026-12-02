@@ -238,7 +238,7 @@ def _codes(v, skey):
     return [None if s is None else at[s] for s in strs], len(order)
 
 
-def _groups(keys, n):
+def _groups(keys, n, held=0):
     """The groups, in R's order (the first grouping vector varying fastest): the rows sorted by group, each group's
     in their order, and where each group starts (and the last ends) among them."""
     from .collate import Sorting
@@ -250,8 +250,8 @@ def _groups(keys, n):
     # (each row's combined key, at most a double; the rows sorted by it and where the groups start, an index each;
     # each vector's codes, a double's values as strings, and its tables of distinct values)
     with Sorting(lambda extra: mem.reserve(n, "double", (2 * n, "integer"), (n * k, "integer"),
-                                           (n * doubles, "character"), extra_bytes=n * k * TABLE_ROW_BYTES + extra),
-                 strings) as skey:
+                                           (n * doubles, "character"),
+                                           extra_bytes=n * k * TABLE_ROW_BYTES + held + extra), strings) as skey:
         combined = [0] * n
         stride = 1
         for _, v in keys:
@@ -270,13 +270,14 @@ def _groups(keys, n):
         return rows, starts
 
 
-def _aggregate(sess, path, name, xnames, xcols, keys, extra, n):
+def _aggregate(sess, path, name, xnames, xcols, keys, extra, n, held=0):
+    """held: the bytes of the caller's copies of the variables, kept until the result is made."""
     from .frames import _auto_rows, make_df
     for col in xcols:
         _check_column(col, "a column")
     for _, v in keys:
         _check_column(v, "a grouping vector")
-    rows, starts = _groups(keys, n)
+    rows, starts = _groups(keys, n, held)
     g = len(starts) - 1
     if not g:
         raise NotSupported("aggregate() with no group")
@@ -286,7 +287,7 @@ def _aggregate(sess, path, name, xnames, xcols, keys, extra, n):
     # result's value (at most a string) and type, and its cell in the column they make, a copy if it is coerced; the
     # grouping columns)
     with mem.reserve(g * m, "character", (g * m, "double"), (3 * g * m, "list"), (2 * n, "integer"),
-                     (n, widest), *[(g, v.type) for _, v in keys]):
+                     (n, widest), *[(g, v.type) for _, v in keys], extra_bytes=held):
         out = []
         for _, v in keys:
             attrs = {a: v.attrs[a] for a in ("levels", "class")} if _factors().is_factor(v) else None
@@ -473,18 +474,26 @@ def _formula_method(sess, call, x, rest):
     m = len(left)
     if matrix:
         t = max(("integer" if _factors().is_factor(v) else v.type for v in values[:m]), key=_RANK.get)
-    # (each row's flag; the response's columns as one type; the rows kept, a copy of each variable)
+    # (each row's flag; the response's columns as one type; the rows kept, a copy of each variable.  The copies
+    # outlive this reservation: their bytes join each of aggregate's own, while the rows are grouped and FUN runs)
+    copies = mem.reserve(0, "list", *[(n, t) for _ in range(m if matrix else 0)], *[(n, v.type) for v in values])
+    held = 0
     with mem.reserve(n, "logical", *[(n, t) for _ in range(m if matrix else 0)], *[(n, v.type) for v in values]):
         if matrix:
             from .base import coerce_elt
+            before = values[:m]
             values[:m] = [v if v.type == t and not v.attrs else
                           RVector(t, [coerce_elt(e, "integer" if _factors().is_factor(v) else v.type, t)
                                       for e in v.data]) for v in values[:m]]
+            if any(a is not b for a, b in zip(before, values)):
+                held = copies.nbytes
+            before = None
         if action != "na.pass":
             keep = [not any(_missing_at(v, i) for v in values) for i in range(n)]
             if not all(keep):
                 values = [RVector(v.type, [e for e, k in zip(v.data, keep) if k], v.attrs) for v in values]
                 n = sum(keep)
+                held = copies.nbytes
             keep = None
     if not n:
         mf1 = Lang(sym("["), [(None, sym("mf")), (None, Lang(sym("-"), [(None, RVector("integer", [1]))]))])
@@ -495,7 +504,7 @@ def _formula_method(sess, call, x, rest):
     name = _fun(sess, path, got.get("FUN", MISSING))
     xv = values[:m]
     keys = [(label(e), v) for e, v in zip(right, values[m:])]
-    return _aggregate(sess, path, name, names, xv, keys, extra, n)
+    return _aggregate(sess, path, name, names, xv, keys, extra, n, held)
 
 
 def _na_action(sess, v):
