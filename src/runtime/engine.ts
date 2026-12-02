@@ -174,6 +174,13 @@ function native(): any {
   return NATIVE;
 }
 
+/** SAGEBRUSH_NATIVE_WHY as engine_info shows it: its first line, without control characters, at most 120
+ *  characters; "" when it is unset or says nothing. */
+function nativeWhy(v: string | undefined): string {
+  if (typeof v !== "string") return "";
+  return Array.from(v.split(/[\r\n]/)[0].replace(/[\u0000-\u001f\u007f-\u009f]/g, "").trim()).slice(0, 120).join("");
+}
+
 function chooseBackend(): void {
   NATIVE = null;
   const p = (globalThis as any).process;
@@ -194,8 +201,11 @@ function chooseBackend(): void {
   }
   const path = hosted ? (hosted.given ? "(the host's)" : "") : env.SAGEBRUSH_ADDON;
   if (!path) {
-    if (want === "native") return refuse("no native engine is installed (SAGEBRUSH_ADDON is not set)");
-    info = { backend: "wasm", why: "no native engine is installed" };
+    // (the launcher's reason when it set no addon, SAGEBRUSH_NATIVE_WHY: shown, never parsed; its first line, at
+    //  most 120 characters, control characters dropped)
+    const said = hosted ? "" : nativeWhy(env.SAGEBRUSH_NATIVE_WHY);
+    if (want === "native") return refuse(`no native engine is installed (${said || "SAGEBRUSH_ADDON is not set"})`);
+    info = { backend: "wasm", why: said ? `no native engine is installed (${said})` : "no native engine is installed" };
     return;
   }
   const r = hosted ? (hosted.ok ? { ok: true as const, addon: hosted.addon } : { ok: false as const, why: hosted.why }) : loadNativeAddon(path, env.SAGEBRUSH_ADDON_SHA256 ?? "");

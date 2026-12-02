@@ -24,7 +24,7 @@ writeFileSync(CALL, "print(factor(2^128 + 1))\n");
 /** The CLI on `file` with only these engine variables set (the rest of the environment kept). */
 function run(file: string, vars: Record<string, string>) {
   const env: Record<string, string | undefined> = { ...process.env };
-  for (const k of ["SAGEBRUSH_ENGINE", "SAGEBRUSH_ADDON", "SAGEBRUSH_ADDON_SHA256"]) delete env[k];
+  for (const k of ["SAGEBRUSH_ENGINE", "SAGEBRUSH_ADDON", "SAGEBRUSH_ADDON_SHA256", "SAGEBRUSH_NATIVE_WHY"]) delete env[k];
   Object.assign(env, vars);
   const args = file.endsWith(".sage") ? ["--sage", file] : [file];
   const r = spawnSync(process.execPath, [CLI, ...args], { env, encoding: "utf8", timeout: 120000 });
@@ -76,4 +76,25 @@ test("native select: a verified addon selects native, and the engine's answers a
   const wasm = run(CALL, { SAGEBRUSH_ENGINE: "wasm" });
   assert.equal(native.status, 0, native.err);
   assert.equal(native.out, wasm.out);
+});
+
+// The launcher's reason for not setting an addon (SAGEBRUSH_NATIVE_WHY: packages/sagebrush's per-platform choice):
+// shown in engine_info's why and in the forced-native refusal, its first line only, at most 120 characters, never
+// parsed; ignored when an addon is set.
+test("native select: SAGEBRUSH_NATIVE_WHY says why no addon was set, its first line, at most 120 characters", () => {
+  const r = run(INFO, { SAGEBRUSH_NATIVE_WHY: "glibc 2.12 is older than the addon's 2.17\nsecond line" });
+  assert.equal(r.out.trim(), "wasm | no native engine is installed (glibc 2.12 is older than the addon's 2.17)");
+  assert.equal(diagnostics(r.err), 0);
+  const long = run(INFO, { SAGEBRUSH_NATIVE_WHY: "x".repeat(300) });
+  assert.equal(long.out.trim(), `wasm | no native engine is installed (${"x".repeat(120)})`);
+  const blank = run(INFO, { SAGEBRUSH_NATIVE_WHY: "  \n" });
+  assert.equal(blank.out.trim(), "wasm | no native engine is installed", "nothing said: unchanged");
+  const forced = run(CALL, { SAGEBRUSH_ENGINE: "native", SAGEBRUSH_NATIVE_WHY: "musl libc: no native package" });
+  assert.notEqual(forced.status, 0);
+  assert.match(forced.out + forced.err, /SAGEBRUSH_ENGINE=native, but no native engine is installed \(musl libc: no native package\)/);
+  // (an addon set: the reason isn't consulted; its own outcome is what is said)
+  const fake = join(dir, "fake2.node");
+  writeFileSync(fake, "not an addon");
+  const withAddon = run(INFO, { SAGEBRUSH_ADDON: fake, SAGEBRUSH_ADDON_SHA256: "0".repeat(64), SAGEBRUSH_NATIVE_WHY: "should not show" });
+  assert.doesNotMatch(withAddon.out, /should not show/);
 });
