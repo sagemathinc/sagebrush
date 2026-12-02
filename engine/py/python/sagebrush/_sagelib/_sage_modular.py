@@ -127,6 +127,230 @@ def _exact_int(x, what):
         raise TypeError("%s must be an integer, not %s" % (what, x))
     return int(q.numerator)
 
+
+def _is_symbolic(x):
+    """Whether x is a symbolic expression (an element of SR)."""
+    return type(x).__name__ == "Expression"
+
+
+def _symbolic_value(x):
+    try:
+        return x.pyobject()
+    except Exception:
+        return None
+
+
+def _is_real(x):
+    """Whether x is a float or a Sage real (RR or RealField(p))."""
+    return isinstance(x, float) or callable(getattr(x, "prec", None))
+
+
+def _int_value(x):
+    """x as an int when it is exactly an integer: a bool, an int, an Integer,
+    an integral rational or real, or a residue (its lift, as Sage converts
+    Mod(5, 7) or GF(7)(5) to 5); None otherwise, never a truncation."""
+    if isinstance(x, (bool, int)):
+        return int(x)
+    if isinstance(x, str):
+        # (text is not a number here: '3/2' would parse, Sage refuses it)
+        return None
+    if _is_symbolic(x):
+        # (a symbolic constant by its exact value, never int(): SR(1.5) was
+        # 1)
+        try:
+            v = x.pyobject()
+        except Exception:
+            return None
+        return None if _is_symbolic(v) else _int_value(v)
+    try:
+        q = _qfrac(x)
+    except (TypeError, ValueError):
+        q = None
+    if q is not None:
+        return int(q) if q.denominator == 1 else None
+    if callable(getattr(x, "is_integer", None)):
+        # (a real of RealField(p), p > 53: integral, or not an integer)
+        try:
+            return int(x) if x.is_integer() else None
+        except (TypeError, ValueError, OverflowError):
+            return None
+    if callable(getattr(x, "lift", None)):
+        try:
+            return int(x)
+        except (TypeError, ValueError):
+            return None
+    return None
+
+
+def _exact_exponent(n, lam):
+    """n as an int exponent for a character whose exponents are mod lam: a
+    float, a real or a non-integer is refused, never truncated (B19-F1).  A
+    residue mod M is its lift when lam | M, as in Sage.  (For lam not
+    dividing M, Sage multiplies in a common quotient ring, which can give a
+    table that is no character: chi**Mod(1, 2) mod 5 has chi(2) chi(3) = -1
+    but chi(6) = 1.  That is refused here.)"""
+    if _is_symbolic(n) or isinstance(n, str):
+        raise TypeError("the exponent must be an integer, not %r" % (n,))
+    m = _residue_modulus(n)
+    if m is not None and lam and m % lam:
+        raise TypeError("the exponent must be an integer, not a residue mod %d (the exponents are mod %d)" % (m, lam))
+    v = None if _is_real(n) else _int_value(n)
+    if v is None:
+        raise TypeError("the exponent must be an integer, not %s" % (n,))
+    return v
+
+
+def _text_int(x, fractions=False):
+    """The integer that text (or bytes) x writes, as Sage reads one, None
+    for other text.  As an integer (ZZ's text): the text up to a NUL, with
+    underscores dropped anywhere, a sign, then decimal digits or digits after
+    a base prefix ('0xB', '0b1011', '0o13'), ASCII blanks ignored after the
+    sign and among the digits ('0x__B', '_1_1' and '1 1' are 11, '0 xB' is
+    not an integer).  With fractions, as PARI reads an index: ASCII blanks
+    ignored anywhere, no underscores and no '0o', p/q of integral value
+    ('2/1', '0x4/0x2'), and blank text 0.
+
+    EXAMPLES::
+
+        sage: from _sage_modular import _text_int
+        sage: [_text_int(t) for t in ['0x__B', b'_1_1', '- 1 1', '0 xB', '0x', '1/1', '\u0663']]
+        [11, 11, -11, None, None, None, None]
+        sage: [_text_int(t, fractions=True) for t in ['0x2', '2 2', '20/10', '0x', '0x_2', '2_0/10', '0o2']]
+        [2, 22, 2, 0, None, None, None]
+    """
+    if isinstance(x, (bytes, bytearray)):
+        try:
+            # (up to a NUL first, as Sage reads it: b'11\x00\xff' is 11)
+            x = bytes(x).split(b"\0")[0].decode("ascii")
+        except UnicodeDecodeError:
+            return None
+    s = x.split("\0")[0]
+    if fractions:
+        s = _re.sub(r"[ \t\n\r\f\v]", "", s)
+        if not s:
+            return 0
+        # (a bare prefix is 0, '0x' and '-0x'; in a fraction both sides need
+        # digits: '0x/2' is refused, as PARI refuses it)
+        m = _re.fullmatch(r"([+-]?(?:0[xX][0-9a-fA-F]*|0[bB][01]*|[0-9]+))()", s) or _re.fullmatch(r"([+-]?(?:0[xX][0-9a-fA-F]+|0[bB][01]+|[0-9]+))/([+-]?(?:0[xX][0-9a-fA-F]+|0[bB][01]+|[0-9]+))", s)
+        if m is None:
+            return None
+        a, b = (_pari_int(t) if t else None for t in m.groups())
+        if b is None:
+            return a
+        return a // b if b and a % b == 0 else None
+    # (one pass, never a regular expression: three runs of blanks that touch
+    # backtrack in cubic time on a long blank text)
+    s = s.split("\0")[0].replace("_", "")
+    blank = " \t\n\r\f\v"
+    i, n = 0, len(s)
+    while i < n and s[i] in blank:
+        i += 1
+    sign = ""
+    if i < n and s[i] in "+-":
+        sign, i = s[i], i + 1
+        while i < n and s[i] in blank:
+            i += 1
+    base = 10
+    if s[i:i + 2] in ("0x", "0X", "0b", "0B", "0o", "0O"):
+        base, i = {"x": 16, "b": 2, "o": 8}[s[i + 1].lower()], i + 2
+    digits = "".join(c for c in s[i:] if c not in blank)
+    ok = "0123456789abcdefghijklmnopqrstuvwxyz"[:base]
+    ok += ok.upper()
+    if not digits or any(c not in ok for c in digits):
+        return None
+    return int(sign + digits, base)
+
+
+def _pari_int(t):
+    # (an integer literal as PARI writes one: '0x' is 0)
+    sign = -1 if t[0] == "-" else 1
+    t = t.lstrip("+-")
+    if t[:2] in ("0x", "0X", "0b", "0B"):
+        return sign * int(t[2:] or "0", 16 if t[1] in "xX" else 2)
+    return sign * int(t)
+
+
+def _level_arg(N, positive):
+    """A level or modulus as a positive int: a non-integer is refused, not
+    truncated (Gamma0(3/2) was Gamma0(1), B19-F4), and a level <= 0 raises
+    `positive`, the error Sage raises."""
+    if isinstance(N, (str, bytes)):
+        # (an integer literal, as Sage's Gamma0('5'), Gamma0('0xB') and
+        # Gamma0(b'11'); '10/2' is refused)
+        N = _text_int(N)
+        if N is None:
+            raise TypeError("no conversion of this rational to integer")
+    v = _int_value(N)
+    if v is None:
+        if _is_real(N) or (_is_symbolic(N) and _is_real(_symbolic_value(N))):
+            raise TypeError("Attempt to coerce non-integral RealNumber to Integer")
+        raise TypeError("no conversion of this rational to integer")
+    if v <= 0:
+        raise positive
+    return v
+
+
+def _residue_modulus(a):
+    """M for a residue mod M (Mod(a, M), GF(M)(a)), None for anything else."""
+    if not (callable(getattr(a, "lift", None)) and callable(getattr(a, "parent", None))):
+        return None
+    try:
+        m = int(a.parent().order())
+    except (TypeError, ValueError, OverflowError, AttributeError):
+        return None
+    return m if m > 0 else None
+
+
+def _residue_arg(a, n):
+    """The residue mod n of a character's argument: an integer as itself, a
+    residue mod M (n | M) by its lift, a rational with a denominator prime
+    to n reduced exactly (chi(3/2) is chi(3 * 2^-1), not chi(1), B19-F1); a
+    float or a real is refused, and a residue mod M with n not dividing M,
+    as Sage refuses them."""
+    if isinstance(a, (bool, int)):
+        return int(a)
+    if _is_symbolic(a):
+        # (Sage refuses every symbolic argument, SR(3) too)
+        raise TypeError("unsupported operand parent(s) for %: 'Symbolic Ring' and 'Symbolic Ring'")
+    if isinstance(a, str):
+        raise TypeError("not all arguments converted during string formatting")
+    if type(a).__name__ == "RealDoubleElement":
+        raise TypeError("unsupported operand parent(s) for %: 'Real Double Field' and 'Real Double Field'")
+    if _is_real(a) and n == 1:
+        # (modulo 1 a finite integral real is a residue, as before: Sage's
+        # DirichletGroup(1)[0](RR(2)) is 1; RDF's, and an infinity or NaN,
+        # are refused)
+        try:
+            if _int_value(a) is not None:
+                return 0
+        except (OverflowError, ValueError):
+            pass
+    if _is_real(a):
+        raise TypeError("list indices must be integers or slices, not sage.rings.real_mpfr.RealNumber")
+    m = _residue_modulus(a)
+    if m is not None:
+        if m % n:
+            raise ArithmeticError("reduction modulo %d not defined" % n)
+        return int(a) % n
+    q = _qfrac(a)
+    p, q = q.numerator, q.denominator
+    if q == 1:
+        return p
+    if _gcd(q, n) != 1:
+        raise ZeroDivisionError("inverse of Mod(%d, %d) does not exist" % (q % n, n))
+    return p * pow(q, -1, n) % n
+
+
+def _prime_arg(p):
+    """p as an int prime for a local datum: a non-integer or a non-prime is
+    refused, not truncated (kodaira_symbol(23/2) was the symbol at 11,
+    B19-F3); 11.0 and Mod(11, 13) are 11, as Sage takes them."""
+    from sage_all import is_prime
+    v = _int_value(p)
+    if v is None or not is_prime(v):
+        raise TypeError("The element %s is not prime" % (p if v is None else v,))
+    return v
+
 class _Cyc:
     """An element of Q(zeta_m) in the power basis 1, zeta_m, ...,
     zeta_m^(phi(m)-1), printed as Sage prints it (zeta_m named 'zetam')."""
@@ -449,7 +673,7 @@ class Gamma0:
         11
     """
     def __init__(self, N):
-        self._N = int(N)
+        self._N = _level_arg(N, ArithmeticError("Congruence groups only defined for positive levels."))
 
     def level(self):
         """The level N.
@@ -671,7 +895,7 @@ class DirichletCharacter:
             sage: [chi(a) for a in range(5)]
             [0, 1, zeta4, -zeta4, -1]
         """
-        k = self._log(int(a))
+        k = self._log(_residue_arg(a, self.modulus()))
         if k is None:
             return 0
         lam = self._G._lam
@@ -714,7 +938,11 @@ class DirichletCharacter:
         return DirichletCharacter(self._G, [a + b for a, b in zip(self._e, other._e)])
 
     def __pow__(self, n):
-        return DirichletCharacter(self._G, [a * int(n) for a in self._e])
+        if _is_symbolic(n):
+            # (Sage's refusal, naming the character's exponent vector)
+            raise TypeError("Unable to coerce entries (=%s) to coefficients in Symbolic Ring" % (list(self._e),))
+        n = _exact_exponent(n, self._G._lam)
+        return DirichletCharacter(self._G, [a * n for a in self._e])
 
     def __invert__(self):
         return self ** -1
@@ -751,7 +979,7 @@ class DirichletGroup:
     """
 
     def __init__(self, N):
-        self._N = N = int(N)
+        self._N = N = _level_arg(N, ValueError("modulus should be positive"))
         self._gens = _unit_gens(N) if N > 2 else []
         self._gen_primes = []
         for p, e in _factor(N):
@@ -1769,7 +1997,7 @@ class EllipticCurve_rational_field:
             sage: EllipticCurve('11a1').kodaira_symbol(11)
             I5
         """
-        return _Printed(self._ld().get(int(p), ("I0", 0, 1))[0])
+        return _Printed(self._ld().get(_prime_arg(p), ("I0", 0, 1))[0])
 
     def tamagawa_number(self, p):
         """The Tamagawa number c_p (Tate's algorithm).
@@ -1781,7 +2009,7 @@ class EllipticCurve_rational_field:
             sage: EllipticCurve([0, 0, 0, -192, 512]).tamagawa_number(2)
             1
         """
-        return self._ld().get(int(p), ("I0", 0, 1))[2]
+        return self._ld().get(_prime_arg(p), ("I0", 0, 1))[2]
 
     def tamagawa_numbers(self):
         """The Tamagawa numbers at the bad primes.
@@ -2763,7 +2991,21 @@ class EllipticCurve_rational_field:
             sage: EllipticCurve('11a1').an(25)
             -4
         """
-        return self.anlist(int(n))[int(n)]
+        # (an exact index: an(5/2) was a_2, B19-F3; Sage's a_n is 0 for n <= 0;
+        # integer text is its integer, blank text 0, as Sage reads them, and
+        # a residue is refused, as Sage's PARI refuses it)
+        if isinstance(n, (str, bytes)):
+            v = _text_int(n, fractions=True)
+        elif _residue_modulus(n) is not None:
+            v = None
+        else:
+            v = None if _is_real(n) or (_is_symbolic(n) and _is_real(_symbolic_value(n))) else _int_value(n)
+        if v is None:
+            raise TypeError("the index must be an integer, not %s" % (n,))
+        n = v
+        if n <= 0:
+            return 0
+        return self.anlist(n)[n]
 
     def sato_tate_moments(self, n, kmax=4):
         """(number of good primes p <= n, [mean (a_p^2/p)^k, k = 1..kmax]);

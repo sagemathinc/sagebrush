@@ -1,0 +1,140 @@
+-1
+1
+1
+-1
+ZeroDivisionError
+ZeroDivisionError
+-zeta4
+-1
+zeta4
+TypeError
+TypeError
+[-1, -1, -1, 1]
+ZeroDivisionError
+TypeError
+TypeError
+TypeError
+[0, 1, -zeta4, zeta4, -1]
+[0, 1, 1, 1, 1]
+[0, 1, -1, -1, 1]
+[0, 1, -zeta4, zeta4, -1]
+[2] 1 2 2
+[2] 1 2 2
+[2] 1 2 2
+[1, 2] 2 1 3/2
+[1, 2] 2 1 3/2
+[1] 1 1 1
+[1, 2] 2 1 3/2
+ValueError
+ValueError
+[-2] -2
+[([4], 4), ([4, 2], 9/2), ([4, 2, 6], 58/13), ([4, 2, 6, 7], 415/93)]
+[([1], 1), ([2], 2), ([1, 2], 3/2), ([1, 1, 2], 5/3), ([1, 1, 1, 1, 2], 13/8)]
+[([0], 0), ([1], 1), ([0, 2], 1/2), ([0, 1, 2], 2/3), ([0, 1, 1, 2], 3/5), ([0, 1, 1, 1, 2], 5/8), ([0, 1, 1, 1, 1, 2], 8/13), ([0, 1, 1, 1, 1, 1, 1, 2], 21/34)]
+[([-1], -1), ([-1, 2], -1/2), ([-1, 3], -2/3), ([-1, 2, 2], -3/5), ([-1, 2, 1, 2], -5/8), ([-1, 2, 1, 1, 2], -8/13), ([-1, 2, 1, 1, 1, 2], -13/21), ([-1, 2, 1, 1, 1, 1, 2], -21/34), ([-1, 2, 1, 1, 1, 1, 1, 1, 2], -55/89)]
+refused
+refused
+refused
+[0, 0, 1, -2, -2, -4]
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+I5 5 I5 5 I0
+TypeError
+TypeError
+TypeError
+TypeError
+ArithmeticError
+ValueError
+ArithmeticError
+ValueError
+ArithmeticError
+ValueError
+TypeError
+TypeError
+3 4 4 1
+5 5 1
+5 5 1
+[0, 1, zeta4, -zeta4, -1]
+I5 5
+TypeError The element 1 is not prime
+TypeError The element 4 is not prime
+TypeError The element 23/2 is not prime
+zeta6
+zeta6
+zeta6
+ArithmeticError reduction modulo 7 not defined
+ArithmeticError reduction modulo 7 not defined
+zeta6
+zeta6
+TypeError Attempt to coerce non-integral RealNumber to Integer
+TypeError Attempt to coerce non-integral RealNumber to Integer
+TypeError list indices must be integers or slices, not sage.rings.real_mpfr.RealNumber
+5 5 I5 5
+TypeError Attempt to coerce non-integral RealNumber to Integer
+TypeError list indices must be integers or slices, not sage.rings.real_mpfr.RealNumber
+[0, 1, -1, -1, 1] [0, 1, -zeta4, zeta4, -1]
+[0, 1, -zeta6, zeta6 - 1, zeta6 - 1, -zeta6, 1] [0, 1, -zeta6, -zeta6 + 1, zeta6 - 1, zeta6, -1]
+3 4 I5 5 -2 5
+TypeError Attempt to coerce non-integral RealNumber to Integer
+TypeError Attempt to coerce non-integral RealNumber to Integer
+TypeError unsupported operand parent(s) for %: 'Symbolic Ring' and 'Symbolic Ring'
+TypeError unsupported operand parent(s) for %: 'Symbolic Ring' and 'Symbolic Ring'
+TypeError Unable to coerce entries (=[1]) to coefficients in Symbolic Ring
+TypeError The element 11.5000000000000 is not prime
+TypeError The element 11.5000000000000 is not prime
+refused
+TypeError
+TypeError
+TypeError
+[-2, -2, -2, -2, -2, 0, 0, 0]
+refused
+refused
+refused
+refused
+refused
+[11, 11, 11, 11, 11, 11, 11] [11, 11, 11]
+1 1 1 1
+1
+TypeError
+TypeError
+[-2, -2, -2, -2, -2, 0]
+refused
+refused
+refused
+refused
+refused
+refused
+refused
+[11, 11, 11, 11, 11, 11, 11, 11] [11, 11]
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+ArithmeticError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+1
+1
+1
+1
+TypeError
+TypeError
+TypeError
+11
+refused
+refused
+refused
+refused
+[0, 0, -2, 1] 11 11
