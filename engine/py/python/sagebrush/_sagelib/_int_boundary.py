@@ -90,7 +90,7 @@ _RULE_KEEP = {
     "int": lambda self, a, attr: True,
     "int_unless_odd_prime_field": lambda self, a, attr: not _odd_prime_field(self),
     "int_if_whole_ambient": lambda self, a, attr: self.dimension.__wrapped__(self) == self.ambient().dimension(),
-    "int_if_F_or_G": lambda self, a, attr: self.type() in ("F", "G"),
+    "int_if_F_or_G": lambda self, a, attr: all(c.type() in ("F", "G") for c in (getattr(self, "_components", None) or (self,))),
     "int_if_empty_face": lambda self, a, attr: self.dim() == -1,
     "int_unless_over_itself": lambda self, a, attr: not (len(a) > 1 and a[1] is self),
     "int_if_quadratic": lambda self, a, attr: attr == "number_of_roots_of_unity" and self.degree() == 2,

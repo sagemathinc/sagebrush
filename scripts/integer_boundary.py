@@ -25,7 +25,7 @@ RULES = {
     ("_sage_nf:NumberField_absolute.number_of_roots_of_unity", "result"): ("int_if_quadratic", "int for a quadratic field, Integer otherwise"),
     ("_sage_series:Series.valuation", "result"): ("int_if_laurent", "int for a Laurent series, Integer for a power series"),
     ("_sage_matrix:Matrix.left_nullity", "result"): ("int", "as rank (ruling Dec 2 2026)"),
-    ("_sage_lie:CartanType_.rank", "result"): ("int_if_F_or_G", "int for types F and G (also affine), Integer for every other type, finite, affine or reducible"),
+    ("_sage_lie:CartanType_.rank", "result"): ("int_if_F_or_G", "int for types F and G (also affine) and a product of them, Integer for every other type (Sage's reducible types depend on the session's earlier types; a fresh session's answer)"),
     ("_sage_polyhedra:PolyhedronFace.ambient_H_indices", "item"): ("int_if_empty_face", "int for the empty face (dimension -1), Integer otherwise"),
     ("_sage_coding:LinearCode.dimension", "result"): ("int_unless_odd_prime_field", "as an FF matrix's rank: int over GF(2) and GF(p^k), Integer over GF(p), p odd (the dual code's too)"),
     ("_sage_sandpile:Sandpile.dict", "key"): ("as_given", "the vertices as given: a built-in family's are ints, a user's graph's its own labels"),
@@ -38,7 +38,7 @@ RULES = {
     ("sage_all:prod", "result"): ("follow_elements", "int when every factor is a Python int, Integer otherwise (and for the empty product)"),
     ("sage_all:sum", "result"): ("follow_elements_empty_int", "int when every term is a Python int (the empty sum too: Python's 0), Integer otherwise"),
     ("_graphics:options", "value"): ("as_given", "built-in defaults are int; values the user passed are kept as given"),
-    ("_sage_coding:LinearCodeInformationSetDecoder.decoding_interval", "item"): ("interval_by_form", "a number of errors w: (0, w), 0 an int and w as given; an interval: both Integers"),
+    ("_sage_coding:LinearCodeInformationSetDecoder.decoding_interval", "item"): ("interval_by_form", "a number of errors w: (0, w), 0 an int and w as given; an interval: both Integers (a pair of Python ints too, in a fresh Sage 10.10 session)"),
     ("_sage_ff:RingExtension_ff.degree", "result"): ("int_unless_over_itself", "int over its base; Integer for degree(L) over L itself"),
 }
 
