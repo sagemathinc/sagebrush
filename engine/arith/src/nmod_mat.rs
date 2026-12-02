@@ -31,12 +31,17 @@ pub struct Lu {
 impl Lu {
     /// x with A x = b.
     pub fn solve_vec(&self, b: &[u64]) -> Vec<u64> {
+        self.solve_vec_polled(b, &mut Poll::new())
+    }
+
+    /// As [`Lu::solve_vec`], counting its n^2 multiply-adds on the caller's
+    /// `poll`: a caller that solves for many right-hand sides polls across
+    /// them (one solve of size n < 256 is under one poll's work).
+    pub(crate) fn solve_vec_polled(&self, b: &[u64], poll: &mut Poll) -> Vec<u64> {
         let n = self.a.rows;
         let m = self.a.m;
         let batch = batch_len(&m);
         let d = &self.a.d;
-        // (no Stop poll here, as before: the counts only)
-        let mut poll = Poll::new();
         // the two triangular solves' products, their dot products'
         // reductions (one per chunk), and an inverse and a product per row
         poll.count(Family::MulSchool, (n * n.saturating_sub(1)) as u64);
@@ -61,12 +66,14 @@ impl Lu {
         };
         let mut y = vec![0u64; n];
         for i in 0..n {
+            poll.add(i + 1);
             let s = dot(&d[i * n..i * n + i], &y[..i]);
             let pv = d[i * n + i];
             y[i] = m.mul(m.sub(b[self.perm[i]], s), m.inv(pv).expect("singular"));
         }
         let mut x = vec![0u64; n];
         for i in (0..n).rev() {
+            poll.add(n - i);
             let s = dot(&d[i * n + i + 1..(i + 1) * n], &x[i + 1..]);
             x[i] = m.sub(y[i], s);
         }
@@ -91,7 +98,7 @@ pub struct Mat {
 /// units by family in a local accumulator, flushed to the thread's tally
 /// at each poll (with a metered region's progress) and when the Poll
 /// drops, also while unwinding (one thread-local access per call).
-struct Poll {
+pub(crate) struct Poll {
     since: u64,
     acc: [u64; FAMILIES],
     /// The units of one step of a loop whose steps all cost the same (a
@@ -101,7 +108,7 @@ struct Poll {
 }
 
 impl Poll {
-    fn new() -> Poll {
+    pub(crate) fn new() -> Poll {
         Poll::stepping([0; FAMILIES])
     }
     fn stepping(step: [u64; FAMILIES]) -> Poll {
@@ -114,7 +121,7 @@ impl Poll {
     }
     /// `work` toward the next Stop poll (the weights as before metering).
     #[inline]
-    fn add(&mut self, work: usize) {
+    pub(crate) fn add(&mut self, work: usize) {
         self.since += work as u64;
         if self.since >= 1 << 16 {
             self.since = 0;

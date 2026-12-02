@@ -12,9 +12,12 @@ import { join } from "node:path";
 // for the CPUs: the engine's 2^20-unit poll cadence, a few ms of work, is
 // pinned strictly by the native Stop tests)
 const DEADLINE_MS = 200;
-// (each calibration call at least this long, 4x the deadline: a shorter
-// one could end within the deadline of T whether or not Stop works)
-const MIN_CALL_MS = 800;
+// (each calibration call at least this long, 3x the deadline: with the Stop
+// at half the call, 300 ms of it remain, past the deadline, so a call that
+// doesn't stop is seen; a shorter one could end within the deadline of T
+// whether or not Stop works.  It was 4x, but the engine's work cap for one
+// division bounds the call to about 800 ms on a CI runner)
+const MIN_CALL_MS = 600;
 
 let flag: () => number = () => 0;
 const mod = new WebAssembly.Module(readFileSync(join(__dirname, "..", "..", "wasm", "sagebrush-engine.wasm")));
@@ -44,7 +47,10 @@ const range = (n: number, f: (i: number) => string) => Array.from({ length: n },
 // each call long enough, at least MIN_CALL_MS, that a Stop at a quarter or
 // half of it is tested, not outrun by the call's own end)
 const shapes: [string, string, string][] = [
-  ["cancel-heavy: dense 1000 / non-monic 500", range(1001, (i) => tok(3 * i + 1, (i % 12) + 1)), range(501, (i) => tok(3 * i + 6, (i % 12) + 1))],
+  // (dense 1100 / non-monic 550: about 20% more work than the calibration's
+  // 1000 / 500, which took 706 and 769 ms on CI runners; 1150 / 575 and up
+  // pass the engine's work cap for one division and are refused)
+  ["cancel-heavy: dense 1100 / non-monic 550", range(1101, (i) => tok(3 * i + 1, (i % 12) + 1)), range(551, (i) => tok(3 * i + 6, (i % 12) + 1))],
   ["update-heavy: 3400 / non-monic 1700", range(3401, (i) => tok(((i * 7919) % 201) - 100, 1)), range(1701, (i) => (i === 1700 ? "3" : tok(((i * 104729) % 19) - 9, 1)))],
 ];
 

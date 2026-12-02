@@ -121,7 +121,7 @@ fn hermite_units_and_stop_checks() {
         ("hermite_modular 10", [6914, 0, 4866, 0, 280, 2110, 2957, 195, 0, 0], 64),
         ("zlin hnf 9 x 7", [826, 0, 22, 0, 224, 1321, 0, 0, 0, 0], 34),
         ("hermite 12 (elimination)", [6380, 0, 211, 0, 780, 6702, 0, 0, 0, 0], 112),
-        ("hermite 56 (cyclic)", [646184, 0, 51938, 0, 21604, 32528, 56327, 22, 0, 0], 203),
+        ("hermite 56 (cyclic)", [646184, 0, 51938, 0, 21604, 32528, 56327, 22, 0, 0], 207),
     ];
     // (the Stop checks before metering, at the same inputs: 10, 44, 108,
     // 33, 27, 8, 6, 64, 34, 112, 203, the same as pinned; the inputs take

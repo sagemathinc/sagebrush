@@ -785,6 +785,7 @@ dependencies = [
  "sagebrush-ball",
  "sagebrush-bigint",
  "sagebrush-interrupt",
+ "sagebrush-ledger",
  "sagebrush-poly",
 ]
 
@@ -829,6 +830,7 @@ dependencies = [
  "num-traits",
  "sagebrush-bigint",
  "sagebrush-interrupt",
+ "sagebrush-ledger",
 ]
 
 [[package]]
@@ -906,6 +908,7 @@ dependencies = [
  "sagebrush-arith",
  "sagebrush-bigint",
  "sagebrush-interrupt",
+ "sagebrush-ledger",
  "sagebrush-par",
  "sagebrush-poly",
 ]

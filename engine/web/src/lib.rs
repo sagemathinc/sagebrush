@@ -551,30 +551,205 @@ fn progress_selftest(v: &Value) -> Result<Value, String> {
     Ok(json!({ "steps": steps, "calls": depth }))
 }
 
+thread_local! {
+    /// A memory refusal a dispatched op met, for call's typed "memory" reply
+    /// (in place of its error text).
+    static REFUSED: std::cell::RefCell<Option<sagebrush_ledger::Refusal>> = const { std::cell::RefCell::new(None) };
+}
+
 /// The same JSON call natively (examples/atlas.rs builds the atlas with it).
 pub fn call(req: &str) -> String {
+    REFUSED.with(|c| c.borrow_mut().take());
+    // (an internal error's provenance: cleared here, read by error_json)
+    let _ = sagebrush_poly::take_internal_raised();
     // the capped ops' request sizes are admitted before serde copies
     // anything (the last top-level fn name is read by one scan that owns no
-    // text: every other value skipped); unknown names go on as before
-    if let Some(op) = series_op(req) {
+    // text: every other value skipped), their own byte limits first
+    let series = series_op(req);
+    if let Some(op) = series {
         if req.len() > op.max_request {
             return json!({ "error": format!("{}: the request has {} bytes, more than {}", op.name, req.len(), op.max_request) }).to_string();
         }
-        return series_ops::run(op, req);
     }
-    if let Some(op) = capped_op(req) {
+    let op = capped_op(req);
+    if let Some(op) = op {
         if req.len() > op.max_request {
             return json!({ "error": format!("{}: the request has {} bytes, more than {}", op.name, req.len(), op.max_request) }).to_string();
         }
-        if let Some(f) = op.run {
-            return nmod_ops::run(op, req, f);
-        }
     }
-    match serde_json::from_str::<Value>(req).map_err(|e| e.to_string()).and_then(|v| dispatch(&v)) {
+    // then every request's parsed form, before anything is parsed: its
+    // bound by a scan that allocates nothing (json_tree_bound), reserved
+    // with the memory ledger (whatever its structure: unknown names, extra
+    // or mistyped fields included); refused, the typed memory reply
+    let parse = match sagebrush_ledger::reserve("a JSON request's parsed form", json_tree_bound(req)) {
+        Ok(r) => r,
+        Err(sagebrush_ledger::EngineError::Memory(m)) => return json!({ "memory": memory_error_value(&m) }).to_string(),
+        Err(e) => return json!({ "error": e.to_string(), "internal": true }).to_string(),
+    };
+    if let Some(sop) = series {
+        // (a series op parses its own request, the parse reserved meanwhile)
+        let r = series_ops::run(sop, req);
+        drop(parse);
+        return r;
+    }
+    if let Some(f) = op.and_then(|op| op.run.map(|f| (op, f))) {
+        // (the parse reserved while the op parses its request: its own
+        // peak formulas admit the rest)
+        let r = nmod_ops::run(f.0, req, f.1);
+        drop(parse);
+        return r;
+    }
+    let v = serde_json::from_str::<Value>(req).map_err(|e| e.to_string());
+    // (parsed: the tree is live, measured from here, no longer outstanding)
+    drop(parse);
+    match v.and_then(|v| dispatch(&v)) {
         Ok(v) => json!({ "ok": v }),
-        Err(e) => error_json(e),
+        Err(e) => match REFUSED.with(|c| c.borrow_mut().take()) {
+            Some(r) => json!({ "memory": memory_error_value(&r) }),
+            None => error_json(e, sagebrush_poly::take_internal_raised()),
+        },
     }
     .to_string()
+}
+
+/// The bytes serde_json's Value tree (a BTreeMap per object, on a 64-bit
+/// host; a wasm32 one's are smaller) takes, by kind, apart from strings'
+/// text.  An array's element: its 32-byte Value in the array's vector,
+/// whose capacity is at most max(4, 2n) for n elements, so 64 bytes per
+/// element and JSON_ARRAY_BYTES per array that has one (an empty vector
+/// allocates nothing).
+pub const JSON_ARRAY_ELEMENT_BYTES: u64 = 64;
+/// See JSON_ARRAY_ELEMENT_BYTES: the minimum capacity of four Values.
+pub const JSON_ARRAY_BYTES: u64 = 128;
+/// While an array's vector grows, the old buffer (at most 32 bytes per
+/// element so far) is live beside the new one; one vector grows at a time,
+/// so this is charged once, for the longest array.
+pub const JSON_ARRAY_GROWTH_BYTES: u64 = 32;
+/// An object's entry: its key (a 24-byte String) and Value in a B-tree
+/// leaf of 11 (632 bytes), every leaf but the root holding at least 5
+/// entries, and the internal nodes' share (728 bytes, every one but the
+/// root with at least 6 children): at most 632/5 + 728/25 bytes an entry.
+pub const JSON_OBJECT_ENTRY_BYTES: u64 = 160;
+/// An object's fixed part, once it has an entry (an empty map allocates
+/// nothing): the root internal node, which may have only 2 children.  An
+/// object of up to 11 entries is one leaf of 632 bytes, within this and
+/// its first entry's charge.
+pub const JSON_OBJECT_BYTES: u64 = 768;
+
+/// The bytes a parsed request takes for each byte of a string's text
+/// without escapes: serde borrows it from the request and copies it once
+/// into an exact-size String.
+pub const JSON_TEXT_BYTES: u64 = 1;
+
+/// The bytes a parsed request takes for each byte of a string's text with
+/// an escape: decoded through a growing scratch buffer (the old and the
+/// doubled buffer briefly both live), then copied, and the decoded text is
+/// never longer than the text as written.
+pub const JSON_ESCAPED_TEXT_BYTES: u64 = 3;
+
+/// A bound on the bytes the parsed form of the JSON text `req` takes, by
+/// one scan of its bytes that allocates nothing: the charges above by
+/// kind (the top-level value lives on the stack), and for each byte of a
+/// string's text as written JSON_TEXT_BYTES (no escape in the string) or
+/// JSON_ESCAPED_TEXT_BYTES.  The kind of each node's container is tracked
+/// to serde's nesting limit (128; deeper text is an error before it is
+/// built), and a node deeper than that is charged as the costliest kind.
+/// Malformed text is counted the same way (serde stops at the first
+/// error, having built less).  Stop is checked every 64 KB, inside long
+/// tokens too.
+pub fn json_tree_bound(req: &str) -> u64 {
+    const DEPTH: usize = 128;
+    // (is an object, elements or entries so far, the next string is a key)
+    let mut stack = [(false, 0u64, false); DEPTH];
+    let (mut depth, mut i) = (0usize, 0usize);
+    let (mut bytes, mut text, mut escaped, mut longest) = (0u64, 0u64, 0u64, 0u64);
+    let b = req.as_bytes();
+    // Stop is checked each time the scan passes another 64 KB, inside a
+    // string or scalar token as well
+    let mut next_check = 0usize;
+    macro_rules! poll {
+        () => {
+            if i >= next_check {
+                sagebrush_interrupt::check();
+                next_check = i + 0x10000;
+            }
+        };
+    }
+    while i < b.len() {
+        poll!();
+        let c = b[i];
+        if matches!(c, b'"' | b'[' | b'{' | b'-' | b'0'..=b'9' | b't' | b'f' | b'n') {
+            // a node starts: its place in its container
+            if depth > DEPTH {
+                bytes = bytes.saturating_add(JSON_OBJECT_ENTRY_BYTES.max(JSON_ARRAY_ELEMENT_BYTES + JSON_ARRAY_GROWTH_BYTES));
+            } else if depth > 0 {
+                let top = &mut stack[depth - 1];
+                // (a container's fixed part with its first element or entry)
+                if !top.0 {
+                    top.1 += 1;
+                    longest = longest.max(top.1);
+                    let first = if top.1 == 1 { JSON_ARRAY_BYTES } else { 0 };
+                    bytes = bytes.saturating_add(JSON_ARRAY_ELEMENT_BYTES + first);
+                } else if top.2 {
+                    top.2 = false;
+                    top.1 += 1;
+                    let first = if top.1 == 1 { JSON_OBJECT_BYTES } else { 0 };
+                    bytes = bytes.saturating_add(JSON_OBJECT_ENTRY_BYTES + first);
+                }
+            }
+        }
+        match c {
+            b'"' => {
+                i += 1;
+                let (mut len, mut esc) = (0u64, false);
+                while i < b.len() && b[i] != b'"' {
+                    poll!();
+                    let step = if b[i] == b'\\' { 2 } else { 1 };
+                    esc |= step == 2;
+                    len += step as u64;
+                    i += step;
+                }
+                if esc {
+                    escaped += len;
+                } else {
+                    text += len;
+                }
+                i += 1;
+            }
+            b'[' | b'{' => {
+                let object = c == b'{';
+                if depth < DEPTH {
+                    stack[depth] = (object, 0, object);
+                } else {
+                    // (untracked: its fixed part now)
+                    bytes = bytes.saturating_add(JSON_OBJECT_BYTES.max(JSON_ARRAY_BYTES));
+                }
+                depth += 1;
+                i += 1;
+            }
+            b']' | b'}' => {
+                depth = depth.saturating_sub(1);
+                i += 1;
+            }
+            b',' => {
+                if (1..=DEPTH).contains(&depth) && stack[depth - 1].0 {
+                    stack[depth - 1].2 = true;
+                }
+                i += 1;
+            }
+            b'-' | b'0'..=b'9' | b't' | b'f' | b'n' => {
+                while i < b.len() && !matches!(b[i], b',' | b']' | b'}' | b':' | b' ' | b'\t' | b'\n' | b'\r' | b'"' | b'[' | b'{') {
+                    poll!();
+                    i += 1;
+                }
+            }
+            _ => i += 1,
+        }
+    }
+    bytes
+        .saturating_add(longest.saturating_mul(JSON_ARRAY_GROWTH_BYTES))
+        .saturating_add(text.saturating_mul(JSON_TEXT_BYTES))
+        .saturating_add(escaped.saturating_mul(JSON_ESCAPED_TEXT_BYTES))
 }
 
 /// The polynomials' factorization as modsym's factor callback (`run` gets
@@ -608,12 +783,15 @@ fn keeping_internal<T>(
     }
 }
 
-/// A call's error reply: {"error": MESSAGE}, with "internal": true when the
-/// message carries a failed proved invariant of the factoring engine (also
-/// inside an op's own message), so the callers raise it as an internal
-/// error, never as a resource limit or a user error.
-fn error_json(e: String) -> Value {
-    if e.contains(sagebrush_poly::INTERNAL_PREFIX) || e.contains(sagebrush_poly::LLL_INTERNAL_PREFIX) {
+/// A call's error reply: {"error": MESSAGE}, with "internal": true when a
+/// failed proved invariant of the factoring engine was raised in this call
+/// (`raised`, the poly crate's provenance flag) and the message carries it
+/// (also inside an op's own message), so the callers raise it as an
+/// internal error, never as a resource limit or a user error.  A message
+/// alone isn't typed: a caller's text (an unknown name echoed) may contain
+/// the same words.
+fn error_json(e: String, raised: bool) -> Value {
+    if raised && (e.contains(sagebrush_poly::INTERNAL_PREFIX) || e.contains(sagebrush_poly::LLL_INTERNAL_PREFIX)) {
         json!({ "error": e, "internal": true })
     } else {
         json!({ "error": e })
@@ -929,6 +1107,18 @@ fn opt_u64(v: &Value, k: &str) -> Result<Option<u64>, String> {
 /// f within the request's optional "rounds": the session's opt-in
 /// nf.relation_rounds (sent only when finite) for the class-group relation
 /// searches, which are otherwise unlimited (classgroup::limits).
+/// A class group op's result: a memory refusal recorded for call's typed
+/// "memory" reply (its text the error), any other error its text.
+fn typed<T>(r: Result<T, sagebrush_classgroup::nf::factor::FactorError>) -> Result<T, String> {
+    r.map_err(|e| {
+        let m = e.to_string();
+        if let sagebrush_classgroup::nf::factor::FactorError::Memory(r) = e {
+            REFUSED.with(|c| *c.borrow_mut() = Some(r));
+        }
+        m
+    })
+}
+
 fn with_rounds<T>(v: &Value, f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
     match opt_u64(v, "rounds")? {
         None => f(),
@@ -1142,11 +1332,11 @@ fn perm_group(v: &Value) -> Result<Value, String> {
             "orbits" => json!(g.orbits()),
             "orbit" => json!(g.orbit(point()?)),
             "is_transitive" => json!(g.is_transitive()),
-            "is_primitive" => json!(g.is_primitive()),
+            "is_primitive" => json!(g.is_primitive()?),
             "is_abelian" => json!(g.is_abelian()),
-            "is_solvable" => json!(g.is_solvable()),
-            "transitivity" => json!(g.transitivity()),
-            "blocks" => json!(g.blocks_containing(v.get("point").and_then(Value::as_u64).filter(|&x| x < n as u64).ok_or("bad point")? as u32)),
+            "is_solvable" => json!(g.is_solvable()?),
+            "transitivity" => json!(g.transitivity()?),
+            "blocks" => json!(g.blocks_containing(v.get("point").and_then(Value::as_u64).filter(|&x| x < n as u64).ok_or("bad point")? as u32)?),
             "min_block" => {
                 let seed: Vec<u32> = u64s(v.get("block").ok_or("missing block")?, "block")?.into_iter().map(|x| if x < n as u64 { Ok(x as u32) } else { Err("a block is a list of points") }).collect::<Result<_, _>>()?;
                 if seed.is_empty() || seed.iter().any(|&x| x as usize >= n) {
@@ -1159,19 +1349,19 @@ fn perm_group(v: &Value) -> Result<Value, String> {
                 json!(g.block_system(&b))
             }
             "stabilizer" => {
-                let s = g.stabilizer(point()?);
+                let s = g.stabilizer(point()?)?;
                 json!({"gens": perm_json(&s.gens), "order": s.order().to_string()})
             }
             "normal_closure" => {
                 let x = perms(n, v.get("sub"))?;
-                let c = g.normal_closure(&x);
+                let c = g.normal_closure(&x)?;
                 json!({"gens": perm_json(&c.gens), "order": c.order().to_string()})
             }
             "derived_subgroup" => {
-                let d = g.derived_subgroup();
+                let d = g.derived_subgroup()?;
                 json!({"gens": perm_json(&d.gens), "order": d.order().to_string()})
             }
-            "derived_series" => json!(g.derived_series().iter().map(|d| json!({"gens": perm_json(&d.gens), "order": d.order().to_string()})).collect::<Vec<_>>()),
+            "derived_series" => json!(g.derived_series()?.iter().map(|d| json!({"gens": perm_json(&d.gens), "order": d.order().to_string()})).collect::<Vec<_>>()),
             "contains" => {
                 let x = perms(n, Some(&json!([v.get("g").ok_or("missing g")?])))?;
                 json!(g.contains(&x[0]))
@@ -1217,10 +1407,10 @@ fn perm_group_named(v: &Value) -> Result<Value, String> {
     let n = size(v, "n", None, 1 << 20)? as u64;
     let name = v.get("name").and_then(Value::as_str).ok_or("missing name")?;
     let g = match name {
-        "symmetric" => symmetric(n as usize),
-        "alternating" => alternating(n as usize),
-        "cyclic" => cyclic(n as usize),
-        "dihedral" => dihedral(n as usize),
+        "symmetric" => symmetric(n as usize)?,
+        "alternating" => alternating(n as usize)?,
+        "cyclic" => cyclic(n as usize)?,
+        "dihedral" => dihedral(n as usize)?,
         "mathieu" => mathieu(n as usize)?,
         "agl1" => agl1(n)?,
         "psl2" => pl2(n, false)?,
@@ -1313,6 +1503,12 @@ fn dispatch(v: &Value) -> Result<Value, String> {
         "primes" => primes_op(v),
         "progress_tables" => serde_json::from_str(&sagebrush_interrupt::progress::tables_json()).map_err(|e| e.to_string()),
         "progress_selftest" => progress_selftest(v),
+        // (tests only, compiled into test builds alone: an op whose factoring
+        // raises a failed proved invariant, so call()'s reply to one is
+        // tested end to end; a guard, not a "name" arm, as it is no entry
+        // point of the shipped engine, which web/interrupt-census.mjs lists)
+        #[cfg(test)]
+        f if f == "selftest_internal" => Err(sagebrush_poly::Budget::unlimited().internal("a test's invariant").to_string()),
         "perm_group" => perm_group(v),
         "perm_group_named" => perm_group_named(v),
         "characters" => {
@@ -1440,7 +1636,9 @@ fn dispatch(v: &Value) -> Result<Value, String> {
             if n.sign() == sagebrush_bigint::Sign::NoSign {
                 return Err("factor of 0".into());
             }
-            Ok(json!(sagebrush_classgroup::api::factor_integer(&n)?.iter().map(|(p, e)| json!([p.to_string(), e])).collect::<Vec<_>>()))
+            // (the memory ledger's refusal, the quadratic sieve's, is the
+            // typed "memory" reply: the host raises its MemoryError)
+            Ok(json!(typed(sagebrush_classgroup::api::factor_integer_typed(&n))?.iter().map(|(p, e)| json!([p.to_string(), e])).collect::<Vec<_>>()))
         }
         // the cost model of factor_integer, from n's size alone (estimates
         // plan r3 PR 2; nf/cost.rs): information only, it runs nothing
@@ -1476,13 +1674,13 @@ fn dispatch(v: &Value) -> Result<Value, String> {
         }
         "is_prime" => Ok(json!(sagebrush_classgroup::api::is_prime(&big1(v.get("n"))?))),
         "nf_data" => {
-            let d = sagebrush_classgroup::api::nf_data(&bigs(v.get("f"))?)?;
+            let d = typed(sagebrush_classgroup::api::nf_data(&bigs(v.get("f"))?))?;
             Ok(json!({ "degree": d.degree, "r1": d.r1, "r2": d.r2, "disc": d.disc.to_string(), "index": d.index.to_string(),
                        "basis": d.basis.iter().map(|r| big(r)).collect::<Vec<_>>(), "den": d.den.to_string(), "w": d.w, "w_proven": d.w_proven,
                        "assumes": d.assumed_primes.iter().map(|p| format!("{} is prime (Baillie-PSW)", p)).collect::<Vec<_>>() }))
         }
         "primes_above" => {
-            let ps = sagebrush_classgroup::api::primes_above(&bigs(v.get("f"))?, u(v, "p")?)?;
+            let ps = typed(sagebrush_classgroup::api::primes_above(&bigs(v.get("f"))?, u(v, "p")?))?;
             Ok(json!(ps.iter().map(|q| {
                 let mut o = json!({ "p": q.p, "e": q.e, "f": q.f, "pi": big(&q.pi), "pi_den": q.pi_den.to_string() });
                 if !q.assumed_primes.is_empty() {
@@ -1493,7 +1691,7 @@ fn dispatch(v: &Value) -> Result<Value, String> {
         }
         "bnf" => {
             let f = bigs(v.get("f"))?;
-            let b = with_rounds(&v, || sagebrush_classgroup::api::bnf(&f))?;
+            let b = with_rounds(&v, || typed(sagebrush_classgroup::api::bnf(&f)))?;
             Ok(json!({ "degree": b.degree, "r1": b.r1, "r2": b.r2, "disc": b.disc.to_string(), "h": b.h.to_string(),
                        "cyc": big(&b.cyc), "regulator": b.regulator, "w": b.w, "w_proven": b.w_proven, "certified": b.certified, "assumes": assumes_with(b.w_proven, b.certified, &b.assumed_primes) }))
         }
@@ -1504,7 +1702,7 @@ fn dispatch(v: &Value) -> Result<Value, String> {
                     Some(x) => x.as_u64().map(Some).ok_or_else(|| format!("'{}' must be a nonnegative integer", k)),
                 }
             };
-            let b = sagebrush_classgroup::api::bnf_certify(&bigs(v.get("f"))?, opt("norm_max")?, opt("index_max")?)?;
+            let b = typed(sagebrush_classgroup::api::bnf_certify(&bigs(v.get("f"))?, opt("norm_max")?, opt("index_max")?))?;
             Ok(json!({ "degree": b.degree, "r1": b.r1, "r2": b.r2, "disc": b.disc.to_string(), "h": b.h.to_string(),
                        "cyc": big(&b.cyc), "regulator": b.regulator, "w": b.w,
                        "norm_bound": b.norm_bound.to_string(), "norm_bound_kind": b.norm_bound_kind, "fb_bound": b.fb_bound,
@@ -1520,7 +1718,7 @@ fn dispatch(v: &Value) -> Result<Value, String> {
                     .collect::<Result<_, _>>()?,
             };
             let f = bigs(v.get("f"))?;
-            let d = with_rounds(&v, || sagebrush_classgroup::api::bnf_relations(&f, &extra))?;
+            let d = with_rounds(&v, || typed(sagebrush_classgroup::api::bnf_relations(&f, &extra)))?;
             let b = &d.bnf;
             Ok(json!({ "degree": b.degree, "r1": b.r1, "r2": b.r2, "disc": b.disc.to_string(), "h": b.h.to_string(),
                        "cyc": big(&b.cyc), "regulator": b.regulator, "w": b.w, "w_proven": b.w_proven, "certified": b.certified, "assumes": assumes_with(b.w_proven, b.certified, &b.assumed_primes),
@@ -1937,14 +2135,14 @@ mod tests {
         let e = super::keeping_internal(&internal, |fac| sagebrush_modsym::newspace::newspace_orbits(23, 2, &eps, fac)).map(|_| ()).unwrap_err();
         assert!(called.load(std::sync::atomic::Ordering::Relaxed) > 0, "the factor callback was never asked");
         assert!(e.starts_with(sagebrush_poly::INTERNAL_PREFIX) && e.contains("an injected invariant") && e.contains("please report it"), "{}", e);
-        assert_eq!(super::error_json(e)["internal"], true);
+        assert_eq!(super::error_json(e, sagebrush_poly::take_internal_raised())["internal"], true);
         // a resource refusal: no factors, checked_factor's own error, unflagged
         let refusing = |_: &[BigInt]| -> Result<super::Factored, sagebrush_poly::FactorLimit> {
             Err(sagebrush_poly::Budget::unlimited().refuse("work", 2, 1))
         };
         let e = super::keeping_internal(&refusing, |fac| sagebrush_modsym::newspace::newspace_orbits(23, 2, &eps, fac)).map(|_| ()).unwrap_err();
         assert!(!e.contains(sagebrush_poly::INTERNAL_PREFIX), "{}", e);
-        assert!(super::error_json(e).get("internal").is_none());
+        assert!(super::error_json(e, sagebrush_poly::take_internal_raised()).get("internal").is_none());
         // and the real factorization still answers
         let real = |f: &[BigInt]| sagebrush_poly::try_factor(f).map(|r| r.1);
         let r = super::keeping_internal(&real, |fac| sagebrush_modsym::newspace::newspace_orbits(23, 2, &eps, fac)).unwrap();
@@ -1952,18 +2150,36 @@ mod tests {
     }
 
     /// A failed proved invariant of the factoring engine is flagged
-    /// "internal" (also inside another op's message); a resource refusal
-    /// and other errors are not (rank-3 plan r3, section 3.5).
+    /// "internal" (also inside another op's message) when one was raised in
+    /// the call; a resource refusal, other errors, and a caller's text that
+    /// merely contains the same words are not (the type comes from the
+    /// raising, not the text).
     #[test]
     fn internal_factoring_errors_are_flagged() {
-        let m = format!("{} (x divides the residual after the pre-pass in small-subset pre-pass); please report it; not factored", sagebrush_poly::INTERNAL_PREFIX);
-        assert_eq!(super::error_json(m.clone()), serde_json::json!({ "error": m, "internal": true }));
+        let m = sagebrush_poly::Budget::unlimited().internal("x divides the residual after the pre-pass").to_string();
+        assert!(sagebrush_poly::take_internal_raised(), "making the message records its provenance");
+        assert_eq!(super::error_json(m.clone(), true), serde_json::json!({ "error": m, "internal": true }));
         let wrapped = format!("hmf newspace: {}", m);
-        assert_eq!(super::error_json(wrapped.clone())["internal"], true);
-        assert_eq!(super::error_json("factor of the zero polynomial".into()), serde_json::json!({ "error": "factor of the zero polynomial" }));
+        assert_eq!(super::error_json(wrapped.clone(), true)["internal"], true);
+        assert_eq!(super::error_json("factor of the zero polynomial".into(), true), serde_json::json!({ "error": "factor of the zero polynomial" }));
+        // the same words with no invariant raised: not internal
+        assert!(super::error_json(m.clone(), false).get("internal").is_none());
+        // a caller's function name echoed in the unknown-function error, the
+        // marker in it: an ordinary error through call()
+        let req = serde_json::json!({ "fn": format!("{} (made up); please report it", sagebrush_poly::INTERNAL_PREFIX) }).to_string();
+        let r: serde_json::Value = serde_json::from_str(&call(&req)).unwrap();
+        assert!(r["error"].as_str().unwrap().contains(sagebrush_poly::INTERNAL_PREFIX) && r.get("internal").is_none(), "{}", r);
         // a real resource refusal through call(): no flag
         let r: serde_json::Value = serde_json::from_str(&call(r#"{"fn":"factor","f":["1","1","0","0","1"],"work":1}"#)).unwrap();
         assert!(r["error"].as_str().unwrap().contains("resource limit exceeded") && r.get("internal").is_none(), "{}", r);
+        // an op that raises one, through call(): the reply is flagged
+        // internal (its provenance read by call()'s error path), and the
+        // next call's ordinary error is not
+        let r: serde_json::Value = serde_json::from_str(&call(r#"{"fn":"selftest_internal"}"#)).unwrap();
+        assert_eq!(r["internal"], true, "{}", r);
+        assert!(r["error"].as_str().unwrap().contains(sagebrush_poly::INTERNAL_PREFIX), "{}", r);
+        let r: serde_json::Value = serde_json::from_str(&call(r#"{"fn":"factor","f":[]}"#)).unwrap();
+        assert!(r.get("error").is_some() && r.get("internal").is_none(), "{}", r);
     }
 
     #[test]

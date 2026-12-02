@@ -561,6 +561,63 @@ print("fresh scope after _set_sources", C._proc_scope)
 C._read = real_read
 C._resource_mod = had_res
 
+
+# 21. a cgroup's inactive file pages are not used memory (#2770, as the
+# engine's ledger measures it): memory.current less memory.stat's
+# inactive_file (v1: usage_in_bytes less total_inactive_file); shmem
+# (tmpfs) and anonymous memory stay counted, and a stat that is missing or
+# has no number leaves the full usage
+
+
+def v2_stat(name, stat):
+    files = {"/proc/self/cgroup": "0::/job\n", "/proc/meminfo": meminfo(16 * GiB, 12 * GiB),
+             "/sys/fs/cgroup/job/memory.max": "%d\n" % (2 * GiB), "/sys/fs/cgroup/job/memory.current": "%d\n" % (1500 * MiB),
+             "/sys/fs/cgroup/memory.max": "max\n"}
+    if stat is not None:
+        files["/sys/fs/cgroup/job/memory.stat"] = stat
+    C._set_sources(root=tree(name, files), platform="linux", rlimits=NOLIM, runtime=NO_RUNTIME)
+    return C._cgroups()
+
+
+check("v2 page cache", v2_stat("st1", "anon %d\nfile %d\nshmem 0\nactive_file %d\ninactive_file %d\n" % (100 * MiB, 1400 * MiB, 200 * MiB, 1200 * MiB)), [("cgroup /job", 2 * GiB, 300 * MiB)])
+check("v2 shmem", v2_stat("st2", "anon %d\nfile %d\nshmem %d\nactive_file 0\ninactive_file %d\n" % (100 * MiB, 1400 * MiB, 1350 * MiB, 50 * MiB)), [("cgroup /job", 2 * GiB, 1450 * MiB)])
+check("v2 no stat", v2_stat("st3", None), [("cgroup /job", 2 * GiB, 1500 * MiB)])
+check("v2 bad stat", v2_stat("st4", "inactive_file lots\n"), [("cgroup /job", 2 * GiB, 1500 * MiB)])
+check("v2 reads inactive_file", v2_stat("st5", "total_inactive_file %d\ninactive_file 0\n" % GiB), [("cgroup /job", 2 * GiB, 1500 * MiB)])
+r20 = tree("st6", {"/proc/self/cgroup": "12:memory:/a\n", "/proc/meminfo": meminfo(16 * GiB, 12 * GiB),
+                   "/sys/fs/cgroup/memory/a/memory.limit_in_bytes": "%d\n" % (2 * GiB),
+                   "/sys/fs/cgroup/memory/a/memory.usage_in_bytes": "%d\n" % (1500 * MiB),
+                   "/sys/fs/cgroup/memory/a/memory.stat": "inactive_file 0\ntotal_inactive_file %d\n" % (1200 * MiB)})
+C._set_sources(root=r20, platform="linux", rlimits=NOLIM, runtime=NO_RUNTIME)
+check("v1 total_inactive_file", [g[1:] for g in C._cgroups()], [(2 * GiB, 300 * MiB)])
+
+# (the usage and the stat are not one snapshot: the stat is read between two
+# usage reads and subtracted only when it fits both; here the usage file
+# answers each read in turn, the cache growing after the first read and
+# shrinking after its own read)
+def mid_read(name, usages, stat):
+    base = tree(name, {"/proc/self/cgroup": "0::/job\n", "/proc/meminfo": meminfo(16 * GiB, 12 * GiB),
+                       "/sys/fs/cgroup/job/memory.max": "%d\n" % (2 * GiB), "/sys/fs/cgroup/job/memory.current": "0\n",
+                       "/sys/fs/cgroup/job/memory.stat": stat, "/sys/fs/cgroup/memory.max": "max\n"})
+    C._set_sources(root=base, platform="linux", rlimits=NOLIM, runtime=NO_RUNTIME)
+    left, real = list(usages), C._read
+
+    def read(path):
+        if path.endswith("/job/memory.current"):
+            return left.pop(0) if left else None
+        return real(path)
+    C._read = read
+    try:
+        return C._cgroups()
+    finally:
+        C._read = real
+
+
+check("cache grew mid-read", mid_read("mr1", ["%d\n" % (50 * MiB), "%d\n" % (1040 * MiB)], "inactive_file %d\n" % (990 * MiB)), [("cgroup /job", 2 * GiB, 1040 * MiB)])
+check("cache shrank mid-read", mid_read("mr2", ["%d\n" % (1000 * MiB), "%d\n" % (20 * MiB)], "inactive_file %d\n" % (990 * MiB)), [("cgroup /job", 2 * GiB, 1000 * MiB)])
+check("cache fits both reads", mid_read("mr3", ["%d\n" % (1100 * MiB), "%d\n" % (1050 * MiB)], "inactive_file %d\n" % (1000 * MiB)), [("cgroup /job", 2 * GiB, 100 * MiB)])
+check("second usage unreadable", mid_read("mr4", ["%d\n" % (1000 * MiB)], "inactive_file %d\n" % (990 * MiB)), [("cgroup /job", 2 * GiB, None)])
+
 C._set_sources()
 if had_limit is not None:
     sys._sagebrush_heap_limit = had_limit

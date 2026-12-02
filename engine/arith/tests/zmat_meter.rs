@@ -138,7 +138,7 @@ fn zmat_units_and_stop_checks() {
     let pins: &[(&str, [u64; FAMILIES], u64)] = &[
         ("det bareiss 5", [60, 0, 60, 0, 0, 25, 0, 0, 0, 0], 4),
         ("det crt 10", [776, 0, 0, 0, 0, 272, 510, 0, 0, 0], 1),
-        ("det with solve 44", [279280, 0, 47348, 0, 47964, 10318, 22581, 0, 0, 0], 76),
+        ("det with solve 44", [279280, 0, 47348, 0, 47964, 10318, 22581, 0, 0, 0], 78),
         ("solve 10", [1738, 0, 288, 0, 374, 226, 428, 0, 0, 0], 14),
         ("rank full 10", [285, 0, 0, 0, 0, 136, 236, 0, 0, 0], 0),
         // (with the CRT's setup charged: one prime for the three below,
@@ -152,13 +152,14 @@ fn zmat_units_and_stop_checks() {
         ("charpoly 10", [3634, 0, 0, 0, 0, 646, 922, 0, 0, 0], 3),
         ("mul 10", [1000, 0, 0, 0, 0, 0, 0, 0, 0, 0], 10),
         ("smith bench 12 (word e = 6)", [7243, 0, 1208, 0, 2106, 1199, 3531, 0, 0, 0], 39),
-        ("smith content 6 x 44", [338442, 0, 49400, 0, 50798, 17776, 35823, 0, 0, 0], 78),
+        ("smith content 6 x 44", [338442, 0, 49400, 0, 50798, 17776, 35823, 0, 0, 0], 80),
         ("smith hard 8 (big e)", [2797, 0, 3353, 0, 240, 497, 971, 33, 0, 0], 24),
         ("smith_mod 12 mod 360", [0, 0, 0, 0, 0, 0, 1361, 0, 0, 0], 6),
     ];
     // (the Stop checks before metering, at the same inputs: 4, 1, 76, 14,
     // 0, 0, 0, 0, 1, 1, 0, 39, 78, 16, 6, the same as pinned but for the
-    // products' rows above)
+    // products' rows above, and for the lifting solves' polls master added,
+    // two more in each of the two 44-column rows)
     if print {
         for (n, u, c) in &rows {
             println!("        (\"{n}\", {u:?}, {c}),");

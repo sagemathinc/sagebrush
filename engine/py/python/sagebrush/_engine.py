@@ -39,9 +39,24 @@ def call(fn, **args):
 
 
 def reply(text):
-    """The "ok" value of an engine reply text, or its error raised: a
-    RuntimeError for a failed proved invariant, else a ValueError."""
-    r = _json.loads(text)
+    """The "ok" value of an engine reply text, or its error raised
+    (unwrap_reply)."""
+    return unwrap_reply(_json.loads(text))
+
+
+def unwrap_reply(r):
+    """A reply's value, or its error raised, for every reply shape the
+    engine sends: the memory ledger's refusal ("memory") as the memory
+    guards' MemoryError (_memguard.engine_refusal), a failed proved
+    invariant ("error" flagged "internal") as RuntimeError, any other
+    "error" as ValueError, else the "ok" value (lib/sagebrush/_engine.py's
+    unwrap_reply, the WebAssembly side's)."""
+    if "memory" in r:
+        # (the package's own loader: _memguard is found whether or not
+        # sagebrush.sage, whose finder serves the Sage layer's names, has
+        # been imported)
+        from . import _memguard_module
+        raise _memguard_module().engine_refusal(r["memory"])
     if "error" in r:
         if r.get("internal"):
             # a failed proved invariant (an engine bug), never a resource

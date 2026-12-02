@@ -135,9 +135,19 @@ def image_rgba(F, cmap, lo, hi):
     """The colors of a grid F of reals (a 2D numpy array) as matplotlib's imshow
     draws them, an (h, w, 4) uint8 array: each value through the colormap's N
     colors between lo and hi (index floor(N t), t clipped to [0, 1]; constant
-    data, lo = hi, the first color), NaN (the "bad" color) transparent.  pyplot's imshow and Sage's matrix_plot share it."""
+    data, lo = hi, the first color), NaN and +-inf (the "bad" color) transparent;
+    a colormap object draws from its own table, its alpha kept.  pyplot's imshow and Sage's matrix_plot share it."""
     import numpy as np
     name = cmap or "viridis"
+    # (matplotlib's Normalize: vmin above vmax refused, and constant data, vmin
+    # equal to vmax, all 0, the colormap's first color)
+    if lo > hi:
+        raise ValueError("minvalue must be less than or equal to maxvalue")
+    t = (F - lo) / (hi - lo) if hi > lo else np.zeros(F.shape)
+    if not isinstance(name, str) and hasattr(name, "_table"):
+        # (a colormap object, matplotlib's own or a custom one: its pixels as matplotlib draws them,
+        # cmap(norm(A), bytes=True), each color's alpha kept; NaN and +-inf, which imshow masks, transparent)
+        return np.asarray(name(np.where(np.isfinite(F), t, np.nan), bytes=True), dtype=np.uint8)
     tab = cmap_table(name) if isinstance(name, str) else None
     if tab is not None:
         # (matplotlib's table of N colors, each value times 255 truncated to a byte, as it renders)
@@ -151,13 +161,9 @@ def image_rgba(F, cmap, lo, hi):
         for i in range(256):
             r, g, b = rgb_bytes(colormap(i / 255, name))
             lut[i] = (r, g, b, 255)
-    # (matplotlib's Normalize: vmin above vmax refused, and constant data, vmin
-    # equal to vmax, all 0, the colormap's first color)
-    if lo > hi:
-        raise ValueError("minvalue must be less than or equal to maxvalue")
-    t = (F - lo) / (hi - lo) if hi > lo else np.zeros(F.shape)
+    # (index floor(N t), t clipped to [0, 1]; NaN and +-inf, which imshow masks, the "bad" color, transparent)
     idx = np.clip(np.floor(np.where(np.isfinite(t), t, 0.0) * n), 0, n - 1).astype(int)
-    idx = np.where(np.isnan(F), n, idx)
+    idx = np.where(np.isfinite(F), idx, n)
     return lut[idx]
 
 
@@ -191,6 +197,17 @@ DASHES = {"-": None, "solid": None, "--": "6,4", "dashed": "6,4", ":": "1.5,3",
 
 
 # ------------------------------------------------------------------ numbers
+
+def _raw_float(v):
+    """v as a float for a primitive's data, an integer past the doubles'
+    range as an infinity of its sign (as Sage's xdata records it)."""
+    if v is None:
+        return None
+    try:
+        return float(v)
+    except OverflowError:
+        return math.inf if v > 0 else -math.inf
+
 
 def _finite(v):
     try:
@@ -686,18 +703,31 @@ class Line(Primitive):
 
     def __init__(self, xs, ys, **options):
         super().__init__(**options)
-        self.xs = [_finite(x) for x in xs]
-        self.ys = [_finite(y) for y in ys]
+        # (the coordinates as given, an infinity or NaN kept, as Sage's
+        # xdata and ydata are; drawn without the non-finite ones)
+        self._xdata, self._ydata = list(xs), list(ys)
+        self.xs = [_finite(x) for x in self._xdata]
+        self.ys = [_finite(y) for y in self._ydata]
 
     @property
     def xdata(self):
         """The x coordinates (Sage's Line.xdata)."""
-        return self.xs
+        return self._xdata
 
     @property
     def ydata(self):
         """The y coordinates (Sage's Line.ydata)."""
-        return self.ys
+        return self._ydata
+
+    def _minmax(self):
+        """Sage's extent of the line: Python's min and max of its
+        coordinates (a NaN is passed over unless it comes first, and an
+        infinity counts), or None."""
+        xs = [x for x in self._xdata if x is not None]
+        ys = [y for y in self._ydata if y is not None]
+        if not xs or not ys:
+            return None
+        return (min(xs), max(xs), min(ys), max(ys))
 
     def bbox(self):
         return _bbox(self.xs, self.ys)
@@ -733,8 +763,21 @@ class Points(Primitive):
 
     def __init__(self, xs, ys, **options):
         super().__init__(**options)
-        self.xs = [_finite(x) for x in xs]
-        self.ys = [_finite(y) for y in ys]
+        # (the coordinates as given, infinities kept, as Sage's xdata and
+        # ydata; drawn without the non-finite ones)
+        self._xdata, self._ydata = [_raw_float(x) for x in xs], [_raw_float(y) for y in ys]
+        self.xs = [_finite(x) for x in self._xdata]
+        self.ys = [_finite(y) for y in self._ydata]
+
+    @property
+    def xdata(self):
+        """The x coordinates (Sage's xdata)."""
+        return self._xdata
+
+    @property
+    def ydata(self):
+        """The y coordinates (Sage's ydata)."""
+        return self._ydata
 
     def bbox(self):
         return _bbox(self.xs, self.ys)
@@ -854,8 +897,21 @@ class Polygon(Primitive):
 
     def __init__(self, xs, ys, **options):
         super().__init__(**options)
-        self.xs = [_finite(x) for x in xs]
-        self.ys = [_finite(y) for y in ys]
+        # (the coordinates as given, infinities kept, as Sage's xdata and
+        # ydata; drawn without the non-finite ones)
+        self._xdata, self._ydata = [_raw_float(x) for x in xs], [_raw_float(y) for y in ys]
+        self.xs = [_finite(x) for x in self._xdata]
+        self.ys = [_finite(y) for y in self._ydata]
+
+    @property
+    def xdata(self):
+        """The x coordinates (Sage's xdata)."""
+        return self._xdata
+
+    @property
+    def ydata(self):
+        """The y coordinates (Sage's ydata)."""
+        return self._ydata
 
     def bbox(self):
         return _bbox(self.xs, self.ys)

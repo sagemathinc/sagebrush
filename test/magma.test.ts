@@ -21,6 +21,15 @@ test("a statement's ';' may be left off at the end of a line or of the input", (
   assert.throws(() => magmaToPython("a := 10 b := 5;"), MagmaSyntaxError);
 });
 
+test("a parameter's type, x :: RngIntElt, is read and dropped, written as :: or as two :s (a Sagebrush extension)", () => {
+  // (Magma 2.18-5 takes a parameter's type only in an intrinsic's signature; :: is one token, as Magma's lexer has it)
+  const plain = py("function f(x) return x; end function;");
+  assert.equal(py("function f(x :: RngIntElt) return x; end function;"), plain);
+  assert.equal(py("function f(x : : RngIntElt) return x; end function;"), plain);
+  assert.equal(py("f := func<x :: RngIntElt | x>;"), py("f := func<x | x>;"));
+  assert.equal(py("procedure p(~x :: SeqEnum, y :: RngIntElt) x := [y]; end procedure;"), py("procedure p(~x, y) x := [y]; end procedure;"));
+});
+
 test("syntax errors: a file runs up to the first one, a session drops the line and goes on", () => {
   const src = "x := 1;\ny := (2 + ; x;\nx + 1;\nz := 3 $ 4;\nx + 2;\n";
   // without recovery nothing runs, as before
@@ -108,6 +117,27 @@ test("a script file stops at an intrinsic Sagebrush lacks, with exit status 1, a
     const session = spawnSync(process.execPath, [cli, "--magma"], { input: "Q := QuadraticForms(-23);\nprint \"AFTER\";\n", encoding: "utf8", timeout: WALL(60000) });
     assert.equal(session.status, 0);
     assert.match(session.stdout, /is a Magma intrinsic not implemented in Sagebrush\nAFTER\n$/);
+    // an intrinsic the Handbook's index lacks (found in its worked examples) is one too, not an undeclared name;
+    // a type name Sagebrush lacks is refused as a type; both stop a file, and a session goes on
+    const extra = file("print 1;\nb := IsRestrictedLieAlgebra(1);\nprint \"AFTER\";\n");
+    assert.equal(extra.status, 1, extra.stdout + extra.stderr);
+    assert.match(extra.stdout, /User error: 'IsRestrictedLieAlgebra' is a Magma intrinsic not implemented in Sagebrush\n$/);
+    const type = file("print 1;\nG := CyclicGroup(GrpPC, 12);\nprint \"AFTER\";\n");
+    assert.equal(type.status, 1, type.stdout + type.stderr);
+    assert.match(type.stdout, /\n>> G := CyclicGroup\(GrpPC, 12\);\n {20}\^\nUser error: the Magma type 'GrpPC' is not supported yet\n$/);
+    // (a name ending in _ is Magma's own name, never the type or intrinsic without it: undeclared, the file goes on)
+    for (const nm of ["GrpPC_", "Add_"]) {
+      const u = file(`print 1;\nprint ${nm};\nprint "AFTER";\n`);
+      assert.equal(u.status, 0, nm + u.stdout + u.stderr);
+      assert.match(u.stdout, new RegExp(`Identifier '${nm}' has not been declared or assigned\\nAFTER\\n$`), nm);
+    }
+    const typeSession = spawnSync(process.execPath, [cli, "--magma"], { input: "G := CyclicGroup(GrpPC, 12);\nprint \"AFTER\";\n", encoding: "utf8", timeout: WALL(60000) });
+    assert.equal(typeSession.status, 0);
+    assert.match(typeSession.stdout, /the Magma type 'GrpPC' is not supported yet\nAFTER\n$/);
+    // (a function that names one is made, the error where it is read, as for an intrinsic)
+    const typeInFunction = file("function f(n) return CyclicGroup(GrpPC, n); end function;\nprint 1;\nG := f(12);\nprint \"AFTER\";\n");
+    assert.equal(typeInFunction.status, 1, typeInFunction.stdout + typeInFunction.stderr);
+    assert.match(typeInFunction.stdout, /^1\n[\s\S]*the Magma type 'GrpPC' is not supported yet\n$/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -313,13 +343,73 @@ test("comprehensions by bounded work: at most 10^6 elements (fewer in a small he
   assert.ok(bounds.every((b) => b === bounds[0]) && bounds[0] >= 16384 && bounds[0] <= 49152, above.stdout);
   assert.match(above.stdout, /\n1\n$/);
   assert.ok(Date.now() - t0 < WALL(60000));
-  // within the limit: 140^2 elements are built in 96 MiB
-  const at = run("#[ x : x, y in [1..140] ];\n#[ y : x in [1..140], y in [1..140] | true ];\n#{ x*y : x, y in [1..140] };\n#[ <x, [x, x+1], x/3> : x in [1..16384] ];\n");
+  // within the limit, at the run's own bound B (taken from the heap V8 has after the modules load, so it moves with
+  // the load heap; a fixed 140^2 broke whenever a run's load heap rounded past 76 MiB). In one short script (a long
+  // one, compiled first, leaves less heap and a smaller B), for each kind, plain (refused before iterating), with a
+  // condition (the collector's bound, met while building) and as a set: n x n from n = 120 up is built while n^2 <= B
+  // and the first n with n^2 > B is refused with B, which ends that loop. B is held to heap-budget.json's
+  // collect_floor, the contract the heap ceiling keeps for these tests, less one MiB's worth of elements (1024 at
+  // _COLLECT_COST 1024 bytes) for a run above the median (runs spread by about 1 MB, scripts/heap-budget.mjs): a
+  // load-heap regression fails here, never shrinking the test.
+  const { readFileSync } = require("node:fs");
+  const floor = JSON.parse(readFileSync(join(__dirname, "..", "..", "heap-budget.json"), "utf8")).collect_floor - 1024;
+  const kinds: [string, (n: string) => string][] = [
+    ["plain", (n) => `#[ x : x, y in [1..${n}] ]`],
+    ["cond", (n) => `#[ y : x in [1..${n}], y in [1..${n}] | true ]`],
+    ["set", (n) => `#{ x*y : x, y in [1..${n}] }`],
+  ];
+  const at = run(
+    kinds.map(([kind, e]) => `for n in [128..230] do printf "@%o ${kind}\\n", n; print ${e("n")}; end for;\n`).join("") +
+      // (refused before iterating: an element that says when it is made says nothing, while 2 x 2 says it twice)
+      'function f(x) if x eq 1 then print "made"; end if; return x; end function;\n"@0 probe";\nprint #[ f(x) : x, y in [1..230] ];\n' +
+      '"@1 probe";\nprint #[ f(x) : x, y in [1..2] ];\n' +
+      "#[ <x, [x, x+1], x/3> : x in [1..16384] ];\n\"end\";\n",
+  );
   assert.equal(at.signal, null, at.stderr);
-  assert.match(at.stdout, /^19600\n19600\n\d+\n16384\n$/);
+  assert.match(at.stdout, /\n16384\nend\n$/, at.stdout.slice(-600));
+  const atBounds = [...at.stdout.replace(/\s+/g, " ").matchAll(refusal)].map((m) => Number(m[1]));
+  assert.equal(atBounds.length, 4, at.stdout.slice(0, 600));
+  const B = atBounds[0];
+  assert.ok(atBounds.every((b) => b === B) && B >= floor && B <= 49152, `the bound ${atBounds} under a 96 MiB heap, the contract's floor ${floor}`);
+  const k = Math.floor(Math.sqrt(B));
+  const parts = at.stdout.split(/^@(\d+) (\w+)$/m);
+  for (const [kind] of kinds) {
+    const seen: [number, string][] = [];
+    for (let p = 1; p < parts.length; p += 3) if (parts[p + 1] === kind) seen.push([Number(parts[p]), parts[p + 2]]);
+    // (every n from 120 to k built, k + 1 refused at B, and none after)
+    assert.deepEqual(seen.map(([n]) => n), Array.from({ length: k - 126 }, (_, i) => 128 + i), `${kind}: ${seen.map(([n]) => n)}`);
+    for (const [n, out] of seen.slice(0, -1)) {
+      const c = Number(/^\s*(\d+)\s*$/.exec(out)?.[1]);
+      assert.ok(kind === "set" ? c > 0 : c === n * n, `${kind} ${n}: ${out}`);
+    }
+    assert.match(seen[seen.length - 1][1].replace(/\s+/g, " "), new RegExp(`A collection of more than ${B} elements needs about`), kind);
+  }
+  const probe = (i: number) => {
+    for (let p = 1; p < parts.length; p += 3) if (parts[p] === String(i) && parts[p + 1] === "probe") return parts[p + 2];
+    return "";
+  };
+  assert.doesNotMatch(probe(0), /made/, probe(0));
+  assert.match(probe(0).replace(/\s+/g, " "), new RegExp(`A collection of more than ${B} elements needs about`), probe(0));
+  assert.match(probe(1), /^\s*made\s+made\s+4\s+16384\s+end\s*$/, probe(1));
   // and 10^6 in an ordinary heap
   const big = spawnSync(process.execPath, [cli, "--magma"], { input: "#[ x : x, y in [1..1000] ];\n", encoding: "utf8", timeout: WALL(120000) });
   assert.equal(big.stdout, "1000000\n", big.stderr);
+});
+
+test("Insert past the end: its undefined elements admitted by the collection bound before they are made", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  const cli = join(__dirname, "..", "src", "cli.js");
+  // (Magma accepts positions below 2^30, building the sequence; Sagebrush's
+  // collection bound refuses 2^29 at once: in an ordinary heap the bound is
+  // its fixed 10^6 ceiling, so the message is deterministic.  2^30 itself is
+  // Magma's own refusal, in the golden test_stdin_insert_multiset_numerator_eltseq)
+  const t0 = Date.now();
+  const r = spawnSync(process.execPath, [cli, "--magma"], { input: 'S := Insert([1,2], 2^29, 9);\n#Insert([1,2], 1000, 9);\n"end";\n', encoding: "utf8", timeout: WALL(120000) });
+  assert.equal(r.signal, null, r.stderr);
+  assert.match(r.stdout.replace(/\s+/g, " "), /A collection of more than 1000000 elements needs about/, r.stdout);
+  assert.match(r.stdout, /\n1000\nend\n$/, r.stdout);
+  assert.ok(Date.now() - t0 < WALL(30000), "refused in " + (Date.now() - t0) + " ms");
 });
 
 test("at the comprehension bound, with its costliest elements built, a clean refusal, never V8's out of memory (HARD-FCC-1 on GitHub)", () => {
@@ -565,9 +655,13 @@ test("constructors name< ... > parse; those not implemented yet raise at run tim
     const out = py(src);
     assert.match(out, /_m\._unsupported\("[A-Za-z]+", \(1, \d+\)\)/, src);
   }
-  // (sub< G | ... > and PermutationGroup< n | ... > are permutation groups now)
-  assert.match(py("H := sub< G | x, y >;"), /_m\._group_ctor\("sub", G, \[x, y\], \(1, 9\)\)/);
-  assert.match(py("P := PermutationGroup< 5 | (1,2,3)(4,5), (1,2) >;"), /_m\._group_ctor\("PermutationGroup", 5, \[/);
+  // (sub< G | ... > and PermutationGroup< n | ... > are permutation groups now; their generators are evaluated in the
+  // group's context, a lambda, so that a cycle written there is made: (1, 9) is the constructor's position)
+  assert.match(py("H := sub< G | x, y >;"), /_m\._group_ctor\("sub", G, lambda: \[x, y\], \(1, 9\)\)/);
+  assert.match(py("P := PermutationGroup< 5 | (1,2,3)(4,5), (1,2) >;"), /_m\._group_ctor\("PermutationGroup", 5, lambda: \[.*_m\._cycle\(\[1, 2, 3\], \(1, 28\)\).*_m\._cycle\(\[1, 2\], \(1, 42\)\)\], \(1, 22\)\)/);
+  assert.match(py("H := sub< G | (1, 2) >;"), /_m\._group_ctor\("sub", G, lambda: \[_m\._cycle\(\[1, 2\], \(1, 15\)\)\], \(1, 9\)\)/);
+  // (generators that bind a quantifier's witness: in place, between _ctx_push and _group_ctor_after, not a lambda)
+  assert.match(py("H := sub< G | exists(w){ y : y in [1..3] | y eq 2 } select (1,2) else (2,3) >;"), /_m\._group_ctor_after\("sub", _m\._ctx_push\(G\), \[/);
   assert.match(py("r := rec< F | a := 1, b := <2, 3> >;"), /_m\._rec\(F, \[\("a", 1\), \("b", _m\.MTuple\(\[2, 3\]\)\)\], \(1, 6\)\)/);
   assert.match(py("F := recformat< a : Integers(), b >;"), /_m\._recformat\(\[\("a", _m\._first\(Integers\(\)\)\), \("b", None\)\], \(1, 6\)\)/);
   // statements Magma rejects before running them: only the rejection is emitted
@@ -1452,6 +1546,18 @@ test("a collection made from one over a field stays over that field when integer
   // written empty, or of the integers, into the field)
   const u = run(E + "Universe(E join {Integers()|2});\nE:={4}; Exclude(~E,4); Universe(E join {GF(7)|2});\nUniverse({} join {GF(7)|2});");
   assert.match(u, /^Rational Field\nFinite field of size 7\nFinite field of size 7\nend\n$/, u);
+});
+
+test("Valuation of polynomials over the integers and over the rationals together is refused in words, never Magma 2.18's non-valuations (Codex on #2642)", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  const src = "Z<t> := PolynomialRing(Integers()); P<x> := PolynomialRing(Rationals());\n" +
+    "Valuation(x^4+1, t^2);\nValuation(t^2, x);\nValuation(x^2+2*x+1, t+1);\nValuation(x^2, Z!2);\nValuation(x^2, x);\n\"end\";\n";
+  const out = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src, encoding: "utf8" }).stdout as string;
+  const said = "Valuation of polynomials over the integers and over the rationals together is not supported yet";
+  assert.equal(out.replace(/\s+/g, " ").split(said).length - 1, 4, out);
+  assert.ok(out.endsWith("2\nend\n"), out);
+  assert.doesNotMatch(out, /TypeError|Traceback/);
 });
 
 test("GCD, GreatestCommonDivisor, LCM, LeastCommonMultiple, XGCD and ExtendedGreatestCommonDivisor name themselves in their errors; Xgcd takes integers or polynomials", () => {

@@ -24,6 +24,11 @@ on:
     - cron: "41 6 * * *"
   workflow_dispatch:
 
+# (read only: the job reads the repository and public modules and writes nothing back; so its toolchain is CI's, not
+# held to scripts/check-release-toolchain.mjs's exact versions)
+permissions:
+  contents: read
+
 concurrency:
   group: optional-${{ github.ref }}
   cancel-in-progress: true

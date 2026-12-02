@@ -47,7 +47,7 @@ pub mod test_faults {
 }
 mod vanhoeij;
 
-pub use budget::{with_default_limits, Budget, FactorLimit, Kind, Limits, MemorySource, Phase, INTERNAL_PREFIX, LLL_INTERNAL_PREFIX};
+pub use budget::{take_internal_raised, with_default_limits, Budget, FactorLimit, Kind, Limits, MemorySource, Phase, INTERNAL_PREFIX, LLL_INTERNAL_PREFIX};
 use budget::{big_bytes, div_work, limbs, mul_work, poly_bytes, words_bytes, FResult, Reservation};
 
 pub type ZPoly = Vec<BigInt>;
@@ -1064,6 +1064,22 @@ pub fn try_is_irreducible(f: &[BigInt]) -> Result<bool, FactorLimit> {
     }
     let (_, fs) = try_factor(f)?;
     Ok(fs.len() == 1 && fs[0].1 == 1)
+}
+
+/// Whether f (integer coefficients) is square-free over Q: certified modulo
+/// a prime where it keeps its degree, else decided by the exact gcd(f, f')
+/// (Yun's first step), so never "unknown".  Within the default limits.
+pub fn try_is_squarefree(f: &[BigInt]) -> Result<bool, FactorLimit> {
+    let f = trimmed(f);
+    if f.len() < 3 {
+        return Ok(true);
+    }
+    let b = Budget::default();
+    // (the input admitted against the limits first, as try_factor_with does)
+    admit(&b, f)?;
+    let p = prim(&b, f)?;
+    let parts = squarefree_with(&b, &p)?;
+    Ok(parts.len() == 1 && parts[0].1 == 1)
 }
 
 /// [`try_is_irreducible`], panicking on a refusal (for tests).
