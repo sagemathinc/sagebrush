@@ -96,7 +96,7 @@ const MAY_IMPORT = {
 const importsOf = (raw) => {
   let ast;
   try { ast = parseModule(raw, { sourceType: "module", errorRecovery: false }); } catch (e) { return { specs: [], unread: 0, code: raw, failed: String(e.message) }; }
-  const specs = [];
+  const specs = [], banned = [];
   let unread = 0;
   const walk = (n) => {
     if (!n || typeof n !== "object") return;
@@ -104,15 +104,19 @@ const importsOf = (raw) => {
     if ((n.type === "ImportDeclaration" || n.type === "ExportAllDeclaration" || n.type === "ExportNamedDeclaration") && n.source) specs.push(n.source.value);
     const dynamic = n.type === "ImportExpression" ? n.source : n.type === "CallExpression" && n.callee?.type === "Import" ? n.arguments[0] : undefined;
     if (dynamic !== undefined) { if (dynamic?.type === "StringLiteral") specs.push(dynamic.value); else unread++; }
+    // (and by the tree, not the text, so a comment inside them can't split them: import.meta, a call of require)
+    if (n.type === "MetaProperty" && n.meta?.name === "import") banned.push("import.meta");
+    if (n.type === "CallExpression" && n.callee?.type === "Identifier" && n.callee.name === "require") banned.push("require(");
     for (const [k, v] of Object.entries(n)) if (k !== "loc" && k !== "leadingComments" && k !== "trailingComments" && k !== "innerComments") walk(v);
   };
   walk(ast.program);
   let code = raw;
   for (const c of [...ast.comments].sort((a, b) => b.start - a.start)) code = code.slice(0, c.start) + " ".repeat(c.end - c.start) + code.slice(c.end);
-  return { specs, unread, code };
+  return { specs, unread, code, banned };
 };
 const impureIn = (f, s) => {
-  const hits = [], { specs, unread, code, failed } = importsOf(s), may = MAY_IMPORT[f.split("/")[0]];
+  const hits = [], { specs, unread, code, failed, banned = [] } = importsOf(s), may = MAY_IMPORT[f.split("/")[0]];
+  for (const w of banned) hits.push(`${f}: ${w}`);
   if (failed) hits.push(`${f}: doesn't parse (${failed})`);
   for (const spec of specs) if (!may(spec)) hits.push(`${f}: import ${spec}`);
   if (unread !== 0) hits.push(`${f}: ${unread} import(s) of something other than a plain string`);
@@ -139,6 +143,8 @@ ok(impure.length === 0, "M-4: the mirror is pure (core/ imports only itself; cha
     "core/p.mjs": 'const a = "/*"; const m = await import("node:fs"); const b = "*/";\n',
     "core/q.mjs": "const r = /[\"']/; import x from \"node:fs\";\n",
     "core/t.mjs": "const t = `/* ${1} */`; import x from \"node:fs\";\n",
+    "core/u.mjs": "export const u = import /* c */ .meta.url;\n",
+    "client/v.mjs": "const fs = require /* c */ (\"fs\");\n",
     "channel/m.mjs": 'const n = "node:" + "crypto"; // (a string, not a comment)\n',
   };
   const good = {
@@ -148,7 +154,7 @@ ok(impure.length === 0, "M-4: the mirror is pure (core/ imports only itself; cha
   };
   const missed = Object.entries(bad).filter(([f, s]) => impureIn(f, s).length === 0).map(([f]) => f);
   const wronglyRefused = Object.entries(good).filter(([f, s]) => impureIn(f, s).length !== 0).map(([f, s]) => impureIn(f, s));
-  ok(missed.length === 0 && wronglyRefused.length === 0, `M-4: (its controls) ${Object.keys(bad).length} imports out of bounds are refused (spread over lines, behind comments, a re-export, a dynamic or computed import, another @noble module, a template literal, process, node: in a string, an import after a // or between /* and */ inside strings or templates, or after a quote in a regular expression), and ${Object.keys(good).length} allowed ones pass`, { missed, wronglyRefused });
+  ok(missed.length === 0 && wronglyRefused.length === 0, `M-4: (its controls) ${Object.keys(bad).length} imports out of bounds are refused (spread over lines, behind comments, a re-export, a dynamic or computed import, another @noble module, a template literal, process, node: in a string, an import after a // or between /* and */ inside strings or templates, or after a quote in a regular expression; import.meta or require( split by a comment), and ${Object.keys(good).length} allowed ones pass`, { missed, wronglyRefused });
 }
 
 // ---- the core's page users: the end-to-end crypto (e2e/), and the fleet verifier (fleet-verify.ts, which signs nothing,
