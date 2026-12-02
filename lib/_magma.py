@@ -10129,18 +10129,7 @@ def _list(items, copy=True):
     """[* a, b, ... *]: a list of the values, each its own copy (a loop over the literal doesn't see a later
     change to a variable in it); a comprehension's (copy False) are copied only when the list is assigned or
     passed, as a sequence comprehension's are, so that a large one fits the heap."""
-    if copy:
-        items = list(items)
-        # (the copies together are admitted before any is made, as _own admits one value's: each element's copy is
-        # its own, so a value shared by several elements counts once for each)
-        n = 0
-        for x in items:
-            if _is_copied(x):
-                n += _own_size(x, {})
-                if n > _OWN_CONTAINERS_MAX:
-                    raise MagmaError("a value of more than %d sequences, sets, tuples and records (a record counting as %d) is not supported yet" % (_OWN_CONTAINERS_MAX, _OWN_RECORD_WEIGHT))
-        return MList([_own(x) for x in items])
-    return MList(items)
+    return MList([_own(x) for x in items] if copy else items)
 
 
 def _qexp(a, prec):

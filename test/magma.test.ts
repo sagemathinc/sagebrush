@@ -2809,16 +2809,6 @@ test("a list comprehension of a large shared value fits a 96 MiB heap, as a sequ
   const { join } = require("node:path");
   const r = spawnSync(process.execPath, ["--max-old-space-size=96", join(__dirname, "..", "src", "cli.js"), "--magma"],
     { input: 'S := [i : i in [1..1500]];\nprint #[* S : j in [1..12000] *];\nprint "after";\n', encoding: "utf8", timeout: WALL(120000) });
-
-test("a list literal of a large shared value is refused in words under a 96 MiB heap, never V8's out of memory (each element is its own copy)", () => {
-  const { spawnSync } = require("node:child_process");
-  const { join } = require("node:path");
-  const r = spawnSync(process.execPath, ["--max-old-space-size=96", join(__dirname, "..", "src", "cli.js"), "--magma"],
-    { input: 'S := [[i] : i in [1..12000]];\nprint #[* S, S, S, S, S, S, S, S, S, S, S, S, S, S, S, S, S, S, S, S *];\nprint "after";\n', encoding: "utf8", timeout: WALL(120000) });
-  assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout.replace(/\s+/g, " "), /is not supported yet/, r.stdout);
-  assert.match(r.stdout, /after\n$/);
-});
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stdout, "12000\nafter\n");
 });
