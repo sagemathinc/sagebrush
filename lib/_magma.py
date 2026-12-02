@@ -160,7 +160,10 @@ def _report(e, line, col):
         # Magma rejects a statement that uses an undeclared identifier
         # (before running it) and goes on, in a file too
         name = m.group(1)
-        name = name[:-1] if name.endswith("_") else name
+        # (the Magma name: the translator's pyName adds _ only to a Python keyword or builtin, a name starting _m,
+        # or one starting __; GrpPC_ is Magma's own name, never GrpPC)
+        if name.endswith("_") and (name[:-1] in _PYKW or name.startswith("_m") or name.startswith("__")):
+            name = name[:-1]
         line, col = getattr(e, "_mpos", None) or _undeclared(name, line, col)
         if name in ("SetSeed", "GetSeed"):
             _SEEDED.append(True)
@@ -179,6 +182,11 @@ def _report(e, line, col):
             # environment or socket intrinsic, which Sagebrush refuses by
             # name on purpose, is reported and the file goes on, as before)
             if _src[2] != "session" and name not in _FILE_PROCESS_NAMES:
+                raise SystemExit(1)
+        elif _is_type_name(name):
+            # (one of Magma's type names, GrpPC: said so, and a file stops, as for an intrinsic)
+            _sys.stdout.write("%sUser error: the Magma type '%s' is not supported yet\n" % (_where(line, col), name))
+            if _src[2] != "session":
                 raise SystemExit(1)
         else:
             # (wrapped at 80 columns, as Magma wraps it)
@@ -359,13 +367,26 @@ def _missing(name, pos=None):
 _INTRINSIC_NAMES = None
 
 
+_TYPE_NAMES = None
+
+
+def _is_type_name(name):
+    """Whether name is one of Magma's type names (categories) Sagebrush
+    doesn't have (lib/_magma_names.py TYPES)."""
+    global _TYPE_NAMES
+    if _TYPE_NAMES is None:
+        import _magma_names
+        _TYPE_NAMES = frozenset(_magma_names.TYPES.split())
+    return name in _TYPE_NAMES
+
+
 def _is_intrinsic_name(name):
     """Whether name is one of Magma's intrinsics (the names its Handbook
     documents; lib/_magma_names.py, loaded the first time it is needed)."""
     global _INTRINSIC_NAMES
     if _INTRINSIC_NAMES is None:
         import _magma_names
-        _INTRINSIC_NAMES = frozenset(_magma_names.NAMES.split())
+        _INTRINSIC_NAMES = frozenset(_magma_names.NAMES.split() + _magma_names.EXTRA.split())
     return name in _INTRINSIC_NAMES
 
 
@@ -387,7 +408,7 @@ def _capture(read, name, pos=None):
             return v
         v = _own(v)
     except NameError:
-        if _is_intrinsic_name(name[:-1] if name.endswith("_") and name[:-1] in _PYKW else name):
+        if _is_intrinsic_name(name[:-1] if name.endswith("_") and name[:-1] in _PYKW else name) or _is_type_name(name):
             return _UNDECLARED
         e = NameError("name '%s' is not defined" % name)
         e._mpos = pos
@@ -5980,6 +6001,16 @@ def _ring_cat(b):
     return "RngInt" if b == _sp.ZZ else "FldRat" if b == _sp.QQ else "Any"
 
 
+def _emptied_elt(s):
+    """The element an emptied collection keeps for its universe: its first
+    defined one remembered (_wit, carried by Sort), else its sample, never
+    a hole's undefined (s := []; s[2] := 4; then emptied)."""
+    for w in (getattr(s, "_wit", None), getattr(s, "sample", None)):
+        if w is not None and w is not _UNDEF:
+            return w
+    return None
+
+
 def _elt_type(s):
     u = getattr(s, "universe", None)
     if isinstance(s, MRange) or u is _ZZ:
@@ -6003,8 +6034,12 @@ def _elt_type(s):
             return "FldFinElt"
         if isinstance(u, _MResRing):
             return "RngIntResElt"
-        sample = getattr(s, "sample", None)
-        if sample is not None and not isinstance(sample, (MSeq, MSet, MTuple)):
+        sample = _emptied_elt(s)
+        if isinstance(sample, _Cat):
+            return "Cat"  # (as an element: SeqEnum[Cat], as Magma's)
+        if isinstance(sample, MSeq):
+            return "SeqEnum[%s]" % _elt_type(sample)
+        if sample is not None and not isinstance(sample, (MSet, MTuple)):
             return _ext_type(sample)
         return "Any"
     if len(types) == 1:
@@ -8061,8 +8096,8 @@ def _null_int_collection(name, given):
         raise _arg_error(name, "%s not defined for field" % _gcd_word(name))
     if isinstance(u, _MResRing):
         return u  # (of residues: the ring's 0 or 1, as Magma's)
-    if u is None and isinstance(getattr(s, "sample", None), _MResElt):
-        return s.sample.R  # (emptied of its residues, Remove([A!4], 1): the same)
+    if u is None and isinstance(_emptied_elt(s), _MResElt):
+        return _emptied_elt(s).R  # (emptied of its residues, Remove([A!4], 1), sorted too: the same)
     if isinstance(u, (_sp.PolynomialRing_, _MFFPolyRing)):
         return u  # (of polynomials: the ring's 0 or 1, as Magma's)
     w = getattr(s, "sample", None)
@@ -8321,8 +8356,8 @@ def _xgcd_seq(name, Q):
     items = list(Q)
     if not all(_int(x) for x in items):
         raise _bad_types(name, (Q,))
-    if not items and _elt_type(Q) not in ("Any", "RngIntElt"):
-        raise _bad_types(name, (Q,))  # (an emptied sequence of residues, rationals: Magma's)
+    if not items and (_elt_type(Q) not in ("Any", "RngIntElt") or not _int(_emptied_elt(Q) or 0)):
+        raise _bad_types(name, (Q,))  # (an emptied sequence of residues, rationals, sequences: Magma's)
     if not items:
         return _multi([0, MSeq([], _ZZ)])
     if len(items) == 1:
