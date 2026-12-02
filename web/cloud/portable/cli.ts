@@ -158,9 +158,10 @@ export function takeLock(file: string): Database | null {
 }
 
 /** check's disk-state sample: `read()` and whether a server runs, taken together.  `probe` is the server lock taken
- * (a handle, closed here), "held" (a server holds it) or "absent" (no lock file).  Taken, the read is under it, so no
- * server is running; otherwise the lock is probed again after the read and the pair taken anew if that changed, up to
- * three times.  Each try's pair is its own (a try that takes the lock never keeps an earlier try's "running").
+ * (a handle, closed here), "held" (a server holds it) or "absent" (no lock file).  Whenever a probe takes the lock,
+ * the record is read under it and that is the answer: no server runs (a server that started and stopped cleanly after
+ * an earlier read wrote "clean" since).  Otherwise the lock is probed again after the read and the pair taken anew if
+ * that changed, up to three times.  Each try's pair is its own (never an earlier try's "running").
  */
 export function sampleRecord<R>(probe: () => { close(): void } | "held" | "absent", read: () => R): { rec: R; running: boolean } {
   for (let tries = 0; ; tries++) {
@@ -168,7 +169,7 @@ export function sampleRecord<R>(probe: () => { close(): void } | "held" | "absen
     const rec = read();
     if (typeof p === "object") { p.close(); return { rec, running: false }; }
     const q = probe();
-    if (typeof q === "object") q.close();
+    if (typeof q === "object") { const now = read(); q.close(); return { rec: now, running: false }; }
     const running = q === "held";
     if (running === (p === "held") || tries >= 2) return { rec, running };
   }

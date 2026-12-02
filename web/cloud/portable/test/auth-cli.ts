@@ -46,8 +46,12 @@ const otpOf = (s: string) => s.match(/One-time password[^:]*: ([0-9A-Z-]+)/)?.[1
   ok(s.rec === "clean" && !s.running && s.probes === 1 && s.closed === 1, "sample: the lock taken: read under it, no server");
   s = sample(["held", "held"], ["armed"]);
   ok(s.rec === "armed" && s.running && s.probes === 2, "sample: held before and after the read: a running server's record");
-  s = sample(["held", "take", "take"], ["armed", "armed"]);
-  ok(s.rec === "armed" && !s.running && s.probes === 3 && s.closed === s.taken, `sample: a server stopping during the read: the lock taken on the retry, not running (${JSON.stringify(s)})`);
+  s = sample(["held", "take"], ["armed", "clean"]);
+  ok(s.rec === "clean" && !s.running && s.probes === 2 && s.closed === s.taken, `sample: a server stopping during the read: the record read again under the lock (${JSON.stringify(s)})`);
+  // (no lock file, "armed" read, then a first serve that started and stopped cleanly before the second probe: the lock
+  // taken there, and the record read under it, "clean" by then; never the "armed" read before)
+  s = sample(["absent", "take"], ["armed", "clean"]);
+  ok(s.rec === "clean" && !s.running && s.probes === 2 && s.closed === s.taken, `sample: a first serve started and stopped between the probes: the record read under the lock (${JSON.stringify(s)})`);
   // (a try that saw a server start, then a retry that takes the lock: the server already gone; an "armed" read under the
   // lock is a stopped server's, never taken for a running one's from the earlier try)
   s = sample(["absent", "held", "take"], ["armed", "armed"]);
