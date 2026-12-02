@@ -14119,14 +14119,6 @@
   "owner": "Magma translator",
   "reason": "the Magma translator's parser protection: a statement past the parser's budget, past what the engine compiles (brackets with indentation, indentation alone), or with an operator chain past its cap is refused in words, never a host stack overflow or Python error"
  },
- "src/magma.ts :: level :: if (steps.length > MAX_OPS) this.refuse(TOO_LONG); #0": {
-  "class": "1",
-  "disposition": {
-   "1": "shared"
-  },
-  "owner": "Magma translator",
-  "reason": "the Magma translator's parser protection: a statement past the parser's budget, past what the engine compiles (brackets with indentation, indentation alone), or with an operator chain past its cap is refused in words, never a host stack overflow or Python error"
- },
  "src/magma.ts :: postfix :: if ((this.at(\"(\") || this.at(\"[\")) && ++links > MAX_CHAIN) { #0": {
   "class": "2",
   "owner": "Magma translator",

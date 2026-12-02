@@ -387,9 +387,10 @@ class Parser {
    * chain is one flat _m._chain(first, op, lambda: r, pos, ...), each right operand evaluated when its step is
    * reached, so the Python stays shallow however long the chain.  An operand that binds names (a quantifier's
    * witnesses, :=) keeps the nested form, as a lambda would make them its own.  At most MAX_OPS operators. */
-  chain(first: string, steps: { nest: (l: string) => string; op: string; r: string; pos: string }[]): string {
+  chain(first: string, steps: { nest: (l: string) => string; op: string; r: string; pos: string }[], depth = 0): string {
     if (steps.length > MAX_OPS) this.refuse(TOO_LONG);
-    if (steps.length <= CHAIN_FLAT || first.includes(":=") || steps.some((s) => s.r.includes(":="))) {
+    // (depth: the operands' own bracket depth, which a nested chain adds to: setExpr)
+    if (steps.length + depth <= CHAIN_FLAT || first.includes(":=") || steps.some((s) => s.r.includes(":="))) {
       return steps.reduce((l, s) => s.nest(l), first);
     }
     return `_m._chain(${first}, ${steps.map((s) => `${s.op}, lambda: ${s.r}, ${s.pos}`).join(", ")})`;
@@ -1529,13 +1530,7 @@ class Parser {
         d = Math.max(d, bracketDepth(r));
         steps.push({ nest: (l) => `${f}(${l}, ${r}, ${pos})`, op: f, r, pos });
       }
-      if (!steps.length) return first;
-      if (steps.length > MAX_OPS) this.refuse(TOO_LONG);
-      d = Math.max(d, bracketDepth(first));
-      if (d + steps.length <= CHAIN_FLAT || first.includes(":=") || steps.some((s) => s.r.includes(":="))) {
-        return steps.reduce((l, s) => s.nest(l), first);
-      }
-      return `_m._chain(${first}, ${steps.map((s) => `${s.op}, lambda: ${s.r}, ${s.pos}`).join(", ")})`;
+      return steps.length ? this.chain(first, steps, Math.max(d, bracketDepth(first))) : first;
     };
     return level(0);
   }
