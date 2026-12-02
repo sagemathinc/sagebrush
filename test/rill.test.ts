@@ -478,6 +478,12 @@ cases = {
   # of them is built (a number of breaks, and breaks given)
   "cut(z, 4)": 50 * 32 + 50 * 64 + 5 * 64 + 4 * 136,
   "cut(z, c(0, 10, 20, 60))": 50 * 32 + 50 * 64 + 4 * 64 + 3 * 136,
+  # (#3572's review) pretty: its 7 values only (0 to 60), x's range found in one pass in constant space;
+  # .pretty: l, u and n; with bounds = FALSE ns, nu, unit and n; nclass.Sturges: its count
+  "pretty(z)": 7 * 64,
+  ".pretty(z)": 2 * 64 + 32,
+  ".pretty(z, bounds = FALSE)": 3 * 64 + 32,
+  "nclass.Sturges(z)": 64,
   # a list's print: the largest leaf's layout (as print(x) of it) and its longest tag, built then written with its
   # newline; the tag $ and the quoted t t ... t is 1,006 characters, [[k]] 5; three equal leaves are one leaf's peak, not three
   "print(lt)": 136 + 24 + 2 * (1 * (24 + 1) + 1 * len("[1] ")) + 2 * (1006 + 1),

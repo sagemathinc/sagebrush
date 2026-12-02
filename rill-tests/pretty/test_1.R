@@ -102,3 +102,19 @@ pretty()
 nclass.Sturges(numeric(0)); nclass.Sturges(1); nclass.Sturges(1:2); nclass.Sturges(1:3); nclass.Sturges(1:100); nclass.Sturges(1:1024); nclass.Sturges(1:1025); nclass.Sturges(c(NA, 1)); nclass.Sturges("a"); nclass.Sturges(list(1, 2, 3)); nclass.Sturges(NULL); typeof(nclass.Sturges(1:10))
 #-- nclass-sturges-breaks
 for (k in c(5, 20, 100, 1000)) { x <- seq(0, 7, length.out = k); cat(k, nclass.Sturges(x), ":", pretty(range(x), nclass.Sturges(x)), "\n") }
+#-- dot-pretty-zero-bound-sign
+for (ec in 0:2) for (n in c(1, 2, 3, 5, 7, 10)) { q <- .pretty(c(-1, 0), n = n, eps.correct = ec); cat(ec, n, 1 / q$u, 1 / q$l, "\n") }
+for (ec in 0:2) { q <- .pretty(c(0, 1), eps.correct = ec); cat(ec, 1 / q$l, "\n") }
+q <- .pretty(c(-3, 0), bounds = FALSE); cat(1 / q$nu, "\n"); v <- pretty(c(-1, 0)); cat(1 / v, "\n")
+#-- dot-pretty-bounds-coerced
+str(.pretty(1:3, bounds = 1)); str(.pretty(1:3, bounds = 0)); str(.pretty(1:3, bounds = "TRUE")); str(.pretty(1:3, bounds = c(FALSE, TRUE)))
+#-- dot-pretty-n-check-before-bounds
+.pretty(1:3, n = -1, bounds = NA)
+#-- dot-pretty-n-truncated
+.pretty(1:3, n = 2147483647.5, min.n = 0)$n
+#-- dot-pretty-min-n-past-n
+.pretty(1:3, min.n = 2147483647.5)
+#-- pretty-eps-correct-past-integer
+pretty(1:3, eps.correct = 2147483648)
+#-- pretty-default-u5-bias-overflow
+pretty(1:3, high.u.bias = 1.2e308)

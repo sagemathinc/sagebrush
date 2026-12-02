@@ -109,7 +109,10 @@ def pretty_core(lo, hi, n, min_n, shrink_sml, high_u_bias, u5_bias, eps_correct,
             below = k // 2 + (k % 2 if ns >= 0 else 0)
             ns -= below
             nu += k - below
-    return ns, nu, unit, min(ns * unit, lo_), max(nu * unit, hi_)
+    if nu - ns > 2147483647:
+        raise NotSupported("pretty() of more intervals than an integer counts")
+    # (on a tie the bound is the data's own: .pretty(c(-1, 0))$u is 0, not the -0 of nu = ceiling(-1e-10))
+    return ns, nu, unit, (lo_ if lo_ <= ns * unit else ns * unit), (hi_ if hi_ >= nu * unit else nu * unit)
 
 
 def _sequence(l, u, n, eps_correct):
@@ -145,35 +148,47 @@ def pretty_values(lo, hi, n=5, min_n=None, shrink_sml=0.75, high_u_bias=1.5, u5_
 # ---------------------------------------------------------------- the R functions
 
 def _finite_range(sess, x):
-    """(min, max) of x's finite values, or None."""
+    """(min, max) of x's finite values, or None; one pass, in constant space."""
     if x is NULL:
         return None
     if not isinstance(x, RVector) or x.type not in ("logical", "integer", "double"):
         raise NotSupported("pretty() of this kind of value")
-    with mem.reserve(1, "double"):
-        vals = [float(v) for v in x.data if v is not None and math.isfinite(v)]
-    if not vals:
-        return None
-    return min(vals), max(vals)
+    lo = hi = None
+    for v in x.data:
+        if v is None or not math.isfinite(v):
+            continue
+        v = float(v)
+        if lo is None or v < lo:
+            lo = v
+        if hi is None or v > hi:
+            hi = v
+    return None if lo is None else (lo, hi)
 
 
-def _first(v, what):
+def _first(v, what, single=False):
     if v is NULL or (isinstance(v, RVector) and not v.data):
         return None
     if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double"):
         raise NotSupported("pretty(%s =) other than a number" % what)
+    if single and len(v.data) > 1:
+        # (R reads such a vector's other elements as later arguments: refused)
+        raise NotSupported("pretty(%s =) of more than one value" % what)
     return v.data[0]
 
 
-def _count(sess, call, v, what):
-    """An integer argument as as.integer() makes it, or None for NA."""
-    x = _first(v, what)
+def _integer(sess, call, x):
+    """x as as.integer() makes it (truncated), or None for NA, with R's warning past the integer range."""
     if x is None or x != x:
         return None
-    if not -2147483647 <= x <= 2147483647:
+    if not abs(x) < 2147483648:
         sess.warn("NAs introduced by coercion to integer range", call)
         return None
     return int(x)
+
+
+def _count(sess, call, v, what, single=False):
+    """An integer argument as as.integer() makes it, or None for NA."""
+    return _integer(sess, call, _first(v, what, single))
 
 
 def _args(sess, call, a):
@@ -184,7 +199,7 @@ def _args(sess, call, a):
     if n is None or n < 0:
         raise invalid("n")
     if "min.n" in a:
-        min_n = _count(sess, call, a["min.n"], "min.n")
+        min_n = _count(sess, call, a["min.n"], "min.n", True)
     else:
         # (min.n = n %/% 3, of n as given: n = 2.7 has min.n 0)
         first = 5 if raw_n is None else _first(raw_n, "n")
@@ -195,18 +210,18 @@ def _args(sess, call, a):
     for name, default in (("shrink.sml", 0.75), ("high.u.bias", 1.5), ("u5.bias", None), ("f.min", 2.0 ** -20)):
         if name not in a:
             reals[name] = default if name != "u5.bias" else 0.5 + 1.5 * reals["high.u.bias"]
+            # (the default can overflow: high.u.bias = 1.2e308 is "invalid 'u5.bias'")
+            if not math.isfinite(reals[name]):
+                raise invalid(name)
             continue
-        x = _first(a[name], name)
+        x = _first(a[name], name, name in ("high.u.bias", "u5.bias"))
         positive = name in ("shrink.sml", "f.min")
         if x is None or x != x or not math.isfinite(x) or (x <= 0 if positive else x < 0):
             raise invalid(name)
         reals[name] = float(x)
     ec = 0
     if "eps.correct" in a:
-        x = _first(a["eps.correct"], "eps.correct")
-        if x is not None and x == x and not math.isfinite(x):
-            raise NotSupported("pretty(eps.correct =) of an infinity")
-        ec = None if x is None or x != x else int(x)
+        ec = _count(sess, call, a["eps.correct"], "eps.correct", True)
         if ec not in (0, 1, 2):
             raise RError("'eps.correct' must be 0, 1, or 2", call)
     return n, min_n, reals["shrink.sml"], reals["high.u.bias"], reals["u5.bias"], ec, reals["f.min"]
@@ -229,19 +244,35 @@ def dot_pretty(sess, call, args):
     """.pretty(x, n = 5L, min.n = n %/% 3, shrink.sml = 0.75, high.u.bias = 1.5, u5.bias = .5 + 1.5*high.u.bias,
     eps.correct = 0L, f.min = 2^-20, bounds = TRUE): list(l, u, n), or with bounds FALSE list(ns, nu, n, unit)."""
     a = dict(args)
-    bounds = a.get("bounds")
-    if bounds is not None:
-        if not (isinstance(bounds, RVector) and bounds.type == "logical" and len(bounds.data) == 1
-                and bounds.data[0] is not None):
-            raise RError("'bounds' must be TRUE or FALSE", call)
-        bounds = bounds.data[0]
-    else:
-        bounds = True
     r = _finite_range(sess, a.get("x"))
     if r is None:
         raise NotSupported(".pretty() of no finite values")
     n, min_n, s, h, f, ec, fm = _args(sess, call, a)
+    bounds = a.get("bounds")
+    if bounds is not None:
+        # (as.logical of its first element: 1 and "TRUE" are TRUE, 0 is FALSE; NA is the error)
+        b = bounds.data[0] if isinstance(bounds, RVector) and bounds.data else None
+        if not isinstance(bounds, RVector) or not bounds.data or bounds.type not in ("logical", "integer", "double",
+                                                                                     "character"):
+            raise NotSupported(".pretty(bounds =) of this kind of value")
+        if bounds.type == "character":
+            b = {"TRUE": True, "true": True, "T": True, "True": True,
+                 "FALSE": False, "false": False, "F": False, "False": False}.get(b)
+        elif b is not None and b == b:
+            b = bool(b)
+        else:
+            b = None
+        if b is None:
+            raise RError("'bounds' must be TRUE or FALSE", call)
+        bounds = b
+    else:
+        bounds = True
     ns, nu, unit, l, u = pretty_core(r[0], r[1], n, min_n, s, h, f, ec, fm)
+    with mem.reserve(2 if bounds else 3, "double", (1, "integer")):
+        return _dot_pretty_list(bounds, ns, nu, unit, l, u)
+
+
+def _dot_pretty_list(bounds, ns, nu, unit, l, u):
     count = RVector("integer", [int(nu - ns)])
     if bounds:
         names, vals = ["l", "u", "n"], [RVector("double", [l]), RVector("double", [u]), count]
@@ -260,7 +291,8 @@ def nclass_sturges(sess, call, args):
         k = len(x.data)
     else:
         raise NotSupported("nclass.Sturges() of this kind of value")
-    return RVector("double", [-math.inf if k == 0 else float(math.ceil(math.log2(k) + 1))])
+    with mem.reserve(1, "double"):
+        return RVector("double", [-math.inf if k == 0 else float(math.ceil(math.log2(k) + 1))])
 
 
 ENTRIES = {"pretty": pretty, ".pretty": dot_pretty, "nclass.Sturges": nclass_sturges}
