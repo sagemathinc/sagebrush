@@ -277,8 +277,14 @@ def _rescale_views(ax, a, old):
     # (with nothing finite plotted on the axis, a view widened or set stays, as matplotlib's autoscale_view of no
     # data keeps it; the initial one (0 to 1) autoscales to the scale's default)
     i = 0 if a == "x" else 2
-    has_data = any(b is not None and b[i] is not None and math.isfinite(b[i]) and math.isfinite(b[i + 1])
-                   for g in group for b in (q.bbox() for q in g._prims))
+    def finite(q):
+        # (a bar chart's valid bars count even beside one with a NaN position)
+        if getattr(q, "rects", None):
+            j = 0 if a == "x" else 1
+            return any(math.isfinite(r[j]) and math.isfinite(r[j] + r[j + 2]) for r in q.rects)
+        b = q.bbox()
+        return b is not None and b[i] is not None and math.isfinite(b[i]) and math.isfinite(b[i + 1])
+    has_data = any(finite(q) for g in group for q in g._prims)
     if not has_data:
         for g in group:
             v = g._opts.get("_" + a + "view")
@@ -1511,6 +1517,23 @@ class Axes:
             return np.array(self._opts[axis + "ticks"], dtype=float)
         p = self._panel()
         if p.options.get(axis + "scale") == "log":
+            # (matplotlib's LogLocator, base 10, for a view of few decades: every decade, one more on each side, as
+            # its tick_values with stride 1 gives (ported from matplotlib, NOTICE.md); wider views, which stride the
+            # decades by the axis's tick space, are not supported yet)
+            r = p.ranges(500, 400)
+            lo, hi = sorted((r[0], r[1]) if axis == "x" else (r[2], r[3]))
+            if lo > 0 and math.isfinite(hi):
+                efmin, efmax = math.log10(lo), math.log10(hi)
+                emin, emax = math.ceil(efmin), math.floor(efmax)
+                n_avail = emax - emin + 1
+                if n_avail == 0:
+                    return np.array([10.0 ** (emin - 1), 10.0 ** (emax + 1)])
+                if n_avail == 1:
+                    mid = round((efmin + efmax) / 2)
+                    st = max(mid - (emin - 1), (emax + 1) - mid)
+                    return np.array([10.0 ** (mid - st), 10.0 ** mid, 10.0 ** (mid + st)])
+                if n_avail <= 6:
+                    return np.array([10.0 ** e for e in builtin_range(emin - 1, emax + 2)])
             raise NotImplementedError("get_%sticks of a log axis is not supported by sagebrush's matplotlib" % axis)
         r = p.ranges(500, 400)
         lo, hi = (r[0], r[1]) if axis == "x" else (r[2], r[3])
