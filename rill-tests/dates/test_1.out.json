@@ -971,6 +971,12 @@
    "status": 0,
    "stderr": "Warning message:\nIn unclass(e1) + unclass(e2) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn unclass(e1) + unclass(e2) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn unclass(e1) + unclass(e2) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn unclass(as.Date(e1)) - e2 :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn unclass(time1) - unclass(time2) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn unclass(time1) - unclass(time2) :\n  Recycling array of length 1 in array-vector arithmetic is deprecated.\n  Use c() or as.vector() instead.\n",
    "stdout": "NULL\nNULL\nNULL\nNULL\nNULL\nNULL\n[1] \"a\" \"b\"\n"
+  },
+  {
+   "id": "date-recycled-cell-complex-names",
+   "status": 0,
+   "stderr": "Warning message:\nIn unclass(e1) + unclass(e2) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn unclass(as.Date(e1)) - e2 :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn unclass(e1) + unclass(e2) :\n  Recycling array of length 1 in array-vector arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn unclass(e1) + unclass(e2) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\n",
+   "stdout": "[1] \"a\" \"b\"\n[1] \"a\" \"b\"\nNULL\n[1] \"a\" \"b\"\n"
   }
  ],
  "file": "rill-tests/dates/test_1.R",

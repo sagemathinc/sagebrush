@@ -528,18 +528,21 @@ def arithmetic(sess, call, args):
         if err.call is None:
             err.call = Lang(sym(".Date"), [(None, inner)])
         raise _framed(err, name, ".Date")
-    if out.attrs and "names" in out.attrs and _recycled_cell(x, y):
-        # (a one-cell array recycled: R 4.5.3 keeps no names on a Date result, c(a = 1L, b = 2L) + (d + matrix(1L))
-        # included, though plain integers would keep them)
-        out = RVector(out.type, out.data, {k: v for k, v in out.attrs.items() if k != "names"} or None)
-    return _date(out)
+    return _date(_recycled_names(out, x, y))
 
 
-def _recycled_cell(x, y):
-    """Whether one operand is a one-cell array recycled over a longer other."""
+def _recycled_names(out, x, y):
+    """out without names when a one-cell array was recycled over a longer vector: R 4.5.3 keeps none on a Date
+    result, c(a = 1L, b = 2L) + (d + matrix(1L)) included, though plain integers would keep them; unless complex
+    arithmetic coerced the vector, whose copy keeps its names (as.Date(c(a = 0L, b = 1L)) + matrix(1i) is named)."""
     def cell(v):
         return isinstance(v, RVector) and v.attrs is not None and "dim" in v.attrs and len(v.data) == 1
-    return cell(x) and len(y.data) > 1 or cell(y) and len(x.data) > 1
+    vector = y if cell(x) and len(y.data) > 1 else x if cell(y) and len(x.data) > 1 else None
+    if vector is None or not (out.attrs and "names" in out.attrs):
+        return out
+    if out.type == "complex" and vector.type != "complex":
+        return out
+    return RVector(out.type, out.data, {k: v for k, v in out.attrs.items() if k != "names"} or None)
 
 
 def comparison(sess, call, args):
@@ -597,10 +600,8 @@ def _seconds_between(sess, x, y, within=None, *frames):
         if err.call is None:
             err.call = within
         raise _framed(err, *frames)
-    if out.attrs and "names" in out.attrs and _recycled_cell(x, y):
-        # (as for arithmetic: no names after a one-cell array is recycled, R 4.5.3)
-        out = RVector(out.type, out.data, {k: v for k, v in out.attrs.items() if k != "names"} or None)
-    return out
+    # (as for arithmetic: no names after a one-cell array is recycled, R 4.5.3)
+    return _recycled_names(out, x, y)
 
 
 def _in_unit(secs, unit):
