@@ -24,7 +24,7 @@ print Divisors(12);
 Divisors(0);
 Divisors(-4);
 print Divisors(Factorization(-4));
-// Codex review of #2693: the type's name, changes in place, ranges, an empty one's index, arity
+// the type's name, changes in place, ranges, an empty one's index, arity
 F := Factorization(12);
 print Type(F) eq RngIntEltFact, ISA(Type(F), SeqEnum), ISA(RngIntEltFact, Str);
 G := Append(F, <5,1>); print Type(G), Divisors(G);
