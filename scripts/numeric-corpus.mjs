@@ -1,15 +1,23 @@
 // Check NumPy or SciPy against its live oracle, or record a reviewed baseline.
-// Usage: node scripts/numeric-corpus.mjs numpy|scipy [--write-expected]
+// Usage: node scripts/numeric-corpus.mjs numpy|scipy [--part K/N | --write-expected]
+// (--part K/N: only the programs of part K of N, by partOf, each checked against its own expected-pass entries;
+// test/conformance-numpy-{1,2}.test.ts run NumPy's in numpyParts parts so that each stays well inside a node test's timeout)
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const versions = { numpy: "2.5.1", scipy: "1.18.1" };
+export const numpyParts = 2;
 
-export function expectedPass(file, rows, update, write) {
+// A program's part, 1..n: a stable hash of its file name (the Rill corpus's rule), so that adding a program moves no other
+export const partOf = (name, n) => (parseInt(createHash("sha256").update(name).digest("hex").slice(0, 8), 16) % n) + 1;
+
+// (inScope: which expected-pass entries this run checks, all of them by default; a part checks only its own programs)
+export function expectedPass(file, rows, update, write, inScope = () => true) {
   const entries = Object.entries(rows);
   if (!entries.length || entries.some(([name, passed]) => !/^test_.*\.py$/.test(name) || typeof passed !== "boolean")) {
     throw new Error("Missing or invalid corpus results");
@@ -25,9 +33,10 @@ export function expectedPass(file, rows, update, write) {
     typeof name !== "string" || !/^test_.*\.py$/.test(name) || (i > 0 && expected[i - 1] >= name))) {
     throw new Error("Expected-pass list must contain sorted, unique test program names");
   }
-  const missing = expected.filter(name => !Object.hasOwn(rows, name));
-  const regressions = expected.filter(name => rows[name] === false);
-  const gains = passing.filter(name => !expected.includes(name));
+  const scoped = expected.filter(name => inScope(name));
+  const missing = scoped.filter(name => !Object.hasOwn(rows, name));
+  const regressions = scoped.filter(name => rows[name] === false);
+  const gains = passing.filter(name => !scoped.includes(name));
   const problems = [];
   if (missing.length) problems.push(`Missing expected-pass programs: ${missing.join(", ")}`);
   if (regressions.length) problems.push(`Pass -> fail: ${regressions.join(", ")}`);
@@ -36,8 +45,14 @@ export function expectedPass(file, rows, update, write) {
   return summary;
 }
 
-function runCorpus(name, write) {
+function runCorpus(name, write, part) {
   const dir = join(root, `${name}-tests`);
+  let programs = [], inScope;
+  if (part) {
+    inScope = file => partOf(file, part.n) === part.k;
+    programs = readdirSync(dir).filter(file => /^test_.*\.py$/.test(file) && inScope(file)).sort();
+    if (!programs.length) throw new Error(`${name} part ${part.k}/${part.n} has no programs`);
+  }
   const python = process.env.PYTHON_ORACLE ?? "python3";
   const env = {
     ...process.env,
@@ -59,14 +74,15 @@ if sys.implementation.name != 'cpython' or sys.version_info[:3] != (3, 14, 10) o
   const tmp = mkdtempSync(join(tmpdir(), "numeric-corpus-"));
   try {
     const results = join(tmp, "results.json");
-    const run = spawnSync(python, [join(dir, "run.py"), "--results", results, "-v"], {
+    const run = spawnSync(python, [join(dir, "run.py"), "--results", results, "-v", ...programs], {
       cwd: root, env, stdio: "inherit",
     });
     if (run.error) throw run.error;
     if (run.status !== 0 && run.status !== 1) throw new Error(`${name} corpus exited with ${run.signal ?? run.status}`);
     const rows = JSON.parse(readFileSync(results, "utf8"));
     const update = `node scripts/numeric-corpus.mjs ${name} --write-expected`;
-    console.log(`${name}: ${expectedPass(join(dir, "expected-pass.json"), rows, update, write)}`);
+    const label = part ? `${name} part ${part.k}/${part.n}` : name;
+    console.log(`${label}: ${expectedPass(join(dir, "expected-pass.json"), rows, update, write, inScope)}`);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
@@ -74,12 +90,16 @@ if sys.implementation.name != 'cpython' or sys.version_info[:3] != (3, 14, 10) o
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [name, ...args] = process.argv.slice(2);
-  if (!Object.hasOwn(versions, name) || (args.length && (args.length !== 1 || args[0] !== "--write-expected"))) {
-    console.error("usage: node scripts/numeric-corpus.mjs numpy|scipy [--write-expected]");
+  const write = args.length === 1 && args[0] === "--write-expected";
+  const m = args.length === 2 && args[0] === "--part" ? /^([1-9]\d*)\/([1-9]\d*)$/.exec(args[1]) : null;
+  const part = m && Number(m[1]) <= Number(m[2]) ? { k: Number(m[1]), n: Number(m[2]) } : null;
+  if (!Object.hasOwn(versions, name) || (args.length && !write && !part)) {
+    // (--write-expected records the whole corpus, so it takes no --part)
+    console.error("usage: node scripts/numeric-corpus.mjs numpy|scipy [--part K/N | --write-expected]");
     process.exitCode = 2;
   } else {
     try {
-      runCorpus(name, args.length === 1);
+      runCorpus(name, write, part);
     } catch (e) {
       console.error(e.message);
       process.exitCode = 1;

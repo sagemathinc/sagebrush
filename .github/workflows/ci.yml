@@ -1577,7 +1577,7 @@ jobs:
                 group matlab python3 matlab-tests/run.py -v || rc=$?
                 ;;
               numeric)
-                # NumPy and SciPy run in test/conformance-numeric.test.ts.
+                # NumPy runs in test/conformance-numpy-{1,2}.test.ts, SciPy in test/conformance-numeric.test.ts.
                 group mpmath-compare python3 bench/mpmath/compare.py -j "$SAGEBRUSH_CPUS" || rc=$?
                 ;;
               aux)

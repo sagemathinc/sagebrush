@@ -1,27 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { expectedPass, node, numeric, numpyParts, partOf, root } from "./conformance-numeric-run";
 
-const root = join(__dirname, "../..");
-const numeric = join(root, "scripts/numeric-corpus.mjs");
 const packages = join(root, "scripts/optional-packages.mjs");
-const { expectedPass } = require(numeric);
 
-function node(args: string[]): string {
-  const run = spawnSync(process.execPath, args, { cwd: root, encoding: "utf8" });
-  assert.ifError(run.error);
-  assert.equal(run.status, 0, run.stdout + run.stderr);
-  return run.stdout.trim();
-}
-
-for (const name of ["numpy", "scipy"]) {
-  test(`${name} corpus expected-pass ratchet`, t => {
-    t.diagnostic(node([numeric, name]).split("\n").at(-1)!);
-  });
-}
+// (NumPy's ratchet runs in parts, test/conformance-numpy-{1,2}.test.ts)
+test("scipy corpus expected-pass ratchet", t => {
+  t.diagnostic(node([numeric, "scipy"]).split("\n").at(-1)!);
+});
 
 test("pandas corpus expected-pass ratchet", t => {
   const dir = mkdtempSync(join(tmpdir(), "pandas-conformance-"));
@@ -70,4 +60,34 @@ test("the numeric ratchet reports gains, regressions and missing programs by nam
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("a part of the numeric ratchet checks its own programs: their regressions, gains and missing entries", () => {
+  const dir = mkdtempSync(join(tmpdir(), "expected-pass-part-"));
+  try {
+    const file = join(dir, "expected-pass.json");
+    const update = "the update command";
+    writeFileSync(file, JSON.stringify(["test_a_pass.py", "test_a_removed.py", "test_b_pass.py", "test_b_removed.py"]));
+    const inA = (name: string) => name.startsWith("test_a_");
+    // (part a's rows: the other part's entries are neither missing nor regressions here)
+    assert.equal(expectedPass(file, { "test_a_pass.py": true, "test_a_removed.py": true }, update, false, inA), "2/2 programs pass");
+    assert.throws(() => expectedPass(file, { "test_a_pass.py": false, "test_a_new.py": true }, update, false, inA), {
+      message: "1/2 programs pass\nMissing expected-pass programs: test_a_removed.py\nPass -> fail: test_a_pass.py\n" +
+        "Fail -> pass: test_a_new.py\nAfter reviewing the gains, update the expected-pass list with the update command",
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("NumPy's ratchet parts cover every program once, each part has a test file, and none is empty", () => {
+  const programs = readdirSync(join(root, "numpy-tests")).filter(name => /^test_.*\.py$/.test(name));
+  const sizes = Array.from({ length: numpyParts }, (_, i) => programs.filter(name => partOf(name, numpyParts) === i + 1).length);
+  assert.equal(sizes.reduce((a, b) => a + b, 0), programs.length);
+  assert.ok(sizes.every(size => size > 0), String(sizes));
+  for (let k = 1; k <= numpyParts + 1; k++) {
+    assert.equal(existsSync(join(__dirname, `conformance-numpy-${k}.test.js`)), k <= numpyParts, `conformance-numpy-${k}.test.js`);
+  }
+  // (stable: a program's part depends on its name alone)
+  assert.deepEqual([partOf("test_arith.py", 2), partOf("test_printoptions_limits.py", 2), partOf("test_zlib_stream.py", 2)], [2, 1, 2]);
 });

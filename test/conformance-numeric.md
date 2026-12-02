@@ -6,7 +6,17 @@ programs. CI fails on either a regression or a newly passing program and reports
 its filename. The optional package workflow also checks pandas on package changes.
 
 NumPy and SciPy use the existing `run.py` comparisons with CPython 3.14.10,
-NumPy 2.5.1 and SciPy 1.18.1. pandas uses its checked-in `.out` fixtures,
+NumPy 2.5.1 and SciPy 1.18.1.
+
+NumPy's corpus runs in two parts, `conformance-numpy-1.test.ts` and
+`conformance-numpy-2.test.ts` (`numeric-corpus.mjs numpy --part K/2`). A
+program's part is fixed by a hash of its file name (`partOf`), so adding a
+program moves no other. Each part checks its own programs against their
+entries in the one `expected-pass.json`, and reports their regressions, gains
+and missing entries by name. The whole corpus took 246 seconds of a node test's
+300 on a 4-vCPU CI runner; each part takes about half, and node runs the two
+files in parallel. Add a part (`numpyParts` and a `conformance-numpy-K.test.ts`)
+if one grows past about 150 seconds there. pandas uses its checked-in `.out` fixtures,
 including the documented Sagebrush-specific cases and per-program limits.
 Each pandas program has 120 seconds (`--timeout SECONDS` changes it). A
 program that runs past that is killed and counted as failing, so the ratchet
