@@ -324,8 +324,10 @@ class Parser {
     const t = this.peek();
     // A statement's ';' may be left off at the end of the input or of a line
     // (a notebook cell `a := 10`), as long as what follows cannot continue
-    // the statement: the parse has already stopped before it.
-    if (v === ";" && !this.at(v) && (t.t === "eof" || (this.i > 0 && t.line > this.toks[this.i - 1].line))) return t;
+    // the statement: the parse has already stopped before it.  Not in
+    // Magma's own input, a session or a file: there it is Magma's bad syntax
+    // (`x := 12` then `34;` on the next line, Handbook H1E19).
+    if (v === ";" && this.recover === null && !this.at(v) && (t.t === "eof" || (this.i > 0 && t.line > this.toks[this.i - 1].line))) return t;
     if (!this.at(v)) this.fail(`expected '${v}' but found ${t.t === "eof" ? "end of input" : `'${t.v}'`}`);
     this.i++;
     return t;
@@ -904,7 +906,9 @@ class Parser {
           }
           return;
         }
-        case "quit": case "exit": this.next(); this.eat(";"); this.emit("_m._quit()"); return;
+        // (its ; required in a session and a file, as any statement's: quit then print 2; on the next line is
+        // bad syntax at print in Magma 2.18)
+        case "quit": case "exit": this.next(); if (this.recover === null) this.eat(";"); else this.expect(";"); this.emit("_m._quit()"); return;
         case "time": { this.next(); this.emit("_m._time_start()"); this.deeper(() => this.stmt()); this.emit("_m._time_end()"); return; }
       }
     }
