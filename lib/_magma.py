@@ -390,6 +390,24 @@ def _is_intrinsic_name(name):
     return name in _INTRINSIC_NAMES
 
 
+def _uninitialized(name, pos=None):
+    """A comprehension's set reading its own loop variable: Magma's error at
+    that read, when it is evaluated (src/magma.ts comprehension)."""
+    raise MagmaError("Variable '%s' has not been initialized" % name, None, True, pos)
+
+
+def _read_at(f, pos):
+    """f(), the outermost set of a comprehension reading a name of an inner
+    clause from outside it: an undeclared one is said at this read, as
+    Magma says it (src/magma.ts comprehension)."""
+    try:
+        return f()
+    except NameError as e:
+        if getattr(e, "_mpos", None) is None:
+            e._mpos = pos
+        raise
+
+
 def _capture(read, name, pos=None):
     """A function's, func< >'s or map rule's capture of a free name, when
     it is made: its value (copied).  A name not bound then is
