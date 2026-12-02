@@ -159,7 +159,7 @@ test("plan: decides only for the commit its scripts came from", async () => {
   assert.equal((await planCycle({ ...fakeApi(world()), git: git(), repo: REPO, nOf, checkoutHead: M })).main, M);
 });
 test("plan CLI: CHECKOUT_HEAD is required", () => {
-  const p = new URL("./plan.mjs", import.meta.url).pathname;
+  const p = fileURLToPath(new URL("./plan.mjs", import.meta.url));
   for (const extra of [{}, { CHECKOUT_HEAD: "" }, { CHECKOUT_HEAD: "abc" }]) {
     const r = spawnSync(process.execPath, [p, "/nonexistent"], { env: { PATH: process.env.PATH, REPO, ...extra }, encoding: "utf8" });
     assert.equal(r.status, 1, JSON.stringify(extra));
@@ -176,7 +176,7 @@ test("outputs: probe only for a deploy that acknowledges a sync change; main and
   const outputs = (deploy, d = {}) => {
     const f = join(dir, "d.json");
     writeFileSync(f, JSON.stringify({ main: M, lock: M, deploy, ...d }));
-    return spawnSync(process.execPath, [new URL("./outputs.mjs", import.meta.url).pathname, f], { encoding: "utf8" });
+    return spawnSync(process.execPath, [fileURLToPath(new URL("./outputs.mjs", import.meta.url)), f], { encoding: "utf8" });
   };
   const ok = (deploy) => { const r = outputs(deploy); assert.equal(r.status, 0, r.stderr); return Object.fromEntries(r.stdout.trim().split("\n").map((l) => l.split("="))); };
   assert.equal(ok({ action: "deploy", probe: true, sync: SY }).probe, "yes");
