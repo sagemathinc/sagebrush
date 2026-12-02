@@ -944,6 +944,13 @@ export function createNotebook(root, opts = {}) {
     // (an input() field still waiting: its run ended, by a Stop or a restart)
     for (const row of cell.out.querySelectorAll(".stdin")) row.remove();
   }
+  // A cell the scheduler queued that never started (the page left the reactive notebook, into R): its marks go and
+  // its count is as before, so it runs as any cell does when a person runs it.
+  function unqueue(cell) {
+    if (!cell.el.classList.contains("queued") || cell.el.classList.contains("running")) return;
+    settle(cell);
+    if (cell.n.textContent === "[*]") cell.n.textContent = cell.nBefore ?? "[ ]";
+  }
   // A code cell's last run time, kept in the document (for the estimates of
   // stale cells, and the time limit's choices, after a reload): two
   // significant digits, changed only when it changes noticeably (a rerun
@@ -1289,7 +1296,11 @@ export function createNotebook(root, opts = {}) {
           return analyses.get(key);
         },
         execute(id, code, forget, scoped, extra) {
-          if (!live()) return Promise.resolve({ ok: false, ms: 0, stopped: true });
+          if (!live()) {
+            const c = shown() ? cellById(id) : null;
+            if (c) unqueue(c);
+            return Promise.resolve({ ok: false, ms: 0, stopped: true });
+          }
           const cell = cellById(id);
           return cell ? execCell(cell, code, forget, scoped, extra).then((x) => { markEdited(cell); return x; }) : Promise.resolve({ ok: false, ms: 0, stopped: true });
         },
@@ -1326,7 +1337,9 @@ export function createNotebook(root, opts = {}) {
         // page-order scoping (src/rename.ts in the analyzer's worker)
         ...(opts.analyzer?.rename ? { rename: (q) => opts.analyzer.rename({ ...q, mode, sep: SCOPE_SEP }) } : {}),
         status(id, st) {
-          if (!live()) return;
+          if (!shown()) return;
+          // (out of the reactive notebook: nothing is shown for its runs, and a cell it had queued is runnable again)
+          if (!reactive()) { const c = cellById(id); if (c) unqueue(c); return; }
           const cell = cellById(id);
           if (cell) { showStatus(cell, st); markEdited(cell); }
           emit("status", id, st);
@@ -1363,6 +1376,7 @@ export function createNotebook(root, opts = {}) {
     if (st.state === "queued") {
       cls.remove("stale", "cancelled", "error");
       cls.add("queued");
+      if (cell.n.textContent !== "[*]") cell.nBefore = cell.n.textContent;
       cell.n.textContent = "[*]";
       armStop(cell);
       return;
@@ -2764,7 +2778,7 @@ export function createNotebook(root, opts = {}) {
     gateCfg = null;
     for (const c of cells()) paint(c);
     // (into R or out of it: the reactive notebook goes off or on, as setReactive does it)
-    if (wasReactive && !reactive()) { for (const c of cells()) { c.el.classList.remove("cancelled", "error"); markEdited(c); } emit("budget", budget); }
+    if (wasReactive && !reactive()) { for (const c of cells()) { c.el.classList.remove("cancelled", "error"); unqueue(c); markEdited(c); } emit("budget", budget); }
     if (notify) { emit("mode", mode); schedule(); }
     // (the reactive notebook: its cells are analyzed again in the new language, and stale)
     if (mode !== before && reactive() && kernel.reactive) {

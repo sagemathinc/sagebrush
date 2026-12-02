@@ -82,6 +82,12 @@ try {
   await sleep(6000);
   ok((await ev("sagebrush.notebook.mode")) === "r", "the page switched into R during the run");
   ok((await out(1)).trim() === "2", "…and the reader wasn't rerun in R: " + J(await out(1)));
+  // (and nothing the scheduler had queued is left waiting: Run all shows, and the reader runs as R when a person runs it)
+  ok(!(await ev(`!!document.querySelector("#cells .cell.queued, #cells .cell.running")`)), "no cell is left queued or running");
+  ok(!(await ev(`document.getElementById("runall").hidden`)), "Run all shows again");
+  await ev(`(sagebrush.notebook.setInput(sagebrush.notebook.cells()[1], "1L + 2L"), 1)`);
+  await ev("sagebrush.notebook.run(sagebrush.notebook.cells()[1], true).then(() => 1)", 120000);
+  ok(await until(`sagebrush.notebook.cells()[1].out.textContent.includes("[1] 3")`, 120000), "…and runs as R when run: " + J(await out(1)));
 } catch (e) {
   ok(false, String(e?.stack ?? e));
 } finally {
