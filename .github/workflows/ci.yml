@@ -38,7 +38,9 @@ permissions:
 # groups of their own, so a merge never displaces them; a dispatch's group is
 # its commit's, so a dispatch on another commit (a release's, say) doesn't either.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.event_name }}${{ github.event_name == 'workflow_dispatch' && format('-{0}', github.sha) || '' }}
+  # (a push to a track/* branch gets its own group: GitHub keeps one pending run per group and cancels the older
+  # pending one whatever cancel-in-progress says, so in a merge wave most track merges were never tested in full)
+  group: ci-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.event_name }}${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/track/'))) && format('-{0}', github.sha) || '' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' && !startsWith(github.ref, 'refs/heads/track/') }}
 
 # The runners (William, Nov 22 2026: self-hosted runners labelled sagebrush-ci; @sagebrush's ruling on astra4's review

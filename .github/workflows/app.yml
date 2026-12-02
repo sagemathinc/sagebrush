@@ -27,7 +27,8 @@ on:
         default: false
 
 concurrency:
-  group: app-${{ github.event.pull_request.number || github.ref }}
+  # (a push to a track/* branch gets its own group, as ci.yml's: one pending run per group would cancel the rest)
+  group: app-${{ github.event.pull_request.number || github.ref }}${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/track/') && format('-{0}', github.sha) || '' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' && !startsWith(github.ref, 'refs/heads/track/') }}
 
 jobs:
