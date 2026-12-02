@@ -6,4 +6,6 @@ p(P);
 C15 := CyclicGroup(15);
 h := hom< C15 -> C15 | g :-> g^3 >;
 im := h(Sym(15));
+v := Q @ q;
+w := [ Q @ q ];
 print "END";

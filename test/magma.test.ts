@@ -2847,3 +2847,21 @@ test("a map applied to a structure (its image, h(G)) is refused in words, not Ba
   assert.doesNotMatch(r.stdout, /Bad argument types/);
   assert.match(r.stdout, /AFTER\n$/);
 });
+
+test("a map's domain error in x @ f is said at the @, not at an enclosing call's (; an undecided subgroup's image is refused in words (Magma Handbook worked examples)", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  const run = (src: string) => spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src + 'print "AFTER";\n', encoding: "utf8", timeout: WALL(120000) });
+  // (Magma 2.18-5: the caret under the @ inside run)
+  let r = run("q := hom< Integers() -> Integers() | x :-> x >; Q := Rationals();\nrun := func< f, x | x @ f >;\nv := run(q, Q);\n");
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /\n>> run := func< f, x \| x @ f >;\n {25}\^\nRuntime error in map application: Element is not in the domain of the map\n/, r.stdout);
+  assert.match(r.stdout, /AFTER\n$/);
+  // (a group of degree 8000 not the domain itself: its membership test is past the engine's allowance; Magma
+  // computes the image, Sagebrush refuses it, never a Python exception)
+  r = run("G := CyclicGroup(8000); H := CyclicGroup(8000);\nf := hom< G -> G | x :-> x >;\nprint #f(H);\n");
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout.replace(/\s+/g, " "), /the image of a GrpPerm under a map is not supported yet/, r.stdout);
+  assert.doesNotMatch(r.stdout, /ValueError|Traceback/);
+  assert.match(r.stdout, /AFTER\n$/);
+});

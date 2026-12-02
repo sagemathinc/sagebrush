@@ -4563,8 +4563,17 @@ def _coerce(R, x, pos=None):
         raise
 
 
-def _apply(f, x):
-    return f(x)
+def _apply(f, x, pos=None):
+    """x @ f, its "@" at pos: the application being made there (_CALLPOS),
+    so that a map's error is said at the "@", as Magma's, not at an
+    enclosing call's "("."""
+    if pos is None:
+        return f(x)
+    _CALLPOS.append((pos, None))
+    try:
+        return f(x)
+    finally:
+        _CALLPOS.pop()
 
 
 # ------------------------------------------------------------------ reals
@@ -12499,10 +12508,16 @@ def _conjugacy_classes(G):
 
 
 def _perm_subgroup(H, G):
-    """Whether the permutation group H is a subgroup of G (same degree, its generators in G)."""
+    """Whether the permutation group H is a subgroup of G (same degree, its
+    generators in G); undecided (a membership test the engine refuses, as
+    for a large degree) counts as a subgroup, so its image is refused in
+    words, never Magma's not-in-the-domain error on a guess."""
     if H.n != G.n:
         return False
-    return all(_in(_MPerm(H, tuple(g)), G) for g in _groups().gens_of(H))
+    try:
+        return all(_in(_MPerm(H, tuple(g)), G) for g in _groups().gens_of(H))
+    except (MagmaError, ValueError, MemoryError):
+        return True
 
 
 def _is_perm_group(x):

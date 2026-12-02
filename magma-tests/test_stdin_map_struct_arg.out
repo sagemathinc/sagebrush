@@ -13,4 +13,14 @@ Runtime error in map application: Element is not in the domain of the map
           ^
 Runtime error in map application: Element is not in the domain of the map
 
+
+>> v := Q @ q;
+          ^
+Runtime error in map application: Element is not in the domain of the map
+
+
+>> w := [ Q @ q ];
+            ^
+Runtime error in map application: Element is not in the domain of the map
+
 END
