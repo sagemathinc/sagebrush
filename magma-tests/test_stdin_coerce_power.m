@@ -47,3 +47,7 @@ GF(7)!-3^2;
 true!3;
 (1/2)!3;
 7!3;
+// a # in #'s operand counts its own operand: the outer # of an integer
+Z := Integers(); F := map<Z -> {[1], [1,2,3]} | n :-> [1,2,3]>;
+##[1,2,3] @ F;
+#(#[1,2,3] @ F);
