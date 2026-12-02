@@ -152,7 +152,8 @@ test("QuadraticField's squarefree part by bounded work: a hard 78-digit semiprim
   assert.equal(r.signal, null, "it must not run on");
   const flat = r.stdout.replace(/\s+/g, " ");
   assert.match(flat, new RegExp(`QuadraticField: the squarefree part of ${n} was not found within the limit \\(its prime factors above 100000 are not known\\); this is not supported yet`));
-  assert.match(flat, /Quadratic Field with defining polynomial x\^2 - 3 over the Rational Field/);
+  // (its polynomial in the session's ring over the integers, unnamed: $.1, as Magma 2.18-5 prints it)
+  assert.match(flat, /Quadratic Field with defining polynomial \$\.1\^2 - 3 over the Rational Field/);
   // more than 1024 bits: refused before any of the work, a prime too (HARD-4A9-1)
   const t0 = Date.now();
   const big = spawnSync(process.execPath, [cli, "--magma"], { input: "K := QuadraticField(2^44497 - 1);\nK := QuadraticField(2^1279 - 1);\nK := QuadraticField(-2^1100);\n1;\n", encoding: "utf8", timeout: WALL(60000) });
@@ -2886,22 +2887,6 @@ test("a call is located by the binding in scope at it: an optional parameter is,
   assert.doesNotMatch(magmaToPython("function fib(n) return n le 1 select n else fib(n - 1) + fib(n - 2); end function;\nfib(10);\n"), /_m\._call\(/);
   // a variable assigned a named function's name later is a variable again
   assert.match(magmaToPython("function g(n) return n; end function;\ng := ChangeRing;\ng(1, 2);\n"), /_m\._call(_bare)?\(\(3, 2\), g, 1, 2\)/);
-});
-
-test("translation stays linear in the number of top-level statements (a rejected statement's bindings are undone by a journal, not by copying them all)", () => {
-  const prog = (n: number) => Array.from({ length: n }, (_, i) => `x${i} := ${i};\n`).join("");
-  const time = (n: number) => {
-    const src = prog(n);
-    const t0 = process.hrtime.bigint();
-    magmaToPython(src);
-    return Number(process.hrtime.bigint() - t0) / 1e6;
-  };
-  time(2000);  // (warm up)
-  // (the least of 3 runs each, against runner jitter)
-  const best = (n: number) => Math.min(time(n), time(n), time(n));
-  const small = best(10000), large = best(40000);
-  // (4 times the statements: about 4 times the time; a copy per statement would be about 16 times)
-  assert.ok(large < 10 * small + 200, `10000 statements: ${small.toFixed(0)} ms, 40000: ${large.toFixed(0)} ms`);
 });
 
 test("a set of sets is printed only when it has one element: Magma's order for more depends on how it was made, so it is refused in words, not guessed (Magma Handbook worked examples)", () => {

@@ -1,0 +1,17 @@
+{
+ "engine/arith/tests/qpoly_work_width.rs :: the_closed_forms_never_wrap :: assert_eq!(qpoly::max_charge(x), fit(Some(7 * x1 + 101)), \"max_charge({})\", x); #0": {
+  "class": "none",
+  "owner": "qpoly_mul",
+  "reason": "qpoly_mul's derived bounds, plumbing (the meter's limit, the plan's sizes) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/tests/qpoly_work_width.rs :: the_closed_forms_never_wrap :: let lens = [0u64, 1, 2, 3, 1 << 20, u64::MAX / 7, u64::MAX / 3, u64::MAX / 2, u64::MAX - 3, u64::MAX]; #0": {
+  "class": "none",
+  "owner": "qpoly_mul",
+  "reason": "qpoly_mul's derived bounds, plumbing (the meter's limit, the plan's sizes) or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/tests/qpoly_work_width.rs :: the_closed_forms_never_wrap :: let m = u64::MAX as u128; #0": {
+  "class": "none",
+  "owner": "qpoly_mul",
+  "reason": "qpoly_mul's derived bounds, plumbing (the meter's limit, the plan's sizes) or a test assertion: refuses nothing itself"
+ }
+}

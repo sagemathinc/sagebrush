@@ -262,7 +262,7 @@ const wasmBuildPaths = [
 // file the job reads belongs here, with a case in test/ci-paths.test.ts.
 const cpythonPaths = [
   /^engine\//, /^lib\//, /^sage-tests\//, /^Cargo(?:\.lock|\.toml)$/,
-  /^scripts\/sync-python-package\.sh$/, /^scripts\/ci-cpus\.sh$/, /^test\/limit-sites\.json$/, /^scripts\/clippy\//,
+  /^scripts\/sync-python-package\.sh$/, /^scripts\/ci-cpus\.sh$/, /^test\/limit-sites(\.json$|\/)/, /^scripts\/clippy\//,
   /^web\/workspace\/schema\.json$/, /^web\/workspace\/paths\.ts$/,
   // (the page's own modules that test_pairing.py's remote tests run under bun: the page tunnel's end-to-end case
   // (web/notebook/test-pair-runner.mjs) and the terminal page (engine/py/remote_terminal_page.mjs), and what they import)
@@ -354,7 +354,7 @@ const webkit = event === "merge_group" || event === "workflow_dispatch" || event
 // its WEB set included, selects this job, and the files the job reads)
 const censusPaths = [
   /^engine\//, /^lib\//, /^src\//, /^web\/workspace\/sync-ledger\.ts$/, /^web\/notebook\/text-overlap\.ts$/, /^web\/stall-fetch\.js$/,
-  /^test\/limit-sites\.json$/, /^test\/limit-sites-baseline\.txt$/, /^test\/limit_sites\.py$/, /^test\/limits\.test\.ts$/,
+  /^test\/limit-sites(\.json$|\/)/, /^test\/limit-sites-baseline\.txt$/, /^test\/limit_sites\.py$/, /^test\/limits\.test\.ts$/, /^test\/limit-registry\.ts$/,
   // (the baseline sweep's files and tooling, which the census's check reads: plan-limit-sites-sweep-r3)
   /^test\/limit-sweep\//, /^test\/limit_sweep\.py$/, /^test\/limit_sweep_cases\.py$/,
   // (the unsafe boundary's check, C-2c-ii scope r4 section 1.3: every build input it scans, from the one
@@ -376,8 +376,8 @@ const unsafeSweepPaths = [
   /^\.github\/workflows\/ci\.yml$/,
 ];
 const unsafeSweep = full || matches(unsafeSweepPaths);
-// The engine's full passes (engine-node, engine-language, engine-modes: the Node, language and mode suites again, on the
-// engine built in this run): every master or track/** integration push, a pull request whose changes rebuild the engine (wasm_build), and the
+// The engine's full passes (node-tests and language-node on the engine built in this run, with the CLI and engine-wasm's
+// smoke first; engine-modes: the mode suites again on it): every master or track/** integration push, a pull request whose changes rebuild the engine (wasm_build), and the
 // long tier.  Another pull request's engine is byte-identical to the published pin its ordinary suites already ran on,
 // so the pass would repeat them.  engine-wasm, which they need, still runs where it did (engine_smoke: the engine's
 // changes, the full tier and a pull request touching the engine's runtime, src/runtime/); a pull request's passes only

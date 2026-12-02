@@ -19,6 +19,9 @@ on:
   pull_request:
   merge_group:
     types: [checks_requested]
+  # (nightly: the desktop builds of master, which the merge queue no longer runs)
+  schedule:
+    - cron: "41 10 * * *"
   workflow_dispatch:
     inputs:
       sign:
@@ -133,7 +136,11 @@ jobs:
 
   app:
     # (explicitly on page's result: a job after a skipped one, wasm-modules when nothing changed it, is otherwise skipped too)
-    if: ${{ !cancelled() && github.repository == 'sagemathinc/sagebrush' && needs.page.result == 'success' }}
+    # (not in the merge queue: up to 12 groups each wanted a macos-latest build against the account's few macOS slots,
+    #  and the queue waited on them. The desktop builds run on pull requests that change the app, on every push to master
+    #  that does, and nightly; a master failure is fixed forward. The native engine's addon builds are elsewhere and
+    #  unaffected. @sagebrush's ruling, Dec 2 2026)
+    if: ${{ !cancelled() && github.repository == 'sagemathinc/sagebrush' && github.event_name != 'merge_group' && needs.page.result == 'success' }}
     needs: page
     strategy:
       fail-fast: false
@@ -343,7 +350,7 @@ jobs:
     needs: [wasm-changes, wasm-modules, page, app]
     runs-on: ubuntu-latest
     steps:
-      - name: require the page and every desktop platform to pass
+      - name: require the page, and every desktop platform outside the merge queue, to pass
         env:
           PAGE: ${{ needs.page.result }}
           APP: ${{ needs.app.result }}
@@ -353,10 +360,14 @@ jobs:
           APP_BUILD: ${{ needs.wasm-changes.outputs.app_build }}
         run: |
           # (a light pull request that changes no app file skips the build, scripts/ci-paths.mjs app_build: only then,
-          # and only both of its jobs, may be skipped)
+          # and only both of its jobs, may be skipped. In the merge queue the page is built and the desktop builds are
+          # not: they run on master's push and nightly)
           if [ "$EVENT" = pull_request ] && [ "$APP_BUILD" = false ] && [ "$WASM_CHANGES" = success ]; then
             [ "$PAGE" = skipped ] && [ "$APP" = skipped ] || exit 1
-            echo "app build: not run on this pull request (PR CI light, no app/ change); its merge group builds it"
+            echo "app build: not run on this pull request (PR CI light, no app/ change); master's push and the nightly build it"
+          elif [ "$EVENT" = merge_group ]; then
+            [ "$PAGE" = success ] && [ "$APP" = skipped ] || exit 1
+            echo "app build: not run in the merge queue; master's push and the nightly build it"
           else
             [ "$PAGE" = success ] && [ "$APP" = success ] || exit 1
           fi
