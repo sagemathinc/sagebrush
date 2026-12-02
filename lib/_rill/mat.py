@@ -470,10 +470,88 @@ def solve(sess, call, args):
         return _make("double", out, n, m, cn, dimnames(b)[1])
 
 
+# (the size up to which a zero or overflowing LU determinant is recomputed by LAPACK's LU)
+_LAPACK_DET_MAX = 32
+
+
+def _lapack_det(data, n):
+    """The determinant by LAPACK's recursive LU (dgetrf2: halves of the columns, the first largest pivot, the
+    column below scaled by the pivot's reciprocal), its modulus summed in logs and exponentiated, as R's det is
+    defined: R 4.5.3's det(matrix(c(0.13, 0.1, 15e307, -6.43846981016162e307), 2)) is -2.337001075320916e+307
+    where dividing by the pivot overflows."""
+    import math
+    a = [[float(data[j * n + i]) for j in range(n)] + [i] for i in range(n)]
+
+    def lu(r0, c0, m, k):
+        if m == 1 or k == 1:
+            if m == 1:
+                return
+            best = max(range(r0, r0 + m), key=lambda i: (abs(a[i][c0]), -i))
+            if a[best][c0] != 0:
+                a[r0], a[best] = a[best], a[r0]
+                p = a[r0][c0]
+                if abs(p) >= 2.2250738585072014e-308:
+                    rp = 1.0 / p
+                    for i in range(r0 + 1, r0 + m):
+                        a[i][c0] *= rp
+                else:
+                    for i in range(r0 + 1, r0 + m):
+                        a[i][c0] /= p
+            return
+        k1 = min(m, k) // 2
+        lu(r0, c0, m, k1)
+        for j in range(c0 + k1, c0 + k):
+            for i in range(r0, r0 + k1):
+                s = a[i][j]
+                for q in range(r0, i):
+                    s -= a[i][q] * a[q][j]
+                a[i][j] = s
+        for j in range(c0 + k1, c0 + k):
+            for q in range(r0, r0 + k1):
+                t = a[q][j]
+                if t:
+                    for i in range(r0 + k1, r0 + m):
+                        a[i][j] -= t * a[i][q]
+        lu(r0 + k1, c0 + k1, m - k1, k - k1)
+
+    lu(0, 0, n, n)
+    sign, seen, perm = 1, [False] * n, [row[n] for row in a]
+    for start in range(n):
+        j, length = start, 0
+        while not seen[j]:
+            seen[j], j, length = True, perm[j], length + 1
+        if length and length % 2 == 0:
+            sign = -sign
+    logmod = 0.0
+    for i in range(n):
+        if a[i][i] == 0:
+            return 0.0
+        if a[i][i] < 0:
+            sign = -sign
+        logmod += math.log(abs(a[i][i]))
+    try:
+        return sign * math.exp(logmod)
+    except OverflowError:
+        return sign * float("inf")
+
+
+def preflight_det(call, plan):
+    """det(x, logarithm = ...): R's duplicate-argument error from determinant(), before x or any argument is
+    evaluated (R 4.5.3: det({ cat("forced"); matrix(1) }, logarithm = FALSE) prints nothing)."""
+    if any(formal is None and name == "logarithm" for (name, _), formal in zip(call.args, plan or [])):
+        err = RError('formal argument "logarithm" matched by multiple actual arguments',
+                     Lang(sym("determinant"), [(None, sym("x")), ("logarithm", RVector("logical", [True])),
+                                               (None, sym("..."))]))
+        err.frames = ["det"]
+        raise err
+
+
 def det(sess, call, args):
     """det(x): sign times exp of the log modulus, as R computes it (determinant(x, logarithm = TRUE))."""
     import math
     import _nplinalg
+    # (det(x, ...) passes its dots to determinant(x, logarithm = TRUE, ...), which ignores them, never forced; a
+    # second logarithm is preflight_det's error)
     x = dict(args)["x"]
     head = Lang(sym("determinant.matrix"), [(None, sym("x")), ("logarithm", RVector("logical", [True])), (None, sym("..."))])
     if isinstance(x, RVector) and dims(x) is not None and dims(x)[0] != dims(x)[1]:
@@ -486,13 +564,16 @@ def det(sess, call, args):
     # (x as an array, and the factorization's own copy of it)
     with mem.reserve(1, "double", (n * n, "double"), (n * n, "double")):
         sign, logdet = _nplinalg.slogdet(_array(data, n, n))
-        if not sign:
-            return RVector("double", [0.0])
         # (a modulus past the largest double is Inf, as R's exp() gives it)
         try:
-            mod = math.exp(float(logdet))
+            mod = math.exp(float(logdet)) if sign else 0.0
         except OverflowError:
             mod = float("inf")
+        if (not sign or mod == float("inf")) and n <= _LAPACK_DET_MAX:
+            # (an exact zero pivot or an overflowing modulus can come of the factorization's own rounding: then the
+            # LU as LAPACK orders it, R 4.5.3: det(t(matrix(c(1, 1e17, 1, 0, 1, 0, 0, 1e75, 1), 3))) is 1, not 0;
+            # the untransposed matrix is 1 in R only by OpenBLAS's order, and 0 here: a known difference)
+            return RVector("double", [_lapack_det(data, n)])
         return RVector("double", [float(sign) * mod])
 
 

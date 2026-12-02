@@ -1375,6 +1375,14 @@ PREFLIGHT["format.pval"] = _preflight_coefmat
 PREFLIGHT["printCoefmat"] = _preflight_coefmat
 
 
+def _preflight_det(call, plan):
+    from .mat import preflight_det
+    preflight_det(call, plan)
+
+
+PREFLIGHT["det"] = _preflight_det
+
+
 def _preflight_attr(e, plan):
     from .formula import attr_check
     attr_check(e, plan)
