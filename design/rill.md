@@ -606,7 +606,7 @@ William tried Rill on Nov 30 2026 and his first five commands mostly failed: `su
 | 50 | `iris` | parses | datasets (#3120) |
 | 51 | `mtcars-subset` | parses | datasets (#3120) |
 | 52 | `tapply-aggregate` | parses | `tapply`, `aggregate`, `with` (A3) |
-| 53 | `with` | parses | `tapply`, `aggregate`, `with` (A3) |
+| 53 | `with` | exact |  |
 | 54 | `if-else` | parses | control flow and closures (A1) |
 | 55 | `ifelse` | parses | control flow and closures (A1) |
 | 56 | `for` | parses | control flow and closures (A1) |

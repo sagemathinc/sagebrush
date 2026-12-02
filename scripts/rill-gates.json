@@ -858,6 +858,10 @@
    "decision": "internal",
    "why": "parses only its text = string; a file, connection or URL is refused before any argument runs (design §9)"
   },
+  "builtin:with": {
+   "decision": "internal",
+   "why": "evaluates R in an environment of the data's R values: binds only there, never the host's"
+  },
   "builtin:sqrt": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
