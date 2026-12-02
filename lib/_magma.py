@@ -7798,15 +7798,17 @@ def Divisors(*args):
         if not all(isinstance(t, MTuple) and len(t) == 2 and _int(t[0]) and _int(t[1]) for t in n):
             raise _bad_types("Divisors", (n,), _located("Divisors"))
         # (their number admitted before any is made, and their size: on
-        # average half the bits of the number factored each; a power of 1,
-        # 0 or -1 adds no bits: F[1] := <1, 30000> has 30001 divisors 1)
+        # average half the bits of the number factored each, in up to three
+        # lists at once (the divisors so far, the next ones, the sorted
+        # copy); a power of 1, 0 or -1 adds no bits: F[1] := <1, 30000> has
+        # 30001 divisors 1)
         count, bits = 1, 0
         for p, e in n:
             count *= max(e + 1, 0)
             if count > _COLLECT_MAX:
                 raise _collect_refusal()
             bits += max(e, 0) * max(abs(int(p)) - 1, 0).bit_length()
-        _divisors_admit(count * (bits // 16 + 32))
+        _divisors_admit(3 * count * (bits // 16 + 32))
         ds = [1]
         for p, e in n:
             ds = [d * p ** k for d in ds for k in range(e + 1)]

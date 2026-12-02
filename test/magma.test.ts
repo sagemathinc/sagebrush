@@ -2844,4 +2844,10 @@ test("Divisors of a factorization changed by := is admitted by its divisors' siz
   assert.equal(r.status, 0, r.stderr + r.stdout);
   assert.match(out, /The divisors of this factorization needs about .* but Sagebrush allows/, out);
   assert.ok(out.includes(" 42 ") && out.trim().endsWith("9"), out);
+  // (powers of 1 add no size: 30001 divisors; 2^26200's divisors in up to three lists at once: refused in words,
+  // never a heap abort)
+  const u = spawnSync(process.execPath, ["--max-old-space-size=96", join(__dirname, "..", "src", "cli.js"), "--magma"], { input: "F := Factorization(2); F[1] := <1, 30000>; print #Divisors(F);\nprint 42;\nF[1] := <2, 26200>; print #Divisors(F);\nprint 43;\n", encoding: "utf8", timeout: WALL(120000) });
+  const uo = u.stdout.replace(/\s+/g, " ");
+  assert.equal(u.status, 0, u.stderr + u.stdout);
+  assert.ok(uo.startsWith("30001 42 ") && uo.trim().endsWith("43"), uo);
 });
