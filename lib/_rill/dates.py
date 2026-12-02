@@ -53,6 +53,14 @@ def _without_attrs(x):
     return RVector(x.type, x.data, {"names": names} if names is not None else None)
 
 
+def _unclassed(x):
+    """x as unclass() leaves a Date or difftime for an operator: its names, dim and dimnames kept (R 4.5.3:
+    dim(as.Date(0:3) + matrix(1:4, 2) + 1) is 2 2)."""
+    if not (has_class(x, "Date") or has_class(x, "difftime")):
+        return x
+    return RVector(x.type, x.data, {k: v for k, v in x.attrs.items() if k not in ("class", "units")} or None)
+
+
 def restore(out, x):
     attrs = dict(out.attrs or {})
     attrs.update((k, v) for k, v in x.attrs.items() if k in ("class", "units"))
@@ -450,12 +458,13 @@ def print_value(x, write, opts, quote=True):
         if not x.data:
             write("difftime of length 0\n")
             return
-        with _print_reservation(bare(x)):
+        # (with its dim: a matrix of differences prints as a matrix, R 4.5.3)
+        with _print_reservation(_unclassed(x)):
             if len(x.data) == 1:
                 write("Time difference of %s %s\n" % (fmt.format_real(x.data, opts.digits, opts.scipen)[0], unit))
             else:
                 write("Time differences in " + unit + "\n")
-                fmt.print_value(bare(x), write, opts)
+                fmt.print_value(_unclassed(x), write, opts)
     else:
         out = _without_attrs(x)
         with _print_reservation(out):
@@ -469,9 +478,21 @@ def print_value(x, write, opts, quote=True):
                 fmt.print_value(origin, write, opts)
 
 
-def _op_call(op):
-    return Lang(sym(op), [(None, Lang(sym("unclass"), [(None, sym("e1"))])),
-                          (None, Lang(sym("unclass"), [(None, sym("e2"))]))])
+def _op_call(op, left="e1", right="e2"):
+    return Lang(sym(op), [(None, Lang(sym("unclass"), [(None, sym(left))])),
+                          (None, Lang(sym("unclass"), [(None, sym(right))]))])
+
+
+# the calls R 4.5.3 names in a Date operator's errors and warnings: +.Date's unclass(e1) + unclass(e2), -.Date's
+# unclass(as.Date(e1)) - e2 for a number, and difftime's unclass(time1) - unclass(time2)
+_MINUS_NUMBER = Lang(sym("-"), [(None, Lang(sym("unclass"), [(None, Lang(sym("as.Date"), [(None, sym("e1"))]))])),
+                                (None, sym("e2"))])
+
+
+def _framed(err, *frames):
+    """An error from inside a Date method, under its frames on Rscript's "Calls:" line."""
+    err.frames = list(frames) + list(err.frames or [])
+    return err
 
 
 def arithmetic(sess, call, args):
@@ -479,18 +500,33 @@ def arithmetic(sess, call, args):
     op = call.fn.name
     name = op + ".Date"
     x = args[0][1]
+    if op not in ("+", "-"):
+        # (Ops.Date's error, R 4.5.3: as.Date(0) * 2 is "* not defined for "Date" objects")
+        raise _method(call, "Ops.Date", '%s%s not defined for "Date" objects' % ("unary " if len(args) == 1 else "", op))
     if len(args) == 1:
+        if op == "+":
+            # (+.Date gives a unary + its operand, R 4.5.3)
+            return x
         raise _method(call, name, 'unary %s is not defined for "Date" objects' % op)
     y = args[1][1]
     if has_class(x, "difftime") or has_class(y, "difftime"):
         raise NotSupported("arithmetic mixing Date and difftime values")
-    if op == "+" and _is_date(x) and _is_date(y) or op not in ("+", "-"):
+    if op == "+" and _is_date(x) and _is_date(y):
         raise _method(call, name, 'binary %s is not defined for "Date" objects' % op)
     if op == "-" and not _is_date(x):
         raise _method(call, name, 'can only subtract from "Date" objects')
     if op == "-" and _is_date(y):
-        return _in_unit(_seconds_between(sess, x, y), "days")
-    out = arith(sess, _op_call(op), [(None, bare(x)), (None, bare(y))])
+        within = Lang(sym("difftime"), [(None, sym("e1")), (None, sym("e2")), ("units", chr_(["days"]))])
+        return _in_unit(_seconds_between(sess, x, y, within, name, "difftime"), "days")
+    # (R 4.5.3: the operation runs inside .Date(), under name -> .Date; an error the operation reports without a call
+    # is .Date's)
+    inner = _MINUS_NUMBER if op == "-" else _op_call(op)
+    try:
+        out = arith(sess, inner, [(None, _unclassed(x)), (None, _unclassed(y))])
+    except RError as err:
+        if err.call is None:
+            err.call = Lang(sym(".Date"), [(None, inner)])
+        raise _framed(err, name, ".Date")
     return _date(out)
 
 
@@ -502,7 +538,15 @@ def comparison(sess, call, args):
     for i, v in enumerate(vals):
         if isinstance(v, RVector) and v.type == "character":
             vals[i] = as_date(sess, call, [("x", v)])
-    return compare(sess, call, [(None, bare(v)) for v in vals])
+    # (R 4.5.3: Ops.Date's NextMethod runs the default method, named with the arguments as written in warnings and
+    # errors, `<.default`(d, m); an error R reports without a call is NextMethod's, under Ops.Date -> NextMethod)
+    default = Lang(sym(call.fn.name + ".default"), call.args)
+    try:
+        return compare(sess, default, [(None, _unclassed(v)) for v in vals], op=call.fn.name)
+    except RError as err:
+        if err.call is None:
+            err.call = Lang(sym("NextMethod"), [(None, sym(".Generic"))])
+        raise _framed(err, "Ops.Date", "NextMethod")
 
 
 def difftime(sess, call, args):
@@ -513,7 +557,7 @@ def difftime(sess, call, args):
         raise NotSupported("difftime() outside UTC Date operands")
     u = _arg(args, "units")
     unit = "auto" if u is None else strings._string1(u, "difftime(units =)", call)
-    out = _seconds_between(sess, x, y)
+    out = _seconds_between(sess, x, y, call, "difftime")
     least = min((abs(e) for e in out.data if not vecops._is_na(e)), default=0)
     matches = [name for name in ("auto", *UNIT_SECONDS) if name.startswith(unit)] if unit else []
     if len(matches) != 1:
@@ -527,14 +571,20 @@ def difftime(sess, call, args):
 def _seconds(x):
     """A Date's days as seconds, doubles (R's as.POSIXct of a Date)."""
     with mem.reserve(len(x.data), "double"):
-        return dbl([None if e is None else e * 86400. for e in x.data], bare(x).attrs)
+        return dbl([None if e is None else e * 86400. for e in x.data], _unclassed(x).attrs)
 
 
-def _seconds_between(sess, x, y):
+def _seconds_between(sess, x, y, within=None, *frames):
     """time1 - time2 in seconds: each Date converted to seconds first, then subtracted, in doubles (R 4.5.3:
-    difftime(x + 1/1440, x) is exactly 1 mins, and integer Dates' differences don't overflow)."""
+    difftime(x + 1/1440, x) is exactly 1 mins, and integer Dates' differences don't overflow); its errors under
+    frames, those the subtraction reports without a call in within (difftime's call)."""
     from .base import arith
-    return arith(sess, _op_call("-"), [(None, _seconds(x)), (None, _seconds(y))])
+    try:
+        return arith(sess, _op_call("-", "time1", "time2"), [(None, _seconds(x)), (None, _seconds(y))])
+    except RError as err:
+        if err.call is None:
+            err.call = within
+        raise _framed(err, *frames)
 
 
 def _in_unit(secs, unit):

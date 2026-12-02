@@ -575,11 +575,12 @@ _COMPARE = {"==": lambda a, b: a == b, "!=": lambda a, b: a != b, "<": lambda a,
             "<=": lambda a, b: a <= b, ">=": lambda a, b: a >= b}
 
 
-def compare(sess, call, args):
+def compare(sess, call, args, op=None):
+    """A comparison; op is the operator when call names a method (Ops.Date's `<.default`(d, m))."""
     if any(has_class(v, "Date") for _, v in args):
         from .dates import comparison
         return comparison(sess, call, args)
-    op = call.fn.name
+    op = op or call.fn.name
     x, y = _vec(args[0][1]), _vec(args[1][1])
     _check_attrs(x, y)
     t = max(x.type, y.type, key=RANK.get)

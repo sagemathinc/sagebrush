@@ -298,3 +298,60 @@ seq(as.Date(0), by = "306783379 weeks", length.out = 2)
 seq(as.Date(0), by = "306783378 weeks", length.out = 2)
 #-- date-c-use-names-refused
 as.numeric(c(as.Date(0), use.names = 1))
+#-- date-matrix-ops-keep-dim
+d <- as.Date(0:3) + matrix(1:4, 2, 2)
+dim(d); dim(d + 1); dim(1 + d); dim(d - 1); dim(d + 1:4)
+dim(d - as.Date(1)); dim(as.Date(1) - d)
+d > as.Date(2)
+#-- date-matrix-dimnames-kept
+m <- matrix(1:4, 2, 2, dimnames = list(c("a", "b"), NULL))
+as.Date(0:3) + m + 1
+print(as.Date(0:3) - (as.Date(0:3) + m))
+#-- difftime-matrix-prints-matrix
+d <- as.Date(0:3) + matrix(1:4, 2, 2)
+d - as.Date(1)
+#-- date-compare-non-conformable
+d <- as.Date(0:3) + matrix(1:4, 2, 2)
+d != matrix(1:6, 3)
+#-- date-compare-dims-error
+as.Date(0:1) < matrix(1L)
+#-- date-compare-dims-error-right
+matrix(1L) > as.Date(0:1)
+#-- date-compare-recycling-warning
+as.Date(0:2) < 1:2
+as.Date(0:2) == as.Date(0:1)
+#-- date-arith-recycling-warnings
+as.Date(0:2) - 1:2
+as.Date(0:2) + 1:2
+as.Date(0:2) - as.Date(0:1)
+#-- date-minus-non-conformable
+d <- as.Date(0:3) + matrix(1:4, 2, 2)
+d - matrix(1:6, 3)
+#-- date-plus-non-conformable
+d <- as.Date(0:3) + matrix(1:4, 2, 2)
+matrix(1:6, 3) + d
+#-- date-plus-dims-error
+as.Date(0:2) + matrix(1:2)
+#-- date-minus-dims-error
+as.Date(0:2) - matrix(1:2)
+#-- date-difference-non-conformable
+d <- as.Date(0:3) + matrix(1:4, 2, 2)
+d - (as.Date(0:5) + matrix(1:6, 3))
+#-- date-difference-dims-error
+as.Date(0:2) - (as.Date(0) + matrix(1:2))
+#-- difftime-non-conformable
+d <- as.Date(0:3) + matrix(1:4, 2, 2)
+difftime(d, as.Date(0:5) + matrix(1:6, 3))
+#-- difftime-dims-error
+difftime(as.Date(0:2), as.Date(0) + matrix(1:2))
+#-- date-times-error
+as.Date(0) * 2
+#-- date-times-error-left
+2 * as.Date(0)
+#-- date-intdiv-error
+as.Date(0) %/% 2
+#-- date-unary-plus
++as.Date(0)
+d <- as.Date(0:3) + matrix(1:4, 2, 2); dim(+d)
+#-- format-asis-date-refused
+format(I(as.Date(0:1)), format = "%Y")

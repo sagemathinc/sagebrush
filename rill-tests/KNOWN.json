@@ -431,6 +431,11 @@
    "reason": "c.Date takes use.names as one more date; refused until c()'s dispatch passes it as data (B)",
    "sha256": "42bb34e7e38008e20d65c6de1ceb0aea484c39ba2ce53640a8a66d323adc5d3d"
   },
+  "rill-tests/dates/test_1.R#format-asis-date-refused": {
+   "class": "not-implemented",
+   "reason": "format() of I(d) is R's format.AsIs, which formats element by element with toString (R 4.5.3 gives the full dates and ignores format =); refused until that method is fitted (B)",
+   "sha256": "080521ffe50102f16e9a1462642bdc50bb6f1a2c9cdf4667016c66e2b46ab15c"
+  },
   "rill-tests/parse/test_6.R#surrogate-u-brace": {
    "class": "not-implemented",
    "reason": "strings holding invalid UTF-8 and several warnings in one statement (A1.4)",

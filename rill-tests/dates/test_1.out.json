@@ -833,6 +833,132 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 0 1\n"
+  },
+  {
+   "id": "date-matrix-ops-keep-dim",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 2\n[1] 2 2\n[1] 2 2\n[1] 2 2\n[1] 2 2\n[1] 2 2\n[1] 2 2\n      [,1] [,2]\n[1,] FALSE TRUE\n[2,]  TRUE TRUE\n"
+  },
+  {
+   "id": "date-matrix-dimnames-kept",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-03\" \"1970-01-05\" \"1970-01-07\" \"1970-01-09\"\nTime differences in days\n  [,1] [,2]\na   -1   -3\nb   -2   -4\n"
+  },
+  {
+   "id": "difftime-matrix-prints-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "Time differences in days\n     [,1] [,2]\n[1,]    0    4\n[2,]    2    6\n"
+  },
+  {
+   "id": "date-compare-non-conformable",
+   "status": 1,
+   "stderr": "Error in `!=.default`(d, matrix(1:6, 3)) : non-conformable arrays\nCalls: Ops.Date -> NextMethod\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-compare-dims-error",
+   "status": 1,
+   "stderr": "Error in NextMethod(.Generic) : \n  dims [product 1] do not match the length of object [2]\nCalls: Ops.Date -> NextMethod\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-compare-dims-error-right",
+   "status": 1,
+   "stderr": "Error in NextMethod(.Generic) : \n  dims [product 1] do not match the length of object [2]\nCalls: Ops.Date -> NextMethod\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-compare-recycling-warning",
+   "status": 0,
+   "stderr": "Warning message:\nIn `<.default`(as.Date(0:2), 1:2) :\n  longer object length is not a multiple of shorter object length\nWarning message:\nIn `==.default`(as.Date(0:2), as.Date(0:1)) :\n  longer object length is not a multiple of shorter object length\n",
+   "stdout": "[1]  TRUE  TRUE FALSE\n[1]  TRUE  TRUE FALSE\n"
+  },
+  {
+   "id": "date-arith-recycling-warnings",
+   "status": 0,
+   "stderr": "Warning message:\nIn unclass(as.Date(e1)) - e2 :\n  longer object length is not a multiple of shorter object length\nWarning message:\nIn unclass(e1) + unclass(e2) :\n  longer object length is not a multiple of shorter object length\nWarning message:\nIn unclass(time1) - unclass(time2) :\n  longer object length is not a multiple of shorter object length\n",
+   "stdout": "[1] \"1969-12-31\" \"1969-12-31\" \"1970-01-02\"\n[1] \"1970-01-02\" \"1970-01-04\" \"1970-01-04\"\nTime differences in days\n[1] 0 0 2\n"
+  },
+  {
+   "id": "date-minus-non-conformable",
+   "status": 1,
+   "stderr": "Error in unclass(as.Date(e1)) - e2 : non-conformable arrays\nCalls: -.Date -> .Date\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-plus-non-conformable",
+   "status": 1,
+   "stderr": "Error in unclass(e1) + unclass(e2) : non-conformable arrays\nCalls: +.Date -> .Date\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-plus-dims-error",
+   "status": 1,
+   "stderr": "Error in .Date(unclass(e1) + unclass(e2)) : \n  dims [product 2] do not match the length of object [3]\nCalls: +.Date -> .Date\nIn addition: Warning message:\nIn unclass(e1) + unclass(e2) :\n  longer object length is not a multiple of shorter object length\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-minus-dims-error",
+   "status": 1,
+   "stderr": "Error in .Date(unclass(as.Date(e1)) - e2) : \n  dims [product 2] do not match the length of object [3]\nCalls: -.Date -> .Date\nIn addition: Warning message:\nIn unclass(as.Date(e1)) - e2 :\n  longer object length is not a multiple of shorter object length\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-difference-non-conformable",
+   "status": 1,
+   "stderr": "Error in unclass(time1) - unclass(time2) : non-conformable arrays\nCalls: -.Date -> difftime\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-difference-dims-error",
+   "status": 1,
+   "stderr": "Error in difftime(e1, e2, units = \"days\") : \n  dims [product 2] do not match the length of object [3]\nCalls: -.Date -> difftime\nIn addition: Warning message:\nIn unclass(time1) - unclass(time2) :\n  longer object length is not a multiple of shorter object length\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "difftime-non-conformable",
+   "status": 1,
+   "stderr": "Error in unclass(time1) - unclass(time2) : non-conformable arrays\nCalls: difftime\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "difftime-dims-error",
+   "status": 1,
+   "stderr": "Error in difftime(as.Date(0:2), as.Date(0) + matrix(1:2)) : \n  dims [product 2] do not match the length of object [3]\nIn addition: Warning message:\nIn unclass(time1) - unclass(time2) :\n  longer object length is not a multiple of shorter object length\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-times-error",
+   "status": 1,
+   "stderr": "Error in Ops.Date(as.Date(0), 2) : * not defined for \"Date\" objects\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-times-error-left",
+   "status": 1,
+   "stderr": "Error in Ops.Date(2, as.Date(0)) : * not defined for \"Date\" objects\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-intdiv-error",
+   "status": 1,
+   "stderr": "Error in Ops.Date(as.Date(0), 2) : %/% not defined for \"Date\" objects\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-unary-plus",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-01\"\n[1] 2 2\n"
+  },
+  {
+   "id": "format-asis-date-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-01\" \"1970-01-02\"\n"
   }
  ],
  "file": "rill-tests/dates/test_1.R",
