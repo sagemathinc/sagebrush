@@ -62,7 +62,7 @@ function world() {
     if (method === "POST" && p === "/issues") { const i = { number: nextIssue++, title: body.title, body: body.body, labels: body.labels, state: "open", user: { login: "github-actions[bot]" }, edits: [], created_at: stamp() }; issues.set(i.number, i); return i; }
     if (method === "PATCH" && (m = /^\/issues\/(\d+)$/.exec(p)) && body.state === "closed" && faults.closeFails > 0) { faults.closeFails--; throw new Error("PATCH answered 503"); }
     if (method === "PATCH" && /^\/issues\/\d+$/.test(p) && body.body && faults.bodyFails > 0) { faults.bodyFails--; throw new Error("PATCH answered 503"); }
-    if (method === "PATCH" && (m = /^\/issues\/(\d+)$/.exec(p))) { const i = issues.get(Number(m[1])); Object.assign(i, body); if (body.body) i.edits.push("github-actions"); return {}; }
+    if (method === "PATCH" && (m = /^\/issues\/(\d+)$/.exec(p))) { const i = issues.get(Number(m[1])); Object.assign(i, body); if (body.body) i.edits.push("github-actions"); if (body.state === "closed" && !i.closed_at) i.closed_at = stamp(); return {}; }
     if (method === "POST" && /^\/issues\/\d+\/comments$/.test(p)) return {};
     throw new Error(`unexpected ${method} ${p}`);
   };
@@ -468,5 +468,36 @@ for (const [what, setup] of [
     assert.ok(parseBlock(w.issues.get(100).body).held.includes(8) && w.issues.get(100).state === "closed", `${clearing}: then recorded and cleared`);
     n += 4;
   }
+}
+// ---- SEC on #3331 at 2c58cdb1: a closed incident without its close time stops the pass before writes
+{
+  const w = world();
+  w.group(M[10], [1], { census: "failure" });
+  await w.run(w.group(M[10], [2], { census: "failure" }));
+  await w.run(w.group(M[11], [6], { census: "success" }));
+  delete w.issues.get(100).closed_at;
+  w.group(M[11], [9], { changes: "failure" }, "failure", { steps: [{ name: HOLD_STEP, conclusion: "failure" }] });
+  const before = w.writes.length;
+  await assert.rejects(w.run(w.nightly(M[30], { modes: "success" })), /close time can't be read: .*nothing written/);
+  assert.equal(w.writes.length, before);
+  n += 2;
+}
+// (times are compared as instants: an incident closed at H.500 is still open at H, though "…H.500Z" < "…HZ" as text)
+{
+  const w = world();
+  w.group(M[10], [1], { census: "failure" });
+  await w.run(w.group(M[10], [2], { census: "failure" }));
+  w.group(M[10], [3], { modes: "failure" });
+  await w.run(w.group(M[10], [4], { modes: "failure" }));
+  const h = w.group(M[10], [9], { changes: "failure" }, "failure", { steps: [{ name: HOLD_STEP, conclusion: "failure" }] });
+  await w.run(w.group(M[11], [6], { census: "success", modes: "failure" }));
+  // (take #9 off #100 again and close #100 half a second after #9 ran; the next pass must put #9 back on #100)
+  const i = w.issues.get(100), b = parseBlock(i.body);
+  i.body = renderBody({ ...b, held: b.held.filter((x) => x !== 9) }, REPO);
+  i.closed_at = w.runs.get(h).created_at.replace("Z", ".500Z");
+  await w.run(w.nightly(M[9], { other: "success" }));
+  assert.ok(parseBlock(w.issues.get(100).body).held.includes(9), "#9 on #100, open (by half a second) when it ran");
+  assert.ok(!parseBlock(w.issues.get(101).body).held.includes(9), "not on #101");
+  n += 2;
 }
 console.log(`queue health: ${n} checks pass`);

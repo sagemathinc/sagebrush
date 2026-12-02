@@ -172,6 +172,9 @@ export async function health({ api, repo, runId, now = new Date() }) {
   const heldRuns = [];
   if (incidents.length) {
     if (incidents.some((x) => !ISO.test(x.created_at ?? ""))) throw new Error("an incident's creation time can't be read: held groups can't be attributed; nothing written");
+    // (a closed incident's close time too: without it an old incident would look open and take a later held group,
+    // SEC on #3331; an open one has none)
+    if (clearedRecently.some((x) => !ISO.test(x.closed_at ?? ""))) throw new Error("a closed incident's close time can't be read: held groups can't be attributed; nothing written");
     const since = incidents.map((x) => x.created_at).sort()[0];
     const runs = [];
     for (let page = 1; ; page++) {
@@ -216,12 +219,17 @@ export async function health({ api, repo, runId, now = new Date() }) {
   const reconcileHeld = async () => {
     const byNumber = new Map();
     for (const x of [...open, ...clearedRecently]) if (!byNumber.has(x.number)) byNumber.set(x.number, x);
-    const all = [...byNumber.values()].sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : a.number - b.number));
+    // (times compared as parsed instants, never as strings: "…01Z" and "…01.500Z" don't sort as text does, SEC on #3331;
+    // every time was validated in the scan above)
+    const t = (iso) => Date.parse(iso);
+    const openNumbers = new Set(open.map((o) => o.number));
+    const all = [...byNumber.values()].sort((a, b) => t(a.created_at) - t(b.created_at) || a.number - b.number);
     if (!all.length) return;
     const adds = new Map();
     for (const h of heldRuns) {
-      const openThen = all.filter((x) => x.created_at <= h.created_at && (!x.closed_at || x.closed_at >= h.created_at));
-      const target = openThen[0] ?? [...all].reverse().find((x) => x.created_at <= h.created_at) ?? all[0];
+      const at = t(h.created_at);
+      const openThen = all.filter((x) => t(x.created_at) <= at && (openNumbers.has(x.number) || t(x.closed_at) >= at));
+      const target = openThen[0] ?? [...all].reverse().find((x) => t(x.created_at) <= at) ?? all[0];
       const list = adds.get(target.number) ?? [];
       list.push(...h.prs);
       adds.set(target.number, list);
