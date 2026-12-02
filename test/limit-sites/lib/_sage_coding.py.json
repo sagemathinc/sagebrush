@@ -1,0 +1,12 @@
+{
+ "lib/_sage_coding.py :: _gs_decoding_radius :: tau = _gs_max_radius(C._length, C._dimension) #0": {
+  "class": "none",
+  "owner": "coding theory",
+  "reason": "the largest Guruswami-Sudan radius below the Johnson bound, a mathematical maximum, not a cap"
+ },
+ "lib/_sage_coding.py :: _gs_max_radius :: def _gs_max_radius(n, k): #0": {
+  "class": "none",
+  "owner": "coding theory",
+  "reason": "the largest Guruswami-Sudan radius below the Johnson bound, a mathematical maximum, not a cap"
+ }
+}

@@ -211,8 +211,9 @@ export function check(all, workflows) {
 // suite has its own temporary site, Chromium profile and DevTools port
 // (0, as CDP_PORT is unset), so concurrent suites share only the step's
 // read-only site server. web-browser/latex runs test-latex-page in two
-// parts at once (LATEX_PAGE_PART).
-export const WORKERS = { "web-runner": 3, "web-browser/latex": 2 };
+// parts at once (LATEX_PAGE_PART). web-runner-sync.1 runs test-doc-sync in two parts at once
+// (DOC_SYNC_PART): one at a time it took the whole job, about 8 minutes.
+export const WORKERS = { "web-runner": 3, "web-browser/latex": 2, "web-runner-sync.1": 2 };
 
 export function shard(runs, spec) {
   if (spec === undefined) return runs;
