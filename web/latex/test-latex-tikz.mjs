@@ -477,6 +477,17 @@ section("plot", () => {
   const nv = draw("\\foreach \\t in {2,3} { \\node at (\\t,0) {variable=\\t}; }");
   check("plot-variable-in-node-text", /variable=2/.test(nv) && /variable=3/.test(nv) && !/variable=\\t/.test(nv) && !/can.t typeset/.test(nv)
     && JSON.stringify(sh("\\foreach \\t in {2} { \\draw[variable={\\t},domain=0:1,samples=3] plot (\\t,\\t); }")) === JSON.stringify([[0, 0], [0.5, 0.5], [1, 1]]), nv.slice(0, 400));
+  // (a node's options aren't a declaration either: label={variable=\\t} gets the value, as PGF 3.1.11a shows variable=2
+  //  and variable=3; a "[" in math, $a\\in[0,1)$, leaves a following plot's declaration read, through (0,0), (0.5,0.5),
+  //  (1,1) cm, as PGF draws it)
+  const lv = draw("\\foreach \\t in {2,3} { \\node[label={variable=\\t}] at (\\t,0) {}; }");
+  const iv = draw("\\foreach \\t in {2} { \\node at (0,2) {$a\\in[0,1)$}; \\draw[variable=\\t,domain=0:1,samples=3] plot (\\t,\\t); }");
+  check("plot-variable-in-node-options-and-math", /variable=2/.test(lv) && /variable=3/.test(lv) && !/can.t/.test(lv) && !/can.t read/.test(iv)
+    && JSON.stringify(points(iv).map(([x, y]) => [+(x / CM).toFixed(3), +(y / CM).toFixed(3)])) === JSON.stringify([[0, 0], [0.5, 0.5], [1, 1]]), [lv.slice(0, 300), iv.slice(0, 300)]);
+  // (inside braces in a path's options, every node/.style={variable=\\t}, it is another key's value, not the path's
+  //  declaration: \\t is the \\foreach's, y = 2 cm)
+  check("plot-variable-braced-value", JSON.stringify(sh("\\foreach \\t in {2} { \\draw[domain=0:1,samples=3,every node/.style={variable=\\t}] plot (\\x,\\t); }")) === JSON.stringify([[0, 2], [0.5, 2], [1, 2]]),
+    (() => { try { return sh("\\foreach \\t in {2} { \\draw[domain=0:1,samples=3,every node/.style={variable=\\t}] plot (\\x,\\t); }"); } catch (e) { return String(e.message); } })());
   // (an inline node before -- plot is drawn)
   check("plot-inline-node", /class="tikz-n"/.test(draw("\\draw (0,0) -- node {a} plot coordinates {(1,0) (2,0)};")), null);
   check("plot-pgfmath-stray-paren", evalMath("(2)^2)").v === 4 && evalMath("1+2)*3").v === 9 && evalMath("2*3)+4").v === 10 && evalMath("(1+2))*3").v === 9 && evalMath("2)-4").v === -2, null);
