@@ -1,0 +1,32 @@
+{
+ "engine/bigint/src/ntt_core.rs :: new :: assert!(log <= max_root_log); #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "NTT implementation metadata, internal invariants, routing thresholds, and test stress values; these sites refuse no user computation"
+ },
+ "engine/bigint/src/ntt_core.rs :: new :: pub(crate) fn new(p: W, primitive_root: W, max_root_log: u32, log: u32) -> Table<W> { #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "NTT implementation metadata, internal invariants, routing thresholds, and test stress values; these sites refuse no user computation"
+ },
+ "engine/bigint/src/ntt_core.rs :: table_cached :: let built = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| Table::new(p, primitive_root, max_root_log, log))); #0": {
+  "class": "none",
+  "owner": "series ops",
+  "reason": "the series ops' derived bounds, counters, saturating overflow (refused by a cap's own site), a metered gcd's limit, an internal shape assert or a test assertion: refuses nothing itself"
+ },
+ "engine/bigint/src/ntt_core.rs :: table_cached :: max_root_log: u32, #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "NTT implementation metadata, internal invariants, routing thresholds, and test stress values; these sites refuse no user computation"
+ },
+ "engine/bigint/src/ntt_core.rs :: table_cached :: max_tables: usize, #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "NTT implementation metadata, internal invariants, routing thresholds, and test stress values; these sites refuse no user computation"
+ },
+ "engine/bigint/src/ntt_core.rs :: table_cached :: while !cache.is_empty() && (cache.len() >= max_tables || total > CACHE_BYTES) { #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "NTT implementation metadata, internal invariants, routing thresholds, and test stress values; these sites refuse no user computation"
+ }
+}

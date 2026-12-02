@@ -262,7 +262,10 @@ async function cases() {
     c("T-B2", JSON.parse(r1.text).as === "a" && acc?.first_day === 1 && br === null && JSON.parse(r2.text).as === "b" && br2?.first_day === 1, `${r1.text} ${J(acc)} ${J(br)}; expired ${r2.text} ${J(br2)}`); }
 
   // T-B3: the 11th ping in a minute from one IP gets 429 and counts nothing
+  // (Miniflare's limiter counts in fixed windows of the real clock, minute-aligned, which the pinned clock does not
+  // reach: a burst across a minute's start would see its count restart, so it starts with 5 s of its minute left or more)
   { await wipe(); const ip = freshIp(); let st = [];
+    { const left = 60000 - (Date.now() % 60000); if (left < 5000) await sleep(left + 100); }
     for (let i = 0; i < 11; i++) st.push((await ping({ ip })).status);
     const b = await row(ymd(T0), "browser");
     c("T-B3", st.slice(0, 10).every((x) => x === 200) && st[10] === 429 && b?.first_day === 10, `${st.join()} ${J(b)}`); }
