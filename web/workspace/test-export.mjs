@@ -1579,7 +1579,7 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
     // (the bound is this machine's own plain read of the same records, measured just above, with a margin: the task is
     // IndexedDB handing back one value in one piece, whose time is the host's, not the export's (CI: 203 to 210 ms on
     // busy 4-vCPU runners, the plain read there 244 ms); an export that added work to a read would still show)
-    check(att.inside.every((d) => d <= readBound(plainNear)), "…and each record's read no longer than this machine's plain read of it allows, " + readBound(plainNear) + " ms (D-3, daybreak2's exception; plain read " + plainNear + " ms): " + JSON.stringify(att.inside));
+    check(att.inside.every((d) => d <= readBound(plainNear)), "…and each record's read no longer than this machine's plain read of it allows, " + readBound(plainNear) + " ms (D-3's exception; plain read " + plainNear + " ms): " + JSON.stringify(att.inside));
     const cancelIn = async (label, hook) => {
       await hooks(`${hook}: (p) => { if (!/^\\/Near\\./.test(p) || window.__clickAt) return; setTimeout(() => { const b = [...document.querySelectorAll(".sbfprev button")].find((x) => x.textContent === "Cancel"); window.__clickAt = performance.now(); b?.click(); }, 150); }`);
       await ev(`(() => { window.__clickAt = 0; window.__cancelledAt = 0; new MutationObserver(() => { if (!window.__cancelledAt && /The export was cancelled/.test(document.querySelector(".sbfprev")?.textContent ?? "")) window.__cancelledAt = performance.now(); }).observe(document.body, { subtree: true, childList: true, characterData: true }); return 1; })()`);
