@@ -135,25 +135,21 @@ function dataDir(raw: string | undefined): string {
 }
 
 /**
- * An exclusive lock held as long as the returned handle is open: an exclusive SQLite transaction on its own file, which
- * the operating system drops if the process dies.  Null if another process holds it.
- * (Tried again for up to 250 ms: two processes taking it at the same moment can each see the other's passing shared
- * lock and both be refused, with busy_timeout 0, so neither would hold it; two inits at once then both failed (CI,
- * Dec 2 2026; 6 in 60 in a probe, none in 60 with this). A lock really held is still refused, 250 ms later.)
+ * An exclusive lock held as long as the returned handle is open: SQLite's reserved lock on its own file (BEGIN
+ * IMMEDIATE, nothing written), which the operating system drops if the process dies.  Null if another process holds it.
+ * (Not BEGIN EXCLUSIVE: that also waits out every shared lock, and each contender holds one for a moment on its way
+ * in, so two at once could both be refused, e.g. two inits, neither making the admin.  Only one can hold the reserved
+ * lock, and a shared one never blocks it.  Nothing is written, so a crash leaves no journal to roll back.)
  */
 export function takeLock(file: string): Database | null {
   const db = new Database(file, { create: true });
   db.exec("PRAGMA busy_timeout = 0");
-  const until = Date.now() + 250;
-  for (;;) {
-    try {
-      db.exec("BEGIN EXCLUSIVE");
-      db.exec("CREATE TABLE IF NOT EXISTS held (at INTEGER)");
-      return db;
-    } catch {
-      if (Date.now() >= until) { db.close(); return null; }
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
-    }
+  try {
+    db.exec("BEGIN IMMEDIATE");
+    return db;
+  } catch {
+    db.close();
+    return null;
   }
 }
 
@@ -562,8 +558,8 @@ async function check(argv: string[]) {
   // below: what reached the disk is unknown until a reboot and serve's check)
   let diskGood = false;
   {
-    // (the record and whether a server runs, taken together: sampleRecord.  A server that stopped during takeLock's wait
-    // wrote "clean", one that started wrote "armed")
+    // (the record and whether a server runs, taken together: sampleRecord.  A server that stopped between the probe
+    // and the read wrote "clean", one that started wrote "armed")
     const lockFile = paths(dir).serverLock;
     const { rec, running } = sampleRecord(() => existsSync(lockFile) ? takeLock(lockFile) ?? "held" : "absent", () => readRecord(paths(dir).state));
     const good = rec?.state === "clean" || (running && rec?.state === "armed");

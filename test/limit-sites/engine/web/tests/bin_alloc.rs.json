@@ -1,0 +1,77 @@
+{
+ "engine/web/tests/bin_alloc.rs ::  :: use sagebrush_web::nmod_ops::{DIV_MAX_LEN, GCD_MAX_LEN, MUL_MAX_LEN}; #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary transport's parser, op and allocation tests; refuses nothing itself"
+ },
+ "engine/web/tests/bin_alloc.rs :: binary_calls_allocate_only_within_their_reservation :: (\"nmod_poly_divrem\", NTT_P, DIV_MAX_LEN, (1 << 14) + 1), #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary transport's parser, op and allocation tests; refuses nothing itself"
+ },
+ "engine/web/tests/bin_alloc.rs :: binary_calls_allocate_only_within_their_reservation :: (\"nmod_poly_divrem\", P, DIV_MAX_LEN, (1 << 14) + 1), #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary transport's parser, op and allocation tests; refuses nothing itself"
+ },
+ "engine/web/tests/bin_alloc.rs :: binary_calls_allocate_only_within_their_reservation :: (\"nmod_poly_divrem\", P, DIV_MAX_LEN, 59), #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary transport's parser, op and allocation tests; refuses nothing itself"
+ },
+ "engine/web/tests/bin_alloc.rs :: binary_calls_allocate_only_within_their_reservation :: (\"nmod_poly_divrem\", P, DIV_MAX_LEN, 60), #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary transport's parser, op and allocation tests; refuses nothing itself"
+ },
+ "engine/web/tests/bin_alloc.rs :: binary_calls_allocate_only_within_their_reservation :: (\"nmod_poly_gcd\", NTT_P, GCD_MAX_LEN, GCD_MAX_LEN - 1), #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary transport's parser, op and allocation tests; refuses nothing itself"
+ },
+ "engine/web/tests/bin_alloc.rs :: binary_calls_allocate_only_within_their_reservation :: (\"nmod_poly_gcd\", P, GCD_MAX_LEN, GCD_MAX_LEN), #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary transport's parser, op and allocation tests; refuses nothing itself"
+ },
+ "engine/web/tests/bin_alloc.rs :: binary_calls_allocate_only_within_their_reservation :: (\"nmod_poly_mul\", NTT_P, MUL_MAX_LEN, MUL_MAX_LEN), #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary transport's parser, op and allocation tests; refuses nothing itself"
+ },
+ "engine/web/tests/bin_alloc.rs :: binary_calls_allocate_only_within_their_reservation :: (\"nmod_poly_mul\", P, MUL_MAX_LEN, MUL_MAX_LEN), #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary transport's parser, op and allocation tests; refuses nothing itself"
+ },
+ "engine/web/tests/bin_alloc.rs :: binary_calls_allocate_only_within_their_reservation :: assert_eq!((g, first), (wire::ERROR_REPLY_MAX, \"nmod_poly_mul\".len())); #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary transport's parser, op and allocation tests; refuses nothing itself"
+ },
+ "engine/web/tests/bin_alloc.rs :: binary_calls_allocate_only_within_their_reservation :: assert_eq!((g, first), (wire::ERROR_REPLY_MAX, wire::ERROR_REPLY_MAX), \"request {i}: only the error reply\"); #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary transport's parser, op and allocation tests; refuses nothing itself"
+ },
+ "engine/web/tests/bin_alloc.rs :: binary_calls_allocate_only_within_their_reservation :: assert_eq!(wire::parse_reply(&out).unwrap(), Err((wire::Code::Cap as u16, 0))); #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary transport's parser, op and allocation tests; refuses nothing itself"
+ },
+ "engine/web/tests/bin_alloc.rs :: binary_calls_allocate_only_within_their_reservation :: bad.push(req(\"nmod_poly_mul\", 101, &[&vec![1; MUL_MAX_LEN + 1], &small])); #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary transport's parser, op and allocation tests; refuses nothing itself"
+ },
+ "engine/web/tests/bin_alloc.rs :: binary_calls_allocate_only_within_their_reservation :: bad.push(req(\"nmod_poly_mul\", 101, &[&vec![1; MUL_MAX_LEN], &vec![1; MUL_MAX_LEN + 3]])); #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary transport's parser, op and allocation tests; refuses nothing itself"
+ },
+ "engine/web/tests/bin_alloc.rs :: binary_calls_allocate_only_within_their_reservation :: let (a, b) = (rand_poly(&mut s, MUL_MAX_LEN, P), rand_poly(&mut s, MUL_MAX_LEN, P)); #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary transport's parser, op and allocation tests; refuses nothing itself"
+ }
+}
