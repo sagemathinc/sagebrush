@@ -380,4 +380,18 @@ for (const [what, setup] of [
   assert.equal(w.writes.length, before, "no write");
   n += 2;
 }
+// (TESTS on #3331: 101 held groups across the page boundary, only the newest pass running: the oldest is recorded too)
+{
+  const w = world();
+  w.group(M[10], [1], { census: "failure" });
+  await w.run(w.group(M[10], [2], { census: "failure" }));
+  const ids = [];
+  for (let k = 0; k < 101; k++) ids.push(w.group(M[10], [6000 + k], { changes: "failure" }, "failure", { steps: [{ name: HOLD_STEP, conclusion: "failure" }] }));
+  await w.run(ids.at(-1));
+  const held = parseBlock(w.issues.get(100).body).held;
+  assert.ok(held.includes(6000) && held.includes(6100), "the oldest (page 2) and the newest recorded");
+  assert.equal(held.length, 2 + 101);
+  assert.ok(w.reads.some((r) => r.includes("event=merge_group&status=failure") && /[?&]page=2(&|$)/.test(r)), "page 2 read");
+  n += 3;
+}
 console.log(`queue health: ${n} checks pass`);
