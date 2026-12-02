@@ -11,7 +11,7 @@ NA).  Every result's size is reserved before it is built (§8.5).
 """
 
 from . import fmt, mem
-from .eval import LAZY_DOTS, LazyArg, NotSupported, RError, _argument_order, _named, force_arg
+from .eval import LazyArg, NotSupported, RError, _argument_order, _named, force_arg
 from .values import MISSING, NULL, Lang, RList, RVector, Sym, cplx_of, cplx_parts, sym
 
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
@@ -712,8 +712,8 @@ def outer(sess, call, args):
 
 
 def _outer_apply(sess, f, name, fun_call, x, y, xr, yr, extra, nx, ny, xn, yn):
-    """FUN(X, Y, ...) on the extended operands, as R calls it: the extra arguments, unevaluated until now
-    (eval.LAZY_DOTS), evaluated first for eager targets, then a function's arguments matched and an
+    """FUN(X, Y, ...) on the extended operands, as R calls it: the extra arguments, unevaluated until now,
+    evaluated first (a nested outer forces them as R does), then a function's arguments matched and an
     operator's count checked; errors and warnings under FUN(X, Y, ...), "Calls: outer -> FUN" from
     inside a closure; the result's own attributes kept under its new dim."""
     from .args import Closure
@@ -725,7 +725,9 @@ def _outer_apply(sess, f, name, fun_call, x, y, xr, yr, extra, nx, ny, xn, yn):
     closure = isinstance(sig, Closure)
     # (the extra arguments, evaluated now, after FUN is found; an unused one is reported by its value, R 4.5.3:
     # outer(1, 1, "dnorm", foo = cat("x")) prints x, then "unused argument (foo = NULL)")
-    lazy = name in LAZY_DOTS
+    # (forwarded unevaluated only to a nested outer, whose dots R forces as its own body asks; rm and with take
+    # their arguments as language of their own, so they get the values, as before)
+    lazy = name == "outer"
     if not lazy:
         extra = [(n, force_arg(sess, v)) for n, v in extra]
     plan = None
