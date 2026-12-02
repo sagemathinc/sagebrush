@@ -221,7 +221,7 @@ jobs:
         run: |
           mapfile -d '' files < <(find dist/test target -maxdepth 1 -type f -name '*.test.js' ! -name 'magma.test.js' ! -name 'matlab.test.js' ! -name 'sprig*.test.js' -print0 | sort -z)
           node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" --test-shard=${{ matrix.shard }}/2 "${files[@]}"
-      # (read-only memory telemetry: the cgroup this step runs in, which is the whole job so far, its
+      # (read-only memory and CPU telemetry: the cgroup this step runs in, which is the whole job so far, its
       # install, build and every test of the shard, not the parity test alone; printed even when a step before failed;
       # a file that is missing or unreadable is printed as unavailable, never as 0)
       - name: memory telemetry, this job's cgroup
@@ -233,6 +233,10 @@ jobs:
           for f in memory.peak memory.max memory.events; do show "/sys/fs/cgroup${cg}/$f"; done
           echo "== MemTotal"
           grep '^MemTotal:' /proc/meminfo || echo unavailable
+          # (the CPU model: a shard's tests all run about 1.4x slower on some hosted runners than on others, 20+ min
+          # against 13, so a slow shard is read against the machine it ran on)
+          echo "== CPU"
+          grep -m1 '^model name' /proc/cpuinfo || echo unavailable
 
   # (Sprig's suites in their own job, so its corpus and memory pins don't push a
   # node-tests shard past 10 minutes; node-tests and engine-node exclude sprig* in
@@ -320,7 +324,9 @@ jobs:
   checks:
     needs: [changes, wasm-modules]
     if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && (needs.changes.outputs.node == 'true' || needs.changes.outputs.web == 'true' || needs.changes.outputs.size_inputs == 'true')) }}
-    runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    # (on GitHub's runners until the r18.10 runner image: this job failed its Q7 canary on r18.9, run 46456216150;
+    #  back to SB_CI_RUNNER, and into scripts/ci-runner-jobs.json, once it passes Q7 on the new image)
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -379,6 +385,8 @@ jobs:
           python3 test/sage_shim_index.py
           node scripts/pypi-import.mjs --check
           node scripts/tzdata-import.mjs --check
+          node dist/src/cli.js engine/py/test_series_ops.py
+          node dist/src/cli.js engine/py/test_poly_mul.py
           scripts/sync-python-package.sh --check
           node scripts/gen-viewer3d.mjs --check
           node cdn/build.mjs --check
@@ -754,6 +762,7 @@ jobs:
           (cd web/test-workers && npm ci --silent)
           # (the hosted site's own install and core's generated site files, as the cloud repository's overlaid web/site had them)
           if [ "${{ startsWith(matrix.shard, 'hosted-') }}" = true ]; then node web/cloud/prepare-site.mjs && (cd web/cloud/site && npm ci --silent); fi
+          if [ "${{ matrix.shard }}" = hosted-portable ]; then (cd web/cloud/portable && npm ci --silent); fi
       - name: sharing and sync (web-sync.1, about 3 min)
         if: matrix.shard == 'core'
         run: |
@@ -839,6 +848,12 @@ jobs:
         if: matrix.shard == 'hosted-tiered'
         timeout-minutes: 20
         run: node scripts/web-tests.mjs run web-sync.13
+      # (the portable server, MS-RSL: the cloud repository's portable job; its suites are .ts files run by bun, listed in
+      # web/cloud/ci-portable.sh)
+      - name: the portable server's suites and built-in sign-in's (hosted-portable)
+        if: matrix.shard == 'hosted-portable'
+        timeout-minutes: 30
+        run: bash web/cloud/ci-portable.sh "$RUNNER_TEMP/portable"
 
   # "Export all current files (.zip)" (E1): its browser test.  The scale test's CI pass, the controls (each rule
   # undone in a copy of the chunk, its named check failing) and the campaign check run in the long tier (export-controls).
@@ -1279,11 +1294,14 @@ jobs:
           (cd ~/sb-webkit-debs && ls | grep '\.deb$' || true) > "$RUNNER_TEMP/debs-restored"
           mkdir -p ~/sb-webkit-debs/partial  # (after the check, which leaves only verified .debs)
           printf 'Dir::Cache::Archives "%s/";\nAcquire::Retries "5";\n' ~/sb-webkit-debs | sudo tee /etc/apt/apt.conf.d/99sb-webkit-debs > /dev/null
-      - name: "Playwright's WebKit, pinned"
+      # (WebKit and Firefox in one install, so apt reads its lists once and Firefox's packages are cached with
+      # WebKit's: a second install read them again, uncached, and stalled on a mirror for its whole 10 minutes,
+      # run 46642781460, Dec 1)
+      - name: "Playwright's WebKit and Firefox, pinned"
         timeout-minutes: 10
         run: |
           mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && echo '{"private": true}' > package.json
-          npm i --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION" && npx playwright install --with-deps webkit
+          npm i --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION" && npx playwright install --with-deps webkit firefox
       - name: WebKit's apt packages, saved if this run downloaded one the cache lacked
         id: debs-new
         if: ${{ !cancelled() && steps.debs-key.outcome == 'success' }}
@@ -1312,9 +1330,6 @@ jobs:
       - name: the LaTeX source pane's textarea and the lines behind it wrap alike in WebKit (the caret where the text goes)
         timeout-minutes: 3
         run: BROWSER=webkit PLAYWRIGHT="$RUNNER_TEMP/pw" node web/latex/test-latex-webkit-wrap.mjs
-      - name: "Playwright's Firefox, pinned"
-        timeout-minutes: 10
-        run: cd "$RUNNER_TEMP/pw" && npx playwright install --with-deps firefox
       - name: code runs in the sandboxed runner in Firefox (a shared notebook and the notebook page)
         timeout-minutes: 5
         run: |
@@ -1332,13 +1347,15 @@ jobs:
       fail-fast: false
       matrix:
         # (the groups a change selects, scripts/ci-paths.mjs webGroups: all of notebook, preload, latex, board-a, board-b, board-c,
-        # board-unit, terminal and remote-preview on the full tier, a core web, runtime or workflow change; packed into at
-        # most four jobs, ci-paths WEB_BUCKETS, since the CI capacity ruling, Nov 22 2026: board, notebook, remote-terminal
-        # and latex)
+        # board-unit, terminal and remote-preview on the full tier, a core web, runtime or workflow change; packed into a
+        # few jobs, ci-paths WEB_BUCKETS, since the CI capacity ruling, Nov 22 2026: board, board-b, notebook,
+        # remote-preview, terminal (with space) and latex, since Dec 1 2026)
         include: ${{ fromJSON(needs.changes.outputs.web_matrix) }}
-    runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
-    # (each job about 11 min or less since notebook and remote-preview are apart: notebook about 10 and space under 1,
-    # remote compute's preview and the terminal about 8 and 3, board and latex less)
+    # (on GitHub's runners until the r18.10 runner image: this job failed its Q7 canary on r18.9, run 46456216150;
+    #  back to SB_CI_RUNNER, and into scripts/ci-runner-jobs.json, once it passes Q7 on the new image)
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    # (each job's groups about 10 min or less since Dec 1 2026: notebook about 10, remote compute's preview about 9,
+    # board about 8, board-b about 9, latex about 7.5, space and the terminal about 6)
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -1622,7 +1639,12 @@ jobs:
     needs: changes
     if: (github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_smoke == 'true'
     runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
-    timeout-minutes: 15
+    timeout-minutes: 25
+    # (line-table debug info only, in CI: the test profile is opt-level 3 with full debuginfo, and the
+    # workspace's own crates rebuild on every run (the cache keeps dependencies). Measured on 4 CPUs:
+    # the build 185 s against 248 s, the target directory 5.6 GB against 14 GB; backtraces keep file:line)
+    env:
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: detect CI CPU quota
@@ -1641,8 +1663,39 @@ jobs:
       # run must not pass for this one's)
       - name: clear the Smith estimate report
         run: rm -f engine/target/tmp/smith-estimate-rows.txt
+      # (cargo-nextest, a pinned release checked against its published sha256: it runs every test
+      # binary's tests in parallel, each in its own process, where cargo test runs the ~185 binaries
+      # one after another. Measured on 4 CPUs: the whole suite in 132 s, against about 8 min serially)
+      # (the runner's architecture picks the asset, each with its own published sha256; the binary goes under
+      # the engine's cargo target directory, as cargo itself resolves it (CARGO_TARGET_DIR, a config file, or
+      # engine/target; read from cargo metadata's JSON), where cargo runs every test binary from: an
+      # executable filesystem wherever the tests can run, even where the runner's temp directory is mounted
+      # noexec. It is named in $GITHUB_ENV and run by its path, so it doesn't depend on CARGO_HOME or PATH,
+      # and scripts/ci-local.py, which emulates $GITHUB_ENV, runs it the same way)
+      - name: install cargo-nextest
+        run: |
+          v=0.9.152
+          case "$(uname -m)" in
+            x86_64) t=x86_64-unknown-linux-gnu; sum=d039b43c3e0958441b6ad0a39c8884d018b3d2e8fb9928f209074b1100b5e17a ;;
+            aarch64 | arm64) t=aarch64-unknown-linux-gnu; sum=ca1f81a5b86533eb45ab97e0064aa88e925e53aab9a698ca6331a7cad1f85f07 ;;
+            *) echo "::error::no pinned cargo-nextest for $(uname -m)"; exit 1 ;;
+          esac
+          f=cargo-nextest-$v-$t.tar.gz
+          td=$(cd engine && cargo metadata --format-version 1 --no-deps | python3 -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')
+          [ -n "$td" ] || { echo "::error::cargo metadata gave no target_directory"; exit 1; }
+          d="$td/cargo-nextest-$v"
+          mkdir -p "$d"
+          curl -fsSL --retry 3 -o "$d/$f" "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-$v/$f"
+          echo "$sum  $d/$f" | sha256sum -c -
+          tar xzf "$d/$f" -C "$d" cargo-nextest
+          "$d/cargo-nextest" nextest --version
+          echo "CARGO_NEXTEST=$d/cargo-nextest" >> "$GITHUB_ENV"
       - working-directory: engine
-        run: cargo test --workspace --exclude sagebrush-flint --exclude sagebrush-oracle
+        run: '"$CARGO_NEXTEST" nextest run --workspace --exclude sagebrush-flint --exclude sagebrush-oracle --no-fail-fast --test-threads "${SAGEBRUSH_CPUS:-num-cpus}"'
+      # (nextest doesn't run doctests; they build on the libraries above and take about a second)
+      - name: doctests
+        working-directory: engine
+        run: cargo test --workspace --exclude sagebrush-flint --exclude sagebrush-oracle --doc
       # (the ledger's audit allocator is a test-only feature: its test files are cfg-gated on it,
       # so the workspace run above runs none of them; each is a binary of its own, the audit's
       # counters being process-wide)
@@ -2112,7 +2165,9 @@ jobs:
     #  memory reply). Back to SB_CI_RUNNER, and into scripts/ci-runner-jobs.json, once the guard's ledger fix that leaves
     #  reclaimable file pages out of joint mode merges.)
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
-    timeout-minutes: 15
+    # (Nov 26 2026: 15 min timed out on every track/math push: a cold maturin build, about 8 min, plus
+    # bench/core about 4 min; a cancelled run never saves the rust cache)
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: detect CI CPU quota
@@ -2156,6 +2211,11 @@ jobs:
           python3 engine/py/test_sage_names.py
           python3 engine/py/test_limits.py
           python3 engine/py/test_engine_errors.py
+          python3 engine/py/test_series_ops.py
+          python3 engine/py/test_poly_mul.py
+          python3 engine/py/test_modular_forms.py
+          python3 engine/py/test_cusp_hecke.py
+          python3 engine/py/test_factor_callback.py
           python3 engine/py/test_memguard.py
           python3 engine/py/test_capacity.py
           python3 engine/py/test_session_ctrl.py
@@ -2163,7 +2223,14 @@ jobs:
           python3 engine/py/test_python_floor.py --wheel
           python3 engine/py/test_progress.py
           python3 engine/py/test_kedlaya.py
+          # (bench/core: the reference input generator against the Sage-mode driver, the runner's process handling, and the shard driver)
+          BENCH_CI=1 python3 bench/core/test_expected_inputs.py
+          python3 bench/core/test_runner.py
+          python3 bench/core/test_shard.py
           python3 engine/py/test_ffmat_echelon.py
+          python3 engine/py/test_ech_bin.py
+          python3 engine/py/test_mul_bin.py
+          python3 test/ff_poly_bin.py
           python3 sage-tests/run_cpython.py -v
 
   # clippy on sagebrush-py (FU-CI-CLIPPY, plan r4e): no workflow ran clippy, so a deny-level lint in Ctrl-C PR B's test
@@ -2297,7 +2364,9 @@ jobs:
   export-controls:
     needs: [changes, wasm-modules]
     if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.long == 'true') }}
-    runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    # (on GitHub's runners until the r18.10 runner image: this job failed its Q7 canary on r18.9, run 46456216150;
+    #  back to SB_CI_RUNNER, and into scripts/ci-runner-jobs.json, once it passes Q7 on the new image)
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
     # (57 controls at about 30 s each, plus the scale harness: about 33 min in ci.yml's web-export, E1)
     timeout-minutes: 60
     steps:
@@ -2342,7 +2411,9 @@ jobs:
   lookalike-controls:
     needs: [changes, wasm-modules]
     if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.long == 'true') }}
-    runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    # (on GitHub's runners until the r18.10 runner image: this job failed its Q7 canary on r18.9, run 46456216150;
+    #  back to SB_CI_RUNNER, and into scripts/ci-runner-jobs.json, once it passes Q7 on the new image)
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
     # (each control rebuilds the site: about 21 min for all of them on a local 8-CPU run)
     timeout-minutes: 45
     steps:
@@ -2420,6 +2491,8 @@ jobs:
       - examples-census
       - export-controls
       - lookalike-controls
+    # (the summary of every selected job: a shell check of its needs' results, no checkout; on the merge queue's spot
+    #  runners, so a group doesn't wait for a GitHub-hosted slot just to report)
     runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
     steps:
       - name: require every selected job to pass

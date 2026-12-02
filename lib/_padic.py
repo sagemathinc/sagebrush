@@ -240,11 +240,38 @@ class Padic:
         """Equal to the smaller precision: the difference is zero."""
         return self.sub(o, 1 << 30).is_zero()
 
-    def cmp_key(self):
-        """Sage's order on p-adics: by valuation, then by the unit's lift."""
-        if self.is_zero():
-            return (float("inf"), 0)
-        return (self.v, self.u)
+    def cmp(self, o):
+        """Sage 10.10's comparison of two p-adics, -1, 0 or 1 (measured
+        black-box on 4,800 random pairs, all matched; B25-F5): both are
+        first reduced to their common absolute precision, so no digit
+        beyond it counts (2 + O(5^2) against 26 compared 2 with 26).
+        Equal there: 0.  Otherwise by valuation, zero above every nonzero
+        element; at the same valuation and the same absolute precision, by
+        the reduced units' lifts.  At the same valuation and different
+        precisions, Sage answers 1 whichever comes first (a > b and b > a),
+        and so does this."""
+        a, b = self.absprec(), o.absprec()
+        m = b if a is None else (a if b is None else min(a, b))
+        ka, kb = self._reduced(m), o._reduced(m)
+        if ka == kb:
+            return 0
+        if ka is None:
+            return 1
+        if kb is None:
+            return -1
+        if ka[0] != kb[0]:
+            return -1 if ka[0] < kb[0] else 1
+        if a == b:
+            return -1 if ka[1] < kb[1] else 1
+        return 1
+
+    def _reduced(self, m):
+        """(v, u mod p^(m - v)), or None for zero, at absolute precision m
+        (None: exact)."""
+        if self.is_zero() or (m is not None and m <= self.v):
+            return None
+        r = self.r if m is None else min(self.r, m - self.v)
+        return (self.v, self.u % self.p ** r)
 
     # ------------------------------------------------------- functions
     def teichmuller(p, a, prec):
@@ -379,6 +406,10 @@ class Padic:
         return Padic(p, self.v // 2, x % p ** rr, rr)
 
     def is_square(self):
+        # (p = 2: a unit = 3 mod 4 is no square, known from two digits;
+        # sqrt() still needs three, as Sage's does, B25-F6)
+        if self.p == 2 and self.r is not None and self.r >= 2 and self.v % 2 == 0 and self.u % 4 == 3:
+            return False
         try:
             self.sqrt(1 << 30)
             return True
