@@ -17,6 +17,11 @@ from .values import MISSING, NULL, Formals, Lang, Placeholder, RList, Sym, RVect
 NESTED_TOO_DEEPLY = "evaluation nested too deeply: infinite recursion / options(expressions=)?"
 LATER = {"function": "A1.3"}
 LOOP_FRAMES = ("for_body", "while_body", "while_condition", "repeat_body")
+# the calls a model frame's variable may not make: R evaluates it in an environment of data's columns, so its
+# assignments, loop variables and workspace calls stay there (R 4.5.3: y ~ I({ for (i in 1:2) x; x + i }) leaves a
+# global i alone, and exists("x") sees data's x); Rill evaluates it over the global environment
+DATA_LOCAL_CALLS = frozenset(("<-", "=", "<<-", "for", "while", "repeat", "assign", "rm", "exists", "ls", "get",
+                              "get0", "mget", "environment", "local", "eval", "evalq"))
 CONTROL_ARITY = {"for": 3, "while": 2, "repeat": 1, "break": 0, "next": 0}
 # R's function kinds where FORMALS describes argument matching without describing the call context.
 PRIMITIVES_WITH_CLOSURE_MATCHING = {"all", "any", "crossprod", "list", "log", "max", "min", "prod", "range",
@@ -26,8 +31,8 @@ CLOSURES_WITHOUT_CLOSURE_MATCHING = {"%in%", "%o%", "levels", "raw"}
 # order (R 4.5.3: outer(Y = {cat("Y"); 2}, X = {cat("X"); 1}) prints XY), and which take an empty argument as
 # missing (outer(1, 2, ) multiplies)
 _T_F_DISTRIBUTIONS = {"dt", "pt", "qt", "df", "pf", "qf"}
-FORMAL_ORDER = {"outer"} | _T_F_DISTRIBUTIONS
-EMPTY_ARGS = {"[", "outer"} | _T_F_DISTRIBUTIONS
+FORMAL_ORDER = {"outer", "%o%"} | _T_F_DISTRIBUTIONS
+EMPTY_ARGS = {"[", "outer", "%o%"} | _T_F_DISTRIBUTIONS
 # builtins (closures in R) whose `...` R forces only when the body passes them on: they reach the builtin
 # unevaluated, as LazyArg, and it evaluates each when R would (outer(1, 1, "nosuch", bad = unknownExtra) is the
 # lookup's error)
@@ -40,6 +45,10 @@ class LazyArg:
 
     def __init__(self, expr):
         self.expr = expr
+
+
+def force_arg(sess, arg):
+    return sess.evaluate(arg.expr) if isinstance(arg, LazyArg) else arg
 
 
 class RError(Exception):
@@ -105,6 +114,7 @@ class Session:
         self.write_err = write_err
         self.visible = True
         self.depth = 0
+        self.data_columns = None
         self._eval_level = 0
         # (with()'s data environments, innermost last: each a dict of the data's variables and the depth of
         # `stacks` where it began; withdata.py)
@@ -154,12 +164,16 @@ class Session:
     # ---------------------------------------------------------------- lookup
 
     def lookup(self, name):
-        """A variable's value: with()'s data environments, R's global environment, then the builtins and
-        datasets."""
+        """A variable's value: while model.frame() evaluates a formula's variables, its data's columns
+        (self.data_columns); with()'s data environments; R's global environment, then the builtins and datasets."""
+        # (a with() inside a formula's variable comes first: R 4.5.3, y ~ I(with(list(x = 7:9), x)) is 7 8 9 over
+        # data's x; model.frame() inside with() is refused, so every scope here is the variable's own)
         for scope, _ in reversed(self.scopes):
             v = scope.get(name)
             if v is not None:
                 return v
+        if self.data_columns is not None and name in self.data_columns:
+            return self.data_columns[name]
         v = self.globals.get(name)
         if v is not None:
             return v
@@ -417,6 +431,10 @@ class Session:
             raise NotSupported("calling a function value")
         name = fn.name
         args = e.args
+        if self.data_columns is not None and name in DATA_LOCAL_CALLS:
+            # (a model frame's variable runs over the global environment here, where R gives it one of data's
+            # columns: what it would assign or look up there is refused when it runs, see DATA_LOCAL_CALLS)
+            raise NotSupported("a model formula's variable that calls %s" % name)
         if name in CONTROL_ARITY and len(args) != CONTROL_ARITY[name]:
             n = len(args)
             raise RError("%d argument%s passed to '%s' which requires %d" %
@@ -453,7 +471,13 @@ class Session:
             from .formula import tilde
             self.visible = True
             self.depth -= 1
-            return "return", None, tilde(e)
+            f = tilde(e)
+            if self.scopes:
+                # (made inside with(): its environment is with()'s, not the global one, R 4.5.3; NULL data's
+                # is the global one)
+                from .formula import mark_with
+                f = mark_with(self, f)
+            return "return", None, f
         if name in ("<-", "=", "<<-"):
             target = args[0][1]
             if isinstance(target, Sym):
@@ -514,15 +538,12 @@ class Session:
             raise
         if not args:
             return "return", None, self._apply_now(f, e, [], konts)
-        order = list(range(len(args)))
-        if name in FORMAL_ORDER and plan is not None:
-            fs = list(getattr(sig, "formals", ()))
-            at = lambda j: fs.index(plan[j]) if plan[j] in fs else (fs.index("...") if "..." in fs else len(fs))
-            order.sort(key=lambda j: (at(j), j))
-        if name in LAZY_DOTS and plan is not None:
-            order = [j for j in order if plan[j] is not None]
-            if not order:
-                return "return", None, self._apply_now(f, e, _named(_in_call_order(e, [], []), plan), konts)
+        order = _argument_order(name, sig, plan, len(args))
+        if name == "%o%" and ("X" not in plan or args[order[0]][1] is MISSING):
+            # A missing X is used before Y is forced.
+            return "return", None, self._apply_now(f, e, [], konts)
+        if not order:
+            return "return", None, self._apply_now(f, e, _named(_in_call_order(e, [], []), plan), konts)
         konts.append(("args", e, f, [], 1, plan, order))
         return "eval", self._arg(e, order[0]), None
 
@@ -625,7 +646,7 @@ class Session:
         for _, v in args:
             if type(v) is RVector and v.attrs and "dim" in v.attrs and "class" in v.attrs \
                     and "table" in v.attrs["class"].data:
-                _table_checked(self, f, e)
+                _table_checked(self, f, e, v)
                 break
         before = len(self.warnings)
         try:
@@ -727,6 +748,18 @@ def _as_method(e, err):
     err.frames = frames
 
 
+def _argument_order(name, sig, plan, count):
+    """The actuals to force, in evaluation order, for both direct and forwarded calls."""
+    order = list(range(count))
+    if plan is not None:
+        if name in LAZY_DOTS:
+            order = [j for j in order if plan[j] is not None]
+        if name in FORMAL_ORDER:
+            fs = sig.formals
+            order.sort(key=lambda j: fs.index(plan[j]))
+    return order
+
+
 def _in_call_order(e, order, done):
     """The arguments evaluated in `order`, back in the call's order, those not evaluated as LazyArg."""
     at = {j: n for n, j in enumerate(order)}
@@ -749,12 +782,16 @@ def as_name(v):
     return chr_([v.name]) if isinstance(v, Sym) else v
 
 
-def _table_checked(sess, f, e):
+def _table_checked(sess, f, e, v):
     """A table reaches only the builtins whose results on one have been checked against R 4.5.3's
     (base.TABLE_BUILTINS); any other is refused, never a result that drops what R keeps (its names, dim or
     class)."""
     from .base import TABLE_BUILTINS
     name = e.fn.name if isinstance(e.fn, Sym) else None
+    # (summary.data.frame's character table also reaches rev and is.na, checked on it: rev(summary(df)) is its
+    # cells reversed, R 4.5.3)
+    if v.type == "character" and name in ("rev", "is.na") and sess.builtins.get(name) is f:
+        return
     if name not in TABLE_BUILTINS or sess.builtins.get(name) is not f:
         raise NotSupported("%s of a table" % ("%s()" % name if name else "this call"))
 
