@@ -1580,3 +1580,45 @@ print(json.dumps([tracemalloc.get_traced_memory()[1], peak[0], len("".join(out))
   assert.ok(chars > 1000000, `the print was written (${chars} characters)`);
   assert.ok(used <= reserved, `allocated ${used} bytes, reserved ${reserved}`);
 });
+
+// (review of the named-matrix printing) the matrix's print and the names' are reserved one after the other, not
+// together: a 128 x 1 matrix with a 3,072-character column name and a 1,024-character element name is admitted under
+// an allowance of exactly the larger of the two (R 4.5.3 prints it, 529,559 bytes)
+test("§8.5: a named matrix prints under an allowance of its larger part", () => {
+  const got = py(`
+import json
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+import _memguard
+out = []
+s = Session(out.append, lambda t: None)
+s.evaluate(parse('m <- matrix(1:128, 128, dimnames = list(NULL, paste(rep("c", 3072), collapse = "")))')[0])
+s.evaluate(parse('names(m) <- c(paste(rep("a", 1024), collapse = ""), rep("b", 127))')[0])
+s.evaluate(parse("f <- formatC(m)")[0])
+s.evaluate(parse("g <- formatC(matrix(1:128, 128, dimnames = list(NULL, paste(rep('c', 3072), collapse = ''))))")[0])
+mem.SMALL_BYTES = 0
+peaks = []
+real = mem.Reservation.__enter__
+def spy(self):
+    r = real(self)
+    peaks.append(mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+mem._allowance = lambda: (1 << 40, None)
+need = 0
+for part in ("print(g)", "print(names(f))"):
+    del peaks[:]
+    s.evaluate(parse(part)[0])
+    need = max(need, max(peaks))
+del out[:]
+mem._allowance = lambda: (need - mem.open_bytes(), None)
+try:
+    s.evaluate(parse("print(f)")[0])
+    res = "admitted"
+except _memguard.SagebrushMemoryError:
+    res = "refused"
+print(json.dumps([res, len("".join(out))]))
+`);
+  assert.deepEqual(got, ["admitted", 529559]);
+});
