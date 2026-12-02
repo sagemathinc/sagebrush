@@ -148,12 +148,19 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        # (depth 2: the merge's first parent, the census's base; a push's base is fetched by its sha)
+        with:
+          fetch-depth: 2
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.14"
       - name: "limits census: every census-vocabulary site registered, the baseline the seed's (test/limit_sites.py --check)"
+        env:
+          # (the base the baseline may only shrink against: a push's first commit's parent, else the merge's first parent)
+          CENSUS_SINCE: ${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}
         run: |
-          python3 test/limit_sites.py --check > census.json || { cat census.json; exit 1; }
+          git cat-file -e "$CENSUS_SINCE^{commit}" 2>/dev/null || git fetch -q --depth=1 origin "$CENSUS_SINCE" || CENSUS_SINCE=HEAD^1
+          python3 test/limit_sites.py --check ${CENSUS_SINCE:+--since "$CENSUS_SINCE"} > census.json || { cat census.json; exit 1; }
           pinned=$(sed -n 's/^const LIMIT_SITES_BASELINE_SHA256 = "\([0-9a-f]*\)";$/\1/p' test/limits.test.ts)
           python3 -c 'import json, sys; d = json.load(open("census.json")); print(json.dumps({k: d[k] for k in ("sites", "registered", "explained", "active_baseline", "problems")})); sys.exit(0 if d["baseline_sha256"] == sys.argv[1] and d["explained"] >= 17 else 1)' "$pinned"
       # (the baseline sweep: its manifest rebuilt from the commit it names, fetched if this shallow checkout lacks it, and its tooling's fixture cases)
@@ -170,8 +177,10 @@ jobs:
           node scripts/unsafe-inventory.mjs --check
 
   node-tests:
-    needs: [changes, wasm-modules]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.node == 'true') }}
+    # (also the engine's full pass, the former engine-node: where engine_full is set it waits for engine-wasm's smoke of
+    #  this run's engine and runs on it, with the CLI built; the same files and shards, so one job, not two, Dec 1 2026)
+    needs: [changes, wasm-modules, engine-wasm]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && contains(fromJSON('["success", "skipped"]'), needs.engine-wasm.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && (needs.changes.outputs.node == 'true' || needs.changes.outputs.engine_full == 'true')) }}
     strategy:
       fail-fast: false
       matrix:
@@ -209,18 +218,24 @@ jobs:
       - run: python3 -m pip install -r .github/requirements-ci.txt
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build
+      # (the CLI bundle: test/notebook-run.test.ts runs its Deno launch only with it)
+      - run: node scripts/build-cli.mjs
       - name: Node tests, shard ${{ matrix.shard }}/3
         # CI 44540774555: slowest ordinary test 169 s. Default 300 s per
         # test; seven long sweeps observed at 205-432 s in 44487308167
         # explicitly request 900 s in their test definitions.
         env:
+          # (3 on the engine's full pass, as engine-node had: the run line raises it when ENGINE_FULL is true; a
+          # local run, which has no needs.*, keeps 2)
           SAGEBRUSH_TIME_SCALE: "2"
+          ENGINE_FULL: ${{ needs.changes.outputs.engine_full }}
           # (the slow tests, test/slow-tests.ts: for the full-ci label and the paths they test, scripts/ci-paths.mjs
           # slow_scope, 1 for all of them, arraybuffer for the census parity and train-16 alone; the schedule and a
-          # dispatch run them anyway. Not in engine-node)
+          # dispatch run them anyway)
           SAGEBRUSH_SLOW_TESTS: ${{ needs.changes.outputs.slow_scope }}
           NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR"
         run: |
+          if [ "$ENGINE_FULL" = true ]; then export SAGEBRUSH_TIME_SCALE=3; fi
           mapfile -d '' files < <(find dist/test target -maxdepth 1 -type f -name '*.test.js' ! -name 'magma.test.js' ! -name 'matlab.test.js' ! -name 'sprig*.test.js' -print0 | sort -z)
           node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" --test-shard=${{ matrix.shard }}/3 "${files[@]}"
       # (read-only memory and CPU telemetry: the cgroup this step runs in, which is the whole job so far, its
@@ -241,8 +256,8 @@ jobs:
           grep -m1 '^model name' /proc/cpuinfo || echo unavailable
 
   # (Sprig's suites in their own job, so its corpus and memory pins don't push a
-  # node-tests shard past 10 minutes; node-tests and engine-node exclude sprig* in
-  # their own find lines, keep the three in step. Sprig suites are only in dist/test, not target/)
+  # node-tests shard past 10 minutes; node-tests excludes sprig* in
+  # its own find line, keep the two in step. Sprig suites are only in dist/test, not target/)
   sprig:
     needs: [changes, wasm-modules]
     if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && (needs.changes.outputs.node == 'true' || needs.changes.outputs.engine_full == 'true')) }}
@@ -283,8 +298,9 @@ jobs:
           node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" "${files[@]}"
 
   language-node:
-    needs: [changes, wasm-modules]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.node == 'true') }}
+    # (also the engine's full pass, the former engine-language: as node-tests, Dec 1 2026)
+    needs: [changes, wasm-modules, engine-wasm]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && contains(fromJSON('["success", "skipped"]'), needs.engine-wasm.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && (needs.changes.outputs.node == 'true' || needs.changes.outputs.engine_full == 'true')) }}
     strategy:
       fail-fast: false
       matrix:
@@ -308,18 +324,25 @@ jobs:
       - uses: ./.github/actions/wasm-modules
         with:
           artifact: ${{ needs.wasm-modules.result == 'success' }}
+      # (build-cli runs bun: engine-language installed it, and GitHub's image doesn't have it)
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.14"
           cache: ${{ github.event_name != 'merge_group' && 'pip' || '' }}
           cache-dependency-path: .github/requirements-ci.txt
       - run: python3 -m pip install scipy==1.18.1 numpy==2.5.1
-      - run: pnpm install --frozen-lockfile && pnpm run build
+      - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs
       - name: Magma and MATLAB Node tests, case shard ${{ matrix.shard }}/2
         env:
+          # (3 on the engine's full pass, as engine-language had; see node-tests)
           SAGEBRUSH_TIME_SCALE: "2"
+          ENGINE_FULL: ${{ needs.changes.outputs.engine_full }}
           NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR"
         run: |
+          if [ "$ENGINE_FULL" = true ]; then export SAGEBRUSH_TIME_SCALE=3; fi
           node scripts/test-name-shard.mjs test/magma.test.ts dist/test/magma.test.js ${{ matrix.shard }}/2
           node scripts/test-name-shard.mjs test/matlab.test.ts dist/test/matlab.test.js ${{ matrix.shard }}/2
 
@@ -759,12 +782,14 @@ jobs:
         run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
       - if: matrix.shard != 'share-dialog-2' || needs.changes.outputs.web_share == 'true'
         name: the site and the test workers
+        # (each install bounded and retried once, scripts/ci-npm-ci.sh; the step's bound is theirs together)
+        timeout-minutes: 20
         run: |
-          (cd web/site && npm ci --silent)
-          (cd web/test-workers && npm ci --silent)
+          scripts/ci-npm-ci.sh web/site
+          scripts/ci-npm-ci.sh web/test-workers
           # (the hosted site's own install and core's generated site files, as the cloud repository's overlaid web/site had them)
-          if [ "${{ startsWith(matrix.shard, 'hosted-') }}" = true ]; then node web/cloud/prepare-site.mjs && (cd web/cloud/site && npm ci --silent); fi
-          if [ "${{ matrix.shard }}" = hosted-portable ]; then (cd web/cloud/portable && npm ci --silent); fi
+          if [ "${{ startsWith(matrix.shard, 'hosted-') }}" = true ]; then node web/cloud/prepare-site.mjs && scripts/ci-npm-ci.sh web/cloud/site; fi
+          if [ "${{ matrix.shard }}" = hosted-portable ]; then scripts/ci-npm-ci.sh web/cloud/portable; fi
       - name: sharing and sync (web-sync.1, about 3 min)
         if: matrix.shard == 'core'
         run: |
@@ -1333,9 +1358,10 @@ jobs:
         timeout-minutes: 3
         run: BROWSER=webkit PLAYWRIGHT="$RUNNER_TEMP/pw" node web/latex/test-latex-webkit-wrap.mjs
       - name: code runs in the sandboxed runner in Firefox (a shared notebook and the notebook page)
-        timeout-minutes: 5
+        # (the install's two bounded attempts, scripts/ci-npm-ci.sh, and then the check)
+        timeout-minutes: 12
         run: |
-          (cd web/site && npm ci --silent)
+          scripts/ci-npm-ci.sh web/site
           BROWSER=firefox PLAYWRIGHT="$RUNNER_TEMP/pw" node web/share/test-runner-engines.mjs
       - name: "code runs in the sandboxed runner in WebKit (its data: worker; site, network and storage refused inside it)"
         timeout-minutes: 5
@@ -2031,94 +2057,6 @@ jobs:
           node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" dist/test/groups.test.js dist/test/kernels.test.js dist/test/mpfield-matrix.test.js dist/test/special.test.js dist/test/sage.test.js dist/test/scipy-integrate.test.js
           python3 sage-tests/run_calculus.py
 
-  engine-node:
-    needs: [changes, engine-wasm, wasm-modules]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.engine-wasm.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_full == 'true') }}
-    strategy:
-      fail-fast: false
-      matrix:
-        # (2 shards: the CI capacity ruling, Nov 22 2026)
-        shard: [1, 2]
-    runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: detect CI CPU quota
-        run: scripts/ci-cpus.sh
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
-        with:
-          version: 11
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 24
-          cache: ${{ github.event_name != 'merge_group' && 'pnpm' || '' }}
-      # (the five modules: this run's wasm-modules artifact when it built them, else the published pins)
-      - uses: ./.github/actions/wasm-modules
-        with:
-          artifact: ${{ needs.wasm-modules.result == 'success' }}
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: "1.4.4"
-      # (test/kedlaya.test.ts checks the JavaScript engine detection under Deno too)
-      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
-        with:
-          python-version: "3.14"
-          cache: ${{ github.event_name != 'merge_group' && 'pip' || '' }}
-          cache-dependency-path: .github/requirements-ci.txt
-      - run: python3 -m pip install -r .github/requirements-ci.txt
-      - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs
-      - name: Node tests on the fresh engine, shard ${{ matrix.shard }}/2
-        env:
-          SAGEBRUSH_TIME_SCALE: "3"
-          NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR"
-        run: |
-          mapfile -d '' files < <(find dist/test -maxdepth 1 -type f -name '*.test.js' ! -name 'magma.test.js' ! -name 'matlab.test.js' ! -name 'sprig*.test.js' -print0 | sort -z)
-          node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" --test-shard=${{ matrix.shard }}/2 "${files[@]}"
-
-  engine-language:
-    needs: [changes, engine-wasm, wasm-modules]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.engine-wasm.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_full == 'true') }}
-    strategy:
-      fail-fast: false
-      matrix:
-        # (2 shards: the CI capacity ruling, Nov 22 2026)
-        shard: [1, 2]
-    runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: detect CI CPU quota
-        run: scripts/ci-cpus.sh
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
-        with:
-          version: 11
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 24
-          cache: ${{ github.event_name != 'merge_group' && 'pnpm' || '' }}
-      # (the five modules: this run's wasm-modules artifact when it built them, else the published pins)
-      - uses: ./.github/actions/wasm-modules
-        with:
-          artifact: ${{ needs.wasm-modules.result == 'success' }}
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: "1.4.4"
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
-        with:
-          python-version: "3.14"
-          cache: ${{ github.event_name != 'merge_group' && 'pip' || '' }}
-          cache-dependency-path: .github/requirements-ci.txt
-      - run: python3 -m pip install scipy==1.18.1 numpy==2.5.1
-      - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs
-      - name: Magma and MATLAB Node tests on the fresh engine, case shard ${{ matrix.shard }}/2
-        env:
-          SAGEBRUSH_TIME_SCALE: "3"
-          NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR"
-        run: |
-          node scripts/test-name-shard.mjs test/magma.test.ts dist/test/magma.test.js ${{ matrix.shard }}/2
-          node scripts/test-name-shard.mjs test/matlab.test.ts dist/test/matlab.test.js ${{ matrix.shard }}/2
-
   engine-modes:
     needs: [changes, engine-wasm, wasm-modules]
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.engine-wasm.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_full == 'true') }}
@@ -2482,8 +2420,6 @@ jobs:
       - wasm-modules
       - wasm-publish
       - engine-wasm
-      - engine-node
-      - engine-language
       - engine-modes
       - engine-cpython
       - engine-clippy
@@ -2513,7 +2449,6 @@ jobs:
             ${{ needs.interrupt-matrix.result }}
             ${{ needs.conformance.result }} ${{ needs.modes.result }} ${{ needs.mpmath-suite.result }}
             ${{ needs.engine-rust.result }} ${{ needs.engine-nd-neon.result }} ${{ needs.wasm-modules.result }} ${{ needs.wasm-publish.result }} ${{ needs.engine-wasm.result }}
-            ${{ needs.engine-node.result }} ${{ needs.engine-language.result }}
             ${{ needs.engine-modes.result }}
             ${{ needs.engine-cpython.result }}
             ${{ needs.engine-clippy.result }} ${{ needs.engine-unsafe-sweep.result }}
