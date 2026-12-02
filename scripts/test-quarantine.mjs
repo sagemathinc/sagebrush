@@ -9,7 +9,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { LIST, expired, nextestArgs, nodeArgs, problems, read } from "./quarantine.mjs";
+import { LIST, expired, nextestArgs, plan, problems, read } from "./quarantine.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const script = fileURLToPath(new URL("./quarantine.mjs", import.meta.url));
@@ -46,6 +46,8 @@ const bad = [
   [{ ...node, expires: "2026-12-10" }, /expires must be 1 to 7 days after since/],
   [{ ...node, expires: "2026-12-02" }, /expires must be 1 to 7 days after since/],
   [{ ...node, evidence: [] }, /evidence must list/],
+  [{ ...node, file: "dist/test/magma.test.js" }, /run by test-name-shard\.mjs/],
+  [{ ...node, file: "dist/test/matlab.test.js" }, /run by test-name-shard\.mjs/],
   [{ ...node, evidence: ["46805063318"] }, /evidence must list/],
 ];
 for (const [e, want] of bad) {
@@ -60,56 +62,82 @@ assert.deepEqual(expired([node, rust], "2026-12-05").map((e) => e.name), [rust.n
 assert.deepEqual(expired([node, rust], "2026-12-04"), [], "on its expiry day: not yet");
 n += 4;
 
-// ---- node: the arguments skip exactly the named test, alone and nested, and its look-alikes run; only in a run of the
-// entry's own file; and a run where another file names the test too is refused, never a silent skip there
+// ---- node: the wrapper runs each file with a quarantined test alone, with its skips, and the rest together: a skip
+// never reaches another file, whatever its tests are called; real node --test runs
+const skipOf = (name) => `--test-skip-pattern=^${name.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}$`;
+{
+  // (the plan: the rest together first, then each entry's file alone; a shard is every Nth file from the Kth, so the
+  // shards together run each file exactly once; no run is empty)
+  const files = ["a", "b", "q1", "c", "q2"].map((x) => `dist/test/${x}.test.js`);
+  const list = [{ ...node, file: files[2] }, { ...node, name: "other", file: files[2] }, { ...node, file: files[4] }];
+  assert.deepEqual(plan(list, files), [
+    { files: [files[0], files[1], files[3]], skips: [] },
+    { files: [files[2]], skips: [skipOf(node.name), skipOf("other")] },
+    { files: [files[4]], skips: [skipOf(node.name)] },
+  ]);
+  for (const n of [1, 2, 3, 7]) {
+    const seen = [];
+    for (let k = 1; k <= n; k++) for (const r of plan(list, files, [k, n])) seen.push(...r.files);
+    assert.deepEqual(seen.sort(), [...files].sort(), `${n} shards: each file once`);
+  }
+  assert.deepEqual(plan(list, [files[2]], [2, 2]), [], "an empty shard: no run");
+  assert.deepEqual(plan([], files), [{ files, skips: [] }], "nothing quarantined: one run, as before");
+  assert.deepEqual(plan(list, ["./dist/test/q1.test.js"]), [{ files: ["./dist/test/q1.test.js"], skips: [skipOf(node.name), skipOf("other")] }], "paths compared as the run names them");
+  n += 8;
+}
 {
   const dir = mkdtempSync(join(tmpdir(), "sb-quarantine-"));
   try {
-    const file = join(dir, "q.test.mjs"), other = join(dir, "other.test.mjs"), same = join(dir, "same.test.mjs");
-    writeFileSync(file, `import test from "node:test";
-test(${JSON.stringify(node.name)}, () => { throw new Error("the flake"); });
+    // (the run's files under dist/test/ in this test's own directory, the wrapper run from it: as in CI, paths as the
+    // list names them; an ES module package, so a .js file may import)
+    mkdirSync(join(dir, "dist/test"), { recursive: true });
+    writeFileSync(join(dir, "package.json"), `{"type": "module"}`);
+    const at = (f) => `dist/test/${f.replace(".test.mjs", ".test.js")}`;
+    const put = (f, body) => writeFileSync(join(dir, at(f)), `import test from "node:test";\n${body}\n`);
+    // (the entry's file: the flake, look-alikes, and a nested flake)
+    put("q.test.mjs", `test(${JSON.stringify(node.name)}, () => { throw new Error("the flake"); });
 test(${JSON.stringify(node.name + " more")}, () => {});
 test("x" + ${JSON.stringify(node.name)}, () => {});
-test("outer", async (t) => { await t.test("inner flake", () => { throw new Error("nested"); }); await t.test("inner fine", () => {}); });
-`);
-    writeFileSync(other, `import test from "node:test";\ntest("other", () => {});\n`);
-    // (another file with a test of the same name, its name written with JSON escapes)
-    writeFileSync(same, `import test from "node:test";\ntest("${JSON.stringify(node.name).slice(1, -1)}", () => {});\n`);
-    const at = (e) => ({ ...e, file });
-    const run = (args, files = [file]) => {
-      const r = spawnSync(process.execPath, ["--test", "--test-reporter=tap", ...args, ...files], { encoding: "utf8" });
-      return { status: r.status, ok: [...r.stdout.matchAll(/^\s*ok \d+ - (.*)$/gm)].map((m) => m[1]).filter((t) => !/# SKIP/.test(t)).sort() };
+test("outer", async (t) => { await t.test("inner flake", () => { throw new Error("nested"); }); await t.test("inner fine", () => {}); });`);
+    // (another file with the same titles, flat and nested, failing: they must run, and fail the run)
+    put("same.test.mjs", `test(${JSON.stringify(node.name)}, () => { throw new Error("not quarantined here"); });
+test("outer", async (t) => { await t.test("inner flake", () => { throw new Error("not quarantined here"); }); });`);
+    // (and one with a longer title that contains the quarantined one, passing)
+    put("longer.test.mjs", `test(${JSON.stringify("prefix: " + node.name)}, () => {});`);
+    put("other.test.mjs", `test("other", () => {});`);
+    const entries = [{ ...node, file: at("q.test.mjs") }, { ...node, name: "outer inner flake", file: at("q.test.mjs") }];
+    const listFile = join(dir, "list.json");
+    writeFileSync(listFile, JSON.stringify(entries));
+    const wrap = (files, { shard, env = {} } = {}) => {
+      const r = spawnSync(process.execPath, [script, "run", ...(shard ? ["--shard", shard] : []), "--", process.execPath, "--test", "--test-reporter=tap", "--files", ...files.map(at)],
+        { cwd: dir, encoding: "utf8", env: { ...process.env, SB_QUARANTINE: "on", SB_QUARANTINE_LIST: listFile, ...env } });
+      return { status: r.status, out: r.stdout, err: r.stderr, ok: [...r.stdout.matchAll(/^\s*ok \d+ - (.*)$/gm)].map((m) => m[1]).filter((t) => !/# SKIP/.test(t)).sort(), bad: [...r.stdout.matchAll(/^\s*not ok \d+ - (.*)$/gm)].map((m) => m[1]).sort() };
     };
-    const off = run([]);
-    assert.notEqual(off.status, 0, "unquarantined, the flake fails the run");
-    const on = run(nodeArgs([at(node), at({ ...node, name: "inner flake" })], [file]));
-    assert.equal(on.status, 0, "quarantined, it passes");
-    assert.deepEqual(on.ok, [`${node.name} more`, "inner fine", "outer", `x${node.name}`].sort(), "only the named tests are skipped");
-    const full = run(nodeArgs([at(node), at({ ...node, name: "outer inner flake" })], [file]));
-    assert.equal(full.status, 0, "a nested test by its full name");
-    n += 4;
-    // (a run without the entry's file: no skip; with it and an unrelated file: the skip, both files run)
-    assert.deepEqual(nodeArgs([at(node)], [other]), [], "not in the run: no skip");
-    const both = run(nodeArgs([at(node), at({ ...node, name: "outer inner flake" })], [file, other]), [file, other]);
-    assert.equal(both.status, 0);
-    assert.ok(both.ok.includes("other"), "the other file's tests run");
-    // (paths compared as the run names them, a ./ or a backslash aside)
-    assert.equal(nodeArgs([{ ...node, file: "dist/test/a.test.js" }], ["./dist/test/a.test.js", "dist\\test\\b.test.js"], { read: () => "" }).length, 1);
-    // (another run file with the same name: refused, naming both files)
-    assert.throws(() => nodeArgs([at(node)], [file, same]), (err) => err.message.includes(`is also in ${same}`) && err.message.includes("full nested name"));
-    // (a name with a quote, written JSON-escaped in the other file's source: still found)
-    const quoted = { ...node, name: 'say "hi"', file: "dist/test/a.test.js" };
-    const sources = { "dist/test/a.test.js": "", "dist/test/b.test.js": 'test("say \\"hi\\"", () => {});' };
-    assert.throws(() => nodeArgs([quoted], Object.keys(sources), { read: (f) => sources[f] }), /is also in dist\/test\/b\.test\.js/);
-    n++;
-    // (the name only in the entry's own file, nested or not: fine)
-    assert.equal(nodeArgs([at({ ...node, name: "outer inner flake" })], [file, other, same]).length, 1, "a full nested name no other file holds");
-    n += 6;
+    const alone = wrap(["q.test.mjs"]);
+    assert.equal(alone.status, 0, alone.out + alone.err);
+    assert.deepEqual(alone.ok, [`${node.name} more`, "inner fine", "outer", `x${node.name}`].sort(), "only the named tests are skipped, a nested one by its full name");
+    assert.match(alone.err, /quarantine: skipped in dist\/test\/q\.test\.js \(it runs nightly\)/);
+    // (Codex's first and third cases: the same titles in another file run and fail it, together or on another shard)
+    const together = wrap(["q.test.mjs", "same.test.mjs", "other.test.mjs"]);
+    assert.equal(together.status, 1, "the other file's same-named tests ran and failed");
+    assert.deepEqual(together.bad.filter((t) => t !== "outer"), [node.name, "inner flake"].sort());
+    assert.ok(together.ok.includes("other"));
+    const s1 = wrap(["q.test.mjs", "same.test.mjs"], { shard: "1/2" }), s2 = wrap(["q.test.mjs", "same.test.mjs"], { shard: "2/2" });
+    assert.equal(s1.status, 0, "shard 1: the entry's file, its flake skipped");
+    assert.equal(s2.status, 1, "shard 2: the other file, its same-named tests run");
+    // (Codex's second case: a longer title containing the quarantined one runs, and passes)
+    const longer = wrap(["q.test.mjs", "longer.test.mjs"]);
+    assert.equal(longer.status, 0);
+    assert.ok(longer.ok.includes(`prefix: ${node.name}`));
+    // (the long tier: everything runs, so the flake fails the run)
+    assert.equal(wrap(["q.test.mjs"], { env: { SB_QUARANTINE: "off" } }).status, 1);
+    // (a failing run fails the wrapper even when a later one passes)
+    assert.equal(wrap(["same.test.mjs", "q.test.mjs"]).status, 1);
+    n += 12;
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 }
-assert.deepEqual(nodeArgs([rust], ["dist/test/a.test.js"]), []);
 // ---- nextest: one filter, exact matches, a binary narrowing its entry
 assert.deepEqual(nextestArgs([node]), []);
 assert.deepEqual(nextestArgs([rust, { ...rust, name: "a::b", binary: undefined }]), ["-E", "not ((binary_id(=sagebrush-nmod) & test(=nmod::tests::fast_alloc)) | test(=a::b))"]);
@@ -121,24 +149,16 @@ n += 3;
   try {
     const list = join(dir, "q.json");
     writeFileSync(list, JSON.stringify([node, rust]));
-    // (the run's files: the entry's and one other, which doesn't name the test)
-    const runFiles = [node.file, "dist/test/unrelated.test.js"];
-    mkdirSync(join(dir, "dist/test"), { recursive: true });
-    writeFileSync(join(dir, node.file), "");
-    writeFileSync(join(dir, runFiles[1]), `test("unrelated", () => {});`);
-    const cli = (cmd, env = {}, files = cmd === "node" ? runFiles : []) => spawnSync(process.execPath, [script, cmd, ...files], { cwd: dir, encoding: "utf8", env: { ...process.env, SB_QUARANTINE: "on", SB_QUARANTINE_LIST: list, ...env } });
-    assert.deepEqual(cli("node").stdout.split("\0"), [`--test-skip-pattern=^${node.name.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}$`, ""]);
-    assert.match(cli("node").stderr, /skipped here \(it runs nightly\): "ratchet \(a\) \[b\] \$x" \(#3600, until 2026-12-09\)/);
-    assert.equal(cli("node", {}, [runFiles[1]]).stdout, "", "a run without the entry's file");
-    // (a collision fails the step, naming it)
-    writeFileSync(join(dir, runFiles[1]), `test(${JSON.stringify(node.name)}, () => {});`);
-    const clash = cli("node");
-    assert.equal(clash.status, 1);
-    assert.equal(clash.stdout, "");
-    assert.match(clash.stderr, /::error::a quarantined name would skip tests in other files too/);
-    writeFileSync(join(dir, runFiles[1]), "");
+    const cli = (cmd, env = {}) => spawnSync(process.execPath, [script, cmd], { encoding: "utf8", env: { ...process.env, SB_QUARANTINE: "on", SB_QUARANTINE_LIST: list, ...env } });
+    // (run's arguments: a shard K/N with 1 <= K <= N, then --, the command, --files and the files)
+    for (const args of [["run"], ["run", "--", "--files", "x"], ["run", "node", "--files", "x"], ["run", "--shard", "3/2", "--", "node", "--files", "x"], ["run", "--shard", "0/2", "--", "node", "--files", "x"], ["run", "--", "node", "x"]]) {
+      const r = spawnSync(process.execPath, [script, ...args], { encoding: "utf8", env: { ...process.env, SB_QUARANTINE_LIST: list } });
+      assert.equal(r.status, 2, args.join(" "));
+    }
+    // (no files, or none in this shard: node --test isn't run at all, which would find test files of its own)
+    const none = spawnSync(process.execPath, [script, "run", "--", process.execPath, "-e", "process.exit(9)", "--files"], { encoding: "utf8", env: { ...process.env, SB_QUARANTINE_LIST: list } });
+    assert.equal(none.status, 0);
     assert.deepEqual(cli("nextest").stdout.split("\0"), [...nextestArgs([rust]), ""]);
-    assert.equal(cli("node", { SB_QUARANTINE: "off" }).stdout, "");
     assert.equal(cli("nextest", { SB_QUARANTINE: "off" }).stdout, "");
     // (an entry that expired in the past: reported, and the list still passes)
     writeFileSync(list, JSON.stringify([node, { ...rust, since: "2026-11-20", expires: "2026-11-25" }]));
@@ -146,8 +166,8 @@ n += 3;
     assert.equal(checked.status, 0);
     assert.match(checked.stdout, /::warning::quarantine expired: rust "nmod::tests::fast_alloc" \(#3601, expired 2026-11-25\)/);
     writeFileSync(list, JSON.stringify([{ ...node, issue: 0 }]));
-    for (const cmd of ["node", "nextest", "check"]) {
-      const r = cli(cmd);
+    for (const cmd of ["run", "nextest", "check"]) {
+      const r = cmd === "run" ? spawnSync(process.execPath, [script, "run", "--", process.execPath, "-e", "0", "--files", "x"], { encoding: "utf8", env: { ...process.env, SB_QUARANTINE_LIST: list } }) : cli(cmd);
       assert.equal(r.status, 1, cmd);
       assert.equal(r.stdout, "", cmd);
       assert.match(r.stderr, /::error::the flake quarantine list is malformed/);
@@ -158,32 +178,34 @@ n += 3;
   }
 }
 
-// ---- the workflow: every step that runs node --test or nextest reads the list (a failure stops the step: its own line,
-// never in an && list or a process substitution) for exactly the files it runs, passes the skips, and turns them off in
-// the long tier
+// ---- the workflow: every step that runs node --test does so only through the wrapper, on the files it names (so no
+// file is added after the list is read, or run beside it); nextest reads the list on its own line (a failure stops the
+// step: never in an && list or a process substitution); both are off in the long tier
 {
   const ci = JSON.parse(execFileSync("bun", ["-e", "console.log(JSON.stringify(Bun.YAML.parse(await Bun.file(process.argv[1]).text())))", join(root, ".github/workflows/ci.yml")], { encoding: "utf8" }));
   const LONG_OFF = "${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}";
-  const RUNS = /(^|\s)node --test\s|nextest run/;
+  const RUNS = /(^|\s)node --test(\s|$)|nextest run/;
   const steps = Object.entries(ci.jobs).flatMap(([job, j]) => (j.steps ?? []).filter((s) => RUNS.test(s.run ?? "")).map((st) => [job, st]));
   // (the jobs that run them today; a new one is checked the same way)
-  for (const job of ["node-tests", "sprig", "checks", "windows-smoke", "engine-wasm", "engine-node", "engine-rust"]) assert.ok(steps.some(([j]) => j === job), job);
+  for (const job of ["node-tests", "sprig", "checks", "windows-smoke", "engine-wasm", "engine-rust"]) assert.ok(steps.some(([j]) => j === job), job);
   for (const [job, st] of steps) {
     const lines = st.run.split("\n").map((l) => l.trim());
-    const nextest = /nextest run/.test(st.run);
     assert.equal(st.env?.SB_QUARANTINE, LONG_OFF, `${job}: off in the long tier`);
-    const load = lines.indexOf(nextest ? `node ../scripts/quarantine.mjs nextest > "$RUNNER_TEMP/quarantine"` : `node scripts/quarantine.mjs node "\${files[@]}" > "$RUNNER_TEMP/quarantine"`);
-    const map = lines.indexOf(`mapfile -d '' skip < "$RUNNER_TEMP/quarantine"`);
     const runs = lines.map((l, i) => (RUNS.test(l) ? i : -1)).filter((i) => i >= 0);
-    assert.equal(runs.length, 1, `${job}: one suite command in the step`);
-    assert.ok(load >= 0 && map === load + 1 && runs[0] > map, `${job}: the list read on its own line, before the suites`);
-    assert.match(lines[runs[0]], /"\$\{skip\[@\]\}"/, `${job}: the skips passed`);
-    // (node: the very files the list was read for, and no others named on the command)
-    if (!nextest) assert.match(lines[runs[0]], /"\$\{skip\[@\]\}" "\$\{files\[@\]\}"$/, `${job}: runs exactly the files read for`);
-    if (!nextest) assert.ok(!lines.slice(load + 1).some((l) => /^files=|mapfile -d '' files/.test(l)), `${job}: the files aren't changed after the list is read`);
-    // (and set before it: an empty files would read the list for nothing and run node --test's own discovery)
-    if (!nextest) assert.ok(lines.slice(0, load).some((l) => /^files=\(\S|^mapfile -d '' files < /.test(l)), `${job}: the files are set before the list is read`);
-    n += 7;
+    if (/nextest run/.test(st.run)) {
+      const load = lines.indexOf(`node ../scripts/quarantine.mjs nextest > "$RUNNER_TEMP/quarantine"`);
+      const map = lines.indexOf(`mapfile -d '' skip < "$RUNNER_TEMP/quarantine"`);
+      assert.equal(runs.length, 1, `${job}: one nextest command`);
+      assert.ok(load >= 0 && map === load + 1 && runs[0] > map, `${job}: the list read on its own line, before the suites`);
+      assert.match(lines[runs[0]], /"\$\{skip\[@\]\}"$/, `${job}: the skips passed`);
+    } else {
+      // (every node --test in the step is the wrapper's command, with --files last and nothing after the files)
+      for (const i of runs) assert.match(lines[i], /^(SAGEBRUSH_HARDENED=0 )?node scripts\/quarantine\.mjs run (--shard \$\{\{ matrix\.shard \}\}\/2 )?-- node --test [^]*--files ("\$\{files\[@\]\}"|(dist\/test\/[a-z0-9-]+\.test\.js ?)+)$/, `${job}: node --test only through the wrapper: ${lines[i]}`);
+      assert.ok(runs.length >= 1);
+      // (node's own sharding would split the wrapper's runs again: the wrapper shards)
+      for (const i of runs) assert.doesNotMatch(lines[i], /--test-shard/, `${job}: the wrapper shards, not node`);
+    }
+    n += 3;
   }
 }
 console.log(`quarantine: ${n} checks pass`);

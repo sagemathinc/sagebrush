@@ -6,11 +6,15 @@
 //
 //   node scripts/quarantine.mjs check     the list is well formed; an entry past its expiry is reported (a warning, never
 //                                         a failure: it keeps its skip until someone decides, which it comes to)
-//   node scripts/quarantine.mjs node FILE...   the node --test arguments for a run of these test files, NUL-separated:
-//                                         --test-skip-pattern=^name$ for each node entry whose file is among them (the
-//                                         name exactly, as a test's own name or its full nested name).  The pattern
-//                                         applies to every file of the run, so the name in any other file of the run is
-//                                         an error, naming both: use the test's full nested name, or rename one.
+//   node scripts/quarantine.mjs run [--shard K/N] -- CMD... --files FILE...
+//                                         runs CMD (node --test and its options) on the files, or on shard K of N of
+//                                         them (every Nth file from the Kth, so each file runs in exactly one shard):
+//                                         the files without a quarantined test in one run, and each file with one in a
+//                                         run of its own, with --test-skip-pattern=^name$ for its entries (the name
+//                                         exactly, as a test's own name or its full nested name).  node --test applies
+//                                         a skip pattern to every file of its run, so a skip never shares a run with
+//                                         another file: a test of the same name elsewhere always runs.  Fails when any
+//                                         run fails; never runs CMD without files (node --test would find its own).
 //   node scripts/quarantine.mjs nextest   cargo-nextest's arguments, NUL-separated: -E and one filter excluding every
 //                                         rust entry, or nothing
 //
@@ -21,6 +25,7 @@
 // name (a rust name is its path, a::b::c); file is a node test's file (dist/test/x.test.js), binary a rust test's
 // nextest binary id, which narrows the filter to it; issue is the issue tracking it; since and expires are dates
 // (YYYY-MM-DD), expires at most 7 days after since; evidence is the failed runs' ids.
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { normalize } from "node:path/posix";
 import { fileURLToPath } from "node:url";
@@ -51,6 +56,8 @@ export function problems(list) {
     if (typeof e.name !== "string" || !e.name.trim() || e.name.length > 300 || /[\0\n\r]/.test(e.name)) out.push(`${at}: name must be one line, 1 to 300 characters`);
     else if (e.suite === "rust" && !RUST_NAME.test(e.name)) out.push(`${at}: a rust name is a test path, a::b::c`);
     if (e.suite === "node" && !(typeof e.file === "string" && NODE_FILE.test(e.file))) out.push(`${at}: a node entry names its file, dist/test/x.test.js`);
+    // (the Magma and MATLAB suites run through scripts/test-name-shard.mjs, which doesn't read the list)
+    else if (e.suite === "node" && /\/(magma|matlab)\.test\.js$/.test(e.file)) out.push(`${at}: ${e.file} is run by test-name-shard.mjs, which doesn't read the list`);
     if (e.suite !== "node" && "file" in e) out.push(`${at}: file is for node entries`);
     if ("binary" in e && (e.suite !== "rust" || typeof e.binary !== "string" || !BINARY.test(e.binary))) out.push(`${at}: binary is a rust entry's nextest binary id`);
     if (!Number.isInteger(e.issue) || e.issue <= 0) out.push(`${at}: issue must be the tracking issue's number`);
@@ -74,19 +81,16 @@ const escape = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 
 const posix = (f) => normalize(f.replaceAll("\\", "/"));
 
-// node --test's arguments for a run of these test files (paths as the run names them): a skip for each node entry whose
-// file is in the run.  The skip pattern applies to every file of the run, so a run file other than the entry's that
-// names the test (its text holds the name, as written or as a JSON string) is a collision, thrown, never a silent skip.
-export function nodeArgs(list, files, { read = (f) => readFileSync(f, "utf8") } = {}) {
-  const run = files.map(posix);
-  const mine = list.filter((e) => e.suite === "node" && run.includes(posix(e.file)));
-  const clash = [];
-  for (const e of mine) {
-    const forms = [e.name, JSON.stringify(e.name).slice(1, -1)];
-    for (const f of run) if (f !== posix(e.file) && forms.some((x) => read(f).includes(x))) clash.push(`"${e.name}" (#${e.issue}, ${e.file}) is also in ${f}`);
-  }
-  if (clash.length) throw new Error(`a quarantined name would skip tests in other files too: use its full nested name, or rename one:\n${clash.join("\n")}`);
-  return mine.map((e) => `--test-skip-pattern=^${escape(e.name)}$`);
+// The node --test runs for these files (paths as the run names them), or for shard [k, n] of them: [{files, skips}],
+// first the files with no entry together, then each file with entries alone with its skips.  No run is empty.
+export function plan(list, files, shard = null) {
+  const mine = shard ? files.filter((_, i) => i % shard[1] === shard[0] - 1) : files;
+  const byFile = new Map();
+  for (const e of list) if (e.suite === "node") byFile.set(posix(e.file), [...(byFile.get(posix(e.file)) ?? []), e]);
+  const rest = mine.filter((f) => !byFile.has(posix(f)));
+  const runs = rest.length ? [{ files: rest, skips: [] }] : [];
+  for (const f of mine) if (byFile.has(posix(f))) runs.push({ files: [f], skips: byFile.get(posix(f)).map((e) => `--test-skip-pattern=^${escape(e.name)}$`) });
+  return runs;
 }
 
 // cargo-nextest's arguments for a list's rust entries: one filter, every entry's test excluded.
@@ -116,22 +120,38 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   if (cmd === "check") {
     for (const e of expired(list)) console.log(`::warning::quarantine expired: ${e.suite} "${e.name}" (#${e.issue}, expired ${e.expires})`);
     console.log(`quarantine: ${list.length} entries, ${expired(list).length} expired`);
-  } else if (cmd === "node" || cmd === "nextest") {
-    const files = process.argv.slice(3);
-    const suite = cmd === "node" ? "node" : "rust";
-    const mine = list.filter((e) => e.suite === suite && (suite === "rust" || files.map(posix).includes(posix(e.file))));
-    if (off) console.error(`quarantine: the long tier, so the ${mine.length} quarantined ${suite} tests run`);
+  } else if (cmd === "nextest") {
+    const mine = list.filter((e) => e.suite === "rust");
+    if (off) console.error(`quarantine: the long tier, so the ${mine.length} quarantined rust tests run`);
     else for (const e of mine) console.error(`quarantine: skipped here (it runs nightly): "${e.name}" (#${e.issue}, until ${e.expires})`);
-    let args = [];
-    try {
-      args = off ? [] : cmd === "node" ? nodeArgs(list, files) : nextestArgs(list);
-    } catch (err) {
-      console.error(`::error::${err.message.replaceAll("\n", " ")}`);
-      process.exit(1);
+    process.stdout.write((off ? [] : nextestArgs(list)).map((a) => `${a}\0`).join(""));
+  } else if (cmd === "run") {
+    const args = process.argv.slice(3);
+    let shard = null;
+    if (args[0] === "--shard") {
+      const m = /^([1-9]\d*)\/([1-9]\d*)$/.exec(args[1] ?? "");
+      if (!m || +m[1] > +m[2]) usage();
+      shard = [+m[1], +m[2]];
+      args.splice(0, 2);
     }
-    process.stdout.write(args.map((a) => `${a}\0`).join(""));
+    const at = args.indexOf("--files");
+    if (args[0] !== "--" || at < 2) usage();
+    const command = args.slice(1, at), files = args.slice(at + 1);
+    const runs = plan(off ? [] : list, files, shard);
+    for (const r of runs) for (const sk of r.skips) console.error(`quarantine: skipped in ${r.files[0]} (it runs nightly): ${sk.slice("--test-skip-pattern=".length)}`);
+    if (off) console.error("quarantine: the long tier, so every quarantined node test runs");
+    let failed = 0;
+    for (const r of runs) {
+      const res = spawnSync(command[0], [...command.slice(1), ...r.skips, ...r.files], { stdio: "inherit" });
+      if (res.status !== 0) failed++;
+    }
+    process.exit(failed ? 1 : 0);
   } else {
-    console.error("usage: node scripts/quarantine.mjs check | node FILE... | nextest");
-    process.exit(2);
+    usage();
   }
+}
+
+function usage() {
+  console.error("usage: node scripts/quarantine.mjs check | nextest | run [--shard K/N] -- CMD... --files FILE...");
+  process.exit(2);
 }
