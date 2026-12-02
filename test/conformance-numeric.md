@@ -34,4 +34,11 @@ node scripts/optional-packages.mjs test --pkgset "$PKGSET" --write-expected pand
 ```
 
 For pandas, build the bundled CLI and a pandas package set first. `PKGSET` points
-to the absolute path of that set's `pkgset/<id>.json` file.
+to the absolute path of that set's `pkgset/<id>.json` file. Options can come in
+any order, so `--timeout SECONDS` works together with `--write-expected pandas`.
+
+`--write-expected` adds the gains, but it never drops a pin without being told
+to. If a pinned program now fails, times out (pandas) or is missing, the command
+writes nothing, names those programs (`Pass -> fail (pin kept): ...`) and exits
+with status 1. After reviewing them, add `--allow-drop` to the same command to
+remove those pins. It then reports them as `dropped: ...`.

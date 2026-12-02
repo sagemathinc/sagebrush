@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expectedPass, node, numeric, numpyParts, partOf, root } from "./conformance-numeric-run";
@@ -40,6 +40,73 @@ else process.stdout.write(require("fs").readFileSync(name.replace(/\\.py$/, ".ou
     assert.equal(run.status, 1, run.stdout + run.stderr);
     assert.match(run.stdout, /^test_budget_map\.py: TIMEOUT \(killed after 2 s\)$/m);
     assert.match(run.stderr, /^\d+\/\d+ programs pass\nPass -> fail: test_budget_map\.py$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// (the harness on a copy of the repository's pandas corpus, so that --write-expected writes the copy's expected-pass.json;
+// a stand-in CLI prints each program's .out, except that it hangs on test_budget_map.py when hang is set)
+function pandasUpdate(args: string[], hang: boolean, edit?: (pins: string[]) => string[]) {
+  const dir = mkdtempSync(join(tmpdir(), "pandas-update-"));
+  for (const f of ["scripts/optional-packages.mjs", "scripts/numeric-corpus.mjs", "optional/pandas"]) {
+    cpSync(join(root, f), join(dir, f), { recursive: true });
+  }
+  const file = join(dir, "optional/pandas/tests/expected-pass.json");
+  if (edit) writeFileSync(file, JSON.stringify(edit(JSON.parse(readFileSync(file, "utf8"))), null, 2) + "\n");
+  const before = readFileSync(file, "utf8");
+  const cli = join(dir, "cli.js");
+  writeFileSync(cli, `const name = process.argv.at(-1);
+if (${hang} && name === "test_budget_map.py") setTimeout(() => {}, 60000);
+else process.stdout.write(require("fs").readFileSync(name.replace(/\\.py$/, ".out"), "utf8"));
+`);
+  try {
+    const run = spawnSync(process.execPath, [join(dir, "scripts/optional-packages.mjs"), "test", "--pkgset", join(dir, "unused.json"), "--cli", cli, ...args],
+      { cwd: dir, encoding: "utf8", timeout: 45_000, killSignal: "SIGKILL" });
+    assert.ifError(run.error);
+    return { run, before, after: JSON.parse(readFileSync(file, "utf8")) as string[] };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("--write-expected pandas refuses to drop a pin for a timeout, keeps it, and --allow-drop drops it", { timeout: 120_000 }, () => {
+  const refused = pandasUpdate(["--write-expected", "pandas", "--timeout", "2"], true);
+  assert.equal(refused.run.status, 1, refused.run.stdout + refused.run.stderr);
+  assert.match(refused.run.stdout, /^test_budget_map\.py: TIMEOUT \(killed after 2 s\)$/m);
+  assert.match(refused.run.stderr, /^Pass -> fail \(pin kept\): test_budget_map\.py\nNothing was written\./m);
+  assert.equal(JSON.stringify(refused.after, null, 2) + "\n", refused.before);
+  assert.ok(refused.after.includes("test_budget_map.py"));
+  const dropped = pandasUpdate(["--timeout", "2", "--allow-drop", "--write-expected", "pandas"], true);
+  assert.equal(dropped.run.status, 0, dropped.run.stdout + dropped.run.stderr);
+  assert.match(dropped.run.stdout, /^pandas: \d+\/\d+ programs pass; dropped: test_budget_map\.py$/m);
+  assert.deepEqual(dropped.after, JSON.parse(dropped.before).filter((name: string) => name !== "test_budget_map.py"));
+});
+
+test("--write-expected pandas takes --timeout in any order and adds the gains", { timeout: 60_000 }, () => {
+  const { run, before, after } = pandasUpdate(["--write-expected", "pandas", "--timeout", "30"], false,
+    pins => pins.filter(name => name !== "test_arith.py"));
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+  assert.ok(!JSON.parse(before).includes("test_arith.py"));
+  assert.deepEqual(after, [...JSON.parse(before), "test_arith.py"].sort());
+});
+
+test("--write-expected refuses to drop a pinned program that now fails or is missing, and --allow-drop drops it", () => {
+  const dir = mkdtempSync(join(tmpdir(), "expected-pass-write-"));
+  try {
+    const file = join(dir, "expected-pass.json");
+    const update = "the update command";
+    const pins = JSON.stringify(["test_kept.py", "test_regressed.py", "test_removed.py"], null, 2) + "\n";
+    writeFileSync(file, pins);
+    const rows = { "test_kept.py": true, "test_regressed.py": false, "test_gained.py": true };
+    assert.throws(() => expectedPass(file, rows, update, true), {
+      message: "2/3 programs pass\nPass -> fail (pin kept): test_regressed.py\n" +
+        "Missing expected-pass programs (pin kept): test_removed.py\n" +
+        "Nothing was written. After reviewing them, rerun with --allow-drop to drop these pins",
+    });
+    assert.equal(readFileSync(file, "utf8"), pins);
+    assert.equal(expectedPass(file, rows, update, true, undefined, true), "2/3 programs pass; dropped: test_regressed.py, test_removed.py");
+    assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), ["test_gained.py", "test_kept.py"]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

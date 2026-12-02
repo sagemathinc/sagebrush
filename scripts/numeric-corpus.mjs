@@ -1,10 +1,11 @@
 // Check NumPy or SciPy against its live oracle, or record a reviewed baseline.
-// Usage: node scripts/numeric-corpus.mjs numpy|scipy [--part K/N | --write-expected]
+// Usage: node scripts/numeric-corpus.mjs numpy|scipy [--part K/N | --write-expected [--allow-drop]]
+// (--write-expected refuses, writing nothing, when a pinned program now fails or is missing, unless --allow-drop)
 // (--part K/N: only the programs of part K of N, by partOf, each checked against its own expected-pass entries;
 // test/conformance-numpy-{1,2}.test.ts run NumPy's in numpyParts parts so that each stays well inside a node test's timeout)
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,8 +17,19 @@ export const numpyParts = 2;
 // A program's part, 1..n: a stable hash of its file name (the Rill corpus's rule), so that adding a program moves no other
 export const partOf = (name, n) => (parseInt(createHash("sha256").update(name).digest("hex").slice(0, 8), 16) % n) + 1;
 
-// (inScope: which expected-pass entries this run checks, all of them by default; a part checks only its own programs)
-export function expectedPass(file, rows, update, write, inScope = () => true) {
+function readExpected(file) {
+  const expected = JSON.parse(readFileSync(file, "utf8"));
+  if (!Array.isArray(expected) || expected.some((name, i) =>
+    typeof name !== "string" || !/^test_.*\.py$/.test(name) || (i > 0 && expected[i - 1] >= name))) {
+    throw new Error("Expected-pass list must contain sorted, unique test program names");
+  }
+  return expected;
+}
+
+// (inScope: which expected-pass entries this run checks, all of them by default; a part checks only its own programs.
+// write: record the passing programs, gains included; a pinned program that now fails (a timeout is a failure) or is
+// missing is never dropped silently: the write is refused, nothing written, unless allowDrop)
+export function expectedPass(file, rows, update, write, inScope = () => true, allowDrop = false) {
   const entries = Object.entries(rows);
   if (!entries.length || entries.some(([name, passed]) => !/^test_.*\.py$/.test(name) || typeof passed !== "boolean")) {
     throw new Error("Missing or invalid corpus results");
@@ -25,14 +37,18 @@ export function expectedPass(file, rows, update, write, inScope = () => true) {
   const passing = entries.filter(([, passed]) => passed).map(([name]) => name).sort();
   const summary = `${passing.length}/${entries.length} programs pass`;
   if (write) {
+    const dropped = (existsSync(file) ? readExpected(file) : []).filter(name => rows[name] !== true);
+    const failing = dropped.filter(name => rows[name] === false), missing = dropped.filter(name => !Object.hasOwn(rows, name));
+    if (dropped.length && !allowDrop) {
+      throw new Error([summary,
+        ...(failing.length ? [`Pass -> fail (pin kept): ${failing.join(", ")}`] : []),
+        ...(missing.length ? [`Missing expected-pass programs (pin kept): ${missing.join(", ")}`] : []),
+        "Nothing was written. After reviewing them, rerun with --allow-drop to drop these pins"].join("\n"));
+    }
     writeFileSync(file, JSON.stringify(passing, null, 2) + "\n");
-    return summary;
+    return dropped.length ? `${summary}; dropped: ${dropped.join(", ")}` : summary;
   }
-  const expected = JSON.parse(readFileSync(file, "utf8"));
-  if (!Array.isArray(expected) || expected.some((name, i) =>
-    typeof name !== "string" || !/^test_.*\.py$/.test(name) || (i > 0 && expected[i - 1] >= name))) {
-    throw new Error("Expected-pass list must contain sorted, unique test program names");
-  }
+  const expected = readExpected(file);
   const scoped = expected.filter(name => inScope(name));
   const missing = scoped.filter(name => !Object.hasOwn(rows, name));
   const regressions = scoped.filter(name => rows[name] === false);
@@ -45,7 +61,7 @@ export function expectedPass(file, rows, update, write, inScope = () => true) {
   return summary;
 }
 
-function runCorpus(name, write, part) {
+function runCorpus(name, write, part, allowDrop) {
   const dir = join(root, `${name}-tests`);
   let programs = [], inScope;
   if (part) {
@@ -82,24 +98,31 @@ if sys.implementation.name != 'cpython' or sys.version_info[:3] != (3, 14, 10) o
     const rows = JSON.parse(readFileSync(results, "utf8"));
     const update = `node scripts/numeric-corpus.mjs ${name} --write-expected`;
     const label = part ? `${name} part ${part.k}/${part.n}` : name;
-    console.log(`${label}: ${expectedPass(join(dir, "expected-pass.json"), rows, update, write, inScope)}`);
+    console.log(`${label}: ${expectedPass(join(dir, "expected-pass.json"), rows, update, write, inScope, allowDrop)}`);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  // (options in any order; --write-expected records the whole corpus, so it takes no --part)
   const [name, ...args] = process.argv.slice(2);
-  const write = args.length === 1 && args[0] === "--write-expected";
-  const m = args.length === 2 && args[0] === "--part" ? /^([1-9]\d*)\/([1-9]\d*)$/.exec(args[1]) : null;
-  const part = m && Number(m[1]) <= Number(m[2]) ? { k: Number(m[1]), n: Number(m[2]) } : null;
-  if (!Object.hasOwn(versions, name) || (args.length && !write && !part)) {
-    // (--write-expected records the whole corpus, so it takes no --part)
-    console.error("usage: node scripts/numeric-corpus.mjs numpy|scipy [--part K/N | --write-expected]");
+  let write = false, allowDrop = false, part = null, bad = !Object.hasOwn(versions, name);
+  for (let i = 0; i < args.length && !bad; i++) {
+    if (args[i] === "--write-expected" && !write) write = true;
+    else if (args[i] === "--allow-drop" && !allowDrop) allowDrop = true;
+    else if (args[i] === "--part" && !part) {
+      const m = /^([1-9]\d*)\/([1-9]\d*)$/.exec(args[++i] ?? "");
+      part = m && Number(m[1]) <= Number(m[2]) ? { k: Number(m[1]), n: Number(m[2]) } : null;
+      bad = !part;
+    } else bad = true;
+  }
+  if (bad || (write && part) || (allowDrop && !write)) {
+    console.error("usage: node scripts/numeric-corpus.mjs numpy|scipy [--part K/N | --write-expected [--allow-drop]]");
     process.exitCode = 2;
   } else {
     try {
-      runCorpus(name, write, part);
+      runCorpus(name, write, part, allowDrop);
     } catch (e) {
       console.error(e.message);
       process.exitCode = 1;

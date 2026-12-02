@@ -680,7 +680,9 @@ function recordPre(outDir, S, pkgs) {
 // and counted as failing, so the ratchet names it instead of the run stopping.
 // (SIGKILL: spawnSync waits for the child to exit, so a SIGTERM the program
 // ignored would hang the run with no name)
-function testPandas(dir, cli, set, write, timeoutMs = 120_000) {
+// (write: --write-expected; a pinned program that now fails or timed out keeps its pin and the write is refused,
+// unless allowDrop, --allow-drop)
+function testPandas(dir, cli, set, write, timeoutMs = 120_000, allowDrop = false) {
   const rows = {};
   for (const name of readdirSync(dir).filter(f => /^test_.*\.py$/.test(f)).sort()) {
     const limits = name.replace(/\.py$/, ".limits.json");
@@ -699,7 +701,7 @@ function testPandas(dir, cli, set, write, timeoutMs = 120_000) {
     if (!pass) console.log(`${name}: DIFF (exit ${run.status})\n--- expected\n${want}--- got\n${run.stdout}${run.stderr}`);
   }
   const update = 'node scripts/optional-packages.mjs test --pkgset "$PKGSET" --write-expected pandas';
-  console.log(`pandas: ${expectedPass(join(dir, "expected-pass.json"), rows, update, write)}`);
+  console.log(`pandas: ${expectedPass(join(dir, "expected-pass.json"), rows, update, write, undefined, allowDrop)}`);
 }
 
 export function loadApi(rootDir = root) {
@@ -761,10 +763,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       if (!set) throw new Error("test needs --pkgset DIR/pkgset/<S>.json");
       const cli = resolve(opt("--cli") ?? join(root, "build", "cli", "pyjs.cjs"));
       const write = flag("--write-expected");
-      if (write && (rest.length !== 1 || rest[0] !== "pandas")) throw new Error("--write-expected requires pandas");
+      const allowDrop = flag("--allow-drop");
       // (--timeout SECONDS: each pandas program's, 120 by default)
       const timeout = opt("--timeout");
       if (timeout !== null && !(Number(timeout) > 0)) throw new Error("--timeout needs a positive number of seconds");
+      // (checked once every option is taken out of rest, so that options come in any order)
+      if (write && (rest.length !== 1 || rest[0] !== "pandas")) throw new Error("--write-expected requires pandas");
+      if (allowDrop && !write) throw new Error("--allow-drop needs --write-expected");
       let bad = 0;
       for (const p of readOptional(root, rest)) {
         // (a js package's tests run in a browser: web/shell/test-shell.mjs)
@@ -772,7 +777,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         const tdir = join(root, "optional", p.dir, "tests");
         if (p.dir === "pandas") {
           try {
-            testPandas(tdir, cli, set, write, timeout === null ? undefined : Number(timeout) * 1000);
+            testPandas(tdir, cli, set, write, timeout === null ? undefined : Number(timeout) * 1000, allowDrop);
           } catch (e) {
             console.error(e.message);
             bad++;
@@ -807,7 +812,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       }
       process.exit(bad ? 1 : 0);
     } else {
-      console.error("usage: optional-packages.mjs check [NAME...] | build --out DIR [--pre] [--costs FILE] [NAME...] | test --pkgset FILE [--cli FILE] [--write-expected] [--timeout SECONDS] [NAME...]");
+      console.error("usage: optional-packages.mjs check [NAME...] | build --out DIR [--pre] [--costs FILE] [NAME...] | test --pkgset FILE [--cli FILE] [--write-expected [--allow-drop]] [--timeout SECONDS] [NAME...]");
       process.exit(2);
     }
   } catch (e) {
