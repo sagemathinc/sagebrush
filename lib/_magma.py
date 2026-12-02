@@ -2327,9 +2327,11 @@ class MMap:
             if not element:
                 # (a subgroup of a permutation group domain: its image, h(G), which Magma computes and Sagebrush
                 # doesn't yet; any other structure that isn't an element of the domain: Magma's error)
+                # (at the call's "(", as Magma says it)
+                at = _CALLPOS[-1][0] if _CALLPOS else None
                 if _is_perm_group(x) and _is_perm_group(self.dom) and _perm_subgroup(x, self.dom):
-                    raise MagmaError("the image of a GrpPerm under a map is not supported yet", "map application")
-                raise MagmaError("Element is not in the domain of the map", "map application")
+                    raise MagmaError("the image of a GrpPerm under a map is not supported yet", "map application", True, at)
+                raise MagmaError("Element is not in the domain of the map", "map application", True, at)
         if self.parts is not None:
             return self.parts[1](self.parts[0](x))
         if self.inverse_of is not None:
