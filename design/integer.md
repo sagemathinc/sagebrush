@@ -75,8 +75,7 @@ runtimes. Code that isn't compiled in Sage mode (a Python module the user import
 **A known difference from Sage (X7).** `isinstance(ZZ(2), int)` stays True, as the subclass makes it. Sage's Integer
 isn't an `int` (it is a `numbers.Integral`). But 230 `isinstance(..., int)` checks in `lib/_sage*.py` and `sage_all`
 accept Sage's integers today, and Python's own APIs take them through `__index__` either way. Making Integer a
-non-`int` would break every one of those checks at once, for one row of parity. NUMERIC agrees; it is the open
-question 1 for William.
+non-`int` would break every one of those checks at once, for one row of parity. NUMERIC agrees, and William accepted it (section 6).
 
 **Exact-type checks.** 33 `type(x) is int` / `== int` checks in `lib/` (14 files) no longer accept an Integer. Each
 is listed in the implementing PR and given `isinstance` or an explicit Integer case, with a row.
@@ -216,9 +215,10 @@ goes to ENGINE, NUMERIC and Codex.
 **Not affected:** Python mode (no preparser, no boundary) and Magma mode (its own integer type, `RngIntElt`, through
 `_magma.py`).
 
-## 6. Open questions for William
+## 6. Decided by William (Dec 1, 2026)
 
-1. Is `isinstance(ZZ(2), int)` being True acceptable (X7)? The alternative breaks the 230 library checks for one row
-   of parity.
-2. Phase 1's cost in tight small-integer user loops (60–80× today's int speed, about 0.6 µs an operation): accept it
-   until measured on real workloads, or require phase 2 before M1b-1 merges?
+1. `isinstance(ZZ(2), int)` stays True (X7): **accepted.** Integer stays a subclass of `int`, and this is documented
+   as a known difference from Sage.
+2. Phase 1's cost in tight small-integer user loops (60–80× today's int speed, about 0.6 µs an operation): **phase 1
+   ships first**, before the native fast path. Phase 2 follows if real workloads show the cost, and the M1b-1/2 PR
+   pins section 4's loop rows as a before-and-after table.
