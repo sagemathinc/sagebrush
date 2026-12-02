@@ -2418,10 +2418,20 @@ def _prime_gcd_lcm(op, f, g):
     R = f._ring
     if R._engine != "p":
         return None
-    if len(f._d) <= 1 or len(g._d) <= 1:
-        # (zero or a single term: the general route answers from the
-        # exponents directly, without the engine's dense arithmetic)
-        return None
+    # Zero and single terms are answered from the exponents, without the
+    # engine's dense arithmetic: gcd(c x^a, g) is x^b with b the least
+    # exponents of x^a and g's terms, and the lcm is g x^(a - b), monic.
+    if not f._d or not g._d:
+        return R.zero() if op == "lcmp" else _normalize_unit(f if f._d else g)
+    if len(f._d) == 1 or len(g._d) == 1:
+        if len(f._d) != 1:
+            f, g = g, f
+        (a,) = f._d
+        b = tuple(min([a[i]] + [e[i] for e in g._d]) for i in range(R._n))
+        if op == "gcd":
+            return f._mono(b)
+        shift = [x - y for x, y in zip(a, b)]
+        return _normalize_unit(MPolynomial(R, {tuple(k + s for k, s in zip(e, shift)): c for e, c in g._d.items()}))
     order = R._order._name
     try:
         h = _from_bytes(R, _mp(op, f._bytes(), g._bytes(), order)[0])
