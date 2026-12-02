@@ -2134,9 +2134,15 @@ def _integer_class(sa, methods):
                 return wrap(r) if r is not NotImplemented else r
             f.__name__ = name
             setattr(Integer, name, f)
-    # 0 < x is the relation 0 < x (not x > 0), as in Sage
+    # 0 < x is the relation 0 < x (not x > 0), as in Sage; a p-adic is
+    # asked with the integer first, as Sage answers by the operand order
+    # at unequal precisions
+    import operator
     for name in ("__lt__", "__le__", "__gt__", "__ge__"):
-        def c(a, b, _g=getattr(int, name), _n=name):
+        def c(a, b, _g=getattr(int, name), _n=name, _op=getattr(operator, name)):
+            v = sa._padic_left(a, b)
+            if v is not None:
+                return _op(v, 0)
             r = _g(a, b)
             if r is NotImplemented and type(b).__name__ == "Expression":
                 from _sage_expr import _expr

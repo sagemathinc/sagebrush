@@ -5,6 +5,8 @@ __pycache__/
 dist/
 pyparse/dist/
 build/
+# (the portable server's build scripts are source: web/cloud/portable/build/)
+!web/cloud/portable/build/
 packages/sagebrush/dist/
 web/app.tmp.js
 dist-test/
@@ -21,3 +23,5 @@ wasm/*.local.json
 # (the hosted servers' operator scripts and fuzz harness: their default output directories, run from the repository root)
 /probe-out/
 /fuzz-out/
+# (the S3 test server fetch-test-s3.sh downloads, at its default place)
+/tools/seaweedfs-*/
