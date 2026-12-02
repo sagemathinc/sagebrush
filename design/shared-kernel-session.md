@@ -99,7 +99,9 @@ Today the gateway's fence ties the binding to the one paired conn. With pages it
 session**: `{actor, page, epoch}`, or none.
 
 - **Binding.** In `--pages` mode, `g.bind` binds as an **observer** and never changes the driver. It answers
-  `{binding, role: "observer", driver, epoch, incarnation, state}`.
+  `{binding, role: "observer", self: {actor, page}, driver, epoch, incarnation, state}`. `self` is the caller's own
+  attachment as the host assigned it, read-only: a page is driving exactly when `driver.page === self.page` (two
+  tabs of one person are both `person`, so the actor alone can't tell).
 - **Observers** may use `g.bind`, `g.record`, `g.events`, `g.watch` (section 6) and the transitions below.
   - `g.run`, `g.interrupt`, `g.restart` and `g.complete` from a non-driver get `409 {error: "not-driver", driver}`
     and have no effect.
@@ -116,7 +118,8 @@ session**: `{actor, page, epoch}`, or none.
   - Without a run in flight, the change takes effect at once with an epoch bump.
 - **Transitions** are asymmetric. There is no generic takeover:
   - `g.takeover` by a **person** attachment succeeds whoever drives, unless a barrier holds. The person becomes the
-    driver at once, and may run only after the barrier the takeover set has cleared.
+    driver at once, and may run only after the barrier the takeover set has cleared. It answers
+    `{role: "owner", self, driver: {actor, page}, epoch, barrier: <request> | null}`.
   - `g.takeover` by an **agent** attachment succeeds only if there is no driver and no barrier. Otherwise it is
     refused: `409 {error: "not-allowed", driver}`.
   - `g.handover {to: <agent id>}` may be sent only by the **person** while driving, and with no barrier. The gateway
@@ -126,6 +129,9 @@ session**: `{actor, page, epoch}`, or none.
     with the same interrupt and barrier for a run in flight.
 - **Interrupting on a transition** is today's `g.interrupt`. The run's outcome records which transition interrupted
   it, and by which actor.
+- **No automatic retry.** A page never retries a request refused with `not-driver`, `stale`, `barrier` or
+  `not-allowed`, and never takes over on its own: a takeover is always the person's click. (Single-page mode's
+  reconnect takeover stays as it is.)
 - **Single-page mode** (no `--pages`) keeps today's fence unchanged: bind owns, and `g.takeover` moves the binding to
   the newer page.
 
@@ -136,7 +142,7 @@ session**: `{actor, page, epoch}`, or none.
 - `g.watch` is `GET /bindings/{b}/watch?after=<seq>`, read-only and streamed like `g.events` (chunks, then end).
 - **Opening.**
   - With `after` 0, or a cursor older than the retained entries, the first chunk is a **snapshot**:
-    `{seq, driver: {actor, page, epoch} | null, run: <request> | null, barrier: <request> | null}`.
+    `{seq, self: {actor, page}, driver: {actor, page, epoch} | null, run: <request> | null, barrier: <request> | null}`.
     - `seq` is the sequence of the last entry the snapshot includes.
     - Taking the snapshot and registering the stream after `seq` happen in one synchronous step, so no entry can fall
       between them.
