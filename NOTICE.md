@@ -175,8 +175,12 @@ OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 
 ### NumPy (BSD 3-Clause)
 
-`lib/numpy/__init__.py` (`poly1d.__str__` and `_raise_power`, from
-`numpy/lib/_polynomial_impl.py`), `src/runtime/numpy.ts` (array printing;
+`lib/numpy/__init__.py` (`poly1d.__str__`, `_raise_power` and the legacy
+polynomial routines, `poly`, `roots`, `polyint`, `polyder`, `polyfit`,
+`polyval`, `polyadd`, `polysub`, `polymul` and `polydiv`, from
+`numpy/lib/_polynomial_impl.py`; `common_type` and `mintypecode`, from
+`numpy/lib/_type_check_impl.py`), `lib/numpy/polynomial/` (NumPy's
+`numpy/polynomial` package, its docstrings removed), `src/runtime/numpy.ts` (array printing;
 complex powers, `cmul`, `cdiv` and `cpow`, from `npy_cpow` in
 `numpy/_core/src/npymath/npy_math_complex.c.src`; the complex reciprocal,
 `crecip`, from `numpy/_core/src/umath/loops.c.src`; and the `**` operator's
@@ -778,7 +782,7 @@ gives permission. Nothing else in PSAGE is covered.
 ### mpmath 1.3.0 (BSD-3-Clause), from PyPI
 
 `packages/pypi-mpmath/py/` is the Python source of mpmath 1.3.0's wheel, unchanged but for
-Sagebrush's overlay (packages/pypi-mpmath/overlay.patch, 6 files):
+Sagebrush's overlay (packages/pypi-mpmath/overlay.patch, 7 files):
 https://files.pythonhosted.org/packages/43/e3/7d92a15f894aa0c9c4b49b8ee9ac9850d6e63b03c9c32c0367a13ae62209/mpmath-1.3.0-py3-none-any.whl
 (SHA-256 a0b2b9fe80bbcd81a6647ff13108738cfb482d481d826cc0e02f5b35e5c88d2c). Its license:
 
