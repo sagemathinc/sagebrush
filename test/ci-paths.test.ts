@@ -988,8 +988,8 @@ test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps only chec
   assert.equal(on.pr_light, "true");
   assert.equal(off.pr_light, "false");
   // (on: every selection off but the size inputs, which run checks, size-base and the measured gate, and the build)
-  // (node_tests and engine_node: every pull request, light or not; William, Dec 2 2026)
-  const kept = new Set(["size_inputs", "wasm_build", "pr_light", "node_tests", "engine_node", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "docs_only", "app_only", "optional_only", "long"]);
+  // (node_tests: every pull request, light or not; William, Dec 2 2026)
+  const kept = new Set(["size_inputs", "wasm_build", "pr_light", "node_tests", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "docs_only", "app_only", "optional_only", "long"]);
   for (const [k, v] of Object.entries(on)) if (!kept.has(k)) assert.ok(v === "false" || v === "[]" || v === "", `${k}=${v}`);
   assert.deepEqual([on.size_inputs, on.wasm_build], ["true", off.wasm_build]);
   // (off: unset, "false", "1" or "TRUE" are no switch)
@@ -1009,7 +1009,7 @@ test("app_build: a light pull request builds the desktop app only when it change
   assert.equal(classify(["web/index.html"], "", { CI_PR_LIGHT: "true", GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" }).app_build, "true");
 });
 
-test("node-tests and engine-node run on every pull request (William, Dec 2 2026), light or not, docs-only too; elsewhere they follow node and engine_full", () => {
+test("node-tests (with the former engine-node) runs on every pull request (William, Dec 2 2026), light or not, docs-only too; elsewhere it follows node and engine_full", () => {
   const run = (event: string, ref: string, files: string, env: Record<string, string> = {}) => {
     const list = join(dir, "files.txt");
     writeFileSync(list, files);
@@ -1025,7 +1025,6 @@ test("node-tests and engine-node run on every pull request (William, Dec 2 2026)
   ] as const) {
     const o = run("pull_request", "refs/pull/1/merge", files, env);
     assert.equal(o.node_tests, "true", files);
-    assert.equal(o.engine_node, "true", files);
   }
   // (a docs-only pull request still selects no other suite)
   const docs = run("pull_request", "refs/pull/1/merge", "README.md\n");
@@ -1036,11 +1035,13 @@ test("node-tests and engine-node run on every pull request (William, Dec 2 2026)
     run("push", "refs/heads/master", "lib/_sage_ffmat.py\n", { CI_QUEUE_TESTED: "true" }),
     run("merge_group", "refs/heads/gh-readonly-queue/master/pr-1-x", "wasm/pins.json\n"),
   ]) {
-    assert.equal(o.node_tests, o.node);
-    assert.equal(o.engine_node, o.engine_full);
+    assert.equal(o.node_tests, String(o.node === "true" || o.engine_full === "true"));
   }
   // (a plain master push follows node and engine_full)
   const push = run("push", "refs/heads/master", "README.md\n");
-  assert.equal(push.node_tests, push.node);
-  assert.equal(push.engine_node, push.engine_full);
+  assert.equal(push.node_tests, String(push.node === "true" || push.engine_full === "true"));
+  // (a merge group with an engine change: engine_full alone selects it, as the former engine-node)
+  const engine = run("merge_group", "refs/heads/gh-readonly-queue/master/pr-1-x", "engine/poly/src/lib.rs\n");
+  assert.equal(engine.engine_full, "true");
+  assert.equal(engine.node_tests, "true");
 });

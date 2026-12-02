@@ -155,16 +155,11 @@ assert.match(labelStep, /command -v gh > \/dev\/null \|\| \{ echo "::error::[^"]
 assert.match(labelStep, /labels=\$\(gh api "repos\/\$GITHUB_REPOSITORY\/issues\/\$n\/labels" --jq '\[\.\[\]\.name\]'\) \|\| \{ echo "::error::[^"]*"; exit 1; \}/, "size-gate: a failed labels call is an error");
 assert.ok(!/gh api[^\n]*\| *jq -e/.test(labelStep), "size-gate: gh's output isn't piped straight into the test (a failed call would read as no label)");
 n += 3;
-// node-tests and engine-node run on every pull request (William, Dec 2 2026): gated on ci-paths' node_tests and
-// engine_node, which the changes job passes on; engine-wasm, which engine-node needs, runs when engine-node does
+// node-tests (with the former engine-node, #3290) runs on every pull request (William, Dec 2 2026): gated on ci-paths'
+// node_tests, which the changes job passes on, and evaluated, not only matched
 assert.match(ci.jobs["node-tests"].if, /needs\.changes\.outputs\.node_tests == 'true'/, "node-tests: gated on node_tests");
-assert.match(ci.jobs["engine-node"].if, /needs\.changes\.outputs\.engine_node == 'true'/, "engine-node: gated on engine_node");
-assert.match(ci.jobs["engine-wasm"].if, /needs\.changes\.outputs\.engine_node == 'true'/, "engine-wasm: runs when engine-node does");
 assert.equal(ci.jobs.changes.outputs.node_tests, "${{ steps.paths.outputs.node_tests }}");
-assert.equal(ci.jobs.changes.outputs.engine_node, "${{ steps.paths.outputs.engine_node }}");
-n += 5;
-// (the gates evaluated, not only matched: a docs-only pull request (engine_smoke off, engine_node on) runs engine-wasm
-// and then engine-node; an AND where the OR is, or a gate that drops engine_node, would skip both)
+n += 2;
 const gate = (job, { outputs, results = {} }) => {
   // (a job name with a hyphen, needs.wasm-modules, read as needs["wasm-modules"])
   const expr = ci.jobs[job].if.replace(/^\$\{\{|\}\}$/g, "").replace(/needs\.([a-z0-9]+(?:-[a-z0-9]+)+)/g, 'needs["$1"]');
@@ -174,32 +169,18 @@ const gate = (job, { outputs, results = {} }) => {
   const f = new Function("needs", "github", "vars", "cancelled", "contains", "fromJSON", `return (${expr});`);
   return f(needs, { repository: "sagemathinc/sagebrush" }, { CI_RUNNER: "" }, () => false, (a, x) => a.includes(x), JSON.parse);
 };
-const docsOnly = { engine_smoke: "false", engine_node: "true", engine_full: "false" };
-assert.equal(gate("engine-wasm", { outputs: docsOnly, results: { "wasm-modules": "skipped" } }), true, "engine-wasm: runs on a docs-only pull request");
-assert.equal(gate("engine-node", { outputs: docsOnly, results: { "wasm-modules": "skipped", "engine-wasm": "success" } }), true, "engine-node: runs after it");
-assert.equal(gate("engine-wasm", { outputs: { ...docsOnly, engine_node: "false", engine_smoke: "true" }, results: { "wasm-modules": "success" } }), true, "engine-wasm: still runs on engine_smoke alone");
-assert.equal(gate("engine-wasm", { outputs: { ...docsOnly, engine_node: "false" }, results: { "wasm-modules": "skipped" } }), false, "engine-wasm: neither, skipped");
-assert.equal(gate("engine-node", { outputs: docsOnly, results: { "wasm-modules": "skipped", "engine-wasm": "skipped" } }), false, "engine-node: not without engine-wasm");
-n += 5;
-// (engine-node runs on the engine this run built, never on a fetched copy: wasm-modules' artifact, or, where no
-// wasm-modules job ran, engine-wasm's own build, packed and uploaded under the same name)
-const engineWasm = ci.jobs["engine-wasm"].steps;
-assert.match(engineWasm.find((s) => /build and smoke-test/.test(s.name ?? "")).run, /\[ "\$PRODUCED" = true \] \|\| node scripts\/wasm-artifact\.mjs pack "\$RUNNER_TEMP\/wasm-modules"/, "engine-wasm: packs its own build");
-const upload = engineWasm.find((s) => String(s.uses ?? "").startsWith("actions/upload-artifact@"));
-assert.equal(upload?.if, "needs.wasm-modules.result != 'success'", "engine-wasm: uploads only where wasm-modules didn't");
-assert.equal(upload.with.name, "wasm-modules-${{ github.sha }}");
-assert.equal(upload.with.overwrite, true);
-// (the upload reads the directory the pack wrote; and it outlives a failed engine-node's re-run window, 30 days)
-const packed = engineWasm.find((s) => /build and smoke-test/.test(s.name ?? "")).run.match(/wasm-artifact\.mjs pack "\$RUNNER_TEMP\/([^"]+)"/)?.[1];
-assert.ok(packed, "engine-wasm: the pack's directory");
-assert.equal(upload.with.path, `\${{ runner.temp }}/${packed}`, "engine-wasm: uploads the directory it packed");
-assert.ok(upload.with["retention-days"] >= 30, "engine-wasm: kept for engine-node's re-runs");
-n += 3;
-// (and the shared producer's upload, which engine-node and every other reader install where it ran, the same 30 days)
+// (a docs-only pull request: node and engine_full off, node_tests on; engine-wasm and wasm-modules skipped)
+const docsOnly = { node: "false", engine_full: "false", node_tests: "true" };
+const skipped = { "wasm-modules": "skipped", "engine-wasm": "skipped" };
+assert.equal(gate("node-tests", { outputs: docsOnly, results: skipped }), true, "node-tests: runs on a docs-only pull request");
+assert.equal(gate("node-tests", { outputs: { ...docsOnly, node_tests: "false", node: "true" }, results: skipped }), false, "node-tests: node_tests alone decides");
+assert.equal(gate("node-tests", { outputs: docsOnly, results: { ...skipped, "engine-wasm": "success" } }), true, "node-tests: after engine-wasm where it ran");
+assert.equal(gate("node-tests", { outputs: docsOnly, results: { ...skipped, "engine-wasm": "failure" } }), false, "node-tests: not after a failed engine-wasm");
+n += 4;
+// (the shared producer's upload, which node-tests and every other reader install where it ran: kept as long as GitHub
+// lets a failed job be re-run alone, 30 days)
 const produced = ci.jobs["wasm-modules"].steps.find((s) => String(s.uses ?? "").startsWith("actions/upload-artifact@"));
 assert.equal(produced.with.name, "wasm-modules-${{ github.sha }}");
 assert.ok(produced.with["retention-days"] >= 30, "wasm-modules: kept for its readers' re-runs");
 n += 2;
-assert.equal(ci.jobs["engine-node"].steps.find((s) => s.uses === "./.github/actions/wasm-modules").with.artifact, "true", "engine-node: always this run's modules");
-n += 5;
 console.log(`ci runners: ${n} checks pass`);

@@ -182,10 +182,9 @@ for (const files of [["src/compile.ts"], ["web/notebook/x.ts"], ["engine/poly/sr
     // (checks and size-base where checks would have run anyway; a Rust-only change never ran them and still doesn't: its
     // engine suites are left to the merge_group run, like every other suite)
     const checks = [off.node, off.web, off.size_inputs].includes("true");
-    // (and node-tests and engine-node, with the engine-wasm build engine-node needs: every pull request, light or not;
-    // William, Dec 2 2026)
+    // (and node-tests, with the former engine-node: every pull request, light or not; William, Dec 2 2026)
     const want = [...(checks ? LIGHT : ["changes", "ci", "size-gate"]), ...(off.wasm_build === "true" ? ["wasm-modules"] : []),
-      "node-tests", "engine-wasm", "engine-node"].sort();
+      "node-tests"].sort();
     assert.deepEqual([...runSet(on, PR)].sort(), want, `${files.join()}: light runs only checks, the size gate, the modules' build and the node suites`);
     assert.ok(runSet(off, PR).size > want.length, `${files.join()}: off, the full PR set`);
     // (the switch off, unset or anything but "true": exactly the outputs of no switch)

@@ -690,11 +690,17 @@ def _coerce_after(R, x, pos=None):
 
 
 def _cycle(items, pos=None):
-    """The cycle (a, b, ...): Magma makes one only in a permutation group's
+    """The commutator (x, y) of permutations; the cycle (a, b, ...): Magma makes one only in a permutation group's
     context; elsewhere its error depends on the last item's type, as Magma
     2.18-5's does (checked against it: an integer is "No permutation group
     context", an element of a ring or a tuple "Bad arguments", a string,
     boolean, collection or structure "No constructor")."""
+    if all(isinstance(g, _MPerm) for g in items) and all(g.G.n == items[0].G.n for g in items):
+        # (x, y): the commutator x^-1 y^-1 x y, and (x, y, z) is ((x, y), z), as Magma's
+        c = items[0]
+        for g in items[1:]:
+            c = c._inverse() * g._inverse() * c * g
+        return c
     t = _type_name(items[-1]) or _type(items[-1])
     if t == "GrpPermElt":
         raise MagmaError("Bad arguments to cycle or commutator construction", "elt< ... >", True, pos)
@@ -6914,6 +6920,9 @@ def Degree(f):
         return f._magma_degree()
     if _is_perm_group(f):
         return f.n  # (a permutation group's degree: the points it acts on)
+    if isinstance(f, _MPerm):
+        # (a permutation's degree, as Magma 2.18-5's: the number of points it moves)
+        return sum(1 for i, j in enumerate(f.images) if i + 1 != j)
     raise MagmaError("Degree: bad argument")
 
 
@@ -10488,7 +10497,7 @@ class _MNumberField(_snf.NumberField_absolute):
     def _fvar(self):
         # the defining polynomial's variable as its ring prints it now (P.1
         # for the global P holding an unnamed ring, as Magma prints it)
-        r = self._fring
+        r = _zz_poly_ring_named() if isinstance(self._fring, str) else self._fring
         return r._repr_name() if hasattr(r, "_repr_name") else self._var
 
     def _magma_names(self, names):
@@ -10654,7 +10663,27 @@ def QuadraticField(d):
     s = _squarefree_part(d)
     if s in (0, 1):
         raise MagmaError("QuadraticField of a square (Magma's rational field) is not supported yet")
-    return _MNumberField([-s, 0, 1], quadratic=True)
+    K = _MNumberField([-s, 0, 1], quadratic=True)
+    # (its defining polynomial is in the session's polynomial ring over the integers, as Magma 2.18-5 has it: it
+    # prints as $.1^2 - 5, P.1^2 - 5 for an unnamed ring a global P holds, w^2 - 5 once the ring is named w, even
+    # later: the ring is found when it prints, _zz_poly_ring_named, and never remembered here, so a function
+    # field made later keeps its own polynomial ring's names)
+    K._fring = "ZZ"
+    return K
+
+
+def _zz_poly_ring_named():
+    """The polynomial ring over the integers as it prints now.  Magma has one;
+    Sagebrush has the session's (_zq_ring), a function field's over the
+    integers and one ChangeRing made: the first whose variable has a name
+    (or a global holding it, P.1), else the session's, $.1."""
+    key = _fun_base_key(_ZZ)
+    F = _FUN_LIVE.get(key)
+    zq = _zq_ring(_sp.ZZ)
+    for r in (zq, _FUN_POLY_BY_BASE.get(key), F._integer_ring if F is not None else None):
+        if r is not None and hasattr(r, "_repr_name") and r._repr_name() != "$.1":
+            return r
+    return zq
 
 
 # (the degree of a cyclotomic field built: Phi_n is made in O(2^k d) steps
