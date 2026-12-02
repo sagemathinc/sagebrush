@@ -1088,7 +1088,13 @@ newBuiltinModule("_sbengine", (m) => {
   // Sage mode gives Python ints Sage's Integer methods ((12).factor()), and
   // builtin types refuse new attributes from Python code (as in CPython).
   m.extend_type = Obj.builtin((cls: any, name: any, value: any) => {
-    cls.$dict.set(String(name), value);
+    const k = String(name);
+    cls.$dict.set(k, value);
+    // (a subclass of int, float or str has a hidden copy of the base's builtin methods in its MRO, made with
+    // the first subclass (types.ts, primProxy): the extension replaces the copy's, so the subclass's instances
+    // see it too, Sage's Integer (./integer.ts) int's numerator(); and the attribute caches forget the old one)
+    if (cls === Obj.T.int || cls === Obj.T.float || cls === Obj.T.str) Obj.hooks.primProxy(cls).$dict.delete(k);
+    Obj.bumpVersion(cls);
     return null;
   }, "extend_type");
 });

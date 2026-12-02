@@ -10,7 +10,7 @@ import {
   isinstance, getattr, genericGetattr, setattr, genericSetattr, delattr, objectInit, objectNew, objectSetattr, selfChecked, unboundFunction,
   bindMethod, bindArgs, genericDelattr, callKw, callObj, captureTraceback, dictGet, dictKeyHash, dictSet, dictDelete, dictKeyOf, dictClear, hasOwn, hasInstanceDict, Signature,
   hooks, unbox, toPyExc, instanceDict, detachInstanceDict, attrNames, PrimBox, NS_DICT, NS_GLOBALS, globalsDict, IntLayout, FloatLayout, StrLayout, TypeLayout, constructPlain, constructPlainKw, positionalArray, bumpVersion, typeGetattr, typeSetattr, typeDelattr, notForType, slotArgs, noKeywords,
-  dunderFn, dunderOf, setSlotMemberProto,
+  dunderFn, dunderOf, setSlotMemberProto, ZZBox,
   callDescrHook, callDescrGet,
 } from "./object";
 import * as O from "./ops";
@@ -1707,7 +1707,8 @@ function intFromText(x: IntText, base: number): number | bigint {
 export function intCall(x: any = 0, base: any = undefined): any {
   if (base !== undefined) {
     if (typeof x !== "string" && !(x instanceof PyBytes)) raise(T.TypeError, "int() can't convert non-string with explicit base");
-    const b = Number(base);
+    // (an int subclass's instance as its value: Sage's Integer, ./integer.ts)
+    const b = Number(base instanceof PrimBox ? base.$v : base);
     if (b !== 0 && (b < 2 || b > 36)) raise(T.ValueError, "int() base must be >= 2 and <= 36, or 0");
     return intFromText(typeof x === "string" ? x : x.a.subarray(0, x.n), b);
   }
@@ -1720,6 +1721,7 @@ export function intCall(x: any = 0, base: any = undefined): any {
   }
   if (typeof x === "bigint") return x;
   if (typeof x === "boolean") return +x;
+  if (x instanceof ZZBox) return x.$v; // (Sage's Integer: int's __int__, its value)
   if (x instanceof FloatBox) return intCall(x.v === 0 ? 0 : x.v);
   if (typeof x === "string" || x instanceof PyBytes) return intCall(x, 10);
   // (a view of its bytes, not a copy; the error shows them as bytes, as

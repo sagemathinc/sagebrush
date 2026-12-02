@@ -101,10 +101,13 @@ export function builtinType(name: string, bases: PyType[], call: (...args: any[]
 
 // A type whose instances are ordinary attribute-dict objects: classes defined
 // in Python, and builtin types that behave like them (exceptions, object).
-export function objectType(name: string, bases: PyType[], dict: Map<string, any>, module: string): PyType {
-  const cls = function (...args: any[]) {
-    return construct(cls, args);
-  } as PyType;
+// (`call`: the type's own call, a runtime type's faster one that passes what
+// it doesn't take to constructPlain: Sage's Integer, ./integer.ts)
+export function objectType(name: string, bases: PyType[], dict: Map<string, any>, module: string, call?: (...args: any[]) => any): PyType {
+  const cls = (call ??
+    function (...args: any[]) {
+      return construct(cls, args);
+    }) as PyType;
   cls.$kw = (pos, names, values) => constructKw(cls, pos, names, values);
   (cls as any).$kwPos = true;
   // Subclasses of list/tuple/dict/set use a JS subclass of the runtime
@@ -168,6 +171,17 @@ export class IntLayout extends PrimBox {}
 export class FloatLayout extends PrimBox {}
 export class StrLayout extends PrimBox {}
 export const unbox = (x: any): any => (x instanceof PrimBox ? x.$v : x);
+// Sage's Integer (./integer.ts, which makes its type): an int box of its own,
+// so that `instanceof ZZBox` is its exact class (a Python subclass of Integer
+// gets an IntLayout box).  `$v` is the value, a safe JS number or a bigint, as
+// an int's.  (A base constructor, not a class: a derived class's super() chain
+// was not inlined into the operators, about a fifth of an Integer add.)
+export interface ZZBox extends IntLayout {}
+export const ZZBox: { new (v?: number | bigint): ZZBox; prototype: ZZBox } = function (this: any, v: any) {
+  this.$v = v;
+} as any;
+ZZBox.prototype = Object.create(IntLayout.prototype);
+(ZZBox.prototype as any).constructor = ZZBox;
 
 export function isType(x: any): x is PyType {
   return typeof x === "function" && x.$dict !== undefined;
@@ -1788,8 +1802,16 @@ function primitiveKey(k: any): any {
         return Number.isSafeInteger(v) ? v : Number.isFinite(v) ? BigInt(v) : v;
       }
       // A str/int/float subclass keeping the base __hash__ and __eq__ is
-      // the same key as its value.
-      if (k instanceof PrimBox && lookupType(k.$cls, "__hash__")?.$unboxing === true && lookupType(k.$cls, "__eq__")?.$unboxing === true) return primitiveKey(k.$v);
+      // the same key as its value.  (Whether it does: per class, until the
+      // class changes; Sage's Integer's d[1].)
+      if (k instanceof PrimBox) {
+        const t: any = k.$cls;
+        if (t.$plainKeyVer !== t.$ver) {
+          t.$plainKey = lookupType(t, "__hash__")?.$unboxing === true && lookupType(t, "__eq__")?.$unboxing === true;
+          t.$plainKeyVer = t.$ver;
+        }
+        if (t.$plainKey) return primitiveKey(k.$v);
+      }
   }
   return undefined;
 }

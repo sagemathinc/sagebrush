@@ -83,7 +83,11 @@ const res = (c: Core) => (RES !== null && RES.length ? RES : (RES = new Float64A
 // ---- Python values in
 
 /** a Python int (a JS number or bigint; a bool) as a bigint, or null */
-const intOf = (v: any): bigint | null => (typeof v === "bigint" ? v : typeof v === "boolean" || Number.isInteger(v) ? BigInt(v) : null);
+const intOf = (v: any): bigint | null => {
+  // (an int subclass's instance as its value: Sage's Integer, ./integer.ts)
+  if (v instanceof Obj.PrimBox && Obj.isinstance(v, Obj.T.int)) v = v.$v;
+  return typeof v === "bigint" ? v : typeof v === "boolean" || Number.isInteger(v) ? BigInt(v) : null;
+};
 const safe = Number.isSafeInteger;
 
 // (the core's whole memory as 32-bit words, made again only when the memory

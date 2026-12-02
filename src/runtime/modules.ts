@@ -1093,6 +1093,7 @@ newBuiltinModule("math", (m) => {
   // rounded half to even, an overflow is OverflowError
   fn(m, "ldexp", (x: any, i: any) => {
     const v = F(x);
+    i = O.intSubValue(i);
     if (!O.isPyInt(i) && typeof i !== "boolean") raise(T.TypeError, "Expected an int as second argument to ldexp.");
     if (v === 0 || !Number.isFinite(v)) return O.mkfloat(v);
     const big = BigInt(typeof i === "boolean" ? +i : i);

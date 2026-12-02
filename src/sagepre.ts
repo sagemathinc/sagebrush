@@ -5,7 +5,8 @@
 // literals or comments:
 //
 //   [a..b], [a,b..c], (a..b)   ellipsis_range(a,Ellipsis,b), ellipsis_iter(...)
-//   100r, 1.5r                 raw Python literals: 100, 1.5
+//   100r, 1.5r                 raw Python literals: 100, 1.5 (with markRawInts,
+//                              the compiler's: __sage_raw_int__(100), SAGE_RAW_INT)
 //   1.5, 2e3                   RealNumber('1.5'), RealNumber('2e3')
 //   12.factor()                (12).factor()
 //   R.0                        R.gen(0)
@@ -215,12 +216,23 @@ export function parseEllipsis(code: string): string {
 // name) or a dot.
 const NUM = /(?<![\p{L}\p{N}\p{Mn}_.\0])((?:\d[\d_]*\.(?:\d[\d_]*)?|\.\d[\d_]*|\d[\d_]*)(?:[eE][+-]?\d[\d_]*)?)([rRjJ]?)(?![\p{L}\p{N}_])/gu;
 
+/** The compiler's mark of a raw integer literal (5r), whose value is Python's
+ *  int where every other integer literal is Sage's Integer: preparse's
+ *  markRawInts writes `__sage_raw_int__(5)`, and the front end
+ *  (src/frontend.ts) reads it back as the plain int constant.  Only the
+ *  compiler asks for it; every other caller (the reactive notebook's names,
+ *  rename) sees `5`, as before. */
+export const SAGE_RAW_INT = "__sage_raw_int__";
+export interface PreparseOptions {
+  markRawInts?: boolean;
+}
+
 /** Numeric literals: raw suffixes, reals as RealNumber, 12.factor(). */
-export function preparseNumbers(code: string): string {
+export function preparseNumbers(code: string, opts: PreparseOptions = {}): string {
   // 12.factor() -> (12).factor(), but not 1.e5 or 1.5
   code = code.replace(/(?<![\p{L}\p{N}\p{Mn}_.\0])(\d[\d_]*)\.(?=[A-Za-z_])(?![eE][+-]?\d)/gu, "($1).");
   return code.replace(NUM, (all, num: string, suffix: string) => {
-    if (suffix === "r" || suffix === "R") return num; // a raw Python literal
+    if (suffix === "r" || suffix === "R") return opts.markRawInts && !/[.eE]/.test(num) ? `${SAGE_RAW_INT}(${num})` : num; // a raw Python literal
     if (suffix) return all; // complex: Python's
     if (/^0[xXoObB]/.test(num)) return all;
     if (/[.eE]/.test(num)) return `RealNumber('${num.replace(/_/g, "")}')`;
@@ -313,22 +325,22 @@ function calculus(line: string, lits?: string[]): string {
   return `${indent}__tmp__=var("${vars.join(",")}"); ${f} = symbolic_expression(${expr.trim()}).function(${vars.join(",")})${rest}${comment}`;
 }
 
-function expression(code: string): string {
+function expression(code: string, opts: PreparseOptions = {}): string {
   let L = parseEllipsis(code);
   // R.0 -> R.gen(0), QQ['x'].0, C.0.ideal(); before the numbers, which
   // would read .0 as a float
   L = L.replace(/(\b[A-Za-z_]\w*|[)\]])\.(\d+)\b(?![ \t]*[(\w])/g, "$1.gen($2)");
-  return preparseNumbers(L);
+  return preparseNumbers(L, opts);
 }
 
 /** The whole preparser, on a module's source. */
-export function preparse(source: string): string {
+export function preparse(source: string, opts: PreparseOptions = {}): string {
   // (nothing to do without digits, .., R.<x> or f(x) = ...)
   if (!/\.\.|\d|\.<|\)\s*=(?!=)/.test(source)) return source;
   const [code, lits] = stripLiterals(source);
-  let L = expression(code);
+  let L = expression(code, opts);
   L = L.split("\n").map((line) => calculus(generators(line), lits)).join("\n");
   // f-strings: their fields are code (prefix letters stay before the placeholder)
   return L.replace(/([rRbBuUfF]*)\0(\d+)\0/g, (_, prefix: string, k: string) =>
-    prefix + (/[fF]/.test(prefix) ? preparseFString(lits[+k], (c) => expression(stripLiterals(c)[0]) === c ? c : restore(expression(stripLiterals(c)[0]), stripLiterals(c)[1])) : lits[+k]));
+    prefix + (/[fF]/.test(prefix) ? preparseFString(lits[+k], (c) => expression(stripLiterals(c)[0], opts) === c ? c : restore(expression(stripLiterals(c)[0], opts), stripLiterals(c)[1])) : lits[+k]));
 }

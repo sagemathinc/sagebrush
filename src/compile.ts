@@ -47,17 +47,20 @@ function displayLast(body: any[], src: string, opts: CompileOptions, hook: strin
 export interface CompileOptions {
   /** Sage syntax: `^` is `**`, `^^` is xor, int/int is an exact Rational. */
   sage?: boolean;
+  /** with sage: integer literals are Sage's Integer (src/runtime/integer.ts); by default the runtime's setting,
+   *  R.sageIntegerLiterals() */
+  sageIntegers?: boolean;
   /** changes the parsed tree (CPython's AST) before compiling it */
   transform?: (tree: any) => void;
 }
 
 export function compile(source: string, filename: string, moduleName: string, evalMode = false, single: boolean | "cell" = false, opts: CompileOptions = {}): Compiled {
-  const mod = parse(source, filename, evalMode ? "eval" : "exec", opts);
+  const mod = parse(source, filename, evalMode ? "eval" : "exec", { ...opts, sageIntegers: opts.sageIntegers ?? (!!opts.sage && R.sageIntegerLiterals()) });
   const hook = opts.sage ? "__pyjs_sage_displayhook__" : "__pyjs_displayhook__";
   if (single === "cell") displayLast(mod.body, source, opts, hook);
   else if (single) displayExprs(mod.body, hook);
   try {
-    return new Emitter(analyze(mod), builtinNames, moduleName).module(mod.body, evalMode);
+    return new Emitter(analyze(mod), builtinNames, moduleName, !!opts.sage).module(mod.body, evalMode);
   } catch (e) {
     if (e instanceof SyntaxErr) throw new PySyntaxError(e.msg, filename, e.line, mod.lines[e.line - 1] ?? "");
     throw e;
@@ -197,7 +200,8 @@ function compileCached(source: string, filename: string, name: string, sage: boo
   // (a package's module too, by its checked bytes, which the key covers)
   const dir = filename.startsWith(libDir()) || mounted.has(filename) ? compileCacheDir() : null;
   if (dir !== null) {
-    const key = createHash("sha256").update(name + "\0" + (sage ? "1" : "0") + "\0" + source).digest("hex").slice(0, 32);
+    // (Sage mode's code differs with its integer literals' setting: R.sageIntegerLiterals)
+    const key = createHash("sha256").update(name + "\0" + (sage ? (R.sageIntegerLiterals() ? "1z" : "1") : "0") + "\0" + source).digest("hex").slice(0, 32);
     const jsonPath = join(dir, key + ".json");
     const v8Path = join(dir, key + ".v8");
     // an entry is used only when whole: its code's hash recorded beside it

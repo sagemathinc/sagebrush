@@ -12,6 +12,20 @@ const ANNOT_FORMAT = "$afmt";
 
 const REUSING = new Set(["add", "sub", "mul", "truediv"]);
 const FRESH_OPS = new Set(["add", "sub", "mul", "truediv", "floordiv", "mod", "pow"]);
+// Sage mode's operators (src/runtime/integer.ts: Sage's Integer first, then the
+// shared operators): each name Python mode emits, as Sage mode emits it.  Only
+// code compiled with `sage` calls them; Python mode's code is as it was.
+const SAGE_OP: Record<string, string> = {
+  add: "zadd", sub: "zsub", mul: "zmul", floordiv: "zfloordiv", mod: "zmod", lshift: "zlshift", rshift: "zrshift",
+  and: "zand", or: "zor", xor: "zxor", sagediv: "zdiv", sagepow: "zpow",
+  addT: "zaddT", subT: "zsubT", mulT: "zmulT",
+  iadd: "izadd", isub: "izsub", imul: "izmul", ifloordiv: "izfloordiv", imod: "izmod", ilshift: "izlshift", irshift: "izrshift",
+  iand: "izand", ior: "izor", ixor: "izxor", isagediv: "izdiv", isagepow: "izpow",
+  neg: "zneg", pos: "zpos", invert: "zinvert", truth: "ztruth",
+  lt: "zlt", le: "zle", gt: "zgt", ge: "zge", eq: "zeq", ne: "zne",
+  getitem: "zgetitem", setitem: "zsetitem",
+};
+const SAGE_NAMES = [...new Set(Object.values(SAGE_OP)), "zzc", "zint"];
 const tmpOperand = (e: A.Expr) => (e.k === "BinOp" && FRESH_OPS.has(BIN[e.op])) || (e.k === "UnaryOp" && e.op === "-");
 
 export const q = (s: string) => JSON.stringify(s);
@@ -104,14 +118,23 @@ export class Emitter {
   indent = 0;
   line = 1;
   hoisted: string[] = [];
+  // (Sage mode's integer literals: one Integer per value and module)
+  private zzConsts = new Map<bigint, string>();
   private counter = 0;
   private cells = 0;
 
   constructor(
     private top: Scope,
     private builtinNames: Set<string>,
-    private moduleName: string
+    private moduleName: string,
+    // Sage mode: its operators and integer literals (SAGE_OP)
+    private sage = false
   ) {}
+
+  // a runtime operator's name, as this mode's code calls it
+  op(name: string): string {
+    return this.sage ? (SAGE_OP[name] ?? name) : name;
+  }
 
   // ------------------------------------------------------------ output
 
@@ -361,18 +384,19 @@ export class Emitter {
         // an operand that is itself an operator expression may be a
         // temporary array the operation can reuse (FRESH in runtime/ops.ts)
         const w = (tmpOperand(e.left) ? 1 : 0) | (tmpOperand(e.right) ? 2 : 0);
-        if (w && REUSING.has(BIN[e.op])) return `${BIN[e.op]}T(${this.ex(e.left)}, ${this.ex(e.right)}, ${w})`;
-        return `${BIN[e.op]}(${this.ex(e.left)}, ${this.ex(e.right)})`;
+        if (w && REUSING.has(BIN[e.op])) return `${this.op(BIN[e.op] + "T")}(${this.ex(e.left)}, ${this.ex(e.right)}, ${w})`;
+        return `${this.op(BIN[e.op])}(${this.ex(e.left)}, ${this.ex(e.right)})`;
       }
       case "UnaryOp":
         if (e.op === "not") return `!${this.bool(e.operand)}`;
-        return `${UNARY[e.op]}(${this.ex(e.operand)})`;
+        return `${this.op(UNARY[e.op])}(${this.ex(e.operand)})`;
       case "BoolOp": {
         let code = this.ex(e.values[e.values.length - 1]);
         for (let i = e.values.length - 2; i >= 0; i--) {
           const t = this.temp();
           const v = this.ex(e.values[i]);
-          code = e.op === "and" ? `(truth(${t} = ${v}) ? ${code} : ${t})` : `(truth(${t} = ${v}) ? ${t} : ${code})`;
+          const truth = this.op("truth");
+          code = e.op === "and" ? `(${truth}(${t} = ${v}) ? ${code} : ${t})` : `(${truth}(${t} = ${v}) ? ${t} : ${code})`;
         }
         return code;
       }
@@ -385,7 +409,7 @@ export class Emitter {
       case "Attribute":
         return `${this.site("siteGet", e.attr)}(${this.attrBase(e.value)})`;
       case "Subscript":
-        return `getitem(${this.ex(e.value)}, ${this.ex(e.index)})`;
+        return `${this.op("getitem")}(${this.ex(e.value)}, ${this.ex(e.index)})`;
       case "Slice":
         return `new PySlice(${this.opt(e.lower)}, ${this.opt(e.upper)}, ${this.opt(e.step)})`;
       case "List":
@@ -435,7 +459,7 @@ export class Emitter {
     if (e.k === "BoolOp") return `(${e.values.map((v) => this.bool(v)).join(e.op === "and" ? " && " : " || ")})`;
     if (e.k === "Const" && e.value.t === "bool") return String(e.value.v);
     if (e.k === "Compare" && e.ops.length === 1 && ["is", "is not", "in", "not in"].includes(e.ops[0])) return this.compare(e);
-    return `truth(${this.ex(e)})`;
+    return `${this.op("truth")}(${this.ex(e)})`;
   }
 
   items(elts: A.Expr[]): string {
@@ -447,6 +471,12 @@ export class Emitter {
       case "int":
         if (c.v >= -9007199254740991n && c.v <= 9007199254740991n) return c.v < 0n ? `(${c.v})` : String(c.v);
         return `${c.v}n`;
+      case "zz": {
+        // (a Sage-mode literal: an Integer made once with the module, one per value)
+        let k = this.zzConsts.get(c.v);
+        if (k === undefined) this.zzConsts.set(c.v, (k = this.hoist(`zzc(${c.v >= -9007199254740991n && c.v <= 9007199254740991n ? String(c.v) : `${c.v}n`})`)));
+        return k;
+      }
       case "float": {
         const v = c.v;
         if (Number.isInteger(v)) return this.hoist(`fbox(${Object.is(v, -0) ? "-0" : String(v)})`);
@@ -500,7 +530,7 @@ export class Emitter {
         case "is not":
           return b === "null" ? `(${a} !== null)` : `!is(${a}, ${b})`;
         default:
-          return `${CMP[op]}(${a}, ${b})`;
+          return `${this.op(CMP[op])}(${a}, ${b})`;
       }
     };
     if (e.ops.length === 1) return one(e.ops[0], this.ex(e.left), this.ex(e.comparators[0]));
@@ -517,7 +547,7 @@ export class Emitter {
     let code = parts[parts.length - 1];
     for (let i = parts.length - 2; i >= 0; i--) {
       const t = this.temp();
-      code = `(truth(${t} = ${parts[i]}) ? ${code} : ${t})`;
+      code = `(${this.op("truth")}(${t} = ${parts[i]}) ? ${code} : ${t})`;
     }
     return code;
   }
@@ -801,7 +831,7 @@ export class Emitter {
       case "Attribute":
         return `${this.site("siteSet", t.attr)}(${this.ex(t.value)}, ${value});`;
       case "Subscript":
-        return `setitem(${this.ex(t.value)}, ${this.ex(t.index)}, ${value});`;
+        return `${this.op("setitem")}(${this.ex(t.value)}, ${this.ex(t.index)}, ${value});`;
       case "Tuple":
       case "List": {
         const star = t.elts.findIndex((x) => x.k === "Starred");
@@ -1060,8 +1090,17 @@ export class Emitter {
         return t;
       });
       this.w(`${f} = ${this.load("range")};`);
-      const [start, stop, stp] = args.length === 1 ? ["0", args[0], "1"] : args.length === 2 ? [args[0], args[1], "1"] : args;
-      const ints = args.map((a) => `typeof ${a} === "number" && Number.isInteger(${a})`).join(" && ");
+      // (Sage mode: an Integer argument counts by its value too, range(10) with its literal; range gives Python's
+      // ints either way)
+      const vals = !this.sage
+        ? args
+        : args.map((a) => {
+            const u = this.temp();
+            this.w(`${u} = zint(${a});`);
+            return u;
+          });
+      const [start, stop, stp] = vals.length === 1 ? ["0", vals[0], "1"] : vals.length === 2 ? [vals[0], vals[1], "1"] : vals;
+      const ints = vals.map((a) => `typeof ${a} === "number" && Number.isInteger(${a})`).join(" && ");
       this.w(`if (${f} === R.originalBuiltins.range && ${ints}${args.length === 3 ? ` && ${stp} !== 0` : ""}) { ${i} = ${start}; ${end} = ${stop}; ${step} = ${stp}; ${it} = null; }`);
       this.w(`else ${it} = iter(callObj(${f}, [${args.join(", ")}]));`);
       this.w(`for (;;) {`);
@@ -1104,7 +1143,7 @@ export class Emitter {
   }
 
   augAssign(st: Extract<A.Stmt, { k: "AugAssign" }>) {
-    const op = "i" + BIN[st.op];
+    const op = this.op("i" + BIN[st.op]);
     const t = st.target;
     if (t.k === "Name") return this.w(this.storeName(t.id, `${op}(${this.load(t.id)}, ${this.ex(st.value)})`));
     if (t.k === "Attribute") {
@@ -1115,7 +1154,7 @@ export class Emitter {
     if (t.k === "Subscript") {
       const o = this.temp(), k = this.temp();
       this.w(`${o} = ${this.ex(t.value)}; ${k} = ${this.ex(t.index)};`);
-      return this.w(`setitem(${o}, ${k}, ${op}(getitem(${o}, ${k}), ${this.ex(st.value)}));`);
+      return this.w(`${this.op("setitem")}(${o}, ${k}, ${op}(${this.op("getitem")}(${o}, ${k}), ${this.ex(st.value)}));`);
     }
     this.fail("illegal expression for augmented assignment");
   }
@@ -1407,6 +1446,7 @@ export class Emitter {
       "(function $module$$($g, R) {",
       '"use strict";',
       `const {${RUNTIME_NAMES.join(", ")}} = R;`,
+      ...(this.sage ? [`const {${SAGE_NAMES.join(", ")}} = R;`] : []),
       "const $G = R.realGlobals($g);",
       "const $GL = R.globalLoads($G);",
       "const $B = R.builtinsOf($G);",
