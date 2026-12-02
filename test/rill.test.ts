@@ -1598,6 +1598,8 @@ print(json.dumps([want, peak[0], short, kept, list(s.lookup("d").attrs["names"].
   assert.equal(at, want, `d$a <- NULL: the whole peak reserved (${at} of ${want})`);
   assert.deepEqual(after, ["b"], "d$a <- NULL: admitted at the boundary, the column removed");
   assert.equal(open, 0, "d$a <- NULL: nothing left reserved");
+});
+
 // (review) prop.table's totals: one per group of cells sharing the margin's levels, each counted at
 // tables.GROUP_BYTES; with a total per cell of a 20,000-cell table of doubles, the memory it really holds while it
 // sums and rounds them (the engine's live heap after full collections) stays within what it reserves
