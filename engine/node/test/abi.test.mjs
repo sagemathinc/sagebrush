@@ -135,3 +135,40 @@ test("ABI: the memory calls: reserve, grow and release by handle, and the setter
   assert.equal(typeof r.inst, "number");
   assert.equal(typeof r.retired, "number", "the retired-bytes setter answers (a no-op natively)");
 });
+
+// Memory (design N1 r3, "Memory (H1)"), with injected totals, never a real huge allocation: the total source's answer
+// is what the ledger admits against, its row is the native one (never a WebAssembly instance's), a refusal says why
+// in figures and changes nothing, and a zero or nominal total keeps its status.  (The process's own live memory is
+// counted with each need, so the exact boundary is the ledger's own tests'; here, a need far past the allowance.)
+test("memory: admitted and refused against the injected total, the native row, and a refusal changes nothing", { skip }, () => {
+  const r = scenario(`
+    let total = [1 << 30, 0, false, []];
+    A.init(words(), 1, () => JSON.stringify({ ok: total }));
+    const small = JSON.parse(A.reserve("abi-test", 1 << 16));
+    const big = JSON.parse(A.reserve("abi-test", 2 ** 40)).memory;
+    const big2 = JSON.parse(A.reserve("abi-test", 2 ** 40)).memory;
+    A.release(small.handle);
+    const after = JSON.parse(A.reserve("abi-test", 2 ** 40)).memory;
+    // (the ledger asks for its total at most every 100 ms, engine/ledger TOTAL_REFRESH: a change is looked for only
+    //  after that; its staying in force within the window is timing, the ledger's own tests')
+    const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+    total = [0, 1, false, []];
+    sleep(150);
+    const zero = JSON.parse(A.reserve("abi-test", 1));
+    total = [1 << 30, 2, false, []];
+    sleep(150);
+    const nominal = JSON.parse(A.reserve("abi-test", 2 ** 40)).memory;
+    out({ small, big, big2, after, zero, nominal });`);
+  assert.ok(r.small.handle !== undefined, JSON.stringify(r.small));
+  assert.equal(r.big.row, "native", "the native row, never an instance's");
+  assert.equal(r.big.total, 1 << 30, "the injected total");
+  assert.equal(r.big.status, "observed");
+  assert.ok(r.big.allowance > 0 && r.big.allowance <= 1 << 30, `allowance ${r.big.allowance}`);
+  assert.equal(r.big.need, 2 ** 40);
+  assert.ok(r.big.outstanding >= 1 << 16, "the held reservation is outstanding");
+  assert.equal(r.big2.outstanding, r.big.outstanding, "a refusal reserves nothing");
+  assert.equal(r.after.outstanding, r.big.outstanding - (1 << 16), "released by its handle, exactly");
+  assert.ok(r.zero.memory, `a zero total admits nothing: ${JSON.stringify(r.zero)}`);
+  assert.equal(r.zero.memory.status, "zero");
+  assert.equal(r.nominal.status, "nominal");
+});
