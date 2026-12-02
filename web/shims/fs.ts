@@ -144,6 +144,9 @@ function liveRead(h: LiveFd, n: number): Uint8Array {
 }
 function liveWrite(h: LiveFd, data: Uint8Array): number {
   if (!h.write) fail("EBADF", -9, "write", "");
+  // (nothing to write asks the page nothing and moves nothing, appending or not, as writeFd: no read, no quota, no
+  // buffer across a seek gap)
+  if (data.length === 0) return 0;
   // (an append to that fid's file as it is now; a positional write only over the revision this descriptor holds)
   const args = h.append ? { path: h.path, fid: h.fid, mode: "append" } : { path: h.path, fid: h.fid, mode: "at", rev: h.rev, pos: h.pos };
   const r = ask("write", args, { body: data });
@@ -479,8 +482,13 @@ export function closeSync(fd: number): void {
 // (a workspace descriptor's file as it is now, which must still be its own file (its fid): replaced or removed since,
 // EBADF, as a read on it is; never the metadata of whatever is at its path now)
 function liveFile(lf: { path: string; fid: string }, op: string): Kind {
-  const k = statOf(lf.path);
-  if (k.kind !== "file" || k.fid !== lf.fid) fail("EBADF", -9, op, "");
+  let k: Kind | undefined;
+  try {
+    k = statOf(lf.path);
+  } catch (e: any) {
+    if (e?.code !== "ENOENT" && e?.code !== "ENOTDIR") throw e;
+  }
+  if (k?.kind !== "file" || k.fid !== lf.fid) fail("EBADF", -9, op, "");
   return k;
 }
 export function fstatSync(fd: number) {
