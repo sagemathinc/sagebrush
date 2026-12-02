@@ -142,10 +142,19 @@ def _plot_shape(v):
     return (len(v),) + rest
 
 
+def _iterable(v):
+    try:
+        iter(v)
+    except TypeError:
+        return False
+    return True
+
+
 def _lim_args(lo, hi, kw, lo_name, hi_name, min_name, max_name):
     """set_xlim's limits as matplotlib reads them: a pair (any iterable) as the first argument, or xmin/xmax"""
-    # (an iterable pair, as numpy's iterable(): not a string, nor a 0-d array, which is one limit)
-    if hi is None and lo is not None and not isinstance(lo, str) and hasattr(lo, "__iter__") and getattr(lo, "ndim", 1) != 0:
+    # (an iterable pair, as numpy's iterable(): anything iter() accepts but a string; a 0-d array, which iter()
+    # refuses, is one limit)
+    if hi is None and lo is not None and not isinstance(lo, str) and _iterable(lo):
         lo, hi = lo
     if kw.get(min_name) is not None:
         if lo is not None:
@@ -1136,6 +1145,21 @@ class Axes:
     def _set_lim(self, a, lo, hi):
         lo, hi = _limit(lo), _limit(hi)
         _same_limits(lo, hi, a)
+        # (the limits are made, shared and read back as a whole: if any step fails, every Axes sharing this
+        # axis keeps the limits it had, and the error propagates, so a failed call never leaves the axis
+        # unreadable)
+        saved = [(ax, dict(ax._opts)) for ax in self._group(a)]
+        if all(ax is not self for ax, _ in saved):
+            saved.append((self, dict(self._opts)))
+        try:
+            return self._set_lim_now(a, lo, hi)
+        except BaseException:
+            for ax, opts in saved:
+                ax._opts.clear()
+                ax._opts.update(opts)
+            raise
+
+    def _set_lim_now(self, a, lo, hi):
         # (an axis inverted by invert_xaxis/invert_yaxis while autoscaled:
         # the limit not given is the view's, as matplotlib's, and the given
         # ones say the direction from then on)

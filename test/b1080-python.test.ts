@@ -93,3 +93,9 @@ python(2, [], "import matplotlib.pyplot as plt\nfrom collections import defaultd
   ["plt.plot([0, 1], b'34')", ["ValueError", "x and y must have same first dimension, but have shapes (2,) and (1,)"]],
   ["plt.plot(deque([deque([1, 2]), deque([3, 4])]), [0])", ["ValueError", "x and y must have same first dimension, but have shapes (2, 2) and (1,)"]],
 ]);
+// (a failed set_xlim leaves the axis as it was: its limits still read; an iterable with ndim 0 is a pair, as
+// matplotlib's np.iterable reads it)
+python(3, [], "import matplotlib.pyplot as plt\nclass IterableWithNdim:\n    ndim = 0\n    def __iter__(self):\n        return iter((2.0, 3.0))\nclass Odd:\n    pass\ndef after_failure():\n    plt.figure()\n    ax = plt.gca()\n    ax.set_xlim(4.0, 5.0)\n    try:\n        ax.set_xlim(Odd(), 6.0)\n    except Exception as e:\n        pass\n    return tuple(float(v) for v in ax.get_xlim())", [
+  ["(plt.figure(), tuple(float(v) for v in plt.gca().set_xlim(IterableWithNdim())), tuple(float(v) for v in plt.gca().get_xlim()))[1:]", ["ok", "((2.0, 3.0), (2.0, 3.0))"]],
+  ["after_failure()", ["ok", "(4.0, 5.0)"]],
+]);
