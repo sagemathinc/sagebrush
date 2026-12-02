@@ -60,3 +60,7 @@ print "end";
 {1} sdiff {1} diff {1};
 {1} diff {1} sdiff {1};
 {1,2} diff {2} sdiff {2,3};
+// long chains of two set operators together: one flat chain of calls
+S := {1}; E := {1} diff {1};
+S diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E join E join E join E join E join E join E join E join E join E join E join E join E join E join E join E join E join E join E join E join E join E join E join E join E join E;
+S meet S meet S meet S meet S meet S meet S meet S meet S meet S meet S meet S meet S meet S meet S meet S meet S meet S meet S meet S meet S meet S meet S meet S meet S meet S meet S meet S meet S meet S meet S sdiff E sdiff E sdiff E sdiff E sdiff E sdiff E sdiff E sdiff E sdiff E sdiff E sdiff E sdiff E sdiff E sdiff E sdiff E sdiff E sdiff E sdiff E sdiff E sdiff E sdiff E sdiff E sdiff E sdiff E sdiff E sdiff E sdiff E sdiff E sdiff E sdiff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E diff E join E join E join E join E join E join E join E join E join E join E join E join E join E join E join E join E join E join E join E join E join E join E join E join E join E join E join E join E join E join E;

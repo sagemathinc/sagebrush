@@ -1498,20 +1498,29 @@ class Parser {
   // sdiff {2,3} is {1, 2}, and 1 + {2} meet {2} cat [1] is (1 + {2}) meet ({2} cat [1]), its error at the +)
   setExpr(): string {
     // (each level calls the next, a fixed four deep, then + and -: bounded, so no charge of its own)
+    // (a level's chain nested in the next one's adds up: d diff E diff E ... join E join E is one flat chain of
+    // calls when the nested depths together pass CHAIN_FLAT, as a single chain of either is)
     const ops = ["join", "diff", "sdiff", "meet"];
-    const level = (k: number): string => {
-      if (k === ops.length) return this.addExpr();
-      const first = level(k + 1);
+    const level = (k: number): [string, number] => {
+      if (k === ops.length) return [this.addExpr(), 0];
+      const [first, d0] = level(k + 1);
       const steps: Parameters<Parser["chain"]>[1] = [];
+      let d = d0;
       while (this.at(ops[k])) {
         const t = this.next();
         const f = `_m._${t.v}`;
-        const r = level(k + 1), pos = `(${t.line}, ${t.col})`;
+        const [r, dr] = level(k + 1), pos = `(${t.line}, ${t.col})`;
+        d = Math.max(d, dr);
         steps.push({ nest: (l) => `${f}(${l}, ${r}, ${pos})`, op: f, r, pos });
       }
-      return this.chain(first, steps);
+      if (!steps.length) return [first, d0];
+      if (steps.length > MAX_OPS) this.refuse(TOO_LONG);
+      if (d + steps.length <= CHAIN_FLAT || first.includes(":=") || steps.some((s) => s.r.includes(":="))) {
+        return [steps.reduce((l, s) => s.nest(l), first), d + steps.length];
+      }
+      return [`_m._chain(${first}, ${steps.map((s) => `${s.op}, lambda: ${s.r}, ${s.pos}`).join(", ")})`, d + 1];
     };
-    return level(0);
+    return level(0)[0];
   }
 
   // + - * / div mod ^ go through runtime helpers, which refuse what only
