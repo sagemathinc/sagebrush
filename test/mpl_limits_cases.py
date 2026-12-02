@@ -266,3 +266,7 @@ def shared_hidden_ticks(a, b):
     return t(a.get_xlim()), t(b.get_xlim())
 runw("shared, ticks hidden, sibling linear", shared_hidden_ticks, 2, sharex=True)
 runw("ticks, log, axvline, linear", lambda ax: (ax.set_xticks([1]), ax.set_xscale("log"), ax.axvline(2), ax.set_xscale("linear"), t(ax.get_xlim()))[4])
+# an inverted auto=True view kept by a log switch with no data; an empty axis autoscaled, then log (the scale's default)
+runw("inverted auto view, log, one limit", lambda ax: (ax.set_xlim(1, 0, auto=True), ax.set_xscale("log"), ax.set_xlim(right=0.5), t(ax.get_xlim()))[3])
+runw("empty autoscaled, then log", lambda ax: (ax.autoscale(axis="x"), ax.set_xscale("log"), t(ax.get_xlim()))[2])
+runw("empty autoscaled tight, then log", lambda ax: (ax.autoscale(axis="x", tight=True), ax.set_xscale("log"), t(ax.get_xlim()))[2])

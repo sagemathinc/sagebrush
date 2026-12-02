@@ -288,7 +288,9 @@ def _rescale_views(ax, a, old):
     if not has_data:
         for g in group:
             v = g._opts.get("_" + a + "view")
-            if not (v is None or tuple(sorted(v)) == (0.0, 1.0)) or g._opts.get(a + "min") is not None:
+            # (a view only autoscaling made, or the initial one not inverted, autoscales; one set or inverted stays)
+            initial = v is None or (tuple(sorted(v)) == (0.0, 1.0) and not g._opts.get(a + "invert"))
+            if not (initial or g._opts.get("_" + a + "view_auto")) or g._opts.get(a + "min") is not None:
                 return
     for g in group:
         if not g._opts.get("_" + a + "fixed"):
