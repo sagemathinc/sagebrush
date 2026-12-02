@@ -4341,6 +4341,9 @@ def _cmpeq_in(x, s):
 def _card(s):
     if hasattr(s, "_magma_card"):
         return s._magma_card()
+    if isinstance(s, (bool, int, _Fraction)) or not hasattr(s, "__len__"):
+        # (# of a number: ##S counts #S, an integer; Magma's error, never Python's)
+        raise _bad_types("#", (s,))
     return len(s)
 
 
