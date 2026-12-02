@@ -184,3 +184,15 @@ with(list(x = 7:9), model.frame(f, d)[[2]])
 #-- mf-formula-from-with-refused
 x <- 4:6; d <- data.frame(y = 1:3); f <- with(list(x = 7:9), y ~ x)
 model.frame(f, d)[[2]]
+#-- formula-with-null-global
+with(NULL, y ~ x)
+with(NULL, terms(y ~ x))
+#-- mf-as-formula-from-with-refused
+x <- 4:6; d <- data.frame(y = 1:3); f <- with(list(x = 7:9), as.formula("y ~ x"))
+model.frame(f, d)[[2]]
+#-- mf-formula-text-from-with-refused
+x <- 4:6; d <- data.frame(y = 1:3); f <- with(list(x = 7:9), formula("y ~ x"))
+model.frame(f, d)[[2]]
+#-- mf-as-formula-quote-from-with-refused
+x <- 4:6; d <- data.frame(y = 1:3); f <- with(list(x = 7:9), as.formula(quote(y ~ x)))
+model.matrix(f, d)

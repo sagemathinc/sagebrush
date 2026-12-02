@@ -469,9 +469,10 @@ class Session:
             self.depth -= 1
             f = tilde(e)
             if self.scopes:
-                # (made inside with(): its environment is with()'s, not the global one, R 4.5.3)
-                from .formula import WITH_ENV
-                f.attrs[".Environment"] = WITH_ENV
+                # (made inside with(): its environment is with()'s, not the global one, R 4.5.3; NULL data's
+                # is the global one)
+                from .formula import mark_with
+                f = mark_with(self, f)
             return "return", None, f
         if name in ("<-", "=", "<<-"):
             target = args[0][1]

@@ -245,6 +245,30 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 7 8 9\n"
+  },
+  {
+   "id": "formula-with-null-global",
+   "status": 0,
+   "stderr": "",
+   "stdout": "y ~ x\ny ~ x\nattr(,\"variables\")\nlist(y, x)\nattr(,\"factors\")\n  x\ny 0\nx 1\nattr(,\"term.labels\")\n[1] \"x\"\nattr(,\"order\")\n[1] 1\nattr(,\"intercept\")\n[1] 1\nattr(,\"response\")\n[1] 1\nattr(,\".Environment\")\n<environment: R_GlobalEnv>\n"
+  },
+  {
+   "id": "mf-as-formula-from-with-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7 8 9\n"
+  },
+  {
+   "id": "mf-formula-text-from-with-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7 8 9\n"
+  },
+  {
+   "id": "mf-as-formula-quote-from-with-refused",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  (Intercept) x\n1           1 7\n2           1 8\n3           1 9\nattr(,\"assign\")\n[1] 0 1\n"
   }
  ],
  "file": "rill-tests/formula/test_2.R",

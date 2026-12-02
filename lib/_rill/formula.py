@@ -48,6 +48,15 @@ def _chr(s):
 WITH_ENV = REnv()
 
 
+def mark_with(sess, f):
+    """f, made inside with() with data of its own: with with()'s environment, not the global one (R 4.5.3)."""
+    if sess.scopes and is_formula(f):
+        from .withdata import own_scopes
+        if own_scopes(sess):
+            return Lang(f.fn, f.args, {**f.attrs, ".Environment": WITH_ENV})
+    return f
+
+
 def _formula_attrs():
     return {"class": _chr("formula"), ".Environment": GLOBAL_ENV}
 
@@ -345,7 +354,10 @@ def _formula(sess, x, call, frames, method_call):
 def formula(sess, call, args):
     if len(args) != 1:
         raise NotSupported("formula() with these arguments")
-    return _formula(sess, args[0][1], call, ["formula"], lambda m: Lang(sym(m), call.args))
+    x = args[0][1]
+    f = _formula(sess, x, call, ["formula"], lambda m: Lang(sym(m), call.args))
+    # (a formula made here, not one passed through, has the caller's environment: with()'s inside it)
+    return f if f is x else mark_with(sess, f)
 
 
 def as_formula(sess, call, args):
@@ -355,7 +367,8 @@ def as_formula(sess, call, args):
     if is_formula(x):
         return x
     method = lambda m: Lang(sym(m), [(None, sym("object")), ("env", Lang(sym("baseenv"), []))])
-    return _formula(sess, x, call, ["as.formula", "formula"], method)
+    f = _formula(sess, x, call, ["as.formula", "formula"], method)
+    return f if f is x else mark_with(sess, f)
 
 
 # ---------------------------------------------------------------- terms()

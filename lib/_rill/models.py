@@ -86,7 +86,8 @@ def _check_environment(sess, formula, fn):
     """Refuse what R evaluates in an environment Rill doesn't have: a call inside with() (R looks a variable up in
     the formula's environment, not the caller's), or a formula made inside with() (R's environment is with()'s)."""
     from .formula import GLOBAL_ENV
-    if sess.scopes:
+    from .withdata import own_scopes
+    if sess.scopes and own_scopes(sess):
         raise NotSupported("%s() inside with()" % fn)
     if formula.attrs.get(".Environment", GLOBAL_ENV) is not GLOBAL_ENV:
         raise NotSupported("%s() of a formula made inside with()" % fn)
@@ -240,7 +241,12 @@ def _codes(v, label):
         levels = ["FALSE", "TRUE"]
         codes = [None if e is None else int(e) for e in v.data]
     elif v.type == "character":
-        levels = f._sorted_unique(v)
+        # (sorted by their collation keys as collate.Sorting admits them: held when they fit, else built two at a
+        # time, R 4.5.3 sorts long accented strings in a small heap)
+        from .collate import Sorting
+        strings = (e for e in v.data if e is not None)
+        with Sorting(lambda extra: mem.reserve(0, "list", extra_bytes=extra), strings) as skey:
+            levels = f._sorted_unique(v, skey)
         at = {s: k for k, s in enumerate(levels)}
         codes = [None if e is None else at[e] for e in v.data]
     else:
