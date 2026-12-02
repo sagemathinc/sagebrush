@@ -247,3 +247,13 @@ goes to ENGINE, NUMERIC and Codex.
      take it in (constructors, coercion maps), so their inner arithmetic stays on plain ints;
    - the full Sage corpora and doctests.
    The unboxed variant (about 1.2–1.5×) comes later, only if the corpora need it.
+4. Exact rows (William, Dec 2, 2026, after trying sagebrush.space 0.10.2), Sage mode, pinned in the M1b gate, each as
+   Sage 10.10 prints it:
+
+   | Expression | Sage 10.10 | Owner |
+   | --- | --- | --- |
+   | `type(1)`, `repr(type(1))` | `<class 'sage.rings.integer.Integer'>` | the native type: `__module__` `sage.rings.integer`, qualname `Integer`, importable for pickle |
+   | `parent(1)` | `Integer Ring` | coercion (M1b-1) |
+   | `parent(int(1))`, `type(int(1))` | `<class 'int'>`, `<class 'int'>` | coercion (M1b-1): `parent()` of a plain `int` is its type |
+
+   In Python mode `type(1)` stays `<class 'int'>`.
