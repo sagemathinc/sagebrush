@@ -7657,7 +7657,7 @@ def _ffp_resultant(f, g):
                 p = R.P([R.F._magma_coerce(x)])
             except MagmaError as e:
                 if not str(e).startswith("No embedding known"):
-                    raise  # (a bound's refusal, ff.embed_max or the work: said as it is, Codex on #2707)
+                    raise  # (a bound's refusal, ff.embed_max or the work: said as it is)
                 return None  # (no embedding: Magma's Bad argument types)
         return p
     a, b = lift(f), lift(g)

@@ -2310,7 +2310,7 @@ test("VectorSpace, KSpace and RSpace as Magma's: unit vectors, coercion, members
     ["x := VectorSpace(GF(5), 2);", "VectorSpace over a ring other than the integers or the rationals is not supported yet"],
     ["x := VectorSpace(Rationals(), 10^9);", "a vector space of degree more than"],
     ["x := Basis(VectorSpace(Rationals(), 10^4));", "Basis of a vector space of degree more than"],
-    // (a full space over a finite field, a matrix row's parent: admitted by n^2 as the rational space's, ENGINE on #2707)
+    // (a full space over a finite field, a matrix row's parent: admitted by n^2 as the rational space's)
     ["x := Basis(Parent(Matrix(GF(2), 1, 2000, [])[1]));", "Basis of a vector space of degree more than"],
     ["x := Generators(RSpace(Integers(), 10^4));", "Generators of a vector space of degree more than"],
     ["x := Generators(Sym(3));", "Generators of a GrpPerm is not supported yet"],

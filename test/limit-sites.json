@@ -6304,7 +6304,7 @@
   "class": "3",
   "owner": "finite fields + configuration"
  },
- "lib/_magma.py :: _ffp_resultant.lift :: raise # (a bound's refusal, ff.embed_max or the work: said as it is, Codex on #2707) #0": {
+ "lib/_magma.py :: _ffp_resultant.lift :: raise # (a bound's refusal, ff.embed_max or the work: said as it is) #0": {
   "class": "none",
   "owner": "Magma compatibility",
   "reason": "re-raises an existing bound's refusal instead of masking it; the word is in a comment"
