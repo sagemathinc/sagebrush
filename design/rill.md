@@ -558,8 +558,8 @@ William tried Rill on Nov 30 2026 and his first five commands mostly failed: `su
 | 2 | `precedence` | exact |  |
 | 3 | `assign` | exact |  |
 | 4 | `print-and-cat` | exact |  |
-| 5 | `math-functions` | parses | math functions (A3) |
-| 6 | `rounding` | parses | math functions (A3) |
+| 5 | `math-functions` | exact |  |
+| 6 | `rounding` | exact |  |
 | 7 | `c-vector` | exact |  |
 | 8 | `vector-arithmetic` | exact |  |
 | 9 | `sum-mean` | exact |  |
@@ -606,7 +606,7 @@ William tried Rill on Nov 30 2026 and his first five commands mostly failed: `su
 | 50 | `iris` | parses | datasets (#3120) |
 | 51 | `mtcars-subset` | parses | datasets (#3120) |
 | 52 | `tapply-aggregate` | parses | `tapply`, `aggregate`, `with` (A3) |
-| 53 | `with` | parses | `tapply`, `aggregate`, `with` (A3) |
+| 53 | `with` | exact |  |
 | 54 | `if-else` | parses | control flow and closures (A1) |
 | 55 | `ifelse` | parses | control flow and closures (A1) |
 | 56 | `for` | parses | control flow and closures (A1) |
@@ -622,7 +622,7 @@ William tried Rill on Nov 30 2026 and his first five commands mostly failed: `su
 | 66 | `repeat-break` | parses | control flow and closures (A1) |
 | 67 | `stop-trycatch` | parses | control flow and closures (A1) |
 | 68 | `warning` | exact |  |
-| 69 | `error` | parses | error messages (A1) |
+| 69 | `error` | exact |  |
 | 70 | `set-seed-runif` | parses | RNG (A3) |
 | 71 | `rnorm-sample` | parses | RNG (A3) |
 | 72 | `distributions` | exact |  |
@@ -635,10 +635,10 @@ William tried Rill on Nov 30 2026 and his first five commands mostly failed: `su
 | 79 | `anova` | parses | models and tests (A4) |
 | 80 | `chisq` | parses | models and tests (A4) |
 | 81 | `cut` | exact |  |
-| 82 | `round-trip-numbers` | parses | printing and `ls` (A1) |
-| 83 | `integer-overflow-big` | parses | integer overflow warning (A1) |
+| 82 | `round-trip-numbers` | exact |  |
+| 83 | `integer-overflow-big` | exact |  |
 | 84 | `special-values` | exact |  |
-| 85 | `ls-rm` | parses | printing and `ls` (A1) |
+| 85 | `ls-rm` | exact |  |
 | 86 | `nchar-rev-string` | parses | printing and `ls` (A1) |
 | 87 | `which-max` | exact |  |
 | 88 | `percent-in` | exact |  |
@@ -650,7 +650,7 @@ William tried Rill on Nov 30 2026 and his first five commands mostly failed: `su
 | 94 | `format` | parses | `format` (A3) |
 | 95 | `round-print-digits` | exact |  |
 | 96 | `dates` | parses | dates (A3) |
-| 97 | `read-csv-text` | parses | `read.csv` (A3, §9's file gate) |
+| 97 | `read-csv-text` | exact |  |
 | 98 | `table-two-way` | parses | `table` (A3) |
 | 99 | `boxplot-hist` | parses | graphics (A5) |
 
