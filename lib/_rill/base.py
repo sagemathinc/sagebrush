@@ -1619,7 +1619,7 @@ FORMALS = {
     "droplevels": Closure("x", DOTS, required=("x",)),
     "as.vector": Closure("x", "mode", required=("x",)),
     "cut": Closure("x", "breaks", "labels", "include.lowest", "right", "dig.lab", "ordered_result", DOTS,
-                   required=("x", "breaks")),
+                   required=("x",)),
     "list": Closure(DOTS),
     "is.list": Primitive("x"),
     "unlist": Closure("x", "recursive", "use.names", required=("x",)),
@@ -1958,7 +1958,7 @@ TABLE_BUILTINS = frozenset((
     "sqrt", "exp", "expm1", "log", "log10", "log2", "log1p", "floor", "ceiling", "trunc", "round", "signif"))
 
 METHODS = {"seq": ("seq", "seq.default"), "str": ("str", "str.default"), "mean": ("mean", "mean.default"),
-           "diff": ("diff", "diff.default"),
+           "diff": ("diff", "diff.default"), "cut": ("cut", "cut.default"),
            "unique": ("unique", "unique.default"), "duplicated": ("duplicated", "duplicated.default"),
            "solve": ("solve", "solve.default"), "det": ("det", "determinant", "determinant.matrix"),
            "chol": ("chol", "chol.default"), "quantile": ("quantile", "quantile.default"),
