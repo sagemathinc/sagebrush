@@ -237,3 +237,13 @@ wcase2("ticks, log, axvline, linear", lambda ax: (ax.set_xticks([1]), ax.set_xsc
 wcase2("ticks read after a log switch", lambda ax: (ax.set_xticks([0.1, 1, 10, 100]), ax.set_xlim(1, 10), ax.set_xscale("log"), [float(v) for v in ax.get_xticks()])[3])
 wcase2("log axis ticks over five decades", lambda ax: (ax.set_xscale("log"), ax.set_xlim(0.01, 100), [float(v) for v in ax.get_xticks()])[2])
 wcase2("valid bars beside a NaN one, log switch", lambda ax: (ax.bar([float("nan"), 2, 4], [2, 2, 2]), ax.set_xticks([1, 10]), ax.set_xscale("log"), g(ax.get_xlim()))[3])
+# a log axis's ticks as matplotlib's LogLocator strides them by the axis's tick space (a wide view; a small figure);
+# past the doubles inf with numpy's warning; bars with a NaN coordinate add nothing
+wcase2("log ticks over six decades", lambda ax: (ax.set_xticks([10.0 ** i for i in range(-4, 5)]), ax.set_xlim(0.001, 1000), ax.set_xscale("log"), [float(v) for v in ax.get_xticks()])[3])
+def small_log_ticks():
+    fig, ax = plt.subplots(figsize=(2, 2)); ax.set_xscale("log"); ax.set_xlim(0.01, 1000)
+    out = [float(v) for v in ax.get_xticks()]
+    plt.close(fig); return out
+print("log ticks on a small figure", small_log_ticks())
+wcase2("log ticks past the doubles", lambda ax: (ax.set_xscale("log"), ax.set_xlim(1e307, 1e308), [float(v) for v in ax.get_xticks()])[2])
+wcase2("bars with NaN coordinates, ticks set, log", lambda ax: (ax.bar([float("nan"), 2], [2, float("nan")]), ax.set_xticks([1, 10]), ax.set_xscale("log"), g(ax.get_xlim()))[3])
