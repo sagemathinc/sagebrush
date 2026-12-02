@@ -2049,7 +2049,8 @@ jobs:
           name: wasm-modules-${{ github.sha }}
           path: ${{ runner.temp }}/wasm-modules
           if-no-files-found: error
-          retention-days: 3
+          # (as long as GitHub lets engine-node's failed job be re-run alone, 30 days, reusing this job's upload)
+          retention-days: 30
           # (a re-run of this job replaces its own earlier upload)
           overwrite: true
 

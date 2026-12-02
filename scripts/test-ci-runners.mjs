@@ -189,6 +189,12 @@ const upload = engineWasm.find((s) => String(s.uses ?? "").startsWith("actions/u
 assert.equal(upload?.if, "needs.wasm-modules.result != 'success'", "engine-wasm: uploads only where wasm-modules didn't");
 assert.equal(upload.with.name, "wasm-modules-${{ github.sha }}");
 assert.equal(upload.with.overwrite, true);
+// (the upload reads the directory the pack wrote; and it outlives a failed engine-node's re-run window, 30 days)
+const packed = engineWasm.find((s) => /build and smoke-test/.test(s.name ?? "")).run.match(/wasm-artifact\.mjs pack "\$RUNNER_TEMP\/([^"]+)"/)?.[1];
+assert.ok(packed, "engine-wasm: the pack's directory");
+assert.equal(upload.with.path, `\${{ runner.temp }}/${packed}`, "engine-wasm: uploads the directory it packed");
+assert.ok(upload.with["retention-days"] >= 30, "engine-wasm: kept for engine-node's re-runs");
+n += 3;
 assert.equal(ci.jobs["engine-node"].steps.find((s) => s.uses === "./.github/actions/wasm-modules").with.artifact, "true", "engine-node: always this run's modules");
 n += 5;
 console.log(`ci runners: ${n} checks pass`);
