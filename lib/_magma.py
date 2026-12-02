@@ -12615,6 +12615,13 @@ class _IsoNotModelled:
 
     __repr__ = __str__ = __call__ = _refuse
 
+    def __getattr__(self, name):
+        # (an intrinsic reading it, as Domain(h) reads h.dom: refused in
+        # words; private names stay absent, for getattr(x, "_n", None) probes)
+        if name.startswith("_"):
+            raise AttributeError(name)
+        self._refuse()
+
 
 class _ValueNotModelled(_IsoNotModelled):
     """A further return value Sagebrush doesn't model: assigning it, printing it or using it is refused, in words."""

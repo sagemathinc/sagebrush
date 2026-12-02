@@ -2843,6 +2843,8 @@ test("TorsionSubgroup's map (its second value) and TorsionSubgroup of a group ar
   const cases: [string, RegExp][] = [
     ["E := EllipticCurve([0, 0, 0, -1, 0]); T, h := TorsionSubgroup(E); print #T; print h;", /^4 [\s\S]*the map TorsionSubgroup returns \(its second value\) is not supported yet/],
     ["E := EllipticCurve([0, 0, 0, -1, 0]); T, h := TorsionSubgroup(E); P := h(T);", /the map TorsionSubgroup returns \(its second value\) is not supported yet/],
+    ["E := EllipticCurve([0, 0, 0, -1, 0]); T, h := TorsionSubgroup(E); print #Domain(h);", /the map TorsionSubgroup returns \(its second value\) is not supported yet/],
+    ["E := EllipticCurve([0, 0, 0, -1, 0]); T, h := TorsionSubgroup(E); print Codomain(h);", /the map TorsionSubgroup returns \(its second value\) is not supported yet/],
     ["U := UnitGroup(MaximalOrder(QuadraticField(5))); print #TorsionSubgroup(U);", /TorsionSubgroup of (a [A-Z][A-Za-z]+|this argument) is not supported yet/],
   ];
   for (const [src, said] of cases) {
