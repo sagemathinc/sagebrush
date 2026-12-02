@@ -232,3 +232,8 @@ def sibling_ticks(a, b):
     return g(a.get_xlim()), g(b.get_xlim())
 wcase2("ticks hidden on one shared Axes, the other linear", sibling_ticks, 2, sharex=True)
 wcase2("ticks, log, axvline, linear", lambda ax: (ax.set_xticks([1]), ax.set_xscale("log"), ax.axvline(2), ax.set_xscale("linear"), g(ax.get_xlim()))[4])
+# a log axis's ticks read after the fixed ones were dropped (matplotlib's LogLocator over a few decades); valid bars
+# beside a NaN one autoscale the log switch
+wcase2("ticks read after a log switch", lambda ax: (ax.set_xticks([0.1, 1, 10, 100]), ax.set_xlim(1, 10), ax.set_xscale("log"), [float(v) for v in ax.get_xticks()])[3])
+wcase2("log axis ticks over five decades", lambda ax: (ax.set_xscale("log"), ax.set_xlim(0.01, 100), [float(v) for v in ax.get_xticks()])[2])
+wcase2("valid bars beside a NaN one, log switch", lambda ax: (ax.bar([float("nan"), 2, 4], [2, 2, 2]), ax.set_xticks([1, 10]), ax.set_xscale("log"), g(ax.get_xlim()))[3])
