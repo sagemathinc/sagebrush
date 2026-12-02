@@ -387,6 +387,11 @@ const LENGTHS = new Set(["textwidth", "linewidth", "columnwidth", "textheight", 
   "floatsep", "textfloatsep", "intextsep", "dbltextfloatsep", "dblfloatsep", "footnotesep", "emergencystretch", "unitlength",
   "jot", "medskipamount", "bigskipamount", "parfillskip", "lineskiplimit", "hoffset", "voffset", "maxdepth", "marginparpush",
   "mathsurround", "nulldelimiterspace", "scriptspace", "delimitershortfall", "headwidth", "tabbingsep", "multicolsep"]);
+// (those of them that are glue, TeX's \skip registers and LaTeX's \newskip and \newlength ones, so an assignment to one
+//  reads "plus" and "minus" parts; the rest are \dimen's, and \textwidth=300pt Plus 1pt shows "Plus 1pt", as in TeX)
+const SKIPS = new Set(["baselineskip", "parskip", "lineskip", "topskip", "parfillskip", "abovedisplayskip", "belowdisplayskip",
+  "abovedisplayshortskip", "belowdisplayshortskip", "abovecaptionskip", "belowcaptionskip", "topsep", "partopsep", "itemsep", "parsep",
+  "floatsep", "textfloatsep", "intextsep", "dblfloatsep", "dbltextfloatsep", "medskipamount", "bigskipamount", "multicolsep", "headwidth"]);
 // commands whose arguments are consumed silently: name -> [optional count, mandatory count]
 // (saved boxes: their copies, all \usebox's together, at most BOX_MAX: each copy's HTML characters, and BOX_KEY for each
 //  of its SageTeX items, which a box with no HTML still copies (astra, BOX653-EXPAND-1's residual))
@@ -668,6 +673,9 @@ class Renderer {
     if (Object.hasOwn(GOBBLE, name)) { let j = i; const [no, nm] = GOBBLE[name]; [, j] = this.star(nodes, j); for (let k = 0; k < no; k++) [, j] = this.opt(nodes, j); for (let k = 0; k < nm; k++) [, j] = this.arg(nodes, j); return j; }
     if (Object.hasOwn(this.macros, "\\" + name)) { flow.html(this.math(this.mathStr([n]), false), st); return i; }
     this.unk(name, flow, st);
+    // (\the\textwidth: the value the preview doesn't keep, \the said; the register is \the's, not an assignment, so the
+    //  text after it, \the\textwidth 10pt B, stays)
+    if (name === "the") { let k = i + 1; while (k < nodes.length && this.isSp(nodes[k])) k++; const r = nodes[k]; if (r && r.t === "x" && isCs(r.v) && LENGTHS.has(this.I.name(r.v))) return k; }
     return i;
   }
   isMathTok(n) { return n && n.t === "x" && !isCs(n.v) && catOf(n.v) === CAT.MATH; }
@@ -1566,12 +1574,15 @@ Renderer.prototype.lengthAssign = function (nodes, i) {
   const reg = (k) => { const n = nodes[k]; return n && n.t === "x" && isCs(n.v) && LENGTHS.has(this.I.name(n.v)); };
   const sp = (k) => { while (k < nodes.length && this.isSp(nodes[k])) k++; return k; };
   const word = (k, w) => { for (let q = 0; q < w.length; q++) if ((ch(k + q) || "").toLowerCase() !== w[q]) return -1; return k + w.length; };
-  // (one amount from k: [index after it, or -1])
+  // (one amount from k: [index after it, or -1]; \dimexpr and \glueexpr read by their grammar, as the machine drops the
+  //  \relax that ends one)
+  const cs = (k, re) => { const n = nodes[k]; return !!n && n.t === "x" && isCs(n.v) && re.test(this.I.name(n.v)); };
   const amount = (k) => {
     k = sp(k); while (ch(k) === "-" || ch(k) === "+") k = sp(k + 1);
     let digits = 0; while (/[0-9.,]/.test(ch(k) || "")) { k++; digits++; }
     k = sp(k);
     if (reg(k)) return k + 1;
+    if (cs(k, /^(dimexpr|glueexpr)$/)) return expr(k + 1, 0);
     if (!digits) return -1;
     for (const u of ["filll", "fill", "fil", "true", "pt", "mm", "cm", "in", "em", "ex", "bp", "pc", "sp", "px", "dd", "cc", "mu"]) {
       const e = word(k, u); if (e < 0) continue;
@@ -1580,17 +1591,37 @@ Renderer.prototype.lengthAssign = function (nodes, i) {
     }
     return -1;
   };
+  // (an expression: terms joined by + and -, each an amount or a (parenthesized) expression, times or over numbers)
+  const num = (k) => { k = sp(k); while (ch(k) === "-" || ch(k) === "+") k = sp(k + 1); let d = 0; while (/[0-9.]/.test(ch(k) || "")) { k++; d++; } return d ? k : -1; };
+  const expr = (k, depth) => {
+    if (depth > 32) return -1;
+    for (;;) {
+      k = sp(k);
+      let e;
+      if (ch(k) === "(") { e = expr(k + 1, depth + 1); if (e < 0) return -1; e = sp(e); if (ch(e) !== ")") return -1; e++; }
+      else { e = amount(k); if (e < 0) return -1; }
+      for (let q = sp(e); ch(q) === "*" || ch(q) === "/"; q = sp(e)) { e = num(q + 1); if (e < 0) return -1; }
+      const q = sp(e); if (ch(q) === "+" || ch(q) === "-") { k = q + 1; continue; }
+      return e;
+    }
+  };
   let j = sp(i + 1);
   const eq = ch(j) === "="; if (eq) j++;
   let e = amount(j);
   if (e < 0) return eq ? j - 1 : i;
-  for (const kw of ["plus", "minus"]) { const k = word(sp(e), kw); if (k < 0) continue; const e2 = amount(k); if (e2 < 0) break; e = e2; }
+  if (SKIPS.has(this.I.name(nodes[i].v))) for (const kw of ["plus", "minus"]) { const k = word(sp(e), kw); if (k < 0) continue; const e2 = amount(k); if (e2 < 0) break; e = e2; }
   return e - 1;
 };
 // (a length register given as an amount, \kern\parindent or \hspace{\parindent}: the preview doesn't keep registers'
 //  values, so the register is said, as it was before such registers went quiet in the text, and the space is none)
 Renderer.prototype.registerAmount = function (nodes, i) {
-  let j = i + 1; while (j < nodes.length && this.isSp(nodes[j])) j++;
+  // (signed, scaled or not: \kern-\parindent, \kern.5\parindent; .5pt is no register, read as a dimen)
+  const ch = (k) => { const n = nodes[k]; return n && n.t === "x" && !isCs(n.v) ? String.fromCodePoint(codeOf(n.v)) : ""; };
+  const sp = (k) => { while (k < nodes.length && this.isSp(nodes[k])) k++; return k; };
+  let j = sp(i + 1);
+  while (ch(j) === "-" || ch(j) === "+") j = sp(j + 1);
+  while (/[0-9.,]/.test(ch(j))) j++;
+  j = sp(j);
   const n = nodes[j];
   if (n && n.t === "x" && isCs(n.v) && LENGTHS.has(this.I.name(n.v))) { this.problem("command", this.I.name(n.v)); return j; }
   return -1;

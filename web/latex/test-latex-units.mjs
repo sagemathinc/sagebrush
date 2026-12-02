@@ -1448,13 +1448,25 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   //  register, with plus/minus glue; LaTeX prints AB for each)
   const txt = (r) => r.chunks.join("").replace(/<[^>]+>/g, "").trim();
   for (const [k, b] of [["relax", "\\noindent A\\textwidth=10pt\\relax B"], ["space", "\\noindent A\\textwidth=10pt B"], ["glue", "\\noindent A\\parskip 4pt plus 1pt B"],
-    ["register", "\\noindent A\\textwidth=\\linewidth B"], ["true", "\\noindent A\\hsize=3truecm B"]]) {
+    ["register", "\\noindent A\\textwidth=\\linewidth B"], ["true", "\\noindent A\\hsize=3truecm B"],
+    ["dimexpr", "\\noindent A\\textwidth=\\dimexpr.5\\linewidth-2pt\\relax B"], ["glueexpr", "\\noindent A\\parskip=\\glueexpr(1pt+2\\parskip)*3/2\\relax B"]]) {
     const r = run(b);
     check("length-registers-assignment-" + k, txt(r) === "AB" && !r.problems.length, [txt(r), names(r)]);
   }
   // (a register as an amount: its value isn't kept, so it is said, and the space is none)
   const kern = run("\\setlength{\\parindent}{20pt}\\noindent A\\kern\\parindent{}B"), hs = run("A\\hspace{\\parindent}B"), vs = run("A\\par\\vspace{-\\baselineskip}B");
   check("length-registers-amount-said", names(kern).includes("command:parindent") && names(hs).includes("command:parindent") && names(vs).includes("command:baselineskip"), [names(kern), names(hs), names(vs)]);
+  // (scaled or signed, \\kern.5\\parindent and \\kern+\\parindent: said too, as LaTeX gives a 10pt and a 20pt gap; .5pt is
+  //  a written amount, read)
+  const sc = run("\\setlength{\\parindent}{20pt}\\noindent A\\kern.5\\parindent{}B"), sg = run("\\setlength{\\parindent}{20pt}\\noindent A\\kern+\\parindent{}B"), pt = run("\\noindent A\\kern.5pt B");
+  check("length-registers-amount-scaled-signed", names(sc).includes("command:parindent") && names(sg).includes("command:parindent") && !pt.problems.length && /width:0\.50?pt/.test(pt.chunks.join("")), [names(sc), names(sg), names(pt)]);
+  // (a \\dimen register's assignment reads no glue: \\textwidth=300pt Plus 1pt shows "Plus 1pt", as LaTeX prints it; a skip's
+  //  does, whatever the keyword's case)
+  const dg = run("\\noindent\\textwidth=300pt Plus 1pt for the border."), sk = run("\\noindent A\\parskip=3pt Plus 1pt B");
+  check("length-registers-dimen-no-glue", txt(dg) === "Plus 1pt for the border." && !dg.problems.length && txt(sk) === "AB", [txt(dg), txt(sk)]);
+  // (\\the\\textwidth: \\the said, and the text after the register stays, as LaTeX prints A345.0pt10pt B)
+  const th = run("\\noindent A\\the\\textwidth 10pt B"), tht = th.chunks.join("").replace(/<[^>]+>/g, "");
+  check("length-registers-the", names(th).includes("command:the") && /10pt B/.test(tht), [tht, names(th)]);
   // (\jot and the other standard registers: \Needspace{4\jot} says \Needspace alone)
   const ns = run("\\Needspace{4\\jot}X");
   check("length-registers-jot", JSON.stringify(names(ns)) === JSON.stringify(["command:Needspace"]), names(ns));
