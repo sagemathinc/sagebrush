@@ -2853,6 +2853,7 @@ test("EllipticCurve of a polynomial that isn't monic of degree 3, or with a cons
     ["X<x> := PolynomialRing(Rationals()); T<t> := PolynomialRing(Integers()); E := EllipticCurve(x^3 + 1, t^2 + 1);", /Runtime error in 'EllipticCurve': h polynomial must have degree at most 1/],
     ["X<x> := PolynomialRing(Rationals()); T<t> := PolynomialRing(Integers()); E := EllipticCurve(x^2 + 1, t);", /Runtime error in 'EllipticCurve': f polynomial must be monic of degree 3/],
     ["X<x> := PolynomialRing(Rationals()); T<t> := PolynomialRing(Integers()); E := EllipticCurve(x^3 + 1, t);", /Runtime error in 'EllipticCurve': Polynomials must lie in the same ring/],
+    ["X<x> := PolynomialRing(Rationals()); T<t> := PolynomialRing(Integers()); E := EllipticCurve(2*x^3 + 1, t);", /Runtime error in 'EllipticCurve': f polynomial must be monic of degree 3/],
     // (a non-integral coefficient, in a sequence or a polynomial: refused in words, not a Python TypeError)
     ["E := EllipticCurve([0, 0, 0, 1/2, 1]);", /EllipticCurve with a non-integral rational\s+coefficient is not supported yet/],
     ["P<x> := PolynomialRing(Rationals()); E := EllipticCurve(x^3 + 1/2);", /EllipticCurve with a non-integral rational\s+coefficient is not supported yet/],
