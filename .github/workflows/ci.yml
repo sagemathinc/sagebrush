@@ -2035,11 +2035,23 @@ jobs:
           node engine/web/tests/wasm_designated.mjs
           # (a build that differs from pins recording this very source: an ERROR on every event; from pending pins: reported)
           node scripts/check-fresh-wasm.mjs
+          # (no wasm-modules job ran (a pull request that doesn't rebuild them): this build, packed for engine-node, whose
+          # pass then runs on the engine this run built, as on every other event, never on a fetched copy)
+          [ "$PRODUCED" = true ] || node scripts/wasm-artifact.mjs pack "$RUNNER_TEMP/wasm-modules"
           node scripts/third-party-notices.mjs --check
           pnpm run build
           node scripts/build-cli.mjs
           node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" dist/test/groups.test.js dist/test/kernels.test.js dist/test/mpfield-matrix.test.js dist/test/special.test.js dist/test/sage.test.js dist/test/scipy-integrate.test.js
           python3 sage-tests/run_calculus.py
+      - if: needs.wasm-modules.result != 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: wasm-modules-${{ github.sha }}
+          path: ${{ runner.temp }}/wasm-modules
+          if-no-files-found: error
+          retention-days: 3
+          # (a re-run of this job replaces its own earlier upload)
+          overwrite: true
 
   engine-node:
     needs: [changes, engine-wasm, wasm-modules]
@@ -2062,10 +2074,10 @@ jobs:
         with:
           node-version: 24
           cache: ${{ github.event_name != 'merge_group' && 'pnpm' || '' }}
-      # (the five modules: this run's wasm-modules artifact when it built them, else the published pins)
+      # (the five modules this run built: wasm-modules' artifact, or engine-wasm's own build where no wasm-modules job ran)
       - uses: ./.github/actions/wasm-modules
         with:
-          artifact: ${{ needs.wasm-modules.result == 'success' }}
+          artifact: "true"
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: "1.4.4"
