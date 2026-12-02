@@ -79,8 +79,8 @@ function differences(ks: number[]): string[] {
 }
 
 // (all 53,320 pairs: about 140 s on CI, so in the long tier, test/slow-tests.ts. Elsewhere, wherever this file runs,
-// its companion checks every pair Magma accepts, where a narrowed operation shows (about 5,000), and a fixed, spread
-// sample of the pairs it refuses)
+// its companion checks every pair Magma accepts, where a narrowed operation shows (about 5,000), and a fixed sample
+// of the pairs it refuses: spread over them all, and two of each operation's refusals with each error)
 const REFUSED_SAMPLE = 2000;
 
 test("every binary operation and two-value mutator agrees with Magma for every pair of kinds", { skip: slowSkip }, () => {
@@ -89,16 +89,24 @@ test("every binary operation and two-value mutator agrees with Magma for every p
   assert.deepEqual(bad.slice(0, 40), [], `${bad.length} differ`);
 });
 
-test(`every pair Magma accepts, and a fixed sample of ${REFUSED_SAMPLE} it refuses, agree with Magma`, { skip: sampleSkip }, () => {
+test(`every pair Magma accepts, and a fixed sample of ${REFUSED_SAMPLE} or more it refuses (each operation's every error), agree with Magma`, { skip: sampleSkip }, () => {
   const stmts = statements();
   const codes: string[] = table.codes.split(",");
   const all = stmts.map((_, k) => k);
   const accepted = all.filter((k) => /^[TFV]$/.test(codes[k]));
-  const refused = prSample(all.filter((k) => /^\d+$/.test(codes[k])), REFUSED_SAMPLE);
+  const refusals = all.filter((k) => /^\d+$/.test(codes[k]));
+  // (a spread sample of them all, and two of each operation's refusals of each kind, its error: a class the spread
+  // misses, as membership in a sequence of records, is still checked)
+  const byClass = new Map<string, number[]>();
+  for (const k of refusals) {
+    const key = `${stmts[k][0].split(" ")[0]} ${codes[k]}`;
+    byClass.set(key, [...(byClass.get(key) ?? []), k]);
+  }
+  const refused = [...new Set([...prSample(refusals, REFUSED_SAMPLE), ...[...byClass.values()].flatMap((ks) => prSample(ks, 2))])];
   // (every operation on both sides: an empty or one-operation set would check little)
   const ops = (ks: number[]) => new Set(ks.map((k) => stmts[k][0].split(" ")[0])).size;
   assert.ok(accepted.length >= 5000, `${accepted.length} accepted`);
-  assert.equal(new Set(refused).size, REFUSED_SAMPLE);
+  assert.ok(refused.length >= REFUSED_SAMPLE && [...byClass.values()].every((ks) => ks.some((k) => refused.includes(k))), "every refusal class sampled");
   assert.equal(ops(accepted), table.pair_ops.length + table.universe_ops.length);
   assert.equal(ops(refused), table.pair_ops.length + table.universe_ops.length);
   const bad = differences([...accepted, ...refused].sort((a, b) => a - b));

@@ -38,7 +38,7 @@ for (const [c, needsEnvelope, full] of [
   ["route-ech", true, false], ["route-solve", true, false], ["route-solvek", true, false], ["route-inv", true, false],
   // (preflight's calls at need - 1 decline to pyjs's Python elimination, about 100 s on CI: the long tier's; elsewhere
   // this file runs preflight-admitted, the predicate at all three figures and the engine calls; engine-cpython's
-  // engine/py/test_ffmat_echelon.py runs the whole of preflight in CPython, in the full tier and on engine changes)
+  // engine/py/test_ffmat_echelon.py runs the whole of preflight in CPython, in the full tier)
   ["preflight", true, true], ["preflight-admitted", true, "sample"],
   ["integration", true, false], ["mem-T", true, true], ["mem-Tp", true, true], ["mem-W", true, true], ["negctl", false, true],
 ] as const) {
