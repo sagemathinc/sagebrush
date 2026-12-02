@@ -1929,7 +1929,7 @@ test("a matrix's entry A[i, j] is read and assigned as Magma does, also of a mat
   assert.match(out, /\n-5\nend\n$/);
 });
 
-test("Matrix with a flat range of the wrong length says so in Magma's words, never listing it (Codex on #2692)", () => {
+test("Matrix with a flat range of the wrong length says so in Magma's words, never listing it", () => {
   const { spawnSync } = require("node:child_process");
   const { join } = require("node:path");
   const src = "Matrix(Integers(), 1, 1, [1..2^63]);\nMatrix(Rationals(), 1, 1, [1..2^63]);\nMatrix(GF(5), 1, 1, [1..2^63]);\n\"end\";\n";

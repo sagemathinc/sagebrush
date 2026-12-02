@@ -39,7 +39,7 @@ print Determinant(Matrix(Integers(),1,1,[2]) : Divisor := 3);
 print Determinant(Matrix(GF(5),1,1,[2]) : Proof := true);
 print Rank(Matrix(Integers(),1,1,[2]) : Proof := true);
 Rank(Matrix(Integers(),1,1,[2]) : Proof := 1);
-// Codex review of #2692: ranges, rows, triples, parameter order, Divisor 0
+// ranges, rows, triples, parameter order, Divisor 0
 Matrix(Integers(),1,1,[1..200000]);
 print Matrix(GF(5),2,2,[[1..2],[3..4]]);
 print Matrix(Integers(),2,2,[[1..2],[3..4]]);
