@@ -42,6 +42,20 @@ export const parseWork = { fails: 0, statements: 0 };
 export const MAX_NESTING = 100, MAX_PY_NEST = 50, MAX_PY_BLOCKS = 90, CHAIN_FLAT = 32, MAX_OPS = 2000;
 export const TOO_DEEP = "this statement is nested too deeply for Sagebrush";
 export const TOO_LONG = "this expression is too long for Sagebrush";
+/** The deepest bracket nesting of generated Python code, outside its string literals. */
+export function bracketDepth(code: string): number {
+  let depth = 0, max = 0, quote = "";
+  for (let i = 0; i < code.length; i++) {
+    const c = code[i];
+    if (quote) {
+      if (c === "\\") i++;
+      else if (c === quote) quote = "";
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === "(" || c === "[" || c === "{") max = Math.max(max, ++depth);
+    else if (c === ")" || c === "]" || c === "}") depth--;
+  }
+  return max;
+}
 
 // ------------------------------------------------------------------ lexer
 
@@ -1498,29 +1512,31 @@ class Parser {
   // sdiff {2,3} is {1, 2}, and 1 + {2} meet {2} cat [1] is (1 + {2}) meet ({2} cat [1]), its error at the +)
   setExpr(): string {
     // (each level calls the next, a fixed four deep, then + and -: bounded, so no charge of its own)
-    // (a level's chain nested in the next one's adds up: d diff E diff E ... join E join E is one flat chain of
-    // calls when the nested depths together pass CHAIN_FLAT, as a single chain of either is)
+    // (a level's chain nested in its operands adds up: d diff E diff E ... join E join E, or a parenthesized chain
+    // as an operand, is one flat chain of calls when the operands' bracket depth and the steps together pass
+    // CHAIN_FLAT, as a single long chain is)
     const ops = ["join", "diff", "sdiff", "meet"];
-    const level = (k: number): [string, number] => {
-      if (k === ops.length) return [this.addExpr(), 0];
-      const [first, d0] = level(k + 1);
+    const level = (k: number): string => {
+      if (k === ops.length) return this.addExpr();
+      const first = level(k + 1);
       const steps: Parameters<Parser["chain"]>[1] = [];
-      let d = d0;
+      let d = 0;
       while (this.at(ops[k])) {
         const t = this.next();
         const f = `_m._${t.v}`;
-        const [r, dr] = level(k + 1), pos = `(${t.line}, ${t.col})`;
-        d = Math.max(d, dr);
+        const r = level(k + 1), pos = `(${t.line}, ${t.col})`;
+        d = Math.max(d, bracketDepth(r));
         steps.push({ nest: (l) => `${f}(${l}, ${r}, ${pos})`, op: f, r, pos });
       }
-      if (!steps.length) return [first, d0];
+      if (!steps.length) return first;
       if (steps.length > MAX_OPS) this.refuse(TOO_LONG);
+      d = Math.max(d, bracketDepth(first));
       if (d + steps.length <= CHAIN_FLAT || first.includes(":=") || steps.some((s) => s.r.includes(":="))) {
-        return [steps.reduce((l, s) => s.nest(l), first), d + steps.length];
+        return steps.reduce((l, s) => s.nest(l), first);
       }
-      return [`_m._chain(${first}, ${steps.map((s) => `${s.op}, lambda: ${s.r}, ${s.pos}`).join(", ")})`, d + 1];
+      return `_m._chain(${first}, ${steps.map((s) => `${s.op}, lambda: ${s.r}, ${s.pos}`).join(", ")})`;
     };
-    return level(0)[0];
+    return level(0);
   }
 
   // + - * / div mod ^ go through runtime helpers, which refuse what only
