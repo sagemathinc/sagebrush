@@ -32,6 +32,7 @@
 // lines (no normalisation), each used exactly once.  --emit-allow prints, as an allow file, the lines no listed edit
 // covers (for the PR's own list, which its reviewers read).  Exit 0: equal; 1: a difference, each one printed; 2: usage.
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join, posix, relative } from "node:path";
 
@@ -65,7 +66,7 @@ const git = (...a) => execFileSync("git", ["-C", clone, ...a], { encoding: "buff
 
 const commit = git("rev-parse", "--verify", `${sha}^{commit}`).toString().trim();
 const under = (p, d) => p === d || p.startsWith(d + "/");
-for (const s of shared) if (!moves.some(([f]) => under(s, f))) { console.error(`--shared names ${s}, under no moved directory`); process.exit(2); }
+for (const s of shared) if (![...moves, ...maps].some(([f]) => under(s, f))) { console.error(`--shared names ${s}, under no moved or mapped directory`); process.exit(2); }
 
 const allow = allows.flatMap((a) => JSON.parse(readFileSync(a, "utf8")));
 const used = new Array(allow.length).fill(0);
@@ -76,18 +77,37 @@ const mapped = (p) => { if (shared.has(p) || anchors.has(p)) return p; for (cons
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const PATH = new RegExp(`(?<!core's )(?<![\\w/.-])(${[...moves, ...maps].map(([f]) => esc(f)).join("|")})(?![\\w-])((?:/[\\w.@*{},-]+)*)`, "g");
 // (a sentence's closing dots after a path stay outside it, as the move writes them)
-const mapText = (a, b) => { const w = a + b, c = w.replace(/[./]+$/, ""); return mapped(c) + w.slice(c.length); };
+// A text path maps only as a path: a bare directory name with no "/" in it ("design") is a word unless a path follows it, and a
+// path the cloud commit hasn't but core has (core's own note, seen through the overlay) names core's file and stays.
+let oldPaths = null;
+const atCommit = (p) => {
+  if (!oldPaths) {
+    oldPaths = new Set();
+    for (const f of git("ls-tree", "-r", "-z", "--name-only", commit).toString().split("\0").filter(Boolean)) for (let q = f; q && !oldPaths.has(q); q = posix.dirname(q) === "." ? "" : posix.dirname(q)) oldPaths.add(q);
+  }
+  return oldPaths.has(p);
+};
+const mapText = (a, b) => {
+  const w = a + b, c = w.replace(/[./]+$/, "");
+  if (!b && !a.includes("/")) return w;
+  if (!/[*{}]/.test(c) && !atCommit(c) && existsSync(c)) return w;
+  return mapped(c) + w.slice(c.length);
+};
 const REL = /(["'`])\.{1,2}(?:\/[^"'`\s]*)?\1/g;
 const normOld = (line) => line.replace(PATH, (_, a, b) => mapText(a, b)).replace(/(?<![\w$.])([\w$]+(?:\.[\w$]+)*)\.dispatch[A-Z]\w*\(/g, "dispatch($1, ").replace(REL, "$1<rel>$1");
 const normNew = (line) => line.replace(/(?<![\w$.])([\w$]+(?:\.[\w$]+)*)\.dispatch[A-Z]\w*\(/g, "dispatch($1, ").replace(REL, "$1<rel>$1");
 // (each relative path of a compared line pair must resolve, from the new file, to where the move puts the old one's)
 const RELS = /(["'`])(\.{1,2}(?:\/[^"'`\s]*)?)\1/g;
 const rels = (line) => [...line.matchAll(RELS)].map((m) => m[2]);
+const BARE = /^\.{1,2}(?:\/\.{1,2})*\/?$/;
 const checkable = (r) => !/[$*]/.test(r) && !/^\.{1,2}(?:\/\.{1,2})*\/?$/.test(r);
 const resolves = (oldFile, newFile, a, b) => {
   const ra = rels(a), rb = rels(b);
   if (ra.length !== rb.length) return `${ra.length} relative paths at the old line, ${rb.length} here`;
   for (let k = 0; k < ra.length; k++) {
+    // (a dot-only literal, "." "..", "../..": a path part or a word (p === "..", join(dirname(process.execPath), "..")), never a path to a
+    // target, so the move never rewrites it; a join from the file's own directory that must change is a listed edit)
+    if ((BARE.test(ra[k]) || BARE.test(rb[k])) && ra[k] !== rb[k]) return `a dot-only "${ra[k]}" became "${rb[k]}": a path part, never rewritten (list it if it must change)`;
     if (!checkable(ra[k]) || !checkable(rb[k])) continue;
     const want = mapped(posix.normalize(posix.join(posix.dirname(oldFile), ra[k]))), got = posix.normalize(posix.join(posix.dirname(newFile), rb[k]));
     if (want !== got) return `"${rb[k]}" resolves to ${got}, the move puts "${ra[k]}"'s target at ${want}`;
@@ -99,7 +119,7 @@ const HELPER = /^import \{ dispatch \} from ["'][./]+miniflare-dispatch\.mjs["']
 // (the helper's import is dropped only where the move added it: a cloud file that already imported it keeps its line)
 const dropNew = (lines, old) => { const rest = lines.slice(lead(lines)); return old.some((l) => HELPER.test(l)) ? rest : rest.filter((l) => !HELPER.test(l)); };
 
-let total = 0;
+let total = 0, rewritten = 0;
 for (const [FROM, TO] of moves) {
   const oldFiles = git("ls-tree", "-r", "-z", "--name-only", commit, "--", FROM).toString().split("\0").filter(Boolean).map((f) => relative(FROM, f)).sort();
   total += oldFiles.length;
@@ -117,6 +137,15 @@ for (const [FROM, TO] of moves) {
 
   for (const f of oldFiles.filter((x) => newFiles.includes(x) && !shared.has(`${FROM}/${x}`))) {
     const a = scrubbed(`${TO}/${f}`, git("show", `${commit}:${FROM}/${f}`)), b = readFileSync(join(TO, f));
+    // (a file the move rewrote as a whole, for the new layout (its harness, say): listed with the sha256 of the
+    // reviewed text, {file, rewritten: <sha256>}; any other text of it is a difference)
+    const rw = allow.findIndex((x, j) => !used[j] && x.file === `${TO}/${f}` && typeof x.rewritten === "string");
+    if (rw >= 0) {
+      used[rw]++;
+      if (createHash("sha256").update(b).digest("hex") !== allow[rw].rewritten) problems.push(`${TO}/${f}: listed as rewritten, but its text isn't the reviewed one (sha256 ${allow[rw].rewritten.slice(0, 12)})`);
+      rewritten++;
+      continue;
+    }
     if (a.equals(b)) {
       // (a file the move didn't edit still has its relative paths resolved: unchanged, each must still reach its target)
       a.toString("utf8").split("\n").forEach((l, i) => { const bad = resolves(`${FROM}/${f}`, `${TO}/${f}`, l, l); if (bad) problems.push(`${TO}/${f}:${i + 1}: ${bad}`); });
@@ -132,13 +161,14 @@ for (const [FROM, TO] of moves) {
         if (bad) problems.push(`${TO}/${f}:${i + 1}: ${bad}`);
         continue;
       }
+      // (a listed edit is the pair as written: it passes whatever the normalization or resolution would say)
+      const k = allow.findIndex((x, j) => !used[j] && x.file === `${TO}/${f}` && x.from === al[i] && x.to === bl[i]);
+      if (k >= 0) { used[k]++; continue; }
       if (normOld(al[i]) === normNew(bl[i])) {
         const bad = resolves(`${FROM}/${f}`, `${TO}/${f}`, al[i], bl[i]);
         if (bad) problems.push(`${TO}/${f}:${i + 1}: ${bad}`);
         continue;
       }
-      const k = allow.findIndex((x, j) => !used[j] && x.file === `${TO}/${f}` && x.from === al[i] && x.to === bl[i]);
-      if (k >= 0) { used[k]++; continue; }
       problems.push(`${TO}/${f}:${i + 1}:\n  - ${al[i]}\n  + ${bl[i]}`);
       unlisted.push({ file: `${TO}/${f}`, from: al[i], to: bl[i] });
     }
@@ -148,5 +178,5 @@ allow.forEach((x, j) => { if (!used[j]) problems.push(`allow entry ${j} (${x.fil
 if (emit) { console.log(JSON.stringify(unlisted, null, 1)); process.exit(problems.length ? 1 : 0); }
 for (const p of problems) console.log(p);
 const what = moves.map(([f, t]) => `${t} is ${f}`).join(", ");
-console.log(problems.length ? `FAILED: ${problems.length} difference(s)` : `ok: ${what} at ${commit} (${total} files, ${shared.size} shared; ${scrubRules.length} scrub rules; ${allow.length} listed edits)`);
+console.log(problems.length ? `FAILED: ${problems.length} difference(s)` : `ok: ${what} at ${commit} (${total} files, ${shared.size} shared; ${scrubRules.length} scrub rules; ${allow.length - rewritten} listed edits${rewritten ? `, ${rewritten} rewritten files` : ""})`);
 process.exit(problems.length ? 1 : 0);
