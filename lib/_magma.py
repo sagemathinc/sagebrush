@@ -674,12 +674,6 @@ def _univ_leave(U):
         _CYCLE_CTX[0] -= 1
 
 
-def _univ_collect(ctor, U, items):
-    """The collection, U's context left (_univ_enter's)."""
-    _univ_leave(U)
-    return ctor(items, universe=U)
-
-
 def _universe_ctx(U, make, pos=None, kind="seq"):
     """[ U | ... ]: make(U), the elements evaluated in U's context, which is left however make ends."""
     _univ_enter(U, pos, kind)
@@ -689,17 +683,29 @@ def _universe_ctx(U, make, pos=None, kind="seq"):
         _univ_leave(U)
 
 
-def _in_ctx(x):
-    """An element written in [ U | ... ]: a cycle made in U's context is coerced into U (a permutation group), in
-    Magma's words for a collection when it isn't in U; anything else is admitted by the collection as before."""
+# Magma's words for an element of [ U | ... ] that isn't in U, by the kind of collection: (message, where, blank)
+_UNIVERSE_ERRORS = {
+    "seq": ("Coerce failed for sequence element", "[ ... ]", True),
+    "set": ("Cannot coerce argument %d into the universe", "{ ... }", True),
+    "iset": ("Cannot coerce argument %d into the universe", "{@ ... @}", True),
+    "mset": ("Cannot coerce argument %d into the universe", "sub< ... >", True),
+    "seq-comp": ("Cannot coerce element into the universe", "sequence construction", False),
+}
+
+
+def _in_ctx(x, k=None):
+    """The k-th element written in [ U | ... ] (k None in a comprehension): a cycle made in U's context is coerced
+    into U (a permutation group), in Magma's words for the collection when it isn't in U (a malformed cycle keeps
+    its own); anything else is admitted by the collection as before."""
     U, pos, kind = _UNIVS[-1]
     if isinstance(x, (_MCycle, _MCycles)) and _is_perm_group(U):
         try:
             return _coerce(U, x)
-        except MagmaError:
-            if kind == "seq":
-                raise MagmaError("Coerce failed for sequence element", "[ ... ]", True, pos)
-            raise MagmaError("Cannot coerce argument 1 into the universe", "{ ... }", True, pos)
+        except MagmaError as e:
+            if "Illegal coercion" not in str(e):
+                raise
+            msg, where, blank = _UNIVERSE_ERRORS.get(kind, ("Cannot coerce element into the universe", "set construction", False))
+            raise MagmaError(msg % k if "%d" in msg else msg, where, blank, pos)
     return x
 
 
