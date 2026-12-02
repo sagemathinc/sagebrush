@@ -1,0 +1,319 @@
+{
+ "cases": [
+  {
+   "id": "mat-arith-same",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    9\n[2,]    4   16\n     [,1] [,2]\n[1,]    2    6\n[2,]    4    8\n     [,1] [,2]\n[1,]    0    0\n[2,]    0    0\n     [,1] [,2]\n[1,]    1    1\n[2,]    1    1\n     [,1] [,2]\n[1,]    1    9\n[2,]    4   16\n     [,1] [,2]\n[1,]    1    0\n[2,]    2    1\n     [,1] [,2]\n[1,]    0    1\n[2,]    1    2\n"
+  },
+  {
+   "id": "mat-arith-double",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    3    0\n[2,]   -4    8\n          [,1] [,2]\n[1,]  1.333333  Inf\n[2,] -1.000000  0.5\n     [,1] [,2]\n[1,]  1.0 -0.5\n[2,] -2.5  3.5\n     [,1] [,2]\n[1,]  0.5    0\n[2,]  0.0    0\n"
+  },
+  {
+   "id": "mat-unary",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   x  y\na -1 -3\nb -2 -4\n      x     y\na FALSE FALSE\nb FALSE FALSE\n     [,1] [,2]\n[1,] -1.5    0\n[2,]   NA   -2\n"
+  },
+  {
+   "id": "mat-compare",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1] [,2]\n[1,] FALSE TRUE\n[2,] FALSE TRUE\n      [,1]  [,2]\n[1,]  TRUE FALSE\n[2,] FALSE  TRUE\n      [,1] [,2]\n[1,]  TRUE TRUE\n[2,] FALSE TRUE\n     [,1]  [,2]\n[1,] TRUE FALSE\n[2,] TRUE  TRUE\n     [,1]  [,2]\n[1,] TRUE  TRUE\n[2,] TRUE FALSE\n"
+  },
+  {
+   "id": "mat-logic",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1] [,2]\n[1,]  TRUE   NA\n[2,] FALSE TRUE\n     [,1] [,2]\n[1,] TRUE   NA\n[2,]   NA TRUE\n      [,1]  [,2]\n[1,] FALSE    NA\n[2,]  TRUE FALSE\n      [,1] [,2]\n[1,] FALSE   NA\n[2,] FALSE TRUE\n"
+  },
+  {
+   "id": "mat-strings-compare",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      [,1]  [,2]\n[1,]  TRUE FALSE\n[2,] FALSE FALSE\n     [,1]  [,2]\n[1,] TRUE FALSE\n[2,] TRUE FALSE\n     [,1]  [,2]\n[1,] TRUE FALSE\n[2,] TRUE FALSE\n"
+  },
+  {
+   "id": "mat-dimnames-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  x  y\na 6 10\nb 8 12\n  [,1] [,2]\np    6   10\nq    8   12\n  x y\na 2 6\nb 4 8\n  x y\na 2 6\nb 4 8\n"
+  },
+  {
+   "id": "mat-vector-recycle",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,]    2    4    6\n[2,]    4    6    8\n     [,1] [,2] [,3]\n[1,]    2    4    6\n[2,]    4    6    8\n     [,1] [,2] [,3]\n[1,]    1    3    5\n[2,]   20   40   60\n     [,1] [,2] [,3]\n[1,]    2    6    7\n[2,]    4    5    9\n     [,1] [,2] [,3]\n[1,]    0    2    4\n[2,]    1    3    5\n"
+  },
+  {
+   "id": "mat-vector-warn",
+   "status": 0,
+   "stderr": "Warning message:\nIn m + 1:3 :\n  longer object length is not a multiple of shorter object length\n",
+   "stdout": "     [,1] [,2]\n[1,]    2    6\n[2,]    4    5\n"
+  },
+  {
+   "id": "mat-vector-names-dropped",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  [,1] [,2]\na    2    6\nb    4    8\n  [,1] [,2]\na    2    6\nb    4    8\n  [,1] [,2]\na    1    3\nb    2    4\n"
+  },
+  {
+   "id": "mat-error-longer",
+   "status": 1,
+   "stderr": "Error: dims [product 4] do not match the length of object [8]\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat-error-longer-first",
+   "status": 1,
+   "stderr": "Error: dims [product 4] do not match the length of object [8]\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat-error-longer-compare",
+   "status": 1,
+   "stderr": "Error: dims [product 4] do not match the length of object [8]\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat-error-longer-logic",
+   "status": 1,
+   "stderr": "Error: dims [product 4] do not match the length of object [8]\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat-error-nonconformable",
+   "status": 1,
+   "stderr": "Error in m + matrix(1:6, 2) : non-conformable arrays\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat-error-nonconformable-transposed",
+   "status": 1,
+   "stderr": "Error in m * matrix(1:6, 3) : non-conformable arrays\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat-error-nonconformable-compare",
+   "status": 1,
+   "stderr": "Error in m == matrix(1:6, 2) : non-conformable arrays\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat-error-nonconformable-logic",
+   "status": 1,
+   "stderr": "Error in m & matrix(TRUE, 1, 4) : non-conformable arrays\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat-error-type-first",
+   "status": 1,
+   "stderr": "Error in matrix(\"a\", 2, 2) + matrix(1, 3, 3) : \n  non-numeric argument to binary operator\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat-error-type-logic",
+   "status": 1,
+   "stderr": "Error in matrix(\"a\", 2, 2) & matrix(TRUE, 3, 3) : \n  operations are possible only for numeric, logical or complex types\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat-error-type-complex-compare",
+   "status": 1,
+   "stderr": "Error in matrix(0+1i, 2, 2) < matrix(1, 3, 3) : non-conformable arrays\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat-zero-length",
+   "status": 0,
+   "stderr": "",
+   "stdout": "numeric(0)\ninteger(0)\n     [,1] [,2] [,3]\n     [,1] [,2] [,3]\n     [,1] [,2] [,3]\n"
+  },
+  {
+   "id": "mat-error-zero-nonconformable",
+   "status": 1,
+   "stderr": "Error in matrix(numeric(0), 0, 3) + matrix(numeric(0), 3, 0) : \n  non-conformable arrays\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat-overflow",
+   "status": 0,
+   "stderr": "Warning message:\nIn m + 1L : NAs produced by integer overflow\n",
+   "stdout": "     [,1] [,2]\n[1,]   NA    2\n[2,]    2    2\n"
+  },
+  {
+   "id": "mat-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    2  NaN\n[2,]   NA    5\n     [,1] [,2]\n[1,]   NA   NA\n[2,]   NA    4\n      [,1] [,2]\n[1,] FALSE   NA\n[2,]    NA TRUE\n"
+  },
+  {
+   "id": "mat-complex",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,] 2+2i 0+6i\n[2,] 4+0i 8+0i\n     [,1] [,2]\n[1,] 2+2i 0+6i\n[2,] 4+0i 8+0i\n      [,1]  [,2]\n[1,] -1+1i -3+0i\n[2,]  0+2i  0+4i\n"
+  },
+  {
+   "id": "mat-complex-recycle-warn",
+   "status": 0,
+   "stderr": "Warning message:\nIn m + 1:3 * (0+1i) :\n  longer object length is not a multiple of shorter object length\n",
+   "stdout": "     [,1] [,2]\n[1,] 1+1i 3+3i\n[2,] 2+2i 4+1i\n"
+  },
+  {
+   "id": "mat-matprod-dimnames",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   x  y\na 10 22\nb 13 29\n  a b\nx 2 4\ny 6 8\n  x y\nx 2 3\ny 4 7\n"
+  },
+  {
+   "id": "mat-chain",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     u  v\n[1,] 1  6\n[2,] 2  9\n[3,] 5 10\n         u     v\n[1,] FALSE FALSE\n[2,] FALSE FALSE\n[3,] FALSE FALSE\n"
+  },
+  {
+   "id": "names-unchanged",
+   "status": 0,
+   "stderr": "",
+   "stdout": "p q r s \n4 6 6 8 \np q r s \n4 6 6 8 \n a  b \n-1 -2 \n    a \nFALSE \n"
+  },
+  {
+   "id": "mat-one-recycle-array-vector",
+   "status": 0,
+   "stderr": "Warning message:\nIn matrix(1L, 1, 1) + 1:2 :\n  Recycling array of length 1 in array-vector arithmetic is deprecated.\n  Use c() or as.vector() instead.\n",
+   "stdout": "[1] 2 3\n"
+  },
+  {
+   "id": "mat-one-recycle-vector-array",
+   "status": 0,
+   "stderr": "Warning message:\nIn 1:2 * matrix(2, 1, 1) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\n",
+   "stdout": "[1] 2 4\n"
+  },
+  {
+   "id": "mat-one-recycle-names-dropped",
+   "status": 0,
+   "stderr": "Warning message:\nIn matrix(1L, 1, 1) + c(a = 1, b = 2) :\n  Recycling array of length 1 in array-vector arithmetic is deprecated.\n  Use c() or as.vector() instead.\n",
+   "stdout": "[1] 2 3\n"
+  },
+  {
+   "id": "mat-one-plain",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    6\ninteger(0)\n"
+  },
+  {
+   "id": "mat-error-one-compare",
+   "status": 1,
+   "stderr": "Error: dims [product 1] do not match the length of object [2]\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat-error-one-logic",
+   "status": 1,
+   "stderr": "Error: dims [product 1] do not match the length of object [2]\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat-error-longer-warn",
+   "status": 1,
+   "stderr": "Error: dims [product 4] do not match the length of object [5]\nIn addition: Warning message:\nIn m + 1:5 :\n  longer object length is not a multiple of shorter object length\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat-error-longer-warn-compare",
+   "status": 1,
+   "stderr": "Error: dims [product 4] do not match the length of object [5]\nIn addition: Warning message:\nIn 1:5 < m :\n  longer object length is not a multiple of shorter object length\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat-error-complex-mod-first",
+   "status": 1,
+   "stderr": "Error: unimplemented complex operation\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat-error-complex-order-first",
+   "status": 1,
+   "stderr": "Error in matrix(0+1i, 2, 2) < 1:8 : \n  invalid comparison with complex values\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat-complex-empty-compare",
+   "status": 0,
+   "stderr": "",
+   "stdout": "logical(0)\n     [,1] [,2] [,3]\nlogical(0)\n"
+  },
+  {
+   "id": "mat-complex-logic",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,] TRUE TRUE\n[2,] TRUE TRUE\n     [,1]  [,2]\n[1,] TRUE FALSE\n[1]   NA TRUE\n"
+  },
+  {
+   "id": "mat-dimnames-all-null-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    2    6\n[2,]    4    8\n"
+  },
+  {
+   "id": "mat-one-recycle-vector-first-names",
+   "status": 0,
+   "stderr": "Warning message:\nIn c(a = 1L, b = 2L) + matrix(1L, 1, 1) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn matrix(1L, 1, 1) * c(a = 1L, b = 2L) :\n  Recycling array of length 1 in array-vector arithmetic is deprecated.\n  Use c() or as.vector() instead.\n",
+   "stdout": "a b \n2 3 \n[1] 1 2\n"
+  },
+  {
+   "id": "mat-error-complex-mod-warn",
+   "status": 1,
+   "stderr": "Error: unimplemented complex operation\nIn addition: Warning message:\nIn m%%1:5 : longer object length is not a multiple of shorter object length\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat-error-complex-order-warn",
+   "status": 1,
+   "stderr": "Error in 1:5 < m : invalid comparison with complex values\nIn addition: Warning message:\nIn 1:5 < m :\n  longer object length is not a multiple of shorter object length\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat-error-complex-mod-one-recycle",
+   "status": 1,
+   "stderr": "Error: unimplemented complex operation\nIn addition: Warning message:\nIn matrix(0+1i, 1, 1)%%1:2 :\n  Recycling array of length 1 in array-vector arithmetic is deprecated.\n  Use c() or as.vector() instead.\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mat-one-recycle-overflow",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In m + 1:2 :\n  Recycling array of length 1 in array-vector arithmetic is deprecated.\n  Use c() or as.vector() instead.\n2: In m + 1:2 : NAs produced by integer overflow\n",
+   "stdout": "[1] NA NA\n"
+  },
+  {
+   "id": "recycle-names-reuse",
+   "status": 0,
+   "stderr": "Warning message:\nIn v + matrix(1L, 1, 1) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn (v) + matrix(1L, 1, 1) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn v[1:2] + matrix(1L, 1, 1) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn (v * 1L) + matrix(1L, 1, 1) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn c(a = 1L, b = 2L) + matrix(1, 1, 1) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn c(a = 1, b = 2) + matrix(1L, 1, 1) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn c(a = TRUE, b = FALSE) + matrix(1L, 1, 1) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\n",
+   "stdout": "[1] 2 3\n[1] 2 3\na b \n2 3 \na b \n2 3 \n[1] 2 3\na b \n2 3 \n[1] 2 1\n"
+  },
+  {
+   "id": "complex-after-warning-compare",
+   "status": 1,
+   "stderr": "Error in (1:3 + 1:2) < z : invalid comparison with complex values\nIn addition: Warning messages:\n1: In 1:3 + 1:2 :\n  longer object length is not a multiple of shorter object length\n2: In (1:3 + 1:2) < z :\n  longer object length is not a multiple of shorter object length\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "complex-after-warning-mod",
+   "status": 1,
+   "stderr": "Error: unimplemented complex operation\nIn addition: Warning messages:\n1: In 1:3 + 1:2 :\n  longer object length is not a multiple of shorter object length\n2: In (1:3 + 1:2)%%z :\n  longer object length is not a multiple of shorter object length\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "recycle-names-complex",
+   "status": 0,
+   "stderr": "Warning message:\nIn c(a = 1L, b = 2L) + matrix(0+1i, 1, 1) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn v + matrix(0+1i, 1, 1) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn w + matrix(0+1i, 1, 1) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn c(a = 0+1i, b = 0+2i) + matrix(1, 1, 1) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn c(a = TRUE, b = FALSE) + matrix(0+1i, 1, 1) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\n",
+   "stdout": "[1] \"a\" \"b\"\n[1] \"a\" \"b\"\nNULL\n[1] \"a\" \"b\"\n[1] \"a\" \"b\"\n"
+  }
+ ],
+ "file": "rill-tests/arith/test_5.R",
+ "format": "rill-out",
+ "v": 1
+}

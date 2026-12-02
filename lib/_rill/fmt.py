@@ -54,6 +54,19 @@ def real_layout(vals, digits=None, scipen=None):
 def _layout(vals, digits=None, scipen=None, nsmall=0):
     """(the layout, its field width): a sign if any finite value is negative, the mantissa, and an
     exponent of 3 digits if any needs them (R 4.5.3: c(-1, 1e-100) prints "[1]  -1e+00  1e-100")."""
+    layout, width_e, width_f = _layout_widths(vals, digits, scipen)
+    if layout[0] == "f":
+        decimals = max(layout[1], nsmall)
+        old_decimal_width = layout[1] + 1 if layout[1] else 0
+        new_decimal_width = decimals + 1 if decimals else 0
+        return ("f", decimals), width_f + new_decimal_width - old_decimal_width
+    return layout, width_e
+
+
+def _layout_widths(vals, digits=None, scipen=None):
+    """_layout's, and the fixed field's width: the integer part as wide as the widest value rounded to `digits`
+    significant digits (R 4.5.3: print(c(0.123456789, 9.99), digits = 2) prints "[1]  0.12  9.99", 9.99 being 10
+    at 2 digits)."""
     digits = digits or DEFAULT.digits
     scipen = DEFAULT.scipen if scipen is None else scipen
     left, right, sig, emax, emin, neg, any_fin = 1, 0, 1, -400, 400, 0, False
@@ -74,14 +87,13 @@ def _layout(vals, digits=None, scipen=None, nsmall=0):
         sig = max(sig, ns)
         emax, emin = max(emax, e), min(emin, e)
     if not any_fin:
-        return ("f", 0), 0
+        return ("f", 0), 0, 0
     width_f = left + (right + 1 if right > 0 else 0)
     ew = 3 if max(abs(emax), abs(emin)) >= 100 else 2
     width_e = neg + (sig + 1 if sig > 1 else sig) + 2 + ew
     if width_f <= width_e + scipen:
-        right = max(right, nsmall)
-        return ("f", right), left + (right + 1 if right else 0)
-    return ("e", sig - 1), width_e
+        return ("f", right), width_e, width_f
+    return ("e", sig - 1), width_e, width_f
 
 
 def format_real1(x, layout):
@@ -99,9 +111,12 @@ def format_real1(x, layout):
 
 
 def format_real(vals, digits=None, scipen=None):
-    """Each element in the common layout, right-justified to its field width."""
-    layout, w = _layout(vals, digits, scipen)
-    return [format_real1(x, layout).rjust(w) for x in vals]
+    """Each element in the common layout, right-justified to the field's width (in scientific notation an exponent
+    of 2 digits beside one of 3 gets a space, as R pads it)."""
+    layout, w, wf = _layout_widths(vals, digits, scipen)
+    if layout[0] == "e":
+        return [format_real1(x, layout).rjust(w) for x in vals]
+    return [format_real1(x, layout).rjust(wf) for x in vals]
 
 
 def format_complex(vals, opts=DEFAULT, nsmall=0, min_width=None):

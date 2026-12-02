@@ -17,6 +17,11 @@ from .values import MISSING, NULL, Formals, Lang, Placeholder, RList, Sym, RVect
 NESTED_TOO_DEEPLY = "evaluation nested too deeply: infinite recursion / options(expressions=)?"
 LATER = {"function": "A1.3"}
 LOOP_FRAMES = ("for_body", "while_body", "while_condition", "repeat_body")
+# the calls a model frame's variable may not make: R evaluates it in an environment of data's columns, so its
+# assignments, loop variables and workspace calls stay there (R 4.5.3: y ~ I({ for (i in 1:2) x; x + i }) leaves a
+# global i alone, and exists("x") sees data's x); Rill evaluates it over the global environment
+DATA_LOCAL_CALLS = frozenset(("<-", "=", "<<-", "for", "while", "repeat", "assign", "rm", "exists", "ls", "get",
+                              "get0", "mget", "environment", "local", "eval", "evalq"))
 CONTROL_ARITY = {"for": 3, "while": 2, "repeat": 1, "break": 0, "next": 0}
 # R's function kinds where FORMALS describes argument matching without describing the call context.
 PRIMITIVES_WITH_CLOSURE_MATCHING = {"all", "any", "crossprod", "list", "log", "max", "min", "prod", "range",
@@ -26,12 +31,12 @@ CLOSURES_WITHOUT_CLOSURE_MATCHING = {"%in%", "%o%", "levels", "raw"}
 # order (R 4.5.3: outer(Y = {cat("Y"); 2}, X = {cat("X"); 1}) prints XY), and which take an empty argument as
 # missing (outer(1, 2, ) multiplies)
 _T_F_DISTRIBUTIONS = {"dt", "pt", "qt", "df", "pf", "qf"}
-FORMAL_ORDER = {"outer"} | _T_F_DISTRIBUTIONS
-EMPTY_ARGS = {"[", "outer"} | _T_F_DISTRIBUTIONS
+FORMAL_ORDER = {"outer", "%o%"} | _T_F_DISTRIBUTIONS
+EMPTY_ARGS = {"[", "outer", "%o%"} | _T_F_DISTRIBUTIONS
 # builtins (closures in R) whose `...` R forces only when the body passes them on: they reach the builtin
 # unevaluated, as LazyArg, and it evaluates each when R would (outer(1, 1, "nosuch", bad = unknownExtra) is the
 # lookup's error)
-LAZY_DOTS = {"outer", "rm"}
+LAZY_DOTS = {"outer", "rm", "with"}
 
 
 class LazyArg:
@@ -40,6 +45,10 @@ class LazyArg:
 
     def __init__(self, expr):
         self.expr = expr
+
+
+def force_arg(sess, arg):
+    return sess.evaluate(arg.expr) if isinstance(arg, LazyArg) else arg
 
 
 class RError(Exception):
@@ -105,9 +114,19 @@ class Session:
         self.write_err = write_err
         self.visible = True
         self.depth = 0
+        self.data_columns = None
         self._eval_level = 0
+        # (with()'s data environments, innermost last: each a dict of the data's variables and the depth of
+        # `stacks` where it began; withdata.py)
+        self.scopes = []
+        # (each running evaluate()'s continuation stack, outermost first: the calls whose arguments are being
+        # evaluated, which with() reads for R's frames)
+        self.stacks = []
 
     def warn(self, message, call=None):
+        if call is None and self.scopes:
+            from .withdata import warning_call
+            call = warning_call(self)
         # (R 4.5.3 keeps a warning's first 1000 bytes, then " [... truncated]"; a character cut there leaves its
         # bytes' places to as many characters of that suffix: 999 bytes of "é" end "é  [... truncated]")
         if len(message) > 250 and len(message.encode("utf-8")) > 1000:
@@ -115,6 +134,21 @@ class Session:
             cut = 1000 - len(kept.encode("utf-8"))
             message = kept + " [... truncated]"[:cut] + " [... truncated]"
         self.warnings.append((call, message))
+
+    def _bind(self, name, val, superassign=False):
+        """Assign name: in the innermost with() environment if there is one, else the global environment.  <<-
+        searches from the parent of the current one (with()'s enclosing data, then the global environment), and
+        past those R's locked base bindings (_superassign_check)."""
+        if not superassign:
+            (self.scopes[-1][0] if self.scopes else self.globals)[name] = val
+            return
+        for scope, _ in reversed(self.scopes[:-1]):
+            if name in scope:
+                scope[name] = val
+                return
+        if not (self.scopes and name in self.globals):
+            self._superassign_check(name)
+        self.globals[name] = val
 
     def _superassign_check(self, name):
         """x <<- v at top level searches the global environment's parents (the attached packages and base), never
@@ -130,7 +164,16 @@ class Session:
     # ---------------------------------------------------------------- lookup
 
     def lookup(self, name):
-        """A variable's value: R's global environment, then the builtins and datasets."""
+        """A variable's value: while model.frame() evaluates a formula's variables, its data's columns
+        (self.data_columns); with()'s data environments; R's global environment, then the builtins and datasets."""
+        # (a with() inside a formula's variable comes first: R 4.5.3, y ~ I(with(list(x = 7:9), x)) is 7 8 9 over
+        # data's x; model.frame() inside with() is refused, so every scope here is the variable's own)
+        for scope, _ in reversed(self.scopes):
+            v = scope.get(name)
+            if v is not None:
+                return v
+        if self.data_columns is not None and name in self.data_columns:
+            return self.data_columns[name]
         v = self.globals.get(name)
         if v is not None:
             return v
@@ -162,6 +205,7 @@ class Session:
         mode, val = "eval", None
         depth0 = self.depth
         self._eval_level += 1
+        self.stacks.append(konts)
         try:
             while True:
                 if mode == "eval":
@@ -205,7 +249,7 @@ class Session:
                     _, e = k
                     name = e.args[0][1].name
                     items = _for_items(val, e)
-                    self.globals[name] = NULL
+                    self._bind(name, NULL)
                     mode, expr, val = self._loop_step(("for_body", e, name, items), konts)
                     if mode == "eval":
                         continue
@@ -250,9 +294,7 @@ class Session:
                     self.visible = False
                 elif kind == "assign":
                     _, e, name, superassign = k
-                    if superassign:
-                        self._superassign_check(name)
-                    self.globals[name] = val
+                    self._bind(name, val, superassign)
                     self.visible = False
                 elif kind == "paren":
                     self.visible = True
@@ -282,9 +324,14 @@ class Session:
                         val = RVector("logical", [r])
                     self.visible = True
                 self.depth -= 1
+        except RError as err:
+            # (the calls whose arguments were being evaluated when it was raised, outermost first: with()'s frames)
+            err.pending = tuple(k[1] for k in konts if k[0] == "args") + (getattr(err, "pending", None) or ())
+            raise
         finally:
             self.depth = depth0
             self._eval_level -= 1
+            self.stacks.pop()
 
     def _arg(self, e, i):
         return e.args[i][1]
@@ -311,7 +358,11 @@ class Session:
             else:
                 raise RError("invalid (do_set) left-hand side to assignment", e)
             setters = []
-            for lv in levels:
+            for k, lv in enumerate(levels):
+                if lv.fn.name == "$" and (k or len(lv.args) != 2 or _dollar_name(lv.args[1][1]) is None):
+                    # (x$name <- value, outermost only: `$` as a getter inside a target reads its name from the
+                    # call it is part of)
+                    raise NotSupported("this replacement target")
                 f = self.builtins.get(lv.fn.name + "<-")
                 if f is None:
                     # (R's message, with the note for a replacement function R has and Rill doesn't yet)
@@ -341,7 +392,7 @@ class Session:
                     st["new"] = self._apply(st["setters"][k], e, [(None, objs[k])] + st["args"] + [("value", st["new"])])
                 st["cur"] = None
             if not st["steps"]:
-                self.globals[st["var"]] = st["new"]
+                self._bind(st["var"], st["new"])
                 return None, st
             st["cur"] = st["steps"].pop(0)
             k = st["cur"][1]
@@ -356,6 +407,10 @@ class Session:
         while st["pending"]:
             j = st["pending"].pop(0)
             a = st["levels"][k].args[j][1]
+            if st["levels"][k].fn.name == "$":
+                # ($'s name is taken as written, never evaluated: x$y <- v names the column y)
+                st["args"].append((None, chr_([_dollar_name(a)])))
+                continue
             if a is MISSING:
                 st["args"].append((st["levels"][k].args[j][0], MISSING))
                 continue
@@ -376,6 +431,10 @@ class Session:
             raise NotSupported("calling a function value")
         name = fn.name
         args = e.args
+        if self.data_columns is not None and name in DATA_LOCAL_CALLS:
+            # (a model frame's variable runs over the global environment here, where R gives it one of data's
+            # columns: what it would assign or look up there is refused when it runs, see DATA_LOCAL_CALLS)
+            raise NotSupported("a model formula's variable that calls %s" % name)
         if name in CONTROL_ARITY and len(args) != CONTROL_ARITY[name]:
             n = len(args)
             raise RError("%d argument%s passed to '%s' which requires %d" %
@@ -412,7 +471,13 @@ class Session:
             from .formula import tilde
             self.visible = True
             self.depth -= 1
-            return "return", None, tilde(e)
+            f = tilde(e)
+            if self.scopes:
+                # (made inside with(): its environment is with()'s, not the global one, R 4.5.3; NULL data's
+                # is the global one)
+                from .formula import mark_with
+                f = mark_with(self, f)
+            return "return", None, f
         if name in ("<-", "=", "<<-"):
             target = args[0][1]
             if isinstance(target, Sym):
@@ -473,15 +538,12 @@ class Session:
             raise
         if not args:
             return "return", None, self._apply_now(f, e, [], konts)
-        order = list(range(len(args)))
-        if name in FORMAL_ORDER and plan is not None:
-            fs = list(getattr(sig, "formals", ()))
-            at = lambda j: fs.index(plan[j]) if plan[j] in fs else (fs.index("...") if "..." in fs else len(fs))
-            order.sort(key=lambda j: (at(j), j))
-        if name in LAZY_DOTS and plan is not None:
-            order = [j for j in order if plan[j] is not None]
-            if not order:
-                return "return", None, self._apply_now(f, e, _named(_in_call_order(e, [], []), plan), konts)
+        order = _argument_order(name, sig, plan, len(args))
+        if name == "%o%" and ("X" not in plan or args[order[0]][1] is MISSING):
+            # A missing X is used before Y is forced.
+            return "return", None, self._apply_now(f, e, [], konts)
+        if not order:
+            return "return", None, self._apply_now(f, e, _named(_in_call_order(e, [], []), plan), konts)
         konts.append(("args", e, f, [], 1, plan, order))
         return "eval", self._arg(e, order[0]), None
 
@@ -493,7 +555,7 @@ class Session:
             if item is MISSING:
                 self.visible = False
                 return "return", None, NULL
-            self.globals[name] = item
+            self._bind(name, item)
             konts.append(frame)
             return "eval", _control_arg(e, 2), None
         if kind in ("while_body", "while_condition"):
@@ -584,7 +646,7 @@ class Session:
         for _, v in args:
             if type(v) is RVector and v.attrs and "dim" in v.attrs and "class" in v.attrs \
                     and "table" in v.attrs["class"].data:
-                _table_checked(self, f, e)
+                _table_checked(self, f, e, v)
                 break
         before = len(self.warnings)
         try:
@@ -686,6 +748,18 @@ def _as_method(e, err):
     err.frames = frames
 
 
+def _argument_order(name, sig, plan, count):
+    """The actuals to force, in evaluation order, for both direct and forwarded calls."""
+    order = list(range(count))
+    if plan is not None:
+        if name in LAZY_DOTS:
+            order = [j for j in order if plan[j] is not None]
+        if name in FORMAL_ORDER:
+            fs = sig.formals
+            order.sort(key=lambda j: fs.index(plan[j]))
+    return order
+
+
 def _in_call_order(e, order, done):
     """The arguments evaluated in `order`, back in the call's order, those not evaluated as LazyArg."""
     at = {j: n for n, j in enumerate(order)}
@@ -708,11 +782,24 @@ def as_name(v):
     return chr_([v.name]) if isinstance(v, Sym) else v
 
 
-def _table_checked(sess, f, e):
+def _table_checked(sess, f, e, v):
     """A table reaches only the builtins whose results on one have been checked against R 4.5.3's
     (base.TABLE_BUILTINS); any other is refused, never a result that drops what R keeps (its names, dim or
     class)."""
     from .base import TABLE_BUILTINS
     name = e.fn.name if isinstance(e.fn, Sym) else None
+    # (summary.data.frame's character table also reaches rev and is.na, checked on it: rev(summary(df)) is its
+    # cells reversed, R 4.5.3)
+    if v.type == "character" and name in ("rev", "is.na") and sess.builtins.get(name) is f:
+        return
     if name not in TABLE_BUILTINS or sess.builtins.get(name) is not f:
         raise NotSupported("%s of a table" % ("%s()" % name if name else "this call"))
+
+
+def _dollar_name(a):
+    """The name in x$name: a symbol's, or a string's (x$"name")."""
+    if isinstance(a, Sym):
+        return a.name
+    if isinstance(a, RVector) and a.type == "character" and len(a.data) == 1 and a.data[0] is not None:
+        return a.data[0]
+    return None
