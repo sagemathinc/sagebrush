@@ -363,6 +363,15 @@ s.serve_forever()
             else:
                 self.fail("the stand-in Chrome %d outlived the runner" % pid)
         finally:
+            # (a failed run leaves no stand-in behind: that one recorded PID, ours, if it is still the stand-in; no pattern kill)
+            try:
+                with open(pidfile) as f:
+                    pid = int(f.read())
+                with open("/proc/%d/cmdline" % pid, "rb") as f:
+                    if fake.encode() in f.read():
+                        os.kill(pid, 9)
+            except (OSError, ValueError):
+                pass
             shutil.rmtree(d)
 
 
