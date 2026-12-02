@@ -46,10 +46,13 @@ if (require("node:worker_threads").isMainThread && !process.versions.bun && !pro
   // Older Node 22 releases lack it; their synchronous wrapper never loads
   // the bundle or retries a program and preserves the child's exit status.
   if (typeof process.execve === "function") process.execve(process.execPath, args, env);
-  // (the fallback keeps the descriptor of `sagebrush --gateway-fd N`, as execve would: "inherit" alone passes only
-  //  0-2.  Only as the command, the first argument, where the CLI reads it: anywhere else it is a program's argument)
+  // (the fallback keeps the descriptor of `sagebrush [--limits FILE] --gateway-fd N`, as execve would: "inherit"
+  //  alone passes only 0-2.  Only as the command, where the CLI reads it, after the one --limits FILE it takes out
+  //  first (src/limits.ts takeLimitsOption): anywhere else it is a program's argument)
   let stdio = "inherit";
-  const fd = process.argv[2] === "--gateway-fd" && /^\d{1,5}$/.test(process.argv[3] ?? "") ? Number(process.argv[3]) : NaN;
+  const a = process.argv.slice(2);
+  const c = a[0] === "--limits" && a.length > 1 ? 2 : 0;
+  const fd = a[c] === "--gateway-fd" && /^\d{1,5}$/.test(a[c + 1] ?? "") ? Number(a[c + 1]) : NaN;
   if (fd >= 3 && fd <= 65535) stdio = [...["inherit", "inherit", "inherit"], ...Array(fd - 3).fill("ignore"), fd];
   const child = require("node:child_process").spawnSync(process.execPath, args.slice(1), { env, stdio });
   if (child.error) {

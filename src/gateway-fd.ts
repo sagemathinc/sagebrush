@@ -163,6 +163,8 @@ export async function serveFd(sock: Socket, opts: { dir?: string; port?: any; ca
       const line = buf.subarray(0, i);
       buf = buf.subarray(i + 1);
       if (!line.length) continue;
+      // (the bound is on the line's bytes as sent: the decoder drops a leading BOM, which must not buy 3 bytes)
+      if (line.length > PAIR_LIMITS.frame) { conn.close(1009, "message too big"); break; }
       let text: string;
       try { text = utf8.decode(line); } catch { conn.close(1007, "not UTF-8"); break; }
       server.line(text);

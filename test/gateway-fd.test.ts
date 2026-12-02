@@ -168,6 +168,19 @@ test("a hello that isn't UTF-8 ends the transport with 1007, as the paired WebSo
   assert.equal(await k.exited, 1);
 });
 
+test("the frame bound counts a line's bytes as sent: a leading BOM can't take 3 bytes past it", async () => {
+  const { PAIR_LIMITS } = await import("../src/notebook-pair");
+  const atBound = "{" + " ".repeat(PAIR_LIMITS.frame - 2) + "}"; // (exactly the bound, in bytes)
+  const k = start();
+  k.io.write(Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(atBound + "\n")]));
+  assert.equal((await k.next((m) => "close" in m)).close, 1009);
+  assert.equal(await k.exited, 1);
+  const k2 = start();
+  k2.send(atBound);
+  assert.notEqual((await k2.next((m) => "close" in m)).close, 1009); // (within the bound: refused as a hello, not by size)
+  await k2.exited;
+});
+
 test("any inherited fd from 3 up: fd 4000 is served (its EOF closes 1000, exit 0); 10000 is parsed; a closed fd is said in words", async () => {
   // (4000: past 1024; under the usual hard limit on open files, which a child needs above the fd it inherits)
   const stdio: any[] = ["ignore", "pipe", "pipe", ...Array(4000 - 3).fill("ignore"), "pipe"];

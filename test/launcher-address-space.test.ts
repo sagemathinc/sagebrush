@@ -111,7 +111,10 @@ test("real Node restart reaches the program worker once with bounds checks enabl
 test("older Node fallback keeps the fd of `sagebrush --gateway-fd N`, and only as the command", () => {
   const gw = probe({ oldNode: true, args: ["--gateway-fd", "5"] });
   assert.deepEqual(Array.from(gw.calls[0][3].stdio), ["inherit", "inherit", "inherit", "ignore", "ignore", 5]);
+  // (after the --limits FILE the CLI takes out first, as `sagebrush --limits FILE --gateway-fd 3`)
+  const lim = probe({ oldNode: true, args: ["--limits", "/tmp/l.json", "--gateway-fd", "3"] });
+  assert.deepEqual(Array.from(lim.calls[0][3].stdio), ["inherit", "inherit", "inherit", 3]);
   // (a program's own arguments are its own: no descriptor is taken for them, stdio stays "inherit")
-  for (const args of [["-c", "import sys; print(sys.argv[1:])", "--gateway-fd", "200"], ["--sage", "--gateway-fd", "5"], ["--gateway-fd", "2"], ["--gateway-fd", "x"]])
+  for (const args of [["-c", "import sys; print(sys.argv[1:])", "--gateway-fd", "200"], ["--figures", "d", "--gateway-fd", "5"], ["x.py", "--gateway-fd", "5"], ["--limits", "f", "--sage", "--gateway-fd", "5"], ["--sage", "--gateway-fd", "5"], ["--gateway-fd", "2"], ["--gateway-fd", "x"]])
     assert.equal(probe({ oldNode: true, args }).calls[0][3].stdio, "inherit", args.join(" "));
 });
