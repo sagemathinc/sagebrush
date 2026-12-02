@@ -202,6 +202,40 @@ test("Sage mode: an Integer compared with anything not int-like answers as the s
   assert.equal(cli("--sage", "-c", src), EXPECTED_CMP);
 });
 
+test("Sage mode: the compare hook answers an Integer's comparison with another parent's element, not with an int, float or Rational", () => {
+  const src = [
+    "import _sbinteger, fractions",
+    "calls = []",
+    "class P: pass",
+    "class Q:",
+    "    def __eq__(s, o): return 'Q.eq'",
+    "    def __lt__(s, o): return 'Q.lt'",
+    "    def __gt__(s, o): return 'Q.gt'",
+    "def hook(op, a, b):",
+    "    calls.append((op, type(a).__name__, type(b).__name__))",
+    "    return 'hook' + op if isinstance(a, P) or isinstance(b, P) else NotImplemented",
+    "_sbinteger.set_hook('compare', hook)",
+    "p, q = P(), Q()",
+    "print(5 < p, p < 5, 5 == p, p >= 5, 5 != p)",
+    "print(5 == q, q < 5, 5 < q)",
+    "print(calls)",
+    "n = len(calls)",
+    "print(5 == 5, 5 < int(7), int(4) < 5, 5 < 5.5, 5.0 == 5, 5 == fractions.Fraction(5), fractions.Fraction(9, 2) < 5, 5 < 11/2, 5 == RR(5), RDF(6) > 5, 5 == 2^70 - 2^70 + 5)",
+    "print(len(calls) == n)",
+    "_sbinteger.set_hook('compare', None)",
+    "print(5 == q, 5 == p)",
+  ].join("\n");
+  assert.equal(
+    cli("--sage", "-c", src),
+    "hook__lt__ hook__lt__ hook__eq__ hook__ge__ hook__ne__\n" +
+      "Q.eq Q.lt Q.gt\n" +
+      "[('__lt__', 'Integer', 'P'), ('__lt__', 'P', 'Integer'), ('__eq__', 'Integer', 'P'), ('__ge__', 'P', 'Integer'), ('__ne__', 'Integer', 'P'), ('__eq__', 'Integer', 'Q'), ('__lt__', 'Q', 'Integer'), ('__lt__', 'Integer', 'Q')]\n" +
+      "True True True True True True True True True True True\n" +
+      "True\n" +
+      "Q.eq False\n",
+  );
+});
+
 test("Sage mode: a Python subclass of Integer keeps its own methods", () => {
   const src = [
     "class Z(type(1)):",

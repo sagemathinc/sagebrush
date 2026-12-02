@@ -102,7 +102,7 @@ export function sageIntegerLiterals(): boolean {
 }
 
 // The hooks, set from Python by the Sage layer (_sbinteger.set_hook).
-const H: { truediv: any; round: any; coerce: any; convert: any } = { truediv: null, round: null, coerce: null, convert: null };
+const H: { truediv: any; round: any; coerce: any; convert: any; compare: any } = { truediv: null, round: null, coerce: null, convert: null, compare: null };
 // Plain ints in Sage-mode operators: false, today's rule (int / int is a
 // Rational there, as int op Integer); true, Python's (int / int a float, int
 // ** -1 a float, ~int a bitwise not).  The Sage layer turns it on with M1b-1.
@@ -317,6 +317,10 @@ newBuiltinModule("_sbinteger", (m) => {
   //              (nor bool, nor int subclass) nor, for / only, a float: op is the dunder's name without
   //              underscores ("add", "truediv", ...), reflected True for b op a.  NotImplemented (or no hook)
   //              lets b's own method answer, as today.
+  //   "compare": f(op, a, b) gives a op b, op "__lt__", "__le__", "__gt__", "__ge__", "__eq__" or "__ne__", for a
+  //              Sage-mode comparison of an Integer (either side) with an operand that is neither int-like nor a
+  //              float or a Fraction (Rational) (a p-adic, as Sage orders them); NotImplemented, or no hook, leaves it
+  //              to the operands' own methods, as today.
   //   "convert": f(x) or f(x, base) gives the int value of Integer(x) or Integer(x, base) for an x that is not an
   //              int (a string, a Rational, a real number, None), as Sage converts it; by default
   //              sage_all._int_value.
@@ -745,6 +749,21 @@ export function zne(a: any, b: any): any {
   if (a instanceof ZB && b instanceof ZB) return a.$v !== b.$v;
   return zcmpSlow(a, b, 5);
 }
+// Whether the compare hook is asked about an Integer's comparison with x (not
+// int-like): not for an int, float, complex or Fraction (Rational), nor an
+// instance of a subclass of one (RR's and RDF's elements are floats): by x's
+// type, decided once from its MRO and kept on the type (a class whose bases
+// change later keeps its first answer).
+function hookOperand(x: any): boolean {
+  const t: any = typeOf(x);
+  const r = t.$zzHook;
+  return r !== undefined ? r : hookType(t);
+}
+function hookType(t: any): boolean {
+  const r = !t.$mro.some((c: any) => c === T.int || c === T.float || c === T.complex || (c.$name === "Fraction" && c.$module === "fractions"));
+  Object.defineProperty(t, "$zzHook", { value: r, writable: true, configurable: true });
+  return r;
+}
 const CMPS = [O.lt, O.le, O.gt, O.ge, O.eq, O.ne];
 const CMP_NAMES = ["__lt__", "__le__", "__gt__", "__ge__", "__eq__", "__ne__"];
 function zcmpSlow(a: any, b: any, op: number): any {
@@ -758,6 +777,21 @@ function zcmpSlow(a: any, b: any, op: number): any {
         case 3: return x >= y;
         case 4: return x == y;
         default: return x != y;
+      }
+    }
+    // (the compare hook first, for another parent's element: not for a float,
+    // a Fraction or Rational, whose answers stay the shared comparison's)
+    if (H.compare !== null) {
+      const o = a instanceof ZB ? b : a;
+      if (typeof o === "number" || o instanceof PrimBox || o instanceof FloatBox) {
+        // (a number, or an int or float subclass's instance (RR's, RDF's
+        // elements): never the hook's; by value, as the rich comparison's
+        // first step would, when it compares as its base)
+        const c = O.numCompare(a, b, CMP_NAMES[op]);
+        if (c !== undefined) return c;
+      } else if (hookOperand(o)) {
+        const r = callObj(H.compare, [CMP_NAMES[op], a, b]);
+        if (r !== NotImplemented) return r;
       }
     }
     // (an Integer and anything else: the shared comparison's rich-comparison
