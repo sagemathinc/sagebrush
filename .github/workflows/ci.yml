@@ -2435,9 +2435,9 @@ jobs:
       - examples-census
       - export-controls
       - lookalike-controls
-    # (on GitHub's runners until the r18.10 runner image: this job failed its Q7 canary on r18.9, run 46456216150;
-    #  back to SB_CI_RUNNER, and into scripts/ci-runner-jobs.json, once it passes Q7 on the new image)
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    # (the summary of every selected job: a shell check of its needs' results, no checkout; on the merge queue's spot
+    #  runners, so a group doesn't wait for a GitHub-hosted slot just to report)
+    runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
     steps:
       - name: require every selected job to pass
         env:

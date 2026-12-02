@@ -9,6 +9,7 @@
   "jobs": [
     "census",
     "changes",
+    "ci",
     "conformance",
     "engine-clippy",
     "engine-language",
