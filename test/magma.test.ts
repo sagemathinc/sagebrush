@@ -2908,6 +2908,11 @@ test("x @ n of a number is Magma's error at the @ without running a later map, a
   assert.equal(r.signal, null, "it must not run on");
   assert.ok(!out.includes("map ran"), out);
   assert.match(out, /Bad argument types Argument types given: Map\[SeqEnum\[Map\], RngInt\], RngIntElt/, out);
+  // (the chain alone: parsed, and Magma's error at its first @, 3 @ 2 of two integers)
+  const c = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src.split("\n").slice(0, 4).join("\n") + "\n", encoding: "utf8", timeout: WALL(60000) });
+  const co = c.stdout.replace(/\s+/g, " ");
+  assert.ok(!co.includes("map ran") && !co.includes("bad syntax"), co);
+  assert.match(co, />> 3 @ #\[1,2\] @ F; \^ Runtime error in '@': Bad argument types Argument types given: RngIntElt, RngIntElt/, co);
   assert.ok(out.includes("continued"), out);
   assert.ok(Date.now() - t0 < WALL(30000), "named in one pass");
 });
