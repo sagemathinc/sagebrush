@@ -227,10 +227,10 @@ jobs:
           NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR"
           SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
         run: |
-          # (the flake quarantine, test/quarantine.json: its tests skipped here, run in the long tier; scripts/quarantine.mjs)
-          node scripts/quarantine.mjs node > "$RUNNER_TEMP/quarantine"
-          mapfile -d '' skip < "$RUNNER_TEMP/quarantine"
           mapfile -d '' files < <(find dist/test target -maxdepth 1 -type f -name '*.test.js' ! -name 'magma.test.js' ! -name 'matlab.test.js' ! -name 'sprig*.test.js' -print0 | sort -z)
+          # (the flake quarantine, test/quarantine.json: its tests skipped here, run in the long tier; scripts/quarantine.mjs)
+          node scripts/quarantine.mjs node "${files[@]}" > "$RUNNER_TEMP/quarantine"
+          mapfile -d '' skip < "$RUNNER_TEMP/quarantine"
           node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" --test-shard=${{ matrix.shard }}/2 "${skip[@]}" "${files[@]}"
       # (read-only memory and CPU telemetry: the cgroup this step runs in, which is the whole job so far, its
       # install, build and every test of the shard, not the parity test alone; printed even when a step before failed;
@@ -287,12 +287,12 @@ jobs:
           SAGEBRUSH_TIME_SCALE: "2"
           SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
         run: |
-          # (the flake quarantine, test/quarantine.json: its tests skipped here, run in the long tier; scripts/quarantine.mjs)
-          node scripts/quarantine.mjs node > "$RUNNER_TEMP/quarantine"
-          mapfile -d '' skip < "$RUNNER_TEMP/quarantine"
           mapfile -d '' files < <(find dist/test -maxdepth 1 -type f -name 'sprig*.test.js' -print0 | sort -z)
           # (master has Sprig suites: none found means the build or the pattern broke)
           if [ "${#files[@]}" -eq 0 ]; then echo "no Sprig suites: the build or the pattern is wrong"; exit 1; fi
+          # (the flake quarantine, test/quarantine.json: its tests skipped here, run in the long tier; scripts/quarantine.mjs)
+          node scripts/quarantine.mjs node "${files[@]}" > "$RUNNER_TEMP/quarantine"
+          mapfile -d '' skip < "$RUNNER_TEMP/quarantine"
           node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" "${skip[@]}" "${files[@]}"
 
   language-node:
@@ -371,8 +371,14 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build
       - name: security, bundles, generated files and web assets
+        env:
+          SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
         run: |
-          SAGEBRUSH_HARDENED=0 node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" dist/test/security.test.js
+          files=(dist/test/security.test.js)
+          # (the flake quarantine, test/quarantine.json: its tests skipped here, run in the long tier; scripts/quarantine.mjs)
+          node scripts/quarantine.mjs node "${files[@]}" > "$RUNNER_TEMP/quarantine"
+          mapfile -d '' skip < "$RUNNER_TEMP/quarantine"
+          SAGEBRUSH_HARDENED=0 node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" "${skip[@]}" "${files[@]}"
           node scripts/build-cli.mjs
           node scripts/web-tests.mjs run checks.1
           node scripts/bench-ff-limits.mjs
@@ -1811,7 +1817,14 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build
       # (the Windows paths rows, here on Windows itself: not only under the test's own simulation)
-      - run: node --test --test-timeout=300000 dist/test/windows-paths.test.js
+      - env:
+          SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
+        run: |
+          files=(dist/test/windows-paths.test.js)
+          # (the flake quarantine, test/quarantine.json: its tests skipped here, run in the long tier; scripts/quarantine.mjs)
+          node scripts/quarantine.mjs node "${files[@]}" > "$RUNNER_TEMP/quarantine"
+          mapfile -d '' skip < "$RUNNER_TEMP/quarantine"
+          node --test --test-timeout=300000 "${skip[@]}" "${files[@]}"
       - run: node scripts/build-cli.mjs
       - name: "an import from the embedded library, a namespace package of the user's, --sage"
         run: |
@@ -2051,10 +2064,11 @@ jobs:
           node scripts/third-party-notices.mjs --check
           pnpm run build
           node scripts/build-cli.mjs
+          files=(dist/test/groups.test.js dist/test/kernels.test.js dist/test/mpfield-matrix.test.js dist/test/special.test.js dist/test/sage.test.js dist/test/scipy-integrate.test.js)
           # (the flake quarantine, test/quarantine.json: its tests skipped here, run in the long tier; scripts/quarantine.mjs)
-          node scripts/quarantine.mjs node > "$RUNNER_TEMP/quarantine"
+          node scripts/quarantine.mjs node "${files[@]}" > "$RUNNER_TEMP/quarantine"
           mapfile -d '' skip < "$RUNNER_TEMP/quarantine"
-          node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" "${skip[@]}" dist/test/groups.test.js dist/test/kernels.test.js dist/test/mpfield-matrix.test.js dist/test/special.test.js dist/test/sage.test.js dist/test/scipy-integrate.test.js
+          node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" "${skip[@]}" "${files[@]}"
           python3 sage-tests/run_calculus.py
 
   engine-node:
@@ -2100,10 +2114,10 @@ jobs:
           NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR"
           SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
         run: |
-          # (the flake quarantine, test/quarantine.json: its tests skipped here, run in the long tier; scripts/quarantine.mjs)
-          node scripts/quarantine.mjs node > "$RUNNER_TEMP/quarantine"
-          mapfile -d '' skip < "$RUNNER_TEMP/quarantine"
           mapfile -d '' files < <(find dist/test -maxdepth 1 -type f -name '*.test.js' ! -name 'magma.test.js' ! -name 'matlab.test.js' ! -name 'sprig*.test.js' -print0 | sort -z)
+          # (the flake quarantine, test/quarantine.json: its tests skipped here, run in the long tier; scripts/quarantine.mjs)
+          node scripts/quarantine.mjs node "${files[@]}" > "$RUNNER_TEMP/quarantine"
+          mapfile -d '' skip < "$RUNNER_TEMP/quarantine"
           node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" --test-shard=${{ matrix.shard }}/2 "${skip[@]}" "${files[@]}"
 
   engine-language:
