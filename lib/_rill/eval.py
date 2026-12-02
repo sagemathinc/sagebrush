@@ -27,6 +27,14 @@ CONTROL_ARITY = {"for": 3, "while": 2, "repeat": 1, "break": 0, "next": 0}
 PRIMITIVES_WITH_CLOSURE_MATCHING = {"all", "any", "crossprod", "list", "log", "max", "min", "prod", "range",
                                     "rep", "round", "signif", "sum", "tcrossprod"}
 CLOSURES_WITHOUT_CLOSURE_MATCHING = {"%in%", "%o%", "levels", "raw"}
+# the calls through which a break or next in a for loop's sequence still reaches an enclosing loop (R 4.5.3:
+# for (i in 1:3) for (j in sqrt(break)) 0 leaves i at 1, and for (j in c(break)) 0 finds no loop), with unary
+# -, + and ! and log of one unnamed x; and the calls whose "no loop" error then has no call (Error: ...)
+SEQUENCE_JUMP_CALLS = frozenset(("sqrt", "exp", "expm1", "log1p", "floor", "ceiling", "sign", "sin", "cos", "tan",
+                                 "asin", "acos", "atan", "sinh", "cosh", "tanh", "asinh", "acosh", "atanh",
+                                 "cospi", "sinpi", "tanpi", "gamma", "lgamma", "digamma", "trigamma", "seq_len",
+                                 "seq_along"))
+UNCALLED_JUMP_CALLS = frozenset(("round", "signif", "rep"))
 # builtins written in R as closures, whose arguments R evaluates as their body asks for them, in their formals'
 # order (R 4.5.3: outer(Y = {cat("Y"); 2}, X = {cat("X"); 1}) prints XY), and which take an empty argument as
 # missing (outer(1, 2, ) multiplies)
@@ -73,8 +81,9 @@ class NotSupported(Exception):
 class _LoopJump(Exception):
     """A break or next crossing a builtin's nested evaluation of a lazy argument."""
 
-    def __init__(self, call):
+    def __init__(self, call, state):
         self.call = call
+        self.state = state
 
 
 # (the datasets package's names, also on R 4.5.3's search path and locked, recorded from R as a black box:
@@ -278,7 +287,9 @@ class Session:
                     try:
                         val = self._apply(f, e, _named(done, plan))
                     except _LoopJump as jump:
-                        mode, expr, val = self._loop_jump(jump.call, konts, e)
+                        closure, sequence, _, uncalled = jump.state
+                        state = (closure or e, sequence, True, uncalled)
+                        mode, expr, val = self._loop_jump(jump.call, konts, state)
                         continue
                 elif kind == "dollar":
                     # (x$name: only x is evaluated; the name is the field's, never a variable)
@@ -564,11 +575,14 @@ class Session:
             konts.append(frame)
         return "eval", _control_arg(e, 0), None
 
-    def _loop_jump(self, call, konts, error_call=None):
+    def _loop_jump(self, call, konts, state=None):
+        # state: the innermost closure call crossed, whether a for loop's sequence was crossed, whether a call
+        # other than a special or SEQUENCE_JUMP_CALLS was, and whether an UNCALLED_JUMP_CALLS call was before it
+        closure, sequence, opaque, uncalled = state or (None, False, False, False)
         # Each continuation accounts for one pending call, including the loop itself.
         for i in range(len(konts) - 1, -1, -1):
             frame = konts[i]
-            if frame[0] in LOOP_FRAMES:
+            if frame[0] in LOOP_FRAMES and not (sequence and opaque):
                 self.depth -= len(konts) - i
                 del konts[i:]
                 if call.fn.name == "next":
@@ -578,19 +592,40 @@ class Session:
                 self.depth -= 1
                 self.visible = False
                 return "return", None, NULL
-            if error_call is None:
-                if frame[0] == "for_sequence":
-                    error_call = call
-                elif frame[0] == "args":
-                    enclosing_call = frame[1]
-                    from .args import Closure
-                    fn = enclosing_call.fn.name
-                    if (fn in CLOSURES_WITHOUT_CLOSURE_MATCHING or
-                            isinstance(self.formals.get(fn), Closure) and fn not in PRIMITIVES_WITH_CLOSURE_MATCHING):
-                        error_call = enclosing_call
+            if frame[0] == "for_sequence":
+                sequence = True
+            elif frame[0] in ("andand", "dollar") or frame[0] == "repl" and frame[2] is not None:
+                # (a replacement's value runs as the assignment's, transparent: x[1] <- break; its index
+                # arguments, which run after it, are a call's: x[break] <- 1 finds no loop)
+                opaque = True
+            elif frame[0] == "args":
+                kind = self._jump_kind(frame)
+                if kind != "transparent":
+                    opaque = True
+                if kind == "closure" and closure is None:
+                    closure = frame[1]
+                elif kind == "uncalled" and not sequence:
+                    uncalled = True
         if self._eval_level > 1:
-            raise _LoopJump(call)
+            raise _LoopJump(call, (closure, sequence, opaque, uncalled))
+        error_call = closure or (call if sequence and not uncalled else None)
         raise RError("no loop for break/next, jumping to top level", error_call)
+
+    def _jump_kind(self, frame):
+        _, e, _, _, i, _, order = frame
+        fn = e.fn.name
+        from .args import Closure
+        if (fn in CLOSURES_WITHOUT_CLOSURE_MATCHING or
+                isinstance(self.formals.get(fn), Closure) and fn not in PRIMITIVES_WITH_CLOSURE_MATCHING):
+            return "closure"
+        if fn in UNCALLED_JUMP_CALLS:
+            return "uncalled"
+        if fn == "log" and any(name for name, _ in e.args):
+            return "uncalled"
+        if (fn in SEQUENCE_JUMP_CALLS or fn in ("-", "+", "!") and len(e.args) == 1 or
+                fn == "log" and order[i - 1] == 0):
+            return "transparent"
+        return "builtin"
 
     def _switch(self, e, v):
         if not isinstance(v, (RVector, RList)) or len(v) != 1:
