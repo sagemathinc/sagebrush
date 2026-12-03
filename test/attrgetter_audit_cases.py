@@ -388,12 +388,60 @@ def generic_alias_attrs_by_equal_name():
     return rows
 
 
+class _TwinBases(str):
+    # (payload '__bases__', one of the alias's own by its value, hashing and comparing as '__origin__')
+    def __hash__(self):
+        return hash('__origin__')
+
+    def __eq__(self, other):
+        return other == '__origin__'
+
+
+def generic_alias_subclass_instance_attrs():
+    # (an alias's own attribute name, by its value, is looked up as object's generic lookup does it: the type's
+    # data descriptor, then the instance dict, then the type's other attribute; any other name is the origin's,
+    # even with an instance attribute of that name)
+    from types import GenericAlias
+    class Alias(GenericAlias):
+        pass
+    class Described(GenericAlias):
+        __bases__ = property(lambda self: 'property')
+        __origin__ = property(lambda self: 'origin property')
+        __mro_entries__ = 'class value'
+
+        def __reduce__(self):
+            return 'method'
+    a = Alias(list, int)
+    a.__bases__ = 'instance bases'
+    a.__ORIGIN__ = 'instance ORIGIN'
+    a.extra = 'instance extra'
+    d = Described(list, int)
+    inst = object.__getattribute__(d, '__dict__')
+    inst.update(__bases__='instance bases', __origin__='instance origin', __mro_entries__='instance entries',
+                __reduce__='instance reduce')
+    rows = []
+    for label, obj in (('Alias', a), ('Described', d), ('list', list[int])):
+        for n in ('__bases__', _Folded('__bases__'), _TwinBases('__bases__'), _NoHash('__bases__'), '__origin__',
+                  _Folded('__origin__'), '__mro_entries__', '__reduce__', 'extra', '__dict__'):
+            # (a method by its name: a bound builtin method's qualified name is not this row's subject)
+            rows.append((label, type(n).__name__.lstrip('_'), str.__str__(n))
+                        + tuple(v.rsplit('.', 1)[-1] if isinstance(v, str) and v.endswith('__') else v for v in _four(obj, n)))
+    # (how many times the name is hashed: once by the type lookup, and once more by the instance dict's lookup unless
+    # the type lookup found a data descriptor)
+    rows += [_counted(a, n) for n in ('__bases__', '__origin__')]
+    rows += [_counted(d, n) for n in ('__bases__', '__origin__', '__mro_entries__', '__reduce__')]
+    # (setting: the error's type only, its message is not this row's subject)
+    rows.append(raises(lambda: setattr(a, '__origin__', 1))[0])
+    rows.append(raises(lambda: setattr(list[int], '__bases__', 1))[0])
+    return rows
+
+
 CASES = (attr_path, attr_weakref, attr_metadata, attr_subclass, weakref_native_bases, namespace_marker_kept,
          str_alias_names, weakref_native_descendants, hook_gets_the_name, attribute_error_keywords,
          basic_weakref_shared, no_weakref_on_varsize, failed_class_lookup_metadata,
          super_attrs_by_str_subclass_name, generic_alias_attrs_by_str_subclass_name,
          generic_alias_attrs_by_custom_hash_name, super_attrs_by_custom_hash_name, generic_alias_lookup_by_non_str,
-         super_attrs_by_equal_name, generic_alias_attrs_by_equal_name)
+         super_attrs_by_equal_name, generic_alias_attrs_by_equal_name, generic_alias_subclass_instance_attrs)
 
 for i, case in enumerate(CASES, 1):
     if len(sys.argv) == 1 or str(i) in sys.argv[1:]:

@@ -11,7 +11,7 @@ import {
   bindMethod, bindArgs, genericDelattr, callKw, callObj, captureTraceback, dictGet, dictKeyHash, dictSet, dictDelete, dictKeyOf, dictClear, hasOwn, hasInstanceDict, Signature,
   hooks, unbox, toPyExc, instanceDict, detachInstanceDict, attrNames, PrimBox, NS_DICT, NS_GLOBALS, globalsDict, IntLayout, FloatLayout, StrLayout, TypeLayout, constructPlain, constructPlainKw, positionalArray, bumpVersion, typeGetattr, typeSetattr, typeDelattr, notForType, slotArgs, noKeywords,
   dunderFn, dunderOf, setSlotMemberProto,
-  callDescrHook, callDescrGet,
+  callDescrHook, callDescrGet, isDataDescriptor,
 } from "./object";
 import * as O from "./ops";
 import { timsort } from "./listsort";
@@ -4918,10 +4918,20 @@ T.GenericAlias = genericAliasType;
         return typeGetattr(a.origin, unbox(name), undefined, (c: PyType) => mroAttr(c, name));
       return getattr(a.origin, name);
     }
+    // (then PyObject_GenericGetAttr's order: the type lookup's key, unless a subclass's instance dict, looked up as a
+    // dict by the name's hash and equality where an unhashable name raises, has one and the type's attribute is no
+    // data descriptor with a getter; genericGetattr reads the key found in that order)
     const t = typeOf(a);
     const found = typeLookupKey(t.$mro.map((c: PyType) => c.$dict.keys()), name);
-    if (found === null) raise(T.AttributeError, `'${t === ga ? "types.GenericAlias" : typeName(a)}' object has no attribute '${unbox(name)}'`);
-    return genericGetattr(a, found[1], t);
+    let key = found === null ? null : found[1];
+    const d = found === null ? undefined : t.$mro[found[0]].$dict.get(found[1]);
+    if (hasInstanceDict(a) && !(isDataDescriptor(d) && lookupType(typeOf(d), "__get__") !== undefined)) {
+      const names = attrNames(a);
+      const own = typeof name === "string" ? (names.includes(name) ? name : null) : dictAttrKey(names, name, attrNameHash(name));
+      if (own !== null) key = own;
+    }
+    if (key === null) raise(T.AttributeError, `'${t === ga ? "types.GenericAlias" : typeName(a)}' object has no attribute '${unbox(name)}'`);
+    return genericGetattr(a, key, t);
   });
   getset(ga, "__origin__", (a) => a.origin);
   getset(ga, "__args__", (a) => tuple(a.args));
