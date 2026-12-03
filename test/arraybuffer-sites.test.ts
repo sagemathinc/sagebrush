@@ -15,6 +15,8 @@ const ROOT = join(__dirname, "..", "..");
 const S = require(join(ROOT, "scripts/arraybuffer-sites.mjs"));
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const G = require(join(ROOT, "scripts/arraybuffer-sites-check.mjs"));
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { CLOUD } = require(join(ROOT, "scripts/check-no-server-imports.mjs"));
 
 // a fixture project: the repository's compiler options, the given files, and
 // the repository's node_modules (for @types/node)
@@ -877,8 +879,13 @@ test("E1.1: typescript-api is named only by the gates' scripts and their tests (
   const out = execFileSync("git", ["grep", "-l", "typescript-api", "--", ":!pnpm-lock.yaml", ":!package.json"], { cwd: ROOT, encoding: "utf8" }).trim().split("\n").sort();
   // (test/local-gateway.test.ts: test-only static analysis with the pinned typescript-api, its L41 import-closure check;
   // scripts/test-blob-census.mjs: test-only too, the workspace blob stores' static census;
-  // test/magma-malformed.test.ts: the same, the Magma parser's recursion audit)
-  assert.deepEqual(out, ["scripts/arraybuffer-sites.mjs", "scripts/site-asset-budget.mjs", "scripts/test-blob-census.mjs", "scripts/test-line3-measure.mjs", "scripts/test-line3-size.mjs", "test/arraybuffer-sites.test.ts", "test/local-gateway.test.ts", "test/magma-malformed.test.ts"]);
+  // test/magma-malformed.test.ts: the same, the Magma parser's recursion audit;
+  // and, in the MS-RSL tree (CLOUD; this MIT file may not spell its path), the keys Worker's test-session-lookup-census.mjs
+  // and test-signer-gate-census.mjs: test-only too, the signer gate's two static censuses (the one session lookup and its
+  // kind sets; SignerGate's binding and its context's maker and sinks), which read every SQL statement and config whole
+  // with the parser)
+  assert.deepEqual(out.filter((p) => !CLOUD.test(p)), ["scripts/arraybuffer-sites.mjs", "scripts/site-asset-budget.mjs", "scripts/test-blob-census.mjs", "scripts/test-line3-measure.mjs", "scripts/test-line3-size.mjs", "test/arraybuffer-sites.test.ts", "test/local-gateway.test.ts", "test/magma-malformed.test.ts"]);
+  assert.deepEqual(out.filter((p) => CLOUD.test(p)).map((p) => p.split("/").slice(2).join("/")), ["keys/test-session-lookup-census.mjs", "keys/test-signer-gate-census.mjs"]);
   const pkg = JSON.parse(readFileSync(join(ROOT, "node_modules/typescript-api/package.json"), "utf8"));
   assert.equal(pkg.version, "5.9.3");
   for (const k of ["preinstall", "install", "postinstall", "prepare"]) assert.equal(pkg.scripts?.[k], undefined, k);
