@@ -250,6 +250,18 @@ def Map(sess, call, args):
     return Callback(_multi(sess, call, args, True))
 
 
+def _has_jump(v):
+    stack = [v]
+    while stack:
+        v = stack.pop()
+        if isinstance(v, Lang):
+            if isinstance(v.fn, Sym) and v.fn.name in ("break", "next"):
+                return True
+            stack.append(v.fn)
+            stack.extend(a for _, a in v.args)
+    return False
+
+
 def _do_call(sess, call, vals):
     env = vals.get("envir")
     if env is not None and not isinstance(env, REnv):
@@ -265,6 +277,9 @@ def _do_call(sess, call, vals):
     if not isinstance(arguments, RList):
         raise RError("second argument must be a list", call)
     quote = _flag(vals, "quote", False, call)
+    if env is not None and not quote and any(_has_jump(v) for v in arguments.data):
+        # (a break or next forced in envir must not reach a loop outside do.call; Rill can't scope that yet)
+        raise NotSupported("break or next in do.call()'s arguments with an envir")
     with mem.reserve(len(arguments), "list"):
         tagged = _tagged(arguments)
         invocation = Callback.call(target, tagged)

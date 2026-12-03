@@ -49,6 +49,24 @@ test("closure and data-environment combinations refuse before using the wrong sc
   }
 });
 
+test("a break or next forced in do.call's envir refuses instead of leaving the caller's loop", () => {
+  const loop = "tryCatch({for(i in 1:3) f(); i}, error=function(e) conditionMessage(e))";
+  for (const source of [
+    `g<-environment(); f<-function() for(j in do.call("sqrt",list(quote(break)),envir=g)) 0; ${loop}`,
+    `g<-environment(); f<-function() do.call("sqrt",list(quote(next)),envir=g); ${loop}`,
+    `g<-environment(); f<-function() do.call("sqrt",list(quote({1; break})),envir=g); ${loop}`,
+  ]) {
+    const result = rill(source, ROOT);
+    assert.equal(result.status, 1, source);
+    assert.equal(result.stdout, "", source);
+    assert.equal(result.stderr, "Error: Sagebrush's R doesn't support break or next in do.call()'s arguments with an envir yet\n", source);
+  }
+  // (without envir the promise runs in f, where there is no loop: R's error, caught)
+  const plain = rill(`f<-function() for(j in do.call("sqrt",list(quote(break)))) 0; ${loop}`, ROOT);
+  assert.equal(plain.stdout, '[1] "no loop for break/next, jumping to top level"\n');
+  assert.equal(rill('g<-environment(); do.call("sum",list(quote(1+2),4),envir=g)', ROOT).stdout, "[1] 7\n");
+});
+
 test("explicit do.call environments isolate data lookups and restore the caller", () => {
   for (const [source, expected] of [
     ['g<-environment();with(list(sum=prod),do.call("sum",list(2L,3L),envir=g))', "[1] 5\n"],
