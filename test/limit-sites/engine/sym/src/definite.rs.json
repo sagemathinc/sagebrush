@@ -1,0 +1,7 @@
+{
+ "engine/sym/src/definite.rs :: endpoints :: .or_else(|_| crate::limit::try_limit(&crate::rewrite::simplify_log(big_f), x, pt, dir)) #0": {
+  "class": "none",
+  "owner": "symbolic calculus (@sagebrush-matlab)",
+  "reason": "try_limit is the name of the limit function: this line asks for a one-sided limit and refuses nothing"
+ }
+}

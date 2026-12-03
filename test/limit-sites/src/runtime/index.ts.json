@@ -1,0 +1,42 @@
+{
+ "src/runtime/index.ts :: formatError :: if (Obj.isinstance(e, T.NotImplementedError)) return; #0": {
+  "class": "none",
+  "owner": "the display formatters (agents UI)",
+  "reason": "IPython's catch_format_error: a formatter's NotImplementedError says it has no such format, so it is left out quietly; refuses nothing of Sagebrush's"
+ },
+ "src/runtime/index.ts :: interrupted :: annotationText: (text: string | undefined) => text ?? raise(T.NotImplementedError, \"this annotation cannot be converted to source text\"), #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "the STRING format of an annotation without source text: a named NotImplementedError, not a silent value; no size bound"
+ },
+ "src/runtime/index.ts :: pyFrames :: captureLimit: Infinity, #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "sys._getframe's capture: the JS engine's stack-trace limit lifted to Infinity for one capture (a private test hook may lower it) and restored after; it refuses nothing, and a capture cut short is reported incomplete (RuntimeError), never guessed."
+ },
+ "src/runtime/index.ts :: sourceOf :: if (src instanceof CodeObject && src.mode === \"frame\") raise(T.NotImplementedError, `${fn}() of a frame's code object: sys._getframe's frames have no code to run`); #0": {
+  "class": "coverage",
+  "owner": "python (@sagebrush-python)",
+  "reason": "exec/eval of a frame's f_code: sys._getframe's frames are snapshots of compiled JavaScript with no bytecode to run, an unsupported feature, not a cap."
+ },
+ "src/runtime/index.ts :: walk :: if (!annotationProviders.has(provider)) return raise(T.NotImplementedError); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "a callable that is not a compiled __annotate__: annotationlib falls back to calling it, as CPython's for a hand-written one; no size bound"
+ },
+ "src/runtime/index.ts :: withSites :: Error.stackTraceLimit = frameState.captureLimit; #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "sys._getframe's capture: the JS engine's stack-trace limit lifted to Infinity for one capture (a private test hook may lower it) and restored after; it refuses nothing, and a capture cut short is reported incomplete (RuntimeError), never guessed."
+ },
+ "src/runtime/index.ts :: withSites :: Error.stackTraceLimit = limit; #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "sys._getframe's capture: the JS engine's stack-trace limit lifted to Infinity for one capture (a private test hook may lower it) and restored after; it refuses nothing, and a capture cut short is reported incomplete (RuntimeError), never guessed."
+ },
+ "src/runtime/index.ts :: withSites :: const limit = Error.stackTraceLimit; #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "sys._getframe's capture: the JS engine's stack-trace limit lifted to Infinity for one capture (a private test hook may lower it) and restored after; it refuses nothing, and a capture cut short is reported incomplete (RuntimeError), never guessed."
+ }
+}

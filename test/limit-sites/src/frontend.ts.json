@@ -1,0 +1,7 @@
+{
+ "src/frontend.ts :: annot :: if (!(e instanceof UnparseUnsupported)) throw e; #1": {
+  "class": "none",
+  "owner": "python",
+  "reason": "an annotation whose source text the unparser cannot write keeps no text; the STRING format then refuses it by name (annotationText); no size bound"
+ }
+}
