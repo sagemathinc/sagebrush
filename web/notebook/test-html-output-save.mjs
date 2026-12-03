@@ -77,6 +77,8 @@ try {
   check(r?.remoteOuts && r.remoteOuts.hosts === 1 && r.remoteOuts.inline === 0 && !r.remoteOuts.mark && r.remoteOuts.cellMd?.sagebrush?.hostOutputs === true, "a synced copy's host outputs taken over local ones bring their mark, drawn isolated at once", r?.remoteOuts);
   // (T1: a run on this browser's interpreter clears the mark)
   check(r?.localRun && r.localRun.inline === 1 && r.localRun.hosts === 0 && !(r.localRun.cellMd?.sagebrush?.hostOutputs) && J(r.localRun.cellMd?.tags) === J(["t"]), "a run on this browser's interpreter clears the cell's host mark, keeping its other metadata", r?.localRun);
+  check(r?.rerunHere && r.rerunHere.sameBytes && r.rerunHere.other === "x = 2" && r.rerunHere.hosts === 0 && r.rerunHere.tex && !(r.rerunHere.cellMd?.sagebrush?.hostOutputs) && r.rerunHereReopened?.hosts === 0 && r.rerunHereReopened.tex && !(r.rerunHereReopened.cellMd?.sagebrush?.hostOutputs),
+    "a remote kernel's cell rerun here with the same outputs, then a synced copy changing only another cell: the cleared mark stays cleared, its math typeset here, also reopened", { rerunHere: r?.rerunHere, reopened: r?.rerunHereReopened });
   for (const [key, when] of [["tagAfterRun", "at once"], ["tagAfterRunReopened", "and reopened with this browser's interpreter"]])
     check(r?.[key] && r[key].hosts === 1 && r[key].inline === 0 && !r[key].mark && r[key].cellMd?.sagebrush?.hostOutputs === true && J(r[key].cellMd?.tags) === J(["x"]), `a remote run here, then a synced copy that only adds a tag: this side's outputs kept with their host mark, drawn isolated ${when}`, r?.[key]);
   check(errors.length === 0, "no page errors", errors);

@@ -2,6 +2,7 @@
 // HTML display) in the real notebook component over the real journal store; then saved, exported and reloaded.
 import { W, N, H, IP, createNotebook, WorkerKernel } from "./all.js";
 
+const J = JSON.stringify;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const get = (db, st, k) => new Promise((ok, no) => { const r = db.transaction(st).objectStore(st).get(k); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 
@@ -11,10 +12,13 @@ window.run = async () => {
     { "text/html": "<b>KEEP</b>", "text/plain": "<IPython.core.display.HTML object>" },
     { "text/html": "<table><tr><th>α</th><th>β</th></tr><tr><td>Ω 1</td><td>✓ 2</td></tr></table>", "text/plain": "  α  β\n  Ω 1 ✓ 2" },
   ];
+  // (code "half": a math display, as a remote kernel's earlier run of the same cell sent it)
+  const HALF = { "text/latex": "$\\frac{1}{2}$", "application/vnd.sagebrush.typeset": "1", "text/plain": "one half" };
   const w0 = { terminate() {}, postMessage(m) {
     if (m.code === undefined) return;
     const i = Number(/html(\d+)/.exec(m.code)?.[1] ?? 0);
-    queueMicrotask(() => { w0.onmessage({ data: { id: m.id, start: true } }); w0.onmessage({ data: { id: m.id, display: HTML[i] } }); w0.onmessage({ data: { id: m.id, done: true, ms: 1 } }); });
+    const d = /^half/.test(m.code) ? HALF : HTML[i];
+    queueMicrotask(() => { w0.onmessage({ data: { id: m.id, start: true } }); w0.onmessage({ data: { id: m.id, display: d } }); w0.onmessage({ data: { id: m.id, done: true, ms: 1 } }); });
   } };
   const k = new WorkerKernel({ createWorker: () => w0 });
   k.start();
@@ -98,6 +102,32 @@ window.run = async () => {
   nb2.load(nb2.snapshot());
   await sleep(50);
   const tagAfterRunReopened = look();
+  // (a cell a remote kernel ran, rerun here with the same bytes out (its mark cleared), then a synced copy that changes
+  //  only another cell: its outputs equal on both sides, the mark merges as a field, the change here kept; reopened,
+  //  drawn here again)
+  const twoDoc = (outputs, mark, other) => ({ name: "host", mode: "python", cells: [
+    { id: "h0", type: "code", code: "half", ...(mark ? { metadata: { sagebrush: { hostOutputs: true } } } : {}), outputs },
+    { id: "h1", type: "code", code: other, outputs: [] }] });
+  nb2.load(twoDoc([], false, "x = 1"));
+  await sleep(50);
+  await nb2.run(nb2.cells()[0]);
+  await sleep(100);
+  const halfOuts = nb2.snapshot().cells[0].outputs;
+  nb2.load(twoDoc(halfOuts, true, "x = 1"));
+  await sleep(50);
+  nb2.applyRemote({ ...twoDoc(halfOuts, true, "x = 1"), rev: 1 }, true);
+  await nb2.run(nb2.cells()[0]);
+  await sleep(100);
+  const sameBytes = J(nb2.snapshot().cells[0].outputs) === J(halfOuts);
+  nb2.applyRemote({ ...twoDoc(halfOuts, true, "x = 2"), rev: 2 }, true);
+  await sleep(50);
+  const tex = () => !!nb2.cells()[0].out.querySelector(".katex");
+  await sleep(300);
+  const rerunHere = { ...look(), tex: tex(), sameBytes, other: nb2.cells()[1].ta.value };
+  nb2.load(nb2.snapshot());
+  await sleep(50);
+  await sleep(300);
+  const rerunHereReopened = { ...look(), tex: tex() };
   nb2.destroy?.();
   root2.remove();
   k.close();
@@ -105,6 +135,6 @@ window.run = async () => {
   w.close();
   hdb.close();
   const outs = (doc) => doc.cells.map((c) => c.outputs ?? []);
-  return { html: HTML, shown, snapshot: outs(snap), saved: outs(rec), exported: outs(exported), reloaded: outs(loaded), plainFalse, marked, notTrue, tagOnly, remoteOuts, localRun, tagAfterRun, tagAfterRunReopened };
+  return { html: HTML, shown, snapshot: outs(snap), saved: outs(rec), exported: outs(exported), reloaded: outs(loaded), plainFalse, marked, notTrue, tagOnly, remoteOuts, localRun, tagAfterRun, tagAfterRunReopened, rerunHere, rerunHereReopened };
 };
 window.ready = true;

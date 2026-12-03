@@ -2756,6 +2756,9 @@ export function createNotebook(root, opts = {}) {
       // (the host mark goes with the outputs it marks, whichever side's are kept, not with the metadata's merge)
       const localMark = c.type === "code" && sbOf(c).hostOutputs === true;
       const remoteMark = "metadata" in rc ? sbOf(rc).hostOutputs === true : localMark;
+      // (the base's mark, when there is a base: with equal outputs the mark merges as a field does, a change on one side
+      //  kept (a run here that cleared it, its outputs the same bytes, stays cleared); with no base, either side's)
+      const baseMark = b ? sbOf({ metadata: JSON.parse(b.metadata) }).hostOutputs === true : null;
       if ("metadata" in rc) { // (TimeTravel's versions have none)
         const lm = JSON.stringify(c.metadata ?? null), rm = JSON.stringify(rc.metadata ?? null);
         if (lm !== rm) {
@@ -2815,7 +2818,7 @@ export function createNotebook(root, opts = {}) {
             if (opts.staleOnLoad) { markStale(c); kernel?.reactive?.staleFromElsewhere(c.id); }
             c.n.textContent = rc.n != null ? `[${rc.n}]` : "[ ]";
           }
-        } else { c.n.textContent = rc.n != null ? `[${rc.n}]` : "[ ]"; setHostOutputs(c, localMark || remoteMark); }
+        } else { c.n.textContent = rc.n != null ? `[${rc.n}]` : "[ ]"; setHostOutputs(c, baseMark === null ? localMark || remoteMark : localMark !== baseMark ? localMark : remoteMark); }
         if (JSON.stringify(c.metadata ?? null) !== JSON.stringify(rc.metadata ?? null) && "metadata" in rc) dirty = true;
       } else if (c.type === "code") setHostOutputs(c, localMark); // (running here: its own outputs and mark stay)
       if (c.el.previousElementSibling !== prev) prev ? prev.after(c.el) : cellsEl.prepend(c.el);
