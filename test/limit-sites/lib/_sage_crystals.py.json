@@ -1,0 +1,34 @@
+{
+ "lib/_sage_crystals.py :: HighestWeight :: raise NotImplementedError(\"highest weight crystal model %s is not available\" % model) #0": {
+  "class": "coverage",
+  "owner": "crystals and Lie theory"
+ },
+ "lib/_sage_crystals.py :: KirillovReshetikhinGeneric._zero_capacity :: raise NotImplementedError(\"the 0-arrows of Kirillov-Reshetikhin crystals of type %r with r=%s are not available\" % (ct, self._r)) #0": {
+  "class": "coverage",
+  "owner": "crystals and Lie theory"
+ },
+ "lib/_sage_crystals.py :: KirillovReshetikhinGeneric.classical_decomposition :: sage: _sage_ffmat._heap_limit = lambda: 1000000 * _sage_ffmat._HEAP_SHARE # sagebrush only #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a doctest that lowers the heap figure to show the refusal, then restores it and checks the restore; it limits nothing"
+ },
+ "lib/_sage_crystals.py :: KirillovReshetikhinGeneric.classical_decomposition :: sage: _sage_ffmat._heap_limit = lambda: 2000000 * _sage_ffmat._HEAP_SHARE # sagebrush only #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a doctest that lowers the heap figure to show the refusal, then restores it and checks the restore; it limits nothing"
+ },
+ "lib/_sage_crystals.py :: KirillovReshetikhinGeneric.classical_decomposition :: sage: _sage_ffmat._heap_limit = saved_hl; _sage_ffmat._heap_limit is saved_hl # sagebrush only #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a doctest that lowers the heap figure to show the refusal, then restores it and checks the restore; it limits nothing"
+ },
+ "lib/_sage_crystals.py :: KirillovReshetikhinGeneric.classical_decomposition :: sage: import _sage_ffmat; saved_hl = _sage_ffmat._heap_limit # sagebrush only #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a doctest that lowers the heap figure to show the refusal, then restores it and checks the restore; it limits nothing"
+ },
+ "lib/_sage_crystals.py :: Tableaux :: raise NotImplementedError #0": {
+  "class": "coverage",
+  "owner": "crystals and Lie theory"
+ }
+}

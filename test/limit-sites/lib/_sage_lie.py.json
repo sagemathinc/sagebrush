@@ -1,0 +1,27 @@
+{
+ "lib/_sage_lie.py :: WeylCharacterRingElement.symmetric_power :: sage: _sage_ffmat._heap_limit = lambda: 2000000 * _sage_ffmat._HEAP_SHARE # sagebrush only #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a doctest that lowers the heap figure to show the refusal, then restores it and checks the restore; it limits nothing"
+ },
+ "lib/_sage_lie.py :: WeylCharacterRingElement.symmetric_power :: sage: _sage_ffmat._heap_limit = saved_hl; _sage_ffmat._heap_limit is saved_hl # sagebrush only #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a doctest that lowers the heap figure to show the refusal, then restores it and checks the restore; it limits nothing"
+ },
+ "lib/_sage_lie.py :: WeylCharacterRingElement.symmetric_power :: sage: import _sage_ffmat; saved_hl = _sage_ffmat._heap_limit # sagebrush only #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a doctest that lowers the heap figure to show the refusal, then restores it and checks the restore; it limits nothing"
+ },
+ "lib/_sage_lie.py :: WeylGroupElement.__mul__ :: raise TypeError(\"unsupported operand parent(s) for *: '%r' and '%r'\" % (self._W, other._W)) #0": {
+  "class": "none",
+  "owner": "Lie theory",
+  "reason": "Sage's own refusal of an operation between elements of different parents (different Cartan types): a same-type check, not a cap"
+ },
+ "lib/_sage_lie.py :: _same_parent :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % (op, P, Q)) #0": {
+  "class": "none",
+  "owner": "Lie theory",
+  "reason": "Sage's own refusal of an operation between elements of different parents (different Cartan types): a same-type check, not a cap"
+ }
+}
