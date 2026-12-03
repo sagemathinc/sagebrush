@@ -94,6 +94,11 @@
   "owner": "Sage kernel",
   "reason": "a docstring's words or a doctest's expected output for that refusal of a CC value past the doubles, not a cap"
  },
+ "lib/_sage_matrix.py :: ComplexNumber.__pow__ :: raise TypeError(\"unsupported operand type(s) for ** or pow(): 'ComplexNumber' and 'str'\") #0": {
+  "class": "none",
+  "owner": "real/complex arithmetic",
+  "reason": "a type refusal or a route choice, not a resource limit: a string exponent is a TypeError, as Sage; a number past the doubles against a 53-bit number is computed in CC's 53-bit field (_cc_wide) instead of refused"
+ },
  "lib/_sage_matrix.py :: ComplexNumber.log :: NotImplementedError: 230.258509299405 + 1.00000000000000e-400*I in CC, past the double range, is not available in sagebrush yet (CC holds doubles) #0": {
   "class": "coverage",
   "owner": "Sage kernel",
