@@ -63,6 +63,7 @@ done, and in Python the GIL is released (other threads keep running).
 
     cd ~/sagebrush/engine
     uv venv .venv && uv pip install --python .venv/bin/python maturin ipython
+    (cd .. && pnpm install && pnpm wasm && pnpm run build && node scripts/build-cli.mjs && scripts/sync-python-package.sh)   # the package's documentation indexes
     (cd py && ../.venv/bin/maturin develop --release)   # Python package
     node/build.sh                                       # Node addon
     cargo build --release -p sagebrush-cli              # sagebrush command
