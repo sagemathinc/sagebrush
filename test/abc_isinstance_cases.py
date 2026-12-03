@@ -365,7 +365,8 @@ class Unavailable:
 
 
 show("isinstance with __class__ raising AttributeError", lambda: isinstance(Unavailable(), int))
-show("isinstance with __class__ raising, ABC", lambda: isinstance(Unavailable(), R))
+# (the ABC case, isinstance(Unavailable(), R), changed within 3.14 (gh-153772): it is pinned to 3.14.10 in
+# abc_isinstance_pinned_cases.py rather than compared with whichever 3.14 is here)
 
 
 class StaticMeta(type):
