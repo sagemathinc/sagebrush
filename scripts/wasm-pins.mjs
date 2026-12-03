@@ -19,7 +19,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { MODULES, ROOT, SOURCE_PATHS, checkModules, committedMismatches, formatPins, loadPins, matches, moduleState, modulePath, parsePins, parseSourceManifest, pinsPath, pinsState, readStamp, runMode, sha256, SOURCE_MANIFEST_MAX, sourceKeyOf, sourceOf, writeSidecar } from "./wasm-modules.mjs";
+import { MODULES, ROOT, SOURCE_PATHS, checkModules, committedMismatches, formatPins, loadPins, matches, moduleState, modulePath, parsePins, parseSourceManifest, pinsPath, pinsState, readStamp, runMode, sha256, SOURCE_MANIFEST_MAX, cleanCommit, sourceKeyOf, sourceOf, writeSidecar } from "./wasm-modules.mjs";
 import { DEFAULT_BASE, LIMITS, fetchModules, requireCurrent } from "./wasm-fetch.mjs";
 import { MANIFEST, install, pack, policy, readArtifact } from "./wasm-artifact.mjs";
 import { BUCKET, awsPut, keyOf, publish } from "./wasm-publish.mjs";
@@ -410,6 +410,41 @@ async function selfTest() {
       await pass("a pull request that changes wasm/pins.json to pending pins fails, naming the fix", async () => prPinsProblems({ root: pr, state: () => "pending" }).some((l) => /doesn't change the pins.*git checkout origin\/master -- wasm\/pins\.json/.test(l)));
       await pass("...and passes when they are its merge's own source's pins (a pins-only pull request)", async () => prPinsProblems({ root: pr, state: () => "current" }).length === 0);
       await pass("...with the real state: pins without a source are pending", async () => prPinsProblems({ root: pr }).length === 1);
+    }
+    // the commit a build's source links name (cleanCommit, scripts/build-cli.mjs): a clean tree's, or one whose only
+    // change is wasm/pins.json recording its own source (a release from master's source manifest, section 14)
+    {
+      const cc = join(dir, "cc-repo");
+      mkdirSync(join(cc, "wasm"), { recursive: true });
+      mkdirSync(join(cc, "engine"), { recursive: true });
+      const gc = (...a) => execFileSync("git", ["-C", cc, ...a], { encoding: "utf8" });
+      gc("init", "-q");
+      gc("config", "user.email", "self-test@example.invalid");
+      gc("config", "user.name", "self-test");
+      writeFileSync(join(cc, "engine", "lib.rs"), "fn main() {}\n");
+      writeFileSync(join(cc, "notes.txt"), "a\n");
+      writeFileSync(pinsPath(cc), formatPins(pinsOf(mods), "0".repeat(64)));
+      gc("add", "-A");
+      gc("commit", "-qm", "base");
+      const head = gc("rev-parse", "HEAD").trim(), own = formatPins(pinsOf(mods), sourceOf(cc)), committed = readFileSync(pinsPath(cc), "utf8");
+      await pass("a clean tree's build names its commit", async () => cleanCommit(cc) === head);
+      writeFileSync(pinsPath(cc), own);
+      await pass("...and so does one whose only change is wasm/pins.json recording its own source", async () => cleanCommit(cc) === head);
+      writeFileSync(pinsPath(cc), formatPins(freshMods, "f".repeat(64)));
+      await pass("wasm/pins.json changed to another source's pins: no commit named", async () => cleanCommit(cc) === null);
+      writeFileSync(pinsPath(cc), own);
+      writeFileSync(join(cc, "notes.txt"), "b\n");
+      await pass("its own source's pins and any other tracked change: no commit named", async () => cleanCommit(cc) === null);
+      writeFileSync(pinsPath(cc), committed);
+      await pass("any other tracked change alone: no commit named", async () => cleanCommit(cc) === null);
+      gc("checkout", "-q", "--", "notes.txt");
+      writeFileSync(pinsPath(cc), own);
+      gc("add", "wasm/pins.json");
+      await pass("its own source's pins, staged: no commit named (the release only writes the file)", async () => cleanCommit(cc) === null);
+      gc("reset", "-q");
+      writeFileSync(pinsPath(cc), "{ not json");
+      await pass("an unreadable wasm/pins.json: no commit named", async () => cleanCommit(cc) === null);
+      await pass("build-cli.mjs takes its commit from cleanCommit", async () => /commit = cleanCommit\(root\);/.test(readFileSync(join(ROOT, "scripts", "build-cli.mjs"), "utf8")));
     }
     // publishing, against this server as the bucket
     {

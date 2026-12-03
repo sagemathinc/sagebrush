@@ -15,6 +15,7 @@
 // it as the checkout's pins and holds every module to it (web/cloud/deploy/core-wasm.mjs --release), so a manifest
 // alone never deploys anything.
 import { createHash } from "node:crypto";
+import { readCapped } from "../deploy/read-capped.mjs";
 
 const TAG = "wasm-source v1";
 
@@ -96,11 +97,12 @@ export async function sourceManifestAt(git, rev, { fetchImpl = fetch, base = SOU
     const res = await fetchImpl(url, { redirect: "error", signal: AbortSignal.timeout(30_000) });
     if (res.status === 404) return { ok: false, reason: `master hasn't published the source manifest of ${at.source.slice(0, 12)} (404)` };
     if (res.status !== 200) return { ok: false, reason: `the source manifest of ${at.source.slice(0, 12)}: HTTP ${res.status}` };
-    text = await res.text();
+    const body = await readCapped(res, MANIFEST_MAX);
+    if (!body.ok) return { ok: false, reason: `the source manifest of ${at.source.slice(0, 12)}: ${body.reason}` };
+    text = body.bytes.toString("utf8");
   } catch (e) {
     return { ok: false, reason: `the source manifest of ${at.source.slice(0, 12)}: ${e?.message ?? e}` };
   }
-  if (text.length > MANIFEST_MAX) return { ok: false, reason: `the source manifest of ${at.source.slice(0, 12)} is more than ${MANIFEST_MAX} bytes` };
   let doc;
   try {
     doc = JSON.parse(text);

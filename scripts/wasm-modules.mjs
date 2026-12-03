@@ -119,6 +119,20 @@ export function pinsState(root = ROOT, { source = sourceOf(root), modules = MODU
   const recorded = loadPinsSource(root, modules);
   return recorded !== null && source !== null && recorded === source ? "current" : "pending";
 }
+// The commit a build's source links may name (scripts/build-cli.mjs): HEAD when no tracked file differs from it; or
+// when the one that does is wasm/pins.json, modified, and it records HEAD's own source (a release build from master's
+// source manifest, section 14: every other line is HEAD's, and the pins are HEAD's own build); null otherwise.
+export function cleanCommit(root = ROOT) {
+  const status = gitOut(root, ["status", "--porcelain", "--untracked-files=no"]);
+  const head = gitOut(root, ["rev-parse", "--verify", "HEAD"]).trim();
+  if (status === "") return head;
+  if (status !== " M wasm/pins.json\n") return null;
+  try {
+    return pinsState(root) === "current" ? head : null;
+  } catch {
+    return null;
+  }
+}
 // Another checkout's module set, from its own pins.json (the rule for size-base, which runs this checkout's
 // helper with --root at the base) (size-base runs this checkout's scripts on the base commit's
 // checkout, which may pin fewer modules: one added since has no pin there): its names in MODULES' order.  Fail

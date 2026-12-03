@@ -1175,12 +1175,19 @@ test("core-wasm --release: pending pins, and this source's manifest: taken, re-c
   const core = mkdtempSync(join(tmpdir(), "sb-corewasm-man-"));
   const git = (...a) => execFileSync("git", ["-C", core, ...a], { encoding: "utf8" });
   const served = new Map();
-  let requests = 0;
+  let requests = 0, endlessClosed = false;
   const server = createServer((req, res) => {
     requests++;
     const body = served.get(req.url);
     if (!body) return res.writeHead(404).end();
     if (body.startsWith("REDIRECT ")) return res.writeHead(302, { location: body.slice(9) }).end();
+    // (no length, never ending: a chunk every few ms until the reader goes away)
+    if (body === "ENDLESS") {
+      res.writeHead(200, { "content-type": "application/json" });
+      const t = setInterval(() => res.write(" ".repeat(1024)), 2);
+      res.on("close", () => (clearInterval(t), (endlessClosed = true)));
+      return;
+    }
     res.writeHead(200, { "content-type": "application/json" }).end(body);
   });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
@@ -1287,6 +1294,15 @@ test("core-wasm --release: pending pins, and this source's manifest: taken, re-c
     r = await run();
     assert.equal(r.status, 1);
     assert.match(r.stderr, /more than \d+ bytes/);
+    // a body with no length that never ends: cut off at the bound, the connection dropped, nothing written
+    reset();
+    served.set(key, "ENDLESS");
+    r = await run();
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /wasm\/source\/[0-9a-f]{64}\.json: more than 16384 bytes/);
+    for (let i = 0; i < 100 && !endlessClosed; i++) await new Promise((res) => setTimeout(res, 20));
+    assert.ok(endlessClosed, "the endless response's connection was closed");
+    assert.equal(readFileSync(join(core, "wasm", "pins.json"), "utf8"), committed);
     served.delete(key);
     assert.ok(requests >= 6);
   } finally {

@@ -89,7 +89,7 @@ function world({ runs = [run({})], jobs = JOBS, records = [SEEDREC], older = {},
   return { routes, lists };
 }
 // (sourceFetch: master's source manifests, none published unless a test serves one)
-const NO_MANIFEST = async () => ({ status: 404, text: async () => "" });
+const NO_MANIFEST = async () => new Response("", { status: 404 });
 const plan = (w = world(), o = {}) => planCycle({ ...fakeApi(w), git: git(o.git), repo: REPO, nOf: o.nOf ?? nOf, sourceFetch: o.sourceFetch ?? NO_MANIFEST, inputs: o.inputs });
 
 test("plan: master green over the seed deploys master's head, with its n; the decision's core is M itself", async () => {
@@ -224,7 +224,7 @@ test("plan: wasm pins pending, and master's source manifest of M's own source pu
   const pending = JSON.stringify({ v: 1, source: "0".repeat(64), modules: MODS });
   const g = { show: (rev, path) => (path === "wasm/pins.json" ? pending : git().show(rev, path)) };
   const asked = [];
-  const serve = (body, status = 200) => async (url, init) => (asked.push([url, init?.redirect]), { status, text: async () => (typeof body === "string" ? body : JSON.stringify(body)) });
+  const serve = (body, status = 200) => async (url, init) => (asked.push([url, init?.redirect]), new Response(typeof body === "string" ? body : JSON.stringify(body), { status }));
   const good = { v: 1, source: OWN, modules: MODS };
   const d = await plan(world(), { git: g, sourceFetch: serve(good) });
   assert.equal(d.deploy.action, "deploy", d.deploy.reason);
@@ -260,6 +260,19 @@ test("plan: wasm pins pending, and master's source manifest of M's own source pu
     assert.match(r.deploy.reason, /wasm pins at 33333333 are pending .*, and /, String(why));
     assert.match(r.deploy.reason, why);
   }
+  // a body with no length that never ends: cut off at the bound and cancelled, never buffered whole
+  let pulls = 0, cancelled = false;
+  const endless = async () => new Response(new ReadableStream({ pull: (c) => { pulls++; c.enqueue(new Uint8Array(1024).fill(32)); }, cancel: () => { cancelled = true; } }), { status: 200 });
+  const cut = await plan(world(), { git: g, sourceFetch: endless });
+  assert.equal(cut.deploy.action, "skip");
+  assert.match(cut.deploy.reason, /more than 16384 bytes/);
+  assert.ok(cancelled && pulls <= 20, `cancelled ${cancelled} after ${pulls} chunks`);
+  // and one whose Content-Length is over the bound: refused before any of it is read
+  pulls = 0; cancelled = false;
+  const declared = async () => new Response(new ReadableStream({ pull: (c) => { pulls++; c.enqueue(new Uint8Array(1024)); }, cancel: () => { cancelled = true; } }), { status: 200, headers: { "content-length": String(1 << 20) } });
+  const big = await plan(world(), { git: g, sourceFetch: declared });
+  assert.match(big.deploy.reason, /more than 16384 bytes \(Content-Length 1048576\)/);
+  assert.ok(pulls <= 1, `read ${pulls} chunks`);
   // a commit whose source can't be told, or whose pins name no module: nothing is fetched
   asked.length = 0;
   const noRule = await plan(world(), { git: { show: (rev, path) => (path === "wasm/pins.json" ? pending : path === "scripts/wasm-modules.mjs" ? "" : git().show(rev, path)) }, sourceFetch: serve(good) });

@@ -19,6 +19,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { readCapped } from "./read-capped.mjs";
 
 const core = process.argv[2];
 const release = process.argv.slice(3).includes("--release");
@@ -54,9 +55,9 @@ async function sourceManifest(mod) {
     res = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(30_000) });
     if (res.status === 404) return { why: `master hasn't published this source's manifest (${url}: 404)` };
     if (res.status !== 200) return { why: `${url}: HTTP ${res.status}` };
-    const bytes = Buffer.from(await res.arrayBuffer());
-    if (bytes.length > max) return { why: `${url}: more than ${max} bytes` };
-    text = bytes.toString("utf8");
+    const body = await readCapped(res, max);
+    if (!body.ok) return { why: `${url}: ${body.reason}` };
+    text = body.bytes.toString("utf8");
   } catch (e) {
     return { why: `${url}: ${e.message}` };
   }
