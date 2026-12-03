@@ -166,3 +166,65 @@ for kind in (dict, Plain):
     print("dict.copy colliding", kind.__name__, "hashes", len(hash_calls), "eqs", len(eq_calls), [v for v in c.values()])
     hash_calls.clear(); eq_calls.clear()
     print("copy lookups", kind.__name__, c[Colliding(2)], c[1], c[2], len(hash_calls))
+
+# Fix round 3: CPython 3.14.10's dict.copy (and d | {}, a copy updated with
+# nothing) clones the table only of a compact dict: one whose keys are at
+# least two thirds of its entries, counting deleted ones. Any other is rebuilt
+# by inserting each key with its stored hash: no __hash__ runs, colliding keys
+# are compared with __eq__, and a key made equal to an earlier one since it was
+# stored merges into it. The keys below all hash to 23.
+class Counted(str):
+    def __hash__(self):
+        hash_calls.append(1)
+        return 23
+    def __eq__(self, other):
+        eq_calls.append(1)
+        return str.__eq__(self, other)
+    __ne__ = str.__ne__
+
+class Label:
+    def __init__(self, label):
+        self.label = label
+    def __hash__(self):
+        return 23
+    def __eq__(self, other):
+        return isinstance(other, Label) and self.label == other.label
+
+def churn(d, inserted, deleted):
+    for i in range(inserted):
+        d[i] = i
+    for i in range(deleted):
+        del d[i]
+    return d
+
+COPIES = {"d.copy()": lambda d: d.copy(), "dict.copy(d)": lambda d: dict.copy(d), "d | {}": lambda d: d | {}}
+for inserted, deleted in ((0, 0), (40, 40), (4, 2), (4, 3)):
+    for name, op in COPIES.items():
+        d = churn({Counted("a"): 1, Counted("b"): 2}, inserted, deleted)
+        hash_calls.clear(); eq_calls.clear()
+        c = op(d)
+        counts = (len(hash_calls), len(eq_calls), list(c.values()))
+        first, second = Label("x"), Label("y")
+        d = churn({first: "first", second: "second"}, inserted, deleted)
+        second.label = "x"
+        c = op(d)
+        print("copy", inserted, deleted, name, counts, "relabelled", list(c.values()), c.get(Label("x")))
+# popitem shortens the entries, leaving the dict compact; clear() empties them
+first, second = Label("x"), Label("y")
+d = churn({first: "first", second: "second"}, 4, 0)
+for _ in range(4):
+    d.popitem()
+second.label = "x"
+print("copy after popitem", list(d.copy().values()))
+first, second = Label("x"), Label("y")
+d = churn({}, 40, 40)
+d.clear()
+d[first] = "first"; d[second] = "second"
+second.label = "x"
+print("copy after clear", list(d.copy().values()))
+# a sparse copy is compact: copying it again clones it
+first, second = Label("x"), Label("y")
+d = churn({first: "first", second: "second"}, 40, 40)
+c = d.copy()
+second.label = "x"
+print("copy of a sparse copy", list(c.copy().values()), list(d.copy().values()))

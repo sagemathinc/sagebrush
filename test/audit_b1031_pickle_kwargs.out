@@ -41,3 +41,18 @@ dict.copy Plain hashes 0 dict {'a': 1, 'b': 2}
 d.copy() Plain hashes 0 {'a': 1, 'b': 2}
 dict.copy colliding Plain hashes 0 eqs 0 ['x', 'y', 'one', 'two']
 copy lookups Plain y one two 1
+copy 0 0 d.copy() (0, 0, [1, 2]) relabelled ['first', 'second'] first
+copy 0 0 dict.copy(d) (0, 0, [1, 2]) relabelled ['first', 'second'] first
+copy 0 0 d | {} (0, 0, [1, 2]) relabelled ['first', 'second'] first
+copy 40 40 d.copy() (0, 1, [1, 2]) relabelled ['second'] second
+copy 40 40 dict.copy(d) (0, 1, [1, 2]) relabelled ['second'] second
+copy 40 40 d | {} (0, 1, [1, 2]) relabelled ['second'] second
+copy 4 2 d.copy() (0, 0, [1, 2, 2, 3]) relabelled ['first', 'second', 2, 3] first
+copy 4 2 dict.copy(d) (0, 0, [1, 2, 2, 3]) relabelled ['first', 'second', 2, 3] first
+copy 4 2 d | {} (0, 0, [1, 2, 2, 3]) relabelled ['first', 'second', 2, 3] first
+copy 4 3 d.copy() (0, 1, [1, 2, 3]) relabelled ['second', 3] second
+copy 4 3 dict.copy(d) (0, 1, [1, 2, 3]) relabelled ['second', 3] second
+copy 4 3 d | {} (0, 1, [1, 2, 3]) relabelled ['second', 3] second
+copy after popitem ['first', 'second']
+copy after clear ['first', 'second']
+copy of a sparse copy ['first', 'second'] ['second']
