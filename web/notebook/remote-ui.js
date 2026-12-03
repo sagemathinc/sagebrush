@@ -33,7 +33,7 @@ import { FakeGateway } from "./remote-fake.js";
 import { pairTunnel, parsePairLink, SYNTHETIC_BASE, TunnelNotSent, PairError } from "./pair-tunnel.js";
 import { relayTunnel } from "./relay-tunnel.js";
 import { streamTunnel } from "./stream-tunnel.js";
-import { sessionKey, sessionTitle } from "./kernel-session.js";
+import { canonicalPath, sessionKey, sessionTitle } from "./kernel-session.js";
 
 // (the simulated gateway's address: https, as the client requires; never fetched, its fetch is the fake's)
 const PREVIEW_BASE = "https://compute.preview.invalid/api/compute/v1";
@@ -559,8 +559,9 @@ export function hostStarter({ openKernelSocket, helloMs } = {}) {
     sessionOf: async ({ path, name } = {}) => {
       const key = await sessionKey(path);
       if (key === null) return null;
-      // (the name, else the file's name; a host refuses an empty title, so none is sent then)
-      const title = sessionTitle(name) || sessionTitle(String(path).split("/").pop());
+      // (the name, else the file's name, from the canonical path the key is of (so `a/B.ipynb/.` is `B.ipynb`); a host
+      // refuses an empty title, so none is sent then)
+      const title = sessionTitle(name) || sessionTitle(canonicalPath(path).split("/").pop());
       return title ? { session: key, title } : { session: key };
     },
     openTunnel: async ({ target, session, jwk, jkt, onClose }) => {

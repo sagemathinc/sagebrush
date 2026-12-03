@@ -302,6 +302,14 @@ async function open({ answer = RESULT, state = 1, timers = new Timers() } = {}) 
   const s4 = await start({ notebook: "nb7", shared: { path: "a/B.ipynb", name: " \u0001 " }, answer: { remoteId: "h-4", name: "lab box" } });
   check(metas.at(-1)[0]?.title === "B.ipynb", `an empty name: the file's name (${JSON.stringify(metas.at(-1)[0])})`);
   s4.close();
+  // (the file's name is the canonical path's: a trailing `/` or `/.` is the same notebook, with the same title)
+  for (const path of ["a/B.ipynb/", "a/B.ipynb/.", "./a//B.ipynb"]) {
+    const sx = await start({ notebook: "nb7", shared: { path, name: "" }, answer: { remoteId: "h-4", name: "lab box" } });
+    const mx = metas.at(-1)[0];
+    check(mx?.title === "B.ipynb" && mx.session === (await sessionKey("a/B.ipynb")),
+      `an empty name on ${JSON.stringify(path)}: the canonical file's name and key (${JSON.stringify(mx)})`);
+    sx.close();
+  }
   const s5 = await start({ notebook: "nb8", shared: { path: "a/\u0001", name: "" }, answer: { remoteId: "h-4", name: "lab box" } });
   const m5 = metas.at(-1)[0];
   check(m5 && SESSION_KEY_RE.test(m5.session) && !("title" in m5) && s5.kernel.shared === true, `nothing to title: the session alone, no empty title (${JSON.stringify(m5)})`);
