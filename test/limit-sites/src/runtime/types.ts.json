@@ -32,6 +32,11 @@
   "owner": "pyjs containers/runtime memory",
   "row": "src-4"
  },
+ "src/runtime/types.ts :: paramsOf :: if (a.$starred) raise(T.NotImplementedError, `reducing an unpacked alias (${repr(a)}) is not supported yet`); #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "Reducing an unpacked GenericAlias (*list[int]) is not implemented yet; not a cap."
+ },
  "src/runtime/types.ts :: reduceBytearray :: if (p < -(2 ** 31) || p >= 2 ** 31) raise(T.OverflowError, \"Python int too large to convert to C int\"); #0": {
   "class": "none",
   "owner": "python",
