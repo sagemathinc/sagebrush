@@ -348,8 +348,8 @@ jobs:
   checks:
     needs: [changes, wasm-modules]
     if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && (needs.changes.outputs.node == 'true' || needs.changes.outputs.web == 'true' || needs.changes.outputs.size_inputs == 'true')) }}
-    # (on GitHub's runners until the r18.10 runner image: this job failed its Q7 canary on r18.9, run 46456216150;
-    #  back to SB_CI_RUNNER, and into scripts/ci-runner-jobs.json, once it passes Q7 on the new image)
+    # (on the one-job spot VMs since Dec 3 2026: it failed its Q7 canary on the r18.9 image, run 46456216150, and the
+    #  one-job image's admission list names it; scripts/ci-runner-jobs.json)
     runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 15
     steps:
@@ -1378,8 +1378,8 @@ jobs:
         # few jobs, ci-paths WEB_BUCKETS, since the CI capacity ruling, Nov 22 2026: board, board-b, notebook,
         # remote-preview, terminal (with space) and latex, since Dec 1 2026)
         include: ${{ fromJSON(needs.changes.outputs.web_matrix) }}
-    # (on GitHub's runners until the r18.10 runner image: this job failed its Q7 canary on r18.9, run 46456216150;
-    #  back to SB_CI_RUNNER, and into scripts/ci-runner-jobs.json, once it passes Q7 on the new image)
+    # (on the one-job spot VMs since Dec 3 2026: it failed its Q7 canary on the r18.9 image, run 46456216150, and the
+    #  one-job image's admission list names it; scripts/ci-runner-jobs.json)
     runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
     # (each job's groups about 10 min or less since Dec 1 2026: notebook about 10, remote compute's preview about 9,
     # board about 8, board-b about 9, latex about 7.5, space and the terminal about 6)
