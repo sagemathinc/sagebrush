@@ -1,0 +1,25 @@
+{
+ "engine/skltree/src/data.rs :: create :: let handle = self.next.checked_add(1).filter(|&h| h <= i32::MAX as u32).ok_or(Error::Handle)?; #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
+  "reason": "the kernel's ABI returns a dataset handle as a positive i32 (2^31 - 1 datasets per instance, never reused); a protocol bound, not a cap on any computation"
+ },
+ "engine/skltree/src/data.rs :: shapes_are_checked_before_anything_is_allocated :: assert_eq!(t.create(1, 1, usize::MAX / 8 + 1, false), Err(Error::Shape)); #0": {
+  "class": "none",
+  "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
+  "reason": "test inputs past usize's byte counts, and the exactness bound of the retired debt's sum; refuse nothing themselves"
+ },
+ "engine/skltree/src/data.rs :: shapes_are_checked_before_anything_is_allocated :: assert_eq!(t.create(usize::MAX / 2, 3, 1, false), Err(Error::Shape)); #0": {
+  "class": "none",
+  "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
+  "reason": "test inputs past usize's byte counts, and the exactness bound of the retired debt's sum; refuse nothing themselves"
+ },
+ "engine/skltree/src/data.rs :: shapes_are_checked_before_anything_is_allocated :: assert_eq!(t.create(usize::MAX / 4 + 1, 1, 1, false), Err(Error::Shape)); #0": {
+  "class": "none",
+  "owner": "decision-tree kernel (@sagebrush-sklearn-trees)",
+  "reason": "test inputs past usize's byte counts, and the exactness bound of the retired debt's sum; refuse nothing themselves"
+ }
+}

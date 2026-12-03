@@ -16,6 +16,13 @@ const INTR_FLUSH = 16, FLUSH_MS = 200;
 // A fast 53-bit hash of a run's output messages (cyrb53, fed incrementally),
 // for TimeTravel replay to check that a replayed run printed the same.
 function hashInit() { return [0xdeadbeef, 0x41c6ce57]; }
+// (the legacy hash (outOld) is over the session's messages as they were cut before a run's value and error were said
+// apart (src/notebook-session.ts tagged): a message that `joins` was cut from the one before only by that, so here
+// it goes on in the hash, without its own head; every other cut, the run's own (a flush, a display), stays)
+function oldStream(r, key, text, joins) {
+  hashAdd(r.hOld, joins && r.oldLast === key ? text : `${key}:${text}`);
+  r.oldLast = key;
+}
 function hashAdd(h, s) {
   let [h1, h2] = h;
   for (let i = 0; i < s.length; i++) {
@@ -31,8 +38,40 @@ function hashEnd(h) {
   h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
 }
-// (a display bundle with its keys in order)
-const canon = (o) => JSON.stringify(o, Object.keys(o ?? {}).sort());
+// (a display or interact bundle's canonical text: keys sorted at every depth, arrays in order, so every value in it counts.
+//  The output hash had passed the top-level keys to JSON.stringify as a replacer list, which applies at every depth: it
+//  dropped every nested key, so {"application/json": {"answer": 1}} and {..."answer": 2} hashed alike and a replay that
+//  printed something else wasn't seen to diverge)
+const sortedDeep = (v) => {
+  if (v && typeof v.toJSON === "function") v = v.toJSON();
+  return Array.isArray(v) ? v.map(sortedDeep)
+    : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortedDeep(v[k])])) : v;
+};
+const canon = (o) => JSON.stringify(sortedDeep(o));
+// (the run's output as a sequence of events, each written unambiguously: a stream's text as one event however the
+//  kernel's flushes cut it (consecutive messages of one stream and target are one run of text), a display with its
+//  metadata (a picture's size is shown); each event's header between \u0001 and \u0002, its text with \\ and \0 escaped,
+//  ended by \0, so no two different sequences make the same text. hashStream/hashClose: a stream's run of text)
+const hashEsc = (t) => t.replace(/[\\\0]/g, (c) => (c === "\\" ? "\\\\" : "\\0"));
+function hashClose(r) {
+  if (r.hOpen !== null) { hashAdd(r.h, "\0"); r.hOpen = null; }
+}
+function hashEvent(r, key, text = null) {
+  hashClose(r);
+  if (text === null) hashAdd(r.h, "\u0001" + key + "\u0002\0");
+  else hashAdd(r.h, "\u0001" + key + "\u0002" + hashEsc(text) + "\0");
+}
+// (an empty chunk is nothing written: whether a flush sends one is timing, not output)
+function hashStream(r, key, text) {
+  if (text === "") return;
+  if (r.hOpen !== key) { hashClose(r); hashAdd(r.h, "\u0001" + key + "\u0002"); r.hOpen = key; }
+  hashAdd(r.h, hashEsc(text));
+}
+/** The output hash's format: runs recorded with it say so (outv), so a replay knows which hash to compare. */
+export const OUT_HASH_VERSION = 2;
+// TODO(2026-11-29, one release): drop canonOld and outOld. They carry the old format's hash beside the new one, so the
+// runs journals recorded before OUT_HASH_VERSION 2 (no outv) still replay as they did.
+const canonOld = (o) => JSON.stringify(o, Object.keys(o ?? {}).sort());
 
 // input(): the answer to a worker's {input, buffer} (web/worker.ts's stdin),
 // given at most once: reply(text) writes the line, reply(null) end of input.
@@ -341,10 +380,11 @@ export class WorkerKernel {
       if (r) {
         if (m.start) r.t = Date.now(), r.t0 = performance.now();
         const at = m.target != null ? "@" + m.target : "";
-        if (m.stream) hashAdd(r.h, `${at}${m.stream}:${m.text}`);
-        if (m.display) hashAdd(r.h, `${at}display:${canon(m.display)}`);
-        if (m.interact) hashAdd(r.h, `${at}interact:${canon(m.interact)}`);
-        if (m.clear) hashAdd(r.h, `${at}clear`);
+        if (m.stream) { hashStream(r, `${at}stream:${m.stream}`, String(m.text ?? "")); oldStream(r, `${at}${m.stream}`, String(m.text ?? ""), !!m.joins); }
+        else if (m.display || m.interact || m.clear) r.oldLast = null;
+        if (m.display) { hashEvent(r, `${at}display`, canon({ data: m.display, metadata: m.metadata && Object.keys(m.metadata).length ? m.metadata : null })); hashAdd(r.hOld, `${at}display:${canonOld(m.display)}`); }
+        if (m.interact) { hashEvent(r, `${at}interact`, canon(m.interact)); hashAdd(r.hOld, `${at}interact:${canonOld(m.interact)}`); }
+        if (m.clear) { hashEvent(r, `${at}clear`); hashAdd(r.hOld, `${at}clear`); }
       }
       if (m.start) p.start?.();
       // output of an @interact's function goes to that interact's area
@@ -361,8 +401,11 @@ export class WorkerKernel {
         else reply(null);
       }
       if (dest) {
-        if (m.stream) dest.out(m.text, m.stream === "stderr");
-        if (m.display) dest.display(m.display, m.metadata);
+        // (an empty chunk is nothing written, as the output hash takes it: not drawn, an empty <pre> being visible;
+        //  and what it is, when it is the run's error or value (src/notebook-session.ts): a sink that keeps outputs
+        //  keeps it as Jupyter's error or execute_result; the output hash above is the same either way)
+        if (m.stream && m.text !== "") dest.out(m.text, m.stream === "stderr", m.exception ? { exception: m.exception, mark: m.mark } : m.result ? { result: true, mark: m.mark } : undefined);
+        if (m.display) dest.display(m.display, m.metadata, !!m.result);
         if (m.interact) dest.interact(m.interact);
         if (m.clear) dest.clear();
       }
@@ -443,14 +486,15 @@ export class WorkerKernel {
   // The journal (TimeTravel): "execute" as a run is asked for (the page
   // saves the document's version then), "run" when it is done.
   track(id, run) {
-    const r = { ...run, gen: this.generation, h: hashInit(), t: 0, t0: 0 };
+    const r = { ...run, gen: this.generation, h: hashInit(), hOpen: null, hOld: hashInit(), t: 0, t0: 0 };
     this.runs.set(id, r);
     this.emit("execute", r);
   }
   finishRun(m, r) {
     this.runs.delete(m.id);
-    const rec = { ...r, ms: r.t0 ? performance.now() - r.t0 : m.ms, out: hashEnd(r.h) };
-    delete rec.h; delete rec.t0;
+    hashClose(r);
+    const rec = { ...r, ms: r.t0 ? performance.now() - r.t0 : m.ms, out: hashEnd(r.h), outv: OUT_HASH_VERSION, outOld: hashEnd(r.hOld) };
+    delete rec.h; delete rec.hOld; delete rec.oldLast; delete rec.hOpen; delete rec.t0;
     if (m.clock?.length) rec.clock = m.clock;
     if (m.overflow) rec.overflow = true;
     if (m.extra) rec.extra = m.extra;

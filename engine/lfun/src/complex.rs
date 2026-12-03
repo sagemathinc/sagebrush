@@ -44,9 +44,19 @@ impl C64 {
         C64::new(m * c, m * s)
     }
 
-    /// The principal logarithm: imaginary part in (-pi, pi].
+    /// The principal logarithm: imaginary part in (-pi, pi].  ln |z| as ln of
+    /// hypot, except where |z| itself would overflow or underflow (past
+    /// 1e300, below 1e-300): there from the larger part m and the smaller s,
+    /// ln m + ln(1 + (s/m)^2) / 2, which keeps the logarithm (the L-series'
+    /// values, which multiply ln z by a large |a|, are unchanged elsewhere).
     pub fn ln(self) -> C64 {
-        C64::new(self.abs().ln(), self.arg())
+        let (m, s) = if self.re.abs() >= self.im.abs() { (self.re.abs(), self.im.abs()) } else { (self.im.abs(), self.re.abs()) };
+        let re = if m > 1e300 || (m < 1e-300 && m > 0.0) {
+            m.ln() + ((s / m) * (s / m)).ln_1p() / 2.0
+        } else {
+            self.abs().ln()
+        };
+        C64::new(re, self.arg())
     }
 
     /// 1/z, scaled so that neither part overflows for large or small |z|.
