@@ -24,7 +24,7 @@ import math
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import NULL, RVector
+from .values import NULL, RList, RVector
 
 ORDER = ("logical", "integer", "double", "complex", "character")
 INT_MAX = 2147483647
@@ -278,13 +278,22 @@ def diff(sess, call, args):
     if x is NULL:
         return NULL
     x = _vec(x, "diff")
-    if x.type in ("character", "complex"):
-        raise NotSupported("diff() of a %s vector" % x.type)
     # (other arguments go to diff's ..., which ignores them, R 4.5.3)
-    lag = 1 if _arg(args, "lag") is None else _int_arg(_arg(args, "lag"), "lag", call)
-    times = 1 if _arg(args, "differences") is None else _int_arg(_arg(args, "differences"), "differences", call)
+    lag_v, times_v = _arg(args, "lag"), _arg(args, "differences")
+    lag = 1 if lag_v is None else _int_arg(lag_v, "lag", call)
+    times = 1 if times_v is None else _int_arg(times_v, "differences", call)
+    dim = x.attrs.get("dim") if x.attrs else None
     nm = _names(x)
     n = len(x.data)
+    # (nothing left when lag * differences, untruncated, reaches the length or the rows: x[0], of x's own type, its
+    # names kept empty; R 4.5.3, diff(1:3, lag = 1.5, differences = 2) is integer(0), diff(matrix("x")) character(0))
+    reach = (1.0 if lag_v is None else float(lag_v.data[0])) * (1.0 if times_v is None else float(times_v.data[0]))
+    if reach >= (dim.data[0] if dim is not None else n):
+        return _with(x.type, [], [] if nm is not None else None)
+    if x.type in ("character", "complex"):
+        raise NotSupported("diff() of a %s vector" % x.type)
+    if dim is not None:
+        return _diff_matrix(sess, x, dim, lag, times)
     span = lag * times
     left = 0 if math.isinf(span) else max(0, n - span)
     if left == 0:
@@ -309,10 +318,49 @@ def diff(sess, call, args):
         return _with(rtype, data, list(nm.data[lag * times:]) if nm is not None else None)
 
 
-def _DIFF_CALL():
-    """The call R's overflow warning names, as R 4.5.3 prints it for diff."""
+def _DIFF_CALL(matrix=False):
+    """The call R's overflow warning names, as R 4.5.3 prints it for diff (a matrix's rows by the second)."""
     from .parse import parse
+    if matrix:
+        return parse("r[i1, , drop = FALSE] - r[-nrow(r):-(nrow(r) - lag + 1L), , drop = FALSE]")[0]
     return parse("r[i1] - r[-length(r):-(length(r) - lag + 1L)]")[0]
+
+
+def _diff_matrix(sess, x, dim, lag, times):
+    """diff() of a matrix: each column's differences down its rows, a matrix of the rows left, the later rows'
+    names and the columns' kept (R 4.5.3: diff(matrix(1:6, 3)) is a 2x2 matrix of 1s); no rows left is x[0]."""
+    if len(dim.data) != 2 or "names" in x.attrs:
+        raise NotSupported("diff() of an array or of a matrix with names")
+    nr, nc = dim.data
+    span = lag * times
+    left = 0 if math.isinf(span) else max(0, nr - span)
+    if left == 0:
+        return _with(x.type, [], None)
+    rtype = "double" if x.type == "double" else "integer"
+    dn = x.attrs.get("dimnames")
+    # (the whole peak: the working copy and the next difference, alive together, and the result's row names)
+    with mem.reserve(nr * nc, rtype, (nr * nc, rtype), *([(left, "character")] if dn is not None else [])):
+        out = []
+        # (R differences every column at once, so it warns once for each step where any overflowed)
+        overflowed = set()
+        for j in range(nc):
+            col = [None if e is None else (float(e) if rtype == "double" else int(e)) for e in x.data[j * nr:(j + 1) * nr]]
+            for k in range(times):
+                col = [_minus(b, a, rtype) for a, b in zip(col, itertools.islice(col, lag, None))]
+                if rtype == "integer" and any(e is not None and not -INT_MAX <= e <= INT_MAX for e in col):
+                    overflowed.add(k)
+                    col = [None if e is not None and not -INT_MAX <= e <= INT_MAX else e for e in col]
+            out.extend(col)
+        if len(overflowed) > 1:
+            raise NotSupported("an integer diff() that overflows more than once")
+        if overflowed:
+            sess.warn("NAs produced by integer overflow", _DIFF_CALL(matrix=True))
+        attrs = {"dim": RVector("integer", [left, nc])}
+        if dn is not None:
+            rows, cols = dn.data
+            attrs["dimnames"] = RList([rows if rows is NULL else RVector("character", list(rows.data[nr - left:])),
+                                       cols])
+        return RVector(rtype, out, attrs)
 
 
 # ---------------------------------------------------------------- matching
