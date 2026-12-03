@@ -25,10 +25,12 @@ Its files, in test/limit-sweep/:
                   entry); an optional fixed_by, kept by older entries, is
                   checked when present (pr a positive integer, commit a
                   full sha)
-  batches.json    the batches done, and the active-baseline count the tree
-                  must have (recomputed by apply, recount and merge)
+  done/<id>.json  one file per batch done, written by apply (a batch's own
+                  file, so batches finished in different changes never
+                  collide); the active-baseline count is computed by the
+                  census each time, never stored
 
-An entry of test/limit-sites.json is {class, owner, batch?, disposition?,
+An entry of the registry (test/limit-sites/, one shard per source file) is {class, owner, batch?, disposition?,
 reason?, ...}.  A disposition has one field per class component:
   "1": "shared" (a shared resource, editor, protocol, display or parser), or {"followup": ID}
   "2": {"route": ROUTE} (a memory route), or {"followup": ID}
@@ -51,8 +53,7 @@ problem naming its key or item:
   - the entries' dispositions, routes, keys and follow-ups are valid;
   - an open follow-up has at least one active key (a current site with an
     entry), its active keys and the entries pointing to it agree, and no
-    active key points to a fixed or withdrawn one;
-  - the active-baseline count is batches.json's.
+    active key points to a fixed or withdrawn one.
 
     python3 test/limit_sweep.py manifest REV        write manifest.json from the files at REV
     python3 test/limit_sweep.py verify              rebuild the manifest from its REV and compare (exit 1 if it differs)
@@ -60,9 +61,10 @@ problem naming its key or item:
                                                     a batch's worksheet (default test/limit-sweep/work/BATCH.json)
     python3 test/limit_sweep.py apply WORKSHEET     validate the whole worksheet, then write its rows (or nothing)
     python3 test/limit_sweep.py merge THEIRS        during a git merge of THEIRS (a branch or commit): the
-                                                    registry, follow-ups and batches merged three-way, all at
-                                                    once, the count recounted; exit 1 naming each conflict
-    python3 test/limit_sweep.py recount             write the tree's active-baseline count to batches.json
+                                                    registry, follow-ups and batches done merged three-way, all
+                                                    at once; exit 1 naming each conflict.  (The shards make most
+                                                    merges plain git merges: this is for one shard both changed.)
+    python3 test/limit_sweep.py recount             print the tree's active-baseline count (computed, not stored)
 """
 import ast
 import hashlib
@@ -76,7 +78,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import limit_sites as L  # noqa: E402
 
 FORMAT = "sagebrush-limit-sweep-manifest"
-INPUTS = ("test/limit-sites.json", "test/limit-sites-baseline.txt", "test/limit_sites.py")
+INPUTS = ("test/limit-sites.json", "test/limit-sites-baseline.txt", "test/limit_sites.py")  # (the registry by its old name: input_sha256)
+DONE = "test/limit-sweep/done"
+LEGACY_BATCHES = "test/limit-sweep/batches.json"  # (before done/: one file, its "done" list)
 FOLLOWUP_ID = re.compile(r"FU-B\d+-\d+")
 SHA = re.compile(r"[0-9a-f]{40}")
 
@@ -163,9 +167,12 @@ def write_all(files):
             if os.path.exists(p):
                 with open(p, encoding="utf-8") as f:
                     old = f.read()
-            entry = [p, p + ".sweep-new", p + ".sweep-old" if old is not None else None]
+            # (a text of None removes the file: nothing new is staged, its old text is kept beside it)
+            entry = [p, p + ".sweep-new" if text is not None else None, p + ".sweep-old" if old is not None else None]
             staged.append(entry)
-            _stage(entry[1], text)
+            if text is not None:
+                os.makedirs(os.path.dirname(p), exist_ok=True)
+                _stage(entry[1], text)
             if old is not None:
                 _stage(entry[2], old)
     except BaseException:
@@ -176,7 +183,11 @@ def write_all(files):
         raise
     try:
         for p, t, b in staged:
-            os.replace(t, p)
+            if t is None:
+                if os.path.exists(p):
+                    os.remove(p)
+            else:
+                os.replace(t, p)
             done.append((p, b))
     except BaseException as cause:
         undone = []
@@ -249,6 +260,37 @@ def partition(work, rules):
     return [(o, [f[0] for f in fs], n) for o, fs, n in out]
 
 
+def input_sha256(sha, p):
+    """An input's sha256 at SHA.  The registry, at a revision with its shards (after the frozen manifest's),
+    is hashed as the single file it replaced: its union's canonical text (the registry load() reads there, even
+    if a stale single file is also present)."""
+    if p == L.LEGACY and any(n.endswith(".json") for n in git("ls-tree", "-r", "-z", "--name-only", sha, "--", L.SHARDS + "/").split("\0")):
+        return hashlib.sha256(L.shard_text(L.load(sha)).encode("utf-8")).hexdigest()
+    try:
+        return hashlib.sha256(git("show", "%s:%s" % (sha, p), text=False)).hexdigest()
+    except subprocess.CalledProcessError:
+        if p != L.LEGACY:
+            raise
+        return hashlib.sha256(L.shard_text(L.load(sha)).encode("utf-8")).hexdigest()
+
+
+def done_batches(rev=None):
+    """The batches done: test/limit-sweep/done/<id>.json, in the working tree or at REV (at a revision from
+    before those files, the done list of the single file test/limit-sweep/batches.json)."""
+    if rev is not None:
+        names = git("ls-tree", "-z", "--name-only", rev, "--", DONE + "/").split("\0")
+        done = {os.path.basename(n)[:-5] for n in names if n.endswith(".json")}
+        if git("ls-tree", "-z", "--name-only", rev, "--", LEGACY_BATCHES):
+            done |= set(json.loads(git("show", "%s:%s" % (rev, LEGACY_BATCHES))).get("done", []))
+        return done
+    d = os.path.join(L.ROOT, DONE)
+    return {n[:-5] for n in os.listdir(d) if n.endswith(".json")} if os.path.isdir(d) else set()
+
+
+def done_text(batch):
+    return dump({"batch": batch, "note": "This batch of the baseline sweep is done (test/limit_sweep.py apply)."})
+
+
 def build_manifest(rev, rules_bytes):
     """The manifest's text, from the files, registry and baseline at REV only."""
     rules = json.loads(rules_bytes)
@@ -280,7 +322,7 @@ def build_manifest(rev, rules_bytes):
     items = [[k, "register", batch_of[k.split(" :: ", 1)[0]], signal(k)] for k in register] + \
             [[k, "disposition", batch_of[k.split(" :: ", 1)[0]], signal(k)] for k in dispose]
     items.sort(key=lambda it: (order[it[2]], it[0]))
-    inputs = {p: hashlib.sha256(git("show", "%s:%s" % (sha, p), text=False)).hexdigest() for p in INPUTS}
+    inputs = {p: input_sha256(sha, p) for p in INPUTS}
     head = {"format": FORMAT, "v": 1, "rev": sha, "inputs": inputs, "rules_sha256": hashlib.sha256(rules_bytes).hexdigest()}
     line = lambda v: json.dumps(v, sort_keys=True, ensure_ascii=False)
     return (dump(head)[:-2] + ",\n \"batches\": [\n" + ",\n".join("  " + line(b) for b in batches) + "\n ],\n"
@@ -505,12 +547,11 @@ def problems(found, reg, base, active):
     m, errs = manifest()
     ctx = context()
     now = {k for k, _, _ in found}
-    state = load_json("batches.json", {"done": [], "active_baseline": None})
-    done = set(state.get("done", []))
+    done = done_batches()
     every = bool(ctx["rules"].get("dispositions_everywhere"))
     errs += route_problems(ctx)
     for b in sorted(done - set(m["batches"])):
-        errs.append("batches.json: %s is done, but the manifest has no such batch" % b)
+        errs.append("%s/%s.json: %s is done, but the manifest has no such batch" % (DONE, b, b))
     for k, v in sorted(reg.items()):
         if "batch" in v and v["batch"] not in m["batches"]:
             errs.append("%s: its batch %r isn't the manifest's" % (k, v["batch"]))
@@ -526,8 +567,6 @@ def problems(found, reg, base, active):
     for k, (kind, b, _) in sorted(m["items"].items()):
         if b in done and k in now and k not in reg:
             errs.append("%s: unregistered, in %s, which is done" % (k, b))
-    if state.get("active_baseline") != len(active):
-        errs.append("batches.json's active_baseline is %s, the tree's %d: run test/limit_sweep.py recount" % (state.get("active_baseline"), len(active)))
     return errs
 
 
@@ -571,7 +610,7 @@ def batch_done(batch, m, reg, now, ctx):
 
 
 def apply(path):
-    """Validate every row, then write the registry and batches.json together, or nothing."""
+    """Validate every row, then write the registry shards and the batch's done file together, or nothing."""
     with open(path, encoding="utf-8") as f:
         ws = json.load(f)
     m, errs = manifest()
@@ -633,20 +672,16 @@ def apply(path):
     errs += followup_problems(new, set(now), ctx)
     if errs:
         return errs
-    state = load_json("batches.json", {"done": [], "active_baseline": None})
-    done = set(state.get("done", []))
+    files = L.shard_writes(new)
     if batch_done(batch, m, new, now, ctx):
-        done.add(batch)
-    state = dict(state, done=sorted(done, key=lambda b: int(b[1:])), active_baseline=len(L.active_baseline(now, new, base)))
-    write_all({L.REGISTRY: json.dumps(new, indent=1, sort_keys=True, ensure_ascii=False) + "\n", here("batches.json"): dump(state)})
+        files[os.path.join(L.ROOT, DONE, batch + ".json")] = done_text(batch)
+    write_all(files)
     return []
 
 
 def recount():
+    """The tree's active-baseline count (computed each time: no file stores it)."""
     _, now, reg, base, active = current()
-    state = load_json("batches.json", {"done": []})
-    state["active_baseline"] = len(active)
-    write_all({here("batches.json"): dump(state)})
     return len(active)
 
 
@@ -675,7 +710,7 @@ def merge3(base, ours, theirs):
     return out, conflicts
 
 
-SWEPT = {"registry": "test/limit-sites.json", "followups": "test/limit-sweep/followups.json", "batches": "test/limit-sweep/batches.json"}
+SWEPT = {"registry": "test/limit-sites/", "followups": "test/limit-sweep/followups.json", "batches": DONE + "/"}
 
 
 def merge(theirs):
@@ -692,21 +727,27 @@ def merge(theirs):
         except subprocess.CalledProcessError:
             return default
 
-    side = lambda rev: (at(rev, "registry", {}), at(rev, "followups", {"v": 1, "items": []}), at(rev, "batches", {"v": 1, "done": []}))
+    side = lambda rev: (L.load(rev), at(rev, "followups", {"v": 1, "items": []}), {b: True for b in done_batches(rev)})
     (rb, fb, bb), (ro, fo, bo), (rt, ft, bt) = side(base), side("HEAD"), side(theirs)
     reg, c1 = merge3(rb, ro, rt)
     by = lambda d: {f["id"]: f for f in d.get("items", [])}
     fus, c2 = merge3(by(fb), by(fo), by(ft))
-    dn = lambda d: {b: True for b in d.get("done", [])}
-    done, c3 = merge3(dn(bb), dn(bo), dn(bt))
+    done, c3 = merge3(bb, bo, bt)
     conflicts = ["%s: %s" % (SWEPT[n], x) for n, cs in (("registry", c1), ("followups", c2), ("batches", c3)) for x in cs]
     if conflicts:
         return conflicts
-    now = {k for k, _, _ in L.sites()}
-    state = dict(bo, done=sorted(done, key=lambda b: int(b[1:])), active_baseline=len(L.active_baseline(now, reg, L.baseline_keys())))
-    write_all({L.REGISTRY: json.dumps(reg, indent=1, sort_keys=True, ensure_ascii=False) + "\n",
-               here("followups.json"): dump(dict(fo, items=[fus[k] for k in sorted(fus)])),
-               here("batches.json"): dump(state)})
+    files = L.shard_writes(reg)
+    files[here("followups.json")] = dump(dict(fo, items=[fus[k] for k in sorted(fus)]))
+    for b in done:
+        files[os.path.join(L.ROOT, DONE, b + ".json")] = done_text(b)
+    for b in done_batches():
+        if b not in done:
+            files[os.path.join(L.ROOT, DONE, b + ".json")] = None
+    # (a branch from before the shards may bring the single files back: their contents are merged above)
+    for old in (L.LEGACY, LEGACY_BATCHES):
+        if os.path.exists(os.path.join(L.ROOT, old)):
+            files[os.path.join(L.ROOT, old)] = None
+    write_all(files)
     bad = L.check()["problems"]
     return ["after the merge: %s: %s" % (name, k) for name, ks in bad.items() for k in ks]
 

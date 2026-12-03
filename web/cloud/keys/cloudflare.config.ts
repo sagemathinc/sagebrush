@@ -3,9 +3,13 @@
 // with the site. `--mode dev` is keys-dev.sagebrush.space; production is keys.sagebrush.space. Each from its own
 // entry: src/dev.ts and src/prod.ts.
 //
-// Its only binding today is its own origin. It answers GET /healthz and nothing else: the signer's sign-in, its
-// sessions and the signed fleet writes come in later changes, each reviewed on its own. It has no static assets, and
-// it must never get the site's: the site's pages and scripts would then be same-origin with the signer.
+// Its bindings are its own origin and SITE, a service binding to the site Worker's SignerGate entrypoint
+// (signer-session-gate-d1.md §1): it answers GET /healthz itself and forwards the signer routes (allow.ts) there, where
+// the signer's sessions, sign-in and signed fleet writes live; everything else is 404. A service binding can't be
+// reached from the internet, and this is the only configuration in the repository that binds SignerGate
+// (web/cloud/keys/test-signer-gate-census.mjs). The site must be deployed first, with SignerGate: until it is, the binding has
+// nothing to reach. It has no static assets, and it must never get the site's: the site's pages and scripts would then
+// be same-origin with the signer.
 // DEV deploys strip `domains` (the deploy's one reviewed transform), so a domain is attached to the Worker by hand,
 // once, after its first deploy.
 import { bindings, defineConfig } from "cf/config";
@@ -27,6 +31,8 @@ export default defineConfig({
       env: {
         // (the one origin this Worker answers on; a request for any other host is refused)
         KEYS_ORIGIN: bindings.text(dev ? "https://keys-dev.sagebrush.space" : "https://keys.sagebrush.space"),
+        // (the site's SignerGate, each mode its own site Worker; the site's SIGNER_ORIGIN is this Worker's KEYS_ORIGIN)
+        SITE: bindings.worker({ worker: dev ? "sagebrush-site-dev" : "sagebrush-site", exportName: "SignerGate" }),
       },
     };
   },
