@@ -1,0 +1,56 @@
+// ci: checks.6 order=32
+// scripts/check-engine-tests-out.mjs: this repository's engine has no finding; on a scratch engine, each way a build
+// could reach a crate's tests/ is one finding (a build.rs naming tests, a Cargo.toml path or build into tests/ outside
+// [[test]]/[[bench]], an include*! or #[path] into tests/, a string naming a tests/ path), and the allowed neighbours
+// (a [[test]] path, an include of a src/ file or table data, a #[path] to a src/ file, "tests" as a word) are not.
+//   node scripts/test-check-engine-tests-out.mjs
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { engineTestsOut } from "./check-engine-tests-out.mjs";
+
+let failures = 0;
+const ok = (c, what) => (c ? console.log("ok  ", what) : (failures++, console.log("FAIL", what)));
+const dir = mkdtempSync(join(tmpdir(), "engine-tests-out-"));
+try {
+  const real = engineTestsOut();
+  ok(real.length === 0, `this repository's engine: no finding (${JSON.stringify(real)})`);
+
+  // a scratch engine: one crate with tests/, files written per case
+  const base = {
+    "engine/c/Cargo.toml": '[package]\nname = "c"\n\n[dependencies]\nd = { path = "../d" }\n\n[[test]]\nname = "t"\npath = "tests/t.rs"\n\n[[bench]]\nname = "b"\npath = "tests/b.rs"\n',
+    "engine/c/src/lib.rs": 'mod m;\n#[path = "other.rs"]\nmod o;\nconst S: &str = include_str!("data/table.txt");\nconst W: &str = "the tests pass";\n',
+    "engine/c/src/m.rs": 'const T: &str = include_str!("../../group/tables/x.txt");\n',
+    "engine/c/tests/t.rs": "#[test] fn t() {}\n",
+    "engine/c/build.rs": 'fn main() { println!("cargo:rerun-if-changed=src"); }\n',
+  };
+  const scratch = (extra, i) => {
+    const root = join(dir, `case-${i}`);
+    for (const [p, s] of Object.entries({ ...base, ...extra })) {
+      mkdirSync(dirname(join(root, p)), { recursive: true });
+      writeFileSync(join(root, p), s);
+    }
+    return engineTestsOut(root);
+  };
+  ok(scratch({}, 0).length === 0, "the allowed neighbours: a [[test]] and a [[bench]] path, a dependency path, a #[path] to src/, includes of src/ data and of another crate's tables, \"tests\" as a word: no finding");
+  const cases = [
+    ["a build.rs naming tests", { "engine/c/build.rs": 'fn main() { println!("cargo:rerun-if-changed=tests"); }\n' }, /build\.rs:1: a build script names tests/],
+    ["a [lib] path into tests/", { "engine/c/Cargo.toml": base["engine/c/Cargo.toml"].replace("[dependencies]", '[lib]\npath = "tests/lib.rs"\n\n[dependencies]') }, /path = "tests\/lib\.rs" points into tests\/ \(in \[lib\]\)/],
+    ["a dependency's path into tests/", { "engine/c/Cargo.toml": base["engine/c/Cargo.toml"].replace('path = "../d"', 'path = "tests/d"') }, /path = "tests\/d" points into tests\/ \(in \[dependencies\]\)/],
+    ["build = a script under tests/", { "engine/c/Cargo.toml": base["engine/c/Cargo.toml"].replace('name = "c"\n', 'name = "c"\nbuild = "tests/build.rs"\n') }, /build = "tests\/build\.rs" points into tests\//],
+    ["an [[example]] path into tests/", { "engine/c/Cargo.toml": base["engine/c/Cargo.toml"] + '\n[[example]]\nname = "e"\npath = "tests/e.rs"\n' }, /\(in \[example\]\)/],
+    ["include_str! into the crate's tests/", { "engine/c/src/m.rs": 'const T: &str = include_str!("../tests/fixture.txt");\n' }, /src\/m\.rs:1: include_str!\( "\.\.\/tests\/fixture\.txt" reaches a tests\/ directory/],
+    ["include! of another crate's tests/", { "engine/c/src/m.rs": 'include!("../../d/tests/gen.rs");\n' }, /include!\( "\.\.\/\.\.\/d\/tests\/gen\.rs"/],
+    ["include_bytes! of the tests/ directory itself", { "engine/c/src/m.rs": 'const B: &[u8] = include_bytes!("../tests");\n' }, /include_bytes!\(/],
+    ["a #[path] into tests/", { "engine/c/src/lib.rs": base["engine/c/src/lib.rs"].replace('#[path = "other.rs"]', '#[path = "../tests/t.rs"]') }, /#\[path= "\.\.\/tests\/t\.rs" reaches/],
+    ["a string naming a tests/ path", { "engine/c/src/m.rs": 'const P: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data.bin");\n' }, /the string "\/tests\/data\.bin" names a tests\/ path/],
+  ];
+  cases.forEach(([what, extra, want], i) => {
+    const f = scratch(extra, i + 1);
+    ok(f.length >= 1 && f.some((x) => want.test(x)), `${what}: a finding (${JSON.stringify(f)})`);
+  });
+} finally {
+  rmSync(dir, { recursive: true, force: true });
+}
+console.log(failures ? `${failures} failed` : "all passed");
+process.exit(failures ? 1 : 0);
