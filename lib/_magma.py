@@ -6056,10 +6056,20 @@ _IN_MAP_TYPE = [0]
 def _map_name(x):
     """The map x's type name, Map[domain, codomain], a map that is its domain
     or codomain named in full too, as Magma's (Map[Map[SeqEnum[RngIntElt],
-    RngInt], RngInt]).  Without recursion, each map once: a chain of 1450
-    maps, or maps of maps on both sides (map< M -> M | ... > twenty times,
-    whose name would double at each level), stays linear and within the
-    interpreter's stack; a name past a few kB is plain Map."""
+    RngInt], RngInt]).  Without recursion, each map once, a map's name kept
+    only until the last map that holds it is named: a chain of 30000 maps,
+    or maps of maps on both sides (map< M -> M | ... > twenty times, whose
+    name would double at each level), stays linear in time, small in memory
+    and within the interpreter's stack; a name past a few kB is plain Map."""
+    holders, stack = {id(x): 0}, [x]
+    while stack:
+        m = stack.pop()
+        for y in (m.dom, m.cod):
+            if isinstance(y, MMap):
+                if id(y) not in holders:
+                    holders[id(y)] = 0
+                    stack.append(y)
+                holders[id(y)] += 1
     named, stack, open_ = {}, [x], set()
     while stack:
         m = stack[-1]
@@ -6082,6 +6092,11 @@ def _map_name(x):
                 _IN_MAP_TYPE[0] -= 1
         t = "Map[%s, %s]" % (part(m.dom), part(m.cod))
         named[id(m)] = t if len(t) <= 4096 else "Map"
+        for y in (m.dom, m.cod):
+            if isinstance(y, MMap):
+                holders[id(y)] -= 1
+                if not holders[id(y)]:
+                    named.pop(id(y), None)
     return named[id(x)]
 
 

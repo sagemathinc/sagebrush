@@ -2985,5 +2985,9 @@ test("a map of maps on both sides is named in its error in one pass, a long name
   assert.ok(!dout.includes("RecursionError") && dout.includes("continued"), dout.slice(-400));
   // (301 maps in a chain, 3919 characters: named in full, as Magma's)
   const full = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: "Z := Integers(); M := map<Z -> Z | x :-> x>;\nfor i in [1..300] do M := map<M -> Z | x :-> 0>; end for;\n-M;\n", encoding: "utf8", timeout: WALL(60000) });
-  assert.equal((full.stdout.replace(/\s+/g, "").match(/Map\[/g) || []).length, 301, full.stdout.slice(0, 400));
+  assert.equal((full.stdout.replace(/\\\n/g, "").replace(/\s+/g, "").match(/Map\[/g) || []).length, 301, full.stdout.slice(0, 400));
+  // (30000 maps in a chain, in a 96 MiB heap: each name dropped once its holder is named; Magma's error, then on)
+  const long = spawnSync(process.execPath, ["--max-old-space-size=96", join(__dirname, "..", "src", "cli.js"), "--magma"], { input: "Z := Integers(); M := map<Z -> Z | x :-> x>;\nfor i in [1..30000] do M := map<M -> Z | x :-> 0>; end for;\n-M;\nprint \"continued\";\n", encoding: "utf8", timeout: WALL(120000) });
+  assert.equal(long.status, 0, long.stderr.slice(-400));
+  assert.ok(/Bad argument types/.test(long.stdout) && long.stdout.includes("continued"), long.stdout.slice(-400));
 });
