@@ -1,0 +1,63 @@
+ZZ(0).divisors() | ERR ValueError | n must be nonzero
+divisors(0) | ERR ValueError | n must be nonzero
+ZZ(2).factor().unit() | 1 | Integer Ring
+ZZ(-12).factor().unit() | -1 | Integer Ring
+factor(-12).value() | -12 | Integer Ring
+factor(65537*p, proof=False) == 65537*p as a product | True | -
+len(factor(65537*p, proof=False)) | '2' | -
+next_prime(QQ(1)/2) | ERR TypeError | no conversion of this rational to integer
+next_prime(QQ(4)) | 5 | Integer Ring
+previous_prime(QQ(7)/2) | ERR TypeError | no conversion of this rational to integer
+gcd(QQ(1)/2) | 1/2 | Rational Field
+gcd(float(0.5), ZZ(1)) | 1.0 | Real Double Field
+lcm(QQ(2)/3) | 2 | Rational Field
+CRT(1,2,3,5) | 7 | Integer Ring
+ZZ(1).crt(2,3,5) | 7 | Integer Ring
+CRT_list([1,2],[3,5]) | 7 | Integer Ring
+crt((ZZ(1),),(ZZ(2),)) | ERR TypeError | unsupported operand type(s) for -: 'tuple' and 'tuple'
+crt([1,2],[3,5]) | 7 | Integer Ring
+crt([0,0,1,0],[2,1,2,2]) | ERR ValueError | no solution to crt problem since gcd(2,2) does not divide 1-0
+crt(2,3,4,6) | ERR ValueError | no solution to crt problem since gcd(4,6) does not divide 2-3
+CRT_basis([3,5]) | [10, 6] | list
+isqrt(-QQ(1)/2) | ERR ValueError | square root of negative integer not defined
+isqrt(ZZ(-1)) | ERR ValueError | square root of negative integer not defined
+isqrt(QQ(9)/2) | 2 | Integer Ring
+isqrt(10) | 3 | Integer Ring
+ZZ(1).nth_root(2^64) | ERR OverflowError | Python int too large to convert to C long
+ZZ(8).nth_root(n=3) | 2 | Integer Ring
+ZZ(2).nth_root(2^30+1, truncate_mode=True) | (1, False) | tuple
+ZZ(2).nth_root(2^30, truncate_mode=True) | (1, False) | tuple
+(QQ(1)/4).nth_root(-2) | 2 | Rational Field
+(QQ(2)/3).nth_root(2) | ERR ValueError | not a perfect 2nd power
+ZZ(8).nth_root(0) | ERR ValueError | n (=0) must be positive
+ZZ(8).nth_root(-3) | ERR ValueError | n (=-3) must be positive
+(QQ(8)/27).nth_root(3) | 2/3 | Rational Field
+(QQ(1)/8).nth_root(-3) | 2 | Rational Field
+ZZ(2).digits(1) | ERR ValueError | base must be >= 2
+ZZ(2).digits(0) | ERR ValueError | base must be >= 2
+ZZ(2).digits(-2) | ERR ValueError | base must be >= 2
+ZZ(1).digits(2, padto=3) | [1, 0, 0] | list
+ZZ(1).digits(3, digits='ab') | ERR IndexError | string index out of range
+ZZ(5).digits(3, digits='abc') | ['c', 'b'] | list
+list(continued_fraction(-QQ(1)/3)[:2]) | [0] | list
+continued_fraction(-QQ(1)/3) | [-1; 1, 2] | -
+list(continued_fraction(QQ(7)/3)[0:0]) | ERR ValueError | continued fraction can not represent infinity
+list(continued_fraction(QQ(7)/3)[1:]) | [3] | list
+continued_fraction(ZZ(0)).quotient(1) | '+Infinity' | -
+continued_fraction(QQ(7)/3).quotient(5) | '+Infinity' | -
+(QQ(3)/2).continued_fraction_list() | [1, 2] | list
+(QQ(3)/2).continued_fraction() | [1; 2] | -
+continued_fraction(((1,), (2,)))[:4] | [1; 2, 2, 2] | -
+continued_fraction(([1],[2])) | [1; (2)*] | -
+parent(continued_fraction(ZZ(0)).value()) | 'Rational Field' | -
+continued_fraction(QQ(7)/3).value() | 7/3 | Rational Field
+binomial(ZZ(1), float(1)) | 1 | Integer Ring
+binomial(ZZ(5), float(2)) | 10 | Integer Ring
+parent(binomial(-ZZ(1), ZZ(0))) | 'Integer Ring' | -
+binomial(-ZZ(1), ZZ(3)) | -1 | Integer Ring
+ZZ(4).binomial(2, algorithm='gmp') | 6 | Integer Ring
+ZZ(4).binomial(2, algorithm='pari') | 6 | Integer Ring
+ZZ(4).binomial(2, algorithm='nope') | ERR ValueError | algorithm must be one of: 'pari' or 'gmp' (alias: 'mpir')
+binomial(-ZZ(1), ZZ(2)^32) | 1 | Integer Ring
+binomial(-ZZ(2), ZZ(10)^6) | 1000001 | Integer Ring
+binomial(-ZZ(3), 2^20) | 386753 | Integer Ring
