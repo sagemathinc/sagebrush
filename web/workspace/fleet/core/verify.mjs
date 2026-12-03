@@ -6,8 +6,8 @@
 
 import { b64, bytesEqual, concat, enc, refuse, sha256, sha256b64, unb64 } from "./bytes.mjs";
 import { canonText } from "./canonical.mjs";
-import { checkPublicKey, keyId } from "./ed25519.mjs";
-import { open } from "./envelope.mjs";
+import { checkPublicKey, keyId, verifyStrict } from "./ed25519.mjs";
+import { open, opened, parseEnvelope } from "./envelope.mjs";
 import { deviceKey, leaseKeyAt, requireTier, serviceKeyAt } from "./chain.mjs";
 import { bodyValidator } from "./schemas.mjs";
 
@@ -68,6 +68,126 @@ function freshAuth(ctx, body) {
   if (ctx.checkAuthTime && !(ctx.now - body.auth_time_ms <= AUTH_MS && body.auth_time_ms <= ctx.now + AUTH_MS)) refuse("stale_auth");
 }
 
+// ---- bound keys (device-binding-and-browser-channel-d1.md §2, "Using a bound key"): a record signed by the
+// channel-sign key of a live "bind" entry in the pinned chain. One level only: bind entries are chain entries, which
+// only devices sign.
+
+/**
+ * Open a record signed by a bound key. ctx: { aud, fleet, chain, now }. In order: the form, fleet and audience (the
+ * chain's, as parseEnvelope forces); the type; the signer is kind "bound"; its binding (signer.id) is in the pinned
+ * chain (else device_unknown), live, and its root device not removed (else device_removed); the binding's channel-sign
+ * key has signer.key as its key id (a binding without one refuses); the signature under that key; the body's schema;
+ * the record's [not_before_ms, not_after_ms] inside [the binding's at_ms, its not_after_ms] (B7), and now inside both
+ * (else grant_expired). Returns { type, signer, body, signed, binding } (binding: the chain's record of it, with its id).
+ */
+export async function openByBound(recordBytes, ctx, type, schema) {
+  const p = parseEnvelope(recordBytes, { aud: ctx.aud, fleet: ctx.fleet });
+  const { signer, body } = p.env;
+  if (p.env.type !== type) refuse("bad_form", "another type");
+  if (signer.kind !== "bound") refuse("bad_signature", "not a bound signer");
+  const b = ctx.chain.bindings.get(signer.id);
+  if (!b) refuse("device_unknown", "no such binding in the pinned chain");
+  const root = ctx.chain.devices.get(b.device);
+  if (b.seq_ended !== null || !root || root.removed !== null) refuse("device_removed", "the binding has ended, or its root device was removed");
+  const k = b.bound.find((x) => x.purpose === "channel-sign");
+  if (!k) refuse("bad_signature", "the binding has no channel-sign key");
+  if (signer.key !== k.keyId) refuse("bad_signature", "not the binding's channel-sign key");
+  if (!(await verifyStrict(k.raw, p.signed, p.sig))) refuse("bad_signature");
+  bodyValidator(schema)(body);
+  // (the record's account must be the binding's when both have one, §2 step 5: no type a bound key signs has an
+  // account field today, so a binding's account constrains nothing here yet)
+  if (body.account !== undefined && b.account !== null && body.account !== b.account) refuse("bad_form", "another account than the binding's");
+  if (!Number.isSafeInteger(body.not_before_ms) || !Number.isSafeInteger(body.not_after_ms)) refuse("bad_form", "a bound record has a time window");
+  if (body.not_before_ms < b.at_ms || body.not_after_ms > b.not_after_ms) refuse("grant_expired", "the record's window isn't inside its binding's");
+  if (ctx.now < b.at_ms || ctx.now >= b.not_after_ms) refuse("grant_expired", "outside the binding's window");
+  if (ctx.now < body.not_before_ms || ctx.now >= body.not_after_ms) refuse("grant_expired", "outside the record's window");
+  return { ...opened(p), binding: Object.freeze({ id: signer.id, ...b }) };
+}
+
+/** The Noise suites a session record may name (§3); absent means chachapoly. */
+export const SESSION_SUITES = Object.freeze(["chachapoly", "aesgcm"]);
+
+/** A session record's modes and scopes; absent means "drive" and "agent". */
+export const SESSION_MODES = Object.freeze(["drive", "streams"]);
+export const SESSION_SCOPES = Object.freeze(["agent", "host"]);
+/**
+ * The key a host-scope session takes where an agent's session takes its agent id (the channel's compare-and-set, the
+ * stream's agent field). An id is 26 lowercase base32 characters ($defs/id), so it never contains "@" and never
+ * equals this.
+ */
+export const HOST_SCOPE_KEY = "@host";
+/**
+ * The suffix of an agent's streams session's compare-and-set slot, `<agent>#streams`, beside its drive session's slot,
+ * the bare agent id: so a chat stream never replaces the agent's browser-drive session. "#" is outside $defs/id's
+ * alphabet, so a streams slot never equals an agent id, nor "@host".
+ */
+export const STREAMS_SLOT_SUFFIX = "#streams";
+/** The channel store slot of a session (sessionScope's { mode, scope, key }): "@host", `<agent>#streams` or `<agent>`. */
+export const sessionSlot = ({ mode, scope, key }) => (scope === "agent" && mode === "streams" ? key + STREAMS_SLOT_SUFFIX : key);
+
+/**
+ * A verified session record's mode, scope and session key, with the conditional rule the schema can't say (it has no
+ * if/then; its $comment names the rule): scope may be absent only when mode is drive (absent or "drive"), and then
+ * means "agent"; `agent` is present if and only if the scope is "agent"; and scope "host" implies mode "streams". A
+ * host-scope record is the person's own host-level streams (kernel, terminal, files): those belong to the person,
+ * never to an agent grant (the remote-engine design), so it names no agent, and a host-scope drive record is refused.
+ * The enums themselves are the schema's. `key` is the stream's agent field (the agent id, or "@host"); `slot` is the
+ * channel store's compare-and-set slot (sessionSlot).
+ */
+export function sessionScope(body) {
+  const mode = body.mode ?? "drive";
+  // (scope may be absent only in a drive record, meaning agent: the legacy records, unchanged. A streams record names
+  // its scope; an absent scope never upgrades to anything, and never reads as host)
+  if (mode === "streams" && body.scope === undefined) refuse("bad_form", "a streams session names its scope");
+  const scope = body.scope ?? "agent";
+  if (!SESSION_MODES.includes(mode) || !SESSION_SCOPES.includes(scope)) refuse("bad_form", "a session's mode or scope");
+  if (scope === "agent") {
+    if (body.agent === undefined) refuse("bad_form", "an agent-scope session names its agent");
+    return { mode, scope, key: body.agent, slot: sessionSlot({ mode, scope, key: body.agent }) };
+  }
+  if (body.agent !== undefined) refuse("bad_form", "a host-scope session names no agent");
+  if (mode !== "streams") refuse("bad_form", "a host-scope session is a streams session");
+  return { mode, scope, key: HOST_SCOPE_KEY, slot: HOST_SCOPE_KEY };
+}
+
+/**
+ * Whether a verified session may open kernel, terminal, chat or agent streams: only one whose signed body says mode
+ * "streams". It takes either shape a host holds: openBrowserSession's result (the signed body as `body`) or
+ * acceptMessage1's (the signed body as `record`); each carries `mode`, and both that and the signed body's must say
+ * streams. Nothing unsigned decides it: a legacy record (no mode) is drive and opens no streams, and a mode laid over a
+ * result doesn't count. Host dispatch asks this.
+ */
+export function allowsStreams(result) {
+  if (result === null || typeof result !== "object") return false;
+  const signed = Object.hasOwn(result, "body") ? result.body : result.record;
+  return result.mode === "streams" && signed !== null && typeof signed === "object" && signed.mode === "streams";
+}
+
+/**
+ * Open an sb.browser-session.v1 record as the channel's host and relay do (§2, §3 B1): by its device when its signer is
+ * kind "device" (openByDevice), or by its binding in the pinned chain when kind "bound" (openByBound). `suite` is the
+ * Noise suite actually used (or named by the open); the record's own suite, when present, must equal it, and when
+ * absent it must be "chachapoly". Then the record's mode and scope (sessionScope). ctx: { aud, fleet, chain, now }.
+ * Returns the opener's result, with `binding` (the chain's record of it, or null), `device` (the signing device's, or
+ * for a bound record its root's, chain record), and `mode` ("drive" or "streams": the one session machine the host
+ * builds), `scope` ("agent" or "host") and `key` (the agent id, or HOST_SCOPE_KEY), defaults applied; the body is as
+ * signed; nothing in ctx or the open sets them. A host-scope record needs no grant: its signer is an enrolled device of the fleet, or a bound key whose root
+ * device is, which is what opening it proved.
+ */
+export async function openBrowserSession(bytes, suite, ctx) {
+  if (!SESSION_SUITES.includes(suite)) refuse("bad_form", "a Noise suite is chachapoly or aesgcm");
+  const kind = parseEnvelope(bytes, { aud: ctx.aud, fleet: ctx.fleet }).env.signer.kind;
+  let env;
+  if (kind === "bound") {
+    const r = await openByBound(bytes, ctx, "sb.browser-session.v1", "browser-session");
+    env = { ...r, device: ctx.chain.devices.get(r.binding.device) };
+  } else {
+    env = { ...(await openByDevice(bytes, ctx, "sb.browser-session.v1", "browser-session")), binding: null };
+  }
+  if ((env.body.suite ?? "chachapoly") !== suite) refuse("bad_form", "the record's suite isn't the one used");
+  return { ...env, ...sessionScope(env.body) };
+}
+
 // ---- host certificates (§3.1)
 
 /** Verify a host certificate. Returns { body, signRaw, encRaw, hash } (hash: SHA-256 of its signed bytes). */
@@ -107,7 +227,7 @@ export function narrowsOnly(prev, next) {
   const pa = new Map(prev.agents.map((a) => [a.agent, a]));
   for (const a of next.agents) {
     const p = pa.get(a.agent);
-    if (!p || a.client !== p.client || (a.root && !p.root) || !sub(a.tags, p.tags) || !sub(a.broker, p.broker)) return false;
+    if (!p || a.client !== p.client || a.model !== p.model || (a.root && !p.root) || !sub(a.tags, p.tags) || !sub(a.broker, p.broker)) return false;
     if (a.spend_cap_cents > p.spend_cap_cents || canonText(a.config) !== canonText(p.config)) return false;
     for (const s of a.workspace) if (!p.workspace.some((q) => q.path === s.path && (q.access === "write" || s.access === "read"))) return false;
   }
@@ -120,6 +240,8 @@ export function narrowsOnly(prev, next) {
   const end = (g) => (g.not_after_ms === null ? Infinity : g.not_after_ms);
   if (end(next) > end(prev) || next.not_before_ms < prev.not_before_ms) return false;
   if (next.offline.horizon_s > prev.offline.horizon_s || next.offline.revocation_check_s > prev.offline.revocation_check_s) return false;
+  // (host_engine, absent meaning false: turning it on widens, turning it off narrows)
+  if (next.host_engine === true && prev.host_engine !== true) return false;
   return true;
 }
 
