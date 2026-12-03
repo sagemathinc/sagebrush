@@ -45,5 +45,13 @@ check(!/QREF/.test(mdWithQuotes(md, `**quote:${A}** [x](https://h/quote:${B})`))
 check(mdWithQuotes(md, "plain *text*") === md("plain *text*"), "a message with no token renders exactly as before");
 check(quoteChipsHtml(`quote:${U}`).includes(`data-quote="${U}"`), "escaped subject text (no Markdown): the chip");
 
+// --- forged placeholders (owner review at 8388053d): text that looks like one is never turned back, and never throws ---
+const safe = (f) => { try { return f(); } catch (e) { return `THREW ${e}`; } };
+check(safe(() => quoteChipsHtml("a \u00010\u0002 b")) === "a \u00010\u0002 b", "an old-style marker in the text: unchanged, no throw");
+const forged = safe(() => quoteChipsHtml(`quote:${A} and QREFabcdefghijklN1E`));
+check(!forged.startsWith("THREW") && (forged.match(/class="quote-ref"/g) ?? []).length === 1 && forged.includes("QREFabcdefghijklN1E"), "one real token plus a forged placeholder: one chip, the forgery as written", forged);
+const forgedMd = safe(() => mdWithQuotes(md, `quote:${A} QREFzzzzzzzzzzzzN9E`));
+check(!forgedMd.startsWith("THREW") && (forgedMd.match(/class="quote-ref"/g) ?? []).length === 1 && forgedMd.includes("QREFzzzzzzzzzzzzN9E"), "mdWithQuotes: a placeholder it didn't make stays as written", forgedMd);
+
 console.log(fails.length ? `FAIL ${fails.length} of ${checks}\n` + fails.join("\n") : `quote refs: all ${checks} checks pass`);
 process.exit(fails.length ? 1 : 0);
