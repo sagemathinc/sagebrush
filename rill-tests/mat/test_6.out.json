@@ -167,6 +167,24 @@
    "status": 1,
    "stderr": "Error in chol.default(matrix(numeric(0), 0, 0), pivot = 0 + (0+1i)) : \n  'a' must have dims > 0\nCalls: chol -> chol.default\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "solve-tiny-not-singular",
+   "status": 1,
+   "stderr": "Error in solve.default(diag(c(1, 1e-300))) : \n  system is computationally singular: reciprocal condition number = 1e-300\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": "       [,1]   [,2]\n[1,] 1e+280  0e+00\n[2,]  0e+00 1e+280\n"
+  },
+  {
+   "id": "solve-near-largest-refused",
+   "status": 1,
+   "stderr": "Error in solve.default(diag(4.4e-308, 2)) : \n  system is computationally singular: reciprocal condition number = 0\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "solve-inverse-overflow-refused",
+   "status": 1,
+   "stderr": "Error in solve.default(matrix(c(1.00735604649151e-308, -4.67844815085754e-309,  : \n  system is computationally singular: reciprocal condition number = 0\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/mat/test_6.R",
