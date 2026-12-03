@@ -353,7 +353,8 @@ def ticklabels(ax, a):
         pairs = p.ticks(lo, hi, log, None, None, 5, a)
         pos, texts = [v for v, _ in pairs], [re.sub(r"<[^>]*>", "", str(t)) for _, t in pairs]
     else:
-        texts = list(labs) if labs is not None else _mpl_labels(pos)
+        # (fewer labels than ticks: the rest are empty, as matplotlib's FixedFormatter gives them)
+        texts = (list(labs) + [""] * (len(pos) - len(labs)))[:len(pos)] if labs is not None else _mpl_labels(pos)
     rot = float(ax._opts.get("xtick_rotation" if a == "x" else "_ytick_rotation") or 0)
     return [TickText(v, t, rot, a) for v, t in zip(pos, texts)]
 

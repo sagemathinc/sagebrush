@@ -65,7 +65,6 @@ matplotlib.figure.Figure.gca
 matplotlib.figure.Figure.savefig
 matplotlib.figure.Figure.set_size_inches
 matplotlib.figure.Figure.show
-matplotlib.figure.Figure.subplots_adjust
 matplotlib.figure.Figure.suptitle
 matplotlib.pyplot.Axes
 matplotlib.pyplot.Colorbar
@@ -105,7 +104,6 @@ matplotlib.pyplot.sci
 matplotlib.pyplot.stem
 matplotlib.pyplot.step
 matplotlib.pyplot.subplot
-matplotlib.pyplot.subplots_adjust
 matplotlib.pyplot.suptitle
 matplotlib.pyplot.text
 matplotlib.pyplot.title
