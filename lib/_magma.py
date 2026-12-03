@@ -4518,7 +4518,12 @@ def _cat(a, b, pos=None):
     if isinstance(a, (MSeq, MRange)) and isinstance(b, (MSeq, MRange)):
         U = _cat_field(a, b, pos)
         if U is not None:
-            return _carry(MSeq(_into_universe(list(a) + list(b), U, "seq"), U), a, b)
+            # (undefined entries stay undefined, the others go into U)
+            items = list(a) + list(b)
+            at = [k for k, x in enumerate(items) if x is not _UNDEF]
+            for k, y in zip(at, _into_universe([items[k] for k in at], U, "seq")):
+                items[k] = y
+            return _carry(MSeq(items, U), a, b)
         ua, ub = _universe(a), _universe(b)
         if any(w and isinstance(w[1], _MVectorSpace) for w in (ua, ub)):
             raise MagmaError("concatenating sequences over a vector space is not supported yet", "'cat'", True, pos)
@@ -4559,7 +4564,14 @@ def _cat_field(a, b, pos):
             return None
         if isinstance(s, MRange):
             continue  # (integers)
-        for x in s:
+        # (an emptied sequence's universe too, as fixed when it was made:
+        # Q := [1/2]; Remove(~Q, 1); [GF(4) | 1] cat Q is Magma's error)
+        w = _universe(s, fixed=True)
+        if w is not None and w[0] == "struct" and w[1] is _QQ:
+            rational = True
+        for x in list(s) + ([w[1]] if w is not None and w[0] == "elt" else []):
+            if x is _UNDEF:
+                continue
             if _is_ff(x):
                 fields.append(_ffwrap(x.parent()))
             elif isinstance(x, (_Fraction, _sa.Rational)):
@@ -4579,7 +4591,7 @@ def _cat_field(a, b, pos):
             U = GF(U.p, n)
         except MagmaError as e:
             raise MagmaError(str(e), "'cat'", True, pos)
-    elif not declared and all(F.q == U.q for F in fields) and all(_is_ff(x) for s in (a, b) for x in s):
+    elif not declared and all(F.q == U.q for F in fields) and all(x is _UNDEF or _is_ff(x) for s in (a, b) for x in s):
         return None
     return U
 
