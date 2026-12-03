@@ -11,7 +11,8 @@
 //!
 //!   with O the gross outstanding obligations and L the live estimate:
 //!   natively max(U, R_res), U the binding rows' own usage (cgroup
-//!   memory.current, VmSize, VmData; for the physical row the process's
+//!   memory.current less its inactive file pages, measure.rs; VmSize,
+//!   VmData; for the physical row the process's
 //!   RssAnon + VmSwap, plus the machine-availability check
 //!   O + x <= MemAvailable - reserve); in WebAssembly
 //!   max(committed pages, B_w + R_res) (C r12 §3).
@@ -238,6 +239,41 @@ pub enum HostAnswer {
     /// receive what the source might raise): the total in force stays, still
     /// due for its refresh, and `certified` is false until a fresh answer
     NotAsked,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl HostAnswer {
+    /// A host's answer from its parts, as the bindings receive them (the
+    /// Python extension's set_memory_total_source and the native addon's
+    /// total host share it): None, or (bytes, status code, joint, rows), each
+    /// row (kind, path, figure).  An unknown status is Unreadable; an unknown
+    /// row kind (or a cgroup row without its path) is kept as Unknown, so the
+    /// ledger fails closed rather than drops it.
+    pub fn from_parts(parts: Option<(u64, u32, bool, Vec<(String, Option<String>, u64)>)>) -> HostAnswer {
+        let Some((bytes, status, joint, rows)) = parts else {
+            return HostAnswer::Unreadable;
+        };
+        let Some(status) = TotalStatus::from_code(status) else {
+            return HostAnswer::Unreadable;
+        };
+        let total = Total { bytes, status, joint, uncertified: false };
+        let rows = rows
+            .into_iter()
+            .map(|(k, p, figure)| {
+                let kind = match (k.as_str(), p) {
+                    ("cgroup", Some(p)) => MeasureKind::Cgroup(p),
+                    ("address_space", _) => MeasureKind::AddressSpace,
+                    ("data_segment", _) => MeasureKind::DataSegment,
+                    ("physical", _) => MeasureKind::Physical,
+                    ("windows_job", _) => MeasureKind::WindowsJob,
+                    ("windows_physical", _) => MeasureKind::WindowsPhysical,
+                    _ => MeasureKind::Unknown,
+                };
+                Row { kind, figure }
+            })
+            .collect();
+        HostAnswer::Total(total, rows)
+    }
 }
 
 /// The native host: its answer, and whether this thread may ask it at all
@@ -941,6 +977,25 @@ pub mod hooks {
         let c = FAKE_COMMITTED.load(Relaxed);
         assert_ne!(c, u64::MAX, "no fake pages");
         FAKE_COMMITTED.store(c + bytes, Relaxed);
+    }
+
+    /// Files to write between a cgroup row's reads: (stage, path, text),
+    /// stage 1 after the first usage read, 2 after the stat read (a cache
+    /// that grows or shrinks mid-measure).
+    pub(crate) static BETWEEN_READS: Mutex<Vec<(u8, String, String)>> = Mutex::new(Vec::new());
+
+    /// Write these files at that stage of every cgroup row's next reads
+    /// (empty: none).
+    pub fn set_between_reads(script: Vec<(u8, String, String)>) {
+        *BETWEEN_READS.lock().unwrap() = script;
+    }
+
+    pub(crate) fn run_between_reads(stage: u8) {
+        for (s, path, text) in BETWEEN_READS.lock().unwrap().iter() {
+            if *s == stage {
+                std::fs::write(path, text).unwrap();
+            }
+        }
     }
 
     pub(crate) fn fake_committed() -> Option<u64> {

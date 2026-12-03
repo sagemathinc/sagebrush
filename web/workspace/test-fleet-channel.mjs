@@ -1,0 +1,134 @@
+// ci: web-runner order=353 runner=bun chrome
+// The host channel's page module (fleet-channel.ts: the browser channel of fleet/client/, @noble's Noise from
+// fleet/channel/, both byte-pinned by test-fleet-core.mjs) in headless Chromium against an in-test host. The host is
+// this process: a WebSocket server, the mirror's own Noise responder, and streams.mjs as the server, checking what the
+// host's listener checks of an open (the query's suite is the record's, the record signed by the device, the prologue's
+// fields the record's). fleet-channel.ts is built alone, as the chunk a page loads by a dynamic import, and its size is
+// printed (the figure the pull request quotes). Only dev fixtures here: a device made from fixed test bytes.
+//   CHROME=google-chrome bun web/workspace/test-fleet-channel.mjs
+import { join } from "node:path";
+import { browser } from "../agents/a14-cases.mjs";
+import { fleetCore } from "./fleet/install.ts";
+import { makeNoise } from "./fleet/channel/noise-core.mjs";
+import { nobleCrypto, x25519GenerateNoble } from "./fleet/channel/crypto-noble.mjs";
+import { prologueBytes } from "./fleet/channel/prologue.mjs";
+import { streams } from "./fleet/channel/streams.mjs";
+
+const here = new URL(".", import.meta.url).pathname;
+let failures = 0;
+const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 600) : "")); if (!c) failures++; };
+
+const core = fleetCore();
+const AUD = "https://dev.sagebrush.space";
+const seed = Uint8Array.from({ length: 32 }, (_, i) => i + 7);
+const deviceKey = await core.keyFromSeed(Uint8Array.from(seed));
+const device = { id: core.newId(), seed: core.b64(seed) };
+const hostKey = x25519GenerateNoble(), fleet = core.newId(), host = core.newId();
+const { responder } = makeNoise(nobleCrypto);
+const seen = [];
+
+// ---- the host: one session per socket, after checking the open as the listener would
+const hostServer = Bun.serve({ port: 0, hostname: "127.0.0.1",
+  fetch(req, server) { return server.upgrade(req, { data: { url: req.url, origin: req.headers.get("origin") } }) ? undefined : new Response("no", { status: 400 }); },
+  websocket: {
+    open(ws) {
+      const q = new URL(ws.data.url).searchParams;
+      const prologue = { fleet: q.get("fleet"), aud: q.get("aud"), session: q.get("session"), host: q.get("host"), agent: q.get("agent"),
+        browser_gen: Number(q.get("browser_gen")), host_gen: Number(q.get("host_gen")), resume_n: Number(q.get("resume_n")) };
+      ws.data.suite = q.get("suite");
+      ws.data.prologue = prologue;
+      ws.data.R = responder({ s: hostKey, prologue: prologueBytes(prologue), suite: ws.data.suite });
+    },
+    async message(ws, m) {
+      const u = new Uint8Array(typeof m === "string" ? new TextEncoder().encode(m) : m);
+      if (ws.data.link) return ws.data.link.deliver(u);
+      if (ws.data.busy) return ws.close(1008);
+      ws.data.busy = true;
+      const { R, prologue, suite } = ws.data;
+      try {
+        const { payload } = R.readMessage1(u);
+        const rec = await core.open(payload, { aud: AUD, fleet, resolveKey: () => deviceKey.raw });
+        const same = ["fleet", "aud", "session", "host", "browser_gen", "host_gen"].every((k) => rec.body[k] === prologue[k]);
+        seen.push({ suite, origin: ws.data.origin, prologue, body: rec.body, signer: rec.signer.id, same });
+        if (!same || (rec.body.suite ?? "chachapoly") !== suite) return ws.close(1008);
+        const r2 = R.writeMessage2(core.enc(core.canonText({ host_gen: prologue.host_gen, browser_gen: prologue.browser_gen, resume_n: prologue.resume_n })));
+        ws.send(r2.message);
+        const s = streams({ role: "server" });
+        s.handle("kernel", async (st, meta) => {
+          seen.at(-1).meta = meta;
+          for await (const b of st) { const t = new TextDecoder().decode(b); if (t === "bye") return st.close("done"); st.send(core.enc(`${meta.lang}: ${t}`)); }
+        }, { accept: (meta) => meta?.lang === "python" || "forbidden" });
+        ws.data.link = s.attach({ cipher: { send: r2.send, receive: r2.receive }, sink: { write: (ct, cb) => { ws.send(ct); queueMicrotask(() => cb?.(null)); return true; }, once() {}, end: () => ws.close(1000), destroy: () => ws.close() } });
+      } catch (e) { seen.push({ error: String(e?.message ?? e) }); ws.close(1008); }
+    },
+  },
+});
+const channel = { url: `ws://127.0.0.1:${hostServer.port}/fleet/v1/channel`, aud: AUD, fleet, host, hostKey: core.b64(hostKey.raw), host_gen: 3, device };
+
+// ---- fleet-channel.ts, built alone (a page's dynamic import of it is this chunk)
+const built = await Bun.build({ entrypoints: [join(here, "fleet-channel.ts")], target: "browser", format: "esm", minify: true });
+if (!built.success) throw new Error("fleet-channel.ts didn't build: " + built.logs.join("\n"));
+const js = await built.outputs[0].text();
+const gz = Bun.gzipSync(new TextEncoder().encode(js)).length;
+console.log(`fleet-channel.ts's chunk: ${js.length} bytes minified, ${gz} gzipped`);
+ok(built.outputs.length === 1 && /x25519|chacha|gcm/i.test(js), "B-1: fleet-channel.ts builds as one chunk, @noble's Noise inside it", built.outputs.map((o) => o.path));
+// (its ceiling: @noble's five modules are about 54 kB of it, the fleet core and its frozen schemas about 146 kB, and
+//  the channel the rest; a rise past this is reviewed here)
+const CEILING = 240_000;
+ok(js.length <= CEILING, `B-2: the chunk is within its ceiling (${js.length} of ${CEILING} bytes minified)`, js.length);
+
+const html = `<!doctype html><script type="module">window.ready = true;</script>`;
+const site = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (r) => {
+  const p = new URL(r.url).pathname;
+  if (p === "/fleet-channel.js") return new Response(js, { headers: { "content-type": "text/javascript" } });
+  return new Response(html, { headers: { "content-type": "text/html" } });
+} });
+const origin = `http://127.0.0.1:${site.port}`;
+const B = await browser();
+const page = async () => { const P = await B.tab(); const n = P.loads; await P.send("Page.navigate", { url: origin + "/" }); for (const t = Date.now(); P.loads === n && Date.now() - t < 10000; ) await new Promise((r) => setTimeout(r, 50)); await P.until(`window.ready === true`, 10000); return P; };
+// (a kernel opened, `lines` sent one by one, each answer and the close collected, in the page)
+const run = (cfg, lang, lines) => `(async () => {
+  const { openHostKernel } = await import("/fleet-channel.js");
+  let k;
+  try { k = await openHostKernel(${JSON.stringify(cfg)}, ${JSON.stringify(lang)}); } catch (e) { return { error: e.code ?? String(e.message ?? e) }; }
+  const got = [], closed = new Promise((r) => { k.socket.onclose = (ev) => r({ code: ev.code, reason: ev.reason }); });
+  for (const l of ${JSON.stringify(lines)}) {
+    const answer = l === "bye" ? null : new Promise((r) => { k.socket.onmessage = (ev) => r(ev.data); });
+    k.socket.send(l);
+    if (answer) got.push(await answer);
+  }
+  return { got, close: await closed, state: k.socket.readyState };
+})()`;
+try {
+  for (const suite of ["aesgcm", "chachapoly"]) {
+    const P = await page();
+    const n = seen.length;
+    const r = await P.ev(run({ ...channel, suite }, "python", ["1+1", "héllo ✓", "bye"]));
+    ok(JSON.stringify(r) === JSON.stringify({ got: ["python: 1+1", "python: héllo ✓"], close: { code: 1000, reason: "1000 done" }, state: 3 }),
+      `E-1 (${suite}): in Chromium, openHostKernel opens a kernel on the host, text round-trips as UTF-8 in order, and the host's "done" is close 1000`, r);
+    const s = seen[n];
+    ok(s && s.same && s.suite === suite && (s.body.suite ?? "chachapoly") === suite && s.body.mode === "streams" && s.body.scope === "host" && !("agent" in s.body)
+      && s.prologue.agent === core.HOST_SCOPE_KEY && s.signer === device.id && s.origin === origin && JSON.stringify(s.meta) === '{"lang":"python"}',
+      `E-2 (${suite}): the host saw a scope-host streams record signed by the device, the suite in the query and the record, the page's Origin, and the open meta { lang } only`, s);
+  }
+  {
+    const P = await page();
+    const wrongKey = await P.ev(run({ ...channel, hostKey: core.b64(x25519GenerateNoble().raw) }, "python", ["x"]));
+    ok(wrongKey.error === "refused", "E-3: a host key that isn't the host's: the host can't read message 1, and the open is refused", wrongKey);
+    const otherLang = await P.ev(run(channel, "julia", ["x"]));
+    ok(otherLang.error === "forbidden", "E-3: a kernel the host's accept hook declines is refused with its reason", otherLang);
+    const badUrl = await P.ev(run({ ...channel, url: channel.url + "?x=1" }, "python", ["x"]));
+    ok(badUrl.error === "bad_form", "E-3: a channel URL with a query of its own is bad_form before any socket", badUrl);
+    // (the module's whole surface: one function, so nothing a page loads it for can hold a device key or a session)
+    const seedKept = await P.ev(`(async () => { const m = await import("/fleet-channel.js"); return Object.keys(m).sort(); })()`);
+    ok(JSON.stringify(seedKept) === '["openHostKernel"]', "E-4: fleet-channel.ts exports openHostKernel only (nothing that holds a device key or a session)", seedKept);
+  }
+} catch (e) {
+  ok(false, "the test ran to its end: " + (e?.stack ?? e));
+} finally {
+  await B.close();
+  site.stop(true);
+  hostServer.stop(true);
+}
+console.log(failures ? `${failures} FAILED` : "all passed");
+process.exit(failures ? 1 : 0);
