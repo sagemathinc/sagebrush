@@ -85,6 +85,31 @@ try {
       m.includes(`its stderr ends: [fake 1] hung in ${made[0]}`) && m.includes(`pid ${children[0].pid} still running at the deadline, killed`),
       "the error carries both attempts' stderr tails and state", r);
   }
+  // A failed attempt whose launcher has already exited is still given to the caller's kill (a launcher's helpers can
+  // outlive it in its process group), and that kill, a promise, is done before the next attempt starts
+  {
+    const made = [], children = [], events = [];
+    const r = await failure(startChrome((attempt) => { const p = join(dir, `exited-${attempt}`); mkdirSync(p); made.push(p); return p; }, (profile, attempt) => {
+      events.push(`launch ${attempt}`);
+      const child = spawn(process.execPath, ["-e", `process.stderr.write("[fake ${attempt}] no usable sandbox\\n"); process.exit(7)`], { stdio: ["ignore", "ignore", "pipe"] });
+      children.push(child);
+      return child;
+    }, 5000, { kill: async (c) => { events.push(`kill ${children.indexOf(c) + 1} (exit ${c.exitCode})`); await new Promise((r) => setTimeout(r, 100)); events.push("killed"); } }));
+    check(events.join(", ") === "launch 1, kill 1 (exit 7), killed, launch 2, kill 2 (exit 7), killed",
+      "an exited launcher is still killed, by the caller's kill, awaited before the retry", events);
+    check(/^Chrome startup failed after 2 attempts: Chrome exited \(7\) before saying its DevTools port \(.*exited-2: the profile is empty\); its stderr ends: \[fake 2\]/.test(r.message ?? "") &&
+      /\(attempt 1: Chrome exited \(7\) before saying its DevTools port \(.*exited-1: the profile is empty\); its stderr ends: \[fake 1\] no usable sandbox\)$/.test(r.message ?? ""),
+      "an early exit's reason lists its profile, both attempts", r);
+  }
+  // A second attempt that can't be set up (its profile can't be made) keeps the first attempt's exit code and stderr
+  {
+    const r = await failure(startChrome((attempt) => {
+      if (attempt === 2) throw Object.assign(new Error("ENOENT: no such file or directory, mkdtemp '/nowhere/sbnb-XXXXXX'"), { code: "ENOENT" });
+      const p = join(dir, "setup-1"); mkdirSync(p); return p;
+    }, () => spawn(process.execPath, ["-e", `process.stderr.write("[fake 1] no usable sandbox\\n"); process.exit(7)`], { stdio: ["ignore", "ignore", "pipe"] }), 5000));
+    check(/^Chrome startup failed after 2 attempts: attempt 2 could not be set up: ENOENT: no such file or directory, mkdtemp .* \(attempt 1: Chrome exited \(7\) before saying its DevTools port .*its stderr ends: \[fake 1\] no usable sandbox\)$/.test(r.message ?? ""),
+      "a retry's setup error keeps the first attempt's reason", r);
+  }
   {
     const profile = join(dir, "first-ready-profile");
     let child;

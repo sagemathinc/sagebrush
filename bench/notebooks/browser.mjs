@@ -1,6 +1,7 @@
 // Run one notebook on Sagebrush's notebook page, in headless Chromium, cell by cell: score.py's browser level.
 //
-//   node bench/notebooks/browser.mjs NOTEBOOK.ipynb [--classic] [--cell-timeout S] [--timeout S]   (CHROME=... for the browser)
+//   node bench/notebooks/browser.mjs NOTEBOOK.ipynb [--classic] [--cell-timeout S] [--timeout S] [--deadline T]
+//   (CHROME=... for the browser; --deadline: score.py's own, in epoch seconds, when it kills the worker)
 //
 // The page is web/dist as built (bun web/build.ts), served by web/serve.py behind a small front server that also
 // serves the notebook and the regular files beside it (sidecar.mjs: no symlink is followed), read-only, under
@@ -14,7 +15,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer, request } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve, sep } from "node:path";
-import { startChrome, startServe } from "../../web/test-port.mjs";
+import { CHROME_START_MS, startChrome, startServe } from "../../web/test-port.mjs";
 import { readSidecar, selectSidecars } from "./sidecar.mjs";
 
 const here = dirname(new URL(import.meta.url).pathname);
@@ -22,14 +23,26 @@ const web = join(here, "..", "..", "web");
 const args = process.argv.slice(2);
 const opt = (name, dflt) => { const i = args.indexOf(name); return i >= 0 ? Number(args[i + 1]) : dflt; };
 const nbPath = resolve(args.find((a) => a.endsWith(".ipynb")) ?? "");
-const CELL_S = opt("--cell-timeout", 120), TOTAL_S = opt("--timeout", 1800);
+const CELL_S = opt("--cell-timeout", 120), TOTAL_S = opt("--timeout", 1800), DEADLINE_S = opt("--deadline", NaN);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const say = (o) => process.stdout.write(JSON.stringify(o) + "\n");
 const children = [];
 // (stdout to a pipe is written asynchronously: exit once it is flushed, or the last lines are lost; what awaits end()
 // goes no further)
-const end = (code) => { for (const k of children) try { k(); } catch {} process.stdout.write("", () => process.exit(code)); return new Promise(() => {}); };
-setTimeout(() => { say({ page: "error", detail: `no end within ${TOTAL_S + 120} s` }); end(1); }, (TOTAL_S + 120) * 1000).unref();
+// (the cleanups run once, on every way out: done, a startup error, the watchdog below, a throw, or SIGTERM/SIGINT/SIGHUP)
+let ending = false;
+const end = (code) => {
+  if (!ending) { ending = true; for (const k of children) try { k(); } catch {} process.stdout.write("", () => process.exit(code)); }
+  return new Promise(() => {});
+};
+// The watchdog: this runner's own end, within --timeout and 120 s more, and always CLEANUP_MS before score.py's deadline
+// (--deadline), so that its cleanups (every Chrome attempt's process group killed, every profile removed) run here and are
+// never cut off by score.py's kill (which reaches this process, not Chrome's own process groups).
+const CLEANUP_MS = 5000, STARTED = Date.now();
+const HARD_AT = Math.min(STARTED + (TOTAL_S + 120) * 1000, Number.isFinite(DEADLINE_S) ? DEADLINE_S * 1000 - CLEANUP_MS : Infinity);
+setTimeout(() => { say({ page: "error", detail: `no end within ${Math.max(0, Math.round((HARD_AT - STARTED) / 1000))} s` }); end(1); },
+  Math.max(0, HARD_AT - Date.now())).unref();
+for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"]) process.on(sig, () => { say({ page: "error", detail: `stopped by ${sig}` }); end(1); });
 // (anything thrown and not caught below still says why, as {page: "error"}, and still stops the children: never only
 // node's own last stderr line, "Node.js v...", with serve.py left running)
 const crashed = (e) => { say({ page: "error", detail: `the page runner: ${String(e?.stack ?? e).slice(0, 500)}` }); end(1); };
@@ -52,22 +65,35 @@ const files = [...chosen.keys()];
 const STARTUP_DETAIL_MAX = 8000;
 const startup = async (what, f) => { try { return await f(); } catch (e) { say({ page: "error", detail: `${what}: ${String(e?.message ?? e).slice(0, STARTUP_DETAIL_MAX)}` }); return end(1); } };
 
-// Chromium first (it needs nothing of the site), started as the web tests start it (web/test-port.mjs startChrome: their
-// per-attempt deadline, CHROME_START_MS, and one retry), each attempt in a fresh profile of its own (short TMPDIR paths:
-// its socket's path has a length limit), never one a hung first attempt may still hold.  Each attempt is spawned in a
-// process group of its own (detached), its PID recorded: a failed attempt's group is killed at once, by that PID, and
-// every attempt's at the end; no other Chrome on the machine is touched.
+// Chromium first (it needs nothing of the site), started as the web tests start it (web/test-port.mjs startChrome: one
+// retry), each attempt in a fresh profile of its own (short TMPDIR paths: its socket's path has a length limit), never one
+// a hung first attempt may still hold.  Each attempt waits CHROME_START_MS for the port, as the web tests do, when the
+// watchdog's time allows: else both attempts, each failed one's kill and its stderr's last bytes (ATTEMPT_SLACK_MS) share
+// what is left before it, so a Chrome that never starts is a startup error, its cleanup done, not score.py's timeout.
+// Each attempt is spawned in a process group of its own (detached), its PID recorded: a failed attempt's whole group is
+// killed by that PID before the next attempt starts, even when the launcher itself has already exited (its helpers
+// may not have), and every attempt's at the end; no other Chrome on the machine is touched.
+const ATTEMPT_SLACK_MS = 2000;
+const attemptMs = (left) => Math.max(1000, Math.min(CHROME_START_MS, Math.floor((left - 2 * ATTEMPT_SLACK_MS) / 2)));
 const profiles = [];
 children.push(() => { for (const p of profiles) rmSync(p, { recursive: true, force: true }); });
 const freshProfile = () => { const p = mkdtempSync(join(tmpdir(), "sbnb-")); profiles.push(p); return p; };
-const killGroup = (c) => { try { process.kill(-c.pid, "SIGKILL"); } catch {} };
+// (SIGKILL to the recorded group, then wait, a little, until nothing of it is left: the next attempt never overlaps it)
+const killGroup = async (c) => {
+  if (!c.pid) return;
+  try { process.kill(-c.pid, "SIGKILL"); } catch { return; }
+  for (let t = 0; t < 2000; t += 50) {
+    try { process.kill(-c.pid, 0); } catch { return; }
+    await sleep(50);
+  }
+};
 const launchChrome = (profile) => {
   const c = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--password-store=basic", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"], detached: true });
   // (each attempt's process group, ours alone, is killed at the end, before the profiles go)
-  if (c.pid) children.unshift(() => killGroup(c));
+  if (c.pid) children.unshift(() => { try { process.kill(-c.pid, "SIGKILL"); } catch {} });
   return c;
 };
-const { port } = await startup("Chrome", () => startChrome(freshProfile, launchChrome, undefined, { kill: killGroup }));
+const { port } = await startup("Chrome", () => startChrome(freshProfile, launchChrome, attemptMs(HARD_AT - Date.now()), { kill: killGroup }));
 // the page target, then its DevTools socket, open, each within its own deadline (the target's one deadline spans every
 // request, headers and body alike: a reply that stalls halfway is cut off at TARGET_MS too)
 const TARGET_MS = 30_000;
