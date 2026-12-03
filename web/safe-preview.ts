@@ -27,11 +27,26 @@ const PREVIEW_PROPS = new Set([...PROPS, "top", "left", "right", "bottom", "posi
   "flex", "flex-direction", "flex-wrap", "overflow", "border-top-width", "border-bottom-width", "border-left-width", "border-right-width",
   "border-top-style", "border-bottom-style", "border-left-style", "border-right-style", "background", "--sfs", "--spx"]);
 const POSITION = new Set(["relative", "absolute", "static"]);
-// (KaTeX repeats a few styles and class lists thousands of times: each checked once, the answers kept, a bounded number)
-const seenStyles = new Map<string, string>(), seenClasses = new Map<string, string | null>(), seenTags = new Map<string, string | null>();
-const remember = <T>(m: Map<string, T>, k: string, v: T): T => { if (m.size >= 4096) m.clear(); m.set(k, v); return v; };
+// (KaTeX repeats a few styles and class lists thousands of times: each checked once, the answers kept. Bounded in
+//  what they hold, not only in how many: each cache at most CACHE_LIMITS.entries entries and CACHE_LIMITS.chars UTF-16
+//  units of keys and answers together, cleared when either would be passed; an entry over CACHE_LIMITS.entry units is
+//  answered but never kept. The answers are the same cached or not)
+export const CACHE_LIMITS = { entries: 4096, chars: 1 << 20, entry: 2048 };
+type Cache<T> = { m: Map<string, T>; chars: number };
+const seenStyles: Cache<string> = { m: new Map(), chars: 0 }, seenClasses: Cache<string | null> = { m: new Map(), chars: 0 }, seenTags: Cache<string | null> = { m: new Map(), chars: 0 };
+const remember = <T>(c: Cache<T>, k: string, v: T): T => {
+  const n = k.length + (typeof v === "string" ? v.length : 0);
+  if (n > CACHE_LIMITS.entry) return v;
+  if (c.m.size >= CACHE_LIMITS.entries || c.chars + n > CACHE_LIMITS.chars) { c.m.clear(); c.chars = 0; }
+  c.m.set(k, v); c.chars += n;
+  return v;
+};
+/** The caches' sizes, for the tests of their bounds: entries and UTF-16 units held, each. */
+export function cacheSizes(): { entries: number; chars: number }[] {
+  return [seenStyles, seenClasses, seenTags].map((c) => ({ entries: c.m.size, chars: c.chars }));
+}
 function previewStyle(css: string): string {
-  const got = seenStyles.get(css);
+  const got = seenStyles.m.get(css);
   return got !== undefined ? got : remember(seenStyles, css, checkPreviewStyle(css));
 }
 function checkPreviewStyle(css: string): string {
@@ -58,7 +73,7 @@ const BLOB_URL = /^blob:(?:https?:\/\/[^\s"'<>\\\/]+|null)\/[\w-]+$/i;
 const DATA_PICTURE = /^data:image\/(?:png|jpeg|gif|webp|svg\+xml);base64,[A-Za-z0-9+/]+={0,2}$/;
 function previewHtmlAttr(tag: string, name: string, value: string): string | null {
   if (name === "class") {
-    const got = seenClasses.get(value);
+    const got = seenClasses.m.get(value);
     if (got !== undefined) return got;
     const t = value.trim().split(/\s+/).filter(Boolean);
     return remember(seenClasses, value, t.length && t.every((c) => CLASS.test(c)) ? t.join(" ") : null);
@@ -119,7 +134,7 @@ export function safePreviewHtml(html: string, dropped?: (what: string) => void):
       continue;
     }
     // (an open tag already rewritten, in the same kind of place: its answer again, the same as reading it would give)
-    const ckey = (inSvg ? "s" : inMath ? "m" : "h") + m[0], cached = dropped ? undefined : seenTags.get(ckey);
+    const ckey = (inSvg ? "s" : inMath ? "m" : "h") + m[0], cached = dropped ? undefined : seenTags.m.get(ckey);
     if (cached !== undefined) { if (cached !== null) { out += cached; if (name === "svg" && inSvg && !selfClose) svg++; if (name === "math" && inMath && !selfClose) math++; } continue; }
     let attrs = "", seen = " ";
     for (const a of (m[3] ? m[3].matchAll(ATTR) : [])) {

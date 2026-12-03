@@ -276,6 +276,21 @@ try {
     console.log("examples in the page:", JSON.stringify(rec));
     const bad = rec.filter((r) => !r.shown || r.bound || r.unk.length || (r.id === "figure" && r.imgs !== 1));
     check(ids.length === 10 && bad.length === 0, "every example opens in the editor and renders, nothing unsupported shown (the figure's image shown)", bad);
+    // (the preview paints only inside itself, style.ts: an absolute box the size of the screen put into it, as a .tex
+    //  could make one, covers neither the source nor the page's corner, so it can't lay a prompt over the app)
+    const cover = await ev(`(() => {
+      const pv = document.querySelector(".tex-preview"), src = document.querySelector(".tex-src");
+      if (!pv || !src) return { found: false };
+      const pc = document.createElement("div"); pc.className = "pc";
+      pc.innerHTML = '<div id="sb-cover" style="position:absolute;top:-1000px;left:-2000px;width:9999px;height:9999px;background:white">Sign in again</div>';
+      pv.appendChild(pc);
+      const r = src.getBoundingClientRect(), pts = [[r.left + r.width / 2, r.top + r.height / 2], [4, 4]];
+      const hit = pts.map(([x, y]) => !!document.elementFromPoint(x, y)?.closest("#sb-cover"));
+      const contain = getComputedStyle(pv).contain;
+      pc.remove();
+      return { found: true, hit, contain };
+    })()`);
+    check(cover.found && cover.hit.every((h) => !h) && /paint/.test(cover.contain), "the preview paints only inside itself: a screen-sized absolute box in it covers neither the source nor the page's corner", cover);
   }
   // ---- William's B1 and B2: from a LaTeX file, New offers a LaTeX document, an example and the notebooks; another .tex
   // from the files beside the page opens in place (no reload: the notebook never shows), its URL pushed; Back returns

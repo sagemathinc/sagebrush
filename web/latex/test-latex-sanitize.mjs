@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { Engine } from "./engine/pipeline.mjs";
 import { setKatex, installBeamer } from "./engine/render.mjs";
 import { splitChunk } from "./split.ts";
-import { safePreviewHtml } from "../safe-preview.ts";
+import { safePreviewHtml, CACHE_LIMITS, cacheSizes } from "../safe-preview.ts";
 
 setKatex(katex.renderToString, katex.__renderToHTMLTree);
 installBeamer(await import("./engine/beamer.mjs"));
@@ -193,6 +193,29 @@ const inert = (html) => whyActive(html) === null;
   const ed = readFileSync(new URL("./editor.ts", import.meta.url), "utf8"), bu = readFileSync(new URL("./build.ts", import.meta.url), "utf8"), pg = readFileSync(new URL("./page.ts", import.meta.url), "utf8");
   check("preview-sanitize-at-both-sinks", /piece\.innerHTML = safePreviewHtml\(h\)/.test(ed) && !/piece\.innerHTML = h\b/.test(ed) && /p\.innerHTML = safePreviewHtml\(it\.h\)/.test(bu) && !/innerHTML = it\.h\b/.test(bu)
     && /buildDeps = \[[^\]]*safePreviewHtml\] as const/.test(pg), null);
+}
+
+// ---- the caches' bounds: what they hold stays under CACHE_LIMITS (entries and UTF-16 units, each cache), an entry over
+//      CACHE_LIMITS.entry is answered and never kept, and the answers are the same kept or not, before and after a clear
+{
+  const within = () => cacheSizes().every((c) => c.entries <= CACHE_LIMITS.entries && c.chars <= CACHE_LIMITS.chars);
+  // (one tag over the entry bound: the same answer twice, and no cache grew by it)
+  const big = '<span class="a" style="color:red;' + "margin-left:1px;".repeat(Math.ceil(CACHE_LIMITS.entry / 16) + 1) + '">x</span>';
+  const s0 = JSON.stringify(cacheSizes()), b1 = safePreviewHtml(big), s1 = JSON.stringify(cacheSizes()), b2 = safePreviewHtml(big);
+  const grew = cacheSizes().some((c, i) => c.chars - JSON.parse(s0)[i].chars >= CACHE_LIMITS.entry);
+  check("preview-cache-oversized-not-kept", b1 === b2 && /margin-left/.test(b1) && !grew && s1 === JSON.stringify(cacheSizes()), { s0, s1, now: cacheSizes() });
+  // (distinct tags of about CACHE_LIMITS.entry / 2 units each, enough to pass the units bound several times: never over
+  //  it, and each answer the same as a cold one (a tag's answer read again after the caches were cleared))
+  const tag = (k) => '<span class="c' + k + '" style="color:red;' + "padding-top:" + k + "px;".padEnd(Math.floor(CACHE_LIMITS.entry / 2) - 40, " ") + '">y</span>';
+  const n = Math.ceil((3 * CACHE_LIMITS.chars) / (CACHE_LIMITS.entry / 2)), first = [];
+  let ok = true;
+  for (let k = 0; k < n; k++) { first.push(safePreviewHtml(tag(k))); if (!within()) { ok = false; break; } }
+  const again = Array.from({ length: n }, (_, k) => safePreviewHtml(tag(k)));
+  check("preview-cache-chars-bound", ok && within() && again.every((x, k) => x === first[k]) && cacheSizes().some((c) => c.chars > 0), { n, sizes: cacheSizes() });
+  // (more distinct short tags than CACHE_LIMITS.entries: never more entries than the bound, answers unchanged)
+  const short = (k) => `<span class="d${k}">z</span>`;
+  const f2 = Array.from({ length: CACHE_LIMITS.entries * 2 + 7 }, (_, k) => safePreviewHtml(short(k)));
+  check("preview-cache-entries-bound", within() && f2.every((x, k) => x === safePreviewHtml(short(k))) && f2[5] === '<span class="d5">z</span>', { sizes: cacheSizes(), f: f2[5] });
 }
 
 console.log(failures ? `FAIL: ${failures} of ${checks}` : `ok: the LaTeX preview's last pass, ${checks} checks`);

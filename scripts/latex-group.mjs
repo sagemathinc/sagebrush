@@ -155,12 +155,12 @@ export const LATEX_LAZY = {
 // (311,503 raw / 105,941 gzip: Dec 2 2026, \\<return> and \\<tab> as control spaces in text, math and a citation's note:
 //  311,439 / 105,877 measured on the shipped build of its merge with master (7c10b322), with bun 1.4.4 and node 24.21.0 (+102 /
 //  +48 over master's 311,337 / 105,829), + 64)
-// (322,225 raw / 110,087 gzip: Dec 3 2026, the preview's last pass before the page (R0, the LaTeX preview's markup
+// (322,646 raw / 110,256 gzip: Dec 3 2026, the preview's last pass before the page (R0, the LaTeX preview's markup
 //  checked once more as its own: safe-preview.ts with the rules it shares with the site's sanitizer, safe-markup.ts and
-//  safe-svg-values.js), at both places the preview is put into the page: 322,263 / 110,071 measured on the shipped
-//  build of its merge with master 0875d4b7, with bun 1.4.4 and node 24.21.0 (+10,824 / +4,194 over master's
-//  311,439 / 105,877), + 64)
-export const LATEX_CAPS = { raw: 322327, gzip: 110135 };
+//  safe-svg-values.js; its caches bounded in what they hold), at both places the preview is put into the page, and the
+//  preview's paint contained: 322,582 / 110,192 measured on the shipped build of its merge with master 0875d4b7, with
+//  bun 1.4.4 and node 24.21.0 (+11,143 / +4,315 over master's 311,439 / 105,877), + 64)
+export const LATEX_CAPS = { raw: 322646, gzip: 110256 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:
