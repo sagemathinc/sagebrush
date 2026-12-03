@@ -1,0 +1,21 @@
+{
+ "engine/classgroup/src/nf/bnf.rs ::  :: const MAX_CERTIFICATE_RETRIES: usize = 2; #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "row": "inv-41"
+ },
+ "engine/classgroup/src/nf/bnf.rs ::  :: const MAX_UNIT_ATTEMPTS: usize = 12; #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "row": "inv-41"
+ },
+ "engine/classgroup/src/nf/bnf.rs ::  :: const RESIDUE_WINDOW_MAX: u64 = 1 << 15; #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "row": "inv-41"
+ },
+ "engine/classgroup/src/nf/bnf.rs :: bnfinit_configured :: for round in 0..crate::limits::round_limit() { #0": {
+  "class": "3",
+  "owner": "class group/number fields"
+ }
+}
