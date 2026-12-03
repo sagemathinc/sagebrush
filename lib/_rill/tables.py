@@ -10,11 +10,18 @@ order (numbers by value, strings by R's collation) as strings, values that print
 Each builtin is called as f(session, call, args), args being (formal or name, value) after R's matching.
 """
 
+import math
+
 from . import factors, fmt, mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, RList, RVector, Sym, sym
+from .values import MISSING, NULL, Lang, RList, RVector, Sym, sym
 
 USE_NA = ("no", "ifany", "always")
+# (prop.table's live bytes per group total while it sums, beyond the result's doubles: its list slot, an extended
+# accumulator (an object and its integer) and the transient ones each addition and the rounding make.  With a total
+# per cell of 20,000, the CLI's engine holds 738,576 bytes in all (its heap after full collections; test/rill.test.ts
+# pins it within the reservation) and CPython's tracemalloc 2,724,736; 192 covers both)
+GROUP_BYTES = 192
 
 
 def _arg(args, formal, default=MISSING):
@@ -196,7 +203,78 @@ def table(sess, call, args):
                                        "class": RVector("character", ["table"])})
 
 
-ENTRIES = {"table": table}
+def prop_table(sess, call, args):
+    """prop.table(x, margin = NULL) and proportions() (R 4.5.3, rill-tests/table/): x divided by its sum, or with a
+    margin by the sums over the cells that share the margin's levels (a row's for 1, a column's for 2, each cell's
+    own for both); a table stays a table, its attributes in the order arithmetic gives them (class, dim, dimnames).
+    A vector without a dim is divided by its sum, its names kept.  An empty table, a margin that isn't one or both
+    of the dims, and anything but a table or a numeric vector are refused."""
+    x, margin = _arg(args, "x"), _arg(args, "margin")
+    if not isinstance(x, RVector) or x.type not in ("logical", "integer", "double"):
+        raise NotSupported("prop.table() of this kind of value")
+    if is_table(x):
+        extents = _parts(x)[0]
+        if 0 in extents:
+            raise NotSupported("prop.table() of an empty table")
+    elif x.attrs and set(x.attrs) != {"names"} or factors.is_factor(x):
+        raise NotSupported("prop.table() of a value with attributes other than names")
+    else:
+        extents = [len(x.data)]
+    if margin is MISSING or margin is NULL:
+        keep = []
+    elif is_table(x) and isinstance(margin, RVector) and margin.type in ("logical", "integer", "double") \
+            and not margin.attrs and len(margin.data) == 1 and (margin.data[0] is None or margin.data[0] != margin.data[0]
+                                                               or margin.data[0] > len(extents)):
+        # (one margin that is NA, NaN or past the dims: R's error from the apply() inside, R 4.5.3)
+        err = RError("'MARGIN' does not match dim(X)", Lang(sym("apply"), [(None, sym("x")), (None, sym("margin")),
+                                                                           (None, sym("sum"))]))
+        err.frames = ("prop.table", "sweep", "aperm", "array", "marginSums", "apply")
+        raise err
+    elif is_table(x) and isinstance(margin, RVector) and margin.type in ("integer", "double") and not margin.attrs \
+            and 0 < len(margin.data) <= len(extents) and len(set(margin.data)) == len(margin.data) \
+            and all(m is not None and m == m and not math.isinf(m) and m == int(m) and 1 <= m <= len(extents)
+                    for m in margin.data):
+        keep = sorted(int(m) - 1 for m in margin.data)
+    else:
+        raise NotSupported("prop.table(margin =) other than NULL or the table's dims")
+    if any(e is None or (x.type == "double" and e != e) for e in x.data):
+        raise NotSupported("prop.table() of a value with NA or NaN")
+    n = len(x.data)
+    groups = 1
+    for k in keep:
+        groups *= extents[k]
+    # (the result as doubles; and one total per group of cells sharing the margin's levels, kept in one list: an
+    # extended accumulator while summing, GROUP_BYTES each with its slot, measured, then its double in its place)
+    with mem.reserve(n, "double", extra_bytes=groups * GROUP_BYTES):
+        def group(i):
+            # (the cell's position among the margin's level combinations: its index along each kept dim)
+            at, stride, rest = 0, 1, i
+            for k, d in enumerate(extents):
+                if k in keep:
+                    at += (rest % d) * stride
+                    stride *= d
+                rest //= d
+            return at
+        # (each total as R's sum makes it: integers exactly, doubles in an extended accumulator, rounded once)
+        from .summary import _LD
+        double = x.type == "double"
+        sums = [_LD() if double else 0] * groups
+        for i, e in enumerate(x.data):
+            g = group(i)
+            sums[g] = sums[g].add(_LD.of(e)) if double else sums[g] + int(e)
+        for g in range(groups):
+            sums[g] = sums[g].to_double() if double else float(sums[g])
+        out = []
+        for i, e in enumerate(x.data):
+            s = sums[group(i)]
+            out.append(float(e) / s if s else (math.nan if e == 0 else math.copysign(math.inf, e)))
+        if is_table(x):
+            return RVector("double", out, {"class": x.attrs["class"], "dim": x.attrs["dim"],
+                                           "dimnames": x.attrs["dimnames"]})
+        return RVector("double", out, dict(x.attrs) if x.attrs else None)
+
+
+ENTRIES = {"table": table, "prop.table": prop_table}
 
 
 # ---------------------------------------------------------------- printing
@@ -227,11 +305,14 @@ def _parts(v):
 
 
 def _cells(v, opts):
-    """The counts formatted together, as print() formats a vector; an NA or NaN cell is blank (R 4.5.3)."""
+    """The counts formatted together, as print() formats a vector, then an NA or NaN cell blanked to the common
+    width ("NA" and "NaN" count toward it); when every cell is NA or NaN, they are empty (R 4.5.3)."""
     cells = fmt.format_elements(RVector(v.type, v.data), False, opts)
-    if v.type == "double":
-        return ["" if e is None or e != e else s for e, s in zip(v.data, cells)]
-    return ["" if e is None else s for e, s in zip(v.data, cells)]
+    missing = [e is None or (v.type == "double" and e != e) for e in v.data]
+    if all(missing):
+        return [""] * len(cells)
+    w = max(fmt.width(s) for s in cells)
+    return [" " * w if m else s for m, s in zip(missing, cells)]
 
 
 def print_table(sess, v, opts):
@@ -248,9 +329,8 @@ def print_table(sess, v, opts):
         return
     if len(extents) > 2:
         raise NotSupported("printing a table of more than two factors")
-    if len(extents) == 2 and (names is None or v.type == "double"):
-        raise NotSupported("printing a two-way table %s" % ("without factor names" if names is None
-                                                            else "of double values"))
+    if len(extents) == 2 and names is None:
+        raise NotSupported("printing a two-way table without factor names")
     from .base import _print_need
     view = RVector(v.type, v.data, {"dim": v.attrs["dim"], "dimnames": v.attrs["dimnames"]} if len(extents) == 2
                    else {"names": RVector("character", levels[0])})
@@ -271,7 +351,12 @@ def print_table(sess, v, opts):
         rows_name, cols_name = (fmt.escape_string(s, "") for s in names)
         lw = max(fmt.width(s) for s in rlab)
         rw = max(fmt.width(rows_name), lw + 2)
-        widths = [max(cw, fmt.width(h)) for h in heads]
+        # (a column whose every count is NA or NaN is as wide as its head, its cells blank; the others take the
+        # common width, which "NA" and "NaN" count toward, R 4.5.3)
+        empty = [all(e is None or (v.type == "double" and e != e) for e in v.data[j * nr:(j + 1) * nr])
+                 for j in range(nc)]
+        widths = [fmt.width(h) if empty[j] else max(cw, fmt.width(h)) for j, h in enumerate(heads)]
+        cells = ["" if empty[k // nr] else c for k, c in enumerate(cells)]
         if rw + sum(w + 1 for w in widths) > opts.width:
             raise NotSupported("printing a two-way table wider than the line")
         write(" " * rw + cols_name + "\n")
