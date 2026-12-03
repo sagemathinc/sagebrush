@@ -1,190 +1,94 @@
 {
  "cases": [
   {
-   "id": "eigen-intro",
+   "id": "dims-is-tests",
    "status": 0,
    "stderr": "",
-   "stdout": "eigen() decomposition\n$values\n[1] 3 1\n\n$vectors\n          [,1]       [,2]\n[1,] 0.7071068 -0.7071068\n[2,] 0.7071068  0.7071068\n\n[1] 3 1\neigen() decomposition\n$values\n[1] 3 1\n\n$vectors\n          [,1]       [,2]\n[1,] 0.7071068 -0.7071068\n[2,] 0.7071068  0.7071068\n\n[1] 3 1\n$values\n[1] 3 1\n\n$vectors\nNULL\n\n"
+   "stdout": "      x     y     z\na FALSE FALSE  TRUE\nb  TRUE FALSE FALSE\n      x     y     z\na  TRUE  TRUE FALSE\nb FALSE FALSE FALSE\n      x     y     z\na FALSE FALSE  TRUE\nb FALSE FALSE FALSE\n      x     y     z\na FALSE FALSE FALSE\nb FALSE  TRUE  TRUE\n      [,1] [,2]\n[1,] FALSE TRUE\n      [,1]\n[1,] FALSE\n[2,] FALSE\n"
   },
   {
-   "id": "eigen-list",
+   "id": "dims-nchar",
    "status": 0,
    "stderr": "",
-   "stdout": "[1] \"eigen\"\n[1] \"values\"  \"vectors\"\n[1] 2\n[1] 3 1\n          [,1]       [,2]\n[1,] 0.7071068 -0.7071068\n[2,] 0.7071068  0.7071068\n          [,1]       [,2]\n[1,] 0.7071068 -0.7071068\n[2,] 0.7071068  0.7071068\n[1] 3\n     [,1] [,2]\n[1,]    2    1\n[2,]    1    2\n"
+   "stdout": "     [,1] [,2]\n[1,]    1    3\n[2,]    2    1\n     [,1] [,2]\n[1,]    1    1\n[2,]    1    1\n   c1 c2\nr1  2  3\nr2  3 NA\n"
   },
   {
-   "id": "eigen-signs-2x2",
+   "id": "dims-strings",
    "status": 0,
    "stderr": "",
-   "stdout": "eigen() decomposition\n$values\n[1] -1 -3\n\n$vectors\n          [,1]       [,2]\n[1,] 0.7071068  0.7071068\n[2,] 0.7071068 -0.7071068\n\neigen() decomposition\n$values\n[1]  3 -1\n\n$vectors\n          [,1]       [,2]\n[1,] 0.7071068 -0.7071068\n[2,] 0.7071068  0.7071068\n\neigen() decomposition\n$values\n[1]  1 -1\n\n$vectors\n          [,1]       [,2]\n[1,] 0.7071068 -0.7071068\n[2,] 0.7071068  0.7071068\n\neigen() decomposition\n$values\n[1]  2 -2\n\n$vectors\n           [,1]       [,2]\n[1,] -0.7071068 -0.7071068\n[2,]  0.7071068 -0.7071068\n\neigen() decomposition\n$values\n[1]  1.587929 -1.681929\n\n$vectors\n           [,1]       [,2]\n[1,]  0.5986682 -0.8009971\n[2,] -0.8009971 -0.5986682\n\neigen() decomposition\n$values\n[1]  0.1979037 -2.0439037\n\n$vectors\n           [,1]       [,2]\n[1,]  0.2971172 -0.9548410\n[2,] -0.9548410 -0.2971172\n\neigen() decomposition\n$values\n[1]  0.9856208 -1.8596208\n\n$vectors\n           [,1]       [,2]\n[1,] -0.8997999 -0.4363029\n[2,] -0.4363029  0.8997999\n\n"
+   "stdout": "   c1    c2   \nr1 \" A\"  \"CCC\"\nr2 \"BB \" NA   \n   c1    c2   \nr1 \" a\"  \"ccc\"\nr2 \"bb \" NA   \n   c1   c2  \nr1 \" a\" \"cc\"\nr2 \"Bb\" NA  \n   c1   c2  \nr1 \" a\" \"cc\"\nr2 \"Bb\" NA  \n   c1   c2  \nr1 \" a\" \"cc\"\nr2 \"b\"  NA  \n   c1   c2   \nr1 \"a\"  \"ccc\"\nr2 \"Bb\" NA   \n[1] \"abc\" \"e\"   \"c\"  \n"
   },
   {
-   "id": "eigen-signs-diagonal",
+   "id": "dims-format",
    "status": 0,
    "stderr": "",
-   "stdout": "eigen() decomposition\n$values\n[1] 1 1\n\n$vectors\n     [,1] [,2]\n[1,]    0   -1\n[2,]    1    0\n\neigen() decomposition\n$values\n[1] 0 0\n\n$vectors\n     [,1] [,2]\n[1,]    0   -1\n[2,]    1    0\n\neigen() decomposition\n$values\n[1] 5 3\n\n$vectors\n     [,1] [,2]\n[1,]   -1    0\n[2,]    0   -1\n\neigen() decomposition\n$values\n[1] 5 3\n\n$vectors\n     [,1] [,2]\n[1,]    0   -1\n[2,]    1    0\n\neigen() decomposition\n$values\n[1]  5 -3\n\n$vectors\n     [,1] [,2]\n[1,]    0   -1\n[2,]    1    0\n\neigen() decomposition\n$values\n[1] 1 1\n\n$vectors\n     [,1] [,2]\n[1,]    0   -1\n[2,]    1    0\n\n"
+   "stdout": "   c1    c2   \nr1 \" a \" \"ccc\"\nr2 \"Bb \" \"NA \"\n   c1    c2   \nr1 \"  a\" \"ccc\"\nr2 \"Bb \" \" NA\"\n     [,1]  [,2] \n[1,] \"1.5\" \"3.0\"\n[2,] \"2.0\" \"4.0\"\n     [,1]  [,2] \n[1,] \"1.5\" \"3.0\"\n[2,] \"2.0\" \"4.0\"\n     [,1]   [,2]  \n[1,] \"TRUE\" \"  NA\"\n     a     b    \n[1,] \"  1\" \"  3\"\n[2,] \"  2\" \"  4\"\n"
   },
   {
-   "id": "eigen-digits",
+   "id": "dims-diff",
    "status": 0,
    "stderr": "",
-   "stdout": "[1] 3.35078105935821213 0.14921894064178781\n                     [,1]                 [,2]\n[1,] -0.33100694143550047 -0.94362831916041767\n[2,]  0.94362831916041767 -0.33100694143550047\n[1]  100000.00000124999 -100000.00000124999\n                        [,1]                    [,2]\n[1,] -9.9999999999687517e-01  2.4999999999765628e-06\n[2,] -2.4999999999765628e-06 -9.9999999999687517e-01\n[1] 2 1\n[1] -0.74800000000000000 -0.78900000000000003\neigen() decomposition\n$values\n[1] 3 1\n\n$vectors\n      [,1]   [,2]\n[1,] 0.707 -0.707\n[2,] 0.707  0.707\n\neigen() decomposition\n$values\n[1] 2e+70 0e+00\n\n$vectors\n          [,1]       [,2]\n[1,] 0.7071068 -0.7071068\n[2,] 0.7071068  0.7071068\n\n"
+   "stdout": "     [,1] [,2]\n[1,]    1    1\n[2,]    1    1\n   x   y   z\nb NA Inf NaN\n     [,1] [,2] [,3]\n[1,]    2    2    2\n[2,]    2    2    2\n     [,1] [,2] [,3]\n[1,]    0    0    0\n[2,]    0    0    0\n  v\nb 1\nc 1\n     [,1] [,2]\n[1,]  NaN    0\n     [,1] [,2]\n[1,]   -1    0\n"
   },
   {
-   "id": "eigen-one",
+   "id": "dims-diff-empty",
    "status": 0,
    "stderr": "",
-   "stdout": "eigen() decomposition\n$values\n[1] 4\n\n$vectors\n     [,1]\n[1,]    1\n\neigen() decomposition\n$values\n[1] 3\n\n$vectors\n     [,1]\n[1,]    1\n\neigen() decomposition\n$values\n[1] -2.5\n\n$vectors\n     [,1]\n[1,]    1\n\n"
+   "stdout": "integer(0)\ninteger(0)\ninteger(0)\nnumeric(0)\n"
   },
   {
-   "id": "eigen-input-kinds",
+   "id": "dims-diff-overflow",
+   "status": 0,
+   "stderr": "Warning message:\nIn r[i1, , drop = FALSE] - r[-nrow(r):-(nrow(r) - lag + 1L), , drop = FALSE] :\n  NAs produced by integer overflow\n",
+   "stdout": "     [,1] [,2]\n[1,]   NA    1\n"
+  },
+  {
+   "id": "dims-cumsum-drops",
    "status": 0,
    "stderr": "",
-   "stdout": "eigen() decomposition\n$values\n[1] 3 1\n\n$vectors\n          [,1]       [,2]\n[1,] 0.7071068 -0.7071068\n[2,] 0.7071068  0.7071068\n\neigen() decomposition\n$values\n[1] 3 1\n\n$vectors\n          [,1]       [,2]\n[1,] 0.7071068 -0.7071068\n[2,] 0.7071068  0.7071068\n\neigen() decomposition\n$values\n[1] 4.618034 2.381966\n\n$vectors\n           [,1]       [,2]\n[1,] -0.8506508  0.5257311\n[2,] -0.5257311 -0.8506508\n\neigen() decomposition\n$values\n[1] 3 1\n\n$vectors\n          [,1]       [,2]\n[1,] 0.7071068 -0.7071068\n[2,] 0.7071068  0.7071068\n\n"
+   "stdout": "[1]  1  3  6 10\n"
   },
   {
-   "id": "eigen-arguments",
+   "id": "dims-strings-coerced",
    "status": 0,
    "stderr": "",
-   "stdout": "$values\n[1] 3 1\n\n$vectors\nNULL\n\neigen() decomposition\n$values\n[1] 3 1\n\n$vectors\n          [,1]       [,2]\n[1,] 0.7071068 -0.7071068\n[2,] 0.7071068  0.7071068\n\neigen() decomposition\n$values\n[1] 3 1\n\n$vectors\n          [,1]       [,2]\n[1,] 0.7071068 -0.7071068\n[2,] 0.7071068  0.7071068\n\n$values\n[1] 3 1\n\n$vectors\nNULL\n\n$values\n[1] 3 1\n\n$vectors\nNULL\n\neigen() decomposition\n$values\n[1] 3 1\n\n$vectors\n          [,1]       [,2]\n[1,] 0.7071068 -0.7071068\n[2,] 0.7071068  0.7071068\n\neigen() decomposition\n$values\n[1] 3 1\n\n$vectors\n          [,1]       [,2]\n[1,] 0.7071068 -0.7071068\n[2,] 0.7071068  0.7071068\n\n"
+   "stdout": "[1] \"1\" \"2\" \"3\" \"4\"\n[1] \"1\" \"2\" \"3\" \"4\"\n[1] \"1\" \"2\" \"3\" \"4\"\n[1] \"1\" \"2\" \"3\" \"4\"\n  [,1] [,2]\na    1    1\nb    1    1\n  [,1] [,2]\na \"1\"  \"3\" \nb \"2\"  \"4\" \n  [,1] [,2]\na \"1\"  \"3\" \nb \"2\"  \"4\" \n[1] \"TRUE\"  \"FALSE\"\n     [,1] [,2]\n[1,]    4    5\n[1] \"1\"  \"22\"\n[1] \"1\"  \"22\"\n[1] \"1\" \"2\"\na \n3 \n"
   },
   {
-   "id": "eigen-split-bound",
+   "id": "dims-strings-table",
    "status": 0,
    "stderr": "",
-   "stdout": "[1] -0.74800000000000000 -0.78900000000000003\n[1] -0.74800000000000011 -0.78899999999999992\n"
+   "stdout": "[1] \"2\" \"1\"\n[1] \"1\" \"0\" \"1\" \"1\"\n[1] \"2\" \"1\"\n[1] \"2\" \"1\"\n[1] \"1\" \"0\" \"1\" \"1\"\n[1] \"2\" \"1\"\n[1] \"2\" \"\" \n"
   },
   {
-   "id": "eigen-larger-refused",
+   "id": "dims-empty",
    "status": 0,
    "stderr": "",
-   "stdout": "$values\n[1] 9.418833 3.386770 2.194397\n\n$vectors\nNULL\n\n"
+   "stdout": "NULL\n[1] 0 2\nNULL\n[1] 0 2\n[1] 0 2\n[1] 0 2\n"
   },
   {
-   "id": "eigen-lazy-arguments",
+   "id": "dims-names-with-dim",
    "status": 0,
    "stderr": "",
-   "stdout": "[1] 1 1\n[1] 0\n$values\n[1] 1 1\n\n$vectors\nNULL\n\n[1] 1 1\nforced\nafter\nforced\nafter\neigen() decomposition\n$values\n[1] 1 1\n\n$vectors\n     [,1] [,2]\n[1,]    0   -1\n[2,]    1    0\n\n"
+   "stdout": "NULL\nNULL\nNULL\n[1] \"a\" \"b\" \"c\" \"d\"\n[1] \"a\" \"b\" \"c\" \"d\"\n[1] \"a\" \"b\" \"c\" \"d\"\n[1] \"a\" \"b\" \"c\" \"d\"\n"
   },
   {
-   "id": "eigen-factor-shape-first",
-   "status": 1,
-   "stderr": "Error in eigen(factor(c(\"a\", \"b\"))) : non-square matrix in 'eigen'\nExecution halted\n",
-   "stdout": ""
-  },
-  {
-   "id": "eigen-values-before-symmetric",
-   "status": 1,
-   "stderr": "Error in eigen(matrix(c(Inf, 0, 0, 2), 2), symmetric = absent) : \n  infinite or missing values in 'x'\nExecution halted\n",
-   "stdout": ""
-  },
-  {
-   "id": "eigen-forcing-warning",
-   "status": 0,
-   "stderr": "Warning message:\nIn eigen(1, symmetric = as.numeric(c(\"1\", \"x\"))[1]) :\n  NAs introduced by coercion\nWarning message:\nIn eigen(a, symmetric = as.numeric(c(\"1\", \"x\"))[1]) :\n  NAs introduced by coercion\n",
-   "stdout": "eigen() decomposition\n$values\n[1] 1\n\n$vectors\n     [,1]\n[1,]    1\n\neigen() decomposition\n$values\n[1] 1\n\n$vectors\n     [,1]\n[1,]    1\n\n"
-  },
-  {
-   "id": "eigen-only-values-after-x",
-   "status": 1,
-   "stderr": "Error in eigen(matrix(c(NA, 1, 1, 2), 2), only.values = { : \n  infinite or missing values in 'x'\nExecution halted\n",
-   "stdout": ""
-  },
-  {
-   "id": "eigen-forcing-inner-warnings",
-   "status": 0,
-   "stderr": "Warning message:\nIn FUN(X, Y, ...) : probable complete loss of accuracy in modulus\nWarning message:\nIn mean.default(\"a\") : argument is not numeric or logical: returning NA\nWarning message:\nIn FUN(X, Y, ...) : probable complete loss of accuracy in modulus\nWarning message:\nIn eigen(diag(2), only.values = { : NAs introduced by coercion\n",
-   "stdout": "[1] 1\n[1] 1 1\n[1] 1\n[1] 1 1\n"
-  },
-  {
-   "id": "eigen-forcing-error-with-if",
-   "status": 1,
-   "stderr": "Error in if (NA) TRUE : missing value where TRUE/FALSE needed\nCalls: with -> with.default -> eval -> eval -> eigen -> mean\nExecution halted\n",
-   "stdout": ""
-  },
-  {
-   "id": "eigen-forcing-error-with",
-   "status": 1,
-   "stderr": "Error in eval(substitute(expr), data, enclos = parent.frame()) : \n  object 'absent' not found\nCalls: with -> with.default -> eval -> eval -> eigen\nExecution halted\n",
-   "stdout": ""
-  },
-  {
-   "id": "eigen-forcing-error-with-only-values",
-   "status": 1,
-   "stderr": "Error in eval(substitute(expr), data, enclos = parent.frame()) : \n  object 'absent' not found\nCalls: with -> with.default -> eval -> eval -> eigen\nExecution halted\n",
-   "stdout": ""
-  },
-  {
-   "id": "eigen-nonsymmetric-refused",
+   "id": "dims-diff-nothing-left",
    "status": 0,
    "stderr": "",
-   "stdout": "eigen() decomposition\n$values\n[1] 3.2247449 0.7752551\n\n$vectors\n          [,1]       [,2]\n[1,] 0.7745967 -0.7745967\n[2,] 0.6324555  0.6324555\n\n"
+   "stdout": "named integer(0)\ninteger(0)\ninteger(0)\n[1] 0 0 0\ncharacter(0)\nnamed character(0)\n"
   },
   {
-   "id": "eigen-range-refused",
+   "id": "dims-formatC-numeric-names",
    "status": 0,
    "stderr": "",
-   "stdout": "eigen() decomposition\n$values\n[1] 3 3\n\n$vectors\n          [,1]       [,2]\n[1,] 0.7071068 -0.7071068\n[2,] 0.7071068  0.7071068\n\n"
+   "stdout": "[1] \"a\" \"b\" \"c\" \"d\"\n[1] 2 2\n[1] \"a\" \"b\" \"c\" \"d\"\nNULL\n"
   },
   {
-   "id": "eigen-nonsquare",
-   "status": 1,
-   "stderr": "Error in eigen(matrix(1:6, 2)) : non-square matrix in 'eigen'\nExecution halted\n",
-   "stdout": ""
-  },
-  {
-   "id": "eigen-vector-nonsquare",
-   "status": 1,
-   "stderr": "Error in eigen(1:4) : non-square matrix in 'eigen'\nExecution halted\n",
-   "stdout": ""
-  },
-  {
-   "id": "eigen-empty",
-   "status": 1,
-   "stderr": "Error in eigen(matrix(numeric(0), 0, 0)) : 0 x 0 matrix\nExecution halted\n",
-   "stdout": ""
-  },
-  {
-   "id": "eigen-missing-values",
-   "status": 1,
-   "stderr": "Error in eigen(matrix(c(NA, 1, 1, 2), 2)) : \n  infinite or missing values in 'x'\nExecution halted\n",
-   "stdout": ""
-  },
-  {
-   "id": "eigen-infinite-values",
-   "status": 1,
-   "stderr": "Error in eigen(matrix(c(Inf, 1, 1, 2), 2), only.values = NA) : \n  infinite or missing values in 'x'\nExecution halted\n",
-   "stdout": ""
-  },
-  {
-   "id": "eigen-character",
-   "status": 1,
-   "stderr": "Error in eigen(matrix(c(\"1\", \"2\", \"2\", \"1\"), 2)) : \n  infinite or missing values in 'x'\nExecution halted\n",
-   "stdout": ""
-  },
-  {
-   "id": "eigen-factor",
-   "status": 1,
-   "stderr": "Error in eigen(factor(1)) : infinite or missing values in 'x'\nExecution halted\n",
-   "stdout": ""
-  },
-  {
-   "id": "eigen-only-values-invalid",
-   "status": 1,
-   "stderr": "Error in eigen(matrix(c(2, 1, 1, 2), 2), only.values = \"yes\") : \n  invalid 'only.values' argument\nExecution halted\n",
-   "stdout": ""
-  },
-  {
-   "id": "eigen-only-values-na",
-   "status": 1,
-   "stderr": "Error in eigen(matrix(c(2, 1, 1, 2), 2), only.values = NA) : \n  invalid 'only.values' argument\nExecution halted\n",
-   "stdout": ""
-  },
-  {
-   "id": "eigen-unused-argument",
-   "status": 1,
-   "stderr": "Error in eigen(matrix(c(2, 1, 1, 2), 2), foo = 1) : \n  unused argument (foo = 1)\nExecution halted\n",
-   "stdout": ""
+   "id": "dims-print-matrix-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,] \"1\" \nattr(,\"names\")\n[1] \"a\"\n     [,1]\n[1,]    1\nattr(,\"names\")\n[1] \"a\"\n  u     v  \nr \"1.5\" \"3\"\ns \"2\"   \"4\"\nattr(,\"names\")\n[1] \"a\" \"b\" \"c\" \"d\"\n  u v\nr 3 1\ns 1 1\nattr(,\"names\")\n[1] \"a\" \"b\" \"c\" \"d\"\n"
   }
  ],
  "file": "rill-tests/mat/test_7.R",

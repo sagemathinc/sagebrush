@@ -266,17 +266,17 @@
    "reason": "R 4.5.3 on OpenBLAS gives 1 (the exact value); LAPACK's reference LU order, as Rill follows it, cancels to 0",
    "sha256": "adc7e5362a3c2e1860ad51688ddea96f5b21aeeea50d9833e43b01ac5a27094c"
   },
-  "rill-tests/mat/test_7.R#eigen-nonsymmetric-refused": {
+  "rill-tests/mat/test_8.R#eigen-nonsymmetric-refused": {
    "class": "not-implemented",
    "reason": "eigen() of a nonsymmetric matrix: LAPACK's DGEEV ordering and vector signs not reproduced yet (B)",
    "sha256": "c7de728d85f08c8a42fd6677f4b5e72287f213402c4e044c5d30e64eb1161a66"
   },
-  "rill-tests/mat/test_7.R#eigen-range-refused": {
+  "rill-tests/mat/test_8.R#eigen-range-refused": {
    "class": "not-implemented",
    "reason": "eigen() of a matrix with a nonzero entry outside [1e-120, 1e75], which LAPACK rescales with its own rounding (B)",
    "sha256": "c8e2721a94a57bd93bff080d43272a8db8554d5e7aafd509cbbfbbf26910cf2b"
   },
-  "rill-tests/mat/test_7.R#eigen-larger-refused": {
+  "rill-tests/mat/test_8.R#eigen-larger-refused": {
    "class": "not-implemented",
    "reason": "eigen() past size 2: LAPACK's values (in their last digits) and vector signs come of algorithms Rill doesn't reproduce yet (B)",
    "sha256": "887d2a31a18d21119a5b091c2a3223d9c84e340b4725a6f6404eb177e1394838"
@@ -440,6 +440,11 @@
    "class": "not-implemented",
    "reason": "a %s precision that cuts inside a multibyte character (R cuts its bytes) is refused for now (A3: strings)",
    "sha256": "d59bccdd54c521664f6d68598d0732e038dde7b7595406dfeb6e3623871c9c3b"
+  },
+  "rill-tests/graphics/test_1.R#abline-before-plot-in-print-error": {
+   "class": "not-implemented",
+   "reason": "an error's Calls: line lists only the frames from the builtin inward, not the outer print() (A5; #3534 item 6)",
+   "sha256": "40b088f63b23579a6ca02a52c9476f60f9d0025ae56d940d777915e59bd077e5"
   },
   "rill-tests/arith/test_4.R#cx-div-subnormal-refused": {
    "class": "not-implemented",

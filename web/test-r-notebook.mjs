@@ -44,6 +44,8 @@ try {
     { id: "r2", code: "x + 1" },
     { id: "r3", code: "pbirthday(23)" },
     { id: "r4", code: "1L + 2L" },
+    // (fh-000, the webR demo's figure: plot then abline in one cell, one figure)
+    { id: "r5", code: 'plot(mtcars$wt, mtcars$mpg, xlab="Weight (1000 lbs)", ylab="Miles per Gallon", main="Fuel Efficiency vs Vehicle Weight", pch=19)\ntrend <- lm(mpg ~ wt, data=mtcars)\nabline(trend, col="red", lwd=2)' },
   ];
   await ev(`(sagebrush.notebook.load(${J({ mode: "r", cells })}), 1)`);
   ok((await ev("sagebrush.notebook.mode")) === "r", "a notebook loaded in R mode is in R mode");
@@ -58,6 +60,10 @@ try {
   await run(3);
   ok(await until(`sagebrush.notebook.cells()[3].out.textContent.includes("[1] 3")`), "R's integer literals run: " + J(await out(3)));
   ok(!(await ev(`sagebrush.notebook.cells()[3].el.classList.contains("error")`)), "and the cell isn't flagged failed");
+  await run(4);
+  ok(await until(`sagebrush.notebook.cells()[4].out.querySelectorAll("svg").length === 1`, 120000), "plot() and abline() in one cell show one figure: " + J(await ev(`sagebrush.notebook.cells()[4].out.querySelectorAll("svg").length`)));
+  ok((await ev(`sagebrush.notebook.cells()[4].out.querySelector("svg")?.getAttribute("aria-label") ?? ""`)).startsWith('Plot: "Fuel Efficiency vs Vehicle Weight"; 32 points, line through 2 points'), "…titled as R's, with its 32 points and the fitted line: " + J(await ev(`sagebrush.notebook.cells()[4].out.querySelector("svg")?.getAttribute("aria-label")`)));
+  ok(!(await ev(`sagebrush.notebook.cells()[4].el.classList.contains("error")`)), "…and the cell isn't flagged failed");
   // (a share link keeps the language: m=r, and the link reopens as an R notebook with its cells)
   await ev("navigator.clipboard.writeText = async () => {}; document.querySelector('[data-f=share]').click()");
   ok(await until("document.querySelector('#sharedlg').open"), "the Share dialog opens");

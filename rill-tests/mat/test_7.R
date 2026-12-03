@@ -1,80 +1,57 @@
-# Rill corpus: eigen() of symmetric matrices (lib/_rill/mat.py), against R 4.5.3: values, and for sizes 1 and 2
-# the eigenvectors with LAPACK's signs.
+# Rill corpus: elementwise functions keep a matrix's dim and dimnames, and diff() differences a matrix's rows (#3276).
 # Each case runs in a fresh R session; its recorded output is test_7.out.json (run.py --regen).
-#-- eigen-intro
-Sm <- matrix(c(2, 1, 1, 2), nrow = 2); ev <- eigen(Sm); ev; evals <- eigen(Sm)$values; evals; eigen(Sm)
-evals <- eigen(Sm, only.values = TRUE)$values; evals; eigen(Sm, only.values = TRUE)
-#-- eigen-list
-ev <- eigen(matrix(c(2, 1, 1, 2), 2)); class(ev); names(ev); length(ev); ev[[1]]; ev[["vectors"]]; ev$vec; ev$values[1]
-ev$vectors %*% diag(ev$values) %*% t(ev$vectors)
-#-- eigen-signs-2x2
-eigen(matrix(c(-2, 1, 1, -2), 2)); eigen(matrix(c(1, 2, 2, 1), 2)); eigen(matrix(c(0, 1, 1, 0), 2)); eigen(matrix(c(0, -2, -2, 0), 2))
-eigen(matrix(c(-0.51, -1.568, -1.568, 0.416), 2)); eigen(matrix(c(-1.846, -0.636, -0.636, 0), 2)); eigen(matrix(c(0.444, 1.117, 1.117, -1.318), 2))
-#-- eigen-signs-diagonal
-eigen(diag(2)); eigen(matrix(0, 2, 2)); eigen(matrix(c(5, 0, 0, 3), 2)); eigen(matrix(c(3, 0, 0, 5), 2)); eigen(matrix(c(-3, 0, 0, 5), 2))
-eigen(matrix(c(TRUE, FALSE, FALSE, TRUE), 2))
-#-- eigen-digits
-e <- eigen(matrix(c(0.5, -1, -1, 3), 2)); print(e$values, digits = 17); print(e$vectors, digits = 17)
-e <- eigen(matrix(c(1e5, 0.5, 0.5, -1e5), 2)); print(e$values, digits = 17); print(e$vectors, digits = 17)
-e <- eigen(matrix(c(1, 1e-17, 1e-17, 2), 2), only.values = TRUE); print(e$values, digits = 17)
-e <- eigen(matrix(c(-0.748, 0, 0, -0.789), 2), only.values = TRUE); print(e$values, digits = 17)
-print(eigen(matrix(c(2, 1, 1, 2), 2)), digits = 3); eigen(matrix(c(1e70, 1e70, 1e70, 1e70), 2))
-#-- eigen-one
-eigen(4); eigen(c(a = 3)); eigen(matrix(-2.5, dimnames = list("a", "b")))
-#-- eigen-input-kinds
-eigen(matrix(c(2L, 1L, 1L, 2L), 2)); eigen(matrix(c(2, 1, 1, 2), 2, dimnames = list(c("a", "b"), c("c", "d"))))
-eigen(matrix(c(4, 1, 2, 3), 2), symmetric = TRUE); eigen(matrix(c(2, 1, 5, 2), 2), symmetric = 1)
-#-- eigen-arguments
-m <- matrix(c(2, 1, 1, 2), 2); eigen(m, only.values = "TRUE"); eigen(m, only.values = 0); eigen(m, symmetric = "TRUE")
-eigen(m, sym = TRUE, only = 1); eigen(m, TRUE, TRUE); eigen(m, EISPACK = TRUE); eigen(m, symmetric = "T", only.values = "F")
-#-- eigen-split-bound
-a <- -0.748; cc <- -0.789
-for (f in c(0.9, 1.1)) { b <- f * 2^-53 * sqrt(abs(a)) * sqrt(abs(cc)); print(eigen(matrix(c(a, b, b, cc), 2), only.values = TRUE)$values, digits = 17) }
-#-- eigen-larger-refused
-eigen(matrix(c(4, 1, 2, 1, 5, 3, 2, 3, 6), 3), only.values = TRUE)
-#-- eigen-lazy-arguments
-z <- 0; eigen(diag(2), EISPACK = (z <- 1))$values; z; eigen(diag(2), only.values = 1i); eigen(diag(2), symmetric = 1i)$values
-for (i in 1:2) { eigen(diag(2), only.values = { cat("forced\n"); TRUE }); cat("after\n") }
-for (i in 1:2) { eigen(diag(2), symmetric = { break; TRUE }); cat("after") }; eigen(diag(2), symmetric = invisible(TRUE))
-#-- eigen-factor-shape-first
-eigen(factor(c("a", "b")))
-#-- eigen-values-before-symmetric
-eigen(matrix(c(Inf, 0, 0, 2), 2), symmetric = absent)
-#-- eigen-forcing-warning
-eigen(1, symmetric = as.numeric(c("1", "x"))[1]); with(list(a = 1), eigen(a, symmetric = as.numeric(c("1", "x"))[1]))
-#-- eigen-only-values-after-x
-eigen(matrix(c(NA, 1, 1, 2), 2), only.values = { cat("forced\n"); TRUE })
-#-- eigen-forcing-inner-warnings
-eigen(1, only.values = outer(1e20, 1, "%%"))$values; eigen(diag(2), only.values = is.na(mean("a")))$values
-with(list(), eigen(1, only.values = outer(1e20, 1, "%%"))$values)
-eigen(diag(2), only.values = { as.numeric("x"); eigen(1, only.values = TRUE); TRUE })$values
-#-- eigen-forcing-error-with-if
-with(list(), eigen(1, symmetric = mean(if (NA) TRUE)))
-#-- eigen-forcing-error-with
-with(list(a = 1), eigen(a, symmetric = absent))
-#-- eigen-forcing-error-with-only-values
-with(list(a = 1), eigen(a, only.values = absent))
-#-- eigen-nonsymmetric-refused
-eigen(matrix(c(2, 1, 1.5, 2), 2))
-#-- eigen-range-refused
-eigen(matrix(c(3, 1e-300, 1e-300, 3), 2))
-#-- eigen-nonsquare
-eigen(matrix(1:6, 2))
-#-- eigen-vector-nonsquare
-eigen(1:4)
-#-- eigen-empty
-eigen(matrix(numeric(0), 0, 0))
-#-- eigen-missing-values
-eigen(matrix(c(NA, 1, 1, 2), 2))
-#-- eigen-infinite-values
-eigen(matrix(c(Inf, 1, 1, 2), 2), only.values = NA)
-#-- eigen-character
-eigen(matrix(c("1", "2", "2", "1"), 2))
-#-- eigen-factor
-eigen(factor(1))
-#-- eigen-only-values-invalid
-eigen(matrix(c(2, 1, 1, 2), 2), only.values = "yes")
-#-- eigen-only-values-na
-eigen(matrix(c(2, 1, 1, 2), 2), only.values = NA)
-#-- eigen-unused-argument
-eigen(matrix(c(2, 1, 1, 2), 2), foo = 1)
+#-- dims-is-tests
+m <- matrix(c(1, NA, 3, Inf, NaN, -Inf), 2, dimnames = list(c("a", "b"), c("x", "y", "z")))
+is.na(m); is.finite(m); is.nan(m); is.infinite(m)
+is.na(matrix(c(1L, NA), 1)); is.finite(matrix(c("a", NA), 2))
+#-- dims-nchar
+nchar(matrix(c("a", "bb", "ccc", "d"), 2)); nchar(matrix(1:4, 2))
+s <- matrix(c(" a", "Bb ", "ccc", NA), 2, dimnames = list(c("r1", "r2"), c("c1", "c2")))
+nchar(s)
+#-- dims-strings
+s <- matrix(c(" a", "Bb ", "ccc", NA), 2, dimnames = list(c("r1", "r2"), c("c1", "c2")))
+toupper(s); tolower(s); substr(s, 1, 2); substring(s, 1, 2); substring(s, 1:2, 2); trimws(s)
+substring(matrix(c("abc", "de"), 1), 1:3, 3)
+#-- dims-format
+s <- matrix(c(" a", "Bb ", "ccc", NA), 2, dimnames = list(c("r1", "r2"), c("c1", "c2")))
+format(s); formatC(s)
+format(matrix(c(1.5, 2, 3, 4), 2)); formatC(matrix(c(1.5, 2, 3, 4), 2), format = "f", digits = 1)
+format(matrix(c(TRUE, NA), 1)); format(matrix(1:4, 2, dimnames = list(NULL, c("a", "b"))), width = 3)
+#-- dims-diff
+diff(matrix(1:6, 3))
+m <- matrix(c(1, NA, 3, Inf, NaN, -Inf), 2, dimnames = list(c("a", "b"), c("x", "y", "z")))
+diff(m)
+diff(matrix(1:12, 4), lag = 2); diff(matrix(1:12, 4), differences = 2)
+diff(matrix(1:3, 3, dimnames = list(c("a", "b", "c"), "v")))
+diff(matrix(c(1, NA, NaN, 4, 5, 6), 3), differences = 2)
+diff(matrix(c(TRUE, FALSE, TRUE, TRUE), 2))
+#-- dims-diff-empty
+diff(matrix(1:6, 3), lag = 3); diff(matrix(1:3, 1)); diff(matrix(1:6, 3), lag = Inf); diff(matrix(numeric(0), 0, 2))
+#-- dims-diff-overflow
+diff(matrix(c(-2147483647L, 2147483647L, 1L, 2L), 2))
+#-- dims-cumsum-drops
+cumsum(matrix(1:4, 2))
+#-- dims-strings-coerced
+m <- matrix(1:4, 2, dimnames = list(c("a", "b"), NULL))
+toupper(m); substr(m, 1, 1); substring(m, 1, 1); trimws(m); nchar(m); formatC(m); format(m)
+l <- matrix(c(TRUE, FALSE), 1); toupper(l); nchar(l)
+x <- c(a = 1, b = 22); toupper(x); trimws(x); substr(x, 1, 1); nchar(c(a = 1.5))
+#-- dims-strings-table
+t1 <- table(c("a", "b", "a")); t2 <- table(c("a", "b", "a"), c("x", "y", "y"))
+toupper(t1); toupper(t2); tolower(t1); substr(t1, 1, 1); substring(t2, 1, 1); trimws(t1); substring(t1, 1:2, 1)
+#-- dims-empty
+dim(formatC(matrix(character(0), 0, 2))); dim(format(matrix(character(0), 0, 2))); dim(formatC(matrix(numeric(0), 0, 2)))
+dim(substring(matrix(character(0), 0, 2), 1, 2)); dim(substr(matrix(character(0), 0, 2), 1, 2)); dim(toupper(matrix(character(0), 0, 2)))
+#-- dims-names-with-dim
+m <- matrix(letters[1:4], 2, dimnames = list(c("x", "y"), c("v", "w"))); names(m) <- letters[1:4]
+names(is.na(m)); names(format(m)); names(formatC(m)); names(nchar(m)); names(toupper(m)); names(substr(m, 1, 1)); names(trimws(m))
+#-- dims-diff-nothing-left
+m <- matrix(1:2, 2); names(m) <- c("a", "b"); diff(m, lag = 2)
+diff(matrix(1:6, 3), lag = 1.5, differences = 2); diff(1:3, lag = 1.5, differences = 2); diff(1:5, lag = 1.5, differences = 2)
+diff(matrix("x", 1, 1)); diff(c(a = "x"))
+#-- dims-formatC-numeric-names
+m <- matrix(1:4, 2); names(m) <- letters[1:4]; names(formatC(m)); dim(formatC(m))
+d <- matrix(c(1.5, 2, 3, 4), 2); names(d) <- letters[1:4]; names(formatC(d)); names(format(d))
+#-- dims-print-matrix-names
+m <- matrix(1L, 1, 1); names(m) <- "a"; formatC(m); m
+d <- matrix(c(1.5, 2, 3, 4), 2, dimnames = list(c("r", "s"), c("u", "v"))); names(d) <- letters[1:4]; print(formatC(d)); nchar(d)
