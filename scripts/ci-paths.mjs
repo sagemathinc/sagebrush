@@ -554,12 +554,17 @@ if (outputs.deploy_gate) outputs.web_sync_shards = JSON.stringify(DEPLOY_GATE_SH
 // suite is left to its merge_group run, which is the full tier and gates the merge.  Never a queue group, a push, the
 // schedule or a dispatch; and a pull request labelled full-ci still runs everything it selected.  (@sagebrush's go,
 // Nov 23 2026: 44 of 53 running jobs were pull requests', and the merge queue had none)
+//
+// The examples a pull request's changes select (examples-lib.mjs select: the engine, the CLI, the libraries, the board,
+// the LaTeX editor, or an example itself) still run under light: an example's committed output is checked only there,
+// and #2698 changed one (an interact slider's start) that nothing else caught, so its merge group failed and took
+// every group behind it (Dec 3 2026).  They run on GitHub's runners, as every pull request job does.
 const prLight = event === "pull_request" && process.env.CI_PR_LIGHT === "true" && !labels.includes("full-ci");
 if (prLight) {
   const checksRan = outputs.node === true || outputs.web === true || outputs.size_inputs === true;
   for (const key of ["full", "node", "web", "modes", "engine_smoke", "engine_full", "engine_cpython", "webkit", "web_runner", "web_export",
     "web_lookalike", "web_share", "census", "unsafe_sweep", "slow_tests"]) outputs[key] = false;
-  Object.assign(outputs, { web_groups: "[]", web_matrix: "[]", examples_ids: "[]", examples_matrix: "[]", slow_scope: "" });
+  Object.assign(outputs, { web_groups: "[]", web_matrix: "[]", slow_scope: "" });
   // (checks and size-base run on size_inputs; where checks would have run, they still do, and the gate measures)
   outputs.size_inputs = checksRan;
 }
