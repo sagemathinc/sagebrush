@@ -266,21 +266,6 @@
    "reason": "R 4.5.3 on OpenBLAS gives 1 (the exact value); LAPACK's reference LU order, as Rill follows it, cancels to 0",
    "sha256": "adc7e5362a3c2e1860ad51688ddea96f5b21aeeea50d9833e43b01ac5a27094c"
   },
-  "rill-tests/mat/test_6.R#solve-inverse-overflow-refused": {
-   "class": "not-implemented",
-   "reason": "solve() of a matrix whose inverse overflows: LAPACK's condition estimate then rescales and may report 0, by a bound Rill doesn't reproduce (B)",
-   "sha256": "f1b828a4845988ecf6fc36cad2f3d51bddf6e4aa1738761515170bdedd1f8e27"
-  },
-  "rill-tests/mat/test_6.R#solve-inverse-nan-refused": {
-   "class": "not-implemented",
-   "reason": "solve() of a matrix whose inverse has NaN (a 1e-309 entry), where LAPACK's estimate reports 0 (B)",
-   "sha256": "f1b828a4845988ecf6fc36cad2f3d51bddf6e4aa1738761515170bdedd1f8e27"
-  },
-  "rill-tests/mat/test_6.R#solve-near-largest-refused": {
-   "class": "not-implemented",
-   "reason": "solve() of a matrix whose inverse's 1-norm is 2^1021 or more, where LAPACK's estimate may report 0 (B)",
-   "sha256": "f1b828a4845988ecf6fc36cad2f3d51bddf6e4aa1738761515170bdedd1f8e27"
-  },
   "rill-tests/mat/test_3.R#mat3-21": {
    "class": "not-implemented",
    "reason": "solve, det and chol of a matrix with NA, NaN or Inf are refused, not guessed from a LAPACK's NaN pivots (A1.6)",

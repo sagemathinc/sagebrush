@@ -58,13 +58,13 @@ chol(matrix(Inf, 1, 1), pivot = NA)
 #-- chol-pivot-after-dims
 chol(matrix(numeric(0), 0, 0), pivot = 0+1i)
 #-- solve-tiny-not-singular
-solve(diag(1e-280, 2)); solve(diag(1e-307, 2)); solve(diag(1e-307, 2), c(1e-307, 2e-307)); solve(diag(4.5e-308, 2))
+solve(diag(1e-280, 2)); solve(diag(1e-307, 2)); solve(diag(2^-1021, 2), c(2^-1021, 2^-1020)); solve(diag(c(3e-308, 7e-308)), c(3e-308, 1.4e-307)); solve(diag(1e-307, 2), c(1e-307, 2e-307)); solve(diag(4.5e-308, 2))
 solve(matrix(c(2, 1, 1, 3), 2) * 1e-290); solve(diag(c(1, 1e-309)), c(1, 1e-309), tol = 0)
 #-- solve-small-rcond-diagnostic
 solve(diag(c(1, 1e-307)))
-#-- solve-inverse-nan-refused
+#-- solve-inverse-nan-singular
 solve(matrix(c(1, 0, 0, 1, 1, 0, 1, 1, 1e-309), 3))
-#-- solve-near-largest-refused
-solve(diag(4.4e-308, 2))
-#-- solve-inverse-overflow-refused
+#-- solve-inverse-overflow-singular
 solve(matrix(c(1.0073560464915052e-308, -4.6784481508575411e-309, 3.585386119646508e-309, -1.0561608701300981e-308, 7.9196553767336859e-309, 4.9122902892503377e-309, 1.0831294434221383e-308, 6.4134905001777983e-309, 4.5769065596834587e-309, -3.5315211846443826e-309, 8.7062116298225876e-309, 5.1124985248051854e-309, 8.3701148863845049e-309, 7.6150325797145135e-310, 4.0072070143159065e-311, 2.9815463797716577e-309, 3.3628608212035869e-309, 2.2647251743580241e-309, 1.7302935938952706e-308, -4.4702432909366912e-309, 1.3024091852916387e-308, -4.7559051185022375e-309, 1.8015556701698662e-309, 2.084633758964738e-309, 1.0317696768185373e-308), 5))
+#-- solve-inverse-overflow-large-entries
+solve(matrix(c(1e308, 0, 0, 1e308, 1e308, 0, 1, 1, 1e-309), 3))

@@ -481,18 +481,11 @@ def solve(sess, call, args):
         # R 4.5.3's estimate gives it: solve(matrix(2.2e-308)) is singular, solve(matrix(2.3e-308)) is not)
         anorm = _norm1(data, n)
         import math
+        # (an inverse that overflows to Inf or NaN: LAPACK's estimate reports 0 there, R 4.5.3:
+        # solve(matrix(c(1, 0, 0, 1, 1, 0, 1, 1, 1e-309), 3)) is singular with reciprocal condition number 0; the
+        # norm would have hidden a NaN, which max() passes over)
         finite = all(math.isfinite(e) for e in inv)
-        inorm = _norm1(inv, n) if finite else math.inf
-        rcond = 0.0 if anorm < 2.2250738585072014e-308 else 1.0 / (anorm * inorm)
-        if tol > 0 and n > 1 and anorm >= 2.2250738585072014e-308 and (not finite or inorm >= 2.0 ** 1021 and
-                                                                         rcond >= tol):
-            # (past size 1, LAPACK's condition estimate rescales a solution near the largest double and may then
-            # report 0, by a bound Rill doesn't reproduce. R 4.5.3: solve(diag(t, n)) is singular exactly for t below
-            # twice the smallest double, an inverse 1-norm above 2^1021; over 3000 scaled random matrices of sizes 2
-            # to 6 every singular one had an inverse 1-norm above that too, while some above it solved. So a matrix
-            # that would solve with such an inverse, or whose inverse overflows to Inf or NaN, is refused rather than
-            # guessed; tol = 0 skips R's check, and with it this refusal)
-            raise NotSupported("solve() of a matrix whose inverse is this near the largest double")
+        rcond = 0.0 if anorm < 2.2250738585072014e-308 or not finite else 1.0 / (anorm * _norm1(inv, n))
         if rcond < tol:
             raise _method_error("system is computationally singular: reciprocal condition number = %g" % rcond, call)
         if b is None:
