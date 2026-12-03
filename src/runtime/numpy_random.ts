@@ -649,7 +649,7 @@ newBuiltinModule("_nprandom", (m) => {
           const v = beta(g, at(i), tail[i + 1]);
           data[k + i] = left * v;
           left *= 1 - v;
-          if (left === 0) break;
+          if (tail[i + 1] === 0) break;
         }
         data[k + n - 1] = left;
         if ((k & 1023) === 0) O.pollInterrupt();

@@ -149,6 +149,36 @@ def hypergeometric_refused():
     return result(lambda: g.hypergeometric(1, 1, 3)), result(lambda: g.hypergeometric(10**9, 1, 1)), g.random()
 
 
+def permuted_view():
+    x = np.arange(8).reshape(2, 2, 2).transpose(2, 0, 1)[:, ::-1, :]
+    g = rng()
+    a = g.permuted(x)
+    b = g.permuted(np.arange(24).reshape(2, 3, 4).transpose(2, 0, 1), axis=1)
+    return a.tolist(), b.tolist(), g.random()
+
+
+def tiny_dirichlet():
+    g = rng()
+    return g.dirichlet([1e-120, 0, 2e-120], size=4).tolist(), g.random()
+
+
+def hypergeometric_cast():
+    g = rng()
+    err = result(lambda: g.hypergeometric(np.array([4., 5.]), 20, 3))
+    return err, result(lambda: g.hypergeometric(np.array(4.), 20, 3)), g.hypergeometric([4., 5.], 20, 3).tolist(), g.random()
+
+
+def string_mean():
+    g = rng()
+    try:
+        g.multivariate_normal(['0'], [[1]], method='cholesky')
+    except TypeError as exc:
+        err = type(exc).__name__, str(exc)
+    obj = result(lambda: g.multivariate_normal(np.array(['0'], dtype=object), [[1]]))
+    num = g.multivariate_normal(np.array([1, 2], dtype=object), np.eye(2), size=1)
+    return err, obj, str(num.dtype), num.tolist(), g.random()
+
+
 CASES = [
     ("01-shared-bit-generator", shared),
     ("02-permuted-order", permuted_order),
@@ -171,6 +201,13 @@ CASES = [
     ("18-permutation-bool-scalar", lambda: rng().permutation(np.bool_(False))),
     ("19-permutation-uint64-scalar", lambda: array_value(rng().permutation(np.uint64(1)))),
     ("20-hypergeometric-refused", hypergeometric_refused),
+    ("21-permuted-reversed-view", permuted_view),
+    ("22-dirichlet-tiny", tiny_dirichlet),
+    ("23-hypergeometric-cast", hypergeometric_cast),
+    ("24-hypergeometric-bounds-first", lambda: (result(lambda: rng().hypergeometric(10**9, 1, 10**9 + 2)),
+                                                 result(lambda: rng().hypergeometric(-1, 5, -1)))),
+    ("25-multivariate-string-mean", string_mean),
+    ("26-generator-keyword", lambda: np.random.Generator(bit_generator=np.random.PCG64(0)).random()),
 ]
 
 for name, f in CASES:

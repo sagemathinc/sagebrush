@@ -19,3 +19,9 @@
 18-permutation-bool-scalar ('AxisError', 'axis 0 is out of bounds for array of dimension 0')
 19-permutation-uint64-scalar ('float64', [0.0], True)
 20-hypergeometric-refused (('ValueError', 'ngood + nbad < nsample'), ('ValueError', 'both ngood and nbad must be less than 1000000000'), 0.6369616873214543)
+21-permuted-reversed-view ([[[0, 5], [2, 1]], [[7, 4], [6, 3]]], [[[0, 16, 20], [12, 4, 8]], [[1, 5, 9], [13, 17, 21]], [[2, 6, 10], [14, 18, 22]], [[3, 7, 11], [15, 19, 23]]], 0.8158535541215322)
+22-dirichlet-tiny ([[0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, 0.0, 1.0]], 0.5436249914654229)
+23-hypergeometric-cast (('TypeError', "Cannot cast array data from dtype('float64') to dtype('int64') according to the rule 'safe'"), ('TypeError', "Cannot cast scalar from dtype('float64') to dtype('int64') according to the rule 'safe'"), [1, 0], 0.7294965609839984)
+24-hypergeometric-bounds-first (('ValueError', 'both ngood and nbad must be less than 1000000000'), ('ValueError', 'ngood < 0'))
+25-multivariate-string-mean (('UFuncTypeError', "ufunc 'add' did not contain a loop with signature matching types (dtype('<U1'), dtype('float64')) -> None"), ('TypeError', 'can only concatenate str (not "float") to str'), 'object', [[1.640422650443282, 2.10490011715304]], 0.8132702392002724)
+26-generator-keyword 0.6369616873214543

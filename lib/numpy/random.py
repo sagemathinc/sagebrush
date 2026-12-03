@@ -440,13 +440,25 @@ def _stride_order(a):
     return sorted(range(a.ndim), key=lambda i: -abs(a.strides[i]))
 
 
+def _hypergeometric_count(x, scalar):
+    if isinstance(x, _np.ndarray) and not _np.can_cast(x.dtype, _np.int64):
+        raise TypeError("Cannot cast %s from %r to dtype('int64') according to the rule 'safe'"
+                        % ("array data" if x.ndim else "scalar", x.dtype))
+    if not scalar:
+        return _np.asarray(x, _np.int64)
+    x = int(x.item() if isinstance(x, _np.ndarray) else x)
+    if not -2**63 <= x < 2**63:
+        raise OverflowError("Python int too large to convert to C long")
+    return x
+
+
 def _hypergeometric_check(good, bad, sample):
+    if _np.any(good >= 10**9) or _np.any(bad >= 10**9):
+        raise ValueError("both ngood and nbad must be less than 1000000000")
     if _np.any(good + bad < sample):
         raise ValueError("ngood + nbad < nsample")
     for n, name in ((good, "ngood"), (bad, "nbad"), (sample, "nsample")):
         _nonneg(n, name)
-    if _np.any(good >= 10**9) or _np.any(bad >= 10**9):
-        raise ValueError("both ngood and nbad must be less than 1000000000")
 
 
 def _mvn_diagonal(cov, method):
@@ -467,8 +479,8 @@ def _mvn_diagonal(cov, method):
 class Generator:
     """Draw samples from a PCG64 stream."""
 
-    def __init__(self, seed=None):
-        self._bit_generator = seed if isinstance(seed, _PCG64) else PCG64(seed)
+    def __init__(self, bit_generator=None):
+        self._bit_generator = bit_generator if isinstance(bit_generator, _PCG64) else PCG64(bit_generator)
         self._g = self._bit_generator._g
 
     @property
@@ -596,6 +608,12 @@ class Generator:
             if method == "svd" and n == 1 and diag[0] < 0:
                 scale = -scale
             x = z[:, inverse] * scale
+        if mean.dtype.kind in "SU":
+            raise _np._UFuncTypeError("ufunc 'add' did not contain a loop with signature matching types (%r, dtype('float64')) -> None"
+                                      % (mean.dtype,))
+        if mean.dtype.kind == "O":
+            # Python's own addition of each element, as NumPy's object loop
+            return _np.array([[m + v for m, v in zip(mean.tolist(), r)] for r in x.tolist()], dtype=object).reshape(shape)
         return (_np.asarray(mean, float) + x).reshape(shape)
 
     def dirichlet(self, alpha, size=None):
@@ -619,17 +637,13 @@ class Generator:
 
     def hypergeometric(self, ngood, nbad, nsample, size=None):
         inputs = (ngood, nbad, nsample)
-        if not any(_np.shape(x) for x in inputs):
-            counts = [int(x.item() if isinstance(x, _np.ndarray) else x) for x in inputs]
-            if any(not -2**63 <= x < 2**63 for x in counts):
-                raise OverflowError("Python int too large to convert to C long")
-            _hypergeometric_check(*counts)
-            if size is None:
-                return _r.hypergeometric(self._g, *counts)
-        else:
-            counts = [_np.asarray(x, _np.int64) for x in inputs]
-            _hypergeometric_check(*counts)
+        scalar = not any(_np.shape(x) for x in inputs)
+        counts = [_hypergeometric_count(x, scalar) for x in inputs]
+        _hypergeometric_check(*counts)
+        if not scalar:
             size = _bsize(size, *counts)
+        elif size is None:
+            return _r.hypergeometric(self._g, *counts)
         shape = _array_core.shape_dims(size)
         out = _np.empty(shape, dtype=_np.int64)
         return _r.hypergeometric_array(self._g, out, *[_np.broadcast_to(x, shape) for x in counts])
@@ -712,7 +726,8 @@ class Generator:
                 return out
             if out.size == 0:
                 return out
-            m = out.transpose(_stride_order(out))
+            # C order unless out is only F-contiguous, as NumPy's ravel
+            m = out.T if out.flags.f_contiguous and not out.flags.c_contiguous else out
             flat = m.ravel()
             self.shuffle(flat)
             if not m.flags.c_contiguous:
@@ -723,8 +738,8 @@ class Generator:
             raise RuntimeError(f"this function only supports up to 32 dimensions but the array has {out.ndim}.")
         if not out.size or out.shape[ax] <= 1:
             return out
-        # Shuffle each 1-d slice independently, visiting the slices in stride order.
-        m = out.transpose([i for i in _stride_order(out) if i != ax] + [ax])
+        # Shuffle each 1-d slice independently, visiting the slices in C order.
+        m = out.transpose([i for i in range(out.ndim) if i != ax] + [ax])
         shape = m.shape[:-1]
         for k in range(_math.prod(shape)):
             idx = []
