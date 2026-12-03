@@ -31,7 +31,7 @@
   "owner": "sagebrush-remote-compute",
   "reason": "Local gateway (notebook --pair, phase 3a) bounds: frame ids, open requests, body and answer sizes, the DPoP proof's sizes, iat window, replay store, nonce life, records, events, idle and Stop timers. Over one, that request, frame or socket is refused, closed or trimmed; nothing else is affected."
  },
- "src/local-gateway.ts ::  :: import { sessionLimits } from \"./limits\"; #0": {
+ "src/local-gateway.ts ::  :: import { sessionLimits, setSessionLimits } from \"./limits\"; #0": {
   "class": "none",
   "owner": "sagebrush-remote-compute",
   "reason": "Local gateway text that refuses nothing: a statistic (the payload charge's peak) or the stats' initial values, an import, or the session limits handed to its Worker."
@@ -59,6 +59,11 @@
   },
   "owner": "sagebrush-remote-compute",
   "reason": "Local gateway (notebook --pair, phase 3a) bounds: frame ids, open requests, body and answer sizes, the DPoP proof's sizes, iat window, replay store, nonce life, records, events, idle and Stop timers. Over one, that request, frame or socket is refused, closed or trimmed; nothing else is affected."
+ },
+ "src/local-gateway.ts :: FAULT_OUTCOME :: queuedPayloadBytes: 0, maxQueuedPayloadBytes: 0, rawBodyRefs: 0, recordBytes: 0, staleOutputs: 0, #0": {
+  "class": "none",
+  "owner": "sagebrush-remote-compute",
+  "reason": "Local gateway text that refuses nothing: a statistic (the payload charge's peak) or the stats' initial values, an import, or the session limits handed to its Worker."
  },
  "src/local-gateway.ts :: answer :: if (Buffer.byteLength(body, \"utf8\") > RESPONSE_MAX) { status = 502; body = JSON.stringify({ error: \"answer-too-large\" }); } #0": {
   "class": "1",
@@ -104,11 +109,6 @@
   },
   "owner": "sagebrush-remote-compute",
   "reason": "Local gateway (notebook --pair, phase 3a) bounds: frame ids, open requests, body and answer sizes, the DPoP proof's sizes, iat window, replay store, nonce life, records, events, idle and Stop timers. Over one, that request, frame or socket is refused, closed or trimmed; nothing else is affected."
- },
- "src/local-gateway.ts :: exit :: queuedPayloadBytes: 0, maxQueuedPayloadBytes: 0, rawBodyRefs: 0, recordBytes: 0, staleOutputs: 0, #0": {
-  "class": "none",
-  "owner": "sagebrush-remote-compute",
-  "reason": "Local gateway text that refuses nothing: a statistic (the payload charge's peak) or the stats' initial values, an import, or the session limits handed to its Worker."
  },
  "src/local-gateway.ts :: frame :: if (id.length - 1 > GATEWAY_LIMITS.frameIdDigits) return c.close(1002, \"a frame id is at most 15 digits\"); #0": {
   "class": "1",
@@ -230,6 +230,26 @@
   "owner": "sagebrush-remote-compute",
   "reason": "Local gateway (notebook --pair, phase 3a) bounds: frame ids, open requests, body and answer sizes, the DPoP proof's sizes, iat window, replay store, nonce life, records, events, idle and Stop timers. Over one, that request, frame or socket is refused, closed or trimmed; nothing else is affected."
  },
+ "src/local-gateway.ts :: send :: const lim = m.$limits; #0": {
+  "class": "none",
+  "owner": "sagebrush-macapp",
+  "reason": "Native session host (processPort/sessionHost): the gateway's selected session limits sent to the child and set before its Worker starts; a first message that isn't them ends that host. Refuses nothing of the computation."
+ },
+ "src/local-gateway.ts :: send :: if (!m || typeof m !== \"object\" || !(\"$limits\" in m)) return void send({ $exit: \"error: no session limits\" }, () => process.exit(1)); #0": {
+  "class": "none",
+  "owner": "sagebrush-macapp",
+  "reason": "Native session host (processPort/sessionHost): the gateway's selected session limits sent to the child and set before its Worker starts; a first message that isn't them ends that host. Refuses nothing of the computation."
+ },
+ "src/local-gateway.ts :: send :: return void send({ $exit: \"error: malformed session limits\" }, () => process.exit(1)); #0": {
+  "class": "none",
+  "owner": "sagebrush-macapp",
+  "reason": "Native session host (processPort/sessionHost): the gateway's selected session limits sent to the child and set before its Worker starts; a first message that isn't them ends that host. Refuses nothing of the computation."
+ },
+ "src/local-gateway.ts :: send :: setSessionLimits(lim === null ? null : { text: lim.text, name: lim.name }); #0": {
+  "class": "none",
+  "owner": "sagebrush-macapp",
+  "reason": "Native session host (processPort/sessionHost): the gateway's selected session limits sent to the child and set before its Worker starts; a first message that isn't them ends that host. Refuses nothing of the computation."
+ },
  "src/local-gateway.ts :: socketLost :: this.idleTimer = this.server.timers.setTimeout(() => { this.idleTimer = null; if (!this.server.pairedConn) this.shutdown(); }, GATEWAY_LIMITS.idleMs); #0": {
   "class": "1",
   "disposition": {
@@ -238,10 +258,20 @@
   "owner": "sagebrush-remote-compute",
   "reason": "Local gateway (notebook --pair, phase 3a) bounds: frame ids, open requests, body and answer sizes, the DPoP proof's sizes, iat window, replay store, nonce life, records, events, idle and Stop timers. Over one, that request, frame or socket is refused, closed or trimmed; nothing else is affected."
  },
+ "src/local-gateway.ts :: start :: child.send({ $limits: sessionLimits() }); #0": {
+  "class": "none",
+  "owner": "sagebrush-macapp",
+  "reason": "Native session host (processPort/sessionHost): the gateway's selected session limits sent to the child and set before its Worker starts; a first message that isn't them ends that host. Refuses nothing of the computation."
+ },
  "src/local-gateway.ts :: start :: const worker = new Worker(entry, { workerData: { sagebrushNotebook: { dir }, sagebrushLimits: sessionLimits() }, stdout: false, stderr: false }); #0": {
   "class": "none",
   "owner": "sagebrush-remote-compute",
   "reason": "Local gateway text that refuses nothing: a statistic (the payload charge's peak) or the stats' initial values, an import, or the session limits handed to its Worker."
+ },
+ "src/local-gateway.ts :: start :: delete env.SAGEBRUSH_LIMITS; #0": {
+  "class": "none",
+  "owner": "sagebrush-macapp",
+  "reason": "Native session host: the child gets no SAGEBRUSH_LIMITS (its limits are the gateway's first message, already selected), so it reads no file of its own. Refuses nothing."
  },
  "src/local-gateway.ts :: stopWorker :: }, GATEWAY_LIMITS.fallbackMs); #0": {
   "class": "1",

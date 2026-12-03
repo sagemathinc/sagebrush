@@ -1,5 +1,8 @@
 # Sagebrush
 
+> **Early alpha, pre-launch:** Sagebrush is not yet security-hardened.
+> Don't store anything sensitive in it. See [SECURITY.md](SECURITY.md).
+
 *What Sagebrush is, in one page: [PRODUCT.md](PRODUCT.md) (Sagebrush Space, the Sagebrush app and the Sagebrush engine).*
 
 Fast, certified, parallel engines for research mathematics, written in Rust
@@ -383,6 +386,7 @@ toolchain, and rustup installs it), `uv` and Node.js 24:
 ```sh
 cd engine
 uv venv .venv && uv pip install --python .venv/bin/python maturin ipython
+(cd .. && pnpm install && pnpm wasm && pnpm run build && node scripts/build-cli.mjs && scripts/sync-python-package.sh)   # the Python module's documentation indexes
 (cd py && ../.venv/bin/maturin develop --release)   # Python module
 node/build.sh                                       # Node addon
 ./try-python                                        # IPython, m = sagebrush.modsym
