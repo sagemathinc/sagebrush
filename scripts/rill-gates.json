@@ -794,6 +794,18 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:pretty": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:.pretty": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:nclass.Sturges": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:%o%": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -873,6 +885,10 @@
   "builtin:labels": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
+  },
+  "preflight:det": {
+   "decision": "internal",
+   "why": "det()'s duplicate logarithm = (R's error), checked before any argument is evaluated: no host effect"
   },
   "preflight:attr": {
    "decision": "internal",

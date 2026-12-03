@@ -1011,6 +1011,22 @@ def print_value(sess, v, digits=None):
     if isinstance(v, RList):
         _print_list(sess, v, opts)
         return
+    if (isinstance(v, RVector) and v.attrs and "dim" in v.attrs and "names" in v.attrs
+            and set(v.attrs) <= {"dim", "dimnames", "names"}):
+        # (a matrix that also has element names: the matrix, then attr(,"names") and the names, R 4.5.3.  One
+        # reservation, the larger part's, is admitted before anything is written and held through both parts, which
+        # print one after the other: a refusal prints nothing, and memory that shrinks between the parts can't stop
+        # the print half way)
+        names = v.attrs["names"]
+        m = RVector(v.type, v.data, {k: a for k, a in v.attrs.items() if k != "names"})
+        parts = [_print_reservation(m), _print_reservation(names)]
+        with max(parts, key=lambda r: r.nbytes):
+            if fmt.print_value(m, sess.write_out, opts) is None:
+                raise NotSupported("printing this value")
+            sess.write_out('attr(,"names")\n')
+            if fmt.print_value(names, sess.write_out, opts) is None:
+                raise NotSupported("printing this value")
+        return
     if isinstance(v, RVector) and v.attrs and "class" in v.attrs and "dim" in v.attrs \
             and list(v.attrs["class"].data) == ["AsIs"]:
         # (an AsIs matrix prints as the matrix, R 4.5.3)
@@ -1375,6 +1391,14 @@ PREFLIGHT["format.pval"] = _preflight_coefmat
 PREFLIGHT["printCoefmat"] = _preflight_coefmat
 
 
+def _preflight_det(call, plan):
+    from .mat import preflight_det
+    preflight_det(call, plan)
+
+
+PREFLIGHT["det"] = _preflight_det
+
+
 def _preflight_attr(e, plan):
     from .formula import attr_check
     attr_check(e, plan)
@@ -1402,6 +1426,8 @@ def _lazy(module, name):
             from .mat import ENTRIES
         elif module == "graphics":
             from .graphics import ENTRIES
+        elif module == "pretty":
+            from .pretty import ENTRIES
         elif module == "models":
             from .models import ENTRIES
         elif module == "strs":
@@ -1443,6 +1469,10 @@ abline_ = _lazy("graphics", "abline")
 read_csv_ = _lazy("readcsv", "read.csv")
 # (first-hour fh-053: withdata.py, loaded at the first call)
 with_ = _lazy("withdata", "with")
+# (pretty.py, loaded at the first call; the graphics' breakpoints, pretty.pretty_values)
+pretty_ = _lazy("pretty", "pretty")
+dot_pretty_ = _lazy("pretty", ".pretty")
+nclass_sturges_ = _lazy("pretty", "nclass.Sturges")
 matrix_ = _lazy("mat", "matrix")
 t_ = _lazy("mat", "t")
 matprod_ = _lazy("mat", "%*%")
@@ -1612,7 +1642,7 @@ FORMALS = {
     "droplevels": Closure("x", DOTS, required=("x",)),
     "as.vector": Closure("x", "mode", required=("x",)),
     "cut": Closure("x", "breaks", "labels", "include.lowest", "right", "dig.lab", "ordered_result", DOTS,
-                   required=("x", "breaks")),
+                   required=("x",)),
     "list": Closure(DOTS),
     "is.list": Primitive("x"),
     "unlist": Closure("x", "recursive", "use.names", required=("x",)),
@@ -1643,6 +1673,11 @@ FORMALS = {
     "with": Closure("data", DOTS, required=("data",)),
     "median": Closure("x", "na.rm", DOTS, required=("x",)),
     "quantile": Closure("x", "probs", "na.rm", "names", "type", "digits", "fuzz", DOTS, required=("x",)),
+    "pretty": Closure("x", "n", "min.n", "shrink.sml", "high.u.bias", "u5.bias", "eps.correct", "f.min", DOTS,
+                      required=("x",)),
+    ".pretty": Closure("x", "n", "min.n", "shrink.sml", "high.u.bias", "u5.bias", "eps.correct", "f.min", "bounds",
+                       required=("x",)),
+    "nclass.Sturges": Closure("x", required=("x",)),
     "var": Closure("x", "y", "na.rm", "use", required=("x",)),
     "sd": Closure("x", "na.rm", required=("x",)),
     "fivenum": Closure("x", "na.rm", required=("x",)),
@@ -1779,6 +1814,9 @@ BUILTINS["with"] = with_
 BUILTINS["%o%"] = outer_op_
 BUILTINS["median"] = median_
 BUILTINS["quantile"] = quantile_
+BUILTINS["pretty"] = pretty_
+BUILTINS[".pretty"] = dot_pretty_
+BUILTINS["nclass.Sturges"] = nclass_sturges_
 BUILTINS["var"] = var_
 BUILTINS["sd"] = sd_
 BUILTINS["fivenum"] = fivenum_
@@ -1956,10 +1994,11 @@ TABLE_BUILTINS = frozenset((
     "sqrt", "exp", "expm1", "log", "log10", "log2", "log1p", "floor", "ceiling", "trunc", "round", "signif"))
 
 METHODS = {"seq": ("seq", "seq.default"), "str": ("str", "str.default"), "mean": ("mean", "mean.default"),
-           "diff": ("diff", "diff.default"),
+           "diff": ("diff", "diff.default"), "cut": ("cut", "cut.default"),
            "unique": ("unique", "unique.default"), "duplicated": ("duplicated", "duplicated.default"),
            "solve": ("solve", "solve.default"), "det": ("det", "determinant", "determinant.matrix"),
            "chol": ("chol", "chol.default"), "quantile": ("quantile", "quantile.default"),
+           "pretty": ("pretty", "pretty.default"),
            "median": ("median", "median.default"), "terms": ("terms", "terms.formula"),
            "model.frame": ("model.frame", "model.frame.default"),
            "model.matrix": ("model.matrix", "model.matrix.default")}

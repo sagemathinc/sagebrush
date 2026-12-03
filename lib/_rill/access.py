@@ -38,6 +38,23 @@ def _names(v):
     return v.attrs.get("names") if isinstance(v, (RVector, RList)) and v.attrs else None
 
 
+# the attributes an elementwise result keeps from its argument (R 4.5.3: is.na, nchar and toupper of a matrix are
+# matrices, its dimnames kept)
+SHAPE_ATTRS = ("names", "dim", "dimnames")
+
+
+def _shape(v, names_with_dim=True):
+    """v's names, dim and dimnames, the ones it has, as an elementwise result's attributes (None if none).  Some
+    functions drop the names of a value with a dim (R 4.5.3: is.na, format and formatC of a matrix with names
+    have none, while nchar and toupper keep them)."""
+    if not isinstance(v, (RVector, RList)) or not v.attrs:
+        return None
+    kept = {k: v.attrs[k] for k in SHAPE_ATTRS if k in v.attrs}
+    if not names_with_dim and "dim" in kept:
+        kept.pop("names", None)
+    return kept or None
+
+
 def names_or_1d(v):
     """names(v): its names, or a one-dimensional array's (a table's) dimnames, R 4.5.3."""
     nm = _names(v)
@@ -420,13 +437,17 @@ def _is_type(*types):
 
 
 def _elementwise(test):
-    """is.na and kin: one logical per element, names kept (R 4.5.3)."""
+    """is.na and kin: one logical per element, the names, dim and dimnames kept (R 4.5.3: a matrix's test is a
+    matrix with its dimension names, and an array's names attribute isn't kept)."""
     def f(sess, call, args):
         v = _atomic(args[0][1], "this is.*() test")
         if v is NULL:
             return RVector("logical", [])
         with mem.reserve(len(v.data), "logical"):
-            return RVector("logical", [test(e, v.type) for e in v.data], {"names": _names(v)} if _names(v) else None)
+            attrs = {k: a for k, a in (v.attrs or {}).items() if k in ("names", "dim", "dimnames")}
+            if "dim" in attrs:
+                attrs.pop("names", None)
+            return RVector("logical", [test(e, v.type) for e in v.data], attrs or None)
     return f
 
 
@@ -492,12 +513,25 @@ def options(sess, call, args):
         if name == "digits":
             sess.options["digits"] = _digits_option(v, call, sess)
         elif name == "scipen":
+            if v is NULL:
+                raise RError("option 'scipen' cannot be deleted", call)
+            from .factors import is_factor
             if not (isinstance(v, RVector) and len(v.data) == 1 and v.type in ("logical", "integer", "double")
-                    and v.data[0] is not None and v.data[0] == v.data[0]):
+                    and not is_factor(v)):
                 raise RError("invalid 'scipen'", call)
-            if math.isinf(v.data[0]):
-                raise RError("setting scipen=%s is out of range" % ("inf" if v.data[0] > 0 else "-inf"), call)
-            sess.options["scipen"] = int(v.data[0])
+            x = v.data[0]
+            if x is None or x != x:
+                n = None
+            elif abs(x) >= 2147483648:
+                raise RError("setting scipen=%g is out of range" % x, call)
+            else:
+                n = int(x)
+            # (R 4.5.3 keeps scipen within -9..9999, warning when it truncates to an integer outside them, and
+            # an NA is 0: options(scipen = NA) is "invalid 'scipen' -2147483648, used 0")
+            used = 0 if n is None else min(max(n, -9), 9999)
+            if used != n:
+                sess.warn("invalid 'scipen' %d, used %d" % (-2147483648 if n is None else n, used), call)
+            sess.options["scipen"] = used
         elif name in SIGNIF_OPTIONS:
             if isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None:
                 sess.options[name] = v.data[0]

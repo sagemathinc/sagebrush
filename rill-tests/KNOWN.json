@@ -201,20 +201,10 @@
    "reason": "tapply() (A3: merge and aggregate)",
    "sha256": "9ed6f8409bf8250d519c6282ed1032cd556739809666b173e44f59a324496e8f"
   },
-  "rill-tests/fac/test_3.R#cut-duplicate-breaks": {
-   "class": "not-implemented",
-   "reason": "the S3 method's call in R's message, Error in cut.default(...) and its Calls: line (A1.3: S3 dispatch)",
-   "sha256": "0b7db99c6cbb1391c6decde6c4cac50623b2edb89e94246ab76cb2d926a8565c"
-  },
   "rill-tests/fac/test_4.R#cut-infinite-range": {
    "class": "not-implemented",
    "reason": "R's error comes from seq.int inside the S3 method, with its Calls: line (A1.3: S3 dispatch); Rill refuses",
    "sha256": "e5c7b183e159b4632bb6fc93b76ce0e67926429636443fcd0c16660b716960fd"
-  },
-  "rill-tests/fac/test_4.R#cut-logical": {
-   "class": "not-implemented",
-   "reason": "R's 'x' must be numeric names the S3 method cut.default, with its Calls: line (A1.3: S3 dispatch); Rill refuses",
-   "sha256": "1d070b5d1d971fe88c062d1b6551ab5774e4a5dd9d58ddce7287701349e1e486"
   },
   "rill-tests/fac/test_4.R#fac-nlevels-missing-x": {
    "class": "not-implemented",
@@ -270,6 +260,11 @@
    "class": "not-implemented",
    "reason": "attributes() as an R function, with the dim family (A1.6); matrix printing is in",
    "sha256": "86c917c7f11a6262cf3df507c1d4f23c0a43e3884104af7108397fe0b1b115ff"
+  },
+  "rill-tests/mat/test_3.R#det-lu-cancellation-blas": {
+   "class": "lapack-rounding",
+   "reason": "R 4.5.3 on OpenBLAS gives 1 (the exact value); LAPACK's reference LU order, as Rill follows it, cancels to 0",
+   "sha256": "adc7e5362a3c2e1860ad51688ddea96f5b21aeeea50d9833e43b01ac5a27094c"
   },
   "rill-tests/mat/test_3.R#mat3-21": {
    "class": "not-implemented",
@@ -490,6 +485,11 @@
    "class": "not-implemented",
    "reason": "a variable's loops and assignments run in the data's own environment in R; refused until environments land (B)",
    "sha256": "39532f2a3567d2b11e6256841316adda9a045a758c91433364a924a580e62082"
+  },
+  "rill-tests/formula/test_3.R#mm-removed-one-level-refused": {
+   "class": "not-implemented",
+   "reason": "R's contrasts error for a factor of one level, in model.matrix.default's call to contrasts<-; refused as for a factor in a term (B)",
+   "sha256": "76e045594aa7ef8c46546ac71d8e1a0805f3d553e2e90586357c739984946de7"
   },
   "rill-tests/formula/test_2.R#mf-nested-assignment-refused": {
    "class": "not-implemented",
