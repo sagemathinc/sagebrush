@@ -6,9 +6,11 @@
 // issue's entry leaves the list; the list it proposes is well formed; and its workflow runs it only from master's
 // schedule or a dispatch, on GitHub's machines, with the App's key in a master-only environment.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ESCALATED, MAX_NEW, issueBody, keyOf, nextList, noSkip, plan, readIssue } from "./flake-quarantine.mjs";
+import { ESCALATED, HEALTH_TITLE, MAX_NEW, ghWith, issueBody, keyOf, listPrAction, nextList, noSkip, plan, readIssue, skipReason } from "./flake-quarantine.mjs";
 
 let checks = 0;
 const eq = (a, b, what = "") => (assert.deepEqual(a, b, what), checks++);
@@ -92,6 +94,53 @@ const TODAY = "2026-12-03";
   eq(p.remove, [entry]);
   eq(nextList([entry], p), []);
   eq(plan({ flakes: [], issues: [{ ...fixed, state_reason: "not_planned" }], list: [entry], today: TODAY }).remove, [], "closed unfixed: a person decides");
+}
+
+// a marker only on the body's first line, and never in the health issue (a test name quoted there can't pose as one)
+{
+  const b = issueBody(T("a"), [1], TODAY, URL_, null);
+  ok(readIssue({ body: b }) !== null);
+  eq(readIssue({ body: "x\n" + b }), null, "not on the first line");
+  eq(readIssue({ title: HEALTH_TITLE, body: b }), null, "the health issue");
+}
+
+// a test whose entry would be malformed: its issue only, and the others' entries still proposed
+{
+  const long = { suite: "node", name: "n".repeat(301), file: "dist/test/x.test.js" };
+  const badRust = T("not a path!");
+  const badBin = T("a", { binary: "x y" });
+  for (const t of [long, badRust, badBin]) ok(/^its entry would be malformed/.test(skipReason(t)), `refused: ${t.name.slice(0, 20)} ${t.binary ?? ""}`);
+  eq(skipReason(T("a")), null);
+  eq(skipReason({ suite: "web", name: "web/x.mjs" }), noSkip({ suite: "web", name: "web/x.mjs" }), "noSkip's reason first");
+  const p = plan({ flakes: [], issues: [issue(40, long, [8], TODAY), issue(41, T("b"), [9], TODAY)], list: [], today: TODAY });
+  eq(p.add.map((e) => e.issue), [41]);
+  eq(nextList([], p).length, 1, "proposed, well formed");
+  eq(plan({ flakes: [{ test: long, run: 3 }], issues: [], list: [], today: TODAY }).open[0].why.startsWith("its entry would be malformed"), true);
+}
+
+// the list pull request: left alone in the queue, replaced once approved (an approval covers only what it saw)
+eq([listPrAction({ queued: true, approved: true }), listPrAction({ queued: true, approved: false }), listPrAction({ queued: false, approved: true }), listPrAction({ queued: false, approved: false })], ["leave", "leave", "replace", "update"]);
+
+// gh runs with exactly the token it is given (a stand-in gh on PATH prints the one it sees), and the detector reads
+// runs, artifacts and logs with the workflow's token, the App's only proposing the list
+{
+  const dir = mkdtempSync(join(tmpdir(), "sb-flake-quarantine-gh-"));
+  const path = process.env.PATH;
+  try {
+    writeFileSync(join(dir, "gh"), '#!/bin/sh\nprintf %s "$GH_TOKEN"\n');
+    chmodSync(join(dir, "gh"), 0o755);
+    process.env.PATH = `${dir}:${path}`;
+    eq(ghWith("workflow-token")(["api", "x"]), "workflow-token");
+    eq(ghWith("workflow-token", true)(["api", "x"]).toString(), "workflow-token", "raw: the same token");
+  } finally {
+    process.env.PATH = path;
+    rmSync(dir, { recursive: true, force: true });
+  }
+  const src = readFileSync(fileURLToPath(new URL("./flake-quarantine.mjs", import.meta.url)), "utf8");
+  eq(src.match(/execFileSync\("gh"/g).length, 1, "gh only through ghWith");
+  ok(/collect\(gh, ghWith\(process\.env\.GITHUB_TOKEN, true\), repo/.test(src) && /const gh = ghWith\(process\.env\.GITHUB_TOKEN\);/.test(src), "collect: the workflow's token");
+  eq(src.match(/ghWith\(process\.env\.GH_TOKEN\)/g).length, 1, "the App's token once, in propose");
+  ok(src.indexOf("ghWith(process.env.GH_TOKEN)") > src.indexOf("function propose("), "...in propose");
 }
 
 // a malformed list is never proposed

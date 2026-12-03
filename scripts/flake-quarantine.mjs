@@ -36,7 +36,8 @@ export const DEADLINE_DAYS = 2, MAX_NEW = 5;
 export const HEALTH_TITLE = "Merge queue: many tests flaky at once";
 // (never skipped by a bot: a security, unsafe-code or records test goes to a person)
 const PROTECTED = /security|unsafe|records/i;
-const MARK = /<!-- flake-quarantine (\{.*?\}) -->/;
+// (the body's first line only: a test name quoted further down can't pose as the marker)
+const MARK = /^<!-- flake-quarantine (\{.*?\}) -->/;
 
 const day = (iso) => iso.slice(0, 10);
 const addDays = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
@@ -54,8 +55,21 @@ export function noSkip(t) {
   return null;
 }
 
+// Why a test gets its issue only: noSkip's reasons, or its entry wouldn't be a well-formed list entry (a name too long,
+// a rust path or binary id a filter can't take): the list is never proposed malformed, so one such test can't stop the
+// others' entries
+export function skipReason(t) {
+  const why = noSkip(t);
+  if (why) return why;
+  const bad = problems([entry(t, 1, "2026-01-01", [1])]);
+  return bad.length ? `its entry would be malformed (${bad[0].replace(/^entry 0(?: \(.*\))?: /, "")})` : null;
+}
+
+const entry = (t, issue, since, runs) => ({ suite: t.suite, name: t.name, ...(t.file ? { file: t.file } : {}), ...(t.binary ? { binary: t.binary } : {}), issue, since, expires: addDays(since, MAX_DAYS), evidence: runs.slice(0, 20) });
+
 // An issue's flake: {key, test, runs} from its marker, or null.
 export function readIssue(issue) {
+  if (issue.title === HEALTH_TITLE) return null;
   const m = MARK.exec(issue.body ?? "");
   if (!m) return null;
   try {
@@ -108,7 +122,7 @@ export function plan({ flakes, issues, list, today }) {
   if (fresh.length > MAX_NEW) {
     out.health = { count: fresh.length, tests: fresh.map(([, e]) => e.test.name), runs: [...new Set(fresh.flatMap(([, e]) => e.runs))] };
   } else {
-    for (const [, e] of fresh) out.open.push({ test: e.test, runs: e.runs.sort((a, b) => a - b), why: noSkip(e.test) });
+    for (const [, e] of fresh) out.open.push({ test: e.test, runs: e.runs.sort((a, b) => a - b), why: skipReason(e.test) });
   }
   for (const [k, e] of found) {
     const i = byKey.get(k);
@@ -135,11 +149,10 @@ export function plan({ flakes, issues, list, today }) {
   // opened in this run is added on the next one)
   const listed = new Set(list.map((e) => keyOf({ suite: e.suite, name: e.name, file: e.file, binary: e.binary })));
   for (const [k, i] of byKey) {
-    if (i.state !== "open" || listed.has(k) || noSkip(i.flake.test)) continue;
+    if (i.state !== "open" || listed.has(k) || skipReason(i.flake.test)) continue;
     const since = day(i.created_at);
     if (addDays(since, MAX_DAYS) < today) continue; // (past its 7 days before it was ever listed: escalated instead)
-    const t = i.flake.test;
-    out.add.push({ suite: t.suite, name: t.name, ...(t.file ? { file: t.file } : {}), ...(t.binary ? { binary: t.binary } : {}), issue: i.number, since, expires: addDays(since, MAX_DAYS), evidence: i.flake.runs.slice(0, 20) });
+    out.add.push(entry(i.flake.test, i.number, since, i.flake.runs));
   }
   return out;
 }
@@ -154,12 +167,14 @@ export function nextList(list, p) {
 }
 
 // ---- GitHub
-const ghWith = (token) => (args, input) =>
-  execFileSync("gh", args, { encoding: "utf8", maxBuffer: 1 << 28, input, env: { ...process.env, GH_TOKEN: token }, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"] });
+// (gh with exactly this token: the workflow's for reading runs, artifacts and logs and for issues, the App's only for
+// the list's branch and pull request; raw: the answer's bytes)
+export const ghWith = (token, raw = false) => (args, input) =>
+  execFileSync("gh", args, { encoding: raw ? "buffer" : "utf8", maxBuffer: 1 << 28, input, env: { ...process.env, GH_TOKEN: token }, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"] });
 const json = (s) => (s.trim() ? JSON.parse(s) : null);
 
 // The flakes in the merge-group runs created since `since` (ISO): [{test, run}], each read back from GitHub.
-export function collect(gh, repo, since, crates) {
+export function collect(gh, ghRaw, repo, since, crates) {
   const runs = gh(["api", "--paginate", `repos/${repo}/actions/workflows/ci.yml/runs?event=merge_group&created=>=${since}&per_page=100`, "--jq", ".workflow_runs[] | select(.status == \"completed\") | .id"])
     .split("\n").filter(Boolean).map(Number);
   const out = [];
@@ -171,7 +186,7 @@ export function collect(gh, repo, since, crates) {
       for (const art of arts) {
         let rec;
         try {
-          writeFileSync(join(dir, "a.zip"), execFileSync("gh", ["api", `repos/${repo}/actions/artifacts/${art}/zip`], { maxBuffer: 1 << 24, env: process.env, stdio: ["ignore", "pipe", "pipe"] }));
+          writeFileSync(join(dir, "a.zip"), ghRaw(["api", `repos/${repo}/actions/artifacts/${art}/zip`]));
           rec = JSON.parse(execFileSync("unzip", ["-p", join(dir, "a.zip"), "retry-record.json"], { encoding: "utf8", maxBuffer: 1 << 24 }));
         } catch (e) {
           console.error(`flake-quarantine: run ${run}'s artifact ${art} unreadable: ${String(e.message).split("\n")[0]}`);
@@ -210,7 +225,7 @@ function main(argv) {
   const repoUrl = `https://github.com/${repo}`;
   const now = new Date(), today = day(now.toISOString());
   const since = new Date(now - hours * 3600000).toISOString().slice(0, 19) + "Z";
-  const flakes = collect(gh, repo, since, crateDirs());
+  const flakes = collect(gh, ghWith(process.env.GITHUB_TOKEN, true), repo, since, crateDirs());
   const issues = JSON.parse(gh(["api", "--paginate", "--slurp", `repos/${repo}/issues?labels=${LABEL}&state=all&since=${addDays(today, -60)}T00:00:00Z&per_page=100`]))
     .flat().filter((i) => !i.pull_request).map((i) => ({ ...i, labels: i.labels.map((l) => l.name) }));
   const list = JSON.parse(readFileSync(LIST, "utf8"));
@@ -229,7 +244,7 @@ function main(argv) {
     console.log(`flake-quarantine: opened #${n} for ${o.test.name}`);
   }
   for (const u of p.update) {
-    gh(["api", "-X", "PATCH", `repos/${repo}/issues/${u.number}`, "-F", "body=@-"], issueBody(u.test, u.runs, u.created, repoUrl, noSkip(u.test)));
+    gh(["api", "-X", "PATCH", `repos/${repo}/issues/${u.number}`, "-F", "body=@-"], issueBody(u.test, u.runs, u.created, repoUrl, skipReason(u.test)));
     say(u.number, `Failed again, then passed on its retry: ${u.runs.slice(-3).map((r) => `${repoUrl}/actions/runs/${r}`).join(" ")}`);
   }
   for (const e of p.escalate) {
@@ -237,6 +252,13 @@ function main(argv) {
     say(e.number, `Escalated: ${e.why}.`);
   }
   if (p.add.length || p.remove.length) propose(list, p, repo);
+}
+
+// What a changed list does to the open list pull request: one in the queue is left alone (a force-push would drop it,
+// and reset every group behind it); an approved one is closed and a new one opened (an approval covers what it saw:
+// entries pushed after it would be queued unreviewed); else it is updated.
+export function listPrAction({ queued, approved }) {
+  return queued ? "leave" : approved ? "replace" : "update";
 }
 
 // The list's pull request, from QUARANTINE_BRANCH with the pins App's token: master's list plus the plan, exactly
@@ -249,10 +271,17 @@ function propose(list, p, repo) {
   const owner = repo.split("/")[0];
   const open = JSON.parse(app(["api", `repos/${repo}/pulls?state=open&base=master&head=${owner}:${QUARANTINE_BRANCH}&per_page=10`]));
   if (open.length > 1) throw new Error(`flake-quarantine: ${open.length} open pull requests from ${QUARANTINE_BRANCH} (at most one: look)`);
-  const pr = open[0] ?? null;
+  let pr = open[0] ?? null;
   if (pr) {
     const q = JSON.parse(app(["api", "graphql", "-f", "query=query($id: ID!) { node(id: $id) { ... on PullRequest { mergeQueueEntry { state } } } }", "-f", `id=${pr.node_id}`]));
-    if (q?.data?.node?.mergeQueueEntry) return console.log(`flake-quarantine: #${pr.number} is in the merge queue: left alone`);
+    const reviews = JSON.parse(app(["api", "--paginate", "--slurp", `repos/${repo}/pulls/${pr.number}/reviews?per_page=100`])).flat();
+    const act = listPrAction({ queued: !!q?.data?.node?.mergeQueueEntry, approved: reviews.some((r) => r.state === "APPROVED") });
+    if (act === "leave") return console.log(`flake-quarantine: #${pr.number} is in the merge queue: left alone`);
+    if (act === "replace") {
+      app(["api", `repos/${repo}/issues/${pr.number}/comments`, "-F", "body=@-"], "Closed by the flake quarantine: the list has changed since this was approved; the new list is in a new pull request, for its own review.");
+      app(["api", "-X", "PATCH", `repos/${repo}/pulls/${pr.number}`, "-f", "state=closed"]);
+      pr = null;
+    }
   }
   writeFileSync(LIST, JSON.stringify(nextList(list, p), null, 2) + "\n");
   if (git("diff", "--name-only") !== "test/quarantine.json") throw new Error("flake-quarantine: the change isn't exactly test/quarantine.json");
