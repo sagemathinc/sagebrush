@@ -198,6 +198,9 @@ def _report(e, line, col):
         _sys.stdout.write("%s\n" % _wrap("Runtime error: %s" % e, 0, 0))
     else:
         um = _re.search(r"local variable '([A-Za-z_][A-Za-z0-9_]*)'", str(e)) if isinstance(e, UnboundLocalError) else None
+        if um is None and isinstance(e, NameError):
+            # (the same read from a lambda the code made, a long operator chain's operand: Python's free variable)
+            um = _re.search(r"free variable '([A-Za-z_][A-Za-z0-9_]*)'", str(e))
         if um:
             # a function's local read before it is assigned: Magma's words
             v = um.group(1)
@@ -388,6 +391,24 @@ def _is_intrinsic_name(name):
         import _magma_names
         _INTRINSIC_NAMES = frozenset(_magma_names.NAMES.split() + _magma_names.EXTRA.split())
     return name in _INTRINSIC_NAMES
+
+
+def _uninitialized(name, pos=None):
+    """A comprehension's set reading its own loop variable: Magma's error at
+    that read, when it is evaluated (src/magma.ts comprehension)."""
+    raise MagmaError("Variable '%s' has not been initialized" % name, None, True, pos)
+
+
+def _read_at(f, pos):
+    """f(), the outermost set of a comprehension reading a name of an inner
+    clause from outside it: an undeclared one is said at this read, as
+    Magma says it (src/magma.ts comprehension)."""
+    try:
+        return f()
+    except NameError as e:
+        if getattr(e, "_mpos", None) is None:
+            e._mpos = pos
+        raise
 
 
 def _capture(read, name, pos=None):
@@ -672,11 +693,17 @@ def _coerce_after(R, x, pos=None):
 
 
 def _cycle(items, pos=None):
-    """The cycle (a, b, ...): Magma makes one only in a permutation group's
+    """The commutator (x, y) of permutations; the cycle (a, b, ...): Magma makes one only in a permutation group's
     context; elsewhere its error depends on the last item's type, as Magma
     2.18-5's does (checked against it: an integer is "No permutation group
     context", an element of a ring or a tuple "Bad arguments", a string,
     boolean, collection or structure "No constructor")."""
+    if all(isinstance(g, _MPerm) for g in items) and all(g.G.n == items[0].G.n for g in items):
+        # (x, y): the commutator x^-1 y^-1 x y, and (x, y, z) is ((x, y), z), as Magma's
+        c = items[0]
+        for g in items[1:]:
+            c = c._inverse() * g._inverse() * c * g
+        return c
     t = _type_name(items[-1]) or _type(items[-1])
     if t == "GrpPermElt":
         raise MagmaError("Bad arguments to cycle or commutator construction", "elt< ... >", True, pos)
@@ -1219,7 +1246,7 @@ def _own_refusal():
 
 def _is_copied(x):
     """Whether _own copies x part by part (records too: HARD-319-1)."""
-    return isinstance(x, (MSeq, MSet, MTuple, MRec))
+    return isinstance(x, (MSeq, MSet, MTuple, MRec, MList))
 
 
 def _copied_parts(v):
@@ -1283,6 +1310,8 @@ def _own(v, name=None, depth=0):
         return s
     if isinstance(v, MTuple):
         return MTuple([_own(x, None, depth + 1) for x in v])
+    if isinstance(v, MList):
+        return MList([_own(x, None, depth + 1) for x in v])
     if isinstance(v, MRec):
         return v._copy(depth)
     return v
@@ -1893,6 +1922,30 @@ def _assign_path(obj, path, val):
                 obj._set(i, _assign_path(obj._get(i, pos), path[1:], val), pos)
             return obj
         raise _no_attributes(i, pos)
+    if isinstance(obj, MList):
+        # (L[i] := v for i in 1 .. #L + 1, as Magma's; else its words)
+        if isinstance(i, bool) or not isinstance(i, int):
+            raise MagmaError("Bad list index type", ":=", False, pos)
+        if not 1 <= i <= len(obj) + 1:
+            raise MagmaError("List index out of range", ":=", False, pos)
+        if len(path) == 1:
+            new = val if val is _DELETE else _own(val)
+        else:
+            if i == len(obj) + 1:
+                raise MagmaError("Illegal indexing of non-existent component", ":=", False, pos)
+            try:
+                new = _assign_path(obj[i - 1], path[1:], val)
+            except MagmaError as e:
+                if e.where == ":=" and pos is not None:
+                    e.pos = pos  # (said at the first "[", as Magma says it)
+                raise
+        if new is _DELETE:
+            raise MagmaError("deleting a list's element is not supported yet", ":=", True, pos)
+        if i == len(obj) + 1:
+            obj.append(new)
+        else:
+            obj[i - 1] = new
+        return obj
     if isinstance(obj, MRange):
         obj = _as_seq(obj)
     if obj is None:
@@ -2176,6 +2229,7 @@ class MRec:
             _IN_REC[0] -= 1
 
     def _str1(self, indent, tail):
+        followed, _FOLLOWED[0] = _FOLLOWED[0], False
         head = "rec<%s | " % _format_name(self.fmt)
         names = [n for n in self.fmt.names if n in self.vals]
         if not names:
@@ -2196,7 +2250,13 @@ class MRec:
                 lines.append(pad + start + _nested(v, _tuple_str, v, indent + step, indent + step + len(start), "", indent + 2 * step))
             else:
                 lines.append(pad + start + _str(v, indent + (step if deep else 2 * step), indent + step + len(start)))
-        return _close(head + "\n" + ",\n".join(lines), ">", indent + step) + tail
+        # (a last field that is a sequence or a set printed on one line, with
+        # nothing after the record: its bracket in column 79 takes the > in
+        # column 80, as Magma's; a string ending in "]", or a record
+        # followed by a comma or in a tuple, doesn't: checked against Magma)
+        last = self.vals[names[-1]]
+        bracket = not tail and not followed and isinstance(last, (MSeq, MSet)) and not _multiline(last)
+        return _close(head + "\n" + ",\n".join(lines), ">", indent + step, bracket) + tail
 
 
 def _rec(fmt, assigns, pos=None):
@@ -2337,6 +2397,19 @@ class MMap:
         # lift the map over its elements, including for an empty set.
         if isinstance(x, MSet) and not _in(x, self.dom):
             return _map_set_image(self, x)
+        if _is_perm_group(x) or _is_struct(x):
+            try:
+                element = _in(x, self.dom)
+            except MagmaError:
+                element = False
+            if not element:
+                # (a subgroup of a permutation group domain: its image, h(G), which Magma computes and Sagebrush
+                # doesn't yet; any other structure that isn't an element of the domain: Magma's error)
+                # (at the call's "(", as Magma says it)
+                at = _CALLPOS[-1][0] if _CALLPOS else None
+                if _is_perm_group(x) and _is_perm_group(self.dom) and _perm_subgroup(x, self.dom):
+                    raise MagmaError("the image of a GrpPerm under a map is not supported yet", "map application", True, at)
+                raise MagmaError("Element is not in the domain of the map", "map application", True, at)
         if self.parts is not None:
             return self.parts[1](self.parts[0](x))
         if self.inverse_of is not None:
@@ -3836,8 +3909,8 @@ def _in(x, s, pos=None, op="in"):
             raise
     if isinstance(s, str):
         return x in s
-    if isinstance(s, MTuple):
-        raise _bad_types(op, (x, s), pos)
+    if isinstance(s, (MTuple, MList)):
+        raise _bad_types(op, (x, s), pos)  # (Magma has no membership in a tuple or a list)
     if isinstance(s, (MSeq, MRange, MSet)) and isinstance(getattr(s, "universe", None), _MVectorSpace):
         # (over a declared vector space: x coerced into it first, as V!x,
         # then compared; one that doesn't go in is Magma's error)
@@ -4572,8 +4645,17 @@ def _coerce(R, x, pos=None):
         raise
 
 
-def _apply(f, x):
-    return f(x)
+def _apply(f, x, pos=None):
+    """x @ f, its "@" at pos: the application being made there (_CALLPOS),
+    so that a map's error is said at the "@", as Magma's, not at an
+    enclosing call's "("."""
+    if pos is None:
+        return f(x)
+    _CALLPOS.append((pos, None))
+    try:
+        return f(x)
+    finally:
+        _CALLPOS.pop()
 
 
 # ------------------------------------------------------------------ reals
@@ -4962,7 +5044,17 @@ def _atomic(v):
         return True
     if isinstance(v, MTuple):
         return _nested(v, lambda: all(_atomic(x) for x in v))
+    if isinstance(v, _smod.EllipticCurvePoint):
+        # (a rational point, (x : y : 1): Magma lists them on lines of 80, as [ P, Q ], not one to a line)
+        return True
     return False
+
+
+def _no_set_of_sets(v):
+    """Magma prints a set (or multiset) of two or more sets in an order of its own, which depends on how the set was
+    made: two equal sets can print differently. Not modelled, so refused wherever it would be printed, not guessed."""
+    if isinstance(v, MSet) and v.kind in ("set", "multi") and len(v.items) > 1 and any(isinstance(x, MSet) for x in v.items):
+        raise MagmaError("printing a set of sets is not supported yet")
 
 
 def _inline(v, in_tuple=False):
@@ -4981,6 +5073,7 @@ def _inline1(v, in_tuple):
         return _range_str(v)
     if isinstance(v, MRec):
         return v._str(0)  # (one without fields: rec<F | >)
+    _no_set_of_sets(v)
     if isinstance(v, (MSeq, MSet)):
         o, c = _brackets(v)
         items = _items(v)
@@ -5028,6 +5121,9 @@ _SPRINT = [None]
 
 
 _NOMOVE = [False]
+# (set while a tuple prints a part over lines: a record there is followed
+# by the tuple's ", " or ">", so its closer never takes column 80, _close)
+_FOLLOWED = [False]
 
 
 def _sprint_str(v, nowidth=True, col=None):
@@ -5088,10 +5184,24 @@ def _str1(v, indent, col, tail):
         if all(_atomic(x) for x in v):
             t = "[* " + ", ".join(_inline(x) for x in v) + " *]"
             return (t if _making_string() else _wrap(t, indent, indent)), False
-        if all(type(x).__name__ == "MList" for x in v):
-            return "[* " + ", ".join(_str(x, indent) for x in v) + " *]", False
+        # (as Magma lays a list out: an atomic element (or a list) goes on the line it reaches, after a space; any
+        # other on a line of its own, 4 deeper, and so does the first atomic element after it; the closing *] on a
+        # line of its own after such an element, else after a space; checked against Magma 2.18)
         pad = " " * (indent + 4)
-        return "[*\n" + ",\n".join(pad + _str(x, indent + 4) for x in v) + "\n" + " " * indent + "*]", False
+        out, struct, after = "[*", False, False
+        for k, x in enumerate(v):
+            comma = "," if k < len(v) - 1 else ""
+            if _atomic(x) or type(x).__name__ == "MList":
+                # (a list on a line of its own, or after an element on one, is laid out 4 deeper)
+                text = _inline(x) if _atomic(x) else _str(x, indent + 4 if struct else indent)
+                out += ("\n" + pad if after else " ") + text + comma
+                after = False
+            else:
+                # (its comma as the tail, laid out with its last chunk, as in a sequence: a record followed by one
+                # never takes column 80 for its closer, _close)
+                out += "\n" + pad + _str(x, indent + 4, None, comma)
+                struct = after = True
+        return out + ("\n" + " " * indent + "*]" if struct else " *]"), False
     if isinstance(v, MRange):
         return _range_str(v), False
     if getattr(v, "_classes_table", False):
@@ -5105,6 +5215,7 @@ def _str1(v, indent, col, tail):
         # (Magma lists a set of groups in an order of its own, and names
         # DihedralGroup(3) and Sym(3) as one group: not modelled)
         raise MagmaError("printing a set of permutation groups is not supported yet")
+    _no_set_of_sets(v)
     if isinstance(v, (MSeq, MSet)):
         o, c = _brackets(v)
         raw = v.ordered() if isinstance(v, MSet) else list(v)
@@ -5171,10 +5282,11 @@ def _multiline(v, depth=0):
     return False
 
 
-def _close(text, closer, pad):
+def _close(text, closer, pad, bracket=False):
     """text (a record printed over lines) with its closer added as Magma's
     record printer adds it, after its last field is laid out: at the end
-    of the last line if it ends before column 79; else the line's last
+    of the last line if it ends before column 79 (or in it with a
+    sequence's or set's bracket); else the line's last
     word moves to a new line at the record's field indentation `pad` when
     _flow would move it (as "8>>>"), or the closer goes there after a
     backslash (checked against Magma 2.18, CORR-4F1-2)."""
@@ -5183,7 +5295,9 @@ def _close(text, closer, pad):
     nl = text.rfind("\n")
     line = text[nl + 1:]
     c = len(line)
-    if c < WIDTH - 1:
+    if c < WIDTH - 1 or (c == WIDTH - 1 and bracket and line.endswith(("]", "}"))):
+        # (a sequence's or set's bracket in column 79 takes the closer in
+        # column 80; an integer, rational or string there doesn't: Magma 2.18)
         return text + closer
     s = line.rfind(" ") + 1
     if s > pad and (2 * (s - pad) > WIDTH - pad and s > 2 * pad or s >= WIDTH - 1):
@@ -5219,7 +5333,11 @@ def _tuple_str(v, indent, col, tail, cont=None):
             # (made before the text before it is laid out: printf's first
             # chunk flag kept for that text, _sprint_str)
             keep, _NOMOVE[0] = _NOMOVE[0], False
-            first, rest = _str(p, indent).split("\n", 1)
+            _FOLLOWED[0] = isinstance(p, MRec)
+            try:
+                first, rest = _str(p, indent).split("\n", 1)
+            finally:
+                _FOLLOWED[0] = False
             _NOMOVE[0] = keep
             c = flush(text, first, c)
             out.append("\n" + rest)
@@ -5329,13 +5447,28 @@ def _print_line(vals):
     out = ""
     for k, v in enumerate(vals):
         if k:
-            out += " " if _atomic(vals[k - 1]) else "\n"
+            # (after a value on the line, a space where the line has room; after one that reached column 80,
+            # nothing: the next value's own layout starts the new line, as Magma's (a long point, then the next
+            # on the line below; a matrix or a "\n" with no blank line before it))
+            if _atomic(vals[k - 1]):
+                out += " " if len(out) - (out.rfind("\n") + 1) < WIDTH else ""
+            else:
+                out += "\n"
             if getattr(v, "_magma_block", False) and _atomic(vals[k - 1]):
                 out += "\n"  # a group starts on its own line
         col = len(out) - (out.rfind("\n") + 1)
         # (ConjugacyClasses' sequence, as its table: printed as a value of
         # its own only, _str1)
-        out += v._table() if getattr(v, "_classes_table", False) else _str(v, 0, col)
+        if col >= WIDTH and not isinstance(v, str):
+            # (after a full line, the value starts the next line, laid out from its first column, as Magma's: print P, []
+            # puts [] on a line of its own, and print P, g a polynomial g at column 1, not as its own continuation)
+            text = "\n" + (v._table() if getattr(v, "_classes_table", False) else _str(v, 0, 0))
+        else:
+            text = v._table() if getattr(v, "_classes_table", False) else _str(v, 0, col)
+            if col >= WIDTH and text and text[0] != "\n":
+                # (a string: on the next line, unless it starts one itself)
+                text = "\n" + text
+        out += text
     _sys.stdout.write(out + "\n")
 
 
@@ -6852,6 +6985,9 @@ def Degree(f):
         return f._magma_degree()
     if _is_perm_group(f):
         return f.n  # (a permutation group's degree: the points it acts on)
+    if isinstance(f, _MPerm):
+        # (a permutation's degree, as Magma 2.18-5's: the number of points it moves)
+        return sum(1 for i, j in enumerate(f.images) if i + 1 != j)
     raise MagmaError("Degree: bad argument")
 
 
@@ -9555,6 +9691,11 @@ def IsPrimitive(x):
 # sequence, and the statement Append(~S, x) assigns it back to S.
 
 def Append(s, x):
+    if isinstance(s, MList):
+        # (a list has no universe: any value goes in, as Magma's)
+        t = _own(s)
+        t.append(_own(x))
+        return t
     x = _lift("Append", s, x, "Cannot coerce element into the universe")
     s = _own(s) if isinstance(s, MSeq) else _as_seq(s)
     s.append(x)
@@ -10241,6 +10382,13 @@ class MList(list):
         return _str(self)
 
 
+def _list(items):
+    """[* a, b, ... *] and [* e : x in S *]: a list of the values, copied when the list is assigned or passed, as
+    a sequence literal's and comprehension's are (_own), so that a large one fits the heap. (A loop over a literal
+    sees a later change to a variable in it, as a loop over a sequence literal does: tracked in the backlog.)"""
+    return MList(items)
+
+
 def _qexp(a, prec):
     return _smod._qexp([int(t) for t in a], prec)
 
@@ -10426,7 +10574,7 @@ class _MNumberField(_snf.NumberField_absolute):
     def _fvar(self):
         # the defining polynomial's variable as its ring prints it now (P.1
         # for the global P holding an unnamed ring, as Magma prints it)
-        r = self._fring
+        r = _zz_poly_ring_named() if isinstance(self._fring, str) else self._fring
         return r._repr_name() if hasattr(r, "_repr_name") else self._var
 
     def _magma_names(self, names):
@@ -10592,7 +10740,27 @@ def QuadraticField(d):
     s = _squarefree_part(d)
     if s in (0, 1):
         raise MagmaError("QuadraticField of a square (Magma's rational field) is not supported yet")
-    return _MNumberField([-s, 0, 1], quadratic=True)
+    K = _MNumberField([-s, 0, 1], quadratic=True)
+    # (its defining polynomial is in the session's polynomial ring over the integers, as Magma 2.18-5 has it: it
+    # prints as $.1^2 - 5, P.1^2 - 5 for an unnamed ring a global P holds, w^2 - 5 once the ring is named w, even
+    # later: the ring is found when it prints, _zz_poly_ring_named, and never remembered here, so a function
+    # field made later keeps its own polynomial ring's names)
+    K._fring = "ZZ"
+    return K
+
+
+def _zz_poly_ring_named():
+    """The polynomial ring over the integers as it prints now.  Magma has one;
+    Sagebrush has the session's (_zq_ring), a function field's over the
+    integers and one ChangeRing made: the first whose variable has a name
+    (or a global holding it, P.1), else the session's, $.1."""
+    key = _fun_base_key(_ZZ)
+    F = _FUN_LIVE.get(key)
+    zq = _zq_ring(_sp.ZZ)
+    for r in (zq, _FUN_POLY_BY_BASE.get(key), F._integer_ring if F is not None else None):
+        if r is not None and hasattr(r, "_repr_name") and r._repr_name() != "$.1":
+            return r
+    return zq
 
 
 # (the degree of a cyclotomic field built: Phi_n is made in O(2^k d) steps
@@ -12505,6 +12673,19 @@ def _conjugacy_classes(G):
     (lib/_magma_classes.py, loaded when first used)."""
     import _magma_classes
     return _magma_classes.conjugacy_classes(G)
+
+
+def _perm_subgroup(H, G):
+    """Whether the permutation group H is a subgroup of G (same degree, its
+    generators in G); undecided (a membership test the engine refuses, as
+    for a large degree) counts as a subgroup, so its image is refused in
+    words, never Magma's not-in-the-domain error on a guess."""
+    if H.n != G.n:
+        return False
+    try:
+        return all(_in(_MPerm(H, tuple(g)), G) for g in _groups().gens_of(H))
+    except (MagmaError, ValueError, MemoryError):
+        return True
 
 
 def _is_perm_group(x):

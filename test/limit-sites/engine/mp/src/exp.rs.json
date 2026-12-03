@@ -1,0 +1,27 @@
+{
+ "engine/mp/src/exp.rs :: from_parts :: if !neg && m <= i64::MAX as u64 { #0": {
+  "class": "none",
+  "owner": "mpmath core (@sagebrush-sage2)",
+  "reason": "a test, a cache's size bound or a saturation: refuses nothing"
+ },
+ "engine/mp/src/exp.rs :: promotion_at_the_i64_edge_both_signs :: assert_eq!(min.neg().add_i64(-1), Exp::S(i64::MAX)); #0": {
+  "class": "none",
+  "owner": "mpmath core (@sagebrush-sage2)",
+  "reason": "a test, a cache's size bound or a saturation: refuses nothing"
+ },
+ "engine/mp/src/exp.rs :: promotion_at_the_i64_edge_both_signs :: assert_eq!(one_past.add_i64(-1), Exp::S(i64::MAX)); #0": {
+  "class": "none",
+  "owner": "mpmath core (@sagebrush-sage2)",
+  "reason": "a test, a cache's size bound or a saturation: refuses nothing"
+ },
+ "engine/mp/src/exp.rs :: promotion_at_the_i64_edge_both_signs :: let max = Exp::S(i64::MAX); #0": {
+  "class": "none",
+  "owner": "mpmath core (@sagebrush-sage2)",
+  "reason": "a test, a cache's size bound or a saturation: refuses nothing"
+ },
+ "engine/mp/src/exp.rs :: promotion_at_the_i64_edge_both_signs :: let one_past = max.add_i64(1); #0": {
+  "class": "none",
+  "owner": "mpmath core (@sagebrush-sage2)",
+  "reason": "a test, a cache's size bound or a saturation: refuses nothing"
+ }
+}
