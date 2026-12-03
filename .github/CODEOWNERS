@@ -9,6 +9,13 @@
 /.github/workflows/cloud-*.yml         @williamstein
 /web/cloud/deploy/                     @williamstein
 /web/cloud/auto-dev/                   @williamstein
+/web/cloud/keys/**                     @williamstein
+/web/cloud/share/signer.ts             @williamstein
+/web/cloud/site/src/index.ts           @williamstein
+/web/cloud/site/src/prod.ts            @williamstein
+/web/cloud/site/src/dev.ts             @williamstein
+/scripts/test-session-lookup-census.mjs  @williamstein
+/scripts/test-signer-gate-census.mjs    @williamstein
 /web/cloud/*/cloudflare.config.ts      @williamstein
 /web/cloud/sync/releases.json          @williamstein
 /web/cloud/sync/dev-dbsize-probe.mjs   @williamstein

@@ -376,8 +376,8 @@ const unsafeSweepPaths = [
   /^\.github\/workflows\/ci\.yml$/,
 ];
 const unsafeSweep = full || matches(unsafeSweepPaths);
-// The engine's full passes (engine-node, engine-language, engine-modes: the Node, language and mode suites again, on the
-// engine built in this run): every master or track/** integration push, a pull request whose changes rebuild the engine (wasm_build), and the
+// The engine's full passes (node-tests and language-node on the engine built in this run, with the CLI and engine-wasm's
+// smoke first; engine-modes: the mode suites again on it): every master or track/** integration push, a pull request whose changes rebuild the engine (wasm_build), and the
 // long tier.  Another pull request's engine is byte-identical to the published pin its ordinary suites already ran on,
 // so the pass would repeat them.  engine-wasm, which they need, still runs where it did (engine_smoke: the engine's
 // changes, the full tier and a pull request touching the engine's runtime, src/runtime/); a pull request's passes only
@@ -555,6 +555,12 @@ if (prLight) {
 // (the LaTeX group's caps, checked only in web-artifacts: a pull request changing the group's inputs keeps that job,
 // light or not; elsewhere it follows the full tier, as before)
 outputs.latex_budget = event === "pull_request" && matches(latexBudgetPaths);
+// node-tests on every pull request, whatever it changes and light or not (William, Dec 2 2026: node-tests and the former
+// engine-node, now one job (#3290), were 72% of the failed merge groups in a week, each a pull request whose
+// affected-only run had skipped them, e.g. #3307's deleted file another suite read; it runs on GitHub's runners, free
+// for a public repository).  Elsewhere it follows node and engine_full as before.  A pull request that doesn't rebuild
+// the engine runs it on the published pins, which are its engine byte for byte.
+outputs.node_tests = outputs.node || outputs.engine_full || event === "pull_request";
 outputs.pr_light = prLight;
 // The desktop app's build in app.yml (its page, then Linux, macOS and Windows: about 27 job-minutes) under PR CI light:
 // a light pull request builds it only when it changes the app itself (app/, the pins it bundles, app.yml); its merge

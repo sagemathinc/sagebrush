@@ -135,15 +135,17 @@ function dataDir(raw: string | undefined): string {
 }
 
 /**
- * An exclusive lock held as long as the returned handle is open: an exclusive SQLite transaction on its own file, which
- * the operating system drops if the process dies.  Null if another process holds it.
+ * An exclusive lock held as long as the returned handle is open: SQLite's reserved lock on its own file (BEGIN
+ * IMMEDIATE, nothing written), which the operating system drops if the process dies.  Null if another process holds it.
+ * (Not BEGIN EXCLUSIVE: that also waits out every shared lock, and each contender holds one for a moment on its way
+ * in, so two at once could both be refused, e.g. two inits, neither making the admin.  Only one can hold the reserved
+ * lock, and a shared one never blocks it.  Nothing is written, so a crash leaves no journal to roll back.)
  */
 export function takeLock(file: string): Database | null {
   const db = new Database(file, { create: true });
   db.exec("PRAGMA busy_timeout = 0");
   try {
-    db.exec("BEGIN EXCLUSIVE");
-    db.exec("CREATE TABLE IF NOT EXISTS held (at INTEGER)");
+    db.exec("BEGIN IMMEDIATE");
     return db;
   } catch {
     db.close();
