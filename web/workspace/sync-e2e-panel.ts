@@ -241,7 +241,8 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
     const cancelled = () => no(Object.assign(new Error("setup was cancelled"), { code: "cancelled" }));
     if (stop.signal.aborted) return cancelled();
     stop.signal.addEventListener("abort", cancelled, { once: true });
-    d.show(...kids, h("p", {}, btn(yes, () => { try { onYes(); done(); } catch (e) { no(e); } }), " ", btn("They're different", () => no(differ()))));
+    const settle = (f: () => void) => { stop.signal.removeEventListener("abort", cancelled); f(); };
+    d.show(...kids, h("p", {}, btn(yes, () => settle(() => { try { onYes(); done(); } catch (e) { no(e); } })), " ", btn("They're different", () => settle(() => no(differ())))));
   });
 
   /** "Set up this browser from another device…": the new browser's side (N). The keys stay with the setup until it
@@ -406,7 +407,7 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
         if (reason) out.push(line(reason));
         out.push(h("p", {}, btn("Approve a new device…", () => void approveNew())));
       } else if (code === null || code === "no_device") out.push(line(NO_DEVICE), h("p", {}, btn("Set up this browser from another device…", () => void setUp())));
-      else if (code === "enroll_pending") out.push(line(SETUP_PENDING), btn("Start over…", () => void startOver()));
+      else if (code === "enroll_pending") out.push(line(SETUP_PENDING), h("p", {}, btn("Start over…", () => void startOver())));
       else if (code === "wrong_account") out.push(line(WRONG_ACCOUNT), resetBtn());
       else if (code === "forked" || code === "chain_fork" || code === "chain_reset" || code === "chain_unanchored") out.push(line(FORKED), resetBtn());
       else out.push(line("Can't check end-to-end encryption right now."));
