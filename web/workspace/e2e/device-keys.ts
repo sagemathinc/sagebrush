@@ -531,6 +531,16 @@ async function pendingDelete(key: string): Promise<void> {
   tx.objectStore("pending").delete(key);
   await done(tx);
 }
+/** Delete N's record only if it is still session `session`'s and before phase 5 (compare-and-delete, one transaction):
+ * a replaced or obsolete handle, a failed start or a stale-session clear never erases another session's record, nor a
+ * commit-uncertain one. */
+async function pendingDeleteSession(key: string, session: string): Promise<void> {
+  const tx = (await open()).transaction("pending", "readwrite");
+  const st = tx.objectStore("pending");
+  const cur = (await req(st.get(key))) as PendingN | undefined;
+  if (cur && cur.session === session && !cur.commit) st.delete(key);
+  await done(tx);
+}
 /** The same commit-uncertain record: the session, its creation and its committed add (a Start over and a new setup
  * make another record, or none). */
 const sameCommit = (a: PendingN | undefined, b: PendingN): boolean =>
@@ -573,7 +583,7 @@ export class NewDeviceEnrollment {
     if (await get<DeviceRecord>("devices", c.account)) throw new DeviceKeysError("exists", "this browser already has a device for the account");
     const old = await pendingGet<PendingN>(nKey(c.account));
     if (old?.commit) throw new DeviceKeysError("enroll_pending", "finishing an earlier setup: reload, or choose Start over");
-    if (old) await pendingDelete(nKey(c.account));
+    if (old) await pendingDeleteSession(nKey(c.account), old.session);
     const k = await newDeviceKeys();
     const rec: DeviceRecord = { id: newId(), created: Date.now(), ...k };
     const device: EnrollDevice = { id: rec.id, name, kind: "browser", sign: b64(rec.signRaw), kem: b64(rec.kemRaw) };
@@ -585,7 +595,7 @@ export class NewDeviceEnrollment {
       await mailPost(t, session, 1, { v: 1, account: c.account, device, commit: await commitOf(device, nN) });
     } catch (e) {
       release();
-      await pendingDelete(nKey(c.account)).catch(() => {});
+      await pendingDeleteSession(nKey(c.account), session).catch(() => {});
       throw e;
     }
     return new NewDeviceEnrollment(session, c.account, { aud: c.aud, account: c.account }, rec, device, nN, t, release);
@@ -651,7 +661,7 @@ export class NewDeviceEnrollment {
     if (this.#phase >= 5) throw new EnrollError("stale", "setup is finishing: it can't be cancelled now");
     this.#phase = 0;
     this.#nN.fill(0);
-    await pendingDelete(nKey(this.account));
+    await pendingDeleteSession(nKey(this.account), this.session);
     this.#release();
   }
 
@@ -680,7 +690,7 @@ async function reconcileN(account: string, t: Transport): Promise<{ state: "devi
   if (!p) return { state: "none" };
   if (!p.commit) {
     // (before phase 5: a stale session is simply cleared, H2's pre-phase-5 rule)
-    if (Date.now() - p.created > SESSION_MS) await pendingDelete(nKey(account));
+    if (Date.now() - p.created > SESSION_MS) await pendingDeleteSession(nKey(account), p.session);
     return { state: "none" };
   }
   const E = e2eCore();

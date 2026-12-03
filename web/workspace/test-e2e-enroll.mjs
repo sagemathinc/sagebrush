@@ -462,6 +462,39 @@ try {
   })`);
   ok(typeof cGw.ok?.device === "string" && cGl.code === "stale" && gone2.ok?.paused === null && gone2.ok?.kept === true,
     "N: a reconciliation that finds another entry at h+1 erases only its own record: a new setup begun while it waited is kept", { cGw, cGl, gone2 });
+  // ---- pending-record ownership before phase 5: a handle cleans up only its own session's record
+  const own = await PGl.ev(`code(async () => {
+    const id = await idOf("D");
+    const rec = async () => {
+      const db = await new Promise((ok, no) => { const r = indexedDB.open("sagebrush-e2e-v1"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+      const v = await new Promise((ok, no) => { const q = db.transaction("pending").objectStore("pending").get("N:" + id); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
+      db.close();
+      return v?.session ?? null;
+    };
+    // (an obsolete handle's cancel: the replacement's record is kept; the replacement's own cancel removes it)
+    const one = await K.DeviceKeys.enroll("one", id, transport("D"));
+    const two = await K.DeviceKeys.enroll("two", id, transport("D"));
+    await one.cancel();
+    const afterOld = (await rec()) === two.session;
+    await two.cancel();
+    const afterOwn = (await rec()) === null;
+    // (a start whose first mailbox post fails after a replacement took the record: its cleanup keeps the replacement's)
+    let reachedA, failA;
+    const atPost = new Promise((r) => { reachedA = r; });
+    const gate = new Promise((r) => { failA = r; });
+    const base = transport("D");
+    const tA = async (...a) => { if (a[0] === "POST" && String(a[1]).includes("/e2e/enroll/") && String(a[1]).endsWith("/1")) { reachedA(); await gate; return { status: 500, json: {} }; } return base(...a); };
+    const startA = K.DeviceKeys.enroll("x", id, tA).then(() => "fulfilled", (e) => "rejected:" + (e?.code ?? e));
+    await atPost;
+    const b = await K.DeviceKeys.enroll("y", id, transport("D"));
+    failA();
+    const a = await startA;
+    const raced = a.startsWith("rejected") && (await rec()) === b.session;
+    await b.cancel();
+    return { afterOld, afterOwn, raced, a };
+  })`);
+  ok(own.ok?.afterOld === true && own.ok?.afterOwn === true && own.ok?.raced === true,
+    "N: before phase 5 a handle removes only its own session's record (an obsolete handle's cancel; a failed start after a replacement)", own);
 } finally {
   await B.close?.();
   for (const s of servers) s.close();
