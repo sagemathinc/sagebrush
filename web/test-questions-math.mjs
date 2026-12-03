@@ -1,6 +1,6 @@
 // ci: checks.3 order=151
 // The questions preview's text with math (web/questions/index.html, mathSegments and setMath): a
-// prompt, feedback, Sage's latex() of an answer, or another student's stored attempt in the grader's
+// prompt, feedback, Sage's latex() of an answer, or another student's stored attempt in the instructor's
 // view is never parsed as HTML. mathSegments splits text into text, $math$, $$display$$ and `code`
 // parts, and setMath builds each part as a node; no innerHTML is left on the way.
 //   node web/test-questions-math.mjs

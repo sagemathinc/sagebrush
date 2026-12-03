@@ -317,7 +317,7 @@ const course = new MockCourseService("sagebrush-questions-preview-v1");
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 // Text with math (a prompt, feedback we write): $...$ and $$...$$ become typeset math, `...` becomes code, and everything else is
 // text. It is never parsed as HTML, whoever wrote it (a prompt, Sage's latex() of an answer, another
-// student's stored attempt in the grader's view): the parts are built as nodes.
+// student's stored attempt in the instructor's view): the parts are built as nodes.
 // <math-segments>
 function mathSegments(s) {
   const out = [], re = /\$\$([^$]+)\$\$|\$([^$]+)\$|`([^`]+)`/g;
