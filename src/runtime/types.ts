@@ -4860,10 +4860,12 @@ let unionOf: (a: any, b: any) => any;
 // __mro_entries__, never an isinstance() class. Substituting type variables
 // isn't done yet: refused.
 export class PyGenericAlias {
-  // (starred: *list[int], what unpacking an alias gives; params: the
-  // computed __parameters__, kept once computed)
-  starred = false;
-  params: any[] | undefined = undefined;
+  // ($starred: *list[int], what unpacking an alias gives; $params: the
+  // computed __parameters__, kept once computed; both $-named, so never in
+  // a subclass instance's __dict__ nor found by a name matching them, as
+  // origin and args, the layout's fields, subclassable below)
+  $starred = false;
+  $params: any[] | undefined = undefined;
   constructor(public origin: any, public args: any[]) {}
 }
 // (the __class_getitem__ of the builtins that are generic, as CPython 3.14's:
@@ -4905,7 +4907,7 @@ T.GenericAlias = genericAliasType;
     if (m === undefined || m === null) return repr(t);
     return m === "builtins" ? str(qn) : `${str(m)}.${str(qn)}`;
   };
-  method(ga, "__repr__", (a: PyGenericAlias) => `${a.starred ? "*" : ""}${typeRepr(a.origin)}[${a.args.length ? a.args.map(argRepr).join(", ") : "()"}]`);
+  method(ga, "__repr__", (a: PyGenericAlias) => `${a.$starred ? "*" : ""}${typeRepr(a.origin)}[${a.args.length ? a.args.map(argRepr).join(", ") : "()"}]`);
   // (as CPython's ga_getattro: a str subclass's name is one of the alias's own by its value, then found as the type
   // lookup finds it, by its hash and equality whatever the key's spelling, and nothing by an unhashable one or a
   // failing comparison, typeLookupKey; any other name passed on as it is)
@@ -4935,12 +4937,12 @@ T.GenericAlias = genericAliasType;
   });
   getset(ga, "__origin__", (a) => a.origin);
   getset(ga, "__args__", (a) => tuple(a.args));
-  getset(ga, "__unpacked__", (a) => a.starred);
-  getset(ga, "__typing_unpacked_tuple_args__", (a) => (a.starred && a.origin === T.tuple ? tuple(a.args) : null));
+  getset(ga, "__unpacked__", (a) => a.$starred);
+  getset(ga, "__typing_unpacked_tuple_args__", (a) => (a.$starred && a.origin === T.tuple ? tuple(a.args) : null));
   // (unpacking, *list[int]: one starred alias, as CPython's ga_iter)
   method(ga, "__iter__", (a: PyGenericAlias) => {
     const s = new PyGenericAlias(a.origin, a.args);
-    s.starred = true;
+    s.$starred = true;
     return O.iter([s]);
   });
   // (the type variables among the args, nested ones too, in order, each
@@ -4983,12 +4985,12 @@ T.GenericAlias = genericAliasType;
     return out;
   };
   // (computed once, when first asked for and it succeeds, then kept)
-  const paramsOf = (a: PyGenericAlias): any[] => (a.params ??= tuple(params(a.args)));
+  const paramsOf = (a: PyGenericAlias): any[] => (a.$params ??= tuple(params(a.args)));
   getset(ga, "__parameters__", paramsOf);
   method(ga, "__mro_entries__", (a: PyGenericAlias, _bases: any) => tuple([a.origin]));
   method(ga, "__eq__", (a: PyGenericAlias, o: any) => {
     if (!(o instanceof PyGenericAlias)) return NotImplemented;
-    if (a.starred !== o.starred) return false;
+    if (a.$starred !== o.$starred) return false;
     return O.truth(O.eq(a.origin, o.origin)) && O.truth(O.eq(tuple(a.args), tuple(o.args)));
   });
   method(ga, "__hash__", (a: PyGenericAlias) => O.hashXor([O.hashExact(a.origin), O.hashExact(tuple(a.args))]));
@@ -5002,7 +5004,7 @@ T.GenericAlias = genericAliasType;
   });
   // (by its own type: a subclass's instance copies as one)
   method(ga, "__reduce__", (a: PyGenericAlias) => {
-    if (a.starred) raise(T.NotImplementedError, `reducing an unpacked alias (${repr(a)}) is not supported yet`);
+    if (a.$starred) raise(T.NotImplementedError, `reducing an unpacked alias (${repr(a)}) is not supported yet`);
     return tuple([typeOf(a), tuple([a.origin, tuple(a.args)])]);
   });
   method(ga, "__dir__", (a: PyGenericAlias) => {

@@ -436,12 +436,62 @@ def generic_alias_subclass_instance_attrs():
     return rows
 
 
+def _as_field(field, payload='__bases__'):
+    # (a name whose value is payload, hashing and comparing as field)
+    class _Field(str):
+        def __hash__(self):
+            return hash(field)
+
+        def __eq__(self, other):
+            return other == field
+    return _Field(payload)
+
+
+def _inst_dict(a):
+    # (the instance's own __dict__, by object's lookup: '__dict__' is not one of the alias's own names)
+    try:
+        return sorted(object.__getattribute__(a, '__dict__'))
+    except AttributeError:
+        return 'no __dict__'
+
+
+def generic_alias_internal_fields_not_attrs():
+    # (the instance dict the alias's own names look into is the instance's __dict__ alone: a name hashing and
+    # comparing as one of the runtime's fields of the alias (its origin, args, starred flag, parameters) or of a super
+    # object finds nothing, while a value the program set there is found; the alias still reads its own state)
+    from types import GenericAlias
+    class Alias(GenericAlias):
+        pass
+    fields = ('starred', 'origin', 'args', 'params', 'parameters', '$starred', '$params', '$cls', 'unpacked')
+    rows = []
+    for label, a in (('Alias', Alias(list, int)), ('unpacked', next(iter(Alias(list, int)))),
+                     ('parametrized', Alias(list, int)), ('list', list[int])):
+        if label == 'parametrized':
+            a.__parameters__
+        rows.append((label, _inst_dict(a)))
+        for f in fields:
+            rows.append((label, f) + _four(a, _as_field(f)))
+    a = Alias(list, int)
+    a.starred = 'user value'
+    a.params = 'user params'
+    rows.append(('set', _inst_dict(a), repr(a), a.__unpacked__, a.__parameters__, a == list[int]))
+    for f in ('starred', 'params', 'origin'):
+        rows.append(('set', f) + _four(a, _as_field(f)))
+    rows.append(('set', 'starred as itself') + _four(a, 'starred'))
+    c = _Child()
+    for label, s in (('bound', super(_Child, c)), ('unbound', super(_Child)), ('type', super(_Child, _Child))):
+        for f in ('cls', 'obj', 'starred'):
+            rows.append((label, f) + _four(s, _as_field(f, '__thisclass__')))
+    return rows
+
+
 CASES = (attr_path, attr_weakref, attr_metadata, attr_subclass, weakref_native_bases, namespace_marker_kept,
          str_alias_names, weakref_native_descendants, hook_gets_the_name, attribute_error_keywords,
          basic_weakref_shared, no_weakref_on_varsize, failed_class_lookup_metadata,
          super_attrs_by_str_subclass_name, generic_alias_attrs_by_str_subclass_name,
          generic_alias_attrs_by_custom_hash_name, super_attrs_by_custom_hash_name, generic_alias_lookup_by_non_str,
-         super_attrs_by_equal_name, generic_alias_attrs_by_equal_name, generic_alias_subclass_instance_attrs)
+         super_attrs_by_equal_name, generic_alias_attrs_by_equal_name, generic_alias_subclass_instance_attrs,
+         generic_alias_internal_fields_not_attrs)
 
 for i, case in enumerate(CASES, 1):
     if len(sys.argv) == 1 or str(i) in sys.argv[1:]:
