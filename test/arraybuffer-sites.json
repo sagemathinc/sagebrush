@@ -962,7 +962,7 @@
   {"key":"src/runtime/memoryview.ts :: <module> :: tuple ( [ m . step * m . itemsize ] ) #0","before":"opaque","after":"absent","replacement":["src/runtime/memoryview.ts :: <module> :: tuple ( m . zeroDim ? [ ] : [ m . step * m . itemsize ] ) #0"],"reason":"the strides getter: () for a zero-dimensional view, else the one stride"},
   {"key":"src/runtime/memoryview.ts :: make :: new PyMemoryView ( x . obj , x . fmt , x . itemsize , x . start , x . n , x . step , x . readonly ) #0","before":"opaque","after":"absent","replacement":["src/runtime/memoryview.ts :: like :: new PyMemoryView ( m . obj , m . fmt , m . itemsize , m . start , m . n , m . step , readonly ) #0"],"reason":"a view copied with like(), which keeps the zero-dimensional flag: the same PyMemoryView construction, moved"},
   {"key":"src/runtime/types.ts :: <module> :: builtinType ( \"frozenset\" , [ object ] , ( x : any = undefined ) => ( x instanceof O . PySet && x . $frozen ? x : O . newSet ( x , true ) ) ) #0","before":"opaque","after":"absent","replacement":["src/runtime/types.ts :: <module> :: builtinType ( \"frozenset\" , [ object ] , ( x : any = undefined ) => x instanceof O . PySet ? ( x . $frozen && x . $cls === T . frozenset ? x : O . newSet ( O . … a1c82a12 #0"],"reason":"Review round of the memoryview, set and float fixes: the method was rewritten in place (CPython checks, a zero-dimensional view); it makes no new kind of store"},
-  {"key":"src/runtime/ops.ts :: dictCopy :: dictKeyOf ( d , k ) #0","before":"opaque","after":"absent","replacement":"none","reason":"dictCopy clones the storage with each entry's stored hash, as CPython's dict.copy: it reads the stored keys and entries and no longer converts each key back through dictKeyOf; it makes no new kind of store"}
+  {"key":"src/runtime/types.ts :: <module> :: method ( dict , \"popitem\" , ( d : PyDict ) => { if ( d . $m . size === 0 ) throw markRaised ( T . KeyError ( \"popitem(): dictionary is empty\" ) ) ; const mk = [… 4aef066d #0","before":"opaque","after":"absent","replacement":["src/runtime/types.ts :: <module> :: method ( dict , \"popitem\" , ( d : PyDict ) => { if ( d . $m . size === 0 ) throw markRaised ( T . KeyError ( \"popitem(): dictionary is empty\" ) ) ; const mk = [… d88db126 #0"],"reason":"dict.popitem: the same method, now uncounting the popped entry from the dict's deleted-entry count (CPython's popitem shortens the entries), which dict.copy reads; it makes no new kind of store"}
 ],
 "parity": {
   "src/compile.ts :: compile :: analyze ( mod ) #0": {"kind59":"clean","tsc7":"unresolved","reason":"the type graph is deeper than the type-level walk's depth cap (12 levels): the compiler's recursive AST and scope types; TypeScript 5.9's walk keeps a visited set and finished it"},
@@ -2112,7 +2112,7 @@
   "186b170474ae63a9": {"decl":"src/runtime/object.ts :: ObjMap.get","class":"allocates","via":"web/worker.ts :: obligation: ... ( sources . size ? { sources : [ ... sources ] } : { } ) #0"},
   "dbb9584f3bc63209": {"decl":"src/runtime/object.ts :: PyByteArray.class","class":"no-new-store"},
   "58745c008768412f": {"decl":"src/runtime/object.ts :: PyBytes.class","class":"no-new-store"},
-  "22c9058d49e41dce": {"decl":"src/runtime/object.ts :: PyDict.class","class":"no-new-store"},
+  "4461a7817a0cc0e6": {"decl":"src/runtime/object.ts :: PyDict.class","class":"no-new-store"},
   "d78e6715e9da08d9": {"decl":"src/runtime/object.ts :: arg","class":"allocates","via":"web/lib-lazy.ts :: get"},
   "3c1f1973458c8a3f": {"decl":"src/runtime/object.ts :: bindArgs","class":"allocates","via":"web/worker.ts :: obligation: ... ( sources . size ? { sources : [ ... sources ] } : { } ) #0"},
   "8bc985598b5b1d62": {"decl":"src/runtime/object.ts :: bindMethod","class":"allocates","via":"web/worker.ts :: obligation: ... ( sources . size ? { sources : [ ... sources ] } : { } ) #0"},
@@ -2201,7 +2201,7 @@
   "5855fa0f120ed07d": {"decl":"src/runtime/ops.ts :: classAttrOpt","class":"allocates","via":"web/lib-lazy.ts :: get"},
   "e802772dc558145c": {"decl":"src/runtime/ops.ts :: concatBytes","class":"allocates","via":"lib:lib.es5.d.ts :: Uint8ArrayConstructor.new(source)"},
   "ce6d7b4326a4e9c3": {"decl":"src/runtime/ops.ts :: delegateTo","class":"no-new-store"},
-  "206d4f964783c1aa": {"decl":"src/runtime/ops.ts :: dictCopy","class":"allocates","via":"web/worker.ts :: obligation: ... ( sources . size ? { sources : [ ... sources ] } : { } ) #0"},
+  "3044af82153ea718": {"decl":"src/runtime/ops.ts :: dictCopy","class":"allocates","via":"web/worker.ts :: obligation: ... ( sources . size ? { sources : [ ... sources ] } : { } ) #0"},
   "6d3b08948ff0aba3": {"decl":"src/runtime/ops.ts :: dictGetitem","class":"allocates","via":"src/runtime/ops.ts :: dictMissing"},
   "7b560ba085e0ad96": {"decl":"src/runtime/ops.ts :: dictIter","class":"no-new-store"},
   "9337dee0993dddf0": {"decl":"src/runtime/ops.ts :: dictMissing","class":"allocates","via":"web/lib-lazy.ts :: get"},
