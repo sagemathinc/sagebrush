@@ -5,8 +5,12 @@
 //   - no engine build.rs names tests (a build script could read or generate from them);
 //   - no path in an engine Cargo.toml points into a tests/ directory, outside a [[test]] or [[bench]] table (a [lib],
 //     [[bin]], [[example]], build = or a dependency's path there would build from it);
-//   - no include!, include_str!, include_bytes! or #[path] in a crate's src/ resolves into a tests/ directory;
-//   - no string in a crate's src/ names a tests/ path (an env!("CARGO_MANIFEST_DIR") join, a concat!).
+//   - no include!, include_str!, include_bytes! or #[path] in any engine .rs file outside a crate's own tests/,
+//     examples/ and benches/ (src/, a crate-root lib.rs, a nested crate, build.rs; those three are built only for
+//     cargo test, run --example and bench, never into a library) resolves into a tests/ directory;
+//   - no string in such a file names a tests/ path (an env!("CARGO_MANIFEST_DIR") join, a concat!).
+// Cargo.toml strings are read in both TOML quotings ("basic" and 'literal').  A text census can't follow a path built
+// from pieces that each look innocent (concat!("te", "sts/")), or a build script that computes one: those are its limit.
 //   node scripts/check-engine-tests-out.mjs        (exits 1 naming each finding)
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, normalize, relative, sep } from "node:path";
@@ -43,12 +47,14 @@ export function engineTestsOut(root = ROOT) {
       const h = /^\s*\[\[?\s*([^\]]+?)\s*\]\]?/.exec(l);
       if (h) table = h[1];
       // (path = or build = anywhere, a dependency's inline table included)
-      for (const [, key, v] of l.matchAll(/\b(path|build)\s*=\s*"([^"]*)"/g)) {
+      for (const [, key, dq, sq] of l.matchAll(/\b(path|build)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
+        const v = dq ?? sq;
         if (TESTS.test(v) && !(key === "path" && (table === "test" || table === "bench"))) findings.push(`${rel(f)}:${i + 1}: ${key} = "${v}" points into tests/ (in [${table}])`);
       }
     });
   }
-  for (const f of files.filter((f) => f.endsWith(".rs") && rel(f).split("/")[2] === "src")) {
+  // (every .rs file but a crate's own integration tests, examples and benches, which may name tests/ freely)
+  for (const f of files.filter((f) => f.endsWith(".rs") && !/^engine\/[^/]+\/(tests|examples|benches)\//.test(rel(f)))) {
     readFileSync(f, "utf8").split("\n").forEach((l, i) => {
       for (const [, what, p] of l.matchAll(/(include(?:_str|_bytes)?!\s*\(|#\[\s*path\s*=)\s*"([^"]*)"/g)) {
         const to = normalize(join(dirname(f), p));
