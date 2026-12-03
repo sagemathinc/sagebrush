@@ -1,0 +1,17 @@
+{
+ "lib/_matlab_cpow.py ::  :: _RESCUE_MAX = 100000 #0": {
+  "class": "3",
+  "owner": "MATLAB numeric",
+  "row": "inv-22"
+ },
+ "lib/_matlab_cpow.py :: rescue :: \"Sagebrush (at most %d are recomputed): too much work.\" % (count, _RESCUE_MAX)) #0": {
+  "class": "3",
+  "owner": "MATLAB numeric",
+  "row": "inv-22"
+ },
+ "lib/_matlab_cpow.py :: rescue :: if count > _RESCUE_MAX: #0": {
+  "class": "3",
+  "owner": "MATLAB numeric",
+  "row": "inv-22"
+ }
+}
