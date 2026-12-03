@@ -15,7 +15,7 @@ def budget(key, factors, what):
     integer factor (an X.shape[0], say) can't wrap the product around to a small or negative count."""
     import operator
 
-    import sagebrush
+    import _sagebrush_lib as sagebrush
 
     if not isinstance(factors, tuple):
         factors = (factors,)
