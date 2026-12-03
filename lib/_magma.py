@@ -198,6 +198,9 @@ def _report(e, line, col):
         _sys.stdout.write("%s\n" % _wrap("Runtime error: %s" % e, 0, 0))
     else:
         um = _re.search(r"local variable '([A-Za-z_][A-Za-z0-9_]*)'", str(e)) if isinstance(e, UnboundLocalError) else None
+        if um is None and isinstance(e, NameError):
+            # (the same read from a lambda the code made, a long operator chain's operand: Python's free variable)
+            um = _re.search(r"free variable '([A-Za-z_][A-Za-z0-9_]*)'", str(e))
         if um:
             # a function's local read before it is assigned: Magma's words
             v = um.group(1)
@@ -309,8 +312,10 @@ def _values(v, n, pos=None):
         raise MagmaError("Expected to assign %d value(s) but only computed %d value(s)" % (n, m), ":=", False, pos)
     if isinstance(v, Multi):
         for x in v[:n]:
-            if isinstance(x, _IsoNotModelled):
-                x._refuse()  # (a value Sagebrush doesn't model: refused at the :=)
+            # (a value Sagebrush doesn't model: refused at the := (a further value _ValueNotModelled holds is refused
+            # where it is printed or used instead, so that a, _ := f() discards it))
+            if isinstance(x, _IsoNotModelled) and not isinstance(x, _ValueNotModelled):
+                x._refuse()
         return list(v[:n])
     return [v]
 
@@ -1243,7 +1248,7 @@ def _own_refusal():
 
 def _is_copied(x):
     """Whether _own copies x part by part (records too: HARD-319-1)."""
-    return isinstance(x, (MSeq, MSet, MTuple, MRec))
+    return isinstance(x, (MSeq, MSet, MTuple, MRec, MList))
 
 
 def _copied_parts(v):
@@ -1307,6 +1312,8 @@ def _own(v, name=None, depth=0):
         return s
     if isinstance(v, MTuple):
         return MTuple([_own(x, None, depth + 1) for x in v])
+    if isinstance(v, MList):
+        return MList([_own(x, None, depth + 1) for x in v])
     if isinstance(v, MRec):
         return v._copy(depth)
     return v
@@ -1458,9 +1465,21 @@ def _iter(s):
         return iter(list(s))
     if isinstance(s, str):
         raise MagmaError("Iteration is not possible over this object", "for")
+    t = _type_name(s)
+    if (isinstance(s, (int, _Fraction, MReal, _sp.Polynomial, _sp.PolynomialRing_, _MFFPolyRing, _IntegerRing, _RationalField,
+                       RealField_, _snf.NumberField_absolute, _MFunRat))
+            or (t and t.endswith("Elt")) or t in _NO_ITERATION):
+        # (an element (a number, a polynomial, a finite field's or a residue ring's), or an infinite structure: Magma's
+        # words, as Magma 2.18-5 says them)
+        raise MagmaError("Iteration is not possible over this object", "for")
     if hasattr(s, "__iter__"):
         return iter(s)
-    raise MagmaError("cannot iterate over %s" % _str(s))
+    # (a group and other structures Magma enumerates, in an order not modelled)
+    raise MagmaError("iteration over %s is not supported yet" % ("a " + t if t else "this object"), "for")
+
+
+# Infinite structures, which Magma doesn't iterate over
+_NO_ITERATION = frozenset("RngInt FldRat FldRe FldCom RngUPol RngMPol FldNum FldQuad FldCyc FldFunRat".split())
 
 
 def _to(a, b, c):
@@ -1917,6 +1936,30 @@ def _assign_path(obj, path, val):
                 obj._set(i, _assign_path(obj._get(i, pos), path[1:], val), pos)
             return obj
         raise _no_attributes(i, pos)
+    if isinstance(obj, MList):
+        # (L[i] := v for i in 1 .. #L + 1, as Magma's; else its words)
+        if isinstance(i, bool) or not isinstance(i, int):
+            raise MagmaError("Bad list index type", ":=", False, pos)
+        if not 1 <= i <= len(obj) + 1:
+            raise MagmaError("List index out of range", ":=", False, pos)
+        if len(path) == 1:
+            new = val if val is _DELETE else _own(val)
+        else:
+            if i == len(obj) + 1:
+                raise MagmaError("Illegal indexing of non-existent component", ":=", False, pos)
+            try:
+                new = _assign_path(obj[i - 1], path[1:], val)
+            except MagmaError as e:
+                if e.where == ":=" and pos is not None:
+                    e.pos = pos  # (said at the first "[", as Magma says it)
+                raise
+        if new is _DELETE:
+            raise MagmaError("deleting a list's element is not supported yet", ":=", True, pos)
+        if i == len(obj) + 1:
+            obj.append(new)
+        else:
+            obj[i - 1] = new
+        return obj
     if isinstance(obj, MRange):
         obj = _as_seq(obj)
     if obj is None:
@@ -2097,11 +2140,42 @@ def _global_name(obj):
     Magma names structures this way where it prints them inside others
     (checked against Magma: after `B := X; A := X; delete X;` a record of
     format X prints rec<B | ...>)."""
+    # (inside a function Magma doesn't see the globals: none names it there, $.1 or the format's own name)
+    if _in_magma_function():
+        return None
     main = _sys.modules.get("__main__")
     for k, v in (vars(main).items() if main is not None else ()):
-        if v is obj and not k.startswith("_"):
-            return k[:-1] if k.endswith("_") and k[:-1] in _PYKW else k
+        # (a Magma name may begin with _, as _local or __ring; the translator's own names are _m..., unless a
+        # user's escaped one (_mx is _mx_, __ring is __ring_), and Python's __x__; _ alone discards, _<x> := ...)
+        if v is obj and k != "_" and k not in _PY_MODULE_DUNDERS and not (k.startswith("_m") and not k.endswith("_")):
+            if k.endswith("_") and (k[:-1] in _PYKW or k.startswith("_m") or k.startswith("__")):
+                return k[:-1]
+            return k
     return None
+
+
+# (a module's own names, never a Magma variable's: a user's __ring_ is stored __ring__, pyName)
+_PY_MODULE_DUNDERS = frozenset(("__name__", "__doc__", "__package__", "__loader__", "__spec__", "__builtins__",
+                                "__file__", "__cached__", "__annotations__", "__dict__"))
+
+_NOT_FUNCTIONS = frozenset(("<module>", "<lambda>", "<genexpr>", "<listcomp>", "<setcomp>", "<dictcomp>"))
+
+
+def _in_magma_function():
+    """Whether a function of the Magma program (its def, not a lambda or a
+    comprehension the translator made) is running: a frame of its script
+    on the stack.  False where the frames can't be read."""
+    try:
+        f = _sys._getframe(1)
+        name = _src[0]
+        while f is not None:
+            c = f.f_code
+            if c.co_filename == name and c.co_name not in _NOT_FUNCTIONS:
+                return True
+            f = f.f_back
+    except Exception:
+        return False
+    return False
 
 
 def _format_name(fmt):
@@ -3206,6 +3280,13 @@ def _div(a, b, pos=None, op="/"):
 
 
 def _div1(a, b, pos, op):
+    if isinstance(a, _MPerm) or isinstance(b, _MPerm):
+        # (x / y is x * y^-1, as Magma's; with anything else, its Bad argument types)
+        if not (isinstance(a, _MPerm) and isinstance(b, _MPerm)):
+            raise _bad_types(op, (a, b), pos)
+        if a.G.n != b.G.n:
+            raise MagmaError("Arguments are not compatible\nArgument types given: GrpPermElt, GrpPermElt", "'%s'" % op[:1], True, pos)
+        return a * b._inverse()
     if isinstance(a, _MFunRatElt) or isinstance(b, _MFunRatElt):
         return _fun_binary("/", a, b, pos)
     _arith(op, (a, b), pos)
@@ -3880,8 +3961,8 @@ def _in(x, s, pos=None, op="in"):
             raise
     if isinstance(s, str):
         return x in s
-    if isinstance(s, MTuple):
-        raise _bad_types(op, (x, s), pos)
+    if isinstance(s, (MTuple, MList)):
+        raise _bad_types(op, (x, s), pos)  # (Magma has no membership in a tuple or a list)
     if isinstance(s, (MSeq, MRange, MSet)) and isinstance(getattr(s, "universe", None), _MVectorSpace):
         # (over a declared vector space: x coerced into it first, as V!x,
         # then compared; one that doesn't go in is Magma's error)
@@ -5155,10 +5236,24 @@ def _str1(v, indent, col, tail):
         if all(_atomic(x) for x in v):
             t = "[* " + ", ".join(_inline(x) for x in v) + " *]"
             return (t if _making_string() else _wrap(t, indent, indent)), False
-        if all(type(x).__name__ == "MList" for x in v):
-            return "[* " + ", ".join(_str(x, indent) for x in v) + " *]", False
+        # (as Magma lays a list out: an atomic element (or a list) goes on the line it reaches, after a space; any
+        # other on a line of its own, 4 deeper, and so does the first atomic element after it; the closing *] on a
+        # line of its own after such an element, else after a space; checked against Magma 2.18)
         pad = " " * (indent + 4)
-        return "[*\n" + ",\n".join(pad + _str(x, indent + 4) for x in v) + "\n" + " " * indent + "*]", False
+        out, struct, after = "[*", False, False
+        for k, x in enumerate(v):
+            comma = "," if k < len(v) - 1 else ""
+            if _atomic(x) or type(x).__name__ == "MList":
+                # (a list on a line of its own, or after an element on one, is laid out 4 deeper)
+                text = _inline(x) if _atomic(x) else _str(x, indent + 4 if struct else indent)
+                out += ("\n" + pad if after else " ") + text + comma
+                after = False
+            else:
+                # (its comma as the tail, laid out with its last chunk, as in a sequence: a record followed by one
+                # never takes column 80 for its closer, _close)
+                out += "\n" + pad + _str(x, indent + 4, None, comma)
+                struct = after = True
+        return out + ("\n" + " " * indent + "*]" if struct else " *]"), False
     if isinstance(v, MRange):
         return _range_str(v), False
     if getattr(v, "_classes_table", False):
@@ -8274,6 +8369,8 @@ def _call(pos, f, *args, **kw):
     refused there, in Magma 2.18-5's words: with one argument "Bad argument
     types" and its types (the argument's, then the value's), else "Attempting
     to call something that is not callable"."""
+    if isinstance(f, _IsoNotModelled):
+        f._refuse()  # (a value Sagebrush doesn't model, as TorsionSubgroup's map: refused in words where it is called)
     if not _magma_callable(f):
         if len(args) == 1 and not kw:
             raise MagmaError("Bad argument types\nArgument types given: %s, %s" % (_ext_type(args[0]), _ext_type(f)), None, True, pos)
@@ -9648,6 +9745,11 @@ def IsPrimitive(x):
 # sequence, and the statement Append(~S, x) assigns it back to S.
 
 def Append(s, x):
+    if isinstance(s, MList):
+        # (a list has no universe: any value goes in, as Magma's)
+        t = _own(s)
+        t.append(_own(x))
+        return t
     x = _lift("Append", s, x, "Cannot coerce element into the universe")
     s = _own(s) if isinstance(s, MSeq) else _as_seq(s)
     s.append(x)
@@ -10334,6 +10436,13 @@ class MList(list):
         return _str(self)
 
 
+def _list(items):
+    """[* a, b, ... *] and [* e : x in S *]: a list of the values, copied when the list is assigned or passed, as
+    a sequence literal's and comprehension's are (_own), so that a large one fits the heap. (A loop over a literal
+    sees a later change to a variable in it, as a loop over a sequence literal does: tracked in the backlog.)"""
+    return MList(items)
+
+
 def _qexp(a, prec):
     return _smod._qexp([int(t) for t in a], prec)
 
@@ -10443,15 +10552,19 @@ class _AbGroup:
 
 
 def TorsionSubgroup(E):
+    if not hasattr(E, "torsion_order"):
+        # (of an abelian group, or another structure Magma takes: not a Python exception)
+        t = _type_name(E)
+        raise MagmaError("TorsionSubgroup of %s is not supported yet" % ("a " + t if t else "this argument"), "'TorsionSubgroup'")
     n = E.torsion_order()
     # rational 2-torsion: the rational roots of 4x^3 + b2 x^2 + 2 b4 x + b6
     b2, b4, b6, _ = E.b_invariants()
     R = _sp.PolynomialRing(_sp.QQ, "x")
     x = R.gen()
     two = 1 + len((4 * x ** 3 + b2 * x ** 2 + 2 * b4 * x + b6).roots())
-    if two == 4:
-        return _AbGroup([2, n // 2])
-    return _AbGroup([n])
+    T = _AbGroup([2, n // 2]) if two == 4 else _AbGroup([n])
+    # (and the map from T to E's points, Magma's second value, which is refused where it is assigned or used)
+    return _multi([T, _ValueNotModelled("the map TorsionSubgroup returns (its second value) is not supported yet", "'TorsionSubgroup'")], show=1)
 
 
 
@@ -11142,8 +11255,8 @@ def MinimalPolynomial(x, sub=None):
         raise MagmaError("MinimalPolynomial of these arguments is not supported yet", "'MinimalPolynomial'")
     if isinstance(x, _snf.NumberFieldElement):
         f = x.minpoly()
-        R = _sp.PolynomialRing_(_sp.QQ, "$.1")
-        return R(f.list())
+        # (in the session's one ring over Q, as Magma's: printed in the name that ring has now, _<x> := ...)
+        return _zq_ring(_sp.QQ)(f.list())
     raise MagmaError("MinimalPolynomial: bad argument")
 
 
@@ -12752,6 +12865,25 @@ class _IsoNotModelled:
 
     def _refuse(self, *args):
         raise MagmaError("the isomorphism IsIsomorphic returns (its second value, and printing a true result) is not supported yet", "'IsIsomorphic'")
+
+    __repr__ = __str__ = __call__ = _refuse
+
+    def __getattr__(self, name):
+        # (an intrinsic reading it, as Domain(h) reads h.dom: refused in
+        # words; private names stay absent, for getattr(x, "_n", None) probes)
+        if name.startswith("_"):
+            raise AttributeError(name)
+        self._refuse()
+
+
+class _ValueNotModelled(_IsoNotModelled):
+    """A further return value Sagebrush doesn't model: assigning it, printing it or using it is refused, in words."""
+
+    def __init__(self, msg, where):
+        self.msg, self.where = msg, where
+
+    def _refuse(self, *args):
+        raise MagmaError(self.msg, self.where)
 
     __repr__ = __str__ = __call__ = _refuse
 
