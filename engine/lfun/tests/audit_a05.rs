@@ -26,6 +26,55 @@ fn a05_f1_gamma_inc_near_poles_past_170() {
 }
 
 #[test]
+fn a05_gamma_inc_near_poles_past_170_across_z() {
+    // Gamma(a, z) at and near the poles a = -171, -172, -200, -1000 (eps 0, 0.1, -0.125 + 0.1 i, within
+    // Re a >= -1000), for
+    // z = 2^-6, 1, 8 and 30 wherever the value is a normal double: mpmath at 60 digits (Sage 10.10/PARI
+    // incgam agrees at the two rows from Codex's #2367 review).  z^a past the doubles
+    // (Gamma(-171, 2^-6) = 4.1e306 was NaN) and the alternating sum's cancellation at z = 30
+    // (Gamma(-171, 30) was -8.7e-260 for +1.2e-268), relative error below 1e-12.
+    let cases: [(f64, f64, f64, f64, f64); 29] = [
+        (-171.0, 0.0, 0.015625, 4.13955516638888e+306, 0.0),
+        (-171.0, 0.0, 1.0, 0.0021387612480004334, 0.0),
+        (-171.0, 0.0, 8.0, 6.987058239787275e-161, 0.0),
+        (-171.0, 0.0, 30.0, 1.2020192845835114e-268, 0.0),
+        (-170.9, 0.0, 0.015625, 2.7326858087105252e+306, 0.0),
+        (-170.9, 0.0, 1.0, 0.002140005352296884, 0.0),
+        (-170.9, 0.0, 8.0, 8.606883613533005e-161, 0.0),
+        (-170.9, 0.0, 30.0, 1.689815771353305e-268, 0.0),
+        (-171.125, 0.1, 0.015625, 6.36541736850295e+306, -2.806842093821197e+306),
+        (-171.125, 0.1, 1.0, 0.002137207429023523, 1.2415755484278723e-06),
+        (-171.125, 0.1, 8.0, 5.267393363712021e-161, 1.1144594905063142e-161),
+        (-171.125, 0.1, 30.0, 7.401258291669055e-269, 2.62323045950128e-269),
+        (-172.0, 0.0, 1.0, 0.002126399301880476, 0.0),
+        (-172.0, 0.0, 8.0, 8.685325761788396e-162, 0.0),
+        (-172.0, 0.0, 30.0, 3.986924995502273e-270, 0.0),
+        (-171.9, 0.0, 1.0, 0.002127629062356867, 0.0),
+        (-171.9, 0.0, 8.0, 1.0698831127809648e-161, 0.0),
+        (-171.9, 0.0, 30.0, 5.604861998062319e-270, 0.0),
+        (-172.125, 0.1, 1.0, 0.002124863390064705, 1.2272753142079456e-06),
+        (-172.125, 0.1, 8.0, 6.547710472710019e-162, 1.3853240230563864e-162),
+        (-172.125, 0.1, 30.0, 2.4549005239862e-270, 8.700844492189113e-271),
+        (-200.0, 0.0, 1.0, 0.0018302004508904434, 0.0),
+        (-200.0, 0.0, 8.0, 3.885999633266793e-187, 0.0),
+        (-199.9, 0.0, 1.0, 0.0018311114061476106, 0.0),
+        (-199.9, 0.0, 8.0, 4.786527097085247e-187, 0.0),
+        (-200.125, 0.1, 1.0, 0.001829062578480758, 9.093705298117334e-07),
+        (-200.125, 0.1, 8.0, 2.929904737552106e-187, 6.196627675484972e-188),
+        (-1000.0, 0.0, 1.0, 0.00036751156209851747, 0.0),
+        (-999.9, 0.0, 1.0, 0.0003675482801350182, 0.0),
+    ];
+    let mut bad = vec![];
+    for (ar, ai, z, re, im) in cases {
+        let g = gamma_inc(C64::new(ar, ai), C64::real(z)).unwrap().value();
+        if !(g.is_finite() && close(g, re, im, 1e-12)) {
+            bad.push(format!("Gamma({} + {}i, {}) = {:?}, expected {:e} + {:e}i", ar, ai, z, g, re, im));
+        }
+    }
+    assert!(bad.is_empty(), "{} of 29 off: {:?}", bad.len(), bad);
+}
+
+#[test]
 fn a05_f2_reciprocal_and_division_keep_representable_results() {
     // 1/(1e308 + 1e308 i) = (1 - i)/2e308, parts about 5e-309 (Smith's denominator overflowed: 0)
     for s in [1.0, -1.0] {
@@ -80,12 +129,33 @@ fn a05_f2_reciprocal_and_division_keep_representable_results() {
             assert!(q.re == x / d && q.im == y / d, "({:e}, {:e}) / {} = {:?}, want ({:e}, {:e})", x, y, d, q, x / d, y / d);
         }
     }
+    // each part correctly rounded at both ends of the doubles (Sage 10.10 exact rationals rounded to
+    // binary64, Codex's #2367 review): a real part next to the largest double came out infinite, and
+    // a subnormal one 0, when the part was rounded at its terms' scale and then scaled
+    let q = C64::new(f64::MAX, 15.0 * 2f64.powi(993)) / C64::new(1.0, 5.0 * 2f64.powi(-29));
+    assert_eq!((q.re, q.im), (f64::MAX, -4.1855804968213545e299), "{:?}", q);
+    let t = f64::from_bits(1);
+    let q = C64::new(t, t) / C64::new(2.0, 2f64.powi(-60));
+    assert_eq!((q.re, q.im), (t, 0.0), "{:?}", q);
     // controls: moderate inputs keep the bits Smith's formulas gave
     let c = C64::new(3.0, 4.0).recip();
     assert_eq!((c.re, c.im), (0.12, -0.16));
     let c = C64::new(1e-308, 1e-308).recip();
     assert!(close(c, 5.0000000000000004534e307, -5.0000000000000004534e307, 1e-15), "{:?}", c);
     assert_eq!(C64::new(1.0, 2.0) / C64::new(3.0, -4.0), C64::new(1.0, 2.0) * C64::new(3.0, -4.0).recip());
+}
+
+/// Whether a division operand is outside the range where Smith's formulas are kept (complex.rs
+/// moderate(): a nonzero part outside 2^-500..2^500, or two nonzero parts more than 2^500 apart).
+fn wide(re: f64, im: f64) -> bool {
+    let out = |v: f64| v != 0.0 && !(v.abs() > 2f64.powi(-500) && v.abs() < 2f64.powi(500));
+    // (floor(log2 |v|) from the bits, subnormals included, as complex.rs's ilog2)
+    let e = |v: f64| {
+        let bits = v.to_bits() & !(1u64 << 63);
+        let x = (bits >> 52) as i32;
+        if x == 0 { 63 - (bits & ((1u64 << 52) - 1)).leading_zeros() as i32 - 1074 } else { x - 1023 }
+    };
+    out(re) || out(im) || (re != 0.0 && im != 0.0 && (e(re) - e(im)).abs() > 500)
 }
 
 /// A hex double ("0x1.8p+3", "-0x0.0p+0", "inf"), as Python's float.hex writes it.
@@ -115,9 +185,11 @@ fn hexf(s: &str) -> f64 {
 fn a05_division_against_exact_references() {
     // 3000 quotients with independent exponents for all four parts (zeros, subnormals, both ends,
     // tiny ratios times huge parts), each part against its exact rational quotient correctly
-    // rounded, within 8 eps (|n1| + |n2|) / (c^2 + d^2) + 4 * 2^-1074, n1 and n2 that part's two
-    // products: the componentwise bound complex division can promise (tests/complex_div_reference.json,
-    // made with Python's fractions; the note there says how)
+    // rounded (tests/complex_div_reference.json, made with Python's fractions; the note there says
+    // how): equal to it when an operand is outside the moderate range (the double-double path), and
+    // otherwise within 8 eps (|n1| + |n2|) / (c^2 + d^2), n1 and n2 that part's two products, the
+    // componentwise bound Smith's formulas promise (the file's tolerance column adds 4 * 2^-1074,
+    // which is taken back off: that floor let a subnormal part come out 0)
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/complex_div_reference.json");
     let d: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     let rows = d["rows"].as_array().unwrap();
@@ -126,7 +198,15 @@ fn a05_division_against_exact_references() {
     for row in rows {
         let v: Vec<f64> = row.as_array().unwrap().iter().map(|x| hexf(x.as_str().unwrap())).collect();
         let q = C64::new(v[0], v[1]) / C64::new(v[2], v[3]);
-        let ok = |got: f64, want: f64, tol: f64| got.is_finite() && (got - want).abs() <= tol;
+        // (outside the moderate range each part is correctly rounded: equal to the reference;
+        // inside it, Smith's formulas within the componentwise bound, with no absolute floor)
+        let ok = |got: f64, want: f64, tol: f64| {
+            if wide(v[0], v[1]) || wide(v[2], v[3]) {
+                got == want
+            } else {
+                got.is_finite() && (got - want).abs() <= tol - 4.0 * f64::from_bits(1)
+            }
+        };
         if !ok(q.re, v[4], v[6]) || !ok(q.im, v[5], v[7]) {
             bad.push(format!("({:e} + {:e} i) / ({:e} + {:e} i) = {:?}, want ({:e}, {:e})", v[0], v[1], v[2], v[3], q, v[4], v[5]));
         }
