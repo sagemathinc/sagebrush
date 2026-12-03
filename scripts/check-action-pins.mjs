@@ -73,23 +73,51 @@ function parsedUses(doc) {
 // every actions/setup-python step's python-version, X.Y.Z exactly; a ${{ matrix.<key> }} is read from the job's
 // strategy.matrix (its list, or each include entry's value) and every value held to the same
 const EXACT_PYTHON = /^\d+\.\d+\.\d+$/;
+// The jobs a literal strategy.matrix makes, as GitHub expands it: the product of its axes, less each exclude entry's
+// matches, then each include entry merged into every product job whose axis values it matches (adding keys, never
+// changing an axis value) or, matching none, added as a job of its own.  null for anything not a literal (an
+// expression, an axis that isn't a list).  No matrix: one job, no keys.
+function matrixJobs(matrix) {
+  if (matrix === undefined) return [{}];
+  if (!matrix || typeof matrix !== "object" || Array.isArray(matrix)) return null;
+  const axes = Object.entries(matrix).filter(([k]) => k !== "include" && k !== "exclude");
+  if (axes.some(([, list]) => !Array.isArray(list))) return null;
+  for (const k of ["include", "exclude"]) if (matrix[k] !== undefined && !(Array.isArray(matrix[k]) && matrix[k].every((e) => e && typeof e === "object" && !Array.isArray(e)))) return null;
+  let jobs = axes.length ? axes.reduce((acc, [k, list]) => acc.flatMap((j) => list.map((x) => ({ ...j, [k]: x }))), [{}]) : [];
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  jobs = jobs.filter((j) => !(matrix.exclude ?? []).some((e) => Object.entries(e).every(([k, x]) => same(j[k], x))));
+  const axisKeys = new Set(axes.map(([k]) => k));
+  const product = jobs.map((j) => ({ axis: j, job: { ...j } }));
+  const added = [];
+  for (const e of matrix.include ?? []) {
+    const onAxes = Object.entries(e).filter(([k]) => axisKeys.has(k));
+    const hits = product.filter((p) => onAxes.every(([k, x]) => same(p.axis[k], x)));
+    if (hits.length) for (const p of hits) Object.assign(p.job, Object.fromEntries(Object.entries(e).filter(([k]) => !axisKeys.has(k))));
+    else added.push({ ...e });
+  }
+  return [...product.map((p) => p.job), ...added];
+}
 function pythonVersions(doc, file) {
   const errors = [];
   const steps = (list, job, where) => {
     if (!Array.isArray(list)) return;
     for (const s of list) {
-      if (!s || typeof s !== "object" || !String(s.uses ?? "").startsWith("actions/setup-python@")) continue;
+      // (GitHub resolves owner/repo case-insensitively: Actions/Setup-Python is the same action, SEC on #3634)
+      if (!s || typeof s !== "object" || !String(s.uses ?? "").toLowerCase().startsWith("actions/setup-python@")) continue;
       const v = s.with?.["python-version"];
       const name = `${file}: ${where}`;
       if (typeof v !== "string") { errors.push(`${name}: setup-python needs python-version as a quoted "X.Y.Z" string: ${JSON.stringify(v)}`); continue; }
       const m = /^\$\{\{\s*matrix\.([A-Za-z0-9_-]+)\s*\}\}$/.exec(v);
       if (!m) { if (!EXACT_PYTHON.test(v)) errors.push(`${name}: python-version "${v}" floats: name the exact X.Y.Z`); continue; }
-      const matrix = job?.strategy?.matrix;
-      const values = matrix && typeof matrix === "object"
-        ? [...(Array.isArray(matrix[m[1]]) ? matrix[m[1]] : []), ...(Array.isArray(matrix.include) ? matrix.include.map((e) => e?.[m[1]]).filter((x) => x !== undefined) : [])]
-        : [];
-      if (!values.length) { errors.push(`${name}: python-version ${v}: no ${m[1]} values in the job's matrix to check`); continue; }
-      for (const x of values) if (typeof x !== "string" || !EXACT_PYTHON.test(x)) errors.push(`${name}: matrix ${m[1]} value ${JSON.stringify(x)} floats: name the exact "X.Y.Z"`);
+      const jobs = matrixJobs(job?.strategy?.matrix);
+      if (!jobs) { errors.push(`${name}: python-version ${v}: the job's matrix isn't a literal this check can expand`); continue; }
+      if (!jobs.length) { errors.push(`${name}: python-version ${v}: the job's matrix makes no jobs to check`); continue; }
+      // (every job the matrix makes, not every value it lists: an include row without the key is a job whose
+      // ${{ matrix.<key> }} is empty, so setup-python's Python floats; TESTS on #3634)
+      for (const x of new Set(jobs.map((j) => j[m[1]]))) {
+        if (x === undefined) errors.push(`${name}: a matrix job has no ${m[1]}, so python-version is empty: give every job an exact "X.Y.Z"`);
+        else if (typeof x !== "string" || !EXACT_PYTHON.test(x)) errors.push(`${name}: matrix ${m[1]} value ${JSON.stringify(x)} floats: name the exact "X.Y.Z"`);
+      }
     }
   };
   if (doc && typeof doc === "object") {

@@ -39,6 +39,14 @@ const cases = [
   ["python-missing.yml", "quoted"],
   ["python-composite-floating.yml", "floats"],
   ["python-exact.yml", "ok"],
+  // (every job the matrix makes: an include row without the key is a job with no Python, TESTS on #3634; an include
+  // row adding keys to jobs that have it passes, as does an exclude that removes the floating one; a matrix that
+  // isn't a literal can't be checked; and Actions/Setup-Python is the same action, SEC on #3634)
+  ["python-include-missing.yml", "has no python"],
+  ["python-include-augments.yml", "ok"],
+  ["python-exclude.yml", "ok"],
+  ["python-matrix-expression.yml", "isn't a literal"],
+  ["python-mixed-case.yml", "floats"],
 ];
 let bad = 0;
 for (const [file, want] of cases) {
