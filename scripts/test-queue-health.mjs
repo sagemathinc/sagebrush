@@ -500,4 +500,20 @@ for (const [what, setup] of [
   assert.ok(!parseBlock(w.issues.get(101).body).held.includes(9), "not on #101");
   n += 2;
 }
+// ---- Codex on #3331: an impossible time (25:00, Feb 30) is no time at all: the pass stops before writes
+for (const [what, setup] of [
+  ["a closed incident at 25:00", (w) => { w.issues.get(100).closed_at = "2026-12-02T25:00:00Z"; }],
+  ["an incident created on Feb 30", (w) => { w.issues.get(100).created_at = "2026-02-30T00:00:00Z"; }],
+]) {
+  const w = world();
+  w.group(M[10], [1], { census: "failure" });
+  await w.run(w.group(M[10], [2], { census: "failure" }));
+  await w.run(w.group(M[11], [6], { census: "success" }));
+  setup(w);
+  w.group(M[11], [9], { changes: "failure" }, "failure", { steps: [{ name: HOLD_STEP, conclusion: "failure" }] });
+  const before = w.writes.length;
+  await assert.rejects(w.run(w.nightly(M[30], { modes: "success" })), /can't be read: .*nothing written/, what);
+  assert.equal(w.writes.length, before, `${what}: no write`);
+  n += 2;
+}
 console.log(`queue health: ${n} checks pass`);

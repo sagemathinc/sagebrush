@@ -167,7 +167,10 @@ export async function health({ api, repo, runId, now = new Date() }) {
   // open or recently cleared incident opened, all pages up to MAX_RUN_PAGES; a scan that fills its last page stops the
   // pass here, with nothing written (no clear, no close), so an incident never closes with held groups unrecorded.
   // (every timestamp it attributes by must be read, or the pass stops here too: SEC on #3331)
-  const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/;
+  const ISO_SHAPE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/;
+  // (the shape, and a real instant: it parses, and round-trips to the same date and time, so 25:00 or Feb 30 is
+  // refused, never a NaN that compares false with everything: Codex on #3331)
+  const ISO = { test: (x) => ISO_SHAPE.test(x) && Number.isFinite(Date.parse(x)) && new Date(Date.parse(x)).toISOString().slice(0, 19) === x.slice(0, 19) };
   const incidents = [...open, ...clearedRecently];
   const heldRuns = [];
   if (incidents.length) {

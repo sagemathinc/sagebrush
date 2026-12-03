@@ -17,8 +17,8 @@ import { LABEL, PROVENANCE_QUERY, botOnly, parseBlock, titleFor } from "./queue-
 
 export const VARIABLE = "QUEUE_HOLD";
 export const MARKER = "<!-- queue-health requeued -->";
-// (cleared issues looked at for re-queueing: closed within this many hours)
-export const RECENT_HOURS = 48;
+// (pages of 100 closed master-red issues read for re-queueing; a full last page stops planning, nothing written)
+export const MAX_ISSUE_PAGES = 10;
 // (pages of 100 issues the bot opened read for the hold; a full last page stops planning)
 export const MAX_CANDIDATE_PAGES = 30;
 
@@ -31,11 +31,12 @@ export function ghCli(args, input) {
 const graphql = (gh, query, vars) => gh(["api", "graphql", "-f", `query=${query}`, ...Object.entries(vars).flatMap(([k, v]) => [typeof v === "number" ? "-F" : "-f", `${k}=${v}`])]);
 
 // The master-red issues in a state the bot wrote and last edited, with their blocks
-function botIssues(gh, repo, state, since) {
+function botIssues(gh, repo, state) {
   const [owner, name] = repo.split("/");
   const out = [];
-  for (let page = 1; page <= 10; page++) {
-    const list = gh(["api", `repos/${repo}/issues?state=${state}&labels=${LABEL}&per_page=100&page=${page}${since ? `&since=${since}` : ""}`]) ?? [];
+  for (let page = 1; ; page++) {
+    if (page > MAX_ISSUE_PAGES) throw new Error(`more than ${MAX_ISSUE_PAGES * 100} ${state} master-red issues: they can't all be read; nothing written`);
+    const list = gh(["api", `repos/${repo}/issues?state=${state}&labels=${LABEL}&per_page=100&page=${page}`]) ?? [];
     for (const i of list) {
       if (i?.pull_request || i?.user?.login !== "github-actions[bot]") continue;
       const block = parseBlock(i.body);
@@ -124,10 +125,13 @@ export function plan({ gh, repo, now = new Date() }) {
   const want = open.length ? String(Math.min(...open)) : "";
   const result = { hold: { from: current, to: want }, requeue: [] };
   if (want) return result;
-  const since = new Date(now.getTime() - RECENT_HOURS * 3600_000).toISOString();
+  // (every cleared issue, however long ago it closed: a hold can outlast any window, and an issue cleared early in it
+  // still holds pull requests to queue again when it lifts, Codex on #3331; the per-PR markers keep this idempotent)
   const [owner, name] = repo.split("/");
-  for (const i of botIssues(gh, repo, "closed", since)) {
-    if (!i.block.cleared || !i.closed_at || i.closed_at < since) continue;
+  // (a pull request listed by several cleared issues, overlapping incidents, is planned once: Codex on #3331)
+  const planned = new Map();
+  for (const i of botIssues(gh, repo, "closed").sort((a, b) => a.number - b.number)) {
+    if (!i.block.cleared) continue;
     // (the pull requests already handled: those this login's own unedited marker comments list as queued again or not
     // queued; a group held after the clear joins the list later and is handled on the next run: Codex on #3331)
     const handled = new Set();
@@ -144,6 +148,8 @@ export function plan({ gh, repo, now = new Date() }) {
     if (!remaining.length) continue;
     const prs = [];
     for (const n of remaining) {
+      if (planned.has(n)) { prs.push({ n, action: "skip", why: `planned with #${planned.get(n)}` }); continue; }
+      planned.set(n, i.number);
       const q = graphql(gh, "query($o:String!,$n:String!,$p:Int!){repository(owner:$o,name:$n){pullRequest(number:$p){id state isDraft isInMergeQueue baseRefName}}}", { o: owner, n: name, p: n });
       const pr = q?.data?.repository?.pullRequest;
       if (!pr) prs.push({ n, action: "skip", why: "not found" });

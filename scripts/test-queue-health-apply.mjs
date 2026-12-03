@@ -112,7 +112,9 @@ const NOW = new Date("2026-12-02T12:00:00Z");
   const s = stub({ issues: [cleared, issue(13, "modes")], prs: { 1: { id: "P1", state: "OPEN", isDraft: false, isInMergeQueue: false, baseRefName: "master" } } });
   assert.deepEqual(plan({ gh: s.gh, repo: REPO, now: NOW }).requeue, [], "still held");
   const old = issue(12, "census", { state: "closed", cleared: { run: 7, at: "x", sha: SHA, base: SHA }, held: [1], closed_at: "2026-11-25T11:00:00Z" });
-  assert.deepEqual(plan({ gh: stub({ issues: [old] }).gh, repo: REPO, now: NOW }).requeue, [], "closed a week ago");
+  // (an issue cleared a week ago, its pull requests never handled, is still planned: a hold can outlast any window,
+  // Codex on #3331)
+  assert.deepEqual(plan({ gh: stub({ issues: [old] }).gh, repo: REPO, now: NOW }).requeue.map((r) => r.issue), [12], "cleared a week ago, still planned");
   n += 2;
 }
 // ---- only bodies the bot wrote and alone edited supply pull requests: a touched cleared issue queues nothing
@@ -226,5 +228,26 @@ n += 2;
   const t = stub({ issues: [issue(23, "census")], hold: "23", fill: { pages: MAX_CANDIDATE_PAGES - 1 } });
   assert.deepEqual(plan({ gh: t.gh, repo: REPO, now: NOW }).hold, { from: "23", to: "23" });
   n += 3;
+}
+// ---- Codex on #3331: a pull request two cleared issues list is enqueued once
+{
+  const a = issue(100, "census", { state: "closed", cleared: { run: 7, at: "x", sha: SHA, base: SHA }, held: [8, 1], closed_at: "2026-12-01T11:00:00Z" });
+  const b = issue(101, "modes", { state: "closed", cleared: { run: 9, at: "x", sha: SHA, base: SHA }, held: [8, 2], closed_at: "2026-12-02T17:00:00Z" });
+  const prs = Object.fromEntries([1, 2, 8].map((x) => [x, { id: `P${x}`, state: "OPEN", isDraft: false, isInMergeQueue: false, baseRefName: "master" }]));
+  const s = stub({ issues: [b, a], prs });
+  const p = plan({ gh: s.gh, repo: REPO, now: NOW });
+  apply({ gh: s.gh, repo: REPO, p });
+  assert.deepEqual(s.writes.filter((w) => w[0] === "enqueue").map((w) => w[1]).sort(), ["P1", "P2", "P8"], "each once");
+  assert.deepEqual(p.requeue.find((r) => r.issue === 101).prs.find((x) => x.n === 8), { n: 8, action: "skip", why: "planned with #100" });
+  n += 2;
+}
+// (more closed master-red issues than the scan reads: planning stops, nothing written)
+{
+  const many = Array.from({ length: 100 }, (_, k) => issue(5000 + k, "x", { state: "closed", cleared: { run: 1, at: "x", sha: SHA, base: SHA }, held: [], closed_at: "2026-12-01T00:00:00Z" }));
+  const s = stub({ issues: [] });
+  const gh = (args) => (String(args[1] ?? "").includes("issues?state=closed") ? many : s.gh(args));
+  assert.throws(() => plan({ gh, repo: REPO, now: NOW }), /can't all be read; nothing written/);
+  assert.equal(s.writes.length, 0);
+  n += 2;
 }
 console.log(`queue health apply: ${n} checks pass`);
