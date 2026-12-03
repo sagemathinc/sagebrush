@@ -4516,6 +4516,9 @@ def _cat(a, b, pos=None):
     if isinstance(a, str) and isinstance(b, str):
         return a + b
     if isinstance(a, (MSeq, MRange)) and isinstance(b, (MSeq, MRange)):
+        U = _cat_field(a, b, pos)
+        if U is not None:
+            return _carry(MSeq(_into_universe(list(a) + list(b), U, "seq"), U), a, b)
         ua, ub = _universe(a), _universe(b)
         if any(w and isinstance(w[1], _MVectorSpace) for w in (ua, ub)):
             raise MagmaError("concatenating sequences over a vector space is not supported yet", "'cat'", True, pos)
@@ -4535,6 +4538,50 @@ def _cat(a, b, pos=None):
         return _carry(MSeq(items, u,
                            getattr(a, "sample", None) or getattr(b, "sample", None)), a, b)
     raise _bad_types("cat", (a, b), pos)
+
+
+def _cat_field(a, b, pos):
+    """The finite field a cat b is over, as Magma 2.18-5's: the smallest
+    field containing both sides' fields (a side's universe, or its
+    elements'), the integers going in ([GF(4) | ] cat [1, 2] is [ 1, 0 ],
+    [GF(4) | ] cat [GF(8) | ] over GF(2^6)); two characteristics, or the
+    rationals, Magma's error.  None when the sides hold other values, or
+    are one field's elements made without it: as before."""
+    fields, rational, declared = [], False, False
+    for s in (a, b):
+        u = getattr(s, "universe", None)
+        if isinstance(u, _MFinField):
+            fields.append(u)
+            declared = True
+        elif u is _QQ:
+            rational = True
+        elif u is not None and u is not _ZZ:
+            return None
+        if isinstance(s, MRange):
+            continue  # (integers)
+        for x in s:
+            if _is_ff(x):
+                fields.append(_ffwrap(x.parent()))
+            elif isinstance(x, (_Fraction, _sa.Rational)):
+                rational = True
+            elif not _int(x):
+                return None
+    if not fields:
+        return None
+    if rational or len({F.p for F in fields}) > 1:
+        raise MagmaError("Incompatible sequences", "'cat'", True, pos)
+    U = max(fields, key=lambda F: F.n)
+    if any(U.n % F.n for F in fields):
+        n = 1
+        for F in fields:
+            n = n * F.n // _math.gcd(n, F.n)
+        try:
+            U = GF(U.p, n)
+        except MagmaError as e:
+            raise MagmaError(str(e), "'cat'", True, pos)
+    elif not declared and all(F.q == U.q for F in fields) and all(_is_ff(x) for s in (a, b) for x in s):
+        return None
+    return U
 
 
 def _join(a, b, pos=None):
