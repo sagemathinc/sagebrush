@@ -9,6 +9,7 @@
   "jobs": [
     "census",
     "changes",
+    "checks",
     "ci",
     "conformance",
     "engine-clippy",
@@ -28,6 +29,7 @@
     "sprig",
     "wasm-modules",
     "web-artifacts",
+    "web-browser",
     "web-export",
     "web-lookalike",
     "web-runner",

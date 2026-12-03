@@ -116,13 +116,12 @@ assert.equal(ci.jobs["engine-cpython"]["runs-on"], "${{ vars.CI_RUNNER || 'ubunt
 // (engine-native, the native addon's CI (scripts/native-ci.sh: two addon builds and the corpora on the native engine):
 // GitHub's runners until it has passed a canary on the one-job spot VMs and is on the runner list)
 assert.equal(ci.jobs["engine-native"]["runs-on"], "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}");
-// (the jobs that failed the Q7 canary on the r18.9 image, run 46456216150, or were skipped there: GitHub's runners until
-// they pass on the one-job spot VMs; the partial return of the pool, @sagebrush's approval, Dec 1 2026. Batch 1, the
-// plain node jobs, moved once the one-job VMs gave node GitHub's default heap (@sagebrush, Dec 1 2026); web-browser stays
-// on GitHub's runners until Chrome layout parity is shown.)
 // (export-controls and lookalike-controls run only on the nightly schedule and long dispatches, which GitHub's runners
-// keep: moving them would change nothing a merge group runs, and a merge-group canary couldn't test them)
-const Q7_HOSTED = ["checks", "export-controls", "lookalike-controls", "web-browser"];
+// keep: moving them would change nothing a merge group runs, and a merge-group canary couldn't test them.  checks and
+// web-browser, which failed or skipped the Q7 canary on the r18.9 image (run 46456216150), moved to the one-job spot VMs
+// on Dec 3 2026 (@sagebrush's GO): the one-job image's admission list already names both, and its Chrome is the one
+// web-runner uses there; verified on a merge group before it was relied on)
+const Q7_HOSTED = ["export-controls", "lookalike-controls"];
 for (const name of Q7_HOSTED) {
   assert.equal(ci.jobs[name]["runs-on"], "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}", `${name}: GitHub's runners until it passes Q7`);
   assert.ok(!spec.jobs.includes(name), `${name}: not on the runner list until it passes Q7`);
