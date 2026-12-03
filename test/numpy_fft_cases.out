@@ -134,6 +134,7 @@
 29 True [(1-0j), (-1-0j)] ['complex', 'complex']
 30 True True True True
 30 True True
+30 True True True
 31 hfft IndexError tuple index out of range
 31 hfft IndexError tuple index out of range
 31 hfft ValueError Invalid norm value bad; should be "backward", "ortho" or "forward".

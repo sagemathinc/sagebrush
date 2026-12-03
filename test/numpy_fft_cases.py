@@ -274,6 +274,10 @@ def packed_range():
               abs(float(r[2].imag) / -1.25e307 - 1.) < 1e-14, abs(float(r[3].imag) / 2.1338834764831843e307 - 1.) < 1e-14)
         r = fft.rfft([1e308, 0., 1e308, -1e308], n=8)
         print(30, abs(float(r[1].real) / 1.7071067811865475e308 - 1.) < 1e-14, bool(np.isinf(r[4].real)))
+        r = fft.fft([6.666666666666666e307, -3.333333333333333e307, 8.333333333333334e307, -1.6666666666666666e307,
+                     1e308, 0., -1e308])
+        print(30, abs(float(r[0].real) / 1e308 - 1.) < 1e-14, abs(float(r[1].real) / -1.1008945706939225e308 - 1.) < 1e-14,
+              abs(float(r[2].imag) / -1.2005188884026186e308 - 1.) < 1e-14)
 
 
 def hermitian_precedence():

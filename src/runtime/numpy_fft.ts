@@ -434,14 +434,20 @@ function safePacked(d: Float64Array, base: number, count: number, n: number): bo
   return true;
 }
 
-// The power of two that brings a finite row within safePacked's bound (0
-// where it is already within it).
-function packedShift(d: Float64Array, base: number, n: number): number {
+// A finite row past a kernel's bound is transformed scaled down by a power
+// of two, in its buffer (the caller's copy), and the result scaled back up,
+// so that no intermediate term overflows where the result itself is finite.
+// rowShift is that power (0 for a row within the bound).
+function rowShift(d: Float64Array, base: number, count: number, bound: number): number {
   let top = 0;
-  for (let i = base; i < base + n; i++) top = Math.max(top, Math.abs(d[i]));
+  for (let i = base; i < base + count; i++) top = Math.max(top, Math.abs(d[i]));
   let shift = 0;
-  for (const bound = Number.MAX_VALUE / (2 * n); top > bound; top /= 2) shift++;
+  for (; top > bound; top /= 2) shift++;
   return shift;
+}
+
+function scaleRow(d: Float64Array, base: number, count: number, factor: number): void {
+  for (let i = base; i < base + count; i++) d[i] *= factor;
 }
 
 function finishRow(d: Float64Array, base: number, count: number, scale: number, single: boolean, finite: boolean,
@@ -526,11 +532,9 @@ newBuiltinModule("_npfft", (m) => {
     for (let r = 0; r < R; r++) {
       const base = data.offset + r * N;
       const finite = finiteRow(d, base, N);
-      // A finite row past the packed kernel's bound is transformed scaled
-      // down by a power of two (in its buffer, the caller's copy), so that no
-      // intermediate term overflows where the spectrum itself is finite.
-      const shift = finite ? packedShift(d, base, N) : 0;
-      if (shift) for (let k = base, down = 2 ** -shift; k < base + N; k++) d[k] *= down;
+      // (safePacked's bound)
+      const shift = finite ? rowShift(d, base, N, Number.MAX_VALUE / (2 * N)) : 0;
+      if (shift) scaleRow(d, base, N, 2 ** -shift);
       rfftEven(d, base, N, re, im, finite);
       const up = 2 ** shift, dst = offset + 2 * r * H;
       for (let k = 0; k < H; k++) {
@@ -553,6 +557,9 @@ newBuiltinModule("_npfft", (m) => {
     for (let r = 0; r < R; r++) {
       const base = 2 * (data.offset + r * N);
       const finite = finiteRow(d, base, 2 * N);
+      // (a stage's terms stay within 4 N times the row's largest component)
+      const shift = finite && N > 2 ? rowShift(d, base, 2 * N, Number.MAX_VALUE / (4 * N)) : 0;
+      if (shift) scaleRow(d, base, 2 * N, 2 ** -shift);
       if (N === 2) {
         // The radix-2 butterfly's unit twiddle leaves both components alone,
         // including when one is infinite.
@@ -585,6 +592,7 @@ newBuiltinModule("_npfft", (m) => {
           }
         }
       }
+      if (shift) scaleRow(d, base, 2 * N, 2 ** shift);
       if (real && !inverse) d[base + 1] = 0; // real DC bin
       overflow = finishRow(d, base, 2 * N, s, !!single, finite, real && inverse ? 2 : 1) || overflow;
     }
