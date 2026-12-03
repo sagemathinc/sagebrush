@@ -1,0 +1,492 @@
+{
+ "lib/_capacity.py ::  :: (\"includes\") and which its `limit` bounds (\"constrains\"); a domain is in #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py ::  :: (cgroup, resource limits, physical memory: /proc on Linux, sysctl on #0": {
+  "class": "none",
+  "owner": "python"
+ },
+ "lib/_capacity.py ::  :: (sys._sagebrush_heap_limit: the old space the session can grow to), exactly #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py ::  :: Windows, physical available and the job's limit.  A source that can't be #0": {
+  "class": "none",
+  "owner": "python"
+ },
+ "lib/_capacity.py ::  :: _MEASURES = {\"RLIMIT_AS\": \"address_space\", \"RLIMIT_DATA\": \"data_segment\", \"MemAvailable\": \"physical\", #0": {
+  "class": "none",
+  "owner": "native engine N1 (#7, @sagebrush-sage2)",
+  "reason": "the native host's measure names, mapping a capacity record's rows to the ledger's row kinds for native_total_answer; refuses nothing"
+ },
+ "lib/_capacity.py ::  :: _NO_CEILING = 1 << 62 # (a cgroup v1 \"limit\" this large is none) #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py ::  :: _PROCESS_MEMORY, _JOB_MEMORY = 0x100, 0x200 # (JOB_OBJECT_LIMIT_*_MEMORY) #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py ::  :: _PROC_LIMIT_HEAD = [\"Limit\", \"Soft\", \"Limit\", \"Hard\", \"Limit\", \"Units\"] #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "C delta plan-c-rlimit-pyjs r1: reads the soft RLIMIT_AS/RLIMIT_DATA from /proc/self/limits under pyjs on Linux; refuses nothing (a figure for capacity(), as resource.getrlimit is)"
+ },
+ "lib/_capacity.py ::  :: _PROC_LIMIT_ROWS = {\"RLIMIT_AS\": \"Max address space\", \"RLIMIT_DATA\": \"Max data size\"} #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "C delta plan-c-rlimit-pyjs r1: reads the soft RLIMIT_AS/RLIMIT_DATA from /proc/self/limits under pyjs on Linux; refuses nothing (a figure for capacity(), as resource.getrlimit is)"
+ },
+ "lib/_capacity.py ::  :: _resource_mod = 0 # (0: not tried yet; None: there is none) #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py ::  :: budget of a polynomial factorization, floor(effective_guard_bytes / 2), #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _CtypesWindows :: \"\"\"The Windows API through ctypes: physical memory, and the limit of the #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _CtypesWindows :: (JobMemoryLimit, against PeakJobMemoryUsed: the API gives no current job #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _CtypesWindows :: (ProcessMemoryLimit, against this process's commit) or for the whole job #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _CtypesWindows :: job this process is in, if any. A job's limit is set per process #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _CtypesWindows.job_limit :: def job_limit(self): #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _CtypesWindows.job_limit :: flags = info.BasicLimitInformation.LimitFlags #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _CtypesWindows.job_limit :: return _job_choice(flags, int(info.ProcessMemoryLimit), commit, int(info.JobMemoryLimit), int(info.PeakJobMemoryUsed)) #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _CtypesWindows.job_limit.BASIC :: (\"MinimumWorkingSetSize\", c.c_size_t), (\"MaximumWorkingSetSize\", c.c_size_t), (\"ActiveProcessLimit\", c.c_ulong), #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _CtypesWindows.job_limit.BASIC :: _fields_ = [(\"PerProcessUserTimeLimit\", c.c_longlong), (\"PerJobUserTimeLimit\", c.c_longlong), (\"LimitFlags\", c.c_ulong), #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _CtypesWindows.job_limit.EXTENDED :: (\"JobMemoryLimit\", c.c_size_t), (\"PeakProcessMemoryUsed\", c.c_size_t), (\"PeakJobMemoryUsed\", c.c_size_t)] #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _CtypesWindows.job_limit.EXTENDED :: _fields_ = [(\"BasicLimitInformation\", BASIC), (\"IoInfo\", IO_COUNTERS), (\"ProcessMemoryLimit\", c.c_size_t), #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _ProcObservation :: \"\"\"One observation's /proc/self/limits: read at most once inside it, #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "C delta plan-c-rlimit-pyjs r1 (+ the TESTS review's H1): reads the soft RLIMIT_AS/RLIMIT_DATA from /proc/self/limits under pyjs on Linux, once per observation; refuses nothing"
+ },
+ "lib/_capacity.py :: _Sources :: others (a fake root for /proc and /sys, fake resource limits, a fake #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _Sources :: rlimits = None # None: the resource module; else name -> (soft, hard) #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _cgroup_dirs :: if _read(\"/sys/fs/cgroup\" + path + \"/memory.max\") is not None: #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _cgroup_dirs :: if _read(d + \"/memory.limit_in_bytes\") is not None: #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _cgroups :: \"\"\"[(source, limit, used)] for this process's memory cgroup and its #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _cgroups :: if lim is not None and lim.strip() != \"max\": #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _cgroups :: lim = _read(b[0] + \"/memory.max\") #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _cgroups :: n = _int(_read(b[0] + \"/memory.limit_in_bytes\") or \"\") #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _engine_domain :: return \"wasm-engine\" if hasattr(_sys, \"_sagebrush_heap_limit\") and not _native_engine else \"cpython-heap\" #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "python (@sagebrush-python)",
+  "reason": "the engine's memory domain the capacity record reports: the wasm heap in the browser engine, this process's heap under the native engine (#7 N1), whose figure the memory guard admits against"
+ },
+ "lib/_capacity.py :: _job_choice :: \"\"\"The job limit a Windows process is under: (limit, used, scope).  A #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _job_choice :: best = (process_limit, process_used, \"process\") #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _job_choice :: def _job_choice(flags, process_limit, process_used, job_limit, job_used): #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _job_choice :: j = (job_limit, job_used, \"job\") #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _job_choice :: limit neither counts nor bounds a child's memory, a job's does #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _job_choice :: or one for the whole job (JobMemoryLimit, against PeakJobMemoryUsed); #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _job_choice :: per-process limit (ProcessMemoryLimit, against this process's commit) #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _machine_total :: for r in (\"RLIMIT_AS\", \"RLIMIT_DATA\"): #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _machine_total :: for r in (\"RLIMIT_AS\", \"RLIMIT_DATA\"): #1": {
+  "class": "none",
+  "owner": "python"
+ },
+ "lib/_capacity.py :: _machine_total :: if not limits: #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _machine_total :: limits = [] #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _machine_total :: limits.append((\"MemTotal\", t)) #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _machine_total :: limits.append((\"hw.memsize\", m[0])) #0": {
+  "class": "none",
+  "owner": "python"
+ },
+ "lib/_capacity.py :: _machine_total :: limits.append((\"physical\", total)) #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _machine_total :: limits.append((\"windows job\", job)) #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _machine_total :: limits.append((name, lim)) #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _machine_total :: limits.append((r, v)) #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _machine_total :: limits.append((r, v)) #1": {
+  "class": "none",
+  "owner": "python"
+ },
+ "lib/_capacity.py :: _machine_total :: m = min(v for _, v in limits) #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _machine_total :: return m, [k for k, v in limits if v == m] #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _machine_total :: v = _rlimit(r) #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _machine_total :: v = _rlimit(r) #1": {
+  "class": "none",
+  "owner": "python"
+ },
+ "lib/_capacity.py :: _proc_rlimit :: \"\"\"The soft limit `name` (RLIMIT_AS, RLIMIT_DATA) from /proc/self/limits, #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "C delta plan-c-rlimit-pyjs r1: reads the soft RLIMIT_AS/RLIMIT_DATA from /proc/self/limits under pyjs on Linux; refuses nothing (a figure for capacity(), as resource.getrlimit is)"
+ },
+ "lib/_capacity.py :: _proc_rlimit :: def _proc_rlimit(name): #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "C delta plan-c-rlimit-pyjs r1: reads the soft RLIMIT_AS/RLIMIT_DATA from /proc/self/limits under pyjs on Linux; refuses nothing (a figure for capacity(), as resource.getrlimit is)"
+ },
+ "lib/_capacity.py :: _proc_rlimit :: for Linux without the resource module (pyjs on Node or Bun, whose #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "C delta plan-c-rlimit-pyjs r1: reads the soft RLIMIT_AS/RLIMIT_DATA from /proc/self/limits under pyjs on Linux; refuses nothing (a figure for capacity(), as resource.getrlimit is)"
+ },
+ "lib/_capacity.py :: _proc_rlimit :: good = bool(text) and \"\\ufffd\" not in text and text.splitlines()[0].split() == _PROC_LIMIT_HEAD #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "C delta plan-c-rlimit-pyjs r1: reads the soft RLIMIT_AS/RLIMIT_DATA from /proc/self/limits under pyjs on Linux; refuses nothing (a figure for capacity(), as resource.getrlimit is)"
+ },
+ "lib/_capacity.py :: _proc_rlimit :: got = {n: _proc_value(text, row) if good else False for n, row in _PROC_LIMIT_ROWS.items()} #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "C delta plan-c-rlimit-pyjs r1 (+ the TESTS review's H1): reads the soft RLIMIT_AS/RLIMIT_DATA from /proc/self/limits under pyjs on Linux, once per observation; refuses nothing"
+ },
+ "lib/_capacity.py :: _proc_rlimit :: if name not in _PROC_LIMIT_ROWS: #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "C delta plan-c-rlimit-pyjs r1: reads the soft RLIMIT_AS/RLIMIT_DATA from /proc/self/limits under pyjs on Linux; refuses nothing (a figure for capacity(), as resource.getrlimit is)"
+ },
+ "lib/_capacity.py :: _proc_rlimit :: text = _read(\"/proc/self/limits\") #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "C delta plan-c-rlimit-pyjs r1: reads the soft RLIMIT_AS/RLIMIT_DATA from /proc/self/limits under pyjs on Linux; refuses nothing (a figure for capacity(), as resource.getrlimit is)"
+ },
+ "lib/_capacity.py :: _proc_rlimit :: the TESTS review's H1), else once per call.  C delta plan-c-rlimit-pyjs r1.\"\"\" #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "C delta plan-c-rlimit-pyjs r1 (+ the TESTS review's H1): reads the soft RLIMIT_AS/RLIMIT_DATA from /proc/self/limits under pyjs on Linux, once per observation; refuses nothing"
+ },
+ "lib/_capacity.py :: _proc_value :: \"\"\"One row of /proc/self/limits: None for an \"unlimited\" soft limit, the #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "C delta plan-c-rlimit-pyjs r1: reads the soft RLIMIT_AS/RLIMIT_DATA from /proc/self/limits under pyjs on Linux; refuses nothing (a figure for capacity(), as resource.getrlimit is)"
+ },
+ "lib/_capacity.py :: _proc_value :: \"unlimited\" or ASCII digits.\"\"\" #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "C delta plan-c-rlimit-pyjs r1: reads the soft RLIMIT_AS/RLIMIT_DATA from /proc/self/limits under pyjs on Linux; refuses nothing (a figure for capacity(), as resource.getrlimit is)"
+ },
+ "lib/_capacity.py :: _proc_value :: ok = lambda f: f == \"unlimited\" or (f != \"\" and set(f) <= _DIGITS) #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "C delta plan-c-rlimit-pyjs r1: reads the soft RLIMIT_AS/RLIMIT_DATA from /proc/self/limits under pyjs on Linux; refuses nothing (a figure for capacity(), as resource.getrlimit is)"
+ },
+ "lib/_capacity.py :: _proc_value :: return None if fields[0] == \"unlimited\" else int(fields[0]) #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "C delta plan-c-rlimit-pyjs r1: reads the soft RLIMIT_AS/RLIMIT_DATA from /proc/self/limits under pyjs on Linux; refuses nothing (a figure for capacity(), as resource.getrlimit is)"
+ },
+ "lib/_capacity.py :: _proc_value :: soft limit in bytes (0 included), or False: the row absent or there #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "C delta plan-c-rlimit-pyjs r1: reads the soft RLIMIT_AS/RLIMIT_DATA from /proc/self/limits under pyjs on Linux; refuses nothing (a figure for capacity(), as resource.getrlimit is)"
+ },
+ "lib/_capacity.py :: _resource :: \"\"\"The resource module, imported once (pyjs has none).\"\"\" #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _resource :: _resource_mod = r #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _resource :: def _resource(): #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _resource :: global _resource_mod #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _resource :: if _resource_mod == 0: #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _resource :: import resource as r #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _resource :: return _resource_mod #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _rlimit :: \"\"\"The soft limit `name` (RLIMIT_AS, RLIMIT_DATA): None for none, or #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _rlimit :: def _rlimit(name): #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _rlimit :: if _src.rlimits is not None: #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _rlimit :: if resource is None: #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _rlimit :: inf = resource.RLIM_INFINITY #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _rlimit :: only on Linux (the platform checked before any read), /proc/self/limits: #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "C delta plan-c-rlimit-pyjs r1: reads the soft RLIMIT_AS/RLIMIT_DATA from /proc/self/limits under pyjs on Linux; refuses nothing (a figure for capacity(), as resource.getrlimit is)"
+ },
+ "lib/_capacity.py :: _rlimit :: resource = _resource() #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _rlimit :: resource module (a getrlimit that fails is False: never /proc), else, #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "C delta plan-c-rlimit-pyjs r1: reads the soft RLIMIT_AS/RLIMIT_DATA from /proc/self/limits under pyjs on Linux; refuses nothing (a figure for capacity(), as resource.getrlimit is)"
+ },
+ "lib/_capacity.py :: _rlimit :: soft = _proc_rlimit(name) #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "C delta plan-c-rlimit-pyjs r1: reads the soft RLIMIT_AS/RLIMIT_DATA from /proc/self/limits under pyjs on Linux; refuses nothing (a figure for capacity(), as resource.getrlimit is)"
+ },
+ "lib/_capacity.py :: _rlimit :: soft = _src.rlimits[name][0] #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _rlimit :: soft = resource.getrlimit(getattr(resource, name))[0] #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _runtime_parts :: domains, (source, limit, used) from an older engine or a test, gets #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _runtime_parts :: elif not hasattr(_sys, \"_sagebrush_heap_limit\"): #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _runtime_parts :: limit, used, includes, constrains)]; [] in CPython. A part with no #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _windows :: \"\"\"The Windows sources: (job_limit or None, job_used, total, available, #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _windows :: claimed). scope: which job limit the figures are, \"process\" or \"job\" #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _windows :: got = tuple(w.job_limit()) #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _windows :: limit, used, scope = got if len(got) == 3 else got + (None,) #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _windows :: return (limit, used, total, available, scope) #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: _windows :: step = \"job_limit\" #0": {
+  "class": "none",
+  "owner": "python"
+ },
+ "lib/_capacity.py :: capacity :: for r in (\"RLIMIT_AS\", \"RLIMIT_DATA\"): #0": {
+  "class": "none",
+  "owner": "python"
+ },
+ "lib/_capacity.py :: capacity :: for r, field in ((\"RLIMIT_AS\", \"VmSize\"), (\"RLIMIT_DATA\", \"VmData\")): #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: capacity :: status = None # (read only when a limit is set) #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: capacity :: v = _rlimit(r) #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: capacity :: v = _rlimit(r) #1": {
+  "class": "none",
+  "owner": "python"
+ },
+ "lib/_capacity.py :: capacity.add :: def add(source, limit, used, includes=_ALL, constrains=_ALL, **extra): #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: capacity.add :: if limit is None: #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: capacity.add :: rem = None if used is None else max(0, int(limit) - int(used)) #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: capacity.add :: row = {\"source\": source, \"limit\": int(limit), \"used\": None if used is None else int(used), \"remaining\": rem, #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: engine_rows :: rows.append({\"source\": b[\"source\"], \"figure\": b[\"limit\"], \"joint\": joint}) #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: engine_total :: - basis: the sources of the rows at that least limit; #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: engine_total :: - bytes: the least `limit` among the rows that constrain the engine's #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: engine_total :: - status: \"observed\"; \"zero\" when that least limit is 0 (an observed #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: engine_total :: least = [b for b in rows if b[\"limit\"] == m] #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: engine_total :: m = min(b[\"limit\"] for b in rows) #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: engine_totals :: configured total, any aggregate engine budget, any row whose extent #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)"
+ },
+ "lib/_capacity.py :: engine_totals.least :: at = [b for b in sel if b[\"limit\"] == m] #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)"
+ },
+ "lib/_capacity.py :: engine_totals.least :: m = min(b[\"limit\"] for b in sel) #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)"
+ },
+ "lib/_capacity.py :: heap_figure :: RLIMIT_DATA, the Windows job limit and physical memory, read now; a #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: heap_figure :: limit, unchanged; in CPython the least of the cgroup limit, RLIMIT_AS, #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: heap_figure :: n = getattr(_sys, \"_sagebrush_heap_limit\", None) #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "lib/_capacity.py :: poly_share :: cap, not an aggregate one: concurrent native top-level factorizations #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ }
+}
