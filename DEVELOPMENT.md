@@ -17,6 +17,12 @@ A TypeScript test (`test/*.test.ts`) needs nothing: CI runs every compiled `dist
 script (`web/**/test-*.mjs`, `scripts/test-*.mjs`) says where CI runs it in a header near its top, one line per
 run, and no workflow lists it:
 
+Magma-mode rows go in a file of their area under `test/magma/` (for example `test/magma/session.ts`, importing
+`test`, `assert`, `WALL` and `CLI` from `./_shared`), never appended to `test/magma.test.ts`: that file loads every
+row file there, in sorted order, into its own run, so two PRs adding rows don't edit the same lines.
+`scripts/test-name-shard.mjs` shards the row files' tests with the file's, and every Magma test name must be unique
+(a test in `test/magma.test.ts` checks both).
+
 ```js
 // ci: web-runner order=125 runner=bun chrome
 // ci: web-browser/board-a order=30 env=NO_EDIT=1 -- examples/primes.board.json

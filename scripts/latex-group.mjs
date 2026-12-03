@@ -152,10 +152,13 @@ export const LATEX_LAZY = {
 // (311,401 raw / 105,893 gzip: Nov 27 2026, a sageblock whose last line is a plot shows it under its code (sagetex.mjs's
 //  plotImg for a block): 311,337 / 105,829 measured on the shipped build of its merge with master 5963e768, with bun 1.4.4
 //  and node 24.21.0 (+104 / +38 over master's 311,233 / 105,791), + 64)
-// (311,492 raw / 105,927 gzip: Dec 2 2026, acmart's and IEEEtran's title block with no date, as their \maketitle, and
-//  its SageTeX hidden: 311,428 / 105,863 measured on the shipped build of its merge with master 908c769c, with bun 1.4.4
-//  and node 24.21.0 (+91 / +34 over 311,337 / 105,829), + 64)
-export const LATEX_CAPS = { raw: 311492, gzip: 105927 };
+// (311,503 raw / 105,941 gzip: Dec 2 2026, \\<return> and \\<tab> as control spaces in text, math and a citation's note:
+//  311,439 / 105,877 measured on the shipped build of its merge with master (7c10b322), with bun 1.4.4 and node 24.21.0 (+102 /
+//  +48 over master's 311,337 / 105,829), + 64)
+// (311,576 raw / 105,966 gzip: Dec 3 2026, acmart's and IEEEtran's title block with no date, as their \maketitle:
+//  311,512 / 105,902 measured on the shipped build of its merge with master 0875d4b7, with bun 1.4.4 and node 24.21.0
+//  (+73 / +25 over master's 311,439 / 105,877), + 64)
+export const LATEX_CAPS = { raw: 311576, gzip: 105966 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:
