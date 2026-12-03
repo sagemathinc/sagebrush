@@ -398,6 +398,22 @@
    "decision": "internal",
    "why": "writes to the session's output only"
   },
+  "builtin:plot": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
+  },
+  "builtin:points": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
+  },
+  "builtin:lines": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
+  },
+  "builtin:abline": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
+  },
   "builtin:sum": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -469,6 +485,10 @@
   "import:_memguard": {
    "decision": "internal",
    "why": "the memory guard's refusal and wording"
+  },
+  "import:_graphics": {
+   "decision": "gated",
+   "why": "Sagebrush's SVG renderer: graphics.py builds figures with it and hands them to host_display only when the host asked for figures (host_shows_figures)"
   },
   "import:fractions": {
    "decision": "internal",
@@ -822,6 +842,18 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:pretty": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:.pretty": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:nclass.Sturges": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:%o%": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -1015,6 +1047,14 @@
    "why": "computes on R values only: no host effect"
   },
   "builtin:model.matrix": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:prettyNum": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:rank": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   }

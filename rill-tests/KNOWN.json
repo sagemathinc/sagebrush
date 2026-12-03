@@ -76,16 +76,6 @@
    "reason": "options() with an unnamed argument, refused before any argument runs (A1.6)",
    "sha256": "3a25a8a6383fee7049d8012ae6353e3f448efaeb99de88e59a8059acf0505ceb"
   },
-  "rill-tests/access/test_1.R#options-width-refused": {
-   "class": "not-implemented",
-   "reason": "options other than digits and scipen, deferred by A1.2's scope (A1.6)",
-   "sha256": "1ddfc1b2ab87999d9b35f0a715ca9435a60b3dc457cc1e9996b86c1590aaa294"
-  },
-  "rill-tests/access/test_1.R#options-width-refused-first": {
-   "class": "not-implemented",
-   "reason": "options other than digits and scipen, refused before any argument runs (A1.6)",
-   "sha256": "1ddfc1b2ab87999d9b35f0a715ca9435a60b3dc457cc1e9996b86c1590aaa294"
-  },
   "rill-tests/access/test_1.R#print-missing-x-first": {
    "class": "not-implemented",
    "reason": "print() without x needs print's S3 dispatch (print.default evaluates digits = first), refused before any argument runs (A1.3)",
@@ -600,6 +590,51 @@
    "class": "not-implemented",
    "reason": "arithmetic on a table and a longer vector: R's dims/length error (A3: table methods; refused until checked)",
    "sha256": "733b05718a6af17b29418583f4bea0360a3dd6c52f2a6b2d540dd1a3f5e007b3"
+  },
+  "rill-tests/print/test_10.R#fg-zero-negative-scientific-carry": {
+   "class": "not-implemented",
+   "reason": "A1.6: zero-digit fg scientific carries explicitly refused; context-dependent oracle output, Audit #3376",
+   "sha256": "2d2c271208de677cc333886d940b7b9260fb1680d26da4d7e12c88b200c83a3e"
+  },
+  "rill-tests/print/test_10.R#fg-zero-positive-scientific-carry": {
+   "class": "not-implemented",
+   "reason": "A1.6: zero-digit fg scientific carries explicitly refused; context-dependent oracle output, Audit #3376",
+   "sha256": "2d2c271208de677cc333886d940b7b9260fb1680d26da4d7e12c88b200c83a3e"
+  },
+  "rill-tests/print/test_10.R#fg-zero-scalar-context": {
+   "class": "not-implemented",
+   "reason": "A1.6: zero-digit fg scientific carries explicitly refused; context-dependent oracle output, Audit #3376",
+   "sha256": "2d2c271208de677cc333886d940b7b9260fb1680d26da4d7e12c88b200c83a3e"
+  },
+  "rill-tests/print/test_10.R#fg-zero-vector-context": {
+   "class": "not-implemented",
+   "reason": "A1.6: zero-digit fg scientific carries explicitly refused; context-dependent oracle output, Audit #3376",
+   "sha256": "2d2c271208de677cc333886d940b7b9260fb1680d26da4d7e12c88b200c83a3e"
+  },
+  "rill-tests/vec/test_8.R#rank-list": {
+   "class": "not-implemented",
+   "reason": "rank() of a list (R's errors differ by ties method), deferred by A3's scope (A1.6)",
+   "sha256": "31c145cd25f0f9f9239228005011a55c8dc9941de551ad92d558d330a5af8887"
+  },
+  "rill-tests/vec/test_8.R#rank-na-last-before-x": {
+   "class": "not-implemented",
+   "reason": "rank checks na.last before it forces x, which needs lazily evaluated arguments (promises, A3); Rill evaluates x first",
+   "sha256": "59061d8961b045895b978925c176894363a84e5eb974c78ad2cb841a914d5760"
+  },
+  "rill-tests/vec/test_8.R#rank-random": {
+   "class": "rng-stream",
+   "reason": "rank(ties.method = \"random\") breaks ties with R's random numbers, which Rill doesn't have yet (A1.6)",
+   "sha256": "c78aa537b9874406847229348423e16191de68b42fbab319b154b96fa3ad58b6"
+  },
+  "rill-tests/vec/test_8.R#rank-na-last-symbol": {
+   "class": "not-implemented",
+   "reason": "a language object as rank's na.last (R's is.na() warns about it), refused (A1.6)",
+   "sha256": "746d89b59d9e6cd465535ed8789646b9ba6caa3cc713ba22e099b3baf6e90992"
+  },
+  "rill-tests/graphics/test_1.R#abline-before-plot-in-print-error": {
+   "class": "not-implemented",
+   "reason": "an error's Calls: line lists only the frames from the builtin inward, not the outer print() (A5; #3534 item 6)",
+   "sha256": "40b088f63b23579a6ca02a52c9476f60f9d0025ae56d940d777915e59bd077e5"
   }
  }
 }
