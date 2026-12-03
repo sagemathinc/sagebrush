@@ -1,0 +1,32 @@
+{
+ "engine/poly/tests/modp_stop.rs ::  :: use sagebrush_poly::{try_factor_mod_with, Budget}; #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "test code: the modular phase's oracle equivalence, memory, work-refusal and Stop tests; refuses nothing itself"
+ },
+ "engine/poly/tests/modp_stop.rs :: stop_in_every_phase :: assert_eq!(try_factor_mod_with(&f, p, &Budget::default()).unwrap(), full, \"p={}: the next call\", p); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "test code: the modular phase's oracle equivalence, memory, work-refusal and Stop tests; refuses nothing itself"
+ },
+ "engine/poly/tests/modp_stop.rs :: stop_in_every_phase :: let b = Budget::default(); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "test code: the modular phase's oracle equivalence, memory, work-refusal and Stop tests; refuses nothing itself"
+ },
+ "engine/poly/tests/modp_stop.rs :: stop_in_every_phase :: let b = Budget::default(); #1": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "test code: the modular phase's per-operation debit, exact-reservation boundary and Stop allocation tests; refuses nothing itself"
+ },
+ "engine/poly/tests/modp_stop.rs :: stop_in_every_phase :: let full = try_factor_mod_with(&f, p, &Budget::default()).expect(\"within the default budget\"); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "test code: the modular phase's oracle equivalence, memory, work-refusal and Stop tests; refuses nothing itself"
+ },
+ "engine/poly/tests/modp_stop.rs :: stop_in_every_phase :: let gap = hooks::max_gap_ns(); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "test code: the modular phase's oracle equivalence, memory, work-refusal and Stop tests; refuses nothing itself"
+ }
+}

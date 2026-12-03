@@ -1,5 +1,5 @@
 // ci: web-sync.10 order=10
-// Tests for the sync service (web/cloud/sync/, design/sync-server.md), in
+// Tests for the sync service (web/cloud/sync/, web/cloud/design/sync-server.md), in
 // Miniflare with real Durable Objects (SQLite), D1 and R2.
 //
 //   node web/cloud/sync/test-sync.mjs
@@ -679,6 +679,23 @@ async function until(f, ms = 15_000) {
   }
   return v;
 }
+// (a checkpoint's reservation must reach its document inside the account's reserve window, which the BH-0a-2 blocks
+// shorten to 300 ms (testReserveMs): on a loaded runner it can arrive past it, refused invalid {why: late}, nothing
+// reserved, its hold kept until the window's end.  As resendExpired does for an expired call, that one answer is sent
+// again, at most 5 times, once `settled` has the hold gone; any other answer is the answer.  The rows that test a late
+// or held reservation, or a race at a gate, send once)
+const reserveLate = (r) => r?.code === "invalid" && r.detail?.why === "late";
+async function resendLate(send, settled, tries = 5) {
+  let r;
+  for (let i = 0; i < tries; i++) {
+    r = await send();
+    if (!reserveLate(r) || i === tries - 1) break;
+    await settled();
+  }
+  return r;
+}
+/** Until `doc` has no checkpoint hold left at the account object `acct`, each pass a settlement (as its alarm's) */
+const ckGone = (acct, doc) => until(async () => { await acct.testSettleCks(); return !((await acct.testCkHolds()) ?? []).some((h) => h.doc === doc); });
 const acctNs = await mf.getDurableObjectNamespace("SYNC_ACCOUNT", "sync");
 const hashOf = (id) => createHash("sha256").update("sagebrush-account\n" + id).digest("hex");
 // "Delete my synced data", naming the generation the account's record holds (as its device was given it)
@@ -4151,14 +4168,22 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   const s1 = await commit(a, "a", "/ic1");
   await sleep(150);
   ok(JSON.stringify(notices(b)) === JSON.stringify([s1]) && notices(a).length === 0 && notices(c).length === 0, `index_changed (1): the other socket is told the head ${s1}; the sender and a socket before hello are not`);
-  // (2) A and B commit inside one window: A is told B's head, B gets nothing (auth's known-head case)
+  // (2) A and B commit inside one window: A is told B's head, B gets nothing (auth's known-head case).  (The window is
+  // 60 s from s2a's flush until both commits are in, so they land in one window however slow this box is; back to
+  // 250 ms, the pending flush is sent at that window's end, and its notice to A awaited)
   await quiet();
   const s2a = await commit(a, "a", "/ic2a"); // (flushed at once: B and D told s2a)
+  await acct.testNotifyMs({ ms: 60_000 });
   const s2b = await commit(a, "a", "/ic2b"); // (inside the window: the timer)
   const s2c = await commit(b, "b", "/ic2c");
-  await sleep(400);
-  const na = notices(a), nb = notices(b);
-  ok(JSON.stringify(na) === JSON.stringify([s2c]) && JSON.stringify(nb) === JSON.stringify([s2a]), `index_changed (2): in one window, A is told B's head ${s2c} and B nothing after its own commit (A ${JSON.stringify(na)}, B ${JSON.stringify(nb)})`);
+  const held2 = await acct.notifyPending();
+  await acct.testNotifyMs({ ms: 0 });
+  const na = [], nb = [];
+  await until(async () => (na.push(...notices(a)), na.includes(s2c)), 5000);
+  await sleep(150);
+  na.push(...notices(a));
+  nb.push(...notices(b));
+  ok(held2 === true && JSON.stringify(na) === JSON.stringify([s2c]) && JSON.stringify(nb) === JSON.stringify([s2a]), `index_changed (2): in one window (pending ${held2}), A is told B's head ${s2c} and B nothing after its own commit (A ${JSON.stringify(na)}, B ${JSON.stringify(nb)})`);
   notices(d);
   // (3) another device commits after the window's first send: A and B are both told its head
   await quiet();
@@ -4279,9 +4304,15 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   // (an open hold: a batch whose answer is lost holds its charge until it settles; never counted while open)
   const s1w = await socket(s1);
   await hello(s1w, dev1);
+  // (the hold's window made 8 s, not the 1 s pin, so it can't settle between the budget read and status's under load;
+  // the row keeps the window it was made with, and the reads after status show it still open, #3500)
+  await acct1.testPinMs({ ms: 8000 });
   const lostSL = await s1w.ask(batch(LOSE, 1, [[1, pid(1, "clientSL1LO"), [], "s".repeat(300)]], { kind: "board" }));
+  await acct1.testPinMs({ ms: 0 });
   const bh = await acct1.budget();
   const a3 = await stOf(s1);
+  const bh2 = await acct1.budget();
+  ok(bh2.held === bh.held && bh2.files === bh.files && bh2.documents === bh.documents, "(the hold still open, nothing settled, across status's read: " + JSON.stringify({ before: pick(bh), after: pick(bh2) }) + ")");
   ok(lostSL?.code === "busy" && bh.held > 0 && a3.b.used_bytes === 1234 + bh.files + bh.documents, "with a batch held (its answer lost): used counts settled bytes only, not the hold (" + JSON.stringify({ used: a3.b.used_bytes, held: bh.held, files: bh.files, documents: bh.documents }) + ")");
   ok(a3.b.used_bytes !== 1234 + bh.files + bh.documents + bh.held, "(the control a mutation counting held_bytes would fail: " + (1234 + bh.files + bh.documents + bh.held) + " is not what status says)");
   ok(await until(async () => (await acct1.budget()).held === 0), "(the hold settles: the alarm asks the document)");
@@ -5647,6 +5678,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     }
   };
   const reg = (sock, at_seq, b, extra = {}) => ask(sock, { t: "snapshot", doc, at_seq, ...b, cut_patch: ids[at_seq - 1], ...extra });
+  const inTime = (send) => resendLate(send, () => ckGone(acct, doc));
   const pull = (sock, after, extra = {}) => ask(sock, { t: "pull", doc, epoch: 1, after, ...extra });
   await more(3);
   const A = await blob("checkpoint A"), B = await blob("checkpoint B"), C = await blob("checkpoint C");
@@ -5662,7 +5694,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   await acct.testReserveMs({ ms: 300 });
 
   // ---- eligibility (r9 §5.3): a connection never served the history isn't eligible; a pull serves it
-  let r = await reg(s, 3, A);
+  let r = await inTime(() => reg(s, 3, A));
   ok(r?.code === "invalid" && r.detail?.why === "not_materialized" && r.detail.served_through === 0, "BH-0a-2: no pull on this connection yet: invalid {why: not_materialized, served_through: 0}: " + JSON.stringify(r));
   await acct.testSettleCks();
   await liability(doc, "after a refused registration");
@@ -5675,7 +5707,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   const p0 = await pull(s, 0, { token: null });
   ok(p0?.t === "batches" && p0.items.length === 3 && /^1\.\d+\.[0-9a-f]{64}$/.test(p0.token ?? ""), "BH-0a-2: a pull asking for a token: the page and a token: " + JSON.stringify(p0?.token));
   // ---- the exact cut (r9 §5.1): cut_patch is the last patch of batch at_seq
-  r = await ask(s, { t: "snapshot", doc, at_seq: 3, ...A, cut_patch: ids[1] });
+  r = await inTime(() => ask(s, { t: "snapshot", doc, at_seq: 3, ...A, cut_patch: ids[1] }));
   ok(r?.code === "invalid" && r.detail?.why === "cut", "BH-0a-2: cut_patch not batch 3's last patch: invalid {why: cut}: " + JSON.stringify(r));
   await sleep(1500);
   await acct.testSettleCks();
@@ -5684,7 +5716,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   // ---- a registration: reserve, pin, commit, settle, acknowledge; the tail counted from the cut (the cadence lifted
   // for this document: 3 patches aren't due, and the old cadence asks 500 batches; both are tested below)
   await dd.testSnapshotCadence({ batches: 1, bytes: 2 ** 40, everyMs: 0 });
-  r = await reg(s, 3, A);
+  r = await inTime(() => reg(s, 3, A));
   let d = await liability(doc, "after a registration");
   ok(r?.t === "ack" && JSON.stringify(r.snapshot) === "{}" && d.kept.length === 1 && d.kept[0].at_seq === 3 && d.marker === null && d.slot === null, "BH-0a-2: registered at 3: ack {}, kept, the marker acknowledged and cleared, the slot free: " + JSON.stringify({ r, kept: d.kept, marker: d.marker }));
   ok(d.tail && d.tail.patches === 0 && d.tail.bytes === 0, "BH-0a-2: the tail counted from the cut: nothing after 3: " + JSON.stringify(d.tail));
@@ -5702,7 +5734,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   ok(p2?.t === "batches" && p2.items.length === 0, "BH-0a-2: (a new connection's pull from its cursor, with its token)");
   await sleep(1500);
   await acct.testSettleCks();
-  r = await reg(s2, 5, B);
+  r = await inTime(() => reg(s2, 5, B));
   d = await liability(doc, "after a registration through a token");
   ok(r?.t === "ack" && d.kept.map((x) => x.at_seq).join() === "3,5", "BH-0a-2: through the token: eligible, registered at 5: " + JSON.stringify(r?.code ?? d.kept));
   const s3 = await socket(st);
@@ -5711,7 +5743,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   await more(1);
   await sleep(1500);
   await acct.testSettleCks();
-  r = await reg(s3, 6, C);
+  r = await inTime(() => reg(s3, 6, C));
   ok(r?.code === "invalid" && r.detail?.why === "not_materialized", "BH-0a-2: another device's token doesn't count: not_materialized: " + JSON.stringify(r?.detail));
   s2.ws.close();
   s3.ws.close();
@@ -5771,6 +5803,9 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   };
   const served = async (doc) => ask({ t: "pull", doc, epoch: 1, after: 0, limit: 500 });
   const reg = (doc, ids, at_seq, b, extra = {}) => ask({ t: "snapshot", doc, at_seq, ...b, cut_patch: ids[at_seq - 1], ...extra });
+  // (a reservation that reached the document late is sent again: resendLate)
+  const inTime = (doc, send) => resendLate(send, () => ckGone(acct, doc));
+  const regInTime = (doc, ids, at_seq, b) => inTime(doc, () => reg(doc, ids, at_seq, b));
 
   // ---- the caps over the whole document (r9 §6.4): three claimed 30 MiB checkpoints; after the third, reclamation
   // moves the two older to debt (retained + debt over the keep line), never the newest; the fourth's reservation waits
@@ -5789,8 +5824,8 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     big.push({ sha256: sha(b), bytes: b.length });
   }
   for (const at of [1, 2, 3]) {
-    const r = await reg(dS, ids, at, big[at - 1]);
-    ok(r?.t === "ack", `BH-0a-2 store: (a 30 MiB checkpoint at ${at}): ` + JSON.stringify(r?.code ?? ""));
+    const r = await regInTime(dS, ids, at, big[at - 1]);
+    ok(r?.t === "ack", `BH-0a-2 store: (a 30 MiB checkpoint at ${at}): ` + JSON.stringify(r?.code ?? "") + (r?.detail ? " " + JSON.stringify(r.detail) : ""));
     await liability(dS, `after the 30 MiB checkpoint at ${at}`);
     await settle();
   }
@@ -5800,7 +5835,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   const old4 = await ask({ t: "snapshot", doc: dS, at_seq: 4, ...big[3] });
   ok(old4?.code === "busy" && old4.detail?.why === "checkpoint_store_draining" && (await S.testCk()).kept.length === 1, "BH-0a-2 store: CK-2: the old request, retained + debt over the keep line: refused, busy {why: checkpoint_store_draining}: " + JSON.stringify(old4?.detail ?? old4?.t));
   await liability(dS, "after the old request's refusal");
-  const r4 = await reg(dS, ids, 4, big[3]);
+  const r4 = await regInTime(dS, ids, 4, big[3]);
   ok(r4?.code === "busy" && r4.detail?.why === "checkpoint_store_draining", "BH-0a-2 store: retained + debt over the keep line: the next reservation waits, busy {why: checkpoint_store_draining}: " + JSON.stringify(r4?.detail));
   await liability(dS, "after the draining refusal");
   await settle();
@@ -5808,7 +5843,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   await S.testArmAlarm();
   ok(await until(async () => (await S.testCk()).debt.length === 0), "BH-0a-2 store: the debt goes when the account acknowledges its release (the alarm's drain)");
   ok(await until(async () => (await acct.testCkPins({ doc: dS })).pins.length === 1), "BH-0a-2 store: …and with it the released checkpoints' pins: " + JSON.stringify((await acct.testCkPins({ doc: dS })).pins));
-  const r4b = await reg(dS, ids, 4, big[3]);
+  const r4b = await regInTime(dS, ids, 4, big[3]);
   ok(r4b?.t === "ack", "BH-0a-2 store: drained: the fourth fits: " + JSON.stringify(r4b?.code ?? ""));
   await liability(dS, "after the fourth");
   await settle();
@@ -5925,7 +5960,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   }
   await served(dR);
   const RA = await blob("residual A");
-  x = await reg(dR, rids, 1, RA);
+  x = await regInTime(dR, rids, 1, RA);
   ok(x?.code === "limit" && x.detail?.limit === "residual" && x.detail.max_patches === 1000, "BH-0a-2 store: 1200 patches after the cut: limit {limit: residual}: " + JSON.stringify(x?.detail));
   await settle();
 
@@ -5936,10 +5971,10 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   await U.testTail({ forget: true });
   await served(dU);
   const UA = await blob("uncounted A"), UB = await blob("uncounted B");
-  x = await reg(dU, uids, 2, UA);
+  x = await regInTime(dU, uids, 2, UA);
   ok(x?.code === "invalid" && x.detail?.why === "not_head" && x.detail.head_seq === 3, "BH-0a-2 store: uncounted, not at the head: invalid {why: not_head, head_seq}: " + JSON.stringify(x?.detail));
   await settle();
-  x = await reg(dU, uids, 3, UA);
+  x = await regInTime(dU, uids, 3, UA);
   ok(x?.t === "ack" && JSON.stringify((await U.testCk()).tail) === JSON.stringify({ patches: 0, bytes: 0 }), "BH-0a-2 store: uncounted, at the head, served: registered, and counted from it (residual 0): " + JSON.stringify(x?.code ?? (await U.testCk()).tail));
   await settle();
   // (the chain path: a fresh connection, nothing served, the head's chain)
@@ -5951,10 +5986,10 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   const sV = await socket(st);
   await hello(sV, dev1);
   const VA = await blob("chain A");
-  x = await sV.ask({ t: "snapshot", doc: dV, at_seq: 2, ...VA, cut_patch: vids[1], chain: "0".repeat(64) });
+  x = await inTime(dV, () => sV.ask({ t: "snapshot", doc: dV, at_seq: 2, ...VA, cut_patch: vids[1], chain: "0".repeat(64) }));
   ok(x?.code === "invalid" && x.detail?.why === "not_materialized", "BH-0a-2 store: uncounted, a wrong chain: not_materialized: " + JSON.stringify(x?.detail));
   await settle();
-  x = await sV.ask({ t: "snapshot", doc: dV, at_seq: 2, ...VA, cut_patch: vids[1], chain });
+  x = await inTime(dV, () => sV.ask({ t: "snapshot", doc: dV, at_seq: 2, ...VA, cut_patch: vids[1], chain }));
   ok(x?.t === "ack", "BH-0a-2 store: uncounted, at the head, the device's verified cursor (its chain the head's): registered once: " + JSON.stringify(x));
   await settle();
   await V.testTail({ forget: true });
@@ -5962,7 +5997,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   ok((await ask(batch(dV, 1, [[3, v3, [vids[1]], "m3"]])))?.t === "ack", "BH-0a-2 store: (a third batch)");
   const chain3 = (await ask({ t: "pull", doc: dV, epoch: 1, after: 2 })).items.at(-1).chain;
   const VB = await blob("chain B");
-  x = await sV.ask({ t: "snapshot", doc: dV, at_seq: 3, ...VB, cut_patch: v3, chain: chain3 });
+  x = await inTime(dV, () => sV.ask({ t: "snapshot", doc: dV, at_seq: 3, ...VB, cut_patch: v3, chain: chain3 }));
   ok(x?.code === "invalid" && x.detail?.why === "not_materialized", "BH-0a-2 store: …the chain path once an epoch: a second, at the new head with its right chain, is refused: " + JSON.stringify(x));
   sV.ws.close();
   s.ws.close();
@@ -5997,6 +6032,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   await acct.testSnapshots({ on: true });
   await acct.testReserveMs({ ms: 300 });
   const settle = async () => { await sleep(1500); await acct.testSettleCks(); };
+  const inTime = (doc, send) => resendLate(send, () => ckGone(acct, doc));
   // (`k` more batches of `per` patches each on `doc`, linear, its client's cseq and parent carried on; returns each
   // batch's last patch id.  `direct`: through the document's own batch() (the account's batch bucket would take minutes
   // for a thousand), after the first batch made the document and claimed the client on the socket)
@@ -6034,18 +6070,18 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   await G.testSnapshotCadence({ batches: 1, bytes: 2 ** 40, everyMs: 0 });
   await ask({ t: "pull", doc: dG, epoch: 1, after: 0 });
   const GA = await blob("progress A"), GB = await blob("progress B"), GC = await blob("progress C");
-  let r = await ask({ t: "snapshot", doc: dG, at_seq: 2, ...GA, cut_patch: last[1] });
+  let r = await inTime(dG, () => ask({ t: "snapshot", doc: dG, at_seq: 2, ...GA, cut_patch: last[1] }));
   ok(r?.t === "ack", "BH-0a-2 rest: (a first checkpoint at 2)");
   await settle();
   await G.testSnapshotCadence({ batches: 500, bytes: 2 ** 40, everyMs: 3_600_000 });
   last = last.concat(await mk(dG, 1, 400));
   await ask({ t: "pull", doc: dG, epoch: 1, after: 2 });
-  r = await ask({ t: "snapshot", doc: dG, at_seq: 3, ...GB, cut_patch: last[2] });
+  r = await inTime(dG, () => ask({ t: "snapshot", doc: dG, at_seq: 3, ...GB, cut_patch: last[2] }));
   ok(r?.code === "limit" && r.detail?.limit === "snapshot_cadence", "BH-0a-2 rest: 400 patches since the cut, within the hour: refused (no progress, no cadence): " + JSON.stringify(r?.detail));
   await settle();
   last = last.concat(await mk(dG, 1, 100));
   await ask({ t: "pull", doc: dG, epoch: 1, after: 3 });
-  r = await ask({ t: "snapshot", doc: dG, at_seq: 4, ...GC, cut_patch: last[3] });
+  r = await inTime(dG, () => ask({ t: "snapshot", doc: dG, at_seq: 4, ...GC, cut_patch: last[3] }));
   ok(r?.t === "ack", "BH-0a-2 rest: 500 patches since the cut, within the hour: allowed (the due exception's progress): " + JSON.stringify(r?.code ?? r?.detail));
   await settle();
   // ---- the count bound (r9 §6.4): K kept (3, the default); a fourth registration moves the oldest to debt
@@ -6055,7 +6091,8 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   await Kd.testHoldAlarm({ on: true });
   await ask({ t: "pull", doc: dK, epoch: 1, after: 0 });
   for (let at = 1; at <= 4; at++) {
-    r = await ask({ t: "snapshot", doc: dK, at_seq: at, ...(await blob("count " + at)), cut_patch: last[at - 1] });
+    const b = await blob("count " + at);
+    r = await inTime(dK, () => ask({ t: "snapshot", doc: dK, at_seq: at, ...b, cut_patch: last[at - 1] }));
     ok(r?.t === "ack", `BH-0a-2 rest: (checkpoint ${at})`);
     await settle();
   }
@@ -6251,6 +6288,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   };
   const holdsOf = async (d) => ((await acct.testCkHolds()) ?? []).filter((h) => h.doc === d);
   const gone = (d) => until(async () => { await acct.testSettleCks(); return (await holdsOf(d)).length === 0; });
+  const inTime = (d, send) => resendLate(send, () => gone(d));
   // ---- CK-3: a snapshot's declared bytes are its blob's size: under or over, by either request, refused before any
   // hold, pin or candidate; at its true size, registered
   const d3 = "c0a200000022", D3 = stub(d3), i3 = await mk6(d3, 200);
@@ -6263,7 +6301,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
       ok(x?.code === "invalid" && x.detail?.why === "bytes" && hs.length === 0 && ps.length === 0 && !c.slot && c.kept.length === 0, `BH-0a-2 CK-3: ${label} declaring ${bytes} B for a ${F.bytes} B blob: invalid {why: bytes}; no hold, pin or candidate: ` + JSON.stringify({ x: x?.detail ?? x?.t, holds: hs.length, pins: ps.length, slot: c.slot }));
     }
   }
-  x = await ask(s, { t: "snapshot", doc: d3, at_seq: 2, ...F, cut_patch: i3[1] });
+  x = await inTime(d3, () => ask(s, { t: "snapshot", doc: d3, at_seq: 2, ...F, cut_patch: i3[1] }));
   ok(x?.t === "ack" && (await D3.testCk()).kept.length === 1, "BH-0a-2 CK-3: …at its true size: registered: " + JSON.stringify(x?.code ?? x?.t));
 
   // ---- CK-1: settlement decides the hold's own pin before it acknowledges, though decidePins' lookup failed: a refused
@@ -6272,12 +6310,12 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   await ask(s, { t: "pull", doc: d1, epoch: 1, after: 0 });
   const G1 = await blob("ck1 refused"), G2 = await blob("ck1 committed");
   await acct.testFailPinned({ n: 1 });
-  x = await ask(s, { t: "snapshot", doc: d1, at_seq: 2, ...G1, cut_patch: i1[0] });
+  x = await inTime(d1, () => ask(s, { t: "snapshot", doc: d1, at_seq: 2, ...G1, cut_patch: i1[0] }));
   let h1 = (await holdsOf(d1))[0], p1 = await acct.testCkPins({ doc: d1 });
   ok(x?.code === "invalid" && x.detail?.why === "cut" && h1?.state === "settled" && Number(h1.acked) === 1 && p1.pins.length === 0, "BH-0a-2 CK-1: a refused commit, decidePins' lookup failing: acknowledged only with its pin dropped: " + JSON.stringify({ x: x?.detail, hold: h1?.state, acked: h1?.acked, pins: p1.pins }));
   ok(await gone(d1), "BH-0a-2 CK-1: (the refused one's row reconciled away)");
   await acct.testFailPinned({ n: 1 });
-  x = await ask(s, { t: "snapshot", doc: d1, at_seq: 2, ...G2, cut_patch: i1[1] });
+  x = await inTime(d1, () => ask(s, { t: "snapshot", doc: d1, at_seq: 2, ...G2, cut_patch: i1[1] }));
   h1 = (await holdsOf(d1))[0];
   p1 = await acct.testCkPins({ doc: d1 });
   ok(x?.t === "ack" && h1?.state === "settled" && Number(h1.acked) === 1 && p1.pins.length === 1 && p1.pins[0].state === "held" && p1.pins[0].sha256 === G2.sha256, "BH-0a-2 CK-1: a committed one, decidePins' lookup failing: its pin held by the settlement, before the acknowledgment: " + JSON.stringify({ x: x?.t, hold: h1?.state, pins: p1.pins }));
@@ -6303,7 +6341,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   await D2.testQueueRelease({ epoch: 1, ref: "snapshot:9", sha256: U });
   const O5 = await blob("ck2 old 5"), O6 = await blob("ck2 new 6");
   x = await ask(s, { t: "snapshot", doc: d2, at_seq: 5, ...O5 });
-  const y = await ask(s, { t: "snapshot", doc: d2, at_seq: 6, ...O6, cut_patch: i2[5] });
+  const y = await inTime(d2, () => ask(s, { t: "snapshot", doc: d2, at_seq: 6, ...O6, cut_patch: i2[5] }));
   ok(x?.detail?.why === "checkpoint_store_draining" && y?.detail?.why === "checkpoint_store_draining", "BH-0a-2 CK-2: a queued snapshot release with no debt row: the old request and a checkpoint both wait, draining: " + JSON.stringify([x?.detail, y?.detail]));
   ok(await gone(d2), "BH-0a-2 CK-2: (the refused checkpoint's row reconciled away)");
   await D2.testDropReleases({ n: 10 });
@@ -6548,7 +6586,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     await ask(s, { t: "pull", doc: d, epoch: 1, after: 0 });
     const rx = await Da.reserveCheckpoint({ account: CK4, hold: hx, reserve_deadline: Date.now() + 60_000, expires: Date.now() + 120_000, id: { epoch: 1, at_seq: 2, ...Xa }, kept: 3 });
     const held0 = (await acct.testCkPins({ doc: d })).held;
-    const ra = await ask(s, { t: "snapshot", doc: d, at_seq: 2, ...Ha, cut_patch: ia[1] });
+    const ra = await inTime(d, () => ask(s, { t: "snapshot", doc: d, at_seq: 2, ...Ha, cut_patch: ia[1] }));
     const ha = (await holdsOf(d)).map((h) => h.state), heldA = (await acct.testCkPins({ doc: d })).held;
     ok(rx?.ok && ra?.t === "error" && ha.length === 1 && ha[0] !== "intent" && ha[0] !== "pinned" && heldA === held0, "BH-0a-2 (A5): a reservation refused by the document (its slot taken): the hold settled at once, its charge back: " + JSON.stringify({ r: ra?.code, holds: ha, held0, heldA }));
     const fx = await Da.settleCheckpoint({ hold: hx });
@@ -6561,7 +6599,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
     const d = "c0a200000039", ib = await mk6(d, 2500), Db = stub(d), Hb = await blob("n14");
     await ask(s, { t: "pull", doc: d, epoch: 1, after: 0 });
     await Db.testFailPinned({ n: 1000 });
-    const rb = await ask(s, { t: "snapshot", doc: d, at_seq: 2, ...Hb, cut_patch: ib[1] });
+    const rb = await inTime(d, () => ask(s, { t: "snapshot", doc: d, at_seq: 2, ...Hb, cut_patch: ib[1] }));
     const hb = (await holdsOf(d)).map((h) => h.state), pb = (await acct.testCkPins({ doc: d })).pins.filter((p) => p.sha256 === Hb.sha256);
     await Db.testFailPinned({ n: 0 });
     ok(rb?.t !== "error" && JSON.stringify(hb) === '["settling"]' && pb.length === 1 && (await Db.testCk()).kept.length === 1, "BH-0a-2 (N14): committed, its settlement's pinned lookup failing: the hold stays settling, its pin kept: " + JSON.stringify({ r: rb?.t === "error" ? rb : rb?.t, holds: hb, pins: pb.map((p) => p.state) }));
@@ -6683,7 +6721,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   const tB = (await ask(s3, { t: "pull", doc: d6, epoch: 1, after: 0, token: null })).token;
   const K1 = await blob("token control"), K2 = await blob("token revoked");
   await ask(s, { t: "pull", doc: d6, epoch: 1, after: 6, token: tA });
-  x = await ask(s, { t: "snapshot", doc: d6, at_seq: 5, ...K1, cut_patch: i6[4] });
+  x = await inTime(d6, () => ask(s, { t: "snapshot", doc: d6, at_seq: 5, ...K1, cut_patch: i6[4] }));
   ok(x?.t === "ack", "BH-0a-2 §5.3: (the control) another session's token, the same device, before any revocation: eligible: " + JSON.stringify(x?.code ? x : x?.t));
   ok(await gone(d6), "BH-0a-2 §5.3: (the control's row reconciled away)");
   await fetchAt(SITE, "/auth/logout", { method: "POST", headers: { cookie: st3, origin: SITE } });
@@ -6692,7 +6730,7 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   // answers is of a newer generation, before any commit)
   const genOf = (tok) => Number(/^(\d+)\./.exec(tok ?? "")?.[1]);
   ok(pB?.t === "batches" && genOf(pB.token) > genOf(tB), "BH-0a-2 §5.3: the first pull after the revocation rotates the key: its token's generation is newer: " + JSON.stringify({ was: genOf(tB), now: genOf(pB?.token) }));
-  x = await ask(s, { t: "snapshot", doc: d6, at_seq: 6, ...K2, cut_patch: i6[5] });
+  x = await inTime(d6, () => ask(s, { t: "snapshot", doc: d6, at_seq: 6, ...K2, cut_patch: i6[5] }));
   ok(x?.code === "invalid" && x.detail?.why === "not_materialized", "BH-0a-2 §5.3: after that session is revoked, its token gives no coverage (nor does what was served before): not_materialized: " + JSON.stringify(x?.detail ?? x?.t));
   s.ws.close();
 }

@@ -1,0 +1,17 @@
+{
+ "engine/arith/src/zmul/tests.rs :: each_cap_admits_exactly_and_refuses_one_over :: assert!(admit(&ca, &cb, r, &exact).unwrap().is_some(), \"{}: admitted at exactly its cap\", what); #0": {
+  "class": "none",
+  "owner": "poly_mul",
+  "reason": "poly_mul's derived bounds, a closed form's const assertion, a field mask, a benchmark's output or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/zmul/tests.rs :: each_cap_admits_exactly_and_refuses_one_over :: assert!(e.starts_with(what) && e.contains(\"a smaller product per call\"), \"{}: refused one over its cap, naming it: {}\", what, e); #0": {
+  "class": "none",
+  "owner": "poly_mul",
+  "reason": "poly_mul's derived bounds, a closed form's const assertion, a field mask, a benchmark's output or a test assertion: refuses nothing itself"
+ },
+ "engine/arith/src/zmul/tests.rs :: large_admitted_shapes_fit_the_work_and_memory_caps :: Ok(Some(p)) => assert!(p.admitted.work <= WORK_MAX && p.admitted.peak <= PEAK_MAX), #0": {
+  "class": "none",
+  "owner": "poly_mul",
+  "reason": "poly_mul's derived bounds, a closed form's const assertion, a field mask, a benchmark's output or a test assertion: refuses nothing itself"
+ }
+}
