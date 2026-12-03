@@ -99,7 +99,7 @@ export function svgPreviewWhy(bytes: Uint8Array): string | null {
   // are, all of it together, checked when it closes; a comment, an instruction or an element inside one isn't read so,
   // and refused)
   let i = 0, root = -1, styleDepth = -1, styleText = "";
-  const styleOk = (css: string) => !/url\(|var\s*\(|@import|\\|\/\*/i.test(css) && [...css.matchAll(cssFilterRe)].every((m) => filterValueOk(m[1]));
+  const styleOk = (css: string) => !/url\(|var\s*\(|[{;]\s*--[^:;{}]*:|@import|\\|\/\*/i.test(css) && [...css.matchAll(cssFilterRe)].every((m) => filterValueOk(m[1]));
   const tooComplex = "it is too complex to preview", uncounted = "it uses a reference that can't be counted", styleRefused = "its style rules aren't previewed";
   while (i < text.length) {
     const lt = text.indexOf("<", i);
@@ -134,8 +134,8 @@ export function svgPreviewWhy(bytes: Uint8Array): string | null {
       const name = text.slice(lt + 2, e).trim().replace(/^.*:/, "").toLowerCase();
       const top = stack.pop()!;
       if (els[top].name !== name) return "it isn't well-formed";
-      // (a <style>'s rules: no url() or var() (a rule can put a mask, a pattern or a filter, or a custom property carrying
-  // one, on every element), no @import, no
+      // (a <style>'s rules: no url(), var() or custom property declarations (a rule can put a mask, a pattern or a
+  // filter, or a custom property carrying one, on every element), no @import, no
       // filter function, no CSS escape or comment)
       if (styleDepth === stack.length) { if (!styleOk(styleText)) return styleRefused; styleDepth = -1; styleText = ""; }
       i = e + 1; continue;
@@ -180,6 +180,8 @@ export function svgPreviewWhy(bytes: Uint8Array): string | null {
         for (const d of v.split(";")) {
           const c = d.indexOf(":"), prop = c < 0 ? "" : d.slice(0, c).trim().toLowerCase(), val = d.slice(c + 1);
           if (prop === "marker" || prop === "marker-mid") return tooComplex;
+          // (a custom property: its value goes wherever a var() names it, uncounted; plotting tools don't declare them)
+          if (prop.startsWith("--")) return uncounted;
           const refs = urlRefs(val);
           if (!refs) return uncounted;
           if (prop.endsWith("filter")) { if (!filterValueOk(val)) return "it uses a filter that isn't previewed"; el.filterRefs.push(...refs); }

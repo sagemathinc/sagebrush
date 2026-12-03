@@ -28,6 +28,15 @@ const H = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.or
   ok(why(H + brush + '<style>rect { fill: var(--brush) }</style><g style="--brush: url(#brush)"><rect width="9" height="9"/><rect width="9" height="9"/></g></svg>') === "its style rules aren't previewed", "...nor var() in a <style> rule (the custom property declared in an attribute)");
   ok(why(H + brush + '<style><![CDATA[rect { fill: VAR (--brush) }]]></style><g style="--brush: url(#brush)"><rect width="9" height="9"/></g></svg>') === "its style rules aren't previewed", "...nor in a <style> rule spelled in capitals inside CDATA");
   ok(why(H + brush + '<style>rect { fill: v&#97;r(--brush) }</style><g style="--brush: url(#brush)"><rect width="9" height="9"/></g></svg>') === "its style rules aren't previewed", "...nor with a character reference in a <style> rule");
+  // (SEC's probe: the rule in a <style>, the custom property declared on the group; 2,000 pattern-filled full-picture
+  // rects, past the budget's 1,199)
+  const probe = (decl) => H + '<style>rect{fill:var(--p)}</style>' + brush.replace('id="brush"', 'id="pat"') + `<g style="${decl}">` + '<rect width="800" height="600"/>'.repeat(2000) + "</g></svg>";
+  ok(why(probe("--p:url(#pat)")) !== null, "SEC probe: var() in a <style> rule, --p:url(#pat) on the group, 2,000 rects: not previewed", why(probe("--p:url(#pat)")));
+  ok(why(probe("--p: url(#pat)")) !== null, "...nor with a space in the declaration");
+  ok(why(H + '<g style="--p: red"><rect width="9" height="9"/></g></svg>') === u, "a custom property declared in a style attribute, even without url(): not previewed");
+  ok(why(H + '<style>g { --p: red }</style><g><rect width="9" height="9"/></g></svg>') === "its style rules aren't previewed", "...nor declared in a <style> rule");
+  ok(why(H + '<style>rect{fill:v\\61r(--p)}</style><rect width="9" height="9"/></svg>') === "its style rules aren't previewed", "...nor var( spelled with a CSS escape in a <style> rule");
+  ok(why(H + '<style>rect { fill : red ; stroke-width:2 }</style><rect width="9" height="9"/></svg>') === null, "an ordinary <style> rule: still previewed");
   ok(why(H + '<rect width="9" height="9" fill="red" class="variant"/><text>var(x)</text></svg>') === null, "a value that only contains the letters var, and var( in text: still previewed");
 }
 
