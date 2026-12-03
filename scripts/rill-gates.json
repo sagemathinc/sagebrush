@@ -598,6 +598,14 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:prop.table": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:proportions": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:table": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -845,6 +853,10 @@
   "builtin:labels": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
+  },
+  "preflight:det": {
+   "decision": "internal",
+   "why": "det()'s duplicate logarithm = (R's error), checked before any argument is evaluated: no host effect"
   },
   "preflight:attr": {
    "decision": "internal",

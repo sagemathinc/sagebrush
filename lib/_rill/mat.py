@@ -171,9 +171,11 @@ def _shapes(x, y, call):
     if dx is not None and dy is not None:
         pass
     elif dx is None and dy is not None:
-        dx = (1, lx) if lx == dy[0] else (lx, 1)
+        # (a row when it fits, else a column; against a matrix of no rows an empty 0 x 0, R 4.5.3: 1:2 %*%
+        # matrix(0, 0, 2) is 0 x 2)
+        dx = (1, lx) if lx == dy[0] else (lx, 1) if dy[0] == 1 else (0, 0) if dy[0] == 0 else (lx, 1)
     elif dx is not None and dy is None:
-        dy = (ly, 1) if dx[1] == ly else (1, ly)
+        dy = (ly, 1) if dx[1] == ly else (1, ly) if dx[1] == 1 else (0, 0) if dx[1] == 0 else (1, ly)
     elif lx == ly:
         dx, dy = (1, lx), (ly, 1)
     elif lx == 1:
@@ -195,7 +197,7 @@ def _array(vals, nr, nc):
     return _numpy.frombuffer(buf.tobytes(), "float64").reshape((nc, nr)).T
 
 
-def _product(x, xs, y, ys, call):
+def _product(x, xs, y, ys, call, right_first=False):
     (n, k), (_, m) = xs, ys
     with mem.reserve(n * m, "double", (n * k, "double"), (k * m, "double")):
         if n * m == 0:
@@ -212,21 +214,21 @@ def _product(x, xs, y, ys, call):
             for j in range(m):
                 for i in range(n):
                     if i in na_rows or j in na_cols:
-                        out[j * n + i] = _missing_dot(xv, yv, n, k, i, j)
+                        out[j * n + i] = _missing_dot(xv, yv, n, k, i, j, right_first)
         rn = dimnames(x)[0] if dims(x) else None
         cn = dimnames(y)[1] if dims(y) else None
         return _make("double", out, n, m, rn, cn)
 
 
-def _missing_dot(xv, yv, n, k, i, j):
+def _missing_dot(xv, yv, n, k, i, j, right_first=False):
     """A product cell whose row or column holds an NA: NA or NaN, whichever R's sum meets first.  Each term is
-    the left factor's kind when it is NA or NaN, else the right one's; Inf times 0, and Inf plus -Inf in the
-    running sum, are NaN; the first missing value met is the result (R 4.5.3: c(NaN, 1) %*% c(NA, 0) is NaN,
-    c(NA, 1) %*% c(NaN, 0) is NA)."""
+    the left factor's kind when it is NA or NaN, else the right one's (crossprod's the right factor's first:
+    crossprod(NA, NaN) is NaN, R 4.5.3); Inf times 0, and Inf plus -Inf in the running sum, are NaN; the first
+    missing value met is the result (R 4.5.3: c(NaN, 1) %*% c(NA, 0) is NaN, c(NA, 1) %*% c(NaN, 0) is NA)."""
     acc = 0.0
     for p in range(k):
         a, b = xv[p * n + i], yv[j * k + p]
-        for f in (a, b):
+        for f in ((b, a) if right_first else (a, b)):
             if f is None:
                 return None
             if f != f:
@@ -263,17 +265,24 @@ def cross(sess, call, args, left):
     y = _operand(args[1][1], call) if len(args) > 1 and args[1][1] is not NULL else x
     # (the transposed operand is a vector taken as one column, so its transpose is one row; the other operand
     # is promoted as %*% promotes it: crossprod(1, 1:3) is 1 by 3)
+    vector_left = left and dims(x) is None
     with mem.reserve(len(x.data if left else y.data), "double"):
         if left:
             x = _transposed(x)
         else:
             y = _transposed(y)
+    if vector_left and dims(y) is not None and dims(y)[0] == 0 and len(x.data):
+        # (crossprod(v, m) with m of no rows: 0 x ncol(m), R 4.5.3)
+        return _make("double", [], 0, dims(y)[1], None, dimnames(y)[1])
     # (R names no call for this one: "Error: non-conformable arguments")
     xs, ys = _shapes(x, y, None)
-    return _product(x, xs, y, ys, call)
+    return _product(x, xs, y, ys, call, right_first=left)
 
 
 # ---------------------------------------------------------------- cbind(), rbind()
+
+_NO_LABEL = object()
+
 
 def bind(sess, call, args, cols):
     """cbind (cols) or rbind: each argument a vector (one column or row, recycled or cut to the binding extent)
@@ -332,18 +341,18 @@ def bind(sess, call, args, cols):
                 if cols:
                     for j in range(nc):
                         lines.append(data[j * nr:(j + 1) * nr])
-                    labels.extend([None] * nc if cn is None else cn.data)
+                    labels.extend([_NO_LABEL] * nc if cn is None else cn.data)
                     other = other or rn
                 else:
                     for i in range(nr):
                         lines.append([data[j * nr + i] for j in range(nc)])
-                    labels.extend([None] * nr if rn is None else rn.data)
+                    labels.extend([_NO_LABEL] * nr if rn is None else rn.data)
                     other = other or cn
                 continue
             n = 0 if v is NULL else len(v.data)
             data = coerce(v, t) if n else []
             lines.append([data[i % n] for i in range(ext)] if n else [])
-            labels.append(tag)
+            labels.append(_NO_LABEL if tag is None else tag)
             names = v.attrs.get("names") if n and v.attrs else None
             if other is None and names is not None and n == ext:
                 other = names
@@ -353,8 +362,9 @@ def bind(sess, call, args, cols):
         else:
             out = [lines[i][j] for j in range(ext) for i in range(m)]
             nr, nc = m, ext
-        named = any(lb is not None for lb in labels)
-        lab = RVector("character", ["" if lb is None else lb for lb in labels]) if named else None
+        # (a matrix's NA label stays NA, R 4.5.3: cbind(a) keeps a column named NA; a line without one is "")
+        named = any(lb is not _NO_LABEL for lb in labels)
+        lab = RVector("character", ["" if lb is _NO_LABEL else lb for lb in labels]) if named else None
         oth = RVector("character", other.data) if other is not None else None
         rn, cn = (oth, lab) if cols else (lab, oth)
         return _make(t, out, nr, nc, rn, cn)
@@ -368,22 +378,33 @@ def _method_error(message, call):
     return RError(message, call)
 
 
-def _square(v, call, method, what="'a'"):
-    """v as a square numeric matrix's (n, data): a scalar is 1 x 1, as R's solve() takes it."""
+def _square(v, call, method, what="'a'", finite=True):
+    """v as a square numeric matrix's (n, data): a scalar is 1 x 1, as R's solve() takes it. NA, NaN and Inf
+    entries are refused, unless finite is False (the caller then refuses them with _finite)."""
     if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double"):
         if isinstance(v, RVector) and v.type == "complex":
             raise NotSupported("complex matrices in solve, det and chol")
         raise NotSupported("solve, det and chol of this kind of value")
     _atomic(v, method)
     d = dims(v) or (len(v.data), 1)
+    if method == "solve.default" and d[0] == 0:
+        # (R 4.5.3 checks for no rows before squareness: solve(matrix(0, 0, 2)) is "'a' is 0-diml")
+        raise _method_error("'a' is 0-diml", call)
     if d[0] != d[1] and not (d == (1, 1)):
         if method == "determinant.matrix":
             raise RError("'x' must be a square matrix", call)
+        if method == "chol.default":
+            raise _method_error("'a' must be a square matrix", call)
         raise _method_error("%s (%d x %d) must be square" % (what, d[0], d[1]), call)
+    if finite:
+        _finite(v, method)
+    return d[0], v.data
+
+
+def _finite(v, method):
     if any(e is None or e != e or e in (float("inf"), float("-inf")) for e in v.data):
         # (R's answer then depends on its LAPACK's handling of NaN pivots: refused, not guessed)
         raise NotSupported("%s of a matrix with NA, NaN or Inf" % method.split(".")[0])
-    return d[0], v.data
 
 
 def _no_linpack(a, call, method=True):
@@ -456,7 +477,10 @@ def solve(sess, call, args):
             k = _first_zero_pivot(data, n)
             raise _method_error("Lapack routine dgesv: system is exactly singular: U[%d,%d] = 0" % (k, k), call)
         # (R refuses a system whose reciprocal condition number, in the 1-norm, is below tol: rill-tests/mat/)
-        rcond = 1.0 / (_norm1(data, n) * _norm1(inv, n))
+        # (a matrix whose 1-norm is below the smallest normal double has reciprocal condition number 0, as
+        # R 4.5.3's estimate gives it: solve(matrix(2.2e-308)) is singular, solve(matrix(2.3e-308)) is not)
+        anorm = _norm1(data, n)
+        rcond = 0.0 if anorm < 2.2250738585072014e-308 else 1.0 / (anorm * _norm1(inv, n))
         if rcond < tol:
             raise _method_error("system is computationally singular: reciprocal condition number = %g" % rcond, call)
         if b is None:
@@ -470,10 +494,88 @@ def solve(sess, call, args):
         return _make("double", out, n, m, cn, dimnames(b)[1])
 
 
+# (the size up to which a zero or overflowing LU determinant is recomputed by LAPACK's LU)
+_LAPACK_DET_MAX = 32
+
+
+def _lapack_det(data, n):
+    """The determinant by LAPACK's recursive LU (dgetrf2: halves of the columns, the first largest pivot, the
+    column below scaled by the pivot's reciprocal), its modulus summed in logs and exponentiated, as R's det is
+    defined: R 4.5.3's det(matrix(c(0.13, 0.1, 15e307, -6.43846981016162e307), 2)) is -2.337001075320916e+307
+    where dividing by the pivot overflows."""
+    import math
+    a = [[float(data[j * n + i]) for j in range(n)] + [i] for i in range(n)]
+
+    def lu(r0, c0, m, k):
+        if m == 1 or k == 1:
+            if m == 1:
+                return
+            best = max(range(r0, r0 + m), key=lambda i: (abs(a[i][c0]), -i))
+            if a[best][c0] != 0:
+                a[r0], a[best] = a[best], a[r0]
+                p = a[r0][c0]
+                if abs(p) >= 2.2250738585072014e-308:
+                    rp = 1.0 / p
+                    for i in range(r0 + 1, r0 + m):
+                        a[i][c0] *= rp
+                else:
+                    for i in range(r0 + 1, r0 + m):
+                        a[i][c0] /= p
+            return
+        k1 = min(m, k) // 2
+        lu(r0, c0, m, k1)
+        for j in range(c0 + k1, c0 + k):
+            for i in range(r0, r0 + k1):
+                s = a[i][j]
+                for q in range(r0, i):
+                    s -= a[i][q] * a[q][j]
+                a[i][j] = s
+        for j in range(c0 + k1, c0 + k):
+            for q in range(r0, r0 + k1):
+                t = a[q][j]
+                if t:
+                    for i in range(r0 + k1, r0 + m):
+                        a[i][j] -= t * a[i][q]
+        lu(r0 + k1, c0 + k1, m - k1, k - k1)
+
+    lu(0, 0, n, n)
+    sign, seen, perm = 1, [False] * n, [row[n] for row in a]
+    for start in range(n):
+        j, length = start, 0
+        while not seen[j]:
+            seen[j], j, length = True, perm[j], length + 1
+        if length and length % 2 == 0:
+            sign = -sign
+    logmod = 0.0
+    for i in range(n):
+        if a[i][i] == 0:
+            return 0.0
+        if a[i][i] < 0:
+            sign = -sign
+        logmod += math.log(abs(a[i][i]))
+    try:
+        return sign * math.exp(logmod)
+    except OverflowError:
+        return sign * float("inf")
+
+
+def preflight_det(call, plan):
+    """det(x, logarithm = ...): R's duplicate-argument error from determinant(), before x or any argument is
+    evaluated (R 4.5.3: det({ cat("forced"); matrix(1) }, logarithm = FALSE) prints nothing)."""
+    if any(formal is None and name == "logarithm" for (name, _), formal in zip(call.args, plan or [])):
+        err = RError('formal argument "logarithm" matched by multiple actual arguments',
+                     Lang(sym("determinant"), [(None, sym("x")), ("logarithm", RVector("logical", [True])),
+                                               (None, sym("..."))]))
+        err.frames = ["det"]
+        raise err
+
+
 def det(sess, call, args):
     """det(x): sign times exp of the log modulus, as R computes it (determinant(x, logarithm = TRUE))."""
     import math
     import _nplinalg
+    # (det(x, ...) passes its dots to determinant(x, logarithm = TRUE, ...), which ignores them, never forced; a
+    # second logarithm is preflight_det's error)
     x = dict(args)["x"]
     head = Lang(sym("determinant.matrix"), [(None, sym("x")), ("logarithm", RVector("logical", [True])), (None, sym("..."))])
     if isinstance(x, RVector) and dims(x) is not None and dims(x)[0] != dims(x)[1]:
@@ -486,13 +588,16 @@ def det(sess, call, args):
     # (x as an array, and the factorization's own copy of it)
     with mem.reserve(1, "double", (n * n, "double"), (n * n, "double")):
         sign, logdet = _nplinalg.slogdet(_array(data, n, n))
-        if not sign:
-            return RVector("double", [0.0])
         # (a modulus past the largest double is Inf, as R's exp() gives it)
         try:
-            mod = math.exp(float(logdet))
+            mod = math.exp(float(logdet)) if sign else 0.0
         except OverflowError:
             mod = float("inf")
+        if (not sign or mod == float("inf")) and n <= _LAPACK_DET_MAX:
+            # (an exact zero pivot or an overflowing modulus can come of the factorization's own rounding: then the
+            # LU as LAPACK orders it, R 4.5.3: det(t(matrix(c(1, 1e17, 1, 0, 1, 0, 0, 1e75, 1), 3))) is 1, not 0;
+            # the untransposed matrix is 1 in R only by OpenBLAS's order, and 0 here: a known difference)
+            return RVector("double", [_lapack_det(data, n)])
         return RVector("double", [float(sign) * mod])
 
 
@@ -502,19 +607,24 @@ def chol(sess, call, args):
     a = dict(args)
     x = a["x"]
     _no_linpack(a, call)
-    if "pivot" in a:
-        v = a["pivot"]
-        # (read as a logical: a number is false when zero; NA, a string or another length is invalid)
-        if not (isinstance(v, RVector) and v.type in ("logical", "integer", "double") and len(v.data) == 1 and
-                v.data[0] is not None and v.data[0] == v.data[0]):
-            raise _method_error("invalid 'pivot' value", call)
-        if v.data[0]:
-            raise NotSupported("chol(pivot = TRUE)")
     if dims(x) is None:
         raise NotSupported("chol() of a vector")
-    n, data = _square(x, call, "chol.default")
+    n, data = _square(x, call, "chol.default", finite=False)
     if n == 0:
         raise _method_error("'a' must have dims > 0", call)
+    if "pivot" in a:
+        # (read as as.integer reads it, after the shape checks and before the entries, R 4.5.3: "0.9", -0.5 and
+        # 0+1i are 0, false, the last with its warning; 1.9 is 1; NA, 2, -1, text that isn't a number and a value
+        # past the integer range are invalid)
+        from .base import _integer_scalar
+        e, warning = _integer_scalar(a["pivot"])
+        if warning:
+            sess.warn(warning, Lang(sym("chol.default"), call.args))
+        if e not in (0, 1):
+            raise _method_error("invalid 'pivot' value", call)
+        if e:
+            raise NotSupported("chol(pivot = TRUE)")
+    _finite(x, "chol.default")
     # (the result; the mirrored copy, its array and the factor)
     with mem.reserve(n * n, "double", (n * n, "double"), (n * n, "double"), (n * n, "double")):
         # (the upper triangle, mirrored: R reads only it)
@@ -541,11 +651,13 @@ def chol2inv(sess, call, args):
     nr, nc = dims(x) or (len(x.data), 1)
     size = nc
     if "size" in a:
-        v = a["size"]
-        if not isinstance(v, RVector) or v.type not in ("logical", "integer", "double") or not v.data:
-            raise RError("'size' argument must be a positive integer", call)
-        e = v.data[0]
-        size = 0 if e is None or e != e or not -2147483648 < e < 2147483648 else int(e)
+        # (as.integer of its first element, R 4.5.3: "1.9" is 1, 1+1i is 1 with its warning; a NaN part, text
+        # that isn't a number and a value past the integer range are NA, with as.integer's warnings)
+        from .base import _integer_scalar
+        e, warning = _integer_scalar(a["size"])
+        if warning:
+            sess.warn(warning, call)
+        size = 0 if e is None else e
     if size <= 0:
         raise RError("'size' argument must be a positive integer", call)
     if size > nc:
