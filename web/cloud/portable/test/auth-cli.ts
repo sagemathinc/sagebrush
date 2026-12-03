@@ -7,6 +7,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Database } from "bun:sqlite";
+import { sampleRecord } from "../cli.ts";
 
 const root = process.argv[2];
 if (!root) throw new Error("usage: auth-cli.ts <run-dir>");
@@ -26,6 +27,45 @@ const exitOf = (p: { exitCode: number | null; signalCode: string | null; once(e:
   p.exitCode !== null || p.signalCode !== null ? Promise.resolve() : new Promise<void>((res) => p.once("exit", () => res()));
 const run = (...a: string[]) => spawnSync(process.execPath, [CLI, ...a], { encoding: "utf8" });
 const otpOf = (s: string) => s.match(/One-time password[^:]*: ([0-9A-Z-]+)/)?.[1] ?? null;
+
+// ---- check's disk-state sample (sampleRecord), against scripted lock probes and records: a sample stands when its two
+//      probes agree, and not running with an unclean record it is taken again (at most three); each its own pair
+{
+  type Probe = "free" | "held" | "absent";
+  const sample = (probes: Probe[], reads: string[]) => {
+    let p = 0, r = 0;
+    const out = sampleRecord(() => {
+      const x = probes[p++];
+      if (x === undefined) throw new Error("probed too often");
+      return x;
+    }, () => reads[r++], (rec) => rec !== "clean");
+    return { ...out, probes: p, reads: r };
+  };
+  let s = sample(["free", "free"], ["clean"]);
+  ok(s.rec === "clean" && !s.running && s.probes === 2, "sample: no server, clean: one sample");
+  s = sample(["held", "held"], ["armed"]);
+  ok(s.rec === "armed" && s.running && s.probes === 2, "sample: held before and after the read: a running server's record");
+  s = sample(["held", "free", "free", "free"], ["armed", "clean"]);
+  ok(s.rec === "clean" && !s.running && s.reads === 2, `sample: a server stopping during the read: taken again, "clean" (${JSON.stringify(s)})`);
+  // (no lock file, then a first serve that started and stopped cleanly during the read: "armed" read, the lock free
+  // after; taken again, "clean" by then, never the "armed" read before)
+  s = sample(["absent", "free", "free", "free"], ["armed", "clean"]);
+  ok(s.rec === "clean" && !s.running && s.reads === 2, `sample: a first serve started and stopped during the read: taken again (${JSON.stringify(s)})`);
+  s = sample(["absent", "held", "held", "held"], ["armed", "armed"]);
+  ok(s.rec === "armed" && s.running && s.reads === 2, "sample: a first serve starting during the read: taken again, running");
+  // (a crashed server: its "armed" stays, the lock free: three samples, then not running with "armed", which fails)
+  s = sample(["free", "free", "free", "free", "free", "free"], ["armed", "armed", "armed"]);
+  ok(s.rec === "armed" && !s.running && s.reads === 3, `sample: a crashed server's "armed": three samples, not running (${JSON.stringify(s)})`);
+  // (running on one sample, then free on the next: never an earlier sample's "running")
+  s = sample(["absent", "held", "free", "free", "free", "free"], ["armed", "armed", "armed"]);
+  ok(s.rec === "armed" && !s.running && s.reads === 3, `sample: running on one sample, free on the next: not running (${JSON.stringify(s)})`);
+  // (no lock file, "clean" read, then a first serve that started, wrote "armed" and crashed during the read: the lock
+  // file there after, free; taken again, the crashed server's "armed", never the stale "clean")
+  s = sample(["absent", "free", "free", "free", "free", "free"], ["clean", "armed", "armed"]);
+  ok(s.rec === "armed" && !s.running && s.reads === 3, `sample: a first serve started and crashed during the read: never the stale "clean" (${JSON.stringify(s)})`);
+  s = sample(["held", "absent", "held", "absent", "held", "absent"], ["a", "b", "c"]);
+  ok(s.rec === "c" && !s.running && s.probes === 6, "sample: a server that keeps changing: three samples, then the last pair");
+}
 
 // ---- the data directory's checks
 const wide = join(root, "wide");
@@ -49,10 +89,23 @@ ok(run("init", "--data", join(root, "x"), "--admin-email", "not an email").statu
   other.query("SELECT count(*) FROM sqlite_master").get();
   const held = takeLock(f);
   ok(held !== null, "the lock is taken while another contender holds a shared lock on its way in");
+  const t0 = Date.now();
   ok(takeLock(f) === null, "…and a second taker is refused while it is held");
+  const waited = Date.now() - t0;
+  ok(waited >= 200 && waited < 2000, `…after trying again for its 250 ms (${waited} ms)`);
   other.exec("COMMIT");
   other.close();
   held?.close();
+  // (a lock held only for a moment, as check holds the server lock to read the disk-state record under it: another
+  // process holds it for 100 ms, and a taker waits that out and takes it, never refused as if a server held it)
+  const ready = join(root, "lock-brief-ready");
+  const brief = spawn(process.execPath, ["-e", `const { Database } = require("bun:sqlite"); const d = new Database(${JSON.stringify(f)}); d.exec("BEGIN IMMEDIATE"); require("node:fs").writeFileSync(${JSON.stringify(ready)}, ""); setTimeout(() => d.close(), 100);`], { stdio: "ignore" });
+  for (const t = Date.now(); !existsSync(ready) && Date.now() - t < 10_000; ) await new Promise((r) => setTimeout(r, 5));
+  const t1 = Date.now();
+  const after = existsSync(ready) ? takeLock(f) : null;
+  ok(after !== null && Date.now() - t1 < 1000, `a lock held for a moment (check's read) is waited out and taken (${Date.now() - t1} ms)`);
+  after?.close();
+  await exitOf(brief);
 }
 const dir = join(root, "site");
 const [p1, p2] = [0, 1].map(() => new Promise<{ code: number | null; out: string }>((res) => {
