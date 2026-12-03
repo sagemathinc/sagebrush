@@ -258,6 +258,13 @@ _CALL_CODES = 100
 CALL_CODE_BYTES = 256
 
 
+def _well_formed(v):
+    """A factor whose codes are integers among its levels' positions (or NA)."""
+    levels = v.attrs.get("levels")
+    k = len(levels.data) if isinstance(levels, RVector) else -1
+    return v.type == "integer" and all(c is None or 1 <= c <= k for c in v.data)
+
+
 def _codes_dput(codes):
     """A factor's codes as dput writes them in R's error call: 5L, 1:3, c(2L, NA) or integer(0) (only the start
     of a long one: see _CALL_CODES)."""
@@ -303,6 +310,11 @@ def factor_summary(sess, call, args, name, skip=("na.rm",)):
     vals = [(n, v) for n, v in args if n not in skip]
     if not vals or not _is_factor(vals[0][1]):
         return None
+    for _, v in vals:
+        if _is_factor(v) and not _well_formed(v):
+            # (codes that aren't the levels' positions, as arithmetic on a factor leaves them: R's methods compute
+            # on whatever they hold; refused, never a level picked from them)
+            raise NotSupported("%s() of a factor whose codes aren't its levels' positions" % name)
     na_rm = _na_rm(args, call)
     x = vals[0][1]
     ordered = "ordered" in x.attrs["class"].data

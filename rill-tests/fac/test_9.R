@@ -370,3 +370,11 @@ o <- factor(rep(c("lo", "hi", "mid"), 4000), levels = c("lo", "mid", "hi"), orde
 max(o)
 min(o)
 range(o)
+#-- fac-diff-empty
+length(diff(ordered("a")))
+str(diff(ordered("a")))
+diff(ordered("a"))
+str(diff(factor(c("a", "b")), lag = 2))
+#-- fac-ordered-arith-codes
+o <- ordered(c("b", "a")) / factor(c("a", "b"))
+max(o)

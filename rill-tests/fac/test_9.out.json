@@ -683,6 +683,18 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] hi\nLevels: lo < mid < hi\n[1] lo\nLevels: lo < mid < hi\n[1] lo hi\nLevels: lo < mid < hi\n"
+  },
+  {
+   "id": "fac-diff-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n Ord.factor w/ 1 level \"a\": \nordered()\nLevels: a\n Factor w/ 2 levels \"a\",\"b\": \n"
+  },
+  {
+   "id": "fac-ordered-arith-codes",
+   "status": 0,
+   "stderr": "Warning message:\nIncompatible methods (\"Ops.ordered\", \"Ops.factor\") for \"/\" \n",
+   "stdout": "[1] b\nLevels: a < b\n"
   }
  ],
  "file": "rill-tests/fac/test_9.R",

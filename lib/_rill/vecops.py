@@ -286,9 +286,7 @@ def diff(sess, call, args):
     if x is NULL:
         return NULL
     x = _vec(x, "diff")
-    if x.attrs and "class" in x.attrs and "factor" in x.attrs["class"].data:
-        # (R 4.5.3 gives an object it can't print: "malformed factor")
-        raise NotSupported("diff() of a factor")
+    factor = bool(x.attrs) and "class" in x.attrs and "factor" in x.attrs["class"].data
     if x.type in ("character", "complex"):
         raise NotSupported("diff() of a %s vector" % x.type)
     # (other arguments go to diff's ..., which ignores them, R 4.5.3)
@@ -298,9 +296,18 @@ def diff(sess, call, args):
     n = len(x.data)
     span = lag * times
     left = 0 if math.isinf(span) else max(0, n - span)
+    if left == 0 and factor:
+        # (nothing left: x[0], a factor of no values with x's levels, R 4.5.3)
+        attrs = {"levels": x.attrs["levels"], "class": x.attrs["class"]}
+        if nm is not None:
+            attrs["names"] = RVector("character", [])
+        return RVector("integer", [], attrs)
     if left == 0:
         # (nothing left: x[0], of x's own type, R 4.5.3)
         return _with(x.type, [], [] if nm is not None else None)
+    if factor:
+        # (R 4.5.3 gives an object it can't print: "malformed factor")
+        raise NotSupported("diff() of a factor")
     rtype = "double" if x.type == "double" else "integer"
     # (the whole peak: the working copy and the next difference, alive together, and the result's names)
     with mem.reserve(n, rtype, (n, rtype), *([(left, "character")] if nm is not None else [])):
