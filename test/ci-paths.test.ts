@@ -1025,7 +1025,8 @@ test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps only chec
   assert.equal(off.pr_light, "false");
   // (on: every selection off but the size inputs, which run checks, size-base and the measured gate, and the build)
   // (node_tests: every pull request, light or not; William, Dec 2 2026)
-  const kept = new Set(["size_inputs", "wasm_build", "pr_light", "node_tests", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "docs_only", "app_only", "optional_only", "long"]);
+  // (examples: the ones the changes select, light or not; Dec 3 2026, #2698)
+  const kept = new Set(["size_inputs", "wasm_build", "pr_light", "node_tests", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "docs_only", "app_only", "optional_only", "long", "examples_ids", "examples_matrix"]);
   for (const [k, v] of Object.entries(on)) if (!kept.has(k)) assert.ok(v === "false" || v === "[]" || v === "", `${k}=${v}`);
   assert.deepEqual([on.size_inputs, on.wasm_build], ["true", off.wasm_build]);
   // (off: unset, "false", "1" or "TRUE" are no switch)
@@ -1035,6 +1036,15 @@ test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps only chec
   assert.equal(classify(files, "", { CI_PR_LIGHT: "true", GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" }).full, "true");
   // (a docs-only change runs no checks either way)
   assert.equal(classify(["design/x.md"], "", { CI_PR_LIGHT: "true" }).size_inputs, classify(["design/x.md"]).size_inputs);
+});
+
+test("PR CI light keeps the examples the changes select (Dec 3 2026: #2698 changed an example's output that only the examples tier checks)", () => {
+  for (const files of [["lib/_sage_interact.py"], ["engine/poly/src/lib.rs"], ["src/compile.ts"], ["examples/notebook/sage-plots.ipynb"], ["web/board/x.ts"], ["design/x.md"], ["web/notebook/x.ts"]]) {
+    const off = classify(files), on = classify(files, "", { CI_PR_LIGHT: "true" });
+    assert.deepEqual([on.examples_ids, on.examples_matrix], [off.examples_ids, off.examples_matrix], files.join());
+  }
+  assert.notEqual(classify(["lib/_sage_interact.py"], "", { CI_PR_LIGHT: "true" }).examples_matrix, "[]");
+  assert.equal(classify(["design/x.md"], "", { CI_PR_LIGHT: "true" }).examples_matrix, "[]");
 });
 
 test("app_build: a light pull request builds the desktop app only when it changes app/, the pins or app.yml; everything else always", () => {

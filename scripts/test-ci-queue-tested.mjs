@@ -186,9 +186,11 @@ for (const files of [["src/compile.ts"], ["web/notebook/x.ts"], ["engine/poly/sr
     // engine suites are left to the merge_group run, like every other suite)
     const checks = [off.node, off.web, off.size_inputs].includes("true");
     // (and node-tests, with the former engine-node: every pull request, light or not; William, Dec 2 2026)
+    // (and the examples the changes select, with their census; Dec 3 2026, #2698)
     const want = [...(checks ? LIGHT : ["changes", "ci", "size-gate"]), ...(off.wasm_build === "true" ? ["wasm-modules"] : []),
-      "node-tests"].sort();
-    assert.deepEqual([...runSet(on, PR)].sort(), want, `${files.join()}: light runs only checks, the size gate, the modules' build and the node suites`);
+      ...(off.examples_matrix !== "[]" ? ["examples", "examples-census"] : []), "node-tests"].sort();
+    assert.equal(on.examples_matrix, off.examples_matrix, `${files.join()}: light keeps the selected examples`);
+    assert.deepEqual([...runSet(on, PR)].sort(), want, `${files.join()}: light runs only checks, the size gate, the modules' build, the selected examples and the node suites`);
     assert.ok(runSet(off, PR).size > want.length, `${files.join()}: off, the full PR set`);
     // (the switch off, unset or anything but "true": exactly the outputs of no switch)
     for (const v of ["false", "1", "TRUE", ""]) assert.deepEqual(pr(files, { CI_PR_LIGHT: v }), { ...off }, `${files.join()}: CI_PR_LIGHT=${JSON.stringify(v)}`);
@@ -206,7 +208,8 @@ for (const files of [["src/compile.ts"], ["web/notebook/x.ts"], ["engine/poly/sr
     assert.ok(runSet(on, PR).has("web-artifacts"), `${files.join()}: light keeps web-artifacts`);
     assert.ok(runSet(off, PR).has("web-artifacts"), `${files.join()}: not light, the full tier runs it as before`);
     const base = pr(files.filter((f) => f === "src/compile.ts").length ? ["src/compile.ts"] : ["design/x.md"], { CI_PR_LIGHT: "true" });
-    assert.deepEqual([...runSet(on, PR)].filter((j) => !runSet(base, PR).has(j) && j !== "web-artifacts" && j !== "wasm-modules" && !["checks", "size-base", "size-gate"].includes(j)), [], `${files.join()}: nothing else beyond the light set`);
+    assert.deepEqual([...runSet(on, PR)].filter((j) => !runSet(base, PR).has(j) && j !== "web-artifacts" && j !== "wasm-modules" && !["checks", "size-base", "size-gate"].includes(j)
+      && !(on.examples_matrix !== "[]" && ["examples", "examples-census"].includes(j))), [], `${files.join()}: nothing else beyond the light set (and the selected examples)`);
     n += 4;
   }
   // (and a change outside them doesn't: the light set as before)
