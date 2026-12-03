@@ -2452,9 +2452,28 @@ export function setInplace(a: PySet, b: PySet, op: string): PySet {
 
 // ------------------------------------------------------------------ dict helpers
 
+// A copy of a dict's storage, as CPython 3.14's dict.copy clones a dict's
+// table: each entry keeps the hash stored with it, so no key's __hash__ or
+// __eq__ runs again (the keys are already distinct). The order is kept.
 export function dictCopy(d: PyDict): PyDict {
   const r = new PyDict();
-  for (const [k, v] of d.$m) dictSet(r, dictKeyOf(d, k), v);
+  const m = r.$m;
+  let buckets: Map<number, any[]> | null = null;
+  for (const [k, v] of d.$m) {
+    if (k !== null && typeof k === "object") {
+      // (an object key's entry {k, h}: a new one, so that the two dicts'
+      // buckets stay apart)
+      const e = { k: k.k, h: k.h };
+      buckets ??= new Map();
+      const list = buckets.get(e.h);
+      if (list === undefined) buckets.set(e.h, [e]);
+      else list.push(e);
+      m.set(e, v);
+    } else m.set(k, v);
+  }
+  r.$buckets = buckets;
+  if (d.$orig !== null && d.$orig.size > 0) r.$orig = new Map(d.$orig);
+  r.$hasNum = d.$hasNum;
   return r;
 }
 export function dictUpdate(d: PyDict, other: any) {
