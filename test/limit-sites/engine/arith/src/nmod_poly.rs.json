@@ -1,0 +1,87 @@
+{
+ "engine/arith/src/nmod_poly.rs :: barrett_reduction_edges :: let mut xs: Vec<u64> = vec![0, 1, n - 1, n, n + 1, 2 * n - 1, u64::MAX, u64::MAX - 1, u64::MAX - n]; #0": {
+  "class": "none",
+  "owner": "exact linear algebra (engine/arith)",
+  "reason": "test code: the Barrett reduction's edge inputs (u64::MAX and the largest multiples of n); refuses nothing itself"
+ },
+ "engine/arith/src/nmod_poly.rs :: barrett_reduction_edges :: let top = u64::MAX / n * n; #0": {
+  "class": "none",
+  "owner": "exact linear algebra (engine/arith)",
+  "reason": "test code: the Barrett reduction's edge inputs (u64::MAX and the largest multiples of n); refuses nothing itself"
+ },
+ "engine/arith/src/nmod_poly.rs :: compose_matches_horner :: for &p in &[2u64, 3, 65537, (1 << 32) - 5, (1 << 62) - 57, u64::MAX - 58] { #0": {
+  "class": "none",
+  "owner": "engine arith (modular composition)",
+  "reason": "test code: modular composition against Horner at nmod's word sizes up to the largest modulus, its work bound's overflow refusals, and the matrix product's accumulation block; refuses nothing itself"
+ },
+ "engine/arith/src/nmod_poly.rs :: compose_work_bounds_the_units :: assert_eq!(compose_words(usize::MAX, lg, ComposeRoute::Streamed), None); #0": {
+  "class": "none",
+  "owner": "engine arith (modular composition)",
+  "reason": "test code: modular composition against Horner at nmod's word sizes up to the largest modulus, its work bound's overflow refusals, and the matrix product's accumulation block; refuses nothing itself"
+ },
+ "engine/arith/src/nmod_poly.rs :: compose_work_bounds_the_units :: assert_eq!(compose_words(usize::MAX, usize::MAX, ComposeRoute::Blocked), None); #0": {
+  "class": "none",
+  "owner": "engine arith (modular composition)",
+  "reason": "test code: modular composition against Horner at nmod's word sizes up to the largest modulus, its work bound's overflow refusals, and the matrix product's accumulation block; refuses nothing itself"
+ },
+ "engine/arith/src/nmod_poly.rs :: compose_work_bounds_the_units :: assert_eq!(compose_work(usize::MAX / 2 + 1, 0, 0), None); #0": {
+  "class": "none",
+  "owner": "engine arith (modular composition)",
+  "reason": "test code: modular composition against Horner at nmod's word sizes up to the largest modulus, its work bound's overflow refusals, and the matrix product's accumulation block; refuses nothing itself"
+ },
+ "engine/arith/src/nmod_poly.rs :: compose_work_bounds_the_units :: assert_eq!(compose_work(usize::MAX / 2, usize::MAX / 2, 3), None); #0": {
+  "class": "none",
+  "owner": "engine arith (modular composition)",
+  "reason": "test code: modular composition against Horner at nmod's word sizes up to the largest modulus, its work bound's overflow refusals, and the matrix product's accumulation block; refuses nothing itself"
+ },
+ "engine/arith/src/nmod_poly.rs :: compose_work_bounds_the_units :: assert_eq!(compose_work(usize::MAX, lg, 0), None); #0": {
+  "class": "none",
+  "owner": "engine arith (modular composition)",
+  "reason": "test code: modular composition against Horner at nmod's word sizes up to the largest modulus, its work bound's overflow refusals, and the matrix product's accumulation block; refuses nothing itself"
+ },
+ "engine/arith/src/nmod_poly.rs :: compose_work_bounds_the_units :: for lg in [0, 1, 2, usize::MAX / 2, usize::MAX] { #0": {
+  "class": "none",
+  "owner": "engine arith (modular composition)",
+  "reason": "test code: modular composition against Horner at nmod's word sizes up to the largest modulus, its work bound's overflow refusals, and the matrix product's accumulation block; refuses nothing itself"
+ },
+ "engine/arith/src/nmod_poly.rs :: compose_work_bounds_the_units :: let big = [0, 1, 2, usize::MAX / 2, usize::MAX / 2 + 1, usize::MAX - 1, usize::MAX]; #0": {
+  "class": "none",
+  "owner": "engine arith (modular composition)",
+  "reason": "test code: modular composition against Horner at nmod's word sizes up to the largest modulus, its work bound's overflow refusals, and the matrix product's accumulation block; refuses nothing itself"
+ },
+ "engine/arith/src/nmod_poly.rs :: compose_work_bounds_the_units :: let mut meter = Meter::accounting(u64::MAX); #0": {
+  "class": "none",
+  "owner": "engine arith (modular composition)",
+  "reason": "test code: modular composition against Horner at nmod's word sizes up to the largest modulus, its work bound's overflow refusals, and the matrix product's accumulation block; refuses nothing itself"
+ },
+ "engine/arith/src/nmod_poly.rs :: work_bounds_refuse_instead_of_panicking :: assert_eq!(divrem_work(usize::MAX, 1), None); #0": {
+  "class": "none",
+  "owner": "exact linear algebra (engine/arith)",
+  "reason": "test code: every work bound at extreme lengths is None (a refusal) or a number, never an overflow; refuses nothing itself"
+ },
+ "engine/arith/src/nmod_poly.rs :: work_bounds_refuse_instead_of_panicking :: assert_eq!(mulmod_work(1000, usize::MAX, 2), None); #0": {
+  "class": "none",
+  "owner": "exact linear algebra (engine/arith)",
+  "reason": "test code: every work bound at extreme lengths is None (a refusal) or a number, never an overflow; refuses nothing itself"
+ },
+ "engine/arith/src/nmod_poly.rs :: work_bounds_refuse_instead_of_panicking :: assert_eq!(mulmod_work(usize::MAX, usize::MAX, 2), None); #0": {
+  "class": "none",
+  "owner": "exact linear algebra (engine/arith)",
+  "reason": "test code: every work bound at extreme lengths is None (a refusal) or a number, never an overflow; refuses nothing itself"
+ },
+ "engine/arith/src/nmod_poly.rs :: work_bounds_refuse_instead_of_panicking :: assert_eq!(reduce_work(1, usize::MAX), None); #0": {
+  "class": "none",
+  "owner": "exact linear algebra (engine/arith)",
+  "reason": "test code: every work bound at extreme lengths is None (a refusal) or a number, never an overflow; refuses nothing itself"
+ },
+ "engine/arith/src/nmod_poly.rs :: work_bounds_refuse_instead_of_panicking :: for e in [0u64, 1, 64, u64::MAX] { #0": {
+  "class": "none",
+  "owner": "exact linear algebra (engine/arith)",
+  "reason": "test code: every work bound at extreme lengths is None (a refusal) or a number, never an overflow; refuses nothing itself"
+ },
+ "engine/arith/src/nmod_poly.rs :: work_bounds_refuse_instead_of_panicking :: let ls = [0usize, 1, 2, 39, 40, 59, 60, 1000, 1 << 32, usize::MAX / 2, usize::MAX / 2 + 1, usize::MAX - 1, usize::MAX]; #0": {
+  "class": "none",
+  "owner": "exact linear algebra (engine/arith)",
+  "reason": "test code: every work bound at extreme lengths is None (a refusal) or a number, never an overflow; refuses nothing itself"
+ }
+}

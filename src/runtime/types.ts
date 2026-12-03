@@ -2,6 +2,8 @@
 
 import * as SP from "./strpos";
 import { CASEFOLD } from "./casefold-data";
+import * as SU from "./str-unicode";
+import { DECIMAL_SUPPLEMENT } from "./str-unicode-data";
 import {
   checkArity, ListLayout, TupleLayout, T, PyType, FloatBox, PyDict, dictMeta, PyBytes, PyByteArray, checkResizable, DONE, NotImplemented, Ellipsis,
   builtinType, markRaised, objectType, typeOf, typeName, lookupType, isType, raise, pyfn, builtin, sig, tuple,
@@ -14,8 +16,9 @@ import {
 import * as O from "./ops";
 import { timsort } from "./listsort";
 import * as UC from "./unicodecs";
+import { admitHeap } from "./heap";
 import * as AC from "./argconv";
-import { repr, str, defaultRepr, dictRepr, setRepr, format, floatRepr, seqRepr, percentFormat, intDigits, admitDigits, parseDigits, strReprPrefix, bytesReprPrefix } from "./format";
+import { repr, str, defaultRepr, dictRepr, setRepr, format, formatNative, formatSpecText, floatRepr, seqRepr, percentFormat, intDigits, admitDigits, parseDigits, strReprPrefix, bytesReprPrefix } from "./format";
 
 // Store a builtin method (a JS function taking self first) in a type's dict.
 // (range: its positional counts, self included, when f's own parameter list doesn't say them)
@@ -88,8 +91,8 @@ for (const n of ["__lt__", "__le__", "__gt__", "__ge__"]) object.$dict.set(n, py
 method(object, "__repr__", (self: any) => defaultRepr(self));
 method(object, "__str__", (self: any) => repr(self));
 method(object, "__format__", (self: any, spec: string) => {
-  if (spec !== "") raise(T.TypeError, `unsupported format string passed to ${typeName(self)}.__format__`);
-  return str(self);
+  if (formatSpecText(spec, "__format__") !== "") raise(T.TypeError, `unsupported format string passed to ${typeName(self)}.__format__`);
+  return S(self);
 });
 // (the name of type.__getattribute__ and object.__getattribute__ checked
 // first: an exact str; a str subclass refused, not looked up by a payload
@@ -1495,18 +1498,20 @@ const isInt = Number.isInteger;
 // \x1c-\x1f, nor U+FEFF.)
 const NON_ASCII_SPACE = /[\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/;
 // (Unicode 16's decimal digits, CPython 3.14's: the engine's, but for those
-// a later Unicode added, Unicode 17's U+11DE0..U+11DE9)
+// a later Unicode added, Unicode 17's U+11DE0..U+11DE9. Supplement the
+// blocks absent from hosts with Unicode 15.1.)
 const ND = /^(?![\u{11DE0}-\u{11DE9}])\p{Nd}$/u;
+const isDecimal = (c: string) => ND.test(c) || DECIMAL_SUPPLEMENT.test(c);
 const ndValues = new Map<number, number>();
 // (a digit's value is its place in its block: Unicode's decimal digits come
 // in runs of whole sets of ten, 0 to 9)
-function ndValue(ch: string): number {
-  if (!ND.test(ch)) return -1;
+export function ndValue(ch: string): number {
+  if (!isDecimal(ch)) return -1;
   const c = ch.codePointAt(0)!;
   let v = ndValues.get(c);
   if (v === undefined) {
     let z = c;
-    while (ND.test(String.fromCodePoint(z - 1))) z--;
+    while (isDecimal(String.fromCodePoint(z - 1))) z--;
     v = (c - z) % 10;
     ndValues.set(c, v);
   }
@@ -1788,9 +1793,9 @@ method(int, "__int__", exactInt);
 method(int, "__float__", (x: any) => O.mkfloat(O.fv(x)!));
 method(int, "__repr__", (x: any) => repr(unbox(x)));
 method(int, "__hash__", (x: any) => O.hashExact(unbox(x)));
-method(int, "__format__", (x: any, spec: string) => format(x, spec));
+method(int, "__format__", formatNative);
 method(int, "is_integer", () => true);
-method(int, "as_integer_ratio", (x: any) => tuple([x, 1]));
+method(int, "as_integer_ratio", (x: any) => tuple([exactInt(x), 1]));
 // (to_bytes and from_bytes: byteorder a str, "little" or "big", as
 // CPython's argument clinic and int_to_bytes_impl check it)
 // (in the order CPython's argument clinic and then the method's body check
@@ -1876,7 +1881,9 @@ export function floatCall(x: any = 0): any {
   // (as CPython's PyNumber_Float: an int or float as it is; else __float__,
   // its result checked, which an int or float subclass may override; else
   // __index__)
-  if (typeof x === "number" || typeof x === "bigint" || typeof x === "boolean" || x instanceof FloatBox) return O.mkfloat(O.fv(x)!);
+  if (x instanceof FloatBox) return x;
+  if (typeof x === "number" || typeof x === "bigint" || typeof x === "boolean") return O.mkfloat(O.fv(x)!);
+  if (lookupType(typeOf(x), "__float__") !== undefined) return floatHook(x);
   const v = floatCallSafe(x) ?? O.fv(x);
   if (v !== undefined) return O.mkfloat(v);
   raise(T.TypeError, `float() argument must be a string or a real number, not '${typeName(x)}'`);
@@ -1915,7 +1922,12 @@ float.$dict.set("from_number", fromNumberMethod("float", (cls: any, x: any) => {
 }));
 method(float, "is_integer", (x: any) => isInt(O.fv(x)!));
 method(float, "conjugate", (x: any) => x);
-method(float, "__float__", (x: any) => (typeof x === "number" || x instanceof FloatBox ? x : O.mkfloat(O.fv(x)!))); // (a subclass's value as a float)
+method(float, "__float__", (x: any) => {
+  // (a subclass's value as a float, a NaN's bits kept)
+  if (typeof x === "number" || x instanceof FloatBox) return x;
+  const u = unbox(x);
+  return u instanceof FloatBox && u.nanBits !== undefined ? u : O.mkfloat(O.fv(x)!);
+});
 method(float, "__getnewargs__", (x: any) => tuple([O.mkfloat(O.fv(unbox(x))!)]));
 method(float, "__int__", (x: any) => intCall(x));
 method(float, "__trunc__", (x: any) => intCall(x));
@@ -1923,7 +1935,7 @@ method(float, "__floor__", (x: any) => intCall(Math.floor(O.fv(x)!)));
 method(float, "__ceil__", (x: any) => intCall(Math.ceil(O.fv(x)!)));
 method(float, "__repr__", (x: any) => floatRepr(O.fv(x)!));
 method(float, "__hash__", (x: any) => O.hashExact(unbox(x))); // (a subclass's __hash__ calling float.__hash__(self) recursed)
-method(float, "__format__", (x: any, spec: string) => format(x, spec));
+method(float, "__format__", formatNative);
 method(float, "as_integer_ratio", (x: any) => {
   let v = O.fv(x)!;
   if (!Number.isFinite(v)) raise(v !== v ? T.ValueError : T.OverflowError, `cannot convert ${v !== v ? "NaN" : "Infinity"} to integer ratio`);
@@ -1955,29 +1967,32 @@ method(float, "hex", (x: any) => {
   const e = biased ? biased - 1023 : -1022;
   return `${sign}0x${biased ? 1 : 0}.${(bits & ((1n << 52n) - 1n)).toString(16).padStart(13, "0")}p${e < 0 ? "-" : "+"}${Math.abs(e)}`;
 });
-function floatFromHex(s: string): number {
+function floatFromHex(s: string): any {
   const bad = () => raise(T.ValueError, "invalid hexadecimal floating-point string");
-  const t = String(s).replace(/^[ \t\n\r\f\v]+|[ \t\n\r\f\v]+$/g, "");
+  if (/[\ud800-\udfff]/u.test(s)) encode(s, "utf-8");
+  const t = stripAscii(s);
   const special = /^([+-]?)(inf|infinity|nan)$/i.exec(t);
   if (special) {
     if (special[2].toLowerCase() !== "nan") return special[1] === "-" ? -Infinity : Infinity;
     // (-nan keeps its sign bit, as CPython's)
-    if (special[1] !== "-") return NaN;
-    const dv = new DataView(new ArrayBuffer(8));
-    dv.setBigUint64(0, 0xfff8000000000000n);
-    return dv.getFloat64(0);
+    return O.floatFromBits(special[1] === "-" ? 0xfff8000000000000n : 0x7ff8000000000000n);
   }
-  const m = /^([+-]?)(?:0x)?([0-9a-f]*)(?:\.([0-9a-f]*))?(?:p([+-]?\d+))?$/i.exec(t);
-  if (!m || !(m[2] + (m[3] ?? ""))) bad();
+  const m = /^([+-]?)(?:0x)?([0-9a-f]*)(?:\.([0-9a-f]*))?(?:p([+-]?\d+))?/i.exec(t);
+  const end = m![0].length;
+  // (a 'p' with no exponent digits is malformed; text after a whole exponent is checked last, after overflow,
+  // as CPython's float_fromhex)
+  if (!(m![2] + (m![3] ?? "")) || (m![4] === undefined && /^[pP]/.test(t[end] ?? ""))) return bad();
+  const finish = (v: number) => end === t.length ? O.mkfloat(v) : bad();
   const neg = m![1] === "-", frac = m![3] ?? "";
   // the value is N 2^adj exactly; rounded to the nearest double, ties to even
-  const N = BigInt("0x" + (m![2] + frac || "0"));
+  admitHeap(6 * end, "converting a hexadecimal float");
+  const N = BigInt("0x" + m![2] + frac);
   const adj = BigInt(m![4] ?? 0) - 4n * BigInt(frac.length);
-  if (N === 0n) return neg ? -0 : 0;
+  if (N === 0n) return finish(neg ? -0 : 0);
   const e = BigInt(N.toString(2).length - 1) + adj; // 2^e <= value < 2^(e+1)
   const big = () => raise(T.OverflowError, "hexadecimal value too large to represent as a float");
   if (e > 1023n) big();
-  if (e < -1076n) return neg ? -0 : 0;
+  if (e < -1076n) return finish(neg ? -0 : 0);
   const lsb = (e > -1022n ? e : -1022n) - 52n, shift = lsb - adj;
   let q: bigint;
   if (shift > 0n) {
@@ -1987,14 +2002,18 @@ function floatFromHex(s: string): number {
   } else q = N << -shift;
   const v = Number(q) * 2 ** Number(lsb);
   if (v === Infinity) big();
-  return neg ? -v : v;
+  return finish(neg ? -v : v);
 }
-float.$dict.set("fromhex", new PyClassMethod(pyfn((c: any, s: any) => {
+const fromHex = pyfn((c: any, ...args: any[]) => {
+  if (args.length !== 1) raise(T.TypeError, `float.fromhex() takes exactly one argument (${args.length} given)`);
+  let s = args[0];
   if (s instanceof StrLayout) s = s.$v; // (a str subclass)
   if (typeof s !== "string") raise(T.TypeError, `bad argument type for built-in operation`);
-  const f = O.mkfloat(floatFromHex(s));
-  return c === float ? f : c(f);
-}, "fromhex")));
+  const f = floatFromHex(s);
+  return c === float ? f : callObj(c, [f]);
+}, "fromhex");
+(fromHex as any).$kw = () => raise(T.TypeError, "float.fromhex() takes no keyword arguments");
+float.$dict.set("fromhex", new PyClassMethod(fromHex));
 
 builtinType("bool", [int], (x: any = false) => O.truth(x));
 method(T.bool, "__repr__", (x: any) => (x ? "True" : "False"));
@@ -2254,8 +2273,8 @@ function affixAt(s: string, x: string, a: number, b: number, ends: boolean): boo
 }
 method(S, "startswith", (s: string, p: any, start: any = undefined, end: any = undefined) => affix(s, p, start, end, false));
 method(S, "endswith", (s: string, p: any, start: any = undefined, end: any = undefined) => affix(s, p, start, end, true));
-method(S, "upper", (s: string) => s.toUpperCase());
-method(S, "lower", (s: string) => s.toLowerCase());
+method(S, "upper", (s: string) => SU.mapCase(s, "upper"));
+method(S, "lower", (s: string) => SU.mapCase(s, "lower"));
 // str.casefold: full case folding, per code point (no context, unlike
 // lower()): Python 3.14's table (casefold-data.ts), read at the first use
 // past ASCII; "Straße" is "strasse" (CORR-D1C-1)
@@ -2274,30 +2293,32 @@ function casefold(s: string): string {
   return out;
 }
 method(S, "casefold", (s: string) => casefold(s));
-method(S, "swapcase", (s: string) => [...s].map((c) => (c === c.toUpperCase() ? c.toLowerCase() : c.toUpperCase())).join(""));
-method(S, "capitalize", (s: string) => (s.length ? s[0].toUpperCase() + s.slice(1).toLowerCase() : s));
-method(S, "title", (s: string) => {
-  let out = "", prevCased = false;
+method(S, "swapcase", (s: string) => SU.mapCase(s, "swapcase"));
+method(S, "capitalize", (s: string) => SU.mapCase(s, "capitalize"));
+method(S, "title", (s: string) => SU.mapCase(s, "title"));
+function allMatch(s: string, matches: (c: string) => boolean): boolean {
+  let n = 0;
   for (const c of s) {
-    out += prevCased ? c.toLowerCase() : c.toUpperCase();
-    prevCased = /\p{L}/u.test(c);
+    if (!matches(c)) return false;
+    if ((++n & 4095) === 0) O.pollInterrupt();
   }
-  return out;
-});
-const allMatch = (re: RegExp) => (s: string) => s.length > 0 && [...s].every((c) => re.test(c));
-method(S, "isdigit", allMatch(/\p{Nd}|[²³¹]/u));
-method(S, "isdecimal", allMatch(ND));
-method(S, "isnumeric", allMatch(/\p{N}/u));
-method(S, "isalpha", allMatch(/\p{L}/u));
-method(S, "isalnum", allMatch(/[\p{L}\p{N}]/u));
+  return true;
+}
+const nonemptyMatch = (matches: (c: string) => boolean) => (s: string) => s.length > 0 && allMatch(s, matches);
+method(S, "isdigit", nonemptyMatch((c) => isDecimal(c) || SU.isNondecimalDigit(c)));
+method(S, "isdecimal", nonemptyMatch(isDecimal));
+method(S, "isnumeric", nonemptyMatch(SU.isNumeric));
+method(S, "isalpha", nonemptyMatch(SU.isAlpha));
+method(S, "isalnum", nonemptyMatch((c) => SU.isAlpha(c) || SU.isNumeric(c)));
 // (CPython's whitespace exactly: JS's \s has U+FEFF too, which isn't)
-method(S, "isspace", allMatch(/[\t-\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/));
+const STR_SPACE = /[\t-\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/;
+method(S, "isspace", nonemptyMatch((c) => STR_SPACE.test(c)));
 method(S, "isascii", (s: string) => /^[\x00-\x7f]*$/.test(s));
-method(S, "isupper", (s: string) => /\p{Lu}/u.test(s) && !/\p{Ll}/u.test(s));
-method(S, "islower", (s: string) => /\p{Ll}/u.test(s) && !/\p{Lu}/u.test(s));
-method(S, "isidentifier", (s: string) => /^[\p{L}\p{Nl}_][\p{L}\p{Nl}\p{Mn}\p{Mc}\p{Nd}\p{Pc}]*$/u.test(s));
-method(S, "isprintable", (s: string) => [...s].every((c) => c === " " || !/[\p{C}\p{Z}]/u.test(c)));
-method(S, "istitle", (s: string) => /\p{L}/u.test(s) && s === S.$dict.get("title")(s));
+method(S, "isupper", (s: string) => SU.hasCase(s, "upper"));
+method(S, "islower", (s: string) => SU.hasCase(s, "lower"));
+method(S, "isidentifier", (s: string) => SU.isIdentifier(s));
+method(S, "isprintable", (s: string) => allMatch(s, SU.isPrintable));
+method(S, "istitle", (s: string) => SU.hasCase(s, "title"));
 // (the result's length in UTF-16 units checked first: s's, and the padding's
 // code points times the fill's units, an astral fill two each)
 function padTo(s: string, w: any, fill: string, where: string): string {
@@ -2524,12 +2545,16 @@ method(S, "__hash__", (s: any) => O.hashAny(unbox(s)));
 method(S, "__str__", (s: any) => (s instanceof StrLayout ? s.$v : s));
 method(S, "__getnewargs__", (s: any) => tuple([unbox(s)]));
 method(S, "__repr__", (s: string) => repr(s));
-method(S, "__format__", (s: string, spec: string) => format(s, spec));
+method(S, "__format__", (s: string, spec: string) => formatNative(s, spec));
 method(S, "__iter__", (s: string) => O.iter(s));
 
 // str.format: "{0.attr[key]!r:>{width}}"
-export function strFormat(s: string, args: any[], kw: any): string {
+export function strFormat(s: string, args: any[], kw: any): string | StrLayout {
   let out = "";
+  // (a template that is one field and nothing else: its __format__ result itself, a str
+  // subclass's instance too, as CPython's unicode writer hands back its sole string; an
+  // empty result is never kept, so that is an exact '')
+  let sole: any;
   let auto = 0;
   const lookup = (field: string): any => {
     const m = /^([^.[]*)(.*)$/s.exec(field)!;
@@ -2596,7 +2621,9 @@ export function strFormat(s: string, args: any[], kw: any): string {
         else if (m[2] === "s") v = str(v);
         // (a field's ends are seams: no lone surrogates joined)
         seams.push(r.length);
-        r += format(v, spec);
+        const f = format(v, spec);
+        if (depth === 0 && i === 0 && j === t.length && unbox(f) !== "") sole = f;
+        r += unbox(f);
         seams.push(r.length);
         i = j;
       } else if (c === "}") {
@@ -2611,7 +2638,7 @@ export function strFormat(s: string, args: any[], kw: any): string {
     return SP.checkSeams(r, seams);
   };
   out = expand(s, 0);
-  return out;
+  return sole ?? out;
 }
 
 // ------------------------------------------------------------------ list, tuple
@@ -3928,6 +3955,22 @@ export function floatCallSafe(x: any): number | undefined {
   }
   return undefined;
 }
+// x.__float__(), its result checked, as a Python float: a NaN result's bits kept
+function floatHook(x: any): any {
+  const r = O.lookupSpecial(x, "__float__")(x);
+  const v = O.floatResult(x, r);
+  const bits = O.floatNanBits(r);
+  return bits === undefined ? O.mkfloat(v) : O.floatFromBits(bits);
+}
+// PyFloat_AsDouble as a Python float, for the callers that read a NaN's bits (math.copysign): a float subclass's
+// value, else as asDouble below, a __float__ result's NaN bits kept; else undefined
+export function asDoubleBits(x: any): any {
+  if (typeof x === "number" || x instanceof FloatBox) return x;
+  if (typeOf(x).$mro.includes(float)) return unbox(x);
+  if (typeof x !== "bigint" && typeof x !== "boolean" && lookupType(typeOf(x), "__float__") !== undefined) return floatHook(x);
+  const v = asDouble(x);
+  return v === undefined ? undefined : O.mkfloat(v);
+}
 // PyFloat_AsDouble: a float (a subclass's value too) or an exact int or bool
 // as it is; else __float__ (an int subclass's override), else __index__;
 // else undefined
@@ -4445,24 +4488,8 @@ hooks.primProxy = (base: PyType): PyType => {
   const d = new Map<string, any>();
   for (const [k, v] of base.$dict) {
     if (k === "__new__" || k === "__init__") continue;
-    if (typeof v === "function" && v.$builtinMethod === true) d.set(k, unboxing(v));
+    if (typeof v === "function" && v.$builtinMethod === true) d.set(k, k === "__format__" ? v : unboxing(v));
     else if (v instanceof GetSet) d.set(k, Object.assign(new GetSet(v.owner, v.name, (o) => v.get(unbox(o)), v.set), { $orig: v }));
-  }
-  // int.__format__ with a float presentation type goes through float(self),
-  // which a subclass may override.
-  if (base === int) {
-    const f0 = d.get("__format__");
-    d.set("__format__", unboxing(f0));
-    const fmtW = pyfn((self: any, spec: string) => {
-      const fl = lookupType(typeOf(self), "__float__");
-      if (typeof spec === "string" && /[eEfFgG%]$/.test(spec) && fl !== undefined && (fl === null || fl.$unboxing !== true)) return format(O.specialOf(self, fl, "__float__")(self), spec);
-      return f0(unbox(self), spec);
-    }, "__format__");
-    (fmtW as any).$builtinMethod = true;
-    (fmtW as any).$owner = int;
-    (fmtW as any).$unboxing = true;
-    (fmtW as any).$orig = f0.$orig;
-    d.set("__format__", fmtW);
   }
   px = { $name: base.$name, $qualname: base.$name, $module: "builtins", $dict: d, $bases: [], $mro: [], $subclasses: [], $ver: 0, $hidden: true } as any;
   px!.$mro = [px!, ...base.$mro];
