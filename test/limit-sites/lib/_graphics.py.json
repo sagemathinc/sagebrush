@@ -62,6 +62,36 @@
   "owner": "matplotlib",
   "reason": "axis view limits (xmin/xmax, data limits), not a resource cap"
  },
+ "lib/_graphics.py :: _mpl_log_format :: \"\"\"matplotlib's LogFormatterSciNotation (base 10, its defaults) of the ticks locs with the view vmin..vmax, as #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "LogFormatter view interval vmin/vmax (formatting), not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_log_format :: def _mpl_log_format(locs, vmin, vmax): #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "LogFormatter view interval vmin/vmax (formatting), not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_log_format :: elif abs(lmax - lmin) > 0.4: #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "LogFormatter view interval vmin/vmax (formatting), not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_log_format :: lmin, lmax = math.log(vmin, 10), math.log(vmax, 10) #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "LogFormatter view interval vmin/vmax (formatting), not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_log_format :: numticks = math.floor(lmax) - math.floor(math.nextafter(lmin, -math.inf)) #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "LogFormatter view interval vmin/vmax (formatting), not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_log_format :: vmin, vmax = sorted((vmin, vmax)) #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "LogFormatter view interval vmin/vmax (formatting), not a resource cap"
+ },
  "lib/_graphics.py :: _mpl_log_set_lim :: \"\"\"matplotlib's Axis._set_lim on a log axis: equal limits widened to the decades around them (LogLocator's #0": {
   "class": "none",
   "owner": "matplotlib",
