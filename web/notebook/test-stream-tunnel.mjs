@@ -298,6 +298,14 @@ async function open({ answer = RESULT, state = 1, timers = new Timers() } = {}) 
   const m2 = metas.at(-1)[0];
   check([...m2.title].length === 64 && m2.title.startsWith("xxx") && m2.title.endsWith("…"), `no name: the file's name, cut to 64 (${m2.title.length})`);
   s2.close();
+  // (a host refuses an empty title: a name of nothing printable falls back to the file's name, and with neither, none)
+  const s4 = await start({ notebook: "nb7", shared: { path: "a/B.ipynb", name: " \u0001 " }, answer: { remoteId: "h-4", name: "lab box" } });
+  check(metas.at(-1)[0]?.title === "B.ipynb", `an empty name: the file's name (${JSON.stringify(metas.at(-1)[0])})`);
+  s4.close();
+  const s5 = await start({ notebook: "nb8", shared: { path: "a/\u0001", name: "" }, answer: { remoteId: "h-4", name: "lab box" } });
+  const m5 = metas.at(-1)[0];
+  check(m5 && SESSION_KEY_RE.test(m5.session) && !("title" in m5) && s5.kernel.shared === true, `nothing to title: the session alone, no empty title (${JSON.stringify(m5)})`);
+  s5.close();
   // (a path with no canonical form: a private kernel, never a session nor a malformed key)
   for (const path of ["../x.ipynb", "", "x\uD800.ipynb"]) {
     const n = metas.length;

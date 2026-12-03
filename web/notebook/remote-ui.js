@@ -551,14 +551,17 @@ export function relayedStarter({ legUrl, WebSocket, helloMs, origin } = {}) {
  * stream pairs with this page's key.  Each stream is its own gateway session, so a lost one names no other page.
  * A notebook the page offers to share (remoteSwitch's page.sessionOf) opens its stream as
  * `openKernelSocket(target, {session, title})`, the open meta's (design/shared-kernel-session.md §1): the key of its
- * canonical path and its name as a label.  A path with no canonical form (sessionKey's null) opens a private kernel,
+ * canonical path and its name as a label (left out when it would be empty).  A path with no canonical form (sessionKey's null) opens a private kernel,
  * as every other notebook does: `openKernelSocket(target)`.  `helloMs`: tests.
  */
 export function hostStarter({ openKernelSocket, helloMs } = {}) {
   return tunnelStarter({
     sessionOf: async ({ path, name } = {}) => {
       const key = await sessionKey(path);
-      return key === null ? null : { session: key, title: sessionTitle(name ?? String(path).split("/").pop()) };
+      if (key === null) return null;
+      // (the name, else the file's name; a host refuses an empty title, so none is sent then)
+      const title = sessionTitle(name) || sessionTitle(String(path).split("/").pop());
+      return title ? { session: key, title } : { session: key };
     },
     openTunnel: async ({ target, session, jwk, jkt, onClose }) => {
       let socket;
