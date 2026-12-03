@@ -455,15 +455,18 @@ def _control(name, default, initial=None):
 
 def _abbreviate(default):
     """Sage's control for a default (through ipywidgets' rules, as Sage's
-    interact): (a, b) or (a, b, step) a slider starting at the middle, at a
-    step from a (floats when any end is not an integer); a list, dict or
-    range a dropdown of its values (a pair in a list is (label, value)).
+    interact): (a, b) or (a, b, step) a slider starting at the middle (with
+    a step, the step at or below it; floats when any end is not an integer);
+    a list, dict or range a dropdown of its values (a pair in a list is
+    (label, value)).
 
     EXAMPLES::
 
         sage: from _sage_interact import _abbreviate  # sagebrush only
         sage: _abbreviate((0, 10, 2))._initial(), _abbreviate((1/2, 3/2))._initial(), _abbreviate(range(3))._initial()  # sagebrush only
         (4, 1.0, 0)
+        sage: [_abbreviate(t)._initial() for t in [(0.1, 3.0), (0.1, 3.0, 0.1), (0, 1, 0.3), (1, 2, 0.4), (-5, 5, 0.25), (0, 10, 3), (1/3, 2)]]  # sagebrush only
+        [1.55, 1.5000000000000002, 0.0, 1.0, 0.0, 3, 1.1666666666666667]
         sage: _abbreviate([('A', 7)])._initial(), _abbreviate({'A': 7})._initial()  # sagebrush only
         (7, 7)
         sage: _abbreviate((1,))  # sagebrush only
@@ -493,12 +496,17 @@ def _abbreviate(default):
         step = default[2] if len(default) == 3 else (1 if ints else 0.1)
         if step <= 0:
             raise ValueError("step must be >= 0, not %r" % (step,))
+        # (the middle comes from the ends alone, halved as integers when both
+        # are; only a step given moves it down onto the step's grid, as
+        # Sage's: (0.1, 3.0) starts at 1.55, (0, 1, 0.3) at 0.0)
+        whole = isinstance(a, int) and isinstance(b, int)
         if ints:
             a, b, step = int(a), int(b), int(step)
-            mid = a + (b - a) // 2 // step * step if b >= a else (a + b) // 2
         else:
             a, b, step = float(a), float(b), float(step)
-            mid = a + int((b - a) / 2 / step) * step if b >= a else (a + b) / 2
+        mid = a + (b - a) // 2 if whole else a + (b - a) / 2
+        if len(default) == 3 and b >= a:
+            mid = a + int((mid - a) / step) * step
         if b < a:
             raise ValueError("value must be between min and max (min=%r, value=%r, max=%r)" % (a, mid, b))
         return slider(a, b, step, mid)

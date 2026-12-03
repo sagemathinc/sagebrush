@@ -75,6 +75,9 @@ test("Sage's abbreviations: a tuple from its middle at a step, a list, dict or r
   assert.deepEqual(run([
     "val(lambda: (0, 10, 2)), val(lambda: (0, 10, 3)), val(lambda: (1, 10, 2)), val(lambda: (0, 9)), val(lambda: (-5, 5, 3))",
     "val(lambda: (0, 10, 2.5)), val(lambda: (0.0, 1.0, 0.3)), val(lambda: (0, 1.0)), val(lambda: (1/2, 3/2)), val(lambda: (0, 2**60))",
+    // (Sage 10.10's: no step, no grid, (0.1, 3.0) starts at 1.55; the middle of integer ends is an integer's, whatever
+    // the step: (0, 1, 0.3) starts at 0.0)
+    "val(lambda: (0.1, 3.0)), val(lambda: (0.1, 3.0, 0.1)), val(lambda: (0, 1, 0.3)), val(lambda: (1, 2, 0.4)), val(lambda: (-5, 5, 0.25)), val(lambda: (1/3, 2))",
     "val(lambda: (1,))",
     "val(lambda: (0, 1, 0))",
     "val(lambda: (2, 0))",
@@ -83,6 +86,7 @@ test("Sage's abbreviations: a tuple from its middle at a step, a list, dict or r
   ]), [
     "4 3 5 4 -2",
     "5.0 0.3 0.5 1.0 576460752303423488",
+    "1.55 1.5000000000000002 0.0 1.0 0.0 1.1666666666666667",
     "ValueError: (1,) cannot be transformed to a widget",
     "ValueError: step must be >= 0, not 0",
     "ValueError: value must be between min and max (min=2, value=1, max=0)",
