@@ -24,8 +24,6 @@ export const LABELS = Object.freeze({
   // ---- the key chain's (keys and devices, §11.1 and §11.2): here so that one table covers every label
   keyring: "sagebrush.keyring.v1",
   kemPop: "sagebrush.kem-pop.v1",
-  recoverySign: "sagebrush.e2e.recovery.sign.v1",
-  recoveryKem: "sagebrush.e2e.recovery.kem.v1",
   epochCommit: "sagebrush.e2e.epoch-commit.v1",
   // the key chain's envelopes, wrappers and probes (e2e/core/, keys and devices): spelled there for now, registered
   // here so that the one collision check covers them

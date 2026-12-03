@@ -324,10 +324,10 @@ try {
       const chain = await (await fetch("/api/sync/v1/e2e/chain?from=0")).json();
       const ctx = { aud: chain.aud, account: chain.account };
       const state = await E.replayFrom(chain.entries.map((e) => new TextEncoder().encode(e)), ctx);
-      const rk = await E.recoveryKeys(E.seedOfCode(${J(made.code)}), ctx.account);
+      const rk = await E.recoveryKeys(E.seedOfCode(${J(made.code)}), ctx.account, ctx.aud);
       const rw = await (await fetch("/api/sync/v1/e2e/wrapper?kind=recovery")).json();
       const { S } = await E.openWrapper({ hpke, state, ctx, bytes: new TextEncoder().encode(rw.wrapper), me: { kind: "recovery", id: ctx.account, recipient: rk.kem }, seen: () => false });
-      const rk2 = await E.recoveryKeys(E.newRecoverySeed(), ctx.account);
+      const rk2 = await E.recoveryKeys(E.newRecoverySeed(), ctx.account, ctx.aud);
       const draft = E.nextBody(state, ctx, "replace-recovery", { recovery: { sign: b64(rk2.sign.raw), kem: b64(rk2.kem.publicRaw) }, pop: null });
       const pre = await E.preEntryHash(draft);
       const ch = await E.challenge(hpke, rk2.kem.publicRaw, pre);
@@ -415,9 +415,9 @@ try {
       const pair = await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"]);
       const raw = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
       const signer = await asKey(raw, async (m) => new Uint8Array(await crypto.subtle.sign("Ed25519", pair.privateKey, m)));
-      const rk = await E.recoveryKeys(E.newRecoverySeed(), acct);
+      const rk = await E.recoveryKeys(E.newRecoverySeed(), acct, ctx.aud);
       // (the device's own X25519 public key: any fresh one, here another recovery key's)
-      const dk = await E.recoveryKeys(E.newRecoverySeed(), acct);
+      const dk = await E.recoveryKeys(E.newRecoverySeed(), acct, ctx.aud);
       const id = ${J(made.id)};
       const body = E.nextBody(null, ctx, "genesis", { device: { id, name: "another", kind: "browser", sign: b64(raw), kem: b64(dk.kem.publicRaw) }, recovery: { sign: b64(rk.sign.raw), kem: b64(rk.kem.publicRaw) }, epoch: { n: 0, suite: 1, commit: await E.epochCommit(E.newEpochSecret(), acct, 0), keyring: null } });
       const genesis = new TextDecoder().decode(await E.sealEntry(E.deviceSigner(id, signer), body, signer, { recovery: rk.sign }));

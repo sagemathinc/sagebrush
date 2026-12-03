@@ -236,7 +236,7 @@ export class DeviceKeys implements OpKeys {
     const rec: DeviceRecord = { id: newId(), created: Date.now(), ...k };
     const signer = await asKey(rec.signRaw, async (m: Uint8Array) => new Uint8Array(await crypto.subtle.sign("Ed25519", rec.sign.privateKey, m as BufferSource)));
     const seed = E.newRecoverySeed();
-    const rk = await E.recoveryKeys(seed, c.account);
+    const rk = await E.recoveryKeys(seed, c.account, c.aud);
     const S = E.newEpochSecret();
     const epoch = { n: 0, suite: 1, commit: await E.epochCommit(S, c.account, 0), keyring: null };
     const device = { id: rec.id, name, kind: "browser", sign: b64(rec.signRaw), kem: b64(rec.kemRaw) };
