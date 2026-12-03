@@ -1035,12 +1035,13 @@ def _column_strings(x, nr, nc, opts, quote=True):
     return cols
 
 
-def print_need(x):
+def print_need(x, row_padding=True):
     """print_matrix's peak as (strings, bytes beyond them), base._print_reservation's rule counted for a
     matrix: an element string per cell (each within base._print_need's bound), the row labels and column heads
     (a name up to ESCAPE_BOUND times its length), and the laid-out lines, held twice, with the row labels
     repeated in each block of wrapped columns (at most one block per column).  Running scalars only: nothing
-    proportional to the matrix is built before the reservation is admitted (§8.5)."""
+    proportional to the matrix is built before the reservation is admitted (§8.5). Tables can omit the row
+    padding component here and reserve their actual row-prefix layout separately."""
     from .base import ESCAPE_BOUND
     nr, nc = dims(x)
     rn, cn = dimnames(x)
@@ -1066,7 +1067,8 @@ def print_need(x):
         h = (4 if s is None else ESCAPE_BOUND * len(s)) if cn is not None else len("[,%d]" % (j + 1))
         heads += h
         widths += max(w, h) + 1
-    laid_out = (nr + 1) * (rw * max(nc, 1) + widths + max(nc, 1))
+    # Tables reserve their actual repeated row prefixes after determining the block layout.
+    laid_out = (nr + 1) * ((rw * max(nc, 1) if row_padding else 0) + widths + max(nc, 1))
     return n + nr + nc, total + heads + nr * rw + 2 * laid_out
 
 
@@ -1102,10 +1104,13 @@ def print_columns(nr, rn, heads, cols, write, width, left=False, gap=1, empty=0,
             write(rlab[i] + "\n")
         return True
     spacer = " " * gap
+    # (a matrix of no rows wraps its headings one column earlier: a line of exactly width doesn't fit, R 4.5.3,
+    # print(matrix(integer(), 0, 15), width = 85) puts [,15] on a second line, widths 84 and 86 as below)
+    room = width - 1 if nr == 0 else width
     j0 = 0
     while j0 < nc:
         j1, w = j0, rw
-        while j1 < nc and (j1 == j0 or w + widths[j1] + gap <= width):
+        while j1 < nc and (j1 == j0 or w + widths[j1] + gap <= room):
             w += widths[j1] + gap
             j1 += 1
         write(" " * rw + "".join(spacer + fmt._pad(heads[j], widths[j], left or left_head)

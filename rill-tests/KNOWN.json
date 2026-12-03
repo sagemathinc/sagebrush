@@ -6,6 +6,26 @@
    "reason": "complex syntax in a string (as.complex(\"1+2i\")), deferred by A1.2's scope (A1.6)",
    "sha256": "74fd597f0e953dde245fc7ec65981647bba08aaf4ca7daa4b4ce1e3d4af353b7"
   },
+  "rill-tests/print/test_10.R#fg-zero-negative-scientific-carry": {
+   "class": "not-implemented",
+   "reason": "A1.6: zero-digit fg scientific carries explicitly refused; context-dependent oracle output, Audit #3376",
+   "sha256": "2d2c271208de677cc333886d940b7b9260fb1680d26da4d7e12c88b200c83a3e"
+  },
+  "rill-tests/print/test_10.R#fg-zero-positive-scientific-carry": {
+   "class": "not-implemented",
+   "reason": "A1.6: zero-digit fg scientific carries explicitly refused; context-dependent oracle output, Audit #3376",
+   "sha256": "2d2c271208de677cc333886d940b7b9260fb1680d26da4d7e12c88b200c83a3e"
+  },
+  "rill-tests/print/test_10.R#fg-zero-scalar-context": {
+   "class": "not-implemented",
+   "reason": "A1.6: zero-digit fg scientific carries explicitly refused; context-dependent oracle output, Audit #3376",
+   "sha256": "2d2c271208de677cc333886d940b7b9260fb1680d26da4d7e12c88b200c83a3e"
+  },
+  "rill-tests/print/test_10.R#fg-zero-vector-context": {
+   "class": "not-implemented",
+   "reason": "A1.6: zero-digit fg scientific carries explicitly refused; context-dependent oracle output, Audit #3376",
+   "sha256": "2d2c271208de677cc333886d940b7b9260fb1680d26da4d7e12c88b200c83a3e"
+  },
   "rill-tests/access/test_1.R#as-integer-cplx-refused": {
    "class": "not-implemented",
    "reason": "complex to integer, double or logical and its warning, deferred by A1.2's scope (A1.6)",
@@ -55,16 +75,6 @@
    "class": "not-implemented",
    "reason": "options() with an unnamed argument, refused before any argument runs (A1.6)",
    "sha256": "3a25a8a6383fee7049d8012ae6353e3f448efaeb99de88e59a8059acf0505ceb"
-  },
-  "rill-tests/access/test_1.R#options-width-refused": {
-   "class": "not-implemented",
-   "reason": "options other than digits and scipen, deferred by A1.2's scope (A1.6)",
-   "sha256": "1ddfc1b2ab87999d9b35f0a715ca9435a60b3dc457cc1e9996b86c1590aaa294"
-  },
-  "rill-tests/access/test_1.R#options-width-refused-first": {
-   "class": "not-implemented",
-   "reason": "options other than digits and scipen, refused before any argument runs (A1.6)",
-   "sha256": "1ddfc1b2ab87999d9b35f0a715ca9435a60b3dc457cc1e9996b86c1590aaa294"
   },
   "rill-tests/access/test_1.R#print-missing-x-first": {
    "class": "not-implemented",
