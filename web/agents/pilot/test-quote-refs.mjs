@@ -53,5 +53,20 @@ check(!forged.startsWith("THREW") && (forged.match(/class="quote-ref"/g) ?? []).
 const forgedMd = safe(() => mdWithQuotes(md, `quote:${A} QREFzzzzzzzzzzzzN9E`));
 check(!forgedMd.startsWith("THREW") && (forgedMd.match(/class="quote-ref"/g) ?? []).length === 1 && forgedMd.includes("QREFzzzzzzzzzzzzN9E"), "mdWithQuotes: a placeholder it didn't make stays as written", forgedMd);
 
+// (the nonce is redrawn while the text contains it: with the first draw forced to collide, a forged placeholder that
+//  matches it still stays as written, and the real token is the only chip)
+{
+  const real = Math.random;
+  let calls = 0;
+  Math.random = () => (calls++ < 12 ? 0 : 0.5); // first nonce "aaaaaaaaaaaa", then "nnnnnnnnnnnn"
+  try {
+    for (const [what, f] of [["quoteChipsHtml", (x) => quoteChipsHtml(x)], ["mdWithQuotes", (x) => mdWithQuotes(md, x)]]) {
+      calls = 0;
+      const out = safe(() => f(`QREFaaaaaaaaaaaaN0E then quote:${A}`));
+      check(!out.startsWith("THREW") && (out.match(/class="quote-ref"/g) ?? []).length === 1 && out.includes("QREFaaaaaaaaaaaaN0E"), `${what}: a first nonce that collides with the text is redrawn`, out);
+    }
+  } finally { Math.random = real; }
+}
+
 console.log(fails.length ? `FAIL ${fails.length} of ${checks}\n` + fails.join("\n") : `quote refs: all ${checks} checks pass`);
 process.exit(fails.length ? 1 : 0);
