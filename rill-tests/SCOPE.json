@@ -104,6 +104,7 @@
   "rill-tests/parse/test_8.R",
   "rill-tests/str/test_12.R",
   "rill-tests/math/test_1.R",
+  "rill-tests/pretty/test_1.R",
   "rill-tests/math/test_2.R",
   "rill-tests/df/test_9.R",
   "rill-tests/str/test_13.R",
