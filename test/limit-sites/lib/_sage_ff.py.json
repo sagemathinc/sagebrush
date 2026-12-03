@@ -54,6 +54,16 @@
   "owner": "finite fields + configuration",
   "reason": "domain refusal: resultant, discriminant and is_square over Z/n with n composite (not a field) are not implemented; not a size or work limit"
  },
+ "lib/_sage_ff.py :: Polynomial_ff.newton_slopes :: raise NotImplementedError(\"newton_slopes over %r is not available in sagebrush yet\" % (B,)) #0": {
+  "class": "coverage",
+  "owner": "polynomial rings",
+  "reason": "unsupported features, not caps: newton_slopes with lengths over finite fields and over Z/nZ for composite n, over number fields of a non-monic or non-integral defining polynomial, and number-field roots in GF(p^k) or with an embedding into QQbar/AA (B37 F8, F12)"
+ },
+ "lib/_sage_ff.py :: Polynomial_ff.newton_slopes :: raise NotImplementedError(\"newton_slopes with lengths over %r is not available in sagebrush yet\" % (self._ring._base,)) #0": {
+  "class": "coverage",
+  "owner": "polynomial rings",
+  "reason": "unsupported features, not caps: newton_slopes with lengths over finite fields and over Z/nZ for composite n, over number fields of a non-monic or non-integral defining polynomial, and number-field roots in GF(p^k) or with an embedding into QQbar/AA (B37 F8, F12)"
+ },
  "lib/_sage_ff.py :: Polynomial_ff.nth_root :: NotImplementedError: nth_root of degree 2 of a polynomial over a field with several such roots is not supported yet #0": {
   "class": "none",
   "owner": "finite fields + configuration",
@@ -68,6 +78,11 @@
   "class": "none",
   "owner": "finite fields + configuration",
   "reason": "domain refusal: irreducible_element algorithms other than first_lexicographic/the default, and polynomial nth_root where several roots exist (Sage's choice not modelled); not a size or work limit"
+ },
+ "lib/_sage_ff.py :: Polynomial_ff.pseudo_quo_rem :: raise TypeError(\"unsupported operand parent(s) for -: '%r' and '%r'\" % (self._ring, _sa().parent(other))) #0": {
+  "class": "none",
+  "owner": "polynomial rings",
+  "reason": "refuses nothing beyond Sage: Sage's own refusals reproduced with its messages (pseudo_quo_rem by an element of no common parent; the zero polynomial's roots in QQ or a number field; a number-field polynomial's roots in ZZ or QQ with no section of the embedding) (B37 F6, F12)"
  },
  "lib/_sage_ff.py :: Polynomial_ff.shift :: OverflowError: value too large to convert to int #0": {
   "class": "none",

@@ -131,6 +131,27 @@ class PolynomialRing_nf_:
 
     base = base_ring
 
+    def lagrange_polynomial(self, points, algorithm="divided_difference", previous_row=None):
+        """The polynomial of degree less than n through n points ((x, y)
+        pairs), by divided differences; algorithm='neville' gives Neville's
+        last row instead (continuing previous_row).
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: K.<a> = NumberField(x^2 - 2)
+            sage: R = K['x']
+            sage: R.lagrange_polynomial([(0, 1), (1, 2)]), R.lagrange_polynomial([(a, 1), (1, 2)])
+            (x + 1, (-a - 1)*x + a + 3)
+            sage: R.lagrange_polynomial([(0, 1), (0, 2)])
+            Traceback (most recent call last):
+            ...
+            ZeroDivisionError: number field element division by zero
+        """
+        import _sage_poly
+        return _sage_poly._lagrange(self, points, algorithm, previous_row, "number field element division by zero",
+                                    "impossible inverse in gdiv: 0")
+
     def characteristic(self):
         """0.
 
@@ -824,6 +845,95 @@ class Polynomial_nf:
         """
         return Polynomial_nf(self._ring, [0] + [c / (i + 1) for i, c in enumerate(self._c)])
 
+    def pseudo_quo_rem(self, other):
+        """(Q, R) with d^e self = Q other + R, d the leading coefficient of
+        other and e = deg self - deg other + 1 (Sage's pseudo-division).
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: K.<a> = NumberField(x^2 - 2)
+            sage: R.<x> = K[]
+            sage: (2 + 4*x + 6*x^2).pseudo_quo_rem(2*x + 1), (x^2 + 1).pseudo_quo_rem(a*x)
+            ((12*x + 2, 6), (a*x, 2))
+        """
+        o = self._coerce(other)
+        if o is None:
+            raise TypeError("unsupported operand parent(s) for -: '%r' and '%r'" % (self._ring, _sa().parent(other)))
+        if not o._c:
+            raise ZeroDivisionError("Pseudo-division by zero is not possible")
+        import _sage_poly
+        # (the arithmetic is on K's integral monic model h: a product's
+        # reduction by it adds up to (n - 1)(bits(h) + 1) bits to a
+        # coordinate, the n terms of a coordinate bits(n))
+        K = self._ring._base
+        n = K._n
+        hb = max(abs(c) for c in K._f).bit_length()
+        _sage_poly._pseudo_admit(self._c, o._c, lambda c: c._c, n, (n - 1) * (hb + 1) + n.bit_length())
+        Q, R, e = _sage_poly._pseudo_divide(self._c, o._c, self._ring._base(0))
+        d = o._c[-1]
+        q = d ** e if e >= 0 else 1 / d ** -e
+        return Polynomial_nf(self._ring, [c * q for c in Q]), Polynomial_nf(self._ring, [c * q for c in R])
+
+    def valuation(self, p=None):
+        """The exponent of the lowest term; with a polynomial p of this ring,
+        the largest k with p^k dividing self.  The zero polynomial's is
+        +Infinity.
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: K.<a> = NumberField(x^2 - 2)
+            sage: R.<x> = K[]
+            sage: ((x - a)^3*(x + 1)).valuation(x - a), (x^2*(x + a)).valuation(), R(0).valuation()
+            (3, 2, +Infinity)
+        """
+        import _sage_poly
+        if p is None:
+            return _sage_poly._x_valuation(self._c)
+        p = _sage_poly._valuation_arg(self, p, lambda P: isinstance(P, _sage_poly.PolynomialRing_)
+                                      and P._name == self._ring._name)
+
+        def quotient(g, h):
+            q, r = g.quo_rem(h)
+            return None if r._c else q
+        return _sage_poly._factor_valuation(self, p, "division by zero polynomial", quotient)
+
+    def newton_slopes(self, p, lengths=False):
+        """The p-adic valuations of the roots, from the Newton polygon of the
+        coefficients' valuations, as Sage's (PARI's newtonpoly on the field's
+        PARI polynomial in y: a coefficient's valuation is the least of its
+        coordinates', and the polynomial's variable must be x, which alone
+        precedes y in PARI's order).  For a field of a monic integral
+        defining polynomial (the coordinates are PARI's then).
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x')
+            sage: K.<a> = NumberField(x^2 - 2)
+            sage: R.<x> = K[]
+            sage: (25 + 5*x + x^2).newton_slopes(5), (x^2 + 3*a*x + a + 5).newton_slopes(3)
+            ([1, 1], [0, 0])
+        """
+        if lengths:
+            raise TypeError("P must be an ideal")
+        import _sage_poly
+        from _sage_numfun import PariError
+        name = self._ring._name
+        if name != "x":
+            raise PariError("incorrect priority in gtopoly: variable y <= %s" % name)
+        if len(self._c) <= 1:
+            return []
+        q = _sage_poly._pari_prime(p)
+        K = self._ring._base
+        f = [_F(t) for t in K._f]
+        if f[-1] != 1 or any(t.denominator != 1 for t in f):
+            raise NotImplementedError("newton_slopes over a number field whose defining polynomial is not monic and integral is not available in sagebrush yet")
+
+        def v(c):
+            return min(_sage_poly._vq(t, q) for t in c._c if t) if c else None
+        return _sage_poly._newton_slopes([v(c) for c in self._c], False)
+
     def _raw(self, c):
         # (a polynomial of this ring from coefficients already in the field
         # and trimmed: a shift's million zeros are not converted one by one)
@@ -1134,11 +1244,23 @@ class Polynomial_nf:
             sage: K.<a> = NumberField(x^2 - 5)
             sage: R.<y> = K[]; (y^2 - 5).roots(), (y^2 - 5).roots(multiplicities=False), (y^2 - 2).roots()
             ([(a, 1), (-a, 1)], [a, -a], [])
+
+        In another ring: those of the polynomial over QQ when the
+        coefficients are rational; otherwise Sage's refusals (QQbar needs an
+        embedding of the field)::
+
+            sage: (y^2 - 1).roots(ring=QQbar), (y^2 - 1).roots(GF(5), multiplicities=False)
+            ([(-1, 1), (1, 1)], [4, 1])
+            sage: (y^2 - a).roots(ring=QQbar)
+            Traceback (most recent call last):
+            ...
+            ValueError: need a real or complex embedding to convert a non rational element of a number field into an algebraic number
         """
-        if ring is not None and ring is not self._ring._base and ring != self._ring._base:
-            raise NotImplementedError("roots of a polynomial over a number field in %r are not available in sagebrush yet" % (ring,))
+        K = self._ring._base
+        if ring is not None and ring is not K and ring != K:
+            return self._roots_elsewhere(ring, multiplicities)
         if not self._c:
-            raise ArithmeticError("roots of 0 are not defined")
+            raise NotImplementedError("root finding for this polynomial not implemented")
         out = []
         for g, e in self.factor():
             if g.degree() == 1:
@@ -1146,6 +1268,36 @@ class Polynomial_nf:
         if multiplicities:
             return out
         return [r for r, e in out]
+
+    def _roots_elsewhere(self, ring, multiplicities):
+        """roots(ring) for a ring other than the field, as Sage: with
+        rational coefficients (integral ones for ZZ), those of the polynomial
+        over QQ; otherwise ZZ and QQ have no section of the field's
+        embedding, QQbar and AA need
+        an embedding, and a finite prime field, RR and CC refuse the first
+        coefficient (from the constant term) that is not rational."""
+        import _sage_poly
+        import _sage_ff
+        import _sage_qqbar
+        sa = _sa()
+        K = self._ring._base
+        if not self._c and ring is _sage_qqbar.AA:
+            raise ValueError("square-free decomposition not defined for zero polynomial")
+        bad = next((c for c in self._c if any(t for t in c._c[1:])), None)
+        if bad is None and ring is _sage_poly.ZZ and any(c._c[0].denominator != 1 for c in self._c):
+            raise NotImplementedError('embedding of {} into {} has no implemented section', ring, K)
+        if bad is None:
+            Q = _sage_poly.PolynomialRing(_sage_poly.QQ, self._ring._name, _internal=True)
+            if _sage_ff._is_ff_base(ring) and not isinstance(ring, _sage_ff.IntegerModRing_):
+                raise NotImplementedError("roots of a polynomial over a number field in %r are not available in sagebrush yet" % (ring,))
+            return Q([c._c[0] for c in self._c]).roots(ring=ring, multiplicities=multiplicities)
+        if ring is _sage_poly.ZZ or ring is _sage_poly.QQ:
+            raise NotImplementedError('embedding of {} into {} has no implemented section', ring, K)
+        if (ring is _sage_qqbar.QQbar or ring is _sage_qqbar.AA) and K._emb is None:
+            raise ValueError("need a real or complex embedding to convert a non rational element of a number field into an algebraic number")
+        if isinstance(ring, _sage_ff.IntegerModRing_) or ring is sa.RR or ring is getattr(sa, "CC", None):
+            raise TypeError("Unable to coerce %r to a rational" % (bad,))
+        raise NotImplementedError("roots of a polynomial over a number field in %r are not available in sagebrush yet" % (ring,))
 
     def is_irreducible(self):
         """Whether irreducible over the field (degree at least 1).

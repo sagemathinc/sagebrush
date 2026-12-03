@@ -19,6 +19,16 @@
   "owner": "univariate polynomials (Sage mode)",
   "reason": "a TypeError for gcd with an operand that is neither a polynomial nor an exact number (no common parent, as Sage's coercion refuses); refuses nothing for size"
  },
+ "lib/_sage_poly.py :: Polynomial.pseudo_quo_rem :: raise TypeError(\"unsupported operand parent(s) for -: '%r' and '%r'\" % (self._ring, _sa().parent(other))) #0": {
+  "class": "none",
+  "owner": "polynomial rings",
+  "reason": "refuses nothing beyond Sage: Sage's own refusals reproduced with its messages (pseudo_quo_rem by an element of no common parent; the zero polynomial's roots in QQ or a number field; a number-field polynomial's roots in ZZ or QQ with no section of the embedding) (B37 F6, F12)"
+ },
+ "lib/_sage_poly.py :: Polynomial.roots :: raise NotImplementedError(\"root finding for this polynomial not implemented\") #0": {
+  "class": "none",
+  "owner": "polynomial rings",
+  "reason": "refuses nothing beyond Sage: Sage's own refusals reproduced with its messages (pseudo_quo_rem by an element of no common parent; the zero polynomial's roots in QQ or a number field; a number-field polynomial's roots in ZZ or QQ with no section of the embedding) (B37 F6, F12)"
+ },
  "lib/_sage_poly.py :: Polynomial.shift :: raise TypeError(\"unsupported operand parent(s) for *: '<class 'list'>' and 'Rational Field'\") #0": {
   "class": "none",
   "owner": "polynomial rings",
