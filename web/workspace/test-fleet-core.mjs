@@ -12,6 +12,7 @@ import { existsSync, readFileSync, readdirSync, writeFileSync, mkdtempSync, mkdi
 import { join, relative } from "node:path";
 import { tmpdir } from "node:os";
 import { browser } from "../agents/a14-cases.mjs";
+import { parse as parseModule } from "@babel/parser";
 
 const here = new URL(".", import.meta.url).pathname;
 const fleet = join(here, "fleet");
@@ -19,35 +20,49 @@ let failures = 0;
 const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 600) : "")); if (!c) failures++; };
 
 // ---- the mirror: the upstream commit and each file's sha256 there (a new upstream version means new pins, reviewed)
-const UPSTREAM = "68722fd430baaaf5e29363201312fa96ff1ed6cb";
+const UPSTREAM = "42f8e3cff056d12a1ad7973fac487e57feefd574";
 const PINS = {
+  "core/agent-bounds.mjs": ["lib/fleet/core/agent-bounds.mjs", "a74ea70c01581f2d0d5e3a09e98307d9ff6fcd96464d8a87888afc6a99314d50"],
   "core/bytes.mjs": ["lib/fleet/core/bytes.mjs", "be5c199fcadf375336c49dae692fce6af96644af6f98b11161a4fb0d65eaaf6b"],
+  "core/candidates.mjs": ["lib/fleet/core/candidates.mjs", "befb4e4740a1d73e48d942b660110fd5f9c1454984a6c17331721d73b12b6267"],
   "core/canon.mjs": ["lib/fleet/core/canon.mjs", "d9b7831f6772f6010689ecb74a8727280470e8e1437a2166fc0fd6b1728f08e8"],
-  "core/canonical.mjs": ["lib/fleet/core/canonical.mjs", "7943e0fe146f6ad12a802e9cab7f9284a7879f0181ee9adcf2ae024ad9e819e3"],
-  "core/chain-service.mjs": ["lib/fleet/core/chain-service.mjs", "d5da811baf0d4c4e64b67739188074df6594fdd3301e0f8ad605fb5a7c3508e3"],
-  "core/chain.mjs": ["lib/fleet/core/chain.mjs", "774c2e7478d475c7e66ab0172d219a287d934b4efb4ebc3cbb62d10b6ec6e16e"],
-  "core/control.mjs": ["lib/fleet/core/control.mjs", "32ff93c76b65e19b3a5e6189fd118ae7860ecfbae70c22a1c0469e246379165b"],
+  "core/canonical.mjs": ["lib/fleet/core/canonical.mjs", "29b1040b0b49d1073cfac75ab4d343644cb3332d3e81c188f387f1c1001a6fe0"],
+  "core/chain-service.mjs": ["lib/fleet/core/chain-service.mjs", "1b9313a4b326bd153a3901fc842d9b2ffce080bc5cee9945cc3122de609d4fec"],
+  "core/chain.mjs": ["lib/fleet/core/chain.mjs", "327cbab3029547fd103f1f74dc50e52d44894c980a9cbd7d6423dabf000064f8"],
+  "core/control.mjs": ["lib/fleet/core/control.mjs", "cf4a5fe702f8eeafa0a11607b4a3a21d23080a560f6289e59f1863b31925c6b1"],
   "core/crypto.mjs": ["lib/fleet/core/crypto.mjs", "34d85de82f75c4bbae276d7fb24fddce0b8fd576825298fbe452535db12557b4"],
   "core/ed25519.mjs": ["lib/fleet/core/ed25519.mjs", "63420ae7dd5f17d159e56bc3a0ad91a3e96269a7eedf56196da2599a3a05c4ad"],
-  "core/envelope.mjs": ["lib/fleet/core/envelope.mjs", "a75fdd24675a12377dfba1a2e1f2c38c846e61f1b80e0914afa988bc7501d2e5"],
+  "core/envelope.mjs": ["lib/fleet/core/envelope.mjs", "b151dbc13f8b4f8b8d50e56582a0d9cf229ee89b257c99a9773333e3d819f2ef"],
+  "core/fleet-head.mjs": ["lib/fleet/core/fleet-head.mjs", "e02f4a240d5fd6ccac5fff9afc81a71779f787bd73fb1e223eacc3aa64064ca5"],
+  "core/grant-service.mjs": ["lib/fleet/core/grant-service.mjs", "8027bec36df5fd7604a7e6d41cbd960be9a15e806e716a3aa913ee7f2663ff29"],
+  "core/host-message.mjs": ["lib/fleet/core/host-message.mjs", "917531f0f64e88eddbe42e2b43e2b0cdc2df61ec40219470dc6b98704cdfc481"],
   "core/hpke.mjs": ["lib/fleet/core/hpke.mjs", "38d2ac452098e275b423a8530fb62c2cc113c6f4493cbefa397aa92dd40bf6d1"],
-  "core/index.mjs": ["lib/fleet/core/index.mjs", "e4cb2d04aae0f8fde00deedeb57ef17267054dd04c032b5eae9ced1381743635"],
-  "core/lease-service.mjs": ["lib/fleet/core/lease-service.mjs", "b92c721e5718c2e27a983ef8612b4a1a8741443ab4797a1503f9682881fa244b"],
+  "core/index.mjs": ["lib/fleet/core/index.mjs", "c5094d7e4f1b9c98af690a662f93e144969ae84a34d1fba5b4648607ff490b5f"],
+  "core/lease-service.mjs": ["lib/fleet/core/lease-service.mjs", "ca270a7a38ab52d4c140de94f0b7bbcf41ea8dee87d86567c49038a5e48ed874"],
   "core/recovery.mjs": ["lib/fleet/core/recovery.mjs", "a636cdaab732d71eeb24c241cd6f0c61b5d1634bafd5992675976083e36a90ff"],
-  "core/relay.mjs": ["lib/fleet/core/relay.mjs", "c30eab74b5305ae0e0194e76555ed11bee3a2768c12ba95c599145fd74138c2a"],
+  "core/relay.mjs": ["lib/fleet/core/relay.mjs", "1e704bd5ba86cc7f77d4bb14fdfff298dff6c8889b61285a041e82e3954b8fb8"],
   "core/request.mjs": ["lib/fleet/core/request.mjs", "004c275e22bb893d8f59192a18d8cb7d8ad21bdf040ebe4920bd940051615636"],
   "core/schema.mjs": ["lib/fleet/core/schema.mjs", "f7e0c255623d3bfad7212c147dbe2ee6bc3a36b6c06c8879f000c1efdb52e495"],
   "core/schemas.mjs": ["lib/fleet/core/schemas.mjs", "871a9e3278d9312d82eb4871fc267e204bb5df7af587a3d1f1005571724135d1"],
   "core/sealed.mjs": ["lib/fleet/core/sealed.mjs", "bd9d9843486dd5a70061bc30c4db2defaa1afbada4fdaa52401361d53ba52fb5"],
-  "core/verify.mjs": ["lib/fleet/core/verify.mjs", "6f418de67ca296a34f7bc646e1a7913b1cb9334919aaa4709419bc270e7d0505"],
-  "core/webcrypto.mjs": ["lib/fleet/core/webcrypto.mjs", "82f5b25fcd77710fa75f18c65df00dbea5be223315ff4f32308f3164acb0e61b"],
-  "core/worker.mjs": ["lib/fleet/core/worker.mjs", "9471ad45d78b0a423ac64a07d1ee02c73b5e6241d11f11f40e6daf070801633f"],
-  "fleet.schema.json": ["schema/fleet/fleet.schema.json", "e74f056439d6d360c525529e90bd945e9dd9e2edb9e299d384a5f9fce8ff887e"],
-  "reasons.json": ["schema/fleet/reasons.json", "c1866dbf2a0c5d83c43f1af4e3ad8aecb737f39612aedafbbd75a69f12e2bae3"],
-  "fleet-fixtures.json": ["test/fixtures/fleet-fixtures.json", "1c4720652d3260b48ad97593d07832f8e98f7f5650a126792957e90d98f83aa0"],
+  "core/source-rate.mjs": ["lib/fleet/core/source-rate.mjs", "a289ba01df6f8c9d25c0b51cba86d3f033bf94c5710a321b00498df199ab87b3"],
+  "core/verify.mjs": ["lib/fleet/core/verify.mjs", "5b6a8a1bf8f931e1dfde7e1d9ad18dbbf21f55a92c1e6a4705eb3ed38c7f796c"],
+  "core/webcrypto.mjs": ["lib/fleet/core/webcrypto.mjs", "4d5cad6661951bd2800bea78892a1df6acc48ec493104de1607db174ef114799"],
+  "core/worker.mjs": ["lib/fleet/core/worker.mjs", "c5a252d6e93f9b3036b74aabd22c7b2f79409834f0c03594e0102243f409deca"],
+  "channel/frames.mjs": ["lib/fleet/channel/frames.mjs", "1d93bf53330406a20b1cdb959b1da86ba2874e9d0ccd1f51eae8b95dbe173b3f"],
+  "channel/link.mjs": ["lib/fleet/channel/link.mjs", "2ecf856a492862de274ab2ee0fe07e056c037183cf6f1dd33eca5d151064ea5c"],
+  "channel/message2.mjs": ["lib/fleet/channel/message2.mjs", "d9294df18c6f199f036ddac71cd20fb8948820ea620b956396c33b1e8def4062"],
+  "channel/noise-core.mjs": ["lib/fleet/channel/noise-core.mjs", "c9c1a83fabbe23fc14792705b6c0b63a77fc9b709099f61efaf05d2a9287983b"],
+  "channel/crypto-noble.mjs": ["lib/fleet/channel/crypto-noble.mjs", "05d47a26b64212c54836444bf4b1b5352168167f0065c477c92330f5891a517e"],
+  "channel/prologue.mjs": ["lib/fleet/channel/prologue.mjs", "8731f4210846d676da21ebf83679ffa0090784cf4db7f75cbbb94efcfe69c62b"],
+  "channel/streams.mjs": ["lib/fleet/channel/streams.mjs", "53f74f9f1f6943d6cc283df6c5465354c7efb11f0192b56fb2ef694d50f5e45d"],
+  "client/web-channel.mjs": ["lib/fleet/client/web-channel.mjs", "973e1c5b23ea67b4ea29cd04d8b93943ed53890c7fe08a8d3669a155f7638ba5"],
+  "fleet.schema.json": ["schema/fleet/fleet.schema.json", "ed4d5b9f80f2822d0876f42c9d0a3cd2460f8922059f5bf4b52e8c087c3b8cb9"],
+  "reasons.json": ["schema/fleet/reasons.json", "6f16b735b2b6169781d98868a69e251a48e7f9a26c418301acbb889b611d7705"],
+  "fleet-fixtures.json": ["test/fixtures/fleet-fixtures.json", "84c3cdbb013271d3c19444df9f0b17f1585864ec4e2f949d5fd27c9948d4a8a0"],
   "fleet-hpke-fixtures.json": ["test/fixtures/fleet-hpke-fixtures.json", "2c4d640af72ee2514c33930763dd17521b73ca50e231fdc0cb8d54915e16736c"],
   "hpke-x25519-sha256-aes256gcm.json": ["test/fixtures/hpke-x25519-sha256-aes256gcm.json", "054c8e53704afdc91aae501f96ee964828c78fd4581e5894d21593b93a066d8e"],
-  "fleet-fixture-cases.mjs": ["test/fleet-fixture-cases.mjs", "d2b2fca719d78951df7af8f0d23854aa2ab2763e0e175d2dcab2f3b5547f9a19"],
+  "fleet-fixture-cases.mjs": ["test/fleet-fixture-cases.mjs", "d128949c7501cebdd9d6134d418c76432346fac69ae645c49973931b2650bbef"],
 };
 const OWN = ["install.ts"]; // (the page's own file in fleet/; everything else there is upstream's)
 const sha = (b) => createHash("sha256").update(b).digest("hex");
@@ -61,14 +76,88 @@ if (process.env.SAGEBRUSH_AGENT_DIR) {
   const differ = Object.entries(PINS).filter(([f, [up]]) => { const b = execFileSync("git", ["-C", process.env.SAGEBRUSH_AGENT_DIR, "show", `${UPSTREAM}:${up}`], { maxBuffer: 1 << 24 }); return !b.equals(readFileSync(join(fleet, f))); }).map(([f]) => f);
   ok(differ.length === 0, "M-3: every mirrored file equals the upstream commit's own bytes (SAGEBRUSH_AGENT_DIR)", differ);
 } else console.log("skip M-3: no SAGEBRUSH_AGENT_DIR (the sha256 pins above stand for it)");
-// (the core stays pure here as upstream: no Node built-ins, no Buffer or process, no import.meta, no import leaving core/)
-const impure = Object.keys(PINS).filter((f) => f.startsWith("core/")).flatMap((f) => {
-  const s = readFileSync(join(fleet, f), "utf8"), hits = [];
-  for (const m of s.matchAll(/\b(?:from|import)\s*\(?\s*["']([^"']+)["']/g)) if (!/^\.\/[a-z0-9-]+\.mjs$/.test(m[1])) hits.push(`${f}: import ${m[1]}`);
-  for (const w of ["node:", "Buffer", "process.", "import.meta", "require("]) if (s.includes(w)) hits.push(`${f}: ${w}`);
+// (the mirror stays pure here as upstream: no Node built-ins, no Buffer or process, no import.meta, and each directory
+//  imports only what it may: core/ itself; channel/ itself, the core, and @noble's five modules; client/ itself, the
+//  core and the channel. A parser reads the imports, so no string, template, regular expression or comment can hide
+//  one; an import() of anything but a plain string, or a module that doesn't parse, is refused, not missed)
+const NOBLE = ["@noble/curves/ed25519.js", "@noble/ciphers/aes.js", "@noble/ciphers/chacha.js", "@noble/hashes/sha2.js", "@noble/hashes/hmac.js"];
+const MAY_IMPORT = {
+  core: (s) => /^\.\/[a-z0-9-]+\.mjs$/.test(s),
+  channel: (s) => /^\.\/[a-z0-9-]+\.mjs$/.test(s) || /^\.\.\/core\/[a-z0-9-]+\.mjs$/.test(s) || NOBLE.includes(s),
+  client: (s) => /^\.\/[a-z0-9-]+\.mjs$/.test(s) || /^\.\.\/(?:core|channel)\/[a-z0-9-]+\.mjs$/.test(s),
+};
+/**
+ * A module's imports, read by a parser (@babel/parser), so nothing in a string, a template literal, a regular
+ * expression or a comment is taken for code or hides it: { specs: every literal module specifier (import ... from,
+ * export ... from, a side-effect import, import("x")), unread: the imports it can't name (an import() of anything but
+ * a plain string), code: the source with its comments blanked, failed: a parse error }. A module that doesn't parse
+ * is impure.
+ */
+const importsOf = (raw) => {
+  let ast;
+  try { ast = parseModule(raw, { sourceType: "module", errorRecovery: false }); } catch (e) { return { specs: [], unread: 0, code: raw, failed: String(e.message) }; }
+  const specs = [], banned = [];
+  let unread = 0;
+  const walk = (n) => {
+    if (!n || typeof n !== "object") return;
+    if (Array.isArray(n)) { for (const item of n) walk(item); return; }
+    if ((n.type === "ImportDeclaration" || n.type === "ExportAllDeclaration" || n.type === "ExportNamedDeclaration") && n.source) specs.push(n.source.value);
+    const dynamic = n.type === "ImportExpression" ? n.source : n.type === "CallExpression" && n.callee?.type === "Import" ? n.arguments[0] : undefined;
+    if (dynamic !== undefined) { if (dynamic?.type === "StringLiteral") specs.push(dynamic.value); else unread++; }
+    // (and by the tree, not the text, so a comment inside them can't split them: import.meta, a call of require)
+    if (n.type === "MetaProperty" && n.meta?.name === "import") banned.push("import.meta");
+    if (n.type === "CallExpression" && n.callee?.type === "Identifier" && n.callee.name === "require") banned.push("require(");
+    for (const [k, v] of Object.entries(n)) if (k !== "loc" && k !== "leadingComments" && k !== "trailingComments" && k !== "innerComments") walk(v);
+  };
+  walk(ast.program);
+  let code = raw;
+  for (const c of [...ast.comments].sort((a, b) => b.start - a.start)) code = code.slice(0, c.start) + " ".repeat(c.end - c.start) + code.slice(c.end);
+  return { specs, unread, code, banned };
+};
+const impureIn = (f, s) => {
+  const hits = [], { specs, unread, code, failed, banned = [] } = importsOf(s), may = MAY_IMPORT[f.split("/")[0]];
+  for (const w of banned) hits.push(`${f}: ${w}`);
+  if (failed) hits.push(`${f}: doesn't parse (${failed})`);
+  for (const spec of specs) if (!may(spec)) hits.push(`${f}: import ${spec}`);
+  if (unread !== 0) hits.push(`${f}: ${unread} import(s) of something other than a plain string`);
+  // (in the code: a comment saying what the module doesn't import is no import)
+  for (const w of ["node:", "Buffer", "process.", "import.meta", "require("]) if (code.includes(w)) hits.push(`${f}: ${w}`);
   return hits;
-});
-ok(impure.length === 0, "M-4: the mirrored core is pure (only ./*.mjs imports; no node:, Buffer, process, import.meta, require)", impure);
+};
+const impure = Object.keys(PINS).filter((f) => /^(?:core|channel|client)\//.test(f)).flatMap((f) => impureIn(f, readFileSync(join(fleet, f), "utf8")));
+ok(impure.length === 0, "M-4: the mirror is pure (core/ imports only itself; channel/ itself, the core and @noble's five modules; client/ itself, the core and the channel; no node:, Buffer, process, import.meta, require)", impure);
+{
+  // (its controls: each form a module could hide an import in is read, and judged by its directory)
+  const bad = {
+    "core/a.mjs": 'import {\n  x,\n  y\n} from\n  "../channel/link.mjs";\n',
+    "core/b.mjs": 'export {\n  x } from "@noble/hashes/sha2.js";\n',
+    "core/c.mjs": 'const m = await import(\n  "./x.mjs"\n);\nconst n = await import(name);\n',
+    "channel/d.mjs": 'import { x } from "@noble/hashes/sha3.js";\n',
+    "channel/e.mjs": 'import "../client/web-channel.mjs";\n',
+    "channel/f.mjs": 'import /* a comment */ { x } /* another */ from "node:crypto";\n',
+    "client/g.mjs": 'import { x25519 } from "@noble/curves/ed25519.js";\n',
+    "client/h.mjs": "import { x } from `./x.mjs`;\n",
+    "core/i.mjs": "const s = process.env.X;\n",
+    "core/n.mjs": 'const s = "a//b"; import x from "node:' + 'fs";\n',
+    "core/o.mjs": "const s = `x//y`; import x from \"node:" + "fs\";\n",
+    "core/p.mjs": 'const a = "/*"; const m = await import("node:' + 'fs"); const b = "*/";\n',
+    "core/q.mjs": "const r = /[\"']/; import x from \"node:" + "fs\";\n",
+    "core/t.mjs": "const t = `/* ${1} */`; import x from \"node:" + "fs\";\n",
+    "core/u.mjs": "export const u = import /* c */ .meta.url;\n",
+    "client/v.mjs": "const fs = require /* c */ (\"fs\");\n",
+    "core/w.mjs": 'export const load = () => import("../channel/link.mjs");\n',
+    "channel/x.mjs": 'export * from "../client/web-channel.mjs";\n',
+    "channel/m.mjs": 'const n = "node:" + "crypto"; // (a string, not a comment)\n',
+  };
+  const good = {
+    "core/j.mjs": 'import {\n  a,\n  b,\n} from "./bytes.mjs"; export { c } from "./canonical.mjs";\n// import x from "node:' + 'fs"\n',
+    "channel/k.mjs": 'import { x25519 } from "@noble/curves/ed25519.js";\nimport { refuse } from "../core/bytes.mjs";\nconst u = "ws://h/x";\n',
+    "client/l.mjs": 'import { b64 } from "../core/index.mjs";\nimport { streams } from "../channel/streams.mjs";\n',
+  };
+  const missed = Object.entries(bad).filter(([f, s]) => impureIn(f, s).length === 0).map(([f]) => f);
+  const wronglyRefused = Object.entries(good).filter(([f, s]) => impureIn(f, s).length !== 0).map(([f, s]) => impureIn(f, s));
+  ok(missed.length === 0 && wronglyRefused.length === 0, `M-4: (its controls) ${Object.keys(bad).length} imports out of bounds are refused (spread over lines, behind comments, a re-export, a dynamic or computed import, another @noble module, a template literal, process, node: in a string, an import after a // or between /* and */ inside strings or templates, or after a quote in a regular expression; import.meta or require( split by a comment; a core/ import() of the channel; an export * from out of bounds), and ${Object.keys(good).length} allowed ones pass`, { missed, wronglyRefused });
+}
 
 // ---- the core's page users: the end-to-end crypto (e2e/), and the fleet verifier (fleet-verify.ts, which signs nothing,
 // and which nothing reaches yet: N-2). A page module (e2e/*.ts, fleet-verify.ts) reaches it only through
@@ -79,6 +168,8 @@ ok(impure.length === 0, "M-4: the mirrored core is pure (only ./*.mjs imports; n
 // the core are held to the same rule by that tree's own tests, under its licence.
 // (any other web/ module, fleet/ itself and the tests aside, that imports fleet/install or fleet/core fails this row)
 const web = join(here, "..");
+// (every module a page build can take: TypeScript and JavaScript in each form, React's included)
+const MODULE = /\.(?:[cm]?[jt]sx?)$/;
 const e2e = join(here, "e2e");
 const e2eCore = join(e2e, "core");
 const INSTALLERS = /\b(?:useCrypto|useSchemas|webCrypto)\b/;
@@ -91,34 +182,39 @@ const coreImportOk = (t) => {
   return named.length === refs && named.every((m) => /^\.\.\/\.\.\/fleet\/core\/[a-z0-9-]+\.mjs$/.test(m[2])
     && !/\/(?:index|webcrypto)\.mjs$/.test(m[2]) && !INSTALLERS.test(m[1]));
 };
+/** A directory the module scans below never enter: dependencies, build caches, and web/site/public/, the site's built
+ *  output (git-ignored; web-runner builds it before the tests run, and its bundles inline the very modules scanned). */
+const skipDir = (webDir, p, name) => ["node_modules", "dist", ".cache"].includes(name) || relative(webDir, p) === join("site", "public");
 /** The page modules under `webDir` (a web/ tree) that reach the fleet core other than N-1 allows. */
 const coreUsers = (webDir) => {
   const fleetDir = join(webDir, "workspace", "fleet"), e2eDir = join(webDir, "workspace", "e2e"), coreDir = join(e2eDir, "core");
   const out = [];
   const scan = (d) => { for (const e of readdirSync(d, { withFileTypes: true })) {
     const p = join(d, e.name);
-    if (e.isDirectory()) { if (!["node_modules", "dist", ".cache"].includes(e.name) && p !== fleetDir && !existsSync(join(p, "LICENSE.md"))) scan(p); continue; }
-    if (!/\.(?:ts|mts|js|mjs)$/.test(e.name) || /^test-/.test(e.name)) continue;
+    if (e.isDirectory()) { if (!skipDir(webDir, p, e.name) && p !== fleetDir && !existsSync(join(p, "LICENSE.md"))) scan(p); continue; }
+    if (!MODULE.test(e.name) || /^test-/.test(e.name)) continue;
     const t = readFileSync(p, "utf8");
     const inCore = p.startsWith(coreDir + "/") && p.endsWith(".mjs");
     const verifier = relative(webDir, p) === join("workspace", "fleet-verify.ts");
-    if ((/fleet\/core/.test(t) && !(inCore && coreImportOk(t))) || (/fleet\/install/.test(t) && !p.startsWith(e2eDir + "/") && !verifier)) out.push(relative(webDir, p));
+    const channel = relative(webDir, p) === join("workspace", "fleet-channel.ts");
+    if ((/fleet\/core/.test(t) && !(inCore && coreImportOk(t))) || (/fleet\/install/.test(t) && !p.startsWith(e2eDir + "/") && !verifier && !channel)) out.push(relative(webDir, p));
   } };
   scan(webDir);
   return out;
 };
 const users = coreUsers(web);
-ok(users.length === 0, "N-1: only e2e/ and the verifier (fleet-verify.ts) use the fleet core (trees under their own licence aside): page modules through fleet/install.ts, e2e/core/'s pure modules by named imports of the core's pure functions, never an installer", users);
-// (and nothing reaches the verifier yet: until a page that uses it is reviewed, no fleet verifying path is live. The
-//  scan covers fleet/ too, its own installer included: only the byte-pinned mirror files, PINS, are left out)
+ok(users.length === 0, "N-1: only e2e/, the verifier (fleet-verify.ts) and the host channel (fleet-channel.ts) use the fleet core (trees under their own licence aside): page modules through fleet/install.ts, e2e/core/'s pure modules by named imports of the core's pure functions, never an installer", users);
+// (and only the fleet pages reach the verifier: /agents/fleet/'s page.ts, read only, reviewed with it. Any other page
+//  module naming it is reported. The scan covers fleet/ too, its own installer included: only the byte-pinned mirror
+//  files, PINS, are left out)
 /** The modules under `webDir` (a web/ tree) that name the verifier, other than the verifier itself. */
 const verifierUsersIn = (webDir) => {
   const fleetDir = join(webDir, "workspace", "fleet");
   const out = [];
   const scan = (d) => { for (const e of readdirSync(d, { withFileTypes: true })) {
     const p = join(d, e.name);
-    if (e.isDirectory()) { if (!["node_modules", "dist", ".cache"].includes(e.name)) scan(p); continue; }
-    if (!/\.(?:ts|mts|js|mjs)$/.test(e.name) || /^test-/.test(e.name)) continue;
+    if (e.isDirectory()) { if (!skipDir(webDir, p, e.name)) scan(p); continue; }
+    if (!MODULE.test(e.name) || /^test-/.test(e.name)) continue;
     if (p.startsWith(fleetDir + "/") && Object.hasOwn(PINS, relative(fleetDir, p))) continue;
     if (/fleet-verify/.test(readFileSync(p, "utf8")) && relative(webDir, p) !== join("workspace", "fleet-verify.ts")) out.push(relative(webDir, p));
   } };
@@ -126,7 +222,7 @@ const verifierUsersIn = (webDir) => {
   return out;
 };
 const verifierUsers = verifierUsersIn(web);
-ok(verifierUsers.length === 0, "N-2: no page module imports the verifier yet (no fleet verifying path is live)", verifierUsers);
+ok(JSON.stringify(verifierUsers) === JSON.stringify([join("agents", "fleet", "page.ts")]), "N-2: only the fleet pages (agents/fleet/page.ts) name the verifier; no other page module does", verifierUsers);
 {
   // (its control, on real files: the page's own installer importing the verifier is reported, while a pinned mirror
   //  file is left out of the scan)
@@ -139,6 +235,100 @@ ok(verifierUsers.length === 0, "N-2: no page module imports the verifier yet (no
   rmSync(root, { recursive: true, force: true });
   ok(JSON.stringify(found) === JSON.stringify([join("workspace", "fleet", "install.ts")]), "N-2: (its control) fleet/install.ts importing the verifier is reported; a pinned mirror path isn't scanned", found);
 }
+{
+  // (N-1's entry for the host channel is its exact path: the same file anywhere else that imports fleet/install is reported)
+  const root = mkdtempSync(join(tmpdir(), "sb-n1c-"));
+  mkdirSync(join(root, "workspace", "x"), { recursive: true });
+  for (const f of ["workspace/fleet-channel.ts", "workspace/x/fleet-channel.ts", "workspace/x/probe.tsx", "workspace/x/probe.jsx"]) writeFileSync(join(root, f), 'import { fleetCore } from "./fleet/install";\n');
+  const found = coreUsers(root).sort();
+  rmSync(root, { recursive: true, force: true });
+  ok(JSON.stringify(found) === JSON.stringify([join("workspace", "x", "fleet-channel.ts"), join("workspace", "x", "probe.jsx"), join("workspace", "x", "probe.tsx")]), "N-1: (its control) workspace/fleet-channel.ts may import fleet/install; a fleet-channel.ts anywhere else, or a React module (.tsx, .jsx), is reported", found);
+}
+// ---- the host channel (fleet/channel/, fleet/client/: @noble's Noise and the browser channel): one module names them,
+// fleet-channel.ts, which reaches the core only through fleet/install.ts (N-1) and never names fleet/core itself; and the
+// pages that load it are listed here exactly (none yet: the dev page, its first, comes in its own pull request). Any
+// other module naming the channel, fleet/install.ts included, is reported; only the byte-pinned mirror is left out.
+/** { namers: modules naming fleet/channel or fleet/client, core: whether fleet-channel.ts names fleet/core, users } of `webDir`. */
+const channelUsersIn = (webDir) => {
+  const fleetDir = join(webDir, "workspace", "fleet"), own = join("workspace", "fleet-channel.ts");
+  const namers = [], users = [], noble = [];
+  const scan = (d) => { for (const e of readdirSync(d, { withFileTypes: true })) {
+    const p = join(d, e.name);
+    if (e.isDirectory()) { if (!skipDir(webDir, p, e.name)) scan(p); continue; }
+    if (!(MODULE.test(e.name) || e.name.endsWith(".html")) || /^test-/.test(e.name)) continue;
+    if (p.startsWith(fleetDir + "/") && Object.hasOwn(PINS, relative(fleetDir, p))) continue;
+    const t = readFileSync(p, "utf8");
+    // (the two directories by path, and from inside fleet/, its installer, by ./channel/ or ./client/ as well)
+    if (/fleet\/(?:channel|client)\//.test(t) || (p.startsWith(fleetDir + "/") && /\.\/(?:channel|client)\//.test(t))) namers.push(relative(webDir, p));
+    if (/fleet-channel\b/.test(t) && relative(webDir, p) !== own) users.push(relative(webDir, p));
+    if (/@noble\//.test(t)) noble.push(relative(webDir, p));
+  } };
+  scan(webDir);
+  for (const l of [namers, users, noble]) l.sort();
+  const core = existsSync(join(webDir, own)) && /fleet\/core/.test(readFileSync(join(webDir, own), "utf8"));
+  return { namers, core, users, noble };
+};
+const CHANNEL_USERS = []; // (the pages that load fleet-channel.ts, each reviewed with it)
+{
+  const r = channelUsersIn(web);
+  ok(JSON.stringify(r.namers) === JSON.stringify([join("workspace", "fleet-channel.ts")]) && !r.core, "N-3: only fleet-channel.ts names fleet/channel or fleet/client, and it never names fleet/core (the core only through fleet/install.ts)", r);
+  ok(r.noble.length === 0, "N-3: no web module names @noble (only the pinned channel/crypto-noble.mjs imports it, so @noble is in fleet-channel.ts's chunk alone)", r.noble);
+  ok(JSON.stringify(r.users) === JSON.stringify(CHANNEL_USERS), `N-3: the pages that load fleet-channel.ts are exactly the listed ones (${CHANNEL_USERS.length ? CHANNEL_USERS.join(", ") : "none yet"})`, r.users);
+}
+{
+  // (the site's built output is never scanned by N-1, N-2 or N-3: a bundle under site/public/ that inlines the core, the
+  //  verifier and the channel is left out; the same file anywhere else in the tree is reported by each)
+  const root = mkdtempSync(join(tmpdir(), "sb-n123-built-"));
+  const bundle = 'import { fleetCore } from "./fleet/install";\nimport "../workspace/fleet-verify";\nimport "../workspace/fleet/client/web-channel.mjs";\nimport "../workspace/fleet-channel";\n';
+  mkdirSync(join(root, "site", "public", "agents", "fleet"), { recursive: true });
+  mkdirSync(join(root, "workspace"), { recursive: true });
+  mkdirSync(join(root, "site", "other"), { recursive: true });
+  writeFileSync(join(root, "site", "public", "agents", "fleet", "fleet.js"), bundle);
+  writeFileSync(join(root, "site", "public", "sagebrush-app.js"), bundle);
+  const built = [coreUsers(root), verifierUsersIn(root), channelUsersIn(root)];
+  writeFileSync(join(root, "site", "other", "fleet.js"), bundle);
+  const other = [coreUsers(root), verifierUsersIn(root), channelUsersIn(root)];
+  rmSync(root, { recursive: true, force: true });
+  const elsewhere = join("site", "other", "fleet.js");
+  ok(built[0].length === 0 && built[1].length === 0 && built[2].namers.length === 0 && built[2].users.length === 0, "N-1, N-2, N-3: (their control) a built bundle under site/public/ isn't scanned", built);
+  ok(other[0].includes(elsewhere) && other[1].includes(elsewhere) && other[2].namers.includes(elsewhere) && other[2].users.includes(elsewhere), "N-1, N-2, N-3: (their control) the same bundle anywhere else is reported by each", other);
+}
+{
+  // (its controls, on real files: a second module naming the channel, fleet-channel.ts naming fleet/core, a page
+  //  loading fleet-channel.ts unlisted, and fleet/install.ts naming the channel are each reported; a pinned mirror file
+  //  naming the channel isn't scanned)
+  const plant = (files) => {
+    const root = mkdtempSync(join(tmpdir(), "sb-n3-"));
+    mkdirSync(join(root, "workspace", "fleet", "client"), { recursive: true });
+    mkdirSync(join(root, "agents"), { recursive: true });
+    const base = {
+      "workspace/fleet-channel.ts": 'import { fleetCore } from "./fleet/install";\nimport { openWebChannel } from "./fleet/client/web-channel.mjs";\n',
+      "workspace/fleet/install.ts": 'import * as core from "./core/index.mjs";\n',
+      "workspace/fleet/client/web-channel.mjs": 'import { makeNoise } from "../channel/noise-core.mjs";\n',
+    };
+    for (const [f, t] of Object.entries({ ...base, ...files })) writeFileSync(join(root, f), t);
+    const r = channelUsersIn(root);
+    rmSync(root, { recursive: true, force: true });
+    return r;
+  };
+  const clean = plant({});
+  const second = plant({ "agents/page.ts": 'const m = await import("../workspace/fleet/client/web-channel.mjs");\n' });
+  const viaCore = plant({ "workspace/fleet-channel.ts": 'import { fleetCore } from "./fleet/install";\nimport { b64 } from "./fleet/core/bytes.mjs";\nimport "./fleet/client/web-channel.mjs";\n' });
+  const unlisted = plant({ "agents/page.ts": 'const m = await import("../workspace/fleet-channel");\n' });
+  const nobleUser = plant({ "agents/page.ts": 'import { x25519 } from "@noble/curves/ed25519.js";\n' });
+  // (and a React module, each of its forms: .tsx, .jsx, .cts, .cjs)
+  const react = ["tsx", "jsx", "cts", "cjs"].map((x) => [x, plant({ [`agents/probe.${x}`]: 'import { openWebChannel } from "../workspace/fleet/client/web-channel.mjs";\nimport { x25519 } from "@noble/curves/ed25519.js";\nconst m = () => import("../workspace/fleet-channel");\n' })]);
+  const installer = plant({ "workspace/fleet/install.ts": 'import * as core from "./core/index.mjs";\nexport const ch = () => import("./channel/streams.mjs");\n' });
+  ok(JSON.stringify(clean) === JSON.stringify({ namers: ["workspace/fleet-channel.ts"], core: false, users: [], noble: [] })
+    && JSON.stringify(nobleUser.noble) === JSON.stringify(["agents/page.ts"])
+    && react.every(([x, r]) => r.namers.includes(`agents/probe.${x}`) && JSON.stringify(r.noble) === JSON.stringify([`agents/probe.${x}`]) && JSON.stringify(r.users) === JSON.stringify([`agents/probe.${x}`]))
+    && JSON.stringify(second.namers) === JSON.stringify(["agents/page.ts", "workspace/fleet-channel.ts"])
+    && viaCore.core === true
+    && JSON.stringify(unlisted.users) === JSON.stringify(["agents/page.ts"])
+    && JSON.stringify(installer.namers) === JSON.stringify(["workspace/fleet-channel.ts", "workspace/fleet/install.ts"]),
+  "N-3: (its controls, on real files) a second module naming the channel, fleet-channel.ts naming fleet/core, an unlisted page loading fleet-channel.ts, a page naming @noble, a React module (.tsx, .jsx, .cts, .cjs) doing all three, and fleet/install.ts naming the channel are each reported; the pinned mirror isn't scanned", { clean, second, viaCore, unlisted, nobleUser, react, installer });
+}
+
 // (the rule's own controls: what it lets through and what it refuses)
 ok(coreImportOk('import { canonText } from "../../fleet/core/canonical.mjs";') && coreImportOk('import { crypto } from "../../fleet/core/crypto.mjs";')
   && !coreImportOk('import { useCrypto } from "../../fleet/core/crypto.mjs";') && !coreImportOk('import { webCrypto } from "../../fleet/core/webcrypto.mjs";')
@@ -202,12 +392,12 @@ const settle = async (P, before) => { for (const t = Date.now(); P.loads === bef
 const page = async () => { const P = await B.tab(); const n = P.loads; await P.send("Page.navigate", { url: site + "/" }); await settle(P, n); return P; };
 const err = (P, expr) => P.ev(`(async () => { try { await (${expr}); return null; } catch (e) { return String(e?.message ?? e); } })()`);
 // (the count is pinned so a group of cases that stopped running shows up, not only a case that fails)
-const CASES = 195, HPKE_VECTOR = 260, HPKE_CASES = 34;
+const CASES = 629, HPKE_VECTOR = 260, HPKE_CASES = 34;
 try {
   {
     const P = await page();
     const r = await P.ev(`fc.checkFixtures(fc.fleetCore(), F).then((r) => ({ n: r.n, bad: r.bad }))`);
-    ok(r.n === CASES && r.bad.length === 0, `C-1: all ${CASES} of the agent's fixture cases agree in Chromium (canonical, base64url, ids, ed25519, chain, service keys, lease keys, envelopes, grants, grant acks, host ops, approvals, transfers, leases, fence acks)`, r);
+    ok(r.n === CASES && r.bad.length === 0, `C-1: all ${CASES} of the agent's fixture cases agree in Chromium (canonical, base64url, ids, ed25519, chain, service keys, lease keys, envelopes, grants, grant acks, host ops, approvals, transfers, leases, fence acks, fleet fingerprints, agent messages, agent replies, browser sessions, host messages, fleet heads, host candidates, bindings, broker rights, model bounds)`, r);
     // (the small-order forgery: R = identity and S = 0 under a small-order key. Chromium's own verify may accept it;
     //  the core refuses it before WebCrypto is asked. The platform's answer is printed, not asserted: it may change)
     const so = await P.ev(`(async () => { const c = F.ed25519.find((c) => /small-order/.test(c.name)); const core = fc.fleetCore(); const k = core.unb64(c.public, 32), m = core.unb64(c.msg_b64), s = core.unb64(c.sig, 64);

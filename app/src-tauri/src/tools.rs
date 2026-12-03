@@ -17,9 +17,11 @@
 // inherited); the app's own working folder; stdin closed; stdout and stderr each capped at VERSION_OUTPUT bytes; its
 // own process group, killed at VERSION_DEADLINE and reaped. Both streams are read on the calling thread from
 // non-blocking pipes, so no reader outlives the call, even if something the tool left behind holds a pipe open; if
-// a pipe can't be made non-blocking, nothing is read and the run is refused. Before it runs, each FIXED_PATH folder
-// (and, for every step of its path, the resolved folder and all above it) must be root's and not writable by group
-// or others, so a helper the tool looks up there can't have been put there by anyone else.
+// a pipe can't be made non-blocking, nothing is read and the run is refused. Its PATH holds only the FIXED_PATH
+// folders that qualify (for every step of the folder's path, the resolved folder and all above it root's and not
+// writable by group or others); any other is left out, so a helper the tool looks up can't have been put there by
+// anyone else. With none left, PATH is NO_PATH (never empty: an empty PATH means the working folder), so a lookup
+// fails.
 //
 // The refusal codes are the agent's (--claude-path) closed list, in its order: wrong_owner is the file or a folder
 // above it owned by someone other than the person or root; parent_writable a folder above it writable by others. Windows: unsupported_platform, until the agent host starts agents there.
@@ -29,8 +31,10 @@ use std::time::Duration;
 
 pub const VERSION_DEADLINE: Duration = Duration::from_secs(5);
 pub const VERSION_OUTPUT: usize = 4096;
-/// The version run's PATH, in order; each folder qualified before the run (qualify_path).
+/// The version run's PATH folders, in order; only those that qualify are used (qualify_path).
 pub const FIXED_PATH: &[&str] = &["/usr/bin", "/bin"];
+/// The PATH when no folder qualifies: a device, not a folder, so every lookup in it fails.
+pub const NO_PATH: &str = "/dev/null";
 
 /// Why a chosen tool was refused (each a code the page shows in plain words).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -153,7 +157,7 @@ pub fn recheck(chosen: &Chosen, me: u32) -> Result<(), ToolRefusal> {
 
 /// The target's own rules and its folders'; its identity.
 #[cfg(unix)]
-fn check_file(target: &Path, me: u32) -> Result<Identity, ToolRefusal> {
+pub(crate) fn check_file(target: &Path, me: u32) -> Result<Identity, ToolRefusal> {
     use std::os::unix::fs::MetadataExt;
     let m = std::fs::symlink_metadata(target).map_err(|_| ToolRefusal::Missing)?;
     if m.file_type().is_symlink() || !m.file_type().is_file() {
@@ -171,8 +175,17 @@ fn check_file(target: &Path, me: u32) -> Result<Identity, ToolRefusal> {
     if !exec {
         return Err(ToolRefusal::NotExecutable);
     }
+    check_folders(target.parent(), me)?;
+    Ok(Identity { dev: m.dev(), ino: m.ino(), size: m.size(), mtime_ns: m.mtime() as i128 * 1_000_000_000 + m.mtime_nsec() as i128, mode })
+}
+
+/// A file's own folder (`dir`) and every folder above it: each a real folder owned by the person or root, and not
+/// writable by group or others, except a root-owned sticky folder above the file's own folder.
+#[cfg(unix)]
+pub(crate) fn check_folders(dir: Option<&Path>, me: u32) -> Result<(), ToolRefusal> {
+    use std::os::unix::fs::MetadataExt;
     let mut first = true;
-    let mut dir = target.parent();
+    let mut dir = dir;
     while let Some(d) = dir {
         let dm = std::fs::symlink_metadata(d).map_err(|_| ToolRefusal::Missing)?;
         if !dm.is_dir() || dm.file_type().is_symlink() {
@@ -192,7 +205,7 @@ fn check_file(target: &Path, me: u32) -> Result<Identity, ToolRefusal> {
         first = false;
         dir = d.parent();
     }
-    Ok(Identity { dev: m.dev(), ino: m.ino(), size: m.size(), mtime_ns: m.mtime() as i128 * 1_000_000_000 + m.mtime_nsec() as i128, mode })
+    Ok(())
 }
 
 /// `<target> --version`, bounded and isolated; its answer, which must be exactly "<v> (Claude Code)\n" with v
@@ -202,35 +215,31 @@ pub fn version(target: &Path, run: &VersionRun) -> Result<String, ToolRefusal> {
     version_in(target, run, FIXED_PATH, &[0])
 }
 
-/// The PATH for the version run: `dirs` joined, once each is qualified. For every step of each folder's path (the
-/// folder itself and each folder above it, as written), the step is resolved and the resolved folder and every folder
-/// above it must be a real folder owned by one of `owners` (root alone, outside tests) and not writable by group or
-/// others: so no link on the way, and no folder a link or the PATH folder sits in, can be changed by anyone else.
+/// The PATH for the version run: the folders of `dirs` that qualify, in order, joined; NO_PATH if none does. A folder
+/// qualifies when, for every step of its path (the folder itself and each folder above it, as written), the step
+/// resolves and the resolved folder and every folder above it is a real folder owned by one of `owners` (root alone,
+/// outside tests) and not writable by group or others: so no link on the way, and no folder a link or the PATH folder
+/// sits in, can be changed by anyone else.
 #[cfg(unix)]
-fn qualify_path(dirs: &[&str], owners: &[u32]) -> Result<String, ToolRefusal> {
-    use std::os::unix::fs::MetadataExt;
-    for d in dirs {
-        let p = Path::new(d);
-        if !p.is_absolute() {
-            return Err(ToolRefusal::NotAbsolute);
-        }
-        for step in p.ancestors() {
-            let resolved = std::fs::canonicalize(step).map_err(|_| ToolRefusal::Missing)?;
-            for f in resolved.ancestors() {
-                let m = std::fs::symlink_metadata(f).map_err(|_| ToolRefusal::Missing)?;
-                if m.file_type().is_symlink() || !m.is_dir() {
-                    return Err(ToolRefusal::ParentWritable);
-                }
-                if !owners.contains(&m.uid()) {
-                    return Err(ToolRefusal::WrongOwner);
-                }
-                if m.mode() & 0o022 != 0 {
-                    return Err(ToolRefusal::ParentWritable);
-                }
-            }
-        }
+fn qualify_path(dirs: &[&str], owners: &[u32]) -> String {
+    let kept: Vec<&str> = dirs.iter().copied().filter(|d| qualifies(Path::new(d), owners)).collect();
+    if kept.is_empty() {
+        NO_PATH.to_string()
+    } else {
+        kept.join(":")
     }
-    Ok(dirs.join(":"))
+}
+
+#[cfg(unix)]
+fn qualifies(dir: &Path, owners: &[u32]) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    dir.is_absolute()
+        && dir.ancestors().all(|step| {
+            let Ok(resolved) = std::fs::canonicalize(step) else { return false };
+            resolved.ancestors().all(|f| {
+                std::fs::symlink_metadata(f).is_ok_and(|m| !m.file_type().is_symlink() && m.is_dir() && owners.contains(&m.uid()) && m.mode() & 0o022 == 0)
+            })
+        })
 }
 
 // (tests only: the setup of the non-blocking pipes fails, to reach the fail-closed path nothing else can)
@@ -250,12 +259,24 @@ fn nonblock_fault() -> bool {
 /// version(), with the PATH folders and their allowed owners given.
 #[cfg(unix)]
 fn version_in(target: &Path, run: &VersionRun, dirs: &[&str], owners: &[u32]) -> Result<String, ToolRefusal> {
+    let out = run_bounded(target, &["--version"], run, dirs, owners)?;
+    let v = parse_claude_version(&out).ok_or(ToolRefusal::VersionUnknown)?;
+    if !run.supported.contains(&v.as_str()) {
+        return Err(ToolRefusal::VersionMismatch);
+    }
+    Ok(v)
+}
+
+/// `<target> <args>`, bounded and isolated as version() describes; its stdout, once it exited 0 with both streams
+/// ended and within their caps (stderr only counted against its cap).
+#[cfg(unix)]
+pub(crate) fn run_bounded(target: &Path, args: &[&str], run: &VersionRun, dirs: &[&str], owners: &[u32]) -> Result<Vec<u8>, ToolRefusal> {
     use std::os::unix::process::CommandExt;
     use std::process::{Command, Stdio};
-    // (refused before anything runs: a folder the tool would look its helpers up in, open to someone else)
-    let path_env = qualify_path(dirs, owners)?;
+    // (a folder the tool would look its helpers up in, open to someone else, is left out of its PATH)
+    let path_env = qualify_path(dirs, owners);
     let mut cmd = Command::new(target);
-    cmd.arg("--version")
+    cmd.args(args)
         .env_clear()
         .env("PATH", path_env)
         .env("HOME", run.home)
@@ -380,20 +401,20 @@ fn version_in(target: &Path, run: &VersionRun, dirs: &[&str], owners: &[u32]) ->
     if !status.success() {
         return Err(ToolRefusal::VersionUnknown);
     }
-    let v = parse_claude_version(&out).ok_or(ToolRefusal::VersionUnknown)?;
-    if !run.supported.contains(&v.as_str()) {
-        return Err(ToolRefusal::VersionMismatch);
-    }
-    Ok(v)
+    Ok(out)
 }
 
 /// "<MAJOR.MINOR.PATCH> (Claude Code)\n" exactly: canonical decimal parts, no other byte.
 pub fn parse_claude_version(out: &[u8]) -> Option<String> {
     let s = std::str::from_utf8(out).ok()?;
     let v = s.strip_suffix(" (Claude Code)\n")?;
+    canonical_version(v).then(|| v.to_string())
+}
+
+/// A version as the agent writes it: MAJOR.MINOR.PATCH, decimal, no leading zeros, each part at most 6 digits.
+pub fn canonical_version(v: &str) -> bool {
     let parts: Vec<&str> = v.split('.').collect();
-    let canonical = |p: &&str| !p.is_empty() && p.len() <= 6 && p.bytes().all(|b| b.is_ascii_digit()) && (p.len() == 1 || !p.starts_with('0'));
-    (parts.len() == 3 && parts.iter().all(canonical)).then(|| v.to_string())
+    parts.len() == 3 && parts.iter().all(|p| !p.is_empty() && p.len() <= 6 && p.bytes().all(|b| b.is_ascii_digit()) && (p.len() == 1 || !p.starts_with('0')))
 }
 
 #[cfg(not(unix))]

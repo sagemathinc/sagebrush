@@ -18,6 +18,7 @@ Jupyter); on the command line show() writes an SVG file and prints its path.
 
 import math
 import os
+from _graphics import image_rgba as _image_rgba, png_url as _png_url, rgb_bytes as _rgb
 from _graphics import (InlineFigure as _InlineFigure, Panel, Line, Points, Polygon, Rects, Text, Arrow, AxLine, Image, render_svg, render_frame,
                        show as _show, save_svg, TAB10, to_color as _css, colormap, describe_svg, mpl_ticks, DASHES,
                        LEGEND_LOCS as _LEGEND_LOCS, pixel_size as _pixel_size)
@@ -386,11 +387,15 @@ class Axes:
 
     def _add(self, p):
         self._prims.append(p)
+        if p.kind in ("text", "arrow"):
+            # (text and annotations aren't data: no autoscaling asked for, as matplotlib's)
+            return p
         # (new data autoscales again: a view set_xticks widened is forgotten,
         # by the Axes sharing it too)
         for a in ("x", "y"):
             for ax in self._group(a):
                 ax._opts.pop("_" + a + "view", None)
+                ax.__dict__["_mfrom_" + a] = self
         return p
 
     # ------------------------------------------------------------ sharing
@@ -415,8 +420,18 @@ class Axes:
                 group.append(ax)
         for ax in group:
             ax._shared[a] = group
+            # (the margins the group autoscales with: the Axes that last asked it to, as one view is shared)
+            ax.__dict__["_mfrom_" + a] = other.__dict__.get("_mfrom_" + a, other)
         self._share_lead[a] = other
         other._sync(a)
+        # (and whether it autoscales, as matplotlib's sharex: limits set on other stay set here too)
+        self._take_fixed(a, other)
+
+    def _take_fixed(self, a, other):
+        if other._opts.get("_" + a + "fixed"):
+            self._opts["_" + a + "fixed"] = True
+        else:
+            self._opts.pop("_" + a + "fixed", None)
 
     def sharex(self, other):
         """Share the x axis with other: one view of its limits and scale."""
@@ -444,6 +459,11 @@ class Axes:
         group = self._group(a)
         prims = [p for ax in group for p in ax._prims if not p.options.get("hidden")]
         oo = {k: v for k, v in o.items() if k not in (a + "min", a + "max", a + "invert", "aspect_ratio", "fit_aspect")}
+        # (the margins of the Axes that last asked the group to autoscale: its data's, or its autoscale(tight=True)'s)
+        src = self.__dict__.get("_mfrom_" + a)
+        if src is not None and src is not self and src in group:
+            oo[a + "margin"] = src._opts.get(a + "margin")
+            oo["margins"] = src._opts.get("margins", o.get("margins", 0.05))
         bars = "_bars" if a == "y" else "_barsh"
         if any(ax._opts.get(bars) for ax in group) and oo.get(a + "scale") != "log":
             bb = Panel(prims).data_bbox()
@@ -911,26 +931,7 @@ class Axes:
                 vmax = getattr(norm, "vmax", None) if vmax is None else vmax
             lo = float(vmin) if vmin is not None else (float(finite.min()) if finite.size else 0.0)
             hi = float(vmax) if vmax is not None else (float(finite.max()) if finite.size else 1.0)
-            name = cmap or "viridis"
-            from _graphics import cmap_table
-            tab = cmap_table(name) if isinstance(name, str) else None
-            if tab is not None:
-                # (matplotlib's table of N colors, each value times 255 truncated to a byte, as it renders)
-                n = len(tab)
-                lut = np.zeros((n + 1, 4), dtype=np.uint8)
-                for i in builtin_range(n):
-                    lut[i] = tuple(int(v * 255) for v in tab[i]) + (255,)
-            else:
-                n = 256
-                lut = np.zeros((257, 4), dtype=np.uint8)
-                for i in builtin_range(256):
-                    r, g, b = _rgb(colormap(i / 255, name))
-                    lut[i] = (r, g, b, 255)
-            # (matplotlib: index floor(N t), t clipped to [0, 1]; NaN, the "bad" color, transparent)
-            t = (F - lo) / (hi - lo) if hi > lo else np.zeros(F.shape) + 0.5
-            idx = np.clip(np.floor(np.where(np.isfinite(t), t, 0.0) * n), 0, n - 1).astype(int)
-            idx = np.where(np.isnan(F), n, idx)
-            px = lut[idx]
+            px = _image_rgba(F, cmap or "viridis", lo, hi)
         if alpha is not None:
             px[:, :, 3] = (px[:, :, 3].astype(float) * float(alpha)).astype(np.uint8)
         sharp = interpolation in (None, "nearest", "none", "antialiased", "auto")
@@ -939,11 +940,22 @@ class Axes:
         self._add(prim)
         # (the axes' limits are the extent: y inverted when bottom > top, as with origin 'upper')
         # (and not an earlier invert_xaxis/invert_yaxis: the extent's limits are set, as matplotlib's)
-        self._opts.update({"xmin": left, "xmax": right, "ymin": bottom, "ymax": top, "margins": 0, "xinvert": False, "yinvert": False})
+        # (the extent's limits, its directions too, on an axis still autoscaling; one whose limits were set
+        # keeps them, as matplotlib's)
+        for a, lo_, hi_ in (("x", left, right), ("y", bottom, top)):
+            if not self._opts.get("_" + a + "fixed"):
+                self._opts.update({a + "min": lo_, a + "max": hi_, a + "invert": False})
+                self._opts.pop("_" + a + "view", None)
+                self._sync(a)
+        self._opts["margins"] = 0
         self._opts["_image"] = True
         if aspect in (None, "equal") or isinstance(aspect, (int, float)):
-            self._opts["aspect_ratio"] = 1 if aspect in (None, "equal") else float(aspect)
+            self._opts["aspect_ratio"] = 1.0 if aspect in (None, "equal") else float(aspect)
             self._opts["fit_aspect"] = True
+        elif isinstance(aspect, str) and aspect == "auto":
+            # (aspect='auto': the data fills the Axes box, an earlier aspect dropped, as matplotlib's)
+            self._opts.pop("aspect_ratio", None)
+            self._opts.pop("fit_aspect", None)
         art = _Artist(prim, "image.AxesImage")
         art.cmap, art._clim = (cmap or "viridis"), (lo, hi)
         art.get_clim = lambda: art._clim
@@ -1063,15 +1075,15 @@ class Axes:
         if isinstance(left, (tuple, list)):
             left, right = left
         _same_limits(left, right, "x")
-        self._set_lim("x", left, right)
+        self._set_lim("x", left, right, kw.get("auto", False))
 
     def set_ylim(self, bottom=None, top=None, **kw):
         if isinstance(bottom, (tuple, list)):
             bottom, top = bottom
         _same_limits(bottom, top, "y")
-        self._set_lim("y", bottom, top)
+        self._set_lim("y", bottom, top, kw.get("auto", False))
 
-    def _set_lim(self, a, lo, hi):
+    def _set_lim(self, a, lo, hi, auto=False):
         # (an axis inverted by invert_xaxis/invert_yaxis while autoscaled:
         # the limit not given is the view's, as matplotlib's, and the given
         # ones say the direction from then on)
@@ -1087,6 +1099,15 @@ class Axes:
             view = self.get_xlim() if a == "x" else self.get_ylim()
             lo = view[0] if lo is None else lo
             hi = view[1] if hi is None else hi
+        # (limits set: the axis no longer autoscales, as matplotlib's set_xlim (auto False, the default), nor do the
+        # Axes sharing it; auto=True autoscales again, auto=None leaves each as it was; an image keeps fixed limits)
+        if lo is not None or hi is not None:
+            for ax in self._group(a):
+                ax._opts.pop("_" + a + "off", None)  # (the limits are the group's again)
+                if auto:
+                    ax._opts.pop("_" + a + "fixed", None)
+                elif auto is not None:
+                    ax._opts["_" + a + "fixed"] = True
         if lo is not None:
             self._opts[a + "min"] = lo
         if hi is not None:
@@ -1254,8 +1275,25 @@ class Axes:
             entries = [(p, str(s)) for (p, _), s in zip(self._legend_handles(), labels)]
         else:
             entries = [(p, str(s)) for p, s in self._legend_handles() if s is not None and not str(s).startswith("_")]
+        anchor, pad, title = kw.pop("bbox_to_anchor", None), kw.pop("borderaxespad", None), kw.pop("title", None)
         if kw:
             raise NotImplementedError("legend(): %s not supported by sagebrush's matplotlib" % ", ".join(sorted(kw)))
+        if anchor is not None:
+            # (bbox_to_anchor: a point (x, y) or a box (x, y, width, height), in axes fractions)
+            a = [float(v) for v in (anchor.bounds if hasattr(anchor, "bounds") else anchor)]
+            if len(a) not in (2, 4):
+                raise ValueError("Invalid bbox: %r" % (anchor,))
+            self._opts["legend_anchor"] = tuple(a)
+        else:
+            self._opts.pop("legend_anchor", None)
+        if pad is not None:
+            self._opts["legend_pad"] = float(pad) * 10 * PT  # (in font sizes: the legend's 10 points)
+        else:
+            self._opts.pop("legend_pad", None)
+        if title is not None:
+            self._opts["legend_title"] = str(title)
+        else:
+            self._opts.pop("legend_title", None)
         self._opts["legend"] = True
         self._opts["legend_entries"] = entries
         if loc is not None:
@@ -1288,7 +1326,7 @@ class Axes:
 
     def autoscale(self, enable=True, axis="both", tight=None):
         from matplotlib._axes_geometry import autoscale
-        autoscale(self, enable, axis)
+        autoscale(self, enable, axis, tight)
 
     def axis(self, arg=None, **kw):
         if arg == "off":
@@ -1320,9 +1358,11 @@ class Axes:
             lead = self._share_lead[a]
             if lead is not None:
                 lead._sync(a)
+                self._take_fixed(a, lead)
             else:
+                # (and all of them autoscale again, as matplotlib's cla of the Axes the others joined)
                 for ax in group:
-                    for k in (a + "min", a + "max", a + "invert"):
+                    for k in (a + "min", a + "max", a + "invert", "_" + a + "fixed", "_" + a + "off"):
                         ax._opts.pop(k, None)
                     ax._opts["_" + a + "view"] = (0.0, 1.0)
         # (pyplot's current image goes with the axes it was in)
@@ -1336,11 +1376,18 @@ class Axes:
         (Axis.get_tick_space, at most 9): the axis length in points over 3
         tick labels' size (x) or 2 (y), the size in pixels.  The length is
         that of these axes in matplotlib's layout: on a grid, the figure's
-        subplot parameters (rcParams', or those subplots_adjust or
-        tight_layout set)."""
+        subplot parameters (rcParams' when it was made, or those
+        subplots_adjust or tight_layout set)."""
         W, H = self.figure._size
         _, _, w, h = self._rect
         grid = getattr(self, "_grid", None)
+        fig = self.figure
+        if getattr(fig, "_subplotpars", None) is not None and not getattr(self, "_cbs", None) and getattr(self, "_cb_of", None) is None:
+            # (once subplots_adjust set the figure's subplot parameters: these axes' own size there, as _placed puts them)
+            from matplotlib._axes_geometry import position, _uses_grid
+            if _uses_grid(self):
+                bb = position(self, original=True)
+                w, h, grid = bb.x1 - bb.x0, bb.y1 - bb.y0, None
         if grid is not None and not self._opts.get("exact"):
             from matplotlib._axes_geometry import subplot_params
             sp = subplot_params(self.figure)
@@ -1408,6 +1455,12 @@ class Axes:
         for a in ("x", "y"):
             if len(self._group(a)) > 1 and o.get(a + "min") is None and o.get(a + "max") is None:
                 o[a + "min"], o[a + "max"] = self._shared_limits(a, o)
+                # (an Axes of the group whose autoscaling is off takes the view this one autoscaled, as the one view
+                # matplotlib's shared Axes have)
+                lim = (o[a + "max"], o[a + "min"]) if o.get(a + "invert") else (o[a + "min"], o[a + "max"])
+                for g in self._group(a):
+                    if g is not self and g._opts.get("_" + a + "fixed") and g._opts.get("_" + a + "off"):
+                        g._opts[a + "min"], g._opts[a + "max"] = lim
         if self._opts.get("_bars") and "ymin" not in o:
             bb = Panel(self._prims).data_bbox()
             if bb and bb[2] >= 0 and o.get("yscale") != "log":
@@ -1487,11 +1540,14 @@ class Figure:
         self._facecolor = facecolor if facecolor is not None else rcParams.get("figure.facecolor", "white")
         self.axes = []
         self._ca = None  # (plt.axes(ax)'s selection, and len(axes) then)
+        # (the subplot parameters subplots_adjust set, or None; and rcParams'
+        # when the figure was made, which it starts from and the grid uses
+        # until then, as matplotlib's SubplotParams)
+        self._subplotpars = None
+        self._subplotpars0 = {k: float(rcParams["figure.subplot." + k]) for k in
+                              ("left", "bottom", "right", "top", "wspace", "hspace")}
         self._suptitle = None
         self._grid = (1, 1)
-        # (the subplot parameters, rcParams' as they are now, as matplotlib's SubplotParams; subplots_adjust and
-        # tight_layout set them)
-        self._subplotpars = {k: float(rcParams["figure.subplot." + k]) for k in ("left", "right", "bottom", "top", "wspace", "hspace")}
 
     def __repr__(self):
         return "<Figure size %dx%d with %d Axes>" % (self._size[0] * 100, self._size[1] * 100, len(self.axes))
@@ -1550,22 +1606,6 @@ class Figure:
     def suptitle(self, s, **kw):
         self._suptitle = str(s)
 
-    def subplots_adjust(self, left=None, bottom=None, right=None, top=None, wspace=None, hspace=None):
-        """Set the subplot parameters: where the grid of subplots sits in the figure (left, right, bottom and top, as
-        fractions of it) and the room between them (wspace and hspace, as fractions of an Axes' width and height).
-        The Axes made by add_subplot and subplots move: their get_position, and the ticks their size gives. (The figure
-        is drawn as before: each subplot in its share of the figure, with room for its labels.)"""
-        from matplotlib._axes_geometry import subplot_params
-        sp = dict(subplot_params(self))
-        for k, v in (("left", left), ("bottom", bottom), ("right", right), ("top", top), ("wspace", wspace), ("hspace", hspace)):
-            if v is not None:
-                sp[k] = float(v)
-        if sp["left"] >= sp["right"]:
-            raise ValueError("left cannot be >= right")
-        if sp["bottom"] >= sp["top"]:
-            raise ValueError("bottom cannot be >= top")
-        self._subplotpars = sp
-
     def tight_layout(self, **kw):
         """Subplot parameters that leave room for each subplot's tick labels, axis labels and title, as matplotlib's
         tight_layout computes them (from the sizes those texts have in its default font): set as subplots_adjust
@@ -1576,6 +1616,48 @@ class Figure:
         if bad:
             raise TypeError("Figure.tight_layout() got an unexpected keyword argument %r" % bad[0])
         tight_layout(self, pad=kw.get("pad", 1.08), h_pad=kw.get("h_pad"), w_pad=kw.get("w_pad"), rect=kw.get("rect"))
+
+    def subplots_adjust(self, left=None, bottom=None, right=None, top=None, wspace=None, hspace=None):
+        """The subplot parameters of this figure's grid, as matplotlib's: those
+        given change, the others stay (rcParams' when the figure was made, until
+        set); its grid Axes are
+        then drawn where matplotlib puts them, the box the plot area and the
+        labels outside it."""
+        pars = dict(self._subplotpars or self._subplotpars0)
+        for k, v in (("left", left), ("bottom", bottom), ("right", right), ("top", top), ("wspace", wspace), ("hspace", hspace)):
+            if v is not None:
+                pars[k] = float(v)
+        if pars["left"] >= pars["right"]:
+            raise ValueError("left cannot be >= right")
+        if pars["bottom"] >= pars["top"]:
+            raise ValueError("bottom cannot be >= top")
+        # (each subplot goes back to its grid cell, as matplotlib's subplots_adjust puts every subplot where its
+        # subplot spec says, a position set on it before included; spacing that leaves no room raises here, the
+        # parameters and positions as they were)
+        from matplotlib._axes_geometry import position, _uses_grid
+        old = self._subplotpars
+        kept = [(ax, ax._rect, getattr(ax, "_bounds", None), ax._opts.get("exact"), getattr(ax, "_grid_cell", None)) for ax in self.axes]
+        self._subplotpars = pars
+        try:
+            for ax in self.axes:
+                cell = getattr(ax, "_grid_cell", None)
+                if cell is not None:
+                    ax._rect, ax._bounds, ax._grid_cell = cell[0], None, None
+                    if cell[1]:
+                        ax._opts["exact"] = cell[1]
+                    else:
+                        ax._opts.pop("exact", None)
+                if _uses_grid(ax) and not getattr(ax, "_cbs", None) and getattr(ax, "_cb_of", None) is None:
+                    position(ax, original=True)
+        except BaseException:
+            self._subplotpars = old
+            for ax, rect, b, exact, cell in kept:
+                ax._rect, ax._bounds, ax._grid_cell = rect, b, cell
+                if exact:
+                    ax._opts["exact"] = exact
+                else:
+                    ax._opts.pop("exact", None)
+            raise
 
     @property
     def canvas(self):
@@ -1591,15 +1673,29 @@ class Figure:
     def _panels(self):
         for ax in self.axes:
             ax._apply_aspect()
-        panels = [(ax._panel(), ax._rect) for ax in self.axes]
+        panels = [self._placed(ax) for ax in self.axes]
         return panels or [(Panel([], frame=True), (0, 0, 1, 1))]
+
+    def _placed(self, ax):
+        """An Axes' panel and where it goes: in the figure's grid as the
+        subplot parameters put it, once subplots_adjust set them (the box the
+        plot area, as matplotlib's); else as before."""
+        p = ax._panel()
+        if self._subplotpars is not None and not getattr(ax, "_cbs", None) and getattr(ax, "_cb_of", None) is None:
+            from matplotlib._axes_geometry import position, _uses_grid
+            if _uses_grid(ax):
+                bb = position(ax, original=True)
+                p.options["exact"] = True
+                return p, (bb.x0, 1 - bb.y1, bb.x1 - bb.x0, bb.y1 - bb.y0)
+        return p, ax._rect
 
     def _frame(self):
         """This figure as one animation frame: (SVG body, description)."""
         return render_frame(self._panels(), self._size[0] * 100, self._size[1] * 100, self._suptitle, getattr(self, "_markup", None))
 
-    def _svg(self, background=True):
-        svg = render_svg(self._panels(), self._size[0] * 100, self._size[1] * 100, self._suptitle, getattr(self, "_markup", None))
+    def _svg(self, background=True, grow=True):
+        # (grow: a legend outside the figure widens it, as a notebook's inline figure; savefig's doesn't)
+        svg = render_svg(self._panels(), self._size[0] * 100, self._size[1] * 100, self._suptitle, getattr(self, "_markup", None), grow)
         # (a facecolor the program gave, or set in rcParams, colors the
         # figure as matplotlib's; otherwise it is the page's background)
         if background and self._facecolor_given:
@@ -1677,7 +1773,7 @@ class Figure:
             if metadata is not None:
                 raise NotImplementedError("savefig: metadata for SVG is not implemented in Sagebrush")
             # (savefig's own background: the one asked for, or none)
-            svg = self._svg(background=False)
+            svg = self._svg(background=False, grow=False)
             if given and background != "none":
                 svg = _svg_background(svg, background, self._size[0] * 100, self._size[1] * 100)
             _write(fname, svg, text=True)
@@ -1690,7 +1786,7 @@ class Figure:
         # (the pixel marker ',' is one pixel of this PNG: 100 / dpi SVG units)
         old = _pixel_size(100.0 / dpi) if dpi > 0 and math.isfinite(dpi) else None
         try:
-            svg = self._svg(background=False)
+            svg = self._svg(background=False, grow=False)
         finally:
             if old is not None:
                 _pixel_size(old)
@@ -1940,17 +2036,17 @@ def suptitle(s, **kw):
     gcf().suptitle(s)
 
 
+def subplots_adjust(left=None, bottom=None, right=None, top=None, wspace=None, hspace=None):
+    """The current figure's subplot parameters (Figure.subplots_adjust)."""
+    gcf().subplots_adjust(left, bottom, right, top, wspace, hspace)
+
+
 def tight_layout(**kw):
     """The current figure's tight_layout (Figure.tight_layout): pad=1.08, h_pad, w_pad, rect."""
     bad = [k for k in kw if k not in ("pad", "h_pad", "w_pad", "rect")]
     if bad:
         raise TypeError("tight_layout() got an unexpected keyword argument %r" % bad[0])
     gcf().tight_layout(**kw)
-
-
-def subplots_adjust(left=None, bottom=None, right=None, top=None, wspace=None, hspace=None):
-    """The current figure's subplots_adjust (Figure.subplots_adjust)."""
-    gcf().subplots_adjust(left=left, bottom=bottom, right=right, top=top, wspace=wspace, hspace=hspace)
 
 
 def ion():
@@ -2163,37 +2259,6 @@ class ContourSet:
 
     def get_clim(self):
         return (self.levels[0], self.levels[-1])
-
-
-def _rgb(c):
-    c = to_color(c) or "#000000"
-    if c.startswith("#") and len(c) >= 7:
-        return (int(c[1:3], 16), int(c[3:5], 16), int(c[5:7], 16))
-    if c.startswith("rgb"):
-        v = [int(float(t)) for t in c[c.index("(") + 1:c.index(")")].split(",")[:3]]
-        return tuple(v)
-    return (0, 0, 0)
-
-
-def _png_url(pixels, palette=None):
-    """A data: URL of a PNG: an (h, w, 4) uint8 array of colors, or an (h, w)
-    uint8 array of indices into `palette` [(r, g, b, a), ...]."""
-    import zlib, struct, base64
-    h, w = int(pixels.shape[0]), int(pixels.shape[1])
-    bpp = 1 if palette is not None else 4
-    raw, row = pixels.tobytes(), w * bpp
-    data = b"".join(b"\x00" + raw[i * row:(i + 1) * row] for i in builtin_range(h))
-
-    def chunk(t, d):
-        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
-    if palette is not None:
-        head = chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 3, 0, 0, 0))
-        head += chunk(b"PLTE", bytes([v for c in palette for v in c[:3]]))
-        head += chunk(b"tRNS", bytes([c[3] for c in palette]))
-    else:
-        head = chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
-    png = b"\x89PNG\r\n\x1a\n" + head + chunk(b"IDAT", zlib.compress(data, 9)) + chunk(b"IEND", b"")
-    return "data:image/png;base64," + base64.b64encode(png).decode("ascii")
 
 
 class Colorbar:

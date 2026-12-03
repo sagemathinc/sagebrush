@@ -12,19 +12,20 @@ from matplotlib.transforms import Bbox
 def subplot_params(fig):
     """A figure's subplot parameters (left, right, bottom, top, wspace, hspace): those subplots_adjust or
     tight_layout set, else rcParams' as they were when it was made, as matplotlib's SubplotParams."""
-    sp = getattr(fig, "_subplotpars", None)
+    sp = (getattr(fig, "_subplotpars", None) or getattr(fig, "_subplotpars0", None)) if fig is not None else None
     if sp is None:
         sp = {k: float(rcParams["figure.subplot." + k]) for k in ("left", "right", "bottom", "top", "wspace", "hspace")}
     return sp
 
 
-def grid_bbox(nrows, ncols, row, col, sp=None):
+def grid_bbox(nrows, ncols, row, col, pars=None):
     """The Bbox of cell (row, col) of an nrows x ncols grid of subplots, by
-    matplotlib's GridSpec arithmetic (the subplot parameters `sp`, a figure's,
-    or rcParams'; the same sums in the same order, so the same floats)."""
-    sp = sp or subplot_params(None)
-    left, right, bottom, top = sp["left"], sp["right"], sp["bottom"], sp["top"]
-    wspace, hspace = sp["wspace"], sp["hspace"]
+    matplotlib's GridSpec arithmetic (the figure's subplot parameters, pars:
+    those subplots_adjust set, or rcParams' when it was made; else
+    rcParams'; the same sums in the same order, so the same floats)."""
+    sp = lambda k: float(pars[k]) if pars else float(rcParams["figure.subplot." + k])
+    left, right, bottom, top = sp("left"), sp("right"), sp("bottom"), sp("top")
+    wspace, hspace = sp("wspace"), sp("hspace")
 
     def cells(total, n, space):
         cell = total / (n + space * (n - 1))
@@ -56,8 +57,9 @@ def _cell(ax):
         return Bbox.from_bounds(l, 1 - t - h, w, h)
     nrows, ncols = ax._grid
     x, y = rect[0], rect[1]
+    fig = ax.figure
     return grid_bbox(nrows, ncols, min(nrows - 1, int(round(y * nrows))), min(ncols - 1, int(round(x * ncols))),
-                     subplot_params(ax.figure))
+                     getattr(fig, "_subplotpars", None) or getattr(fig, "_subplotpars0", None))
 
 
 def _cumsum(ratios, space, total):
@@ -351,8 +353,7 @@ def ticklabels(ax, a):
         pairs = p.ticks(lo, hi, log, None, None, 5, a)
         pos, texts = [v for v, _ in pairs], [re.sub(r"<[^>]*>", "", str(t)) for _, t in pairs]
     else:
-        # (fewer labels than ticks: the rest are empty, as matplotlib's FixedFormatter gives them)
-        texts = (list(labs) + [""] * (len(pos) - len(labs)))[:len(pos)] if labs is not None else _mpl_labels(pos)
+        texts = list(labs) if labs is not None else _mpl_labels(pos)
     rot = float(ax._opts.get("xtick_rotation" if a == "x" else "_ytick_rotation") or 0)
     return [TickText(v, t, rot, a) for v, t in zip(pos, texts)]
 
@@ -410,21 +411,47 @@ def set_adjustable(ax, adjustable):
     ax._opts["_adjustable"] = adjustable
 
 
-def autoscale(ax, enable, axis):
-    """Axes.autoscale: on (the limits from the data again) or off (the
-    current limits kept)."""
+def autoscale(ax, enable, axis, tight=None):
+    """Axes.autoscale: on (the limits from the data again, in the axis's
+    current direction) or off (the current limits kept); None leaves it on or
+    off as it is (and both axes, as matplotlib's, whatever axis says);
+    tight=True: that axis's margins 0 first, as matplotlib's.
+    An axis shared with other Axes changes for all of them; one without data
+    keeps its view, as matplotlib's autoscale_view."""
     for a in ("x", "y"):
-        if axis not in ("both", a):
+        # (enable None: both axes, whatever axis says, as matplotlib's)
+        if axis not in ("both", a) and enable is not None:
             continue
-        if enable:
-            for k in (a + "min", a + "max", "_" + a + "view"):
+        group = ax._group(a)
+        if tight and enable is not False:
+            # (this Axes' margin, as matplotlib's; a shared axis autoscales with the margins of the Axes that asked)
+            ax._opts[a + "margin"] = 0.0
+        if enable is not False:
+            for g in group:
+                g.__dict__["_mfrom_" + a] = ax
+        if enable is None and ax._opts.get("_" + a + "fixed"):
+            continue
+        if enable or enable is None:
+            # (an inverted axis stays inverted, as matplotlib's autoscale_view keeps the direction)
+            lo, hi = ax.get_xlim() if a == "x" else ax.get_ylim()
+            for k in (a + "min", a + "max", "_" + a + "view", "_" + a + "fixed", "_" + a + "off"):
                 ax._opts.pop(k, None)
+            ax._opts[a + "invert"] = bool(hi < lo)
+            i = 0 if a == "x" else 2
+            if not any(b is not None and b[i] is not None for g in group for b in (p.bbox() for p in g._prims)):
+                ax._opts["_" + a + "view"] = (lo, hi)
         elif enable is False:
             # (the view as it is, its direction in the limits: no invert flag
             # left to turn them again)
             lo, hi = ax.get_xlim() if a == "x" else ax.get_ylim()
             ax._opts[a + "min"], ax._opts[a + "max"] = lo, hi
+            ax._opts["_" + a + "fixed"] = True
             ax._opts.pop(a + "invert", None)
+            # (this Axes' autoscaling alone off: the others sharing the axis still autoscale it, as matplotlib's
+            # flag is each Axes' own; their view is this one's again when they autoscale)
+            ax._opts["_" + a + "off"] = True
+            continue
+        ax._sync(a)
 
 
 def axis_equal(ax, arg):
@@ -450,6 +477,9 @@ def set_position(ax, pos):
         l, b, w, h = (float(v) for v in pos.bounds)
     else:
         l, b, w, h = (float(v) for v in pos)
+    # (a grid subplot's cell kept, so subplots_adjust can put it back there, as matplotlib's does)
+    if getattr(ax, "_grid", None) is not None and getattr(ax, "_grid_cell", None) is None:
+        ax._grid_cell = (ax._rect, ax._opts.get("exact"))
     ax._rect = (l, 1 - b - h, w, h)
     ax._bounds = (l, b, w, h)
     ax._opts["exact"] = True
