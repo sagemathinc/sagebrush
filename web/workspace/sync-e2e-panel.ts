@@ -279,8 +279,10 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
       // (the comparison is confirmed to the setup only here, in the person's own click: never by the page itself)
       await ask(d, stop, [line(COMPARE_HERE), big(showCode(code)), line("If the codes are the same, approve on your other device, then choose The codes match here.")], "The codes match", () => setup.confirmCode(code));
       d.show(line("Waiting for your other device to approve…"), cancel());
-      await setup.approved({ signal: stop.signal });
-      // (past the last step: no Cancel any more, H2)
+      // (the commit boundary: called synchronously with the last Cancel check, so no Cancel can be clicked after it; from
+      //  here the dialog shows no Cancel, H2)
+      const dd = d;
+      await setup.approved({ signal: stop.signal, onCommit: () => { last = true; dd.show(line("Finishing setup…")); } });
       last = true;
       d.show(line("Finishing setup…"));
       await setup.finish();
@@ -329,7 +331,8 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
       d.show(line("Sending your approval…"));
       await a.approve();
       d.show(line("Waiting for the new browser to finish…"), cancel());
-      await a.complete({ signal: stop.signal });
+      const dd = d;
+      await a.complete({ signal: stop.signal, onCommit: () => dd.show(line("Adding the new browser…")) });
       sent = true;
       outcome = { text: `Added ${a.device.name}. It syncs your encrypted files once it finishes setting up.`, cls: "note" };
     } catch (e) {
@@ -403,8 +406,11 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
       // ("on in this browser" only from this browser's own device, loaded and verified as sync does; none, or one this
       // browser refuses, says what it is instead)
       let k: { recoveryUnconfirmed: boolean } | null = null, code: string | null = null;
+      // (the account this answer is about: read once, before the load, and every decision below is about it)
+      let loadedFor: string | null = null;
       try {
         const hash = await deps.hash();
+        loadedFor = hash;
         if (!hash) code = "unknown";
         else k = await (await deps.chunk()).DeviceKeys.load(e2eAccountOf(hash));
       } catch (e) {
@@ -415,10 +421,12 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
         // (this device's approvals whose append answer was lost: finished here too, sync on or off, SEC H2)
         void (k as { resumeEnrollments?: () => Promise<unknown> }).resumeEnrollments?.().catch(() => {});
         // (a setup that was finishing here has landed: sync starts for it, as when the dialog finishes)
+        // (only when this device is the one for the account the setup was finishing for, and that account is still
+        //  the one signed in when sync is turned on)
         if (wasPending !== null) {
-          const was = wasPending, hash = await deps.hash();
+          const was = wasPending;
           wasPending = null;
-          if (hash === was && !disposed) { await deps.enable().catch(() => {}); deps.reconcile(); }
+          if (loadedFor === was && !disposed && (await deps.hash()) === was) { await deps.enable().catch(() => {}); deps.reconcile(); }
         }
         if (mine !== gen) return;
         out.push(line(ON_LINE));
@@ -431,8 +439,7 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
       else if (code === "enroll_pending") {
         out.push(line(SETUP_PENDING), h("p", {}, btn("Start over…", () => void startOver())));
         // (asked again every few seconds while the other device finishes: the panel follows the add when it lands)
-        wasPending = await deps.hash();
-        if (mine !== gen) return;
+        wasPending = loadedFor;
         clearTimeout(pendingTimer);
         pendingTimer = setTimeout(() => { if (!disposed && !working) void refresh(); }, PENDING_POLL_MS);
       }

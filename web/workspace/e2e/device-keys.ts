@@ -660,8 +660,9 @@ export class NewDeviceEnrollment {
     const final = { ...p4.draft, pop: { enc: p4.enc, mac: b64(mac) } };
     const signer = E.deviceSigner(this.#e.device.id, { key: await fleetCore().keyId("ed25519", unb64(this.#e.device.sign)) });
     const cosig = await rawSign(this.rec.sign.privateKey)(E.signedBytes(E.CHAIN_TYPE, signer, final));
-    // (a Cancel up to here is honoured: past this line nothing cancels)
+    // (a Cancel up to here is honoured: past this line nothing cancels, and the page is told so in the same tick)
     if (o?.signal?.aborted) throw new EnrollError("cancelled", "setup was cancelled");
+    o?.onCommit?.();
     // (commit-uncertain, durably, BEFORE phase 5: from here E may append whatever happens to this page, H2)
     await pendingStep<PendingN>(nKey(this.account), 3, {
       role: "N", session: this.session, phase: 5, created: Date.now(),
@@ -859,8 +860,10 @@ export class EnrollApproval {
     const wrapper = new TextDecoder().decode(await E.wrapEpoch({ hpke, state: next, ctx: this.a.ctx, sender: { id: this.a.id, sign: this.a.signer }, recipient: { kind: "device", id: this.device.id }, n, S }));
     const text = new TextDecoder().decode(entry);
     const requestBytes = F.canonText({ entry: text, wrappers: [wrapper] });
-    // (a Cancel up to here, through all the signing and wrapping above, is honoured: past this line nothing cancels)
+    // (a Cancel up to here, through all the signing and wrapping above, is honoured: past this line nothing cancels, and
+    //  the page is told so in the same tick)
     if (o?.signal?.aborted) throw new EnrollError("cancelled", "setup was cancelled");
+    o?.onCommit?.();
     // (the exact request, durably, before the first append: every retry re-sends these bytes, SEC A H2)
     await pendingStep<PendingE>(eKey(this.a.account, this.session), 4, {
       role: "E", session: this.session, phase: 6, created: Date.now(),

@@ -474,11 +474,15 @@ try {
     // (the setup object spied on: when the page itself calls confirmCode and approved, SEC A C1)
     const n = await Q.ev(`(async () => { T.reason = undefined; T.label = ${J(label)}; T.enabled = 0; T.reconciled = 0;
       window.spy = { confirm: [], approved: 0 };
-      const spyK = { ...K, DeviceKeys: { ...K.DeviceKeys, load: (...a) => K.DeviceKeys.load(...a), enroll: async (...a) => { const en = await K.DeviceKeys.enroll(...a); const c = en.confirmCode.bind(en), ap = en.approved.bind(en); en.confirmCode = (x) => { spy.confirm.push(x); return c(x); }; en.approved = (o) => { spy.approved++; return ap(o); }; return en; } } };
+      const spyK = { ...K, DeviceKeys: { ...K.DeviceKeys, load: (...a) => K.DeviceKeys.load(...a), enroll: async (...a) => { const en = await K.DeviceKeys.enroll(...a); const c = en.confirmCode.bind(en), ap = en.approved.bind(en); en.confirmCode = (x) => { spy.confirm.push(x); return c(x); }; en.approved = (o) => { spy.approved++; return ap({ ...o, onCommit: () => { o?.onCommit?.(); spy.atCommit = dlgButtons(); } }); }; return en; } } };
       await section({ chunk: async () => spyK }).refresh(); const b = buttons(); click("Set up this browser from another device…");
       for (let i = 0; i < 200 && !bigOf(); i++) await new Promise((r) => setTimeout(r, 25)); return { buttons: b, setup: bigOf(), text: dlgText() }; })()`);
     // (E: the section offers the approval; the setup code typed, with its spaces)
-    const e = await P.ev(`(async () => { T.reason = undefined; T.label = ${J(n.setup)}; await section().refresh(); const b = buttons(); click("Approve a new device…"); return { buttons: b }; })()`);
+    const e = await P.ev(`(async () => { T.reason = undefined; T.label = ${J(n.setup)};
+      window.spyE = {};
+      const spyK = { ...K, DeviceKeys: { ...K.DeviceKeys, load: async (...a) => { const k = await K.DeviceKeys.load(...a); if (!k) return k; const ae = k.approveEnrollment.bind(k);
+        k.approveEnrollment = async (...b) => { const ap = await ae(...b); const c = ap.complete.bind(ap); ap.complete = (o) => c({ ...o, onCommit: () => { o?.onCommit?.(); spyE.atCommit = dlgButtons(); } }); return ap; }; return k; } } };
+      await section({ chunk: async () => spyK }).refresh(); const b = buttons(); click("Approve a new device…"); return { buttons: b }; })()`);
     await Q.until(`dlgButtons().includes("The codes match")`, 20000);
     await P.until(`dlgButtons().includes("The codes match: approve")`, 20000);
     const codes = { n: await Q.ev(`bigOf()`), e: await P.ev(`bigOf()`), eText: await P.ev(`dlgText()`), nText: await Q.ev(`dlgText()`), spy: await Q.ev(`({ ...spy, confirm: [...spy.confirm] })`) };
@@ -515,6 +519,8 @@ try {
     const after = await Q.ev(`(async () => ({ dev: !!(await deviceOf("ENR")), pending: (await pendingN()).length, text: text(), reconciled: T.reconciled, enabled: T.enabled }))()`);
     const eAfter = await P.ev(`(async () => { for (let i = 0; i < 100 && !text().includes("Added"); i++) await new Promise((r) => setTimeout(r, 25)); return text(); })()`);
     ok(after.dev && after.pending === 0 && after.enabled === 1 && after.reconciled >= 1 && after.text.includes(C.ON), "this browser's own tap: it becomes a device of the account, its setup record cleared, sync turned on once, the owner asked to decide again, the section says it's on", after);
+    const commits = { n: await Q.ev(`spy.atCommit ?? null`), e: await P.ev(`spyE.atCommit ?? null`) };
+    ok(Array.isArray(commits.n) && !commits.n.includes("Cancel") && Array.isArray(commits.e) && !commits.e.includes("Cancel"), "at each browser's commit boundary the dialog is redrawn in the same tick with no Cancel: no click can come after the last check (SEC B)", commits);
     ok(eAfter.includes("Added " + MARKUP) && (await inert(P)).els === 0, "the approving browser says the new one was added, by its name, as text", eAfter);
   }
 
@@ -615,6 +621,25 @@ try {
       return out;
     })()`);
     ok(r.before && r.on && r.enabled === 0 && r.reconciled === 0, "a setup seen finishing for one account, then another account signed in: sync isn't turned on for the other account", r);
+  }
+
+  // ---- (SEC B round 2) the account switches DURING the pending load: what is remembered is the account that load was
+  // for, so the other account's device, when it loads, is never turned on by it
+  {
+    const r = await Q.ev(`(async () => {
+      let landed = false; const n0 = { e: T.enabled, r: T.reconciled };
+      const dev = { device: { id: "d" }, recoveryUnconfirmed: false, resumeEnrollments: async () => [] };
+      const ch = { ...K, DeviceKeys: { ...K.DeviceKeys, load: async () => { if (!landed) { window.current = "NEW1"; throw Object.assign(new Error("finishing"), { code: "enroll_pending" }); } return dev; } } };
+      window.current = "ENR";
+      await section({ chunk: async () => ch }).refresh();
+      landed = true;
+      for (let i = 0; i < 400 && !text().includes(Panel.ON_LINE); i++) await new Promise((r) => setTimeout(r, 25));
+      await new Promise((r) => setTimeout(r, 200));
+      const out = { on: text().includes(Panel.ON_LINE), enabled: T.enabled - n0.e, reconciled: T.reconciled - n0.r };
+      window.current = "ENR";
+      return out;
+    })()`);
+    ok(r.on && r.enabled === 0 && r.reconciled === 0, "the account switched while the pending setup was being read: sync isn't turned on for the account signed in after", r);
   }
 
   // ---- (review round 1) a browser whose device was removed elsewhere: said, with Reset (never a setup that can't work)

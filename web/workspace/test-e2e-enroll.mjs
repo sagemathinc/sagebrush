@@ -596,6 +596,23 @@ try {
     ok(e.ok?.code === "cancelled" && e.ok?.left === 0 && after === before, "E: a Cancel while the add is being signed and wrapped is still honoured before it is stored: nothing appended, nothing pending", { e, before, after });
   }
   {
+    // (b3, SEC B round 2) the commit hook: called once, before the durable record, in the same tick as the last Cancel
+    // check; a Cancel from inside it (as late as a click could be) changes nothing: the add lands
+    const before = (await chainOf("F")).entries.length;
+    await pairUp(`transport("F")`, `transport("F")`);
+    await PE.ev(`code(() => apF.approve())`);
+    const n = PN.ev(`code(async () => { const ctl = new AbortController(); let calls = 0; await rq.approved({ ...fast, signal: ctl.signal, onCommit: () => { calls++; ctl.abort(); } }); return calls; })`);
+    const e = await PE.ev(`code(async () => { const ctl = new AbortController(); let calls = 0, phaseAt = null; const idF = await idOf("F");
+      const r = await apF.complete({ ...fast, signal: ctl.signal, onCommit: () => { calls++; ctl.abort(); phaseAt = pendingKeys(); } });
+      return { device: r.device, calls, before: (await phaseAt).filter((k) => String(k).startsWith("E:" + idF)).length }; })`);
+    const nn = await n;
+    const fin = await PN.ev(`code(async () => (await rq.finish(fast)).device.id)`);
+    const after = (await chainOf("F")).entries.length;
+    // (this browser is a device of F now: reset it, so the next rows start from a browser with none)
+    await PN.ev(`code(async () => K.resetDevice(await idOf("F")))`);
+    ok(nn.ok === 1 && e.ok?.calls === 1 && typeof e.ok?.device === "string" && fin.ok === e.ok.device && after === before + 1, "the commit hook runs once on each side, after the last Cancel check; a Cancel from inside it changes nothing: the add lands and the new browser becomes that device", { nn, e, fin, before, after });
+  }
+  {
     // (c) E's phase-2 post fails: the start throws and leaves no record
     const ns = await PN.ev(`code(async () => { window.rqc = await K.DeviceKeys.enroll("g", await idOf("F"), transport("F")); return rqc.session; })`);
     const r = await PE.ev(`code(async () => {
