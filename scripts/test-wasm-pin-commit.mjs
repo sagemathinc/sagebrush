@@ -255,6 +255,22 @@ try {
   hub.calls = [];
   ok(pinCommit(artifact(run6), { root: repo, env: run6, gh }).action === "current" && mutations().length === 0, "...and the next run of that build does nothing");
 
+  // a shallow checkout, as CI's is (actions/checkout, depth 1): the open pin and its parent are fetched (depth 2), so its
+  // base can be compared; at depth 1 its parent would be missing and every run with an open pin would fail
+  {
+    const shallow = join(dir, "shallow");
+    execFileSync("git", ["clone", "-q", "--depth", "1", "-b", "master", `file://${remote}`, shallow], { env: gitEnv });
+    const gs = gitIn(shallow);
+    gs("config", "user.name", "pins");
+    gs("config", "user.email", "pins@example.invalid");
+    ok(gs("rev-parse", "--is-shallow-repository") === "true" && gs("rev-parse", "HEAD") === sha6, "(a depth-1 clone of master at the run's commit)");
+    hub.calls = [];
+    const rs = { ...run6, GITHUB_RUN_ID: "51" };
+    let s1;
+    try { s1 = pinCommit(artifact(rs), { root: shallow, env: rs, gh }); } catch (e) { s1 = { action: "threw: " + e.message.slice(0, 120) }; }
+    ok(s1.action === "current" && mutations().length === 0, `in a shallow checkout, the open pin with this build's pins on master's pins: nothing to do (${s1.action})`);
+  }
+
   // two open pin pull requests: refused before any push
   git("reset", "-q", "--hard", sha4);
   hub.prs.push({ ...hub.prs[0], number: 8, node_id: "PR_8" });
