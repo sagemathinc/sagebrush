@@ -1797,3 +1797,8 @@ def padic_matrix(base, *args):
         raise TypeError("nonzero scalar matrix must be square")
     zero = base(0)
     return PadicMatrix(base, [[c if i == j else zero for j in range(n)] for i in range(m)], n)
+
+
+# (Sage mode's int/Integer boundary on this module's functions and classes: lib/_int_boundary.py)
+import _int_boundary
+_int_boundary.install(globals())

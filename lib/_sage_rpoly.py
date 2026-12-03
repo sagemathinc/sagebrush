@@ -1238,3 +1238,8 @@ def lift(p, other):
     d, c, prec = s
     B = _field(d, c, prec)
     return PolynomialRing_inexact(B, p.variable_name())(p)
+
+
+# (Sage mode's int/Integer boundary on this module's functions and classes: lib/_int_boundary.py)
+import _int_boundary
+_int_boundary.install(globals())

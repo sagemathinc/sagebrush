@@ -5,6 +5,10 @@ printed as Sage prints them.  Dense, coefficients constant term first."""
 
 from fractions import Fraction as _F
 import re as _re
+import _parents
+# (Sage's sage.structure.coerce_exceptions.CoercionException and
+# sage.categories.pushout.pushout, served to Sage's module paths)
+from _parents import CoercionException, pushout
 import sys as _sys
 
 
@@ -144,6 +148,37 @@ class _Ring:
 
             sage: ZZ(7), QQ(3/6), QQ('2/3'), ZZ(4/2)
             (7, 1/2, 2/3, 2)
+
+        Integer's conversion, as Sage's (Integer is ZZ's element type, the
+        runtime's native sage.rings.integer.Integer)::
+
+            sage: ZZ('123456789012345678901234567890'), ZZ(2.0^70)
+            (123456789012345678901234567890, 1180591620717411303424)
+            sage: Integer('-0x1f'), Integer('ff', 16), Integer('1_000'), Integer(4/2), Integer(None)
+            (-31, 255, 1000, 2, 0)
+            sage: Integer(3.5)
+            Traceback (most recent call last):
+            ...
+            TypeError: Attempt to coerce non-integral RealNumber to Integer
+            sage: Integer(1/2)
+            Traceback (most recent call last):
+            ...
+            TypeError: no conversion of this rational to integer
+
+        NumPy's integers and float64 convert; its bool, complex numbers and
+        other floats are refused, as in Sage::
+
+            sage: import numpy as np
+            sage: ZZ(np.int8(3)), ZZ(np.float64(5.0))
+            (3, 5)
+            sage: for v in (np.bool_(True), np.float32(2.0), np.complex128(2)):
+            ....:     try:
+            ....:         ZZ(v)
+            ....:     except TypeError as e:
+            ....:         print(e)
+            unable to coerce <class 'numpy.bool'> to an integer
+            unable to coerce <class 'numpy.float32'> to an integer
+            unable to coerce <class 'numpy.complex128'> to an integer
         """
         if isinstance(x, Polynomial):
             if x.degree() > 0:
@@ -154,8 +189,10 @@ class _Ring:
         if _sa()._real_kind(x) is None and hasattr(x, "_integer_") and not isinstance(x, (int, _F, str)):
             return x._integer_()
         # (Sage's conversion: integral reals, whole rationals, strings with a
-        # prefix or in a base, None as 0; TypeError otherwise)
-        return _sa().Integer(x, *base)
+        # prefix or in a base, None as 0; TypeError otherwise, NumPy's bool
+        # included: _int_value refuses what the native Integer's int-like
+        # fast path would take)
+        return _sa().Integer(_sa()._int_value(x, *base))
 
     def __getitem__(self, names):
         """QQ['x'] (a polynomial ring), QQ[['x']] (power series), and QQ[a]
@@ -284,7 +321,7 @@ class _Ring:
         return _sa().Integer(_r.randrange(int(x), int(y)))
 
 
-class IntegerRing_class(_Ring):
+class IntegerRing_class(_Ring, _parents.Parent):
     """The ring of integers, ZZ: exact integers of any size.
 
     ZZ(x) makes an integer from an int, a string, or an integral rational
@@ -312,8 +349,42 @@ class IntegerRing_class(_Ring):
         # (one ZZ: a pickle or a copy of it is ZZ itself, as in Sage)
         return "ZZ"
 
+    def _coerce_map_from_(self, S):
+        """ZZ from int (Sage's native morphism), bool and NumPy's integer
+        types; nothing else coerces in.
+
+        EXAMPLES::
+
+            sage: ZZ.coerce_map_from(int)
+            Native morphism:
+              From: Set of Python objects of class 'int'
+              To:   Integer Ring
+            sage: ZZ.has_coerce_map_from(bool), ZZ.has_coerce_map_from(float)
+            (True, False)
+        """
+        # (an int: ZZ's element is the int itself, a NumPy integer's value)
+        if S is int:
+            return _parents.Map(int, self, int, kind="Native morphism")
+        if S is bool or (isinstance(S, type) and _parents._numpy_kind(S) == "int"):
+            return _parents.Map(S, self, int)
+        return None
+
+    def _get_action_(self, S, op, self_on_left):
+        return _parents.coercion_model.sequence_action(self, S, op, self_on_left)
+
+    def construction(self):
+        """None: ZZ is a base, built from nothing.
+
+        EXAMPLES::
+
+            sage: ZZ.construction() is None
+            True
+        """
+        return None
+
 
 ZZ = IntegerRing_class("Integer Ring", False)
+_parents._ZZ[0] = ZZ
 # The largest degree QQ[a] builds: the number field and every qqbar step on
 # the way (daybreak2's HARD-EC1-1; degree 16 takes 0.2 s, 32 took 8 s).
 _QQ_ALGEBRAIC_MAX_DEGREE = 16
@@ -426,7 +497,7 @@ def _algebraic_extension(R, gens):
         raise NotImplementedError("QQ[%s]: the number field of %s is not available in sagebrush yet (%s)" % (cs[0], f, e)) from None
 
 
-class RationalField(_Ring):
+class RationalField(_Ring, _parents.Parent):
     """The field of rational numbers, QQ: exact fractions, always in lowest terms.
 
     QQ(x) makes a rational from an integer, a fraction, a string such as
@@ -481,6 +552,38 @@ class RationalField(_Ring):
         # (one QQ: a pickle or a copy of it is QQ itself, as in Sage)
         return "QQ"
 
+    def _coerce_map_from_(self, S):
+        """QQ from ZZ (Sage's natural morphism) and int (native); the other
+        integer types through ZZ, its declared source.
+
+        EXAMPLES::
+
+            sage: QQ.coerce_map_from(ZZ)
+            Natural morphism:
+              From: Integer Ring
+              To:   Rational Field
+            sage: QQ.has_coerce_map_from(QQ['x']), QQ.has_coerce_map_from(float)
+            (False, False)
+        """
+        if S is ZZ:
+            return _parents.Map(ZZ, self, _sa().Rational, kind="Natural morphism", injective=True, surjective=False)
+        if S is int:
+            return _parents.Map(int, self, _sa().Rational, kind="Native morphism")
+        return None
+
+    def _get_action_(self, S, op, self_on_left):
+        return _parents.coercion_model.sequence_action(self, S, op, self_on_left)
+
+    def construction(self):
+        """(FractionField, ZZ): QQ is the fraction field of ZZ.
+
+        EXAMPLES::
+
+            sage: QQ.construction()
+            (FractionField, Integer Ring)
+        """
+        return _parents.FractionField(), ZZ
+
     def degree(self):
         """The degree over QQ: 1 (QQ as the number field of degree 1, as in
         Sage: so a newform's hecke_eigenvalue_field().degree() is 1 for every
@@ -499,6 +602,10 @@ class RationalField(_Ring):
 
 
 QQ = RationalField("Rational Field", True)
+QQ._declare_coercion_source(ZZ)
+ZZ._declare_coercion_target(QQ)
+ZZ._freeze_coercion_()
+QQ._freeze_coercion_()
 
 
 def _derivative_count(args, gen, name):
@@ -2135,3 +2242,8 @@ class PolyFactorization(list):
 
 import _sage_frac as _frac
 _frac._install_ring_extras(PolynomialRing_)
+
+
+# (Sage mode's int/Integer boundary on this module's functions and classes: lib/_int_boundary.py)
+import _int_boundary
+_int_boundary.install(globals())

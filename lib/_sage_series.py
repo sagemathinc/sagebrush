@@ -1821,3 +1821,8 @@ def O(x):
         from _sage_padic import _bigoh
         return _bigoh(x)
     raise NotImplementedError("O(%r)" % (x,))
+
+
+# (Sage mode's int/Integer boundary on this module's functions and classes: lib/_int_boundary.py)
+import _int_boundary
+_int_boundary.install(globals())

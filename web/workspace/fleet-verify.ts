@@ -146,3 +146,75 @@ export async function fleetFingerprintShown(ctx: FleetCtx, chain: Chain, genesis
   if (alone.hashes[0] !== chain.hashes[0]) core.refuse("bad_form", "not this chain's genesis");
   return core.showFingerprint(await core.fleetFingerprint(ctx.fleet, g));
 }
+
+// ---- "Submit a signed entry" (fleet-key app flows d1 §2, approved Nov 30 2026): the desktop app signs a device-chain
+// entry on its own, offline, and shows it as one line; the person pastes the line on their signed-in page. This reads
+// the line and verifies the entry against the fleet as the page knows it, and returns what it is from its typed fields
+// only. The page shows that and posts the exact bytes only after the person confirms (agents/fleet/client.ts
+// postEntry). Only signed public bytes come through here: no key, no code. Two entries can be submitted, a new fleet's
+// genesis and a lease key pinned by a native device; anything else is refused (the app signs nothing else yet).
+// (here, not in a module of the page's own, because only this verifier uses the fleet core: test-fleet-core.mjs N-1)
+
+/** The line's one form: `entry <the entry's canonical bytes, base64url>`. */
+const LINE_PREFIX = "entry ";
+/** A line longer than this is refused unread: an entry the app signs is a few hundred bytes. */
+const LINE_MAX = 8192;
+
+export type Submittable =
+  | Readonly<{ op: "genesis"; fleet: string; aud: string; deviceId: string; deviceName: string; tier: "native" | "browser"; deviceKey: string; recoveryId: string; fingerprint: string; madeAt: number; authTime: number; bytes: Uint8Array }>
+  | Readonly<{ op: "lease-key"; fleet: string; aud: string; seq: number; leaseId: string; leaseKey: string; leaseKeyId: string; deviceName: string; tier: "native" | "browser"; madeAt: number; authTime: number; bytes: Uint8Array }>;
+
+/** Why a line was refused: a reason this page names, or the core's own reason code. */
+export class NotSubmittable extends Error {
+  constructor(readonly code: string) { super(code); }
+}
+const refuseEntry = (code: string): never => { throw new NotSubmittable(code); };
+const entryCode = (e: unknown) => (e instanceof NotSubmittable ? e.code : e && typeof e === "object" && typeof (e as any).code === "string" && /^[a-z_]{1,40}$/.test((e as any).code) ? (e as any).code : "bad_form");
+
+/** The entry's bytes from a pasted line (surrounding white space ignored), or a refusal (bad_line). */
+export function readLine(line: string): Uint8Array {
+  if (typeof line !== "string" || line.length > LINE_MAX) refuseEntry("bad_line");
+  const t = line.trim();
+  if (!t.startsWith(LINE_PREFIX)) refuseEntry("bad_line");
+  const b = t.slice(LINE_PREFIX.length);
+  if (!b || /\s/.test(b)) refuseEntry("bad_line");
+  try { return fleetCore().unb64(b); } catch { return refuseEntry("bad_line"); }
+}
+
+/**
+ * What a line's entry is, verified for this page's audience and the person's fleet (`mine`: the fleet and its verified,
+ * pinned chain, or null when the person has none). A genesis needs no fleet yet; a lease key must extend `mine` by one
+ * entry, signed by a native device. Its age is checked as the service will (stale_auth: more than 5 minutes).
+ * `now` is this page's clock.
+ */
+export async function checkEntry(bytes: Uint8Array, aud: string, mine: { ctx: FleetCtx; chain: Chain } | null, now: number): Promise<Submittable> {
+  const core = fleetCore();
+  let env: any;
+  try { env = core.parseCanonical(bytes); } catch (e) { return refuseEntry(entryCode(e)); }
+  // (the exact bytes the app signed: canonical, so what is shown is what is posted)
+  if (!core.bytesEqual(core.enc(core.canonText(env)), bytes)) refuseEntry("bad_form");
+  if (env?.type !== "sb.device-chain.v1" || (env?.body?.op !== "genesis" && env?.body?.op !== "lease-key")) refuseEntry("not_submittable");
+  const body = env.body;
+  if (body.aud !== aud) refuseEntry("bad_audience");
+  const ctx = { aud, fleet: body.fleet, now, checkAuthTime: true };
+  if (body.op === "genesis") {
+    if (mine) refuseEntry("has_fleet");
+    let state: any;
+    try { ({ state } = await core.applyChainEntry(null, bytes, ctx)); } catch (e) { return refuseEntry(entryCode(e)); }
+    const fp = core.showFingerprint(await core.fleetFingerprint(body.fleet, bytes));
+    return Object.freeze({
+      op: "genesis", fleet: state.fleet, aud, deviceId: body.device.id, deviceName: body.device.name, tier: body.device.tier,
+      deviceKey: await core.keyId("ed25519", core.unb64(body.device.key, 32)), recoveryId: await core.keyId("ed25519", core.unb64(body.recovery_key.key, 32)),
+      fingerprint: fp, madeAt: body.at_ms, authTime: body.auth_time_ms, bytes,
+    });
+  }
+  if (!mine) refuseEntry("no_fleet");
+  if (body.fleet !== mine!.ctx.fleet) refuseEntry("another_fleet");
+  let state: any;
+  try { ({ state } = await core.applyChainEntry(mine!.chain, bytes, ctx)); } catch (e) { return refuseEntry(entryCode(e)); }
+  const d = state.devices.get(env.signer.id);
+  return Object.freeze({
+    op: "lease-key", fleet: body.fleet, aud, seq: state.seq, leaseId: body.lease_key.id, leaseKey: body.lease_key.key,
+    leaseKeyId: await core.keyId("ed25519", core.unb64(body.lease_key.key, 32)), deviceName: d.name, tier: d.tier, madeAt: body.at_ms, authTime: body.auth_time_ms, bytes,
+  });
+}

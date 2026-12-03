@@ -1009,3 +1009,8 @@ def _combine_masks(masks, e):
         e >>= 1
         i += 1
     return m
+
+
+# (Sage mode's int/Integer boundary on this module's functions and classes: lib/_int_boundary.py)
+import _int_boundary
+_int_boundary.install(globals())

@@ -1604,3 +1604,8 @@ def _kd_admit(p, N, K, W, a, engine, what, total):
     if U > cap:
         raise _kd_memory("By an upper estimate, %s" % what, U, cap, "one computation")
     return U
+
+
+# (Sage mode's int/Integer boundary on this module's functions and classes: lib/_int_boundary.py)
+import _int_boundary
+_int_boundary.install(globals())

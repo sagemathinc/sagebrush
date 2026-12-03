@@ -2469,3 +2469,8 @@ def saturated_generators(a, pts, bad, aps, torsion=(), max_prime=None, odd_only=
         pts = [_combo(a, pts, u) for u in U]
     pts.sort(key=lambda P: canonical_height(a, P, bad))
     return pts, index, primes
+
+
+# (Sage mode's int/Integer boundary on this module's functions and classes: lib/_int_boundary.py)
+import _int_boundary
+_int_boundary.install(globals())

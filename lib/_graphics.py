@@ -2319,3 +2319,8 @@ def adaptive_sample(f, a, b, plot_points=200, adaptive_tolerance=0.01, adaptive_
         out.extend(refine(pts[i], pts[i + 1], 0))
         out.append(pts[i + 1])
     return [p[0] for p in out], [p[1] for p in out]
+
+
+# (Sage mode's int/Integer boundary on this module's functions and classes: lib/_int_boundary.py)
+import _int_boundary
+_int_boundary.install(globals())

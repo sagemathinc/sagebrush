@@ -61,7 +61,7 @@ EXAMPLES::
 """
 
 from _sagebrush_lib._engine import call as _call
-from _sage_lang import _CallableInt
+from _sage_lang import _CallableInt, _NativeInteger
 
 
 def _strict_int(x, what):
@@ -77,6 +77,8 @@ def _strict_int(x, what):
     t = type(x)
     if t is int:
         return x
+    if t is _NativeInteger:
+        return int(x)
     if t is _CallableInt:
         # an exact _sage_lang class: int() runs int's own conversion
         v = int(x)
@@ -1629,7 +1631,7 @@ class _QuadraticField:
             ValueError: Number Field in i with defining polynomial -x^2 - 2 is not a real quadratic field
         """
         from fractions import Fraction
-        if type(x) is int or type(x) is _CallableInt:
+        if type(x) is int or type(x) is _CallableInt or type(x) is _NativeInteger:
             return [_strict_int(x, "an element"), 0]
         if not (hasattr(x, "list") and hasattr(x, "parent")) or x.parent() is not self.K:
             raise TypeError("%r is not an element of %r" % (x, self.K))
@@ -1701,7 +1703,7 @@ class _QuadraticField:
             sage: Q.gens(7), Q.gens(K.primes_above(7)[0]), Q.gens([b, 3])  # sagebrush only
             ([[7, 0]], [[7, 0], [3, 1]], [[1, 1], [3, 0]])
         """
-        if type(X) is int or type(X) is _CallableInt or (hasattr(X, "parent") and hasattr(X, "list")):
+        if type(X) is int or type(X) is _CallableInt or type(X) is _NativeInteger or (hasattr(X, "parent") and hasattr(X, "list")):
             return [self.elt(X)]
         if hasattr(X, "gens") and hasattr(X, "number_field"):
             if X.number_field() is not self.K:
@@ -2612,3 +2614,8 @@ class QuadraticNewformOrbitWeight:
             return []
         F = self._space._F
         return [F.to_K(int(h[0][0]), int(h[0][1])) if h else F.K(0) for _, _, _, h in self._eigen(B - 1)]
+
+
+# (Sage mode's int/Integer boundary on this module's functions and classes: lib/_int_boundary.py)
+import _int_boundary
+_int_boundary.install(globals())

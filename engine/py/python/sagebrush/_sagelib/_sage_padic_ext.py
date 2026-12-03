@@ -1561,3 +1561,8 @@ class Polynomial_padic:
         raise NotImplementedError("this operation on polynomials over p-adic rings is not available in sagebrush yet")
 
     factor = roots = gcd = quo_rem = derivative = _unsupported
+
+
+# (Sage mode's int/Integer boundary on this module's functions and classes: lib/_int_boundary.py)
+import _int_boundary
+_int_boundary.install(globals())

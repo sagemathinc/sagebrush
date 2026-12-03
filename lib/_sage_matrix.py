@@ -8,6 +8,7 @@ Dense; entries are Python ints or Sage Rationals."""
 import cmath as _cmath
 import sys as _sys
 from fractions import Fraction as _F
+from _sage_lang import _NativeInteger
 
 
 
@@ -270,7 +271,7 @@ class Vector(list):
             return Vector(_norm(a / other) for a in self)
 
     def __rtruediv__(self, other):
-        if type(other) is int and other == 0:
+        if (type(other) is int or type(other) is _NativeInteger) and other == 0:
             # (an integer 0 over a vector: 0 in its fraction field, as Sage)
             return _sa().SR(0) if self.base_ring() is _sa().SR else _sa().QQ(0)
         if _is_scalar(other):
@@ -3887,7 +3888,7 @@ def _dict_key(k):
     try:
         it = iter(k)
     except TypeError:
-        raise TypeError("'%s' object is not iterable" % ("sage.rings.integer.Integer" if type(k) is int else type(k).__name__)) from None
+        raise TypeError("'%s' object is not iterable" % ("sage.rings.integer.Integer" if type(k) is int or type(k) is _NativeInteger else type(k).__name__)) from None
     ij = list(itertools.islice(it, 3))
     if len(ij) < 2:
         raise ValueError("need more than %d value%s to unpack" % (len(ij), "" if len(ij) == 1 else "s"))
@@ -5521,7 +5522,7 @@ def _beyond_doubles(x):
     """Whether x (a string, a real or complex number of more range than a
     double, a rational) has a finite nonzero part that is infinite or 0 as
     a double."""
-    if type(x) in (int, bool, float, complex) or x is None:
+    if type(x) in (int, bool, float, complex) or x is None or type(x) is _NativeInteger:
         return False  # (RR's numbers past the doubles are float subclasses)
     if isinstance(x, str):
         # (every number in the string, so the parts of '1e400+1e-400j' too:
@@ -5588,3 +5589,8 @@ def numeric_roots(coeffs, ring):
 
 
 _matrix_constructors()
+
+
+# (Sage mode's int/Integer boundary on this module's functions and classes: lib/_int_boundary.py)
+import _int_boundary
+_int_boundary.install(globals())

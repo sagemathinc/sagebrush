@@ -286,10 +286,11 @@ NAMES = {
 # module -> the Sage-layer modules it imports at module level
 DEPS = {
     '_sage_crystals': ('_sage_lie',),
-    '_sage_ff': ('_sage_frac',),
+    '_sage_ff': ('_sage_frac', '_sage_lang'),
     '_sage_ffmat': ('_sage_ff',),
     '_sage_graph': ('sage_plot',),
     '_sage_hmf': ('_sage_lang',),
+    '_sage_matrix': ('_sage_lang',),
     '_sage_poly': ('_sage_frac',),
     'sage_plot_fields': ('sage_plot',),
 }
@@ -734,6 +735,7 @@ SHIM_NAMES = {
     'Chart': '_sage_manifolds',
     'ChartFunction': '_sage_manifolds',
     'ClassGroup': '_sage_nf',
+    'CoercionException': '_sage_poly',
     'ComplexDoubleElement': '_sage_rdf',
     'ComplexDoubleField_': '_sage_rdf',
     'ComplexField_': '_sage_real',
@@ -936,6 +938,7 @@ SHIM_NAMES = {
     'nice_ticks': 'sage_plot3d',
     'numeric_roots': '_sage_matrix',
     'poly_hash': '_sage_poly',
+    'pushout': '_sage_poly',
     'random_linear_code': '_sage_coding',
     'refuse_inexact': '_sage_ff',
     'render_animation': 'sage_plot',

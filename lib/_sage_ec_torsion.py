@@ -328,3 +328,8 @@ def torsion_subgroup(E):
         T = EllipticCurveTorsionSubgroup_with_category(E)
         E._torsion_subgroup = T
     return T
+
+
+# (Sage mode's int/Integer boundary on this module's functions and classes: lib/_int_boundary.py)
+import _int_boundary
+_int_boundary.install(globals())

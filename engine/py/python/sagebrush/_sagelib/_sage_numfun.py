@@ -128,3 +128,8 @@ def prime_pi_plot(xmin=0, xmax=100, vertical_lines=True, **kwds):
         k += 1
     v += [(at[-1], float(k))] * 2
     return line(v, **kwds)
+
+
+# (Sage mode's int/Integer boundary on this module's functions and classes: lib/_int_boundary.py)
+import _int_boundary
+_int_boundary.install(globals())

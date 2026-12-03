@@ -149,6 +149,11 @@ def poly_build():
 row("R([1, 2, 3, 4, 5]), S([5, 4, 3, 2, 1])", poly_build, N // 10)
 
 
+def primes_list():  # a list-valued result: its ints become Integers (lib/_int_boundary.py), per element
+    return len(prime_range(10^6))
+row("prime_range(10^6): a list of 78498 Integers", primes_list, 1)
+
+
 for mname, F in [("QQ", QQ), ("GF(101)", GF(101))]:
     def mat_build(F=F):
         m = None

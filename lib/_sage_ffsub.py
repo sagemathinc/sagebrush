@@ -1139,3 +1139,8 @@ def frobenius(x, q):
     """x^q, the next conjugate of a root (split_roots's step, charged by
     split_cost as 2 bits(q) M(n) each)."""
     return x ** q
+
+
+# (Sage mode's int/Integer boundary on this module's functions and classes: lib/_int_boundary.py)
+import _int_boundary
+_int_boundary.install(globals())

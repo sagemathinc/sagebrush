@@ -1166,3 +1166,8 @@ class QuotientElement:
                 c = [x / c[-1] for x in c]
                 return PolynomialRing(K, var)(c)
         return self._S._f.change_ring(K) if hasattr(self._S._f, "change_ring") else self._S._f
+
+
+# (Sage mode's int/Integer boundary on this module's functions and classes: lib/_int_boundary.py)
+import _int_boundary
+_int_boundary.install(globals())

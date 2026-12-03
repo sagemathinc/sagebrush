@@ -5850,3 +5850,8 @@ for _name in ("exp", "sin", "cos", "tan", "cot", "sec", "csc", "arctan", "arcsin
 RealNumberMP.atan, RealNumberMP.asin, RealNumberMP.acos = RealNumberMP.arctan, RealNumberMP.arcsin, RealNumberMP.arccos
 RealNumberMP.log = _ziv_checked("log")
 RealNumberMP.ln = RealNumberMP.log
+
+
+# (Sage mode's int/Integer boundary on this module's functions and classes: lib/_int_boundary.py)
+import _int_boundary
+_int_boundary.install(globals())

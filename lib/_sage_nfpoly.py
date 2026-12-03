@@ -1280,3 +1280,8 @@ class NFFactorization(list):
             Univariate Polynomial Ring in y over Number Field in a with defining polynomial x^2 - 5
         """
         return self._ring
+
+
+# (Sage mode's int/Integer boundary on this module's functions and classes: lib/_int_boundary.py)
+import _int_boundary
+_int_boundary.install(globals())

@@ -136,3 +136,8 @@ def refuse(a, b, k, B, is_poly, op, rev=False):
         raise TypeError("sagebrush does not compute %s with %r and a Python %s" % (op, a.parent(), type(b).__name__))
     x = type(b).__name__
     raise TypeError("unsupported operand type(s) for %s: '%s' and '%s'" % ((op, x, c) if rev else (op, c, x)))
+
+
+# (Sage mode's int/Integer boundary on this module's functions and classes: lib/_int_boundary.py)
+import _int_boundary
+_int_boundary.install(globals())

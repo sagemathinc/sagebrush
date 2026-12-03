@@ -124,3 +124,8 @@ def solve_right(M, b):
     if mat:
         return FFMatrix(R, [[c[i] for c in xs] for i in range(n)], len(xs))
     return FFVector(R, xs[0])
+
+
+# (Sage mode's int/Integer boundary on this module's functions and classes: lib/_int_boundary.py)
+import _int_boundary
+_int_boundary.install(globals())

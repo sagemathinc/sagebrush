@@ -1280,3 +1280,8 @@ def galois_group(f, proof=None):
     G._log = r["log"]
     G.galois_log = lambda: print("\n".join(G._log))
     return G
+
+
+# (Sage mode's int/Integer boundary on this module's functions and classes: lib/_int_boundary.py)
+import _int_boundary
+_int_boundary.install(globals())

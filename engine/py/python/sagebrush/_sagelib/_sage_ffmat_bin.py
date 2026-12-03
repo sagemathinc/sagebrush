@@ -709,3 +709,8 @@ def _mul_rows(rd, base, r, c):
     if len(out) != r or row:
         raise RuntimeError("Sagebrush engine: a malformed nmod_mat_mul reply")
     return out
+
+
+# (Sage mode's int/Integer boundary on this module's functions and classes: lib/_int_boundary.py)
+import _int_boundary
+_int_boundary.install(globals())

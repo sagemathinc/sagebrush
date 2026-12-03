@@ -77,14 +77,13 @@ Object.defineProperty(ZZBox.prototype, "$cls", { value: Integer, writable: true,
 (Integer as any).$tpName = "sage.rings.integer.Integer";
 
 // Sage mode's integer literals as Integers (src/frontend.ts; src/compile.ts
-// asks R.sageIntegerLiterals() for each compile): OFF in this build, until the
-// Sage layer's part (M1b-1: Integer's methods and conversions, the library's
-// exact int checks, the boundary of section 3) turns it on with
-// SAGE_INTEGER_DEFAULT.  Sage mode's operators are Integer-first either way;
+// asks R.sageIntegerLiterals() for each compile): ON since M1b-1 (Integer's
+// methods and conversions, the library's exact int checks, the boundary of
+// section 3) landed with it.  Sage mode's operators are Integer-first either way;
 // with the literals off they only ever see Python's ints, as before.
 // SAGEBRUSH_SAGE_INTEGER=1 (or 0) in the environment sets it for a process;
 // _sbinteger.literals(flag) for the code compiled after.
-const SAGE_INTEGER_DEFAULT = false;
+const SAGE_INTEGER_DEFAULT = true;
 // (the environment read at the first Sage-mode compile, not at load: a
 // sandboxed runtime may refuse it, and then the default stands)
 let LITERALS: boolean | undefined;

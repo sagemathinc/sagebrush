@@ -2094,3 +2094,7 @@ def _gcd_int(a, b):
         a, b = b, a % b
     return abs(a)
 
+
+# (Sage mode's int/Integer boundary on this module's functions and classes: lib/_int_boundary.py)
+import _int_boundary
+_int_boundary.install(globals())
