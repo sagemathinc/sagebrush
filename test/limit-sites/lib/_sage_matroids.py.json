@@ -1,0 +1,6 @@
+{
+ "lib/_sage_matroids.py :: Matroid :: raise NotImplementedError(\"Matroid construction is supported for a matrix representation\") #0": {
+  "class": "coverage",
+  "owner": "sage"
+ }
+}

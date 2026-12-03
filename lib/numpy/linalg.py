@@ -253,6 +253,18 @@ def _kernels():
     return {"cholesky": k(chol), "solve": k(lu), "det": k(lu), "slogdet": k(lu), "inv": k(lu)}
 
 
+def _threads():
+    """engine/nd's thread pool for large matrix products (each dimension at
+    least 256) in this session: "threads", what a product gets now (1 until
+    the pool is ready); "state" ("none" before the first such product,
+    "starting", "ready", or "off" for the rest of the session); "why" not
+    more; and "products", the products so far by the participants each
+    actually ran on ({participants: count}).  For benchmarks and tests: the
+    bits of a product never depend on any of it."""
+    threads, state, why, products = _L._threads()
+    return {"threads": threads, "state": state, "why": why, "products": {k: c for k, c in products}}
+
+
 class _Result(tuple):
     _fields = ()
 
@@ -309,6 +321,11 @@ def eig(a):
 
 
 def eigvals(a):
+    a = _np.asarray(a)
+    if a.dtype.kind == "c":
+        # (complex matrices' own module, loaded on the first complex call)
+        from numpy._linalg_complex import ceigvals
+        return ceigvals(a)
     return eig(a)[0]
 
 
@@ -498,8 +515,6 @@ def lstsq(a, b, rcond=None):
     m, n = a.shape
     if b.shape[0] != m:
         raise LinAlgError("Incompatible dimensions")
-    rt = _real_t(a, b)
-    a, B = _float(a), _float(b)
     if rcond is None:
         rcond = _np.finfo(_np.float64).eps * max(n, m)
     # (NumPy's rcond: float() refuses a Python complex, the cast any other non-real)
@@ -509,7 +524,14 @@ def lstsq(a, b, rcond=None):
     if r.dtype.kind not in "biuf":
         raise _np._UFuncTypeError("Cannot cast ufunc 'lstsq' input 2 from %r to dtype('float64') with casting rule "
                                   "'same_kind'" % (r.dtype,))
-    res = [_L.gelsd(a, B, c) for c in r.astype(_np.float64).ravel().tolist()]
+    cs = r.astype(_np.float64).ravel().tolist()
+    if a.dtype.kind == "c" or b.dtype.kind == "c":
+        # (zgelsd's problem, in numpy._linalg_complex, loaded on the first call)
+        from numpy._linalg_complex import lstsq_stacked
+        return lstsq_stacked(a, b[:, 0] if is_1d else b, r, cs)
+    rt = _real_t(a, b)
+    a, B = _float(a), _float(b)
+    res = [_L.gelsd(a, B, c) for c in cs]
     rank = _np.array([t[2] for t in res], dtype=_np.int32).reshape(r.shape)[()]
     # (several cutoffs, or none: NumPy's ambiguous truth value)
     full = not (rank != n or m <= n)
@@ -692,7 +714,7 @@ def multi_dot(arrays, *, out=None):
 
 
 def trace(x, /, *, offset=0, dtype=None):
-    return _np.trace(x, offset)
+    return _np.trace(x, offset, -2, -1, dtype)
 
 
 def outer(x1, x2, /):
@@ -708,7 +730,7 @@ def matmul(x1, x2, /):
 
 
 def diagonal(x, /, *, offset=0):
-    return _np.diagonal(x, offset)
+    return _np.diagonal(x, offset, -2, -1)
 
 
 def tensorsolve(a, b, axes=None):
