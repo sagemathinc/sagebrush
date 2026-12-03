@@ -365,6 +365,9 @@ try {
   }
 
   ok(await ev("window.PACKAGED"), "the host module's packaged shell is the built srcdoc (the bundles' __SB_OUTPUT_SHELL__)");
+  // (packShell's NUL marks a "<" taken out: the built pages hold no NUL of their own, so unpacking is exact)
+  ok(!shell.srcdoc.includes("\u0000") && !shell.hosted.includes("\u0000") && packShell(shell.srcdoc).replace(/\u0000(\/?script)/gi, "<$1") === shell.srcdoc && !/<\/?script/i.test(packShell(shell.srcdoc)),
+    "the built shells hold no NUL, and packShell's form has no script tag and unpacks to the very page");
 
   // ---- the hosted variant, cross-site: its headers, no redirect, no cookie, its ancestors
   const direct = await fetch(shellUrl, { redirect: "manual" });

@@ -84,6 +84,11 @@ for (const [file, allowed] of Object.entries(ALLOWED)) {
     const g = b?.indexOf(guard) ?? -1, s = b?.indexOf(sink) ?? -1;
     ok(b && g >= 0 && s > g, `S-2 notebook.js ${name}: a remote kernel's output is turned away (${guard.trim()}) before ${sink}`, { found: !!b, guard: g, sink: s });
   }
+  // (and the plain picture's branch, the last before its own SVG is put in the page: the check comes right before it)
+  {
+    const b = body("drawDisplay") ?? "";
+    ok(/if \(svg && drawingHost\) return appendHostOutput\(box, b, "svg", [^\n]*\n\s*if \(svg\) \{\s*fig\.appendChild\(svg\);/.test(b), "S-2 notebook.js drawDisplay: a host's plain SVG is turned away (if (svg && drawingHost) return appendHostOutput(...)) right before fig.appendChild(svg)");
+  }
   // (a host's output is one a remote kernel sends now, or one stamped as a host's when this page drew it: a reload or a
   //  synced copy, with this browser's interpreter bound, still draws it isolated; and every host output is stamped)
   {
