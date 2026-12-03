@@ -1662,9 +1662,13 @@ class _Unpickler:
         args = self.stack.pop()
         cls = self.stack.pop()
         # CPython's C unpickler hands the kwargs dict to the call as it is
-        # stored: a dict subclass's __iter__, keys() or __getitem__ are not
-        # consulted, as `**kwargs` would (dict.copy reads the storage).
-        if isinstance(kwargs, dict):
+        # stored, and hashes no key again. `**kwargs` reads the storage of a
+        # dict, or of a subclass keeping dict's __iter__, without hashing;
+        # for a subclass with its own __iter__ it would consult __iter__,
+        # keys() and __getitem__, so that one is copied first (dict.copy
+        # reads the storage, though it hashes each key again).
+        if (type(kwargs) is not dict and isinstance(kwargs, dict)
+                and type(kwargs).__iter__ is not dict.__iter__):
             kwargs = dict.copy(kwargs)
         obj = cls.__new__(cls, *args, **kwargs)
         self.append(obj)
