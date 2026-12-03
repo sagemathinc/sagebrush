@@ -1180,6 +1180,7 @@ test("core-wasm --release: pending pins, and this source's manifest: taken, re-c
     requests++;
     const body = served.get(req.url);
     if (!body) return res.writeHead(404).end();
+    if (body.startsWith("REDIRECT ")) return res.writeHead(302, { location: body.slice(9) }).end();
     res.writeHead(200, { "content-type": "application/json" }).end(body);
   });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
@@ -1269,6 +1270,16 @@ test("core-wasm --release: pending pins, and this source's manifest: taken, re-c
     }
     assert.equal(r.status, 1);
     assert.match(r.stderr, /the source manifest, written as wasm\/pins\.json, isn't this core's own build \(pending\)/);
+
+    // a redirect, even to exactly this source's manifest, is never followed (fetch's redirect: "error")
+    reset();
+    served.set("/wasm/source/elsewhere.json", pinsText(own));
+    served.set(key, `REDIRECT ${base}elsewhere.json`);
+    r = await run();
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /wasm\/source\/[0-9a-f]{64}\.json: fetch failed/);
+    assert.equal(readFileSync(join(core, "wasm", "pins.json"), "utf8"), committed);
+    served.delete("/wasm/source/elsewhere.json");
 
     // a body over the bound, and a server error: refused, naming the URL
     reset();
