@@ -191,8 +191,16 @@ export async function persistProbe(spec: string, host: { ws: () => Promise<any>;
       const me = (window as any).__TAURI_INTERNALS__?.metadata?.currentWebview?.label;
       const tryIt = (cmd: string) => host.invoke(cmd, { msg: "page " + me }).then((v: any) => `REACHED ${String(v).slice(0, 40)}`, (e: any) => `refused: ${String(e?.message ?? e).slice(0, 80)}`);
       const sign = await tryIt("signer_probe_sign");
+      // (the second window's word to the first, as "windows" does: a file, once its answer is in the app's log)
+      const said = `/sagebrush-signer-second-${token.replace(/[^A-Za-z0-9]/g, "_")}.txt`;
       // (the second window's own answer, in the app's log for run.mjs's judge: its call must be seen to have run)
-      if (me !== "main") { await host.invoke("app_log", { message: `signer second window: ${sign}` }).catch(() => {}); peer = true; return; }
+      if (me !== "main") {
+        await host.invoke("app_log", { message: `signer second window: ${sign}` }).catch(() => {});
+        await ws.create(said, { content: sign });
+        await settled(m);
+        peer = true;
+        return;
+      }
       const open = await tryIt("signer_open");
       const frameOut: any = await new Promise((res) => {
         const f = document.createElement("iframe");
@@ -205,13 +213,20 @@ export async function persistProbe(spec: string, host: { ws: () => Promise<any>;
         f.srcdoc = `<script>(async () => { let r; try { r = "REACHED " + await window.__TAURI_INTERNALS__.invoke("signer_probe_sign", { msg: "frame" }); } catch (e) { r = "refused: " + String(e && e.message || e).slice(0, 80); } parent.postMessage({ sbSignerProbe: r }, "*"); })();<\/script>`;
         document.body.append(f);
       });
-      // (no frame of the other server in this window: its navigation guard refuses one before it loads (nav.rs may_load,
-      // shown by the "nav" probe and its controls), so it could never report; the signer page's own frames are the
-      // csp-off control's)
+      // (no frame of the other server in this window: on macOS and Linux its navigation guard refuses one before it loads
+      // (nav.rs may_load); on Windows, where WebView2 doesn't ask the guard about frames, the frame loads and the
+      // exact-origin capability refuses its calls. Both are shown by the "nav" probe and its controls; the signer
+      // page's own frames are the csp-off control's)
       // (a second window that didn't open is said, and fails the probe: its call is one of the callers it claims)
       const second = await host.invoke("window_open", { at: "/" }).then(() => "opened", (e: any) => `open failed: ${String(e?.message ?? e).slice(0, 80)}`);
-      // (the approvals window's page, its controls, the second window: time to act)
-      await new Promise((r) => setTimeout(r, 8000));
+      // (the approvals window's page, its controls, the second window: time to act.  At least 8 s; and until the second
+      // window has logged its answer, up to 60 s, since on a loaded machine its page can take longer than 8 s to load
+      // and the app would quit before its line.  A second window that never says is still judged from the log: its
+      // call didn't report)
+      const since = Date.now();
+      if (second === "opened") for (let i = 0; i < 600 && !(await ws.stat(said)); i++) await new Promise((r) => setTimeout(r, 100));
+      await new Promise((r) => setTimeout(r, Math.max(0, 8000 - (Date.now() - since))));
+      if (await ws.stat(said)) { const t = await ws.remove(said); await ws.emptyTrash([t.path]); await settled(m); }
       ok = second === "opened";
       line = `signer at ${location.origin}: this page's signing call ${sign}; a page's signer_open ${open}; an output frame's ${frameOut ?? "(no answer)"}; second window ${second}`;
     } else line = `no such mode ${JSON.stringify(mode)}`;

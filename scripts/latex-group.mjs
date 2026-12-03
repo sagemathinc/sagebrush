@@ -152,7 +152,10 @@ export const LATEX_LAZY = {
 // (311,401 raw / 105,893 gzip: Nov 27 2026, a sageblock whose last line is a plot shows it under its code (sagetex.mjs's
 //  plotImg for a block): 311,337 / 105,829 measured on the shipped build of its merge with master 5963e768, with bun 1.4.4
 //  and node 24.21.0 (+104 / +38 over master's 311,233 / 105,791), + 64)
-export const LATEX_CAPS = { raw: 311401, gzip: 105893 };
+// (311,503 raw / 105,941 gzip: Dec 2 2026, \\<return> and \\<tab> as control spaces in text, math and a citation's note:
+//  311,439 / 105,877 measured on the shipped build of its merge with master (7c10b322), with bun 1.4.4 and node 24.21.0 (+102 /
+//  +48 over master's 311,337 / 105,829), + 64)
+export const LATEX_CAPS = { raw: 311503, gzip: 105941 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:
@@ -253,7 +256,12 @@ export const LATEX_LAZY_CAPS = {
   // (68,867 / 23,606: Nov 25 2026, image reads: a raster image's read as an image for an agent that takes one, by its
   //  bytes (isRaster, imageOut, agent-pair.ts), measured on the shipped build of the head merged with master 5fb549fa
   //  with bun 1.4.4 and node 24.21.0: 68,803 / 23,542, + 64)
-  AGENT: { label: "the LaTeX agent pairing's chunk", raw: 68867, gzip: 23606 },
+  // (70,904 / 24,149: 2026-11-27: durable local grant cleanup and superseded reconnect ownership; CI eb19a26c
+  //  70840/24085 +64 (#2346; web-artifacts, the shipped build of the head merged with master 2a6ef128, bun 1.4.4))
+  // (71,735 / 24,521: Nov 28 2026, notebook images (#1962) merged with master: image-store.ts's helpers and its
+  //  owner-folder check, which this chunk carries; measured by CI on the shipped build of the merge 1e35108e (bun 1.4.4):
+  //  71,671 / 24,457, + 64; to be read again on the build where the workspace loads the image store lazily)
+  AGENT: { label: "the LaTeX agent pairing's chunk", raw: 71735, gzip: 24521 },
   // (the agent tools' work: web/latex/tools.ts, latex_check's report and latex_render's pictures, on an agent's first call)
   // (16,546 / 6,950: Nov 11 2026: latex_build's own code (build.ts, the
   //  engine driven from a snapshot, and the pages' fit) here, out of the eager group, its shared rules handed in by the
