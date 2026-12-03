@@ -383,6 +383,16 @@ class SeriesRing_:
             sage: R({1: 1, 3: 2}), L({-1: 1})
             (t + 2*t^3, u^-1)
 
+        Arguments beyond those are refused, as Sage's (they were dropped)::
+
+            sage: for f in (lambda: L([1], 0, 4, 5), lambda: R([1], 2, prec=3)):
+            ....:     try:
+            ....:         f()
+            ....:     except TypeError:
+            ....:         print("TypeError")
+            TypeError
+            TypeError
+
         A dict's exponent span is admitted before its coefficient list is made::
 
             sage: try:
@@ -392,14 +402,15 @@ class SeriesRing_:
             SagebrushMemoryError one series
         """
         if self._laurent:
-            n = args[0] if args else kwds.pop("n", 0)
-            prec = args[1] if len(args) > 1 else kwds.pop("prec", None)
+            # (Sage's signatures, (x, n=0, prec=infinity) and (f, prec=infinity, check=True): an
+            # extra argument, or one given twice, is a TypeError, not dropped)
+            n, prec = _laurent_args(*args, **kwds)
             r = self._element(x, None)
             n = int(n)
             if n:
                 r = Series(self, r._v + n, r._c, r._prec + n if r._prec is not None else None)
             return r.add_bigoh(prec) if prec is not None else r
-        prec = args[0] if args else kwds.pop("prec", None)
+        prec = _power_args(*args, **kwds)
         return self._element(x, prec)
 
     def _element(self, x, prec):
@@ -630,6 +641,17 @@ def _sage_type_name(n):
     t = type(n).__name__
     return {"_RealLiteral": "sage.rings.real_mpfr.RealLiteral", "RealNumber": "sage.rings.real_mpfr.RealNumber",
             "Rational": "sage.rings.rational.Rational"}.get(t, t)
+
+
+
+def _laurent_args(n=0, prec=None):
+    """A Laurent series ring's arguments after x, as Sage's L(x, n, prec)."""
+    return n, prec
+
+
+def _power_args(prec=None, check=True):
+    """A power series ring's arguments after f, as Sage's R(f, prec, check)."""
+    return prec
 
 
 def _admit_slots(n, what):
@@ -1607,6 +1629,16 @@ class Series:
             sage: R.<t> = QQ[[]]; (t^2)^(1/2), ((1 + t)^2)^(1/2), (t^2 + O(t^5))^(1/2)
             (t, 1 + t, t + O(t^4))
 
+        An even root of a negative real leading coefficient is refused, as Sage's (it was the
+        positive root, whose square has the other sign)::
+
+            sage: S.<r> = RR[[]]
+            sage: try:
+            ....:     (-4*r^2)^(1/2)
+            ....: except ValueError as e:
+            ....:     print(e)
+            taking an even root of a negative number
+
         A large numerator stays a series to the precision: the exactness
         check runs only when the root fits the computed terms::
 
@@ -1651,7 +1683,13 @@ class Series:
         else:
             try:
                 root = R._base(c0).nth_root(d)
-            except (ValueError, ArithmeticError, AttributeError):
+            except ValueError as err:
+                # (a real field's even root of a negative number keeps Sage's own words, as Sage's
+                # (-4*x^2)^(1/2) over RR does)
+                if "even root of a negative" in str(err):
+                    raise
+                raise ValueError("not a perfect %d%s power" % (d, {1: "st", 2: "nd", 3: "rd"}.get(d % 10 if d % 100 not in (11, 12, 13) else 0, "th"))) from None
+            except (ArithmeticError, AttributeError):
                 raise ValueError("not a perfect %d%s power" % (d, {1: "st", 2: "nd", 3: "rd"}.get(d % 10 if d % 100 not in (11, 12, 13) else 0, "th"))) from None
         cpow = root ** e.numerator if e.numerator > 0 else R._div(1, root ** -e.numerator)
         rel = (self._prec - self._v) if self._prec is not None else None

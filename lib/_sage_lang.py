@@ -738,9 +738,19 @@ class RealNumber(float):
 
             sage: RR(8).nth_root(3), RR(-8).nth_root(3)
             (2.00000000000000, -2.00000000000000)
+
+        An even root of a negative number is refused, as Sage's (it was the root of |x|)::
+
+            sage: try:
+            ....:     RR(-4).nth_root(2)
+            ....: except ValueError as e:
+            ....:     print(e)
+            taking an even root of a negative number
         """
         x = float(self)
         n = int(n)
+        if x < 0 and not n % 2:
+            raise ValueError("taking an even root of a negative number")
         r = abs(x) ** (1.0 / n)
         rr = round(r)
         if rr ** n == abs(x):

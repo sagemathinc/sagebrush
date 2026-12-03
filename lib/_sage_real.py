@@ -2877,10 +2877,22 @@ class RealNumberMP:
 
             sage: RealField(100)(2).nth_root(3)
             1.2599210498948731647672106073
+
+        An even root of a negative number is refused, as Sage's (an odd one is negative)::
+
+            sage: RR(-8).nth_root(3)
+            -2.00000000000000
+            sage: try:
+            ....:     RR(-4).nth_root(2)
+            ....: except ValueError as e:
+            ....:     print(e)
+            taking an even root of a negative number
         """
         n = int(n)
         if self._m < 0 and n % 2:
             return -((-self).nth_root(n))
+        if self._m < 0:
+            raise ValueError("taking an even root of a negative number")
         H = RealField(self._R._prec + 30)
         return self._R((H(self).log() / n).exp())
 
