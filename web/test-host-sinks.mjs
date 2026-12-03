@@ -94,10 +94,10 @@ for (const [file, allowed] of Object.entries(ALLOWED)) {
   //  it isolated, and output metadata is never changed)
   {
     const b = body("appendDisplay") ?? "", run = body("execCell") ?? "", mark = body("setHostOutputs") ?? "";
-    const set = b.indexOf("const host = !!kernel?.remote || hostCell(box);"), use = b.indexOf("drawingHost = host;"), draw = b.indexOf("drawDisplay(box, b, md)");
+    const set = b.indexOf("const host = sinkHost || hostCell(box);"), use = b.indexOf("drawingHost = host;"), draw = b.indexOf("drawDisplay(box, b, md)");
     ok(set >= 0 && use > set && draw > use && /finally \{\s*drawingHost = outer;/.test(b) && !/sbMd = \{|HOST_MARK/.test(b)
-      && /setHostOutputs\(cell, !!kernel\?\.remote\)/.test(run) && /sb\.hostOutputs = true/.test(mark) && /hostOutputs === true/.test(src),
-      "S-2 notebook.js appendDisplay: an output is drawn as a host's when a remote kernel sends it or its cell is marked a host's (sagebrush.hostOutputs, set by each run from its kernel); output metadata is never stamped", { set, use, draw });
+      && /setHostOutputs\(cell, !!runK\?\.remote\)/.test(run) && /const k = runK;/.test(run) && /\}, k\),/.test(run) && /display: \(b, md, result\) => appendDisplay\(box, b, md, result, !!k\?\.remote\)/.test(src) && /areaSink\(interactBox\(target\), undefined, k\)/.test(src) && /appendDisplay\(box\(\), b, md, false, !!ik\?\.remote\)/.test(src) && /execCell\(cell, code, forget, scoped, extra, null, k\)/.test(src) && /\}, k\) : Promise\.resolve\(undefined\)/.test(src) && /sb\.hostOutputs = true/.test(mark) && /hostOutputs === true/.test(src),
+      "S-2 notebook.js appendDisplay: an output is drawn as a host's when the run it came from is on a remote kernel (carried by every sink: a cell run, a wave, an interact, a target), or its cell is marked a host's (sagebrush.hostOutputs, set from the run's own kernel); output metadata is never stamped", { set, use, draw });
   }
   // (every markup sink in notebook.js, by its line's start, and what it carries: never a kernel's string unescaped)
   const MARKUP = [

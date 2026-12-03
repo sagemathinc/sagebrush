@@ -52,6 +52,30 @@ window.run = async () => {
   const marked = await at({ sagebrush: "run-42", "sagebrush.host": "batch-a", tags: ["review"] }, { sagebrush: { hostOutputs: true }, tags: ["c"] });
   // (only exactly true marks a cell)
   const notTrue = await at({}, { sagebrush: { hostOutputs: "yes" } });
+  // (F1: a synced copy merges metadata and outputs separately; the host mark goes with whichever outputs are kept)
+  const doc = (cellMeta, html, code = "") => ({ name: "host", mode: "python", cells: [{ id: "h0", type: "code", code, ...(cellMeta ? { metadata: cellMeta } : {}), outputs: [{ output_type: "display_data", data: { "text/html": html, "text/plain": "h" }, metadata: {} }] }] });
+  const HOSTED = '<b id="hostmark">h</b>';
+  nb2.load(doc({ sagebrush: { hostOutputs: true } }, HOSTED));
+  await sleep(50);
+  nb2.applyRemote(doc({ tags: ["x"] }, HOSTED), false);
+  await sleep(50);
+  const tagOnly = look();
+  // (case 2: synced while marked; re-run here on this browser's interpreter (unmarked, its own outputs); then a copy
+  //  with a remote re-run's outputs and the base's mark: the local metadata is kept, the remote outputs taken)
+  nb2.load(doc({ sagebrush: { hostOutputs: true } }, HOSTED, "html0"));
+  await sleep(50);
+  nb2.applyRemote({ ...doc({ sagebrush: { hostOutputs: true } }, HOSTED, "html0"), rev: 1 }, true);
+  await nb2.run(nb2.cells()[0]);
+  await sleep(100);
+  nb2.applyRemote({ ...doc({ sagebrush: { hostOutputs: true } }, '<b id="hostmark">h2</b>', "html0"), rev: 2 }, true);
+  await sleep(50);
+  const remoteOuts = look();
+  // (T1: a run on this browser's interpreter clears the mark: its outputs are its own)
+  nb2.load(doc({ sagebrush: { hostOutputs: true }, tags: ["t"] }, HOSTED, "html0"));
+  await sleep(50);
+  await nb2.run(nb2.cells()[0]);
+  await sleep(100);
+  const localRun = look();
   nb2.destroy?.();
   root2.remove();
   k.close();
@@ -59,6 +83,6 @@ window.run = async () => {
   w.close();
   hdb.close();
   const outs = (doc) => doc.cells.map((c) => c.outputs ?? []);
-  return { html: HTML, shown, snapshot: outs(snap), saved: outs(rec), exported: outs(exported), reloaded: outs(loaded), plainFalse, marked, notTrue };
+  return { html: HTML, shown, snapshot: outs(snap), saved: outs(rec), exported: outs(exported), reloaded: outs(loaded), plainFalse, marked, notTrue, tagOnly, remoteOuts, localRun };
 };
 window.ready = true;

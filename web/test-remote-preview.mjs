@@ -257,6 +257,43 @@ try {
     ok(saved.mark === true && saved.outs === 8 && saved.stamped === 0, `the remote kernel's cell is saved marked a host's (sagebrush.hostOutputs), its 8 outputs' metadata untouched (${JSON.stringify(saved)})`);
   }
 
+  // 6d. a remote run that outlives a switch away: this browser's interpreter bound and another
+  //     notebook shown while it streams into the first one's cell. Its output is drawn by the run's own kernel, not the
+  //     one bound when it arrives: isolated, its math as text, its cell marked a host's
+  {
+    const before = await ev("JSON.stringify(sagebrush.notebook.snapshot())");
+    const D = await ev("(() => { const nb = sagebrush.notebook; nb.addCell('', null, false, 'code'); return nb.cells().length - 1; })()");
+    await ev("delete window.__pwned; true");
+    await setCode(D, [
+      "import time",
+      "from IPython.display import HTML, display",
+      "class B:\n    def __init__(s, d): s.d = d\n    def _repr_mimebundle_(s, include=None, exclude=None): return s.d",
+      "time.sleep(4)",
+      "display(HTML('<b id=\"hostd\">d</b><img src=x onerror=\"window.__pwned=30\">'))",
+      "display(B({'text/latex': '$\\\\frac{1}{3}$', 'application/vnd.sagebrush.typeset': '1', 'text/plain': 'one third'}))",
+      "print('done 6d')",
+    ].join("\n"));
+    await clickRun(D);
+    await until(`sagebrush.notebook.cells()[${D}].el.classList.contains('running')`, 60000);
+    // (the first notebook's cell kept by reference; then this browser's interpreter and another notebook)
+    await ev(`(window.__dcell = sagebrush.notebook.cells()[${D}], window.__dbox = __dcell.el.querySelector('.out'), true)`);
+    // (another notebook's interpreter bound, as a page that gives each notebook its own does (setKernel): the remote
+    //  kernel isn't disconnected, its run goes on streaming into the first notebook's cell)
+    await ev(`(sagebrush.notebook.setKernel({ remote: false, on() {}, execute(c, o, sink) { sink.start?.(); sink.done?.(0, {}); }, interact() {}, stop() {} }, { stale: false }), true)`);
+    await ev(`(sagebrush.notebook.load({ mode: "python", cells: [{ id: "other", code: "1+1", outputs: [] }] }), true)`);
+    await until(`/done 6d/.test(window.__dbox?.textContent ?? "")`, 60000);
+    await sleep(1500);
+    const r = await ev(`(() => { const b = window.__dbox;
+      return { hosts: b.querySelectorAll('sb-host-output').length, inline: b.querySelectorAll('.html-out').length, hostd: !!b.querySelector('#hostd'),
+        tex: !!b.querySelector('.katex, [data-tex]'), latex: b.querySelector('.latex-out')?.textContent ?? null, mark: __dcell.metadata?.sagebrush?.hostOutputs ?? null }; })()`);
+    ok(r.hosts >= 1 && r.inline === 0 && !r.hostd && !r.tex && /one third/.test(r.latex ?? "") && r.mark === true,
+      `a remote run that outlives a switch to another notebook and its own (local) interpreter: its HTML isolated, its math as text, its cell marked a host's (${JSON.stringify(r)})`);
+    ok((await ev("typeof window.__pwned")) === "undefined", "and nothing it sent ran in the page");
+    // (the first notebook back, as it was before this row, for the rows after)
+    await ev(`(sagebrush.notebook.load(JSON.parse(${JSON.stringify(before)})), true)`);
+    await until(`sagebrush.notebook.cells().length > ${C} && sagebrush.notebook.cells()[${C}].el.querySelectorAll('figure').length >= 4`, 30000);
+  }
+
   // 7. back to This browser
   await ev("(() => { const p = document.querySelector('#kernelpick'); p.value = 'local'; p.dispatchEvent(new Event('change')); return true; })()");
   await untilStatus("/ready \\(sagebrush/.test(document.querySelector('#status').textContent) || !/Remote compute/.test(document.querySelector('#status').textContent)");
@@ -268,7 +305,7 @@ try {
       inline: b.querySelectorAll('.html-out, .md-out').length, hostc: !!document.getElementById('hostc'), pics: b.querySelectorAll('svg rect[width="10"], svg[onload]').length,
       imgs: b.querySelectorAll('img[src="x"], img[onerror]').length, katex: !!b.querySelector('.katex, [data-tex]') }; })()`;
     for (const [how, call] of [["reloaded (load)", "load"], ["synced (applyRemote)", "applyRemote"]]) {
-      // (a synced copy with every output changed (its text/plain), so each is drawn anew, not kept: Codex on #3541)
+      // (a synced copy with every output changed (its text/plain), so each is drawn anew, not kept)
       await ev(`(() => { const d = JSON.parse(JSON.stringify(sagebrush.notebook.snapshot()));
         ${call === "applyRemote" ? `for (const x of d.cells[${C}].outputs ?? []) if (x.data && typeof x.data["text/plain"] === "string") x.data["text/plain"] += " (synced)";` : ""}
         sagebrush.notebook.${call}(d${call === "applyRemote" ? ", false" : ""}); return true; })()`);

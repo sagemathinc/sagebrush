@@ -67,11 +67,16 @@ try {
     for (const k of ["snapshot", "saved", "exported", "reloaded"]) check(J(r[k][i]) === want, `HTML ${i}: the ${k} outputs hold it, display_data with its text/html and text/plain`, { want: JSON.parse(want), got: r[k][i] });
   }
   check(r?.html?.length === 2, "two HTML outputs run and checked", r);
-  // (a host's output is marked in its cell's metadata, never in its own: Codex on #3541, an existing notebook's
+  // (a host's output is marked in its cell's metadata, never in its own: an existing notebook's
   //  "sagebrush.host": false output kept typesetting as on master, and every output's metadata saved as it came)
   check(r?.plainFalse && r.plainFalse.inline === 1 && r.plainFalse.hosts === 0 && J(r.plainFalse.md) === J({ "sagebrush.host": false, tags: ["review"] }), "an unmarked cell's output with a \"sagebrush.host\" key of its own: drawn as before, its metadata as it came", r?.plainFalse);
   check(r?.marked && r.marked.inline === 0 && r.marked.hosts === 1 && !r.marked.mark && J(r.marked.md) === J({ sagebrush: "run-42", "sagebrush.host": "batch-a", tags: ["review"] }) && J(r.marked.cellMd) === J({ sagebrush: { hostOutputs: true }, tags: ["c"] }), "a cell a remote kernel ran (its metadata marked): isolated with this browser's interpreter; its outputs' and its own metadata saved as they came", r?.marked);
   check(r?.notTrue && r.notTrue.inline === 1 && r.notTrue.hosts === 0, "only exactly true marks a cell", r?.notTrue);
+  // (a synced copy's metadata and outputs merge separately; the mark goes with the kept outputs)
+  check(r?.tagOnly && r.tagOnly.hosts === 1 && r.tagOnly.inline === 0 && r.tagOnly.cellMd?.sagebrush?.hostOutputs === true && J(r.tagOnly.cellMd?.tags) === J(["x"]), "a synced copy that changes only a tag keeps the host mark with the outputs it marks: still isolated", r?.tagOnly);
+  check(r?.remoteOuts && r.remoteOuts.hosts === 1 && r.remoteOuts.inline === 0 && !r.remoteOuts.mark && r.remoteOuts.cellMd?.sagebrush?.hostOutputs === true, "a synced copy's host outputs taken over local ones bring their mark, drawn isolated at once", r?.remoteOuts);
+  // (T1: a run on this browser's interpreter clears the mark)
+  check(r?.localRun && r.localRun.inline === 1 && r.localRun.hosts === 0 && !(r.localRun.cellMd?.sagebrush?.hostOutputs) && J(r.localRun.cellMd?.tags) === J(["t"]), "a run on this browser's interpreter clears the cell's host mark, keeping its other metadata", r?.localRun);
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));

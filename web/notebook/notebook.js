@@ -470,9 +470,10 @@ export function createNotebook(root, opts = {}) {
   //  last ran, marked in the cell's own metadata (sagebrush.hostOutputs, setHostOutputs), which only this page writes,
   //  never a kernel: so a reload, a reopened notebook or a synced copy, with this browser's interpreter bound, still
   //  never puts it in the page's DOM, and the outputs' own metadata is saved exactly as it came)
-  function appendDisplay(box, b, md, result = false) {
+  // (sinkHost: the kernel of the run it came from is a remote one, whatever kernel the page has bound now)
+  function appendDisplay(box, b, md, result = false, sinkHost = false) {
     const before = box.lastElementChild;
-    const host = !!kernel?.remote || hostCell(box);
+    const host = sinkHost || hostCell(box);
     const outer = drawingHost;
     drawingHost = host;
     try {
@@ -580,11 +581,12 @@ export function createNotebook(root, opts = {}) {
   // Where output goes: {out, display, interact, clear} for a box.
   // (waiting(on): an input() field shown, then answered or gone; a run's
   // sink uses it to pause its timer)
-  function areaSink(box, waiting) {
+  // (k: the kernel the output comes from, the run's own, never the one bound later)
+  function areaSink(box, waiting, k = null) {
     if (!box) return null;
     return {
       out: (text, isErr, kind) => appendText(box, text, isErr, kind),
-      display: (b, md, result) => appendDisplay(box, b, md, result),
+      display: (b, md, result) => appendDisplay(box, b, md, result, !!k?.remote),
       interact: (spec) => renderInteract(box, spec),
       clear: () => box.replaceChildren(),
       input: (prompt, reply) => askInput(box, prompt, reply, waiting),
@@ -798,7 +800,7 @@ export function createNotebook(root, opts = {}) {
     if (!k) return;
     // (a remote kernel runs only what this page approved: web/notebook/remote-gate.js, given by the page that made the kernel)
     if (k.remote && opts.remoteGate && !k.remoteGate) k.remoteGate = opts.remoteGate(k, gatePage(k));
-    k.targetSink = (target) => areaSink(interactBox(target));
+    k.targetSink = (target) => areaSink(interactBox(target), undefined, k);
     k.execCount ??= 0;
     k.ran ??= new Set(); // the cells whose output this interpreter computed
     if (!k.__sbnbBound) {
@@ -978,7 +980,8 @@ export function createNotebook(root, opts = {}) {
     };
     // (where its output goes now: the buffer until it is shown, then the interact's own output)
     const box = () => it.buffer ?? it.out;
-    kernel.interact(it.iid, it.values, {
+    const ik = kernel;
+    ik.interact(it.iid, it.values, {
       start() {
         const t0 = performance.now();
         if (ours()) {
@@ -995,7 +998,7 @@ export function createNotebook(root, opts = {}) {
         }, INTERACT_SWAP_MS);
       },
       out: (text, isErr) => appendText(box(), text, isErr),
-      display: (b, md) => appendDisplay(box(), b, md),
+      display: (b, md) => appendDisplay(box(), b, md, false, !!ik?.remote),
       interact: (spec) => renderInteract(box(), spec),
       clear: () => box().replaceChildren(),
       input: (prompt, reply) => askInput(box(), prompt, reply),
@@ -1184,14 +1187,16 @@ export function createNotebook(root, opts = {}) {
   // (`viaWave`: a remote kernel's wave sends it (remote-kernel.js executeWave): called with the code, the options
   // and the sink instead of the kernel's execute; the cell's old output is cleared only when its run starts, or
   // when it is told something, so that one the wave doesn't run keeps it, as one the scheduler doesn't run does)
-  function execCell(cell, code, forget = [], scoped = null, extra = null, viaWave = null) {
+  // (runK: the kernel this run is on, as the caller saw it: its outputs and the cell's mark follow it, not the page's
+  //  kernel when they arrive)
+  function execCell(cell, code, forget = [], scoped = null, extra = null, viaWave = null, runK = kernel) {
     let cleared = false;
     const clear = () => {
       if (cleared) return;
       cleared = true;
       forgetInteracts(cell.out);
       cell.out.textContent = "";
-      setHostOutputs(cell, !!kernel?.remote);
+      setHostOutputs(cell, !!runK?.remote);
       cell.time.textContent = "";
       cell.stoppedAfter = null;
       freshen(cell);
@@ -1222,7 +1227,7 @@ export function createNotebook(root, opts = {}) {
     armStop(cell);
     let failed = false;
     let waited = 0, waitFrom = null;
-    const k = kernel;
+    const k = runK;
     const send = viaWave ?? ((c, o, sink) => k.execute(c, o, sink));
     return cellSeed(cell).then((seed) => new Promise((resolve) => send(code, { mode, cell: cell.id, forget, mangle: reactive(), ...(reactive() ? { above: cellsAbove(cell) } : {}), figures: figures(), ...(seed ? { seed } : {}), ...(scoped ? { scoped } : {}), ...(extra ?? {}) }, {
       start() {
@@ -1243,7 +1248,7 @@ export function createNotebook(root, opts = {}) {
           waited += performance.now() - waitFrom;
           waitFrom = null;
         }
-      }),
+      }, k),
       out(text, isErr, kind) { failed ||= isErr; appendText(cell.out, text, isErr, kind); },
       done(ms, info) {
         if (waitFrom !== null) waited += performance.now() - waitFrom;
@@ -1373,7 +1378,7 @@ export function createNotebook(root, opts = {}) {
         execute(id, code, forget, scoped, extra) {
           if (!shown()) return Promise.resolve({ ok: false, ms: 0, stopped: true });
           const cell = cellById(id);
-          return cell ? execCell(cell, code, forget, scoped, extra).then((x) => { markEdited(cell); return x; }) : Promise.resolve({ ok: false, ms: 0, stopped: true });
+          return cell ? execCell(cell, code, forget, scoped, extra, null, k).then((x) => { markEdited(cell); return x; }) : Promise.resolve({ ok: false, ms: 0, stopped: true });
         },
         forget: (names, _cells, extra) => new Promise((resolve) => k.execute("", { mode, forget: names, ...(extra ?? {}) }, { start() {}, out() {}, display() {}, interact() {}, clear() {}, done: resolve, stopped: resolve, skipped: resolve })),
         // one wave (a remote kernel that sends them: remote-kernel.js executeWave; the gate's host checks it): each
@@ -1392,7 +1397,7 @@ export function createNotebook(root, opts = {}) {
             const results = plan.entries.map((e, i) => (e.run ? execCell(cells[i], e.run.code, e.run.forget, e.run.scoped, extra, (code, opts, sink) => {
               regs[i] = { code, opts, sink };
               if (--pending === 0) registered();
-            }) : Promise.resolve(undefined)));
+            }, k) : Promise.resolve(undefined)));
             await all;
             const policy = (e) => ({ cell: e.cell, auto: e.auto, est: e.est, parents: e.parents, desc: e.desc, defs: e.defs });
             const r = await k.executeWave({
@@ -1524,11 +1529,13 @@ export function createNotebook(root, opts = {}) {
     if (!sources) return null;
     return (await applyEdits({ set: sources.map(([id, c]) => ({ id, code: c })) })).report ?? {};
   }
+  // (a cell's own sagebrush metadata, an object; anything else there (a file's) taken as none, never spread into keys)
+  const sbOf = (cell) => { const v = cell.metadata?.sagebrush; return v && typeof v === "object" && !Array.isArray(v) ? v : {}; };
   // (whether a cell's outputs are a host's: set when a run starts, by the kernel that runs it, in the cell's metadata,
   //  sagebrush.hostOutputs; only exactly true marks it)
   function setHostOutputs(cell, on) {
     if (on === (cell.metadata?.sagebrush?.hostOutputs === true)) return;
-    const sb = { ...(cell.metadata?.sagebrush ?? {}) };
+    const sb = { ...sbOf(cell) };
     if (on) sb.hostOutputs = true;
     else delete sb.hostOutputs;
     const md = { ...(cell.metadata ?? {}) };
@@ -1542,7 +1549,7 @@ export function createNotebook(root, opts = {}) {
   }
   // A manual cell (kept in its metadata, sagebrush.manual) never reruns automatically.
   function setManual(cell, on) {
-    const sb = { ...(cell.metadata?.sagebrush ?? {}) };
+    const sb = { ...sbOf(cell) };
     if (on) sb.manual = true;
     else delete sb.manual;
     const md = { ...(cell.metadata ?? {}) };
@@ -2744,6 +2751,9 @@ export function createNotebook(root, opts = {}) {
         if (b && b.type === cellType(rc)) dirty = true;
         else setType(c, rc.type);
       }
+      // (the host mark goes with the outputs it marks, whichever side's are kept, not with the metadata's merge)
+      const localMark = c.type === "code" && sbOf(c).hostOutputs === true;
+      const remoteMark = "metadata" in rc ? sbOf(rc).hostOutputs === true : localMark;
       if ("metadata" in rc) { // (TimeTravel's versions have none)
         const lm = JSON.stringify(c.metadata ?? null), rm = JSON.stringify(rc.metadata ?? null);
         if (lm !== rm) {
@@ -2792,18 +2802,20 @@ export function createNotebook(root, opts = {}) {
       } else if (c.type === "code" && !c.el.classList.contains("running") && !c.el.classList.contains("queued")) {
         const lo = JSON.stringify(cellOutputs(c)), ro = JSON.stringify(rc.outputs ?? []);
         if (lo !== ro) {
-          if (b && b.outputs === ro) dirty = true; // new output here only: kept
+          if (b && b.outputs === ro) { dirty = true; setHostOutputs(c, localMark); } // new output here only: kept, with its mark
           else {
             forgetInteracts(c.out);
             c.out.replaceChildren();
+            setHostOutputs(c, remoteMark); // (theirs, with their mark, set before they are drawn)
             loadOutputs(c.out, rc.outputs);
             c.ranText = rc.code ?? "";
             markEdited(c);
             if (opts.staleOnLoad) { markStale(c); kernel?.reactive?.staleFromElsewhere(c.id); }
             c.n.textContent = rc.n != null ? `[${rc.n}]` : "[ ]";
           }
-        } else c.n.textContent = rc.n != null ? `[${rc.n}]` : "[ ]";
-      }
+        } else { c.n.textContent = rc.n != null ? `[${rc.n}]` : "[ ]"; setHostOutputs(c, localMark || remoteMark); }
+        if (JSON.stringify(c.metadata ?? null) !== JSON.stringify(rc.metadata ?? null) && "metadata" in rc) dirty = true;
+      } else if (c.type === "code") setHostOutputs(c, localMark); // (running here: its own outputs and mark stay)
       if (c.el.previousElementSibling !== prev) prev ? prev.after(c.el) : cellsEl.prepend(c.el);
       prev = c.el;
       if (conflictText !== null) {
