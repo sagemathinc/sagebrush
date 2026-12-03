@@ -43,7 +43,7 @@ function botIssues(gh, repo, state) {
       if (!block || i.title !== titleFor(block.job)) continue;
       const e = graphql(gh, PROVENANCE_QUERY, { o: owner, n: name, i: i.number });
       if (!botOnly(e?.data?.repository?.issue)) continue;
-      out.push({ number: i.number, closed_at: i.closed_at, block });
+      out.push({ number: i.number, block });
     }
     if (list.length < 100) break;
   }
@@ -131,47 +131,47 @@ export function plan({ gh, repo, now = new Date() }) {
   // (a pull request listed by several cleared issues, overlapping incidents, is planned once: Codex on #3331)
   const planned = new Map();
   const cleared = botIssues(gh, repo, "closed").filter((i) => i.block.cleared).sort((a, b) => a.number - b.number);
-  // (the pull requests each issue's markers handled, with when: this login's own unedited marker comments listing them
-  // as queued again or not queued; a group held after the clear joins the list later and is handled on the next run:
-  // Codex on #3331)
-  const marks = new Map();
+  // (the pull requests handled for each issue: those this login's own unedited marker comments list as queued again or
+  // not queued, on that issue or on another whose line names it as also covered; a group held after the clear joins
+  // the list later and is handled on the next run: Codex on #3331)
+  const handled = new Map(cleared.map((i) => [i.number, new Set()]));
   for (const i of cleared) {
-    const list = [];
     for (let page = 1; page <= 30; page++) {
       const comments = gh(["api", `repos/${repo}/issues/${i.number}/comments?per_page=100&page=${page}`]) ?? [];
       for (const c of comments) {
         if (c?.user?.login !== me || c?.created_at !== c?.updated_at || !String(c?.body ?? "").startsWith(MARKER)) continue;
-        const at = Date.parse(c.created_at);
-        for (const m of String(c.body).matchAll(/^- #([1-9][0-9]*): (?:queued again|not queued)/gm)) list.push({ n: Number(m[1]), at });
+        for (const m of String(c.body).matchAll(/^- #([1-9][0-9]*): (?:queued again|not queued)(?: \[also((?: #[1-9][0-9]*)+)\])?/gm)) {
+          for (const k of [i.number, ...(m[2] ?? "").split(" #").filter(Boolean).map(Number)]) handled.get(k)?.add(Number(m[1]));
+        }
       }
       if (comments.length < 100) break;
       if (page === 30) throw new Error(`#${i.number} has more than 3000 comments: not re-queued`);
     }
-    marks.set(i.number, list);
   }
   for (const i of cleared) {
-    // (handled: by this issue's own markers, or by another's written once this issue had closed, so that one requeue
-    // released this hold too; then a marker write failing on this issue can't queue the pull request a second time,
-    // Codex on #3331.  An earlier marker answers an earlier hold, so a pull request held again is queued again.)
-    const closed = Date.parse(i.closed_at);
-    const handled = new Set(marks.get(i.number).map((m) => m.n));
-    if (Number.isFinite(closed)) for (const [k, list] of marks) if (k !== i.number) for (const m of list) if (m.at >= closed) handled.add(m.n);
-    const remaining = i.block.held.filter((n) => !handled.has(n));
+    // (one requeue releases every issue it was planned for: its line on the first names the others, so a marker write
+    // failing on a later one can't queue the pull request a second time, Codex on #3331.  Named, not inferred from
+    // times: a marker and a close in the same second can't be ordered, SEC on #3331.  A pull request held again by an
+    // issue no line names is queued again.)
+    const remaining = i.block.held.filter((n) => !handled.get(i.number).has(n));
     if (!remaining.length) continue;
     const prs = [];
     for (const n of remaining) {
       // (not a skip: it isn't handled until the issue it's planned with records it, so a failed enqueue there is tried
-      // again; its marker line names that issue and counts as nothing)
-      if (planned.has(n)) { prs.push({ n, action: "with", issue: planned.get(n) }); continue; }
-      planned.set(n, i.number);
+      // again; its line here names that issue and counts as nothing)
+      if (planned.has(n)) { const first = planned.get(n); first.pr.also.push(i.number); prs.push({ n, action: "with", issue: first.issue }); continue; }
       const q = graphql(gh, "query($o:String!,$n:String!,$p:Int!){repository(owner:$o,name:$n){pullRequest(number:$p){id state isDraft isInMergeQueue baseRefName}}}", { o: owner, n: name, p: n });
       const pr = q?.data?.repository?.pullRequest;
-      if (!pr) prs.push({ n, action: "skip", why: "not found" });
-      else if (pr.state !== "OPEN") prs.push({ n, action: "skip", why: pr.state.toLowerCase() });
-      else if (pr.isDraft) prs.push({ n, action: "skip", why: "draft" });
-      else if (pr.isInMergeQueue) prs.push({ n, action: "skip", why: "queued already" });
-      else if (pr.baseRefName !== "master") prs.push({ n, action: "skip", why: `base ${pr.baseRefName}` });
-      else prs.push({ n, action: "enqueue", id: pr.id });
+      let entry;
+      if (!pr) entry = { n, action: "skip", why: "not found" };
+      else if (pr.state !== "OPEN") entry = { n, action: "skip", why: pr.state.toLowerCase() };
+      else if (pr.isDraft) entry = { n, action: "skip", why: "draft" };
+      else if (pr.isInMergeQueue) entry = { n, action: "skip", why: "queued already" };
+      else if (pr.baseRefName !== "master") entry = { n, action: "skip", why: `base ${pr.baseRefName}` };
+      else entry = { n, action: "enqueue", id: pr.id };
+      entry.also = [];
+      planned.set(n, { issue: i.number, pr: entry });
+      prs.push(entry);
     }
     result.requeue.push({ issue: i.number, prs });
   }
@@ -196,10 +196,12 @@ export function apply({ gh, repo, p }) {
     let failed = 0;
     for (const pr of r.prs) {
       if (pr.action === "with") { lines.push(`- #${pr.n}: handled with #${pr.issue}`); continue; }
-      if (pr.action !== "enqueue") { lines.push(`- #${pr.n}: not queued (${pr.why})`); continue; }
+      // (the other issues this one releases, right after the outcome, where nothing else can stand)
+      const also = pr.also?.length ? ` [also${pr.also.map((k) => ` #${k}`).join("")}]` : "";
+      if (pr.action !== "enqueue") { lines.push(`- #${pr.n}: not queued${also} (${pr.why})`); continue; }
       try {
         graphql(gh, "mutation($id:ID!){enqueuePullRequest(input:{pullRequestId:$id}){mergeQueueEntry{position}}}", { id: pr.id });
-        lines.push(`- #${pr.n}: queued again`);
+        lines.push(`- #${pr.n}: queued again${also}`);
       } catch (e) {
         failed++;
         lines.push(`- #${pr.n}: queueing failed (${String(e?.message ?? e).split("\n")[0].slice(0, 120)})`);

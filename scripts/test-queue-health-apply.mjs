@@ -270,7 +270,7 @@ const twoIssues = () => [
   issue(101, "modes", { state: "closed", cleared: { run: 9, at: "x", sha: SHA, base: SHA }, held: [8], closed_at: "2026-12-02T17:00:00Z" }),
 ];
 // ---- Codex on #3331: #8 queued and recorded on #100, the marker on #101 failing (503), #8 ejected before the next
-// poll: that poll doesn't queue it again; #100's marker, written after #101 closed, released #101's hold too
+// poll: that poll doesn't queue it again; #100's line names #101, whose hold it released too
 {
   const r = polls({ issues: twoIssues(), prs: openPrs(8), fail: (k) => k === "marker #101" });
   r.poll();
@@ -292,8 +292,8 @@ const twoIssues = () => [
   assert.deepEqual(r.enqueues, ["P8"], "tried again, then done");
   n += 3;
 }
-// (a marker answers only the holds closed before it: #8 queued again after #100, then held by #102, which closes
-// after that marker, is queued again when #102 clears)
+// (a line answers only the issues it names: #8 queued again for #100, then held by #102, is queued again when #102
+// clears)
 {
   const later = issue(102, "census", { state: "closed", cleared: { run: 11, at: "x", sha: SHA, base: SHA }, held: [8], closed_at: "2026-12-04T09:00:00Z" });
   const first = twoIssues().slice(0, 1);
@@ -304,6 +304,27 @@ const twoIssues = () => [
   r.poll();
   assert.deepEqual(r.enqueues, ["P8", "P8"], "once per hold");
   n += 1;
+}
+// (SEC on #3331: a marker and a close in the same second can't be ordered, so which issues a requeue released is named
+// on its line, not inferred from times.  The first poll's marker is posted at 2026-12-03T00:01:00Z; #102 closes in
+// that same second, either after the poll, a new hold, queued again, or before it, released with #100, once)
+{
+  const same = (k) => issue(k, "census", { state: "closed", cleared: { run: 11, at: "x", sha: SHA, base: SHA }, held: [8], closed_at: "2026-12-03T00:01:00Z" });
+  const after = twoIssues().slice(0, 1);
+  const r = polls({ issues: after, prs: openPrs(8) });
+  r.poll();
+  assert.equal(r.comments["100"][0].created_at, "2026-12-03T00:01:00Z");
+  after.push(same(102));
+  r.poll();
+  r.poll();
+  assert.deepEqual(r.enqueues, ["P8", "P8"], "closed after the marker, in its second: a new hold, queued again");
+  const before = polls({ issues: [twoIssues()[0], same(102)], prs: openPrs(8), fail: (k) => k === "marker #102" });
+  before.poll();
+  assert.match(before.comments["100"][0].body, /^- #8: queued again \[also #102\]$/m);
+  before.poll();
+  before.poll();
+  assert.deepEqual(before.enqueues, ["P8"], "closed before the marker, in its second: released with #100, once");
+  n += 4;
 }
 // (more closed master-red issues than the scan reads: planning stops, nothing written)
 {
