@@ -1268,7 +1268,13 @@ function execModuleAsMain(name: string): any {
   return execModule(found[0], found[1], "__main__");
 }
 
-if (isMainThread) main();
+// (a local gateway's native session host, src/local-gateway.ts processPort: its own process, so one native engine
+// claim per session; the variable is this child's only, not its Worker's)
+const sessionHostDir = isMainThread && typeof process.send === "function" ? process.env.SAGEBRUSH_SESSION_HOST : undefined;
+if (sessionHostDir) {
+  delete process.env.SAGEBRUSH_SESSION_HOST;
+  import("./local-gateway").then((m) => m.sessionHost(sessionHostDir));
+} else if (isMainThread) main();
 else if (workerData?.sagebrushCli) cliWorker(workerData.sagebrushCli.argv, workerData.sagebrushCli.limits);
 else if (workerData?.sagebrushPrompt) promptWorker(workerData.sagebrushPrompt.argv, workerData.sagebrushPrompt.limits);
 else if (workerData?.sagebrushKernel) kernelWorker(workerData.sagebrushKernel);

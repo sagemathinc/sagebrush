@@ -95,6 +95,8 @@ export const REVIEWED = {
 // steps and repo shell scripts outside the grammar, reviewed, by reviewKey (the shell line, the working directory and
 // the exact text): what each runs
 export const STEP_REVIEWED = {
+  "1ffc5d5e5fa28eea5ba6597826c6a3f0a1720881784feca04531470be4005cb4":
+    "queue-sweep.yml sweep: gh api (list merge_group runs and the gh-readonly-queue refs, read a run's status, POST its cancel or force-cancel), mktemp, sort, sed, grep, wc, sleep, echo; no checkout, nothing fetched is run",
   "ef0f1bf0cdebcdde1bb92469e1483c5485024719b02aef470ad6b848793f8612":
     "package.json build, tsc -p .: the lockfile's TypeScript compiler, writing the project's own outDir",
   "ceb4003e3c11d63da483c19aa262990603b5ecff2ace08b5ed115818df867d0a":
