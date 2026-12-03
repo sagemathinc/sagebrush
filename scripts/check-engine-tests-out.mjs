@@ -2,9 +2,11 @@
 // (wasm-modules.mjs's sourceOf, design/wasm-artifacts.md), and engine-cache keys builds by that source, so a build
 // that read a file under tests/ would be cached under a key that doesn't change when the file does, and a cache hit
 // would never show it.  This census reads the engine's own text, nothing built:
-//   - no engine build.rs names tests (a build script could read or generate from them);
+//   - no engine build script names tests (it could read or generate from them): every build.rs, and every file a
+//     Cargo.toml's build = names;
 //   - no path in an engine Cargo.toml points into a tests/ directory, outside a [[test]] or [[bench]] table (a [lib],
-//     [[bin]], [[example]], build = or a dependency's path there would build from it);
+//     [[bin]], [[example]], build = or a dependency's path there would build from it), and no workspace members or
+//     default-members entry lies under one (a crate there would be built);
 //   - no include!, include_str!, include_bytes! or #[path] in any engine .rs file outside a crate's own tests/,
 //     examples/ and benches/ (src/, a crate-root lib.rs, a nested crate, build.rs; those three are built only for
 //     cargo test, run --example and bench, never into a library) resolves into a tests/ directory;
@@ -36,21 +38,33 @@ export function engineTestsOut(root = ROOT) {
   const rel = (p) => relative(root, p).split(sep).join("/");
   const findings = [];
   const files = walk(engine);
-  for (const f of files.filter((f) => f.endsWith(`${sep}build.rs`))) {
-    readFileSync(f, "utf8").split("\n").forEach((l, i) => {
-      if (/\btests\b/.test(l)) findings.push(`${rel(f)}:${i + 1}: a build script names tests`);
-    });
-  }
+  // (the build scripts: each build.rs, and each target a Cargo.toml's build = names, read below)
+  const scripts = new Set(files.filter((f) => f.endsWith(`${sep}build.rs`)));
   for (const f of files.filter((f) => f.endsWith(`${sep}Cargo.toml`))) {
     let table = "";
-    readFileSync(f, "utf8").split("\n").forEach((l, i) => {
+    const text = readFileSync(f, "utf8");
+    // (workspace members and default-members: a TOML array of strings, over any number of lines)
+    for (const m of text.matchAll(/\b(members|default-members)\s*=\s*\[([^\]]*)\]/g)) {
+      const line = text.slice(0, m.index).split("\n").length;
+      for (const [, dq, sq] of m[2].matchAll(/"([^"]*)"|'([^']*)'/g)) {
+        const v = dq ?? sq;
+        if (TESTS.test(v)) findings.push(`${rel(f)}:${line}: ${m[1]} entry "${v}" lies under a tests/ directory`);
+      }
+    }
+    text.split("\n").forEach((l, i) => {
       const h = /^\s*\[\[?\s*([^\]]+?)\s*\]\]?/.exec(l);
       if (h) table = h[1];
       // (path = or build = anywhere, a dependency's inline table included)
       for (const [, key, dq, sq] of l.matchAll(/\b(path|build)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
         const v = dq ?? sq;
+        if (key === "build") scripts.add(join(dirname(f), v));
         if (TESTS.test(v) && !(key === "path" && (table === "test" || table === "bench"))) findings.push(`${rel(f)}:${i + 1}: ${key} = "${v}" points into tests/ (in [${table}])`);
       }
+    });
+  }
+  for (const f of [...scripts].filter((f) => existsSync(f) && statSync(f).isFile())) {
+    readFileSync(f, "utf8").split("\n").forEach((l, i) => {
+      if (/\btests\b/.test(l)) findings.push(`${rel(f)}:${i + 1}: a build script names tests`);
     });
   }
   // (every .rs file but a crate's own integration tests, examples and benches, which may name tests/ freely)

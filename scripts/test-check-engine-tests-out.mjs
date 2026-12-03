@@ -48,6 +48,10 @@ try {
     ["a [lib] path into tests/, in a TOML literal (single-quoted) string", { "engine/c/Cargo.toml": base["engine/c/Cargo.toml"].replace("[dependencies]", "[lib]\npath = '../c/tests/lib.rs'\n\n[dependencies]") }, /path = "\.\.\/c\/tests\/lib\.rs" points into tests\/ \(in \[lib\]\)/],
     ["a crate-root lib.rs (outside src/) including from tests/", { "engine/c/lib.rs": 'include!("tests/gen.rs");\n' }, /engine\/c\/lib\.rs:1: include!\( "tests\/gen\.rs" reaches/],
     ["a nested crate's src/ reaching up into tests/", { "engine/c/inner/src/lib.rs": 'const D: &str = include_str!("../../tests/d.txt");\n' }, /engine\/c\/inner\/src\/lib\.rs:1: include_str!\(/],
+    ["G1: a custom build = script (not build.rs) naming tests", { "engine/c/Cargo.toml": base["engine/c/Cargo.toml"].replace('name = "c"\n', 'name = "c"\nbuild = "build/main.rs"\n'), "engine/c/build/main.rs": 'fn main() { let _ = std::path::Path::new("tests"); }\n' }, /engine\/c\/build\/main\.rs:1: a build script names tests/],
+    ["G3: a [lib] path outside src/ whose file includes ../tests/", { "engine/c/Cargo.toml": base["engine/c/Cargo.toml"].replace("[dependencies]", '[lib]\npath = "lib/mod.rs"\n\n[dependencies]'), "engine/c/lib/mod.rs": 'include!("../tests/gen.rs");\n' }, /engine\/c\/lib\/mod\.rs:1: include!\( "\.\.\/tests\/gen\.rs" reaches/],
+    ["G4: a workspace members entry under tests/ (over several lines)", { "engine/Cargo.toml": '[workspace]\nmembers = [\n  "c",\n  "c4/tests/inner",\n]\n' }, /engine\/Cargo\.toml:2: members entry "c4\/tests\/inner" lies under a tests\/ directory/],
+    ["G4: a default-members entry under tests/, single-quoted", { "engine/Cargo.toml": "[workspace]\nmembers = ['c']\ndefault-members = ['c/tests/x']\n" }, /default-members entry "c\/tests\/x"/],
     ["a string naming a tests/ path", { "engine/c/src/m.rs": 'const P: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data.bin");\n' }, /the string "\/tests\/data\.bin" names a tests\/ path/],
   ];
   cases.forEach(([what, extra, want], i) => {
