@@ -1,6 +1,6 @@
 // Module registry, import machinery, and builtin modules written in JS.
 
-import { globalsDict, realGlobals, namespaceOf, instanceDict, NS_DICT, hooks, setattr, putAttr, currentExc, lookupType, isType, checkArity, bindArgs, sig, raiseExc } from "./object";
+import { globalsDict, realGlobals, namespaceOf, instanceDict, NS_DICT, NS_LAZY, hooks, setattr, putAttr, currentExc, lookupType, isType, checkArity, bindArgs, sig, raiseExc } from "./object";
 import { glibcLog, glibcExp, glibcExp2, glibcLog1p, glibcPow } from "./libm";
 import { T, DONE, markRaised, FloatBox, PyDict, PyBytes, NotImplemented, typeOf, raise, PrimBox, unbox, builtin, tuple, getattr, isinstance, dictSet, dictGet, dictDelete, typeName, callKw, callObj, positionalArray } from "./object";
 import * as O from "./ops";
@@ -310,10 +310,27 @@ export function builtinsObject(b: any): any {
   const d = b[NS_DICT];
   return d !== undefined ? d : instanceDict(b);
 }
-export function builtinName(b: any, k: string): any {
+// (G: the globals the load missed in; a lazy namespace's, NS_LAZY, may still supply the name: Sage mode's session
+// loads a domain on the first use of one of its names, lib/_sage_lazy.py)
+export function builtinName(b: any, k: string, G?: any): any {
   const v = b === builtins ? (Object.prototype.hasOwnProperty.call(b, k) ? b[k] : undefined) : b[k];
-  if (v === undefined) raise(T.NameError, `name '${k}' is not defined`);
+  if (v === undefined) {
+    const lazy = G === undefined ? undefined : G[NS_LAZY];
+    if (lazy !== undefined) {
+      const w = lazyName(lazy, k);
+      if (w !== undefined) return w;
+    }
+    raise(T.NameError, `name '${k}' is not defined`);
+  }
   return v;
+}
+// A lazy namespace's name k, loaded and bound there, or undefined when it has none (a KeyError from _miss); any other
+// error, a domain that fails to import, is the load's own
+// (the session itself back: not one of its names; any exception, a KeyError included, is the domain's own and
+// propagates)
+export function lazyName(lazy: any, k: string): any {
+  const v = callObj(getattr(lazy, "_miss"), [k]);
+  return v === lazy ? undefined : v;
 }
 // (the importing code's builtins' __import__, those it started with:
 // CPython's IMPORT_NAME, the frame's builtins)
@@ -365,6 +382,11 @@ export function importFrom(m: any, name: string): any {
   }
   const v = m[name];
   if (v !== undefined && Object.prototype.hasOwnProperty.call(m, name)) return v;
+  // (a session's module, Sage mode's __main__: a Sage name not loaded yet, `from __main__ import X`)
+  if (m[NS_LAZY] !== undefined) {
+    const lv = lazyName(m[NS_LAZY], name);
+    if (lv !== undefined) return lv;
+  }
   // an attribute from the module's __getattr__ (PEP 562, or a module
   // subclass) comes before a submodule, as in CPython
   if (typeOf(m) !== T.module || m.__getattr__ !== undefined) {
@@ -441,16 +463,18 @@ newBuiltinModule("sys", (m) => {
   // budgets that must scale with it (a matrix over a field is refused
   // before it is built, not by the heap running out): heapLimit()
   m._sagebrush_heap_limit = heapLimit();
-  // the live heap now, in bytes: V8's used_heap_size after a full
-  // collection (before one it counts garbage too, and varied by 25 MB from
-  // run to run), for a budget taken from what is free rather than from the
-  // whole limit (lib/_magma.py's comprehension limit, which calls it once).
-  // None where the host has no V8 heap statistics or can't collect (the
-  // browser, Bun, Deno)
+  // the live heap now, in bytes: V8's used_heap_size after two full
+  // collections (before one it counts garbage too, and varied by 25 MB from
+  // run to run; after one it still held 0.7 to 2.1 MB that a second frees,
+  // and its run-to-run spread was 1.3 MB against 0.3 MB after two, with
+  // rare 7-8 MB outliers: a load heap over its budget in CI), for a budget
+  // taken from what is free rather than from the whole limit (lib/_magma.py's
+  // comprehension limit, which calls it once).  None where the host has no
+  // V8 heap statistics or can't collect (the browser, Bun, Deno)
   m._sagebrush_heap_used = builtin(() => {
     try {
-      // (Node only, and only where the collection ran: gc.ts)
-      if (!fullGc()) return null;
+      // (Node only, and only where the collections ran: gc.ts)
+      if (!fullGc() || !fullGc()) return null;
       const v8 = (globalThis as any).process.getBuiltinModule("node:v8");
       const n = v8.getHeapStatistics().used_heap_size;
       return typeof n === "number" && n > 0 ? Math.floor(n) : null;
@@ -459,7 +483,7 @@ newBuiltinModule("sys", (m) => {
     }
   }, "_sagebrush_heap_used");
   // the external memory now (ArrayBuffer backing stores: bytes, typed arrays), in bytes, read
-  // without a collection of its own: right after _sagebrush_heap_used() (its full collection),
+  // without a collection of its own: right after _sagebrush_heap_used() (its full collections),
   // the two are the live total (the interrupt matrix's leak measure, web/test-interrupt-matrix.mjs).
   // None where the host has neither figure (the browser, Bun, Deno)
   m._sagebrush_heap_external = builtin(() => {
@@ -555,7 +579,13 @@ dictSet(sysModules, "builtins", builtins);
 // public names (struct_time, gmtime, localtime, mktime, strftime and the
 // rest), so a script named time.py does not hide it
 newBuiltinModule("time", (m) => {
-  const py = importModule("_pytime");
+  Ty.nativeSlotsOK.depth++;
+  let py: any;
+  try {
+    py = importModule("_pytime");
+  } finally {
+    Ty.nativeSlotsOK.depth--;
+  }
   for (const k of Object.keys(py)) {
     if (k.startsWith("_") && k !== "__doc__" && k !== "__getattr__") continue;
     m[k] = py[k];
@@ -973,11 +1003,11 @@ newBuiltinModule("math", (m) => {
   fn(m, "hypot", positionalArray((...xs: any[]) => hypotN(xs), hypotN));
   fn(m, "copysign", (x: any, y: any) => {
     // (through the bits: y's sign bit, a NaN's too, on x's magnitude)
-    const dv = new DataView(new ArrayBuffer(16));
-    dv.setFloat64(0, F(x));
-    dv.setFloat64(8, F(y));
-    dv.setUint8(0, (dv.getUint8(0) & 0x7f) | (dv.getUint8(8) & 0x80));
-    return O.mkfloat(dv.getFloat64(0));
+    const B = (v: any) => Ty.asDoubleBits(v) ?? raise(T.TypeError, `must be real number, not ${typeName(v)}`);
+    const xb = B(x), yb = B(y);
+    const mag = O.floatBits(xb, O.fv(xb)!) & 0x7fffffffffffffffn;
+    const sign = O.floatBits(yb, O.fv(yb)!) & 0x8000000000000000n;
+    return O.floatFromBits(mag | sign);
   });
   // (CPython's math_fmod_impl: JS's % is C's fmod; a nan from operands
   // that are not is outside the domain)

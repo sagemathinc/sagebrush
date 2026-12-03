@@ -120,6 +120,74 @@ def colormap(t, name="viridis"):
     return "#%02x%02x%02x" % (round(r * 255), round(g * 255), round(b * 255))
 
 
+def rgb_bytes(c):
+    """A color's (r, g, b) bytes (black for one it can't read)."""
+    c = to_color(c) or "#000000"
+    if c.startswith("#") and len(c) >= 7:
+        return (int(c[1:3], 16), int(c[3:5], 16), int(c[5:7], 16))
+    if c.startswith("rgb"):
+        v = [int(float(t)) for t in c[c.index("(") + 1:c.index(")")].split(",")[:3]]
+        return tuple(v)
+    return (0, 0, 0)
+
+
+def image_rgba(F, cmap, lo, hi):
+    """The colors of a grid F of reals (a 2D numpy array) as matplotlib's imshow
+    draws them, an (h, w, 4) uint8 array: each value through the colormap's N
+    colors between lo and hi (index floor(N t), t clipped to [0, 1]; constant
+    data, lo = hi, the first color), NaN and +-inf (the "bad" color) transparent;
+    a colormap object draws from its own table, its alpha kept.  pyplot's imshow and Sage's matrix_plot share it."""
+    import numpy as np
+    name = cmap or "viridis"
+    # (matplotlib's Normalize: vmin above vmax refused, and constant data, vmin
+    # equal to vmax, all 0, the colormap's first color)
+    if lo > hi:
+        raise ValueError("minvalue must be less than or equal to maxvalue")
+    t = (F - lo) / (hi - lo) if hi > lo else np.zeros(F.shape)
+    if not isinstance(name, str) and hasattr(name, "_table"):
+        # (a colormap object, matplotlib's own or a custom one: its pixels as matplotlib draws them,
+        # cmap(norm(A), bytes=True), each color's alpha kept; NaN and +-inf, which imshow masks, transparent)
+        return np.asarray(name(np.where(np.isfinite(F), t, np.nan), bytes=True), dtype=np.uint8)
+    tab = cmap_table(name) if isinstance(name, str) else None
+    if tab is not None:
+        # (matplotlib's table of N colors, each value times 255 truncated to a byte, as it renders)
+        n = len(tab)
+        lut = np.zeros((n + 1, 4), dtype=np.uint8)
+        for i in range(n):
+            lut[i] = tuple(int(v * 255) for v in tab[i]) + (255,)
+    else:
+        n = 256
+        lut = np.zeros((257, 4), dtype=np.uint8)
+        for i in range(256):
+            r, g, b = rgb_bytes(colormap(i / 255, name))
+            lut[i] = (r, g, b, 255)
+    # (index floor(N t), t clipped to [0, 1]; NaN and +-inf, which imshow masks, the "bad" color, transparent)
+    idx = np.clip(np.floor(np.where(np.isfinite(t), t, 0.0) * n), 0, n - 1).astype(int)
+    idx = np.where(np.isfinite(F), idx, n)
+    return lut[idx]
+
+
+def png_url(pixels, palette=None):
+    """A data: URL of a PNG: an (h, w, 4) uint8 array of colors, or an (h, w)
+    uint8 array of indices into `palette` [(r, g, b, a), ...]."""
+    import zlib, struct, base64
+    h, w = int(pixels.shape[0]), int(pixels.shape[1])
+    bpp = 1 if palette is not None else 4
+    raw, row = pixels.tobytes(), w * bpp
+    data = b"".join(b"\x00" + raw[i * row:(i + 1) * row] for i in range(h))
+
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+    if palette is not None:
+        head = chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 3, 0, 0, 0))
+        head += chunk(b"PLTE", bytes([v for c in palette for v in c[:3]]))
+        head += chunk(b"tRNS", bytes([c[3] for c in palette]))
+    else:
+        head = chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+    png = b"\x89PNG\r\n\x1a\n" + head + chunk(b"IDAT", zlib.compress(data, 9)) + chunk(b"IEND", b"")
+    return "data:image/png;base64," + base64.b64encode(png).decode("ascii")
+
+
 # (matplotlib's legend locations, by their codes)
 LEGEND_LOCS = ("best", "upper right", "upper left", "lower left", "lower right", "right", "center left", "center right",
                "lower center", "upper center", "center")
@@ -129,6 +197,17 @@ DASHES = {"-": None, "solid": None, "--": "6,4", "dashed": "6,4", ":": "1.5,3",
 
 
 # ------------------------------------------------------------------ numbers
+
+def _raw_float(v):
+    """v as a float for a primitive's data, an integer past the doubles'
+    range as an infinity of its sign (as Sage's xdata records it)."""
+    if v is None:
+        return None
+    try:
+        return float(v)
+    except OverflowError:
+        return math.inf if v > 0 else -math.inf
+
 
 def _finite(v):
     try:
@@ -624,18 +703,31 @@ class Line(Primitive):
 
     def __init__(self, xs, ys, **options):
         super().__init__(**options)
-        self.xs = [_finite(x) for x in xs]
-        self.ys = [_finite(y) for y in ys]
+        # (the coordinates as given, an infinity or NaN kept, as Sage's
+        # xdata and ydata are; drawn without the non-finite ones)
+        self._xdata, self._ydata = list(xs), list(ys)
+        self.xs = [_finite(x) for x in self._xdata]
+        self.ys = [_finite(y) for y in self._ydata]
 
     @property
     def xdata(self):
         """The x coordinates (Sage's Line.xdata)."""
-        return self.xs
+        return self._xdata
 
     @property
     def ydata(self):
         """The y coordinates (Sage's Line.ydata)."""
-        return self.ys
+        return self._ydata
+
+    def _minmax(self):
+        """Sage's extent of the line: Python's min and max of its
+        coordinates (a NaN is passed over unless it comes first, and an
+        infinity counts), or None."""
+        xs = [x for x in self._xdata if x is not None]
+        ys = [y for y in self._ydata if y is not None]
+        if not xs or not ys:
+            return None
+        return (min(xs), max(xs), min(ys), max(ys))
 
     def bbox(self):
         return _bbox(self.xs, self.ys)
@@ -671,8 +763,21 @@ class Points(Primitive):
 
     def __init__(self, xs, ys, **options):
         super().__init__(**options)
-        self.xs = [_finite(x) for x in xs]
-        self.ys = [_finite(y) for y in ys]
+        # (the coordinates as given, infinities kept, as Sage's xdata and
+        # ydata; drawn without the non-finite ones)
+        self._xdata, self._ydata = [_raw_float(x) for x in xs], [_raw_float(y) for y in ys]
+        self.xs = [_finite(x) for x in self._xdata]
+        self.ys = [_finite(y) for y in self._ydata]
+
+    @property
+    def xdata(self):
+        """The x coordinates (Sage's xdata)."""
+        return self._xdata
+
+    @property
+    def ydata(self):
+        """The y coordinates (Sage's ydata)."""
+        return self._ydata
 
     def bbox(self):
         return _bbox(self.xs, self.ys)
@@ -865,8 +970,21 @@ class Polygon(Primitive):
 
     def __init__(self, xs, ys, **options):
         super().__init__(**options)
-        self.xs = [_finite(x) for x in xs]
-        self.ys = [_finite(y) for y in ys]
+        # (the coordinates as given, infinities kept, as Sage's xdata and
+        # ydata; drawn without the non-finite ones)
+        self._xdata, self._ydata = [_raw_float(x) for x in xs], [_raw_float(y) for y in ys]
+        self.xs = [_finite(x) for x in self._xdata]
+        self.ys = [_finite(y) for y in self._ydata]
+
+    @property
+    def xdata(self):
+        """The x coordinates (Sage's xdata)."""
+        return self._xdata
+
+    @property
+    def ydata(self):
+        """The y coordinates (Sage's ydata)."""
+        return self._ydata
 
     def bbox(self):
         return _bbox(self.xs, self.ys)
@@ -1524,27 +1642,30 @@ class Panel:
                 bb = (min(xs), max(xs), min(ys), max(ys))
         xlo, xhi, ylo, yhi = bb if bb else (None, None, None, None)
         m = o.get("margins", 0.0)
+        # (each axis's own margin where set, as autoscale(tight=True) sets it to 0; else the shared one)
+        m_x = o.get("xmargin", m) if o.get("xmargin") is not None else m
+        m_y = o.get("ymargin", m) if o.get("ymargin") is not None else m
         # (matplotlib's autoscaling of a linear axis: a degenerate range
         # widened by 5%, then the margins; an axis without data is 0 to 1)
         mpl = o.get("autoscale") == "matplotlib"
         mx, my = mpl and not xlog, mpl and not ylog
         if mx:
-            xlo, xhi = _mpl_autoscale(xlo, xhi, m)
+            xlo, xhi = _mpl_autoscale(xlo, xhi, m_x)
         if my:
-            ylo, yhi = _mpl_autoscale(ylo, yhi, m)
-        if m and xlo is not None and not mx:
+            ylo, yhi = _mpl_autoscale(ylo, yhi, m_y)
+        if m_x and xlo is not None and not mx:
             if xlog:
-                f = (xhi / xlo) ** m
+                f = (xhi / xlo) ** m_x
                 xlo, xhi = xlo / f, xhi * f
             else:
-                d = (xhi - xlo) * m
+                d = (xhi - xlo) * m_x
                 xlo, xhi = xlo - d, xhi + d
-        if m and ylo is not None and not my:
+        if m_y and ylo is not None and not my:
             if ylog:
-                f = (yhi / ylo) ** m
+                f = (yhi / ylo) ** m_y
                 ylo, yhi = ylo / f, yhi * f
             else:
-                d = (yhi - ylo) * m
+                d = (yhi - ylo) * m_y
                 ylo, yhi = ylo - d, yhi + d
         # (matplotlib's linear axes keep its limits: not the guard below,
         # which widens tiny spans)
