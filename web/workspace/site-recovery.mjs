@@ -53,10 +53,13 @@ export const showCode = (code) => code.match(/.{1,4}/g).join("-");
 /** The seed a typed code stands for: spaces and hyphens dropped, case ignored, exactly 52 base32 characters whose
  * last 4 spare bits are zero (one spelling per code); anything else fails uniformly. */
 export function readSiteCode(typed) {
-  // (ASCII only, checked before case folding: "\u212a" (KELVIN SIGN) lower-cases to "k"; and a non-string is refused
-  //  the same way, never coerced)
-  if (typeof typed !== "string" || /[^\x00-\x7f]/.test(typed)) fail("recovery_failed", FAILED);
-  const c = typed.replace(/[\s-]/g, "").toLowerCase();
+  // (separators dropped first: any whitespace, Unicode's too (a pasted code's no-break or thin spaces), and hyphens.
+  //  What is left must be ASCII, checked before case folding: "\u212a" (KELVIN SIGN) lower-cases to "k". A non-string is
+  //  refused the same way, never coerced)
+  if (typeof typed !== "string") fail("recovery_failed", FAILED);
+  const bare = typed.replace(/[\s-]/g, "");
+  if (/[^\x00-\x7f]/.test(bare)) fail("recovery_failed", FAILED);
+  const c = bare.toLowerCase();
   if (c.length !== CODE_LENGTH) fail("recovery_failed", FAILED);
   const out = new Uint8Array(SEED_BYTES);
   let bits = 0, acc = 0, n = 0;

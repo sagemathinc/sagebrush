@@ -72,6 +72,9 @@ const codeOf = async (f) => { try { await f(); return null; } catch (e) { return
     let got; try { SR.readSiteCode(v); got = "read"; } catch (e) { got = e?.code; }
     ok(got === "recovery_failed", `refused uniformly (recovery_failed): ${what}, never coerced`, got);
   }
+  // (the site label is registered in the one collision table, under its name)
+  const { LABELS } = await import("./e2e/labels.ts");
+  ok(LABELS.siteRecovery === SR.SITE_LABEL, "the site recovery label is registered in e2e/labels.ts, so the one collision check covers it");
   const fresh = SR.newSiteSeed();
   ok(fresh.length === 32 && hex(SR.readSiteCode(SR.codeOfSeed(fresh))) === hex(fresh), "a new seed's code reads back to it");
 }

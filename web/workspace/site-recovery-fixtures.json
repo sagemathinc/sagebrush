@@ -403,6 +403,16 @@
    "seed": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
   },
   {
+   "what": "groups separated by no-break spaces (U+00A0), as some pastes give",
+   "typed": "aaaq eaye auda ocaj bifq ydio b4ib ceqt cqkr mfyy denb wha5 dypq",
+   "seed": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+  },
+  {
+   "what": "groups separated by thin and narrow no-break spaces (U+2009, U+202F)",
+   "typed": " aaaq eaye auda ocaj bifq ydio b4ib ceqt cqkr mfyy denb wha5 dypq",
+   "seed": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+  },
+  {
    "what": "one character short",
    "typed": "aaaqeayeaudaocajbifqydiob4ibceqtcqkrmfyydenbwha5dyp",
    "refused": "recovery_failed"
