@@ -588,13 +588,14 @@ def _xy_prims(G, pairs, t, style, usr):
     width = style["lwd"] if style["lwd"] > 0 else 0.5
     if t == "b":
         # (type "b", R 4.5.3 read from its PDF output: each segment stops 0.1 inch short of both points, whatever
-        # the symbols' size, and one no longer than 0.2 inch isn't drawn; inches on R's default plot region)
+        # the symbols' size; one shorter than 0.2 inch isn't drawn, and one of exactly 0.2 inch is a stroke of no
+        # length (a dot, with round ends); inches on R's default plot region, a hair of slack for rounding)
         sx, sy = usr[1] - usr[0], usr[3] - usr[2]
         for (x0, y0), (x1, y1) in zip(pairs, pairs[1:]):
             if None in (x0, y0, x1, y1):
                 continue
             length = math.hypot((x1 - x0) / sx * _PLOT_IN[0], (y1 - y0) / sy * _PLOT_IN[1])
-            if length <= 2 * _GAP_IN:
+            if length < 2 * _GAP_IN * (1 - 1e-9):
                 continue
             f = _GAP_IN / length
             out.append(G.Line([x0 + f * (x1 - x0), x1 - f * (x1 - x0)], [y0 + f * (y1 - y0), y1 - f * (y1 - y0)],
