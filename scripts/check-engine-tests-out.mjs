@@ -45,24 +45,29 @@ export function engineTestsOut(root = ROOT) {
   const files = walk(engine);
   // (the build scripts: each build.rs, and each target a Cargo.toml's build = names, read below)
   const scripts = new Set(files.filter((f) => f.endsWith(`${sep}build.rs`)));
+  // (files a [lib] or [[bin]] path names: compiled, so read below even under examples/ or benches/)
+  const compiled = new Set();
   for (const f of files.filter((f) => f.endsWith(`${sep}Cargo.toml`))) {
     let table = "";
     const text = readFileSync(f, "utf8");
+    // (comments out, line by line, quoted strings kept: a ] or a path in a comment is no entry)
+    const clean = text.split("\n").map((l) => l.replace(/("(?:[^"\\]|\\.)*"|'[^']*')|#.*$/g, (m, q) => q ?? "")).join("\n");
     // (workspace members and default-members: a TOML array of strings, over any number of lines)
-    for (const m of text.matchAll(/\b(members|default-members)\s*=\s*\[([^\]]*)\]/g)) {
-      const line = text.slice(0, m.index).split("\n").length;
+    for (const m of clean.matchAll(/\b(members|default-members)\s*=\s*\[([^\]]*)\]/g)) {
+      const line = clean.slice(0, m.index).split("\n").length;
       for (const [, dq, sq] of m[2].matchAll(/"([^"]*)"|'([^']*)'/g)) {
         const v = dq ?? sq;
         if (excluded(join(dirname(f), v))) findings.push(`${rel(f)}:${line}: ${m[1]} entry "${v}" lies under a tests/ directory`);
       }
     }
-    text.split("\n").forEach((l, i) => {
+    clean.split("\n").forEach((l, i) => {
       const h = /^\s*\[\[?\s*([^\]]+?)\s*\]\]?/.exec(l);
       if (h) table = h[1];
       // (path = or build = anywhere, a dependency's inline table included)
       for (const [, key, dq, sq] of l.matchAll(/\b(path|build)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
         const v = dq ?? sq;
         if (key === "build") scripts.add(join(dirname(f), v));
+        if (key === "path" && (table === "lib" || table === "bin")) compiled.add(normalize(join(dirname(f), v)));
         if (excluded(join(dirname(f), v)) && !(key === "path" && (table === "test" || table === "bench"))) findings.push(`${rel(f)}:${i + 1}: ${key} = "${v}" points into tests/ (in [${table}])`);
       }
     });
@@ -72,8 +77,14 @@ export function engineTestsOut(root = ROOT) {
       if (/\btests\b/.test(l)) findings.push(`${rel(f)}:${i + 1}: a build script names tests`);
     });
   }
-  // (every .rs file but a crate's own integration tests, examples and benches, which may name tests/ freely)
-  for (const f of files.filter((f) => f.endsWith(".rs") && !/^engine\/[^/]+\/(tests|examples|benches)\//.test(rel(f)))) {
+  // (every .rs file but a crate's own integration tests, examples and benches, which may name tests/ freely; and any
+  // file there that is compiled all the same, by a [lib] or [[bin]] path or a #[path] from a file read here)
+  const queue = [...files.filter((f) => f.endsWith(".rs") && !/^engine\/[^/]+\/(tests|examples|benches)\//.test(rel(f))), ...compiled];
+  const read = new Set();
+  while (queue.length) {
+    const f = queue.shift();
+    if (read.has(f) || !existsSync(f) || !statSync(f).isFile()) continue;
+    read.add(f);
     readFileSync(f, "utf8").split("\n").forEach((l, i) => {
       // (an include or #[path] resolved, from the file's directory or, for #[path] in a non-root module, from its
       // module directory: either reaching an excluded tests/ is a finding)
@@ -82,6 +93,7 @@ export function engineTestsOut(root = ROOT) {
         args.add(p);
         const from = [dirname(f), join(dirname(f), basename(f, ".rs"))];
         if (from.some((d) => excluded(join(d, p)))) findings.push(`${rel(f)}:${i + 1}: ${what.replace(/\s+/g, "")} "${p}" reaches a tests/ directory`);
+        if (what.startsWith("#")) for (const d of from) queue.push(normalize(join(d, p)));
       }
       // (any other string naming a tests/ path: its base can't be known, an env!("CARGO_MANIFEST_DIR") join say, so
       // this is conservative and may report a src/tests/ path that is kept; an include's own argument is judged above)

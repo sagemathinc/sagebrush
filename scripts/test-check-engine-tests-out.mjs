@@ -55,6 +55,11 @@ try {
     ["G3: a [lib] path outside src/ whose file includes ../tests/", { "engine/c/Cargo.toml": base["engine/c/Cargo.toml"].replace("[dependencies]", '[lib]\npath = "lib/mod.rs"\n\n[dependencies]'), "engine/c/lib/mod.rs": 'include!("../tests/gen.rs");\n' }, /engine\/c\/lib\/mod\.rs:1: include!\( "\.\.\/tests\/gen\.rs" reaches/],
     ["G4: a workspace members entry under tests/ (over several lines)", { "engine/Cargo.toml": '[workspace]\nmembers = [\n  "c",\n  "c4/tests/inner",\n]\n' }, /engine\/Cargo\.toml:2: members entry "c4\/tests\/inner" lies under a tests\/ directory/],
     ["G4: a default-members entry under tests/, single-quoted", { "engine/Cargo.toml": "[workspace]\nmembers = ['c']\ndefault-members = ['c/tests/x']\n" }, /default-members entry "c\/tests\/x"/],
+    ["T3: a #[path] in a non-root module, reaching tests/ only from its module directory", { "engine/c/src/m.rs": '#[path = "../../tests/t.rs"]\nmod t;\n' }, /engine\/c\/src\/m\.rs:1: #\[path= "\.\.\/\.\.\/tests\/t\.rs" reaches/],
+    ["N1: a [lib] path under examples/ whose file includes tests/", { "engine/c/Cargo.toml": base["engine/c/Cargo.toml"].replace("[dependencies]", '[lib]\npath = "examples/lib.rs"\n\n[dependencies]'), "engine/c/examples/lib.rs": 'include!("../tests/gen.rs");\n' }, /engine\/c\/examples\/lib\.rs:1: include!\(/],
+    ["N2: a [[bin]] path under benches/ whose file includes tests/", { "engine/c/Cargo.toml": base["engine/c/Cargo.toml"] + '\n[[bin]]\nname = "b"\npath = "benches/main.rs"\n', "engine/c/benches/main.rs": 'include!("../tests/gen.rs");\n' }, /engine\/c\/benches\/main\.rs:1: include!\(/],
+    ["N3: a #[path] from src/ to a file under examples/ that includes tests/", { "engine/c/src/m.rs": '#[path = "../examples/shared.rs"]\nmod shared;\n', "engine/c/examples/shared.rs": 'const X: &str = include_str!("../tests/fixture.txt");\n' }, /engine\/c\/examples\/shared\.rs:1: include_str!\(/],
+    ["N4: a ] in a comment inside members doesn't end it", { "engine/Cargo.toml": '[workspace]\nmembers = [\n  "c",  # the core ] crate\n  "c4/tests/inner",\n]\n' }, /members entry "c4\/tests\/inner"/],
     ["a string naming a tests/ path", { "engine/c/src/m.rs": 'const P: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data.bin");\n' }, /the string "\/tests\/data\.bin" names a tests\/ path/],
   ];
   cases.forEach(([what, extra, want], i) => {
