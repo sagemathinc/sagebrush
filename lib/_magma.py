@@ -5988,8 +5988,38 @@ def _type(x):
 
 
 _IN_MAP_TYPE = [0]
-_MAP_NAMED = [None]
-_MAP_DEPTH = [0]
+
+
+def _map_name(x):
+    """The map x's type name, Map[domain, codomain], a map that is its domain
+    or codomain named in full too, as Magma's (Map[Map[SeqEnum[RngIntElt],
+    RngInt], RngInt]).  Without recursion, each map once: a chain of 1450
+    maps, or maps of maps on both sides (map< M -> M | ... > twenty times,
+    whose name would double at each level), stays linear and within the
+    interpreter's stack; a name past a few kB is plain Map."""
+    named, stack, open_ = {}, [x], set()
+    while stack:
+        m = stack[-1]
+        if id(m) in named:
+            stack.pop()
+            continue
+        if id(m) not in open_:
+            open_.add(id(m))
+            stack.extend(y for y in (m.dom, m.cod) if isinstance(y, MMap) and id(y) not in named and id(y) not in open_)
+            continue
+        stack.pop()
+
+        def part(y):
+            if isinstance(y, MMap):
+                return named.get(id(y), "Map")
+            _IN_MAP_TYPE[0] += 1
+            try:
+                return _ext_type(y)
+            finally:
+                _IN_MAP_TYPE[0] -= 1
+        t = "Map[%s, %s]" % (part(m.dom), part(m.cod))
+        named[id(m)] = t if len(t) <= 4096 else "Map"
+    return named[id(x)]
 
 
 def _ext_type(x):
@@ -6034,41 +6064,8 @@ def _ext_type(x):
         return "RngUPol[%s]" % _ring_cat(x.base_ring())
     if isinstance(x, MMap):
         # (a map in a collection that is a map's domain or codomain is plain Map, as Magma names it,
-        # Map[SeqEnum[Map], RngInt]; a map that is the domain or codomain itself is named in full,
-        # Map[Map[SeqEnum[RngIntElt], RngInt], RngInt]: so maps of maps nested deep are named in one pass)
-        if _IN_MAP_TYPE[0]:
-            return "Map"
-
-        def part(y):
-            if isinstance(y, MMap):
-                # (a chain of maps, each the next one's domain, named to a fixed depth: its full name would pass
-                # the few kB below anyway, and a deeper descent would pass the interpreter's stack)
-                if _MAP_DEPTH[0] >= 256:
-                    return "Map"
-                _MAP_DEPTH[0] += 1
-                try:
-                    return _ext_type(y)
-                finally:
-                    _MAP_DEPTH[0] -= 1
-            _IN_MAP_TYPE[0] += 1
-            try:
-                return _ext_type(y)
-            finally:
-                _IN_MAP_TYPE[0] -= 1
-        # (each map named once per error, and a name past a few kB plain Map: a map of maps on both sides, M :=
-        # map< M -> M | ... > k times, would double its name at each level)
-        top = _MAP_NAMED[0] is None
-        if top:
-            _MAP_NAMED[0] = {}
-        try:
-            named = _MAP_NAMED[0]
-            if id(x) not in named:
-                t = "Map[%s, %s]" % (part(x.dom), part(x.cod))
-                named[id(x)] = t if len(t) <= 4096 else "Map"
-            return named[id(x)]
-        finally:
-            if top:
-                _MAP_NAMED[0] = None
+        # Map[SeqEnum[Map], RngInt]; a map that is the domain or codomain itself is named in full, _map_name)
+        return "Map" if _IN_MAP_TYPE[0] else _map_name(x)
     if isinstance(x, MRec):
         return "Rec"
     if getattr(type(x), "_lazy_magma_type", None) is not None:

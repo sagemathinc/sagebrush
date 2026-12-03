@@ -2953,4 +2953,7 @@ test("a map of maps on both sides is named in its error in one pass, a long name
   const dout = deep.stdout.replace(/\s+/g, " ");
   assert.match(dout, /Bad argument types Argument types given: Map\[Map\[/, dout.slice(0, 400));
   assert.ok(!dout.includes("RecursionError") && dout.includes("continued"), dout.slice(-400));
+  // (301 maps in a chain, 3919 characters: named in full, as Magma's)
+  const full = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: "Z := Integers(); M := map<Z -> Z | x :-> x>;\nfor i in [1..300] do M := map<M -> Z | x :-> 0>; end for;\n-M;\n", encoding: "utf8", timeout: WALL(60000) });
+  assert.equal((full.stdout.match(/Map\[/g) || []).length, 301, full.stdout.slice(0, 400));
 });
