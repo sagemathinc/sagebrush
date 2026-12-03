@@ -59,6 +59,10 @@ const otpOf = (s: string) => s.match(/One-time password[^:]*: ([0-9A-Z-]+)/)?.[1
   // (running on one sample, then free on the next: never an earlier sample's "running")
   s = sample(["absent", "held", "free", "free", "free", "free"], ["armed", "armed", "armed"]);
   ok(s.rec === "armed" && !s.running && s.reads === 3, `sample: running on one sample, free on the next: not running (${JSON.stringify(s)})`);
+  // (no lock file, "clean" read, then a first serve that started, wrote "armed" and crashed during the read: the lock
+  // file there after, free; taken again, the crashed server's "armed", never the stale "clean")
+  s = sample(["absent", "free", "free", "free", "free", "free"], ["clean", "armed", "armed"]);
+  ok(s.rec === "armed" && !s.running && s.reads === 3, `sample: a first serve started and crashed during the read: never the stale "clean" (${JSON.stringify(s)})`);
   s = sample(["held", "absent", "held", "absent", "held", "absent"], ["a", "b", "c"]);
   ok(s.rec === "c" && !s.running && s.probes === 6, "sample: a server that keeps changing: three samples, then the last pair");
 }

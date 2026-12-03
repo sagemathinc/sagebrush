@@ -162,16 +162,18 @@ export function takeLock(file: string, waitMs = 250): Database | null {
 /** check's disk-state sample: `read()` and whether a server runs, taken together, without holding the server lock
  * across the read (a slow read under it would refuse a serve starting then, and a second check would take it for a
  * running server).  `probe` takes the lock and lets it go at once: "free", "held" (a server holds it) or "absent" (no
- * lock file).  A sample is the lock probed, the record read, the lock probed again; it stands when both probes agree.
+ * lock file).  A sample is the lock probed, the record read, the lock probed again; it stands when both probes say the
+ * same (no lock file before and a free lock after is a first server that started, and maybe crashed, during the read).
  * Not running with an unclean record (`unclean`), it is taken again: a server that started and stopped cleanly during
  * the read wrote "clean" since, while a crashed server's "armed" stays.  At most three samples; each its own pair.
  */
 export function sampleRecord<R>(probe: () => "free" | "held" | "absent", read: () => R, unclean: (rec: R) => boolean): { rec: R; running: boolean } {
   for (let tries = 0; ; tries++) {
-    const before = probe() === "held";
+    const before = probe();
     const rec = read();
-    const running = probe() === "held";
-    if ((running === before && (running || !unclean(rec))) || tries >= 2) return { rec, running };
+    const after = probe();
+    const running = after === "held";
+    if ((after === before && (running || !unclean(rec))) || tries >= 2) return { rec, running };
   }
 }
 
