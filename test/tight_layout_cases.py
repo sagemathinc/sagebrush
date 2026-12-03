@@ -178,4 +178,31 @@ axs[1].set_yticks([0, 1], labels=[r"\\$1 and \\$2", "plain"])
 fig.tight_layout()
 out = layout(fig)
 """),
+    # (each axis's own font sizes: an x label's or the x tick labels' size moves only the bottom margin)
+    ("xlabel_fontsize", """
+fig, ax = plt.subplots()
+ax.set_xlabel("x", fontsize=12)
+ax.set_ylabel("y")
+fig.tight_layout()
+out = layout(fig)
+"""),
+    ("xtick_labelsize", """
+fig, ax = plt.subplots()
+ax.tick_params(axis="x", labelsize=12)
+fig.tight_layout()
+out = layout(fig)
+"""),
+    # (a figure title's own size, and a title's pad=)
+    ("suptitle_fontsize", """
+fig, ax = plt.subplots()
+fig.suptitle("Main title", fontsize=17.28)
+fig.tight_layout()
+out = layout(fig)
+"""),
+    ("title_pad", """
+fig, ax = plt.subplots()
+ax.set_title("Title", pad=18)
+fig.tight_layout()
+out = layout(fig)
+"""),
 ]

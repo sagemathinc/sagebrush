@@ -157,7 +157,7 @@ def axes_tight_bbox(ax, dpi):
         boxes = [b for b in xl if _sized(b)]
         if ax["xlabel"]:
             below = _union(xl + [sp["bottom"]])[1]
-            b = text_box(ax["xlabel"], ax["label_size"], dpi, (x0 + x1) / 2, below - ax["xlabelpad"] * pt, "center", "top")
+            b = text_box(ax["xlabel"], ax["xlabel_size"], dpi, (x0 + x1) / 2, below - ax["xlabelpad"] * pt, "center", "top")
             if _sized(b):
                 cx = (b[0] + b[2]) / 2 - 0.5
                 boxes.append((cx, b[1], cx + 1.0, b[3]))
@@ -168,7 +168,7 @@ def axes_tight_bbox(ax, dpi):
         ybox = [b for b in yl if _sized(b)]
         if ax["ylabel"]:
             left = _union(yl + [sp["left"]])[0]
-            b = text_box(ax["ylabel"], ax["label_size"], dpi, left - ax["ylabelpad"] * pt, (y0 + y1) / 2, "center", "bottom", 90.0, "anchor")
+            b = text_box(ax["ylabel"], ax["ylabel_size"], dpi, left - ax["ylabelpad"] * pt, (y0 + y1) / 2, "center", "bottom", 90.0, "anchor")
             if _sized(b):
                 cy = (b[1] + b[3]) / 2 - 0.5
                 ybox.append((b[0], cy, b[2], cy + 1.0))
@@ -279,8 +279,9 @@ def _layout_input(ax, dpi):
     p = position(ax)
     box = (p.x0 * W * dpi, p.y0 * H * dpi, p.x1 * W * dpi, p.y1 * H * dpi)
     o, sizes = ax._opts, ax._style["_sizes"]
-    tick = _pt(o.get("tick_size", sizes["tick_size"]))
-    label = _pt(o.get("label_size", sizes["label_size"]))
+    # (each axis's own sizes, as set_xlabel, set_ylabel and tick_params(axis=) give them; else the defaults)
+    xtick, ytick = (_pt(o.get("_%stick_size" % a, sizes["tick_size"])) for a in ("x", "y"))
+    xlabel, ylabel = (_pt(o.get("_%slabel_size" % a, sizes["label_size"])) for a in ("x", "y"))
     title = o.get("title")
     return dict(
         box=box, axison=o.get("axes", True) is not False,
@@ -289,13 +290,13 @@ def _layout_input(ax, dpi):
         xtick_marks=True, ytick_marks=True,
         xtick_len=float(rcParams["xtick.major.size"]), ytick_len=float(rcParams["ytick.major.size"]),
         xtick_pad=float(rcParams["xtick.major.pad"]), ytick_pad=float(rcParams["ytick.major.pad"]),
-        xtick_size=tick, ytick_size=tick,
+        xtick_size=xtick, ytick_size=ytick,
         xrot=float(o.get("xtick_rotation") or 0), yrot=float(o.get("_ytick_rotation") or 0),
-        xlabel=o.get("xlabel") or "", ylabel=o.get("ylabel") or "", label_size=label,
+        xlabel=o.get("xlabel") or "", ylabel=o.get("ylabel") or "", xlabel_size=xlabel, ylabel_size=ylabel,
         xlabelpad=float(rcParams["axes.labelpad"]),
         ylabelpad=_pt(o["ylabel_pad"]) if o.get("ylabel_pad") is not None else float(rcParams["axes.labelpad"]),
         titles=[(title, "center", _pt(o.get("title_size", sizes["title_size"])))] if title else [],
-        titlepad=float(rcParams["axes.titlepad"]), spines={})
+        titlepad=float(o["_title_pad"]) if o.get("_title_pad") is not None else float(rcParams["axes.titlepad"]), spines={})
 
 
 def tight_layout(fig, pad=1.08, h_pad=None, w_pad=None, rect=None):
@@ -343,8 +344,9 @@ def tight_layout(fig, pad=1.08, h_pad=None, w_pad=None, rect=None):
     W, H = fig._size
     sup = None
     if fig._suptitle:
-        from matplotlib.pyplot import _rc_size
-        size = _pt(_rc_size("figure.titlesize", "large"))
+        from matplotlib.pyplot import _rc_size, _size_px
+        given = getattr(fig, "_suptitle_size", None)
+        size = _pt(_size_px(given, 12) if given is not None else _rc_size("figure.titlesize", "large"))
         b = text_box(fig._suptitle, size, dpi, 0.0, 0.0, "center", "top")
         sup = (b[3] - b[1]) / (H * dpi) if b else None
     font = float(rcParams["font.size"])

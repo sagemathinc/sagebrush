@@ -969,22 +969,29 @@ class Axes:
         self._opts["title"] = str(s)
         size = kw.get("size", (fontsize or {}).get("fontsize") if isinstance(fontsize, dict) else fontsize)
         self._opts["title_size"] = _size_px(size, 12) if size is not None else _rc_size("axes.titlesize", "large")
+        # (the title's distance from the Axes, in points, as matplotlib's pad=; tight_layout measures it)
+        if kw.get("pad") is not None:
+            self._opts["_title_pad"] = float(kw["pad"])
 
     def set_xlabel(self, s, fontsize=None, **kw):
         self._opts["xlabel"] = str(s)
         if (fontsize or kw.get("size")) is not None:
-            self._opts["label_size"] = _size_px(fontsize or kw.get("size"), 10)
+            self._opts["label_size"] = self._opts["_xlabel_size"] = _size_px(fontsize or kw.get("size"), 10)
 
     def set_ylabel(self, s, fontsize=None, labelpad=None, **kw):
         self._opts["ylabel"] = str(s)
         if (fontsize or kw.get("size")) is not None:
-            self._opts["label_size"] = _size_px(fontsize or kw.get("size"), 10)
+            self._opts["label_size"] = self._opts["_ylabel_size"] = _size_px(fontsize or kw.get("size"), 10)
         if labelpad is not None:
             self._opts["ylabel_pad"] = float(labelpad) * PT
 
     def tick_params(self, axis="both", labelsize=None, **kw):
         if labelsize is not None:
+            # (each axis's own size kept too, for tight_layout's measure: matplotlib's are per axis)
             self._opts["tick_size"] = _size_px(labelsize, 10)
+            for a in ("x", "y"):
+                if axis in (a, "both"):
+                    self._opts["_%stick_size" % a] = self._opts["tick_size"]
         if kw.get("labelrotation") is not None and axis in ("x", "both"):
             self._opts["xtick_rotation"] = float(kw["labelrotation"])
         if kw.get("labelrotation") is not None and axis in ("y", "both"):
@@ -1192,7 +1199,7 @@ class Axes:
         self._opts["_xticks_given"] = list(ticks)
         self._opts["xticks"] = [float(t) for t in ticks]
         if labels is not None:
-            self._opts["xticklabels"] = [str(s) for s in labels]
+            self._opts["xticklabels"] = self._fixed_labels("x", labels)
             # (Text properties for the labels: rotation=45)
             if kw.get("rotation") is not None:
                 self._opts["xtick_rotation"] = _rotation(kw["rotation"])
@@ -1202,7 +1209,7 @@ class Axes:
         self._opts["_yticks_given"] = list(ticks)
         self._opts["yticks"] = [float(t) for t in ticks]
         if labels is not None:
-            self._opts["yticklabels"] = [str(s) for s in labels]
+            self._opts["yticklabels"] = self._fixed_labels("y", labels)
             # (Text properties for the labels: rotation=45)
             if kw.get("rotation") is not None:
                 self._opts["_ytick_rotation"] = _rotation(kw["rotation"])
@@ -1212,13 +1219,22 @@ class Axes:
         from matplotlib._axes_geometry import ticks_view
         ticks_view(self, a, ticks)
 
+    def _fixed_labels(self, a, labels):
+        """Labels for an axis's fixed ticks (set_xticks): as many as there are ticks, else matplotlib's ValueError"""
+        labels = [str(s) for s in labels]
+        ticks = self._opts.get(a + "ticks")
+        if ticks is not None and len(ticks) != len(labels):
+            raise ValueError("The number of FixedLocator locations (%d), usually from a call to set_ticks, does not "
+                             "match the number of labels (%d)." % (len(ticks), len(labels)))
+        return labels
+
     def set_xticklabels(self, labels, **kw):
-        self._opts["xticklabels"] = [str(s) for s in labels]
+        self._opts["xticklabels"] = self._fixed_labels("x", labels)
         if kw.get("rotation") is not None:
             self._opts["xtick_rotation"] = _rotation(kw["rotation"])
 
     def set_yticklabels(self, labels, **kw):
-        self._opts["yticklabels"] = [str(s) for s in labels]
+        self._opts["yticklabels"] = self._fixed_labels("y", labels)
         if kw.get("rotation") is not None:
             self._opts["_ytick_rotation"] = _rotation(kw["rotation"])
 
@@ -1605,6 +1621,9 @@ class Figure:
 
     def suptitle(self, s, **kw):
         self._suptitle = str(s)
+        # (its size, as fontsize= or size= gives it, for tight_layout's measure)
+        size = kw.get("fontsize", kw.get("size"))
+        self._suptitle_size = size
 
     def tight_layout(self, **kw):
         """Subplot parameters that leave room for each subplot's tick labels, axis labels and title, as matplotlib's
