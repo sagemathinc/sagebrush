@@ -617,13 +617,17 @@ function promptFront(argv: string[], limits: LimitsText): Promise<number> {
   const press = () => {
     const now = Date.now();
     if (intr === null) return die("SIGINT");
-    if ((Atomics.load(intr, 0) & 1) !== 0 && now - last < 2000) {
-      if (now - last < GRACE) return;
-      return die("SIGINT");
-    }
+    // (within GRACE of the last press: the same press, whether or not the input has seen the first yet; a tap that
+    // came after its KeyboardInterrupt, while the input was still ending, would otherwise be left set for the next)
+    if (now - last < GRACE) return;
+    if ((Atomics.load(intr, 0) & 1) !== 0 && now - last < 2000) return die("SIGINT");
     last = now;
     Atomics.or(intr, 0, 1); // (bit 0, Ctrl-C: the word's other bits left, src/runtime/interrupt.ts)
     Atomics.notify(intr, 0); // (a time.sleep waits on the flag)
+  };
+  // (the Ctrl-C bit cleared: before an input runs and when it has run, so that a press never outlives its input)
+  const clearPress = () => {
+    if (intr !== null) Atomics.and(intr, 0, ~1);
   };
   // (a SIGINT while the prompt waits for an input comes from kill, not the key (readline has that): it ends the
   // process as before, its figures removed)
@@ -764,9 +768,13 @@ function promptFront(argv: string[], limits: LimitsText): Promise<number> {
               // read-only home: no history
             }
           }
+          // (a Ctrl-C belongs to the input it was pressed in: none is left set for this one, and none it leaves set,
+          // unseen by a call that doesn't poll, reaches the next; at the prompt a Ctrl-C only redraws, as CPython's)
+          clearPress();
           busy = true;
           const m = await ask({ run: src });
           busy = false;
+          clearPress();
           const st = m.step!;
           ps1 = st.ps1;
           ps2 = st.ps2;

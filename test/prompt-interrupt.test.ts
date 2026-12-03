@@ -167,6 +167,28 @@ test("a double tap (two Ctrl-C 50 ms apart) is one press: one KeyboardInterrupt,
   assert.equal(r.ended?.code, 0, r.out);
 });
 
+test("a Ctrl-C that a call never saw ends with its input: the next input runs without a KeyboardInterrupt", { skip: !hasScript && "no script(1)", timeout: 180000 }, async () => {
+  // (a regular expression that backtracks for seconds and does not look at the flag: the press is set while it runs,
+  // and the input ends without having seen it; at the prompt a Ctrl-C only redraws, as CPython's, so the next input,
+  // sent once the prompt is back, must run as if none had been pressed)
+  const r = await prompt([], [
+    { until: />>> $/, ms: 30000 },
+    { send: "import re\r" },
+    { until: />>> $/ },
+    { send: "re.match(r'(a+)+$', 'a' * 25 + 'b')\r" },
+    { wait: 1000 },
+    { press: true },
+    { until: />>> $/, ms: 150000 },
+    { send: "print('next ran')\r" },
+    { until: /next ran\n>>> $/ },
+    { send: "exit()\r" },
+  ]);
+  const next = r.out.indexOf("print('next ran')");
+  assert.ok(next >= 0 && /next ran\n/.test(r.out.slice(next)), r.out);
+  assert.doesNotMatch(r.out.slice(next), /KeyboardInterrupt/, r.out);
+  assert.equal(r.ended?.code, 0, r.out);
+});
+
 test("the terminal leaves raw mode however the prompt's front ends, an uncaught exception included", { skip: !hasScript && "no script(1)", timeout: 90000 }, async () => {
   // (a preload throws on this process's main thread once the front has put the terminal in raw mode, and reports at
   // the exit, after the front's own handlers, whether the terminal was put back; stty then reads the terminal itself)
