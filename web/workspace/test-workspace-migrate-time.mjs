@@ -15,9 +15,14 @@
 // to the migration differed by machine type (about 3x on AMD, 7.4x on an
 // n2 Xeon), so it was dropped.  On e2-standard-4 a sound migrator's longest
 // task took 925-1194 ms and failed the old fixed 1000 ms limit twice (Dec 3
-// 2026).  Measured here: longest / calibration 3.2-3.6, unthrottled and under
-// 2x and 3x CPU throttling (Emulation.setCPUThrottlingRate); a move doing
-// three extra synchronous copies of the file, 7.3-7.9, and it fails.
+// 2026).  longest / calibration, measured unthrottled and under CPU throttling
+// (Emulation.setCPUThrottlingRate): 3.2-3.6 on an AMD EPYC, about 6.1 on an
+// n2 Xeon.  The ratio still depends on the CPU family, so the multiples cover
+// the larger with about 30% margin (8 for the task, 9 for the timer).  Without
+// that margin, an e2 run at its observed 1194 ms would still fail.  The cost:
+// on AMD a move doing three extra synchronous copies of the file (7.3-7.9x)
+// now passes; one that stops yielding or does several times the work still
+// fails on every shape.
 // THROTTLE=N runs it under N-fold CPU throttling.  The figures are printed.
 //   CHROME=google-chrome bun web/workspace/test-workspace-migrate-time.mjs
 import { spawn } from "node:child_process";
@@ -27,7 +32,7 @@ import { join } from "node:path";
 import { devtoolsPort } from "../test-port.mjs";
 
 const MAX_MS = Number(process.env.MAX_MS) || 1000;
-const TASK_RATIO = 5, LATE_RATIO = 6;
+const TASK_RATIO = 8, LATE_RATIO = 9;
 const here = new URL(".", import.meta.url).pathname;
 const site = mkdtempSync(join(tmpdir(), "sb-ws-time-site-"));
 const built = await Bun.build({ entrypoints: [join(here, "index.ts")], outdir: site, naming: "ws.js", target: "browser", format: "esm" });
