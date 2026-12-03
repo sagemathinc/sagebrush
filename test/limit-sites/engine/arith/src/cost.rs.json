@@ -1,0 +1,17 @@
+{
+ "engine/arith/src/cost.rs :: the_estimates_sums_and_products_saturate :: assert_eq!(size_product(&[usize::MAX, usize::MAX, 2]), u64::MAX); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "test code: the work estimates' saturating sum and size product checked at the integer limits (not caps)"
+ },
+ "engine/arith/src/cost.rs :: the_estimates_sums_and_products_saturate :: assert_eq!(u, Units([u64::MAX; FAMILIES])); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "test code: the work estimates' saturating sum and size product checked at the integer limits (not caps)"
+ },
+ "engine/arith/src/cost.rs :: the_estimates_sums_and_products_saturate :: let mut u = Units([u64::MAX - 1; FAMILIES]); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "test code: the work estimates' saturating sum and size product checked at the integer limits (not caps)"
+ }
+}
