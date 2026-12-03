@@ -8,7 +8,9 @@
 # The artifact (web/cloud/deploy/artifact.mjs): dev/output and prod/output (cf build's Build Output for each mode),
 # files-prod/output (the files Worker's, for PROD), engine/<id>/ (the engine), RELEASE.json, STAMP.json, MANIFEST.json.
 # Its one change to cf build's output: `domains` removed from dev/'s worker.config.json (stripDomains), recorded with
-# both hashes.  The site serves what the build makes: KaTeX from node_modules and the icons from web/icons (web/build.ts),
+# both hashes.  When the commit has web/cloud/keys, also keys-dev/output (the keys Worker's DEV Build Output,
+# build-keys.sh), with its own domains removed the same way (stripKeysDomains); its build failing never fails this one
+# (the keys Worker is fail-safe).  The site serves what the build makes: KaTeX from node_modules and the icons from web/icons (web/build.ts),
 # and nothing under /atlas or /demo.
 set -euo pipefail
 REPO=${1:?checkout}; OUT=${2:?out-dir}; RUN_ID=${3:?run-id}
@@ -101,8 +103,18 @@ mkdir -p "$OUT/prod" && cp -a web/cloud/site/.cloudflare/output "$OUT/prod/outpu
 cfbuild web/cloud/files
 mkdir -p "$OUT/files-prod" && cp -a web/cloud/files/.cloudflare/output "$OUT/files-prod/output"
 mkdir -p "$OUT/engine" && cp -a "web/dist/engine/$E" "$OUT/engine/$E"
+
+# --- the keys Worker (DEV only), when the commit has web/cloud/keys: after the site's builds, in a process of its own
+# and bounded, so its failure is recorded (MANIFEST's keys: "build failed", no keys-dev/) and the site's artifact goes on
+# exactly as without it; the deploy's keys job reports it, after the site's deploy
+if [ "$(git ls-tree -d --name-only "$SHA" web/cloud/keys)" = web/cloud/keys ]; then
+  if timeout 900 bash web/cloud/deploy/build-keys.sh . "$SHA" web/cloud/site "$OUT/keys-dev"; then KEYS=built
+  else rm -rf "$OUT/keys-dev"; KEYS="build failed"; echo "keys Worker: its build failed; the artifact has no keys-dev/, and the site's goes on without it" >&2; fi
+else
+  KEYS=absent; echo "keys Worker: not in this commit"
+fi
 chmod -R a-x+X "$OUT"
 
-# --- the one transform, then the MANIFEST
-node web/cloud/deploy/make-artifact.mjs "$OUT" "$SHA" "$SHA" "$E" "$RUN_ID"
+# --- the transforms (the site's, and the keys Worker's when it was built), then the MANIFEST
+node web/cloud/deploy/make-artifact.mjs "$OUT" "$SHA" "$SHA" "$E" "$RUN_ID" "$KEYS"
 echo "artifact: $(du -sh "$OUT" | cut -f1), engine $E"

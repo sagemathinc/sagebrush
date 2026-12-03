@@ -1,17 +1,18 @@
 // The one open issue for the automatic DEV deploy (dev-auto-deploy r3 §6): on a stop, a failure, a rollback or an
 // unknown outcome, the job comments on the open issue labelled auto-dev, or opens it.  Never more than one is open,
 // and only a person closes it (the merge manager, when clearing the stop).  GITHUB_TOKEN with issues: write only.
-//   note({ gh, repo, title, body }) -> "commented #n" | "opened #n"
+//   note({ gh, repo, title, body, open }) -> "commented #n" | "opened #n" | null (open: false and none is open: the
+//     keys Worker's failures, keys-dev.mjs, are a line on the issue already open, never a new one: they stop nothing)
 //   node web/cloud/deploy/issue.mjs <payload.json> <what>      (env GITHUB_TOKEN, REPO, RUN_URL)
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { makeGitHub } from "../auto-dev/github.mjs";
 // (a comment's text: no backticks, no @-mentions, no control characters)
-const plain = (s) => String(s).replace(/`/g, "'").replace(/@/g, "@\u200b").replace(/[\u0000-\u001f\u007f]/g, " ");
+export const plain = (s) => String(s).replace(/`/g, "'").replace(/@/g, "@\u200b").replace(/[\u0000-\u001f\u007f]/g, " ");
 
 export const LABEL = "auto-dev";
 
-export async function note({ gh, repo, title, body }) {
+export async function note({ gh, repo, title, body, open: openIfNone = true }) {
   const open = await gh.list(`/repos/${repo}/issues?state=open&labels=${LABEL}`, null);
   if (!open.complete) throw new Error("the open auto-dev issues weren't all read");
   const mine = open.items.filter((i) => !i.pull_request).sort((a, b) => a.number - b.number);
@@ -20,6 +21,7 @@ export async function note({ gh, repo, title, body }) {
     if (r.status !== 201) throw new Error(`comment on #${mine[0].number}: ${r.status}`);
     return `commented #${mine[0].number}`;
   }
+  if (!openIfNone) return null;
   const r = await gh.send("POST", `/repos/${repo}/issues`, { title, body, labels: [LABEL] });
   if (r.status !== 201) throw new Error(`open the auto-dev issue: ${r.status}`);
   return `opened #${r.data.number}`;

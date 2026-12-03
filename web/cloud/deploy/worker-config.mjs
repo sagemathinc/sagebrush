@@ -14,7 +14,10 @@
 // dev-output.expected.json (gates.mjs stops on a cloudflare.config.ts change anyway).
 //   checkDevOutput(outputDir, expected) -> { name, bindings }   (outputDir: <artifact>/dev/output; expected: the
 //                                                                 parsed dev-output.expected.json)
-//   stripDomains(workerConfigText) -> text                       (the build job, DEV output only)
+//   stripDomains(workerConfigText[, domain]) -> text             (the build job, DEV output only; the keys Worker's
+//                                                                 with KEYS_DOMAIN)
+//   checkKeysOutput(outputDir, expected) -> { name, bindings }   (the keys Worker's DEV output, keys-dev/output,
+//                                                                 against keys-dev-output.expected.json; below)
 import { readdirSync, readFileSync, lstatSync } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -24,10 +27,11 @@ export const ALLOWED = ["assets", "compatibilityDate", "env", "exports", "manife
 export const PROD = { names: ["sagebrush-site", "sagebrush-share", "sagebrush-files"], d1Ids: ["45ab1876-8005-4aeb-a6bb-dce86856eb2f"], origins: ["https://sagebrush.space", "https://files.cocalcusercontent.com"] };
 
 // The build job's one change to cf build's DEV output: `domains` removed, and nothing else (it must be exactly
-// ["dev.sagebrush.space"] before).  Returns the new text.
-export function stripDomains(text) {
+// ["dev.sagebrush.space"] before).  Returns the new text.  The keys Worker's DEV output gets the same change, with its
+// own domain (KEYS_DOMAIN), as a second, separately named transform (make-artifact.mjs).
+export function stripDomains(text, domain = "dev.sagebrush.space") {
   const w = JSON.parse(text);
-  if (!isDeepStrictEqual(w.domains, ["dev.sagebrush.space"])) throw new Error(`cf build's DEV domains are ${JSON.stringify(w.domains)}, not ["dev.sagebrush.space"]`);
+  if (!isDeepStrictEqual(w.domains, [domain])) throw new Error(`cf build's DEV domains are ${JSON.stringify(w.domains)}, not ${JSON.stringify([domain])}`);
   delete w.domains;
   return JSON.stringify(w);
 }
@@ -81,4 +85,45 @@ export function checkDevOutput(outputDir, expected) {
     throw new Error(`the Worker's control data differs from dev-output.expected.json: ${diff.join(", ")}`);
   }
   return { name: w.name, bindings: Object.keys(w.env).length };
+}
+
+// ---- the keys Worker (web/cloud/keys, the signer origin), DEV only: sagebrush-keys-dev, built by build-keys.sh into
+// the artifact's keys-dev/output.  Its own reviewed control data (keys-dev-output.expected.json), compared exactly,
+// like the site's, in exactly one of two reviewed forms: `worker`, one text binding (its own origin); or
+// `workerWithSite`, the same plus exactly one service binding SITE to sagebrush-site-dev's SignerGate entrypoint (the
+// signer's way into the site).  No other service, entrypoint or binding; no domains or routes, no secret, and no static
+// assets at all (the site's would make its pages same-origin with the signer).  workersDev and previewUrls are in both
+// forms, each false: with --prebuilt a missing field is cf's default, which turns the workers.dev name and preview URLs
+// on, so neither is ever stripped.  Checked by keys-dev.mjs in the keys job only: a keys Worker that isn't the
+// reviewed one is a keys failure, never the site's.
+export const KEYS_WORKER = "sagebrush-keys-dev";
+export const KEYS_DOMAIN = "keys-dev.sagebrush.space";
+export const KEYS_ALLOWED = ["compatibilityDate", "env", "manifest", "name", "previewUrls", "workersDev"];
+
+export function checkKeysOutput(outputDir, expected) {
+  const want = (dir, names) => {
+    const got = entries(dir);
+    if (!isDeepStrictEqual(got, names)) throw new Error(`the keys Build Output's ${dir.slice(outputDir.length + 1) || "root"} holds ${JSON.stringify(got)}, not exactly ${JSON.stringify(names)}`);
+  };
+  want(outputDir, ["v0"]);
+  want(join(outputDir, "v0"), ["config.json", "workers"]);
+  want(join(outputDir, "v0", "workers"), ["default"]);
+  // (no assets/: the signer origin serves no static file)
+  want(join(outputDir, "v0", "workers", "default"), ["bundle", "worker.config.json"]);
+  if (!lstatSync(join(outputDir, "v0", "workers", "default", "bundle")).isDirectory()) throw new Error("the keys bundle isn't a directory");
+  const top = JSON.parse(readFileSync(join(outputDir, "v0", "config.json"), "utf8"));
+  const w = JSON.parse(readFileSync(join(outputDir, "v0", "workers", "default", "worker.config.json"), "utf8"));
+  if (w.name !== KEYS_WORKER) throw new Error(`the keys Worker is ${JSON.stringify(w.name)}, not ${KEYS_WORKER}`);
+  const extra = Object.keys(w).filter((k) => !KEYS_ALLOWED.includes(k));
+  if (extra.length) throw new Error(`the keys Worker has ${extra.join(", ")}: it takes only ${KEYS_ALLOWED.join(", ")} (no domains, routes or assets)`);
+  for (const s of strings({ top, w })) {
+    if ([...PROD.names, "sagebrush-keys"].includes(s)) throw new Error(`the keys Build Output names the PROD resource ${s}`);
+    if (s === "https://keys.sagebrush.space" || s.startsWith("https://keys.sagebrush.space/")) throw new Error("the keys Build Output names the PROD keys origin");
+  }
+  if (!isDeepStrictEqual(top, expected.config)) throw new Error(`the keys config.json isn't the reviewed one: ${JSON.stringify(top).slice(0, 300)}`);
+  // (exactly one of the two reviewed forms, whole: never a merge of them, never a field normalized)
+  const forms = [expected.worker, expected.workerWithSite];
+  if (!forms.every((f) => f && typeof f === "object")) throw new Error("keys-dev-output.expected.json doesn't hold both reviewed forms (worker, workerWithSite)");
+  if (!forms.some((f) => isDeepStrictEqual(w, f))) throw new Error(`the keys Worker's control data is neither reviewed form in keys-dev-output.expected.json: ${JSON.stringify(w).slice(0, 300)}`);
+  return { name: w.name, bindings: Object.keys(w.env ?? {}).length };
 }
