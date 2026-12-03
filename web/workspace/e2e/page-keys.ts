@@ -97,7 +97,9 @@ export class PageKeysImpl implements PageKeys {
   /** @internal (part 2: the relay's tap) A pending enrollment whose phase-1 keys arrived over the H1-bound channel. */
   admitTapped(p: PendingEnrollment): void {
     this.#h1.add(p);
-    // (the first pending enrollment for an intent is the only one it may ever sign: r12.1 "not-first")
+    // (the first pending enrollment for an intent is the only one it may ever sign: r12.1 "not-first". The first
+    //  TAPPED one counts even if it then fails another check (another reservation, say): a stray tap can then make
+    //  the genuine key not-first, which fails safe (nothing wrong is signed; the card path remains))
     const st = p.intent === null ? undefined : this.#byId.get(p.intent);
     if (st && st.first === null) st.first = p.session;
     this.#pending.push(p);
@@ -171,9 +173,13 @@ export class PageKeysImpl implements PageKeys {
    * own replay shows as auto-signed at Start for that reservation is removed, with a new epoch, and the UI warned. A
    * card-approved device, or none, is left alone (removed: null). The server never names the device. */
   async tokenUsed(reservation: string): Promise<TokenUsedWarning> {
-    const hit = (await this.#keys.devices()).find(({ device: d }) => d.kind === "provisioned" && d.provisioned?.approved === "start" && d.provisioned.reservation === reservation);
-    if (hit) await this.removeDevice(hit.device.id, { rotate: true, reason: "token-used" });
-    const w: TokenUsedWarning = Object.freeze({ reservation, removed: hit ? hit.device.id : null, text: hit ? TOKEN_USED_TEXT : TOKEN_USED_NONE });
+    const all = await this.#keys.devices({ removed: true });
+    const atStart = all.filter(({ device: d }) => d.kind === "provisioned" && d.provisioned?.approved === "start" && d.provisioned.reservation === reservation);
+    // (every current match is removed: N signs one key, so there is at most one, but more must not survive either)
+    for (const { device: d } of atStart) if (d.removed === null) await this.removeDevice(d.id, { rotate: true, reason: "token-used" });
+    // (a report delivered again after the removal is on the chain, to this page or another: the same words, nothing signed)
+    const hit = atStart[0]?.device.id ?? null;
+    const w: TokenUsedWarning = Object.freeze({ reservation, removed: hit, text: hit ? TOKEN_USED_TEXT : TOKEN_USED_NONE });
     for (const cb of this.#usedCbs) cb(w);
     return w;
   }

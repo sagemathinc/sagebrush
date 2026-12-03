@@ -237,19 +237,23 @@ try {
       const n1 = (await api("GET", "/api/sync/v1/e2e/chain?from=0")).json.entries.length;
       const epochBefore = (await (await K.DeviceKeys.load(acct)).chain(true)).currentEpoch;
       const hit = await pk.tokenUsed("res-1");
+      const nHit = (await api("GET", "/api/sync/v1/e2e/chain?from=0")).json.entries.length;
+      const again = await pk.tokenUsed("res-1");
+      const nAgain = (await api("GET", "/api/sync/v1/e2e/chain?from=0")).json.entries.length;
       const keys = await K.DeviceKeys.load(acct);
       const view = await keys.chain(true);
       const c = (await api("GET", "/api/sync/v1/e2e/chain?from=0")).json;
       const last = JSON.parse(c.entries.at(-1)).body;
       return { other, card, n0, n1, hit, epochBefore, epochAfter: view.currentEpoch, startGone: view.device(startM)?.removed != null, cardKept: view.device(cardM)?.removed === null,
-        lastOp: last.op, lastRemove: last.remove, newEpoch: !!(await keys.epochKeys(view.currentEpoch)), oldEpoch: !!(await keys.epochKeys(epochBefore)), warned,
+        lastOp: last.op, lastRemove: last.remove, again, appendedAgain: nAgain - nHit, newEpoch: !!(await keys.epochKeys(view.currentEpoch)), oldEpoch: !!(await keys.epochKeys(epochBefore)), warned,
         listed: (await pk.devices()).map((d) => d.name).sort() };
     })`);
     const o = r.ok ?? {};
     ok(o.other?.removed === null && o.card?.removed === null && o.n1 === o.n0, "token_used for another reservation, or for a card-approved device: nothing removed, nothing appended", o);
     ok(o.hit?.removed !== null && o.lastOp === "remove" && o.lastRemove === o.hit?.removed && o.startGone && o.cardKept, "token_used for the reservation of a device added at Start: that device, as this page's replay names it, is removed", o);
+    ok(o.again?.removed === o.hit?.removed && o.again?.text === PK_TEXT.hit && o.appendedAgain === 0, "the report delivered again after the removal is on the chain: the same device and words, nothing signed", { again: o.again, appendedAgain: o.appendedAgain });
     ok(o.epochAfter === o.epochBefore + 1 && o.newEpoch && o.oldEpoch, "the removal started the next epoch: this device opens it, and still opens the one before through the keyring", { before: o.epochBefore, after: o.epochAfter, newEpoch: o.newEpoch, oldEpoch: o.oldEpoch });
-    ok(o.warned?.length === 3 && o.warned[2].removed === o.hit?.removed && o.warned[2].text === PK_TEXT.hit && o.warned[0].text === PK_TEXT.none, "the UI is warned each time, with the removed device (or null) and r10's words", o.warned);
+    ok(o.warned?.length === 4 && o.warned[2].removed === o.hit?.removed && o.warned[2].text === PK_TEXT.hit && o.warned[0].text === PK_TEXT.none, "the UI is warned each time, with the removed device (or null) and r10's words", o.warned);
     ok(J(o.listed) === J(["gpu-l4", "laptop"]), "devices() no longer lists the removed machine", o.listed);
   }
 

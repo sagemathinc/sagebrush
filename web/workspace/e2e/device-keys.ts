@@ -399,9 +399,10 @@ export class DeviceKeys implements OpKeys {
   /** The account's current devices, as this device's own verified replay of the chain lists them (read afresh
    * first): never from a server field, so what the person is shown, and what removal keys on, is what the chain's
    * signatures say (r12.1: a provisioned add's reservation and how it was approved). */
-  async devices(): Promise<{ device: ChainDevice; current: boolean }[]> {
+  async devices(o: { removed?: boolean } = {}): Promise<{ device: ChainDevice; current: boolean }[]> {
     await this.chain(true);
-    return [...this.state.devices.values()].filter((d) => d.removed === null).map((d) => ({ device: d, current: d.id === this.rec.id }));
+    // (`removed`: the removed ones too, as the chain keeps them, for a report about one already gone)
+    return [...this.state.devices.values()].filter((d) => o.removed || d.removed === null).map((d) => ({ device: d, current: d.id === this.rec.id }));
   }
 
   /** Remove another current device of the account (§2.2): one entry that removes it and starts the next epoch, the
