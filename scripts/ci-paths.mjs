@@ -91,8 +91,10 @@ function targetFiles() {
     const ev = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, "utf8"));
     const target = (ev.merge_group?.base_ref ?? "").replace(/^refs\/heads\//, "");
     if (!target) return null;
-    const mergeBase = git("merge-base", `origin/${target}`, head);
-    return git("diff", "--name-only", "--no-renames", mergeBase, head).split("\n").filter(Boolean);
+    // (the full ref, so no tag or branch of the same name can stand in for the target; NUL-separated and untrimmed,
+    // so every name is read as git wrote it, a whitespace-only one too)
+    const mergeBase = git("merge-base", `refs/remotes/origin/${target}`, head);
+    return execFileSync("git", ["diff", "--name-only", "-z", "--no-renames", mergeBase, head], { encoding: "utf8" }).split("\0").filter((name) => name !== "");
   } catch {
     return null;
   }

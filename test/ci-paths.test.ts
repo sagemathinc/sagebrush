@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { prSample, SLOW, sampleSkip, slowSkip } from "./slow-tests";
 
 // scripts/ci-paths.mjs, replayed on file lists (CI_PATHS_FILES): which suites
@@ -1025,7 +1025,7 @@ test("the pin group in a real repository: its diff from master's merge-base deci
     mkdirSync(join(repo, path, ".."), { recursive: true });
     writeFileSync(join(repo, path), text);
     g("add", path);
-    g("commit", "-q", "-m", path);
+    g("commit", "-q", "-m", `add ${JSON.stringify(path)}`);
     return g("rev-parse", "HEAD");
   };
   g("init", "-q");
@@ -1035,7 +1035,7 @@ test("the pin group in a real repository: its diff from master's merge-base deci
   const run = (masterTip: string | null, baseRef: string | null = "refs/heads/master") => {
     if (masterTip) g("update-ref", "refs/remotes/origin/master", masterTip);
     else g("update-ref", "-d", "refs/remotes/origin/master");
-    const event = join(repo, "..", `${repo.split("/").pop()}-event.json`);
+    const event = join(dirname(repo), `${basename(repo)}-event.json`);
     const group: Record<string, string> = { base_sha: below, head_sha: pins };
     if (baseRef) group.base_ref = baseRef;
     writeFileSync(event, JSON.stringify({ merge_group: group }));
@@ -1053,6 +1053,34 @@ test("the pin group in a real repository: its diff from master's merge-base deci
   // (the entry below landed, so master is the group's base: the pins alone, the fast path)
   const alone = run(below);
   assert.deepEqual([alone.pin_group, alone.census], ["true", "false"]);
+  // (a queued entry below that adds only a file named one space: its name is read whole, so the group is stacked)
+  const spaced = (() => {
+    g("checkout", "-q", "-b", "spaced", master);
+    const spaceEntry = commit(" ", "x\n");
+    const spacePins = commit("wasm/pins.json", "{}\n");
+    g("checkout", "-q", "-");
+    return { spaceEntry, spacePins };
+  })();
+  {
+    g("update-ref", "refs/remotes/origin/master", master);
+    const event = join(dirname(repo), `${basename(repo)}-space-event.json`);
+    writeFileSync(event, JSON.stringify({ merge_group: { base_sha: spaced.spaceEntry, head_sha: spaced.spacePins, base_ref: "refs/heads/master" } }));
+    g("checkout", "-q", spaced.spacePins);
+    const r = spawnSync(process.execPath, [script], {
+      cwd: repo, encoding: "utf8",
+      env: { ...process.env, CI_PATHS_FILES: "", CI_PATHS_TARGET_FILES: "", GITHUB_EVENT_NAME: "merge_group", GITHUB_EVENT_PATH: event,
+        GITHUB_SHA: spaced.spacePins, GITHUB_REF: "refs/heads/gh-readonly-queue/master/pr-3-x", CI_PR_LABELS: "", CI_PATHS_PINS: "current" },
+    });
+    g("checkout", "-q", pins);
+    assert.equal(r.status, 0, r.stderr);
+    const o = Object.fromEntries(r.stdout.trim().split("\n").map((l) => l.split("=") as [string, string]));
+    assert.deepEqual([o.pin_group, o.full, o.census], ["false", "true", "true"], "a whitespace-only name below the pins");
+  }
+  // (a tag named like the target can't stand in for it: a tag origin/master at the queued entry, master below it)
+  g("tag", "origin/master", below);
+  const shadowed = run(master);
+  g("tag", "-d", "origin/master");
+  assert.deepEqual([shadowed.pin_group, shadowed.full, shadowed.census], ["false", "true", "true"], "a tag named origin/master");
   // (fails closed: with no origin/master to take a merge-base from, or no base_ref in the event, no fast path, even
   // where the group's own diff from base_sha is the pins alone)
   for (const [tip, baseRef] of [[null, "refs/heads/master"], [below, null]] as const) {
