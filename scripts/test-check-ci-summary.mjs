@@ -48,4 +48,6 @@ ok(wf({ jobs: ["a", "b"], needs: ["a # the first", "b"] }), "a commented needs e
 // #3313)
 bad(wf({ jobs: ["a", "b", "c"], needs: ["a", "b # see - c"], results: ["a", "b", "c"] }), /^c isn't in ci's needs$/, "a job named only in a comment");
 bad(wf({ needs: ["b # - a"], results: ["b"] }), /^a isn't in ci's needs$/, "a missing job masked by a comment");
+// (a comment holding a Unicode line or paragraph separator still ends only at the newline; Codex on #3313)
+ok(wf({ needs: ["a # Always run\u2028", "b # x\u2029y"] }), "comments with U+2028 and U+2029");
 console.log(`check-ci-summary: ${n} planted cases pass`);
