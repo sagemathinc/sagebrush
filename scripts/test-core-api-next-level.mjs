@@ -67,7 +67,7 @@ try {
   const broken = (args) => spawnSync(process.execPath, [script, ...args], { encoding: "utf8", env: { ...process.env, CORE_API_NEXT_FIXTURE: join(dir, "missing.json") } });
   const sk = broken(["--check"]);
   check("CLI: --check with the queue unreadable skips, saying so", sk.status === 0 && sk.stdout.includes("not checked"), sk.stdout + sk.stderr);
-  for (const m of [[], ["--dupes"], ["--apply"]]) { const r = broken(m); check(`CLI: ${m.join(" ") || "print"} with the levels unreadable fails`, r.status === 1 && r.stderr.includes("can't be read"), r.stderr); }
+  for (const m of [[], ["--dupes"], ["--apply"]]) { const r = broken(m); check(`CLI: ${m.join(" ") || "print"} with the levels unreadable fails with 3, not --dupes' 1`, r.status === 3 && r.stderr.includes("can't be read"), `${r.status} ${r.stderr}`); }
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

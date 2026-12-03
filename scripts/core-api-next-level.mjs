@@ -14,7 +14,7 @@
 //                                                   master's (the queue watchdog; exit 1 when there are any)
 //
 // Levels come from the first bytes of each core-api-surface.json ({"format":..., "api":1, "level":N, ...}): master's
-// from git (origin/master), a queued pull request's from GitHub at its head (gh).  CORE_API_NEXT_FIXTURE, a JSON file
+// and a queued pull request's from GitHub (gh), master's at master and each one's at its head.  CORE_API_NEXT_FIXTURE, a JSON file
 // {master, branch, queued: [{number, level}]}, replaces both reads (the tests).
 import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -60,8 +60,8 @@ function sh(cmd, args) {
 // master's level, this branch's, and every queued pull request's {number, level, head}
 function readLevels() {
   if (process.env.CORE_API_NEXT_FIXTURE) return JSON.parse(readFileSync(process.env.CORE_API_NEXT_FIXTURE, "utf8"));
-  sh("git", ["fetch", "-q", "origin", "master"]);
-  const master = levelOf(sh("git", ["show", "origin/master:core-api-surface.json"]).slice(0, 200));
+  // (master's from GitHub, as the queued ones: no git remote or credential needed)
+  const master = levelOf(sh("gh", ["api", "repos/sagemathinc/sagebrush/contents/core-api-surface.json?ref=master", "-H", "Accept: application/vnd.github.raw"]).slice(0, 200));
   const branch = levelOf(readFileSync(join(root, "core-api-surface.json"), "utf8").slice(0, 200));
   const q = JSON.parse(sh("gh", ["api", "graphql", "-f", "query={repository(owner:\"sagemathinc\",name:\"sagebrush\"){mergeQueue(branch:\"master\"){entries(first:100){nodes{pullRequest{number headRefOid}}}}}}"]));
   const queued = [];
@@ -98,8 +98,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       console.log(`Core API level vs the queue: not checked (${why})`);
       process.exit(0);
     }
+    // (3, not 1: --dupes uses 1 for "duplicates found", so a reader can tell a failure from a finding)
     console.error(`core-api-next-level: the levels can't be read (${why})`);
-    process.exit(1);
+    process.exit(3);
   }
   const { master, branch, queued, self } = levels;
   const next = nextLevel(master, queued.filter((q) => q.number !== self));
@@ -126,6 +127,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       console.log(`would renumber to ${next}`);
       process.exit(0);
     }
+    sh("git", ["fetch", "-q", "origin", "master"]);
     sh("git", ["checkout", "origin/master", "--", "core-api-surface.json"]);
     const r = spawnSync(process.execPath, [join(root, "scripts", "core-api-surface.mjs"), "--update", "--level", String(next)], { cwd: root, stdio: "inherit" });
     if (r.status !== 0) process.exit(r.status ?? 1);
