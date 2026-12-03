@@ -1,0 +1,14 @@
+{
+ "lib/_sage_graph.py :: GenericGraph.add_vertex :: raise NotImplementedError(\"equal integer and floating-point vertex labels\") #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
+ "lib/_sage_graph.py :: GenericGraph.weighted_adjacency_matrix :: raise NotImplementedError(\"don't know how to represent weights for a multigraph\") #0": {
+  "class": "coverage",
+  "owner": "sage"
+ },
+ "lib/_sage_graph.py :: Graph.minimum_outdegree_orientation :: raise NotImplementedError(\"multigraph minimum outdegree orientation\") #0": {
+  "class": "coverage",
+  "owner": "sage"
+ }
+}
