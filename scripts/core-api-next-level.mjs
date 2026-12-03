@@ -101,8 +101,8 @@ function readLevels() {
   // (levels the queue owner has reserved for a pull request between its re-level and its enqueue, so that its CI run
   // can't lose the level to a later enqueue: CORE_API_RESERVATIONS, a JSON file {"<level>": {"pr": N}}; one that is
   // queued already or this branch's own counts once)
-  const file = process.env.CORE_API_RESERVATIONS ?? "/scratch/sagebrush-coord-share/core-api-reservations.json";
-  try {
+  const file = process.env.CORE_API_RESERVATIONS;
+  if (file) try {
     for (const [lv, r] of Object.entries(JSON.parse(readFileSync(file, "utf8")))) {
       const level = Number(lv);
       // (a reservation lapses at its expires time, 6 h after it is granted: the coordinator's rule, Dec 3 2026)
