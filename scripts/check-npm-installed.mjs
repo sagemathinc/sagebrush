@@ -5,8 +5,8 @@
 // install a setup failure that names what is missing.
 //
 // Checked: each lockfile entry under node_modules/ (lockfileVersion 2 or 3) that isn't optional: its directory's
-// package.json exists (a link entry: the link itself), and its version is the locked one.  Optional entries (a
-// platform's own binaries, which npm rightly skips elsewhere) are checked only if present.
+// package.json exists (a link entry: a symlink, its target there), and its version is the locked one.  Optional
+// entries (a platform's own binaries, which npm rightly skips elsewhere) may be absent, but not partly there.
 //   node scripts/check-npm-installed.mjs DIR
 // scripts/ci-npm-ci.sh runs it after each install; scripts/test-check-npm-installed.mjs tests it.
 import { existsSync, lstatSync, readFileSync } from "node:fs";
@@ -24,12 +24,16 @@ export function check(dir) {
     if (!key.startsWith("node_modules/") && !key.includes("/node_modules/")) continue;
     const at = join(dir, key);
     if (entry.link) {
-      if (!existsSync(at) && !isLink(at)) problems.push(`${key}: missing (a link to ${entry.resolved})`);
+      // (a link the lockfile installs: a symlink whose target is there; a directory in its place isn't the package)
+      if (!isLink(at)) problems.push(`${key}: ${existsSync(at) ? "not a link" : "missing"} (a link to ${entry.resolved})`);
+      else if (!existsSync(at)) problems.push(`${key}: a dangling link (to ${entry.resolved})`);
       continue;
     }
     const pj = join(at, "package.json");
     if (!existsSync(pj)) {
+      // (an optional package npm skipped has no directory at all; one with a directory but no package.json was cut short)
       if (!entry.optional) problems.push(`${key}: missing`);
+      else if (existsSync(at)) problems.push(`${key}: no package.json (an optional package installed partly)`);
       continue;
     }
     let version;

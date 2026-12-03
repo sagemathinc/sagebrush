@@ -34,7 +34,7 @@ const LOCK = {
 const root = mkdtempSync(join(tmpdir(), "npm-installed-"));
 let n = 0;
 // an install: the lockfile, and each [key, version] (version null: the directory with no package.json)
-function install(pkgs, { lock = LOCK, links = ["node_modules/local"] } = {}) {
+function install(pkgs, { lock = LOCK, links = ["node_modules/local"], linkTo = "local" } = {}) {
   const dir = join(root, String(n++));
   mkdirSync(dir, { recursive: true });
   if (lock) writeFileSync(join(dir, "package-lock.json"), typeof lock === "string" ? lock : JSON.stringify(lock));
@@ -44,7 +44,7 @@ function install(pkgs, { lock = LOCK, links = ["node_modules/local"] } = {}) {
   }
   mkdirSync(join(dir, "local"), { recursive: true });
   mkdirSync(join(dir, "node_modules"), { recursive: true });
-  for (const l of links) symlinkSync(join(dir, "local"), join(dir, l));
+  for (const l of links) symlinkSync(join(dir, linkTo), join(dir, l));
   return dir;
 }
 const FULL = [["node_modules/miniflare", "4.1.0"], ["node_modules/miniflare/node_modules/undici", "7.0.0"], ["node_modules/@scope/tool", "1.2.3"]];
@@ -61,6 +61,9 @@ try {
   ok(/@scope\/tool: package.json unreadable/.test(first(install([...without("node_modules/@scope/tool"), ["node_modules/@scope/tool", "bad"]]))), "a truncated package.json fails");
   ok(/workerd-linux-arm64: version 0\.9\.0, locked 1\.0\.0/.test(first(install([...FULL, ["node_modules/workerd-linux-arm64", "0.9.0"]]))), "an optional package that is there at another version fails");
   ok(/local: missing/.test(first(install(FULL, { links: [] }))), "a missing link fails");
+  ok(/local: not a link/.test(first(install([...FULL, ["node_modules/local", null]], { links: [] }))), "an empty directory where the lockfile installs a link fails (Codex review: Node can't load it)");
+  ok(/local: a dangling link/.test(first(install(FULL, { linkTo: "gone" }))), "a link whose target is gone fails");
+  ok(/workerd-linux-arm64: no package.json/.test(first(install([...FULL, ["node_modules/workerd-linux-arm64", null]]))), "an optional package installed partly (its directory, no package.json) fails (Codex review)");
   ok(/no lockfile/.test(first(install(FULL, { lock: null }))), "no lockfile fails");
   ok(/lockfileVersion 1/.test(first(install(FULL, { lock: { lockfileVersion: 1, dependencies: {} } }))), "a version-1 lockfile (no packages) fails rather than passing unchecked");
   const many = check(install([]));
