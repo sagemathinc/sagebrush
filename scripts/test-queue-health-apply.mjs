@@ -238,8 +238,72 @@ n += 2;
   const p = plan({ gh: s.gh, repo: REPO, now: NOW });
   apply({ gh: s.gh, repo: REPO, p });
   assert.deepEqual(s.writes.filter((w) => w[0] === "enqueue").map((w) => w[1]).sort(), ["P1", "P2", "P8"], "each once");
-  assert.deepEqual(p.requeue.find((r) => r.issue === 101).prs.find((x) => x.n === 8), { n: 8, action: "skip", why: "planned with #100" });
+  assert.deepEqual(p.requeue.find((r) => r.issue === 101).prs.find((x) => x.n === 8), { n: 8, action: "with", issue: 100 });
   n += 2;
+}
+// (polls one after another: the markers a poll posts are read by the next, at times after every close; fail(write)
+// names a write that throws HTTP 503 instead, once)
+function polls({ issues, prs, fail = () => false }) {
+  const comments = {};
+  const s = stub({ issues, prs, comments });
+  const enqueues = [];
+  let t = Date.parse("2026-12-03T00:00:00Z");
+  const failed = new Set();
+  const gh = (args) => {
+    const enq = args[1] === "graphql" && args.some((x) => x.includes("enqueuePullRequest"));
+    const post = args.includes("-X") && /issues\/(\d+)\/comments$/.exec(args[3] ?? "");
+    const key = enq ? `enqueue ${args.find((x) => x.startsWith("id="))}` : post ? `marker #${post[1]}` : "";
+    if (key && fail(key) && !failed.has(key)) { failed.add(key); throw new Error("HTTP 503: Service Unavailable"); }
+    if (enq) enqueues.push(args.find((x) => x.startsWith("id=")).slice(3));
+    if (post) {
+      const at = new Date((t += 60000)).toISOString().replace(/\.000Z$/, "Z");
+      (comments[post[1]] ??= []).push({ user: { login: "admin-person" }, created_at: at, updated_at: at, body: args.find((x) => x.startsWith("body=")).slice(5) });
+    }
+    return s.gh(args);
+  };
+  const poll = () => { try { apply({ gh, repo: REPO, p: plan({ gh, repo: REPO, now: NOW }) }); } catch (e) { if (!/503/.test(e.message)) throw e; } };
+  return { poll, enqueues, comments };
+}
+const openPrs = (...ns) => Object.fromEntries(ns.map((x) => [x, { id: `P${x}`, state: "OPEN", isDraft: false, isInMergeQueue: false, baseRefName: "master" }]));
+const twoIssues = () => [
+  issue(100, "census", { state: "closed", cleared: { run: 7, at: "x", sha: SHA, base: SHA }, held: [8], closed_at: "2026-12-01T11:00:00Z" }),
+  issue(101, "modes", { state: "closed", cleared: { run: 9, at: "x", sha: SHA, base: SHA }, held: [8], closed_at: "2026-12-02T17:00:00Z" }),
+];
+// ---- Codex on #3331: #8 queued and recorded on #100, the marker on #101 failing (503), #8 ejected before the next
+// poll: that poll doesn't queue it again; #100's marker, written after #101 closed, released #101's hold too
+{
+  const r = polls({ issues: twoIssues(), prs: openPrs(8), fail: (k) => k === "marker #101" });
+  r.poll();
+  assert.equal(r.comments["101"], undefined, "the marker on #101 failed");
+  r.poll();
+  r.poll();
+  assert.deepEqual(r.enqueues, ["P8"], "one enqueue for one hold release");
+  n += 2;
+}
+// (the enqueue under #100 failing: #101's line naming #100 counts as nothing, so the next poll tries #8 again, and
+// once that succeeds nothing more)
+{
+  const r = polls({ issues: twoIssues(), prs: openPrs(8), fail: (k) => k === "enqueue id=P8" });
+  r.poll();
+  assert.match(r.comments["101"][0].body, /^- #8: handled with #100$/m);
+  assert.deepEqual(r.enqueues, [], "the first enqueue failed");
+  r.poll();
+  r.poll();
+  assert.deepEqual(r.enqueues, ["P8"], "tried again, then done");
+  n += 3;
+}
+// (a marker answers only the holds closed before it: #8 queued again after #100, then held by #102, which closes
+// after that marker, is queued again when #102 clears)
+{
+  const later = issue(102, "census", { state: "closed", cleared: { run: 11, at: "x", sha: SHA, base: SHA }, held: [8], closed_at: "2026-12-04T09:00:00Z" });
+  const first = twoIssues().slice(0, 1);
+  const r = polls({ issues: first, prs: openPrs(8) });
+  r.poll();
+  first.push(later);
+  r.poll();
+  r.poll();
+  assert.deepEqual(r.enqueues, ["P8", "P8"], "once per hold");
+  n += 1;
 }
 // (more closed master-red issues than the scan reads: planning stops, nothing written)
 {

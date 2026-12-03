@@ -130,25 +130,39 @@ export function plan({ gh, repo, now = new Date() }) {
   const [owner, name] = repo.split("/");
   // (a pull request listed by several cleared issues, overlapping incidents, is planned once: Codex on #3331)
   const planned = new Map();
-  for (const i of botIssues(gh, repo, "closed").sort((a, b) => a.number - b.number)) {
-    if (!i.block.cleared) continue;
-    // (the pull requests already handled: those this login's own unedited marker comments list as queued again or not
-    // queued; a group held after the clear joins the list later and is handled on the next run: Codex on #3331)
-    const handled = new Set();
+  const cleared = botIssues(gh, repo, "closed").filter((i) => i.block.cleared).sort((a, b) => a.number - b.number);
+  // (the pull requests each issue's markers handled, with when: this login's own unedited marker comments listing them
+  // as queued again or not queued; a group held after the clear joins the list later and is handled on the next run:
+  // Codex on #3331)
+  const marks = new Map();
+  for (const i of cleared) {
+    const list = [];
     for (let page = 1; page <= 30; page++) {
       const comments = gh(["api", `repos/${repo}/issues/${i.number}/comments?per_page=100&page=${page}`]) ?? [];
       for (const c of comments) {
         if (c?.user?.login !== me || c?.created_at !== c?.updated_at || !String(c?.body ?? "").startsWith(MARKER)) continue;
-        for (const m of String(c.body).matchAll(/^- #([1-9][0-9]*): (?:queued again|not queued)/gm)) handled.add(Number(m[1]));
+        const at = Date.parse(c.created_at);
+        for (const m of String(c.body).matchAll(/^- #([1-9][0-9]*): (?:queued again|not queued)/gm)) list.push({ n: Number(m[1]), at });
       }
       if (comments.length < 100) break;
       if (page === 30) throw new Error(`#${i.number} has more than 3000 comments: not re-queued`);
     }
+    marks.set(i.number, list);
+  }
+  for (const i of cleared) {
+    // (handled: by this issue's own markers, or by another's written once this issue had closed, so that one requeue
+    // released this hold too; then a marker write failing on this issue can't queue the pull request a second time,
+    // Codex on #3331.  An earlier marker answers an earlier hold, so a pull request held again is queued again.)
+    const closed = Date.parse(i.closed_at);
+    const handled = new Set(marks.get(i.number).map((m) => m.n));
+    if (Number.isFinite(closed)) for (const [k, list] of marks) if (k !== i.number) for (const m of list) if (m.at >= closed) handled.add(m.n);
     const remaining = i.block.held.filter((n) => !handled.has(n));
     if (!remaining.length) continue;
     const prs = [];
     for (const n of remaining) {
-      if (planned.has(n)) { prs.push({ n, action: "skip", why: `planned with #${planned.get(n)}` }); continue; }
+      // (not a skip: it isn't handled until the issue it's planned with records it, so a failed enqueue there is tried
+      // again; its marker line names that issue and counts as nothing)
+      if (planned.has(n)) { prs.push({ n, action: "with", issue: planned.get(n) }); continue; }
       planned.set(n, i.number);
       const q = graphql(gh, "query($o:String!,$n:String!,$p:Int!){repository(owner:$o,name:$n){pullRequest(number:$p){id state isDraft isInMergeQueue baseRefName}}}", { o: owner, n: name, p: n });
       const pr = q?.data?.repository?.pullRequest;
@@ -177,10 +191,11 @@ export function apply({ gh, repo, p }) {
   }
   for (const r of p.requeue) {
     // (the marker only once every pull request is queued or terminally skipped: a failed enqueue, a 503 say, is tried
-    // again on the next run, for as long as the issue is recent, TESTS-R2 on #3331)
+    // again on the next run, TESTS-R2 on #3331)
     const lines = [];
     let failed = 0;
     for (const pr of r.prs) {
+      if (pr.action === "with") { lines.push(`- #${pr.n}: handled with #${pr.issue}`); continue; }
       if (pr.action !== "enqueue") { lines.push(`- #${pr.n}: not queued (${pr.why})`); continue; }
       try {
         graphql(gh, "mutation($id:ID!){enqueuePullRequest(input:{pullRequestId:$id}){mergeQueueEntry{position}}}", { id: pr.id });
@@ -204,7 +219,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo ?? "")) throw new Error("--repo owner/name");
   const p = plan({ gh: ghCli, repo });
   console.log(`hold: ${p.hold.from || "(none)"} -> ${p.hold.to || "(none)"}`);
-  for (const r of p.requeue) for (const pr of r.prs) console.log(`#${r.issue} held #${pr.n}: ${pr.action}${pr.why ? ` (${pr.why})` : ""}`);
+  for (const r of p.requeue) for (const pr of r.prs) console.log(`#${r.issue} held #${pr.n}: ${pr.action}${pr.why ? ` (${pr.why})` : pr.issue ? ` #${pr.issue}` : ""}`);
   if (!args.includes("--apply")) {
     console.log("dry run: nothing written (--apply writes)");
   } else {
