@@ -68,3 +68,13 @@ print("pixel marker, RGBA color and alpha=0.6, 2 in one pixel", drawn(lambda ax:
 print("pixel marker, opaque, 3 in one pixel", drawn(lambda ax: ax.plot([0.505] * 3 + [0.205], [0.505] * 3 + [0.205], ",", color="b")))
 # one line crossing itself at the center: drawn once, no darker there
 print("a line crossing itself", pixels(lambda ax: ax.plot([0, 1, 1, 0], [0, 1, 0, 1], color="k", linewidth=12, alpha=0.5), [(50, 50), (25, 25)]))
+# a low alpha as matplotlib's renderer draws it: a byte, int(a * 255 + 0.5),
+# each layer blended with integer steps. 0.001 is a byte of 0, so a thousand
+# pixel markers draw nothing; a hundred at 0.01 (a byte of 3) build up as the
+# renderer's steps do; 0.004 is 1/255, never 0, so a hundred markers, points
+# or bars on one spot build up
+print("pixel marker, alpha=0.001, 1000 in one pixel", drawn(lambda ax: ax.plot([0.505] * 1000, [0.505] * 1000, ",", color="b", alpha=0.001)))
+print("pixel marker, alpha=0.01, 100 in one pixel", drawn(lambda ax: ax.plot([0.505] * 100, [0.505] * 100, ",", color="b", alpha=0.01)))
+print("plot o, alpha=0.004, 100 on one spot", pixels(lambda ax: ax.plot([0.5] * 100, [0.5] * 100, "o", ms=15, color="b", alpha=0.004), [(50, 50)]))
+print("scatter, alpha=0.004, 100 on one spot", pixels(lambda ax: ax.scatter([0.5] * 100, [0.5] * 100, s=225, color="b", alpha=0.004), [(50, 50)]))
+print("bars, alpha=0.004, 100 on one spot", pixels(lambda ax: ax.bar([0.5] * 100, [0.8] * 100, width=0.4, color="b", alpha=0.004), [(50, 50)]))

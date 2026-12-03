@@ -715,8 +715,10 @@ def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None):
                 for k, n in count.items():
                     layers.setdefault(n, []).append(k)
                 for n in sorted(layers):
-                    out.append('<path transform="scale(%.9g)" fill="%s" fill-opacity="%.6g" d="%s"/>' % (
-                        u, c, 1 - (1 - a) ** n, "h1v1h-1z".join(layers[n]) + "h1v1h-1z"))
+                    k = _agg_layers(a, n)
+                    if k > 0:
+                        out.append('<path transform="scale(%.9g)" fill="%s" fill-opacity="%.6g" d="%s"/>' % (
+                            u, c, k, "h1v1h-1z".join(layers[n]) + "h1v1h-1z"))
             elif d:
                 out.append('<path transform="scale(%.9g)" fill="%s" d="%s"/>' % (u, c, "h1v1h-1z".join(d) + "h1v1h-1z"))
         elif marker in ("s", "square"):
@@ -766,13 +768,37 @@ def _css_alpha(css):
     return None, _esc(s)
 
 
+def _agg_byte(alpha):
+    """An alpha as matplotlib's renderer draws it: a byte, int(a * 255 + 0.5)"""
+    return max(0, min(255, int(float(alpha) * 255 + 0.5)))
+
+
+def _agg_layers(alpha, n):
+    """The opacity of n layers of one alpha drawn over each other as
+    matplotlib's renderer blends them, a byte at a time with integer steps
+    (p = ((c - p) * a + p * 256) >> 8, from white toward black): 0 when the
+    alpha's byte is 0, as nothing is drawn"""
+    a = _agg_byte(alpha)
+    if a == 0:
+        return 0.0
+    if a == 255:
+        return 1.0
+    p = 255
+    for _ in range(n):
+        q = p * 256 - p * a
+        p = q >> 8
+    return 1 - p / 255.0
+
+
 def _alpha_each(alpha):
     """A group's alpha as matplotlib applies it: to each shape in it on its
     own, its face and its edge (so where shapes, or an edge and its face,
-    overlap, the color builds up), not once to the group drawn whole"""
+    overlap, the color builds up), not once to the group drawn whole; the
+    alpha its renderer's byte (so 0.004 is 1/255, never 0, and 0.001 is 0)"""
     if alpha is None:
         return ""
-    return ' fill-opacity="%s" stroke-opacity="%s"' % (_fmt(alpha), _fmt(alpha))
+    a = "%.6g" % (_agg_byte(alpha) / 255.0)
+    return ' fill-opacity="%s" stroke-opacity="%s"' % (a, a)
 
 
 # The size of one pixel of the picture being drawn, in SVG units (100 to the
