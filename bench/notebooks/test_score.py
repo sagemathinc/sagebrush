@@ -291,6 +291,92 @@ class Run(unittest.TestCase):
             shutil.rmtree(d)
 
 
+@unittest.skipUnless(shutil.which("node"), "the browser level's runner needs node")
+class BrowserStartup(unittest.TestCase):
+    """A Chrome that can't start: the record says so, from the runner's own {page: "error"}, not its last stderr line
+    (the merge-queue flake of run 46832884433: every cell not-run, and why lost).  Chrome starts before the site, so no
+    built site is needed."""
+
+    def test_chrome_exits_at_once(self):
+        d = tempfile.mkdtemp(prefix="sbp-")
+        try:
+            src = os.path.join(d, "c")
+            os.mkdir(src)
+            write(src, "n.ipynb", notebook([cell("print(1)", [stdout("1\n")])]))
+            # (a stand-in Chrome that exits at once, both attempts: no real browser, nothing killed but its own)
+            fake = os.path.join(d, "chrome")
+            with open(fake, "w") as f:
+                f.write("#!/bin/sh\nexit 1\n")
+            os.chmod(fake, 0o755)
+            out = os.path.join(d, "r.json")
+            p = subprocess.run([sys.executable, score.__file__, src, "--browser", "--out", out], capture_output=True, text=True,
+                               timeout=300, env=dict(os.environ, CHROME=fake, TMPDIR="/tmp"))
+            self.assertEqual(p.returncode, 0, p.stderr)
+            with open(out) as f:
+                r = json.load(f)[0]
+            self.assertEqual([c["status"] for c in r["cells"]], ["not-run"])
+            self.assertTrue(r.get("harness_error", "").startswith("the page: Chrome: Chrome startup failed after 2 attempts: "
+                                                                  "Chrome exited (1) before saying its DevTools port"), r)
+        finally:
+            shutil.rmtree(d)
+
+    def test_uncaught_throw_says_why_and_cleans_up(self):
+        # (a stand-in Chrome whose page target names no usable socket URL: the runner throws where nothing catches it)
+        d = tempfile.mkdtemp(prefix="sbp-")
+        # (what the finally reads, set before anything can fail: a failure above the stand-in is never masked)
+        pidfile, fake = os.path.join(d, "pid"), os.path.join(d, "chrome")
+        try:
+            src = os.path.join(d, "c")
+            os.mkdir(src)
+            write(src, "n.ipynb", notebook([cell("print(1)", [stdout("1\n")])]))
+            with open(fake, "w") as f:
+                f.write("#!%s\n" % sys.executable + """import http.server, os, sys
+prof = next(a for a in sys.argv if a.startswith("--user-data-dir=")).split("=", 1)[1]
+open(%r, "w").write(str(os.getpid()))
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        b = b'[{"type": "page", "webSocketDebuggerUrl": "not a url"}]'
+        self.send_response(200); self.send_header("content-length", str(len(b))); self.end_headers(); self.wfile.write(b)
+    def log_message(self, *a): pass
+s = http.server.HTTPServer(("127.0.0.1", 0), H)
+open(os.path.join(prof, "DevToolsActivePort"), "w").write("%%d\\n/x\\n" %% s.server_port)
+s.serve_forever()
+""" % pidfile)
+            os.chmod(fake, 0o755)
+            out = os.path.join(d, "r.json")
+            p = subprocess.run([sys.executable, score.__file__, src, "--browser", "--out", out], capture_output=True, text=True,
+                               timeout=300, env=dict(os.environ, CHROME=fake, TMPDIR="/tmp"))
+            self.assertEqual(p.returncode, 0, p.stderr)
+            with open(out) as f:
+                r = json.load(f)[0]
+            self.assertEqual([c["status"] for c in r["cells"]], ["not-run"])
+            self.assertTrue(r.get("harness_error", "").startswith("the page: the page runner: SyntaxError"), r)
+            # the stand-in, the runner's own child, is gone with it (signal 0 only asks whether it is there)
+            with open(pidfile) as f:
+                pid = int(f.read())
+            for _ in range(50):
+                try:
+                    os.kill(pid, 0)
+                except ProcessLookupError:
+                    break
+                __import__("time").sleep(0.1)
+            else:
+                self.fail("the stand-in Chrome %d outlived the runner" % pid)
+        finally:
+            # (a failed run leaves no stand-in behind: that one recorded PID, ours, if it is still the stand-in; no pattern kill)
+            # (no stand-in yet, its pidfile missing or partial: nothing to kill; the temp dir goes either way)
+            try:
+                with open(pidfile) as f:
+                    pid = int(f.read())
+                with open("/proc/%d/cmdline" % pid, "rb") as f:
+                    if fake.encode() in f.read():
+                        os.kill(pid, 9)
+            except (OSError, ValueError):
+                pass
+            finally:
+                shutil.rmtree(d, ignore_errors=True)
+
+
 def _chrome():
     c = os.environ.get("CHROME") or shutil.which("chromium") or shutil.which("google-chrome")
     return c if c and os.path.exists(c) else None
@@ -330,7 +416,8 @@ class Browser(unittest.TestCase):
                     ("permission", "writes a file"),
                     ("error", "SyntaxError: '(' was never closed"),
                     ("ok", None),
-                ], extra)
+                # (a run with no cell rows is all not-run: why is the record's harness_error, the page runner's word)
+                ], (extra, r.get("harness_error"), r.get("cls"), r.get("detail"), p.stderr[-2000:]))
                 self.assertEqual(sorted(os.listdir(src)), ["d.csv", "n.ipynb"])
         finally:
             shutil.rmtree(d)

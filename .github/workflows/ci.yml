@@ -62,6 +62,7 @@ jobs:
       docs_only: ${{ steps.paths.outputs.docs_only }}
       app_only: ${{ steps.paths.outputs.app_only }}
       node: ${{ steps.paths.outputs.node }}
+      node_tests: ${{ steps.paths.outputs.node_tests }}
       web: ${{ steps.paths.outputs.web }}
       modes: ${{ steps.paths.outputs.modes }}
       engine_smoke: ${{ steps.paths.outputs.engine_smoke }}
@@ -180,7 +181,7 @@ jobs:
     # (also the engine's full pass, the former engine-node: where engine_full is set it waits for engine-wasm's smoke of
     #  this run's engine and runs on it, with the CLI built; the same files and shards, so one job, not two, Dec 1 2026)
     needs: [changes, wasm-modules, engine-wasm]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && contains(fromJSON('["success", "skipped"]'), needs.engine-wasm.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && (needs.changes.outputs.node == 'true' || needs.changes.outputs.engine_full == 'true')) }}
+    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && contains(fromJSON('["success", "skipped"]'), needs.engine-wasm.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.node_tests == 'true') }}
     strategy:
       fail-fast: false
       matrix:
@@ -1903,7 +1904,8 @@ jobs:
           name: wasm-modules-${{ github.sha }}
           path: ${{ runner.temp }}/wasm-modules
           if-no-files-found: error
-          retention-days: 3
+          # (as long as GitHub lets a reader's failed job be re-run alone, 30 days, reusing this job's upload)
+          retention-days: 30
 
   # Publishes this run's modules to the release bucket (design/wasm-artifacts.md sections 5 and 13: the pinned build,
   # or master's build of a source whose pin is pending, which wasm-pins then commits): only for a push to master
@@ -2095,17 +2097,13 @@ jobs:
           python3 magma-tests/run.py -v
           python3 matlab-tests/run.py -v
 
-  engine-cpython:
-    needs: changes
-    if: (github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_cpython == 'true'
-    # (on GitHub's runners for now, not SB_CI_RUNNER's: under a job container's memory limit the engine's memory guard
-    #  counts the build's reclaimable page cache as live use and refuses requests (test_audit's factor_integer gets a
-    #  memory reply). Back to SB_CI_RUNNER, and into scripts/ci-runner-jobs.json, once the guard's ledger fix that leaves
-    #  reclaimable file pages out of joint mode merges.)
+  # (design N1 r3, "Native CI": the corpora, conformance and the doctests on the native engine, engine/node, against
+  #  the same oracle goldens; scripts/native-ci.sh forces native, checks the backend once and fails if a golden changed)
+  engine-native:
+    needs: [changes, engine-wasm, wasm-modules]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.engine-wasm.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_full == 'true') }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
-    # (Nov 26 2026: 15 min timed out on every track/math push: a cold maturin build, about 8 min, plus
-    # bench/core about 4 min; a cancelled run never saves the rust cache)
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: detect CI CPU quota
@@ -2118,9 +2116,69 @@ jobs:
           workspaces: engine
           cache-bin: false
           save-if: ${{ github.event_name != 'merge_group' }}
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 11
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
+          cache: ${{ github.event_name != 'merge_group' && 'pnpm' || '' }}
+      # (the five modules: this run's wasm-modules artifact when it built them, else the published pins)
+      - uses: ./.github/actions/wasm-modules
+        with:
+          artifact: ${{ needs.wasm-modules.result == 'success' }}
+          allow-fresh: "true"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.14"
+      # (the page, for the host-path rows: scripts/native-ci.sh builds it with bun)
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+      - run: python3 -m pip install scipy==1.18.1 numpy==2.5.1
+      - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs
+      - name: the corpora, conformance and the doctests on the native engine
+        env:
+          SAGEBRUSH_TIME_SCALE: "3"
+          NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR"
+        run: sh scripts/native-ci.sh
+
+  engine-cpython:
+    # (wasm-modules: the CLI, which writes the package's documentation indexes, embeds the modules)
+    needs: [changes, wasm-modules]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_cpython == 'true') }}
+    # (on GitHub's runners for now, not SB_CI_RUNNER's: under a job container's memory limit the engine's memory guard
+    #  counts the build's reclaimable page cache as live use and refuses requests (test_audit's factor_integer gets a
+    #  memory reply). Back to SB_CI_RUNNER, and into scripts/ci-runner-jobs.json, once the guard's ledger fix that leaves
+    #  reclaimable file pages out of joint mode merges.)
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    # (Nov 26 2026: 15 min timed out on every track/math push: a cold maturin build, about 8 min, plus
+    # bench/core about 4 min; a cancelled run never saves the rust cache; and about 5 min more for the CLI build
+    # that writes the package's documentation indexes)
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: detect CI CPU quota
+        run: scripts/ci-cpus.sh
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # branch stable
+        with:
+          toolchain: "1.99.1"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: engine
+          cache-bin: false
+          save-if: ${{ github.event_name != 'merge_group' }}
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 11
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: ${{ github.event_name != 'merge_group' && 'pnpm' || '' }}
+      # (the five modules: this run's wasm-modules artifact when it built them, else the published pins)
+      - uses: ./.github/actions/wasm-modules
+        with:
+          artifact: ${{ needs.wasm-modules.result == 'success' }}
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.14"
@@ -2130,6 +2188,12 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: "1.4.4"
+      # (the package's documentation indexes are build outputs, not in git: the CLI writes them before maturin
+      # packages the directory; scripts/sync-python-package.sh)
+      - name: the CLI, and the package's documentation indexes
+        run: |
+          pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs
+          scripts/sync-python-package.sh
       - name: CPython extension, audit regressions, MCP and Sage
         run: |
           (cd engine/py && maturin build --release --out dist)
@@ -2414,6 +2478,7 @@ jobs:
       - modes
       - mpmath-suite
       - engine-rust
+      - engine-native
       - engine-nd-neon
       - wasm-modules
       - wasm-publish
@@ -2448,6 +2513,7 @@ jobs:
             ${{ needs.conformance.result }} ${{ needs.modes.result }} ${{ needs.mpmath-suite.result }}
             ${{ needs.engine-rust.result }} ${{ needs.engine-nd-neon.result }} ${{ needs.wasm-modules.result }} ${{ needs.wasm-publish.result }} ${{ needs.engine-wasm.result }}
             ${{ needs.engine-modes.result }}
+            ${{ needs.engine-native.result }}
             ${{ needs.engine-cpython.result }}
             ${{ needs.engine-clippy.result }} ${{ needs.engine-unsafe-sweep.result }}
             ${{ needs.examples.result }} ${{ needs.examples-census.result }}
