@@ -138,11 +138,8 @@ class ABCMeta(type):
     def __instancecheck__(cls, instance):
         """Override for isinstance(instance, cls)."""
         # Inline the cache checking (an instance whose __class__ can't be read
-        # is checked by its type)
-        try:
-            subclass = instance.__class__
-        except AttributeError:
-            subclass = _type(instance)
+        # raises, as C _abc's PyObject_GetAttr does)
+        subclass = instance.__class__
         if subclass in cls._abc_cache:
             return True
         subtype = _type(instance)
