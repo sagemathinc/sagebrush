@@ -25,3 +25,7 @@ TypeError
 1 Rational Field
 0 Rational Field
 0 Integer Ring
+-2.00000000000000 Real Field with 53 bits of precision
+3 Finite Field of size 5
+0 Finite Field of size 5
+TypeError

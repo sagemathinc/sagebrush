@@ -1720,9 +1720,18 @@ class Polynomial:
             ....:     print(type(e).__name__)
             SagebrushMemoryError
         """
+        from _sagebrush_lib import poly
+        t = type(other)
+        for k in poly._QCLEAR_FRACTIONS:
+            if t is k:
+                # (a Python Fraction is not a Sage number: Sage refuses it here)
+                raise TypeError("the resultant needs a polynomial in %s or a Sage number" % self._ring._name)
         o = self._coerce(other)
         if o is None:
-            raise TypeError("the resultant needs a polynomial in %s or a number" % self._ring._name)
+            r = self._resultant_in_ring_of(other)
+            if r is None:
+                raise TypeError("the resultant needs a polynomial in %s or a number" % self._ring._name)
+            return r
         # (over QQ the result is in QQ, integral or not, as Sage's)
         over_qq = self._ring._base is QQ or o._ring._base is QQ
         a, b = self.change_ring(QQ), o.change_ring(QQ)
@@ -1731,7 +1740,6 @@ class Polynomial:
         # (the engine's multimodular resultant of the integer polynomials
         # A = da a and B = db b: Res(a, b) = Res(A, B) / (da^deg b db^deg a);
         # the Euclidean algorithm over QQ grew its remainders' coefficients)
-        from _sagebrush_lib import poly
         da, A = a._integral()
         db, B = b._integral()
         _admit_resultant(A, B)
@@ -1739,6 +1747,25 @@ class Polynomial:
         if over_qq:
             return _sa().Rational._from_coprime_ints(r.numerator, r.denominator)
         return _norm(r)
+
+    def _resultant_in_ring_of(self, other):
+        """The resultant with a polynomial in the same variable over another
+        base ring (GF(p), RR, ...), in that polynomial's ring, as Sage's
+        coercion takes it; None for anything else."""
+        try:
+            P = other.parent()
+            if str(P.gen()) != self._ring._name:
+                return None
+            mine = P(self.list())
+        except (AttributeError, TypeError, ValueError, ArithmeticError):
+            return None
+        try:
+            return mine.resultant(other)
+        except AttributeError:
+            # (a ring whose polynomials have no resultant, such as RR's: the
+            # exact resultant of the coefficients, in that ring's base)
+            exact = Polynomial(self._qq_ring(), [QQ(c) for c in other.list()])
+            return P.base_ring()(self.resultant(exact))
 
     def discriminant(self):
         """The discriminant.
