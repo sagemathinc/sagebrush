@@ -68,6 +68,10 @@ const codeOf = async (f) => { try { await f(); return null; } catch (e) { return
     if (t.seed) ok(got.seed === t.seed, `read: ${t.what}`, got);
     else ok(got.code === "recovery_failed" && got.message === "that recovery code doesn't open this account", `refused uniformly (recovery_failed, the same words): ${t.what}`, got);
   }
+  for (const [what, v] of [["an object with no prototype", Object.create(null)], ["a number", 42], ["undefined", undefined]]) {
+    let got; try { SR.readSiteCode(v); got = "read"; } catch (e) { got = e?.code; }
+    ok(got === "recovery_failed", `refused uniformly (recovery_failed): ${what}, never coerced`, got);
+  }
   const fresh = SR.newSiteSeed();
   ok(fresh.length === 32 && hex(SR.readSiteCode(SR.codeOfSeed(fresh))) === hex(fresh), "a new seed's code reads back to it");
 }

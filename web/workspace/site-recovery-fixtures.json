@@ -368,6 +368,27 @@
    "purpose": "e2e-recovery-sign",
    "context": "acct\nx",
    "code": "bad_form"
+  },
+  {
+   "what": "a context with a line separator (U+2028)",
+   "aud": "https://sagebrush.space",
+   "purpose": "e2e-recovery-sign",
+   "context": "acct x",
+   "code": "bad_form"
+  },
+  {
+   "what": "a context of 65 characters",
+   "aud": "https://sagebrush.space",
+   "purpose": "e2e-recovery-sign",
+   "context": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "code": "bad_form"
+  },
+  {
+   "what": "a context with a space",
+   "aud": "https://sagebrush.space",
+   "purpose": "fleet-recovery",
+   "context": "acct x",
+   "code": "bad_form"
   }
  ],
  "typed": [
@@ -404,6 +425,11 @@
   {
    "what": "a 26-character fleet id (the old fleet code form)",
    "typed": "aaaaaaaaaaaaaaaaaaaaaaaaaq",
+   "refused": "recovery_failed"
+  },
+  {
+   "what": "a non-ASCII letter that lower-cases to an ASCII one (U+212A KELVIN SIGN for k)",
+   "typed": "Kaaqeayeaudaocajbifqydiob4ibceqtcqkrmfyydenbwha5dypq",
    "refused": "recovery_failed"
   }
  ]
