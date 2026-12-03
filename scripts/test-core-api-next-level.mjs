@@ -38,6 +38,10 @@ check("a queued PR at master's level doesn't count", branchProblem(104, 103, [{ 
 const d = duplicates(103, [{ number: 1, level: 106 }, { number: 2, level: 106 }, { number: 3, level: 103 }, { number: 4, level: 103 }, { number: 5, level: 129 }]);
 check("duplicates: 106 by #1 and #2; master's level never", JSON.stringify(d) === JSON.stringify([{ level: 106, numbers: [1, 2] }]), JSON.stringify(d));
 check("no duplicates: empty", duplicates(103, [{ number: 1, level: 104 }, { number: 2, level: 105 }]).length === 0);
+// (the same level with byte-identical surfaces, a stacked pull request with no surface change of its own, is one claim)
+check("same level, same surface blob: not a duplicate", duplicates(103, [{ number: 3302, level: 129, blob: "fd70" }, { number: 3330, level: 129, blob: "fd70" }]).length === 0);
+check("same level, different blobs: a duplicate", duplicates(103, [{ number: 1, level: 129, blob: "aa" }, { number: 2, level: 129, blob: "bb" }]).length === 1);
+check("same level, one identical pair plus a third different: a duplicate listing all three", JSON.stringify(duplicates(103, [{ number: 1, level: 129, blob: "aa" }, { number: 2, level: 129, blob: "aa" }, { number: 3, level: 129, blob: "cc" }])) === JSON.stringify([{ level: 129, numbers: [1, 2, 3] }]));
 
 // the command line on fixtures
 const dir = mkdtempSync(join(tmpdir(), "sb-core-next-"));

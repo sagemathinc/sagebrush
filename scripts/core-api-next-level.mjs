@@ -11,7 +11,8 @@
 //   node scripts/core-api-next-level.mjs --check    exit 1 when this branch changes the Core API but its level isn't
 //                                                   above master's and every queued pull request's (precheck)
 //   node scripts/core-api-next-level.mjs --dupes    list queued pull requests that claim the same level above
-//                                                   master's (the queue watchdog; exit 1 when there are any)
+//                                                   master's with different surfaces (the queue watchdog; exit 1 when
+//                                                   there are any, 3 when the levels can't be read)
 //
 // Levels come from the first bytes of each core-api-surface.json ({"format":..., "api":1, "level":N, ...}): master's
 // and a queued pull request's from GitHub (gh), master's at master and each one's at its head.  CORE_API_NEXT_FIXTURE, a JSON file
@@ -46,11 +47,13 @@ export function branchProblem(branch, master, queued, self) {
   return null;
 }
 
-// Queued pull requests claiming the same level above master's: each such level and its pull requests
+// Queued pull requests claiming the same level above master's with different surfaces: each such level and its pull
+// requests.  The same level with a byte-identical surface (q.blob, the file's git blob sha) is one claim, not a
+// collision: a pull request stacked on another with no surface change of its own passes once the other lands.
 export function duplicates(master, queued) {
   const by = new Map();
-  for (const q of queued) if (q.level > master) by.set(q.level, [...(by.get(q.level) ?? []), q.number]);
-  return [...by].filter(([, ns]) => ns.length > 1).map(([level, numbers]) => ({ level, numbers }));
+  for (const q of queued) if (q.level > master) by.set(q.level, [...(by.get(q.level) ?? []), q]);
+  return [...by].filter(([, qs]) => new Set(qs.map((q) => q.blob ?? `#${q.number}`)).size > 1).map(([level, qs]) => ({ level, numbers: qs.map((q) => q.number) }));
 }
 
 function sh(cmd, args) {
@@ -68,11 +71,13 @@ function readLevels() {
   for (const n of q.data.repository.mergeQueue.entries.nodes) {
     const { number, headRefOid } = n.pullRequest;
     // (a file the head lacks, or one unreadable, counts as master's level: it claims nothing)
-    let level = master;
+    let level = master, blob = null;
     try {
       level = levelOf(sh("gh", ["api", `repos/sagemathinc/sagebrush/contents/core-api-surface.json?ref=${headRefOid}`, "-H", "Accept: application/vnd.github.raw"]).slice(0, 200));
+      // (the file's git blob sha: equal shas, equal bytes)
+      if (level > master) blob = sh("gh", ["api", `repos/sagemathinc/sagebrush/contents/core-api-surface.json?ref=${headRefOid}`, "-q", ".sha"]).trim();
     } catch {}
-    queued.push({ number, level, head: headRefOid });
+    queued.push({ number, level, head: headRefOid, blob });
   }
   let self = null;
   try {
