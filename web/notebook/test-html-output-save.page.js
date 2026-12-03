@@ -76,6 +76,28 @@ window.run = async () => {
   await nb2.run(nb2.cells()[0]);
   await sleep(100);
   const localRun = look();
+  // (T2: a remote run here, then a synced copy that only adds a tag: this side's outputs are kept, and their mark with
+  //  them; still isolated when reopened with this browser's interpreter)
+  // (outside the reactive notebook the page runs nothing on a remote kernel (run's guards, its two reads of `remote`
+  //  before the run): the stand-in answers those two reads false, then is remote for the run itself, its clear and
+  //  sink; any other read in between would leave the cell unmarked or the run refused, and the rows below fail)
+  let guardReads = 0;
+  const rk = { get remote() { if (guardReads > 0) { guardReads--; return false; } return true; }, on() {}, interact() {}, stop() {}, execute(c, o, sink) { sink.start?.(); sink.display?.({ "text/html": '<b id="hostmark">r</b>', "text/plain": "r" }, {}); sink.done?.(1, {}); } };
+  const bare = (cellMeta) => ({ name: "host", mode: "python", cells: [{ id: "h0", type: "code", code: "html0", ...(cellMeta ? { metadata: cellMeta } : {}), outputs: [] }] });
+  nb2.load(bare(null));
+  await sleep(50);
+  nb2.applyRemote({ ...bare(null), rev: 1 }, true);
+  nb2.setKernel(rk, { stale: false });
+  guardReads = 2;
+  await nb2.run(nb2.cells()[0]);
+  await sleep(100);
+  nb2.setKernel(k, { stale: false });
+  nb2.applyRemote({ ...bare({ tags: ["x"] }), rev: 2 }, true);
+  await sleep(50);
+  const tagAfterRun = look();
+  nb2.load(nb2.snapshot());
+  await sleep(50);
+  const tagAfterRunReopened = look();
   nb2.destroy?.();
   root2.remove();
   k.close();
@@ -83,6 +105,6 @@ window.run = async () => {
   w.close();
   hdb.close();
   const outs = (doc) => doc.cells.map((c) => c.outputs ?? []);
-  return { html: HTML, shown, snapshot: outs(snap), saved: outs(rec), exported: outs(exported), reloaded: outs(loaded), plainFalse, marked, notTrue, tagOnly, remoteOuts, localRun };
+  return { html: HTML, shown, snapshot: outs(snap), saved: outs(rec), exported: outs(exported), reloaded: outs(loaded), plainFalse, marked, notTrue, tagOnly, remoteOuts, localRun, tagAfterRun, tagAfterRunReopened };
 };
 window.ready = true;

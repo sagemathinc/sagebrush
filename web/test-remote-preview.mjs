@@ -311,8 +311,8 @@ try {
     ok(reopened.hosts >= 1 && reopened.inline === 0 && !reopened.hostd && !reopened.tex && reopened.mark === true,
       `and its saved copy reopened with a local interpreter: still isolated, still marked (${JSON.stringify(reopened)})`);
     ok((await ev("typeof window.__pwned")) === "undefined", "and nothing it sent ran in the page then either");
-    await ev("(sagebrush.notebook.setKernel(window.__rk, { stale: false }), true)");
-    // (the first notebook back, as it was before this row, for the rows after)
+    // (the first notebook back, as it was before this row, for the rows after: shown with the stand-in, as before)
+    await ev(`(sagebrush.notebook.setKernel(${local}, { stale: false }), true)`);
     await ev(`(sagebrush.notebook.load(JSON.parse(${JSON.stringify(before)})), true)`);
     await until(`sagebrush.notebook.cells().length > ${C} && sagebrush.notebook.cells()[${C}].el.querySelectorAll('figure').length >= 4`, 30000);
   }
