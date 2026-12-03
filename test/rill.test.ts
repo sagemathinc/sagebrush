@@ -509,6 +509,46 @@ print(json.dumps(out))
   }
 });
 
+// (review of rank: logical vectors, whose keys are smaller than the integers their positions hold) rank, order and
+// sort of logicals, with and without NA, stay within their reservations (on the host's CPython, whose tracemalloc
+// counts every allocation)
+test("§8.5: sorts of logicals stay within their reservation (measured)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse("x <- c(rep(TRUE, 87382L), rep(NA, 16000L))")[0])
+s.evaluate(parse("y <- rep(NA, 100000L)")[0])
+s.evaluate(parse("z <- rep(c(TRUE, FALSE), 60000L)")[0])
+mem._allowance = lambda: (1 << 40, None)
+reserved = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+out = {}
+for code in ['r <- rank(x, ties.method = "first")', "r <- rank(x)", "r <- rank(z)", "r <- order(y)", "r <- order(x)",
+             "r <- sort(x)", "r <- sort(y, na.last = TRUE)", "r <- rank(y)"]:
+    reserved[0] = 0
+    tracemalloc.start()
+    s.evaluate(parse(code)[0])
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    out[code] = [peak, reserved[0]]
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 240000 });
+  assert.equal(r.status, 0, r.stderr);
+  for (const [code, [peak, reserved]] of Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!))) {
+    assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
+  }
+});
+
 test("§8.5: each builtin reserves its whole peak first: admitted at the boundary, refused one byte short", () => {
   const got = py(`
 import json

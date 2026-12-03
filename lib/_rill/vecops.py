@@ -621,6 +621,12 @@ def _keys_peak(n, keyed, t):
     than a key of t, as every element was charged before (a logical NA's 8 bytes: sort(rep(NA, 3750000)) peaks at
     56% of the fixed cap)."""
     na = "integer" if mem.ELEMENT_BYTES["integer"] <= mem.ELEMENT_BYTES[t] else t
+    if mem.ELEMENT_BYTES[t] < mem.ELEMENT_BYTES["integer"]:
+        # (a logical's key and NA charges don't cover the bytes by which CPython's position and result integers
+        # exceed theirs, a 36-byte integer each against 32: two logicals' 16 bytes more an element, measured with
+        # tracemalloc, CPython 3.14: order(rep(NA, 100000)) at 79.8 bytes an element and order(c(rep(TRUE, 87382),
+        # rep(NA, 16000))) at 80.8, against the 72 charged before; rank(x, ties.method = "first") at 137.5 against 136)
+        return [(keyed, t), (n - keyed, na), (2 * n, t)]
     return [(keyed, t), (n - keyed, na)]
 
 
