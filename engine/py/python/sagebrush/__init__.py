@@ -129,6 +129,25 @@ def _capacity_module():
     return m
 
 
+def _memguard_module():
+    """_sagelib/_memguard.py as the top-level module _memguard, the name the
+    Sage layer's guards import it by (as _limits_module does for _limits):
+    the core package's engine calls raise its SagebrushMemoryError for a
+    memory-ledger refusal without sagebrush.sage being imported."""
+    m = _sys.modules.get("_memguard")
+    if m is None:
+        path = _os.path.join(_os.path.dirname(__file__), "_sagelib", "_memguard.py")
+        spec = _util.spec_from_file_location("_memguard", path)
+        m = _util.module_from_spec(spec)
+        _sys.modules["_memguard"] = m
+        try:
+            spec.loader.exec_module(m)
+        except BaseException:
+            del _sys.modules["_memguard"]
+            raise
+    return m
+
+
 def _capacity_share():
     """The memory of one default polynomial factorization (item D0), for the
     native engines, which ask once per factorization."""
