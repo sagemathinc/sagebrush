@@ -29,8 +29,9 @@ export type E2EPanelDeps = {
   hash(): Promise<string | null>;
   /** this browser's sync for the account: whether on, and whether it was used here or for the account before */
   sync(): { on: boolean; used: boolean };
-  /** turn sync on, by the panel's own flow (its lease and first sync) */
-  enable(): Promise<void>;
+  /** turn sync on, by the panel's own flow (its lease and first sync); with `expect`, only if that is still the
+   * verified account (the request names it, so the server refuses it for another) */
+  enable(expect?: string): Promise<void>;
   /** the owner's reason when it started no client for an end-to-end account (sync-e2e.ts), if any */
   reason(): string | undefined;
   /** the owner asked to decide again (after genesis or a reset) */
@@ -193,6 +194,11 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
   let working = false, gen = 0, disposed = false, lastKey: string | null = null;
   // (the account a setup was seen finishing for: sync is started when it lands only for that same account)
   let wasPending: string | null = null, pendingTimer: ReturnType<typeof setTimeout> | undefined;
+  // (one timer; a tick that finds the section busy waits for the next one rather than ending the polling)
+  const armPending = () => {
+    clearTimeout(pendingTimer);
+    pendingTimer = setTimeout(() => { if (disposed) return; if (working) armPending(); else void refresh(); }, PENDING_POLL_MS);
+  };
   const line = (text: string, cls = "note") => h("p", { className: cls, textContent: text });
   const fail = (text: string) => { into.append(line(text, "note error")); };
 
@@ -230,7 +236,7 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
       if (await showRecoveryCode(deps.modalHost ?? document.body, code)) await confirm();
       // (sync turned on as asked, even if the panel closed while the dialog was open, else its next open would say
       // encryption is on with sync off; but only for the account it was turned on for, never one signed in meanwhile)
-      if ((await deps.hash()) === hash) await deps.enable();
+      if ((await deps.hash()) === hash) await deps.enable(hash);
       deps.reconcile();
     } finally {
       working = false;
@@ -288,7 +294,7 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
       await setup.finish();
       d.close();
       d = null;
-      if ((await deps.hash()) === hash) await deps.enable();
+      if ((await deps.hash()) === hash) await deps.enable(hash);
       deps.reconcile();
     } catch (e) {
       // (the person's Cancel says nothing more; a setup still finishing says so in the section)
@@ -426,7 +432,7 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
         if (wasPending !== null) {
           const was = wasPending;
           wasPending = null;
-          if (loadedFor === was && !disposed && (await deps.hash()) === was) { await deps.enable().catch(() => {}); deps.reconcile(); }
+          if (loadedFor === was && !disposed && (await deps.hash()) === was) { await deps.enable(was).catch(() => {}); deps.reconcile(); }
         }
         if (mine !== gen) return;
         out.push(line(ON_LINE));
@@ -440,8 +446,6 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
         out.push(line(SETUP_PENDING), h("p", {}, btn("Start over…", () => void startOver())));
         // (asked again every few seconds while the other device finishes: the panel follows the add when it lands)
         wasPending = loadedFor;
-        clearTimeout(pendingTimer);
-        pendingTimer = setTimeout(() => { if (!disposed && !working) void refresh(); }, PENDING_POLL_MS);
       }
       else if (code === "wrong_account") out.push(line(WRONG_ACCOUNT), resetBtn());
       else if (code === "forked" || code === "chain_fork" || code === "chain_reset" || code === "chain_unanchored") out.push(line(FORKED), resetBtn());
@@ -452,6 +456,9 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
       else out.push(line("Encrypt your files in this browser before they are synced, so the server can't read them."), btn("Turn on encrypted sync…", () => void turnOn()));
     }
     if (mine !== gen) return;
+    // (a setup still finishing here is asked about again whatever this answer was (a 503, an unreadable chain): only the
+    //  device loading, or the section closing, ends the polling)
+    if (wasPending !== null && !disposed) armPending();
     into.replaceChildren(...out);
     // (a code this page kept for this account, from a turn-on whose section went before it could be shown: shown now)
     if (pendingCode && !working && !disposed) {

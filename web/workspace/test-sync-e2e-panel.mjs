@@ -69,7 +69,7 @@ rmSync(dir, { recursive: true, force: true });
 let as = "ONA";
 const html = `<!doctype html><body><div id="box"></div><script type="module">import * as m from "/s.js"; Object.assign(window, m);
 window.IDS = ${J(IDS)};
-window.T = { enabled: 0, reconciled: 0, confirms: [], prompts: [], answer: true, label: null, reason: undefined, sync: { on: false, used: false }, copied: null, urls: [], revoked: [], clicks: [], logs: [] };
+window.T = { enableArgs: [], enabled: 0, reconciled: 0, confirms: [], prompts: [], answer: true, label: null, reason: undefined, sync: { on: false, used: false }, copied: null, urls: [], revoked: [], clicks: [], logs: [] };
 // (what the page could leak to: the clipboard, Blob URLs, a download's click, the console)
 Object.defineProperty(navigator, "clipboard", { value: { writeText: async (t) => { T.copied = t; } } });
 const cou = URL.createObjectURL.bind(URL), rou = URL.revokeObjectURL.bind(URL);
@@ -83,7 +83,8 @@ window.deps = (over = {}) => ({
   chunk: async () => K,
   hash: async () => accountHash(IDS[window.current]),
   sync: () => T.sync,
-  enable: async () => { T.enabled++; },
+  // (as the Sync panel's own enable: asked for one account, it turns nothing on unless that is the signed-in one)
+  enable: async (expect) => { T.enableArgs.push(expect ?? null); if (expect !== undefined && expect !== await accountHash(IDS[window.current])) return; T.enabled++; },
   reason: () => T.reason,
   reconcile: () => { T.reconciled++; },
   confirm: (t) => { T.confirms.push(t); return T.answer; },
@@ -598,9 +599,9 @@ try {
       landed = true;
       for (let i = 0; i < 400 && !text().includes(Panel.ON_LINE); i++) await new Promise((r) => setTimeout(r, 25));
       await new Promise((r) => setTimeout(r, 100));
-      return { before: before.includes(S.SETUP_PENDING), after: text().includes(Panel.ON_LINE), enabled: T.enabled - n0.e, reconciled: T.reconciled - n0.r, resumed };
+      return { before: before.includes(S.SETUP_PENDING), after: text().includes(Panel.ON_LINE), enabled: T.enabled - n0.e, reconciled: T.reconciled - n0.r, resumed, arg: T.enableArgs.at(-1), hash: await accountHash(IDS[window.current]) };
     })()`);
-    ok(r.before && r.after && r.enabled === 1 && r.reconciled >= 1 && r.resumed >= 1, "a setup finishing here: the section asks again by itself, and when the add lands says it's on and starts sync once; stored approvals are resumed from the panel", r);
+    ok(r.before && r.after && r.enabled === 1 && r.reconciled >= 1 && r.resumed >= 1 && r.arg === r.hash, "a setup finishing here: the section asks again by itself, and when the add lands says it's on and starts sync once; stored approvals are resumed from the panel", r);
   }
 
   // ---- (SEC B round 2) a setup seen finishing for one account starts sync only for that account: another signed in
@@ -640,6 +641,24 @@ try {
       return out;
     })()`);
     ok(r.on && r.enabled === 0 && r.reconciled === 0, "the account switched while the pending setup was being read: sync isn't turned on for the account signed in after", r);
+  }
+
+  // ---- (review round 2) one failed check (a 503) while a setup is finishing doesn't end the polling: the add that lands
+  // afterwards is followed, and sync turned on for that account
+  {
+    const r = await Q.ev(`(async () => {
+      let landed = false, fail503 = 0; const n0 = { e: T.enabled };
+      const dev = { device: { id: "d" }, recoveryUnconfirmed: false, resumeEnrollments: async () => [] };
+      const ch = { ...K, DeviceKeys: { ...K.DeviceKeys, load: async () => { if (!landed) throw Object.assign(new Error("finishing"), { code: "enroll_pending" }); return dev; } } };
+      window.current = "ENR";
+      let polls = 0;
+      await section({ chunk: async () => ch, chain: async () => { polls++; if (polls === 2) { fail503++; return { status: 503 }; } return deps().chain(); } }).refresh();
+      for (let i = 0; i < 400 && polls < 3; i++) await new Promise((r) => setTimeout(r, 25));
+      landed = true;
+      for (let i = 0; i < 400 && !text().includes(Panel.ON_LINE); i++) await new Promise((r) => setTimeout(r, 25));
+      return { fail503, on: text().includes(Panel.ON_LINE), enabled: T.enabled - n0.e };
+    })()`);
+    ok(r.fail503 === 1 && r.on && r.enabled === 1, "a 503 on one of the checks while a setup is finishing: the section keeps checking, follows the add when it lands, and turns sync on once", r);
   }
 
   // ---- (review round 1) a browser whose device was removed elsewhere: said, with Reset (never a setup that can't work)
