@@ -1,0 +1,67 @@
+{
+ "engine/nd/src/gemm.rs :: a_tile_larger_than_the_accumulator_is_refused_without_writing :: const MR: usize = usize::MAX / 2; #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd test: a deliberately invalid kernel tile (MR near usize::MAX) that the blocking layer must refuse; refuses no user work"
+ },
+ "engine/nd/src/gemm.rs :: blocks :: let blk = Block { a, b, sa, sb, jc, j_begin, nc, ic, mc, pc, kc, ldc, subtract, x_max }; #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd gemm.rs: the overflow screen's thresholds (each tile's block sums under 2^(1021 - bits(k / KC)), an update's starting C under 2^1020): below them no partial sum can overflow and the tile is written unchecked, above them it is checked and rescued; ranges of values, they limit no user work"
+ },
+ "engine/nd/src/gemm.rs :: blocks :: let x_max = crate::scale::ldexp(1.0, 1021 - (usize::BITS - nb.leading_zeros()) as i32); #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd gemm.rs: the overflow screen's thresholds (each tile's block sums under 2^(1021 - bits(k / KC)), an update's starting C under 2^1020): below them no partial sum can overflow and the tile is written unchecked, above them it is checked and rescued; ranges of values, they limit no user work"
+ },
+ "engine/nd/src/gemm.rs :: blocks :: x_max: f64, #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd gemm.rs: the overflow screen's thresholds (each tile's block sums under 2^(1021 - bits(k / KC)), an update's starting C under 2^1020): below them no partial sum can overflow and the tile is written unchecked, above them it is checked and rescued; ranges of values, they limit no user work"
+ },
+ "engine/nd/src/gemm.rs :: overflow_and_bad_layouts_are_refused_without_writing :: assert!(!gemm_cols(&a, &b, &mut c, usize::MAX, 0, 4, &mut s)); #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd: overflow controls in tests (usize::MAX layouts that must be refused) and the host's name-buffer size (truncated to fit); none refuses or limits user work"
+ },
+ "engine/nd/src/gemm.rs :: overflow_and_bad_layouts_are_refused_without_writing :: assert!(Mat::new(&v, 2, usize::MAX, usize::MAX / 2).is_none()); #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd: overflow controls in tests (usize::MAX layouts that must be refused) and the host's name-buffer size (truncated to fit); none refuses or limits user work"
+ },
+ "engine/nd/src/gemm.rs :: overflow_and_bad_layouts_are_refused_without_writing :: assert!(Mat::new(&v, usize::MAX, 2, usize::MAX).is_none()); #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd: overflow controls in tests (usize::MAX layouts that must be refused) and the host's name-buffer size (truncated to fit); none refuses or limits user work"
+ },
+ "engine/nd/src/gemm.rs :: overflow_and_bad_layouts_are_refused_without_writing :: assert!(span(1, usize::MAX, 2).is_none()); #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd: overflow controls in tests (usize::MAX layouts that must be refused) and the host's name-buffer size (truncated to fit); none refuses or limits user work"
+ },
+ "engine/nd/src/gemm.rs :: overflow_and_bad_layouts_are_refused_without_writing :: for &(n, t, id) in &[(usize::MAX, 3, 2), (usize::MAX, usize::MAX, usize::MAX - 1), (10, 4, 4), (10, 4, 99)] { #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd: overflow controls in tests (usize::MAX layouts that must be refused) and the host's name-buffer size (truncated to fit); none refuses or limits user work"
+ },
+ "engine/nd/src/gemm.rs :: tiles :: SUMS_AND_C => sums_ok && dst.iter().fold(true, |f, d| f & (d.abs() <= c_max)), #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd gemm.rs: the overflow screen's thresholds (each tile's block sums under 2^(1021 - bits(k / KC)), an update's starting C under 2^1020): below them no partial sum can overflow and the tile is written unchecked, above them it is checked and rescued; ranges of values, they limit no user work"
+ },
+ "engine/nd/src/gemm.rs :: tiles :: let Block { a, b, sa, sb, jc, j_begin, nc, ic, mc, pc, kc, ldc, subtract, x_max } = *blk; #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd gemm.rs: the overflow screen's thresholds (each tile's block sums under 2^(1021 - bits(k / KC)), an update's starting C under 2^1020): below them no partial sum can overflow and the tile is written unchecked, above them it is checked and rescued; ranges of values, they limit no user work"
+ },
+ "engine/nd/src/gemm.rs :: tiles :: let c_max = crate::scale::ldexp(1.0, 1020); #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd gemm.rs: the overflow screen's thresholds (each tile's block sums under 2^(1021 - bits(k / KC)), an update's starting C under 2^1020): below them no partial sum can overflow and the tile is written unchecked, above them it is checked and rescued; ranges of values, they limit no user work"
+ },
+ "engine/nd/src/gemm.rs :: tiles :: xs.iter().fold(true, |f, x| f & (x.abs() <= x_max)) #0": {
+  "class": "none",
+  "owner": "sagebrush-matlab",
+  "reason": "engine/nd gemm.rs: the overflow screen's thresholds (each tile's block sums under 2^(1021 - bits(k / KC)), an update's starting C under 2^1020): below them no partial sum can overflow and the tile is written unchecked, above them it is checked and rescued; ranges of values, they limit no user work"
+ }
+}
