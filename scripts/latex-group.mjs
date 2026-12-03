@@ -162,10 +162,10 @@ export const LATEX_LAZY = {
 //  and the cited keys bounded (each once, the first past CITE_KEYS a problem, then every entry listed):
 //  314,148 / 106,846 measured on the shipped build over master 0f42e0b8, with bun 1.4.4 and node 24.21.0 (+2,811 / +1,017
 //  over master's 311,337 / 105,829), + 64)
-// (314,295 raw / 106,952 gzip: Dec 3 2026, the .bib read (above) on the merge with master 0875d4b7, after control return
-//  and tab: 314,231 / 106,888 measured on its shipped build, with bun 1.4.4 and node 24.21.0 (+2,792 / +1,011 over
-//  master's 311,439 / 105,877), + 64)
-export const LATEX_CAPS = { raw: 314295, gzip: 106952 };
+// (314,786 raw / 107,117 gzip: Dec 3 2026, the .bib read (above) on the merge with master 0875d4b7, after control return
+//  and tab, with \nocite{*} where it comes and a math operator's citations where it is used: 314,722 / 107,053 measured
+//  on its shipped build, with bun 1.4.4 and node 24.21.0 (+3,283 / +1,176 over master's 311,439 / 105,877), + 64)
+export const LATEX_CAPS = { raw: 314786, gzip: 107117 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:
@@ -309,7 +309,8 @@ export const LATEX_LAZY_CAPS = {
   //  min-crossrefs and formats, plain's sort key and the cited keys given by the render), + 64)
   // (12,558 / 4,611: Dec 3 2026, 12,494 / 4,547 measured on its merge with master with a crossref'd parent cited as
   //  listed and unclosed fields read in one pass, + 64)
-  BIB: { label: "the LaTeX .bib chunk", raw: 12558, gzip: 4611 },
+  // (12,712 / 4,670: Dec 3 2026, 12,648 / 4,606 measured with \nocite{*} where it comes, + 64)
+  BIB: { label: "the LaTeX .bib chunk", raw: 12712, gzip: 4670 },
   // (Run's code: web/latex/run-core.mjs, fetched on the first Run (first-use code: the editor opens without it). Out of
   //  the group so save-as-you-type (eager by nature) fits under the group's cap without a raise (Nov 7:
   //  a lazy split, not a raise). 12 KiB / 5.25 KiB: Nov 7, on 11,330 / 4,804 measured at master

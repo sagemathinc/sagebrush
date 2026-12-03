@@ -17,7 +17,7 @@ export type Known = { text: string } | { why: string } | { absent: true };
  * candidate paths the host should look at next: unknown ones for each name, in order, up to the first that might
  * be it). The .tex itself is the engine's main.tex; `jobname` is its name, as TeX's \jobname, and `jobname`.bbl is looked
  * for by that exact name. `relativeToFile`: the folders named from the file's (the CLI). */
-type Cited = { all: boolean; keys: string[]; over?: boolean };
+type Cited = { all: boolean; keys: string[]; over?: boolean; allAt?: number };
 export function engineInputs(docPath: string, known: Map<string, Known>, relativeToFile = false, main?: string, makeBbl?: (texts: string[], read: (name: string) => string | undefined, cited?: Cited) => { bbl: string; cited: Cited } | null, cited?: Cited) {
   const files = new Map<string, string>();
   for (const [p, k] of known) if ("text" in k && p !== docPath) files.set(p, k.text);
@@ -79,7 +79,9 @@ export function citesDiffer(a: Cited | undefined, b: Cited | undefined): boolean
   if (!a || !b) return false;
   // (in order: BibTeX lists entries that sort the same in the order the .aux cites them)
   const set = (c: Cited) => [...new Set(c.keys.map((k) => k.toLowerCase()))].join(",");
-  return a.all !== b.all || set(a) !== set(b);
+  // (and where \nocite{*} comes: the distinct keys before it)
+  const at = (c: Cited) => (c.all ? new Set(c.keys.slice(0, c.allAt ?? c.keys.length).map((k) => k.toLowerCase())).size : -1);
+  return a.all !== b.all || set(a) !== set(b) || at(a) !== at(b);
 }
 
 type Made = ReturnType<typeof engineInputs>;

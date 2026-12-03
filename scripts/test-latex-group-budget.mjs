@@ -33,7 +33,7 @@ function files(web) {
 }
 
 // ---- the caps themselves, as approved (a change to them is a ruling: this line changes with it)
-check(LATEX_CAPS.raw === 314295 && LATEX_CAPS.gzip === 106952, "the caps are 314,295 B raw and 106,952 B gzip (2026-12-03, a .bib read when there is no .bbl, made for the keys the render cites, on its merge with master 0875d4b7: 314,231 / 106,888 measured + 64; 311,503 / 105,941 before, control return and tab as spaces)");
+check(LATEX_CAPS.raw === 314786 && LATEX_CAPS.gzip === 107117, "the caps are 314,786 B raw and 107,117 B gzip (2026-12-03, a .bib read when there is no .bbl, made for the keys the render cites, \\nocite{*} where it comes, on its merge with master 0875d4b7: 314,722 / 107,053 measured + 64; 311,503 / 105,941 before, control return and tab as spaces)");
 
 // (and each lazy chunk's, as approved: comments 16/6, comments-doc 40/16, agent 47,645 / 16,403 B (2026-11-10, for the
 //  grant's "May run code"; 45,952 / 16,000 for the grant's id and hold, 44/15.5 on 2026-11-04, before), tools
@@ -72,7 +72,7 @@ check(LATEX_CAPS.raw === 314295 && LATEX_CAPS.gzip === 106952, "the caps are 314
 // (agent 70,904 / 24,149 B: 2026-11-27: durable local grant cleanup and superseded reconnect ownership; CI eb19a26c
 //  70840/24085 +64 (#2346); was 68,867 / 23,606)
 // (agent 71,735 / 24,521 B: Nov 28 2026, #1962 merged with master: CI's 71,671 / 24,457 on 1e35108e, + 64)
-const lazyPinned = { COMMENTS: [16384, 6144], COMMENTS_DOC: [40960, 16384], AGENT: [71735, 24521], TOOLS: [18018, 7546], PRESENT: [16384, 6144], DOC: [3584, 1792], BEAMER: [8192, 3584], PYTHONTEX: [5120, 2304], BIB: [12558, 4611], RUN: [20122, 7934], INTERACT: [9453, 3805], VIEW: [3378, 1672], SHARE: [4473, 2270], HL: [4474, 2419] };
+const lazyPinned = { COMMENTS: [16384, 6144], COMMENTS_DOC: [40960, 16384], AGENT: [71735, 24521], TOOLS: [18018, 7546], PRESENT: [16384, 6144], DOC: [3584, 1792], BEAMER: [8192, 3584], PYTHONTEX: [5120, 2304], BIB: [12712, 4670], RUN: [20122, 7934], INTERACT: [9453, 3805], VIEW: [3378, 1672], SHARE: [4473, 2270], HL: [4474, 2419] };
 check(JSON.stringify(Object.fromEntries(Object.entries(LATEX_LAZY_CAPS).map(([k, c]) => [k, [c.raw, c.gzip]]))) === JSON.stringify(lazyPinned), "each lazy chunk's cap as ruled", LATEX_LAZY_CAPS);
 
 // ---- which build is measured: only the shipped LaTeX build (version.json's latexMode "shipped"); anything else is a

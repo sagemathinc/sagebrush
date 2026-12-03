@@ -1365,6 +1365,18 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   const op = plain(liveK(K3, doc("First \\cite{b}.", "\\usepackage{amsmath}\n\\DeclareMathOperator{\\qop}{q\\cite{a}}\n")).chunks.join(""));
   check("bib-unused-operator-not-cited", /First \[1\]\./.test(op) && /\[1\][^\[]*B\./.test(op) && !/ A\./.test(op), op.slice(0, 300));
   const all3 = plain(liveK(K3, doc("First \\cite{b}. Then \\latercite. \\nocite{*}", "\\newcommand{\\latercite}{\\cite{a}}\n")).chunks.join(""));
+  // (and used, the operator cites a: x[1] before First [2], a and b listed; a \\cite in the title's math, printed by
+  //  \\maketitle, is cited: y[1] in the title, First [2], a and b listed)
+  const opU = plain(liveK(K3, doc("$\\qop$ First \\cite{b}.", "\\usepackage{amsmath}\n\\DeclareMathOperator{\\qop}{q\\cite{a}}\n")).chunks.join(""));
+  check("bib-used-operator-cited", /First \[2\]\./.test(opU) && /\[1\][^\[]*A\.[\s\S]*\[2\][^\[]*B\./.test(opU), opU.slice(0, 300));
+  const ttl = plain(liveK(K3, doc("\\maketitle First \\cite{b}.", "\\title{A result $x$ from $y\\cite{a}$}\\author{Ann}\n")).chunks.join(""));
+  check("bib-title-math-cited", /First \[2\]\./.test(ttl) && /\[1\][^\[]*A\.[\s\S]*\[2\][^\[]*B\./.test(ttl), ttl.slice(0, 300));
+  // (\\nocite{*} where it comes: before the citations, the .bib's order (First [2]. Then [1], a b c); between them, b
+  //  first, then the rest from the .bib (First [1]. Then [2], b a c))
+  const pre3 = plain(liveK(K3, doc("\\nocite{*}First \\cite{b}. Then \\latercite.", "\\newcommand{\\latercite}{\\cite{a}}\n")).chunks.join(""));
+  const mid3 = plain(liveK(K3, doc("First \\cite{b}. \\nocite{*}Then \\latercite.", "\\newcommand{\\latercite}{\\cite{a}}\n")).chunks.join(""));
+  check("bib-nocite-all-where-it-comes", /First \[2\]\. Then \[1\]\./.test(pre3) && /\[1\][^\[]*A\.[\s\S]*\[2\][^\[]*B\.[\s\S]*\[3\][^\[]*C\./.test(pre3)
+    && /First \[1\]\. Then \[2\]\./.test(mid3) && /\[1\][^\[]*B\.[\s\S]*\[2\][^\[]*A\.[\s\S]*\[3\][^\[]*C\./.test(mid3), [pre3.slice(0, 200), mid3.slice(0, 200)]);
   check("bib-nocite-all-keeps-cite-order", /First \[1\]\. Then \[2\]\./.test(all3) && /\[1\][^\[]*B\.[\s\S]*\[2\][^\[]*A\.[\s\S]*\[3\][^\[]*C\./.test(all3), all3.slice(0, 400));
   // (past the bound: a key cited within it keeps its spelling, Early for early, so it resolves; the "cites" problem said
   //  even past the 500 problems)

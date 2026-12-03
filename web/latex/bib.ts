@@ -303,11 +303,11 @@ export function formatEntry(e: Entry): string {
 const uncomment = (s: string) => s.replace(/(^|[^\\])%.*$/gm, "$1");
 /** The keys a document cites (\cite, \citep, \nocite, ... in its own and its included texts), in order, and whether it
  * has \nocite{*}. */
-export function citedKeys(texts: string[]): { all: boolean; keys: string[] } {
-  const keys: string[] = []; let all = false;
+export function citedKeys(texts: string[]): Cited {
+  const keys: string[] = []; let all = false, allAt: number | undefined;
   for (const t of texts) for (const m of uncomment(t).matchAll(/\\(?:no)?cite[a-zA-Z]*\*?\s*(?:\[[^\]]*\]\s*){0,2}\{([^}]*)\}/g))
-    for (const k of m[1].split(",").map((x) => x.trim()).filter(Boolean)) { if (k === "*") all = true; else keys.push(k); }
-  return { all, keys };
+    for (const k of m[1].split(",").map((x) => x.trim()).filter(Boolean)) { if (k === "*") { all = true; allAt ??= keys.length; } else keys.push(k); }
+  return allAt !== undefined ? { all, keys, allAt } : { all, keys };
 }
 /** The .bib names a document's \bibliography gives (".bib" added where it isn't written), in order. */
 export function bibNames(texts: string[]): string[] {
@@ -320,15 +320,15 @@ export function bibNames(texts: string[]): string[] {
 /** The thebibliography for `bibs` (the .bib texts, in \bibliography's order) and the keys cited, as plain's .bbl: the
  * cited entries (all of them for \nocite{*}) sorted by author, year and title, each with the key as cited; a crossref'd
  * entry with the fields it lacks from its parent. A key that isn't in the .bib has no item (\cite shows "?"). */
-export function bibToBbl(bibs: string[], cited: { all: boolean; keys: string[] }): string {
+export function bibToBbl(bibs: string[], cited: Cited): string {
   const bib = newBib();
   for (const b of bibs) parseBib(b, bib);
   const asCited = new Map<string, string>();
   for (const k of cited.keys) if (!asCited.has(k.toLowerCase())) asCited.set(k.toLowerCase(), k);
-  // (\nocite{*}: the cited entries first, in the .aux's order, then the rest in the .bib's, as BibTeX reads them; entries
-  //  that sort the same keep that order)
-  const citedFirst = [...asCited.keys()].filter((k) => bib.entries.has(k));
-  const chosen = cited.all ? [...new Set([...citedFirst, ...bib.entries.keys()])] : citedFirst;
+  // (\nocite{*}: the entries cited before it, in the .aux's order, then all the .bib's in its order, each where it
+  //  first comes, as BibTeX reads them; entries that sort the same keep that order)
+  const inBib = (ks: string[]) => [...new Set(ks.map((k) => k.toLowerCase()))].filter((k) => bib.entries.has(k));
+  const chosen = cited.all ? [...new Set([...inBib(cited.keys.slice(0, cited.allAt ?? cited.keys.length)), ...bib.entries.keys()])] : inBib(cited.keys);
   // (BibTeX's min-crossrefs, 2: a parent cross-referenced by two or more of the listed entries is listed too, and then
   //  its children name it, "In ... \cite{parent}"; a parent not listed gives its fields to the child, whose crossref
   //  field is then dropped, as BibTeX drops it)
@@ -353,7 +353,8 @@ export function bibToBbl(bibs: string[], cited: { all: boolean; keys: string[] }
 
 /** The .bbl for a document's texts (its own and its included files'), the .bib files its \bibliography names read by
  * `read` (undefined for one not read): null if none is. inputs.ts's engineInputs takes it as its `makeBbl`. */
-export type Cited = { all: boolean; keys: string[]; over?: boolean };
+// (allAt: with all (\\nocite{*}), how many of keys come before it; none, all of them)
+export type Cited = { all: boolean; keys: string[]; over?: boolean; allAt?: number };
 /** `cited`: the keys a render cited (render.mjs's cites, \cite's through macros included), else those the texts show. */
 export function bblFor(texts: string[], read: (name: string) => string | undefined, cited?: Cited): { bbl: string; cited: Cited } | null {
   const bibs = bibNames(texts).map(read).filter((t): t is string => typeof t === "string");
