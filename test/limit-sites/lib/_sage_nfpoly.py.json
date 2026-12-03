@@ -1,0 +1,42 @@
+{
+ "lib/_sage_nfpoly.py :: Polynomial_nf._roots_elsewhere :: raise NotImplementedError(\"roots of a polynomial over a number field in %r are not available in sagebrush yet\" % (ring,)) #0": {
+  "class": "coverage",
+  "owner": "polynomial rings",
+  "reason": "unsupported features, not caps: newton_slopes with lengths over finite fields and over Z/nZ for composite n, over number fields of a non-monic or non-integral defining polynomial, and number-field roots in GF(p^k) or with an embedding into QQbar/AA (B37 F8, F12)"
+ },
+ "lib/_sage_nfpoly.py :: Polynomial_nf._roots_elsewhere :: raise NotImplementedError(\"roots of a polynomial over a number field in %r are not available in sagebrush yet\" % (ring,)) #1": {
+  "class": "coverage",
+  "owner": "polynomial rings",
+  "reason": "unsupported features, not caps: newton_slopes with lengths over finite fields and over Z/nZ for composite n, over number fields of a non-monic or non-integral defining polynomial, and number-field roots in GF(p^k) or with an embedding into QQbar/AA (B37 F8, F12)"
+ },
+ "lib/_sage_nfpoly.py :: Polynomial_nf._roots_elsewhere :: raise NotImplementedError('embedding of {} into {} has no implemented section', ring, K) #0": {
+  "class": "none",
+  "owner": "polynomial rings",
+  "reason": "refuses nothing beyond Sage: Sage's own refusals reproduced with its messages (pseudo_quo_rem by an element of no common parent; the zero polynomial's roots in QQ or a number field; a number-field polynomial's roots in ZZ or QQ with no section of the embedding) (B37 F6, F12)"
+ },
+ "lib/_sage_nfpoly.py :: Polynomial_nf._roots_elsewhere :: raise NotImplementedError('embedding of {} into {} has no implemented section', ring, K) #1": {
+  "class": "none",
+  "owner": "polynomial rings",
+  "reason": "refuses nothing beyond Sage: Sage's own refusals reproduced with its messages (pseudo_quo_rem by an element of no common parent; the zero polynomial's roots in QQ or a number field; a number-field polynomial's roots in ZZ or QQ with no section of the embedding) (B37 F6, F12)"
+ },
+ "lib/_sage_nfpoly.py :: Polynomial_nf.newton_slopes :: raise NotImplementedError(\"newton_slopes over a number field whose defining polynomial is not monic and integral is not available in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "polynomial rings",
+  "reason": "unsupported features, not caps: newton_slopes with lengths over finite fields and over Z/nZ for composite n, over number fields of a non-monic or non-integral defining polynomial, and number-field roots in GF(p^k) or with an embedding into QQbar/AA (B37 F8, F12)"
+ },
+ "lib/_sage_nfpoly.py :: Polynomial_nf.pseudo_quo_rem :: raise TypeError(\"unsupported operand parent(s) for -: '%r' and '%r'\" % (self._ring, _sa().parent(other))) #0": {
+  "class": "none",
+  "owner": "polynomial rings",
+  "reason": "refuses nothing beyond Sage: Sage's own refusals reproduced with its messages (pseudo_quo_rem by an element of no common parent; the zero polynomial's roots in QQ or a number field; a number-field polynomial's roots in ZZ or QQ with no section of the embedding) (B37 F6, F12)"
+ },
+ "lib/_sage_nfpoly.py :: Polynomial_nf.roots :: raise NotImplementedError(\"root finding for this polynomial not implemented\") #0": {
+  "class": "none",
+  "owner": "polynomial rings",
+  "reason": "refuses nothing beyond Sage: Sage's own refusals reproduced with its messages (pseudo_quo_rem by an element of no common parent; the zero polynomial's roots in QQ or a number field; a number-field polynomial's roots in ZZ or QQ with no section of the embedding) (B37 F6, F12)"
+ },
+ "lib/_sage_nfpoly.py :: Polynomial_nf.shift :: raise OverflowError(\"Python int too large to convert to C ssize_t\") #0": {
+  "class": "none",
+  "owner": "polynomial rings",
+  "reason": "refuses nothing beyond Sage: Sage's own argument contract for shift, truncate and reverse (its C int, C long, ssize_t and unsigned long conversions' OverflowError, and its TypeError for a rational shift), reproduced with Sage's messages (B37 F7)"
+ }
+}
