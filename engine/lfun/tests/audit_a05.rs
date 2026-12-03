@@ -106,6 +106,60 @@ fn a05_scaled_value_past_the_exponential() {
 }
 
 #[test]
+fn a05_gamma_inc_near_minus_170_up_to_z_170() {
+    // Gamma(a, z) near a = -170 for z = 120 to 170 (z up to |a|, still the near-pole path): at
+    // z = 164 and 170 the bracket is subnormal, and 1 / |bracket| overflowed, giving Ok(NaN)
+    // (Codex's 2c7807a5 review: Gamma(-170, 170), ln -1048.9161494178293 by Sage 10.10/PARI).
+    // ln of the value against mpmath at 200 digits (at 60 its integer-a values here are wrong):
+    // (a, z, ln Gamma(a, z))
+    let cases: [(f64, f64, f64, f64, f64); 12] = [
+        (-170.0, 0.0, 120.0, -939.5449038887009, 0.0),
+        (-170.0, 0.0, 150.0, -1007.577785041907, 0.0),
+        (-170.0, 0.0, 164.0, -1036.7899028293918, 0.0),
+        (-170.0, 0.0, 170.0, -1048.9161494178293, 0.0),
+        (-169.9, 0.0, 120.0, -939.0658108099848, 0.0),
+        (-169.9, 0.0, 150.0, -1007.0764098771956, 0.0),
+        (-169.9, 0.0, 164.0, -1036.2796176187649, 0.0),
+        (-169.9, 0.0, 170.0, -1048.4022762761033, 0.0),
+        (-170.125, 0.1, 120.0, -940.1437701302145, 0.4790928724391983),
+        (-170.125, 0.1, 150.0, -1008.2045039100379, 0.5013749953329152),
+        (-170.125, 0.1, 164.0, -1037.4277592621238, 0.5102850551538811),
+        (-170.125, 0.1, 170.0, -1049.5584907672535, 0.51387299169163),
+    ];
+    for (ar, ai, z, lr, li) in cases {
+        let s = gamma_inc(C64::new(ar, ai), C64::real(z)).unwrap();
+        let l = s.ln + s.m.ln();
+        let dim = (l.im - li + std::f64::consts::PI).rem_euclid(2.0 * std::f64::consts::PI) - std::f64::consts::PI;
+        assert!(l.re.is_finite() && (l.re - lr).abs() <= 1e-12 * lr.abs() && dim.abs() <= 1e-9, "Gamma({} + {}i, {}): ln {:?}, expected {} + {}i", ar, ai, z, l, lr, li);
+    }
+}
+
+#[test]
+fn a05_gamma_inc_near_large_poles_at_large_z() {
+    // a near -500 and -1000 with z up to |a|: the near-pole sum, cut at 400 terms, was no value
+    // for z past about 150 (Gamma(-500.2, 350.14) came out e^-2593 for e^-3287) and overflowed
+    // to NaN past z of about 700 (a NaN loss never took the continued fraction); z = 10 at
+    // -1000 is the control, its sum cut short harmlessly.  ln of the value against mpmath at
+    // 600 digits (at 200, its integer-a values here are off): (a, z, ln Gamma(a, z))
+    let cases: [(f64, f64, f64, f64, f64); 8] = [
+        (-500.2, 0.0, 350.14, -3287.2243243550115, 0.0),
+        (-500.0, 0.0, 150.0, -2661.794974671334, 0.0),
+        (-500.125, 0.1, 500.1250099975005, -3615.239415854699, 0.6215856838715652),
+        (-1000.0, 0.0, 500.0, -6721.921541056134, 0.0),
+        (-1000.0, 0.0, 950.0, -7814.037819053825, 0.0),
+        (-999.9, 0.0, 299.96999999999997, -6010.252298537636, 0.0),
+        (-999.9, 0.0, 999.9, -7914.465560902668, 0.0),
+        (-1000.0, 0.0, 10.0, -2319.502808416316, 0.0),
+    ];
+    for (ar, ai, z, lr, li) in cases {
+        let s = gamma_inc(C64::new(ar, ai), C64::real(z)).unwrap();
+        let l = s.ln + s.m.ln();
+        let dim = (l.im - li + std::f64::consts::PI).rem_euclid(2.0 * std::f64::consts::PI) - std::f64::consts::PI;
+        assert!(l.re.is_finite() && (l.re - lr).abs() <= 1e-12 * lr.abs() && dim.abs() <= 1e-9, "Gamma({} + {}i, {}): ln {:?}, expected {} + {}i", ar, ai, z, l, lr, li);
+    }
+}
+
+#[test]
 fn a05_gamma_inc_near_minus_170_below_the_doubles() {
     // Gamma(a, 100) for a near -170 is about 1e-386: the bracket and z^a times the sum, each about
     // 1e-307, cancel; the near-pole path gave 7.4e-308 (the term's own size was left out of its

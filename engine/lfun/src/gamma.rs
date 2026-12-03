@@ -302,6 +302,7 @@ fn near_pole(a: C64, m: usize, z: C64) -> (Scaled, f64) {
     // z^a sum_(k != m) (-z)^k / (k! (a + k))
     let mut rest = C64::ZERO;
     let mut big = 0.0f64;
+    let mut cut = false;
     let mut pk = C64::ONE; // (-z)^k / k!
     let mut k = 0usize;
     loop {
@@ -316,6 +317,12 @@ fn near_pole(a: C64, m: usize, z: C64) -> (Scaled, f64) {
         k += 1;
         pk = pk * (-z) * (1.0 / k as f64);
         if k > 400 {
+            // (if the terms still matter past k = 400, as for z past about
+            // 150, a sum cut short is no value at all, so its loss is
+            // infinite: Gamma(-500.2, 350.14) came out e^-2593 for e^-3287;
+            // for small z they are long negligible, whatever m)
+            // (terms past the doubles, inf or NaN, are a cut sum too)
+            cut = !pk.is_finite() || !big.is_finite() || pk.abs() > 1e-17 * big.max(rest.abs());
             break;
         }
     }
@@ -325,7 +332,7 @@ fn near_pole(a: C64, m: usize, z: C64) -> (Scaled, f64) {
         // (both terms doubles: as before, bit for bit)
         let t = lt.exp() * rest;
         let m_val = bracket - t;
-        let loss = bracket.abs().max(t.abs() * (big / rest.abs())) / m_val.abs();
+        let loss = if cut { f64::INFINITY } else { bracket.abs().max(t.abs() * (big / rest.abs())) / m_val.abs() };
         return (Scaled { ln: C64::ZERO, m: m_val }, loss);
     }
     // (z^a, or the bracket's 1/m!, past the doubles: z^a = 2^1026 at
@@ -335,12 +342,17 @@ fn near_pole(a: C64, m: usize, z: C64) -> (Scaled, f64) {
     // e^76 while z^a is e^-783, and the term, 1e-307, then cancelled against
     // a bracket of the same size unseen, Gamma(-170, 100) = 1.4e-386 coming
     // out 7.4e-308)
-    let unit = |x: C64, l: C64| if x.abs() > 0.0 { (x * (1.0 / x.abs()), l + x.abs().ln()) } else { (x, l) };
+    // (x / |x| part by part: 1 / |x| overflowed for a subnormal bracket, and
+    // Gamma(-170, 170) came out NaN, Codex's 2c7807a5 review)
+    let unit = |x: C64, l: C64| {
+        let r = x.abs();
+        if r > 0.0 { (C64::new(x.re / r, x.im / r), l + r.ln()) } else { (x, l) }
+    };
     let ((bn, lb), (rn, lt)) = (unit(bracket, C64::real(lb)), unit(rest, lt));
     let base = if lb.re >= lt.re { lb } else { lt };
     let (u, v) = (bn * (lb - base).exp(), rn * (lt - base).exp());
     let m_val = u - v;
-    let loss = u.abs().max(v.abs() * (big / rest.abs())) / m_val.abs();
+    let loss = if cut { f64::INFINITY } else { u.abs().max(v.abs() * (big / rest.abs())) / m_val.abs() };
     (Scaled { ln: base, m: m_val }, loss)
 }
 
