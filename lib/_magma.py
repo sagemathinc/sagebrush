@@ -1463,9 +1463,21 @@ def _iter(s):
         return iter(list(s))
     if isinstance(s, str):
         raise MagmaError("Iteration is not possible over this object", "for")
+    t = _type_name(s)
+    if (isinstance(s, (int, _Fraction, MReal, _sp.Polynomial, _sp.PolynomialRing_, _MFFPolyRing, _IntegerRing, _RationalField,
+                       RealField_, _snf.NumberField_absolute, _MFunRat))
+            or (t and t.endswith("Elt")) or t in _NO_ITERATION):
+        # (an element (a number, a polynomial, a finite field's or a residue ring's), or an infinite structure: Magma's
+        # words, as Magma 2.18-5 says them)
+        raise MagmaError("Iteration is not possible over this object", "for")
     if hasattr(s, "__iter__"):
         return iter(s)
-    raise MagmaError("cannot iterate over %s" % _str(s))
+    # (a group and other structures Magma enumerates, in an order not modelled)
+    raise MagmaError("iteration over %s is not supported yet" % ("a " + t if t else "this object"), "for")
+
+
+# Infinite structures, which Magma doesn't iterate over
+_NO_ITERATION = frozenset("RngInt FldRat FldRe FldCom RngUPol RngMPol FldNum FldQuad FldCyc FldFunRat".split())
 
 
 def _to(a, b, c):
@@ -3266,6 +3278,13 @@ def _div(a, b, pos=None, op="/"):
 
 
 def _div1(a, b, pos, op):
+    if isinstance(a, _MPerm) or isinstance(b, _MPerm):
+        # (x / y is x * y^-1, as Magma's; with anything else, its Bad argument types)
+        if not (isinstance(a, _MPerm) and isinstance(b, _MPerm)):
+            raise _bad_types(op, (a, b), pos)
+        if a.G.n != b.G.n:
+            raise MagmaError("Arguments are not compatible\nArgument types given: GrpPermElt, GrpPermElt", "'%s'" % op[:1], True, pos)
+        return a * b._inverse()
     if isinstance(a, _MFunRatElt) or isinstance(b, _MFunRatElt):
         return _fun_binary("/", a, b, pos)
     _arith(op, (a, b), pos)
