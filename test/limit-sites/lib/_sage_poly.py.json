@@ -1,0 +1,64 @@
+{
+ "lib/_sage_poly.py ::  :: _QQ_ALGEBRAIC_MAX_DEGREE = 16 #0": {
+  "class": "3",
+  "owner": "polynomial coercion",
+  "row": "inv-14"
+ },
+ "lib/_sage_poly.py :: Polynomial.gcd :: raise TypeError(\"unsupported operand for gcd\") #0": {
+  "class": "none",
+  "owner": "univariate polynomials (Sage mode)",
+  "reason": "a TypeError for gcd with an operand that is neither a polynomial nor an exact number (no common parent, as Sage's coercion refuses); refuses nothing for size"
+ },
+ "lib/_sage_poly.py :: _dense_coefficients :: if limit is None: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "polynomials (dense conversion)",
+  "reason": "an exponent dictionary's dense list admitted against the guard bytes, or heap_figure()//4 where the capacity is unknown"
+ },
+ "lib/_sage_poly.py :: _dense_coefficients :: if need > limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "polynomials (dense conversion)",
+  "reason": "an exponent dictionary's dense list admitted against the guard bytes, or heap_figure()//4 where the capacity is unknown"
+ },
+ "lib/_sage_poly.py :: _dense_coefficients :: limit = _capacity.effective_guard_bytes(_capacity.capacity()) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "univariate polynomials/runtime memory",
+  "reason": "Dense coefficient storage is admitted against the host capacity before allocation."
+ },
+ "lib/_sage_poly.py :: _dense_coefficients :: limit = _capacity.heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "polynomials (dense conversion)",
+  "reason": "an exponent dictionary's dense list admitted against the guard bytes, or heap_figure()//4 where the capacity is unknown"
+ },
+ "lib/_sage_poly.py :: _dense_coefficients :: need, limit, \"this conversion\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "explained": true,
+  "owner": "univariate polynomials/runtime memory",
+  "reason": "Dense coefficient storage is admitted against the host capacity before allocation."
+ }
+}
