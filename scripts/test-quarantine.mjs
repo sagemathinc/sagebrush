@@ -9,7 +9,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { LIST, expired, nextestArgs, plan, problems, read } from "./quarantine.mjs";
+import { LIST, UNWIRED, expired, nextestArgs, plan, problems, read } from "./quarantine.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const script = fileURLToPath(new URL("./quarantine.mjs", import.meta.url));
@@ -46,8 +46,10 @@ const bad = [
   [{ ...node, expires: "2026-12-10" }, /expires must be 1 to 7 days after since/],
   [{ ...node, expires: "2026-12-02" }, /expires must be 1 to 7 days after since/],
   [{ ...node, evidence: [] }, /evidence must list/],
-  [{ ...node, file: "dist/test/magma.test.js" }, /run by test-name-shard\.mjs/],
-  [{ ...node, file: "dist/test/matlab.test.js" }, /run by test-name-shard\.mjs/],
+  [{ ...node, file: "dist/test/magma.test.js" }, /also run by scripts\/test-name-shard\.mjs/],
+  [{ ...node, file: "dist/test/matlab.test.js" }, /also run by scripts\/test-name-shard\.mjs/],
+  [{ ...node, file: "dist/test/local-gateway.test.js" }, /also run by scripts\/native-ci\.sh/],
+  [{ ...node, file: "dist/test/notebook-run.test.js" }, /also run by \.github\/workflows\/delegate-confine\.yml/],
   [{ ...node, evidence: ["46805063318"] }, /evidence must list/],
 ];
 for (const [e, want] of bad) {
@@ -247,5 +249,30 @@ n += 3;
     }
     n += 3;
   }
+}
+// ---- every node --test that CI runs outside `run`, in any workflow or a shell script under scripts/: it names its test
+// files explicitly (never a directory or a glob), and each is in UNWIRED with that place, so an entry for it is refused
+{
+  const { readdirSync, readFileSync } = await import("node:fs");
+  const places = [
+    ...readdirSync(join(root, ".github/workflows")).filter((f) => /\.ya?ml$/.test(f)).map((f) => `.github/workflows/${f}`),
+    ...readdirSync(join(root, "scripts")).filter((f) => f.endsWith(".sh")).map((f) => `scripts/${f}`),
+  ];
+  const seen = new Set();
+  for (const place of places) {
+    readFileSync(join(root, place), "utf8").split("\n").forEach((line, i) => {
+      if (!/(^|[\s;&|(])node --test(\s|$)/.test(line) || line.includes("quarantine.mjs run") || /^\s*#/.test(line)) return;
+      const files = line.match(/\b(dist\/test|target)\/[A-Za-z0-9._-]+\.test\.js\b/g) ?? [];
+      const others = line.match(/\S+\.test\.m?js\b/g) ?? [];
+      assert.ok(files.length || others.length, `${place}:${i + 1}: node --test with no explicit test file: ${line.trim()}`);
+      for (const f of files) {
+        assert.equal(UNWIRED[f], place, `${place}:${i + 1}: ${f} is run outside the quarantine wrapper; add it to UNWIRED`);
+        seen.add(f);
+      }
+    });
+  }
+  // (and UNWIRED names no file that nothing runs outside the wrapper, the Magma and MATLAB suites aside: their runner is a .mjs)
+  for (const [f, place] of Object.entries(UNWIRED)) if (place.endsWith(".sh") || place.endsWith(".yml")) assert.ok(seen.has(f), `UNWIRED: ${f} is no longer run by ${place}`);
+  n += 2;
 }
 console.log(`quarantine: ${n} checks pass`);

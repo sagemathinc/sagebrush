@@ -39,6 +39,17 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const RUST_NAME = /^[A-Za-z_][A-Za-z0-9_]*(::[A-Za-z_][A-Za-z0-9_]*)*$/;
 const BINARY = /^[A-Za-z0-9_-]+(::[A-Za-z0-9_-]+)?(\/[A-Za-z0-9_-]+)?$/;
 const NODE_FILE = /^(dist\/test|target)\/[A-Za-z0-9._-]+\.test\.js$/;
+// The test files CI also runs outside `run` (a script or another workflow calls node --test on them itself, or a runner
+// of its own runs them): a skip there would never apply, so an entry for one is refused.  scripts/test-quarantine.mjs
+// checks this against every node --test in the workflows and their shell scripts.
+export const UNWIRED = {
+  "dist/test/magma.test.js": "scripts/test-name-shard.mjs",
+  "dist/test/matlab.test.js": "scripts/test-name-shard.mjs",
+  "dist/test/native-select.test.js": "scripts/native-ci.sh",
+  "dist/test/local-gateway.test.js": "scripts/native-ci.sh",
+  "dist/test/doctest.test.js": "scripts/native-ci.sh",
+  "dist/test/notebook-run.test.js": ".github/workflows/delegate-confine.yml",
+};
 
 const day = (s) => Date.parse(`${s}T00:00:00Z`) / 86400000;
 // (a real calendar date written as YYYY-MM-DD: not 2026-02-30, which Date.parse rolls over, and not an array of one)
@@ -56,8 +67,7 @@ export function problems(list) {
     if (typeof e.name !== "string" || !e.name.trim() || e.name.length > 300 || /[\0\n\r]/.test(e.name)) out.push(`${at}: name must be one line, 1 to 300 characters`);
     else if (e.suite === "rust" && !RUST_NAME.test(e.name)) out.push(`${at}: a rust name is a test path, a::b::c`);
     if (e.suite === "node" && !(typeof e.file === "string" && NODE_FILE.test(e.file))) out.push(`${at}: a node entry names its file, dist/test/x.test.js`);
-    // (the Magma and MATLAB suites run through scripts/test-name-shard.mjs, which doesn't read the list)
-    else if (e.suite === "node" && /\/(magma|matlab)\.test\.js$/.test(e.file)) out.push(`${at}: ${e.file} is run by test-name-shard.mjs, which doesn't read the list`);
+    else if (e.suite === "node" && Object.hasOwn(UNWIRED, e.file)) out.push(`${at}: ${e.file} is also run by ${UNWIRED[e.file]}, which doesn't read the list`);
     if (e.suite !== "node" && "file" in e) out.push(`${at}: file is for node entries`);
     if ("binary" in e && (e.suite !== "rust" || typeof e.binary !== "string" || !BINARY.test(e.binary))) out.push(`${at}: binary is a rust entry's nextest binary id`);
     if (!Number.isInteger(e.issue) || e.issue <= 0) out.push(`${at}: issue must be the tracking issue's number`);
