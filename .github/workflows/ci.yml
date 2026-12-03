@@ -211,7 +211,7 @@ jobs:
       - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
           cache: ${{ github.event_name != 'merge_group' && 'pip' || '' }}
           cache-dependency-path: .github/requirements-ci.txt
       - run: python3 -m pip install -r .github/requirements-ci.txt
@@ -1604,8 +1604,7 @@ jobs:
                 group matlab python3 matlab-tests/run.py -v || rc=$?
                 ;;
               numeric)
-                group numpy python3 numpy-tests/run.py -v || rc=$?
-                group scipy python3 scipy-tests/run.py -v || rc=$?
+                # NumPy and SciPy run in test/conformance-numeric.test.ts.
                 group mpmath-compare python3 bench/mpmath/compare.py -j "$SAGEBRUSH_CPUS" || rc=$?
                 ;;
               aux)
