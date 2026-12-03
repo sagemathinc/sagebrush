@@ -539,6 +539,14 @@ if (queueTested || pinCommitPush || pinGroup) {
 outputs.queue_tested = queueTested;
 outputs.pin_commit = pinCommitPush;
 outputs.pin_group = pinGroup;
+// The DEV deploy's gate: the cloud's deploy planner takes only a master commit whose own push run has these seven
+// web-sync shards green (its REQUIRED_JOBS; the planner's test checks that the two lists agree).  So a master push runs
+// them even where the rest of web-sync is off: a commit the merge queue tested, the pin commit, or one changing no web
+// path.  Only these shards: every other selection stays as it was.  (A queue-tested head skipped all of web-sync, so the
+// cutover's first plan found no commit to deploy, Dec 2 2026)
+const DEPLOY_GATE_SHARDS = ["hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered", "hosted-portable", "lti", "lti-b"];
+outputs.deploy_gate = event === "push" && ref === "refs/heads/master" && !(outputs.web === true && outputs.full === true);
+if (outputs.deploy_gate) outputs.web_sync_shards = JSON.stringify(DEPLOY_GATE_SHARDS);
 // PR CI light (the checked-in switch .github/pr-ci-light, exactly "true", set by William while the merge queue is starved
 // of runners; ci.yml's changes job passes its first line as CI_PR_LIGHT, a file so that a fork's pull request reads it
 // too): a pull request runs only checks and the size gate (with its
