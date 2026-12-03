@@ -464,13 +464,24 @@ function npBluestein(n: number, real: boolean): boolean {
   let top = 1, m = n;
   for (let p = 2; p * p <= m; p++) for (; m % p === 0; m /= p) top = p;
   if (Math.max(top, m) ** 2 <= n) return false;
-  let good = 2 * n - 1; // the next 11-smooth length (within exact integers)
-  for (; good < 2 ** 53; good++) {
-    let g = good;
-    for (const p of [2, 3, 5, 7, 11]) while (g % p === 0) g /= p;
-    if (g === 1) break;
+  return 2 * fftCost(smoothAbove(2 * n - 1)) * 1.5 < (real ? 0.5 : 1) * fftCost(n);
+}
+// The least 11-smooth number at or above t: each product of powers of 11,
+// 7, 5 and 3 below the best so far, doubled up to t.
+function smoothAbove(t: number): number {
+  let best = Infinity;
+  for (let a = 1; a < best; a *= 11) {
+    for (let b = a; b < best; b *= 7) {
+      for (let c = b; c < best; c *= 5) {
+        for (let e = c; e < best; e *= 3) {
+          let x = e;
+          while (x < t) x *= 2;
+          best = Math.min(best, x);
+        }
+      }
+    }
   }
-  return good < 2 ** 53 && 2 * fftCost(good) * 1.5 < (real ? 0.5 : 1) * fftCost(n);
+  return best;
 }
 
 // The exactly-zero parts of an even-length real forward transform get
@@ -595,10 +606,16 @@ newBuiltinModule("_npfft", (m) => {
     for (let r = 0; r < R; r++) {
       const base = data.offset + r * N;
       const finite = finiteRow(d, base, N);
-      // (safePacked's bound)
-      const shift = finite ? rowShift(d, base, N, Number.MAX_VALUE / (2 * N)) : 0;
-      if (shift) scaleRow(d, base, N, 2 ** -shift);
+      // (safePacked's bound; a row past it is transformed as it is first, and
+      // scaled only where that overflows, so its subnormal parts are kept
+      // wherever the result is finite)
+      let shift = finite ? rowShift(d, base, N, Number.MAX_VALUE / (2 * N)) : 0;
       rfftEven(d, base, N, re, im, finite);
+      if (shift && finiteRow(re, 0, H) && finiteRow(im, 0, H)) shift = 0;
+      else if (shift) {
+        scaleRow(d, base, N, 2 ** -shift);
+        rfftEven(d, base, N, re, im, finite);
+      }
       const up = 2 ** shift, dst = offset + 2 * r * H;
       for (let k = 0; k < H; k++) {
         od[dst + 2 * k] = re[k] * up;
@@ -617,57 +634,70 @@ newBuiltinModule("_npfft", (m) => {
     const d = data.data as Float64Array; // an ndarray's buffer (contiguous complex128)
     const f = factorize(N);
     let overflow = false;
-    let re: Float64Array | undefined, im: Float64Array | undefined, blue: boolean | undefined;
+    let re: Float64Array | undefined, im: Float64Array | undefined, keep: Float64Array | undefined;
+    let blue: boolean | undefined;
     for (let r = 0; r < R; r++) {
       const base = 2 * (data.offset + r * N);
       const finite = finiteRow(d, base, 2 * N);
-      // (a stage's terms stay within 4 N times the row's largest component)
-      const shift = finite && N > 2 ? rowShift(d, base, 2 * N, Number.MAX_VALUE / (4 * N)) : 0;
-      if (shift) scaleRow(d, base, 2 * N, 2 ** -shift);
-      if (N === 2) {
-        // The radix-2 butterfly's unit twiddle leaves both components alone,
-        // including when one is infinite.
-        const ar = d[base], ai = d[base + 1], br = d[base + 2], bi = d[base + 3];
-        d[base] = ar + br;
-        d[base + 1] = ai + bi;
-        d[base + 2] = ar - br;
-        d[base + 3] = ai - bi;
-      } else if (N > 1) {
-        // A row of zeros of a length NumPy doesn't take to Bluestein's
-        // algorithm: NumPy's passes give +0 but at the DC bin, the row's sum,
-        // where each part is all -0 or all +0, and (as found) any row of zeros
-        // where this kernel takes the length to Bluestein's algorithm. Where
-        // both do, it gives NumPy's signs, but at the Nyquist bin below.
-        const zeros = finite ? zeroRow(d, base, N, !!f) : -1;
-        if (zeros >= 0 && !(real && inverse) && !(blue ??= npBluestein(N, !!real))) {
-          d.fill(0, base, base + 2 * N);
-          d[base] = zeros & 1 ? -0 : 0;
-          d[base + 1] = zeros & 2 ? -0 : 0;
-        } else if (!finite && allZero(d, base + 2, base + 2 * N)) {
-          for (let k = base + 2; k < base + 2 * N; k += 2) {
-            d[k] = d[base];
-            d[k + 1] = d[base + 1];
+      // (a stage's terms stay within 4 N times the row's largest component;
+      // a row past that is transformed as it is first, and scaled only where
+      // that overflows, so its subnormal parts are kept wherever the result
+      // is finite)
+      let shift = finite && N > 2 ? rowShift(d, base, 2 * N, Number.MAX_VALUE / (4 * N)) : 0;
+      if (shift) (keep ??= new Float64Array(2 * N)).set(d.subarray(base, base + 2 * N));
+      for (let scaled = false; ; scaled = true) {
+        if (N === 2) {
+          // The radix-2 butterfly's unit twiddle leaves both components alone,
+          // including when one is infinite.
+          const ar = d[base], ai = d[base + 1], br = d[base + 2], bi = d[base + 3];
+          d[base] = ar + br;
+          d[base + 1] = ai + bi;
+          d[base + 2] = ar - br;
+          d[base + 3] = ai - bi;
+        } else if (N > 1) {
+          // A row of zeros of a length NumPy doesn't take to Bluestein's
+          // algorithm: NumPy's passes give +0 but at the DC bin, the row's sum,
+          // where each part is all -0 or all +0, and (as found) any row of zeros
+          // where this kernel takes the length to Bluestein's algorithm. Where
+          // both do, it gives NumPy's signs, but at the Nyquist bin below.
+          const zeros = finite ? zeroRow(d, base, N, !!f) : -1;
+          if (zeros >= 0 && !(real && inverse) && !(blue ??= npBluestein(N, !!real))) {
+            d.fill(0, base, base + 2 * N);
+            d[base] = zeros & 1 ? -0 : 0;
+            d[base + 1] = zeros & 2 ? -0 : 0;
+          } else if (!finite && allZero(d, base + 2, base + 2 * N)) {
+            for (let k = base + 2; k < base + 2 * N; k += 2) {
+              d[k] = d[base];
+              d[k + 1] = d[base + 1];
+            }
+          } else if (f) {
+            if (real && !finite && f.length > 1) refuseNonfiniteReal();
+            stockhamI(d.subarray(base, base + 2 * N), N, f, !!inverse, !!real && !finite);
+          } else {
+            if (real && !finite) refuseNonfiniteReal();
+            re ??= new Float64Array(N);
+            im ??= new Float64Array(N);
+            for (let k = 0; k < N; k++) {
+              re[k] = d[base + 2 * k];
+              im[k] = d[base + 2 * k + 1];
+            }
+            dft(re, im, !!inverse);
+            for (let k = 0; k < N; k++) {
+              d[base + 2 * k] = re[k];
+              d[base + 2 * k + 1] = im[k];
+            }
+            // (NumPy's Bluestein transform of zeros: a +0 Nyquist real part
+            // forward, imaginary part inverse)
+            if (zeros >= 0 && !real && N % 2 === 0) d[base + N + (inverse ? 1 : 0)] = 0;
           }
-        } else if (f) {
-          if (real && !finite && f.length > 1) refuseNonfiniteReal();
-          stockhamI(d.subarray(base, base + 2 * N), N, f, !!inverse, !!real && !finite);
-        } else {
-          if (real && !finite) refuseNonfiniteReal();
-          re ??= new Float64Array(N);
-          im ??= new Float64Array(N);
-          for (let k = 0; k < N; k++) {
-            re[k] = d[base + 2 * k];
-            im[k] = d[base + 2 * k + 1];
-          }
-          dft(re, im, !!inverse);
-          for (let k = 0; k < N; k++) {
-            d[base + 2 * k] = re[k];
-            d[base + 2 * k + 1] = im[k];
-          }
-          // (NumPy's Bluestein transform of zeros: a +0 Nyquist real part
-          // forward, imaginary part inverse)
-          if (zeros >= 0 && !real && N % 2 === 0) d[base + N + (inverse ? 1 : 0)] = 0;
         }
+        if (!shift || scaled) break;
+        if (finiteRow(d, base, 2 * N)) {
+          shift = 0;
+          break;
+        }
+        d.set(keep!, base);
+        scaleRow(d, base, 2 * N, 2 ** -shift);
       }
       if (shift) scaleRow(d, base, 2 * N, 2 ** shift);
       if (real && !inverse) {

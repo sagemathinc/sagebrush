@@ -316,13 +316,33 @@ def negative_zeros():
         print(33, n, int(np.signbit(r.real).sum()), sum(bits), sum(i for i, b in enumerate(bits) if b))
 
 
+def layout():
+    def info(r):
+        return r.strides, bool(r.flags.c_contiguous), np.reshape(r, -1, copy=False).shape
+    for n in (478, 8, 7):
+        for f in (fft.rfft, fft.ihfft, fft.irfft):
+            print(34, n, f.__name__, *info(f(np.ones(n))), *info(f(np.ones((2, n)))), *info(f(np.ones((n, 2)), axis=0)))
+
+
+def subnormal_range():
+    print(35, fft.irfft([5e-324, 5e307, 0.], n=4, norm="forward").tolist(),
+          fft.fft([complex(5e307, 5e-324), -5e307, 0, 0])[0])
+    print(35, fft.rfft([5e307, 5e-324, 5e307, 0.], n=8)[1:3].tolist())
+
+
+def empty_batch():
+    for f in (fft.rfft, fft.ihfft, fft.fft, fft.irfft):
+        r = f(np.empty((0, 4294980178901882)))
+        print(36, f.__name__, r.shape, r.dtype.name)
+
+
 cases = [repeated, nd_out, no_axes, shift_copy, even_range, odd_range,
          inverse_infinity, component_norm, hermitian_subnormal, single_precision,
          refused_out, odd_dc, whole_axis, mismatched_axes, real_only, input_types,
          override, hermitian_out, index_length, zero_length, overflow, scalar_shift, invalid_norm,
          wide_out, shift_array_axes, length_protocol, cast_overflow, hermitian_object_out, packed_range,
          hermitian_precedence, zero_signs,
-         negative_zeros]
+         negative_zeros, layout, subnormal_range, empty_batch]
 for case in cases:
     try:
         case()

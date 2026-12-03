@@ -73,7 +73,8 @@ def _out(r, out, dtype):
     if out is not None:
         out[...] = r
         return out
-    return r if r.dtype == dtype else r.astype(dtype)
+    # (a new result is C-contiguous, as NumPy's)
+    return _np.ascontiguousarray(r if r.dtype == dtype else r.astype(dtype))
 
 
 def _cast_overflow(r, dtype):
@@ -168,7 +169,12 @@ def _transform(a, n, axis, norm, out, inverse=False, real=False, conjugate=False
     _check_input(a, name, real and not inverse)
     a = _np.moveaxis(a, axis, -1)
     packed = False
-    if real and not inverse and N % 2 == 0:
+    if 0 in a.shape[:-1]:
+        # (no rows: NumPy's empty result, with no transform planned)
+        r = _np.zeros(a.shape[:-1] + (N // 2 + 1 if real and not inverse else N,),
+                      _np.float64 if real and inverse else _np.complex128)
+        overflow = False
+    elif real and not inverse and N % 2 == 0:
         # (the length admitted by the resize first; then a length NumPy transforms by Bluestein's algorithm takes the
         # complex kernel, as NumPy's real transform takes its complex one there)
         x = _resize(_np.asarray(a, _np.float64), N, -1).copy()
@@ -177,7 +183,7 @@ def _transform(a, n, axis, norm, out, inverse=False, real=False, conjugate=False
     if packed:
         r = _np.empty(x.shape[:-1] + (N // 2 + 1,), _np.complex128)
         overflow = _npfft.rfft_rows(x, x.size // N, N, r, s, single)
-    else:
+    elif 0 not in a.shape[:-1]:
         a = _np.asarray(a, _np.complex128)
         if real and inverse:
             # Rebuild the Hermitian spectrum, ignoring imaginary endpoints.

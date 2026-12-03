@@ -48,3 +48,19 @@ for name in ("rfft", "ihfft", "fft", "ifft", "irfft", "hfft"):
     assert.equal(got, ["rfft", "ihfft", "fft", "ifft", "irfft", "hfft"].map((name) => `${name} MemoryError\n`).join(""));
   }
 });
+
+test("an empty batch at an oversized length gives NumPy's empty result, promptly, with no plan searched", () => {
+  const program = `
+import numpy as np
+for name in ("rfft", "ihfft", "fft", "irfft"):
+    print(name, getattr(np.fft, name)(np.empty((0, 4294980178901882))).shape)
+`;
+  for (const noWasm of ["", "1"]) {
+    const got = execFileSync(process.execPath, [cli, "-c", program], {
+      encoding: "utf8",
+      timeout: 60000,
+      env: { ...process.env, SAGEBRUSH_NO_WASM: noWasm },
+    });
+    assert.equal(got, "rfft (0, 2147490089450942)\nihfft (0, 2147490089450942)\nfft (0, 4294980178901882)\nirfft (0, 8589960357803762)\n");
+  }
+});
