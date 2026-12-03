@@ -16,6 +16,7 @@ import { timeagoHtml } from "../timeago";
 import { mountReader, readerItems, READER_CSS } from "./reader";
 import { makeEditor, md as renderMd, sendKeyHint, EDITOR_CSS } from "../editor";
 import { questionCard, QUESTION_CSS, type Questions } from "../questions";
+import { quoteChipsHtml } from "../quote-refs";
 
 /** The backend's surface the pane uses: the stub's (Mock), and, where the backend has them (mock/ via the shell's
  *  adapter), steering into a running turn, a message's delivery state and the page's signed ops recorded. */
@@ -33,7 +34,8 @@ type MsgState = { state?: "queued" | "delivered" | "acked"; waitReason?: string 
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 // (Markdown as Sagebrush renders it, pictures the person attached included)
-const md = (s: string) => renderMd(s);
+// (a quote token in a message is shown as unverified: this page can't ask the CoCalc hub; quote-refs.ts)
+const md = (s: string) => quoteChipsHtml(renderMd(s));
 const PERM_WORD: Record<Permissions, string> = { ask: "asks before every change", edits: "may edit files, asks before commands", trusted: "trusted: may edit and run" };
 const WIDER: Record<Permissions, Permissions | null> = { ask: "edits", edits: "trusted", trusted: null };
 
