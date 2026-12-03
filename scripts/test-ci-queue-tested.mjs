@@ -361,5 +361,29 @@ n += 3;
   assert.equal(pr(["scripts/build-cli.mjs"]).full, "false");
   n += 12;
 }
+// ---- a group changing a job's own driver runs that job (Codex on #3313: a group changing only scripts/native-ci.sh
+// skipped engine-native, which master's full groups ran): every scripts/, sage-tests/, magma-tests/ or matlab-tests/ file
+// a job's steps run, changed alone in a group with current pins, runs each job naming it that a full group runs
+{
+  const DRIVER = /(?:^|[\s"'=(])((?:scripts|sage-tests|magma-tests|matlab-tests)\/[A-Za-z0-9_./-]+\.(?:sh|mjs|cjs|js|py|ts))\b/g;
+  const drivers = new Map();
+  for (const block of yml.split("\njobs:\n")[1].split(/\n(?=  [a-z][a-z0-9-]*:\n)/)) {
+    const name = /^  ([a-z][a-z0-9-]*):\n/.exec(block)?.[1];
+    if (!name) continue;
+    // (the steps, comment lines left out: a comment runs nothing)
+    const steps = (block.split("\n    steps:\n")[1] ?? "").split("\n").filter((l) => !/^\s*#/.test(l)).join("\n");
+    for (const m of steps.matchAll(DRIVER)) (drivers.get(m[1]) ?? drivers.set(m[1], new Set()).get(m[1])).add(name);
+  }
+  assert.ok(drivers.get("scripts/native-ci.sh")?.has("engine-native") && drivers.size > 40, `drivers read: ${drivers.size}`);
+  const MG = github("merge_group"), PINS = { CI_PATHS_PINS: "current" };
+  const missed = [];
+  for (const [file, named] of drivers) {
+    const g = runSet(paths("merge_group", [file], { CI_QUEUE_FULL_CI: "false", ...PINS }), MG);
+    const all = runSet(paths("merge_group", [file], PINS), MG);
+    for (const job of named) if (all.has(job) && !g.has(job)) missed.push(`${file}: ${job}`);
+    n++;
+  }
+  assert.deepEqual(missed, [], "a group changing a job's driver runs the job");
+}
 rmSync(dir, { recursive: true, force: true });
 console.log(`ci queue-tested: ${n} checks pass`);

@@ -205,9 +205,19 @@ const queueAllPaths = [
   /^package\.json$/, /^pnpm-lock\.yaml$/, /^tsconfig(?:\.[^/]*)?\.json$/, /^web\/build(?:-[^/]+)?\.(?:ts|mts|mjs)$/,
   /^src\/runtime\//, /^web\/worker\.ts$/, /^web\/shims\//, /^web\/runner\//, /^web\/lib-[^/]+$/,
 ];
-// (everything, in a group: full-ci, unread labels, or a change to CI, the build or the runtime every page loads: the
-// old merge_group set, the modules' build, the engine's full passes and the share dialog's suite included)
-const queueEverything = queue && (queueFullCi || matches(queueAllPaths));
+// (and a job's own driver: a file under scripts/, sage-tests/, magma-tests/ or matlab-tests/ that a ci.yml step runs,
+// read from the workflow, comment lines left out.  The path rules select jobs by what they test, not by the script that
+// runs them, so a group changing only scripts/native-ci.sh skipped engine-native: Codex on #3313)
+const ciDriver = (() => {
+  if (!queue) return false;
+  const steps = readFileSync(join(suiteRoot, ".github/workflows/ci.yml"), "utf8").split("\n").filter((l) => !/^\s*#/.test(l)).join("\n");
+  const drivers = new Set([...steps.matchAll(/(?:^|[\s"'=(])((?:scripts|sage-tests|magma-tests|matlab-tests)\/[A-Za-z0-9_./-]+\.(?:sh|mjs|cjs|js|py|ts))\b/g)].map((m) => m[1]));
+  return files.some((file) => drivers.has(file));
+})();
+// (everything, in a group: full-ci, unread labels, or a change to CI, the build, the runtime every page loads or a
+// job's driver: the old merge_group set, the modules' build, the engine's full passes and the share dialog's suite
+// included)
+const queueEverything = queue && (queueFullCi || matches(queueAllPaths) || ciDriver);
 const fullTier = classified &&
   (labels.includes("full-ci") || queueEverything || matches(fullTierPaths) || fullOnlyJobs.some((job) => suiteJobs.has(job)));
 const integrationPush = event === "push" &&
