@@ -11,3 +11,5 @@
 11 basic_weakref_shared (True, True, True)
 12 no_weakref_on_varsize [('int', False, False, False), ('tuple', False, False, False), ('bytes', False, False, False)]
 13 failed_class_lookup_metadata [(True, True), (True, True)]
+14 super_attrs_by_str_subclass_name [('str', True, True, True), ('Name', True, True, True)]
+15 generic_alias_attrs_by_str_subclass_name [('str', (<class 'list'>, (<class 'int'>,)), 'list'), ('Name', (<class 'list'>, (<class 'int'>,)), 'list')]

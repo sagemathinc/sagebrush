@@ -545,7 +545,9 @@ const superType = builtinType("super", [object], (...a: any[]) => {
 bindClass(PySuper, superType);
 // (CPython shows the type the lookup starts from: obj, or obj's type)
 method(superType, "__repr__", (s: PySuper) => `<super: <class '${s.cls.$name}'>, ${s.obj === undefined ? "NULL" : `<${isType(s.obj) && s.obj.$mro.includes(s.cls) ? s.obj.$name : typeName(s.obj)} object>`}>`);
-method(superType, "__getattribute__", (s: PySuper, name: string) => {
+// (a str subclass's name by its value, as CPython's dict lookups by its str hash and equality find it: exactAttrName)
+method(superType, "__getattribute__", (s: PySuper, nameObj: any) => {
+  const name = exactAttrName(nameObj);
   const start = s.obj === undefined ? null : isType(s.obj) && s.obj.$mro.includes(s.cls) ? s.obj : typeOf(s.obj);
   const mro = start === null ? [] : start.$mro;
   for (let i = mro.indexOf(s.cls) + 1; i < mro.length; i++) {
@@ -4850,7 +4852,8 @@ T.GenericAlias = genericAliasType;
     return m === "builtins" ? str(qn) : `${str(m)}.${str(qn)}`;
   };
   method(ga, "__repr__", (a: PyGenericAlias) => `${a.starred ? "*" : ""}${typeRepr(a.origin)}[${a.args.length ? a.args.map(argRepr).join(", ") : "()"}]`);
-  method(ga, "__getattribute__", (a: PyGenericAlias, name: string) => (OWN.has(name) ? genericGetattr(a, name, typeOf(a)) : getattr(a.origin, name)));
+  // (a str subclass's name compared by its value, as CPython's ga_getattro does, and passed on as it is)
+  method(ga, "__getattribute__", (a: PyGenericAlias, name: any) => (OWN.has(unbox(name)) ? genericGetattr(a, name, typeOf(a)) : getattr(a.origin, name)));
   getset(ga, "__origin__", (a) => a.origin);
   getset(ga, "__args__", (a) => tuple(a.args));
   getset(ga, "__unpacked__", (a) => a.starred);

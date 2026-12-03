@@ -191,9 +191,35 @@ def failed_class_lookup_metadata():
     return rows
 
 
+def super_attrs_by_str_subclass_name():
+    class Name(str):
+        pass
+    class C:
+        pass
+    class D(C):
+        pass
+    d = D()
+    rows = []
+    for k in (str, Name):
+        rows.append((k.__name__,
+                     operator.attrgetter(k('__thisclass__'))(super(C)) is C,
+                     operator.attrgetter(k('__self__'), k('__self_class__'))(super(C, d)) == (d, D),
+                     getattr(super(C, d), k('__self_class__')) is D))
+    return rows
+
+
+def generic_alias_attrs_by_str_subclass_name():
+    class Name(str):
+        pass
+    a = list[int]
+    return [(k.__name__, operator.attrgetter(k('__origin__'), k('__args__'))(a), getattr(a, k('__name__')))
+            for k in (str, Name)]
+
+
 CASES = (attr_path, attr_weakref, attr_metadata, attr_subclass, weakref_native_bases, namespace_marker_kept,
          str_alias_names, weakref_native_descendants, hook_gets_the_name, attribute_error_keywords,
-         basic_weakref_shared, no_weakref_on_varsize, failed_class_lookup_metadata)
+         basic_weakref_shared, no_weakref_on_varsize, failed_class_lookup_metadata,
+         super_attrs_by_str_subclass_name, generic_alias_attrs_by_str_subclass_name)
 
 for i, case in enumerate(CASES, 1):
     if len(sys.argv) == 1 or str(i) in sys.argv[1:]:
