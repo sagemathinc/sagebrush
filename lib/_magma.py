@@ -516,6 +516,47 @@ class MSeq(list):
         return _str(self)
 
 
+class _MIntFact(MSeq):
+    """An integer's factorization, Magma's RngIntEltFact: the sequence of
+    <prime, exponent> pairs, printed and indexed as that sequence."""
+
+    __slots__ = ()
+
+    @staticmethod
+    def _table_copy(v, t):
+        # (an assigned copy, F := Factorization(n), is a factorization too)
+        return _MIntFact(t)
+
+
+def _fact_ok(F):
+    """Whether F, an integer's factorization that Append or Insert made, is
+    still one, as Magma has it (checked against Magma 2.18): pairs <p, e>,
+    the p primes in increasing order, each e at least 1.  Else it is a
+    sequence (SeqEnum): Append(F, <3, 1>) of [<2, 2>, <3, 1>], Append(F,
+    <4, 1>), Insert(~F, 1, <5, 1>).  (F[i] := x within it keeps it a
+    factorization whatever x is, F[1] := <4, 1> too; past its end makes it
+    a sequence: _assign_path.)"""
+    last = 1
+    for t in F:
+        if not (isinstance(t, MTuple) and len(t) == 2 and _int(t[0]) and _int(t[1])) or t[0] <= last or t[1] < 1 or not _sa.is_prime(t[0]):
+            return False
+        last = t[0]
+    return True
+
+
+def _fact_settle(s):
+    """s, made by Append or Insert from a factorization: a factorization
+    only if it is still one (_fact_ok), else a sequence."""
+    return _plain_seq(s) if isinstance(s, _MIntFact) and not _fact_ok(s) else s
+
+
+def _plain_seq(s):
+    """The factorization s as a sequence (SeqEnum) of its pairs."""
+    t = MSeq(s, s.universe, s.sample)
+    _settle(t)
+    return t
+
+
 class MRange:
     """[a..b by c]: an arithmetic progression, printed [ a .. b by c ]."""
 
@@ -1834,7 +1875,10 @@ def _index(s, i, pos=None):
             return _carry(_keep_wit(MSeq(out, universe), s), s)
         # (any index of an untyped empty sequence is "not defined"; a typed
         # one's is out of its range)
-        _read_index(s.size() if isinstance(s, MRange) else len(s), i, pos, isinstance(s, (MSeq, list)) and getattr(s, "universe", None) is None)
+        # (an empty factorization's index is out of its range, as Magma's:
+        # Factorization(1)[1])
+        _read_index(s.size() if isinstance(s, MRange) else len(s), i, pos,
+                    isinstance(s, (MSeq, list)) and getattr(s, "universe", None) is None and not isinstance(s, _MIntFact))
         v = s[i - 1]
         if v is _UNDEF:
             raise MagmaError("Sequence element %d not defined" % i, "'[]'", True, pos)
@@ -5975,7 +6019,7 @@ class _Cat(str):
 
 # Categories bound as names (RngIntElt, SeqEnum, ...), for Type(x) eq
 # RngIntElt and record formats such as recformat< n : RngIntElt >.
-_CATEGORIES = ("BoolElt RngIntElt FldRatElt FldReElt MonStgElt SeqEnum SetEnum SetIndx SetMulti Tup "
+_CATEGORIES = ("BoolElt RngIntElt FldRatElt FldReElt MonStgElt SeqEnum RngIntEltFact SetEnum SetIndx SetMulti Tup "
                "List Rec RecFrmt RngUPolElt RngUPol RngInt FldRat Map FldFin FldFinElt "
                # (and those of signatures: ISA(AlgMatElt, MtrxS))
                "GrpPermElt GrpPerm RngIntResElt RngIntRes ModTupRngElt ModTupFldElt ModTupRng ModTupFld AlgMatElt ModMatRngElt ModMatFldElt MtrxS Mtrx RngElt FldElt FldAlgElt FldNumElt FldQuadElt "
@@ -6086,6 +6130,8 @@ def _type(x):
         return "FldReElt"
     if isinstance(x, str):
         return "MonStgElt"
+    if isinstance(x, _MIntFact):
+        return "RngIntEltFact"
     if isinstance(x, (MSeq, MRange)):
         return "SeqEnum"
     if isinstance(x, MSet):
@@ -6220,7 +6266,7 @@ _ISA_UP = {t: frozenset(s.split()) for t, s in {
     "GrpPermElt": "", "GrpPerm": "Str",
     "CrvEll": "CrvPln Crv Sch Str", "CrvPln": "Crv Sch Str",
     "BoolElt": "", "MonStgElt": "", "Tup": "", "List": "", "Rec": "", "Cat": "", "RecFrmt": "",
-    "SeqEnum": "Str", "SetEnum": "Str", "SetIndx": "Str", "SetMulti": "Str", "Map": "Str",
+    "SeqEnum": "Str", "RngIntEltFact": "SeqEnum Str", "SetEnum": "Str", "SetIndx": "Str", "SetMulti": "Str", "Map": "Str",
     "RngInt": "Rng Str", "FldRat": "Fld Rng Str", "FldRe": "Fld Rng Str", "FldFin": "Fld Rng Str",
     "FldNum": "FldAlg Fld Rng Str", "FldQuad": "FldNum FldAlg Fld Rng Str", "FldFunRat": "Fld Rng Str",
     "RngOrd": "Rng Str", "RngQuad": "RngOrd Rng Str", "RngUPol": "Rng Str",
@@ -7357,7 +7403,7 @@ def _factorization(n):
     if n == 0:
         raise _arg_error("Factorization", "Argument 1 is not non-zero")
     F = _sa.factor(abs(n))
-    return _multi([MSeq(MTuple([p, e]) for p, e in F), 1 if n > 0 else -1], show=1)
+    return _multi([_MIntFact(MTuple([p, e]) for p, e in F), 1 if n > 0 else -1], show=1)
 
 
 Factorization = Factorisation = _factorization
@@ -7934,9 +7980,54 @@ def PrimeDivisors(n):
     return MSeq(p for p, _ in _sa.factor(abs(n)))
 
 
-def Divisors(n):
+def _divisors_admit(need):
+    """Divisors' storage, need bytes, admitted against the heap free now
+    (_capacity's figure less what is in use): a refusal in words rather
+    than the engine's abort; nothing that fits is refused."""
+    import _capacity
+    f = getattr(_sys, "_sagebrush_heap_used", None)
+    try:
+        used = f() if callable(f) else None
+    except Exception:
+        used = None
+    if used is None:
+        return
+    free = max(0, _capacity.heap_figure() - int(used))
+    if need > free:
+        raise _memory_error(_memguard.memory_guard("The divisors of this factorization", need, free, "one operation"))
+
+
+def Divisors(*args):
+    if len(args) != 1:
+        raise _bad_types("Divisors", args, _located("Divisors"))  # (Divisors(6, 3): Magma's)
+    n = args[0]
+    if isinstance(n, _MIntFact):
+        # (the divisors of the number factored, from its prime powers; of
+        # one changed by F[i] := <4, 1>, from its pairs as they are, as
+        # Magma's: [ 1, 3, 4, 12 ] for [<4, 1>, <3, 1>])
+        if not all(isinstance(t, MTuple) and len(t) == 2 and _int(t[0]) and _int(t[1]) for t in n):
+            raise _bad_types("Divisors", (n,), _located("Divisors"))
+        # (their number admitted before any is made, and their size: on
+        # average half the bits of the number factored each, three times
+        # over for the engine's headroom past the live divisors (a 96 MiB
+        # heap aborted on 2^26200's at once); a power of 1, 0 or -1 adds no
+        # bits: F[1] := <1, 30000> has 30001 divisors 1)
+        count, bits = 1, 0
+        for p, e in n:
+            count *= max(e + 1, 0)
+            if count > _COLLECT_MAX:
+                raise _collect_refusal()
+            bits += max(e, 0) * max(abs(int(p)) - 1, 0).bit_length()
+        _divisors_admit(3 * count * (bits // 16 + 32))
+        ds = [1]
+        for p, e in n:
+            ds = [d * p ** k for d in ds for k in range(e + 1)]
+        # (repeated ones kept, as Magma's: [ 1, 2, 2, 4, 4, 8 ] for [<2, 2>, <2, 1>])
+        return MSeq(sorted(ds))
+    if isinstance(n, (MSeq, MRange, MSet, MTuple)):
+        raise _bad_types("Divisors", (n,), _located("Divisors"))
     if _int_arg("Divisors", n) < 1:
-        raise _arg_error("Divisors", "Argument 1 (%d) should be >= 1" % n)
+        raise MagmaError("Argument 1 (%d) should be >= 1" % n, "'Divisors'", True, _located("Divisors"))
     return MSeq(_sa.divisors(n))
 
 
@@ -8356,7 +8447,7 @@ _CALL_POS_NAMES = frozenset((
     "Alt ChangeRing CharacteristicPolynomial Coercion ConjugacyClasses CyclicGroup DefiningPolynomial DerivedSubgroup Embed "
     "FiniteField GF GaloisField Generator Identity Insert Integral IsAbelian IsSolvable IsSubfield IsTransitive MinimalPolynomial Ngens Norm "
     "Normalise Normalize Numerator Orbit Orbits PrimeField Root RootsInSplittingField Solution SquarefreeFactorization "
-    "Stabilizer Submatrix Subsets Sym Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation").split())
+    "Stabilizer Submatrix Subsets Sym Trace Vector Resultant Xgcd XGCD ExtendedGreatestCommonDivisor Valuation Divisors").split())
 _CALLPOS = []
 
 
@@ -9754,7 +9845,7 @@ def Append(s, x):
     s = _own(s) if isinstance(s, MSeq) else _as_seq(s)
     s.append(x)
     _settle(s)
-    return s
+    return _fact_settle(s)
 
 
 def _into(x, d, ring):
@@ -9954,7 +10045,7 @@ def Insert(s, i, x):
         s.extend([_UNDEF] * pad)
     s.insert(i - 1, x)
     _settle(s)
-    return s
+    return _fact_settle(s)
 
 
 def Reverse(s):
