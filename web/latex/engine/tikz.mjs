@@ -1243,6 +1243,9 @@ function varDecls(text) {
   while ((m = re.exec(text))) {
     if (m[0].startsWith("plot") && /[{=,[]\s*$/.test(text.slice(Math.max(0, m.index - 64), m.index))) continue;
     const j = m.index + m[0].length - 1, k = closing(text, j, "[", "]"); if (k < 0) continue;
+    // (a plot's options only when a plot follows them, a point, coordinates, a file or a function: "plot[...]" in a
+    //  node's text, {Example plot[variable=\\t]}, is text; the options alone, plotSpans' own, are a plot's)
+    if (m[0].startsWith("plot") && !/^\s*($|\(|coordinates\b|file\b|function\b)/.test(text.slice(k + 1, k + 64))) { re.lastIndex = k + 1; continue; }
     // (the key itself, at the list's top level, after "[" or ","; one inside braces is another key's value)
     for (const d of text.slice(j, k).matchAll(/variable\s*=\s*\{?\\([A-Za-z@]+)/g)) {
       const before = text.slice(j + 1, j + d.index);

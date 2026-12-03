@@ -498,6 +498,10 @@ section("plot", () => {
     && eb("\\foreach \\t in {2} { \\draw[label={$\\{$},variable=\\t,domain=0:1,samples=3] plot (\\t,\\t); }") === diag
     && eb("\\foreach \\t in {2} { \\draw plot[label={$\\{$},variable=\\t,domain=0:1,samples=3] (\\t,\\t); }") === diag,
     [pl.slice(0, 300), eb("\\foreach \\t in {2} { \\draw[label={$\\{$},variable=\\t,domain=0:1,samples=3] plot (\\t,\\t); }")]);
+  // ("plot[...]" in a node's text, after a word, with no plot after it: text, as PGF 3.1.11a shows
+  //  Example plot[label={,variable=2])
+  const npl = draw("\\foreach \\t in {2} { \\node at (0,0) {Example plot[label=$\\{$,variable=\\t]}; }");
+  check("plot-variable-plot-words-in-node-text", /variable=2/.test(npl) && !/can.t/.test(npl), npl.slice(0, 300));
   // (an inline node before -- plot is drawn)
   check("plot-inline-node", /class="tikz-n"/.test(draw("\\draw (0,0) -- node {a} plot coordinates {(1,0) (2,0)};")), null);
   check("plot-pgfmath-stray-paren", evalMath("(2)^2)").v === 4 && evalMath("1+2)*3").v === 9 && evalMath("2*3)+4").v === 10 && evalMath("(1+2))*3").v === 9 && evalMath("2)-4").v === -2, null);

@@ -171,10 +171,10 @@ export const LATEX_LAZY = {
 //  level: 315,510 / 107,439 measured on the same build, + 64)
 // (315,715 raw / 107,553 gzip: Dec 3 2026, and "plot" in a value or text not an option list, an escaped brace not a
 //  group: 315,651 / 107,489 measured on the same build, + 64)
-// (315,817 raw / 107,599 gzip: Dec 3 2026, TikZ's plot (above) on the merge with master 0875d4b7, after control return
-//  and tab: 315,753 / 107,535 measured on its shipped build, with bun 1.4.4 and node 24.21.0 (+4,314 / +1,658 over
-//  master's 311,439 / 105,877), + 64)
-export const LATEX_CAPS = { raw: 315817, gzip: 107599 };
+// (315,941 raw / 107,641 gzip: Dec 3 2026, TikZ's plot (above) on the merge with master 0875d4b7, after control return
+//  and tab, with "plot[...]" a plot's options only when a plot follows: 315,877 / 107,577 measured on its shipped build,
+//  with bun 1.4.4 and node 24.21.0 (+4,438 / +1,700 over master's 311,439 / 105,877), + 64)
+export const LATEX_CAPS = { raw: 315941, gzip: 107641 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:
