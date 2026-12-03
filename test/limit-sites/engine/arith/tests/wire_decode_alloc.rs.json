@@ -1,0 +1,17 @@
+{
+ "engine/arith/tests/wire_decode_alloc.rs :: admit :: return Err(WireError { code: Code::Cap, offset: 0, what: \"over the grant\" }); #0": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "test code: the big-integer decoder's correctness, allocation and Stop tests; refuses nothing itself"
+ },
+ "engine/arith/tests/wire_decode_alloc.rs :: decodes_allocate_within_their_need :: assert!(admit_and_decode_qv(&qv_bytes(&nums, &dens), u64::MAX).is_ok(), \"{} limbs\", k); #0": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "test code: the big-integer decoder's correctness, allocation and Stop tests; refuses nothing itself"
+ },
+ "engine/arith/tests/wire_decode_alloc.rs :: open :: Grant { bytes: u64::MAX, seen: None } #0": {
+  "class": "none",
+  "owner": "engine arith (big-integer wire decoder)",
+  "reason": "test code: the big-integer decoder's correctness, allocation and Stop tests; refuses nothing itself"
+ }
+}

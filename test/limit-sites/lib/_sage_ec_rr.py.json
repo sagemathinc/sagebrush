@@ -1,0 +1,47 @@
+{
+ "lib/_sage_ec_rr.py :: EllipticCurvePoint_real_field.__mul__ :: TypeError: unsupported operand type(s) for &: 'sage.rings.rational.Rational' and 'int' #0": {
+  "class": "none",
+  "owner": "elliptic curves/modular arithmetic",
+  "reason": "Sage's own TypeError for this operand (its message)"
+ },
+ "lib/_sage_ec_rr.py :: EllipticCurvePoint_real_field.__rmul__ :: raise TypeError(\"unsupported operand type(s) for *: 'float' and 'EllipticCurvePoint_field'\") #0": {
+  "class": "none",
+  "owner": "elliptic curves/modular arithmetic",
+  "reason": "Sage's own TypeError for this operand (its message)"
+ },
+ "lib/_sage_ec_rr.py :: EllipticCurvePoint_real_field._integer_sum :: raise TypeError(\"unsupported operand parent(s) for +: %s and %s\" % (names if left else names[::-1])) #0": {
+  "class": "none",
+  "owner": "elliptic curves/modular arithmetic",
+  "reason": "Sage's own TypeError for this operand (its message)"
+ },
+ "lib/_sage_ec_rr.py :: EllipticCurve_real_field.base_extend :: raise NotImplementedError(\"elliptic curves over %s are not available in Sagebrush yet\" % (R,)) #0": {
+  "class": "coverage",
+  "owner": "curves over QQ (@sagebrush-sage2)",
+  "reason": "base_extend of a curve over RR to a ring other than RR: not available yet (Sage has them)"
+ },
+ "lib/_sage_ec_rr.py :: EllipticCurve_real_field.base_extend :: raise NotImplementedError(\"elliptic curves over QQ with non-integral coefficients are not available in Sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "elliptic curves/modular arithmetic",
+  "reason": "a curve over RR with non-integral coefficients to QQ: Sagebrush's curves over QQ are integral models (Sage has them)"
+ },
+ "lib/_sage_ec_rr.py :: EllipticCurve_real_field.lift_x :: NotImplementedError: elliptic curves over Complex Double Field are not available in Sagebrush yet #0": {
+  "class": "coverage",
+  "owner": "elliptic curves/modular arithmetic",
+  "reason": "curves and points over CC or CDF: not available yet (Sage computes them)"
+ },
+ "lib/_sage_ec_rr.py :: EllipticCurve_real_field.lift_x :: NotImplementedError: elliptic curves over Complex Field with 53 bits of precision are not available in Sagebrush yet #0": {
+  "class": "coverage",
+  "owner": "elliptic curves/modular arithmetic",
+  "reason": "the real period past the 4096 bits of the engine's balls, and curves and points over CC: not available yet (Sage computes them)"
+ },
+ "lib/_sage_ec_rr.py :: EllipticCurve_real_field.lift_x :: raise NotImplementedError(\"elliptic curves over %s are not available in Sagebrush yet\" % (F,)) #0": {
+  "class": "coverage",
+  "owner": "elliptic curves/modular arithmetic",
+  "reason": "curves and points over CC or CDF: not available yet (Sage computes them)"
+ },
+ "lib/_sage_ec_rr.py :: _multiplier :: raise TypeError(\"unsupported operand type(s) for &: '%s' and 'int'\" % name) #0": {
+  "class": "none",
+  "owner": "elliptic curves/modular arithmetic",
+  "reason": "Sage's own TypeError for this operand (its message)"
+ }
+}
