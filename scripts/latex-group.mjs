@@ -301,7 +301,9 @@ export const LATEX_LAZY_CAPS = {
   //  key by type: a BibTeX differential's 35 entries), + 64;
   //  12,461 / 4,536: Dec 2 2026, 12,397 / 4,472 measured over master 0f42e0b8 with plain's journal macros, crossref's
   //  min-crossrefs and formats, plain's sort key and the cited keys given by the render), + 64)
-  BIB: { label: "the LaTeX .bib chunk", raw: 12461, gzip: 4536 },
+  // (12,558 / 4,611: Dec 3 2026, 12,494 / 4,547 measured on its merge with master with a crossref'd parent cited as
+  //  listed and unclosed fields read in one pass, + 64)
+  BIB: { label: "the LaTeX .bib chunk", raw: 12558, gzip: 4611 },
   // (Run's code: web/latex/run-core.mjs, fetched on the first Run (first-use code: the editor opens without it). Out of
   //  the group so save-as-you-type (eager by nature) fits under the group's cap without a raise (Nov 7:
   //  a lazy split, not a raise). 12 KiB / 5.25 KiB: Nov 7, on 11,330 / 4,804 measured at master
