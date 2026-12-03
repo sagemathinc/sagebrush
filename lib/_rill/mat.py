@@ -1104,10 +1104,13 @@ def print_columns(nr, rn, heads, cols, write, width, left=False, gap=1, empty=0,
             write(rlab[i] + "\n")
         return True
     spacer = " " * gap
+    # (a matrix of no rows wraps its headings one column earlier: a line of exactly width doesn't fit, R 4.5.3,
+    # print(matrix(integer(), 0, 15), width = 85) puts [,15] on a second line, widths 84 and 86 as below)
+    room = width - 1 if nr == 0 else width
     j0 = 0
     while j0 < nc:
         j1, w = j0, rw
-        while j1 < nc and (j1 == j0 or w + widths[j1] + gap <= width):
+        while j1 < nc and (j1 == j0 or w + widths[j1] + gap <= room):
             w += widths[j1] + gap
             j1 += 1
         write(" " * rw + "".join(spacer + fmt._pad(heads[j], widths[j], left or left_head)

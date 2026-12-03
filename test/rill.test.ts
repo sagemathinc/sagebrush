@@ -286,6 +286,12 @@ test("print(max =) of a named matrix it doesn't shorten prints the matrix and it
   const emptyPlain = rill(empty + "print(m)", ROOT);
   assert.equal(emptyPlain.stdout, '<0 x 0 matrix>\nattr(,"names")\ncharacter(0)\n');
   assert.deepEqual(rill(empty + "print(m, quote = FALSE)", ROOT), emptyPlain);
+  // (a matrix of no rows wraps its headings when a line would be exactly width wide, R 4.5.3)
+  for (const [w, lines] of [[84, 2], [85, 2], [86, 1]] as const) {
+    const got = rill("print(matrix(integer(), 0, 15), width = " + w + ")", ROOT);
+    assert.equal(got.status, 0, got.stderr);
+    assert.equal(got.stdout.split("\n").length - 1, lines, w + ": " + got.stdout);
+  }
   const short = rill(base + "print(m, max = 3)", ROOT);
   assert.equal(short.status, 1);
   assert.equal(short.stdout, "");
