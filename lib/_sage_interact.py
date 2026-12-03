@@ -500,10 +500,17 @@ def _abbreviate(default):
         # are; only a step given moves it down onto the step's grid, as
         # Sage's: (0.1, 3.0) starts at 1.55, (0, 1, 0.3) at 0.0)
         # (all on the ends as given, floats only at the end: rationals exactly,
-        # so (1/10, 1/2, 1/5) starts at 0.3, as Sage's; halving each end
-        # first, so (-1e308, 1e308) starts at 0.0, never past a float)
+        # so (1/10, 1/2, 1/5) starts at 0.3, as Sage's; each end halved only
+        # when their difference overflows a float, so (-1e308, 1e308) starts
+        # at 0.0 and a subnormal range keeps its exact middle)
         whole = isinstance(a, int) and isinstance(b, int)
-        mid = a + (b - a) // 2 if whole else a + (b / 2 - a / 2)
+        if whole:
+            mid = a + (b - a) // 2
+        else:
+            half = (b - a) / 2
+            if isinstance(half, float) and not __import__("math").isfinite(half):
+                half = b / 2 - a / 2
+            mid = a + half
         if len(default) == 3:
             mid = a + ((mid - a) // step if ints else int((mid - a) / step)) * step
         if b < a:

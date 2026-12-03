@@ -81,6 +81,7 @@ test("Sage's abbreviations: a tuple from its middle at a step, a list, dict or r
     // (on the ends as given: rationals exactly, as Sage's; each end halved first, so a wide range never overflows)
     "val(lambda: (1/10, 1/2, 1/5)), val(lambda: (1/3, 2, 1/3)), val(lambda: (1/10, 3/10, 1/10)), val(lambda: (0.1, 0.5, 0.2))",
     "val(lambda: (-1e308, 1e308)), val(lambda: (float('-1e308'), float('1e308')))",
+    "val(lambda: (float('5e-324'), float('1.5e-323'))), val(lambda: (float('5e-324'), float('1.5e-323'), float('5e-324')))",
     "val(lambda: (1, 0, 0.3))",
     "val(lambda: (1,))",
     "val(lambda: (0, 1, 0))",
@@ -93,6 +94,7 @@ test("Sage's abbreviations: a tuple from its middle at a step, a list, dict or r
     "1.55 1.5000000000000002 0.0 1.0 0.0 1.1666666666666667",
     "0.3 1.0 0.2 0.30000000000000004",
     "0.0 0.0",
+    "1e-323 1e-323",
     "ValueError: value must be between min and max (min=1, value=0.100000000000000, max=0)",
     "ValueError: (1,) cannot be transformed to a widget",
     "ValueError: step must be >= 0, not 0",
