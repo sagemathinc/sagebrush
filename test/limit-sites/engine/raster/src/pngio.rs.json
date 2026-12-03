@@ -1,0 +1,10 @@
+{
+ "engine/raster/src/pngio.rs :: decode :: let rows_bytes = line.checked_mul(height as usize).ok_or(Fail::Memory { bytes: u64::MAX, what: \"a PNG image's rows\" })?; #0": {
+  "class": "2",
+  "owner": "raster/image I/O"
+ },
+ "engine/raster/src/pngio.rs :: decode :: pub fn decode(bytes: &[u8], max_axis: u32, max_pixels: u64) -> Result<Image, Fail> { #0": {
+  "class": "1+2",
+  "owner": "raster/image I/O"
+ }
+}
