@@ -574,8 +574,22 @@ try {
       const tB = `t${++turnN}`;
       event(tB, { type: "turn_started" });
       event(tB, { type: "message_revised", message: "mb", revision: 1 });
-      event(tB, { type: "text_delta", message: "mb", revision: 1, text: "still at it" });
-      await until(`[...document.querySelectorAll('.turn')].some((d) => /still at it/.test(d.textContent))`);
+      // (this case's own text: an earlier case's turn, still on the page, can't satisfy the wait (#3548's review))
+      event(tB, { type: "text_delta", message: "mb", revision: 1, text: `still at it ${tB}` });
+      await until(`[...document.querySelectorAll('.turn')].some((d) => d.textContent.includes(${JSON.stringify(`still at it ${tB}`)}))`);
+      // (the preconditions, established rather than assumed (flake #3546): Files opens a new tab only while the agent is
+      //  connected AND a turn is running (page.ts toFiles), so this page shows a running turn (Stop) and the agent
+      //  connected, and the agent's call answers)
+      await until(`document.querySelector('#stop')?.hidden === false`, 30000);
+      await until(`document.querySelector('#connect')?.textContent === "Connected"`, 30000);
+      // (each call bounded, so a socket that closes mid-call can't hang the wait; and if no call answers within the
+      //  budget the case fails here rather than clicking an unpaired page)
+      let paired = false;
+      for (const t0 = Date.now(); !paired && Date.now() - t0 < 15000; ) {
+        paired = await Promise.race([call("workspace.list", { folder: "/" }).then(() => true, () => false), sleep(2000).then(() => false)]);
+        if (!paired) await sleep(200);
+      }
+      if (!paired) throw new Error("the agent's calls never answered within 15 s: this page isn't paired, so Files isn't clicked");
       await ev(click);
       await sleep(1000);
       await until(`document.readyState === "complete"`, 30000).catch(() => {}); // (a page that left: read where it is)
@@ -1546,8 +1560,10 @@ try {
     const tS = `t${++turnN}`;
     event(tS, { type: "turn_started" });
     event(tS, { type: "message_revised", message: "m2", revision: 1 });
-    event(tS, { type: "text_delta", message: "m2", revision: 1, text: "still at it" });
-    await until(`/still at it/.test(document.body.innerText)`);
+    // (its own text: an earlier turn still on the page can't satisfy these waits)
+    const mine = `still at it ${tS}`;
+    event(tS, { type: "text_delta", message: "m2", revision: 1, text: mine });
+    await until(`document.body.innerText.includes(${JSON.stringify(mine)})`);
     resumes.length = 0;
     holdHello = true;
     const before2 = loads;
@@ -1560,13 +1576,13 @@ try {
     await untilResume();
     answerResumes([tS]);
     // (that turn's own view: its status line, no longer the lost connection's)
-    const turnJs = `[...document.querySelectorAll('.turn')].find((d) => /still at it/.test(d.textContent))`;
+    const turnJs = `[...document.querySelectorAll('.turn')].find((d) => d.textContent.includes(${JSON.stringify(mine)}))`;
     await until(`!!${turnJs} && !/The connection to the agent was lost/.test(${turnJs}.textContent)`);
     const back = await ev(`({ stop: !document.querySelector('#stop').hidden, send: document.querySelector('#send').textContent, working: /Working/.test(${turnJs}.querySelector('.status')?.textContent ?? '') })`);
     ok(back.stop && back.send === "Queue" && back.working, "resume (step 2): the agent says the turn still runs: it is running again, Stop shown", back);
     event(tS, { type: "text_delta", message: "m2", revision: 1, text: " and done" });
     event(tS, { type: "turn_finished", outcome: "completed" });
-    await until(`/still at it and done/.test(document.body.innerText) && document.querySelector('#stop').hidden`);
+    await until(`document.body.innerText.includes(${JSON.stringify(mine + " and done")}) && document.querySelector('#stop').hidden`);
     ok(true, "resume (step 2): its later live events finish it");
     // (the connection lost with no reload (the agent's socket closes): the running turn shows away at once, no Stop;
     //  the person's Reconnect brings it back, running, from the agent's replay)

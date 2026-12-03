@@ -1,0 +1,42 @@
+{
+ "engine/arith/src/invdiv/tests.rs :: div2by1_64 :: let (u1, u0) = (d - 1, u64::MAX); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (division) tests",
+  "reason": "test code (the invariant-division and differential tests): u64::MAX as a limb value, the meter limits probed by the Overrun sweep; no cap, refuses nothing"
+ },
+ "engine/arith/src/invdiv/tests.rs :: div2by1_64 :: let mut ds = vec![u64::MAX, u64::MAX - 1, 3 << 62, 9 << 60, (1 << 63) + 1, 1 << 63]; #0": {
+  "class": "none",
+  "owner": "engine arithmetic (division) tests",
+  "reason": "test code (the invariant-division and differential tests): u64::MAX as a limb value, the meter limits probed by the Overrun sweep; no cap, refuses nothing"
+ },
+ "engine/arith/src/invdiv/tests.rs :: div3by2_64 :: 0 => (d1 - 1, u64::MAX - (rng.next() >> 40)), #0": {
+  "class": "none",
+  "owner": "engine arithmetic (division) tests",
+  "reason": "test code (the invariant-division and differential tests): u64::MAX as a limb value, the meter limits probed by the Overrun sweep; no cap, refuses nothing"
+ },
+ "engine/arith/src/invdiv/tests.rs :: div3by2_64 :: if v3 < u64::MAX { #0": {
+  "class": "none",
+  "owner": "engine arithmetic (division) tests",
+  "reason": "test code (the invariant-division and differential tests): u64::MAX as a limb value, the meter limits probed by the Overrun sweep; no cap, refuses nothing"
+ },
+ "engine/arith/src/invdiv/tests.rs :: div3by2_64 :: step4_wraps += u32::from(s1 == u128::from(u64::MAX)); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (division) tests",
+  "reason": "test code (the invariant-division and differential tests): u64::MAX as a limb value, the meter limits probed by the Overrun sweep; no cap, refuses nothing"
+ },
+ "engine/arith/src/invdiv/tests.rs :: mul_wide32_is_the_product :: let edges = [0u64, 1, 0xffff_ffff, 1 << 32, u64::MAX, u64::MAX - 1, 1 << 63, (1 << 63) - 1]; #0": {
+  "class": "none",
+  "owner": "engine arithmetic (division) tests",
+  "reason": "test code (the invariant-division and differential tests): u64::MAX as a limb value, the meter limits probed by the Overrun sweep; no cap, refuses nothing"
+ },
+ "engine/arith/src/invdiv/tests.rs :: recip_is_the_definition :: assert_eq!(u128::from(w64::recip(d)), (u128::MAX / u128::from(d)) - (1u128 << 64), \"{d:x}\"); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (division) tests",
+  "reason": "test code (the invariant-division and differential tests): u64::MAX as a limb value, the meter limits probed by the Overrun sweep; no cap, refuses nothing"
+ },
+ "engine/arith/src/invdiv/tests.rs :: recip_is_the_definition :: for d in [1u64 << 63, (1 << 63) + 1, u64::MAX, u64::MAX - 1, 3 << 62] { #0": {
+  "class": "none",
+  "owner": "engine arithmetic (division) tests",
+  "reason": "test code (the invariant-division and differential tests): u64::MAX as a limb value, the meter limits probed by the Overrun sweep; no cap, refuses nothing"
+ }
+}
