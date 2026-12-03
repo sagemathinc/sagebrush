@@ -86,10 +86,10 @@ try {
   }
   check(r?.lag && r.lag.other === "x = 2" && r.lag.hosts === 1 && r.lag.inline === 0 && r.lag.cellMd?.sagebrush?.hostOutputs === true && r.lagReopened?.hosts === 1 && r.lagReopened.inline === 0 && r.lagReopened.cellMd?.sagebrush?.hostOutputs === true,
     "a merge arriving after a remote run here has ended but before its save (the copy: older outputs, no metadata): the run's outputs kept with their host mark, also reopened", { lag: r?.lag, reopened: r?.lagReopened });
-  check(r?.markedHere && r.markedHere.inlineBefore === 1 && r.markedHere.inline === 0 && r.markedHere.hosts === 1 && !r.markedHere.mark && r.markedHere.cellMd?.sagebrush?.hostOutputs === true,
-    "a synced copy that marks the same outputs drawn here unmarked: drawn again isolated at once, none of it in the page", r?.markedHere);
-  check(r?.keptLive && r.keptLive.same && /seven/.test(r.keptLive.text) && r.keptLive.mark === null,
-    "the same, its output one drawn alike for a host and here: the mark cleared, the drawing kept as it is (live state its saved form may lack), not drawn again", r?.keptLive);
+  check(r?.markedHere && r.markedHere.inlineBefore === 1 && r.markedHere.inline === 0 && r.markedHere.hosts === 1 && !r.markedHere.mark && r.markedHere.cellMd?.sagebrush?.hostOutputs === true && r.markedHere.same && r.markedHere.n === 2 && r.markedHere.saved,
+    "a synced copy that marks the same outputs drawn here unmarked: drawn again isolated at once, none of it in the page; an output drawn alike either way kept as drawn; saved as before", r?.markedHere);
+  check(r?.keptLive && r.keptLive.same && r.keptLive.pic && r.keptLive.mark === null && r.keptLive.tex && r.keptLive.n === 3 && r.keptLive.saved,
+    "the same, an output drawn alike for a host and here beside its math: the mark cleared, that drawing kept as it is (live state its saved form may lack), the math typeset; saved as before", r?.keptLive);
   for (const [key, when] of [["tagAfterRun", "at once"], ["tagAfterRunReopened", "and reopened with this browser's interpreter"]])
     check(r?.[key] && r[key].hosts === 1 && r[key].inline === 0 && !r[key].mark && r[key].cellMd?.sagebrush?.hostOutputs === true && J(r[key].cellMd?.tags) === J(["x"]), `a remote run here, then a synced copy that only adds a tag: this side's outputs kept with their host mark, drawn isolated ${when}`, r?.[key]);
   check(errors.length === 0, "no page errors", errors);

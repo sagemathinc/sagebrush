@@ -383,6 +383,32 @@ export function createNotebook(root, opts = {}) {
   }
   // (what a host's output is drawn as and this page's isn't: its isolated element, its math left as its text)
   const HOST_DRAWN = "sb-host-output, .latex-out > .math:not([data-tex])";
+  // (a cell's outputs, the same bytes, drawn again for a mark changed by a synced copy: each from the bundle its
+  //  element was drawn from (sbFull), never its saved form, which may lack a large 3D scene; marked now (host), every
+  //  one but a picture (a figure with no SVG: drawn alike either way), isolated, a 3D view or a graph with it (its SVG
+  //  was in this page); unmarked now, only those a host's drawing changed (HOST_DRAWN), so a 3D view, a graph or a
+  //  picture keeps its live state. An element with no bundle (an interact): marked now, the whole cell drawn again
+  //  from `outs`)
+  function redrawAs(box, host, outs) {
+    const els = [...box.children];
+    if (host && els.some((el) => !el.sbFull && !el.sbBundle && el.tagName !== "PRE")) {
+      forgetInteracts(box);
+      box.replaceChildren();
+      return loadOutputs(box, outs);
+    }
+    const L = box.sbLoaded;
+    for (const el of els) {
+      if (!el.sbFull && !el.sbBundle) continue;
+      if (host ? el.tagName === "FIGURE" && !el.querySelector("svg") : !(el.matches(HOST_DRAWN) || el.querySelector(HOST_DRAWN))) continue;
+      const tmp = document.createElement("div");
+      appendDisplay(tmp, { ...(el.sbBundle ?? {}), ...(el.sbFull ?? {}) }, el.sbMd ?? {}, !!el.sbResult, host);
+      const fresh = [...tmp.children];
+      el.replaceWith(...fresh);
+      // (the loaded outputs' elements, for saveOutputs: still the same outputs, saved as loaded)
+      const i = L ? L.els.indexOf(el) : -1;
+      if (i >= 0) L.els.splice(i, 1, ...fresh);
+    }
+  }
   // (a remote kernel's markup: in its isolated element, never this page's DOM; kind and body as the renderer shell takes them)
   function appendHostOutput(box, b, kind, body) {
     const el = document.createElement("sb-host-output");
@@ -2826,15 +2852,9 @@ export function createNotebook(root, opts = {}) {
           c.n.textContent = rc.n != null ? `[${rc.n}]` : "[ ]";
           const mark = baseMark === null ? localMark || remoteMark : localMark !== baseMark ? localMark : remoteMark;
           // (set even when unchanged: the metadata merged above may be the other side's; the same outputs, now marked
-          //  otherwise than they were drawn: drawn again as the mark says, always when marked now (isolated); when
-          //  unmarked now, only where a host's drawing differs from this page's (HOST_DRAWN): a 3D view, a graph or a
-          //  picture, drawn the same either way, keeps its live state, which its saved form may not have)
+          //  otherwise than they were drawn: drawn again as the mark says (redrawAs))
           setHostOutputs(c, mark);
-          if (mark !== localMark && (mark || c.out.querySelector(HOST_DRAWN))) {
-            forgetInteracts(c.out);
-            c.out.replaceChildren();
-            loadOutputs(c.out, rc.outputs);
-          }
+          if (mark !== localMark) redrawAs(c.out, mark, rc.outputs);
         }
         if (JSON.stringify(c.metadata ?? null) !== JSON.stringify(rc.metadata ?? null) && "metadata" in rc) dirty = true;
       } else if (c.type === "code") setHostOutputs(c, localMark); // (running here: its own outputs and mark stay)

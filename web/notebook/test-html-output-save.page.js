@@ -164,19 +164,27 @@ window.run = async () => {
   };
   const receivedTagged = await received({ tags: ["t"] });
   const receivedBare = await received(null);
+  // (a picture: drawn alike for a host and here, from its bundle)
+  const PIC = { output_type: "display_data", data: { "image/png": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "text/plain": "seven" }, metadata: {} };
   // (the other way: drawn here unmarked, its HTML in this page; a synced copy marks the same outputs (a remote run
   //  there with the same bytes out): drawn again isolated at once)
-  nb2.load(doc(null, HOSTED));
+  // (with an output drawn alike either way before it: that drawing kept as it is)
+  const mixed = (meta) => { const d = doc(meta, HOSTED); d.cells[0].outputs = [PIC, ...d.cells[0].outputs]; return d; };
+  nb2.load(mixed(null));
   await sleep(50);
-  nb2.applyRemote({ ...doc(null, HOSTED), rev: 1 }, true);
+  nb2.applyRemote({ ...mixed(null), rev: 1 }, true);
   await sleep(50);
-  const inlineBefore = root2.querySelectorAll(".html-out").length;
-  nb2.applyRemote({ ...doc({ sagebrush: { hostOutputs: true } }, HOSTED), rev: 2 }, true);
+  const inlineBefore = root2.querySelectorAll(".html-out").length, first = nb2.cells()[0].out.firstElementChild;
+  nb2.applyRemote({ ...mixed({ sagebrush: { hostOutputs: true } }), rev: 2 }, true);
   await sleep(50);
-  const markedHere = { ...look(), inlineBefore };
-  // (the same, its output one drawn alike for a host and here (a 3D view's stand-in: live state its saved form may
-  //  lack): the mark cleared, the drawing left as it is, not drawn again from the saved form)
-  const plainOuts = [{ output_type: "display_data", data: { "text/plain": "seven" }, metadata: {} }];
+  // (saved first: look() sets the loaded outputs aside)
+  const markedSaved = J(nb2.snapshot().cells[0].outputs) === J(mixed(null).cells[0].outputs);
+  const markedHere = { ...look(), inlineBefore, same: nb2.cells()[0].out.firstElementChild === first && !!first, n: nb2.cells()[0].out.childElementCount, saved: markedSaved };
+  // (the same, with an output drawn alike for a host and here (a 3D view's stand-in: live state its saved form may
+  //  lack) beside its math: the mark cleared, that drawing left as it is, the math drawn again typeset; its outputs
+  //  saved as before)
+  // (and a text display, saved as it was loaded only while its loaded outputs are kept (sbLoaded))
+  const plainOuts = [PIC, { output_type: "display_data", data: { "text/plain": "seven" }, metadata: {} }, ...halfOuts];
   const plainDoc = (meta) => ({ name: "host", mode: "python", cells: [{ id: "h0", type: "code", code: "half", ...(meta ? { metadata: meta } : {}), outputs: plainOuts }] });
   nb2.load(plainDoc({ sagebrush: { hostOutputs: true } }));
   await sleep(50);
@@ -185,7 +193,9 @@ window.run = async () => {
   const drawn = nb2.cells()[0].out.firstElementChild;
   nb2.applyRemote({ ...plainDoc(null), rev: 2 }, true);
   await sleep(50);
-  const keptLive = { same: nb2.cells()[0].out.firstElementChild === drawn && !!drawn, text: nb2.cells()[0].out.textContent, mark: nb2.snapshot().cells[0].metadata?.sagebrush?.hostOutputs ?? null };
+  await sleep(300);
+  const keptLive = { same: nb2.cells()[0].out.firstElementChild === drawn && !!drawn, pic: !!drawn?.querySelector?.("img"), mark: nb2.snapshot().cells[0].metadata?.sagebrush?.hostOutputs ?? null,
+    tex: tex(), n: nb2.cells()[0].out.childElementCount, saved: J(nb2.snapshot().cells[0].outputs) === J(plainOuts) };
   nb2.destroy?.();
   root2.remove();
   k.close();
