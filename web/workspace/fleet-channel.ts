@@ -42,14 +42,14 @@ async function openSession(h: HostChannel) {
   });
 }
 
+/** The languages a host's kernel provider runs (sagebrush-agent kernel-provider.mjs: any other is refused there). */
+export const KERNEL_LANGS = Object.freeze(["sage", "python", "magma", "matlab"]);
+
 /**
  * A kernel for `lang` on the host: { socket, close } once the host has answered and the kernel stream is open. Ending
  * the socket ends the stream; close() ends the whole session. Rejects as openWebChannel does (code "unreachable",
  * "refused", "timeout", "bad_form").
  */
-/** The languages a host's kernel provider runs (sagebrush-agent kernel-provider.mjs: any other is refused there). */
-export const KERNEL_LANGS = Object.freeze(["sage", "python", "magma", "matlab"]);
-
 export async function openHostKernel(h: HostChannel, lang: string): Promise<{ socket: KernelSocket; close: () => void }> {
   // (checked here too, before any socket: the host would refuse it "forbidden" after a whole handshake)
   if (!KERNEL_LANGS.includes(lang)) throw Object.assign(new Error(`not a kernel language: ${lang}`), { code: "bad_form" });
@@ -87,12 +87,14 @@ export async function openHostFiles(h: HostChannel): Promise<HostFiles> {
   const enc = new TextEncoder(), dec = new TextDecoder("utf-8", { fatal: true });
   const queue: { id: number; bytes: Uint8Array; resolve: (r: unknown) => void; reject: (e: HostFilesError) => void }[] = [];
   let seq = 0, inFlight: (typeof queue)[number] | null = null, ended: HostFilesError | null = null;
+  // (the stream closed, then the session: a host that misbehaved keeps nothing open)
   const fault = (code: string) => {
     if (ended) return;
     ended = new HostFilesError(code);
     try { st.close(code === "protocol" ? "error" : "cancel", code === "protocol" ? "protocol" : undefined); } catch { /* (ended) */ }
     for (const q of [inFlight, ...queue.splice(0)]) q?.reject(ended);
     inFlight = null;
+    ch.close();
   };
   const pump = () => {
     if (ended || inFlight || !queue.length) return;
@@ -105,8 +107,10 @@ export async function openHostFiles(h: HostChannel): Promise<HostFiles> {
         let a;
         try { a = JSON.parse(dec.decode(m)); } catch { return fault("protocol"); }
         const q = inFlight;
-        const shaped = a && typeof a === "object" && !Array.isArray(a) && a.id === q?.id && typeof a.ok === "boolean" && (a.ok ? "result" in a : typeof a.error === "string");
-        if (!q || !shaped) return fault("protocol");
+        // (an answer with no request in flight is the host's error, never matched by a missing id)
+        if (!q) return fault("protocol");
+        const shaped = a && typeof a === "object" && !Array.isArray(a) && a.id === q.id && typeof a.ok === "boolean" && (a.ok ? "result" in a : typeof a.error === "string");
+        if (!shaped) return fault("protocol");
         inFlight = null;
         if (a.ok) q.resolve(a.result); else q.reject(new HostFilesError(a.error, a.detail));
         pump();

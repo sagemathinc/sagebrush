@@ -26,7 +26,7 @@ const device = { id: core.newId(), seed: core.b64(seed) };
 const hostKey = x25519GenerateNoble(), fleet = core.newId(), host = core.newId();
 const { responder } = makeNoise(nobleCrypto);
 const seen = [];
-const files = { tree: new Map(), rev: 0, seen: [], mode: null };
+const files = { tree: new Map(), rev: 0, seen: [], mode: null, ends: [], socketsClosed: 0 };
 
 // ---- the host: one session per socket, after checking the open as the listener would
 const hostServer = Bun.serve({ port: 0, hostname: "127.0.0.1",
@@ -40,6 +40,7 @@ const hostServer = Bun.serve({ port: 0, hostname: "127.0.0.1",
       ws.data.prologue = prologue;
       ws.data.R = responder({ s: hostKey, prologue: prologueBytes(prologue), suite: ws.data.suite });
     },
+    close() { files.socketsClosed++; },
     async message(ws, m) {
       const u = new Uint8Array(typeof m === "string" ? new TextEncoder().encode(m) : m);
       if (ws.data.link) return ws.data.link.deliver(u);
@@ -60,14 +61,22 @@ const hostServer = Bun.serve({ port: 0, hostname: "127.0.0.1",
           for await (const b of st) { const t = new TextDecoder().decode(b); if (t === "bye") return st.close("done"); st.send(core.enc(`${meta.lang}: ${t}`)); }
         }, { accept: (meta) => meta?.lang === "python" || "forbidden" });
         // (a files stream: an in-memory tree; files.mode makes the host misbehave for a row; files.seen records
-        //  each request as it arrives and the most in flight at once)
+        //  each request as it arrives, files.ends how each stream ended on this side)
         s.handle("files", async (st) => {
+          st.closed.then((c) => files.ends.push(c.reason));
+          // (an answer before any request: no id, nothing in flight on the page)
+          if (files.mode === "unsolicited") await st.send(core.enc(JSON.stringify({ ok: true, result: null })));
           for await (const b of st) {
             const q = JSON.parse(new TextDecoder().decode(b));
             files.seen.push(q);
             const answer = (a) => st.send(core.enc(JSON.stringify({ id: q.id, ...a })));
             if (files.mode === "wrong-id") { await st.send(core.enc(JSON.stringify({ id: "nope", ok: true, result: null }))); continue; }
             if (files.mode === "not-json") { await st.send(Uint8Array.of(0x7b, 0xff)); continue; }
+            // (the request's id, the wrong shape: ok not a boolean, ok without result, a refusal without a string error)
+            const shape = { "bad-ok": { ok: "yes", result: null }, "no-result": { ok: true }, "no-error": { ok: false, error: 5 } }[files.mode];
+            if (shape) { await answer(shape); continue; }
+            // (well-formed JSON but for one byte that isn't UTF-8, inside a string)
+            if (files.mode === "bad-utf8") { await st.send(Uint8Array.from([...core.enc(`{"id":${q.id},"ok":true,"result":"`), 0xff, ...core.enc(`"}`)])); continue; }
             const p = q.params ?? {};
             if (q.verb === "workspace.write") {
               const cur = files.tree.get(p.path);
@@ -164,10 +173,26 @@ try {
     files.seen.length = 0;
     const r3 = await fx(`const out = await Promise.all([1, 2, 3].map((i) => f.call("workspace.read", { path: "/a.txt" }).then((r) => i + ":" + r.content.text))); return out;`);
     ok(JSON.stringify(r3) === '["1:hello","2:hello","3:hello"]' && JSON.stringify(files.seen.map((q) => q.id)) === "[1,2,3]", "F-3: calls made together are sent in order, and each gets its own reply (by id)", { r3, ids: files.seen.map((q) => q.id) });
-    for (const mode of ["wrong-id", "not-json"]) {
+    for (const mode of ["wrong-id", "not-json", "bad-ok", "no-result", "no-error", "bad-utf8"]) {
       files.mode = mode;
+      const before = files.ends.length;
       const r4 = await fx(`const a = f.call("workspace.list", { folder: "/" }).then(() => "ok", (e) => e.code); const b = f.call("workspace.list", { folder: "/" }).then(() => "ok", (e) => e.code); return [await a, await b];`);
-      ok(JSON.stringify(r4) === '["protocol","protocol"]', `F-4 (${mode}): an answer that isn't the request's ends the stream: the call and every waiting one fail "protocol"`, r4);
+      ok(JSON.stringify(r4) === '["protocol","protocol"]' && files.ends[before] === "error", `F-4 (${mode}): an answer that isn't the request's, or not of its shape, ends the stream "error" on the host: the call and every waiting one fail "protocol"`, { r4, ends: files.ends.slice(before) });
+    }
+    {
+      // (an answer with nothing in flight: the call made after it fails "protocol", by that check's name)
+      files.mode = "unsolicited";
+      const before = files.ends.length;
+      const r = await fx(`await new Promise((r) => setTimeout(r, 500)); return f.call("workspace.list", { folder: "/" }).then(() => "ok", (e) => e.code);`);
+      ok(r === "protocol" && files.ends[before] === "error", "F-4 (unsolicited): an answer before any request ends the stream \"error\"; the next call fails \"protocol\"", { r, ends: files.ends.slice(before) });
+    }
+    {
+      // (a fault ends the session too: the host's socket closes though the page never calls close())
+      files.mode = "bad-ok";
+      const closedBefore = files.socketsClosed;
+      const r = await P.ev(`(async () => { const { openHostFiles } = await import("/fleet-channel.js"); const f = await openHostFiles(${JSON.stringify(channel)}); return f.call("workspace.list", { folder: "/" }).then(() => "ok", (e) => e.code); })()`);
+      for (const t = Date.now(); files.socketsClosed === closedBefore && Date.now() - t < 5000; ) await new Promise((r) => setTimeout(r, 50));
+      ok(r === "protocol" && files.socketsClosed > closedBefore, "F-6: a protocol fault closes the session as well as the stream: the host's socket closes without the page's close()", { r, closed: files.socketsClosed - closedBefore });
     }
     files.mode = null;
     const r5 = await fx(`try { await f.call("workspace.write", { path: "/big", content: { text: "x".repeat(1100 * 1024) } }); return null; } catch (e) { return e.code; }`);
