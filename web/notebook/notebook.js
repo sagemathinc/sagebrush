@@ -381,6 +381,8 @@ export function createNotebook(root, opts = {}) {
     m.dataset.tex = tex;
     typesetMath(el);
   }
+  // (what a host's output is drawn as and this page's isn't: its isolated element, its math left as its text)
+  const HOST_DRAWN = "sb-host-output, .latex-out > .math:not([data-tex])";
   // (a remote kernel's markup: in its isolated element, never this page's DOM; kind and body as the renderer shell takes them)
   function appendHostOutput(box, b, kind, body) {
     const el = document.createElement("sb-host-output");
@@ -2824,9 +2826,11 @@ export function createNotebook(root, opts = {}) {
           c.n.textContent = rc.n != null ? `[${rc.n}]` : "[ ]";
           const mark = baseMark === null ? localMark || remoteMark : localMark !== baseMark ? localMark : remoteMark;
           // (set even when unchanged: the metadata merged above may be the other side's; the same outputs, now marked
-          //  otherwise than they were drawn: drawn again as the mark says)
+          //  otherwise than they were drawn: drawn again as the mark says, always when marked now (isolated); when
+          //  unmarked now, only where a host's drawing differs from this page's (HOST_DRAWN): a 3D view, a graph or a
+          //  picture, drawn the same either way, keeps its live state, which its saved form may not have)
           setHostOutputs(c, mark);
-          if (mark !== localMark) {
+          if (mark !== localMark && (mark || c.out.querySelector(HOST_DRAWN))) {
             forgetInteracts(c.out);
             c.out.replaceChildren();
             loadOutputs(c.out, rc.outputs);
