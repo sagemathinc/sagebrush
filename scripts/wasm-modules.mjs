@@ -49,15 +49,31 @@ export const SOURCE_PATHS = [
   "scripts/build-skltree.mjs",
   "scripts/install-engine-wasm.mjs",
 ];
+// What never reaches a module, under SOURCE_PATHS: each crate's integration tests, engine/<crate>/tests/, which cargo
+// compiles only for `cargo test` (design/wasm-artifacts.md section 15: the five modules built with and without them
+// are byte-identical).  A change there doesn't change the source, so it leaves master's pins current.  As data: the
+// cloud's mirror (web/cloud/auto-dev/pins.mjs) reads this rule by its tag, "wasm-source v2".
+export const SOURCE_TAG = "wasm-source v2";
+export const SOURCE_EXCLUDE = /^engine\/[^/]+\/tests\//;
+// (the same, as git pathspecs: for a tree's uncommitted changes to its source)
+export const SOURCE_PATHSPECS = [...SOURCE_PATHS, ":(exclude,glob)engine/*/tests/**"];
 const gitOut = (root, args) => execFileSync("git", ["-C", root, ...args], { encoding: "utf8", maxBuffer: 1 << 30, stdio: ["ignore", "pipe", "pipe"] });
-// The object id of each source path at `rev` ("-" when absent), in SOURCE_PATHS order.
+// The id of each source path at `rev`, in SOURCE_PATHS order: "-" when absent; a file's object id; a directory's "x"
+// and the sha256 of its recursive listing (mode, type, object id and path, NUL-separated, as git ls-tree -r -z writes
+// it) without the excluded entries.  Always the listing for a directory, never its tree id when nothing is excluded:
+// else a crate's first tests/ added, or its last removed, would change the id while every kept entry stays the same.
 export function sourceIds(root, rev) {
   return SOURCE_PATHS.map((p) => {
+    let id;
     try {
-      return gitOut(root, ["rev-parse", "--verify", "--quiet", `${rev}:${p}`]).trim();
+      id = gitOut(root, ["rev-parse", "--verify", "--quiet", `${rev}:${p}`]).trim();
     } catch {
       return "-";
     }
+    if (gitOut(root, ["cat-file", "-t", id]).trim() !== "tree") return id;
+    const entries = gitOut(root, ["ls-tree", "-r", "-z", rev, "--", p]).split("\0").filter(Boolean);
+    const kept = entries.filter((e) => !SOURCE_EXCLUDE.test(e.slice(e.indexOf("\t") + 1)));
+    return "x" + createHash("sha256").update(kept.join("\0")).digest("hex");
   });
 }
 // The committed source at `rev`, as pins.json records it: the sha256 of its paths' object ids.  null when `root` is
@@ -68,7 +84,7 @@ export function sourceOf(root = ROOT, rev = "HEAD") {
   } catch {
     return null;
   }
-  const h = createHash("sha256").update("wasm-source v1\n");
+  const h = createHash("sha256").update(`${SOURCE_TAG}\n`);
   sourceIds(root, rev).forEach((id, i) => h.update(`${SOURCE_PATHS[i]} ${id}\n`));
   return h.digest("hex");
 }

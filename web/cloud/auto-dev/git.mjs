@@ -27,6 +27,8 @@ export function gitOps(dir) {
     show: (rev, path) => git("show", `${rev}:${path}`),
     // (an object id, or "-" when absent: as core's sourceIds reads them)
     revParse: (spec) => { try { return git("rev-parse", "--verify", "--quiet", spec).trim(); } catch { return "-"; } },
+    // (a path's recursive listing at rev, as git ls-tree -r -z writes it: core's v2 wasm source reads it)
+    lsTree: (rev, path) => git("ls-tree", "-r", "-z", rev, "--", path).split("\0").filter(Boolean),
     // (--no-renames: a rename lists both its paths, so a file moved out of a gated path is still seen)
     diffNames: (a, b, paths) => git("diff", "--no-renames", "--name-only", "-z", a, b, "--", ...paths).split("\0").filter(Boolean),
     // (the tracked migrations at a commit, each by its full, directory-qualified path: the share database's, a name in
