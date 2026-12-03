@@ -6,7 +6,7 @@ import {
   isinstance, getattr, setattr, delattr, callObj, callKw, bindArgs, dunderOf, dictSet, dictGet, hasInstanceDict, PyBytes, builtinType, checkArity, unbox,
 } from "./object";
 import * as O from "./ops";
-import { consumeCtrlC } from "./interrupt";
+import { takeCtrlC } from "./interrupt";
 import { repr, str, format, formatFixed, roundToDecimalMultiple } from "./format";
 import * as Ty from "./types";
 
@@ -247,7 +247,7 @@ function sum(it: any, start: any = 0): any {
       else for (let j = 0; j < c; j++, x += step) acc += BigInt(x);
       acc += BigInt(small);
       k -= c;
-      if (consumeCtrlC()) raise(T.KeyboardInterrupt);
+      if (takeCtrlC()) raise(T.KeyboardInterrupt);
     }
     return O.normBig(acc);
   }

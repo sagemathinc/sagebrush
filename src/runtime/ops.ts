@@ -8,7 +8,7 @@ import {
   dictGet, dictSet, dictDelete, dictKeyOf, dictMeta, DictMeta, hooks, PyBytes, PyByteArray, checkResizable, unbox, PrimBox, StrLayout, table, handledExceptions,
 } from "./object";
 import { glibcPow } from "./libm";
-import { consumeCtrlC } from "./interrupt";
+import { takeCtrlC } from "./interrupt";
 
 const isInt = Number.isInteger;
 const isSafe = Number.isSafeInteger;
@@ -2244,7 +2244,7 @@ export function forEach(x: any, f: (v: any) => void) {
 }
 
 export function pollInterrupt() {
-  if (consumeCtrlC()) raise(T.KeyboardInterrupt);
+  if (takeCtrlC()) raise(T.KeyboardInterrupt);
 }
 
 export function toArray(x: any): any[] {
