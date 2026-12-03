@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expectedPass, node, numeric, numpyParts, partOf, root } from "./conformance-numeric-run";
@@ -139,10 +139,41 @@ test("a part of the numeric ratchet checks its own programs: their regressions, 
     const inA = (name: string) => name.startsWith("test_a_");
     // (part a's rows: the other part's entries are neither missing nor regressions here)
     assert.equal(expectedPass(file, { "test_a_pass.py": true, "test_a_removed.py": true }, update, false, inA), "2/2 programs pass");
+    // (a row of the other part's program, one the harness ran anyway, is neither counted nor a gain)
+    assert.equal(expectedPass(file, { "test_a_pass.py": true, "test_a_removed.py": true, "test_b_new.py": true }, update, false, inA),
+      "2/2 programs pass");
     assert.throws(() => expectedPass(file, { "test_a_pass.py": false, "test_a_new.py": true }, update, false, inA), {
       message: "1/2 programs pass\nMissing expected-pass programs: test_a_removed.py\nPass -> fail: test_a_pass.py\n" +
         "Fail -> pass: test_a_new.py\nAfter reviewing the gains, update the expected-pass list with the update command",
     });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// (scipy part 2/2 on a copy of the harness with two programs: test_quad.py, part 2, and test_retest_quad.py, part 1,
+// whose name contains the other's; a stand-in oracle passes the version check and a stand-in CLI runs each program
+// under python3, so both pass. The part runs and reports test_quad.py only, not the other as a gain)
+test("a part of the numeric ratchet runs and checks only its own programs, even one named inside another's", { timeout: 60_000 }, () => {
+  assert.deepEqual([partOf("test_quad.py", 2), partOf("test_retest_quad.py", 2)], [2, 1]);
+  const dir = mkdtempSync(join(tmpdir(), "numeric-part-"));
+  try {
+    for (const f of ["scripts/numeric-corpus.mjs", "scipy-tests/run.py"]) cpSync(join(root, f), join(dir, f));
+    for (const f of ["test_quad.py", "test_retest_quad.py"]) writeFileSync(join(dir, "scipy-tests", f), `print(${JSON.stringify(f)})\n`);
+    writeFileSync(join(dir, "scipy-tests/expected-pass.json"), JSON.stringify(["test_quad.py", "test_retest_quad.py"]));
+    const cli = join(dir, "dist/src/cli.js");
+    mkdirSync(join(dir, "dist/src"), { recursive: true });
+    writeFileSync(cli, `const r = require("child_process").spawnSync("python3", [process.argv.at(-1)], { stdio: "inherit" });
+process.exit(r.status ?? 1);
+`);
+    const oracle = join(dir, "python-oracle");
+    writeFileSync(oracle, `#!/bin/sh\n[ "$1" = -c ] && exit 0\nexec python3 "$@"\n`, { mode: 0o755 });
+    const run = spawnSync(process.execPath, [join(dir, "scripts/numeric-corpus.mjs"), "scipy", "--part", "2/2"],
+      { cwd: dir, encoding: "utf8", timeout: 45_000, killSignal: "SIGKILL", env: { ...process.env, PYTHON_ORACLE: oracle } });
+    assert.ifError(run.error);
+    assert.equal(run.status, 0, run.stdout + run.stderr);
+    assert.match(run.stdout, /^scipy part 2\/2: 1\/1 programs pass$/m);
+    assert.doesNotMatch(run.stdout, /test_retest_quad/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

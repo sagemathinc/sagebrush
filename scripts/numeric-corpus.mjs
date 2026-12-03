@@ -26,11 +26,11 @@ function readExpected(file) {
   return expected;
 }
 
-// (inScope: which expected-pass entries this run checks, all of them by default; a part checks only its own programs.
-// write: record the passing programs, gains included; a pinned program that now fails (a timeout is a failure) or is
+// (inScope: which programs this run checks, all of them by default; a part checks only its own programs: their
+// expected-pass entries, and their rows (a row of another part's program is neither counted nor a gain). write: record the passing programs, gains included; a pinned program that now fails (a timeout is a failure) or is
 // missing is never dropped silently: the write is refused, nothing written, unless allowDrop)
 export function expectedPass(file, rows, update, write, inScope = () => true, allowDrop = false) {
-  const entries = Object.entries(rows);
+  const entries = Object.entries(rows).filter(([name]) => inScope(name));
   if (!entries.length || entries.some(([name, passed]) => !/^test_.*\.py$/.test(name) || typeof passed !== "boolean")) {
     throw new Error("Missing or invalid corpus results");
   }

@@ -13,7 +13,10 @@ NumPy's corpus runs in two parts, `conformance-numpy-1.test.ts` and
 program's part is fixed by a hash of its file name (`partOf`), so adding a
 program moves no other. Each part checks its own programs against their
 entries in the one `expected-pass.json`, and reports their regressions, gains
-and missing entries by name. The whole corpus took 246 seconds of a node test's
+and missing entries by name. `--part` works the same way for SciPy
+(`numeric-corpus.mjs scipy --part K/N`), which CI runs whole: a part runs only
+its own programs (`run.py` takes a name ending in `.py` as a whole file name,
+not a substring) and counts only their results. The whole corpus took 246 seconds of a node test's
 300 on a 4-vCPU CI runner; each part takes about half, and node runs the two
 files in parallel. Add a part (`numpyParts` and a `conformance-numpy-K.test.ts`)
 if one grows past about 150 seconds there. pandas uses its checked-in `.out` fixtures,
