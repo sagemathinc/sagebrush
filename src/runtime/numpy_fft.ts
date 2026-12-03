@@ -607,19 +607,23 @@ newBuiltinModule("_npfft", (m) => {
       const base = data.offset + r * N;
       const finite = finiteRow(d, base, N);
       // (safePacked's bound; a row past it is transformed as it is first, and
-      // scaled only where that overflows, so its subnormal parts are kept
-      // wherever the result is finite)
-      let shift = finite ? rowShift(d, base, N, Number.MAX_VALUE / (2 * N)) : 0;
+      // scaled only where that overflows: a part finite unscaled met no
+      // overflow and is kept, subnormals included, and only the others are
+      // taken from the scaled transform)
+      const shift = finite ? rowShift(d, base, N, Number.MAX_VALUE / (2 * N)) : 0;
       rfftEven(d, base, N, re, im, finite);
-      if (shift && finiteRow(re, 0, H) && finiteRow(im, 0, H)) shift = 0;
-      else if (shift) {
+      const dst = offset + 2 * r * H;
+      for (let k = 0; k < H; k++) {
+        od[dst + 2 * k] = re[k];
+        od[dst + 2 * k + 1] = im[k];
+      }
+      if (shift && !finiteRow(od, dst, 2 * H)) {
         scaleRow(d, base, N, 2 ** -shift);
         rfftEven(d, base, N, re, im, finite);
-      }
-      const up = 2 ** shift, dst = offset + 2 * r * H;
-      for (let k = 0; k < H; k++) {
-        od[dst + 2 * k] = re[k] * up;
-        od[dst + 2 * k + 1] = im[k] * up;
+        for (let k = 0, up = 2 ** shift; k < H; k++) {
+          if (!Number.isFinite(od[dst + 2 * k])) od[dst + 2 * k] = re[k] * up;
+          if (!Number.isFinite(od[dst + 2 * k + 1])) od[dst + 2 * k + 1] = im[k] * up;
+        }
       }
       zeroSigns(d, base, od, dst, 1, N);
       overflow = finishRow(od, dst, 2 * H, s, !!single, finite) || overflow;
@@ -634,15 +638,17 @@ newBuiltinModule("_npfft", (m) => {
     const d = data.data as Float64Array; // an ndarray's buffer (contiguous complex128)
     const f = factorize(N);
     let overflow = false;
-    let re: Float64Array | undefined, im: Float64Array | undefined, keep: Float64Array | undefined;
+    let re: Float64Array | undefined, im: Float64Array | undefined;
+    let keep: Float64Array | undefined, first: Float64Array | undefined;
     let blue: boolean | undefined;
     for (let r = 0; r < R; r++) {
       const base = 2 * (data.offset + r * N);
       const finite = finiteRow(d, base, 2 * N);
       // (a stage's terms stay within 4 N times the row's largest component;
       // a row past that is transformed as it is first, and scaled only where
-      // that overflows, so its subnormal parts are kept wherever the result
-      // is finite)
+      // that overflows: a part finite unscaled met no overflow and is kept,
+      // subnormals included, and only the others are taken from the scaled
+      // transform)
       let shift = finite && N > 2 ? rowShift(d, base, 2 * N, Number.MAX_VALUE / (4 * N)) : 0;
       if (shift) (keep ??= new Float64Array(2 * N)).set(d.subarray(base, base + 2 * N));
       for (let scaled = false; ; scaled = true) {
@@ -696,10 +702,14 @@ newBuiltinModule("_npfft", (m) => {
           shift = 0;
           break;
         }
+        (first ??= new Float64Array(2 * N)).set(d.subarray(base, base + 2 * N));
         d.set(keep!, base);
         scaleRow(d, base, 2 * N, 2 ** -shift);
       }
-      if (shift) scaleRow(d, base, 2 * N, 2 ** shift);
+      if (shift) {
+        scaleRow(d, base, 2 * N, 2 ** shift);
+        for (let k = 0; k < 2 * N; k++) if (Number.isFinite(first![k])) d[base + k] = first![k];
+      }
       if (real && !inverse) {
         d[base + 1] = 0; // real DC bin
         if (N % 2 === 0) {

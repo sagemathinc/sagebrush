@@ -322,12 +322,25 @@ def layout():
     for n in (478, 8, 7):
         for f in (fft.rfft, fft.ihfft, fft.irfft):
             print(34, n, f.__name__, *info(f(np.ones(n))), *info(f(np.ones((2, n)))), *info(f(np.ones((n, 2)), axis=0)))
+    # (a Fortran-order, transposed or permuted input: the result keeps its memory order)
+    def info_f(r):
+        return r.strides, bool(r.flags.f_contiguous), np.reshape(r, -1, order="F", copy=False).shape
+    x = np.asfortranarray(np.arange(16.).reshape(8, 2))
+    for f in (fft.rfft, fft.fft, fft.ihfft, fft.irfft, fft.hfft, fft.ifft):
+        print(34, "F", f.__name__, *info_f(f(x, axis=0)), *info_f(f(x, axis=1)), *info(f(x.T, axis=0)))
+    x = np.arange(60.).reshape(3, 4, 5).transpose(1, 0, 2)
+    print(34, "P", [f(x, axis=a).strides for f in (fft.rfft, fft.fft, fft.irfft) for a in (0, 1, 2)])
 
 
 def subnormal_range():
     print(35, fft.irfft([5e-324, 5e307, 0.], n=4, norm="forward").tolist(),
           fft.fft([complex(5e307, 5e-324), -5e307, 0, 0])[0])
     print(35, fft.rfft([5e307, 5e-324, 5e307, 0.], n=8)[1:3].tolist())
+    # (with another bin overflowing: the finite bins keep their subnormal parts)
+    with np.errstate(over="ignore"):
+        print(35, fft.fft([complex(1e308, 5e-324), 1e308, 0, 0])[2],
+              fft.irfft([5e-324, 1e308, 0.], n=4, norm="forward").tolist(),
+              fft.rfft([1e308, 5e-324, 1e308, 0.], n=8)[[0, 2, 4]].tolist(), fft.rfft([1e308, 5e-324, 1e308, 0.])[1])
 
 
 def empty_batch():

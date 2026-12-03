@@ -69,12 +69,30 @@ def _check_out(out, a, axis, m):
             raise ValueError("FFT input cannot be broadcast to the output shape")
 
 
-def _out(r, out, dtype):
+def _out(r, out, dtype, like):
     if out is not None:
         out[...] = r
         return out
-    # (a new result is C-contiguous, as NumPy's)
-    return _np.ascontiguousarray(r if r.dtype == dtype else r.astype(dtype))
+    r = r if r.dtype == dtype else r.astype(dtype)
+    if r.size == 0:
+        return r
+    # A new result is laid out in the input's memory order, as NumPy's: C or Fortran order for a contiguous input,
+    # else its axes ordered by the input's strides.
+    if like.flags.c_contiguous:
+        order = list(range(r.ndim))
+    elif like.flags.f_contiguous:
+        order = list(range(r.ndim))[::-1]
+    else:
+        order = sorted(range(r.ndim), key=lambda i: -abs(like.strides[i]))
+    strides, step = [0] * r.ndim, r.itemsize
+    for i in reversed(order):
+        strides[i] = step
+        step *= r.shape[i]
+    if tuple(strides) == r.strides:
+        return r
+    result = _np.empty(tuple(r.shape[i] for i in order), dtype).transpose(tuple(order.index(i) for i in range(r.ndim)))
+    result[...] = r
+    return result
 
 
 def _cast_overflow(r, dtype):
@@ -123,8 +141,9 @@ def _report_overflow(name):
         raise NameError("log specified for overflow (in %s) but no object with write method found." % name)
 
 
-def _transform(a, n, axis, norm, out, inverse=False, real=False, conjugate=False):
+def _transform(a, n, axis, norm, out, inverse=False, real=False, conjugate=False, like=None):
     a = _np.asarray(a)
+    like = a if like is None else like
     if n is None:
         n = a.shape[axis]
         if real and inverse:
@@ -210,7 +229,7 @@ def _transform(a, n, axis, norm, out, inverse=False, real=False, conjugate=False
         _report_overflow(name)
         overflow = False
     cast = not single and _cast_overflow(r, dtype)
-    result = _out(r, out, dtype)
+    result = _out(r, out, dtype, like)
     if overflow:
         _report_overflow(name)
     if cast:
@@ -220,7 +239,7 @@ def _transform(a, n, axis, norm, out, inverse=False, real=False, conjugate=False
         if dtype.kind in "US":
             raise TypeError("ufunc 'conjugate' not supported for the input types, and the inputs could not be "
                             "safely coerced to any supported types according to the casting rule ''safe''")
-        result = _out(_np.conjugate(r), out, dtype)
+        result = _out(_np.conjugate(r), out, dtype, like)
     return result
 
 
@@ -261,7 +280,9 @@ def hfft(a, n=None, axis=-1, norm=None, out=None):
     # (the default length before the norm, as NumPy's: a missing axis is reported first)
     if n is None:
         n = (a.shape[axis] - 1) * 2
-    return irfft(a.conj(), n, axis, _swap_norm(norm), out)
+    # (laid out as the input, as NumPy's conjugate leaves it, but a broadcast one, which it lays out in C order)
+    return _transform(a.conj(), n, axis, _swap_norm(norm), out, inverse=True, real=True,
+                      like=None if 0 in a.strides else a)
 
 
 @_npfft.dispatch
