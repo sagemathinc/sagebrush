@@ -23,3 +23,9 @@ for (const name of ["audit_b1031_operator", "audit_b1031_operator_star"]) {
     assert.equal(actual, readFileSync(file.replace(/\.py$/, ".out"), "utf8"));
   });
 }
+
+test("B1031 review round: pickle's NEWOBJ_EX passes a dict subclass's keywords as stored, while f(**m) still honours its overrides, as CPython 3.14.10", () => {
+  const file = join(__dirname, "../../test/audit_b1031_pickle_kwargs.py");
+  const actual = execFileSync(process.execPath, [CLI, file], { encoding: "utf8" });
+  assert.equal(actual, readFileSync(file.replace(/\.py$/, ".out"), "utf8"));
+});
