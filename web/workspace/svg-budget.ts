@@ -11,7 +11,7 @@
 //
 // The budget, measured: each probe shape at the largest size this count still previews, drawn as an <img> at 800 x 600
 // in headless Chrome 157 on an idle 16-vCPU machine (n2-standard-16), from its Blob URL to two frames after it is in
-// the page, the median of 5, two runs within 3% (Dec 3 2026):
+// the page, the median of 5, two runs within 3% (Dec 3 2026, patterns and masks weighing SVG_PAINTED_HEAVY):
 //   shape (each element covering the whole picture but the markers)   count at budget   file     draw
 //   small plot markers, each a <use> of one path                       14,998            464 KB   210 ms
 //   translucent rects, each a <use>                                    14,998            234 KB   550 ms
@@ -19,10 +19,11 @@
 //   large text                                                         14,999            888 KB   330 ms
 //   rects clipped by a circle                                           2,499            192 KB   610 ms
 //   rects filled with a radial gradient                                 2,142            127 KB   1.0 s
-//   rects filled with a pattern of 2 shapes                             2,307            137 KB   1.24 s
-//   rects masked by a mask of 2 shapes                                  2,307            164 KB   2.0 s
+//   rects filled with a pattern of 2 shapes                             1,199             71 KB   650 ms
+//   rects masked by a mask of 2 shapes                                  1,199             85 KB   1.04 s
 //   real plots: matplotlib's 10,000-point scatter (1.05 MB) 216 ms, its 5,000-point one 108 ms, histograms, line
 //   plots, an imshow and Sage's plots 23-57 ms
+// (With patterns and masks at SVG_PAINTED, 10, they were 2,307 shapes at the budget: 1.24 s and 2.0 s.)
 // So drawing follows the area each element covers more than their number: a count can't be both generous for plots
 // and tight for full-picture shapes.  Counting by covered area is the follow-up (issue #3614).  To retune from data,
 // web/workspace/svg-budget-timing.mjs remakes this table (on an idle machine).
@@ -36,8 +37,11 @@ export const SVG_PREVIEW = { bytes: 2 * 2 ** 20, work: 30_000, filters: 4, depth
  * element's 1: in the table above, such an element covering the picture costs about 7 to 25 times a small marker
  * (a mask the most). */
 export const SVG_PAINTED = 10;
-// (the elements whose use makes an element "painted": SVG_PAINTED, not 1)
-const PAINTED = new Set(["pattern", "lineargradient", "radialgradient", "clippath", "mask"]);
+/** What an element drawn with a pattern or a mask counts: the dearest in the table above, set so that a full-picture
+ * masked shape at the budget draws in about a second. */
+export const SVG_PAINTED_HEAVY = 22;
+// (the elements whose use makes an element "painted", and what it then counts, not 1)
+const PAINTED = new Map([["pattern", SVG_PAINTED_HEAVY], ["mask", SVG_PAINTED_HEAVY], ["lineargradient", SVG_PAINTED], ["radialgradient", SVG_PAINTED], ["clippath", SVG_PAINTED]]);
 // (filter primitives whose cost is a pass over the filter region; blur, morphology, convolution, lighting, turbulence,
 // displacement and images aren't previewed: their cost grows with their parameters)
 const FILTER_OK = new Set(["feoffset", "feflood", "fecomposite", "femerge", "femergenode", "fecolormatrix", "feblend", "fecomponenttransfer", "fefunca", "fefuncr", "fefuncg", "fefuncb"]);
@@ -220,14 +224,16 @@ export function svgPreviewWhy(bytes: Uint8Array): string | null {
     // (a filter's own primitives are counted where it is applied, not where it is defined)
     if (el.name !== "filter") for (const k of el.kids) { take(k); if (w > SVG_PREVIEW.work) break; }
     if (el.href !== undefined) take(byId.get(el.href));
-    // (drawn with a paint server, a clip path or a mask: SVG_PAINTED, not 1, besides its target's own work)
-    const painted = (id: string) => PAINTED.has(els[byId.get(id)!].name);
-    if (el.refs.some(painted)) w = add(w, SVG_PAINTED - 1);
-    for (const id of el.refs) take(byId.get(id));
-    // (paint and end markers are inherited: charged once for every element drawn here, its own and those it holds
-    // or draws through a <use>, at most; one shape, once)
+    // (paint and end markers are inherited: charged once for every element drawn here, its own and those it holds or
+    // draws through a <use>, at most (not its own clip path's or mask's elements, which aren't painted with it); one
+    // shape, once)
     const drawn = w;
-    for (const id of el.paintRefs) { const [a, b] = cost(byId.get(id)!); w = add(w, mul(drawn, add(a, painted(id) ? SVG_PAINTED - 1 : 0))); f = add(f, mul(drawn, b)); }
+    // (drawn with a paint server, a clip path or a mask: SVG_PAINTED, not 1, besides its target's own work)
+    // (the dearest of its references, once)
+    const painted = (id: string) => (PAINTED.get(els[byId.get(id)!].name) ?? 1) - 1;
+    w = add(w, Math.max(0, ...el.refs.map(painted)));
+    for (const id of el.refs) take(byId.get(id));
+    for (const id of el.paintRefs) { const [a, b] = cost(byId.get(id)!); w = add(w, mul(drawn, add(a, painted(id)))); f = add(f, mul(drawn, b)); }
     for (const id of el.filterRefs) f = add(f, filterOf(id));
     busy.delete(at);
     work.set(at, w); fx.set(at, f);

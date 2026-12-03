@@ -14,13 +14,20 @@ const port = 9300 + Math.floor(Math.random() * 500);
 const prof = mkdtempSync(join(tmpdir(), "svgt-"));
 const chrome = spawn(chromePath, ["--headless=new", "--no-sandbox", "--disable-gpu", `--remote-debugging-port=${port}`, `--user-data-dir=${prof}`, "--window-size=1000,800", "about:blank"], { stdio: "ignore" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// (Chrome and its profile are this run's own: let go of however the run ends; every wait bounded)
+let ws;
+const cleanup = () => { try { ws?.close(); } catch {} chrome.kill(); rmSync(prof, { recursive: true, force: true }); };
+process.on("SIGINT", () => { cleanup(); process.exit(130); });
+const within = (p, ms, what) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(`${what}: no answer in ${ms} ms`)), ms))]);
+try {
 let targets;
-for (let i = 0; i < 100; i++) { try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); break; } catch { await sleep(100); } }
-const ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
-await new Promise((r) => (ws.onopen = r));
+for (let i = 0; i < 100 && !targets; i++) { try { targets = await (await within(fetch(`http://127.0.0.1:${port}/json`), 2000, "devtools")).json(); } catch { await sleep(100); } }
+if (!targets) throw new Error("Chrome's devtools didn't answer");
+ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
+await within(new Promise((r) => (ws.onopen = r)), 10000, "devtools socket");
 let n = 0; const waiting = new Map();
 ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result); waiting.delete(m.id); } };
-const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
+const send = (method, params = {}) => within(new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); }), 120000, method);
 const ev = async (expression) => (await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true })).result.value;
 
 const H = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="800" height="600">';
@@ -60,6 +67,7 @@ for (const f of ["matplotlib-line-markers.svg", "sage-plot.svg"]) {
   ms.sort((a, b) => a - b);
   console.log(`| ${f} | ${(b.length / 1024) | 0} KB | ${ms[2]} ms | ${svgPreviewWhy(new Uint8Array(b)) ?? "previewed"} |`);
 }
-ws.close(); chrome.kill();
-rmSync(prof, { recursive: true, force: true });
+} finally {
+  cleanup();
+}
 process.exit(0);

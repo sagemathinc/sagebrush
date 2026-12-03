@@ -7,7 +7,7 @@
 //   bun web/workspace/test-svg-budget.mjs
 import { readFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
-import { svgPreviewWhy, SVG_PREVIEW, SVG_PAINTED } from "./svg-budget.ts";
+import { svgPreviewWhy, SVG_PREVIEW, SVG_PAINTED, SVG_PAINTED_HEAVY } from "./svg-budget.ts";
 
 let failures = 0;
 const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 300) : "")); if (!c) failures++; };
@@ -97,6 +97,17 @@ ok(why(H + '<script>alert(1)</script><rect onload="alert(2)" width="9" height="9
   const clip = (n) => H + '<defs><clipPath id="k"><rect width="5" height="5"/></clipPath></defs>' + '<rect width="9" height="9" clip-path="url(#k)"/>'.repeat(n) + "</svg>";
   ok(why(clip(2400)) === null, "2400 clipped shapes (about 28,800): previewed");
   ok(why(clip(2600)) === "it is too complex to preview", "2600 (about 31,200, though about 7,800 unweighted): too complex to preview");
+  // (a pattern or a mask: SVG_PAINTED_HEAVY, the dearest to draw; with 1 rect, 1 + 21 + 2 = 24 a shape)
+  const pat1 = (n) => H + '<defs><pattern id="p" width="4" height="4"><rect width="1" height="1"/></pattern></defs>' + '<rect width="9" height="9" fill="url(#p)"/>'.repeat(n) + "</svg>";
+  ok(SVG_PAINTED_HEAVY === 22 && why(pat1(1200)) === null, "1200 shapes with a pattern fill (about 28,800): previewed");
+  ok(why(pat1(1300)) === "it is too complex to preview", "1300 (about 31,200, though about 15,600 weighted as a gradient): too complex to preview");
+  const mask1 = (n) => H + '<defs><mask id="q"><rect width="1" height="1"/></mask></defs>' + '<rect width="9" height="9" mask="url(#q)"/>'.repeat(n) + "</svg>";
+  ok(why(mask1(1200)) === null && why(mask1(1300)) === "it is too complex to preview", "masked shapes: 1200 previewed, 1300 too complex to preview");
+  // (a mask and a clip path on one shape: its dearest weight once, 1 + 21 + 3 + 2 = 27, not both weights, 36; a fill is
+  // paint, inherited, and charged on its own: a masked shape with a gradient fill, 1 + 21 + 3 + 11 = 36)
+  const both = (n, attrs) => H + '<defs><mask id="q"><rect width="1" height="1"/></mask><clipPath id="k"><rect width="1" height="1"/></clipPath><linearGradient id="g"><stop/></linearGradient></defs>' + `<rect width="9" height="9" ${attrs}/>`.repeat(n) + "</svg>";
+  ok(why(both(1000, 'mask="url(#q)" clip-path="url(#k)"')) === null, "1000 shapes both masked and clipped (about 27,000, its dearest weight once): previewed");
+  ok(why(both(1000, 'mask="url(#q)" fill="url(#g)"')) === "it is too complex to preview" && why(both(700, 'mask="url(#q)" fill="url(#g)"')) === null, "masked shapes with a gradient fill (about 36 each): 700 previewed, 1000 too complex");
 }
 
 // ---- a reference spelled as the browser reads it: XML character references and entities decoded first, so the count
