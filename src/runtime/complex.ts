@@ -5,7 +5,7 @@
 import { T, FloatBox, NotImplemented, PyBytes, raise, typeName, tuple, unbox, typeOf, lookupType, bindArgs, sig, pyfn, callObj } from "./object";
 import * as O from "./ops";
 import * as Ty from "./types";
-import { floatRepr, formatComplex, repr } from "./format";
+import { floatRepr, formatComplex, formatSpecText, repr } from "./format";
 import { newBuiltinModule } from "./modules";
 import * as FD from "./fdlibm";
 import * as CR from "./crmath";
@@ -407,7 +407,8 @@ Ty.subclassable(complexType, PyComplex, ["re", "im"]);
     return O.normBig(x);
   });
   M("__repr__", (a: any) => complexRepr(new PyComplex(...toC(a)!)));
-  M("__format__", (a: any, spec: string) => {
+  M("__format__", (a: any, specArg: any) => {
+    const spec = formatSpecText(specArg, "__format__");
     const c = new PyComplex(...toC(a)!);
     if (spec === "") return complexRepr(c);
     return formatComplex(c.re, c.im, spec);
