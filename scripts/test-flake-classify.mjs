@@ -144,10 +144,10 @@ FAILED web-browser/notebook: node web/test-notebook-blocks.mjs (exit 1)
   // (web-tests in WORKERS: a suite that couldn't start, beside a named failure)
   eq(v(step("node scripts/web-tests.mjs run web-runner", "web-tests: bun: spawn bun ENOENT\nFAILED web-runner: bun web/workspace/test-export.mjs (exit 1) after 3.0s"), NONE).decision, "unknown", "a launch failure");
   // (a wrapper suite running another: the other's file counts)
-  const wrapper = { read: (p) => (p === "web/cloud/support/test-support.mjs" ? 'execFileSync("bun", [join(here, "test-support-page.mjs")])' : p === "web/cloud/support/test-support-page.mjs" ? "x" : null) };
-  const wlog = step("node scripts/web-tests.mjs run web-cloud", "FAILED web-cloud: node web/cloud/support/test-support.mjs (exit 1)");
-  eq(v(wlog, d(["web/cloud/support/test-support-page.mjs"]), wrapper).decision, "touched", "the suite it runs changed");
-  eq(v(wlog, d(["web/cloud/other.mjs"]), wrapper).decision, "flaky");
+  const wrapper = { read: (p) => (p === "web/help/test-help.mjs" ? 'execFileSync("bun", [join(here, "test-help-page.mjs")])' : p === "web/help/test-help-page.mjs" ? "x" : null) };
+  const wlog = step("node scripts/web-tests.mjs run web-help", "FAILED web-help: node web/help/test-help.mjs (exit 1)");
+  eq(v(wlog, d(["web/help/test-help-page.mjs"]), wrapper).decision, "touched", "the suite it runs changed");
+  eq(v(wlog, d(["web/help/other.mjs"]), wrapper).decision, "flaky");
   // (node:test naming a checked-in test file, and a compiled module's row, by absolute path)
   const nlog = step("node --test", "ℹ fail 2\n✖ failing tests:\n\ntest at test/semantics.test.js:3:1\n✖ a semantics row (1ms)\n\ntest at /home/runner/work/sagebrush/sagebrush/dist/lib/magma/maps.js:10:5\n✖ a maps row (2ms)");
   eq(v(nlog, d(["lib/other.ts"])).decision, "flaky", "both named");
@@ -167,8 +167,8 @@ FAILED web-browser/notebook: node web/test-notebook-blocks.mjs (exit 1)
   eq(r.rustFiles("engine/sym", "a_stopped_traced_integration_leaves_tracing_off"), ["engine/sym/tests/trace_stop.rs"]);
   eq(r.rustFiles("engine/sym", "no_such_test_fn_anywhere"), []);
   eq(r.read("no/such/file.mjs"), null);
-  const t = resolveSources({ suite: "web", name: "web/cloud/support/test-support.mjs", sources: ["web/cloud/support/test-support.mjs"] }, r, {});
-  ok(t.sources.includes("web/cloud/support/test-support-page.mjs"), "the support wrapper's page suite");
+  const t = resolveSources({ suite: "web", name: "web/workspace/test-workspace-migrate-time.mjs", sources: ["web/workspace/test-workspace-migrate-time.mjs"] }, r, {});
+  ok(t.sources.includes("web/test-port.mjs"), "a module the suite imports by a relative path");
 }
 
 // the command classifies with the repository at the head (its checkout): a static check, as CI's checkout is shallow
