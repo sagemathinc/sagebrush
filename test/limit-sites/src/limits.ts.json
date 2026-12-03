@@ -1,0 +1,32 @@
+{
+ "src/limits.ts ::  :: export const LIMITS_MAX_BYTES = 4096; #0": {
+  "class": "1",
+  "owner": "CLI/runtime configuration",
+  "row": "src-16"
+ },
+ "src/limits.ts :: lockDefaults :: sys._sagebrush_limits_lock = true; #0": {
+  "class": "none",
+  "owner": "finite fields + configuration"
+ },
+ "src/limits.ts :: plain :: Object.defineProperty(sys, \"_sagebrush_limits\", { #0": {
+  "class": "none",
+  "owner": "finite fields + configuration"
+ },
+ "src/limits.ts :: plain :: const plain = (v: any) => Object.defineProperty(sys, \"_sagebrush_limits\", { value: v, writable: true, enumerable: true, configurable: true }); #0": {
+  "class": "none",
+  "owner": "finite fields + configuration"
+ },
+ "src/limits.ts :: plain :: const v = R.callObj(getattr(R.importModule(\"_limits\"), \"finalize\"), []); #0": {
+  "class": "none",
+  "owner": "finite fields + configuration"
+ },
+ "src/limits.ts :: startLimits :: if (lim === null && dictGet(R.sysModules, \"_limits\") === undefined) { #0": {
+  "class": "none",
+  "owner": "finite fields + configuration"
+ },
+ "src/limits.ts :: utf8Bytes :: export function utf8Bytes(s: string, max = LIMITS_MAX_BYTES): number { #0": {
+  "class": "1",
+  "owner": "CLI/runtime configuration",
+  "row": "src-16"
+ }
+}
