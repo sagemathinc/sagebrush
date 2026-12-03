@@ -30,13 +30,18 @@ export const CHROME_START_MS = 60_000;
  * kill its own process group, by the recorded PID, leader alive or not. The
  * final error carries both attempts' reasons, each with its stderr tail; a
  * second attempt that can't be set up (its profile or launch throws) keeps the
- * first attempt's reason beside its own error.
+ * first attempt's reason beside its own error. `ms` is each attempt's wait, or
+ * a function giving it (attempt => ms, asked when that attempt starts, so a
+ * caller with a deadline gives the retry what is left of it). `failed(message)`,
+ * if given, is told the final error's message (both attempts' reasons) as soon
+ * as the second attempt fails, BEFORE its kill and the wait for its exit: a
+ * caller can report why at once, whatever the cleanup then takes.
  * The caller owns the successful child, its profile and their eventual cleanup.
  * @param {string | ((attempt: number) => string)} profile
  * @param {(profile: string, attempt: number) => import("node:child_process").ChildProcess} launch
- * @param {number} [ms]
- * @param {{ kill?: (child: import("node:child_process").ChildProcess) => (void | Promise<unknown>) }} [options] */
-export async function startChrome(profile, launch, ms = CHROME_START_MS, { kill = (c) => { c.kill("SIGKILL"); } } = {}) {
+ * @param {number | ((attempt: number) => number)} [ms]
+ * @param {{ kill?: (child: import("node:child_process").ChildProcess) => (void | Promise<unknown>), failed?: (message: string) => void }} [options] */
+export async function startChrome(profile, launch, ms = CHROME_START_MS, { kill = (c) => { c.kill("SIGKILL"); }, failed } = {}) {
   /** @type {string[]} */
   const reasons = [];
   /** @param {string} last */
@@ -54,13 +59,15 @@ export async function startChrome(profile, launch, ms = CHROME_START_MS, { kill 
       throw new Error(both(`attempt 2 could not be set up: ${/** @type {Error} */ (error)?.message ?? error}`), { cause: error });
     }
     try {
-      const port = await devtoolsPort(dir, ms, { child });
+      const port = await devtoolsPort(dir, typeof ms === "function" ? ms(attempt) : ms, { child });
       return { child, port, profile: dir };
     } catch (error) {
       let reason = /** @type {Error} */ (error).message;
       const running = Boolean(child.pid) && child.exitCode === null && child.signalCode === null;
       if (running) reason += `; pid ${child.pid} still running at the deadline, killed`;
       const exited = running ? new Promise((resolve) => child.once("exit", resolve)) : null;
+      // (the last attempt's why, both attempts', goes out before its cleanup: a slow kill never delays or loses it)
+      if (attempt === 2 && failed) try { failed(both(reason)); } catch {}
       // (always, before the next attempt: a launcher that exited early may have left helpers in its process group)
       try { await kill(child); } catch (e) { reason += `; its kill failed: ${/** @type {Error} */ (e)?.message ?? e}`; }
       if (exited) {

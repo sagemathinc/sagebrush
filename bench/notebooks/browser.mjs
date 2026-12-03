@@ -11,7 +11,7 @@
 // line per code cell on stdout: {cell (its index in the notebook), timeout, ms, outputs (nbformat outputs, as the
 // page saves them)}; the first line is {page: "ready"} or {page: "error", detail}.
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createServer, request } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve, sep } from "node:path";
@@ -30,7 +30,7 @@ const children = [];
 // (stdout to a pipe is written asynchronously: exit once it is flushed, or the last lines are lost; what awaits end()
 // goes no further)
 // (the cleanups run once, on every way out: done, a startup error, the watchdog below, a throw, or SIGTERM/SIGINT/SIGHUP)
-let ending = false;
+let ending = false, saidError = false;
 const end = (code) => {
   if (!ending) { ending = true; for (const k of children) try { k(); } catch {} process.stdout.write("", () => process.exit(code)); }
   return new Promise(() => {});
@@ -40,7 +40,8 @@ const end = (code) => {
 // never cut off by score.py's kill (which reaches this process, not Chrome's own process groups).
 const CLEANUP_MS = 5000, STARTED = Date.now();
 const HARD_AT = Math.min(STARTED + (TOTAL_S + 120) * 1000, Number.isFinite(DEADLINE_S) ? DEADLINE_S * 1000 - CLEANUP_MS : Infinity);
-setTimeout(() => { say({ page: "error", detail: `no end within ${Math.max(0, Math.round((HARD_AT - STARTED) / 1000))} s` }); end(1); },
+// (a startup error already said stands: score.py keeps the first {page: "error"}, and this one would only follow it)
+setTimeout(() => { if (!saidError) say({ page: "error", detail: `no end within ${Math.max(0, Math.round((HARD_AT - STARTED) / 1000))} s` }); end(1); },
   Math.max(0, HARD_AT - Date.now())).unref();
 for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"]) process.on(sig, () => { say({ page: "error", detail: `stopped by ${sig}` }); end(1); });
 // (anything thrown and not caught below still says why, as {page: "error"}, and still stops the children: never only
@@ -63,27 +64,55 @@ const files = [...chosen.keys()];
 // whole, up to STARTUP_DETAIL_MAX, so the record says why; cut at 500 here and 160 in score.py, the Dec 3 flake's record
 // lost both)
 const STARTUP_DETAIL_MAX = 8000;
-const startup = async (what, f) => { try { return await f(); } catch (e) { say({ page: "error", detail: `${what}: ${String(e?.message ?? e).slice(0, STARTUP_DETAIL_MAX)}` }); return end(1); } };
+const startupError = (what, message) => {
+  if (!saidError) { saidError = true; say({ page: "error", detail: `${what}: ${String(message).slice(0, STARTUP_DETAIL_MAX)}` }); }
+};
+const startup = async (what, f) => { try { return await f(); } catch (e) { startupError(what, e?.message ?? e); return end(1); } };
 
 // Chromium first (it needs nothing of the site), started as the web tests start it (web/test-port.mjs startChrome: one
 // retry), each attempt in a fresh profile of its own (short TMPDIR paths: its socket's path has a length limit), never one
 // a hung first attempt may still hold.  Each attempt waits CHROME_START_MS for the port, as the web tests do, when the
-// watchdog's time allows: else both attempts, each failed one's kill and its stderr's last bytes (ATTEMPT_SLACK_MS) share
-// what is left before it, so a Chrome that never starts is a startup error, its cleanup done, not score.py's timeout.
+// watchdog's time allows: else the two attempts end by REPORT_BY, REPORT_MS before the watchdog (the first is given half
+// of what is left, less KILL_WAIT_MS for its cleanup; the second, asked when it starts, whatever is left then, however
+// long the first's cleanup took).  The second's failure, both attempts' reasons, is said the moment it fails, before its
+// cleanup (startChrome's `failed`), so a Chrome that never starts is a startup error, said well before score.py's
+// deadline, never the watchdog's timeout, however slow its kill.
 // Each attempt is spawned in a process group of its own (detached), its PID recorded: a failed attempt's whole group is
 // killed by that PID before the next attempt starts, even when the launcher itself has already exited (its helpers
 // may not have), and every attempt's at the end; no other Chrome on the machine is touched.
-const ATTEMPT_SLACK_MS = 2000;
-const attemptMs = (left) => Math.max(1000, Math.min(CHROME_START_MS, Math.floor((left - 2 * ATTEMPT_SLACK_MS) / 2)));
+const KILL_WAIT_MS = 2000;
+const REPORT_MS = Math.min(10_000, Math.max(2000, Math.floor((HARD_AT - STARTED) / 10)));
+const REPORT_BY = HARD_AT - REPORT_MS;
+const attemptMs = (attempt) => {
+  const left = REPORT_BY - Date.now();
+  return Math.max(1000, Math.min(CHROME_START_MS, Math.floor(attempt === 1 ? (left - KILL_WAIT_MS) / 2 : left)));
+};
 const profiles = [];
 children.push(() => { for (const p of profiles) rmSync(p, { recursive: true, force: true }); });
 const freshProfile = () => { const p = mkdtempSync(join(tmpdir(), "sbnb-")); profiles.push(p); return p; };
-// (SIGKILL to the recorded group, then wait, a little, until nothing of it is left: the next attempt never overlaps it)
+// Whether any process of group `pgid` is still running.  A killed process its parent has not yet reaped (a zombie,
+// state Z, or X) is dead: it holds nothing, and a supervisor may reap it only when the scoring ends (kill(-pgid, 0)
+// alone counts it, and each wait ran out its whole allowance: Codex's #3662 HOLD).  Linux: the group's members from
+// /proc/<pid>/stat (its fields after the command's closing parenthesis: state, ppid, pgrp); elsewhere, kill(-pgid, 0).
+const groupAlive = (pgid) => {
+  let pids;
+  try { pids = readdirSync("/proc").filter((n) => /^\d+$/.test(n)); } catch { pids = null; }
+  if (!pids?.length) { try { process.kill(-pgid, 0); return true; } catch { return false; } }
+  for (const pid of pids) {
+    let stat;
+    try { stat = readFileSync(`/proc/${pid}/stat`, "utf8"); } catch { continue; }
+    const [state, , pgrp] = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+    if (Number(pgrp) === pgid && state !== "Z" && state !== "X") return true;
+  }
+  return false;
+};
+// (SIGKILL to the recorded group, then wait, KILL_WAIT_MS at most, until nothing of it runs: the next attempt never
+// overlaps it.  A group still running then is said, in that attempt's reason, rather than waited on longer)
 const killGroup = async (c) => {
   if (!c.pid) return;
   try { process.kill(-c.pid, "SIGKILL"); } catch { return; }
-  for (let t = 0; t < 2000; t += 50) {
-    try { process.kill(-c.pid, 0); } catch { return; }
+  for (const t = Date.now(); groupAlive(c.pid);) {
+    if (Date.now() - t >= KILL_WAIT_MS) throw new Error(`its process group ${c.pid} still running ${KILL_WAIT_MS / 1000} s after SIGKILL`);
     await sleep(50);
   }
 };
@@ -93,7 +122,7 @@ const launchChrome = (profile) => {
   if (c.pid) children.unshift(() => { try { process.kill(-c.pid, "SIGKILL"); } catch {} });
   return c;
 };
-const { port } = await startup("Chrome", () => startChrome(freshProfile, launchChrome, attemptMs(HARD_AT - Date.now()), { kill: killGroup }));
+const { port } = await startup("Chrome", () => startChrome(freshProfile, launchChrome, attemptMs, { kill: killGroup, failed: (m) => startupError("Chrome", m) }));
 // the page target, then its DevTools socket, open, each within its own deadline (the target's one deadline spans every
 // request, headers and body alike: a reply that stalls halfway is cut off at TARGET_MS too)
 const TARGET_MS = 30_000;

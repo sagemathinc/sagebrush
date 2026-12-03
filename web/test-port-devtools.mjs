@@ -101,6 +101,36 @@ try {
       /\(attempt 1: Chrome exited \(7\) before saying its DevTools port \(.*exited-1: the profile is empty\); its stderr ends: \[fake 1\] no usable sandbox\)$/.test(r.message ?? ""),
       "an early exit's reason lists its profile, both attempts", r);
   }
+  // The final failure is told to `failed` before the last attempt's kill: a kill that is slow (here, held until
+  // released) never delays or loses why (#3662 HOLD: zombie helpers held each cleanup wait to its whole allowance and
+  // the scorer's watchdog came first).  Each attempt's wait is asked of `ms` when it starts.
+  {
+    const children = [], events = [], asked = [];
+    let release = () => {};
+    const held = new Promise((r) => { release = r; });
+    const p = startChrome((attempt) => { const q = join(dir, `report-${attempt}`); mkdirSync(q); return q; }, (profile, attempt) => {
+      const child = spawn(process.execPath, ["-e", `process.stderr.write("[fake ${attempt}] hung\\n"); setInterval(() => {}, 1000)`], { stdio: ["ignore", "ignore", "pipe"] });
+      children.push(child);
+      return child;
+    }, (attempt) => { asked.push(attempt); return 1000; }, {
+      kill: async (c) => {
+        const n = children.indexOf(c) + 1;
+        events.push(`kill ${n}`);
+        // (the last attempt's kill waits for `failed`, 3 s at most: told only after its kill, that is a failure)
+        if (n === 2) await Promise.race([held, new Promise((r) => setTimeout(r, 3000))]);
+        c.kill("SIGKILL");
+        events.push(`killed ${n}`);
+      },
+      failed: (m) => { events.push(`failed: ${m}`); release(); },
+    });
+    const r = await failure(p);
+    const said = events.find((e) => e.startsWith("failed: ")) ?? "";
+    check(events.map((e) => e.startsWith("failed: ") ? "failed" : e).join(", ") === "kill 1, killed 1, failed, kill 2, killed 2",
+      "the final failure is told before the last attempt's kill", events);
+    check(said === `failed: ${r.message}` && /\[fake 2\] hung/.test(said) && /\(attempt 1: devtoolsPort.*\[fake 1\] hung/.test(said),
+      "what is told is the final error, both attempts' reasons and stderr tails", { said, r });
+    check(asked.join(",") === "1,2", "each attempt's wait is asked when it starts", asked);
+  }
   // A second attempt that can't be set up (its profile can't be made) keeps the first attempt's exit code and stderr
   {
     const r = await failure(startChrome((attempt) => {

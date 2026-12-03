@@ -423,16 +423,50 @@ esac
                 except (FileNotFoundError, ProcessLookupError):
                     pass
 
-    def _score(self, d, mode, extra=()):
+    # A supervisor that is a child subreaper (prctl PR_SET_CHILD_SUBREAPER) and reaps nothing until score.py has ended:
+    # each killed helper, orphaned when its launcher dies, is re-parented to it and stays a zombie (state Z) in its
+    # process group until then.  It runs score.py (argv[2:]), waits for that PID alone, then says on its stdout, as one
+    # JSON line, the state each helper the stand-in recorded (in the log, argv[1]) had at that moment, and only then
+    # reaps (never blocking: a helper still running is the test's to kill).
+    SUPERVISOR = r"""import ctypes, json, os, subprocess, sys
+if ctypes.CDLL(None, use_errno=True).prctl(36, 1, 0, 0, 0) != 0:
+    sys.exit("PR_SET_CHILD_SUBREAPER failed")
+code = subprocess.Popen(sys.argv[2:]).wait()
+states = {}
+try:
+    helpers = [int(l.split()[1]) for l in open(sys.argv[1]) if l.startswith("helper ")]
+except FileNotFoundError:
+    helpers = []
+for h in helpers:
+    try:
+        states[h] = open("/proc/%d/stat" % h).read().rsplit(")", 1)[1].split()[0]
+    except OSError:
+        states[h] = "gone"
+print(json.dumps({"code": code, "helpers": states}), flush=True)
+while True:
+    try:
+        if os.waitpid(-1, os.WNOHANG) == (0, 0):
+            break
+    except ChildProcessError:
+        break
+"""
+
+    def _score(self, d, mode, extra=(), supervised=False):
         src = os.path.join(d, "c")
         os.mkdir(src)
         write(src, "n.ipynb", notebook([cell("print(1)", [stdout("1\n")])]))
         fake, log, tmp = self._fake(d)
         out = os.path.join(d, "r.json")
+        cmd = [sys.executable, score.__file__, src, "--browser", "--out", out] + list(extra)
+        if supervised:
+            cmd = [sys.executable, "-c", self.SUPERVISOR, log] + cmd
         t0 = __import__("time").time()
-        p = subprocess.run([sys.executable, score.__file__, src, "--browser", "--out", out] + list(extra), capture_output=True,
-                           text=True, timeout=300, env=dict(os.environ, CHROME=fake, TMPDIR=tmp, FAKE_MODE=mode))
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=300, env=dict(os.environ, CHROME=fake, TMPDIR=tmp, FAKE_MODE=mode))
         self.assertEqual(p.returncode, 0, p.stderr)
+        if supervised:
+            said = json.loads(p.stdout.strip().split("\n")[-1])
+            self.assertEqual(said["code"], 0, p.stderr)
+            self.supervised = {int(k): v for k, v in said["helpers"].items()}
         with open(out) as f:
             r = json.load(f)[0]
         return r, log, tmp, __import__("time").time() - t0
@@ -490,6 +524,40 @@ esac
             helpers = [int(l.split()[1]) for l in lines if l.startswith("helper ")]
             self.assertEqual(len(helpers), 2, lines)
             self.assertEqual([h for h in helpers if self._alive(h)], [], "every helper killed")
+        finally:
+            self._reap_helpers(log)
+            _remove(d)
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "a child subreaper is Linux's")
+    def test_hung_chrome_zombie_helpers_still_report_both_attempts(self):
+        # (Codex's #3662 HOLD: --browser --timeout 0, both Chrome launches hang with a helper, and a supervisor reaps the
+        # killed helpers only when scoring ends.  Counting those zombies as running, each cleanup wait ran out its whole
+        # allowance and the record became the watchdog's "no end within", neither attempt's reason in it.  Here (a 20 s
+        # grace rather than 120: the same failure) the record is the startup error with both attempts' reasons and
+        # stderr tails, no cleanup wait ran out ("its kill failed"), it is said before the runner's watchdog (the
+        # deadline less CLEANUP_MS) and well before score.py's, and the cleanup still happened: both helpers dead (zombies
+        # still, awaiting the supervisor), the first gone before the retry started, no profile left.)
+        d = _own_dir()
+        log = os.path.join(d, "a log")
+        grace = 20
+        try:
+            r, log, tmp, took = self._score(d, "hang", ["--timeout", "0", "--grace", str(grace)], supervised=True)
+            lines = self._log(log)
+            why = r.get("harness_error", "")
+            self.assertNotIn("timedout", r)
+            self.assertTrue(why.startswith("the page: Chrome: Chrome startup failed after 2 attempts: devtoolsPort"), why)
+            self.assertIn("(attempt 1: devtoolsPort", why)
+            self.assertEqual(why.count("still running at the deadline, killed"), 2, why)
+            self.assertEqual(len(re.findall(r"\[stand-in chrome \d+\] hung in ", why)), 2, why)
+            self.assertNotIn("its kill failed", why)
+            self.assertNotIn("no end within", why)
+            self.assertLess(took, grace - 5, why)
+            helpers = [int(l.split()[1]) for l in lines if l.startswith("helper ")]
+            self.assertEqual(len(helpers), 2, lines)
+            self.assertEqual(sorted(self.supervised), sorted(helpers))
+            self.assertEqual(set(self.supervised.values()), {"Z"}, "both helpers killed, left unreaped by the supervisor")
+            self.assertIn("before the retry, the first helper: gone", lines)
+            self.assertEqual(os.listdir(tmp), [], "no profile left")
         finally:
             self._reap_helpers(log)
             _remove(d)
