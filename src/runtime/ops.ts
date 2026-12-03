@@ -2453,11 +2453,29 @@ export function setInplace(a: PySet, b: PySet, op: string): PySet {
 
 // ------------------------------------------------------------------ dict helpers
 
-// A copy of a dict's storage, as CPython 3.14's dict.copy clones a dict's
-// table: each entry keeps the hash stored with it, so no key's __hash__ or
-// __eq__ runs again (the keys are already distinct). The order is kept.
+// A copy of a dict, as CPython 3.14's dict.copy (copy_lock_held). A compact
+// dict, one whose keys are at least two thirds of its entries counting the
+// deleted ones, has its table cloned: each entry keeps the hash stored with
+// it, so no key's __hash__ or __eq__ runs again. Any other is rebuilt by
+// inserting each key with its stored hash, in order (dict_dict_merge): no
+// __hash__ runs, but colliding keys are compared with __eq__, so a key made
+// equal to an earlier one since it was stored merges into it (the earlier
+// key, the later value). Deleted entries are counted since the dict was
+// made, cleared or copied compactly; CPython's resizes on growth, which also
+// drop them, are not modelled.
 export function dictCopy(d: PyDict): PyDict {
+  const used = d.$m.size;
+  if (d.$dead > 0 && d.$m.constructor === Map && used < Math.floor(((used + d.$dead) * 2) / 3)) {
+    const r = new PyDict();
+    for (const [k, v] of [...d.$m]) {
+      if (k !== null && typeof k === "object") dictSet(r, k.k, v, k.h);
+      else dictSet(r, dictKeyOf(d, k), v);
+      if (d.$m.size !== used) raise(T.RuntimeError, "dict mutated during update");
+    }
+    return r;
+  }
   const r = new PyDict();
+  r.$dead = d.$dead;
   const m = r.$m;
   let buckets: Map<number, any[]> | null = null;
   for (const [k, v] of d.$m) {

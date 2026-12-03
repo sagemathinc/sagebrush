@@ -3031,7 +3031,9 @@ method(dict, "popitem", (d: PyDict) => {
   const mk = [...d.$m.keys()].pop();
   const k = dictKeyOf(d, mk);
   const v = d.$m.get(mk);
-  dictDelete(d, k);
+  // (the last entry goes, not counted as a deleted one: CPython's popitem
+  // shortens the table's entries)
+  if (dictDelete(d, k)) d.$dead--;
   return tuple([k, v]);
 });
 method(dict, "update", (d: PyDict, other: any = undefined) => {
