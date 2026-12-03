@@ -30,6 +30,15 @@ const cases = [
   // one line; they must agree. One alias use passes: the line it points to
   // is itself checked)
   ["alias-step.yml", "the YAML has"],
+  // (setup-python names its Python exactly: a floating minor, a YAML number, a matrix list or include value that
+  // floats, a missing version, a composite action's step; and the exact forms, list and include, pass)
+  ["python-floating.yml", "floats"],
+  ["python-number.yml", "quoted"],
+  ["python-matrix-floating.yml", "matrix python value \"3.11\" floats"],
+  ["python-include-floating.yml", "matrix py value \"3.x\" floats"],
+  ["python-missing.yml", "quoted"],
+  ["python-composite-floating.yml", "floats"],
+  ["python-exact.yml", "ok"],
 ];
 let bad = 0;
 for (const [file, want] of cases) {

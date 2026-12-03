@@ -16,6 +16,10 @@
 //   bun scripts/check-action-pins.mjs [files...]       (default: the repo's)
 //   bun scripts/check-action-pins.mjs --verify [files] (local only, uses gh:
 //     re-resolves each comment's tag or branch and reports a moved pin)
+// And every actions/setup-python step names its Python exactly, X.Y.Z, never a floating "3.14" or "3.x" (a matrix
+// value, ${{ matrix.<key> }}, read from the job's own matrix and held to the same): a minor that floats takes whatever
+// patch the runner image has, and the oracle tests compare against live Python (C _abc changed between 3.14.4 and
+// 3.14.10, gh-153772).
 // scripts/test-check-action-pins.mjs runs it on scripts/action-pins-fixtures.
 import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -66,6 +70,35 @@ function parsedUses(doc) {
   return found;
 }
 
+// every actions/setup-python step's python-version, X.Y.Z exactly; a ${{ matrix.<key> }} is read from the job's
+// strategy.matrix (its list, or each include entry's value) and every value held to the same
+const EXACT_PYTHON = /^\d+\.\d+\.\d+$/;
+function pythonVersions(doc, file) {
+  const errors = [];
+  const steps = (list, job, where) => {
+    if (!Array.isArray(list)) return;
+    for (const s of list) {
+      if (!s || typeof s !== "object" || !String(s.uses ?? "").startsWith("actions/setup-python@")) continue;
+      const v = s.with?.["python-version"];
+      const name = `${file}: ${where}`;
+      if (typeof v !== "string") { errors.push(`${name}: setup-python needs python-version as a quoted "X.Y.Z" string: ${JSON.stringify(v)}`); continue; }
+      const m = /^\$\{\{\s*matrix\.([A-Za-z0-9_-]+)\s*\}\}$/.exec(v);
+      if (!m) { if (!EXACT_PYTHON.test(v)) errors.push(`${name}: python-version "${v}" floats: name the exact X.Y.Z`); continue; }
+      const matrix = job?.strategy?.matrix;
+      const values = matrix && typeof matrix === "object"
+        ? [...(Array.isArray(matrix[m[1]]) ? matrix[m[1]] : []), ...(Array.isArray(matrix.include) ? matrix.include.map((e) => e?.[m[1]]).filter((x) => x !== undefined) : [])]
+        : [];
+      if (!values.length) { errors.push(`${name}: python-version ${v}: no ${m[1]} values in the job's matrix to check`); continue; }
+      for (const x of values) if (typeof x !== "string" || !EXACT_PYTHON.test(x)) errors.push(`${name}: matrix ${m[1]} value ${JSON.stringify(x)} floats: name the exact "X.Y.Z"`);
+    }
+  };
+  if (doc && typeof doc === "object") {
+    for (const [id, job] of Object.entries(doc.jobs ?? {})) if (job && typeof job === "object") steps(job.steps, job, `job ${id}`);
+    steps(doc.runs?.steps, null, "the action's steps");
+  }
+  return errors;
+}
+
 // the raw text: block-form uses lines, and any other line naming uses as a key,
 // outside block scalars (a run: | script mentioning uses: is not a key)
 function rawUses(text) {
@@ -107,6 +140,7 @@ export function check(files) {
     // (a stream of several documents parses to an array of them)
     const all = text.split("\n").some((l) => /^---\s*$/.test(l)) && Array.isArray(docs) ? docs : [docs];
     const parsed = all.flatMap(parsedUses).sort();
+    for (const d of all) errors.push(...pythonVersions(d, file));
     const { block, other } = rawUses(text);
     for (const o of other) errors.push(`${file}:${o.n}: a uses key not in block form ("uses: ref # comment" on its own line): ${o.line}`);
     const raw = block.map((b) => b.value.replace(/^["']|["']$/g, "")).sort();
@@ -180,6 +214,6 @@ if (import.meta.main) {
   const { errors, pins } = check(files.length ? files : defaultFiles());
   for (const e of errors) console.log(`FAIL ${e}`);
   if (errors.length) process.exit(1);
-  console.log(`ok: ${pins.length} pinned uses, every one at a commit with its tag or branch named`);
+  console.log(`ok: ${pins.length} pinned uses, every one at a commit with its tag or branch named; every setup-python at an exact X.Y.Z`);
   if (doVerify && verify(pins)) process.exit(1);
 }
