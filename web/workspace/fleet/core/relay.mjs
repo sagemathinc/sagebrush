@@ -3,14 +3,16 @@
 // Worker (the fleet Worker's /relay/admit, agent-autonomous-browser-relay.md r2.1). These verifiers consume no nonce
 // or request id: each returns the host's nonce or the app's request id, and the live relay consumes them once it has
 // admitted the open. The one thing consumed here is the app open's relay token (channel addendum A1 §3), through
-// ctx.consumeAppToken, before any other check of the open: one presentation per token, whatever the outcome.
+// ctx.consumeAppToken, before any other check of the open: one presentation per token, whatever the outcome. The app
+// open may also name its Noise suite (device-binding-and-browser-channel-d1.md §3): the record's suite must be the one
+// it names, and a record signed by a bound key is opened through its binding in the fleet's chain (§2).
 // ../channel/relay.mjs is Node's face over the same forms (it consumes through its ctx), with the broker's signing
 // side and the fake relay.
 
 import { enc, isId, refuse, sha256b64, unb64 } from "./bytes.mjs";
 import { canonText, parseCanonical } from "./canonical.mjs";
 import { verifyRequest } from "./request.mjs";
-import { openByDevice } from "./verify.mjs";
+import { openBrowserSession, SESSION_SUITES } from "./verify.mjs";
 
 export const ROUTE = "/api/fleet/v1/relay/browser";
 export const COMMIT_ROUTE = `${ROUTE}/commit`;
@@ -102,15 +104,42 @@ export const headerBytes = (headers) => {
   return Object.entries(headers).reduce((n, [k, v]) => n + te.encode(k).length + te.encode(String(v)).length + 4, 0);
 };
 
-/** The app open's three headers, in form: { token, rec, id }. The token's form first: without one, nothing else. */
+/**
+ * The app open's headers, in form: { token, rec, id, suite }. The token's form first: without one, nothing else.
+ * sagebrush-browser-suite is optional: the Noise suite, "chachapoly" without it, or "aesgcm".
+ */
 export function appHeaders(headers) {
   const token = headers["sagebrush-relay-token"], rec = headers["sagebrush-browser-record"], id = headers["sagebrush-request"];
   if (typeof token !== "string" || !APP_TOKEN.test(token)) refuse("unauthenticated", "the relay token");
   if (typeof rec !== "string" || rec.length > RECORD_HEADER_MAX) refuse("limit", "the record header");
   if (!B64.test(rec)) refuse("bad_form", "the record header isn't base64url");
   if (typeof id !== "string" || !B22.test(id)) refuse("bad_form", "the request id");
-  return { token, rec, id };
+  return { token, rec, id, suite: openSuite(headers["sagebrush-browser-suite"]) };
 }
+
+/** The app open's suite header's value, in form: "chachapoly" when absent (undefined), else exactly one of the two. */
+export function openSuite(value) {
+  const suite = value ?? "chachapoly";
+  if (typeof suite !== "string" || !SESSION_SUITES.includes(suite)) refuse("bad_form", "the suite header");
+  return suite;
+}
+
+// ---- the suite notice: how the relay tells the host which responder to build. The host's stream carries no Noise
+// suite of its own (the suite is the app open's, admitted by the Worker), so in a candidate pair the relay sends the
+// host one text message, exactly suiteNotice(suite), immediately before it forwards message 1, whenever the admitted
+// suite isn't the default; with no notice, message 1 is chachapoly. The ends never send text (the relay closes a slot
+// on one), so a text message on the host's stream is the relay's. Unauthenticated, it only picks the responder: a lie
+// fails message 1, since the protocol name enters h, and the record names its suite too.
+export const suiteNotice = (suite) => canonText({ suite: openSuite(suite) });
+/** The host's side: a suite notice's text, exactly suiteNotice of one of the suites. Returns the suite. */
+export function parseSuiteNotice(text) {
+  const suite = SESSION_SUITES.find((s) => text === suiteNotice(s));
+  if (suite === undefined) refuse("bad_form", "not a suite notice");
+  return suite;
+}
+
+/** The app open's record, opened by its device or by its binding in the fleet's chain, in the suite the open names. */
+export const appSession = ({ rec, suite }, ctx, fleet, chain) => openBrowserSession(unb64(rec), suite, { aud: ctx.aud, fleet, chain, now: ctx.now });
 
 /** A host open's signature fields after verifyRequest: no agent, capability or idem, and signed at the open's host_gen. */
 export function checkHostSig(sig, f) {
@@ -137,28 +166,36 @@ export async function verifyHostOpen({ target, headers }, ctx) {
  * or null; sessionLive(account, account_session) -> true if live now; chainOf(fleet) -> the fleet's chain state;
  * currentGen(host); afterToken(row), optional: awaited after the token is taken and its row checked, and before the
  * record is read, so a caller's reads of its own state come after the one-use token is spent }. In A1 §3's order: the
- * form, the token consumed, its row's checks, then the record, independently. Returns the open's identity, with the
- * account, its session and the request id for the caller to consume.
+ * form, the token consumed, its row's checks, then the record, independently: by its device, or by its binding in the
+ * fleet's chain, in the suite the open names (appHeaders). Returns the open's identity, with the account, its session
+ * and the request id for the caller to consume.
  */
 export async function verifyAppOpen({ target, headers }, ctx) {
   if (headerBytes(headers) > HEADERS_MAX) refuse("limit", "the request's headers");
-  const { token, rec, id } = appHeaders(headers);
+  const h = appHeaders(headers);
   const f = parseOpenTarget(target);
   if (f.role !== "app") refuse("bad_form", "not an app open");
-  const row = await checkAppTokenRow(await ctx.consumeAppToken(await appTokenKey(token)), f, id, ctx);
+  const row = await checkAppTokenRow(await ctx.consumeAppToken(await appTokenKey(h.token)), f, h.id, ctx);
   if (ctx.afterToken) await ctx.afterToken(row);
-  const env = await openByDevice(unb64(rec), { aud: ctx.aud, fleet: f.fleet, chain: ctx.chainOf(f.fleet) }, "sb.browser-session.v1", "browser-session");
-  return appRecord(env, f, id, ctx, row);
+  const env = await appSession(h, ctx, f.fleet, ctx.chainOf(f.fleet));
+  return appRecord(env, f, h.id, ctx, row, h.suite);
 }
 
-/** The app open's checks after its record is opened (one source for both faces); the record's host is the token's. */
-export function appRecord(env, f, id, ctx, row) {
+/**
+ * The app open's checks after its record is opened (one source for both faces); the record's host is the token's. The
+ * open's agent is the session's key (env.key): the record's agent, or for a host-scope record, which names none,
+ * HOST_SCOPE_KEY ("@host"); a host-scope record has no grant to check (its signer's enrolment is what opening proved).
+ * The identity names the signer's root device (for a bound record, its binding's device), the binding's id (or null),
+ * the suite, and the session's mode and scope.
+ */
+export function appRecord(env, f, id, ctx, row, suite = "chachapoly") {
   const r = env.body;
-  for (const k of ["fleet", "session", "agent", "browser_gen", "host_gen"]) if (r[k] !== f[k]) refuse("bad_form", `the record's ${k} isn't the open's`);
+  for (const k of ["fleet", "session", "agent", "browser_gen", "host_gen"]) if ((k === "agent" ? env.key : r[k]) !== f[k]) refuse("bad_form", `the record's ${k} isn't the open's`);
   if (ctx.now < r.not_before_ms || ctx.now >= r.not_after_ms) refuse("grant_expired", "outside the record's window");
   if (ctx.currentGen(r.host) !== f.host_gen) refuse("stale_generation");
   if (r.host !== row.host) refuse("bad_form", "the record's host isn't the token's");
-  return { ...f, host: r.host, request: id, not_after_ms: r.not_after_ms, signer: env.signer.id, chain_seq: r.chain_seq, account: row.account, account_session: row.account_session };
+  return { ...f, host: r.host, request: id, not_after_ms: r.not_after_ms, signer: env.device.id, chain_seq: r.chain_seq, account: row.account, account_session: row.account_session,
+    binding: env.binding ? env.binding.id : null, suite, mode: env.mode, scope: env.scope };
 }
 
 // ---- the replacement authorization (§5.4): the broker, after its compare-and-set, names one candidate pair
