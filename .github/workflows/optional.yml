@@ -15,6 +15,7 @@ on:
       - "optional/**"
       - "scripts/optional-packages.mjs"
       - "scripts/optional-wasm.mjs"
+      - "scripts/numeric-corpus.mjs"
       - "scripts/core-api-surface.mjs"
       - "core-api-surface.json"
       - "src/pkgset.ts"

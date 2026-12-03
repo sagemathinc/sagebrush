@@ -808,7 +808,7 @@ class Crystal:
             sage: Psi = C.crystal_morphism({C(1): B[0]}); [Psi(x) for x in C]
             [[[1]], [[2]], [[3]]]
         """
-        return crystal_morphism(self, on_gens)
+        return crystal_morphism(self, on_gens, check=kwds.get("check", True))
 
     def connected_components_generators(self):
         """The highest weight vectors of the components.
@@ -1251,31 +1251,13 @@ class TensorProductElement(CrystalElement):
         return sum(b._hi(i) if hasattr(b, "_hi") else b.phi(i) - b.epsilon(i) for b in self._f_)
 
     def _wt(self):
+        if not self._f_:
+            return _zero(self._P._space._data.dim)
         w = None
         for b in self._f_:
             v = b._wt()
             w = v if w is None else _addv(w, v)
         return w
-
-
-class _FullGenerators:
-    """The module generators of a full tensor product: all its elements, as Sage's (computed on use)."""
-
-    def __init__(self, T):
-        self._T = T
-
-    def _all(self):
-        import itertools
-        return [self._T(*f) for f in itertools.product(*[list(c) for c in self._T._crystals])]
-
-    def __iter__(self):
-        return iter(self._all())
-
-    def __len__(self):
-        return len(self._all())
-
-    def __getitem__(self, i):
-        return self._all()[i]
 
 
 class TensorProductOfCrystals(Crystal):
@@ -1290,15 +1272,19 @@ class TensorProductOfCrystals(Crystal):
         [[1, 1], [1, 2], [1, 3], [2, 1], [2, 2], [2, 3], [3, 1], [3, 2], [3, 3]]
     """
 
-    def __init__(self, crystals, generators=None):
+    def __init__(self, crystals, generators=None, cartan_type=None):
         self._crystals = list(crystals)
-        self._ct = self._crystals[0]._ct
-        self._space = self._crystals[0]._space
+        if self._crystals:
+            self._ct = self._crystals[0]._ct
+            self._space = self._crystals[0]._space
+        else:
+            self._ct = cartan_type
+            self._space = RootSystem_(cartan_type).ambient_space()
         names = "[" + ", ".join(repr(c) for c in self._crystals) + "]"
         if generators is None:
             self._repr = "Full tensor product of the crystals " + names
             self._full = True
-            self.module_generators = _FullGenerators(self)
+            self.module_generators = self
         else:
             self._repr = "The tensor product of the crystals " + names
             self._full = False
@@ -1326,6 +1312,9 @@ class TensorProductOfCrystals(Crystal):
             self._cache = self._explicit_full()
             self._pos = {b: k for k, b in enumerate(self._cache)}
         return Crystal._elements(self)
+
+    def __len__(self):
+        return int(self.cardinality())
 
     def __call__(self, *args):
         """The element with the given factors.
@@ -1578,13 +1567,36 @@ def Tableaux(ct, shape=None, shapes=None):
         16
     """
     ct = CartanType(ct)
+    assert (shape is None) != (shapes is None)
     if shapes is None:
         shapes = [shape]
-    if ct._letter == "A" and ct.is_finite() and ct.is_irreducible():
+    if ct.is_finite() and (ct.is_irreducible() or ct._letter == "D") and ct._letter in "ABCDG":
+        n = ct._n
+        height = n + (ct._letter == "A")
+        shapes = [[_q(x) for x in sh] for sh in shapes]
+        if any(len(sh) > height for sh in shapes):
+            raise ValueError("shapes should all have length at most equal to the rank or the rank + 1 in type A")
+        half = any(x.denominator != 1 for sh in shapes for x in sh)
+        if half and ct._letter == "A":
+            raise ValueError("the length of all half-integer partition shapes should be the rank")
+        if half and any(len(sh) != n or any(x.denominator != 2 for x in sh) for sh in shapes):
+            raise ValueError("shapes should be either all partitions or all half-integer partitions")
         for sh in shapes:
-            p = [int(x) for x in sh] + [0] * max(0, ct._n + 1 - len(sh))
-            if any(x < 0 for x in p) or p != sorted(p, reverse=True):
-                raise ValueError("%s is not an element of Partitions" % (p,))  # (Sage's: [-1] for A1)
+            partition = sh + [_F(0)] * (height - len(sh))
+            if ct._letter == "D":
+                partition[-1] = abs(partition[-1])
+            if half:
+                if any(x < 0 for x in partition):
+                    raise ValueError("shapes should all be partitions")
+                if partition != sorted(partition, reverse=True):
+                    raise ValueError("entries of each shape must be weakly decreasing")
+            elif any(x < 0 for x in partition) or partition != sorted(partition, reverse=True):
+                raise ValueError("%s is not an element of Partitions" % [int(x) for x in partition])
+        if half and ct._letter not in "BD":
+            raise NotImplementedError
+        for sh in shapes:
+            while sh and sh[-1] == 0:
+                sh.pop()
     return CrystalOfTableaux(ct, shapes)
 
 
@@ -1667,6 +1679,14 @@ def HighestWeight(dominant_weight, model=None):
     w = dominant_weight
     P = w._P
     ct = P._ct
+    if model == "LSPaths":
+        return LSPaths(w)
+    if model == "NakajimaMonomials":
+        return NakajimaMonomials(ct, w)
+    if model in ("AlcovePaths", "RiggedConfigurations", "GeneralizedYoungWalls"):
+        raise NotImplementedError("highest weight crystal model %s is not available" % model)
+    if model not in (None, "Tableaux"):
+        raise ValueError("invalid model")
     I = list(ct.index_set())
     c = {i: int(w._v[k]) for k, i in enumerate(I)}
     l = ct._letter
@@ -1680,10 +1700,13 @@ def HighestWeight(dominant_weight, model=None):
         for k, i in enumerate(I):
             v = _addv(v, _smul(c[i], D.fw[k]))
         return _HW(Tableaux(ct, shape=list(v)), dominant_weight)
+    if model == "Tableaux":
+        raise ValueError("shapes should all have length at most equal to the rank or the rank + 1 in type A")
     if l == "E" and ct._n in (6, 7):
         if all(c[i] == 0 for i in I):
-            # (the zero weight: the one-element crystal, as Sage's; it indexed an empty tensor product)
-            return _HW(ElementaryCrystal("T", ct, dominant_weight), dominant_weight)
+            T = TensorProductOfCrystals([], generators=[[]], cartan_type=ct)
+            T.module_generators = list(T.module_generators)
+            return _HW(T, dominant_weight)
         top = 1 if ct._n == 6 else 7
         if ct._n == 6 and c[6] and all(c[i] == 0 for i in I if i != 6):
             top = 6
@@ -1721,6 +1744,9 @@ class _KRElement(CrystalElement):
     def _e(self, i):
         if i == 0:
             K = self._P
+            if hasattr(K, "_zero_arrow"):
+                c = K._zero_arrow(self._b, raising=True)
+                return None if c is None else _KRElement(K, c)
             c = K._pr(self._b).e(1)
             return None if c is None else _KRElement(K, K._pr_inv(c))
         c = self._b.e(i)
@@ -1729,6 +1755,9 @@ class _KRElement(CrystalElement):
     def _f(self, i):
         if i == 0:
             K = self._P
+            if hasattr(K, "_zero_arrow"):
+                c = K._zero_arrow(self._b, raising=False)
+                return None if c is None else _KRElement(K, c)
             c = K._pr(self._b).f(1)
             return None if c is None else _KRElement(K, K._pr_inv(c))
         c = self._b.f(i)
@@ -1736,11 +1765,17 @@ class _KRElement(CrystalElement):
 
     def epsilon(self, i):
         if i == 0:
+            if hasattr(self._P, "_zero_capacity"):
+                free, balance = self._P._zero_capacity(self._b)
+                return _sa().Integer(free + max(balance, 0))
             return self._P._pr(self._b).epsilon(1)
         return self._b.epsilon(i)
 
     def phi(self, i):
         if i == 0:
+            if hasattr(self._P, "_zero_capacity"):
+                free, balance = self._P._zero_capacity(self._b)
+                return _sa().Integer(free + max(-balance, 0))
             return self._P._pr(self._b).phi(1)
         return self._b.phi(i)
 
@@ -2016,8 +2051,8 @@ def _kr_shapes(ct, r, s):
 
 
 class KirillovReshetikhinGeneric(Crystal):
-    """A Kirillov-Reshetikhin crystal B^{r,s} (its classical crystal; the
-    0-arrows are not available).
+    """A Kirillov-Reshetikhin crystal B^{r,s}, with 0-arrows for one-row
+    crystals of type C_n^(1).
 
     EXAMPLES::
 
@@ -2124,10 +2159,33 @@ class KirillovReshetikhinGeneric(Crystal):
         """
         return _KRElement(self, b)
 
-    def _pr(self, b):
-        raise NotImplementedError("the 0-arrows of Kirillov-Reshetikhin crystals of type %r are not available in sagebrush yet" % (self._ct,))
+    def _zero_capacity(self, b):
+        ct = self._ct
+        if not (ct._letter == "C" and ct._affine and not ct._dual and not ct._relabel
+                and self._r == 1):
+            raise NotImplementedError("the 0-arrows of Kirillov-Reshetikhin crystals of type %r with r=%s are not available" % (ct, self._r))
+        row = list(b)
+        positive, negative = row.count(1), row.count(-1)
+        free = min(positive, negative) if ct._n == 1 else (self._s - len(row)) // 2
+        return free, positive - negative
 
-    _pr_inv = _pr
+    def _zero_arrow(self, b, raising):
+        free, balance = self._zero_capacity(b)
+        if self._ct._n == 1:
+            return b.f(1) if raising else b.e(1)
+        source = 1 if raising else -1
+        balance *= source
+        if balance <= 0 and free == 0:
+            return None
+        # A 0-step changes the classical weight by -2e_1 (or +2e_1
+        # for f_0). The excess of 1 over barred 1 selects the row length.
+        row = list(b)
+        removed = min(2, max(balance, 0))
+        for _ in range(removed):
+            row.remove(source)
+        added = [-source] * (2 - removed)
+        row = row + added if raising else added + row
+        return self._classical(rows=[row] if row else [])
 
     def ambient_crystal(self):
         """The ambient crystal (for C_n^(1), A_2n^(2) and D_n+1^(2)).
@@ -2856,7 +2914,7 @@ class InfinityCrystalOfTableaux(Crystal):
         return self.module_generators[0]
 
 
-def crystal_morphism(source, on_gens):
+def crystal_morphism(source, on_gens, *, check=True):
     """The crystal morphism sending the highest weight elements of source as
     given (a dict), commuting with the f_i.
 
@@ -2868,10 +2926,24 @@ def crystal_morphism(source, on_gens):
         sage: [Psi(x) for x in Brho][:3]
         [[(2, 1, 0), [[1, 1], [2]]], [(2, 1, 0), [[1, 1, 2], [2]]], [(2, 1, 0), [[1, 1, 3], [2]]]]
     """
-    for g, y in on_gens.items():
-        # (as Sage's: the images must have the generators' weights)
-        if y is not None and g.weight() != y.weight():
-            raise ValueError("invalid crystal morphism: weights do not match")
+    def pairing(b, i):
+        weight = b.weight()
+        if isinstance(weight, _lie.AffineWeight):
+            return weight.coefficient(i)
+        data = weight.parent()._data
+        return _dot(weight._v, data.coroots[data.I.index(i)])
+
+    if check:
+        for g, y in on_gens.items():
+            if y is None:
+                continue
+            for i in source.index_set():
+                if pairing(g, i) != pairing(y, i):
+                    raise ValueError("invalid crystal morphism: weights do not match")
+                if g.epsilon(i) != y.epsilon(i):
+                    raise ValueError("invalid crystal morphism: epsilons are not aligned")
+                if g.phi(i) != y.phi(i):
+                    raise ValueError("invalid crystal morphism: phis are not aligned")
 
     def Psi(x):
         hw, path = x.to_highest_weight()
