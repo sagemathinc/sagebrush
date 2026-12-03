@@ -919,8 +919,9 @@ try {
   // (under 700 px: a full-height sheet, with the extra keys on a touch screen)
   await send("Emulation.setDeviceMetricsOverride", { width: 600, height: 800, deviceScaleFactor: 1, mobile: false });
   await pause(300);
-  const sheet = await evaluate(`(() => { const r = document.querySelector(".sb-term").getBoundingClientRect(); return { top: r.top, h: r.height, ih: innerHeight }; })()`);
-  check(sheet && sheet.top <= 1 && sheet.h >= sheet.ih * 0.85, `under 700 px the dock is a full-height sheet: ${JSON.stringify(sheet)}`);
+  // (full height: the window's height above the notices at its foot, the site's early-alpha notice and a preview's)
+  const sheet = await evaluate(`(() => { const r = document.querySelector(".sb-term").getBoundingClientRect(); const room = Math.min(innerHeight, ...["sb-alpha-banner", "sb-preview-notice"].map((id) => document.getElementById(id)).filter((e) => e && e.getBoundingClientRect().height > 0).map((e) => e.getBoundingClientRect().top)); return { top: r.top, h: r.height, bottom: r.bottom, room, ih: innerHeight }; })()`);
+  check(sheet && sheet.top <= 1 && sheet.h >= sheet.room * 0.85, `under 700 px the dock is a full-height sheet above the notices at the foot: ${JSON.stringify(sheet)}`);
   await send("Emulation.clearDeviceMetricsOverride");
   // ---- the ⋯ and File menus' last entries, pressable by a real hit test (board's B380-1..3)
   const MENUS = [["#morebtn", "#moremenu"], ["#filebtn", "#filemenu"]];
@@ -1233,8 +1234,9 @@ try {
     `board: End terminal session… asks once, in the same words, and No keeps the session (TESTS973-3): ${JSON.stringify(keptB)}`);
   await send("Emulation.setDeviceMetricsOverride", { width: 600, height: 800, deviceScaleFactor: 1, mobile: false });
   await pause(300);
-  const bsheet = await evaluate(`(() => { const r = document.querySelector(".sb-term").getBoundingClientRect(); return { top: r.top, h: r.height, ih: innerHeight }; })()`);
-  check(bsheet && bsheet.top <= 1 && bsheet.h >= bsheet.ih * 0.85, `board: under 700 px the dock is a full-height sheet: ${JSON.stringify(bsheet)}`);
+  // (full height: the window's height above the notices at its foot, the site's early-alpha notice and a preview's)
+  const bsheet = await evaluate(`(() => { const r = document.querySelector(".sb-term").getBoundingClientRect(); const room = Math.min(innerHeight, ...["sb-alpha-banner", "sb-preview-notice"].map((id) => document.getElementById(id)).filter((e) => e && e.getBoundingClientRect().height > 0).map((e) => e.getBoundingClientRect().top)); return { top: r.top, h: r.height, bottom: r.bottom, room, ih: innerHeight }; })()`);
+  check(bsheet && bsheet.top <= 1 && bsheet.h >= bsheet.room * 0.85, `board: under 700 px the dock is a full-height sheet above the notices at the foot: ${JSON.stringify(bsheet)}`);
   await send("Emulation.clearDeviceMetricsOverride");
   // (grader T4, astra's ask: the first command while the shell starts, then ✕, then the start resolves: no exec, nothing
   // drawn)

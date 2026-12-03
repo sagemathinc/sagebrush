@@ -1,0 +1,88 @@
+// Check NumPy or SciPy against its live oracle, or record a reviewed baseline.
+// Usage: node scripts/numeric-corpus.mjs numpy|scipy [--write-expected]
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const versions = { numpy: "2.5.1", scipy: "1.18.1" };
+
+export function expectedPass(file, rows, update, write) {
+  const entries = Object.entries(rows);
+  if (!entries.length || entries.some(([name, passed]) => !/^test_.*\.py$/.test(name) || typeof passed !== "boolean")) {
+    throw new Error("Missing or invalid corpus results");
+  }
+  const passing = entries.filter(([, passed]) => passed).map(([name]) => name).sort();
+  const summary = `${passing.length}/${entries.length} programs pass`;
+  if (write) {
+    writeFileSync(file, JSON.stringify(passing, null, 2) + "\n");
+    return summary;
+  }
+  const expected = JSON.parse(readFileSync(file, "utf8"));
+  if (!Array.isArray(expected) || expected.some((name, i) =>
+    typeof name !== "string" || !/^test_.*\.py$/.test(name) || (i > 0 && expected[i - 1] >= name))) {
+    throw new Error("Expected-pass list must contain sorted, unique test program names");
+  }
+  const missing = expected.filter(name => !Object.hasOwn(rows, name));
+  const regressions = expected.filter(name => rows[name] === false);
+  const gains = passing.filter(name => !expected.includes(name));
+  const problems = [];
+  if (missing.length) problems.push(`Missing expected-pass programs: ${missing.join(", ")}`);
+  if (regressions.length) problems.push(`Pass -> fail: ${regressions.join(", ")}`);
+  if (gains.length) problems.push(`Fail -> pass: ${gains.join(", ")}\nAfter reviewing the gains, update the expected-pass list with ${update}`);
+  if (problems.length) throw new Error([summary, ...problems].join("\n"));
+  return summary;
+}
+
+function runCorpus(name, write) {
+  const dir = join(root, `${name}-tests`);
+  const python = process.env.PYTHON_ORACLE ?? "python3";
+  const env = {
+    ...process.env,
+    OPENBLAS_NUM_THREADS: "1",
+    NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR",
+    // Node's CI shards already parallelize across test files.
+    SAGEBRUSH_CPUS: process.env.SAGEBRUSH_CORPUS_CPUS ?? "1",
+  };
+  const pins = name === "scipy" ? versions : { numpy: versions.numpy };
+  const oracle = spawnSync(python, ["-c", `import importlib.metadata as md, sys
+versions = ${JSON.stringify(pins)}
+actual = {name: md.version(name) for name in versions}
+if sys.implementation.name != 'cpython' or sys.version_info[:3] != (3, 14, 10) or actual != versions:
+    sys.exit(f'Expected CPython 3.14.10 and {versions}, got {sys.implementation.name} {sys.version.split()[0]} and {actual}')`],
+  { cwd: root, env, stdio: "inherit" });
+  if (oracle.error) throw oracle.error;
+  if (oracle.status !== 0) throw new Error(`${name} oracle check failed`);
+
+  const tmp = mkdtempSync(join(tmpdir(), "numeric-corpus-"));
+  try {
+    const results = join(tmp, "results.json");
+    const run = spawnSync(python, [join(dir, "run.py"), "--results", results, "-v"], {
+      cwd: root, env, stdio: "inherit",
+    });
+    if (run.error) throw run.error;
+    if (run.status !== 0 && run.status !== 1) throw new Error(`${name} corpus exited with ${run.signal ?? run.status}`);
+    const rows = JSON.parse(readFileSync(results, "utf8"));
+    const update = `node scripts/numeric-corpus.mjs ${name} --write-expected`;
+    console.log(`${name}: ${expectedPass(join(dir, "expected-pass.json"), rows, update, write)}`);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const [name, ...args] = process.argv.slice(2);
+  if (!Object.hasOwn(versions, name) || (args.length && (args.length !== 1 || args[0] !== "--write-expected"))) {
+    console.error("usage: node scripts/numeric-corpus.mjs numpy|scipy [--write-expected]");
+    process.exitCode = 2;
+  } else {
+    try {
+      runCorpus(name, args.length === 1);
+    } catch (e) {
+      console.error(e.message);
+      process.exitCode = 1;
+    }
+  }
+}
