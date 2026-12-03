@@ -15,7 +15,7 @@
 //   shape (each element covering the whole picture but the markers)   count at budget   file     draw
 //   small plot markers, each a <use> of one path                       14,998            464 KB   210 ms
 //   translucent rects, each a <use>                                    14,998            234 KB   550 ms
-//   thick translucent strokes, each a <use>                            14,998            234 KB   740 ms
+//   thick translucent strokes, each a <use>                            14,998            234 KB   ~0.7 s*
 //   large text                                                         14,999            888 KB   330 ms
 //   rects clipped by a circle                                           2,499            192 KB   610 ms
 //   rects filled with a radial gradient                                 2,142            127 KB   1.0 s
@@ -23,6 +23,8 @@
 //   rects masked by a mask of 2 shapes                                  1,199             85 KB   1.04 s
 //   real plots: matplotlib's 10,000-point scatter (1.05 MB) 216 ms, its 5,000-point one 108 ms, histograms, line
 //   plots, an imshow and Sage's plots 23-57 ms
+// * Estimated: the first strokes probe painted only the picture's corners.  Remade covering it all, it drew 1.3 times as
+//   long as the translucent rects on the same (loaded) machine, so about 0.7 s idle; to be remeasured idle.
 // (With patterns and masks at SVG_PAINTED, 10, they were 2,307 shapes at the budget: 1.24 s and 2.0 s.)
 // So drawing follows the area each element covers more than their number: a count can't be both generous for plots
 // and tight for full-picture shapes.  Counting by covered area is the follow-up (issue #3614).  To retune from data,
@@ -165,6 +167,9 @@ export function svgPreviewWhy(bytes: Uint8Array): string | null {
       }
       if (k === "filter") { if (!filterValueOk(v)) return "it uses a filter that isn't previewed"; }
       if (k.startsWith("on")) continue;
+      // (a CSS custom property's value is used where var() names it, maybe on every element beneath: a url(#...) carried
+      // that way isn't counted where it is drawn, so var(), or any escape that could spell it, isn't previewed)
+      if (/var\s*\(/i.test(v) || (/\\/.test(v) && /\(/.test(v))) return uncounted;
       // (marker-mid, and the marker shorthand, draw a marker at every vertex: not counted, so not previewed)
       if (k === "marker" || k === "marker-mid") return tooComplex;
       if (k === "style") {

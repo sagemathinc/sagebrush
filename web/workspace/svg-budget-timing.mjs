@@ -35,7 +35,7 @@ const P = (i) => `x="${(i * 37) % 790}" y="${(i * 53) % 590}"`;
 const shapes = {
   "small markers (<use>)": (k) => H + '<defs><path id="m" d="M 0 1 C 0.3 1 0.5 0.9 0.7 0.7 C 0.9 0.5 1 0.3 1 0 z"/></defs><g>' + Array.from({ length: k }, (_, i) => `<use href="#m" ${P(i)}/>`).join("") + "</g></svg>",
   "full-size translucent rects": (k) => H + '<defs><rect id="r" width="800" height="600" fill="red" opacity="0.5"/></defs>' + '<use href="#r"/>'.repeat(k) + "</svg>",
-  "thick translucent strokes": (k) => H + '<defs><circle id="c" cx="400" cy="300" r="900" stroke="blue" stroke-width="900" fill="none" opacity="0.3"/></defs>' + '<use href="#c"/>'.repeat(k) + "</svg>",
+  "thick translucent strokes": (k) => H + '<defs><circle id="c" cx="400" cy="300" r="450" stroke="blue" stroke-width="900" fill="none" opacity="0.3"/></defs>' + '<use href="#c"/>'.repeat(k) + "</svg>",
   "full-size rects, clipped": (k) => H + '<defs><clipPath id="k"><circle cx="400" cy="300" r="290"/></clipPath></defs>' + '<rect width="800" height="600" fill="green" opacity="0.4" clip-path="url(#k)"/>'.repeat(k) + "</svg>",
   "full-size rects, pattern fill": (k) => H + '<defs><pattern id="p" width="7" height="7" patternUnits="userSpaceOnUse"><rect width="3" height="3"/><circle cx="5" cy="5" r="2"/></pattern></defs>' + '<rect width="800" height="600" fill="url(#p)" opacity="0.5"/>'.repeat(k) + "</svg>",
   "full-size rects, gradient fill": (k) => H + '<defs><radialGradient id="g"><stop offset="0" stop-color="red"/><stop offset=".5" stop-color="blue" stop-opacity=".5"/><stop offset="1" stop-color="green"/></radialGradient></defs>' + '<rect width="800" height="600" fill="url(#g)" opacity="0.5"/>'.repeat(k) + "</svg>",

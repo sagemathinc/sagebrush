@@ -15,6 +15,19 @@ const enc = (s) => new TextEncoder().encode(s);
 const why = (s) => svgPreviewWhy(typeof s === "string" ? enc(s) : s);
 const H = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="800" height="600">';
 
+// ---- a CSS custom property carries paint to where var() names it, maybe on every element beneath: not counted there,
+//      so var(), or an escape that could spell it, isn't previewed
+{
+  const brush = '<defs><pattern id="brush" width="7" height="7" patternUnits="userSpaceOnUse"><rect width="3" height="3"/></pattern></defs>';
+  const u = "it uses a reference that can't be counted";
+  ok(why(H + brush + '<g style="--brush: url(#brush)"><rect width="9" height="9" style="fill: var(--brush)"/><rect width="9" height="9" style="fill: var(--brush)"/><rect width="9" height="9" style="fill: var(--brush)"/></g></svg>') === u, "a group's pattern through a custom property, used with var(): not previewed");
+  ok(why(H + brush + '<g style="--brush: url(#brush)"><rect width="9" height="9" fill="var(--brush)"/></g></svg>') === u, "...nor var() in a presentation attribute");
+  ok(why(H + brush + '<g style="--brush: url(#brush)"><rect width="9" height="9" fill="VAR ( --brush )"/></g></svg>') === u, "...nor VAR ( spelled with spaces and capitals");
+  ok(why(H + brush + '<g style="--brush: url(#brush)"><rect width="9" height="9" fill="v\\61r(--brush)"/></g></svg>') === u, "...nor var( spelled with a CSS escape");
+  ok(why(H + brush + '<g style="--brush: url(#brush)"><rect width="9" height="9" fill="v&#97;r(--brush)"/></g></svg>') === u, "...nor var( spelled with a character reference");
+  ok(why(H + '<rect width="9" height="9" fill="red" class="variant"/><text>var(x)</text></svg>') === null, "a value that only contains the letters var, and var( in text: still previewed");
+}
+
 // ---- the probes that kept headless Chromium busy (7 and 9 levels and the filters: past 90 s; 5 levels: 7 s)
 const nested = (levels, fan = 10) => {
   let s = H + '<defs><rect id="l0" width="1" height="1" fill="red"/>';
