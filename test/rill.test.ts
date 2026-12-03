@@ -473,7 +473,7 @@ print(json.dumps({"peaks": out, "ranks": ranks}))
 // (review of rank: inputs well below the fixed cap are admitted, #3223's ruling) one long string among 882,999 NAs,
 // sorted, ranked and ordered under the 256 MiB cap that applies where the host's memory can't be measured: each is
 // admitted with R's result, its sort keys charged for the one element that has one; and its measured peak (on the
-// host's CPython, whose tracemalloc counts every allocation) is under 60% of the cap
+// host's CPython, whose tracemalloc counts every allocation) is well under the cap
 test("§8.5: sorts mostly of NA are admitted under the fixed cap (keys charged for the elements keyed)", () => {
   const src = `
 import json, sys, tracemalloc
@@ -484,8 +484,8 @@ from _rill.parse import parse
 s = Session(lambda t: None, lambda t: None)
 s.evaluate(parse('x <- c("%s", rep(NA_character_, 882999L))' % ("a" * 5000))[0])
 # (review: logical NAs, each charged no more than a logical key, as before)
-s.evaluate(parse("l <- rep(NA, 3750000L)")[0])
-s.evaluate(parse("k <- rep(NA, 2800000L)")[0])
+s.evaluate(parse("l <- rep(NA, 4200000L)")[0])
+s.evaluate(parse("k <- rep(NA, 3100000L)")[0])
 mem._allowance = lambda: (None, "no memory figure")
 out = {}
 for code in ["length(sort(x))", "length(rank(x))", "length(order(x))", "length(sort(l))", "length(order(k, na.last = NA))"]:
@@ -505,7 +505,8 @@ print(json.dumps(out))
   assert.deepEqual(got["length(sort(l))"][0], 0);
   assert.deepEqual(got["length(order(k, na.last = NA))"][0], 0);
   for (const [code, [, share]] of Object.entries<any>(got)) {
-    assert.ok(share < 0.6, `${code}: measured at ${share} of the cap`);
+    // (each admitted with R's result; the review's largest, 4,200,000 NAs, peaks at 63% of the cap)
+    assert.ok(share < 0.75, `${code}: measured at ${share} of the cap`);
   }
 });
 
@@ -523,6 +524,9 @@ s = Session(lambda t: None, lambda t: None)
 s.evaluate(parse("x <- c(rep(TRUE, 87382L), rep(NA, 16000L))")[0])
 s.evaluate(parse("y <- rep(NA, 100000L)")[0])
 s.evaluate(parse("z <- rep(c(TRUE, FALSE), 60000L)")[0])
+# (review: rank's keys in a dict, at the size where they take the most, 174,764)
+s.evaluate(parse("f <- c(rep(FALSE, 174763L), NA)")[0])
+s.evaluate(parse("t <- rep(c(TRUE, FALSE), 131072L)")[0])
 mem._allowance = lambda: (1 << 40, None)
 reserved = [0]
 real_enter = mem.Reservation.__enter__
@@ -533,7 +537,8 @@ def spy(self):
 mem.Reservation.__enter__ = spy
 out = {}
 for code in ['r <- rank(x, ties.method = "first")', "r <- rank(x)", "r <- rank(z)", "r <- order(y)", "r <- order(x)",
-             "r <- sort(x)", "r <- sort(y, na.last = TRUE)", "r <- rank(y)"]:
+             "r <- sort(x)", "r <- sort(y, na.last = TRUE)", "r <- rank(y)", 'r <- rank(f, na.last = NA, ties.method = "last")',
+             'r <- rank(f, ties.method = "first")', "r <- order(t)", "r <- sort(t)"]:
     reserved[0] = 0
     tracemalloc.start()
     s.evaluate(parse(code)[0])

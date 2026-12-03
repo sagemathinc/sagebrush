@@ -613,20 +613,20 @@ def _keyed(x):
     return sum(1 for e in x.data if not _is_na(e))
 
 
-def _keys_peak(n, keyed, t):
+def _keys_peak(n, keyed, t, margin, per_keyed=False):
     """The sort keys' temporaries for n elements of type t, keyed of them: a key each, and for each NA an integer's
     worth, which covers its positions' integers where they take more than the integers charged for them (measured
     with tracemalloc, CPython 3.14: order() of 883,000 strings, all NA but one, holds 72 bytes an element in its
     positions and result, a 28-byte integer and its slot twice, against the 64 charged for them); but never more
-    than a key of t, as every element was charged before (a logical NA's 8 bytes: sort(rep(NA, 3750000)) peaks at
-    56% of the fixed cap)."""
+    than a key of t, as every element was charged before.  A type whose key is smaller than an integer (a logical)
+    leaves that difference uncovered: margin logicals more an element (per_keyed: a keyed element), the caller's
+    measured need, at the worst of 40 sizes from 1,024 to 349,525 (CPython 3.14): sort 1, sort(rep(c(TRUE, FALSE),
+    131072)) at 52.8 bytes an element against 48 before; order 2, at 81.6 against 72; rank 5 for each keyed element,
+    whose keys a dict holds, rank(c(rep(FALSE, 174763), NA), na.last = NA, ties.method = "last") at 164.4 against
+    136 (an NA has no key: rank(rep(NA, n)) holds 80 at most)."""
     na = "integer" if mem.ELEMENT_BYTES["integer"] <= mem.ELEMENT_BYTES[t] else t
     if mem.ELEMENT_BYTES[t] < mem.ELEMENT_BYTES["integer"]:
-        # (a logical's key and NA charges don't cover the bytes by which CPython's position and result integers
-        # exceed theirs, a 36-byte integer each against 32: two logicals' 16 bytes more an element, measured with
-        # tracemalloc, CPython 3.14: order(rep(NA, 100000)) at 79.8 bytes an element and order(c(rep(TRUE, 87382),
-        # rep(NA, 16000))) at 80.8, against the 72 charged before; rank(x, ties.method = "first") at 137.5 against 136)
-        return [(keyed, t), (n - keyed, na), (2 * n, t)]
+        return [(keyed, t), (n - keyed, na), (margin * (keyed if per_keyed else n), t)]
     return [(keyed, t), (n - keyed, na)]
 
 
@@ -662,7 +662,7 @@ def sort(sess, call, args):
     # (the whole peak: the result and its names, the positions, the sort keys (one per element but NA, counted
     # without building anything), and a factor's levels and class)
     keyed = _keyed(x)
-    with _sorting(lambda extra: mem.reserve(n, x.type, (n, "integer"), *_keys_peak(n, keyed, x.type),
+    with _sorting(lambda extra: mem.reserve(n, x.type, (n, "integer"), *_keys_peak(n, keyed, x.type, 1),
                                             *([(n, "character")] if nm is not None else []), *_factor_extra(x),
                                             extra_bytes=extra), _strings(x)) as skey:
         # (complex numbers without names by R's Shellsort; with names R sorts by order(), which is stable)
@@ -743,7 +743,10 @@ def order(sess, call, args):
     if len(vs) == 1:
         # (the result, the positions and the sort keys, one per element but NA; NA last, first or dropped)
         keyed = _keyed(vs[0])
-        with _sorting(lambda extra: mem.reserve(n, "integer", (n, "integer"), *_keys_peak(n, keyed, vs[0].type),
+        # (the result is the positions kept: the keyed ones alone when NA is dropped, measured: order(rep(NA, n),
+        # na.last = NA) holds 40 bytes an element)
+        kept = keyed if na_where == "drop" else n
+        with _sorting(lambda extra: mem.reserve(kept, "integer", (n, "integer"), *_keys_peak(n, keyed, vs[0].type, 2),
                                                        extra_bytes=extra), _strings(vs[0])) as skey:
             good, bad = _order_of(vs[0], decreasing, skey)
             parts = {"last": (good, bad), "first": (bad, good), "drop": (good,)}[na_where]
@@ -856,7 +859,7 @@ def rank(sess, call, args):
     names_peak = [(n, "character"), (n, "character")] if nm is not None else []
     keyed = n - sum(1 for k in range(n) if missing(k))
     with _sorting(lambda extra: mem.reserve(n, rtype, (n, rtype), (n, "integer"), (n, "integer"),
-                                            *_keys_peak(n, keyed, x.type), *names_peak, extra_bytes=extra),
+                                            *_keys_peak(n, keyed, x.type, 5, per_keyed=True), *names_peak, extra_bytes=extra),
                   _strings(x)) as skey:
         key = _sort_key(x.type, skey)
         where = _rank_na_last(na_last, any(missing(k) for k in range(n)))
