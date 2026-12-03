@@ -11,7 +11,8 @@
 //     security, unsafe-code or records test) gets its issue only, which says why;
 //   - when an entry expires with its issue still open, the issue is escalated, and the entry left as it is: the test
 //     isn't put back on the gate, and the entry isn't renewed, without a person deciding; an entry whose issue was
-//     closed as fixed leaves the list in the same pull request.
+//     closed leaves the list in the same pull request, the test back on the gate; closed other than as fixed (not
+//     planned, a duplicate, no reason), the issue says so, once.
 // More than MAX_NEW new flaky tests in one run is not flakiness: one "many tests flaky at once" issue instead.
 //
 //   node scripts/flake-quarantine.mjs [--hours N] [--dry-run]
@@ -108,7 +109,8 @@ export function plan({ flakes, issues, list, today }) {
   const byKey = new Map();
   for (const i of issues) {
     const f = readIssue(i);
-    if (f && (i.state === "open" || !byKey.has(f.key))) byKey.set(f.key, { ...i, flake: f });
+    // (an open issue wins over a closed one for the same test, whichever the list gives first)
+    if (f && (i.state === "open" || byKey.get(f.key)?.state !== "open")) byKey.set(f.key, { ...i, flake: f });
   }
   const found = new Map();
   for (const { test, run } of flakes) {
@@ -143,7 +145,15 @@ export function plan({ flakes, issues, list, today }) {
       out.escalate.push({ number: i.number, why: `its quarantine expired ${e.expires}: the entry stays until a person decides (fix, or renew)` });
       escalated.add(i.number);
     }
-    if (i.state === "closed" && i.state_reason === "completed") out.remove.push(e);
+    if (i.state === "closed") {
+      // (a closed issue never keeps its test off the gate: closed as fixed, the fix's pull request should have taken the
+      // entry out; closed otherwise, a person chose not to fix it here, which they are told)
+      out.remove.push(e);
+      if (i.state_reason !== "completed" && !i.labels.includes(ESCALATED) && !escalated.has(i.number)) {
+        out.escalate.push({ number: i.number, why: `closed (${i.state_reason ?? "no reason"}) while its test was quarantined: the entry leaves the list, and the test runs in the gate again` });
+        escalated.add(i.number);
+      }
+    }
   }
   // entries for every open flake issue whose test can be skipped and isn't listed (the issue number known: an issue
   // opened in this run is added on the next one)
@@ -170,7 +180,7 @@ export function nextList(list, p) {
 // (gh with exactly this token: the workflow's for reading runs, artifacts and logs and for issues, the App's only for
 // the list's branch and pull request; raw: the answer's bytes)
 export const ghWith = (token, raw = false) => (args, input) =>
-  execFileSync("gh", args, { encoding: raw ? "buffer" : "utf8", maxBuffer: 1 << 28, input, env: { ...process.env, GH_TOKEN: token }, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"] });
+  execFileSync("gh", args, { encoding: raw ? "buffer" : "utf8", maxBuffer: raw ? 1 << 24 : 1 << 28, input, env: { ...process.env, GH_TOKEN: token }, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"] });
 const json = (s) => (s.trim() ? JSON.parse(s) : null);
 
 // The flakes in the merge-group runs created since `since` (ISO): [{test, run}], each read back from GitHub.

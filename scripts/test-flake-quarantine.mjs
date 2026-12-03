@@ -67,6 +67,11 @@ const TODAY = "2026-12-03";
   eq(plan({ flakes: [{ test: T("a"), run: 8 }], issues: [issue(40, T("a"), [8], TODAY)], list: [], today: TODAY }).update, [], "a run it has");
   // (a fixed and closed issue's test flaking again: a new issue)
   const closed = issue(40, T("a"), [8], "2026-11-01", { state: "closed", state_reason: "completed" });
+  // (an open issue and a closed one for the same test, in either order: the open one is the issue)
+  for (const both of [[issue(41, T("a"), [8], TODAY), closed], [closed, issue(41, T("a"), [8], TODAY)]]) {
+    const q = plan({ flakes: [{ test: T("a"), run: 60 }], issues: both, list: [], today: TODAY });
+    eq([q.open.length, q.update.map((u) => u.number)], [0, [41]]);
+  }
   eq(plan({ flakes: [{ test: T("a"), run: 50 }], issues: [closed], list: [], today: TODAY }).open.length, 1);
 }
 
@@ -93,7 +98,13 @@ const TODAY = "2026-12-03";
   p = plan({ flakes: [], issues: [fixed], list: [entry], today: TODAY });
   eq(p.remove, [entry]);
   eq(nextList([entry], p), []);
-  eq(plan({ flakes: [], issues: [{ ...fixed, state_reason: "not_planned" }], list: [entry], today: TODAY }).remove, [], "closed unfixed: a person decides");
+  for (const reason of ["not_planned", "duplicate", null]) {
+    const q = plan({ flakes: [], issues: [{ ...fixed, state_reason: reason }], list: [entry], today: TODAY });
+    eq(q.remove, [entry], `closed ${reason}: back on the gate`);
+    eq(q.escalate.map((e) => [e.number, /^closed \((not_planned|duplicate|no reason)\)/.test(e.why)]), [[40, true]], `closed ${reason}: said once`);
+    eq(plan({ flakes: [], issues: [{ ...fixed, state_reason: reason, labels: ["flake-quarantine", ESCALATED] }], list: [entry], today: TODAY }).escalate, [], "said already");
+  }
+  eq(p.escalate, [], "closed as fixed: nothing to say");
 }
 
 // a marker only on the body's first line, and never in the health issue (a test name quoted there can't pose as one)
