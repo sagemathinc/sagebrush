@@ -287,12 +287,22 @@ def hermitian_precedence():
         print(31, f.__name__, *error(lambda: f([1., 2.], n=0, norm="bad")))
 
 
+def zero_signs():
+    # (the sign of each exactly-zero part, as NumPy's: 1 for -0, 0 for +0, "." for a nonzero part)
+    def signs(r):
+        return "".join("." if v != 0 else str(int(np.signbit(v))) for z in r.tolist() for v in (z.real, z.imag))
+    print(32, signs(fft.rfft([1.], n=4)), bool(np.signbit(fft.rfft([1.], n=4)[1].imag)))
+    for n in (8, 12, 16, 24, 32):
+        print(32, n, *(signs(fft.rfft(np.eye(n)[j])) for j in (0, n // 2)))
+    print(32, signs(fft.rfft([1., 1., 1., 1.] * 3)), signs(fft.ihfft(np.eye(16)[0])), signs(fft.ihfft(np.eye(12)[6])))
+
+
 cases = [repeated, nd_out, no_axes, shift_copy, even_range, odd_range,
          inverse_infinity, component_norm, hermitian_subnormal, single_precision,
          refused_out, odd_dc, whole_axis, mismatched_axes, real_only, input_types,
          override, hermitian_out, index_length, zero_length, overflow, scalar_shift, invalid_norm,
          wide_out, shift_array_axes, length_protocol, cast_overflow, hermitian_object_out, packed_range,
-         hermitian_precedence]
+         hermitian_precedence, zero_signs]
 for case in cases:
     try:
         case()

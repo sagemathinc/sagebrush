@@ -450,6 +450,20 @@ function scaleRow(d: Float64Array, base: number, count: number, factor: number):
   for (let i = base; i < base + count; i++) d[i] *= factor;
 }
 
+// The exactly-zero parts of an even-length real forward transform get
+// NumPy's signs: +0 for a real part, and for an imaginary part -0 at the bins
+// k = o 2^(2i+1) below n/2 (o the odd part of n), +0 elsewhere.
+function zeroSigns(d: Float64Array, offset: number, rows: number, n: number): void {
+  const H = n / 2 + 1;
+  let o = n;
+  while (o % 2 === 0) o /= 2;
+  for (let r = 0; r < rows; r++) {
+    const row = offset + 2 * r * H;
+    for (let k = row; k < row + 2 * H; k++) if (d[k] === 0) d[k] = 0;
+    for (let k = 2 * o; k < n / 2; k *= 4) if (d[row + 2 * k + 1] === 0) d[row + 2 * k + 1] = -0;
+  }
+}
+
 function finishRow(d: Float64Array, base: number, count: number, scale: number, single: boolean, finite: boolean,
                    step = 1): boolean {
   let overflow = false;
@@ -525,6 +539,7 @@ newBuiltinModule("_npfft", (m) => {
     const offset = 2 * out.offset;
     if (f && safePacked(d, data.offset, R * N, N) &&
         wasmRfftRows(d, data.offset, R, N, od, offset, f, twiddle(N / 2), twiddle(N), RADIX_CONSTS)) {
+      zeroSigns(od, offset, R, N);
       return finishRow(od, offset, 2 * R * H, s, !!single, true);
     }
     const re = new Float64Array(H), im = new Float64Array(H);
@@ -541,6 +556,7 @@ newBuiltinModule("_npfft", (m) => {
         od[dst + 2 * k] = re[k] * up;
         od[dst + 2 * k + 1] = im[k] * up;
       }
+      zeroSigns(od, dst, 1, N);
       overflow = finishRow(od, dst, 2 * H, s, !!single, finite) || overflow;
     }
     return overflow;

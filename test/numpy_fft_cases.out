@@ -141,3 +141,10 @@
 31 ihfft IndexError tuple index out of range
 31 ihfft IndexError tuple index out of range
 31 ihfft ValueError Invalid norm value bad; should be "backward", "ortho" or "forward".
+32 .0.0.0 False
+32 8 .0.0.1.0.0 .0.0.1.0.0
+32 12 .0.0.0.0.0.0.0 .0.0.0.0.0.0.0
+32 16 .0.0.1.0.0.0.0.0.0 .0.0.1.0.0.0.0.0.0
+32 24 .0.0.0.0.0.0.1.0.0.0.0.0.0 .0.0.0.0.0.0.1.0.0.0.0.0.0
+32 32 .0.0.1.0.0.0.0.0.1.0.0.0.0.0.0.0.0 .0.0.1.0.0.0.0.0.1.0.0.0.0.0.0.0.0
+32 .0000000000000 .1.1.0.1.1.1.1.1.1 .1.1.1.1.1.1.1
