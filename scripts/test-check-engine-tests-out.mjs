@@ -19,10 +19,13 @@ try {
   // a scratch engine: one crate with tests/, files written per case
   const base = {
     "engine/c/Cargo.toml": '[package]\nname = "c"\n\n[dependencies]\nd = { path = "../d" }\n\n[[test]]\nname = "t"\npath = "tests/t.rs"\n\n[[bench]]\nname = "b"\npath = "tests/b.rs"\n',
-    "engine/c/src/lib.rs": 'mod m;\n#[path = "other.rs"]\nmod o;\nconst S: &str = include_str!("data/table.txt");\nconst W: &str = "the tests pass";\n',
+    "engine/c/src/lib.rs": 'mod m;\nmod x;\n#[path = "tests/helper.rs"]\nmod th;\n#[path = "other.rs"]\nmod o;\nconst S: &str = include_str!("data/table.txt");\nconst W: &str = "the tests pass";\n',
     "engine/c/src/m.rs": 'const T: &str = include_str!("../../group/tables/x.txt");\n',
     "engine/c/tests/t.rs": '#[test] fn t() { let _ = include_str!("../tests/fixture.txt"); }\n',
     "engine/c/tests/fixture.txt": "x\n",
+    "engine/c/src/x.rs": '#[path = "tests/helper.rs"]\nmod helper;\n',
+    "engine/c/src/x/tests/helper.rs": "pub fn h() {}\n",
+    "engine/c/src/tests/helper.rs": "pub fn h() {}\n",
     "engine/c/examples/e.rs": 'fn main() { let _ = std::fs::read_to_string("tests/data/x.txt"); }\n',
     "engine/c/build.rs": 'fn main() { println!("cargo:rerun-if-changed=src"); }\n',
   };
@@ -34,7 +37,7 @@ try {
     }
     return engineTestsOut(root);
   };
-  ok(scratch({}, 0).length === 0, "the allowed neighbours: a [[test]] and a [[bench]] path, a dependency path, a #[path] to src/, includes of src/ data and of another crate's tables, \"tests\" as a word, and an integration test's or an example's own reads of tests/: no finding");
+  ok(scratch({}, 0).length === 0, "the allowed neighbours: a [[test]] and a [[bench]] path, a dependency path, a #[path] to src/, includes of src/ data and of another crate's tables, \"tests\" as a word, an integration test's or an example's own reads of tests/, and a #[path] to src/tests/ (kept: only a crate's own tests/ is excluded): no finding");
   const cases = [
     ["a build.rs naming tests", { "engine/c/build.rs": 'fn main() { println!("cargo:rerun-if-changed=tests"); }\n' }, /build\.rs:1: a build script names tests/],
     ["a [lib] path into tests/", { "engine/c/Cargo.toml": base["engine/c/Cargo.toml"].replace("[dependencies]", '[lib]\npath = "tests/lib.rs"\n\n[dependencies]') }, /path = "tests\/lib\.rs" points into tests\/ \(in \[lib\]\)/],

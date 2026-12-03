@@ -11,16 +11,20 @@
 //     examples/ and benches/ (src/, a crate-root lib.rs, a nested crate, build.rs; those three are built only for
 //     cargo test, run --example and bench, never into a library) resolves into a tests/ directory;
 //   - no string in such a file names a tests/ path (an env!("CARGO_MANIFEST_DIR") join, a concat!).
-// Cargo.toml strings are read in both TOML quotings ("basic" and 'literal').  A text census can't follow a path built
-// from pieces that each look innocent (concat!("te", "sts/")), or a build script that computes one: those are its limit.
+// Cargo.toml strings are read in both TOML quotings ("basic" and 'literal').  Paths are resolved and compared with the
+// excluded roots themselves (engine/<crate>/tests/), so src/tests/, which is kept, is never reported by them.  Its limits,
+// as a text census: a path built from pieces that each look innocent (concat!("te", "sts/")) or computed by a build
+// script isn't followed; a build script naming tests at all, and any other string naming a tests/ path, are reported
+// conservatively, even when what they name is kept.
 //   node scripts/check-engine-tests-out.mjs        (exits 1 naming each finding)
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { dirname, join, normalize, relative, sep } from "node:path";
+import { basename, dirname, join, normalize, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-// (a path segment named tests: the directory itself, or anything under it)
-const TESTS = /(^|[\\/])tests([\\/]|$)/;
+// (what the wasm source leaves out, repository-relative: a crate's own tests/, as #3626's SOURCE_EXCLUDE; a tests/
+// deeper down, src/tests/ say, is compiled with its crate and stays in the source)
+const EXCLUDED = /^engine\/[^/]+\/tests(\/|$)/;
 
 function walk(dir, out = []) {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
@@ -36,6 +40,7 @@ function walk(dir, out = []) {
 export function engineTestsOut(root = ROOT) {
   const engine = join(root, "engine");
   const rel = (p) => relative(root, p).split(sep).join("/");
+  const excluded = (p) => EXCLUDED.test(rel(normalize(p)));
   const findings = [];
   const files = walk(engine);
   // (the build scripts: each build.rs, and each target a Cargo.toml's build = names, read below)
@@ -48,7 +53,7 @@ export function engineTestsOut(root = ROOT) {
       const line = text.slice(0, m.index).split("\n").length;
       for (const [, dq, sq] of m[2].matchAll(/"([^"]*)"|'([^']*)'/g)) {
         const v = dq ?? sq;
-        if (TESTS.test(v)) findings.push(`${rel(f)}:${line}: ${m[1]} entry "${v}" lies under a tests/ directory`);
+        if (excluded(join(dirname(f), v))) findings.push(`${rel(f)}:${line}: ${m[1]} entry "${v}" lies under a tests/ directory`);
       }
     }
     text.split("\n").forEach((l, i) => {
@@ -58,7 +63,7 @@ export function engineTestsOut(root = ROOT) {
       for (const [, key, dq, sq] of l.matchAll(/\b(path|build)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
         const v = dq ?? sq;
         if (key === "build") scripts.add(join(dirname(f), v));
-        if (TESTS.test(v) && !(key === "path" && (table === "test" || table === "bench"))) findings.push(`${rel(f)}:${i + 1}: ${key} = "${v}" points into tests/ (in [${table}])`);
+        if (excluded(join(dirname(f), v)) && !(key === "path" && (table === "test" || table === "bench"))) findings.push(`${rel(f)}:${i + 1}: ${key} = "${v}" points into tests/ (in [${table}])`);
       }
     });
   }
@@ -70,12 +75,18 @@ export function engineTestsOut(root = ROOT) {
   // (every .rs file but a crate's own integration tests, examples and benches, which may name tests/ freely)
   for (const f of files.filter((f) => f.endsWith(".rs") && !/^engine\/[^/]+\/(tests|examples|benches)\//.test(rel(f)))) {
     readFileSync(f, "utf8").split("\n").forEach((l, i) => {
+      // (an include or #[path] resolved, from the file's directory or, for #[path] in a non-root module, from its
+      // module directory: either reaching an excluded tests/ is a finding)
+      const args = new Set();
       for (const [, what, p] of l.matchAll(/(include(?:_str|_bytes)?!\s*\(|#\[\s*path\s*=)\s*"([^"]*)"/g)) {
-        const to = normalize(join(dirname(f), p));
-        if (TESTS.test(relative(engine, to)) || TESTS.test(p)) findings.push(`${rel(f)}:${i + 1}: ${what.replace(/\s+/g, "")} "${p}" reaches a tests/ directory`);
+        args.add(p);
+        const from = [dirname(f), join(dirname(f), basename(f, ".rs"))];
+        if (from.some((d) => excluded(join(d, p)))) findings.push(`${rel(f)}:${i + 1}: ${what.replace(/\s+/g, "")} "${p}" reaches a tests/ directory`);
       }
+      // (any other string naming a tests/ path: its base can't be known, an env!("CARGO_MANIFEST_DIR") join say, so
+      // this is conservative and may report a src/tests/ path that is kept; an include's own argument is judged above)
       for (const [, s] of l.matchAll(/"((?:[^"\\]|\\.)*)"/g)) {
-        if (/(^|\/)tests\//.test(s)) findings.push(`${rel(f)}:${i + 1}: the string "${s}" names a tests/ path`);
+        if (!args.has(s) && /(^|\/)tests\//.test(s)) findings.push(`${rel(f)}:${i + 1}: the string "${s}" names a tests/ path`);
       }
     });
   }
