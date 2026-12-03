@@ -48,5 +48,17 @@
     "differs": [],
     "status": "absent",
     "alternative": "Read cls.__dict__.get('__orig_bases__', cls.__bases__)."
+  },
+  {
+    "name": "array.array('w')",
+    "kind": "class",
+    "signature": "array.array('w', initializer)",
+    "summary": "An array of str characters stored as 4-byte code points (Python 3.13's 'w' typecode).",
+    "examples": [],
+    "differs": [
+      "Creating a 'w' array, or loading a pickle of one, raises NotImplementedError naming the typecode."
+    ],
+    "status": "absent",
+    "alternative": "Use typecode 'u', which stores the same code points, or keep the text as a str or a list of characters."
   }
 ]
