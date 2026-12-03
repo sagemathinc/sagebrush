@@ -25,6 +25,9 @@ const H = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.or
   ok(why(H + brush + '<g style="--brush: url(#brush)"><rect width="9" height="9" fill="VAR ( --brush )"/></g></svg>') === u, "...nor VAR ( spelled with spaces and capitals");
   ok(why(H + brush + '<g style="--brush: url(#brush)"><rect width="9" height="9" fill="v\\61r(--brush)"/></g></svg>') === u, "...nor var( spelled with a CSS escape");
   ok(why(H + brush + '<g style="--brush: url(#brush)"><rect width="9" height="9" fill="v&#97;r(--brush)"/></g></svg>') === u, "...nor var( spelled with a character reference");
+  ok(why(H + brush + '<style>rect { fill: var(--brush) }</style><g style="--brush: url(#brush)"><rect width="9" height="9"/><rect width="9" height="9"/></g></svg>') === "its style rules aren't previewed", "...nor var() in a <style> rule (the custom property declared in an attribute)");
+  ok(why(H + brush + '<style><![CDATA[rect { fill: VAR (--brush) }]]></style><g style="--brush: url(#brush)"><rect width="9" height="9"/></g></svg>') === "its style rules aren't previewed", "...nor in a <style> rule spelled in capitals inside CDATA");
+  ok(why(H + brush + '<style>rect { fill: v&#97;r(--brush) }</style><g style="--brush: url(#brush)"><rect width="9" height="9"/></g></svg>') === "its style rules aren't previewed", "...nor with a character reference in a <style> rule");
   ok(why(H + '<rect width="9" height="9" fill="red" class="variant"/><text>var(x)</text></svg>') === null, "a value that only contains the letters var, and var( in text: still previewed");
 }
 
