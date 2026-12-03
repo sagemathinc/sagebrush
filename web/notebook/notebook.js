@@ -1266,12 +1266,13 @@ export function createNotebook(root, opts = {}) {
             settle(cell);
             const n = ++k.execCount;
             k.ran?.add(cell.id);
-            (k.parked ??= new Map()).set(cell.id, { nodes: [...cell.out.childNodes], n, ms, interrupted: !!info?.interrupted });
+            (k.parked ??= new Map()).set(cell.id, { nodes: [...cell.out.childNodes], n, ms, interrupted: !!info?.interrupted, host: !!k?.remote });
             return resolve({ ok: !info?.error, ms, ...(info?.interrupted ? { stopped: true, interrupted: true } : {}), ...(info?.files ? { files: info.files } : {}), ...(typeof info?.shown === "boolean" ? { shown: info.shown } : {}) });
           }
           if (!live) return resolve({ ok: false, ms, stopped: true });
           forgetInteracts(live.out);
           live.out.replaceChildren(...cell.out.childNodes);
+          setHostOutputs(live, !!k?.remote); // (the outputs moved here are the run's: its kernel's mark with them)
           settle(live);
           freshen(live);
           live.el.classList.remove("cancelled", "error");
@@ -2673,6 +2674,7 @@ export function createNotebook(root, opts = {}) {
       if (!c) continue;
       forgetInteracts(c.out);
       c.out.replaceChildren(...r.nodes);
+      setHostOutputs(c, r.host); // (marked as the kernel that ran it was, whatever the copy loaded says)
       settle(c);
       c.el.classList.remove("cancelled", "error");
       // (fresh only if its interpreter's scheduler hasn't made it stale since: then it shows its output, stale)

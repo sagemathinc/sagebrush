@@ -273,13 +273,16 @@ try {
       "display(B({'text/latex': '$\\\\frac{1}{3}$', 'application/vnd.sagebrush.typeset': '1', 'text/plain': 'one third'}))",
       "print('done 6d')",
     ].join("\n"));
+    // (the notebook as saved before the run: cell D unmarked, as a copy loaded when the run is put back can be)
+    const withD = await ev("JSON.stringify(sagebrush.notebook.snapshot())");
     await clickRun(D);
     await until(`sagebrush.notebook.cells()[${D}].el.classList.contains('running')`, 60000);
     // (the first notebook's cell kept by reference; then this browser's interpreter and another notebook)
     await ev(`(window.__dcell = sagebrush.notebook.cells()[${D}], window.__dbox = __dcell.el.querySelector('.out'), true)`);
     // (another notebook's interpreter bound, as a page that gives each notebook its own does (setKernel): the remote
     //  kernel isn't disconnected, its run goes on streaming into the first notebook's cell)
-    await ev(`(sagebrush.notebook.setKernel({ remote: false, on() {}, execute(c, o, sink) { sink.start?.(); sink.done?.(0, {}); }, interact() {}, stop() {} }, { stale: false }), true)`);
+    const local = "({ remote: false, on() {}, execute(c, o, sink) { sink.start?.(); sink.done?.(0, {}); }, interact() {}, stop() {} })";
+    await ev(`(window.__rk = sagebrush.notebook.kernel, sagebrush.notebook.setKernel(${local}, { stale: false }), true)`);
     await ev(`(sagebrush.notebook.load({ mode: "python", cells: [{ id: "other", code: "1+1", outputs: [] }] }), true)`);
     await until(`/done 6d/.test(window.__dbox?.textContent ?? "")`, 60000);
     await sleep(1500);
@@ -289,6 +292,26 @@ try {
     ok(r.hosts >= 1 && r.inline === 0 && !r.hostd && !r.tex && /one third/.test(r.latex ?? "") && r.mark === true,
       `a remote run that outlives a switch to another notebook and its own (local) interpreter: its HTML isolated, its math as text, its cell marked a host's (${JSON.stringify(r)})`);
     ok((await ev("typeof window.__pwned")) === "undefined", "and nothing it sent ran in the page");
+    // (its notebook shown again with the remote kernel: the ended run, kept with that kernel, put in cell D of a copy
+    //  saved before the run (unmarked); the cell takes the run's mark, and keeps it when reopened with a local interpreter)
+    const dlook = `(() => { const c = sagebrush.notebook.cells()[${D}], b = c.el.querySelector('.out');
+      return { done: /done 6d/.test(b.textContent), hosts: b.querySelectorAll('sb-host-output').length, inline: b.querySelectorAll('.html-out').length,
+        hostd: !!document.getElementById('hostd'), tex: !!b.querySelector('.katex, [data-tex]'), mark: c.metadata?.sagebrush?.hostOutputs ?? null }; })()`;
+    await ev(`(sagebrush.notebook.setKernel(window.__rk, { stale: false }), sagebrush.notebook.load(JSON.parse(${JSON.stringify(withD)})), true)`);
+    await until(`/done 6d/.test(sagebrush.notebook.cells()[${D}]?.el.querySelector('.out')?.textContent ?? "")`, 30000);
+    await sleep(500);
+    const back = await ev(dlook);
+    ok(back.hosts >= 1 && back.inline === 0 && !back.hostd && !back.tex && back.mark === true,
+      `the ended run put back in its notebook (a copy saved before it, unmarked): isolated, its cell marked a host's (${JSON.stringify(back)})`);
+    const saved = await ev("JSON.stringify(sagebrush.notebook.snapshot())");
+    await ev(`(sagebrush.notebook.setKernel(${local}, { stale: false }), sagebrush.notebook.load(JSON.parse(${JSON.stringify(saved)})), true)`);
+    await until(`/done 6d/.test(sagebrush.notebook.cells()[${D}]?.el.querySelector('.out')?.textContent ?? "")`, 30000);
+    await sleep(500);
+    const reopened = await ev(dlook);
+    ok(reopened.hosts >= 1 && reopened.inline === 0 && !reopened.hostd && !reopened.tex && reopened.mark === true,
+      `and its saved copy reopened with a local interpreter: still isolated, still marked (${JSON.stringify(reopened)})`);
+    ok((await ev("typeof window.__pwned")) === "undefined", "and nothing it sent ran in the page then either");
+    await ev("(sagebrush.notebook.setKernel(window.__rk, { stale: false }), true)");
     // (the first notebook back, as it was before this row, for the rows after)
     await ev(`(sagebrush.notebook.load(JSON.parse(${JSON.stringify(before)})), true)`);
     await until(`sagebrush.notebook.cells().length > ${C} && sagebrush.notebook.cells()[${C}].el.querySelectorAll('figure').length >= 4`, 30000);
