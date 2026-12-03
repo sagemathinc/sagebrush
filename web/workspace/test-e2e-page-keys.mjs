@@ -280,6 +280,42 @@ try {
     const ops = c.entries.map((e) => JSON.parse(e).body.op);
     ok(J(ops) === J(["genesis", "add", "add", "remove", "remove"]), "the chain: genesis, two adds, two removals (each its own epoch)", ops);
   }
+
+  // ---- (review round 1) devices() hands out copies: changing a listed key changes nothing this device verifies with;
+  // a Start device's retirement policy reads as it was signed
+  {
+    const r = await P.ev(`code(async () => {
+      const m = await addMachine(acct, "gpu-r", { reservation: "res-r", instance: null, retire_on: "reservation-retired", approved: "start" });
+      const keys = await K.DeviceKeys.load(acct);
+      const listed = (await keys.devices()).find((x) => x.device.id === m).device;
+      const policy = listed.provisioned?.retireOn;
+      const before = await keys.chain();
+      listed.sign.fill(0);
+      const head = before.head, a = before.signerAt(head, m), b = (await keys.chain()).signerAt(head, m);
+      return { policy, a: a && a.some((x) => x !== 0), b: b && b.some((x) => x !== 0), m };
+    })`);
+    ok(r.ok?.policy === "reservation-retired" && r.ok?.a === true && r.ok?.b === true, "devices() hands out copies (zeroing a listed key leaves the verified key intact, in an old view and a new one); the retirement policy reads as signed", r);
+  }
+
+  // ---- (review round 1) a removal that loses its position to another entry rebases and retries (§2.1): a token_used
+  // report racing a person's removal of a different device still removes its target, once, with one warning
+  {
+    const r = await P.ev(`code(async () => {
+      const target = await addMachine(acct, "gpu-t", { reservation: "res-t", instance: null, retire_on: "reservation-retired", approved: "start" });
+      const other = await addMachine(acct, "gpu-o", { reservation: "res-o", instance: null, retire_on: null, approved: "card" });
+      let raced = false;
+      const race = async (m, p, b) => {
+        if (!raced && m === "POST" && p.endsWith("/e2e/chain")) { raced = true; await (await K.DeviceKeys.load(acct)).removeDevice(other); }
+        return K.sameOrigin(m, p, b);
+      };
+      const k = new PK.PageKeysImpl(await K.DeviceKeys.load(acct, race));
+      const warned = []; k.onTokenUsed((w) => warned.push(w));
+      const w = await k.tokenUsed("res-t");
+      const view = await (await K.DeviceKeys.load(acct)).chain(true);
+      return { raced, removed: w.removed === target, targetGone: view.device(target)?.removed != null, otherGone: view.device(other)?.removed != null, warned: warned.length };
+    })`);
+    ok(r.ok?.raced && r.ok?.removed && r.ok?.targetGone && r.ok?.otherGone && r.ok?.warned === 1, "a token_used removal that loses its position to another removal rebases and lands: its target removed, the other removal kept, one warning", r);
+  }
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));
 } finally {

@@ -65,7 +65,7 @@ type State = {
 export type ChainDevice = {
   readonly id: string; readonly name: string; readonly kind: string; readonly sign: Uint8Array; readonly signKey: string; readonly kem: Uint8Array;
   readonly added: number; readonly removed: number | null;
-  readonly provisioned: { reservation: string; instance: string | null; retire_on: string | null; approved: "start" | "card" } | null;
+  readonly provisioned: { reservation: string; instance: string | null; retireOn: string | null; approved: "start" | "card" } | null;
 };
 
 const req = <T>(r: IDBRequest<T>) => new Promise<T>((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
@@ -402,7 +402,12 @@ export class DeviceKeys implements OpKeys {
   async devices(o: { removed?: boolean } = {}): Promise<{ device: ChainDevice; current: boolean }[]> {
     await this.chain(true);
     // (`removed`: the removed ones too, as the chain keeps them, for a report about one already gone)
-    return [...this.state.devices.values()].filter((d) => o.removed || d.removed === null).map((d) => ({ device: d, current: d.id === this.rec.id }));
+    // (copies: the verified state's own key buffers are never handed out, so nothing a caller does to these changes
+    //  what this device verifies with)
+    return [...this.state.devices.values()].filter((d) => o.removed || d.removed === null).map((d) => ({
+      device: Object.freeze({ ...d, sign: d.sign.slice(), kem: d.kem.slice(), provisioned: d.provisioned ? Object.freeze({ ...d.provisioned }) : null }),
+      current: d.id === this.rec.id,
+    }));
   }
 
   /** Remove another current device of the account (§2.2): one entry that removes it and starts the next epoch, the
@@ -411,6 +416,20 @@ export class DeviceKeys implements OpKeys {
    * (checkTransition) before it is sent, and sent byte for byte again on an ambiguous answer; the chain at the next
    * position decides. A removal that loses its position to another entry refuses ("stale"): nothing was removed. */
   async removeDevice(id: string): Promise<void> {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await this.#removeOnce(id);
+      } catch (e) {
+        if ((e as { code?: string })?.code !== "stale" || attempt >= 2) throw e;
+        // (another entry took the position: rebase on the chain as it is now, §2.1; the device already gone is done)
+        await this.chain(true);
+        const d = this.state.devices.get(id);
+        if (!d || d.removed !== null) return;
+      }
+    }
+  }
+
+  async #removeOnce(id: string): Promise<void> {
     const E = e2eCore(), F = fleetCore();
     await this.chain(true);
     const state = this.state;
