@@ -1661,6 +1661,11 @@ class _Unpickler:
         kwargs = self.stack.pop()
         args = self.stack.pop()
         cls = self.stack.pop()
+        # CPython's C unpickler hands the kwargs dict to the call as it is
+        # stored: a dict subclass's __iter__, keys() or __getitem__ are not
+        # consulted, as `**kwargs` would (dict.copy reads the storage).
+        if isinstance(kwargs, dict):
+            kwargs = dict.copy(kwargs)
         obj = cls.__new__(cls, *args, **kwargs)
         self.append(obj)
     dispatch[NEWOBJ_EX[0]] = load_newobj_ex

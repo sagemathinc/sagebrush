@@ -1,0 +1,10 @@
+round-trip 4 (['alpha', 'beta'], 'stored')
+cpython-bytes 4 (['alpha', 'beta'], 'stored')
+same-bytes 4 True
+round-trip 5 (['alpha', 'beta'], 'stored')
+cpython-bytes 5 (['alpha', 'beta'], 'stored')
+same-bytes 5 True
+copy (['alpha', 'beta'], 'stored')
+deepcopy (['alpha', 'beta'], 'stored')
+call {'mode': 'STORED'}
+newobj_ex ([], 'STORED')
