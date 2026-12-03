@@ -2,7 +2,8 @@
 // Quote references on the agents page (quote-display-spec.md §1 and §4): the token form and its boundaries, every
 // occurrence in order, and the rendered chip, which never claims a quote is verified and never touches a tag.
 //   bun web/agents/pilot/test-quote-refs.mjs
-import { findQuoteRefs, quoteChipsHtml } from "./quote-refs.ts";
+import { findQuoteRefs, mdWithQuotes, quoteChipsHtml } from "./quote-refs.ts";
+import { md } from "./editor.ts";
 
 let checks = 0; const fails = [];
 const check = (ok, what, d) => { checks++; if (!ok) fails.push(what + (d === undefined ? "" : " " + JSON.stringify(d).slice(0, 300))); };
@@ -33,6 +34,16 @@ const inCode = `<p>run <code>quote:${A}</code> then quote:${B}</p><pre><code>x =
 const codeOut = quoteChipsHtml(inCode);
 check(codeOut.includes(`<code>quote:${A}</code>`) && codeOut.includes(`<pre><code>x = "quote:${A}"`), "inside code and pre: left as written", codeOut);
 check(codeOut.match(/class="quote-ref"/g)?.length === 2, "outside code: chipped (one after a code span, one after a pre block)", codeOut);
+
+// --- through the page's own Markdown (mdWithQuotes): the renderer never sees a token, so it can't change one ---
+const U = "_abcdefghijklmnopqr_-A";
+const viaMd = mdWithQuotes(md, `see quote:${U} now`);
+check((viaMd.match(/class="quote-ref"/g) ?? []).length === 1 && viaMd.includes(`data-quote="${U}"`) && !viaMd.includes("<em>"), "an id with underscores survives Markdown as one chip", viaMd);
+const mdCode = mdWithQuotes(md, `inline \`quote:${A}\` and\n\n\`\`\`\nquote:${B}\n\`\`\`\n\nafter quote:${A}`);
+check(mdCode.includes(`<code>quote:${A}</code>`) && mdCode.includes(`quote:${B}`) && (mdCode.match(/class="quote-ref"/g) ?? []).length === 1, "Markdown code (inline and fenced): as written; text after: one chip", mdCode);
+check(!/QREF/.test(mdWithQuotes(md, `**quote:${A}** [x](https://h/quote:${B})`)), "no placeholder ever left in the output");
+check(mdWithQuotes(md, "plain *text*") === md("plain *text*"), "a message with no token renders exactly as before");
+check(quoteChipsHtml(`quote:${U}`).includes(`data-quote="${U}"`), "escaped subject text (no Markdown): the chip");
 
 console.log(fails.length ? `FAIL ${fails.length} of ${checks}\n` + fails.join("\n") : `quote refs: all ${checks} checks pass`);
 process.exit(fails.length ? 1 : 0);

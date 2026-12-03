@@ -10,17 +10,43 @@ export function findQuoteRefs(text: string): { id: string; start: number; end: n
   return [...text.matchAll(QUOTE)].map((m) => ({ id: m[1], start: m.index!, end: m.index! + m[0].length }));
 }
 
+const chip = (id: string) => `<span class="quote-ref" data-quote="${id}" title="quote:${id}: open it in CoCalc to see whether it is verified">quote (open in CoCalc to verify)</span>`;
+
 /**
- * Rendered message HTML with each quote token in its text shown as an unverified chip: never inside a tag, and never
- * inside code (a <code> span or a <pre> block, where the token is shown as written). The token characters are base64url
- * and ':' only, so the HTML around them is untouched.
+ * HTML with its quote placeholders (`find`, each giving the token's index) turned back: a chip in text, the token as
+ * written inside code (a <code> span or a <pre> block) and inside a tag (an attribute), where it is never a chip.
  */
-export function quoteChipsHtml(html: string): string {
+function resolve(html: string, find: RegExp, token: (i: number) => string, id: (i: number) => string): string {
   let code = 0;
   return html.split(/(<[^>]*>)/).map((part) => {
-    const tag = /^<(\/?)(code|pre)\b/i.exec(part);
-    if (tag) { code = Math.max(0, code + (tag[1] ? -1 : 1)); return part; }
-    if (part.startsWith("<") || code > 0) return part;
-    return part.replace(QUOTE, (_t, id: string) => `<span class="quote-ref" data-quote="${id}" title="quote:${id}: open it in CoCalc to see whether it is verified">quote (open in CoCalc to verify)</span>`);
+    if (part.startsWith("<")) {
+      const tag = /^<(\/?)(code|pre)\b/i.exec(part);
+      if (tag) code = Math.max(0, code + (tag[1] ? -1 : 1));
+      return part.replace(find, (_t, i: string) => token(Number(i)));
+    }
+    return part.replace(find, (_t, i: string) => (code > 0 ? token(Number(i)) : chip(id(Number(i)))));
   }).join("");
+}
+
+/**
+ * Already-rendered, escaped HTML (a subject line, say) with each quote token in its text shown as an unverified chip;
+ * never inside a tag or inside code.
+ */
+export function quoteChipsHtml(html: string): string {
+  const toks: string[] = [];
+  const marked = html.replace(QUOTE, (t) => `\u0001${toks.push(t) - 1}\u0002`);
+  return resolve(marked, /\u0001(\d+)\u0002/g, (i) => toks[i], (i) => toks[i].slice(6));
+}
+
+/**
+ * A message rendered by `render` (Markdown), its quote tokens taken out first and put back after, so the renderer
+ * can't change one (an id's `_` would otherwise become emphasis): each is a chip in text and as written inside code.
+ */
+export function mdWithQuotes(render: (s: string) => string, text: string): string {
+  const toks: string[] = [];
+  let nonce = "";
+  do nonce = Array.from({ length: 12 }, () => "abcdefghijklmnopqrstuvwxyz"[Math.floor(Math.random() * 26)]).join(""); while (text.includes(nonce));
+  // (a placeholder of letters and digits only: nothing a Markdown renderer reads as syntax)
+  const src = text.replace(QUOTE, (t) => `QREF${nonce}N${toks.push(t) - 1}E`);
+  return resolve(render(src), new RegExp(`QREF${nonce}N(\\d+)E`, "g"), (i) => toks[i], (i) => toks[i].slice(6));
 }
