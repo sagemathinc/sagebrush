@@ -859,6 +859,8 @@ export class EnrollApproval {
     const wrapper = new TextDecoder().decode(await E.wrapEpoch({ hpke, state: next, ctx: this.a.ctx, sender: { id: this.a.id, sign: this.a.signer }, recipient: { kind: "device", id: this.device.id }, n, S }));
     const text = new TextDecoder().decode(entry);
     const requestBytes = F.canonText({ entry: text, wrappers: [wrapper] });
+    // (a Cancel up to here, through all the signing and wrapping above, is honoured: past this line nothing cancels)
+    if (o?.signal?.aborted) throw new EnrollError("cancelled", "setup was cancelled");
     // (the exact request, durably, before the first append: every retry re-sends these bytes, SEC A H2)
     await pendingStep<PendingE>(eKey(this.a.account, this.session), 4, {
       role: "E", session: this.session, phase: 6, created: Date.now(),

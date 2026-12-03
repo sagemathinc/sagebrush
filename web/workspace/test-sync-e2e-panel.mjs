@@ -597,6 +597,26 @@ try {
     ok(r.before && r.after && r.enabled === 1 && r.reconciled >= 1 && r.resumed >= 1, "a setup finishing here: the section asks again by itself, and when the add lands says it's on and starts sync once; stored approvals are resumed from the panel", r);
   }
 
+  // ---- (SEC B round 2) a setup seen finishing for one account starts sync only for that account: another signed in
+  // meanwhile, whose device loads, is never turned on by it
+  {
+    const r = await Q.ev(`(async () => {
+      let landed = false; const n0 = { e: T.enabled, r: T.reconciled };
+      const dev = { device: { id: "d" }, recoveryUnconfirmed: false, resumeEnrollments: async () => [] };
+      const ch = { ...K, DeviceKeys: { ...K.DeviceKeys, load: async () => { if (!landed) throw Object.assign(new Error("finishing"), { code: "enroll_pending" }); return dev; } } };
+      window.current = "ENR";
+      await section({ chunk: async () => ch }).refresh();
+      const before = text().includes(S.SETUP_PENDING);
+      window.current = "NEW1"; landed = true;
+      for (let i = 0; i < 400 && !text().includes(Panel.ON_LINE); i++) await new Promise((r) => setTimeout(r, 25));
+      await new Promise((r) => setTimeout(r, 200));
+      const out = { before, on: text().includes(Panel.ON_LINE), enabled: T.enabled - n0.e, reconciled: T.reconciled - n0.r };
+      window.current = "ENR";
+      return out;
+    })()`);
+    ok(r.before && r.on && r.enabled === 0 && r.reconciled === 0, "a setup seen finishing for one account, then another account signed in: sync isn't turned on for the other account", r);
+  }
+
   // ---- (review round 1) a browser whose device was removed elsewhere: said, with Reset (never a setup that can't work)
   {
     const r = await Q.ev(`(async () => {

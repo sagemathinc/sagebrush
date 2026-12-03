@@ -191,7 +191,8 @@ let pendingCode: { hash: string; device: string; code: string; confirm: () => Pr
  * from it. */
 export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): Promise<void>; update(key: string): void; clear(): void; dispose(): void; busy(): boolean } {
   let working = false, gen = 0, disposed = false, lastKey: string | null = null;
-  let wasPending = false, pendingTimer: ReturnType<typeof setTimeout> | undefined;
+  // (the account a setup was seen finishing for: sync is started when it lands only for that same account)
+  let wasPending: string | null = null, pendingTimer: ReturnType<typeof setTimeout> | undefined;
   const line = (text: string, cls = "note") => h("p", { className: cls, textContent: text });
   const fail = (text: string) => { into.append(line(text, "note error")); };
 
@@ -414,7 +415,11 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
         // (this device's approvals whose append answer was lost: finished here too, sync on or off, SEC H2)
         void (k as { resumeEnrollments?: () => Promise<unknown> }).resumeEnrollments?.().catch(() => {});
         // (a setup that was finishing here has landed: sync starts for it, as when the dialog finishes)
-        if (wasPending) { wasPending = false; const hash = await deps.hash(); if (hash && !disposed) { await deps.enable().catch(() => {}); deps.reconcile(); } }
+        if (wasPending !== null) {
+          const was = wasPending, hash = await deps.hash();
+          wasPending = null;
+          if (hash === was && !disposed) { await deps.enable().catch(() => {}); deps.reconcile(); }
+        }
         if (mine !== gen) return;
         out.push(line(ON_LINE));
         if (k.recoveryUnconfirmed) out.push(line(UNCONFIRMED_LINE, "note warn"));
@@ -426,7 +431,8 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
       else if (code === "enroll_pending") {
         out.push(line(SETUP_PENDING), h("p", {}, btn("Start over…", () => void startOver())));
         // (asked again every few seconds while the other device finishes: the panel follows the add when it lands)
-        wasPending = true;
+        wasPending = await deps.hash();
+        if (mine !== gen) return;
         clearTimeout(pendingTimer);
         pendingTimer = setTimeout(() => { if (!disposed && !working) void refresh(); }, PENDING_POLL_MS);
       }

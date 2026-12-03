@@ -583,6 +583,19 @@ try {
     ok(e.ok?.code === "cancelled" && e.ok?.left === 0 && after === before, "E: a Cancel as the new browser's answer arrives is honoured before the add is stored: nothing appended, nothing pending", { e, before, after });
   }
   {
+    // (b2, SEC B round 2) E's Cancel later, while the add is signed and the epoch wrapped (its wrapper read): still
+    // honoured before the add is stored
+    const before = (await chainOf("F")).entries.length;
+    await PE.ev(`(window.ctlW = new AbortController(), true)`);
+    await pairUp(`transport("F")`, `(async (m, p, b) => { const r = await transport("F")(m, p, b); if (m === "GET" && p.includes("/e2e/wrapper")) ctlW.abort(); return r; })`);
+    await PE.ev(`code(() => apF.approve())`);
+    await PN.ev(`code(() => rq.approved(fast))`);
+    const e = await PE.ev(`code(async () => { let code = null; try { await apF.complete({ ...fast, signal: ctlW.signal }); } catch (x) { code = x.code; } await apF.cancel().catch(() => {}); const idF = await idOf("F"); return { code, left: (await pendingKeys()).filter((k) => String(k).startsWith("E:" + idF)).length }; })`);
+    const after = (await chainOf("F")).entries.length;
+    await PN.ev(`code(async () => K.startOverEnrollment(await idOf("F")))`);
+    ok(e.ok?.code === "cancelled" && e.ok?.left === 0 && after === before, "E: a Cancel while the add is being signed and wrapped is still honoured before it is stored: nothing appended, nothing pending", { e, before, after });
+  }
+  {
     // (c) E's phase-2 post fails: the start throws and leaves no record
     const ns = await PN.ev(`code(async () => { window.rqc = await K.DeviceKeys.enroll("g", await idOf("F"), transport("F")); return rqc.session; })`);
     const r = await PE.ev(`code(async () => {
