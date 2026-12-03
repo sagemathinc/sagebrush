@@ -34,7 +34,8 @@ export function problems(text, notGated = NOT_GATED) {
   const needsText = /^ {4}needs:[ \t]*(?:#[^\n]*)?\n((?: {6}- [A-Za-z_][A-Za-z0-9_-]*[ \t]*(?:#[^\n]*)?\n)+)/m.exec(block)?.[1];
   if (!needsText) return [`the ${SUMMARY} job has no needs list`];
   // (each entry its own line, its comment stripped first: text in a comment names no job, SEC on #3313)
-  const needs = new Set(needsText.split("\n").filter(Boolean).map((l) => /^ {6}- ([A-Za-z_][A-Za-z0-9_-]*)[ \t]*(?:#.*)?$/.exec(l)?.[1]).filter(Boolean));
+  // (a comment runs to the newline, whatever it holds: "." would stop at U+2028 or U+2029, Codex on #3313)
+  const needs = new Set(needsText.split("\n").filter(Boolean).map((l) => /^ {6}- ([A-Za-z_][A-Za-z0-9_-]*)[ \t]*(?:#[^\n]*)?$/.exec(l)?.[1]).filter(Boolean));
   const resultsText = /RESULTS: >-\n((?: {12}.*\n)+)/.exec(block)?.[1];
   if (!resultsText) return [`the ${SUMMARY} job has no RESULTS line`];
   const results = new Set([...resultsText.matchAll(/\$\{\{ needs\.([A-Za-z_][A-Za-z0-9_-]*)\.result \}\}/g)].map((m) => m[1]));
