@@ -58,6 +58,9 @@ export const START_OVER_CONFIRM = "Start over?\n\nThis browser's setup is waitin
 export const SETUP_INTRO = "On a device where your encrypted sync is already set up, open the Sync panel, choose Approve a new device, and enter this setup code:";
 export const COMPARE_HERE = "Check that your other device shows this same code:";
 export const COMPARE_THERE = "Check that the new browser shows this same code:";
+export const REMOVED_LINE = "This browser was removed from your account's devices, so it can't sync here. Reset this device, then set it up again from another device.";
+/** How often the section asks again while a setup from another device is finishing. */
+export const PENDING_POLL_MS = 4000;
 export const MISMATCH_LINE = "Setup stopped. If the codes were different, someone may have interfered: start again, and tell us if it happens again.";
 const LABEL_MAX = 64;
 // (a setup code: an enrollment session id, 26 lowercase base32 characters, the mailbox's own form)
@@ -188,6 +191,7 @@ let pendingCode: { hash: string; device: string; code: string; confirm: () => Pr
  * from it. */
 export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): Promise<void>; update(key: string): void; clear(): void; dispose(): void; busy(): boolean } {
   let working = false, gen = 0, disposed = false, lastKey: string | null = null;
+  let wasPending = false, pendingTimer: ReturnType<typeof setTimeout> | undefined;
   const line = (text: string, cls = "note") => h("p", { className: cls, textContent: text });
   const fail = (text: string) => { into.append(line(text, "note error")); };
 
@@ -251,7 +255,8 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
     if (working) return;
     const typed = deps.prompt("A name for this browser, so you can tell your devices apart. Sagebrush's server and your other devices can see this name, so don't use anything private:", "This browser");
     if (typed === null) return;
-    const label = (typed.trim() || "This browser").slice(0, LABEL_MAX);
+    // (cut by characters, never inside one: a name ending in an emoji at the limit stays whole)
+    const label = [...(typed.trim() || "This browser")].slice(0, LABEL_MAX).join("");
     working = true;
     const stop = new AbortController();
     let d: ReturnType<typeof stepDialog> | null = null;
@@ -261,6 +266,8 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
       const hash = await deps.hash();
       if (!hash) throw new Error("the signed-in account isn't known yet");
       en = await (await deps.chunk()).DeviceKeys.enroll(label, e2eAccountOf(hash));
+      // (the section closed while the setup started: no dialog over the page; the setup is cancelled below)
+      if (disposed) throw Object.assign(new Error("the panel closed"), { code: "cancelled" });
       const setup = en;
       d = stepDialog(modal(), "Set up this browser", () => stop.abort());
       const cancel = () => h("p", {}, btn("Cancel", () => stop.abort()));
@@ -283,7 +290,7 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
     } catch (e) {
       // (the person's Cancel says nothing more; a setup still finishing says so in the section)
       const code = (e as { code?: string })?.code;
-      if (!(stop.signal.aborted && code === "cancelled") && code !== "enroll_pending") outcome = enrollWords(e);
+      if (!((stop.signal.aborted || disposed) && code === "cancelled") && code !== "enroll_pending") outcome = enrollWords(e);
     } finally {
       if (en && !last) await en.cancel().catch(() => {});
       d?.close();
@@ -310,6 +317,7 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
       if (!hash) throw new Error("the signed-in account isn't known yet");
       const keys = await (await deps.chunk()).DeviceKeys.load(e2eAccountOf(hash));
       if (!keys) throw Object.assign(new Error("no device here"), { code: "no_device" });
+      if (disposed) throw Object.assign(new Error("the panel closed"), { code: "cancelled" });
       d = stepDialog(modal(), "Approve a new device", () => stop.abort());
       const cancel = () => h("p", {}, btn("Cancel", () => stop.abort()));
       d.show(line("Waiting for the new browser…"), cancel());
@@ -317,6 +325,7 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
       const a = ap;
       const code = await a.code({ signal: stop.signal });
       await ask(d, stop, [line(COMPARE_THERE), big(showCode(code)), line(`The new browser is named: ${a.device.name}`), line("Approve only if the codes are the same and you are setting up that browser yourself.")], "The codes match: approve", () => {});
+      d.show(line("Sending your approval…"));
       await a.approve();
       d.show(line("Waiting for the new browser to finish…"), cancel());
       await a.complete({ signal: stop.signal });
@@ -324,7 +333,7 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
       outcome = { text: `Added ${a.device.name}. It syncs your encrypted files once it finishes setting up.`, cls: "note" };
     } catch (e) {
       const code = (e as { code?: string })?.code, message = (e as Error)?.message ?? "";
-      if (stop.signal.aborted && code === "cancelled") outcome = null;
+      if ((stop.signal.aborted || disposed) && code === "cancelled") outcome = null;
       // (the add stored, its answer not yet certain: finished on this page's next load, never signed again)
       else if (code === "server" && /retried/.test(message)) { sent = true; outcome = { text: "The new browser's add couldn't be confirmed yet. Keep this page open, or reload it later, to finish.", cls: "note" }; }
       else outcome = { text: enrollWords(e), cls: "note error" };
@@ -402,12 +411,25 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
       }
       if (mine !== gen) return;
       if (k) {
+        // (this device's approvals whose append answer was lost: finished here too, sync on or off, SEC H2)
+        void (k as { resumeEnrollments?: () => Promise<unknown> }).resumeEnrollments?.().catch(() => {});
+        // (a setup that was finishing here has landed: sync starts for it, as when the dialog finishes)
+        if (wasPending) { wasPending = false; const hash = await deps.hash(); if (hash && !disposed) { await deps.enable().catch(() => {}); deps.reconcile(); } }
+        if (mine !== gen) return;
         out.push(line(ON_LINE));
         if (k.recoveryUnconfirmed) out.push(line(UNCONFIRMED_LINE, "note warn"));
         if (reason) out.push(line(reason));
         out.push(h("p", {}, btn("Approve a new device…", () => void approveNew())));
-      } else if (code === null || code === "no_device") out.push(line(NO_DEVICE), h("p", {}, btn("Set up this browser from another device…", () => void setUp())));
-      else if (code === "enroll_pending") out.push(line(SETUP_PENDING), h("p", {}, btn("Start over…", () => void startOver())));
+      } else if (code === null) out.push(line(NO_DEVICE), h("p", {}, btn("Set up this browser from another device…", () => void setUp())));
+      // (a device record here that the chain no longer lists: removed from another device. Setting up again needs a reset)
+      else if (code === "no_device") out.push(line(REMOVED_LINE), resetBtn());
+      else if (code === "enroll_pending") {
+        out.push(line(SETUP_PENDING), h("p", {}, btn("Start over…", () => void startOver())));
+        // (asked again every few seconds while the other device finishes: the panel follows the add when it lands)
+        wasPending = true;
+        clearTimeout(pendingTimer);
+        pendingTimer = setTimeout(() => { if (!disposed && !working) void refresh(); }, PENDING_POLL_MS);
+      }
       else if (code === "wrong_account") out.push(line(WRONG_ACCOUNT), resetBtn());
       else if (code === "forked" || code === "chain_fork" || code === "chain_reset" || code === "chain_unanchored") out.push(line(FORKED), resetBtn());
       else out.push(line("Can't check end-to-end encryption right now."));
@@ -456,6 +478,7 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
     },
     dispose: () => {
       disposed = true;
+      clearTimeout(pendingTimer);
       gen++;
     },
     busy: () => working,

@@ -91,7 +91,7 @@ window.deps = (over = {}) => ({
   modalHost: document.body,
   ...over,
 });
-window.section = (over) => { const box = document.getElementById("box"); box.replaceChildren(); window.sec = Panel.e2eSection(box, deps(over)); return window.sec; };
+window.section = (over) => { window.sec?.dispose(); const box = document.getElementById("box"); box.replaceChildren(); window.sec = Panel.e2eSection(box, deps(over)); return window.sec; };
 window.text = () => document.getElementById("box").innerText;
 window.buttons = () => [...document.querySelectorAll("#box button")].map((b) => b.textContent);
 window.click = (label) => { const b = [...document.querySelectorAll("button")].find((x) => x.textContent === label); if (!b) throw new Error("no button " + label); b.click(); return true; };
@@ -578,6 +578,65 @@ try {
       return { shown, declined, started, confirm: T.confirms.at(-1), reconciled: T.reconciled - n0 };
     })()`);
     ok(r.shown.text.includes(E.PENDING) && J(r.shown.buttons) === J(["Start over…"]) && r.declined === 0 && r.started === 1 && r.confirm === E.START_OVER && r.reconciled >= 1, "a setup still finishing: the reason, and Start over, which asks first and then clears it", r);
+  }
+
+  // ---- (review round 1) a setup finishing here is followed: the section asks again while pending, and when the add
+  // lands it says so and starts sync; this device's stored approvals are finished from the panel too
+  {
+    const r = await Q.ev(`(async () => {
+      let landed = false, resumed = 0; const n0 = { e: T.enabled, r: T.reconciled };
+      const dev = { device: { id: "d" }, recoveryUnconfirmed: false, resumeEnrollments: async () => { resumed++; return []; } };
+      const ch = { ...K, DeviceKeys: { ...K.DeviceKeys, load: async () => { if (!landed) throw Object.assign(new Error("finishing"), { code: "enroll_pending" }); return dev; } } };
+      await section({ chunk: async () => ch }).refresh();
+      const before = text();
+      landed = true;
+      for (let i = 0; i < 400 && !text().includes(Panel.ON_LINE); i++) await new Promise((r) => setTimeout(r, 25));
+      await new Promise((r) => setTimeout(r, 100));
+      return { before: before.includes(S.SETUP_PENDING), after: text().includes(Panel.ON_LINE), enabled: T.enabled - n0.e, reconciled: T.reconciled - n0.r, resumed };
+    })()`);
+    ok(r.before && r.after && r.enabled === 1 && r.reconciled >= 1 && r.resumed >= 1, "a setup finishing here: the section asks again by itself, and when the add lands says it's on and starts sync once; stored approvals are resumed from the panel", r);
+  }
+
+  // ---- (review round 1) a browser whose device was removed elsewhere: said, with Reset (never a setup that can't work)
+  {
+    const r = await Q.ev(`(async () => {
+      const ch = { ...K, DeviceKeys: { ...K.DeviceKeys, load: async () => { throw Object.assign(new Error("removed"), { code: "no_device" }); } } };
+      await section({ chunk: async () => ch }).refresh();
+      return { text: text(), buttons: buttons() };
+    })()`);
+    ok(r.text.includes(await P.ev(`Panel.REMOVED_LINE`)) && J(r.buttons) === J(["Reset this device…"]), "a device here the chain no longer lists: the words, and Reset; no setup offered", r);
+  }
+
+  // ---- (review round 1) a name of 64 characters ending in an emoji is kept whole; the setup starts
+  {
+    const r = await Q.ev(`(async () => {
+      T.label = "a".repeat(63) + "\u{1F600}"; let named = null;
+      const ch = { ...K, DeviceKeys: { ...K.DeviceKeys, load: (...a) => K.DeviceKeys.load(...a), enroll: (name, ...a) => { named = name; return K.DeviceKeys.enroll(name, ...a); } } };
+      await section({ chunk: async () => ch }).refresh();
+      click("Set up this browser from another device…");
+      for (let i = 0; i < 200 && !bigOf(); i++) await new Promise((r) => setTimeout(r, 25));
+      const shown = !!bigOf();
+      if (dlg()) click("Cancel");
+      for (let i = 0; i < 200 && (dlg() || sec.busy()); i++) await new Promise((r) => setTimeout(r, 25));
+      return { shown, named, errors: document.querySelectorAll("#box .error").length };
+    })()`);
+    ok(r.shown && r.named === "a".repeat(63) + "\u{1F600}" && r.errors === 0, "a 64-character name ending in an emoji: kept whole (never cut inside the emoji), and the setup code shown", { shown: r.shown, len: r.named && [...r.named].length, errors: r.errors });
+  }
+
+  // ---- (review round 1) the section closed while the setup starts: no dialog over the page, nothing left pending
+  {
+    const r = await Q.ev(`(async () => {
+      T.label = null; let open; const gate = new Promise((ok) => { open = ok; });
+      const ch = { ...K, DeviceKeys: { ...K.DeviceKeys, load: (...a) => K.DeviceKeys.load(...a), enroll: async (...a) => { await gate; return K.DeviceKeys.enroll(...a); } } };
+      const s = section({ chunk: async () => ch }); await s.refresh();
+      click("Set up this browser from another device…");
+      await new Promise((r) => setTimeout(r, 100));
+      s.dispose(); open();
+      for (let i = 0; i < 200 && s.busy(); i++) await new Promise((r) => setTimeout(r, 25));
+      await new Promise((r) => setTimeout(r, 300));
+      return { dialog: !!dlg(), pending: (await pendingN()).length, busy: s.busy() };
+    })()`);
+    ok(!r.dialog && r.pending === 0 && !r.busy, "the section closed while the setup started: no dialog opens, nothing is left pending", r);
   }
 
   // ---- the E2E routes off: no section at all
