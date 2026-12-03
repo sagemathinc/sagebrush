@@ -1,0 +1,7 @@
+{
+ "lib/codecs.py :: __getattr__ :: raise NotImplementedError(\"codecs.escape_decode is unavailable\") #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "Named refusals for unsupported pickle capabilities."
+ }
+}
