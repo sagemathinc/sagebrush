@@ -9550,10 +9550,11 @@ def Eltseq(x):
     if isinstance(x, _MVectorSpace):
         raise _bad_types("Eltseq", (x,))
     if isinstance(x, _MFFMat):
-        # (over a finite field: its entries row by row, in the field)
-        return MSeq([c for row in x.M._rows for c in row])
+        # (over a finite field: its entries row by row, the field their universe, kept when the sequence is
+        # emptied, as Magma's)
+        return MSeq([c for row in x.M._rows for c in row], x.F)
     if isinstance(x, _MFFVec):
-        return MSeq(list(x.v))
+        return MSeq(list(x.v), x.F)
     if isinstance(x, _smat.Matrix):
         # (its entries, row by row, in its ring, as Magma's; not its rows)
         return MSeq([c for row in x.rows() for c in row], BaseRing(x))
