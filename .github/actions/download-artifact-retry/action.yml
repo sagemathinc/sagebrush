@@ -1,0 +1,57 @@
+name: download artifact, retried
+description: >-
+  actions/download-artifact with up to three attempts, 20 s and then 60 s apart, for a network failure of the download
+  itself (a merge_group run failed on an ECONNRESET there, Dec 1 2026).  Only the download is retried, never a test.  A
+  download that fails three times fails the step; a named artifact that doesn't exist is such a failure.  A pattern that
+  matches nothing isn't one: download-artifact succeeds with no artifacts, as without this wrapper, and the job that
+  reads them says so.  The retries key on each attempt's outcome, which stays "failure" under continue-on-error (its
+  conclusion reads "success").  The inputs are download-artifact's.
+inputs:
+  name:
+    description: "the artifact's name (download-artifact's name)"
+    required: false
+    default: ""
+  pattern:
+    description: "download-artifact's pattern"
+    required: false
+    default: ""
+  merge-multiple:
+    description: "download-artifact's merge-multiple"
+    required: false
+    default: "false"
+  path:
+    description: "download-artifact's path"
+    required: true
+runs:
+  using: composite
+  steps:
+    - id: first
+      continue-on-error: true
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      with:
+        name: ${{ inputs.name }}
+        pattern: ${{ inputs.pattern }}
+        merge-multiple: ${{ inputs.merge-multiple }}
+        path: ${{ inputs.path }}
+    - if: steps.first.outcome == 'failure'
+      shell: bash
+      run: echo "the artifact download failed; again in 20 s" && sleep 20
+    - id: second
+      if: steps.first.outcome == 'failure'
+      continue-on-error: true
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      with:
+        name: ${{ inputs.name }}
+        pattern: ${{ inputs.pattern }}
+        merge-multiple: ${{ inputs.merge-multiple }}
+        path: ${{ inputs.path }}
+    - if: steps.second.outcome == 'failure'
+      shell: bash
+      run: echo "the artifact download failed twice; a last time in 60 s" && sleep 60
+    - if: steps.second.outcome == 'failure'
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      with:
+        name: ${{ inputs.name }}
+        pattern: ${{ inputs.pattern }}
+        merge-multiple: ${{ inputs.merge-multiple }}
+        path: ${{ inputs.path }}

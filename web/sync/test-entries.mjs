@@ -394,7 +394,8 @@ function deferredAt(s, op, page) {
 }
 
 // ---- the index's host bounds in the limits census (LIMITS on #913): each IX_*_MAX line a registered site, and the IX
-// object only their names; negative controls: a bound added or changed fails the census, and a literal in IX fails here
+// object only their names; negative controls: a bound added or changed fails the census, and a literal in IX fails here.
+// (Only this file's keys, unregistered or stale: the rest of the census, the sweep's included, is the census job's.)
 {
   const root = join(here, "..", "..");
   const census = (patch) => {
@@ -404,11 +405,15 @@ def read(p, rev=None):
     t = orig(p, rev)
     return (${patch}) if p == 'web/sync/entries.ts' else t
 L.read = read
-print(json.dumps(L.check()['problems']))`;
+mine = lambda k: k.startswith('web/sync/entries.ts :: ')
+reg, base = L.load(), L.baseline_keys()
+now = {k for k, _, _ in L.sites()}
+print(json.dumps({'unregistered': sorted(k for k in now if mine(k) and k not in reg and L.short(k) not in base),
+                  'stale': sorted(k for k in reg if mine(k) and k not in now)}))`;
     return JSON.parse(execFileSync("python3", ["-c", py], { cwd: root, encoding: "utf8" }));
   };
   const clean = census("t");
-  ok(Object.values(clean).every((v) => v.length === 0), "the census: web/sync/entries.ts's sites all registered: " + JSON.stringify(clean).slice(0, 200));
+  ok(clean.unregistered.length === 0 && clean.stale.length === 0, "the census: web/sync/entries.ts's sites all registered, none stale: " + JSON.stringify(clean).slice(0, 200));
   const added = census(`t + "\\nexport const IX_NEW_MAX = 3;\\n"`);
   ok(added.unregistered.some((k) => k.includes("IX_NEW_MAX = 3")), "a bound added (IX_NEW_MAX) is an unregistered site: " + added.unregistered.length);
   const changed = census(`t.replace("IX_VISITS_MAX = 25_000", "IX_VISITS_MAX = 30_000")`);
