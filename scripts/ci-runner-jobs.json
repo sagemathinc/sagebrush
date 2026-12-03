@@ -4,9 +4,10 @@
   "workflow": ".github/workflows/ci.yml",
   "events": [
     "merge_group",
-    "push refs/heads/master"
+    "push refs/heads/master",
+    "pull_request"
   ],
-  "pull_request": "this repository's own pull requests only (head.repo.full_name == the repository), under SB_CI_RUNNER_PR, a second label with its own pool and budget; a fork's or a deleted fork's stays on GitHub's runners. William, Dec 1 2026; the coordinator's approval, Dec 3 2026.",
+  "_pull_request": "pull_request: this repository's own pull requests only (head and base repository this one, head not a fork; the hook checks the payload), under SB_CI_RUNNER_PR, a second label with its own pool and budget; a fork's or a deleted fork's stays on GitHub's runners. William, Dec 1 2026; the coordinator's approval, Dec 3 2026.",
   "jobs": [
     "census",
     "changes",

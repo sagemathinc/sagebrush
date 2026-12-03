@@ -26,9 +26,11 @@ let n = 0;
 // ---- the list itself
 assert.equal(spec.repository, "sagemathinc/sagebrush");
 assert.equal(spec.workflow, ".github/workflows/ci.yml");
-assert.deepEqual(spec.events, ["merge_group", "push refs/heads/master"]);
+assert.deepEqual(spec.events, ["merge_group", "push refs/heads/master", "pull_request"]);
 assert.deepEqual(spec.not_for, { "wasm-modules": ["push refs/heads/master"] });
-assert.match(spec.pull_request, /^this repository's own pull requests only \(head\.repo\.full_name == the repository\), under SB_CI_RUNNER_PR/);
+// (the runners' hook admits pull_request only for this repository's own pull requests, from the payload; ci.yml routes
+// them only under SB_CI_RUNNER_PR)
+assert.match(spec._pull_request, /^pull_request: this repository's own pull requests only \(head and base repository this one, head not a fork; the hook checks the payload\), under SB_CI_RUNNER_PR/);
 assert.deepEqual(spec.jobs, [...new Set(spec.jobs)].sort(), "the jobs, sorted, once each");
 n += 5;
 
