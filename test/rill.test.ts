@@ -482,6 +482,15 @@ cases = {
   # double), the values, and the dimnames' strings made from numbers (here 50 of them)
   "array(x, 50, list(x))": (32 + 64) + 50 * 32 + 50 * 136,
   "array(x, c(5, 10))": 2 * (32 + 64) + 50 * 32,
+  # (#3572's review) pretty: its 7 values only (0 to 60), x's range found in one pass in constant space;
+  # .pretty: l, u and n; with bounds = FALSE ns, nu, unit and n; nclass.Sturges: its count
+  "pretty(z)": 7 * 64,
+  # (an integer result, 1000 to 1050 by 10: the 6 values built as doubles under their reservation, then their
+  # integer copy beside them; c()'s own reservation has closed by then)
+  "pretty(c(1001, 1050))": 6 * 64 + 6 * 32,
+  ".pretty(z)": 2 * 64 + 32,
+  ".pretty(z, bounds = FALSE)": 3 * 64 + 32,
+  "nclass.Sturges(z)": 64,
   # a list's print: the largest leaf's layout (as print(x) of it) and its longest tag, built then written with its
   # newline; the tag $ and the quoted t t ... t is 1,006 characters, [[k]] 5; three equal leaves are one leaf's peak, not three
   "print(lt)": 136 + 24 + 2 * (1 * (24 + 1) + 1 * len("[1] ")) + 2 * (1006 + 1),
