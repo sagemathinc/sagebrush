@@ -13,6 +13,7 @@ import { makeNoise } from "./fleet/channel/noise-core.mjs";
 import { nobleCrypto, x25519GenerateNoble } from "./fleet/channel/crypto-noble.mjs";
 import { prologueBytes } from "./fleet/channel/prologue.mjs";
 import { streams } from "./fleet/channel/streams.mjs";
+import { decodeFrame, decodeSt } from "./fleet/channel/frames.mjs";
 
 const here = new URL(".", import.meta.url).pathname;
 let failures = 0;
@@ -26,7 +27,9 @@ const device = { id: core.newId(), seed: core.b64(seed) };
 const hostKey = x25519GenerateNoble(), fleet = core.newId(), host = core.newId();
 const { responder } = makeNoise(nobleCrypto);
 const seen = [];
-const files = { tree: new Map(), rev: 0, seen: [], mode: null, ends: [], socketsClosed: 0 };
+// (each files stream and each host socket is numbered as it opens, so a row checks its OWN stream's end and its OWN
+//  socket's close, never one left over from the row before)
+const files = { tree: new Map(), rev: 0, seen: [], mode: null, ends: [], wire: [], streams: 0, sockets: 0, socketsClosed: new Set() };
 
 // ---- the host: one session per socket, after checking the open as the listener would
 const hostServer = Bun.serve({ port: 0, hostname: "127.0.0.1",
@@ -36,11 +39,12 @@ const hostServer = Bun.serve({ port: 0, hostname: "127.0.0.1",
       const q = new URL(ws.data.url).searchParams;
       const prologue = { fleet: q.get("fleet"), aud: q.get("aud"), session: q.get("session"), host: q.get("host"), agent: q.get("agent"),
         browser_gen: Number(q.get("browser_gen")), host_gen: Number(q.get("host_gen")), resume_n: Number(q.get("resume_n")) };
+      ws.data.sid = ++files.sockets;
       ws.data.suite = q.get("suite");
       ws.data.prologue = prologue;
       ws.data.R = responder({ s: hostKey, prologue: prologueBytes(prologue), suite: ws.data.suite });
     },
-    close() { files.socketsClosed++; },
+    close(ws) { files.socketsClosed.add(ws.data.sid); },
     async message(ws, m) {
       const u = new Uint8Array(typeof m === "string" ? new TextEncoder().encode(m) : m);
       if (ws.data.link) return ws.data.link.deliver(u);
@@ -63,7 +67,8 @@ const hostServer = Bun.serve({ port: 0, hostname: "127.0.0.1",
         // (a files stream: an in-memory tree; files.mode makes the host misbehave for a row; files.seen records
         //  each request as it arrives, files.ends how each stream ended on this side)
         s.handle("files", async (st) => {
-          st.closed.then((c) => files.ends.push(c.reason));
+          const stream = ++files.streams;
+          st.closed.then((c) => files.ends.push({ stream, reason: c.reason, detail: c.detail }));
           // (an answer before any request: no id, nothing in flight on the page)
           if (files.mode === "unsolicited") await st.send(core.enc(JSON.stringify({ ok: true, result: null })));
           for await (const b of st) {
@@ -92,7 +97,11 @@ const hostServer = Bun.serve({ port: 0, hostname: "127.0.0.1",
             } else await answer({ ok: false, error: "bad_form" });
           }
         }, { accept: () => true });
-        ws.data.link = s.attach({ cipher: { send: r2.send, receive: r2.receive }, sink: { write: (ct, cb) => { ws.send(ct); queueMicrotask(() => cb?.(null)); return true; }, once() {}, end: () => ws.close(1000), destroy: () => ws.close() } });
+        // (the host's receive, wrapped to record each stream close the page sends as it came on the wire: the streams
+        //  core resolves a stream's closed with its reason only, and the page's detail is what F-4 checks)
+        const record = (pt) => { try { const f = decodeFrame(pt); if (f.kind === "st" && f.nfrag === 1) { const v = decodeSt(f.body, "client"); if (v.op === "close") files.wire.push({ sid: ws.data.sid, stream: v.stream, reason: v.reason, detail: v.detail }); } } catch {} return pt; };
+        const receive = { decrypt: (ad, ct) => record(r2.receive.decrypt(ad, ct)) };
+        ws.data.link = s.attach({ cipher: { send: r2.send, receive }, sink: { write: (ct, cb) => { ws.send(ct); queueMicrotask(() => cb?.(null)); return true; }, once() {}, end: () => ws.close(1000), destroy: () => ws.close() } });
       } catch (e) { seen.push({ error: String(e?.message ?? e) }); ws.close(1008); }
     },
   },
@@ -173,26 +182,32 @@ try {
     files.seen.length = 0;
     const r3 = await fx(`const out = await Promise.all([1, 2, 3].map((i) => f.call("workspace.read", { path: "/a.txt" }).then((r) => i + ":" + r.content.text))); return out;`);
     ok(JSON.stringify(r3) === '["1:hello","2:hello","3:hello"]' && JSON.stringify(files.seen.map((q) => q.id)) === "[1,2,3]", "F-3: calls made together are sent in order, and each gets its own reply (by id)", { r3, ids: files.seen.map((q) => q.id) });
+    // (the end of the first files stream opened after `after`: waited for, up to 5 s)
+    const endOf = async (after) => { for (const t = Date.now(); Date.now() - t < 5000; await new Promise((r) => setTimeout(r, 50))) { const e = files.ends.find((x) => x.stream > after); if (e) return e; } return null; };
+    // (the stream close the page sent on socket `sid`, as it came on the wire: its reason and its detail)
+    const wireOf = async (sid) => { for (const t = Date.now(); Date.now() - t < 5000; await new Promise((r) => setTimeout(r, 50))) { const w = files.wire.find((x) => x.sid === sid); if (w) return w; } return null; };
     for (const mode of ["wrong-id", "not-json", "bad-ok", "no-result", "no-error", "bad-utf8"]) {
       files.mode = mode;
-      const before = files.ends.length;
+      const before = files.streams, sid = files.sockets + 1;
       const r4 = await fx(`const a = f.call("workspace.list", { folder: "/" }).then(() => "ok", (e) => e.code); const b = f.call("workspace.list", { folder: "/" }).then(() => "ok", (e) => e.code); return [await a, await b];`);
-      ok(JSON.stringify(r4) === '["protocol","protocol"]' && files.ends[before] === "error", `F-4 (${mode}): an answer that isn't the request's, or not of its shape, ends the stream "error" on the host: the call and every waiting one fail "protocol"`, { r4, ends: files.ends.slice(before) });
+      const end = await endOf(before), wire = await wireOf(sid);
+      ok(JSON.stringify(r4) === '["protocol","protocol"]' && end?.stream === before + 1 && end.reason === "error" && wire?.reason === "error" && wire.detail === "protocol", `F-4 (${mode}): an answer that isn't the request's, or not of its shape, ends THAT stream: the page closes it { reason "error", detail "protocol" } on the wire, and the call and every waiting one fail "protocol"`, { r4, end, wire });
     }
     {
       // (an answer with nothing in flight: the call made after it fails "protocol", by that check's name)
       files.mode = "unsolicited";
-      const before = files.ends.length;
+      const before = files.streams, sid = files.sockets + 1;
       const r = await fx(`await new Promise((r) => setTimeout(r, 500)); return f.call("workspace.list", { folder: "/" }).then(() => "ok", (e) => e.code);`);
-      ok(r === "protocol" && files.ends[before] === "error", "F-4 (unsolicited): an answer before any request ends the stream \"error\"; the next call fails \"protocol\"", { r, ends: files.ends.slice(before) });
+      const end = await endOf(before), wire = await wireOf(sid);
+      ok(r === "protocol" && end?.stream === before + 1 && end.reason === "error" && wire?.reason === "error" && wire.detail === "protocol", "F-4 (unsolicited): an answer before any request ends that stream, closed { \"error\", \"protocol\" } on the wire; the next call fails \"protocol\"", { r, end, wire });
     }
     {
       // (a fault ends the session too: the host's socket closes though the page never calls close())
       files.mode = "bad-ok";
-      const closedBefore = files.socketsClosed;
+      const sid = files.sockets + 1;
       const r = await P.ev(`(async () => { const { openHostFiles } = await import("/fleet-channel.js"); const f = await openHostFiles(${JSON.stringify(channel)}); return f.call("workspace.list", { folder: "/" }).then(() => "ok", (e) => e.code); })()`);
-      for (const t = Date.now(); files.socketsClosed === closedBefore && Date.now() - t < 5000; ) await new Promise((r) => setTimeout(r, 50));
-      ok(r === "protocol" && files.socketsClosed > closedBefore, "F-6: a protocol fault closes the session as well as the stream: the host's socket closes without the page's close()", { r, closed: files.socketsClosed - closedBefore });
+      for (const t = Date.now(); !files.socketsClosed.has(sid) && Date.now() - t < 5000; ) await new Promise((r) => setTimeout(r, 50));
+      ok(r === "protocol" && files.sockets === sid && files.socketsClosed.has(sid), "F-6: a protocol fault closes the session as well as the stream: THIS row's socket on the host closes without the page's close()", { r, sid, opened: files.sockets, closed: files.socketsClosed.has(sid) });
     }
     files.mode = null;
     const r5 = await fx(`try { await f.call("workspace.write", { path: "/big", content: { text: "x".repeat(1100 * 1024) } }); return null; } catch (e) { return e.code; }`);
