@@ -1005,6 +1005,10 @@
   "builtin:prettyNum": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
+  },
+  "builtin:rank": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
   }
  }
 }
