@@ -295,11 +295,105 @@ def generic_alias_lookup_by_non_str():
     return raises(lambda: type(list[int]).__getattribute__(list[int], 1))
 
 
+class _Folded(str):
+    # (hashes and compares as its lower-case spelling: finds a key spelled otherwise)
+    def __hash__(self):
+        return hash(self.lower())
+
+    def __eq__(self, other):
+        return self.lower() == other.lower()
+
+
+class _Twin(str):
+    # (payload '__args__', hashing and comparing as '__origin__')
+    def __hash__(self):
+        return hash('__origin__')
+
+    def __eq__(self, other):
+        return other == '__origin__'
+
+
+class _EqRaises(str):
+    __hash__ = str.__hash__
+
+    def __eq__(self, other):
+        raise ValueError('eq')
+
+
+class _Counted(str):
+    calls = 0
+
+    def __hash__(self):
+        _Counted.calls += 1
+        return hash(self.lower())
+
+    def __eq__(self, other):
+        return self.lower() == other.lower()
+
+
+class _Parent:
+    answer = 42
+
+    def meth(self):
+        return 'meth'
+
+
+class _Child(_Parent):
+    pass
+
+
+def _four(obj, n):
+    # (getattr, getattr with a default, attrgetter, the type's __getattribute__)
+    def one(f):
+        try:
+            v = f()
+        except Exception as e:
+            return '%s: %s' % (type(e).__name__, e)
+        return v if isinstance(v, (int, str, type(None))) else getattr(v, '__qualname__', type(v).__name__)
+    return (one(lambda: getattr(obj, n)), one(lambda: getattr(obj, n, 'default')),
+            one(lambda: operator.attrgetter(n)(obj)), one(lambda: type(obj).__getattribute__(obj, n)))
+
+
+def _counted(obj, n):
+    _Counted.calls = 0
+    v = getattr(obj, _Counted(n), 'default')
+    return (n, v if isinstance(v, (int, str)) else getattr(v, '__qualname__', '?'), _Counted.calls)
+
+
+def super_attrs_by_equal_name():
+    # (the MRO walk and the super object's own attributes find a key spelled otherwise that the name's hash and
+    # equality match; a failing comparison raises in the walk and finds nothing among its own)
+    c = _Child()
+    rows = [getattr(super(_Child, c), _Folded('ANSWER'), 'default')]
+    for label, s in (('bound', super(_Child, c)), ('unbound', super(_Child)), ('type', super(_Child, _Child))):
+        for n in (_Folded('ANSWER'), _Folded('METH'), _Folded('__THISCLASS__'), _Folded('__SELF__'),
+                  _Folded('__SELF_CLASS__'), _Folded('__CLASS__'), _Folded('MISSING'), _EqRaises('answer'),
+                  _EqRaises('__thisclass__')):
+            rows.append((label, type(n).__name__[1:], str.__str__(n)) + _four(s, n))
+    rows += [_counted(super(_Child, c), n) for n in ('answer', '__thisclass__', 'missing')]
+    rows += [_counted(super(_Child), n) for n in ('answer', '__thisclass__')]
+    return rows
+
+
+def generic_alias_attrs_by_equal_name():
+    # (the alias's own attributes by the type lookup, and the origin's by type_getattro's, find a key spelled
+    # otherwise that the name's hash and equality match; a failing comparison finds nothing)
+    from types import GenericAlias
+    rows = [getattr(GenericAlias(_Parent, int), _Folded('ANSWER'), 'default'), getattr(list[int], _Twin('__args__'), 'default')]
+    for label, a in (('Parent', GenericAlias(_Parent, int)), ('list', list[int])):
+        for n in (_Folded('ANSWER'), _Folded('METH'), _Folded('__CLASS__'), _Folded('__ORIGIN__'), _Twin('__args__'),
+                  _EqRaises('answer'), _EqRaises('__args__')):
+            rows.append((label, type(n).__name__[1:], str.__str__(n)) + _four(a, n))
+    rows += [_counted(GenericAlias(_Parent, int), n) for n in ('answer', 'missing', '__origin__')]
+    return rows
+
+
 CASES = (attr_path, attr_weakref, attr_metadata, attr_subclass, weakref_native_bases, namespace_marker_kept,
          str_alias_names, weakref_native_descendants, hook_gets_the_name, attribute_error_keywords,
          basic_weakref_shared, no_weakref_on_varsize, failed_class_lookup_metadata,
          super_attrs_by_str_subclass_name, generic_alias_attrs_by_str_subclass_name,
-         generic_alias_attrs_by_custom_hash_name, super_attrs_by_custom_hash_name, generic_alias_lookup_by_non_str)
+         generic_alias_attrs_by_custom_hash_name, super_attrs_by_custom_hash_name, generic_alias_lookup_by_non_str,
+         super_attrs_by_equal_name, generic_alias_attrs_by_equal_name)
 
 for i, case in enumerate(CASES, 1):
     if len(sys.argv) == 1 or str(i) in sys.argv[1:]:

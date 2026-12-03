@@ -854,13 +854,15 @@ function metaHookCall(f: any, cls: any, meta: any, name: any): any {
   const get = lookupType(typeOf(f), "__get__");
   return get !== undefined ? callObj(callDescrGet(get, f, cls, meta), [name]) : callObj(f, [name]);
 }
-export function typeGetattr(cls: PyType, name: string, dflt?: any): any {
+// (`find`: the lookup along a class's MRO, by default the name's own; types.ts's ga_getattro gives a str
+// subclass's, by its hash and equality)
+export function typeGetattr(cls: PyType, name: string, dflt?: any, find: (c: PyType) => any = (c) => lookupType(c, name)): any {
   const meta = (cls as any).$meta ?? T.type;
-  const md = lookupType(meta, name);
+  const md = find(meta);
   // (a metaclass data descriptor wins only with a getter, as CPython's type_getattro: a set-only one leaves the
   // class's own value)
   if (md !== undefined && isDataDescriptor(md) && (typeof md !== "object" || md === null || lookupType(typeOf(md), "__get__") !== undefined)) return descrGet(md, cls, meta);
-  const d = lookupType(cls, name);
+  const d = find(cls);
   if (d !== undefined) {
     if (typeof d === "function") return unboundFunction(d); // functions on a class are plain functions (builtin ones check their receiver)
     if (d !== null && typeof d === "object") {
