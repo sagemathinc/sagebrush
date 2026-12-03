@@ -134,8 +134,8 @@ Whether a job waits for `engine-wasm` follows from that decision, never from dis
   covers the engine jobs, `checks` (the size records), node-tests, web-browser and modes, all of which can exercise
   the engine. Then:
   - **the artifact matches the PR's pin:** the jobs run pinned (the artifact is the pinned bytes);
-  - **it doesn't, on a pull request:** only the named engine test jobs (`engine-node`, `engine-language`,
-    `engine-modes`) run, in fresh mode, labelled, to show the author what the change does. `checks` (the size
+  - **it doesn't, on a pull request:** only the named engine test jobs (`node-tests` and `language-node` on the engine pass, which
+    replaced `engine-node` and `engine-language`, and `engine-modes`) run, in fresh mode, labelled, to show the author what the change does. `checks` (the size
     gate), and every other reader, fail with "the pin is stale: commit the pins.json lines this run printed".
   - **it doesn't, on a dispatch (the landing gate), a master push or the schedule:** an error, as today's
     `check-fresh-wasm.mjs`.
