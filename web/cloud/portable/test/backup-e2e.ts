@@ -292,6 +292,10 @@ await refusedRestore("the record's sha256 changed", editRec((x) => (x.sha256 = "
 await refusedRestore("the record's source changed", editRec((x) => (x.source.assets_n = 99)), /isn't authenticated/);
 await refusedRestore("the record's drill flag changed", editRec((x) => (x.drill = true)), /isn't authenticated/);
 await refusedRestore("the record's MAC changed", editRec((x) => (x.mac = x.mac.slice(0, -2) + (x.mac.endsWith("AA") ? "AB" : "AA"))), /isn't authenticated/);
+// (the MAC's last character carries 4 bits and 2 unused ones: setting an unused bit spells the same bytes another way,
+// which must be refused too, or the record's text can change and still pass)
+const B64U = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+await refusedRestore("the record's MAC spelled another way (the same bytes)", editRec((x) => (x.mac = x.mac.slice(0, -1) + B64U[B64U.indexOf(x.mac.slice(-1)) + 1])), /isn't authenticated/);
 await refusedRestore("an extra field in the record", editRec((x) => ((x as unknown as Record<string, unknown>).extra = 1)), /unexpected fields/);
 // (a swapped archive: another genuine backup's ciphertext under this id's record)
 const b2 = run(["backup", "--data", site, "--to", bk]);

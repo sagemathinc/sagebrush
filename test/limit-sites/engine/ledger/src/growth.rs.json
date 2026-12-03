@@ -1,0 +1,6 @@
+{
+ "engine/ledger/src/growth.rs :: reserve_growth :: Err(refusal(what, bind, w.unwrap_or(u64::MAX), live, outstanding, retired)) #0": {
+  "class": "none",
+  "owner": "engine memory ledger, no-cliffs C-2b (@sagebrush-magma)"
+ }
+}

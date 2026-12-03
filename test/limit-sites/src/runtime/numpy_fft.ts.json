@@ -1,0 +1,22 @@
+{
+ "src/runtime/numpy_fft.ts :: cacheBound :: const cacheBound = () => Math.min(fftCacheMax, ARRAY_LIMITS.bytes); #0": {
+  "class": "none",
+  "owner": "NumPy shim/runtime memory",
+  "reason": "the FFT table cache's retention bound (and its test hook): evicts or skips caching a table, refuses nothing"
+ },
+ "src/runtime/numpy_fft.ts :: cs2pi :: let fftCacheMax = 2 ** 32; #0": {
+  "class": "none",
+  "owner": "NumPy shim/runtime memory",
+  "reason": "the FFT table cache's retention bound (and its test hook): evicts or skips caching a table, refuses nothing"
+ },
+ "src/runtime/numpy_fft.ts :: setFftCacheBytes :: const was = fftCacheMax; #0": {
+  "class": "none",
+  "owner": "NumPy shim/runtime memory",
+  "reason": "the FFT table cache's retention bound (and its test hook): evicts or skips caching a table, refuses nothing"
+ },
+ "src/runtime/numpy_fft.ts :: setFftCacheBytes :: fftCacheMax = n; #0": {
+  "class": "none",
+  "owner": "NumPy shim/runtime memory",
+  "reason": "the FFT table cache's retention bound (and its test hook): evicts or skips caching a table, refuses nothing"
+ }
+}

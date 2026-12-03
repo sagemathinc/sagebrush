@@ -77,9 +77,10 @@ for (const env of [{ CHANGES: 'skipped', RESULTS: 'skipped' }, { CHANGES: 'failu
   { CHANGES: 'success', RESULTS: 'success failure' }, { CHANGES: 'success', RESULTS: 'success cancelled' }])
   assert.notEqual(guard(ciGuard, env), 0);
 const appGuard = app.jobs['app-ci'].steps[0];
-const passingApp = { EVENT: 'merge_group', PAGE: 'success', APP: 'success', WASM_CHANGES: 'success', WASM: 'success' };
+// (in the merge queue the page is built and the desktop builds are not: they run on master's push and nightly)
+const passingApp = { EVENT: 'merge_group', PAGE: 'success', APP: 'skipped', WASM_CHANGES: 'success', WASM: 'success' };
 assert.equal(guard(appGuard, passingApp), 0);
-for (const env of [{ PAGE: 'skipped' }, { APP: 'failure' }, { WASM_CHANGES: 'skipped' }, { WASM: 'failure' }])
+for (const env of [{ PAGE: 'skipped' }, { APP: 'success' }, { APP: 'failure' }, { WASM_CHANGES: 'skipped' }, { WASM: 'failure' }])
   assert.notEqual(guard(appGuard, { ...passingApp, ...env }), 0);
 console.log('PASS: required workflow triggers and aggregate failure/skip guards');
 

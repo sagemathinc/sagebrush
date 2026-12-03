@@ -115,14 +115,21 @@ assert.equal(ci.jobs.webkit["runs-on"], "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
 // (engine-cpython, for now: under a job container's memory limit the engine's memory guard counts reclaimable page
 // cache as live use; back on the list once the guard's ledger fix merges)
 assert.equal(ci.jobs["engine-cpython"]["runs-on"], "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}");
+// (engine-native, the native addon's CI (scripts/native-ci.sh: two addon builds and the corpora on the native engine):
+// GitHub's runners until it has passed a canary on the one-job spot VMs and is on the runner list)
+assert.equal(ci.jobs["engine-native"]["runs-on"], "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}");
 // (the jobs that failed the Q7 canary on the r18.9 image, run 46456216150, or were skipped there: GitHub's runners until
-// they pass Q7 on r18.10; the partial return of the pool, @sagebrush's approval, Dec 1 2026)
-const Q7_HOSTED = ["checks", "ci", "engine-language", "engine-node", "export-controls", "language-node", "lookalike-controls", "node-tests", "size-gate", "web-browser"];
+// they pass on the one-job spot VMs; the partial return of the pool, @sagebrush's approval, Dec 1 2026. Batch 1, the
+// plain node jobs, moved once the one-job VMs gave node GitHub's default heap (@sagebrush, Dec 1 2026); web-browser stays
+// on GitHub's runners until Chrome layout parity is shown.)
+// (export-controls and lookalike-controls run only on the nightly schedule and long dispatches, which GitHub's runners
+// keep: moving them would change nothing a merge group runs, and a merge-group canary couldn't test them)
+const Q7_HOSTED = ["checks", "export-controls", "lookalike-controls", "web-browser"];
 for (const name of Q7_HOSTED) {
   assert.equal(ci.jobs[name]["runs-on"], "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}", `${name}: GitHub's runners until it passes Q7`);
   assert.ok(!spec.jobs.includes(name), `${name}: not on the runner list until it passes Q7`);
 }
-assert.ok(!spec.jobs.includes("wasm-publish") && !spec.jobs.includes("wasm-pins") && !spec.jobs.includes("webkit") && !spec.jobs.includes("engine-cpython") && !spec.jobs.includes("nightly-report") && spec.jobs.length === Object.keys(ci.jobs).length - 7 - Q7_HOSTED.length);
+assert.ok(!spec.jobs.includes("wasm-publish") && !spec.jobs.includes("wasm-pins") && !spec.jobs.includes("webkit") && !spec.jobs.includes("engine-cpython") && !spec.jobs.includes("nightly-report") && !spec.jobs.includes("engine-native") && spec.jobs.length === Object.keys(ci.jobs).length - 8 - Q7_HOSTED.length);
 n += 8 + Q7_HOSTED.length;
 // (the pinned bytes are what master's push builds, publishes and commits, so that push never moves those three jobs to
 // the pool, whatever the variables: design/wasm-artifacts.md section 13; the SEC review of #2473, P2)
@@ -153,4 +160,32 @@ assert.match(labelStep, /command -v gh > \/dev\/null \|\| \{ echo "::error::[^"]
 assert.match(labelStep, /labels=\$\(gh api "repos\/\$GITHUB_REPOSITORY\/issues\/\$n\/labels" --jq '\[\.\[\]\.name\]'\) \|\| \{ echo "::error::[^"]*"; exit 1; \}/, "size-gate: a failed labels call is an error");
 assert.ok(!/gh api[^\n]*\| *jq -e/.test(labelStep), "size-gate: gh's output isn't piped straight into the test (a failed call would read as no label)");
 n += 3;
+// node-tests (with the former engine-node, #3290) runs on every pull request (William, Dec 2 2026): gated on ci-paths'
+// node_tests, which the changes job passes on, and evaluated, not only matched
+assert.match(ci.jobs["node-tests"].if, /needs\.changes\.outputs\.node_tests == 'true'/, "node-tests: gated on node_tests");
+assert.equal(ci.jobs.changes.outputs.node_tests, "${{ steps.paths.outputs.node_tests }}");
+n += 2;
+const gate = (job, { outputs, results = {} }) => {
+  // (a job name with a hyphen, needs.wasm-modules, read as needs["wasm-modules"])
+  const expr = ci.jobs[job].if.replace(/^\$\{\{|\}\}$/g, "").replace(/needs\.([a-z0-9]+(?:-[a-z0-9]+)+)/g, 'needs["$1"]');
+  const needs = { changes: { result: "success", outputs: { ...outputs } } };
+  for (const [k, v] of Object.entries(results)) needs[k] = { result: v };
+  // (the expression syntax these gates use: GitHub's ==/!=, &&, ||, !, and three functions; strings compared as strings)
+  const f = new Function("needs", "github", "vars", "cancelled", "contains", "fromJSON", `return (${expr});`);
+  return f(needs, { repository: "sagemathinc/sagebrush" }, { CI_RUNNER: "" }, () => false, (a, x) => a.includes(x), JSON.parse);
+};
+// (a docs-only pull request: node and engine_full off, node_tests on; engine-wasm and wasm-modules skipped)
+const docsOnly = { node: "false", engine_full: "false", node_tests: "true" };
+const skipped = { "wasm-modules": "skipped", "engine-wasm": "skipped" };
+assert.equal(gate("node-tests", { outputs: docsOnly, results: skipped }), true, "node-tests: runs on a docs-only pull request");
+assert.equal(gate("node-tests", { outputs: { ...docsOnly, node_tests: "false", node: "true" }, results: skipped }), false, "node-tests: node_tests alone decides");
+assert.equal(gate("node-tests", { outputs: docsOnly, results: { ...skipped, "engine-wasm": "success" } }), true, "node-tests: after engine-wasm where it ran");
+assert.equal(gate("node-tests", { outputs: docsOnly, results: { ...skipped, "engine-wasm": "failure" } }), false, "node-tests: not after a failed engine-wasm");
+n += 4;
+// (the shared producer's upload, which node-tests and every other reader install where it ran: kept as long as GitHub
+// lets a failed job be re-run alone, 30 days)
+const produced = ci.jobs["wasm-modules"].steps.find((s) => String(s.uses ?? "").startsWith("actions/upload-artifact@"));
+assert.equal(produced.with.name, "wasm-modules-${{ github.sha }}");
+assert.ok(produced.with["retention-days"] >= 30, "wasm-modules: kept for its readers' re-runs");
+n += 2;
 console.log(`ci runners: ${n} checks pass`);
