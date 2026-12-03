@@ -144,6 +144,9 @@ console.log(`library: ${LIB_CHUNKS.length} chunks; ` + Object.entries(libManifes
 // What the runner's broker may fetch for its interpreter, exactly (G-10, web/runner-fetch.mts): every bundle is
 // built with it as __SB_RUNNER_FETCH__ (the one that uses it is web/notebook/runner-worker.js), and a bundle
 // containing runner-worker.js without it fails the build; the list is also dist/runner-fetch.json
+// (the packaged output shell's script hash: a srcdoc frame keeps its parent page's policy as well as its own, so every
+// page that shows outputs lists it, web/csp.ts and the service worker's copies below; kept for a later `bun web/csp.ts`)
+let outputShellScriptHash = "";
 {
   const { runnerFetchList, checkRunnerDefine } = await import("./runner-fetch.mts");
   const list = runnerFetchList(engineSha256, rasterSha256, ndSha256, mpSha256, skltreeSha256, libChunkFiles.keys(), tz.ref);
@@ -159,7 +162,7 @@ console.log(`library: ${LIB_CHUNKS.length} chunks; ` + Object.entries(libManifes
   // (the isolated output renderer, OUT-ISO phase 1: its packaged form is every bundle's __SB_OUTPUT_SHELL__, and its
   // hosted form one directory per environment's own site, web/dist-output-shell/<env>, never this site's dist; the
   // environments' shell URLs are empty until that site exists: web/output-shell/sites.mts)
-  const { buildOutputShell, hostedShellFiles } = await import("./output-shell/build.mts");
+  const { buildOutputShell, hostedShellFiles, packShell } = await import("./output-shell/build.mts");
   const { SITES, checkSites } = await import("./output-shell/sites.mts");
   const siteProblems = checkSites();
   if (siteProblems.length) throw new Error("web/output-shell/sites.mts: " + siteProblems.join("; "));
@@ -169,6 +172,9 @@ console.log(`library: ${LIB_CHUNKS.length} chunks; ` + Object.entries(libManifes
     mkdirSync(join(here, "dist-output-shell", env), { recursive: true });
     for (const [f, text] of Object.entries(hostedShellFiles(outputShell, s.ancestors))) writeFileSync(join(here, "dist-output-shell", env, f), text);
   }
+  outputShellScriptHash = outputShell.scriptHash;
+  const { SHELL_HASH_FILE } = await import("./csp.ts");
+  writeFileSync(join(here, "dist-output-shell", SHELL_HASH_FILE), outputShellScriptHash + "\n");
   console.log(`output shell: ${outputShell.srcdoc.length} B packaged, ${Object.keys(SITES).length} hosted configs (shell URLs: ${Object.values(SITES).filter((s) => s.shell).length} set)`);
   // (and the first visit's notebooks, web/examples/welcome.ts: in a bundle, its notebooks as literals, never its file
   // reading code)
@@ -176,7 +182,7 @@ console.log(`library: ${LIB_CHUNKS.length} chunks; ` + Object.entries(libManifes
   const welcome = welcomeSource();
   const examplesWelcomePlugin = { name: "examples-welcome", setup(b: any) { b.onLoad({ filter: /[\\/]web[\\/]examples[\\/]welcome\.ts$/ }, () => ({ contents: welcome, loader: "js" })); } };
   (Bun as any).build = async (o: any) => {
-    const r = await build0({ ...o, plugins: [...(o.plugins ?? []), examplesWelcomePlugin], define: { ...(o.define ?? {}), __SB_RUNNER_FETCH__: JSON.stringify(list), __SB_OUTPUT_SHELL__: JSON.stringify(outputShell.srcdoc) } });
+    const r = await build0({ ...o, plugins: [...(o.plugins ?? []), examplesWelcomePlugin], define: { ...(o.define ?? {}), __SB_RUNNER_FETCH__: JSON.stringify(list), __SB_OUTPUT_SHELL__: JSON.stringify(packShell(outputShell.srcdoc)) } });
     if (r.success) checkRunnerDefine(String(o.entrypoints?.[0] ?? "a bundle"), Object.keys(r.metafile?.inputs ?? {}), await Promise.all(r.outputs.map((x: any) => x.text())));
     return r;
   };
@@ -709,7 +715,7 @@ const DIGESTS = Object.fromEntries([...SHELL, ...LAZY].map((p) => {
   if (!mime) throw new Error(`sw.js: no type for ${file}`);
   // (as web/_headers and web/csp.ts give it: every file cross-origin isolated, a page its policy)
   const headers: Record<string, string> = { "Content-Type": mime, "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "require-corp" };
-  if (file.endsWith(".html")) Object.assign(headers, { "Content-Security-Policy": pagePolicy(scriptHashes(bytes.toString("utf8"))), "X-Frame-Options": frameOptions(pagePolicy())! });
+  if (file.endsWith(".html")) Object.assign(headers, { "Content-Security-Policy": pagePolicy([...scriptHashes(bytes.toString("utf8")), outputShellScriptHash]), "X-Frame-Options": frameOptions(pagePolicy())! });
   return [p.split("?")[0], { sha256: new Bun.CryptoHasher("sha256").update(bytes).digest("hex"), size: bytes.length, headers }];
 }));
 {
@@ -959,6 +965,6 @@ if (hasSite) await (await import("./build-sitemap.ts")).buildSitemap();
   if (hasSite) await assertNoHookIn(join(siteDir, "public"));
 }
 // every page's Content-Security-Policy, in _headers (web/csp.ts)
-(await import("./csp.ts")).writeHeaders();
+(await import("./csp.ts")).writeHeaders([outputShellScriptHash]);
 const size = statSync(join(here, "dist", "sagebrush-worker.js")).size;
 console.log(`web/dist/sagebrush-worker.js ${(size / 1e6).toFixed(2)} MB, sagebrush-console.js ${(statSync(join(here, "dist", "sagebrush-console.js")).size / 1e3).toFixed(0)} kB`);

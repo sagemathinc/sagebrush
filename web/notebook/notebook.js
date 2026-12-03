@@ -22,13 +22,57 @@ import { PixelBudget, dataUrl, imageSize, pictureKey } from "../image-size.ts";
 import { FILE_KEY, IMAGE_BYTES_MAX, IMAGE_COPY, IMAGES_AT_ONCE, embedAttachmentsWith, isFileEntry, referencedPaths } from "../workspace/image-store.ts";
 import { ImageUrls } from "../workspace/image-urls.ts";
 import { safeSvg, RASTER_URL, XLINK_NS } from "../safe-svg.js";
+import { createOutputFrames, PACKAGED_SHELL } from "./output-frames.js";
 export { safeSvg };
 import { cellId } from "./ipynb.js";
 import { withCellIds } from "./nbformat.js";
 import { Reactive, SCOPE_SEP } from "../../src/notebook-reactive.ts";
 
+// A remote kernel's rich output (HTML, Markdown, SVG), isolated (OUT-ISO phase 2 for host kernels, issue #3539): the
+// page's origin holds the device's signing key, and same-origin script could use it, so markup a host sent is never
+// put in the page's DOM.  It is drawn by the renderer shell in an opaque frame (output-frames.js: sandbox
+// "allow-scripts", never allow-same-origin; the packaged srcdoc form until the hosted shell site exists), which
+// sanitizes it again (safe-html.ts, safe-svg.js).  The element keeps the outputs and holds a frame area only while it
+// is in the document: moved (a cell's buffer swapped in, a parked result shown) it remounts; removed (any clear) its
+// area, frame and port are gone.  Without the shell (a bundle built without it) the output is its text, never inline.
+let hostFrames = null, hostSeq = 0;
+// (the frames follow the page's theme: its own choice, data-theme on the root, else the system's)
+const pageTheme = () => {
+  const t = document.documentElement.dataset.theme;
+  return t === "dark" || t === "light" || t === "contrast" ? t : matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+};
+const outputFrames = () => {
+  if (!PACKAGED_SHELL) return null;
+  if (!hostFrames) {
+    const frames = (hostFrames = createOutputFrames({ srcdoc: PACKAGED_SHELL }));
+    const follow = () => frames.setTheme(pageTheme());
+    follow();
+    new MutationObserver(follow).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    matchMedia("(prefers-color-scheme: dark)").addEventListener("change", follow);
+  }
+  return hostFrames;
+};
+class HostOutput extends HTMLElement {
+  connectedCallback() {
+    const frames = outputFrames();
+    if (!frames || !this.sbOutputs) {
+      const pre = document.createElement("pre");
+      pre.className = "txt";
+      pre.textContent = (this.sbBundle?.["text/plain"] ?? "(output from a remote kernel)") + "\n";
+      return this.replaceChildren(pre);
+    }
+    this.sbArea = frames.area(`host-${++hostSeq}`, this, { title: "Output from a remote kernel" });
+    this.sbArea.render(this.sbOutputs);
+  }
+  disconnectedCallback() { this.sbArea?.dispose(); this.sbArea = null; }
+}
+if (globalThis.customElements && !customElements.get("sb-host-output")) customElements.define("sb-host-output", HostOutput);
+
 export const SCENE3D = "application/vnd.sagebrush.scene3d+json";
 export const GRAPH = "application/vnd.sagebrush.graph+json";
+// (a remote kernel's 3D scene, as text, past which it isn't parsed on this page: its picture is shown in the isolated
+//  frame instead; the viewer's own limits, web/viewer3d.js LIMITS, then bound what a parsed scene may draw)
+const REMOTE_SCENE_MAX = 64_000_000;
 const STOP_MESSAGE = "\nStopped: it did not stop when interrupted, so the interpreter was restarted; variables are gone.\n";
 
 // ------------------------------------------------------------ highlighting
@@ -276,7 +320,9 @@ export function createNotebook(root, opts = {}) {
   // 3D graphics: an interactive WebGL view (web/viewer3d.js, loaded on first
   // use) over the SVG, which stays for saving, agents and when WebGL fails.
   let viewer3d = null;
-  function mount3d(fig, sceneText) {
+  // (onFail: told when no view was shown, so a remote kernel's figure, which has no SVG of its own here, shows its
+  //  picture in the isolated frame instead; a remote scene's text is refused past REMOTE_SCENE_MAX before it is parsed)
+  function mount3d(fig, sceneText, onFail = null) {
     viewer3d ??= import(asset("sagebrush-viewer3d.js")).then(() => {
       // (its headset mode, web/viewer3d-xr.js, where this page has it: a host that maps its own assets (a downloaded
       //  board's) offers it only if it maps that file too; the viewer shows "Enter VR" only with it)
@@ -285,14 +331,16 @@ export function createNotebook(root, opts = {}) {
       if (v && xr && !v.xrModule) v.xrModule = xr;
       return v;
     });
-    viewer3d.then((v) => v?.mount(fig, JSON.parse(sceneText))).catch(() => {});
+    if (onFail && (typeof sceneText !== "string" || sceneText.length > REMOTE_SCENE_MAX)) return onFail();
+    viewer3d.then((v) => v?.mount(fig, JSON.parse(sceneText))).then((shown) => { if (!shown) onFail?.(); }, () => onFail?.());
   }
   // A graph's picture (Graph.plot): a canvas whose vertices can be dragged
   // (web/graph/view.ts, loaded on first use) over the SVG, which stays
+  // (onFail as mount3d's; the view bounds the graph's text itself, MAX_JSON)
   let graphView = null;
-  function mountGraph(fig, graph) {
+  function mountGraph(fig, graph, onFail = null) {
     graphView ??= import(asset("sagebrush-graphview.js")).then(() => window.SagebrushGraphView);
-    graphView.then((v) => v?.mount(fig, graph)).catch(() => {});
+    graphView.then((v) => v?.mount(fig, graph)).then((shown) => { if (!shown) onFail?.(); }, () => onFail?.());
   }
   // KaTeX (sagebrush-math.js), fetched the first time math is shown; once it and its stylesheet are in, math is
   // typeset in the same step as the text around it, so no paint shows the TeX source (William: "visually disturbing")
@@ -324,13 +372,25 @@ export function createNotebook(root, opts = {}) {
     const el = h("div", "latex-out");
     el.sbBundle = { "text/latex": b["text/latex"], "text/plain": b["text/plain"] ?? tex, "application/vnd.sagebrush.typeset": "1" };
     const m = h("div", "math display", { textContent: b["text/plain"] ?? tex });
-    m.dataset.tex = tex;
     el.appendChild(m);
     box.appendChild(el);
+    // (a remote kernel's math stays its text: KaTeX would parse a host's TeX on this page's origin, which holds the
+    //  device's keys (#3539); typeset in the isolated frame is the follow-up. A local kernel's is the person's own.)
+    if (kernel?.remote) return;
+    m.dataset.tex = tex;
     typesetMath(el);
+  }
+  // (a remote kernel's markup: in its isolated element, never this page's DOM; kind and body as the renderer shell takes them)
+  function appendHostOutput(box, b, kind, body) {
+    const el = document.createElement("sb-host-output");
+    el.className = "host-out";
+    el.sbBundle = { ...b };
+    el.sbOutputs = [{ id: "o1", kind, body }];
+    box.appendChild(el);
   }
   // Markdown output (mo.md, IPython.display.Markdown): drawn as Markdown cells are
   function appendMarkdown(box, b) {
+    if (kernel?.remote) return appendHostOutput(box, b, "html", renderMarkdown(b["text/markdown"], { highlight: mdHighlight, remote: false, pixels }));
     const el = h("div", "md-out");
     el.sbBundle = { "text/markdown": b["text/markdown"], "text/plain": b["text/plain"] ?? b["text/markdown"] };
     // (no images from other sites: code made this, and an image's address could carry away what it read)
@@ -342,6 +402,8 @@ export function createNotebook(root, opts = {}) {
   // web/safe-html.ts (formatting only, nothing that runs), no images from
   // other sites
   function appendHtml(box, b) {
+    // (sanitized here as a string, never put in this DOM, with this document's pixels; the shell sanitizes it again)
+    if (kernel?.remote) return appendHostOutput(box, b, "html", safeHtml(b["text/html"], { remote: false, pixels }));
     const el = h("div", "html-out");
     el.sbBundle = { ...b };
     el.innerHTML = safeHtml(b["text/html"], { remote: false, pixels });
@@ -429,6 +491,20 @@ export function createNotebook(root, opts = {}) {
     if (typeof b["text/markdown"] === "string" && !b["image/svg+xml"] && !b["image/png"] && !b["image/jpeg"] && !b["image/webp"]) return appendMarkdown(box, b);
     const fig = h("figure", "plot");
     const svg = b["image/svg+xml"] && safeSvg(b["image/svg+xml"], pixels);
+    // (a remote kernel's 3D scene or graph: our viewer over its data, its labels as text; its SVG never in this page,
+    //  drawn in the isolated frame only when no view could be shown)
+    const graphData = typeof b[GRAPH] === "string" || (b[GRAPH] && typeof b[GRAPH] === "object") ? b[GRAPH] : null;
+    if (svg && kernel?.remote && (b[SCENE3D] || graphData !== null)) {
+      const scene = !!b[SCENE3D];
+      fig.classList.add(scene ? "plot3d" : "plotgraph");
+      fig.sbBundle = scene ? { [SCENE3D]: b[SCENE3D], "image/svg+xml": b["image/svg+xml"], "text/plain": b["text/plain"] ?? "3D plot" }
+        : { [GRAPH]: graphData, "image/svg+xml": b["image/svg+xml"], "text/plain": b["text/plain"] ?? "graph" };
+      const picture = new XMLSerializer().serializeToString(svg);
+      box.appendChild(fig);
+      const still = () => { if (fig.isConnected && !fig.querySelector("sb-host-output")) appendHostOutput(fig, b, "svg", picture); };
+      if (scene) mount3d(fig, b[SCENE3D], still); else mountGraph(fig, graphData, still);
+      return;
+    }
     if (svg && b[SCENE3D]) {
       fig.classList.add("plot3d");
       fig.sbBundle = { [SCENE3D]: b[SCENE3D], "image/svg+xml": b["image/svg+xml"], "text/plain": b["text/plain"] ?? "3D plot" };
@@ -450,6 +526,8 @@ export function createNotebook(root, opts = {}) {
     }
     // (WebP: a board's previews of pictures, web/board/preview.ts)
     const raster = ["image/png", "image/jpeg", "image/webp"].map((t) => [t, b[t]]).find(([, v]) => typeof v === "string") ?? null;
+    // (the picture safeSvg made, with this document's pixels, serialized: never put in this DOM)
+    if (svg && kernel?.remote) return appendHostOutput(box, b, "svg", new XMLSerializer().serializeToString(svg));
     if (svg) {
       fig.appendChild(svg);
       if (svg.classList.contains("sb-anim")) player(fig, svg);
@@ -577,7 +655,7 @@ export function createNotebook(root, opts = {}) {
         outs.push({ output_type: "execute_result", execution_count: null, data: { "text/plain": el.textContent.replace(/\n$/, "") }, metadata: el.sbMd ?? {} });
       } else if (el.tagName === "PRE") {
         for (const n of el.childNodes) stream(n.nodeType === 1 && n.classList.contains("e") ? "stderr" : "stdout", n.textContent);
-      } else if ((el.tagName === "FIGURE" || el.classList.contains("latex-out") || el.classList.contains("md-out") || el.classList.contains("html-out")) && (el.sbBundle || el.sbFull)) {
+      } else if ((el.tagName === "FIGURE" || el.classList.contains("latex-out") || el.classList.contains("md-out") || el.classList.contains("html-out") || el.classList.contains("host-out")) && (el.sbBundle || el.sbFull)) {
         // a big 3D scene (a mesh of millions of triangles) is not kept with the
         // notebook: its picture is, and running the cell again restores the view
         // (measured as the text it came as, before dataOf parses it; one loaded as an object, as its JSON)
@@ -1527,7 +1605,13 @@ export function createNotebook(root, opts = {}) {
     const { cell, matches, sel, start } = comp;
     const word = cell.ta.value.slice(start, cell.ta.selectionStart);
     const dot = word.lastIndexOf(".") + 1; // list attribute names without `obj.`
-    completer.innerHTML = matches.slice(0, 500).map((m, i) => `<li role="option" id="sbnb-comp${i}" aria-selected="${i === sel}">${esc(m.slice(dot))}</li>`).join("");
+    // (a kernel's names, a remote one's too: as text, never markup)
+    completer.replaceChildren(...matches.slice(0, 500).map((m, i) => {
+      const li = h("li", "", { id: `sbnb-comp${i}`, textContent: m.slice(dot) });
+      li.setAttribute("role", "option");
+      li.setAttribute("aria-selected", String(i === sel));
+      return li;
+    }));
     completer.hidden = false;
     const r = caretBox(cell.ta);
     completer.style.left = Math.max(0, Math.min(r.left + scrollX, scrollX + document.documentElement.clientWidth - completer.offsetWidth - 4)) + "px";
@@ -2878,6 +2962,8 @@ export function createNotebook(root, opts = {}) {
       if (el.tagName === "PRE") parts.push(el.textContent);
       else if (el.tagName === "FIGURE") parts.push(`[picture: ${el.querySelector("svg")?.getAttribute("aria-label") ?? el.querySelector("img")?.alt ?? ""}]\n`);
       else if (el.classList.contains("latex-out") || el.classList.contains("md-out")) parts.push((el.sbBundle?.["text/plain"] ?? "") + "\n");
+      // (a remote kernel's isolated markup: its text only; what the frame drew isn't readable from here, by design)
+      else if (el.classList.contains("host-out")) parts.push((el.sbBundle?.["text/plain"] ?? "[output from a remote kernel]") + "\n");
       else if (el.classList.contains("interact")) {
         const it = interacts.get(el.dataset.key);
         parts.push(`[interact ${it?.name ?? ""} id=${el.dataset.key} values=${JSON.stringify(it?.values ?? {})}]\n` + outputText(el.querySelector(".iout")));

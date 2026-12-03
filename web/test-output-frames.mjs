@@ -25,7 +25,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { devtoolsPort } from "./test-port.mjs";
-import { buildOutputShell, hostedShellFiles } from "./output-shell/build.mts";
+import { buildOutputShell, hostedShellFiles, packShell } from "./output-shell/build.mts";
 import { SITES, checkSites } from "./output-shell/sites.mts";
 import { pagePolicy } from "./csp-policy.mts";
 import { scriptHashes } from "./csp.ts";
@@ -78,7 +78,7 @@ const ROGUES = {
   // (commits 300 ms after the render: a message still to come when the set is disposed)
   late: rogue(`(port, r) => setTimeout(() => port.postMessage(JSON.stringify({ v: 1, type: "committed", generation: r.generation, area: r.area, ids: r.outputs.map((x) => x.id), height: 40 })), 300)`),
 };
-const host = await Bun.build({ entrypoints: [join(here, "notebook", "output-frames.js")], target: "browser", format: "esm", define: { __SB_OUTPUT_SHELL__: JSON.stringify(shell.srcdoc) } });
+const host = await Bun.build({ entrypoints: [join(here, "notebook", "output-frames.js")], target: "browser", format: "esm", define: { __SB_OUTPUT_SHELL__: JSON.stringify(packShell(shell.srcdoc)) } });
 if (!host.success) throw new Error(host.logs.join("\n"));
 writeFileSync(join(site, "of.js"), await host.outputs[0].text());
 // (the pages the frames get, as data the page fetches: never inlined in its own script)

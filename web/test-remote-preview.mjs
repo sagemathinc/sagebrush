@@ -152,6 +152,106 @@ try {
   const o6 = await runCode(C, "print('y' in globals())");
   ok(/False/.test(o6), `after Restart the GPU kernel's variables are gone (${JSON.stringify(o6.slice(0, 80))})`);
 
+  // 6b. a remote kernel's markup is isolated (OUT-ISO phase 2 for host kernels, issue #3539): HTML, Markdown and SVG
+  //     from the remote kernel are drawn by the renderer shell in an opaque frame (sandbox "allow-scripts" exactly),
+  //     never in this page's DOM, which holds the person's keys; JavaScript output never runs; order is kept, and the
+  //     saved notebook keeps each output's bundle
+  {
+    await ev("delete window.__pwned; true");
+    const py = [
+      "from IPython.display import HTML, Markdown, SVG, display",
+      "display(HTML('<b id=\"hostb\">bold</b><img src=x onerror=\"window.__pwned=1\">'))",
+      "display(Markdown('**md** <img src=x onerror=\"window.__pwned=2\">'))",
+      "display(SVG('<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"20\" height=\"20\" onload=\"window.__pwned=3\"><circle cx=\"10\" cy=\"10\" r=\"8\"/></svg>'))",
+      "class B:\n    def __init__(s, d): s.d = d\n    def _repr_mimebundle_(s, include=None, exclude=None): return s.d",
+      "display(B({'application/javascript': 'window.__pwned=4', 'text/plain': 'js'}))",
+      "print('after them')",
+    ].join("\n");
+    const o = await runCode(C, py);
+    await ev(`(() => { sagebrush.notebook.cells()[${C}].el.scrollIntoView({ block: "center" }); return true; })()`);
+    const box = `sagebrush.notebook.cells()[${C}].el.querySelector('.out')`;
+    await until(`[...${box}.querySelectorAll('sb-host-output')].every((e) => e.querySelector('iframe'))`, 20000);
+    const r = await ev(`(() => { const b = ${box}; const hosts = [...b.querySelectorAll('sb-host-output')];
+      return { hosts: hosts.length, kinds: hosts.map((e) => e.sbOutputs?.[0]?.kind),
+        sandboxes: hosts.map((e) => e.querySelector('iframe')?.getAttribute('sandbox')),
+        sameOrigin: hosts.some((e) => { try { return !!e.querySelector('iframe').contentDocument; } catch { return false; } }),
+        inline: b.querySelectorAll('.html-out, .md-out, figure svg').length, hostb: !!document.getElementById('hostb'),
+        order: [...b.children].map((e) => e.tagName === 'SB-HOST-OUTPUT' ? 'host' : e.textContent.includes('after them') ? 'after' : 'other').filter((x) => x !== 'other') }; })()`);
+    ok(r.hosts === 3 && JSON.stringify(r.kinds) === '["html","html","svg"]', `the remote kernel's HTML, Markdown and SVG are each an isolated output (${JSON.stringify(r.kinds)})`);
+    ok(r.sandboxes.every((x) => x === "allow-scripts") && !r.sameOrigin, `each in a frame sandboxed "allow-scripts" exactly, its document unreachable from the page (${JSON.stringify(r.sandboxes)})`);
+    ok(r.inline === 0 && !r.hostb, "nothing the remote kernel sent is in the page's DOM: no inline HTML, Markdown or SVG, no element of its markup");
+    // (drawn, under the page's own policy from web/dist/_headers, which a srcdoc frame keeps too: a policy without the
+    //  shell's hash leaves every one failed, its text shown instead)
+    const drawn = `[...${box}.querySelectorAll('sb-host-output')].map((e) => e.sbArea?.state ?? null)`;
+    await until(`${drawn}.every((s) => s && s.generation > 0 && s.pending === null)`, 20000);
+    const st = await ev(drawn);
+    ok(st.length === 3 && st.every((s) => !s.failed && s.height > 0), `each is drawn by the shell under the page's policy: committed, not failed, with a height (${JSON.stringify(st)})`);
+    await sleep(1500);
+    ok((await ev("typeof window.__pwned")) === "undefined", "no script the remote kernel sent ran in the page: not its HTML, Markdown or SVG handlers, not its JavaScript output");
+    ok(JSON.stringify(r.order.slice(-4)) === '["host","host","host","after"]' && /after them/.test(o), `the outputs keep their order: the three isolated ones, then the printed line (${JSON.stringify(r.order)})`);
+    const saved = await ev(`JSON.stringify(sagebrush.notebook.snapshot().cells[${C}]?.outputs ?? null)`);
+    ok(/text\/html/.test(saved) && /text\/markdown/.test(saved) && /image\/svg\+xml/.test(saved), "the saved outputs keep each bundle, read from the page, never from a frame");
+    // (detached: the cell run again, its outputs cleared, each isolated output's frame and area are gone with them)
+    const areas = await ev(`(window.__hostAreas = [...${box}.querySelectorAll('sb-host-output')].map((e) => e.sbArea), __hostAreas.length)`);
+    await runCode(C, "print('cleared')");
+    const gone = await ev(`({ frames: ${box}.querySelectorAll('sb-host-output, iframe').length, live: __hostAreas.map((a) => a.state.live) })`);
+    ok(areas === 3 && gone.frames === 0 && gone.live.every((x) => x === false), `clearing the outputs disposes each isolated output: no element or frame left, no area live (${JSON.stringify(gone)})`);
+  }
+
+  // 6c. a remote kernel's 3D scenes, graphs and math (the rulings on #3541): our viewers over its data, its labels as
+  //     text, its SVG never in this page (drawn in the frame when no view is shown), a scene or graph past the viewers'
+  //     bounds refused, its math as text; and a picture sized to 100% doesn't grow its frame without end
+  {
+    await ev("delete window.__pwned; true");
+    const py = [
+      "import json",
+      "from IPython.display import SVG, display",
+      "class B:\n    def __init__(s, d): s.d = d\n    def _repr_mimebundle_(s, include=None, exclude=None): return s.d",
+      "pic = '<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100%\" height=\"100%\" onload=\"window.__pwned=20\"><rect width=\"10\" height=\"10\"/></svg>'",
+      "t2 = lambda text, x: {'type': 'text2', 'text': text, 'mode': '2d', 'position': [x, x]}",
+      "scene = {'version': 2, 'lo': [0, 0, 0], 'hi': [1, 1, 1], 'scale': [1, 1, 1], 'title': '<img src=x onerror=\"window.__pwned=21\">', 'objects': [t2('<img src=x onerror=\"window.__pwned=22\">', 0.1), t2('javascript:window.__pwned=23', 0.5)]}",
+      "big = dict(scene, title='big', objects=[t2('x', 0.5)] * 2001)",
+      "node = lambda i, label: {'label': label, 'x': i, 'y': 0, 'color': '#fec7b8'}",
+      "graph = {'format': 1, 'directed': False, 'nodes': [node(0, '<img src=x onerror=\"window.__pwned=24\">'), node(1, 'javascript:window.__pwned=25')], 'edges': [], 'radius': 12, 'thickness': 1, 'dash': '-', 'loop': 0.1, 'offset': 0, 'label_background': None, 'spring': False, 'range': [-1, 2, -1, 1]}",
+      "huge = dict(graph, nodes=[node(i, 'v') for i in range(1501)])",
+      "for d in (scene, big):",
+      "    display(B({'application/vnd.sagebrush.scene3d+json': json.dumps(d), 'image/svg+xml': pic, 'text/plain': '3D'}))",
+      "for g in (graph, huge):",
+      "    display(B({'application/vnd.sagebrush.graph+json': json.dumps(g), 'image/svg+xml': pic, 'text/plain': 'graph'}))",
+      "display(B({'text/latex': '$\\\\frac{<b>1</b>}{2}$', 'application/vnd.sagebrush.typeset': '1', 'text/plain': 'one half'}))",
+      "display(SVG(pic))",
+      "print('done 6c')",
+    ].join("\n");
+    const o = await runCode(C, py);
+    const box = `sagebrush.notebook.cells()[${C}].el.querySelector('.out')`;
+    // (each figure settled: our viewer's canvas in it, or the frame with its picture; then each frame drawn, brought
+    //  into view one by one, as a frame is made only for an output on or near the screen)
+    await until(`(() => { const f = [...${box}.querySelectorAll('figure')]; return f.length === 4 && f.every((x) => x.querySelector('canvas') || x.querySelector('sb-host-output')); })()`, 30000);
+    const nHost = await ev(`${box}.querySelectorAll('sb-host-output').length`);
+    for (let i = 0; i < nHost; i++) {
+      const at = `${box}.querySelectorAll('sb-host-output')[${i}]`;
+      await ev(`(${at}.scrollIntoView({ block: "center" }), true)`);
+      await until(`((s) => !!s && s.pending === null && s.generation > 0)(${at}.sbArea?.state)`, 20000);
+    }
+    await sleep(1500);
+    const r = await ev(`(() => { const b = ${box}; const figs = [...b.querySelectorAll('figure')];
+      return { figs: figs.map((f) => ({ cls: f.className, viewer: !!f.querySelector('canvas'), framed: !!f.querySelector('sb-host-output'), why: (f.querySelector('.sb3d-why, p')?.textContent ?? '').slice(0, 80) })),
+        pageSvg: b.querySelectorAll('svg rect[width="10"], svg[onload]').length, hostImg: b.querySelectorAll('img[src="x"], img[onerror]').length,
+        labels: [...b.querySelectorAll('figure span, figure div')].map((e) => e.textContent).filter((t) => /onerror|javascript:/.test(t)).length,
+        latex: (() => { const l = b.querySelector('.latex-out'); return l && { text: l.textContent, katex: !!l.querySelector('.katex'), tex: !!l.querySelector('[data-tex]'), bold: !!l.querySelector('b') }; })(),
+        hostHeights: [...b.querySelectorAll('sb-host-output')].map((e) => e.sbArea?.state.height ?? null) }; })()`);
+    const [sceneF, bigF, graphF, hugeF] = r.figs;
+    ok(r.figs.length === 4 && r.figs.every((f) => f.viewer !== f.framed), `each remote scene and graph shows our viewer or, failing that, its picture in the frame, not both (${JSON.stringify(r.figs)})`);
+    ok(bigF?.framed && !bigF.viewer && hugeF?.framed && !hugeF.viewer, `a scene or graph past the viewers' bounds is refused: its picture in the frame only (${JSON.stringify([bigF, hugeF])})`);
+    ok(r.pageSvg === 0 && r.hostImg === 0, `none of the kernel's SVG and no element of its markup in the page: ${r.pageSvg} of its pictures, ${r.hostImg} of its images`);
+    ok(graphF?.viewer || graphF?.framed, `the hostile graph drew (${JSON.stringify(graphF)}); its labels, where shown in the page, as text only (${r.labels} label text(s) holding markup, no element)`);
+    ok((await ev("typeof window.__pwned")) === "undefined", "no script from the kernel's scene, graph, labels, titles or pictures ran in the page");
+    ok(r.latex && r.latex.text.includes("one half") && !r.latex.katex && !r.latex.tex && !r.latex.bold, `a remote kernel's math is its text form, typeset nowhere in the page (${JSON.stringify(r.latex)})`);
+    ok(r.hostHeights.length >= 1 && r.hostHeights.every((h) => h !== null && h > 0 && h < 2000), `a picture sized 100% doesn't grow its frame without end (heights ${JSON.stringify(r.hostHeights)})`);
+    ok(/done 6c/.test(o), "and the cell's print came after them");
+    await runCode(C, "print('cleared')");
+  }
+
   // 7. back to This browser
   await ev("(() => { const p = document.querySelector('#kernelpick'); p.value = 'local'; p.dispatchEvent(new Event('change')); return true; })()");
   await untilStatus("/ready \\(sagebrush/.test(document.querySelector('#status').textContent) || !/Remote compute/.test(document.querySelector('#status').textContent)");
