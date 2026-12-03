@@ -77,6 +77,7 @@ def force_formal(sess, call, arg):
     if not isinstance(arg, LazyArg):
         return arg
     sess.stacks.append([("forcing", call)])
+    seen = len(sess.warnings)
     try:
         return sess.evaluate(arg.expr)
     except RError as err:
@@ -84,6 +85,11 @@ def force_formal(sess, call, arg):
         raise
     finally:
         sess.stacks.pop()
+        # (a warning raised with no call of its own while `call` was the innermost closure: R names `call`)
+        for i in range(seen, len(sess.warnings)):
+            if i in sess.forcing_warnings and sess.warnings[i][0] is None:
+                sess.warnings[i] = (call, sess.warnings[i][1])
+            sess.forcing_warnings.discard(i)
 
 
 class RError(Exception):
@@ -146,6 +152,8 @@ class Session:
         self.options = {"expressions": 5000, "digits": 7, "scipen": 0, "width": 80, "OutDec": ".",
                         "show.signif.stars": True, "show.coef.Pvalues": True, "useFancyQuotes": True}
         self.warnings = []      # (call or None, message), printed after the statement
+        # (the indices in warnings of those raised while a builtin forces its own formal, force_formal)
+        self.forcing_warnings = set()
         self.write_out = write_out
         self.write_err = write_err
         self.visible = True
@@ -163,8 +171,10 @@ class Session:
         if call is None and self.scopes:
             from .withdata import warning_call
             call = warning_call(self)
-        elif call is None:
-            call = self._forcing_call()
+        elif call is None and self._forcing_call() is not None:
+            # (named by force_formal once the forcing ends, if no builtin inside has named it by then: outer()
+            # names its FUN's warnings itself)
+            self.forcing_warnings.add(len(self.warnings))
         # (R 4.5.3 keeps a warning's first 1000 bytes, then " [... truncated]"; a character cut there leaves its
         # bytes' places to as many characters of that suffix: 999 bytes of "é" end "é  [... truncated]")
         if len(message) > 250 and len(message.encode("utf-8")) > 1000:
@@ -176,7 +186,8 @@ class Session:
     def _forcing_call(self):
         """The call of a builtin forcing its own unevaluated formal (force_formal), where it is the innermost
         closure whose argument is being evaluated: R names it for a warning raised there without a call of its
-        own (R 4.5.3: eigen(1, symmetric = as.numeric("1x")) warns "In eigen(...)"); else None."""
+        own (R 4.5.3: eigen(1, symmetric = as.numeric("1x")) warns "In eigen(...)"), once the forcing ends;
+        else None."""
         from .withdata import PRIMITIVES
         for konts in reversed(self.stacks):
             for k in reversed(konts):

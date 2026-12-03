@@ -44,6 +44,10 @@ eigen(matrix(c(Inf, 0, 0, 2), 2), symmetric = absent)
 eigen(1, symmetric = as.numeric(c("1", "x"))[1]); with(list(a = 1), eigen(a, symmetric = as.numeric(c("1", "x"))[1]))
 #-- eigen-only-values-after-x
 eigen(matrix(c(NA, 1, 1, 2), 2), only.values = { cat("forced\n"); TRUE })
+#-- eigen-forcing-inner-warnings
+eigen(1, only.values = outer(1e20, 1, "%%"))$values; eigen(diag(2), only.values = is.na(mean("a")))$values
+#-- eigen-forcing-error-with-if
+with(list(), eigen(1, symmetric = mean(if (NA) TRUE)))
 #-- eigen-forcing-error-with
 with(list(a = 1), eigen(a, symmetric = absent))
 #-- eigen-forcing-error-with-only-values

@@ -381,9 +381,9 @@
    "r_sha256": "df049a07fd6490f80463adaa6fc1b2d504d88ad9b706ac4b99d31425ea85739a"
   },
   "rill-tests/mat/test_7.R": {
-   "cases": 29,
-   "out_sha256": "5d4c939b703c34c6cfdea446b8b3943ed3c3e3d4ad6bab95930e00020983bc1e",
-   "r_sha256": "5e13a694dab98147c8b56d112885bb38ffd3f499e3ec17ab6242ec14b0260c94"
+   "cases": 31,
+   "out_sha256": "b4d595ec919beae03291ff79940062178d6804962e2000cfdac13843b2ad25c4",
+   "r_sha256": "b78f4566b679daa1b78d814b571835c0148c09bdde75fef407e9469622647fd6"
   },
   "rill-tests/math/test_1.R": {
    "cases": 73,

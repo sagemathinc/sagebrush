@@ -91,6 +91,18 @@
    "stdout": ""
   },
   {
+   "id": "eigen-forcing-inner-warnings",
+   "status": 0,
+   "stderr": "Warning message:\nIn FUN(X, Y, ...) : probable complete loss of accuracy in modulus\nWarning message:\nIn mean.default(\"a\") : argument is not numeric or logical: returning NA\n",
+   "stdout": "[1] 1\n[1] 1 1\n"
+  },
+  {
+   "id": "eigen-forcing-error-with-if",
+   "status": 1,
+   "stderr": "Error in if (NA) TRUE : missing value where TRUE/FALSE needed\nCalls: with -> with.default -> eval -> eval -> eigen -> mean\nExecution halted\n",
+   "stdout": ""
+  },
+  {
    "id": "eigen-forcing-error-with",
    "status": 1,
    "stderr": "Error in eval(substitute(expr), data, enclos = parent.frame()) : \n  object 'absent' not found\nCalls: with -> with.default -> eval -> eval -> eigen\nExecution halted\n",
