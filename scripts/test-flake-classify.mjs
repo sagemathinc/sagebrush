@@ -5,11 +5,11 @@
 // failure; the group's diff read from git; and the command's exit codes.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { classify, crateDirs, failingTests, groupDiff, lines, touches } from "./flake-classify.mjs";
+import { classify, crateDirs, failingTests, groupDiff, lines, repoAt, resolveSources, touches } from "./flake-classify.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./flake-classify.mjs", import.meta.url));
 const ts = (s) => s.split("\n").map((l) => `2026-12-03T12:00:00.0000000Z ${l}`).join("\n");
@@ -124,6 +124,58 @@ FAILED web-browser/notebook: node web/test-notebook-blocks.mjs (exit 1)
   for (const f of ["test/new-thing.test.ts", "engine/sym/tests/trace_stop.rs", "web/workspace/test-export.mjs", "engine/py/test_audit.py", "lib/x_test.py", "test/helpers/a.mjs"]) eq(v([f]), "touched", f);
   eq(v(["engine/arith/src/snf.rs"], "    #[test]\n    fn hangs() {"), "touched", "a rust #[test] in a changed line");
   eq(v(["engine/arith/src/snf.rs"], "fn helper() {"), "infra");
+}
+
+// the second review's cases: a test's files found in the repository, a log cut short, a runner's own error, other
+// node layouts, a web suite running node:test, nextest's leak statuses
+{
+  const d = (files, text = "") => ({ files: new Set(files), text });
+  const v = (log, diff, repo = {}) => classify({ conclusion: "failure", log, diff, crates: CRATES, repo: { rustFiles: () => [], read: () => null, ...repo } });
+  const step = (cmd, body) => ts(`##[group]Run ${cmd}\n##[endgroup]\n${body}\n##[error]Process completed with exit code 100.`);
+  // (a unit test in a module whose file a #[path] names: no panic line to say where it lives)
+  const binom = (status) => step("nextest", `     ${status} [   1.000s] (1/9) sagebrush-arith binomial::tests::big_row\n     Summary [ 1.0s] 9 tests run: 8 passed, 1 ${status === "TIMEOUT" ? "timed out" : "failed"}, 0 skipped`);
+  const at = { rustFiles: (dir, fn) => (dir === "engine/arith" && fn === "big_row" ? ["engine/arith/src/binomial_tests.rs"] : []) };
+  for (const status of ["TIMEOUT", "SIGABRT"]) {
+    eq(v(binom(status), d(["engine/arith/src/binomial_tests.rs"]), at).decision, "touched", `${status}: the #[path] file changed`);
+    eq(v(binom(status), d(["engine/arith/src/lib.rs"], "mod other;"), at).decision, "flaky", `${status}: an unrelated module declaration`);
+  }
+  // (cut short: a nextest failure with no Summary)
+  eq(v(step("nextest", "        FAIL [   0.1s] (1/9) sagebrush-sym::trace_stop a_stopped_traced_integration"), NONE).decision, "unknown", "nextest without its Summary");
+  // (web-tests in WORKERS: a suite that couldn't start, beside a named failure)
+  eq(v(step("node scripts/web-tests.mjs run web-runner", "web-tests: bun: spawn bun ENOENT\nFAILED web-runner: bun web/workspace/test-export.mjs (exit 1) after 3.0s"), NONE).decision, "unknown", "a launch failure");
+  // (a wrapper suite running another: the other's file counts)
+  const wrapper = { read: (p) => (p === "web/cloud/support/test-support.mjs" ? 'execFileSync("bun", [join(here, "test-support-page.mjs")])' : p === "web/cloud/support/test-support-page.mjs" ? "x" : null) };
+  const wlog = step("node scripts/web-tests.mjs run web-cloud", "FAILED web-cloud: node web/cloud/support/test-support.mjs (exit 1)");
+  eq(v(wlog, d(["web/cloud/support/test-support-page.mjs"]), wrapper).decision, "touched", "the suite it runs changed");
+  eq(v(wlog, d(["web/cloud/other.mjs"]), wrapper).decision, "flaky");
+  // (node:test naming a checked-in test file, and a compiled module's row, by absolute path)
+  const nlog = step("node --test", "ℹ fail 2\n✖ failing tests:\n\ntest at test/semantics.test.js:3:1\n✖ a semantics row (1ms)\n\ntest at /home/runner/work/sagebrush/sagebrush/dist/lib/magma/maps.js:10:5\n✖ a maps row (2ms)");
+  eq(v(nlog, d(["lib/other.ts"])).decision, "flaky", "both named");
+  eq(v(nlog, d(["test/semantics.test.js"])).decision, "touched");
+  eq(v(nlog, d(["lib/magma/maps.ts"])).decision, "touched", "the compiled row's source");
+  // (a web suite that runs node:test: its own totals belong to the suite the FAILED line names)
+  eq(v(step("node scripts/web-tests.mjs run web-runner", "ℹ tests 3\nℹ fail 1\nFAILED web-runner: node --test web/x/test-y.mjs (exit 1)"), NONE).decision, "flaky");
+  // (nextest: a leaky pass is no failure; FAIL + LEAK is one)
+  eq(v(step("nextest", "        FAIL [   0.1s] (1/2) sagebrush-sym::trace_stop t1\n     Summary [ 0.2s] 2 tests run: 1 passed (1 leaky), 1 failed, 0 skipped"), NONE).decision, "flaky", "1 leaky");
+  const leak = v(step("nextest", "  FAIL + LEAK [   0.1s] (1/3) sagebrush-sym::trace_stop t1\n        FAIL [   0.1s] (2/3) sagebrush-sym::trace_stop t2\n     Summary [ 0.2s] 3 tests run: 1 passed, 2 failed, 0 skipped"), NONE);
+  eq([leak.decision, leak.tests.map((t) => t.name)], ["flaky", ["t1", "t2"]], "FAIL + LEAK named");
+}
+
+// the repository lookups themselves, on this checkout
+{
+  const r = repoAt();
+  eq(r.rustFiles("engine/sym", "a_stopped_traced_integration_leaves_tracing_off"), ["engine/sym/tests/trace_stop.rs"]);
+  eq(r.rustFiles("engine/sym", "no_such_test_fn_anywhere"), []);
+  eq(r.read("no/such/file.mjs"), null);
+  const t = resolveSources({ suite: "web", name: "web/cloud/support/test-support.mjs", sources: ["web/cloud/support/test-support.mjs"] }, r, {});
+  ok(t.sources.includes("web/cloud/support/test-support-page.mjs"), "the support wrapper's page suite");
+}
+
+// the command classifies with the repository at the head (its checkout): a static check, as CI's checkout is shallow
+{
+  const src = readFileSync(SCRIPT, "utf8");
+  const cli = src.slice(src.indexOf("if (process.argv[1]"));
+  ok(/\brepo: repoAt\(\),/.test(cli) && /\bcrates: needsLog \? crateDirs\(\)/.test(cli), "forgive passes the checkout's crates and files");
 }
 
 // the verdicts
