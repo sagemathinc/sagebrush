@@ -1,0 +1,1 @@
+{"name":"sagebrush-keys-dev","compatibilityDate":"2026-10-01","workersDev":false,"previewUrls":false,"env":{"KEYS_ORIGIN":{"type":"text","value":"https://keys-dev.sagebrush.space"}},"manifest":{"type":"partial","mainModule":"index.js","modules":{}}}
