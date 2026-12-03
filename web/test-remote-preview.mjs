@@ -251,9 +251,10 @@ try {
     ok(r.latex && r.latex.text.includes("one half") && !r.latex.katex && !r.latex.tex && !r.latex.bold, `a remote kernel's math is its text form, typeset nowhere in the page (${JSON.stringify(r.latex)})`);
     ok(r.hostHeights.length >= 1 && r.hostHeights.every((h) => h !== null && h > 0 && h < 2000), `a picture sized 100% doesn't grow its frame without end (heights ${JSON.stringify(r.hostHeights)})`);
     ok(/done 6c/.test(o), "and the cell's print came after them");
-    // (each saved with the page's own mark of a host's output, which the next rows load back with this browser's interpreter)
-    const stamps = await ev(`(sagebrush.notebook.snapshot().cells[${C}]?.outputs ?? []).filter((x) => x.output_type !== "stream").map((x) => x.metadata?.["sagebrush.host"] === true)`);
-    ok(stamps.length === 8 && stamps.every(Boolean), `each of the remote kernel's outputs is saved stamped as a host's (${JSON.stringify(stamps)})`);
+    // (the cell a remote kernel ran is marked so in its own metadata, which the next rows load back with this browser's
+    //  interpreter; its outputs' metadata carries nothing of the page's)
+    const saved = await ev(`(() => { const c = sagebrush.notebook.snapshot().cells[${C}]; return { mark: c?.metadata?.sagebrush?.hostOutputs ?? null, outs: (c?.outputs ?? []).filter((x) => x.output_type !== "stream").length, stamped: (c?.outputs ?? []).filter((x) => x.metadata && "sagebrush.host" in x.metadata).length }; })()`);
+    ok(saved.mark === true && saved.outs === 8 && saved.stamped === 0, `the remote kernel's cell is saved marked a host's (sagebrush.hostOutputs), its 8 outputs' metadata untouched (${JSON.stringify(saved)})`);
   }
 
   // 7. back to This browser

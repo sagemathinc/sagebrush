@@ -73,8 +73,6 @@ export const GRAPH = "application/vnd.sagebrush.graph+json";
 // (a remote kernel's 3D scene, as text, past which it isn't parsed on this page: its picture is shown in the isolated
 //  frame instead; the viewer's own limits, web/viewer3d.js LIMITS, then bound what a parsed scene may draw)
 const REMOTE_SCENE_MAX = 64_000_000;
-// (an output's metadata key marking it a host's, set by this page when it draws one: appendDisplay)
-export const HOST_MARK = "sagebrush.host";
 const STOP_MESSAGE = "\nStopped: it did not stop when interrupted, so the interpreter was restarted; variables are gone.\n";
 
 // ------------------------------------------------------------ highlighting
@@ -468,13 +466,13 @@ export function createNotebook(root, opts = {}) {
   // (md: the display's metadata, Jupyter's: a picture's width and height to show it at, a PNG drawn at twice its
   // size, lib/_graphics.py; taken only as finite positive numbers, pictureShownSize)
   // (`result`: the run's value, Jupyter's execute_result: its element marked so, sbResult)
-  // (a host's output, drawn isolated (drawingHost): one a remote kernel sends now, or one saved as a host's, stamped
-  //  HOST_MARK by this page when it drew it, so a reload, a reopened notebook or a synced copy, with this browser's
-  //  interpreter bound, still never puts it in the page's DOM. Its presence marks it, whatever its value, and it is
-  //  added only where absent: metadata is never changed, and a kernel that sends the key only isolates more)
+  // (a host's output, drawn isolated (drawingHost): one a remote kernel sends now, or one in a cell a remote kernel
+  //  last ran, marked in the cell's own metadata (sagebrush.hostOutputs, setHostOutputs), which only this page writes,
+  //  never a kernel: so a reload, a reopened notebook or a synced copy, with this browser's interpreter bound, still
+  //  never puts it in the page's DOM, and the outputs' own metadata is saved exactly as it came)
   function appendDisplay(box, b, md, result = false) {
     const before = box.lastElementChild;
-    const host = !!kernel?.remote || (!!md && typeof md === "object" && Object.hasOwn(md, HOST_MARK));
+    const host = !!kernel?.remote || hostCell(box);
     const outer = drawingHost;
     drawingHost = host;
     try {
@@ -494,9 +492,7 @@ export function createNotebook(root, opts = {}) {
     const el = box.lastElementChild;
     if (el && el !== before) {
       el.sbFull = { ...b };
-      const meta = md && typeof md === "object" && !Array.isArray(md) ? md : {};
-      const kept = host && !Object.hasOwn(meta, HOST_MARK) ? { ...meta, [HOST_MARK]: true } : meta;
-      if (Object.keys(kept).length) el.sbMd = kept;
+      if (md && typeof md === "object" && Object.keys(md).length) el.sbMd = md;
       if (result) el.sbResult = true;
     }
   }
@@ -1195,6 +1191,7 @@ export function createNotebook(root, opts = {}) {
       cleared = true;
       forgetInteracts(cell.out);
       cell.out.textContent = "";
+      setHostOutputs(cell, !!kernel?.remote);
       cell.time.textContent = "";
       cell.stoppedAfter = null;
       freshen(cell);
@@ -1526,6 +1523,22 @@ export function createNotebook(root, opts = {}) {
     const sources = await opts.analyzer.rename({ name, cells: info, taken: [...taken], mode });
     if (!sources) return null;
     return (await applyEdits({ set: sources.map(([id, c]) => ({ id, code: c })) })).report ?? {};
+  }
+  // (whether a cell's outputs are a host's: set when a run starts, by the kernel that runs it, in the cell's metadata,
+  //  sagebrush.hostOutputs; only exactly true marks it)
+  function setHostOutputs(cell, on) {
+    if (on === (cell.metadata?.sagebrush?.hostOutputs === true)) return;
+    const sb = { ...(cell.metadata?.sagebrush ?? {}) };
+    if (on) sb.hostOutputs = true;
+    else delete sb.hostOutputs;
+    const md = { ...(cell.metadata ?? {}) };
+    if (Object.keys(sb).length) md.sagebrush = sb;
+    else delete md.sagebrush;
+    cell.metadata = Object.keys(md).length ? md : null;
+  }
+  // (the outputs in `box` are a host's: the cell holding it is marked so)
+  function hostCell(box) {
+    return cells().find((c) => c.out === box || c.out?.contains(box))?.metadata?.sagebrush?.hostOutputs === true;
   }
   // A manual cell (kept in its metadata, sagebrush.manual) never reruns automatically.
   function setManual(cell, on) {

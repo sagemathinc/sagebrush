@@ -89,13 +89,15 @@ for (const [file, allowed] of Object.entries(ALLOWED)) {
     const b = body("drawDisplay") ?? "";
     ok(/if \(svg && drawingHost\) return appendHostOutput\(box, b, "svg", [^\n]*\n\s*if \(svg\) \{\s*fig\.appendChild\(svg\);/.test(b), "S-2 notebook.js drawDisplay: a host's plain SVG is turned away (if (svg && drawingHost) return appendHostOutput(...)) right before fig.appendChild(svg)");
   }
-  // (a host's output is one a remote kernel sends now, or one stamped as a host's when this page drew it: a reload or a
-  //  synced copy, with this browser's interpreter bound, still draws it isolated; and every host output is stamped)
+  // (a host's output is one a remote kernel sends now, or one in a cell a remote kernel last ran, marked in the cell's
+  //  own metadata, which no kernel writes: a reload or a synced copy, with this browser's interpreter bound, still draws
+  //  it isolated, and output metadata is never changed)
   {
-    const b = body("appendDisplay") ?? "";
-    const set = b.indexOf("const host = !!kernel?.remote || (!!md && typeof md === \"object\" && Object.hasOwn(md, HOST_MARK));"), use = b.indexOf("drawingHost = host;"), draw = b.indexOf("drawDisplay(box, b, md)");
-    ok(set >= 0 && use > set && draw > use && /finally \{\s*drawingHost = outer;/.test(b) && /host && !Object\.hasOwn\(meta, HOST_MARK\) \? \{ \.\.\.meta, \[HOST_MARK\]: true \} : meta/.test(b) && /export const HOST_MARK = "sagebrush\.host";/.test(src),
-      "S-2 notebook.js appendDisplay: an output is drawn as a host's when a remote kernel sent it or it was saved stamped as one; each host output is stamped for saving", { set, use, draw });
+    const b = body("appendDisplay") ?? "", run = body("execCell") ?? "", mark = body("setHostOutputs") ?? "";
+    const set = b.indexOf("const host = !!kernel?.remote || hostCell(box);"), use = b.indexOf("drawingHost = host;"), draw = b.indexOf("drawDisplay(box, b, md)");
+    ok(set >= 0 && use > set && draw > use && /finally \{\s*drawingHost = outer;/.test(b) && !/sbMd = \{|HOST_MARK/.test(b)
+      && /setHostOutputs\(cell, !!kernel\?\.remote\)/.test(run) && /sb\.hostOutputs = true/.test(mark) && /hostOutputs === true/.test(src),
+      "S-2 notebook.js appendDisplay: an output is drawn as a host's when a remote kernel sends it or its cell is marked a host's (sagebrush.hostOutputs, set by each run from its kernel); output metadata is never stamped", { set, use, draw });
   }
   // (every markup sink in notebook.js, by its line's start, and what it carries: never a kernel's string unescaped)
   const MARKUP = [

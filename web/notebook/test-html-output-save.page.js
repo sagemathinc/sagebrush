@@ -39,33 +39,19 @@ window.run = async () => {
   st = new Kit.JournalStore(w.main, hdb, id, null, H);
   const loaded = await st.load();
   await st.release();
-  // (a host's output and its metadata: a kernel's own keys kept as they came, the page's mark added on its own key;
-  //  drawn from a remote kernel, then loaded again with this browser's interpreter, never in the page's DOM)
-  const hostDoc = (metadata) => ({ name: "host", mode: "python", cells: [{ id: "h0", type: "code", code: "", outputs: [{ output_type: "display_data", data: { "text/html": '<b id="hostmark">h</b>', "text/plain": "h" }, metadata }] }] });
+  // (a host's output: marked in its cell's metadata (sagebrush.hostOutputs, which only the page writes), never in the
+  //  output's own metadata, which is saved exactly as it came; loaded with this browser's interpreter)
+  const hostDoc = (metadata, cellMeta) => ({ name: "host", mode: "python", cells: [{ id: "h0", type: "code", code: "", ...(cellMeta ? { metadata: cellMeta } : {}), outputs: [{ output_type: "display_data", data: { "text/html": '<b id="hostmark">h</b>', "text/plain": "h" }, metadata }] }] });
   const root2 = document.body.appendChild(document.createElement("div"));
   const nb2 = createNotebook(root2, { kernel: k, reactive: false });
-  const look = () => ({ inline: root2.querySelectorAll(".html-out").length, hosts: root2.querySelectorAll("sb-host-output").length, mark: !!document.getElementById("hostmark"), md: nb2.snapshot().cells[0].outputs[0].metadata });
-  Object.defineProperty(k, "remote", { value: true, configurable: true });
-  nb2.load(hostDoc({ sagebrush: "run-42", tags: ["review"] }));
-  await sleep(50);
-  // (outputs loaded and not changed since are saved as they came (saveOutputs' sbLoaded); dropped here so the snapshot
-  //  reads what was drawn, as it does after a run: the drawn output's metadata, stamped)
-  nb2.cells()[0].out.sbLoaded = null;
-  const fromRemote = look();
-  delete k.remote;
-  nb2.load(hostDoc(fromRemote.md));
-  await sleep(50);
-  const reloaded2 = look();
-  // (a kernel's own "sagebrush.host" key, any value: kept as it came, never overwritten, and it marks the output a host's)
-  Object.defineProperty(k, "remote", { value: true, configurable: true });
-  nb2.load(hostDoc({ "sagebrush.host": "batch-a", tags: ["review"] }));
-  await sleep(50);
-  nb2.cells()[0].out.sbLoaded = null;
-  const ownKey = look();
-  delete k.remote;
-  nb2.load(hostDoc(ownKey.md));
-  await sleep(50);
-  const ownKeyLocal = look();
+  const look = () => { nb2.cells()[0].out.sbLoaded = null; const c = nb2.snapshot().cells[0]; return { inline: root2.querySelectorAll(".html-out").length, hosts: root2.querySelectorAll("sb-host-output").length, mark: !!document.getElementById("hostmark"), md: c.outputs[0].metadata, cellMd: c.metadata ?? null }; };
+  const at = async (metadata, cellMeta) => { nb2.load(hostDoc(metadata, cellMeta)); await sleep(50); return look(); };
+  // (an unmarked cell whose output carries a "sagebrush.host" key of its own: drawn as on master, its metadata as it came)
+  const plainFalse = await at({ "sagebrush.host": false, tags: ["review"] });
+  // (a cell a remote kernel ran: isolated, whatever its outputs' own metadata says)
+  const marked = await at({ sagebrush: "run-42", "sagebrush.host": "batch-a", tags: ["review"] }, { sagebrush: { hostOutputs: true }, tags: ["c"] });
+  // (only exactly true marks a cell)
+  const notTrue = await at({}, { sagebrush: { hostOutputs: "yes" } });
   nb2.destroy?.();
   root2.remove();
   k.close();
@@ -73,6 +59,6 @@ window.run = async () => {
   w.close();
   hdb.close();
   const outs = (doc) => doc.cells.map((c) => c.outputs ?? []);
-  return { html: HTML, shown, snapshot: outs(snap), saved: outs(rec), exported: outs(exported), reloaded: outs(loaded), fromRemote, reloaded2, ownKey, ownKeyLocal };
+  return { html: HTML, shown, snapshot: outs(snap), saved: outs(rec), exported: outs(exported), reloaded: outs(loaded), plainFalse, marked, notTrue };
 };
 window.ready = true;

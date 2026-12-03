@@ -67,15 +67,11 @@ try {
     for (const k of ["snapshot", "saved", "exported", "reloaded"]) check(J(r[k][i]) === want, `HTML ${i}: the ${k} outputs hold it, display_data with its text/html and text/plain`, { want: JSON.parse(want), got: r[k][i] });
   }
   check(r?.html?.length === 2, "two HTML outputs run and checked", r);
-  // (the page's mark of a host's output: on its own key, a kernel's own metadata kept as it came (Codex on #3541: a
-  //  non-object "sagebrush" value was replaced); isolated when drawn, and when loaded again with this browser's interpreter)
-  const md = { sagebrush: "run-42", tags: ["review"], "sagebrush.host": true };
-  check(J(r?.fromRemote?.md) === J(md) && r.fromRemote.inline === 0 && r.fromRemote.hosts === 1 && !r.fromRemote.mark, "a remote kernel's output: isolated, saved with its own metadata as it came and the page's mark on its own key", r?.fromRemote);
-  check(J(r?.reloaded2?.md) === J(md) && r.reloaded2.inline === 0 && r.reloaded2.hosts === 1 && !r.reloaded2.mark, "loaded again with this browser's interpreter: still isolated, its metadata unchanged", r?.reloaded2);
-  // (a kernel's own "sagebrush.host" value (Codex on #3541): never overwritten, and its presence alone isolates)
-  const own = { "sagebrush.host": "batch-a", tags: ["review"] };
-  check(J(r?.ownKey?.md) === J(own) && r.ownKey.inline === 0 && r.ownKey.hosts === 1, "a kernel's own \"sagebrush.host\" value: saved as it came, the output isolated", r?.ownKey);
-  check(J(r?.ownKeyLocal?.md) === J(own) && r.ownKeyLocal.inline === 0 && r.ownKeyLocal.hosts === 1 && !r.ownKeyLocal.mark, "loaded again with this browser's interpreter: the key's presence alone keeps it isolated, unchanged", r?.ownKeyLocal);
+  // (a host's output is marked in its cell's metadata, never in its own: Codex on #3541, an existing notebook's
+  //  "sagebrush.host": false output kept typesetting as on master, and every output's metadata saved as it came)
+  check(r?.plainFalse && r.plainFalse.inline === 1 && r.plainFalse.hosts === 0 && J(r.plainFalse.md) === J({ "sagebrush.host": false, tags: ["review"] }), "an unmarked cell's output with a \"sagebrush.host\" key of its own: drawn as before, its metadata as it came", r?.plainFalse);
+  check(r?.marked && r.marked.inline === 0 && r.marked.hosts === 1 && !r.marked.mark && J(r.marked.md) === J({ sagebrush: "run-42", "sagebrush.host": "batch-a", tags: ["review"] }) && J(r.marked.cellMd) === J({ sagebrush: { hostOutputs: true }, tags: ["c"] }), "a cell a remote kernel ran (its metadata marked): isolated with this browser's interpreter; its outputs' and its own metadata saved as they came", r?.marked);
+  check(r?.notTrue && r.notTrue.inline === 1 && r.notTrue.hosts === 0, "only exactly true marks a cell", r?.notTrue);
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));
