@@ -638,3 +638,29 @@ manifest.
 Pins keep their other jobs: offline and pull-request builds, the queue's rebuild-and-compare, and releases (a tag
 still needs current pins: `wasm-fetch.mjs --release` doesn't read manifests). The pin commit still lands, but it is
 no longer on the DEV deploy's path, and a pin PR is never jumped ahead in the queue for it.
+
+## 15. A crate's integration tests aren't part of the source (Dec 3 2026)
+
+Every change under `engine/` used to change the source, a crate's integration tests (`engine/<crate>/tests/`)
+included. So did half the engine-area pull requests (allocation tests, regression rows), and each one made master's
+pin stale. Cargo compiles those files only for `cargo test`, never into a module.
+
+**The proof** (Dec 3 2026, at 8b1b71864669): the five modules were built twice from that commit. The second build ran
+after deleting all 21 `engine/*/tests/` directories (278 files), with a fresh cargo target directory. All five modules
+were byte-identical (`sagebrush-engine.wasm` ec66b44b..., `sagebrush-mp.wasm` e1accb7f..., `sagebrush-nd.wasm`
+9d1e3679..., `sagebrush-raster.wasm` aadebee9..., `sagebrush-skltree.wasm` 4e27f951...).
+
+**The rule, "wasm-source v2"** (`scripts/wasm-modules.mjs`: `SOURCE_TAG`, `SOURCE_EXCLUDE`, `SOURCE_PATHSPECS`):
+- each source path's id is its object id, as in v1, unless something under it is excluded;
+- then it is "x" and the sha256 of its `git ls-tree -r -z` listing without the excluded entries;
+- excluded means `^engine/[^/]+/tests/`: a crate's own `tests/` directory, nothing deeper (`src/tests/` is compiled
+  with the crate and still counts), and nothing else.
+
+The engine cache's key (`engine-cache.mjs`, "engine-source v2") and the uncommitted-change check before writing pins
+(`wasm-pins.mjs`) use the same pathspecs.
+
+The cloud reads the rule as data by its tag (`web/cloud/auto-dev/pins.mjs`). It still reads v1 at older commits, reads
+v2 with the same exclusion (`EXCLUDE_V2`, held equal to core's by test-plan), and refuses anything else.
+
+**The switch:** at the merge, every source id changes once, so master's pins are pending until its next pin commit. With
+section 14, the DEV deploy doesn't wait for that.

@@ -12,7 +12,8 @@ import { dirname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeGitHub } from "./github.mjs";
 import { planCycle, inputsFrom, REQUIRED_JOBS, CANDIDATE_DEPTH, TOOLING_PATHS } from "./plan.mjs";
-import { SOURCE_BASE } from "./pins.mjs";
+import { SOURCE_BASE, EXCLUDE_V2, sourceAt } from "./pins.mjs";
+import { gitOps } from "./git.mjs";
 import { FLAG } from "./flag.mjs";
 
 const REPO = "sagemathinc/sagebrush";
@@ -353,4 +354,40 @@ test("outputs: probe only for a deploy that acknowledges a sync change; main and
   assert.deepEqual(Object.keys(ok({ action: "deploy" })).sort(), ["core", "deploy_action", "main", "probe"]);
   assert.match(outputs({ action: "deploy" }, { lock: OLD }).stderr, /main and core differ/);
   assert.match(outputs({ action: "merge" }).stderr, /unknown action/);
+});
+
+// ---- core's v2 source rule (design/wasm-artifacts.md section 15), read as data: on a real repository with core's own
+// scripts/wasm-modules.mjs, this mirror and core's sourceOf agree at every commit; a crate's integration tests never
+// change either, anything else does
+test("pins: the cloud's reading of core's v2 source equals core's own sourceOf, commit by commit", async () => {
+  const coreRule = fileURLToPath(new URL("../../../scripts/wasm-modules.mjs", import.meta.url));
+  const repo = mkdtempSync(join(tmpdir(), "sb-src-v2-")), g = (...a) => spawnSync("git", ["-C", repo, ...a], { encoding: "utf8" });
+  const put = (f, t) => { const p = join(repo, f); spawnSync("mkdir", ["-p", dirname(p)]); writeFileSync(p, t); };
+  g("init", "-q");
+  put("scripts/wasm-modules.mjs", readFileSync(coreRule, "utf8"));
+  put("engine/foo/src/lib.rs", "pub fn f() {}\n");
+  put("engine/foo/tests/t.rs", "#[test] fn t() {}\n");
+  put("scripts/build-engine.mjs", "// builder\n");
+  const core = await import(join(repo, "scripts", "wasm-modules.mjs"));
+  const git = gitOps(repo), seen = [];
+  const step = (m) => { g("add", "-A"); g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", m); const c = g("rev-parse", "HEAD").stdout.trim(), mine = sourceAt(git, c).source, theirs = core.sourceOf(repo, c); assert.equal(mine, theirs, m); seen.push(mine); return mine; };
+  const s0 = step("base");
+  put("engine/foo/tests/t.rs", "#[test] fn t() { }\n");
+  assert.equal(step("a test edited"), s0);
+  put("engine/bar/tests/x/y.rs", "// new\n");
+  assert.equal(step("tests added under another crate"), s0);
+  put("engine/foo/src/lib.rs", "pub fn f() { }\n");
+  assert.notEqual(step("source edited"), s0);
+  put("engine/foo/src/tests/z.rs", "mod z {}\n");
+  assert.notEqual(step("a tests dir inside src"), seen.at(-2));
+  put("scripts/build-engine.mjs", "// builder 2\n");
+  assert.notEqual(step("a builder edited"), seen.at(-2));
+  // (the mirror's exclusion is core's, character for character)
+  assert.equal(EXCLUDE_V2.source, core.SOURCE_EXCLUDE.source);
+  assert.equal(core.SOURCE_TAG, "wasm-source v2");
+  // a rule with no tag this cloud knows, or with both: not read
+  const ruleOf = (text) => ({ ...git, show: (rev, path) => (path === "scripts/wasm-modules.mjs" ? text : git.show(rev, path)) });
+  const rule = readFileSync(coreRule, "utf8");
+  assert.match(sourceAt(ruleOf(rule.replace('export const SOURCE_TAG = "wasm-source v2";', 'export const SOURCE_TAG = "wasm-source v3";')), "HEAD").reason, /isn't one this cloud reads/);
+  assert.match(sourceAt(ruleOf(rule + '\nh.update("wasm-source v1\\n");\n'), "HEAD").reason, /isn't one this cloud reads/);
 });

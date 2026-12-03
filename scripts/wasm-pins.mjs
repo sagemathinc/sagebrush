@@ -19,7 +19,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { MODULES, ROOT, SOURCE_PATHS, checkModules, committedMismatches, formatPins, loadPins, matches, moduleState, modulePath, parsePins, parseSourceManifest, pinsPath, pinsState, readStamp, runMode, sha256, SOURCE_MANIFEST_MAX, cleanCommit, sourceKeyOf, sourceOf, writeSidecar } from "./wasm-modules.mjs";
+import { MODULES, ROOT, SOURCE_EXCLUDE, SOURCE_PATHS, SOURCE_PATHSPECS, SOURCE_TAG, checkModules, committedMismatches, formatPins, loadPins, matches, moduleState, modulePath, parsePins, parseSourceManifest, pinsPath, pinsState, readStamp, runMode, sha256, SOURCE_MANIFEST_MAX, cleanCommit, sourceKeyOf, sourceOf, writeSidecar } from "./wasm-modules.mjs";
 import { DEFAULT_BASE, LIMITS, fetchModules, requireCurrent } from "./wasm-fetch.mjs";
 import { MANIFEST, install, pack, policy, readArtifact } from "./wasm-artifact.mjs";
 import { BUCKET, awsPut, keyOf, publish } from "./wasm-publish.mjs";
@@ -411,6 +411,49 @@ async function selfTest() {
       await pass("...and passes when they are its merge's own source's pins (a pins-only pull request)", async () => prPinsProblems({ root: pr, state: () => "current" }).length === 0);
       await pass("...with the real state: pins without a source are pending", async () => prPinsProblems({ root: pr }).length === 1);
     }
+    // the source, v2 (section 15): each crate's integration tests, engine/<crate>/tests/, never change it; anything else
+    // under SOURCE_PATHS does, a test file elsewhere included
+    {
+      const sv = join(dir, "sv-repo");
+      const gv = (...a) => execFileSync("git", ["-C", sv, ...a], { encoding: "utf8" });
+      for (const d of ["engine/foo/src", "engine/foo/tests", "engine/bar/src", "wasm"]) mkdirSync(join(sv, d), { recursive: true });
+      gv("init", "-q");
+      gv("config", "user.email", "self-test@example.invalid");
+      gv("config", "user.name", "self-test");
+      const put = (f, t) => writeFileSync(join(sv, f), t);
+      const commit = (m) => (gv("add", "-A"), gv("commit", "-qm", m), sourceOf(sv));
+      put("engine/foo/src/lib.rs", "pub fn f() {}\n");
+      put("engine/foo/tests/t.rs", "#[test] fn t() {}\n");
+      put("engine/bar/src/lib.rs", "pub fn g() {}\n");
+      const s0 = commit("base");
+      await pass("the source is tagged v2 and names its excluded paths", async () => SOURCE_TAG === "wasm-source v2" && SOURCE_EXCLUDE.test("engine/foo/tests/t.rs") && SOURCE_PATHSPECS.includes(":(exclude,glob)engine/*/tests/**"));
+      put("engine/foo/tests/t.rs", "#[test] fn t() { assert!(true) }\n");
+      await pass("a crate's integration test changed: the same source", async () => commit("test edit") === s0);
+      mkdirSync(join(sv, "engine/bar/tests/deep"), { recursive: true });
+      put("engine/bar/tests/deep/u.rs", "#[test] fn u() {}\n");
+      await pass("another crate's tests/ added, nested files too: the same source", async () => commit("new tests") === s0);
+      put("engine/foo/src/lib.rs", "pub fn f() { }\n");
+      const s1 = commit("src edit");
+      await pass("a crate's own source changed: another source", async () => s1 !== s0);
+      mkdirSync(join(sv, "engine/foo/src/tests"), { recursive: true });
+      put("engine/foo/src/tests/inner.rs", "mod x {}\n");
+      await pass("a tests/ directory INSIDE src/ (compiled with the crate): another source", async () => commit("src/tests") !== s1);
+      const s2 = sourceOf(sv);
+      put("engine/tests", "not a crate's tests directory\n");
+      await pass("a file engine/tests (no crate): another source", async () => commit("engine/tests") !== s2);
+      rmSync(join(sv, "engine/foo/tests"), { recursive: true });
+      const s3 = sourceOf(sv);
+      await pass("a crate's whole tests/ removed: the same source", async () => commit("rm tests") === s3);
+      // the engine cache's key: an uncommitted change to the tests is no change to the source; one to src is
+      const { sourceKey } = await import("./engine-cache.mjs");
+      const k0 = sourceKey(sv, {});
+      put("engine/bar/tests/deep/u.rs", "#[test] fn u() { }\n");
+      put("engine/bar/tests/new.rs", "// untracked\n");
+      const k1 = sourceKey(sv, {});
+      await pass("the engine cache: uncommitted and untracked test files leave its key and the tree clean", async () => !k0.dirty && !k1.dirty && k1.key === k0.key);
+      put("engine/bar/src/lib.rs", "pub fn g() { }\n");
+      await pass("...and a change to a crate's source makes it dirty, with another key", async () => { const k2 = sourceKey(sv, {}); return k2.dirty && k2.key !== k0.key; });
+    }
     // the commit a build's source links name (cleanCommit, scripts/build-cli.mjs): a clean tree's, or one whose only
     // change is wasm/pins.json recording its own source (a release from master's source manifest, section 14)
     {
@@ -600,7 +643,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     } else if (cmd === "--from-committed" || cmd === "--from-local") {
       const read = cmd === "--from-local" ? (n) => readFileSync(modulePath(n)) : (n) => execFileSync("git", ["-C", ROOT, "show", `HEAD:wasm/${n}`], { maxBuffer: 1 << 27 });
       // (HEAD's source only when the build can be its: no uncommitted change to the source paths)
-      const dirty = execFileSync("git", ["-C", ROOT, "status", "--porcelain", "--", ...SOURCE_PATHS], { encoding: "utf8" }).trim();
+      const dirty = execFileSync("git", ["-C", ROOT, "status", "--porcelain", "--", ...SOURCE_PATHSPECS], { encoding: "utf8" }).trim();
       if (dirty) console.error("the source has uncommitted changes: pins.json is written without a source (pending)");
       writeFileSync(pinsPath(), formatPins(pinsFrom(read), dirty ? null : sourceOf()));
       console.log(readFileSync(pinsPath(), "utf8").trimEnd());
