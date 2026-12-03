@@ -390,8 +390,12 @@ def run_page(path, cell_timeout, budget, classic=False):
     p = subprocess.run(["node", os.path.join(HERE, "browser.mjs"), os.path.abspath(path), "--cell-timeout", str(cell_timeout),
                         "--timeout", str(budget)] + (["--classic"] if classic else []), capture_output=True, text=True, timeout=budget + 300)
     if not any(l.startswith('{"cell"') for l in p.stdout.split("\n")):
+        # (the runner's own word on why, {page: "error"}, before its last stderr line)
+        said = [json.loads(l) for l in p.stdout.split("\n") if l.startswith('{"page"')]
+        why = next(("the page: %s" % r.get("detail") for r in said if r.get("page") == "error"), None)
         tail = [l for l in (p.stderr or "").strip().split("\n") if l.strip()]
-        print(json.dumps({"harness_error": "the page runner: %s" % (tail[-1][:DETAIL_MAX] if tail else "exit %d" % p.returncode)}), flush=True)
+        print(json.dumps({"harness_error": (why or "the page runner: %s" % (tail[-1] if tail else "exit %d" % p.returncode))[:DETAIL_MAX]}),
+              flush=True)
         return
     failed = False
     for line in p.stdout.split("\n"):

@@ -1,5 +1,5 @@
 // The production site's entry (sagebrush.space): the shared entry (./index.ts) with sync on (web/cloud/sync,
-// design/sync-server.md), as the dev entry (./dev.ts) has it, minus everything that is DEV's only: no
+// web/cloud/design/sync-server.md), as the dev entry (./dev.ts) has it, minus everything that is DEV's only: no
 // databaseSize probe (web/cloud/sync/dev-probe.ts) and no test seams (only web/cloud/sync/test-entry.ts sets them).
 // Sync answers first: /api/sync/, and its part of /auth/logout and /api/admin/ (sign-out's revoke, a purge's
 // sync part), before sharing's; then the shared entry answers as it always has.  Who may sync is
