@@ -158,6 +158,20 @@ assert.match(labelStep, /command -v gh > \/dev\/null \|\| \{ echo "::error::[^"]
 assert.match(labelStep, /labels=\$\(gh api "repos\/\$GITHUB_REPOSITORY\/issues\/\$n\/labels" --jq '\[\.\[\]\.name\]'\) \|\| \{ echo "::error::[^"]*"; exit 1; \}/, "size-gate: a failed labels call is an error");
 assert.ok(!/gh api[^\n]*\| *jq -e/.test(labelStep), "size-gate: gh's output isn't piped straight into the test (a failed call would read as no label)");
 n += 3;
+// ---- node-tests' shards: the matrix exactly shard 1..N (N >= 3, nothing included or excluded) and the step's name and
+// --test-shard over the same N, so every file runs in exactly one shard.  (Checked here, in checks, not by a Node test,
+// which a wrong --test-shard could leave out of every shard)
+const nodeTests = ci.jobs["node-tests"];
+const shardMatrix = nodeTests.strategy?.matrix ?? {};
+assert.deepEqual(Object.keys(shardMatrix), ["shard"], "node-tests' matrix is its shard list alone, with no include or exclude");
+const N = shardMatrix.shard.length;
+assert.ok(N >= 3, `node-tests has ${N} shards`);
+assert.deepEqual(shardMatrix.shard, Array.from({ length: N }, (_, i) => i + 1), "node-tests' shards are 1..N");
+const shardStep = nodeTests.steps.find((s) => /^Node tests, shard /.test(s.name ?? ""));
+assert.equal(shardStep.name, `Node tests, shard \${{ matrix.shard }}/${N}`);
+assert.deepEqual([...shardStep.run.matchAll(/--test-shard=(\$\{\{[^}]*\}\}\/\S+|\S+)/g)].map((m) => m[1]), [`\${{ matrix.shard }}/${N}`]);
+n += 5;
+
 // node-tests (with the former engine-node, #3290) runs on every pull request (William, Dec 2 2026): gated on ci-paths'
 // node_tests, which the changes job passes on, and evaluated, not only matched
 assert.match(ci.jobs["node-tests"].if, /needs\.changes\.outputs\.node_tests == 'true'/, "node-tests: gated on node_tests");
