@@ -941,7 +941,12 @@ def print_(sess, call, args):
     for name, _ in args:
         if name in ("print.gap", "na.print") and not table:
             raise NotSupported("print(%s =) of this kind of value" % name)
-    if not quote and not table and (not isinstance(v, RVector) or v.type == "character" or v.attrs):
+    if not quote and not table and (not isinstance(v, RVector) or v.type == "character" or v.attrs) and not (
+            # (a non-character matrix whose element names are empty prints the same either way: R 4.5.3,
+            # <0 x 0 matrix>, then attr(,"names") and character(0))
+            isinstance(v, RVector) and v.type != "character" and v.attrs and "dim" in v.attrs
+            and set(v.attrs) <= {"dim", "dimnames", "names"}
+            and isinstance(v.attrs.get("names"), RVector) and not v.attrs["names"].data):
         raise NotSupported("print(quote = FALSE) of this kind of value")
     print_value(sess, v, digits, width, max_print, gap)
     sess.visible = False

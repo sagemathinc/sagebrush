@@ -281,6 +281,11 @@ test("print(max =) of a named matrix it doesn't shorten prints the matrix and it
   }
   const fc = rill(base + "print(formatC(m), max = 10)", ROOT);
   assert.deepEqual(fc, rill(base + "print(formatC(m))", ROOT));
+  // (quote = FALSE of a non-character matrix with empty element names prints as without it, R 4.5.3)
+  const empty = 'm <- matrix(integer(), 0, 0); names(m) <- character(); ';
+  const emptyPlain = rill(empty + "print(m)", ROOT);
+  assert.equal(emptyPlain.stdout, '<0 x 0 matrix>\nattr(,"names")\ncharacter(0)\n');
+  assert.deepEqual(rill(empty + "print(m, quote = FALSE)", ROOT), emptyPlain);
   const short = rill(base + "print(m, max = 3)", ROOT);
   assert.equal(short.status, 1);
   assert.equal(short.stdout, "");
