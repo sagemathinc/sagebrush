@@ -312,8 +312,10 @@ def _values(v, n, pos=None):
         raise MagmaError("Expected to assign %d value(s) but only computed %d value(s)" % (n, m), ":=", False, pos)
     if isinstance(v, Multi):
         for x in v[:n]:
-            if isinstance(x, _IsoNotModelled):
-                x._refuse()  # (a value Sagebrush doesn't model: refused at the :=)
+            # (a value Sagebrush doesn't model: refused at the := (a further value _ValueNotModelled holds is refused
+            # where it is printed or used instead, so that a, _ := f() discards it))
+            if isinstance(x, _IsoNotModelled) and not isinstance(x, _ValueNotModelled):
+                x._refuse()
         return list(v[:n])
     return [v]
 
@@ -8367,6 +8369,8 @@ def _call(pos, f, *args, **kw):
     refused there, in Magma 2.18-5's words: with one argument "Bad argument
     types" and its types (the argument's, then the value's), else "Attempting
     to call something that is not callable"."""
+    if isinstance(f, _IsoNotModelled):
+        f._refuse()  # (a value Sagebrush doesn't model, as TorsionSubgroup's map: refused in words where it is called)
     if not _magma_callable(f):
         if len(args) == 1 and not kw:
             raise MagmaError("Bad argument types\nArgument types given: %s, %s" % (_ext_type(args[0]), _ext_type(f)), None, True, pos)
@@ -10548,15 +10552,19 @@ class _AbGroup:
 
 
 def TorsionSubgroup(E):
+    if not hasattr(E, "torsion_order"):
+        # (of an abelian group, or another structure Magma takes: not a Python exception)
+        t = _type_name(E)
+        raise MagmaError("TorsionSubgroup of %s is not supported yet" % ("a " + t if t else "this argument"), "'TorsionSubgroup'")
     n = E.torsion_order()
     # rational 2-torsion: the rational roots of 4x^3 + b2 x^2 + 2 b4 x + b6
     b2, b4, b6, _ = E.b_invariants()
     R = _sp.PolynomialRing(_sp.QQ, "x")
     x = R.gen()
     two = 1 + len((4 * x ** 3 + b2 * x ** 2 + 2 * b4 * x + b6).roots())
-    if two == 4:
-        return _AbGroup([2, n // 2])
-    return _AbGroup([n])
+    T = _AbGroup([2, n // 2]) if two == 4 else _AbGroup([n])
+    # (and the map from T to E's points, Magma's second value, which is refused where it is assigned or used)
+    return _multi([T, _ValueNotModelled("the map TorsionSubgroup returns (its second value) is not supported yet", "'TorsionSubgroup'")], show=1)
 
 
 
@@ -12857,6 +12865,25 @@ class _IsoNotModelled:
 
     def _refuse(self, *args):
         raise MagmaError("the isomorphism IsIsomorphic returns (its second value, and printing a true result) is not supported yet", "'IsIsomorphic'")
+
+    __repr__ = __str__ = __call__ = _refuse
+
+    def __getattr__(self, name):
+        # (an intrinsic reading it, as Domain(h) reads h.dom: refused in
+        # words; private names stay absent, for getattr(x, "_n", None) probes)
+        if name.startswith("_"):
+            raise AttributeError(name)
+        self._refuse()
+
+
+class _ValueNotModelled(_IsoNotModelled):
+    """A further return value Sagebrush doesn't model: assigning it, printing it or using it is refused, in words."""
+
+    def __init__(self, msg, where):
+        self.msg, self.where = msg, where
+
+    def _refuse(self, *args):
+        raise MagmaError(self.msg, self.where)
 
     __repr__ = __str__ = __call__ = _refuse
 
