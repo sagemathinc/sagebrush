@@ -1,0 +1,206 @@
+#!/usr/bin/env node
+// The merge queue's retry verdict (the automatic flake quarantine): a gating job that failed in a merge group is run once
+// more, on a fresh machine, before the group's verdict (ci.yml's <job>-retry jobs).  When that retry passes, this says
+// whether the first failure is forgiven, from the first attempt's log and the group's own changes:
+//
+//   infra    the first attempt was cancelled or timed out, or lost its machine: forgiven, counted
+//   flaky    every failing test is named in the log, and none of them is in a file the group changes, nor named in its
+//            changed lines (a test it adds or edits): forgiven; the test goes to the quarantine
+//   touched  a failing test the group changes or adds: NOT forgiven.  A new flaky test is its pull request's bug, and must
+//            not reach master
+//   unknown  a failure whose tests the log doesn't name, or names only some of: NOT forgiven (fail closed)
+//
+//   node scripts/flake-classify.mjs forgive --job NAME --conclusion C [--infra WHY] --log FILE --base SHA --head SHA
+//            prints one JSON object, {decision, job, tests, reason}; exits 0 for infra and flaky, 1 otherwise, 2 on bad
+//            arguments.  C is the first attempt's conclusion (failure, cancelled, timed_out); --infra names a lost
+//            machine the job record shows (lost_runner, shutdown).  BASE..HEAD is the group's diff (the merge group's
+//            base_sha and head_sha), both commits present in the checkout.
+//
+// A test, as the log names it: {suite: "node", name, file} (node:test's "failing tests" list; file is dist/test/x.test.js),
+// {suite: "rust", name, binary} (cargo-nextest's FAIL lines; name is the test's path, binary its nextest binary id), or
+// {suite: "web", name} (scripts/web-tests.mjs's FAILED lines; name is the suite's script).  Each with `sources`, the
+// repository files it lives in as far as the log says.
+import { execFileSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
+export const INFRA_WHY = new Set(["lost_runner", "shutdown"]);
+
+// A log's lines without the runner's timestamps and colours.
+export function lines(log) {
+  return String(log)
+    .split("\n")
+    .map((l) => l.replace(/^﻿?\d{4}-\d\d-\d\dT[\d:.]+Z /, "").replace(/\x1b\[[0-9;]*m/g, "").replace(/\r$/, ""));
+}
+
+const NODE_FILE = /(?:^|\/)(dist\/test\/[A-Za-z0-9._-]+\.test\.js)(?::\d+:\d+)?$/;
+
+// The failing tests a log names, and whether it names them all: {tests, complete}.  complete is false when the log's own
+// totals (node:test's "ℹ fail", nextest's Summary) count more failures than it names, or when it names none.
+export function failingTests(log, crates = {}) {
+  const ls = lines(log), tests = [], seen = new Set();
+  const add = (t) => {
+    const k = `${t.suite}\0${t.name}\0${t.file ?? ""}\0${t.binary ?? ""}`;
+    if (!seen.has(k)) seen.add(k), tests.push(t);
+  };
+  let nodeNamed = 0, nodeCount = 0, rustNamed = 0, rustCount = 0, inList = false;
+  for (let i = 0; i < ls.length; i++) {
+    const l = ls[i];
+    let m;
+    // node:test's spec reporter: after "✖ failing tests:", each failure is "test at FILE:L:C" then "✖ NAME (T ms)"
+    if (/^✖ failing tests:?$/.test(l)) inList = true;
+    else if (inList && (m = /^test at (.+)$/.exec(l)) && (m = NODE_FILE.exec(m[1].trim()))) {
+      const n = /^✖ (.+?)(?: \([\d.]+m?s\))?$/.exec(ls[i + 1] ?? "");
+      if (n) {
+        nodeNamed++;
+        const file = m[1];
+        // (a failure of the file itself, outside any test, is named by its path: the whole file)
+        add({ suite: "node", name: n[1], file, ...(n[1] === file || n[1].endsWith("/" + file) ? { wholeFile: true } : {}), sources: nodeSources(file) });
+        i++;
+      }
+    } else if ((m = /^ℹ (?:fail|cancelled) (\d+)$/.exec(l))) {
+      nodeCount += +m[1];
+      inList = false;
+    } else if ((m = /^\s*(FAIL|TIMEOUT|SIG[A-Z]+|ABORT|LEAK-FAIL)\s+\[\s*[\d.]+s\]\s+(?:\(\s*\d+\/\d+\)\s+)?(\S+)\s+(\S+)\s*$/.exec(l))) {
+      // cargo-nextest: STATUS [ T ] (I/N) BINARY TEST; the Summary repeats each failure at the end
+      const binary = m[2], name = m[3], k = `rust\0${name}\0\0${binary}`;
+      if (!seen.has(k)) rustNamed++;
+      add({ suite: "rust", name, binary, sources: rustSources(binary, name, panicFile(ls, name), crates) });
+    } else if ((m = /^\s*Summary \[.*\] .*tests run: .*$/.exec(l))) {
+      for (const k of l.matchAll(/(\d+) (?:failed|timed out|leaky)/g)) rustCount += +k[1];
+    } else if ((m = /^FAILED ([\w./-]+): (.+?)(?: \(exit [^)]*\))?(?: after [\d.]+s)?$/.exec(l))) {
+      // scripts/web-tests.mjs: FAILED TARGET: [ENV=... ]RUNNER SCRIPT[ ARGS]
+      const script = m[2].split(/\s+/).find((w) => /^(?:web|test|scripts|examples)\/\S+\.(?:mjs|js|ts)$/.test(w));
+      if (script) add({ suite: "web", name: script, target: m[1], sources: [script] });
+      else nodeCount = Infinity; // (a FAILED line whose suite isn't named: the log doesn't name every failure)
+    }
+  }
+  const complete = tests.length > 0 && nodeNamed >= nodeCount && rustNamed >= rustCount;
+  return { tests, complete };
+}
+
+const nodeSources = (file) => {
+  const stem = file.replace(/^dist\//, "").replace(/\.js$/, "");
+  return [file, `${stem}.ts`, `${stem}.mts`, `${stem}.js`, `${stem}.mjs`];
+};
+
+// The file a rust test panicked at, when its log says: "thread 'NAME' (ID) panicked at PATH:L:C:" (the thread is the
+// test's path, or its last part for an integration test)
+function panicFile(ls, name) {
+  const leaf = name.split("::").pop();
+  for (const l of ls) {
+    const m = /thread '([^']+)'(?: \(\d+\))? panicked at ([^:\s]+\.rs):\d+:\d+/.exec(l);
+    if (m && (m[1] === name || m[1] === leaf)) return m[2];
+  }
+  return null;
+}
+
+// A rust test's files: its integration test's file (BINARY crate::NAME), or its module's (a::b::tests::t in the crate's
+// src), and the file it panicked at; paths in the repository (the cargo workspace is engine/).
+function rustSources(binary, name, panic, crates) {
+  const [crate, kind] = binary.split("::"), dir = crates[crate];
+  const out = [];
+  if (panic) out.push(panic.startsWith("engine/") ? panic : `engine/${panic}`);
+  if (dir) {
+    if (kind && !kind.includes("/")) out.push(`${dir}/tests/${kind}.rs`, `${dir}/tests/${kind}/main.rs`);
+    else if (kind?.startsWith("bin/")) out.push(`${dir}/src/${kind}.rs`, `${dir}/src/${kind}/main.rs`);
+    else {
+      const mods = name.split("::").slice(0, -1);
+      for (let n = mods.length; n > 0; n--) {
+        const p = mods.slice(0, n).join("/");
+        out.push(`${dir}/src/${p}.rs`, `${dir}/src/${p}/mod.rs`);
+      }
+      out.push(`${dir}/src/lib.rs`);
+    }
+  }
+  return [...new Set(out)];
+}
+
+// The cargo workspace's crates by name: {name: directory in the repository}.
+export function crateDirs(root = ROOT) {
+  const out = {};
+  const look = (dir) => {
+    const toml = join(root, dir, "Cargo.toml");
+    if (!existsSync(toml)) return;
+    const m = /^\[package\][^[]*?^name\s*=\s*"([^"]+)"/m.exec(readFileSync(toml, "utf8"));
+    if (m) out[m[1]] = dir;
+  };
+  for (const d of readdirSync(join(root, "engine"), { withFileTypes: true })) {
+    if (!d.isDirectory()) continue;
+    look(`engine/${d.name}`);
+    for (const e of readdirSync(join(root, "engine", d.name), { withFileTypes: true })) if (e.isDirectory()) look(`engine/${d.name}/${e.name}`);
+  }
+  return out;
+}
+
+// The group's changes: {files: every path it adds, changes or removes; text: its changed lines}.
+export function groupDiff(base, head, cwd = ROOT) {
+  const git = (...a) => execFileSync("git", a, { cwd, encoding: "utf8", maxBuffer: 1 << 30 });
+  const files = new Set(git("diff", "--name-only", "--no-renames", base, head).split("\n").filter(Boolean));
+  const text = git("diff", "-U0", "--no-renames", "--no-color", base, head)
+    .split("\n")
+    .filter((l) => /^[+-]/.test(l) && !/^(\+\+\+|---) /.test(l))
+    .map((l) => l.slice(1))
+    .join("\n");
+  return { files, text };
+}
+
+// Whether the group touches a test: one of its files, or its name in a changed line (a rust test's `fn NAME`, a node
+// test's title, a web suite's script name).
+export function touches(diff, t) {
+  if (t.sources.some((f) => diff.files.has(f))) return true;
+  if (t.suite === "rust") return new RegExp(`\\bfn\\s+${t.name.split("::").pop()}\\b`).test(diff.text);
+  if (t.suite === "web") return diff.text.includes(t.name.split("/").pop());
+  return t.name.length >= 8 && diff.text.includes(t.name);
+}
+
+// The verdict for one first attempt: {decision, tests, reason}.
+export function classify({ conclusion, infra = null, log = "", diff, crates = {} }) {
+  if (infra) return { decision: "infra", tests: [], reason: `the first attempt lost its machine (${infra})` };
+  if (conclusion === "cancelled" || conclusion === "timed_out") return { decision: "infra", tests: [], reason: `the first attempt was ${conclusion.replace("_", " ")}` };
+  if (conclusion !== "failure") return { decision: "unknown", tests: [], reason: `the first attempt's conclusion is ${conclusion}` };
+  const { tests, complete } = failingTests(log, crates);
+  for (const t of tests) t.touched = touches(diff, t);
+  if (!complete) return { decision: "unknown", tests, reason: tests.length ? "the log names only some of its failures" : "the log names no failing test" };
+  const hit = tests.filter((t) => t.touched);
+  if (hit.length) return { decision: "touched", tests, reason: `the group changes or adds ${hit.map((t) => t.name).join(", ")}` };
+  return { decision: "flaky", tests, reason: "every failing test named, none of them the group's" };
+}
+
+export const FORGIVEN = new Set(["infra", "flaky"]);
+
+function usage() {
+  console.error("usage: node scripts/flake-classify.mjs forgive --job NAME --conclusion C [--infra WHY] --log FILE --base SHA --head SHA");
+  process.exit(2);
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  const [cmd, ...rest] = process.argv.slice(2);
+  if (cmd !== "forgive" || rest.length % 2) usage();
+  const o = {};
+  for (let i = 0; i < rest.length; i += 2) {
+    if (!/^--(job|conclusion|infra|log|base|head)$/.test(rest[i]) || rest[i].slice(2) in o) usage();
+    o[rest[i].slice(2)] = rest[i + 1];
+  }
+  if (!o.job || !o.conclusion || (o.infra !== undefined && !INFRA_WHY.has(o.infra))) usage();
+  const needsLog = !o.infra && o.conclusion === "failure";
+  if (needsLog && !(o.log && /^[0-9a-f]{40}$/.test(o.base ?? "") && /^[0-9a-f]{40}$/.test(o.head ?? ""))) usage();
+  let v;
+  try {
+    v = classify({
+      conclusion: o.conclusion,
+      infra: o.infra ?? null,
+      log: needsLog ? readFileSync(o.log, "utf8") : "",
+      diff: needsLog ? groupDiff(o.base, o.head) : { files: new Set(), text: "" },
+      crates: needsLog ? crateDirs() : {},
+    });
+  } catch (e) {
+    // (no verdict is no forgiveness)
+    v = { decision: "unknown", tests: [], reason: `flake-classify failed: ${String(e?.message ?? e).split("\n")[0]}` };
+  }
+  console.log(JSON.stringify({ decision: v.decision, job: o.job, tests: v.tests, reason: v.reason }));
+  console.error(`flake-classify: ${o.job}: ${v.decision}: ${v.reason}`);
+  process.exit(FORGIVEN.has(v.decision) ? 0 : 1);
+}

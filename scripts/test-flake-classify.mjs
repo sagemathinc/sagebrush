@@ -1,0 +1,181 @@
+// ci: checks.3 order=151
+// The merge queue's retry verdict (scripts/flake-classify.mjs): the failing tests named in node:test, cargo-nextest and
+// web-tests logs as CI prints them (timestamps and colours included), and whether a log names them all; a retry's first
+// failure forgiven only as infra or as a flake of a test the group doesn't touch, and never when the log doesn't name every
+// failure; the group's diff read from git; and the command's exit codes.
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { classify, crateDirs, failingTests, groupDiff, lines, touches } from "./flake-classify.mjs";
+
+const SCRIPT = fileURLToPath(new URL("./flake-classify.mjs", import.meta.url));
+const ts = (s) => s.split("\n").map((l) => `2026-12-03T12:00:00.0000000Z ${l}`).join("\n");
+const C = (code, s) => `\x1b[${code}m${s}\x1b[0m`;
+const NONE = { files: new Set(), text: "" };
+let checks = 0;
+const ok = (cond, what) => (assert.ok(cond, what), checks++);
+const eq = (a, b, what) => (assert.deepEqual(a, b, what), checks++);
+
+// node:test, two runs (the quarantine wrapper runs a file with a skip on its own), failures listed after each summary
+const NODE = ts(`✖ RealField(p) numbers refused (4014.1ms)
+ℹ tests 20
+ℹ pass 18
+ℹ fail 1
+ℹ cancelled 0
+
+✖ failing tests:
+
+test at dist/test/sage-sym-mp.test.js:35:25
+✖ RealField(p) numbers refused (4014.120829ms)
+  AssertionError [ERR_ASSERTION]: no
+      at /home/runner/work/sagebrush/sagebrush/dist/test/sage-sym-mp.test.js:52:46
+ℹ tests 3
+ℹ fail 1
+ℹ cancelled 0
+
+✖ failing tests:
+
+test at /home/runner/work/sagebrush/sagebrush/dist/test/matlab.test.js:1587:25
+✖ clear at the top level is quick (HARD-282-1) (20610.9ms)
+  AssertionError [ERR_ASSERTION]: 20603 ms`);
+{
+  const { tests, complete } = failingTests(NODE);
+  ok(complete, "node: both failures named");
+  eq(tests.map((t) => [t.suite, t.name, t.file]), [
+    ["node", "RealField(p) numbers refused", "dist/test/sage-sym-mp.test.js"],
+    ["node", "clear at the top level is quick (HARD-282-1)", "dist/test/matlab.test.js"],
+  ]);
+  ok(tests[0].sources.includes("test/sage-sym-mp.test.ts"), "node: the test's source file");
+  ok(!failingTests(NODE.replace("ℹ fail 1", "ℹ fail 2")).complete, "node: more failures counted than named");
+  ok(!failingTests(NODE.replace("ℹ cancelled 0", "ℹ cancelled 1")).complete, "node: a cancelled test counts");
+  const whole = failingTests(ts("ℹ fail 1\n✖ failing tests:\n\ntest at dist/test/x.test.js:1:1\n✖ dist/test/x.test.js (3ms)"));
+  ok(whole.complete && whole.tests[0].wholeFile, "node: a failure of the file itself is the whole file");
+  ok(!failingTests(ts("✖ some name (3ms)\nℹ fail 1")).complete, "node: a failure outside the list isn't named");
+}
+
+// cargo-nextest, coloured, each failure repeated after the Summary
+const RUST = ts(`${C("32;1", "        PASS")} [   0.005s] ( 166/1361) ${C("35;1", "sagebrush-arith")} ${C("36", "snf::tests")}::${C("34;1", "a_failed_check")}
+${C("31;1", "        FAIL")} [   0.028s] (1272/1361) ${C("35;1", "sagebrush-sym::trace_stop")} ${C("34;1", "a_stopped_traced_integration")}
+    ${C("31;1", "thread 'a_stopped_traced_integration' (11564) panicked at sym/tests/trace_stop.rs:53:5:")}
+${C("31;1", "     SIGSEGV")} [   1.000s] (1300/1361) ${C("35;1", "sagebrush-arith")} ${C("36", "snf::tests")}::${C("34;1", "it_crashes")}
+${C("31;1", "     Summary")} [ 176.676s] 1361 tests run: 1359 passed, 2 failed, 42 skipped
+${C("31;1", "        FAIL")} [   0.028s] (1272/1361) ${C("35;1", "sagebrush-sym::trace_stop")} ${C("34;1", "a_stopped_traced_integration")}
+${C("31;1", "     SIGSEGV")} [   1.000s] (1300/1361) ${C("35;1", "sagebrush-arith")} ${C("36", "snf::tests")}::${C("34;1", "it_crashes")}
+error: test run failed`);
+const CRATES = { "sagebrush-sym": "engine/sym", "sagebrush-arith": "engine/arith" };
+{
+  ok(!lines(RUST).some((l) => l.includes("\x1b")), "colours stripped");
+  const { tests, complete } = failingTests(RUST, CRATES);
+  ok(complete, "rust: both failures named");
+  eq(tests.map((t) => [t.name, t.binary]), [
+    ["a_stopped_traced_integration", "sagebrush-sym::trace_stop"],
+    ["snf::tests::it_crashes", "sagebrush-arith"],
+  ]);
+  eq(tests[0].sources.slice(0, 2), ["engine/sym/tests/trace_stop.rs", "engine/sym/tests/trace_stop/main.rs"], "rust: the panic's file, the test's file");
+  ok(tests[1].sources.includes("engine/arith/src/snf/tests.rs") && tests[1].sources.includes("engine/arith/src/snf.rs"), "rust: a unit test's module files");
+  ok(!failingTests(RUST.replace("2 failed", "3 failed"), CRATES).complete, "rust: more failures counted than named");
+  ok(!failingTests(RUST.replace("2 failed,", "2 failed, 1 timed out,"), CRATES).complete, "rust: a timed-out test counts");
+}
+
+// scripts/web-tests.mjs
+const WEB = ts(`FAIL: the longest task, 1194 ms, is over 1000 ms
+FAILED web-runner: CHROME=google-chrome bun web/workspace/test-workspace-migrate-time.mjs (exit 1) after 6.7s
+FAILED web-browser/notebook: node web/test-notebook-blocks.mjs (exit 1)
+##[error]Process completed with exit code 1.`);
+{
+  const { tests, complete } = failingTests(WEB);
+  ok(complete, "web: both suites named");
+  eq(tests.map((t) => [t.suite, t.name, t.target]), [
+    ["web", "web/workspace/test-workspace-migrate-time.mjs", "web-runner"],
+    ["web", "web/test-notebook-blocks.mjs", "web-browser/notebook"],
+  ]);
+  ok(!failingTests(WEB + "\n" + ts("FAILED web-runner: something else (exit 1)")).complete, "web: a FAILED line without its script");
+  ok(!failingTests(ts("all passed\n##[error]Process completed with exit code 1.")).complete, "nothing named: not complete");
+  ok(!failingTests(ts("FAIL notebook/sage-plots (11.4 s)")).complete, "an unknown runner's FAIL line names nothing");
+}
+
+// the verdicts
+{
+  const v = (o) => classify({ diff: NONE, crates: CRATES, ...o }).decision;
+  eq(v({ conclusion: "cancelled" }), "infra");
+  eq(v({ conclusion: "timed_out" }), "infra");
+  eq(v({ conclusion: "failure", infra: "lost_runner", log: "" }), "infra", "a lost machine is infra whatever the log");
+  eq(v({ conclusion: "success" }), "unknown", "no failure to forgive");
+  eq(v({ conclusion: "failure", log: ts("error: build failed") }), "unknown", "no test named");
+  eq(v({ conclusion: "failure", log: NODE }), "flaky");
+  eq(v({ conclusion: "failure", log: RUST }), "flaky");
+  eq(v({ conclusion: "failure", log: WEB }), "flaky");
+  eq(v({ conclusion: "failure", log: NODE.replace("ℹ fail 1", "ℹ fail 2") }), "unknown", "some failures unnamed");
+  const d = (files, text = "") => ({ files: new Set(files), text });
+  eq(v({ conclusion: "failure", log: NODE, diff: d(["test/matlab.test.ts"]) }), "touched", "the test's file changed");
+  eq(v({ conclusion: "failure", log: NODE, diff: d(["lib/x.ts"], '  test("RealField(p) numbers refused", () => {') }), "touched", "the test's title in a changed line");
+  eq(v({ conclusion: "failure", log: RUST, diff: d(["engine/sym/tests/trace_stop.rs"]) }), "touched", "a rust test's file");
+  eq(v({ conclusion: "failure", log: RUST, diff: d(["engine/arith/src/other.rs"], "fn it_crashes() {") }), "touched", "a rust test added");
+  eq(v({ conclusion: "failure", log: RUST, diff: d(["engine/arith/src/other.rs"], "fn it_crashes_more() {") }), "flaky", "another fn's name");
+  eq(v({ conclusion: "failure", log: WEB, diff: d(["web/test-notebook-blocks.mjs"]) }), "touched", "a web suite's script");
+  eq(v({ conclusion: "failure", log: WEB, diff: d(["web/workspace/index.ts", "ci.yml"], "bun web/workspace/test-workspace-migrate-time.mjs") }), "touched", "a web suite named in a changed line");
+  eq(v({ conclusion: "failure", log: WEB, diff: d(["web/workspace/index.ts"], "const x = 1;") }), "flaky", "the code under test, not the test");
+  const r = classify({ conclusion: "failure", log: NODE, diff: d(["test/matlab.test.ts"]) });
+  eq(r.tests.map((t) => t.touched), [false, true], "each test marked");
+  ok(touches(d([], "x"), { suite: "node", name: "short", sources: [] }) === false, "a very short title isn't searched for");
+}
+
+// the group's diff, from git (a scratch repository under its own temp directory)
+{
+  const dir = mkdtempSync(join(tmpdir(), "sb-flake-classify-"));
+  try {
+    const git = (...a) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...a], { cwd: dir, encoding: "utf8" }).trim();
+    git("init", "-q");
+    writeFileSync(join(dir, "a.txt"), "one\n");
+    writeFileSync(join(dir, "gone.txt"), "x\n");
+    git("add", ".");
+    git("commit", "-qm", "base");
+    const base = git("rev-parse", "HEAD");
+    writeFileSync(join(dir, "a.txt"), "one\nfn added_test() {}\n");
+    git("rm", "-q", "gone.txt");
+    writeFileSync(join(dir, "new.txt"), "new\n");
+    git("add", ".");
+    git("commit", "-qm", "head");
+    const g = groupDiff(base, git("rev-parse", "HEAD"), dir);
+    eq([...g.files].sort(), ["a.txt", "gone.txt", "new.txt"], "added, changed and removed files");
+    ok(/fn added_test\(\) \{\}/.test(g.text) && g.text.includes("x") && !g.text.includes("one"), "changed lines only");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// the workspace's crates, read from this checkout
+{
+  const c = crateDirs();
+  eq(c["sagebrush-sym"], "engine/sym");
+  eq(c["sagebrush-arith"], "engine/arith");
+}
+
+// the command: exit 0 only when forgiven, 2 on bad arguments; one JSON object on stdout
+{
+  const run = (...a) => spawnSync(process.execPath, [SCRIPT, ...a], { encoding: "utf8" });
+  let r = run("forgive", "--job", "web-runner", "--conclusion", "cancelled");
+  eq([r.status, JSON.parse(r.stdout).decision], [0, "infra"]);
+  r = run("forgive", "--job", "web-runner", "--conclusion", "failure", "--infra", "shutdown");
+  eq([r.status, JSON.parse(r.stdout).decision], [0, "infra"]);
+  r = run("forgive", "--job", "web-runner", "--conclusion", "success");
+  eq([r.status, JSON.parse(r.stdout).decision], [1, "unknown"]);
+  eq(run("forgive", "--job", "x", "--conclusion", "failure", "--infra", "bored").status, 2, "an unknown infra reason");
+  eq(run("forgive", "--job", "x", "--conclusion", "failure").status, 2, "a failure needs its log and the group's commits");
+  eq(run("forgive", "--job", "x", "--job", "y", "--conclusion", "cancelled").status, 2, "an option twice");
+  eq(run("judge").status, 2);
+  const dir = mkdtempSync(join(tmpdir(), "sb-flake-classify-cli-"));
+  try {
+    writeFileSync(join(dir, "log"), WEB);
+    // (commits this checkout doesn't have: no verdict, so no forgiveness)
+    r = run("forgive", "--job", "x", "--conclusion", "failure", "--log", join(dir, "log"), "--base", "0".repeat(40), "--head", "1".repeat(40));
+    eq([r.status, JSON.parse(r.stdout).decision], [1, "unknown"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+console.log(`flake-classify: ${checks} checks ok`);
