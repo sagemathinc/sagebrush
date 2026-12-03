@@ -342,8 +342,17 @@ def print_table(sess, v, opts, max_print=None, gap=1):
     # Reserve escaped factor names while computing the layout. Repeated heading/padding output is admitted
     # separately below, using the actual number of blocks, before any output is written.
     head = sum(10 * len(s) + 1 for s in names) if names is not None else 0
+    # (the gap's padding is written only for the cells and labels max lets through: count those, not every cell)
+    if len(extents) == 2:
+        nr, nc = extents
+        if max_print is not None and max_print < nr * nc:
+            nc = min(nc, max_print)
+            nr = max(1, max_print // extents[1])
+        shown = nr * nc + nr + nc
+    else:
+        shown = 2 * (len(v.data) if max_print is None or len(v.data) <= max_print + 1 else max_print)
     with mem.reserve(0, "character", (strings + 2, "character"),
-                     extra_bytes=extra + 2 * head + 2 * max(0, gap - 1) * (len(v.data) + sum(extents))):
+                     extra_bytes=extra + 2 * head + 2 * max(0, gap - 1) * shown):
         cells = _cells(v, opts)
         if len(extents) == 1:
             if names is not None:

@@ -237,6 +237,86 @@ print(json.dumps(r))
   assert.deepEqual(got, { at: 64 << 20, past: [(64 << 20) + 1, 64 << 20], after: 0, unmeasured: [true, "no memory figure"], stop: 0 });
 });
 
+// A reservation under SMALL_BYTES skips admission only while nothing else is open: a staged operation's later,
+// small part is admitted against what its earlier parts still hold (default threshold, as Sagebrush runs).
+test("§8.5: a small reservation is admitted against the open ones (default SMALL_BYTES)", () => {
+  const got = py(`
+import json
+import _memguard
+from _rill import mem
+r = {"small": mem.SMALL_BYTES}
+def unmeasured():
+    return None, "test fallback"
+def never():
+    raise AssertionError("no memory figure is read for a small reservation with nothing open")
+mem._allowance = never
+with mem.Reservation(16, 0, "alone"):
+    r["alone"] = mem.open_bytes()
+mem._allowance = unmeasured
+cap = mem.UNMEASURED_OPERATION_BYTES
+with mem.Reservation(cap - 800000, 0, "outer"):
+    with mem.Reservation(800000, 0, "inner"):
+        r["at"] = mem.open_bytes()
+    try:
+        with mem.Reservation(800001, 0, "inner"):
+            r["past"] = "admitted"
+    except _memguard.SagebrushMemoryError:
+        r["past"] = "refused"
+r["open"] = mem.open_bytes()
+print(json.dumps(r))
+  `);
+  assert.deepEqual(got, { small: 1 << 20, alone: 16, at: 256 * 1024 * 1024, past: "refused", open: 0 });
+});
+
+// print(max =) of a matrix, with or without element names, that max doesn't shorten prints as without it
+// (R 4.5.3: the matrix, then attr(,"names") and the names); one max shortens is still refused.
+test("print(max =) of a named matrix it doesn't shorten prints the matrix and its names", () => {
+  const base = 'm <- matrix(1:4, 2); names(m) <- letters[1:4]; ';
+  const plain = rill(base + "print(m)", ROOT);
+  assert.equal(plain.status, 0, plain.stderr);
+  assert.match(plain.stdout, /attr\(,"names"\)\n\[1\] "a" "b" "c" "d"\n$/);
+  for (const max of ["10", "4"]) {
+    const got = rill(base + "print(m, max = " + max + ")", ROOT);
+    assert.deepEqual(got, plain);
+  }
+  const fc = rill(base + "print(formatC(m), max = 10)", ROOT);
+  assert.deepEqual(fc, rill(base + "print(formatC(m))", ROOT));
+  const short = rill(base + "print(m, max = 3)", ROOT);
+  assert.equal(short.status, 1);
+  assert.equal(short.stdout, "");
+  assert.match(short.stderr, /print\(max =\) of this kind of value/);
+});
+
+// A two-way table's gap padding is reserved for the rows and columns max lets through, not every cell
+// (default SMALL_BYTES, no memory figure): print.gap = 57 over 20000 x 2 cells, with and without max = 1000.
+test("§8.5: a table print's gap padding is reserved for the cells max shows", () => {
+  const got = py(`
+import json
+from _rill import mem
+from _rill import run_cases
+mem._allowance = lambda: (None, "test fallback")
+enter = mem.Reservation.__enter__
+out = {}
+for key, extra in (("all", ""), ("max", ", max = 1000")):
+    peak = [0]
+    def counting(self, peak=peak):
+        r = enter(self)
+        peak[0] = max(peak[0], mem.open_bytes())
+        return r
+    mem.Reservation.__enter__ = counting
+    src = 't <- table(1:20000, rep(1:2, 10000), dnn = c("r", "g")); print(t, width = 10000, print.gap = 57%s)' % extra
+    r = run_cases([(key, src)])[0]
+    out[key] = [r["status"], peak[0]]
+out["open"] = mem.open_bytes()
+print(json.dumps(out))
+  `);
+  assert.equal(got.all[0], 0);
+  assert.equal(got.max[0], 0);
+  assert.equal(got.open, 0);
+  // (the padding of the 60002 - 1502 cells and labels max hides, at 2 * 56 bytes each, isn't reserved)
+  assert.ok(got.all[1] - got.max[1] >= 2 * 56 * (60002 - 1502), JSON.stringify(got));
+});
+
 // Nested reservations share the operation's fallback allowance.
 test("§8.5: nested fallback reservations share one cap", () => {
   const got = py(`

@@ -67,7 +67,9 @@ class Reservation:
 
     def __enter__(self):
         need = self.nbytes
-        if need > SMALL_BYTES:
+        # (a small reservation skips the check, unless the reservations already open take the total past
+        # SMALL_BYTES: a staged operation's later part is admitted against what its earlier parts still hold)
+        if need > SMALL_BYTES or (_open[0] and _open[0] + need > SMALL_BYTES):
             avail, unmeasured = _allowance()
             if unmeasured is not None:
                 # A staged operation may hold several reservations at once. They share the fallback cap,

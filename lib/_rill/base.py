@@ -1008,7 +1008,10 @@ def _digits_option(a, call, sess=None):
 def print_value(sess, v, digits=None, width=None, max_print=None, gap=1):
     from .eval import is_language
     atomic = isinstance(v, RVector) and (not v.attrs or set(v.attrs) == {"names"})
-    if max_print is not None and not atomic and v is not NULL and not _is_table(v):
+    if max_print is not None and not atomic and v is not NULL and not _is_table(v) and not (
+            # (a matrix, with or without element names, that max doesn't shorten prints as without max: R 4.5.3)
+            isinstance(v, RVector) and v.attrs and set(v.attrs) <= {"dim", "dimnames", "names"}
+            and len(v.data) <= max_print):
         raise NotSupported("print(max =) of this kind of value")
     if isinstance(v, Lang) and v.attrs is not None:
         from .formula import print_formula
