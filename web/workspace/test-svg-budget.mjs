@@ -80,6 +80,46 @@ ok(why(H + '<script>alert(1)</script><rect onload="alert(2)" width="9" height="9
   ok(why(H + `<defs><clipPath id="c">${kids(100)}</clipPath></defs>${fills(250, 'clip-path="url(#c)"')}</svg>`) === "it is too complex to preview", "a clip path of 100 shapes on 250: too complex to preview");
 }
 
+// ---- a reference spelled as the browser reads it: XML character references and entities decoded first, so the count
+// follows the same element; spellings it can't follow (a "%" or CSS escape, a CSS comment, an unknown entity, a url(
+// written otherwise, a name no element has) aren't previewed rather than counted as nothing
+{
+  // (a group of 1000 shapes, counted once where it is defined; drawn 30 times only through the <use>s naming it: 30,000
+  // drawn when each reference is followed, about 1,000 when one is missed)
+  const heavy = (href, idAttr = 'id="h1"', decoy = "") => H + `<defs><g ${idAttr}>${'<rect width="1" height="1"/>'.repeat(1000)}</g>${decoy}</defs>` + `<use href="${href}"/>`.repeat(30) + "</svg>";
+  ok(why(heavy("#h1")) === "it is too complex to preview", "1000 shapes drawn 30 times through <use>, plainly spelled: too complex");
+  ok(why(heavy("#&#104;1")) === "it is too complex to preview", "…the <use>s naming it with a decimal character reference (&#104;): the same element, too complex");
+  ok(why(heavy("#&#x68;1")) === "it is too complex to preview", "…with a hex character reference: too complex");
+  ok(why(heavy("#q", 'id="&#113;"')) === "it is too complex to preview", "…the group's id itself a character reference: too complex");
+  ok(why(heavy(" #h1 ")) === "it is too complex to preview", "…with spaces around the href: too complex");
+  ok(why(heavy("#h%31", 'id="h1"', '<g id="h%31"/>')) === "it uses a reference that can't be counted", "…as #h%31, beside an empty element whose id is h%31: a reference that can't be counted (a browser may decode it)");
+  ok(why(heavy("#h1&bogus;")) === "it uses a reference that can't be counted", "…with an unknown entity: not counted");
+  ok(why(heavy("#nothing")) === "it uses a reference that can't be counted", "a <use> naming no element: a reference that can't be counted");
+  const pat = (fillAttr) => H + `<defs><pattern id="p" width="4" height="4">${'<rect width="1" height="1"/>'.repeat(100)}</pattern></defs>` + `<rect width="9" height="9" ${fillAttr}/>`.repeat(250) + "</svg>";
+  ok(why(pat('fill="URL(#p)"')) === "it is too complex to preview", "url( in capitals: counted, too complex");
+  ok(why(pat('fill="url(&#35;p)"')) === "it is too complex to preview", "url(#...) with the # a character reference: counted, too complex");
+  ok(why(pat('style="fill:url(&quot;#p&quot;)"')) === "it is too complex to preview", "url(\"#p\") quoted, through entities in a style: counted, too complex");
+  ok(why(pat('fill="url(#\\70)"')) === "it uses a reference that can't be counted", "url(#\\70), a CSS escape: not counted");
+  ok(why(H + `<defs><pattern id="p" width="4" height="4">${'<rect width="1" height="1"/>'.repeat(100)}</pattern><pattern id="\\70" width="4" height="4"/></defs>` + '<rect width="9" height="9" fill="url(#\\70)"/>'.repeat(250) + "</svg>") === "it uses a reference that can't be counted", "url(#\\70) beside an empty pattern whose id is \\70 (CSS reads it as #p): not counted");
+  ok(why(pat('fill="url(#p"')) === "it uses a reference that can't be counted", "url(#p with no closing parenthesis: not counted");
+  ok(why(pat('fill="url( \' #p\')"')) === "it uses a reference that can't be counted", "url(' #p'), a space inside the quotes: not counted");
+  ok(why(pat('style="fill/**/:url(#p)"')) === "it uses a reference that can't be counted", "a CSS comment in a style: not counted");
+  ok(why(H + '<rect style="filter/**/: blur(9px)" width="9" height="9"/></svg>') === "it uses a reference that can't be counted", "a CSS comment hiding a filter property: not counted");
+  ok(why(H + "<style>rect { fil\\74er: blur(9px) }</style><rect/></svg>") === "its style rules aren't previewed", "a CSS escape in a <style>: not previewed");
+  ok(why(H + '<path d="M0 0 L9 9" style="marker&#45;mid: url(#m)"/><marker id="m"/></svg>') === "it is too complex to preview", "marker-mid spelled with a character reference: still refused");
+}
+
+// ---- paint and end markers are inherited: a container's applies to every element drawn in it, so it is counted for each
+{
+  const P100 = `<defs><pattern id="p" width="4" height="4">${'<rect width="1" height="1"/>'.repeat(100)}</pattern></defs>`;
+  ok(why(H + P100 + '<g fill="url(#p)">' + '<rect width="9" height="9"/>'.repeat(250) + "</g></svg>") === "it is too complex to preview", "a group's pattern fill over 250 shapes (100 each): too complex, though the group names it once");
+  ok(why(H + P100 + '<g style="stroke: url(#p)">' + '<rect width="9" height="9"/>'.repeat(250) + "</g></svg>") === "it is too complex to preview", "…a stroke, in a style: too complex");
+  ok(why(H + P100 + '<defs><g id="many">' + '<rect width="9" height="9"/>'.repeat(250) + '</g></defs><use href="#many" fill="url(#p)"/></svg>') === "it is too complex to preview", "…a <use>'s fill, inherited by the 250 shapes it draws: too complex");
+  ok(why(H + P100 + '<g fill="url(#p)">' + '<rect width="9" height="9"/>'.repeat(100) + "</g></svg>") === null, "…over 100 shapes (about 10,000 drawn): previewed");
+  ok(why(H + '<defs><marker id="m">' + "<circle r='1'/>".repeat(100) + '</marker></defs><g marker-start="url(#m)">' + '<path d="M0 0 L9 9"/>'.repeat(250) + "</g></svg>") === "it is too complex to preview", "a group's start marker of 100 shapes over 250 paths: too complex");
+  ok(why(H + `<defs><clipPath id="k">${'<rect width="1" height="1"/>'.repeat(100)}</clipPath></defs>` + '<g clip-path="url(#k)">' + '<rect width="9" height="9"/>'.repeat(250) + "</g></svg>") === null, "a group's clip path (not inherited: one clip for the group): counted once, previewed");
+}
+
 // ---- real plots: every marker a <use>, a clip path on each group (as matplotlib 3.11 and Sage wrote them, trailing
 // spaces trimmed)
 const fixture = (n) => readFileSync(new URL(`./fixtures/svg/${n}`, import.meta.url));

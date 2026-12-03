@@ -21,11 +21,40 @@ const FILTER_OK = new Set(["feoffset", "feflood", "fecomposite", "femerge", "fem
 const NEVER = new Set(["foreignobject", "animate", "animatemotion", "animatetransform", "set", "discard"]);
 const OVER = Number.MAX_SAFE_INTEGER;
 
-type El = { name: string; id?: string; kids: number[]; refs: string[]; href?: string; filterRefs: string[]; text: number };
+type El = { name: string; id?: string; kids: number[]; refs: string[]; paintRefs: string[]; href?: string; filterRefs: string[]; text: number };
+// (references a container's elements inherit, each drawing them again: paint and the end markers)
+const INHERITED = new Set(["fill", "stroke", "marker-start", "marker-end"]);
 
 const tagRe = /<([^\s/>]+)((?:[^>"']|"[^"]*"|'[^']*')*)>/y;
 const attrRe = /([^\s=/>"']+)\s*=\s*("[^"]*"|'[^']*')/g;
-const urlRe = /url\(\s*['"]?#([^)'"\s]+)['"]?\s*\)/g;
+const urlRe = /url\(\s*['"]?#([^)'"\s]+)['"]?\s*\)/gi;
+// An attribute's value as the XML parser hands it to the browser: character references and the five predefined
+// entities decoded, tab and line ends as spaces; null for anything else (another entity, a bare "&"), which isn't
+// counted.  References are then read from that value only: a fragment with a "%" (it may be decoded), a CSS escape
+// or comment, a url( spelled otherwise than url(#id), or one naming no element isn't counted either, so a reference
+// the browser would resolve is never one the count misses (astra5's alias finding).
+const ENT: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+function xmlValue(raw: string): string | null {
+  let out = "", i = 0;
+  for (;;) {
+    const a = raw.indexOf("&", i);
+    if (a < 0) return (out + raw.slice(i)).replace(/[\t\n\r]/g, " ");
+    const b = raw.indexOf(";", a), e = b < 0 ? "" : raw.slice(a + 1, b);
+    const code = /^#x[0-9a-f]{1,6}$/i.test(e) ? parseInt(e.slice(2), 16) : /^#[0-9]{1,7}$/.test(e) ? Number(e.slice(1)) : -1;
+    let c: string;
+    if (code >= 0) { if (code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff) || code === 0) return null; c = String.fromCodePoint(code); }
+    else if (Object.hasOwn(ENT, e)) c = ENT[e];
+    else return null;
+    out += raw.slice(i, a) + c;
+    i = b + 1;
+  }
+}
+// (a value's url(#id) references, all of them, or null if one is spelled any other way)
+function urlRefs(v: string): string[] | null {
+  if (/[\\%]|\/\*/.test(v) && /url\(|\\|\/\*/i.test(v)) return null;
+  const all = (v.match(/url\(/gi) ?? []).length, refs = [...v.matchAll(urlRe)].map((m) => m[1]);
+  return refs.length === all ? refs : null;
+}
 // (a CSS filter that isn't none or one url(#...): a filter function such as blur(), uncounted)
 const cssFilterRe = /(?:^|[\s;{])(?:-webkit-)?(?:backdrop-)?filter\s*:\s*([^;}]*)/gi;
 const filterValueOk = (v: string) => /^\s*(none|url\(\s*['"]?#[^)'"\s]+['"]?\s*\))?\s*(!important)?\s*$/i.test(v);
@@ -37,7 +66,7 @@ export function svgPreviewWhy(bytes: Uint8Array): string | null {
   try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { return "it isn't UTF-8"; }
   const els: El[] = [], stack: number[] = [], byId = new Map<string, number>(), pixels = new PixelBudget();
   let i = 0, root = -1, styleDepth = -1;
-  const tooComplex = "it is too complex to preview";
+  const tooComplex = "it is too complex to preview", uncounted = "it uses a reference that can't be counted";
   while (i < text.length) {
     const lt = text.indexOf("<", i);
     const chunk = lt < 0 ? text.slice(i) : text.slice(i, lt);
@@ -45,7 +74,7 @@ export function svgPreviewWhy(bytes: Uint8Array): string | null {
       const top = els[stack[stack.length - 1]];
       // (a <style>'s rules: no url() (a rule can put a mask, a pattern or a filter on every element) and no filter
       // function; a text's characters, counted as work, a line of 64 an element)
-      if (styleDepth >= 0 && (/url\(|@import/i.test(chunk) || [...chunk.matchAll(cssFilterRe)].some((m) => !filterValueOk(m[1])))) return "its style rules aren't previewed";
+      if (styleDepth >= 0 && (/url\(|@import|\\|\/\*/i.test(chunk) || [...chunk.matchAll(cssFilterRe)].some((m) => !filterValueOk(m[1])))) return "its style rules aren't previewed";
       top.text += chunk.length;
     }
     if (lt < 0) break;
@@ -54,7 +83,7 @@ export function svgPreviewWhy(bytes: Uint8Array): string | null {
     if (text.startsWith("<![CDATA[", lt)) {
       const e = text.indexOf("]]>", lt + 9);
       if (e < 0) return "it isn't well-formed";
-      if (styleDepth >= 0) { const css = text.slice(lt + 9, e); if (/url\(|@import/i.test(css) || [...css.matchAll(cssFilterRe)].some((m) => !filterValueOk(m[1]))) return "its style rules aren't previewed"; }
+      if (styleDepth >= 0) { const css = text.slice(lt + 9, e); if (/url\(|@import|\\|\/\*/i.test(css) || [...css.matchAll(cssFilterRe)].some((m) => !filterValueOk(m[1]))) return "its style rules aren't previewed"; }
       if (stack.length) els[stack[stack.length - 1]].text += e - lt - 9;
       i = e + 3; continue;
     }
@@ -85,11 +114,15 @@ export function svgPreviewWhy(bytes: Uint8Array): string | null {
     if (NEVER.has(name)) return name === "foreignobject" ? "it holds HTML (a foreignObject)" : "it is animated";
     if (els.length >= SVG_PREVIEW.work || stack.length >= SVG_PREVIEW.depth) return tooComplex;
     if (root >= 0 && !stack.length) return "it isn't well-formed";
-    const el: El = { name, kids: [], refs: [], filterRefs: [], text: 0 };
+    const el: El = { name, kids: [], refs: [], paintRefs: [], filterRefs: [], text: 0 };
     for (const [, k0, q] of attrs.matchAll(attrRe)) {
-      const k = k0.toLowerCase(), v = q.slice(1, -1);
+      const k = k0.toLowerCase(), v = xmlValue(q.slice(1, -1));
+      if (v === null) return uncounted;
       if (k === "id") el.id = v;
-      else if ((k === "href" || k.endsWith(":href")) && name === "use") { if (v.startsWith("#")) el.href = v.slice(1); }
+      else if ((k === "href" || k.endsWith(":href")) && name === "use") {
+        const t = v.trim();
+        if (t.startsWith("#")) { if (/[%\\]/.test(t)) return uncounted; el.href = t.slice(1); }
+      }
       else if ((k === "href" || k.endsWith(":href")) && (name === "image" || name === "feimage")) {
         // (a picture inside, in the file: within the same pixel bounds as a document's, all of them; an SVG inside, or
         // any other data: URL, isn't counted, so not previewed.  One from elsewhere is never loaded by an <img>)
@@ -101,18 +134,26 @@ export function svgPreviewWhy(bytes: Uint8Array): string | null {
       }
       if (k === "filter") { if (!filterValueOk(v)) return "it uses a filter that isn't previewed"; }
       if (k.startsWith("on")) continue;
+      // (marker-mid, and the marker shorthand, draw a marker at every vertex: not counted, so not previewed)
+      if (k === "marker" || k === "marker-mid") return tooComplex;
       if (k === "style") {
+        if (/\\|\/\*/.test(v)) return uncounted;
         // (each declaration: a filter's url(#...) is a filter applied; any other url(#...) is drawn, as a pattern, a
         // mask, a clip path, a marker or a gradient is)
         for (const d of v.split(";")) {
           const c = d.indexOf(":"), prop = c < 0 ? "" : d.slice(0, c).trim().toLowerCase(), val = d.slice(c + 1);
-          if (prop.endsWith("filter")) { if (!filterValueOk(val)) return "it uses a filter that isn't previewed"; for (const [, id] of val.matchAll(urlRe)) el.filterRefs.push(id); }
-          else for (const [, id] of val.matchAll(urlRe)) el.refs.push(id);
+          if (prop === "marker" || prop === "marker-mid") return tooComplex;
+          const refs = urlRefs(val);
+          if (!refs) return uncounted;
+          if (prop.endsWith("filter")) { if (!filterValueOk(val)) return "it uses a filter that isn't previewed"; el.filterRefs.push(...refs); }
+          else (INHERITED.has(prop) ? el.paintRefs : el.refs).push(...refs);
         }
-      } else for (const [, id] of v.matchAll(urlRe)) (k === "filter" ? el.filterRefs : el.refs).push(id);
+      } else {
+        const refs = urlRefs(v);
+        if (!refs) return uncounted;
+        (k === "filter" ? el.filterRefs : INHERITED.has(k) ? el.paintRefs : el.refs).push(...refs);
+      }
     }
-    // (marker-mid draws its marker at every vertex: not counted, so not previewed)
-    if (/(^|\s)marker-mid\s*=|marker-mid\s*:|(^|\s)marker\s*=|[\s;"']marker\s*:/i.test(attrs)) return tooComplex;
     const at = els.length;
     els.push(el);
     if (el.id !== undefined && !byId.has(el.id)) byId.set(el.id, at);
@@ -127,9 +168,12 @@ export function svgPreviewWhy(bytes: Uint8Array): string | null {
   // drawn: memoized by element, saturating past the budget; a reference into itself is never done (refused).
   const work = new Map<number, number>(), fx = new Map<number, number>(), busy = new Set<number>();
   const add = (a: number, b: number) => (a >= OVER - b ? OVER : a + b);
+  const mul = (a: number, b: number) => (a && b > OVER / a ? OVER : a * b);
+  // (every reference names an element of the file: one that doesn't isn't counted, so not previewed)
+  for (const el of els) for (const id of [...el.refs, ...el.paintRefs, ...el.filterRefs, ...(el.href === undefined ? [] : [el.href])]) if (!byId.has(id)) return uncounted;
   const filterOf = (id: string): number => {
     const t = byId.get(id);
-    if (t === undefined) return 0;
+    if (t === undefined) return OVER;
     const f = els[t];
     if (f.name !== "filter") return OVER;
     let n = 0;
@@ -150,6 +194,10 @@ export function svgPreviewWhy(bytes: Uint8Array): string | null {
     if (el.name !== "filter") for (const k of el.kids) { take(k); if (w > SVG_PREVIEW.work) break; }
     if (el.href !== undefined) take(byId.get(el.href));
     for (const id of el.refs) take(byId.get(id));
+    // (paint and end markers are inherited: charged once for every element drawn here, its own and those it holds
+    // or draws through a <use>, at most; one shape, once)
+    const drawn = w;
+    for (const id of el.paintRefs) { const [a, b] = cost(byId.get(id)!); w = add(w, mul(drawn, a)); f = add(f, mul(drawn, b)); }
     for (const id of el.filterRefs) f = add(f, filterOf(id));
     busy.delete(at);
     work.set(at, w); fx.set(at, f);
