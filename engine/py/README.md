@@ -1,5 +1,8 @@
 # sagebrush
 
+> **Early alpha, pre-launch:** Sagebrush is not yet security-hardened.
+> Don't store anything sensitive in it. See [SECURITY.md](https://github.com/sagemathinc/sagebrush/blob/master/SECURITY.md).
+
 Fast, certified engines for research mathematics, in Rust, for Python.
 Permissively licensed (MIT OR Apache-2.0): use them anywhere, in anything,
 from agents and notebooks to products. No C libraries; one abi3 wheel per
