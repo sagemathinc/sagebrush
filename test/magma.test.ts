@@ -2889,35 +2889,6 @@ test("a call is located by the binding in scope at it: an optional parameter is,
   assert.match(magmaToPython("function g(n) return n; end function;\ng := ChangeRing;\ng(1, 2);\n"), /_m\._call(_bare)?\(\(3, 2\), g, 1, 2\)/);
 });
 
-test("x @ n of a number is Magma's error at the @ without running a later map, and names nested maps in one pass", () => {
-  const { spawnSync } = require("node:child_process");
-  const { join } = require("node:path");
-  // (3 @ #[1,2] @ F is (3 @ #[1,2]) @ F: F never runs; a map 27 deep in its own domain is named Map inside, at once)
-  const src = [
-    "Z := Integers();",
-    'f := function(n) print "map ran"; return n + 1; end function;',
-    "F := map<Z -> Z | n :-> f(n)>;",
-    "3 @ #[1,2] @ F;",
-    "M := map<[1] -> Z | n :-> 0>;",
-    "for i in [1..27] do M := map<[M,M] -> Z | n :-> 0>; end for;",
-    "M @ 4;",
-    '"continued";',
-  ].join("\n") + "\n";
-  const t0 = Date.now();
-  const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src, encoding: "utf8", timeout: WALL(60000) });
-  const out = r.stdout.replace(/\s+/g, " ");
-  assert.equal(r.signal, null, "it must not run on");
-  assert.ok(!out.includes("map ran"), out);
-  assert.match(out, /Bad argument types Argument types given: Map\[SeqEnum\[Map\], RngInt\], RngIntElt/, out);
-  // (the chain alone: parsed, and Magma's error at its first @, 3 @ 2 of two integers)
-  const c = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src.split("\n").slice(0, 4).join("\n") + "\n", encoding: "utf8", timeout: WALL(60000) });
-  const co = c.stdout.replace(/\s+/g, " ");
-  assert.ok(!co.includes("map ran") && !co.includes("bad syntax"), co);
-  assert.match(co, />> 3 @ #\[1,2\] @ F; \^ Runtime error in '@': Bad argument types Argument types given: RngIntElt, RngIntElt/, co);
-  assert.ok(out.includes("continued"), out);
-  assert.ok(Date.now() - t0 < WALL(30000), "named in one pass");
-});
-
 test("a map applied to a structure (its image, h(G)) is refused in words, not Bad argument types from 'in' (Magma Handbook worked examples)", () => {
   const { spawnSync } = require("node:child_process");
   const { join } = require("node:path");
@@ -2966,28 +2937,44 @@ test("a set of sets is printed only when it has one element: Magma's order for m
   }
 });
 
-test("a map of maps on both sides is named in its error in one pass, a long name plainly Map", () => {
-  const { spawnSync } = require("node:child_process");
+// The Magma rows kept in test/magma/<area>.ts, one file per area, so that two PRs adding rows don't edit the same
+// lines: each file is loaded here, in sorted order, into this run (a file starting with "_" is shared code, not
+// rows). New rows go there, not here.
+const MAGMA_ROW_DIR = require("node:path").join(__dirname, "magma");
+const MAGMA_ROW_FILES: string[] = require("node:fs").readdirSync(MAGMA_ROW_DIR)
+  .filter((f: string) => f.endsWith(".js") && !f.startsWith("_")).sort();
+for (const f of MAGMA_ROW_FILES) require(require("node:path").join(MAGMA_ROW_DIR, f));
+
+test("every row file under test/magma/ is loaded, and every Magma test name is unique (the shards select by name)", () => {
+  const { readFileSync, readdirSync } = require("node:fs");
   const { join } = require("node:path");
-  // (M := map< M -> M | ... > twenty times: each map named once, past a few kB plain Map, never a name doubling per level)
-  const src = "M := map< Integers() -> Integers() | x :-> x >;\nfor i in [1..20] do M := map< M -> M | x :-> x >; end for;\nM @ 4;\n\"continued\";\n";
-  const t0 = Date.now();
-  const r = spawnSync(process.execPath, ["--max-old-space-size=96", join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src, encoding: "utf8", timeout: WALL(60000) });
-  const out = r.stdout.replace(/\s+/g, " ");
-  assert.equal(r.signal, null, "it must not run on");
-  assert.match(out, /Bad argument types Argument types given: Map\[/, out);
-  assert.ok(out.includes("continued") && out.length < 20000, out.slice(0, 400));
-  assert.ok(Date.now() - t0 < WALL(30000), "named in one pass");
-  // (a chain of 1450 maps, each the next one's domain: named to a fixed depth, never the interpreter's stack)
-  const deep = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: "Z := Integers();\nM := map<Z -> Z | x :-> x>;\nfor i in [1..1450] do M := map<M -> Z | x :-> 0>; end for;\n-M;\n\"continued\";\n", encoding: "utf8", timeout: WALL(60000) });
-  const dout = deep.stdout.replace(/\s+/g, " ");
-  assert.match(dout, /Bad argument types Argument types given: Map\[Map\[/, dout.slice(0, 400));
-  assert.ok(!dout.includes("RecursionError") && dout.includes("continued"), dout.slice(-400));
-  // (301 maps in a chain, 3919 characters: named in full, as Magma's)
-  const full = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: "Z := Integers(); M := map<Z -> Z | x :-> x>;\nfor i in [1..300] do M := map<M -> Z | x :-> 0>; end for;\n-M;\n", encoding: "utf8", timeout: WALL(60000) });
-  assert.equal((full.stdout.replace(/\\\n/g, "").replace(/\s+/g, "").match(/Map\[/g) || []).length, 301, full.stdout.slice(0, 400));
-  // (30000 maps in a chain, in a 96 MiB heap: each name dropped once its holder is named; Magma's error, then on)
-  const long = spawnSync(process.execPath, ["--max-old-space-size=96", join(__dirname, "..", "src", "cli.js"), "--magma"], { input: "Z := Integers(); M := map<Z -> Z | x :-> x>;\nfor i in [1..30000] do M := map<M -> Z | x :-> 0>; end for;\n-M;\nprint \"continued\";\n", encoding: "utf8", timeout: WALL(120000) });
-  assert.equal(long.status, 0, long.stderr.slice(-400));
-  assert.ok(/Bad argument types/.test(long.stdout) && long.stdout.includes("continued"), long.stdout.slice(-400));
+  const src = join(__dirname, "..", "..", "test");
+  // (a row file that wasn't built, or a built one whose source is gone, fails here, not silently)
+  const sources = readdirSync(join(src, "magma")).filter((f: string) => f.endsWith(".ts") && !f.startsWith("_")).sort();
+  assert.deepEqual(MAGMA_ROW_FILES.map((f) => f.replace(/\.js$/, "")), sources.map((f: string) => f.replace(/\.ts$/, "")));
+  const names: string[] = [];
+  for (const file of [join(src, "magma.test.ts"), ...sources.map((f: string) => join(src, "magma", f))]) {
+    const text = readFileSync(file, "utf8");
+    const found = [...text.matchAll(/^test\("((?:\\.|[^"\\])*)"/gm)].map((m) => JSON.parse(`"${m[1]}"`));
+    assert.equal(found.length, [...text.matchAll(/^test\(/gm)].length, `${file}: every top-level test name must be a string literal`);
+    names.push(...found);
+  }
+  const seen = new Set<string>();
+  for (const n of names) {
+    assert.ok(!seen.has(n), `duplicate Magma test name: ${n}`);
+    seen.add(n);
+  }
+  // (whatever its spelling, in a loop, a describe/it group, test (...) or an alias, a test whose name isn't one of
+  // these would run unsharded but in no CI shard: this run skips every listed name, so nothing may still run)
+  const { spawnSync } = require("node:child_process");
+  const escape = (t: string) => t.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
+  // (its own run, reporting as text: not as a subprocess of this one, which NODE_TEST_CONTEXT would make it)
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const r = spawnSync(process.execPath, ["--test", "--test-reporter=spec", `--test-skip-pattern=^(?:${names.map(escape).join("|")})$`, join(__dirname, "magma.test.js")], { encoding: "utf8", env, timeout: WALL(300000) });
+  // (every listed test filtered out, the run reports only the file itself; any other result line is a test no
+  // shard would select)
+  const lines = r.stdout.split("\n").filter((l: string) => /^[\u2714\u2716\u25b6]/.test(l));
+  assert.ok(lines.some((l: string) => /magma\.test\.js \(/.test(l)), `the skip-everything run didn't load the file:\n${r.stdout}${r.stderr}`);
+  assert.deepEqual(lines.filter((l: string) => !/magma\.test\.js \(/.test(l)), [], "a test not selected by any shard runs here");
 });
