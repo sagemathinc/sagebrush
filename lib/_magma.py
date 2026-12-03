@@ -4518,10 +4518,13 @@ def _cat(a, b, pos=None):
     if isinstance(a, (MSeq, MRange)) and isinstance(b, (MSeq, MRange)):
         U = _cat_field(a, b, pos)
         if U is not None:
-            # (each entry a field's element: refused as a comprehension is,
-            # before any is made, when there are more than _COLLECT_MAX;
-            # undefined entries stay undefined, the others go into U)
-            if sum(s.size() if isinstance(s, MRange) else len(s) for s in (a, b)) > _COLLECT_MAX:
+            # (the entries made here, integers and other fields' elements
+            # going into U, refused as a comprehension's are, before any is
+            # made, when there are more than _COLLECT_MAX; U's own elements
+            # are kept as they are, and undefined entries stay undefined)
+            if sum(s.size() if isinstance(s, MRange) else
+                   sum(1 for x in s if x is not _UNDEF and not (_is_ff(x) and x.parent() is U.K))
+                   for s in (a, b)) > _COLLECT_MAX:
                 raise _collect_refusal()
             items = list(a) + list(b)
             at = [k for k, x in enumerate(items) if x is not _UNDEF]

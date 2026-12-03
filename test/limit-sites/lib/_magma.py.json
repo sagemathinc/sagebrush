@@ -243,7 +243,7 @@
   "explained": true,
   "owner": "Magma compatibility/runtime memory"
  },
- "lib/_magma.py :: _cat :: if sum(s.size() if isinstance(s, MRange) else len(s) for s in (a, b)) > _COLLECT_MAX: #0": {
+ "lib/_magma.py :: _cat :: for s in (a, b)) > _COLLECT_MAX: #0": {
   "class": "2",
   "disposition": {
    "2": {
@@ -251,7 +251,7 @@
    }
   },
   "owner": "Magma compatibility/runtime memory",
-  "reason": "cat into a finite field: the result's entries refused past the collection bound through _collect_refusal (the memory guard), before any is made"
+  "reason": "cat into a finite field: the entries made (integers and other fields' elements going in) refused past the collection bound through _collect_refusal (the memory guard), before any is made"
  },
  "lib/_magma.py :: _collect :: _COLLECT_MAX of them, before the collection is built (HARD-FCC-1).\"\"\" #0": {
   "class": "1+2",

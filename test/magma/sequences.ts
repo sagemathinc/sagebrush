@@ -19,3 +19,12 @@ test("cat into a finite field of more entries than one collection holds is refus
   assert.equal(out.match(/Not enough memory for this computation\. A collection of more than \d+ elements/g)?.length, 2, out);
   assert.ok(out.includes("20001 0 0") && out.includes("continued"), out);
 });
+
+test("cat of two sequences already over one finite field is not counted against that bound: their elements are kept", () => {
+  const { spawnSync } = require("node:child_process");
+  const src = "F := GF(4); S := [F | 1 : i in [1..600000]]; T := S cat S; print #T, Universe(T) eq F;\n\"continued\";\n";
+  const r = spawnSync(process.execPath, [CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(120000) });
+  const out = r.stdout.replace(/\s+/g, " ");
+  assert.equal(r.signal, null, out.slice(-400) + r.stderr.slice(-400));
+  assert.ok(out.includes("1200000 true") && out.includes("continued"), out);
+});
