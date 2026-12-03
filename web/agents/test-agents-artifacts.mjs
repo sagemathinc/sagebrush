@@ -574,8 +574,22 @@ try {
       const tB = `t${++turnN}`;
       event(tB, { type: "turn_started" });
       event(tB, { type: "message_revised", message: "mb", revision: 1 });
-      event(tB, { type: "text_delta", message: "mb", revision: 1, text: "still at it" });
-      await until(`[...document.querySelectorAll('.turn')].some((d) => /still at it/.test(d.textContent))`);
+      // (this case's own text: an earlier case's turn, still on the page, can't satisfy the wait (#3548's review))
+      event(tB, { type: "text_delta", message: "mb", revision: 1, text: `still at it ${tB}` });
+      await until(`[...document.querySelectorAll('.turn')].some((d) => d.textContent.includes(${JSON.stringify(`still at it ${tB}`)}))`);
+      // (the preconditions, established rather than assumed (flake #3546): Files opens a new tab only while the agent is
+      //  connected AND a turn is running (page.ts toFiles), so this page shows a running turn (Stop) and the agent
+      //  connected, and the agent's call answers)
+      await until(`document.querySelector('#stop')?.hidden === false`, 30000);
+      await until(`document.querySelector('#connect')?.textContent === "Connected"`, 30000);
+      // (each call bounded, so a socket that closes mid-call can't hang the wait; and if no call answers within the
+      //  budget the case fails here rather than clicking an unpaired page)
+      let paired = false;
+      for (const t0 = Date.now(); !paired && Date.now() - t0 < 15000; ) {
+        paired = await Promise.race([call("workspace.list", { folder: "/" }).then(() => true, () => false), sleep(2000).then(() => false)]);
+        if (!paired) await sleep(200);
+      }
+      if (!paired) throw new Error("the agent's calls never answered within 15 s: this page isn't paired, so Files isn't clicked");
       await ev(click);
       await sleep(1000);
       await until(`document.readyState === "complete"`, 30000).catch(() => {}); // (a page that left: read where it is)
@@ -703,6 +717,73 @@ try {
     ok(again[0] === "a = 1  # edited again" && again[2] === "b = 2  # theirs" && /42/.test(await outs()), "a fresh load reopens the notebook as saved, its output too", { again, o: await outs() });
     await pair();
     await converse();
+  }
+
+  // ======================================================================== an image pasted into the pane's notebook (#1872)
+  // (saved in the mounted notebook's own folder, /Attachments/nb-<its ref>, by its identity: renamed after it was
+  //  opened, its images still go to its folder, never looked up by path)
+  if (want("nbimages")) {
+    const path = "/notes/images.ipynb";
+    await call("workspace.create", { path, content: docFor(path, [{ type: "markdown", code: "Figure:" }, { code: "1 + 1" }]), mode: "python" });
+    await openNotebook(path);
+    const ref = await refOf(path);
+    const paste = () => ev(`(() => {
+      const u = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAEElEQVR4nGM4IScHQQxwFgBBAAYZPEVBlgAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
+      const dt = new DataTransfer(); dt.items.add(new File([u], "p.png", { type: "image/png" }));
+      const e = new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true });
+      ${cellJs(0)}.dispatchEvent(e);
+      return e.defaultPrevented;
+    })()`);
+    const listOf = (r) => call("workspace.list", { folder: `/Attachments/nb-${r}` }).then((x) => x.entries.map((e) => e.path), () => []);
+    const took = await paste();
+    await until(`(${cellJs(0)}.cell?.ta?.value ?? '').includes('attachment:')`, 10000).catch(() => {});
+    const text = await ev(`${cellJs(0)}.cell?.ta?.value ?? ''`);
+    const listed = await listOf(ref);
+    await until(`!!${cellJs(0)}.querySelector('.mdout img[src^="blob:"]')`, 10000).catch(() => {});
+    // (drawn, and decoded: the real 3x2 PNG pasted, not only an element)
+    const drawn = await ev(`(() => { const i = ${cellJs(0)}.querySelector('.mdout img[src^="blob:"]'); return i ? i.decode().then(() => i.naturalWidth === 3 && i.naturalHeight === 2, () => false) : false; })()`);
+    ok(took && /!\[image\]\(attachment:[0-9a-f]{24}\.png\)/.test(text) && listed.length === 1 && listed[0].startsWith(`/Attachments/nb-${ref}/`) && drawn, "a pasted image in the pane's notebook: saved in that notebook's own folder (by its ref), referred to and drawn", { took, text, listed, drawn });
+    // (H1: a notebook the AGENT writes, naming the first notebook's image file: not shown in the pane; and its own
+    //  pasted image, in the same cell, is (the control: images do show there), so exactly one image is drawn)
+    {
+      const spyPath = "/notes/agent-names-other.ipynb";
+      const foreign = listed[0];
+      await call("workspace.create", { path: spyPath, content: { json: { mode: "python", cells: [{ id: "h1a", type: "markdown", code: "![s](attachment:s.png)", attachments: { "s.png": { "sagebrush/file": foreign } } }] } }, mode: "python" });
+      await openNotebook(spyPath);
+      await sleep(1000);
+      const before = await ev(`${cellJs(0)}.querySelectorAll('.mdout img').length`);
+      await paste();
+      await until(`(${cellJs(0)}.cell?.ta?.value ?? '').split('attachment:').length > 2`, 10000).catch(() => {});
+      await until(`!!${cellJs(0)}.querySelector('.mdout img[src^="blob:"]')`, 10000).catch(() => {});
+      await sleep(800);
+      const got = await ev(`(() => { const c = ${cellJs(0)}; return { alts: [...c.querySelectorAll('.mdout img')].map((i) => i.alt), att: c.cell?.attachments ?? {} }; })()`);
+      // (the pasted image's own file, by the reference the pane wrote: in this notebook's folder, which isn't the foreign one)
+      const ownPath = Object.entries(got.att).find(([k]) => k !== "s.png")?.[1]?.["sagebrush/file"] ?? "";
+      const ownFolder = ownPath.split("/").slice(0, 3).join("/"), foreignFolder = foreign.split("/").slice(0, 3).join("/");
+      const ownListed = ownFolder ? await call("workspace.list", { folder: ownFolder }).then((x) => x.entries.map((e) => e.path), () => []) : [];
+      ok(before === 0 && JSON.stringify(got.alts) === JSON.stringify(["image"]) && ownFolder && ownFolder !== foreignFolder && ownListed.includes(ownPath), "H1: an agent-written notebook naming another notebook's image file: that one isn't shown; the notebook's own pasted image, in the same cell and its own folder, is (exactly one drawn)", { before, got, ownPath, foreign });
+      await openNotebook(path);
+      await until(`!!${cellJs(0)}.querySelector('.mdout img[src^="blob:"]')`, 10000).catch(() => {});
+    }
+    const blobSrc = await ev(`${cellJs(0)}.querySelector('.mdout img')?.getAttribute('src') ?? ''`);
+    // (renamed away, and another notebook made at its old path: the pane keeps the one it mounted, frozen; a paste
+    //  then saves nothing, in neither notebook's folder)
+    await call("workspace.rename", { from: path, to: "/notes/images-renamed.ipynb" });
+    await call("workspace.create", { path, content: docFor(path, [{ type: "markdown", code: "Other" }], undefined, "b"), mode: "python" });
+    const ref2 = await refOf(path, "b");
+    await until(`/moved or removed/.test(document.querySelector('#artifacts .pane-bar')?.textContent ?? '')`, 10000).catch(() => {});
+    await paste();
+    await sleep(1000);
+    const mine = await listOf(ref), theirs = await listOf(ref2);
+    ok(mine.length === 1 && theirs.length === 0, "renamed away and replaced at its path: a paste in the pane saves nothing, in neither notebook's folder", { mine, theirs });
+    // (the pane closed: the images it held are let go, their blob: URLs revoked)
+    await ev(`(document.querySelector('#artifacts #close').click(), true)`);
+    await sleep(1500);
+    // (a frozen notebook that couldn't keep its content as a copy offers Close without keeping: taken)
+    await ev(`(() => { const b = [...document.querySelectorAll('#artifacts button')].find((x) => x.textContent === 'Close without keeping'); b?.click(); return !!b; })()`);
+    await until(`!document.querySelector('#artifacts .nb-artifact')`, 10000).catch(() => {});
+    const fetched = await ev(`fetch(${JSON.stringify("")} + ${JSON.stringify(blobSrc)}).then(() => "fetched", () => "revoked")`);
+    ok(/^blob:/.test(blobSrc) && fetched === "revoked", "the pane closed: the image's blob: URL is revoked", { blobSrc: blobSrc.slice(0, 5), fetched });
   }
 
   // ======================================================================== an agent's new notebook runs once by itself
@@ -1479,8 +1560,10 @@ try {
     const tS = `t${++turnN}`;
     event(tS, { type: "turn_started" });
     event(tS, { type: "message_revised", message: "m2", revision: 1 });
-    event(tS, { type: "text_delta", message: "m2", revision: 1, text: "still at it" });
-    await until(`/still at it/.test(document.body.innerText)`);
+    // (its own text: an earlier turn still on the page can't satisfy these waits)
+    const mine = `still at it ${tS}`;
+    event(tS, { type: "text_delta", message: "m2", revision: 1, text: mine });
+    await until(`document.body.innerText.includes(${JSON.stringify(mine)})`);
     resumes.length = 0;
     holdHello = true;
     const before2 = loads;
@@ -1493,13 +1576,13 @@ try {
     await untilResume();
     answerResumes([tS]);
     // (that turn's own view: its status line, no longer the lost connection's)
-    const turnJs = `[...document.querySelectorAll('.turn')].find((d) => /still at it/.test(d.textContent))`;
+    const turnJs = `[...document.querySelectorAll('.turn')].find((d) => d.textContent.includes(${JSON.stringify(mine)}))`;
     await until(`!!${turnJs} && !/The connection to the agent was lost/.test(${turnJs}.textContent)`);
     const back = await ev(`({ stop: !document.querySelector('#stop').hidden, send: document.querySelector('#send').textContent, working: /Working/.test(${turnJs}.querySelector('.status')?.textContent ?? '') })`);
     ok(back.stop && back.send === "Queue" && back.working, "resume (step 2): the agent says the turn still runs: it is running again, Stop shown", back);
     event(tS, { type: "text_delta", message: "m2", revision: 1, text: " and done" });
     event(tS, { type: "turn_finished", outcome: "completed" });
-    await until(`/still at it and done/.test(document.body.innerText) && document.querySelector('#stop').hidden`);
+    await until(`document.body.innerText.includes(${JSON.stringify(mine + " and done")}) && document.querySelector('#stop').hidden`);
     ok(true, "resume (step 2): its later live events finish it");
     // (the connection lost with no reload (the agent's socket closes): the running turn shows away at once, no Stop;
     //  the person's Reconnect brings it back, running, from the agent's replay)
