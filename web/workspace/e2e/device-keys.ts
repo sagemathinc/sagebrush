@@ -531,6 +531,19 @@ async function pendingDelete(key: string): Promise<void> {
   tx.objectStore("pending").delete(key);
   await done(tx);
 }
+/** The same commit-uncertain record: the session, its creation and its committed add (a Start over and a new setup
+ * make another record, or none). */
+const sameCommit = (a: PendingN | undefined, b: PendingN): boolean =>
+  !!a?.commit && !!b.commit && a.session === b.session && a.created === b.created && a.commit.seq === b.commit.seq
+  && a.commit.addHash === b.commit.addHash && a.commit.rec.id === b.commit.rec.id;
+/** Delete N's record only if it is still `p` (compare-and-delete, one transaction): a reconciliation that started
+ * before a Start over never erases the next setup's record. */
+async function pendingDeleteIfSame(key: string, p: PendingN): Promise<void> {
+  const tx = (await open()).transaction("pending", "readwrite");
+  const st = tx.objectStore("pending");
+  if (sameCommit((await req(st.get(key))) as PendingN | undefined, p)) st.delete(key);
+  await done(tx);
+}
 
 const rawSign = (k: CryptoKey) => async (m: Uint8Array) => new Uint8Array(await crypto.subtle.sign("Ed25519", k, m as BufferSource));
 const randomBytes = (n: number) => crypto.getRandomValues(new Uint8Array(n));
@@ -693,7 +706,7 @@ async function reconcileN(account: string, t: Transport): Promise<{ state: "devi
     // (a verified add that uses this browser's keys but isn't the body it countersigned: suspect, as a fork is)
     const dev = body.device as { sign?: unknown } | undefined;
     if (body.op === "add" && dev?.sign === b64(rec.signRaw)) throw new DeviceKeysError("chain_fork", "an unexpected add uses this browser's keys");
-    await pendingDelete(nKey(account));
+    await pendingDeleteIfSame(nKey(account), p);
     return { state: "gone" };
   }
   // (ours: our device current in the verified chain, then pinned with the device stored and the pending record
@@ -711,6 +724,9 @@ async function reconcileN(account: string, t: Transport): Promise<{ state: "devi
   opened.S.fill(0);
   const tx = (await open()).transaction(["devices", "pins", "pending"], "readwrite");
   const ds = tx.objectStore("devices"), ps = tx.objectStore("pins");
+  // (the record must still be this one, read in the same transaction: a Start over while this reconciliation waited on
+  //  the network wins, and the add stays an orphan device)
+  if (!sameCommit((await req(tx.objectStore("pending").get(nKey(account)))) as PendingN | undefined, p)) { tx.abort(); return { state: "none" }; }
   if ((await req(ds.getKey(account))) !== undefined) { tx.abort(); throw new DeviceKeysError("exists", "this browser already has a device for the account"); }
   const cur = (await req(ps.get(account))) as PinRecord | undefined;
   if (cur?.forked) { tx.abort(); throw new DeviceKeysError("forked", "this device saw a forked key chain"); }

@@ -298,6 +298,34 @@ try {
   const orphan = await PE.ev(`code(async () => { const v = await keys.chain(true); return v.device(${J(c11.ok?.device ?? "")}) !== null; })`);
   ok(typeof c11.ok?.device === "string" && orphan.ok === true, "the late add lands as an orphan device in the chain (listed, to be removed by the person)", { c11, orphan });
 
+  // ---- Start over while a load's reconciliation waits on the network (its wrapper request paused after it read the
+  //      record): the Start over wins; the paused load and the next load find no device, the add stays an orphan
+  const sRace = await PN8.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("race", await idOf("A"), transport("A")); return req.session; })`);
+  const eRace = PE.ev(`code(async () => { window.apRace = await keys.approveEnrollment(${J(sRace.ok)}, fast); await apRace.code(fast); await apRace.approve(); return true; })`);
+  await PN8.ev(`code(() => req.code(fast))`);
+  await eRace;
+  await PN8.ev(`code(() => req.approved(fast))`);
+  const cRace = await PE.ev(`code(() => apRace.complete(fast))`);
+  await PN8.ev(`code(async () => {
+    const base = transport("A");
+    let reached;
+    window.reachedRace = new Promise((r) => { reached = r; });
+    window.gateRace = new Promise((r) => { window.releaseRace = r; });
+    const t = async (...a) => { if (String(a[1]).includes("/wrapper?kind=device")) { reached(); await window.gateRace; } return base(...a); };
+    window.loadRace = K.DeviceKeys.load(await idOf("A"), t).then((k) => k === null ? null : "device", (e) => "error:" + e.code);
+    return true;
+  })`);
+  const race = await PN8.ev(`code(async () => {
+    await reachedRace;
+    await K.startOverEnrollment(await idOf("A"));
+    releaseRace();
+    const paused = await loadRace;
+    const again = await K.DeviceKeys.load(await idOf("A"), transport("A"));
+    return { paused, again: again === null ? null : "device" };
+  })`);
+  ok(typeof cRace.ok?.device === "string" && race.ok?.paused === null && race.ok?.again === null,
+    "N: a Start over while a load's reconciliation is paused on the network wins: the paused load and the next find no device", { cRace, race });
+
   // ---- William's demo pairing: N in Firefox, E in Chromium (Playwright's Firefox, when PLAYWRIGHT names its index.mjs;
   // FIREFOX, optionally, its executable)
   if (process.env.PLAYWRIGHT) {
