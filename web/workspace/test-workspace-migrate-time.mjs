@@ -7,15 +7,17 @@
 // timer fires.  Each must stay under its limit: MAX_MS (1000 ms), or, on a
 // machine slower than that allows for, a multiple of a calibration measured
 // in the same page first: TASK_RATIO for the longest task, LATE_RATIO for the
-// timer.  The calibration is a fixed memory-bound task (fill a 64 MiB buffer,
-// structuredClone it, read it), the best of five, which scales with the
-// machine as moving a file's bytes does.  On fast shapes it is about 150 ms
-// and the limits stay 1000 ms; on e2-standard-4 a sound migrator's longest
-// task took 925-1194 ms and failed the fixed limit twice (Dec 3 2026).
-// Measured here: longest / calibration was 2.8-3.3, unthrottled and under 2x
-// and 3x CPU throttling (Emulation.setCPUThrottlingRate), and the timer's
-// lateness up to 4.6x (two tasks back to back).  A move doing three extra
-// synchronous copies of the file measured 6x and over, and fails.
+// timer.  The calibration is the migrator's own kind of work, a fixed 64 MiB
+// value written to and read back from IndexedDB (whose serialization makes
+// the migration's long tasks), its longest task measured the same way, the
+// best of three; so it scales with the machine as the migration does, whatever
+// the CPU family.  A first version timed a memory copy instead, and its ratio
+// to the migration differed by machine type (about 3x on AMD, 7.4x on an
+// n2 Xeon), so it was dropped.  On e2-standard-4 a sound migrator's longest
+// task took 925-1194 ms and failed the old fixed 1000 ms limit twice (Dec 3
+// 2026).  Measured here: longest / calibration 3.2-3.6, unthrottled and under
+// 2x and 3x CPU throttling (Emulation.setCPUThrottlingRate); a move doing
+// three extra synchronous copies of the file, 7.3-7.9, and it fails.
 // THROTTLE=N runs it under N-fold CPU throttling.  The figures are printed.
 //   CHROME=google-chrome bun web/workspace/test-workspace-migrate-time.mjs
 import { spawn } from "node:child_process";
@@ -25,7 +27,7 @@ import { join } from "node:path";
 import { devtoolsPort } from "../test-port.mjs";
 
 const MAX_MS = Number(process.env.MAX_MS) || 1000;
-const TASK_RATIO = 4.5, LATE_RATIO = 6;
+const TASK_RATIO = 5, LATE_RATIO = 6;
 const here = new URL(".", import.meta.url).pathname;
 const site = mkdtempSync(join(tmpdir(), "sb-ws-time-site-"));
 const built = await Bun.build({ entrypoints: [join(here, "index.ts")], outdir: site, naming: "ws.js", target: "browser", format: "esm" });
@@ -80,19 +82,27 @@ window.measure = async () => {
   w.close();
   return { longest: Math.round(longest), late: Math.round(late), tasks, ms: Math.round(ms), migrated: !!e.migrated, done: !!st.done };
 };
-// (the calibration: a fixed memory-bound task, the best of three; see the header)
-window.calibrate = () => {
-  const times = [];
-  for (let k = 0; k < 5; k++) {
-    const t0 = performance.now();
-    const a = new Uint8Array(64 * 2 ** 20);
-    for (let j = 0; j < a.length; j += 64) a[j] = j & 255;
-    const c = structuredClone(a);
-    let sum = 0;
-    for (let j = 0; j < c.length; j += 4096) sum += c[j];
-    times.push(performance.now() - t0 + (sum & 0));
+// (the calibration: the migrator's own kind of work, a fixed 64 MiB value written to and read back from IndexedDB
+// in a scratch database, its longest task measured as the migration's is; the best of three; see the header)
+window.calibrate = async () => {
+  const db = await new Promise((ok, no) => { const r = indexedDB.open("ws-time-cal", 1); r.onupgradeneeded = () => r.result.createObjectStore("c"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+  const b = new Uint8Array(64 * 2 ** 20);
+  for (let j = 0; j < b.length; j += 4096) b[j] = j & 255;
+  const best = [];
+  for (let k = 0; k < 3; k++) {
+    let longest = 0;
+    const po = new PerformanceObserver((l) => { for (const e of l.getEntries()) longest = Math.max(longest, e.duration); });
+    try { po.observe({ type: "longtask", buffered: false }); } catch {}
+    await raw(db, "c", "put", b, "k" + k);
+    const back = await raw(db, "c", "get", "k" + k);
+    if (!(back instanceof Uint8Array) || back.length !== b.length) throw new Error("calibration: the value didn't round-trip");
+    await new Promise((r) => setTimeout(r, 50));
+    po.disconnect();
+    best.push(longest);
   }
-  return Math.round(Math.min(...times));
+  db.close();
+  await new Promise((ok) => { const r = indexedDB.deleteDatabase("ws-time-cal"); r.onsuccess = r.onerror = r.onblocked = () => ok(); });
+  return Math.round(Math.min(...best));
 };
 window.ready = true;
 </script>`);
