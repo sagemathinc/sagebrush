@@ -46,22 +46,28 @@ const files = [...chosen.keys()];
 
 // (a failure before the page is ready says why, as {page: "error"}, which score.py records as the notebook's
 // harness_error: an uncaught throw would leave only node's last stderr line)
-const startup = async (what, f) => { try { return await f(); } catch (e) { say({ page: "error", detail: `${what}: ${String(e?.message ?? e).slice(0, 500)}` }); return end(1); } };
+// (Chrome's start failure carries both attempts' reasons, each with Chrome's stderr tail and its profile listing: kept
+// whole, up to STARTUP_DETAIL_MAX, so the record says why; cut at 500 here and 160 in score.py, the Dec 3 flake's record
+// lost both)
+const STARTUP_DETAIL_MAX = 8000;
+const startup = async (what, f) => { try { return await f(); } catch (e) { say({ page: "error", detail: `${what}: ${String(e?.message ?? e).slice(0, STARTUP_DETAIL_MAX)}` }); return end(1); } };
 
-// Chromium first (it needs nothing of the site), in a fresh profile (short TMPDIR paths: its socket's path has a length
-// limit).  A Chrome that doesn't say its DevTools port within CHROME_ATTEMPT_MS is killed and started once more
-// (startChrome, as the web tests do): a loaded CI machine now and then has one that never does, and the whole run came
-// back not-run (merge queue, Dec 2).
-const CHROME_ATTEMPT_MS = 20_000;
-const profile = await startup("Chrome's profile", () => mkdtempSync(join(tmpdir(), "sbnb-")));
-children.push(() => rmSync(profile, { recursive: true, force: true }));
-const launchChrome = () => {
+// Chromium first (it needs nothing of the site), started as the web tests start it (web/test-port.mjs startChrome: their
+// per-attempt deadline, CHROME_START_MS, and one retry), each attempt in a fresh profile of its own (short TMPDIR paths:
+// its socket's path has a length limit), never one a hung first attempt may still hold.  Each attempt is spawned in a
+// process group of its own (detached), its PID recorded: a failed attempt's group is killed at once, by that PID, and
+// every attempt's at the end; no other Chrome on the machine is touched.
+const profiles = [];
+children.push(() => { for (const p of profiles) rmSync(p, { recursive: true, force: true }); });
+const freshProfile = () => { const p = mkdtempSync(join(tmpdir(), "sbnb-")); profiles.push(p); return p; };
+const killGroup = (c) => { try { process.kill(-c.pid, "SIGKILL"); } catch {} };
+const launchChrome = (profile) => {
   const c = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--password-store=basic", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"], detached: true });
-  // (each attempt's process group, ours alone, is killed at the end: a killed first attempt's helpers too; before the profile goes)
-  children.unshift(() => { try { process.kill(-c.pid, "SIGKILL"); } catch {} });
+  // (each attempt's process group, ours alone, is killed at the end, before the profiles go)
+  if (c.pid) children.unshift(() => killGroup(c));
   return c;
 };
-const { port } = await startup("Chrome", () => startChrome(profile, launchChrome, CHROME_ATTEMPT_MS));
+const { port } = await startup("Chrome", () => startChrome(freshProfile, launchChrome, undefined, { kill: killGroup }));
 // the page target, then its DevTools socket, open, each within its own deadline (the target's one deadline spans every
 // request, headers and body alike: a reply that stalls halfway is cut off at TARGET_MS too)
 const TARGET_MS = 30_000;

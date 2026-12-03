@@ -74,6 +74,8 @@ WIDGETS = {"ipywidgets", "plotly", "bokeh", "k3d", "ipyvolume", "pythreejs", "ng
 CLASSES = ["ok", "missing-package", "unsupported-feature", "kernel", "data-file", "permission", "display", "timeout", "crash",
            "wrong-output", "error", "after-failure", "not-run", "unreadable"]
 DETAIL_MAX = 160
+# (the page runner's own {page: "error"} detail, a harness failure's why, as browser.mjs's STARTUP_DETAIL_MAX)
+HARNESS_DETAIL_MAX = 8000
 
 
 def optional_modules():
@@ -390,12 +392,14 @@ def run_page(path, cell_timeout, budget, classic=False):
     p = subprocess.run(["node", os.path.join(HERE, "browser.mjs"), os.path.abspath(path), "--cell-timeout", str(cell_timeout),
                         "--timeout", str(budget)] + (["--classic"] if classic else []), capture_output=True, text=True, timeout=budget + 300)
     if not any(l.startswith('{"cell"') for l in p.stdout.split("\n")):
-        # (the runner's own word on why, {page: "error"}, before its last stderr line)
+        # (the runner's own word on why, {page: "error"}, before its last stderr line; kept up to HARNESS_DETAIL_MAX, not
+        # DETAIL_MAX: a Chrome that can't start is explained by its stderr tail and profile, after the first 160
+        # characters, and the Dec 3 flake's record was cut before them)
         said = [json.loads(l) for l in p.stdout.split("\n") if l.startswith('{"page"')]
         why = next(("the page: %s" % r.get("detail") for r in said if r.get("page") == "error"), None)
         tail = [l for l in (p.stderr or "").strip().split("\n") if l.strip()]
-        print(json.dumps({"harness_error": (why or "the page runner: %s" % (tail[-1] if tail else "exit %d" % p.returncode))[:DETAIL_MAX]}),
-              flush=True)
+        print(json.dumps({"harness_error": why[:HARNESS_DETAIL_MAX] if why else
+                          ("the page runner: %s" % (tail[-1] if tail else "exit %d" % p.returncode))[:DETAIL_MAX]}), flush=True)
         return
     failed = False
     for line in p.stdout.split("\n"):

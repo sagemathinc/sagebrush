@@ -18,23 +18,36 @@ export const CHROME_STDERR_TAIL = 2048, PROFILE_LIST_MAX = 12;
 export const CHROME_START_MS = 60_000;
 
 /** Launch Chrome with one retry after a failed port announcement. Each attempt
- * has its own deadline; a failed child must exit before the profile is reused.
- * The caller owns the successful child and its eventual cleanup.
- * @param {string} profile
- * @param {() => import("node:child_process").ChildProcess} launch
- * @param {number} [ms] */
-export async function startChrome(profile, launch, ms = CHROME_START_MS) {
+ * has its own deadline; a failed child must exit before the next attempt.
+ * `profile` is one directory, reused (its stale DevToolsActivePort removed), or
+ * a function giving a fresh directory for each attempt (attempt => dir), so a
+ * retry never starts in a profile a hung Chrome may still hold; launch(dir,
+ * attempt) is given that attempt's directory. `kill(child)` kills a failed
+ * attempt (default: SIGKILL to that child alone; a caller that spawned it
+ * detached can kill its own process group, by the recorded PID). The final
+ * error carries both attempts' reasons, each with its stderr tail.
+ * The caller owns the successful child, its profile and their eventual cleanup.
+ * @param {string | ((attempt: number) => string)} profile
+ * @param {(profile: string, attempt: number) => import("node:child_process").ChildProcess} launch
+ * @param {number} [ms]
+ * @param {{ kill?: (child: import("node:child_process").ChildProcess) => void }} [options] */
+export async function startChrome(profile, launch, ms = CHROME_START_MS, { kill = (c) => { c.kill("SIGKILL"); } } = {}) {
+  /** @type {string[]} */
+  const reasons = [];
   for (let attempt = 1; attempt <= 2; attempt++) {
+    const dir = typeof profile === "function" ? profile(attempt) : profile;
     // Never accept an announcement left by a previous process.
-    rmSync(join(profile, "DevToolsActivePort"), { force: true });
-    const child = launch();
+    rmSync(join(dir, "DevToolsActivePort"), { force: true });
+    const child = launch(dir, attempt);
     try {
-      const port = await devtoolsPort(profile, ms, { child });
-      return { child, port };
+      const port = await devtoolsPort(dir, ms, { child });
+      return { child, port, profile: dir };
     } catch (error) {
+      let reason = /** @type {Error} */ (error).message;
       if (child.pid && child.exitCode === null && child.signalCode === null) {
+        reason += `; pid ${child.pid} still running at the deadline, killed`;
         const exited = new Promise((resolve) => child.once("exit", resolve));
-        child.kill("SIGKILL");
+        kill(child);
         let timer;
         try {
           await Promise.race([exited, new Promise((_, reject) => {
@@ -42,8 +55,10 @@ export async function startChrome(profile, launch, ms = CHROME_START_MS) {
           })]);
         } finally { clearTimeout(timer); }
       }
-      if (attempt === 2) throw new Error(`Chrome startup failed after 2 attempts: ${/** @type {Error} */ (error).message}`, { cause: error });
-      console.error(`Chrome startup attempt 1 failed; retrying once: ${/** @type {Error} */ (error).message}`);
+      reasons.push(reason);
+      // (the last attempt's reason first, then the first's: a reader that keeps only a prefix still sees why)
+      if (attempt === 2) throw new Error(`Chrome startup failed after 2 attempts: ${reasons[1]} (attempt 1: ${reasons[0]})`, { cause: error });
+      console.error(`Chrome startup attempt 1 failed; retrying once: ${reason}`);
     }
   }
   throw new Error("Chrome startup attempts exhausted");

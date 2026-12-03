@@ -320,6 +320,42 @@ class BrowserStartup(unittest.TestCase):
         finally:
             shutil.rmtree(d)
 
+    def test_chrome_failure_says_why_each_attempt_fresh_profile(self):
+        # (the Dec 3 flake, job 144365529427: both attempts failed and the record was cut at 160 characters, before Chrome's
+        # stderr and its profile; and the retry reused the first attempt's profile.  A stand-in Chrome that says a line on
+        # stderr naming its profile and exits 7, both attempts: the record keeps both attempts' stderr tails and exit
+        # codes, each attempt has a profile of its own, and both are gone afterwards.  No real browser; nothing killed.)
+        d = tempfile.mkdtemp(prefix="sbp-")
+        try:
+            src = os.path.join(d, "c")
+            os.mkdir(src)
+            write(src, "n.ipynb", notebook([cell("print(1)", [stdout("1\n")])]))
+            fake, log = os.path.join(d, "chrome"), os.path.join(d, "profiles")
+            with open(fake, "w") as f:
+                f.write('#!/bin/sh\nfor a; do case "$a" in --user-data-dir=*) p="${a#--user-data-dir=}";; esac; done\n'
+                        'echo "$p" >> %s\necho "[stand-in chrome] no usable sandbox in $p" >&2\nexit 7\n' % log)
+            os.chmod(fake, 0o755)
+            out = os.path.join(d, "r.json")
+            p = subprocess.run([sys.executable, score.__file__, src, "--browser", "--out", out], capture_output=True, text=True,
+                               timeout=300, env=dict(os.environ, CHROME=fake, TMPDIR="/tmp"))
+            self.assertEqual(p.returncode, 0, p.stderr)
+            with open(out) as f:
+                r = json.load(f)[0]
+            self.assertEqual([c["status"] for c in r["cells"]], ["not-run"])
+            with open(log) as f:
+                profiles = f.read().split()
+            self.assertEqual(len(profiles), 2, profiles)
+            self.assertNotEqual(profiles[0], profiles[1], "each attempt a profile of its own")
+            why = r.get("harness_error", "")
+            self.assertTrue(why.startswith("the page: Chrome: Chrome startup failed after 2 attempts: Chrome exited (7)"), why)
+            # each attempt's exit code and stderr tail, the second's first, then the first's
+            self.assertIn("its stderr ends: [stand-in chrome] no usable sandbox in %s" % profiles[1], why)
+            self.assertIn("(attempt 1: Chrome exited (7) before saying its DevTools port (%s); its stderr ends: "
+                          "[stand-in chrome] no usable sandbox in %s" % (profiles[0], profiles[0]), why)
+            self.assertEqual([x for x in profiles if os.path.exists(x)], [], "each attempt's profile removed")
+        finally:
+            shutil.rmtree(d)
+
     def test_uncaught_throw_says_why_and_cleans_up(self):
         # (a stand-in Chrome whose page target names no usable socket URL: the runner throws where nothing catches it)
         d = tempfile.mkdtemp(prefix="sbp-")
@@ -378,7 +414,9 @@ s.serve_forever()
 
 
 def _chrome():
-    c = os.environ.get("CHROME") or shutil.which("chromium") or shutil.which("google-chrome")
+    # (CHROME may be a path or a name on PATH: CI says CHROME=google-chrome, the Chrome its web tests start)
+    c = os.environ.get("CHROME")
+    c = (shutil.which(c) if c and os.sep not in c else c) if c else shutil.which("chromium") or shutil.which("google-chrome")
     return c if c and os.path.exists(c) else None
 
 

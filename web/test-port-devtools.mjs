@@ -68,6 +68,23 @@ try {
     check(children.length === 2 && children.every(c => c.signalCode === "SIGKILL") && /after 2 attempts.*within 0\.1 s/.test(r.message ?? ""),
       "both failures are bounded, diagnosed and killed without a third launch", r);
   }
+  // A profile per attempt (profile as a function), a caller's own kill, and both attempts' reasons in the error: two
+  // stand-ins that never say a port, each naming its profile on stderr (the notebook scorer's start, the Dec 3 flake)
+  {
+    const made = [], children = [], killed = [];
+    const r = await failure(startChrome((attempt) => { const p = join(dir, `fresh-${attempt}`); mkdirSync(p); made.push(p); return p; }, (profile, attempt) => {
+      const child = spawn(process.execPath, ["-e", `process.stderr.write(${JSON.stringify(`[fake ${attempt}] hung in ${profile}\n`)}); setInterval(() => {}, 1000)`], { stdio: ["ignore", "ignore", "pipe"] });
+      children.push(child);
+      return child;
+    }, 1000, { kill: (c) => { killed.push(c.pid); c.kill("SIGKILL"); } }));
+    const m = r.message ?? "";
+    check(made.length === 2 && made[0] !== made[1], "each attempt is given a profile of its own", made);
+    check(killed.length === 2 && killed[0] === children[0].pid && killed[1] === children[1].pid && children.every(c => c.signalCode === "SIGKILL"),
+      "each failed attempt is killed by the caller's kill, by its own recorded PID", { killed, pids: children.map(c => c.pid) });
+    check(m.includes(`its stderr ends: [fake 2] hung in ${made[1]}`) && m.includes("(attempt 1: devtoolsPort") &&
+      m.includes(`its stderr ends: [fake 1] hung in ${made[0]}`) && m.includes(`pid ${children[0].pid} still running at the deadline, killed`),
+      "the error carries both attempts' stderr tails and state", r);
+  }
   {
     const profile = join(dir, "first-ready-profile");
     let child;
