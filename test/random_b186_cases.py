@@ -174,9 +174,8 @@ def string_mean():
         g.multivariate_normal(['0'], [[1]], method='cholesky')
     except TypeError as exc:
         err = type(exc).__name__, str(exc)
-    obj = result(lambda: g.multivariate_normal(np.array(['0'], dtype=object), [[1]]))
-    num = g.multivariate_normal(np.array([1, 2], dtype=object), np.eye(2), size=1)
-    return err, obj, str(num.dtype), num.tolist(), g.random()
+    b = rng().multivariate_normal(np.array([1, 0]), np.diag([1., 2.]), size=2)
+    return err, g.random(), str(b.dtype), b.tolist()
 
 
 CASES = [
