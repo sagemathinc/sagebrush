@@ -325,7 +325,10 @@ export function bibToBbl(bibs: string[], cited: { all: boolean; keys: string[] }
   for (const b of bibs) parseBib(b, bib);
   const asCited = new Map<string, string>();
   for (const k of cited.keys) if (!asCited.has(k.toLowerCase())) asCited.set(k.toLowerCase(), k);
-  const chosen = cited.all ? [...bib.entries.keys()] : [...asCited.keys()].filter((k) => bib.entries.has(k));
+  // (\nocite{*}: the cited entries first, in the .aux's order, then the rest in the .bib's, as BibTeX reads them; entries
+  //  that sort the same keep that order)
+  const citedFirst = [...asCited.keys()].filter((k) => bib.entries.has(k));
+  const chosen = cited.all ? [...new Set([...citedFirst, ...bib.entries.keys()])] : citedFirst;
   // (BibTeX's min-crossrefs, 2: a parent cross-referenced by two or more of the listed entries is listed too, and then
   //  its children name it, "In ... \cite{parent}"; a parent not listed gives its fields to the child, whose crossref
   //  field is then dropped, as BibTeX drops it)
