@@ -237,7 +237,7 @@ print(json.dumps(r))
   assert.deepEqual(got, { at: 64 << 20, past: [(64 << 20) + 1, 64 << 20], after: 0, unmeasured: [true, "no memory figure"], stop: 0 });
 });
 
-// (grader's T-b, astra's and daybreak3's R2) each caller reserves its operation's whole peak (result, coerced
+// Nested reservations share the operation's fallback allowance.
 test("§8.5: nested fallback reservations share one cap", () => {
   const got = py(`
 import json
