@@ -1,0 +1,21 @@
+// Magma rows: sequences (cat over finite fields).
+import { test, assert, WALL, CLI } from "./_shared";
+
+test("cat into a finite field of more entries than one collection holds is refused in words, and the session continues", () => {
+  const { spawnSync } = require("node:child_process");
+  // (each entry becomes a field's element: refused before any is made, as a comprehension is, never the heap;
+  // one under the bound is built)
+  const src = [
+    "F := GF(4);",
+    "S := [F|]; S[2] := F.1;",
+    "T := S cat [1..250000];",
+    "T := [1..250000] cat [F | 1];",
+    "T := [F | 1] cat [1..20000]; print #T, T[3], T[#T];",
+    '"continued";',
+  ].join("\n") + "\n";
+  const r = spawnSync(process.execPath, ["--max-old-space-size=96", CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(120000) });
+  const out = r.stdout.replace(/\s+/g, " ");
+  assert.equal(r.signal, null, out.slice(-400) + r.stderr.slice(-400));
+  assert.equal(out.match(/Not enough memory for this computation\. A collection of more than \d+ elements/g)?.length, 2, out);
+  assert.ok(out.includes("20001 0 0") && out.includes("continued"), out);
+});
