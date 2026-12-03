@@ -384,10 +384,185 @@ print(json.dumps([peak, reserved[0], before[0]]))
   assert.ok(before < 50000, `lm held ${before} bytes when its reservation opened`);
 });
 
+// (review of rank: the boundary test checks admission against the reservation, not what is allocated) rank, sort and
+// order of strings: their measured peak, collation keys included, stays within their reservation (many short
+// strings, two string keys, long strings; on the host's CPython, whose tracemalloc counts every allocation)
+test("§8.5: rank, sort and order of strings stay within their reservation (collation keys measured)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+for code in ['x <- rep("a", 50000L)', 'e <- rep("", 50000L)', 'y1 <- rep(c("b", "a", "b", "B"), 12500L)', 'y2 <- rep(c("B", "b", "b", "a"), 12500L)',
+             'w <- rep(c("%s", "%s"), 50L)' % ("a" * 2000, "b" * 2000), 'one <- "%s"' % ("a" * 600000),
+             'two <- c("%s", "%s")' % ("a" * 400000, "b" * 200000), 'owt <- c("%s", "%s")' % ("b" * 200000, "a" * 400000)]:
+    s.evaluate(parse(code)[0])
+reserved = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+out = {}
+for code in ['rank(x, ties.method = "first")', 'rank(x)', 'sort(x)', 'order(x)', 'order(y1, y2)', 'rank(w)', 'sort(w)',
+             'order(e)', 'sort(e)', 'rank(e)', 'rank(one, ties.method = "first")', 'sort(one)', 'order(one)',
+             'sort(two)', 'sort(owt)', 'order(two, owt)']:
+    reserved[0] = 0
+    tracemalloc.start()
+    s.evaluate(parse(code)[0])
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    out[code] = [peak, reserved[0]]
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  for (const [code, [peak, reserved]] of Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!))) {
+    assert.ok(peak > 400000, `${code}: the measure saw the keys (${peak})`);
+    assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
+  }
+});
+
+// (review of rank: the sort without keys, where their reservation doesn't fit) rank, sort and order of two strings of
+// 2,000,000 characters under a 2,000,000-byte allowance: compared without keys, a chunk at a time, within the
+// reservation (on the host's CPython, whose tracemalloc counts every allocation), and the ranks are R's
+test("§8.5: rank, sort and order of strings without their keys stay within their reservation", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse('x <- c("%s", "%s", rep("a", 4094L))' % ("a" * 2000000, "b" * 2000000))[0])
+s.evaluate(parse('o <- c("%s", "%s")' % ("b" * 2000000, "a" * 2000000))[0])
+# (review: one long string among NAs, checked but never compared)
+s.evaluate(parse('one <- c("%s", NA, NA)' % ("a" * 3000000))[0])
+mem._allowance = lambda: (max(0, 2000000 - mem._open[0]), None)
+reserved = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+out = {}
+for code in ['r <- rank(x)', 'r <- sort(x)', 'r <- order(x)', 'r <- rank(o)', 'r <- sort(o)', 'r <- order(o, o)',
+             'r <- sort(one)', 'r <- rank(one)']:
+    reserved[0] = 0
+    tracemalloc.start()
+    s.evaluate(parse(code)[0])
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    out[code] = [peak, reserved[0]]
+ranks = s.evaluate(parse('rank(x)[1:4]')[0]).data
+print(json.dumps({"peaks": out, "ranks": ranks}))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  for (const [code, [peak, reserved]] of Object.entries<any>(got.peaks)) {
+    assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
+  }
+  assert.deepEqual(got.ranks, [4095, 4096, 2047.5, 2047.5]);
+});
+
+// (review of rank: inputs well below the fixed cap are admitted, #3223's ruling) one long string among 882,999 NAs,
+// sorted, ranked and ordered under the 256 MiB cap that applies where the host's memory can't be measured: each is
+// admitted with R's result, its sort keys charged for the one element that has one; and its measured peak (on the
+// host's CPython, whose tracemalloc counts every allocation) is well under the cap
+test("§8.5: sorts mostly of NA are admitted under the fixed cap (keys charged for the elements keyed)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse('x <- c("%s", rep(NA_character_, 882999L))' % ("a" * 5000))[0])
+# (review: logical NAs, each charged no more than a logical key, as before)
+s.evaluate(parse("l <- rep(NA, 4200000L)")[0])
+s.evaluate(parse("k <- rep(NA, 3100000L)")[0])
+# (review: a named one, whose names are a slot each in the result)
+s.evaluate(parse("v <- rep(c(v = NA), 1400000L)")[0])
+mem._allowance = lambda: (None, "no memory figure")
+out = {}
+for code in ["length(sort(x))", "length(rank(x))", "length(order(x))", "length(sort(l))", "length(order(k, na.last = NA))",
+             "length(sort(v))"]:
+    tracemalloc.start()
+    v = s.evaluate(parse(code)[0])
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    out[code] = [v.data[0], peak / mem.UNMEASURED_OPERATION_BYTES]
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 240000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.deepEqual(got["length(sort(x))"][0], 1);
+  assert.deepEqual(got["length(rank(x))"][0], 883000);
+  assert.deepEqual(got["length(order(x))"][0], 883000);
+  assert.deepEqual(got["length(sort(l))"][0], 0);
+  assert.deepEqual(got["length(order(k, na.last = NA))"][0], 0);
+  assert.deepEqual(got["length(sort(v))"][0], 0);
+  for (const [code, [, share]] of Object.entries<any>(got)) {
+    // (each admitted with R's result; the review's largest, 4,200,000 NAs, peaks at 63% of the cap)
+    assert.ok(share < 0.75, `${code}: measured at ${share} of the cap`);
+  }
+});
+
+// (review of rank: logical vectors, whose keys are smaller than the integers their positions hold) rank, order and
+// sort of logicals, with and without NA, stay within their reservations (on the host's CPython, whose tracemalloc
+// counts every allocation)
+test("§8.5: sorts of logicals stay within their reservation (measured)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse("x <- c(rep(TRUE, 87382L), rep(NA, 16000L))")[0])
+s.evaluate(parse("y <- rep(NA, 100000L)")[0])
+s.evaluate(parse("z <- rep(c(TRUE, FALSE), 60000L)")[0])
+# (review: rank's keys in a dict, at the size where they take the most, 174,764)
+s.evaluate(parse("f <- c(rep(FALSE, 174763L), NA)")[0])
+s.evaluate(parse("t <- rep(c(TRUE, FALSE), 131072L)")[0])
+mem._allowance = lambda: (1 << 40, None)
+reserved = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    reserved[0] = max(reserved[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+out = {}
+for code in ['r <- rank(x, ties.method = "first")', "r <- rank(x)", "r <- rank(z)", "r <- order(y)", "r <- order(x)",
+             "r <- sort(x)", "r <- sort(y, na.last = TRUE)", "r <- rank(y)", 'r <- rank(f, na.last = NA, ties.method = "last")',
+             'r <- rank(f, ties.method = "first")', "r <- order(t)", "r <- sort(t)"]:
+    reserved[0] = 0
+    tracemalloc.start()
+    s.evaluate(parse(code)[0])
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    out[code] = [peak, reserved[0]]
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 240000 });
+  assert.equal(r.status, 0, r.stderr);
+  for (const [code, [peak, reserved]] of Object.entries<any>(JSON.parse(r.stdout.trim().split("\n").pop()!))) {
+    assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
+  }
+});
+
 test("§8.5: each builtin reserves its whole peak first: admitted at the boundary, refused one byte short", () => {
   const got = py(`
 import json
 from _rill import mem
+from _rill.collate import KEY_CALL_BYTES, key_bytes
 from _rill.eval import Session, RError, NotSupported
 from _rill.parse import parse
 import _memguard
@@ -412,6 +587,11 @@ TAGL = chr(96) + "t " * 501 + "t" + chr(96)
 s.evaluate(parse("lt <- list(%s = 1)" % TAGL)[0])
 s.evaluate(parse("lz <- list(z, z, z)")[0])
 s.evaluate(parse('ch <- c("b", "a")')[0])
+# (review: long strings' collation keys, beyond their elements)
+s.evaluate(parse('lch <- c("%s", "%s")' % ("b" * 1000, "a" * 1000))[0])
+# (review: one long string among NAs, never compared; and among empty strings, compared only with them)
+s.evaluate(parse('lna <- c("%s", NA, NA)' % ("a" * 5000))[0])
+s.evaluate(parse('lem <- c("%s", "", "")' % ("a" * 5000))[0])
 s.evaluate(parse("cz <- complex(real = z, imaginary = 1)")[0])
 s.evaluate(parse("e0 <- integer(0)")[0])
 s.evaluate(parse("d <- data.frame(x, z)")[0])
@@ -672,13 +852,31 @@ cases = {
   "any(lx)": 8,
   "all(lx)": 8,
   "sort(z)": 50 * 64 + 50 * 32 + 50 * 64,
-  "sort(w)": 50 * 64 + 50 * 32 + 50 * 64 + 50 * 136,
+  # (the result's names are w's own strings, a slot each)
+  "sort(w)": 50 * 64 + 50 * 32 + 50 * 64 + 50 * 8,
   "order(z)": 50 * 32 * 2 + 50 * 64,
   "order(x, y)": 50 * 32 * 2 + 50 * 32 * 2,
+  # (rank: the ranks as built and as returned, the positions and those kept, the keys, and the names twice; the
+  # strings' collation keys as Sorting admits them, so what must fit is without their characters)
+  "rank(z)": 50 * 64 * 2 + 50 * 32 * 2 + 50 * 64,
+  'rank(x, ties.method = "min")': 50 * 32 * 2 + 50 * 32 * 2 + 50 * 32,
+  "rank(w)": 50 * 64 * 2 + 50 * 32 * 2 + 50 * 64 + 50 * 136 * 2,
+  # (short strings' keys, which take less than comparing without them, are held; two strings of 1,000 characters
+  # are sorted without their keys, which take more: the check's and the comparisons' working set, KEY_CALL_BYTES +
+  # 10 * 1000)
+  "rank(ch)": 2 * 64 * 2 + 2 * 32 * 2 + 2 * 136 + key_bytes(["b", "a"]),
+  "rank(lch)": 2 * 64 * 2 + 2 * 32 * 2 + 2 * 136 + KEY_CALL_BYTES + 10 * 1000,
+  "sort(lch)": 2 * 136 + 2 * 32 + 2 * 136 + KEY_CALL_BYTES + 10 * 1000,
+  "order(lch, lch)": 2 * 32 + 2 * 32 + 2 * 136 * 2 + KEY_CALL_BYTES + 10 * 1000,
+  # (one string, never compared: its check's piece, 10 bytes a character of 1,024; two empty strings beside a long
+  # one: the check's too, more than comparing an empty string with the long one's chunk)
+  # (and a sort key for each element but NA, one here, and an integer's worth for each NA)
+  "sort(lna)": 3 * 136 + 3 * 32 + 1 * 136 + 2 * 32 + KEY_CALL_BYTES + 10 * 1024,
+  "sort(lem)": 3 * 136 + 3 * 32 + 3 * 136 + KEY_CALL_BYTES + 10 * 1024,
   # (strings: the sort keys are the strings' collation keys, held as character elements; the keys' own characters
   # are reserved too when that fits, else comparisons build keys two at a time, so what must fit is without them)
-  "sort(ch)": 2 * 136 + 2 * 32 + 2 * 136,
-  "order(ch)": 2 * 32 * 2 + 2 * 136,
+  "sort(ch)": 2 * 136 + 2 * 32 + 2 * 136 + key_bytes(["b", "a"]),
+  "order(ch)": 2 * 32 * 2 + 2 * 136 + key_bytes(["b", "a"]),
   "xa[j] <- 0L": 50 * 32 + 50 * 32 + 32,
   "xa[[3]] <- 7L": 50 * 32 + 50 * 32 + 32,
   'wa["a1"] <- 1': 51 * 64 + 50 * 32 + 64 + 51 * 32 + 51 * 136,
@@ -738,13 +936,30 @@ for src, want in cases.items():
     except _memguard.SagebrushMemoryError as e:
         short = [e.need_bytes, e.limit_bytes]
     out[src] = [want, at, short, mem.open_bytes()]
-print(json.dumps(out))
+# (review: rank reserves before it builds anything from x: a refused rank has built no NA flags, only counted the
+# elements it keys in one pass over z's 50, its keys being charged for those alone)
+import _rill.vecops as vecops
+tested = [0]
+real_is_na = vecops._is_na
+def counting(e):
+    tested[0] += 1
+    return real_is_na(e)
+vecops._is_na = counting
+mem._allowance = lambda: (-1 - mem.open_bytes(), None)
+try:
+    s.evaluate(parse("rank(z)")[0])
+    guard = "admitted"
+except _memguard.SagebrushMemoryError:
+    guard = tested[0]
+vecops._is_na = real_is_na
+print(json.dumps({"peaks": out, "rankGuard": guard}))
 `);
-  for (const [src, [want, at, short, open]] of Object.entries<any>(got)) {
+  for (const [src, [want, at, short, open]] of Object.entries<any>(got.peaks)) {
     assert.equal(at, want, `${src}: the whole peak reserved (${at} of ${want})`);
     assert.deepEqual(short, [want, want - 1], `${src}: refused one byte short`);
     assert.equal(open, 0, `${src}: nothing left reserved`);
   }
+  assert.ok(got.rankGuard !== "admitted" && got.rankGuard <= 50, `rank refused after one pass at most (${got.rankGuard} tests)`);
 });
 
 // (the SEC and Codex reviews of #3354) read.csv's measured peak stays within its reservation, taken before the text is
@@ -1812,6 +2027,116 @@ print(json.dumps(out))
 // compare without anything as long as them being built (the collation keys' tuples were 16 bytes a character), so
 // the measured peak stays far below the strings' size; on the host's CPython, whose tracemalloc counts every
 // allocation (outer() run once first, as its module loads at its first call)
+// A5 base graphics: a session whose host shows figures (the R notebook, the Jupyter kernel) shows the page a cell
+// draws once, at the end of the cell, as an SVG whose description carries R's title, axis labels and ticks
+// (fh-000: par("usr") 1.35656 5.58044 9.46 34.84 and axTicks 2:5, seq(10, 30, 5), R 4.5.3); without that, as under
+// Rscript, nothing is shown or printed
+test("A5: plot() and abline() show one figure per cell when the host shows figures, and nothing otherwise", () => {
+  const src = `
+import builtins, json, sys
+sys.path.insert(0, "lib")
+import _rill
+shown = []
+builtins.__pyjs_display__ = lambda obj: (shown.append(obj), True)[1]
+demo = ('plot(mtcars$wt, mtcars$mpg, xlab="Weight (1000 lbs)", ylab="Miles per Gallon", '
+        'main="Fuel Efficiency vs Vehicle Weight", pch=19)\\n'
+        'trend <- lm(mpg ~ wt, data=mtcars)\\nabline(trend, col="red", lwd=2)\\n')
+out = []
+quiet = _rill.run(demo, out.append, out.append)
+before = len(shown)
+_rill.host_shows_figures()
+cell = _rill.run_cell(demo)
+after_cell = len(shown)
+later = _rill.run_cell("abline(h = 20)")
+svg = shown[0]._repr_mimebundle_()["image/svg+xml"] if shown else ""
+print(json.dumps({"quiet": [quiet, "".join(out), before], "cell": [cell, after_cell], "later": later,
+                  "text": shown[0].text if shown else None, "ticks": [t in svg for t in (">2<", ">5<", ">10<", ">30<")],
+                  "red": "#ff0000" in svg.lower() or "red" in svg}))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.deepEqual(got.quiet, [0, "", 0]);
+  assert.deepEqual(got.cell, [0, 1]);
+  assert.equal(got.later, 1);
+  assert.equal(got.text, 'Plot: "Fuel Efficiency vs Vehicle Weight"; 32 points, line through 2 points; x (Weight (1000 lbs)) from 1.357 to 5.58, y (Miles per Gallon) from 9.46 to 34.84');
+  assert.deepEqual(got.ticks, [true, true, true, true]);
+  assert.equal(got.red, true);
+});
+
+// A5: what a figure draws that Rscript's output doesn't show: R's colours (col2rgb's values, not CSS's), titles and
+// labels as written ("$x$" isn't math), a symbol's size from cex, and type "b"'s segments stopping short of the points
+test("A5: figures use R's colours, literal text, cex and type b's gaps", () => {
+  const src = `
+import builtins, json, re, sys
+sys.path.insert(0, "lib")
+import _rill
+shown = []
+builtins.__pyjs_display__ = lambda obj: (shown.append(obj), True)[1]
+_rill.host_shows_figures()
+_rill.run_cell('plot(1:3, c(1, 3, 2), type = "b", col = "purple", pch = 19, main = "$test$", xlab = "$x$")\\npoints(2, 1.5, cex = 2)\\nabline(h = 2, col = 8)\\nlines(1:3, col = "gray50")')
+svg = shown[0]._repr_mimebundle_()["image/svg+xml"]
+radii = sorted(set(float(r) for r in re.findall(r'<circle[^>]* r="([0-9.]+)"', svg)))
+print(json.dumps({"n": len(shown), "purple": "#A020F0" in svg, "css_purple": "#800080" in svg.upper(),
+                  "gray8": "#9E9E9E" in svg, "gray50": "#7F7F7F" in svg, "title": "$test$" in svg, "xlab": "$x$" in svg,
+                  "radii": radii, "text": shown[0].text}))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.equal(got.n, 1);
+  assert.deepEqual([got.purple, got.css_purple, got.gray8, got.gray50, got.title, got.xlab], [true, false, true, true, true, true]);
+  assert.deepEqual(got.radii, [3.5, 7]);
+  assert.ok(got.text.startsWith('Plot: "$test$"; line through 2 points, line through 2 points, 3 points'), got.text);
+});
+
+// A5: what the renderer can't draw as R does is refused, never drawn wrong or crashed: windows too wide for the
+// drawing's scale or narrower than the renderer keeps, and symbols past a million pixels; after a refusal the next
+// cell starts with no page. type "b" keeps a short segment between close points; cex 0 and lwd 0 draw
+test("A5: refused windows and symbol sizes, type b's short segments, cex and lwd 0", () => {
+  const src = `
+import builtins, json, sys
+sys.path.insert(0, "lib")
+import _rill
+shown = []
+builtins.__pyjs_display__ = lambda obj: (shown.append(obj), True)[1]
+_rill.host_shows_figures()
+out = {}
+for key, code in (("wide", "plot(c(-8.5e307, 8.5e307), 1:2)"), ("next", "points(1, 2)"), ("narrow", "plot(c(5e-13, 5.1e-13), 1:2)"),
+                  ("cex", "plot(1:3, cex = 1e308, pch = 19)"), ("short", 'plot(c(.4, .4415, .9), c(.5, .5, .9), xlim = c(0, 1), ylim = c(0, 1), type = "b", pch = 19)'),
+                  ("zero", 'plot(1:3, type = "l", cex = 0); abline(h = 2, lwd = 0)'),
+                  # (R draws a type "b" segment only when it is longer than 0.2 inch, whatever cex: read from R's PDF)
+                  ("big", 'plot(c(.4, .46, .9), c(.5, .5, .9), xlim = c(0, 1), ylim = c(0, 1), type = "b", pch = 19, cex = 3)'),
+                  ("small", 'plot(c(.4, .425, .9), c(.5, .5, .9), xlim = c(0, 1), ylim = c(0, 1), type = "b", pch = 19, cex = .5)'),
+                  ("o0", 'plot(1:3, type = "o", cex = 0, lwd = 0, pch = 19)'),
+                  # (at exactly 0.2 inch R draws a stroke of no length, a dot; just below, nothing; just above, a stroke)
+                  ("at", 'plot(c(0, 3), c(1, 1), xlim = c(0, 80), ylim = c(0, 2), type = "b", cex = 0, lwd = 8)'),
+                  ("below", 'plot(c(0, 2.99), c(1, 1), xlim = c(0, 80), ylim = c(0, 2), type = "b", cex = 0, lwd = 8)'),
+                  ("above", 'plot(c(0, 3.01), c(1, 1), xlim = c(0, 80), ylim = c(0, 2), type = "b", cex = 0, lwd = 8)')):
+    n = len(shown)
+    st = _rill.run_cell(code)
+    err = _rill.cell_error()
+    out[key] = [st, len(shown) - n, shown[-1].text if len(shown) > n else None, "inf" in (shown[-1].svg if len(shown) > n else "")]
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  for (const k of ["wide", "narrow", "cex"]) assert.deepEqual(got[k].slice(0, 2), [1, 0], k);
+  assert.deepEqual(got.next.slice(0, 2), [1, 0]);
+  assert.equal(got.short[0], 0);
+  assert.ok(got.short[2].startsWith("Plot: line through 2 points, line through 2 points, 3 points"), got.short[2]);
+  assert.equal(got.short[3], false);
+  assert.equal(got.zero[0], 0);
+  assert.ok(got.zero[2].startsWith("Plot: line through 3 points, horizontal line at y = 2"), got.zero[2]);
+  assert.ok(got.big[2].startsWith("Plot: line through 2 points, line through 2 points, 3 points"), got.big[2]);
+  assert.ok(got.small[2].startsWith("Plot: line through 2 points, 3 points"), got.small[2]);
+  assert.ok(got.o0[2].startsWith("Plot: line through 3 points; "), got.o0[2]);
+  assert.ok(got.at[2].startsWith("Plot: line through 2 points; "), got.at[2]);
+  assert.ok(got.below[2].startsWith("Plot: empty; "), got.below[2]);
+  assert.ok(got.above[2].startsWith("Plot: line through 2 points; "), got.above[2]);
+});
+
 test("§8.5: string comparisons build nothing proportional to the strings", () => {
   const src = `
 import json, sys, tracemalloc

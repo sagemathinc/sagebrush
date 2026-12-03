@@ -25,8 +25,8 @@ from .strings import (LETTERS, MONTH_ABB, MONTH_NAME, endsWith, formatC, format_
                       sprintf, startsWith, substr, substring, tolower, toupper, trimws)
 from .seqrep import rep, rep_len, rev, seq, seq_along, seq_len
 from .summary import max_, mean, min_, prod, sum_
-from .vecops import (all_, any_, cummax, cummin, cumprod, cumsum, diff, duplicated, in_, match, order, range_, sort,
-                     unique, which, which_max, which_min)
+from .vecops import (all_, any_, cummax, cummin, cumprod, cumsum, diff, duplicated, in_, match, order, range_, rank,
+                     sort, unique, which, which_max, which_min)
 from .eval import NotSupported, RError
 from .values import NULL, Lang, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, sym
 
@@ -1424,6 +1424,8 @@ def _lazy(module, name):
     def run(sess, call, args):
         if module == "mat":
             from .mat import ENTRIES
+        elif module == "graphics":
+            from .graphics import ENTRIES
         elif module == "pretty":
             from .pretty import ENTRIES
         elif module == "models":
@@ -1458,6 +1460,11 @@ def _lazy(module, name):
     return run
 
 
+# (A5 base graphics: graphics.py, loaded at the first call; fh-000)
+plot_ = _lazy("graphics", "plot")
+points_ = _lazy("graphics", "points")
+lines_ = _lazy("graphics", "lines")
+abline_ = _lazy("graphics", "abline")
 # (first-hour fh-097: readcsv.py, loaded at the first call; text = only, design §9)
 read_csv_ = _lazy("readcsv", "read.csv")
 # (first-hour fh-053: withdata.py, loaded at the first call)
@@ -1558,6 +1565,12 @@ exists_ = _lazy("workspace", "exists")
 # each builtin's signature for R's matching (args.py), as R declares it: a closure's formals, or a primitive's
 # arity (the operators and c() take any arguments and aren't listed)
 FORMALS = {
+    # (plot.default's, points.default's and lines.default's formals, ?plot.default: the generics dispatch to them)
+    "plot": Closure("x", "y", "type", "xlim", "ylim", "log", "main", "sub", "xlab", "ylab", "ann", "axes",
+                    "frame.plot", "panel.first", "panel.last", "asp", "xgap.axis", "ygap.axis", DOTS, required=("x",)),
+    "points": Closure("x", "y", "type", DOTS, required=("x",)),
+    "lines": Closure("x", "y", "type", DOTS, required=("x",)),
+    "abline": Closure("a", "b", "h", "v", "reg", "coef", "untf", DOTS),
     "print": Closure("x", "digits", DOTS, required=("x",)),
     "cat": Closure(DOTS, "file", "sep", "fill", "labels", "append"),
     "invisible": Primitive("x", dots=False, least=0),
@@ -1598,6 +1611,7 @@ FORMALS = {
     "match": Closure("x", "table", "nomatch", "incomparables", required=("x", "table")),
     "sort": Closure("x", "decreasing", "na.last", DOTS, required=("x",)),
     "order": Closure(DOTS, "na.last", "decreasing", "method"),
+    "rank": Closure("x", "na.last", "ties.method", required=("x",)),
     "options": Closure(DOTS),
     # A3 strings (strings.py), as R 4.5.3 declares them (format's are format.default's, which R dispatches to)
     "paste": Closure(DOTS, "sep", "collapse", "recycle0"),
@@ -1870,6 +1884,11 @@ BUILTINS["ncol"] = ncol
 BUILTINS["dim"] = dim_
 BUILTINS["head"] = head
 BUILTINS["tail"] = tail
+# A5: base graphics (graphics.py, rill-more)
+BUILTINS["plot"] = plot_
+BUILTINS["points"] = points_
+BUILTINS["lines"] = lines_
+BUILTINS["abline"] = abline_
 # A3: str (strs.py, rill-more)
 BUILTINS["str"] = str_
 BUILTINS["table"] = table_
@@ -1957,6 +1976,7 @@ BUILTINS["%in%"] = in_
 BUILTINS["match"] = match
 BUILTINS["sort"] = sort
 BUILTINS["order"] = order
+BUILTINS["rank"] = rank
 # the builtins R writes as functions that dispatch to a method: their errors name the method, and R's
 # "Calls:" line lists both frames (rill-tests/vec/: seq -> seq.default, mean -> mean.default)
 # (the builtins a table may reach, each checked on one- and two-way tables against R 4.5.3: rill-tests/table/;

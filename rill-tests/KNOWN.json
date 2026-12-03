@@ -301,6 +301,26 @@
    "reason": "closures and control flow (A1.3)",
    "sha256": "9c1431d5e15e098382921c66b492c4aa4c38dc3c43677da9d83e9879680a6733"
   },
+  "rill-tests/vec/test_8.R#rank-list": {
+   "class": "not-implemented",
+   "reason": "rank() of a list (R's errors differ by ties method), deferred by A3's scope (A1.6)",
+   "sha256": "31c145cd25f0f9f9239228005011a55c8dc9941de551ad92d558d330a5af8887"
+  },
+  "rill-tests/vec/test_8.R#rank-na-last-before-x": {
+   "class": "not-implemented",
+   "reason": "rank checks na.last before it forces x, which needs lazily evaluated arguments (promises, A3); Rill evaluates x first",
+   "sha256": "59061d8961b045895b978925c176894363a84e5eb974c78ad2cb841a914d5760"
+  },
+  "rill-tests/vec/test_8.R#rank-random": {
+   "class": "rng-stream",
+   "reason": "rank(ties.method = \"random\") breaks ties with R's random numbers, which Rill doesn't have yet (A1.6)",
+   "sha256": "c78aa537b9874406847229348423e16191de68b42fbab319b154b96fa3ad58b6"
+  },
+  "rill-tests/vec/test_8.R#rank-na-last-symbol": {
+   "class": "not-implemented",
+   "reason": "a language object as rank's na.last (R's is.na() warns about it), refused (A1.6)",
+   "sha256": "746d89b59d9e6cd465535ed8789646b9ba6caa3cc713ba22e099b3baf6e90992"
+  },
   "rill-tests/parse/test_1.R#lambda": {
    "class": "not-implemented",
    "reason": "closures and control flow (A1.3)",
@@ -435,6 +455,11 @@
    "class": "not-implemented",
    "reason": "a %s precision that cuts inside a multibyte character (R cuts its bytes) is refused for now (A3: strings)",
    "sha256": "d59bccdd54c521664f6d68598d0732e038dde7b7595406dfeb6e3623871c9c3b"
+  },
+  "rill-tests/graphics/test_1.R#abline-before-plot-in-print-error": {
+   "class": "not-implemented",
+   "reason": "an error's Calls: line lists only the frames from the builtin inward, not the outer print() (A5; #3534 item 6)",
+   "sha256": "40b088f63b23579a6ca02a52c9476f60f9d0025ae56d940d777915e59bd077e5"
   },
   "rill-tests/arith/test_4.R#cx-div-subnormal-refused": {
    "class": "not-implemented",
