@@ -324,6 +324,49 @@ print(json.dumps(out))
   }
 });
 
+// (#3615, from #3572's review) pretty() admits before it builds, and finds x's range in one pass without a copy:
+// at no allowance, the builtin and the graphics' pretty_vector refuse 40,001 values having held a few KB (building
+// first held 1.6 MB); with x already made, length(pretty(x)) over 250,000 values holds a few KB (a copying scan
+// held 8 MB). Measured on the host's CPython, whose tracemalloc counts every allocation.
+test("§8.5: pretty() admits before building, and scans x's range without copying it (measured)", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+import _memguard
+from _rill.eval import Session
+from _rill.parse import parse
+import _rill.pretty as P
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse("z <- c(1e6, 5e6)")[0])
+s.evaluate(parse("x <- rep(1L, 250000L)")[0])
+out = {}
+def measure(key, f):
+    tracemalloc.start()
+    try:
+        r = f()
+        res = len(r.data) if hasattr(r, "data") else "admitted"
+    except _memguard.SagebrushMemoryError:
+        res = "refused"
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    out[key] = [res, peak]
+measure("length(pretty(x))", lambda: s.evaluate(parse("length(pretty(x))")[0]))
+mem._allowance = lambda: (0, None)
+mem.SMALL_BYTES = 0
+measure("pretty(z, n = 50000, min.n = 0)", lambda: s.evaluate(parse("pretty(z, n = 50000, min.n = 0)")[0]))
+measure("pretty_vector(1e6, 5e6, n = 50000, min_n = 0)", lambda: P.pretty_vector(s, 1e6, 5e6, n=50000, min_n=0))
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.equal(got["length(pretty(x))"][0], 1, "length() gives one value");
+  assert.equal(got["pretty(z, n = 50000, min.n = 0)"][0], "refused");
+  assert.equal(got["pretty_vector(1e6, 5e6, n = 50000, min_n = 0)"][0], "refused");
+  for (const [code, [, peak]] of Object.entries<any>(got)) assert.ok(peak < 64 * 1024, `${code}: held ${peak} bytes`);
+});
+
 // (review of lm) a logical predictor, which R expands into xFALSE and xTRUE columns as it does a factor, is refused
 // in words (a vector, a data frame's column, through I()), never fitted as one numeric column; a logical response is
 // fitted (rill-tests/stats/test_5.R#lm-logical-response)
