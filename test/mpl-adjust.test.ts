@@ -39,3 +39,18 @@ for title in (None, "A figure title"):
 `]);
   assert.deepEqual(out.trim().split("\n"), ["None True", "None True", "A figure title True", "A figure title True"]);
 });
+
+test("after subplots_adjust a narrow grid's plot areas keep their widths: wspace=0 panels touch, never overlap", () => {
+  const out = run(["-c", `
+import re, matplotlib.pyplot as plt
+fig, axs = plt.subplots(1, 2, figsize=(3, 2))
+for ax in axs:
+    ax.plot([0, 1], [0, 1])
+fig.subplots_adjust(left=0.60, right=0.70, wspace=0, bottom=0.25, top=0.75)
+s = fig._svg(background=False)
+clips = re.findall(r'<clipPath id="[^"]*"><rect x="([0-9.]+)" y="([0-9.]+)" width="([0-9.]+)" height="([0-9.]+)"', s)
+print(" ".join("%.2f+%.2f" % (float(c[0]), float(c[2])) for c in clips))
+`]);
+  // (each panel 0.05 of the 300-unit-wide figure: 15 wide, at 180 and 195)
+  assert.equal(out.trim(), "180.00+15.00 195.00+15.00");
+});

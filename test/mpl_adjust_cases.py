@@ -93,3 +93,21 @@ for bad in ({"left": 0.6, "right": 0.5}, {"bottom": 0.9, "top": 0.2}, {"left": 0
     except Exception as e:
         print(bad, "%s: %s" % (type(e).__name__, e))
     plt.close(fig)
+
+# a subplot placed with set_position goes back to its grid cell at the next subplots_adjust, as matplotlib's
+fig, ax = plt.subplots()
+ax.set_position((0.3, 0.3, 0.3, 0.3))
+show("set_position, then subplots_adjust(left=0.2)", fig)
+fig.subplots_adjust(left=0.2)
+show("  after", fig)
+plt.close(fig)
+# spacing that leaves no room raises in subplots_adjust; the positions stay readable, as they were
+fig, axs = plt.subplots(1, 2)
+fig.subplots_adjust(wspace=-0.5)
+try:
+    fig.subplots_adjust(wspace=-2)
+    print("wspace=-2 no error")
+except Exception as e:
+    print("wspace=-2 %s" % type(e).__name__)
+show("  after the refused call", fig)
+plt.close(fig)

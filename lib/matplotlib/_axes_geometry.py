@@ -442,6 +442,9 @@ def set_position(ax, pos):
         l, b, w, h = (float(v) for v in pos.bounds)
     else:
         l, b, w, h = (float(v) for v in pos)
+    # (a grid subplot's cell kept, so subplots_adjust can put it back there, as matplotlib's does)
+    if getattr(ax, "_grid", None) is not None and getattr(ax, "_grid_cell", None) is None:
+        ax._grid_cell = (ax._rect, ax._opts.get("exact"))
     ax._rect = (l, 1 - b - h, w, h)
     ax._bounds = (l, b, w, h)
     ax._opts["exact"] = True

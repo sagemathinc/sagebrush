@@ -1571,7 +1571,9 @@ class Panel:
             # title go outside it)
             left = top = right = bottom = 0
             top = sub_h  # (except a subtitle's line: the title stays where it was)
-        pw, ph = max(20, w - left - right), max(20, h - top - bottom)
+        # (an exactly placed panel keeps its size, however narrow, as matplotlib's; others keep 20 units to draw in)
+        floor = 1e-9 if o.get("exact") else 20
+        pw, ph = max(floor, w - left - right), max(floor, h - top - bottom)
         ar = o.get("aspect_ratio")
         if o.get("fit_aspect") and ar not in (None, "automatic", "auto"):
             # keep the ranges (given or autoscaled) and shrink the plot area
