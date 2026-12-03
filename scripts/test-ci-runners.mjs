@@ -30,6 +30,7 @@ assert.deepEqual(spec.events, ["merge_group", "push refs/heads/master", "pull_re
 assert.deepEqual(spec.not_for, { "wasm-modules": ["push refs/heads/master"] });
 // (the runners' hook admits pull_request only for this repository's own pull requests, from the payload; ci.yml routes
 // them only under SB_CI_RUNNER_PR)
+assert.deepEqual(Object.keys(spec.workflows ?? {}), [".github/workflows/app.yml"], "policy v2: app.yml is the one further workflow");
 assert.match(spec._pull_request, /^pull_request: this repository's own pull requests only \(head and base repository this one, head not a fork; the hook checks the payload\), under SB_CI_RUNNER_PR/);
 assert.deepEqual(spec.jobs, [...new Set(spec.jobs)].sort(), "the jobs, sorted, once each");
 n += 5;
@@ -57,7 +58,7 @@ function runner(expr, ctx) {
   const sw = (a, b) => String(a ?? "").toLowerCase().startsWith(String(b).toLowerCase());
   // (GitHub's == compares strings case-insensitively: a head repository differing only in case is the same one)
   e = e.replace(/(c\.head_repo) == (c\.repository)/g, "String($1 ?? '').toLowerCase() == String($2).toLowerCase()");
-  return Function("c", "v", "sw", `return (${e});`)({ repository: "sagemathinc/sagebrush", head_repo: null, ...ctx }, { SB_CI_RUNNER: "", SB_CI_RUNNER_PR: "", CI_RUNNER: "", ...ctx.vars }, sw);
+  return Function("c", "v", "sw", `return (${e});`)({ repository: "sagemathinc/sagebrush", head_repo: null, ...ctx }, { SB_CI_RUNNER: "", SB_CI_RUNNER_PR: "", SB_CI_RUNNER_APP: "", CI_RUNNER: "", ...ctx.vars }, sw);
 }
 const EVENTS = {
   "merge_group": [{ event_name: "merge_group", ref: "refs/heads/gh-readonly-queue/master/pr-1-abc" }, "trusted"],
@@ -81,7 +82,40 @@ const EVENTS = {
 
 for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
   const text = readFileSync(join(dir, file), "utf8");
-  if (`.github/workflows/${file}` !== spec.workflow) {
+  const wf = `.github/workflows/${file}`;
+  // (policy v2, batch 2b: a further workflow of spec.workflows routes exactly its listed jobs to SB_CI_RUNNER_APP, a
+  //  variable of its own, set once the runner image whose hook admits it is live; only for its events (merge_group);
+  //  its jobs hold no secret, environment, OIDC token or write permission; it names no other runner variable)
+  if (spec.workflows?.[wf]) {
+    const sec = spec.workflows[wf];
+    assert.deepEqual(sec.events, ["merge_group"], `${wf}: merge_group only`);
+    assert.deepEqual(sec.jobs, [...new Set(sec.jobs)].sort(), `${wf}: its jobs, sorted, once each`);
+    assert.ok(!/SB_CI_RUNNER(?!_APP)/.test(text), `${wf} names no runner variable but SB_CI_RUNNER_APP`);
+    const w2 = parse(join(dir, file));
+    const APP = "${{ vars.SB_CI_RUNNER_APP != '' && github.event_name == 'merge_group' && vars.SB_CI_RUNNER_APP || 'ubuntu-latest' }}";
+    const routed2 = [];
+    for (const [name, job] of Object.entries(w2.jobs)) {
+      const on = String(job["runs-on"] ?? "");
+      if (!on.includes("SB_CI_RUNNER_APP")) { assert.ok(!sec.jobs.includes(name), `${wf} ${name}: listed, so it follows SB_CI_RUNNER_APP`); continue; }
+      routed2.push(name);
+      assert.equal(on, APP, `${wf} ${name}: its runs-on is the rule, exactly`);
+      const json = JSON.stringify(job);
+      assert.ok(!json.includes("secrets.") && job.environment === undefined, `${wf} ${name}: holds a secret or an environment`);
+      for (const [scope, level] of Object.entries(job.permissions ?? {})) assert.ok(level === "read" && scope !== "id-token", `${wf} ${name}: ${scope}: ${level}`);
+      for (const [label, [ev]] of Object.entries(EVENTS)) {
+        const want = ev.event_name === "merge_group" ? "sagebrush-spot" : "ubuntu-latest";
+        assert.equal(runner(on, { ...ev, vars: { SB_CI_RUNNER_APP: "sagebrush-spot", SB_CI_RUNNER: "x", SB_CI_RUNNER_PR: "y" } }), want, `${wf} ${name}, ${label}, switch on`);
+        assert.equal(runner(on, { ...ev, vars: { SB_CI_RUNNER: "x", SB_CI_RUNNER_PR: "y" } }), "ubuntu-latest", `${wf} ${name}, ${label}, its own switch off`);
+        n += 2;
+      }
+    }
+    assert.deepEqual(routed2.sort(), sec.jobs, `${wf}: exactly the listed jobs follow SB_CI_RUNNER_APP`);
+    const top = w2.permissions ?? {};
+    for (const [scope, level] of Object.entries(top)) assert.ok(level === "read" && scope !== "id-token", `${wf} top-level ${scope}: ${level}`);
+    n += 4;
+    continue;
+  }
+  if (wf !== spec.workflow) {
     assert.ok(!text.includes("SB_CI_RUNNER"), `${file} doesn't name SB_CI_RUNNER`);
     n++;
     continue;
