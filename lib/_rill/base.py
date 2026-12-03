@@ -27,8 +27,8 @@ from .seqrep import rep, rep_len, rev, seq, seq_along, seq_len
 from .summary import max_, mean, min_, prod, sum_
 from .vecops import (all_, any_, cummax, cummin, cumprod, cumsum, diff, duplicated, in_, match, order, range_, rank,
                      sort, unique, which, which_max, which_min)
-from .eval import NotSupported, RError
-from .values import NULL, Lang, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, sym
+from .eval import NotSupported, RError, condition_message, stop
+from .values import NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, lgl, sym
 
 INT_MAX = 2147483647
 COLON_FUZZ = 2.0 ** -23  # `:`'s length allowance, single precision's epsilon (R 4.5.3, rill-tests/core/test_3.R)
@@ -1023,12 +1023,21 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1):
         print_formula(sess, v)
         return
     if isinstance(v, REnv):
+        if v.frame is not None:
+            raise NotSupported("printing a local environment")
         from .values import GLOBAL_ENV
         if v is not GLOBAL_ENV:
             # (with()'s environment: R prints its address, which differs from run to run)
             raise NotSupported("printing an environment made by with()")
         sess.write_out("<environment: R_GlobalEnv>\n")
         return
+    if isinstance(v, RClosure):
+        if v.enclosing is not None:
+            raise NotSupported("printing a closure with a local enclosing environment")
+        fmt.print_value(v, sess.write_out)
+        return
+    if isinstance(v, RBuiltin):
+        raise NotSupported("printing an installed function")
     if is_language(v):
         sess.write_out(fmt.deparse(v) + "\n")
         return
@@ -1219,6 +1228,8 @@ def _print_list(sess, v, opts):
             tag_chars = max(tag_chars, t)
             if isinstance(e, RList):
                 stack.append((e, t))
+            elif isinstance(e, RClosure) and e.enclosing is None:
+                pass
             elif e is not NULL and not _printable_list_leaf(e):
                 raise NotSupported("printing a list holding this value")
             elif e is not NULL:
@@ -1516,6 +1527,8 @@ def _lazy(module, name):
     def run(sess, call, args):
         if module == "mat":
             from .mat import ENTRIES
+        elif module == "apply":
+            from .apply import ENTRIES
         elif module == "graphics":
             from .graphics import ENTRIES
         elif module == "pretty":
@@ -1552,6 +1565,15 @@ def _lazy(module, name):
     return run
 
 
+apply_ = _lazy("apply", "apply")
+lapply_ = _lazy("apply", "lapply")
+sapply_ = _lazy("apply", "sapply")
+vapply_ = _lazy("apply", "vapply")
+mapply_ = _lazy("apply", "mapply")
+map_ = _lazy("apply", "Map")
+reduce_ = _lazy("apply", "Reduce")
+filter_ = _lazy("apply", "Filter")
+do_call_ = _lazy("apply", "do.call")
 # (A5 base graphics: graphics.py, loaded at the first call; fh-000)
 plot_ = _lazy("graphics", "plot")
 points_ = _lazy("graphics", "points")
@@ -2020,9 +2042,13 @@ BUILTINS["max"] = max_
 BUILTINS["mean"] = mean
 def typeof_(sess, call, args):
     x = args[0][1]
+    if isinstance(x, RBuiltin) and x.name == "ifelse":
+        return RVector("character", ["closure"])
     if x is NULL:
         return RVector("character", ["NULL"])
     if isinstance(x, RVector):
+        return RVector("character", [x.type])
+    if isinstance(x, (RClosure, RList)):
         return RVector("character", [x.type])
     if isinstance(x, Lang):
         return RVector("character", ["language"])
@@ -2034,6 +2060,37 @@ def typeof_(sess, call, args):
 
 
 BUILTINS["typeof"] = typeof_
+
+
+def is_function(sess, call, args):
+    return lgl([isinstance(args[0][1], (RClosure, RBuiltin))])
+
+
+FORMALS["is.function"] = Primitive("x")
+BUILTINS["is.function"] = is_function
+FORMALS["sqrt"] = Primitive("x")
+BUILTINS["sqrt"] = sqrt_
+FORMALS["apply"] = Closure("X", "MARGIN", "FUN", DOTS, "simplify", required=("X", "MARGIN", "FUN"))
+FORMALS["lapply"] = Closure("X", "FUN", DOTS, required=("X", "FUN"))
+FORMALS["sapply"] = Closure("X", "FUN", DOTS, "simplify", "USE.NAMES", required=("X", "FUN"))
+FORMALS["vapply"] = Closure("X", "FUN", "FUN.VALUE", DOTS, "USE.NAMES", required=("X", "FUN", "FUN.VALUE"))
+FORMALS["mapply"] = Closure("FUN", DOTS, "MoreArgs", "SIMPLIFY", "USE.NAMES", required=("FUN",))
+FORMALS["Map"] = Closure("f", DOTS, required=("f",))
+FORMALS["Reduce"] = Closure("f", "x", "init", "right", "accumulate", required=("f", "x"))
+FORMALS["Filter"] = Closure("f", "x", required=("f", "x"))
+FORMALS["do.call"] = Closure("what", "args", "quote", "envir", required=("what", "args"))
+BUILTINS["apply"] = apply_
+BUILTINS["lapply"] = lapply_
+BUILTINS["sapply"] = sapply_
+BUILTINS["vapply"] = vapply_
+BUILTINS["mapply"] = mapply_
+BUILTINS["Map"] = map_
+BUILTINS["Reduce"] = reduce_
+BUILTINS["Filter"] = filter_
+BUILTINS["do.call"] = do_call_
+FORMALS["conditionMessage"] = Closure("c", required=("c",))
+BUILTINS["conditionMessage"] = condition_message
+BUILTINS["stop"] = stop
 # formulas (formula.py; `~` itself is the evaluator's)
 BUILTINS["class"] = class__
 BUILTINS["inherits"] = inherits_

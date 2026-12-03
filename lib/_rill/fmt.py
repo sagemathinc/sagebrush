@@ -10,7 +10,7 @@ lists, matrices and the rest.
 
 import math
 
-from .values import MISSING, NULL, Formals, Lang, Missing, Placeholder, Sym, RVector, cplx_na, cplx_parts
+from .values import MISSING, NULL, Formals, Lang, Missing, Placeholder, RClosure, Sym, RVector, cplx_na, cplx_parts
 
 
 class Options:
@@ -229,6 +229,9 @@ def print_value(v, write, opts=DEFAULT, quote=True):
     if v is NULL:
         write("NULL\n")
         return True
+    if isinstance(v, RClosure) and v.enclosing is None:
+        write(deparse(v) + "\n")
+        return True
     if isinstance(v, RVector) and v.attrs and "dim" in v.attrs:
         from .mat import dims, print_matrix
         if dims(v) is not None and set(v.attrs) <= {"dim", "dimnames"}:
@@ -388,12 +391,16 @@ def _pieces(e, scipen=None):
     """e's deparse as text pieces and BREAK marks, from an explicit stack (a call's tree can be thousands deep)."""
     out = []
     stack = [e]
+    closure = isinstance(e, RClosure)
+    level = 0
     while stack:
         x = stack.pop()
         if isinstance(x, str) or x is BREAK or x is NEWLINE or x is INDENT or x is DEDENT:
             out.append(x)
+            if x is INDENT or x is DEDENT:
+                level += 1 if x is INDENT else -1
             continue
-        parts = _expand(x, scipen)
+        parts = _expand(x, scipen, closure and level > 0)
         if isinstance(parts, str):
             out.append(parts)
         else:
@@ -401,7 +408,7 @@ def _pieces(e, scipen=None):
     return out
 
 
-def _expand(e, scipen):
+def _expand(e, scipen=None, closure_block=False):
     """One node: its text, or its parts (text, BREAK and child nodes) in order."""
     if isinstance(e, Sym):
         return deparse_symbol(e.name)
@@ -409,6 +416,16 @@ def _expand(e, scipen):
         return '"_"'
     if isinstance(e, Missing):
         return ""
+    if isinstance(e, RClosure):
+        formals, body = (value for _, value in e.definition.args)
+        parts = ["function ("]
+        for i, (name, default) in enumerate(formals.items):
+            if i:
+                parts += [", ", BREAK]
+            parts.append(deparse_symbol(name))
+            if default is not MISSING:
+                parts += [" = ", default]
+        return parts + [") ", NEWLINE, body]
     if isinstance(e, RVector) or e is NULL:
         c = deparse_constant(e, scipen)
         return c if c is not None else "<vector>"
@@ -442,6 +459,10 @@ def _expand(e, scipen):
             condition = args[0][1] if n else NULL
             body = args[1][1] if n > 1 else NULL
             parts = ["if (", condition, ") ", body]
+            if closure_block:
+                if not (isinstance(body, Lang) and isinstance(body.fn, Sym) and body.fn.name == "{"):
+                    parts[-1:] = [INDENT, NEWLINE, body, DEDENT]
+                return parts + ([NEWLINE, "else ", args[2][1]] if n > 2 else [])
             return parts + ([" else ", args[2][1]] if n > 2 else [])
         if f in ("for", "while", "repeat"):
             values = [arg for _, arg in args[:3]]

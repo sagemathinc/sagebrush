@@ -12,7 +12,7 @@ NA).  Every result's size is reserved before it is built (§8.5).
 
 from . import fmt, mem
 from .eval import LazyArg, NotSupported, RError, _argument_order, _named, force_arg
-from .values import MISSING, NULL, Lang, RList, RVector, Sym, cplx_of, cplx_parts, sym
+from .values import MISSING, NULL, Lang, RBuiltin, RList, RVector, Sym, cplx_of, cplx_parts, sym
 
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
 
@@ -930,7 +930,9 @@ def _outer_result(t, data, nx, ny, xn, yn):
 
 
 def _match_fun(sess, fun):
-    """match.fun(FUN): a function's name (a function value isn't one in Rill yet)."""
+    """Find the builtin that outer can apply to its two extended operands."""
+    if isinstance(fun, RBuiltin):
+        return fun.name
     if isinstance(fun, RVector) and fun.type == "character" and len(fun.data) == 1 and fun.data[0] is not None:
         name = fun.data[0]
         if name in sess.builtins:

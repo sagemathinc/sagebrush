@@ -29,6 +29,129 @@ function py(src: string, cwd = ROOT) {
   return JSON.parse(r.stdout.trim().split("\n").pop()!);
 }
 
+test("closure and data-environment combinations refuse before using the wrong scope", () => {
+  for (const source of [
+    "f <- function() with(list(x=2L),x); f()",
+    "f <- function() 1L; with(list(x=2L),f())",
+    "with(list(x=2L),function()x)",
+    "x<-1L; w<-with; f<-function(){x<-2L; w(list(),x<<-3L);x}; f();x",
+    "x<-1L; f<-function(){x<-2L; do.call(with,list(list(),quote(x<<-3L)));x}; f();x",
+    "f<-function(x)x*2L; d<-data.frame(x=10:11,y=1:2); model.frame(~f(y),d)[[1L]]",
+    "x<-10:11; f<-function(x)~x; model.frame(f(1:2))[[1L]]",
+    "x<-10:11; g<-~x; f<-function(x)model.frame(g)[[1L]]; f(1:2)",
+    'x<-10:11; f<-function(x)~x; e<-environment(f(1:2)); do.call("model.frame",list(quote(~x)),envir=e)[[1L]]',
+  ]) {
+    const result = rill(source, ROOT);
+    assert.equal(result.status, 1, source);
+    assert.equal(result.stdout, "", source);
+    assert.match(result.stderr, /with\(\)|data environment|non-global environment|user closure/, source);
+    assert.doesNotMatch(result.stderr, /Traceback/, source);
+  }
+});
+
+test("a break or next forced in do.call's envir refuses instead of leaving the caller's loop", () => {
+  const loop = "tryCatch({for(i in 1:3) f(); i}, error=function(e) conditionMessage(e))";
+  for (const source of [
+    `g<-environment(); f<-function() for(j in do.call("sqrt",list(quote(break)),envir=g)) 0; ${loop}`,
+    `g<-environment(); f<-function() do.call("sqrt",list(quote(next)),envir=g); ${loop}`,
+    `g<-environment(); f<-function() do.call("sqrt",list(quote({1; break})),envir=g); ${loop}`,
+  ]) {
+    const result = rill(source, ROOT);
+    assert.equal(result.status, 1, source);
+    assert.equal(result.stdout, "", source);
+    assert.equal(result.stderr, "Error: Sagebrush's R doesn't support break or next in do.call()'s arguments with an envir yet\n", source);
+  }
+  // (without envir the promise runs in f, where there is no loop: R's error, caught)
+  const plain = rill(`f<-function() for(j in do.call("sqrt",list(quote(break)))) 0; ${loop}`, ROOT);
+  assert.equal(plain.stdout, '[1] "no loop for break/next, jumping to top level"\n');
+  assert.equal(rill('g<-environment(); do.call("sum",list(quote(1+2),4),envir=g)', ROOT).stdout, "[1] 7\n");
+});
+
+test("explicit do.call environments isolate data lookups and restore the caller", () => {
+  for (const [source, expected] of [
+    ['g<-environment();with(list(sum=prod),do.call("sum",list(2L,3L),envir=g))', "[1] 5\n"],
+    ['g<-environment();with(list(sum=prod),do.call("lapply",list(list(2:3),"sum"),envir=g))', "[[1]]\n[1] 5\n\n"],
+    ['g<-environment();with(list(sum=prod),c(do.call("sum",list(2L,3L),envir=g),sum(2L,3L)))', "[1] 5 6\n"],
+  ]) {
+    const result = rill(source, ROOT);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, expected, source);
+  }
+  const restored = py(`
+import json
+from _rill.eval import Callback, Session, RError
+from _rill.parse import parse
+from _rill.values import GLOBAL_ENV, RVector
+s = Session(lambda x: None, lambda x: None)
+scope = [({"x": RVector("integer", [20])}, 0)]
+data = {"x": RVector("integer", [30])}
+s.scopes, s.data_columns = scope, data
+s.globals["x"] = RVector("integer", [10])
+v = s.evaluate(Callback.in_environment(parse("x")[0], GLOBAL_ENV))
+normal = v.data == [10] and s.scopes is scope and s.data_columns is data
+error = False
+try:
+    s.evaluate(Callback.in_environment(parse('stop("x")')[0], GLOBAL_ENV))
+except RError:
+    error = s.scopes is scope and s.data_columns is data
+def stop_now(sess, call, args):
+    raise KeyboardInterrupt()
+s.builtins["stop_now"] = stop_now
+stopped = False
+try:
+    s.evaluate(Callback.in_environment(parse("stop_now()")[0], GLOBAL_ENV))
+except KeyboardInterrupt:
+    stopped = s.scopes is scope and s.data_columns is data
+print(json.dumps([normal, error, stopped, s.depth, len(s.stacks)]))
+  `);
+  assert.deepEqual(restored, [true, true, true, 0, 0]);
+});
+
+test("resolved callable data bindings and local functions named with are honored", () => {
+  for (const [source, expected] of [
+    ["f<-function(){with<-sum;with(1L,2L)};f()", "[1] 3\n"],
+    ["with(list(sum=prod),sum(2L,3L))", "[1] 6\n"],
+    ["with(list(sum=prod),lapply(list(2:3),\"sum\"))", "[[1]]\n[1] 6\n\n"],
+  ]) {
+    const result = rill(source, ROOT);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, expected, source);
+  }
+});
+
+test("deferred callback arguments retain the table refusal policy", () => {
+  const rows = py(`
+import json, _rill
+from _rill.eval import Session
+from _rill.values import RVector
+codes = [
+    ("lapply", "lapply(t,function(x)x)"),
+    ("sapply", "sapply(t,function(x)x)"),
+    ("vapply", "vapply(t,function(x)x,0L)"),
+    ("apply", "apply(t,1L,function(x)x)"),
+    ("mapply", "mapply(function(x)x,t)"),
+    ("vapply", "vapply(1L,function(x)x,t)"),
+    ("sapply", "sapply(1L,function(x)x,simplify=t)"),
+    ("mapply", "mapply(function(x)x,integer(0),SIMPLIFY=t)")]
+rows = []
+for shape in ([2], [1,2]):
+    table = RVector("integer", [1,1], {"dim":RVector("integer",shape),"class":RVector("character",["table"])})
+    for name, code in codes:
+        out, err = [], []
+        sess = Session(out.append, err.append)
+        sess.globals["t"] = table
+        status = _rill._run(sess,code,err.append)
+        rows.append([name,status,"".join(out),"".join(err)])
+print(json.dumps(rows))
+`);
+  assert.equal(rows.length, 16);
+  for (const [name, status, stdout, stderr] of rows) {
+    assert.equal(status, 1);
+    assert.equal(stdout, "");
+    assert.equal(stderr, `Error: Sagebrush's R doesn't support ${name}() of a table yet\n`);
+  }
+});
+
 test("table gap errors precede right/max/width errors without claiming wrapper diagnostic bytes", () => {
   for (const invalid of ["max=-1", "right=NA", "width=1"]) {
     const result = rill('print(table("a"), print.gap=-1, ' + invalid + ')', ROOT);
@@ -90,9 +213,9 @@ test("§9: names reach only R's variables and Rill's builtins, never the host's"
       assert.equal(r.stderr, `Error: object '${name}' not found${R_NAMES.has(name) ? " (R has it: not implemented in Sagebrush yet)" : ""}\n`, name);
       assert.equal(r.status, 1);
     }
-    // (a builtin's name is no host object either: Rill refuses it as a value until closures, A1.3)
-    const r = rill("x <- print", dir);
-    assert.match(r.stderr, /^Error: Sagebrush's R doesn't support a function as a value yet\n$/);
+    // A stored builtin remains an R callable and has no host attributes.
+    const r = rill('x <- print; x(7); attr(x, "__class__")', dir);
+    assert.deepEqual([r.stdout, r.stderr, r.status], ["[1] 7\nNULL\n", "", 0]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -1793,7 +1916,7 @@ test("§8: Stop (SIGINT) ends a long evaluation and a long parse, and nothing af
   }
 });
 
-test("Stop reaches the Rill evaluator during a repeat loop", { timeout: 30000 }, async () => {
+test("Stop reaches a repeat loop inside a closure callback and bypasses an error handler", { timeout: 30000 }, async () => {
   const worker = new Worker(`
     const { parentPort, workerData } = require("node:worker_threads");
     const c = require(workerData.compile);
@@ -1813,7 +1936,7 @@ test("Stop reaches the Rill evaluator during a repeat loop", { timeout: 30000 },
     eval: true,
     workerData: {
       compile: join(__dirname, "..", "src", "compile.js"),
-      code: 'import _rill\n_rill.run(\'repeat { cat("entered"); repeat {} }\')\n',
+      code: 'import _rill\n_rill.run(\'tryCatch(lapply(1, function(x) { cat("entered"); repeat {} }), error = function(e) 1)\')\n',
     },
   });
   try {

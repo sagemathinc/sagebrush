@@ -1,0 +1,85 @@
+{
+ "cases": [
+  {
+   "id": "apply-simplify-before-x",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n"
+  },
+  {
+   "id": "apply-simplify-false-before-x",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"list\"\n"
+  },
+  {
+   "id": "apply-callback-error-before-na-condition",
+   "status": 0,
+   "stderr": "",
+   "stdout": "callback\n[1] \"caught\"\n"
+  },
+  {
+   "id": "apply-na-condition-after-callback-effects",
+   "status": 0,
+   "stderr": "",
+   "stdout": "callback\ncallback\n[[1]]\n[1] 4\n\n[[2]]\n[1] 6\n\n"
+  },
+  {
+   "id": "apply-simplify-exact-true-not-coercion",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] \"list\"\n[1] \"list\"\n[1] \"list\"\n[1] \"list\"\n[1] \"list\"\n[1] \"list\"\n[1] \"list\"\n[1] \"list\"\n[1] \"list\"\n"
+  },
+  {
+   "id": "reduce-mixed-accumulator-name-level",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"t\"\nNULL\nNULL\n"
+  },
+  {
+   "id": "reduce-right-mixed-name-level",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"t\" \"b\"\nNULL\nNULL\n"
+  },
+  {
+   "id": "sapply-missing-parent-with-unnamed-result",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  TRUE FALSE\n"
+  },
+  {
+   "id": "sapply-missing-parent-named-result-neighbor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"NA.t\" \"b.t\" \n"
+  },
+  {
+   "id": "sapply-unequal-length-missing-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  TRUE FALSE\n"
+  },
+  {
+   "id": "rm-local-shadow-not-global",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n[1] 7\n"
+  },
+  {
+   "id": "rm-local-list-and-neighbor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7 3\n[1] 7\n"
+  },
+  {
+   "id": "rm-does-not-delete-enclosing-binding",
+   "status": 0,
+   "stderr": "Warning message:\nIn rm(x) : object 'x' not found\n",
+   "stdout": "[1] 7\n[1] 7\n"
+  }
+ ],
+ "file": "rill-tests/closures/test_4.R",
+ "format": "rill-out",
+ "v": 1
+}
