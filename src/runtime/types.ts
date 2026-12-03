@@ -116,6 +116,22 @@ function exactAttrName(name: any, onType?: PyType): string {
   return raise(T.TypeError, `attribute name must be string, not '${typeName(name)}'`);
 }
 export { exactAttrName as attributeLookupName };
+// The key a str subclass's name finds in a dict of exact str keys, as CPython's dict lookup: the one whose str hash
+// is the name's own hash and that the name calls equal (its own __eq__ first, a subclass's reflected one), or null
+// when none does. An unhashable name raises the lookup's TypeError, or with `unhashableMisses` (a lookup whose
+// error CPython clears, as _PyType_Lookup's) finds nothing.
+function dictAttrName(name: any, unhashableMisses = false): string | null {
+  if (typeof name === "string") return name;
+  const v = unbox(name);
+  if (typeof v !== "string") raise(T.TypeError, `attribute name must be string, not '${typeName(name)}'`);
+  const t = typeOf(name);
+  if (lookupType(t, "__hash__") === null) {
+    if (unhashableMisses) return null;
+    raise(T.TypeError, `cannot use '${getattr(t, "__qualname__")}' as a dict key (unhashable type: '${t.$name}')`);
+  }
+  if (BigInt(O.hashExact(name)) !== BigInt(O.hashExact(v))) return null;
+  return O.truth(O.richCompare(v, name, "__eq__")) ? v : null;
+}
 method(object, "__getattribute__", (self: any, name: any) => genericGetattr(self, exactAttrName(name), typeOf(self), undefined, false));
 // (its arguments as a slot wrapper's: slotArgs)
 {
@@ -545,24 +561,31 @@ const superType = builtinType("super", [object], (...a: any[]) => {
 bindClass(PySuper, superType);
 // (CPython shows the type the lookup starts from: obj, or obj's type)
 method(superType, "__repr__", (s: PySuper) => `<super: <class '${s.cls.$name}'>, ${s.obj === undefined ? "NULL" : `<${isType(s.obj) && s.obj.$mro.includes(s.cls) ? s.obj.$name : typeName(s.obj)} object>`}>`);
-// (a str subclass's name by its value, as CPython's dict lookups by its str hash and equality find it: exactAttrName)
+// (a str subclass's name as CPython's dict lookups find it, by its hash and equality: dictAttrName)
 method(superType, "__getattribute__", (s: PySuper, nameObj: any) => {
-  const name = exactAttrName(nameObj);
+  const v = unbox(nameObj);
+  if (typeof v !== "string") raise(T.TypeError, `attribute name must be string, not '${typeName(nameObj)}'`);
   const start = s.obj === undefined ? null : isType(s.obj) && s.obj.$mro.includes(s.cls) ? s.obj : typeOf(s.obj);
   const mro = start === null ? [] : start.$mro;
-  for (let i = mro.indexOf(s.cls) + 1; i < mro.length; i++) {
-    const d = mro[i].$dict.get(name);
+  const from = mro.indexOf(s.cls) + 1;
+  // (CPython's super_getattro: __class__ by its value is the super object's own; any other name walks the MRO's
+  // dicts by its hash and equality, where an unhashable one raises, dictAttrName)
+  const key = v === "__class__" || from >= mro.length ? null : dictAttrName(nameObj);
+  for (let i = from; key !== null && i < mro.length; i++) {
+    const d = mro[i].$dict.get(key);
     if (d === undefined) continue;
     if (typeof d === "function") return d.$pyfn === true && !(isType(s.obj) && start === s.obj) ? bindMethod(d, s.obj) : unboundFunction(d);
     const g = d !== null && typeof d === "object" ? lookupType(typeOf(d), "__get__") : undefined;
     if (g !== undefined) return g(d, isType(s.obj) && start === s.obj ? null : s.obj, start);
     return d;
   }
+  // (then the super object's own, as PyObject_GenericGetAttr's type lookup: nothing by an unhashable name)
+  const name = dictAttrName(nameObj, true);
   if (name === "__class__") return superType;
   if (name === "__thisclass__") return s.cls;
   if (name === "__self__") return s.obj ?? null;
   if (name === "__self_class__") return start;
-  raise(T.AttributeError, `'super' object has no attribute '${name}'`);
+  raise(T.AttributeError, `'super' object has no attribute '${v}'`);
 });
 superType.$customGet = true;
 
@@ -4852,8 +4875,21 @@ T.GenericAlias = genericAliasType;
     return m === "builtins" ? str(qn) : `${str(m)}.${str(qn)}`;
   };
   method(ga, "__repr__", (a: PyGenericAlias) => `${a.starred ? "*" : ""}${typeRepr(a.origin)}[${a.args.length ? a.args.map(argRepr).join(", ") : "()"}]`);
-  // (a str subclass's name compared by its value, as CPython's ga_getattro does, and passed on as it is)
-  method(ga, "__getattribute__", (a: PyGenericAlias, name: any) => (OWN.has(unbox(name)) ? genericGetattr(a, name, typeOf(a)) : getattr(a.origin, name)));
+  // (as CPython's ga_getattro: a str subclass's name is one of the alias's own by its value, then found by its hash
+  // and equality, and nothing by an unhashable one, dictAttrName; any other name passed on as it is)
+  method(ga, "__getattribute__", (a: PyGenericAlias, name: any) => {
+    if (!OWN.has(unbox(name))) {
+      // (a class's own lookup, type_getattro's, by the name's hash and equality too: nothing by an unhashable one,
+      // dictAttrName)
+      const meta = isType(a.origin) ? typeOf(a.origin) : undefined;
+      if (typeof name !== "string" && meta !== undefined && lookupType(meta, "__getattribute__") === T.type.$dict.get("__getattribute__") && lookupType(meta, "__getattr__") === undefined && dictAttrName(name, true) === null)
+        raise(T.AttributeError, `type object '${a.origin.$name}' has no attribute '${unbox(name)}'`);
+      return getattr(a.origin, name);
+    }
+    const key = dictAttrName(name, true);
+    if (key === null) raise(T.AttributeError, `'${typeOf(a) === ga ? "types.GenericAlias" : typeName(a)}' object has no attribute '${unbox(name)}'`);
+    return genericGetattr(a, name, typeOf(a));
+  });
   getset(ga, "__origin__", (a) => a.origin);
   getset(ga, "__args__", (a) => tuple(a.args));
   getset(ga, "__unpacked__", (a) => a.starred);

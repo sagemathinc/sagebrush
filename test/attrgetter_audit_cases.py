@@ -216,10 +216,90 @@ def generic_alias_attrs_by_str_subclass_name():
             for k in (str, Name)]
 
 
+class _NoHash(str):
+    __hash__ = None
+
+
+class _Hash0(str):
+    def __hash__(self):
+        return 0
+
+
+class _HashK(str):
+    def __hash__(self):
+        return 12345
+
+
+class _EqTrue(str):
+    __hash__ = str.__hash__
+
+    def __eq__(self, other):
+        return True
+
+
+class _EqFalse(str):
+    __hash__ = str.__hash__
+
+    def __eq__(self, other):
+        return False
+
+
+_NAME_KINDS = (_NoHash, _Hash0, _HashK, _EqTrue, _EqFalse)
+
+
+def _found(f):
+    try:
+        v = f()
+    except Exception as e:
+        return type(e).__name__
+    return 'found' if v is not None and not isinstance(v, str) else v
+
+
+def generic_alias_attrs_by_custom_hash_name():
+    # (an alias's own attribute by its value, then by the name's hash and equality: an unhashable name, or one
+    # hashing or comparing otherwise than str, finds nothing; the origin's attribute likewise)
+    GA = type(list[int])
+    rows = [getattr(list[int], _NoHash('__args__'), 'default')]
+    for k in _NAME_KINDS:
+        for n in ('__origin__', '__args__', 'append'):
+            rows.append((k.__name__[1:], n, _found(lambda: getattr(list[int], k(n))), _found(lambda: getattr(list[int], k(n), 'default')),
+                         _found(lambda: operator.attrgetter(k(n))(list[int])), _found(lambda: GA.__getattribute__(list[int], k(n)))))
+    rows.append(raises(lambda: getattr(list[int], _NoHash('__args__'))))
+    rows.append(raises(lambda: getattr(list[int], _Hash0('append'))))
+    return rows
+
+
+def super_attrs_by_custom_hash_name():
+    # (unbound: the super object's own attributes, nothing by an unhashable name; bound: the MRO walk's dict lookups
+    # raise for an unhashable name, except __class__ and an empty walk)
+    class C:
+        pass
+    class D(C):
+        pass
+    d = D()
+    rows = [raises(lambda: super.__getattribute__(super(C), _NoHash('__thisclass__')))]
+    for k in _NAME_KINDS:
+        rows.append((k.__name__[1:],
+                     _found(lambda: getattr(super(C), k('__thisclass__'))), _found(lambda: getattr(super(C), k('__thisclass__'), 'default')),
+                     _found(lambda: operator.attrgetter(k('__self__'))(super(C, d))), _found(lambda: getattr(super(C, d), k('__self_class__'), 'default')),
+                     _found(lambda: super.__getattribute__(super(D, d), k('__thisclass__'))),
+                     _found(lambda: getattr(super(D, d), k('__init__'), 'default')),
+                     _found(lambda: getattr(super(D, d), k('__class__'), 'default'))))
+    rows.append(raises(lambda: getattr(super(C, d), _NoHash('__self__'), 'default')))
+    rows.append(raises(lambda: getattr(super(object, object()), _NoHash('__self__'))))
+    rows.append(raises(lambda: getattr(super(D, d), _Hash0('__self__'))))
+    return rows
+
+
+def generic_alias_lookup_by_non_str():
+    return raises(lambda: type(list[int]).__getattribute__(list[int], 1))
+
+
 CASES = (attr_path, attr_weakref, attr_metadata, attr_subclass, weakref_native_bases, namespace_marker_kept,
          str_alias_names, weakref_native_descendants, hook_gets_the_name, attribute_error_keywords,
          basic_weakref_shared, no_weakref_on_varsize, failed_class_lookup_metadata,
-         super_attrs_by_str_subclass_name, generic_alias_attrs_by_str_subclass_name)
+         super_attrs_by_str_subclass_name, generic_alias_attrs_by_str_subclass_name,
+         generic_alias_attrs_by_custom_hash_name, super_attrs_by_custom_hash_name, generic_alias_lookup_by_non_str)
 
 for i, case in enumerate(CASES, 1):
     if len(sys.argv) == 1 or str(i) in sys.argv[1:]:
