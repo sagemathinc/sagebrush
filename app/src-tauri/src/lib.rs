@@ -255,6 +255,21 @@ impl PageCsp {
     fn other(&self) -> &str {
         self.0.get("*").map(String::as_str).unwrap_or(FALLBACK_PAGE_CSP)
     }
+    /// The navigation self-test's launch (SAGEBRUSH_APP_PERSIST=nav:<origin>, app/selftest/run.mjs): the other local
+    /// server's frame is what that test loads, to show the window's navigation guard and the exact-origin capability
+    /// refusing it, so every page's frame-src admits that one origin, only when it is exactly http://127.0.0.1:<port>.
+    /// Any other launch: the policies as built.
+    fn with_nav_selftest_frame(mut self, persist: Option<&str>) -> PageCsp {
+        let Some(origin) = persist.and_then(|p| p.strip_prefix("nav:")) else { return self };
+        let port = origin.strip_prefix("http://127.0.0.1:").unwrap_or("");
+        if port.is_empty() || port.len() > 5 || !port.bytes().all(|b| b.is_ascii_digit()) {
+            return self;
+        }
+        for v in self.0.values_mut() {
+            *v = v.replace("frame-src 'self'", &format!("frame-src 'self' {origin}"));
+        }
+        self
+    }
 }
 
 /// The app's own page files, from `listener`: each with its type, a page its CSP (PageCsp), no-cache, COOP/COEP
@@ -269,7 +284,7 @@ impl PageCsp {
 fn serve_page(app: &tauri::AppHandle, listener: std::net::TcpListener, files: std::collections::HashSet<String>) -> Result<(), Box<dyn std::error::Error>> {
     let server = tiny_http::Server::from_listener(listener, None).map_err(|e| e.to_string())?;
     let assets = app.asset_resolver();
-    let csp = PageCsp::from_json(&assets.get("/page-csp.json".into()).map(|a| a.bytes).unwrap_or_default());
+    let csp = PageCsp::from_json(&assets.get("/page-csp.json".into()).map(|a| a.bytes).unwrap_or_default()).with_nav_selftest_frame(selftest_persist().as_deref());
     #[cfg(any(debug_assertions, desktop))]
     let started = std::time::Instant::now();
     #[cfg(any(debug_assertions, desktop))]
@@ -807,6 +822,21 @@ mod tests {
             assert_eq!(none.other(), super::FALLBACK_PAGE_CSP);
         }
         assert!(!super::FALLBACK_PAGE_CSP.contains("script-src") && super::FALLBACK_PAGE_CSP.starts_with("default-src 'none'"));
+    }
+
+    #[test]
+    fn the_nav_selftest_launch_admits_its_other_server_s_frame_and_nothing_else() {
+        let built = || super::PageCsp::from_json(br#"{"*": "script-src 'self'; frame-src 'self'; object-src 'none'", "index.html": "frame-src 'self'; x"}"#);
+        // (the nav launch: its other server's exact origin, in every page's frame-src)
+        let nav = built().with_nav_selftest_frame(Some("nav:http://127.0.0.1:41234"));
+        assert_eq!(nav.of("/"), "frame-src 'self' http://127.0.0.1:41234; x");
+        assert_eq!(nav.other(), "script-src 'self'; frame-src 'self' http://127.0.0.1:41234; object-src 'none'");
+        // (any other launch, or an origin that isn't exactly the loopback address and a port: the policies as built)
+        for p in [None, Some("write:t"), Some("signer:http://127.0.0.1:41234"), Some("nav:http://127.0.0.1:"), Some("nav:http://localhost:41234"), Some("nav:http://127.0.0.1:41234; script-src *"), Some("nav:http://127.0.0.1:123456"), Some("nav:https://127.0.0.1:41234")] {
+            let c = built().with_nav_selftest_frame(p);
+            assert_eq!(c.of("/"), "frame-src 'self'; x", "{p:?}");
+            assert_eq!(c.other(), "script-src 'self'; frame-src 'self'; object-src 'none'", "{p:?}");
+        }
     }
 
     #[test]
