@@ -70,6 +70,7 @@ jobs:
       long: ${{ steps.paths.outputs.long }}
       mpmath_backends: ${{ steps.paths.outputs.mpmath_backends }}
       web_sync_shards: ${{ steps.paths.outputs.web_sync_shards }}
+      deploy_gate: ${{ steps.paths.outputs.deploy_gate }}
       wasm_build: ${{ steps.paths.outputs.wasm_build }}
       engine_cpython: ${{ steps.paths.outputs.engine_cpython }}
       webkit: ${{ steps.paths.outputs.webkit }}
@@ -233,10 +234,13 @@ jobs:
           # dispatch run them anyway)
           SAGEBRUSH_SLOW_TESTS: ${{ needs.changes.outputs.slow_scope }}
           NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR"
+          SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
         run: |
           if [ "$ENGINE_FULL" = true ]; then export SAGEBRUSH_TIME_SCALE=3; fi
           mapfile -d '' files < <(find dist/test target -maxdepth 1 -type f -name '*.test.js' ! -name 'magma.test.js' ! -name 'matlab.test.js' ! -name 'sprig*.test.js' -print0 | sort -z)
-          node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" --test-shard=${{ matrix.shard }}/2 "${files[@]}"
+          # (the flake quarantine, test/quarantine.json: each quarantined test skipped in a run of its own file only, run in
+          # the long tier; scripts/quarantine.mjs)
+          node scripts/quarantine.mjs run --shard ${{ matrix.shard }}/2 -- node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" --files "${files[@]}"
       # (read-only memory and CPU telemetry: the cgroup this step runs in, which is the whole job so far, its
       # install, build and every test of the shard, not the parity test alone; printed even when a step before failed;
       # a file that is missing or unreadable is printed as unavailable, never as 0)
@@ -290,11 +294,14 @@ jobs:
       - name: Sprig Node tests
         env:
           SAGEBRUSH_TIME_SCALE: "2"
+          SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
         run: |
           mapfile -d '' files < <(find dist/test -maxdepth 1 -type f -name 'sprig*.test.js' -print0 | sort -z)
           # (master has Sprig suites: none found means the build or the pattern broke)
           if [ "${#files[@]}" -eq 0 ]; then echo "no Sprig suites: the build or the pattern is wrong"; exit 1; fi
-          node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" "${files[@]}"
+          # (the flake quarantine, test/quarantine.json: each quarantined test skipped in a run of its own file only, run in
+          # the long tier; scripts/quarantine.mjs)
+          node scripts/quarantine.mjs run -- node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" --files "${files[@]}"
 
   language-node:
     # (also the engine's full pass, the former engine-language: as node-tests, Dec 1 2026)
@@ -380,8 +387,12 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build
       - name: security, bundles, generated files and web assets
+        env:
+          SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
         run: |
-          SAGEBRUSH_HARDENED=0 node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" dist/test/security.test.js
+          # (the flake quarantine, test/quarantine.json: each quarantined test skipped in a run of its own file only, run in
+          # the long tier; scripts/quarantine.mjs)
+          SAGEBRUSH_HARDENED=0 node scripts/quarantine.mjs run -- node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" --files dist/test/security.test.js
           node scripts/build-cli.mjs
           node scripts/web-tests.mjs run checks.1
           node scripts/bench-ff-limits.mjs
@@ -746,7 +757,8 @@ jobs:
     # and .6), client (web-sync.5, and .3 when sharing changed) and pwa (web-sync.2, the try-it flow and .4), about
     # 8-14 min each; five before, the CI-time plan, Nov 9. Each shard builds the site itself; the suites are separate
     # processes with their own Miniflare and Chromium, so no shard depends on another's state)
-    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.web == 'true' && needs.changes.outputs.full == 'true') }}
+    # (and on every master push, its seven hosted and LTI shards at least: the DEV deploy's gate, ci-paths deploy_gate)
+    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && ((needs.changes.outputs.web == 'true' && needs.changes.outputs.full == 'true') || needs.changes.outputs.deploy_gate == 'true')) }}
     runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 40
     strategy:
@@ -1604,7 +1616,7 @@ jobs:
                 group matlab python3 matlab-tests/run.py -v || rc=$?
                 ;;
               numeric)
-                # NumPy and SciPy run in test/conformance-numeric.test.ts.
+                # NumPy runs in test/conformance-numpy-{1,2}.test.ts, SciPy in test/conformance-numeric.test.ts.
                 group mpmath-compare python3 bench/mpmath/compare.py -j "$SAGEBRUSH_CPUS" || rc=$?
                 ;;
               aux)
@@ -1717,7 +1729,13 @@ jobs:
           "$d/cargo-nextest" nextest --version
           echo "CARGO_NEXTEST=$d/cargo-nextest" >> "$GITHUB_ENV"
       - working-directory: engine
-        run: '"$CARGO_NEXTEST" nextest run --workspace --exclude sagebrush-flint --exclude sagebrush-oracle --no-fail-fast --test-threads "${SAGEBRUSH_CPUS:-num-cpus}"'
+        env:
+          SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
+        run: |
+          # (the flake quarantine, test/quarantine.json: its rust tests filtered out here, run in the long tier)
+          node ../scripts/quarantine.mjs nextest > "$RUNNER_TEMP/quarantine"
+          mapfile -d '' skip < "$RUNNER_TEMP/quarantine"
+          "$CARGO_NEXTEST" nextest run --workspace --exclude sagebrush-flint --exclude sagebrush-oracle --no-fail-fast --test-threads "${SAGEBRUSH_CPUS:-num-cpus}" "${skip[@]}"
       # (nextest doesn't run doctests; they build on the libraries above and take about a second)
       - name: doctests
         working-directory: engine
@@ -1813,7 +1831,12 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build
       # (the Windows paths rows, here on Windows itself: not only under the test's own simulation)
-      - run: node --test --test-timeout=300000 dist/test/windows-paths.test.js
+      - env:
+          SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
+        run: |
+          # (the flake quarantine, test/quarantine.json: each quarantined test skipped in a run of its own file only, run in
+          # the long tier; scripts/quarantine.mjs)
+          node scripts/quarantine.mjs run -- node --test --test-timeout=300000 --files dist/test/windows-paths.test.js
       - run: node scripts/build-cli.mjs
       - name: "an import from the embedded library, a namespace package of the user's, --sage"
         run: |
@@ -2039,6 +2062,7 @@ jobs:
           PRODUCED: ${{ needs.wasm-modules.result == 'success' }}
           SAGEBRUSH_TIME_SCALE: "3"
           NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR"
+          SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
         run: |
           # (the five modules: this run's wasm-modules build when it ran, installed by the step above; else built here)
           [ "$PRODUCED" = true ] || node scripts/build-engine.mjs
@@ -2053,7 +2077,9 @@ jobs:
           node scripts/third-party-notices.mjs --check
           pnpm run build
           node scripts/build-cli.mjs
-          node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" dist/test/groups.test.js dist/test/kernels.test.js dist/test/mpfield-matrix.test.js dist/test/special.test.js dist/test/sage.test.js dist/test/scipy-integrate.test.js
+          # (the flake quarantine, test/quarantine.json: each quarantined test skipped in a run of its own file only, run in
+          # the long tier; scripts/quarantine.mjs)
+          node scripts/quarantine.mjs run -- node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" --files dist/test/groups.test.js dist/test/kernels.test.js dist/test/mpfield-matrix.test.js dist/test/special.test.js dist/test/sage.test.js dist/test/scipy-integrate.test.js
           python3 sage-tests/run_calculus.py
 
   engine-modes:
