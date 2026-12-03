@@ -480,7 +480,17 @@ def solve(sess, call, args):
         # (a matrix whose 1-norm is below the smallest normal double has reciprocal condition number 0, as
         # R 4.5.3's estimate gives it: solve(matrix(2.2e-308)) is singular, solve(matrix(2.3e-308)) is not)
         anorm = _norm1(data, n)
-        rcond = 0.0 if anorm < 2.2250738585072014e-308 else 1.0 / (anorm * _norm1(inv, n))
+        if tol > 0 and n <= _DGECON_MAX:
+            # (R's number: LAPACK's estimate on the LU, rill-tests/mat/: solve(diag(2.3e-308, 2)) is singular with 0,
+            # solve(diag(4.5e-308, 2)) solves; an inverse that overflows is singular unless tol is below the estimate)
+            rcond = _dgecon(_lapack_lu(data, n), n, anorm)
+            if rcond is None:
+                raise NotSupported("solve() of a matrix whose column norms overflow")
+        else:
+            import math
+            if tol > 0 and not all(math.isfinite(e) for e in inv):
+                raise NotSupported("solve() past %d x %d of a matrix whose inverse overflows" % (_DGECON_MAX, _DGECON_MAX))
+            rcond = 0.0 if anorm < 2.2250738585072014e-308 else 1.0 / (anorm * _norm1(inv, n))
         if rcond < tol:
             raise _method_error("system is computationally singular: reciprocal condition number = %g" % rcond, call)
         if b is None:
@@ -494,16 +504,365 @@ def solve(sess, call, args):
         return _make("double", out, n, m, cn, dimnames(b)[1])
 
 
+# ---------------------------------------------------------------- LAPACK's condition estimate
+# (DGECON, DLACN2, DLATRS and DRSCL as LAPACK's reference code gives them (BSD), on the LU of _lapack_lu: R's solve()
+# compares their estimate of the reciprocal condition number with tol, and prints it)
+
+# (the size up to which solve() takes LAPACK's estimate, its LU in Python; past it the exact 1-norm of the inverse)
+_DGECON_MAX = 64
+_SFMIN = 2.0 ** -1022
+_EPS = 2.0 ** -52
+_DBL_MAX = 1.7976931348623157e308
+
+
+def _idamax(x, lo=0, hi=None):
+    """The index of the first largest |x[i]| for lo <= i < hi (IDAMAX; a NaN never wins after the first)."""
+    hi = len(x) if hi is None else hi
+    best, dmax = lo, abs(x[lo])
+    for i in range(lo + 1, hi):
+        if abs(x[i]) > dmax:
+            best, dmax = i, abs(x[i])
+    return best
+
+
+def _dscal(x, s):
+    for i in range(len(x)):
+        x[i] *= s
+
+
+def _drscl(x, sa):
+    """x / sa, by steps that neither overflow nor underflow (DRSCL)."""
+    small, big = _SFMIN, 1.0 / _SFMIN
+    cden, cnum = sa, 1.0
+    while True:
+        cden1, cnum1 = cden * small, cnum / big
+        if abs(cden1) > abs(cnum) and cnum != 0:
+            mul, done, cden = small, False, cden1
+        elif abs(cnum1) > abs(cden):
+            mul, done, cnum = big, False, cnum1
+        else:
+            mul, done = cnum / cden, True
+        _dscal(x, mul)
+        if done:
+            return
+
+
+def _dtrsv(a, n, upper, trans, unit, x):
+    if not trans:
+        order = range(n - 1, -1, -1) if upper else range(n)
+        for j in order:
+            if x[j] != 0:
+                if not unit:
+                    x[j] /= a[j][j]
+                t = x[j]
+                for i in (range(j - 1, -1, -1) if upper else range(j + 1, n)):
+                    x[i] -= t * a[i][j]
+    else:
+        order = range(n) if upper else range(n - 1, -1, -1)
+        for j in order:
+            t = x[j]
+            for i in (range(j) if upper else range(n - 1, j, -1)):
+                t -= a[i][j] * x[i]
+            if not unit:
+                t /= a[j][j]
+            x[j] = t
+
+
+def _dlatrs(a, n, upper, trans, unit, x, cnorm):
+    """Solves the triangular system in place, scaling to avoid overflow; returns the scale (DLATRS). cnorm holds
+    the columns' off-diagonal 1-norms (NORMIN = 'Y')."""
+    smlnum = _SFMIN / _EPS
+    bignum = 1.0 / smlnum
+    scale = 1.0
+    imax = _idamax(cnorm)
+    tmax = cnorm[imax]
+    if tmax <= bignum:
+        tscal = 1.0
+    elif tmax <= _DBL_MAX:
+        tscal = 1.0 / (smlnum * tmax)
+        _dscal(cnorm, tscal)
+    else:
+        return None
+    xmax = abs(x[_idamax(x)])
+    xbnd = xmax
+    if not trans:
+        jorder = list(range(n - 1, -1, -1)) if upper else list(range(n))
+    else:
+        jorder = list(range(n)) if upper else list(range(n - 1, -1, -1))
+    if tscal != 1.0:
+        grow = 0.0
+    elif not trans:
+        if not unit:
+            grow = 1.0 / max(xbnd, smlnum)
+            xbnd = grow
+            for j in jorder:
+                if grow <= smlnum:
+                    break
+                tjj = abs(a[j][j])
+                xbnd = min(xbnd, min(1.0, tjj) * grow)
+                if tjj + cnorm[j] >= smlnum:
+                    grow = grow * (tjj / (tjj + cnorm[j]))
+                else:
+                    grow = 0.0
+            else:
+                grow = xbnd
+        else:
+            grow = min(1.0, 1.0 / max(xbnd, smlnum))
+            for j in jorder:
+                if grow <= smlnum:
+                    break
+                grow = grow * (1.0 / (1.0 + cnorm[j]))
+    else:
+        if not unit:
+            grow = 1.0 / max(xbnd, smlnum)
+            xbnd = grow
+            for j in jorder:
+                if grow <= smlnum:
+                    break
+                xj = 1.0 + cnorm[j]
+                grow = min(grow, xbnd / xj)
+                tjj = abs(a[j][j])
+                if xj > tjj:
+                    xbnd = xbnd * (tjj / xj)
+            else:
+                grow = min(grow, xbnd)
+        else:
+            grow = min(1.0, 1.0 / max(xbnd, smlnum))
+            for j in jorder:
+                if grow <= smlnum:
+                    break
+                grow = grow / (1.0 + cnorm[j])
+    if grow * tscal > smlnum:
+        _dtrsv(a, n, upper, trans, unit, x)
+    else:
+        if xmax > bignum:
+            scale = bignum / xmax
+            _dscal(x, scale)
+            xmax = bignum
+        if not trans:
+            for j in jorder:
+                xj = abs(x[j])
+                skip = False
+                if not unit:
+                    tjjs = a[j][j] * tscal
+                else:
+                    tjjs = tscal
+                    skip = tscal == 1.0
+                if not skip:
+                    tjj = abs(tjjs)
+                    if tjj > smlnum:
+                        if tjj < 1.0 and xj > tjj * bignum:
+                            rec = 1.0 / xj
+                            _dscal(x, rec)
+                            scale *= rec
+                            xmax *= rec
+                        x[j] = x[j] / tjjs
+                        xj = abs(x[j])
+                    elif tjj > 0.0:
+                        if xj > tjj * bignum:
+                            rec = (tjj * bignum) / xj
+                            if cnorm[j] > 1.0:
+                                rec = rec / cnorm[j]
+                            _dscal(x, rec)
+                            scale *= rec
+                            xmax *= rec
+                        x[j] = x[j] / tjjs
+                        xj = abs(x[j])
+                    else:
+                        for i in range(n):
+                            x[i] = 0.0
+                        x[j] = 1.0
+                        xj = 1.0
+                        scale = 0.0
+                        xmax = 0.0
+                if xj > 1.0:
+                    rec = 1.0 / xj
+                    if cnorm[j] > (bignum - xmax) * rec:
+                        rec *= 0.5
+                        _dscal(x, rec)
+                        scale *= rec
+                elif xj * cnorm[j] > bignum - xmax:
+                    _dscal(x, 0.5)
+                    scale *= 0.5
+                if upper:
+                    if j > 0:
+                        t = -x[j] * tscal
+                        for i in range(j):
+                            x[i] += t * a[i][j]
+                        xmax = abs(x[_idamax(x, 0, j)])
+                else:
+                    if j < n - 1:
+                        t = -x[j] * tscal
+                        for i in range(j + 1, n):
+                            x[i] += t * a[i][j]
+                        xmax = abs(x[_idamax(x, j + 1, n)])
+        else:
+            for j in jorder:
+                xj = abs(x[j])
+                uscal = tscal
+                rec = 1.0 / max(xmax, 1.0)
+                tjjs = None
+                if cnorm[j] > (bignum - xj) * rec:
+                    rec *= 0.5
+                    tjjs = a[j][j] * tscal if not unit else tscal
+                    tjj = abs(tjjs)
+                    if tjj > 1.0:
+                        rec = min(1.0, rec * tjj)
+                        uscal = uscal / tjjs
+                    if rec < 1.0:
+                        _dscal(x, rec)
+                        scale *= rec
+                        xmax *= rec
+                sumj = 0.0
+                rows = range(j) if upper else range(j + 1, n)
+                if uscal == 1.0:
+                    for i in rows:
+                        sumj += a[i][j] * x[i]
+                else:
+                    for i in rows:
+                        sumj += (a[i][j] * uscal) * x[i]
+                if uscal == tscal:
+                    x[j] = x[j] - sumj
+                    xj = abs(x[j])
+                    skip = False
+                    if not unit:
+                        tjjs = a[j][j] * tscal
+                    else:
+                        tjjs = tscal
+                        skip = tscal == 1.0
+                    if not skip:
+                        tjj = abs(tjjs)
+                        if tjj > smlnum:
+                            if tjj < 1.0 and xj > tjj * bignum:
+                                rec = 1.0 / xj
+                                _dscal(x, rec)
+                                scale *= rec
+                                xmax *= rec
+                            x[j] = x[j] / tjjs
+                        elif tjj > 0.0:
+                            if xj > tjj * bignum:
+                                rec = (tjj * bignum) / xj
+                                _dscal(x, rec)
+                                scale *= rec
+                                xmax *= rec
+                            x[j] = x[j] / tjjs
+                        else:
+                            for i in range(n):
+                                x[i] = 0.0
+                            x[j] = 1.0
+                            scale = 0.0
+                            xmax = 0.0
+                else:
+                    x[j] = x[j] / tjjs - sumj
+                xmax = max(xmax, abs(x[j]))
+        scale = scale / tscal
+    if tscal != 1.0:
+        _dscal(cnorm, 1.0 / tscal)
+    return scale
+
+
+def _dgecon(a, n, anorm):
+    """LAPACK's estimate of the reciprocal condition number in the 1-norm from the LU a (DGECON with DLACN2), or
+    None where DLATRS would hand an overflowing column norm to the BLAS (Rill refuses there)."""
+    import math
+    if n == 0:
+        return 1.0
+    if anorm == 0:
+        return 0.0
+    smlnum = _SFMIN
+    # (the columns' off-diagonal 1-norms of L and U, computed once: NORMIN 'N' on the first calls)
+    cl = [sum(abs(a[i][j]) for i in range(j + 1, n)) for j in range(n)]
+    cu = [sum(abs(a[i][j]) for i in range(j)) for j in range(n)]
+    x = [1.0 / n] * n
+    v = [0.0] * n
+    isgn = [0] * n
+    est = 0.0
+    kase, state = 1, 1
+    jcur = iters = 0
+    ainvnm = 0.0
+    while True:
+        # (apply inv(A) for kase 1, inv(A**T) for kase 2, scaled)
+        if kase == 1:
+            sl = _dlatrs(a, n, False, False, True, x, cl)
+            su = _dlatrs(a, n, True, False, False, x, cu) if sl is not None else None
+        else:
+            su = _dlatrs(a, n, True, True, False, x, cu)
+            sl = _dlatrs(a, n, False, True, True, x, cl) if su is not None else None
+        if sl is None or su is None:
+            return None
+        sc = sl * su
+        if sc != 1.0:
+            ix = _idamax(x)
+            if sc < abs(x[ix]) * smlnum or sc == 0.0:
+                return 0.0
+            _drscl(x, sc)
+        # (DLACN2's next step)
+        if state == 1:
+            if n == 1:
+                v[0] = x[0]
+                ainvnm = abs(v[0])
+                break
+            est = sum(abs(e) for e in x)
+            for i in range(n):
+                x[i] = 1.0 if x[i] >= 0 else -1.0
+                isgn[i] = int(x[i])
+            kase, state = 2, 2
+            continue
+        if state == 2:
+            jcur, iters = _idamax(x), 2
+        elif state == 3:
+            v[:] = x
+            estold = est
+            est = sum(abs(e) for e in v)
+            if all((1 if e >= 0 else -1) == isgn[i] for i, e in enumerate(x)) or est <= estold:
+                state = 120
+            else:
+                for i in range(n):
+                    x[i] = 1.0 if x[i] >= 0 else -1.0
+                    isgn[i] = int(x[i])
+                kase, state = 2, 4
+                continue
+        elif state == 4:
+            jlast = jcur
+            jcur = _idamax(x)
+            if x[jlast] != abs(x[jcur]) and iters < 5:
+                iters += 1
+                state = 2
+            else:
+                state = 120
+        elif state == 5:
+            temp = 2.0 * (sum(abs(e) for e in x) / (3 * n))
+            if temp > est:
+                v[:] = x
+                est = temp
+            ainvnm = est
+            break
+        if state == 2:
+            for i in range(n):
+                x[i] = 0.0
+            x[jcur] = 1.0
+            kase, state = 1, 3
+            continue
+        if state == 120:
+            alt = 1.0
+            for i in range(n):
+                x[i] = alt * (1.0 + i / (n - 1))
+                alt = -alt
+            kase, state = 1, 5
+            continue
+    if n == 1:
+        ainvnm = abs(v[0])
+    return (1.0 / ainvnm) / anorm if ainvnm != 0 else 0.0
+
+
 # (the size up to which a zero or overflowing LU determinant is recomputed by LAPACK's LU)
 _LAPACK_DET_MAX = 32
 
 
-def _lapack_det(data, n):
-    """The determinant by LAPACK's recursive LU (dgetrf2: halves of the columns, the first largest pivot, the
-    column below scaled by the pivot's reciprocal), its modulus summed in logs and exponentiated, as R's det is
-    defined: R 4.5.3's det(matrix(c(0.13, 0.1, 15e307, -6.43846981016162e307), 2)) is -2.337001075320916e+307
-    where dividing by the pivot overflows."""
-    import math
+def _lapack_lu(data, n):
+    """The LU of the n x n column-ordered data by LAPACK's recursive LU (dgetrf2: halves of the columns, the first
+    largest pivot, the column below scaled by the pivot's reciprocal): its rows, L below the diagonal and U on and
+    above it, each with the original row's index appended."""
     a = [[float(data[j * n + i]) for j in range(n)] + [i] for i in range(n)]
 
     def lu(r0, c0, m, k):
@@ -539,6 +898,15 @@ def _lapack_det(data, n):
         lu(r0 + k1, c0 + k1, m - k1, k - k1)
 
     lu(0, 0, n, n)
+    return a
+
+
+def _lapack_det(data, n):
+    """The determinant by LAPACK's recursive LU (_lapack_lu), its modulus summed in logs and exponentiated, as R's
+    det is defined: R 4.5.3's det(matrix(c(0.13, 0.1, 15e307, -6.43846981016162e307), 2)) is
+    -2.337001075320916e+307 where dividing by the pivot overflows."""
+    import math
+    a = _lapack_lu(data, n)
     sign, seen, perm = 1, [False] * n, [row[n] for row in a]
     for start in range(n):
         j, length = start, 0
