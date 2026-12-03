@@ -79,6 +79,24 @@ function pinsStateOf(rev) {
 const files = process.env.CI_PATHS_FILES
   ? readFileSync(process.env.CI_PATHS_FILES, "utf8").split("\n").filter(Boolean)
   : changedFiles();
+
+// A merge queue group's whole change against its target branch: the group head's diff from its merge-base with
+// origin/<base_ref>.  A group's base_sha is the previous queue entry's head when entries are stacked, so its own diff
+// (files) can be one pull request's while the entries below it, untested by any group that passed, merge with it
+// (the queue merges every entry under a green head).  null where it can't be read: no fast path then.
+function targetFiles() {
+  if (process.env.CI_PATHS_TARGET_FILES) return readFileSync(process.env.CI_PATHS_TARGET_FILES, "utf8").split("\n").filter(Boolean);
+  if (process.env.CI_PATHS_FILES) return files;
+  try {
+    const ev = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, "utf8"));
+    const target = (ev.merge_group?.base_ref ?? "").replace(/^refs\/heads\//, "");
+    if (!target) return null;
+    const mergeBase = git("merge-base", `origin/${target}`, head);
+    return git("diff", "--name-only", "--no-renames", mergeBase, head).split("\n").filter(Boolean);
+  } catch {
+    return null;
+  }
+}
 const matches = (patterns) => files.some((file) => patterns.some((pattern) => pattern.test(file)));
 const every = (patterns) => files.length > 0 && files.every((file) => patterns.some((pattern) => pattern.test(file)));
 
@@ -526,11 +544,14 @@ const queueTested = event === "push" && ref === "refs/heads/master" && process.e
 // and since its pins now record its own source, the wasm-modules job fails unless the build equals them.
 const pinCommitPush = event === "push" && ref === "refs/heads/master" && files.length === 1 && files[0] === "wasm/pins.json";
 // And the pin's own merge queue group (scripts/wasm-pin-commit.mjs opens the pin as a pull request and queues it, so
-// master moves only through the queue): a group whose whole diff from the queue's own base_sha (changedFiles, renames
-// as a deletion and an addition) is exactly wasm/pins.json changes no source either.  Its modules are still built and
+// master moves only through the queue): a group whose whole diff from its target branch (targetFiles, renames as a
+// deletion and an addition) is exactly wasm/pins.json changes no source either.  Its modules are still built and
 // checked against the pins (wasm_build is on for every merge_group run), so a pin of this source with other bytes
-// fails; one of another source is pending, and harmless (design/wasm-artifacts.md section 13).
-const pinGroup = event === "merge_group" && files.length === 1 && files[0] === "wasm/pins.json";
+// fails; one of another source is pending, and harmless (design/wasm-artifacts.md section 13).  Not its diff from
+// base_sha alone: a pin group stacked on entries whose own groups failed would skip every suite, pass, and merge them
+// all with it (a census failure reached master that way, Dec 2 2026); stacked, it runs the full tier like any group.
+const pinOnly = (list) => list !== null && list.length === 1 && list[0] === "wasm/pins.json";
+const pinGroup = event === "merge_group" && pinOnly(files) && pinOnly(targetFiles());
 if (queueTested || pinCommitPush || pinGroup) {
   for (const key of ["full", "node", "web", "modes", "engine_smoke", "engine_full", "engine_cpython", "webkit", "web_runner", "web_export",
     "web_lookalike", "web_share", "census", "unsafe_sweep", "slow_tests", "size_inputs"]) outputs[key] = false;

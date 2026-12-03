@@ -1006,6 +1006,50 @@ test("the pin's own merge queue group (its whole diff is wasm/pins.json): no tes
     assert.equal(f.pin_group, "false", `${files.join()} ${JSON.stringify(env)}`);
     if (full) assert.equal(f.full, full, `${files.join()} ${JSON.stringify(env)}`);
   }
+  // (stacked: the pin's own diff from base_sha is wasm/pins.json, but the entries below it change source, so its whole
+  // diff from master doesn't: the full tier and the census run, since a green head merges every entry under it)
+  const target = join(dir, "target.txt");
+  writeFileSync(target, "engine/poly/src/lib.rs\nwasm/pins.json\n");
+  const stacked = classify(["wasm/pins.json"], "", { ...group, CI_PATHS_TARGET_FILES: target });
+  assert.deepEqual([stacked.pin_group, stacked.full, stacked.census, stacked.engine_full], ["false", "true", "true", "true"]);
+});
+
+test("the pin group in a real repository: its diff from master's merge-base decides, not its diff from base_sha", () => {
+  const repo = mkdtempSync(join(tmpdir(), "ci-paths-repo-"));
+  const g = (...args: string[]) => {
+    const r = spawnSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", ...args], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trim();
+  };
+  const commit = (path: string, text: string) => {
+    mkdirSync(join(repo, path, ".."), { recursive: true });
+    writeFileSync(join(repo, path), text);
+    g("add", path);
+    g("commit", "-q", "-m", path);
+    return g("rev-parse", "HEAD");
+  };
+  g("init", "-q");
+  const master = commit("README.md", "a\n");
+  const below = commit("engine/poly/src/lib.rs", "// a queued entry's source change\n");
+  const pins = commit("wasm/pins.json", "{}\n");
+  const run = (masterTip: string) => {
+    g("update-ref", "refs/remotes/origin/master", masterTip);
+    const event = join(repo, "..", `${repo.split("/").pop()}-event.json`);
+    writeFileSync(event, JSON.stringify({ merge_group: { base_sha: below, head_sha: pins, base_ref: "refs/heads/master" } }));
+    const r = spawnSync(process.execPath, [script], {
+      cwd: repo, encoding: "utf8",
+      env: { ...process.env, CI_PATHS_FILES: "", CI_PATHS_TARGET_FILES: "", GITHUB_EVENT_NAME: "merge_group", GITHUB_EVENT_PATH: event,
+        GITHUB_SHA: pins, GITHUB_REF: "refs/heads/gh-readonly-queue/master/pr-2-x", CI_PR_LABELS: "", CI_PATHS_PINS: "current" },
+    });
+    assert.equal(r.status, 0, r.stderr);
+    return Object.fromEntries(r.stdout.trim().split("\n").map((l) => l.split("=") as [string, string]));
+  };
+  // (stacked on an entry that master doesn't have yet: the whole tier)
+  const stacked = run(master);
+  assert.deepEqual([stacked.pin_group, stacked.full, stacked.census], ["false", "true", "true"]);
+  // (the entry below landed, so master is the group's base: the pins alone, the fast path)
+  const alone = run(below);
+  assert.deepEqual([alone.pin_group, alone.census], ["true", "false"]);
 });
 
 test("latex_budget: a pull request changing the LaTeX group's inputs keeps web-artifacts, light or not; nothing else does", () => {
