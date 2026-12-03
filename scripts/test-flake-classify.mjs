@@ -97,6 +97,35 @@ FAILED web-browser/notebook: node web/test-notebook-blocks.mjs (exit 1)
   ok(!failingTests(ts("FAIL notebook/sage-plots (11.4 s)")).complete, "an unknown runner's FAIL line names nothing");
 }
 
+// every failed step must name its failures: a check script, a Python suite or a build beside a named flaky test isn't
+// forgiven (each step as the runner logs it: "##[group]Run ...", its output, "##[error]Process completed ...")
+{
+  const step = (cmd, body, exit) => ts(`##[group]Run ${cmd}\n${cmd}\n##[endgroup]\n${body}${exit === undefined ? "" : `\n##[error]Process completed with exit code ${exit}.`}`);
+  const flakyNode = step("node scripts/quarantine.mjs run -- node --test --files dist/test/old.test.js", "ℹ fail 1\n✖ failing tests:\n\ntest at dist/test/old.test.js:3:1\n✖ an old flaky test (5ms)", 1);
+  ok(failingTests(flakyNode).complete, "one failed step, its failure named");
+  ok(failingTests(step("npm ci", "added 1 package") + "\n" + flakyNode).complete, "a step that passed names nothing, and needn't");
+  for (const [what, other] of [
+    ["a check script", step("node scripts/check-x.mjs", "AssertionError [ERR_ASSERTION]: the census has 3 entries the group added, expected 2", 1)],
+    ["a Python suite", step("python3 -m unittest", "FAIL: test_save (t.T)\nFAILED (failures=1)", 1)],
+    ["a build", step("npx tsc -p .", "x.ts(3,1): error TS2322: Type 'string' is not assignable", 2)],
+  ]) {
+    ok(!failingTests(flakyNode + "\n" + other).complete, `${what} after a named flaky test`);
+    ok(!failingTests(other + "\n" + flakyNode).complete, `${what} before a named flaky test`);
+    eq(classify({ conclusion: "failure", log: flakyNode + "\n" + other, diff: NONE }).decision, "unknown", what);
+  }
+  ok(failingTests(step("nextest", lines(RUST).join("\n"), 100)).complete, "nextest's step, its Summary's repeats included");
+  ok(failingTests(step("node scripts/web-tests.mjs run web-browser", lines(WEB).filter((l) => !l.startsWith("##[error]")).join("\n"), 1)).complete, "the web runner's step");
+}
+
+// a timed-out first attempt names no test: forgiven only when the group changes none
+{
+  const v = (files, text = "") => classify({ conclusion: "timed_out", diff: { files: new Set(files), text } }).decision;
+  eq(v(["lib/x.ts", "web/workspace/index.ts"]), "infra");
+  for (const f of ["test/new-thing.test.ts", "engine/sym/tests/trace_stop.rs", "web/workspace/test-export.mjs", "engine/py/test_audit.py", "lib/x_test.py", "test/helpers/a.mjs"]) eq(v([f]), "touched", f);
+  eq(v(["engine/arith/src/snf.rs"], "    #[test]\n    fn hangs() {"), "touched", "a rust #[test] in a changed line");
+  eq(v(["engine/arith/src/snf.rs"], "fn helper() {"), "infra");
+}
+
 // the verdicts
 {
   const v = (o) => classify({ diff: NONE, crates: CRATES, ...o }).decision;
@@ -165,6 +194,8 @@ FAILED web-browser/notebook: node web/test-notebook-blocks.mjs (exit 1)
   eq([r.status, JSON.parse(r.stdout).decision], [1, "unknown"]);
   eq(run("forgive", "--job", "x", "--conclusion", "failure", "--infra", "bored").status, 2, "an unknown infra reason");
   eq(run("forgive", "--job", "x", "--conclusion", "failure").status, 2, "a failure needs its log and the group's commits");
+  eq(run("forgive", "--job", "x", "--conclusion", "timed_out").status, 2, "a timeout needs the group's commits");
+  eq(run("forgive", "--job", "x", "--conclusion", "timed_out", "--infra", "lost_runner").status, 0, "a lost machine needs nothing more");
   eq(run("forgive", "--job", "x", "--job", "y", "--conclusion", "cancelled").status, 2, "an option twice");
   eq(run("judge").status, 2);
   const dir = mkdtempSync(join(tmpdir(), "sb-flake-classify-cli-"));

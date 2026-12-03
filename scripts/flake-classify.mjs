@@ -3,12 +3,14 @@
 // more, on a fresh machine, before the group's verdict (ci.yml's <job>-retry jobs).  When that retry passes, this says
 // whether the first failure is forgiven, from the first attempt's log and the group's own changes:
 //
-//   infra    the first attempt was cancelled or timed out, or lost its machine: forgiven, counted
+//   infra    the first attempt was cancelled, or lost its machine, or timed out in a group that changes no test (a
+//            hang names no test, so a group adding or editing one can't show it isn't its own): forgiven, counted
 //   flaky    every failing test is named in the log, and none of them is in a file the group changes, nor named in its
 //            changed lines (a test it adds or edits): forgiven; the test goes to the quarantine
 //   touched  a failing test the group changes or adds: NOT forgiven.  A new flaky test is its pull request's bug, and must
 //            not reach master
-//   unknown  a failure whose tests the log doesn't name, or names only some of: NOT forgiven (fail closed)
+//   unknown  a failure whose tests the log doesn't name, or names only some of, or a failed step that names none (a
+//            check script, a build, another runner beside a named flaky test): NOT forgiven (fail closed)
 //
 //   node scripts/flake-classify.mjs forgive --job NAME --conclusion C [--infra WHY] --log FILE --base SHA --head SHA
 //            prints one JSON object, {decision, job, tests, reason}; exits 0 for infra and flaky, 1 otherwise, 2 on bad
@@ -38,7 +40,9 @@ export function lines(log) {
 const NODE_FILE = /(?:^|\/)(dist\/test\/[A-Za-z0-9._-]+\.test\.js)(?::\d+:\d+)?$/;
 
 // The failing tests a log names, and whether it names them all: {tests, complete}.  complete is false when the log's own
-// totals (node:test's "ℹ fail", nextest's Summary) count more failures than it names, or when it names none.
+// totals (node:test's "ℹ fail", nextest's Summary) count more failures than it names, when it names none, or when a
+// step that failed ("##[error]Process completed with exit code N", in the step a "##[group]Run" line starts) names
+// none: a failure in any other form (a check script, a build, a Python suite) is never left beside a named one.
 export function failingTests(log, crates = {}) {
   const ls = lines(log), tests = [], seen = new Set();
   const add = (t) => {
@@ -46,15 +50,27 @@ export function failingTests(log, crates = {}) {
     if (!seen.has(k)) seen.add(k), tests.push(t);
   };
   let nodeNamed = 0, nodeCount = 0, rustNamed = 0, rustCount = 0, inList = false;
+  let step = 0;
+  const namedIn = new Set(), failed = new Set();
   for (let i = 0; i < ls.length; i++) {
     const l = ls[i];
     let m;
+    if (/^##\[group\]Run /.test(l)) {
+      step++;
+      inList = false;
+      continue;
+    }
+    if (/^##\[error\]Process completed with exit code \d+/.test(l)) {
+      failed.add(step);
+      continue;
+    }
     // node:test's spec reporter: after "✖ failing tests:", each failure is "test at FILE:L:C" then "✖ NAME (T ms)"
     if (/^✖ failing tests:?$/.test(l)) inList = true;
     else if (inList && (m = /^test at (.+)$/.exec(l)) && (m = NODE_FILE.exec(m[1].trim()))) {
       const n = /^✖ (.+?)(?: \([\d.]+m?s\))?$/.exec(ls[i + 1] ?? "");
       if (n) {
         nodeNamed++;
+        namedIn.add(step);
         const file = m[1];
         // (a failure of the file itself, outside any test, is named by its path: the whole file)
         add({ suite: "node", name: n[1], file, ...(n[1] === file || n[1].endsWith("/" + file) ? { wholeFile: true } : {}), sources: nodeSources(file) });
@@ -67,17 +83,18 @@ export function failingTests(log, crates = {}) {
       // cargo-nextest: STATUS [ T ] (I/N) BINARY TEST; the Summary repeats each failure at the end
       const binary = m[2], name = m[3], k = `rust\0${name}\0\0${binary}`;
       if (!seen.has(k)) rustNamed++;
+      namedIn.add(step);
       add({ suite: "rust", name, binary, sources: rustSources(binary, name, panicFile(ls, name), crates) });
     } else if ((m = /^\s*Summary \[.*\] .*tests run: .*$/.exec(l))) {
       for (const k of l.matchAll(/(\d+) (?:failed|timed out|leaky)/g)) rustCount += +k[1];
     } else if ((m = /^FAILED ([\w./-]+): (.+?)(?: \(exit [^)]*\))?(?: after [\d.]+s)?$/.exec(l))) {
       // scripts/web-tests.mjs: FAILED TARGET: [ENV=... ]RUNNER SCRIPT[ ARGS]
       const script = m[2].split(/\s+/).find((w) => /^(?:web|test|scripts|examples)\/\S+\.(?:mjs|js|ts)$/.test(w));
-      if (script) add({ suite: "web", name: script, target: m[1], sources: [script] });
+      if (script) add({ suite: "web", name: script, target: m[1], sources: [script] }), namedIn.add(step);
       else nodeCount = Infinity; // (a FAILED line whose suite isn't named: the log doesn't name every failure)
     }
   }
-  const complete = tests.length > 0 && nodeNamed >= nodeCount && rustNamed >= rustCount;
+  const complete = tests.length > 0 && nodeNamed >= nodeCount && rustNamed >= rustCount && [...failed].every((s) => namedIn.has(s));
   return { tests, complete };
 }
 
@@ -159,7 +176,13 @@ export function touches(diff, t) {
 // The verdict for one first attempt: {decision, tests, reason}.
 export function classify({ conclusion, infra = null, log = "", diff, crates = {} }) {
   if (infra) return { decision: "infra", tests: [], reason: `the first attempt lost its machine (${infra})` };
-  if (conclusion === "cancelled" || conclusion === "timed_out") return { decision: "infra", tests: [], reason: `the first attempt was ${conclusion.replace("_", " ")}` };
+  if (conclusion === "cancelled") return { decision: "infra", tests: [], reason: "the first attempt was cancelled" };
+  if (conclusion === "timed_out") {
+    const t = testChanges(diff);
+    return t.length
+      ? { decision: "touched", tests: [], reason: `the first attempt timed out, and the group changes tests (${t.slice(0, 5).join(", ")}): a hang of its own isn't ruled out` }
+      : { decision: "infra", tests: [], reason: "the first attempt timed out, in a group that changes no test" };
+  }
   if (conclusion !== "failure") return { decision: "unknown", tests: [], reason: `the first attempt's conclusion is ${conclusion}` };
   const { tests, complete } = failingTests(log, crates);
   for (const t of tests) t.touched = touches(diff, t);
@@ -167,6 +190,14 @@ export function classify({ conclusion, infra = null, log = "", diff, crates = {}
   const hit = tests.filter((t) => t.touched);
   if (hit.length) return { decision: "touched", tests, reason: `the group changes or adds ${hit.map((t) => t.name).join(", ")}` };
   return { decision: "flaky", tests, reason: "every failing test named, none of them the group's" };
+}
+
+// The tests a group's changes touch, as far as paths and changed lines show: test files and directories, and #[test].
+const TEST_PATH = /(^|\/)(tests?|__tests__)\/|\.test\.[cm]?[jt]s$|(^|\/)test[-_][^/]*\.(?:[cm]?[jt]s|py)$|_test\.py$/;
+export function testChanges(diff) {
+  const out = [...diff.files].filter((f) => TEST_PATH.test(f));
+  if (/#\[(?:tokio::)?test\]/.test(diff.text)) out.push("#[test] in a changed line");
+  return out;
 }
 
 export const FORGIVEN = new Set(["infra", "flaky"]);
@@ -185,15 +216,15 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     o[rest[i].slice(2)] = rest[i + 1];
   }
   if (!o.job || !o.conclusion || (o.infra !== undefined && !INFRA_WHY.has(o.infra))) usage();
-  const needsLog = !o.infra && o.conclusion === "failure";
-  if (needsLog && !(o.log && /^[0-9a-f]{40}$/.test(o.base ?? "") && /^[0-9a-f]{40}$/.test(o.head ?? ""))) usage();
+  const needsLog = !o.infra && o.conclusion === "failure", needsDiff = needsLog || (!o.infra && o.conclusion === "timed_out");
+  if ((needsLog && !o.log) || (needsDiff && !(/^[0-9a-f]{40}$/.test(o.base ?? "") && /^[0-9a-f]{40}$/.test(o.head ?? "")))) usage();
   let v;
   try {
     v = classify({
       conclusion: o.conclusion,
       infra: o.infra ?? null,
       log: needsLog ? readFileSync(o.log, "utf8") : "",
-      diff: needsLog ? groupDiff(o.base, o.head) : { files: new Set(), text: "" },
+      diff: needsDiff ? groupDiff(o.base, o.head) : { files: new Set(), text: "" },
       crates: needsLog ? crateDirs() : {},
     });
   } catch (e) {
