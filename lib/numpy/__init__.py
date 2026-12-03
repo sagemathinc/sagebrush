@@ -50,6 +50,10 @@ little_endian = True
 class generic:
     """Base of NumPy's scalar types."""
     __slots__ = ()
+    # (read by the runtime's binary operators: a builtin bool, float or
+    # complex on the left gives way to these scalars' reflected methods, as
+    # NumPy's own decline them; src/runtime/ops.ts binaryNumeric)
+    _pyjs_numpy_scalar = True
 
     @property
     def dtype(self):
@@ -191,9 +195,27 @@ def _arith(cls):
     return cls
 
 
+def _bits(cls):
+    # (the bitwise operators of an integer or bool scalar as NumPy's typed,
+    # wrapped ufuncs: those inherited from int give a Python int, unwrapped,
+    # so np.int8(100) << 3 was 800 where NumPy gives np.int8(32); a class's
+    # own (np.bool_'s logical & | ~) are kept)
+    for py, op in (("lshift", "left_shift"), ("rshift", "right_shift"), ("and", "bitwise_and"),
+                   ("or", "bitwise_or"), ("xor", "bitwise_xor")):
+        if "__%s__" % py not in cls.__dict__:
+            setattr(cls, "__%s__" % py, _binop(op))
+        setattr(cls, "__r%s__" % py, _binop(op, True))
+    if "__invert__" not in cls.__dict__:
+        cls.__invert__ = _unop("invert")
+    return cls
+
+
 @_arith
 class float64(float, floating):
     __slots__ = ()
+    # (a real float subclass in NumPy too: the builtin operators' usual order
+    # already gives NumPy's result, so not the scalars' reflected-first rule)
+    _pyjs_numpy_scalar = False
     __hash__ = float.__hash__
 
     def __new__(cls, v=0.0):
@@ -282,10 +304,11 @@ for _name in _INT_NAMES:
     _base = unsignedinteger if _name.startswith("u") else signedinteger
     _cls = type(_name, (int, _base), {"__slots__": (), "__repr__": _intrepr(_name), "__new__": _int_new,
                                      "__str__": int.__repr__, "__hash__": int.__hash__})
-    _arith(_cls)
+    _bits(_arith(_cls))
     _g[_name] = _cls
 
 
+@_bits
 @_arith
 class bool(int, generic):
     """np.bool_ (an int subclass here; NumPy's is not, but it compares the same)."""
@@ -326,6 +349,9 @@ bool_ = bool  # NumPy 2 calls it np.bool, with np.bool_ an alias
 @_arith
 class complex128(complex, complexfloating):
     __slots__ = ()
+    # (a real complex subclass in NumPy too: the builtin operators' usual order
+    # already gives NumPy's result, so not the scalars' reflected-first rule)
+    _pyjs_numpy_scalar = False
     __hash__ = complex.__hash__
 
     def __repr__(self):
@@ -643,6 +669,8 @@ def identity(n, dtype=None, *, like=None):
 
 def diag(v, k=0):
     v = asarray(v)
+    if v.ndim != 1 and v.ndim != 2:
+        raise ValueError("Input must be 1- or 2-d.")
     if v.ndim == 1:
         n = v.shape[0] + _builtins.abs(k)
         out = zeros((n, n), v.dtype)
@@ -652,11 +680,35 @@ def diag(v, k=0):
     return diagonal(v, k)
 
 
+def _c_int_arg(x):
+    # (an integer argument read into a C int, as NumPy's argument parsing reads diagonal's offset and axes)
+    x = _operator.index(x)
+    if not -2 ** 63 <= x < 2 ** 63:
+        raise OverflowError("Python int too large to convert to C long")
+    if x >= 2 ** 31:
+        raise OverflowError("signed integer is greater than maximum")
+    if x < -2 ** 31:
+        raise OverflowError("signed integer is less than minimum")
+    return x
+
+
 def diagonal(a, offset=0, axis1=0, axis2=1):
+    # (as NumPy's: axis1 and axis2 normalized, each in its own AxisError's words, and refused when the same; those two
+    # axes removed and the diagonal appended as the last axis)
+    offset, axis1, axis2 = _c_int_arg(offset), _c_int_arg(axis1), _c_int_arg(axis2)
     a = asarray(a)
-    n = _builtins.min(a.shape[0] - _builtins.max(-offset, 0), a.shape[1] - _builtins.max(offset, 0))
-    idx = arange(_builtins.max(n, 0))
-    return a[idx + _builtins.max(-offset, 0), idx + _builtins.max(offset, 0)]
+    if a.ndim < 2:
+        raise ValueError("diag requires an array of at least two dimensions")
+    axis1 = _normalize_axis_index(axis1, a.ndim, "axis1")
+    axis2 = _normalize_axis_index(axis2, a.ndim, "axis2")
+    if axis1 == axis2:
+        raise ValueError("axis1 and axis2 cannot be the same")
+    if (axis1, axis2) != (a.ndim - 2, a.ndim - 1):
+        a = a.transpose([i for i in range(a.ndim) if i != axis1 and i != axis2] + [axis1, axis2])
+    r0, c0 = _builtins.max(-offset, 0), _builtins.max(offset, 0)
+    n = _builtins.max(_builtins.min(a.shape[-2] - r0, a.shape[-1] - c0), 0)
+    idx = arange(n)
+    return a[..., idx + r0, idx + c0]
 
 
 def tri(N, M=None, k=0, dtype=float):
@@ -859,6 +911,15 @@ def _one_out(out):
         raise TypeError("return arrays must be of ArrayType")
     _out_writeable(out)
     return out
+
+
+def _reduction_out(name, a, axis, keepdims, out):
+    """np.sum's out= (and prod's, max's, all's and the others', name being their ufunc's) checked before anything is
+    computed or written, as their ufunc.reduce checks it: read-only refused, then a shape that doesn't fit the result,
+    in NumPy's words, so a refused out is left as it was. Anything but an array is left to the caller"""
+    if isinstance(out, ndarray):
+        _out_writeable(out)
+        _reduce_out_check(name, a, axis, keepdims, out)
 
 
 class _NoValueType:
@@ -1656,6 +1717,7 @@ def _no_identity(a, axis, where, name):
 
 def sum(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, where=True):
     a = asarray(a)
+    _reduction_out("add", a, axis, keepdims, out)
     if initial is None:
         _no_identity(a, axis, where, "add")
     # (where=: the runtime's masked sum, #2088: each run of kept elements summed as NumPy's masked loop sums it)
@@ -1670,6 +1732,7 @@ def sum(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, wh
 def prod(a, axis=None, dtype=None, out=None, keepdims=False, initial=_NoValue, where=True):
     # (initial starts the product, as NumPy's reduction: not a last factor)
     a = asarray(a)
+    _reduction_out("multiply", a, axis, keepdims, out)
     if initial is None:
         _no_identity(a, axis, where, "multiply")
     if initial is _NoValue:
@@ -1817,6 +1880,7 @@ def var(a, axis=None, dtype=None, out=None, ddof=0, keepdims=False, *, where=Tru
             raise ValueError("ddof and correction can't be provided simultaneously.")
         ddof = correction
     a = asarray(a)
+    _reduction_out("add", a, axis, keepdims, out)
     if where is not True or mean is not None:
         return _var(a, axis, dtype, out, ddof, keepdims, where, mean)
     n = _count(a, axis)
@@ -1920,6 +1984,9 @@ def _into_two_steps(a, axis, out, keepdims, is_max, first, loop=None):
 
 
 def amax(a, axis=None, out=None, keepdims=False, initial=None, where=True):
+    # (converted once, for out's check and the reduction alike: an array-like's __array__ called once, as by NumPy)
+    a = asarray(a)
+    _reduction_out("maximum", a, axis, keepdims, out)
     if out is not None and initial is None and where is True:
         r = _into_two_steps(a, axis, out, keepdims, True, False)
         if r is not None:
@@ -1928,6 +1995,9 @@ def amax(a, axis=None, out=None, keepdims=False, initial=None, where=True):
 
 
 def amin(a, axis=None, out=None, keepdims=False, initial=None, where=True):
+    # (converted once, for out's check and the reduction alike: an array-like's __array__ called once, as by NumPy)
+    a = asarray(a)
+    _reduction_out("minimum", a, axis, keepdims, out)
     if out is not None and initial is None and where is True:
         r = _into_two_steps(a, axis, out, keepdims, False, False)
         if r is not None:
@@ -1983,11 +2053,17 @@ def ptp(a, axis=None, out=None, keepdims=False):
 
 
 def all(a, axis=None, out=None, keepdims=False, *, where=True):
-    return _out(_np.all(asarray(a), axis, keepdims), out, "reduce")
+    # (converted once, for out's check and the reduction alike: an array-like's __array__ called once, as by NumPy)
+    a = asarray(a)
+    _reduction_out("logical_and", a, axis, keepdims, out)
+    return _out(_np.all(a, axis, keepdims), out, "reduce")
 
 
 def any(a, axis=None, out=None, keepdims=False, *, where=True):
-    return _out(_np.any(asarray(a), axis, keepdims), out, "reduce")
+    # (converted once, for out's check and the reduction alike: an array-like's __array__ called once, as by NumPy)
+    a = asarray(a)
+    _reduction_out("logical_or", a, axis, keepdims, out)
+    return _out(_np.any(a, axis, keepdims), out, "reduce")
 
 
 def cumsum(a, axis=None, dtype=None, out=None):
@@ -2060,8 +2136,11 @@ def _nan_minmax(a, axis, out, keepdims, initial, where, is_max):
     # (NumPy's nanmax/nanmin reduce with fmax/fmin, the names in their errors; a where mask needs initial first)
     # (the runtime's first-wins fold skips a NaN element itself; only a complex array is filled first)
     name = "fmax" if is_max else "fmin"
+    # (converted once, for out's check and the reduction alike: an array-like's __array__ called once, as by NumPy)
+    a = asarray(a)
+    _reduction_out(name, a, axis, keepdims, out)
     if where is not True:
-        _where_mask(asarray(a), where, axis)  # (checked first, as NumPy's reductions check it, #2088)
+        _where_mask(a, where, axis)  # (checked first, as NumPy's reductions check it, #2088)
     if initial is None and where is not True:
         raise ValueError("reduction operation '%s' does not have an identity, so to use a where mask one has to "
                          "specify 'initial'" % name)
@@ -2106,6 +2185,7 @@ def nanvar(a, axis=None, dtype=None, out=None, ddof=0, keepdims=False, *, where=
     # (as NumPy's: no NaN to skip in another dtype, its var; otherwise the NaNs as 0, the others (kept by where=,
     # #2088) counted, their mean (unless given), each deviation from it in the operand's dtype (a NaN's 0), the kept
     # ones' squares summed (into out if given) and divided by the count less ddof: NaN where that is not above 0)
+    a = asarray(a)  # (converted once: an array-like's __array__ called once, as by NumPy; its layout read below)
     arr, isn = _replace_nan(a, 0)
     if isn is None:
         return var(arr, axis, dtype, out, ddof, keepdims, where=where, mean=None if mean is _NoValue else mean,
@@ -3636,7 +3716,7 @@ def kron(a, b):
 
 
 def trace(a, offset=0, axis1=0, axis2=1, dtype=None, out=None):
-    return sum(diagonal(asarray(a), offset))
+    return sum(diagonal(a, offset, axis1, axis2), -1, dtype, out)
 
 
 # ------------------------------------------------------------------ comparisons and helpers
@@ -4163,11 +4243,11 @@ def _m_searchsorted(self, v, side="left", sorter=None):
 
 
 def _m_diagonal(self, offset=0, axis1=0, axis2=1):
-    return diagonal(self, offset)
+    return diagonal(self, offset, axis1, axis2)
 
 
 def _m_trace(self, offset=0, axis1=0, axis2=1, dtype=None, out=None):
-    return trace(self, offset)
+    return trace(self, offset, axis1, axis2, dtype, out)
 
 
 def _m_repeat(self, repeats, axis=None):

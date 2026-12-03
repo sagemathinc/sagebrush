@@ -39,6 +39,21 @@ ok(run("init", "--data", join(root, "link"), "--admin-email", "a@example.org").s
 ok(run("init", "--data", join(root, "x"), "--admin-email", "not an email").status !== 0, "an admin email outside the canonical form is refused");
 
 // ---- init: once, concurrently one winner
+{
+  // (the lock against another contender's shared lock, which each holds for a moment on its way in: the lock is still
+  // taken, so two at once never both lose it (both inits refused, as BEGIN EXCLUSIVE could); a second taker loses it)
+  const { takeLock } = await import("../cli.ts");
+  const f = join(root, "lock-probe");
+  const other = new Database(f, { create: true });
+  other.exec("BEGIN");
+  other.query("SELECT count(*) FROM sqlite_master").get();
+  const held = takeLock(f);
+  ok(held !== null, "the lock is taken while another contender holds a shared lock on its way in");
+  ok(takeLock(f) === null, "…and a second taker is refused while it is held");
+  other.exec("COMMIT");
+  other.close();
+  held?.close();
+}
 const dir = join(root, "site");
 const [p1, p2] = [0, 1].map(() => new Promise<{ code: number | null; out: string }>((res) => {
   const p = spawn(process.execPath, [CLI, "init", "--data", dir, "--admin-email", "Admin@Example.ORG"], { stdio: ["ignore", "pipe", "pipe"] });
