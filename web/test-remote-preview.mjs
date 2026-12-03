@@ -205,7 +205,7 @@ try {
     await ev("delete window.__pwned; true");
     const py = [
       "import json",
-      "from IPython.display import SVG, display",
+      "from IPython.display import HTML, Markdown, SVG, display",
       "class B:\n    def __init__(s, d): s.d = d\n    def _repr_mimebundle_(s, include=None, exclude=None): return s.d",
       "pic = '<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100%\" height=\"100%\" onload=\"window.__pwned=20\"><rect width=\"10\" height=\"10\"/></svg>'",
       "t2 = lambda text, x: {'type': 'text2', 'text': text, 'mode': '2d', 'position': [x, x]}",
@@ -220,6 +220,8 @@ try {
       "    display(B({'application/vnd.sagebrush.graph+json': json.dumps(g), 'image/svg+xml': pic, 'text/plain': 'graph'}))",
       "display(B({'text/latex': '$\\\\frac{<b>1</b>}{2}$', 'application/vnd.sagebrush.typeset': '1', 'text/plain': 'one half'}))",
       "display(SVG(pic))",
+      "display(HTML('<b id=\"hostc\">c</b><img src=x onerror=\"window.__pwned=26\">'))",
+      "display(Markdown('**mdc** <img src=x onerror=\"window.__pwned=27\">'))",
       "print('done 6c')",
     ].join("\n");
     const o = await runCode(C, py);
@@ -249,12 +251,30 @@ try {
     ok(r.latex && r.latex.text.includes("one half") && !r.latex.katex && !r.latex.tex && !r.latex.bold, `a remote kernel's math is its text form, typeset nowhere in the page (${JSON.stringify(r.latex)})`);
     ok(r.hostHeights.length >= 1 && r.hostHeights.every((h) => h !== null && h > 0 && h < 2000), `a picture sized 100% doesn't grow its frame without end (heights ${JSON.stringify(r.hostHeights)})`);
     ok(/done 6c/.test(o), "and the cell's print came after them");
-    await runCode(C, "print('cleared')");
+    // (each saved with the page's own mark of a host's output, which the next rows load back with this browser's interpreter)
+    const stamps = await ev(`(sagebrush.notebook.snapshot().cells[${C}]?.outputs ?? []).filter((x) => x.output_type !== "stream").map((x) => x.metadata?.sagebrush?.host === true)`);
+    ok(stamps.length === 8 && stamps.every(Boolean), `each of the remote kernel's outputs is saved stamped as a host's (${JSON.stringify(stamps)})`);
   }
 
   // 7. back to This browser
   await ev("(() => { const p = document.querySelector('#kernelpick'); p.value = 'local'; p.dispatchEvent(new Event('change')); return true; })()");
   await untilStatus("/ready \\(sagebrush/.test(document.querySelector('#status').textContent) || !/Remote compute/.test(document.querySelector('#status').textContent)");
+  {
+    // (the remote kernel's outputs, loaded again with this browser's interpreter bound: a reload or a reopened notebook
+    //  (load) and a synced copy (applyRemote) draw each stamped one isolated, whatever the kernel now; never in this DOM)
+    const box = `sagebrush.notebook.cells()[${C}].el.querySelector('.out')`;
+    const look = `(() => { const b = ${box}; return { hosts: b.querySelectorAll('sb-host-output').length, figs: b.querySelectorAll('figure').length,
+      inline: b.querySelectorAll('.html-out, .md-out').length, hostc: !!document.getElementById('hostc'), pics: b.querySelectorAll('svg rect[width="10"], svg[onload]').length,
+      imgs: b.querySelectorAll('img[src="x"], img[onerror]').length, katex: !!b.querySelector('.katex, [data-tex]') }; })()`;
+    for (const [how, call] of [["reloaded (load)", "load"], ["synced (applyRemote)", "applyRemote"]]) {
+      await ev(`(() => { const d = JSON.parse(JSON.stringify(sagebrush.notebook.snapshot())); sagebrush.notebook.${call}(d${call === "applyRemote" ? ", false" : ""}); return true; })()`);
+      await until(`${box} && ${box}.querySelectorAll('figure').length === 4`, 20000);
+      await sleep(1500);
+      const r = await ev(look);
+      ok(r.hosts >= 4 && r.inline === 0 && !r.hostc && r.pics === 0 && r.imgs === 0 && !r.katex, `the remote kernel's outputs ${how} with this browser's interpreter: each isolated, none of its markup in the page (${JSON.stringify(r)})`);
+    }
+    ok((await ev("typeof window.__pwned")) === "undefined", "and no script of the kernel's ran in the page after either");
+  }
   const o7 = await runCode(C, "print(secret)");
   ok(/local only/.test(o7), `This browser again: the browser's interpreter, with its own variables (${JSON.stringify(o7.slice(0, 80))})`);
   // 8. another notebook opened while the Connect sheet is up: the sheet is settled, nothing connects, the picker is This browser

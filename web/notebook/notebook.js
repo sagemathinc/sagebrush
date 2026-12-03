@@ -237,6 +237,7 @@ export function createNotebook(root, opts = {}) {
   installPlotTip();
   // the interpreter; a page may give each notebook its own (setKernel)
   let kernel = opts.kernel ?? null;
+  let drawingHost = false; // (the output being drawn is a host's: appendDisplay)
   const asset = (name) => opts.assetUrl?.(name) ?? new URL(name, new URL(opts.assetBase ?? "./", location.href)).href;
   let mode = opts.mode ?? "python";
   let meta = {}; // the document's other fields (name, ...), kept as they are
@@ -376,7 +377,7 @@ export function createNotebook(root, opts = {}) {
     box.appendChild(el);
     // (a remote kernel's math stays its text: KaTeX would parse a host's TeX on this page's origin, which holds the
     //  device's keys (#3539); typeset in the isolated frame is the follow-up. A local kernel's is the person's own.)
-    if (kernel?.remote) return;
+    if (drawingHost) return;
     m.dataset.tex = tex;
     typesetMath(el);
   }
@@ -390,7 +391,7 @@ export function createNotebook(root, opts = {}) {
   }
   // Markdown output (mo.md, IPython.display.Markdown): drawn as Markdown cells are
   function appendMarkdown(box, b) {
-    if (kernel?.remote) return appendHostOutput(box, b, "html", renderMarkdown(b["text/markdown"], { highlight: mdHighlight, remote: false, pixels }));
+    if (drawingHost) return appendHostOutput(box, b, "html", renderMarkdown(b["text/markdown"], { highlight: mdHighlight, remote: false, pixels }));
     const el = h("div", "md-out");
     el.sbBundle = { "text/markdown": b["text/markdown"], "text/plain": b["text/plain"] ?? b["text/markdown"] };
     // (no images from other sites: code made this, and an image's address could carry away what it read)
@@ -403,7 +404,7 @@ export function createNotebook(root, opts = {}) {
   // other sites
   function appendHtml(box, b) {
     // (sanitized here as a string, never put in this DOM, with this document's pixels; the shell sanitizes it again)
-    if (kernel?.remote) return appendHostOutput(box, b, "html", safeHtml(b["text/html"], { remote: false, pixels }));
+    if (drawingHost) return appendHostOutput(box, b, "html", safeHtml(b["text/html"], { remote: false, pixels }));
     const el = h("div", "html-out");
     el.sbBundle = { ...b };
     el.innerHTML = safeHtml(b["text/html"], { remote: false, pixels });
@@ -465,8 +466,15 @@ export function createNotebook(root, opts = {}) {
   // (md: the display's metadata, Jupyter's: a picture's width and height to show it at, a PNG drawn at twice its
   // size, lib/_graphics.py; taken only as finite positive numbers, pictureShownSize)
   // (`result`: the run's value, Jupyter's execute_result: its element marked so, sbResult)
+  // (a host's output, drawn isolated (drawingHost): one a remote kernel sends now, or one saved as a host's, stamped
+  //  metadata.sagebrush.host by this page when it drew it, so a reload, a reopened notebook or a synced copy, with
+  //  this browser's interpreter bound, still never puts it in the page's DOM; a host may only add the stamp, which
+  //  isolates more, never less)
   function appendDisplay(box, b, md, result = false) {
     const before = box.lastElementChild;
+    const host = !!kernel?.remote || md?.sagebrush?.host === true;
+    const outer = drawingHost;
+    drawingHost = host;
     try {
       drawDisplay(box, b, md);
     } catch (e) {
@@ -476,13 +484,18 @@ export function createNotebook(root, opts = {}) {
       el.textContent = `(this output couldn't be shown: ${String(e?.message ?? e).slice(0, 200)})` + (plain ? "\n" + plain : "");
       el.style.whiteSpace = "pre-wrap";
       box.appendChild(el);
+    } finally {
+      drawingHost = outer;
     }
     // (the display as it came, for saving: every MIME type in its bundle and its metadata, whatever the element drawn
     //  shows of it (a figure shows its picture, Markdown its text): saveOutputs saves these, not only what was drawn)
     const el = box.lastElementChild;
     if (el && el !== before) {
       el.sbFull = { ...b };
-      if (md && typeof md === "object" && Object.keys(md).length) el.sbMd = md;
+      const meta = md && typeof md === "object" && !Array.isArray(md) ? md : {};
+      const sb = meta.sagebrush && typeof meta.sagebrush === "object" && !Array.isArray(meta.sagebrush) ? meta.sagebrush : {};
+      const kept = host ? { ...meta, sagebrush: { ...sb, host: true } } : meta;
+      if (Object.keys(kept).length) el.sbMd = kept;
       if (result) el.sbResult = true;
     }
   }
@@ -494,7 +507,7 @@ export function createNotebook(root, opts = {}) {
     // (a remote kernel's 3D scene or graph: our viewer over its data, its labels as text; its SVG never in this page,
     //  drawn in the isolated frame only when no view could be shown)
     const graphData = typeof b[GRAPH] === "string" || (b[GRAPH] && typeof b[GRAPH] === "object") ? b[GRAPH] : null;
-    if (svg && kernel?.remote && (b[SCENE3D] || graphData !== null)) {
+    if (svg && drawingHost && (b[SCENE3D] || graphData !== null)) {
       const scene = !!b[SCENE3D];
       fig.classList.add(scene ? "plot3d" : "plotgraph");
       fig.sbBundle = scene ? { [SCENE3D]: b[SCENE3D], "image/svg+xml": b["image/svg+xml"], "text/plain": b["text/plain"] ?? "3D plot" }
@@ -527,7 +540,7 @@ export function createNotebook(root, opts = {}) {
     // (WebP: a board's previews of pictures, web/board/preview.ts)
     const raster = ["image/png", "image/jpeg", "image/webp"].map((t) => [t, b[t]]).find(([, v]) => typeof v === "string") ?? null;
     // (the picture safeSvg made, with this document's pixels, serialized: never put in this DOM)
-    if (svg && kernel?.remote) return appendHostOutput(box, b, "svg", new XMLSerializer().serializeToString(svg));
+    if (svg && drawingHost) return appendHostOutput(box, b, "svg", new XMLSerializer().serializeToString(svg));
     if (svg) {
       fig.appendChild(svg);
       if (svg.classList.contains("sb-anim")) player(fig, svg);

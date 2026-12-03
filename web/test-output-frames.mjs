@@ -651,6 +651,21 @@ try {
     const pe = await ev(`until(() => events.find((e) => e.area === "p1" && (e.type === "committed" || e.type === "error")), 6000)`);
     ok(pe?.type === want, `under the app's page policy ${page === "app.html" ? "listing the shell's hash, a render commits" : "without the shell's hash, the shell doesn't run and the render ends with text"}: ` + JSON.stringify(pe));
   }
+  // ---- the shell starts only in a frame of opaque origin: on the app's page, whose policy admits its script, a frame
+  // without the sandbox (the app's own origin) runs it and it takes no port, so it never answers; sandboxed, it does
+  {
+    await send("Page.navigate", { url: `${appOrigin}/app.html` });
+    await sleep(200);
+    for (let i = 0; i < 200 && !(await ev("window.ready === true").catch(() => false)); i++) await sleep(50);
+    const answered = (sandbox) => ev(`new Promise((done) => {
+      const f = document.createElement("iframe");
+      if (${JSON.stringify(sandbox)} !== null) f.setAttribute("sandbox", ${JSON.stringify(sandbox)});
+      f.onload = () => { const c = new MessageChannel(); c.port1.onmessage = (m) => done(String(m.data).slice(0, 80)); f.contentWindow.postMessage({ sbOutIso: 1 }, "*", [c.port2]); setTimeout(() => done(null), 2500); };
+      f.srcdoc = SHELL; document.body.append(f);
+    })`);
+    const plain = await answered(null), boxed = await answered("allow-scripts");
+    ok(plain === null && /ready/.test(boxed ?? ""), `the shell starts only in a frame of opaque origin: unsandboxed on the app's origin it never answers (${plain}); sandboxed it is ready (${boxed})`);
+  }
   ws.close();
 } catch (e) {
   ok(false, "threw: " + (e?.stack ?? e));

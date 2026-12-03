@@ -75,14 +75,22 @@ for (const [file, allowed] of Object.entries(ALLOWED)) {
   const src = readFileSync(join(here, "notebook", "notebook.js"), "utf8");
   const body = (name) => { const i = src.indexOf(`function ${name}(`); return i < 0 ? null : src.slice(i, src.indexOf("\n  }\n", i)); };
   for (const [name, sink, guard] of [
-    ["appendHtml", "el.innerHTML", "if (kernel?.remote) return appendHostOutput("],
-    ["appendMarkdown", "el.innerHTML", "if (kernel?.remote) return appendHostOutput("],
-    ["appendLatex", "typesetMath(el)", "if (kernel?.remote) return;"],
-    ["drawDisplay", "fig.appendChild(svg)", "if (svg && kernel?.remote"],
+    ["appendHtml", "el.innerHTML", "if (drawingHost) return appendHostOutput("],
+    ["appendMarkdown", "el.innerHTML", "if (drawingHost) return appendHostOutput("],
+    ["appendLatex", "typesetMath(el)", "if (drawingHost) return;"],
+    ["drawDisplay", "fig.appendChild(svg)", "if (svg && drawingHost"],
   ]) {
     const b = body(name);
     const g = b?.indexOf(guard) ?? -1, s = b?.indexOf(sink) ?? -1;
     ok(b && g >= 0 && s > g, `S-2 notebook.js ${name}: a remote kernel's output is turned away (${guard.trim()}) before ${sink}`, { found: !!b, guard: g, sink: s });
+  }
+  // (a host's output is one a remote kernel sends now, or one stamped as a host's when this page drew it: a reload or a
+  //  synced copy, with this browser's interpreter bound, still draws it isolated; and every host output is stamped)
+  {
+    const b = body("appendDisplay") ?? "";
+    const set = b.indexOf("const host = !!kernel?.remote || md?.sagebrush?.host === true;"), use = b.indexOf("drawingHost = host;"), draw = b.indexOf("drawDisplay(box, b, md)");
+    ok(set >= 0 && use > set && draw > use && /finally \{\s*drawingHost = outer;/.test(b) && /host \? \{ \.\.\.meta, sagebrush: \{ \.\.\.sb, host: true \} \}/.test(b),
+      "S-2 notebook.js appendDisplay: an output is drawn as a host's when a remote kernel sent it or it was saved stamped as one; each host output is stamped for saving", { set, use, draw });
   }
   // (every markup sink in notebook.js, by its line's start, and what it carries: never a kernel's string unescaped)
   const MARKUP = [
