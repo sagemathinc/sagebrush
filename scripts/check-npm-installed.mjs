@@ -4,7 +4,8 @@
 // its tests with "Cannot find module 'miniflare'", where it should have failed in setup).  This makes such an
 // install a setup failure that names what is missing.
 //
-// For npm's default (hoisted) layout, as CI installs; a linked install (node_modules/.store) is refused, named.
+// For npm's default (hoisted) layout, as CI installs: the lockfile's paths are that layout's.  (npm's linked strategy
+// keeps most packages only in node_modules/.store, so its install would read as missing here; CI never uses it.)
 // Checked: each lockfile entry under node_modules/ (lockfileVersion 2 or 3) that isn't optional: its directory's
 // package.json exists (a link entry: a symlink, its target there), and its version is the locked one.  Optional
 // entries (a platform's own binaries, which npm rightly skips elsewhere) may be absent, but not partly there.
@@ -20,9 +21,6 @@ export function check(dir) {
   if (!existsSync(lockPath)) return [`${lockPath}: no lockfile`];
   const lock = JSON.parse(readFileSync(lockPath, "utf8"));
   if (!(lock.lockfileVersion >= 2) || typeof lock.packages !== "object") return [`${lockPath}: lockfileVersion ${lock.lockfileVersion}, not 2 or 3 (no "packages")`];
-  // (the lockfile's paths are the default, hoisted layout's; npm's linked strategy keeps most packages only in
-  // node_modules/.store, so every path here would read as missing: say so, rather than list them all)
-  if (existsSync(join(dir, "node_modules", ".store"))) return [`${dir}: installed with npm's linked strategy (node_modules/.store); this check reads npm's default (hoisted) layout, as CI installs`];
   const problems = [];
   for (const [key, entry] of Object.entries(lock.packages)) {
     if (!key.startsWith("node_modules/") && !key.includes("/node_modules/")) continue;

@@ -72,9 +72,10 @@ try {
   // (npm's linked install strategy: a package is a symlink into its store; the store entry gone leaves it dangling)
   ok(/workerd-linux-arm64: no package\.json \(an optional package installed partly, a dangling link\)/.test(first(install(FULL, { dangling: ["node_modules/workerd-linux-arm64"] }))), "an optional package whose linked-install symlink dangles fails (Codex review)");
   {
-    const linked = install(FULL);
-    mkdirSync(join(linked, "node_modules", ".store"), { recursive: true });
-    ok(/installed with npm's linked strategy/.test(first(linked)) && check(linked).length === 1, "a linked install (node_modules/.store) is refused once, by name, not listed package by package");
+    // (a node_modules/.store directory alone, as a postinstall's npm cache can make, says nothing: Codex review)
+    const cached = install(FULL);
+    mkdirSync(join(cached, "node_modules", ".store"), { recursive: true });
+    ok(first(cached) === "ok", "a complete install with a node_modules/.store directory in it (an npm cache) passes");
   }
   ok(/@scope\/tool: a dangling link/.test(first(install(without("node_modules/@scope/tool"), { dangling: ["node_modules/@scope/tool"] }))), "a required package whose linked-install symlink dangles fails, named as such");
   ok(/no lockfile/.test(first(install(FULL, { lock: null }))), "no lockfile fails");
