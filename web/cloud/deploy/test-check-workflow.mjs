@@ -9,7 +9,7 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { check, checkTokenScript, runnerPolicy, RUNNER_ALLOWED } from "./check-workflow.mjs";
+import { check, checkTokenScript, checkKeysScript, runnerPolicy, RUNNER_ALLOWED } from "./check-workflow.mjs";
 import { enabledFrom } from "../auto-dev/flag.mjs";
 
 const real = readFileSync(new URL("../../../.github/workflows/cloud-dev.yml", import.meta.url), "utf8");
@@ -83,8 +83,12 @@ test("r3: an R2 credential or the engine publisher anywhere: refused; the engine
   refuses(once('            node web/cloud/deploy/dev-state.mjs recover "$RUNNER_TEMP/prior.json" "$RUNNER_TEMP/after.json" "$OUT" || true\n', ""), /no recovery/);
   // (SEC's H1, H2: the write-ahead attempt before cf deploy; cf deploy with this run's own message, exactly)
   refuses(once('          node web/cloud/deploy/attempt.mjs start "$RUNNER_TEMP/plan/decision.json" "$RUNNER_TEMP/prior.json" "$RUNNER_TEMP/attempt.json"\n', ""), /no write-ahead attempt record/);
-  refuses(once(' --message "$AUTO_DEV_MESSAGE")', ")"), /doesn't carry this run's message/);
-  refuses(once("      AUTO_DEV_MESSAGE: auto-dev run ${{ github.run_id }} attempt ${{ github.run_attempt }}\n", "      AUTO_DEV_MESSAGE: auto-dev run 1 attempt 1\n"), /isn't exactly this run's/);
+  // (the site's cf deploy: the keys Worker's, in keys-dev, carries the message too)
+  refuses(once('--secrets-file "$S/dev-secrets.json" --message "$AUTO_DEV_MESSAGE")', '--secrets-file "$S/dev-secrets.json")'), /doesn't carry this run's message/);
+  // (the deploy job's: keys-dev has its own)
+  const site = real.replace(/(\n  deploy:\n[\s\S]*?\n      AUTO_DEV_MESSAGE: )auto-dev run \$\{\{ github\.run_id \}\} attempt \$\{\{ github\.run_attempt \}\}\n/, "$1auto-dev run 1 attempt 1\n");
+  assert.notEqual(site, real);
+  refuses(site, /isn't exactly this run's/);
   // (a failed record after a good deploy is never rolled back: r3 §6)
   assert.match(real, /if \[ "\$STEP" = record-success \]; then\n[^\n]*\n {12}printf '%s\\n' '\{"outcome":"unknown","deployed":"true","halt":true,/);
 });
@@ -242,6 +246,11 @@ test("CODEOWNERS: its patterns, as GitHub reads these", () => {
   const owned = ownedBy("/a/b/ @x\n/c/*.yml @x\n/d/e.mjs @x\n**/m/ @x\n# /z/ @x\n");
   for (const f of ["a/b/c.mjs", "a/b/d/e.mjs", "c/cloud-dev.yml", "d/e.mjs", "q/m/0001.sql", "m/x"]) assert.ok(owned(f), f);
   for (const f of ["a/bc.mjs", "c/d/x.yml", "d/e.mjsx", "z/q", "a/b"]) assert.ok(!owned(f), f);
+  // (a trailing "/**": everything below the directory, as GitHub reads it, and not the directory's name alone)
+  const below = ownedBy("/k/** @x\n");
+  for (const f of ["k/a.ts", "k/src/dev.ts", "k/.gitignore"]) assert.ok(below(f), f);
+  for (const f of ["k", "kx/a.ts", "a/k/b.ts"]) assert.ok(!below(f), f);
+  for (const f of ["web/cloud/keys/keys.ts", "web/cloud/keys/src/dev.ts", "web/cloud/keys/cloudflare.config.ts"]) assert.ok(ownedBy(CODEOWNERS)(f), f);
 });
 test("every script a secret-holding step of the cloud workflows runs, with its imports, is owned; a step reaching an unowned one is refused", () => {
   const owned = ownedBy(CODEOWNERS);
@@ -275,4 +284,62 @@ test("the guard: no workflow but the cloud's names a deploy environment (literal
     "cloud-y.yaml": "jobs:\n  z:\n    environment: dev\n",
   });
   assert.deepEqual(bad.map((x) => x.split(":")[0]).sort(), ["a.yml", "b.yml", "c.yml", "ci.yml", "cloud-y.yaml", "d.yml", "f.yml", "g.yml", "h.yml", "j.yml", "k.yml"]);
+});
+
+// ---- the keys Worker (keys-dev): fail-safe, after the site's deploy succeeded
+const keysJob = jobOf(real, "keys-dev");
+const KEYS_CF_STEP = keysJob.slice(keysJob.indexOf("      - name: deploy the DEV keys Worker"), keysJob.indexOf("      - name: the keys Worker's live version"));
+const SITE_CHECKS = "      - name: the deployed engine, the smoke checks, the served release and stamp, and the secret names\n";
+test("keys-dev: the real job is clean, and keys-dev.mjs reads and reports only", () => {
+  assert.ok(KEYS_CF_STEP.includes("deploy --prebuilt --mode dev"), KEYS_CF_STEP);
+  assert.match(keysJob, /\n    needs: \[plan, build, deploy\]\n    if: needs\.deploy\.result == 'success'\n/);
+  const src = readFileSync(new URL("./keys-dev.mjs", import.meta.url), "utf8");
+  assert.deepEqual(checkKeysScript(src), []);
+  assert.match(checkKeysScript(src.replace("open: false", "open: true")).join(), /may open an auto-dev issue/);
+  assert.match(checkKeysScript(src + "\nawait cf.rollbackTo(v);\n").join(), /rolls back/);
+  assert.match(checkKeysScript(src + '\nimport { writeRecord } from "./records.mjs";\n').join(), /writes a record/);
+});
+test("keys-dev: a keys step in the site's deploy job (before its checks, or anywhere there) is refused", () => {
+  // (the keys cf deploy moved into deploy, before the site's post-deploy checks)
+  refuses(once(SITE_CHECKS, KEYS_CF_STEP + SITE_CHECKS), /job deploy names the keys Worker/);
+  // (or after them, still in the site's job: its failure or cancellation would reach the site's recovery)
+  refuses(once("      - name: record the deploy (the next baseline)\n", KEYS_CF_STEP + "      - name: record the deploy (the next baseline)\n"), /job deploy names the keys Worker/);
+  refuses(once('          node web/cloud/deploy/check-artifact.mjs "$RUNNER_TEMP/release" "${{ needs.plan.outputs.main }}" "${{ needs.plan.outputs.core }}" "${{ github.run_id }}"\n', '          node web/cloud/deploy/check-artifact.mjs "$RUNNER_TEMP/release" "${{ needs.plan.outputs.main }}" "${{ needs.plan.outputs.core }}" "${{ github.run_id }}"\n          node web/cloud/deploy/keys-dev.mjs health "$RUNNER_TEMP/keys"\n'), /job deploy names the keys Worker/);
+});
+test("keys-dev: before the site's deploy succeeded, or something waiting on it: refused", () => {
+  for (const to of ["    if: always()\n", "    if: needs.deploy.result != 'failure'\n", "    if: needs.build.result == 'success'\n", ""]) {
+    refuses(once("    if: needs.deploy.result == 'success'\n", to), /keys-dev's if: is/);
+  }
+  refuses(once("    needs: [plan, build, deploy]\n    if: needs.deploy.result == 'success'\n", "    needs: [plan, build]\n    if: needs.deploy.result == 'success'\n"), /doesn't need exactly \[plan, build, deploy\]/);
+  refuses(inJob(real, "record-stop", (b) => b.replace("\n    needs: plan\n", "\n    needs: [plan, keys-dev]\n")), /job record-stop needs keys-dev/);
+  refuses(inJob(real, "keys-dev", () => ""), /no keys-dev job/);
+});
+test("keys-dev: a keys step that can fail the job, a job that can fail the run, a recovery: refused", () => {
+  refuses(inJob(real, "keys-dev", (b) => b.replace("\n    continue-on-error: true\n", "\n")), /job keys-dev doesn't continue on error/);
+  // (each step's continue-on-error, removed alone)
+  const steps = keysJob.split(/\n(?= {6}- )/).slice(1);
+  assert.ok(steps.length >= 8, String(steps.length));
+  for (const st of steps) {
+    assert.ok(st.includes("\n        continue-on-error: true\n"), st.slice(0, 80));
+    refuses(inJob(real, "keys-dev", (b) => b.replace(st, st.replace("\n        continue-on-error: true\n", "\n"))), /doesn't continue on error: it could fail the job/);
+  }
+  refuses(inJob(real, "keys-dev", (b) => b.replace("        if: always()\n", "        if: failure() || cancelled()\n")), /runs on failure\(\) or cancelled\(\)/);
+  refuses(inJob(real, "keys-dev", (b) => b.replace('          node web/cloud/deploy/keys-dev.mjs report "$RUNNER_TEMP/keys"\n', '          node web/cloud/deploy/keys-dev.mjs report "$RUNNER_TEMP/keys"\n          node web/cloud/deploy/record.mjs failure x y z\n')), /records, recovers or rolls back/);
+  refuses(inJob(real, "keys-dev", (b) => b.replace('          node web/cloud/deploy/keys-dev.mjs report "$RUNNER_TEMP/keys"\n', '          node web/cloud/deploy/keys-dev.mjs report "$RUNNER_TEMP/keys"\n          node web/cloud/deploy/dev-state.mjs recover a b c\n')), /records, recovers or rolls back/);
+});
+test("keys-dev: a secrets file, another secret, install scripts, another deploy: refused", () => {
+  refuses(inJob(real, "keys-dev", (b) => b.replace(' --message "$AUTO_DEV_MESSAGE")', ' --secrets-file x.json --message "$AUTO_DEV_MESSAGE")')), /secrets file/);
+  refuses(inJob(real, "keys-dev", (b) => b.replace("          SCAN_NAMES: CLOUDFLARE_API_TOKEN\n", "          SESSION_KEY: ${{ secrets.SESSION_KEY }}\n          SCAN_NAMES: CLOUDFLARE_API_TOKEN\n")), /secret SESSION_KEY in job keys-dev/);
+  refuses(inJob(real, "keys-dev", (b) => b.replace("run: cd web/cloud/site && npm ci --ignore-scripts", "run: cd web/cloud/site && npm ci")), /keys-dev's npm ci without --ignore-scripts/);
+  refuses(inJob(real, "keys-dev", (b) => b.replace(" deploy --prebuilt --mode dev --message", " deploy --message")), /exactly one cf deploy --prebuilt --mode dev/);
+  refuses(inJob(real, "keys-dev", (b) => b.replace("\n    environment: dev\n", "\n")), /job keys-dev's environment is undefined/);
+  // (it holds the DEV token: a fixed GitHub-hosted image only)
+  for (const to of [VAR, SELF]) assert.ok(runnerPolicy(inJob(real, "keys-dev", runsTo(to)), RUNNER_ALLOWED["cloud-dev.yml"]).some((x) => x.startsWith("job keys-dev runs on ")), to);
+});
+test("keys-dev: the scripts it runs with the DEV token, and what they import, are owned; unowned, refused", () => {
+  const owned = ownedBy(CODEOWNERS);
+  assert.deepEqual(secretClosure(real, readRepo, owned), []);
+  const less = ownedBy(CODEOWNERS.replace(/^\/web\/cloud\/deploy\/ .*$/m, ""));
+  const p = secretClosure(real, readRepo, less).join("\n");
+  assert.match(p, /job keys-dev runs web\/cloud\/deploy\/keys-dev\.mjs with its secrets, and CODEOWNERS doesn't list it/);
 });

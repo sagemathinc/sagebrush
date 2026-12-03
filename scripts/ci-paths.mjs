@@ -262,12 +262,14 @@ const wasmBuildPaths = [
 // file the job reads belongs here, with a case in test/ci-paths.test.ts.
 const cpythonPaths = [
   /^engine\//, /^lib\//, /^sage-tests\//, /^Cargo(?:\.lock|\.toml)$/,
-  /^scripts\/sync-python-package\.sh$/, /^scripts\/ci-cpus\.sh$/, /^test\/limit-sites\.json$/, /^scripts\/clippy\//,
+  /^scripts\/sync-python-package\.sh$/, /^scripts\/docs-index-lines\.mjs$/, /^scripts\/ci-cpus\.sh$/, /^test\/limit-sites(\.json$|\/)/, /^scripts\/clippy\//,
   /^web\/workspace\/schema\.json$/, /^web\/workspace\/paths\.ts$/,
   // (the page's own modules that test_pairing.py's remote tests run under bun: the page tunnel's end-to-end case
   // (web/notebook/test-pair-runner.mjs) and the terminal page (engine/py/remote_terminal_page.mjs), and what they import)
   /^web\/notebook\/(?:pair-tunnel|remote-client|remote-kernel|remote-terminal)\.js$/, /^web\/notebook\/test-pair-runner\.mjs$/,
   /^src\/wave-policy\.ts$/,
+  // (bench/core: its tests run in engine-cpython, test_expected_inputs.py against the engine wheel)
+  /^bench\/core\//,
 ];
 // The WebKit job's inputs (plan-kedlaya-webkit-ci r4: detection, the
 // production refusal and Stop of Kedlaya's Frobenius matrix in Playwright's
@@ -352,7 +354,7 @@ const webkit = event === "merge_group" || event === "workflow_dispatch" || event
 // its WEB set included, selects this job, and the files the job reads)
 const censusPaths = [
   /^engine\//, /^lib\//, /^src\//, /^web\/workspace\/sync-ledger\.ts$/, /^web\/notebook\/text-overlap\.ts$/, /^web\/stall-fetch\.js$/,
-  /^test\/limit-sites\.json$/, /^test\/limit-sites-baseline\.txt$/, /^test\/limit_sites\.py$/, /^test\/limits\.test\.ts$/,
+  /^test\/limit-sites(\.json$|\/)/, /^test\/limit-sites-baseline\.txt$/, /^test\/limit_sites\.py$/, /^test\/limits\.test\.ts$/, /^test\/limit-registry\.ts$/,
   // (the baseline sweep's files and tooling, which the census's check reads: plan-limit-sites-sweep-r3)
   /^test\/limit-sweep\//, /^test\/limit_sweep\.py$/, /^test\/limit_sweep_cases\.py$/,
   // (the unsafe boundary's check, C-2c-ii scope r4 section 1.3: every build input it scans, from the one
@@ -374,8 +376,8 @@ const unsafeSweepPaths = [
   /^\.github\/workflows\/ci\.yml$/,
 ];
 const unsafeSweep = full || matches(unsafeSweepPaths);
-// The engine's full passes (engine-node, engine-language, engine-modes: the Node, language and mode suites again, on the
-// engine built in this run): every master or track/** integration push, a pull request whose changes rebuild the engine (wasm_build), and the
+// The engine's full passes (node-tests and language-node on the engine built in this run, with the CLI and engine-wasm's
+// smoke first; engine-modes: the mode suites again on it): every master or track/** integration push, a pull request whose changes rebuild the engine (wasm_build), and the
 // long tier.  Another pull request's engine is byte-identical to the published pin its ordinary suites already ran on,
 // so the pass would repeat them.  engine-wasm, which they need, still runs where it did (engine_smoke: the engine's
 // changes, the full tier and a pull request touching the engine's runtime, src/runtime/); a pull request's passes only
@@ -424,17 +426,22 @@ const webGroups = [
   ["remote-preview", webRuntime || suiteGroups.has("remote-preview")],
   ["space", webRuntime || inArea("space") || suiteGroups.has("space")],
 ].filter(([, selected]) => web && selected).map(([group]) => group);
-// (the web-browser jobs: the selected groups packed into at most four, the CI capacity ruling, Nov 22 2026, the org's 60
+// (the web-browser jobs: the selected groups packed into a few, the CI capacity ruling, Nov 22 2026, the org's 60
 // concurrent jobs; 13 before, most of each its setup.  A job runs its groups in this order, every one even after one
 // failed.  latex is alone: its build has the editor on loopback hosts.  terminal is last in its job: it rebuilds
 // web/dist with the bash set.  notebook and remote-preview are apart since Nov 24 2026: notebook, remote-preview, space
 // and terminal in one job took 21.5 min (10.1 + 7.6 + 0.5 + 3.3), the longest job of a merge_group run; split, notebook
-// with space and remote-preview with terminal are about 11 each.  Every group is in exactly one job:
-// test/ci-paths.test.ts)
+// with space and remote-preview with terminal are about 11 each.  Since Dec 1 2026 six jobs (the throughput plan:
+// the queue's wall time is its longest job).  Board's one job took 17.9 min of a merge_group run (median of 30; its
+// groups board-a 3.2 with the bench 0.7, board-b 5.8, board-c 4.1, board-unit 1.2, preload 1.9), now two of about 8
+// and 9; remote-terminal's 13.1 (remote-preview 8.7, terminal 3.7 with its two rebuilds) two of about 9 and 6, space
+// before terminal; notebook, 10.0, alone, the longest.  Every group is in exactly one job: test/ci-paths.test.ts)
 export const WEB_BUCKETS = [
-  ["board", ["board-a", "board-b", "board-c", "board-unit", "preload"]],
-  ["notebook", ["notebook", "space"]],
-  ["remote-terminal", ["remote-preview", "terminal"]],
+  ["board", ["board-a", "board-c"]],
+  ["board-b", ["board-b", "board-unit", "preload"]],
+  ["notebook", ["notebook"]],
+  ["remote-preview", ["remote-preview"]],
+  ["terminal", ["space", "terminal"]],
   ["latex", ["latex"]],
 ];
 const webMatrix = WEB_BUCKETS
@@ -548,6 +555,12 @@ if (prLight) {
 // (the LaTeX group's caps, checked only in web-artifacts: a pull request changing the group's inputs keeps that job,
 // light or not; elsewhere it follows the full tier, as before)
 outputs.latex_budget = event === "pull_request" && matches(latexBudgetPaths);
+// node-tests on every pull request, whatever it changes and light or not (William, Dec 2 2026: node-tests and the former
+// engine-node, now one job (#3290), were 72% of the failed merge groups in a week, each a pull request whose
+// affected-only run had skipped them, e.g. #3307's deleted file another suite read; it runs on GitHub's runners, free
+// for a public repository).  Elsewhere it follows node and engine_full as before.  A pull request that doesn't rebuild
+// the engine runs it on the published pins, which are its engine byte for byte.
+outputs.node_tests = outputs.node || outputs.engine_full || event === "pull_request";
 outputs.pr_light = prLight;
 // The desktop app's build in app.yml (its page, then Linux, macOS and Windows: about 27 job-minutes) under PR CI light:
 // a light pull request builds it only when it changes the app itself (app/, the pins it bundles, app.yml); its merge
