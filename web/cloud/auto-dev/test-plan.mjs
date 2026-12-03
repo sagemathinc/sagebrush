@@ -256,7 +256,7 @@ test("plan: decides only for the commit its scripts came from", async () => {
   assert.equal((await planCycle({ ...fakeApi(world()), git: git(), repo: REPO, nOf, checkoutHead: M })).main, M);
 });
 test("plan CLI: CHECKOUT_HEAD is required", () => {
-  const p = new URL("./plan.mjs", import.meta.url).pathname;
+  const p = fileURLToPath(new URL("./plan.mjs", import.meta.url));
   for (const extra of [{}, { CHECKOUT_HEAD: "" }, { CHECKOUT_HEAD: "abc" }]) {
     const r = spawnSync(process.execPath, [p, "/nonexistent"], { env: { PATH: process.env.PATH, REPO, ...extra }, encoding: "utf8" });
     assert.equal(r.status, 1, JSON.stringify(extra));
@@ -273,7 +273,7 @@ test("outputs: probe only for a deploy that acknowledges a sync change; main and
   const outputs = (deploy, d = {}) => {
     const f = join(dir, "d.json");
     writeFileSync(f, JSON.stringify({ main: M, lock: M, deploy, ...d }));
-    return spawnSync(process.execPath, [new URL("./outputs.mjs", import.meta.url).pathname, f], { encoding: "utf8" });
+    return spawnSync(process.execPath, [fileURLToPath(new URL("./outputs.mjs", import.meta.url)), f], { encoding: "utf8" });
   };
   const ok = (deploy) => { const r = outputs(deploy); assert.equal(r.status, 0, r.stderr); return Object.fromEntries(r.stdout.trim().split("\n").map((l) => l.split("="))); };
   assert.equal(ok({ action: "deploy", probe: true, sync: SY }).probe, "yes");
@@ -284,4 +284,20 @@ test("outputs: probe only for a deploy that acknowledges a sync change; main and
   assert.deepEqual(Object.keys(ok({ action: "deploy" })).sort(), ["core", "deploy_action", "main", "probe"]);
   assert.match(outputs({ action: "deploy" }, { lock: OLD }).stderr, /main and core differ/);
   assert.match(outputs({ action: "merge" }).stderr, /unknown action/);
+});
+
+test("master's own push run carries every required job: ci-paths' DEV deploy gate runs exactly these web-sync shards", () => {
+  // (a master push the merge queue already tested, or one changing no web path, turns the rest of web-sync off; the gate
+  // (scripts/ci-paths.mjs deploy_gate) keeps these shards, or no master commit would ever be a candidate)
+  const files = join(mkdtempSync(join(tmpdir(), "plan-gate-")), "files.txt");
+  writeFileSync(files, "src/compile.ts\n");
+  // (a file path, not the URL's percent-encoded pathname: a checkout whose path has a space)
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL("../../../scripts/ci-paths.mjs", import.meta.url))], {
+    encoding: "utf8",
+    env: { PATH: process.env.PATH, CI_PATHS_FILES: files, GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master", CI_QUEUE_TESTED: "true" },
+  });
+  assert.equal(r.status, 0, r.stderr);
+  const out = Object.fromEntries(r.stdout.trim().split("\n").map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
+  assert.equal(out.deploy_gate, "true");
+  assert.deepEqual(JSON.parse(out.web_sync_shards).map((s) => `web-sync (${s})`).sort(), [...REQUIRED_JOBS].sort());
 });
