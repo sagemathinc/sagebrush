@@ -2136,7 +2136,7 @@ jobs:
         with:
           bun-version: "1.4.4"
       - run: python3 -m pip install scipy==1.18.1 numpy==2.5.1
-      - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs
+      - run: scripts/ci-pnpm-install.sh && pnpm run build && node scripts/build-cli.mjs
       - name: the corpora, conformance and the doctests on the native engine
         env:
           SAGEBRUSH_TIME_SCALE: "3"
@@ -2192,7 +2192,7 @@ jobs:
       # packages the directory; scripts/sync-python-package.sh)
       - name: the CLI, and the package's documentation indexes
         run: |
-          pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs
+          scripts/ci-pnpm-install.sh && pnpm run build && node scripts/build-cli.mjs
           scripts/sync-python-package.sh
       - name: CPython extension, audit regressions, MCP and Sage
         run: |
