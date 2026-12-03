@@ -128,6 +128,9 @@ const impure = Object.keys(PINS).filter((f) => /^(?:core|channel|client)\//.test
 ok(impure.length === 0, "M-4: the mirror is pure (core/ imports only itself; channel/ itself, the core and @noble's five modules; client/ itself, the core and the channel; no node:, Buffer, process, import.meta, require)", impure);
 {
   // (its controls: each form a module could hide an import in is read, and judged by its directory)
+  // (node:fs spliced in, never written as an import in this file's own text: scripts/temp-dirs.mjs reads a source's
+  //  fs imports from its text, strings included, and would take these modules' bindings for this test's)
+  const FS = ["node", "fs"].join(":");
   const bad = {
     "core/a.mjs": 'import {\n  x,\n  y\n} from\n  "../channel/link.mjs";\n',
     "core/b.mjs": 'export {\n  x } from "@noble/hashes/sha2.js";\n',
@@ -138,11 +141,11 @@ ok(impure.length === 0, "M-4: the mirror is pure (core/ imports only itself; cha
     "client/g.mjs": 'import { x25519 } from "@noble/curves/ed25519.js";\n',
     "client/h.mjs": "import { x } from `./x.mjs`;\n",
     "core/i.mjs": "const s = process.env.X;\n",
-    "core/n.mjs": 'const s = "a//b"; import x from "node:fs";\n',
-    "core/o.mjs": "const s = `x//y`; import x from \"node:fs\";\n",
-    "core/p.mjs": 'const a = "/*"; const m = await import("node:fs"); const b = "*/";\n',
-    "core/q.mjs": "const r = /[\"']/; import x from \"node:fs\";\n",
-    "core/t.mjs": "const t = `/* ${1} */`; import x from \"node:fs\";\n",
+    "core/n.mjs": `const s = "a//b"; import x from "${FS}";\n`,
+    "core/o.mjs": "const s = `x//y`; import x from \"" + FS + "\";\n",
+    "core/p.mjs": `const a = "/*"; const m = await import("${FS}"); const b = "*/";\n`,
+    "core/q.mjs": "const r = /[\"']/; import x from \"" + FS + "\";\n",
+    "core/t.mjs": "const t = `/* ${1} */`; import x from \"" + FS + "\";\n",
     "core/u.mjs": "export const u = import /* c */ .meta.url;\n",
     "client/v.mjs": "const fs = require /* c */ (\"fs\");\n",
     "core/w.mjs": 'export const load = () => import("../channel/link.mjs");\n',
@@ -150,7 +153,7 @@ ok(impure.length === 0, "M-4: the mirror is pure (core/ imports only itself; cha
     "channel/m.mjs": 'const n = "node:" + "crypto"; // (a string, not a comment)\n',
   };
   const good = {
-    "core/j.mjs": 'import {\n  a,\n  b,\n} from "./bytes.mjs"; export { c } from "./canonical.mjs";\n// import x from "node:fs"\n',
+    "core/j.mjs": 'import {\n  a,\n  b,\n} from "./bytes.mjs"; export { c } from "./canonical.mjs";\n// import x from "' + FS + '"\n',
     "channel/k.mjs": 'import { x25519 } from "@noble/curves/ed25519.js";\nimport { refuse } from "../core/bytes.mjs";\nconst u = "ws://h/x";\n',
     "client/l.mjs": 'import { b64 } from "../core/index.mjs";\nimport { streams } from "../channel/streams.mjs";\n',
   };
