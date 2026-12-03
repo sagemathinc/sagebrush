@@ -167,6 +167,12 @@
    "status": 0,
    "stderr": "",
    "stdout": ""
+  },
+  {
+   "id": "plot-zero-cex-and-lwd-silent",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/graphics/test_1.R",

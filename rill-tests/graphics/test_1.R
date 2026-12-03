@@ -60,3 +60,5 @@ plot(1:3, col = -1)
 plot(1:3, col = "Dark Green"); points(2, 2, col = "purple", cex = 2); lines(1:3, col = "gray50"); abline(h = 2, col = 8)
 #-- plot-literal-dollar-labels
 plot(1:3, xlab = "$x$", main = "$test$")
+#-- plot-zero-cex-and-lwd-silent
+plot(1:3, type = "l", cex = 0); plot(1:3, type = "l", lwd = 0); plot(1:3, cex = 0); abline(h = 2, lwd = 0)

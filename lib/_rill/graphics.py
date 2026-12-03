@@ -29,8 +29,8 @@ from .values import NULL, RList, RVector, Sym
 
 # the page size, in pixels: R's default device is 7 inches square
 _SIZE = 504
-# (type "b": the gap left around each point, in pixels)
-_GAP_PX = 8.0
+# (type "b": the gap left beyond each symbol's radius, in pixels)
+_GAP_PX = 1.0
 
 
 def _call(text):
@@ -74,9 +74,12 @@ def show_figure(sess):
 
 
 def end_cell(sess):
-    """A notebook cell ended: its page was shown, and the next cell starts with none (as IRkernel's)."""
-    show_figure(sess)
-    sess.graphics_page = None
+    """A notebook cell ended: its page was shown, and the next cell starts with none (as IRkernel's), also when
+    showing it failed."""
+    try:
+        show_figure(sess)
+    finally:
+        sess.graphics_page = None
 
 
 # ------------------------------------------------------------------ arguments
@@ -297,9 +300,12 @@ def _pch(v, fn):
 def _style(args, fn, call_text, frames):
     cex = _number1(_arg(args, "cex"), "%s(cex =)" % fn, 1.0)
     lwd = _number1(_arg(args, "lwd"), "%s(lwd =)" % fn, 1.0)
-    for v, what in ((cex, "cex"), (lwd, "lwd")):
-        if not (v == v and 0 < v < math.inf):
-            raise NotSupported("%s(%s =) other than a positive number" % (fn, what))
+    # (0 draws no symbol and a hairline, as R's; a symbol past a million pixels across is refused, never drawn
+    # with an infinite radius)
+    if not (cex == cex and 0 <= cex <= 1e5):
+        raise NotSupported("%s(cex =) other than a number from 0 to 1e5" % fn)
+    if not (lwd == lwd and 0 <= lwd < 1e5):
+        raise NotSupported("%s(lwd =) other than a number from 0 to 1e5" % fn)
     if _arg(args, "bg") is not MISSING or _arg(args, "lty") is not MISSING:
         raise NotSupported("%s(bg =, lty =)" % fn)
     return {"col": _colour(_arg(args, "col"), fn, call_text, frames), "pch": _pch(_arg(args, "pch"), fn),
@@ -378,12 +384,15 @@ def _window(lo_hi, values, which):
     if lo > hi:
         raise NotSupported("plot() with a reversed %slim" % which)
     d = (hi - lo) * 0.04
-    if abs(d) == math.inf or abs(lo - d) == math.inf or abs(hi + d) == math.inf:
+    lo, hi = lo - d, hi + d
+    span = hi - lo
+    if not span < 1e307:
+        # (a span this wide overflows the drawing's scale: refused, never drawn wrong)
         raise NotSupported("plot() of a %s range this wide" % which)
-    if hi - lo <= 1e-9 * max(abs(lo), abs(hi)):
-        # (the renderer can't keep a window this narrow for its values: refused, never drawn wider)
-        raise NotSupported("plot() of a %s range this narrow for its values" % which)
-    return lo - d, hi + d
+    if span < 2e-12 * max(1.0, abs(lo), abs(hi)):
+        # (the renderer widens a span below 1e-12 of max(1, |lo|): refused, never drawn wider than R's)
+        raise NotSupported("plot() of a %s range this narrow" % which)
+    return lo, hi
 
 
 # ------------------------------------------------------------------ the builtins
@@ -574,9 +583,11 @@ def _render(page):
 def _xy_prims(G, pairs, t, style, usr):
     color = style["col"]
     out = []
+    width = style["lwd"] if style["lwd"] > 0 else 0.5
     if t == "b":
-        # (type "b": each segment between two points, stopped short of them, as R leaves a gap around each symbol)
-        gap = _GAP_PX / (_SIZE * 0.8)
+        # (type "b": each segment between two points, stopped just short of them, as R leaves a gap around each
+        # symbol)
+        gap = (3.5 * style["cex"] + _GAP_PX) / (_SIZE * 0.8)
         sx, sy = usr[1] - usr[0], usr[3] - usr[2]
         for (x0, y0), (x1, y1) in zip(pairs, pairs[1:]):
             if None in (x0, y0, x1, y1):
@@ -587,19 +598,18 @@ def _xy_prims(G, pairs, t, style, usr):
                 continue
             f = gap / length
             out.append(G.Line([x0 + f * (x1 - x0), x1 - f * (x1 - x0)], [y0 + f * (y1 - y0), y1 - f * (y1 - y0)],
-                              color=color, thickness=style["lwd"]))
+                              color=color, thickness=width))
     if t in ("l", "o"):
         # (a line breaks at a missing point, as R draws it)
         run = []
         for x, y in pairs + [(None, None)]:
             if x is None or y is None:
                 if len(run) > 1:
-                    out.append(G.Line([p[0] for p in run], [p[1] for p in run], color=color,
-                                      thickness=style["lwd"]))
+                    out.append(G.Line([p[0] for p in run], [p[1] for p in run], color=color, thickness=width))
                 run = []
             else:
                 run.append((x, y))
-    if t in ("p", "b", "o"):
+    if t in ("p", "b", "o") and style["cex"] > 0:
         kept = [(x, y) for x, y in pairs if x is not None and y is not None]
         marker, filled = _PCH[style["pch"]]
         ink = color or "currentColor"
@@ -609,7 +619,7 @@ def _xy_prims(G, pairs, t, style, usr):
 
 
 def _line_prim(G, line, style, usr):
-    color, width = style["col"], style["lwd"]
+    color, width = style["col"], (style["lwd"] if style["lwd"] > 0 else 0.5)
     if line[0] == "h":
         return G.AxLine(line[1], False, color=color, thickness=width)
     if line[0] == "v":

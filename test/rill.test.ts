@@ -1865,6 +1865,39 @@ print(json.dumps({"n": len(shown), "purple": "#A020F0" in svg, "css_purple": "#8
   assert.ok(got.text.startsWith('Plot: "$test$"; line through 2 points, line through 2 points, 3 points'), got.text);
 });
 
+// A5: what the renderer can't draw as R does is refused, never drawn wrong or crashed: windows too wide for the
+// drawing's scale or narrower than the renderer keeps, and symbols past a million pixels; after a refusal the next
+// cell starts with no page. type "b" keeps a short segment between close points; cex 0 and lwd 0 draw
+test("A5: refused windows and symbol sizes, type b's short segments, cex and lwd 0", () => {
+  const src = `
+import builtins, json, sys
+sys.path.insert(0, "lib")
+import _rill
+shown = []
+builtins.__pyjs_display__ = lambda obj: (shown.append(obj), True)[1]
+_rill.host_shows_figures()
+out = {}
+for key, code in (("wide", "plot(c(-8.5e307, 8.5e307), 1:2)"), ("next", "points(1, 2)"), ("narrow", "plot(c(5e-13, 5.1e-13), 1:2)"),
+                  ("cex", "plot(1:3, cex = 1e308, pch = 19)"), ("short", 'plot(c(.4, .4415, .9), c(.5, .5, .9), xlim = c(0, 1), ylim = c(0, 1), type = "b", pch = 19)'),
+                  ("zero", 'plot(1:3, type = "l", cex = 0); abline(h = 2, lwd = 0)')):
+    n = len(shown)
+    st = _rill.run_cell(code)
+    err = _rill.cell_error()
+    out[key] = [st, len(shown) - n, shown[-1].text if len(shown) > n else None, "inf" in (shown[-1].svg if len(shown) > n else "")]
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  for (const k of ["wide", "narrow", "cex"]) assert.deepEqual(got[k].slice(0, 2), [1, 0], k);
+  assert.deepEqual(got.next.slice(0, 2), [1, 0]);
+  assert.equal(got.short[0], 0);
+  assert.ok(got.short[2].startsWith("Plot: line through 2 points, line through 2 points, 3 points"), got.short[2]);
+  assert.equal(got.short[3], false);
+  assert.equal(got.zero[0], 0);
+  assert.ok(got.zero[2].startsWith("Plot: line through 3 points, horizontal line at y = 2"), got.zero[2]);
+});
+
 test("§8.5: string comparisons build nothing proportional to the strings", () => {
   const src = `
 import json, sys, tracemalloc
