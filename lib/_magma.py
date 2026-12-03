@@ -2126,11 +2126,42 @@ def _global_name(obj):
     Magma names structures this way where it prints them inside others
     (checked against Magma: after `B := X; A := X; delete X;` a record of
     format X prints rec<B | ...>)."""
+    # (inside a function Magma doesn't see the globals: none names it there, $.1 or the format's own name)
+    if _in_magma_function():
+        return None
     main = _sys.modules.get("__main__")
     for k, v in (vars(main).items() if main is not None else ()):
-        if v is obj and not k.startswith("_"):
-            return k[:-1] if k.endswith("_") and k[:-1] in _PYKW else k
+        # (a Magma name may begin with _, as _local or __ring; the translator's own names are _m..., unless a
+        # user's escaped one (_mx is _mx_, __ring is __ring_), and Python's __x__; _ alone discards, _<x> := ...)
+        if v is obj and k != "_" and k not in _PY_MODULE_DUNDERS and not (k.startswith("_m") and not k.endswith("_")):
+            if k.endswith("_") and (k[:-1] in _PYKW or k.startswith("_m") or k.startswith("__")):
+                return k[:-1]
+            return k
     return None
+
+
+# (a module's own names, never a Magma variable's: a user's __ring_ is stored __ring__, pyName)
+_PY_MODULE_DUNDERS = frozenset(("__name__", "__doc__", "__package__", "__loader__", "__spec__", "__builtins__",
+                                "__file__", "__cached__", "__annotations__", "__dict__"))
+
+_NOT_FUNCTIONS = frozenset(("<module>", "<lambda>", "<genexpr>", "<listcomp>", "<setcomp>", "<dictcomp>"))
+
+
+def _in_magma_function():
+    """Whether a function of the Magma program (its def, not a lambda or a
+    comprehension the translator made) is running: a frame of its script
+    on the stack.  False where the frames can't be read."""
+    try:
+        f = _sys._getframe(1)
+        name = _src[0]
+        while f is not None:
+            c = f.f_code
+            if c.co_filename == name and c.co_name not in _NOT_FUNCTIONS:
+                return True
+            f = f.f_back
+    except Exception:
+        return False
+    return False
 
 
 def _format_name(fmt):
@@ -11197,8 +11228,8 @@ def MinimalPolynomial(x, sub=None):
         raise MagmaError("MinimalPolynomial of these arguments is not supported yet", "'MinimalPolynomial'")
     if isinstance(x, _snf.NumberFieldElement):
         f = x.minpoly()
-        R = _sp.PolynomialRing_(_sp.QQ, "$.1")
-        return R(f.list())
+        # (in the session's one ring over Q, as Magma's: printed in the name that ring has now, _<x> := ...)
+        return _zq_ring(_sp.QQ)(f.list())
     raise MagmaError("MinimalPolynomial: bad argument")
 
 
