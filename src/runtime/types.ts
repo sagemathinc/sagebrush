@@ -514,6 +514,7 @@ export class PySuper {
 }
 // CPython's supercheck: obj must be an instance or a subtype of cls.
 function superChecked(cls: any, obj: any): PySuper {
+  if (obj === null) obj = undefined;
   if (obj !== undefined && !(isType(obj) && obj.$mro.includes(cls)) && !isinstance(obj, cls)) {
     raise(T.TypeError, `super(type, obj): obj (${isType(obj) ? "type" : "instance of"} ${isType(obj) ? obj.$name : typeName(obj)}) is not an instance or subtype of type (${cls.$name}).`);
   }
@@ -532,8 +533,8 @@ bindClass(PySuper, superType);
 // (CPython shows the type the lookup starts from: obj, or obj's type)
 method(superType, "__repr__", (s: PySuper) => `<super: <class '${s.cls.$name}'>, ${s.obj === undefined ? "NULL" : `<${isType(s.obj) && s.obj.$mro.includes(s.cls) ? s.obj.$name : typeName(s.obj)} object>`}>`);
 method(superType, "__getattribute__", (s: PySuper, name: string) => {
-  const start = isType(s.obj) && s.obj.$mro.includes(s.cls) ? s.obj : typeOf(s.obj);
-  const mro = start.$mro;
+  const start = s.obj === undefined ? null : isType(s.obj) && s.obj.$mro.includes(s.cls) ? s.obj : typeOf(s.obj);
+  const mro = start === null ? [] : start.$mro;
   for (let i = mro.indexOf(s.cls) + 1; i < mro.length; i++) {
     const d = mro[i].$dict.get(name);
     if (d === undefined) continue;
@@ -543,6 +544,9 @@ method(superType, "__getattribute__", (s: PySuper, name: string) => {
     return d;
   }
   if (name === "__class__") return superType;
+  if (name === "__thisclass__") return s.cls;
+  if (name === "__self__") return s.obj ?? null;
+  if (name === "__self_class__") return start;
   raise(T.AttributeError, `'super' object has no attribute '${name}'`);
 });
 superType.$customGet = true;
@@ -4397,6 +4401,7 @@ getset(object, "__dict__", (o) => {
   method(T.OSError, "__init__", (self: any, ...args: any[]) => {
     self.args = tuple(args);
     self.errno = self.strerror = self.filename = null;
+    delete self.$filenameGiven;
     if (args.length >= 2 && args.length <= 5) {
       self.errno = args[0];
       self.strerror = args[1];
@@ -4406,6 +4411,9 @@ getset(object, "__dict__", (o) => {
           Object.defineProperty(self, "$written", { value: writtenOf(f), writable: true, configurable: true });
         } else {
           self.filename = f;
+          // (CPython's filename member is then set: None assigned to it later
+          // stays set, unlike a filename never given)
+          Object.defineProperty(self, "$filenameGiven", { value: true, writable: true, configurable: true });
           if (args.length >= 5 && args[4] !== null) Object.defineProperty(self, "$filename2", { value: args[4], writable: true, configurable: true });
           self.args = tuple([args[0], args[1]]);
         }
@@ -4414,6 +4422,21 @@ getset(object, "__dict__", (o) => {
     return null;
   });
   getset(T.OSError, "filename2", (self: any) => self.$filename2 ?? null, (self: any, v: any) => void Object.defineProperty(self, "$filename2", { value: v, writable: true, configurable: true }));
+  method(T.OSError, "__reduce__", (self: any) => {
+    let args = self.args;
+    // (as CPython's OSError_reduce: a set filename, even None, is passed on,
+    // and a set filename2, even None, after it with winerror None)
+    if (args.length === 2 && self.filename !== undefined && (self.$filenameGiven === true || self.filename !== null)) {
+      args = self.$filename2 === undefined
+        ? tuple([...args, self.filename])
+        : tuple([...args, self.filename, null, self.$filename2]);
+    }
+    const state = new PyDict();
+    for (const name of attrNames(self)) {
+      if (name !== "args" && name !== "errno" && name !== "strerror" && name !== "filename") dictSet(state, name, self[name]);
+    }
+    return tuple(state.$m.size ? [typeOf(self), args, state] : [typeOf(self), args]);
+  });
   // (a C Py_ssize_t there: -1 is unset, as on reading, CORR-D77-5)
   getset(
     T.BlockingIOError,
@@ -4942,7 +4965,7 @@ T.GenericAlias = genericAliasType;
 // Pickling support as in CPython's Objects/typeobject.c (reduce_newobj).
 {
   const copyreg = () => hooks.importModule("copyreg");
-  const getstate = method(object, "__getstate__", (self: any) => {
+  method(object, "__getstate__", (self: any) => {
     let state: any = null;
     if (hasInstanceDict(self)) {
       const d = new PyDict();
@@ -4967,25 +4990,54 @@ T.GenericAlias = genericAliasType;
     }
     return state;
   });
+  const stateOf = (self: any) => callObj(getattr(self, "__getstate__"), []);
+  for (const cls of [T.set, T.frozenset]) {
+    method(cls, "__reduce__", (self: any) => tuple([typeOf(self), tuple([O.toArray(self)]), stateOf(self)]));
+  }
+  const reduceBytearray = (self: PyByteArray, proto: number | bigint) => {
+    const state = stateOf(self);
+    const args = self.n === 0 ? [] : proto < 3
+      ? [decode(self, "latin-1"), "latin-1"]
+      : [new PyBytes(self.a.slice(0, self.n))];
+    return tuple([typeOf(self), tuple(args), state]);
+  };
+  method(T.bytearray, "__reduce__", (self: PyByteArray) => reduceBytearray(self, 2));
+  // (the protocol is a C int there, as CPython's argument clinic "i")
+  method(T.bytearray, "__reduce_ex__", (self: PyByteArray, proto: any = 0) => {
+    const p = O.index(proto);
+    if (p < -(2 ** 31) || p >= 2 ** 31) raise(T.OverflowError, "Python int too large to convert to C int");
+    return reduceBytearray(self, p);
+  });
+
   const reduceNewobj = (self: any) => {
     const cls = typeOf(self);
     if (cls.$ctor === null && cls.$module === "builtins" && lookupType(cls, "__getnewargs__") === undefined && lookupType(cls, "__getnewargs_ex__") === undefined) raise(T.TypeError, `cannot pickle '${cls.$name}' object`);
     let args: any[] = [];
+    let kwargs: PyDict | null = null;
+    const isTuple = (value: any): value is any[] => Array.isArray(value) && (value as any).$t === true;
     const gna = lookupType(cls, "__getnewargs_ex__");
     if (gna !== undefined) {
-      const [a, kw] = O.specialOf(self, gna, "__getnewargs_ex__")(self);
-      if (kw instanceof PyDict && kw.$m.size) {
-        const st = O.specialOf(self, lookupType(cls, "__getstate__"), "__getstate__")(self);
-        return tuple([getattr(copyreg(), "__newobj_ex__"), tuple([cls, a, kw]), st, null, null]);
-      }
-      args = O.toArray(a);
+      const result = O.specialOf(self, gna, "__getnewargs_ex__")(self);
+      if (!isTuple(result)) raise(T.TypeError, "__getnewargs_ex__ should return a tuple");
+      if (result.length !== 2) raise(T.ValueError, "__getnewargs_ex__ should return a tuple of length 2");
+      const [a, kw] = result;
+      if (!isTuple(a) || !(kw instanceof PyDict)) raise(T.TypeError, "__getnewargs_ex__ must return a tuple and a dict");
+      args = a;
+      kwargs = kw;
     } else {
       const gn = lookupType(cls, "__getnewargs__");
-      if (gn !== undefined) args = O.toArray(O.specialOf(self, gn, "__getnewargs__")(self));
+      if (gn !== undefined) {
+        const result = O.specialOf(self, gn, "__getnewargs__")(self);
+        if (!isTuple(result)) raise(T.TypeError, "__getnewargs__ should return a tuple");
+        args = result;
+      }
     }
-    const state = O.specialOf(self, lookupType(cls, "__getstate__"), "__getstate__")(self);
+    const state = stateOf(self);
     const listitems = Array.isArray(self) && !(self as any).$t ? O.iter(self) : null;
     const dictitems = self instanceof PyDict ? O.iter(callObj(getattr(self, "items"), [])) : null;
+    if (kwargs !== null && kwargs.$m.size) {
+      return tuple([getattr(copyreg(), "__newobj_ex__"), tuple([cls, args, kwargs]), state, listitems, dictitems]);
+    }
     return tuple([getattr(copyreg(), "__newobj__"), tuple([cls, ...args]), state, listitems, dictitems]);
   };
   const objectReduce = method(object, "__reduce__", (self: any) => callObj(getattr(copyreg(), "_reduce_ex"), [self, 0]));
@@ -4995,7 +5047,6 @@ T.GenericAlias = genericAliasType;
     if (Number(proto) >= 2) return reduceNewobj(self);
     return callObj(getattr(copyreg(), "_reduce_ex"), [self, proto]);
   });
-  void getstate;
 }
 
 // The dunders a builtin type defines as methods, not through its slot:
