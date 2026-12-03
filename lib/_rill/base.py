@@ -25,8 +25,8 @@ from .strings import (LETTERS, MONTH_ABB, MONTH_NAME, endsWith, formatC, format_
                       sprintf, startsWith, substr, substring, tolower, toupper, trimws)
 from .seqrep import rep, rep_len, rev, seq, seq_along, seq_len
 from .summary import max_, mean, min_, prod, sum_
-from .vecops import (all_, any_, cummax, cummin, cumprod, cumsum, diff, duplicated, in_, match, order, range_, sort,
-                     unique, which, which_max, which_min)
+from .vecops import (all_, any_, cummax, cummin, cumprod, cumsum, diff, duplicated, in_, match, order, range_, rank,
+                     sort, unique, which, which_max, which_min)
 from .eval import NotSupported, RError
 from .values import NULL, Lang, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, sym
 
@@ -1611,6 +1611,7 @@ FORMALS = {
     "match": Closure("x", "table", "nomatch", "incomparables", required=("x", "table")),
     "sort": Closure("x", "decreasing", "na.last", DOTS, required=("x",)),
     "order": Closure(DOTS, "na.last", "decreasing", "method"),
+    "rank": Closure("x", "na.last", "ties.method", required=("x",)),
     "options": Closure(DOTS),
     # A3 strings (strings.py), as R 4.5.3 declares them (format's are format.default's, which R dispatches to)
     "paste": Closure(DOTS, "sep", "collapse", "recycle0"),
@@ -1975,6 +1976,7 @@ BUILTINS["%in%"] = in_
 BUILTINS["match"] = match
 BUILTINS["sort"] = sort
 BUILTINS["order"] = order
+BUILTINS["rank"] = rank
 # the builtins R writes as functions that dispatch to a method: their errors name the method, and R's
 # "Calls:" line lists both frames (rill-tests/vec/: seq -> seq.default, mean -> mean.default)
 # (the builtins a table may reach, each checked on one- and two-way tables against R 4.5.3: rill-tests/table/;
