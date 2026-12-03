@@ -12590,6 +12590,13 @@ class _MSymGroup:
         images = list(range(1, self.n + 1))
         p = self._identity()
         for c in cycles:
+            if isinstance(c, _MPerm):
+                # (a commutator in the product, (1, 2)(x, y): a permutation, multiplied in as Magma's, which says
+                # a degree other than the group's at its '*')
+                if c.G.n != self.n:
+                    raise MagmaError("Arguments are not compatible\nArgument types given: GrpPermElt, GrpPermElt", "'*'", True)
+                p = p * _MPerm(self, c.images)
+                continue
             pts = list(c)
             if not pts or len(set(pts)) != len(pts) or any(isinstance(a, bool) or not isinstance(a, int) or not 1 <= a <= self.n for a in pts):
                 raise MagmaError("Bad arguments to cycle or commutator construction", "elt< ... >", True, getattr(c, "_pos", None))
