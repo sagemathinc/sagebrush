@@ -1,6 +1,6 @@
 // ci: checks.3 order=151 runner=bun
 // The app's IPC for the page's own modules (web/tauri-ipc.ts): the desktop app's pages have no window.__TAURI__
-// (tauri.conf.json withGlobalTauri: false), so the three parts the page uses are built on Tauri's own
+// (tauri.conf.json withGlobalTauri: false), so the parts the page uses are built on Tauri's own
 // __TAURI_INTERNALS__, as @tauri-apps/api builds them; the phone apps' global is used as it is; outside the apps,
 // none.  And the desktop app's flag (web/desktop-app.ts) on top of it.
 //   bun web/test-tauri-ipc.mjs
@@ -19,6 +19,7 @@ function internals({ label = "doc-2" } = {}) {
     __TAURI_INTERNALS__: {
       metadata: { currentWebview: { label } },
       transformCallback: (f) => { const id = next++; callbacks.set(id, f); return id; },
+      unregisterCallback: (id) => { callbacks.delete(id); unregistered.push(id); },
       invoke: async (cmd, args, options) => { calls.push({ cmd, args, options }); return cmd === "plugin:event|listen" ? 41 : cmd === "disk_where" ? "/w" : null; },
     },
     __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: (event, id) => unregistered.push([event, id]) },
@@ -34,6 +35,29 @@ function internals({ label = "doc-2" } = {}) {
   const bytes = new Uint8Array([1, 2]);
   await t.core.invoke("folder_write", bytes, { headers: { "Sagebrush-Grant": "g" } });
   ok(calls.at(-1).args === bytes && same(calls.at(-1).options, { headers: { "Sagebrush-Grant": "g" } }), "core.invoke: a raw body and its headers, passed as they are");
+}
+{
+  // (the engine's frames, web/notebook/native-worker.js: a channel, as @tauri-apps/api's)
+  const { w, calls, callbacks, unregistered } = internals();
+  const t = tauri(w);
+  const ch = new t.core.Channel();
+  const seen = [];
+  ch.onmessage = (m) => seen.push(m);
+  await t.core.invoke("engine_start", { onFrame: ch });
+  ok(JSON.stringify(calls.at(-1).args) === `{"onFrame":"__CHANNEL__:${ch.id}"}` && callbacks.has(ch.id), "core.Channel: passed to a command as Tauri's channel id");
+  const send = callbacks.get(ch.id);
+  send({ index: 0, message: "a" });
+  send({ index: 2, message: "c" });
+  send({ index: 1, message: "b" });
+  ok(same(seen, ["a", "b", "c"]), "core.Channel: messages in the order the app sent them");
+  send({ index: 4, end: true });
+  ok(!unregistered.includes(ch.id), "core.Channel: kept until the messages before its end have come");
+  send({ index: 3, message: "d" });
+  ok(same(seen, ["a", "b", "c", "d"]) && unregistered.includes(ch.id) && !callbacks.has(ch.id), "core.Channel: dropped after its last message");
+  const ch2 = new t.core.Channel((m) => seen.push("2" + m));
+  callbacks.get(ch2.id)({ index: 0, message: "x" });
+  callbacks.get(ch2.id)({ index: 1, end: true });
+  ok(seen.at(-1) === "2x" && !callbacks.has(ch2.id), "core.Channel: a handler given to the constructor; the end right after the last");
 }
 {
   const { w, calls, callbacks, unregistered } = internals();
