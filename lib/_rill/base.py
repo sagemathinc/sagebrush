@@ -1011,6 +1011,22 @@ def print_value(sess, v, digits=None):
     if isinstance(v, RList):
         _print_list(sess, v, opts)
         return
+    if (isinstance(v, RVector) and v.attrs and "dim" in v.attrs and "names" in v.attrs
+            and set(v.attrs) <= {"dim", "dimnames", "names"}):
+        # (a matrix that also has element names: the matrix, then attr(,"names") and the names, R 4.5.3.  One
+        # reservation, the larger part's, is admitted before anything is written and held through both parts, which
+        # print one after the other: a refusal prints nothing, and memory that shrinks between the parts can't stop
+        # the print half way)
+        names = v.attrs["names"]
+        m = RVector(v.type, v.data, {k: a for k, a in v.attrs.items() if k != "names"})
+        parts = [_print_reservation(m), _print_reservation(names)]
+        with max(parts, key=lambda r: r.nbytes):
+            if fmt.print_value(m, sess.write_out, opts) is None:
+                raise NotSupported("printing this value")
+            sess.write_out('attr(,"names")\n')
+            if fmt.print_value(names, sess.write_out, opts) is None:
+                raise NotSupported("printing this value")
+        return
     if isinstance(v, RVector) and v.attrs and "class" in v.attrs and "dim" in v.attrs \
             and list(v.attrs["class"].data) == ["AsIs"]:
         # (an AsIs matrix prints as the matrix, R 4.5.3)
@@ -1413,6 +1429,8 @@ def _lazy(module, name):
             from .mat import ENTRIES
         elif module == "arrays":
             from .arrays import ENTRIES
+        elif module == "graphics":
+            from .graphics import ENTRIES
         elif module == "pretty":
             from .pretty import ENTRIES
         elif module == "models":
@@ -1447,6 +1465,11 @@ def _lazy(module, name):
     return run
 
 
+# (A5 base graphics: graphics.py, loaded at the first call; fh-000)
+plot_ = _lazy("graphics", "plot")
+points_ = _lazy("graphics", "points")
+lines_ = _lazy("graphics", "lines")
+abline_ = _lazy("graphics", "abline")
 # (first-hour fh-097: readcsv.py, loaded at the first call; text = only, design §9)
 read_csv_ = _lazy("readcsv", "read.csv")
 # (first-hour fh-053: withdata.py, loaded at the first call)
@@ -1551,6 +1574,12 @@ exists_ = _lazy("workspace", "exists")
 # each builtin's signature for R's matching (args.py), as R declares it: a closure's formals, or a primitive's
 # arity (the operators and c() take any arguments and aren't listed)
 FORMALS = {
+    # (plot.default's, points.default's and lines.default's formals, ?plot.default: the generics dispatch to them)
+    "plot": Closure("x", "y", "type", "xlim", "ylim", "log", "main", "sub", "xlab", "ylab", "ann", "axes",
+                    "frame.plot", "panel.first", "panel.last", "asp", "xgap.axis", "ygap.axis", DOTS, required=("x",)),
+    "points": Closure("x", "y", "type", DOTS, required=("x",)),
+    "lines": Closure("x", "y", "type", DOTS, required=("x",)),
+    "abline": Closure("a", "b", "h", "v", "reg", "coef", "untf", DOTS),
     "print": Closure("x", "digits", DOTS, required=("x",)),
     "cat": Closure(DOTS, "file", "sep", "fill", "labels", "append"),
     "invisible": Primitive("x", dots=False, least=0),
@@ -1865,6 +1894,11 @@ BUILTINS["ncol"] = ncol
 BUILTINS["dim"] = dim_
 BUILTINS["head"] = head
 BUILTINS["tail"] = tail
+# A5: base graphics (graphics.py, rill-more)
+BUILTINS["plot"] = plot_
+BUILTINS["points"] = points_
+BUILTINS["lines"] = lines_
+BUILTINS["abline"] = abline_
 # A3: str (strs.py, rill-more)
 BUILTINS["str"] = str_
 BUILTINS["table"] = table_

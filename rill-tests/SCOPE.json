@@ -51,6 +51,7 @@
   "rill-tests/mat/test_4.R",
   "rill-tests/mat/test_5.R",
   "rill-tests/mat/test_6.R",
+  "rill-tests/mat/test_7.R",
   "rill-tests/na/test_1.R",
   "rill-tests/parse/test_1.R",
   "rill-tests/parse/test_2.R",
@@ -111,6 +112,7 @@
   "rill-tests/df/test_9.R",
   "rill-tests/str/test_13.R",
   "rill-tests/str/test_14.R",
+  "rill-tests/graphics/test_1.R",
   "rill-tests/access/test_2.R"
  ]
 }

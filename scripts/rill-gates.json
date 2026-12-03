@@ -1,6 +1,6 @@
 {
  "format": 1,
- "note": "Rill's gate inventory (design/rill.md \u00a79): every route scripts/rill-gates.mjs finds in lib/_rill, each with a reviewed decision; a PR that adds a route lists it here.",
+ "note": "Rill's gate inventory (design/rill.md §9): every route scripts/rill-gates.mjs finds in lib/_rill, each with a reviewed decision; a PR that adds a route lists it here.",
  "routes": {
   "builtin:!": {
    "decision": "internal",
@@ -350,6 +350,22 @@
    "decision": "internal",
    "why": "writes to the session's output only"
   },
+  "builtin:plot": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
+  },
+  "builtin:points": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
+  },
+  "builtin:lines": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
+  },
+  "builtin:abline": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
+  },
   "builtin:sum": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -392,11 +408,11 @@
   },
   "host:_capacity.capacity": {
    "decision": "internal",
-   "why": "reads the host's free-memory figure, for \u00a78.5's reservations"
+   "why": "reads the host's free-memory figure, for §8.5's reservations"
   },
   "host:_capacity.effective_guard_bytes": {
    "decision": "internal",
-   "why": "the allowance from that figure, for \u00a78.5's reservations"
+   "why": "the allowance from that figure, for §8.5's reservations"
   },
   "host:_memguard.SagebrushMemoryError": {
    "decision": "internal",
@@ -421,6 +437,10 @@
   "import:_memguard": {
    "decision": "internal",
    "why": "the memory guard's refusal and wording"
+  },
+  "import:_graphics": {
+   "decision": "gated",
+   "why": "Sagebrush's SVG renderer: graphics.py builds figures with it and hands them to host_display only when the host asked for figures (host_shows_figures)"
   },
   "import:fractions": {
    "decision": "internal",
