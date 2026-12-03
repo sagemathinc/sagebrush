@@ -2,7 +2,7 @@
 
     python3 scipy-tests/run.py               # every scipy-tests/test_*.py
     python3 scipy-tests/run.py quad -v       # those whose name contains "quad", with diffs
-    python3 scipy-tests/run.py test_quad.py  # that program only (a NAME ending in .py is a whole file name)
+    python3 scipy-tests/run.py test_quad.py  # that program only (a NAME that is a program's file name selects only it)
     python3 scipy-tests/run.py --dir D       # the test_*.py programs of directory D instead
     python3 scipy-tests/run.py --results FILE  # also record each program's pass/fail as JSON
 
@@ -31,8 +31,8 @@ if "--dir" in argv:
     del argv[i:i + 2]
 args = [a for a in argv if not a.startswith("-")]
 verbose = "-v" in sys.argv
-files = sorted(f for f in os.listdir(HERE) if f.startswith("test_") and f.endswith(".py")
-               and (not args or any(a == f if a.endswith(".py") else a in f for a in args)))
+programs = [f for f in os.listdir(HERE) if f.startswith("test_") and f.endswith(".py")]
+files = sorted(f for f in programs if not args or any(a == f if a in programs else a in f for a in args))
 workers = min(8, max(1, int(os.environ.get("SAGEBRUSH_CPUS", "8"))))
 
 

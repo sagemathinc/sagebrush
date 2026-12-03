@@ -47,8 +47,9 @@ test("numpy-tests/run.py: --dir with no directory is a usage error", () => {
   assert.match(r.stderr, /--dir needs a directory/);
 });
 
-// (the NumPy ratchet's parts pass their programs by name: a name ending in .py is that file, not a substring)
-test("numpy-tests/run.py: a NAME ending in .py selects that program only", () => {
+// (the NumPy ratchet's parts pass their programs by name: a program's file name is that file, not a substring; any other
+// NAME, one ending in .py too, is a substring as before)
+test("numpy-tests/run.py: a NAME that is a program's file name selects that program only", () => {
   const programs = { "test_a.py": "print(1)\n", "test_xtest_a.py": "print(2)\n", "test_b.py": "print(3)\n" };
   const exact = harness(programs, ["test_a.py"]);
   assert.equal(exact.status, 0, exact.stdout + exact.stderr);
@@ -56,4 +57,6 @@ test("numpy-tests/run.py: a NAME ending in .py selects that program only", () =>
   assert.match(exact.stdout, /^1\/1 identical$/m);
   const substring = harness(programs, ["test_a"]);
   assert.match(substring.stdout, /^2\/2 identical$/m);
+  const suffix = harness(programs, ["a.py"]);
+  assert.match(suffix.stdout, /^2\/2 identical$/m);
 });
