@@ -1,6 +1,6 @@
 //! Codex audit A05: the incomplete Gamma function at a = -m + eps with m! past
 //! the doubles, and complex reciprocal and division across the whole range.
-use sagebrush_lfun::{gamma_inc, C64};
+use sagebrush_lfun::{gamma_inc, Scaled, C64};
 
 fn close(got: C64, re: f64, im: f64, tol: f64) -> bool {
     let d = (got.re - re).hypot(got.im - im);
@@ -72,6 +72,59 @@ fn a05_gamma_inc_near_poles_past_170_across_z() {
         }
     }
     assert!(bad.is_empty(), "{} of 29 off: {:?}", bad.len(), bad);
+}
+
+#[test]
+fn a05_division_near_ties_decided_exactly() {
+    // parts within about 1e-44 (relative) of a midpoint between two doubles, which double-double
+    // precision can't decide (one ulp off before): (a, b, c, d, re, im) as bits, the parts the
+    // exact rational quotient correctly rounded (Python fractions); from the numeric review's grid
+    let rows: [[u64; 6]; 7] = [
+        [0xc008000000000000, 0x20c0000000000000, 0xdf40000000000000, 0xca90f13a705b307b, 0x20b8000000000000, 0x8c0969d7a888c8b9],
+        [0x17a23c5f8fcfb2c0, 0x4008000000000000, 0x3fd3333333333333, 0xdf20000000000000, 0xa0d8000000000000, 0x018ccccccccccccd],
+        [0x0020000000000000, 0xa53994c9fc39ce20, 0xe570000000000000, 0x99457dddbaa51348, 0x8000000000000000, 0x0000665327f0e739],
+        [0x61572cff05a93e2e, 0x96687e92154ef7ac, 0x8000000000000003, 0x3ff0000000000000, 0x9e5161bf443eeea3, 0xe1572cff05a93e2e],
+        [0x0000000000000001, 0x2159df2a8949e57e, 0x1a70000000000000, 0x0000000000000003, 0x2953675fe6f76c1f, 0x46d9df2a8949e57e],
+        [0x4008000000000000, 0x8000000000000000, 0xa0a0000000000000, 0x1d35f7e64cf775b2, 0xdf58000000000000, 0xdbf079ecb9b99845],
+        [0xec29788f6ad570b2, 0x4008000000000000, 0x20a0000000000000, 0x0000000000000003, 0xfff0000000000000, 0x67c31a6b90201486],
+    ];
+    for r in rows {
+        let v: Vec<f64> = r.iter().map(|&b| f64::from_bits(b)).collect();
+        let q = C64::new(v[0], v[1]) / C64::new(v[2], v[3]);
+        assert!(q.re.to_bits() == v[4].to_bits() || (q.re == 0.0 && v[4] == 0.0), "({:e} + {:e} i) / ({:e} + {:e} i): re {:e}, want {:e}", v[0], v[1], v[2], v[3], q.re, v[4]);
+        assert!(q.im.to_bits() == v[5].to_bits() || (q.im == 0.0 && v[5] == 0.0), "({:e} + {:e} i) / ({:e} + {:e} i): im {:e}, want {:e}", v[0], v[1], v[2], v[3], q.im, v[5]);
+    }
+}
+
+#[test]
+fn a05_scaled_value_past_the_exponential() {
+    // m e^ln when e^ln alone leaves the doubles but the product doesn't: e^720 overflows, and
+    // 3.06e-7 e^(720 + i/2) = 1.32e306 + 7.22e305 i (mpmath, the same m); 0 * inf gave NaN
+    let m = (-15.0f64).exp();
+    let v = Scaled { ln: C64::new(720.0, 0.5), m: C64::real(m) }.value();
+    assert!(close(v, 1.3209845151149012e306, 7.216571296523629e305, 1e-13), "{:?}", v);
+}
+
+#[test]
+fn a05_gamma_inc_near_minus_170_below_the_doubles() {
+    // Gamma(a, 100) for a near -170 is about 1e-386: the bracket and z^a times the sum, each about
+    // 1e-307, cancel; the near-pole path gave 7.4e-308 (the term's own size was left out of its
+    // scale, so the cancellation went unseen).  Checked as ln of the value (ln + ln m of the
+    // Scaled), against mpmath at 60 digits: (a, ln Gamma(a, 100))
+    let cases: [(f64, f64, f64, f64); 5] = [
+        (-170.0, 0.0, -888.4787256833905, 0.0),
+        (-169.9, 0.0, -888.0178392411435, 0.0),
+        (-169.999, 0.0, -888.4741168196416, 0.0),
+        (-169.999999, 0.0, -888.4787210745268, 0.0),
+        (-170.125, 0.1, -889.0548336128534, 0.46088620420462784),
+    ];
+    for (ar, ai, lr, li) in cases {
+        let s = gamma_inc(C64::new(ar, ai), C64::real(100.0)).unwrap();
+        let l = s.ln + s.m.ln();
+        let dim = (l.im - li + std::f64::consts::PI).rem_euclid(2.0 * std::f64::consts::PI) - std::f64::consts::PI;
+        assert!((l.re - lr).abs() <= 1e-12 * lr.abs() && dim.abs() <= 1e-9, "Gamma({} + {}i, 100): ln {:?}, expected {} + {}i", ar, ai, l, lr, li);
+        assert!(s.value().abs() <= 1e-300, "Gamma({} + {}i, 100) = {:?}, below the doubles", ar, ai, s.value());
+    }
 }
 
 #[test]

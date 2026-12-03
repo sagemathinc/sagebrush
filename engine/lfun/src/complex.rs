@@ -88,8 +88,8 @@ impl C64 {
     /// (a c + b d) / (c^2 + d^2) and (b c - a d) / (c^2 + d^2), in
     /// double-double with its exponent kept apart (Wide), so that no product,
     /// sum or quotient leaves the doubles on the way, then rounded once, at its
-    /// own scale: correctly rounded, a subnormal part or one next to the
-    /// largest double included, except within about 2^-100 of a tie.  (Smith's
+    /// own scale, a subnormal part or one next to the largest double included:
+    /// correctly rounded, a near tie decided exactly (exact_sign).  (Smith's
     /// 1/z overflowed its denominator at 1e308 + 1e308 i and gave 0, and
     /// division by way of the reciprocal gave inf and NaN at 1e-309 + 1e-309 i:
     /// Codex audit A05-F2.  A part rounded at the scale of its terms and then
@@ -104,25 +104,30 @@ impl C64 {
         }
         let (a, b, c, d) = (self.re, self.im, o.re, o.im);
         let den = Wide::prod(c, c).add(Wide::prod(d, d));
-        let re = Wide::prod(a, c).add(Wide::prod(b, d)).div(den).round();
-        let im = Wide::prod(b, c).add(Wide::prod(-a, d)).div(den).round();
+        let ((ia, ea), (ib, eb), (ic, ec), (id, ed)) = (int_of(a), int_of(b), int_of(c), int_of(d));
+        let (sa, sb, sc, sd) = (a < 0.0, b < 0.0, c < 0.0, d < 0.0);
+        // the sign of n1 + n2 - mid (c^2 + d^2), n1 and n2 the part's two products, exactly
+        let side = |n1: (bool, [u64; 3], i32), n2: (bool, [u64; 3], i32), mid: (bool, u64, i32)| {
+            let (sm, m, em) = mid;
+            exact_sign(&[n1, n2, (!sm, [m, ic, ic], em + 2 * ec), (!sm, [m, id, id], em + 2 * ed)])
+        };
+        let re = Wide::prod(a, c).add(Wide::prod(b, d)).div(den).round(|mid| {
+            side((sa != sc, [ia, ic, 1], ea + ec), (sb != sd, [ib, id, 1], eb + ed), mid)
+        });
+        let im = Wide::prod(b, c).add(Wide::prod(-a, d)).div(den).round(|mid| {
+            side((sb != sc, [ib, ic, 1], eb + ec), (sa == sd, [ia, id, 1], ea + ed), mid)
+        });
         C64::new(re, im)
     }
 }
 
-/// (hi + lo + st) 2^e: a double-double with its exponent apart, hi 0 or of
+/// (hi + lo) 2^e: a double-double with its exponent apart, hi 0 or of
 /// magnitude in [1, 2), |lo| at most half an ulp of hi.  Products of two
-/// doubles are exact in it, sums and quotients good to about 2^-104.  st is
-/// a sticky remainder: a term far below lo that a sum dropped, kept (at most
-/// 2^-900 in size, with its sign) only to break a tie of hi + lo when
-/// rounding: (-3.5e-323 + 2.7e-309 i) / (-7.4e-320 + 2 i) has an imaginary
-/// part 2^-1000 below a tie of subnormals, which only the dropped product
-/// b c decides.
+/// doubles are exact in it, sums and quotients good to about 2^-104.
 #[derive(Clone, Copy)]
 struct Wide {
     hi: f64,
     lo: f64,
-    st: f64,
     e: i32,
 }
 
@@ -139,17 +144,21 @@ fn fast_two_sum(a: f64, b: f64) -> (f64, f64) {
     (s, b - (s - a))
 }
 
-impl Wide {
-    const ZERO: Wide = Wide { hi: 0.0, lo: 0.0, st: 0.0, e: 0 };
+/// How close (relative to hi) a Wide quotient must be to a rounding midpoint
+/// for the side to be decided exactly: well above its error of about 2^-104.
+const NEAR_TIE: f64 = 1.0 / (1u128 << 96) as f64;
 
-    /// (hi + lo + st) 2^e normalized (|hi| >= |lo| or hi = 0, all moderate).
-    fn norm(hi: f64, lo: f64, st: f64, e: i32) -> Wide {
+impl Wide {
+    const ZERO: Wide = Wide { hi: 0.0, lo: 0.0, e: 0 };
+
+    /// (hi + lo) 2^e normalized (|hi| >= |lo| or hi = 0, both moderate).
+    fn norm(hi: f64, lo: f64, e: i32) -> Wide {
         let (hi, lo) = fast_two_sum(hi, lo);
         if hi == 0.0 {
             return Wide::ZERO;
         }
         let k = ilog2(hi.abs());
-        Wide { hi: scale2(hi, -k), lo: scale2(lo, -k), st: scale2(st, -k), e: e + k }
+        Wide { hi: scale2(hi, -k), lo: scale2(lo, -k), e: e + k }
     }
 
     /// x y, exactly (x and y finite).
@@ -159,7 +168,7 @@ impl Wide {
         }
         let ((mx, ex), (my, ey)) = (mant(x), mant(y));
         let p = mx * my;
-        Wide::norm(p, mx.mul_add(my, -p), 0.0, ex + ey)
+        Wide::norm(p, mx.mul_add(my, -p), ex + ey)
     }
 
     fn add(self, o: Wide) -> Wide {
@@ -172,18 +181,16 @@ impl Wide {
         let (x, y) = if self.e >= o.e { (self, o) } else { (o, self) };
         let d = y.e - x.e;
         if d < -200 {
-            // (below x's last bit by far more than the rounding can see,
-            // except at a tie: kept as the sticky remainder)
-            let st = y.hi.signum() * scale2(1.0, d.max(-900));
-            return Wide { st: if st.abs() > x.st.abs() { st } else { x.st }, ..x };
+            // (below x's last bit by far more than the rounding sees; a near
+            // tie it decides is settled exactly by round())
+            return x;
         }
         let (yh, yl) = (scale2(y.hi, d), scale2(y.lo, d));
         // (the accurate double-double sum: when the high parts cancel, the low ones are kept exactly)
         let (s1, t1) = two_sum(x.hi, yh);
         let (s2, t2) = two_sum(x.lo, yl);
         let (s1, t1) = fast_two_sum(s1, t1 + s2);
-        let yst = scale2(y.st, d);
-        Wide::norm(s1, t1 + t2, if yst.abs() > x.st.abs() { yst } else { x.st }, x.e)
+        Wide::norm(s1, t1 + t2, x.e)
     }
 
     fn div(self, o: Wide) -> Wide {
@@ -194,39 +201,133 @@ impl Wide {
         let p = q1 * o.hi;
         let pe = q1.mul_add(o.hi, -p);
         let r = ((self.hi - p) - pe + self.lo) - q1 * o.lo;
-        Wide::norm(q1, r / o.hi, (self.st - q1 * o.st) / o.hi, self.e - o.e)
+        Wide::norm(q1, r / o.hi, self.e - o.e)
     }
 
-    /// The nearest double (ties to even), infinite past the largest.
-    fn round(self) -> f64 {
+    /// The nearest double (ties to even), infinite past the largest.  Within
+    /// NEAR_TIE of a midpoint between two doubles, side(mid) says exactly on
+    /// which side of mid = (-1)^neg m 2^em the true value lies (its sign of
+    /// value - mid): the double-double alone can't, and structured operands
+    /// (0.3, 3, powers of two) put quotients there far more often than
+    /// chance would (7 of 369,678 extreme-range parts in a grid were off by
+    /// one ulp that way).
+    fn round(self, side: impl Fn((bool, u64, i32)) -> i32) -> f64 {
         if self.hi == 0.0 {
             return 0.0;
         }
-        // (hi is hi + lo rounded to 53 bits already, so a normal result, or an
-        // overflow, is hi scaled; a subnormal one rounds hi alone at 2^-1074,
-        // and lo can move that by one step at most: the rounding's residual
-        // and lo against half a step)
-        if self.e >= -1022 {
-            // (a tie of hi + lo, which norm() rounded to even: lo is half the
-            // step to the neighbour on its side; st, of the same sign, breaks it)
-            let n = if self.lo > 0.0 { self.hi.next_up() } else { self.hi.next_down() };
-            let hi = if self.lo != 0.0 && self.lo == (n - self.hi) / 2.0 && self.st * self.lo > 0.0 { n } else { self.hi };
-            return scale2(hi, self.e);
-        }
-        let r = scale2(self.hi, self.e);
-        // (t, the residual, and t -+ half are exact; lo is compared, never
-        // added: t + lo rounded lo away when t was near half)
-        let t = self.hi - scale2(r, -self.e);
-        let half = scale2(0.5, -1074 - self.e);
-        let step = f64::from_bits(1);
-        let (u, v) = (t - half, t + half);
-        if u > -self.lo || (u == -self.lo && self.st > 0.0) {
-            r + step
-        } else if v < -self.lo || (v == -self.lo && self.st < 0.0) {
-            r - step
+        // the two candidates x < y (as values) around the double-double, and
+        // whether it is within NEAR_TIE of their midpoint
+        let (x, y, near, mid) = if self.e >= -1022 {
+            // (hi is hi + lo rounded to 53 bits already: a normal result, or
+            // an overflow, is hi scaled, unless lo is about half the step to
+            // hi's neighbour on its side)
+            let n = if self.lo >= 0.0 { self.hi.next_up() } else { self.hi.next_down() };
+            let half = (n - self.hi) / 2.0;
+            if self.lo == 0.0 || (self.lo - half).abs() > NEAR_TIE {
+                return scale2(self.hi, self.e);
+            }
+            // (mid = (hi + n) / 2 2^e = (H + N) 2^(e - 54), H and N their magnitudes times 2^53, integers)
+            let (h, m) = ((self.hi.abs() * 2f64.powi(53)) as u64, (n.abs() * 2f64.powi(53)) as u64);
+            let (lo_v, hi_v) = if n > self.hi { (self.hi, n) } else { (n, self.hi) };
+            (scale2(lo_v, self.e), scale2(hi_v, self.e), true, (self.hi < 0.0, h + m, self.e - 54))
         } else {
-            r
+            // (subnormal: hi rounded alone at 2^-1074, its residual t; the
+            // value is above r by t + lo, at hi's scale)
+            let r = scale2(self.hi, self.e);
+            let t = self.hi - scale2(r, -self.e);
+            let half = scale2(0.5, -1074 - self.e);
+            let step = f64::from_bits(1);
+            let (u, v) = ((t - half) + self.lo, (t + half) + self.lo);
+            let (x, y, w) = if u > 0.0 || u.abs() <= NEAR_TIE {
+                (r, r + step, u)
+            } else if v < 0.0 || v.abs() <= NEAR_TIE {
+                (r - step, r, v)
+            } else {
+                return r;
+            };
+            let near = w.abs() <= NEAR_TIE;
+            if !near {
+                return if w > 0.0 { y } else { x };
+            }
+            // (mid = (x + y) / 2 = (X + Y) 2^-1075, X and Y signed counts of 2^-1074)
+            let count = |v: f64| (v.abs() / step) as u64;
+            let (neg, m) = if x >= 0.0 { (false, count(x) + count(y)) } else { (true, count(x) + count(y)) };
+            (x, y, true, (neg, m, -1075))
+        };
+        debug_assert!(near);
+        match side(mid) {
+            s if s > 0 => y,
+            s if s < 0 => x,
+            // (an exact tie: the even one)
+            _ => {
+                if x.to_bits() & 1 == 0 {
+                    x
+                } else {
+                    y
+                }
+            }
         }
+    }
+}
+
+/// A finite double as m 2^e, m an integer below 2^53 (0 for zero).
+fn int_of(v: f64) -> (u64, i32) {
+    let bits = v.to_bits() & !(1u64 << 63);
+    let (f, x) = (bits & ((1u64 << 52) - 1), (bits >> 52) as i32);
+    if x == 0 {
+        (f, -1074)
+    } else {
+        (f | (1u64 << 52), x - 1075)
+    }
+}
+
+/// The sign of the sum of (-1)^neg m1 m2 m3 2^e over the terms, exactly (each
+/// m below 2^64; a term with a zero factor left out): a fixed-point sum in
+/// 64-bit limbs from the smallest exponent, as wide as the terms' spread.
+fn exact_sign(terms: &[(bool, [u64; 3], i32)]) -> i32 {
+    let live: Vec<&(bool, [u64; 3], i32)> = terms.iter().filter(|t| t.1.iter().all(|&m| m != 0)).collect();
+    let Some(emin) = live.iter().map(|t| t.2).min() else { return 0 };
+    let span = live.iter().map(|t| (t.2 - emin) as usize).max().unwrap_or(0);
+    // (three factors below 2^64 fit in 3 limbs; a carry limb; a sign limb)
+    let n = span / 64 + 5;
+    let mut acc = vec![0u64; n];
+    for &&(neg, ms, e) in &live {
+        let mut p = vec![ms[0]];
+        for &m in &ms[1..] {
+            let mut carry = 0u128;
+            for l in p.iter_mut() {
+                let v = (*l as u128) * (m as u128) + carry;
+                *l = v as u64;
+                carry = v >> 64;
+            }
+            if carry != 0 {
+                p.push(carry as u64);
+            }
+        }
+        let sh = (e - emin) as usize;
+        let (w, b) = (sh / 64, sh % 64);
+        let mut t = vec![0u64; n];
+        for (i, &l) in p.iter().enumerate() {
+            t[w + i] |= l << b;
+            if b > 0 {
+                t[w + i + 1] |= l >> (64 - b);
+            }
+        }
+        // (two's complement: add t, or its negation)
+        let mut carry = if neg { 1u128 } else { 0 };
+        for (a, &l) in acc.iter_mut().zip(&t) {
+            let l = if neg { !l } else { l };
+            let v = (*a as u128) + (l as u128) + carry;
+            *a = v as u64;
+            carry = v >> 64;
+        }
+    }
+    if acc.iter().all(|&l| l == 0) {
+        0
+    } else if acc[n - 1] >> 63 == 1 {
+        -1
+    } else {
+        1
     }
 }
 

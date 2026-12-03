@@ -331,8 +331,14 @@ fn near_pole(a: C64, m: usize, z: C64) -> (Scaled, f64) {
     // (z^a, or the bracket's 1/m!, past the doubles: z^a = 2^1026 at
     // Gamma(-171, 2^-6), 4.1e306, which was NaN; both terms taken at the
     // larger one's scale)
-    let base = if lb >= lt.re { C64::real(lb) } else { lt };
-    let (u, v) = (bracket * (C64::real(lb) - base).exp(), rest * (lt - base).exp());
+    // (each term's own size folded into its scale first: rest alone can be
+    // e^76 while z^a is e^-783, and the term, 1e-307, then cancelled against
+    // a bracket of the same size unseen, Gamma(-170, 100) = 1.4e-386 coming
+    // out 7.4e-308)
+    let unit = |x: C64, l: C64| if x.abs() > 0.0 { (x * (1.0 / x.abs()), l + x.abs().ln()) } else { (x, l) };
+    let ((bn, lb), (rn, lt)) = (unit(bracket, C64::real(lb)), unit(rest, lt));
+    let base = if lb.re >= lt.re { lb } else { lt };
+    let (u, v) = (bn * (lb - base).exp(), rn * (lt - base).exp());
     let m_val = u - v;
     let loss = u.abs().max(v.abs() * (big / rest.abs())) / m_val.abs();
     (Scaled { ln: base, m: m_val }, loss)
