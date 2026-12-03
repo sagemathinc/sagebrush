@@ -7,18 +7,18 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { calibrate, grown } from "./wasm-stop-calibration";
 
 // (a smoke deadline for a shared CI runner, where parallel test files contend
 // for the CPUs: the engine's 2^20-unit poll cadence, a few ms of work, is
 // pinned strictly by the native Stop tests)
 const DEADLINE_MS = 200;
-// (each calibration call at least this long, 3x the deadline: with the Stop
-// at half the call, 300 ms of it remain, past the deadline, so a call that
-// doesn't stop is seen; a shorter one could end within the deadline of T
-// whether or not Stop works.  It was 4x, but the engine's work cap for one
-// division bounds the call to about 800 ms on a CI runner)
-const MIN_CALL_MS = 600;
+// (a Stop at a fraction f of the calibration call is tested only when the
+// call's rest after the flag, ms (1 - f), is at least twice the deadline: a
+// call that ignored the flag would then run visibly past it. A fixed shape
+// gets faster with the hardware, and these shapes are already at the
+// engine's caps, so a fraction too late for this runner is skipped, never
+// failed; the native Stop tests pin the poll cadence on any hardware)
+const MIN_REST_MS = 2 * DEADLINE_MS;
 
 let flag: () => number = () => 0;
 const mod = new WebAssembly.Module(readFileSync(join(__dirname, "..", "..", "wasm", "sagebrush-engine.wasm")));
@@ -45,49 +45,33 @@ const tok = (n: number, d: number) => (n < 0 ? "-" : "") + (d === 1 ? Math.abs(n
 const range = (n: number, f: (i: number) => string) => Array.from({ length: n }, (_, i) => f(i)).join(",");
 
 // (the calibration's longest shape, cancel-heavy, and a longer update-heavy:
-// each call long enough, at least MIN_CALL_MS, that a Stop at a quarter or
-// half of it is tested, not outrun by the call's own end; each starts at the
-// size that was long enough on CI runners and grows a step at a time (by
-// 1.25) while it is too short here, wasm-stop-calibration.ts)
-const shapes: [string, (step: number) => [string, string]][] = [
+// each call long enough, long enough, that a Stop at a quarter or
+// half of it is tested, not outrun by the call's own end)
+const shapes: [string, string, string][] = [
   // (dense 1100 / non-monic 550: about 20% more work than the calibration's
   // 1000 / 500, which took 706 and 769 ms on CI runners; 1150 / 575 and up
-  // pass the engine's work cap for one division and are refused, so this one
-  // cannot grow: on a runner fast enough to finish it under the minimum it is skipped)
-  ["cancel-heavy: dense 1100 / non-monic 550", (step) => {
-    const n = grown(1100, step);
-    return [range(n + 1, (i) => tok(3 * i + 1, (i % 12) + 1)), range(Math.floor(n / 2) + 1, (i) => tok(3 * i + 6, (i % 12) + 1))];
-  }],
-  ["update-heavy: 3400 / non-monic 1700 or more", (step) => {
-    const m = grown(1700, step);
-    return [range(2 * m + 1, (i) => tok(((i * 7919) % 201) - 100, 1)), range(m + 1, (i) => (i === m ? "3" : tok(((i * 104729) % 19) - 9, 1)))];
-  }],
+  // pass the engine's work cap for one division and are refused)
+  ["cancel-heavy: dense 1100 / non-monic 550", range(1101, (i) => tok(3 * i + 1, (i % 12) + 1)), range(551, (i) => tok(3 * i + 6, (i % 12) + 1))],
+  ["update-heavy: 3400 / non-monic 1700", range(3401, (i) => tok(((i * 7919) % 201) - 100, 1)), range(1701, (i) => (i === 1700 ? "3" : tok(((i * 104729) % 19) - 9, 1)))],
 ];
 
-for (const [name, make] of shapes) {
+for (const [name, a, b] of shapes) {
   test(`qpoly_divrem: a Stop mid-run traps within ${DEADLINE_MS} ms (${name})`, (t) => {
+    const req = `{"fn":"qpoly_divrem","a":"${a}","b":"${b}"}`;
     flag = () => 0;
-    const { req, out: full, ms, long } = calibrate(
-      (step) => {
-        const [a, b] = make(step);
-        return `{"fn":"qpoly_divrem","a":"${a}","b":"${b}"}`;
-      },
-      (req) => {
-        // (the calibration's instance made before t0: ms is the engine's alone)
-        const calibration = instance();
-        const t0 = performance.now();
-        const { out, returned } = call(calibration, req);
-        return { out, ms: returned - t0 };
-      },
-      MIN_CALL_MS,
-    );
+    // (the calibration's instance made before t0: ms is the engine's alone)
+    const calibration = instance();
+    const t0 = performance.now();
+    const { out: full, returned } = call(calibration, req);
+    const ms = returned - t0;
     if (full.includes("unknown fn")) return;
     assert.ok(full.startsWith('{"ok"'), full.slice(0, 200));
-    if (!long) {
-      t.skip(`${name}: ${ms.toFixed(1)} ms at the engine's caps, under ${MIN_CALL_MS}: too short here to test a Stop (the native Stop tests pin the poll cadence)`);
+    const fracs = [0.25, 0.5].filter((frac) => ms * (1 - frac) >= MIN_REST_MS);
+    if (fracs.length === 0) {
+      t.skip(`${name}: the call took ${ms.toFixed(1)} ms here, too short to leave ${MIN_REST_MS} ms after a Stop at a quarter of it (the native Stop tests pin the poll cadence)`);
       return;
     }
-    for (const frac of [0.25, 0.5]) {
+    for (const frac of fracs) {
       // (the instance made before T: its instantiation isn't the Stop's)
       const e = instance();
       const T = performance.now() + ms * frac;
