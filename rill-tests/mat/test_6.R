@@ -85,3 +85,14 @@ solve(diag(c(1, 1e-309)), c(1, 1e-309), tol = 1e-310)
 solve(diag(c(1, 1e-307)))
 #-- solve-rcond-estimate-printed
 solve(matrix(c(1, 2, 2, 4.0000001), 2), tol = 1e-6)
+#-- solve-large-tiny-tol
+a <- matrix(c(1e200, 0, 0, 1e200, 1e200, 0, 1e200, 1e200, 1e-110), 3); a <- rbind(cbind(a, matrix(0, 3, 62)), cbind(matrix(0, 62, 3), diag(62)))
+x <- solve(a, c(1e200, rep(0, 64)), tol = 1e-312); c(x[1], sum(abs(x[-1])))
+#-- solve-large-subnormal-singular
+solve(diag(c(1e-309, rep(1, 64))), c(1e-309, rep(1, 64)))
+#-- solve-overflowing-column-norms
+s <- 2^1022; solve(matrix(c(s, -s, 0, 0, s, 0, 2 * s, 0, s), 3), c(s, -s, 0))
+#-- solve-overflowing-column-norms-tol
+s <- 2^1022; solve(matrix(c(s, -s, 0, 0, s, 0, 2 * s, 0, s), 3), c(s, -s, 0), tol = 1)
+#-- solve-rcond-estimate-not-exact
+solve(matrix(c(2, 4, -3, 0), 2), c(-1, 4), tol = 0.5)

@@ -484,12 +484,8 @@ def solve(sess, call, args):
             # (R's number: LAPACK's estimate on the LU, rill-tests/mat/: solve(diag(2.3e-308, 2)) is singular with 0,
             # solve(diag(4.5e-308, 2)) solves; an inverse that overflows is singular unless tol is below the estimate)
             rcond = _dgecon(_lapack_lu(data, n), n, anorm)
-            if rcond is None:
-                raise NotSupported("solve() of a matrix whose column norms overflow")
         else:
-            import math
-            if tol > 0 and not all(math.isfinite(e) for e in inv):
-                raise NotSupported("solve() past %d x %d of a matrix whose inverse overflows" % (_DGECON_MAX, _DGECON_MAX))
+            # (past _DGECON_MAX, the exact 1-norm product, as before: LAPACK's estimate there is tech-debt, #3540)
             rcond = 0.0 if anorm < 2.2250738585072014e-308 else 1.0 / (anorm * _norm1(inv, n))
         if rcond < tol:
             raise _method_error("system is computationally singular: reciprocal condition number = %g" % rcond, call)
@@ -505,8 +501,11 @@ def solve(sess, call, args):
 
 
 # ---------------------------------------------------------------- LAPACK's condition estimate
-# (DGECON, DLACN2, DLATRS and DRSCL as LAPACK's reference code gives them (BSD), on the LU of _lapack_lu: R's solve()
-# compares their estimate of the reciprocal condition number with tol, and prints it)
+# Ported from LAPACK 3.12.0 (Reference-LAPACK, modified BSD licence; Copyright (c) 1992-2023 The University of
+# Tennessee and The University of Tennessee Research Foundation, (c) 2000-2023 The University of California
+# Berkeley, (c) 2006-2023 The University of Colorado Denver; NOTICE.md): DGECON, DLACN2, DLATRS and DRSCL, and
+# DGETRF2 in _lapack_lu. R's solve() compares their estimate of the reciprocal condition number with tol, and
+# prints it. Where R's LAPACK predates 3.12's DGECON (an infinite 1-norm), Rill follows 3.12 (#3671).
 
 # (the size up to which solve() takes LAPACK's estimate, its LU in Python; past it the exact 1-norm of the inverse)
 _DGECON_MAX = 64
@@ -582,7 +581,24 @@ def _dlatrs(a, n, upper, trans, unit, x, cnorm):
         tscal = 1.0 / (smlnum * tmax)
         _dscal(cnorm, tscal)
     else:
-        return None
+        # (a column norm overflowed: the largest off-diagonal entry instead, the overflowed norms summed again
+        # already scaled; an infinite entry leaves the solve to the BLAS, Inf and NaN propagating)
+        tmax = 0.0
+        for j in range(n):
+            for i in (range(j) if upper else range(j + 1, n)):
+                tmax = max(abs(a[i][j]), tmax)
+        if tmax > _DBL_MAX:
+            _dtrsv(a, n, upper, trans, unit, x)
+            return 1.0
+        tscal = 1.0 / (smlnum * tmax)
+        for j in range(n):
+            if cnorm[j] <= _DBL_MAX:
+                cnorm[j] *= tscal
+            else:
+                c = 0.0
+                for i in (range(j) if upper else range(j + 1, n)):
+                    c += tscal * abs(a[i][j])
+                cnorm[j] = c
     xmax = abs(x[_idamax(x)])
     xbnd = xmax
     if not trans:
@@ -762,12 +778,11 @@ def _dlatrs(a, n, upper, trans, unit, x, cnorm):
 
 
 def _dgecon(a, n, anorm):
-    """LAPACK's estimate of the reciprocal condition number in the 1-norm from the LU a (DGECON with DLACN2), or
-    None where DLATRS would hand an overflowing column norm to the BLAS (Rill refuses there)."""
+    """LAPACK's estimate of the reciprocal condition number in the 1-norm from the LU a (DGECON with DLACN2)."""
     import math
     if n == 0:
         return 1.0
-    if anorm == 0:
+    if anorm == 0 or anorm > _DBL_MAX:
         return 0.0
     smlnum = _SFMIN
     # (the columns' off-diagonal 1-norms of L and U, computed once: NORMIN 'N' on the first calls)
@@ -784,12 +799,10 @@ def _dgecon(a, n, anorm):
         # (apply inv(A) for kase 1, inv(A**T) for kase 2, scaled)
         if kase == 1:
             sl = _dlatrs(a, n, False, False, True, x, cl)
-            su = _dlatrs(a, n, True, False, False, x, cu) if sl is not None else None
+            su = _dlatrs(a, n, True, False, False, x, cu)
         else:
             su = _dlatrs(a, n, True, True, False, x, cu)
-            sl = _dlatrs(a, n, False, True, True, x, cl) if su is not None else None
-        if sl is None or su is None:
-            return None
+            sl = _dlatrs(a, n, False, True, True, x, cl)
         sc = sl * su
         if sc != 1.0:
             ix = _idamax(x)
