@@ -1,5 +1,8 @@
 # Sagebrush
 
+> **Early alpha, pre-launch:** Sagebrush is not yet security-hardened.
+> Don't store anything sensitive in it. See [SECURITY.md](SECURITY.md).
+
 *What Sagebrush is, in one page: [PRODUCT.md](PRODUCT.md) (Sagebrush Space, the Sagebrush app and the Sagebrush engine).*
 
 Fast, certified, parallel engines for research mathematics, written in Rust
@@ -383,6 +386,7 @@ toolchain, and rustup installs it), `uv` and Node.js 24:
 ```sh
 cd engine
 uv venv .venv && uv pip install --python .venv/bin/python maturin ipython
+(cd .. && pnpm install && pnpm wasm && pnpm run build && node scripts/build-cli.mjs && scripts/sync-python-package.sh)   # the Python module's documentation indexes
 (cd py && ../.venv/bin/maturin develop --release)   # Python module
 node/build.sh                                       # Node addon
 ./try-python                                        # IPython, m = sagebrush.modsym
@@ -654,9 +658,10 @@ T_2 and T_3 at about 100 levels up to 2003.
 
 ### Merge queue on master
 
-`master`'s branch ruleset already requires GitHub's merge queue (squash, build concurrency 4, groups of 1 to 5,
-status-check timeout 90 minutes) but no status checks. Once the queue-aware workflows have landed, and `app-ci`
-has run at least once, a repository administrator edits that ruleset (**Settings → Rules → Rulesets**):
+`master`'s branch ruleset requires GitHub's merge queue. Its settings on Dec 2 2026: squash, build concurrency 12,
+groups of 1 to 10 merged with no minimum and no wait, status-check timeout 360 minutes, required checks `ci` and
+`app-ci`, and **Only merge non-failing pull requests** off. A repository administrator set it up this way
+(**Settings → Rules → Rulesets**):
 
 - Add **Require status checks to pass**, with the checks `ci` and `app-ci`, source **GitHub Actions**. `ci`
   aggregates the selected core jobs (size included); `app-ci` requires the page and all three desktop platforms.
@@ -666,10 +671,10 @@ has run at least once, a repository administrator edits that ruleset (**Settings
   because of a path filter. `app-ci` appears in the check picker only after it has run once.
 - Add **Require a pull request before merging**, with **0** required approvals: changes are reviewed outside
   GitHub's approval flow.
-- In **Require merge queue**, turn **Only merge non-failing pull requests** on (it is off now), so an entry whose
-  own run failed never lands inside a passing group, and raise the status-check timeout to **120 minutes**: a
-  queue run of the desktop app can take about 80 minutes before it waits for a runner. Keep squash, build
-  concurrency 4 and groups of 1 to 5.
+- In **Require merge queue**, leave **Only merge non-failing pull requests** off: a later entry's passing run, which
+  tests every entry ahead of it, lands them together, so an earlier entry's flaky failure doesn't eject it. Keep the
+  status-check timeout well above a queue run of the desktop app, which can take about 80 minutes before it waits for
+  a runner.
 
 An open pull request reports `app-ci` only after its next CI run, so a pull request opened before these
 workflows landed needs a new run (a push, or a re-run) before it can enter the queue.
@@ -680,6 +685,21 @@ lost; the slower nightly tier stays nightly. A queue run builds the engine's mod
 pins are committed on master after the merge (design/wasm-artifacts.md section 13), and a build that differs from
 pins recording its own source fails it. Size comparisons use the payload's `base_sha` and `head_sha`, not
 a moving master or `HEAD^1`, so a group is measured as one change.
+
+#### Reordering the queue
+
+Every queue entry is tested on top of the entries ahead of it, so a change at the front of the queue (a jump, a
+dequeue or a re-enqueue) cancels and rebuilds every group behind it; a group takes about an hour to run. On Dec 2
+2026, 134 of 206 queue runs since 07:00 UTC were cancelled this way, and master merged twice in four hours. The
+queue's policy since then:
+
+1. No jump, dequeue or re-enqueue among the entries whose groups are building (up to the build concurrency, 12 on
+   Dec 2 2026) while they run. The one exception: dequeue just the pull request whose own change breaks groups.
+2. Jumps are batched by the coordinator, in one move, right after a group merges, at most once an hour.
+3. A jumped pull request is never reordered again before it lands.
+4. A re-enqueue after a fix goes to the back, never with `jump: true`, unless the pull request fixes master for
+   everyone.
+5. The CI report counts queue runs cancelled by reordering, per hour; the target is under 10% of runs.
 
 The guarded merge script must retain review, expected-head and required-check
 checks, first verify that master actively requires the queue (refuse if that cannot
