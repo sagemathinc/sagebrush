@@ -1,0 +1,88 @@
+{
+ "engine/poly/src/binomial.rs :: cyclotomics :: let o = spend(b, Family::AddSub, (a.len() as u64).checked_add(e).and_then(|l| l.checked_mul(limbs(maxbits(&a) + 1))))?; #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "the word max or MAX (an operand's maxbits, or u64::MAX as a test meter's allowance), not a limit: the route's work is bounded by the factoring budget it debits"
+ },
+ "engine/poly/src/binomial.rs :: cyclotomics :: let o = spend(b, Family::AddSub, l.checked_mul(limbs(maxbits(&a) + clog2(l.div_ceil(e) + 1))))?; #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "the word max or MAX (an operand's maxbits, or u64::MAX as a test meter's allowance), not a limit: the route's work is bounded by the factoring budget it debits"
+ },
+ "engine/poly/src/binomial.rs :: fold_minus :: (if s == u64::MAX { 0 } else { s }, if s48 == M48 { 0 } else { s48 }) #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/binomial.rs :: fold_passes :: let b = Budget::unlimited(); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "the word MAX or unlimited in a test or test hook (an accounting meter's u64::MAX allowance, an unlimited budget for the fold passes alone), not a limit: nothing is refused"
+ },
+ "engine/poly/src/binomial.rs :: not_a_power :: fn not_a_power(b: &Budget, n: &BigInt, l: u64) -> FResult<bool> { #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/binomial.rs :: not_a_power_with :: fn not_a_power_with(b: &Budget, n: &BigInt, f: &mut Folds, l: u64) -> FResult<bool> { #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/binomial.rs :: of :: fn of(b: &Budget, n: &BigInt) -> FResult<Folds> { #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/binomial.rs :: phis_certify :: fn phis_certify(b: &Budget, phis: &[(u64, Held)], pieces: &[Held], p: &BigInt, q: &BigInt, h: usize, costs: &[PieceCost]) -> FResult<()> { #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/binomial.rs :: plus :: fn plus(&mut self, b: &Budget, n: &BigInt) -> FResult<u128> { #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/binomial.rs :: prefilter_plan :: let pmax = WITNESS_K.checked_mul(l).and_then(|x| x.checked_add(1)).map_or(1 << 32, |p| p.min(1 << 32)); #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/binomial.rs :: prefilter_plan :: let trial = WITNESS_K.checked_mul(pmax.sqrt() + 1)?; #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/binomial.rs :: spend :: fn spend(b: &Budget, f: Family, units: Option<u64>) -> FResult<Owed> { #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "the route's debit helper, not a limit: it charges the factoring budget (whose limits are registered at the budget) and counts the same units for the tally"
+ },
+ "engine/poly/src/binomial.rs :: stage_b :: let (work, out_bytes, scratch, costs) = ledger().ok_or_else(|| b.refuse(\"work (overflow)\", u64::MAX, b.work_left()))?; #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "host": "engine-budget-work"
+   }
+  },
+  "owner": "polynomial factorization",
+  "reason": "a work estimate past u64 refused through the engine Budget's work (unlimited by default; finite only by an explicit Limits)"
+ },
+ "engine/poly/src/binomial.rs :: stage_b :: let _t = crate::budget::tag(\"piece costs\"); #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/binomial.rs :: stage_b :: let len = usize::try_from(k.len).map_err(|_| b.refuse(\"memory (overflow)\", u64::MAX, 0))?; #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "engine-budget-memory"
+   }
+  },
+  "owner": "polynomial factorization",
+  "reason": "a length past the address space (wasm32: 2^32) refused before the reservation: the engine Budget's memory route"
+ },
+ "engine/poly/src/binomial.rs :: stage_b :: let need = primes.iter().try_fold(0u64, |s, &l| s.checked_add(prefilter_plan(bits, l)?.checked_mul(2)?)).ok_or_else(|| b.refuse(\"work (overflow)\", u64::MAX, b.work_left()))?; #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "host": "engine-budget-work"
+   }
+  },
+  "owner": "polynomial factorization",
+  "reason": "a work estimate past u64 refused through the engine Budget's work (unlimited by default; finite only by an explicit Limits)"
+ }
+}

@@ -68,6 +68,7 @@ It runs these steps, in this order, and prints each one's time:
 | the board package | `bun build.mjs` in `packages/sagebrush-board` | `packages/sagebrush-board/` | 0 s |
 | the Node addon | `engine/node/build.sh` | `engine/node/sagebrush.node` | 21 s |
 | Python 3.14 and maturin | `uv venv` and `uv pip install maturin` | `engine/.venv/` | 0 s |
+| the Python package's documentation indexes | `scripts/sync-python-package.sh` (from the CLI; not in git) | `engine/py/python/sagebrush/_sagelib/docs-index*.json` | 10 s |
 | the Python wheel | `maturin build --release` in `engine/py` | `engine/py/dist/*.whl` | 120 s |
 | the MCP package | `uv build engine/py-mcp` | `engine/py-mcp/dist/` | 1 s |
 | the app's page | `node app/build-frontend.mjs` | `app/dist/` | 0 s |
@@ -142,24 +143,24 @@ their times here, measured before CI's jobs were regrouped on Nov 22 2026 (`ci.y
 | `engine-rust` | `cargo test` over the engine's workspace | 5.6 min |
 | `engine-unsafe-sweep` | the unsafe boundary's compiler sweep | 0.4 min |
 | `engine-wasm` | a fresh WebAssembly engine, built and smoke-tested | 1.3 min |
-| `engine-node` (2 shards) | the Node tests on that fresh engine | 24.8 min |
-| `engine-language` (2 shards) | the Magma and MATLAB tests on it | 24.2 min |
 | `engine-modes` | Sage, calculus, Magma and MATLAB on it | 4.2 min |
 | `engine-cpython` | the CPython extension, audit regressions, MCP and Sage | 4.3 min (warm; below) |
 
-The engine jobs run last: `engine-wasm` builds a fresh engine, and the `engine-*` jobs after it test that engine,
-as in CI. The pinned engine is restored at the end.
+The engine jobs run last: `engine-wasm` builds a fresh engine, and `node-tests`, `language-node` and the `engine-*`
+jobs after it test that engine, as in CI (they were also the engine's full pass, `engine-node` and `engine-language`,
+until those folded into them). The pinned engine is restored at the end.
 
 The times were measured on the 16-core VM, except `web-runner`'s, which was measured alone on an 8-core VM. In the
 full run its step stopped at a failure (since fixed: the first paragraph of this section), so the time there
 didn't cover the whole step.
 
 Each job keeps CI's `timeout-minutes`. The first `engine-cpython` builds the CPython extension with
-`maturin build --release` from cold (CI restores a Rust cache), and that can take it past its 15 min limit.
+`maturin build --release` from cold (CI restores a Rust cache), after the CLI build that writes the package's
+documentation indexes, and that can take it past its 30 min limit.
 Run `scripts/test-all.sh --only engine-cpython` again: with the build warm it takes about 4 minutes here. Running
 `scripts/build-all.sh` first does the same: its wheel build uses the same cargo target and profile, so it leaves
-engine-cpython's warm. `--only engine-node` (or any `engine-*` job without `engine-wasm`) tests the engine already
-in `wasm/`, not a fresh one.
+engine-cpython's warm. `--only node-tests` (or `language-node`, or any `engine-*` job, without `engine-wasm`) tests the
+engine already in `wasm/`, not a fresh one.
 
 **What only CI runs:**
 
