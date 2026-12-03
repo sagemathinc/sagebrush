@@ -486,9 +486,12 @@ s.evaluate(parse('x <- c("%s", rep(NA_character_, 882999L))' % ("a" * 5000))[0])
 # (review: logical NAs, each charged no more than a logical key, as before)
 s.evaluate(parse("l <- rep(NA, 4200000L)")[0])
 s.evaluate(parse("k <- rep(NA, 3100000L)")[0])
+# (review: a named one, whose names are a slot each in the result)
+s.evaluate(parse("v <- rep(c(v = NA), 1400000L)")[0])
 mem._allowance = lambda: (None, "no memory figure")
 out = {}
-for code in ["length(sort(x))", "length(rank(x))", "length(order(x))", "length(sort(l))", "length(order(k, na.last = NA))"]:
+for code in ["length(sort(x))", "length(rank(x))", "length(order(x))", "length(sort(l))", "length(order(k, na.last = NA))",
+             "length(sort(v))"]:
     tracemalloc.start()
     v = s.evaluate(parse(code)[0])
     peak = tracemalloc.get_traced_memory()[1]
@@ -504,6 +507,7 @@ print(json.dumps(out))
   assert.deepEqual(got["length(order(x))"][0], 883000);
   assert.deepEqual(got["length(sort(l))"][0], 0);
   assert.deepEqual(got["length(order(k, na.last = NA))"][0], 0);
+  assert.deepEqual(got["length(sort(v))"][0], 0);
   for (const [code, [, share]] of Object.entries<any>(got)) {
     // (each admitted with R's result; the review's largest, 4,200,000 NAs, peaks at 63% of the cap)
     assert.ok(share < 0.75, `${code}: measured at ${share} of the cap`);
@@ -839,7 +843,8 @@ cases = {
   "any(lx)": 8,
   "all(lx)": 8,
   "sort(z)": 50 * 64 + 50 * 32 + 50 * 64,
-  "sort(w)": 50 * 64 + 50 * 32 + 50 * 64 + 50 * 136,
+  # (the result's names are w's own strings, a slot each)
+  "sort(w)": 50 * 64 + 50 * 32 + 50 * 64 + 50 * 8,
   "order(z)": 50 * 32 * 2 + 50 * 64,
   "order(x, y)": 50 * 32 * 2 + 50 * 32 * 2,
   # (rank: the ranks as built and as returned, the positions and those kept, the keys, and the names twice; the

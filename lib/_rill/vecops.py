@@ -660,10 +660,11 @@ def sort(sess, call, args):
     nm = _names(x)
     n = len(x.data)
     # (the whole peak: the result and its names, the positions, the sort keys (one per element but NA, counted
-    # without building anything), and a factor's levels and class)
+    # without building anything), and a factor's levels and class.  The result's names are x's own strings in a new
+    # order, a slot each: sort(rep(c(v = NA), 1400000)) holds 40 bytes an element, measured with tracemalloc)
     keyed = _keyed(x)
     with _sorting(lambda extra: mem.reserve(n, x.type, (n, "integer"), *_keys_peak(n, keyed, x.type, 1),
-                                            *([(n, "character")] if nm is not None else []), *_factor_extra(x),
+                                            *([(n, "list")] if nm is not None else []), *_factor_extra(x),
                                             extra_bytes=extra), _strings(x)) as skey:
         # (complex numbers without names by R's Shellsort; with names R sorts by order(), which is stable)
         if x.type == "complex" and nm is None:
