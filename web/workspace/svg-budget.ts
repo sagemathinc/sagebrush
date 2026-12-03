@@ -3,17 +3,41 @@
 // size: a few KB of nested <use> (10 copies of 10 copies of ...) or of large blurs keep the page's renderer busy for
 // minutes.  So its work is counted before it is shown, from its text, in one pass with no DOM: every element, each
 // <use> and each url(#...) reference (a pattern, a mask, a clip path, a marker, a gradient) as many times as it is
-// drawn, its target's own work again each time (memoized, stopping once past the budget), and every filter primitive
-// applied.  Past SVG_PREVIEW, or with what can't be counted so (a foreignObject, a script-free but unbounded filter, an
-// animation, an internal DTD, a nested SVG picture), it isn't previewed: it is downloaded.  (The budget is a preview's,
-// measured in headless Chromium: SVG_PREVIEW.work elements draw in well under a second; the file itself is always
-// downloadable.)
+// drawn, its target's own work again each time (memoized, stopping once past the budget), an element drawn with a
+// paint server, a clip path or a mask counting SVG_PAINTED, and every filter primitive applied.  Past SVG_PREVIEW, or
+// with what can't be counted so (a foreignObject, a script-free but unbounded filter, an animation, an internal DTD, a
+// nested SVG picture, a reference spelled in a way the count can't follow), it isn't previewed: it is downloaded (the
+// file itself always can be).
+//
+// The budget, measured: each probe shape at the largest size this count still previews, drawn as an <img> at 800 x 600
+// in headless Chrome 157 on an idle 16-vCPU machine (n2-standard-16), from its Blob URL to two frames after it is in
+// the page, the median of 5, two runs within 3% (Dec 3 2026):
+//   shape (each element covering the whole picture but the markers)   count at budget   file     draw
+//   small plot markers, each a <use> of one path                       14,998            464 KB   210 ms
+//   translucent rects, each a <use>                                    14,998            234 KB   550 ms
+//   thick translucent strokes, each a <use>                            14,998            234 KB   740 ms
+//   large text                                                         14,999            888 KB   330 ms
+//   rects clipped by a circle                                           2,499            192 KB   610 ms
+//   rects filled with a radial gradient                                 2,142            127 KB   1.0 s
+//   rects filled with a pattern of 2 shapes                             2,307            137 KB   1.24 s
+//   rects masked by a mask of 2 shapes                                  2,307            164 KB   2.0 s
+//   real plots: matplotlib's 10,000-point scatter (1.05 MB) 216 ms, its 5,000-point one 108 ms, histograms, line
+//   plots, an imshow and Sage's plots 23-57 ms
+// So drawing follows the area each element covers more than their number: a count can't be both generous for plots
+// and tight for full-picture shapes.  Counting by covered area is the follow-up (issue #3614).  To retune from data,
+// web/workspace/svg-budget-timing.mjs remakes this table (on an idle machine).
 
 import { PixelBudget, imageSize } from "../image-size";
 
 /** An SVG preview's budget: bytes of its file, elements drawn (each <use> and reference expanded), and filter
  * primitives applied (from FILTER_OK only). */
-export const SVG_PREVIEW = { bytes: 2 ** 20, work: 20_000, filters: 4, depth: 256 };
+export const SVG_PREVIEW = { bytes: 2 * 2 ** 20, work: 30_000, filters: 4, depth: 256 };
+/** What an element drawn with a paint server (a pattern, a gradient), a clip path or a mask counts, against a plain
+ * element's 1: in the table above, such an element covering the picture costs about 7 to 25 times a small marker
+ * (a mask the most). */
+export const SVG_PAINTED = 10;
+// (the elements whose use makes an element "painted": SVG_PAINTED, not 1)
+const PAINTED = new Set(["pattern", "lineargradient", "radialgradient", "clippath", "mask"]);
 // (filter primitives whose cost is a pass over the filter region; blur, morphology, convolution, lighting, turbulence,
 // displacement and images aren't previewed: their cost grows with their parameters)
 const FILTER_OK = new Set(["feoffset", "feflood", "fecomposite", "femerge", "femergenode", "fecolormatrix", "feblend", "fecomponenttransfer", "fefunca", "fefuncr", "fefuncg", "fefuncb"]);
@@ -32,7 +56,7 @@ const urlRe = /url\(\s*['"]?#([^)'"\s]+)['"]?\s*\)/gi;
 // entities decoded, tab and line ends as spaces; null for anything else (another entity, a bare "&"), which isn't
 // counted.  References are then read from that value only: a fragment with a "%" (it may be decoded), a CSS escape
 // or comment, a url( spelled otherwise than url(#id), or one naming no element isn't counted either, so a reference
-// the browser would resolve is never one the count misses (astra5's alias finding).
+// the browser would resolve is never one the count misses.
 const ENT: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
 function xmlValue(raw: string): string | null {
   let out = "", i = 0;
@@ -61,29 +85,30 @@ const filterValueOk = (v: string) => /^\s*(none|url\(\s*['"]?#[^)'"\s]+['"]?\s*\
 
 /** Why this SVG file isn't previewed, or null if it may be: its bytes, then its work as counted above. */
 export function svgPreviewWhy(bytes: Uint8Array): string | null {
-  if (bytes.length > SVG_PREVIEW.bytes) return "it is larger than a preview's 1 MB";
+  if (bytes.length > SVG_PREVIEW.bytes) return "it is larger than a preview's 2 MB";
   let text: string;
   try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { return "it isn't UTF-8"; }
   const els: El[] = [], stack: number[] = [], byId = new Map<string, number>(), pixels = new PixelBudget();
-  let i = 0, root = -1, styleDepth = -1;
-  const tooComplex = "it is too complex to preview", uncounted = "it uses a reference that can't be counted";
+  // (a <style>'s rules as the browser reads them: its character data, references decoded and CDATA sections as they
+  // are, all of it together, checked when it closes; a comment, an instruction or an element inside one isn't read so,
+  // and refused)
+  let i = 0, root = -1, styleDepth = -1, styleText = "";
+  const styleOk = (css: string) => !/url\(|@import|\\|\/\*/i.test(css) && [...css.matchAll(cssFilterRe)].every((m) => filterValueOk(m[1]));
+  const tooComplex = "it is too complex to preview", uncounted = "it uses a reference that can't be counted", styleRefused = "its style rules aren't previewed";
   while (i < text.length) {
     const lt = text.indexOf("<", i);
     const chunk = lt < 0 ? text.slice(i) : text.slice(i, lt);
-    if (stack.length && chunk.trim()) {
-      const top = els[stack[stack.length - 1]];
-      // (a <style>'s rules: no url() (a rule can put a mask, a pattern or a filter on every element) and no filter
-      // function; a text's characters, counted as work, a line of 64 an element)
-      if (styleDepth >= 0 && (/url\(|@import|\\|\/\*/i.test(chunk) || [...chunk.matchAll(cssFilterRe)].some((m) => !filterValueOk(m[1])))) return "its style rules aren't previewed";
-      top.text += chunk.length;
-    }
+    if (styleDepth >= 0) { const v = xmlValue(chunk); if (v === null) return styleRefused; styleText += v; }
+    // (a text's characters, counted as work, a line of 64 an element)
+    if (stack.length && chunk.trim()) els[stack[stack.length - 1]].text += chunk.length;
     if (lt < 0) break;
+    if (styleDepth >= 0 && !text.startsWith("</", lt) && !text.startsWith("<![CDATA[", lt)) return styleRefused;
     if (text.startsWith("<!--", lt)) { const e = text.indexOf("-->", lt + 4); if (e < 0) return "it isn't well-formed"; i = e + 3; continue; }
     if (text.startsWith("<?", lt)) { const e = text.indexOf("?>", lt + 2); if (e < 0) return "it isn't well-formed"; i = e + 2; continue; }
     if (text.startsWith("<![CDATA[", lt)) {
       const e = text.indexOf("]]>", lt + 9);
       if (e < 0) return "it isn't well-formed";
-      if (styleDepth >= 0) { const css = text.slice(lt + 9, e); if (/url\(|@import|\\|\/\*/i.test(css) || [...css.matchAll(cssFilterRe)].some((m) => !filterValueOk(m[1]))) return "its style rules aren't previewed"; }
+      if (styleDepth >= 0) styleText += text.slice(lt + 9, e);
       if (stack.length) els[stack[stack.length - 1]].text += e - lt - 9;
       i = e + 3; continue;
     }
@@ -103,7 +128,9 @@ export function svgPreviewWhy(bytes: Uint8Array): string | null {
       const name = text.slice(lt + 2, e).trim().replace(/^.*:/, "").toLowerCase();
       const top = stack.pop()!;
       if (els[top].name !== name) return "it isn't well-formed";
-      if (styleDepth === stack.length) styleDepth = -1;
+      // (a <style>'s rules: no url() (a rule can put a mask, a pattern or a filter on every element), no @import, no
+      // filter function, no CSS escape or comment)
+      if (styleDepth === stack.length) { if (!styleOk(styleText)) return styleRefused; styleDepth = -1; styleText = ""; }
       i = e + 1; continue;
     }
     // (a start tag: its name, then attributes, quoted values may hold ">")
@@ -193,11 +220,14 @@ export function svgPreviewWhy(bytes: Uint8Array): string | null {
     // (a filter's own primitives are counted where it is applied, not where it is defined)
     if (el.name !== "filter") for (const k of el.kids) { take(k); if (w > SVG_PREVIEW.work) break; }
     if (el.href !== undefined) take(byId.get(el.href));
+    // (drawn with a paint server, a clip path or a mask: SVG_PAINTED, not 1, besides its target's own work)
+    const painted = (id: string) => PAINTED.has(els[byId.get(id)!].name);
+    if (el.refs.some(painted)) w = add(w, SVG_PAINTED - 1);
     for (const id of el.refs) take(byId.get(id));
     // (paint and end markers are inherited: charged once for every element drawn here, its own and those it holds
     // or draws through a <use>, at most; one shape, once)
     const drawn = w;
-    for (const id of el.paintRefs) { const [a, b] = cost(byId.get(id)!); w = add(w, mul(drawn, a)); f = add(f, mul(drawn, b)); }
+    for (const id of el.paintRefs) { const [a, b] = cost(byId.get(id)!); w = add(w, mul(drawn, add(a, painted(id) ? SVG_PAINTED - 1 : 0))); f = add(f, mul(drawn, b)); }
     for (const id of el.filterRefs) f = add(f, filterOf(id));
     busy.delete(at);
     work.set(at, w); fx.set(at, f);

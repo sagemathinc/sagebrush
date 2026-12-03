@@ -86,16 +86,16 @@ try {
     await w.write("/data/primes.csv", "n,p\\n1,2\\n2,3\\n3,5\\n4,7\\n");
     await w.create("/data/notes.txt", { content: "Primes below ten: 2, 3, 5, 7." });
     await w.create("/pic.svg", { content: ${JSON.stringify(SVG)} });
-    // (SVGs: one with a script, an onload and pictures from elsewhere; one a byte past a preview's 1 MB; nested <use>,
-    // 7 levels of 10 (2.7 KB, minutes to draw); and one at the preview's budget, 9998 markers, 19999 elements drawn
+    // (SVGs: one with a script, an onload and pictures from elsewhere; one a byte past a preview's 2 MB; nested <use>,
+    // 7 levels of 10 (2.7 KB, minutes to draw); and one at the preview's budget, 14998 markers, 29999 elements drawn
     // (web/workspace/test-svg-budget.mjs))
     const H = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="80" height="40"';
     await w.create("/inert.svg", { content: H + ' onload="window.__svgOnload = 1"><script>window.__svgRan = 1</script><rect width="80" height="40" fill="#4a6b49" onclick="window.__svgRan = 2"/><image href="' + location.origin + '/svg-probe-image.png" width="9" height="9"/><use href="' + location.origin + '/svg-probe-use.svg#a"/></svg>' });
-    await w.create("/big.svg", { content: H + "><!--" + "x".repeat(2 ** 20 - H.length - 1 - 4 - 9 + 1) + "--></svg>" });
+    await w.create("/big.svg", { content: H + "><!--" + "x".repeat(2 * 2 ** 20 - H.length - 1 - 4 - 9 + 1) + "--></svg>" });
     let bomb = H + '><defs><rect id="l0" width="1" height="1"/>';
     for (let k = 1; k <= 7; k++) bomb += '<g id="l' + k + '">' + ('<use xlink:href="#l' + (k - 1) + '"/>').repeat(10) + "</g>";
     await w.create("/bomb.svg", { content: bomb + '</defs><use xlink:href="#l7"/></svg>' });
-    await w.create("/budget.svg", { content: H + '><defs><path id="m" d="M0 0 L4 4 L0 4 Z"/></defs>' + '<use href="#m"/>'.repeat(9998) + "</svg>" });
+    await w.create("/budget.svg", { content: H + '><defs><path id="m" d="M0 0 L4 4 L0 4 Z"/></defs>' + '<use href="#m"/>'.repeat(14998) + "</svg>" });
     await w.create("/pic.png", { content: new Uint8Array(${JSON.stringify(png(80, 40))}) });
     await w.create("/huge.png", { content: new Uint8Array(${JSON.stringify(png(10000, 10000, false))}) });
     await w.create("/blob.bin", { content: new Uint8Array([0, 1, 2, 0, 255]) });
@@ -172,7 +172,7 @@ try {
   await closePanel();
   // past the preview's budget: Download, no URL made
   await openRow("/big.svg");
-  check(await until(`/isn't previewed here \\(it is larger than a preview's 1 MB\\)/.test(${P}?.textContent ?? "") && !${P}.querySelector("img") && /Download/.test(${P}.textContent)`), "an SVG a byte past a preview's 1 MB: Download is offered", await ev(`${P}?.textContent`));
+  check(await until(`/isn't previewed here \\(it is larger than a preview's 2 MB\\)/.test(${P}?.textContent ?? "") && !${P}.querySelector("img") && /Download/.test(${P}.textContent)`), "an SVG a byte past a preview's 2 MB: Download is offered", await ev(`${P}?.textContent`));
   await closePanel();
   await openRow("/bomb.svg");
   check(await until(`/isn't previewed here \\(it is too complex to preview\\)/.test(${P}?.textContent ?? "") && !${P}.querySelector("img") && /Download/.test(${P}.textContent)`), "an SVG of nested <use> (2.7 KB, minutes to draw): too complex to preview, Download is offered", await ev(`${P}?.textContent`));
@@ -181,7 +181,7 @@ try {
   // at the preview's budget: previewed, and drawn in well under a second (from its URL to two frames after it is in
   // the page, measured in the page)
   await openRow("/budget.svg");
-  check(await until(`${P}?.querySelector("img")?.complete`), "an SVG at the preview's budget (19999 elements drawn): previewed");
+  check(await until(`${P}?.querySelector("img")?.complete`), "an SVG at the preview's budget (14998 markers, 29999 elements drawn): previewed");
   const drawMs = await ev(`(async () => {
     const t = performance.now(), img = new Image();
     img.src = ${P}.querySelector("img").src;
@@ -194,6 +194,7 @@ try {
     return Math.round(ms);
   })()`);
   console.log(`an SVG at the preview's budget drawn in ${drawMs} ms`);
+  // (210 ms on an idle machine, web/workspace/svg-budget.ts's table; a full-picture shape at the budget, up to 2 s)
   check(drawMs < 1000, `…drawn at 800 x 400 in well under a second (${drawMs} ms)`, drawMs);
   await closePanel();
   // a folder's older versions, from its ⋯

@@ -7,7 +7,7 @@
 //   bun web/workspace/test-svg-budget.mjs
 import { readFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
-import { svgPreviewWhy, SVG_PREVIEW } from "./svg-budget.ts";
+import { svgPreviewWhy, SVG_PREVIEW, SVG_PAINTED } from "./svg-budget.ts";
 
 let failures = 0;
 const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 300) : "")); if (!c) failures++; };
@@ -39,6 +39,14 @@ ok(why(H + '<rect style="filter: blur(40px)" width="10" height="10"/></svg>') ==
 ok(why(H + '<rect filter="drop-shadow(1px 1px 30px)" width="10" height="10"/></svg>') === "it uses a filter that isn't previewed", "…as a filter attribute: not previewed");
 ok(why(H + "<style>rect { backdrop-filter: blur(9px) }</style><rect/></svg>") === "its style rules aren't previewed", "…in a <style>: not previewed");
 ok(why(H + "<style><![CDATA[* { mask: url(#m) }]]></style><rect/></svg>") === "its style rules aren't previewed", "a <style> putting a url(#...) on elements (a CDATA section): not previewed (it can't be counted per element)");
+// (a <style>'s text as the browser reads it: character references decoded, CDATA sections and text together)
+ok(why(H + "<style>* { mask: &#117;rl(#m) }</style><rect/></svg>") === "its style rules aren't previewed", "a <style>'s url( spelled with a character reference: not previewed");
+ok(why(H + "<style>* { mask: ur<![CDATA[l(#m) }]]></style><rect/></svg>") === "its style rules aren't previewed", "…split between text and a CDATA section: not previewed");
+ok(why(H + "<style><![CDATA[* { mask: ur]]><![CDATA[l(#m) }]]></style><rect/></svg>") === "its style rules aren't previewed", "…split between two CDATA sections: not previewed");
+ok(why(H + "<style>* { fill: red }<!-- a note --></style><rect/></svg>") === "its style rules aren't previewed", "a comment inside a <style> (its text read around it): not previewed");
+ok(why(H + "<style>* { fill: red }<x/></style><rect/></svg>") === "its style rules aren't previewed", "an element inside a <style>: not previewed");
+ok(why(H + "<style>* { fill: red } &bogus;</style><rect/></svg>") === "its style rules aren't previewed", "an unknown entity in a <style>: not previewed");
+ok(why(H + "<style>* { stroke-linejoin: round; fill: &#35;123 }</style><rect/></svg>") === null, "a plain <style>, a character reference in it decoded: previewed");
 ok(why(H + "<style>@import url(x.css);</style><rect/></svg>") === "its style rules aren't previewed", "a <style> @import: not previewed");
 
 // ---- what can't be counted
@@ -74,10 +82,21 @@ ok(why(H + '<script>alert(1)</script><rect onload="alert(2)" width="9" height="9
 {
   const kids = (n) => '<rect width="1" height="1"/>'.repeat(n);
   const fills = (n, attr) => Array.from({ length: n }, () => `<rect width="9" height="9" ${attr}/>`).join("");
-  ok(why(H + `<defs><pattern id="p" width="4" height="4">${kids(100)}</pattern></defs>${fills(150, 'fill="url(#p)"')}</svg>`) === null, "a pattern of 100 shapes filling 150 shapes (about 15,000 drawn): previewed");
-  ok(why(H + `<defs><pattern id="p" width="4" height="4">${kids(100)}</pattern></defs>${fills(250, 'fill="url(#p)"')}</svg>`) === "it is too complex to preview", "…filling 250 (about 25,000): too complex to preview");
-  ok(why(H + `<defs><mask id="m">${kids(100)}</mask></defs>${fills(250, 'style="mask: url(#m)"')}</svg>`) === "it is too complex to preview", "a mask of 100 shapes on 250, in style attributes: too complex to preview");
-  ok(why(H + `<defs><clipPath id="c">${kids(100)}</clipPath></defs>${fills(250, 'clip-path="url(#c)"')}</svg>`) === "it is too complex to preview", "a clip path of 100 shapes on 250: too complex to preview");
+  ok(why(H + `<defs><pattern id="p" width="4" height="4">${kids(100)}</pattern></defs>${fills(150, 'fill="url(#p)"')}</svg>`) === null, "a pattern of 100 shapes filling 150 shapes (each 10 painted + 101: about 16,700): previewed");
+  ok(why(H + `<defs><pattern id="p" width="4" height="4">${kids(100)}</pattern></defs>${fills(300, 'fill="url(#p)"')}</svg>`) === "it is too complex to preview", "…filling 300 (about 33,300): too complex to preview");
+  ok(why(H + `<defs><mask id="m">${kids(100)}</mask></defs>${fills(300, 'style="mask: url(#m)"')}</svg>`) === "it is too complex to preview", "a mask of 100 shapes on 300, in style attributes: too complex to preview");
+  ok(why(H + `<defs><clipPath id="c">${kids(100)}</clipPath></defs>${fills(300, 'clip-path="url(#c)"')}</svg>`) === "it is too complex to preview", "a clip path of 100 shapes on 300: too complex to preview");
+}
+
+// ---- painted elements: one drawn with a paint server, a clip path or a mask counts SVG_PAINTED, besides its target's own
+// work (a gradient of 2 stops: 1 + 9 + 3 = 13 a shape; a clip path of 1 rect: 1 + 9 + 2 = 12)
+{
+  const grad = (n) => H + '<defs><linearGradient id="g"><stop offset="0"/><stop offset="1"/></linearGradient></defs>' + '<rect width="9" height="9" fill="url(#g)"/>'.repeat(n) + "</svg>";
+  ok(SVG_PAINTED === 10 && why(grad(2000)) === null, "2000 shapes with a gradient fill (about 26,000): previewed");
+  ok(why(grad(2400)) === "it is too complex to preview", "2400 (about 31,200, though about 9,600 unweighted): too complex to preview");
+  const clip = (n) => H + '<defs><clipPath id="k"><rect width="5" height="5"/></clipPath></defs>' + '<rect width="9" height="9" clip-path="url(#k)"/>'.repeat(n) + "</svg>";
+  ok(why(clip(2400)) === null, "2400 clipped shapes (about 28,800): previewed");
+  ok(why(clip(2600)) === "it is too complex to preview", "2600 (about 31,200, though about 7,800 unweighted): too complex to preview");
 }
 
 // ---- a reference spelled as the browser reads it: XML character references and entities decoded first, so the count
@@ -95,12 +114,12 @@ ok(why(H + '<script>alert(1)</script><rect onload="alert(2)" width="9" height="9
   ok(why(heavy("#h%31", 'id="h1"', '<g id="h%31"/>')) === "it uses a reference that can't be counted", "…as #h%31, beside an empty element whose id is h%31: a reference that can't be counted (a browser may decode it)");
   ok(why(heavy("#h1&bogus;")) === "it uses a reference that can't be counted", "…with an unknown entity: not counted");
   ok(why(heavy("#nothing")) === "it uses a reference that can't be counted", "a <use> naming no element: a reference that can't be counted");
-  const pat = (fillAttr) => H + `<defs><pattern id="p" width="4" height="4">${'<rect width="1" height="1"/>'.repeat(100)}</pattern></defs>` + `<rect width="9" height="9" ${fillAttr}/>`.repeat(250) + "</svg>";
+  const pat = (fillAttr) => H + `<defs><pattern id="p" width="4" height="4">${'<rect width="1" height="1"/>'.repeat(100)}</pattern></defs>` + `<rect width="9" height="9" ${fillAttr}/>`.repeat(300) + "</svg>";
   ok(why(pat('fill="URL(#p)"')) === "it is too complex to preview", "url( in capitals: counted, too complex");
   ok(why(pat('fill="url(&#35;p)"')) === "it is too complex to preview", "url(#...) with the # a character reference: counted, too complex");
   ok(why(pat('style="fill:url(&quot;#p&quot;)"')) === "it is too complex to preview", "url(\"#p\") quoted, through entities in a style: counted, too complex");
   ok(why(pat('fill="url(#\\70)"')) === "it uses a reference that can't be counted", "url(#\\70), a CSS escape: not counted");
-  ok(why(H + `<defs><pattern id="p" width="4" height="4">${'<rect width="1" height="1"/>'.repeat(100)}</pattern><pattern id="\\70" width="4" height="4"/></defs>` + '<rect width="9" height="9" fill="url(#\\70)"/>'.repeat(250) + "</svg>") === "it uses a reference that can't be counted", "url(#\\70) beside an empty pattern whose id is \\70 (CSS reads it as #p): not counted");
+  ok(why(H + `<defs><pattern id="p" width="4" height="4">${'<rect width="1" height="1"/>'.repeat(100)}</pattern><pattern id="\\70" width="4" height="4"/></defs>` + '<rect width="9" height="9" fill="url(#\\70)"/>'.repeat(300) + "</svg>") === "it uses a reference that can't be counted", "url(#\\70) beside an empty pattern whose id is \\70 (CSS reads it as #p): not counted");
   ok(why(pat('fill="url(#p"')) === "it uses a reference that can't be counted", "url(#p with no closing parenthesis: not counted");
   ok(why(pat('fill="url( \' #p\')"')) === "it uses a reference that can't be counted", "url(' #p'), a space inside the quotes: not counted");
   ok(why(pat('style="fill/**/:url(#p)"')) === "it uses a reference that can't be counted", "a CSS comment in a style: not counted");
@@ -112,11 +131,11 @@ ok(why(H + '<script>alert(1)</script><rect onload="alert(2)" width="9" height="9
 // ---- paint and end markers are inherited: a container's applies to every element drawn in it, so it is counted for each
 {
   const P100 = `<defs><pattern id="p" width="4" height="4">${'<rect width="1" height="1"/>'.repeat(100)}</pattern></defs>`;
-  ok(why(H + P100 + '<g fill="url(#p)">' + '<rect width="9" height="9"/>'.repeat(250) + "</g></svg>") === "it is too complex to preview", "a group's pattern fill over 250 shapes (100 each): too complex, though the group names it once");
-  ok(why(H + P100 + '<g style="stroke: url(#p)">' + '<rect width="9" height="9"/>'.repeat(250) + "</g></svg>") === "it is too complex to preview", "…a stroke, in a style: too complex");
-  ok(why(H + P100 + '<defs><g id="many">' + '<rect width="9" height="9"/>'.repeat(250) + '</g></defs><use href="#many" fill="url(#p)"/></svg>') === "it is too complex to preview", "…a <use>'s fill, inherited by the 250 shapes it draws: too complex");
-  ok(why(H + P100 + '<g fill="url(#p)">' + '<rect width="9" height="9"/>'.repeat(100) + "</g></svg>") === null, "…over 100 shapes (about 10,000 drawn): previewed");
-  ok(why(H + '<defs><marker id="m">' + "<circle r='1'/>".repeat(100) + '</marker></defs><g marker-start="url(#m)">' + '<path d="M0 0 L9 9"/>'.repeat(250) + "</g></svg>") === "it is too complex to preview", "a group's start marker of 100 shapes over 250 paths: too complex");
+  ok(why(H + P100 + '<g fill="url(#p)">' + '<rect width="9" height="9"/>'.repeat(300) + "</g></svg>") === "it is too complex to preview", "a group's pattern fill over 300 shapes (110 each): too complex, though the group names it once");
+  ok(why(H + P100 + '<g style="stroke: url(#p)">' + '<rect width="9" height="9"/>'.repeat(300) + "</g></svg>") === "it is too complex to preview", "…a stroke, in a style: too complex");
+  ok(why(H + P100 + '<defs><g id="many">' + '<rect width="9" height="9"/>'.repeat(300) + '</g></defs><use href="#many" fill="url(#p)"/></svg>') === "it is too complex to preview", "…a <use>'s fill, inherited by the 300 shapes it draws: too complex");
+  ok(why(H + P100 + '<g fill="url(#p)">' + '<rect width="9" height="9"/>'.repeat(100) + "</g></svg>") === null, "…over 100 shapes (about 11,000): previewed");
+  ok(why(H + '<defs><marker id="m">' + "<circle r='1'/>".repeat(100) + '</marker></defs><g marker-start="url(#m)">' + '<path d="M0 0 L9 9"/>'.repeat(300) + "</g></svg>") === "it is too complex to preview", "a group's start marker of 100 shapes over 300 paths: too complex");
   ok(why(H + `<defs><clipPath id="k">${'<rect width="1" height="1"/>'.repeat(100)}</clipPath></defs>` + '<g clip-path="url(#k)">' + '<rect width="9" height="9"/>'.repeat(250) + "</g></svg>") === null, "a group's clip path (not inherited: one clip for the group): counted once, previewed");
 }
 
@@ -128,8 +147,8 @@ ok(why(mpl) === null && (mpl.toString().match(/<use/g) ?? []).length > 500, "a m
 ok(why(sage) === null && /<use/.test(sage.toString()), "a Sage plot: previewed", why(sage));
 // (matplotlib's scatter, as it writes one: a marker path in defs, each point a <use> in a clipped group)
 const scatter = (n) => '<?xml version="1.0" encoding="utf-8" standalone="no"?>\n<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"\n  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">\n' + H.replace("<svg ", '<svg version="1.1" ') + '<defs><style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style><clipPath id="p1"><rect x="57" y="41" width="357" height="266"/></clipPath><path id="m1" d="M 0 1 C 0.3 1 0.5 0.9 0.7 0.7 C 0.9 0.5 1 0.3 1 0 z" style="stroke: #1f77b4"/></defs><g clip-path="url(#p1)">' + Array.from({ length: n }, (_, i) => `<use xlink:href="#m1" x="${(i * 37) % 357}" y="${(i * 53) % 266}" style="fill: #1f77b4; stroke: #1f77b4"/>`).join("") + "</g></svg>";
-ok(why(scatter(5000)) === null, "a matplotlib-style scatter of 5000 markers: previewed");
-ok(why(scatter(10000)) === "it is too complex to preview", "…of 10000 markers: too complex to preview");
+ok(why(scatter(10000)) === null, "a matplotlib-style scatter of 10000 markers: previewed");
+ok(why(scatter(15000)) === "it is too complex to preview", "…of 15000 markers (30,004 drawn): too complex to preview");
 
 // ---- the budget's edges
 // (svg, defs, path, then each <use> its own and its target's: 3 + 2n)
@@ -140,7 +159,7 @@ ok(why(flat(atBudget + 1)) === "it is too complex to preview", `${3 + 2 * (atBud
 ok(why(H + "<rect/>".repeat(SVG_PREVIEW.work)) === "it is too complex to preview", `${SVG_PREVIEW.work} elements as written: too complex to preview (counted while read)`);
 const pad = (total) => { const head = H + "<!--", tail = "--></svg>"; return head + "x".repeat(total - head.length - tail.length) + tail; };
 ok(why(pad(SVG_PREVIEW.bytes)) === null, `a file of ${SVG_PREVIEW.bytes} bytes: previewed`);
-ok(why(pad(SVG_PREVIEW.bytes + 1)) === "it is larger than a preview's 1 MB", "one byte more: larger than a preview's 1 MB");
+ok(why(pad(SVG_PREVIEW.bytes + 1)) === "it is larger than a preview's 2 MB", "one byte more: larger than a preview's 2 MB");
 {
   const t = performance.now();
   svgPreviewWhy(enc(scatter(5000)));
