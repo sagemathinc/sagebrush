@@ -82,11 +82,13 @@ def _pending(sess, base):
 
 def warning_call(sess):
     """The call R names for a warning raised inside with() without a call of its own: the innermost closure whose
-    argument is being evaluated, else eval's."""
+    argument is being evaluated, else eval's; a Forcing where a builtin forces its own formal (Session.warn defers
+    that one to force_formal)."""
     from .base import METHODS
     for c in reversed(_pending(sess, sess.scopes[-1][1])):
         if isinstance(c, Forcing):
-            return Lang(c.call.fn, c.call.args)
+            # (named by force_formal once the forcing ends, unless a builtin inside names it first)
+            return c
         name = getattr(c.fn, "name", None)
         if name in PRIMITIVES:
             continue

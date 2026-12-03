@@ -93,8 +93,8 @@
   {
    "id": "eigen-forcing-inner-warnings",
    "status": 0,
-   "stderr": "Warning message:\nIn FUN(X, Y, ...) : probable complete loss of accuracy in modulus\nWarning message:\nIn mean.default(\"a\") : argument is not numeric or logical: returning NA\n",
-   "stdout": "[1] 1\n[1] 1 1\n"
+   "stderr": "Warning message:\nIn FUN(X, Y, ...) : probable complete loss of accuracy in modulus\nWarning message:\nIn mean.default(\"a\") : argument is not numeric or logical: returning NA\nWarning message:\nIn FUN(X, Y, ...) : probable complete loss of accuracy in modulus\nWarning message:\nIn eigen(diag(2), only.values = { : NAs introduced by coercion\n",
+   "stdout": "[1] 1\n[1] 1 1\n[1] 1\n[1] 1 1\n"
   },
   {
    "id": "eigen-forcing-error-with-if",

@@ -171,6 +171,9 @@ class Session:
         if call is None and self.scopes:
             from .withdata import warning_call
             call = warning_call(self)
+            if isinstance(call, Forcing):
+                call = None
+                self.forcing_warnings.add(len(self.warnings))
         elif call is None and self._forcing_call() is not None:
             # (named by force_formal once the forcing ends, if no builtin inside has named it by then: outer()
             # names its FUN's warnings itself)
