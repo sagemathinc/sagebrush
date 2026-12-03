@@ -1,0 +1,37 @@
+{
+ "lib/_special.py ::  :: _BESSEL_MAX_N = 500000 # (the longest backward recurrence Sagebrush runs) #0": {
+  "class": "3",
+  "owner": "special functions",
+  "row": "inv-19"
+ },
+ "lib/_special.py ::  :: _ZETA_MAX_T = 1e5 #0": {
+  "class": "3",
+  "owner": "special functions",
+  "row": "inv-19"
+ },
+ "lib/_special.py :: _besselj_miller :: if top > _BESSEL_MAX_N: #0": {
+  "class": "3",
+  "owner": "special functions",
+  "row": "inv-19"
+ },
+ "lib/_special.py :: _bessely_up :: if k > _BESSEL_MAX_N: #0": {
+  "class": "3",
+  "owner": "special functions",
+  "row": "inv-19"
+ },
+ "lib/_special.py :: _hurwitz1 :: if t > _ZETA_MAX_T: #0": {
+  "class": "3",
+  "owner": "special functions",
+  "row": "inv-19"
+ },
+ "lib/_special.py :: _zeta1 :: if t > _ZETA_MAX_T: #0": {
+  "class": "3",
+  "owner": "special functions",
+  "row": "inv-19"
+ },
+ "lib/_special.py :: _zeta1 :: raise NotCovered(\"zeta: Sagebrush covers |Im s| <= %g\" % _ZETA_MAX_T) #0": {
+  "class": "3",
+  "owner": "special functions",
+  "row": "inv-19"
+ }
+}
