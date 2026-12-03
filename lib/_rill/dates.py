@@ -521,6 +521,10 @@ def arithmetic(sess, call, args):
         raise _method(call, name, 'binary %s is not defined for "Date" objects' % op)
     if op == "-" and not _is_date(x):
         raise _method(call, name, 'can only subtract from "Date" objects')
+    if any(has_class(v, "factor") for v in (x, y)):
+        # (R 4.5.3 finds both -.Date and Ops.factor, warns of incompatible methods and does the internal arithmetic,
+        # keeping both operands' attributes: as.Date(0) - factor("a") is "1969-12-31"; refused until that is fitted)
+        raise NotSupported("Date arithmetic with a factor")
     if op == "-" and not _is_date(y) and isinstance(y, RVector) and y.attrs and "class" in y.attrs:
         # (-.Date subtracts only plain numbers: a table or I(1) is its error, R 4.5.3)
         raise _method(call, name, 'can only subtract numbers from "Date" objects')

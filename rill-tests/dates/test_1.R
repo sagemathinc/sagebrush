@@ -383,3 +383,5 @@ t <- table(c("a", "b", "b"))
 as.Date(0) + t
 t + as.Date(0)
 as.Date(c(0, 1)) + t
+#-- date-factor-arith-refused
+as.Date(0) - factor("a")
