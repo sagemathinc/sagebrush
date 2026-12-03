@@ -45,7 +45,7 @@ const tok = (n: number, d: number) => (n < 0 ? "-" : "") + (d === 1 ? Math.abs(n
 const range = (n: number, f: (i: number) => string) => Array.from({ length: n }, (_, i) => f(i)).join(",");
 
 // (the calibration's longest shape, cancel-heavy, and a longer update-heavy:
-// each call long enough, long enough, that a Stop at a quarter or
+// each call long enough that a Stop at a quarter or
 // half of it is tested, not outrun by the call's own end)
 const shapes: [string, string, string][] = [
   // (dense 1100 / non-monic 550: about 20% more work than the calibration's

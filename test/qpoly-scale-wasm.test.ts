@@ -59,7 +59,7 @@ const rnd = (limbs: number) => {
 };
 const rpairs = (n: number, sign: string) => range(n, () => `${sign}${rnd(4).toString(16)}/${(P * rnd(48)).toString(16)}`);
 
-// (shapes long enough, long enough, that a Stop at a quarter or
+// (shapes long enough that a Stop at a quarter or
 // half of the call is tested, not outrun by the call's own end, within the
 // request's 16 MiB and the reply's and memory's caps; the integral's work is
 // too little per request byte to reach it, and an evaluation's whole cap is
