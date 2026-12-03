@@ -7,7 +7,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { branchProblem, duplicates, levelOf, nextLevel } from "./core-api-next-level.mjs";
+import { branchProblem, duplicates, levelOf, nextLevel, outOfOrder } from "./core-api-next-level.mjs";
 
 let passed = 0, failures = 0;
 const check = (name, ok, detail = "") => { if (ok) passed++; else { failures++; console.error(`FAIL ${name}${detail ? `: ${detail}` : ""}`); } };
@@ -43,6 +43,12 @@ check("same level, same surface blob: not a duplicate", duplicates(103, [{ numbe
 check("same level, different blobs: a duplicate", duplicates(103, [{ number: 1, level: 129, blob: "aa" }, { number: 2, level: 129, blob: "bb" }]).length === 1);
 check("same level, one identical pair plus a third different: a duplicate listing all three", JSON.stringify(duplicates(103, [{ number: 1, level: 129, blob: "aa" }, { number: 2, level: 129, blob: "aa" }, { number: 3, level: 129, blob: "cc" }])) === JSON.stringify([{ level: 129, numbers: [1, 2, 3] }]));
 
+// out of order: a level above master's below one queued ahead of it (the live case: #3098 at 104 behind 127 and 129)
+const live = [{ number: 3303, level: 127 }, { number: 3302, level: 129, blob: "fd70" }, { number: 3098, level: 104 }, { number: 3330, level: 129, blob: "fd70" }, { number: 7, level: 103 }];
+check("out of order: 104 behind 127 and 129, naming both", JSON.stringify(outOfOrder(103, live)) === JSON.stringify([{ number: 3098, level: 104, ahead: [{ number: 3303, level: 127 }, { number: 3302, level: 129 }] }]), JSON.stringify(outOfOrder(103, live)));
+check("out of order: rising levels, an equal one and master's level behind are fine", outOfOrder(103, [{ number: 1, level: 104 }, { number: 2, level: 103 }, { number: 3, level: 106 }, { number: 4, level: 106 }, { number: 5, level: 103 }]).length === 0);
+check("out of order: none queued", outOfOrder(103, []).length === 0);
+
 // the command line on fixtures
 const dir = mkdtempSync(join(tmpdir(), "sb-core-next-"));
 const script = join(dirname(fileURLToPath(import.meta.url)), "core-api-next-level.mjs");
@@ -62,6 +68,8 @@ try {
   check("CLI: --dupes lists 106 and exits 1", dd.status === 1 && dd.stdout.includes("level 106: #1 #2 #9"), dd.stdout);
   const nd = run({ ...fx, queued: [{ number: 1, level: 104 }] }, "--dupes");
   check("CLI: --dupes with none exits 0", nd.status === 0 && nd.stdout.includes("no two queued pull requests"), nd.stdout);
+  const oo = run({ ...fx, queued: live }, "--dupes");
+  check("CLI: --dupes flags a level queued behind a higher one and exits 1", oo.status === 1 && oo.stdout.includes("#3098 at level 104 is queued behind #3303 (127), #3302 (129)") && !oo.stdout.includes("level 129:"), oo.stdout);
   const ap = run(fx, "--apply");
   check("CLI: --apply would renumber to the next level", ap.status === 0 && ap.stdout.includes("would renumber to 107"), ap.stdout + ap.stderr);
   const ap0 = run({ ...fx, branch: 103 }, "--apply");

@@ -11,7 +11,8 @@
 //   node scripts/core-api-next-level.mjs --check    exit 1 when this branch changes the Core API but its level isn't
 //                                                   above master's and every queued pull request's (precheck)
 //   node scripts/core-api-next-level.mjs --dupes    list queued pull requests that claim the same level above
-//                                                   master's with different surfaces (the queue watchdog; exit 1 when
+//                                                   master's with different surfaces, and those whose level isn't above
+//                                                   every level queued ahead of them (the queue watchdog; exit 1 when
 //                                                   there are any, 3 when the levels can't be read)
 //
 // Levels come from the first bytes of each core-api-surface.json ({"format":..., "api":1, "level":N, ...}): master's
@@ -56,6 +57,19 @@ export function duplicates(master, queued) {
   return [...by].filter(([, qs]) => new Set(qs.map((q) => q.blob ?? `#${q.number}`)).size > 1).map(([level, qs]) => ({ level, numbers: qs.map((q) => q.number) }));
 }
 
+// Queued pull requests (in queue order) whose level above master's is below a level queued ahead of them: once the
+// higher one lands, theirs is below master's and their group fails, taking every group behind it.  (An equal level
+// is duplicates' case.)
+export function outOfOrder(master, queued) {
+  const out = [];
+  queued.forEach((q, i) => {
+    if (q.level <= master) return;
+    const ahead = queued.slice(0, i).filter((a) => a.level > q.level);
+    if (ahead.length) out.push({ number: q.number, level: q.level, ahead: ahead.map((a) => ({ number: a.number, level: a.level })) });
+  });
+  return out;
+}
+
 function sh(cmd, args) {
   return execFileSync(cmd, args, { cwd: root, encoding: "utf8", maxBuffer: 8 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
 }
@@ -66,9 +80,10 @@ function readLevels() {
   // (master's from GitHub, as the queued ones: no git remote or credential needed)
   const master = levelOf(sh("gh", ["api", "repos/sagemathinc/sagebrush/contents/core-api-surface.json?ref=master", "-H", "Accept: application/vnd.github.raw"]).slice(0, 200));
   const branch = levelOf(readFileSync(join(root, "core-api-surface.json"), "utf8").slice(0, 200));
-  const q = JSON.parse(sh("gh", ["api", "graphql", "-f", "query={repository(owner:\"sagemathinc\",name:\"sagebrush\"){mergeQueue(branch:\"master\"){entries(first:100){nodes{pullRequest{number headRefOid}}}}}}"]));
+  const q = JSON.parse(sh("gh", ["api", "graphql", "-f", "query={repository(owner:\"sagemathinc\",name:\"sagebrush\"){mergeQueue(branch:\"master\"){entries(first:100){nodes{position pullRequest{number headRefOid}}}}}}"]));
   const queued = [];
-  for (const n of q.data.repository.mergeQueue.entries.nodes) {
+  // (in queue order: --dupes compares each with the ones ahead of it)
+  for (const n of [...q.data.repository.mergeQueue.entries.nodes].sort((a, b) => a.position - b.position)) {
     const { number, headRefOid } = n.pullRequest;
     // (a file the head lacks, or one unreadable, counts as master's level: it claims nothing)
     let level = master, blob = null;
@@ -111,10 +126,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const next = nextLevel(master, queued.filter((q) => q.number !== self));
   if (mode === "--print") console.log(next);
   else if (mode === "--dupes") {
-    const d = duplicates(master, queued);
+    const d = duplicates(master, queued), o = outOfOrder(master, queued);
     for (const { level, numbers } of d) console.log(`level ${level}: ${numbers.map((n) => `#${n}`).join(" ")}`);
-    if (!d.length) console.log(`no two queued pull requests claim the same level (master at ${master})`);
-    process.exit(d.length ? 1 : 0);
+    for (const { number, level, ahead } of o) console.log(`#${number} at level ${level} is queued behind ${ahead.map((a) => `#${a.number} (${a.level})`).join(", ")}: dequeue it and renumber at re-enqueue`);
+    if (!d.length && !o.length) console.log(`no two queued pull requests claim the same level, and every level is above the ones queued ahead of it (master at ${master})`);
+    process.exit(d.length || o.length ? 1 : 0);
   } else if (mode === "--check") {
     const p = branchProblem(branch, master, queued, self);
     if (p) {
