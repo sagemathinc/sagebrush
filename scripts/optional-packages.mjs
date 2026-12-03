@@ -2,7 +2,8 @@
 // Optional packages (optional/<name>/; plan-modular-packages-r4): check them,
 // lint them against the Core API contract, and build package sets.  None of
 // this is part of the core's build: optional/ is outside the build id, the
-// worker's manifest and the CLI bundle, and its CI tier is optional.yml.
+// worker's manifest and the CLI bundle. optional.yml checks package changes,
+// and the Node conformance suite also checks pandas against core changes.
 //
 //   node scripts/optional-packages.mjs check [NAME...]
 //       each package's sagebrush.json, its pins, and the contract lint (§5)
@@ -17,12 +18,13 @@
 // parser (src/parse.ts), and checks every reference against
 // core-api-surface.json (scripts/core-api-surface.mjs).
 import { createHash } from "node:crypto";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { expectedPass } from "./numeric-corpus.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
@@ -695,6 +697,31 @@ function recordPre(outDir, S, pkgs) {
   }
 }
 
+// Each program gets timeoutMs (120 s by default; the slowest, test_budget_map.py,
+// takes about 12 s on an idle 4-vCPU machine). One that runs past it is killed
+// and counted as failing, so the ratchet names it instead of the run stopping.
+function testPandas(dir, cli, set, write, timeoutMs = 120_000) {
+  const rows = {};
+  for (const name of readdirSync(dir).filter(f => /^test_.*\.py$/.test(f)).sort()) {
+    const limits = name.replace(/\.py$/, ".limits.json");
+    const want = readFileSync(join(dir, name.replace(/\.py$/, ".out")), "utf8");
+    const run = spawnSync(process.execPath, [cli, ...(existsSync(join(dir, limits)) ? ["--limits", limits] : []),
+      "--pkgset", set, name], { cwd: dir, encoding: "utf8", timeout: timeoutMs });
+    if (run.error?.code === "ETIMEDOUT") {
+      rows[name] = false;
+      console.log(`${name}: TIMEOUT (killed after ${timeoutMs / 1000} s)`);
+      continue;
+    }
+    if (run.error) throw new Error(`${name}: ${run.error.message}`);
+    if (run.signal) throw new Error(`${name}: Sagebrush killed by ${run.signal}`);
+    const pass = run.status === 0 && run.stdout === want;
+    rows[name] = pass;
+    if (!pass) console.log(`${name}: DIFF (exit ${run.status})\n--- expected\n${want}--- got\n${run.stdout}${run.stderr}`);
+  }
+  const update = 'node scripts/optional-packages.mjs test --pkgset "$PKGSET" --write-expected pandas';
+  console.log(`pandas: ${expectedPass(join(dir, "expected-pass.json"), rows, update, write)}`);
+}
+
 export function loadApi(rootDir = root) {
   return JSON.parse(readFileSync(join(rootDir, "core-api-surface.json"), "utf8"));
 }
@@ -752,12 +779,26 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       // test_<name>.limits.json, when present, is that test's --limits file
       const set = opt("--pkgset");
       if (!set) throw new Error("test needs --pkgset DIR/pkgset/<S>.json");
-      const cli = join(root, "build", "cli", "pyjs.cjs");
+      const cli = resolve(opt("--cli") ?? join(root, "build", "cli", "pyjs.cjs"));
+      const write = flag("--write-expected");
+      if (write && (rest.length !== 1 || rest[0] !== "pandas")) throw new Error("--write-expected requires pandas");
+      // (--timeout SECONDS: each pandas program's, 120 by default)
+      const timeout = opt("--timeout");
+      if (timeout !== null && !(Number(timeout) > 0)) throw new Error("--timeout needs a positive number of seconds");
       let bad = 0;
       for (const p of readOptional(root, rest)) {
         // (a js package's tests run in a browser: web/shell/test-shell.mjs)
         if (p.kind === "js") continue;
         const tdir = join(root, "optional", p.dir, "tests");
+        if (p.dir === "pandas") {
+          try {
+            testPandas(tdir, cli, set, write, timeout === null ? undefined : Number(timeout) * 1000);
+          } catch (e) {
+            console.error(e.message);
+            bad++;
+          }
+          continue;
+        }
         if (!existsSync(tdir)) continue;
         const known = existsSync(join(root, "optional", p.dir, "known.json")) ? JSON.parse(readFileSync(join(root, "optional", p.dir, "known.json"), "utf8")).tests ?? [] : [];
         for (const t of readdirSync(tdir).filter((f) => /^test_.*\.py$/.test(f)).sort()) {
@@ -786,7 +827,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       }
       process.exit(bad ? 1 : 0);
     } else {
-      console.error("usage: optional-packages.mjs check [NAME...] | build --out DIR [--pre] [--costs FILE] [NAME...] | test --pkgset FILE [NAME...]");
+      console.error("usage: optional-packages.mjs check [NAME...] | build --out DIR [--pre] [--costs FILE] [NAME...] | test --pkgset FILE [--cli FILE] [--write-expected] [--timeout SECONDS] [NAME...]");
       process.exit(2);
     }
   } catch (e) {

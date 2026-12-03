@@ -334,7 +334,7 @@
 (['0x1.0000000000000p-2', '0x1.0000000000000p-2', '0x1.999999999999ap-4', None], [])
 == acc.weighted-count-tolerance
 True
-== cm.int-weights list 
+== cm.int-weights list
 ('int64', [[9007199254740991, 0], [3, 1]])
 == cm.int-weights ndarray int64
 ('int64', [[9007199254740991, 0], [3, 1]])
@@ -342,7 +342,7 @@ True
 ('int64', [[21, 0], [8, 6]])
 == cm.int-weights ndarray bool
 ('int64', [[3, 0], [1, 0]])
-== cm.int-weights NoneType 
+== cm.int-weights NoneType
 ('int64', [[3, 0], [1, 1]])
 == fbeta.beta nan
 !! InvalidParameterError: The 'beta' parameter of fbeta_score must be a float in the range [0.0, inf]. Got nan instead.

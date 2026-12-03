@@ -653,9 +653,9 @@ const SHIPPED_BOARDS = JSON.stringify(Object.fromEntries(boardFiles().filter(([f
 }
 // The Cloudflare site (web/site, when it is here: web/site-dir.mts) serves the same files.
 // (every write into web/site below is guarded by hasSite)
+// (the atlas isn't served by the site: none of it goes into its public files; an old copy is removed)
 if (hasSite) rmSync(join(siteDir, "public", "atlas"), { recursive: true, force: true });
-if (hasSite) cpSync(join(here, "dist", "atlas"), join(siteDir, "public", "atlas"), { recursive: true });
-// the site Worker's build id: its edge cache of atlas pages is keyed on it
+// the site Worker's build id
 if (hasSite) writeFileSync(join(siteDir, "src", "build-id.ts"), `// written by web/build.ts\nexport const BUILD = ${JSON.stringify(Date.now().toString(36))};\n`);
 // boards (/board/)
 if (hasSite) rmSync(join(siteDir, "public", "board"), { recursive: true, force: true });
