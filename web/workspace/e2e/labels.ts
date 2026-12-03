@@ -37,6 +37,8 @@ export const LABELS = Object.freeze({
   // ---- a sealed index op's signed bytes (§4.1; e2e PR 5b): spelled in sealed-op.mjs (the server's and the client's),
   // registered here so that the one collision check covers it
   sealedOp: "sagebrush.e2e.sealed-op.v1",
+  // ---- a device's fingerprint, as the devices list and the approval card show it (page-keys.ts)
+  deviceFingerprint: "sagebrush.e2e.device-fp.v1",
   // ---- named by the design for later work (§6.2): listed so that nothing else takes them
   logSegment: "sagebrush.logseg.v1",
   remote: "sagebrush.remote.v1",
