@@ -8,6 +8,9 @@
 //   node scripts/core-api-surface.mjs --check --base REF   also: nothing recorded at a level the base has reported
 //                                                that the base's surface lacks (baseErrors)
 //   node scripts/core-api-surface.mjs --update   record additions at level + 1
+//   node scripts/core-api-surface.mjs --update --level N   record them at level N (above the recorded level) and set
+//                                                CORE_API_LEVEL to N: the level a pull request takes when it is
+//                                                enqueued (scripts/core-api-next-level.mjs computes N)
 //
 // Public modules: the library's and bundled packages' modules with no part
 // starting with "_", and public builtin modules; their non-underscore names;
@@ -488,28 +491,35 @@ function pkgsetConstants() {
 }
 
 function usage() {
-  console.error("usage: core-api-surface.mjs --check [--base REF] | --update");
+  console.error("usage: core-api-surface.mjs --check [--base REF] | --update [--level N]");
   process.exit(2);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const mode = process.argv[2];
-  // (the arguments, before any work: --update takes none; --check only `--base REF` or `--base=REF`, the base
+  // (the arguments, before any work: --update takes none or `--level N` / `--level=N`; --check only `--base REF` or `--base=REF`, the base
   // branch's surface from git, e.g. the pull request's base commit.  Anything else is a usage error, so a misspelled
   // guard never passes silently, and a ref like an option never reaches git.)
   const args = process.argv.slice(3);
-  let ref;
+  let ref, atLevel;
   if (mode !== "--check" && mode !== "--update") usage();
   if (mode === "--check" && args.length === 1 && args[0].startsWith("--base=")) ref = args[0].slice("--base=".length);
   else if (mode === "--check" && args.length === 2 && args[0] === "--base") ref = args[1];
+  else if (mode === "--update" && args.length === 1 && args[0].startsWith("--level=")) atLevel = args[0].slice("--level=".length);
+  else if (mode === "--update" && args.length === 2 && args[0] === "--level") atLevel = args[1];
   else if (args.length) usage();
+  if (atLevel !== undefined && !/^[1-9][0-9]{0,5}$/.test(atLevel)) usage();
   if (ref !== undefined && (!ref || ref.startsWith("-"))) usage();
   const recorded = existsSync(FILE) ? JSON.parse(readFileSync(FILE, "utf8")) : null;
   const consts = pkgsetConstants();
   const gen = process.env.CORE_API_GENERATED ? JSON.parse(readFileSync(process.env.CORE_API_GENERATED, "utf8")) : generate();
   const changes = existsSync(CHANGES) ? readChanges(readFileSync(CHANGES, "utf8")) : [];
   if (mode === "--update") {
-    const level = recorded ? recorded.level + 1 : 1;
+    const level = atLevel !== undefined ? Number(atLevel) : recorded ? recorded.level + 1 : 1;
+    if (atLevel !== undefined && recorded && level <= recorded.level) {
+      console.error(`--level ${level} is not above the recorded level ${recorded.level}: start from the base branch's surface (git checkout <base> -- core-api-surface.json), or pick a higher level`);
+      process.exit(1);
+    }
     const { api, problems, added } = merge(recorded, gen, level, changes);
     if (problems.length) {
       console.error("not recorded: incompatible changes need CORE_API's major bump or a reviewed core-api-changes.json entry:\n  " + problems.join("\n  "));
@@ -523,7 +533,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const text = serialize(api);
     if (text.length > LIMITS.bytes || countEntries(api) > LIMITS.entries) throw new Error(`the Core API surface is over its caps (${text.length} bytes, ${countEntries(api)} entries)`);
     writeFileSync(FILE, text);
-    console.log(`core-api-surface.json: level ${api.level}, ${countEntries(api)} entries, ${text.length} bytes; set CORE_API_LEVEL = ${api.level} in src/pkgset.ts`);
+    if (atLevel !== undefined) {
+      // (with --level, the constant follows: one command renumbers both, so the two can't disagree)
+      const pkg = join(root, "src", "pkgset.ts");
+      const src = readFileSync(pkg, "utf8");
+      if ((src.match(/export const CORE_API_LEVEL = \d+;/g) ?? []).length !== 1) throw new Error("src/pkgset.ts: CORE_API_LEVEL isn't defined exactly once");
+      writeFileSync(pkg, src.replace(/export const CORE_API_LEVEL = \d+;/, `export const CORE_API_LEVEL = ${api.level};`));
+      console.log(`core-api-surface.json: level ${api.level}, ${countEntries(api)} entries, ${text.length} bytes; CORE_API_LEVEL = ${api.level} in src/pkgset.ts`);
+    } else console.log(`core-api-surface.json: level ${api.level}, ${countEntries(api)} entries, ${text.length} bytes; set CORE_API_LEVEL = ${api.level} in src/pkgset.ts`);
     if (Object.keys(gen.failed).length) console.log("modules that could not be imported (left out): " + Object.keys(gen.failed).join(", "));
   } else if (mode === "--check") {
     if (!recorded) throw new Error("core-api-surface.json is missing (node scripts/core-api-surface.mjs --update)");

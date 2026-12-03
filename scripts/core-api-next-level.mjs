@@ -1,0 +1,134 @@
+#!/usr/bin/env node
+// The Core API level a pull request takes when it is enqueued (the rule from Dec 3 2026: a level is taken at enqueue
+// time, never earlier): one more than the highest level on master or in the merge queue.  Two pull requests that
+// pick their levels by hand collide (two at 104: whichever lands second fails its merge group), so the level is
+// computed right before enqueueing, from what is actually there.
+//
+//   node scripts/core-api-next-level.mjs            print the next level (master's and every queued pull request's)
+//   node scripts/core-api-next-level.mjs --apply    renumber this branch to it: master's core-api-surface.json, then
+//                                                   core-api-surface.mjs --update --level N (records the branch's
+//                                                   additions at N and sets CORE_API_LEVEL), so one command does it
+//   node scripts/core-api-next-level.mjs --check    exit 1 when this branch changes the Core API but its level isn't
+//                                                   above master's and every queued pull request's (precheck)
+//   node scripts/core-api-next-level.mjs --dupes    list queued pull requests that claim the same level above
+//                                                   master's (the queue watchdog; exit 1 when there are any)
+//
+// Levels come from the first bytes of each core-api-surface.json ({"format":..., "api":1, "level":N, ...}): master's
+// from git (origin/master), a queued pull request's from GitHub at its head (gh).  CORE_API_NEXT_FIXTURE, a JSON file
+// {master, branch, queued: [{number, level}]}, replaces both reads (the tests).
+import { execFileSync, spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+// (the level field of a surface's text, read from its head: the file is about 1.6 MB, the level in its first bytes)
+export function levelOf(text) {
+  const m = /^\{"format":"sagebrush-core-api","api":\d+,"level":(\d+),/.exec(String(text).slice(0, 200));
+  if (!m) throw new Error("not a core-api-surface.json head (no level in its first bytes)");
+  return Number(m[1]);
+}
+
+// The next level: one more than the highest of master's and the queued pull requests' (a queued pull request at
+// master's level changes no API and takes nothing)
+export function nextLevel(master, queued) {
+  return Math.max(master, ...queued.map((q) => q.level)) + 1;
+}
+
+// A branch's level is fine when it changes no API (master's level) or is above master's and every queued pull
+// request's other than its own
+export function branchProblem(branch, master, queued, self) {
+  if (branch === master) return null;
+  if (branch < master) return `this branch's Core API level ${branch} is below master's ${master}: renumber with node scripts/core-api-next-level.mjs --apply`;
+  const others = queued.filter((q) => q.number !== self && q.level >= branch && q.level > master);
+  if (others.length) return `this branch's Core API level ${branch} collides with queued ${others.map((q) => `#${q.number} (${q.level})`).join(", ")}: renumber right before enqueueing with node scripts/core-api-next-level.mjs --apply`;
+  return null;
+}
+
+// Queued pull requests claiming the same level above master's: each such level and its pull requests
+export function duplicates(master, queued) {
+  const by = new Map();
+  for (const q of queued) if (q.level > master) by.set(q.level, [...(by.get(q.level) ?? []), q.number]);
+  return [...by].filter(([, ns]) => ns.length > 1).map(([level, numbers]) => ({ level, numbers }));
+}
+
+function sh(cmd, args) {
+  return execFileSync(cmd, args, { cwd: root, encoding: "utf8", maxBuffer: 8 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
+}
+
+// master's level, this branch's, and every queued pull request's {number, level, head}
+function readLevels() {
+  if (process.env.CORE_API_NEXT_FIXTURE) return JSON.parse(readFileSync(process.env.CORE_API_NEXT_FIXTURE, "utf8"));
+  sh("git", ["fetch", "-q", "origin", "master"]);
+  const master = levelOf(sh("git", ["show", "origin/master:core-api-surface.json"]).slice(0, 200));
+  const branch = levelOf(readFileSync(join(root, "core-api-surface.json"), "utf8").slice(0, 200));
+  const q = JSON.parse(sh("gh", ["api", "graphql", "-f", "query={repository(owner:\"sagemathinc\",name:\"sagebrush\"){mergeQueue(branch:\"master\"){entries(first:100){nodes{pullRequest{number headRefOid}}}}}}"]));
+  const queued = [];
+  for (const n of q.data.repository.mergeQueue.entries.nodes) {
+    const { number, headRefOid } = n.pullRequest;
+    // (a file the head lacks, or one unreadable, counts as master's level: it claims nothing)
+    let level = master;
+    try {
+      level = levelOf(sh("gh", ["api", `repos/sagemathinc/sagebrush/contents/core-api-surface.json?ref=${headRefOid}`, "-H", "Accept: application/vnd.github.raw"]).slice(0, 200));
+    } catch {}
+    queued.push({ number, level, head: headRefOid });
+  }
+  let self = null;
+  try {
+    self = JSON.parse(sh("gh", ["pr", "view", "--json", "number"])).number;
+  } catch {}
+  return { master, branch, queued, self };
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const args = process.argv.slice(2);
+  const mode = args[0] ?? "--print";
+  if (args.length > 1 || !["--print", "--apply", "--check", "--dupes"].includes(mode)) {
+    console.error("usage: core-api-next-level.mjs [--apply | --check | --dupes]");
+    process.exit(2);
+  }
+  let levels;
+  try {
+    levels = readLevels();
+  } catch (e) {
+    // (--check is precheck's, advisory and often offline: an unreadable queue skips it, saying so; the other modes fail)
+    const why = String(e?.stderr || e?.message || e).trim().split("\n")[0].slice(0, 200);
+    if (mode === "--check") {
+      console.log(`Core API level vs the queue: not checked (${why})`);
+      process.exit(0);
+    }
+    console.error(`core-api-next-level: the levels can't be read (${why})`);
+    process.exit(1);
+  }
+  const { master, branch, queued, self } = levels;
+  const next = nextLevel(master, queued.filter((q) => q.number !== self));
+  if (mode === "--print") console.log(next);
+  else if (mode === "--dupes") {
+    const d = duplicates(master, queued);
+    for (const { level, numbers } of d) console.log(`level ${level}: ${numbers.map((n) => `#${n}`).join(" ")}`);
+    if (!d.length) console.log(`no two queued pull requests claim the same level (master at ${master})`);
+    process.exit(d.length ? 1 : 0);
+  } else if (mode === "--check") {
+    const p = branchProblem(branch, master, queued, self);
+    if (p) {
+      console.error(p);
+      process.exit(1);
+    }
+    console.log(branch === master ? `no Core API change (level ${master})` : `Core API level ${branch}: above master's ${master} and the queue's`);
+  } else {
+    // --apply: from master's surface, the branch's additions recorded at the next level (and CORE_API_LEVEL set)
+    if (branch === master) {
+      console.log(`no Core API change (level ${master}): nothing to renumber`);
+      process.exit(0);
+    }
+    if (process.env.CORE_API_NEXT_FIXTURE) {
+      console.log(`would renumber to ${next}`);
+      process.exit(0);
+    }
+    sh("git", ["checkout", "origin/master", "--", "core-api-surface.json"]);
+    const r = spawnSync(process.execPath, [join(root, "scripts", "core-api-surface.mjs"), "--update", "--level", String(next)], { cwd: root, stdio: "inherit" });
+    if (r.status !== 0) process.exit(r.status ?? 1);
+    console.log(`renumbered to Core API level ${next}: post "Core API level ${next}" in the pull request body, then enqueue`);
+  }
+}

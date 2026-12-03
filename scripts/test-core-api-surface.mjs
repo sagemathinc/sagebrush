@@ -296,6 +296,24 @@ lifecycle("keyword-only default", ["a", "*r", "k:"], ["a", "*r", "k:="], ["a", "
     check("CLI: after the fix --check --base passes", fixed.status === 0, fixed.stderr);
     const rec = JSON.parse(readFileSync(join(dir, "core-api-surface.json"), "utf8"));
     check("CLI: grow is recorded at 62", rec.modules.m.names.f.params.find((p) => p.name === "grow")?.since === 62, JSON.stringify(rec.modules.m.names.f.params));
+    // --update --level N: the level taken at enqueue (scripts/core-api-next-level.mjs). On the base's file it records the
+    // addition at exactly N and sets CORE_API_LEVEL to N too; a level not above the recorded one, or a malformed one, fails
+    git("checkout", "HEAD", "--", "core-api-surface.json", "src/pkgset.ts");
+    const at = run("--update", "--level", "70");
+    check("CLI: --update --level 70 records the parameter at 70", at.status === 0 && at.stdout.includes("level 70") && at.stdout.includes("CORE_API_LEVEL = 70 in src/pkgset.ts"), at.stdout + at.stderr);
+    const rec70 = JSON.parse(readFileSync(join(dir, "core-api-surface.json"), "utf8"));
+    check("CLI: grow is recorded at 70, the surface at 70", rec70.level === 70 && rec70.modules.m.names.f.params.find((p) => p.name === "grow")?.since === 70, JSON.stringify(rec70.modules.m.names.f.params));
+    check("CLI: --level sets CORE_API_LEVEL itself", readFileSync(join(dir, "src", "pkgset.ts"), "utf8").includes("export const CORE_API_LEVEL = 70;"));
+    const ok70 = run("--check", "--base", "HEAD");
+    check("CLI: after --level 70, --check --base passes", ok70.status === 0, ok70.stderr);
+    const eqform = (git("checkout", "HEAD", "--", "core-api-surface.json", "src/pkgset.ts"), run("--update", "--level=65"));
+    check("CLI: --level=65 works too", eqform.status === 0 && JSON.parse(readFileSync(join(dir, "core-api-surface.json"), "utf8")).level === 65, eqform.stdout + eqform.stderr);
+    git("checkout", "HEAD", "--", "core-api-surface.json", "src/pkgset.ts");
+    const low = run("--update", "--level", "61");
+    check("CLI: --level not above the recorded level fails, writing nothing", low.status === 1 && low.stderr.includes("not above the recorded level 61") && JSON.parse(readFileSync(join(dir, "core-api-surface.json"), "utf8")).level === 61, low.stderr);
+    for (const bad of [["--update", "--level"], ["--update", "--level=0"], ["--update", "--level=x"], ["--update", "--level", "-3"], ["--update", "--level", "5", "x"], ["--update", "--level=1.5"], ["--check", "--level", "70"]]) {
+      check(`CLI: ${bad.join(" ")} is a usage error`, run(...bad).status === 2, bad.join(" "));
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -35,6 +35,9 @@ export const STEPS = [
   { tier: "quick", ci: true, name: "limits sweep manifest", run: "python3 test/limit_sweep.py verify" },
   { tier: "quick", ci: true, name: "census suites", run: "node scripts/web-tests.mjs run census" },
   { tier: "quick", ci: true, name: "unsafe inventory", run: "node scripts/unsafe-inventory.mjs --check" },
+  // (the Core API level this branch would take: above master's and every queued pull request's; reads the queue with
+  //  gh, so it is precheck's own step, advisory, and skips itself offline)
+  { tier: "quick", name: "Core API level vs the queue", run: "node scripts/core-api-next-level.mjs --check" },
   { tier: "build", ci: true, name: "CLI build", run: "node scripts/build-cli.mjs" },
   { tier: "build", ci: true, name: "third-party notices", run: "node scripts/third-party-notices.mjs --check" },
   { tier: "build", ci: true, name: "packages", run: "node scripts/packages.mjs --check" },
