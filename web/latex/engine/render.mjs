@@ -524,6 +524,7 @@ class Renderer {
             if (nm === "nonumber" || nm === "notag") { if (row) row.nonum = true; break; }
             if (nm === "tag" && row) row.tag = true;
             if (nm === "par") break;
+            if (nm === "\r" || nm === "\t") { s += "\\ "; break; }   // (\<return>, \<tab>: control spaces, as in text)
             s += "\\" + nm + (/^[A-Za-z@]+$/.test(nm) ? " " : "");
           } else {
             const c = catOf(n.v), k = codeOf(n.v);
@@ -1149,8 +1150,10 @@ class Renderer {
     const parts = String(s).split(/(\$[^$]*\$)/);
     for (const p of parts) {
       if (/^\$[^$]*\$$/.test(p)) { out += plain ? p.slice(1, -1) : this.math(p.slice(1, -1), false); continue; }
-      const t = p.replace(/\\([A-Za-z]+) ?|\\(.)|[{}]|~/g, (m, name, sym) => {
+      // (\<return>, \<tab>: control spaces, as in the text; "." doesn't match a line end, so [\s\S])
+      const t = p.replace(/\\([A-Za-z]+) ?|\\([\s\S])|[{}]|~/g, (m, name, sym) => {
         if (m === "~") return "\u00a0";
+        if (sym === "\n" || sym === "\r" || sym === "\t") return " ";
         if (m === "{" || m === "}") return "";
         const k = name ?? sym;
         return Object.hasOwn(TEXT_SYMBOLS, k) ? TEXT_SYMBOLS[k] : m;

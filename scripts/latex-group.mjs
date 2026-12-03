@@ -152,6 +152,9 @@ export const LATEX_LAZY = {
 // (311,401 raw / 105,893 gzip: Nov 27 2026, a sageblock whose last line is a plot shows it under its code (sagetex.mjs's
 //  plotImg for a block): 311,337 / 105,829 measured on the shipped build of its merge with master 5963e768, with bun 1.4.4
 //  and node 24.21.0 (+104 / +38 over master's 311,233 / 105,791), + 64)
+// (311,503 raw / 105,941 gzip: Dec 2 2026, \\<return> and \\<tab> as control spaces in text, math and a citation's note:
+//  311,439 / 105,877 measured on the shipped build of its merge with master (7c10b322), with bun 1.4.4 and node 24.21.0 (+102 /
+//  +48 over master's 311,337 / 105,829), + 64)
 // (313,887 raw / 106,768 gzip: Dec 2 2026, LaTeX's length registers met in the text show nothing, their assignments
 //  (\\textwidth=10pt, glue, a register) read whole as TeX reads them, and a register given as an amount said: 313,823 /
 //  106,704 measured on the shipped build of its merge with master (980b63b0), with bun 1.4.4 and node 24.21.0 (+2,486 / +875
@@ -159,7 +162,10 @@ export const LATEX_LAZY = {
 // (315,336 raw / 107,213 gzip: Dec 2 2026, and a \\dimen's assignment reading no glue, \\dimexpr and \\glueexpr read by
 //  their grammar (said, as their \\relax is gone; nested at most EXPR_DEPTH), scaled and signed register amounts said,
 //  \\the's register: 315,272 / 107,149 measured on the shipped build of its merge with master 908c769c, the same tools, + 64)
-export const LATEX_CAPS = { raw: 315336, gzip: 107213 };
+// (315,444 raw / 107,263 gzip: Dec 3 2026, the length registers (above) on the merge with master 0875d4b7, after
+//  control return and tab: 315,380 / 107,199 measured on its shipped build, with bun 1.4.4 and node 24.21.0 (+3,941 /
+//  +1,322 over master's 311,439 / 105,877), + 64)
+export const LATEX_CAPS = { raw: 315444, gzip: 107263 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:
