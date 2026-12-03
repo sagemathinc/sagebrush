@@ -157,7 +157,7 @@ window.run = async () => {
     const before = tex();
     nb2.applyRemote({ ...one(md), rev: 2 }, true);
     await sleep(300);
-    const now = { ...look(), tex: tex(), before };
+    const now = { ...look(), tex: tex(), before, outs: nb2.cells()[0].out.childElementCount };
     nb2.load(nb2.snapshot());
     await sleep(300);
     return { now, reopened: { ...look(), tex: tex() } };

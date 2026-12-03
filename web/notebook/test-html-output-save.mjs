@@ -81,7 +81,7 @@ try {
     "a remote kernel's cell rerun here with the same outputs, then a synced copy changing only another cell: the cleared mark stays cleared, its math typeset here, also reopened", { rerunHere: r?.rerunHere, reopened: r?.rerunHereReopened });
   for (const [key, tags] of [["receivedTagged", ["t"]], ["receivedBare", undefined]]) {
     const v = r?.[key];
-    check(v && v.now.before === false && v.now.tex && v.now.hosts === 0 && !(v.now.cellMd?.sagebrush?.hostOutputs) && J(v.now.cellMd?.tags) === J(tags) && v.reopened.tex && !(v.reopened.cellMd?.sagebrush?.hostOutputs),
+    check(v && v.now.before === false && v.now.tex && v.now.hosts === 0 && v.now.outs === 1 && !(v.now.cellMd?.sagebrush?.hostOutputs) && J(v.now.cellMd?.tags) === J(tags) && v.reopened.tex && !(v.reopened.cellMd?.sagebrush?.hostOutputs),
       `a collaborator's rerun with the same outputs, their mark cleared (${tags ? "a tag kept" : "no metadata left"}), received: the mark cleared here, the math drawn again typeset, also reopened`, v);
   }
   check(r?.lag && r.lag.other === "x = 2" && r.lag.hosts === 1 && r.lag.inline === 0 && r.lag.cellMd?.sagebrush?.hostOutputs === true && r.lagReopened?.hosts === 1 && r.lagReopened.inline === 0 && r.lagReopened.cellMd?.sagebrush?.hostOutputs === true,
