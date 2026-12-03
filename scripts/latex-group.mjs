@@ -152,7 +152,12 @@ export const LATEX_LAZY = {
 // (311,401 raw / 105,893 gzip: Nov 27 2026, a sageblock whose last line is a plot shows it under its code (sagetex.mjs's
 //  plotImg for a block): 311,337 / 105,829 measured on the shipped build of its merge with master 5963e768, with bun 1.4.4
 //  and node 24.21.0 (+104 / +38 over master's 311,233 / 105,791), + 64)
-export const LATEX_CAPS = { raw: 311401, gzip: 105893 };
+// (322,225 raw / 110,087 gzip: Dec 3 2026, the preview's last pass before the page (R0, the LaTeX preview's markup
+//  checked once more as its own: safe-preview.ts with the rules it shares with the site's sanitizer, safe-markup.ts and
+//  safe-svg-values.js), at both places the preview is put into the page: 322,161 / 110,023 measured on the shipped
+//  build of master 7fda3a5e with it, with bun 1.4.4 and node 24.21.0 (+10,824 / +4,194 over master's 311,337 /
+//  105,829), + 64)
+export const LATEX_CAPS = { raw: 322225, gzip: 110087 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:
@@ -313,7 +318,9 @@ export const LATEX_LAZY_CAPS = {
   //  function again in the Run's session), 8,413 / 3,332 measured
   // (9,453 / 3,805: a labels slider's label kept for a value put back, Nov 12: 9,389 / 3,741 measured
   //  on master 0d492019 with it, + 64; before, 9 KiB / 3.75 KiB)
-  INTERACT: { label: "the LaTeX interact chunk", raw: 9453, gzip: 3805 },
+  // (9,687 / 3,931: Dec 3 2026, R0: a live interact's output kept as whole pieces, never cut through a tag (keepOuts):
+  //  9,623 / 3,867 measured on master 7fda3a5e with it, + 64)
+  INTERACT: { label: "the LaTeX interact chunk", raw: 9687, gzip: 3931 },
   // (where you were in a .tex (design/view-state.md): view.ts with view-state.ts, fetched as a file opens; a lazy
   //  split, Nov 10 (the eager group at its cap): 3,314 / 1,608 measured on master a5484fc8,
   //  + 64 B each)
