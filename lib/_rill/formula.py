@@ -733,22 +733,32 @@ def terms_formula(x, keep_order, call, warn=None, data_names=None):
             ts = sorted(ts, key=_popcount)
         nt = len(ts)
         chars = sum(sum(len(vars_[i][1]) + 1 for i in range(nv) if t >> i & 1) for t in ts)
+        entries = sum(_popcount(t) for t in ts)
         # (the factors matrix, the labels twice (term.labels and the matrix's column names), the order, the terms
-        # already coded (a set), and the attributes' lists)
-        with mem.reserve(nv * nt, "integer", (2 * nt, "character"), (2 * nt, "integer"), (nt + nv + 8, "list"),
-                         extra_bytes=2 * chars):
+        # already coded (a list per variable, an entry per variable of each term), and the attributes' lists)
+        with mem.reserve(nv * nt, "integer", (2 * nt, "character"), (2 * nt, "integer"),
+                         (entries + 2 * nv + 8, "list"), extra_bytes=2 * chars):
             labels = [":".join(vars_[i][1] for i in range(nv) if t >> i & 1) for t in ts]
             attrs = {"variables": Lang(sym("list"), [(None, e) for e, _ in vars_])}
             if offsets:
                 attrs["offset"] = RVector("integer", [i + 1 for i in offsets])
             if nt:
-                before = set()
+                # (a variable of a term is coded by contrasts (1) when the term without it is within an earlier
+                # term, else by a column per level (2), R 4.5.3: in ~ y:x + x:h, h is 1, as x is within y:x; in
+                # ~ a + a:b, a is 2 in a:b.  The response counts as any variable: g ~ g:h + k:h codes k:h's k by
+                # contrasts.  The earlier terms are listed by variable, and the rest's rarest variable's list read)
+                before = [[] for _ in range(nv)]
                 codes = [0] * (nv * nt)
                 for j, t in enumerate(ts):
                     for i in range(nv):
                         if t >> i & 1:
-                            codes[j * nv + i] = 1 if t == 1 << i or (t & ~(1 << i)) in before else 2
-                    before.add(t)
+                            rest = t & ~(1 << i)
+                            within = not rest or any(not rest & ~u for u in min(
+                                (before[k] for k in range(nv) if rest >> k & 1), key=len))
+                            codes[j * nv + i] = 1 if within else 2
+                    for i in range(nv):
+                        if t >> i & 1:
+                            before[i].append(t)
                 attrs["factors"] = RVector("integer", codes, {
                     "dim": RVector("integer", [nv, nt]),
                     "dimnames": RList([RVector("character", [label for _, label in vars_]),
