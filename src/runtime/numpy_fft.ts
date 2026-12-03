@@ -434,13 +434,23 @@ function safePacked(d: Float64Array, base: number, count: number, n: number): bo
   return true;
 }
 
+// The power of two that brings a finite row within safePacked's bound (0
+// where it is already within it).
+function packedShift(d: Float64Array, base: number, n: number): number {
+  let top = 0;
+  for (let i = base; i < base + n; i++) top = Math.max(top, Math.abs(d[i]));
+  let shift = 0;
+  for (const bound = Number.MAX_VALUE / (2 * n); top > bound; top /= 2) shift++;
+  return shift;
+}
+
 function finishRow(d: Float64Array, base: number, count: number, scale: number, single: boolean, finite: boolean,
-                   realForward: boolean, step = 1): boolean {
+                   step = 1): boolean {
   let overflow = false;
   for (let k = base; k < base + count; k += step) {
-    // The real forward transform stores its packed spectrum in the result
-    // precision before scaling. The other transforms scale before casting.
-    const x = single && realForward ? Math.fround(d[k]) : d[k];
+    // A single-precision transform holds its unscaled spectrum in single
+    // precision before scaling.
+    const x = single ? Math.fround(d[k]) : d[k];
     const y = single ? Math.fround(x * scale) : x * scale;
     if (finite && (!Number.isFinite(x) || !Number.isFinite(y))) overflow = true;
     d[k] = y;
@@ -509,20 +519,25 @@ newBuiltinModule("_npfft", (m) => {
     const offset = 2 * out.offset;
     if (f && safePacked(d, data.offset, R * N, N) &&
         wasmRfftRows(d, data.offset, R, N, od, offset, f, twiddle(N / 2), twiddle(N), RADIX_CONSTS)) {
-      return finishRow(od, offset, 2 * R * H, s, !!single, true, true);
+      return finishRow(od, offset, 2 * R * H, s, !!single, true);
     }
     const re = new Float64Array(H), im = new Float64Array(H);
     let overflow = false;
     for (let r = 0; r < R; r++) {
       const base = data.offset + r * N;
       const finite = finiteRow(d, base, N);
+      // A finite row past the packed kernel's bound is transformed scaled
+      // down by a power of two (in its buffer, the caller's copy), so that no
+      // intermediate term overflows where the spectrum itself is finite.
+      const shift = finite ? packedShift(d, base, N) : 0;
+      if (shift) for (let k = base, down = 2 ** -shift; k < base + N; k++) d[k] *= down;
       rfftEven(d, base, N, re, im, finite);
-      const dst = offset + 2 * r * H;
+      const up = 2 ** shift, dst = offset + 2 * r * H;
       for (let k = 0; k < H; k++) {
-        od[dst + 2 * k] = re[k];
-        od[dst + 2 * k + 1] = im[k];
+        od[dst + 2 * k] = re[k] * up;
+        od[dst + 2 * k + 1] = im[k] * up;
       }
-      overflow = finishRow(od, dst, 2 * H, s, !!single, finite, true) || overflow;
+      overflow = finishRow(od, dst, 2 * H, s, !!single, finite) || overflow;
     }
     return overflow;
   }, "rfft_rows");
@@ -571,7 +586,7 @@ newBuiltinModule("_npfft", (m) => {
         }
       }
       if (real && !inverse) d[base + 1] = 0; // real DC bin
-      overflow = finishRow(d, base, 2 * N, s, !!single, finite, !!real && !inverse, real && inverse ? 2 : 1) || overflow;
+      overflow = finishRow(d, base, 2 * N, s, !!single, finite, real && inverse ? 2 : 1) || overflow;
     }
     return overflow;
   }, "rows");

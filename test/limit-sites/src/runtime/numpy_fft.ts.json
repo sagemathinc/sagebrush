@@ -14,6 +14,11 @@
   "owner": "NumPy shim",
   "reason": "Selects an overflow-safe FFT computation based on the binary64 range; refuses no inputs."
  },
+ "src/runtime/numpy_fft.ts :: packedShift :: for (const bound = Number.MAX_VALUE / (2 * n); top > bound; top /= 2) shift++; #0": {
+  "class": "none",
+  "owner": "NumPy shim",
+  "reason": "Selects an overflow-safe FFT computation based on the binary64 range; refuses no inputs."
+ },
  "src/runtime/numpy_fft.ts :: refuseNonfiniteReal :: return Obj.raise(Obj.T.NotImplementedError, \"this real FFT cannot transform non-finite data with its current kernel\"); #0": {
   "class": "coverage",
   "owner": "NumPy shim"

@@ -16,21 +16,32 @@ def _bad_norm(norm, inverse):
     return ValueError('Invalid norm value %s; should be "backward",%s"ortho" or "forward".' % (norm, " " if inverse else ""))
 
 
+def _check_norm(norm, inverse):
+    if norm is not None and norm != "backward" and norm != "ortho" and norm != "forward":
+        raise _bad_norm(norm, inverse)
+
+
 def _scale(norm, n, inverse, round_real):
     if norm in (None, "backward"):
         return round_real(1.0 / round_real(n)) if inverse else 1.0
     if norm == "ortho":
         return round_real(1.0 / round_real(_np.sqrt(round_real(n))))
-    if norm == "forward":
-        return 1.0 if inverse else round_real(1.0 / round_real(n))
-    raise _bad_norm(norm, inverse)
+    return 1.0 if inverse else round_real(1.0 / round_real(n))
 
 
-def _length(n, default):
-    n = default if n is None else _operator.index(n)
+def _length(n):
+    # (NumPy's checks: n compared with 1 first, so an object with only __index__ is refused by the comparison)
     if n < 1:
-        raise ValueError("Invalid number of FFT data points (%d) specified." % n)
-    return n
+        raise ValueError("Invalid number of FFT data points (%s) specified." % (n,))
+
+
+def _index(n):
+    # (the output length as NumPy's empty() reads it: a bool is not an integer there, nor an array with dimensions)
+    if isinstance(n, (bool, _np.bool_)):
+        raise TypeError("an integer is required")
+    if isinstance(n, _np.ndarray) and n.ndim:
+        raise TypeError("only integer scalar arrays can be converted to a scalar index")
+    return _operator.index(n)
 
 
 def _resize(a, n, axis):
@@ -46,31 +57,37 @@ def _resize(a, n, axis):
     return _np.concatenate([a, _np.zeros(pad, a.dtype)], axis=axis)
 
 
-def _prepare_out(out, a, axis, n, dtype, name):
+def _check_out(out, a, axis, m):
     if out is None:
         return
     if not isinstance(out, _np.ndarray):
         raise TypeError("return arrays must be of ArrayType")
-    if out.ndim != a.ndim or out.shape[axis] != n:
+    if out.ndim != a.ndim or out.shape[axis] != m:
         raise ValueError("output array has wrong shape.")
-    for i, (m, k) in enumerate(zip(a.shape, out.shape)):
-        if i != axis and m != 1 and m != k:
+    for i, (k, j) in enumerate(zip(a.shape, out.shape)):
+        if i != axis and k != 1 and k != j:
             raise ValueError("FFT input cannot be broadcast to the output shape")
-    if out.dtype.kind not in "OUS":
-        _np._out_cast(name, dtype, out, "same_kind")
-    _np._out_writeable(out)
 
 
 def _out(r, out, dtype):
-    if r.dtype != dtype:
-        r = r.astype(dtype)
-    if out is None:
-        return r
-    out[...] = r
-    return out
+    if out is not None:
+        out[...] = r
+        return out
+    return r if r.dtype == dtype else r.astype(dtype)
 
 
-def _check_input(a, name, real_forward):
+def _cast_overflow(r, dtype):
+    # Whether casting the float64 or complex128 result r to a single-precision dtype makes a finite part infinite.
+    if dtype not in (_np.dtype("float32"), _np.dtype("complex64")):
+        return False
+    for part in ((r.real, r.imag) if r.dtype.kind == "c" else (r,)):
+        if bool(_np.any(_np.isfinite(part) & ~_np.isfinite(part.astype(_np.float32)))):
+            return True
+    return False
+
+
+def _check_text(a):
+    # (NumPy's real dtype for the norm, which a string or void input has none of)
     kind = a.dtype.kind
     if kind in "USV":
         dtype = {"U": "StrDType", "S": "BytesDType", "V": "VoidDType"}[kind]
@@ -80,6 +97,10 @@ def _check_input(a, name, real_forward):
             "The DType %s could not be promoted by %s. This means that no common DType exists "
             "for the given inputs. For example they cannot be stored in a single array unless "
             "the dtype is `object`. The full list of DTypes is: (%s, %s)" % (t, f, t, f))
+
+
+def _check_input(a, name, real_forward):
+    kind = a.dtype.kind
     if kind == "O" or (real_forward and kind == "c"):
         raise TypeError("ufunc '%s' not supported for the input types, and the inputs could not "
                         "be safely coerced to any supported types according to the casting rule ''safe''" % name)
@@ -101,35 +122,49 @@ def _report_overflow(name):
         raise NameError("log specified for overflow (in %s) but no object with write method found." % name)
 
 
-def _transform(a, n, axis, norm, out, inverse=False, real=False):
+def _transform(a, n, axis, norm, out, inverse=False, real=False, conjugate=False):
     a = _np.asarray(a)
-    default = None
     if n is None:
-        default = a.shape[axis]
+        n = a.shape[axis]
         if real and inverse:
-            default = 2 * (default - 1)
-    N = _length(n, default)
-    if type(n) is bool and (inverse or not real):
-        raise TypeError("an integer is required")
+            n = (n - 1) * 2
+    _length(n)
+    # (in NumPy's order: an inverse transform's norm, the input's real dtype, a forward transform's norm)
+    if inverse:
+        _check_norm(norm, inverse)
+    _check_text(a)
+    if not inverse:
+        _check_norm(norm, inverse)
     axis = _np._normalize_axis_index(axis, a.ndim)
+    # NumPy's length along the axis: the output's, through out= when it is given
+    m = n // 2 + 1 if real and not inverse else n
+    _check_out(out, a, axis, m)
+    m = _index(m) if out is None else out.shape[axis]
+    N = (2 * (m - 1) if n % 2 == 0 else 2 * m - 1) if real and not inverse else m
     if real:
         name = "irfft" if inverse else ("rfft_n_even" if N % 2 == 0 else "rfft_n_odd")
     else:
         name = "ifft" if inverse else "fft"
+    # NumPy computes in single precision only for float32 input to rfft or complex64 input to the complex
+    # transforms, and only with a norm factor (a float32 one: without one, the double loop is chosen); float32 or
+    # complex64 input gives a single-precision result, cast from double where it computes in double.
     source_single = a.dtype in (_np.dtype("float32"), _np.dtype("complex64"))
-    single = source_single
-    if isinstance(out, _np.ndarray):
-        if real and inverse:
-            single = single and out.dtype.kind not in "OUS"
-        else:
-            single = single and out.dtype == _np.dtype("complex64")
+    unit = norm == "forward" if inverse else norm is None or norm == "backward"
+    single = not unit and a.dtype == _np.dtype("float32" if real and not inverse else "complex64")
     if real and inverse:
-        dtype = _np.dtype("float32" if single else "float64")
+        loop = _np.dtype("float32" if single else "float64")
+        dtype = _np.dtype("float32" if source_single else "float64")
     else:
-        dtype = _np.dtype("complex64" if single else "complex128")
+        loop = _np.dtype("complex64" if single else "complex128")
+        dtype = _np.dtype("complex64" if source_single else "complex128")
+    if out is not None:
+        dtype = out.dtype
+        if out.dtype.kind not in "OUS":
+            # (NumPy names the double loop when a complex result cannot be cast to out)
+            _np._out_cast(name, loop if real and inverse else _np.dtype("complex128"), out, "same_kind")
+        _np._out_writeable(out)
     round_real = _np.float32 if source_single else float
     s = float(_scale(norm, N, inverse, round_real))
-    _prepare_out(out, a, axis, N // 2 + 1 if real and not inverse else N, dtype, name)
     _check_input(a, name, real and not inverse)
     a = _np.moveaxis(a, axis, -1)
     if real and not inverse and N % 2 == 0:
@@ -157,10 +192,24 @@ def _transform(a, n, axis, norm, out, inverse=False, real=False):
             r = x[..., :N // 2 + 1]
         else:
             r = x
-    r = _out(_np.moveaxis(r, -1, axis), out, dtype)
+    r = _np.moveaxis(r, -1, axis)
+    if overflow and dtype != loop:
+        # (NumPy computes into a buffer when the result is cast, and reports before anything is written)
+        _report_overflow(name)
+        overflow = False
+    cast = not single and _cast_overflow(r, dtype)
+    result = _out(r, out, dtype)
     if overflow:
         _report_overflow(name)
-    return r
+    if cast:
+        _report_overflow("cast")
+    if conjugate:
+        # (ihfft: NumPy conjugates the result in place, which a string array refuses)
+        if dtype.kind in "US":
+            raise TypeError("ufunc 'conjugate' not supported for the input types, and the inputs could not be "
+                            "safely coerced to any supported types according to the casting rule ''safe''")
+        result = _out(_np.conjugate(r), out, dtype)
+    return result
 
 
 @_npfft.dispatch
@@ -196,13 +245,19 @@ def _swap_norm(norm):
 
 @_npfft.dispatch
 def hfft(a, n=None, axis=-1, norm=None, out=None):
-    return irfft(_np.asarray(a).conj(), n, axis, _swap_norm(norm), out)
+    a = _np.asarray(a)
+    # (the default length before the norm, as NumPy's: a missing axis is reported first)
+    if n is None:
+        n = (a.shape[axis] - 1) * 2
+    return irfft(a.conj(), n, axis, _swap_norm(norm), out)
 
 
 @_npfft.dispatch
 def ihfft(a, n=None, axis=-1, norm=None, out=None):
-    r = rfft(a, n, axis, _swap_norm(norm), out)
-    return _out(_np.conjugate(r), out, r.dtype)
+    a = _np.asarray(a)
+    if n is None:
+        n = a.shape[axis]
+    return _transform(a, n, axis, _swap_norm(norm), out, real=True, conjugate=True)
 
 
 def _axes(a, s, axes, inverse_real=False):
@@ -294,13 +349,11 @@ def _shift(x, axes, direction):
     x = _np.asarray(x)
     if axes is None:
         axes = tuple(range(x.ndim))
+    elif isinstance(axes, (int, _np.integer)):
+        return _np.roll(x, direction * (x.shape[axes] // 2), axes)
     else:
-        try:
-            axis = _operator.index(axes)
-        except TypeError:
-            pass
-        else:
-            return _np.roll(x, direction * (x.shape[axis] // 2), axis)
+        # (any other axes, an array too, is iterated, as NumPy's)
+        axes = tuple(axes)
     shift = [direction * (x.shape[ax] // 2) for ax in axes]
     if x.ndim == 0:
         raise ValueError("not enough values to unpack (expected 2, got 0)")

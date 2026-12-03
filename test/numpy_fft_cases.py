@@ -200,10 +200,95 @@ def invalid_norm():
         print(24, name, *error(lambda: getattr(fft, name)(x, norm="bad")))
 
 
+def wide_out():
+    maximum = 3.4028234663852886e38
+    x = np.array([maximum, maximum], dtype="float32")
+    out = np.full(2, 123.)
+    with np.errstate(over="raise"):
+        print(25, error(lambda: fft.irfft(x, norm="forward", out=out))[0])
+    print(25, out.tolist())
+    out = np.full(2, 123 + 0j)
+    with np.errstate(over="raise"):
+        print(25, *error(lambda: fft.rfft(x, norm="forward", out=out)))
+    print(25, out.tolist())
+    # (single precision only with a norm factor: complex64 input, float32 input to rfft)
+    for f, norm in ((fft.fft, "forward"), (fft.fft, None), (fft.ifft, None), (fft.ifft, "forward"),
+                    (fft.irfft, None), (fft.irfft, "forward"), (fft.rfft, None), (fft.rfft, "ortho")):
+        y = x if f is fft.rfft else x.astype("complex64")
+        with np.errstate(over="raise"):
+            print(25, f.__name__, norm, *error(lambda: f(y, norm=norm)))
+    print(25, *error(lambda: fft.irfft(np.ones(2, "float32"), out=np.empty(2, int))))
+
+
+def shift_array_axes():
+    x = [[1, 2], [3, 4]]
+    print(26, fft.fftshift(x, axes=np.array([0, 1])).tolist(), fft.ifftshift(x, axes=np.array([0, 1])).tolist())
+    for f in (fft.fftshift, fft.ifftshift):
+        y = np.array([1, 2, 3, 4])
+        r = f(y, axes=np.array([], dtype=int))
+        y[0] = 42
+        print(26, r.tolist(), f(x, axes=np.int64(1)).tolist(), error(lambda: f(y, axes=np.array(0)))[0])
+
+
+class Length:
+    def __index__(self):
+        return 2
+
+
+def length_protocol():
+    print(27, fft.rfft([1.], n=np.bool_(True)).tolist(), fft.ihfft([1.], n=np.bool_(True)).tolist())
+    for f in (fft.fft, fft.ifft, fft.irfft, fft.hfft, fft.rfft, fft.ihfft):
+        print(27, f.__name__, *error(lambda: f([1.], n=Length())))
+        print(27, f.__name__, *error(lambda: f([1.], n=np.bool_(False))))
+    print(27, *error(lambda: fft.fft([1.], n=np.bool_(True))))
+    print(27, *error(lambda: fft.fft([1.], n=np.array([2]))))
+    print(27, fft.fft([1.], n=2.0, out=np.empty(2, complex)).real.tolist())
+    print(27, *error(lambda: fft.fft([1.], n=2, norm="bad", axis=5)))
+    print(27, *error(lambda: fft.fft("ab", n=2)))
+
+
+def cast_overflow():
+    with np.errstate(over="raise", invalid="ignore"):
+        out = np.full(2, 123 + 0j, dtype="complex64")
+        print(28, *error(lambda: fft.fft([1e40, 0.], out=out)))
+        print(28, out.tolist())
+        out = np.full(2, 123., dtype="float32")
+        print(28, *error(lambda: fft.irfft([1e40, 0.], out=out)))
+        print(28, out.tolist())
+        maximum = 3.4028234663852886e38
+        print(28, *error(lambda: fft.fft(np.array([maximum, maximum], dtype="float32"))))
+
+
+def hermitian_object_out():
+    out = np.full(2, 123, dtype=object)
+    r = fft.ihfft([0., 2.], out=out)
+    print(29, r is out, out.tolist(), [type(v).__name__ for v in out])
+
+
+def packed_range():
+    # (the finite bins; NumPy's DC bin overflows on the way, though its value is finite)
+    with np.errstate(over="ignore"):
+        r = fft.rfft([1e308, 0., 1e308, -1e308], n=8, norm="forward")
+        print(30, abs(float(r[1].real) / 2.1338834764831843e307 - 1.) < 1e-14,
+              abs(float(r[1].imag) / -3.661165235168157e306 - 1.) < 1e-14,
+              abs(float(r[2].imag) / -1.25e307 - 1.) < 1e-14, abs(float(r[3].imag) / 2.1338834764831843e307 - 1.) < 1e-14)
+        r = fft.rfft([1e308, 0., 1e308, -1e308], n=8)
+        print(30, abs(float(r[1].real) / 1.7071067811865475e308 - 1.) < 1e-14, bool(np.isinf(r[4].real)))
+
+
+def hermitian_precedence():
+    for f in (fft.hfft, fft.ihfft):
+        print(31, f.__name__, *error(lambda: f(1., norm="bad")))
+        print(31, f.__name__, *error(lambda: f([1., 2.], axis=8, norm="bad")))
+        print(31, f.__name__, *error(lambda: f([1., 2.], n=0, norm="bad")))
+
+
 cases = [repeated, nd_out, no_axes, shift_copy, even_range, odd_range,
          inverse_infinity, component_norm, hermitian_subnormal, single_precision,
          refused_out, odd_dc, whole_axis, mismatched_axes, real_only, input_types,
-         override, hermitian_out, index_length, zero_length, overflow, scalar_shift, invalid_norm]
+         override, hermitian_out, index_length, zero_length, overflow, scalar_shift, invalid_norm,
+         wide_out, shift_array_axes, length_protocol, cast_overflow, hermitian_object_out, packed_range,
+         hermitian_precedence]
 for case in cases:
     try:
         case()
