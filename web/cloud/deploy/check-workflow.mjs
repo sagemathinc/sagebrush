@@ -1,0 +1,365 @@
+// The DEV deploy workflow's credential rules (.github/workflows/cloud-dev.yml; plan-auto-dev-deploy r2 §2, a reviewer's
+// AD-S2), checked on its text:
+//   - top-level permissions: {}; every job states its own; one concurrency group cloud-dev, never cancelling;
+//   - no pull_request_target or workflow_run trigger; the schedule on exactly when the one switch is
+//     (web/cloud/deploy/auto-dev.config.json at this commit, flag.mjs's reading): one source of truth for "the
+//     automation is on";
+//   - every action pinned by a full commit sha; every checkout with persist-credentials: false; no cache;
+//   - each secret only in its job (the deploy's in deploy, the DEV token in token-check and keys-dev) and only in a
+//     STEP's env, never a job's or the workflow's, never in a run: line; only deploy, token-check and keys-dev have an
+//     environment, and it's dev;
+//   - deploy's and keys-dev's npm ci is --ignore-scripts; no ${{ github.event... }} or ${{ inputs... }} inside a run:
+//     script;
+//   - plan and build check out the full history (fetch-depth: 0): the release n is derived from it, and a shallow clone
+//     refuses (release-id.mjs);
+//   - a job that checks out this repository has contents: read;
+//   - every inputs.mode == 'deploy' is (github.event_name == 'schedule' || inputs.mode == 'deploy'): a schedule event
+//     has no inputs and is a deploy cycle;
+//   - the release artifact's upload keeps hidden files (cf build writes bundle/.vite/; MANIFEST lists it);
+//   - token-check runs exactly `node web/cloud/deploy/token-check.mjs`, and that script reads only: every fetch method
+//     is GET, and it has no S3 client or R2 credential (no put, get, POST, PUT, PATCH or DELETE);
+//   - no R2 credential and no engine publisher anywhere (the deploy publishes nothing); deploy checks the engine's
+//     presence and DEV's prior state before cf deploy, and recovers on failure() || cancelled();
+//   - plan doesn't run in token-check mode;
+//   - the keys Worker (keys-dev) is fail-safe (checkKeysJob): a job of its own, only after the site's deploy job
+//     succeeded, which nothing needs; it and every step continue on error; it never records, recovers, rolls back or
+//     halts, holds only the DEV Worker token, deploys with no secrets file, and no other job names the keys Worker;
+//     keys-dev.mjs never rolls back, writes a record or opens an issue (checkKeysScript);
+//   - the runner policy (runnerPolicy, for this workflow and cloud-selfhost.yml): only the jobs listed in
+//     RUNNER_ALLOWED may leave a fixed GitHub-hosted image (runs-on: ubuntu-<version>), and each of them holds nothing:
+//     no environment, no secret, every permission read or none (comments stripped; any other form refused), and no
+//     sudo, docker, service or container.
+//   node web/cloud/deploy/check-workflow.mjs [workflow.yml]
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { posix } from "node:path";
+import { fileURLToPath } from "node:url";
+import { enabledFrom } from "../auto-dev/flag.mjs";
+
+// (dev-auto-deploy r3 §4: no R2 credential anywhere; the deploy publishes no engine)
+export const SECRETS = {
+  "token-check": ["CF_DEV_WORKER_TOKEN", "SYNC_URL_KEY"],
+  // (the keys Worker has no secret of its own: the DEV Worker token deploys and reads it back, nothing else)
+  "keys-dev": ["CF_DEV_WORKER_TOKEN"],
+  deploy: ["CF_DEV_WORKER_TOKEN", "DEV_AUTH_TOKEN", "SESSION_KEY", "SYNC_ACCOUNTS", "SYNC_URL_KEY"],
+};
+// (the jobs that hold the DEV Worker token and install the cf CLI: never with install scripts)
+const CREDENTIALED = ["deploy", "keys-dev"];
+export const NO_SECRET_ANYWHERE = /R2_(?:ENDPOINT|BUCKET|ACCESS_KEY_ID|SECRET_ACCESS_KEY)|publish-engine\.mjs/;
+
+export function check(text, { enabled = false } = {}) {
+  const problems = [];
+  const fail = (m) => problems.push(m);
+  const lines = text.split("\n");
+  if (!/\npermissions: \{\}\n/.test(text)) fail("the workflow's permissions aren't {}");
+  if (!/\nconcurrency:\n {2}group: cloud-dev\n {2}cancel-in-progress: false\n/.test(text)) fail("concurrency isn't group cloud-dev without cancelling");
+  if (/^\s*(pull_request_target|workflow_run)\s*:/m.test(text)) fail("a pull_request_target or workflow_run trigger");
+  const scheduled = /^ {2}schedule:/m.test(text);
+  if (scheduled && enabled !== true) fail("the schedule is on, but the switch is off (web/cloud/deploy/auto-dev.config.json)");
+  if (!scheduled && enabled === true) fail("the switch is on (web/cloud/deploy/auto-dev.config.json), but the schedule is off");
+  if (/actions\/cache|^\s+cache:/m.test(text)) fail("a cache");
+  // (plan and build derive the release n from master's first-parent line: their checkout is the full history)
+  // jobs, by their two-space names under jobs:
+  const start = lines.indexOf("jobs:");
+  if (start < 0) { fail("no jobs:"); return problems; }
+  const jobs = {};
+  let cur = null;
+  for (let i = start + 1; i < lines.length; i++) {
+    const m = /^ {2}([A-Za-z0-9_-]+):\s*$/.exec(lines[i]);
+    if (m) { cur = m[1]; jobs[cur] = []; continue; }
+    if (cur) jobs[cur].push([i + 1, lines[i]]);
+  }
+  for (const [name, body] of Object.entries(jobs)) {
+    const t = body.map(([, l]) => l).join("\n");
+    if (!/^ {4}permissions:/m.test(t)) fail(`job ${name} doesn't state its permissions`);
+    if (!/^ {4}timeout-minutes: \d+/m.test(t)) fail(`job ${name} has no timeout`);
+    const env = /^ {4}environment: (.*)$/m.exec(t)?.[1];
+    if (["deploy", "token-check", "keys-dev"].includes(name) ? env !== "dev" : env !== undefined) fail(`job ${name}'s environment is ${env}`);
+    // (the release n comes from master's first-parent line: plan's and build's checkouts are the full history)
+    if (["plan", "build"].includes(name)) for (const st of t.split(/\n(?= {6}- )/).filter((x) => /uses: actions\/checkout@/.test(x))) if (!/\n {10}fetch-depth: 0\n/.test(st + "\n")) fail(`job ${name} checks out without fetch-depth: 0`);
+    if (name === "plan" && !/^ {4}if: inputs\.mode != 'token-check'$/m.test(t)) fail("job plan runs in token-check mode (N-TC-1: if: inputs.mode != 'token-check')");
+    if (name === "token-check") {
+      const runs = [...t.matchAll(/^ {8}run: (.*)$/gm)].map((m) => m[1]);
+      if (runs.length !== 1 || runs[0] !== "node web/cloud/deploy/token-check.mjs") fail(`job token-check runs ${JSON.stringify(runs)}, not exactly node web/cloud/deploy/token-check.mjs`);
+      if (/^ {8}(?:- )?run: \|/m.test(t) || /^ {6}- run:/m.test(t)) fail("job token-check has a run: block");
+    }
+    // (this repository's checkouts: an actions/checkout whose with: block names no repository)
+    const own = t.split(/\n(?= {6}- )/).filter((st) => /uses: actions\/checkout@/.test(st) && !/\n {10}repository: /.test(st)).length;
+    if (own && !/^ {4}permissions:\n(?: {6}[a-z-]+: (?:read|write)\n)*? {6}contents: (?:read|write)$/m.test(t)) fail(`job ${name} checks out this repository without contents: read`);
+    let checkouts = 0, persistOff = 0, inRun = false, runIndent = 0;
+    for (const [n, l] of body) {
+      const uses = /^\s+(?:- )?uses: ([^\s#]+)/.exec(l)?.[1];
+      if (uses) {
+        if (!/^[\w.-]+\/[\w.\/-]+@[0-9a-f]{40}$/.test(uses)) fail(`line ${n}: ${uses} isn't pinned by a full commit sha`);
+        if (uses.startsWith("actions/checkout@")) checkouts++;
+      }
+      if (/^\s+persist-credentials: false\s*$/.test(l)) persistOff++;
+      // (a run: script: its own line or a block under it)
+      const r = /^(\s+)(?:- )?run: (\|)?(.*)$/.exec(l);
+      if (r) { inRun = r[2] === "|"; runIndent = r[1].length; if (!inRun && /\$\{\{\s*(github\.event|inputs)\./.test(r[3])) fail(`line ${n}: an event or input expression inside a run: line`); if (/\$\{\{\s*secrets\./.test(r[3])) fail(`line ${n}: a secret in a run: line`); if (!inRun && CREDENTIALED.includes(name) && /npm ci(?! --ignore-scripts)/.test(r[3])) fail(`line ${n}: ${name}'s npm ci without --ignore-scripts`); continue; }
+      if (inRun) {
+        if (l.trim() && l.search(/\S/) <= runIndent) inRun = false;
+        else {
+          if (/\$\{\{\s*(github\.event|inputs)\./.test(l)) fail(`line ${n}: an event or input expression inside a run: script`);
+          if (/\$\{\{\s*secrets\./.test(l)) fail(`line ${n}: a secret inside a run: script`);
+          if (/npm ci(?! --ignore-scripts)/.test(l) && CREDENTIALED.includes(name)) fail(`line ${n}: ${name}'s npm ci without --ignore-scripts`);
+          continue;
+        }
+      }
+      const s = /\$\{\{\s*secrets\.([A-Z0-9_]+)\s*\}\}/.exec(l)?.[1];
+      if (s) {
+        if (!(SECRETS[name] ?? []).includes(s)) fail(`line ${n}: secret ${s} in job ${name}`);
+        // (a step's env entries are indented 10 spaces: `      - name:` steps, `        env:`, `          KEY:`)
+        if (!/^ {10}[A-Z0-9_]+: \$\{\{ secrets\.[A-Z0-9_]+ \}\}$/.test(l)) fail(`line ${n}: secret ${s} isn't a step's env entry`);
+      }
+    }
+    if (checkouts !== persistOff) fail(`job ${name}: ${checkouts} checkouts, ${persistOff} with persist-credentials: false`);
+  }
+  for (const [job, names] of Object.entries(SECRETS)) for (const s of names) if (!text.includes(`secrets.${s} }}`)) fail(`secret ${s} isn't used (job ${job})`);
+  if (NO_SECRET_ANYWHERE.test(text)) fail("an R2 credential or the engine publisher in the workflow (r3: it never publishes an engine)");
+  const deployModes = text.split("inputs.mode == 'deploy'").length - 1, paired = text.split("(github.event_name == 'schedule' || inputs.mode == 'deploy')").length - 1;
+  if (!/\n {10}name: release-\$\{\{ github\.run_id \}\}\n(?: {10}(?:[a-z-]+: .*|# .*|  .*)\n)*? {10}include-hidden-files: true\n/.test(text)) fail("the release artifact's upload doesn't keep hidden files (include-hidden-files: true)");
+  // (census r3 §6, the coordinator's ruling: the compat gate runs in deploy, after the artifact's check and before anything is
+  // published or deployed, with no `if:` and no continue-on-error on its step)
+  const GATE = 'node web/cloud/deploy/gates.mjs compat https://dev.sagebrush.space --artifact "$RUNNER_TEMP/release"';
+  const dj = (jobs.deploy ?? []).map(([, l]) => l);
+  const at = (needle) => dj.findIndex((l) => l.includes(needle));
+  const g = at(GATE);
+  if (g < 0 || dj.filter((l) => l.includes(GATE)).length !== 1) fail("deploy doesn't run the compat gate exactly once");
+  else {
+    if (!(at("check-artifact.mjs") >= 0 && at("check-artifact.mjs") < g)) fail("the compat gate runs before the artifact's check");
+    for (const later of ["engine-check.mjs https://dev.sagebrush.space \"$RUNNER_TEMP/release/engine/$E/manifest.json\" --present", "dev-state.mjs prior", "npx cf deploy"]) if (!(at(later) > g)) fail(`the compat gate doesn't run before ${later}`);
+    // (r3 §1, §6: the engine's presence and DEV's prior state are checked before the deploy, the recovery after any failure)
+    if (!(at("--present") < at("dev-state.mjs prior") && at("dev-state.mjs prior") < at("npx cf deploy"))) fail("the engine-present check and the prior state don't both run before cf deploy, in that order");
+    if (!(at("dev-state.mjs recover") > at("npx cf deploy"))) fail("deploy has no recovery after cf deploy");
+    // (SEC's H1, H2: the write-ahead attempt before cf deploy, which carries this run's own message)
+    if (!(at("attempt.mjs start") > at("dev-state.mjs prior") && at("attempt.mjs start") < at("npx cf deploy"))) fail("no write-ahead attempt record between the prior state and cf deploy");
+    if (!dj.some((l) => l.includes("npx cf deploy") && l.includes('--message "$AUTO_DEV_MESSAGE"'))) fail("cf deploy doesn't carry this run's message (--message \"$AUTO_DEV_MESSAGE\")");
+    if (!/^ {6}AUTO_DEV_MESSAGE: auto-dev run \$\{\{ github\.run_id \}\} attempt \$\{\{ github\.run_attempt \}\}$/m.test(dj.join("\n"))) fail("deploy's AUTO_DEV_MESSAGE isn't exactly this run's");
+    const rec = dj.findIndex((l) => l.includes("dev-state.mjs recover"));
+    let rs = rec; while (rs > 0 && !/^ {6}- /.test(dj[rs])) rs--;
+    if (!/^ {8}if: failure\(\) \|\| cancelled\(\)$/m.test(dj.slice(rs, rec).join("\n"))) fail("the recovery step doesn't run on failure() || cancelled()");
+    let s = g; while (s > 0 && !/^ {6}- /.test(dj[s])) s--;
+    let e = g + 1; while (e < dj.length && !/^ {6}- /.test(dj[e])) e++;
+    const step = dj.slice(s, e).join("\n");
+    if (/^ {8}if:/m.test(step) || /continue-on-error/.test(step)) fail("the compat gate's step can be skipped (if: or continue-on-error)");
+  }
+  if (!/^ {4}needs: \[plan, build\]$/m.test(dj.join("\n"))) fail("deploy doesn't need build (whose build-release.sh writes the release it gates)");
+  for (const x of checkKeysJob(jobs)) fail(x);
+  for (const x of runnerPolicy(text, RUNNER_ALLOWED["cloud-dev.yml"])) fail(x);
+  if (deployModes !== paired) fail(`${deployModes - paired} of ${deployModes} inputs.mode == 'deploy' tests don't also take a schedule event (github.event_name == 'schedule' || ...)`);
+  return problems;
+}
+
+// The keys Worker's job (keys-dev): FAIL-SAFE, after the site's deploy (DEV only, after the site's deploy has fully
+// finished and been verified; a keys failure never blocks the site's deploy, never triggers its rollback or a halt,
+// never makes its record a failure, and never stops a future cycle).  jobs: { name: [[line, text]] }.
+//   - only after the site's deploy job SUCCEEDED (deployed, read back, checked, recorded): needs it, and runs exactly
+//     when its result is success; and no job needs keys-dev, so nothing waits on it or reads its outcome;
+//   - the job and each of its steps continue on error, so no keys step can fail the job, let alone the run;
+//   - it never records, recovers, rolls back or halts: none of record.mjs, attempt.mjs, payload.mjs, issue.mjs,
+//     dev-state.mjs, publish-engine.mjs; no failure() or cancelled() step;
+//   - its cf deploy is --prebuilt --mode dev of the artifact's keys-dev/output, with no --secrets-file;
+//   - no other job names the keys Worker (keys-dev.mjs, keys-dev/, sagebrush-keys): a keys step in the site's deploy
+//     job, before or after its checks, is refused.
+const KEYS_MARK = /keys-dev\.mjs|keys-dev\/|sagebrush-keys|keys-deploy\.log/;
+export function checkKeysJob(jobs) {
+  const problems = [];
+  const fail = (m) => problems.push(m);
+  for (const [name, body] of Object.entries(jobs)) {
+    if (name === "keys-dev") continue;
+    for (const [n, l] of body) {
+      if (KEYS_MARK.test(l)) fail(`line ${n}: job ${name} names the keys Worker: its steps run only in keys-dev, after the site's deploy succeeded`);
+      if (/^ {4}needs:.*\bkeys-dev\b/.test(l)) fail(`line ${n}: job ${name} needs keys-dev: nothing may wait on the keys Worker`);
+    }
+  }
+  const kb = jobs["keys-dev"];
+  if (!kb) return [...problems, "no keys-dev job (the keys Worker's fail-safe DEV deploy)"];
+  const lines = kb.map(([, l]) => l);
+  const t = lines.join("\n");
+  if (!/^ {4}needs: \[plan, build, deploy\]$/m.test(t)) fail("job keys-dev doesn't need exactly [plan, build, deploy]: it runs only after the site's deploy");
+  const ifs = lines.filter((l) => /^ {4}if:/.test(l));
+  if (ifs.length !== 1 || ifs[0] !== "    if: needs.deploy.result == 'success'") fail(`job keys-dev's if: is ${JSON.stringify(ifs)}, not exactly needs.deploy.result == 'success' (only after the site's deploy, read-back and checks all passed)`);
+  if (!/^ {4}continue-on-error: true$/m.test(t)) fail("job keys-dev doesn't continue on error: a keys failure would fail the run");
+  if (!/^ {4}timeout-minutes: \d+$/m.test(t)) fail("job keys-dev has no timeout");
+  // (its steps: from each `      - ` to the next)
+  const si = lines.findIndex((l) => /^ {4}steps:$/.test(l));
+  const steps = [];
+  for (let i = si + 1; si >= 0 && i < lines.length; i++) {
+    if (/^ {6}- /.test(lines[i])) steps.push([lines[i]]);
+    else if (steps.length && (/^ {7,}\S/.test(lines[i]) || !lines[i].trim())) steps.at(-1).push(lines[i]);
+    else if (lines[i].trim() && !/^\s*#/.test(lines[i])) break;
+  }
+  if (!steps.length) fail("job keys-dev has no steps");
+  for (const st of steps) {
+    const head = st[0].trim().slice(2, 90);
+    if (!st.some((l) => l === "        continue-on-error: true")) fail(`job keys-dev's step "${head}" doesn't continue on error: it could fail the job`);
+    if (st.some((l) => /^ {8}if:.*\b(?:failure|cancelled)\(\)/.test(l))) fail(`job keys-dev's step "${head}" runs on failure() or cancelled(): it has nothing to recover`);
+  }
+  if (/record\.mjs|attempt\.mjs|payload\.mjs|issue\.mjs|dev-state\.mjs|publish-engine\.mjs|rollback/.test(t)) fail("job keys-dev records, recovers or rolls back: the keys Worker never touches the site's record, recovery or halt");
+  const cf = lines.filter((l) => !/^ {6}- name:/.test(l) && /\bcf"? deploy\b/.test(l));
+  if (cf.length !== 1 || !/ deploy --prebuilt --mode dev --message "\$AUTO_DEV_MESSAGE"\)/.test(cf[0]) || !/release\/keys-dev\/output/.test(t)) fail("job keys-dev doesn't run exactly one cf deploy --prebuilt --mode dev (with this run's message) of the artifact's keys-dev/output");
+  if (/--secrets-file/.test(t)) fail("job keys-dev deploys with a secrets file: the keys Worker has no secret");
+  return problems;
+}
+
+// keys-dev.mjs reads and reports only: it never rolls back, reads the site's secrets, writes a record, or opens an issue
+// (a keys failure is a line on the issue already open: note(..., open: false))
+export function checkKeysScript(src) {
+  const problems = [];
+  if (/rollbackTo|secretNames|recover\(|writeRecord|records\.mjs|attempt\.mjs|payload\.mjs/.test(src)) problems.push("keys-dev.mjs rolls back, reads secrets or writes a record");
+  // (each call on one line, as keys-dev.mjs writes it)
+  const notes = src.split("\n").filter((l) => /\bnote\(\{/.test(l));
+  if (notes.some((l) => !/\bopen: false\b/.test(l))) problems.push("keys-dev.mjs may open an auto-dev issue (note without open: false)");
+  if (/["'`](?:POST|PUT|PATCH|DELETE)["'`]/.test(src)) problems.push("keys-dev.mjs names a write method");
+  return problems;
+}
+
+// The jobs that may leave GitHub's hosted image (vars.CI_RUNNER: the repository's own runners, shared): only these, and
+// only while they hold nothing (runnerPolicy).  Every other job stays on a fixed ubuntu-<version> image.
+export const RUNNER_ALLOWED = {
+  "cloud-dev.yml": ["plan", "build", "rehearse"],
+  "cloud-selfhost.yml": ["compare"],
+};
+const HOSTED = /^ubuntu-[0-9.]+$/;
+export function runnerPolicy(text, allowed) {
+  const problems = [];
+  const fail = (m) => problems.push(m);
+  const lines = text.split("\n");
+  const start = lines.indexOf("jobs:");
+  if (start < 0) return ["no jobs:"];
+  const jobs = {};
+  let cur = null;
+  for (let i = start + 1; i < lines.length; i++) {
+    const m = /^ {2}([A-Za-z0-9_-]+):\s*(?:#.*)?$/.exec(lines[i]);
+    if (m) { cur = m[1]; jobs[cur] = []; continue; }
+    if (/^\S/.test(lines[i])) cur = null;
+    if (cur) jobs[cur].push(lines[i]);
+  }
+  for (const a of allowed) if (!jobs[a]) fail(`job ${a}, allowed off the hosted image, isn't in the workflow`);
+  // (a YAML comment: a # at the start or after whitespace, to the end of the line)
+  const strip = (l) => l.replace(/(^|\s)#.*$/, "").replace(/\s+$/, "");
+  for (const [name, raw] of Object.entries(jobs)) {
+    const b = raw.map(strip);
+    const runs = b.filter((l) => /^ {4}runs-on\s*:/.test(l)).map((l) => l.replace(/^ {4}runs-on\s*:\s*/, ""));
+    if (runs.length !== 1) { fail(`job ${name} has ${runs.length} runs-on lines, not one`); continue; }
+    if (HOSTED.test(runs[0])) continue;
+    if (!allowed.includes(name)) { fail(`job ${name} runs on ${runs[0] || "a list"}: only ${allowed.join(", ")} may leave a fixed GitHub-hosted image`); continue; }
+    // (allowed off the hosted image: it holds nothing)
+    if (b.some((l) => /^ {4}environment\s*:/.test(l))) fail(`job ${name} runs off the hosted image with an environment`);
+    if (raw.some((l) => /secrets\s*[.[]/.test(l))) fail(`job ${name} runs off the hosted image and names a secret`);
+    if (b.some((l) => /(?:^|[\s;&|(])(?:sudo|docker)\b|^ {4}(?:services|container)\s*:/.test(l))) fail(`job ${name} runs off the hosted image and uses sudo, docker, a service or a container`);
+    const pi = b.findIndex((l) => /^ {4}permissions\s*:/.test(l));
+    if (pi < 0) { fail(`job ${name} runs off the hosted image without stating its permissions`); continue; }
+    const inline = b[pi].replace(/^ {4}permissions\s*:\s*/, "");
+    if (inline) { if (inline !== "{}" && inline !== "read-all") fail(`job ${name} runs off the hosted image with permissions: ${inline}`); continue; }
+    let n = 0;
+    for (let k = pi + 1; k < b.length; k++) {
+      const l = b[k];
+      if (!l.trim()) continue;
+      if (/^ {0,4}\S/.test(l)) break;
+      n++;
+      if (!/^ {6}[a-z-]+:\s*(?:read|none)$/.test(l)) fail(`job ${name} runs off the hosted image with a permission that isn't read or none: ${l.trim()}`);
+    }
+    if (!n) fail(`job ${name} runs off the hosted image with an empty permissions block`);
+  }
+  return problems;
+}
+
+// token-check.mjs reads only: every fetch method is GET, no S3 client at all (r3: no R2 key), no write verb anywhere
+export function checkTokenScript(src) {
+  const problems = [];
+  const methods = [...src.matchAll(/method:\s*["'`]?([A-Za-z]+)/g)].map((m) => m[1]);
+  if (!methods.length || methods.some((m) => m !== "GET")) problems.push(`token-check.mjs's fetch methods are ${JSON.stringify(methods)}, not GET only`);
+  if (/\.(?:put|get|send|delete|head)\(/.test(src.replace(/headers\.get\(/g, "")) || /s3\.mjs|makeS3|R2_/.test(src)) problems.push("token-check.mjs uses an S3 client or an R2 credential");
+  if (/["'`](?:POST|PUT|PATCH|DELETE)["'`]/.test(src)) problems.push("token-check.mjs names a write method");
+  return problems;
+}
+
+// CODEOWNERS' patterns (the leading-slash paths this repository uses: a directory ends in "/", "*" stays in one segment,
+// "**/" any directories, a trailing "/**" everything below) as one predicate: whether a repository path is owned
+export function ownedBy(codeowners) {
+  const res = codeowners.split("\n").map((l) => l.replace(/#.*$/, "").trim()).filter(Boolean).map((l) => l.split(/\s+/)[0]).map((p) => {
+    const body = p.replace(/^\//, "").split(/(\*\*\/|\*\*$|\*)/).map((x) => (x === "**/" ? "(?:.*/)?" : x === "**" ? ".+" : x === "*" ? "[^/]*" : x.replace(/[.+?^${}()|[\]\\]/g, "\\$&"))).join("");
+    return new RegExp("^" + body + (p.endsWith("/") ? "" : "$"));
+  });
+  return (path) => res.some((re) => re.test(path));
+}
+
+// The scripts a job holding a secret runs (a job with an environment: `node <path>` and `bash <path>` in its steps),
+// with every relative import they reach (static imports and exports, and import()), each of which must be owned:
+// code that a deploy secret reaches changes only with the owner's review.  read(path) -> its text, or null.
+export function secretClosure(text, read, owned) {
+  const problems = [];
+  const lines = text.split("\n");
+  const start = lines.indexOf("jobs:");
+  const jobs = {};
+  let cur = null;
+  for (let i = start + 1; start >= 0 && i < lines.length; i++) {
+    const m = /^ {2}([A-Za-z0-9_-]+):\s*$/.exec(lines[i]);
+    if (m) { cur = m[1]; jobs[cur] = []; continue; }
+    if (cur) jobs[cur].push(lines[i]);
+  }
+  const seen = new Set();
+  for (const [name, body] of Object.entries(jobs)) {
+    if (!body.some((l) => /^ {4}environment:/.test(l))) continue;
+    const todo = [...body.join("\n").matchAll(/(?:^|[\s;(&|])(?:node|bash) ((?:web|scripts)\/[\w./-]+\.(?:mjs|js|mts|ts|sh))\b/g)].map((m) => m[1]);
+    while (todo.length) {
+      const f = posix.normalize(todo.shift());
+      if (seen.has(f)) continue;
+      seen.add(f);
+      if (!owned(f)) problems.push(`job ${name} runs ${f} with its secrets, and CODEOWNERS doesn't list it`);
+      const src = read(f);
+      if (src === null) { problems.push(`job ${name} runs ${f}, which isn't in the repository`); continue; }
+      for (const m of src.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|^\s*import\s+)["'`](\.{1,2}\/[^"'`]+)["'`]/gm)) todo.push(posix.join(posix.dirname(f), m[1]));
+    }
+  }
+  return problems;
+}
+
+// The guard (cloud-guard.yml, a required check): no workflow but the cloud's own (cloud-*.yml) may run a job in the
+// deploy environments or name a deploy secret, since an environment hands its secrets to any job on master that names
+// it, whatever workflow it is in.  An environment given by an expression is refused there too.
+export const DEPLOY_ENVIRONMENTS = ["dev", "prod"];
+export const DEPLOY_SECRETS = ["CF_DEV_WORKER_TOKEN", "CF_PROD_WORKER_TOKEN", "DEV_AUTH_TOKEN", "SESSION_KEY", "SYNC_ACCOUNTS", "SYNC_URL_KEY", "DOCKERHUB"];
+export function guardEnvironments(files) {
+  const problems = [];
+  for (const [name, text] of Object.entries(files)) {
+    // (exactly the names CODEOWNERS owns, /.github/workflows/cloud-*.yml: a .yaml one is checked like any other)
+    if (/^cloud-[\w-]+\.yml$/.test(name)) continue;
+    const t = text.split("\n").map((l) => l.replace(/(^|\s)#.*$/, "")).join("\n");
+    for (const m of t.matchAll(/^[ \t]+environment:[ \t]*(.*)$/gm)) {
+      const v = m[1].trim().replace(/^["']|["']$/g, "");
+      // (block form: the next `name:` line; flow form, `{ name: dev, url: … }`: its name field; else the value itself)
+      const named = v === "" ? (/^[ \t]+name:[ \t]*["']?([^"'\s]+)/m.exec(t.slice(m.index + m[0].length + 1)) ?? [])[1] : v.startsWith("{") ? (/[{,]\s*name\s*:\s*["']?([^"',}\s]+)/.exec(v) ?? [])[1] : v;
+      if (!named || /\$\{\{/.test(named) || DEPLOY_ENVIRONMENTS.includes(named)) problems.push(`${name}: a job runs in environment ${JSON.stringify(named ?? v)}, which only the cloud's own workflows may name`);
+    }
+    for (const s of DEPLOY_SECRETS) if (new RegExp(`secrets\\s*[.[]\\s*['"]?${s}\\b`).test(t)) problems.push(`${name}: names the deploy secret ${s}`);
+    if (/secrets:\s*inherit/.test(t)) problems.push(`${name}: passes every secret on (secrets: inherit)`);
+    // (every secret at once, or one picked by an expression: no name to check, so none outside the cloud's workflows)
+    if (/toJSON\(\s*secrets\s*\)/.test(t) || /secrets\s*\[\s*[^'"\s]/.test(t)) problems.push(`${name}: reads secrets by an expression (toJSON(secrets) or secrets[...])`);
+  }
+  return problems;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const args = process.argv.slice(2);
+  const root = fileURLToPath(new URL("../../../", import.meta.url));
+  const wf = (n) => `${root}.github/workflows/${n}`;
+  const read = (f) => (existsSync(root + f) ? readFileSync(root + f, "utf8") : null);
+  if (args.includes("--guard")) {
+    const files = Object.fromEntries(readdirSync(`${root}.github/workflows`).filter((n) => /\.ya?ml$/.test(n)).map((n) => [n, readFileSync(wf(n), "utf8")]));
+    const p = guardEnvironments(files);
+    for (const x of p) console.log("FAIL", x);
+    console.log(p.length ? `${p.length} problems` : `ok: no workflow but the cloud's names a deploy environment or secret (${Object.keys(files).length} workflows)`);
+    process.exit(p.length ? 1 : 0);
+  }
+  const file = args.find((a) => !a.startsWith("--")) ?? wf("cloud-dev.yml");
+  const enabled = enabledFrom(readFileSync(fileURLToPath(new URL("./auto-dev.config.json", import.meta.url)), "utf8"));
+  const p = [...check(readFileSync(file, "utf8"), { enabled }), ...checkTokenScript(readFileSync(fileURLToPath(new URL("./token-check.mjs", import.meta.url)), "utf8")), ...checkKeysScript(readFileSync(fileURLToPath(new URL("./keys-dev.mjs", import.meta.url)), "utf8"))];
+  p.push(...runnerPolicy(readFileSync(wf("cloud-selfhost.yml"), "utf8"), RUNNER_ALLOWED["cloud-selfhost.yml"]).map((x) => `cloud-selfhost.yml: ${x}`));
+  const owned = ownedBy(readFileSync(`${root}.github/CODEOWNERS`, "utf8"));
+  for (const n of ["cloud-dev.yml", "cloud-prod.yml", "cloud-selfhost.yml"]) p.push(...secretClosure(readFileSync(wf(n), "utf8"), read, owned).map((x) => `${n}: ${x}`));
+  for (const x of p) console.log("FAIL", x);
+  console.log(p.length ? `${p.length} problems in ${file}` : `ok: ${file}`);
+  process.exit(p.length ? 1 : 0);
+}

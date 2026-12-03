@@ -1,18 +1,13 @@
 import { env } from "cloudflare:workers";
-import { handleAtlas } from "../../atlas/server.ts";
 import { handleShare, scheduled, type ShareEnv } from "../../share/server.ts";
 import { handleEngines, handleLibChunk, handlePkg, type EnginesEnv } from "../../engines.ts";
 import { syncScheduled, type Env as SyncSiteEnv } from "../../sync/server.ts";
-import { BUILD } from "./build-id.ts";
 import * as BUILD_ID from "./build-id.ts";
 import { handleVersion } from "../../version.ts";
 import { handleGhPage, handleSharePage } from "./preview.ts";
 
-// Static assets are served before this runs.  The atlas's pages are
-// rendered here from its static data (web/atlas), and kept in the edge
-// cache for as long as their Cache-Control allows (KaTeX makes a large
-// page cost tens of milliseconds to render), under a key with the build's
-// id (web/build.ts writes it), so that a deploy is seen at once.  The share
+// Static assets are served before this runs (the atlas isn't served: its pages and data come back later through
+// the site's own publishing; web/atlas stays in the tree).  The share
 // API (/auth/, /api/share/, /api/admin/) is web/share/server.ts, on where
 // its bindings are (the dev site for now).  Anything else is a 404 page.
 export default {
@@ -40,23 +35,6 @@ export default {
     // from the reader's browser (web/gh/source.ts); this Worker never fetches GitHub
     const gh = handleGhPage(request, url, env as any);
     if (gh) return gh;
-    if (url.pathname === "/atlas" || url.pathname.startsWith("/atlas/")) {
-      const cache = caches.default;
-      // JSON and HTML differ by Accept for the same URL
-      const k = new URL(url);
-      k.searchParams.set("__build", BUILD);
-      if (/application\/json/.test(request.headers.get("accept") ?? "")) k.searchParams.set("__accept", "json");
-      const key = new Request(k.toString(), { method: "GET" });
-      if (request.method === "GET") {
-        const hit = await cache.match(key);
-        if (hit) return hit;
-      }
-      const r = await handleAtlas(request, (path) => env.ASSETS.fetch(new URL(path, url)));
-      if (r) {
-        if (request.method === "GET" && r.status === 200 && /public/.test(r.headers.get("cache-control") ?? "")) ctx.waitUntil(cache.put(key, r.clone()));
-        return r;
-      }
-    }
     return env.ASSETS.fetch(request);
   },
   // The daily jobs, side by side: sharing's, and sync's inventory and receipt prune
