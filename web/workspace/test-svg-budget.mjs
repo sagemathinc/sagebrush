@@ -22,6 +22,9 @@ const H = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.or
   const u = "it uses a reference that can't be counted";
   ok(why(H + brush + '<g style="--brush: url(#brush)"><rect width="9" height="9" style="fill: var(--brush)"/><rect width="9" height="9" style="fill: var(--brush)"/><rect width="9" height="9" style="fill: var(--brush)"/></g></svg>') === u, "a group's pattern through a custom property, used with var(): not previewed");
   ok(why(H + brush + '<g style="--brush: url(#brush)"><rect width="9" height="9" fill="var(--brush)"/></g></svg>') === u, "...nor var() in a presentation attribute");
+  // (var() in an attribute alone, no custom property declared anywhere: only the attribute var() rule refuses it)
+  ok(why(H + '<rect width="9" height="9" fill="var(--x)"/></svg>') === u, "var() in a presentation attribute with nothing declared: not previewed (the attribute rule alone)");
+  ok(why(H + '<rect width="9" height="9" style="fill: var(--x)"/></svg>') === u, "...nor in a style attribute with nothing declared");
   ok(why(H + brush + '<g style="--brush: url(#brush)"><rect width="9" height="9" fill="VAR ( --brush )"/></g></svg>') === u, "...nor VAR ( spelled with spaces and capitals");
   ok(why(H + brush + '<g style="--brush: url(#brush)"><rect width="9" height="9" fill="v\\61r(--brush)"/></g></svg>') === u, "...nor var( spelled with a CSS escape");
   ok(why(H + brush + '<g style="--brush: url(#brush)"><rect width="9" height="9" fill="v&#97;r(--brush)"/></g></svg>') === u, "...nor var( spelled with a character reference");
