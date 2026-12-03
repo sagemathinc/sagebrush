@@ -1,0 +1,35 @@
+// ci: checks.3 order=151
+// The questions preview's text with math (web/questions/index.html, mathSegments and setMath): a
+// prompt, feedback, Sage's latex() of an answer, or another student's stored attempt in the grader's
+// view is never parsed as HTML. mathSegments splits text into text, $math$, $$display$$ and `code`
+// parts, and setMath builds each part as a node; no innerHTML is left on the way.
+//   node web/test-questions-math.mjs
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const ok = (c, msg) => { console.log((c ? "ok   " : "FAIL ") + msg); if (!c) process.exitCode = 1; };
+const page = readFileSync(join(here, "questions", "index.html"), "utf8");
+const src = /\/\/ <math-segments>\n([\s\S]*?)\/\/ <\/math-segments>/.exec(page)?.[1];
+ok(!!src, "the page marks mathSegments for this test");
+const mathSegments = new Function(`${src}; return mathSegments;`)();
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+ok(same(mathSegments("Find $x^2$ now."), [{ kind: "text", text: "Find " }, { kind: "math", text: "x^2" }, { kind: "text", text: " now." }]), "inline math between text");
+ok(same(mathSegments("$$a+b$$"), [{ kind: "display", text: "a+b" }]), "display math");
+ok(same(mathSegments("Use `*` for products"), [{ kind: "text", text: "Use " }, { kind: "code", text: "*" }, { kind: "text", text: " for products" }]), "code");
+// a student's answer carrying markup: it stays text, in every place it can appear
+for (const evil of ['<img src=x onerror="alert(1)">', "<script>alert(1)</script>", "</code><b>x</b>", "&lt;b&gt;"]) {
+  const parts = [...mathSegments(`Last answer: \`${evil}\`, not quite.`), ...mathSegments(`You entered $${evil}$`), ...mathSegments(evil)];
+  ok(parts.every((p) => ["text", "code", "math", "display"].includes(p.kind)) && parts.map((p) => p.text).join("").includes(evil), `markup stays text: ${evil}`);
+}
+ok(same(mathSegments("a $ b"), [{ kind: "text", text: "a $ b" }]), "a lone $ is text");
+ok(same(mathSegments(""), []), "empty text: no parts");
+
+// the census: the page puts no math text through innerHTML (setMath and feedback build nodes)
+ok(!/mathHtml/.test(page), "no mathHtml left");
+const setMath = /function setMath\(el, s\) \{[\s\S]*?\n\}/.exec(page)?.[0] ?? "";
+ok(setMath.includes("replaceChildren") && !setMath.includes("innerHTML"), "setMath builds nodes");
+ok(/function feedback\(el, kind, text\) \{[^\n]*setMath\(el, text\)/.test(page), "feedback goes through setMath");
+ok(!/<code>\$\{/.test(page), "no answer spliced into <code> markup");
