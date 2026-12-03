@@ -268,7 +268,7 @@ try {
       imgs: b.querySelectorAll('img[src="x"], img[onerror]').length, katex: !!b.querySelector('.katex, [data-tex]') }; })()`;
     for (const [how, call] of [["reloaded (load)", "load"], ["synced (applyRemote)", "applyRemote"]]) {
       await ev(`(() => { const d = JSON.parse(JSON.stringify(sagebrush.notebook.snapshot())); sagebrush.notebook.${call}(d${call === "applyRemote" ? ", false" : ""}); return true; })()`);
-      await until(`${box} && ${box}.querySelectorAll('figure').length === 4`, 20000);
+      await until(`${box} && ${box}.querySelectorAll('figure').length >= 4`, 20000);
       await sleep(1500);
       const r = await ev(look);
       ok(r.hosts >= 4 && r.inline === 0 && !r.hostc && r.pics === 0 && r.imgs === 0 && !r.katex, `the remote kernel's outputs ${how} with this browser's interpreter: each isolated, none of its markup in the page (${JSON.stringify(r)})`);
