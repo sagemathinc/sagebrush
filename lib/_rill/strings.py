@@ -47,11 +47,16 @@ def _names(v):
     return v.attrs.get("names") if isinstance(v, RVector) and v.attrs else None
 
 
-def _keep_names(t, data, x):
-    # (a factor's names are dropped: R 4.5.3, toupper(factor(c(a = "x"))) is "X", as as.character() gives it)
+def _keep_names(t, data, x, coerced=False, names_with_dim=True):
+    """An elementwise result with x's names, dim and dimnames (R 4.5.3: nchar and toupper of a matrix are matrices).
+    A factor's names are dropped: toupper(factor(c(a = "x"))) is "X", as as.character() gives it.  A function that
+    coerces x to strings first (coerced) keeps them only for strings: toupper(c(a = 1)) is "1", and toupper of a
+    table or a numeric matrix a plain vector, R 4.5.3."""
+    from .access import _shape
     from .factors import is_factor
-    nm = None if is_factor(x) else _names(x)
-    return RVector(t, data, {"names": nm} if nm is not None else None)
+    if is_factor(x) or coerced and not (isinstance(x, RVector) and x.type == "character"):
+        return RVector(t, data)
+    return RVector(t, data, _shape(x, names_with_dim))
 
 
 def _arg(args, formal, default=MISSING):
@@ -248,7 +253,8 @@ def _case(f):
                 raise RError("invalid input '%s' in 'utf8towcs'" % e, call)
         # (one character for one: the result's characters are the input's, known before anything is built)
         with mem.reserve(len(data), "character", extra_bytes=_chars_bytes(data)):
-            return _keep_names("character", [None if s is None else "".join(map(f, s)) for s in data], x)
+            return _keep_names("character", [None if s is None else "".join(map(f, s)) for s in data], x,
+                               coerced=True)
     return case
 
 
@@ -293,7 +299,7 @@ def substr(sess, call, args):
         return [(s, a, b)] if a < b else []
     held, build = _built(n, pieces)
     with held:
-        return _keep_names("character", build(), x)
+        return _keep_names("character", build(), x, coerced=True)
 
 
 def substring(sess, call, args):
@@ -305,7 +311,8 @@ def substring(sess, call, args):
     last_v = _arg(args, "last")
     last = [1000000] if last_v is MISSING else _ints(last_v, "substring(last =)", sess, call)
     if not data:
-        return RVector("character", [])
+        # (empty text keeps its shape: R 4.5.3, substring(matrix(character(0), 0, 2), 1, 2) is a 0x2 matrix)
+        return _keep_names("character", [], x, coerced=True)
     if not first or not last:
         # (R 4.5.3: substring("abc", integer(0)) is an error; substring(character(0), integer(0)) is character(0))
         raise RError("invalid substring arguments", call)
@@ -319,7 +326,7 @@ def substring(sess, call, args):
         return [(s, a, b)] if a < b else []
     held, build = _built(n, pieces)
     with held:
-        return _keep_names("character", build(), x) if n == len(data) else RVector("character", build())
+        return _keep_names("character", build(), x, coerced=True) if n == len(data) else RVector("character", build())
 
 
 # R's default whitespace for trimws, "[ \t\r\n]"
@@ -352,7 +359,7 @@ def trimws(sess, call, args):
         return [(s, a, b)] if a < b else []
     held, build = _built(len(data), pieces)
     with held:
-        return _keep_names("character", build(), x)
+        return _keep_names("character", build(), x, coerced=True)
 
 
 def _affix(test, affix_formal):
@@ -838,7 +845,7 @@ def _format(sess, call, args):
         return _padded([r], w, left, used=cols(r))
     held, build = _built(n, pieces)
     with held:
-        return _keep_names("character", build(), x)
+        return _keep_names("character", build(), x, names_with_dim=False)
 
 
 # the ASCII characters that order before "0" in R's collation (collate.py: whitespace, punctuation and symbols)
@@ -1003,7 +1010,11 @@ def formatC(sess, call, args):
         return _float_pieces(float(e), flag, width, prec, form)
     held, build = _built(len(x.data), pieces)
     with held:
-        return _keep_names("character", build(), x)
+        # (an empty result is a plain character(0): R 4.5.3, formatC(matrix(character(0), 0, 2)) has no dim)
+        out = build()
+        # (a numeric matrix keeps its element names, a character one drops them: R 4.5.3)
+        return (_keep_names("character", out, x, names_with_dim=x.type != "character") if out
+                else RVector("character", []))
 
 
 # ---------------------------------------------------------------- base's character constants

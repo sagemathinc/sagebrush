@@ -684,9 +684,10 @@ export function kernelWorker(mode: Mode) {
     } else if (mode === "r") {
       // R: run on lib/_rill in the kernel's one R session; its error is Jupyter's error (as IRkernel's): ename Error,
       // evalue R's message, the traceback R's text of it as R prints it, so the reply carries it (a silent request's
-      // only copy); kept from stderr, as MATLAB's is
+      // only copy); kept from stderr, as MATLAB's is. Its figures are shown as display_data, once at the end of the cell
       const rill = R.importModule("_rill");
       R.callObj(R.getattr(rill, "host_shows_errors"), []);
+      R.callObj(R.getattr(rill, "host_shows_figures"), []);
       run(rillCellSource(m.code), main, "exec", "<cell>");
       const e = R.callObj(R.getattr(rill, "cell_error"), []);
       if (e !== null && e !== undefined && errorReported === null) {
