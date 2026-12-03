@@ -182,13 +182,16 @@ const coreImportOk = (t) => {
   return named.length === refs && named.every((m) => /^\.\.\/\.\.\/fleet\/core\/[a-z0-9-]+\.mjs$/.test(m[2])
     && !/\/(?:index|webcrypto)\.mjs$/.test(m[2]) && !INSTALLERS.test(m[1]));
 };
+/** A directory the module scans below never enter: dependencies, build caches, and web/site/public/, the site's built
+ *  output (git-ignored; web-runner builds it before the tests run, and its bundles inline the very modules scanned). */
+const skipDir = (webDir, p, name) => ["node_modules", "dist", ".cache"].includes(name) || relative(webDir, p) === join("site", "public");
 /** The page modules under `webDir` (a web/ tree) that reach the fleet core other than N-1 allows. */
 const coreUsers = (webDir) => {
   const fleetDir = join(webDir, "workspace", "fleet"), e2eDir = join(webDir, "workspace", "e2e"), coreDir = join(e2eDir, "core");
   const out = [];
   const scan = (d) => { for (const e of readdirSync(d, { withFileTypes: true })) {
     const p = join(d, e.name);
-    if (e.isDirectory()) { if (!["node_modules", "dist", ".cache"].includes(e.name) && p !== fleetDir && !existsSync(join(p, "LICENSE.md"))) scan(p); continue; }
+    if (e.isDirectory()) { if (!skipDir(webDir, p, e.name) && p !== fleetDir && !existsSync(join(p, "LICENSE.md"))) scan(p); continue; }
     if (!MODULE.test(e.name) || /^test-/.test(e.name)) continue;
     const t = readFileSync(p, "utf8");
     const inCore = p.startsWith(coreDir + "/") && p.endsWith(".mjs");
@@ -210,7 +213,7 @@ const verifierUsersIn = (webDir) => {
   const out = [];
   const scan = (d) => { for (const e of readdirSync(d, { withFileTypes: true })) {
     const p = join(d, e.name);
-    if (e.isDirectory()) { if (!["node_modules", "dist", ".cache"].includes(e.name)) scan(p); continue; }
+    if (e.isDirectory()) { if (!skipDir(webDir, p, e.name)) scan(p); continue; }
     if (!MODULE.test(e.name) || /^test-/.test(e.name)) continue;
     if (p.startsWith(fleetDir + "/") && Object.hasOwn(PINS, relative(fleetDir, p))) continue;
     if (/fleet-verify/.test(readFileSync(p, "utf8")) && relative(webDir, p) !== join("workspace", "fleet-verify.ts")) out.push(relative(webDir, p));
@@ -251,7 +254,7 @@ const channelUsersIn = (webDir) => {
   const namers = [], users = [], noble = [];
   const scan = (d) => { for (const e of readdirSync(d, { withFileTypes: true })) {
     const p = join(d, e.name);
-    if (e.isDirectory()) { if (!["node_modules", "dist", ".cache"].includes(e.name)) scan(p); continue; }
+    if (e.isDirectory()) { if (!skipDir(webDir, p, e.name)) scan(p); continue; }
     if (!(MODULE.test(e.name) || e.name.endsWith(".html")) || /^test-/.test(e.name)) continue;
     if (p.startsWith(fleetDir + "/") && Object.hasOwn(PINS, relative(fleetDir, p))) continue;
     const t = readFileSync(p, "utf8");
@@ -271,6 +274,24 @@ const CHANNEL_USERS = []; // (the pages that load fleet-channel.ts, each reviewe
   ok(JSON.stringify(r.namers) === JSON.stringify([join("workspace", "fleet-channel.ts")]) && !r.core, "N-3: only fleet-channel.ts names fleet/channel or fleet/client, and it never names fleet/core (the core only through fleet/install.ts)", r);
   ok(r.noble.length === 0, "N-3: no web module names @noble (only the pinned channel/crypto-noble.mjs imports it, so @noble is in fleet-channel.ts's chunk alone)", r.noble);
   ok(JSON.stringify(r.users) === JSON.stringify(CHANNEL_USERS), `N-3: the pages that load fleet-channel.ts are exactly the listed ones (${CHANNEL_USERS.length ? CHANNEL_USERS.join(", ") : "none yet"})`, r.users);
+}
+{
+  // (the site's built output is never scanned by N-1, N-2 or N-3: a bundle under site/public/ that inlines the core, the
+  //  verifier and the channel is left out; the same file anywhere else in the tree is reported by each)
+  const root = mkdtempSync(join(tmpdir(), "sb-n123-built-"));
+  const bundle = 'import { fleetCore } from "./fleet/install";\nimport "../workspace/fleet-verify";\nimport "../workspace/fleet/client/web-channel.mjs";\nimport "../workspace/fleet-channel";\n';
+  mkdirSync(join(root, "site", "public", "agents", "fleet"), { recursive: true });
+  mkdirSync(join(root, "workspace"), { recursive: true });
+  mkdirSync(join(root, "site", "other"), { recursive: true });
+  writeFileSync(join(root, "site", "public", "agents", "fleet", "fleet.js"), bundle);
+  writeFileSync(join(root, "site", "public", "sagebrush-app.js"), bundle);
+  const built = [coreUsers(root), verifierUsersIn(root), channelUsersIn(root)];
+  writeFileSync(join(root, "site", "other", "fleet.js"), bundle);
+  const other = [coreUsers(root), verifierUsersIn(root), channelUsersIn(root)];
+  rmSync(root, { recursive: true, force: true });
+  const elsewhere = join("site", "other", "fleet.js");
+  ok(built[0].length === 0 && built[1].length === 0 && built[2].namers.length === 0 && built[2].users.length === 0, "N-1, N-2, N-3: (their control) a built bundle under site/public/ isn't scanned", built);
+  ok(other[0].includes(elsewhere) && other[1].includes(elsewhere) && other[2].namers.includes(elsewhere) && other[2].users.includes(elsewhere), "N-1, N-2, N-3: (their control) the same bundle anywhere else is reported by each", other);
 }
 {
   // (its controls, on real files: a second module naming the channel, fleet-channel.ts naming fleet/core, a page
