@@ -166,7 +166,9 @@ export const LATEX_LAZY = {
 //  text "variable=\\t" replaced as any text): 315,326 / 107,363 measured on the same build, + 64)
 // (315,574 raw / 107,503 gzip: Dec 2 2026, and a declaration read only from a path's or a plot's options, at their top
 //  level: 315,510 / 107,439 measured on the same build, + 64)
-export const LATEX_CAPS = { raw: 315574, gzip: 107503 };
+// (315,715 raw / 107,553 gzip: Dec 3 2026, and "plot" in a value or text not an option list, an escaped brace not a
+//  group: 315,651 / 107,489 measured on the same build, + 64)
+export const LATEX_CAPS = { raw: 315715, gzip: 107553 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:

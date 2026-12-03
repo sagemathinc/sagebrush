@@ -1236,15 +1236,18 @@ function plotSpans(text, v) {
 // (the variable= declarations in option lists, [...] right after plot, a path command (\\draw[...]) or \\begin{scope}: each
 //  [a, b) span of "variable=\\v" and v, in order; one in a node's text, {variable=\\t}, is text, not a declaration)
 function varDecls(text) {
-  // (a path's or a scope's options, or a plot's: a node's, \\node[label={variable=\\t}], and math's [, $[0,1)$, are not)
+  // (a path's or a scope's options, or a plot's: a node's, \\node[label={variable=\\t}], and math's [, $[0,1)$, are not;
+  //  nor "plot" in a value or text, label={plot[variable=\\t]}: after "{", "=", "," or "[")
   const out = [], re = /(?:(?<![A-Za-z@\\])plot|\\(?:draw|path|fill|filldraw|clip|shade|shadedraw|pattern)(?![A-Za-z@])|\\begin\s*\{scope\})\s*\[/g;
   let m;
   while ((m = re.exec(text))) {
+    if (m[0].startsWith("plot") && /[{=,[]\s*$/.test(text.slice(Math.max(0, m.index - 64), m.index))) continue;
     const j = m.index + m[0].length - 1, k = closing(text, j, "[", "]"); if (k < 0) continue;
     // (the key itself, at the list's top level, after "[" or ","; one inside braces is another key's value)
     for (const d of text.slice(j, k).matchAll(/variable\s*=\s*\{?\\([A-Za-z@]+)/g)) {
       const before = text.slice(j + 1, j + d.index);
-      let depth = 0; for (const c of before) depth += c === "{" ? 1 : c === "}" ? -1 : 0;
+      // (an escaped brace, label={$\\{$}, is a character, not a group)
+      let depth = 0; for (let q = 0; q < before.length; q++) { const c = before[q]; if (c === "\\") q++; else depth += c === "{" ? 1 : c === "}" ? -1 : 0; }
       if (depth === 0 && /(?:^|,)\s*$/.test(before)) out.push({ a: j + d.index, b: j + d.index + d[0].length, v: d[1] });
     }
     re.lastIndex = k + 1;

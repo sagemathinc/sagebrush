@@ -488,6 +488,16 @@ section("plot", () => {
   //  declaration: \\t is the \\foreach's, y = 2 cm)
   check("plot-variable-braced-value", JSON.stringify(sh("\\foreach \\t in {2} { \\draw[domain=0:1,samples=3,every node/.style={variable=\\t}] plot (\\x,\\t); }")) === JSON.stringify([[0, 2], [0.5, 2], [1, 2]]),
     (() => { try { return sh("\\foreach \\t in {2} { \\draw[domain=0:1,samples=3,every node/.style={variable=\\t}] plot (\\x,\\t); }"); } catch (e) { return String(e.message); } })());
+  // ("plot" in a label's text is text, label={plot[variable=\\t]}: PGF 3.1.11a shows plot[variable=2]; an escaped brace in
+  //  a path's options, label={$\\{$}, doesn't hide the path's variable=\\t, through (0,0), (0.5,0.5), (1,1) cm, on the path
+  //  or the plot)
+  const pl = draw("\\foreach \\t in {2} { \\node at (0,2) {$a\\in[0,1)$}; \\node[label={plot[variable=\\t]}] at (\\t,0) {}; }");
+  const diag = JSON.stringify([[0, 0], [0.5, 0.5], [1, 1]]);
+  const eb = (s) => { try { return JSON.stringify(sh(s)); } catch (e) { return String(e.message); } };
+  check("plot-variable-literal-plot-and-escaped-brace", /plot\[variable=2\]/.test(pl) && !/can.t/.test(pl)
+    && eb("\\foreach \\t in {2} { \\draw[label={$\\{$},variable=\\t,domain=0:1,samples=3] plot (\\t,\\t); }") === diag
+    && eb("\\foreach \\t in {2} { \\draw plot[label={$\\{$},variable=\\t,domain=0:1,samples=3] (\\t,\\t); }") === diag,
+    [pl.slice(0, 300), eb("\\foreach \\t in {2} { \\draw[label={$\\{$},variable=\\t,domain=0:1,samples=3] plot (\\t,\\t); }")]);
   // (an inline node before -- plot is drawn)
   check("plot-inline-node", /class="tikz-n"/.test(draw("\\draw (0,0) -- node {a} plot coordinates {(1,0) (2,0)};")), null);
   check("plot-pgfmath-stray-paren", evalMath("(2)^2)").v === 4 && evalMath("1+2)*3").v === 9 && evalMath("2*3)+4").v === 10 && evalMath("(1+2))*3").v === 9 && evalMath("2)-4").v === -2, null);

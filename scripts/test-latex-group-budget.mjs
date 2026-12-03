@@ -33,7 +33,7 @@ function files(web) {
 }
 
 // ---- the caps themselves, as approved (a change to them is a ruling: this line changes with it)
-check(LATEX_CAPS.raw === 315574 && LATEX_CAPS.gzip === 107503, "the caps are 315,574 B raw and 107,503 B gzip (2026-12-02, TikZ's plot after its review, a plot's variable= read only at the top level of a path's or plot's options: 315,510 / 107,439 measured + 64; 311,401 / 105,893 on master, a sageblock's last-line plot shown under its code)");
+check(LATEX_CAPS.raw === 315715 && LATEX_CAPS.gzip === 107553, "the caps are 315,715 B raw and 107,553 B gzip (2026-12-03, TikZ's plot after its review, a plot's variable= read only at the top level of a path's or plot's options: 315,651 / 107,489 measured + 64; 311,401 / 105,893 on master, a sageblock's last-line plot shown under its code)");
 
 // (and each lazy chunk's, as approved: comments 16/6, comments-doc 40/16, agent 47,645 / 16,403 B (2026-11-10, for the
 //  grant's "May run code"; 45,952 / 16,000 for the grant's id and hold, 44/15.5 on 2026-11-04, before), tools
