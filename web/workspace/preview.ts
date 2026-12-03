@@ -172,13 +172,12 @@ export function renderPreview(name: string, bytes: Uint8Array): { el: HTMLElemen
   const note = (text: string) => h("p", { className: "note", textContent: text });
   if (kind === "image") {
     if (bytes.length > PREVIEW.imageBytes) return { el: note(`This picture is too large to preview here (${fmtSize(bytes.length)}): download it.`), dispose: () => {} };
-    // (an SVG isn't previewed: what drawing it costs has no bound here, its pictures inside included; download it)
-    if (ext === ".svg") return { el: note("An SVG picture isn't previewed here: download it."), dispose: () => {} };
     // (decoded, a picture takes 4 bytes a pixel whatever its file's size: admitted by its header's size, as a
-    //  document's pictures are (web/image-size.ts), before any URL is made for it)
-    const why = new PixelBudget().take(imageSizeOf(IMAGES[ext], bytes));
+    //  document's pictures are (web/image-size.ts), before any URL is made for it; an SVG has no such header, and is
+    //  shown as before)
+    const why = ext === ".svg" ? null : new PixelBudget().take(imageSizeOf(IMAGES[ext], bytes));
     if (why) return { el: note(`This picture can't be previewed here (${why}): download it.`), dispose: () => {} };
-    // (an <img>, never inline)
+    // (an <img>, never inline: an SVG's scripts don't run in one)
     const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: IMAGES[ext] }));
     const img = h("img", { src: url, alt: name });
     return { el: img, dispose: () => URL.revokeObjectURL(url) };

@@ -1,7 +1,7 @@
 // ci: web-runner order=491 runner=bun
 // A file's picture preview (web/workspace/preview.ts), in Bun with a small DOM stand-in: a picture is admitted by its
-// header's size (web/image-size.ts: MAX_SIDE a side, MAX_PIXELS in all) before any URL is made for it, an SVG isn't
-// previewed (download it), and a size that can't be read isn't either; a preview closed while its file is read makes
+// header's size (web/image-size.ts: MAX_SIDE a side, MAX_PIXELS in all) before any URL is made for it (an SVG, which has
+// no such header, shown as an image), and a size that can't be read isn't either; a preview closed while its file is read makes
 // nothing after that, so no Blob URL outlives it. (The same in the page: web/workspace/test-workspace-preview.mjs.)
 //   bun web/workspace/test-preview-admission.mjs
 import { deflateSync } from "node:zlib";
@@ -57,11 +57,13 @@ const png = (w, h, real = true) => {
     ["huge.png", png(10000, 10000, false), /can't be previewed here \(it is 10000 × 10000 pixels\)/, "a 10000 x 10000 picture (a small file)"],
     ["wide.png", png(8193, 1, false), /it is 8193 × 1 pixels/, "a picture one pixel wider than a side may be (8193)"],
     ["broken.png", new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]), /its size can't be read/, "a picture whose size can't be read"],
-    ["pic.svg", new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"/>'), /An SVG picture isn't previewed here: download it/, "an SVG"],
   ]) {
     const before = urls.made, r = renderPreview(name, bytes);
     ok(r.el.tagName === "P" && re.test(r.el.text) && urls.made === before, `${why}: not previewed, no URL made`, r.el.text);
   }
+  const before = urls.made, svg = renderPreview("pic.svg", new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"/>'));
+  ok(svg.el.tagName === "IMG" && urls.made === before + 1, "an SVG: shown as an image (an <img>, so its scripts don't run), from one Blob URL");
+  svg.dispose();
 }
 // ---- closed while its file is read: nothing made after, no URL left behind
 {

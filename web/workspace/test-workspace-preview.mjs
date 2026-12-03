@@ -2,7 +2,7 @@
 // A data file's preview, its versions, and the Storage panel
 // (web/workspace/preview.ts, design/workspace-files.md §4, §2.5, §6.3), in
 // headless Chromium against the built site: a table's first rows, a
-// picture (within its header's pixel limits; an SVG only downloaded), a text, a binary file not shown; a file's earlier versions,
+// picture (within its header's pixel limits; an SVG as an image, its script not run), a text, a binary file not shown; a file's earlier versions,
 // restored (what was there kept as a version too) and deleted by the
 // person after confirming; "Delete older versions in this folder"; the
 // Storage panel's numbers, Free (old versions), Trash, asking
@@ -145,11 +145,12 @@ try {
   check(await until(`/can't be previewed here \\(it is 10000 × 10000 pixels\\)/.test(${P}?.textContent ?? "") && !${P}.querySelector("img")`), "a picture of 10000 × 10000 pixels (a small file) isn't previewed: its size said, from its header", await ev(`${P}?.textContent`));
   check(await ev(`window.__urls.made === 1`), "…and no URL is made for it", await ev(`window.__urls`));
   await closePanel();
-  // an SVG isn't previewed (what drawing one costs has no bound here): download it; its script never runs
+  // an SVG: shown as an image, in an <img>, so its script doesn't run
   await openRow("/pic.svg");
-  check(await until(`/An SVG picture isn't previewed here/.test(${P}?.textContent ?? "") && !${P}.querySelector("img") && /Download/.test(${P}.textContent)`), "an SVG isn't previewed: Download is offered");
-  check(await ev(`window.__svgRan === undefined && window.__urls.made === 1`), "…nothing of it drawn or run, no URL made");
+  check(await until(`${P}?.querySelector("img")?.complete && ${P}.querySelector("img").naturalWidth === 80`), "an SVG's preview: the picture");
+  check(await ev(`window.__svgRan === undefined && ${P}.querySelector("img").src.startsWith("blob:")`), "…as an image, so an SVG's script doesn't run");
   await closePanel();
+  check(await ev(`window.__urls.made === 2 && window.__urls.revoked === 2`), "…let go of when the preview closes", await ev(`window.__urls`));
   // a folder's older versions, from its ⋯
   await ev(`(async () => { const w = ${W}; await w.write("/data/notes.txt", "v2"); await w.write("/data/notes.txt", "v3"); await w.write("/data/primes.csv", "n,p\\n"); return 1; })()`);
   await click(rowSel("/data") + " .more");
