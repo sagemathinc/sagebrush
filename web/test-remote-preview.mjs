@@ -252,7 +252,7 @@ try {
     ok(r.hostHeights.length >= 1 && r.hostHeights.every((h) => h !== null && h > 0 && h < 2000), `a picture sized 100% doesn't grow its frame without end (heights ${JSON.stringify(r.hostHeights)})`);
     ok(/done 6c/.test(o), "and the cell's print came after them");
     // (each saved with the page's own mark of a host's output, which the next rows load back with this browser's interpreter)
-    const stamps = await ev(`(sagebrush.notebook.snapshot().cells[${C}]?.outputs ?? []).filter((x) => x.output_type !== "stream").map((x) => x.metadata?.sagebrush?.host === true)`);
+    const stamps = await ev(`(sagebrush.notebook.snapshot().cells[${C}]?.outputs ?? []).filter((x) => x.output_type !== "stream").map((x) => x.metadata?.["sagebrush.host"] === true)`);
     ok(stamps.length === 8 && stamps.every(Boolean), `each of the remote kernel's outputs is saved stamped as a host's (${JSON.stringify(stamps)})`);
   }
 
@@ -267,10 +267,14 @@ try {
       inline: b.querySelectorAll('.html-out, .md-out').length, hostc: !!document.getElementById('hostc'), pics: b.querySelectorAll('svg rect[width="10"], svg[onload]').length,
       imgs: b.querySelectorAll('img[src="x"], img[onerror]').length, katex: !!b.querySelector('.katex, [data-tex]') }; })()`;
     for (const [how, call] of [["reloaded (load)", "load"], ["synced (applyRemote)", "applyRemote"]]) {
-      await ev(`(() => { const d = JSON.parse(JSON.stringify(sagebrush.notebook.snapshot())); sagebrush.notebook.${call}(d${call === "applyRemote" ? ", false" : ""}); return true; })()`);
+      // (a synced copy with every output changed (its text/plain), so each is drawn anew, not kept: Codex on #3541)
+      await ev(`(() => { const d = JSON.parse(JSON.stringify(sagebrush.notebook.snapshot()));
+        ${call === "applyRemote" ? `for (const x of d.cells[${C}].outputs ?? []) if (x.data && typeof x.data["text/plain"] === "string") x.data["text/plain"] += " (synced)";` : ""}
+        sagebrush.notebook.${call}(d${call === "applyRemote" ? ", false" : ""}); return true; })()`);
       await until(`${box} && ${box}.querySelectorAll('figure').length >= 4`, 20000);
       await sleep(1500);
       const r = await ev(look);
+      if (call === "applyRemote") ok(await ev(`/one half \\(synced\\)/.test(${box}.querySelector('.latex-out')?.textContent ?? "")`), "the synced copy's changed outputs were drawn anew (its math's text is the synced one)");
       ok(r.hosts >= 4 && r.inline === 0 && !r.hostc && r.pics === 0 && r.imgs === 0 && !r.katex, `the remote kernel's outputs ${how} with this browser's interpreter: each isolated, none of its markup in the page (${JSON.stringify(r)})`);
     }
     ok((await ev("typeof window.__pwned")) === "undefined", "and no script of the kernel's ran in the page after either");

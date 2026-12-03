@@ -39,11 +39,30 @@ window.run = async () => {
   st = new Kit.JournalStore(w.main, hdb, id, null, H);
   const loaded = await st.load();
   await st.release();
+  // (a host's output and its metadata: a kernel's own keys kept as they came, the page's mark added on its own key;
+  //  drawn from a remote kernel, then loaded again with this browser's interpreter, never in the page's DOM)
+  const hostDoc = (metadata) => ({ name: "host", mode: "python", cells: [{ id: "h0", type: "code", code: "", outputs: [{ output_type: "display_data", data: { "text/html": '<b id="hostmark">h</b>', "text/plain": "h" }, metadata }] }] });
+  const root2 = document.body.appendChild(document.createElement("div"));
+  const nb2 = createNotebook(root2, { kernel: k, reactive: false });
+  const look = () => ({ inline: root2.querySelectorAll(".html-out").length, hosts: root2.querySelectorAll("sb-host-output").length, mark: !!document.getElementById("hostmark"), md: nb2.snapshot().cells[0].outputs[0].metadata });
+  Object.defineProperty(k, "remote", { value: true, configurable: true });
+  nb2.load(hostDoc({ sagebrush: "run-42", tags: ["review"] }));
+  await sleep(50);
+  // (outputs loaded and not changed since are saved as they came (saveOutputs' sbLoaded); dropped here so the snapshot
+  //  reads what was drawn, as it does after a run: the drawn output's metadata, stamped)
+  nb2.cells()[0].out.sbLoaded = null;
+  const fromRemote = look();
+  delete k.remote;
+  nb2.load(hostDoc(fromRemote.md));
+  await sleep(50);
+  const reloaded2 = look();
+  nb2.destroy?.();
+  root2.remove();
   k.close();
   root.remove();
   w.close();
   hdb.close();
   const outs = (doc) => doc.cells.map((c) => c.outputs ?? []);
-  return { html: HTML, shown, snapshot: outs(snap), saved: outs(rec), exported: outs(exported), reloaded: outs(loaded) };
+  return { html: HTML, shown, snapshot: outs(snap), saved: outs(rec), exported: outs(exported), reloaded: outs(loaded), fromRemote, reloaded2 };
 };
 window.ready = true;

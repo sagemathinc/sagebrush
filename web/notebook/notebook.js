@@ -73,6 +73,8 @@ export const GRAPH = "application/vnd.sagebrush.graph+json";
 // (a remote kernel's 3D scene, as text, past which it isn't parsed on this page: its picture is shown in the isolated
 //  frame instead; the viewer's own limits, web/viewer3d.js LIMITS, then bound what a parsed scene may draw)
 const REMOTE_SCENE_MAX = 64_000_000;
+// (an output's metadata key marking it a host's, set by this page when it draws one: appendDisplay)
+export const HOST_MARK = "sagebrush.host";
 const STOP_MESSAGE = "\nStopped: it did not stop when interrupted, so the interpreter was restarted; variables are gone.\n";
 
 // ------------------------------------------------------------ highlighting
@@ -467,12 +469,12 @@ export function createNotebook(root, opts = {}) {
   // size, lib/_graphics.py; taken only as finite positive numbers, pictureShownSize)
   // (`result`: the run's value, Jupyter's execute_result: its element marked so, sbResult)
   // (a host's output, drawn isolated (drawingHost): one a remote kernel sends now, or one saved as a host's, stamped
-  //  metadata.sagebrush.host by this page when it drew it, so a reload, a reopened notebook or a synced copy, with
-  //  this browser's interpreter bound, still never puts it in the page's DOM; a host may only add the stamp, which
-  //  isolates more, never less)
+  //  HOST_MARK by this page when it drew it, so a reload, a reopened notebook or a synced copy, with this browser's
+  //  interpreter bound, still never puts it in the page's DOM; a host may only add the stamp, which isolates more,
+  //  never less. A key of its own: every other metadata key is kept as it came)
   function appendDisplay(box, b, md, result = false) {
     const before = box.lastElementChild;
-    const host = !!kernel?.remote || md?.sagebrush?.host === true;
+    const host = !!kernel?.remote || md?.[HOST_MARK] === true;
     const outer = drawingHost;
     drawingHost = host;
     try {
@@ -493,8 +495,7 @@ export function createNotebook(root, opts = {}) {
     if (el && el !== before) {
       el.sbFull = { ...b };
       const meta = md && typeof md === "object" && !Array.isArray(md) ? md : {};
-      const sb = meta.sagebrush && typeof meta.sagebrush === "object" && !Array.isArray(meta.sagebrush) ? meta.sagebrush : {};
-      const kept = host ? { ...meta, sagebrush: { ...sb, host: true } } : meta;
+      const kept = host ? { ...meta, [HOST_MARK]: true } : meta;
       if (Object.keys(kept).length) el.sbMd = kept;
       if (result) el.sbResult = true;
     }
