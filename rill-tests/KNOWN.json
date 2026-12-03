@@ -6,6 +6,26 @@
    "reason": "complex syntax in a string (as.complex(\"1+2i\")), deferred by A1.2's scope (A1.6)",
    "sha256": "74fd597f0e953dde245fc7ec65981647bba08aaf4ca7daa4b4ce1e3d4af353b7"
   },
+  "rill-tests/closures/test_1.R#apply-zero-extent": {
+   "class": "not-implemented",
+   "reason": "The zero-extent array callback rules (A3).",
+   "sha256": "61b037aefd7c8a8e693ac6d0fe5714550ae86d526d3cfe1acede6729d10a957a"
+  },
+  "rill-tests/closures/test_1.R#fh-043-apply": {
+   "class": "not-implemented",
+   "reason": "The apply calls are exact; rowSums and colMeans are A3 matrix summaries.",
+   "sha256": "c32b22a182e426bcb7666948616788d7761ad3d8de892b149e3375624a8aa44b"
+  },
+  "rill-tests/closures/test_1.R#docs-sapply-array": {
+   "class": "not-implemented",
+   "reason": "Simplification of array-valued callback output (A3).",
+   "sha256": "5014d2bd211fb19e5c605ca1f489cac54cb23f7440f486a0baf4efa626d9a521"
+  },
+  "rill-tests/closures/test_1.R#trycatch-finally-handler": {
+   "class": "not-implemented",
+   "reason": "General condition handling and finally expressions (A1.4).",
+   "sha256": "dbd06365cccb81ff2341437a7e675436682dd2f714a3d68cd364cc1516852650"
+  },
   "rill-tests/access/test_1.R#as-integer-cplx-refused": {
    "class": "not-implemented",
    "reason": "complex to integer, double or logical and its warning, deferred by A1.2's scope (A1.6)",
@@ -55,16 +75,6 @@
    "class": "not-implemented",
    "reason": "options() with an unnamed argument, refused before any argument runs (A1.6)",
    "sha256": "3a25a8a6383fee7049d8012ae6353e3f448efaeb99de88e59a8059acf0505ceb"
-  },
-  "rill-tests/access/test_1.R#options-width-refused": {
-   "class": "not-implemented",
-   "reason": "options other than digits and scipen, deferred by A1.2's scope (A1.6)",
-   "sha256": "1ddfc1b2ab87999d9b35f0a715ca9435a60b3dc457cc1e9996b86c1590aaa294"
-  },
-  "rill-tests/access/test_1.R#options-width-refused-first": {
-   "class": "not-implemented",
-   "reason": "options other than digits and scipen, refused before any argument runs (A1.6)",
-   "sha256": "1ddfc1b2ab87999d9b35f0a715ca9435a60b3dc457cc1e9996b86c1590aaa294"
   },
   "rill-tests/access/test_1.R#print-missing-x-first": {
    "class": "not-implemented",
@@ -286,105 +296,25 @@
    "reason": "solve, det and chol of a matrix with NA, NaN or Inf are refused, not guessed from a LAPACK's NaN pivots (A1.6)",
    "sha256": "7d10d490939720a44e221af7ea1501d34e428d158fd0d904946f67e35a31940c"
   },
-  "rill-tests/parse/test_1.R#arg-empty-name": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "9c1431d5e15e098382921c66b492c4aa4c38dc3c43677da9d83e9879680a6733"
-  },
   "rill-tests/parse/test_1.R#bracket-missing": {
    "class": "not-implemented",
    "reason": "lists and matrices (A1.6)",
    "sha256": "1a2bf535b348d5a7c988f573267fbb54afb26ed66642ebb578860263ce3816cd"
   },
-  "rill-tests/parse/test_1.R#dots-index": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "9c1431d5e15e098382921c66b492c4aa4c38dc3c43677da9d83e9879680a6733"
-  },
-  "rill-tests/parse/test_1.R#function-newline-body": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "9c1431d5e15e098382921c66b492c4aa4c38dc3c43677da9d83e9879680a6733"
-  },
-  "rill-tests/parse/test_1.R#lambda": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "92ab3d083a785af8a1d8b4362321e29d15a03ff42bd1985167d48d631fc6b23d"
-  },
   "rill-tests/parse/test_1.R#ns-double-colon": {
    "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "92ab3d083a785af8a1d8b4362321e29d15a03ff42bd1985167d48d631fc6b23d"
+   "reason": "Namespace resolution for qualified calls (A2).",
+   "sha256": "c9d5d87458028b999bad729bb3867053d5d9f0f0cb5f62501063c86540e9291f"
   },
   "rill-tests/parse/test_1.R#ns-triple-colon": {
    "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "92ab3d083a785af8a1d8b4362321e29d15a03ff42bd1985167d48d631fc6b23d"
-  },
-  "rill-tests/parse/test_2.R#tok-arg-name-backtick": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "9c1431d5e15e098382921c66b492c4aa4c38dc3c43677da9d83e9879680a6733"
-  },
-  "rill-tests/parse/test_2.R#tok-arg-name-string": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "9c1431d5e15e098382921c66b492c4aa4c38dc3c43677da9d83e9879680a6733"
-  },
-  "rill-tests/parse/test_2.R#tok-assign-in-arg": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "9c1431d5e15e098382921c66b492c4aa4c38dc3c43677da9d83e9879680a6733"
-  },
-  "rill-tests/parse/test_2.R#tok-dollar-call": {
-   "class": "not-implemented",
-   "reason": "functions as values and closures (A1.3); lists are in",
-   "sha256": "9c1431d5e15e098382921c66b492c4aa4c38dc3c43677da9d83e9879680a6733"
-  },
-  "rill-tests/parse/test_2.R#tok-else-in-function": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "9c1431d5e15e098382921c66b492c4aa4c38dc3c43677da9d83e9879680a6733"
-  },
-  "rill-tests/parse/test_2.R#tok-nested-function-default": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "9c1431d5e15e098382921c66b492c4aa4c38dc3c43677da9d83e9879680a6733"
-  },
-  "rill-tests/parse/test_2.R#tok-pipe-lambda": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "92ab3d083a785af8a1d8b4362321e29d15a03ff42bd1985167d48d631fc6b23d"
+   "reason": "Namespace resolution for qualified calls (A2).",
+   "sha256": "c9d5d87458028b999bad729bb3867053d5d9f0f0cb5f62501063c86540e9291f"
   },
   "rill-tests/parse/test_2.R#tok-question": {
    "class": "help-system",
    "reason": "R's help system (help.search): Rill's help is its own, from A2's docsearch",
    "sha256": "56e651c7efdf2bb7ea8c0eb33a41d906956fea5cc30b68ebe2917c483290ca5e"
-  },
-  "rill-tests/parse/test_3.R#tok-arrow-in-arg": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "9c1431d5e15e098382921c66b492c4aa4c38dc3c43677da9d83e9879680a6733"
-  },
-  "rill-tests/parse/test_3.R#tok-formals-dots-default": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "9c1431d5e15e098382921c66b492c4aa4c38dc3c43677da9d83e9879680a6733"
-  },
-  "rill-tests/parse/test_3.R#tok-function-body-eq": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "9c1431d5e15e098382921c66b492c4aa4c38dc3c43677da9d83e9879680a6733"
-  },
-  "rill-tests/parse/test_3.R#tok-placeholder-in-call": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "9c1431d5e15e098382921c66b492c4aa4c38dc3c43677da9d83e9879680a6733"
-  },
-  "rill-tests/parse/test_5.R#depth-function-1999": {
-   "class": "not-implemented",
-   "reason": "closures and control flow (A1.3)",
-   "sha256": "9c1431d5e15e098382921c66b492c4aa4c38dc3c43677da9d83e9879680a6733"
   },
   "rill-tests/parse/test_6.R#c-leading-empty": {
    "class": "not-implemented",
@@ -440,11 +370,6 @@
    "class": "not-implemented",
    "reason": "a %s precision that cuts inside a multibyte character (R cuts its bytes) is refused for now (A3: strings)",
    "sha256": "d59bccdd54c521664f6d68598d0732e038dde7b7595406dfeb6e3623871c9c3b"
-  },
-  "rill-tests/graphics/test_1.R#abline-before-plot-in-print-error": {
-   "class": "not-implemented",
-   "reason": "an error's Calls: line lists only the frames from the builtin inward, not the outer print() (A5; #3534 item 6)",
-   "sha256": "40b088f63b23579a6ca02a52c9476f60f9d0025ae56d940d777915e59bd077e5"
   },
   "rill-tests/arith/test_4.R#cx-div-subnormal-refused": {
    "class": "not-implemented",
@@ -561,11 +486,6 @@
    "reason": "a binomial quantile past 2^53, where counts have no integer neighbours and R's own search lands on 9999999999999998 (A3)",
    "sha256": "25f2a85c26a5811a7dca4f7dd441d4c40d22cf7e6cdb74f963fbc7fd8faec510"
   },
-  "rill-tests/mat/test_4.R#outer-function-value-refused": {
-   "class": "not-implemented",
-   "reason": "a function as a value (outer's FUN = paste), which comes with closures (A1.3)",
-   "sha256": "1796aa4547d0e4061831d201cb543368199f5c2c719ab84b8fcbcceb0e734c77"
-  },
   "rill-tests/mat/test_4.R#outer-matrix-refused": {
    "class": "not-implemented",
    "reason": "outer() of a matrix, whose result is an array of three or more dimensions, which Rill doesn't hold or print yet (A3)",
@@ -681,20 +601,55 @@
    "reason": "sort() of a table keeps it a table (A3: table methods; refused until checked)",
    "sha256": "68271ff45ab89e2c77a23b94bf8fec79924e1d5236ee2c990ef3230c6c73940f"
   },
-  "rill-tests/ctrl/test_1.R#ctrl-4": {
-   "class": "not-implemented",
-   "reason": "closures (A1.3)",
-   "sha256": "9c1431d5e15e098382921c66b492c4aa4c38dc3c43677da9d83e9879680a6733"
-  },
-  "rill-tests/ctrl/test_1.R#ctrl-5": {
-   "class": "not-implemented",
-   "reason": "ifelse(), which R writes as a closure, comes with closures (A1.3)",
-   "sha256": "9b2ff9b3adf73582ca76ebf1e9799c586c8dfffe9bed11bd23ed766e35a9c14a"
-  },
   "rill-tests/table/test_3.R#tabarith-refused-longer": {
    "class": "not-implemented",
    "reason": "arithmetic on a table and a longer vector: R's dims/length error (A3: table methods; refused until checked)",
    "sha256": "733b05718a6af17b29418583f4bea0360a3dd6c52f2a6b2d540dd1a3f5e007b3"
+  },
+  "rill-tests/print/test_10.R#fg-zero-negative-scientific-carry": {
+   "class": "not-implemented",
+   "reason": "A1.6: zero-digit fg scientific carries explicitly refused; context-dependent oracle output, Audit #3376",
+   "sha256": "2d2c271208de677cc333886d940b7b9260fb1680d26da4d7e12c88b200c83a3e"
+  },
+  "rill-tests/print/test_10.R#fg-zero-positive-scientific-carry": {
+   "class": "not-implemented",
+   "reason": "A1.6: zero-digit fg scientific carries explicitly refused; context-dependent oracle output, Audit #3376",
+   "sha256": "2d2c271208de677cc333886d940b7b9260fb1680d26da4d7e12c88b200c83a3e"
+  },
+  "rill-tests/print/test_10.R#fg-zero-scalar-context": {
+   "class": "not-implemented",
+   "reason": "A1.6: zero-digit fg scientific carries explicitly refused; context-dependent oracle output, Audit #3376",
+   "sha256": "2d2c271208de677cc333886d940b7b9260fb1680d26da4d7e12c88b200c83a3e"
+  },
+  "rill-tests/print/test_10.R#fg-zero-vector-context": {
+   "class": "not-implemented",
+   "reason": "A1.6: zero-digit fg scientific carries explicitly refused; context-dependent oracle output, Audit #3376",
+   "sha256": "2d2c271208de677cc333886d940b7b9260fb1680d26da4d7e12c88b200c83a3e"
+  },
+  "rill-tests/vec/test_8.R#rank-list": {
+   "class": "not-implemented",
+   "reason": "rank() of a list (R's errors differ by ties method), deferred by A3's scope (A1.6)",
+   "sha256": "31c145cd25f0f9f9239228005011a55c8dc9941de551ad92d558d330a5af8887"
+  },
+  "rill-tests/vec/test_8.R#rank-na-last-before-x": {
+   "class": "not-implemented",
+   "reason": "rank checks na.last before it forces x, which needs lazily evaluated arguments (promises, A3); Rill evaluates x first",
+   "sha256": "59061d8961b045895b978925c176894363a84e5eb974c78ad2cb841a914d5760"
+  },
+  "rill-tests/vec/test_8.R#rank-random": {
+   "class": "rng-stream",
+   "reason": "rank(ties.method = \"random\") breaks ties with R's random numbers, which Rill doesn't have yet (A1.6)",
+   "sha256": "c78aa537b9874406847229348423e16191de68b42fbab319b154b96fa3ad58b6"
+  },
+  "rill-tests/vec/test_8.R#rank-na-last-symbol": {
+   "class": "not-implemented",
+   "reason": "a language object as rank's na.last (R's is.na() warns about it), refused (A1.6)",
+   "sha256": "746d89b59d9e6cd465535ed8789646b9ba6caa3cc713ba22e099b3baf6e90992"
+  },
+  "rill-tests/graphics/test_1.R#abline-before-plot-in-print-error": {
+   "class": "not-implemented",
+   "reason": "an error's Calls: line lists only the frames from the builtin inward, not the outer print() (A5; #3534 item 6)",
+   "sha256": "40b088f63b23579a6ca02a52c9476f60f9d0025ae56d940d777915e59bd077e5"
   }
  }
 }
