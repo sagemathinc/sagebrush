@@ -341,13 +341,46 @@ for (const edit of ["a note added", "the block gone"]) {
   assert.deepEqual(r.enqueues, ["P8"], `${edit}: one enqueue for one hold release`);
   n += 2;
 }
-// (more closed master-red issues than the scan reads: planning stops, nothing written)
+// (more closed master-red issues than the scan reads: the requeue isn't planned, and nothing of it is written; the
+// hold, computed from the open issues alone, still follows them)
 {
   const many = Array.from({ length: 100 }, (_, k) => issue(5000 + k, "x", { state: "closed", cleared: { run: 1, at: "x", sha: SHA, base: SHA }, held: [], closed_at: "2026-12-01T00:00:00Z" }));
   const s = stub({ issues: [] });
   const gh = (args) => (String(args[1] ?? "").includes("issues?state=closed") ? many : s.gh(args));
-  assert.throws(() => plan({ gh, repo: REPO, now: NOW }), /can't all be read; nothing written/);
+  const p = plan({ gh, repo: REPO, now: NOW });
+  assert.match(p.requeueError ?? "", /can't all be read; nothing written/);
+  assert.deepEqual(p.requeue, []);
+  apply({ gh, repo: REPO, p });
   assert.equal(s.writes.length, 0);
-  n += 2;
+  n += 3;
+}
+// ---- Codex on #3331 (28ec7af0): a comment read that fails can't keep the queue held.  #100 was closed by hand, never
+// cleared, and reading its comments answers 503; #101 is cleared and held #8.  Only cleared issues' comments are read,
+// so the hold goes and #8 is queued on the first poll; and if a cleared issue's read fails, the hold still goes and the
+// requeue waits for the next run.
+{
+  const manual = issue(100, "census", { state: "closed", closed_at: "2026-12-02T10:00:00Z" });
+  const cleared = issue(101, "census", { state: "closed", cleared: { run: 7, at: "2026-12-02T11:00:00Z", sha: SHA, base: SHA }, held: [8], closed_at: "2026-12-02T11:00:00Z" });
+  const prs = { 8: { id: "P8", state: "OPEN", isDraft: false, isInMergeQueue: false, baseRefName: "master" } };
+  const failOn = (s, k) => (args) => { if (args.join(" ").includes(`issues/${k}/comments?`)) throw new Error("HTTP 503: Service Unavailable"); return s.gh(args); };
+  const s = stub({ issues: [manual, cleared], hold: "100", prs });
+  const gh = failOn(s, 100);
+  const p = plan({ gh, repo: REPO, now: NOW });
+  assert.deepEqual(p.hold, { from: "100", to: "" }, "no open holder: the hold goes");
+  assert.equal(p.requeueError, undefined, "the never-cleared issue's comments aren't read");
+  assert.deepEqual(p.requeue.map((r) => [r.issue, r.prs.map((x) => [x.n, x.action])]), [[101, [[8, "enqueue"]]]]);
+  apply({ gh, repo: REPO, p });
+  assert.deepEqual(s.writes[0], ["DELETE", `repos/${REPO}/actions/variables/${VARIABLE}`]);
+  assert.deepEqual(s.writes.filter((w) => w[0] === "enqueue"), [["enqueue", "P8"]], "#8 queued on the first poll");
+  // (the cleared issue's own read failing: the hold still goes, nothing is queued, and the error is reported)
+  const t = stub({ issues: [manual, cleared], hold: "100", prs });
+  const gt = failOn(t, 101);
+  const q = plan({ gh: gt, repo: REPO, now: NOW });
+  assert.deepEqual(q.hold, { from: "100", to: "" });
+  assert.deepEqual(q.requeue, [], "no partial requeue");
+  assert.match(q.requeueError ?? "", /503/);
+  apply({ gh: gt, repo: REPO, p: q });
+  assert.deepEqual(t.writes, [["DELETE", `repos/${REPO}/actions/variables/${VARIABLE}`]], "only the hold's removal");
+  n += 9;
 }
 console.log(`queue health apply: ${n} checks pass`);

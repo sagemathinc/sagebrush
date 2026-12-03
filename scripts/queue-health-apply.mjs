@@ -126,6 +126,18 @@ export function plan({ gh, repo, now = new Date() }) {
   const want = open.length ? String(Math.min(...open)) : "";
   const result = { hold: { from: current, to: want }, requeue: [] };
   if (want) return result;
+  // (the requeue's reads can fail, a 503 say; the hold's removal doesn't wait on them: it is applied, and the requeue,
+  // which writes nothing until it is planned whole, is tried again on the next run, Codex on #3331)
+  try {
+    result.requeue = requeuePlan(gh, repo, me);
+  } catch (e) {
+    result.requeueError = String(e?.message ?? e).split("\n")[0].slice(0, 200);
+  }
+  return result;
+}
+
+function requeuePlan(gh, repo, me) {
+  const requeue = [];
   // (every cleared issue, however long ago it closed: a hold can outlast any window, and an issue cleared early in it
   // still holds pull requests to queue again when it lifts, Codex on #3331; the per-PR markers keep this idempotent)
   const [owner, name] = repo.split("/");
@@ -136,8 +148,11 @@ export function plan({ gh, repo, now = new Date() }) {
   // (the pull requests handled for each issue: those this login's own unedited marker comments list as queued again or
   // not queued, on that issue or on another whose line names it as also covered; a group held after the clear joins
   // the list later and is handled on the next run: Codex on #3331)
+  // (markers are written only on cleared issues, so a closed issue whose trusted block says it was never cleared has
+  // none and isn't read: a failed read of its comments can't hold up the requeue, Codex on #3331.  An issue whose body
+  // someone else touched may have been cleared before the edit, so its markers are still read.)
   const handled = new Map(closed.map((i) => [i.number, new Set()]));
-  for (const i of closed) {
+  for (const i of closed.filter((x) => !x.block || x.block.cleared)) {
     for (let page = 1; page <= 30; page++) {
       const comments = gh(["api", `repos/${repo}/issues/${i.number}/comments?per_page=100&page=${page}`]) ?? [];
       for (const c of comments) {
@@ -175,9 +190,9 @@ export function plan({ gh, repo, now = new Date() }) {
       planned.set(n, { issue: i.number, pr: entry });
       prs.push(entry);
     }
-    result.requeue.push({ issue: i.number, prs });
+    requeue.push({ issue: i.number, prs });
   }
-  return result;
+  return requeue;
 }
 
 export function apply({ gh, repo, p }) {
@@ -224,6 +239,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const p = plan({ gh: ghCli, repo });
   console.log(`hold: ${p.hold.from || "(none)"} -> ${p.hold.to || "(none)"}`);
   for (const r of p.requeue) for (const pr of r.prs) console.log(`#${r.issue} held #${pr.n}: ${pr.action}${pr.why ? ` (${pr.why})` : pr.issue ? ` #${pr.issue}` : ""}`);
+  // (the hold is still applied; the run fails so the skipped requeue shows, and the next run tries it again)
+  if (p.requeueError) { console.log(`requeue not planned: ${p.requeueError}; tried again next run`); process.exitCode = 1; }
   if (!args.includes("--apply")) {
     console.log("dry run: nothing written (--apply writes)");
   } else {
