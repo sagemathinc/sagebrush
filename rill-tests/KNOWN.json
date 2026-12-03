@@ -436,6 +436,11 @@
    "reason": "a %s precision that cuts inside a multibyte character (R cuts its bytes) is refused for now (A3: strings)",
    "sha256": "d59bccdd54c521664f6d68598d0732e038dde7b7595406dfeb6e3623871c9c3b"
   },
+  "rill-tests/graphics/test_1.R#abline-before-plot-in-print-error": {
+   "class": "not-implemented",
+   "reason": "an error's Calls: line lists only the frames from the builtin inward, not the outer print() (A5; #3534 item 6)",
+   "sha256": "40b088f63b23579a6ca02a52c9476f60f9d0025ae56d940d777915e59bd077e5"
+  },
   "rill-tests/arith/test_4.R#cx-div-subnormal-refused": {
    "class": "not-implemented",
    "reason": "complex division with a subnormal part, whose rounding R doesn't document and the black-box fit doesn't reach yet (A1.6)",

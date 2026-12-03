@@ -106,6 +106,8 @@ _FAILED = [False]
 # stderr: host_shows_errors)
 _ERROR = [None]
 _HOST_SHOWS_ERRORS = [False]
+# (whether the host shows figures: host_shows_figures)
+_HOST_SHOWS_FIGURES = [False]
 
 
 def run_cell(src):
@@ -114,6 +116,7 @@ def run_cell(src):
     sess = session()
     _ERROR[0] = None
     write_err = _keep_error if _HOST_SHOWS_ERRORS[0] else sess.write_err
+    sess.shows_figures = _HOST_SHOWS_FIGURES[0]
     try:
         with mem.reserve(0, "character", extra_bytes=len(src) * mem.PARSE_BYTES_PER_CHAR):
             status = _run(sess, src, write_err, _ERROR)
@@ -122,6 +125,10 @@ def run_cell(src):
         _ERROR[0] = [text.split("\n", 1)[0][len("Error: "):], text]
         write_err(text + "\n")
         status = 1
+    finally:
+        if _HOST_SHOWS_FIGURES[0] and getattr(sess, "graphics_page", None) is not None:
+            from .graphics import end_cell
+            end_cell(sess)
     _FAILED[0] = status != 0
     return status
 
@@ -142,6 +149,12 @@ def host_shows_errors():
     """A cell's error is kept for cell_error() rather than written to stderr (the Jupyter kernel, which sends it as
     Jupyter's error)."""
     _HOST_SHOWS_ERRORS[0] = True
+
+
+def host_shows_figures():
+    """The host shows figures (the R notebook and the Jupyter kernel): the plot a cell draws is shown once, at the
+    end of that cell.  Without this, as under Rscript, graphics draw nothing and print nothing."""
+    _HOST_SHOWS_FIGURES[0] = True
 
 
 def cell_error():

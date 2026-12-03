@@ -38,6 +38,23 @@ def _names(v):
     return v.attrs.get("names") if isinstance(v, (RVector, RList)) and v.attrs else None
 
 
+# the attributes an elementwise result keeps from its argument (R 4.5.3: is.na, nchar and toupper of a matrix are
+# matrices, its dimnames kept)
+SHAPE_ATTRS = ("names", "dim", "dimnames")
+
+
+def _shape(v, names_with_dim=True):
+    """v's names, dim and dimnames, the ones it has, as an elementwise result's attributes (None if none).  Some
+    functions drop the names of a value with a dim (R 4.5.3: is.na, format and formatC of a matrix with names
+    have none, while nchar and toupper keep them)."""
+    if not isinstance(v, (RVector, RList)) or not v.attrs:
+        return None
+    kept = {k: v.attrs[k] for k in SHAPE_ATTRS if k in v.attrs}
+    if not names_with_dim and "dim" in kept:
+        kept.pop("names", None)
+    return kept or None
+
+
 def names_or_1d(v):
     """names(v): its names, or a one-dimensional array's (a table's) dimnames, R 4.5.3."""
     nm = _names(v)
