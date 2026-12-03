@@ -3957,7 +3957,7 @@ $P = \sage{g[0]}$
 @interact
 def h(k=slider(1, 5, 1, 2)):
     print('k^2 =', k^2)
-    show(plot(sin(k*x), (x, 0, pi)))
+    show(plot(sin(k*x), (x, 0, pi), randomize=False))
 \end{sagesilent}
 \end{frame}
 \begin{frame}{End}

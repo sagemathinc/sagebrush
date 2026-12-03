@@ -1,0 +1,7 @@
+{
+ "engine/group/examples/write_lattice.rs :: amb :: maxes = maximal_transitive(a, &groups, &gens, &small).unwrap(); #0": {
+  "class": "none",
+  "owner": "permutation groups (engine/group)",
+  "reason": "maximal_transitive's signature and an example's call (re-spelled for the fallible group API): the word maximal, not a limit"
+ }
+}
