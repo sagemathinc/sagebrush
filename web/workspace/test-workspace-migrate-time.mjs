@@ -4,7 +4,19 @@
 // §2b; daybreak2's requirement): a workspace as version 1 made it, with one
 // such file, opened by this version and migrated, while the page measures
 // its longest task (PerformanceObserver "longtask") and how late a 10 ms
-// timer fires.  Both must stay under MAX_MS.  The figures are printed.
+// timer fires.  Each must stay under its limit: MAX_MS (1000 ms), or, on a
+// machine slower than that allows for, a multiple of a calibration measured
+// in the same page first: TASK_RATIO for the longest task, LATE_RATIO for the
+// timer.  The calibration is a fixed memory-bound task (fill a 64 MiB buffer,
+// structuredClone it, read it), the best of five, which scales with the
+// machine as moving a file's bytes does.  On fast shapes it is about 150 ms
+// and the limits stay 1000 ms; on e2-standard-4 a sound migrator's longest
+// task took 925-1194 ms and failed the fixed limit twice (Dec 3 2026).
+// Measured here: longest / calibration was 2.8-3.3, unthrottled and under 2x
+// and 3x CPU throttling (Emulation.setCPUThrottlingRate), and the timer's
+// lateness up to 4.6x (two tasks back to back).  A move doing three extra
+// synchronous copies of the file measured 6x and over, and fails.
+// THROTTLE=N runs it under N-fold CPU throttling.  The figures are printed.
 //   CHROME=google-chrome bun web/workspace/test-workspace-migrate-time.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -13,6 +25,7 @@ import { join } from "node:path";
 import { devtoolsPort } from "../test-port.mjs";
 
 const MAX_MS = Number(process.env.MAX_MS) || 1000;
+const TASK_RATIO = 4.5, LATE_RATIO = 6;
 const here = new URL(".", import.meta.url).pathname;
 const site = mkdtempSync(join(tmpdir(), "sb-ws-time-site-"));
 const built = await Bun.build({ entrypoints: [join(here, "index.ts")], outdir: site, naming: "ws.js", target: "browser", format: "esm" });
@@ -67,6 +80,20 @@ window.measure = async () => {
   w.close();
   return { longest: Math.round(longest), late: Math.round(late), tasks, ms: Math.round(ms), migrated: !!e.migrated, done: !!st.done };
 };
+// (the calibration: a fixed memory-bound task, the best of three; see the header)
+window.calibrate = () => {
+  const times = [];
+  for (let k = 0; k < 5; k++) {
+    const t0 = performance.now();
+    const a = new Uint8Array(64 * 2 ** 20);
+    for (let j = 0; j < a.length; j += 64) a[j] = j & 255;
+    const c = structuredClone(a);
+    let sum = 0;
+    for (let j = 0; j < c.length; j += 4096) sum += c[j];
+    times.push(performance.now() - t0 + (sum & 0));
+  }
+  return Math.round(Math.min(...times));
+};
 window.ready = true;
 </script>`);
 const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req) => {
@@ -92,12 +119,16 @@ try {
   await send("Runtime.enable");
   await send("Page.navigate", { url: `http://127.0.0.1:${server.port}/` });
   for (let i = 0; i < 200 && !(await ev("window.ready === true").catch(() => false)); i++) await sleep(50);
+  if (process.env.THROTTLE) await send("Emulation.setCPUThrottlingRate", { rate: Number(process.env.THROTTLE) });
+  const cal = await ev("window.calibrate()");
+  const limit = Math.max(MAX_MS, Math.round(TASK_RATIO * cal)), lateLimit = Math.max(MAX_MS, Math.round(LATE_RATIO * cal));
   await ev("window.setup()");
   const r = await ev("window.measure()");
-  console.log(`200 MB file migrated in ${r.ms} ms: longest task ${r.longest} ms (${r.tasks} long tasks), a 10 ms timer at most ${r.late} ms late`);
+  console.log(`calibration ${cal} ms, so the limits are ${limit} ms (task) and ${lateLimit} ms (timer); 200 MB file migrated in ${r.ms} ms: longest task ${r.longest} ms (${r.tasks} long tasks), a 10 ms timer at most ${r.late} ms late`);
+  if (!(cal > 0)) fails.push(`no calibration: ${cal}`);
   if (!r.migrated || !r.done) fails.push("not migrated: " + JSON.stringify(r));
-  if (r.longest > MAX_MS) fails.push(`the longest task, ${r.longest} ms, is over ${MAX_MS} ms`);
-  if (r.late > MAX_MS) fails.push(`a timer ran ${r.late} ms late, over ${MAX_MS} ms`);
+  if (r.longest > limit) fails.push(`the longest task, ${r.longest} ms, is over ${limit} ms`);
+  if (r.late > lateLimit) fails.push(`a timer ran ${r.late} ms late, over ${lateLimit} ms`);
   ws.close();
 } catch (e) {
   fails.push("threw: " + (e?.stack ?? e));
