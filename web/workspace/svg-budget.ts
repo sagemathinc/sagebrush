@@ -1,0 +1,163 @@
+// Whether an SVG file's preview may draw it (web/workspace/preview.ts).  An SVG is shown only in an <img>, so no
+// script, handler or load from elsewhere runs (SVG 2, section 2.3), but what drawing it costs isn't bounded by its
+// size: a few KB of nested <use> (10 copies of 10 copies of ...) or of large blurs keep the page's renderer busy for
+// minutes.  So its work is counted before it is shown, from its text, in one pass with no DOM: every element, each
+// <use> and each url(#...) reference (a pattern, a mask, a clip path, a marker, a gradient) as many times as it is
+// drawn, its target's own work again each time (memoized, stopping once past the budget), and every filter primitive
+// applied.  Past SVG_PREVIEW, or with what can't be counted so (a foreignObject, a script-free but unbounded filter, an
+// animation, an internal DTD, a nested SVG picture), it isn't previewed: it is downloaded.  (The budget is a preview's,
+// measured in headless Chromium: SVG_PREVIEW.work elements draw in well under a second; the file itself is always
+// downloadable.)
+
+import { PixelBudget, imageSize } from "../image-size";
+
+/** An SVG preview's budget: bytes of its file, elements drawn (each <use> and reference expanded), and filter
+ * primitives applied (from FILTER_OK only). */
+export const SVG_PREVIEW = { bytes: 2 ** 20, work: 20_000, filters: 4, depth: 256 };
+// (filter primitives whose cost is a pass over the filter region; blur, morphology, convolution, lighting, turbulence,
+// displacement and images aren't previewed: their cost grows with their parameters)
+const FILTER_OK = new Set(["feoffset", "feflood", "fecomposite", "femerge", "femergenode", "fecolormatrix", "feblend", "fecomponenttransfer", "fefunca", "fefuncr", "fefuncg", "fefuncb"]);
+// (never previewed: HTML inside, or drawing that changes with time)
+const NEVER = new Set(["foreignobject", "animate", "animatemotion", "animatetransform", "set", "discard"]);
+const OVER = Number.MAX_SAFE_INTEGER;
+
+type El = { name: string; id?: string; kids: number[]; refs: string[]; href?: string; filterRefs: string[]; text: number };
+
+const tagRe = /<([^\s/>]+)((?:[^>"']|"[^"]*"|'[^']*')*)>/y;
+const attrRe = /([^\s=/>"']+)\s*=\s*("[^"]*"|'[^']*')/g;
+const urlRe = /url\(\s*['"]?#([^)'"\s]+)['"]?\s*\)/g;
+// (a CSS filter that isn't none or one url(#...): a filter function such as blur(), uncounted)
+const cssFilterRe = /(?:^|[\s;{])(?:-webkit-)?(?:backdrop-)?filter\s*:\s*([^;}]*)/gi;
+const filterValueOk = (v: string) => /^\s*(none|url\(\s*['"]?#[^)'"\s]+['"]?\s*\))?\s*(!important)?\s*$/i.test(v);
+
+/** Why this SVG file isn't previewed, or null if it may be: its bytes, then its work as counted above. */
+export function svgPreviewWhy(bytes: Uint8Array): string | null {
+  if (bytes.length > SVG_PREVIEW.bytes) return "it is larger than a preview's 1 MB";
+  let text: string;
+  try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { return "it isn't UTF-8"; }
+  const els: El[] = [], stack: number[] = [], byId = new Map<string, number>(), pixels = new PixelBudget();
+  let i = 0, root = -1, styleDepth = -1;
+  const tooComplex = "it is too complex to preview";
+  while (i < text.length) {
+    const lt = text.indexOf("<", i);
+    const chunk = lt < 0 ? text.slice(i) : text.slice(i, lt);
+    if (stack.length && chunk.trim()) {
+      const top = els[stack[stack.length - 1]];
+      // (a <style>'s rules: no url() (a rule can put a mask, a pattern or a filter on every element) and no filter
+      // function; a text's characters, counted as work, a line of 64 an element)
+      if (styleDepth >= 0 && (/url\(|@import/i.test(chunk) || [...chunk.matchAll(cssFilterRe)].some((m) => !filterValueOk(m[1])))) return "its style rules aren't previewed";
+      top.text += chunk.length;
+    }
+    if (lt < 0) break;
+    if (text.startsWith("<!--", lt)) { const e = text.indexOf("-->", lt + 4); if (e < 0) return "it isn't well-formed"; i = e + 3; continue; }
+    if (text.startsWith("<?", lt)) { const e = text.indexOf("?>", lt + 2); if (e < 0) return "it isn't well-formed"; i = e + 2; continue; }
+    if (text.startsWith("<![CDATA[", lt)) {
+      const e = text.indexOf("]]>", lt + 9);
+      if (e < 0) return "it isn't well-formed";
+      if (styleDepth >= 0) { const css = text.slice(lt + 9, e); if (/url\(|@import/i.test(css) || [...css.matchAll(cssFilterRe)].some((m) => !filterValueOk(m[1]))) return "its style rules aren't previewed"; }
+      if (stack.length) els[stack[stack.length - 1]].text += e - lt - 9;
+      i = e + 3; continue;
+    }
+    if (text.startsWith("<!DOCTYPE", lt) || text.startsWith("<!doctype", lt)) {
+      // (a DOCTYPE naming an external DTD, as plotting tools write, is never fetched; one with its own entities is not
+      // previewed: an entity can stand for any amount of text)
+      if (root >= 0) return "it isn't well-formed";
+      const e = text.indexOf(">", lt);
+      if (e < 0) return "it isn't well-formed";
+      if (text.slice(lt, e).includes("[")) return "it defines its own entities";
+      i = e + 1; continue;
+    }
+    if (text.startsWith("<!", lt)) return "it isn't well-formed";
+    if (text.startsWith("</", lt)) {
+      const e = text.indexOf(">", lt);
+      if (e < 0 || !stack.length) return "it isn't well-formed";
+      const name = text.slice(lt + 2, e).trim().replace(/^.*:/, "").toLowerCase();
+      const top = stack.pop()!;
+      if (els[top].name !== name) return "it isn't well-formed";
+      if (styleDepth === stack.length) styleDepth = -1;
+      i = e + 1; continue;
+    }
+    // (a start tag: its name, then attributes, quoted values may hold ">")
+    tagRe.lastIndex = lt;
+    const m = tagRe.exec(text);
+    if (!m) return "it isn't well-formed";
+    const name = m[1].replace(/^.*:/, "").toLowerCase(), attrs = m[2], selfClose = attrs.endsWith("/");
+    if (NEVER.has(name)) return name === "foreignobject" ? "it holds HTML (a foreignObject)" : "it is animated";
+    if (els.length >= SVG_PREVIEW.work || stack.length >= SVG_PREVIEW.depth) return tooComplex;
+    if (root >= 0 && !stack.length) return "it isn't well-formed";
+    const el: El = { name, kids: [], refs: [], filterRefs: [], text: 0 };
+    for (const [, k0, q] of attrs.matchAll(attrRe)) {
+      const k = k0.toLowerCase(), v = q.slice(1, -1);
+      if (k === "id") el.id = v;
+      else if ((k === "href" || k.endsWith(":href")) && name === "use") { if (v.startsWith("#")) el.href = v.slice(1); }
+      else if ((k === "href" || k.endsWith(":href")) && (name === "image" || name === "feimage")) {
+        // (a picture inside, in the file: within the same pixel bounds as a document's, all of them; an SVG inside, or
+        // any other data: URL, isn't counted, so not previewed.  One from elsewhere is never loaded by an <img>)
+        if (!/^\s*data:/i.test(v)) continue;
+        const d = /^\s*data:(image\/(?:png|jpeg|gif|webp));base64,([A-Za-z0-9+/=\s]*)$/i.exec(v);
+        if (!d) return "it holds a picture that can't be counted";
+        const why = pixels.take(imageSize(d[1].toLowerCase(), d[2].replace(/\s+/g, "")));
+        if (why) return `it holds a picture that ${why === "its size can't be read" ? "can't be counted" : "is too large"}`;
+      }
+      if (k === "filter") { if (!filterValueOk(v)) return "it uses a filter that isn't previewed"; }
+      if (k.startsWith("on")) continue;
+      if (k === "style") {
+        // (each declaration: a filter's url(#...) is a filter applied; any other url(#...) is drawn, as a pattern, a
+        // mask, a clip path, a marker or a gradient is)
+        for (const d of v.split(";")) {
+          const c = d.indexOf(":"), prop = c < 0 ? "" : d.slice(0, c).trim().toLowerCase(), val = d.slice(c + 1);
+          if (prop.endsWith("filter")) { if (!filterValueOk(val)) return "it uses a filter that isn't previewed"; for (const [, id] of val.matchAll(urlRe)) el.filterRefs.push(id); }
+          else for (const [, id] of val.matchAll(urlRe)) el.refs.push(id);
+        }
+      } else for (const [, id] of v.matchAll(urlRe)) (k === "filter" ? el.filterRefs : el.refs).push(id);
+    }
+    // (marker-mid draws its marker at every vertex: not counted, so not previewed)
+    if (/(^|\s)marker-mid\s*=|marker-mid\s*:|(^|\s)marker\s*=|[\s;"']marker\s*:/i.test(attrs)) return tooComplex;
+    const at = els.length;
+    els.push(el);
+    if (el.id !== undefined && !byId.has(el.id)) byId.set(el.id, at);
+    if (stack.length) els[stack[stack.length - 1]].kids.push(at);
+    else if (root < 0) { if (name !== "svg") return "it isn't an SVG"; root = at; }
+    if (!selfClose) { if (name === "style" && styleDepth < 0) styleDepth = stack.length; stack.push(at); }
+    i = lt + m[0].length;
+  }
+  if (root < 0 || stack.length) return "it isn't well-formed";
+
+  // The work, each element's own and its references' (a <use>'s target, url(#...)'s targets) again each time it is
+  // drawn: memoized by element, saturating past the budget; a reference into itself is never done (refused).
+  const work = new Map<number, number>(), fx = new Map<number, number>(), busy = new Set<number>();
+  const add = (a: number, b: number) => (a >= OVER - b ? OVER : a + b);
+  const filterOf = (id: string): number => {
+    const t = byId.get(id);
+    if (t === undefined) return 0;
+    const f = els[t];
+    if (f.name !== "filter") return OVER;
+    let n = 0;
+    // (its primitives, each a pass over the region; a merge's nodes and a transfer's functions are part of theirs)
+    for (const k of f.kids) { if (!FILTER_OK.has(els[k].name) || els[k].kids.some((c) => !FILTER_OK.has(els[c].name))) return OVER; n++; }
+    return n;
+  };
+  // (references within references at most SVG_PREVIEW.depth deep, as elements within elements are)
+  const cost = (at: number): [number, number] => {
+    const memo = work.get(at);
+    if (memo !== undefined) return [memo, fx.get(at)!];
+    if (busy.has(at) || busy.size >= SVG_PREVIEW.depth * 2) return [OVER, OVER];
+    busy.add(at);
+    const el = els[at];
+    let w = 1 + Math.ceil(el.text / 64), f = 0;
+    const take = (t: number | undefined) => { if (t === undefined) return; const [a, b] = cost(t); w = add(w, a); f = add(f, b); };
+    // (a filter's own primitives are counted where it is applied, not where it is defined)
+    if (el.name !== "filter") for (const k of el.kids) { take(k); if (w > SVG_PREVIEW.work) break; }
+    if (el.href !== undefined) take(byId.get(el.href));
+    for (const id of el.refs) take(byId.get(id));
+    for (const id of el.filterRefs) f = add(f, filterOf(id));
+    busy.delete(at);
+    work.set(at, w); fx.set(at, f);
+    return [w, f];
+  };
+  const [w, f] = cost(root);
+  if (w > SVG_PREVIEW.work) return tooComplex;
+  if (f === OVER) return "it uses a filter that isn't previewed";
+  if (f > SVG_PREVIEW.filters) return "it uses more filters than a preview draws";
+  return null;
+}

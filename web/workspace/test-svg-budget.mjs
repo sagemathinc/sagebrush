@@ -1,0 +1,112 @@
+// ci: web-runner order=492 runner=bun
+// An SVG file's preview budget (web/workspace/svg-budget.ts), in Bun: what drawing it costs, counted from its text
+// before it is shown.  Small files that keep a renderer busy for minutes (nested <use>, large blurs, many filters) and
+// what can't be counted (HTML inside, animation, entities, an oversized picture inside) aren't previewed; real plots
+// (matplotlib's and Sage's, every marker a <use>) are, and the budget's edges are exact.  (In the page, with the
+// draw time measured: web/workspace/test-workspace-preview.mjs.)
+//   bun web/workspace/test-svg-budget.mjs
+import { readFileSync } from "node:fs";
+import { deflateSync } from "node:zlib";
+import { svgPreviewWhy, SVG_PREVIEW } from "./svg-budget.ts";
+
+let failures = 0;
+const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 300) : "")); if (!c) failures++; };
+const enc = (s) => new TextEncoder().encode(s);
+const why = (s) => svgPreviewWhy(typeof s === "string" ? enc(s) : s);
+const H = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="800" height="600">';
+
+// ---- the probes that kept headless Chromium busy (7 and 9 levels and the filters: past 90 s; 5 levels: 7 s)
+const nested = (levels, fan = 10) => {
+  let s = H + '<defs><rect id="l0" width="1" height="1" fill="red"/>';
+  for (let k = 1; k <= levels; k++) s += `<g id="l${k}">` + Array.from({ length: fan }, (_, i) => `<use xlink:href="#l${k - 1}" x="${i % 5}" y="${(i / 5) | 0}"/>`).join("") + "</g>";
+  return s + `</defs><use xlink:href="#l${levels}"/></svg>`;
+};
+for (const levels of [5, 7, 9]) {
+  const s = nested(levels);
+  ok(why(s) === "it is too complex to preview", `nested <use>, ${levels} levels of 10 (${s.length} bytes): too complex to preview`, why(s));
+}
+const blurs = H + '<defs><filter id="f" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="300"/><feMorphology radius="400" operator="dilate"/><feGaussianBlur stdDeviation="300"/></filter></defs>' + Array.from({ length: 200 }, (_, i) => `<rect filter="url(#f)" x="${i}" width="800" height="600" fill="blue"/>`).join("") + "</svg>";
+ok(why(blurs) === "it uses a filter that isn't previewed", "200 rectangles under large blurs (14 KB): a filter that isn't previewed", why(blurs));
+ok(why(H + '<defs><filter id="b"><feGaussianBlur stdDeviation="5"/></filter></defs><rect filter="url(#b)" width="10" height="10"/></svg>') === "it uses a filter that isn't previewed", "one small blur: not previewed (a blur's cost grows with its deviation)");
+
+// ---- filters: up to SVG_PREVIEW.filters cheap primitives applied, in all
+const cheap = '<filter id="f"><feOffset dx="3" dy="3"/><feFlood flood-color="#000"/><feComposite operator="in" in2="SourceAlpha"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>';
+ok(why(H + `<defs>${cheap}</defs><rect filter="url(#f)" width="10" height="10"/></svg>`) === null, `a drop shadow of ${SVG_PREVIEW.filters} cheap primitives, applied once: previewed`);
+ok(why(H + `<defs>${cheap}</defs><rect filter="url(#f)" width="10" height="10"/><rect filter="url(#f)" width="10" height="10"/></svg>`) === "it uses more filters than a preview draws", "…applied twice: more filters than a preview draws");
+ok(why(H + `<defs>${cheap}<rect id="r" filter="url(#f)" width="10" height="10"/></defs><use href="#r"/><use href="#r"/></svg>`) === "it uses more filters than a preview draws", "…once, drawn twice through <use>: counted twice");
+ok(why(H + `<defs>${cheap}</defs><rect style="fill: red; filter: url(#f)" width="10" height="10"/><g style="filter:url(#f)"><rect/></g></svg>`) === "it uses more filters than a preview draws", "…applied in style attributes: counted too");
+ok(why(H + '<rect style="filter: blur(40px)" width="10" height="10"/></svg>') === "it uses a filter that isn't previewed", "a CSS filter function (blur()) in a style attribute: not previewed");
+ok(why(H + '<rect filter="drop-shadow(1px 1px 30px)" width="10" height="10"/></svg>') === "it uses a filter that isn't previewed", "…as a filter attribute: not previewed");
+ok(why(H + "<style>rect { backdrop-filter: blur(9px) }</style><rect/></svg>") === "its style rules aren't previewed", "…in a <style>: not previewed");
+ok(why(H + "<style><![CDATA[* { mask: url(#m) }]]></style><rect/></svg>") === "its style rules aren't previewed", "a <style> putting a url(#...) on elements (a CDATA section): not previewed (it can't be counted per element)");
+ok(why(H + "<style>@import url(x.css);</style><rect/></svg>") === "its style rules aren't previewed", "a <style> @import: not previewed");
+
+// ---- what can't be counted
+ok(why(H + "<foreignObject><div xmlns='http://www.w3.org/1999/xhtml'>hi</div></foreignObject></svg>") === "it holds HTML (a foreignObject)", "a foreignObject: never previewed");
+for (const a of ["animate", "animateTransform", "animateMotion", "set"]) ok(why(H + `<rect width="9" height="9"><${a} attributeName="x" to="5" dur="1s"/></rect></svg>`) === "it is animated", `an <${a}>: animated, not previewed`);
+ok(why('<?xml version="1.0"?><!DOCTYPE svg [<!ENTITY a "aaaaaaaa">]>' + H + "<text>&a;</text></svg>") === "it defines its own entities", "a DOCTYPE with its own entities: not previewed");
+ok(why(H + '<path d="M0 0 L9 9 L0 9" marker-mid="url(#m)"/></svg>') === "it is too complex to preview", "marker-mid (a marker at every vertex): not counted, not previewed");
+ok(why(H + '<path d="M0 0 L9 9" style="marker: url(#m)"/></svg>') === "it is too complex to preview", "…nor the marker shorthand");
+ok(why(H + '<defs><g id="a"><use href="#b"/></g><g id="b"><use href="#a"/></g></defs><use href="#a"/></svg>') === "it is too complex to preview", "<use> in a cycle: not previewed");
+ok(why(H + "<g>".repeat(SVG_PREVIEW.depth) + "</g>".repeat(SVG_PREVIEW.depth) + "</svg>") === "it is too complex to preview", `elements ${SVG_PREVIEW.depth} deep: not previewed`);
+{
+  let s = H + '<defs><rect id="u0" width="1" height="1"/>';
+  for (let k = 1; k <= SVG_PREVIEW.depth * 2 + 2; k++) s += `<use id="u${k}" href="#u${k - 1}"/>`;
+  ok(why(s + `</defs><use href="#u${SVG_PREVIEW.depth * 2 + 2}"/></svg>`) === "it is too complex to preview", "a chain of <use> past the reference depth: not previewed (and no deep recursion)");
+}
+ok(why(H + "<g><rect></g></rect></svg>") === "it isn't well-formed", "crossed tags: not well-formed, not previewed");
+ok(why(H + '<rect width="9"></svg>') === "it isn't well-formed" && why(H + "<rect/>") === "it isn't well-formed" && why(H + "</svg><rect/>") === "it isn't well-formed", "not well-formed: not previewed");
+ok(why('<html><svg xmlns="http://www.w3.org/2000/svg"/></html>') === "it isn't an SVG", "a root that isn't <svg>: not previewed");
+ok(why(new Uint8Array([0x3c, 0x73, 0x76, 0x67, 0xff, 0x3e])) === "it isn't UTF-8", "not UTF-8: not previewed");
+
+// ---- pictures inside
+const crc32 = (b) => { let c = ~0; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1)); } return ~c >>> 0; };
+const chunk = (type, data) => { const t = Buffer.from(type), len = Buffer.alloc(4), crc = Buffer.alloc(4); len.writeUInt32BE(data.length); crc.writeUInt32BE(crc32(Buffer.concat([t, data]))); return Buffer.concat([len, t, data, crc]); };
+const png = (w, h) => { const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2; return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(Buffer.alloc(3 * w + 1))), chunk("IEND", Buffer.alloc(0))]).toString("base64"); };
+ok(why(H + `<image width="80" height="40" xlink:href="data:image/png;base64,${png(80, 40)}"/></svg>`) === null, "a picture inside within the pixel bounds (as matplotlib's imshow writes): previewed");
+ok(why(H + `<image width="800" height="600" xlink:href="data:image/png;base64,${png(10000, 10000)}"/></svg>`) === "it holds a picture that is too large", "a 10000 x 10000 picture inside (a small file): not previewed");
+ok(why(H + `<image width="8" height="8" href="data:image/png;base64,${png(6000, 6000)}"/><image width="8" height="8" href="data:image/png;base64,${png(6001, 6000)}"/><image width="8" height="8" href="data:image/png;base64,${png(6002, 6000)}"/></svg>`) === "it holds a picture that is too large", "three 6000 x 6000 pictures inside: past the pixels of all pictures together");
+ok(why(H + `<image href="data:image/svg+xml;base64,${Buffer.from(nested(7)).toString("base64")}"/></svg>`) === "it holds a picture that can't be counted", "an SVG inside, as a data: picture: not previewed");
+ok(why(H + '<image href="https://example.org/x.png" width="9" height="9"/><use href="https://example.org/s.svg#a"/></svg>') === null, "a picture or a <use> from elsewhere (never loaded by an <img>): previewed");
+ok(why(H + '<script>alert(1)</script><rect onload="alert(2)" width="9" height="9"/><a href="javascript:alert(3)"><rect/></a></svg>') === null, "a <script>, an onload and a javascript: link (inert in an <img>, the page's rows): previewed");
+
+// ---- a pattern, a mask, a clip path or a gradient: its contents counted each time it is drawn, as a <use>'s target is
+{
+  const kids = (n) => '<rect width="1" height="1"/>'.repeat(n);
+  const fills = (n, attr) => Array.from({ length: n }, () => `<rect width="9" height="9" ${attr}/>`).join("");
+  ok(why(H + `<defs><pattern id="p" width="4" height="4">${kids(100)}</pattern></defs>${fills(150, 'fill="url(#p)"')}</svg>`) === null, "a pattern of 100 shapes filling 150 shapes (about 15,000 drawn): previewed");
+  ok(why(H + `<defs><pattern id="p" width="4" height="4">${kids(100)}</pattern></defs>${fills(250, 'fill="url(#p)"')}</svg>`) === "it is too complex to preview", "…filling 250 (about 25,000): too complex to preview");
+  ok(why(H + `<defs><mask id="m">${kids(100)}</mask></defs>${fills(250, 'style="mask: url(#m)"')}</svg>`) === "it is too complex to preview", "a mask of 100 shapes on 250, in style attributes: too complex to preview");
+  ok(why(H + `<defs><clipPath id="c">${kids(100)}</clipPath></defs>${fills(250, 'clip-path="url(#c)"')}</svg>`) === "it is too complex to preview", "a clip path of 100 shapes on 250: too complex to preview");
+}
+
+// ---- real plots: every marker a <use>, a clip path on each group (as matplotlib 3.11 and Sage wrote them, trailing
+// spaces trimmed)
+const fixture = (n) => readFileSync(new URL(`./fixtures/svg/${n}`, import.meta.url));
+const mpl = fixture("matplotlib-line-markers.svg"), sage = fixture("sage-plot.svg");
+ok(why(mpl) === null && (mpl.toString().match(/<use/g) ?? []).length > 500, "a matplotlib plot (565 markers, each a <use>): previewed", why(mpl));
+ok(why(sage) === null && /<use/.test(sage.toString()), "a Sage plot: previewed", why(sage));
+// (matplotlib's scatter, as it writes one: a marker path in defs, each point a <use> in a clipped group)
+const scatter = (n) => '<?xml version="1.0" encoding="utf-8" standalone="no"?>\n<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"\n  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">\n' + H.replace("<svg ", '<svg version="1.1" ') + '<defs><style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style><clipPath id="p1"><rect x="57" y="41" width="357" height="266"/></clipPath><path id="m1" d="M 0 1 C 0.3 1 0.5 0.9 0.7 0.7 C 0.9 0.5 1 0.3 1 0 z" style="stroke: #1f77b4"/></defs><g clip-path="url(#p1)">' + Array.from({ length: n }, (_, i) => `<use xlink:href="#m1" x="${(i * 37) % 357}" y="${(i * 53) % 266}" style="fill: #1f77b4; stroke: #1f77b4"/>`).join("") + "</g></svg>";
+ok(why(scatter(5000)) === null, "a matplotlib-style scatter of 5000 markers: previewed");
+ok(why(scatter(10000)) === "it is too complex to preview", "…of 10000 markers: too complex to preview");
+
+// ---- the budget's edges
+// (svg, defs, path, then each <use> its own and its target's: 3 + 2n)
+const flat = (n) => H + '<defs><path id="m" d="M0 0 L4 4 L0 4 Z"/></defs>' + '<use href="#m"/>'.repeat(n) + "</svg>";
+const atBudget = (SVG_PREVIEW.work - 3) >> 1;
+ok(why(flat(atBudget)) === null, `${3 + 2 * atBudget} elements drawn (at the budget, ${SVG_PREVIEW.work}): previewed`);
+ok(why(flat(atBudget + 1)) === "it is too complex to preview", `${3 + 2 * (atBudget + 1)}: too complex to preview`);
+ok(why(H + "<rect/>".repeat(SVG_PREVIEW.work)) === "it is too complex to preview", `${SVG_PREVIEW.work} elements as written: too complex to preview (counted while read)`);
+const pad = (total) => { const head = H + "<!--", tail = "--></svg>"; return head + "x".repeat(total - head.length - tail.length) + tail; };
+ok(why(pad(SVG_PREVIEW.bytes)) === null, `a file of ${SVG_PREVIEW.bytes} bytes: previewed`);
+ok(why(pad(SVG_PREVIEW.bytes + 1)) === "it is larger than a preview's 1 MB", "one byte more: larger than a preview's 1 MB");
+{
+  const t = performance.now();
+  svgPreviewWhy(enc(scatter(5000)));
+  const ms = performance.now() - t;
+  ok(ms < 1000, `counting a 5000-marker scatter takes well under a second here (${ms.toFixed(0)} ms)`);
+}
+
+console.log(failures ? `${failures} FAILED` : "all passed");
+process.exit(failures ? 1 : 0);

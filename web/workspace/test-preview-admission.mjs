@@ -1,7 +1,7 @@
 // ci: web-runner order=491 runner=bun
 // A file's picture preview (web/workspace/preview.ts), in Bun with a small DOM stand-in: a picture is admitted by its
 // header's size (web/image-size.ts: MAX_SIDE a side, MAX_PIXELS in all) before any URL is made for it (an SVG, which has
-// no such header, shown as an image), and a size that can't be read isn't either; a preview closed while its file is read makes
+// no such header, shown as an image within its preview budget: web/workspace/svg-budget.ts), and a size that can't be read isn't either; a preview closed while its file is read makes
 // nothing after that, so no Blob URL outlives it. (The same in the page: web/workspace/test-workspace-preview.mjs.)
 //   bun web/workspace/test-preview-admission.mjs
 import { deflateSync } from "node:zlib";
@@ -64,6 +64,10 @@ const png = (w, h, real = true) => {
   const before = urls.made, svg = renderPreview("pic.svg", new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"/>'));
   ok(svg.el.tagName === "IMG" && urls.made === before + 1, "an SVG: shown as an image (an <img>, so its scripts don't run), from one Blob URL");
   svg.dispose();
+  let bomb = '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><defs><rect id="l0" width="1" height="1"/>';
+  for (let k = 1; k <= 7; k++) bomb += `<g id="l${k}">` + `<use href="#l${k - 1}"/>`.repeat(10) + "</g>";
+  const atBomb = urls.made, refused = renderPreview("bomb.svg", new TextEncoder().encode(bomb + '</defs><use href="#l7"/></svg>'));
+  ok(refused.el.tagName === "P" && /isn't previewed here \(it is too complex to preview\): download it/.test(refused.el.text) && urls.made === atBomb, "an SVG past the preview's budget (nested <use>): not previewed, no URL made (web/workspace/test-svg-budget.mjs)", refused.el.text);
 }
 // ---- closed while its file is read: nothing made after, no URL left behind
 {

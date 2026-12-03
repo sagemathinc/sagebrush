@@ -13,6 +13,7 @@ import { syncSection } from "./sync-panel";
 import { learnMore } from "../docs-link";
 import { restoreServerVersion, serverVersionBytes, serverVersions } from "./server-versions";
 import { PixelBudget, imageSizeOf } from "../image-size";
+import { svgPreviewWhy } from "./svg-budget";
 // (the LaTeX editor's define: true only in a build with it, web/build.ts; false or absent, its hook folds away)
 declare const __SB_LATEX__: boolean | undefined;
 // (built with __SB_NO_SYNC__ (the board frame and exports, web/build.ts): no sync owner, panel or client is in that
@@ -172,9 +173,14 @@ export function renderPreview(name: string, bytes: Uint8Array): { el: HTMLElemen
   const note = (text: string) => h("p", { className: "note", textContent: text });
   if (kind === "image") {
     if (bytes.length > PREVIEW.imageBytes) return { el: note(`This picture is too large to preview here (${fmtSize(bytes.length)}): download it.`), dispose: () => {} };
+    // (an SVG: drawn only within a preview's budget, its work counted from its text first (web/workspace/svg-budget.ts);
+    //  past it, downloaded)
+    if (ext === ".svg") {
+      const svgWhy = svgPreviewWhy(bytes);
+      if (svgWhy) return { el: note(`This SVG picture isn't previewed here (${svgWhy}): download it.`), dispose: () => {} };
+    }
     // (decoded, a picture takes 4 bytes a pixel whatever its file's size: admitted by its header's size, as a
-    //  document's pictures are (web/image-size.ts), before any URL is made for it; an SVG has no such header, and is
-    //  shown as before)
+    //  document's pictures are (web/image-size.ts), before any URL is made for it; an SVG has no such header)
     const why = ext === ".svg" ? null : new PixelBudget().take(imageSizeOf(IMAGES[ext], bytes));
     if (why) return { el: note(`This picture can't be previewed here (${why}): download it.`), dispose: () => {} };
     // (an <img>, never inline: an SVG's scripts don't run in one)
