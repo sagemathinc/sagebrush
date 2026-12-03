@@ -107,3 +107,13 @@ array(1:2, c(1, 1, 2), list(NULL, NULL, c("k", NA)))
 x <- 1:4; dim(x) <- c("bad", "worse")
 #-- arr-dims-one-bad
 array(1:4, c("2", "bad"))
+#-- arr-force-data-first
+x <- 1; array(dim = {x <- 2; 2}, data = x)
+#-- arr-force-order-effects
+array(dim = {cat("D"); 2}, data = {cat("A"); 1})
+#-- arr-force-dimnames-after-data
+x <- 1; array(dimnames = {x <- 2; NULL}, data = x, dim = 2)
+#-- mat-force-data-first
+x <- 1; matrix(ncol = {x <- 2; 2}, data = x)
+#-- mat-force-order-effects
+matrix(ncol = {cat("C"); 2}, nrow = {cat("R"); 1}, data = {cat("A"); 1})

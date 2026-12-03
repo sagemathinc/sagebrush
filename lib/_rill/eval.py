@@ -39,7 +39,9 @@ UNCALLED_JUMP_CALLS = frozenset(("round", "signif", "rep"))
 # order (R 4.5.3: outer(Y = {cat("Y"); 2}, X = {cat("X"); 1}) prints XY), and which take an empty argument as
 # missing (outer(1, 2, ) multiplies)
 _T_F_DISTRIBUTIONS = {"dt", "pt", "qt", "df", "pf", "qf"}
-FORMAL_ORDER = {"outer", "%o%"} | _T_F_DISTRIBUTIONS
+# (array() and matrix() force data first, then their other formals in order, whatever order the call names them:
+# x <- 1; array(dim = {x <- 2; 2}, data = x) is 1 1)
+FORMAL_ORDER = {"outer", "%o%", "array", "matrix"} | _T_F_DISTRIBUTIONS
 EMPTY_ARGS = {"[", "outer", "%o%"} | _T_F_DISTRIBUTIONS
 # builtins (closures in R) whose `...` R forces only when the body passes them on: they reach the builtin
 # unevaluated, as LazyArg, and it evaluates each when R would (outer(1, 1, "nosuch", bad = unknownExtra) is the

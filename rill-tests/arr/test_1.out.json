@@ -323,6 +323,36 @@
    "status": 1,
    "stderr": "Error in array(1:4, c(\"2\", \"bad\")) : \n  negative length vectors are not allowed\nIn addition: Warning message:\nIn array(1:4, c(\"2\", \"bad\")) : NAs introduced by coercion\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "arr-force-data-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1\n"
+  },
+  {
+   "id": "arr-force-order-effects",
+   "status": 0,
+   "stderr": "",
+   "stdout": "AD[1] 1 1\n"
+  },
+  {
+   "id": "arr-force-dimnames-after-data",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1\n"
+  },
+  {
+   "id": "mat-force-data-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2]\n[1,]    1    1\n"
+  },
+  {
+   "id": "mat-force-order-effects",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ARC     [,1] [,2]\n[1,]    1    1\n"
   }
  ],
  "file": "rill-tests/arr/test_1.R",
