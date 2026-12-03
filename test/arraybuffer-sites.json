@@ -982,7 +982,8 @@
   {"key":"src/runtime/types.ts :: isMappingLike :: typeOf ( m ) #1","before":"opaque","after":"absent","replacement":[],"reason":"the proxy constructor and allocator share the subscription-slot check and hold the existing mapping"},
   {"key":"src/runtime/types.ts :: seqOps :: method ( cls , \"__iter__\" , ( a : any [ ] ) => new O . ListIter ( a ) ) #0","before":"opaque","after":"absent","replacement":["src/runtime/types.ts :: seqOps :: method ( cls , \"__iter__\" , ( a : any [ ] ) => cls === T . tuple ? new O . TupleIter ( a ) : new O . ListIter ( a ) ) #0"],"reason":"select the tuple iterator subclass over the existing sequence"},
   {"key":"src/runtime/types.ts :: simpleNamespace :: Object . assign ( o , fields ) #0","before":"opaque","after":"absent","replacement":"none","reason":"namespace initialization and protocols use the existing Python dict storage and methods"},
-  {"key":"src/runtime/ops.ts :: imul :: typeOf ( b ) #0","before":"opaque","after":"absent","replacement":[],"reason":"the *= TypeError names its operands by typeName, their tp_name as CPython's: the type read inside typeName; no store"}
+  {"key":"src/runtime/ops.ts :: imul :: typeOf ( b ) #0","before":"opaque","after":"absent","replacement":[],"reason":"the *= TypeError names its operands by typeName, their tp_name as CPython's: the type read inside typeName; no store"},
+  {"key":"src/runtime/ops.ts :: dictCopy :: dictKeyOf ( d , k ) #0","before":"opaque","after":"absent","replacement":"none","reason":"dictCopy clones the storage with each entry's stored hash, as CPython's dict.copy: it reads the stored keys and entries and no longer converts each key back through dictKeyOf; it makes no new kind of store"}
 ],
 "parity": {
   "src/compile.ts :: compile :: analyze ( mod ) #0": {"kind59":"clean","tsc7":"unresolved","reason":"the type graph is deeper than the type-level walk's depth cap (12 levels): the compiler's recursive AST and scope types; TypeScript 5.9's walk keeps a visited set and finished it"},
@@ -2224,7 +2225,7 @@
   "5855fa0f120ed07d": {"decl":"src/runtime/ops.ts :: classAttrOpt","class":"allocates","via":"web/lib-lazy.ts :: get"},
   "e802772dc558145c": {"decl":"src/runtime/ops.ts :: concatBytes","class":"allocates","via":"lib:lib.es5.d.ts :: Uint8ArrayConstructor.new(source)"},
   "ce6d7b4326a4e9c3": {"decl":"src/runtime/ops.ts :: delegateTo","class":"no-new-store"},
-  "3e14ddae36fec0a8": {"decl":"src/runtime/ops.ts :: dictCopy","class":"allocates","via":"web/worker.ts :: obligation: ... ( sources . size ? { sources : [ ... sources ] } : { } ) #0"},
+  "206d4f964783c1aa": {"decl":"src/runtime/ops.ts :: dictCopy","class":"allocates","via":"web/worker.ts :: obligation: ... ( sources . size ? { sources : [ ... sources ] } : { } ) #0"},
   "6d3b08948ff0aba3": {"decl":"src/runtime/ops.ts :: dictGetitem","class":"allocates","via":"src/runtime/ops.ts :: dictMissing"},
   "7b560ba085e0ad96": {"decl":"src/runtime/ops.ts :: dictIter","class":"no-new-store"},
   "9337dee0993dddf0": {"decl":"src/runtime/ops.ts :: dictMissing","class":"allocates","via":"web/lib-lazy.ts :: get"},

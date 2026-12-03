@@ -20,9 +20,24 @@ hash-once Plain 4 same-bytes True
 hash-once Plain 5 round-trip (7, 1)
 hash-once Plain 5 cpython-bytes (7, 1)
 hash-once Plain 5 same-bytes True
-hash-once Iterated 4 round-trip 7
-hash-once Iterated 4 cpython-bytes 7
+hash-once Iterated 4 round-trip (7, 1)
+hash-once Iterated 4 cpython-bytes (7, 1)
 hash-once Iterated 4 same-bytes True
-hash-once Iterated 5 round-trip 7
-hash-once Iterated 5 cpython-bytes 7
+hash-once Iterated 5 round-trip (7, 1)
+hash-once Iterated 5 cpython-bytes (7, 1)
 hash-once Iterated 5 same-bytes True
+disguised class-iter True
+disguised round-trip 4 (['alpha', 'beta'], 'stored')
+disguised cpython-bytes 4 (['alpha', 'beta'], 'stored')
+disguised same-bytes 4 True
+disguised round-trip 5 (['alpha', 'beta'], 'stored')
+disguised cpython-bytes 5 (['alpha', 'beta'], 'stored')
+disguised same-bytes 5 True
+dict.copy dict hashes 0 dict {'a': 1, 'b': 2}
+d.copy() dict hashes 0 {'a': 1, 'b': 2}
+dict.copy colliding dict hashes 0 eqs 0 ['x', 'y', 'one', 'two']
+copy lookups dict y one two 1
+dict.copy Plain hashes 0 dict {'a': 1, 'b': 2}
+d.copy() Plain hashes 0 {'a': 1, 'b': 2}
+dict.copy colliding Plain hashes 0 eqs 0 ['x', 'y', 'one', 'two']
+copy lookups Plain y one two 1

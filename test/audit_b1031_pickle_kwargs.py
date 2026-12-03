@@ -51,9 +51,10 @@ print("newobj_ex", show(lambda: copyreg.__newobj_ex__(Stored, (), Options(mode="
 
 # Fix round: NEWOBJ_EX hashes no keyword key again. The key is a str subclass
 # counting its __hash__ calls; the constructor records the count, and the
-# pickle carries no state. CPython 3.14.10 restores (7, 1): the one hash is
-# the unpickler's own, building the kwargs dict. A dict, or a dict subclass
-# keeping dict's __iter__, is passed with plain `**` (no copy, no rehash).
+# pickle carries no state. CPython 3.14.10 restores (7, 1) for each kind: the
+# one hash is the unpickler's own, building the kwargs dict; the keywords are
+# read from the dict's storage, with no hash again (a subclass with its own
+# __iter__ included).
 hash_calls = []
 
 class Keyword(str):
@@ -96,10 +97,7 @@ FLAGGED = {
 
 def restored(data, kind):
     hash_calls.clear()
-    r = pickle.loads(data).r
-    # (a subclass with its own __iter__ is copied first, hashing its key
-    # again: only the value is pinned for it)
-    return r if kind is not Iterated else r[0]
+    return pickle.loads(data).r
 
 for kind in (dict, Plain, Iterated):
     Flagged.kind = kind
@@ -108,3 +106,63 @@ for kind in (dict, Plain, Iterated):
         print("hash-once", kind.__name__, p, "round-trip", restored(data, kind))
         print("hash-once", kind.__name__, p, "cpython-bytes", restored(bytes.fromhex(FLAGGED[kind][p]), kind))
         print("hash-once", kind.__name__, p, "same-bytes", data.hex() == FLAGGED[kind][p])
+
+# Fix round 2: a dict subclass whose __iter__ is a descriptor giving
+# dict.__iter__ on the class (so a class-level test takes it for dict's) but
+# its own iterator on an instance, and whose __getitem__ uppercases. CPython
+# 3.14.10 restores mode 'stored': the keywords are the stored ones.
+class _IterDescriptor:
+    def __get__(self, obj, cls=None):
+        if obj is None:
+            return dict.__iter__
+        return lambda: iter(list(dict.keys(obj)))
+
+class Disguised(dict):
+    __iter__ = _IterDescriptor()
+    def __getitem__(self, key):
+        return dict.__getitem__(self, key).upper()
+
+class DisguisedStored(Stored):
+    def __getnewargs_ex__(self):
+        return (), Disguised(mode="stored")
+
+DISGUISED = {
+    4: "80049560000000000000008c085f5f6d61696e5f5f948c0f44697367756973656453746f7265649493942968008c094469736775697365649493942981948c046d6f6465948c0673746f72656494739294288c05616c706861948c046265746194657d946806680773622e",
+    5: "80059560000000000000008c085f5f6d61696e5f5f948c0f44697367756973656453746f7265649493942968008c094469736775697365649493942981948c046d6f6465948c0673746f72656494739294288c05616c706861948c046265746194657d946806680773622e",
+}
+y = DisguisedStored(["alpha", "beta"])
+print("disguised class-iter", Disguised.__iter__ is dict.__iter__)
+for p in (4, 5):
+    print("disguised round-trip", p, show(lambda: pickle.loads(pickle.dumps(y, p))))
+    print("disguised cpython-bytes", p, show(lambda: pickle.loads(bytes.fromhex(DISGUISED[p]))))
+    print("disguised same-bytes", p, pickle.dumps(y, p).hex() == DISGUISED[p])
+
+# dict.copy itself reuses each key's stored hash, as CPython 3.14.10's: no
+# __hash__ (nor __eq__, for keys of equal hash) runs again, for a dict and a
+# subclass keeping dict's __iter__.
+eq_calls = []
+
+class Colliding:
+    def __init__(self, v):
+        self.v = v
+    def __hash__(self):
+        hash_calls.append(1)
+        return 42
+    def __eq__(self, other):
+        eq_calls.append(1)
+        return isinstance(other, Colliding) and other.v == self.v
+
+for kind in (dict, Plain):
+    d = kind({Keyword("a"): 1, Keyword("b"): 2})
+    hash_calls.clear()
+    c = dict.copy(d)
+    print("dict.copy", kind.__name__, "hashes", len(hash_calls), type(c).__name__, c)
+    hash_calls.clear()
+    c = d.copy()
+    print("d.copy()", kind.__name__, "hashes", len(hash_calls), c)
+    d = kind({Colliding(1): "x", Colliding(2): "y", 1: "one", True and 2: "two"})
+    hash_calls.clear(); eq_calls.clear()
+    c = dict.copy(d)
+    print("dict.copy colliding", kind.__name__, "hashes", len(hash_calls), "eqs", len(eq_calls), [v for v in c.values()])
+    hash_calls.clear(); eq_calls.clear()
+    print("copy lookups", kind.__name__, c[Colliding(2)], c[1], c[2], len(hash_calls))
