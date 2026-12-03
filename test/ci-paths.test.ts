@@ -1081,6 +1081,23 @@ test("the pin group in a real repository: its diff from master's merge-base deci
   const shadowed = run(master);
   g("tag", "-d", "origin/master");
   assert.deepEqual([shadowed.pin_group, shadowed.full, shadowed.census], ["false", "true", "true"], "a tag named origin/master");
+  // (nor can a tag spelled like the full ref, refs/tags/refs/remotes/origin/master, when the target ref is missing:
+  // only the exact ref counts, so there is no fast path)
+  g("update-ref", "-d", "refs/remotes/origin/master");
+  g("tag", "refs/remotes/origin/master", below);
+  {
+    const event = join(dirname(repo), `${basename(repo)}-tag-event.json`);
+    writeFileSync(event, JSON.stringify({ merge_group: { base_sha: below, head_sha: pins, base_ref: "refs/heads/master" } }));
+    const r = spawnSync(process.execPath, [script], {
+      cwd: repo, encoding: "utf8",
+      env: { ...process.env, CI_PATHS_FILES: "", CI_PATHS_TARGET_FILES: "", GITHUB_EVENT_NAME: "merge_group", GITHUB_EVENT_PATH: event,
+        GITHUB_SHA: pins, GITHUB_REF: "refs/heads/gh-readonly-queue/master/pr-4-x", CI_PR_LABELS: "", CI_PATHS_PINS: "current" },
+    });
+    assert.equal(r.status, 0, r.stderr);
+    const o = Object.fromEntries(r.stdout.trim().split("\n").map((l) => l.split("=") as [string, string]));
+    assert.deepEqual([o.pin_group, o.full, o.census], ["false", "true", "true"], "a tag spelled refs/remotes/origin/master");
+  }
+  g("tag", "-d", "refs/remotes/origin/master");
   // (fails closed: with no origin/master to take a merge-base from, or no base_ref in the event, no fast path, even
   // where the group's own diff from base_sha is the pins alone)
   for (const [tip, baseRef] of [[null, "refs/heads/master"], [below, null]] as const) {
