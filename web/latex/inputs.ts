@@ -77,7 +77,8 @@ export function engineInputs(docPath: string, known: Map<string, Known>, relativ
  * matches them, whatever their case. */
 export function citesDiffer(a: Cited | undefined, b: Cited | undefined): boolean {
   if (!a || !b) return false;
-  const set = (c: Cited) => [...new Set(c.keys.map((k) => k.toLowerCase()))].sort().join(",");
+  // (in order: BibTeX lists entries that sort the same in the order the .aux cites them)
+  const set = (c: Cited) => [...new Set(c.keys.map((k) => k.toLowerCase()))].join(",");
   return a.all !== b.all || set(a) !== set(b);
 }
 
@@ -102,7 +103,7 @@ export function renderInputs<R extends { cites?: Cited }>(make: (cited?: Cited) 
 /** The keys a .bbl is made for from a render's: its own, or, when it cited more different keys than the render records
  * (render.mjs CITE_KEYS, a problem said), every entry, as \nocite{*}: none cited is left out. */
 export function citesWanted(c: Cited | undefined): Cited | undefined {
-  return c?.over ? { all: true, keys: [] } : c;
+  return c?.over ? { all: true, keys: c.keys } : c;
 }
 
 export function admitInput(bytes: Uint8Array, kept: number, count: number, b = INPUT_BOUNDS): Known {

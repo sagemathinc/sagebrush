@@ -522,7 +522,7 @@ class Renderer {
         case "s": s += this.mathStr(n.kids, row); break;
         case "v": s += "\\texttt{" + n.text.replace(/[\\{}$&#^_%~]/g, (c) => "\\" + (c === "\\" ? "backslash " : c === "~" ? "textasciitilde " : c === "^" ? "textasciicircum " : c)) + "}"; break;
         case "L": this.label(n.key); break;
-        case "R": { const ref = this.resolveRef(n, true); s += "\\text{" + ref.replace(/[\\{}$&#^_%~]/g, "") + "}"; break; }
+        case "R": { this.cited(n); const ref = this.resolveRef(n, true); s += "\\text{" + ref.replace(/[\\{}$&#^_%~]/g, "") + "}"; break; }
         case "S": {
           const st = stateOf(this.sageStates, n.n, n.it, this.opts.run);
           this.sageSeen(n.n); this.magmaUsed(n.it);
@@ -1067,7 +1067,7 @@ class Renderer {
       if (k === "*") c.all = true;
       else if (c.keys.has(low)) continue;
       else if (c.keys.size < CITE_KEYS) c.keys.set(low, k);
-      else if (!c.over) { c.over = true; if (this.problems.length < 500) this.problems.push({ kind: "cites", name: k, ...this.where() }); }
+      else if (!c.over) { c.over = true; this.problems.push({ kind: "cites", name: k, ...this.where() }); }   // (past the 500 problems too: never silent)
     }
   }
   bibliography(n, ctx, flow) {

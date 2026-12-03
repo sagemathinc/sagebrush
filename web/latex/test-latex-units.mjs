@@ -1343,6 +1343,33 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     const r = live(new Engine(), doc(pre + "\\nocite{" + ks(CITE_KEYS + 1) + "}See \\sourcecite{tr}.", "\\newcommand{\\sourcecite}[1]{\\cite{#1}}\n"), 1, true), t = plain(r.chunks.join(""));
     check("bib-cite-keys-over-" + nm, /See \[\d+\]\./.test(t) && /Bob Writer/.test(t) && /Knuth/.test(t) && (nm === "macro" ? r.problems.some((p) => p.kind === "cites") : true), { t: t.slice(0, 200), probs: r.problems.slice(0, 3) });
   }
+  // (Codex's fourth review, each against BibTeX 0.99d plain and pdfLaTeX: a \cite in math is cited (both
+  //  listed; the number shown in the math itself is backlog, see the PR); entries that sort the same keep the .aux's order (b cited before \latercite's a: b [1], a [2]); a parent
+  //  declared Proc and cross-referenced as proc is "In Tan [n]", never [?])
+  const mathC = plain(live(new Engine(), doc("See $x\\cite{tr}$. Also see \\cite{knuth84}."), 1, true).chunks.join(""));
+  check("bib-cite-in-math", /Also see \[1\]\./.test(mathC) && /\[2\] Bob Writer/.test(mathC) && /\[1\] Donald E\. Knuth/.test(mathC), mathC.slice(0, 300));
+  const TIE = "@book{a, author={Same Author}, title={Same}, publisher={P}, year=2000, note={A}}\n@book{b, author={Same Author}, title={Same}, publisher={P}, year=2000, note={B}}\n";
+  const KT = new Map([["/ex/paper.bbl", { absent: true }], ["/ex/refs.bib", { text: TIE }]]);
+  const liveK = (known, main) => renderInputs((cited) => engineInputs("/ex/paper.tex", known, false, main, B.bblFor, cited),
+    (ei) => new Engine().update(main, { cold: true, inputs: { files: ei.files, resolve: ei.resolve, jobname: ei.jobname, version: inputsVersion(ei, 1) } })).r;
+  const tie = plain(liveK(KT, doc("First \\cite{b}, then \\latercite.", "\\newcommand{\\latercite}{\\cite{a}}\n")).chunks.join(""));
+  check("bib-tie-keeps-cite-order", /First \[1\], then \[2\]\./.test(tie) && /\[1\][^\[]*B\./.test(tie) && /\[2\][^\[]*A\./.test(tie), tie.slice(0, 400));
+  const CRX = "@inproceedings{c1, author={Ann Tan}, title={One}, crossref={proc}, pages={1--2}}\n@inproceedings{c2, author={Bo Tan}, title={Two}, crossref={proc}, pages={3--4}}\n@proceedings{Proc, editor={Eve Tan}, title={The Proceedings}, year=2001, publisher={P}}\n";
+  const crx = plain(liveK(new Map([["/ex/paper.bbl", { absent: true }], ["/ex/refs.bib", { text: CRX }]]), doc("See \\cite{c1,c2}.")).chunks.join(""));
+  check("bib-crossref-case", (crx.match(/In Tan \[\d\]/g) || []).length === 2 && !/\?/.test(crx), crx.slice(0, 500));
+  // (past the bound: a key cited within it keeps its spelling, Early for early, so it resolves; the "cites" problem said
+  //  even past the 500 problems)
+  const EL = "@misc{early, author={Ed Early}, title={E}, year=2000}\n@misc{late, author={Lu Late}, title={L}, year=2001}\n";
+  const over = liveK(new Map([["/ex/paper.bbl", { absent: true }], ["/ex/refs.bib", { text: EL }]]), doc("Early \\cite{Early}. \\nocite{" + ks(CITE_KEYS) + "}"));
+  const overT = plain(over.chunks.join(""));
+  check("bib-cite-keys-over-keeps-spelling", /Early \[\d+\]\./.test(overT) && over.problems.some((p) => p.kind === "cites"), overT.slice(0, 200));
+  const noisy = new Engine().update(doc("\\unknowncmd ".repeat(500) + "\\nocite{" + ks(CITE_KEYS + 1) + "}"), { cold: true });
+  check("bib-cite-keys-said-past-500-problems", noisy.problems.length > 500 && noisy.problems.some((p) => p.kind === "cites"), noisy.problems.length);
+  // (unclosed fields: each "{"'s "}" found once, so 20,000 malformed entries read in one pass, the valid one after them
+  //  still read)
+  const bad20 = "@article{bad, title = {Unclosed\n".repeat(20000) + "@misc{good, title={Good}}\n";
+  const t0 = performance.now(), pb = B.parseBib(bad20), dt = performance.now() - t0;
+  check("bib-unclosed-linear", pb.entries.get("good")?.fields.get("title") === "Good" && dt < 3000, Math.round(dt));
   // (17 .bib files, each read: a key in the last one gets its entry)
   const many = new Map([["/ex/paper.bbl", { absent: true }]]);
   for (let k = 1; k <= 17; k++) many.set("/ex/b" + k + ".bib", { text: "@misc{k" + k + ", author={Ann Author" + k + "}, title={T" + k + "}, year=2000}" });

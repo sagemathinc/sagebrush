@@ -35,12 +35,14 @@ export function parseBib(text: string, bib: Bib = newBib()): Bib {
   const nextEntry = (j: number) => { const re = /\n[ \t]*@[A-Za-z]/y; re.lastIndex = j; return re.test(text); };
   // (the index of the "}" closing the "{" at `at`, or where an unclosed one ends)
   // (as BibTeX: an "@" inside braces is text; only a group that never closes ends at the next line starting an entry)
+  // (each "{"'s "}" found once for the whole text, so many unclosed groups cost one pass, not one each)
+  let match: Int32Array | null = null;
   const balanced = (at: number) => {
-    let d = 0;
-    for (let j = at; j < n; j++) { if (text[j] === "{") d++; else if (text[j] === "}" && --d === 0) return j; }
-    d = 0; for (let j = at; j < n; j++) { if (text[j] === "{") d++; else if (text[j] === "}" && --d === 0) return j; else if (nextEntry(j)) return j; }
-    return n;
-  };;
+    if (!match) { match = new Int32Array(n).fill(-1); const st: number[] = []; for (let j = 0; j < n; j++) { if (text[j] === "{") st.push(j); else if (text[j] === "}" && st.length) match[st.pop()!] = j; } }
+    if (match[at] >= 0) return match[at];
+    const re = /\n[ \t]*@[A-Za-z]/g; re.lastIndex = at; const m = re.exec(text);
+    return m ? m.index : n;
+  };
   const value = (): string => {
     let out = "";
     for (;;) {
@@ -337,6 +339,8 @@ export function bibToBbl(bibs: string[], cited: { all: boolean; keys: string[] }
     // (the parent's fields the child lacks, as BibTeX gives them: its title is the parent's own, never the child's booktitle)
     if (parent) { for (const [k, v] of parent.fields) if (!fields.has(k) && k !== "crossref") fields.set(k, v); }
     if (!parent || !listed.has(p!.toLowerCase())) fields.delete("crossref");
+    // (the parent's \bibitem key, as it is listed, whatever the case the child's crossref wrote: "In ... \cite{Proc}")
+    else fields.set("crossref", asCited.get(p!.toLowerCase()) ?? parent.key);
     const ent = { type: e.type, key: asCited.get(lk) ?? e.key, fields };
     return { ent, sort: sortKey(ent) };
   });
