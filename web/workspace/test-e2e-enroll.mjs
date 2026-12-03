@@ -26,7 +26,7 @@ const J = JSON.stringify;
 
 // ---- the server: the sync Worker with the E2E routes on
 const SITE = "https://sagebrush.test";
-const A = "e7701100-0001-4e2e-8e2e-e2e2e2e2e201", Bacct = "e7701100-0002-4e2e-8e2e-e2e2e2e2e202", C = "e7701100-0003-4e2e-8e2e-e2e2e2e2e203";
+const A = "e7701100-0001-4e2e-8e2e-e2e2e2e2e201", Bacct = "e7701100-0002-4e2e-8e2e-e2e2e2e2e202", C = "e7701100-0003-4e2e-8e2e-e2e2e2e2e203", D = "e7701100-0004-4e2e-8e2e-e2e2e2e2e204";
 const script = execFileSync("bun", ["build", join(here, "../sync/test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8", maxBuffer: 64 << 20 });
 const plan = { storage_bytes: 1 << 30, max_file_bytes: 1 << 20, sync: { enabled: true, version_bytes: 1 << 20, read_bytes_per_day: 1 << 30 } };
 const rl = (id) => ({ SYNC_PREAUTH: { namespace_id: id, simple: { limit: 1_000_000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "8" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "9" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ADMIN_LIMIT: { namespace_id: "7" + id, simple: { limit: 1_000_000, period: 60 } } });
@@ -35,7 +35,7 @@ const mf = new Miniflare(convertV4MiniflareOptions({
     modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"],
     name: "on", routes: ["sagebrush.test/*"], outboundService: async () => Response.json(plan), ratelimits: rl("4311"),
     durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } },
-    bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", COCALC_ORIGIN: "https://cocalc.test", COCALC_CLIENT_SECRET: "client-secret", PURGE_KEY: "purge-key", LIMITS_KEY: "limits-key", SYNC_ACCOUNTS: [A, Bacct, C].join(","), SYNC_E2E: "1", SYNC_TEST_PIN_MS: "1000" },
+    bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", COCALC_ORIGIN: "https://cocalc.test", COCALC_CLIENT_SECRET: "client-secret", PURGE_KEY: "purge-key", LIMITS_KEY: "limits-key", SYNC_ACCOUNTS: [A, Bacct, C, D].join(","), SYNC_E2E: "1", SYNC_TEST_PIN_MS: "1000" },
   }],
 }));
 const db = await mf.getD1Database("SHARE_DB", "on");
@@ -47,7 +47,7 @@ const db = await mf.getD1Database("SHARE_DB", "on");
 const at = (path, init = {}) => dispatch(mf, SITE + path, { redirect: "manual", ...init });
 const signIn = async (id) => (await at("/auth/dev", { method: "POST", headers: { origin: SITE, "content-type": "application/json" }, body: J({ token: "dev-token", account_id: id }) })).headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
 const sessions = {};
-for (const [k, id] of Object.entries({ A, B: Bacct, C })) {
+for (const [k, id] of Object.entries({ A, B: Bacct, C, D })) {
   sessions[k] = await signIn(id);
   ok((await at("/api/sync/v1/enable", { method: "POST", headers: { cookie: sessions[k], origin: SITE, "content-type": "application/json" }, body: "{}" })).status === 200, `(sync on for ${k})`);
 }
@@ -80,7 +80,7 @@ window.transport = (as, f = {}) => async (method, path, body) => {
   const r = await fetch(path, { method, headers: { "x-test-as": as, ...(body === undefined ? {} : { "content-type": "application/json" }) }, body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body) });
   return { status: r.status, json: await r.json().catch(() => ({})) };
 };
-window.idOf = async (as) => e2eAccountOf(await accountHash(${J({ A, B: Bacct, C })}[as]));
+window.idOf = async (as) => e2eAccountOf(await accountHash(${J({ A, B: Bacct, C, D })}[as]));
 window.fast = { pollMs: 50, waitMs: 8000 };
 window.ready = true;</script>`;
 const handler = async (req, res) => {
@@ -326,6 +326,7 @@ try {
   ok(typeof cRace.ok?.device === "string" && race.ok?.paused === null && race.ok?.again === null,
     "N: a Start over while a load's reconciliation is paused on the network wins: the paused load and the next find no device", { cRace, race });
 
+
   // ---- William's demo pairing: N in Firefox, E in Chromium (Playwright's Firefox, when PLAYWRIGHT names its index.mjs;
   // FIREFOX, optionally, its executable)
   if (process.env.PLAYWRIGHT) {
@@ -417,6 +418,50 @@ try {
       const a = tx.objectStore("devices").get("acct"), b = tx.objectStore("pins").get("acct"); tx.oncomplete = () => { const out = { v: d.version, stores: [...d.objectStoreNames], dev: a.result, pin: b.result }; d.close(); ok(out); }; }; });
   })()`);
   ok(upg.v === 2 && upg.stores.includes("pending") && upg.dev?.marker === 1 && upg.pin?.seq === 3, "a version 1 database opens as version 2: the pending store added, devices and pins untouched", upg);
+  // ---- the "gone" erase is a compare-and-delete: another entry takes h+1, and while the losing N's reconciliation is
+  //      paused on the chain (after it read its record) the person chooses Start over and begins a new setup; the
+  //      paused reconciliation must not erase the new setup's record
+  // (on its own account D: every record is keyed by account, so the shared origins' other rows are untouched)
+  const mkD = await PE.ev(`code(async () => { const r = await K.DeviceKeys.create("laptop", await idOf("D"), transport("D")); await r.confirm(); window.keysD = r.keys; return true; })`);
+  ok(mkD.ok === true, "(E: encryption on for account D)", mkD);
+  const PGw = await open(ON);
+  const PGl = await open(ON2);
+  const sGl = await PGl.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("loser", await idOf("D"), transport("D")); return req.session; })`);
+  const sGw = await PGw.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("winner", await idOf("D"), transport("D")); return req.session; })`);
+  const PEg = await open(OE);
+  const eGw = PE.ev(`code(async () => { window.apGw = await keysD.approveEnrollment(${J(sGw.ok)}, fast); await apGw.code(fast); await apGw.approve(); return true; })`);
+  const eGl = PEg.ev(`code(async () => { const k = await K.DeviceKeys.load(await idOf("D"), transport("D")); window.apGl = await k.approveEnrollment(${J(sGl.ok)}, fast); await apGl.code(fast); await apGl.approve(); return true; })`);
+  await PGl.ev(`code(() => req.code(fast))`); await PGw.ev(`code(() => req.code(fast))`);
+  await eGw; await eGl;
+  await PGl.ev(`code(() => req.approved(fast))`); await PGw.ev(`code(() => req.approved(fast))`);
+  const cGw = await PE.ev(`code(() => apGw.complete(fast))`);
+  const cGl = await PEg.ev(`code(() => apGl.complete(fast))`);
+  await PGl.ev(`code(async () => {
+    const base = transport("D");
+    let reached, chains = 0;
+    window.reachedGone = new Promise((r) => { reached = r; });
+    window.gateGone = new Promise((r) => { window.releaseGone = r; });
+    // (load reads the chain once before it reads the record, and reconcileN once after: pause the second)
+    const t = async (...a) => { if (String(a[1]).includes("/chain?from=0") && ++chains === 2) { reached(); await window.gateGone; } return base(...a); };
+    window.loadGone = K.DeviceKeys.load(await idOf("D"), t).then((k) => k === null ? null : "device", (e) => "error:" + e.code);
+    return true;
+  })`);
+  const gone2 = await PGl.ev(`code(async () => {
+    await reachedGone;
+    const id = await idOf("D");
+    await K.startOverEnrollment(id);
+    window.next = await K.DeviceKeys.enroll("next", id, transport("D"));
+    releaseGone();
+    const paused = await loadGone;
+    const db = await new Promise((ok, no) => { const r = indexedDB.open("sagebrush-e2e-v1"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+    const rec = await new Promise((ok, no) => { const q = db.transaction("pending").objectStore("pending").get("N:" + id); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
+    db.close();
+    const kept = rec?.session === next.session;
+    await next.cancel();
+    return { paused, kept };
+  })`);
+  ok(typeof cGw.ok?.device === "string" && cGl.code === "stale" && gone2.ok?.paused === null && gone2.ok?.kept === true,
+    "N: a reconciliation that finds another entry at h+1 erases only its own record: a new setup begun while it waited is kept", { cGw, cGl, gone2 });
 } finally {
   await B.close?.();
   for (const s of servers) s.close();
