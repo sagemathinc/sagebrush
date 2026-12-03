@@ -572,6 +572,10 @@ outputs.latex_budget = event === "pull_request" && matches(latexBudgetPaths);
 // for a public repository).  Elsewhere it follows node and engine_full as before.  A pull request that doesn't rebuild
 // the engine runs it on the published pins, which are its engine byte for byte.
 outputs.node_tests = outputs.node || outputs.engine_full || event === "pull_request";
+// The census job on every pull request too, light or not (@sagebrush, Dec 3 2026): seconds, with no build, and it
+// was 33 of 80 failed merge groups on Dec 2-3, each a failure its pull request could have shown (a web/ test the
+// temp-dir census refused, an allowed unsafe item changed without its inventory) had light CI not skipped it.
+if (event === "pull_request") outputs.census = true;
 outputs.pr_light = prLight;
 // The desktop app's build in app.yml (its page, then Linux, macOS and Windows: about 27 job-minutes) under PR CI light:
 // a light pull request builds it only when it changes the app itself (app/, the pins it bundles, app.yml); its merge
