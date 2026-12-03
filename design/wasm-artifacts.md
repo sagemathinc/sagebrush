@@ -651,8 +651,9 @@ were byte-identical (`sagebrush-engine.wasm` ec66b44b..., `sagebrush-mp.wasm` e1
 9d1e3679..., `sagebrush-raster.wasm` aadebee9..., `sagebrush-skltree.wasm` 4e27f951...).
 
 **The rule, "wasm-source v2"** (`scripts/wasm-modules.mjs`: `SOURCE_TAG`, `SOURCE_EXCLUDE`, `SOURCE_PATHSPECS`):
-- each source path's id is its object id, as in v1, unless something under it is excluded;
-- then it is "x" and the sha256 of its `git ls-tree -r -z` listing without the excluded entries;
+- a file's id is its object id, as in v1;
+- a directory's id is always "x" and the sha256 of its `git ls-tree -r -z` listing without the excluded entries, even
+  when nothing under it is excluded, so a crate's first `tests/` added or its last removed leaves the id unchanged;
 - excluded means `^engine/[^/]+/tests/`: a crate's own `tests/` directory, nothing deeper (`src/tests/` is compiled
   with the crate and still counts), and nothing else.
 

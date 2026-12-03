@@ -382,6 +382,12 @@ test("pins: the cloud's reading of core's v2 source equals core's own sourceOf, 
   assert.notEqual(step("a tests dir inside src"), seen.at(-2));
   put("scripts/build-engine.mjs", "// builder 2\n");
   assert.notEqual(step("a builder edited"), seen.at(-2));
+  // (crossing zero excluded entries, both ways: the last tests/ removed, then a first one added, change neither)
+  const s5 = seen.at(-1);
+  g("rm", "-rq", "engine/foo/tests", "engine/bar/tests");
+  assert.equal(step("every tests/ removed"), s5);
+  put("engine/bar/tests/first.rs", "// first again\n");
+  assert.equal(step("a first tests/ added"), s5);
   // (the mirror's exclusion is core's, character for character)
   assert.equal(EXCLUDE_V2.source, core.SOURCE_EXCLUDE.source);
   assert.equal(core.SOURCE_TAG, "wasm-source v2");

@@ -444,6 +444,14 @@ async function selfTest() {
       rmSync(join(sv, "engine/foo/tests"), { recursive: true });
       const s3 = sourceOf(sv);
       await pass("a crate's whole tests/ removed: the same source", async () => commit("rm tests") === s3);
+      rmSync(join(sv, "engine/bar/tests"), { recursive: true });
+      await pass("the last crate's tests/ removed (nothing excluded any more): the same source", async () => commit("rm last tests") === s3);
+      mkdirSync(join(sv, "engine/foo/tests"), { recursive: true });
+      put("engine/foo/tests/again.rs", "#[test] fn a() {}\n");
+      await pass("a first tests/ added again (something excluded once more): the same source", async () => commit("first tests") === s3);
+      mkdirSync(join(sv, "engine/bar/tests/deep"), { recursive: true });
+      put("engine/bar/tests/deep/u.rs", "#[test] fn u() {}\n");
+      await pass("...and another crate's back: the same source", async () => commit("bar tests back") === s3);
       // the engine cache's key: an uncommitted change to the tests is no change to the source; one to src is
       const { sourceKey } = await import("./engine-cache.mjs");
       const k0 = sourceKey(sv, {});

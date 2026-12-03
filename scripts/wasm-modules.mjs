@@ -58,9 +58,10 @@ export const SOURCE_EXCLUDE = /^engine\/[^/]+\/tests\//;
 // (the same, as git pathspecs: for a tree's uncommitted changes to its source)
 export const SOURCE_PATHSPECS = [...SOURCE_PATHS, ":(exclude,glob)engine/*/tests/**"];
 const gitOut = (root, args) => execFileSync("git", ["-C", root, ...args], { encoding: "utf8", maxBuffer: 1 << 30, stdio: ["ignore", "pipe", "pipe"] });
-// The id of each source path at `rev`, in SOURCE_PATHS order: "-" when absent; its object id when nothing under it is
-// excluded; otherwise "x" and the sha256 of its recursive listing (mode, type, object id and path, NUL-separated, as
-// git ls-tree -r -z writes it) without the excluded entries.
+// The id of each source path at `rev`, in SOURCE_PATHS order: "-" when absent; a file's object id; a directory's "x"
+// and the sha256 of its recursive listing (mode, type, object id and path, NUL-separated, as git ls-tree -r -z writes
+// it) without the excluded entries.  Always the listing for a directory, never its tree id when nothing is excluded:
+// else a crate's first tests/ added, or its last removed, would change the id while every kept entry stays the same.
 export function sourceIds(root, rev) {
   return SOURCE_PATHS.map((p) => {
     let id;
@@ -72,7 +73,7 @@ export function sourceIds(root, rev) {
     if (gitOut(root, ["cat-file", "-t", id]).trim() !== "tree") return id;
     const entries = gitOut(root, ["ls-tree", "-r", "-z", rev, "--", p]).split("\0").filter(Boolean);
     const kept = entries.filter((e) => !SOURCE_EXCLUDE.test(e.slice(e.indexOf("\t") + 1)));
-    return kept.length === entries.length ? id : "x" + createHash("sha256").update(kept.join("\0")).digest("hex");
+    return "x" + createHash("sha256").update(kept.join("\0")).digest("hex");
   });
 }
 // The committed source at `rev`, as pins.json records it: the sha256 of its paths' object ids.  null when `root` is

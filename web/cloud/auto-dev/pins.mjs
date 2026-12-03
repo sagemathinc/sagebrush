@@ -54,9 +54,11 @@ export function sourceAt(git, rev) {
   const tag = tags[0], h = createHash("sha256").update(`${tag}\n`);
   for (const p of paths) {
     let id = git.revParse(`${rev}:${p}`);
+    // (v2: a directory's id is always its listing less the excluded entries, as core's sourceIds; a file keeps its
+    // object id.  A directory is a path whose listing names anything but the path itself.)
     if (tag.endsWith("v2") && id !== "-") {
-      const entries = git.lsTree(rev, p), kept = entries.filter((e) => !EXCLUDE_V2.test(e.slice(e.indexOf("\t") + 1)));
-      if (kept.length !== entries.length) id = "x" + createHash("sha256").update(kept.join("\0")).digest("hex");
+      const entries = git.lsTree(rev, p), pathOf = (e) => e.slice(e.indexOf("\t") + 1);
+      if (entries.some((e) => pathOf(e) !== p)) id = "x" + createHash("sha256").update(entries.filter((e) => !EXCLUDE_V2.test(pathOf(e))).join("\0")).digest("hex");
     }
     h.update(`${p} ${id}\n`);
   }
