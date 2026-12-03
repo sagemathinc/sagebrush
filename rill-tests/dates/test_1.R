@@ -373,3 +373,13 @@ names(w + matrix(1i))
 names(w - matrix(1i))
 names(matrix(1i) + w)
 names(wd + matrix(1i))
+#-- date-minus-table-error
+t <- table(c("a", "b", "b"))
+as.Date(0) - t
+#-- date-minus-asis-error
+as.Date(0:1) - I(1)
+#-- date-plus-table-labels
+t <- table(c("a", "b", "b"))
+as.Date(0) + t
+t + as.Date(0)
+as.Date(c(0, 1)) + t

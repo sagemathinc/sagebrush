@@ -452,7 +452,12 @@ def print_value(x, write, opts, quote=True):
             with _print_reservation(out):
                 fmt.print_value(out, write, opts, quote=quote)
 
-        _formatted(x, ("",), printer=print_dates, na_text=None if quote else "<NA>")
+        # (a one-dimensional array's dimnames are its names, as names() reads them: as.Date(0) + table(c("a", "b"))
+        # prints a and b over its dates, R 4.5.3)
+        from .access import names_or_1d
+        nm = names_or_1d(x) if x.attrs and "dim" in x.attrs and len(x.attrs["dim"].data) == 1 else None
+        shown = RVector(x.type, x.data, {"names": nm}) if isinstance(nm, RVector) and nm.type == "character" else x
+        _formatted(shown, ("",), printer=print_dates, na_text=None if quote else "<NA>")
     elif has_class(x, "difftime"):
         unit = x.attrs["units"].data[0]
         if not x.data:
@@ -516,6 +521,9 @@ def arithmetic(sess, call, args):
         raise _method(call, name, 'binary %s is not defined for "Date" objects' % op)
     if op == "-" and not _is_date(x):
         raise _method(call, name, 'can only subtract from "Date" objects')
+    if op == "-" and not _is_date(y) and isinstance(y, RVector) and y.attrs and "class" in y.attrs:
+        # (-.Date subtracts only plain numbers: a table or I(1) is its error, R 4.5.3)
+        raise _method(call, name, 'can only subtract numbers from "Date" objects')
     if op == "-" and _is_date(y):
         within = Lang(sym("difftime"), [(None, sym("e1")), (None, sym("e2")), ("units", chr_(["days"]))])
         return _in_unit(_seconds_between(sess, x, y, within, name, "difftime"), "days")

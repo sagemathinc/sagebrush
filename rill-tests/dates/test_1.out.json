@@ -977,6 +977,24 @@
    "status": 0,
    "stderr": "Warning message:\nIn unclass(e1) + unclass(e2) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn unclass(as.Date(e1)) - e2 :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn unclass(e1) + unclass(e2) :\n  Recycling array of length 1 in array-vector arithmetic is deprecated.\n  Use c() or as.vector() instead.\nWarning message:\nIn unclass(e1) + unclass(e2) :\n  Recycling array of length 1 in vector-array arithmetic is deprecated.\n  Use c() or as.vector() instead.\n",
    "stdout": "[1] \"a\" \"b\"\n[1] \"a\" \"b\"\nNULL\n[1] \"a\" \"b\"\n"
+  },
+  {
+   "id": "date-minus-table-error",
+   "status": 1,
+   "stderr": "Error in `-.Date`(as.Date(0), t) : \n  can only subtract numbers from \"Date\" objects\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-minus-asis-error",
+   "status": 1,
+   "stderr": "Error in `-.Date`(as.Date(0:1), I(1)) : \n  can only subtract numbers from \"Date\" objects\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-plus-table-labels",
+   "status": 0,
+   "stderr": "",
+   "stdout": "           a            b \n\"1970-01-02\" \"1970-01-03\" \n           a            b \n\"1970-01-02\" \"1970-01-03\" \n           a            b \n\"1970-01-02\" \"1970-01-04\" \n"
   }
  ],
  "file": "rill-tests/dates/test_1.R",
