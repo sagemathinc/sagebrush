@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { clearPress, pressAction, PRESS_GRACE, PRESS_KILL } from "../src/prompt-press";
+import { clearPress, PressGate, pressAction, PRESS_GRACE, PRESS_KILL } from "../src/prompt-press";
 
 // The prompt's Ctrl-C while an input runs (src/prompt-press.ts), without a terminal: its races played step by step.
 // The word is the interrupt word's bit 0 (Ctrl-C) and bit 2 (a soft stop), which a press must leave.
@@ -36,4 +36,39 @@ test("presses: within the grace one press, then a second unseen one ends the pro
   assert.equal(pressAction(true, PRESS_KILL - 1, 0), "die");
   assert.equal(pressAction(true, PRESS_KILL, 0), "set");
   assert.equal(pressAction(false, PRESS_GRACE, 0), "set");
+});
+
+test("the gate: a press in an input's last moment, which it never saw, is gone when it ends", () => {
+  const gate = new PressGate();
+  gate.intr = word();
+  gate.inputStarts();
+  // (a first press the input sees and consumes)
+  assert.equal(gate.press(0), "set");
+  Atomics.and(gate.intr, 0, ~1);
+  // (a new press past the grace, in the input's last moment: set, and the input ends without seeing it)
+  assert.equal(gate.press(PRESS_GRACE + 500), "set");
+  assert.equal(Atomics.load(gate.intr, 0) & 1, 1);
+  gate.inputEnded();
+  assert.equal(Atomics.load(gate.intr, 0) & 1, 0);
+});
+
+test("the gate: a press left set before an input starts is cleared by its start, the soft-stop bit kept", () => {
+  const gate = new PressGate();
+  gate.intr = word();
+  Atomics.or(gate.intr, 0, 1 | 4);
+  gate.inputStarts();
+  assert.equal(Atomics.load(gate.intr, 0), 4);
+});
+
+test("the gate: no word yet is SIGINT's default; a double tap is one press; a second unseen one is 'die'", () => {
+  const gate = new PressGate();
+  assert.equal(gate.press(0), "die");
+  gate.intr = word();
+  assert.equal(gate.press(10_000), "set");
+  assert.equal(gate.press(10_050), "merge");
+  assert.equal(gate.press(10_000 + PRESS_GRACE + 1), "die");
+  // (last carries across inputs: a double tap's second tap after the next input started is still the first's)
+  gate.inputEnded();
+  gate.inputStarts();
+  assert.equal(gate.press(10_000 + 10), "merge");
 });
