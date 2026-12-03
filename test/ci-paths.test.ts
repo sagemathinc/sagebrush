@@ -222,7 +222,7 @@ test("Python tests invoked by checks select node, derived from this checkout's w
 
 test("engine-cpython runs on pull requests that touch the CPython package's inputs (#113 -> #132)", () => {
   const cp = (files: string[]) => classify(files).engine_cpython;
-  for (const f of ["lib/_sage_nf.py", "engine/py/test_audit.py", "engine/classgroup/src/proof.rs", "engine/py/python/sagebrush/nf.py", "sage-tests/test_numberfield.sage", "test/limit-sites/lib/_sage_nf.py.json", "test/limit-sites.json", "scripts/sync-python-package.sh", "engine/Cargo.lock", ".github/workflows/ci.yml", "somewhere/new.txt"])
+  for (const f of ["lib/_sage_nf.py", "engine/py/test_audit.py", "engine/classgroup/src/proof.rs", "engine/py/python/sagebrush/nf.py", "sage-tests/test_numberfield.sage", "test/limit-sites/lib/_sage_nf.py.json", "test/limit-sites.json", "scripts/sync-python-package.sh", "scripts/docs-index-lines.mjs", "engine/Cargo.lock", ".github/workflows/ci.yml", "somewhere/new.txt"])
     assert.equal(cp([f]), "true", f);
   // every other file the job runs or its tests read, each of which is a
   // known path that would otherwise select false (#133's review: astra2
@@ -563,6 +563,7 @@ test("the full tier on a pull request: the full-ci label, or a sync, sharing, se
     "web/share/files.ts", "web/share-client/upload.ts", "web/csp.ts", "web/csp-policy.mts", "web/safe-html.ts",
     "web/cloud/share/server.ts", "web/cloud/share/migrations/0009_remotes.sql", "web/cloud/remote/relay.ts",
     "web/cloud/mirror/account.ts", "web/cloud/lti/launch.ts", "web/cloud/support/support.ts", "web/cloud/sync/server.ts", "web/cloud/site/src/index.ts", "web/cloud/files/src/prod.ts", "web/cloud/fund/ledger.ts", "web/cloud/portable/cli.ts", "web/cloud/deploy/gates.mjs", "web/cloud/auto-dev/plan.mjs", "web/cloud/ci-portable.sh",
+    "web/cloud/keys/allow.ts", "web/cloud/fleet/person.ts",
     "web/workspace/agent-chat/mirror-format.ts",
     "web/workspace/export/run.ts", "web/workspace/db.ts", "web/workspace/api.ts", "web/workspace/migrate.ts", "web/board/export.ts",
     "web/latex/save.ts", "scripts/check-export-size.mjs",
@@ -994,7 +995,8 @@ test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps only chec
   assert.equal(on.pr_light, "true");
   assert.equal(off.pr_light, "false");
   // (on: every selection off but the size inputs, which run checks, size-base and the measured gate, and the build)
-  const kept = new Set(["size_inputs", "wasm_build", "pr_light", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "docs_only", "app_only", "optional_only", "long"]);
+  // (node_tests: every pull request, light or not; William, Dec 2 2026)
+  const kept = new Set(["size_inputs", "wasm_build", "pr_light", "node_tests", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "docs_only", "app_only", "optional_only", "long"]);
   for (const [k, v] of Object.entries(on)) if (!kept.has(k)) assert.ok(v === "false" || v === "[]" || v === "", `${k}=${v}`);
   assert.deepEqual([on.size_inputs, on.wasm_build], ["true", off.wasm_build]);
   // (off: unset, "false", "1" or "TRUE" are no switch)
@@ -1012,4 +1014,41 @@ test("app_build: a light pull request builds the desktop app only when it change
   assert.equal(classify(["web/index.html"]).app_build, "true");
   assert.equal(classify(["web/index.html"], "full-ci", { CI_PR_LIGHT: "true" }).app_build, "true");
   assert.equal(classify(["web/index.html"], "", { CI_PR_LIGHT: "true", GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" }).app_build, "true");
+});
+
+test("node-tests (with the former engine-node) runs on every pull request (William, Dec 2 2026), light or not, docs-only too; elsewhere it follows node and engine_full", () => {
+  const run = (event: string, ref: string, files: string, env: Record<string, string> = {}) => {
+    const list = join(dir, "files.txt");
+    writeFileSync(list, files);
+    const r = spawnSync(process.execPath, [script], { encoding: "utf8", env: { ...process.env, CI_PATHS_FILES: list, GITHUB_EVENT_NAME: event, GITHUB_REF: ref, CI_PR_LABELS: "", CI_LONG: "", CI_PR_LIGHT: "", CI_QUEUE_TESTED: "", CI_PATHS_PINS: "current", ...env } });
+    assert.equal(r.status, 0, r.stderr);
+    return Object.fromEntries(r.stdout.trim().split("\n").map((l) => l.split("=") as [string, string]));
+  };
+  for (const [files, env] of [
+    ["README.md\ndesign/notes.md\n", {}],
+    ["engine/poly/src/lib.rs\n", {}],
+    ["web/board/board.ts\n", {}],
+    ["lib/_sage_ffmat.py\n", { CI_PR_LIGHT: "true" }],
+  ] as const) {
+    const o = run("pull_request", "refs/pull/1/merge", files, env);
+    assert.equal(o.node_tests, "true", files);
+  }
+  // (a docs-only pull request still selects no other suite)
+  const docs = run("pull_request", "refs/pull/1/merge", "README.md\n");
+  assert.equal(docs.node, "false");
+  assert.equal(docs.engine_full, "false");
+  // (a master push of the queue-tested commit, and the pin's own group: neither, as node and engine_full)
+  for (const o of [
+    run("push", "refs/heads/master", "lib/_sage_ffmat.py\n", { CI_QUEUE_TESTED: "true" }),
+    run("merge_group", "refs/heads/gh-readonly-queue/master/pr-1-x", "wasm/pins.json\n"),
+  ]) {
+    assert.equal(o.node_tests, String(o.node === "true" || o.engine_full === "true"));
+  }
+  // (a plain master push follows node and engine_full)
+  const push = run("push", "refs/heads/master", "README.md\n");
+  assert.equal(push.node_tests, String(push.node === "true" || push.engine_full === "true"));
+  // (a merge group with an engine change: engine_full alone selects it, as the former engine-node)
+  const engine = run("merge_group", "refs/heads/gh-readonly-queue/master/pr-1-x", "engine/poly/src/lib.rs\n");
+  assert.equal(engine.engine_full, "true");
+  assert.equal(engine.node_tests, "true");
 });

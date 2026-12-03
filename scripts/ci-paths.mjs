@@ -124,6 +124,8 @@ const fullTierPaths = [
   // uploads with)
   /^web\/cloud\/share\//, /^web\/cloud\/remote\//, /^web\/cloud\/mirror\//, /^web\/cloud\/lti\//, /^web\/cloud\/support\//,
   /^web\/cloud\/(?:sync|files|site|fund|portable|deploy|auto-dev)\//, /^web\/cloud\/ci-portable\.sh$/,
+  // (the signer origin's keys Worker and the fleet's routes: the signer gate's rows, web-sync.1, run only in the full tier)
+  /^web\/cloud\/(?:keys|fleet)\//,
   /^web\/workspace\/agent-chat\/mirror-format\.ts$/,
   // data loss: save, Trash, export, purge, and the workspace's store and its migrations
   /^web\/workspace\/[^/]*(?:trash|export|purge|save)[^/]*$/, /^web\/workspace\/export\//,
@@ -263,7 +265,7 @@ const wasmBuildPaths = [
 // file the job reads belongs here, with a case in test/ci-paths.test.ts.
 const cpythonPaths = [
   /^engine\//, /^lib\//, /^sage-tests\//, /^Cargo(?:\.lock|\.toml)$/,
-  /^scripts\/sync-python-package\.sh$/, /^scripts\/ci-cpus\.sh$/, /^test\/limit-sites(\.json$|\/)/, /^scripts\/clippy\//,
+  /^scripts\/sync-python-package\.sh$/, /^scripts\/docs-index-lines\.mjs$/, /^scripts\/ci-cpus\.sh$/, /^test\/limit-sites(\.json$|\/)/, /^scripts\/clippy\//,
   /^web\/workspace\/schema\.json$/, /^web\/workspace\/paths\.ts$/,
   // (the page's own modules that test_pairing.py's remote tests run under bun: the page tunnel's end-to-end case
   // (web/notebook/test-pair-runner.mjs) and the terminal page (engine/py/remote_terminal_page.mjs), and what they import)
@@ -556,6 +558,12 @@ if (prLight) {
 // (the LaTeX group's caps, checked only in web-artifacts: a pull request changing the group's inputs keeps that job,
 // light or not; elsewhere it follows the full tier, as before)
 outputs.latex_budget = event === "pull_request" && matches(latexBudgetPaths);
+// node-tests on every pull request, whatever it changes and light or not (William, Dec 2 2026: node-tests and the former
+// engine-node, now one job (#3290), were 72% of the failed merge groups in a week, each a pull request whose
+// affected-only run had skipped them, e.g. #3307's deleted file another suite read; it runs on GitHub's runners, free
+// for a public repository).  Elsewhere it follows node and engine_full as before.  A pull request that doesn't rebuild
+// the engine runs it on the published pins, which are its engine byte for byte.
+outputs.node_tests = outputs.node || outputs.engine_full || event === "pull_request";
 outputs.pr_light = prLight;
 // The desktop app's build in app.yml (its page, then Linux, macOS and Windows: about 27 job-minutes) under PR CI light:
 // a light pull request builds it only when it changes the app itself (app/, the pins it bundles, app.yml); its merge
