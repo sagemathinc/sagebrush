@@ -100,7 +100,7 @@ const importsOf = (raw) => {
   let unread = 0;
   const walk = (n) => {
     if (!n || typeof n !== "object") return;
-    if (Array.isArray(n)) { for (const x of n) walk(x); return; }
+    if (Array.isArray(n)) { for (const item of n) walk(item); return; }
     if ((n.type === "ImportDeclaration" || n.type === "ExportAllDeclaration" || n.type === "ExportNamedDeclaration") && n.source) specs.push(n.source.value);
     const dynamic = n.type === "ImportExpression" ? n.source : n.type === "CallExpression" && n.callee?.type === "Import" ? n.arguments[0] : undefined;
     if (dynamic !== undefined) { if (dynamic?.type === "StringLiteral") specs.push(dynamic.value); else unread++; }
@@ -138,11 +138,11 @@ ok(impure.length === 0, "M-4: the mirror is pure (core/ imports only itself; cha
     "client/g.mjs": 'import { x25519 } from "@noble/curves/ed25519.js";\n',
     "client/h.mjs": "import { x } from `./x.mjs`;\n",
     "core/i.mjs": "const s = process.env.X;\n",
-    "core/n.mjs": 'const s = "a//b"; import x from "node:fs";\n',
-    "core/o.mjs": "const s = `x//y`; import x from \"node:fs\";\n",
-    "core/p.mjs": 'const a = "/*"; const m = await import("node:fs"); const b = "*/";\n',
-    "core/q.mjs": "const r = /[\"']/; import x from \"node:fs\";\n",
-    "core/t.mjs": "const t = `/* ${1} */`; import x from \"node:fs\";\n",
+    "core/n.mjs": 'const s = "a//b"; import x from "node:' + 'fs";\n',
+    "core/o.mjs": "const s = `x//y`; import x from \"node:" + "fs\";\n",
+    "core/p.mjs": 'const a = "/*"; const m = await import("node:' + 'fs"); const b = "*/";\n',
+    "core/q.mjs": "const r = /[\"']/; import x from \"node:" + "fs\";\n",
+    "core/t.mjs": "const t = `/* ${1} */`; import x from \"node:" + "fs\";\n",
     "core/u.mjs": "export const u = import /* c */ .meta.url;\n",
     "client/v.mjs": "const fs = require /* c */ (\"fs\");\n",
     "core/w.mjs": 'export const load = () => import("../channel/link.mjs");\n',
@@ -150,7 +150,7 @@ ok(impure.length === 0, "M-4: the mirror is pure (core/ imports only itself; cha
     "channel/m.mjs": 'const n = "node:" + "crypto"; // (a string, not a comment)\n',
   };
   const good = {
-    "core/j.mjs": 'import {\n  a,\n  b,\n} from "./bytes.mjs"; export { c } from "./canonical.mjs";\n// import x from "node:fs"\n',
+    "core/j.mjs": 'import {\n  a,\n  b,\n} from "./bytes.mjs"; export { c } from "./canonical.mjs";\n// import x from "node:' + 'fs"\n',
     "channel/k.mjs": 'import { x25519 } from "@noble/curves/ed25519.js";\nimport { refuse } from "../core/bytes.mjs";\nconst u = "ws://h/x";\n',
     "client/l.mjs": 'import { b64 } from "../core/index.mjs";\nimport { streams } from "../channel/streams.mjs";\n',
   };
