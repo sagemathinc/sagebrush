@@ -53,8 +53,8 @@ on:
         default: false
   # (every 15 minutes, on exactly while web/cloud/deploy/auto-dev.config.json is: the workflow lint holds the two together;
   # turning the automation on uncomments these two lines and flips the switch, in one PR)
-  # schedule:
-  #   - cron: "*/15 * * * *"
+  schedule:
+    - cron: "*/15 * * * *"
 
 permissions: {}
 
