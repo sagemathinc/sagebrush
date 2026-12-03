@@ -161,6 +161,17 @@ FAILED web-browser/notebook: node web/test-notebook-blocks.mjs (exit 1)
   eq([leak.decision, leak.tests.map((t) => t.name)], ["flaky", ["t1", "t2"]], "FAIL + LEAK named");
 }
 
+// the final review's cases: a one-test nextest run; the same failure in two steps, each held to its own Summary
+{
+  const step = (body) => ts(`##[group]Run nextest\n##[endgroup]\n${body}\n##[error]Process completed with exit code 100.`);
+  const fail = "        FAIL [   0.1s] (1/1) sagebrush-sym::trace_stop t1";
+  const sum = "     Summary [ 0.2s] 1 test run: 0 passed, 1 failed, 5 skipped";
+  const v = (log) => classify({ conclusion: "failure", log, diff: NONE, crates: CRATES }).decision;
+  eq(v(step(`${fail}\n${sum}`)), "flaky", "1 test run");
+  eq(v(step(`${fail}\n${sum}`) + "\n" + step(fail)), "unknown", "the second step cut before its Summary");
+  eq(v(step(`${fail}\n${sum}`) + "\n" + step(`${fail}\n${sum}`)), "flaky", "two complete steps");
+}
+
 // the repository lookups themselves, on this checkout
 {
   const r = repoAt();

@@ -60,7 +60,7 @@ export function failingTests(log, crates = {}) {
   let inList = false, step = 0;
   const steps = new Map();
   const at = () => {
-    if (!steps.has(step)) steps.set(step, { failed: false, named: false, nodeNamed: 0, nodeCount: 0, rustNamed: 0, rustCount: 0, summary: false, web: false, broken: false });
+    if (!steps.has(step)) steps.set(step, { failed: false, named: false, nodeNamed: 0, nodeCount: 0, rustNamed: 0, rustCount: 0, summary: false, web: false, broken: false, rustSeen: new Set() });
     return steps.get(step);
   };
   for (let i = 0; i < ls.length; i++) {
@@ -93,10 +93,11 @@ export function failingTests(log, crates = {}) {
     } else if ((m = /^\s*(FAIL(?: \+ LEAK)?|LEAK-FAIL|TIMEOUT|SIG[A-Z]+|ABORT)\s+\[\s*[\d.]+s\]\s+(?:\(\s*\d+\/\d+\)\s+)?(\S+)\s+(\S+)\s*$/.exec(l))) {
       // cargo-nextest: STATUS [ T ] (I/N) BINARY TEST; the Summary repeats each failure at the end
       const binary = m[2], name = m[3], k = `rust\0${name}\0\0${binary}`;
-      if (!seen.has(k)) at().rustNamed++;
+      // (counted once per step: the same test failing again in a later step is that step's failure, for its Summary)
+      if (!at().rustSeen.has(k)) at().rustSeen.add(k), at().rustNamed++;
       at().named = true;
       add({ suite: "rust", name, binary, panic: panicFile(ls, name), sources: rustSources(binary, name, panicFile(ls, name), crates) });
-    } else if ((m = /^\s*Summary \[.*\] .*tests run: .*$/.exec(l))) {
+    } else if ((m = /^\s*Summary \[.*\] .*\btests? run: .*$/.exec(l))) {
       at().summary = true;
       // (a leaky test that passed is no failure; "FAIL + LEAK" is counted under failed)
       for (const k of l.matchAll(/(\d+) (?:failed|timed out)/g)) at().rustCount += +k[1];
