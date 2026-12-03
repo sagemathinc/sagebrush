@@ -34,7 +34,8 @@ const LOCK = {
 const root = mkdtempSync(join(tmpdir(), "npm-installed-"));
 let n = 0;
 // an install: the lockfile, and each [key, version] (version null: the directory with no package.json)
-function install(pkgs, { lock = LOCK, links = ["node_modules/local"], linkTo = "local" } = {}) {
+// (dangling: keys installed as symlinks into a store whose entry is gone, as npm's linked strategy leaves them)
+function install(pkgs, { lock = LOCK, links = ["node_modules/local"], linkTo = "local", dangling = [] } = {}) {
   const dir = join(root, String(n++));
   mkdirSync(dir, { recursive: true });
   if (lock) writeFileSync(join(dir, "package-lock.json"), typeof lock === "string" ? lock : JSON.stringify(lock));
@@ -45,6 +46,10 @@ function install(pkgs, { lock = LOCK, links = ["node_modules/local"], linkTo = "
   mkdirSync(join(dir, "local"), { recursive: true });
   mkdirSync(join(dir, "node_modules"), { recursive: true });
   for (const l of links) symlinkSync(join(dir, linkTo), join(dir, l));
+  for (const d of dangling) {
+    mkdirSync(join(dir, d, ".."), { recursive: true });
+    symlinkSync(join(dir, ".store", d.replaceAll("/", "+")), join(dir, d));
+  }
   return dir;
 }
 const FULL = [["node_modules/miniflare", "4.1.0"], ["node_modules/miniflare/node_modules/undici", "7.0.0"], ["node_modules/@scope/tool", "1.2.3"]];
@@ -64,6 +69,14 @@ try {
   ok(/local: not a link/.test(first(install([...FULL, ["node_modules/local", null]], { links: [] }))), "an empty directory where the lockfile installs a link fails (Codex review: Node can't load it)");
   ok(/local: a dangling link/.test(first(install(FULL, { linkTo: "gone" }))), "a link whose target is gone fails");
   ok(/workerd-linux-arm64: no package.json/.test(first(install([...FULL, ["node_modules/workerd-linux-arm64", null]]))), "an optional package installed partly (its directory, no package.json) fails (Codex review)");
+  // (npm's linked install strategy: a package is a symlink into its store; the store entry gone leaves it dangling)
+  ok(/workerd-linux-arm64: no package\.json \(an optional package installed partly, a dangling link\)/.test(first(install(FULL, { dangling: ["node_modules/workerd-linux-arm64"] }))), "an optional package whose linked-install symlink dangles fails (Codex review)");
+  {
+    const linked = install(FULL);
+    mkdirSync(join(linked, "node_modules", ".store"), { recursive: true });
+    ok(/installed with npm's linked strategy/.test(first(linked)) && check(linked).length === 1, "a linked install (node_modules/.store) is refused once, by name, not listed package by package");
+  }
+  ok(/@scope\/tool: a dangling link/.test(first(install(without("node_modules/@scope/tool"), { dangling: ["node_modules/@scope/tool"] }))), "a required package whose linked-install symlink dangles fails, named as such");
   ok(/no lockfile/.test(first(install(FULL, { lock: null }))), "no lockfile fails");
   ok(/lockfileVersion 1/.test(first(install(FULL, { lock: { lockfileVersion: 1, dependencies: {} } }))), "a version-1 lockfile (no packages) fails rather than passing unchecked");
   const many = check(install([]));
