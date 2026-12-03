@@ -243,9 +243,9 @@ n += 2;
 }
 // (polls one after another: the markers a poll posts are read by the next, at times after every close; fail(write)
 // names a write that throws HTTP 503 instead, once)
-function polls({ issues, prs, fail = () => false }) {
+function polls({ issues, prs, fail = () => false, editors = {} }) {
   const comments = {};
-  const s = stub({ issues, prs, comments });
+  const s = stub({ issues, prs, comments, editors });
   const enqueues = [];
   let t = Date.parse("2026-12-03T00:00:00Z");
   const failed = new Set();
@@ -325,6 +325,21 @@ const twoIssues = () => [
   before.poll();
   assert.deepEqual(before.enqueues, ["P8"], "closed before the marker, in its second: released with #100, once");
   n += 4;
+}
+// (Codex on #3331: #8 queued and both markers posted, then someone else edits #100's body, and #8 is ejected: #100 is
+// no longer trusted to plan from, but its marker, this login's own and unedited, still releases #101 with it; so too
+// when the edit leaves no block to parse)
+for (const edit of ["a note added", "the block gone"]) {
+  const issues = twoIssues(), editors = {};
+  const r = polls({ issues, prs: openPrs(8), editors });
+  r.poll();
+  assert.match(r.comments["100"][0].body, /^- #8: queued again \[also #101\]$/m);
+  editors[100] = { author: "github-actions", edits: ["github-actions", "someone"] };
+  if (edit === "the block gone") issues[0].body = "Master is red. (edited)";
+  r.poll();
+  r.poll();
+  assert.deepEqual(r.enqueues, ["P8"], `${edit}: one enqueue for one hold release`);
+  n += 2;
 }
 // (more closed master-red issues than the scan reads: planning stops, nothing written)
 {

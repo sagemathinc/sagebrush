@@ -39,11 +39,12 @@ function botIssues(gh, repo, state) {
     const list = gh(["api", `repos/${repo}/issues?state=${state}&labels=${LABEL}&per_page=100&page=${page}`]) ?? [];
     for (const i of list) {
       if (i?.pull_request || i?.user?.login !== "github-actions[bot]") continue;
+      // (trusted: its body the bot's alone, so its held list can be planned from; an issue whose body or title anyone
+      // else touched plans nothing, but its markers, this login's own unedited comments, still count: Codex on #3331)
       const block = parseBlock(i.body);
-      if (!block || i.title !== titleFor(block.job)) continue;
-      const e = graphql(gh, PROVENANCE_QUERY, { o: owner, n: name, i: i.number });
-      if (!botOnly(e?.data?.repository?.issue)) continue;
-      out.push({ number: i.number, block });
+      let trusted = Boolean(block) && i.title === titleFor(block.job);
+      if (trusted) trusted = botOnly(graphql(gh, PROVENANCE_QUERY, { o: owner, n: name, i: i.number })?.data?.repository?.issue);
+      out.push({ number: i.number, block: trusted ? block : null });
     }
     if (list.length < 100) break;
   }
@@ -130,12 +131,13 @@ export function plan({ gh, repo, now = new Date() }) {
   const [owner, name] = repo.split("/");
   // (a pull request listed by several cleared issues, overlapping incidents, is planned once: Codex on #3331)
   const planned = new Map();
-  const cleared = botIssues(gh, repo, "closed").filter((i) => i.block.cleared).sort((a, b) => a.number - b.number);
+  const closed = botIssues(gh, repo, "closed").sort((a, b) => a.number - b.number);
+  const cleared = closed.filter((i) => i.block?.cleared);
   // (the pull requests handled for each issue: those this login's own unedited marker comments list as queued again or
   // not queued, on that issue or on another whose line names it as also covered; a group held after the clear joins
   // the list later and is handled on the next run: Codex on #3331)
-  const handled = new Map(cleared.map((i) => [i.number, new Set()]));
-  for (const i of cleared) {
+  const handled = new Map(closed.map((i) => [i.number, new Set()]));
+  for (const i of closed) {
     for (let page = 1; page <= 30; page++) {
       const comments = gh(["api", `repos/${repo}/issues/${i.number}/comments?per_page=100&page=${page}`]) ?? [];
       for (const c of comments) {
