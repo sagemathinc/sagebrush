@@ -470,11 +470,11 @@ export function createNotebook(root, opts = {}) {
   // (`result`: the run's value, Jupyter's execute_result: its element marked so, sbResult)
   // (a host's output, drawn isolated (drawingHost): one a remote kernel sends now, or one saved as a host's, stamped
   //  HOST_MARK by this page when it drew it, so a reload, a reopened notebook or a synced copy, with this browser's
-  //  interpreter bound, still never puts it in the page's DOM; a host may only add the stamp, which isolates more,
-  //  never less. A key of its own: every other metadata key is kept as it came)
+  //  interpreter bound, still never puts it in the page's DOM. Its presence marks it, whatever its value, and it is
+  //  added only where absent: metadata is never changed, and a kernel that sends the key only isolates more)
   function appendDisplay(box, b, md, result = false) {
     const before = box.lastElementChild;
-    const host = !!kernel?.remote || md?.[HOST_MARK] === true;
+    const host = !!kernel?.remote || (!!md && typeof md === "object" && Object.hasOwn(md, HOST_MARK));
     const outer = drawingHost;
     drawingHost = host;
     try {
@@ -495,7 +495,7 @@ export function createNotebook(root, opts = {}) {
     if (el && el !== before) {
       el.sbFull = { ...b };
       const meta = md && typeof md === "object" && !Array.isArray(md) ? md : {};
-      const kept = host ? { ...meta, [HOST_MARK]: true } : meta;
+      const kept = host && !Object.hasOwn(meta, HOST_MARK) ? { ...meta, [HOST_MARK]: true } : meta;
       if (Object.keys(kept).length) el.sbMd = kept;
       if (result) el.sbResult = true;
     }

@@ -56,6 +56,16 @@ window.run = async () => {
   nb2.load(hostDoc(fromRemote.md));
   await sleep(50);
   const reloaded2 = look();
+  // (a kernel's own "sagebrush.host" key, any value: kept as it came, never overwritten, and it marks the output a host's)
+  Object.defineProperty(k, "remote", { value: true, configurable: true });
+  nb2.load(hostDoc({ "sagebrush.host": "batch-a", tags: ["review"] }));
+  await sleep(50);
+  nb2.cells()[0].out.sbLoaded = null;
+  const ownKey = look();
+  delete k.remote;
+  nb2.load(hostDoc(ownKey.md));
+  await sleep(50);
+  const ownKeyLocal = look();
   nb2.destroy?.();
   root2.remove();
   k.close();
@@ -63,6 +73,6 @@ window.run = async () => {
   w.close();
   hdb.close();
   const outs = (doc) => doc.cells.map((c) => c.outputs ?? []);
-  return { html: HTML, shown, snapshot: outs(snap), saved: outs(rec), exported: outs(exported), reloaded: outs(loaded), fromRemote, reloaded2 };
+  return { html: HTML, shown, snapshot: outs(snap), saved: outs(rec), exported: outs(exported), reloaded: outs(loaded), fromRemote, reloaded2, ownKey, ownKeyLocal };
 };
 window.ready = true;

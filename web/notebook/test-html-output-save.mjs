@@ -72,6 +72,10 @@ try {
   const md = { sagebrush: "run-42", tags: ["review"], "sagebrush.host": true };
   check(J(r?.fromRemote?.md) === J(md) && r.fromRemote.inline === 0 && r.fromRemote.hosts === 1 && !r.fromRemote.mark, "a remote kernel's output: isolated, saved with its own metadata as it came and the page's mark on its own key", r?.fromRemote);
   check(J(r?.reloaded2?.md) === J(md) && r.reloaded2.inline === 0 && r.reloaded2.hosts === 1 && !r.reloaded2.mark, "loaded again with this browser's interpreter: still isolated, its metadata unchanged", r?.reloaded2);
+  // (a kernel's own "sagebrush.host" value (Codex on #3541): never overwritten, and its presence alone isolates)
+  const own = { "sagebrush.host": "batch-a", tags: ["review"] };
+  check(J(r?.ownKey?.md) === J(own) && r.ownKey.inline === 0 && r.ownKey.hosts === 1, "a kernel's own \"sagebrush.host\" value: saved as it came, the output isolated", r?.ownKey);
+  check(J(r?.ownKeyLocal?.md) === J(own) && r.ownKeyLocal.inline === 0 && r.ownKeyLocal.hosts === 1 && !r.ownKeyLocal.mark, "loaded again with this browser's interpreter: the key's presence alone keeps it isolated, unchanged", r?.ownKeyLocal);
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));
