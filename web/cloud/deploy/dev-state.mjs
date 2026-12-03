@@ -61,15 +61,18 @@ export function artifactStamp(dir) {
   return { ok: true, stamp: s };
 }
 
-/** Cloudflare's API for the one Worker: its active version, a rollback to a version, its secret names. */
-export function cfApi({ token, account, fetchImpl = fetch }) {
+/** Cloudflare's API for the one Worker: its active version, a rollback to a version, its secret names.  `worker` is the
+ * site's unless named: keys-dev.mjs reads the keys Worker's versions (activeVersion, ownedBy) the same way, and never
+ * calls anything else; every call here for the site passes no name. */
+export function cfApi({ token, account, fetchImpl = fetch, worker = WORKER }) {
+  if (worker !== WORKER && worker !== "sagebrush-keys-dev") throw new Error(`not a Worker this deploy reads: ${worker}`);
   if (!token || !/^[0-9a-f]{32}$/.test(account ?? "")) throw new Error("CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID (32 hex) are needed");
-  const base = `https://api.cloudflare.com/client/v4/accounts/${account}/workers/scripts/${WORKER}`;
+  const base = `https://api.cloudflare.com/client/v4/accounts/${account}/workers/scripts/${worker}`;
   const call = async (method, path, body) => {
     const r = await fetchImpl(base + path, { method, headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body), redirect: "error", signal: AbortSignal.timeout(30_000) });
     let j = null;
     try { j = await r.json(); } catch {}
-    if (r.status !== 200 || j?.success !== true) throw new Error(`${method} ${WORKER}${path}: ${r.status}`);
+    if (r.status !== 200 || j?.success !== true) throw new Error(`${method} ${worker}${path}: ${r.status}`);
     return j.result;
   };
   return {
@@ -77,10 +80,10 @@ export function cfApi({ token, account, fetchImpl = fetch }) {
     async activeVersion() {
       const res = await call("GET", "/deployments");
       const ds = Array.isArray(res?.deployments) ? res.deployments : [];
-      if (!ds.length) throw new Error(`${WORKER} has no deployment`);
+      if (!ds.length) throw new Error(`${worker} has no deployment`);
       const d = ds.reduce((a, b) => (Date.parse(b.created_on) > Date.parse(a.created_on) ? b : a));
       const v = d.versions ?? [];
-      if (v.length !== 1 || v[0].percentage !== 100 || !UUID.test(v[0].version_id ?? "")) throw new Error(`${WORKER}'s active deployment isn't one version at 100%`);
+      if (v.length !== 1 || v[0].percentage !== 100 || !UUID.test(v[0].version_id ?? "")) throw new Error(`${worker}'s active deployment isn't one version at 100%`);
       return v[0].version_id;
     },
     /** the version of the deployment Cloudflare annotates with exactly this message (cf deploy --message): this run's
