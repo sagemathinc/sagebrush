@@ -1683,8 +1683,8 @@ class Parser {
         const binds = this.witnessDepths.slice(w0).some((d) => d === depth);
         e = binds ? `_m._coerce_after(_m._ctx_enter(${e}), ${x}, (${t.line}, ${t.col}))` : `_m._coerce_ctx(${e}, lambda: ${x}, (${t.line}, ${t.col}))`;
       } else if (this.at("@")) {
-        this.next();
-        e = `_m._apply(${this.unary()}, ${e})`;
+        const op = this.next();
+        e = `_m._apply(${this.unary()}, ${e}, (${op.line}, ${op.col}))`;
       } else if (this.at("@@")) {
         // y @@ f: the preimage
         const op = this.next();
