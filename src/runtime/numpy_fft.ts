@@ -450,17 +450,49 @@ function scaleRow(d: Float64Array, base: number, count: number, factor: number):
   for (let i = base; i < base + count; i++) d[i] *= factor;
 }
 
+// pocketfft's cost model (as NumPy's): whether it transforms a real or
+// complex length by Bluestein's algorithm rather than by its own passes.
+function fftCost(n: number): number {
+  let r = 0, m = n;
+  for (; m % 2 === 0; m /= 2) r += 2;
+  for (let p = 3; p * p <= m; p += 2) for (; m % p === 0; m /= p) r += p <= 5 ? p : 1.1 * p;
+  if (m > 1) r += m <= 5 ? m : 1.1 * m;
+  return r * n;
+}
+function npBluestein(n: number, real: boolean): boolean {
+  let top = 1, m = n;
+  for (let p = 2; p * p <= m; p++) for (; m % p === 0; m /= p) top = p;
+  if (n < 50 || Math.max(top, m) ** 2 <= n) return false;
+  let good = 2 * n - 1; // the next 11-smooth length
+  for (;; good++) {
+    let g = good;
+    for (const p of [2, 3, 5, 7, 11]) while (g % p === 0) g /= p;
+    if (g === 1) break;
+  }
+  return 2 * fftCost(good) * 1.5 < (real ? 0.5 : 1) * fftCost(n);
+}
+
 // The exactly-zero parts of an even-length real forward transform get
-// NumPy's signs: +0 for a real part, and for an imaginary part -0 at the bins
-// k = o 2^(2i+1) below n/2 (o the odd part of n), +0 elsewhere.
-function zeroSigns(d: Float64Array, offset: number, rows: number, n: number): void {
+// NumPy's signs. The DC and Nyquist bins are sums of the row (alternating
+// for Nyquist), -0 only where every term is -0; every other real part is +0,
+// and an imaginary part is -0 at the bins k = o 2^(2i+1) below n/2 (o the
+// odd part of n), +0 elsewhere. (Lengths NumPy transforms by Bluestein's
+// algorithm take the complex kernel: lib/numpy/fft.py.)
+function zeroSigns(x: Float64Array, xo: number, d: Float64Array, offset: number, rows: number, n: number): void {
   const H = n / 2 + 1;
   let o = n;
   while (o % 2 === 0) o /= 2;
   for (let r = 0; r < rows; r++) {
-    const row = offset + 2 * r * H;
+    const src = xo + r * n, row = offset + 2 * r * H;
+    let dc = true, nyquist = true;
+    for (let j = 0; j < n; j++) {
+      dc &&= Object.is(x[src + j], -0);
+      nyquist &&= Object.is(x[src + j], j % 2 ? 0 : -0);
+    }
     for (let k = row; k < row + 2 * H; k++) if (d[k] === 0) d[k] = 0;
     for (let k = 2 * o; k < n / 2; k *= 4) if (d[row + 2 * k + 1] === 0) d[row + 2 * k + 1] = -0;
+    if (dc && d[row] === 0) d[row] = -0;
+    if (nyquist && d[row + n] === 0) d[row + n] = -0;
   }
 }
 
@@ -486,6 +518,20 @@ function finiteRow(d: Float64Array, base: number, count: number): boolean {
 function allZero(d: Float64Array, start: number, end: number): boolean {
   for (let k = start; k < end; k++) if (d[k] !== 0) return false;
   return true;
+}
+
+// A row of complex zeros: bit 0 set where its real parts are all -0, bit 1
+// where its imaginary parts are; -1 for a row with a nonzero part, or (when
+// uniform) with a part that mixes -0 and +0.
+function zeroRow(d: Float64Array, base: number, n: number, uniform: boolean): number {
+  let all = 3, some = 0;
+  for (let k = base; k < base + 2 * n; k++) {
+    if (d[k] !== 0) return -1;
+    const bit = 1 << (k - base) % 2;
+    if (Object.is(d[k], -0)) some |= bit;
+    else all &= ~bit;
+  }
+  return uniform && some & ~all ? -1 : all;
 }
 
 function refuseNonfiniteReal(): never {
@@ -529,6 +575,7 @@ function dispatchFFT(fn: any): any {
 
 newBuiltinModule("_npfft", (m) => {
   m.dispatch = Obj.builtin(dispatchFFT, "dispatch");
+  m.bluestein = Obj.builtin((n: any) => npBluestein(Number(n), true), "bluestein");
   // rows of a contiguous real float64 buffer (rows x n, n even) -> rows x (n/2+1) complex (out buffer)
   m.rfft_rows = Obj.builtin((data: any, rows: any, n: any, out: any, scale: any = 1, single: any = false) => {
     const R = Number(rows), N = Number(n), H = N / 2 + 1;
@@ -539,7 +586,7 @@ newBuiltinModule("_npfft", (m) => {
     const offset = 2 * out.offset;
     if (f && safePacked(d, data.offset, R * N, N) &&
         wasmRfftRows(d, data.offset, R, N, od, offset, f, twiddle(N / 2), twiddle(N), RADIX_CONSTS)) {
-      zeroSigns(od, offset, R, N);
+      zeroSigns(d, data.offset, od, offset, R, N);
       return finishRow(od, offset, 2 * R * H, s, !!single, true);
     }
     const re = new Float64Array(H), im = new Float64Array(H);
@@ -556,7 +603,7 @@ newBuiltinModule("_npfft", (m) => {
         od[dst + 2 * k] = re[k] * up;
         od[dst + 2 * k + 1] = im[k] * up;
       }
-      zeroSigns(od, dst, 1, N);
+      zeroSigns(d, base, od, dst, 1, N);
       overflow = finishRow(od, dst, 2 * H, s, !!single, finite) || overflow;
     }
     return overflow;
@@ -569,7 +616,7 @@ newBuiltinModule("_npfft", (m) => {
     const d = data.data as Float64Array; // an ndarray's buffer (contiguous complex128)
     const f = factorize(N);
     let overflow = false;
-    let re: Float64Array | undefined, im: Float64Array | undefined;
+    let re: Float64Array | undefined, im: Float64Array | undefined, blue: boolean | undefined;
     for (let r = 0; r < R; r++) {
       const base = 2 * (data.offset + r * N);
       const finite = finiteRow(d, base, 2 * N);
@@ -585,7 +632,17 @@ newBuiltinModule("_npfft", (m) => {
         d[base + 2] = ar - br;
         d[base + 3] = ai - bi;
       } else if (N > 1) {
-        if ((!f || !finite) && allZero(d, base + 2, base + 2 * N)) {
+        // A row of zeros of a length NumPy doesn't take to Bluestein's
+        // algorithm: NumPy's passes give +0 but at the DC bin, the row's sum,
+        // where each part is all -0 or all +0, and (as found) any row of zeros
+        // where this kernel takes the length to Bluestein's algorithm. Where
+        // both do, it gives NumPy's signs, but at the Nyquist bin below.
+        const zeros = finite ? zeroRow(d, base, N, !!f) : -1;
+        if (zeros >= 0 && !(real && inverse) && !(blue ??= npBluestein(N, !!real))) {
+          d.fill(0, base, base + 2 * N);
+          d[base] = zeros & 1 ? -0 : 0;
+          d[base + 1] = zeros & 2 ? -0 : 0;
+        } else if (!finite && allZero(d, base + 2, base + 2 * N)) {
           for (let k = base + 2; k < base + 2 * N; k += 2) {
             d[k] = d[base];
             d[k + 1] = d[base + 1];
@@ -606,10 +663,20 @@ newBuiltinModule("_npfft", (m) => {
             d[base + 2 * k] = re[k];
             d[base + 2 * k + 1] = im[k];
           }
+          // (NumPy's Bluestein transform of zeros: a +0 Nyquist real part
+          // forward, imaginary part inverse)
+          if (zeros >= 0 && !real && N % 2 === 0) d[base + N + (inverse ? 1 : 0)] = 0;
         }
       }
       if (shift) scaleRow(d, base, 2 * N, 2 ** shift);
-      if (real && !inverse) d[base + 1] = 0; // real DC bin
+      if (real && !inverse) {
+        d[base + 1] = 0; // real DC bin
+        if (N % 2 === 0) {
+          // (an even length NumPy takes to Bluestein's algorithm: its Nyquist bin's zeros are +0)
+          if (d[base + N] === 0) d[base + N] = 0;
+          d[base + N + 1] = 0;
+        }
+      }
       overflow = finishRow(d, base, 2 * N, s, !!single, finite, real && inverse ? 2 : 1) || overflow;
     }
     return overflow;

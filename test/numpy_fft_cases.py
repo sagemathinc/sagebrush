@@ -297,12 +297,32 @@ def zero_signs():
     print(32, signs(fft.rfft([1., 1., 1., 1.] * 3)), signs(fft.ihfft(np.eye(16)[0])), signs(fft.ihfft(np.eye(12)[6])))
 
 
+def negative_zeros():
+    # (the sign of each exactly-zero part, as in row 32; for the long rows, the counts of -0 parts and the sum of the
+    # imaginary ones' indices)
+    def signs(r):
+        return "".join("." if v != 0 else str(int(np.signbit(v))) for z in r.tolist() for v in (z.real, z.imag))
+    for norm in (None, "ortho", "forward"):
+        print(33, norm, signs(fft.rfft([-0., -0.], norm=norm)), signs(fft.ihfft([-0., -0.], norm=norm)))
+    print(33, signs(fft.rfft([-0., -0., -0.], n=2)), signs(fft.rfft([-0., -0., -1.], n=2)))
+    print(33, signs(fft.rfft([-0.] * 4)), signs(fft.rfft([-0.] * 8)), signs(fft.ihfft([-0.] * 8)))
+    print(33, signs(fft.rfft([-0., 0.])), signs(fft.rfft([-0.], n=2)))
+    r = fft.rfft(np.full(478, -0.))  # (a length NumPy transforms by Bluestein's algorithm)
+    bits = np.signbit(r.imag).tolist()
+    print(33, 478, bool(np.signbit(r[0].real)), sum(bits), sum(i for i, b in enumerate(bits) if b))
+    for n in (67, 202, 1018):
+        r = fft.fft(np.zeros(n))
+        bits = np.signbit(r.imag).tolist()
+        print(33, n, int(np.signbit(r.real).sum()), sum(bits), sum(i for i, b in enumerate(bits) if b))
+
+
 cases = [repeated, nd_out, no_axes, shift_copy, even_range, odd_range,
          inverse_infinity, component_norm, hermitian_subnormal, single_precision,
          refused_out, odd_dc, whole_axis, mismatched_axes, real_only, input_types,
          override, hermitian_out, index_length, zero_length, overflow, scalar_shift, invalid_norm,
          wide_out, shift_array_axes, length_protocol, cast_overflow, hermitian_object_out, packed_range,
-         hermitian_precedence, zero_signs]
+         hermitian_precedence, zero_signs,
+         negative_zeros]
 for case in cases:
     try:
         case()
