@@ -11,10 +11,16 @@ export function findQuoteRefs(text: string): { id: string; start: number; end: n
 }
 
 /**
- * Rendered message HTML with each quote token in its text (never inside a tag) shown as an unverified chip. The token
- * characters are base64url and ':' only, so the HTML around them is untouched.
+ * Rendered message HTML with each quote token in its text shown as an unverified chip: never inside a tag, and never
+ * inside code (a <code> span or a <pre> block, where the token is shown as written). The token characters are base64url
+ * and ':' only, so the HTML around them is untouched.
  */
 export function quoteChipsHtml(html: string): string {
-  return html.split(/(<[^>]*>)/).map((part) => (part.startsWith("<") ? part : part.replace(QUOTE,
-    (_t, id: string) => `<span class="quote-ref" data-quote="${id}" title="quote:${id}: open it in CoCalc to see whether it is verified">quote (open in CoCalc to verify)</span>`))).join("");
+  let code = 0;
+  return html.split(/(<[^>]*>)/).map((part) => {
+    const tag = /^<(\/?)(code|pre)\b/i.exec(part);
+    if (tag) { code = Math.max(0, code + (tag[1] ? -1 : 1)); return part; }
+    if (part.startsWith("<") || code > 0) return part;
+    return part.replace(QUOTE, (_t, id: string) => `<span class="quote-ref" data-quote="${id}" title="quote:${id}: open it in CoCalc to see whether it is verified">quote (open in CoCalc to verify)</span>`);
+  }).join("");
 }

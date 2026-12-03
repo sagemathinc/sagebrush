@@ -28,6 +28,11 @@ check(out.includes(`href="https://x/quote:${A}"`), "never inside a tag (the href
 check(!/verified quote|William \(signed in/i.test(out.replace("open in CoCalc to verify", "")), "never claims verification", out);
 check(quoteChipsHtml("<p>no token here</p>") === "<p>no token here</p>", "a message with no token is unchanged");
 check(quoteChipsHtml(`<p>quote:${A} quote:${B}</p>`).match(/class="quote-ref"/g).length === 2, "each token its own chip");
+// (code is shown as written: a token inside a code span or a pre block is never a chip; one after it is)
+const inCode = `<p>run <code>quote:${A}</code> then quote:${B}</p><pre><code>x = "quote:${A}"\n</code></pre><p>quote:${A}</p>`;
+const codeOut = quoteChipsHtml(inCode);
+check(codeOut.includes(`<code>quote:${A}</code>`) && codeOut.includes(`<pre><code>x = "quote:${A}"`), "inside code and pre: left as written", codeOut);
+check(codeOut.match(/class="quote-ref"/g)?.length === 2, "outside code: chipped (one after a code span, one after a pre block)", codeOut);
 
 console.log(fails.length ? `FAIL ${fails.length} of ${checks}\n` + fails.join("\n") : `quote refs: all ${checks} checks pass`);
 process.exit(fails.length ? 1 : 0);
