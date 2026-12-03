@@ -41,7 +41,7 @@ const TODAY = "2026-12-03";
   ok(noSkip({ suite: "node", name: "t", file: "dist/test/security.test.js" }).startsWith("a security"), "security");
   ok(noSkip(T("unsafe_alloc_counts")).startsWith("a security"), "unsafe");
   ok(noSkip({ suite: "node", name: "records census", file: "dist/test/x.test.js" }).startsWith("a security"), "records");
-  ok(noSkip({ suite: "web", name: "web/x.mjs" }).startsWith("a web suite"), "web");
+  eq(noSkip({ suite: "web", name: "web/workspace/test-export.mjs" }), null, "a web suite: skipped by scripts/web-tests.mjs");
   ok(/also run by/.test(noSkip({ suite: "node", name: "t", file: "dist/test/matlab.test.js" })), "a file outside the wrapper");
   ok(/whole file/.test(noSkip({ suite: "node", name: "dist/test/x.test.js", file: "dist/test/x.test.js", wholeFile: true })), "a whole file");
 }
@@ -55,7 +55,9 @@ const TODAY = "2026-12-03";
   eq(p2.add, [{ suite: "rust", name: "a", binary: "sagebrush-sym::trace_stop", issue: 40, since: TODAY, expires: "2026-12-10", evidence: [8, 9] }]);
   eq(nextList([], p2).length, 1, "a well-formed list");
   eq(plan({ flakes: [], issues: [issue(40, T("a"), [8], TODAY)], list: nextList([], p2), today: TODAY }).add, [], "listed already");
-  eq(plan({ flakes: [], issues: [issue(41, { suite: "web", name: "web/x.mjs" }, [8], TODAY)], list: [], today: TODAY }).add, [], "a web suite: its issue only");
+  const web = { suite: "web", name: "web/workspace/test-export.mjs", target: "web-export" };
+  eq(plan({ flakes: [], issues: [issue(41, web, [8], TODAY)], list: [], today: TODAY }).add, [{ suite: "web", name: "web/workspace/test-export.mjs", issue: 41, since: TODAY, expires: "2026-12-10", evidence: [8] }], "a web suite: its entry, the suite's script");
+  eq(plan({ flakes: [], issues: [issue(42, { suite: "web", name: "examples/x.mjs" }, [8], TODAY)], list: [], today: TODAY }).add, [], "not a suite's script: its issue only");
   eq(plan({ flakes: [], issues: [issue(40, T("a"), [8], "2026-11-20")], list: [], today: TODAY }).add, [], "past its 7 days, never listed");
 }
 
@@ -122,7 +124,8 @@ const TODAY = "2026-12-03";
   const badBin = T("a", { binary: "x y" });
   for (const t of [long, badRust, badBin]) ok(/^its entry would be malformed/.test(skipReason(t)), `refused: ${t.name.slice(0, 20)} ${t.binary ?? ""}`);
   eq(skipReason(T("a")), null);
-  eq(skipReason({ suite: "web", name: "web/x.mjs" }), noSkip({ suite: "web", name: "web/x.mjs" }), "noSkip's reason first");
+  eq(skipReason({ suite: "web", name: "web/security/test-x.mjs" }), noSkip({ suite: "web", name: "web/security/test-x.mjs" }), "noSkip's reason first");
+  ok(/^its entry would be malformed/.test(skipReason({ suite: "web", name: "web/x.mjs" })), "a web name that isn't a suite's script");
   const p = plan({ flakes: [], issues: [issue(40, long, [8], TODAY), issue(41, T("b"), [9], TODAY)], list: [], today: TODAY });
   eq(p.add.map((e) => e.issue), [41]);
   eq(nextList([], p).length, 1, "proposed, well formed");
