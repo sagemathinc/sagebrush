@@ -152,6 +152,9 @@ export const LATEX_LAZY = {
 // (311,401 raw / 105,893 gzip: Nov 27 2026, a sageblock whose last line is a plot shows it under its code (sagetex.mjs's
 //  plotImg for a block): 311,337 / 105,829 measured on the shipped build of its merge with master 5963e768, with bun 1.4.4
 //  and node 24.21.0 (+104 / +38 over master's 311,233 / 105,791), + 64)
+// (311,503 raw / 105,941 gzip: Dec 2 2026, \\<return> and \\<tab> as control spaces in text, math and a citation's note:
+//  311,439 / 105,877 measured on the shipped build of its merge with master (7c10b322), with bun 1.4.4 and node 24.21.0 (+102 /
+//  +48 over master's 311,337 / 105,829), + 64)
 // (313,386 raw / 106,615 gzip: Nov 27 2026, TikZ's plot (domain, samples, samples at, variable, smooth as pgf's curveto
 //  handler, plot coordinates) and pgfmath's stray ), in the worker's bundle with the paths: 313,322 / 106,551 measured on
 //  the shipped build of it on master 5963e768, with bun 1.4.4 and node 24.21.0 (+2,089 / +760 over master's 311,233 /
@@ -168,7 +171,10 @@ export const LATEX_LAZY = {
 //  level: 315,510 / 107,439 measured on the same build, + 64)
 // (315,715 raw / 107,553 gzip: Dec 3 2026, and "plot" in a value or text not an option list, an escaped brace not a
 //  group: 315,651 / 107,489 measured on the same build, + 64)
-export const LATEX_CAPS = { raw: 315715, gzip: 107553 };
+// (315,817 raw / 107,599 gzip: Dec 3 2026, TikZ's plot (above) on the merge with master 0875d4b7, after control return
+//  and tab: 315,753 / 107,535 measured on its shipped build, with bun 1.4.4 and node 24.21.0 (+4,314 / +1,658 over
+//  master's 311,439 / 105,877), + 64)
+export const LATEX_CAPS = { raw: 315817, gzip: 107599 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:
