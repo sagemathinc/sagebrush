@@ -1034,12 +1034,13 @@ def _column_strings(x, nr, nc, opts, quote=True):
     return cols
 
 
-def print_need(x):
+def print_need(x, row_padding=True):
     """print_matrix's peak as (strings, bytes beyond them), base._print_reservation's rule counted for a
     matrix: an element string per cell (each within base._print_need's bound), the row labels and column heads
     (a name up to ESCAPE_BOUND times its length), and the laid-out lines, held twice, with the row labels
     repeated in each block of wrapped columns (at most one block per column).  Running scalars only: nothing
-    proportional to the matrix is built before the reservation is admitted (§8.5)."""
+    proportional to the matrix is built before the reservation is admitted (§8.5). Tables can omit the row
+    padding component here and reserve their actual row-prefix layout separately."""
     from .base import ESCAPE_BOUND
     nr, nc = dims(x)
     rn, cn = dimnames(x)
@@ -1065,7 +1066,8 @@ def print_need(x):
         h = (4 if s is None else ESCAPE_BOUND * len(s)) if cn is not None else len("[,%d]" % (j + 1))
         heads += h
         widths += max(w, h) + 1
-    laid_out = (nr + 1) * (rw * max(nc, 1) + widths + max(nc, 1))
+    # Tables reserve their actual repeated row prefixes after determining the block layout.
+    laid_out = (nr + 1) * ((rw * max(nc, 1) if row_padding else 0) + widths + max(nc, 1))
     return n + nr + nc, total + heads + nr * rw + 2 * laid_out
 
 

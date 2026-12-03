@@ -238,6 +238,30 @@ print(json.dumps(r))
 });
 
 // (grader's T-b, astra's and daybreak3's R2) each caller reserves its operation's whole peak (result, coerced
+test("§8.5: nested fallback reservations share one cap", () => {
+  const got = py(`
+import json
+import _memguard
+from _rill import mem
+mem.SMALL_BYTES = 0
+mem._allowance = lambda: (None, "test fallback")
+cap = mem.UNMEASURED_OPERATION_BYTES
+r = {}
+with mem.Reservation(cap - 16, 0, "outer"):
+    with mem.Reservation(16, 0, "inner"):
+        r["at"] = mem.open_bytes()
+    try:
+        with mem.Reservation(17, 0, "inner"):
+            r["past"] = "admitted"
+    except _memguard.SagebrushMemoryError:
+        r["past"] = "refused"
+r["open"] = mem.open_bytes()
+print(json.dumps(r))
+  `);
+  assert.deepEqual(got, { at: 256 * 1024 * 1024, past: "refused", open: 0 });
+});
+
+// (grader's T-b, astra's and daybreak3's R2) each caller reserves its operation's whole peak (result, coerced
 // operands, element strings) before allocating: the peak, exactly, from the measured costs written out here
 // (integer 32, double 64, logical 8, string 136 bytes), admitted at the boundary and refused one byte short
 // (cat's join, measured: what it allocates for long character arguments, a newline separator, NULL and a
@@ -931,6 +955,58 @@ print(json.dumps({"refused": refused, "empty": empty, "released": released,
   assert.equal(got.printed, 15001276);
   assert.ok(got.peak >= 2 * got.printed, `reserved ${got.peak} for ${got.printed} characters held twice`);
   assert.equal(got.open, 0);
+});
+
+test("§8.5: table row prefixes are charged once and share the fallback cap", () => {
+  const got = py(`
+import json
+import _memguard
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+from _rill.values import RList, RVector
+def probe(nr, heading, labels, allowance):
+    levels = RList([RVector("character", labels), RVector("character", ["1","2"])],
+                   {"names": RVector("character", [heading,"g"])})
+    counts = [1 if i % 2 == 0 else 0 for i in range(nr)] + [0 if i % 2 == 0 else 1 for i in range(nr)]
+    t = RVector("integer", counts, {"class": RVector("character", ["table"]),
+                                  "dim": RVector("integer", [nr,2]), "dimnames": levels})
+    out = []
+    s = Session(out.append, out.append)
+    s.globals["t"] = t
+    expr = parse("print(t,width=10000,max=" + str(2 * nr) + ")")[0]
+    mem._allowance = lambda: (max(0, allowance - mem.open_bytes()), None) if allowance is not None else (None, "test fallback")
+    peak[0] = 0
+    refused = False
+    try:
+        s.evaluate(expr)
+    except _memguard.SagebrushMemoryError:
+        refused = True
+    return {"refused": refused, "printed": sum(len(x) for x in out), "peak": peak[0], "open": mem.open_bytes()}
+mem.SMALL_BYTES = 0
+peak = [0]
+real_enter = mem.Reservation.__enter__
+def spy(self):
+    r = real_enter(self)
+    peak[0] = max(peak[0], mem.open_bytes())
+    return r
+mem.Reservation.__enter__ = spy
+labels = sorted("r" * 60 + str(i+1) for i in range(10000))
+fitting = probe(10000, "r", labels, 39000000)
+labels = [str(i+1) for i in range(280000)]
+boundary = probe(280000, "r" * 80, labels, None)
+oversized = probe(280000, "r" * 180, labels, None)
+print(json.dumps({"fitting": fitting, "boundary": boundary, "oversized": oversized}))
+  `);
+  assert.equal(got.fitting.refused, false);
+  assert.equal(got.fitting.printed, 720141);
+  assert.ok(got.fitting.peak <= 39000000);
+  assert.equal(got.boundary.refused, false);
+  assert.equal(got.boundary.printed, 23800167);
+  assert.ok(got.boundary.peak <= 256 * 1024 * 1024);
+  assert.equal(got.oversized.refused, true);
+  assert.equal(got.oversized.printed, 0);
+  for (const r of Object.values(got) as any[]) assert.equal(r.open, 0);
 });
 
 test("§8.5: a fitting table block stays under the fixed memory cap", () => {

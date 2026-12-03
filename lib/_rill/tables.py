@@ -334,7 +334,11 @@ def print_table(sess, v, opts, max_print=None, gap=1):
     from .base import _print_need
     view = RVector(v.type, v.data, {"dim": v.attrs["dim"], "dimnames": v.attrs["dimnames"]} if len(extents) == 2
                    else {"names": RVector("character", levels[0])})
-    strings, extra = _print_need(view)
+    if len(extents) == 2:
+        from .mat import print_need
+        strings, extra = print_need(view, row_padding=False)
+    else:
+        strings, extra = _print_need(view)
     # Reserve escaped factor names while computing the layout. Repeated heading/padding output is admitted
     # separately below, using the actual number of blocks, before any output is written.
     head = sum(10 * len(s) + 1 for s in names) if names is not None else 0

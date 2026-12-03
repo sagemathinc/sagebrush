@@ -70,8 +70,11 @@ class Reservation:
         if need > SMALL_BYTES:
             avail, unmeasured = _allowance()
             if unmeasured is not None:
-                if need > UNMEASURED_OPERATION_BYTES:
-                    e = _memguard.memory_guard(self.what, need, UNMEASURED_OPERATION_BYTES, "one operation", fixed=True,
+                # A staged operation may hold several reservations at once. They share the fallback cap,
+                # just as _allowance subtracts the open balance from an observed memory figure.
+                total = _open[0] + need
+                if total > UNMEASURED_OPERATION_BYTES:
+                    e = _memguard.memory_guard(self.what, total, UNMEASURED_OPERATION_BYTES, "one operation", fixed=True,
                                                unmeasured=unmeasured)
                     e.r_bytes = self.r_bytes
                     raise e
