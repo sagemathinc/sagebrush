@@ -11,6 +11,7 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { startChrome } from "../test-port.mjs";
 
 const here = new URL(".", import.meta.url).pathname;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -33,23 +34,24 @@ try {
 const port = 8300 + Math.floor(Math.random() * 90);
 const server = spawn("python3", [join(here, "..", "serve.py"), String(port)], { stdio: "ignore" });
 const profile = mkdtempSync(join(tmpdir(), "space-xr-"));
-const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist",
-  "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=1400,900", "about:blank"], { stdio: "ignore" });
+let chrome;
 // (cleanup, bounded: Chrome is stopped and waited for (at most 5 s) before its profile is removed; the exit handler is
 //  the last resort, for an exit that didn't come through finish)
-const chromeGone = new Promise((r) => chrome.once("exit", r));
+let chromeGone = Promise.resolve();
 let cleaned = false;
 const cleanup = async () => {
   if (cleaned) return;
   cleaned = true;
-  chrome.kill("SIGKILL"); server.kill("SIGKILL");
+  chrome?.kill("SIGKILL"); server.kill("SIGKILL");
   await Promise.race([chromeGone, sleep(5000)]);
   rmSync(profile, { recursive: true, force: true });
 };
 const finish = async (code) => { await cleanup().catch(() => {}); process.exit(code); };
-process.on("exit", () => { chrome.kill("SIGKILL"); server.kill("SIGKILL"); if (!cleaned) try { rmSync(profile, { recursive: true, force: true }); } catch {} });
-let cdpPort;
-for (let i = 0; i < 200 && !cdpPort; i++) { try { cdpPort = Number(readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]); } catch {} await sleep(100); }
+process.on("exit", () => { chrome?.kill("SIGKILL"); server.kill("SIGKILL"); if (!cleaned) try { rmSync(profile, { recursive: true, force: true }); } catch {} });
+// (Chrome's start, shared: up to 60 s for its DevTools port, one retry, and a failure that says why: web/test-port.mjs)
+const { port: cdpPort } = await startChrome(profile, () => (chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist",
+  "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=1400,900", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] })));
+chromeGone = new Promise((r) => chrome.once("exit", r));
 const targets = await (await fetch(`http://127.0.0.1:${cdpPort}/json`)).json();
 const ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
 await new Promise((r) => ws.addEventListener("open", r, { once: true }));
