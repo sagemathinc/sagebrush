@@ -172,7 +172,13 @@ function setM(c: Core, r: number, xs: any): boolean {
 /** the n mpfs packed in the IO buffer's first `words` words, as a list of raw tuples */
 function mpfsAt(c: Core, n: number, words: number): any {
   const q0 = ioAt(c, words), out: any[] = [];
-  const i64 = (lo: number, hi: number) => (hi >= 0x80000000 ? (hi - 4294967296) * 4294967296 + lo : hi * 4294967296 + lo);
+  // (an i64's two words, exactly: a JS number while |x| < 2^53, else an int; an exponent past 2^53 read
+  // as a double was rounded, and a solve's answer came back off by a power of two)
+  const i64 = (lo: number, hi: number) => {
+    const s = hi >= 0x80000000 ? hi - 4294967296 : hi;
+    if (s >= -2097152 && s < 2097152) return s * 4294967296 + lo;
+    return O.normBig((BigInt(s) << 32n) + BigInt(lo));
+  };
   for (let k = 0, q = q0; k < n; k++) {
     const h = U32![q], nl = (h >>> 1) + U32![q + 1] * 2147483648;
     const exp = i64(U32![q + 2], U32![q + 3]), bc = i64(U32![q + 4], U32![q + 5]);
