@@ -29,8 +29,10 @@ from .values import NULL, RList, RVector, Sym
 
 # the page size, in pixels: R's default device is 7 inches square
 _SIZE = 504
-# (type "b": the gap left beyond each symbol's radius, in pixels)
-_GAP_PX = 1.0
+# (type "b": the gap left at each end of a segment, in inches, and R's default plot region, 7 inches less its
+# default margins, in inches, par("pin"))
+_GAP_IN = 0.1
+_PLOT_IN = (5.76, 5.16)
 
 
 def _call(text):
@@ -314,7 +316,7 @@ def _style(args, fn, call_text, frames):
 
 def _check_marker_lwd(style, t, fn):
     """A symbol's outline width isn't modelled yet: lwd other than 1 is refused where points are drawn."""
-    if t in ("p", "b", "o") and style["lwd"] != 1.0:
+    if t in ("p", "b", "o") and style["cex"] > 0 and style["lwd"] != 1.0:
         raise NotSupported("%s(lwd =) other than 1 with points drawn" % fn)
 
 
@@ -585,18 +587,16 @@ def _xy_prims(G, pairs, t, style, usr):
     out = []
     width = style["lwd"] if style["lwd"] > 0 else 0.5
     if t == "b":
-        # (type "b": each segment between two points, stopped just short of them, as R leaves a gap around each
-        # symbol)
-        gap = (3.5 * style["cex"] + _GAP_PX) / (_SIZE * 0.8)
+        # (type "b", R 4.5.3 read from its PDF output: each segment stops 0.1 inch short of both points, whatever
+        # the symbols' size, and one no longer than 0.2 inch isn't drawn; inches on R's default plot region)
         sx, sy = usr[1] - usr[0], usr[3] - usr[2]
         for (x0, y0), (x1, y1) in zip(pairs, pairs[1:]):
             if None in (x0, y0, x1, y1):
                 continue
-            u, v = (x1 - x0) / sx, (y1 - y0) / sy
-            length = math.hypot(u, v)
-            if length <= 2 * gap:
+            length = math.hypot((x1 - x0) / sx * _PLOT_IN[0], (y1 - y0) / sy * _PLOT_IN[1])
+            if length <= 2 * _GAP_IN:
                 continue
-            f = gap / length
+            f = _GAP_IN / length
             out.append(G.Line([x0 + f * (x1 - x0), x1 - f * (x1 - x0)], [y0 + f * (y1 - y0), y1 - f * (y1 - y0)],
                               color=color, thickness=width))
     if t in ("l", "o"):

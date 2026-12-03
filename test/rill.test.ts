@@ -1879,7 +1879,11 @@ _rill.host_shows_figures()
 out = {}
 for key, code in (("wide", "plot(c(-8.5e307, 8.5e307), 1:2)"), ("next", "points(1, 2)"), ("narrow", "plot(c(5e-13, 5.1e-13), 1:2)"),
                   ("cex", "plot(1:3, cex = 1e308, pch = 19)"), ("short", 'plot(c(.4, .4415, .9), c(.5, .5, .9), xlim = c(0, 1), ylim = c(0, 1), type = "b", pch = 19)'),
-                  ("zero", 'plot(1:3, type = "l", cex = 0); abline(h = 2, lwd = 0)')):
+                  ("zero", 'plot(1:3, type = "l", cex = 0); abline(h = 2, lwd = 0)'),
+                  # (R draws a type "b" segment only when it is longer than 0.2 inch, whatever cex: read from R's PDF)
+                  ("big", 'plot(c(.4, .46, .9), c(.5, .5, .9), xlim = c(0, 1), ylim = c(0, 1), type = "b", pch = 19, cex = 3)'),
+                  ("small", 'plot(c(.4, .425, .9), c(.5, .5, .9), xlim = c(0, 1), ylim = c(0, 1), type = "b", pch = 19, cex = .5)'),
+                  ("o0", 'plot(1:3, type = "o", cex = 0, lwd = 0, pch = 19)')):
     n = len(shown)
     st = _rill.run_cell(code)
     err = _rill.cell_error()
@@ -1896,6 +1900,9 @@ print(json.dumps(out))
   assert.equal(got.short[3], false);
   assert.equal(got.zero[0], 0);
   assert.ok(got.zero[2].startsWith("Plot: line through 3 points, horizontal line at y = 2"), got.zero[2]);
+  assert.ok(got.big[2].startsWith("Plot: line through 2 points, line through 2 points, 3 points"), got.big[2]);
+  assert.ok(got.small[2].startsWith("Plot: line through 2 points, 3 points"), got.small[2]);
+  assert.ok(got.o0[2].startsWith("Plot: line through 3 points; "), got.o0[2]);
 });
 
 test("§8.5: string comparisons build nothing proportional to the strings", () => {
