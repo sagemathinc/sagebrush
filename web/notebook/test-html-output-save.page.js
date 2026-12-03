@@ -164,6 +164,20 @@ window.run = async () => {
   };
   const receivedTagged = await received({ tags: ["t"] });
   const receivedBare = await received(null);
+  // (a 3D scene past a host's size bound (REMOTE_SCENE_MAX, 64,000,000 characters), drawn here unmarked; a synced
+  //  copy marks it: drawn again isolated as its picture, which the bound asks for at once, so drawn attached, never
+  //  left blank)
+  const big3d = JSON.stringify({ version: 2, lo: [0, 0, 0], hi: [1, 1, 1], scale: [1, 1, 1], title: "big", objects: [], padding: "x".repeat(64_000_000) });
+  const B3 = { output_type: "display_data", data: { "application/vnd.sagebrush.scene3d+json": big3d, "image/svg+xml": '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>', "text/plain": "3D" }, metadata: {} };
+  const d3 = (meta) => ({ name: "host", mode: "python", cells: [{ id: "h0", type: "code", code: "half", ...(meta ? { metadata: meta } : {}), outputs: [B3] }] });
+  nb2.load(d3(null));
+  await sleep(50);
+  nb2.applyRemote({ ...d3(null), rev: 1 }, true);
+  await sleep(300);
+  nb2.applyRemote({ ...d3({ sagebrush: { hostOutputs: true } }), rev: 2 }, true);
+  await sleep(300);
+  const fig3 = nb2.cells()[0].out.querySelector("figure");
+  const big3dMarked = { figs: nb2.cells()[0].out.querySelectorAll("figure").length, still: !!fig3?.querySelector("sb-host-output"), svgInPage: !!fig3?.querySelector(":scope > svg"), mark: nb2.snapshot().cells[0].metadata?.sagebrush?.hostOutputs ?? null };
   // (a picture: drawn alike for a host and here, from its bundle)
   const PIC = { output_type: "display_data", data: { "image/png": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "text/plain": "seven" }, metadata: {} };
   // (the other way: drawn here unmarked, its HTML in this page; a synced copy marks the same outputs (a remote run
@@ -203,6 +217,6 @@ window.run = async () => {
   w.close();
   hdb.close();
   const outs = (doc) => doc.cells.map((c) => c.outputs ?? []);
-  return { html: HTML, shown, snapshot: outs(snap), saved: outs(rec), exported: outs(exported), reloaded: outs(loaded), plainFalse, marked, notTrue, tagOnly, remoteOuts, localRun, tagAfterRun, tagAfterRunReopened, rerunHere, rerunHereReopened, receivedTagged, receivedBare, keptLive, markedHere, lag, lagReopened };
+  return { html: HTML, shown, snapshot: outs(snap), saved: outs(rec), exported: outs(exported), reloaded: outs(loaded), plainFalse, marked, notTrue, tagOnly, remoteOuts, localRun, tagAfterRun, tagAfterRunReopened, rerunHere, rerunHereReopened, receivedTagged, receivedBare, keptLive, markedHere, big3dMarked, lag, lagReopened };
 };
 window.ready = true;

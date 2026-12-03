@@ -86,6 +86,8 @@ try {
   }
   check(r?.lag && r.lag.other === "x = 2" && r.lag.hosts === 1 && r.lag.inline === 0 && r.lag.cellMd?.sagebrush?.hostOutputs === true && r.lagReopened?.hosts === 1 && r.lagReopened.inline === 0 && r.lagReopened.cellMd?.sagebrush?.hostOutputs === true,
     "a merge arriving after a remote run here has ended but before its save (the copy: older outputs, no metadata): the run's outputs kept with their host mark, also reopened", { lag: r?.lag, reopened: r?.lagReopened });
+  check(r?.big3dMarked && r.big3dMarked.figs === 1 && r.big3dMarked.still && !r.big3dMarked.svgInPage && r.big3dMarked.mark === true,
+    "a 3D scene past a host's size bound drawn here, then a synced copy marks it: drawn again isolated as its picture, not left blank", r?.big3dMarked);
   check(r?.markedHere && r.markedHere.inlineBefore === 1 && r.markedHere.inline === 0 && r.markedHere.hosts === 1 && !r.markedHere.mark && r.markedHere.cellMd?.sagebrush?.hostOutputs === true && r.markedHere.same && r.markedHere.n === 2 && r.markedHere.saved,
     "a synced copy that marks the same outputs drawn here unmarked: drawn again isolated at once, none of it in the page; an output drawn alike either way kept as drawn; saved as before", r?.markedHere);
   check(r?.keptLive && r.keptLive.same && r.keptLive.pic && r.keptLive.mark === null && r.keptLive.tex && r.keptLive.n === 3 && r.keptLive.saved,

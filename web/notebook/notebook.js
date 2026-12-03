@@ -400,10 +400,12 @@ export function createNotebook(root, opts = {}) {
     for (const el of els) {
       if (!el.sbFull && !el.sbBundle) continue;
       if (host ? el.tagName === "FIGURE" && !el.querySelector("svg") : !(el.matches(HOST_DRAWN) || el.querySelector(HOST_DRAWN))) continue;
+      // (drawn in the element's place, attached: a view that falls back to its picture at once checks it is)
       const tmp = document.createElement("div");
+      el.replaceWith(tmp);
       appendDisplay(tmp, { ...(el.sbBundle ?? {}), ...(el.sbFull ?? {}) }, el.sbMd ?? {}, !!el.sbResult, host);
       const fresh = [...tmp.children];
-      el.replaceWith(...fresh);
+      tmp.replaceWith(...fresh);
       // (the loaded outputs' elements, for saveOutputs: still the same outputs, saved as loaded)
       const i = L ? L.els.indexOf(el) : -1;
       if (i >= 0) L.els.splice(i, 1, ...fresh);
