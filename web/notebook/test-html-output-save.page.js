@@ -102,6 +102,22 @@ window.run = async () => {
   nb2.load(nb2.snapshot());
   await sleep(50);
   const tagAfterRunReopened = look();
+  // (a merge arriving after a remote run here has ended but before its save: the copy has this cell's older outputs
+  //  (none) and no metadata, another cell edited; the outputs here are new here only, kept with their mark)
+  const lagDoc = (other) => ({ name: "host", mode: "python", cells: [{ id: "h0", type: "code", code: "html0", outputs: [] }, { id: "h1", type: "code", code: other, outputs: [] }] });
+  nb2.load(lagDoc("x = 1"));
+  await sleep(50);
+  nb2.applyRemote({ ...lagDoc("x = 1"), rev: 1 }, true);
+  nb2.setKernel(rk, { stale: false });
+  guardReads = 2;
+  await nb2.run(nb2.cells()[0]);
+  nb2.setKernel(k, { stale: false });
+  nb2.applyRemote({ ...lagDoc("x = 2"), rev: 2 }, true);
+  await sleep(50);
+  const lag = { ...look(), other: nb2.cells()[1].ta.value };
+  nb2.load(nb2.snapshot());
+  await sleep(50);
+  const lagReopened = look();
   // (a cell a remote kernel ran, rerun here with the same bytes out (its mark cleared), then a synced copy that changes
   //  only another cell: its outputs equal on both sides, the mark merges as a field, the change here kept; reopened,
   //  drawn here again)
@@ -128,6 +144,26 @@ window.run = async () => {
   await sleep(50);
   await sleep(300);
   const rerunHereReopened = { ...look(), tex: tex() };
+  // (the receiving side: a collaborator reran it on their own interpreter with the same bytes out, clearing its mark;
+  //  their copy, the same outputs, its metadata with a tag kept, or none at all (a snapshot leaves an empty one out):
+  //  the mark cleared here too and the math drawn again, typeset, at once and reopened)
+  const received = async (md) => {
+    const marked = { ...(md ?? {}), sagebrush: { hostOutputs: true } };
+    const one = (meta) => ({ name: "host", mode: "python", cells: [{ id: "h0", type: "code", code: "half", ...(meta ? { metadata: meta } : {}), outputs: halfOuts }] });
+    nb2.load(one(marked));
+    await sleep(50);
+    nb2.applyRemote({ ...one(marked), rev: 1 }, true);
+    await sleep(300);
+    const before = tex();
+    nb2.applyRemote({ ...one(md), rev: 2 }, true);
+    await sleep(300);
+    const now = { ...look(), tex: tex(), before };
+    nb2.load(nb2.snapshot());
+    await sleep(300);
+    return { now, reopened: { ...look(), tex: tex() } };
+  };
+  const receivedTagged = await received({ tags: ["t"] });
+  const receivedBare = await received(null);
   nb2.destroy?.();
   root2.remove();
   k.close();
@@ -135,6 +171,6 @@ window.run = async () => {
   w.close();
   hdb.close();
   const outs = (doc) => doc.cells.map((c) => c.outputs ?? []);
-  return { html: HTML, shown, snapshot: outs(snap), saved: outs(rec), exported: outs(exported), reloaded: outs(loaded), plainFalse, marked, notTrue, tagOnly, remoteOuts, localRun, tagAfterRun, tagAfterRunReopened, rerunHere, rerunHereReopened };
+  return { html: HTML, shown, snapshot: outs(snap), saved: outs(rec), exported: outs(exported), reloaded: outs(loaded), plainFalse, marked, notTrue, tagOnly, remoteOuts, localRun, tagAfterRun, tagAfterRunReopened, rerunHere, rerunHereReopened, receivedTagged, receivedBare, lag, lagReopened };
 };
 window.ready = true;

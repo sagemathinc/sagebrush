@@ -79,6 +79,13 @@ try {
   check(r?.localRun && r.localRun.inline === 1 && r.localRun.hosts === 0 && !(r.localRun.cellMd?.sagebrush?.hostOutputs) && J(r.localRun.cellMd?.tags) === J(["t"]), "a run on this browser's interpreter clears the cell's host mark, keeping its other metadata", r?.localRun);
   check(r?.rerunHere && r.rerunHere.sameBytes && r.rerunHere.other === "x = 2" && r.rerunHere.hosts === 0 && r.rerunHere.tex && !(r.rerunHere.cellMd?.sagebrush?.hostOutputs) && r.rerunHereReopened?.hosts === 0 && r.rerunHereReopened.tex && !(r.rerunHereReopened.cellMd?.sagebrush?.hostOutputs),
     "a remote kernel's cell rerun here with the same outputs, then a synced copy changing only another cell: the cleared mark stays cleared, its math typeset here, also reopened", { rerunHere: r?.rerunHere, reopened: r?.rerunHereReopened });
+  for (const [key, tags] of [["receivedTagged", ["t"]], ["receivedBare", undefined]]) {
+    const v = r?.[key];
+    check(v && v.now.before === false && v.now.tex && v.now.hosts === 0 && !(v.now.cellMd?.sagebrush?.hostOutputs) && J(v.now.cellMd?.tags) === J(tags) && v.reopened.tex && !(v.reopened.cellMd?.sagebrush?.hostOutputs),
+      `a collaborator's rerun with the same outputs, their mark cleared (${tags ? "a tag kept" : "no metadata left"}), received: the mark cleared here, the math drawn again typeset, also reopened`, v);
+  }
+  check(r?.lag && r.lag.other === "x = 2" && r.lag.hosts === 1 && r.lag.inline === 0 && r.lag.cellMd?.sagebrush?.hostOutputs === true && r.lagReopened?.hosts === 1 && r.lagReopened.inline === 0 && r.lagReopened.cellMd?.sagebrush?.hostOutputs === true,
+    "a merge arriving after a remote run here has ended but before its save (the copy: older outputs, no metadata): the run's outputs kept with their host mark, also reopened", { lag: r?.lag, reopened: r?.lagReopened });
   for (const [key, when] of [["tagAfterRun", "at once"], ["tagAfterRunReopened", "and reopened with this browser's interpreter"]])
     check(r?.[key] && r[key].hosts === 1 && r[key].inline === 0 && !r[key].mark && r[key].cellMd?.sagebrush?.hostOutputs === true && J(r[key].cellMd?.tags) === J(["x"]), `a remote run here, then a synced copy that only adds a tag: this side's outputs kept with their host mark, drawn isolated ${when}`, r?.[key]);
   check(errors.length === 0, "no page errors", errors);
