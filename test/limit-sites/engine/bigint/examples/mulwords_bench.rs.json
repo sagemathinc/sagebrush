@@ -1,0 +1,7 @@
+{
+ "engine/bigint/examples/mulwords_bench.rs :: main :: println!(\"mul_words 2^{} points: median {:.2} ms (min {:.2}, max {:.2}, {} runs)\", log, t[runs / 2], t[0], t[runs - 1], runs); #0": {
+  "class": "none",
+  "owner": "poly_mul",
+  "reason": "poly_mul's derived bounds, a closed form's const assertion, a field mask, a benchmark's output or a test assertion: refuses nothing itself"
+ }
+}

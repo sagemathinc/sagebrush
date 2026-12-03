@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -155,20 +155,31 @@ test("Python mode's search index: the catalog's entries whole, then every other 
 
 test("the CPython package searches Python mode's index it ships (docs-index-python.json), as made by the CLI", () => {
   // (only the package's own files, CPython isolated from the environment; it
-  // cannot build the index itself: there numpy is NumPy, not Sagebrush's)
+  // cannot build the index itself: there numpy is NumPy, not Sagebrush's.  The
+  // index is a build output, not in git (scripts/sync-python-package.sh): made
+  // here by this build's CLI, as the script makes it, next to a copy of the
+  // package's Python files, so no index left in the tree by an older build is read)
   const lib = __dirname + "/../../engine/py/python/sagebrush/_sagelib";
-  const code = [
-    "import sys, json",
-    "sys.path.insert(0, sys.argv[1])",
-    "import _pyjs_docsearch as d",
-    "print(json.dumps([d.index_for('python') == json.load(open(sys.argv[1] + '/docs-index-python.json')),",
-    "  [e['name'] for _, e in d.search('linear system', 3, 'python')], 'numpy' in sys.modules]))",
-  ].join("\n");
-  const [same, names, numpy] = JSON.parse(execFileSync("python3", ["-I", "-c", code, lib], { encoding: "utf8" }));
-  assert.equal(same, true);
-  assert.equal(names[0], "numpy.linalg.solve");
-  assert.equal(numpy, false);
-  assert.deepEqual(JSON.parse(cli(["-m", "_python_docsearch", "--index"])), JSON.parse(readFileSync(lib + "/docs-index-python.json", "utf8")));
+  const dir = mkdtempSync(join(tmpdir(), "sagebrush-docs-index-"));
+  try {
+    for (const f of readdirSync(lib)) if (f.endsWith(".py")) copyFileSync(join(lib, f), join(dir, f));
+    const made = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-m", "_python_docsearch", "--index"],
+      { encoding: "utf8", env: { ...process.env, SAGEBRUSH_SOURCE_REF: "" }, maxBuffer: 64 * 2 ** 20 });
+    writeFileSync(join(dir, "docs-index-python.json"), made);
+    const code = [
+      "import sys, json",
+      "sys.path.insert(0, sys.argv[1])",
+      "import _pyjs_docsearch as d",
+      "print(json.dumps([d.index_for('python') == json.load(open(sys.argv[1] + '/docs-index-python.json')),",
+      "  [e['name'] for _, e in d.search('linear system', 3, 'python')], 'numpy' in sys.modules]))",
+    ].join("\n");
+    const [same, names, numpy] = JSON.parse(execFileSync("python3", ["-I", "-c", code, dir], { encoding: "utf8" }));
+    assert.equal(same, true);
+    assert.equal(names[0], "numpy.linalg.solve");
+    assert.equal(numpy, false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 // HARD-805-1: a MATLAB example that never finishes is stopped at its deadline, named,

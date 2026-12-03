@@ -94,6 +94,18 @@ So there is one exp and one zeta at multiprecision, behind three policies. Matri
 
 **Rigorous bounds come per function, not all at once.** mpmath's algorithms carry heuristic error estimates, not proofs. A kernel can serve MP before its bound is proven. It serves CR and BALL only once the bound is proven, with the proof cited in its doc comment. That proof is what lets Sage's and the ball code's own copies be deleted.
 
+**Directed rounding in MP, and `iv` until Phase 6.** Until the core's kernels carry proven bounds, two contracts hold, and they differ:
+- **MP's raw directed rounding is best effort.** A raw mpf function called with a directed rounding (`mpf_exp(x, prec, 'u')`, `'d'`, `'f'`, `'c'`) gives mpmath 1.3.0's result, which is usually on the requested side. Guard bits make it so, but no proof does: a few results land on the wrong side. That is upstream's behaviour, and the core keeps it bit for bit, since MP's rule is the reference's results.
+- **`iv` checks and widens selected endpoints.** mpmath's `iv` builds its endpoints from those directed results. The overlay's `sagebrush` branch in `libmpi.py` therefore checks the endpoints of `exp`, `log`, `atan`, `atan2`, `pi`, `gamma`, `rgamma` and `loggamma` (#2476):
+  - Each endpoint is compared with the function at `prec + 64` and `prec + 128` bits. While those two disagree by more than two units of the lower one's last place, the working precision doubles.
+  - An endpoint that isn't past the higher evaluation by four units of the lower one's last place becomes that bound, rounded outward to the interval's precision: one rounding, whatever the endpoint's distance or sign.
+  - An integer argument of the gamma family keeps an exact value only when its three evaluations, at `prec`, `prec + 64` and `prec + 128` bits, agree on it bit for bit.
+  - The grids in `test/mpmath_iv_containment_cases.py` pin this: 0 misses, where the rollback misses 1,042 of 2,400 `log` cases and 364 of 1,440 `loggamma` near ties. Rows there give the correction an endpoint of the wrong sign, or one far off, and it returns the right bound at once.
+  - Interval `+ - * /` and `sqrt` are correctly rounded already, and need no check.
+  - The other functions keep upstream's evaluation. Of them, `sin` and `cos` are in the near-tie grid, with 0 misses on both backends.
+- **What the check is not.** Two agreeing higher-precision evaluations and a margin are evidence, not a proof, so this is not yet a containment guarantee. One known gap is recorded rather than hidden: a directed result of exactly zero, infinity or nan is returned unchecked, so a function that underflows to zero on the wrong side keeps that zero. No test grid has hit it.
+- **Phase 6 replaces the check.** `libmpi` moves onto the BALL policy, whose radii come from the kernels' proven bounds (§6). Only then does `iv` carry a proof that it contains the true value.
+
 **The ball contract for basic operations.** Balls `a +- r` and `b +- s` (midpoints exact dyadics, radii upper bounds) give these results. `e` is the rounding error of computing the midpoint, rounded upward into the radius.
 - `+` and `-`: midpoint `a +- b`, radius `r + s + e`.
 - `*`: midpoint `a*b`, radius `|a| s + |b| r + r s + e`.
