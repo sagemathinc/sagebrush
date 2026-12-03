@@ -29,6 +29,10 @@ def _enc(f):
     return ",".join(map(str, f))
 
 
+def _enc_hex(f):
+    return ",".join(format(c, "x") for c in f)
+
+
 def _dec(s):
     return list(map(int, s.split(","))) if s else []
 
@@ -314,7 +318,9 @@ def qeval(a, v, raw=False):
 
 def resultant(a, b):
     """The resultant of integer polynomials (constant term first)."""
-    return int(call("poly_resultant", a=_enc(a), b=_enc(b)), 16)
+    # (hex both ways: no decimal conversion, which CPython limits to 4300
+    # digits by default)
+    return int(call("poly_resultant", a=_enc_hex(a), b=_enc_hex(b)), 16)
 
 
 def gcd(a, b):
