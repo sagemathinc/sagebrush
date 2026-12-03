@@ -94,8 +94,16 @@ export class PageKeysImpl implements PageKeys {
     return () => { this.#pendingCbs.delete(cb); };
   }
 
-  /** @internal (part 2: the relay's tap) A pending enrollment whose phase-1 keys arrived over the H1-bound channel. */
-  admitTapped(p: PendingEnrollment): void {
+  /** @internal (part 2: the relay's tap) A pending enrollment whose phase-1 keys arrived over the H1-bound channel.
+   * What is kept, published and later signed is a frozen copy of its fields made here, never the caller's object: a
+   * caller that changes its own object after the tap changes nothing this side vouches for (SEC B C1). Returns that
+   * copy, the only object enrollAtStart and approve() accept as H1. */
+  admitTapped(given: PendingEnrollment): PendingEnrollment {
+    const str = (v: unknown) => (typeof v === "string" ? v : String(v));
+    const p: PendingEnrollment = Object.freeze({
+      session: str(given.session), intent: given.intent === null ? null : str(given.intent), reservation: str(given.reservation),
+      instance: given.instance === null ? null : str(given.instance), kind: given.kind, fingerprint: str(given.fingerprint), name: str(given.name),
+    });
     this.#h1.add(p);
     // (the first pending enrollment for an intent is the only one it may ever sign: r12.1 "not-first". The first
     //  TAPPED one counts even if it then fails another check (another reservation, say): a stray tap can then make
@@ -104,6 +112,7 @@ export class PageKeysImpl implements PageKeys {
     if (st && st.first === null) st.first = p.session;
     this.#pending.push(p);
     for (const cb of this.#pendingCbs) cb(p);
+    return p;
   }
 
   async devices(): Promise<DeviceInfo[]> {

@@ -179,7 +179,7 @@ try {
       const k = new PK.PageKeysImpl(await K.DeviceKeys.load(acct), { now: () => t, enroll: async (p, prov) => { calls.push({ session: p.session, ...prov }); return { device: "dev-" + p.session }; } });
       const it = k.startIntent();
       const mk = (o) => ({ session: "s", intent: it.id, reservation: "res-7", instance: "i-9", kind: "provisioned", fingerprint: "F", name: "gpu", ...o });
-      const tap = (o) => { const p = mk(o); k.admitTapped(p); return p; };
+      const tap = (o) => k.admitTapped(mk(o));
       const seen = []; k.onPending((p) => seen.push(p.session));
       const out = {};
       const p1 = tap({ session: "s1" });
@@ -194,7 +194,21 @@ try {
       out.used = (await k.enrollAtStart(it, p1)).why;
       const it2 = k.startIntent(); it2.bind("res-7");
       t += 10 * 60_000 + 1;
-      out.expired = (await k.enrollAtStart(it2, (() => { const p = { ...mk({ session: "s9", intent: it2.id }) }; k.admitTapped(p); return p; })())).why;
+      out.expired = (await k.enrollAtStart(it2, k.admitTapped(mk({ session: "s9", intent: it2.id })))).why;
+      // (SEC B C1: the caller's own object, changed after its tap, is not what was vouched for: only the copy the tap
+      //  returned is H1, and that copy can't be changed)
+      const it4 = k.startIntent(); it4.bind("res-4");
+      const raw = mk({ session: "m1", intent: it4.id, reservation: "res-4" });
+      const snap = k.admitTapped(raw);
+      raw.session = "m2"; raw.reservation = "res-4";
+      out.rawAfter = (await k.enrollAtStart(it4, raw)).why;
+      try { await k.approve(raw); out.rawApprove = "approved"; } catch (e) { out.rawApprove = e.code; }
+      try { snap.session = "evil"; } catch { /* frozen: refused in strict code */ }
+      out.snapFrozen = Object.isFrozen(snap) && snap.session === "m1" && snap !== raw;
+      out.published = (await k.pending()).some((p) => p === snap) && !(await k.pending()).some((p) => p === raw);
+      const nCalls = calls.length;
+      out.snapOk = await k.enrollAtStart(it4, snap);
+      out.snapCall = calls.slice(nCalls).map((c) => c.session);
       // (with the add available, a pending enrollment that didn't come through the tap is still never signed)
       const it3 = k.startIntent(); it3.bind("res-3");
       const untapped = mk({ session: "u1", intent: it3.id, reservation: "res-3" });
@@ -206,8 +220,9 @@ try {
     ok(out.notBound === "not-bound" && out.noIntent === "no-intent" && out.otherPage === "other-page" && out.foreign === "other-page" && out.otherRes === "other-reservation" && out.notFirst === "not-first",
       "each condition refuses with its reason: not-bound before bind, no-intent, another page's intent, an intent this page didn't make, another reservation, not the first key for N", { out, r });
     ok(out.ok?.ok === true && out.ok.device === "dev-s1" && out.used === "used" && out.expired === "expired", "the first tapped key for a bound, live intent is signed, once; N is then spent (used); an intent past 10 minutes is refused (expired)", out);
+    ok(out.rawAfter === "not-h1" && out.rawApprove === "not-h1" && out.snapFrozen && out.published && out.snapOk?.ok === true && J(out.snapCall) === J(["m1"]), "the tap keeps and publishes a frozen copy: the caller's own object, changed afterwards, is not-h1 for enrollAtStart and approve(); the copy signs once, with the values it had at the tap (SEC B C1)", out);
     ok(out.untapped === "not-h1" && out.untappedApprove === "not-h1", "with the add available, a pending enrollment that didn't arrive over the H1 channel is still refused not-h1, and approve() throws (r12.2)", out);
-    ok(calls.length === 1 && calls[0].approved === "start" && calls[0].retire_on === "reservation-retired" && calls[0].reservation === "res-7" && calls[0].instance === "i-9", "the add at Start carries approved: start and the retirement policy (r12.1)", calls);
+    ok(calls.length === 2 && calls[0].approved === "start" && calls[0].retire_on === "reservation-retired" && calls[0].reservation === "res-7" && calls[0].instance === "i-9", "the add at Start carries approved: start and the retirement policy (r12.1)", calls);
     ok(seen.includes("s1") && seen.includes("s2"), "onPending is told of each tapped enrollment as it arrives", seen);
   }
 
