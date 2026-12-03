@@ -499,21 +499,18 @@ def _abbreviate(default):
         # (the middle comes from the ends alone, halved as integers when both
         # are; only a step given moves it down onto the step's grid, as
         # Sage's: (0.1, 3.0) starts at 1.55, (0, 1, 0.3) at 0.0)
-        # (on the ends as given, so RR's (-1e308, 1e308) starts at 0.0 where
-        # Python floats' middle overflows and is refused, as Sage's; a
-        # reversed range reports its middle on the grid, as Sage's)
+        # (all on the ends as given, floats only at the end: rationals exactly,
+        # so (1/10, 1/2, 1/5) starts at 0.3, as Sage's; halving each end
+        # first, so (-1e308, 1e308) starts at 0.0, never past a float)
         whole = isinstance(a, int) and isinstance(b, int)
-        mid = a + (b - a) // 2 if whole else a + (b - a) / 2
-        if ints:
-            a, b, step, mid = int(a), int(b), int(step), int(mid)
-        else:
-            a, b, step, mid = float(a), float(b), float(step), float(mid)
-        finite = ints or __import__("math").isfinite(mid)
-        if len(default) == 3 and finite:
-            mid = a + int((mid - a) / step) * step
-        if b < a or not finite:
+        mid = a + (b - a) // 2 if whole else a + (b / 2 - a / 2)
+        if len(default) == 3:
+            mid = a + ((mid - a) // step if ints else int((mid - a) / step)) * step
+        if b < a:
             raise ValueError("value must be between min and max (min=%r, value=%r, max=%r)" % (a, mid, b))
-        return slider(a, b, step, mid)
+        if ints:
+            return slider(int(a), int(b), int(step), int(mid))
+        return slider(float(a), float(b), float(step), float(mid))
     if isinstance(default, range):
         return selector(list(default))
     if isinstance(default, (list, dict)):
