@@ -28,7 +28,7 @@ let failures = 0, count = 0;
 const ok = (c, msg, detail) => { count++; console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 600) : "")); if (!c) failures++; };
 const J = JSON.stringify;
 const SITE = "https://sagebrush.test";
-const IDS = { ONA: "e2e0a000-0001-4e2e-8e2e-e2e2e2e2e201", UNC: "e2e0a000-0002-4e2e-8e2e-e2e2e2e2e202", FRK: "e2e0a000-0003-4e2e-8e2e-e2e2e2e2e203", ESC: "e2e0a000-0004-4e2e-8e2e-e2e2e2e2e204", NEW1: "e2e0a000-0005-4e2e-8e2e-e2e2e2e2e205", SLOW: "e2e0a000-0006-4e2e-8e2e-e2e2e2e2e206", SWA: "e2e0a000-0007-4e2e-8e2e-e2e2e2e2e207", N1A: "e2e0a000-0008-4e2e-8e2e-e2e2e2e2e208", P3: "e2e0a000-0009-4e2e-8e2e-e2e2e2e2e209", RST: "e2e0a000-000a-4e2e-8e2e-e2e2e2e2e20a", N1B: "e2e0a000-000b-4e2e-8e2e-e2e2e2e2e20b", E5A: "e2e0a000-000c-4e2e-8e2e-e2e2e2e2e20c", E6A: "e2e0a000-000d-4e2e-8e2e-e2e2e2e2e20d", E7A: "e2e0a000-000e-4e2e-8e2e-e2e2e2e2e20e" };
+const IDS = { ONA: "e2e0a000-0001-4e2e-8e2e-e2e2e2e2e201", UNC: "e2e0a000-0002-4e2e-8e2e-e2e2e2e2e202", FRK: "e2e0a000-0003-4e2e-8e2e-e2e2e2e2e203", ESC: "e2e0a000-0004-4e2e-8e2e-e2e2e2e2e204", NEW1: "e2e0a000-0005-4e2e-8e2e-e2e2e2e2e205", SLOW: "e2e0a000-0006-4e2e-8e2e-e2e2e2e2e206", SWA: "e2e0a000-0007-4e2e-8e2e-e2e2e2e2e207", N1A: "e2e0a000-0008-4e2e-8e2e-e2e2e2e2e208", P3: "e2e0a000-0009-4e2e-8e2e-e2e2e2e2e209", RST: "e2e0a000-000a-4e2e-8e2e-e2e2e2e2e20a", N1B: "e2e0a000-000b-4e2e-8e2e-e2e2e2e2e20b", E5A: "e2e0a000-000c-4e2e-8e2e-e2e2e2e2e20c", E6A: "e2e0a000-000d-4e2e-8e2e-e2e2e2e2e20d", E7A: "e2e0a000-000e-4e2e-8e2e-e2e2e2e2e20e", ENR: "e2e0a000-000f-4e2e-8e2e-e2e2e2e2e20f" };
 const script = execFileSync("bun", ["build", join(here, "../sync/test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8", maxBuffer: 64 << 20 });
 const plan = { storage_bytes: 1 << 30, max_file_bytes: 1 << 20, sync: { enabled: true, version_bytes: 1 << 20, read_bytes_per_day: 1 << 30 } };
 const rl = (id) => ({ SYNC_PREAUTH: { namespace_id: id, simple: { limit: 1_000_000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "8" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "9" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ADMIN_LIMIT: { namespace_id: "7" + id, simple: { limit: 1_000_000, period: 60 } } });
@@ -147,7 +147,8 @@ try {
       const enabledAfterTick = !close.disabled;
       click("Close");
       for (let i = 0; i < 200 && T.enabled === 0; i++) await new Promise((r) => setTimeout(r, 25));
-      await new Promise((r) => setTimeout(r, 100));
+      // (the section is drawn again after enable: its words read once that draw is done)
+      for (let i = 0; i < 200 && (sec.busy() || !text().includes(Panel.ON_LINE)); i++) await new Promise((r) => setTimeout(r, 25));
       const dev = await deviceOf("ONA");
       const dump = JSON.stringify([await idb((d) => d.getAll()), await idb((d, p) => p.getAll())], (k, v) => (v instanceof CryptoKey ? "key" : ArrayBuffer.isView(v) ? Array.from(v).join(",") : v));
       const flat = code.replace(/[^0-9a-z]/gi, "");
@@ -207,7 +208,7 @@ try {
     ok(J(r.offered) === J(["Reset this device…"]), "a refused chain (forked): Reset this device is offered", r.offered);
     ok(r.kept && r.gone && r.pinGone && r.confirm === C.RESET && r.reconciled >= 1, "Reset's confirm says plainly that, with no other device and no recovery code, the files can't be recovered; declined, nothing is deleted; accepted, the device goes and the owner decides again", r);
     const nd = await P.ev(`(async () => { T.reason = S.NO_DEVICE; await sec.refresh(); return { text: text(), buttons: buttons() }; })()`);
-    ok(nd.text.includes(C.NO_DEVICE) && nd.buttons.length === 0, "another browser's device (no device here): the words, no Reset", nd);
+    ok(nd.text.includes(C.NO_DEVICE) && J(nd.buttons) === J(["Set up this browser from another device…"]), "another browser's device (no device here): the words, setting this browser up from another device, no Reset", nd);
   }
 
   // ---- a genesis the server refuses over plaintext: the line to delete the synced data first; nothing turned on
@@ -243,7 +244,7 @@ try {
       second.clear();
       return { first, same, switched, cleared: box.childNodes.length };
     })()`);
-    ok(J(r.first.buttons) === J(["Turn on encrypted sync…"]) && r.same === r.first.reads && r.switched.reads === r.first.reads + 1 && r.switched.text.includes(C.ON) && r.switched.buttons.length === 0 && r.cleared === 0,
+    ok(J(r.first.buttons) === J(["Turn on encrypted sync…"]) && r.same === r.first.reads && r.switched.reads === r.first.reads + 1 && r.switched.text.includes(C.ON) && J(r.switched.buttons) === J(["Approve a new device…"]) && r.cleared === 0,
       "the section follows the account: another account's key reads its chain again (here: on, its device), the same key reads nothing, clear() empties it", r);
   }
 
@@ -450,6 +451,118 @@ try {
       return { during, next, stored: (await deviceOf("E7A"))?.recoveryShown };
     })()`);
     ok(r.during === false && r.next === false && r.stored === false, "a kept code met by a refusal (chain_reset): dropped, never shown, the device left unconfirmed", r);
+  }
+
+  // ---- second-device enrollment through the section, two browsers (two origins, so two IndexedDBs) on one account:
+  // E (this tab) has a device; N (a localhost tab) sets itself up from it
+  const Q = await B.tab();
+  await Q.send("Page.navigate", { url: ORIGIN.replace("127.0.0.1", "localhost") + "/" });
+  await Q.until(`window.ready === true`, 15000);
+  const E = { ...C, ...(await P.ev(`({ INTRO: Panel.SETUP_INTRO, HERE: Panel.COMPARE_HERE, THERE: Panel.COMPARE_THERE, MISMATCH: Panel.MISMATCH_LINE, PENDING: S.SETUP_PENDING, START_OVER: Panel.START_OVER_CONFIRM })`)) };
+  for (const T of [P, Q]) await T.ev(`(() => {
+    window.dlg = () => document.querySelector(".e2e-enroll-dialog");
+    window.dlgText = () => dlg()?.innerText ?? "";
+    window.dlgButtons = () => [...(dlg()?.querySelectorAll("button") ?? [])].map((b) => b.textContent);
+    window.bigOf = () => dlg()?.querySelector("pre")?.textContent ?? "";
+    window.pendingN = () => new Promise((res, rej) => { const r = indexedDB.open("sagebrush-e2e-v1"); r.onsuccess = () => { const tx = r.result.transaction("pending", "readonly"); const q = tx.objectStore("pending").getAll(); tx.oncomplete = () => { r.result.close(); res(q.result.filter((x) => x.role === "N")); }; }; r.onerror = () => rej(r.error); });
+    return true; })()`);
+  await P.ev(`(async () => { await as("ENR"); const m = await K.DeviceKeys.create("desk", e2eAccountOf(await accountHash(IDS.ENR))); await m.confirm(); window.current = "ENR"; return true; })()`);
+  await Q.ev(`(window.current = "ENR", true)`);
+  const enrollRound = async (label) => {
+    // (N: the section offers the setup; the setup code shown)
+    const n = await Q.ev(`(async () => { T.reason = undefined; T.label = ${J(label)}; T.enabled = 0; T.reconciled = 0; await section().refresh(); const b = buttons(); click("Set up this browser from another device…");
+      for (let i = 0; i < 200 && !bigOf(); i++) await new Promise((r) => setTimeout(r, 25)); return { buttons: b, setup: bigOf(), text: dlgText() }; })()`);
+    // (E: the section offers the approval; the setup code typed, with its spaces)
+    const e = await P.ev(`(async () => { T.reason = undefined; T.label = ${J(n.setup)}; await section().refresh(); const b = buttons(); click("Approve a new device…"); return { buttons: b }; })()`);
+    await Q.until(`dlgButtons().includes("The codes match")`, 20000);
+    await P.until(`dlgButtons().includes("The codes match: approve")`, 20000);
+    const codes = { n: await Q.ev(`bigOf()`), e: await P.ev(`bigOf()`), eText: await P.ev(`dlgText()`), nText: await Q.ev(`dlgText()`) };
+    return { n, e, codes };
+  };
+
+  // ---- the whole setup: both sides show the same code; N posts nothing more until its own person taps; then N is a
+  // device, sync turned on there, and E says the new browser was added
+  {
+    const r = await enrollRound("Lena's laptop");
+    ok(J(r.n.buttons) === J(["Set up this browser from another device…"]) && r.n.text.includes(E.INTRO) && /^[a-z2-7]{5}( [a-z2-7]{1,5}){5}$/.test(r.n.setup), "a chain and no device here: the section offers setting this browser up; the setup code shown in groups of five", r.n);
+    ok(J(r.e.buttons) === J(["Approve a new device…"]), "a browser with a device: the section offers approving a new one", r.e);
+    ok(/^\d{3} \d{3}$/.test(r.codes.n) && r.codes.n === r.codes.e && r.codes.nText.includes(E.HERE) && r.codes.eText.includes(E.THERE) && r.codes.eText.includes("Lena's laptop"), "both browsers show the same six-digit code, and the approving one the new browser's name", r.codes);
+    await P.ev(`click("The codes match: approve")`);
+    await P.until(`dlgText().includes("Waiting for the new browser to finish")`, 20000);
+    // (SEC A C1/N1: E approved, and N still posts no phase 5 and keeps no commit before its own person's tap)
+    await new Promise((r) => setTimeout(r, 2500));
+    const before = await Q.ev(`(async () => { const s = bigOf(); const p = await pendingN(); const session = p[0]?.session; const m = session ? (await fetch("/api/sync/v1/e2e/enroll/" + session + "/5")).status : null; return { p: p.map((x) => ({ phase: x.phase, commit: !!x.commit })), m, dev: !!(await deviceOf("ENR")) }; })()`);
+    ok(before.p.length === 1 && before.p[0].phase === 3 && !before.p[0].commit && before.m === 404 && !before.dev, "approved on the other device only: this browser has posted no last step, recorded no commit and kept no device before its own person says the codes match", before);
+    await Q.ev(`click("The codes match")`);
+    // (the section is drawn again once the setup ends: its words read after that)
+    await Q.until(`T.enabled === 1 && !dlg() && !sec.busy() && text().includes(Panel.ON_LINE)`, 30000).catch(() => {});
+    await P.until(`!dlg()`, 30000);
+    const after = await Q.ev(`(async () => ({ dev: !!(await deviceOf("ENR")), pending: (await pendingN()).length, text: text(), reconciled: T.reconciled, enabled: T.enabled }))()`);
+    const eAfter = await P.ev(`(async () => { for (let i = 0; i < 100 && !text().includes("Added"); i++) await new Promise((r) => setTimeout(r, 25)); return text(); })()`);
+    ok(after.dev && after.pending === 0 && after.enabled === 1 && after.reconciled >= 1 && after.text.includes(C.ON), "this browser's own tap: it becomes a device of the account, its setup record cleared, sync turned on once, the owner asked to decide again, the section says it's on", after);
+    ok(eAfter.includes("Added Lena's laptop"), "the approving browser says the new one was added, by its name", eAfter);
+  }
+
+  // ---- the codes differ: each side's "They're different" ends it; no device, nothing left pending, the words said
+  {
+    await Q.ev(`(async () => { const k = e2eAccountOf(await accountHash(IDS.ENR)); await K.resetDevice(k); return true; })()`);
+    const r = await enrollRound("second try");
+    await P.ev(`click("They're different")`);
+    await Q.ev(`click("They're different")`);
+    await Q.until(`!dlg() && text().includes(Panel.MISMATCH_LINE)`, 20000);
+    await P.until(`!dlg() && text().includes(Panel.MISMATCH_LINE)`, 20000);
+    const q = await Q.ev(`(async () => ({ dev: !!(await deviceOf("ENR")), pending: (await pendingN()).length, enabled: T.enabled, buttons: buttons() }))()`);
+    ok(!q.dev && q.pending === 0 && q.enabled === 0 && J(q.buttons) === J(["Set up this browser from another device…"]), "the codes differ: no device here, nothing pending, sync not turned on, the setup offered again", { q, codes: r.codes });
+  }
+
+  // ---- Cancel while waiting for the other device: no device, nothing pending, nothing said
+  {
+    const r = await Q.ev(`(async () => { T.label = null; await section().refresh(); click("Set up this browser from another device…");
+      for (let i = 0; i < 200 && !bigOf(); i++) await new Promise((r) => setTimeout(r, 25));
+      click("Cancel");
+      for (let i = 0; i < 200 && dlg(); i++) await new Promise((r) => setTimeout(r, 25));
+      await new Promise((r) => setTimeout(r, 300));
+      return { dialog: !!dlg(), pending: (await pendingN()).length, dev: !!(await deviceOf("ENR")), text: text(), errors: document.querySelectorAll("#box .error").length };
+    })()`);
+    ok(!r.dialog && r.pending === 0 && !r.dev && r.errors === 0 && r.text.includes(C.NO_DEVICE), "Cancel while waiting: the dialog gone, no device, nothing pending, no failure said", r);
+  }
+
+  // ---- the dialog closed by the browser (Escape, repeated) while waiting: as Cancel, no device, nothing pending
+  {
+    await Q.ev(`(async () => { T.label = null; await section().refresh(); click("Set up this browser from another device…");
+      for (let i = 0; i < 200 && !bigOf(); i++) await new Promise((r) => setTimeout(r, 25)); return true; })()`);
+    for (let i = 0; i < 3; i++) {
+      for (const type of ["keyDown", "keyUp"]) await Q.send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27 });
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    const r = await Q.ev(`(async () => { for (let i = 0; i < 200 && (dlg() || sec.busy()); i++) await new Promise((r) => setTimeout(r, 25));
+      await new Promise((r) => setTimeout(r, 300));
+      return { dialog: !!dlg(), busy: sec.busy(), pending: (await pendingN()).length, dev: !!(await deviceOf("ENR")), errors: document.querySelectorAll("#box .error").length };
+    })()`);
+    ok(!r.dialog && !r.busy && r.pending === 0 && !r.dev && r.errors === 0, "the setup's dialog closed by the browser (Escape, repeated): as Cancel, the section not left busy, no device, nothing pending", r);
+  }
+
+  // ---- a typed setup code that isn't one: said, no dialog, no request
+  {
+    const r = await P.ev(`(async () => { T.label = "not a code"; await section().refresh(); click("Approve a new device…"); await new Promise((r) => setTimeout(r, 200)); return { dialog: !!dlg(), text: text() }; })()`);
+    ok(!r.dialog && /isn't a setup code/.test(r.text), "a typed setup code that isn't one: said, and no setup starts", r);
+  }
+
+  // ---- a setup past its last step but not on the chain yet: the reason and Start over, whose confirm says what
+  // happens; declined, nothing changes; accepted, the record goes and the owner decides again
+  {
+    const r = await Q.ev(`(async () => {
+      let started = 0;
+      const pend = { ...K, DeviceKeys: { ...K.DeviceKeys, load: async () => { throw Object.assign(new Error("finishing setup"), { code: "enroll_pending" }); } }, startOverEnrollment: async () => { started++; } };
+      await section({ chunk: async () => pend }).refresh();
+      const shown = { text: text(), buttons: buttons() };
+      const n0 = T.reconciled;
+      T.answer = false; click("Start over…"); await new Promise((r) => setTimeout(r, 100));
+      const declined = started;
+      T.answer = true; click("Start over…"); for (let i = 0; i < 100 && !started; i++) await new Promise((r) => setTimeout(r, 25));
+      return { shown, declined, started, confirm: T.confirms.at(-1), reconciled: T.reconciled - n0 };
+    })()`);
+    ok(r.shown.text.includes(E.PENDING) && J(r.shown.buttons) === J(["Start over…"]) && r.declined === 0 && r.started === 1 && r.confirm === E.START_OVER && r.reconciled >= 1, "a setup still finishing: the reason, and Start over, which asks first and then clears it", r);
   }
 
   // ---- the E2E routes off: no section at all

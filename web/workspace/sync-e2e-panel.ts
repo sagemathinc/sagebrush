@@ -6,19 +6,25 @@
 // - no chain, and sync on or used before: no switch, a line saying to delete the synced data first (an account's
 //   index is plaintext or sealed, never both: the server refuses genesis over plaintext changes);
 // - a chain, and this browser's device: that it is on, and, if its recovery code may never have been saved, so;
+// - a chain, and no device here: "Set up this browser from another device…" (second-device enrollment, notes
+//   e2e-enroll-protocol r8, the new browser's side): a setup code to enter on the other device, then a six-digit code
+//   to compare, confirmed here only by the person's own "The codes match" (never automatically, SEC A C1/N1);
+// - a chain, and this browser's device: "Approve a new device…" (the approving side): the new browser's setup code,
+//   the six-digit code and the new browser's name to compare, and Approve only on the person's tap;
+// - a setup from another device past its last step but not on the chain yet: "Finishing setup…", and "Start over…";
 // - a chain this browser can't use: the owner's reason, and for a refused chain (forked, another account's), "Reset
 //   this device…", whose confirm says plainly what is lost.
 // The recovery code lives only in the dialog's closure while it is open: never stored, logged or kept in the DOM
 // after it closes (a JS string can't be zeroed; the reference is dropped).
 import { learnMore } from "../docs-link";
 import { e2eAccountOf } from "./e2e-here";
-import { FORKED, NO_DEVICE, WRONG_ACCOUNT, type E2EChunk } from "./sync-e2e";
+import { FORKED, NO_DEVICE, SETUP_PENDING, WRONG_ACCOUNT, type E2EChunk } from "./sync-e2e";
 
 export type E2EPanelDeps = {
   /** the account's key chain as the server answers it (its status, and its entries when 200) */
   chain(): Promise<{ status: number; entries?: unknown }>;
   /** the E2E chunk (sagebrush-e2e.js) */
-  chunk(): Promise<Pick<E2EChunk, "DeviceKeys" | "resetDevice">>;
+  chunk(): Promise<Pick<E2EChunk, "DeviceKeys" | "resetDevice" | "startOverEnrollment">>;
   /** the signed-in account's hash (its sync namespace's first part), or null when unknown */
   hash(): Promise<string | null>;
   /** this browser's sync for the account: whether on, and whether it was used here or for the account before */
@@ -48,7 +54,55 @@ export const RESET_CONFIRM = "Reset this device?\n\nThis browser's encryption ke
 export const USED_LINE = "To encrypt this account's sync end to end, first delete your synced data (above), then turn on encrypted sync.";
 export const UNCONFIRMED_LINE = "This browser's recovery code may never have been saved. Keep this browser until you know you have a saved recovery code. If you lose both, your encrypted files can't be recovered.";
 export const ON_LINE = "End-to-end encryption is on for your account, in this browser.";
+export const START_OVER_CONFIRM = "Start over?\n\nThis browser's setup is waiting for your other device to finish adding it. If you start over, this browser forgets that setup. If your other device adds it anyway, remove that extra device from your other device's list.";
+export const SETUP_INTRO = "On a device where your encrypted sync is already set up, open the Sync panel, choose Approve a new device, and enter this setup code:";
+export const COMPARE_HERE = "Check that your other device shows this same code:";
+export const COMPARE_THERE = "Check that the new browser shows this same code:";
+export const MISMATCH_LINE = "Setup stopped. If the codes were different, someone may have interfered: start again, and tell us if it happens again.";
 const LABEL_MAX = 64;
+// (a setup code: an enrollment session id, 26 lowercase base32 characters, the mailbox's own form)
+const SESSION = /^[a-z2-7]{25}[aeimquy4]$/;
+/** A setup code as shown: groups of five, so it can be read out and typed. */
+export const showSession = (s: string) => s.replace(/(.{5})(?=.)/g, "$1 ");
+/** A setup code as typed: spaces, dashes and case ignored; null unless it is one. */
+export function parseSession(typed: string): string | null {
+  const s = typed.toLowerCase().replace(/[\s-]/g, "");
+  return SESSION.test(s) ? s : null;
+}
+/** A six-digit code as shown: two groups of three. */
+const showCode = (c: string) => `${c.slice(0, 3)} ${c.slice(3)}`;
+/** Words for an enrollment step that failed, by its code: the person's words, never an internal message. */
+function enrollWords(e: unknown): string {
+  const code = (e as { code?: string })?.code;
+  if (code === "expired") return "The setup took too long and expired. Start again.";
+  if (code === "mismatch") return MISMATCH_LINE;
+  if (code === "stale") return "Your account's devices changed during setup. Start again.";
+  if (code === "busy") return "This setup is already open in another tab.";
+  if (code === "limit") return "Too many device setups at once for this account. Try again in a few minutes.";
+  if (code === "exists") return "This browser is already set up for your account.";
+  if (code === "enroll_pending") return SETUP_PENDING;
+  if (code === "no_chain") return "End-to-end encryption isn't on for this account yet.";
+  if (code === "wrong_account") return WRONG_ACCOUNT;
+  if (code === "forked" || code === "chain_fork" || code === "chain_reset" || code === "chain_unanchored") return FORKED;
+  if (code === "no_crypto") return "This browser can't keep end-to-end keys safely, so it can't be set up here.";
+  return "The setup couldn't finish. Check your connection and start again.";
+}
+
+/** One step's dialog for an enrollment: a title, lines, and buttons, redrawn as the steps go. Escape doesn't close it;
+ * if the browser closes it anyway (a repeated Escape), `gone` is called, as the person's Cancel. */
+function stepDialog(host: HTMLElement, title: string, gone: () => void) {
+  const body = h("div");
+  const box = h("dialog", { className: "e2e-enroll-dialog" }, h("h4", { textContent: title }), body);
+  box.oncancel = (e) => e.preventDefault();
+  box.onclose = () => gone();
+  host.append(box);
+  box.showModal();
+  return {
+    show(...kids: (Node | string)[]) { body.replaceChildren(...kids); },
+    close() { if (box.open) box.close(); box.remove(); },
+  };
+}
+
 // (DeviceKeys.load's refusals that answer definitely: no device here, another account's, or a chain this device refuses)
 const DEFINITE: ReadonlySet<string> = new Set(["no_device", "wrong_account", "forked", "chain_fork", "chain_reset", "chain_unanchored"]);
 
@@ -179,6 +233,126 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
     await refresh();
   }
 
+  const modal = () => deps.modalHost ?? document.body;
+  const big = (text: string) => h("pre", { className: "e2e-code", textContent: text });
+  // (the person's own answer to a comparison: yes only by a click on its first button; the dialog gone is a Cancel)
+  const differ = () => Object.assign(new Error("the person said the codes differ"), { code: "mismatch" });
+  const ask = (d: ReturnType<typeof stepDialog>, stop: AbortController, kids: Node[], yes: string, onYes: () => void) => new Promise<void>((done, no) => {
+    const cancelled = () => no(Object.assign(new Error("setup was cancelled"), { code: "cancelled" }));
+    if (stop.signal.aborted) return cancelled();
+    stop.signal.addEventListener("abort", cancelled, { once: true });
+    d.show(...kids, h("p", {}, btn(yes, () => { try { onYes(); done(); } catch (e) { no(e); } }), " ", btn("They're different", () => no(differ()))));
+  });
+
+  /** "Set up this browser from another device…": the new browser's side (N). The keys stay with the setup until it
+   * ends; Cancel is offered until the last step, after which only Start over (below) undoes it. */
+  async function setUp() {
+    if (working) return;
+    const typed = deps.prompt("A name for this browser, so you can tell your devices apart. Sagebrush's server and your other devices can see this name, so don't use anything private:", "This browser");
+    if (typed === null) return;
+    const label = (typed.trim() || "This browser").slice(0, LABEL_MAX);
+    working = true;
+    const stop = new AbortController();
+    let d: ReturnType<typeof stepDialog> | null = null;
+    let en: Awaited<ReturnType<E2EChunk["DeviceKeys"]["enroll"]>> | null = null;
+    let last = false, outcome: string | null = null;
+    try {
+      const hash = await deps.hash();
+      if (!hash) throw new Error("the signed-in account isn't known yet");
+      en = await (await deps.chunk()).DeviceKeys.enroll(label, e2eAccountOf(hash));
+      const setup = en;
+      d = stepDialog(modal(), "Set up this browser", () => stop.abort());
+      const cancel = () => h("p", {}, btn("Cancel", () => stop.abort()));
+      const copied = h("span", { className: "note" });
+      const copy = btn("Copy", () => void navigator.clipboard?.writeText(setup.session).then(() => { copied.textContent = " Copied"; }, () => { copied.textContent = " Couldn't copy"; }));
+      d.show(line(SETUP_INTRO), big(showSession(setup.session)), h("p", {}, copy, copied), line("Waiting for your other device…"), cancel());
+      const code = await setup.code({ signal: stop.signal });
+      // (the comparison is confirmed to the setup only here, in the person's own click: never by the page itself)
+      await ask(d, stop, [line(COMPARE_HERE), big(showCode(code)), line("If the codes are the same, approve on your other device, then choose The codes match here.")], "The codes match", () => setup.confirmCode(code));
+      d.show(line("Waiting for your other device to approve…"), cancel());
+      await setup.approved({ signal: stop.signal });
+      // (past the last step: no Cancel any more, H2)
+      last = true;
+      d.show(line("Finishing setup…"));
+      await setup.finish();
+      d.close();
+      d = null;
+      if ((await deps.hash()) === hash) await deps.enable();
+      deps.reconcile();
+    } catch (e) {
+      // (the person's Cancel says nothing more; a setup still finishing says so in the section)
+      const code = (e as { code?: string })?.code;
+      if (!(stop.signal.aborted && code === "cancelled") && code !== "enroll_pending") outcome = enrollWords(e);
+    } finally {
+      if (en && !last) await en.cancel().catch(() => {});
+      d?.close();
+      working = false;
+    }
+    await refresh();
+    if (outcome) fail(outcome);
+  }
+
+  /** "Approve a new device…": this device's side (E), for a setup code the new browser shows. */
+  async function approveNew() {
+    if (working) return;
+    const typed = deps.prompt("Enter the setup code that the new browser shows:", "");
+    if (typed === null) return;
+    const session = parseSession(typed);
+    if (!session) { fail("That isn't a setup code. Check it on the new browser: it has 26 letters and digits."); return; }
+    working = true;
+    const stop = new AbortController();
+    let d: ReturnType<typeof stepDialog> | null = null;
+    let ap: Awaited<ReturnType<NonNullable<Awaited<ReturnType<E2EChunk["DeviceKeys"]["load"]>>>["approveEnrollment"]>> | null = null;
+    let sent = false, outcome: { text: string; cls: string } | null = null;
+    try {
+      const hash = await deps.hash();
+      if (!hash) throw new Error("the signed-in account isn't known yet");
+      const keys = await (await deps.chunk()).DeviceKeys.load(e2eAccountOf(hash));
+      if (!keys) throw Object.assign(new Error("no device here"), { code: "no_device" });
+      d = stepDialog(modal(), "Approve a new device", () => stop.abort());
+      const cancel = () => h("p", {}, btn("Cancel", () => stop.abort()));
+      d.show(line("Waiting for the new browser…"), cancel());
+      ap = await keys.approveEnrollment(session, { signal: stop.signal });
+      const a = ap;
+      const code = await a.code({ signal: stop.signal });
+      await ask(d, stop, [line(COMPARE_THERE), big(showCode(code)), line(`The new browser is named: ${a.device.name}`), line("Approve only if the codes are the same and you are setting up that browser yourself.")], "The codes match: approve", () => {});
+      await a.approve();
+      d.show(line("Waiting for the new browser to finish…"), cancel());
+      await a.complete({ signal: stop.signal });
+      sent = true;
+      outcome = { text: `Added ${a.device.name}. It syncs your encrypted files once it finishes setting up.`, cls: "note" };
+    } catch (e) {
+      const code = (e as { code?: string })?.code, message = (e as Error)?.message ?? "";
+      if (stop.signal.aborted && code === "cancelled") outcome = null;
+      // (the add stored, its answer not yet certain: finished on this page's next load, never signed again)
+      else if (code === "server" && /retried/.test(message)) { sent = true; outcome = { text: "The new browser's add couldn't be confirmed yet. Keep this page open, or reload it later, to finish.", cls: "note" }; }
+      else outcome = { text: enrollWords(e), cls: "note error" };
+    } finally {
+      if (ap && !sent) await ap.cancel().catch(() => {});
+      d?.close();
+      working = false;
+    }
+    await refresh();
+    if (outcome) into.append(line(outcome.text, outcome.cls));
+  }
+
+  async function startOver() {
+    if (working || !deps.confirm(START_OVER_CONFIRM)) return;
+    working = true;
+    try {
+      const hash = await deps.hash();
+      if (!hash) throw new Error("the signed-in account isn't known yet");
+      await (await deps.chunk()).startOverEnrollment(e2eAccountOf(hash));
+      deps.reconcile();
+      working = false;
+      await refresh();
+    } catch {
+      working = false;
+      await refresh();
+      fail("This browser's setup couldn't be cleared. Reload the page and try again.");
+    }
+  }
+
   async function reset() {
     if (working || !deps.confirm(RESET_CONFIRM)) return;
     working = true;
@@ -214,7 +388,6 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
     const resetBtn = () => btn("Reset this device…", () => void reset(), "danger");
     if (chain.status !== 200 || !Array.isArray(chain.entries)) out.push(line("Can't check end-to-end encryption right now."));
     else if (reason === FORKED || reason === WRONG_ACCOUNT) out.push(line(reason), resetBtn());
-    else if (reason === NO_DEVICE) out.push(line(reason));
     else if (chain.entries.length > 0) {
       // ("on in this browser" only from this browser's own device, loaded and verified as sync does; none, or one this
       // browser refuses, says what it is instead)
@@ -231,7 +404,9 @@ export function e2eSection(into: HTMLElement, deps: E2EPanelDeps): { refresh(): 
         out.push(line(ON_LINE));
         if (k.recoveryUnconfirmed) out.push(line(UNCONFIRMED_LINE, "note warn"));
         if (reason) out.push(line(reason));
-      } else if (code === null || code === "no_device") out.push(line(NO_DEVICE));
+        out.push(h("p", {}, btn("Approve a new device…", () => void approveNew())));
+      } else if (code === null || code === "no_device") out.push(line(NO_DEVICE), h("p", {}, btn("Set up this browser from another device…", () => void setUp())));
+      else if (code === "enroll_pending") out.push(line(SETUP_PENDING), btn("Start over…", () => void startOver()));
       else if (code === "wrong_account") out.push(line(WRONG_ACCOUNT), resetBtn());
       else if (code === "forked" || code === "chain_fork" || code === "chain_reset" || code === "chain_unanchored") out.push(line(FORKED), resetBtn());
       else out.push(line("Can't check end-to-end encryption right now."));
