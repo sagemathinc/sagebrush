@@ -58,7 +58,12 @@ chol(matrix(Inf, 1, 1), pivot = NA)
 #-- chol-pivot-after-dims
 chol(matrix(numeric(0), 0, 0), pivot = 0+1i)
 #-- solve-tiny-not-singular
-solve(diag(1e-280, 2)); solve(diag(c(1, 1e-300))); solve(matrix(c(2, 1, 1, 3), 2) * 1e-290)
+solve(diag(1e-280, 2)); solve(diag(1e-307, 2)); solve(diag(1e-307, 2), c(1e-307, 2e-307)); solve(diag(4.5e-308, 2))
+solve(matrix(c(2, 1, 1, 3), 2) * 1e-290); solve(diag(c(1, 1e-309)), c(1, 1e-309), tol = 0)
+#-- solve-small-rcond-diagnostic
+solve(diag(c(1, 1e-307)))
+#-- solve-inverse-nan-refused
+solve(matrix(c(1, 0, 0, 1, 1, 0, 1, 1, 1e-309), 3))
 #-- solve-near-largest-refused
 solve(diag(4.4e-308, 2))
 #-- solve-inverse-overflow-refused

@@ -170,9 +170,21 @@
   },
   {
    "id": "solve-tiny-not-singular",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       [,1]   [,2]\n[1,] 1e+280  0e+00\n[2,]  0e+00 1e+280\n       [,1]   [,2]\n[1,] 1e+307  0e+00\n[2,]  0e+00 1e+307\n[1] 1 2\n              [,1]          [,2]\n[1,] 2.222222e+307  0.000000e+00\n[2,]  0.000000e+00 2.222222e+307\n        [,1]    [,2]\n[1,]  6e+289 -2e+289\n[2,] -2e+289  4e+289\n[1] 1 1\n"
+  },
+  {
+   "id": "solve-small-rcond-diagnostic",
    "status": 1,
-   "stderr": "Error in solve.default(diag(c(1, 1e-300))) : \n  system is computationally singular: reciprocal condition number = 1e-300\nCalls: solve -> solve.default\nExecution halted\n",
-   "stdout": "       [,1]   [,2]\n[1,] 1e+280  0e+00\n[2,]  0e+00 1e+280\n"
+   "stderr": "Error in solve.default(diag(c(1, 1e-307))) : \n  system is computationally singular: reciprocal condition number = 1e-307\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "solve-inverse-nan-refused",
+   "status": 1,
+   "stderr": "Error in solve.default(matrix(c(1, 0, 0, 1, 1, 0, 1, 1, 1e-309), 3)) : \n  system is computationally singular: reciprocal condition number = 0\nCalls: solve -> solve.default\nExecution halted\n",
+   "stdout": ""
   },
   {
    "id": "solve-near-largest-refused",
