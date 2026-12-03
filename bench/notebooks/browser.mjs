@@ -14,7 +14,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer, request } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve, sep } from "node:path";
-import { devtoolsPort, startServe } from "../../web/test-port.mjs";
+import { startChrome, startServe } from "../../web/test-port.mjs";
 import { readSidecar, selectSidecars } from "./sidecar.mjs";
 
 const here = dirname(new URL(import.meta.url).pathname);
@@ -26,9 +26,15 @@ const CELL_S = opt("--cell-timeout", 120), TOTAL_S = opt("--timeout", 1800);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const say = (o) => process.stdout.write(JSON.stringify(o) + "\n");
 const children = [];
-// (stdout to a pipe is written asynchronously: exit once it is flushed, or the last lines are lost)
-const end = (code) => { for (const k of children) try { k(); } catch {} process.stdout.write("", () => process.exit(code)); };
+// (stdout to a pipe is written asynchronously: exit once it is flushed, or the last lines are lost; what awaits end()
+// goes no further)
+const end = (code) => { for (const k of children) try { k(); } catch {} process.stdout.write("", () => process.exit(code)); return new Promise(() => {}); };
 setTimeout(() => { say({ page: "error", detail: `no end within ${TOTAL_S + 120} s` }); end(1); }, (TOTAL_S + 120) * 1000).unref();
+// (anything thrown and not caught below still says why, as {page: "error"}, and still stops the children: never only
+// node's own last stderr line, "Node.js v...", with serve.py left running)
+const crashed = (e) => { say({ page: "error", detail: `the page runner: ${String(e?.stack ?? e).slice(0, 500)}` }); end(1); };
+process.on("uncaughtException", crashed);
+process.on("unhandledRejection", crashed);
 
 const dir = dirname(nbPath);
 const nbBytes = readFileSync(nbPath);
@@ -38,10 +44,46 @@ const codeCells = nb.cells.map((c, i) => [c, i]).filter(([c]) => c.cell_type ===
 const chosen = selectSidecars(dir);
 const files = [...chosen.keys()];
 
+// (a failure before the page is ready says why, as {page: "error"}, which score.py records as the notebook's
+// harness_error: an uncaught throw would leave only node's last stderr line)
+const startup = async (what, f) => { try { return await f(); } catch (e) { say({ page: "error", detail: `${what}: ${String(e?.message ?? e).slice(0, 500)}` }); return end(1); } };
+
+// Chromium first (it needs nothing of the site), in a fresh profile (short TMPDIR paths: its socket's path has a length
+// limit).  A Chrome that doesn't say its DevTools port within CHROME_ATTEMPT_MS is killed and started once more
+// (startChrome, as the web tests do): a loaded CI machine now and then has one that never does, and the whole run came
+// back not-run (merge queue, Dec 2).
+const CHROME_ATTEMPT_MS = 20_000;
+const profile = await startup("Chrome's profile", () => mkdtempSync(join(tmpdir(), "sbnb-")));
+children.push(() => rmSync(profile, { recursive: true, force: true }));
+const launchChrome = () => {
+  const c = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--password-store=basic", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"], detached: true });
+  // (each attempt's process group, ours alone, is killed at the end: a killed first attempt's helpers too; before the profile goes)
+  children.unshift(() => { try { process.kill(-c.pid, "SIGKILL"); } catch {} });
+  return c;
+};
+const { port } = await startup("Chrome", () => startChrome(profile, launchChrome, CHROME_ATTEMPT_MS));
+// the page target, then its DevTools socket, open, each within its own deadline (the target's one deadline spans every
+// request, headers and body alike: a reply that stalls halfway is cut off at TARGET_MS too)
+const TARGET_MS = 30_000;
+const target = await startup("the DevTools page target", async () => {
+  const stop = AbortSignal.timeout(TARGET_MS);
+  while (!stop.aborted) {
+    try { const p = (await (await fetch(`http://127.0.0.1:${port}/json`, { signal: stop })).json()).find((t) => t.type === "page"); if (p) return p; } catch {}
+    if (!stop.aborted) await sleep(100);
+  }
+  throw new Error(`Chrome (DevTools port ${port}) listed no page within ${TARGET_MS / 1000} s`);
+});
+const ws = new WebSocket(target.webSocketDebuggerUrl);
+await startup("the DevTools socket", () => new Promise((r, no) => {
+  const timer = setTimeout(() => no(new Error("not open within 30 s")), 30_000);
+  ws.onopen = () => { clearTimeout(timer); r(); };
+  ws.onerror = () => { clearTimeout(timer); no(new Error("it did not open")); };
+}));
+
 // web/dist behind a front server: /t/<name> is the notebook (the bytes read above) or a chosen file beside it
 const serve = startServe(() => spawn("python3", [join(web, "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }));
 children.push(() => serve.child.kill("SIGKILL"));
-const upstream = await serve.port;
+const upstream = await startup("web/serve.py", () => serve.port);
 const front = createServer((req, res) => {
   const path = decodeURIComponent(new URL(req.url, "http://x").pathname);
   if (path.startsWith("/t/")) {
@@ -58,18 +100,6 @@ const front = createServer((req, res) => {
 await new Promise((r) => front.listen(0, "127.0.0.1", r));
 const site = `http://127.0.0.1:${front.address().port}/`;
 
-// Chromium, a fresh profile (short TMPDIR paths: its socket's path has a length limit)
-const profile = mkdtempSync(join(tmpdir(), "sbnb-"));
-const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--password-store=basic", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"], detached: true });
-children.push(() => { try { process.kill(-chrome.pid, "SIGKILL"); } catch {} rmSync(profile, { recursive: true, force: true }); });
-const port = await devtoolsPort(profile, undefined, { child: chrome });
-let target;
-for (let i = 0; i < 300 && !target; i++) {
-  try { target = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === "page"); } catch {}
-  if (!target) await sleep(100);
-}
-const ws = new WebSocket(target.webSocketDebuggerUrl);
-await new Promise((r, no) => { ws.onopen = r; ws.onerror = () => no(new Error("the DevTools socket did not open")); });
 let n = 0;
 const waiting = new Map();
 ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); } };
@@ -90,7 +120,7 @@ await send("Page.addScriptToEvaluateOnNewDocument", { source: "try { localStorag
 await send("Page.navigate", { url: site + "?" + q });
 if (!(await until("document.querySelector('#status')?.textContent.startsWith('ready') && window.sagebrush?.notebook?.cells().length > 0", 120_000))) {
   say({ page: "error", detail: String(await ev("document.querySelector('#status')?.textContent")).slice(0, 300) });
-  end(0);
+  await end(0);
 }
 say({ page: "ready", files: files.length });
 // (no automatic reruns: each cell runs once, in order, as the scorer asks)
