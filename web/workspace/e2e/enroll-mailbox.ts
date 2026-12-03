@@ -10,7 +10,7 @@ export const POLL_MS = 1500;
 export const WAIT_MS = 10 * 60_000;
 
 export class EnrollError extends Error {
-  constructor(readonly code: "cancelled" | "expired" | "server" | "bad_message" | "mismatch" | "stale" | "exists" | "busy" | "limit", message: string) { super(message); }
+  constructor(readonly code: "cancelled" | "expired" | "server" | "bad_message" | "mismatch" | "stale" | "exists" | "busy" | "limit" | "unconfirmed", message: string) { super(message); }
 }
 
 /** Post a phase's message (its canonical text); the mailbox takes each phase once. */

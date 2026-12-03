@@ -93,9 +93,9 @@ const handler = async (req, res) => {
   const r = await at(u.pathname + u.search, { method: req.method, headers: { cookie: as, origin: SITE, ...(req.headers["content-type"] ? { "content-type": req.headers["content-type"] } : {}) }, ...(chunks.length ? { body: Buffer.concat(chunks) } : {}) });
   res.writeHead(r.status, { "content-type": r.headers.get("content-type") ?? "application/json" }).end(Buffer.from(await r.arrayBuffer()));
 };
-const servers = [createServer(handler), createServer(handler), createServer(handler)];
+const servers = [createServer(handler), createServer(handler), createServer(handler), createServer(handler)];
 for (const s of servers) await new Promise((r) => s.listen(0, "127.0.0.1", r));
-const [OE, ON, ON2] = servers.map((s) => `http://127.0.0.1:${s.address().port}`);
+const [OE, ON, ON2, OATT] = servers.map((s) => `http://127.0.0.1:${s.address().port}`);
 
 const B = await browser();
 try {
@@ -117,14 +117,14 @@ try {
   const s1 = await PN.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("Firefox", await idOf("A"), transport("A")); return req.session; })`);
   ok(typeof s1.ok === "string" && s1.ok.length === 26, "N: an enrollment session (26 characters, shown as text or QR)", s1);
   const eStart = PE.ev(`code(async () => { window.ap = await keys.approveEnrollment(${J(s1.ok)}, fast); return true; })`);
-  const nCode = PN.ev(`code(() => req.code(fast))`);
+  const nCode = PN.ev(`code(() => req.code(fast).then((c) => (window.lastCode = c)))`);
   ok((await eStart).ok === true, "E: read N's request and answered (phase 2)");
   const eCode = await PE.ev(`code(() => ap.code(fast))`);
   const nc = await nCode;
   ok(/^\d{6}$/.test(nc.ok ?? "") && nc.ok === eCode.ok, "both devices show the same six-digit code", { n: nc, e: eCode });
   const appr = await PE.ev(`code(() => ap.approve())`);
   ok(appr.ok === undefined && appr.code === undefined, "E: approved after the person compared the codes (phase 4)", appr);
-  const nAns = PN.ev(`code(() => req.approved(fast))`);
+  const nAns = PN.ev(`code(() => (req.confirmCode(window.lastCode), req.approved(fast)))`);
   const eDone = PE.ev(`code(() => ap.complete(fast))`);
   ok((await nAns).code === undefined, "N: checked the draft, answered the PoP and countersigned (phase 5)", await nAns);
   const ed = await eDone;
@@ -142,7 +142,7 @@ try {
   const PN2 = await open(ON2);
   const s2 = await PN2.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("phone", await idOf("A"), transport("A")); return req.session; })`);
   const e2 = PE.ev(`code(async () => { window.ap2 = await keys.approveEnrollment(${J(s2.ok)}, fast); return await ap2.code(fast); })`);
-  const n2 = await PN2.ev(`code(() => req.code(fast))`);
+  const n2 = await PN2.ev(`code(() => req.code(fast).then((c) => (window.lastCode = c)))`);
   await e2;
   const can = await PN2.ev(`code(async () => { await req.cancel(); return (await K.DeviceKeys.load(await idOf("A"), transport("A"))) === null; })`);
   ok(can.ok === true && typeof n2.ok === "string", "N: cancel before phase 5 leaves no device and no pending record", can);
@@ -154,9 +154,9 @@ try {
   // ---- a draft that isn't N's add (the mailbox rewrites phase 4): N refuses before computing anything
   const s3 = await PN2.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("tablet", await idOf("A"), transport("A", { rewrite: (p, m) => p.endsWith("/4") ? m.replace(/"name":"tablet"/, '"name":"evil"') : m })); return req.session; })`);
   const e3 = PE.ev(`code(async () => { window.ap3 = await keys.approveEnrollment(${J(s3.ok)}, fast); await ap3.code(fast); await ap3.approve(); return true; })`);
-  await PN2.ev(`code(() => req.code(fast))`);
+  await PN2.ev(`code(() => req.code(fast).then((c) => (window.lastCode = c)))`);
   await e3;
-  const bad = await PN2.ev(`code(() => req.approved(fast))`);
+  const bad = await PN2.ev(`code(() => (req.confirmCode(window.lastCode), req.approved(fast)))`);
   ok(bad.code === "mismatch", "N: a phase-4 draft that isn't exactly its add is refused (mismatch)", bad);
   await PN2.ev(`code(() => req.cancel())`);
   await PE.ev(`code(() => ap3.cancel())`);
@@ -164,7 +164,7 @@ try {
   // ---- a phase-2 answer naming a device key that isn't current in the chain: N refuses before showing a code
   const s7 = await PN2.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("fake-e", await idOf("A"), transport("A", { rewrite: (p, m) => p.endsWith("/2") ? m.replace(/"sign":"[^"]+"/, '"sign":"' + "A".repeat(42) + 'A"') : m })); return req.session; })`);
   const e7 = PE.ev(`code(async () => { window.ap7 = await keys.approveEnrollment(${J(s7.ok)}, fast); return true; })`);
-  const fake = await PN2.ev(`code(() => req.code(fast))`);
+  const fake = await PN2.ev(`code(() => req.code(fast).then((c) => (window.lastCode = c)))`);
   await e7;
   ok(fake.code === "mismatch", "N: a phase-2 device key that isn't a current device of the chain is refused (no code shown)", fake);
   await PN2.ev(`code(() => req.cancel())`);
@@ -173,7 +173,7 @@ try {
   // ---- a phase-3 reveal that doesn't open the phase-1 commitment: E refuses before showing a code
   const s8 = await PN2.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("bad-reveal", await idOf("A"), transport("A")); return req.session; })`);
   const e8 = PE.ev(`code(async () => { window.ap8 = await K.DeviceKeys.load(await idOf("A"), transport("A", { rewrite: (p, m) => p.endsWith("/3") ? m.replace(/"nN":"./, '"nN":"' + (m.includes('"nN":"A') ? "B" : "A")) : m })).then((k) => k.approveEnrollment(${J(s8.ok)}, fast)); return await ap8.code(fast); })`);
-  await PN2.ev(`code(() => req.code(fast))`);
+  await PN2.ev(`code(() => req.code(fast).then((c) => (window.lastCode = c)))`);
   const br = await e8;
   ok(br.code === "mismatch", "E: a reveal that doesn't open N's commitment is refused (no code shown)", br);
   await PN2.ev(`code(() => req.cancel())`);
@@ -182,7 +182,7 @@ try {
   // ---- a phase-2 head that isn't the chain's head: N refuses (stale; a new session is needed)
   const s9 = await PN2.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("old-head", await idOf("A"), transport("A", { rewrite: (p, m) => p.endsWith("/2") ? m.replace(/"hash":"./, (x) => x.slice(0, -1) + (x.endsWith("A") ? "B" : "A")) : m })); return req.session; })`);
   const e9 = PE.ev(`code(async () => { window.ap9 = await keys.approveEnrollment(${J(s9.ok)}, fast); return true; })`);
-  const oh = await PN2.ev(`code(() => req.code(fast))`);
+  const oh = await PN2.ev(`code(() => req.code(fast).then((c) => (window.lastCode = c)))`);
   await e9;
   ok(oh.code === "stale", "N: a phase-2 head that isn't the chain's current head is refused (stale)", oh);
   await PN2.ev(`code(() => req.cancel())`);
@@ -211,9 +211,9 @@ try {
   await PN3.ev(`code(async () => { const r = indexedDB.deleteDatabase("sagebrush-e2e-v1"); await new Promise((ok) => { r.onsuccess = r.onerror = ok; }); return true; })`);
   const s5 = await PN3.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("desk", await idOf("A"), transport("A")); return req.session; })`);
   const e5 = PE.ev(`code(async () => { window.ap5 = await keys.approveEnrollment(${J(s5.ok)}, fast); await ap5.code(fast); await ap5.approve(); return true; })`);
-  await PN3.ev(`code(() => req.code(fast))`);
+  await PN3.ev(`code(() => req.code(fast).then((c) => (window.lastCode = c)))`);
   await e5;
-  await PN3.ev(`code(() => req.approved(fast))`);
+  await PN3.ev(`code(() => (req.confirmCode(window.lastCode), req.approved(fast)))`);
   const pend = await PN3.ev(`code(async () => (await K.DeviceKeys.load(await idOf("A"), transport("A"))) === null)`);
   ok(pend.code === "enroll_pending", "N: after phase 5 and before the append, a load says enroll_pending (its keys kept)", pend);
   const e5c = await PE.ev(`code(() => ap5.complete(fast))`);
@@ -228,9 +228,9 @@ try {
     const lossy = async (m, path, body) => { const r = await transport("A")(m, path, body); return m === "POST" && path.endsWith("/e2e/chain") ? { status: 502, json: {} } : r; };
     const k = await K.DeviceKeys.load(await idOf("A"), lossy);
     window.ap6 = await k.approveEnrollment(${J(s6.ok)}, fast); await ap6.code(fast); await ap6.approve(); return true; })`);
-  await PN4.ev(`code(() => req.code(fast))`);
+  await PN4.ev(`code(() => req.code(fast).then((c) => (window.lastCode = c)))`);
   await e6;
-  await PN4.ev(`code(() => req.approved(fast))`);
+  await PN4.ev(`code(() => (req.confirmCode(window.lastCode), req.approved(fast)))`);
   const e6c = await PE.ev(`code(() => ap6.complete(fast))`);
   const n6 = await PN4.ev(`code(async () => (await req.finish(fast)).device.id)`);
   ok(typeof e6c.ok?.device === "string" && n6.ok === e6c.ok.device, "E: a lost append answer is reconciled from the chain (done), and N becomes the device", { e6c, n6 });
@@ -245,9 +245,9 @@ try {
   const PE3 = await open(OE);
   const ea = PE.ev(`code(async () => { window.apa = await keys.approveEnrollment(${J(sa.ok)}, fast); await apa.code(fast); await apa.approve(); return true; })`);
   const eb = PE3.ev(`code(async () => { const k = await K.DeviceKeys.load(await idOf("A"), transport("A")); window.apb = await k.approveEnrollment(${J(sb.ok)}, fast); await apb.code(fast); await apb.approve(); return true; })`);
-  await PN5.ev(`code(() => req.code(fast))`); await PN6.ev(`code(() => req.code(fast))`);
+  await PN5.ev(`code(() => req.code(fast).then((c) => (window.lastCode = c)))`); await PN6.ev(`code(() => req.code(fast).then((c) => (window.lastCode = c)))`);
   await ea; await eb;
-  await PN5.ev(`code(() => req.approved(fast))`); await PN6.ev(`code(() => req.approved(fast))`);
+  await PN5.ev(`code(() => (req.confirmCode(window.lastCode), req.approved(fast)))`); await PN6.ev(`code(() => (req.confirmCode(window.lastCode), req.approved(fast)))`);
   const ca = await PE.ev(`code(() => apa.complete(fast))`);
   const cb = await PE3.ev(`code(() => apb.complete(fast))`);
   ok(typeof ca.ok?.device === "string" && cb.code === "stale", "two approvals on one head: the first lands, the second's append is stale", { ca, cb });
@@ -266,10 +266,10 @@ try {
     window.ap10 = await k.approveEnrollment(${J(s10.ok)}, fast);
     ap10.a.t = dead;
     await ap10.code(fast); return true; })`);
-  await PN7.ev(`code(() => req.code(fast))`);
+  await PN7.ev(`code(() => req.code(fast).then((c) => (window.lastCode = c)))`);
   await e10;
   const app10 = await PE.ev(`code(async () => { const r0 = ap10.a.refresh; ap10.a.refresh = async () => { const t = ap10.a.t; ap10.a.t = transport("A"); try { return await r0(); } finally { ap10.a.t = t; } }; return await ap10.approve(); })`);
-  await PN7.ev(`code(() => req.approved(fast))`);
+  await PN7.ev(`code(() => (req.confirmCode(window.lastCode), req.approved(fast)))`);
   const len10 = (await chainOf("A")).entries.length;
   const c10 = await PE.ev(`code(() => ap10.complete(fast))`);
   ok(c10.code === "server" && (await chainOf("A")).entries.length === len10, "E: an append that can't be sent or confirmed stays stored (not re-signed)", { app10, c10 });
@@ -289,9 +289,9 @@ try {
   await PN8.ev(`code(async () => { const r = indexedDB.deleteDatabase("sagebrush-e2e-v1"); await new Promise((ok) => { r.onsuccess = r.onerror = ok; }); return true; })`);
   const s11 = await PN8.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("orphan", await idOf("A"), transport("A")); return req.session; })`);
   const e11 = PE.ev(`code(async () => { window.ap11 = await keys.approveEnrollment(${J(s11.ok)}, fast); await ap11.code(fast); await ap11.approve(); return true; })`);
-  await PN8.ev(`code(() => req.code(fast))`);
+  await PN8.ev(`code(() => req.code(fast).then((c) => (window.lastCode = c)))`);
   await e11;
-  await PN8.ev(`code(() => req.approved(fast))`);
+  await PN8.ev(`code(() => (req.confirmCode(window.lastCode), req.approved(fast)))`);
   const so = await PN8.ev(`code(async () => { await K.startOverEnrollment(await idOf("A")); return (await K.DeviceKeys.load(await idOf("A"), transport("A"))) === null; })`);
   ok(so.ok === true, "N: Start over (the person's action) erases the record: no device, no pending", so);
   const c11 = await PE.ev(`code(() => ap11.complete(fast))`);
@@ -302,9 +302,9 @@ try {
   //      record): the Start over wins; the paused load and the next load find no device, the add stays an orphan
   const sRace = await PN8.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("race", await idOf("A"), transport("A")); return req.session; })`);
   const eRace = PE.ev(`code(async () => { window.apRace = await keys.approveEnrollment(${J(sRace.ok)}, fast); await apRace.code(fast); await apRace.approve(); return true; })`);
-  await PN8.ev(`code(() => req.code(fast))`);
+  await PN8.ev(`code(() => req.code(fast).then((c) => (window.lastCode = c)))`);
   await eRace;
-  await PN8.ev(`code(() => req.approved(fast))`);
+  await PN8.ev(`code(() => (req.confirmCode(window.lastCode), req.approved(fast)))`);
   const cRace = await PE.ev(`code(() => apRace.complete(fast))`);
   await PN8.ev(`code(async () => {
     const base = transport("A");
@@ -338,13 +338,16 @@ try {
       await page.waitForFunction("window.ready === true", null, { timeout: 20000 });
       const FF = { ev: (expr) => page.evaluate(expr) };
       await FF.ev(`code(async () => { const r = indexedDB.deleteDatabase("sagebrush-e2e-v1"); await new Promise((ok) => { r.onsuccess = r.onerror = ok; }); return true; })`);
-      const sf = await FF.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("Firefox", await idOf("A"), transport("A")); return req.session; })`);
-      const ef = PE.ev(`code(async () => { window.apf = await keys.approveEnrollment(${J(sf.ok)}, fast); return await apf.code(fast); })`);
-      const nf = await FF.ev(`code(() => req.code(fast))`);
+      // (on account B, with its own E device: A's mailbox has had more than its 16 live setups in the last 10 minutes)
+      const mkB = await PE.ev(`code(async () => { const r = await K.DeviceKeys.create("laptop", await idOf("B"), transport("B")); await r.confirm(); window.keysB = r.keys; return true; })`);
+      ok(mkB.ok === true, "(E: encryption on for account B)", mkB);
+      const sf = await FF.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("Firefox", await idOf("B"), transport("B")); return req.session; })`);
+      const ef = PE.ev(`code(async () => { window.apf = await keysB.approveEnrollment(${J(sf.ok)}, fast); return await apf.code(fast); })`);
+      const nf = await FF.ev(`code(() => req.code(fast).then((c) => (window.lastCode = c)))`);
       const ec = await ef;
       ok(/^\d{6}$/.test(nf.ok ?? "") && nf.ok === ec.ok, "Firefox (N) and Chromium (E) show the same code", { nf, ec });
       await PE.ev(`code(() => apf.approve())`);
-      const fa = FF.ev(`code(() => req.approved(fast))`);
+      const fa = FF.ev(`code(() => (req.confirmCode(window.lastCode), req.approved(fast)))`);
       const fc = await PE.ev(`code(() => apf.complete(fast))`);
       await fa;
       const ffin = await FF.ev(`code(async () => { const k = await req.finish(fast); return { id: k.device.id, epoch: !!(await k.epochKeys(0)) }; })`);
@@ -359,9 +362,9 @@ try {
   await PN9.ev(`code(async () => { const r = indexedDB.deleteDatabase("sagebrush-e2e-v1"); await new Promise((ok) => { r.onsuccess = r.onerror = ok; }); return true; })`);
   const s12 = await PN9.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("liar", await idOf("A"), transport("A")); return req.session; })`);
   const e12 = PE.ev(`code(async () => { window.ap12 = await keys.approveEnrollment(${J(s12.ok)}, fast); await ap12.code(fast); await ap12.approve(); return true; })`);
-  await PN9.ev(`code(() => req.code(fast))`);
+  await PN9.ev(`code(() => req.code(fast).then((c) => (window.lastCode = c)))`);
   await e12;
-  await PN9.ev(`code(() => req.approved(fast))`);
+  await PN9.ev(`code(() => (req.confirmCode(window.lastCode), req.approved(fast)))`);
   const fakeTail = await PN9.ev(`code(async () => {
     // (the server shows an entry at h+1 that isn't ours and doesn't verify: a forged add of another device)
     const forged = (es) => { const last = JSON.parse(es[es.length - 1]); const f = { ...last, body: { ...last.body, seq: last.body.seq + 1, prev: "A".repeat(43), device: { ...last.body.device, id: "aaaaaaaaaaaaaaaaaaaaaaaaaa" } } }; return [...es, JSON.stringify(f)]; };
@@ -382,9 +385,9 @@ try {
   const e13 = PE.ev(`code(async () => {
     const k = await K.DeviceKeys.load(await idOf("A"), transport("A", { post: async () => ({ status: 400, json: { error: { code: "invalid" } } }) }));
     window.ap13 = await k.approveEnrollment(${J(s13.ok)}, fast); await ap13.code(fast); await ap13.approve(); return true; })`);
-  await PN10.ev(`code(() => req.code(fast))`);
+  await PN10.ev(`code(() => req.code(fast).then((c) => (window.lastCode = c)))`);
   await e13;
-  await PN10.ev(`code(() => req.approved(fast))`);
+  await PN10.ev(`code(() => (req.confirmCode(window.lastCode), req.approved(fast)))`);
   const c13 = await PE.ev(`code(() => ap13.complete(fast))`);
   const left13 = await PE.ev(`code(async () => { const k = await K.DeviceKeys.load(await idOf("A"), transport("A")); return (await k.resumeEnrollments()).length; })`);
   ok(c13.code === "server" && left13.ok === 0, "E: a definitive 4xx with h+1 empty ends the stored request (nothing left to re-send)", { c13, left13 });
@@ -398,7 +401,7 @@ try {
   ok(mkC.ok === true, "(E: encryption on for account C)", mkC);
   const s14 = await PN11.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("live", await idOf("C"), transport("C")); return req.session; })`);
   const e14 = PE.ev(`code(async () => { window.ap14 = await keysC.approveEnrollment(${J(s14.ok)}, fast); await ap14.code(fast); return true; })`);
-  const n14 = await PN11.ev(`code(() => req.code(fast))`);
+  const n14 = await PN11.ev(`code(() => req.code(fast).then((c) => (window.lastCode = c)))`);
   const r14 = await e14;
   ok(r14.ok === true && typeof n14.ok === "string", "(the live approval reached its code)", { s14, r14, n14 });
   const PE4 = await open(OE);
@@ -406,6 +409,44 @@ try {
   const cont14 = await PE.ev(`code(() => ap14.approve())`);
   ok(J(res14.ok) === "[]" && cont14.code === undefined, "E: resume in another tab leaves a live approval (lock held, before its append) alone; it continues", { res14, cont14 });
   await PE.ev(`code(() => ap14.cancel())`);
+
+  // ---- SEC A C1: a server shows a new browser a chain of its own making (account B, never really set up) and a fake
+  // approving device E' of its own. Without the person confirming the code ON THE NEW BROWSER, N posts no phase 5 and
+  // keeps nothing durable: no commit-uncertain record, no pin, no device.
+  const PA = await open(OATT);
+  const fakeChain = await PA.ev(`code(async () => {
+    window.fake = { entries: [], wrappers: {} };
+    // (the attacker's device: genesis for B, kept by the "server" (this transport), never appended for real)
+    window.ftr = transport("B", {
+      chain: () => fake.entries,
+      post: async (body) => { const b = typeof body === "string" ? JSON.parse(body) : body; fake.entries.push(b.entry); return { status: 201, json: {} }; },
+    });
+    const r = await K.DeviceKeys.create("attacker", await idOf("B"), ftr); await r.confirm(); window.ekeys = r.keys;
+    return fake.entries;
+  })`);
+  ok(Array.isArray(fakeChain.ok) && fakeChain.ok.length === 1, "(the attacker made a self-consistent chain for account B)", fakeChain);
+  const PN12 = await open(ON2);
+  await PN12.ev(`code(async () => { const r = indexedDB.deleteDatabase("sagebrush-e2e-v1"); await new Promise((ok) => { r.onsuccess = r.onerror = ok; }); return true; })`);
+  const sF = await PN12.ev(`code(async () => { window.req = await K.DeviceKeys.enroll("victim", await idOf("B"), transport("B", { chain: () => ${J(fakeChain.ok ?? [])} })); return req.session; })`);
+  const eF = PA.ev(`code(async () => { window.apF = await ekeys.approveEnrollment(${J(sF.ok)}, fast); await apF.code(fast); await apF.approve(); return true; })`);
+  const nF = await PN12.ev(`code(() => req.code(fast))`);
+  const eFr = await eF;
+  ok(/^\d{6}$/.test(nF.ok ?? "") && eFr.ok === true, "(the fake E' answered and approved; N shows a code)", { nF, eFr });
+  const unconf = await PN12.ev(`code(() => req.approved(fast))`);
+  ok(unconf.code === "unconfirmed", "N: without the person confirming the code on this browser, approved() refuses (unconfirmed)", unconf);
+  const p5 = await PN12.ev(`(async () => (await fetch("/api/sync/v1/e2e/enroll/${sF.ok}/5", { headers: { "x-test-as": "B" } })).status)()`);
+  const durable = await PN12.ev(`(async () => {
+    const d = await new Promise((ok) => { const r = indexedDB.open("sagebrush-e2e-v1"); r.onsuccess = () => ok(r.result); });
+    const tx = d.transaction(["devices", "pins", "pending"], "readonly");
+    const acct = await idOf("B");
+    const g = (s, k) => new Promise((ok) => { const q = tx.objectStore(s).get(k); q.onsuccess = () => ok(q.result ?? null); });
+    const out = { device: await g("devices", acct), pin: await g("pins", acct), pending: await g("pending", "N:" + acct) };
+    d.close();
+    return { device: out.device, pin: out.pin, commit: out.pending?.commit ?? null };
+  })()`);
+  ok(p5 === 404 && durable.device === null && durable.pin === null && durable.commit === null, "N: no phase 5 posted, and no commit-uncertain record, pin or device kept", { p5, durable });
+  await PN12.ev(`code(() => req.cancel())`);
+  await PA.ev(`code(() => apF.cancel())`);
 
   // ---- an IndexedDB written by version 1 opens under version 2 with its device and pin unchanged
   const PV = await open(ON2);
@@ -431,9 +472,9 @@ try {
   const PEg = await open(OE);
   const eGw = PE.ev(`code(async () => { window.apGw = await keysD.approveEnrollment(${J(sGw.ok)}, fast); await apGw.code(fast); await apGw.approve(); return true; })`);
   const eGl = PEg.ev(`code(async () => { const k = await K.DeviceKeys.load(await idOf("D"), transport("D")); window.apGl = await k.approveEnrollment(${J(sGl.ok)}, fast); await apGl.code(fast); await apGl.approve(); return true; })`);
-  await PGl.ev(`code(() => req.code(fast))`); await PGw.ev(`code(() => req.code(fast))`);
+  await PGl.ev(`code(() => req.code(fast).then((c) => (window.lastCode = c)))`); await PGw.ev(`code(() => req.code(fast).then((c) => (window.lastCode = c)))`);
   await eGw; await eGl;
-  await PGl.ev(`code(() => req.approved(fast))`); await PGw.ev(`code(() => req.approved(fast))`);
+  await PGl.ev(`code(() => (req.confirmCode(window.lastCode), req.approved(fast)))`); await PGw.ev(`code(() => (req.confirmCode(window.lastCode), req.approved(fast)))`);
   const cGw = await PE.ev(`code(() => apGw.complete(fast))`);
   const cGl = await PEg.ev(`code(() => apGl.complete(fast))`);
   await PGl.ev(`code(async () => {

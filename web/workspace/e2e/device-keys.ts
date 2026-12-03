@@ -565,6 +565,8 @@ export class NewDeviceEnrollment {
   #e: Phase2 | null = null;
   #view: State | null = null;
   #phase = 1;
+  #code: string | null = null;
+  #confirmed = false;
   private constructor(
     readonly session: string,
     readonly account: string,
@@ -627,13 +629,25 @@ export class NewDeviceEnrollment {
     await pendingStep<PendingN>(nKey(this.account), 1, { role: "N", session: this.session, phase: 3, created: Date.now() });
     await mailPost(this.t, this.session, 3, { v: 1, nN: b64(this.#nN) });
     this.#phase = 3;
-    return shortCode(this.session, this.device, p2.device, this.#nN, unb64(p2.nE));
+    this.#code = await shortCode(this.session, this.device, p2.device, this.#nN, unb64(p2.nE));
+    return this.#code;
+  }
+
+  /** The person confirmed, on THIS browser, that the code it shows matches the other device's (SEC A C1). Required
+   * before approved(): a new browser has no pin yet, so a server could show it a chain and an approving device of its
+   * own making; only the person's comparison on both screens catches that. `shown` is the code the page displayed. */
+  confirmCode(shown: string): void {
+    if (this.#phase !== 3 || this.#code === null) throw new EnrollError("stale", "show the code first");
+    if (shown !== this.#code) throw new EnrollError("mismatch", "that isn't the code this browser showed");
+    this.#confirmed = true;
   }
 
   /** Wait for the approval (phase 4: the add draft and the PoP challenge), check the draft is exactly this device's add
    * on the head E named, answer the challenge and countersign, record commit-uncertain, then post phase 5. */
   async approved(o?: WaitOpts): Promise<void> {
     if (this.#phase !== 3 || !this.#e || !this.#view) throw new EnrollError("stale", "show the code first");
+    // (nothing durable, and no phase 5, before the person confirmed the code here: SEC A C1)
+    if (!this.#confirmed) throw new EnrollError("unconfirmed", "confirm that both devices show the same code first");
     const E = e2eCore();
     const p4 = await mailWait(this.t, this.session, 4, o);
     const want = E.nextBody(this.#view, this.ctx, "add", { device: this.device, pop: null });
