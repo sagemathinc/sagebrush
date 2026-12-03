@@ -8,13 +8,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { calibrate, grown } from "./wasm-stop-calibration";
 
 // (a smoke deadline for a shared CI runner, where parallel test files contend
 // for the CPUs: the engine's 2^20-unit poll cadence, a few ms of work, is
 // pinned strictly by the native Stop tests)
 const DEADLINE_MS = 200;
 // (each calibration call at least this long, 4x the deadline: a shorter
-// one could end within the deadline of T whether or not Stop works)
+// one could end within the deadline of T whether or not Stop works; each
+// shape grows until it is, wasm-stop-calibration.ts)
 const MIN_CALL_MS = 800;
 
 let flag: () => number = () => 0;
@@ -57,29 +59,42 @@ const rpairs = (n: number, sign: string) => range(n, () => `${sign}${rnd(4).toSt
 
 // (shapes long enough, at least MIN_CALL_MS, that a Stop at a quarter or
 // half of the call is tested, not outrun by the call's own end, within the
-// request's 16 MiB and the reply's and memory's caps; the integral's work is
-// too little per request byte to reach it, and an evaluation's whole cap is
-// about 1.2 s here, too near the floor: their Stops are pinned by the native
-// tests)
-const shapes: [string, string, string, string][] = [
-  ["product-heavy: the 1500th derivative of 6000 10,000-bit integers", "qpoly_derivative", range(6000, (i) => `${hx(i + 1)}${"a".repeat(2560)}`), "5dc"],
-  ["gcd-heavy: 44,000 rationals by a 500/1600-bit rational", "qpoly_scale", range(44000, (i) => `${hx(i * 7 + 1)}${"d".repeat(150)}/${hx((i % 97) + 3)}${"b".repeat(100)}`), `-${"e7".repeat(62)}/${"9".repeat(400)}`],
-  ["sum-heavy: 2500 pairs over denominators sharing a 4096-bit factor", "qpoly_add", rpairs(2500, ""), rpairs(2500, "-")],
-  ["difference-heavy: 2500 pairs over denominators sharing a 4096-bit factor", "qpoly_sub", rpairs(2500, ""), rpairs(2500, "")],
+// request's 16 MiB and the reply's and memory's caps; each starts at the size
+// that was long enough on CI runners and grows a step at a time (by 1.25)
+// while it is too short here; the integral's work is too little per request
+// byte to reach it, and an evaluation's whole cap is about 1.2 s here, too
+// near the floor: their Stops are pinned by the native tests)
+const shapes: [string, string, (step: number) => [string, string]][] = [
+  // (6000 10,000-bit integers fill most of the request: the derivative's order grows, below the degree)
+  ["product-heavy: a high derivative of 6000 10,000-bit integers", "qpoly_derivative", (step) => [range(6000, (i) => `${hx(i + 1)}${"a".repeat(2560)}`), hx(Math.min(grown(1500, step), 5900))]],
+  ["gcd-heavy: 44,000 or more rationals by a 500/1600-bit rational", "qpoly_scale", (step) => [range(grown(44000, step), (i) => `${hx(i * 7 + 1)}${"d".repeat(150)}/${hx((i % 97) + 3)}${"b".repeat(100)}`), `-${"e7".repeat(62)}/${"9".repeat(400)}`]],
+  ["sum-heavy: 2500 or more pairs over denominators sharing a 4096-bit factor", "qpoly_add", (step) => [rpairs(grown(2500, step), ""), rpairs(grown(2500, step), "-")]],
+  ["difference-heavy: 2500 or more pairs over denominators sharing a 4096-bit factor", "qpoly_sub", (step) => [rpairs(grown(2500, step), ""), rpairs(grown(2500, step), "")]],
 ];
 
-for (const [name, fn, a, b] of shapes) {
-  test(`${fn}: a Stop mid-run traps within ${DEADLINE_MS} ms (${name})`, () => {
-    const req = `{"fn":"${fn}","a":"${a}","b":"${b}"}`;
+for (const [name, fn, make] of shapes) {
+  test(`${fn}: a Stop mid-run traps within ${DEADLINE_MS} ms (${name})`, (t) => {
     flag = () => 0;
-    // (the calibration's instance made before t0: ms is the engine's alone)
-    const calibration = instance();
-    const t0 = performance.now();
-    const { out: full, returned } = call(calibration, req);
-    const ms = returned - t0;
+    const { req, out: full, ms, long } = calibrate(
+      (step) => {
+        const [a, b] = make(step);
+        return `{"fn":"${fn}","a":"${a}","b":"${b}"}`;
+      },
+      (req) => {
+        // (the calibration's instance made before t0: ms is the engine's alone)
+        const calibration = instance();
+        const t0 = performance.now();
+        const { out, returned } = call(calibration, req);
+        return { out, ms: returned - t0 };
+      },
+      MIN_CALL_MS,
+    );
     if (full.includes("unknown fn")) return;
     assert.ok(full.startsWith('{"ok"'), full.slice(0, 200));
-    assert.ok(ms >= MIN_CALL_MS, `${name}: the call took ${ms.toFixed(1)} ms, under ${MIN_CALL_MS}: too short to test a Stop`);
+    if (!long) {
+      t.skip(`${name}: ${ms.toFixed(1)} ms at the engine's caps, under ${MIN_CALL_MS}: too short here to test a Stop (the native Stop tests pin the poll cadence)`);
+      return;
+    }
     for (const frac of [0.25, 0.5]) {
       // (the instance made before T: its instantiation isn't the Stop's)
       const e = instance();
