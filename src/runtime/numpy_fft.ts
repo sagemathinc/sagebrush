@@ -460,16 +460,17 @@ function fftCost(n: number): number {
   return r * n;
 }
 function npBluestein(n: number, real: boolean): boolean {
+  if (n < 50) return false;
   let top = 1, m = n;
   for (let p = 2; p * p <= m; p++) for (; m % p === 0; m /= p) top = p;
-  if (n < 50 || Math.max(top, m) ** 2 <= n) return false;
-  let good = 2 * n - 1; // the next 11-smooth length
-  for (;; good++) {
+  if (Math.max(top, m) ** 2 <= n) return false;
+  let good = 2 * n - 1; // the next 11-smooth length (within exact integers)
+  for (; good < 2 ** 53; good++) {
     let g = good;
     for (const p of [2, 3, 5, 7, 11]) while (g % p === 0) g /= p;
     if (g === 1) break;
   }
-  return 2 * fftCost(good) * 1.5 < (real ? 0.5 : 1) * fftCost(n);
+  return good < 2 ** 53 && 2 * fftCost(good) * 1.5 < (real ? 0.5 : 1) * fftCost(n);
 }
 
 // The exactly-zero parts of an even-length real forward transform get

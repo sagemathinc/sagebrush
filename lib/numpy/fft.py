@@ -167,10 +167,14 @@ def _transform(a, n, axis, norm, out, inverse=False, real=False, conjugate=False
     s = float(_scale(norm, N, inverse, round_real))
     _check_input(a, name, real and not inverse)
     a = _np.moveaxis(a, axis, -1)
-    # (a length NumPy transforms by Bluestein's algorithm takes the complex kernel, as NumPy's real transform takes
-    # its complex one there)
-    if real and not inverse and N % 2 == 0 and not _npfft.bluestein(N):
+    packed = False
+    if real and not inverse and N % 2 == 0:
+        # (the length admitted by the resize first; then a length NumPy transforms by Bluestein's algorithm takes the
+        # complex kernel, as NumPy's real transform takes its complex one there)
         x = _resize(_np.asarray(a, _np.float64), N, -1).copy()
+        packed = not _npfft.bluestein(N)
+        a = x
+    if packed:
         r = _np.empty(x.shape[:-1] + (N // 2 + 1,), _np.complex128)
         overflow = _npfft.rfft_rows(x, x.size // N, N, r, s, single)
     else:

@@ -28,3 +28,23 @@ except NotImplementedError:
 `;
   assert.equal(execFileSync(process.execPath, [cli, "-c", program], { encoding: "utf8" }), "True\n");
 });
+
+test("an oversized length is refused with MemoryError, promptly, before any plan is chosen", () => {
+  // (2 n - 1 past exact integers: the length's plan must not be searched for before the length is admitted)
+  const program = `
+import numpy as np
+for name in ("rfft", "ihfft", "fft", "ifft", "irfft", "hfft"):
+    try:
+        getattr(np.fft, name)([1.], n=18014398509481762)
+    except MemoryError:
+        print(name, "MemoryError")
+`;
+  for (const noWasm of ["", "1"]) {
+    const got = execFileSync(process.execPath, [cli, "-c", program], {
+      encoding: "utf8",
+      timeout: 60000,
+      env: { ...process.env, SAGEBRUSH_NO_WASM: noWasm },
+    });
+    assert.equal(got, ["rfft", "ihfft", "fft", "ifft", "irfft", "hfft"].map((name) => `${name} MemoryError\n`).join(""));
+  }
+});
