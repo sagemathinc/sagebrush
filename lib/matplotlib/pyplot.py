@@ -1223,7 +1223,8 @@ class Axes:
         """Labels for an axis's fixed ticks (set_xticks): as many as there are ticks, else matplotlib's ValueError"""
         labels = [str(s) for s in labels]
         ticks = self._opts.get(a + "ticks")
-        if ticks is not None and len(ticks) != len(labels):
+        # (no labels at all is allowed, as matplotlib's set_ticklabels allows it: the ticks go unlabelled)
+        if ticks is not None and labels and len(ticks) != len(labels):
             raise ValueError("The number of FixedLocator locations (%d), usually from a call to set_ticks, does not "
                              "match the number of labels (%d)." % (len(ticks), len(labels)))
         return labels

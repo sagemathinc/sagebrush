@@ -97,7 +97,7 @@ for f in (lambda: fig.tight_layout(padding=1), lambda: plt.tight_layout(padding=
     "TypeError: Figure.tight_layout() got an unexpected keyword argument 'padding'\nTypeError: tight_layout() got an unexpected keyword argument 'padding'\n");
 });
 
-test("labels for fixed ticks must match their number, as matplotlib's FixedLocator checks (set_xticklabels, set_yticklabels, set_xticks(labels=))", () => {
+test("labels for fixed ticks must match their number, as matplotlib's FixedLocator checks (set_xticklabels, set_yticklabels, set_xticks(labels=)); no labels at all leaves them unlabelled", () => {
   const out = run(`
 import matplotlib.pyplot as plt
 fig, ax = plt.subplots()
@@ -110,10 +110,14 @@ for f in (lambda: ax.set_xticklabels(["A"]), lambda: ax.set_yticks([0, 1], label
         print("ValueError:", e)
 ax.set_xticklabels(["A", "B", "C"])
 print([t.get_text() for t in ax.get_xticklabels()])
+ax.set_xticklabels([])
+ax.set_yticks([0, 1], labels=[])
+print([t.get_text() for t in ax.get_xticklabels()], [t.get_text() for t in ax.get_yticklabels()])
 `);
   assert.deepEqual(out.trim().split("\n"), [
     "ValueError: The number of FixedLocator locations (3), usually from a call to set_ticks, does not match the number of labels (1).",
     "ValueError: The number of FixedLocator locations (2), usually from a call to set_ticks, does not match the number of labels (1).",
     "['A', 'B', 'C']",
+    "['', '', ''] ['', '']",
   ]);
 });
