@@ -25,6 +25,7 @@ import { MAGIC_PRE, MAGIC_POST, GET_IPYTHON, magicTransform } from "./magic-synt
 import { getattr, unbox } from "./runtime/object";
 import { isMainThread, workerData, parentPort, Worker } from "worker_threads";
 import { installKernel, runKernel, kernelWorker, Mode, FIGURE_MODES } from "./kernel";
+import { runGatewayFd } from "./gateway-fd";
 import { runNotebookServer, notebookWorker } from "./notebook";
 import { takeLimitsOption, launcherLimits, startLimits, setSessionLimits, type LimitsText } from "./limits";
 import { selectLimits } from "./limits-file";
@@ -84,6 +85,11 @@ const USAGE = `usage: sagebrush [-c cmd | -m mod | file | -] [args]
            how its figures are shown (default auto: an SVG, or a sharp PNG
            when the SVG would be over 1 MiB; also SAGEBRUSH_FIGURES)
   --uninstall-jupyter-kernel [the same options]
+  --gateway-fd N [--dir DIR]
+           a kernel for one page over the stream inherited as fd N (the
+           agent host's kernel stream): the local gateway's protocol, all
+           four languages; run the installed sagebrush itself, not npx
+           (npx's child keeps only fds 0-2)
   notebook [DIR] [--port N] [--no-browser]
            the Sagebrush notebook in your browser, running Python here;
            notebooks are the .ipynb files in DIR
@@ -949,6 +955,13 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
     await runNotebookServer(argv.slice(1));
     return;
   }
+  // sagebrush --gateway-fd N [--dir DIR]: the local gateway for one page over fd N (the agent host's kernel stream;
+  // src/gateway-fd.ts)
+  if (argv[0] === "--gateway-fd") {
+    if (!(await serverLimits(lim))) return;
+    process.exitCode = await runGatewayFd(argv.slice(1));
+    process.exit();
+  }
   if (argv[0] === "--jupyter-kernel") {
     const i = argv.indexOf("--mode");
     // (an optional package set for its cells, as for a run: --pkgset ID|FILE, or SAGEBRUSH_PKGSET)
@@ -1267,7 +1280,13 @@ function execModuleAsMain(name: string): any {
   return execModule(found[0], found[1], "__main__");
 }
 
-if (isMainThread) main();
+// (a local gateway's native session host, src/local-gateway.ts processPort: its own process, so one native engine
+// claim per session; the variable is this child's only, not its Worker's)
+const sessionHostDir = isMainThread && typeof process.send === "function" ? process.env.SAGEBRUSH_SESSION_HOST : undefined;
+if (sessionHostDir) {
+  delete process.env.SAGEBRUSH_SESSION_HOST;
+  import("./local-gateway").then((m) => m.sessionHost(sessionHostDir));
+} else if (isMainThread) main();
 else if (workerData?.sagebrushCli) cliWorker(workerData.sagebrushCli.argv, workerData.sagebrushCli.limits);
 else if (workerData?.sagebrushPrompt) promptWorker(workerData.sagebrushPrompt.argv, workerData.sagebrushPrompt.limits);
 else if (workerData?.sagebrushKernel) kernelWorker(workerData.sagebrushKernel);
