@@ -266,6 +266,16 @@
    "reason": "R 4.5.3 on OpenBLAS gives 1 (the exact value); LAPACK's reference LU order, as Rill follows it, cancels to 0",
    "sha256": "adc7e5362a3c2e1860ad51688ddea96f5b21aeeea50d9833e43b01ac5a27094c"
   },
+  "rill-tests/mat/test_6.R#solve-inverse-nan-singular": {
+   "class": "lapack-rounding",
+   "reason": "the same singular error; Rill prints the exact reciprocal condition number of an overflowing inverse, LAPACK's estimate there is 0",
+   "sha256": "1dde071d6d4da4d71c02bdea6f3581548423b225db8a59ebe6e2479ecb28a5f0"
+  },
+  "rill-tests/mat/test_6.R#solve-inverse-overflow-singular": {
+   "class": "lapack-rounding",
+   "reason": "the same singular error; Rill prints the exact reciprocal condition number of an overflowing inverse, LAPACK's estimate there is 0",
+   "sha256": "2e06f00d26c708a5447803dfe72278a7a487e6d75a574e9301621eb99fcfd148"
+  },
   "rill-tests/mat/test_3.R#mat3-21": {
    "class": "not-implemented",
    "reason": "solve, det and chol of a matrix with NA, NaN or Inf are refused, not guessed from a LAPACK's NaN pivots (A1.6)",

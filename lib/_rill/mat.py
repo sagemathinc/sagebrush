@@ -481,22 +481,61 @@ def solve(sess, call, args):
         # R 4.5.3's estimate gives it: solve(matrix(2.2e-308)) is singular, solve(matrix(2.3e-308)) is not)
         anorm = _norm1(data, n)
         import math
-        # (an inverse that overflows to Inf or NaN: LAPACK's estimate reports 0 there, R 4.5.3:
-        # solve(matrix(c(1, 0, 0, 1, 1, 0, 1, 1, 1e-309), 3)) is singular with reciprocal condition number 0; the
-        # norm would have hidden a NaN, which max() passes over)
         finite = all(math.isfinite(e) for e in inv)
-        rcond = 0.0 if anorm < 2.2250738585072014e-308 or not finite else 1.0 / (anorm * _norm1(inv, n))
+        if anorm < 2.2250738585072014e-308:
+            rcond = 0.0
+        elif finite:
+            rcond = 1.0 / (anorm * _norm1(inv, n))
+        elif tol <= 0:
+            rcond = 0.0
+        else:
+            # (the computed inverse overflowed to Inf or NaN, so its norm says nothing (max() even passes over a
+            # NaN): the reciprocal condition number from the exact inverse instead, up to size 8, R 4.5.3:
+            # solve(a, b, tol = 1e-312) solves for a with entries 1e200 and 1e-110, whose number is 2.5e-311, and
+            # reports it singular at the default tol; LAPACK's estimate of a number this small can differ from the
+            # exact one (rill-tests/KNOWN.json))
+            rcond = _exact_rcond(data, n, anorm) if math.isfinite(anorm) else 0.0
+            if rcond is None:
+                raise NotSupported("solve() of a matrix past 8 x 8 whose inverse overflows")
+            if rcond >= tol and b is None:
+                # (R's inverse then holds Inf or NaN where LAPACK's order puts them, which Rill doesn't reproduce)
+                raise NotSupported("solve() of a matrix whose inverse overflows to Inf or NaN")
         if rcond < tol:
             raise _method_error("system is computationally singular: reciprocal condition number = %g" % rcond, call)
         if b is None:
             out = inv
         else:
             out = _nplinalg.solve(_array(data, n, n), _array(b.data, n, m)).T.ravel().tolist()
+        if not finite and not all(math.isfinite(e) for e in out):
+            raise NotSupported("solve() of a system whose solution overflows to Inf or NaN")
         if b is None:
             return _make("double", out, n, n, cn, rn)
         if dims(b) is None:
             return RVector("double", out, {"names": cn} if cn is not None else None)
         return _make("double", out, n, m, cn, dimnames(b)[1])
+
+
+def _exact_rcond(data, n, anorm):
+    """1 / (||a||_1 ||a^-1||_1) from a's exact inverse (Gauss-Jordan on the doubles' exact rational values), as a
+    double; 0 for an exactly singular a; None past size 8, where exact arithmetic costs too much."""
+    import fractions
+    Fraction = fractions.Fraction
+    if n > 8:
+        return None
+    m = [[Fraction(data[j * n + i]) for j in range(n)] + [Fraction(int(i == k)) for k in range(n)] for i in range(n)]
+    for c in range(n):
+        p = next((r for r in range(c, n) if m[r][c] != 0), None)
+        if p is None:
+            return 0.0
+        m[c], m[p] = m[p], m[c]
+        piv = m[c][c]
+        m[c] = [e / piv for e in m[c]]
+        for r in range(n):
+            if r != c and m[r][c] != 0:
+                f = m[r][c]
+                m[r] = [x - f * y for x, y in zip(m[r], m[c])]
+    inorm = max(sum(abs(m[i][n + j]) for i in range(n)) for j in range(n))
+    return float(1 / (Fraction(anorm) * inorm))
 
 
 # (the size up to which a zero or overflowing LU determinant is recomputed by LAPACK's LU)
