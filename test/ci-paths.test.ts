@@ -1032,10 +1032,13 @@ test("the pin group in a real repository: its diff from master's merge-base deci
   const master = commit("README.md", "a\n");
   const below = commit("engine/poly/src/lib.rs", "// a queued entry's source change\n");
   const pins = commit("wasm/pins.json", "{}\n");
-  const run = (masterTip: string) => {
-    g("update-ref", "refs/remotes/origin/master", masterTip);
+  const run = (masterTip: string | null, baseRef: string | null = "refs/heads/master") => {
+    if (masterTip) g("update-ref", "refs/remotes/origin/master", masterTip);
+    else g("update-ref", "-d", "refs/remotes/origin/master");
     const event = join(repo, "..", `${repo.split("/").pop()}-event.json`);
-    writeFileSync(event, JSON.stringify({ merge_group: { base_sha: below, head_sha: pins, base_ref: "refs/heads/master" } }));
+    const group: Record<string, string> = { base_sha: below, head_sha: pins };
+    if (baseRef) group.base_ref = baseRef;
+    writeFileSync(event, JSON.stringify({ merge_group: group }));
     const r = spawnSync(process.execPath, [script], {
       cwd: repo, encoding: "utf8",
       env: { ...process.env, CI_PATHS_FILES: "", CI_PATHS_TARGET_FILES: "", GITHUB_EVENT_NAME: "merge_group", GITHUB_EVENT_PATH: event,
@@ -1050,6 +1053,12 @@ test("the pin group in a real repository: its diff from master's merge-base deci
   // (the entry below landed, so master is the group's base: the pins alone, the fast path)
   const alone = run(below);
   assert.deepEqual([alone.pin_group, alone.census], ["true", "false"]);
+  // (fails closed: with no origin/master to take a merge-base from, or no base_ref in the event, no fast path, even
+  // where the group's own diff from base_sha is the pins alone)
+  for (const [tip, baseRef] of [[null, "refs/heads/master"], [below, null]] as const) {
+    const unread = run(tip, baseRef);
+    assert.deepEqual([unread.pin_group, unread.full, unread.census], ["false", "true", "true"], `${tip} ${baseRef}`);
+  }
 });
 
 test("latex_budget: a pull request changing the LaTeX group's inputs keeps web-artifacts, light or not; nothing else does", () => {
