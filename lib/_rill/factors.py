@@ -247,18 +247,28 @@ MAX_DIG = 50
 MAX_INTERVALS = 2 ** 31 - 2
 
 
+# (the classes with an S3 method of cut besides cut.default)
+CUT_METHOD_CLASSES = {"Date", "POSIXt", "POSIXct", "POSIXlt"}
+
+
 def cut(sess, call, args):
     """cut(x, breaks, labels = NULL, include.lowest = FALSE, right = TRUE, dig.lab = 3, ordered_result = FALSE):
     each number's interval among the breaks, as a factor of labels "(a,b]" (or "[a,b)" with right = FALSE).  A
     single number of breaks divides the range into that many equal intervals, its outer limits moved out by 0.1%
     of the range (?cut)."""
     x = _arg(args, "x")
-    if isinstance(x, RVector) and x.type == "logical":
-        # (R stops: 'x' must be numeric, its message naming the S3 method cut.default, A1.3)
-        raise NotSupported("cut() of a logical vector")
-    if not (isinstance(x, RVector) and x.type in ("integer", "double")) or (x.attrs and set(x.attrs) != {"names"}):
-        raise NotSupported("cut() of this kind of value")
+    cls = (getattr(x, "attrs", None) or {}).get("class")
+    if cls is not None and set(cls.data) & CUT_METHOD_CLASSES:
+        raise NotSupported("cut() of a date or time")
+    # (R 4.5.3 checks x in the S3 method before it uses breaks: cut(NA) is "'x' must be numeric", and
+    # cut(1:3) "argument "breaks" is missing", both in cut.default(...) with "Calls: cut -> cut.default")
+    if not (isinstance(x, RVector) and x.type in ("integer", "double")) or is_factor(x):
+        raise RError("'x' must be numeric", call)
     br = _arg(args, "breaks")
+    if br is MISSING:
+        raise RError('argument "breaks" is missing, with no default', call)
+    if x.attrs and set(x.attrs) != {"names"}:
+        raise NotSupported("cut() of this kind of value")
     if not (isinstance(br, RVector) and br.type in ("integer", "double") and br.data):
         raise NotSupported("cut() with these breaks")
     right = True if _arg(args, "right") is MISSING else _flag(_arg(args, "right"), "cut(right =)")

@@ -866,6 +866,10 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "preflight:det": {
+   "decision": "internal",
+   "why": "det()'s duplicate logarithm = (R's error), checked before any argument is evaluated: no host effect"
+  },
   "preflight:attr": {
    "decision": "internal",
    "why": "attr()'s argument count (R's error) and names, checked before any argument is evaluated: no host effect"
