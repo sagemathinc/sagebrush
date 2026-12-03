@@ -150,7 +150,7 @@ function account(id) {
   };
   W.genesis = async () => {
     const d = await W.device("laptop");
-    const rk = await E.recoveryKeys(E.newRecoverySeed(), ctx.account);
+    const rk = await E.recoveryKeys(E.newRecoverySeed(), ctx.account, ctx.aud);
     const ep = await W.epoch(null);
     const entry = await E.sealEntry(d.signer, E.nextBody(null, ctx, "genesis", { device: d.rec, recovery: { sign: b64(rk.sign.raw), kem: b64(rk.kem.publicRaw) }, epoch: ep.epoch }), d.sign, { recovery: rk.sign });
     const p = await W.pack(null, entry, d, [{ kind: "device", id: d.id }, { kind: "recovery", id: ctx.account }], ep.S, 0);
@@ -179,7 +179,7 @@ function account(id) {
   };
   W.recover = async (state) => {
     const nd = await W.device("new laptop");
-    const rk2 = await E.recoveryKeys(E.newRecoverySeed(), ctx.account);
+    const rk2 = await E.recoveryKeys(E.newRecoverySeed(), ctx.account, ctx.aud);
     const ep = await W.epoch(state);
     const body = E.nextBody(state, ctx, "recover", { device: nd.rec, recovery: { sign: b64(rk2.sign.raw), kem: b64(rk2.kem.publicRaw) }, epoch: ep.epoch });
     const entry = await E.sealEntry(E.recoverySigner(ctx.account, W.rk.sign), body, W.rk.sign, { device: nd.sign, recovery: rk2.sign });
@@ -193,7 +193,7 @@ function account(id) {
    * epoch; wrappers to the new device and the new recovery key, made by the new device. */
   W.reset = async (state, opts = {}) => {
     const nd = await W.device("recovered");
-    const rk2 = await E.recoveryKeys(E.newRecoverySeed(), ctx.account);
+    const rk2 = await E.recoveryKeys(E.newRecoverySeed(), ctx.account, ctx.aud);
     const generation = newId();
     W.nextGeneration = generation;
     const ep = await W.epoch(state);
