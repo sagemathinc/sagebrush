@@ -79,6 +79,30 @@
    "stdout": ""
   },
   {
+   "id": "eigen-forcing-warning",
+   "status": 0,
+   "stderr": "Warning message:\nIn eigen(1, symmetric = as.numeric(c(\"1\", \"x\"))[1]) :\n  NAs introduced by coercion\nWarning message:\nIn eigen(a, symmetric = as.numeric(c(\"1\", \"x\"))[1]) :\n  NAs introduced by coercion\n",
+   "stdout": "eigen() decomposition\n$values\n[1] 1\n\n$vectors\n     [,1]\n[1,]    1\n\neigen() decomposition\n$values\n[1] 1\n\n$vectors\n     [,1]\n[1,]    1\n\n"
+  },
+  {
+   "id": "eigen-only-values-after-x",
+   "status": 1,
+   "stderr": "Error in eigen(matrix(c(NA, 1, 1, 2), 2), only.values = { : \n  infinite or missing values in 'x'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "eigen-forcing-error-with",
+   "status": 1,
+   "stderr": "Error in eval(substitute(expr), data, enclos = parent.frame()) : \n  object 'absent' not found\nCalls: with -> with.default -> eval -> eval -> eigen\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "eigen-forcing-error-with-only-values",
+   "status": 1,
+   "stderr": "Error in eval(substitute(expr), data, enclos = parent.frame()) : \n  object 'absent' not found\nCalls: with -> with.default -> eval -> eval -> eigen\nExecution halted\n",
+   "stdout": ""
+  },
+  {
    "id": "eigen-nonsymmetric-refused",
    "status": 0,
    "stderr": "",

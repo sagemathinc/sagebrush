@@ -40,6 +40,14 @@ for (i in 1:2) { eigen(diag(2), symmetric = { break; TRUE }); cat("after") }; ei
 eigen(factor(c("a", "b")))
 #-- eigen-values-before-symmetric
 eigen(matrix(c(Inf, 0, 0, 2), 2), symmetric = absent)
+#-- eigen-forcing-warning
+eigen(1, symmetric = as.numeric(c("1", "x"))[1]); with(list(a = 1), eigen(a, symmetric = as.numeric(c("1", "x"))[1]))
+#-- eigen-only-values-after-x
+eigen(matrix(c(NA, 1, 1, 2), 2), only.values = { cat("forced\n"); TRUE })
+#-- eigen-forcing-error-with
+with(list(a = 1), eigen(a, symmetric = absent))
+#-- eigen-forcing-error-with-only-values
+with(list(a = 1), eigen(a, only.values = absent))
 #-- eigen-nonsymmetric-refused
 eigen(matrix(c(2, 1, 1.5, 2), 2))
 #-- eigen-range-refused

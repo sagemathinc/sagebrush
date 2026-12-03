@@ -62,6 +62,30 @@ def force_arg(sess, arg):
     return sess.evaluate(arg.expr) if isinstance(arg, LazyArg) else arg
 
 
+class Forcing:
+    """A builtin's call while the builtin forces one of its own unevaluated formals (LAZY_FORMALS): in R the
+    argument is forced inside that closure's body, so the closure is a frame of its "Calls:" line and the call
+    R names for a warning without one (withdata.py)."""
+    __slots__ = ("call",)
+
+    def __init__(self, call):
+        self.call = call
+
+
+def force_formal(sess, call, arg):
+    """A LAZY_FORMALS argument, evaluated as R forces it inside the closure `call`."""
+    if not isinstance(arg, LazyArg):
+        return arg
+    sess.stacks.append([("forcing", call)])
+    try:
+        return sess.evaluate(arg.expr)
+    except RError as err:
+        err.pending = (Forcing(call),) + (getattr(err, "pending", None) or ())
+        raise
+    finally:
+        sess.stacks.pop()
+
+
 class RError(Exception):
     """An R error: its message and the call R names in "Error in <call> :", or None."""
 
@@ -139,6 +163,8 @@ class Session:
         if call is None and self.scopes:
             from .withdata import warning_call
             call = warning_call(self)
+        elif call is None:
+            call = self._forcing_call()
         # (R 4.5.3 keeps a warning's first 1000 bytes, then " [... truncated]"; a character cut there leaves its
         # bytes' places to as many characters of that suffix: 999 bytes of "é" end "é  [... truncated]")
         if len(message) > 250 and len(message.encode("utf-8")) > 1000:
@@ -146,6 +172,19 @@ class Session:
             cut = 1000 - len(kept.encode("utf-8"))
             message = kept + " [... truncated]"[:cut] + " [... truncated]"
         self.warnings.append((call, message))
+
+    def _forcing_call(self):
+        """The call of a builtin forcing its own unevaluated formal (force_formal), where it is the innermost
+        closure whose argument is being evaluated: R names it for a warning raised there without a call of its
+        own (R 4.5.3: eigen(1, symmetric = as.numeric("1x")) warns "In eigen(...)"); else None."""
+        from .withdata import PRIMITIVES
+        for konts in reversed(self.stacks):
+            for k in reversed(konts):
+                if k[0] == "forcing":
+                    return k[1]
+                if k[0] == "args" and getattr(k[1].fn, "name", None) not in PRIMITIVES:
+                    return None
+        return None
 
     def _bind(self, name, val, superassign=False):
         """Assign name: in the innermost with() environment if there is one, else the global environment.  <<-

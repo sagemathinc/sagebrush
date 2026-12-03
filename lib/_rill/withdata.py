@@ -33,7 +33,7 @@ per element of data, are reserved (as strings) for as long as expr runs.
 """
 
 from . import mem
-from .eval import LazyArg, NotSupported, RError, _LoopJump
+from .eval import Forcing, LazyArg, NotSupported, RError, _LoopJump
 from .values import NULL, Lang, RList, RVector, sym
 
 # (R 4.5.3's primitives among Rill's builtins and evaluator forms, recorded from the oracle with is.primitive():
@@ -62,6 +62,9 @@ def _closure_frames(calls):
     from .base import METHODS
     out = []
     for c in calls:
+        if isinstance(c, Forcing):
+            out.append(c.call.fn.name)
+            continue
         name = getattr(c.fn, "name", None)
         if name in PRIMITIVES:
             continue
@@ -73,7 +76,8 @@ def _closure_frames(calls):
 
 def _pending(sess, base):
     """The calls whose arguments are being evaluated, from the evaluations begun at stack depth base on."""
-    return [k[1] for konts in sess.stacks[base:] for k in konts if k[0] == "args"]
+    return [k[1] if k[0] == "args" else Forcing(k[1]) for konts in sess.stacks[base:] for k in konts
+            if k[0] in ("args", "forcing")]
 
 
 def warning_call(sess):
@@ -81,6 +85,8 @@ def warning_call(sess):
     argument is being evaluated, else eval's."""
     from .base import METHODS
     for c in reversed(_pending(sess, sess.scopes[-1][1])):
+        if isinstance(c, Forcing):
+            return Lang(c.call.fn, c.call.args)
         name = getattr(c.fn, "name", None)
         if name in PRIMITIVES:
             continue

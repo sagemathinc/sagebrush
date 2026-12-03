@@ -11,7 +11,7 @@ NA).  Every result's size is reserved before it is built (§8.5).
 """
 
 from . import fmt, mem
-from .eval import LazyArg, NotSupported, RError, _argument_order, _named, force_arg
+from .eval import LazyArg, NotSupported, RError, _argument_order, _named, force_arg, force_formal
 from .values import MISSING, NULL, Lang, RList, RVector, Sym, cplx_of, cplx_parts, sym
 
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
@@ -1100,7 +1100,7 @@ def eigen(sess, call, args):
         raise NotSupported("eigen() of a matrix larger than 2 x 2")
     v = [float(e) for e in x.data]
     if "symmetric" in a:
-        symmetric = _if_logical(force_arg(sess, a["symmetric"]))
+        symmetric = _if_logical(force_formal(sess, call, a["symmetric"]))
         if symmetric is None:
             raise NotSupported("eigen(symmetric =) that isn't TRUE or FALSE")
     else:
@@ -1108,7 +1108,7 @@ def eigen(sess, call, args):
         symmetric = all(v[j * n + i] == v[i * n + j] for j in range(n) for i in range(j + 1, n))
     only = False
     if "only.values" in a:
-        o = force_arg(sess, a["only.values"])
+        o = force_formal(sess, call, a["only.values"])
         if not isinstance(o, RVector) or len(o.data) > 1:
             raise NotSupported("eigen(only.values =) of this kind or of length more than 1")
         only = _if_logical(o)
