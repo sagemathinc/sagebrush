@@ -1,0 +1,147 @@
+== mm-fit
+{'data_min_': ('float64', (3,), ['-0x1.8000000000000p+0', '-0x1.0000000000000p+1', '0x1.8000000000000p+1']), 'data_max_': ('float64', (3,), ['0x1.c000000000000p+2', '0x1.4000000000000p+2', '0x1.8000000000000p+1']), 'data_range_': ('float64', (3,), ['0x1.1000000000000p+3', '0x1.c000000000000p+2', '0x0.0p+0']), 'scale_': ('float64', (3,), ['0x1.e1e1e1e1e1e1ep-4', '0x1.2492492492492p-3', '0x1.0000000000000p+0']), 'min_': ('float64', (3,), ['0x1.6969696969696p-3', '0x1.2492492492492p-2', '-0x1.8000000000000p+1']), 'n_samples_seen_': '4', 'n_features_in_': 3}
+== mm-transform
+('float64', (4, 3), ['0x1.2d2d2d2d2d2d2p-2', '0x0.0p+0', '0x0.0p+0', '0x1.4b4b4b4b4b4b4p-1', '0x1.fffffffffffffp-1', '0x0.0p+0', '0x1.0000000000000p+0', '0x1.6db6db6db6db6p-2', '0x0.0p+0', '0x0.0p+0', '0x1.2492492492492p-1', '0x0.0p+0'])
+== mm-range
+('float64', (4, 3), ['0x1.e1e1e1e1e1e20p-3', '-0x1.9249249249249p+1', '0x1.c000000000000p+3', '0x1.b4b4b4b4b4b4cp+1', '0x1.76db6db6db6dbp+2', '0x1.c000000000000p+3', '0x1.a5a5a5a5a5a5bp+2', '0x1.249249249248ep-4', '0x1.c000000000000p+3', '-0x1.34b4b4b4b4b4cp+1', '0x1.0000000000000p+1', '0x1.c000000000000p+3'])
+== mm-clip
+('float64', (2, 3), ['0x0.0p+0', '0x1.0000000000000p+0', '0x0.0p+0', '0x1.0000000000000p+0', '0x1.2492492492492p-3', '0x0.0p+0'])
+== mm-no-clip
+('float64', (2, 3), ['-0x1.2d2d2d2d2d2d3p-2', '0x1.6db6db6db6db6p+0', '0x0.0p+0', '0x1.1e1e1e1e1e1e2p+0', '0x1.2492492492492p-3', '-0x1.0000000000000p+0'])
+== mm-inverse
+('float64', (4, 3), ['0x1.0000000000000p+0', '-0x1.0000000000000p+1', '0x1.8000000000000p+1', '0x1.0000000000000p+2', '0x1.4000000000000p+2', '0x1.8000000000000p+1', '0x1.c000000000000p+2', '0x1.0000000000000p-1', '0x1.8000000000000p+1', '-0x1.7ffffffffffffp+0', '0x1.0000000000000p+1', '0x1.8000000000000p+1'])
+== mm-float32
+('float32', (4, 3), ['0x1.2d2d2e0000000p-2', '0x0.0p+0', '0x0.0p+0', '0x1.4b4b4c0000000p-1', '0x1.0000000000000p+0', '0x0.0p+0', '0x1.0000000000000p+0', '0x1.6db6dc0000000p-2', '0x0.0p+0', '0x0.0p+0', '0x1.24924a0000000p-1', '0x0.0p+0'])
+== mm-int
+('float64', (3, 2), ['0x0.0p+0', '0x0.0p+0', '0x1.0000000000000p-1', '0x1.0000000000000p+0', '0x1.0000000000000p+0', '0x1.999999999999ap-2'])
+== mm-nan
+({'data_min_': ('float64', (3,), ['-0x1.8000000000000p+0', '-0x1.0000000000000p+1', '0x1.8000000000000p+1']), 'data_max_': ('float64', (3,), ['0x1.c000000000000p+2', '0x1.4000000000000p+2', '0x1.8000000000000p+1']), 'data_range_': ('float64', (3,), ['0x1.1000000000000p+3', '0x1.c000000000000p+2', '0x0.0p+0']), 'scale_': ('float64', (3,), ['0x1.e1e1e1e1e1e1ep-4', '0x1.2492492492492p-3', '0x1.0000000000000p+0']), 'min_': ('float64', (3,), ['0x1.6969696969696p-3', '0x1.2492492492492p-2', '-0x1.8000000000000p+1']), 'n_samples_seen_': '4', 'n_features_in_': 3}, ('float64', (4, 3), ['0x1.2d2d2d2d2d2d2p-2', '0x0.0p+0', '0x0.0p+0', 'nan', '0x1.fffffffffffffp-1', '0x0.0p+0', '0x1.0000000000000p+0', '0x1.6db6db6db6db6p-2', '0x0.0p+0', '0x0.0p+0', '0x1.2492492492492p-1', '0x0.0p+0']))
+== mm-partial
+{'data_min_': ('float64', (3,), ['-0x1.8000000000000p+0', '-0x1.0000000000000p+1', '0x1.8000000000000p+1']), 'data_max_': ('float64', (3,), ['0x1.c000000000000p+2', '0x1.4000000000000p+2', '0x1.8000000000000p+1']), 'data_range_': ('float64', (3,), ['0x1.1000000000000p+3', '0x1.c000000000000p+2', '0x0.0p+0']), 'scale_': ('float64', (3,), ['0x1.e1e1e1e1e1e1ep-4', '0x1.2492492492492p-3', '0x1.0000000000000p+0']), 'min_': ('float64', (3,), ['0x1.6969696969696p-3', '0x1.2492492492492p-2', '-0x1.8000000000000p+1']), 'n_samples_seen_': '4', 'n_features_in_': 3}
+== mm-refit
+{'data_min_': ('float64', (3,), ['-0x1.8000000000000p+0', '-0x1.0000000000000p+1', '0x1.8000000000000p+1']), 'data_max_': ('float64', (3,), ['0x1.c000000000000p+2', '0x1.4000000000000p+2', '0x1.8000000000000p+1']), 'data_range_': ('float64', (3,), ['0x1.1000000000000p+3', '0x1.c000000000000p+2', '0x0.0p+0']), 'scale_': ('float64', (3,), ['0x1.e1e1e1e1e1e1ep-4', '0x1.2492492492492p-3', '0x1.0000000000000p+0']), 'min_': ('float64', (3,), ['0x1.6969696969696p-3', '0x1.2492492492492p-2', '-0x1.8000000000000p+1']), 'n_samples_seen_': '4', 'n_features_in_': 3}
+== mm-all-nan
+(('float64', (2,), ['nan', '0x1.0000000000000p+0']), [('RuntimeWarning', 'All-NaN slice encountered'), ('RuntimeWarning', 'All-NaN slice encountered')])
+== mm-bad-range
+!! ValueError: Minimum of desired feature range must be smaller than maximum. Got (2, 1).
+== mm-range-type
+!! InvalidParameterError: The 'feature_range' parameter of MinMaxScaler must be an instance of 'tuple'. Got [0, 1] instead.
+== mm-copy-false
+(True, ('float64', (4, 3), ['0x1.2d2d2d2d2d2d2p-2', '0x0.0p+0', '0x0.0p+0', '0x1.4b4b4b4b4b4b4p-1', '0x1.fffffffffffffp-1', '0x0.0p+0', '0x1.0000000000000p+0', '0x1.6db6db6db6db6p-2', '0x0.0p+0', '0x0.0p+0', '0x1.2492492492492p-1', '0x0.0p+0']))
+== mm-names
+array(['a', 'b', 'c'], dtype=object)
+== mm-names-default
+array(['x0', 'x1', 'x2'], dtype=object)
+== mm-features-mismatch
+!! ValueError: X has 2 features, but MinMaxScaler is expecting 3 features as input.
+== mm-inf
+!! ValueError: Input X contains infinity or a value too large for dtype('float64').
+== oh-fit
+[['a', 'b', 'c'], ['x', 'y']]
+== oh-transform
+('float64', (4, 5), ['0x1.0000000000000p+0', '0x0.0p+0', '0x0.0p+0', '0x1.0000000000000p+0', '0x0.0p+0', '0x0.0p+0', '0x1.0000000000000p+0', '0x0.0p+0', '0x0.0p+0', '0x1.0000000000000p+0', '0x1.0000000000000p+0', '0x0.0p+0'])
+== oh-names
+['x0_a', 'x0_b', 'x0_c', 'x1_x', 'x1_y']
+== oh-names-given
+['f_a', 'f_b', 'f_c', 'g_x', 'g_y']
+== oh-drop-first
+([0, 0], ('float64', (4, 3), ['0x0.0p+0', '0x0.0p+0', '0x0.0p+0', '0x1.0000000000000p+0', '0x0.0p+0', '0x1.0000000000000p+0', '0x0.0p+0', '0x0.0p+0', '0x1.0000000000000p+0', '0x0.0p+0', '0x1.0000000000000p+0', '0x0.0p+0']), ['x0_b', 'x0_c', 'x1_y'])
+== oh-drop-if-binary
+([None, 0], ('float64', (4, 4), ['0x1.0000000000000p+0', '0x0.0p+0', '0x0.0p+0', '0x0.0p+0', '0x0.0p+0', '0x1.0000000000000p+0', '0x0.0p+0', '0x1.0000000000000p+0', '0x1.0000000000000p+0', '0x0.0p+0', '0x0.0p+0', '0x1.0000000000000p+0']))
+== oh-drop-explicit
+([np.int64(1), np.int64(1)], ('float64', (4, 3), ['0x1.0000000000000p+0', '0x0.0p+0', '0x1.0000000000000p+0', '0x0.0p+0', '0x0.0p+0', '0x0.0p+0', '0x1.0000000000000p+0', '0x0.0p+0', '0x0.0p+0', '0x0.0p+0', '0x1.0000000000000p+0', '0x1.0000000000000p+0']))
+== oh-drop-missing
+!! ValueError: The following categories were supposed to be dropped, but were not found in the training data.
+Category: 0, Feature: q
+== oh-drop-length
+!! ValueError: `drop` should have length equal to the number of features (2), got 1
+== oh-unknown-error
+!! ValueError: Found unknown categories ['d'] in column 0 during transform
+== oh-unknown-ignore
+(('float64', (2, 5), ['0x1.0000000000000p+0', '0x0.0p+0', '0x0.0p+0', '0x0.0p+0', '0x0.0p+0', '0x0.0p+0', '0x0.0p+0', '0x0.0p+0', '0x0.0p+0', '0x1.0000000000000p+0']), [])
+== oh-unknown-warn
+(('float64', (2, 5), ['0x1.0000000000000p+0', '0x0.0p+0', '0x0.0p+0', '0x0.0p+0', '0x0.0p+0', '0x0.0p+0', '0x0.0p+0', '0x0.0p+0', '0x0.0p+0', '0x1.0000000000000p+0']), [('UserWarning', 'Found unknown categories in columns [0, 1] during transform. These unknown categories will be encoded as the infrequent category.')])
+== oh-unknown-ignore-drop
+(('float64', (2, 4), ['0x1.0000000000000p+0', '0x0.0p+0', '0x0.0p+0', '0x0.0p+0', '0x0.0p+0', '0x0.0p+0', '0x0.0p+0', '0x1.0000000000000p+0']), [('UserWarning', 'Found unknown categories in columns [0, 1] during transform. These unknown categories will be encoded as all zeros')])
+== oh-int
+([[1, 2, 3], [10, 20, 30]], 'int64', ('float64', (4, 6), ['0x0.0p+0', '0x0.0p+0', '0x1.0000000000000p+0', '0x1.0000000000000p+0', '0x0.0p+0', '0x0.0p+0', '0x1.0000000000000p+0', '0x0.0p+0', '0x0.0p+0', '0x1.0000000000000p+0', '0x0.0p+0', '0x0.0p+0']))
+== oh-int-dtype
+('int32', (4, 6), ['0x0.0p+0', '0x0.0p+0', '0x1.0000000000000p+0', '0x1.0000000000000p+0', '0x0.0p+0', '0x0.0p+0', '0x1.0000000000000p+0', '0x0.0p+0', '0x0.0p+0', '0x1.0000000000000p+0', '0x0.0p+0', '0x0.0p+0'])
+== oh-dtype-kinds
+[('bool', [[False, False, True, True, False, False], [True, False, False, True, False, False]]), ('int64', [[0, 0, 1, 1, 0, 0], [1, 0, 0, 1, 0, 0]]), ('uint8', [[0, 0, 1, 1, 0, 0], [1, 0, 0, 1, 0, 0]]), ('complex128', [[0j, 0j, (1+0j), (1+0j), 0j, 0j], [(1+0j), 0j, 0j, (1+0j), 0j, 0j]]), ('complex64', [[0j, 0j, (1+0j), (1+0j), 0j, 0j], [(1+0j), 0j, 0j, (1+0j), 0j, 0j]]), ('float32', [[0.0, 0.0, 1.0, 1.0, 0.0, 0.0], [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]])]
+== oh-explicit
+([[1, 2, 3, 4], [10, 20, 30]], ('float64', (4, 7), ['0x0.0p+0', '0x0.0p+0', '0x1.0000000000000p+0', '0x0.0p+0', '0x1.0000000000000p+0', '0x0.0p+0', '0x0.0p+0', '0x1.0000000000000p+0', '0x0.0p+0', '0x0.0p+0', '0x0.0p+0', '0x1.0000000000000p+0']))
+== oh-explicit-unknown
+!! ValueError: Found unknown categories [np.int64(3)] in column 0 during fit
+== oh-explicit-unsorted
+!! ValueError: Unsorted categories are not supported for numerical categories
+== oh-explicit-duplicate
+!! ValueError: In column 0, the predefined categories contain duplicate elements.
+== oh-explicit-count
+!! ValueError: Shape mismatch: if categories is an array, it has to be of shape (n_features,).
+== oh-missing
+("['a', 'b', None, nan]", ('float64', (5, 4), ['0x1.0000000000000p+0', '0x0.0p+0', '0x0.0p+0', '0x0.0p+0', '0x0.0p+0', '0x0.0p+0', '0x1.0000000000000p+0', '0x0.0p+0', '0x0.0p+0', '0x1.0000000000000p+0', '0x0.0p+0', '0x0.0p+0']), ['x0_a', 'x0_b', 'x0_None', 'x0_nan'])
+== oh-float-nan
+('[0.5, 1.0, nan]', ('float64', (4, 3), ['0x0.0p+0', '0x1.0000000000000p+0', '0x0.0p+0', '0x0.0p+0', '0x0.0p+0', '0x1.0000000000000p+0', '0x1.0000000000000p+0', '0x0.0p+0', '0x0.0p+0', '0x0.0p+0', '0x1.0000000000000p+0', '0x0.0p+0']))
+== oh-mixed-types
+!! TypeError: Encoders require their input argument must be uniformly strings or numbers. Got ['int', 'str']
+== oh-frame
+([['x', 'y'], [1, 2]], ('float64', (3, 4), ['0x1.0000000000000p+0', '0x0.0p+0', '0x0.0p+0', '0x1.0000000000000p+0', '0x0.0p+0', '0x1.0000000000000p+0', '0x1.0000000000000p+0', '0x0.0p+0', '0x1.0000000000000p+0', '0x0.0p+0', '0x0.0p+0', '0x1.0000000000000p+0']), ['city_x', 'city_y', 'n_1', 'n_2'])
+== oh-combiner
+['x0=a', 'x0=b', 'x0=c', 'x1=x', 'x1=y']
+== oh-combiner-bad
+!! TypeError: When `feature_name_combiner` is a callable, it should return a Python string. Got <class 'int'> instead.
+== oh-features-mismatch
+!! ValueError: X has 1 features, but OneHotEncoder is expecting 2 features as input.
+== oh-bad-unknown
+!! InvalidParameterError: The 'handle_unknown' parameter of OneHotEncoder must be a str among {'error', 'ignore', 'infrequent_if_exist', 'warn'}. Got 'drop' instead.
+== pf-2
+(6, [[0, 0], [1, 0], [0, 1], [2, 0], [1, 1], [0, 2]], ['1', 'x0', 'x1', 'x0^2', 'x0 x1', 'x1^2'], ('float64', (3, 6), ['0x1.0000000000000p+0', '0x1.0000000000000p+0', '0x1.0000000000000p+1', '0x1.0000000000000p+0', '0x1.0000000000000p+1', '0x1.0000000000000p+2', '0x1.0000000000000p+0', '0x1.8000000000000p+1', '-0x1.8000000000000p+0', '0x1.2000000000000p+3', '-0x1.2000000000000p+2', '0x1.2000000000000p+1']))
+== pf-3
+(10, [[0, 0], [1, 0], [0, 1], [2, 0], [1, 1], [0, 2], [3, 0], [2, 1], [1, 2], [0, 3]], ['1', 'x0', 'x1', 'x0^2', 'x0 x1', 'x1^2', 'x0^3', 'x0^2 x1', 'x0 x1^2', 'x1^3'], ('float64', (3, 10), ['0x1.0000000000000p+0', '0x1.0000000000000p+0', '0x1.0000000000000p+1', '0x1.0000000000000p+0', '0x1.0000000000000p+1', '0x1.0000000000000p+2', '0x1.0000000000000p+0', '0x1.0000000000000p+1', '0x1.0000000000000p+2', '0x1.0000000000000p+3', '0x1.0000000000000p+0', '0x1.8000000000000p+1']))
+== pf-no-bias
+(9, [[1, 0, 0], [0, 1, 0], [0, 0, 1], [2, 0, 0], [1, 1, 0], [1, 0, 1], [0, 2, 0], [0, 1, 1], [0, 0, 2]], ['x0', 'x1', 'x2', 'x0^2', 'x0 x1', 'x0 x2', 'x1^2', 'x1 x2', 'x2^2'], ('float64', (2, 9), ['0x1.0000000000000p+0', '0x1.0000000000000p+1', '0x1.8000000000000p+1', '0x1.0000000000000p+0', '0x1.0000000000000p+1', '0x1.8000000000000p+1', '0x1.0000000000000p+2', '0x1.8000000000000p+2', '0x1.2000000000000p+3', '-0x1.0000000000000p+0', '0x1.0000000000000p-1', '0x1.0000000000000p+1']))
+== pf-interaction
+(8, [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 0], [1, 0, 1], [0, 1, 1], [1, 1, 1]], ['1', 'x0', 'x1', 'x2', 'x0 x1', 'x0 x2', 'x1 x2', 'x0 x1 x2'], ('float64', (2, 8), ['0x1.0000000000000p+0', '0x1.0000000000000p+0', '0x1.0000000000000p+1', '0x1.8000000000000p+1', '0x1.0000000000000p+1', '0x1.8000000000000p+1', '0x1.8000000000000p+2', '0x1.8000000000000p+2', '0x1.0000000000000p+0', '-0x1.0000000000000p+0', '0x1.0000000000000p-1', '0x1.0000000000000p+1']))
+== pf-interaction-high
+(4, [[0, 0], [1, 0], [0, 1], [1, 1]], ['1', 'x0', 'x1', 'x0 x1'], ('float64', (3, 4), ['0x1.0000000000000p+0', '0x1.0000000000000p+0', '0x1.0000000000000p+1', '0x1.0000000000000p+1', '0x1.0000000000000p+0', '0x1.8000000000000p+1', '-0x1.8000000000000p+0', '-0x1.2000000000000p+2', '0x1.0000000000000p+0', '0x1.0000000000000p-1', '0x1.0000000000000p+2', '0x1.0000000000000p+1']))
+== pf-range
+(17, [[0, 0, 0], [2, 0, 0], [1, 1, 0], [1, 0, 1], [0, 2, 0], [0, 1, 1], [0, 0, 2], [3, 0, 0], [2, 1, 0], [2, 0, 1], [1, 2, 0], [1, 1, 1], [1, 0, 2], [0, 3, 0], [0, 2, 1], [0, 1, 2], [0, 0, 3]], ['1', 'x0^2', 'x0 x1', 'x0 x2', 'x1^2', 'x1 x2', 'x2^2', 'x0^3', 'x0^2 x1', 'x0^2 x2', 'x0 x1^2', 'x0 x1 x2', 'x0 x2^2', 'x1^3', 'x1^2 x2', 'x1 x2^2', 'x2^3'], ('float64', (2, 17), ['0x1.0000000000000p+0', '0x1.0000000000000p+0', '0x1.0000000000000p+1', '0x1.8000000000000p+1', '0x1.0000000000000p+2', '0x1.8000000000000p+2', '0x1.2000000000000p+3', '0x1.0000000000000p+0', '0x1.0000000000000p+1', '0x1.8000000000000p+1', '0x1.0000000000000p+2', '0x1.8000000000000p+2']))
+== pf-range-no-bias
+(6, [[2, 0, 0], [1, 1, 0], [1, 0, 1], [0, 2, 0], [0, 1, 1], [0, 0, 2]], ['x0^2', 'x0 x1', 'x0 x2', 'x1^2', 'x1 x2', 'x2^2'], ('float64', (2, 6), ['0x1.0000000000000p+0', '0x1.0000000000000p+1', '0x1.8000000000000p+1', '0x1.0000000000000p+2', '0x1.8000000000000p+2', '0x1.2000000000000p+3', '0x1.0000000000000p+0', '-0x1.0000000000000p-1', '-0x1.0000000000000p+1', '0x1.0000000000000p-2', '0x1.0000000000000p+0', '0x1.0000000000000p+2']))
+== pf-range-interaction
+(4, [[1, 1, 0], [1, 0, 1], [0, 1, 1], [1, 1, 1]], ['x0 x1', 'x0 x2', 'x1 x2', 'x0 x1 x2'], ('float64', (2, 4), ['0x1.0000000000000p+1', '0x1.8000000000000p+1', '0x1.8000000000000p+2', '0x1.8000000000000p+2', '-0x1.0000000000000p-1', '-0x1.0000000000000p+1', '0x1.0000000000000p+0', '-0x1.0000000000000p+0']))
+== pf-degree-0
+(1, [[0, 0]], ['1'], ('float64', (3, 1), ['0x1.0000000000000p+0', '0x1.0000000000000p+0', '0x1.0000000000000p+0']))
+== pf-degree-1
+(3, [[0, 0], [1, 0], [0, 1]], ['1', 'x0', 'x1'], ('float64', (3, 3), ['0x1.0000000000000p+0', '0x1.0000000000000p+0', '0x1.0000000000000p+1', '0x1.0000000000000p+0', '0x1.8000000000000p+1', '-0x1.8000000000000p+0', '0x1.0000000000000p+0', '0x1.0000000000000p-1', '0x1.0000000000000p+2']))
+== pf-order-f
+(False, True, ('float64', (3, 6), ['0x1.0000000000000p+0', '0x1.0000000000000p+0', '0x1.0000000000000p+1', '0x1.0000000000000p+0', '0x1.0000000000000p+1', '0x1.0000000000000p+2', '0x1.0000000000000p+0', '0x1.8000000000000p+1', '-0x1.8000000000000p+0', '0x1.2000000000000p+3', '-0x1.2000000000000p+2', '0x1.2000000000000p+1']))
+== pf-order-c
+(True, False)
+== pf-float32
+('float32', (3, 6), ['0x1.0000000000000p+0', '0x1.0000000000000p+0', '0x1.0000000000000p+1', '0x1.0000000000000p+0', '0x1.0000000000000p+1', '0x1.0000000000000p+2', '0x1.0000000000000p+0', '0x1.8000000000000p+1', '-0x1.8000000000000p+0', '0x1.2000000000000p+3', '-0x1.2000000000000p+2', '0x1.2000000000000p+1'])
+== pf-int
+('float64', (2, 6), ['0x1.0000000000000p+0', '0x1.0000000000000p+0', '0x1.0000000000000p+1', '0x1.0000000000000p+0', '0x1.0000000000000p+1', '0x1.0000000000000p+2', '0x1.0000000000000p+0', '0x1.8000000000000p+1', '0x1.0000000000000p+2', '0x1.2000000000000p+3', '0x1.8000000000000p+3', '0x1.0000000000000p+4'])
+== pf-names
+['1', 'u', 'v', 'u^2', 'u v', 'v^2']
+== pf-names-given
+['1', 's', 't', 's^2', 's t', 't^2', 's^3', 's^2 t', 's t^2', 't^3']
+== pf-zero-empty
+!! ValueError: Setting degree to zero and include_bias to False would result in an empty output array.
+== pf-range-zero-empty
+!! ValueError: Setting both min_degree and max_degree to zero and include_bias to False would result in an empty output array.
+== pf-range-bad
+!! ValueError: degree=(min_degree, max_degree) must be non-negative integers that fulfil min_degree <= max_degree, got (3, 2).
+== pf-range-length
+!! ValueError: degree must be a non-negative int or tuple (min_degree, max_degree), got (1, 2, 3).
+== pf-negative
+!! InvalidParameterError: The 'degree' parameter of PolynomialFeatures must be an int in the range [0, inf) or an array-like. Got -1 instead.
+== pf-bad-order
+!! InvalidParameterError: The 'order' parameter of PolynomialFeatures must be a str among {'C', 'F'}. Got 'K' instead.
+== pf-features-mismatch
+!! ValueError: X has 3 features, but PolynomialFeatures is expecting 2 features as input.
+== pf-unfitted
+!! NotFittedError: This PolynomialFeatures instance is not fitted yet. Call 'fit' with appropriate arguments before using this estimator.
+== pf-wide-count
+46376
