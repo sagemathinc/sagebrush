@@ -136,7 +136,7 @@ assert.deepEqual(JSON.parse(readFileSync(join(sbDir, "package.json"), "utf8")).o
 assert.equal(parseArgs(["--addon", `linux-x64-gnu=${addon}`], sbDir).version, "0.11.0"); n++;
 // --publish: a stub npm that knows one name@version; only the missing package is published, from its own directory
 const npmLog = join(t, "npm.log"), npmStub = join(t, "npm");
-// (its pack gives a tarball holding PUBLISHED's bytes as package/sagebrush.node, as npm pack --json names it)
+// (its pack writes a tarball holding PUBLISHED's bytes as package/sagebrush.node into the destination)
 const published = join(t, "published.node");
 const stubText = (log) => `#!/bin/sh
 echo "$PWD $*" >> ${JSON.stringify(log)}
@@ -159,13 +159,28 @@ writeFileSync(published, "someone else's addon");
 assert.throws(() => publish(two, npmStub), /native-linux-arm64-gnu@0\.11\.0 is on npm with an addon of sha256 [0-9a-f]{64}, not this run's/); n++;
 copyFileSync(addon, published);
 assert.deepEqual(publish(two, npmStub)[1], ["@sagebrush/native-linux-arm64-gnu", "present"]); n++;
-// npm 12 answers npm pack --json for one spec with one object, not an array: the same "present"
+// the REAL npm's pack, whatever its version and its --json shape (npm 12 keys it by package name; Codex on
+// 3128bf97): a stub whose pack runs this machine's npm on a directory holding this run's bytes, so the tarball npm
+// itself writes is the one read: "present"
+const realPkg = join(t, "real-pkg");
+mkdirSync(realPkg);
+writeFileSync(join(realPkg, "package.json"), JSON.stringify({ name: "@sagebrush/native-linux-arm64-gnu", version: "0.11.0", files: ["sagebrush.node"] }));
+copyFileSync(addon, join(realPkg, "sagebrush.node"));
+const realNpm = join(t, "npm-real");
+writeFileSync(realNpm, `#!/bin/sh
+[ "$1" = view ] && [ "$2" = "@sagebrush/native-linux-arm64-gnu@0.11.0" ] && { echo 0.11.0; exit 0; }
+[ "$1" = view ] && exit 1
+[ "$1" = pack ] && exec npm pack ${JSON.stringify(realPkg)} --pack-destination "$4" --json
+exit 0
+`, { mode: 0o755 });
+assert.deepEqual(publish(two, realNpm)[1], ["@sagebrush/native-linux-arm64-gnu", "present"]); n++;
+// and npm 12.2.3's own --json, an object keyed by the package name (what the release's pinned npm prints): the same
 const npm12 = join(t, "npm12");
-writeFileSync(npm12, stubText(join(t, "npm12.log")).replace(`echo '[{"filename":"p.tgz"}]'`, `echo '{"filename":"p.tgz"}'`), { mode: 0o755 });
+writeFileSync(npm12, stubText(join(t, "npm12.log")).replace(`echo '[{"filename":"p.tgz"}]'`, `echo '{"@sagebrush/native-linux-arm64-gnu":{"filename":"p.tgz"}}'`), { mode: 0o755 });
 assert.deepEqual(publish(two, npm12)[1], ["@sagebrush/native-linux-arm64-gnu", "present"]); n++;
-// a published package whose tarball can't be read is never "present": a failing npm pack, and a pack naming a file
-// outside its destination (a "/" in the filename, pointing at a real tarball of this run's own bytes, so only the
-// refusal of the slash can make it fail), both leave no hash, and the release throws. (The pack's destination is
+// a published package whose tarball can't be read is never "present": a failing npm pack, a pack that writes its
+// tarball (of this run's own bytes) outside the destination and names it there, and one that leaves two files in
+// it, all leave no hash, and the release throws. (The pack's destination is
 // inside a directory of publish's own, so what the stub writes beside it stays there: TMPDIR is a fresh directory
 // here, and nothing is left in it.)
 const packTmp = join(t, "tmp");
@@ -173,7 +188,8 @@ mkdirSync(packTmp);
 const savedTmp = process.env.TMPDIR;
 process.env.TMPDIR = packTmp;
 const outside = `d=$4; mkdir -p "$d/../x/package" && cp ${JSON.stringify(published)} "$d/../x/package/sagebrush.node" && (cd "$d/../x" && tar -czf ../p.tgz package); echo '[{"filename":"../p.tgz"}]'; exit 0`;
-for (const [label, packLine] of [["npm pack fails", "exit 1"], ["a filename with a slash", outside]]) {
+const twoFiles = `d=$4; mkdir -p "$d/package" && cp ${JSON.stringify(published)} "$d/package/sagebrush.node" && (cd "$d" && tar -czf p.tgz package && cp p.tgz q.tgz) && rm -r "$d/package"; exit 0`;
+for (const [label, packLine] of [["npm pack fails", "exit 1"], ["a tarball outside the destination", outside], ["two files", twoFiles]]) {
   const stub = join(t, `npm-${label.replace(/\W+/g, "-")}`);
   writeFileSync(stub, `#!/bin/sh\n[ "$1" = view ] && { echo 0.11.0; exit 0; }\n[ "$1" = pack ] && { ${packLine}; }\nexit 0\n`, { mode: 0o755 });
   assert.throws(() => publish(two, stub), /is on npm with an addon of sha256 null, not this run's/, label); n++;

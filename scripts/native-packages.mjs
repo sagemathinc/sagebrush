@@ -15,7 +15,7 @@
 // workflow step is one plain command: no shell expansions for the release-toolchain guard to refuse.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -127,12 +127,13 @@ function publishedAddonSha(npm, spec) {
   const t = join(own, "pack");
   try {
     mkdirSync(t);
-    const r = spawnSync(npm, ["pack", spec, "--pack-destination", t, "--json"], { encoding: "utf8" });
+    const r = spawnSync(npm, ["pack", spec, "--pack-destination", t], { encoding: "utf8" });
     if (r.status !== 0) return null;
-    // (npm 12 answers one object for one spec; older npm an array of them)
-    const j = JSON.parse(r.stdout);
-    const file = (Array.isArray(j) ? j[0] : j)?.filename;
-    if (typeof file !== "string" || file.includes("/")) return null;
+    // (the tarball is the one file npm wrote into the empty destination: no reading of npm's --json, whose shape
+    //  changes between versions, npm 12 keying it by package name; anything else there, or nothing, is no hash)
+    const files = readdirSync(t);
+    if (files.length !== 1 || !lstatSync(join(t, files[0])).isFile()) return null;
+    const file = files[0];
     const x = spawnSync("tar", ["-xzf", join(t, file), "-C", t, "package/sagebrush.node"]);
     if (x.status !== 0) return null;
     return createHash("sha256").update(readFileSync(join(t, "package", "sagebrush.node"))).digest("hex");
