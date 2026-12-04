@@ -42,7 +42,7 @@ __all__ = [
     "sigma", "euler_phi", "moebius", "gcd", "lcm", "xgcd", "inverse_mod", "power_mod", "crt",
     "prime_divisors", "prime_factors", "random_prime", "Primes", "randrange", "choice", "sample",
     "kronecker_symbol", "kronecker", "legendre_symbol", "jacobi_symbol",
-    "binomial", "factorial", "fibonacci", "catalan_number",
+    "binomial", "multinomial", "quadratic_residues", "factorial", "fibonacci", "catalan_number",
     # enumerative combinatorics (lib/_sage_combinat.py)
     "Partition", "Partitions", "Compositions", "Set", "Subsets", "Combinations", "Permutation", "Permutations",
     "number_of_partitions", "stirling_number1", "stirling_number2", "bell_number", "tmp_filename", "tmp_dir", "isqrt", "sqrt", "srange", "xsrange", "prod", "continued_fraction",
@@ -3200,17 +3200,79 @@ def inverse_mod(a, m):
     For integers, as Sage: in 0, ..., |m| - 1 for a negative modulus too,
     0 modulo +-1, ZeroDivisionError when there is none::
 
-        sage: inverse_mod(3, -7), inverse_mod(5, -1)
-        (5, 0)
+        sage: inverse_mod(3, -7), inverse_mod(5, -1), inverse_mod(-1, 0)
+        (5, 0, -1)
     """
     if isinstance(a, int) and isinstance(m, int):
         if abs(m) == 1:
             return 0
+        if m == 0 and abs(a) == 1:
+            # (the units of the integers: modulo 0, Sage's inverse is a itself)
+            return Integer(a)
         try:
             return pow(a, -1, abs(m))
         except ValueError:
             raise ZeroDivisionError("inverse of Mod(%s, %s) does not exist" % (a, m)) from None
     return pow(a, -1, m)
+
+
+def multinomial(*ks):
+    """The multinomial coefficient (k_1 + ... + k_n)! / (k_1! ... k_n!), of the
+    numbers or of one list of them, as a product of binomials, as in Sage
+    (so a negative or rational k follows binomial's rules).
+
+    EXAMPLES::
+
+        sage: multinomial([1, 2, 3]), multinomial(1, 2, 3), multinomial([])
+        (60, 60, 1)
+        sage: try:
+        ....:     multinomial([10^12] * 10)
+        ....: except MemoryError as e:
+        ....:     print(type(e).__name__, e.allowance_for)
+        SagebrushMemoryError one multinomial coefficient
+    """
+    if len(ks) == 1 and isinstance(ks[0], (list, tuple)):
+        ks = ks[0]
+    if not ks:
+        return 1
+    if all(isinstance(k, int) and not isinstance(k, bool) and k >= 0 for k in ks):
+        # (the result is at most s^(s - max k), s the sum: at most
+        # (s - max k) bits(s) bits, the whole product admitted by the memory
+        # guard before the loop, not only each binomial)
+        n = sum(ks)
+        need = 3 * (n - max(ks)) * n.bit_length() // 8
+        import _capacity
+        limit = _capacity.heap_figure() // 4
+        if need > limit:
+            import _memguard
+            raise _memguard.memory_guard("multinomial of %d parts summing to %d" % (len(ks), n), need, limit, "one multinomial coefficient")
+    s, r = 0, 1
+    for k in ks:
+        s = s + k
+        r = r * binomial(s, k)
+    return r
+
+
+def quadratic_residues(n):
+    """The squares modulo |n|, sorted, as Sage's (int(n) of a real n).
+
+    EXAMPLES::
+
+        sage: quadratic_residues(5), quadratic_residues(-12)
+        ([0, 1, 4], [0, 1, 4, 9])
+    """
+    n = abs(int(n))
+    if n == 0:
+        raise ZeroDivisionError("division by zero")
+    # (the list of up to n // 2 + 1 residues, admitted by the memory guard
+    # before it is made: an upper estimate of 64 bytes for each)
+    need = 64 * (n // 2 + 1)
+    import _capacity
+    limit = _capacity.heap_figure() // 4
+    if need > limit:
+        import _memguard
+        raise _memguard.memory_guard("quadratic_residues(%d) (up to %d residues)" % (n, n // 2 + 1), need, limit, "one list")
+    return [Integer(r) for r in sorted({x * x % n for x in range(n // 2 + 1)})]
 
 
 def power_mod(a, k, m):
@@ -3220,7 +3282,23 @@ def power_mod(a, k, m):
 
         sage: power_mod(2, 100, 101), power_mod(3, -1, 7)
         (1, 5)
+        sage: power_mod(2, 0, -5), power_mod(2, -1, -5), power_mod(2, 3, -5)
+        (1, 3, -2)
     """
+    if not all(isinstance(x, int) and not isinstance(x, bool) for x in (a, k, m)):
+        return pow(a, k, m)
+    # (integers, as Sage's: exponent 0 is 1, except modulo 1; exponent -1 is
+    # the inverse in [0, |m|); the others are Python's pow, a refused inverse
+    # Sage's ZeroDivisionError)
+    if m == 0:
+        raise ZeroDivisionError("modulus must be nonzero")
+    if k == 0:
+        return Integer(0 if m == 1 else 1)
+    if k < 0:
+        if _math.gcd(a, m) != 1:
+            raise ZeroDivisionError("inverse of Mod(%s, %s) does not exist" % (a % m, m))
+        if k == -1:
+            return Integer(pow(a, -1, abs(m)))
     return pow(a, k, m)
 
 
@@ -3384,10 +3462,30 @@ def binomial(n, k):
 
         sage: binomial(10, 3), binomial(-3, 2), binomial(1/2, 2)
         (120, 6, -1/8)
+        sage: binomial(3/2, 1/2), binomial(-3/2, 1/2), binomial(1/2, -1/2)
+        (3/2, 0, 1/2)
+        sage: try:
+        ....:     binomial(10^12 + 1/2, 1/2)
+        ....: except MemoryError as e:
+        ....:     print(type(e).__name__, e.allowance_for)
+        SagebrushMemoryError one binomial coefficient
+        sage: try:
+        ....:     binomial(10^12, 10^9)
+        ....: except MemoryError as e:
+        ....:     print(type(e).__name__, e.allowance_for)
+        SagebrushMemoryError one binomial coefficient
+        sage: binomial(10^6, 10^6 - 2)
+        499999500000
     """
     if _symbolic(n) or _symbolic(k):
         return _symbolic_fun("binomial", n, k)
-    if isinstance(n, int) and n >= 0 and k >= 0:
+    if isinstance(k, _Fraction) and k.denominator == 1:
+        k = Integer(k.numerator)
+    if isinstance(n, int) and isinstance(k, int) and n >= 0 and k >= 0:
+        if k <= n:
+            # (the result has at most min(k, n - k) bits(n) bits: admitted as
+            # the product loop is, before math.comb builds it)
+            _binom_admit(n, min(k, n - k))
         return _math.comb(n, k)
     return _binom_general(n, k)
 
@@ -3404,15 +3502,49 @@ def _symbolic_fun(name, *args):
 
 
 def _binom_general(n, k):
+    if isinstance(k, _Fraction) and k.denominator != 1:
+        # (a rational k: by the symmetry binomial(n, k) = binomial(n, n - k),
+        # when n - k is an integer, as Sage's; otherwise its TypeError)
+        d = n - k
+        if isinstance(d, (int, _Fraction)) and _Fraction(d).denominator == 1:
+            return _binom_general(n, int(d))
+        raise TypeError("either m or x-m must be an integer")
     k = int(k)
     if k < 0:
-        return 0
+        # (0, in n's ring: a rational n's is QQ's, as Sage's)
+        return _q(_Fraction(0)) if isinstance(n, _Fraction) else 0
+    if isinstance(n, (int, _Fraction)) and not isinstance(n, bool):
+        _binom_admit(n, k)
     r = 1
     for i in range(k):
         r = r * (n - i)
-    if isinstance(r, (int, _Fraction)):
+    if isinstance(n, _Fraction):
+        # (a rational n: a rational, also for k = 0, where r is still 1)
+        r = _Fraction(r)
+    if isinstance(n, int):
+        # (an integer n: an integer, in ZZ, as Sage's)
+        return Integer(r // _math.factorial(k))
+    if isinstance(r, _Fraction):
         return _q(_Fraction(r) / _math.factorial(k))
     return r / _math.factorial(k)
+
+
+def _binom_admit(n, k):
+    """Admit the product n (n - 1) ... (n - k + 1) of an exact n and its
+    k! (math.comb's too, for an integer n >= 0, with k the smaller side), or
+    raise the memory guard's refusal: their bits, an upper estimate (n
+    = a/b: each factor (a - i b)/b has at most bits(a) + bits(k b) + 1 bits
+    over b), as bytes three times over (the product, k!, the quotient),
+    against a quarter of the heap (_capacity.heap_figure, the guards'
+    figure), before any factor is made."""
+    a, b = (n, 1) if isinstance(n, int) else (n.numerator, n.denominator)
+    kb = k.bit_length()
+    need = 3 * k * (abs(a).bit_length() + 2 * b.bit_length() + kb + 1) // 8
+    import _capacity
+    limit = _capacity.heap_figure() // 4
+    if need > limit:
+        import _memguard
+        raise _memguard.memory_guard("binomial(%s, %d) (its product of %d factors)" % (n, k, k), need, limit, "one binomial coefficient")
 
 
 def random_vector(ring, degree=None, *args, **kwds):

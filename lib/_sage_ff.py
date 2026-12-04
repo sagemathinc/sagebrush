@@ -1603,7 +1603,8 @@ def primitive_root(n, check=True):
         sage: primitive_root(23), primitive_root(18), primitive_root(2), primitive_root(40487^2)
         (5, 11, 1, 10)
     """
-    n = int(n)
+    # (a negative modulus is its absolute value's, as Sage's)
+    n = abs(int(n))
     if n in (1, 2):
         return _Integer(n - 1 if n == 2 else 0)
     if n == 4:

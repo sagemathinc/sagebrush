@@ -131,6 +131,36 @@
   "class": "2",
   "owner": "python (@sagebrush-python)"
  },
+ "lib/sage_all.py :: _binom_admit :: if need > limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "elementary number theory",
+  "reason": "the memory guard of binomial's product loop: its estimated bytes against a quarter of the heap (_capacity.heap_figure), the typed SagebrushMemoryError past it"
+ },
+ "lib/sage_all.py :: _binom_admit :: limit = _capacity.heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "elementary number theory",
+  "reason": "the memory guard of binomial's product loop: its estimated bytes against a quarter of the heap (_capacity.heap_figure), the typed SagebrushMemoryError past it"
+ },
+ "lib/sage_all.py :: _binom_admit :: raise _memguard.memory_guard(\"binomial(%s, %d) (its product of %d factors)\" % (n, k, k), need, limit, \"one binomial coefficient\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "elementary number theory",
+  "reason": "the memory guard of binomial's product loop: its estimated bytes against a quarter of the heap (_capacity.heap_figure), the typed SagebrushMemoryError past it"
+ },
  "lib/sage_all.py :: _cf_admit :: if n > _CF_MAX_INDEX: #0": {
   "class": "2+3",
   "owner": "continued fractions",
@@ -264,5 +294,65 @@
   "class": "3",
   "owner": "real/rational arithmetic",
   "row": "inv-15"
+ },
+ "lib/sage_all.py :: multinomial :: if need > limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "elementary number theory",
+  "reason": "the memory guard of multinomial's whole product: at most s bits(len(ks)) bits against a quarter of the heap (_capacity.heap_figure), the typed SagebrushMemoryError past it"
+ },
+ "lib/sage_all.py :: multinomial :: limit = _capacity.heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "elementary number theory",
+  "reason": "the memory guard of multinomial's whole product: at most s bits(len(ks)) bits against a quarter of the heap (_capacity.heap_figure), the typed SagebrushMemoryError past it"
+ },
+ "lib/sage_all.py :: multinomial :: raise _memguard.memory_guard(\"multinomial of %d parts summing to %d\" % (len(ks), n), need, limit, \"one multinomial coefficient\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "elementary number theory",
+  "reason": "the memory guard of multinomial's whole product: at most s bits(len(ks)) bits against a quarter of the heap (_capacity.heap_figure), the typed SagebrushMemoryError past it"
+ },
+ "lib/sage_all.py :: quadratic_residues :: if need > limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "elementary number theory",
+  "reason": "the memory guard of quadratic_residues' list: its estimated bytes against a quarter of the heap (_capacity.heap_figure), the typed SagebrushMemoryError past it"
+ },
+ "lib/sage_all.py :: quadratic_residues :: limit = _capacity.heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "elementary number theory",
+  "reason": "the memory guard of quadratic_residues' list: its estimated bytes against a quarter of the heap (_capacity.heap_figure), the typed SagebrushMemoryError past it"
+ },
+ "lib/sage_all.py :: quadratic_residues :: raise _memguard.memory_guard(\"quadratic_residues(%d) (up to %d residues)\" % (n, n // 2 + 1), need, limit, \"one list\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "elementary number theory",
+  "reason": "the memory guard of quadratic_residues' list: its estimated bytes against a quarter of the heap (_capacity.heap_figure), the typed SagebrushMemoryError past it"
  }
 }
