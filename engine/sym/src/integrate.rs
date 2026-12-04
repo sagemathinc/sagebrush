@@ -315,6 +315,16 @@ fn dirac_factor(t: &Expr, x: &str) -> Option<(Expr, Expr, Expr, Expr)> {
     Some((g, p, q, a[0].clone()))
 }
 
+/// Whether e has an infinity, NaN or a non-finite float in it.
+fn no_value(e: &Expr) -> bool {
+    let bad_num = match e.as_num() {
+        Some(crate::num::Num::Float(a, b, _)) => !a.is_finite() || !b.is_finite(),
+        Some(n) => n.mp_nan(),
+        None => false,
+    };
+    bad_num || e.is_infinite() || e.is_const(Const::Undefined) || e.children().iter().any(no_value)
+}
+
 /// Whether g may jump at x = r: a heaviside, sgn or delta of an argument not a nonzero number there, a floor or
 /// ceil of one not a non-integer rational there, or a formal derivative of one depending on x.
 fn jumps_at(g: &Expr, x: &str, r: &Expr) -> bool {
@@ -2003,9 +2013,12 @@ pub fn definite(f: &Expr, x: &str, a: &Expr, b: &Expr) -> Option<Expr> {
                 continue;
             }
             let root = neg(&div(&q, &p));
-            // k heaviside(u)^n dirac_delta(u) is the derivative of k/(p (n + 1)) heaviside(u)^(n + 1): its full jump
+            // k heaviside(u)^n dirac_delta(u) is the derivative of k/(p (n + 1)) heaviside(u)^(n + 1): its full jump,
+            // for u increasing (p > 0) only, where Sage agrees (with p < 0 it does not: unknown, below)
             let (k, w) = split_const(&g, x);
+            let increasing = p.as_num().is_some_and(|n| n.is_positive());
             let n = match &w.kind {
+                _ if !increasing => None,
                 Kind::Fun(Fun::Heaviside, v) if v[0] == u => Some(one()),
                 Kind::Pow(b0, e0)
                     if matches!(&b0.kind, Kind::Fun(Fun::Heaviside, v) if v[0] == u)
@@ -2025,7 +2038,8 @@ pub fn definite(f: &Expr, x: &str, a: &Expr, b: &Expr) -> Option<Expr> {
                 return None;
             }
             let c = subs(&g, &[(sym(x), root)]);
-            if depends(&c, x) {
+            // (no value there, x log|x| at 0: a NaN or an infinity is not sifted, unknown)
+            if depends(&c, x) || no_value(&c) {
                 return None;
             }
             out.push(mul(vec![c, recip(&p), sub(&hb, &ha)]));
