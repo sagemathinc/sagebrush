@@ -15,7 +15,7 @@
 == unique
 True
 == count
-(15, 15)
+(20, 20)
 == missing
 []
 == extra
