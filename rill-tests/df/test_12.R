@@ -147,3 +147,12 @@ dim(merge(data.frame(k = numeric(0)), data.frame(k = (1:20000) + 0.5)))
 merge(data.frame(k = 1000000L, j = 1L, v = 1), data.frame(k = 1000000 + 2^(-32), j = 1L, w = 2))
 #-- merge-cross-empty
 class(merge(data.frame(a = integer(0)), data.frame(b = 1:2)))
+#-- merge-composite-order
+merge(data.frame(k = c(10, 9, 2), j = 1, v = 1:3), data.frame(k = c(9, 10, 2), j = 1, w = 4:6))
+merge(data.frame(k = c(1, 1, 1), j = c(10, 9, 2), v = 1:3), data.frame(k = 1, j = c(9, 10, 2), w = 4:6))
+merge(data.frame(k = c("b", "a", "B"), j = 1, v = 1:3), data.frame(k = c("a", "B", "b"), j = 1, w = 4:6))
+merge(data.frame(k = c(-1, 2), j = 1, v = 1:2), data.frame(k = c(2, -1), j = 1, w = 3:4))
+#-- merge-composite-na-nan-order
+merge(data.frame(k = c(NA, NaN, 1), j = c(2, 1, 3), v = 1:3), data.frame(k = c(1, NaN, NA), j = c(3, 1, 2), w = 4:6))
+#-- merge-composite-logical-number
+merge(data.frame(k = c(TRUE, FALSE), j = 1, v = 1:2), data.frame(k = c(1, 0, 2), j = 1, w = 3:5), all = TRUE)
