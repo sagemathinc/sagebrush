@@ -69,6 +69,16 @@
   "owner": "finite fields + configuration",
   "reason": "domain refusal: irreducible_element algorithms other than first_lexicographic/the default, and polynomial nth_root where several roots exist (Sage's choice not modelled); not a size or work limit"
  },
+ "lib/_sage_ff.py :: Polynomial_ff.shift :: OverflowError: value too large to convert to int #0": {
+  "class": "none",
+  "owner": "polynomial rings",
+  "reason": "refuses nothing beyond Sage: Sage's own argument contract for shift, truncate and reverse (its C int, C long, ssize_t and unsigned long conversions' OverflowError, and its TypeError for a rational shift), reproduced with Sage's messages (B37 F7)"
+ },
+ "lib/_sage_ff.py :: Polynomial_ff.shift :: raise OverflowError(\"value too large to convert to int\") #0": {
+  "class": "none",
+  "owner": "polynomial rings",
+  "reason": "refuses nothing beyond Sage: Sage's own argument contract for shift, truncate and reverse (its C int, C long, ssize_t and unsigned long conversions' OverflowError, and its TypeError for a rational shift), reproduced with Sage's messages (B37 F7)"
+ },
  "lib/_sage_ff.py :: Polynomial_ff.splitting_field :: most EMBED_MAX elements (ff.embed_max, unlimited by default) checked on #0": {
   "class": "none",
   "owner": "finite fields + configuration"

@@ -4554,6 +4554,126 @@ class Polynomial_ff:
     diff = derivative
     differentiate = derivative
 
+    def integral(self, var=None):
+        """The antiderivative with constant term 0: each nonzero coefficient
+        divided by its new exponent, refused as Sage refuses it when that is
+        not a unit.
+
+        EXAMPLES::
+
+            sage: R.<x> = GF(5)[]; x.integral(), (x^5 + 2).integral()
+            (3*x^2, x^6 + 2*x)
+            sage: (x^4).integral()
+            Traceback (most recent call last):
+            ...
+            ZeroDivisionError: inverse of Mod(0, 5) does not exist
+        """
+        B = self._ring._base
+        z = B.zero()
+        return Polynomial_ff(self._ring, [z] + [c / B(i + 1) if c else z for i, c in enumerate(self._c)])
+
+    def reverse(self, degree=None):
+        """x^d self(1/x) for d the degree (or the given one; the terms above
+        x^d dropped).
+
+        EXAMPLES::
+
+            sage: R.<x> = GF(5)[]; f = 2 + 4*x + x^2
+            sage: f.reverse(), f.reverse(4), f.reverse(1), R(0).reverse()
+            (2*x^2 + 4*x + 1, 2*x^4 + 4*x^3 + x^2, 2*x + 4, 0)
+        """
+        import _sage_poly as P
+        d = P._reverse_degree(degree, self.degree())
+        return Polynomial_ff(self._ring, P._reversed_coeffs(self._c, d, self._ring._base.zero(),
+                                                            "The reverse of degree %d of a polynomial" % d))
+
+    def truncate(self, n):
+        """The terms of degree less than n.
+
+        EXAMPLES::
+
+            sage: R.<x> = GF(5)[]; f = 2 + 4*x + x^2
+            sage: f.truncate(2), f.truncate(0), f.truncate(-1)
+            (4*x + 2, 0, 0)
+        """
+        import _sage_poly as P
+        n = P._c_long(n)
+        return Polynomial_ff(self._ring, self._c[:n] if n > 0 else [])
+
+    def shift(self, n):
+        """self x^n (n < 0: the terms of degree at least -n, divided by
+        x^-n); n is a C int, as Sage's.
+
+        EXAMPLES::
+
+            sage: R.<x> = GF(5)[]; f = 2 + 4*x + x^2
+            sage: f.shift(2), f.shift(-1), f.shift(-5)
+            (x^4 + 4*x^3 + 2*x^2, x + 4, 0)
+            sage: f.shift(10^12)
+            Traceback (most recent call last):
+            ...
+            OverflowError: value too large to convert to int
+        """
+        import _sage_poly as P
+        n = int(n)
+        if not -(1 << 31) <= n < 1 << 31:
+            raise OverflowError("value too large to convert to int")
+        return Polynomial_ff(self._ring, P._shifted_coeffs(self._c, n, self._ring._base.zero(),
+                                                           "%s^%d times a polynomial of degree %d" % (self._ring._name, n, self.degree())))
+
+    def resultant(self, other):
+        """The resultant, in the base ring: over a field by the Euclidean
+        algorithm; over Z/nZ for a composite n the determinant of the
+        Sylvester matrix (the integers' resultant of the lifts, reduced),
+        undefined, as Sage's, for a zero polynomial.
+
+        EXAMPLES::
+
+            sage: R.<x> = GF(5)[]; (2 + 4*x + 6*x^2).resultant(x + 1), R(0).resultant(x)
+            (4, 0)
+            sage: S.<y> = Zmod(6)[]; (2 + 4*y).resultant(y + 1)
+            2
+        """
+        b = self._coerce(other)
+        if b is None:
+            raise TypeError("resultant of %r and %r" % (self, other))
+        B = self._ring._base
+        if B.is_field():
+            import _sage_poly as P
+            return P._field_resultant(self, b, B.zero(), B.one())
+        if not self._c or not b._c:
+            raise ValueError("The Sylvester matrix is not defined for zero polynomials")
+        return B(self._lift().resultant(b._lift()))
+
+    def _lift(self):
+        # (over Z/nZ: the polynomial over ZZ of the coefficients' lifts)
+        sa = _sa()
+        return sa.PolynomialRing(sa.ZZ, self._ring._name, _internal=True)([int(c) for c in self._c])
+
+    def discriminant(self):
+        """The discriminant, in the base ring: (-1)^(n(n-1)/2) res(f, f')/lc(f)
+        over a field; over Z/nZ for a composite n the integers' discriminant
+        of the lift, reduced (a constant's undefined, as Sage's).  A nonzero
+        constant's is 0; the zero polynomial's is the zero polynomial, as
+        Sage's.
+
+        EXAMPLES::
+
+            sage: R.<x> = GF(5)[]; (2 + 4*x + 6*x^2).discriminant(), R(2).discriminant()
+            (3, 0)
+        """
+        B = self._ring._base
+        n = self.degree()
+        if not B.is_field():
+            if n < 1 and self._c:
+                raise ValueError("The Sylvester matrix is not defined for zero polynomials")
+            return self if n < 0 else B(self._lift().discriminant())
+        if n < 1:
+            return self if n < 0 else B.zero()
+        import _sage_poly as P
+        r = P._field_resultant(self, self.derivative(), B.zero(), B.one()) / self._c[-1]
+        return -r if n * (n - 1) // 2 % 2 else r
+
     def gcd(self, b):
         """The monic gcd.
 
@@ -4584,9 +4704,15 @@ class Polynomial_ff:
 
             sage: R.<x> = GF(7)[]; g, s, t = (x^2 + 1).xgcd(x + 3); g, s*(x^2 + 1) + t*(x + 3) == g
             (1, True)
+            sage: (2*x + 1).xgcd(R(0)), R(0).xgcd(R(0))
+            ((2*x + 1, 1, 0), (0, 0, 1))
         """
         R = self._ring
         r0, r1 = self, self._coerce(b)
+        if not r0._c or not r1._c:
+            # (with a zero operand, as Sage's: the other one as it is, not
+            # made monic; (0, 0, 1) for two zeros)
+            return (r0, R(1), R(0)) if r0._c else (r1, R(0), R(1))
         s0, s1 = R(1), R(0)
         t0, t1 = R(0), R(1)
         while r1:
@@ -4652,63 +4778,6 @@ class Polynomial_ff:
         B = self._ring._base
         if not B.is_field():
             raise NotImplementedError("%s over %r, which is not a field" % (what, B))
-
-    def resultant(self, other):
-        """The resultant of self and other, by the Euclidean algorithm.
-
-        EXAMPLES::
-
-            sage: R.<x> = GF(101)[]; (x^5 + 3*x + 1).resultant(x^2 + 2), R(5).resultant(x^5 + 3*x + 1)
-            (99, 95)
-            sage: (x^2 - 1).resultant(x - 1), R(0).resultant(x)
-            (0, 0)
-        """
-        self._need_field("the resultant")
-        a, b = self, self._coerce(other)
-        B = self._ring._base
-        if not a or not b:
-            return B.zero()
-        res = B.one()
-        while b.degree() > 0:
-            r = a % b
-            if not r:
-                return B.zero()
-            m, n = a.degree(), b.degree()
-            if m * n % 2:
-                res = -res
-            res = res * b._c[-1] ** (m - r.degree())
-            a, b = b, r
-        return res * b._c[-1] ** a.degree()
-
-    def discriminant(self):
-        """The discriminant: (-1)^(n(n-1)/2) Res(f, f') / lc(f), with f' taken
-        at its formal degree n - 1 (1 for a linear polynomial, 0 for a
-        constant).
-
-        EXAMPLES::
-
-            sage: R.<x> = GF(101)[]; (x^5 + 3*x + 1).discriminant(), (x^2 + 1).discriminant(), (x + 3).discriminant()
-            (87, 97, 1)
-            sage: T.<z> = GF(3)[]; (z^3 + 2).discriminant(), (z^4 + z + 2).discriminant()
-            (0, 2)
-        """
-        self._need_field("the discriminant")
-        B = self._ring._base
-        n = self.degree()
-        if n <= 0:
-            return B.zero()
-        if n == 1:
-            return B.one()
-        d = self.derivative()
-        if not d:
-            return B.zero()
-        lc = self._c[-1]
-        # (Res(f, f') with f' at its true degree k; the Sylvester matrix at
-        # the formal degree n - 1 has the extra factor lc^(n - 1 - k))
-        r = self.resultant(d) * lc ** (n - 1 - d.degree())
-        if (n * (n - 1) // 2) % 2:
-            r = -r
-        return r / lc
 
     def squarefree_decomposition(self):
         """The squarefree decomposition: f = u prod g_i^i with each g_i
@@ -4795,45 +4864,6 @@ class Polynomial_ff:
         if not ok:
             raise TypeError("Polynomial is not a square. You must specify the name of the square root when using the default extend = True")
         return r
-
-    def reverse(self, degree=None):
-        """The coefficients reversed, as a polynomial of degree at most
-        degree (default: self's degree).
-
-        EXAMPLES::
-
-            sage: R.<x> = GF(101)[]; f = x^5 + 3*x + 1; f.reverse(), f.reverse(7), (x^2 + 1).reverse(1)
-            (x^5 + 3*x^4 + 1, x^7 + 3*x^6 + x^2, x)
-        """
-        c = list(self._c)
-        n = len(c) - 1 if degree is None else int(degree)
-        c = (c + [self._ring._base.zero()] * (n + 1 - len(c)))[:n + 1] if n >= 0 else []
-        return Polynomial_ff(self._ring, c[::-1])
-
-    def truncate(self, n):
-        """self modulo x^n.
-
-        EXAMPLES::
-
-            sage: R.<x> = GF(101)[]; (x^5 + 3*x + 1).truncate(2)
-            3*x + 1
-        """
-        return Polynomial_ff(self._ring, self._c[:max(int(n), 0)])
-
-    def shift(self, n):
-        """self times x^n (n < 0: the terms below x^-n dropped).
-
-        EXAMPLES::
-
-            sage: R.<x> = GF(101)[]; f = x^5 + 3*x + 1; f.shift(2), f.shift(-1)
-            (x^7 + 3*x^3 + x^2, x^4 + 3)
-        """
-        n = int(n)
-        if not self._c:
-            return self
-        if n >= 0:
-            return Polynomial_ff(self._ring, [self._ring._base.zero()] * n + list(self._c))
-        return Polynomial_ff(self._ring, self._c[-n:])
 
     def valuation(self):
         """The exponent of the lowest nonzero term (+Infinity for 0).

@@ -19,6 +19,11 @@
   "owner": "univariate polynomials (Sage mode)",
   "reason": "a TypeError for gcd with an operand that is neither a polynomial nor an exact number (no common parent, as Sage's coercion refuses); refuses nothing for size"
  },
+ "lib/_sage_poly.py :: Polynomial.shift :: raise TypeError(\"unsupported operand parent(s) for *: '<class 'list'>' and 'Rational Field'\") #0": {
+  "class": "none",
+  "owner": "polynomial rings",
+  "reason": "refuses nothing beyond Sage: Sage's own argument contract for shift, truncate and reverse (its C int, C long, ssize_t and unsigned long conversions' OverflowError, and its TypeError for a rational shift), reproduced with Sage's messages (B37 F7)"
+ },
  "lib/_sage_poly.py :: PolynomialRing_.__call__ :: (max(cs) + 1) * 8, _MAX_DENSE_COEFFS * 8, \"this conversion\", fixed=True) #0": {
   "class": "2",
   "explained": true,
@@ -36,5 +41,45 @@
   "explained": true,
   "owner": "univariate polynomials/runtime memory",
   "row": "inv-13"
+ },
+ "lib/_sage_poly.py :: _c_long :: raise OverflowError(\"Python int too large to convert to C long\") #0": {
+  "class": "none",
+  "owner": "polynomial rings",
+  "reason": "refuses nothing beyond Sage: Sage's own argument contract for shift, truncate and reverse (its C int, C long, ssize_t and unsigned long conversions' OverflowError, and its TypeError for a rational shift), reproduced with Sage's messages (B37 F7)"
+ },
+ "lib/_sage_poly.py :: _coeffs_admit :: if need > limit: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "polynomial rings",
+  "reason": "the memory guard of shift and reverse: their dense coefficient list (8 bytes a slot) admitted against a quarter of the heap before it is made (B37 F7)"
+ },
+ "lib/_sage_poly.py :: _coeffs_admit :: limit = _capacity.heap_figure() // 4 #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "polynomial rings",
+  "reason": "the memory guard of shift and reverse: their dense coefficient list (8 bytes a slot) admitted against a quarter of the heap before it is made (B37 F7)"
+ },
+ "lib/_sage_poly.py :: _coeffs_admit :: raise _memguard.memory_guard(what, need, limit, \"one polynomial\") #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "polynomial rings",
+  "reason": "the memory guard of shift and reverse: their dense coefficient list (8 bytes a slot) admitted against a quarter of the heap before it is made (B37 F7)"
+ },
+ "lib/_sage_poly.py :: _reverse_degree :: raise OverflowError(\"Python int too large to convert to C unsigned long\") #0": {
+  "class": "none",
+  "owner": "polynomial rings",
+  "reason": "refuses nothing beyond Sage: Sage's own argument contract for shift, truncate and reverse (its C int, C long, ssize_t and unsigned long conversions' OverflowError, and its TypeError for a rational shift), reproduced with Sage's messages (B37 F7)"
  }
 }
