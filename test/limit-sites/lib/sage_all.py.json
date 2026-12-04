@@ -269,6 +269,11 @@
   "owner": "Sage kernel",
   "reason": "load() of a URL or a saved object (.sobj): an unsupported form, not a cap"
  },
+ "lib/sage_all.py :: _nf_element_is_prime :: raise NotImplementedError(\"is_prime of this number field element is not implemented in Sagebrush: its norm %s is also the norm of a product of primes above %s\" % (N, p)) #0": {
+  "class": "coverage",
+  "owner": "sage",
+  "reason": "an unsupported case, not a cap: deciding needs the element's valuations at the primes above p"
+ },
  "lib/sage_all.py :: _padic_left :: m = _sys_limit.modules.get(\"_sage_padic\") #0": {
   "class": "none",
   "owner": "p-adics",
