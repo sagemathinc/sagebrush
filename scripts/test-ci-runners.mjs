@@ -105,16 +105,23 @@ for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
       //  only inside ${{ }} expressions, where GitHub evaluates vars: the same text in a name or a plain value is just text)
       const POOL = /vars(\.|\[\s*\\?['"])SB_CI_RUNNER_(APP|PR)\b/i;
       // (each ${{ }} span ends at the first }} outside a '...' string literal, '' its escaped quote: a }} inside a
-      //  literal, as in fromJSON('{"a":{"b":1}}'), doesn't end it)
+      //  literal, as in fromJSON('{"a":{"b":1}}'), doesn't end it. A literal is text, not a lookup, so it is blanked
+      //  before the test, unless it is the index of vars['...']: format('{0}', 'vars.SB_CI_RUNNER_PR') names nothing)
       const spans = (text) => {
         const out = [];
         for (let i = text.indexOf("${{"); i >= 0; i = text.indexOf("${{", i)) {
-          let j = i + 3, quoted = false;
+          let j = i + 3, code = "${{", lit = null;
           for (; j < text.length; j++) {
-            if (text[j] === "'") { if (quoted && text[j + 1] === "'") j++; else quoted = !quoted; }
-            else if (!quoted && text[j] === "}" && text[j + 1] === "}") break;
+            const c = text[j];
+            if (lit !== null) {
+              if (c === "'" && text[j + 1] === "'") { lit += "''"; j++; }
+              else if (c === "'") { code += /vars\[\s*$/i.test(code) ? `'${lit}'` : "''"; lit = null; }
+              else lit += c;
+            } else if (c === "'") lit = "";
+            else if (c === "}" && text[j + 1] === "}") break;
+            else code += c;
           }
-          out.push(text.slice(i, j + 2)); i = j + 2;
+          out.push(code + "}}"); i = j + 2;
         }
         return out;
       };
