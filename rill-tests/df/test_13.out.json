@@ -91,6 +91,12 @@
    "stdout": "[1] \"a\"   \"a.1\"\n[1] \"a\"   \"a.1\"\n[1] \"a\"   \"a.1\"\n[1] \"a\" \"a\"\n[1] \"a\" \"a\"\n"
   },
   {
+   "id": "dup-names-one-row-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"   \"a.1\"\n[1] 2\n[1] \"a\"   \"a.1\"\n[1] \"a\" \"a\"\n[1] \"a\" \"a\"\n[1] \"a\"   \"a.1\"\n[1] \"a\" \"a\"\n"
+  },
+  {
    "id": "repair-leading-punctuation",
    "status": 0,
    "stderr": "",

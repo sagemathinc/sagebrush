@@ -35,6 +35,17 @@ names(d[, , drop = FALSE])
 names(d[, , drop = TRUE])
 names(d[1:2, ])
 names(d[TRUE, ])
+#-- dup-names-one-row-list
+d <- data.frame(a = 1, a = 2, check.names = FALSE)
+y <- d[, , drop = TRUE]
+names(y)
+y[["a.1"]]
+names(d[, 1:2, drop = TRUE])
+names(d[1, , drop = TRUE])
+names(d[1, 1:2, drop = TRUE])
+e <- data.frame(a = 1, b = 2)
+names(e[, c(1, 1), drop = TRUE])
+names(e[1, c(1, 1), drop = TRUE])
 #-- repair-leading-punctuation
 names(data.frame(`-a` = 1, X.a = 2))
 names(data.frame(` a` = 1, `_a` = 2, `.1a` = 3, `-1` = 4, `a-` = 5, check.names = TRUE))

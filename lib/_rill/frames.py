@@ -573,8 +573,10 @@ def _pick(df, i, j, drop, call):
         return _take(df.data[cs[0]], rows)
     picked = [_take(df.data[c], rows) for c in cs]
     if drop and len(rows) == 1 and cs:
-        # (a list of the row's values under the columns' own names, repeated ones too, R 4.5.3)
-        return RList(picked, {"names": RVector("character", [names[c] for c in cs])})
+        # (a list of the row's values under the columns' own names: repeated ones kept when a row subscript is
+        # given, d[1, ] and d[1, j], made unique when it is omitted, d[, ] and d[, j], R 4.5.3)
+        row_names = [names[c] for c in cs]
+        return RList(picked, {"names": RVector("character", row_names if i is not MISSING else make_unique(row_names))})
     rn = df.attrs["row.names"]
     # (no row subscript keeps the row names as they are, automatic ones automatic, so a later data.frame() can
     # take its row names from another argument; any row subscript makes them explicit, R 4.5.3)
