@@ -39,7 +39,12 @@
 // --update records exactly a listed change (the recorded signature is old,
 // the generated one new) and nothing broader; --check fails on an entry the
 // surface no longer needs (its function's recorded signature isn't new), so
-// entries don't pile up.
+// entries don't pile up.  A reviewed kind change, an entry with "kind": true and
+// old and new each a kind in parentheses ("(function)" to "(class)": a factory
+// that became its class, with the same calls), records the new kind: the name
+// keeps its level, and its new members and parameters are recorded at level + 1.
+// Only the flag makes an entry a kind change: without it, "(function)" is a
+// signature, a function of one parameter named function, as before.
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -303,11 +308,19 @@ export function readChanges(text) {
     // release that removed it; @sagebrush's ruling on P3b-1, Nov 7)
     const removal = c?.new === "(absent)";
     const okRemoval = !removal || (/^\([a-z]+\)$/.test(c.old) && typeof c.upstream === "string" && c.upstream !== "");
-    if (!ok || !okRemoval) throw new Error(`core-api-changes.json: a bad entry ${JSON.stringify(c).slice(0, 200)}`);
+    // (a reviewed kind change: "kind": true, exactly, with old and new each an entry kind)
+    const okKind = c?.kind === undefined || (c.kind === true && KINDS.test(c.old) && KINDS.test(c.new));
+    if (!ok || !okRemoval || !okKind) throw new Error(`core-api-changes.json: a bad entry ${JSON.stringify(c).slice(0, 200)}`);
   }
   if (new Set(list.map((c) => c.name)).size !== list.length) throw new Error("core-api-changes.json: two entries for one name");
   return list;
 }
+
+// A reviewed kind change: {name, kind: true, old: "(function)", new: "(class)", reason, pr}.  The flag alone makes
+// it one (readChanges checks that old and new are entry kinds): an entry without it is a signature approval, even
+// "(function)" to "(constant)", a rename of a one-parameter function's parameter
+const KINDS = /^\((function|class|constant|module)\)$/;
+const isKindChange = (c) => c.kind === true;
 
 // The recorded entry of a dotted name (module.name, or module.Class.member), or undefined
 function recordedEntry(api, name) {
@@ -375,7 +388,7 @@ export function staleChanges(recorded, changes) {
   const out = [];
   for (const c of changes) {
     const e = recordedEntry(recorded, c.name);
-    const now = e ? signature(e.params) : "(absent)";
+    const now = !e ? "(absent)" : isKindChange(c) ? `(${e.kind})` : signature(e.params);
     if (now !== c.new) out.push(`core-api-changes.json: ${c.name} is not needed by the surface (recorded ${now}, the entry's new ${c.new}): remove the entry`);
   }
   return out;
@@ -392,7 +405,7 @@ export function merge(recorded, gen, newLevel, changes = []) {
   const mergeParams = (where, rp, gp, since) => {
     if (gp === "opaque" || rp === "opaque" || !Array.isArray(rp)) return gp === "opaque" ? "opaque" : gp.map((p) => ({ ...p, since }));
     // (a reviewed incompatible change: exactly its old signature to exactly its new one)
-    const c = changes.find((x) => x.name === where);
+    const c = changes.find((x) => x.name === where && !isKindChange(x));
     if (c && signature(rp) === c.old && signature(gp) === c.new) {
       added++;
       return gp.map((p) => ({ ...p, since: newLevel }));
@@ -414,16 +427,23 @@ export function merge(recorded, gen, newLevel, changes = []) {
     } else problems.push(`${where}: removed`);
   };
   const mergeEntry = (where, r, g) => {
-    const since = sinceOf(r, newLevel);
+    const prev = r;
+    if (r && r.kind !== g.kind) {
+      // (a reviewed kind change: the name keeps its level; its new members and parameters are recorded at the new one)
+      if (changes.some((c) => isKindChange(c) && c.name === where && c.old === `(${r.kind})` && c.new === `(${g.kind})`)) r = undefined;
+      else problems.push(`${where}: its kind changed from ${r.kind} to ${g.kind}`);
+    }
+    const since = sinceOf(prev, newLevel);
     if (!r) added++;
-    if (r && r.kind !== g.kind) problems.push(`${where}: its kind changed from ${r.kind} to ${g.kind}`);
     const e = { kind: g.kind, since };
-    if (g.params !== undefined) e.params = mergeParams(where, r?.params, g.params, since);
+    // (a kind change's parameters are new, at the new level, though the name keeps its own)
+    if (g.params !== undefined) e.params = mergeParams(where, r?.params, g.params, r || !prev ? since : newLevel);
     if (g.members !== undefined) {
       e.members = {};
       for (const [n, gm] of Object.entries(g.members)) e.members[n] = mergeEntry(`${where}.${n}`, r?.members?.[n], gm);
-      for (const n of Object.keys(r?.members ?? {})) if (!Object.hasOwn(g.members, n)) removed(`${where}.${n}`, r.members[n]);
     }
+    // (a member the recorded entry had, under its old kind too, and the generated one lacks: a removal)
+    for (const n of Object.keys(prev?.members ?? {})) if (!Object.hasOwn(g.members ?? {}, n)) removed(`${where}.${n}`, prev.members[n]);
     return e;
   };
   for (const [m, gm] of Object.entries(gen.modules)) {

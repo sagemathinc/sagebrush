@@ -21,8 +21,9 @@ The design is plan-modular-packages-r4 (approved Oct 23 2026). Optional packages
 ```
 optional/<name>/
   sagebrush.json      name "@sagebrush/<name>", version, kind "optional", modes,
-                      python {root, modules}, requires (exact ids), private_prefix,
-                      provides (optional), distribution (optional), oracle (optional),
+                      python {root, modules}, requires (exact ids), optional_requires
+                      (exact ids; optional), private_prefix, provides (optional),
+                      distribution (optional), oracle (optional),
                       files (every shipped file -> SHA-256)
   py/...              the shipped files (python.root)
   tests/test_*.py     programs whose printed output is checked (tests/test_*.out, or the oracle)
@@ -40,6 +41,7 @@ Optional packages are **reviewed first-party code**. `scripts/optional-packages.
 - the documented protocols (`_repr_html_`, `__array__`, the number and sequence dunders, …);
 - its own names;
 - the public names of the packages it `requires`, at their exact ids: the modules their manifests list, and those modules' public names. Their private modules and names, and any change to them, are findings no declaration waives; so is importing any module of a package it doesn't require at that exact id. A required package's module object may be used only as the base of an attribute (`pd.DataFrame`): bound to another name, passed, returned or stored, it's a hard finding. A name bound from a required package's names, through assignment, destructuring, `for`, `with`, a comprehension or `:=`, counts as that package's: changing its attributes or reading its private names is hard too. In a package that requires another, a private name on anything but `self` or `cls` that isn't the package's own prefix is always hard. The lint follows a required package's names through the bindings above, not into a function they're passed to: a public attribute changed through a parameter is left to the review every optional package gets as first-party code.
+- the public names of the packages in its `optional_requires`, under the same rules as `requires`. These are packages it imports only on some calls, as scikit-learn imports pandas only for a DataFrame. They aren't in the set's `requires`, so importing the package doesn't fetch them: they are fetched when first imported, and where the set doesn't hold them, that import raises ImportError.
 
 **Banned whatever their arguments:**
 - reflection and dynamic import (`importlib`, `__import__`, `builtins`, `eval`/`exec`/`compile`, `getattr`/`setattr`/`hasattr`/`vars`/`dir`, `__dict__`, `sys.modules`), and aliases of them;
