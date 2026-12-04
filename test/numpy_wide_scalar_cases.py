@@ -59,6 +59,14 @@ if "--grid" in sys.argv:
         rows.append((f"divmod({a}, {b})", {}))
     assert len(rows) == 3044
 
+# A where= that computes no lane computes nothing, so nothing raises and out is left as it was.
+rows += [(expr, {"divide": "raise"}) for expr in (
+    "np.floor_divide(np.int64(1), np.int64(0), out=np.array(7), where=False)",
+    "np.remainder(np.int64(5), np.int64(0), out=np.array(7), where=False)",
+    "np.floor_divide(np.int64(1), np.int64(0), out=np.array([7]), where=[False])",
+    "np.true_divide(np.int64(1), np.int64(0), out=np.array(7.0), where=False)",
+)]
+
 for expr, modes in rows:
     with warnings.catch_warnings(record=True) as seen, np.errstate(**modes):
         warnings.simplefilter("always")

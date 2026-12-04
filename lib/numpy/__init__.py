@@ -957,6 +957,11 @@ class ufunc:
                 args = tuple(_np.where3(m, x, array(1, dtype=x.dtype)) if isinstance(x, ndarray)
                              else type(x)(1) if none and isinstance(x, (_builtins.int, _builtins.float)) and not isinstance(x, _builtins.bool)
                              else x for x in args)
+        if scalars and where is not True and _builtins.any(v != "ignore" for v in _err.values()) and not asarray(where).any():
+            # (scalar operands where= computes in no lane: nothing is computed that could warn or raise, as NumPy's,
+            # so a wide integer's division by zero under errstate(divide='raise') leaves out as it was)
+            with errstate(all="ignore"):
+                return self(*args, out=out, dtype=dtype, where=where, casting=casting, **kw)
         if dtype is not None:
             # (the loop is resolved from dtype before computing, as NumPy's:
             # the inputs cast to it under the casting rule, then the operation
