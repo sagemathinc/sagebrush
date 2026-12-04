@@ -1188,6 +1188,20 @@ def _witness(gen):
     return next(iter(gen), None)
 
 
+def _rep_test(v, pos):
+    """rep{ ... | P }'s condition: a boolean, or Magma's error at rep."""
+    if isinstance(v, bool):
+        return v
+    raise MagmaError("Logical expected", "random/rep construction", False, pos)
+
+
+def _rep(gen, pos):
+    """rep{ e : x in S | P }: the first e for which P holds, or Magma's error."""
+    for x in gen:
+        return x
+    raise MagmaError("Could not find a representative", "{ ... }", True, pos)
+
+
 # A range's endpoint from a real has at most this many digits (HARD-1CD-1)
 _RANGE_DIGITS = 10 ** 5
 
