@@ -472,11 +472,10 @@ def _foreign_nf_ring(o, B):
         return False
     if k is P or not _number_field(k) or not _foreign_field(k, B):
         return False
-    # (a zero element converts, as on master: u / L['u'](0) is a ZeroDivisionError)
-    try:
-        return not o.is_zero()
-    except Exception:
-        return True
+    # (a zero series or polynomial converts, as on master: u / L['u'](0) is a
+    # ZeroDivisionError; a zero vector is refused, as master: u + vector(L, [0, 0]))
+    from _sage_nfpoly import _is_zero_elt
+    return not _is_zero_elt(o)
 
 
 def _foreign_field(K, B):
@@ -1265,6 +1264,10 @@ class Series:
             # by a scalar: over the fraction field (Sage: T/2 and T/Zp(5)(2)
             # are over Qp; the review's CORR-D9E-2), joined with the
             # scalar's own fraction field
+            # (not another number field's element, which Qp converts when
+            # rational, nor a vector over one: a TypeError, as Sage and master)
+            if _foreign_nf(o, B) or _foreign_nf_ring(o, B):
+                return NotImplemented
             F = B if B._field else B.fraction_field()
             if type(o).__name__ == "pAdicCappedRelativeElement" and o.parent().prime() == B.prime():
                 from _sage_padic import _series_pushout

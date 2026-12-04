@@ -89,3 +89,9 @@ for what, f in [("u / S(0)", lambda: PowerSeriesRing(QQ, 'u').gen() / S(0)), ("u
 uK = PowerSeriesRing(K, 'u').gen()
 refused(lambda: uK / P.gen(), 'uK / P.gen()')
 refused(lambda: uK / P(3), 'uK / P(3)')
+# a zero vector over a number field is no scalar, and a p-adic series divided by L's element is refused, as Sage
+E = NumberField(x^2 - 2, 'e', embedding=AA(2).sqrt()); zv = vector(E, [0, 0])
+refused(lambda: PowerSeriesRing(QQ, 'u').gen() + zv, 'u + zv')
+refused(lambda: S(3) / zv, 'S(3) / zv')
+refused(lambda: zv / K['t'].gen(), "zv / K['t'].gen()")
+refused(lambda: PowerSeriesRing(Qp(5), 'u').gen() / L(3), 'Qp(5)[[u]] / L(3)')
