@@ -341,7 +341,7 @@ def ticklabels(ax, a):
         pairs = p.ticks(lo, hi, log, None, None, 5, a)
         pos, texts = [v for v, _ in pairs], [re.sub(r"<[^>]*>", "", str(t)) for _, t in pairs]
     else:
-        texts = list(labs) if labs is not None else _mpl_labels(pos)
+        texts = list(labs) if labs is not None else _mpl_labels(pos, lo, hi)
     rot = float(ax._opts.get("xtick_rotation" if a == "x" else "_ytick_rotation") or 0)
     return [TickText(v, t, rot, a) for v, t in zip(pos, texts)]
 
@@ -406,6 +406,9 @@ def autoscale(ax, enable, axis, tight=None):
     tight=True: that axis's margins 0 first, as matplotlib's.
     An axis shared with other Axes changes for all of them; one without data
     keeps its view, as matplotlib's autoscale_view."""
+    # (autoscaling again gives matplotlib's once-per-autoscale warnings again, of the axes autoscaled)
+    from matplotlib.pyplot import _unwarn
+    _unwarn(ax, "xy" if axis == "both" or enable is None else axis)
     for a in ("x", "y"):
         # (enable None: both axes, whatever axis says, as matplotlib's)
         if axis not in ("both", a) and enable is not None:
