@@ -23,7 +23,8 @@ ok(T.parseArgs([], 2).lanes === 1 && T.parseArgs([], 64).lanes === 12, "lanes: a
 ok(T.KEEP.includes("node_modules") && T.KEEP.includes("/engine/target") && T.KEEP.every((k) => !/dist|build|cli/.test(k)), "a job's fresh checkout keeps only the dependency and build caches, never a generated output");
 const f = T.parseArgs(["--tier", "full", "--lanes", "3", "--only", "checks,engine-rust", "--no-retry", "--keep"], 32);
 ok(f.tier === "full" && f.lanes === 3 && f.only.join() === "checks,engine-rust" && !f.retry && f.keep, "every argument read");
-for (const bad of [["--tier", "slow"], ["--lanes", "0"], ["--lanes", "17"], ["--only", "Bad_Job"], ["--only", "a,,b"], ["--frobnicate"], ["--work"]])
+ok(T.parseArgs(["--tmp", "/data/t"], 32).tmpRoot === "/data/t", "--tmp names where the jobs' TMPDIRs go");
+for (const bad of [["--tmp"], ["--tier", "slow"], ["--lanes", "0"], ["--lanes", "17"], ["--only", "Bad_Job"], ["--only", "a,,b"], ["--frobnicate"], ["--work"]])
   ok(throws(() => T.parseArgs(bad, 32)), `refused: ${bad.join(" ")}`);
 
 // ---- the tier's plan

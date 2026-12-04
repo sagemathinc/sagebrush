@@ -11,6 +11,7 @@
 //         well under their share of CPU).
 // --work: where the lanes' clones, logs and the report go (default: $TMPDIR/sagebrush-test-<this checkout's hash>).
 //         The report: test-report.json and test-report.txt there, with each failed job's failing step's last lines.
+// --tmp: where the jobs' TMPDIRs go (default: the system's temp, never under --work).
 // --keep: leave the lanes' clones, venvs and temporary files (tens of GB: cargo's targets); by default only the logs
 //         and the report stay.
 // Exit: 0 every job passed (flaky counts as passed), 1 a job failed or never ran, 2 the run itself couldn't start.
@@ -42,6 +43,7 @@ export function parseArgs(argv, cpus = availableParallelism()) {
     else if (k === "--lanes" && /^[1-9][0-9]?$/.test(v ?? "")) (a.lanes = Number(v)), i++;
     else if (k === "--only" && v && v.split(",").every((n) => JOB.test(n))) (a.only = v.split(",")), i++;
     else if (k === "--work" && v) (a.work = resolve(v)), i++;
+    else if (k === "--tmp" && v) (a.tmpRoot = resolve(v)), i++;
     else throw new Error(`unknown or bad argument ${JSON.stringify(k)} (see the header of scripts/test.mjs)`);
   }
   if (a.lanes > 16) throw new Error("--lanes is 1 to 16");
@@ -237,7 +239,10 @@ export async function main(a, now = Date.now) {
   mkdirSync(a.work, { recursive: true });
   // (CI's umask, whatever this shell's is: a test checks the modes of the files it writes)
   process.umask(0o022);
-  a.tmp = mkdtempSync(join(tmpdir(), "sagebrush-test-tmp-"));
+  // (--tmp: where the jobs' TMPDIRs go, default the system's temp; browser tests' profiles live there, and Chrome's
+  //  storage quota is a share of that volume's free space)
+  mkdirSync(a.tmpRoot ?? tmpdir(), { recursive: true });
+  a.tmp = mkdtempSync(join(a.tmpRoot ?? tmpdir(), "sagebrush-test-tmp-"));
   // (each lane's own port for ci.yml's fixed 8765: ci-local rewrites it, CI_LOCAL_PORT)
   let ports = 20000 + (process.pid % 1000) * 20;
   const port = () => ports++;
