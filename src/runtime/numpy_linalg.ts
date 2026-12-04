@@ -1449,7 +1449,11 @@ function symEig2Scaled(a: number, b: number, c: number, values = false): [Float6
   // both, where both are near overflow, as +-lambda)
   for (const i of [0, 1]) {
     if (Math.abs(rw[i]) < 2 ** 1023 || rw[i] !== rw[i]) continue;
-    const e = edgeEig2(a, b, c, i === 0 ? -1 : 1);
+    // (only where LAPACK's value is on the wrong side of the edge: past it exactly, +-Inf; a finite value below it
+    // stays LAPACK's, NumPy's, bit for bit; an Inf below it becomes the correctly placed finite value)
+    const sign = i === 0 ? -1 : 1, past = pastOverflow2(a, b, c, sign);
+    if (past === !Number.isFinite(rw[i])) continue;
+    const e = past ? sign * Infinity : edgeEig2(a, b, c, sign);
     if (e !== null && e !== rw[i]) {
       rw = Float64Array.from(rw);
       rw[i] = e;
@@ -1512,11 +1516,30 @@ function edgeEig2(a: number, b: number, c: number, sign: number): number | null 
   const big = add(sm, [sign * d[0], sign * d[1]]);
   const half: DD = [big[0] / 2, big[1] / 2];
   // (|half| against the threshold 2^(1024+k) - 2^(970+k): at or past it, Inf; else round to double and scale back)
-  const t: DD = [ldexp(1, 1024 + k), -ldexp(1, 970 + k)];
-  const mag: DD = half[0] < 0 ? [-half[0], -half[1]] : half;
-  const diff = add(mag, [-t[0], -t[1]]);
-  if (diff[0] > 0 || (diff[0] === 0 && diff[1] >= 0)) return half[0] < 0 ? -Infinity : Infinity;
-  return ldexp(half[0] + half[1], -k);
+  // (past the threshold or not decided exactly, in integers: a root can sit nearer the threshold than double-double's
+  // 106 bits resolve (2^-109 below it: Codex review of 186182ef))
+  if (pastOverflow2(a, b, c, sign)) return sign > 0 ? Infinity : -Infinity;
+  // (below it: the double-double value rounded, at most DBL_MAX in magnitude)
+  const v = ldexp(half[0] + half[1], -k);
+  return Number.isFinite(v) ? v : sign > 0 ? Number.MAX_VALUE : -Number.MAX_VALUE;
+}
+
+// whether (a + c + sign sqrt((a - c)^2 + 4 b^2)) / 2 is at or past +-(2^1024 - 2^970) (the overflow threshold, where
+// it rounds to +-Inf), exactly: each double an integer times 2^-1074, so s = a + c, D = (a - c)^2 + 4 b^2 and the
+// threshold T are integers in that scale; the root reaches sign T iff sqrt(D) >= sign (2T - s), i.e. 2T - s <= 0 or
+// D >= (2T - s)^2 for the larger root, and alike for the smaller
+function pastOverflow2(a: number, b: number, c: number, sign: number): boolean {
+  const big = (x: number): bigint => {
+    // (x * 2^1074 exactly: its bits' mantissa shifted by its exponent)
+    const f = new Float64Array([x]), u = new BigUint64Array(f.buffer)[0];
+    const e = Number((u >> 52n) & 0x7ffn), m = u & ((1n << 52n) - 1n);
+    const v = e === 0 ? m : (m | (1n << 52n)) << BigInt(e - 1);
+    return x < 0 ? -v : v;
+  };
+  const A = big(a), B = big(b), C = big(c), S = A + C, D = (A - C) * (A - C) + 4n * B * B;
+  const T2 = 2n * ((1n << 2098n) - (1n << 2044n));
+  const r = sign > 0 ? T2 - S : S + T2;  // (the larger root reaches T iff sqrt(D) >= 2T - s; the smaller reaches -T iff sqrt(D) >= s + 2T)
+  return r <= 0n || D >= r * r;
 }
 
 function twoProduct(x: number, y: number): [number, number] {

@@ -371,3 +371,8 @@ tie = np.array([[mx / 2, mx / 2], [mx / 2, 2.0 ** 1023]])
 print("overflow edge below the tie", L.eigvalsh(tie)[0])
 if sagebrush and (L.eigvalsh(tie)[1] != mx or L.eigh(tie)[0][1] != mx):
     sys.exit("the below-the-tie KNOWN row of test_b112_eig.py changed (%r): it needs re-review" % (L.eigvalsh(tie).tolist(),))
+# (the Codex review of 186182ef: a root 2^-109 below the overflow threshold, nearer than double-double resolves: the
+# DBL_MAX-or-Inf decision is made exactly, in integers; a finite value below the edge stays LAPACK's)
+near = np.array([[8.988465540373002e307, 8.988465942188733e307], [8.988465942188733e307, 8.988465272495846e307]])
+with np.errstate(all="ignore"):
+    print("overflow edge 2^-109 below", L.eigvalsh(near)[1], L.eigh(near)[0][1], int(L.matrix_rank(near, hermitian=True)))
