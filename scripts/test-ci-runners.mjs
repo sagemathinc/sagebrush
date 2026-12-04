@@ -99,10 +99,13 @@ for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
       const on = String(job["runs-on"] ?? "");
       // (a job that names either pool variable is inspected, so an unlisted job routed by SB_CI_RUNNER_PR alone fails the
       //  exact-rule and listed-jobs checks below: Codex on #3737)
-      if (!/SB_CI_RUNNER_(APP|PR)/.test(on)) {
+      // (a pool variable is a vars. reference to SB_CI_RUNNER_APP or SB_CI_RUNNER_PR as a whole name, in any case: GitHub's
+      //  variable names aren't case-sensitive; an env key like SB_CI_RUNNER_PROFILE or a display name isn't one)
+      const POOL = /vars\.SB_CI_RUNNER_(APP|PR)\b/i;
+      if (!POOL.test(on)) {
         assert.ok(!sec.jobs.includes(name), `${wf} ${name}: listed, so it follows SB_CI_RUNNER_APP`);
         // (nor anywhere else in the job: a matrix entry naming a pool variable, picked up by runs-on: matrix.os, review of #3739)
-        assert.ok(!/SB_CI_RUNNER_(APP|PR)/.test(JSON.stringify(job)), `${wf} ${name}: unlisted, yet names a pool variable`);
+        assert.ok(!POOL.test(JSON.stringify(job)), `${wf} ${name}: unlisted, yet names a pool variable`);
         continue;
       }
       routed2.push(name);
