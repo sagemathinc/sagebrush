@@ -96,3 +96,8 @@ s <- 2^1022; solve(matrix(c(s, -s, 0, 0, s, 0, 2 * s, 0, s), 3), c(s, -s, 0))
 s <- 2^1022; solve(matrix(c(s, -s, 0, 0, s, 0, 2 * s, 0, s), 3), c(s, -s, 0), tol = 1)
 #-- solve-rcond-estimate-not-exact
 solve(matrix(c(2, 4, -3, 0), 2), c(-1, 4), tol = 0.5)
+#-- solve-reference-lu-overflows-singular
+s <- 5.132599956780345e307; t <- 3.8494499675852585e307
+a <- matrix(c(0.3, -0.285, -0.27, -0.135, 0, 1.1, -1.045, -0.5225, 0, 0, 0.3, 0.075, s, s, t, -t), 4)
+tryCatch(solve(a, c(0.3, -0.285, -0.27, -0.135)), error = function(e) cat(substr(conditionMessage(e), 1, 34), "\n"))
+tryCatch(solve(a), error = function(e) cat(substr(conditionMessage(e), 1, 34), "\n"))

@@ -440,6 +440,7 @@ def _norm1(data, n):
 
 def solve(sess, call, args):
     """solve(a, b): the solution of a x = b (b a vector or a matrix), or a's inverse; on engine/nd's LU."""
+    import math
     import _nplinalg
     a = dict(args)
     _no_linpack(a, call)
@@ -480,11 +481,14 @@ def solve(sess, call, args):
         # (a matrix whose 1-norm is below the smallest normal double has reciprocal condition number 0, as
         # R 4.5.3's estimate gives it: solve(matrix(2.2e-308)) is singular, solve(matrix(2.3e-308)) is not)
         anorm = _norm1(data, n)
-        if tol > 0 and n <= _DGECON_MAX:
+        lu = _lapack_lu(data, n) if tol > 0 and n <= _DGECON_MAX else None
+        if lu is not None and (anorm > _DBL_MAX or all(math.isfinite(e) for row in lu for e in row[:n])):
             # (R's number: LAPACK's estimate on the LU, rill-tests/mat/: solve(diag(2.3e-308, 2)) is singular with 0,
             # solve(diag(4.5e-308, 2)) solves; an inverse that overflows is singular unless tol is below the estimate)
-            rcond = _dgecon(_lapack_lu(data, n), n, anorm)
+            rcond = _dgecon(lu, n, anorm)
         else:
+            # (also where the reference LU of a finite matrix overflows: R's BLAS, adding in another order, can stay
+            # finite where it doesn't, and the estimate on an infinite U would be NaN, which passes any tol)
             # (past _DGECON_MAX, the exact 1-norm product, as before: LAPACK's estimate there is tech-debt, #3540)
             rcond = 0.0 if anorm < 2.2250738585072014e-308 else 1.0 / (anorm * _norm1(inv, n))
         if rcond < tol:

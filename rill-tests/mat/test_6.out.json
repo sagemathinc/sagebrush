@@ -269,6 +269,12 @@
    "status": 1,
    "stderr": "Error in solve.default(matrix(c(2, 4, -3, 0), 2), c(-1, 4), tol = 0.5) : \n  system is computationally singular: reciprocal condition number = 0.461538\nCalls: solve -> solve.default\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "solve-reference-lu-overflows-singular",
+   "status": 0,
+   "stderr": "",
+   "stdout": "system is computationally singular \nsystem is computationally singular \n"
   }
  ],
  "file": "rill-tests/mat/test_6.R",
