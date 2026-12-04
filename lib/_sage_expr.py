@@ -382,6 +382,16 @@ def _positive_form(kind, a, b):
     return (a - b, kind == ">") if kind in (">", ">=") else (b - a, kind == "<")
 
 
+def _has_inexact(e, depth=0):
+    """Whether the expression has a floating-point number anywhere in it (a leaf of its tree)."""
+    v = _py_number(e._s)
+    if v is not None:
+        return _inexact(v)
+    if depth > 64:
+        return True
+    return any(_has_inexact(o, depth + 1) for o in e.operands())
+
+
 def _implied_offset(e, strict, offset=True):
     """Whether e > 0 (strict) or e >= 0 follows from one stored assumption f > 0 (or f >= 0): when e = c*f + k for
     constants c > 0 and k, with k > 0, or k = 0 and the assumption at least as strict.  So assume(x > 1) gives
@@ -418,8 +428,9 @@ def _implied_offset(e, strict, offset=True):
         # x - y + 1 > 0; there never with a floating-point coefficient, whose rounding could make it unsound)
         # (exact coefficients only: a float multiplier's rounding could make it unsound; a float offset is fine)
         ce = e.diff(vs[0])
-        # (a double, an RR element or a complex one, in any variable's coefficient of e or f)
-        exact = not any(_call("number", g.diff(w)._s)[0] in ("f", "m", "w") for g in (e, f) for w in g.variables())
+        # (a double, an RR element or a complex one anywhere in a variable's coefficient of e or f, alone or
+        # in a product: (RR(1)/3)*pi too)
+        exact = not any(_has_inexact(g.diff(w)) for g in (e, f) for w in g.variables())
         off = offset or (exact and _call("number", ce._s)[0] != "q")
         if sk is not None and ((off and sk > 0) or (sk == 0 and (strict_f or not strict))):
             return True
