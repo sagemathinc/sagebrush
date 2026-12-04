@@ -4,52 +4,76 @@
 //! transform boundary m = N + 1 (where 72N would be 8 bytes short), inside
 //! it, unbalanced, zero-length factors, and at poly_mul's largest corner (N =
 //! 2^19); nothing left live after a product or a Stop.  Natively
-//! this is the 64-bit path, under wasm32-wasip1 the 32-bit one.  Its own
-//! test binary: the counters are global.
+//! this is the 64-bit path, under wasm32-wasip1 the 32-bit one.
+//! The counters are per thread, so a measurement sees only its own thread's allocations.
 
 use sagebrush_bigint::ntt::{mul_words_local, mul_words_local_peak};
 use std::alloc::{GlobalAlloc, Layout, System};
-use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+use std::cell::Cell;
 
 struct Counting;
 
-static LIVE: AtomicUsize = AtomicUsize::new(0);
-static PEAK: AtomicUsize = AtomicUsize::new(0);
+thread_local! {
+    // (per thread, so another thread's allocations never reach a measurement; const-initialized with no
+    // destructor: safe to touch from the allocator, even while the thread exits; signed, since a thread may
+    // free a block another thread allocated)
+    static LIVE: Cell<isize> = const { Cell::new(0) };
+    static PEAK: Cell<isize> = const { Cell::new(0) };
+}
+
+/// This thread's live bytes grow by `grow`, with `transient` more bytes live at the moment (realloc's copy).
+fn count(grow: isize, transient: isize) {
+    let _ = LIVE.try_with(|live| {
+        let now = live.get();
+        // (a free never raises the peak: only what is live after an allocation, or both blocks during a realloc)
+        if grow > 0 || transient > 0 {
+            let _ = PEAK.try_with(|peak| peak.set(peak.get().max(now + grow.max(0) + transient)));
+        }
+        live.set(now + grow);
+    });
+}
+
+fn live() -> isize {
+    LIVE.with(Cell::get)
+}
+
+fn peak() -> isize {
+    PEAK.with(Cell::get)
+}
+
+fn set_peak(v: isize) {
+    PEAK.with(|p| p.set(v));
+}
 
 // SAFETY: every method forwards to `System` with the caller's own arguments,
 // so System's GlobalAlloc contract carries over; the counting only updates
-// atomics.
+// this thread's cells, which never allocate.
 #[allow(unsafe_code)]
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, l: Layout) -> *mut u8 {
         let p = System.alloc(l);
         if !p.is_null() {
-            let live = LIVE.fetch_add(l.size(), Relaxed) + l.size();
-            PEAK.fetch_max(live, Relaxed);
+            count(l.size() as isize, 0);
         }
         p
     }
     unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
         System.dealloc(p, l);
-        LIVE.fetch_sub(l.size(), Relaxed);
+        count(-(l.size() as isize), 0);
     }
     unsafe fn realloc(&self, p: *mut u8, l: Layout, new: usize) -> *mut u8 {
         let q = System.realloc(p, l, new);
         if !q.is_null() {
             // (the old and new blocks may coexist while copying)
-            PEAK.fetch_max(LIVE.load(Relaxed) + new, Relaxed);
-            if new >= l.size() {
-                LIVE.fetch_add(new - l.size(), Relaxed);
-            } else {
-                LIVE.fetch_sub(l.size() - new, Relaxed);
-            }
+            let (old, new) = (l.size() as isize, new as isize);
+            count(new - old, old.min(new));
         }
         q
     }
 }
 
 #[global_allocator]
-static A: Counting = Counting;
+static ALLOC: Counting = Counting;
 
 #[test]
 fn peak_within_64n_plus_8m() {
@@ -68,17 +92,17 @@ fn peak_within_64n_plus_8m() {
     let _ = mul_words_local(&words(3), &words(3));
     for (la, lb) in [(2usize, 1usize), (3, 2), (513, 512), (512, 512), (1 << 12, 7), ((1 << 15) + 1, 1 << 15), ((1 << 18) + 1, 1 << 18)] {
         let (a, b) = (words(la), words(lb));
-        let base = LIVE.load(Relaxed);
-        PEAK.store(base, Relaxed);
+        let base = live();
+        set_peak(base);
         let z = mul_words_local(&a, &b);
-        let grew = PEAK.load(Relaxed) - base;
+        let grew = (peak() - base) as usize;
         let bound = mul_words_local_peak(la, lb).unwrap();
         let (m, n) = ((la + lb) as u64, ((la + lb - 1) as u64).next_power_of_two());
         assert_eq!(bound, 64 * n + 8 * m);
         assert_eq!(z.len(), la + lb);
         drop(z);
         // (checked before printing: the harness's captured output allocates)
-        assert_eq!(LIVE.load(Relaxed), base, "{} x {}: memory left live", la, lb);
+        assert_eq!(live(), base, "{} x {}: memory left live", la, lb);
         eprintln!("{} x {}: {} bytes at the peak, bound {} ({} to spare)", la, lb, grew, bound, bound as i64 - grew as i64);
         assert!(grew as u64 <= bound, "{} x {}: {} bytes live, bound {}", la, lb, grew, bound);
         if m == n + 1 {
@@ -89,13 +113,13 @@ fn peak_within_64n_plus_8m() {
     // (zero-length factors: the zero product, its exact rule)
     for (la, lb) in [(0usize, 5usize), (4, 0), (0, 0)] {
         let (a, b) = (words(la), words(lb));
-        let base = LIVE.load(Relaxed);
-        PEAK.store(base, Relaxed);
+        let base = live();
+        set_peak(base);
         let z = mul_words_local(&a, &b);
-        let grew = PEAK.load(Relaxed) - base;
+        let grew = (peak() - base) as usize;
         assert_eq!(z, vec![0u64; la + lb]);
         drop(z);
-        assert_eq!(LIVE.load(Relaxed), base);
+        assert_eq!(live(), base);
         assert!(grew as u64 <= mul_words_local_peak(la, lb).unwrap());
         assert_eq!(mul_words_local_peak(la, lb), Some(8 * (la + lb) as u64));
     }
@@ -117,7 +141,7 @@ fn peak_within_64n_plus_8m() {
         hooks::reset();
         sagebrush_interrupt::clear();
         for at in [1, polls / 2, polls] {
-            let base = LIVE.load(Relaxed);
+            let base = live();
             hooks::reset();
             hooks::arm_at(at);
             let r = sagebrush_interrupt::catch(|| mul_words_local(&a, &b));
@@ -125,10 +149,47 @@ fn peak_within_64n_plus_8m() {
             sagebrush_interrupt::clear();
             assert!(r.is_err(), "no Stop at poll {}", at);
             drop(r);
-            assert_eq!(LIVE.load(Relaxed), base, "memory left live after a Stop at poll {}", at);
+            assert_eq!(live(), base, "memory left live after a Stop at poll {}", at);
         }
     }
     // (the closed form fails closed on overflow)
     assert_eq!(mul_words_local_peak(usize::MAX, 1), None);
     assert_eq!(mul_words_local_peak(usize::MAX / 2 + 1, usize::MAX / 2), None);
+}
+
+/// The control: a measurement on this thread is exact while another thread allocates and frees throughout.
+/// (Not on wasm, which has no threads to spawn.)
+#[cfg(not(target_family = "wasm"))]
+#[test]
+fn another_thread_allocating_does_not_reach_a_measurement() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+    let stop = Arc::new(AtomicBool::new(false));
+    let started = Arc::new(AtomicBool::new(false));
+    let noise = {
+        let (stop, started) = (stop.clone(), started.clone());
+        std::thread::spawn(move || {
+            let mut held = Vec::new();
+            while !stop.load(Ordering::Relaxed) {
+                held.push(vec![0u8; 900]);
+                if held.len() > 64 {
+                    held.clear();
+                }
+                started.store(true, Ordering::Relaxed);
+            }
+        })
+    };
+    while !started.load(Ordering::Relaxed) {
+        std::thread::yield_now();
+    }
+    for _ in 0..200 {
+        let base = live();
+        set_peak(base);
+        let block = vec![1u8; 4096];
+        std::thread::yield_now();
+        drop(std::hint::black_box(block));
+        assert_eq!((peak() - base, live() - base), (4096, 0), "another thread's allocations reached the measurement");
+    }
+    stop.store(true, Ordering::Relaxed);
+    noise.join().unwrap();
 }

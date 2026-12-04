@@ -2,12 +2,16 @@
 //
 // A chain state is what a verifier pins and persists: the fleet, the head (seq and hash), every device ever enrolled
 // (its key, tier, and the seqs it was added and removed at), the recovery key, the service keys and the lease keys
-// (r2.5 §1.7a) with the seq each came in at, and the policy. replay() verifies a whole chain from genesis against an optional pin; apply() adds one
-// entry. Objects outside the chain ask deviceKey(), serviceKeyAt() and leaseKeyAt() which keys count (§2.3, §2.4, §1.7,
-// §1.7a).
+// (r2.5 §1.7a) with the seq each came in at, the policy, and the device bindings (device-binding-and-browser-channel-d1.md
+// §2): `bindings`, every binding ever made by id ({ device, account, bound, at_ms, not_after_ms, seq_added, seq_ended,
+// supersedes, request }; seq_ended null while live), and `boundKeys`, every raw key ever bound (base64url) to
+// { binding, purpose } (the latest binding to bind it). replay() verifies a whole chain from genesis against an
+// optional pin; apply() adds one entry, into a copy, so the state it was given never changes. Objects outside the chain
+// ask deviceKey(), serviceKeyAt() and leaseKeyAt() which keys count (§2.3, §2.4, §1.7, §1.7a), and a bound key's
+// record asks `bindings` (verify.mjs openByBound).
 // apply() and replay() are async (signatures and hashes go through the installed backend); the key lookups aren't.
 
-import { isId, refuse, sha256b64, unb64 } from "./bytes.mjs";
+import { b64, isId, refuse, sha256b64, unb64 } from "./bytes.mjs";
 import { checkPublicKey, keyId, verifyStrict } from "./ed25519.mjs";
 import { open } from "./envelope.mjs";
 import { bodyValidator } from "./schemas.mjs";
@@ -19,8 +23,17 @@ const rawKey = (k) => checkPublicKey(unb64(k.key, 32));
 /** The tier of a signer, from its own enrolled entry; the recovery key counts as native (§2.1). */
 const tierOf = (state, signer) => (signer.kind === "recovery" ? "native" : state.devices.get(signer.id).tier);
 
+const DAY = 24 * 3600_000;
+// (each purpose's one alg, §2 rule 2: an e2e-kem key is X25519, so it never signs)
+const PURPOSE_ALG = Object.freeze({ "channel-sign": "ed25519", "e2e-sign": "ed25519", "e2e-kem": "x25519" });
+// (a published state's binding maps: their own mutators throw, so a holder of a state can't change it in place; apply()
+// edits fresh copies)
+const NO_WRITE = () => { throw new TypeError("a chain state's binding maps are read-only"); };
+const readOnly = (m) => Object.freeze(Object.assign(m, { set: NO_WRITE, delete: NO_WRITE, clear: NO_WRITE }));
+
 function copy(s) {
-  return { ...s, devices: new Map(s.devices), serviceKeys: [...s.serviceKeys], leaseKeys: [...s.leaseKeys], hashes: [...s.hashes] };
+  return { ...s, devices: new Map(s.devices), serviceKeys: [...s.serviceKeys], leaseKeys: [...s.leaseKeys], hashes: [...s.hashes],
+    bindings: new Map(s.bindings), boundKeys: new Map(s.boundKeys) };
 }
 
 /**
@@ -62,7 +75,7 @@ export async function apply(state, bytes, ctx) {
 
   const next = state ? copy(state) : {
     fleet: ctx.fleet, aud: ctx.aud, seq: -1, head: "", devices: new Map(), recovery: null, serviceKeys: [], leaseKeys: [],
-    policy: Object.freeze({ require_native_for_widening: false }), hashes: [],
+    policy: Object.freeze({ require_native_for_widening: false }), hashes: [], bindings: new Map(), boundKeys: new Map(),
   };
   const enroll = async (dev) => {
     if (next.devices.has(dev.id)) refuse("bad_form", "a device id twice"); // (never reused, even after removal)
@@ -85,6 +98,8 @@ export async function apply(state, bytes, ctx) {
     return Object.freeze({ id: k.id, raw, keyId: await keyId("ed25519", raw), seq });
   };
   const deviceSigner = () => { if (signer.kind !== "device") refuse("device_unknown"); };
+  const endBinding = (id) => next.bindings.set(id, Object.freeze({ ...next.bindings.get(id), seq_ended: seq }));
+  const liveOf = (id, device) => { const b = next.bindings.get(id); return b && b.seq_ended === null && b.device === device ? b : null; };
   const needNative = () => { if (tierOf(state, signer) !== "native") refuse("device_tier"); };
   let regrants = undefined;
 
@@ -106,6 +121,8 @@ export async function apply(state, bytes, ctx) {
       if (body.remove === signer.id) refuse("bad_form", "a device can't remove itself");
       if (RANK[tierOf(state, signer)] < RANK[t.tier]) refuse("device_tier");
       next.devices.set(t.id, Object.freeze({ ...t, removed: seq }));
+      // (removing a device ends every live binding of it, at this seq: device-binding-and-browser-channel-d1.md §2)
+      for (const [id, b] of next.bindings) if (b.device === t.id && b.seq_ended === null) endBinding(id);
       regrants = body.regrants;
       break;
     }
@@ -136,12 +153,63 @@ export async function apply(state, bytes, ctx) {
       if (!body.policy.require_native_for_widening) needNative(); // (on: any device; off: native only)
       next.policy = Object.freeze({ ...body.policy });
       break;
+    case "bind": {
+      // (device-binding-and-browser-channel-d1.md §2, the chain rules: the root device binds its own keys, at any tier;
+      // the device-add class's delays are the service's and the hosts', not this check's)
+      deviceSigner();
+      if (body.device !== signer.id) refuse("bad_form", "a device binds its own keys");
+      if (next.bindings.has(body.binding)) refuse("bad_form", "a binding id twice"); // (never reused)
+      for (const b of next.bindings.values()) if (b.request === body.request) refuse("replay", "this binding request was bound before");
+      if (!(body.at_ms < body.not_after_ms && body.not_after_ms <= body.at_ms + 30 * DAY)) refuse("bad_form", "a binding lives at most 30 days after at_ms");
+      const account = body.account ?? null;
+      const old = body.supersedes === undefined ? null : liveOf(body.supersedes, body.device);
+      if (body.supersedes !== undefined && !old) refuse("bad_form", "a renewal names a live binding of the same device");
+      const purposes = new Set(), raws = new Set(), bound = [];
+      for (const k of body.bound) {
+        if (purposes.has(k.purpose)) refuse("bad_form", "a purpose twice");
+        purposes.add(k.purpose);
+        if (k.alg !== PURPOSE_ALG[k.purpose]) refuse("bad_form", "a bound key's alg isn't its purpose's");
+        const raw = unb64(k.key, 32);
+        if (k.alg === "ed25519") checkPublicKey(raw);
+        else if (raw.every((x) => x === 0)) refuse("bad_form", "an X25519 key of zero");
+        const r64 = b64(raw);
+        if (raws.has(r64)) refuse("bad_form", "one key twice in a binding");
+        raws.add(r64);
+        // (key separation, SEC B H4: a key bound before, live or ended, comes back only in a renewal of the very binding
+        // it was last bound in (boundKeys names the latest), for the same purpose, device and account. So a key whose
+        // binding was unbound, or superseded by a binding without it, never returns; a chain A -> B -> C may keep it)
+        const prior = next.boundKeys.get(r64);
+        if (prior) {
+          const pb = next.bindings.get(prior.binding);
+          if (prior.purpose !== k.purpose || pb.device !== body.device) refuse("bad_form", "a key already bound for another purpose or device");
+          if (!old || prior.binding !== body.supersedes || pb.account !== account) refuse("bad_form", "a key bound before is reused only by a renewal of its own binding, for the same account");
+        }
+        bound.push(Object.freeze({ purpose: k.purpose, alg: k.alg, raw, keyId: await keyId(k.alg, raw) }));
+      }
+      const e2e = purposes.has("e2e-sign") || purposes.has("e2e-kem");
+      if (e2e !== (account !== null)) refuse("bad_form", "account exactly when an e2e purpose is bound");
+      if (old) endBinding(body.supersedes);
+      next.bindings.set(body.binding, Object.freeze({ device: body.device, account, bound: Object.freeze(bound), at_ms: body.at_ms, not_after_ms: body.not_after_ms,
+        seq_added: seq, seq_ended: null, supersedes: body.supersedes ?? null, request: body.request }));
+      for (const k of bound) next.boundKeys.set(b64(k.raw), Object.freeze({ binding: body.binding, purpose: k.purpose }));
+      break;
+    }
+    case "unbind": {
+      // (any enrolled, non-removed device, at any tier: a narrowing, at once)
+      deviceSigner();
+      const b = next.bindings.get(body.binding);
+      if (!b || b.seq_ended !== null) refuse("bad_form", "an unbind names a live binding");
+      endBinding(body.binding);
+      break;
+    }
     default:
       refuse("bad_form", "an unknown op");
   }
   next.seq = seq;
   next.head = await sha256b64(env.signed);
   next.hashes.push(next.head);
+  readOnly(next.bindings);
+  readOnly(next.boundKeys);
   return { state: Object.freeze(next), entry: Object.freeze({ op: body.op, seq, signer, body, regrants }) };
 }
 
