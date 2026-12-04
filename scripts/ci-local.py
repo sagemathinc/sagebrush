@@ -243,6 +243,9 @@ def evaluate(expr, lookup):
                 if take() != ("op", ")"):
                     raise ExprError(f"a call without its ): {expr}")
                 return call(text, args, skipping[0] > 0)
+            if skipping[0] > 0:
+                # (a short-circuited side reads nothing: no lookup, no helper run)
+                return None
             found, v = lookup(text)
             if not found:
                 touched.append(text)
@@ -269,10 +272,21 @@ def evaluate(expr, lookup):
             a, b = s(args[0]).lower(), s(args[1]).lower()
             return a.startswith(b) if f == "startswith" else a.endswith(b)
         if f == "format" and args:
-            out = s(args[0])
-            for k, v in enumerate(args[1:]):
-                out = out.replace("{" + str(k) + "}", s(v))
-            return out
+            # (one pass over the pattern: {{ and }} are literal braces, {N} the Nth argument, never re-read)
+            pat, vals, out, i = s(args[0]), [s(v) for v in args[1:]], [], 0
+            while i < len(pat):
+                if pat.startswith("{{", i) or pat.startswith("}}", i):
+                    out.append(pat[i]); i += 2; continue
+                m = re.match(r"\{(\d+)\}", pat[i:])
+                if m:
+                    k = int(m.group(1))
+                    if k >= len(vals):
+                        raise ExprError(f"format() has no argument {k}: {expr}")
+                    out.append(vals[k]); i += m.end(); continue
+                if pat[i] in "{}":
+                    raise ExprError(f"format() with a lone brace: {expr}")
+                out.append(pat[i]); i += 1
+            return "".join(out)
         if f == "fromjson" and len(args) == 1:
             try:
                 return json.loads(s(args[0])) if s(args[0]) else None
@@ -294,10 +308,12 @@ def evaluate(expr, lookup):
             t = v.strip()
             if t == "":
                 return 0.0
-            try:
-                return float(int(t, 16)) if re.fullmatch(r"0x[0-9a-fA-F]+", t) else float(t)
-            except ValueError:
-                return float("nan")
+            # (GitHub's number syntax: decimal with an optional exponent, or 0x hex; no underscores, no inf or nan words)
+            if re.fullmatch(r"0[xX][0-9a-fA-F]+", t):
+                return float(int(t, 16))
+            if re.fullmatch(r"[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?", t):
+                return float(t)
+            return float("nan")
         return float("nan")
 
     def eq(a, b):
@@ -704,8 +720,9 @@ def run_job(name, job, combo, args, state, index=0, total=1):
     temp = tempfile.mkdtemp(prefix=f"ci-local-{name}-")
     if name == "engine-wasm":
         state["engine_ran"] = True
-    genv, gout = os.path.join(temp, "github_env"), os.path.join(temp, "github_output")
-    gsum = os.path.join(temp, "github_step_summary")
+    files = tempfile.mkdtemp(prefix=f"ci-local-files-{name}-")
+    genv, gout = os.path.join(files, "github_env"), os.path.join(files, "github_output")
+    gsum = os.path.join(files, "github_step_summary")
     for p in (genv, gout, gsum):
         open(p, "w").close()
     ctx = {"matrix": combo, "temp": temp, "sha": state["sha"], "steps": {}, "job_index": index, "job_total": total}
@@ -741,9 +758,10 @@ def run_job(name, job, combo, args, state, index=0, total=1):
             continue
         senv = dict(env)
         # (each step its own, empty $GITHUB_OUTPUT and $GITHUB_STEP_SUMMARY, as a runner gives it)
-        step_no = sum(1 for _ in os.scandir(temp) if _.name.startswith("output-"))
-        gout = os.path.join(temp, f"output-{step_no}")
-        gsum = os.path.join(temp, f"summary-{step_no}")
+        # (in a directory of ci-local's own, never RUNNER_TEMP, whose names belong to the job's steps)
+        step_no = sum(1 for _ in os.scandir(files) if _.name.startswith("output-"))
+        gout = os.path.join(files, f"output-{step_no}")
+        gsum = os.path.join(files, f"summary-{step_no}")
         for p in (gout, gsum):
             open(p, "w").close()
         senv.update({"GITHUB_OUTPUT": gout, "GITHUB_STEP_SUMMARY": gsum})
@@ -810,6 +828,7 @@ def run_job(name, job, combo, args, state, index=0, total=1):
             print(f"ci-local: the job's temp dir is kept: {temp}", flush=True)
             raise Unresolved(left, f"at the end of job {name}")
     shutil.rmtree(temp, ignore_errors=True)
+    shutil.rmtree(files, ignore_errors=True)
     return failed is None, time.time() - t0, notes + ([failed] if failed else [])
 
 
