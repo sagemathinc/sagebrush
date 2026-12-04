@@ -418,7 +418,8 @@ def _implied_offset(e, strict, offset=True):
         # x - y + 1 > 0; there never with a floating-point coefficient, whose rounding could make it unsound)
         # (exact coefficients only: a float multiplier's rounding could make it unsound; a float offset is fine)
         ce = e.diff(vs[0])
-        exact = not (_FLOAT_RE.search(ce._s) or _FLOAT_RE.search(df._s))
+        # (a double, an RR element or a complex one, in any variable's coefficient of e or f)
+        exact = not any(_call("number", g.diff(w)._s)[0] in ("f", "m", "w") for g in (e, f) for w in g.variables())
         off = offset or (exact and _call("number", ce._s)[0] != "q")
         if sk is not None and ((off and sk > 0) or (sk == 0 and (strict_f or not strict))):
             return True
