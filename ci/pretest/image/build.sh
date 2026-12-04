@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# Bake a worker image, pretest-img-<yyyymmdd>-<sha8> in family pretest-img (pretest design §2 C1). Run by an admin with
+# their own gcloud login: the controller's service account can use pretest-img-* images but never create one.
+#
+#     bash ci/pretest/image/build.sh <worker sha>          # a commit on master (or, for step 1, the worker PR's head)
+#     DRY_RUN=1 bash ci/pretest/image/build.sh <sha>       # prints the gcloud calls only
+#
+# The builder VM is imgbuild-<sha8>, never pretest-* (the controller's rights reach every pretest-w-* name). It boots
+# pretest-base in the controller's subnet with no service account and no external address, gets this directory's files
+# through its instance metadata, runs bake.sh as its startup script, and reports through a guest attribute. The image is
+# made from its stopped disk, and the builder is deleted whatever happened.
+set -euo pipefail
+umask 077
+
+SHA="${1:-}"
+[[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "usage: build.sh <40-hex worker sha>" >&2; exit 2; }
+PROJECT_ID="${PROJECT_ID:-sagebrush-pretest}"
+ZONE="${ZONE:-us-central1-a}"
+TYPE="${TYPE:-n2d-standard-16}"
+DISK_GB="${DISK_GB:-100}"
+BAKE_MINUTES="${BAKE_MINUTES:-90}"
+DRY_RUN="${DRY_RUN:-0}"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+SHORT="${SHA:0:8}"
+VM="imgbuild-$SHORT"
+IMAGE="pretest-img-$(date -u +%Y%m%d)-$SHORT"
+
+g() { printf '  $ gcloud %s\n' "$*" >&2; [ "$DRY_RUN" = 1 ] || gcloud "$@"; }
+
+# (the startup script: the files from metadata into /opt/pretest/src, then the bake; its outcome as a guest attribute)
+LOADER="$(mktemp)"
+trap 'rm -f "$LOADER"' EXIT
+cat > "$LOADER" <<'L'
+#!/bin/bash
+MD=http://169.254.169.254/computeMetadata/v1/instance
+H=(-fsS -H 'Metadata-Flavor: Google')
+say() { curl "${H[@]}" -X PUT --data "$1" "$MD/guest-attributes/bake/status" >/dev/null || true; }
+[ -e /etc/pretest-baked ] && exit 0
+install -d -m 0755 /opt/pretest/src
+for f in bake.sh boot.sh ssh-entry.py check-rules.sh build-check.sh rules.v4 rules.v6; do
+  k="pretest-src-${f//./-}"
+  curl "${H[@]}" "$MD/attributes/$k" > "/opt/pretest/src/$f" || { say "failed: $f"; exit 1; }
+done
+say running
+if bash /opt/pretest/src/bake.sh > /var/log/pretest-bake.log 2>&1; then
+  touch /etc/pretest-baked; rm -rf /opt/pretest/src; say done
+else
+  say "failed: bake.sh (see /var/log/pretest-bake.log on the builder's disk)"
+fi
+L
+
+files=""
+for f in bake.sh boot.sh ssh-entry.py check-rules.sh build-check.sh rules.v4 rules.v6; do
+  files+="pretest-src-${f//./-}=$HERE/$f,"
+done
+
+cleanup() { g compute instances delete "$VM" --zone="$ZONE" --project="$PROJECT_ID" --quiet || true; }
+trap 'rm -f "$LOADER"; cleanup' EXIT
+
+g compute instances create "$VM" --project="$PROJECT_ID" --zone="$ZONE" --machine-type="$TYPE" \
+  --image-family=pretest-base --image-project="$PROJECT_ID" --boot-disk-size="${DISK_GB}GB" --boot-disk-type=pd-balanced \
+  --no-boot-disk-auto-delete --network=pretest-net --subnet=pretest-controller --no-address --no-service-account --no-scopes \
+  --shielded-secure-boot --shielded-vtpm --shielded-integrity-monitoring \
+  --metadata=enable-guest-attributes=TRUE,enable-oslogin=FALSE,block-project-ssh-keys=TRUE,pretest-worker-sha="$SHA" \
+  --metadata-from-file="startup-script=$LOADER,${files%,}" \
+  --labels=owner=sagebrush,purpose=pretest-imgbuild
+
+[ "$DRY_RUN" = 1 ] && { echo "(dry run: no wait, no image)"; trap - EXIT; exit 0; }
+end=$((SECONDS + BAKE_MINUTES * 60))
+status=""
+while [ $SECONDS -lt $end ]; do
+  sleep 30
+  status="$(gcloud compute instances get-guest-attributes "$VM" --zone="$ZONE" --project="$PROJECT_ID" \
+    --query-path=bake/status --format='value(value)' 2>/dev/null || true)"
+  case "$status" in "done"|failed*) break;; esac
+done
+[ "$status" = "done" ] || { echo "STOP: the bake didn't finish: '${status:-no status}'. The disk $VM is kept for a look; delete it after." >&2; exit 1; }
+
+g compute instances stop "$VM" --zone="$ZONE" --project="$PROJECT_ID" --quiet
+g compute images create "$IMAGE" --project="$PROJECT_ID" --family=pretest-img --source-disk="$VM" --source-disk-zone="$ZONE" \
+  --labels=owner=sagebrush,worker-sha="$SHA" --description="pretest worker image, bake.sh at worker sha $SHA"
+g compute disks delete "$VM" --zone="$ZONE" --project="$PROJECT_ID" --quiet || true
+echo "image: $IMAGE (family pretest-img)"

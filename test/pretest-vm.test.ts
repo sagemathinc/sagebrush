@@ -1,0 +1,263 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+// ci/pretest/vm.mjs, the pretest controller's GCP and SSH half, against a fake Compute API and a fake ssh: names only
+// pretest-w-*, the re-read deleting any mismatch (the boot disk's image included), the host key pinned from the guest
+// attribute before ready, the SSH options (SEC C3), argv's closed character set, fetch's size bound, preemption vs
+// infrastructure, capacity from the live list and the day's ledger, and destroy idempotent.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const load = async (): Promise<any> => require(join(__dirname, "..", "..", "ci", "pretest", "vm.mjs"));
+
+const HOSTKEY = "ssh-ed25519 " + "A".repeat(68);
+const PUB = "ssh-ed25519 " + "B".repeat(68);
+const PROJECT = "sagebrush-pretest";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+/** A fake Compute API: instances by zone, the image family, guest attributes, scripted refusals. */
+function fakeGcp(o: { refuse?: (zone: string, type: string) => number; tamper?: (body: Any) => void; diskImage?: string; hostkey?: string | null; status?: string } = {}) {
+  const inst = new Map<string, Any>(); // name -> instance
+  const calls: string[] = [];
+  const api = async (method: string, path: string, body?: Any) => {
+    calls.push(`${method} ${path}`);
+    let m;
+    if (method === "GET" && path === "/global/images/family/pretest-img") return { status: 200, json: { name: "pretest-img-20261204-abcdef12" } };
+    if (method === "GET" && path.startsWith("/aggregated/instances")) {
+      const items: Any = {};
+      for (const i of inst.values()) (items[`zones/${i.zone}`] ??= { instances: [] }).instances.push({ name: i.name, status: i.status });
+      return { status: 200, json: { items } };
+    }
+    if (method === "POST" && (m = path.match(/^\/zones\/([^/]+)\/instances$/))) {
+      const zone = m[1], type = body.machineType.split("/").pop();
+      const s = o.refuse?.(zone, type) ?? 200;
+      if (s !== 200) return { status: s, json: {} };
+      if (inst.has(body.name)) return { status: 409, json: {} };
+      const i = {
+        name: body.name, zone, status: o.status ?? "RUNNING", machineType: `https://x/projects/${PROJECT}/zones/${zone}/machineTypes/${type}`,
+        networkInterfaces: [{ network: `https://x/projects/${PROJECT}/global/networks/pretest-net`, subnetwork: `https://x/projects/${PROJECT}/regions/us-central1/subnetworks/pretest-workers`, networkIP: "10.64.0.7" }],
+        serviceAccounts: body.serviceAccounts, tags: body.tags, scheduling: body.scheduling, canIpForward: body.canIpForward,
+        disks: [{ boot: true, autoDelete: true }], labels: body.labels, metadata: body.metadata,
+      };
+      o.tamper?.(i);
+      inst.set(body.name, i);
+      return { status: 200, json: { name: "op" } };
+    }
+    if ((m = path.match(/^\/zones\/([^/]+)\/disks\/([^/]+)$/))) {
+      return inst.has(m[2]) ? { status: 200, json: { sourceImage: o.diskImage ?? `https://x/compute/v1/projects/${PROJECT}/global/images/pretest-img-20261204-abcdef12` } } : { status: 404, json: {} };
+    }
+    if (method === "GET" && (m = path.match(/^\/zones\/([^/]+)\/instances\/([^/?]+)\/getGuestAttributes/))) {
+      if (!inst.has(m[2]) || o.hostkey === null) return { status: 404, json: {} };
+      return { status: 200, json: { queryValue: { items: [{ namespace: "pretest", key: "hostkey", value: o.hostkey ?? HOSTKEY }] } } };
+    }
+    if (method === "GET" && (m = path.match(/^\/zones\/([^/]+)\/instances\/([^/?]+)$/))) {
+      const i = inst.get(m[2]);
+      return i ? { status: 200, json: i } : { status: 404, json: {} };
+    }
+    if (method === "DELETE" && (m = path.match(/^\/zones\/([^/]+)\/instances\/([^/?]+)$/))) {
+      return inst.delete(m[2]) ? { status: 200, json: {} } : { status: 404, json: {} };
+    }
+    return { status: 400, json: {} };
+  };
+  return { api, inst, calls };
+}
+
+/** A fake spawn: ssh-keygen writes a key pair; ssh is answered by `ssh(args)` -> { code, out?, hang? }. */
+function fakeSpawn(ssh: (args: string[]) => Any) {
+  const seen: string[][] = [];
+  const spawn = (cmd: string, args: string[]) => {
+    const child: Any = new EventEmitter();
+    child.stdout = new PassThrough();
+    seen.push([cmd, ...args]);
+    let killed = false;
+    child.kill = () => { killed = true; setImmediate(() => child.emit("close", null)); };
+    setImmediate(() => {
+      if (cmd === "ssh-keygen") {
+        const f = args[args.indexOf("-f") + 1];
+        writeFileSync(f, "private"); writeFileSync(f + ".pub", PUB + " pretest\n");
+        child.emit("close", 0);
+        return;
+      }
+      const r = ssh(args);
+      if (r.hang) return;
+      if (r.out) child.stdout.write(r.out);
+      child.stdout.end();
+      setImmediate(() => { if (!killed) child.emit("close", r.code); });
+    });
+    return child;
+  };
+  return { spawn, seen };
+}
+
+async function setup(gcpOpts = {}, ssh: (args: string[]) => Any = () => ({ code: 0 }), extra: Any = {}) {
+  const { pretestVm } = await load();
+  const gcp = fakeGcp(gcpOpts);
+  const sp = fakeSpawn(ssh);
+  const dir = mkdtempSync(join(tmpdir(), "pretest-vm-"));
+  let t = Date.parse("2026-12-04T12:00:00Z");
+  const vm = pretestVm({ api: gcp.api, spawn: sp.spawn, sleep: async (ms: number) => { t += ms; }, now: () => t, tmp: join(dir, "keys"), ledger: join(dir, "ledger.jsonl"), log: () => {}, readyMs: 60_000, ...extra });
+  return { vm, gcp, sp, dir, advance: (ms: number) => { t += ms; } };
+}
+
+test("pretest vm: create names pretest-w-<run>-<shard>, no service account or external address, spot, the newest pretest-img; ready pins the guest attribute's host key", async () => {
+  const s = await setup();
+  const { name, ready } = await s.vm.create({ run: "r1", shard: 3 });
+  assert.equal(name, "pretest-w-r1-3");
+  const i = s.gcp.inst.get(name);
+  assert.deepEqual(i.serviceAccounts, []);
+  assert.equal(i.networkInterfaces[0].accessConfigs, undefined);
+  assert.equal(i.scheduling.provisioningModel, "SPOT");
+  assert.equal(i.scheduling.instanceTerminationAction, "DELETE");
+  const md = Object.fromEntries(i.metadata.items.map((x: Any) => [x.key, x.value]));
+  assert.equal(md["pretest-ssh"], PUB, "the per-VM public key, never ssh-keys");
+  assert.equal(md["ssh-keys"], undefined);
+  assert.deepEqual(await ready, { ip: "10.64.0.7" });
+  const kh = s.sp.seen.find((a) => a[0] === "ssh-keygen")!;
+  const keyDir = kh[kh.indexOf("-f") + 1].replace(/\/id$/, "");
+  assert.equal(readFileSync(join(keyDir, "known_hosts"), "utf8"), `10.64.0.7 ${HOSTKEY}\n`);
+  assert.equal((await s.vm.create({ run: "3713-mf2k9x0", shard: "2r" })).name, "pretest-w-3713-mf2k9x0-2r", "the controller's run and retry shard");
+  for (const bad of [{ run: "R1" }, { run: "a b" }, { run: "x".repeat(32) }, { run: "-r" }, { run: "r-" }, { run: "r", shard: -1 }, { run: "r", shard: 1000 }, { run: "r", shard: "r" }, { run: "r", shard: "1rr" }]) {
+    await assert.rejects(s.vm.create(bad), /bad_form/, JSON.stringify(bad));
+  }
+});
+
+test("pretest vm: the re-read deletes and throws on any mismatch (subnet, external address, service account, tags, scheduling, metadata, the boot disk's image)", async () => {
+  const tampers: [string, (i: Any) => void][] = [
+    ["subnet", (i) => { i.networkInterfaces[0].subnetwork = "https://x/regions/us-central1/subnetworks/default"; }],
+    ["an external address", (i) => { i.networkInterfaces[0].accessConfigs = [{ type: "ONE_TO_ONE_NAT" }]; }],
+    ["a service account", (i) => { i.serviceAccounts = [{ email: "x@y" }]; }],
+    ["network tags", (i) => { i.tags = { items: ["allow-all"] }; }],
+    ["scheduling", (i) => { i.scheduling = { ...i.scheduling, provisioningModel: "STANDARD" }; }],
+    ["metadata", (i) => { i.metadata = { items: [...i.metadata.items, { key: "ssh-keys", value: "x" }] }; }],
+    ["machine type", (i) => { i.machineType = "zones/z/machineTypes/n2d-standard-64"; }],
+  ];
+  for (const [why, tamper] of tampers) {
+    const s = await setup({ tamper });
+    await assert.rejects(s.vm.create({ run: "r1" }), new RegExp(`mismatch: pretest-w-r1-0: ${why}`), why);
+    assert.equal(s.gcp.inst.size, 0, `${why}: deleted`);
+  }
+  const s = await setup({ diskImage: "https://x/compute/v1/projects/debian-cloud/global/images/debian-12" });
+  await assert.rejects(s.vm.create({ run: "r1" }), /the boot disk's image/);
+  assert.equal(s.gcp.inst.size, 0);
+});
+
+test("pretest vm: ready refuses a host key that isn't one ed25519 line, and a VM that's gone (preempted) before it's ready", async () => {
+  for (const hostkey of ["ssh-rsa " + "A".repeat(68), HOSTKEY + "\nsecond", null]) {
+    const s = await setup({ hostkey }, undefined, { readyMs: 1 });
+    const { ready } = await s.vm.create({ run: "r1" });
+    await assert.rejects(ready, /timeout/, String(hostkey));
+  }
+  const s = await setup({ status: "TERMINATED" });
+  const { ready } = await s.vm.create({ run: "r1" });
+  await assert.rejects(ready, /preempted/);
+});
+
+test("pretest vm: a zone or type without capacity moves on to the next; none anywhere is capacity", async () => {
+  const s = await setup({ refuse: (zone: string, type: string) => (type === "n2d-standard-4" || zone !== "us-central1-c" ? 503 : 200) });
+  const { name } = await s.vm.create({ run: "r1" });
+  assert.match(s.gcp.inst.get(name).machineType, /c3d-standard-4$/);
+  assert.equal(s.gcp.inst.get(name).zone, "us-central1-c");
+  // (quota: on to the next, then capacity, never a PR's failure; a refusal of rights stops at once)
+  const quota = await setup({ refuse: () => 403 }, undefined, {});
+  const qapi = quota.gcp.api;
+  const quotaApi = async (m: string, p: string, b?: Any) => { const r = await qapi(m, p, b); return r.status === 403 ? { status: 403, json: { error: { errors: [{ reason: "QUOTA_EXCEEDED" }] } } } : r; };
+  const { pretestVm } = await load();
+  const q = pretestVm({ api: quotaApi, spawn: quota.sp.spawn, sleep: async () => {}, tmp: join(quota.dir, "k"), log: () => {} });
+  await assert.rejects(q.create({ run: "r3" }), /capacity: no zone/);
+  await assert.rejects(quota.vm.create({ run: "r4" }), /rights: insert pretest-w-r4-0: 403/);
+  const none = await setup({ refuse: () => 503 });
+  await assert.rejects(none.vm.create({ run: "r2" }), /capacity/);
+});
+
+test("pretest vm: exec uses SEC C3's SSH options and the pinned key, passes argv as words of a closed set, and maps the outcomes", async () => {
+  let answer: Any = { code: 0 };
+  const s = await setup({}, () => answer);
+  const { name, ready } = await s.vm.create({ run: "r1" });
+  await ready;
+  assert.deepEqual(await s.vm.exec(name, ["--master", "abc123", "--only", "a,b"], { timeoutMs: 1000 }), { code: 0, timedOut: false });
+  const args = s.sp.seen.at(-1)!;
+  assert.equal(args[0], "ssh");
+  const joined = args.join(" ");
+  for (const opt of ["-T", "-e none", "StrictHostKeyChecking=yes", "ForwardAgent=no", "ClearAllForwardings=yes", "ForwardX11=no", "PermitLocalCommand=no", "GlobalKnownHostsFile=/dev/null", "HostKeyAlgorithms=ssh-ed25519", "BatchMode=yes"]) {
+    assert.ok(joined.includes(opt), opt);
+  }
+  assert.deepEqual(args.slice(args.indexOf("--") - 1), ["pretest@10.64.0.7", "--", "run", "--master", "abc123", "--only", "a,b"]);
+  for (const bad of [["a b"], ["$(x)"], ["a;b"], [""], ["`x`"], ["a\nb"], Array(65).fill("a")]) {
+    await assert.rejects(s.vm.exec(name, bad, { timeoutMs: 1000 }), /bad_form/, JSON.stringify(bad).slice(0, 30));
+  }
+  answer = { code: 3 };
+  assert.deepEqual(await s.vm.exec(name, ["x"], { timeoutMs: 1000 }), { code: 3, timedOut: false });
+  answer = { hang: true };
+  assert.deepEqual(await s.vm.exec(name, ["x"], { timeoutMs: 20 }), { code: null, timedOut: true });
+  // (ssh's own failure: the VM gone is preemption, the VM still running is infrastructure; never a red either way)
+  answer = { code: 255 };
+  assert.deepEqual(await s.vm.exec(name, ["x"], { timeoutMs: 1000 }), { code: null, timedOut: false, infra: true });
+  s.gcp.inst.get(name).status = "STOPPING";
+  assert.deepEqual(await s.vm.exec(name, ["x"], { timeoutMs: 1000 }), { code: null, timedOut: false, preempted: true });
+  s.gcp.inst.delete(name);
+  assert.deepEqual(await s.vm.exec(name, ["x"], { timeoutMs: 1000 }), { code: null, timedOut: false, preempted: true });
+  await assert.rejects(s.vm.exec("pretest-w-nope-0", ["x"], { timeoutMs: 1000 }), /not_ready/);
+});
+
+test("pretest vm: check is the D2 verb, true only on exit 0", async () => {
+  let code = 0;
+  const s = await setup({}, () => ({ code }));
+  const { name, ready } = await s.vm.create({ run: "r1" });
+  await ready;
+  assert.equal(await s.vm.check(name), true);
+  assert.deepEqual(s.sp.seen.at(-1)!.slice(-2), ["--", "check"]);
+  code = 1;
+  assert.equal(await s.vm.check(name), false);
+});
+
+test("pretest vm: fetch returns at most maxBytes, null when larger, on a failure, or for a name outside the closed set", async () => {
+  let out = Buffer.from('{"v":1}');
+  let code = 0;
+  const s = await setup({}, () => ({ code, out }));
+  const { name, ready } = await s.vm.create({ run: "r1" });
+  await ready;
+  assert.deepEqual(await s.vm.fetch(name, "result.json", 1048576), out);
+  assert.deepEqual(s.sp.seen.at(-1)!.slice(-4), ["--", "fetch", "result.json", "1048576"]);
+  out = Buffer.alloc(11, 120);
+  assert.equal(await s.vm.fetch(name, "result.json", 10), null, "over the bound: rejected");
+  out = Buffer.alloc(10, 120);
+  assert.equal((await s.vm.fetch(name, "result.json", 10)).length, 10);
+  code = 66;
+  assert.equal(await s.vm.fetch(name, "result.json", 10), null);
+  for (const bad of ["../etc/passwd", "/var/lib/pretest/result.json", "a b", ".hidden"]) assert.equal(await s.vm.fetch(name, bad, 10), null, bad);
+});
+
+test("pretest vm: capacity counts live pretest-w-* VMs from the API and the day's spend from the ledger; create refuses at either bound", async () => {
+  const s = await setup({}, undefined, { workers: 2, dayUsd: 1 });
+  assert.deepEqual(await s.vm.capacity(), { free: 2, dayUsdLeft: 1 });
+  const a = await s.vm.create({ run: "r1", shard: 0 });
+  await s.vm.create({ run: "r1", shard: 1 });
+  assert.equal((await s.vm.capacity()).free, 0);
+  await assert.rejects(s.vm.create({ run: "r1", shard: 2 }), /capacity: no free worker/);
+  await s.vm.destroy(a.name);
+  s.advance(6 * 3_600_000); // (18:00 UTC: 6 h of one n2d-standard-4 at 0.045 = 0.27; the destroyed one only until its delete)
+  const left = (await s.vm.capacity()).dayUsdLeft;
+  assert.ok(left > 0.72 && left < 0.74, String(left));
+  s.advance(7 * 3_600_000); // (01:00 the next UTC day: only today's hour counts, 0.045)
+  const next = (await s.vm.capacity()).dayUsdLeft;
+  assert.ok(next > 0.95 && next < 0.96, String(next));
+});
+
+test("pretest vm: destroy is idempotent, removes the key directory, and refuses any name that isn't pretest-w-*", async () => {
+  const s = await setup();
+  const { name, ready } = await s.vm.create({ run: "r1" });
+  await ready;
+  const kh = s.sp.seen.find((a) => a[0] === "ssh-keygen")!;
+  const keyDir = kh[kh.indexOf("-f") + 1].replace(/\/id$/, "");
+  assert.ok(existsSync(keyDir));
+  await s.vm.destroy(name);
+  assert.equal(s.gcp.inst.size, 0);
+  assert.ok(!existsSync(keyDir), "the private key is gone");
+  await s.vm.destroy(name);
+  for (const bad of ["ctl-1", "imgbuild-abc", "pretest-img-x", "pretest-w-", "pretest-w-a-b"]) await assert.rejects(s.vm.destroy(bad), /bad_form/, bad);
+});
