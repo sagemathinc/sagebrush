@@ -66,6 +66,9 @@ rows += [(expr, {"divide": "raise"}) for expr in (
     "np.floor_divide(np.int64(1), np.int64(0), out=np.array([7]), where=[False])",
     "np.true_divide(np.int64(1), np.int64(0), out=np.array(7.0), where=False)",
 )]
+# A where= that computes no lane still casts its inputs to dtype's loop first, under the error modes in force.
+rows += [("np.add(np.float64(np.nan), np.float64(1), dtype=np.int32, casting='unsafe', where=False, out=np.array(7))", m)
+         for m in ({"invalid": "raise"}, {"invalid": "warn"})]
 # An np.bool_ on the left wraps without the overflow status (NumPy's generic loop); Python's True or a bool_ on the
 # right is flagged.
 rows += [(expr, {"over": "raise"}) for expr in (
