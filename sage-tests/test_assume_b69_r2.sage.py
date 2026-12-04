@@ -53,4 +53,7 @@ forget()
 # CC and CDF coefficients are inexact too
 q("3x>y cc", [_sage_const_3 *x > y], [CC(_sage_const_1 )*x - (CC(_sage_const_1 )/_sage_const_3 )*y + _sage_const_1  > _sage_const_0 , CDF(_sage_const_1 )*x - (CDF(_sage_const_1 )/_sage_const_3 )*y + _sage_const_1  > _sage_const_0 ])
 forget()
+# a floating-point factor common to every coefficient (a uniform multiple of the assumption) keeps the offset
+q("x>y uniform", [x > y], [(RR(_sage_const_1 )/_sage_const_3 )*pi*(x-y) + _sage_const_1  > _sage_const_0 , CC(_sage_const_1 ,_sage_const_0 )*pi*(x-y) + _sage_const_1  > _sage_const_0 ])
+forget()
 

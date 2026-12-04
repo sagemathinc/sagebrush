@@ -48,3 +48,6 @@ forget()
 # CC and CDF coefficients are inexact too
 q("3x>y cc", [3*x > y], [CC(1)*x - (CC(1)/3)*y + 1 > 0, CDF(1)*x - (CDF(1)/3)*y + 1 > 0])
 forget()
+# a floating-point factor common to every coefficient (a uniform multiple of the assumption) keeps the offset
+q("x>y uniform", [x > y], [(RR(1)/3)*pi*(x-y) + 1 > 0, CC(1,0)*pi*(x-y) + 1 > 0])
+forget()
