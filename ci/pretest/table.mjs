@@ -25,10 +25,11 @@ const ORDER = ["pass", "fail", "conflict", "infra", "no result"];
 export function parseResults(text) {
   const out = new Map();
   for (const l of text.split("\n")) {
-    const i = l.indexOf("sb-result {");
-    if (i < 0) continue;
+    // (at the line's start, after at most a console timestamp: never inside another line, such as a job's sb-log tail)
+    const m = /^(?:\[[^\]]*\]\s*)?sb-result (\{.*)$/.exec(l.replace(/\r$/, ""));
+    if (!m) continue;
     let r;
-    try { r = JSON.parse(l.slice(i + "sb-result ".length)); } catch { continue; }
+    try { r = JSON.parse(m[1]); } catch { continue; }
     if (r?.v !== 1 || !Number.isInteger(r.pr) || !SHA.test(String(r.head)) || !OUTCOMES.includes(r.outcome)) continue;
     out.set(r.pr, r);
   }
@@ -77,7 +78,7 @@ export function table({ master, prs, results, control = null }) {
     "",
     `${rows.length} PRs: ${ORDER.map((o) => `${count(o)} ${o}`).join(", ")}; ${rows.filter((r) => r.flaky.length).length} with a flaky job.`,
     "",
-    ...(control ? [`Against a control run of master itself: ${control.size} jobs pass there; a job that fails or is missing on master too is listed as env and not counted.`, ""] : []),
+    ...(control ? [`Against a control run of master itself: ${control.size} jobs pass there; a job that fails or is missing on master too is listed as env and not counted. A job that flaked on the control can hide a real failure of that job here, so env is worth a second look.`, ""] : []),
     "Each row is read only from its own PR's VM. A PR's own code runs as the same user as its run, so a row is only as honest as that PR's code: a PR can forge its own row, never another's. The merge queue's CI stays the authority.",
     "",
     "| PR | outcome | failed jobs | missing | flaky (failed, then passed alone) | env (fails on master too) | engine | min |",

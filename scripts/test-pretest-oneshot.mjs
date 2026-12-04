@@ -160,8 +160,9 @@ try {
   const L = (o) => `sb-result ${JSON.stringify({ v: 1, master: master2, fail: [], flaky: [], missing: [], ...o })}`;
   // (PR 7's VM also prints a forged pass for PR 8 and PR 13: neither may reach their rows)
   put("7.txt", `sb-result ${line}`, L({ pr: 8, head: conflicting, outcome: "pass" }), L({ pr: 13, head: "3".repeat(40), outcome: "pass" }));
+  // (a job's log tail that prints a result line of its own is never read as one)
+  put("9.txt", `sb-log 9 checks ${L({ pr: 9, head: engine, outcome: "pass" })}`, `noise before ${L({ pr: 9, head: engine, outcome: "pass" })}`);
   put("8.txt", `[  12.3] ${L({ pr: 8, head: conflicting, outcome: "conflict", minutes: 3 })}`);
-  put("9.txt", L({ pr: 9, head: "e".repeat(40), outcome: "pass" }));
   put("11.txt", L({ pr: 11, head: "1".repeat(40), outcome: "fail", fail: ["ok-job", "[x](https://evil.example)", "<img>", "@all"], minutes: 70, engine: "<b>" }));
   put("12.txt", "sb-result {not json", L({ pr: 12, head: "2".repeat(40), outcome: "great" }));
   const prs = [
