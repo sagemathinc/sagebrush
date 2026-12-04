@@ -35,6 +35,8 @@
   "test_read_csv.py",
   "test_read_csv_edges.py",
   "test_read_csv_errors.py",
+  "test_read_csv_inference.py",
+  "test_read_csv_tokenizer.py",
   "test_read_excel.py",
   "test_read_excel_args.py",
   "test_read_excel_budget.py",
