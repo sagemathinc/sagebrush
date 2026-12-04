@@ -1996,7 +1996,7 @@ class Parser {
         const binds = this.witnessDepths.slice(w0).some((d) => d === depth);
         const kind = JSON.stringify(t.v), at = `(${lt.line}, ${lt.col})`;
         const call = binds
-          ? `_m._group_ctor_after(${kind}, _m._ctx_push(${first}), [${gens.join(", ")}], ${at})`
+          ? `_m._group_ctor_after(${kind}, _m._ctx_push(${first}, ${at}), [${gens.join(", ")}], ${at})`
           : `_m._group_ctor(${kind}, ${first}, lambda: [${gens.join(", ")}], ${at})`;
         const e = `_m._first(${call})`;
         this.calls.set(e, call);
