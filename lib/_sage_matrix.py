@@ -4518,10 +4518,14 @@ def _cc_of_nonreal_number(o):
     decides the same way)."""
     if o._s[:1] not in "zgh" or o.variables():
         return None
-    # (its value directly: _cc_or_none refuses every symbolic expression, which arithmetic takes into SR)
+    # (its value directly: _cc_or_none refuses every symbolic expression, which arithmetic takes into SR; a part
+    # past the doubles has no double to compare, 10^400*I is infinite as one, so that stays a relation, which bool()
+    # decides; one that is 0 as a double is real here, and so a relation too)
     try:
         c = _cc(o)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if not _cmath.isfinite(c):
         return None
     return c if c.imag != 0 else None
 
@@ -5296,6 +5300,8 @@ class ComplexNumber(complex):
             (3.00000000000000 + 4.53236014182719*I, True, False, 5.00000000000000)
             sage: CC(2) == pi, CC(2) != pi, I == CC(0, 1), CC(0, 1) == 1.0*I
             (2.00000000000000 == pi, 2.00000000000000 != pi, True, True)
+            sage: bool(CC(0, RR('+inf')) == 10^400*I), bool(10^400*I == CC(0, RR('+inf')))
+            (False, False)
             sage: CC(2).log(1), CC(0).log(2), CC(2).log(SR(2))
             (+infinity + NaN*I, -infinity, 1.00000000000000)
             sage: CC(2, 3).log(RR('1e400'))
