@@ -318,6 +318,20 @@ test("a classed value combined with an array of one or three and more extents is
   }
 });
 
+// (the automatic Codex review of #3580 at 165286b7) array() and is.array() are found from R's namespace by
+// aggregate()'s default and formula methods, not a global binding of the same name; array as FUN returns more than one
+// value, which is refused, never the global function's value
+test("aggregate() with FUN = \"array\" shadowed globally is refused, not the global function's value", () => {
+  for (const call of ['aggregate(1:2, list(g = 1:2), FUN = "array")',
+                      'aggregate(y ~ g, data.frame(y = 1:2, g = 1:2), FUN = "array")']) {
+    const src = "`array` <- sum; " + call;
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, /doesn't support aggregate\(\) whose FUN returns other than one value yet/, src);
+  }
+});
+
 // (an operator given as FUN by name finds R's own through the default and formula methods, which R calls with the
 // group's values alone; one that needs another operand is refused, never a host error or a value, R 4.5.3 errors)
 test("aggregate() refuses an operator FUN that needs another operand", () => {

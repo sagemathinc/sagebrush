@@ -127,3 +127,5 @@ options(max.print = 1); array(1:3, 3); array(1:2, 2, list(c("a", "b")))
 options(max.print = 3); array(1:3, c(1, 1, 3)); options(max.print = 8); array(1:8, c(2, 2, 2))
 #-- arr-classed-dim-not-gated
 d <- as.Date(0) + table(c("a", "b", "b")); as.character(d); inherits(d, "Date"); class(d)
+#-- arr-aggregate-shadowed-is-array
+`is.array` <- sum; aggregate(1:2, list(g = 1:2), FUN = "is.array"); aggregate(y ~ g, data.frame(y = 1:2, g = 1:2), FUN = "is.array"); aggregate(data.frame(y = 1:2), list(g = 1:2), FUN = "is.array")
