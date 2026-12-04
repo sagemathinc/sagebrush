@@ -691,13 +691,35 @@ class Interrupted(Exception):
     pass
 
 
+def as_on_ci():
+    """In each step's process, before bash: what a GitHub runner's step starts with, whatever this run inherited (a
+    `make test &` or nohup ignores SIGINT, and a test that interrupts itself then hangs; a desktop's umask may be 002)."""
+    for sig in (signal.SIGINT, signal.SIGQUIT):
+        signal.signal(sig, signal.SIG_DFL)
+    os.umask(0o022)
+
+
+# (each make test lane's own port for CI's fixed one: ci.yml's web jobs serve and test on 127.0.0.1:8765, and two lanes
+#  at once would otherwise share it, one testing the other's build. ci.yml's steps name it; the tests default to it
+#  through SB_URL, which a lane's steps then get)
+CI_PORT = "8765"
+
+
+def lane_port(text):
+    port = os.environ.get("CI_LOCAL_PORT", "")
+    if not re.fullmatch(r"[1-9][0-9]{3,4}", port) or port == CI_PORT:
+        return text
+    return re.sub(r"(?<![0-9])" + CI_PORT + r"(?![0-9])", port, text)
+
+
 def run_step(script, cwd, env, limit, inject=False):
     """One step's script in its own session, bounded by limit seconds. On a timeout or an interruption everything
     under this process is ended (and checked gone) at once; otherwise what the step leaves runs on into the job's
     later steps, as on CI, and is ended at the job's end. Every wait after an ending is bounded; anything that won't
     end raises Unresolved (inject: the fixtures' CI_LOCAL_FAULT_UNRESOLVED=<job>:step, an injected leftover at the
     timeout, no real process). Returns (code, cleanup note or "")."""
-    p = subprocess.Popen(["bash", "-eo", "pipefail", "-c", script], cwd=cwd, env=env, start_new_session=True)
+    p = subprocess.Popen(["bash", "-eo", "pipefail", "-c", script], cwd=cwd, env=env, start_new_session=True,
+                         preexec_fn=as_on_ci)
     STEP_GROUPS.add(p.pid)
     end = time.monotonic() + max(limit, 0.001)
     try:
@@ -829,6 +851,14 @@ def run_job(name, job, combo, args, state, index=0, total=1):
             continue
         try:
             before = 0
+            # (the workflow's, the job's and the step's own env only: never an inherited value, such as a sha)
+            ours = set(state["workflow_env"]) | set(job.get("env") or {}) | set(step.get("env") or {})
+            script = lane_port(script)
+            senv = {k: lane_port(v) if k in ours else v for k, v in senv.items()}
+            # (and the tests' own default: ~100 web tests read SB_URL, else http://127.0.0.1:8765/, and CI's steps
+            #  mostly leave it unset)
+            if lane_port(CI_PORT) != CI_PORT and "SB_URL" not in ours:
+                senv["SB_URL"] = f"http://127.0.0.1:{lane_port(CI_PORT)}/"
             code, cleanup = run_step(script, cwd, senv, limit, inject=os.environ.get("CI_LOCAL_FAULT_UNRESOLVED") == f"{name}:step")
             # (a step with an id: what it wrote to $GITHUB_OUTPUT is steps.ID.outputs.* for the later ones)
             if step.get("id"):

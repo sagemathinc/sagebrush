@@ -18,8 +18,9 @@ const throws = (f) => { try { f(); return false; } catch { return true; } };
 
 // ---- the arguments
 const d = T.parseArgs([], 32);
-ok(d.tier === "fast" && d.lanes === 8 && d.retry && !d.keep && d.only === null, "defaults: the fast tier, one lane per 4 CPUs (8 on 32), retries on");
-ok(T.parseArgs([], 2).lanes === 1 && T.parseArgs([], 64).lanes === 8, "lanes: at least 1, at most 8 by default");
+ok(d.tier === "fast" && d.lanes === 10 && d.retry && !d.keep && d.only === null, "defaults: the fast tier, one lane per 3 CPUs (10 on 32), retries on");
+ok(T.parseArgs([], 2).lanes === 1 && T.parseArgs([], 64).lanes === 12, "lanes: at least 1, at most 12 by default");
+ok(T.KEEP.includes("node_modules") && T.KEEP.includes("/engine/target") && T.KEEP.every((k) => !/dist|build|cli/.test(k)), "a job's fresh checkout keeps only the dependency and build caches, never a generated output");
 const f = T.parseArgs(["--tier", "full", "--lanes", "3", "--only", "checks,engine-rust", "--no-retry", "--keep"], 32);
 ok(f.tier === "full" && f.lanes === 3 && f.only.join() === "checks,engine-rust" && !f.retry && f.keep, "every argument read");
 for (const bad of [["--tier", "slow"], ["--lanes", "0"], ["--lanes", "17"], ["--only", "Bad_Job"], ["--only", "a,,b"], ["--frobnicate"], ["--work"]])
@@ -99,6 +100,26 @@ print(code, seen, found >= 1, still == [], alive, len(cl.STEP_GROUPS))
 `, join(ROOT, "scripts/ci-local.py"), join(tmpdir(), `make-test-weak-${process.pid}`)], { encoding: "utf8" });
 ok(weak.stdout.trim() === "0 True True True False 1", `macOS mode: an orphaned leftover is found by its step's group and ended (${weak.stdout.trim()} ${weak.stderr.trim().split("\n").pop()})`);
 rmSync(join(tmpdir(), `make-test-weak-${process.pid}`), { force: true });
+
+// ---- ci-local's steps start as on CI: SIGINT and SIGQUIT at their defaults (this run's SIGINT ignored, as under
+// `make test &`), umask 022; and a lane's port replaces ci.yml's fixed 8765, only as a whole number
+const asci = spawnSync("python3", ["-I", "-c", `
+import importlib.util, os, signal, sys
+spec = importlib.util.spec_from_file_location("cl", sys.argv[1]); cl = importlib.util.module_from_spec(spec); spec.loader.exec_module(cl)
+signal.signal(signal.SIGINT, signal.SIG_IGN); os.umask(0o002)
+out = sys.argv[2]
+code, _ = cl.run_step("umask > " + out + "; awk '/^SigIgn/ {print $2}' /proc/self/status >> " + out, "/", dict(os.environ), 30)
+um, ign = open(out).read().split()
+os.environ["CI_LOCAL_PORT"] = "20001"
+p = cl.lane_port("python3 web/serve.py 8765 & node scripts/wait-for-port.mjs 8765; SB_URL=http://127.0.0.1:8765/ x18765 87650")
+os.environ["CI_LOCAL_PORT"] = "bad"
+q = cl.lane_port("8765")
+print(code, um, int(ign, 16) & 0b110 == 0, p, q, sep="|")
+`, join(ROOT, "scripts/ci-local.py"), join(tmpdir(), `make-test-asci-${process.pid}`)], { encoding: "utf8" });
+const [code, um, sigs, ported, bad] = asci.stdout.trim().split("|");
+ok(code === "0" && um === "0022" && sigs === "True", `a step starts with umask 022 and SIGINT/SIGQUIT not ignored, whatever ci-local inherited (${asci.stdout.trim()} ${asci.stderr.trim().split("\n").pop()})`);
+ok(ported === "python3 web/serve.py 20001 & node scripts/wait-for-port.mjs 20001; SB_URL=http://127.0.0.1:20001/ x18765 87650" && bad === "8765", "the lane's port replaces 8765 as a whole number only; a malformed CI_LOCAL_PORT changes nothing");
+rmSync(join(tmpdir(), `make-test-asci-${process.pid}`), { force: true });
 
 // ---- bootstrap.sh: --env and --check run without installing anything, and a bad argument is refused
 const bs = (args, env = {}) => spawnSync("bash", [join(ROOT, "scripts/bootstrap.sh"), ...args], { encoding: "utf8", env: { ...process.env, SAGEBRUSH_SYSTEM_CHECK: "warn", ...env } });
