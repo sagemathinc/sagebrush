@@ -2133,11 +2133,24 @@ def _count(a, axis):
 def _store(out, r, op):
     # (a result written into out: cast as an array, as NumPy's loop writes it, not packed as one value; an invalid
     # conversion's warning names op as NumPy's does: a ufunc's name, "reduce", "accumulate" or "cast", #2149)
+    # (into an 8-byte integer out, where the runtime can refuse part way (a value no double holds), stored into a private
+    # copy of out first: a refusal leaves out untouched, as master's did (Codex and TESTS reviews of 50efa756); anything
+    # else, a FloatingPointError under errstate(raise) included, is copied in whole, the values NumPy leaves)
+    whole = out.dtype.kind in "iu" and out.dtype.itemsize == 8
+    dst = out.copy() if whole else out
     old = _np._cast_label(op)
     try:
-        out[...] = asarray(r)
+        dst[...] = asarray(r)
+    except NotImplementedError:
+        raise
+    except BaseException:
+        if whole:
+            out[...] = dst
+        raise
     finally:
         _np._cast_label(old)
+    if whole:
+        out[...] = dst
 
 
 def _out(r, out, op="cast"):

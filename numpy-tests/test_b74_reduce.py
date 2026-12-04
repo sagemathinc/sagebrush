@@ -559,6 +559,25 @@ for odt in (np.int64, np.uint64):
     except NotImplementedError:
         pass
     print("out after a wide %s reduction: untouched or whole" % np.dtype(odt).name, o.tolist() in ([91, 92], [2, 2**53 + 1]))
+# (the Codex and TESTS reviews of 50efa756: an extremum's final cast into a wide out that Sagebrush refuses part way
+# (a value no double holds) leaves out untouched, as master's did; NumPy writes the whole result)
+_wa = np.array([[4, -4], [1, 1]], dtype=np.int64)
+_wb = np.array([[2**62, 2**62], [2**62, -1]], dtype=np.int64)
+for lab, f, whole in [
+        ("fmin dtype=int64 initial=1", lambda o: np.fmin.reduce(_wa, axis=0, dtype=np.int64, initial=1, out=o), [1, 2**64 - 4]),
+        ("minimum initial=0", lambda o: np.minimum.reduce(_wb, axis=0, initial=0, out=o), [0, 2**64 - 1]),
+        ("maximum dtype=int64", lambda o: np.maximum.reduce(-_wb, axis=0, dtype=np.int64, out=o), [2**64 - 2**62, 1]),
+        ("fmin dtype=int64 initial=1, keepdims", lambda o: np.fmin.reduce(_wa, axis=0, dtype=np.int64, initial=1, out=o, keepdims=True), [[1, 2**64 - 4]])]:
+    for rev in (False, True):
+        o = np.array([[91, 92]] if "keepdims" in lab else [91, 92], dtype=np.uint64)
+        before = o.copy()
+        t = o[..., ::-1] if rev else o
+        try:
+            f(t)
+        except NotImplementedError:
+            pass
+        print("out after a refused wide %s into uint64%s: untouched or whole" % (lab, " (reversed)" if rev else ""),
+              o.tobytes() == before.tobytes() or t.tolist() == whole)
 a2 = np.array([[2, 3], [4, 8]])
 show("add.reduce axis=np.array(0)", lambda: np.add.reduce(a2, axis=np.array(0), initial=1))
 show("add.reduce axis=np.int64(1)", lambda: np.add.reduce(a2, axis=np.int64(1), initial=1))
