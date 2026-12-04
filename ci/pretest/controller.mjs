@@ -299,8 +299,10 @@ export async function main(a, vm, log = console.log, now = Date.now, sleep = sle
   for (const pr of a.prs) {
     const run = `${pr}-${now().toString(36)}`;
     let line;
+    // (what was resolved before a failure stays on the error line, so its check still goes to that head: Codex on #3717)
+    let got = {};
     try {
-      const { master, head } = fetchPr(a.bare, a.repo, pr);
+      const { master, head } = (got = fetchPr(a.bare, a.repo, pr));
       const m = mergeTree(a.bare, master, head);
       if (m.conflict) {
         line = { v: 1, run, pr, master, head, tree: null, outcome: "conflict" };
@@ -309,7 +311,7 @@ export async function main(a, vm, log = console.log, now = Date.now, sleep = sle
         line = await measurePr(vm, { pr, master, head, tree: m.tree, shards, repo: a.repo, long: a.long, run }, now, sleep);
       }
     } catch (e) {
-      line = { v: 1, run, pr, outcome: "error", detail: String(e?.message ?? e).slice(0, 300) };
+      line = { v: 1, run, pr, ...(got.master ? { master: got.master } : {}), ...(got.head ? { head: got.head } : {}), outcome: "error", detail: String(e?.message ?? e).slice(0, 300) };
     }
     appendFileSync(a.out, JSON.stringify(line) + "\n");
     if (post && line.head) await post(line);
