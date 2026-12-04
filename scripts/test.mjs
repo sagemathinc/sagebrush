@@ -15,13 +15,14 @@
 //         and the report stay.
 // Exit: 0 every job passed (flaky counts as passed), 1 a job failed or never ran, 2 the run itself couldn't start.
 // (Under make, any of these but 0 is make's own 2: the report says which.)
-// The engine: when the tree changes engine/ (from its merge base with origin/master), engine-wasm builds it first
-// and the engine's jobs test that build, in one lane; otherwise every job tests the pinned engine.
+// The engine: when the tree changes engine/ (from its merge base with origin/master), or master's pins don't record
+// this tree's engine source yet (pending, between a merge and master's CI committing them), the tree's own engine is
+// built once before the lanes and every job tests it; otherwise every job tests the pinned engine.
 // It needs the toolchains first on PATH: `make test` does `make bootstrap` and sources its env.sh.
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { availableParallelism, tmpdir } from "node:os";
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { planShards } from "../ci/pretest/controller.mjs";
@@ -60,7 +61,11 @@ export function snapshot(dir) {
   const index = resolve(dir, must(git(dir, ["rev-parse", "--git-path", "make-test.index"]), "rev-parse"));
   rmSync(index, { force: true });
   const env = { GIT_INDEX_FILE: index };
-  must(git(dir, ["read-tree", "HEAD"], env), "read-tree");
+  // (from a copy of the real index, whose stat data lets add skip every unchanged file: a fresh read-tree would hash
+  //  the whole tree again, minutes on this repository)
+  const real = resolve(dir, must(git(dir, ["rev-parse", "--git-path", "index"]), "rev-parse"));
+  if (existsSync(real)) copyFileSync(real, index);
+  else must(git(dir, ["read-tree", "HEAD"], env), "read-tree");
   must(git(dir, ["add", "-A", "."], env), "add");
   const tree = must(git(dir, ["write-tree"], env), "write-tree");
   rmSync(index, { force: true });
@@ -131,6 +136,12 @@ async function lane(a, key, jobs, commit, port) {
     step("the pinned engine", "node", ["scripts/wasm-fetch.mjs", "--force"], { cwd: dir, env });
     for (const [i, job] of jobs.entries()) {
       if (i) fresh();
+      // (the tree's own engine, built once before the lanes, for every job but engine-wasm, which builds it itself
+      //  over the pinned one, as on CI)
+      if (a.built) {
+        if (job === "engine-wasm") step("the pinned engine, for engine-wasm to build over", "node", ["scripts/wasm-fetch.mjs", "--force"], { cwd: dir, env });
+        else for (const m of WASM) copyFileSync(join(a.built, m), join(dir, "wasm", m));
+      }
       const report = join(a.work, `lane-${key}.${job}.report.json`);
       rmSync(report, { force: true });
       // (each job's own log: its failing step's tail is read from it alone)
@@ -163,6 +174,33 @@ async function lane(a, key, jobs, commit, port) {
   return { jobs: out, log, logs, error: out.length ? null : last || "no report" };
 }
 
+// The five modules build-engine.mjs writes, as wasm/pins.json names them
+export const WASM = ["sagebrush-engine.wasm", "sagebrush-raster.wasm", "sagebrush-mp.wasm", "sagebrush-nd.wasm", "sagebrush-skltree.wasm"];
+
+// The tree's own engine, once: build-engine.mjs in a clone of its own at the snapshot, the modules kept in
+// <work>/engine-build (a failure is the run's: the tree's engine doesn't build)
+function buildEngine(a, commit) {
+  const dir = join(a.work, "lane-engine"), out = join(a.work, "engine-build"), log = join(a.work, "engine-build.log");
+  const env = { ...process.env, TMPDIR: join(a.tmp, "engine") };
+  mkdirSync(env.TMPDIR, { recursive: true });
+  const fd = openSync(log, "w");
+  const run = (what, cmd, args, opts = {}) => {
+    writeFileSync(fd, `--- make test: ${what}\n`);
+    const r = spawnSync(cmd, args, { stdio: ["ignore", fd, fd], env, ...opts });
+    if (r.status !== 0) { closeSync(fd); throw new Error(`the tree's engine: ${what} exited ${r.status ?? r.signal} (log: ${log})`); }
+  };
+  console.log("make test: building the tree's own engine once (its pins are pending, or it changes engine/)");
+  if (!existsSync(join(dir, ".git"))) run("clone", "git", ["clone", "-q", "--shared", "--no-checkout", ROOT, dir]);
+  run("checkout", "git", ["-c", "core.hooksPath=/dev/null", "checkout", "-q", "--force", "--detach", commit], { cwd: dir });
+  run("clean", "git", ["clean", "-ffdxq", "-e", "/engine/target"], { cwd: dir });
+  run("dependencies", "pnpm", ["install", "--frozen-lockfile", "--silent"], { cwd: dir });
+  run("build-engine.mjs", "node", ["scripts/build-engine.mjs"], { cwd: dir });
+  closeSync(fd);
+  mkdirSync(out, { recursive: true });
+  for (const m of WASM) copyFileSync(join(dir, "wasm", m), join(out, m));
+  return out;
+}
+
 // Per job: pass (every run passed), fail, or missing (never ran)
 export function statuses(results, names) {
   const st = {}, secs = {};
@@ -193,7 +231,10 @@ export async function main(a, now = Date.now) {
   let ports = 20000 + (process.pid % 1000) * 20;
   const port = () => ports++;
   const snap = snapshot(ROOT);
-  const engine = touchesEngine(ROOT, snap.commit) ? "rebuilt" : "pinned";
+  // (the engine the jobs test: the tree's own, built here once, unless master's pins record this tree's own engine
+  //  source and the tree doesn't change engine/; with pending pins, the pinned modules are an older engine's)
+  const pinsState = spawnSync("node", ["scripts/wasm-pins.mjs", "--state"], { cwd: ROOT, encoding: "utf8" }).stdout.trim();
+  const engine = touchesEngine(ROOT, snap.commit) || pinsState !== "current" ? "rebuilt" : "pinned";
   const pl = spawnSync("python3", ["scripts/ci-local.py", "--list-json"], { cwd: ROOT, encoding: "utf8" });
   if (pl.status !== 0) throw new Error(`ci-local.py --list-json: ${String(pl.stderr).trim().split("\n").pop()}`);
   const tiers = JSON.parse(readFileSync(join(ROOT, "ci", "test-tiers.json"), "utf8"));
@@ -201,7 +242,9 @@ export async function main(a, now = Date.now) {
   if (on.status !== 0) throw new Error(`ci.yml's runs-on: ${String(on.stderr).trim().split("\n").pop()}`);
   const elsewhere = otherPlatform(JSON.parse(on.stdout), process.platform);
   const { jobs, left } = tierPlan(JSON.parse(pl.stdout), tiers, { tier: a.tier, only: a.only, engine, elsewhere });
-  const shards = planShards({ jobs }, a.lanes, { engineTogether: engine === "rebuilt" });
+  if (engine === "rebuilt") a.built = buildEngine(a, snap.commit);
+  // (every lane has the same engine, so the engine jobs pack like any other)
+  const shards = planShards({ jobs }, a.lanes, { engineTogether: false });
   console.log(`make test: ${jobs.length} jobs in ${shards.length} lanes (${a.work})`);
   const results = await Promise.all(shards.map((s, i) => lane(a, i, s.jobs, snap.commit, port())));
   // (a setup refusal, the same in every lane, is one error, not a row of missing jobs)
@@ -229,7 +272,7 @@ export async function main(a, now = Date.now) {
   writeFileSync(join(a.work, "test-report.json"), JSON.stringify(r, null, 1));
   // (the clones, venvs and temporary files go; the logs and the report stay)
   if (!a.keep) {
-    for (const n of readdirSync(a.work)) if (/^(lane|venv)-[a-z0-9-]+$/.test(n)) rmSync(join(a.work, n), { recursive: true, force: true });
+    for (const n of readdirSync(a.work)) if (/^(lane|venv)-[a-z0-9-]+$/.test(n) || n === "engine-build") rmSync(join(a.work, n), { recursive: true, force: true });
     rmSync(a.tmp, { recursive: true, force: true });
   }
   const text = summary(r);

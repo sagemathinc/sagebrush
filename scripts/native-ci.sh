@@ -15,7 +15,8 @@ dir=$(mktemp -d)
 chmod 700 "$dir"
 install -m 755 engine/node/sagebrush.node "$dir/sagebrush.node"
 SAGEBRUSH_ADDON="$dir/sagebrush.node"
-SAGEBRUSH_ADDON_SHA256=$(sha256sum "$SAGEBRUSH_ADDON" | cut -d' ' -f1)
+# (sha256sum is GNU coreutils; macOS has shasum)
+SAGEBRUSH_ADDON_SHA256=$( (command -v sha256sum > /dev/null && sha256sum "$SAGEBRUSH_ADDON" || shasum -a 256 "$SAGEBRUSH_ADDON") | cut -d' ' -f1)
 SAGEBRUSH_ENGINE=native
 export SAGEBRUSH_ADDON SAGEBRUSH_ADDON_SHA256 SAGEBRUSH_ENGINE
 
