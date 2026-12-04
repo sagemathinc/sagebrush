@@ -179,22 +179,23 @@ cd "$ROOT"
 
 # ---- env.sh: what `make test` and your shell source ----------------------------------------------------------------
 chrome=$(find "$T/ms-playwright" -maxdepth 6 \( -path '*/chrome-linux*/chrome' -o -path '*/Chromium.app/Contents/MacOS/Chromium' -o -path '*/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing' \) -type f 2> /dev/null | sort | tail -1)
-cat > "$T/env.sh.tmp" << EOF
-# written by scripts/bootstrap.sh: the pinned toolchains first on PATH
-export SAGEBRUSH_TOOLS="$T"
-export RUSTUP_HOME="$T/rustup" CARGO_HOME="$T/cargo" PNPM_HOME="$T/pnpm" NPM_CONFIG_PREFIX="$T/npm"
-export PLAYWRIGHT_BROWSERS_PATH="$T/ms-playwright" SAGEBRUSH_WASM_CACHE="$T/wasm-cache" UV_PYTHON_INSTALL_DIR="$T/python"
-export VIRTUAL_ENV="$T/py" SAGEBRUSH_PYTHON="$PYTHON_VERSION"
-export UV_CACHE_DIR="$T/cache/uv" NPM_CONFIG_CACHE="$T/cache/npm" npm_config_store_dir="$T/cache/pnpm-store"
-export PATH="$T/py/bin:$T/cargo/bin:$T/npm/bin:$T/node/bin:$T/bin:\$PATH"
-${chrome:+export CHROME=\"$chrome\"}
-EOF
+# (every value shell-quoted with %q: a tools directory or a browser path may hold spaces, as macOS's does)
+{
+  echo "# written by scripts/bootstrap.sh: the pinned toolchains first on PATH"
+  ex() { printf 'export %s=%q\n' "$1" "$2"; }
+  ex SAGEBRUSH_TOOLS "$T"; ex RUSTUP_HOME "$T/rustup"; ex CARGO_HOME "$T/cargo"; ex PNPM_HOME "$T/pnpm"
+  ex NPM_CONFIG_PREFIX "$T/npm"; ex PLAYWRIGHT_BROWSERS_PATH "$T/ms-playwright"; ex SAGEBRUSH_WASM_CACHE "$T/wasm-cache"
+  ex UV_PYTHON_INSTALL_DIR "$T/python"; ex VIRTUAL_ENV "$T/py"; ex SAGEBRUSH_PYTHON "$PYTHON_VERSION"
+  ex UV_CACHE_DIR "$T/cache/uv"; ex NPM_CONFIG_CACHE "$T/cache/npm"; ex npm_config_store_dir "$T/cache/pnpm-store"
+  [ -z "$chrome" ] || ex CHROME "$chrome"
+  printf 'export PATH=%q:"$PATH"\n' "$T/py/bin:$T/cargo/bin:$T/npm/bin:$T/node/bin:$T/bin"
+} > "$T/env.sh.tmp"
 mv "$T/env.sh.tmp" "$T/env.sh"
 mkdir -p "$T/wasm-cache"
 
 # ---- the browser's system libraries (Linux): Chromium's own check -----------------------------------------------------
 if [ "$os" = Linux ] && [ -n "$chrome" ]; then
-  lack=$(ldd "$chrome" 2> /dev/null | awk '/not found/ {print $1}' | sort -u | tr '\n' ' ')
+  lack=$( (ldd "$chrome" 2> /dev/null || true) | awk '/not found/ {print $1}' | sort -u | tr '\n' ' ')
   if [ -n "$lack" ]; then
     # (the check above should have named these: a library it doesn't list yet)
     echo "bootstrap: Chromium still lacks system libraries: $lack (please report: scripts/bootstrap.sh's list misses them)" >&2

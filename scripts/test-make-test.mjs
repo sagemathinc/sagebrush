@@ -5,7 +5,8 @@
 // toolchain pins agree with ci.yml's. No toolchain is installed and no job is run.
 //   node scripts/test-make-test.mjs
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as T from "./test.mjs";
@@ -87,6 +88,17 @@ try {
   ok(c.status === 1 && /to install into .*: node bun deno uv python rust pnpm pydeps chromium/.test(c.stdout), `--check on an empty tools dir: everything to install, nothing installed (${c.stdout.trim()})`);
   ok(bs(["--check"], { SAGEBRUSH_TOOLS: empty, SAGEBRUSH_NEED_GB: "999999" }).stderr.includes("GB free"), "too little disk is said before anything is installed");
   ok(bs(["--frob"]).status === 2, "a bad argument is refused");
+  // (env.sh with spaces in every path, as macOS's browser path has: every tool already at its pin, so nothing installs)
+  const spaced = join(empty, "my tools");
+  const chrome = join(spaced, "ms-playwright", "chromium-1", "chrome-linux64", "chrome");
+  mkdirSync(join(chrome, ".."), { recursive: true });
+  writeFileSync(chrome, "#!/bin/sh\n", { mode: 0o755 });
+  const sum = createHash("sha256").update(readFileSync(join(ROOT, ".github/requirements-ci.txt"))).digest("hex");
+  const at = { node: pins.NODE_VERSION, bun: pins.BUN_VERSION, deno: pins.DENO_VERSION, uv: pins.UV_VERSION, python: pins.PYTHON_VERSION, rust: pins.RUST_TOOLCHAIN, pnpm: pins.PNPM_VERSION, pydeps: sum, chromium: pins.PLAYWRIGHT_VERSION };
+  for (const [k, v] of Object.entries(at)) writeFileSync(join(spaced, `.stamp-${k}`), v + "\n");
+  const r = bs([], { SAGEBRUSH_TOOLS: spaced, SAGEBRUSH_NEED_GB: "0" });
+  const env = spawnSync("bash", ["-c", 'set -u; . "$1" && printf "%s\\n%s\\n%s" "$SAGEBRUSH_TOOLS" "$CHROME" "${PATH%%:*}"', "-", join(spaced, "env.sh")], { encoding: "utf8" });
+  ok(r.status === 0 && env.status === 0 && env.stdout === `${spaced}\n${chrome}\n${join(spaced, "py/bin")}`, `env.sh with spaces in its paths sources and reads back exactly (${env.stderr.trim() || r.stderr.trim().split("\n").pop()})`);
 } finally {
   rmSync(empty, { recursive: true, force: true });
 }
