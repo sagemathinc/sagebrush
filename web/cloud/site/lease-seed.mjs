@@ -56,6 +56,17 @@ async function loadCore() {
 }
 
 /**
+ * Whether `wrangler whoami` says it is signed in. Its exit code alone doesn't: Wrangler 4 prints "You are not
+ * authenticated" and exits 0. Signed in means exit 0, no "not authenticated" or "not logged in", and the signed-in
+ * wording ("You are logged in", "associated with the email").
+ */
+export function signedIn(who) {
+  const t = String(who?.stdout ?? "");
+  if (who?.code !== 0 || /not (authenticated|logged in)/i.test(t)) return false;
+  return /\byou are logged in\b|associated with the email/i.test(t);
+}
+
+/**
  * The command. `deps` (tests): run(argv, input), log(text) (stdout), say(text) (stderr), loaded ({ core,
  * formatLeaseLine }). Resolves the exit code.
  */
@@ -65,7 +76,7 @@ export async function leaseSeed(argv, deps = {}) {
   if (args === null) { say(USAGE); return 2; }
   const { worker, aud } = MODES[args.mode];
   const who = await run([...WRANGLER, "whoami"]);
-  if (who.code !== 0) { say("wrangler isn't signed in: run `npx wrangler login` (your own Cloudflare account), then this again."); return 1; }
+  if (!signedIn(who)) { say("wrangler isn't signed in: run `npx wrangler login` (your own Cloudflare account), then this again."); return 1; }
   if (!args.apply) {
     say(`Dry run. With --apply this makes a new lease key and sets LEASE_KEY_ID and LEASE_KEY_SEED in the Worker ${worker} (audience ${aud}), in one \`wrangler secret bulk\`, then prints the line to pin.`);
     say("wrangler is signed in as:");

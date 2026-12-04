@@ -10,7 +10,7 @@
 //   node web/cloud/site/test-lease-seed.mjs
 import * as core from "../../workspace/fleet/core/index.mjs";
 import { formatLeaseLine, parseLeaseLine } from "../../workspace/fleet-lease-line.mjs";
-import { WRANGLER, leaseSeed, parseArgs } from "./lease-seed.mjs";
+import { WRANGLER, leaseSeed, parseArgs, signedIn } from "./lease-seed.mjs";
 
 core.useCrypto(core.webCrypto());
 let failures = 0, count = 0;
@@ -18,12 +18,12 @@ const ok = (c, what) => { count++; if (!c) (failures++, console.log("FAIL", what
 const DEV = "https://dev.sagebrush.space";
 
 /** A fake wrangler: whoami answers `who`; secret bulk answers `bulk`; every call recorded. */
-function fake({ who = 0, bulk = 0 } = {}) {
+function fake({ who = 0, bulk = 0, whoOut = "You are logged in as owner@example.com" } = {}) {
   const calls = [], out = [], err = [];
   const run = async (argv, input = null) => {
     calls.push({ argv, input });
     const sub = argv.slice(WRANGLER.length);
-    if (sub[0] === "whoami") return { code: who, stdout: "You are logged in as owner@example.com" };
+    if (sub[0] === "whoami") return { code: who, stdout: whoOut };
     if (sub[0] === "secret") return { code: bulk, stdout: "" };
     return { code: 99, stdout: "" };
   };
@@ -43,6 +43,16 @@ ok(parseArgs(["--apply", "--mode", "dev"])?.apply === true, "--apply in either p
   ok(await leaseSeed(["--mode", "dev", "--apply"], f.deps) === 1, "not signed in: 1");
   ok(f.calls.length === 1 && f.out.length === 0, "not signed in: only whoami, no line");
 }
+// (Wrangler 4.169.1's own answer when signed out: exit 0, and the words say it. Neither the dry run nor --apply passes)
+for (const apply of [false, true]) {
+  const f = fake({ who: 0, whoOut: "\n ⛅️ wrangler 4.169.1\n───────────────────\nGetting User settings...\nYou are not authenticated. Please run `wrangler login`.\n" });
+  ok(await leaseSeed(["--mode", "dev", ...(apply ? ["--apply"] : [])], f.deps) === 1, `signed out with exit 0 (apply ${apply}): 1`);
+  ok(f.calls.length === 1 && f.out.length === 0, `signed out with exit 0 (apply ${apply}): only whoami, no bulk, no line`);
+  ok(!f.err.join("\n").includes("signed in as"), `signed out with exit 0 (apply ${apply}): never 'signed in as'`);
+}
+ok(signedIn({ code: 0, stdout: "You are logged in with an OAuth Token, associated with the email owner@example.com." }), "the OAuth wording is signed in");
+ok(!signedIn({ code: 0, stdout: "Getting User settings..." }), "no signed-in wording is not signed in");
+ok(!signedIn({ code: 0, stdout: "You are not logged in." }), "'not logged in' is not signed in");
 {
   const f = fake();
   ok(await leaseSeed(["--mode", "dev"], f.deps) === 0, "the dry run: 0");
