@@ -49,7 +49,7 @@ function fakeGcp(o: { refuse?: (zone: string, type: string) => number; tamper?: 
         name: body.name, zone, status: o.status ?? "RUNNING", machineType: `https://x/projects/${PROJECT}/zones/${zone}/machineTypes/${type}`,
         networkInterfaces: [{ network: `https://x/projects/${PROJECT}/global/networks/pretest-net`, subnetwork: `https://x/projects/${PROJECT}/regions/us-central1/subnetworks/pretest-workers`, networkIP: "10.64.0.7" }],
         serviceAccounts: body.serviceAccounts, tags: body.tags, scheduling: body.scheduling, canIpForward: body.canIpForward,
-        disks: [{ boot: true, autoDelete: true }], labels: body.labels, metadata: body.metadata,
+        disks: [{ boot: true, autoDelete: true, source: `https://x/compute/v1/projects/${PROJECT}/zones/${zone}/disks/${body.name}` }], labels: body.labels, metadata: body.metadata,
       };
       o.tamper?.(i);
       inst.set(body.name, i);
@@ -147,6 +147,10 @@ test("pretest vm: the re-read deletes and throws on any mismatch (subnet, extern
     ["scheduling", (i) => { i.scheduling = { ...i.scheduling, provisioningModel: "STANDARD" }; }],
     ["metadata", (i) => { i.metadata = { items: [...i.metadata.items, { key: "ssh-keys", value: "x" }] }; }],
     ["machine type", (i) => { i.machineType = "zones/z/machineTypes/n2d-standard-64"; }],
+    ["the lifetime limit", (i) => { i.scheduling = { ...i.scheduling, maxRunDuration: undefined }; }],
+    ["the boot disk", (i) => { i.disks = [{ ...i.disks[0], source: "https://x/compute/v1/projects/sagebrush-pretest/zones/z/disks/other" }]; }],
+    ["network", (i) => { i.networkInterfaces[0].network = "https://x/projects/someone-else/global/networks/pretest-net"; }],
+    ["metadata keys", (i) => { i.metadata = { items: [...i.metadata.items, { key: "startup-script", value: "x" }] }; }],
   ];
   for (const [why, tamper] of tampers) {
     const s = await setup({ tamper });
@@ -181,6 +185,28 @@ test("pretest vm (SEC N3): a failure after the insert never leaks the VM: a disk
     await assert.rejects(vm.create({ run: "r1" }), (e: Any) => e instanceof Error, why);
     assert.equal(gcp.inst.size, 0, `${why}: the VM is deleted`);
   }
+});
+
+test("pretest vm: concurrent creates never pass the worker cap; a 400 is a bad request, not capacity; a ledger record without a time fails closed", async () => {
+  const s = await setup({}, undefined, { workers: 1 });
+  const outs = await Promise.allSettled([s.vm.create({ run: "c1" }), s.vm.create({ run: "c2" })]);
+  assert.deepEqual(outs.map((o) => o.status).sort(), ["fulfilled", "rejected"]);
+  assert.match(String((outs.find((o) => o.status === "rejected") as Any).reason), /capacity: no free worker/);
+  assert.equal(s.gcp.inst.size, 1);
+  const b = await setup({ refuse: () => 400 });
+  await assert.rejects(b.vm.create({ run: "r1" }), /request: insert pretest-w-r1-0: 400/);
+  const l = await setup();
+  writeFileSync(join(l.dir, "ledger.jsonl"), JSON.stringify({ op: "create", name: "pretest-w-x-0", type: "n2d-standard-4" }) + "\n");
+  await assert.rejects(l.vm.capacity(), /capacity: a ledger record without a time/);
+});
+
+test("pretest vm: a run with no delete record counts only up to its lifetime limit (GCP deleted it then)", async () => {
+  const s = await setup({}, undefined, { dayUsd: 10, maxRunSeconds: 3600 });
+  const t0 = Date.parse("2026-12-04T12:00:00Z");
+  writeFileSync(join(s.dir, "ledger.jsonl"), JSON.stringify({ op: "create", name: "pretest-w-x-0", type: "n2d-standard-4", at: t0 - 6 * 3_600_000 }) + "\n");
+  // (created at 06:00, gone by 07:00: 1 h at 0.045, not 6 h)
+  const left = (await s.vm.capacity()).dayUsdLeft;
+  assert.ok(left > 9.95 && left < 9.96, String(left));
 });
 
 test("pretest vm: ready refuses a host key that isn't one ed25519 line, and a VM that's gone (preempted) before it's ready", async () => {
@@ -277,12 +303,12 @@ test("pretest vm: capacity counts live pretest-w-* VMs from the API and the day'
   assert.equal((await s.vm.capacity()).free, 0);
   await assert.rejects(s.vm.create({ run: "r1", shard: 2 }), /capacity: no free worker/);
   await s.vm.destroy(a.name);
-  s.advance(6 * 3_600_000); // (18:00 UTC: 6 h of one n2d-standard-4 at 0.045 = 0.27; the destroyed one only until its delete)
+  s.advance(6 * 3_600_000); // (18:00 UTC: the live one counts to its 3 h lifetime limit at most, 3 x 0.045 = 0.135)
   const left = (await s.vm.capacity()).dayUsdLeft;
-  assert.ok(left > 0.72 && left < 0.74, String(left));
-  s.advance(7 * 3_600_000); // (01:00 the next UTC day: only today's hour counts, 0.045)
+  assert.ok(left > 0.86 && left < 0.87, String(left));
+  s.advance(7 * 3_600_000); // (01:00 the next UTC day: GCP deleted it yesterday, nothing counts today)
   const next = (await s.vm.capacity()).dayUsdLeft;
-  assert.ok(next > 0.95 && next < 0.96, String(next));
+  assert.ok(next > 0.999, String(next));
 });
 
 test("pretest vm (SEC C2): DAY_USD fails closed: no ledger refuses to start, and a ledger that can't be read or parsed is no budget", async () => {

@@ -30,8 +30,10 @@ async function refusedCreate(n, what, name, image) {
   const r = await api("POST", `/zones/${zone}/instances`, worker(name, image));
   // (refused for the right reason: IAM (403) or the trusted-image policy (412, or 400 naming the constraint); a 400 for
   //  anything else proves nothing and fails the check)
-  const msg = String(r.json?.error?.message ?? "");
-  line(n, what, r, r.status === 403 || r.status === 412 || (r.status === 400 && /constraint|trustedImage|policy/i.test(msg)));
+  // (a 403 counts only as IAM refusing the IMAGE: a quota or rate refusal, or one about anything else, proves nothing)
+  const msg = String(r.json?.error?.message ?? ""), why = reason(r);
+  const iam = r.status === 403 && !/quota|rateLimit/i.test(why) && /images?\.useReadOnly|images\/|image/i.test(msg);
+  line(n, what, r, iam || r.status === 412 || (r.status === 400 && /constraint|trustedImage/i.test(msg)));
   if (r.status === 200) {
     // (it was let through: gone at once, polled until the insert has made something to delete)
     for (let i = 0; i < 30; i++) {

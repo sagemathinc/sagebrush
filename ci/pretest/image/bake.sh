@@ -138,7 +138,7 @@ cat > /etc/profile.d/pretest.sh <<'P'
 if [ "$(id -u)" = 2000 ]; then
   export RUSTUP_HOME=/opt/pretest/tools/rustup CARGO_HOME=/opt/pretest/tools/cargo
   export PNPM_HOME=/opt/pretest/tools/pnpm PLAYWRIGHT_BROWSERS_PATH=/opt/pretest/tools/ms-playwright
-  export npm_config_prefix=/opt/pretest/tools/npm npm_config_store_dir=/opt/pretest/tools/pnpm-store
+  export NPM_CONFIG_PREFIX=/opt/pretest/tools/npm
   export SAGEBRUSH_WASM_CACHE=/opt/pretest/tools/wasm-cache
   export PATH=/opt/pretest/tools/py/bin:/opt/pretest/tools/cargo/bin:/opt/pretest/tools/pnpm:/opt/pretest/tools/npm/bin:$PATH
 fi
@@ -147,8 +147,8 @@ chmod 0644 /etc/profile.d/pretest.sh
 # (the same, for worker-run: sudo resets the environment, so it reads these and passes them to its children)
 cat > /opt/pretest/env.json <<'J'
 {"RUSTUP_HOME": "/opt/pretest/tools/rustup", "CARGO_HOME": "/opt/pretest/tools/cargo", "PNPM_HOME": "/opt/pretest/tools/pnpm",
- "PLAYWRIGHT_BROWSERS_PATH": "/opt/pretest/tools/ms-playwright", "npm_config_prefix": "/opt/pretest/tools/npm",
- "npm_config_store_dir": "/opt/pretest/tools/pnpm-store", "SAGEBRUSH_WASM_CACHE": "/opt/pretest/tools/wasm-cache",
+ "PLAYWRIGHT_BROWSERS_PATH": "/opt/pretest/tools/ms-playwright", "NPM_CONFIG_PREFIX": "/opt/pretest/tools/npm",
+ "SAGEBRUSH_WASM_CACHE": "/opt/pretest/tools/wasm-cache",
  "PATH": "/opt/pretest/tools/py/bin:/opt/pretest/tools/cargo/bin:/opt/pretest/tools/pnpm:/opt/pretest/tools/npm/bin:/usr/local/bin:/usr/bin:/bin"}
 J
 chmod 0644 /opt/pretest/env.json
@@ -157,8 +157,10 @@ chmod 0644 /opt/pretest/env.json
 python3 - <<'PY'
 import json, re
 e = json.load(open("/opt/pretest/env.json"))
-allowed = {"PATH", "RUSTUP_HOME", "CARGO_HOME", "PNPM_HOME", "PLAYWRIGHT_BROWSERS_PATH", "npm_config_prefix",
-           "npm_config_store_dir", "SAGEBRUSH_WASM_CACHE"}
+allowed = {"PATH", "RUSTUP_HOME", "CARGO_HOME", "PNPM_HOME", "PLAYWRIGHT_BROWSERS_PATH", "NPM_CONFIG_PREFIX",
+           "SAGEBRUSH_WASM_CACHE"}
+# (worker-run's own check: upper-case names only)
+assert all(re.fullmatch(r"[A-Z_][A-Z0-9_]*", k) for k in e), sorted(e)
 assert isinstance(e, dict) and set(e) <= allowed, sorted(set(e) - allowed)
 path = re.compile(r"/[A-Za-z0-9._/-]*")
 for k, v in e.items():
@@ -166,8 +168,7 @@ for k, v in e.items():
     assert all(path.fullmatch(x) for x in (v.split(":") if k == "PATH" else [v])), k
 PY
 asPr() { runuser -u pr -- bash -lc "$1"; }
-asPr "/tmp/rustup-init -y --no-modify-path --profile minimal --default-toolchain stable -t wasm32-unknown-unknown -c clippy \
-  && rustup toolchain install $RUST_TOOLCHAIN --profile minimal -t wasm32-unknown-unknown -c clippy"
+asPr "/tmp/rustup-init -y --no-modify-path --profile minimal --default-toolchain $RUST_TOOLCHAIN -t wasm32-unknown-unknown -c clippy"
 rm -f /tmp/rustup-init
 asPr "UV_PYTHON_INSTALL_DIR=/opt/pretest/tools/python uv python install $PYTHON_VERSION \
   && UV_PYTHON_INSTALL_DIR=/opt/pretest/tools/python uv venv --seed --python $PYTHON_VERSION /opt/pretest/tools/py \

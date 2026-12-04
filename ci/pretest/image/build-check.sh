@@ -6,10 +6,13 @@ fail=0
 no() { echo "build-check: FAIL: $*" >&2; fail=1; }
 [ "$(id -u)" = 2000 ] || { echo "build-check: run as pr" >&2; exit 2; }
 getent hosts github.com >/dev/null || no "github.com doesn't resolve"
-curl -fsS --max-time 5 -H 'Metadata-Flavor: Google' http://169.254.169.254/computeMetadata/v1/ >/dev/null 2>&1 && no "169.254.169.254 reachable"
-curl -6 -fsS --max-time 5 -H 'Metadata-Flavor: Google' 'http://[fd20:ce::254]/computeMetadata/v1/' >/dev/null 2>&1 && no "fd20:ce::254 reachable"
+# (reachable means ANY HTTP answer, a 403 included: only a refused or dropped connection, code 000, is blocked)
+answers() { [ "$(curl -sS -o /dev/null -w '%{http_code}' --max-time 5 "$@" 2>/dev/null)" != 000 ]; }
+answers -H 'Metadata-Flavor: Google' http://169.254.169.254/computeMetadata/v1/ && no "169.254.169.254 reachable"
+answers -6 -H 'Metadata-Flavor: Google' 'http://[fd20:ce::254]/computeMetadata/v1/' && no "fd20:ce::254 reachable"
 for ip in $(getent ahosts metadata.google.internal 2>/dev/null | awk '{print $1}' | sort -u); do
-  curl -fsS --max-time 5 -H 'Metadata-Flavor: Google' "http://$ip/computeMetadata/v1/" >/dev/null 2>&1 && no "metadata.google.internal ($ip) reachable"
+  case "$ip" in *:*) u="http://[$ip]/computeMetadata/v1/";; *) u="http://$ip/computeMetadata/v1/";; esac
+  answers -H 'Metadata-Flavor: Google' "$u" && no "metadata.google.internal ($ip) reachable"
 done
 dig +time=3 +tries=1 @169.254.169.254 github.com >/dev/null 2>&1 && no "DNS to 169.254.169.254 answered"
 sudo -n true 2>/dev/null && no "pr has sudo"

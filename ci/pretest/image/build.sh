@@ -34,7 +34,7 @@ cat > "$LOADER" <<'L'
 #!/bin/bash
 MD=http://169.254.169.254/computeMetadata/v1/instance
 H=(-fsS -H 'Metadata-Flavor: Google')
-say() { curl "${H[@]}" -X PUT --data "$1" "$MD/guest-attributes/bake/status" >/dev/null || true; }
+say() { printf '%s' "$1" | curl "${H[@]}" -X PUT --data-binary @- "$MD/guest-attributes/bake/status" >/dev/null || true; }
 [ -e /etc/pretest-baked ] && exit 0
 install -d -m 0755 /opt/pretest/src
 for f in bake.sh boot.sh ssh-entry.py check-rules.sh build-check.sh rules.v4 rules.v6; do
@@ -47,12 +47,14 @@ if bash /opt/pretest/src/bake.sh > /var/log/pretest-bake.log 2>&1; then
 else
   # (the log's last 60 lines as guest attributes bake/log-00 .. log-59, printable ASCII only (sec2 N9), so build.sh can
   #  print them: nothing else of the builder's is readable from outside)
+  # (the status first, so the failure is known whatever the writes below do; then the last 25 lines, each sent on stdin
+  #  (--data-binary @-), never as an argument curl could read as @file)
+  say "failed: bake.sh (its last lines are below; the whole log is /var/log/pretest-bake.log on the builder's disk)"
   i=0
-  tail -n 60 /var/log/pretest-bake.log | LC_ALL=C tr -cd '\11\12\40-\176' | cut -c1-240 | while IFS= read -r line; do
-    curl "${H[@]}" -X PUT --data-binary "${line:- }" "$MD/guest-attributes/bake/log-$(printf %02d "$i")" >/dev/null || true
+  tail -n 25 /var/log/pretest-bake.log | LC_ALL=C tr -cd '\11\12\40-\176' | cut -c1-240 | while IFS= read -r line; do
+    printf '%s' "${line:- }" | curl "${H[@]}" -X PUT --data-binary @- "$MD/guest-attributes/bake/log-$(printf %02d "$i")" >/dev/null || true
     i=$((i + 1))
   done
-  say "failed: bake.sh (its last lines are below; the whole log is /var/log/pretest-bake.log on the builder's disk)"
 fi
 L
 
@@ -77,7 +79,7 @@ g compute instances create "$VM" --project="$PROJECT_ID" --zone="$ZONE" --machin
   --metadata-from-file="startup-script=$LOADER,${files%,}" \
   --labels=owner=sagebrush,purpose=pretest-imgbuild
 
-[ "$DRY_RUN" = 1 ] && { echo "(dry run: no wait, no image)"; trap - EXIT; exit 0; }
+[ "$DRY_RUN" = 1 ] && { echo "(dry run: no wait, no image)"; trap 'rm -f "$LOADER"' EXIT; exit 0; }
 end=$((SECONDS + BAKE_MINUTES * 60))
 status=""
 while [ $SECONDS -lt $end ]; do

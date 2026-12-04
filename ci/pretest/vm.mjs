@@ -141,12 +141,14 @@ export function pretestVm(opts = {}) {
     const start = Date.parse(`${day}T00:00:00Z`);
     const runs = new Map();
     for (const l of ledgerLines()) {
+      if (!Number.isFinite(l?.at)) throw new VmError("capacity", "a ledger record without a time: no budget");
       if (l.op === "create") runs.set(l.name + "@" + l.at, { ...l, end: null });
       if (l.op === "delete") for (const r of runs.values()) if (r.name === l.name && r.end === null) r.end = l.at;
     }
     let usd = 0;
     for (const r of runs.values()) {
-      const from = Math.max(r.at, start), to = Math.min(r.end ?? now(), now());
+      // (a run with no delete record ended at its lifetime limit at the latest: GCP deletes it then)
+      const from = Math.max(r.at, start), to = Math.min(r.end ?? now(), now(), r.at + o.maxRunSeconds * 1000);
       if (to > from) usd += ((to - from) / 3_600_000) * (SPOT_USD_PER_HOUR[r.type] ?? Math.max(...Object.values(SPOT_USD_PER_HOUR)));
     }
     return usd;
@@ -163,11 +165,17 @@ export function pretestVm(opts = {}) {
    * refuses that call (403). Only READY, undeprecated pretest-img-* images of this family count.
    */
   async function newestImage() {
-    const r = await api("GET", `/global/images?filter=${encodeURIComponent(`family = "${o.imageFamily}"`)}&maxResults=500`);
-    if (r.status !== 200) throw new VmError("image", `list images: ${r.status}`);
-    const ok = (r.json?.items ?? []).filter((i) => i.family === o.imageFamily && i.status === "READY" && !i.deprecated && /^pretest-img-[a-z0-9-]+$/.test(i.name ?? ""));
+    const items = [];
+    let tok = "";
+    do {
+      const r = await api("GET", `/global/images?filter=${encodeURIComponent(`family = "${o.imageFamily}"`)}&maxResults=500${tok ? `&pageToken=${encodeURIComponent(tok)}` : ""}`);
+      if (r.status !== 200) throw new VmError("image", `list images: ${r.status}`);
+      items.push(...(r.json?.items ?? []));
+      tok = r.json?.nextPageToken ?? "";
+    } while (tok);
+    const ok = items.filter((i) => i.family === o.imageFamily && i.status === "READY" && !i.deprecated && /^pretest-img-[a-z0-9-]+$/.test(i.name ?? ""));
     if (!ok.length) throw new VmError("image", `no READY image in family ${o.imageFamily}`);
-    ok.sort((a, b) => String(b.creationTimestamp).localeCompare(String(a.creationTimestamp)));
+    ok.sort((a, b) => Date.parse(b.creationTimestamp) - Date.parse(a.creationTimestamp));
     return ok[0].name;
   }
 
@@ -182,19 +190,24 @@ export function pretestVm(opts = {}) {
   /** The re-read: what was asked for is what exists. A mismatch is deleted and thrown. */
   function mismatch(inst, want) {
     const nic = inst.networkInterfaces ?? [];
+    const proj = `/projects/${o.project}/`;
     if (inst.name !== want.name) return "name";
     if (!String(inst.machineType ?? "").endsWith(`/machineTypes/${want.type}`)) return "machine type";
-    if (nic.length !== 1 || !String(nic[0].subnetwork ?? "").endsWith(`/regions/${o.region}/subnetworks/${o.subnet}`)) return "subnet";
-    if (!String(nic[0].network ?? "").endsWith(`/global/networks/${o.network}`)) return "network";
+    if (nic.length !== 1 || !String(nic[0].subnetwork ?? "").endsWith(`${proj}regions/${o.region}/subnetworks/${o.subnet}`)) return "subnet";
+    if (!String(nic[0].network ?? "").endsWith(`${proj}global/networks/${o.network}`)) return "network";
     if ((nic[0].accessConfigs ?? []).length || (nic[0].ipv6AccessConfigs ?? []).length) return "an external address";
     if ((inst.serviceAccounts ?? []).length) return "a service account";
     if ((inst.tags?.items ?? []).length) return "network tags";
     if (inst.scheduling?.provisioningModel !== "SPOT" || inst.scheduling?.instanceTerminationAction !== "DELETE") return "scheduling";
+    if (String(inst.scheduling?.maxRunDuration?.seconds ?? "") !== String(o.maxRunSeconds)) return "the lifetime limit";
     if ((inst.disks ?? []).length !== 1 || inst.disks[0].boot !== true || inst.disks[0].autoDelete !== true) return "disks";
+    if (!String(inst.disks[0].source ?? "").endsWith(`${proj}zones/${want.zone}/disks/${want.name}`)) return "the boot disk";
     if (inst.canIpForward === true) return "ip forwarding";
     if (inst.labels?.purpose !== "pretest-worker") return "labels";
     const md = Object.fromEntries((inst.metadata?.items ?? []).map((i) => [i.key, i.value]));
-    if (md["pretest-ssh"] !== want.pub || md["enable-oslogin"] !== "FALSE" || md["block-project-ssh-keys"] !== "TRUE" || md["ssh-keys"] !== undefined) return "metadata";
+    if (md["pretest-ssh"] !== want.pub || md["enable-oslogin"] !== "FALSE" || md["block-project-ssh-keys"] !== "TRUE") return "metadata";
+    // (exactly the keys asked for: no startup-script, ssh-keys or anything else a root boot step could act on)
+    if (Object.keys(md).sort().join() !== ["block-project-ssh-keys", "enable-guest-attributes", "enable-oslogin", "pretest-ssh"].join()) return "metadata keys";
     return null;
   }
 
@@ -206,7 +219,16 @@ export function pretestVm(opts = {}) {
     return { dir, pub: fs.readFileSync(join(dir, "id.pub"), "utf8").trim().split(" ").slice(0, 2).join(" ") };
   }
 
-  async function create({ run: runId, shard = 0 }) {
+  // (one create at a time: the capacity check and the insert decided together, so concurrent callers can't both take
+  //  the last free worker)
+  let creating = Promise.resolve();
+  function create(args) {
+    const next = creating.then(() => createOne(args));
+    creating = next.then(() => {}, () => {});
+    return next;
+  }
+
+  async function createOne({ run: runId, shard = 0 }) {
     if (!RUN_ID.test(String(runId ?? "")) || runId.endsWith("-") || !SHARD.test(String(shard))) throw new VmError("bad_form", "run is [a-z0-9][a-z0-9-]{0,30}, shard 0-999 with an optional r");
     const name = `pretest-w-${runId}-${shard}`;
     const cap = await capacity();
@@ -217,7 +239,7 @@ export function pretestVm(opts = {}) {
     try {
       for (const type of o.types) {
         for (const zone of o.zones) {
-          const want = { name, type, pub };
+          const want = { name, type, pub, zone };
           const body = {
             name, machineType: `zones/${zone}/machineTypes/${type}`, canIpForward: false,
             scheduling: { provisioningModel: "SPOT", instanceTerminationAction: "DELETE", automaticRestart: false, onHostMaintenance: "TERMINATE", maxRunDuration: { seconds: String(o.maxRunSeconds) } },
@@ -239,6 +261,7 @@ export function pretestVm(opts = {}) {
             //  rights is neither, and stops here: it means the project isn't as the setup script left it)
             const reason = String(r.json?.error?.errors?.[0]?.reason ?? r.json?.error?.status ?? "");
             if (r.status === 403 && !/quota|rateLimit/i.test(reason)) throw new VmError("rights", `insert ${name}: 403 ${reason.slice(0, 60)}`);
+            if (r.status === 400) throw new VmError("request", `insert ${name}: 400 ${reason.slice(0, 60)}`);
             log({ vm: "insert_refused", name, zone, type, status: r.status, reason: reason.slice(0, 60) });
             continue;
           }
