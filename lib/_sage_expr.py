@@ -434,9 +434,11 @@ def _implied_offset(e, strict, offset=True):
         ce = e.diff(vs[0])
         # (a floating-point number in the coefficients is sound only as a factor common to all of e's (a uniform
         # multiple: (RR(1)/3)*pi*(x - y) + 1 > 0 from x > y), with f's coefficients exact; rounded coefficients
-        # that differ (1.0*x - RR(1)/3*y, from 3*x > y) could make the offset unsound)
+        # that differ (1.0*x - RR(1)/3*y, from 3*x > y) could make the offset unsound; an exact multiple of a
+        # floating-point f has f's own: pi*(x - RR(1)/3*y) + 1 > 0 from x > RR(1)/3*y)
         le = [_inexact_leaves(e.diff(w)) for w in e.variables()]
-        exact = all(l == le[0] for l in le) and not any(_inexact_leaves(f.diff(w)) for w in f.variables())
+        exact = (all(l == le[0] for l in le) and not any(_inexact_leaves(f.diff(w)) for w in f.variables())) or (
+            not _inexact_leaves(c) and le == [_inexact_leaves(f.diff(w)) for w in e.variables()])
         off = offset or (exact and _call("number", ce._s)[0] != "q")
         if sk is not None and ((off and sk > 0) or (sk == 0 and (strict_f or not strict))):
             return True
