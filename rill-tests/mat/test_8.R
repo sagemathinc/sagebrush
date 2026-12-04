@@ -78,3 +78,8 @@ eigen(matrix(c(2, 1, 1, 2), 2), only.values = "yes")
 eigen(matrix(c(2, 1, 1, 2), 2), only.values = NA)
 #-- eigen-unused-argument
 eigen(matrix(c(2, 1, 1, 2), 2), foo = 1)
+#-- eigen-forcing-deep-recursion
+f <- function(n) { if (n == 0) return(1); eigen(1, only.values = f(n - 1) > 0)$values }
+f(600)
+g <- function(n) { if (n == 0) return(TRUE); eigen(1, symmetric = g(n - 1))$values > 0 }
+g(600)

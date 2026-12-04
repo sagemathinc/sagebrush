@@ -185,6 +185,12 @@
    "status": 1,
    "stderr": "Error in eigen(matrix(c(2, 1, 1, 2), 2), foo = 1) : \n  unused argument (foo = 1)\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "eigen-forcing-deep-recursion",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] TRUE\n"
   }
  ],
  "file": "rill-tests/mat/test_8.R",

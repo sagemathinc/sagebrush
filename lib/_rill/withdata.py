@@ -76,8 +76,8 @@ def _closure_frames(calls):
 
 def _pending(sess, base):
     """The calls whose arguments are being evaluated, from the evaluations begun at stack depth base on."""
-    return [k[1] if k[0] == "args" else Forcing(k[1]) for konts in sess.stacks[base:] for k in konts
-            if k[0] in ("args", "forcing")]
+    return [k[1] if k[0] == "args" else Forcing(k[1].forcing) for konts in sess.stacks[base:] for k in konts
+            if k[0] == "args" or k[0] == "callback" and k[1].forcing is not None]
 
 
 def warning_call(sess):

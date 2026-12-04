@@ -110,11 +110,14 @@ class _ErrorCondition:
 
 class Callback:
     """A builtin's suspended work, yielding calls to the evaluator's trampoline."""
-    __slots__ = ("steps", "preserve_visibility")
+    __slots__ = ("steps", "preserve_visibility", "forcing")
 
-    def __init__(self, steps, preserve_visibility=False):
+    def __init__(self, steps, preserve_visibility=False, forcing=None):
         self.steps = steps
         self.preserve_visibility = preserve_visibility
+        # (the builtin's call where its steps only force its own unevaluated formals (force_formal): R forces
+        # them inside that closure, which is a frame of an error's "Calls:" line and names a warning)
+        self.forcing = forcing
 
     @staticmethod
     def call(target, args):
@@ -149,18 +152,14 @@ class Forcing:
 
 
 def force_formal(sess, call, arg):
-    """A LAZY_FORMALS argument, evaluated as R forces it inside the closure `call`."""
+    """A LAZY_FORMALS argument as a builtin's Callback(..., forcing=call) steps force it, `yield from`: its
+    expression goes to the trampoline, so a deep recursion inside it is the evaluator's, not Python's."""
     if not isinstance(arg, LazyArg):
         return arg
-    sess.stacks.append([("forcing", call)])
     seen = len(sess.warnings)
     try:
-        return sess.evaluate(arg.expr)
-    except RError as err:
-        err.pending = (Forcing(call),) + (getattr(err, "pending", None) or ())
-        raise
+        return (yield arg.expr)
     finally:
-        sess.stacks.pop()
         # (a warning raised with no call of its own while `call` was the innermost closure: R names `call`)
         for i in range(seen, len(sess.warnings)):
             if i in sess.forcing_warnings and sess.warnings[i][0] is None:
@@ -273,8 +272,8 @@ class Session:
         from .withdata import PRIMITIVES
         for konts in reversed(self.stacks):
             for k in reversed(konts):
-                if k[0] == "forcing":
-                    return k[1]
+                if k[0] == "callback" and k[1].forcing is not None:
+                    return k[1].forcing
                 if k[0] == "args" and getattr(k[1].fn, "name", None) not in PRIMITIVES:
                     return None
         return None
@@ -593,7 +592,9 @@ class Session:
                         raise
                 except RError as err:
                     if self.scopes:
-                        err.pending = tuple(k[1] for k in konts if k[0] == "args") + (getattr(err, "pending", None) or ())
+                        pending = tuple(k[1] if k[0] == "args" else Forcing(k[1].forcing) for k in konts
+                                        if k[0] == "args" or k[0] == "callback" and k[1].forcing is not None)
+                        err.pending = pending + (getattr(err, "pending", None) or ())
                     if not err.contextualized:
                         self._call_context(err, konts)
                     stop, handler = 0, None
@@ -1230,6 +1231,11 @@ class Session:
                 # (a replacement's value runs as the assignment's, transparent: x[1] <- break; its index
                 # arguments, which run after it, are a call's: x[break] <- 1 finds no loop)
                 opaque = True
+            elif frame[0] == "callback" and frame[1].forcing is not None:
+                # (a builtin forcing its own formal: a closure's call, as R's)
+                opaque = True
+                if closure is None:
+                    closure = frame[1].forcing
             elif frame[0] == "args":
                 kind = self._jump_kind(frame)
                 if kind != "transparent":
