@@ -28,9 +28,19 @@ What R prints, observed:
   complex mean is corrected only when both parts' first means are finite);
   trim takes floor(n * trim) from each end of the sorted values (0.5 or more:
   the median, an odd length's middle element in x's own type), an NA or NaN
-  giving NA, and is an error for complex numbers.  R's mean is a function that dispatches to
+  giving NA, and is an error for complex numbers; a negative trim, -Inf
+  included, trims nothing.  R's mean is a function that dispatches to
   mean.default, which its errors and warnings name (Calls: mean ->
   mean.default).
+- Factors: sum, prod, min, max and range dispatch on their first argument,
+  so a factor there is Summary.factor's error (an ordered factor's sum or
+  prod Summary.ordered's), its call the arguments' values with the factor as
+  its codes; an ordered factor's min, max and range are its extreme levels,
+  as Summary.ordered gives them; a factor's mean is NA with mean.default's
+  warning.
+- na.rm: sum, prod, min and max coerce it to one logical (na.rm = 1 and
+  na.rm = "TRUE" drop NAs; a longer one, or one that coerces to NA, is an
+  error); mean drops NAs only for one TRUE.
 
 Memory (design §8.5): each reserves its whole peak before it computes: the
 one-element result, and for a trimmed mean the sorted copy of x.
@@ -206,12 +216,41 @@ def _first(total, x, op):
 
 # ---------------------------------------------------------------- arguments
 
+# (the strings R reads as TRUE and FALSE when it coerces one to a logical)
+_TRUE_STRINGS = ("TRUE", "true", "True", "T")
+_FALSE_STRINGS = ("FALSE", "false", "False", "F")
+
+
+def truth(v):
+    """One element as R coerces it to a logical: True, False, or None where R can't (an NA, an NaN, a string
+    other than R's TRUE and FALSE spellings, or not an atomic vector).  A factor is its code."""
+    if not isinstance(v, RVector) or len(v.data) != 1:
+        return None
+    x = v.data[0]
+    if x is None:
+        return None
+    if v.type == "logical":
+        return x
+    if v.type in ("integer", "double"):
+        return None if x != x else x != 0
+    if v.type == "complex":
+        return None if x.real != x.real or x.imag != x.imag else x != 0
+    if v.type == "character":
+        return True if x in _TRUE_STRINGS else (False if x in _FALSE_STRINGS else None)
+    return None
+
+
 def _na_rm(args, call):
+    """na.rm as sum, prod, min and max read it (R 4.5.3): one value coerced to a logical, so na.rm = 1 and
+    na.rm = "TRUE" are TRUE; a longer one and one that coerces to NA are errors."""
     for name, v in args:
         if name == "na.rm":
-            if isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None:
-                return v.data[0]
-            raise NotSupported("na.rm = other than TRUE or FALSE")
+            if isinstance(v, RVector) and len(v.data) > 1:
+                raise RError("'length = %d' in coercion to 'logical(1)'" % len(v.data), call)
+            flag = truth(v)
+            if flag is None:
+                raise RError("NA in coercion to boolean", call)
+            return flag
     return False
 
 
@@ -240,6 +279,32 @@ def _complex_na(e):
 
 def _top(vs):
     return max((v.type for v in vs), key=RANK.get, default="integer")
+
+
+def factor_summaries(sess, call, args, fn, others=("na.rm",)):
+    """A factor in a summary: Summary.factor's error with its call as factor_dispatch writes it, or, where that
+    can't (an ordered factor's min, max or range, a factor after the first argument), the Summary group's method
+    as factor_summary fits it; None when no factor is involved."""
+    from .factors import is_factor
+    if not any(is_factor(v) for _, v in args):
+        return None
+    from .sumfactor import factor_dispatch
+    try:
+        factor_dispatch(call, args, fn, others)
+    except NotSupported:
+        pass
+    if fn == "range" and _arg_named(args, "finite"):
+        # (with finite =, a factor first that factor_dispatch didn't answer is refused; otherwise range() doesn't
+        # dispatch on a factor at all, and a Date first is range.Date's: R 4.5.3, a factor as na.rm included)
+        dots = [v for name, v in args if name not in others]
+        if dots and is_factor(dots[0]):
+            raise NotSupported("range() of a factor with finite =")
+        return None
+    return factor_summary(sess, call, args, fn)
+
+
+def _arg_named(args, name):
+    return any(n == name for n, _ in args)
 
 
 # ---------------------------------------------------------------- sum and prod
@@ -355,7 +420,7 @@ def sum_(sess, call, args):
     """Each argument summed on its own (exactly for integers, in extended precision for doubles), then the
     arguments' sums added in a double, or as integers while every running total fits (R 4.5.3:
     sum(0.1, 0.2, 0.3) is not 0.6, sum(1L, 2147483647L, -5L) is a double)."""
-    factor_summary(sess, call, args, "sum")
+    factor_summaries(sess, call, args, "sum")
     na_rm = _na_rm(args, call)
     vs = _values(args, "sum")
     t = _top(vs)
@@ -485,7 +550,7 @@ def _fold(part, total, own_first):
 def prod(sess, call, args):
     """Each argument's product on its own, in extended precision, then the arguments' products multiplied in a
     double (R 4.5.3: prod(1e200, 1e200, 1e-200) is Inf)."""
-    factor_summary(sess, call, args, "prod")
+    factor_summaries(sess, call, args, "prod")
     na_rm = _na_rm(args, call)
     vs = _values(args, "prod")
     t = _top(vs)
@@ -516,7 +581,7 @@ def _num_str(x, vtype):
 
 
 def _extreme(sess, call, args, which):
-    f = factor_summary(sess, call, args, which)
+    f = factor_summaries(sess, call, args, which)
     if f is not None:
         return f
     na_rm = _na_rm(args, call)
@@ -617,20 +682,31 @@ def mean(sess, call, args):
         if name == "x":
             x = v
         elif name == "trim":
-            if not (isinstance(v, RVector) and v.type in ("integer", "double") and len(v.data) == 1 and v.data[0] is not None):
-                raise NotSupported("mean(trim =) other than one number")
-            trim = float(v.data[0])
+            trim = v
         elif name == "na.rm":
-            na_rm = _na_rm([(name, v)], call)
+            # (mean.default drops NAs only for one TRUE: any other na.rm, 1 and "TRUE" included, keeps them,
+            # R 4.5.3, unlike sum's coercion)
+            na_rm = isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is True
         else:
             raise NotSupported("mean() with other arguments")
-    if not isinstance(x, RVector) or x.type == "character" or _is_factor(x):
+    from .factors import is_factor
+    # (a factor is not numeric only while its codes are integers: arithmetic between a factor and an ordered one
+    # leaves doubles, whose mean R takes, R 4.5.3; and the trim is read only after this check, so mean(factor("a"),
+    # trim = NA) is NA with the warning)
+    if not isinstance(x, RVector) or x.type == "character" or (is_factor(x) and x.type == "integer"):
         if x is NULL or isinstance(x, RVector):
             sess.warn("argument is not numeric or logical: returning NA", _method_call(call))
             return RVector("double", [None])
         raise NotSupported("mean() of this kind of value")
-    if trim != trim or trim < 0:
-        raise NotSupported("mean() with a negative trim")
+    if not isinstance(trim, float):
+        if not (isinstance(trim, RVector) and trim.type in ("integer", "double") and len(trim.data) == 1
+                and trim.data[0] is not None):
+            raise NotSupported("mean(trim =) other than one number")
+        trim = float(trim.data[0])
+    if trim != trim:
+        raise NotSupported("mean(trim = NaN)")
+    # (a negative trim, -Inf included, trims nothing: mean(1:3, trim = -0.1) is 2, R 4.5.3)
+    trim = max(trim, 0.0)
     data = x.data
     cplx = x.type == "complex"
     if cplx:
