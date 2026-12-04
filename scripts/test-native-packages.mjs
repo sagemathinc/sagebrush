@@ -102,6 +102,15 @@ writeFileSync(published, "someone else's addon");
 assert.throws(() => publish(two, npmStub), /native-linux-arm64-gnu@0\.11\.0 is on npm with an addon of sha256 [0-9a-f]{64}, not this run's/); n++;
 copyFileSync(addon, published);
 assert.deepEqual(publish(two, npmStub)[1], ["@sagebrush/native-linux-arm64-gnu", "present"]); n++;
+// a published package whose tarball can't be read is never "present": a failing npm pack, and a pack naming a file
+// outside its destination (a "/" in the filename, pointing at a real tarball of this run's own bytes, so only the
+// refusal of the slash can make it fail), both leave no hash, and the release throws
+const outside = `d=$4; mkdir -p "$d/../x/package" && cp ${JSON.stringify(published)} "$d/../x/package/sagebrush.node" && (cd "$d/../x" && tar -czf ../p.tgz package); echo '[{"filename":"../p.tgz"}]'; exit 0`;
+for (const [label, packLine] of [["npm pack fails", "exit 1"], ["a filename with a slash", outside]]) {
+  const stub = join(t, `npm-${label.replace(/\W+/g, "-")}`);
+  writeFileSync(stub, `#!/bin/sh\n[ "$1" = view ] && { echo 0.11.0; exit 0; }\n[ "$1" = pack ] && { ${packLine}; }\nexit 0\n`, { mode: 0o755 });
+  assert.throws(() => publish(two, stub), /is on npm with an addon of sha256 null, not this run's/, label); n++;
+}
 // npm's E409 for a version it holds staged is "held", as the release step's pub() treats it (SEC N2)
 const heldStub = join(t, "npm-held");
 writeFileSync(heldStub, "#!/bin/sh\n[ \"$1\" = view ] && exit 1\necho 'npm error code E409' >&2\necho 'npm error Cannot publish over previously staged version 0.11.0' >&2\nexit 1\n", { mode: 0o755 });
