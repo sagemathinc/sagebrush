@@ -395,5 +395,13 @@ try {
   rmSync(dir, { recursive: true, force: true });
 }
 
+// the image builder boots ONE named base image (pretest-base-*), never the family: a family is chosen freely when an
+// image is made and IAM conditions see only names (sec2's C1 on pretest-ops-setup.sh)
+{
+  const b = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "ci", "pretest", "image", "build.sh"), "utf8");
+  ok(!/--image-family/.test(b) && /--image="\$BASE_IMAGE"/.test(b) && b.includes("^pretest-base-[a-z0-9-]+$") && b.indexOf("BASE_IMAGE=") < b.indexOf("compute instances create"),
+    "build.sh: the builder boots --image=<a pretest-base-* name>, resolved and checked before the create, never --image-family");
+}
+
 console.log(failures ? `${failures} failed` : "all passed");
 process.exit(failures ? 1 : 0);
