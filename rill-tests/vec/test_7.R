@@ -218,3 +218,14 @@ for (fin in c(TRUE, FALSE)) for (nr in list(TRUE, FALSE, NULL)) for (x in list(a
   r2 <- if (is.null(nr)) range(finite = fin, x, as.Date(10)) else range(finite = fin, x, as.Date(10), na.rm = nr)
   print(r2)
 }
+#-- range-finite-first-date-as-before
+as.numeric(range(finite = TRUE, 2, as.Date(c(0, 3))))
+as.numeric(range(finite = TRUE, NULL, as.Date(c(0, 3))))
+as.numeric(range(finite = TRUE, 2, as.Date(c(0, 3, Inf))))
+as.numeric(range(finite = FALSE, as.Date(c(NA_real_, NaN))))
+as.numeric(range(finite = c(yes = TRUE), as.Date(c(0, NA, 3))))
+as.numeric(range(finite = c(yes = TRUE), as.Date(c(0, NA, 3, Inf))))
+as.numeric(range(finite = TRUE, as.Date(c(NA, Inf))))
+tryCatch(range(finite = TRUE, as.Date(0), "invalid date", na.rm = "TRUE"), error = function(e) 99L)
+#-- range-finite-first-date-na-rm-string-refused
+as.numeric(range(finite = TRUE, as.Date(c(0, NA, 3, Inf)), na.rm = "TRUE"))
