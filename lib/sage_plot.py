@@ -1608,13 +1608,18 @@ def animate(frames, **kwds):
     return Animation(frames, **kwds)
 
 
-def show(obj, **options):
-    """Show a picture (or print anything else).
+def show(obj, *more, **options):
+    """Show a picture or display the positional values together.
 
     EXAMPLES::
 
         sage: show(plot(x, (x, 0, 1)))  # random
+        sage: show(1, 2)
+        1 2
     """
+    if more:
+        from sage_all import show as sage_show
+        return sage_show(obj, *more, **options)
     if isinstance(obj, Animation):
         return obj.show(**options)
     if isinstance(obj, (Graphics, GraphicsArray)):

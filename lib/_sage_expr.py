@@ -4566,6 +4566,9 @@ def log(v, b=None, base=None):
         if b is not None:
             raise TypeError("log() got both b and base")
         b = base
+    ff = _sys.modules.get("_sage_ff")
+    if ff is not None and isinstance(v, (ff.IntegerMod, ff.FiniteFieldElement)):
+        return v.log() if b is None else v.log(b)
     if b is None:
         return _log1(v)
     if isinstance(v, int) and isinstance(b, int) and v > 0 and b > 1:

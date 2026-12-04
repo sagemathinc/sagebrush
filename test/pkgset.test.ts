@@ -323,6 +323,15 @@ test("an optional package imports after sys.path, the library and bundled packag
   assert.equal(await run("import hello, hello.sub\nprint(hello.GREETING, hello.sub.X, hello.__file__.startswith('/$pyjs/optional/'))", s), "hi 2 True\n");
 });
 
+test("an admitted level-107 package can show two positional values", async () => {
+  const s = makeSet([{
+    ...hello, level: 107,
+    files: { ...hello.files, "py/hello/__init__.py": "from sage_plot import show\nshow(1, 2)\n" },
+  }]);
+  const code = "import builtins\nbuiltins.__pyjs_display__ = lambda value: print(repr(value))\nimport hello";
+  assert.equal(await run(code, s), "1 2\n");
+});
+
 test("while a grading allowance is armed, pandas doesn't import, itself or through a package that requires it; other packages do, and without the allowance pandas does", async () => {
   const pd: Pkg = { name: "pandas", modules: ["pandas", "pandas.sub"], files: { "py/pandas/__init__.py": "X = 1\n", "py/pandas/sub.py": "Y = 2\n" } };
   const uses: Pkg = { name: "uses", modules: ["uses"], files: { "py/uses.py": "import pandas\nZ = pandas.X\n" }, requires: ["@sagebrush/pandas@0.1.0"] };
