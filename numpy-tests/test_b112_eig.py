@@ -205,6 +205,27 @@ for A in ([[nan]], [[inf]], [[-inf]], [[1.0, nan], [0, 1]], [[inf, 0], [0, 1]], 
     r = run("rank nonfinite", lambda: L.matrix_rank(A))
     if r is not None:
         print("rank", r)
+# hermitian=True: NumPy's eigh of the lower triangle, where a NaN or an Inf makes LAPACK's iteration fail or pass NaNs
+# through as it goes; Sagebrush refuses them all (as master did), never a rank or a pinv read from NaN eigenvalues
+# (Codex review of 55d40b71). Where NumPy raises, the same error; where it computes, refused or NumPy's value
+for A in ([[1.0, 2, 3], [2, nan, 1], [3, 1, 0]], S3 + np.diag([nan, 0, 0]), np.where(np.eye(3, k=-2) + np.eye(3, k=2) > 0, inf, S3),
+          np.where(np.eye(3, k=-2) + np.eye(3, k=2) > 0, -inf, S3)):
+    A = np.array(A)
+    r = run("rank hermitian nonfinite", lambda: L.matrix_rank(A, hermitian=True))
+    if r is not None:
+        print("rank hermitian", r)
+    r = run("pinv hermitian nonfinite", lambda: L.pinv(A, hermitian=True))
+    if r is not None:
+        print("pinv hermitian", r.tolist())
+    r = run("svd hermitian nonfinite", lambda: L.svd(A, compute_uv=False, hermitian=True))
+    if r is not None:
+        print("svd hermitian", r.tolist())
+for A, want in (([[1.0, nan], [nan, 1]], 0), ([[1.0, 2], [nan, 1]], 0)):
+    try:
+        got = L.matrix_rank(np.array(A), hermitian=True) == want
+    except L.LinAlgError:
+        got = True
+    print("rank hermitian of a NaN off the diagonal: refused or NumPy's", want, got)
 # U and Vh of an Inf: permutations (dbdsqr's sort of the scaled diagonal) when the Infs are on the diagonal, NaN for
 # an Inf off it in a 2 x 2 (but the swap for Vh with the Infs in the first column), a row or a column; pinv follows
 # (0 or NaN)

@@ -401,6 +401,13 @@ def _svd_checked(a, full_matrices=True, compute_uv=True, hermitian=False):
         f = _float(a)
         if f.ndim >= 2 and not _L.allfinite(f):
             return _svd_nonfinite(f, full_matrices, compute_uv)
+    else:
+        # (hermitian=True: NumPy's eigh of the lower triangle, where a NaN or an Inf makes LAPACK's iteration fail or
+        # pass NaNs (or, for a NaN on a 2 x 2's diagonal, finite numbers) through, as its iteration goes: refused, as
+        # NumPy may and master did, never a rank or a pseudo-inverse read from them (Codex review of 55d40b71))
+        f = _float(a)
+        if f.ndim >= 2 and f.shape[-1] >= 2 and not _L.allfinite(_np.tril(f)):
+            raise LinAlgError("Eigenvalues did not converge")
     return _svd(a, full_matrices, compute_uv, hermitian)
 
 
