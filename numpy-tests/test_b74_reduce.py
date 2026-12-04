@@ -459,3 +459,23 @@ want = [8176, 8177, 14874, 14875] if sys.implementation.name != "cpython" else [
 print("nanmin broadcast operand where ones_like (KNOWN): each side's recorded -0.0 positions:", got == want)
 if got != want:
     sys.exit("the ones_like-mask KNOWN row of test_b74_reduce.py changed (%s): it needs re-review" % got)
+
+# Wide integer initial= and dtype= (Codex review of c3d6c88f): initial packed as the scalar itself and a scalar result of
+# dtype kept, so values past 2**53 are exact; and a comparison's where= mask converted before its missing-loop refusal
+def show(label, f):
+    try:
+        print(label, repr(f()))
+    except Exception as e:
+        print(label, type(e).__name__, e)
+show("wide initial sum", lambda: np.sum(np.array([-2**53]), initial=2**53 + 1))
+show("wide initial add.reduce", lambda: np.add.reduce(np.array([-2**53]), initial=2**53 + 1))
+show("wide initial uint64", lambda: np.sum(np.array([1], dtype=np.uint64), initial=2**63 + 1))
+show("dtype initial add.reduce", lambda: np.add.reduce(np.array([2**53]), dtype=np.int64, initial=1))
+show("dtype initial sum", lambda: np.sum(np.array([2**53]), dtype=np.int64, initial=1))
+o = np.array(91.)
+show("cmp mask int", lambda: np.equal.reduce(np.array([2, 3]), initial=None, where=np.array([1, 0]), out=o))
+class _Bad:
+    def __bool__(self):
+        raise RuntimeError("mask conversion failed")
+show("cmp mask bool error", lambda: np.equal.reduce(np.array([2, 3]), initial=None, where=[_Bad(), False], out=o))
+print("out kept", o)

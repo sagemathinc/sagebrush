@@ -980,7 +980,8 @@ def _pack(v, dt):
         info = iinfo(dt)
         if not info.min <= x <= info.max:
             raise OverflowError("Python integer %d out of bounds for %s" % (x, dt.name))
-        return array(x, dtype=dt)[()]
+        # (the scalar itself, not through an array: an int64 or uint64 scalar holds its Python int exactly, past 2**53)
+        return dt.type(x)
     if v is None:
         return array(complex(nan, nan) if k == "c" else nan, dtype=dt)[()]
     if isinstance(v, (list, tuple)):
@@ -1202,7 +1203,10 @@ class ufunc:
                 self._loop(dtype)  # (a loop the ufunc doesn't have refused first, as NumPy's)
             elif isinstance(out, ndarray) and self._op in _BOOL_OUT and self._op not in ("logical_and", "logical_or", "logical_xor") \
                     and asarray(a).dtype.kind != "b":
-                # (a comparison's bool output: NumPy's refusal, B74)
+                # (a comparison's bool output: NumPy's refusal, B74; but a where= mask is converted first, as NumPy's
+                # order: an int mask's 'Cannot cast ... according to the rule 'safe'' or a truth value's own error)
+                if where is not True:
+                    _where_mask(asarray(a), where, axis)
                 raise _UFuncTypeError("ufunc '%s' did not contain a loop with signature matching types (%s, %s) -> None"
                                       % (self.__name__, _dtype_class(bool_), _dtype_class(asarray(a).dtype)))
             elif isinstance(out, ndarray) and self._op in ("logical_and", "logical_or", "logical_xor"):
@@ -1313,9 +1317,11 @@ class ufunc:
                 # (sum promotes small ints to int64 and bools to int: the
                 # accumulator is dtype, where an int sum wraps as it does
                 # here, and a bool sum is True if any is)
-                r = asarray(r).astype(dt)
-                if r.ndim == 0:
-                    r = r[()]
+                # (a scalar already of dt kept as it is: a wide int64 result past 2**53 never goes through array storage)
+                if not (isinstance(r, generic) and r.dtype == dt):
+                    r = asarray(r).astype(dt)
+                    if r.ndim == 0:
+                        r = r[()]
             return r
         if dtype is None and self._op in ("add", "multiply") and a.dtype.kind in "biu" and a.dtype.itemsize < 8:
             # (bools and small ints reduced in the default integer, as sum's (B74): int8 [127, 127] from 1 is 255)
