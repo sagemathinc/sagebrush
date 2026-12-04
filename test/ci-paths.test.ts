@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { prSample, SLOW, sampleSkip, slowSkip } from "./slow-tests";
 
 // scripts/ci-paths.mjs, replayed on file lists (CI_PATHS_FILES): which suites
@@ -1006,6 +1006,104 @@ test("the pin's own merge queue group (its whole diff is wasm/pins.json): no tes
     const f = classify([...files], "", { ...env });
     assert.equal(f.pin_group, "false", `${files.join()} ${JSON.stringify(env)}`);
     if (full) assert.equal(f.full, full, `${files.join()} ${JSON.stringify(env)}`);
+  }
+  // (stacked: the pin's own diff from base_sha is wasm/pins.json, but the entries below it change source, so its whole
+  // diff from master doesn't: the full tier and the census run, since a green head merges every entry under it)
+  const target = join(dir, "target.txt");
+  writeFileSync(target, "engine/poly/src/lib.rs\nwasm/pins.json\n");
+  const stacked = classify(["wasm/pins.json"], "", { ...group, CI_PATHS_TARGET_FILES: target });
+  assert.deepEqual([stacked.pin_group, stacked.full, stacked.census, stacked.engine_full], ["false", "true", "true", "true"]);
+});
+
+test("the pin group in a real repository: its diff from master's merge-base decides, not its diff from base_sha", () => {
+  const repo = mkdtempSync(join(tmpdir(), "ci-paths-repo-"));
+  const g = (...args: string[]) => {
+    const r = spawnSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", ...args], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trim();
+  };
+  const commit = (path: string, text: string) => {
+    mkdirSync(join(repo, path, ".."), { recursive: true });
+    writeFileSync(join(repo, path), text);
+    g("add", path);
+    g("commit", "-q", "-m", `add ${JSON.stringify(path)}`);
+    return g("rev-parse", "HEAD");
+  };
+  g("init", "-q");
+  const master = commit("README.md", "a\n");
+  const below = commit("engine/poly/src/lib.rs", "// a queued entry's source change\n");
+  const pins = commit("wasm/pins.json", "{}\n");
+  const run = (masterTip: string | null, baseRef: string | null = "refs/heads/master") => {
+    if (masterTip) g("update-ref", "refs/remotes/origin/master", masterTip);
+    else g("update-ref", "-d", "refs/remotes/origin/master");
+    const event = join(dirname(repo), `${basename(repo)}-event.json`);
+    const group: Record<string, string> = { base_sha: below, head_sha: pins };
+    if (baseRef) group.base_ref = baseRef;
+    writeFileSync(event, JSON.stringify({ merge_group: group }));
+    const r = spawnSync(process.execPath, [script], {
+      cwd: repo, encoding: "utf8",
+      env: { ...process.env, CI_PATHS_FILES: "", CI_PATHS_TARGET_FILES: "", GITHUB_EVENT_NAME: "merge_group", GITHUB_EVENT_PATH: event,
+        GITHUB_SHA: pins, GITHUB_REF: "refs/heads/gh-readonly-queue/master/pr-2-x", CI_PR_LABELS: "", CI_PATHS_PINS: "current" },
+    });
+    assert.equal(r.status, 0, r.stderr);
+    return Object.fromEntries(r.stdout.trim().split("\n").map((l) => l.split("=") as [string, string]));
+  };
+  // (stacked on an entry that master doesn't have yet: the whole tier)
+  const stacked = run(master);
+  assert.deepEqual([stacked.pin_group, stacked.full, stacked.census], ["false", "true", "true"]);
+  // (the entry below landed, so master is the group's base: the pins alone, the fast path)
+  const alone = run(below);
+  assert.deepEqual([alone.pin_group, alone.census], ["true", "false"]);
+  // (a queued entry below that adds only a file named one space: its name is read whole, so the group is stacked)
+  const spaced = (() => {
+    g("checkout", "-q", "-b", "spaced", master);
+    const spaceEntry = commit(" ", "x\n");
+    const spacePins = commit("wasm/pins.json", "{}\n");
+    g("checkout", "-q", "-");
+    return { spaceEntry, spacePins };
+  })();
+  {
+    g("update-ref", "refs/remotes/origin/master", master);
+    const event = join(dirname(repo), `${basename(repo)}-space-event.json`);
+    writeFileSync(event, JSON.stringify({ merge_group: { base_sha: spaced.spaceEntry, head_sha: spaced.spacePins, base_ref: "refs/heads/master" } }));
+    g("checkout", "-q", spaced.spacePins);
+    const r = spawnSync(process.execPath, [script], {
+      cwd: repo, encoding: "utf8",
+      env: { ...process.env, CI_PATHS_FILES: "", CI_PATHS_TARGET_FILES: "", GITHUB_EVENT_NAME: "merge_group", GITHUB_EVENT_PATH: event,
+        GITHUB_SHA: spaced.spacePins, GITHUB_REF: "refs/heads/gh-readonly-queue/master/pr-3-x", CI_PR_LABELS: "", CI_PATHS_PINS: "current" },
+    });
+    g("checkout", "-q", pins);
+    assert.equal(r.status, 0, r.stderr);
+    const o = Object.fromEntries(r.stdout.trim().split("\n").map((l) => l.split("=") as [string, string]));
+    assert.deepEqual([o.pin_group, o.full, o.census], ["false", "true", "true"], "a whitespace-only name below the pins");
+  }
+  // (a tag named like the target can't stand in for it: a tag origin/master at the queued entry, master below it)
+  g("tag", "origin/master", below);
+  const shadowed = run(master);
+  g("tag", "-d", "origin/master");
+  assert.deepEqual([shadowed.pin_group, shadowed.full, shadowed.census], ["false", "true", "true"], "a tag named origin/master");
+  // (nor can a tag spelled like the full ref, refs/tags/refs/remotes/origin/master, when the target ref is missing:
+  // only the exact ref counts, so there is no fast path)
+  g("update-ref", "-d", "refs/remotes/origin/master");
+  g("tag", "refs/remotes/origin/master", below);
+  {
+    const event = join(dirname(repo), `${basename(repo)}-tag-event.json`);
+    writeFileSync(event, JSON.stringify({ merge_group: { base_sha: below, head_sha: pins, base_ref: "refs/heads/master" } }));
+    const r = spawnSync(process.execPath, [script], {
+      cwd: repo, encoding: "utf8",
+      env: { ...process.env, CI_PATHS_FILES: "", CI_PATHS_TARGET_FILES: "", GITHUB_EVENT_NAME: "merge_group", GITHUB_EVENT_PATH: event,
+        GITHUB_SHA: pins, GITHUB_REF: "refs/heads/gh-readonly-queue/master/pr-4-x", CI_PR_LABELS: "", CI_PATHS_PINS: "current" },
+    });
+    assert.equal(r.status, 0, r.stderr);
+    const o = Object.fromEntries(r.stdout.trim().split("\n").map((l) => l.split("=") as [string, string]));
+    assert.deepEqual([o.pin_group, o.full, o.census], ["false", "true", "true"], "a tag spelled refs/remotes/origin/master");
+  }
+  g("tag", "-d", "refs/remotes/origin/master");
+  // (fails closed: with no origin/master to take a merge-base from, or no base_ref in the event, no fast path, even
+  // where the group's own diff from base_sha is the pins alone)
+  for (const [tip, baseRef] of [[null, "refs/heads/master"], [below, null]] as const) {
+    const unread = run(tip, baseRef);
+    assert.deepEqual([unread.pin_group, unread.full, unread.census], ["false", "true", "true"], `${tip} ${baseRef}`);
   }
 });
 
