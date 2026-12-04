@@ -860,6 +860,28 @@ def poly_hash(terms):
     return hash(frozenset((m, hash(c)) for m, c in t.items()))
 
 
+def _sylvester_resultant(f, g, B):
+    """Res(f, g) for coefficient lists f, g (constant first) over the ring B:
+    the determinant of the Sylvester matrix, division-free where B needs it."""
+    while f and not f[-1]:
+        f = f[:-1]
+    while g and not g[-1]:
+        g = g[:-1]
+    if not f or not g:
+        return B(0)
+    m, n = len(f) - 1, len(g) - 1
+    if m == 0:
+        return B(f[0]) ** n
+    if n == 0:
+        return B(g[0]) ** m
+    rows = []
+    for i in range(n):
+        rows.append([B(0)] * i + [B(c) for c in reversed(f)] + [B(0)] * (n - 1 - i))
+    for i in range(m):
+        rows.append([B(0)] * i + [B(c) for c in reversed(g)] + [B(0)] * (m - 1 - i))
+    return _sa().matrix(B, rows).det()
+
+
 class Polynomial:
     """An element of ZZ[x] or QQ[x].
 
@@ -1721,11 +1743,10 @@ class Polynomial:
             SagebrushMemoryError
         """
         from _sagebrush_lib import poly
-        t = type(other)
-        for k in poly._QCLEAR_FRACTIONS:
-            if t is k:
-                # (a Python Fraction is not a Sage number: Sage refuses it here)
-                raise TypeError("the resultant needs a polynomial in %s or a Sage number" % self._ring._name)
+        import fractions
+        if type(other) is fractions.Fraction:
+            # (a Python Fraction is not a Sage number: Sage refuses it here)
+            raise TypeError("the resultant needs a polynomial in %s or a Sage number" % self._ring._name)
         o = self._coerce(other)
         if o is None:
             r = self._resultant_in_ring_of(other)
@@ -1750,22 +1771,25 @@ class Polynomial:
 
     def _resultant_in_ring_of(self, other):
         """The resultant with a polynomial in the same variable over another
-        base ring (GF(p), RR, ...), in that polynomial's ring, as Sage's
-        coercion takes it; None for anything else."""
+        base ring (GF(p), Z/n, RR, a number field, ...), in that polynomial's
+        ring, as Sage's coercion takes it; None for anything else."""
         try:
             P = other.parent()
             if str(P.gen()) != self._ring._name:
+                return None
+            B = P.base_ring()
+            if self._ring._base is QQ and B.characteristic() != 0:
+                # (QQ has no coercion into a ring of positive characteristic)
                 return None
             mine = P(self.list())
         except (AttributeError, TypeError, ValueError, ArithmeticError):
             return None
         try:
             return mine.resultant(other)
-        except AttributeError:
-            # (a ring whose polynomials have no resultant, such as RR's: the
-            # exact resultant of the coefficients, in that ring's base)
-            exact = Polynomial(self._qq_ring(), [QQ(c) for c in other.list()])
-            return P.base_ring()(self.resultant(exact))
+        except (AttributeError, NotImplementedError, TypeError, ArithmeticError):
+            # (a ring whose polynomials have no resultant of their own, or
+            # only over a field: the Sylvester determinant over the base)
+            return _sylvester_resultant(mine.list(), other.list(), B)
 
     def discriminant(self):
         """The discriminant.

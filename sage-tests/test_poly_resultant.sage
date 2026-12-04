@@ -48,6 +48,13 @@ rows = [
     lambda: (x + 1).resultant(PolynomialRing(GF(5), 'x').gen() - 1),
     lambda: (x**2 + 5*x + 1).resultant(PolynomialRing(GF(5), 'x').gen() - 2),
     lambda: (x + 1).resultant(__import__('fractions').Fraction(1, 2)),
+    lambda: (x + 1).resultant(PolynomialRing(Zmod(8), 'x').gen() + 2),
+    lambda: (x**2 + 3).resultant(PolynomialRing(Zmod(8), 'x').gen() + 2),
+    lambda: (x + 1).resultant(PolynomialRing(QuadraticField(2), 'x').gen() + 2),
+    lambda: (x**2 - 3).resultant(PolynomialRing(QuadraticField(2), 'x').gen() + QuadraticField(2).gen()),
+    lambda: (x + 1).resultant(QQ(1)/2),
+    lambda: (y + 1).resultant(PolynomialRing(GF(5), 'x').gen() + 2),
+    lambda: (x + 2**53 + 1).resultant(PolynomialRing(RR, 'x').gen() + 2**53),
 ]
 for r in rows:
     show(r)

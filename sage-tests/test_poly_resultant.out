@@ -29,3 +29,10 @@ TypeError
 3 Finite Field of size 5
 0 Finite Field of size 5
 TypeError
+1 Ring of integers modulo 8
+7 Ring of integers modulo 8
+1 Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+-1 Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+1/2 Rational Field
+TypeError
+0.000000000000000 Real Field with 53 bits of precision
