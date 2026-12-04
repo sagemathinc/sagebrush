@@ -4854,6 +4854,9 @@ def genfromtxt(fname, dtype=float, comments="#", delimiter=None, skip_header=0, 
             if c in cols:
                 convs[cols.index(c)] = f
         else:
+            # (NumPy reads its converter list first: a column past the row is IndexError's
+            # "list index out of range", not the assignment's)
+            convs[c]
             convs[c] = f
     out = []
     for fields in kept:
