@@ -291,6 +291,24 @@ test("all.equal() refuses a NaN or NA tolerance or scale", () => {
   }
 });
 
+// (an operator given as FUN by name finds R's own through the default and formula methods, which R calls with the
+// group's values alone; one that needs another operand is refused, never a host error or a value, R 4.5.3 errors)
+test("aggregate() refuses an operator FUN that needs another operand", () => {
+  for (const op of ["!=", "$<-", "%*%", "%in%", "&", "<", "<=", "==", ">", ">=", "names<-", "|"]) {
+    // (by name with the operator bound to another function; as a symbol bound to a value that isn't one)
+    for (const [mask, call] of [["sum", 'aggregate(1:2, list(g = 1:2), FUN = "OP")'],
+                                ["sum", 'aggregate(y ~ g, data.frame(y = 1:2, g = 1:2), FUN = "OP")'],
+                                ["3", "aggregate(1:2, list(g = 1:2), FUN = `OP`)"],
+                                ["3", "aggregate(data.frame(y = 1:2), list(g = 1:2), FUN = `OP`)"]]) {
+      const src = "`" + op + "` <- " + mask + "; tryCatch(" + call.replace("OP", op) + ", error = function(e) 0)";
+      const r = rill(src, ROOT);
+      assert.equal(r.status, 1, src);
+      assert.equal(r.stdout, "", src);
+      assert.equal(r.stderr, `Error: Sagebrush's R doesn't support aggregate(FUN = ${op}) yet\n`, src);
+    }
+  }
+});
+
 test("§9: through the CLI too, each variant prints nothing to stdout and makes no file", () => {
   const dir = mkdtempSync(join(tmpdir(), "rill-variants-"));
   try {
@@ -1247,6 +1265,13 @@ cases = {
   # (NULL removes a column: the list and names without it, bounded by d's two, reserved even for a name d lacks,
   # which leaves d as it is)
   "d$nope <- NULL": 2 * 8 + 2 * 136,
+  # (aggregate, in two steps: first the groups (each row's combined key, at most a double; the rows sorted and the
+  # groups' starts, an index each; the vector's codes and its tables of distinct values, aggregate.TABLE_ROW_BYTES
+  # a row), then, the larger, FUN's results: 50 groups of one row, each result's value (at most a string), its
+  # coerced copy (at most a double) and three slots, the sorted rows and starts still held, one group's rows of the
+  # widest column, and the grouping column)
+  "aggregate(x, list(j), length)": 50 * 136 + 50 * 64 + 150 * 8 + 100 * 32 + 50 * 32 + 50 * 32,
+  "aggregate(z ~ j, FUN = length)": 50 * 136 + 50 * 64 + 150 * 8 + 100 * 32 + 50 * 64 + 50 * 32,
   # (merge: the plan, merge.PLAN_COL_BYTES a column; then each row's key, a double, and merge.KEY_ROW_BYTES a row;
   # then, the largest, the result: 50 rows of one double column and their automatic row names, each row's sort key
   # (a double) and merge.PAIR_BYTES, the column's PLAN_COL_BYTES, and the plan and the first step's KEY_ROW_BYTES a
@@ -2420,6 +2445,212 @@ print(json.dumps([max(samples) - base, 20000 * mem.ELEMENT_BYTES["double"] + 200
   if (got === null) return;
   const [held, reserved] = got;
   assert.ok(held <= reserved, `prop.table(t, 1) of 20,000 cells: held ${held} bytes, reserved ${reserved}`);
+});
+
+// aggregate()'s two steps: with 20,000 groups of a string, a double and an integer, and two columns, the memory it
+// really holds while it groups the rows and while FUN runs (the engine's live heap after full collections, sampled
+// at its tables' and results' building) stays within each step's reservation
+test("§8.5: aggregate() holds no more than it reserves, in each of its two steps", () => {
+  const got = py(`
+import json, sys, builtins
+from _rill import mem, aggregate as A
+from _rill.eval import Session
+from _rill.parse import parse
+used = getattr(sys, "_sagebrush_heap_used", None)
+if used is None or used() is None:
+    raise SystemExit(print(json.dumps(None)))
+s = Session(lambda t: None, lambda t: None)
+for src in ["x <- (1:20000) + 0.5", "y <- (1:20000) * 2L", 'ch <- paste0("k", 20000:1)', "d <- data.frame(x, y)",
+            "b <- list(ch, x, y)"]:
+    s.evaluate(parse(src)[0])
+e = parse("aggregate(d, b, sum)")[0]
+s.evaluate(e)
+step, held, reserved = [0], {1: [], 2: []}, {1: 0, 2: 0}
+real_groups, real_enter = A._groups, mem.Reservation.__enter__
+def groups(*a):
+    step[0] = 1
+    try:
+        return real_groups(*a)
+    finally:
+        step[0] = 2
+def enter(self):
+    if step[0] and not reserved[step[0]]:
+        reserved[step[0]] = self.nbytes
+    return real_enter(self)
+calls = [0]
+def sampled(f):
+    def run(*a, **k):
+        r = f(*a, **k)
+        calls[0] += 1
+        if step[0] and (step[0] == 1 or f is not builtins.len or calls[0] % 2000 == 0):
+            held[step[0]].append(used())
+        return r
+    return run
+A._groups, mem.Reservation.__enter__ = groups, enter
+A.len, A.max, A.zip = sampled(builtins.len), sampled(builtins.max), sampled(builtins.zip)
+base = used()
+try:
+    s.evaluate(e)
+finally:
+    A._groups, mem.Reservation.__enter__ = real_groups, real_enter
+    del A.len, A.max, A.zip
+print(json.dumps([[max(held[k]) - base, reserved[k], len(held[k])] for k in (1, 2)]))
+`);
+  if (got === null) return;
+  for (const [step, [held, reserved, samples]] of got.entries()) {
+    assert.ok(samples > 0, `aggregate step ${step + 1}: sampled`);
+    assert.ok(held <= reserved, `aggregate step ${step + 1}: held ${held} bytes, reserved ${reserved}`);
+  }
+});
+
+// (review of aggregate()) long string results: 1,000 of 8,192 characters, each kept until its column is made, stay
+// within what aggregate() has reserved at each FUN's return (CPython's traced memory, beyond the inputs); and with no
+// memory, each method is refused at its first reservation, before it builds anything per row of its 50,000
+// (review of #3555: telling a formula's terms apart copies nothing per symbol) 512 grouping variables named by 7,987
+// characters each, backticked, under a 2 MiB allowance: admitted with one row of 513 columns, and what is held at the
+// peak (CPython's traced memory) stays well under a copy of every name (about 4 MB when each was deparsed)
+test("§8.5: aggregate()'s formula terms are told apart without copying their names", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+from _rill.values import RVector
+s = Session(lambda t: None, lambda t: None)
+one = RVector("integer", [1])
+s.globals["y"] = one
+s.globals["g"] = one
+# (aggregate's modules imported, and compiled if they have no cache yet, before anything is measured)
+s.evaluate(parse("aggregate(y ~ g, FUN = sum)")[0])
+names = ["group " + "a" * 7980 + str(i) for i in range(512)]
+for n in names:
+    s.globals[n] = one
+e = parse("r <- aggregate(y ~ " + " + ".join("\`" + n + "\`" for n in names) + ", FUN = sum)")[0]
+mem.SMALL_BYTES = 0
+mem._allowance = lambda: (max(0, (2 << 20) - mem.open_bytes()), None)
+tracemalloc.start()
+s.evaluate(e)
+peak = tracemalloc.get_traced_memory()[1]
+tracemalloc.stop()
+r = s.lookup("r")
+print(json.dumps([len(r.data), len(r.data[0].data), r.attrs["names"].data[0] == names[0], peak]))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const [cols, rows, named, peak] = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.deepEqual([cols, rows, named], [513, 1, true]);
+  assert.ok(peak < 1 << 20, `${peak} bytes held at the peak`);
+});
+
+test("§8.5: aggregate() reserves its kept strings, and is refused before it builds anything", () => {
+  const src = `
+import json, sys, builtins, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem, aggregate as A
+from _rill.eval import Session
+from _rill.parse import parse
+import _memguard
+s = Session(lambda t: None, lambda t: None)
+for src in ['s <- paste(rep("x", 4096), collapse = "")', "x <- rep(s, 2000)", "g <- rep(1:1000, each = 2)",
+            "n <- (1:50000) + 0.5", 'd <- data.frame(n, h = rep(c("a", "b"), 25000))', "k <- rep(c(1, 2), 25000)",
+            "b <- list(k)"]:
+    s.evaluate(parse(src)[0])
+out = {}
+tracemalloc.start()
+# (1,000 results of 8,192 characters: at each FUN's return, what aggregate holds beyond its inputs is reserved)
+worst = [None]
+inside = [False]
+real_results = A._results
+def results(*a):
+    inside[0] = True
+    try:
+        return real_results(*a)
+    finally:
+        inside[0] = False
+def sampled(f):
+    def run(*a, **k):
+        r = f(*a, **k)
+        if not inside[0]:
+            return r
+        over = tracemalloc.get_traced_memory()[0] - base - mem.open_bytes()
+        worst[0] = over if worst[0] is None else max(worst[0], over)
+        return r
+    return run
+A.len, A._results = sampled(builtins.len), results
+base = tracemalloc.get_traced_memory()[0]
+try:
+    s.evaluate(parse('r <- aggregate(x, list(g), paste, collapse = "")')[0])
+finally:
+    del A.len
+    A._results = real_results
+out["long strings"] = [worst[0], len(s.lookup("r").data[1].data[0])]
+s.evaluate(parse("rm(r)")[0])
+# (review: a cbind() response's copies, 12 double columns and a string one coerced to strings, outlive the formula's
+# own reservation: at each later reservation, and at each FUN's return, they are within what is reserved)
+from _rill.values import RVector as _V
+from _rill.frames import make_df, _auto_rows
+m = 10000
+s.globals["w"] = make_df([_V("double", [100000.123456789 + i for i in range(m)]) for _ in range(12)]
+                         + [_V("character", ["a"] * m), _V("integer", [1] * m)],
+                         ["v%d" % i for i in range(12)] + ["z", "g"], _auto_rows(m))
+e = parse("aggregate(cbind(" + ", ".join("v%d" % i for i in range(12)) + ", z) ~ g, w, min)")[0]
+s.evaluate(e)
+worst = [None]
+real_enter = mem.Reservation.__enter__
+def entering(self):
+    over = tracemalloc.get_traced_memory()[0] - base - mem.open_bytes() - self.nbytes
+    worst[0] = over if worst[0] is None else max(worst[0], over)
+    return real_enter(self)
+inside[0] = False
+A.len, A._results, mem.Reservation.__enter__ = sampled(builtins.len), results, entering
+base = tracemalloc.get_traced_memory()[0]
+try:
+    s.evaluate(e)
+finally:
+    del A.len
+    A._results, mem.Reservation.__enter__ = real_results, real_enter
+out["cbind copies"] = worst[0]
+# (50,000 rows, no memory: each method is refused at its first reservation, before it builds anything of its own)
+real_enter = mem.Reservation.__enter__
+first = []
+def enter(self):
+    if not first:
+        first.append(tracemalloc.get_traced_memory()[0] - base)
+    return real_enter(self)
+srcs = ["aggregate(n, b, length)", "aggregate(d, b, length)", "aggregate(n ~ h, d, length)"]
+for src in srcs:
+    # (each method's modules imported first, so what is measured is the call's own data)
+    s.evaluate(parse(src)[0])
+mem.SMALL_BYTES = 0
+mem._allowance = lambda: (0, None)
+for src in srcs:
+    first.clear()
+    mem.Reservation.__enter__ = enter
+    base = tracemalloc.get_traced_memory()[0]
+    try:
+        s.evaluate(parse(src)[0])
+        refused = False
+    except _memguard.SagebrushMemoryError:
+        refused = True
+    finally:
+        mem.Reservation.__enter__ = real_enter
+    out[src] = [first[0] if first else None, refused, mem.open_bytes()]
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  const [over, width] = got["long strings"];
+  assert.equal(width, 8192, "the long results are built");
+  assert.ok(over <= 0, `long string results: ${over} bytes held beyond the reservation`);
+  assert.ok(got["cbind copies"] <= 0, `cbind() response copies: ${got["cbind copies"]} bytes held beyond the reservations`);
+  for (const src of ["aggregate(n, b, length)", "aggregate(d, b, length)", "aggregate(n ~ h, d, length)"]) {
+    const [before, refused, open] = got[src];
+    assert.ok(refused, `${src}: refused`);
+    assert.ok(before !== null && before < 50000, `${src}: ${before} bytes built before its first reservation`);
+    assert.equal(open, 0, `${src}: nothing left reserved`);
+  }
 });
 
 // merge() of 20,000 rows on a string and a double key, and of 50,000 on a double key, all = TRUE and sorted, of one row
