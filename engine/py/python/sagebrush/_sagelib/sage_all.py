@@ -3162,7 +3162,23 @@ def power_mod(a, k, m):
 
         sage: power_mod(2, 100, 101), power_mod(3, -1, 7)
         (1, 5)
+        sage: power_mod(2, 0, -5), power_mod(2, -1, -5), power_mod(2, 3, -5)
+        (1, 3, -2)
     """
+    if not all(isinstance(x, int) and not isinstance(x, bool) for x in (a, k, m)):
+        return pow(a, k, m)
+    # (integers, as Sage's: exponent 0 is 1, except modulo 1; exponent -1 is
+    # the inverse in [0, |m|); the others are Python's pow, a refused inverse
+    # Sage's ZeroDivisionError)
+    if m == 0:
+        raise ZeroDivisionError("modulus must be nonzero")
+    if k == 0:
+        return Integer(0 if m == 1 else 1)
+    if k < 0:
+        if _math.gcd(a, m) != 1:
+            raise ZeroDivisionError("inverse of Mod(%s, %s) does not exist" % (a % m, m))
+        if k == -1:
+            return Integer(pow(a, -1, abs(m)))
     return pow(a, k, m)
 
 
@@ -3326,10 +3342,14 @@ def binomial(n, k):
 
         sage: binomial(10, 3), binomial(-3, 2), binomial(1/2, 2)
         (120, 6, -1/8)
+        sage: binomial(3/2, 1/2), binomial(-3/2, 1/2), binomial(1/2, -1/2)
+        (3/2, 0, 1/2)
     """
     if _symbolic(n) or _symbolic(k):
         return _symbolic_fun("binomial", n, k)
-    if isinstance(n, int) and n >= 0 and k >= 0:
+    if isinstance(k, _Fraction) and k.denominator == 1:
+        k = Integer(k.numerator)
+    if isinstance(n, int) and isinstance(k, int) and n >= 0 and k >= 0:
         return _math.comb(n, k)
     return _binom_general(n, k)
 
@@ -3346,13 +3366,27 @@ def _symbolic_fun(name, *args):
 
 
 def _binom_general(n, k):
+    if isinstance(k, _Fraction) and k.denominator != 1:
+        # (a rational k: by the symmetry binomial(n, k) = binomial(n, n - k),
+        # when n - k is an integer, as Sage's; otherwise its TypeError)
+        d = n - k
+        if isinstance(d, (int, _Fraction)) and _Fraction(d).denominator == 1:
+            return _binom_general(n, int(d))
+        raise TypeError("either m or x-m must be an integer")
     k = int(k)
     if k < 0:
-        return 0
+        # (0, in n's ring: a rational n's is QQ's, as Sage's)
+        return _q(_Fraction(0)) if isinstance(n, _Fraction) else 0
     r = 1
     for i in range(k):
         r = r * (n - i)
-    if isinstance(r, (int, _Fraction)):
+    if isinstance(n, _Fraction):
+        # (a rational n: a rational, also for k = 0, where r is still 1)
+        r = _Fraction(r)
+    if isinstance(n, int):
+        # (an integer n: an integer, in ZZ, as Sage's)
+        return Integer(r // _math.factorial(k))
+    if isinstance(r, _Fraction):
         return _q(_Fraction(r) / _math.factorial(k))
     return r / _math.factorial(k)
 
