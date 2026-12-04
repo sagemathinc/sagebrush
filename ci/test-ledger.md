@@ -8,3 +8,4 @@ in the same pull request, and one light TESTS review reads this file.
 |---|---|---|---|---|---|
 | 2026-12-04 | job `web-browser` | moved to the full tier | 44 min on one lane: alone longer than the fast tier's whole target (~15 min) | `make test-full`, and the merge-train candidate's full run | (this PR) |
 | 2026-12-04 | job `language-node` | moved to the full tier | 31 min on one lane, until it's sharded to fit | `make test-full`, and the merge-train candidate's full run | (this PR) |
+| 2026-12-04 | the NumPy ratchet's parts 1-2 (the pinned oracle's bits) | skipped off x86-64 | the pinned NumPy oracle's recorded bits are x86-64's; aarch64's libm differs by an ulp | x86-64, where every CI job runs, unchanged; elsewhere the float rows compare within 1 ulp (test/x86-golden.ts) | #3741 (db7e2f0d) |
