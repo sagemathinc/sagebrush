@@ -122,6 +122,11 @@ def _ellipsis(code):
 _NUM = re.compile(r"(?<![\w.\0])((?:0[xXoObB][0-9a-fA-F_]+)|(?:\d[\d_]*\.(?:\d[\d_]*)?|\.\d[\d_]*|\d[\d_]*)(?:[eE][+-]?\d[\d_]*)?)([jJ][rR]|[rR][jJ]|[rRjJ]|)(?!\w)")
 
 
+def _underscores_ok(lit):
+    """Whether a decimal literal's underscores are where Python allows them: each between two digits."""
+    return not re.search(r"__|^_|_$|_(?!\d)|(?<!\d)_", lit)
+
+
 def _numbers(code):
     # 12.factor() -> (12).factor(), but not 1.e5, 1.5 or 3.j
     code = re.sub(r"(?<![\w.\0])(\d[\d_]*)\.(?=[A-Za-z_])(?![eE][+-]?\d)(?![jJ][rR]?(?!\w))", r"(\1).", code)
@@ -134,8 +139,11 @@ def _numbers(code):
             return lit + "j"  # 2jr: a raw Python complex
         if suffix:
             # (an imaginary literal is Sage's, as its preparser makes it: not a Python complex, which rounds 1e-400j to 0
-            # and 1e400j to infj before Sage sees it; a hex, octal or binary one stays, as Python refuses it)
-            return m.group(0) if re.match(r"0[xXoObB]", lit) else "ComplexNumber(0, '%s')" % lit
+            # and 1e400j to infj before Sage sees it; a hex, octal or binary one stays, as Python refuses it, and so does
+            # one whose underscores Python refuses, 1__2j or 1_j: its SyntaxError, as Sage's)
+            if re.match(r"0[xXoObB]", lit) or not _underscores_ok(lit):
+                return m.group(0)
+            return "ComplexNumber(0, '%s')" % lit
         if re.match(r"0[xXoObB]", lit):
             return "Integer(%s)" % lit
         if re.search(r"[.eE]", lit):
@@ -267,7 +275,12 @@ def _fstring(lit):
                 break
             j += 1
         inner, ls = _strip(lit[i + 1:j])
-        out.append("{" + _restore(_expression(inner), ls))
+        expr = _expression(inner)
+        if lit[:1] == "'":
+            # (the quotes the preparser adds, ComplexNumber(0, '1'), are the other kind: a field reusing its string's
+            # quote is a SyntaxError before Python 3.12; the field's own strings are still placeholders here)
+            expr = expr.replace("'", '"')
+        out.append("{" + _restore(expr, ls))
         i = j
     return "".join(out)
 
