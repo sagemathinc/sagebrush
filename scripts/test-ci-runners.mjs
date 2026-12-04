@@ -97,7 +97,41 @@ for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
     const routed2 = [];
     for (const [name, job] of Object.entries(w2.jobs)) {
       const on = String(job["runs-on"] ?? "");
-      if (!on.includes("SB_CI_RUNNER_APP")) { assert.ok(!sec.jobs.includes(name), `${wf} ${name}: listed, so it follows SB_CI_RUNNER_APP`); continue; }
+      // (a job that names either pool variable is inspected, so an unlisted job routed by SB_CI_RUNNER_PR alone fails the
+      //  exact-rule and listed-jobs checks below: Codex on #3737)
+      // (a pool variable is a vars. reference to SB_CI_RUNNER_APP or SB_CI_RUNNER_PR as a whole name, in any case: GitHub's
+      //  variable names aren't case-sensitive; an env key like SB_CI_RUNNER_PROFILE or a display name isn't one;
+      //  and the index spelling vars['SB_CI_RUNNER_PR'] counts too, its quote escaped in the JSON the whole-job scan reads;
+      //  only inside ${{ }} expressions, where GitHub evaluates vars: the same text in a name or a plain value is just text)
+      const POOL = /vars(\.|\[\s*\\?['"])SB_CI_RUNNER_(APP|PR)\b/i;
+      // (each ${{ }} span ends at the first }} outside a '...' string literal, '' its escaped quote: a }} inside a
+      //  literal, as in fromJSON('{"a":{"b":1}}'), doesn't end it. A literal is text, not a lookup, so it is blanked
+      //  before the test, unless it is the index of vars['...']: format('{0}', 'vars.SB_CI_RUNNER_PR') names nothing)
+      const spans = (text) => {
+        const out = [];
+        for (let i = text.indexOf("${{"); i >= 0; i = text.indexOf("${{", i)) {
+          let j = i + 3, code = "${{", lit = null;
+          for (; j < text.length; j++) {
+            const c = text[j];
+            if (lit !== null) {
+              if (c === "'" && text[j + 1] === "'") { lit += "''"; j++; }
+              else if (c === "'") { code += /vars\[\s*$/i.test(code) ? `'${lit}'` : "''"; lit = null; }
+              else lit += c;
+            } else if (c === "'") lit = "";
+            else if (c === "}" && text[j + 1] === "}") break;
+            else code += c;
+          }
+          out.push(code + "}}"); i = j + 2;
+        }
+        return out;
+      };
+      const pooled = (text) => spans(text).some((e) => POOL.test(e));
+      if (!pooled(on)) {
+        assert.ok(!sec.jobs.includes(name), `${wf} ${name}: listed, so it follows SB_CI_RUNNER_APP`);
+        // (nor anywhere else in the job: a matrix entry naming a pool variable, picked up by runs-on: matrix.os, review of #3739)
+        assert.ok(!pooled(JSON.stringify(job)), `${wf} ${name}: unlisted, yet names a pool variable`);
+        continue;
+      }
       routed2.push(name);
       assert.equal(on, APP, `${wf} ${name}: its runs-on is the rule, exactly`);
       const json = JSON.stringify(job);
