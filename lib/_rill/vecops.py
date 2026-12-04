@@ -145,14 +145,19 @@ def which_min(sess, call, args):
     return _which_extreme(args, "which.min", call)
 
 
+def _is_factor_value(v):
+    from .factors import is_factor
+    return is_factor(v)
+
+
 def range_(sess, call, args):
     """range(..., na.rm, finite): the arguments combined as c() combines them (range(9, 10, "5") is "10" "9"),
     then min and max of that; finite = TRUE drops NA, NaN and the infinities from numbers, and is na.rm for
     strings (R 4.5.3)."""
     from .base import combine
-    from .summary import factor_summary, max_, min_
-    if _arg(args, "finite") is None:
-        f = factor_summary(sess, call, args, "range")
+    from .summary import factor_summaries, max_, min_
+    if any(_is_factor_value(v) for _, v in args):
+        f = factor_summaries(sess, call, args, "range", ("finite", "na.rm"))
         if f is not None:
             return f
     if any(has_class(v, "Date") for name, v in args if name not in ("na.rm", "finite")):
@@ -195,10 +200,13 @@ def _cumulative(sess, call, args, op):
         # (R 4.5.3: cumsum(NULL), cummax(NULL) and the others are numeric(0))
         return RVector("double", [])
     x = _vec(x, op)
-    if x.attrs and "class" in x.attrs and "factor" in x.attrs["class"].data:
-        # (R's Math.factor, its call the one written)
+    from .factors import is_factor
+    if is_factor(x):
+        # (R's cumulative functions dispatch to Math.factor, whose call is the argument as written, R 4.5.3)
         from .values import Lang, sym
-        raise RError("\u2018%s\u2019 not meaningful for factors" % op, Lang(sym("Math.factor"), call.args))
+        err = RError("\u2018%s\u2019 not meaningful for factors" % op, Lang(sym("Math.factor"), call.args))
+        err.frames = ["Math.factor"]
+        raise err
     if x.type in ("character", "complex"):
         raise NotSupported("%s() of a %s vector" % (op, x.type))
     n = len(x.data)

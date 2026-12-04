@@ -696,6 +696,7 @@ def range_(sess, call, args):
     return vecops.range_(sess, call, [(name, bare(v)) for name, v in args])
 
 
+
 def seq(sess, call, args):
     a, b, by = (_arg(args, name) for name in ("from", "to", "by"))
     length = _arg(args, "length.out")
