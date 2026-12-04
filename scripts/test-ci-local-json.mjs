@@ -98,6 +98,26 @@ print(json.dumps(out))`);
   ok(evs && evs[3][0] === "3" && evs[4][0] === "false", "strategy.job-total and an earlier step's output are known");
   ok(evs && evs[5][0] === "" && evs[5][1].join() === "github.token" && evs[6][0] === "" && evs[6][1].length === 1, "a context only CI has is empty, and named as read");
   ok(evs && evs[7][0] === "false" && evs[8][0] === "latex-2", "! and format() as GitHub's");
+  // (GitHub's loose ==, a short-circuited call never run, braces inside a string, and the changes job's full-tier outputs)
+  const ev2 = py(`ctx = {"matrix": {}, "temp": "/t", "sha": "s", "steps": {}}
+out = {}
+for k, c in [("u", "'1_0' == 10"), ("hex", "'0X10' == 16"), ("fmt", "format('{{{0}}}', 'x')"), ("fmt2", "format('{0} {1}', '{1}', 'ok')"), ("skipneed", "true || needs.changes.outputs.nonexistent_output"), ("loose", "false == '' && 'match' || 'miss'"), ("nullzero", "null == 0"), ("strnum", "'1' == 1"), ("skip", "true || fromJSON('not-json')"), ("skip2", "false && fromJSON('not-json')")]:
+    v, t = cl.evaluate(c, cl.context_lookup(ctx)); out[k] = cl.as_text(v)
+out["sub"] = cl.substitute("\${{ format('build-{0}', 2) }} and \${{ 'a}b' }}", ctx, lenient=True)
+out["ids"] = cl.as_text(cl.evaluate("needs.changes.outputs.examples_ids", cl.context_lookup(ctx))[0])[:1]
+for long in (False, True):
+    cl.LONG = long
+    out["q" + str(long)] = cl.as_text(cl.evaluate("needs.changes.outputs.long == 'true' && 'off' || 'on'", cl.context_lookup(ctx))[0])
+print(json.dumps(out))`);
+  let e2 = null;
+  try { e2 = JSON.parse(ev2.stdout); } catch { /* checked below */ }
+  ok(e2 && e2.loose === "match" && e2.nullzero === "true" && e2.strnum === "true", `== coerces as GitHub's does across types (${ev2.stdout.trim().slice(0, 120)}${ev2.stderr.split("\n").slice(-2).join(" ")})`);
+  ok(e2 && e2.skip === "true" && e2.skip2 === "false", "a short-circuited call is never run (no error from what it would have read)");
+  ok(e2 && e2.u === "false" && e2.hex === "true", `numbers as GitHub reads them: no underscores, 0X hex (${e2?.u}, ${e2?.hex})`);
+  ok(e2 && e2.fmt === "{x}" && e2.fmt2 === "{1} ok", `format() in one pass, {{ and }} literal (${e2?.fmt}, ${e2?.fmt2})`);
+  ok(e2 && e2.skipneed === "true", "a short-circuited side reads no context, so no helper runs for it");
+  ok(e2 && e2.sub === "build-2 and a}b", `braces inside an expression's strings are part of it (${e2?.sub})`);
+  ok(e2 && e2.ids === "[" && e2.qFalse === "on" && e2.qTrue === "off", "the changes job's outputs are the full tier's: the examples' ids, and the long tier's quarantine choice");
   // (a timeout whose first operand is falsy falls to the second, as GitHub's does; NaN, 0 and non-numbers are refused)
   const to = py(`res = []
 for long in (False, True):
@@ -121,14 +141,14 @@ print(json.dumps(res))`);
   ok(inc.stdout.trim() === '["refused", "refused", "refused", "refused", 1]', `an include that isn't a non-empty list of objects is refused, never zero runs (${inc.stdout.trim()})`);
   // (through a real run: a step's output for a later step, the job's matrix total, CI's token refused in a script, and an
   //  expression timeout on the run path; the report's temporary file never another file's)
-  const live = scratch("name: t\non: push\njobs:\n  outs:\n    runs-on: ubuntu-24.04\n    timeout-minutes: ${{ needs.changes.outputs.long == 'true' && 0 || 2 }}\n    steps:\n      - id: a\n        run: echo 'v=from-a' >> \"$GITHUB_OUTPUT\"\n      - run: test \"${{ steps.a.outputs.v }}\" = from-a && test \"${{ strategy.job-total }}\" = 1\n  token:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo ${{ github.token }} > leaked.txt\n");
+  const live = scratch("name: t\non: push\njobs:\n  outs:\n    runs-on: ubuntu-24.04\n    timeout-minutes: ${{ needs.changes.outputs.long == 'true' && 0 || 2 }}\n    steps:\n      - id: a\n        env:\n          SKIPPED: ${{ true || needs.changes.outputs.anything }}\n        run: echo 'v=from-a' >> \"$GITHUB_OUTPUT\" && test \"$SKIPPED\" = true && echo retained > \"$RUNNER_TEMP/output-2\" && echo kept > \"$RUNNER_TEMP/summary-3\"\n      - run: test \"${{ steps.a.outputs.v }}\" = from-a && test \"${{ strategy.job-total }}\" = 1\n      - run: echo '### summary' >> \"$GITHUB_STEP_SUMMARY\" && test -d \"$GITHUB_WORKSPACE/scripts\" && test \"$GITHUB_REPOSITORY\" = sagemathinc/sagebrush\n      - run: test ! -s \"$GITHUB_STEP_SUMMARY\"\n      - id: long\n        run: echo 'v=a-much-longer-value' > \"$GITHUB_OUTPUT\"\n      - id: short\n        run: echo 'v=ok' > \"$GITHUB_OUTPUT\"\n      - run: test \"${{ steps.short.outputs.v }}\" = ok && test \"${{ steps.long.outputs.v }}\" = a-much-longer-value && test \"$(cat \"$RUNNER_TEMP/output-2\")\" = retained && test \"$(cat \"$RUNNER_TEMP/summary-3\")\" = kept\n  token:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo ${{ github.token }} > leaked.txt\n");
   const liveOut = join(live, "live.json");
   writeFileSync(liveOut + ".tmp", "another file's bytes");
   const lr2 = run(live, join(live, "scripts", "ci-local.py"), ["--keep-going", "--report-json", liveOut]);
   let lrep = null;
   try { lrep = JSON.parse(readFileSync(liveOut, "utf8")); } catch { /* checked below */ }
   const byName2 = Object.fromEntries((lrep?.jobs ?? []).map((j) => [j.name, j]));
-  ok(byName2.outs?.ok === true, `a later step reads an earlier step's output and the matrix total, under an expression timeout (exit ${lr2.status}${lr2.stderr ? ", " + lr2.stderr.split("\n").slice(-2).join(" ") : ""})`);
+  ok(byName2.outs?.ok === true, `a later step reads an earlier step's output and the matrix total, under an expression timeout, and writes the step summary in the workspace; each step gets fresh summary and output files (exit ${lr2.status}${lr2.stderr ? ", " + lr2.stderr.split("\n").slice(-2).join(" ") : ""})`);
   ok(byName2.token?.ok === false && !existsSync(join(live, "leaked.txt")), "a script that reads CI's own token isn't run");
   ok(readFileSync(liveOut + ".tmp", "utf8") === "another file's bytes", "the report's temporary file is its own: a file named like it is left alone");
 } finally {

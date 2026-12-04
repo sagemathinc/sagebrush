@@ -18,8 +18,8 @@
 // from that shard's list; anything else in it is ignored, and a result that doesn't parse is an infrastructure
 // failure, never a red.
 import { spawnSync } from "node:child_process";
-import { appendFileSync, copyFileSync } from "node:fs";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { appendFileSync, copyFileSync, lstatSync, readlinkSync, realpathSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
 export const REPO = "https://github.com/sagemathinc/sagebrush";
@@ -93,7 +93,10 @@ print(json.dumps({n: j["runs-on"] for n, j in jobs.items() if isinstance(j.get("
 // engine-wasm, testing the pinned engine), the engine jobs are packed like any other.
 export function planShards(plan, k, { engineTogether = true } = {}) {
   if (!Number.isInteger(k) || k < 1) throw new Error("the shard count must be a positive integer");
-  const jobs = plan.jobs.filter((j) => JOB.test(j.name) && !EXCLUDE.includes(j.name));
+  // (a job id outside the form a worker's arguments can carry is refused, never silently left out of the run)
+  const odd = plan.jobs.find((j) => !JOB.test(String(j.name)));
+  if (odd) throw new Error(`a job id this can't pass to a worker: ${JSON.stringify(String(odd.name)).slice(0, 80)}`);
+  const jobs = plan.jobs.filter((j) => !EXCLUDE.includes(j.name));
   const pos = new Map(jobs.map((j, i) => [j.name, i]));
   const w = (j) => j.runs * Math.min(j.timeout_minutes, WEIGHT_CAP);
   const together = (j) => engineTogether && ENGINE_ORDER.includes(j.name);
@@ -255,7 +258,19 @@ export function parseArgs(argv) {
   a.shards = Number(a.shards);
   if (!Number.isInteger(a.shards) || a.shards < 1 || a.shards > 16) throw new Error("--shards is 1 to 16");
   // (the master checkout is cleaned with git clean -ffdx before each plan: nothing of the controller's may live in it)
-  const inside = (p, dir) => { const r = relative(resolve(dir), resolve(p)); return r === "" || (!r.startsWith("..") && !isAbsolute(r)); };
+  // (by real paths, so a link can't hide it, and only ".." or "../..." is outside: a "..name" entry is inside)
+  // (every form the path can take counts: as written, with links followed, and, when it is itself a link, its target
+  // (made or not); one form inside the checkout in either of its forms is enough to refuse)
+  // (from the path as given, not resolve()d: resolve() takes "link/.." lexically, where the file system follows the link)
+  // (realpathSync.native: libc's, which follows a link before its "..", where node's own normalizes the path first)
+  const real = (p) => { const r = isAbsolute(p) ? p : process.cwd() + sep + p; try { return realpathSync.native(r); } catch { try { return join(realpathSync.native(dirname(r)), basename(r)); } catch { return resolve(r); } } };
+  const forms = (p) => {
+    const out = [resolve(p), real(p)];
+    try { if (lstatSync(p).isSymbolicLink()) { const t = resolve(dirname(resolve(p)), readlinkSync(p)); out.push(t, real(t)); } } catch { /* (no such path yet) */ }
+    return out;
+  };
+  const under = (a, b) => { const r = relative(b, a); return r === "" || (r !== ".." && !r.startsWith(".." + sep) && !isAbsolute(r)); };
+  const inside = (p, dir) => forms(p).some((f) => [resolve(dir), real(dir)].some((d) => under(f, d)));
   for (const k of ["out", "bare"]) if (inside(a[k], a.masterCheckout)) throw new Error(`--${k} is inside --master-checkout, which is cleaned before each plan`);
   return a;
 }
