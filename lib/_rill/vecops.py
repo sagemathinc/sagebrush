@@ -163,16 +163,24 @@ def range_(sess, call, args):
     if any(has_class(v, "Date") for name, v in args if name not in ("na.rm", "finite")):
         from . import dates
         if [name for name, _ in args if name != "na.rm"][:1] == ["finite"]:
-            # (finite = written before the Dates is their na.rm, na.rm = itself ignored: R 4.5.3,
-            # range(finite = TRUE, as.Date(c(0, NA, Inf))) keeps the infinite day and drops the NA)
-            fin = _arg(args, "finite")
+            # (finite = written before the Dates: their NAs are dropped when finite or na.rm is TRUE, infinite days
+            # kept, R 4.5.3: range(finite = TRUE, as.Date(c(0, NA, Inf))) is 0 and Inf, and so is range(finite =
+            # FALSE, as.Date(c(0, NA, Inf)), na.rm = TRUE))
+            def flag(v):
+                return isinstance(v, RVector) and v.type == "logical" and not v.attrs and len(v.data) == 1 \
+                    and v.data[0] is not None
+            fin, nr = _arg(args, "finite"), _arg(args, "na.rm")
             data = [(name, v) for name, v in args if name not in ("na.rm", "finite")]
-            if (any(_is_factor_value(v) for _, v in args) or not has_class(data[0][1], "Date")
-                    or not (isinstance(fin, RVector) and fin.type == "logical" and not fin.attrs
-                            and len(fin.data) == 1 and fin.data[0] is not None)
+            if (any(_is_factor_value(v) for _, v in args) or not has_class(data[0][1], "Date") or not flag(fin)
+                    or (nr is not None and not flag(nr))
                     or not any(e is not None and e == e for _, v in data if isinstance(v, RVector) for e in v.data)):
+                if has_class(data[0][1], "Date"):
+                    # (range.Date converts its other values first, so a string that isn't a date is still its
+                    # catchable error, R 4.5.3)
+                    list(dates._date_operands(sess, call, data, lambda _: True))
                 raise NotSupported("range() of a Date after this finite =")
-            return dates.range_(sess, call, data + [("na.rm", fin)])
+            drop = fin.data[0] or (nr is not None and nr.data[0])
+            return dates.range_(sess, call, data + [("na.rm", RVector("logical", [bool(drop)]))])
         return dates.range_(sess, call, args)
     finite = _flag(_arg(args, "finite"), "finite", call)
     vals = [(None, v) for name, v in args if name not in ("na.rm", "finite")]

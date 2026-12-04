@@ -207,3 +207,14 @@ range(finite = TRUE, as.Date(c(0, NA, 3)), na.rm = FALSE)
 range(finite = TRUE, as.Date(c(0, 3)), as.Date(10))
 range(finite = TRUE, c(a = as.Date(0), b = as.Date(5)))
 as.numeric(range(as.Date(c(0, NA, 3, Inf)), finite = TRUE, na.rm = factor("remove")))
+#-- range-finite-first-date-invalid-caught
+tryCatch(range(finite = TRUE, as.Date(0), "invalid date", na.rm = factor("remove")), error = function(e) 99L)
+tryCatch(range(finite = TRUE, as.Date(0), "invalid date"), error = function(e) conditionMessage(e))
+range(finite = TRUE, as.Date(0), "1970-01-05")
+#-- range-finite-first-date-na-rm-grid
+for (fin in c(TRUE, FALSE)) for (nr in list(TRUE, FALSE, NULL)) for (x in list(as.Date(c(0, NA, 3, Inf)), as.Date(c(0, NA, 3)), as.Date(c(0, 3)))) {
+  r <- if (is.null(nr)) range(finite = fin, x) else range(finite = fin, x, na.rm = nr)
+  print(r)
+  r2 <- if (is.null(nr)) range(finite = fin, x, as.Date(10)) else range(finite = fin, x, as.Date(10), na.rm = nr)
+  print(r2)
+}
