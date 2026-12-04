@@ -30,3 +30,10 @@ The output directory must be new. Repeat with another new directory and compare 
 The public transcript is preserved byte for byte, including Rscript’s stable `Execution halted` footer. Four error cases pin Rill’s documented CLI-wrapper omission of that footer as `intentional-cli-wrapper`, with the real R expected transcript retained. Warning/error wording, spacing, NA versus NaN, types and signed-zero observations are exact. There is no numerical tolerance, decimal/libm exception or temporary-path normalization in public observations. Process-map addresses are omitted from provenance; mapped paths are retained. `1/x` exposes zero signs without relying on default printing to show them.
 
 Reference source is not inspected. The recorder executes only user-written R observations and runtime metadata queries. The existing Rill corpus programs, expected-output metadata and KNOWN decisions are target-tree reference-derived data used to check duplication and scope, not reference implementation source.
+
+
+### Supported baseline enforcement
+
+The replay selects a KNOWN baseline from the committed HEAD ancestry, checking the track/r pin before the master pin. Only observations explicitly carrying that baseline revision may match. A merge containing track/r cannot fall back to master failures; replacing its runtime library with old master makes the 146 earlier exact cases fail. Unknown ancestry or missing history fails closed. CI uses complete Git history; local archives must include both recorded commits and their ancestry. There is no environment override for the baseline.
+
+The offline recorder uses binary subprocess pipes and strict UTF-8 decoding, preserving CR and CRLF in stdout and stderr. Golden provenance publishes runtime file names; full mapped paths remain in raw private evidence. Transcript bytes are never normalized. Unit controls cover both streams, baseline selection, and all 146 cross-branch downgrade cases.

@@ -2,7 +2,7 @@
   "schema": 1,
   "batch": "conf-r-001",
   "inputs_sha256": "9290ca2851e1ab98ff51d2d4443e2403e94623921e98ad469cb8359c83b0f10c",
-  "recorder_sha256": "87c8b18d74985a81a55fc1a38da4a531a8d180af0d6e2ccb8bd3b3686b2de9a5",
+  "recorder_sha256": "d5d259355d5f043212caafb74c49609e021250afac71d7b775771ace7bd6da05",
   "environment": {
     "LC_ALL": "C.UTF-8",
     "TZ": "UTC",
@@ -12,21 +12,12 @@
   },
   "blas_scope": "No BLAS-dependent operations in this batch; Haswell requested, no runtime-core claim.",
   "normalization": [],
-  "provenance_observation": "Runtime map paths only; process-specific addresses are not queried as fixture values.",
+  "provenance_observation": "Runtime file names only; full mapped paths are retained in the private raw recording. Public transcripts are unchanged.",
   "provenance": {
     "version": "R version 4.5.3 (2026-03-11)",
     "platform": "x86_64-conda-linux-gnu",
     "locale": "LC_CTYPE=C.UTF-8;LC_NUMERIC=C;LC_TIME=C.UTF-8;LC_COLLATE=C.UTF-8;LC_MONETARY=C.UTF-8;LC_MESSAGES=C.UTF-8;LC_PAPER=C.UTF-8;LC_NAME=C;LC_ADDRESS=C;LC_TELEPHONE=C;LC_MEASUREMENT=C.UTF-8;LC_IDENTIFICATION=C",
     "timezone": "UTC",
-    "loaded_runtime_paths": [
-      "/home/user/b84r-glibc/libc.so.6",
-      "/home/user/b84r-glibc/libm.so.6",
-      "/home/user/b84r-locale/C.utf8/LC_CTYPE",
-      "/scratch/rill-oracle/env/lib/libicudata.so.78.3",
-      "/scratch/rill-oracle/env/lib/libicui18n.so.78.3",
-      "/scratch/rill-oracle/env/lib/libicuuc.so.78.3",
-      "/scratch/rill-oracle/env/lib/libopenblasp-r0.3.34.so"
-    ],
     "namespace_versions": {
       "base": "4.5.3",
       "compiler": "4.5.3",
@@ -36,7 +27,16 @@
       "methods": "4.5.3",
       "stats": "4.5.3",
       "utils": "4.5.3"
-    }
+    },
+    "loaded_runtime_files": [
+      "LC_CTYPE",
+      "libc.so.6",
+      "libicudata.so.78.3",
+      "libicui18n.so.78.3",
+      "libicuuc.so.78.3",
+      "libm.so.6",
+      "libopenblasp-r0.3.34.so"
+    ]
   },
   "cases": [
     {

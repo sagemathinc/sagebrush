@@ -31,6 +31,13 @@ ENV = {"LC_ALL":"C.UTF-8", "TZ":"UTC", "OPENBLAS_NUM_THREADS":"1", "OMP_NUM_THRE
 def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
+def run_transcript(command, source, env):
+    # Binary pipes avoid universal-newline conversion of CR and CRLF.
+    result = subprocess.run(command, input=source.encode("utf-8"),
+        capture_output=True, env=env, timeout=45)
+    return subprocess.CompletedProcess(result.args, result.returncode,
+        result.stdout.decode("utf-8"), result.stderr.decode("utf-8"))
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--rscript',required=True,help='Rscript or a private-loader-compatible Rscript launcher')
@@ -45,8 +52,7 @@ def main():
         with tempfile.TemporaryDirectory(prefix='conf-r-record-') as tmp:
             prov=Path(tmp)/'provenance.json'
             env=dict(os.environ,**ENV,CONF_R_PROV=str(prov))
-            result=subprocess.run([args.rscript,'--vanilla','-'],input=PRELUDE+c['code'],text=True,
-                capture_output=True,env=env,timeout=45)
+            result=run_transcript([args.rscript,'--vanilla','-'], PRELUDE+c['code'], env)
             if result.returncode not in (0,1) or not prov.exists():
                 raise RuntimeError(f"{c['id']}: oracle failed: {result.returncode}: {result.stderr}")
             provenance=json.loads(prov.read_text())
@@ -61,14 +67,16 @@ def main():
             stderr=result.stderr
             public=dict(stdout=result.stdout,stderr=stderr,status=result.returncode)
             return raw,dict(id=c['id'],expected=public)
-    with ThreadPoolExecutor(max_workers=6) as pool:
+    with ThreadPoolExecutor(max_workers=3) as pool:
         records=list(pool.map(record,cases))
     assert all(r[0]['provenance']==records[0][0]['provenance'] for r in records),'runtime provenance drift'
+    public_provenance = dict(records[0][0]['provenance'])
+    public_provenance['loaded_runtime_files'] = sorted(Path(p).name for p in public_provenance.pop('loaded_runtime_paths'))
     fixture=dict(schema=1,batch=data['batch'],inputs_sha256=sha(args.inputs),
         recorder_sha256=sha(Path(__file__)),environment=ENV,
         blas_scope='No BLAS-dependent operations in this batch; Haswell requested, no runtime-core claim.',
-        normalization=[], provenance_observation='Runtime map paths only; process-specific addresses are not queried as fixture values.',
-        provenance=records[0][0]['provenance'],cases=[r[1] for r in records])
+        normalization=[], provenance_observation='Runtime file names only; full mapped paths are retained in the private raw recording. Public transcripts are unchanged.',
+        provenance=public_provenance,cases=[r[1] for r in records])
     (args.output/'golden.json').write_text(json.dumps(fixture,indent=2,ensure_ascii=False)+'\n')
     (args.output/'raw.json').write_text(json.dumps([r[0] for r in records],indent=2,ensure_ascii=False)+'\n')
     (args.output/'prelude.R').write_text(PRELUDE)
