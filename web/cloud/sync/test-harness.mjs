@@ -1,0 +1,177 @@
+// ci: none (the helpers test-sync, test-harness-smoke and test-doc-sync-cloud import)
+// Test helpers for the sync service, shared by web/cloud/sync/test-sync.mjs and by
+// core's document-sync tests run against this server (sync-client's
+// test-doc-sync.mjs with SERVER=cloud, under scripts/with-core.sh). Test only:
+// nothing here is deployed.
+//
+// - buildEntry, migrate, makeSignIn, makeSocket: test-sync.mjs's own helpers,
+//   moved here unchanged.
+// - startCloud: one sync Worker in Miniflare (real SyncAccount/SyncDoc on
+//   SQLite, D1, R2, a fake CoCalc for the limits), listening on a local port so
+//   that a browser page's socket can be proxied to it.
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+import { execFileSync } from "node:child_process";
+import { migrations as shareMigrations } from "../share/migrations.mjs";
+import { dispatch } from "../../miniflare-dispatch.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+
+/** The Worker's script: `entry` (in this directory) bundled as the tests run it. */
+export function buildEntry(entry = "test-entry.ts") {
+  return execFileSync("bun", ["build", join(here, entry), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8" });
+}
+
+/** Sharing's D1 migrations, every file in order, applied to `db`. */
+export async function migrate(db) {
+  for (const { path: m } of shareMigrations())
+    for (const s of readFileSync(m, "utf8").replace(/--.*$/gm, "").split(";").map((s) => s.trim()).filter(Boolean)) await db.prepare(s).run();
+}
+
+/** `signIn(account_id, origin)`: a session by /auth/dev (the test token), as the cookie's `name=value`. */
+export function makeSignIn(fetchAt, SITE) {
+  return async function signIn(account_id, origin = SITE) {
+    const r = await fetchAt(origin, "/auth/dev", { method: "POST", headers: { origin, "content-type": "application/json" }, body: JSON.stringify({ token: "dev-token", account_id }) });
+    return r.headers.getSetCookie().map((c) => c.split(";")[0]).find((c) => c.startsWith("__Host-sb_session="));
+  };
+}
+
+/** `socket(session, origin, path)`: a socket on the account object, with a queue of the messages it gets. `clientOfId`
+ * names a patch id's client (for `ask`'s claims). */
+export function makeSocket(fetchAt, SITE, clientOfId) {
+  return async function socket(session, origin = SITE, path = "/api/sync/v1/account") {
+    const r = await fetchAt(SITE, path, { headers: { cookie: session, origin, upgrade: "websocket" } });
+    if (r.status !== 101) return { status: r.status };
+    const ws = r.webSocket;
+    ws.accept();
+    const queue = [];
+    const waiting = [];
+    let closed = null;
+    let revoked = false;
+    ws.addEventListener("message", (e) => {
+      const m = JSON.parse(e.data);
+      if (m.t === "revoked") revoked = true;
+      const w = waiting.findIndex((x) => x.match(m));
+      if (w >= 0) waiting.splice(w, 1)[0].resolve(m);
+      else queue.push(m);
+    });
+    ws.addEventListener("close", (e) => (closed = e.code));
+    let req = 0;
+    const s = {
+      status: 101,
+      ws,
+      queue,
+      get closed() { return closed; },
+      send: (m) => ws.send(JSON.stringify(m)),
+      /** The next message `match` accepts, or null after 3 seconds. */
+      next(match = () => true) {
+        const i = queue.findIndex(match);
+        if (i >= 0) return Promise.resolve(queue.splice(i, 1)[0]);
+        return new Promise((resolve) => {
+          const w = { match, resolve };
+          waiting.push(w);
+          setTimeout(() => {
+            const j = waiting.indexOf(w);
+            if (j >= 0) waiting.splice(j, 1), resolve(null);
+          }, 3000);
+        });
+      },
+      /**
+       * Send a request and wait for its answer (by req).  A batch or a clear's clients are claimed first (r9 §5.8,
+       * 2b-3), once each per socket and epoch, and get fgen 0, unless the message says `noClaim` (a test of claims) or
+       * names its own fgen.  A claim is always answered, so its answer is awaited up to 30 s while the socket is open (a
+       * slower one is logged, SLOW-CLAIM), unless the socket is told `revoked`; the request's own answer up to `o.wait` ms
+       * (default 3 s, then null).
+       */
+      async ask(m, o = {}) {
+        const answer = async (r, ms) => {
+          const t0 = Date.now();
+          let a = await s.next((x) => x.req === r);
+          // (not past a close, or a `revoked`: no answer comes then)
+          while (a === null && closed === null && !revoked && Date.now() - t0 < ms - 3000) a = await s.next((x) => x.req === r);
+          return a;
+        };
+        if ((m.t === "batch" || m.t === "clear") && !m.noClaim) {
+          const ps = m.t === "batch" ? m.patches : m.root?.patches;
+          const epoch = m.t === "batch" ? m.epoch : m.expect_head?.epoch;
+          const cs = [...new Set((ps ?? []).map((p) => clientOfId(p.id)))];
+          for (const c of cs) {
+            const k = `${m.doc}:${epoch}:${c}`;
+            if (claimed.has(k)) continue;
+            const cr = ++req;
+            s.send({ t: "doc_claim", req: cr, doc: m.doc, epoch, client: c, ...(m.owner ? { owner: m.owner } : {}) });
+            const t0 = Date.now();
+            const a = await answer(cr, 30_000);
+            if (Date.now() - t0 > 3000) console.log(`SLOW-CLAIM ${m.doc} ${c} ${Date.now() - t0} ms: ${a === null ? "no answer" : a.t}`);
+            if (a?.t === "ack") claimed.add(k);
+          }
+          if (m.fgen === undefined) m = { ...m, fgen: Object.fromEntries(cs.map((c) => [c, 0])) };
+        }
+        const { noClaim: _, ...out } = m;
+        const r = ++req;
+        s.send({ ...out, req: r });
+        return answer(r, o.wait ?? 3000);
+      },
+    };
+    const claimed = new Set();
+    return s;
+  };
+}
+
+/**
+ * One sync Worker for tests from outside this file (sync-client's two-device cases): `accounts` allowlisted, each with
+ * a plan of `storage_bytes` (default 16 MiB) at the fake CoCalc. Listens on 127.0.0.1 (`port`, default any free one).
+ * Resolves to:
+ * - `url`: the Worker's origin, http://127.0.0.1:<port>, to proxy pages' requests and sockets to (the server checks
+ *   that `Origin` is this origin);
+ * - `signIn(account_id)`: a new session's cookie (`__Host-sb_session=...`), one per call (one per device);
+ * - `enable(cookie)`: POST /api/sync/v1/enable; its Response;
+ * - `socket(cookie)`: a raw account socket in Node (makeSocket's), if wanted;
+ * - `stop()`.
+ */
+export async function startCloud({ accounts, storage_bytes = 16 << 20, port = 0 } = {}) {
+  if (!Array.isArray(accounts) || accounts.length === 0) throw new Error("startCloud: name the accounts to allowlist");
+  const require = createRequire(join(here, "../../site/package.json"));
+  const { Miniflare, convertV4MiniflareOptions } = require("miniflare");
+  const limits = { storage_bytes, max_file_bytes: 50_000, sync: { enabled: true, version_bytes: 1000, read_bytes_per_day: 1 << 30 } };
+  const cocalc = async (req) => {
+    const u = new URL(req.url);
+    if (u.pathname === "/api/v2/sagebrush/limits") {
+      return accounts.includes(u.searchParams.get("account_id")) ? Response.json(limits) : Response.json({ error: "no_account" }, { status: 404 });
+    }
+    return new Response("not found", { status: 404 });
+  };
+  const mf = new Miniflare(convertV4MiniflareOptions({
+    host: "127.0.0.1",
+    port,
+    workers: [
+      {
+        modules: true,
+        script: buildEntry(),
+        compatibilityDate: "2026-10-01",
+        d1Databases: ["SHARE_DB"],
+        r2Buckets: ["SHARE_BUCKET"],
+        name: "sync",
+        bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", COCALC_ORIGIN: "https://cocalc.test", COCALC_CLIENT_SECRET: "client-secret", PURGE_KEY: "purge-key", LIMITS_KEY: "limits-key", SYNC_ACCOUNTS: accounts.join(",") },
+        durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } },
+        outboundService: cocalc,
+        ratelimits: { SYNC_PREAUTH: { namespace_id: "1101", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81101", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91101", simple: { limit: 1000000, period: 60 } }, SYNC_ADMIN_LIMIT: { namespace_id: "1102", simple: { limit: 100000, period: 60 } } },
+      },
+    ],
+  }));
+  const url = (await mf.ready).origin;
+  await migrate(await mf.getD1Database("SHARE_DB", "sync"));
+  // (one Worker, at `url`: every request goes there, whatever origin a helper names; the helpers send `origin: url`)
+  const fetchAt = (_origin, path, init = {}) => dispatch(mf, url + path, { redirect: "manual", ...init });
+  const signIn = makeSignIn(fetchAt, url);
+  return {
+    url,
+    mf,
+    signIn: (account_id) => signIn(account_id, url),
+    enable: (cookie) => fetchAt(url, "/api/sync/v1/enable", { method: "POST", headers: { cookie, origin: url, "content-type": "application/json" }, body: "{}" }),
+    socket: makeSocket(fetchAt, url, (id) => id.slice(id.indexOf("_") + 1)),
+    stop: () => mf.dispose(),
+  };
+}
