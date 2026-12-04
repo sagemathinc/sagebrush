@@ -589,3 +589,21 @@ for odt in (np.int32, np.int64, np.int8):
         print("%s.reduce uint64 2**63 into %s out" % (uf.__name__, np.dtype(odt).name), r is o, o.tolist(), [str(m.message) for m in w])
 o = np.zeros((), float)
 print("maximum.reduce 1.75 dtype=int16 into float out", np.maximum.reduce(np.array([1.75]), dtype=np.int16, out=o).tolist())
+# (the Codex review of 9d9ecd88: a reduction that raises leaves out's bytes as they were (a float32 NaN's payload,
+# a bool byte of 2); an int subclass is its own value as an axis, an __index__ returning None is a TypeError)
+for hexbytes, dt in (("0100807f", "<f4"), ("02", "?")):
+    ob = np.frombuffer(bytearray.fromhex(hexbytes), dtype=dt).reshape(())
+    try:
+        np.add.reduce([1., 2.], axis=2, out=ob)
+    except Exception as e:
+        print("out bytes after %s" % type(e).__name__, ob.tobytes().hex())
+class _IntAxis(int):
+    def __index__(self):
+        return 0
+show("add.reduce axis=int subclass", lambda: np.add.reduce(np.array([[2, 3], [4, 8]]), axis=_IntAxis(1), initial=1, out=np.array([91, 92])))
+class _NoneAxis:
+    def __index__(self):
+        return None
+o99 = np.array(99)
+show("add.reduce axis=__index__ None", lambda: np.add.reduce(np.array([[2, 3], [4, 8]]), axis=_NoneAxis(), initial=1, out=o99))
+print("out after the TypeError", o99.tolist())
