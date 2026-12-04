@@ -1005,6 +1005,24 @@ _WIDE_STEP = {"add": lambda x, y: x + y, "multiply": lambda x, y: x * y, "maximu
               "bitwise_and": lambda x, y: x & y, "bitwise_or": lambda x, y: x | y, "bitwise_xor": lambda x, y: x ^ y}
 
 
+def _scalar_cast(v, dt):
+    """v cast into dt as a C cast casts it (an integer wrapped to dt's width, into a double correctly rounded), as a
+    scalar: exact past 2**53, which the runtime's arrays aren't; other values through an array as before (B74)"""
+    dt = _dtype_of(dt)
+    if isinstance(v, (_builtins.int, integer)) and not isinstance(v, (_builtins.bool, bool_)):
+        if dt.kind in "iu":
+            bits = 8 * dt.itemsize
+            x = _builtins.int(v) % 2 ** bits
+            return dt.type(x - 2 ** bits if dt.kind == "i" and x >= 2 ** (bits - 1) else x)
+        if dt.name in ("float64", "complex128"):
+            return dt.type(_builtins.float(_builtins.int(v)))
+    if (isinstance(v, (_builtins.float, floating)) and dt.kind in "iu" and dt.itemsize == 8
+            and -2.0 ** 63 < _builtins.float(v) < (2.0 ** 64 if dt.kind == "u" else 2.0 ** 63)):
+        # (a float in range: truncated, then wrapped, as the C cast (a negative one into uint64 through int64))
+        return _scalar_cast(_builtins.int(_builtins.float(v)), dt)
+    return asarray(v).astype(dt)[()]
+
+
 def _wide_int(v):
     # (an integer past 2**53, which no array of the runtime's holds)
     return isinstance(v, (_builtins.int, integer)) and not isinstance(v, (_builtins.bool, bool_)) \
@@ -1016,8 +1034,7 @@ def _int_reduce_initial(initial, dt):
     arithmetic, which is exact for int64 and uint64 past 2**53 (master's way), not by the quick array paths, which
     can't hold such values; a float or other initial on an integer reduction keeps the quick path, which converts it
     into the loop's dtype as NumPy does (B74)"""
-    return (_dtype_of(dt).kind in "iu" and isinstance(initial, (_builtins.int, integer))
-            and not isinstance(initial, (_builtins.bool, bool_)))
+    return _dtype_of(dt).kind in "iu" and isinstance(initial, (_builtins.int, integer, bool_))
 
 
 def _dtype_class(dt):
@@ -1263,15 +1280,33 @@ class ufunc:
                 dtype = self._acc_loop(out.dtype, asarray(a).dtype)
             if initial is not None and initial is not _NoValue:
                 _reduce_axes(asarray(a), axis)  # (then initial into the loop's dtype and out's, B74)
-                initial = _pack(initial, dtype)
-                if isinstance(initial, integer) and out.dtype.kind in "iu":
-                    # (an integer converted as a cast converts it, wrapped to out's width, as a scalar: exact past 2**53,
-                    # which an array isn't)
+                # (packed into the loop's dtype with its errors, then as NumPy's iterator moves it: cast into out, read
+                # back into the loop's dtype, each a C cast that wraps, as scalars: exact past 2**53, which an array
+                # isn't)
+                L = _dtype_of(dtype)
+                packed = _pack(initial, L)
+                initial = _scalar_cast(_scalar_cast(packed, out.dtype), L)
+                if (self._op in ("add", "multiply") and isinstance(initial, integer) and L.kind in "iu"
+                        and out.dtype.kind in "iu" and out.dtype.itemsize <= L.itemsize):
+                    # (into an integer out no wider than the loop, a sum's or product's result is only needed modulo
+                    # out's width, to which the round trip is congruent: initial as packed (master's partial results),
+                    # else its representative nearest 0 or its non-negative one in out's width, the first whose
+                    # partial results the runtime holds)
                     bits = 8 * out.dtype.itemsize
                     v = _builtins.int(initial) % 2 ** bits
-                    initial = out.dtype.type(v - 2 ** bits if out.dtype.kind == "i" and v >= 2 ** (bits - 1) else v)
-                else:
-                    initial = asarray(initial).astype(out.dtype)[()]
+                    lo, hi = (-2 ** (8 * L.itemsize - 1), 2 ** (8 * L.itemsize - 1)) if L.kind == "i" else (0, 2 ** (8 * L.itemsize))
+                    reps = [packed] + [L.type(x) for x in (v - 2 ** bits if v >= 2 ** (bits - 1) else v, v) if lo <= x < hi]
+                    for i, rep in enumerate(reps):
+                        try:
+                            r = self.reduce(a, axis, dtype, None, keepdims, rep, where)
+                            break
+                        except NotImplementedError:
+                            if i == len(reps) - 1:
+                                raise
+                    if isinstance(r, integer) and _wide_int(r):
+                        r = _scalar_cast(r, out.dtype)
+                    _store(out, r, "reduce")
+                    return out
             none = initial is None or initial is _NoValue
             if self._op in ("maximum", "minimum", "fmax", "fmin") and none and where is True:
                 r = _into_two_steps(a, axis, out, keepdims, self._op in ("maximum", "fmax"), self._op in ("fmax", "fmin"),
@@ -1286,7 +1321,10 @@ class ufunc:
             # (an extremum into an out laid out otherwise than NumPy's: not the model's walk)
             _FOLD.append(None if _out_like(a, axis, keepdims, out) else _FOLD[-1] if _FOLD else "binary")
             try:
-                _store(out, self.reduce(a, axis, dtype, None, keepdims, initial, where), "reduce")
+                r = self.reduce(a, axis, dtype, None, keepdims, initial, where)
+                if isinstance(r, integer) and _wide_int(r):
+                    r = _scalar_cast(r, out.dtype)  # (an int64 or uint64 result past 2**53 cast into out as a scalar)
+                _store(out, r, "reduce")
             finally:
                 _FOLD.pop()
             return out
@@ -1316,6 +1354,16 @@ class ufunc:
                 try:
                     # (an extremum's operand converted in its own memory order, as NumPy's buffer holds it, B74)
                     a = _cast_k(a, dt) if self._op in ("maximum", "minimum", "fmax", "fmin") else a.astype(dt)
+                except NotImplementedError:
+                    if not (self._op in ("add", "multiply") and where is True and a.dtype.kind in "iu" and dt.kind in "iu"
+                            and a.dtype.itemsize == dt.itemsize == 8):
+                        raise
+                    # (int64 into uint64 or back, past 2**53, which the cast's array can't hold: a sum or product
+                    # wraps alike in either, so computed in the operand's dtype from initial cast into it, the
+                    # result cast into dtype, as a scalar where it is one (B74))
+                    ini = _NoValue if initial is None else _scalar_cast(_pack(initial, dt), a.dtype)
+                    r = self.reduce(a, axis, a.dtype, None, keepdims, None if first else ini, where)
+                    return _scalar_cast(r, dt) if isinstance(r, generic) else asarray(r).astype(dt)
                 finally:
                     _np._cast_label(old)
         if self._op in ("logical_and", "logical_or", "logical_xor") and a.dtype.kind in "cU":

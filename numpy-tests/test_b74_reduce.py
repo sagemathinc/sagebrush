@@ -520,3 +520,19 @@ show("add.reduce 2-D initial -1 axis 0", lambda: np.add.reduce(np.array([[2**53,
 show("prod uint64 from 2**62", lambda: np.prod(np.array([[2, 3], [4, 5]]), initial=2**62, dtype=np.uint64))
 show("prod uint64 from 2**62 axis 0", lambda: np.prod(np.array([[-2**53, 5], [7, -1]]), axis=0, initial=2**62, dtype=np.uint64))
 show("prod uint64 scalar initial", lambda: np.prod(np.array([2, 3]), initial=np.uint64(2**63), dtype=np.uint64))
+# Initial= into an out= of another dtype than the loop (TESTS and NUMERIC reviews of 503ac4d3): initial packed into the
+# loop's dtype, cast into out and back as C casts (wrapping), as scalars; a sum's or product's partial results kept
+# within what the runtime holds by a representative of initial congruent modulo out's width
+big, neg = np.array([[2**52, 2**52], [2**52, 2**52]]), np.array([[-2**52, -2**52], [-2**52, -2**52]])
+show("sum big initial -1 into uint8 out", lambda: np.sum(big, axis=0, initial=-1, out=np.zeros(2, np.uint8)))
+show("sum big initial -129 into int8 out", lambda: np.sum(big, axis=0, initial=-129, out=np.zeros(2, np.int8)))
+show("sum neg initial -1 into uint32 out", lambda: np.sum(neg, axis=0, initial=-1, out=np.zeros(2, np.uint32)))
+show("multiply.reduce neg wide initial into int8 out", lambda: np.multiply.reduce(neg, axis=0, initial=2**53 + 1, out=np.zeros(2, np.int8)))
+show("add.reduce neg initial -1 into uint64 out", lambda: np.add.reduce(neg, axis=0, initial=-1, out=np.zeros(2, np.uint64)))
+show("minimum.reduce neg initial -1 into uint64 out", lambda: np.minimum.reduce(neg, axis=None, initial=-1, out=np.zeros((), np.uint64)))
+show("maximum.reduce dtype int64 into uint64 out", lambda: np.maximum.reduce(np.array([1, 2**63], dtype=np.uint64), initial=-2**53 - 1, out=np.zeros((), np.uint64), dtype=np.int64))
+show("minimum.reduce dtype uint64 into float64 out", lambda: np.minimum.reduce(np.array([1, 2**63], dtype=np.uint64), initial=2**63 - 1, out=np.zeros((), np.float64), dtype=np.uint64))
+show("add.reduce uint64 scalar initial into int32 out", lambda: np.add.reduce(np.array([1, 2**63], dtype=np.uint64), initial=np.uint64(2**63), out=np.zeros((), np.int32), dtype=np.uint64))
+show("add.reduce wide initial into int32 out", lambda: np.add.reduce(np.array([-2**63, -1]), initial=2**63 - 1, out=np.zeros((), np.int32)))
+show("prod dtype uint64 into int64 out", lambda: np.prod(np.array([-2**63, -1]), initial=7, out=np.zeros((), np.int64), dtype=np.uint64))
+show("add.reduce bool initial past 2**53", lambda: np.add.reduce(np.array([[2**53 - 1, 1], [1, 1]]), axis=None, initial=False))
