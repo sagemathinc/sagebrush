@@ -4494,7 +4494,13 @@ def _real_log_of_base(base):
             raise TypeError("unable to convert '%s' to a real number" % t)
         v = float(t)
     else:
-        v = float(_sa().RR(base))
+        # (the logarithm taken in the 53-bit MP field, which has MPFR's exponent range: a base past the doubles,
+        # RR('1e400'), has log 921.03..., not log(inf); the logarithm itself is a double again)
+        import _sage_real
+        x = _sage_real.RealField_(53, "RNDN")(_sa().RR(base))
+        if x < 0:
+            raise TypeError("unable to coerce to a ComplexNumber: <class 'sage.rings.complex_mpfr.ComplexNumber'>")
+        return -math.inf if x == 0 else float(x.log())
     if v < 0:
         raise TypeError("unable to coerce to a ComplexNumber: <class 'sage.rings.complex_mpfr.ComplexNumber'>")
     return -math.inf if v == 0 else math.log(v)
@@ -5288,6 +5294,8 @@ class ComplexNumber(complex):
             (2.00000000000000 == pi, 2.00000000000000 != pi, True, True)
             sage: CC(2).log(1), CC(0).log(2), CC(2).log(SR(2))
             (+infinity + NaN*I, -infinity, 1.00000000000000)
+            sage: CC(2, 3).log(RR('1e400'))
+            0.00139242919038355 + 0.00106705472713867*I
             sage: CC(2).log(e)
             Traceback (most recent call last):
             ...

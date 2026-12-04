@@ -2380,7 +2380,11 @@ class RealNumberMP:
         m, e = self._normal()
         if m > 0:
             # (past the largest number: +infinity)
-            return RealNumberMP(R, 0, 0, "+inf") if m == (1 << p) - 1 and e == _EMAX - p else RealNumberMP(R, m + 1, e)
+            if m == (1 << p) - 1:
+                # (the top of a binade: the next power of two, its mantissa normalized, 2^(p-1) 2^(e+1), as MPFR's;
+                # past the largest number, +infinity)
+                return RealNumberMP(R, 0, 0, "+inf") if e == _EMAX - p else RealNumberMP(R, 1 << (p - 1), e + 1)
+            return RealNumberMP(R, m + 1, e)
         if m == -(1 << (p - 1)):
             # (at a negative power of two the binade below has half the step; past the smallest, -0)
             if e == _EMIN - p:
@@ -2395,6 +2399,11 @@ class RealNumberMP:
 
             sage: RealField(3)(1).nextbelow(), RealField(3)(-1).nextbelow()
             (0.88, -1.2)
+
+        At the top of a binade the mantissa is normalized, as MPFR's::
+
+            sage: RealField(3)('1.75').nextabove().sign_mantissa_exponent(), RealField(3)('-1.75').nextbelow().sign_mantissa_exponent()
+            ((1, 4, -1), (-1, 4, -1))
         """
         return -((-self).nextabove())
 
@@ -2406,6 +2415,16 @@ class RealNumberMP:
 
             sage: RealField(100)(2).sqrt(), RealField(30)(-4).sqrt()
             (1.4142135623730950488016887242, 2.0000000*I)
+
+        Both roots with all=True; a negative number's is in the complex field, its parts rounded to nearest whatever
+        this field's rounding, as Sage's; and at 53 bits it keeps MPFR's exponent range::
+
+            sage: RealField(3)(4).sqrt(all=True), RealField(3)('-infinity').sqrt(all=True)
+            ([2.0, -2.0], [+infinity*I, -infinity*I])
+            sage: RealField(3, rnd='RNDU')(-3).sqrt().real().parent().rounding_mode()
+            'RNDN'
+            sage: RR('-1e-800').sqrt().imag(), RR('-1e800').sqrt().imag()
+            (1.00000000000000e-400, 1.00000000000000e400)
         """
         R = self._R
         if self._special == "-inf" or self._m < 0:
@@ -2414,9 +2433,10 @@ class RealNumberMP:
             # (in the complex field, rounded to nearest whatever this field's rounding: RealField(2, rnd='RNDU')(-3)'s
             # is 3/2*I, not 2*I; sqrt(-infinity) is +infinity*I, not -infinity)
             r = (-RealField_(R._prec)(self)).sqrt()
-            return _complex_result(R._prec, R(0), r)
+            z = _complex_result(R._prec, R(0), r)
+            return [z, -z] if all else z
         if self._m == 0:
-            return self
+            return [self] if all else self
         m, e = self._m, self._e
         if e % 2:
             m <<= 1
@@ -2430,7 +2450,8 @@ class RealNumberMP:
         # s 2^((e - shift)/2), with a sticky bit for the rounding
         mm = 2 * s + (0 if exact else 1)
         mo, eo = _round_q(mm, 1, p, R._rnd, (e - shift) // 2 - 1)
-        return RealNumberMP(R, mo, eo)
+        r = RealNumberMP(R, mo, eo)
+        return [r, -r] if all else r
 
     def _fix(self, W):
         return _fx(self._m, self._e, W)
@@ -4098,9 +4119,18 @@ _CFIELDS = {}
 def _complex_result(prec, re, im):
     """re + im*I in ComplexField(prec): for 53 bits an element of CC (of doubles), which CC's own numbers compare with
     and add to; otherwise of this module's field."""
+    # (the parts in the complex field's own real field, rounded to nearest, as Sage's: a RNDU field's negative square
+    # root has RNDN parts; and at 53 bits an MPFR-backed element, with MPFR's exponent range, not a pair of doubles,
+    # which made RR('-1e-800').sqrt() 0 and RR('-1e800').sqrt() +infinity*I)
+    C = _complex_mp_field(prec)
+    z = ComplexNumberMP(C, C._R(re), C._R(im))
     if prec == 53:
-        return _sa().CC(float(re), float(im))
-    return ComplexNumberMP(ComplexField(prec), re, im)
+        from _sage_matrix import ComplexNumber
+        try:
+            return ComplexNumber._from_mp(z)
+        except NotImplementedError:
+            return z  # (past the double range: this module's element, which has MPFR's)
+    return z
 
 
 def ComplexField(prec=53, names=None):
