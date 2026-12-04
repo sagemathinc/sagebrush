@@ -187,3 +187,16 @@ x <- data.frame(k = c(2, 10), j = 1)
 y <- data.frame(k = c(2, 10, 3), j = 1)
 merge(x, y, all = TRUE)$k
 merge(x, y)$k
+#-- merge-composite-outer-all-matched-order
+x <- data.frame(k = c(2, 10), j = 1)
+y <- x
+merge(x, y, all = TRUE)$k
+merge(x, y, all.x = TRUE)$k
+merge(x, y, all.y = TRUE)$k
+y3 <- data.frame(k = c(2, 10, 3), j = 1)
+merge(x, y3, all.x = TRUE)$k
+merge(x, y3, all.y = TRUE)$k
+merge(y3, x, all.x = TRUE)$k
+merge(y3, x, all.y = TRUE)$k
+x4 <- data.frame(k = c(2, 10, 9, NA), j = 1)
+merge(x4, x, all.x = TRUE)$k

@@ -257,6 +257,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1]  2  3 10\n[1] 10  2\n"
+  },
+  {
+   "id": "merge-composite-outer-all-matched-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 10  2\n[1] 10  2\n[1] 10  2\n[1] 10  2\n[1]  2  3 10\n[1]  2  3 10\n[1] 10  2\n[1]  2  9 10 NA\n"
   }
  ],
  "file": "rill-tests/df/test_12.R",

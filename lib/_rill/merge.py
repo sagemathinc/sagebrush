@@ -166,7 +166,7 @@ def merge(sess, call, args):
         pairs = _pairs(x, y, bx, by_, kinds, all_x, all_y, held)
     else:
         pairs = None
-    if (order and len(bx) > 1 and pairs is not None and not (all_x or all_y) and sess.options.get("scipen", 0)
+    if (order and len(bx) > 1 and _by_text(pairs) and sess.options.get("scipen", 0)
             and any(x.data[i].type == "double" or y.data[j].type == "double" for i, j in zip(bx, by_))):
         # (R writes the numbers of joined keys as as.character does under options(scipen), which Rill's text
         # doesn't follow yet: refused, never sorted by other text)
@@ -368,6 +368,15 @@ def _sort_key(values, kinds, skey, made, nan_last=False):
     return tuple(out)
 
 
+def _by_text(pairs):
+    """Whether several keys sort by their values joined as text: unless an unmatched row is kept (all.x or all.y
+    and a row without a match), when R sorts by the keys' values; with none, all = TRUE sorts as an inner join."""
+    if pairs is None:
+        return False
+    nx, ny, hit, used, _, all_x, all_y = pairs
+    return not ((all_x and not all(hit)) or (all_y and len(used) < ny))
+
+
 def _result(x, y, bx, by_, kinds, pairs, order, names, held):
     from .collate import Sorting
     from .base import coerce_elt
@@ -386,7 +395,7 @@ def _result(x, y, bx, by_, kinds, pairs, order, names, held):
     # each row's keys joined as R joins them)
     if not order or pairs is None:
         strings = ()
-    elif k > 1 and not (pairs[5] or pairs[6]):
+    elif k > 1 and _by_text(pairs):
         # (each part of each row's joined keys, the strings themselves, never joined to be measured: their keys'
         # bytes bound the joined text's, a header and separators each)
         strings = (e if col.type == "character" else _part(col, e)
@@ -396,7 +405,7 @@ def _result(x, y, bx, by_, kinds, pairs, order, names, held):
                    for col in (x.data[i], y.data[j]) for s in col.data if s is not None)
     held += (nx + ny) * KEY_ROW_BYTES if pairs is not None else 0
     # (a string key's collation keys are made once per distinct string, their table an entry each)
-    if order and pairs is not None and k > 1 and not (pairs[5] or pairs[6]):
+    if order and pairs is not None and k > 1 and _by_text(pairs):
         # (each input row's joined keys, a string, and its entry in the table of collation keys)
         held += (nx + ny) * (mem.ELEMENT_BYTES["character"] + MADE_KEY_BYTES) + NAME_CHAR_BYTES * (
             _joined_chars(x, bx) + _joined_chars(y, by_))
@@ -426,9 +435,9 @@ def _result(x, y, bx, by_, kinds, pairs, order, names, held):
                 t = cy.type
             keycols.append(RVector(t, [coerce_elt(cx.data[a], cx.type, t) if a is not None
                                        else coerce_elt(cy.data[b], cy.type, t) for a, b in rows]))
-        if order and k > 1 and not (all_x or all_y):
-            # (an inner join on several keys sorts by their values joined as text, collated: 10 before 2 before 9;
-            # with all.x or all.y R sorts by the keys' values, the first key first, as for one key, R 4.5.3)
+        if order and k > 1 and _by_text(pairs):
+            # (several keys sort by their values joined as text, collated: 10 before 2 before 9; when all.x or all.y
+            # keeps an unmatched row R sorts by the keys' values, the first key first, as for one key, R 4.5.3)
             xt = [_joined(x, bx, shared, i) for i in range(nx)]
             yt = [_joined(y, by_, shared, j) for j in range(ny)]
             made = {}
