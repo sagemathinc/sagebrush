@@ -201,6 +201,7 @@ def evaluate(expr, lookup):
         toks.append(("op", ",") if kind == "op2" else (kind, m.group(kind)))
     touched = []
     pos = [0]
+    skipping = [0]
 
     def peek():
         return toks[pos[0]] if pos[0] < len(toks) else (None, None)
@@ -241,7 +242,7 @@ def evaluate(expr, lookup):
                         args.append(disj())
                 if take() != ("op", ")"):
                     raise ExprError(f"a call without its ): {expr}")
-                return call(text, args)
+                return call(text, args, skipping[0] > 0)
             found, v = lookup(text)
             if not found:
                 touched.append(text)
@@ -249,8 +250,13 @@ def evaluate(expr, lookup):
             return v
         raise ExprError(f"can't read the expression: {expr}")
 
-    def call(fn, args):
+    def call(fn, args, skipped=False):
         f = fn.lower()
+        if f not in ("join", "contains", "startswith", "endswith", "format", "fromjson", "tojson"):
+            raise ExprError(f"a function this doesn't model: {fn}()")
+        if skipped:
+            # (a short-circuited call is read, never run: fromJSON of anything is fine there, as on GitHub)
+            return None
         s = lambda v: as_text(v)
         if f == "join" and len(args) in (1, 2):
             sep = s(args[1]) if len(args) == 2 else ","
@@ -276,15 +282,34 @@ def evaluate(expr, lookup):
             return json.dumps(args[0])
         raise ExprError(f"a function this doesn't model: {fn}()")
 
+    def num(v):
+        # (GitHub's coercion for == between different types: null 0, booleans 1 and 0, a string its number or NaN)
+        if v is None:
+            return 0.0
+        if isinstance(v, bool):
+            return 1.0 if v else 0.0
+        if isinstance(v, (int, float)):
+            return float(v)
+        if isinstance(v, str):
+            t = v.strip()
+            if t == "":
+                return 0.0
+            try:
+                return float(int(t, 16)) if re.fullmatch(r"0x[0-9a-fA-F]+", t) else float(t)
+            except ValueError:
+                return float("nan")
+        return float("nan")
+
     def eq(a, b):
         if isinstance(a, str) and isinstance(b, str):
             return a.lower() == b.lower()
-        if isinstance(a, bool) or isinstance(b, bool) or a is None or b is None:
+        if type(a) is type(b) and not isinstance(a, (list, dict)):
             return a == b
-        try:
+        if isinstance(a, (int, float)) and isinstance(b, (int, float)) and not isinstance(a, bool) and not isinstance(b, bool):
             return float(a) == float(b)
-        except (TypeError, ValueError):
-            return str(a) == str(b)
+        if isinstance(a, (list, dict)) or isinstance(b, (list, dict)):
+            return a is b
+        return num(a) == num(b)
 
     def comparison():
         v = primary()
@@ -301,9 +326,11 @@ def evaluate(expr, lookup):
             if truthy(v):
                 v = comparison()
             else:
-                # (the right side isn't evaluated: what it would read doesn't count)
+                # (the right side isn't evaluated: what it would read doesn't count, and no call of it runs)
                 saved = list(touched)
+                skipping[0] += 1
                 comparison()
+                skipping[0] -= 1
                 touched[:] = saved
         return v
 
@@ -313,7 +340,9 @@ def evaluate(expr, lookup):
             take()
             if truthy(v):
                 saved = list(touched)
+                skipping[0] += 1
                 conj()
+                skipping[0] -= 1
                 touched[:] = saved
             else:
                 v = conj()
@@ -335,6 +364,20 @@ def as_text(v):
     return str(v)
 
 
+_CHANGES = {}
+
+
+def changes_outputs():
+    """The changes job's outputs as a full-tier run's (scripts/ci-paths.mjs as a dispatch, as values_of reads it),
+    once per run and tier."""
+    if LONG not in _CHANGES:
+        env = {**os.environ, "GITHUB_EVENT_NAME": "workflow_dispatch", "CI_LONG": "true" if LONG else ""}
+        out = subprocess.run(["node", os.path.join(ROOT, "scripts", "ci-paths.mjs")], env=env, cwd=ROOT,
+                             capture_output=True, text=True, check=True).stdout
+        _CHANGES[LONG] = dict(line.split("=", 1) for line in out.splitlines() if "=" in line and not line.startswith(" "))
+    return _CHANGES[LONG]
+
+
 def context_lookup(ctx, extra=None):
     """The contexts this run has: (found, value); not found is CI's own (null here)."""
     def lookup(name):
@@ -353,6 +396,10 @@ def context_lookup(ctx, extra=None):
             return True, float(ctx.get("job_total", 1))
         if name == "strategy.job-index":
             return True, float(ctx.get("job_index", 0))
+        t = re.fullmatch(r"needs\.changes\.outputs\.([A-Za-z0-9_-]+)", name)
+        if t:
+            o = changes_outputs()
+            return (True, o[t.group(1)]) if t.group(1) in o else (False, None)
         t = re.fullmatch(r"steps\.([A-Za-z0-9_-]+)\.outputs\.([A-Za-z0-9_-]+)", name)
         if t and t.group(1) in ctx.get("steps", {}) and t.group(2) in ctx["steps"][t.group(1)]:
             return True, ctx["steps"][t.group(1)][t.group(2)]
@@ -375,7 +422,8 @@ def substitute(text, ctx, lenient=False):
         if touched and not lenient:
             raise KeyError(touched[0])
         return as_text(v)
-    return re.sub(r"\$\{\{\s*([^}]+?)\s*\}\}", one, text)
+    # (an expression may hold braces inside its quoted strings, as format('{0}', x) does)
+    return re.sub(r"\$\{\{((?:'(?:[^']|'')*'|[^'}]|\}(?!\}))*)\}\}", one, text)
 
 
 def step_runnable(step, combo):
@@ -692,6 +740,13 @@ def run_job(name, job, combo, args, state, index=0, total=1):
             failed = failed or f"FAILED (needs CI's context: {e.args[0]}): {label}"
             continue
         senv = dict(env)
+        # (each step its own, empty $GITHUB_OUTPUT and $GITHUB_STEP_SUMMARY, as a runner gives it)
+        step_no = sum(1 for _ in os.scandir(temp) if _.name.startswith("output-"))
+        gout = os.path.join(temp, f"output-{step_no}")
+        gsum = os.path.join(temp, f"summary-{step_no}")
+        for p in (gout, gsum):
+            open(p, "w").close()
+        senv.update({"GITHUB_OUTPUT": gout, "GITHUB_STEP_SUMMARY": gsum})
         # (what earlier steps put in $GITHUB_ENV, then the step's own env over it)
         with open(genv) as f:
             for line in f:
@@ -701,7 +756,7 @@ def run_job(name, job, combo, args, state, index=0, total=1):
                     env[k] = v
         for k, v in (step.get("env") or {}).items():
             senv[k] = substitute(str(v), ctx, lenient=True)
-        # (ENGINE_FULL is CI's engine-pass flag, needs.changes.outputs.engine_full, which is empty here: once this
+        # (ENGINE_FULL is CI's engine-pass flag, needs.changes.outputs.engine_full, which is the full tier's "false" here: once this
         # run has run engine-wasm, the jobs after it are that pass, as engine-node and engine-language were, so they
         # get its time scale; with --keep-going after a failed smoke they still test the engine it built, at 3)
         if "ENGINE_FULL" in (step.get("env") or {}) and state.get("engine_ran"):
@@ -717,7 +772,7 @@ def run_job(name, job, combo, args, state, index=0, total=1):
             failed = failed or f"FAILED (the job's time is up): {label}"
             continue
         try:
-            before = os.path.getsize(gout)
+            before = 0
             code, cleanup = run_step(script, cwd, senv, limit, inject=os.environ.get("CI_LOCAL_FAULT_UNRESOLVED") == f"{name}:step")
             # (a step with an id: what it wrote to $GITHUB_OUTPUT is steps.ID.outputs.* for the later ones)
             if step.get("id"):
