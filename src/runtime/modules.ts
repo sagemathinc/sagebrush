@@ -1,6 +1,6 @@
 // Module registry, import machinery, and builtin modules written in JS.
 
-import { globalsDict, realGlobals, namespaceOf, instanceDict, NS_DICT, NS_LAZY, hooks, setattr, putAttr, currentExc, lookupType, isType, checkArity, bindArgs, sig, raiseExc } from "./object";
+import { globalsDict, realGlobals, namespaceOf, instanceDict, NS_DICT, NS_GLOBALS, NS_LAZY, hooks, setattr, putAttr, currentExc, lookupType, isType, checkArity, bindArgs, sig, raiseExc } from "./object";
 import { glibcLog, glibcExp, glibcExp2, glibcLog1p, glibcPow } from "./libm";
 import { T, DONE, markRaised, FloatBox, PyDict, PyBytes, NotImplemented, typeOf, raise, PrimBox, unbox, builtin, tuple, getattr, isinstance, dictSet, dictGet, dictDelete, typeName, callKw, callObj, positionalArray } from "./object";
 import * as O from "./ops";
@@ -447,6 +447,11 @@ export { heapLimit } from "./heap";
 export const sysExtras: Record<string, any> = Object.create(null);
 newBuiltinModule("sys", (m) => {
   m.argv = [];
+  let warningsEnv: string | undefined;
+  try {
+    if (typeof process !== "undefined" && !isConfined()) warningsEnv = process.env?.PYTHONWARNINGS;
+  } catch {} // (a host without environment access)
+  m._sagebrush_warnoptions = warningsEnv ? [...new Set(warningsEnv.split(",").filter((s) => s !== ""))] : [];
   m.version = "3.14.0 (pyjs-spike)";
   m.hash_info = Ty.structseq("sys.hash_info", ["width", "modulus", "inf", "nan", "imag", "algorithm", "hash_bits", "seed_bits", "cutoff"], [64, 2305843009213693951n, 314159, 0, 1000003, "siphash13", 64, 128, 0]);
   // (default_max_str_digits: Sagebrush's default, 0, where CPython's is
@@ -1697,6 +1702,40 @@ newBuiltinModule("math", (m) => {
 
 // ------------------------------------------------------------------ __future__
 
+// The Python functions standing for CPython's C functions (lib/_operator.py's, warnings.warn's, functools.partial's
+// __call__): CPython has no frames for them, so the frame a warning is attributed to skips theirs (index.ts,
+// sys._sagebrush_warning_frame).  Each is kept by its own identity, as a frame can know its function: the namespace
+// it was defined in (its module's, one object per module run) and its def line there; a frame matches only if it
+// runs that module's own code (ScriptInfo.module), so no other code, of whatever filename or line, is one
+export const cFunctions = new WeakMap<object, Set<number>>();
+// (the modules whose C functions run inside the module's own helpers, lib/numpy's: from such a function inward, the
+// frames of that module's code are inside the C function too.  Not functools': partial's __call__ calls back into a
+// Python function of functools, singledispatch's wrapper, whose frame CPython has)
+export const cHelperModules = new WeakSet<object>();
+export const ownNamespace = (ns: any): any => ns[NS_GLOBALS] ?? ns;
+function standsForC(f: any, helpers = false): void {
+  if (typeof f !== "function" || typeof f.$line !== "number" || f.$globals === undefined) return;
+  const ns = ownNamespace(f.$globals);
+  if (helpers) cHelperModules.add(ns);
+  let lines = cFunctions.get(ns);
+  if (lines === undefined) cFunctions.set(ns, (lines = new Set()));
+  lines.add(f.$line);
+}
+// (a library file just run as a module, `path` its path in lib/: functools.py's own class partial, whose __call__
+// stands for C, as CPython's partial is _functools' C type.  Marked by the loader from that run's own namespace, so
+// each run of the file, a re-import too, marks its own class, and no file on sys.path, a _functools.py included,
+// takes part.  So are its lru_cache wrappers, as CPython's _functools._lru_cache_wrapper is a C type: one of each of
+// _lru_cache_wrapper's three (no cache, unbounded, bounded) is made and marked, by its def line)
+export function libraryModuleRan(m: any, path: string | null): void {
+  if (path !== "functools.py") return;
+  const own = (f: any): boolean => typeof f === "function" && f.$globals !== undefined && ownNamespace(f.$globals) === ownNamespace(m);
+  const cls = m.partial;
+  const call = isType(cls) ? lookupType(cls, "__call__") : undefined;
+  if (own(call)) standsForC(call);
+  const lru = m._lru_cache_wrapper;
+  if (own(lru)) for (const size of [0, null, 1]) standsForC(callObj(lru, [null, size, false, null]));
+}
+
 // A type's attribute as CPython's _PyType_Lookup finds it: from the type's
 // own MRO and dicts, raw, with no descriptor, metaclass property or
 // __getattribute__ consulted (lib/io.py's special-method lookup).
@@ -1723,9 +1762,16 @@ newBuiltinModule("_pyjs_types", (m) => {
   // (a hook's int result checked as everywhere else, O.intResult: an int; a
   // strict subclass's value with the DeprecationWarning; else TypeError)
   m.int_result = builtin((what: any, r: any) => O.intResult(String(what), r), "int_result");
+  // (a Python function standing for one of CPython's C functions, which has no frame there: the frame a
+  // warning is attributed to is never its, standsForC; helpers=True: the functions of its module it calls are inside it)
+  m.stands_for_c = builtin((f: any, helpers: any = false) => {
+    standsForC(f, helpers === true);
+    return f;
+  }, "stands_for_c");
   // (a function written in Python as one of CPython's C functions: the same code, called as it is, but a
   // builtin_function_or_method, which binds to nothing as a class attribute; lib/_operator.py's, as _operator's are)
   m.as_builtin = builtin((f: any, module: any) => {
+    standsForC(f);
     const w: any = (...a: any[]) => callObj(f, a);
     w.$kw = (pos: any[], names: string[], values: any[]) => callKw(f, pos, names, values);
     builtin(w, String(getattr(f, "__name__")));

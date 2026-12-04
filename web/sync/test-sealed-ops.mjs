@@ -1,4 +1,4 @@
-// ci: web-sync.2 order=76
+// ci: web-sync.2 order=76 solo
 // Sealed ops on the sync server (design/e2e-encryption.md §4, §4.1; e2e PR 5b), in Miniflare with real Durable
 // Objects (SQLite): an index op the server can't read, decided in its device's order, sealed under the key chain's
 // current head and signed by a device current in that chain (both made here with the E2E core, as a device makes
