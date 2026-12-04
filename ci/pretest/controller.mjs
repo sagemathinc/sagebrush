@@ -18,7 +18,7 @@
 // from that shard's list; anything else in it is ignored, and a result that doesn't parse is an infrastructure
 // failure, never a red.
 import { spawnSync } from "node:child_process";
-import { appendFileSync, realpathSync } from "node:fs";
+import { appendFileSync, lstatSync, readlinkSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -255,8 +255,18 @@ export function parseArgs(argv) {
   if (!Number.isInteger(a.shards) || a.shards < 1 || a.shards > 16) throw new Error("--shards is 1 to 16");
   // (the master checkout is cleaned with git clean -ffdx before each plan: nothing of the controller's may live in it)
   // (by real paths, so a link can't hide it, and only ".." or "../..." is outside: a "..name" entry is inside)
-  const real = (p) => { const r = resolve(p); try { return realpathSync(r); } catch { try { return join(realpathSync(dirname(r)), basename(r)); } catch { return r; } } };
-  const inside = (p, dir) => { const r = relative(real(dir), real(p)); return r === "" || (r !== ".." && !r.startsWith(".." + sep) && !isAbsolute(r)); };
+  // (every form the path can take counts: as written, with links followed, and, when it is itself a link, its target
+  // (made or not); one form inside the checkout in either of its forms is enough to refuse)
+  // (from the path as given, not resolve()d: resolve() takes "link/.." lexically, where the file system follows the link)
+  // (realpathSync.native: libc's, which follows a link before its "..", where node's own normalizes the path first)
+  const real = (p) => { const r = isAbsolute(p) ? p : process.cwd() + sep + p; try { return realpathSync.native(r); } catch { try { return join(realpathSync.native(dirname(r)), basename(r)); } catch { return resolve(r); } } };
+  const forms = (p) => {
+    const out = [resolve(p), real(p)];
+    try { if (lstatSync(p).isSymbolicLink()) { const t = resolve(dirname(resolve(p)), readlinkSync(p)); out.push(t, real(t)); } } catch { /* (no such path yet) */ }
+    return out;
+  };
+  const under = (a, b) => { const r = relative(b, a); return r === "" || (r !== ".." && !r.startsWith(".." + sep) && !isAbsolute(r)); };
+  const inside = (p, dir) => forms(p).some((f) => [resolve(dir), real(dir)].some((d) => under(f, d)));
   for (const k of ["out", "bare"]) if (inside(a[k], a.masterCheckout)) throw new Error(`--${k} is inside --master-checkout, which is cleaned before each plan`);
   return a;
 }

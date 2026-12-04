@@ -63,6 +63,16 @@ const git = (cwd, ...args) => sh(cwd, "git", args);
       const a2 = (out) => ["--prs", "1", "--bare", join(t, "b.git"), "--master-checkout", co, "--out", out];
       ok(refused(a2(join(co, "..runs", "o.jsonl"))) && refused(a2(co)) && refused(a2(join(t, "link", "o.jsonl"))) && !refused(a2(join(t, "o.jsonl"))),
         "a '..name' entry inside the checkout, the checkout itself and a path through a link into it are all refused");
+      // (a link inside the checkout to an outside file, a link outside to a file not made yet inside, and a directory
+      // link followed by .. that lands inside: git clean would take each, so each is refused. The last path is written
+      // as a string: join() would take its ".." lexically, as the guard must not)
+      writeFileSync(join(t, "ext.jsonl"), "");
+      symlinkSync(join(t, "ext.jsonl"), join(co, "linked.jsonl"));
+      symlinkSync(join(co, "future.jsonl"), join(t, "to-future.jsonl"));
+      mkdirSync(join(co, "sub"));
+      symlinkSync(join(co, "sub"), join(t, "dirlink"));
+      ok(refused(a2(join(co, "linked.jsonl"))) && refused(a2(join(t, "to-future.jsonl"))) && refused(a2(`${t}/dirlink/../o.jsonl`)) && !refused(a2(join(t, "ext.jsonl"))),
+        "a link inside to a file outside, a link outside to a file not yet made inside, and a link's .. landing inside are refused; the outside file itself is fine");
     } finally {
       rmSync(t, { recursive: true, force: true });
     }
