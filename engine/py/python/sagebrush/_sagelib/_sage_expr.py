@@ -300,7 +300,9 @@ def _expr(v):
     if isinstance(v, Expression):
         return v
     if isinstance(v, str):
-        return Expression(_call("parse", v)[0])
+        e = Expression(_call("parse", v)[0])
+        _SYM_NAMES.update(e._names())
+        return e
     if _is_symbolic_function(v) and not v._vec:
         return v._expr
     s = _to_s(v)
@@ -386,18 +388,50 @@ def _positive_form(kind, a, b):
     return (a - b, kind == ">") if kind in (">", ">=") else (b - a, kind == "<")
 
 
-def _inexact_leaves(e, depth=0):
-    """The floating-point numbers among the expression's leaves, as a sorted list of their engine forms."""
-    # (a number leaf: f a double of RR, CC, RDF or CDF; m, w RealField(p) and ComplexField(p); q, z exact)
-    k = _call("number", e._s)[0]
-    if k:
-        if k not in ("f", "m", "w"):
-            return []
-        # (up to sign: -0.25*y's leaf is 0.25's, as x's coefficient 0.25 has it)
-        return [(-e)._s if _const_sign(e) == -1 else e._s]
+def _exact_values(e, depth=0):
+    """e with each floating-point number replaced by the exact rational it is (a double, or a RealField(p) element,
+    is a dyadic rational), or None when one is not real or not finite."""
+    r = _call("number", e._s)
+    if r[0] in ("q", "z"):
+        return e
+    if r[0]:
+        try:
+            if r[0] == "f":
+                from fractions import Fraction
+                if float(r[2]) != 0:
+                    return None
+                v = Fraction(float(r[1]))
+                return Expression(_rat_s(v.numerator, v.denominator))
+            v = _py_number(e._s)
+            if r[0] == "w":
+                if v.imag() != 0:
+                    return None
+                v = v.real()
+            v = v.exact_rational()
+            return Expression(_rat_s(int(v.numerator()), int(v.denominator())))
+        except (ValueError, TypeError, ArithmeticError, OverflowError, AttributeError, NotImplementedError):
+            return None
+    ops = e.operands()
+    if not ops:
+        return e
     if depth > 64:
-        return [e._s]
-    return sorted(x for o in e.operands() for x in _inexact_leaves(o, depth + 1))
+        return None
+    xs = [_exact_values(o, depth + 1) for o in ops]
+    if any(v is None for v in xs):
+        return None
+    if all(v._s == o._s for v, o in zip(xs, ops)):
+        return e
+    import operator as o
+    try:
+        op = e.operator()
+        if op in (o.add, o.mul):
+            v = xs[0]
+            for w in xs[1:]:
+                v = op(v, w)
+            return v
+        return op(*xs)
+    except (ValueError, TypeError, ArithmeticError, NotImplementedError):
+        return None
 
 
 def _implied_offset(e, strict, offset=True):
@@ -407,7 +441,11 @@ def _implied_offset(e, strict, offset=True):
     sound, not complete: what needs two assumptions at once, or a nonlinear step (x^2 > 1 from x > 1), stays False,
     as an undecided relation is in Sage.  With offset=False (several variables), k must be 0 unless e's own
     coefficient is irrational, as Sage decides them: x > y gives pi*x > pi*y and pi*(x - y) + 1 > 0, not
-    x + 1 > y; with a floating-point coefficient k must be 0."""
+    x + 1 > y.  Floating-point numbers count as the exact rationals they are, so no rounding or underflow in the
+    computation makes or loses an implication."""
+    e = _exact_values(e)
+    if e is None:
+        return False
     for r in _ASSUMPTIONS:
         if not isinstance(r, Expression) or not r.is_relational():
             continue
@@ -415,6 +453,9 @@ def _implied_offset(e, strict, offset=True):
         if kind in ("==", "!="):
             continue
         f, strict_f = _positive_form(kind, r.lhs(), r.rhs())
+        f = _exact_values(f)
+        if f is None:
+            continue
         vs = f.variables()
         if not vs:
             continue
@@ -433,17 +474,8 @@ def _implied_offset(e, strict, offset=True):
             continue
         # (an offset counts in several variables only when the relation's own coefficient is irrational, as
         # Sage decides: pi*(x - y) + 1 > 0 from x > y or from pi*(x - y) > 0, not 2*(x - y) + 1 > 0 nor
-        # x - y + 1 > 0; there never with a floating-point coefficient, whose rounding could make it unsound)
-        # (exact coefficients only: a float multiplier's rounding could make it unsound; a float offset is fine)
-        ce = e.diff(vs[0])
-        # (a floating-point number in the coefficients is sound only as a factor common to all of e's (a uniform
-        # multiple: (RR(1)/3)*pi*(x - y) + 1 > 0 from x > y), with f's coefficients exact; rounded coefficients
-        # that differ (1.0*x - RR(1)/3*y, from 3*x > y) could make the offset unsound; an exact multiple of a
-        # floating-point f has f's own: pi*(x - RR(1)/3*y) + 1 > 0 from x > RR(1)/3*y)
-        le = [_inexact_leaves(e.diff(w)) for w in e.variables()]
-        exact = (all(l == le[0] for l in le) and not any(_inexact_leaves(f.diff(w)) for w in f.variables())) or (
-            not _inexact_leaves(c) and le == [_inexact_leaves(f.diff(w)) for w in e.variables()])
-        off = offset or (exact and _call("number", ce._s)[0] != "q")
+        # x - y + 1 > 0)
+        off = offset or _call("number", e.diff(vs[0])._s)[0] != "q"
         if sk is not None and ((off and sk > 0) or (sk == 0 and (strict_f or not strict))):
             return True
     return False

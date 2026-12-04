@@ -54,6 +54,16 @@
   "owner": "sage kernel",
   "reason": "RealField(p) numbers in symbolic expressions: a case not represented yet (complex values, mixed doubles, values past 2^+-4096, other rounding modes), refused as not available, never a wrong value; not a resource cap"
  },
+ "lib/_sage_expr.py :: _exact_values :: except (ValueError, TypeError, ArithmeticError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage-mode assumptions (implied relations)",
+  "reason": "_exact_values gives None when it cannot rebuild an operation with exact values: the offset rule then infers nothing, it refuses nothing, not a limit"
+ },
+ "lib/_sage_expr.py :: _exact_values :: except (ValueError, TypeError, ArithmeticError, OverflowError, AttributeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "Sage-mode assumptions (implied relations)",
+  "reason": "_exact_values gives None for a number with no exact real value (complex, infinite, NaN): the offset rule then infers nothing, it refuses nothing, not a limit"
+ },
  "lib/_sage_expr.py :: _function.f :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "Sage kernel",
