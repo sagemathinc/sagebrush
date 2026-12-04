@@ -12,7 +12,7 @@ NA).  Every result's size is reserved before it is built (§8.5).
 
 from . import fmt, mem
 from .eval import Callback, LazyArg, NotSupported, RError, _argument_order, _named, force_arg, force_formal
-from .values import MISSING, NULL, Lang, RBuiltin, RList, RVector, Sym, cplx_of, cplx_parts, sym
+from .values import MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym, cplx_of, cplx_parts, sym
 
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
 
@@ -823,6 +823,15 @@ def outer(sess, call, args):
         return _outer_apply(sess, f, name, fun_call, x, y, xr, yr, extra, nx, ny, xn, yn)
 
 
+def _closure_bound(sess, name):
+    """Whether name is bound to a function R's S3 dispatch would find (a builtin or a closure)."""
+    try:
+        v = sess.lookup(name)
+    except (RError, NotSupported):
+        return False
+    return isinstance(v, (RBuiltin, RClosure))
+
+
 def _outer_apply(sess, f, name, fun_call, x, y, xr, yr, extra, nx, ny, xn, yn):
     """FUN(X, Y, ...) on the extended operands, as R calls it: the extra arguments, unevaluated until now,
     evaluated first (a nested outer forces them as R does), then a function's arguments matched and an
@@ -837,6 +846,10 @@ def _outer_apply(sess, f, name, fun_call, x, y, xr, yr, extra, nx, ny, xn, yn):
     closure = isinstance(sig, Closure)
     # (the extra arguments, evaluated now, after FUN is found; an unused one is reported by its value, R 4.5.3:
     # outer(1, 1, "dnorm", foo = cat("x")) prints x, then "unused argument (foo = NULL)")
+    if name == "eigen" and any(_closure_bound(sess, m) for m in ("dim<-.eigen", "dim<-.default")):
+        # (R's dim(robj) <- c(dX, dY) on eigen's list dispatches to such a method, which Rill doesn't: refused
+        # before FUN runs, #3593)
+        raise NotSupported("outer(FUN = eigen) with a dim<- method defined")
     if name in ("rm", "with"):
         # (they read their arguments as language, which R's FUN(X, Y, ...) hands them as ..1, X and Y: refused)
         raise NotSupported("outer(FUN = %s)" % name)
