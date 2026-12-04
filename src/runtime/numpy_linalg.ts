@@ -1428,11 +1428,12 @@ function symEig2Scaled(a: number, b: number, c: number, values = false): [Float6
   // test drops an off-diagonal that decides it), the accurate eigensystem instead, values and vectors together, so
   // pinv's V diag(1/w) V^T stays consistent; LAPACK's, bit for bit, wherever its small eigenvalue is right to
   // rounding)
+  // (compared eigenvalue by eigenvalue, both ascending: equal magnitudes, as +-sqrt(65), pair as they should. An
+  // accurate small eigenvalue below 2^-1024 is kept too (a representable subnormal is never made 0); pinv's 1 / s
+  // then overflows, with NumPy's warning, as the exact pseudoinverse does: [[0, 2^-512], [2^-512, 1]]'s has -2^1024)
   const acc = symEig2Accurate(a, b, c);
   if (acc === null) return [w, v];
-  const small = Math.abs(w[1]) >= Math.abs(w[0]) ? 0 : 1, accSmall = Math.abs(acc[0][1]) >= Math.abs(acc[0][0]) ? 0 : 1;
-  const x = acc[0][accSmall];
-  return Math.abs(x - w[small]) <= 2 ** -40 * Math.abs(x) ? [w, v] : acc;
+  return [0, 1].every((i) => Math.abs(acc[0][i] - w[i]) <= 2 ** -40 * Math.abs(acc[0][i])) ? [w, v] : acc;
 }
 
 // a finite symmetric 2 x 2's eigensystem, accurate however graded or tiny its entries: the matrix scaled by a power of
