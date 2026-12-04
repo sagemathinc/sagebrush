@@ -1,0 +1,32 @@
+{
+ "lib/_tzrules.py ::  :: MAX_CHARS = 1 << 10 #0": {
+  "class": "1",
+  "owner": "file formats/runtime",
+  "row": "inv-32"
+ },
+ "lib/_tzrules.py ::  :: MAX_FILE = 1 << 20 #0": {
+  "class": "1",
+  "owner": "file formats/runtime",
+  "row": "inv-32"
+ },
+ "lib/_tzrules.py ::  :: MAX_FOOTER = 1 << 10 #0": {
+  "class": "1",
+  "owner": "file formats/runtime",
+  "row": "inv-32"
+ },
+ "lib/_tzrules.py ::  :: MAX_PATH = 4096 #0": {
+  "class": "1",
+  "owner": "file formats/runtime",
+  "row": "inv-32"
+ },
+ "lib/_tzrules.py ::  :: MAX_TIMES = 1 << 16 #0": {
+  "class": "1",
+  "owner": "file formats/runtime",
+  "row": "inv-32"
+ },
+ "lib/_tzrules.py ::  :: MAX_TYPES = 256 #0": {
+  "class": "1",
+  "owner": "file formats/runtime",
+  "row": "inv-32"
+ }
+}

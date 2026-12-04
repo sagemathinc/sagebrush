@@ -1,0 +1,22 @@
+{
+ "engine/modsym/tests/hecke_q.rs :: the_bounds_at_extreme_inputs :: assert!(bytes >= work.min(u64::MAX / 16), \"{} {}\", n, k); #0": {
+  "class": "none",
+  "owner": "cusp_hecke_matrix",
+  "reason": "test assertions on the admission's saturating bounds at extreme inputs; refuse nothing"
+ },
+ "engine/modsym/tests/hecke_q.rs :: the_bounds_at_extreme_inputs :: assert_eq!(cusp_hecke_lower(1u64 << 31, big_k, usize::MAX, false).1, u64::MAX, \"saturated\"); #0": {
+  "class": "none",
+  "owner": "cusp_hecke_matrix",
+  "reason": "test assertions on the admission's saturating bounds at extreme inputs; refuse nothing"
+ },
+ "engine/modsym/tests/hecke_q.rs :: the_bounds_at_extreme_inputs :: for (n, k, prec, new_only) in [(1u64 << 31, big_k, usize::MAX, false), (2147483647, big_k, usize::MAX, true), (1, 2, 0, false), (1u64 << 31, 2, wide, true)] { #0": {
+  "class": "none",
+  "owner": "cusp_hecke_matrix",
+  "reason": "test assertions on the admission's saturating bounds at extreme inputs; refuse nothing"
+ },
+ "engine/modsym/tests/hecke_q.rs :: the_bounds_at_extreme_inputs :: let wide = usize::try_from(1u64 << 40).unwrap_or(usize::MAX); #0": {
+  "class": "none",
+  "owner": "cusp_hecke_matrix",
+  "reason": "test assertions on the admission's saturating bounds at extreme inputs; refuse nothing"
+ }
+}

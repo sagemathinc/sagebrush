@@ -1,6 +1,6 @@
 // Module registry, import machinery, and builtin modules written in JS.
 
-import { globalsDict, realGlobals, namespaceOf, instanceDict, NS_DICT, NS_LAZY, hooks, setattr, putAttr, currentExc, lookupType, isType, checkArity, bindArgs, sig, raiseExc } from "./object";
+import { globalsDict, realGlobals, namespaceOf, instanceDict, NS_DICT, NS_GLOBALS, NS_LAZY, hooks, setattr, putAttr, currentExc, lookupType, isType, checkArity, bindArgs, sig, raiseExc } from "./object";
 import { glibcLog, glibcExp, glibcExp2, glibcLog1p, glibcPow } from "./libm";
 import { T, DONE, markRaised, FloatBox, PyDict, PyBytes, NotImplemented, typeOf, raise, PrimBox, unbox, builtin, tuple, getattr, isinstance, dictSet, dictGet, dictDelete, typeName, callKw, callObj, positionalArray } from "./object";
 import * as O from "./ops";
@@ -447,6 +447,11 @@ export { heapLimit } from "./heap";
 export const sysExtras: Record<string, any> = Object.create(null);
 newBuiltinModule("sys", (m) => {
   m.argv = [];
+  let warningsEnv: string | undefined;
+  try {
+    if (typeof process !== "undefined" && !isConfined()) warningsEnv = process.env?.PYTHONWARNINGS;
+  } catch {} // (a host without environment access)
+  m._sagebrush_warnoptions = warningsEnv ? [...new Set(warningsEnv.split(",").filter((s) => s !== ""))] : [];
   m.version = "3.14.0 (pyjs-spike)";
   m.hash_info = Ty.structseq("sys.hash_info", ["width", "modulus", "inf", "nan", "imag", "algorithm", "hash_bits", "seed_bits", "cutoff"], [64, 2305843009213693951n, 314159, 0, 1000003, "siphash13", 64, 128, 0]);
   // (default_max_str_digits: Sagebrush's default, 0, where CPython's is
@@ -463,16 +468,18 @@ newBuiltinModule("sys", (m) => {
   // budgets that must scale with it (a matrix over a field is refused
   // before it is built, not by the heap running out): heapLimit()
   m._sagebrush_heap_limit = heapLimit();
-  // the live heap now, in bytes: V8's used_heap_size after a full
-  // collection (before one it counts garbage too, and varied by 25 MB from
-  // run to run), for a budget taken from what is free rather than from the
-  // whole limit (lib/_magma.py's comprehension limit, which calls it once).
-  // None where the host has no V8 heap statistics or can't collect (the
-  // browser, Bun, Deno)
+  // the live heap now, in bytes: V8's used_heap_size after two full
+  // collections (before one it counts garbage too, and varied by 25 MB from
+  // run to run; after one it still held 0.7 to 2.1 MB that a second frees,
+  // and its run-to-run spread was 1.3 MB against 0.3 MB after two, with
+  // rare 7-8 MB outliers: a load heap over its budget in CI), for a budget
+  // taken from what is free rather than from the whole limit (lib/_magma.py's
+  // comprehension limit, which calls it once).  None where the host has no
+  // V8 heap statistics or can't collect (the browser, Bun, Deno)
   m._sagebrush_heap_used = builtin(() => {
     try {
-      // (Node only, and only where the collection ran: gc.ts)
-      if (!fullGc()) return null;
+      // (Node only, and only where the collections ran: gc.ts)
+      if (!fullGc() || !fullGc()) return null;
       const v8 = (globalThis as any).process.getBuiltinModule("node:v8");
       const n = v8.getHeapStatistics().used_heap_size;
       return typeof n === "number" && n > 0 ? Math.floor(n) : null;
@@ -481,7 +488,7 @@ newBuiltinModule("sys", (m) => {
     }
   }, "_sagebrush_heap_used");
   // the external memory now (ArrayBuffer backing stores: bytes, typed arrays), in bytes, read
-  // without a collection of its own: right after _sagebrush_heap_used() (its full collection),
+  // without a collection of its own: right after _sagebrush_heap_used() (its full collections),
   // the two are the live total (the interrupt matrix's leak measure, web/test-interrupt-matrix.mjs).
   // None where the host has neither figure (the browser, Bun, Deno)
   m._sagebrush_heap_external = builtin(() => {
@@ -1001,11 +1008,11 @@ newBuiltinModule("math", (m) => {
   fn(m, "hypot", positionalArray((...xs: any[]) => hypotN(xs), hypotN));
   fn(m, "copysign", (x: any, y: any) => {
     // (through the bits: y's sign bit, a NaN's too, on x's magnitude)
-    const dv = new DataView(new ArrayBuffer(16));
-    dv.setFloat64(0, F(x));
-    dv.setFloat64(8, F(y));
-    dv.setUint8(0, (dv.getUint8(0) & 0x7f) | (dv.getUint8(8) & 0x80));
-    return O.mkfloat(dv.getFloat64(0));
+    const B = (v: any) => Ty.asDoubleBits(v) ?? raise(T.TypeError, `must be real number, not ${typeName(v)}`);
+    const xb = B(x), yb = B(y);
+    const mag = O.floatBits(xb, O.fv(xb)!) & 0x7fffffffffffffffn;
+    const sign = O.floatBits(yb, O.fv(yb)!) & 0x8000000000000000n;
+    return O.floatFromBits(mag | sign);
   });
   // (CPython's math_fmod_impl: JS's % is C's fmod; a nan from operands
   // that are not is outside the domain)
@@ -1695,6 +1702,40 @@ newBuiltinModule("math", (m) => {
 
 // ------------------------------------------------------------------ __future__
 
+// The Python functions standing for CPython's C functions (lib/_operator.py's, warnings.warn's, functools.partial's
+// __call__): CPython has no frames for them, so the frame a warning is attributed to skips theirs (index.ts,
+// sys._sagebrush_warning_frame).  Each is kept by its own identity, as a frame can know its function: the namespace
+// it was defined in (its module's, one object per module run) and its def line there; a frame matches only if it
+// runs that module's own code (ScriptInfo.module), so no other code, of whatever filename or line, is one
+export const cFunctions = new WeakMap<object, Set<number>>();
+// (the modules whose C functions run inside the module's own helpers, lib/numpy's: from such a function inward, the
+// frames of that module's code are inside the C function too.  Not functools': partial's __call__ calls back into a
+// Python function of functools, singledispatch's wrapper, whose frame CPython has)
+export const cHelperModules = new WeakSet<object>();
+export const ownNamespace = (ns: any): any => ns[NS_GLOBALS] ?? ns;
+function standsForC(f: any, helpers = false): void {
+  if (typeof f !== "function" || typeof f.$line !== "number" || f.$globals === undefined) return;
+  const ns = ownNamespace(f.$globals);
+  if (helpers) cHelperModules.add(ns);
+  let lines = cFunctions.get(ns);
+  if (lines === undefined) cFunctions.set(ns, (lines = new Set()));
+  lines.add(f.$line);
+}
+// (a library file just run as a module, `path` its path in lib/: functools.py's own class partial, whose __call__
+// stands for C, as CPython's partial is _functools' C type.  Marked by the loader from that run's own namespace, so
+// each run of the file, a re-import too, marks its own class, and no file on sys.path, a _functools.py included,
+// takes part.  So are its lru_cache wrappers, as CPython's _functools._lru_cache_wrapper is a C type: one of each of
+// _lru_cache_wrapper's three (no cache, unbounded, bounded) is made and marked, by its def line)
+export function libraryModuleRan(m: any, path: string | null): void {
+  if (path !== "functools.py") return;
+  const own = (f: any): boolean => typeof f === "function" && f.$globals !== undefined && ownNamespace(f.$globals) === ownNamespace(m);
+  const cls = m.partial;
+  const call = isType(cls) ? lookupType(cls, "__call__") : undefined;
+  if (own(call)) standsForC(call);
+  const lru = m._lru_cache_wrapper;
+  if (own(lru)) for (const size of [0, null, 1]) standsForC(callObj(lru, [null, size, false, null]));
+}
+
 // A type's attribute as CPython's _PyType_Lookup finds it: from the type's
 // own MRO and dicts, raw, with no descriptor, metaclass property or
 // __getattribute__ consulted (lib/io.py's special-method lookup).
@@ -1715,9 +1756,16 @@ newBuiltinModule("_pyjs_types", (m) => {
   // (a hook's int result checked as everywhere else, O.intResult: an int; a
   // strict subclass's value with the DeprecationWarning; else TypeError)
   m.int_result = builtin((what: any, r: any) => O.intResult(String(what), r), "int_result");
+  // (a Python function standing for one of CPython's C functions, which has no frame there: the frame a
+  // warning is attributed to is never its, standsForC; helpers=True: the functions of its module it calls are inside it)
+  m.stands_for_c = builtin((f: any, helpers: any = false) => {
+    standsForC(f, helpers === true);
+    return f;
+  }, "stands_for_c");
   // (a function written in Python as one of CPython's C functions: the same code, called as it is, but a
   // builtin_function_or_method, which binds to nothing as a class attribute; lib/_operator.py's, as _operator's are)
   m.as_builtin = builtin((f: any, module: any) => {
+    standsForC(f);
     const w: any = (...a: any[]) => callObj(f, a);
     w.$kw = (pos: any[], names: string[], values: any[]) => callKw(f, pos, names, values);
     builtin(w, String(getattr(f, "__name__")));
