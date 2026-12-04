@@ -1764,15 +1764,41 @@ def _mpl_labels(vals, vmin=None, vmax=None):
     return _mpl_scalar_format(vals, vmin, vmax)[0]
 
 
-def _log_ticks(lo, hi):
-    a, b = math.floor(math.log10(lo) + 1e-9), math.ceil(math.log10(hi) - 1e-9)
-    return [10.0 ** k for k in range(a, b + 1) if lo * (1 - 1e-9) <= 10.0 ** k <= hi * (1 + 1e-9)]
+def _log_ticks(lo, hi, base=10.0, thin=False):
+    lb = math.log(base)
+    a, b = math.floor(math.log(lo) / lb + 1e-9), math.ceil(math.log(hi) / lb - 1e-9)
+    # (Sage's axes: every k-th power, at most about a dozen, as matplotlib's
+    # LogLocator thins them: a base near 1 has millions of powers in a decade;
+    # the other modes keep every power of 10, as before)
+    step = max(1, -(-(b - a + 1) // 12)) if thin else 1
+    return [base ** k for k in range(a, b + 1, step) if lo * (1 - 1e-9) <= base ** k <= hi * (1 + 1e-9)]
 
 
-def _pow10_label(v):
-    # (as matplotlib: 10 with the exponent raised)
-    k = int(round(math.log10(v)))
-    return '10<tspan font-size="70%%" dy="-0.55em">%s</tspan><tspan dy="0.385em">\u200b</tspan>' % (("\u2212%d" % -k) if k < 0 else k)
+def _pow10_label(v, base=10.0):
+    # (as matplotlib: the base with the exponent raised)
+    k = int(round(math.log(v) / math.log(base)))
+    return '%s<tspan font-size="70%%" dy="-0.55em">%s</tspan><tspan dy="0.385em">\u200b</tspan>' % (
+        str(int(base)) if base.is_integer() else str(base), ("\u2212%d" % -k) if k < 0 else k)
+
+
+def _log_power_limits(lo, hi, base):
+    # Give a short Sage log axis room for two powers, extending the low
+    # end first and the high end only if needed.
+    inverted = hi < lo
+    if inverted:
+        lo, hi = hi, lo
+    if 0 < lo <= hi < math.inf and 1 < base < math.inf:
+        log_base = math.log(base)
+        low, high = math.log(lo) / log_base, math.log(hi) / log_base
+        last = math.floor(high + 1e-9)
+        if last <= math.ceil(low - 1e-9):
+            first = math.floor(low + 1e-9)
+            lower = base ** first
+            if lower > 0:
+                lo = min(lo, lower)
+            if last <= first:
+                hi = max(hi, base ** (first + 1))
+    return (hi, lo) if inverted else (lo, hi)
 
 
 class Panel:
@@ -1785,7 +1811,8 @@ class Panel:
     ('linear' or 'log'), grid, legend (None: when labels exist; False: never),
     legend_loc, aspect_ratio (1 for equal scales), frame (a box with ticks,
     matplotlib style) or Sage's axes crossing at the origin, axes (False:
-    none), xticks/yticks (positions), xticklabels/yticklabels, margins.
+    none), xticks/yticks (positions), xticklabels/yticklabels, margins, xbase/ybase
+    (a log axis's base, 10 by default).
     With autoscale 'matplotlib', log axes autoscale as matplotlib's unless
     log_autoscale is 'domain' (MATLAB's log-domain rule); log_warned, a set,
     holds the warnings matplotlib gives once ("x" for no positive values,
@@ -1935,6 +1962,11 @@ class Panel:
                     yhi = val
         xlo, xhi = _mpl_set_lim(xlo, xhi) if mx else _mpl_log_set_lim(xlo, xhi) if mlog and xlog else _range(xlo, xhi, xlog)
         ylo, yhi = _mpl_set_lim(ylo, yhi) if my else _mpl_log_set_lim(ylo, yhi) if mlog and ylog else _range(ylo, yhi, ylog)
+        if o.get("log_power_limits"):
+            if xlog:
+                xlo, xhi = _log_power_limits(xlo, xhi, o.get("xbase", 10.0))
+            if ylog:
+                ylo, yhi = _log_power_limits(ylo, yhi, o.get("ybase", 10.0))
         # (matplotlib's invert_xaxis/invert_yaxis of an autoscaled axis)
         if o.get("xinvert"):
             xlo, xhi = xhi, xlo
@@ -1978,9 +2010,11 @@ class Panel:
                 labs = [_num(v, step) for v in pos]
             return [(v, s) for v, s in zip(pos, labs) if lo - 1e-9 * abs(hi - lo) <= v <= hi + 1e-9 * abs(hi - lo)]
         if log:
-            t = _log_ticks(lo, hi)
+            # (a log axis's base: xbase/ybase, 10 by default)
+            base = float(self.options.get(axis + "base") or 10)
+            t = _log_ticks(lo, hi, base, thin=bool(self.options.get("log_power_limits")))
             if len(t) >= 2:
-                return [(v, _pow10_label(v)) for v in t]
+                return [(v, _pow10_label(v, base)) for v in t]
         if bins and not log:
             # (matplotlib's AutoLocator, the ticks in the view, as its axis draws them)
             tol = (hi - lo) * 1e-10

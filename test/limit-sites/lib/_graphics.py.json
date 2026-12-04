@@ -22,6 +22,11 @@
   "owner": "plotting (graphics extent and range keywords)",
   "reason": "xmax/max as plot range keys and Python's min/max of data, not caps"
  },
+ "lib/_graphics.py :: Panel.ranges :: if o.get(\"log_power_limits\"): #0": {
+  "class": "none",
+  "owner": "plotting (axes ranges and validation)",
+  "reason": "Figure axis coordinates and tick placement for rendering, not computation or allocation budgets"
+ },
  "lib/_graphics.py :: Panel.ranges :: if o.get(\"xmin\") is None or o.get(\"xmax\") is None: #0": {
   "class": "none",
   "owner": "matplotlib",
@@ -36,6 +41,26 @@
   "class": "none",
   "owner": "matplotlib",
   "reason": "axis view limits (xmin/xmax, data limits), not a resource cap"
+ },
+ "lib/_graphics.py :: Panel.ranges :: xlo, xhi = _log_power_limits(xlo, xhi, o.get(\"xbase\", 10.0)) #0": {
+  "class": "none",
+  "owner": "plotting (axes ranges and validation)",
+  "reason": "Figure axis coordinates and tick placement for rendering, not computation or allocation budgets"
+ },
+ "lib/_graphics.py :: Panel.ranges :: ylo, yhi = _log_power_limits(ylo, yhi, o.get(\"ybase\", 10.0)) #0": {
+  "class": "none",
+  "owner": "plotting (axes ranges and validation)",
+  "reason": "Figure axis coordinates and tick placement for rendering, not computation or allocation budgets"
+ },
+ "lib/_graphics.py :: Panel.ticks :: t = _log_ticks(lo, hi, base, thin=bool(self.options.get(\"log_power_limits\"))) #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "reads the Sage-scale flag named log_power_limits to choose tick thinning; it refuses nothing"
+ },
+ "lib/_graphics.py :: _log_power_limits :: def _log_power_limits(lo, hi, base): #0": {
+  "class": "none",
+  "owner": "plotting (axes ranges and validation)",
+  "reason": "Figure axis coordinates and tick placement for rendering, not computation or allocation budgets"
  },
  "lib/_graphics.py :: _mpl_autoscale :: its view_limits'\"\"\" #0": {
   "class": "none",

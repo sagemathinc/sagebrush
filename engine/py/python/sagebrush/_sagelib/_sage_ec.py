@@ -2246,10 +2246,24 @@ def _real_roots_in(c, lo, hi):
         c = c[:-1]
     if len(c) <= 1:
         return []
-    ev = lambda z: sum(ci * z ** i for i, ci in enumerate(c))
+    def ev(z):
+        try:
+            return sum(ci * z ** i for i, ci in enumerate(c))
+        except OverflowError:
+            # (a power past the floats, a curve with huge coefficients: by
+            # Horner's rule, which overflows to an infinity of the right sign)
+            acc = 0.0
+            for ci in reversed(c):
+                acc = acc * z + ci
+            return acc
     crit = _real_roots_in([i * c[i] for i in range(1, len(c))], lo, hi)
     pts = [lo] + sorted(crit) + [hi]
     out = []
+    # (bisection to the floats' resolution: 200 halvings, and one more for
+    # each binary order of magnitude of the interval past 2^64, a curve with
+    # huge coefficients)
+    import math
+    steps = 200 + max(0, math.frexp(max(abs(lo), abs(hi), 1.0))[1] - 64)
     for u, v in zip(pts, pts[1:]):
         fu, fv = ev(u), ev(v)
         if fu == 0:
@@ -2257,7 +2271,7 @@ def _real_roots_in(c, lo, hi):
             continue
         if fu * fv > 0:
             continue
-        for _ in range(200):
+        for _ in range(steps):
             m = (u + v) / 2
             if m == u or m == v:
                 break

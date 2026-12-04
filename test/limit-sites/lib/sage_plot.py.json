@@ -4,20 +4,45 @@
   "owner": "Sage graphics (@sagebrush-matlab)",
   "reason": "xmin/xmax/ymin/ymax are a figure's axis bounds (Graphics.xmin/xmax/ymin/ymax: the range set for the axis, else the primitives' extent), not a cap: nothing is refused"
  },
- "lib/sage_plot.py :: Graphics._panel :: for k, v in zip((\"xmin\", \"xmax\", \"ymin\", \"ymax\"), bb)) #0": {
+ "lib/sage_plot.py :: Graphics._panel :: bb = tuple(p.get(k) for k in (\"xmin\", \"xmax\", \"ymin\", \"ymax\")) #0": {
   "class": "none",
-  "owner": "Sage graphics (@sagebrush-matlab)",
-  "reason": "xmax/ymax are a figure's axis limits (the data's ranges kept for an aspect ratio), not a cap: nothing is refused"
+  "owner": "plotting (axes ranges)",
+  "reason": "xmin/xmax/ymin/ymax range keys and the data's min/max extent, not caps"
  },
  "lib/sage_plot.py :: Graphics._panel :: lims = [float(o[k]) if o.get(k) is not None else float(v) for k, v in zip((\"xmin\", \"xmax\", \"ymin\", \"ymax\"), bb)] #0": {
   "class": "none",
   "owner": "Sage graphics",
   "reason": "vmin/vmax are the colormap's range and xmin/xmax/ymin/ymax a figure's box (matrix_plot, its colorbar and integer ticks), not caps: nothing is refused"
  },
+ "lib/sage_plot.py :: Graphics._panel :: lo, hi = p.get(axis + \"min\"), p.get(axis + \"max\") #0": {
+  "class": "none",
+  "owner": "plotting (axes ranges)",
+  "reason": "Axis coordinates passed to the tick helper, not allocation budgets"
+ },
+ "lib/sage_plot.py :: Graphics._panel :: lower, upper = a + \"min\", a + \"max\" #0": {
+  "class": "none",
+  "owner": "plotting (axes ranges and validation)",
+  "reason": "Figure axis coordinates and tick placement for rendering, not computation or allocation budgets"
+ },
+ "lib/sage_plot.py :: Graphics._panel :: mm = self.get_minmax_data() #0": {
+  "class": "none",
+  "owner": "plotting (axes ranges)",
+  "reason": "xmin/xmax/ymin/ymax range keys and the data's min/max extent, not caps"
+ },
  "lib/sage_plot.py :: Graphics._panel :: p.update(xmin=xa, xmax=xb, ymin=ya, ymax=yb, fit_aspect=True) #0": {
   "class": "none",
   "owner": "Sage graphics (@sagebrush-matlab)",
   "reason": "xmax/ymax are a figure's axis limits (the data's ranges kept for an aspect ratio), not a cap: nothing is refused"
+ },
+ "lib/sage_plot.py :: Graphics._panel :: p[\"log_power_limits\"] = True #0": {
+  "class": "none",
+  "owner": "plotting (axes ranges and validation)",
+  "reason": "Figure axis coordinates and tick placement for rendering, not computation or allocation budgets"
+ },
+ "lib/sage_plot.py :: Graphics._panel :: raise ValueError(\"Axis limits cannot be NaN or Inf\") #0": {
+  "class": "none",
+  "owner": "plotting (axes ranges and validation)",
+  "reason": "Figure axis coordinates and tick placement for rendering, not computation or allocation budgets"
  },
  "lib/sage_plot.py :: Graphics._svg :: xmin=0.0, xmax=1.0, ymin=lo, ymax=hi, margins=0, xticks=[], yaxis_side=\"right\", frame=True) #0": {
   "class": "none",

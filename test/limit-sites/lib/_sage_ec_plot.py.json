@@ -34,6 +34,11 @@
   "owner": "curves over QQ (@sagebrush-sage2)",
   "reason": "E.plot()'s x range (xmin/xmax, Sage's ranges), now in lib/_sage_ec_plot.py: matched words, no limit"
  },
+ "lib/_sage_ec_plot.py :: plot :: for bound in (xmin, xmax): #0": {
+  "class": "none",
+  "owner": "plotting (axes ranges and validation)",
+  "reason": "Figure axis coordinates and tick placement for rendering, not computation or allocation budgets"
+ },
  "lib/_sage_ec_plot.py :: plot :: if components in ['bounded', 'both'] and len(r) > 1 and (xmin < r[1] or xmax > r[0]): #0": {
   "class": "none",
   "owner": "curves over QQ (@sagebrush-sage2)",

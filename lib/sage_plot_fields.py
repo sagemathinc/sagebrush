@@ -726,7 +726,9 @@ def matrix_plot(mat, xrange=None, yrange=None, **options):
     opts = {"cmap": "Greys", "colorbar": False, "colorbar_options": {"orientation": "vertical", "format": None},
             "flip_y": True, "marker": ".", "norm": None, "subdivision_options": {"boundaries": None, "style": None},
             "subdivisions": False, "vmax": None, "vmin": None}
-    gopts = {k: options.pop(k) for k in list(options) if k in _GRAPHICS_OPTIONS}
+    # (matrix_plot's own options first: flip_y is also a Graphics option, flipping the axis, but here it
+    # says where the first row goes, as Sage's)
+    gopts = {k: options.pop(k) for k in list(options) if k in _GRAPHICS_OPTIONS and k not in opts}
     opts.update(options)
     if opts["norm"] is not None:
         raise NotImplementedError("matrix_plot's norm option is not implemented in Sagebrush: use vmin and vmax")

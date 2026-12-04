@@ -1315,6 +1315,14 @@ def parametric_plot3d(f, urange, vrange=None, **options):
         t
         sage: parametric_plot3d((cos(t), sin(t), t), (t, 0, 4*pi))
         Graphics3d Object
+
+    A curve's points are admitted against the memory, as a plot's::
+
+        sage: try:  # sagebrush only
+        ....:     parametric_plot3d((t, t, t), (t, 0, 1), plot_points=10^12)
+        ....: except MemoryError as e:
+        ....:     print(type(e).__name__)
+        SagebrushMemoryError
     """
     gopts, p = _split(options)
     un, ua, ub = _rng(urange, "u")
@@ -1329,6 +1337,9 @@ def parametric_plot3d(f, urange, vrange=None, **options):
         n = int(p.pop("plot_points", 75) if p.get("plot_points") != "automatic" else 75)
         p.pop("plot_points", None)
         n = max(2, n)
+        # (admitted against the memory as a 2D plot's samples are)
+        from sage_plot import _admit_samples
+        _admit_samples(n)
         delta = (ub - ua) / (n - 1)
         pts = []
         for i in range(n):
