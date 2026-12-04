@@ -289,6 +289,15 @@ def _inexact_number(b):
     return _sage_ff._inexact(b) is not None
 
 
+def _is_zero_elt(b):
+    """Whether b is zero (a zero element converts, as on master: S(0) / P.gen()
+    over another field is 0)."""
+    try:
+        return bool(b.is_zero())
+    except Exception:
+        return False
+
+
 def _parent_of(b):
     """b's parent for a message (its type when it has none)."""
     try:
@@ -759,7 +768,7 @@ class Polynomial_nf:
             k = b.parent().base_ring()
         except Exception:
             k = None
-        if k is not None and k is not self._ring._base and type(k).__name__.startswith("NumberField"):
+        if k is not None and k is not self._ring._base and type(k).__name__.startswith("NumberField") and not _is_zero_elt(b):
             return NotImplemented
         import _sage_frac
         return _sage_frac.FractionFieldElement(self._ring(b), self)
