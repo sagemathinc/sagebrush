@@ -6,6 +6,9 @@ use std::time::{Duration, Instant};
 use sagebrush_sym::{limit::{limit, Dir}, parse::parse, to_string};
 
 const S: &str = "sin(x)^2 + cos(x)^2";
+// (identically zero)
+const D: &str = "sin(x)^2 + (cos(x)-1)*(cos(x)+1)";
+const U: &str = "log(sin(x)^2 + cos(x)^2 - 1) + sin(x)^16*cos(x)^16*sin(2*x)^16*cos(2*x)^16";
 
 fn run(f: &str, a: &str) -> (Result<String, String>, Duration) {
     let (pf, pa) = (parse(f), parse(a));
@@ -41,6 +44,12 @@ fn trig_identity_limits() {
         ("sin(x+1)^2 + cos(x+1)^2".to_string(), "+Infinity", "1"),
         ("sin(x)^2 + 5*cos(x)^2 - 4*cos(x)^2".to_string(), "+Infinity", "1"),
         ("sin(x)^2/2 + cos(x)^2/2".to_string(), "+Infinity", "1/2"),
+        // (pairs of a plain argument: polynomials, sin, cos and exp of x)
+        ("sin(x+sin(x))^2 + cos(x+sin(x))^2".to_string(), "+Infinity", "1"),
+        ("sin(exp(x))^2 + cos(exp(x))^2".to_string(), "-Infinity", "1"),
+        ("sin(x^2+1)^2 + cos(x^2+1)^2".to_string(), "-Infinity", "1"),
+        (format!("sin({S})^2 + cos({S})^2"), "+Infinity", "cos(1)^2 + sin(1)^2"),
+        ("sin(1/(x+1))^2 + cos(1/(x+1))^2".to_string(), "+Infinity", "1"),
     ];
     for (f, a, want) in &rows {
         let (r, dt) = run(f, a);
@@ -77,6 +86,14 @@ fn refusals_are_quick() {
         (format!("{S} + sin(x)"), "+Infinity"),
         ("cos(x)^16 + sin(x)^2".into(), "+Infinity"),
         ("cos(x)^16 + sin(x)^16".into(), "+Infinity"),
+        // (a pair whose argument is undefined everywhere, 1/0 or log(0) in disguise: Sage's RuntimeError)
+        (format!("sin(1/({D}))^2 + cos(1/({D}))^2"), "+Infinity"),
+        (format!("{S} + sin(1/({D}))^2 + cos(1/({D}))^2"), "+Infinity"),
+        (format!("sin({U})^2 + cos({U})^2"), "+Infinity"),
+        ("sin(x/(x+1))^2 + cos(x/(x+1))^2 + sin(x)".into(), "+Infinity"),
+        // (an argument not plain, though defined on a half-line: not rewritten, master's refusal)
+        ("sin(log(x))^2 + cos(log(x))^2".into(), "+Infinity"),
+        ("sin(tan(x))^2 + cos(tan(x))^2".into(), "+Infinity"),
     ];
     // (neighbours: Sage's ind, or a value through a power the identity is not tried past; sin(x) + (1+y)^1000 is
     // left out, as slow without the identity as with it)

@@ -287,13 +287,30 @@ fn trig_squares(t: &Expr) -> Vec<(Expr, Fun, Expr)> {
     out
 }
 
+/// An argument defined everywhere: numbers, symbols, finite constants, sums, products, positive integer powers,
+/// sin, cos and exp of such (no division, no log or other function undefined somewhere). The identity is only
+/// applied to a pair whose argument is plain: an argument undefined everywhere, such as 1/0 or log(0) in disguise,
+/// leaves the sum undefined.
+fn plain(u: &Expr) -> bool {
+    match &u.kind {
+        Kind::Num(_) | Kind::Sym(_) => true,
+        Kind::Const(c) => matches!(c, Const::Pi | Const::E | Const::EulerGamma),
+        Kind::Add(v) | Kind::Mul(v) => v.iter().all(plain),
+        // (exp(a) is e^a)
+        Kind::Pow(b, p) if b.is_const(Const::E) => plain(p),
+        Kind::Pow(b, p) => p.as_int().is_some_and(|n| num_traits::Signed::is_positive(&n)) && plain(b),
+        Kind::Fun(Fun::Sin | Fun::Cos, a) => a.iter().all(plain),
+        _ => false,
+    }
+}
+
 /// The terms i, j of a sum that are c*sin(u)^2 and c*cos(u)^2 (the same c and u), and their c, the first such pair
-/// (with u depending on x, if x is given).
+/// (with u plain and, if x is given, depending on x).
 fn pythagorean_pair(v: &[Expr], x: Option<&str>) -> Option<(usize, usize, Expr)> {
     let sq: Vec<Vec<(Expr, Fun, Expr)>> = v.iter().map(trig_squares).collect();
     for (i, si) in sq.iter().enumerate() {
         for (c, f, u) in si {
-            if *f != Fun::Sin || x.is_some_and(|x| !depends(u, x)) {
+            if *f != Fun::Sin || x.is_some_and(|x| !depends(u, x)) || !plain(u) || divides_by_zero(u) {
                 continue;
             }
             for (j, sj) in sq.iter().enumerate() {
