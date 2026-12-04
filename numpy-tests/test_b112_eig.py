@@ -288,3 +288,14 @@ print("f32 stack", [x.dtype for x in L.svd(np.stack([F, F]))], L.eigh(np.stack([
 print("f32 array-like", L.qr([[np.float32(4)]])[0].dtype, L.qr([[np.float32(4)]], mode="r").dtype, L.cholesky([[np.float32(4)]]).dtype,
       L.svd([[np.float32(4)]])[1].dtype, L.eigh([[np.float32(4)]])[0].dtype)
 print("int eig", [x.dtype for x in L.eigh(np.eye(2, dtype=np.int32))], L.svd(np.eye(2, dtype=np.int64), compute_uv=False).dtype)
+
+# A symmetric 2 x 2 solved as dsyevd solves it (dlaev2; dsteqr's split test): an exact zero eigenvalue stays exactly 0,
+# so svd(hermitian=True), matrix_rank and pinv don't count it (B112 review); a negligible off-diagonal gives the
+# identity's vectors
+for m in ([[1.0, 1.0], [1.0, 1.0]], [[1.0, 1e-17], [1e-17, 1.0]], [[3.0, 1e-300], [1e-300, 3.0]], [[2.0, 3.0], [3.0, 2.0]],
+          [[-1.0, 2.0], [2.0, -1.0]], [[0.0, 1.0], [1.0, 0.0]], [[5.0, 2.0], [2.0, -3.0]]):
+    m = np.array(m)
+    w, v = np.linalg.eigh(m)
+    print("eigh2", m.tolist(), w.tolist(), v.tolist(), np.linalg.eigvalsh(m).tolist(), np.linalg.eigvalsh(m, UPLO="U").tolist())
+    print("herm2", np.linalg.svd(m, hermitian=True, compute_uv=False).tolist(), int(np.linalg.matrix_rank(m, hermitian=True, tol=1e-16)),
+          (np.linalg.pinv(m, hermitian=True, rcond=0).round(12) + 0.0).tolist())  # (+ 0.0: a BLAS residue of order 1e-17 rounds to a signed zero)

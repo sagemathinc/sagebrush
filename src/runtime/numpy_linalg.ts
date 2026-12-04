@@ -1419,6 +1419,65 @@ function symEig(A: Float64Array, n: number): [Float64Array, Float64Array] {
 // which swaps only when d2 < d1. dsterf (eigvalsh, values): no test finds b negligible, a NaN being in the block
 // (it has no b = 0 shortcut), and its 2 x 2 is dlae2 (dlaev2's eigenvalues) of a, sqrt(b^2) and c (b = 0 with
 // a NaN on the diagonal gives (0, -0)), its sort dlasrt's, likewise swapping only when d2 < d1.
+// LAPACK's dlaev2: the eigensystem of the symmetric [[a, b], [b, c]]: [rt1, rt2, cs1, sn1], rt1 the eigenvalue of larger
+// absolute value, (cs1, sn1) its unit eigenvector
+function dlaev2(a: number, b: number, c: number): [number, number, number, number] {
+  const sm = a + c, df = a - c, adf = Math.abs(df), tb = b + b, ab = Math.abs(tb);
+  const [acmx, acmn] = Math.abs(a) > Math.abs(c) ? [a, c] : [c, a];
+  const rt = adf > ab ? adf * Math.sqrt(1 + (ab / adf) ** 2) : adf < ab ? ab * Math.sqrt(1 + (adf / ab) ** 2) : ab * Math.SQRT2;
+  let rt1: number, rt2: number, sgn1: number;
+  if (sm < 0) {
+    rt1 = 0.5 * (sm - rt);
+    sgn1 = -1;
+    rt2 = (acmx / rt1) * acmn - (b / rt1) * b;
+  } else if (sm > 0) {
+    rt1 = 0.5 * (sm + rt);
+    sgn1 = 1;
+    rt2 = (acmx / rt1) * acmn - (b / rt1) * b;
+  } else {
+    rt1 = 0.5 * rt;
+    rt2 = -0.5 * rt;
+    sgn1 = 1;
+  }
+  const [cs, sgn2] = df >= 0 ? [df + rt, 1] : [df - rt, -1];
+  let cs1: number, sn1: number;
+  if (Math.abs(cs) > ab) {
+    const ct = -tb / cs;
+    sn1 = 1 / Math.sqrt(1 + ct * ct);
+    cs1 = ct * sn1;
+  } else if (ab === 0) {
+    cs1 = 1;
+    sn1 = 0;
+  } else {
+    const tn = -cs / tb;
+    cs1 = 1 / Math.sqrt(1 + tn * tn);
+    sn1 = tn * cs1;
+  }
+  if (sgn1 === sgn2) [cs1, sn1] = [-sn1, cs1];
+  return [rt1, rt2, cs1, sn1];
+}
+
+// a finite symmetric 2 x 2 [[a, b], [b, c]] as dsyevd solves it: dlaev2, dsteqr's rotation of the identity (dlasr
+// 'R', 'V', 'B': the columns [[c, -s], [s, c]]), then its selection sort into ascending order, the vectors alike
+function symEig2(a: number, b: number, c: number): [Float64Array, Float64Array] {
+  // (dsteqr's split test first: an off-diagonal at most sqrt|a| sqrt|c| eps is dropped, two 1 x 1 blocks, no rotation,
+  // as [[1, 1e-17], [1e-17, 1]] gives the identity's vectors in NumPy)
+  if (Math.abs(b) <= Math.sqrt(Math.abs(a)) * Math.sqrt(Math.abs(c)) * LS_EPS) {
+    return c < a ? [new Float64Array([c, a]), new Float64Array([0, 1, 1, 0])] : [new Float64Array([a, c]), new Float64Array([1, 0, 0, 1])];
+  }
+  const [rt1, rt2, cs, sn] = dlaev2(a, b, c);
+  const w = new Float64Array([rt1, rt2]), v = new Float64Array([cs, -sn, sn, cs]);
+  if (rt2 < rt1) {
+    w[0] = rt2;
+    w[1] = rt1;
+    v[0] = -sn;
+    v[1] = cs;
+    v[2] = cs;
+    v[3] = sn;
+  }
+  return [w, v];
+}
+
 function symEig2Nonfinite(a: number, b: number, c: number, values = false): [number[], number[]] {
   const anrm = a !== a || b !== b || c !== c ? NaN : Infinity;
   const scaled = anrm === Infinity;
@@ -3180,7 +3239,10 @@ newBuiltinModule("_nplinalg", (m) => {
       return tuple([out(d, [n]), out(v, [n, n])]);
     }
     const k = finite ? rangeScale(S, 2 ** -485, 2 ** 485) : 0;
-    const [w, v] = n ? symEig(S, n) : [new Float64Array(0), new Float64Array(0)];
+    // (n = 2: dsyevd's tridiagonal is the matrix itself (dsytrd's reflector is the identity), and dsteqr (dsterf for
+    // the values) solves the 2 x 2 by dlaev2: [[1, 1], [1, 1]]'s small eigenvalue is exactly 0, as NumPy's, where the
+    // general iteration gave 2.2e-16, and svd(hermitian=True), pinv and matrix_rank then counted it (B112 review))
+    const [w, v] = n === 2 ? symEig2(S[0], S[2], S[3]) : n ? symEig(S, n) : [new Float64Array(0), new Float64Array(0)];
     if (k) for (let i = 0; i < n; i++) w[i] = ldexp(w[i], -k);
     return tuple([out(w, [n]), out(v, [n, n])]);
   });
