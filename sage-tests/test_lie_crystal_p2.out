@@ -39,6 +39,7 @@
 27 A1 simple root -> alpha[1]
 27 affine simple root family -> Finite family {0: alpha[0], 1: alpha[1], 2: alpha[2]}
 27 B2 simple root reflection -> alpha[1] + 2*alpha[2]
+27 root reflection with a node outside the index set -> (alpha[1], alpha[1])
 27 A2 root space division -> 1/2*alpha[2]
 28 one by one Cartan determinant -> 2
 28 finite and singular Cartan determinants -> (2, 0)

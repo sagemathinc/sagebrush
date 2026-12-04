@@ -68,6 +68,7 @@ rows = [
     (_sage_const_27 , "A1 simple root", lambda: RootSystem("A1").root_lattice().simple_root(_sage_const_1 )),
     (_sage_const_27 , "affine simple root family", lambda: RootSystem(["A", _sage_const_2 , _sage_const_1 ]).root_lattice().simple_roots()),
     (_sage_const_27 , "B2 simple root reflection", lambda: RootSystem("B2").root_lattice().simple_root(_sage_const_1 ).simple_reflection(_sage_const_2 )),
+    (_sage_const_27 , "root reflection with a node outside the index set", lambda: (RootSystem("A1").root_lattice().simple_root(_sage_const_1 ).simple_reflection(_sage_const_2 ), RootSystem("B2").root_lattice().simple_root(_sage_const_1 ).simple_reflection(_sage_const_3 ))),
     (_sage_const_27 , "A2 root space division", lambda: RootSystem("A2").root_space().simple_root(_sage_const_2 )/_sage_const_2 ),
     (_sage_const_28 , "one by one Cartan determinant", lambda: CartanMatrix([[_sage_const_2 ]]).det()),
     (_sage_const_28 , "finite and singular Cartan determinants", lambda: (CartanMatrix([[_sage_const_2 , -_sage_const_1 ], [-_sage_const_2 , _sage_const_2 ]]).det(), CartanMatrix([[_sage_const_2 , -_sage_const_2 ], [-_sage_const_2 , _sage_const_2 ]]).det())),

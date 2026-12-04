@@ -1603,7 +1603,7 @@ class _RootLatticeElement:
     def simple_reflection(self, i):
         A = _cartan(self._P._R._ct)
         if i not in A:
-            raise ValueError("%s is not in the index set" % i)
+            return self  # (a node outside the index set pairs to zero: Sage's root lattices give the element back)
         pairing = sum((c * A[i][j] for j, c in self._coefficients.items()), _F(0))
         return self - pairing * self._P.simple_root(i)
 

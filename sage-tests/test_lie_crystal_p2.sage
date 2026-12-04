@@ -67,6 +67,7 @@ rows = [
     (27, "A1 simple root", lambda: RootSystem("A1").root_lattice().simple_root(1)),
     (27, "affine simple root family", lambda: RootSystem(["A", 2, 1]).root_lattice().simple_roots()),
     (27, "B2 simple root reflection", lambda: RootSystem("B2").root_lattice().simple_root(1).simple_reflection(2)),
+    (27, "root reflection with a node outside the index set", lambda: (RootSystem("A1").root_lattice().simple_root(1).simple_reflection(2), RootSystem("B2").root_lattice().simple_root(1).simple_reflection(3))),
     (27, "A2 root space division", lambda: RootSystem("A2").root_space().simple_root(2)/2),
     (28, "one by one Cartan determinant", lambda: CartanMatrix([[2]]).det()),
     (28, "finite and singular Cartan determinants", lambda: (CartanMatrix([[2, -1], [-2, 2]]).det(), CartanMatrix([[2, -2], [-2, 2]]).det())),
