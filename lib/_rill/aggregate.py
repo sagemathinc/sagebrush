@@ -517,6 +517,8 @@ def _formula_method(sess, call, x, rest):
     lhs, rhs = x.args[0][1], x.args[1][1]
     # (a variable's name: a symbol's own, `value total` without backticks; any other expression as deparsed)
     label = lambda e: e.name if isinstance(e, Sym) else fmt.deparse(e)
+    # (a term as terms() tells terms apart: deparsed, so `log(g)` the column and log(g) the call are two terms)
+    term = fmt.deparse
     if _is_dot(rhs):
         right = None
     else:
@@ -525,7 +527,7 @@ def _formula_method(sess, call, x, rest):
         if any(_is_dot(e) for e in right):
             raise NotSupported("aggregate() of a formula with `.` among other variables")
         seen = set()
-        right = [e for e in right if not (label(e) in seen or seen.add(label(e)))]
+        right = [e for e in right if not (term(e) in seen or seen.add(term(e)))]
     # (a `.` or cbind() response is one matrix variable: its columns of one type, a factor as its codes; any
     # other response is one variable, which the right side doesn't repeat)
     matrix = True
@@ -547,7 +549,7 @@ def _formula_method(sess, call, x, rest):
         left = [lhs]
         names = [label(lhs)]
         if right is not None:
-            right = [e for e in right if label(e) != names[0]]
+            right = [e for e in right if term(e) != term(lhs)]
     if not left:
         raise NotSupported("aggregate() of a formula without response columns")
     if right is None:
@@ -608,7 +610,10 @@ def _formula_method(sess, call, x, rest):
     path = _Path("aggregate.formula", head)
     name = _fun(sess, path, got.get("FUN", MISSING))
     xv = values[:m]
-    keys = [(label(e), v) for e, v in zip(right, values[m:])]
+    # (the grouping variables' names made unique among themselves: log(g) and `log(g)` are log(g) and log(g).1,
+    # R 4.5.3; a response may share one's name)
+    from .frames import make_unique
+    keys = list(zip(make_unique([label(e) for e in right]), values[m:]))
     return _aggregate(sess, path, name, names, xv, keys, extra, n, held)
 
 

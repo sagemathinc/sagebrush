@@ -335,6 +335,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "  g   x\n1 1 1.5\n2 2 3.0\n  g  x\n1 1 -1\n2 2 -2\n  g  y\n1 1 -1\n2 2 -2\n  g     x\n1 1 FALSE\n2 2  TRUE\n  g     y\n1 1 FALSE\n2 2  TRUE\n"
+  },
+  {
+   "id": "agg-formula-term-vs-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  log(g) log(g).1 y\n1      0        1 1\n2      0        2 2\n  log(g) log(g).1 y\n1      1        0 1\n2      2        0 2\n  g y\n1 1 3\n  g g\n1 1 3\n  log(g) log(g)\n1      1      0\n2      2      0\n"
   }
  ],
  "file": "rill-tests/df/test_11.R",
