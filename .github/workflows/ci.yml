@@ -105,7 +105,9 @@ jobs:
           node-version: 24
       - id: master
         name: current master's sha (full-ci pull request runs on our own runners)
-        if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '' }}
+        # (same-repo pull requests only, here too, not just in the pool's admission: a fork's run gets no pin, so its
+        # jobs' merge step fails rather than running on current master, SEC on #3722)
+        if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '' && github.event.pull_request.head.repo.full_name == github.repository }}
         run: echo "sha=$(git ls-remote origin refs/heads/master | cut -f1)" >> "$GITHUB_OUTPUT"
       - run: git diff --check
       # (a pull request never carries an engine pin: master's CI commits it after the merge, design/wasm-artifacts.md

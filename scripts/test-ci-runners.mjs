@@ -253,7 +253,7 @@ n += 2;
   const SKIPPED = ["checks", "web-browser", "engine-native", "engine-cpython", "webkit", "engine-nd-neon", "windows-smoke", "size-base", "size-gate"];
   assert.equal(ci.jobs.changes.outputs.master_sha, "${{ steps.master.outputs.sha }}");
   const pin = ci.jobs.changes.steps.find((x) => x.id === "master");
-  assert.ok(pin && pin.if === `\${{ ${FULL} }}` && /git ls-remote origin refs\/heads\/master/.test(pin.run), "changes pins master's sha for full-ci pool runs only");
+  assert.ok(pin && pin.if === `\${{ ${FULL} && github.event.pull_request.head.repo.full_name == github.repository }}` && /git ls-remote origin refs\/heads\/master/.test(pin.run), "changes pins master's sha for same-repo full-ci pool runs only");
   for (const [name, job] of Object.entries(ci.jobs)) {
     const steps = job.steps ?? [];
     steps.forEach((step, i) => {
