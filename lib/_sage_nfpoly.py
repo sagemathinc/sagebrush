@@ -290,8 +290,11 @@ def _inexact_number(b):
 
 
 def _is_zero_elt(b):
-    """Whether b is zero (a zero element converts, as on master: S(0) / P.gen()
-    over another field is 0)."""
+    """Whether b is a zero series or polynomial (it converts, as on master:
+    S(0) / P.gen() over another field is 0); not a vector or anything else,
+    whose zero is no scalar."""
+    if type(b).__name__ != "Series" and not (hasattr(b, "degree") and hasattr(b, "list")):
+        return False
     try:
         return bool(b.is_zero())
     except Exception:
