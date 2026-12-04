@@ -1525,10 +1525,8 @@ class Polynomial:
                 if nr() == nc():
                     # (a square matrix: c0 times its identity, as Sage's)
                     return c0 * v ** 0
-                # (a rectangular one has no v^0: R(0) gives its zero matrix, another constant raises
-                # in the evaluation below, as Sage's)
-                if not self._c:
-                    return 0 * v
+                # (a rectangular one has no v^0: evaluated below, as before, a nonzero constant raising as
+                # Sage's; R(0) is the scalar 0, false as Sage's zero matrix is, no 0*inf in its entries)
             elif hasattr(v, "dot_product"):
                 # (a vector: evaluated below, as before (R(0)(v) is the scalar 0, whose truth value is Sage's;
                 # Sage gives v's zero vector, but Sagebrush's vectors are true when they have entries))
