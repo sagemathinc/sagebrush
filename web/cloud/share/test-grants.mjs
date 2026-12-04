@@ -386,6 +386,25 @@ const admin = await sessionFor(mf, db, ADMIN, 1000);
   const r1 = await callD("/api/admin/grants", { request_id: rid, account_id: USER, storage_bytes: GiB, valid_until: until(3) });
   const g1 = (await db.prepare("SELECT COUNT(*) n FROM grants WHERE source_ref = ?1").bind(rid).first()).n;
   ok(r1.status === 401 && g1 === 0, `R1 a session that expires just before the grant's write: 401, no grant (${r1.status})`, { g1 });
+  // (R1b: the deadline passes while the request is in flight: checked at the request's time (5 s ago) it was live, and
+  //  it ends just before the write; the fence reads the clock at the write itself)
+  const live2 = await sessionFor(mf, db, ADMINR, 1000);
+  const h2 = sha(live2.slice(live2.indexOf("=") + 1));
+  const inFlight = { ...deps, session: async () => ({ kind: "ok", id: ADMINR, session: h2, reauthMs: Date.now() }), now: () => Date.now() - 5000,
+    beforeWrite: async () => { await db.prepare("UPDATE sessions SET expires = ?2 WHERE token_hash = ?1").bind(h2, nowS() - 1).run(); } };
+  const rid2 = reqId();
+  const r1b = await callD("/api/admin/grants", { request_id: rid2, account_id: USER, storage_bytes: GiB, valid_until: until(3) }, inFlight);
+  const g1b = (await db.prepare("SELECT COUNT(*) n FROM grants WHERE source_ref = ?1").bind(rid2).first()).n;
+  ok(r1b.status === 401 && g1b === 0, `R1b a session whose deadline passes in flight (after the request's time, before the write): 401, no grant (${r1b.status})`, { g1b });
+  const t4 = await sessionFor(mf, db, ADMIN4, 1000);
+  const victim = await body(await post(mf, "/api/admin/grants", t4, { request_id: reqId(), account_id: USER, storage_bytes: GiB, valid_until: until(3) }));
+  const live3 = await sessionFor(mf, db, ADMINR, 1000);
+  const h3 = sha(live3.slice(live3.indexOf("=") + 1));
+  const inFlightR = { ...inFlight, session: async () => ({ kind: "ok", id: ADMINR, session: h3, reauthMs: Date.now() }),
+    beforeWrite: async () => { await db.prepare("UPDATE sessions SET expires = ?2 WHERE token_hash = ?1").bind(h3, nowS() - 1).run(); } };
+  const r1c = await callD(`/api/admin/grants/${victim.grant.id}/revoke`, { reason: "late" }, inFlightR);
+  const v = await db.prepare("SELECT revoked_at, (SELECT COUNT(*) FROM grant_audit WHERE grant_id = ?1 AND action = 'revoke') a FROM grants WHERE id = ?1").bind(victim.grant.id).first();
+  ok(r1c.status === 401 && v.revoked_at === null && v.a === 0, `R1b the same for a revocation: 401, unrevoked, no audit row (${r1c.status})`, v);
   // (R2: a refusal and an exact retry spend no rate; a made grant spends one)
   const s4 = await sessionFor(mf, db, ADMIN4, 1000);
   const before = await hits(ADMIN4);
