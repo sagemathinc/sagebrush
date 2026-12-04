@@ -36,5 +36,10 @@
   "explained": true,
   "owner": "univariate polynomials/runtime memory",
   "row": "inv-13"
+ },
+ "lib/_sage_poly.py :: _algebraic_extension :: raise NotImplementedError(\"distinct algebraic embeddings have the same display\") #0": {
+  "class": "coverage",
+  "owner": "sage",
+  "reason": "The operation needs a supported coefficient ring, isolating interval, or distinguishable embedding."
  }
 }

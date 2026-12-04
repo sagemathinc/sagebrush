@@ -1,0 +1,7 @@
+{
+ "lib/_sage_nfpoly.py :: Polynomial_nf._field_t :: raise NotImplementedError(\"this polynomial operation over algebraic coefficients is not available in Sagebrush\") #0": {
+  "class": "coverage",
+  "owner": "sage",
+  "reason": "The operation needs a supported coefficient ring, isolating interval, or distinguishable embedding."
+ }
+}

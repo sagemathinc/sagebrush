@@ -419,7 +419,11 @@ def _algebraic_extension(R, gens):
         emb = repr(_sage_qqbar.AA(a)) if a._is_real() else repr(a)
         if emb in ("I", "-I"):
             emb = emb[:-1] + "1*I"  # (as Sage prints the embeddings of QQ[I], QQ[-I])
-        return _sage_nf._unique(_sage_nf.NumberField_absolute(f, name, emb))
+        K = _sage_nf._unique(_sage_nf.NumberField_absolute(f, name, emb))
+        if getattr(K, "_qqbar_embedding", a) != a:
+            raise NotImplementedError("distinct algebraic embeddings have the same display")
+        K._qqbar_embedding = a
+        return K
     except (TypeError, ValueError, NotImplementedError) as e:
         # (e.g. a minimal polynomial with non-integral coefficients, as for
         # cos(2*pi/5): Sage's field is defined by x^2 + 1/2*x - 1/4)
@@ -817,7 +821,7 @@ def PolynomialRing(base, *args, **kwds):
         # (an internal ring, _t, is built without the user-name check)
         return _sage_ff.PolynomialRing_ff(base, names) if internal else _sage_ff._poly_ring_from_names(base, names)
     import _sage_nfpoly
-    if _sage_nfpoly.is_number_field(base):
+    if _sage_nfpoly.is_number_field(base) or _sage_nfpoly._is_algebraic_field(base):
         return _sage_nfpoly.PolynomialRing_nf(base, names)
     if type(base).__name__ in ("pAdicRingCappedRelative", "pAdicFieldCappedRelative"):
         import _sage_padic_ext
@@ -1940,7 +1944,10 @@ class Polynomial:
         if (R is _sage_qqbar.QQbar or R is _sage_qqbar.AA) and self._ring._base in (ZZ, QQ):
             # QQbar / AA: exact roots, real ones first (increasing), then the
             # others by real and imaginary part, as Sage lists them
-            import _sage_qqbar
+            if not self:
+                if R is _sage_qqbar.AA:
+                    return []
+                raise ValueError("square-free decomposition not defined for zero polynomial")
             T = _sage_qqbar.AlgebraicReal if R is _sage_qqbar.AA else _sage_qqbar.AlgebraicNumber
             out = []
             for g, e in self.factor():
@@ -1950,7 +1957,7 @@ class Polynomial:
                             out.append((T(r._gen, r._c, r._civ), e))
                         elif T is _sage_qqbar.AlgebraicNumber:
                             out.append((r, e))
-            out.sort(key=lambda t: (0, float(t[0]._approx(20)[0]), 0) if t[0]._is_real_gen() else (1, float(t[0]._approx(20)[0]), float(t[0]._approx(20)[1])))
+            out.sort(key=lambda t: (not t[0]._is_real_gen(), t[0]))
             return out if multiplicities else [r for r, _ in out]
         if R is sa.RR or R is getattr(sa, "CC", None):
             from _sage_matrix import numeric_roots

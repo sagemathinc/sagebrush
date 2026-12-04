@@ -20,7 +20,7 @@ sagebrush-arith = { path = "../arith", default-features = false }
 sagebrush-ledger = { path = "../ledger", features = ["test-hooks"] }
 # (the LLL benchmark examples drive the unbudgeted L^2 entries)
 sagebrush-poly = { path = "../poly", features = ["bench"] }
-# (the hermite meter test counts the Stop checks)
+# (tests only: the checks' trace, for the root isolation's host-poll gap; the hermite meter test counts the Stop checks)
 sagebrush-interrupt = { path = "../interrupt", features = ["test-hooks"] }
 # (hnf_mod's extended gcd with the fallback forced, tests/hnf_mod_xgcd_charge.rs)
 sagebrush-bigint = { path = "../bigint", features = ["test-hooks"] }

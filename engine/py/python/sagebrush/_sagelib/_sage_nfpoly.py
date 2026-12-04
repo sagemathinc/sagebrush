@@ -64,6 +64,11 @@ def is_number_field(base):
 _RINGS = {}
 
 
+def _is_algebraic_field(K):
+    qb = _sys.modules.get("_sage_qqbar")
+    return qb is not None and (K is qb.AA or K is qb.QQbar)
+
+
 def PolynomialRing_nf(K, name="x"):
     """The univariate polynomial ring over the number field K (what
     PolynomialRing(K, name) and K[name] return).
@@ -251,7 +256,11 @@ class PolynomialRing_nf_:
         if isinstance(x, (list, tuple)):
             return Polynomial_nf(self, list(x))
         if isinstance(x, str):
-            env = {self._name: self.gen(), self._base._name: self._base.gen(), "__builtins__": {}}
+            env = {self._name: self.gen(), "__builtins__": {}}
+            if _is_algebraic_field(self._base):
+                env.setdefault("I", _sa().I)
+            else:
+                env[self._base._name] = self._base.gen()
             r = eval(x.replace("^", "**"), env)
             return self(r)
         if hasattr(x, "list") and hasattr(x, "degree") and not isinstance(x, _nfe()):
@@ -274,6 +283,8 @@ class PolynomialRing_nf_:
         """
         import random
         K = self._base
+        if _is_algebraic_field(K):
+            return Polynomial_nf(self, [random.randint(-2, 2) for _ in range(int(degree) + 1)])
         return Polynomial_nf(self, [K([random.randint(-2, 2) for _ in range(K.degree())]) for _ in range(int(degree) + 1)])
 
 
@@ -834,8 +845,10 @@ class Polynomial_nf:
         """
         sa = _sa()
         if R is sa.QQ or R is sa.ZZ:
+            if _is_algebraic_field(self._ring._base):
+                return sa.PolynomialRing(R, self._ring._name, _internal=True)([R(c._rational_()) for c in self._c])
             return sa.PolynomialRing(R, self._ring._name, _internal=True)([R(_rational(c)) for c in self._c])
-        if is_number_field(R):
+        if is_number_field(R) or _is_algebraic_field(R):
             return PolynomialRing_nf(R, self._ring._name)(self._c)
         # a polynomial ring
         return R(self._c)
@@ -860,6 +873,8 @@ class Polynomial_nf:
         return Polynomial_nf(self._ring, [K._from_model([_F(int(x), den) for x in c]) for c in d["num"]])
 
     def _field_t(self):
+        if _is_algebraic_field(self._ring._base):
+            raise NotImplementedError("this polynomial operation over algebraic coefficients is not available in Sagebrush")
         return [str(c) for c in self._ring._base._f]
 
     def gcd(self, b):
@@ -877,6 +892,8 @@ class Polynomial_nf:
             raise TypeError("gcd with %r" % (b,))
         if not self._c and not b._c:
             return self
+        if _is_algebraic_field(self._ring._base):
+            return self.xgcd(b)[0]
         r = _call("nf_gcd", t=self._field_t(), f=self._engine(), g=b._engine())
         return self._from_engine(r["gcd"])
 
