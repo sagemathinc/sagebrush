@@ -2130,17 +2130,35 @@ def _count(a, axis):
     return n
 
 
+def _store_may_refuse(src, dst):
+    # (whether the runtime can refuse storing values of dtype src into the 8-byte integer dtype dst part way: a value no
+    # double holds lands there only from a 64-bit integer, an object, or a negative into uint64)
+    if src.kind == "b" or (src.kind == "u" and src.itemsize < 8):
+        return False
+    if src.kind in "fc" or (src.kind == "i" and src.itemsize < 8):
+        return dst.kind == "u"
+    return True
+
+
 def _store(out, r, op):
     # (a result written into out: cast as an array, as NumPy's loop writes it, not packed as one value; an invalid
     # conversion's warning names op as NumPy's does: a ufunc's name, "reduce", "accumulate" or "cast", #2149)
-    # (into an 8-byte integer out, where the runtime can refuse part way (a value no double holds), stored into a private
-    # copy of out first: a refusal leaves out untouched, as master's did (Codex and TESTS reviews of 50efa756); anything
-    # else, a FloatingPointError under errstate(raise) included, is copied in whole, the values NumPy leaves)
-    whole = out.dtype.kind in "iu" and out.dtype.itemsize == 8
-    dst = out.copy() if whole else out
+    # (into an 8-byte integer out from a source whose values can land past 2**53 there (a 64-bit integer's or an
+    # object's; a negative into uint64), where the runtime can refuse part way: stored into a private copy of out first,
+    # so a refusal leaves out untouched, as master's did (Codex and TESTS reviews of 50efa756); anything else, a
+    # FloatingPointError under errstate(raise) included, is copied in whole. Any other source can't be refused: stored
+    # directly, as is a copy over the allocation limit, as master stores it (Codex review of d15b54a1))
+    r = asarray(r)
+    whole = out.dtype.kind in "iu" and out.dtype.itemsize == 8 and _store_may_refuse(r.dtype, out.dtype)
+    dst = out
+    if whole:
+        try:
+            dst = out.copy()
+        except MemoryError:
+            whole = False
     old = _np._cast_label(op)
     try:
-        dst[...] = asarray(r)
+        dst[...] = r
     except NotImplementedError:
         raise
     except BaseException:
