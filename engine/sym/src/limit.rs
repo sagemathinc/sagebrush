@@ -267,31 +267,76 @@ fn has_infinity(e: &Expr) -> bool {
     e.is_infinite() || e.is_const(Const::Undefined) || e.children().iter().any(has_infinity)
 }
 
-/// Small enough for the trigonometric identities to be tried: a bounded size, and no integer power past a small
-/// exponent on anything but a bare symbol (sin(u)^n is expanded through (1 - cos(u)^2)^(n/2)).
+/// Small enough for the trigonometric identities to be tried: a bounded size, and a bounded estimate of the terms
+/// that putting it over one denominator and expanding makes (sin(u)^n becomes (1 - cos(u)^2)^(n/2), a sum's n-th
+/// power its multinomial terms).
 fn identity_rewrite_small(e: &Expr) -> bool {
     const MAX_SIZE: usize = 200;
-    const MAX_EXPONENT: i64 = 16;
-    fn powers_ok(e: &Expr) -> bool {
-        if let Kind::Pow(b, p) = &e.kind {
-            if b.as_sym().is_none() {
-                match p.as_i64() {
-                    Some(k) if k.abs() <= MAX_EXPONENT => {}
-                    Some(_) => return false,
-                    None if p.as_int().is_some() => return false,
-                    None => {}
+    const MAX_TERMS: f64 = 1000.0;
+    // (terms of the expanded numerator and denominator, or None past MAX_TERMS)
+    fn terms(e: &Expr) -> Option<(f64, f64)> {
+        let r = match &e.kind {
+            Kind::Add(v) => {
+                let ts = v.iter().map(terms).collect::<Option<Vec<_>>>()?;
+                let den: f64 = ts.iter().map(|t| t.1).product();
+                let num: f64 = ts.iter().map(|t| t.0 * den / t.1).sum();
+                (num, den)
+            }
+            Kind::Mul(v) => {
+                v.iter().map(terms).collect::<Option<Vec<_>>>()?.iter().fold((1.0, 1.0), |a, t| (a.0 * t.0, a.1 * t.1))
+            }
+            Kind::Pow(b, p) => {
+                let bt = terms(b)?;
+                terms(p)?;
+                match p.as_int() {
+                    Some(n) => {
+                        let k = num_traits::ToPrimitive::to_f64(&n.magnitude()).unwrap_or(f64::INFINITY);
+                        let t = if matches!(&b.kind, Kind::Fun(Fun::Sin | Fun::Cos, _)) {
+                            (k / 2.0 + 1.0, 1.0)
+                        } else if matches!(&b.kind, Kind::Fun(Fun::Tan | Fun::Cot | Fun::Sec | Fun::Csc, _)) {
+                            (k / 2.0 + 1.0, k / 2.0 + 1.0)
+                        } else {
+                            (multiset(bt.0, k), multiset(bt.1, k))
+                        };
+                        if num_traits::Signed::is_negative(&n) { (t.1, t.0) } else { t }
+                    }
+                    None => (1.0, 1.0),
                 }
             }
-        }
-        e.children().iter().all(powers_ok)
+            _ => {
+                for c in e.children() {
+                    terms(&c)?;
+                }
+                (1.0, 1.0)
+            }
+        };
+        (r.0 + r.1 <= MAX_TERMS).then_some(r)
     }
-    crate::simplify::size(e) <= MAX_SIZE && powers_ok(e)
+    // (the number of monomials of degree k in t variables, C(t + k - 1, k), or infinity past MAX_TERMS)
+    fn multiset(t: f64, k: f64) -> f64 {
+        if t <= 1.0 || k == 0.0 {
+            return 1.0;
+        }
+        let (a, m) = if k < t - 1.0 { (t - 1.0, k) } else { (k, t - 1.0) };
+        let mut c = 1.0;
+        let mut i = 1.0;
+        while i <= m {
+            c = c * (a + i) / i;
+            if c > MAX_TERMS {
+                return f64::INFINITY;
+            }
+            i += 1.0;
+        }
+        c
+    }
+    crate::simplify::size(e) <= MAX_SIZE && terms(e).is_some()
 }
 
-/// A negative power of something zero, or that the trigonometric identities reduce to zero.
+/// A power of something zero, or that the trigonometric identities reduce to zero, whose exponent is not known to
+/// be a positive number (so possibly negative: a division by zero).
 fn divides_by_zero(e: &Expr) -> bool {
     if let Kind::Pow(b, p) = &e.kind {
-        if p.as_num().is_some_and(|n| n.is_negative()) && (b.is_zero() || crate::simplify::simplify_trig(b).is_zero()) {
+        if !p.as_num().is_some_and(|n| n.is_positive()) && (b.is_zero() || crate::simplify::simplify_trig(b).is_zero()) {
             return true;
         }
     }
