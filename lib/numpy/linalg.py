@@ -392,11 +392,16 @@ def _svd_hermitian(a, compute_uv=True):
 
 
 def svd(a, full_matrices=True, compute_uv=True, hermitian=False):
+    return _single_out(_svd_checked(a, full_matrices, compute_uv, hermitian), a)
+
+
+def _svd_checked(a, full_matrices=True, compute_uv=True, hermitian=False):
+    """_svd with NumPy 2.5.1's nonfinite rules: svd's, and pinv's and matrix_rank's, which call svd in NumPy"""
     if not hermitian:
         f = _float(a)
         if f.ndim >= 2 and not _L.allfinite(f):
-            return _single_out(_svd_nonfinite(f, full_matrices, compute_uv), a)
-    return _single_out(_svd(a, full_matrices, compute_uv, hermitian), a)
+            return _svd_nonfinite(f, full_matrices, compute_uv)
+    return _svd(a, full_matrices, compute_uv, hermitian)
 
 
 def _svd_nonfinite(a, full_matrices, compute_uv):
@@ -513,7 +518,7 @@ def pinv(a, rcond=None, hermitian=False, *, rtol=_np._NoValue):
         # an empty stack of nonempty matrices takes the ordinary path, as NumPy's)
         m, n = a.shape[-2:]
         return _np.zeros(a.shape[:-2] + (n, m), dtype=a.dtype)
-    u, s, vt = _svd(a, False, True, hermitian)
+    u, s, vt = _svd_checked(a, False, True, hermitian)
     rt = _real_t(a)
     u, s, vt = _to(u, rt), _to(s, rt), _to(vt, rt)
     s0 = s
@@ -553,7 +558,7 @@ def matrix_rank(A, tol=None, hermitian=False, *, rtol=None):
     A = _np.asarray(A)
     if A.ndim < 2:
         return int(not _np.all(A == 0))
-    S = _to(_svd(A, False, False, hermitian), _real_t(A))
+    S = _to(_svd_checked(A, False, False, hermitian), _real_t(A))
     if tol is None:
         if rtol is None:
             rtol = max(A.shape[-2:]) * _np.finfo(S.dtype).eps

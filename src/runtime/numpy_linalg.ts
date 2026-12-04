@@ -2113,8 +2113,6 @@ function dlasv2(f: number, g: number, h: number): number[] {
   const tsign = pmax === 1 ? sign(1, csr) * sign(1, csl) * sign(1, f) : pmax === 2 ? sign(1, snr) * sign(1, csl) * sign(1, g) : sign(1, snr) * sign(1, snl) * sign(1, h);
   return [sign(ssmin, tsign * sign(1, f) * sign(1, h)), sign(ssmax, tsign), snr, csr, snl, csl];
 }
-// Fortran's SIGN(a, b): |a| with b's sign, -0 counting as negative (gfortran's)
-const fsign = (a: number, b: number) => (b < 0 || Object.is(b, -0) ? -Math.abs(a) : Math.abs(a));
 
 // LAPACK's dlartg (3.10's): [c, s, r] with [[c, s], [-s, c]] [f, g] = [r, 0]
 function dlartg(f: number, g: number): [number, number, number] {
