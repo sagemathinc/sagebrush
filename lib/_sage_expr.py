@@ -387,8 +387,9 @@ def _implied_offset(e, strict, offset=True):
     constants c > 0 and k, with k > 0, or k = 0 and the assumption at least as strict.  So assume(x > 1) gives
     x > 0, x >= 1, 2*x > 1 and -x < 0, assume(x > y) gives x - y > 0, and assume(x >= 1) does not give x > 1.  It is
     sound, not complete: what needs two assumptions at once, or a nonlinear step (x^2 > 1 from x > 1), stays False,
-    as an undecided relation is in Sage.  With offset=False (several variables), k must be 0 unless c is
-    irrational, as Sage decides them: x > y gives pi*x > pi*y and pi*(x - y) + 1 > 0, not x + 1 > y."""
+    as an undecided relation is in Sage.  With offset=False (several variables), k must be 0 unless e's own
+    coefficient is irrational, as Sage decides them: x > y gives pi*x > pi*y and pi*(x - y) + 1 > 0, not
+    x + 1 > y; with a floating-point coefficient k must be 0."""
     for r in _ASSUMPTIONS:
         if not isinstance(r, Expression) or not r.is_relational():
             continue
@@ -412,9 +413,11 @@ def _implied_offset(e, strict, offset=True):
             sk = _const_sign(k)
         except (ValueError, TypeError, ArithmeticError, NotImplementedError):
             continue
-        # (an offset counts in several variables only for an irrational multiple, as Sage decides:
-        # pi*(x - y) + 1 > 0 from x > y, not 2*(x - y) + 1 > 0)
-        off = offset or _call("number", c._s)[0] != "q"
+        # (an offset counts in several variables only when the relation's own coefficient is irrational, as
+        # Sage decides: pi*(x - y) + 1 > 0 from x > y or from pi*(x - y) > 0, not 2*(x - y) + 1 > 0 nor
+        # x - y + 1 > 0; there never with a floating-point coefficient, whose rounding could make it unsound)
+        exact = not (_FLOAT_RE.search(e._s) or _FLOAT_RE.search(f._s))
+        off = offset or (exact and _call("number", e.diff(vs[0])._s)[0] != "q")
         if sk is not None and ((off and sk > 0) or (sk == 0 and (strict_f or not strict))):
             return True
     return False
