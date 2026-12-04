@@ -20,6 +20,7 @@ REPO=https://github.com/sagemathinc/sagebrush
 
 # ---- pinned versions (ci.yml's own pins where it has them) ----------------------------------------------------------
 NODE_VERSION=24.21.0          # ci.yml node-version
+NODE_SHA256=fd8e59d5a511510f6a298afb548f18c7d2b1be404d8b4a27d94fbe49f56cb2d6  # node-v24.21.0-linux-x64.tar.xz, pinned
 PNPM_VERSION=11.29.0          # pnpm/action-setup version 11: its newest 11.x, Dec 4 2026
 BUN_VERSION=1.4.4             # ci.yml bun-version
 DENO_VERSION=2.9.8            # setup-deno v2.0.5's default (v2.x): its newest, Dec 4 2026
@@ -100,7 +101,8 @@ for n in /sys/class/net/*; do i=${n##*/}; [ "$i" = lo ] || resolvectl dns "$i" '
 install -d -m 0755 /opt/pretest
 install -d -o pr -g pr -m 0755 /opt/pretest/tools /var/lib/pretest
 cd /tmp
-fetch "https://nodejs.org/dist/v$NODE_VERSION/node-v$NODE_VERSION-linux-x64.tar.xz" "https://nodejs.org/dist/v$NODE_VERSION/SHASUMS256.txt" node.tar.xz
+curl -fsSL --retry 3 -o node.tar.xz "https://nodejs.org/dist/v$NODE_VERSION/node-v$NODE_VERSION-linux-x64.tar.xz"
+echo "$NODE_SHA256  node.tar.xz" | sha256sum -c -
 tar -xJf node.tar.xz -C /usr/local --strip-components=1 && rm node.tar.xz
 fetch "https://github.com/oven-sh/bun/releases/download/bun-v$BUN_VERSION/bun-linux-x64.zip" "https://github.com/oven-sh/bun/releases/download/bun-v$BUN_VERSION/SHASUMS256.txt" bun.zip
 unzip -q -o bun.zip && install -m 0755 bun-linux-x64/bun /usr/local/bin/bun && rm -rf bun.zip bun-linux-x64
@@ -117,6 +119,7 @@ if [ "$(id -u)" = 2000 ]; then
   export RUSTUP_HOME=/opt/pretest/tools/rustup CARGO_HOME=/opt/pretest/tools/cargo
   export PNPM_HOME=/opt/pretest/tools/pnpm PLAYWRIGHT_BROWSERS_PATH=/opt/pretest/tools/ms-playwright
   export npm_config_prefix=/opt/pretest/tools/npm npm_config_store_dir=/opt/pretest/tools/pnpm-store
+  export SAGEBRUSH_WASM_CACHE=/opt/pretest/tools/wasm-cache
   export PATH=/opt/pretest/tools/py/bin:/opt/pretest/tools/cargo/bin:/opt/pretest/tools/pnpm:/opt/pretest/tools/npm/bin:$PATH
 fi
 P
@@ -125,10 +128,23 @@ chmod 0644 /etc/profile.d/pretest.sh
 cat > /opt/pretest/env.json <<'J'
 {"RUSTUP_HOME": "/opt/pretest/tools/rustup", "CARGO_HOME": "/opt/pretest/tools/cargo", "PNPM_HOME": "/opt/pretest/tools/pnpm",
  "PLAYWRIGHT_BROWSERS_PATH": "/opt/pretest/tools/ms-playwright", "npm_config_prefix": "/opt/pretest/tools/npm",
- "npm_config_store_dir": "/opt/pretest/tools/pnpm-store",
+ "npm_config_store_dir": "/opt/pretest/tools/pnpm-store", "SAGEBRUSH_WASM_CACHE": "/opt/pretest/tools/wasm-cache",
  "PATH": "/opt/pretest/tools/py/bin:/opt/pretest/tools/cargo/bin:/opt/pretest/tools/pnpm:/opt/pretest/tools/npm/bin:/usr/local/bin:/usr/bin:/bin"}
 J
 chmod 0644 /opt/pretest/env.json
+# (SEC E1: env.json reaches every PR job's environment, so it holds toolchain paths only: a closed set of names, each an
+#  absolute path or a PATH of them, never a secret)
+python3 - <<'PY'
+import json, re
+e = json.load(open("/opt/pretest/env.json"))
+allowed = {"PATH", "RUSTUP_HOME", "CARGO_HOME", "PNPM_HOME", "PLAYWRIGHT_BROWSERS_PATH", "npm_config_prefix",
+           "npm_config_store_dir", "SAGEBRUSH_WASM_CACHE"}
+assert isinstance(e, dict) and set(e) <= allowed, sorted(set(e) - allowed)
+path = re.compile(r"/[A-Za-z0-9._/-]*")
+for k, v in e.items():
+    assert isinstance(v, str), k
+    assert all(path.fullmatch(x) for x in (v.split(":") if k == "PATH" else [v])), k
+PY
 asPr() { runuser -u pr -- bash -lc "$1"; }
 asPr "/tmp/rustup-init -y --no-modify-path --profile minimal --default-toolchain stable -t wasm32-unknown-unknown -c clippy \
   && rustup toolchain install $RUST_TOOLCHAIN --profile minimal -t wasm32-unknown-unknown -c clippy"
@@ -147,9 +163,11 @@ install -m 0755 /opt/pretest/src/ssh-entry.py /opt/pretest/ssh-entry.py
 install -m 0755 /opt/pretest/src/check-rules.sh /opt/pretest/check-rules.sh
 install -m 0755 /opt/pretest/src/boot.sh /opt/pretest/boot.sh
 ln -sf /usr/local/bin/node /usr/bin/node
+install -d -o pr -g pr -m 0755 /opt/pretest/tools/wasm-cache
 asPr "cd /var/lib/pretest/repo && python3 -m pip install -q -r .github/requirements-ci.txt \
   && pnpm install --frozen-lockfile && npx --yes playwright@$PLAYWRIGHT_VERSION install chromium \
-  && pnpm run -s build && node scripts/wasm-fetch-or-build.mjs && (cd engine && cargo build --release --locked -q)"
+  && pnpm run -s build && node scripts/wasm-fetch.mjs --force && node scripts/wasm-fetch-or-build.mjs \
+  && (cd engine && cargo build --release --locked -q)"
 # (playwright's system libraries need root: installed, not run as pr)
 npx --yes "playwright@$PLAYWRIGHT_VERSION" install-deps chromium webkit firefox
 

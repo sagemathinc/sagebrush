@@ -67,7 +67,7 @@ export function sshOptions(knownHosts, identity) {
 
 /** The token from the controller VM's own metadata server (its attached service account); never logged or stored. */
 export async function metadataToken() {
-  const r = await fetch("http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token", { headers: { "Metadata-Flavor": "Google" } });
+  const r = await fetch("http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token", { headers: { "Metadata-Flavor": "Google" }, signal: AbortSignal.timeout(10_000) });
   if (!r.ok) throw new VmError("auth", `metadata token ${r.status}`);
   const j = await r.json();
   return j.access_token;
@@ -93,7 +93,14 @@ export function computeApi({ project, token = metadataToken } = {}) {
  */
 export function pretestVm(opts = {}) {
   const o = { ...DEFAULTS, ...opts };
-  const api = o.api ?? computeApi({ project: o.project });
+  // (every API call bounded, whatever the transport does: a call that hangs is an "api" error, never a stuck controller)
+  const rawApi = o.api ?? computeApi({ project: o.project });
+  const apiMs = o.apiMs ?? 90_000;
+  const api = (method, path, body) => {
+    let t;
+    const late = new Promise((_, rej) => { t = setTimeout(() => rej(new VmError("api", `${method} timed out`)), apiMs); });
+    return Promise.race([rawApi(method, path, body), late]).finally(() => clearTimeout(t));
+  };
   const spawn = o.spawn ?? nodeSpawn;
   const now = o.now ?? Date.now;
   const sleep = o.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
@@ -203,7 +210,11 @@ export function pretestVm(opts = {}) {
             labels: { owner: "sagebrush", purpose: "pretest-worker", run: runId },
             shieldedInstanceConfig: { enableSecureBoot: true, enableVtpm: true, enableIntegrityMonitoring: true },
           };
-          const r = await api("POST", `/zones/${zone}/instances`, body);
+          // (an insert whose answer is lost, or a poll that fails, may still leave a VM: deleted by name, best effort,
+          //  before the error goes up; the name is the run's own, so nothing else can be hit)
+          const drop = async () => { try { await rawApi("DELETE", `/zones/${zone}/instances/${name}`); } catch { /* (the delete's own failure: maxRunDuration ends it) */ } };
+          let r;
+          try { r = await api("POST", `/zones/${zone}/instances`, body); } catch (e) { await drop(); throw e; }
           if (r.status === 409) throw new VmError("exists", `${name} already exists`);
           if (r.status !== 200) {
             // (quota and spot capacity are back-off-and-retry for the controller, never a PR's failure; a refusal of
@@ -215,16 +226,25 @@ export function pretestVm(opts = {}) {
           }
           // (no operations right: the instance itself says whether the insert took)
           let inst = null;
-          for (let i = 0; i < 30 && !inst; i++) { await sleep(2000); inst = await get(zone, name); }
-          if (!inst) { log({ vm: "insert_failed", name, zone, type }); continue; }
+          try {
+            for (let i = 0; i < 30 && !inst; i++) { await sleep(2000); inst = await get(zone, name); }
+          } catch (e) { await drop(); throw e; }
+          if (!inst) { log({ vm: "insert_failed", name, zone, type }); await drop(); continue; }
           record({ op: "create", name, zone, type, at: now() });
           vms.set(name, { zone, type, dir, ip: null });
-          let bad = mismatch(inst, want);
-          if (!bad) {
-            const disk = await api("GET", `/zones/${zone}/disks/${name}`);
-            if (disk.status !== 200 || disk.json?.sourceImage === undefined || !String(disk.json.sourceImage).endsWith(`/projects/${o.project}/global/images/${image}`)) bad = "the boot disk's image";
+          // (from here the VM exists: any failure deletes it before the error goes up, so a name the controller never
+          //  learns can't leak)
+          try {
+            let bad = mismatch(inst, want);
+            if (!bad) {
+              const disk = await api("GET", `/zones/${zone}/disks/${name}`);
+              if (disk.status !== 200 || disk.json?.sourceImage === undefined || !String(disk.json.sourceImage).endsWith(`/projects/${o.project}/global/images/${image}`)) bad = "the boot disk's image";
+            }
+            if (bad) throw new VmError("mismatch", `${name}: ${bad}`);
+          } catch (e) {
+            try { await destroy(name); } catch (d) { log({ vm: "destroy_failed", name, why: String(d?.message ?? d).slice(0, 120) }); }
+            throw e;
           }
-          if (bad) { await destroy(name); throw new VmError("mismatch", `${name}: ${bad}`); }
           return { name, ready: ready(name) };
         }
       }

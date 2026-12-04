@@ -151,6 +151,31 @@ test("pretest vm: the re-read deletes and throws on any mismatch (subnet, extern
   assert.equal(s.gcp.inst.size, 0);
 });
 
+test("pretest vm (SEC N3): a failure after the insert never leaks the VM: a disk read, a poll or the insert's own answer that throws, and a call that hangs", async () => {
+  const { pretestVm } = await load();
+  const cases: [string, (m: string, p: string) => "throw" | "hang" | null][] = [
+    ["the disk read throws", (m, p) => (m === "GET" && /\/disks\//.test(p) ? "throw" : null)],
+    ["the poll throws", (m, p) => (m === "GET" && /\/instances\/pretest-w-/.test(p) && !/GuestAttributes/.test(p) ? "throw" : null)],
+    ["the insert's answer is lost", (m, p) => (m === "POST" && /\/instances$/.test(p) ? "throw" : null)],
+    ["the disk read hangs", (m, p) => (m === "GET" && /\/disks\//.test(p) ? "hang" : null)],
+  ];
+  for (const [why, fault] of cases) {
+    const gcp = fakeGcp();
+    const api = async (m: string, p: string, b?: Any) => {
+      const f = fault(m, p);
+      if (f === "hang") return new Promise(() => {});
+      const r = await gcp.api(m, p, b); // (the server acts first: an insert that "throws" still made the VM)
+      if (f === "throw") throw new Error("network");
+      return r;
+    };
+    const dir = mkdtempSync(join(tmpdir(), "pretest-vm-"));
+    dirs.push(dir);
+    const vm = pretestVm({ api, spawn: fakeSpawn(() => ({ code: 0 })).spawn, sleep: async () => {}, tmp: join(dir, "k"), log: () => {}, apiMs: 50 });
+    await assert.rejects(vm.create({ run: "r1" }), (e: Any) => e instanceof Error, why);
+    assert.equal(gcp.inst.size, 0, `${why}: the VM is deleted`);
+  }
+});
+
 test("pretest vm: ready refuses a host key that isn't one ed25519 line, and a VM that's gone (preempted) before it's ready", async () => {
   for (const hostkey of ["ssh-rsa " + "A".repeat(68), HOSTKEY + "\nsecond", null]) {
     const s = await setup({ hostkey }, undefined, { readyMs: 1 });
