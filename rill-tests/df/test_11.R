@@ -199,3 +199,15 @@ h()
 mean <- function(z) 99
 aggregate(1:2, list(g = c(1, 1)), FUN = "mean")
 aggregate(y ~ g, data.frame(y = 1:2, g = c(1, 1)), FUN = "mean")
+#-- agg-fun-symbol-masked
+mean <- 3
+aggregate(data.frame(y = 1:2), list(g = c(1, 1)), FUN = mean)
+aggregate(1:2, list(g = c(1, 1)), FUN = mean)
+#-- agg-fun-symbol-masked-formula
+mean <- 3
+aggregate(y ~ g, data.frame(y = 1:2, g = c(1, 1)), FUN = mean)
+#-- agg-fun-string-global-alias
+h <- sum
+aggregate(1:2, list(g = c(1, 1)), FUN = "h")
+aggregate(y ~ g, data.frame(y = 1:2, g = c(1, 1)), FUN = "h")
+aggregate(data.frame(y = 1:2), list(g = c(1, 1)), FUN = "h")

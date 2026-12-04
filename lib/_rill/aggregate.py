@@ -144,10 +144,24 @@ def _fun(sess, path, v):
     if isinstance(val, RBuiltin):
         name = val.name
     else:
+        if isinstance(v, LazyArg) and isinstance(v.expr, Sym) and not (
+                isinstance(val, RVector) and val.type == "character"):
+            # (a name bound to a value that isn't a function: match.fun looks the name up as a function, skipping
+            # that binding, so mean <- 3; FUN = mean is still mean, R 4.5.3; through the formula method the name
+            # match.fun looks up is FUN itself, which isn't found)
+            if path.method == "aggregate.formula":
+                get = Lang(sym("get"), [(None, Lang(sym("as.character"), [(None, sym("FUN"))])),
+                                        ("mode", RVector("character", ["function"])), ("envir", sym("envir"))])
+                raise _error("object 'FUN' of mode 'function' was not found", get, path.frames("match.fun", "get"))
+            target = _bound_function(sess, v.expr.name)
+            if isinstance(target, RClosure):
+                raise NotSupported("aggregate(FUN =) of a function written in R")
+            name = target.name if isinstance(target, RBuiltin) else v.expr.name
+            if name not in sess.builtins:
+                raise NotSupported("aggregate(FUN =) of a variable that isn't a function's name")
+            val = RVector("character", [name])
         if not (isinstance(val, RVector) and val.type == "character" and len(val.data) == 1
                 and val.data[0] is not None):
-            if isinstance(v, LazyArg) and isinstance(v.expr, Sym):
-                raise NotSupported("aggregate(FUN =) of a variable that isn't a function's name")
             from . import fmt
             text = fmt.deparse_constant(val) if isinstance(val, RVector) else None
             if text is None:
@@ -164,6 +178,14 @@ def _fun(sess, path, v):
                 raise NotSupported("aggregate(FUN =) of a function written in R")
             if isinstance(target, RBuiltin):
                 name = target.name
+        elif name not in sess.builtins:
+            # (through the default or the formula method, a name that isn't base's is found among the global
+            # variables, base coming first: h <- sum; FUN = "h" is sum, R 4.5.3)
+            target = _bound_function(sess, name, global_only=True)
+            if isinstance(target, RClosure):
+                raise NotSupported("aggregate(FUN =) of a function written in R")
+            if isinstance(target, RBuiltin):
+                name = target.name
         if name not in sess.builtins:
             if _later(name):
                 raise NotSupported('aggregate(FUN = "%s")' % name)
@@ -175,15 +197,16 @@ def _fun(sess, path, v):
     return name
 
 
-def _bound_function(sess, name):
+def _bound_function(sess, name, global_only=False):
     """The function bound to name where the call is, as match.fun finds it (a data binding, then the frames
-    outwards, skipping bindings that aren't functions, a promise forced), or None."""
+    outwards, skipping bindings that aren't functions, a promise forced), or None; global_only: among the global
+    variables only."""
     from .eval import _Promise
     from .values import RBuiltin, RClosure
-    scoped = sess._data_function(name)
+    scoped = None if global_only else sess._data_function(name)
     if scoped is not None:
         return scoped
-    frame = sess.frame
+    frame = None if global_only else sess.frame
     while True:
         target, owner = sess._binding(name, frame)
         if isinstance(target, _Promise):
