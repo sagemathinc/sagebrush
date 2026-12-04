@@ -1,0 +1,7 @@
+{
+ "engine/arith/tests/qpoly_admitted_max.rs :: the_admitted_maxima :: fn the_admitted_maxima() { #0": {
+  "class": "none",
+  "owner": "qpoly_mul",
+  "reason": "qpoly_mul's derived bounds, plumbing (the meter's limit, the plan's sizes) or a test assertion: refuses nothing itself"
+ }
+}
