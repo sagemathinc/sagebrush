@@ -3,3 +3,6 @@ x>=y+1 [False, False, True]
 x>0 [True, True]
 x>pi [True, True, True]
 ['c1', 'y'] [True, True] 2
+x>y r3 [True, True, True, False, False, False]
+x>=y+1 r3 [True, False]
+True False False

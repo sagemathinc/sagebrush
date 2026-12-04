@@ -25,3 +25,12 @@ forget()
 c1, c2 = var('c1 c2')
 s = solve(True, c1, y)[0]
 print([str(r.lhs()) for r in s], [str(r.rhs()) not in ('c1', 'y') for r in s], len(set(str(r.rhs()) for r in s)))
+# round three: an offset with an irrational multiple in several variables (Sage decides it), and none with a
+# rational one; solve(True)'s constants never a variable an assumption names
+q("x>y r3", [x > y], [pi*(x-y)+1 > 0, pi*(x-y) > -1, sqrt(2)*(x-y)+1 > 0, 2*(x-y)+1 > 0, pi*(x-y) > 1, 3*(x-y) > -2])
+q("x>=y+1 r3", [x >= y + 1], [pi*(x-y-1) + 1 > 0, 2*(x-y) > 0])
+forget()
+assume(c2 > 0)
+p = solve(True, c1, y)[0][0].rhs()
+print(str(p) not in ('c1', 'c2', 'y'), bool(p == c2), bool(p > 0))
+forget()
