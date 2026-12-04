@@ -746,11 +746,15 @@ def build_key(script):
 
 
 def copy_paths(paths, src, dst):
+    top = os.path.realpath(dst)
     for rel in paths:
         a, b = os.path.join(src, rel), os.path.join(dst, rel)
+        # (never through a link out of dst, such as one an earlier path of the list made)
+        os.makedirs(os.path.dirname(b), exist_ok=True)
+        if os.path.commonpath([top, os.path.realpath(os.path.dirname(b))]) != top:
+            raise OSError(f"{rel} leads out of {dst}")
         if os.path.lexists(b):
             shutil.rmtree(b) if os.path.isdir(b) and not os.path.islink(b) else os.remove(b)
-        os.makedirs(os.path.dirname(b), exist_ok=True)
         if os.path.isdir(a) and not os.path.islink(a):
             shutil.copytree(a, b, symlinks=True)
         else:
@@ -793,9 +797,15 @@ def build_once(script, state, run):
         paths = cache_entry(cache, key)
         if paths is not None:
             code, cleanup = run(INSTALL)
-            if code == 0:
+            if code != 0:
+                return code, cleanup, "restored"
+            try:
                 copy_paths(paths, os.path.join(cache, key, "files"), ROOT)
-            return code, cleanup, "restored"
+                return code, cleanup, "restored"
+            except OSError as e:
+                # (a kept build that can't be copied in: this job builds its own, as if there were none)
+                print(f"(ci-local: the kept build can't be used ({e}); building)", flush=True)
+                return (*run(script), "uncached")
         try:
             os.mkdir(lock)
             break
@@ -814,10 +824,10 @@ def build_once(script, state, run):
         if code == 0 and before is not None and after is not None:
             made = sorted(after - before)
             tmp = tempfile.mkdtemp(prefix=f".{key}-", dir=cache)
-            copy_paths(made, ROOT, os.path.join(tmp, "files"))
-            with open(os.path.join(tmp, "manifest.json"), "w") as f:
-                json.dump({"paths": made}, f)
             try:
+                copy_paths(made, ROOT, os.path.join(tmp, "files"))
+                with open(os.path.join(tmp, "manifest.json"), "w") as f:
+                    json.dump({"paths": made}, f)
                 os.rename(tmp, os.path.join(cache, key))
             except OSError:
                 shutil.rmtree(tmp, ignore_errors=True)
@@ -1020,16 +1030,18 @@ def main():
     LONG = args.long
     wf = load()
     jobs = wf["jobs"]
-    # (an --only item is a job, or job#i: only its i-th matrix combination, from 0)
+    # (an --only item is a job, job#i: only its i-th matrix combination, from 0, or job#i+: the i-th and every one after.
+    #  A scheduler plans from master's workflow, and a PR may change a job's matrix: a combination this workflow
+    #  doesn't have is skipped and said, never fatal, and the last unit is #i+ so a combination the PR added still runs)
     picks = {}
     for item in (args.only.split(",") if args.only else []):
         n, _, i = item.partition("#")
-        if i and not re.fullmatch(r"[0-9]{1,4}", i):
-            sys.exit(f"ci-local: --only {item}: the combination is a number from 0")
+        if i and not re.fullmatch(r"[0-9]{1,4}\+?", i):
+            sys.exit(f"ci-local: --only {item}: the combination is a number from 0, or one with + for it and the rest")
         if not i:
             picks[n] = None
         elif n not in picks or picks[n] is not None:
-            picks.setdefault(n, set()).add(int(i))
+            picks.setdefault(n, set()).add((int(i.rstrip("+")), i.endswith("+")))
     only = set(picks) if args.only else None
     skip = set(args.skip.split(",")) if args.skip else set()
     unknown = (only or set()) | skip
@@ -1049,8 +1061,10 @@ def main():
         else:
             plan.append(n)
     for n, sel in picks.items():
-        if sel and n in jobs and max(sel) >= len(matrix_of(jobs[n])):
-            sys.exit(f"ci-local: {n} has {len(matrix_of(jobs[n]))} matrix combination(s): no #{max(sel)}")
+        k = len(matrix_of(jobs[n])) if sel and n in plan else 0
+        for i, tail in sorted(sel or ()):
+            if i >= k and not tail:
+                skipped.append((f"{n}#{i}", f"{n} has {k} matrix combination(s) in this workflow"))
     if args.list_json:
         print(json.dumps({"jobs": [{"name": n, "runs": len(matrix_of(jobs[n])), "timeout_minutes": job_timeout(jobs[n])} for n in plan],
                           "skipped": [{"name": n, "why": why} for n, why in skipped]}))
@@ -1099,7 +1113,7 @@ def main():
         for n in plan:
             combos = matrix_of(jobs[n])
             for index, combo in enumerate(combos):
-                if picks.get(n) and index not in picks[n]:
+                if picks.get(n) and not any(index == i or (tail and index > i) for i, tail in picks[n]):
                     continue
                 ok, secs, notes = run_job(n, jobs[n], combo, args, state, index, len(combos))
                 report.append((n, combo, ok, secs, notes))

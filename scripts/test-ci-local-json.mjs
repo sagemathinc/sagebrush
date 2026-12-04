@@ -7,7 +7,7 @@
 // this checkout here.
 //   node scripts/test-ci-local-json.mjs
 import { spawn, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -163,11 +163,24 @@ print(json.dumps(res))`);
   ok(mrep?.jobs.length === 2 && mrep.jobs.every((j) => j.name === "m") && mrep.jobs.map((j) => j.combo?.x).join() === "b,c" && mrep.jobs.map((j) => j.index).join() === "1,2", "the report has just those runs, under the job's name, with their combinations and their numbers (as job#i names them)");
   const m2 = run(mx, join(mx, "scripts", "ci-local.py"), ["--only", "m,m#0", "--dry-run"]);
   ok(m2.status === 0 && (m2.stdout.match(/^--- m /gm) ?? []).length === 3, "a job named whole, too, runs all its combinations");
-  const m3 = run(mx, join(mx, "scripts", "ci-local.py"), ["--only", "m#3", "--dry-run"]);
   const m4 = run(mx, join(mx, "scripts", "ci-local.py"), ["--only", "m#x", "--dry-run"]);
   const m5 = run(mx, join(mx, "scripts", "ci-local.py"), ["--only", "nope#0", "--dry-run"]);
-  ok(m3.status !== 0 && /3 matrix combination/.test(m3.stderr) && m4.status !== 0 && /a number from 0/.test(m4.stderr) && m5.status !== 0 && /no such job: nope/.test(m5.stderr),
-    "a combination past the job's last, one that isn't a number, or a job that isn't there, is refused before anything runs");
+  ok(m4.status !== 0 && /a number from 0/.test(m4.stderr) && m5.status !== 0 && /no such job: nope/.test(m5.stderr), "a combination that isn't a number, or a job that isn't there, is refused before anything runs");
+  // (a scheduler plans from master's matrix, and a PR may change it: a combination this workflow doesn't have is
+  //  skipped and said, and the last unit, #i+, also runs every combination the PR added)
+  const mxOut3 = join(mx, "m3.json");
+  rmSync(join(mx, "ran.txt"), { force: true });
+  const m3 = run(mx, join(mx, "scripts", "ci-local.py"), ["--only", "m#5,n", "--report-json", mxOut3]);
+  let m3rep = null;
+  try { m3rep = JSON.parse(readFileSync(mxOut3, "utf8")); } catch { /* checked below */ }
+  ok(m3.status === 0 && m3rep?.jobs.map((j) => j.name).join() === "n" && m3rep.skipped.some((x) => x.name === "m#5" && /3 matrix combination/.test(x.why)), "a combination past the job's last is skipped and named in the report, the other jobs still run");
+  rmSync(join(mx, "ran.txt"), { force: true });
+  const m6 = run(mx, join(mx, "scripts", "ci-local.py"), ["--only", "m#0,m#1+"]);
+  const ran6 = existsSync(join(mx, "ran.txt")) ? readFileSync(join(mx, "ran.txt"), "utf8").trim().split("\n") : [];
+  ok(m6.status === 0 && ran6.join("|") === "a 0 3|b 1 3|c 2 3", `m#1+ runs the 2nd combination and every one after it (${ran6.join("|")})`);
+  rmSync(join(mx, "ran.txt"), { force: true });
+  const m7 = run(mx, join(mx, "scripts", "ci-local.py"), ["--only", "m#3+"]);
+  ok(m7.status === 0 && !existsSync(join(mx, "ran.txt")), "m#3+ past the last runs nothing, and isn't a failure");
 
   // ---- the site's build once per commit: the first job builds, the next ones only install and copy it in
   const fakeBin = join(dir, "bin");
@@ -210,6 +223,32 @@ print(json.dumps(res))`);
   writeFileSync(join(dirty, "tracked.txt"), "changed\n");
   const dr = run(dirty, join(dirty, "scripts", "ci-local.py"), ["--keep-going"], benv(dirty, { CI_LOCAL_BUILD_CACHE: cache }));
   ok(dr.status === 0 && lines(`${dirty}.pnpm.log`).filter((l) => l === "run build").length === 3, "a checkout with tracked changes builds in every job, and keeps nothing");
+  // (a kept build whose list leads out of the checkout is never used: the job builds its own)
+  const evil = bfix();
+  const evCache = join(dir, "cache-evil");
+  const evTree = spawnSync("git", ["rev-parse", "HEAD^{tree}"], { cwd: evil, encoding: "utf8" }).stdout.trim();
+  const { createHash } = await import("node:crypto");
+  const evKey = `${evTree}-${createHash("sha256").update("pnpm install --frozen-lockfile && pnpm run build").digest("hex").slice(0, 16)}`;
+  mkdirSync(join(evCache, evKey, "files", "web", "dist"), { recursive: true });
+  writeFileSync(join(evCache, evKey, "files", "web", "dist", "x.txt"), "planted\n");
+  writeFileSync(join(evCache, evKey, "manifest.json"), JSON.stringify({ paths: ["web/dist", "../escaped"] }));
+  const er = run(evil, join(evil, "scripts", "ci-local.py"), ["--only", "a"], benv(evil, { CI_LOCAL_BUILD_CACHE: evCache }));
+  ok(er.status === 0 && lines(`${evil}.pnpm.log`).filter((l) => l === "run build").length === 1 && !lines(join(evil, "seen.txt")).includes("planted") && !existsSync(join(dir, "escaped")),
+    "a kept build whose list has a path with .. isn't used: the job builds its own, and nothing is written outside the checkout");
+  ok(!/the kept build can't be used/.test(er.stdout), "it's refused when its list is read, before any copy");
+  // (and a list that's all plain paths, but leads out through a link an earlier path of it made: refused at the copy)
+  const lk = bfix();
+  const lkCache = join(dir, "cache-link");
+  const lkTree = spawnSync("git", ["rev-parse", "HEAD^{tree}"], { cwd: lk, encoding: "utf8" }).stdout.trim();
+  const lkEntry = join(lkCache, `${lkTree}-${evKey.split("-")[1]}`);
+  mkdirSync(join(lkEntry, "files", "web"), { recursive: true });
+  // (web/link -> ../.. : in the kept files that's the entry itself, in a checkout it's the checkout's parent)
+  symlinkSync("../..", join(lkEntry, "files", "web", "link"));
+  writeFileSync(join(lkEntry, "outside-mark"), "planted\n");
+  writeFileSync(join(lkEntry, "manifest.json"), JSON.stringify({ paths: ["web/link", "web/link/outside-mark"] }));
+  const lr3 = run(lk, join(lk, "scripts", "ci-local.py"), ["--only", "a"], benv(lk, { CI_LOCAL_BUILD_CACHE: lkCache }));
+  ok(lr3.status === 0 && /the kept build can't be used/.test(lr3.stdout) && lines(`${lk}.pnpm.log`).filter((l) => l === "run build").length === 1 && !existsSync(join(dirname(lk), "outside-mark")),
+    "a kept build that would write through a link out of the checkout isn't used: the job builds its own");
   // (a failed build is never kept: each job builds again)
   const fb = bfix();
   const fr = run(fb, join(fb, "scripts", "ci-local.py"), ["--keep-going"], benv(fb, { CI_LOCAL_BUILD_CACHE: join(dir, "cache-fail"), PNPM_FAIL: "1" }));
