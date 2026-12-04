@@ -10,6 +10,7 @@ stabilizer chains are completed by the deterministic Schreier-Sims test.
 """
 
 import operator
+import sys as _sys
 
 from _sagebrush_lib._engine import call as _call
 
@@ -39,6 +40,43 @@ def _pt(x):
     if i != x:
         raise ValueError("a point must be an integer, not %r" % (x,))
     return i
+
+
+def _domain_points(domain):
+    """A supplied domain as a set of int points, None when a point is not an
+    integer (1.5 is no point of the group; 1.0 is 1, as in Sage)."""
+    from fractions import Fraction
+    out = set()
+    for x in domain:
+        if isinstance(x, (str, bytes)):
+            # (text is no point, even '1', as in Sage)
+            return None
+        if callable(getattr(x, "lift", None)) and not isinstance(x, int):
+            # (a residue is its lift, as Sage takes GF(5)(1) for 1, and an
+            # integral p-adic too; one of negative valuation is no point,
+            # Qp(5)(6/5) is not 1)
+            padic = _sys.modules.get("_sage_padic")
+            if padic is not None and type(x) is padic.pAdicCappedRelativeElement and x != 0 and x.valuation() < 0:
+                return None
+            try:
+                x = int(x.lift())
+            except (TypeError, ValueError):
+                return None
+        try:
+            q = Fraction(x) if not isinstance(x, int) else Fraction(int(x))
+        except (TypeError, ValueError, OverflowError):
+            return None
+        if q.denominator != 1:
+            return None
+        out.add(int(q))
+    return out
+
+
+def _named_degree(n):
+    """n as Integer(n) converts it (2.5 and 3/2 are refused, '3' and 3.0 are
+    3), as Sage's named groups take it."""
+    import sage_all
+    return sage_all._int_value(n)
 
 
 def _parse_cycles(s):
@@ -203,10 +241,11 @@ class PermutationGroupElement:
         return _Int(self._im[i - 1] + 1) if 1 <= i <= len(self._im) else _Int(i)
 
     def __eq__(self, other):
-        try:
-            a, b = self._common(other)
-        except (TypeError, ValueError):
+        # (another permutation only, of any degree; not a string or a list,
+        # as in Sage, B71-F7)
+        if not isinstance(other, PermutationGroupElement):
             return False
+        a, b = self._common(other)
         return a == b
 
     def __ne__(self, other):
@@ -407,12 +446,19 @@ class PermutationGroup:
         if isinstance(gens, PermutationGroup):
             gens = gens.gens()
         ims = [_images(g) for g in gens]
-        n = max([len(i) for i in ims] + [0])
+        # (with no domain, at least the point 1: PermutationGroup([]) has
+        # degree 1, as in Sage, B71-F10)
+        n = max([len(i) for i in ims] + [1 if domain is None else 0])
         if domain is not None:
             dom = list(domain)
             if dom != list(range(1, len(dom) + 1)):
                 raise NotImplementedError("only the domain 1..n is supported")
-            n = max(n, len(dom))
+            # (a generator moving a point outside the domain is refused, as
+            # Sage refuses it, B71-F17)
+            if any(im[i] != i for im in ims for i in range(len(dom), len(im))):
+                raise ValueError("invalid list of cycles to initialize a permutation")
+            ims = [im[:len(dom)] for im in ims]
+            n = len(dom)
         self._n = n
         self._gens = [tuple(i + list(range(len(i), n))) for i in ims]
         self._cache = {}
@@ -473,7 +519,8 @@ class PermutationGroup:
             sage: DihedralGroup(4).gens()
             [(1,2,3,4), (2,4)]
         """
-        return [self._elt(g) for g in self._gens]
+        # (the trivial group's generators are [()], as Sage lists them)
+        return [self._elt(g) for g in self._gens] or [self._elt(range(self._n))]
 
     def gen(self, i=0):
         """The i-th generator.
@@ -493,7 +540,7 @@ class PermutationGroup:
             sage: DihedralGroup(4).ngens()
             2
         """
-        return _Int(len(self._gens))
+        return _Int(len(self.gens()))
 
     def identity(self):
         """The identity element.
@@ -628,15 +675,17 @@ class PermutationGroup:
         return self._contains_images(im)
 
     def __eq__(self, other):
+        # (the same permutations, whatever the degrees: SymmetricGroup(1) ==
+        # AlternatingGroup(2), as in Sage, B71-F11)
         if not isinstance(other, PermutationGroup):
             return False
-        return self.degree() == other.degree() and self.order() == other.order() and other.is_subgroup(self)
+        return self.order() == other.order() and other.is_subgroup(self)
 
     def __ne__(self, other):
         return not self == other
 
     def __hash__(self):
-        return hash((self._n, int(self.order())))
+        return hash(int(self.order()))
 
     def is_isomorphic(self, right):
         """Whether self and right are isomorphic as groups (Sage's, by GAP's
@@ -715,9 +764,11 @@ class PermutationGroup:
             sage: AlternatingGroup(4).is_subgroup(SymmetricGroup(4)), SymmetricGroup(4).is_subgroup(AlternatingGroup(4))
             (True, False)
         """
+        # (each generator padded by its own length: other's were padded from
+        # self's degree, B71-F14)
         n = max(self._n, other._n)
-        return _call("perm_group", n=n, gens=[list(g) + list(range(self._n, n)) for g in other._gens] or [list(range(n))],
-                     what=["is_subgroup"], sub=[list(g) + list(range(self._n, n)) for g in self._gens] or [list(range(n))])["is_subgroup"]
+        pad = lambda gs: [list(g) + list(range(len(g), n)) for g in gs] or [list(range(n))]
+        return _call("perm_group", n=n, gens=pad(other._gens), what=["is_subgroup"], sub=pad(self._gens))["is_subgroup"]
 
     def is_normal(self, other):
         """Is self a normal subgroup of other?
@@ -728,6 +779,9 @@ class PermutationGroup:
             sage: A.is_normal(S), PermutationGroup(['(1,2)']).is_normal(S)
             (True, False)
         """
+        # (self must be a subgroup of other, as Sage requires, B71-F15)
+        if not self.is_subgroup(other):
+            raise TypeError("%r must be a subgroup of %r" % (self, other))
         n = max(self._n, other._n)
         pad = lambda gs: [list(g) + list(range(len(g), n)) for g in gs] or [list(range(n))]
         return _call("perm_group", n=n, gens=pad(other._gens), what=["is_normal"], sub=pad(self._gens))["is_normal"]
@@ -798,8 +852,12 @@ class PermutationGroup:
             (True, True)
         """
         if domain is not None:
-            dom = sorted(int(x) for x in domain)
-            return any(sorted(o) == dom for o in self.orbits())
+            # (the domain as a set: repeats don't count, and the empty set is
+            # transitive, as in Sage, B71-F9)
+            dom = _domain_points(domain)
+            if dom is None:
+                return False
+            return not dom or any(set(o) == dom for o in self.orbits())
         return self._cached("is_transitive", "is_transitive")
 
     def is_primitive(self, domain=None):
@@ -811,12 +869,17 @@ class PermutationGroup:
             (True, False)
         """
         if domain is not None:
-            dom = sorted(set(_pt(x) for x in domain))
+            pts = _domain_points(domain)
+            if pts is None:
+                return False
+            dom = sorted(pts)
             if dom != list(range(1, self._n + 1)):
                 # the action on an invariant subset, relabelled 1..m
                 pos = {x: i for i, x in enumerate(dom)}
                 if any(x < 1 or x > self._n for x in dom) or any(g[x - 1] + 1 not in pos for g in self._gens for x in dom):
-                    raise ValueError("the domain %s is not invariant under the group" % dom)
+                    # (not primitive on a set it doesn't preserve, as Sage
+                    # answers, B71-F16)
+                    return False
                 gens = [PermutationGroupElement._make([pos[g[x - 1] + 1] for x in dom]) for g in self._gens]
                 return PermutationGroup(gens, domain=range(1, len(dom) + 1)).is_primitive()
         return self._cached("is_primitive", "is_primitive")
@@ -840,6 +903,10 @@ class PermutationGroup:
             sage: DihedralGroup(6).blocks_all()
             [[1, 4], [1, 3, 5]]
         """
+        # (none for an intransitive group or one on at most one point, as
+        # Sage answers, B102-3)
+        if self._n <= 1 or not self.is_transitive():
+            return []
         bs = self._q("blocks", point=0)
         if representatives:
             return [[_Int(x + 1) for x in b] for b in bs]
@@ -1057,6 +1124,9 @@ class CyclicPermutationGroup(_Named):
         (Cyclic group of order 6 as a permutation group, [(1,2,3,4,5,6)])
     """
     def __new__(cls, n):
+        n = _named_degree(n)
+        if n < 1:
+            raise ValueError("n (=%d) must be >= 1" % n)
         return _named("cyclic", n, cls, "Cyclic group of order %d as a permutation group" % int(n))
 
     def __init__(self, n):
@@ -1074,6 +1144,9 @@ class DihedralGroup(_Named):
         (10, [(1,2,3,4,5), (2,5)(3,4)])
     """
     def __new__(cls, n):
+        n = _named_degree(n)
+        if n < 1:
+            raise ValueError("n must be positive")
         return _named("dihedral", n, cls, "Dihedral group of order %d as a permutation group" % (2 * int(n)))
 
     def __init__(self, n):
@@ -1146,10 +1219,12 @@ def KleinFourGroup():
 
     EXAMPLES::
 
-        sage: KleinFourGroup(), KleinFourGroup().list()
-        (The Klein 4 group of order 4, as a permutation group, [(), (1,2)(3,4), (1,3)(2,4), (1,4)(2,3)])
+        sage: KleinFourGroup(), KleinFourGroup().gens()
+        (The Klein 4 group of order 4, as a permutation group, [(3,4), (1,2)])
     """
-    G = PermutationGroup(["(1,2)(3,4)", "(1,3)(2,4)"])
+    # (Sage's Klein four group: <(3,4), (1,2)>, which contains (1,2),
+    # B102-1)
+    G = PermutationGroup(["(3,4)", "(1,2)"])
     G.__class__ = _Named
     G._text = "The Klein 4 group of order 4, as a permutation group"
     return G
@@ -1161,8 +1236,16 @@ class TransitiveGroup(_Named):
     (engine/group); the numbering and the names were matched against GAP's
     transitive groups library.
 
+    A recorded deviation: each group is conjugate in S_n to Sage's
+    TransitiveGroup(n, k) (the same group up to relabelling the points),
+    but it has its own generators, so membership of a given permutation can
+    differ.  (1,2,3,4) is in Sage's TransitiveGroup(4, 1) and not in this
+    one, which is generated by (1,2)(3,4) and (1,3,2,4).
+
     EXAMPLES::
 
+        sage: PermutationGroupElement('(1,3,2,4)') in TransitiveGroup(4, 1)  # sagebrush only
+        True
         sage: G = TransitiveGroup(5, 3); G
         Transitive group number 3 of degree 5
         sage: G.order(), G.gens()
