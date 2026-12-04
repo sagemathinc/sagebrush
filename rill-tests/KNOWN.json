@@ -125,10 +125,10 @@
    "reason": "files: cat(file =) is refused until Rill's files go through the file gate (A1.7)",
    "sha256": "733032151ea9e824e6603265181dece9357edc1184d2af299cc47e61cc0ccfa8"
   },
-  "rill-tests/df/test_1.R#df-10": {
+  "rill-tests/df/test_11.R#agg-factor-mean": {
    "class": "not-implemented",
-   "reason": "aggregate() (A3: merge and aggregate)",
-   "sha256": "32fd1337f574263be6fc85ea46e118d4c50194205fa4647489c491ede56f5f07"
+   "reason": "aggregate() of a factor with a summary FUN: refused until the summaries give a factor R's result (#3563; A3)",
+   "sha256": "29c5871c4a0f56104a4a6097f07df4847be075a5a5d843a4c40f7571c5b9c57c"
   },
   "rill-tests/df/test_1.R#df-13": {
    "class": "not-implemented",
