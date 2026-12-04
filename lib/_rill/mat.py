@@ -884,6 +884,10 @@ def _outer_apply(sess, f, name, fun_call, x, y, xr, yr, extra, nx, ny, xn, yn):
                                 (None, Lang(sym("c"), [(None, sym("dX")), (None, sym("dY"))]))])
     if r is NULL:
         raise _in_outer(RError("attempt to set an attribute on NULL", dim_call))
+    if isinstance(r, RList) and len(r) != nx * ny:
+        # (a list whose length doesn't fit: R's dim<- error, as for a vector; outer(1, 1, eigen))
+        raise _in_outer(RError("dims [product %d] do not match the length of object [%d]" % (nx * ny, len(r)),
+                               dim_call))
     if not isinstance(r, RVector):
         raise NotSupported("outer() whose FUN returns this kind of value")
     if len(r.data) != nx * ny:

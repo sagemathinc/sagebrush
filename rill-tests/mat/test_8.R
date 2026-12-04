@@ -110,3 +110,7 @@ Filter(function(x) eigen(x)$values > 1, list(1, 2, 3))
 apply(matrix(c(1, 2), 2), 1, function(v) eigen(v)$values)
 do.call(eigen, list(matrix(c(2, 1, 1, 2), 2), only.values = TRUE))
 vapply(c(2, 3), function(v) eigen(v)$values, 1)
+#-- eigen-outer-result-length
+tryCatch(outer(1, 1, eigen), error = function(e) 42)
+tryCatch(outer(1, 1, "eigen", only.values = TRUE), error = function(e) conditionMessage(e))
+f <- function() outer(1, 1, eigen); f()

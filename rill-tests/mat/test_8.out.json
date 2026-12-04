@@ -203,6 +203,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 2 3\n[1] 6\n[[1]]\n[1] 2\n\n[[2]]\n[1] 3\n\n[1] 1 2\n$values\n[1] 3 1\n\n$vectors\nNULL\n\n[1] 2 3\n"
+  },
+  {
+   "id": "eigen-outer-result-length",
+   "status": 1,
+   "stderr": "Error in dim(robj) <- c(dX, dY) : \n  dims [product 1] do not match the length of object [2]\nCalls: f -> outer\nExecution halted\n",
+   "stdout": "[1] 42\n[1] \"dims [product 1] do not match the length of object [2]\"\n"
   }
  ],
  "file": "rill-tests/mat/test_8.R",
