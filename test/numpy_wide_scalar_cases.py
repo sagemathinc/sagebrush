@@ -69,6 +69,8 @@ rows += [(expr, {"divide": "raise"}) for expr in (
 # A where= that computes no lane still casts its inputs to dtype's loop first, under the error modes in force.
 rows += [("np.add(np.float64(np.nan), np.float64(1), dtype=np.int32, casting='unsafe', where=False, out=np.array(7))", m)
          for m in ({"invalid": "raise"}, {"invalid": "warn"})]
+# A complex input's one ComplexWarning (cast once). (Lists take the array path: test/numpy-int64.test.ts.)
+rows += [("np.add(np.complex128(2+3j), np.float64(1), dtype=np.int32, casting='unsafe', where=False, out=np.array(7))", {})]
 # An np.bool_ on the left wraps without the overflow status (NumPy's generic loop); Python's True or a bool_ on the
 # right is flagged.
 rows += [(expr, {"over": "raise"}) for expr in (

@@ -992,13 +992,15 @@ class ufunc:
                 args = tuple(_np.where3(m, x, array(1, dtype=x.dtype)) if isinstance(x, ndarray)
                              else type(x)(1) if none and isinstance(x, (_builtins.int, _builtins.float)) and not isinstance(x, _builtins.bool)
                              else x for x in args)
-        if scalars and where is not True and _builtins.any(v != "ignore" for v in _err.values()) and not asarray(where).any():
-            # (scalar operands where= computes in no lane: nothing is computed that could warn or raise, as NumPy's,
-            # so a wide integer's division by zero under errstate(divide='raise') leaves out as it was; but the inputs
-            # are still cast to dtype's loop first, under the error modes in force, as NumPy casts them: a NaN into an
-            # int32 loop is its 'invalid value encountered in cast')
+        if (where is not True and _builtins.all(isinstance(x, (_builtins.int, _builtins.float, _builtins.complex, generic)) for x in args)
+                and _builtins.any(v != "ignore" for v in _err.values()) and not asarray(where).any()):
+            # (scalar operands (not lists, whose elements take the array path) where= computes in no lane: nothing is
+            # computed that could warn or raise, as NumPy's, so a wide integer's division by zero under
+            # errstate(divide='raise') leaves out as it was; but the inputs are still cast to dtype's loop first,
+            # once, under the error modes in force, as NumPy casts them: a NaN into an int32 loop is its 'invalid value
+            # encountered in cast', a complex one its one ComplexWarning)
             if dtype is not None and self._op not in _BOOL_OUT:
-                self._admit(args, self._loop(dtype), casting)
+                args = tuple(x for x, _ in self._admit(args, self._loop(dtype), casting))
             with errstate(all="ignore"):
                 return self(*args, out=out, dtype=dtype, where=where, casting=casting, **kw)
         if dtype is not None:

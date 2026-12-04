@@ -84,6 +84,7 @@ np.floor_divide(np.int64(1), np.int64(0), out=np.array([7]), where=[False]) | ar
 np.true_divide(np.int64(1), np.int64(0), out=np.array(7.0), where=False) | array(7.) | []
 np.add(np.float64(np.nan), np.float64(1), dtype=np.int32, casting='unsafe', where=False, out=np.array(7)) | FloatingPointError: invalid value encountered in cast | []
 np.add(np.float64(np.nan), np.float64(1), dtype=np.int32, casting='unsafe', where=False, out=np.array(7)) | array(7) | [('RuntimeWarning', 'invalid value encountered in cast')]
+np.add(np.complex128(2+3j), np.float64(1), dtype=np.int32, casting='unsafe', where=False, out=np.array(7)) | array(7) | [('ComplexWarning', 'Casting complex values to real discards the imaginary part')]
 np.True_ + np.int64(2**63-1) | np.int64(-9223372036854775808) | []
 True + np.int64(2**63-1) | FloatingPointError: overflow encountered in scalar add | []
 np.int64(2**63-1) + np.True_ | FloatingPointError: overflow encountered in scalar add | []

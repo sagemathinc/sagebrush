@@ -111,3 +111,21 @@ for f in (lambda: np.prod(c[::-1]), lambda: np.prod(c[::-1], axis=(0, 1)), lambd
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", src], { encoding: "utf8" }).trimEnd().split("\n");
   assert.deepEqual(out, Array(7).fill("NotImplementedError True"));
 });
+
+// A list operand where= computes in no lane takes the array path: its cast still raises under errstate(invalid='raise')
+// and warns once under 'warn', as NumPy's and master's (whose message names the add, master's the cast), never silent
+// (the scalar-only quiet path of #3281 had caught lists too)
+test("a masked-out list operand still casts under the error modes in force", () => {
+  const src = `import numpy as np, warnings
+f = lambda: np.add([float('nan')], [1.], dtype=np.int32, casting='unsafe', where=[False, False], out=np.array([7, 7]))
+with np.errstate(invalid='raise'):
+    try:
+        f(); print('silent')
+    except FloatingPointError:
+        print('raised')
+with warnings.catch_warnings(record=True) as w, np.errstate(invalid='warn'):
+    warnings.simplefilter('always')
+    print(f().tolist(), [type(x.message).__name__ for x in w])`;
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", src], { encoding: "utf8" }).trimEnd().split("\n");
+  assert.deepEqual(out, ["raised", "[7, 7] ['RuntimeWarning']"]);
+});
