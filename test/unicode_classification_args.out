@@ -1,0 +1,11 @@
+TypeError: normalize expected 2 arguments, got 1
+TypeError: normalize expected 2 arguments, got 0
+TypeError: normalize expected 2 arguments, got 3
+TypeError: unicodedata.normalize() takes no keyword arguments
+TypeError: unicodedata.normalize() takes no keyword arguments
+TypeError: unicodedata.category() takes exactly one argument (0 given)
+TypeError: unicodedata.category() takes exactly one argument (2 given)
+TypeError: unicodedata.category() takes no keyword arguments
+TypeError: unicodedata.east_asian_width() takes exactly one argument (0 given)
+TypeError: unicodedata.east_asian_width() takes exactly one argument (2 given)
+TypeError: unicodedata.east_asian_width() takes no keyword arguments
