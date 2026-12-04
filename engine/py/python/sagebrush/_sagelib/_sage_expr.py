@@ -4801,6 +4801,8 @@ def symbolic_sum(f, v, a, b, algorithm=None, hold=False):
         (1001000, 2668667000.0)
         sage: symbolic_sum(1, k, 1/5, 1.2), symbolic_sum(1/(k^2 - 1/4), k, -oo, oo)  # the last: Sage's is 0
         (2, sum(1/(k^2 - 1/4), k, -Infinity, +Infinity))
+        sage: symbolic_sum(k, k, 0.9, 1.9), symbolic_sum(1, k, 1/10 + 1/10^20, 0.1)
+        (0.9, 1)
         sage: symbolic_sum(2^k, k, -oo, 0)
         Traceback (most recent call last):
         ...
@@ -4832,9 +4834,7 @@ def symbolic_sum(f, v, a, b, algorithm=None, hold=False):
 def _sum_end_q(t):
     """An end of a sum's range as an exact rational: a float as the double it is."""
     import sage_all as _sa
-    # (a float as Sage's QQ reads it, the simplest rational in its rounding interval: 1.2 is 6/5, so
-    # sum(1, k, 1/5, 1.2) has 2 terms, as Sage's, not 1 from the double's exact value; 2.0^60 stays 2^60)
-    return _sa.QQ(_sa.RR(float(t))) if t._s[:1] in "fdh" else _sa.QQ(t)
+    return _sa.QQ(_Fraction(float(t))) if t._s[:1] in "fdh" else _sa.QQ(t)
 
 
 def _symbolic_sum(f, v, a, b, algorithm=None, hold=False):
@@ -4863,9 +4863,17 @@ def _symbolic_sum(f, v, a, b, algorithm=None, hold=False):
         if d is not None and not d._names():
             try:
                 if not a._names() and not b._names():
-                    # (exactly, from the ends' own values: b - a in doubles is off past 2^53, sum(1, k, 1, 2.0^60)
-                    # has 2^60 terms, not 2^60 + 1)
-                    q = _sum_end_q(b) - _sum_end_q(a)
+                    fl = any(t._s[:1] in "fdh" for t in (a, b))
+                    fd = float(b) - float(a) if fl else None
+                    if fl and abs(fd) < 2 ** 53:
+                        # (a float end: the length in doubles, as Maxima's float arithmetic gives it, while that is
+                        # exact enough: sum(1, k, 1/5, 1.2) has 2 terms (1.2 - 0.2 is 1.0), sum(k, k, 0.9, 1.9) one,
+                        # sum(1, k, 1/10 + 1/10^20, 0.1) one)
+                        q = _sa.QQ(_Fraction(fd))
+                    else:
+                        # (exactly, from the ends' own values: b - a in doubles is off past 2^53, sum(1, k, 1,
+                        # 2.0^60) has 2^60 terms, not 2^60 + 1)
+                        q = _sum_end_q(b) - _sum_end_q(a)
                 else:
                     q = _sa.QQ(d) if d._s[:1] not in "fdh" else _sa.QQ(_Fraction(float(d)))
                 count, d_int = int(q.floor()) + 1, q.denominator() == 1
