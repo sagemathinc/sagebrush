@@ -14,3 +14,8 @@ x>y r5 [True, True]
 x>y uniform [True, True]
 x>RR(1)/3*y [True, True, True, False, False, False]
 False False False
+[False, False, False] False
+x>ay tiny [False]
+x>y rescale [True, True]
+y>ax [True]
+nx>(n+1)y [False, False, True]

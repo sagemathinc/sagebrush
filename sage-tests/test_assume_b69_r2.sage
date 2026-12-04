@@ -60,3 +60,17 @@ assume(c2 > 0)
 p = solve(True, c1, y)[0][0].rhs()
 print(any(bool(p == v) for v in cs), bool(p.subs(c3 == 7) == 7), bool(p.subs(c9 == 7) == 7))
 forget()
+# a symbol made from a string is never one of solve(True)'s constants
+s1 = SR('c%d' % (40 + 1)); s2 = SR('c%d' % (40 + 2)); s3 = SR('c%d' % (40 + 3))
+p = solve(True, x)[0][0].rhs()
+print([bool(p == s) for s in (s1, s2, s3)], bool(p.subs(s1 == 7) == 7))
+forget()
+# the offset rule computes with the floating-point numbers' exact values: no underflow or rounding makes an
+# implication, and no rounding loses one
+a = RR(1)/4; t = 1/2^1100
+q("x>ay tiny", [x > a*y], [(pi + t)*x - a*pi*y + 1 > 0])
+q("x>y rescale", [x > y], [(ComplexField(100)(1, 0)/2)*pi*(x - y) + 1 > 0, RealField(100)(1/3)*pi*(x - y) + 1 > 0])
+a = RR(1)/3
+q("y>ax", [y > a*x], [pi*(y - a*x) + 1 > 0])
+n = 2^54
+q("nx>(n+1)y", [n*x > (n + 1)*y], [RR(1)*(x - y) + 1 > 0, RR(1)*(n*x - (n + 1)*y) + 1 > 0, pi*RR(1)*(n*x - (n + 1)*y) + 1 > 0])
