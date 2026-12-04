@@ -153,10 +153,14 @@ def _fun(sess, path, v):
                 get = Lang(sym("get"), [(None, Lang(sym("as.character"), [(None, sym("FUN"))])),
                                         ("mode", RVector("character", ["function"])), ("envir", sym("envir"))])
                 raise _error("object 'FUN' of mode 'function' was not found", get, path.frames("match.fun", "get"))
-            target = _bound_function(sess, v.expr.name)
-            if isinstance(target, RClosure):
-                raise NotSupported("aggregate(FUN =) of a function written in R")
-            name = target.name if isinstance(target, RBuiltin) else v.expr.name
+            if path.method == "aggregate.data.frame":
+                target = _bound_function(sess, v.expr.name)
+                if isinstance(target, RClosure):
+                    raise NotSupported("aggregate(FUN =) of a function written in R")
+                name = target.name if isinstance(target, RBuiltin) else v.expr.name
+            else:
+                # (through the default method R looks the name up from its own namespace: base's first)
+                name = _namespace_lookup(sess, v.expr.name)
             if name not in sess.builtins:
                 raise NotSupported("aggregate(FUN =) of a variable that isn't a function's name")
             # (the function found is the one called: its name isn't looked up again)
@@ -181,14 +185,8 @@ def _fun(sess, path, v):
                 raise NotSupported("aggregate(FUN =) of a function written in R")
             if isinstance(target, RBuiltin):
                 name = target.name
-        elif name not in sess.builtins:
-            # (through the default or the formula method, a name that isn't base's is found among the global
-            # variables, base coming first: h <- sum; FUN = "h" is sum, R 4.5.3)
-            target = _bound_function(sess, name, global_only=True)
-            if isinstance(target, RClosure):
-                raise NotSupported("aggregate(FUN =) of a function written in R")
-            if isinstance(target, RBuiltin):
-                name = target.name
+        else:
+            name = _namespace_lookup(sess, name)
         if name not in sess.builtins:
             if _later(name):
                 raise NotSupported('aggregate(FUN = "%s")' % name)
@@ -198,6 +196,47 @@ def _fun(sess, path, v):
     if name in _LANGUAGE:
         raise NotSupported("aggregate(FUN = %s)" % name)
     return name
+
+
+# (builtins R's default and formula methods find as R's own function even when a global variable of the same name
+# is a function: recorded from R 4.5.3 for each builtin, by binding the name globally and calling aggregate() with it;
+# for another builtin (nclass.Sturges, read.csv) R finds the global function first)
+_NAMESPACE_FIRST = frozenset("""
+    .pretty Filter I IQR Im Map Re Reduce abline abs aggregate all all.equal all.vars any apply as.character
+    as.complex as.double as.formula as.integer as.logical as.numeric as.raw as.vector attr c cat cbind ceiling
+    character chol chol2inv class complex conditionMessage cor cov crossprod cummax cummin cumprod cumsum cut
+    data.frame dbinom det dexp df diag diff dim dnorm do.call double dpois droplevels dt dunif duplicated
+    endsWith environment exists exp expm1 factor fivenum floor format format.pval formatC formula head inherits
+    integer invisible is.character is.complex is.double is.factor is.finite is.function is.infinite is.integer
+    is.list is.logical is.na is.nan is.null is.numeric is.ordered is.vector isFALSE isTRUE labels lapply length
+    levels lines list lm log log10 log1p log2 logical ls mad mapply match matrix max mean median min model.frame
+    model.matrix names nchar ncol nlevels nrow numeric options order ordered outer paste paste0 pbinom pexp pf
+    plot pnorm points ppois pretty prettyNum print printCoefmat prod prop.table proportions pt punif qbinom qexp
+    qf qnorm qpois qt quantile qunif range rank raw rbind rep rep_len rev rm round sapply sd seq seq_along
+    seq_len signif solve sort sprintf sqrt startsWith stop str substr substring sum summary t table tail
+    tcrossprod terms tolower toupper trimws trunc typeof unique unlist vapply var which which.max which.min with
+""".split())
+
+
+def _namespace_lookup(sess, name):
+    """FUN's name as R's default and formula methods find it, from stats' namespace: a builtin first; a name R
+    has in its own packages is refused (R finds its own function or a global one depending on the package); any
+    other name among the global variables (h <- sum: sum), R 4.5.3."""
+    from .r_names import NAMES
+    from .values import RBuiltin, RClosure
+    if name in sess.builtins and name in _NAMESPACE_FIRST:
+        return name
+    if name in sess.builtins:
+        target = _bound_function(sess, name, global_only=True)
+        if isinstance(target, RClosure):
+            raise NotSupported("aggregate(FUN =) of a function written in R")
+        return target.name if isinstance(target, RBuiltin) else name
+    if name in NAMES:
+        raise NotSupported('aggregate(FUN = "%s") through the default or formula method' % name)
+    target = _bound_function(sess, name, global_only=True)
+    if isinstance(target, RClosure):
+        raise NotSupported("aggregate(FUN =) of a function written in R")
+    return target.name if isinstance(target, RBuiltin) else name
 
 
 def _bound_function(sess, name, global_only=False):
@@ -472,7 +511,8 @@ def _formula_method(sess, call, x, rest):
         raise NotSupported("aggregate() with this data =")
     columns = _columns(data) if data is not NULL else None
     lhs, rhs = x.args[0][1], x.args[1][1]
-    label = fmt.deparse
+    # (a variable's name: a symbol's own, `value total` without backticks; any other expression as deparsed)
+    label = lambda e: e.name if isinstance(e, Sym) else fmt.deparse(e)
     if _is_dot(rhs):
         right = None
     else:
@@ -492,6 +532,9 @@ def _formula_method(sess, call, x, rest):
         left = [sym(c) for c in data.attrs["names"].data if c not in taken]
         names = [e.name for e in left]
     elif isinstance(lhs, Lang) and isinstance(lhs.fn, Sym) and lhs.fn.name == "cbind":
+        if any(n == "deparse.level" for n, _ in lhs.args):
+            # (a control argument, not a column: its names are R's V1, ... then; not modelled yet)
+            raise NotSupported("aggregate() of a formula with cbind(deparse.level =)")
         left = [e for _, e in lhs.args]
         # (cbind()'s column names: a tag, a symbol's name, else V and the position)
         names = [n if n else e.name if isinstance(e, Sym) else "V%d" % (k + 1) for k, (n, e) in enumerate(lhs.args)]

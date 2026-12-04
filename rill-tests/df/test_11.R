@@ -215,3 +215,15 @@ aggregate(data.frame(y = 1:2), list(g = c(1, 1)), FUN = "h")
 h <- sum
 f <- function() { h <- 3; sum <- mean; aggregate(data.frame(y = 1:2), list(g = c(1, 1)), h) }
 f()
+#-- agg-fun-namespace-lookup
+mean <- sum
+sum <- max
+f <- function(mean) aggregate(data.frame(y = 1:2), list(g = c(1, 1)), FUN = mean)
+f(3)
+#-- agg-formula-nonsyntactic-names
+d <- data.frame(`value total` = c(1, 2, 3), `group code` = c("a", "a", "b"), check.names = FALSE)
+names(aggregate(`value total` ~ `group code`, d, sum))
+aggregate(`value total` ~ `group code`, d, sum)
+#-- agg-fun-namespace-user-first
+nclass.Sturges <- sum
+aggregate(c(1, 2, 3), list(g = c(1, 1, 1)), FUN = "nclass.Sturges")
