@@ -106,7 +106,7 @@ def check(src):
   assert.deepEqual(result, [true]);
 });
 
-test("Rill properties: format(digits = 17) round-trips doubles", { skip: "PR #2677 owns format precision; enable after it lands" }, () => {
+test("Rill properties: format(digits = 17) round-trips doubles", () => {
   const next = generator();
   const bits = new DataView(new ArrayBuffer(8));
   const numbers = [0, -0, 1 / 3, Number.MIN_VALUE, 2 ** -1022, Number.MAX_VALUE];
@@ -207,7 +207,7 @@ test("Rill properties: rev reverses values and names and is an involution", () =
   });
 });
 
-test("Rill properties: c preserves names through coercion and prefixes tagged arguments", { skip: "PR #3248 owns tagged concatenation names; enable after it lands" }, () => {
+test("Rill properties: c preserves names through coercion and prefixes tagged arguments", () => {
   const next = generator();
   const xs = Array.from({ length: TRIALS }, (_, i) => integers(next, 1 + i % 13));
   const names = xs.map(x => x.map((_, j) => ["", null, `n${j}`][next(3)]));

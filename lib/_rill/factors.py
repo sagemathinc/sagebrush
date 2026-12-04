@@ -73,8 +73,9 @@ def _strings(v, what):
     return [coerce_elt(e, v.type, "character") for e in v.data]
 
 
-def _sorted_unique(x):
-    """x's distinct non-NA values in R's order (numbers by value, strings by R's collation), as level strings."""
+def _sorted_unique(x, skey=collate.key):
+    """x's distinct non-NA values in R's order (numbers by value, strings by R's collation, skey their key
+    function: collate.Sorting's), as level strings."""
     from .base import coerce_elt
     seen = set()
     vals = []
@@ -91,7 +92,7 @@ def _sorted_unique(x):
         seen.add(e)
         vals.append(e)
     if x.type == "character":
-        vals.sort(key=collate.key)
+        vals.sort(key=skey)
     else:
         vals.sort()
     return [coerce_elt(e, x.type, "character") for e in vals] + (["NaN"] if nan else [])
@@ -119,7 +120,11 @@ def factor(sess, call, args, force_ordered=False):
         ordered = "ordered" in _class(x) if o is MISSING else _flag(o, "ordered =")
     if _arg(args, "nmax") is not MISSING:
         raise NotSupported("factor(nmax =)")
-    with mem.reserve(n, "integer", (n, "character"), (n, "character")):
+    # (the codes, the values as strings, the levels, and when they are sorted the levels' collation keys, at most
+    # one a value)
+    sorting = x.type == "character" and _arg(args, "levels") is MISSING and not was_factor
+    with collate.Sorting(lambda extra: mem.reserve(n, "integer", (n, "character"), (n, "character"), extra_bytes=extra),
+                         x.data if sorting else []) as skey:
         values = _strings(x, "factor()")
         lv = _arg(args, "levels")
         if lv is MISSING:
@@ -127,7 +132,7 @@ def factor(sess, call, args, force_ordered=False):
                 used = {c for c in x.data if c is not None}
                 levels = [l for k, l in enumerate(levels_of(x)) if k + 1 in used]
             else:
-                levels = _sorted_unique(x)
+                levels = _sorted_unique(x, skey)
         else:
             levels = _strings(lv, "factor(levels =)")
             if any(l is None for l in levels):
@@ -242,18 +247,28 @@ MAX_DIG = 50
 MAX_INTERVALS = 2 ** 31 - 2
 
 
+# (the classes with an S3 method of cut besides cut.default)
+CUT_METHOD_CLASSES = {"Date", "POSIXt", "POSIXct", "POSIXlt"}
+
+
 def cut(sess, call, args):
     """cut(x, breaks, labels = NULL, include.lowest = FALSE, right = TRUE, dig.lab = 3, ordered_result = FALSE):
     each number's interval among the breaks, as a factor of labels "(a,b]" (or "[a,b)" with right = FALSE).  A
     single number of breaks divides the range into that many equal intervals, its outer limits moved out by 0.1%
     of the range (?cut)."""
     x = _arg(args, "x")
-    if isinstance(x, RVector) and x.type == "logical":
-        # (R stops: 'x' must be numeric, its message naming the S3 method cut.default, A1.3)
-        raise NotSupported("cut() of a logical vector")
-    if not (isinstance(x, RVector) and x.type in ("integer", "double")) or (x.attrs and set(x.attrs) != {"names"}):
-        raise NotSupported("cut() of this kind of value")
+    cls = (getattr(x, "attrs", None) or {}).get("class")
+    if cls is not None and set(cls.data) & CUT_METHOD_CLASSES:
+        raise NotSupported("cut() of a date or time")
+    # (R 4.5.3 checks x in the S3 method before it uses breaks: cut(NA) is "'x' must be numeric", and
+    # cut(1:3) "argument "breaks" is missing", both in cut.default(...) with "Calls: cut -> cut.default")
+    if not (isinstance(x, RVector) and x.type in ("integer", "double")) or is_factor(x):
+        raise RError("'x' must be numeric", call)
     br = _arg(args, "breaks")
+    if br is MISSING:
+        raise RError('argument "breaks" is missing, with no default', call)
+    if x.attrs and set(x.attrs) != {"names"}:
+        raise NotSupported("cut() of this kind of value")
     if not (isinstance(br, RVector) and br.type in ("integer", "double") and br.data):
         raise NotSupported("cut() with these breaks")
     right = True if _arg(args, "right") is MISSING else _flag(_arg(args, "right"), "cut(right =)")

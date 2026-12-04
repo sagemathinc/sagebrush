@@ -46,13 +46,22 @@ def _frames():
 
 
 def _drop0(s):
-    """R's drop0trailing: trailing zeros after a decimal point go, and the point with them ("1.50" 1.5, "2.00" 2,
-    "1.50e+06" 1.5e+06)."""
+    """R's drop0trailing: trailing zeros after a decimal point go, and the point with them ("1.50" 1.5, "2.00" 2)."""
     if "." not in s:
         return s
     mant, e, exp = s.partition("e")
     mant = mant.rstrip("0").rstrip(".")
     return mant + (e + exp if e else "")
+
+
+def _numbers(vals, scipen):
+    """Numbers as str writes them (R 4.5.3): formatted together at 3 significant digits, then each trimmed; in
+    fixed notation their trailing zeros dropped, in scientific notation kept, and a value whose exponent is 0
+    written without it when it has decimals ("1.00e+00" 1.00, "2e+00" as it is)."""
+    strs = [s.strip() for s in fmt.format_real(vals, 3, scipen)]
+    if not any("e" in s for s in strs if s not in ("Inf", "-Inf", "NaN", "NA")):
+        return [_drop0(s) for s in strs]
+    return [s[:-4] if s.endswith("e+00") and "." in s else s for s in strs]
 
 
 def _short(vals):
@@ -101,7 +110,7 @@ def _values(v, nested, scipen):
         k = min(n, SHOWN_LONG)
     head = RVector(t, v.data[:k])
     if t == "double":
-        strs = [_drop0(s.strip()) for s in fmt.format_real(head.data, 3, scipen)]
+        strs = _numbers(head.data, scipen)
     else:
         strs = [s.strip() for s in fmt.format_elements(head, False)]
     return " ".join(strs) + (" ..." if k < n else "")
