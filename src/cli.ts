@@ -25,6 +25,7 @@ import { MAGIC_PRE, MAGIC_POST, GET_IPYTHON, magicTransform } from "./magic-synt
 import { getattr, unbox } from "./runtime/object";
 import { isMainThread, workerData, parentPort, Worker } from "worker_threads";
 import { installKernel, runKernel, kernelWorker, Mode, FIGURE_MODES } from "./kernel";
+import { runGatewayFd } from "./gateway-fd";
 import { runNotebookServer, notebookWorker } from "./notebook";
 import { takeLimitsOption, launcherLimits, startLimits, setSessionLimits, type LimitsText } from "./limits";
 import { selectLimits } from "./limits-file";
@@ -56,7 +57,8 @@ const USAGE = `usage: sagebrush [-c cmd | -m mod | file | -] [args]
            every key (ff.work, ff.conway_work, ff.embed_max, ff.root_bits,
            poly.work, nf.relation_rounds, nf.certify_norm_max,
            nf.certify_index_max, padic.kedlaya_work, matlab.lu_work,
-           pandas.decoded_bytes) is
+           pandas.decoded_bytes, sklearn.matrix_cells,
+           sklearn.resample_samples) is
            "unlimited" by default: set finite values to opt in to work
            limits (grading, shared compute); memory guards always apply;
            invalid limits end the run with status 2 before it starts
@@ -84,6 +86,11 @@ const USAGE = `usage: sagebrush [-c cmd | -m mod | file | -] [args]
            how its figures are shown (default auto: an SVG, or a sharp PNG
            when the SVG would be over 1 MiB; also SAGEBRUSH_FIGURES)
   --uninstall-jupyter-kernel [the same options]
+  --gateway-fd N [--dir DIR]
+           a kernel for one page over the stream inherited as fd N (the
+           agent host's kernel stream): the local gateway's protocol, all
+           four languages; run the installed sagebrush itself, not npx
+           (npx's child keeps only fds 0-2)
   notebook [DIR] [--port N] [--no-browser]
            the Sagebrush notebook in your browser, running Python here;
            notebooks are the .ipynb files in DIR
@@ -948,6 +955,13 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
     if (!(await serverLimits(lim))) return;
     await runNotebookServer(argv.slice(1));
     return;
+  }
+  // sagebrush --gateway-fd N [--dir DIR]: the local gateway for one page over fd N (the agent host's kernel stream;
+  // src/gateway-fd.ts)
+  if (argv[0] === "--gateway-fd") {
+    if (!(await serverLimits(lim))) return;
+    process.exitCode = await runGatewayFd(argv.slice(1));
+    process.exit();
   }
   if (argv[0] === "--jupyter-kernel") {
     const i = argv.indexOf("--mode");
