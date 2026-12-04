@@ -350,7 +350,7 @@ report(work <= 2 * nodes + 64, "its work linear: %d node visits for %d nodes (at
 # is measured twice more, flat decodes around the nested one each time, and the
 # lowest ratio is the one bounded.  A slower step is slower every time; noise
 # isn't.
-# Absolute: a ceiling for a hang, 60 s scaled by SAGEBRUSH_TIME_SCALE as the
+# Absolute: a ceiling for a hang (the first decode's), 60 s scaled by SAGEBRUSH_TIME_SCALE as the
 # other limits are.  (It was 60 s of wall-clock time: on GitHub's 4-CPU
 # runners, where the test runner runs this beside catalog gate 3 and other
 # tests, the decode took up to 62.6 s of wall-clock time, against 3.8 s on
@@ -359,19 +359,34 @@ import os
 scale = float(os.environ.get("SAGEBRUSH_TIME_SCALE") or 1)
 limit = 60 * scale
 ratio_bound = 25
+# (the hang ceiling is the first decode's own time, never a later one's; each
+# measurement again decodes integers it hasn't seen, N * again onward, so that
+# nothing the first decode left behind, a cache of conversions say, makes a
+# later one fast: Codex on #3762)
+first = took
+
+
+def flat_time(xs):
+    t = time.process_time()
+    _sbx.decode(xs, "magma")
+    return time.process_time() - t
+
+
 for again in (1, 2):
     if took <= ratio_bound * base:
         break
-    b1 = flat_decode_time()
+    ints_k = {"t": "list", "v": [{"t": "int", "v": str(N * again + k)} for k in range(N)]}
+    data_k = {"t": "list", "v": [nest(30, ints_k), nest(30, {"t": "list", "v": [{"t": "rat", "v": "1/3"}]})]}
+    b1 = flat_time(ints_k)
     t0 = time.process_time()
-    _sbx.decode(data, "magma")
+    _sbx.decode(data_k, "magma")
     t = time.process_time() - t0
-    b = (b1 + flat_decode_time()) / 2
+    b = (b1 + flat_time(ints_k)) / 2
     print("SBXAGAIN " + json.dumps({"again": again, "took_s": t, "base_s": b, "ratio": t / b}))
     if t / b < took / base:
         took, base = t, b
 report(took <= ratio_bound * base, "and at most %g times the CPU time of the flat decode of its integers (here %.1f s, %.1f times %.2f s)" % (ratio_bound, took, took / base, base))
-report(took < limit, "and within %d s of CPU time (here %.1f s)" % (limit, took))
+report(first < limit, "and within %d s of CPU time (here %.1f s)" % (limit, first))
 # (a list refused early: its first two elements already have no universe, the rest never visited)
 bad = {"t": "list", "v": [{"t": "int", "v": "1"}, {"t": "str", "v": "a"}, ints]}
 try:
