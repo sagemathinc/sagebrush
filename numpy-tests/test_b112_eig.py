@@ -299,3 +299,17 @@ for m in ([[1.0, 1.0], [1.0, 1.0]], [[1.0, 1e-17], [1e-17, 1.0]], [[3.0, 1e-300]
     print("eigh2", m.tolist(), w.tolist(), v.tolist(), np.linalg.eigvalsh(m).tolist(), np.linalg.eigvalsh(m, UPLO="U").tolist())
     print("herm2", np.linalg.svd(m, hermitian=True, compute_uv=False).tolist(), int(np.linalg.matrix_rank(m, hermitian=True, tol=1e-16)),
           (np.linalg.pinv(m, hermitian=True, rcond=0).round(12) + 0.0).tolist())  # (+ 0.0: a BLAS residue of order 1e-17 rounds to a signed zero)
+
+# dsyevd's own scaling (sigma = 2^485 / max|a|, not a power of two) and dsteqr's/dsterf's block scaling and second
+# split test, which a symmetric 2 x 2 goes through as in LAPACK: an exact rank-one matrix scaled to 2^485 keeps its
+# zero eigenvalue (B112 review); tiny and huge entries
+t = 2.0 ** 485
+A = t * np.array([[1., 7.], [7., 49.]])
+print("scaled r1", (L.eigvalsh(A) / t).tolist(), int(L.matrix_rank(A, hermitian=True, tol=1e-16)), (t * L.pinv(A, hermitian=True, rcond=0)).round(12).tolist())
+for e in (-1060, -1000, -600, -486, -405, 300, 486, 900):
+    # (not a diagonal one: Sagebrush keeps a diagonal's entries exactly, where LAPACK's scaling round trip can move
+    # them 1 ulp, and loses a tiny one beside a huge one, eig-accuracy.test.ts)
+    for m in ([[1., 7.], [7., 49.]], [[0.3, -1.7], [-1.7, 2.9]], [[1.0, 1e-12], [1e-12, 2.0]]):
+        m = np.array(m) * 2.0 ** e
+        w, v = L.eigh(m)
+        print("scaled", e, w.tolist(), v.tolist(), L.eigvalsh(m).tolist(), L.eigvalsh(m, UPLO="U").tolist())

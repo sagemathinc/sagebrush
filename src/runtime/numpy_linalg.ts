@@ -1419,6 +1419,30 @@ function symEig(A: Float64Array, n: number): [Float64Array, Float64Array] {
 // which swaps only when d2 < d1. dsterf (eigvalsh, values): no test finds b negligible, a NaN being in the block
 // (it has no b = 0 shortcut), and its 2 x 2 is dlae2 (dlaev2's eigenvalues) of a, sqrt(b^2) and c (b = 0 with
 // a NaN on the diagonal gives (0, -0)), its sort dlasrt's, likewise swapping only when d2 < d1.
+// a finite symmetric 2 x 2 as dsyevd scales it: anrm = dlansy's max, sigma = rmin / anrm below rmin = 2^-485 or
+// rmax / anrm above rmax = 2^485, the triangle times sigma by dlascl, then symEig2, the eigenvalues times 1 / sigma
+function symEig2Scaled(a: number, b: number, c: number, values = false): [Float64Array, Float64Array] {
+  const anrm = Math.max(Math.abs(a), Math.abs(b), Math.abs(c)), rmin = 2 ** -485, rmax = 2 ** 485;
+  const sigma = anrm > 0 && anrm < rmin ? rmin / anrm : anrm > rmax ? rmax / anrm : 1;
+  if (sigma === 1) return symEig2(a, b, c, values);
+  const x = new Float64Array([a, b, c]);
+  // (where sigma would push a nonzero entry below the normal range, LAPACK's scaled entry, and so its eigenvalue,
+  // loses precision: diag(1.1 * 2^1023, 2^-536)'s 2^-536 came back 1.1 times itself. That silent error isn't copied:
+  // an exact power-of-two scaling instead, as before)
+  if ([a, b, c].some((t) => t !== 0 && Math.abs(t * sigma) < 2 ** -1022)) {
+    const k = rangeScale(x, rmin, rmax);
+    const [w, v] = symEig2(x[0], x[1], x[2], values);
+    if (k) for (let i = 0; i < 2; i++) w[i] = ldexp(w[i], -k);
+    return [w, v];
+  }
+  lascl(x, 1, sigma);
+  const [w, v] = symEig2(x[0], x[1], x[2], values);
+  const r = 1 / sigma;
+  w[0] *= r;
+  w[1] *= r;
+  return [w, v];
+}
+
 // LAPACK's dlaev2: the eigensystem of the symmetric [[a, b], [b, c]]: [rt1, rt2, cs1, sn1], rt1 the eigenvalue of larger
 // absolute value, (cs1, sn1) its unit eigenvector
 function dlaev2(a: number, b: number, c: number): [number, number, number, number] {
@@ -1457,25 +1481,36 @@ function dlaev2(a: number, b: number, c: number): [number, number, number, numbe
   return [rt1, rt2, cs1, sn1];
 }
 
-// a finite symmetric 2 x 2 [[a, b], [b, c]] as dsyevd solves it: dlaev2, dsteqr's rotation of the identity (dlasr
-// 'R', 'V', 'B': the columns [[c, -s], [s, c]]), then its selection sort into ascending order, the vectors alike
-function symEig2(a: number, b: number, c: number): [Float64Array, Float64Array] {
-  // (dsteqr's split test first: an off-diagonal at most sqrt|a| sqrt|c| eps is dropped, two 1 x 1 blocks, no rotation,
-  // as [[1, 1e-17], [1e-17, 1]] gives the identity's vectors in NumPy)
-  if (Math.abs(b) <= Math.sqrt(Math.abs(a)) * Math.sqrt(Math.abs(c)) * LS_EPS) {
-    return c < a ? [new Float64Array([c, a]), new Float64Array([0, 1, 1, 0])] : [new Float64Array([a, c]), new Float64Array([1, 0, 0, 1])];
+// a finite symmetric 2 x 2 [[a, b], [b, c]] (the tridiagonal dsytrd leaves) as dsteqr solves it (dsterf for values
+// only, eigvalsh's): the split test |b| <= sqrt|a| sqrt|c| eps (two 1 x 1 blocks: no scaling, no rotation); the
+// block scaled into [ssfmin, ssfmax] by dlascl when its max is outside; the second split test on the scaled entries
+// (dsteqr's b^2 <= eps^2 |a| |c| + safmin; dsterf's b^2 <= eps^2 |a c|); else dlaev2 (dsterf: dlae2 of sqrt(b^2)) and,
+// for the vectors, the rotation of the identity (dlasr 'R', 'V': the columns [[c, -s], [s, c]]); the eigenvalues
+// scaled back; then the selection sort into ascending order, the vectors alike
+function symEig2(a: number, b: number, c: number, values = false): [Float64Array, Float64Array] {
+  const eps = LS_EPS, eps2 = eps * eps, safmin = 2 ** -1022, ssfmax = Math.sqrt(1 / safmin) / 3, ssfmin = Math.sqrt(safmin) / eps2;
+  let w0 = a, w1 = c, v = [1, 0, 0, 1];
+  if (!(b === 0 || Math.abs(b) <= Math.sqrt(Math.abs(a)) * Math.sqrt(Math.abs(c)) * eps)) {
+    const anorm = Math.max(Math.abs(a), Math.abs(b), Math.abs(c));
+    const [to, iscale] = anorm > ssfmax ? [ssfmax, 1] : anorm < ssfmin ? [ssfmin, 2] : [anorm, 0];
+    const x = new Float64Array([a, c, b]);
+    if (iscale) lascl(x, anorm, to);
+    const [d0, d1, e] = x;
+    let r0 = d0, r1 = d1;
+    if (values) {
+      const e2 = e * e;
+      if (!(e2 <= eps2 * Math.abs(d0 * d1))) [r0, r1] = dlaev2(d0, Math.sqrt(e2), d1);
+    } else if (!(e * e <= eps2 * Math.abs(d0) * Math.abs(d1) + safmin)) {
+      const [rt1, rt2, cs, sn] = dlaev2(d0, e, d1);
+      [r0, r1] = [rt1, rt2];
+      v = [cs, -sn, sn, cs];
+    }
+    const w = new Float64Array([r0, r1]);
+    if (iscale) lascl(w, to, anorm);
+    [w0, w1] = [w[0], w[1]];
   }
-  const [rt1, rt2, cs, sn] = dlaev2(a, b, c);
-  const w = new Float64Array([rt1, rt2]), v = new Float64Array([cs, -sn, sn, cs]);
-  if (rt2 < rt1) {
-    w[0] = rt2;
-    w[1] = rt1;
-    v[0] = -sn;
-    v[1] = cs;
-    v[2] = cs;
-    v[3] = sn;
-  }
-  return [w, v];
+  if (w1 < w0) return [new Float64Array([w1, w0]), new Float64Array([v[1], v[0], v[3], v[2]])];
+  return [new Float64Array([w0, w1]), new Float64Array(v)];
 }
 
 function symEig2Nonfinite(a: number, b: number, c: number, values = false): [number[], number[]] {
@@ -3237,6 +3272,14 @@ newBuiltinModule("_nplinalg", (m) => {
       const v = new Float64Array(n * n);
       perm.forEach((src, dst) => (v[src * n + dst] = 1));
       return tuple([out(d, [n]), out(v, [n, n])]);
+    }
+    // (n = 2, finite: dsyevd's own scaling, sigma = rmax / max|a| (or rmin / max|a|) with rmax = 2^485 = 1 / rmin, by
+    // dlascl and the eigenvalues back by dscal(1 / sigma): not a power of two, and the scaled entries are what dlaev2
+    // sees, so 2^485 [[1, 7], [7, 49]]'s small eigenvalue is exactly 0, as NumPy's (B112 review). A diagonal one keeps the exact
+    // path above: LAPACK's scaling round trip would move its entries, or lose a tiny one)
+    if (n === 2 && finite) {
+      const [w, v] = symEig2Scaled(S[0], S[2], S[3], values === true);
+      return tuple([out(w, [2]), out(v, [2, 2])]);
     }
     const k = finite ? rangeScale(S, 2 ** -485, 2 ** 485) : 0;
     // (n = 2: dsyevd's tridiagonal is the matrix itself (dsytrd's reflector is the identity), and dsteqr (dsterf for
