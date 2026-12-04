@@ -2,7 +2,9 @@
 
     python3 scipy-tests/run.py               # every scipy-tests/test_*.py
     python3 scipy-tests/run.py quad -v       # those whose name contains "quad", with diffs
+    python3 scipy-tests/run.py test_quad.py  # that program only (a NAME that is a program's file name selects only it)
     python3 scipy-tests/run.py --dir D       # the test_*.py programs of directory D instead
+    python3 scipy-tests/run.py --results FILE  # also record each program's pass/fail as JSON
 
 Each program runs under CPython with the real SciPy and NumPy and under
 sagebrush.  Both must exit with status 0, and their stdout must be identical, except lines
@@ -16,13 +18,21 @@ import difflib, json, os, subprocess, sys, concurrent.futures as cf
 HERE = os.path.dirname(os.path.abspath(__file__))
 CLI = os.path.join(os.path.dirname(HERE), "dist", "src", "cli.js")
 argv = sys.argv[1:]
+results_file = None
+if "--results" in argv:
+    i = argv.index("--results")
+    if i + 1 == len(argv) or argv[i + 1].startswith("-"):
+        sys.exit("--results needs a file")
+    results_file = argv[i + 1]
+    del argv[i:i + 2]
 if "--dir" in argv:
     i = argv.index("--dir")
     HERE = os.path.abspath(argv[i + 1])
     del argv[i:i + 2]
 args = [a for a in argv if not a.startswith("-")]
 verbose = "-v" in sys.argv
-files = sorted(f for f in os.listdir(HERE) if f.startswith("test_") and f.endswith(".py") and (not args or any(a in f for a in args)))
+programs = [f for f in os.listdir(HERE) if f.startswith("test_") and f.endswith(".py")]
+files = sorted(f for f in programs if not args or any(a == f if a in programs else a in f for a in args))
 workers = min(8, max(1, int(os.environ.get("SAGEBRUSH_CPUS", "8"))))
 
 
@@ -66,6 +76,7 @@ def compare(ref, got):
     return notes
 
 
+results = {}
 bad = 0
 with cf.ThreadPoolExecutor(workers) as ex:
     for f, ref, got in ex.map(one, files):
@@ -75,6 +86,7 @@ with cf.ThreadPoolExecutor(workers) as ex:
                      (got[2] if got[0] != 0 else ref[2]).strip()[-1500:]]
         else:
             notes = compare(ref[1], got[1])
+        results[f] = not notes
         print("%-28s %s  (%d lines)" % (f, "DIFF" if notes else "ok", ref[1].count("\n")))
         if notes:
             bad += 1
@@ -82,4 +94,7 @@ with cf.ThreadPoolExecutor(workers) as ex:
                 for n in notes[:40]:
                     print("  " + n.replace("\n", "\n  "))
 print("%d of %d differ" % (bad, len(files)) if bad else "all %d agree" % len(files))
+if results_file is not None:
+    with open(results_file, "w", encoding="utf-8") as out:
+        json.dump(results, out)
 sys.exit(1 if bad else 0)
