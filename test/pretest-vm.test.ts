@@ -1,8 +1,8 @@
-import test from "node:test";
+import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -94,11 +94,16 @@ function fakeSpawn(ssh: (args: string[]) => Any) {
   return { spawn, seen };
 }
 
+// (every row's temporary directory, removed when the file ends)
+const dirs: string[] = [];
+after(() => { for (const d of dirs) rmSync(d, { recursive: true, force: true }); });
+
 async function setup(gcpOpts = {}, ssh: (args: string[]) => Any = () => ({ code: 0 }), extra: Any = {}) {
   const { pretestVm } = await load();
   const gcp = fakeGcp(gcpOpts);
   const sp = fakeSpawn(ssh);
   const dir = mkdtempSync(join(tmpdir(), "pretest-vm-"));
+  dirs.push(dir);
   let t = Date.parse("2026-12-04T12:00:00Z");
   const vm = pretestVm({ api: gcp.api, spawn: sp.spawn, sleep: async (ms: number) => { t += ms; }, now: () => t, tmp: join(dir, "keys"), ledger: join(dir, "ledger.jsonl"), log: () => {}, readyMs: 60_000, ...extra });
   return { vm, gcp, sp, dir, advance: (ms: number) => { t += ms; } };
