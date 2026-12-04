@@ -447,6 +447,7 @@ class Parser {
       if (a.t === "id" && (a.v === "try" || a.v === "catch") && k === from) return found("try ... catch");
       if (a.v === ".." && b.v === "." && next(a, b)) return found("... (a function with a variable number of arguments)");
       if (a.v === "case" && b.v === "<") return found("case< ... >");
+      if (a.v === "random" && a.t === "id" && b.v === "{" && b.t === "op") return found("random{ ... }");
       if (a.v === "." && b.t === "id" && k > from && (T[k - 1].t === "id" || T[k - 1].v === ")" || T[k - 1].v === "]")) return found(`${T[k - 1].v}.${b.v} (a generator by a variable's index)`);
       if (a.v === "!" && b.v === "!" && next(a, b)) return found("!! (a coercion that may change the structure)");
       if (a.v === "\\") return found("\\ (a line continued)");
@@ -1811,6 +1812,7 @@ class Parser {
     if (t.t === "real") { this.next(); return `_m._real(${JSON.stringify(t.v)})`; }
     if (t.t === "str") { this.next(); return JSON.stringify(t.v); }
     if (t.t === "id" && (t.v === "exists" || t.v === "forall") && this.quantifierAhead()) return this.quantifier();
+    if (t.t === "id" && t.v === "rep" && this.at("{", 1)) return this.rep();
     if (t.t === "id" && this.at("<", 1)) return this.ctorExpr();
     if (t.t === "id") {
       this.next();
@@ -2245,6 +2247,21 @@ class Parser {
     return kw === "exists"
       ? `((${found} is not None and (${assign}, True)[-1]) or (${unassign}, False)[-1])`
       : `((${found} is None and (${unassign}, True)[-1]) or (${assign}, False)[-1])`;
+  }
+
+  /** rep{ e : x in S | P }: the first e, in the order the loops take, for which P holds; Magma's error at rep for
+   * none (as Magma 2.18-5 does). */
+  rep(): string {
+    // (Magma's error points at the word rep)
+    const open = this.next();
+    this.expect("{");
+    const h0 = this.uses.length;
+    const head = this.expr();
+    this.expect(":");
+    const { loops, cond } = this.comprehension(h0, "}");
+    // (a condition that isn't a boolean is Magma's "Logical expected", at rep)
+    const at = `(${open.line}, ${open.col})`;
+    return `_m._rep((${head} ${loops}${cond ? ` if _m._rep_test(${cond}, ${at})` : ""}), ${at})`;
   }
 
   /** [* ... *]: a list, its elements or a comprehension [* e : x in S | cond *] (no universe and no range, as
