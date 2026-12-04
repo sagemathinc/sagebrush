@@ -131,7 +131,7 @@ async function lane(a, key, jobs, commit, port) {
     if (!existsSync(join(dir, ".git"))) step("clone", "git", ["clone", "-q", "--shared", "--no-checkout", ROOT, dir]);
     fresh();
     // (a venv per lane: jobs' own `pip install` steps would race in a shared one)
-    if (!existsSync(join(venv, "bin", "python"))) step("venv", "uv", ["venv", "-q", "--seed", "--python", process.env.SAGEBRUSH_PYTHON ?? "3.14", venv], { env });
+    if (!existsSync(join(venv, "bin", "python"))) step("venv", "uv", ["venv", "-q", "--seed", "--python", process.env.SAGEBRUSH_TOOLS_PYTHON ?? "3.14", venv], { env });
     step("python packages", "uv", ["pip", "install", "-q", "--python", join(venv, "bin", "python"), "-r", join(dir, ".github", "requirements-ci.txt"), "pyyaml==6.0.3", "maturin", "nbclient==0.11.0"], { env });
     step("the pinned engine", "node", ["scripts/wasm-fetch.mjs", "--force"], { cwd: dir, env });
     for (const [i, job] of jobs.entries()) {

@@ -167,6 +167,13 @@ try {
   ok(shim.status === 0 && shim.stdout.startsWith(join(spaced, "bin", "google-chrome")) && shim.stdout.includes("exec "), "google-chrome on PATH is the tools' Chromium (ci.yml's browser jobs name it)");
   const ran = spawnSync(join(spaced, "bin", "google-chrome"), ["--version"], { encoding: "utf8" });
   ok(ran.status === 0, `the google-chrome shim runs the Chromium at a path with spaces (${ran.stderr.trim()})`);
+  // (env.sh exports no name the tree reads for something else: each exported name is the tools' own, a tool's, or one
+  //  the tree reads for exactly this; SAGEBRUSH_PYTHON, "a Python with sagebrush" to run_calculus.py, never)
+  const names = [...readFileSync(join(spaced, "env.sh"), "utf8").matchAll(/^export ([A-Za-z_][A-Za-z0-9_]*)=/gm)].map((m) => m[1]);
+  const MEANT = ["PATH", "LD_LIBRARY_PATH", "VIRTUAL_ENV", "CHROME", "SAGEBRUSH_WASM_CACHE"];
+  const ours = (n) => /^SAGEBRUSH_TOOLS/.test(n);
+  const readers = names.filter((n) => !MEANT.includes(n) && !ours(n)).filter((n) => spawnSync("git", ["grep", "-l", "-E", `(env(iron)?(\\.get\\(|\\[)|env\\.)["']?${n}\\b`, "--", ":!scripts/bootstrap.sh", ":!scripts/test.mjs", ":!scripts/test-make-test.mjs"], { cwd: ROOT, encoding: "utf8" }).stdout.trim() && !/^(RUSTUP_HOME|CARGO_HOME|PNPM_HOME|NPM_CONFIG_|npm_config_|UV_|PLAYWRIGHT_BROWSERS_PATH)/.test(n));
+  ok(!names.includes("SAGEBRUSH_PYTHON") && readers.length === 0, `env.sh exports no name the tree reads for something else (${readers.join(", ") || "none"}; ${names.join(" ")})`);
   ok(r.status === 0 && env.status === 0 && env.stdout === `${spaced}\n${chrome}\n${join(spaced, "py/bin")}`, `env.sh with spaces in its paths sources and reads back exactly (${env.stderr.trim() || r.stderr.trim().split("\n").pop()})`);
 } finally {
   rmSync(empty, { recursive: true, force: true });

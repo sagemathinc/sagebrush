@@ -203,11 +203,12 @@ chrome=$(find "$T/ms-playwright" -maxdepth 6 \( -path '*/chrome-linux*/chrome' -
   ex NPM_CONFIG_PREFIX "$T/npm"; ex PLAYWRIGHT_BROWSERS_PATH "$T/ms-playwright"; ex SAGEBRUSH_WASM_CACHE "$T/wasm-cache"
   ex UV_PYTHON_INSTALL_DIR "$T/python"; ex VIRTUAL_ENV "$T/py"
   # (with CI's CPython, every venv, the lanes' too, is made from it; its libpython is shared, found by the library path)
+  # (SAGEBRUSH_TOOLS_PYTHON, never SAGEBRUSH_PYTHON: the tree reads that one as "a Python with sagebrush", run_calculus.py)
   if [ -x "$T/python-ci/bin/python3" ]; then
-    ex SAGEBRUSH_PYTHON "$T/python-ci/bin/python3"
+    ex SAGEBRUSH_TOOLS_PYTHON "$T/python-ci/bin/python3"
     [ "$os" = Darwin ] || printf 'export LD_LIBRARY_PATH=%q"${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"\n' "$T/python-ci/lib"
   else
-    ex SAGEBRUSH_PYTHON "$PYTHON_VERSION"
+    ex SAGEBRUSH_TOOLS_PYTHON "$PYTHON_VERSION"
   fi
   ex UV_CACHE_DIR "$T/cache/uv"; ex NPM_CONFIG_CACHE "$T/cache/npm"; ex npm_config_store_dir "$T/cache/pnpm-store"
   [ -z "$chrome" ] || ex CHROME "$chrome"
