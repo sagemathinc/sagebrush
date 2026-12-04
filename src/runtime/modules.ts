@@ -1740,6 +1740,12 @@ export function libraryModuleRan(m: any, path: string | null): void {
 // own MRO and dicts, raw, with no descriptor, metaclass property or
 // __getattribute__ consulted (lib/io.py's special-method lookup).
 newBuiltinModule("_pyjs_types", (m) => {
+  // (a lib class standing for a C type without Py_TPFLAGS_BASETYPE: subclassing it is refused, buildClass)
+  m.final_type = builtin((tp: any) => {
+    if (!isType(tp)) raise(T.TypeError, "final_type(type)");
+    tp.$final = true;
+    return null;
+  }, "final_type");
   // (a lib class standing for one of CPython's C types: its messages name
   // it as that type's tp_name does, 'datetime.date', object.ts typeName)
   m.c_name = builtin((tp: any, name: any) => {
@@ -1979,7 +1985,14 @@ const registry = new FinalizationRegistry((r: PyWeakRef) => {
 newBuiltinModule("_weakref", (m) => {
   const ref = Ty.builtinTypeFor("weakref.ReferenceType", PyWeakRef, "weakref", (o: any, cb: any = null) => {
     if (!weakable(o)) raise(T.TypeError, `cannot create weak reference to '${typeName(o)}' object`);
+    let entry = Ty.weakrefs.get(o);
+    if (entry === undefined) Ty.weakrefs.set(o, entry = {});
+    const basic = cb === null || cb === undefined;
+    const existing = basic ? entry.basic?.deref() : undefined;
+    if (existing !== undefined) return existing;
     const r = new PyWeakRef(o, cb);
+    if (basic) entry.basic = new WeakRef(r);
+    else entry.callback = new WeakRef(r);
     // the registry holds r until o dies: without a callback there is nothing
     // to run, and registering would leak every temporary ref to a long-lived
     // object (WeakSet.__contains__ makes one per isinstance check on an ABC)

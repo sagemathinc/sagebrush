@@ -32,10 +32,20 @@
   "owner": "pyjs containers/runtime memory",
   "row": "src-4"
  },
+ "src/runtime/types.ts :: paramsOf :: if (a.$starred) raise(T.NotImplementedError, `reducing an unpacked alias (${repr(a)}) is not supported yet`); #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "Reducing an unpacked GenericAlias (*list[int]) is not implemented yet; not a cap."
+ },
  "src/runtime/types.ts :: reduceBytearray :: if (p < -(2 ** 31) || p >= 2 ** 31) raise(T.OverflowError, \"Python int too large to convert to C int\"); #0": {
   "class": "none",
   "owner": "python",
   "reason": "CPython converts bytearray.__reduce_ex__'s protocol to a C int before interpreting it."
+ },
+ "src/runtime/types.ts :: strs :: raise(T.NotImplementedError, `attribute names with custom hashing or equality ('${typeName(name)}') are not supported yet`); #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "String-keyed attribute maps do not implement custom hash or equality on attribute names."
  },
  "src/runtime/types.ts :: toBytes :: if (!array && n > 9223372036854775807n - 33n) raise(T.OverflowError, \"byte string is too large\"); #0": {
   "class": "2",

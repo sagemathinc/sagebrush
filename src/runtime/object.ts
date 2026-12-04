@@ -34,6 +34,7 @@ export interface PyType {
   // access, which disables the attribute caches.
   $customGet: boolean;
   $customSet: boolean;
+  $final?: boolean;
   $kw?: (pos: any[], names: string[], values: any[]) => any;
   // JS class that instances of subclasses extend (list/tuple/dict/set layouts).
   $jsBase?: any;
@@ -717,7 +718,7 @@ function descrGet(d: any, o: any, t: PyType): any {
 
 // __getattr__(o, name); with a default (getattr(o, name, dflt)) an
 // AttributeError from it gives the default, as in CPython.
-function callGetattrHook(gf: any, o: any, name: string, dflt: any): any {
+function callGetattrHook(gf: any, o: any, name: any, dflt: any): any {
   if (typeof gf === "function") gf = dunderFn(gf);
   if (dflt === undefined) return gf(o, name);
   try {
@@ -728,10 +729,11 @@ function callGetattrHook(gf: any, o: any, name: string, dflt: any): any {
   }
 }
 
-export function getattr(o: any, name: string, dflt?: any): any {
-  if (reservedName(name)) {
+export function getattr(o: any, name: any, dflt?: any): any {
+  const key: string = unbox(name);
+  if (reservedName(key)) {
     if (dflt !== undefined) return dflt;
-    raise(T.AttributeError, `'${typeName(o)}' object has no attribute '${name}'`);
+    raise(T.AttributeError, `'${typeName(o)}' object has no attribute '${key}'`);
   }
   if (isType(o)) {
     // (a metaclass's own __getattribute__, then its __getattr__, as
@@ -743,7 +745,7 @@ export function getattr(o: any, name: string, dflt?: any): any {
       const gf = lookupType(meta, "__getattr__");
       if (own || gf !== undefined) {
         try {
-          return own ? metaHookCall(ga, o, meta, name) : typeGetattr(o, name);
+          return own ? metaHookCall(ga, o, meta, name) : typeGetattr(o, key);
         } catch (e) {
           if (!isinstance(e, T.AttributeError)) throw e;
           if (gf === undefined) {
@@ -759,7 +761,7 @@ export function getattr(o: any, name: string, dflt?: any): any {
         }
       }
     }
-    return typeGetattr(o, name, dflt);
+    return typeGetattr(o, key, dflt);
   }
   const t = typeOf(o);
   if (t.$customGet) {
@@ -783,21 +785,22 @@ export function getattr(o: any, name: string, dflt?: any): any {
 // PyObject_GenericGetAttr, which never calls __getattr__; the slot does,
 // once. A class as the object: its own __dict__ is its instance dict, read
 // raw)
-export function genericGetattr(o: any, name: string, t: PyType, dflt?: any, hook = true): any {
-  if (reservedName(name)) return getattr(o, name, dflt);
-  const d = lookupType(t, name);
-  const ownDict = isType(o) ? o.$dict.has(name) : hasInstanceDict(o) && ownAttr(o, name);
+export function genericGetattr(o: any, name: any, t: PyType, dflt?: any, hook = true): any {
+  const key: string = unbox(name);
+  if (reservedName(key)) return getattr(o, name, dflt);
+  const d = lookupType(t, key);
+  const ownDict = isType(o) ? o.$dict.has(key) : hasInstanceDict(o) && ownAttr(o, key);
   // A data descriptor without __get__ yields to the instance dict.
   if (d !== undefined && isDataDescriptor(d) && (lookupType(typeOf(d), "__get__") !== undefined || !ownDict)) return hook ? descrGetOrGetattr(d, o, t, name) : descrGet(d, o, t);
-  if (ownDict) return isType(o) ? o.$dict.get(name) : o[name];
-  if (typeof o === "function" && o.$attrs !== undefined && o.$attrs.has(name)) return o.$attrs.get(name);
+  if (ownDict) return isType(o) ? o.$dict.get(key) : o[key];
+  if (typeof o === "function" && o.$attrs !== undefined && o.$attrs.has(key)) return o.$attrs.get(key);
   if (d !== undefined) return hook ? descrGetOrGetattr(d, o, t, name) : descrGet(d, o, t);
   const gf = hook ? lookupType(t, "__getattr__") : undefined;
   if (gf !== undefined) return callGetattrHook(gf, o, name, dflt);
   if (t.$name === "module" && hasInstanceDict(o) && typeof o.__name__ === "string") {
     // PEP 562: a module-level __getattr__ answers for missing attributes
     const g = Object.prototype.hasOwnProperty.call(o, "__getattr__") ? o.__getattr__ : undefined;
-    if (g !== undefined && name !== "__getattr__") {
+    if (g !== undefined && key !== "__getattr__") {
       if (dflt === undefined) return callObj(g, [name]);
       try {
         return callObj(g, [name]);
@@ -811,15 +814,15 @@ export function genericGetattr(o: any, name: string, t: PyType, dflt?: any, hook
     const lazy = o[NS_LAZY];
     if (lazy !== undefined) {
       // (the session itself back: not one of its names, modules.ts lazyName)
-      const v = callObj(getattr(lazy, "_miss"), [name]);
+      const v = callObj(getattr(lazy, "_miss"), [key]);
       if (v !== lazy) return v;
     }
     if (dflt !== undefined) return dflt;
     const own = Object.prototype.hasOwnProperty.call(o, "__sagebrush_missing__") ? o.__sagebrush_missing__ : undefined;
-    raise(T.AttributeError, `module '${o.__name__}' has no attribute '${name}'${missingHint(own, name)}`);
+    raise(T.AttributeError, `module '${o.__name__}' has no attribute '${key}'${missingHint(own, key)}`);
   }
   if (dflt !== undefined) return dflt;
-  raise(T.AttributeError, `'${(t as any).$tpName ?? t.$name}' object has no attribute '${name}'${missingHint(lookupType(t, "__sagebrush_missing__"), name)}`);
+  raise(T.AttributeError, `'${(t as any).$tpName ?? t.$name}' object has no attribute '${key}'${missingHint(lookupType(t, "__sagebrush_missing__"), key)}`);
 }
 
 // What a library class or module of Sagebrush's adds to the AttributeError
@@ -833,7 +836,7 @@ function missingHint(h: any, name: string): string {
 }
 
 // An AttributeError from a descriptor's __get__ falls back to __getattr__.
-function descrGetOrGetattr(d: any, o: any, t: PyType, name: string): any {
+function descrGetOrGetattr(d: any, o: any, t: PyType, name: any): any {
   if (d === null || typeof d !== "object") return descrGet(d, o, t);
   const gf = lookupType(t, "__getattr__");
   if (gf === undefined) return descrGet(d, o, t);
@@ -848,18 +851,20 @@ function descrGetOrGetattr(d: any, o: any, t: PyType, name: string): any {
 // (a metaclass's hook called as CPython's call_attribute: a function with
 // the class, a descriptor bound through its __get__, another callable with
 // the name alone)
-function metaHookCall(f: any, cls: any, meta: any, name: string): any {
+function metaHookCall(f: any, cls: any, meta: any, name: any): any {
   if (typeof f === "function" && bindsAsDunder(f)) return f(cls, name);
   const get = lookupType(typeOf(f), "__get__");
   return get !== undefined ? callObj(callDescrGet(get, f, cls, meta), [name]) : callObj(f, [name]);
 }
-export function typeGetattr(cls: PyType, name: string, dflt?: any): any {
+// (`find`: the lookup along a class's MRO, by default the name's own; types.ts's ga_getattro gives a str
+// subclass's, by its hash and equality)
+export function typeGetattr(cls: PyType, name: string, dflt?: any, find: (c: PyType) => any = (c) => lookupType(c, name)): any {
   const meta = (cls as any).$meta ?? T.type;
-  const md = lookupType(meta, name);
+  const md = find(meta);
   // (a metaclass data descriptor wins only with a getter, as CPython's type_getattro: a set-only one leaves the
   // class's own value)
   if (md !== undefined && isDataDescriptor(md) && (typeof md !== "object" || md === null || lookupType(typeOf(md), "__get__") !== undefined)) return descrGet(md, cls, meta);
-  const d = lookupType(cls, name);
+  const d = find(cls);
   if (d !== undefined) {
     if (typeof d === "function") return unboundFunction(d); // functions on a class are plain functions (builtin ones check their receiver)
     if (d !== null && typeof d === "object") {

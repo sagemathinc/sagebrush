@@ -11,7 +11,7 @@ import {
   bindMethod, bindArgs, genericDelattr, callKw, callObj, captureTraceback, dictGet, dictKeyHash, dictSet, dictDelete, dictKeyOf, dictClear, hasOwn, hasInstanceDict, Signature,
   hooks, unbox, toPyExc, instanceDict, detachInstanceDict, attrNames, PrimBox, NS_DICT, NS_GLOBALS, globalsDict, IntLayout, FloatLayout, StrLayout, TypeLayout, constructPlain, constructPlainKw, positionalArray, bumpVersion, typeGetattr, typeSetattr, typeDelattr, notForType, slotArgs, noKeywords,
   dunderFn, dunderOf, setSlotMemberProto,
-  callDescrHook, callDescrGet,
+  callDescrHook, callDescrGet, isDataDescriptor,
 } from "./object";
 import * as O from "./ops";
 import { timsort } from "./listsort";
@@ -94,14 +94,70 @@ method(object, "__format__", (self: any, spec: string) => {
   if (formatSpecText(spec, "__format__") !== "") raise(T.TypeError, `unsupported format string passed to ${typeName(self)}.__format__`);
   return S(self);
 });
-// (the name of type.__getattribute__ and object.__getattribute__ checked
-// first: an exact str; a str subclass refused, not looked up by a payload
-// its own __hash__ or __eq__ might disagree with; anything else CPython's
-// TypeError, before any lookup)
-function exactAttrName(name: any): string {
+// A str subclass with custom comparison or hashing cannot use the runtime's
+// string-keyed attribute maps.
+function exactAttrName(name: any, onType?: PyType): string {
   if (typeof name === "string") return name;
-  if (typeof unbox(name) === "string") raise(T.NotImplementedError, `attribute names of str subclasses ('${typeName(name)}') are not supported yet`);
+  if (typeof unbox(name) === "string") {
+    const t = typeOf(name);
+    // (str's own __hash__ and __eq__, inherited or named in the class, as `__hash__ = str.__hash__` does)
+    const strs = (n: string) => {
+      const f = lookupType(t, n), g = lookupType(T.str, n);
+      // (a class body's `__hash__ = str.__hash__` is str's own, as str.__hash__ reads it: selfChecked)
+      return typeof f === "function" && (f === g || f.$orig === g || f === selfChecked(g));
+    };
+    if (strs("__hash__") && strs("__eq__")) return name.$v;
+    // (__eq__ without __hash__: unhashable, as CPython's dict lookup of the name says)
+    // (on a class, CPython's type lookup finds nothing by an unhashable name: no such attribute)
+    if (lookupType(t, "__hash__") === null && onType !== undefined) raise(T.AttributeError, `type object '${onType.$name}' has no attribute '${name.$v}'`);
+    if (lookupType(t, "__hash__") === null) raise(T.TypeError, `cannot use '${getattr(t, "__qualname__")}' as a dict key (unhashable type: '${t.$name}')`);
+    raise(T.NotImplementedError, `attribute names with custom hashing or equality ('${typeName(name)}') are not supported yet`);
+  }
   return raise(T.TypeError, `attribute name must be string, not '${typeName(name)}'`);
+}
+export { exactAttrName as attributeLookupName };
+// A str subclass's name looked up among a dict's exact str keys as CPython's dict lookup does it: by the name's own
+// hash (attrNameHash: its __hash__; an unhashable one raises the lookup's TypeError), then each key whose str hash is
+// that, in order, compared as the dict compares, key == name (a subclass's reflected __eq__ first). The key found,
+// which may be spelled otherwise than the name's value, or null.
+function attrNameHash(name: any): bigint {
+  const t = typeOf(name);
+  if (lookupType(t, "__hash__") === null) raise(T.TypeError, `cannot use '${getattr(t, "__qualname__")}' as a dict key (unhashable type: '${t.$name}')`);
+  return BigInt(O.hashExact(name));
+}
+function dictAttrKey(keys: Iterable<string>, name: any, h: bigint): string | null {
+  for (const k of keys) if (typeof k === "string" && BigInt(O.hashExact(k)) === h && O.truth(O.richCompare(k, name, "__eq__"))) return k;
+  return null;
+}
+// (one dict's lookup, as PyDict_GetItemRef's: an exact str by itself, a str subclass hashed for it, dictAttrKey)
+function classDictKey(d: Map<string, any>, name: any): string | null {
+  if (typeof name === "string") return d.has(name) ? name : null;
+  return dictAttrKey(d.keys(), name, attrNameHash(name));
+}
+// A lookup along an MRO as CPython's _PyType_Lookup: the name hashed once, then each class's dict in turn (each a
+// list of keys here); the index of the dict and the key found, or null. An Exception its hashing or comparing raises
+// is cleared, finding nothing, as there.
+function typeLookupKey(dicts: Iterable<string>[], name: any): [number, string] | null {
+  if (typeof name === "string") {
+    for (let i = 0; i < dicts.length; i++) for (const k of dicts[i]) if (k === name) return [i, k];
+    return null;
+  }
+  try {
+    const h = attrNameHash(name);
+    for (let i = 0; i < dicts.length; i++) {
+      const k = dictAttrKey(dicts[i], name, h);
+      if (k !== null) return [i, k];
+    }
+  } catch (e: any) {
+    if (e?.$cls === undefined || !isinstance(e, T.Exception)) throw e;
+  }
+  return null;
+}
+// (the value it finds along a class's MRO, or undefined)
+function mroAttr(cls: PyType, name: any): any {
+  if (typeof name === "string") return lookupType(cls, name);
+  const f = typeLookupKey(cls.$mro.map((c) => c.$dict.keys()), name);
+  return f === null ? undefined : cls.$mro[f[0]].$dict.get(f[1]);
 }
 method(object, "__getattribute__", (self: any, name: any) => genericGetattr(self, exactAttrName(name), typeOf(self), undefined, false));
 // (its arguments as a slot wrapper's: slotArgs)
@@ -159,7 +215,7 @@ type.$customGet = true;
 // metaclass's data descriptors, the class's MRO through __get__(None, cls),
 // then the metaclass's other attributes), what a metaclass's
 // super().__getattribute__ reaches; never __getattr__ (the slot calls that)
-method(type, "__getattribute__", (c: any, name: any) => typeGetattr(c, exactAttrName(name)));
+method(type, "__getattribute__", (c: any, name: any) => typeGetattr(c, exactAttrName(name, c)));
 // (type's own __setattr__ and __delattr__, the metaclass hooks' default)
 for (const f of [typeSetattr, typeDelattr] as any[]) {
   f.$builtinMethod = true;
@@ -532,22 +588,35 @@ const superType = builtinType("super", [object], (...a: any[]) => {
 bindClass(PySuper, superType);
 // (CPython shows the type the lookup starts from: obj, or obj's type)
 method(superType, "__repr__", (s: PySuper) => `<super: <class '${s.cls.$name}'>, ${s.obj === undefined ? "NULL" : `<${isType(s.obj) && s.obj.$mro.includes(s.cls) ? s.obj.$name : typeName(s.obj)} object>`}>`);
-method(superType, "__getattribute__", (s: PySuper, name: string) => {
+// (the super object's own attributes, in the order its type lookup meets them: super's, then object's __class__)
+const SUPER_OWN = ["__thisclass__", "__self__", "__self_class__", "__class__"];
+// (a str subclass's name as CPython's dict lookups find it, by its hash and equality, whatever the key's spelling:
+// classDictKey, typeLookupKey)
+method(superType, "__getattribute__", (s: PySuper, nameObj: any) => {
+  const v = unbox(nameObj);
+  if (typeof v !== "string") raise(T.TypeError, `attribute name must be string, not '${typeName(nameObj)}'`);
   const start = s.obj === undefined ? null : isType(s.obj) && s.obj.$mro.includes(s.cls) ? s.obj : typeOf(s.obj);
   const mro = start === null ? [] : start.$mro;
-  for (let i = mro.indexOf(s.cls) + 1; i < mro.length; i++) {
-    const d = mro[i].$dict.get(name);
-    if (d === undefined) continue;
+  // (CPython's super_getattro: __class__ by its value is the super object's own; any other name walks the MRO's
+  // dicts, each a dict lookup of its own (the name hashed for each), where an unhashable name or a failing
+  // comparison raises)
+  for (let i = v === "__class__" ? mro.length : mro.indexOf(s.cls) + 1; i < mro.length; i++) {
+    const key = classDictKey(mro[i].$dict, nameObj);
+    if (key === null) continue;
+    const d = mro[i].$dict.get(key);
     if (typeof d === "function") return d.$pyfn === true && !(isType(s.obj) && start === s.obj) ? bindMethod(d, s.obj) : unboundFunction(d);
     const g = d !== null && typeof d === "object" ? lookupType(typeOf(d), "__get__") : undefined;
     if (g !== undefined) return g(d, isType(s.obj) && start === s.obj ? null : s.obj, start);
     return d;
   }
+  // (then the super object's own, as PyObject_GenericGetAttr's type lookup: nothing by an unhashable name or a
+  // failing comparison)
+  const name = typeLookupKey([SUPER_OWN], nameObj)?.[1];
   if (name === "__class__") return superType;
   if (name === "__thisclass__") return s.cls;
   if (name === "__self__") return s.obj ?? null;
   if (name === "__self_class__") return start;
-  raise(T.AttributeError, `'super' object has no attribute '${name}'`);
+  raise(T.AttributeError, `'super' object has no attribute '${v}'`);
 });
 superType.$customGet = true;
 
@@ -956,8 +1025,14 @@ function nsDict(ns: Map<string, any>, module: string, qualname: string): PyDict 
   return classDictHooks.view!(ns);
 }
 
+const weakrefSlots = new WeakSet<PyType>();
+export const weakrefs = new WeakMap<object, { basic?: WeakRef<object>; callback?: WeakRef<object> }>();
+
 function buildClass(name: string, bases: any[], ns: Map<string, any>, module: string, qualname: string, kw: Map<string, any>, meta: PyType): PyType {
-  for (const b of bases) if (!isType(b)) raise(T.TypeError, `bases must be types, not ${typeName(b)}`);
+  for (const b of bases) {
+    if (!isType(b)) raise(T.TypeError, `bases must be types, not ${typeName(b)}`);
+    if (b.$final) raise(T.TypeError, `type '${b.$module}.${b.$name}' is not an acceptable base type`);
+  }
   if (!ns.has("__module__")) ns.set("__module__", module);
   if (!ns.has("__qualname__")) ns.set("__qualname__", qualname);
   if (ns.has("__eq__") && !ns.has("__hash__")) ns.set("__hash__", null);
@@ -994,7 +1069,12 @@ function buildClass(name: string, bases: any[], ns: Map<string, any>, module: st
   // descriptors; the instances have no __dict__ unless a slot or a base
   // gives them one
   const best = bestBase(bases);
-  let slotNames: string[] | null = null, slotDict = false;
+  const baseWeakref = bases.some((b) => b.$mro.some((t: PyType) => weakrefSlots.has(t)));
+  const solid0 = solidBase(best);
+  // (set and frozenset have their weak-reference list in the C struct, with no __weakref__ descriptor: a class
+  // descending from either, slotted between or not, gets none, and a __weakref__ slot is refused, as CPython's)
+  const nativeWeakref = bases.some((b) => b.$mro.includes(T.set) || b.$mro.includes(T.frozenset));
+  let slotNames: string[] | null = null, slotDict = false, slotWeakref = false;
   if (ns.has("__slots__")) {
     const sv = ns.get("__slots__");
     const items = typeof unbox(sv) === "string" ? [sv] : O.toArray(sv);
@@ -1005,7 +1085,6 @@ function buildClass(name: string, bases: any[], ns: Map<string, any>, module: st
     // __dict__ and __weakref__ too)
     const nativeSlots = ns.has("__sagebrush_native_slots__") && (module === "time" || module === "_pytime") && nativeSlotsOK.depth > 0;
     ns.delete("__sagebrush_native_slots__");
-    const solid0 = solidBase(best);
     if (items.length && !nativeSlots && (solid0 === T.int || solid0 === T.tuple || solid0 === T.bytes)) raise(T.TypeError, `nonempty __slots__ not supported for subtype of '${best.$name}'`);
     const baseDict = bases.some(givesDict);
     slotNames = [];
@@ -1018,7 +1097,11 @@ function buildClass(name: string, bases: any[], ns: Map<string, any>, module: st
         slotDict = true;
         continue;
       }
-      if (n === "__weakref__") continue;
+      if (n === "__weakref__") {
+        if (baseWeakref || slotWeakref || nativeWeakref) raise(T.TypeError, "__weakref__ slot disallowed: we already got one");
+        slotWeakref = true;
+        continue;
+      }
       // (a private name mangled, as CPython's _Py_Mangle)
       const owner = name.replace(/^_+/, "");
       slotNames.push(n.startsWith("__") && !n.endsWith("__") && owner !== "" ? `_${owner}${n}` : n);
@@ -1028,6 +1111,11 @@ function buildClass(name: string, bases: any[], ns: Map<string, any>, module: st
   const cls = objectType(name, bases.length ? bases : [object], ns, module);
   (cls as any).$heap = true;
   (cls as any).$bestBase = best;
+  const implicitWeakref = slotNames === null && !baseWeakref && solid0 !== T.int && solid0 !== T.tuple && solid0 !== T.bytes && !nativeWeakref;
+  if (slotWeakref || implicitWeakref) {
+    weakrefSlots.add(cls);
+    if (!ns.has("__weakref__")) getset(cls, "__weakref__", (o) => weakrefs.get(o)?.basic?.deref() ?? weakrefs.get(o)?.callback?.deref() ?? null);
+  }
   if (slotNames !== null) {
     for (const n of slotNames) ns.set(n, new PyMember(cls, n));
     if (!slotDict && !bases.some(givesDict)) (cls as any).$noDict = true;
@@ -1202,7 +1290,27 @@ exc("KeyError", LookupError, (c) => {
   method(c, "__str__", (self: any) => (self.args.length === 1 ? repr(self.args[0]) : BaseException.$dict.get("__str__")(self)));
 });
 exc("AssertionError", Exception);
-exc("AttributeError", Exception);
+const AttributeError = exc("AttributeError", Exception);
+{
+  const c = AttributeError;
+  getset(c, "name", (o) => o.$attributeName ?? null, (o, v) => void (o.$attributeName = v), (o) => void delete o.$attributeName);
+  getset(c, "obj", (o) => o.$attributeObj ?? null, (o, v) => void (o.$attributeObj = v), (o) => void delete o.$attributeObj);
+  const init = method(c, "__init__", (self: any, ...args: any[]) => {
+    delete self.$attributeName;
+    delete self.$attributeObj;
+    return baseInit(self, ...args);
+  });
+  init.$kw = (pos: any[], names: string[], values: any[]) => {
+    const self = pos[0];
+    init(...pos);
+    for (let i = 0; i < names.length; i++) {
+      if (names[i] === "name") self.$attributeName = values[i];
+      else if (names[i] === "obj") self.$attributeObj = values[i];
+      else raise(T.TypeError, `AttributeError() got an unexpected keyword argument '${names[i]}'`); // (CPython 3.14.10's wording)
+    }
+    return null;
+  };
+}
 exc("BufferError", Exception);
 exc("EOFError", Exception);
 // (as CPython's ImportError_init: keyword-only name, path and name_from, and
@@ -4752,10 +4860,12 @@ let unionOf: (a: any, b: any) => any;
 // __mro_entries__, never an isinstance() class. Substituting type variables
 // isn't done yet: refused.
 export class PyGenericAlias {
-  // (starred: *list[int], what unpacking an alias gives; params: the
-  // computed __parameters__, kept once computed)
-  starred = false;
-  params: any[] | undefined = undefined;
+  // ($starred: *list[int], what unpacking an alias gives; $params: the
+  // computed __parameters__, kept once computed; both $-named, so never in
+  // a subclass instance's __dict__ nor found by a name matching them, as
+  // origin and args, the layout's fields, subclassable below)
+  $starred = false;
+  $params: any[] | undefined = undefined;
   constructor(public origin: any, public args: any[]) {}
 }
 // (the __class_getitem__ of the builtins that are generic, as CPython 3.14's:
@@ -4797,16 +4907,42 @@ T.GenericAlias = genericAliasType;
     if (m === undefined || m === null) return repr(t);
     return m === "builtins" ? str(qn) : `${str(m)}.${str(qn)}`;
   };
-  method(ga, "__repr__", (a: PyGenericAlias) => `${a.starred ? "*" : ""}${typeRepr(a.origin)}[${a.args.length ? a.args.map(argRepr).join(", ") : "()"}]`);
-  method(ga, "__getattribute__", (a: PyGenericAlias, name: string) => (OWN.has(name) ? genericGetattr(a, name, typeOf(a)) : getattr(a.origin, name)));
+  method(ga, "__repr__", (a: PyGenericAlias) => `${a.$starred ? "*" : ""}${typeRepr(a.origin)}[${a.args.length ? a.args.map(argRepr).join(", ") : "()"}]`);
+  // (as CPython's ga_getattro: a str subclass's name is one of the alias's own by its value, then found as the type
+  // lookup finds it, by its hash and equality whatever the key's spelling, and nothing by an unhashable one or a
+  // failing comparison, typeLookupKey; any other name passed on as it is)
+  method(ga, "__getattribute__", (a: PyGenericAlias, name: any) => {
+    if (typeof unbox(name) !== "string") raise(T.TypeError, `attribute name must be string, not '${typeName(name)}'`);
+    if (!OWN.has(unbox(name))) {
+      // (a class's own lookup, type_getattro's, the metaclass's MRO and the class's each looked up so, mroAttr)
+      const meta = isType(a.origin) ? typeOf(a.origin) : undefined;
+      if (typeof name !== "string" && meta !== undefined && lookupType(meta, "__getattribute__") === T.type.$dict.get("__getattribute__") && lookupType(meta, "__getattr__") === undefined)
+        return typeGetattr(a.origin, unbox(name), undefined, (c: PyType) => mroAttr(c, name));
+      return getattr(a.origin, name);
+    }
+    // (then PyObject_GenericGetAttr's order: the type lookup's key, unless a subclass's instance dict, looked up as a
+    // dict by the name's hash and equality where an unhashable name raises, has one and the type's attribute is no
+    // data descriptor with a getter; genericGetattr reads the key found in that order)
+    const t = typeOf(a);
+    const found = typeLookupKey(t.$mro.map((c: PyType) => c.$dict.keys()), name);
+    let key = found === null ? null : found[1];
+    const d = found === null ? undefined : t.$mro[found[0]].$dict.get(found[1]);
+    if (hasInstanceDict(a) && !(isDataDescriptor(d) && lookupType(typeOf(d), "__get__") !== undefined)) {
+      const names = attrNames(a);
+      const own = typeof name === "string" ? (names.includes(name) ? name : null) : dictAttrKey(names, name, attrNameHash(name));
+      if (own !== null) key = own;
+    }
+    if (key === null) raise(T.AttributeError, `'${t === ga ? "types.GenericAlias" : typeName(a)}' object has no attribute '${unbox(name)}'`);
+    return genericGetattr(a, key, t);
+  });
   getset(ga, "__origin__", (a) => a.origin);
   getset(ga, "__args__", (a) => tuple(a.args));
-  getset(ga, "__unpacked__", (a) => a.starred);
-  getset(ga, "__typing_unpacked_tuple_args__", (a) => (a.starred && a.origin === T.tuple ? tuple(a.args) : null));
+  getset(ga, "__unpacked__", (a) => a.$starred);
+  getset(ga, "__typing_unpacked_tuple_args__", (a) => (a.$starred && a.origin === T.tuple ? tuple(a.args) : null));
   // (unpacking, *list[int]: one starred alias, as CPython's ga_iter)
   method(ga, "__iter__", (a: PyGenericAlias) => {
     const s = new PyGenericAlias(a.origin, a.args);
-    s.starred = true;
+    s.$starred = true;
     return O.iter([s]);
   });
   // (the type variables among the args, nested ones too, in order, each
@@ -4849,12 +4985,12 @@ T.GenericAlias = genericAliasType;
     return out;
   };
   // (computed once, when first asked for and it succeeds, then kept)
-  const paramsOf = (a: PyGenericAlias): any[] => (a.params ??= tuple(params(a.args)));
+  const paramsOf = (a: PyGenericAlias): any[] => (a.$params ??= tuple(params(a.args)));
   getset(ga, "__parameters__", paramsOf);
   method(ga, "__mro_entries__", (a: PyGenericAlias, _bases: any) => tuple([a.origin]));
   method(ga, "__eq__", (a: PyGenericAlias, o: any) => {
     if (!(o instanceof PyGenericAlias)) return NotImplemented;
-    if (a.starred !== o.starred) return false;
+    if (a.$starred !== o.$starred) return false;
     return O.truth(O.eq(a.origin, o.origin)) && O.truth(O.eq(tuple(a.args), tuple(o.args)));
   });
   method(ga, "__hash__", (a: PyGenericAlias) => O.hashXor([O.hashExact(a.origin), O.hashExact(tuple(a.args))]));
@@ -4868,7 +5004,7 @@ T.GenericAlias = genericAliasType;
   });
   // (by its own type: a subclass's instance copies as one)
   method(ga, "__reduce__", (a: PyGenericAlias) => {
-    if (a.starred) raise(T.NotImplementedError, `reducing an unpacked alias (${repr(a)}) is not supported yet`);
+    if (a.$starred) raise(T.NotImplementedError, `reducing an unpacked alias (${repr(a)}) is not supported yet`);
     return tuple([typeOf(a), tuple([a.origin, tuple(a.args)])]);
   });
   method(ga, "__dir__", (a: PyGenericAlias) => {
