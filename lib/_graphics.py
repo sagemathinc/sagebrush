@@ -2366,7 +2366,12 @@ def render_frame(panels, width=640, height=480, title=None, markup=None):
     body, descs = [], []
     def box(panel, fx, fy, fw, fh):
         if panel.options.get("exact"):
-            # (exactly where it was put, in the whole figure: a figure title takes no room from it, as matplotlib's)
+            # (exactly where it was put, in the whole figure: a figure title takes no room from it, as matplotlib's;
+            # a box of negative width or height, as negative spacing gives, drawn over the same span, as matplotlib's)
+            if fw < 0:
+                fx, fw = fx + fw, -fw
+            if fh < 0:
+                fy, fh = fy + fh, -fh
             return fx * width, fy * height, fw * width, fh * height
         return fx * width + 4, top + fy * (height - top) + 2, fw * width - 8, fh * (height - top) - 4
     # (the room a y offset text needs above a plot, given to every panel of its row (the same top and height), so

@@ -1493,8 +1493,17 @@ class Axes:
             # (once subplots_adjust set the figure's subplot parameters: these axes' own size there, as _placed puts them)
             from matplotlib._axes_geometry import position, _uses_grid
             if _uses_grid(self):
-                bb = position(self, original=True)
-                w, h, grid = bb.x1 - bb.x0, bb.y1 - bb.y0, None
+                # (the box the axes are drawn in, after a fixed aspect shrinks it, as matplotlib's tick space reads it;
+                # the aspect reads the limits, which read the ticks: inside that read, the box before the aspect)
+                if getattr(self, "_tick_box_busy", False):
+                    bb = position(self, original=True)
+                else:
+                    self._tick_box_busy = True
+                    try:
+                        bb = position(self)
+                    finally:
+                        self._tick_box_busy = False
+                w, h, grid = abs(bb.x1 - bb.x0), abs(bb.y1 - bb.y0), None
         if grid is not None and not self._opts.get("exact"):
             from matplotlib._axes_geometry import subplot_params
             sp = subplot_params(self.figure)

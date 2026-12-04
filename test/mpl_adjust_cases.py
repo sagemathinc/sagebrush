@@ -111,3 +111,17 @@ except Exception as e:
     print("wspace=-2 %s" % type(e).__name__)
 show("  after the refused call", fig)
 plt.close(fig)
+# a fixed aspect shrinks the box the ticks are counted in, after subplots_adjust too, once the figure is drawn
+# (Sagebrush's figure is always as drawn)
+fig, axs = plt.subplots(1, 6, figsize=(6.4, 4.8))
+axs[0].set_xlim(0, 1)
+axs[0].set_ylim(0, 100)
+axs[0].set_aspect(0.1)
+fig.subplots_adjust(left=0.01, right=0.99, bottom=0.15, top=0.85, wspace=0.02)
+fig.canvas.draw()  # (drawn, as shown: the aspect applied)
+print("aspect 0.1 in a 1x6 grid, drawn: x ticks", [float(v) for v in axs[0].get_xticks()])
+plt.close(fig)
+# negative spacing: boxes of negative width, as matplotlib computes them
+fig, axs = plt.subplots(1, 2)
+fig.subplots_adjust(wspace=-3)
+show("wspace=-3 on 1x2", fig)

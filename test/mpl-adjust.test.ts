@@ -54,3 +54,18 @@ print(" ".join("%.2f+%.2f" % (float(c[0]), float(c[2])) for c in clips))
   // (each panel 0.05 of the 300-unit-wide figure: 15 wide, at 180 and 195)
   assert.equal(out.trim(), "180.00+15.00 195.00+15.00");
 });
+
+test("negative spacing: each panel is drawn over its box's span, as matplotlib's clip box is (wspace=-3 on a 1x2 grid)", () => {
+  const out = run(["-c", `
+import re, matplotlib.pyplot as plt
+fig, axs = plt.subplots(1, 2)
+for ax in axs:
+    ax.plot([0, 1], [0, 1])
+fig.subplots_adjust(wspace=-3)
+s = fig._svg(background=False)
+clips = re.findall(r'<clipPath id="[^"]*"><rect x="([-0-9.]+)" y="([-0-9.]+)" width="([-0-9.]+)" height="([-0-9.]+)"', s)
+print(" ".join("%.2f+%.2f" % (float(c[0]), float(c[2])) for c in clips))
+`]);
+  // (each 0.775 of the 640-unit-wide figure, 496 wide: from 0.125 - 0.775 and from 1.675 - 0.775, as matplotlib's)
+  assert.equal(out.trim(), "-416.00+496.00 576.00+496.00");
+});
