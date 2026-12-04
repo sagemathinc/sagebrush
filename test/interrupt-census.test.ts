@@ -15,7 +15,7 @@ const root = join(__dirname, "..", "..");
 const r = spawnSync(process.execPath, [join(root, "web", "interrupt-census.mjs"), "--names"], { encoding: "utf8" });
 const census = JSON.parse(r.stdout);
 const built = mkdtempSync(join(tmpdir(), "intr-matrix-"));
-const b = spawnSync(process.execPath, [join(root, "scripts", "records.mjs"), "build", "--out", built], { encoding: "utf8" });
+const b = spawnSync(process.execPath, [join(root, "scripts", "records.mjs"), "build", "--only", "interrupt-matrix.json", "--out", built], { encoding: "utf8" });
 if (b.status !== 0) throw new Error("scripts/records.mjs build failed: " + b.stderr);
 const matrix = JSON.parse(readFileSync(join(built, "interrupt-matrix.json"), "utf8"));
 rmSync(built, { recursive: true, force: true });
