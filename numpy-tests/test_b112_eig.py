@@ -350,3 +350,17 @@ print("split off-diagonal", L.eigvalsh(q).tolist(), L.eigh(q)[0][1])
 if sagebrush and ((q @ P).tolist() != [[1.0, 0.0], [0.0, 1.0]] or P[1, 0] != 2.0 ** 512 or P[1, 1] != 0
                   or L.eigh(q)[0][0] != -(2.0 ** -624)):
     sys.exit("the split off-diagonal KNOWN row of test_b112_eig.py changed (%r): it needs re-review" % (P.tolist(),))
+
+# (the Codex review of a8f83729: at the overflow edge the large eigenvalue is LAPACK's, correctly rounded, DBL_MAX or
+# Inf as the exact one rounds, where the accurate path's few-ulp error would cross it either way; the small eigenvalue
+# Sagebrush's accurate one where NumPy's has lost its digits (KNOWN, asserted against the exact 1.6362673138995588e292))
+big = np.array([[2.9283780572952755e307, 6.638362241725224e307], [6.638362241725224e307, 1.5048553291327883e308]])
+with np.errstate(all="ignore"):
+    print("overflow edge DBL_MAX", L.eigvalsh(big)[1], L.eigh(big)[0][1], int(L.matrix_rank(big, hermitian=True)),
+          L.pinv(big, hermitian=True)[1, 1])
+if sagebrush and abs(L.eigvalsh(big)[0] / 1.6362673138995588e292 - 1) > 4 * 2.0 ** -52:
+    sys.exit("the overflow-edge KNOWN row of test_b112_eig.py changed (%r): it needs re-review" % (L.eigvalsh(big).tolist(),))
+s = 2.0 ** 1023
+inf_edge = np.array([[0., s - 2.0 ** 970], [s - 2.0 ** 970, 1.5 * s]])
+with np.errstate(all="ignore"):
+    print("overflow edge Inf", L.eigvalsh(inf_edge).tolist(), L.eigh(inf_edge)[0].tolist(), int(L.matrix_rank(inf_edge, hermitian=True)))

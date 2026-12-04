@@ -1425,15 +1425,21 @@ function symEig2Scaled(a: number, b: number, c: number, values = false): [Float6
   const [w, v] = symEig2Lapack(a, b, c, values);
   // (where LAPACK's eigenvalue of smaller magnitude has no correct digits (dlaev2 cancels it away: a graded rank-one
   // [[2^-750, 2^-540], [2^-540, 2^-330]], whose 0 it gives as 1.7e-226, so a wrong rank and pinv; or the second split
-  // test drops an off-diagonal that decides it), the accurate eigensystem instead, values and vectors together, so
-  // pinv's V diag(1/w) V^T stays consistent; LAPACK's, bit for bit, wherever its small eigenvalue is right to
-  // rounding)
-  // (compared eigenvalue by eigenvalue, both ascending: equal magnitudes, as +-sqrt(65), pair as they should. An
-  // accurate small eigenvalue below 2^-1024 is kept too (a representable subnormal is never made 0); pinv's 1 / s
-  // then overflows, with NumPy's warning, as the exact pseudoinverse does: [[0, 2^-512], [2^-512, 1]]'s has -2^1024)
+  // test drops an off-diagonal that decides it), the accurate small eigenvalue and the accurate vectors, together, so
+  // pinv's V diag(1/w) V^T stays consistent. The large eigenvalue stays LAPACK's, NumPy's, correctly rounded where
+  // the accurate one, a few ulps off, would cross DBL_MAX either way (Codex review of a8f83729). Both ascending, the
+  // two compared at the small one's place: equal magnitudes, as +-sqrt(65), pair as they should. An accurate small
+  // eigenvalue below 2^-1024 is kept too (a representable subnormal is never made 0); pinv's 1 / s then overflows,
+  // with NumPy's warning, as the exact pseudoinverse does: [[0, 2^-512], [2^-512, 1]]'s has -2^1024)
   const acc = symEig2Accurate(a, b, c);
   if (acc === null) return [w, v];
-  return [0, 1].every((i) => Math.abs(acc[0][i] - w[i]) <= 2 ** -40 * Math.abs(acc[0][i])) ? [w, v] : acc;
+  const [aw, av] = acc;
+  const small = Math.abs(aw[1]) >= Math.abs(aw[0]) ? 0 : 1, big = 1 - small;
+  if (Math.abs(aw[small] - w[small]) <= 2 ** -40 * Math.abs(aw[small])) return [w, v];
+  const out = new Float64Array(2);
+  out[small] = aw[small];
+  out[big] = w[big];
+  return [out, av];
 }
 
 // a finite symmetric 2 x 2's eigensystem, accurate however graded or tiny its entries: the matrix scaled by a power of
