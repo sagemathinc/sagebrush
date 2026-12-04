@@ -2,7 +2,8 @@
 // head with the controller and posting its neutral `pretest` check.
 //
 //   node ci/pretest/controller.mjs      (no arguments: the controller VM's unit, as installed) passes forever, one at a
-//       time, PASS_GAP_MS apart, in /var/lib/pretest-ctl; it posts only when ci/pretest/app.json names the App
+//       time, PASS_GAP_MS apart, in /var/lib/pretest-ctl ($PRETEST_CTL_STATE instead, for a trial run); it posts only
+//       when ci/pretest/app.json names the App
 //   node ci/pretest/service.mjs --bare DIR --master-checkout DIR --out runs.jsonl [--max N] [the controller's other
 //       arguments: --shards K, --post --app-id N, --ledger FILE, ...]      one pass, by hand
 //

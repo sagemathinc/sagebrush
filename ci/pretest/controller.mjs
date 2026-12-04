@@ -345,19 +345,22 @@ export async function wire(a) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href && process.argv.length <= 2) {
-  // (no arguments: the controller VM's unit, as installed, runs the service: passes forever, ci/pretest/service.mjs)
-  const S = await import("./service.mjs");
-  let a, d;
-  try {
-    a = S.unitArgs(S.readApp());
-    S.ensureRepos(a);
-    d = await S.deps(a);
-  } catch (e) {
-    console.error(`controller: ${e.message}`);
-    process.exit(1);
-  }
-  console.log(`controller: the service, ${a.post ? `posting as App ${a.appId}` : "not posting (no ci/pretest/app.json)"}`);
-  await S.serve(a, d, { sleep: sleepMs });
+  // (no arguments: the controller VM's unit, as installed, runs the service: passes forever, ci/pretest/service.mjs.
+  //  Never a top-level await here: service.mjs imports this module, which must finish evaluating first, or the two
+  //  wait on each other and node exits 13)
+  import("./service.mjs").then(async (S) => {
+    let a, d;
+    try {
+      a = S.unitArgs(S.readApp(), process.env.PRETEST_CTL_STATE || S.STATE);
+      console.log(`controller: the service, ${a.post ? `posting as App ${a.appId}` : "not posting (no ci/pretest/app.json)"}`);
+      S.ensureRepos(a);
+      d = await S.deps(a);
+    } catch (e) {
+      console.error(`controller: ${e.message}`);
+      process.exit(1);
+    }
+    await S.serve(a, d, { sleep: sleepMs });
+  });
 } else if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   let a;
   try {

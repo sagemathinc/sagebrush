@@ -2,7 +2,9 @@
 // Tests for ci/pretest/service.mjs: which PRs a pass measures (same-repo heads only, never a fork's), which heads are
 // done, the re-check at launch, and the arguments.  No network: the PR list, the re-read and the measuring are fakes.
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import * as S from "../ci/pretest/service.mjs";
 
@@ -132,8 +134,19 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
   } finally {
     rmSync(d2, { recursive: true, force: true });
   }
-  const ctl = readFileSync(new URL("../ci/pretest/controller.mjs", import.meta.url), "utf8");
-  ok(/process\.argv\.length <= 2\) \{\n[^\n]*\n  const S = await import\("\.\/service\.mjs"\);/.test(ctl), "controller.mjs with no arguments (the installed unit) runs the service");
+  // (spawned as the unit runs it: no arguments. Its state directory is put under a plain file, so it stops at making
+  //  its repositories, right after saying it's the service: no network, no VM, whoever runs this)
+  const d3 = mkdtempSync(join(tmpdir(), "pretest-unit-run-"));
+  try {
+    writeFileSync(join(d3, "file"), "");
+    const r = spawnSync(process.execPath, [fileURLToPath(new URL("../ci/pretest/controller.mjs", import.meta.url))], {
+      encoding: "utf8", timeout: 60_000, env: { ...process.env, PRETEST_CTL_STATE: join(d3, "file", "state") },
+    });
+    ok(r.status === 1 && /^controller: the service, not posting/m.test(r.stdout) && /^controller: /m.test(r.stderr) && !/unsettled|Warning: Detected/.test(r.stderr),
+      `controller.mjs with no arguments (the installed unit) starts the service (exit ${r.status}; ${(r.stdout + r.stderr).trim().split("\n").slice(0, 2).join(" | ").slice(0, 160)})`);
+  } finally {
+    rmSync(d3, { recursive: true, force: true });
+  }
 }
 
 console.log(failed ? `${failed} failed` : "all passed");
