@@ -1503,7 +1503,8 @@ class Axes:
                         bb = position(self)
                     finally:
                         self._tick_box_busy = False
-                w, h, grid = abs(bb.x1 - bb.x0), abs(bb.y1 - bb.y0), None
+                # (signed: a box of negative width, as negative spacing gives, leaves one tick interval, as matplotlib's)
+                w, h, grid = bb.x1 - bb.x0, bb.y1 - bb.y0, None
         if grid is not None and not self._opts.get("exact"):
             from matplotlib._axes_geometry import subplot_params
             sp = subplot_params(self.figure)
