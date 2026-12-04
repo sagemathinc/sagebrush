@@ -1,0 +1,27 @@
+(7, 'degrevlex', 'gcd') y^2 + 3*x - 2
+(7, 'degrevlex', 'lcm') x*y^3 + 3*x^2*y + x*y^2 + y^3 + 3*x^2 + x*y + y^2 + x - 2*y - 2
+(7, 'degrevlex', 'coprime') 1
+(7, 'degrevlex', 'zero lcm') 0
+(32003, 'lex', 'gcd') x - 16000*y^2 - 16001
+(32003, 'lex', 'lcm') x^2*y + x^2 - 16000*x*y^3 - 16000*x*y^2 - 16000*x*y - 16000*x - 16000*y^3 - 16000*y^2 - 16001*y - 16001
+(32003, 'lex', 'coprime') 1
+(32003, 'lex', 'zero lcm') 0
+(536870909, 'degrevlex', 'gcd') y^2 - 178956969*x + 178956970
+(536870909, 'degrevlex', 'lcm') x*y^3 - 178956969*x^2*y + x*y^2 + y^3 - 178956969*x^2 + x*y + y^2 + x + 178956970*y + 178956970
+(536870909, 'degrevlex', 'coprime') 1
+(536870909, 'degrevlex', 'zero lcm') 0
+inseparable gcd x^3 + y^3 + 1
+inseparable lcm x^4*y + x*y^4 + x^4 + x^3*y + x*y^3 + y^4 + x^3 + y^3 + x*y + x + y + 1
+dense lift gcd x^2 + y + 1
+dense lift lcm x^4 + 3*x^3*y + 2*x^2*y^2 + 3*x^3 - 2*x^2*y + 3*x*y^2 + 2*y^3 + 3*x^2 - x*y - y^2 + 3*x - y + 2
+high-degree gcd x0^128 + x0^2*x7
+high-degree lcm divides test True
+many-variable gcd x3 + x69
+many-variable lcm x3^2*x69 + x3*x69^2
+extension-field gcd x + a*y + 1
+extension-field lcm x^2*y + a*x*y^2 + a*x^2 + a*x*y + a*y^2 + (-a)*x + (a - 1)*y + a
+packing gcd True
+packing lcm True
+monomial gcd True
+monomial lcm True
+high power gcd True
