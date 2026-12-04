@@ -342,14 +342,20 @@ report(work <= 2 * nodes + 64, "its work linear: %d node visits for %d nodes (at
 # any machine (on the test VMs the ratio is 10 to 11, and 10 to 12 with 4 or
 # 8 copies sharing 2 CPUs, whose CPU times stay 5 to 6 s; the coercion into Q
 # made 3 times as costly gives 29, 10 times 92).
+# On a shared CI runner the ratio is scaled by SAGEBRUSH_TIME_SCALE too (1 on a
+# developer's machine, so the bound there stays 25): GitHub's runners measured
+# 20.0 passing and 25.7 failing (merge group 47319457709), where the ratio's
+# two decodes share the CPUs with the other shards' tests.
 # Absolute: a ceiling for a hang, 60 s scaled by SAGEBRUSH_TIME_SCALE as the
 # other limits are.  (It was 60 s of wall-clock time: on GitHub's 4-CPU
 # runners, where the test runner runs this beside catalog gate 3 and other
 # tests, the decode took up to 62.6 s of wall-clock time, against 3.8 s on
 # the test VMs.)
 import os
-limit = 60 * (float(os.environ.get("SAGEBRUSH_TIME_SCALE") or 1))
-report(took <= 25 * base, "and at most 25 times the CPU time of the flat decode of its integers (here %.1f s, %.1f times %.2f s)" % (took, took / base, base))
+scale = float(os.environ.get("SAGEBRUSH_TIME_SCALE") or 1)
+limit = 60 * scale
+ratio_bound = 25 * scale
+report(took <= ratio_bound * base, "and at most %g times the CPU time of the flat decode of its integers (here %.1f s, %.1f times %.2f s)" % (ratio_bound, took, took / base, base))
 report(took < limit, "and within %d s of CPU time (here %.1f s)" % (limit, took))
 # (a list refused early: its first two elements already have no universe, the rest never visited)
 bad = {"t": "list", "v": [{"t": "int", "v": "1"}, {"t": "str", "v": "a"}, ints]}
