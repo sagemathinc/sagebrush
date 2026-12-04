@@ -1237,6 +1237,7 @@ class GraphPlot(_sa_plot().Graphics):
     def __init__(self, g, data):
         super().__init__(g._primitives)
         self._options = dict(g._options)
+        self._getters = dict(g._getters)
         # (the margin's range, set_axes_range: kept apart from the options)
         self._axes_range = dict(g.__dict__.get("_axes_range", {}))
         self._graph = data

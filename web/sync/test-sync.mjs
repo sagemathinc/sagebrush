@@ -1,4 +1,4 @@
-// ci: web-sync.1 order=20
+// ci: web-sync.1 order=20 solo
 // Tests for the sync service (web/sync/, design/sync-server.md), in
 // Miniflare with real Durable Objects (SQLite), D1 and R2.
 //
@@ -95,7 +95,7 @@ const shareBindings = { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOK
 const URL_KEY = "url-key";
 const LOSE = "fa17fa17fa17";
 // ---- a fake CoCalc: the limits (§6)
-const fake = { limits: new Map(), down: false, calls: new Map() };
+const fake = { limits: new Map(), down: false, calls: new Map(), times: new Map() };
 // (one storage_bytes for sharing and sync together, §6.1)
 const sync = (storage, reads) => ({ storage_bytes: storage, max_file_bytes: 50_000, sync: { enabled: true, version_bytes: 1000, read_bytes_per_day: reads } });
 fake.limits.set(A, sync(30_000, 60_000));
@@ -135,6 +135,7 @@ async function cocalc(req) {
     // (each account's limits requests, counted as they arrive)
     const who = u.searchParams.get("account_id");
     fake.calls.set(who, (fake.calls.get(who) ?? 0) + 1);
+    fake.times.set(who, [...(fake.times.get(who) ?? []), Date.now()]);
     if (fake.limitsGate) await fake.limitsGate;
     if (fake.down) return new Response("down", { status: 503 });
     const l = fake.limits.get(u.searchParams.get("account_id"));
@@ -2434,7 +2435,9 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   const coldRes = await cold;
   ok(fake.calls.get(ST5) === 1 && coldRes[2][0] === 200 && coldRes[2][1].state === "active" && coldRes.every(([c5]) => c5 === 200),
     "cold statuses and an enable at once: one CoCalc request between them, and the enable turns sync on: " + JSON.stringify({ calls: fake.calls.get(ST5), res: coldRes.map(([, x]) => x.state ?? x) }));
-  // polled through an outage: one CoCalc request per retry gate, not one per poll; an enable meanwhile asks none either
+  // polled through an outage: one CoCalc request per retry gate (500 ms in test mode), not one per poll; an enable
+  // meanwhile asks none either.  The polls are sequential round trips, so on a slow runner they can outlast one gate:
+  // what holds whatever the speed is that consecutive requests are a gate apart, and far fewer than the polls
   fake.down = true;
   const s6 = await signIn(ST6);
   const polls = [];
@@ -2445,8 +2448,9 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   polls.push((await status(s6))[1]);
   const calls6b = fake.calls.get(ST6);
   fake.down = false;
-  ok(calls6 === 1 && calls6b === 2 && polls.every((x) => x.reason === "cocalc_unreachable" && x.retry_after === 5000) && en6.status === 503 && (await nothing(ST6)),
-    "8 statuses and an enable during an outage: one CoCalc request, then one more after the retry gate, each unreachable with retry_after: " + JSON.stringify({ calls6, calls6b, en: en6.status }));
+  const gaps6 = (fake.times.get(ST6) ?? []).slice(1).map((t, i) => t - fake.times.get(ST6)[i]);
+  ok(calls6 >= 1 && calls6 < 9 && gaps6.every((g) => g >= 450) && calls6b === calls6 + 1 && polls.every((x) => x.reason === "cocalc_unreachable" && x.retry_after === 5000) && en6.status === 503 && (await nothing(ST6)),
+    "8 statuses and an enable during an outage: one CoCalc request per retry gate (each a gate apart), not one per poll, then one more after the gate, each unreachable with retry_after: " + JSON.stringify({ calls6, calls6b, gaps6, en: en6.status }));
   await new Promise((r) => setTimeout(r, 600));
   // and a status from another site is refused like every sync request
   const xr = await fetchAt(SITE, "/api/sync/v1/status", { headers: { cookie: s1, origin: "https://evil.test" } });
