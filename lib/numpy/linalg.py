@@ -414,14 +414,19 @@ def _svd_checked(a, full_matrices=True, compute_uv=True, hermitian=False):
 
 
 def _svd_master(a, full_matrices, compute_uv):
-    """master's svd of a float64 stack: _svd1 of each matrix, as it was before hermitian=True read the lower
-    triangle (for a Hermitian input with a NaN or an Inf there, _svd_checked)"""
+    """the svd of a Hermitian float64 stack with a NaN or an Inf in some lower triangle, matrix by matrix: master's
+    _svd1 for a matrix with one (as master computed every matrix), the eigh-based SVD for a finite one, as alone (a
+    NaN in one matrix leaves another's rank and pseudo-inverse as they are: Codex review of c08c8ba7)"""
+    def one(m, uv):
+        if m.shape[-1] == m.shape[-2] and _L.allfinite(_np.tril(m)):
+            return _svd_hermitian(m, uv)
+        return _svd1(m, full_matrices, uv)
     if not compute_uv:
-        return _stacked(lambda m: _svd1(m, False, False), a, empty=lambda m, n, dt: ((min(m, n),), _np.float64))
+        return _stacked(lambda m: one(m, False), a, empty=lambda m, n, dt: ((min(m, n),), _np.float64))
     def svd_empty(m, n, dt):
         k = min(m, n)
         return [((m, m) if full_matrices else (m, k), dt), ((k,), _np.float64), ((n, n) if full_matrices else (k, n), dt)]
-    u, s, vh = _stacked(lambda m: _svd1(m, full_matrices, True), a, empty=svd_empty)
+    u, s, vh = _stacked(lambda m: tuple(one(m, True)), a, empty=svd_empty)
     return SVDResult(u, s, vh)
 
 

@@ -236,6 +236,10 @@ for A, want in (([[1.0, nan], [nan, 1]], 0), ([[1.0, 2], [nan, 1]], 0)):
 # built for it (Codex review of 6c80e4eb)
 print("rank hermitian stack with a NaN, tol=1", L.matrix_rank(np.array([[[2.0, 0], [0, 2]], [[nan, 0], [0, 1]]]), tol=1, hermitian=True).tolist())
 print("svd hermitian of an empty stack of 65537 x 65537", L.svd(np.empty((0, 65537, 65537)), compute_uv=False, hermitian=True).shape)
+# a NaN in one matrix of a stack leaves a finite one's rank and pseudo-inverse as alone (Codex review of c08c8ba7)
+A = np.array([[[1.0, 1.0], [1.0, 1.0]], [[nan, 0.0], [0.0, 0.0]]])
+print("rank hermitian stack, a finite matrix beside a NaN one, tol=1e-16", L.matrix_rank(A, tol=1e-16, hermitian=True).tolist())
+print("pinv hermitian stack, a finite matrix beside a NaN one, rcond=0", np.round(L.pinv(A, rcond=0, hermitian=True)[0], 12).tolist())
 # U and Vh of an Inf: permutations (dbdsqr's sort of the scaled diagonal) when the Infs are on the diagonal, NaN for
 # an Inf off it in a 2 x 2 (but the swap for Vh with the Infs in the first column), a row or a column; pinv follows
 # (0 or NaN)
