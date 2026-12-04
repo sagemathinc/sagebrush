@@ -91,6 +91,7 @@ export const REVIEWED = {
   "cdn/build.mjs": "bundles with the lockfile's tools",
   "cdn/smoke.mjs": "loads the bundle just built",
   "packages/sagebrush-board/build.mjs": "bundles with the lockfile's tsc",
+  "scripts/queue-health.mjs": "fetch to the GitHub REST API only (the run, its jobs, other runs, compares, master-red issues and their label); installs and runs nothing",
 };
 // steps and repo shell scripts outside the grammar, reviewed, by reviewKey (the shell line, the working directory and
 // the exact text): what each runs
@@ -191,6 +192,7 @@ export const PLAIN = new Set(["cd", "echo", "ls", "cat", "true", "false", "grep"
 // NODE_OPTIONS, LD_PRELOAD, npm_config_*, PYTHONPATH, PERL5OPT, GIT_*, ...) is the tool's to say.
 export const ENV_REVIEWED = {
   GH_TOKEN: "gh's token (release.yml: the CI-green check and the GitHub release)",
+  WORKFLOW_RUN_ID: "read by scripts/queue-health.mjs: which completed ci.yml run to look at (queue-health.yml)",
   AWS_ACCESS_KEY_ID: "the aws CLI's R2 credentials (release.yml, upload to R2)",
   AWS_SECRET_ACCESS_KEY: "the aws CLI's R2 credentials (release.yml, upload to R2)",
   AWS_DEFAULT_REGION: "the aws CLI's region, auto for R2",
