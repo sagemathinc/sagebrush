@@ -1262,8 +1262,10 @@ class Session:
             if type(v) is RVector and v.attrs and "dim" in v.attrs and "class" in v.attrs \
                     and "table" in v.attrs["class"].data:
                 _table_checked(self, f, e, v)
-            elif type(v) is RVector and v.attrs and "dim" in v.attrs and len(v.attrs["dim"].data) != 2:
-                # (every argument is checked: a table first doesn't let a later array through)
+            elif type(v) is RVector and v.attrs and "dim" in v.attrs and len(v.attrs["dim"].data) != 2 \
+                    and "class" not in v.attrs:
+                # (every argument is checked: a table first doesn't let a later array through.  A classed value
+                # with a dim, such as Dates made from a one-way table, keeps its own class's handling)
                 _array_checked(self, f, e)
         before = len(self.warnings)
         try:
