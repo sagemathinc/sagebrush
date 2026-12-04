@@ -50,4 +50,7 @@ forget()
 # final round: a rounded coefficient inside a product (RR(1)/3*pi) gives no offset
 q("3pi x > pi y", [_sage_const_3 *pi*x > pi*y], [pi*x - (RR(_sage_const_1 )/_sage_const_3 )*pi*y + _sage_const_1  > _sage_const_0 ])
 forget()
+# CC and CDF coefficients are inexact too
+q("3x>y cc", [_sage_const_3 *x > y], [CC(_sage_const_1 )*x - (CC(_sage_const_1 )/_sage_const_3 )*y + _sage_const_1  > _sage_const_0 , CDF(_sage_const_1 )*x - (CDF(_sage_const_1 )/_sage_const_3 )*y + _sage_const_1  > _sage_const_0 ])
+forget()
 
