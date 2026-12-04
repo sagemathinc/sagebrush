@@ -570,23 +570,28 @@ mod tick {
     use super::*;
     // (an instance runs one call at a time, on one thread: relaxed atomics
     // are plain statics without `static mut`)
-    pub(super) static LEFT: AtomicU32 = AtomicU32::new(1);
+    // (2: a call's first check, the request scan's (engine/web), doesn't ask; its second does)
+    pub(super) static LEFT: AtomicU32 = AtomicU32::new(2);
     pub(super) static PERIOD: AtomicU32 = AtomicU32::new(1);
     pub(super) static LAST: AtomicU32 = AtomicU32::new(NO_CLOCK);
     pub(super) static CLOCK: AtomicU32 = AtomicU32::new(NO_CLOCK);
 }
 
-/// A top-level call starts: the tick starts over, as in a fresh instance, but one check later.  The call's
-/// first check (the request scan's, engine/web) doesn't ask the host; its second does, with no clock reading
-/// yet, so the period begins at 1 again.  A call never inherits a long period from earlier fast calls, whose
-/// first poll would come only after that many of its own, perhaps slow, checks (a Stop seconds late).
+/// A top-level call starts.  With a host that writes its clock, the tick starts over as in a fresh instance:
+/// the call's first check (the request scan's, engine/web) doesn't ask the host, its second does, and the
+/// period begins at 1 again, so a call never inherits a long period from earlier fast calls (whose first poll
+/// would come only after that many of its own, perhaps slow, checks: a Stop seconds late).  Without a clock
+/// (no reading since the last start) the count runs on across calls, every 1024th check, so a run of short
+/// calls, one check each, still asks the host.
 pub fn new_call_tick() {
     #[cfg(all(target_arch = "wasm32", feature = "wasm-host"))]
     {
         use tick::*;
-        PERIOD.store(1, Relaxed);
-        LAST.store(NO_CLOCK, Relaxed);
-        LEFT.store(2, Relaxed);
+        if LAST.load(Relaxed) != NO_CLOCK {
+            PERIOD.store(1, Relaxed);
+            LAST.store(NO_CLOCK, Relaxed);
+            LEFT.store(2, Relaxed);
+        }
     }
 }
 
