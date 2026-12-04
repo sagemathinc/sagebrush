@@ -445,6 +445,8 @@ class Set_object_enumerated:
         (3, True, 8)
     """
 
+    _latex_set = True
+
     def __init__(self, elts=()):
         self._s = frozenset(elts)
 

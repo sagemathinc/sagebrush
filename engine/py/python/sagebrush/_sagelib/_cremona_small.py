@@ -1,6 +1,6 @@
 """Cremona's elliptic curves of conductor < 1000 (John Cremona, ecdata,
 allcurves.00000-09999; https://github.com/JohnCremona/ecdata, Artistic
-License 2.0):
+License 2.0), plus 5077a1 as confirmed with Sage 10.10:
 label, minimal a-invariants, rank, torsion order."""
 
 DATA = """\
@@ -5117,4 +5117,5 @@ DATA = """\
 997c1 0,-1,1,-24,54 2 1
 999a1 1,-1,0,-69,-208 1 1
 999b1 1,-1,1,-8,10 1 1
+5077a1 0,0,1,-7,6 3 1
 """

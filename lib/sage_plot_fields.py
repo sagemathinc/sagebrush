@@ -15,7 +15,7 @@ boundary lines agree exactly.
 import math
 
 from collections.abc import Mapping as _Mapping
-from _graphics import Line, Patches, Segments, colormap, nice_ticks, to_color
+from _graphics import Line, Patches, Primitive, Segments, colormap, nice_ticks, to_color
 from sage_plot import Graphics, _split, GRAPHICS_OPTIONS as _GRAPHICS_OPTIONS
 
 __all__ = ["contour_plot", "density_plot", "implicit_plot", "region_plot", "plot_vector_field",
@@ -48,9 +48,10 @@ def _ev(F, x, y):
     return None if v != v or v in (math.inf, -math.inf) else v
 
 
-def _sample(F, xa, xb, ya, yb, n):
-    xs = [xa + (xb - xa) * i / n for i in range(n + 1)]
-    ys = [ya + (yb - ya) * j / n for j in range(n + 1)]
+def _sample(F, xa, xb, ya, yb, nx, ny=None):
+    ny = nx if ny is None else ny
+    xs = [xa + (xb - xa) * i / nx for i in range(nx + 1)]
+    ys = [ya + (yb - ya) * j / ny for j in range(ny + 1)]
     vals = [[_ev(F, x, y) for x in xs] for y in ys]   # vals[j][i] = F(xs[i], ys[j])
     return xs, ys, vals
 
@@ -432,6 +433,30 @@ def _unknown(cmap, box, gopts):
     return None
 
 
+class _ContourPlot(Primitive):
+    """One primitive with separately rendered filled bands and level curves."""
+
+    def __init__(self, prims, shape, box, what):
+        super().__init__()
+        self._parts = prims
+        self._covers_frame = any(part._covers_frame for part in prims)
+        self._shape = shape
+        self._box = box
+        self._what = what
+
+    def __repr__(self):
+        return "ContourPlot defined by a %d x %d data grid" % self._shape
+
+    def bbox(self):
+        return self._box
+
+    def svg(self, P):
+        return "".join(part.svg(P) for part in self._parts)
+
+    def describe(self):
+        return self._what
+
+
 def contour_plot(f, xrange, yrange, plot_points=100, fill=True, contours=None, cmap="gray",
                  linewidths=None, linestyles=None, labels=False, colorbar=False, **options):
     """Level curves of f(x, y), filled between levels by default (Sage's
@@ -439,16 +464,22 @@ def contour_plot(f, xrange, yrange, plot_points=100, fill=True, contours=None, c
     gopts, p = _split(options)
     xn, xa, xb = _rng(xrange, "x")
     yn, ya, yb = _rng(yrange, "y")
-    bad = _unknown(cmap, (xa, xb, ya, yb), gopts)
+    box = (xa, xb, ya, yb)
+    bad = _unknown(cmap, box, gopts)
     if bad is not None:
         return bad
     F = _fn(f, [xn, yn])
-    p.pop("plot_points", None)
-    n = int(plot_points if not isinstance(plot_points, (list, tuple)) else plot_points[0])
-    xs, ys, vals = _sample(F, xa, xb, ya, yb, max(4, n))
+    nx, ny = plot_points if isinstance(plot_points, (list, tuple)) else (plot_points, plot_points)
+    nx, ny = max(2, int(nx)), max(2, int(ny))
+    import _capacity
+    need, allowance = (nx * ny + nx + ny) * 32, _capacity.heap_figure() // 4
+    if need > allowance:
+        import _memguard
+        raise _memguard.memory_guard("contour plot data grid", need, allowance, "grid")
+    xs, ys, vals = _sample(F, xa, xb, ya, yb, nx - 1, ny - 1)
     fin = [v for row in vals for v in row if v is not None]
     if not fin:
-        return Graphics([], **_frame_opts(gopts, (xa, xb, ya, yb)))
+        return Graphics([_ContourPlot([], (ny, nx), box, "contour plot")], **_frame_opts(gopts, box))
     lo, hi = min(fin), max(fin)
     levels = _levels(lo, hi, contours)
     prims = []
@@ -456,7 +487,7 @@ def contour_plot(f, xrange, yrange, plot_points=100, fill=True, contours=None, c
     nb = len(levels) + 1
     if fill:
         colors = [colormap(k / max(1, nb - 1), cmap) for k in range(nb)]
-        prims.append(_filled(xs, ys, vals, levels, colors, what, (xa, xb, ya, yb)))
+        prims.append(_filled(xs, ys, vals, levels, colors, what, box))
     for k, lev in enumerate(levels):
         lx, ly = _isolines(xs, ys, vals, lev)
         if not lx:
@@ -468,9 +499,7 @@ def contour_plot(f, xrange, yrange, plot_points=100, fill=True, contours=None, c
             th = 1.2
         prims.append(Line(lx, ly, color=color, thickness=float(linewidths or th), alpha=0.6 if fill else None,
                           linestyle=linestyles or "-"))
-    if not fill and not prims:
-        prims.append(Patches([], [], what=what, bbox=(xa, xb, ya, yb)))
-    return Graphics(prims, **_frame_opts(gopts, (xa, xb, ya, yb)))
+    return Graphics([_ContourPlot(prims, (ny, nx), box, what)], **_frame_opts(gopts, box))
 
 
 def density_plot(f, xrange, yrange, plot_points=25, cmap="gray", **options):

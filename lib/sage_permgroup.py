@@ -414,7 +414,8 @@ class PermutationGroup:
                 raise NotImplementedError("only the domain 1..n is supported")
             n = max(n, len(dom))
         self._n = n
-        self._gens = [tuple(i + list(range(len(i), n))) for i in ims]
+        images = [tuple(i + list(range(len(i), n))) for i in ims]
+        self._gens = (sorted(set(images)) if canonicalize else images) or [tuple(range(n))]
         self._cache = {}
 
     # --- the engine
@@ -1006,7 +1007,8 @@ class CycleTypeSample(dict):
 def _named(name, n, cls, text):
     r = _call("perm_group_named", name=name, n=int(n))
     G = object.__new__(cls)
-    PermutationGroup.__init__(G, [PermutationGroupElement._make(g) for g in r["gens"]], domain=range(1, r["n"] + 1))
+    PermutationGroup.__init__(G, [PermutationGroupElement._make(g) for g in r["gens"]],
+                              domain=range(1, r["n"] + 1), canonicalize=False)
     G._text = text
     return G
 
@@ -1174,7 +1176,8 @@ class TransitiveGroup(_Named):
     def __new__(cls, n, k):
         r = _call("transitive_group", n=int(n), k=int(k))
         G = object.__new__(cls)
-        PermutationGroup.__init__(G, [PermutationGroupElement._make(g) for g in r["gens"]], domain=range(1, int(n) + 1))
+        PermutationGroup.__init__(G, [PermutationGroupElement._make(g) for g in r["gens"]],
+                                  domain=range(1, int(n) + 1), canonicalize=False)
         G._text = "Transitive group number %d of degree %d" % (int(k), int(n))
         G._n, G._k, G._name = int(n), int(k), r["name"]
         G._order_str = r["order"]
