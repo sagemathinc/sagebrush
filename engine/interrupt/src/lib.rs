@@ -576,6 +576,20 @@ mod tick {
     pub(super) static CLOCK: AtomicU32 = AtomicU32::new(NO_CLOCK);
 }
 
+/// A top-level call starts: the tick starts over, as in a fresh instance, but one check later.  The call's
+/// first check (the request scan's, engine/web) doesn't ask the host; its second does, with no clock reading
+/// yet, so the period begins at 1 again.  A call never inherits a long period from earlier fast calls, whose
+/// first poll would come only after that many of its own, perhaps slow, checks (a Stop seconds late).
+pub fn new_call_tick() {
+    #[cfg(all(target_arch = "wasm32", feature = "wasm-host"))]
+    {
+        use tick::*;
+        PERIOD.store(1, Relaxed);
+        LAST.store(NO_CLOCK, Relaxed);
+        LEFT.store(2, Relaxed);
+    }
+}
+
 /// The address of the slot a host with a clock writes during
 /// `sagebrush.interrupted` (the section on the host's flag, above), for the
 /// embedding module to export; null where there is no host (natively, or

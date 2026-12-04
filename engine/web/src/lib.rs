@@ -164,6 +164,7 @@ pub fn new_run() {
     sagebrush_poly::reset_binomial_units();
     sagebrush_arith::nmod_mat::reset_fast_product();
     sagebrush_sym::num::reset_steps();
+    sagebrush_interrupt::new_call_tick();
 }
 
 #[no_mangle]
