@@ -1014,14 +1014,14 @@ class IntegerMod:
         return self._reduce_mod(modulus)
 
     def inverse_of_unit(self):
-        """The inverse, with ArithmeticError for a nonunit in Z/nZ.
+        """The inverse of a unit.
 
         EXAMPLES::
 
             sage: Mod(5, 12).inverse_of_unit()
             5
         """
-        if not self._parent._is_gf and not self.is_unit():
+        if not self._parent._is_gf and _m.gcd(self._v, self._parent._n) != 1:
             raise ArithmeticError("element is not a unit")
         return self ** -1
 
