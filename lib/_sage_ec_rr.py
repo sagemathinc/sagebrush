@@ -2,10 +2,11 @@
 E.base_extend(RR) of a curve over QQ gives.  Loaded on first use (by
 base_extend(RR) or a real lift_x), so the start doesn't carry it.
 
-The arithmetic is Sage 10.9's, in IEEE double precision, which rounds
+The arithmetic is Sage's, in IEEE double precision, which rounds
 + - * / and sqrt as MPFR's 53-bit RNDN does: lift_x (D = b^2 + 4f, its
-square roots, the y's sorted) and the group law (EllipticCurvePoint_field._add_),
-the same operations in the same order.
+square roots, the y's sorted), the group law (EllipticCurvePoint_field._add_)
+and n*P's addition chain, the same operations in the same order.  A cube in
+the invariants is MPFR's power, rounded once from the exact value.
 """
 
 
@@ -16,6 +17,45 @@ def _RR():
 
 def _is_RR(R):
     return type(R).__name__ == "_RealField"
+
+
+_RR_NAME = "Real Field with 53 bits of precision"
+
+
+def elliptic_curve(ainvs):
+    """The curve over RR with a-invariants ainvs ([a1, a2, a3, a4, a6] or
+    [a4, a6], converted into RR), refused as in Sage when its discriminant,
+    computed in RR, is 0: a curve over QQ can become singular once its
+    coefficients are rounded.
+
+    EXAMPLES::
+
+        sage: EllipticCurve(RR, [-1, 0]), EllipticCurve([RR(-1), 0]) == EllipticCurve(RR, [-1, 0])
+        (Elliptic Curve defined by y^2 = x^3 - 1.00000000000000*x over Real Field with 53 bits of precision, True)
+        sage: EllipticCurve(RR, [0, 0])
+        Traceback (most recent call last):
+        ...
+        ArithmeticError: y^2 = x^3 defines a singular curve
+    """
+    a = list(ainvs)
+    if len(a) == 2:
+        a = [0, 0, 0, a[0], a[1]]
+    if len(a) != 5:
+        raise ValueError("an elliptic curve is [a1, a2, a3, a4, a6] or [a4, a6]")
+    E = EllipticCurve_real_field(a)
+    if E.discriminant() == 0:
+        raise ArithmeticError("%s defines a singular curve" % E._equation())
+    return E
+
+
+def _cube(x):
+    """x^3 in RR, rounded once from the exact cube (as MPFR's power; a
+    double's pow need not round correctly)."""
+    from sage_all import QQ
+    if x != x or x - x != 0:
+        # (NaN or an infinity: no exact value, and every rounding agrees)
+        return x * x * x
+    return _RR()(QQ(x.exact_rational()) ** 3)
 
 
 class EllipticCurve_real_field:
@@ -46,7 +86,9 @@ class EllipticCurve_real_field:
             for c, mon in cs:
                 if c == 0:
                     continue
-                m = repr(R(abs(float(c))))
+                # (the RR value itself: a coefficient past the doubles
+                # stays finite)
+                m = repr(-c if c < 0 else c)
                 s += (" - " if c < 0 else " + ") + (m + "*" + mon if mon else m)
             return s
         return terms("y^2", [(a1, "x*y"), (a3, "y")]) + " = " + terms("x^3", [(a2, "x^2"), (a4, "x"), (a6, "")])
@@ -72,42 +114,90 @@ class EllipticCurve_real_field:
     ainvs = a_invariants
 
     def b_invariants(self):
+        """Sage's formulas, in RR, in its order of operations (a square is
+        one rounding: x^2 = x*x).
+
+        EXAMPLES::
+
+            sage: EllipticCurve([1, 2, 3, 4, 5]).base_extend(RR).b_invariants()
+            (9.00000000000000, 11.0000000000000, 29.0000000000000, 35.0000000000000)
+        """
         a1, a2, a3, a4, a6 = self._a
         return (a1 * a1 + 4 * a2, 2 * a4 + a1 * a3, a3 * a3 + 4 * a6,
-                a1 * a1 * a6 + 4 * a2 * a6 - a1 * a3 * a4 + a2 * a3 * a3 - a4 * a4)
+                a1 * a1 * a6 + 4 * a2 * a6 - a1 * a3 * a4 + a2 * (a3 * a3) - a4 * a4)
+
+    def c_invariants(self):
+        b2, b4, b6, b8 = self.b_invariants()
+        return (b2 * b2 - 24 * b4, -_cube(b2) + 36 * b2 * b4 - 216 * b6)
 
     def discriminant(self):
-        """
+        """-b2^2 b8 - 8 b4^3 - 27 b6^2 + 9 b2 b4 b6 in RR, each power rounded
+        once, as Sage computes it.
+
         EXAMPLES::
 
             sage: E = EllipticCurve([-1, 0]).base_extend(RR); E.discriminant(), E.j_invariant()
             (64.0000000000000, 1728.00000000000)
+            sage: E = EllipticCurve([0, -1821, 0, 1105347, -223648542]).base_extend(RR)
+            sage: E.discriminant(), E.j_invariant()
+            (16384.0000000000, 0.000000000000000)
         """
         b2, b4, b6, b8 = self.b_invariants()
-        return -b2 * b2 * b8 - 8 * b4 * b4 * b4 - 27 * b6 * b6 + 9 * b2 * b4 * b6
+        return -(b2 * b2) * b8 - 8 * _cube(b4) - 27 * (b6 * b6) + 9 * b2 * b4 * b6
 
     def j_invariant(self):
-        b2, b4, b6, b8 = self.b_invariants()
-        c4 = b2 * b2 - 24 * b4
-        return c4 * c4 * c4 / self.discriminant()
+        return _cube(self.c_invariants()[0]) / self.discriminant()
 
     def base_extend(self, R):
+        """The curve itself over RR; over QQ (or ZZ) the rational curve with
+        the coefficients QQ(a_i), when they are integers.
+
+        EXAMPLES::
+
+            sage: E = EllipticCurve([-1, 0]).base_extend(RR); E.base_extend(RR) is E, E.change_ring(QQ)
+            (True, Elliptic Curve defined by y^2 = x^3 - x over Rational Field)
+        """
         if _is_RR(R):
-            return EllipticCurve_real_field(self._a)
+            return self
+        from _sage_poly import QQ, ZZ
+        if R is QQ or R is ZZ:
+            a = [QQ(c) for c in self._a]
+            if all(c.denominator == 1 for c in a):
+                from _sage_modular import EllipticCurve
+                return EllipticCurve([int(c) for c in a])
+            raise NotImplementedError("elliptic curves over QQ with non-integral coefficients are not available in Sagebrush yet")
         raise NotImplementedError("elliptic curves over %s are not available in Sagebrush yet" % (R,))
 
     change_ring = base_extend
+
+    def period_lattice(self):
+        """The period lattice (Sagebrush: its omega(), from the exact values
+        of the coefficients).
+
+        EXAMPLES::
+
+            sage: EllipticCurve([-1, 0]).base_extend(RR).period_lattice()
+            Period lattice associated to Elliptic Curve defined by y^2 = x^3 - 1.00000000000000*x over Real Field with 53 bits of precision
+        """
+        from _sage_modular import _PeriodLattice
+        return _PeriodLattice(self)
 
     def __call__(self, *args):
         """E(0), E(x, y), E((x, y)), E((x, y, z)) or a point of E; coordinates
         not on the curve are a TypeError, checked exactly, as in Sage: even a
         computed point's rounded coordinates, given as numbers, may be refused
-        (the point itself is accepted).
+        (the point itself is accepted).  Projective coordinates are scaled
+        by their last nonzero entry first, as Sage scales them, and all
+        zeros is a ValueError.
 
         EXAMPLES::
 
-            sage: E = EllipticCurve([-1, 0]).base_extend(RR); E(0), E(1, 0)
-            ((0.000000000000000 : 1.00000000000000 : 0.000000000000000), (1.00000000000000 : 0.000000000000000 : 1.00000000000000))
+            sage: E = EllipticCurve([-1, 0]).base_extend(RR); E(0), E(1, 0), E([2, 0, 2]), E([0, 2, 0])
+            ((0.000000000000000 : 1.00000000000000 : 0.000000000000000), (1.00000000000000 : 0.000000000000000 : 1.00000000000000), (1.00000000000000 : 0.000000000000000 : 1.00000000000000), (0.000000000000000 : 1.00000000000000 : 0.000000000000000))
+            sage: E([0, 0, 0])
+            Traceback (most recent call last):
+            ...
+            ValueError: [0.000000000000000, 0.000000000000000, 0.000000000000000] does not define a valid projective point since all entries are zero
         """
         R = _RR()
         if len(args) == 1 and isinstance(args[0], EllipticCurvePoint_real_field) and args[0]._E == self:
@@ -121,15 +211,23 @@ class EllipticCurve_real_field:
             c.append(R(1))
         if len(c) != 3:
             raise TypeError("a point is (x, y) or (x, y, z)")
+        k = max((i for i in range(3) if c[i] != 0), default=None)
+        if k is None:
+            raise ValueError("%s does not define a valid projective point since all entries are zero" % (c,))
+        if c[k] != 1:
+            # (the entries before the last nonzero one divided by it, that
+            # one 1; a NaN is nonzero)
+            c = [c[i] / c[k] for i in range(k)] + [R(1)] + c[k + 1:]
         x, y, z = c
+        a1, a2, a3, a4, a6 = self._a
         if z == 0:
-            if x != 0 or y == 0:
+            if x != 0:
                 raise TypeError("Coordinates %s do not define a point on %r" % (c, self))
             return EllipticCurvePoint_real_field(self, (R(0), R(1), R(0)))
-        if z != 1:
-            x, y, z = x / z, y / z, R(1)
-        a1, a2, a3, a4, a6 = self._a
-        if y * y + a1 * x * y + a3 * y - (x * x * x + a2 * x * x + a4 * x + a6) != 0:
+        # (Sage's check: the terms summed in this order, from the left, with
+        # x^3 rounded once, so a point (x, 0) of y^2 = x^3 - x**3 is
+        # accepted; measured on 9,735 points of random curves)
+        if a1 * (x * y) + a3 * y + y * y - _cube(x) - a2 * (x * x) - a4 * x - a6 != 0:
             raise TypeError("Coordinates %s do not define a point on %r" % (c, self))
         return EllipticCurvePoint_real_field(self, (x, y, z))
 
@@ -137,19 +235,43 @@ class EllipticCurve_real_field:
 
     def lift_x(self, x, all=False):
         """The points with x-coordinate x (Sage's: the y's from
-        D = b^2 + 4f, sorted; one point when D = 0, none when D < 0).
+        D = b^2 + 4f, sorted; one point when D = 0, none when D < 0, two
+        with y NaN when D is NaN).  D and its square root are RR's, past the
+        doubles too.
 
         EXAMPLES::
 
             sage: E = EllipticCurve([-1, 0]).base_extend(RR)
             sage: E.lift_x(RR(0.5), all=True), E.lift_x(1)
             ([], (1.00000000000000 : 0.000000000000000 : 1.00000000000000))
+            sage: E.lift_x(RR(2)^341)[1], len(E.lift_x(-RR(2)^-1077, all=True))
+            (-9.48075190810918e153, 2)
             sage: E.lift_x(RR(0.5))
             Traceback (most recent call last):
             ...
             ValueError: No point with x-coordinate 0.500000000000000 on Elliptic Curve defined by y^2 = x^3 - 1.00000000000000*x over Real Field with 53 bits of precision
+            sage: E.lift_x(GF(5)(1))
+            Traceback (most recent call last):
+            ...
+            TypeError: Unable to construct a point with x in Finite Field of size 5 over Real Field with 53 bits of precision
+            sage: E.lift_x(CC(2))  # sagebrush only (Sage: a point over CC)
+            Traceback (most recent call last):
+            ...
+            NotImplementedError: elliptic curves over Complex Field with 53 bits of precision are not available in Sagebrush yet
+            sage: E.lift_x(CDF(2))  # sagebrush only (Sage: a point over CDF)
+            Traceback (most recent call last):
+            ...
+            NotImplementedError: elliptic curves over Complex Double Field are not available in Sagebrush yet
         """
-        import math
+        import _sage_ff
+        if isinstance(x, str):
+            raise AttributeError("'str' object has no attribute 'parent'")
+        if isinstance(x, (_sage_ff.IntegerMod, _sage_ff.FiniteFieldElement)):
+            raise TypeError("Unable to construct a point with x in %s over %s" % (x.parent(), _RR_NAME))
+        if isinstance(x, complex) or type(x).__name__ in ("ComplexNumberMP", "ComplexDoubleElement"):
+            # (Sage: the points over x's field, on the curve extended to it)
+            F = x.parent() if hasattr(x, "parent") else "Complex Field with 53 bits of precision"
+            raise NotImplementedError("elliptic curves over %s are not available in Sagebrush yet" % (F,))
         R = _RR()
         x = R(x)
         a1, a2, a3, a4, a6 = self._a
@@ -157,8 +279,11 @@ class EllipticCurve_real_field:
         f = ((x + a2) * x + a4) * x + a6
         D = b * b + 4 * f
         ys = []
-        if D >= 0:
-            d = R(math.sqrt(float(D)))
+        if D != D:
+            nan = R(float("nan"))
+            ys = [nan, nan]
+        elif D >= 0:
+            d = D.sqrt()
             ds = [d] if d == 0 else [d, -d]
             ys = sorted((-b + t) / 2 for t in ds)
         one = R(1)
@@ -261,7 +386,30 @@ class EllipticCurvePoint_real_field:
         x, y, z = self._c
         return EllipticCurvePoint_real_field(self._E, (x, -y - a1 * x - a3, z))
 
+    def _integer_sum(self, n, left):
+        # (Sage: the integer 0 is the identity; any other integer has no
+        # common parent with the points)
+        if n == 0:
+            return self
+        names = ("'Integer Ring'", "'%r'" % (self.parent(),))
+        raise TypeError("unsupported operand parent(s) for +: %s and %s" % (names if left else names[::-1]))
+
+    def __radd__(self, other):
+        if isinstance(other, int):
+            return self._integer_sum(other, True)
+        return NotImplemented
+
     def __add__(self, other):
+        """The group law; the integer 0 is the identity, so sum() works.
+
+        EXAMPLES::
+
+            sage: E = EllipticCurve([-1, 0]).base_extend(RR); P = E(1, 0)
+            sage: 0 + P, P + 0, sum([P, P])
+            ((1.00000000000000 : 0.000000000000000 : 1.00000000000000), (1.00000000000000 : 0.000000000000000 : 1.00000000000000), (0.000000000000000 : 1.00000000000000 : 0.000000000000000))
+        """
+        if isinstance(other, int):
+            return self._integer_sum(other, False)
         if not isinstance(other, EllipticCurvePoint_real_field) or other._E != self._E:
             return NotImplemented
         if self.is_zero():
@@ -286,16 +434,81 @@ class EllipticCurvePoint_real_field:
         return self + -other
 
     def __mul__(self, n):
-        if isinstance(n, EllipticCurvePoint_real_field) or isinstance(n, float):
-            return NotImplemented
-        n = int(n)
-        if n < 0:
-            return (-self) * (-n)
-        r = self._E(0)
-        for bit in bin(n)[2:]:
-            r = r + r
-            if bit == "1":
-                r = r + self
-        return r
+        """n * P for an integer n, as Sage adds: the binary expansion of n
+        from its lowest bit, P + 2P + 4P + ..., with 3P = 2P + P.  In
+        floating point the chain matters: 7P over RR is (P + 2P) + 4P, which
+        need not be 2(2P + P) + P.  An integral rational or a residue is its
+        integer; a fraction or a real is refused with Sage's TypeError.
 
-    __rmul__ = __mul__
+        EXAMPLES::
+
+            sage: E = EllipticCurve([0, 1, 0, -1, 0]).base_extend(RR); P = E.lift_x(RR("1.000000000000001"))
+            sage: 7*P, 3*P == (P + P) + P, (-2)*P == (-P)*2
+            ((0.000000000000000 : 0.000000000000000 : 1.00000000000000), True, True)
+            sage: P * (1/2)
+            Traceback (most recent call last):
+            ...
+            TypeError: unsupported operand type(s) for &: 'sage.rings.rational.Rational' and 'int'
+        """
+        if isinstance(n, EllipticCurvePoint_real_field):
+            return NotImplemented
+        n = _multiplier(n)
+        if n is None:
+            return NotImplemented
+        if n < 0:
+            # (the chain on -P, as Sage: not always -(|n| P) in floating point)
+            return (-self) * -n
+        if n == 0:
+            return self._E(0)
+        if n == 3:
+            return (self + self) + self
+        acc = None
+        Q = self
+        while n:
+            if n & 1:
+                acc = Q if acc is None else acc + Q
+            n >>= 1
+            if n:
+                Q = Q + Q
+        return acc
+
+    def __rmul__(self, n):
+        if type(n) is float:
+            raise TypeError("unsupported operand type(s) for *: 'float' and 'EllipticCurvePoint_field'")
+        return self.__mul__(n)
+
+
+def _multiplier(n):
+    """n as an int, as Sage takes a point's multiplier: an integer (True is
+    1), an integral rational, or a residue's lift; Sage's TypeError for a
+    fraction or a real (its binary expansion meets n & 1) and for text or
+    a list (its sign test meets n < 0); None for any other operand."""
+    import _sage_ff
+    from fractions import Fraction
+    import _sage_lang
+    if isinstance(n, int):
+        return int(n)
+    if isinstance(n, Fraction):
+        if n.denominator == 1:
+            return int(n)
+        name = "sage.rings.rational.Rational"
+    elif isinstance(n, (_sage_ff.IntegerMod, _sage_ff.FiniteFieldElement)):
+        # (a residue, or an element of a prime field: its lift; an element
+        # of a field of q = p^k elements has none)
+        if hasattr(n, "lift"):
+            return int(n.lift())
+        name = "sage.rings.finite_rings.element_givaro.FiniteField_givaroElement"
+    elif isinstance(n, (str, list, tuple)):
+        raise TypeError("'<' not supported between instances of '%s' and 'int'" % type(n).__name__)
+    elif isinstance(n, _sage_lang._RealLiteral):
+        name = "sage.rings.real_mpfr.RealLiteral"
+    elif isinstance(n, _sage_lang.RealNumber):
+        name = "sage.rings.real_mpfr.RealNumber"
+    elif isinstance(n, float):
+        # (a Python float is an RDF element here, as in Sage)
+        name = "sage.rings.real_double_element_gsl.RealDoubleElement_gsl"
+    elif isinstance(n, complex):
+        name = "sage.rings.complex_mpfr.ComplexNumber"
+    else:
+        return None
+    raise TypeError("unsupported operand type(s) for &: '%s' and 'int'" % name)

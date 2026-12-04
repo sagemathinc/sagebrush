@@ -1,4 +1,14 @@
 {
+ "lib/_sage_modular.py :: EllipticCurve :: raise NotImplementedError(\"elliptic curves over %s are not available in Sagebrush yet\" % (P,)) #0": {
+  "class": "coverage",
+  "owner": "elliptic curves/modular arithmetic",
+  "reason": "coefficients in RDF, CC or RealField(p) for p other than 53: curves over those fields are not available yet (Sage has them)"
+ },
+ "lib/_sage_modular.py :: EllipticCurve :: raise NotImplementedError(\"elliptic curves over %s are not available in Sagebrush yet\" % (P,)) #1": {
+  "class": "coverage",
+  "owner": "elliptic curves/modular arithmetic",
+  "reason": "the real period past the 4096 bits of the engine's balls, and curves and points over CC: not available yet (Sage computes them)"
+ },
  "lib/_sage_modular.py :: EllipticCurvePoint._same_curve :: raise TypeError(\"unsupported operand parent(s) for %s: 'Abelian group of points on %r' and 'Abelian group of points on %r'\" % (op, self._E, other._E)) #0": {
   "class": "none",
   "owner": "sage kernel (@sagebrush-sage2)",

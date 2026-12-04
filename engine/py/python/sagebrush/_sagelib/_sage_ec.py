@@ -391,13 +391,13 @@ def _agm(a, b):
 _K = 200  # fixed point: x is X / 2^K
 
 
-def _real_root_fixed(coeffs):
+def _real_root_fixed(coeffs, K=_K):
     """The real root, as X / 2^K, of the integer cubic coeffs (positive
     leading coefficient, negative discriminant: exactly one real root), by
     exact bisection between the Cauchy bounds.  (A double seed overflowed
     for coefficients near 2^1000, the review of the ball heights' ECBALL-F4.)"""
     c0, c1, c2, c3 = (int(v) for v in coeffs)
-    one = 1 << _K
+    one = 1 << K
     g = lambda X: ((c0 * X + c1 * one) * X + c2 * one * one) * X + c3 * one ** 3
     R = (1 + max(abs(c1), abs(c2), abs(c3)) // c0 + 1) * one
     lo, hi = -R, R  # g(lo) < 0 < g(hi)
@@ -413,11 +413,11 @@ def _real_root_fixed(coeffs):
     return lo
 
 
-def _real_roots_fixed(coeffs):
+def _real_roots_fixed(coeffs, K=_K):
     """The three real roots, largest first, of the integer cubic coeffs
     (positive leading coefficient, positive discriminant), as X / 2^K."""
     c0, c1, c2, c3 = (int(v) for v in coeffs)
-    one = 1 << _K
+    one = 1 << K
     g = lambda X: ((c0 * X + c1 * one) * X + c2 * one * one) * X + c3 * one ** 3
     # critical points: roots of 3 c0 x^2 + 2 c1 x + c2
     disc = c1 * c1 - 3 * c0 * c2
@@ -429,7 +429,7 @@ def _real_roots_fixed(coeffs):
         glo = g(lo)
         if glo == 0:
             return lo
-        for _ in range(_K + 4 * max(1, (hi - lo).bit_length())):
+        for _ in range(K + 4 * max(1, (hi - lo).bit_length())):
             if hi - lo <= 1:
                 break
             mid = (lo + hi) // 2
@@ -1116,12 +1116,66 @@ def _root_seeds(a):
     return [[str(E), _K] for E in r[1:]] if r[0] == "3" else [[str(r[1]), _K]]
 
 
-def real_period_ball(a, prec=128):
+def _period_seeds(a):
+    """The real roots' seeds for the engine's period: the engine looks for
+    each root within 2^-(K/2) of its seed, so with three real roots K
+    doubles from _K until those brackets are apart (roots 2^-111 apart,
+    y^2 = x^3 - 2^225 x^2 + 1, need K = 400), up to the engine's 4096
+    bits."""
+    b2, b4, b6, b8 = _b(a)
+    c = (4, b2, 2 * b4, b6)
+    three = _disc(a) > 0
+    K = _K
+    while True:
+        r = _real_roots_fixed(c, K) if three else [_real_root_fixed(c, K)]
+        one = 1 << K
+        g = lambda X: ((c[0] * X + c[1] * one) * X + c[2] * one * one) * X + c[3] * one ** 3
+        # (each seed a sign change within one unit, so a root really is
+        # there; with three, the roots apart by more than the brackets)
+        brackets = all(g(X) == 0 or (g(X) < 0) != (g(X + 1) < 0) for X in r)
+        apart = not three or min(r[0] - r[1], r[1] - r[2]).bit_length() > K // 2 + 4
+        if (brackets and apart) or K >= 4096:
+            return [[str(E), K] for E in r]
+        K = min(2 * K, 4096)
+
+
+def real_period_ball(a, prec=128, seeds=None):
     """(lo, hi): exact Fractions enclosing Omega_E of the model a (the
-    engine's AGM on balls; as real_period)."""
+    engine's AGM on balls; as real_period); seeds, when given, are
+    _period_seeds(a), made once for several precisions."""
     from _sagebrush_lib._engine import call
-    h = call("ec_real_period", a=[str(int(c)) for c in a], roots=_root_seeds(a), prec=int(prec))
+    h = call("ec_real_period", a=[str(int(c)) for c in a], roots=seeds if seeds is not None else _period_seeds(a), prec=int(prec))
     return _dyadic(int(h["lo"][0]), int(h["lo"][1])), _dyadic(int(h["hi"][0]), int(h["hi"][1]))
+
+
+def real_period_rounded(a, prec, scale=1):
+    """scale * Omega_E of the integral model a, rounded to RealField(prec):
+    the ball is recomputed at twice the precision until both its ends round
+    to the same element.  The AGM's inputs can cancel by about the
+    coefficients' size in bits (y^2 = x((x - A)^2 + 1) loses 2 log2 A), and
+    the doubling goes on to the 4096 bits the engine's interface takes;
+    past them the period is refused (NotImplementedError), never a rounded
+    guess."""
+    from sage_all import QQ, RealField
+    F = RealField(prec)
+    top = 4096  # (the precision ec_real_period takes)
+    wp = min(prec + 32, top)
+    if wp <= prec:
+        raise NotImplementedError("the real period at %d bits is not available in Sagebrush yet (the engine's balls take at most %d)" % (prec, top))
+    seeds = _period_seeds(a)
+    while True:
+        try:
+            lo, hi = real_period_ball(a, wp, seeds)
+            lo, hi = F(QQ(lo * scale)), F(QQ(hi * scale))
+            if lo == hi:
+                return lo
+            why = "the enclosure does not decide the rounding"
+        except ValueError as e:
+            # (the engine refuses a ball that the cancellation emptied)
+            why = str(e)
+        if wp >= top:
+            raise NotImplementedError("the real period of %s is not decided within the engine's %d bits (%s); this is not available in Sagebrush yet" % (list(a), top, why))
+        wp = min(2 * wp, top)
 
 
 def l_value_ball(ld):

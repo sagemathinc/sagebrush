@@ -4007,6 +4007,17 @@ class EllipticCurve_rational_field:
         """
         return _ap.moments(self._a, int(n), int(kmax))
 
+    def base_ring(self):
+        """Rational Field.
+
+        EXAMPLES::
+
+            sage: EllipticCurve([-1, 0]).base_ring()
+            Rational Field
+        """
+        from _sage_poly import QQ
+        return QQ
+
     def base_extend(self, R):
         """The curve with the a-invariants mapped into R: QQ (or ZZ, which
         gives QQ, as in Sage) or a prime field GF(p) / Zmod(p); a reduction
@@ -4035,7 +4046,7 @@ class EllipticCurve_rational_field:
         if _is_RR(R):
             # (the curves over RR: a module of their own, loaded on first use)
             import _sage_ec_rr
-            return _sage_ec_rr.EllipticCurve_real_field(self._a)
+            return _sage_ec_rr.elliptic_curve(self._a)
         import _sage_ec_ff
         if not _sage_ec_ff._is_modp_ring(R):
             raise NotImplementedError("elliptic curves over %s are not available in Sagebrush yet" % (R,))
@@ -4132,19 +4143,49 @@ class _PeriodLattice:
         self._E = E
 
     def omega(self, prec=None):
-        """The real period of a global minimal model times the number of
-        components of E(R) (Cremona's Omega in the BSD formula).
+        """The least positive real period of this model's invariant
+        differential times the number of components of E(R), in
+        RealField(prec) (53 bits by default), correctly rounded from the
+        engine's balls.  It is of the model itself: a model scaled by u
+        (a_i -> u^i a_i) has its period divided by u, as in Sage.
 
         EXAMPLES::
 
-            sage: EllipticCurve('11a1').period_lattice().omega()  # abs tol 1e-12
+            sage: EllipticCurve('11a1').period_lattice().omega()
             1.26920930427955
-            sage: EllipticCurve('37a1').period_lattice().omega()  # abs tol 1e-12
+            sage: EllipticCurve('37a1').period_lattice().omega()
             5.98691729246392
+            sage: EllipticCurve([-16, 0]).period_lattice().omega(), EllipticCurve([-1, 0]).period_lattice().omega(100)
+            (2.62205755429212, 5.2441151085842396209296791798)
+            sage: EllipticCurve([-1, 0]).base_extend(RR).period_lattice().omega()
+            5.24411510858424
+
+        Two real roots 2^-199 apart (Sage 10.10's value of this model over
+        RealField(1024), rounded to RR, is 5.20203938628368e-58)::
+
+            sage: A = 2^400; EllipticCurve([0, A - 2, 0, 1 - 2*A, A - 1]).period_lattice().omega()  # sagebrush only
+            5.20203938628368e-58
         """
         import _sage_ec as _ec
-        from sage_all import RR
-        return RR(_ec.real_period(self._E.minimal_model()._a))
+        from fractions import Fraction
+        # (Sage's int(prec): 53/2 is 26, RR(53.7) is 53; text is refused)
+        if isinstance(prec, (str, bytes)):
+            raise TypeError("an integer is required")
+        p = 53 if prec is None else int(prec)
+        if not 1 <= p <= 9223372036854775551:
+            raise ValueError("prec (=%s) must be >= 1 and <= 9223372036854775551" % (prec,))
+        a, k = self._integral_model()
+        return _ec.real_period_rounded(a, p, Fraction(2) ** k)
+
+    def _integral_model(self):
+        """(a, k): an integral model a_i' = 2^(i k) a_i of the curve (exact;
+        the coefficients of a curve over RR are dyadic) and k, so that
+        Omega_E = 2^k Omega_E'."""
+        from fractions import Fraction
+        a = [Fraction(c) if isinstance(c, int) else Fraction(c.exact_rational()) for c in self._E._a]
+        # (each denominator is 2^e, cleared by 2^(i k) once i k >= e)
+        k = max(-(-(c.denominator.bit_length() - 1) // i) for i, c in zip((1, 2, 3, 4, 6), a))
+        return [int(c * 2 ** (i * k)) for i, c in zip((1, 2, 3, 4, 6), a)], k
 
     def __repr__(self):
         return "Period lattice associated to %r" % (self._E,)
@@ -4808,6 +4849,11 @@ def _is_RR(R):
     return type(R).__name__ == "_RealField"
 
 
+# (Sage's classes of complex values, in its TypeError for ZZ: CDF's, else
+# ComplexField's)
+_COMPLEX_CLASS = {"ComplexDoubleElement": "sage.rings.complex_double.ComplexDoubleElement"}
+
+
 def EllipticCurve(x, y=None):
     """EllipticCurve([a1, a2, a3, a4, a6]), EllipticCurve([a4, a6]) or a
     Cremona label of conductor < 1000 ('389a1', '11a').
@@ -4835,7 +4881,55 @@ def EllipticCurve(x, y=None):
         # EllipticCurve(R, [a1, ...]): over QQ/ZZ below, over GF(p)/Zmod(p) in _sage_ec_ff
         from _sage_poly import QQ, ZZ
         if x is QQ or x is ZZ:
-            x, y = y, None
+            # (the field given: a real coefficient is QQ's, as QQ(RR(0.5)) is
+            # 1/2; a Python float, RDF's and another precision's too, as
+            # QQ(float(-1)) is -1; a complex one is Sage's TypeError, never
+            # a curve over CC)
+            import _sage_real
+            # (each coefficient in turn, as Sage converts them: an RDF
+            # infinity before a complex one is an OverflowError)
+            out = []
+            for t in y:
+                if isinstance(t, complex) or type(t).__name__ in ("ComplexNumberMP", "ComplexDoubleElement"):
+                    if x is QQ:
+                        raise TypeError("unable to convert %s to a rational" % (t,))
+                    cls = "complex" if type(t) is complex else _COMPLEX_CLASS.get(type(t).__name__, "sage.rings.complex_mpfr.ComplexNumber")
+                    raise TypeError("unable to coerce <class '%s'> to an integer" % cls)
+                if isinstance(t, float) and (t != t or t in (float("inf"), float("-inf"))):
+                    # (Sage's errors: QQ's ValueError, ZZ's int() error)
+                    if x is QQ:
+                        raise ValueError("cannot convert NaN or infinity to rational number")
+                    int(t)
+                if x is ZZ:
+                    # (a non-integral value at its place, with Sage's error:
+                    # EllipticCurve(ZZ, [1/2, RDF(inf)]) is the rational's)
+                    import _sage_lang
+                    from fractions import Fraction
+                    if isinstance(t, Fraction) and not isinstance(t, int) and t.denominator != 1:
+                        if type(t) is Fraction:
+                            # (Python's own fraction: Sage's coercion message)
+                            raise TypeError("unable to coerce <class 'fractions.Fraction'> to an integer")
+                        raise TypeError("no conversion of this rational to integer")
+                    if isinstance(t, _sage_real.RealNumberMP):
+                        # (another precision's real, its infinities and NaN
+                        # included, is RR's error)
+                        try:
+                            integral = t == int(t)
+                        except (ValueError, OverflowError):
+                            integral = False
+                        if not integral:
+                            raise TypeError("Attempt to coerce non-integral RealNumber to Integer")
+                    elif isinstance(t, float) and t == t and t != int(t):
+                        if isinstance(t, _sage_lang.RealNumber):
+                            raise TypeError("Attempt to coerce non-integral RealNumber to Integer")
+                        raise TypeError("cannot convert non-integral float to integer")
+                # (another precision's real only over QQ: over ZZ it is
+                # refused below, as before)
+                out.append(QQ(t) if isinstance(t, float) or (x is QQ and isinstance(t, _sage_real.RealNumberMP)) else t)
+            x, y = out, None
+        elif _is_RR(x):
+            import _sage_ec_rr
+            return _sage_ec_rr.elliptic_curve(y)
         else:
             import _sage_ec_ff
             return _sage_ec_ff.elliptic_curve(x, y)
@@ -4848,6 +4942,23 @@ def EllipticCurve(x, y=None):
             if isinstance(t, (_sage_ff.IntegerMod, _sage_ff.FiniteFieldElement)):
                 import _sage_ec_ff
                 return _sage_ec_ff.elliptic_curve(t.parent(), x)
+        # a real coefficient: the curve over its field, as Sage infers it
+        # (RR when any coefficient is in RR, the field the others coerce to;
+        # a complex one makes it a curve over CC, not available yet)
+        import _sage_lang
+        for t in x:
+            if isinstance(t, complex) or type(t).__name__ in ("ComplexNumberMP", "ComplexDoubleElement"):
+                P = t.parent() if hasattr(t, "parent") else "Complex Field with 53 bits of precision"
+                raise NotImplementedError("elliptic curves over %s are not available in Sagebrush yet" % (P,))
+        if any(isinstance(t, _sage_lang.RealNumber) for t in x):
+            import _sage_ec_rr
+            return _sage_ec_rr.elliptic_curve(x)
+        for t in x:
+            if type(t) is float:
+                raise TypeError("R (=<class 'float'>) must be a commutative ring")
+            if isinstance(t, float) or type(t).__name__ in ("RealNumberMP", "_RealLiteralMP"):
+                P = t.parent()
+                raise NotImplementedError("elliptic curves over %s are not available in Sagebrush yet" % (P,))
     if isinstance(x, str):
         lab = x.strip()
         if _re.fullmatch(r"\d+[a-z]+", lab):

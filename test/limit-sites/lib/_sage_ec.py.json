@@ -49,6 +49,21 @@
   "owner": "elliptic curves/modular arithmetic",
   "row": "inv-29"
  },
+ "lib/_sage_ec.py :: real_period_rounded :: past them the period is refused (NotImplementedError), never a rounded #0": {
+  "class": "coverage",
+  "owner": "elliptic curves/modular arithmetic",
+  "reason": "the real period past the 4096 bits of the engine's balls, and curves and points over CC: not available yet (Sage computes them)"
+ },
+ "lib/_sage_ec.py :: real_period_rounded :: raise NotImplementedError(\"the real period at %d bits is not available in Sagebrush yet (the engine's balls take at most %d)\" % (prec, top)) #0": {
+  "class": "coverage",
+  "owner": "elliptic curves/modular arithmetic",
+  "reason": "the real period past the 4096 bits of the engine's balls, and curves and points over CC: not available yet (Sage computes them)"
+ },
+ "lib/_sage_ec.py :: real_period_rounded :: raise NotImplementedError(\"the real period of %s is not decided within the engine's %d bits (%s); this is not available in Sagebrush yet\" % (list(a), top, why)) #0": {
+  "class": "coverage",
+  "owner": "elliptic curves/modular arithmetic",
+  "reason": "the real period past the 4096 bits of the engine's balls, and curves and points over CC: not available yet (Sage computes them)"
+ },
  "lib/_sage_ec.py :: saturated_generators :: def saturated_generators(a, pts, bad, aps, torsion=(), max_prime=None, odd_only=False): #0": {
   "class": "3",
   "owner": "elliptic curves/modular arithmetic",

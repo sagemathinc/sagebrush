@@ -40,7 +40,7 @@ def plot(E, xmin=None, xmax=None, components='both', **args):
     def f2(z):
         return (-(a1 * z + a3) - math.sqrt(abs(dz(z)))) / 2
 
-    r = roots(d)
+    r = _division_roots(E) or roots(d)
     if components == 'bounded' and len(r) == 1:
         raise ValueError("no bounded component for this curve")
     if isinstance(xmin, (tuple, list)):
@@ -130,6 +130,9 @@ def plot(E, xmin=None, xmax=None, components='both', **args):
             # (Sage's generate_plot_points: no points over a reversed range, so
             # the line is empty, as plot(E, xmin=25, xmax=26)'s bounded part)
             return []
+        if a == b:
+            # (a range that ends at a root: Sage's generate_plot_points)
+            raise ValueError("plot start point and end point must be different")
         xs, ys = adaptive_sample(f, a, b, plot_points, adaptive_tolerance, adaptive_recursion)
         return [(x, y) for x, y in zip(xs, ys) if y is not None]
     for a, b, shape in I:
@@ -145,3 +148,62 @@ def plot(E, xmin=None, xmax=None, components='both', **args):
             g += line(v, **args)
             g += line(w, **args)
     return g
+
+
+def _division_roots(E):
+    """The real roots, ascending, of 4x^3 + b2 x^2 + 2 b4 x + b6 from the
+    exact b-invariants (a curve over RR: its RR values), each the double
+    nearest the root, as Sage's roots over RR: a root at 2 is 2.0, so a
+    range that ends there does not reach past it.  None when a root is not
+    determined to a double's precision in the fixed point (a tiny root
+    that is not exact, a double root), or past the doubles: then the
+    floating-point roots."""
+    from fractions import Fraction
+    from math import lcm
+    import _sage_ec
+    b = [Fraction(v) if isinstance(v, int) else Fraction(v.exact_rational()) for v in E.b_invariants()[:3]]
+    c = [Fraction(4), b[0], 2 * b[1], b[2]]
+    den = lcm(*(t.denominator for t in c))
+    c0, c1, c2, c3 = (int(t * den) for t in c)
+    disc = 18 * c0 * c1 * c2 * c3 - 4 * c1 ** 3 * c3 + c1 * c1 * c2 * c2 - 4 * c0 * c2 ** 3 - 27 * c0 * c0 * c3 * c3
+    if disc == 0:
+        return None
+    import math
+    # (the fixed point's precision doubled until each root is exact or
+    # known to 64 bits: a root at 2^-201 needs more than 200)
+    K = _sage_ec._K
+    while True:
+        X = list(reversed(_sage_ec._real_roots_fixed((c0, c1, c2, c3), K))) if disc > 0 else [_sage_ec._real_root_fixed((c0, c1, c2, c3), K)]
+        one = 1 << K
+        g = lambda t, one=one: ((c0 * t + c1 * one) * t + c2 * one * one) * t + c3 * one ** 3
+        if all(t.bit_length() >= 64 or g(t) == 0 for t in X) or K >= 4096:
+            break
+        K *= 2
+    out = []
+    for t in X:
+        gt = g(t)
+        if t.bit_length() < 64 and gt != 0:
+            return None
+        try:
+            d = t / one
+        except OverflowError:
+            return None
+        if gt != 0:
+            # the root is strictly between t and t + 1 (in units 2^-K): where
+            # a midpoint between doubles falls there, the polynomial's sign
+            # at it says on which side the root is (rounding t itself would
+            # take a root just above a midpoint down)
+            lo, hi = Fraction(t, one), Fraction(t + 1, one)
+            for e in (math.nextafter(d, -math.inf), math.nextafter(d, math.inf)):
+                m = (Fraction(d) + Fraction(e)) / 2
+                if lo <= m < hi:
+                    gm = ((c0 * m + c1) * m + c2) * m + c3
+                    if gm == 0:
+                        d = d if math.frexp(d)[0] * 2 ** 53 % 2 == 0 else e
+                    else:
+                        # (m below the root when g(m) has g(t)'s sign)
+                        below = (gm > 0) == (gt > 0)
+                        d = max(d, e) if below else min(d, e)
+                    break
+        out.append(d)
+    return out
