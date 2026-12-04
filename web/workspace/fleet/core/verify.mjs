@@ -10,6 +10,7 @@ import { checkPublicKey, keyId, verifyStrict } from "./ed25519.mjs";
 import { open, opened, parseEnvelope } from "./envelope.mjs";
 import { deviceKey, leaseKeyAt, requireTier, serviceKeyAt } from "./chain.mjs";
 import { bodyValidator } from "./schemas.mjs";
+import { checkNetworks } from "./host-message.mjs";
 
 const B32 = "abcdefghijklmnopqrstuvwxyz234567";
 const TEN_MIN = 10 * 60_000;
@@ -232,6 +233,13 @@ export function narrowsOnly(prev, next) {
     for (const s of a.workspace) if (!p.workspace.some((q) => q.path === s.path && (q.access === "write" || s.access === "read"))) return false;
   }
   if (!sub(next.tags.map((t) => t.tag), prev.tags.map((t) => t.tag))) return false;
+  // (a network's topology: full to star narrows; star to full, or a star with another hub, widens: the new hub, or
+  //  every spoke, gains pairs it didn't have)
+  const pt = new Map(prev.tags.map((t) => [t.tag, t]));
+  for (const t of next.tags) {
+    const p = pt.get(t.tag);
+    if ((p.topology ?? "full") === "star" && (t.topology !== "star" || t.hub?.host !== p.hub.host || t.hub?.agent !== p.hub.agent)) return false;
+  }
   const ps = new Map(prev.subscriptions.map((s) => [s.sub, s]));
   for (const s of next.subscriptions) {
     const p = ps.get(s.sub);
@@ -269,7 +277,11 @@ export async function verifyGrant(bytes, ctx) {
   if (g.not_after_ms !== null && g.not_after_ms <= g.not_before_ms) refuse("bad_form", "an empty lifetime");
   inForce(g, ctx.now);
   const tags = new Set();
-  for (const t of g.tags) { if (tags.has(t.tag)) refuse("bad_form", "a tag twice"); tags.add(t.tag); }
+  for (const t of g.tags) {
+    if (tags.has(t.tag)) refuse("bad_form", "a tag twice");
+    tags.add(t.tag);
+  }
+  checkNetworks(g);
   const agents = new Set();
   for (const a of g.agents) {
     if (agents.has(a.agent)) refuse("bad_form", "an agent twice");

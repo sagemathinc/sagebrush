@@ -20,7 +20,7 @@ export {
   HOST_CANDIDATES_TYPE, FLEET_LISTEN_PORT, CANDIDATES_MAX, SEALED_RECIPIENTS_MAX, ADDR_MAX, CANDIDATES_LIFE_MS, SEALED_PLAIN_MAX, HOST_CANDIDATES_MAX,
   parseAddr, parseIp, sealHostCandidates, openHostCandidates, usableCandidates, dialAllowed,
 } from "./candidates.mjs";
-export { HOST_MESSAGE_TYPE, MESSAGE_TEXT_MAX, MESSAGE_LIFE_MS, MESSAGE_RATE_PER_MIN, verifyHostMessage, checkAgentMessage } from "./host-message.mjs";
+export { HOST_MESSAGE_TYPE, MESSAGE_TEXT_MAX, MESSAGE_LIFE_MS, MESSAGE_RATE_PER_MIN, signHostMessage, verifyHostMessage, checkAgentMessage, checkAgentRights, pairAllowed } from "./host-message.mjs";
 export {
   FLEET_HEAD_TYPE, RECEIPT_LIFE_MS, RECEIPT_SKEW_MS, RECEIPT_AGE_MS, FRESHNESS_DEADLINE_MS, FRESHNESS_CONTROL_EVENTS, verifyFleetHead, finalizeFleetHead, freshInit, freshness,
 } from "./fleet-head.mjs";

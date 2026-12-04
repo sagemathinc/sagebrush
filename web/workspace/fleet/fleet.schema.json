@@ -1769,8 +1769,31 @@
         },
         "name": {
           "$ref": "#/$defs/name"
+        },
+        "topology": {
+          "enum": [
+            "full",
+            "star"
+          ]
+        },
+        "hub": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "host",
+            "agent"
+          ],
+          "properties": {
+            "host": {
+              "$ref": "#/$defs/id"
+            },
+            "agent": {
+              "$ref": "#/$defs/id"
+            }
+          }
         }
-      }
+      },
+      "$comment": "Amended Dec 3 2026: a tag is a network of agents, and topology says who in it may message whom. \"full\" (or absent, as before) lets every member message every other; \"star\" lets a member message only the hub, and the hub any member, so spoke to spoke is refused. hub names the hub by its host AND its agent (an agent id alone can't say where it lives, and the same id on another host never stands in for it); it is present exactly when topology is \"star\". The hub may live on another host (a master on one machine, workers on others): when hub.host is this grant's host, hub.agent must be one of this grant's agents and carry the tag, otherwise only the ids' forms can be checked here. Every host that carries the tag must carry the identical {topology, hub}: two grants that define it differently admit no pair through it. An entry without topology and hub has the same canonical bytes as before. Narrowing: full to star narrows; star to full, another hub (host or agent), or a new tag widens."
     },
     "host-cert": {
       "type": "object",
