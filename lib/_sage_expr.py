@@ -387,8 +387,8 @@ def _implied_offset(e, strict, offset=True):
     constants c > 0 and k, with k > 0, or k = 0 and the assumption at least as strict.  So assume(x > 1) gives
     x > 0, x >= 1, 2*x > 1 and -x < 0, assume(x > y) gives x - y > 0, and assume(x >= 1) does not give x > 1.  It is
     sound, not complete: what needs two assumptions at once, or a nonlinear step (x^2 > 1 from x > 1), stays False,
-    as an undecided relation is in Sage.  With offset=False, k must be 0: the rule for several variables, as
-    Sage decides them (x > y gives pi*x > pi*y, and x >= y + 1 does not give x > y)."""
+    as an undecided relation is in Sage.  With offset=False (several variables), k must be 0 unless c is
+    irrational, as Sage decides them: x > y gives pi*x > pi*y and pi*(x - y) + 1 > 0, not x + 1 > y."""
     for r in _ASSUMPTIONS:
         if not isinstance(r, Expression) or not r.is_relational():
             continue
@@ -412,7 +412,10 @@ def _implied_offset(e, strict, offset=True):
             sk = _const_sign(k)
         except (ValueError, TypeError, ArithmeticError, NotImplementedError):
             continue
-        if sk is not None and ((offset and sk > 0) or (sk == 0 and (strict_f or not strict))):
+        # (an offset counts in several variables only for an irrational multiple, as Sage decides:
+        # pi*(x - y) + 1 > 0 from x > y, not 2*(x - y) + 1 > 0)
+        off = offset or _call("number", c._s)[0] != "q"
+        if sk is not None and ((off and sk > 0) or (sk == 0 and (strict_f or not strict))):
             return True
     return False
 
@@ -5907,8 +5910,10 @@ def solve(f, *args, **kw):
         vs = [w for a in args for w in (a if isinstance(a, (list, tuple)) else [a])]
         if vs:
             cs = []
-            # (a fresh name: never one of the unknowns, so solve(True, c1, y) doesn't give c1 == c1)
-            taken = {str(v) for v in vs}
+            # (a fresh name: never one of the unknowns, so solve(True, c1, y) doesn't give c1 == c1, nor a
+            # variable an assumption names, whose facts it would inherit)
+            taken = {str(v) for v in vs} | {n for r in _ASSUMPTIONS if isinstance(r, Expression) for n in r._names()}
+            taken |= {str(r._v) for r in _ASSUMPTIONS if isinstance(r, _Feature)}
             for v in vs:
                 _ARBITRARY[0] += 1
                 while "c%d" % _ARBITRARY[0] in taken:
