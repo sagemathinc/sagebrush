@@ -136,6 +136,16 @@ def aggregate(sess, call, args):
 
 def _fun(sess, path, v):
     """match.fun(FUN): the builtin's name."""
+    name = _fun_name(sess, path, v)
+    if name == "eigen":
+        # (eigen's list result goes through R's per-group simplification and its errors through each group, which
+        # Rill doesn't reproduce: as soon as FUN is found, before any extra argument is forced, the error track/r
+        # gave when eigen was missing, in its shape: no call, no frame of its own; #3593)
+        raise RError("object 'eigen' not found (R has it: aggregate(FUN = eigen) is not implemented in Sagebrush yet)")
+    return name
+
+
+def _fun_name(sess, path, v):
     from .eval import _later
     if v is MISSING:
         raise _error('argument "FUN" is missing, with no default', path.head, path.frames("match.fun"))

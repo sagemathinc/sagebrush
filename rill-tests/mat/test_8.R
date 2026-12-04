@@ -119,3 +119,10 @@ tryCatch(with(list(f = eigen), outer(matrix(1), 1, f)), error = function(e) 42)
 tryCatch(with(list(), { f <- eigen; outer(matrix(1), 1, f) }), error = function(e) 42)
 `dim<-.eigen` <- function(x, value) stop("dimension rejected")
 tryCatch(outer(1, 1, eigen), error = function(e) 42)
+#-- eigen-aggregate-fun
+tryCatch(aggregate(c(7, 8, 9), list(c(1, 2, 2)), eigen), error = function(e) 42)
+tryCatch(aggregate(x ~ g, data.frame(x = c(7, 8, 9), g = c(1, 2, 2)), eigen), error = function(e) 42)
+marker <- 0
+tryCatch(aggregate(8:9, list(c(1, 1)), eigen, EISPACK = { marker <<- 1; TRUE }), error = function(e) 42)
+tryCatch(aggregate(8:9, list(c(1, 1)), eigen, only.values = { marker <<- 1; TRUE }), error = function(e) 42)
+marker

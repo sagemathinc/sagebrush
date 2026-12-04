@@ -209,6 +209,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 42\n[1] 42\n[1] 42\n[1] 42\n[1] 42\n[1] 42\n[1] 42\n[1] 42\n"
+  },
+  {
+   "id": "eigen-aggregate-fun",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 42\n[1] 42\n[1] 42\n[1] 42\n[1] 0\n"
   }
  ],
  "file": "rill-tests/mat/test_8.R",
