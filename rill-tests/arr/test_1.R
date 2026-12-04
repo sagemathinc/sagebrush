@@ -117,3 +117,11 @@ x <- 1; array(dimnames = {x <- 2; NULL}, data = x, dim = 2)
 x <- 1; matrix(ncol = {x <- 2; 2}, data = x)
 #-- mat-force-order-effects
 matrix(ncol = {cat("C"); 2}, nrow = {cat("R"); 1}, data = {cat("A"); 1})
+#-- arr-max-print-one-dim
+options(max.print = 3); print(array(1:8, 8)); array(c(2.5, 1, 7, 4, 3), 5); array(1:4, 4); array(1:3, 3)
+#-- arr-max-print-one-dim-names
+options(max.print = 3); array(1:8, 8, list(letters[1:8])); array(c("x", "y", "z", "w", "v"), 5)
+#-- arr-max-print-zero
+options(max.print = 1); array(1:3, 3); array(1:2, 2, list(c("a", "b")))
+#-- arr-max-print-slices-fit
+options(max.print = 3); array(1:3, c(1, 1, 3)); options(max.print = 8); array(1:8, c(2, 2, 2))

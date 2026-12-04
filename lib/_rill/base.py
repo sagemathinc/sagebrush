@@ -1108,6 +1108,18 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1):
     if atomic and len(v.data) > limit + 1:
         _print_prefix(sess, v, opts, limit)
         return
+    if isinstance(v, RVector) and v.attrs and "dim" in v.attrs and len(v.attrs["dim"].data) != 2:
+        # (an array of one extent past max.print prints as its vector does, names from its dimnames, R 4.5.3; one of
+        # three and more extents is cut by rows and slices, which isn't printed yet)
+        if len(v.attrs["dim"].data) == 1 and len(v.data) > limit + 1:
+            dn = v.attrs.get("dimnames")
+            if dn is not None and dn.attrs and "names" in dn.attrs:
+                raise NotSupported("printing an array with named dimnames past max.print")
+            names = NULL if dn is None else dn.data[0]
+            _print_prefix(sess, RVector(v.type, v.data, None if names is NULL else {"names": names}), opts, limit)
+            return
+        if len(v.attrs["dim"].data) > 2 and len(v.data) > limit:
+            raise NotSupported("printing an array longer than max.print")
     with _print_reservation(v):
         if fmt.print_value(v, sess.write_out, opts) is None:
             raise NotSupported("printing this value")

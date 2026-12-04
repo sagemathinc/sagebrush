@@ -291,6 +291,19 @@ test("all.equal() refuses a NaN or NA tolerance or scale", () => {
   }
 });
 
+// (the automatic Codex review of #3580) R cuts an array of three and more extents past max.print by rows and
+// slices; Rill refuses it rather than print every value
+test("an array of three and more extents past max.print is refused, not printed whole", () => {
+  for (const src of ["options(max.print = 3); print(array(1:8, c(2, 2, 2)))",
+                     "options(max.print = 3); array(1:4, c(2, 1, 2))",
+                     "options(max.print = 5); array(1:12, c(2, 3, 2))"]) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, /doesn't support printing an array longer than max\.print yet/, src);
+  }
+});
+
 test("§9: through the CLI too, each variant prints nothing to stdout and makes no file", () => {
   const dir = mkdtempSync(join(tmpdir(), "rill-variants-"));
   try {
