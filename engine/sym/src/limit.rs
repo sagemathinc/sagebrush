@@ -267,6 +267,37 @@ fn has_infinity(e: &Expr) -> bool {
     e.is_infinite() || e.is_const(Const::Undefined) || e.children().iter().any(has_infinity)
 }
 
+/// Small enough for the trigonometric identities to be tried: a bounded size, and no integer power past a small
+/// exponent on anything but a bare symbol (sin(u)^n is expanded through (1 - cos(u)^2)^(n/2)).
+fn identity_rewrite_small(e: &Expr) -> bool {
+    const MAX_SIZE: usize = 200;
+    const MAX_EXPONENT: i64 = 16;
+    fn powers_ok(e: &Expr) -> bool {
+        if let Kind::Pow(b, p) = &e.kind {
+            if b.as_sym().is_none() {
+                match p.as_i64() {
+                    Some(k) if k.abs() <= MAX_EXPONENT => {}
+                    Some(_) => return false,
+                    None if p.as_int().is_some() => return false,
+                    None => {}
+                }
+            }
+        }
+        e.children().iter().all(powers_ok)
+    }
+    crate::simplify::size(e) <= MAX_SIZE && powers_ok(e)
+}
+
+/// A negative power of something zero, or that the trigonometric identities reduce to zero.
+fn divides_by_zero(e: &Expr) -> bool {
+    if let Kind::Pow(b, p) = &e.kind {
+        if p.as_num().is_some_and(|n| n.is_negative()) && (b.is_zero() || crate::simplify::simplify_trig(b).is_zero()) {
+            return true;
+        }
+    }
+    e.children().iter().any(divides_by_zero)
+}
+
 fn lim(e: &Expr, x: &str, a: &Expr, dir: Dir, depth: u32) -> R<Expr> {
     sagebrush_interrupt::check();
 
@@ -349,8 +380,14 @@ fn lim(e: &Expr, x: &str, a: &Expr, dir: Dir, depth: u32) -> R<Expr> {
                     Err(err) => {
                         // (terms that have no limit apart can have one together: sin(x)^2 + cos(x)^2 is 1, as Sage
                         // finds; tried once, the identities simplified, before the term's refusal stands)
+                        // (only for a small sum of small powers: the identities expand f(u)^n, far too slow for a
+                        // large n; and never when a denominator is, or the identities make it, identically zero:
+                        // the sum is then undefined, not the rewritten form's limit)
+                        if !identity_rewrite_small(e) || divides_by_zero(e) {
+                            return Err(err);
+                        }
                         let s = crate::simplify::simplify_trig(e);
-                        if s != *e {
+                        if s != *e && (has_infinity(e) || !has_infinity(&s)) {
                             return lim(&s, x, a, dir, depth + 1).map_err(|_| err);
                         }
                         return Err(err);

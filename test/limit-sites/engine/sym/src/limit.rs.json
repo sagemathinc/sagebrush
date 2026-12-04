@@ -1,0 +1,22 @@
+{
+ "engine/sym/src/limit.rs :: identity_rewrite_small :: const MAX_EXPONENT: i64 = 16; #0": {
+  "class": "coverage",
+  "owner": "symbolic calculus",
+  "reason": "the limit of a sum whose terms have no limit apart: the trigonometric-identity rewrite is only tried on a small sum of small integer powers (it expands f(u)^n); past that the sum keeps the terms' own refusal, as before the rewrite existed, never a wrong value; not a resource cap"
+ },
+ "engine/sym/src/limit.rs :: identity_rewrite_small :: const MAX_SIZE: usize = 200; #0": {
+  "class": "coverage",
+  "owner": "symbolic calculus",
+  "reason": "the limit of a sum whose terms have no limit apart: the trigonometric-identity rewrite is only tried on a small sum of small integer powers (it expands f(u)^n); past that the sum keeps the terms' own refusal, as before the rewrite existed, never a wrong value; not a resource cap"
+ },
+ "engine/sym/src/limit.rs :: powers_ok :: Some(k) if k.abs() <= MAX_EXPONENT => {} #0": {
+  "class": "coverage",
+  "owner": "symbolic calculus",
+  "reason": "the limit of a sum whose terms have no limit apart: the trigonometric-identity rewrite is only tried on a small sum of small integer powers (it expands f(u)^n); past that the sum keeps the terms' own refusal, as before the rewrite existed, never a wrong value; not a resource cap"
+ },
+ "engine/sym/src/limit.rs :: powers_ok :: crate::simplify::size(e) <= MAX_SIZE && powers_ok(e) #0": {
+  "class": "coverage",
+  "owner": "symbolic calculus",
+  "reason": "the limit of a sum whose terms have no limit apart: the trigonometric-identity rewrite is only tried on a small sum of small integer powers (it expands f(u)^n); past that the sum keeps the terms' own refusal, as before the rewrite existed, never a wrong value; not a resource cap"
+ }
+}
