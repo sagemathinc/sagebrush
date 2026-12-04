@@ -161,12 +161,18 @@ def range_(sess, call, args):
         if f is not None:
             return f
     if any(has_class(v, "Date") for name, v in args if name not in ("na.rm", "finite")):
-        if [name for name, _ in args if name != "na.rm"][:1] == ["finite"] and any(
-                _is_factor_value(v) for _, v in args):
-            # (finite = written before a Date, a factor among the arguments: R 4.5.3 keeps an infinite day,
-            # range(finite = TRUE, as.Date(Inf), na.rm = factor("x")); refused, as before factors' na.rm was read)
-            raise NotSupported("range() of a Date after finite =, with a factor argument")
         from . import dates
+        if [name for name, _ in args if name != "na.rm"][:1] == ["finite"]:
+            # (finite = written before the Dates is their na.rm, na.rm = itself ignored: R 4.5.3,
+            # range(finite = TRUE, as.Date(c(0, NA, Inf))) keeps the infinite day and drops the NA)
+            fin = _arg(args, "finite")
+            data = [(name, v) for name, v in args if name not in ("na.rm", "finite")]
+            if (any(_is_factor_value(v) for _, v in args) or not has_class(data[0][1], "Date")
+                    or not (isinstance(fin, RVector) and fin.type == "logical" and not fin.attrs
+                            and len(fin.data) == 1 and fin.data[0] is not None)
+                    or not any(e is not None and e == e for _, v in data if isinstance(v, RVector) for e in v.data)):
+                raise NotSupported("range() of a Date after this finite =")
+            return dates.range_(sess, call, data + [("na.rm", fin)])
         return dates.range_(sess, call, args)
     finite = _flag(_arg(args, "finite"), "finite", call)
     vals = [(None, v) for name, v in args if name not in ("na.rm", "finite")]
