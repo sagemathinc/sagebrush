@@ -556,14 +556,22 @@ class GenericGraph:
         n = len(vs)
         _sq_shape(n)
         rows = [[0] * n for _ in range(n)]
+        used = False
         for u in vs:
             for v, l in self._adj[u].items():
                 if l is None:
                     if default_weight is None:
                         raise ValueError("cannot find the weight of (%r, %r, None). Consider setting parameter 'default_weight'" % (u, v))
                     l = default_weight
+                    used = True
                 rows[idx[u]][idx[v]] = l
-        return _sa().matrix(rows)
+        M = _sa().matrix(rows)
+        if used and hasattr(default_weight, "parent"):
+            # (over the default weight's ring too: QQ(2) keeps QQ, as Sage's)
+            R = (M.base_ring()(0) + default_weight).parent()
+            if R is not M.base_ring():
+                M = M.change_ring(R)
+        return M
 
     def laplacian_matrix(self, weighted=None, vertices=None, **kwds):
         """D - A, the degrees on the diagonal: weighted by the edge labels for a
@@ -596,7 +604,9 @@ class GenericGraph:
         default_weight = kwds.pop("default_weight", None)
         if weighted is None:
             weighted = bool(self._weighted)
-        A = self.weighted_adjacency_matrix(vertices=vertices, default_weight=default_weight) if weighted else self.adjacency_matrix(vertices=vertices)
+        # (default_weight passed on only when given: a subclass's weighted_adjacency_matrix keeps its own default)
+        wkw = {} if default_weight is None else {"default_weight": default_weight}
+        A = self.weighted_adjacency_matrix(vertices=vertices, **wkw) if weighted else self.adjacency_matrix(vertices=vertices)
         n = A.nrows()
         if self.is_directed() and indegree:
             deg = [sum(A[k, i] for k in range(n)) for i in range(n)]
