@@ -156,6 +156,9 @@ try {
   ok(c.status === 1 && /to install into .*: node bun deno uv python rust pnpm pydeps chrome/.test(c.stdout), `--check on an empty tools dir: everything to install, nothing installed (${c.stdout.trim()})`);
   ok(bs(["--check"], { SAGEBRUSH_TOOLS: empty, SAGEBRUSH_NEED_GB: "999999" }).stderr.includes("GB free"), "too little disk is said before anything is installed");
   ok(bs(["--frob"]).status === 2, "a bad argument is refused");
+  // (CI's CPython build by the host's glibc: Debian 12's 2.36 takes 22.04's, which needs 2.35; 2.39 and newer 24.04's)
+  const pick = (g) => bs(["--python-build", g]).stdout.trim();
+  ok(pick("2.36") === "22.04" && pick("2.35") === "22.04" && pick("2.39") === "24.04" && pick("2.43") === "24.04" && pick("2.34") === "" && pick("x") === "", "CI's CPython build is chosen by the host's glibc; too old a glibc falls back to uv's");
   // (CI's CPython has a shared libpython: its library path is set as soon as it's unpacked, before anything runs it or
   //  the venv made from it, and from the start when it already is)
   const bsText = readFileSync(join(ROOT, "scripts/bootstrap.sh"), "utf8");

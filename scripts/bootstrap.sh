@@ -16,8 +16,18 @@ ROOT=$PWD
 # shellcheck source=../ci/toolchain.env
 . ci/toolchain.env
 T=${SAGEBRUSH_TOOLS:-$HOME/.cache/sagebrush/tools}
+# (which Ubuntu's build of CI's CPython this glibc runs: the newest whose glibc it has, or none)
+ci_python_ubuntu() {
+  local v=$1 major minor
+  major=${v%%.*}; minor=${v#*.}; minor=${minor%%.*}
+  [[ "$major" =~ ^[0-9]+$ && "$minor" =~ ^[0-9]+$ ]] || return 0
+  if ((major > 2 || (major == 2 && minor >= 39))); then echo 24.04
+  elif ((major == 2 && minor >= 35)); then echo 22.04; fi
+}
+host_glibc() { getconf GNU_LIBC_VERSION 2> /dev/null | awk '{print $2}'; }
 CHECK=0
 case "${1:-}" in
+  --python-build) ci_python_ubuntu "${2:-}"; exit 0 ;;
   --check) CHECK=1 ;;
   --env) echo "$T/env.sh"; exit 0 ;;
   "") ;;
@@ -159,8 +169,13 @@ for t in ${todo[@]+"${todo[@]}"}; do
       # (CI's own CPython build where actions/python-versions has one for this machine, so its bundled libraries are
       #  CI's (expat 2.9.0, not uv's 2.10.0); unpacked, never its setup.sh. Elsewhere uv's, which checks each
       #  CPython download against its own built-in sha256)
-      key=$(echo "$NODE_OS" | tr - _); var="CI_PYTHON_SHA256_$key"; want=${!var:-}
-      case "$os" in Linux) f=python-$PYTHON_VERSION-linux-24.04-${NODE_OS#linux-}.tar.gz ;; *) f=python-$PYTHON_VERSION-$NODE_OS.tar.gz ;; esac
+      if [ "$os" = Linux ]; then
+        ub=$(ci_python_ubuntu "$(host_glibc)")
+        f=python-$PYTHON_VERSION-linux-$ub-${NODE_OS#linux-}.tar.gz; var="CI_PYTHON_SHA256_linux_$(echo "$ub" | tr . _)_${NODE_OS#linux-}"
+      else
+        f=python-$PYTHON_VERSION-$NODE_OS.tar.gz; var="CI_PYTHON_SHA256_$(echo "$NODE_OS" | tr - _)"
+      fi
+      want=${!var:-}
       rm -rf "$T/py" "$T/python-ci"
       if [ -n "$want" ]; then
         curl -fsSL --retry 3 -o "$f" "https://github.com/actions/python-versions/releases/download/$CI_PYTHON_RELEASE/$f"
