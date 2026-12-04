@@ -1430,6 +1430,84 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   check("qedhere-each-proof-its-own", tags(two.h) === 1 && qeds(two.h) === 1, { tags: tags(two.h), qeds: qeds(two.h) });
 }
 
+// ---- length registers met in the text (the census: \textwidth, \linewidth, \columnwidth and \baselineskip were grey
+//      chips and problems in 36% of papers, each the argument of a command the preview didn't read): nothing shown and
+//      nothing said for the length; the command that wasn't read is still said
+{
+  setKatex((src) => src);
+  const run = (body) => new Engine().update("\\documentclass{article}\n\\begin{document}\n" + body + "\n\\end{document}\n");
+  const names = (r) => r.problems.map((p) => p.kind + ":" + p.name);
+  const a = run("A \\textwidth B \\linewidth C \\columnwidth D \\baselineskip E \\tabcolsep F.");
+  check("length-registers-silent", a.chunks.join("").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() === "A B C D E F." && !a.problems.length && !/class="unk"/.test(a.chunks.join("")), [a.chunks.join("").slice(0, 300), names(a)]);
+  const b = run("\\resizebox{\\textwidth}{!}{X}");
+  check("length-registers-the-command-still-said", names(b).includes("command:resizebox") && !names(b).some((n) => /textwidth/.test(n)), names(b));
+  // (an unknown command of a length's look is still said: only LaTeX's own registers are silent)
+  const c = run("\\textwidthx y");
+  check("length-registers-only-latexs", names(c).includes("command:textwidthx"), names(c));
+  // (a register's assignment in the text read whole, as TeX: a number and one unit keyword and its optional space, or a
+  //  register, with plus/minus glue; LaTeX prints AB for each)
+  const txt = (r) => r.chunks.join("").replace(/<[^>]+>/g, "").trim();
+  for (const [k, b] of [["relax", "\\noindent A\\textwidth=10pt\\relax B"], ["space", "\\noindent A\\textwidth=10pt B"], ["glue", "\\noindent A\\parskip 4pt plus 1pt B"],
+    ["register", "\\noindent A\\textwidth=\\linewidth B"], ["true", "\\noindent A\\hsize=3truecm B"],
+    ["dimexpr", "\\noindent A\\textwidth=\\dimexpr.5\\linewidth-2pt\\relax B"], ["glueexpr", "\\noindent A\\parskip=\\glueexpr(1pt+2\\parskip)*3/2\\relax B"]]) {
+    const r = run(b), said = k === "dimexpr" ? ["lengthexpr:textwidth"] : k === "glueexpr" ? ["lengthexpr:parskip"] : [];
+    check("length-registers-assignment-" + k, txt(r) === "AB" && JSON.stringify(names(r)) === JSON.stringify(said), [txt(r), names(r)]);
+  }
+  // (an expression's end: the machine drops its \\relax, so \\dimexpr 10pt\\relax + 2pt B (LaTeX: A+ 2pt B) reads the same as
+  //  \\dimexpr 10pt + 2pt\\relax B: said, never silent)
+  const amb = run("\\noindent A\\textwidth=\\dimexpr 10pt\\relax + 2pt B"), ambg = run("\\noindent A\\parskip=\\glueexpr 10pt\\relax plus 2pt B");
+  // (and in a glue's plus and minus parts: \\parskip=1pt plus \\dimexpr 2pt\\relax + 3pt B, LaTeX: A+ 3pt B)
+  const tailP = run("\\noindent A\\parskip=1pt plus \\dimexpr 2pt\\relax + 3pt B"), tailM = run("\\noindent A\\parskip=1pt minus \\dimexpr 2pt\\relax + 3pt B");
+  check("length-registers-expr-end-said", names(amb).includes("lengthexpr:textwidth") && names(ambg).includes("lengthexpr:parskip")
+    && names(tailP).includes("lengthexpr:parskip") && names(tailM).includes("lengthexpr:parskip"), [names(amb), names(ambg), names(tailP), names(tailM)]);
+  // (the nesting, parentheses and nested expressions together, at most EXPR_DEPTH: past it the assignment isn't read and
+  //  that is said; a nested \\dimexpr doesn't start the count again)
+  const { EXPR_DEPTH } = await import("./engine/render.mjs");
+  const nest = (open, n) => run("\\noindent A\\textwidth=\\dimexpr" + open.repeat(n) + "1pt" + ")".repeat(n) + "\\relax B");
+  const okD = nest("(", EXPR_DEPTH - 1), overD = nest("(", EXPR_DEPTH), mixD = nest("\\dimexpr(", EXPR_DEPTH / 2 + 1);
+  // (in a glue's plus part too: past the depth, refused and said; the amount before it read)
+  const tailD = run("\\noindent A\\parskip=1pt plus \\glueexpr" + "(".repeat(EXPR_DEPTH) + "1pt" + ")".repeat(EXPR_DEPTH) + "\\relax B");
+  const refused = (r) => r.problems.some((p) => p.kind === "expansion" && /nested more than 32 deep/.test(p.name));
+  check("length-registers-expr-depth", EXPR_DEPTH === 32 && txt(okD) === "AB" && !refused(okD) && refused(overD) && refused(mixD) && !names(overD).some((x) => x.startsWith("lengthexpr")) && refused(tailD), [txt(okD), names(okD), names(overD), names(mixD), names(tailD)]);
+  // (a register as an amount: its value isn't kept, so it is said, and the space is none)
+  const kern = run("\\setlength{\\parindent}{20pt}\\noindent A\\kern\\parindent{}B"), hs = run("A\\hspace{\\parindent}B"), vs = run("A\\par\\vspace{-\\baselineskip}B");
+  check("length-registers-amount-said", names(kern).includes("command:parindent") && names(hs).includes("command:parindent") && names(vs).includes("command:baselineskip"), [names(kern), names(hs), names(vs)]);
+  // (scaled or signed, \\kern.5\\parindent and \\kern+\\parindent: said too, as LaTeX gives a 10pt and a 20pt gap; .5pt is
+  //  a written amount, read)
+  const sc = run("\\setlength{\\parindent}{20pt}\\noindent A\\kern.5\\parindent{}B"), sg = run("\\setlength{\\parindent}{20pt}\\noindent A\\kern+\\parindent{}B"), pt = run("\\noindent A\\kern.5pt B");
+  check("length-registers-amount-scaled-signed", names(sc).includes("command:parindent") && names(sg).includes("command:parindent") && !pt.problems.length && /width:0\.50?pt/.test(pt.chunks.join("")), [names(sc), names(sg), names(pt)]);
+  // (a \\dimen register's assignment reads no glue: \\textwidth=300pt Plus 1pt shows "Plus 1pt", as LaTeX prints it; a skip's
+  //  does, whatever the keyword's case)
+  const dg = run("\\noindent\\textwidth=300pt Plus 1pt for the border."), sk = run("\\noindent A\\parskip=3pt Plus 1pt B");
+  check("length-registers-dimen-no-glue", txt(dg) === "Plus 1pt for the border." && !dg.problems.length && txt(sk) === "AB", [txt(dg), txt(sk)]);
+  // (\\the\\textwidth: \\the said, and the text after the register stays, as LaTeX prints A345.0pt10pt B)
+  const th = run("\\noindent A\\the\\textwidth 10pt B"), tht = th.chunks.join("").replace(/<[^>]+>/g, "");
+  check("length-registers-the", names(th).includes("command:the") && /10pt B/.test(tht), [tht, names(th)]);
+  // (\jot and the other standard registers: \Needspace{4\jot} says \Needspace alone)
+  const ns = run("\\Needspace{4\\jot}X");
+  check("length-registers-jot", JSON.stringify(names(ns)) === JSON.stringify(["command:Needspace"]), names(ns));
+}
+
+// ---- control return and control tab (the census: a backslash ending a line, \^^M, was a grey "\r" chip and a problem
+//      in 18% of the papers): each is a space, as plain TeX and LaTeX define \^^M and \^^I, with LF and CRLF ends alike,
+//      and in math KaTeX is given a space. TeX's text for each: "Hello world. Tab there."
+{
+  setKatex((src) => src);
+  const doc = (body, nl) => ["\\documentclass{article}", "\\begin{document}", ...body, "\\end{document}", ""].join(nl);
+  const text = (r) => r.chunks.join("").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  for (const [name, nl] of [["control-return-lf", "\n"], ["control-return-crlf", "\r\n"]]) {
+    const r = new Engine().update(doc(["Hello\\", "world. Tab\\\tthere."], nl));
+    check(name, text(r) === "Hello world. Tab there." && !r.problems.length && !/class="unk"/.test(r.chunks.join("")), [text(r), r.problems]);
+  }
+  // (a citation's note, read by its own path: [1, Hello world], as LaTeX prints it)
+  for (const nl of ["\n", "\r\n"]) {
+    const c = new Engine().update(doc(["See \\cite[Hello\\", "world]{k}.", "\\begin{thebibliography}{1}\\bibitem{k} K.\\end{thebibliography}"], nl));
+    check("control-return-in-cite-note" + (nl === "\n" ? "-lf" : "-crlf"), /See \[ ?1 ?, Hello world\]\./.test(text(c)) && !c.problems.length, [text(c).slice(0, 120), c.problems]);
+  }
+  const m = new Engine().update(doc(["$a\\", "b$ end."], "\r\n"));
+  check("control-return-in-math", !m.problems.length && !/\r/.test(m.chunks.join("")) && m.chunks.join("").includes("a\\ b"), [m.chunks.join("").slice(0, 300), m.problems]);
+}
+
 const failed = results.filter(([, ok]) => !ok).map(([n]) => n);
 console.log(failed.length ? `FAIL: ${failed.length} of ${results.length}: ${failed.join(", ")}` : `ok: the LaTeX editor's units, ${results.length} checks`);
 process.exit(failed.length ? 1 : 0);

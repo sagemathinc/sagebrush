@@ -12,7 +12,10 @@ curve of conductor < 1000 in Cremona's tables with nontrivial torsion
 (3438 curves).
 """
 
+from itertools import product
 from math import gcd
+
+from _sage_modular import EllipticCurvePoint
 
 
 def _ec():
@@ -104,6 +107,58 @@ def generators(E, pts, invariants):
     return _gens(a, B, P, None)
 
 
+class _TorsionElement(EllipticCurvePoint):
+    """A point with coordinates in a torsion subgroup's invariant factors."""
+
+    def __init__(self, parent, point, coordinates):
+        super().__init__(parent.curve(), point)
+        self._parent = parent
+        self._coordinates = coordinates
+
+    def parent(self):
+        return self._parent
+
+    def element(self):
+        return EllipticCurvePoint(self._E, self._P)
+
+    def vector(self):
+        from sage_all import ZZ, vector
+        return vector(ZZ, self._coordinates)
+
+    def __iter__(self):
+        return iter(self._coordinates)
+
+    def __getitem__(self, i):
+        try:
+            return self.vector()[i] if isinstance(i, slice) else self._coordinates[i]
+        except IndexError:
+            raise IndexError("vector index out of range") from None
+
+    def __bool__(self):
+        return not self.is_zero()
+
+    def __add__(self, other):
+        if isinstance(other, int) and other == 0:
+            return self
+        point = super().__add__(other)
+        if isinstance(other, _TorsionElement) and other.parent() == self._parent:
+            return self._parent._element(point)
+        return point
+
+    __radd__ = __add__
+
+    def __rsub__(self, other):
+        return other + (-self)
+
+    def __neg__(self):
+        return self._parent._element(super().__neg__())
+
+    def __mul__(self, n):
+        return self._parent._element(super().__mul__(n))
+
+    __rmul__ = __mul__
+
+
 class EllipticCurveTorsionSubgroup_with_category:
     """The torsion subgroup of an elliptic curve over QQ (Sage's class name).
 
@@ -126,8 +181,22 @@ class EllipticCurveTorsionSubgroup_with_category:
         n2 = sum(1 for P in pts if _order(a, P) == 2)
         # (two cyclic factors exactly when the 2-torsion is Z/2 x Z/2)
         self._inv = (2, n // 2) if n2 == 3 else ((n,) if n > 1 else ())
-        self._gens = [_pt(E, P) for P in generators(E, pts, self._inv)]
+        self._gens = [EllipticCurvePoint(E, P) for P in generators(E, pts, self._inv)]
         self._order = Integer(n)
+        self._coordinates = None
+        self._generator_elements = None
+
+    def _element(self, point):
+        from sage_all import Integer
+        if self._coordinates is None:
+            # points() already enumerates the invariant-factor basis in
+            # lexicographic order, including when it differs from gens().
+            indices = product(*(range(k) for k in self._inv))
+            self._coordinates = {
+                P._P: tuple(Integer(i) for i in index)
+                for P, index in zip(self.points(), indices)
+            }
+        return _TorsionElement(self, point._P, self._coordinates[point._P])
 
     def __repr__(self):
         g = " + ".join("Z/%d" % k for k in reversed(self._inv)) if self._inv else "Trivial group"
@@ -174,7 +243,9 @@ class EllipticCurveTorsionSubgroup_with_category:
             sage: EllipticCurve('15a1').torsion_subgroup().gens()
             ((-2 : 3 : 1), (-1 : 0 : 1))
         """
-        return tuple(self._gens)
+        if self._generator_elements is None:
+            self._generator_elements = tuple(self._element(P) for P in self._gens)
+        return self._generator_elements
 
     def ngens(self):
         return len(self._gens)
@@ -187,7 +258,7 @@ class EllipticCurveTorsionSubgroup_with_category:
             sage: EllipticCurve('14a1').torsion_subgroup().gen(0).order()
             6
         """
-        return self._gens[i]
+        return self.gens()[i]
 
     def exponent(self):
         from sage_all import Integer
@@ -228,7 +299,7 @@ class EllipticCurveTorsionSubgroup_with_category:
         return [i * h1 + j * h2 for i in range(2) for j in range(n1)]
 
     def __iter__(self):
-        return iter(self.points())
+        return (self._element(P) for P in self.points())
 
     def __call__(self, P):
         """P as an element (a point of the curve in the group).
@@ -239,22 +310,15 @@ class EllipticCurveTorsionSubgroup_with_category:
             (1 : -1 : 1)
         """
         Q = self._E(P)
-        # (Sage 10.9 refuses the point at infinity too, and a point of
-        # infinite order, with its group wrapper's coercion message)
         if Q.is_zero() or not Q.has_finite_order():
             raise TypeError("unable to find a common ring for all elements")
-        return Q
+        return self._element(Q)
 
     def __eq__(self, other):
         return isinstance(other, EllipticCurveTorsionSubgroup_with_category) and other._E == self._E
 
     def __hash__(self):
         return hash(("torsion", tuple(self._E._a)))
-
-
-def _pt(E, P):
-    from _sage_modular import EllipticCurvePoint
-    return EllipticCurvePoint(E, P)
 
 
 def torsion_subgroup(E):

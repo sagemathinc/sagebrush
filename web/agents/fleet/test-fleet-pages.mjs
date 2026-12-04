@@ -2,19 +2,21 @@
 // The fleet pages (/agents/fleet/; design agent-autonomous-pages-fleet r2.1 §4) in headless Chromium, on the agent's
 // own signed fixtures: every signed object verified on the page before it is shown; the host's state an "Unverified
 // report" (its source and age, closed values, stale or missing is unknown, never healthy, and never promoting a verified
-// state); a fork offering only Reset this device; the fixture service only on a loopback page that asks for it; and the
-// pages' own code naming nothing that signs, with Reset their only write.
+// state); a fork offering only Reset this device; the fixture service only on a loopback page that asks for it; the
+// pages' own code naming nothing that signs, with Reset and posting a checked entry their only writes; and Submit a
+// signed entry (fleet-key app flows d1): a line the app signed, verified, shown from its typed fields, posted as is.
 //   CHROME=chromium bun web/agents/fleet/test-fleet-pages.mjs
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { browser } from "../a14-cases.mjs";
 import { sourceKind } from "./client.ts";
+import { fleetCore } from "../../workspace/fleet/install.ts";
 
 const here = new URL(".", import.meta.url).pathname;
 let failures = 0;
 const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 600) : "")); if (!c) failures++; };
 
-// ---- the pages' own text: nothing that signs, and Reset the only write
+// ---- the pages' own text: nothing that signs; Reset, and posting an entry the app signed, the only writes
 {
   const strip = (s) => s.replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, "");
   const files = ["page.ts", "client.ts", "view.ts"].map((f) => [f, strip(readFileSync(join(here, f), "utf8"))]);
@@ -22,11 +24,13 @@ const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c
   ok(signing.length === 0, "S-1: the pages name no signing or key-making function, and never move the pin themselves (comments aside)", signing);
   const imports = files.flatMap(([f, s]) => [...s.matchAll(/from\s+"([^"]+)"/g)].map((m) => `${f}: ${m[1]}`));
   const allowed = new Set(["page.ts: ../../workspace/fleet-verify", "page.ts: ../../workspace/fleet-device", "page.ts: ./client", "page.ts: ./view"]);
-  ok(imports.every((i) => allowed.has(i)), "S-2: the pages import only fleet-verify (verifying), fleet-device (the device key's reading and Reset), and each other", imports);
+  ok(imports.every((i) => allowed.has(i)), "S-2: the pages import only fleet-verify (verifying), fleet-device (the device key's reading and Reset), and each other; a pasted entry is checked by fleet-verify", imports);
   const fd = files[0][1].match(/import \{([^}]*)\} from "\.\.\/\.\.\/workspace\/fleet-device"/)?.[1].split(",").map((x) => x.trim()).sort().join();
   ok(fd === "deviceKey,resetDevice", "S-3: from fleet-device only deviceKey (read) and resetDevice (the one write)", fd);
   const writes = files.flatMap(([f, s]) => (s.match(/method:\s*"(?!GET")[A-Z]+"|localStorage\.setItem|indexedDB\.|\.put\(|\.delete\(/g) ?? []).map((m) => `${f}: ${m}`));
-  ok(writes.length === 0, "S-4: no request but GET, no storage write of their own", writes);
+  // (the one POST: get()'s, taken only by postEntry, to the chain route)
+  const posts = [...files[1][1].matchAll(/\bget\(f,[^;\n]*\bbytes, expect\)/g)].map((m) => m[0]);
+  ok(writes.join() === 'client.ts: method: "POST"' && posts.join() === "get(f, ROUTES.chain, CAPS.posted, bytes, expect)", "S-4: one POST (an entry, to the chain route), otherwise only GET; no storage write of their own", { writes, posts });
 }
 // ---- the mock gate's truth table (§4)
 {
@@ -125,7 +129,8 @@ try {
     P = await fresh();
     await open(P, site, notLoading);
     ok(/This device list didn't verify \(bad_form\)/.test(await text(P)), "G-5: a chain page not exactly {entries, head}: the core's reader refuses it (bad_form), nothing trusted", await text(P));
-    // (the caps, reads r4: /hosts at most 64 hosts and 1,048,576 bytes, a grants page 1,048,576 bytes; /fleet 4,096)
+    // (the caps, reads r4: /hosts at most 64 hosts and 1,048,576 bytes, a grants page 2,000,066 bytes (CAPS.grants: the
+    //  Worker's 16-grant page of up to 2 x SIGNED_MAX bytes, #2517); /fleet 4,096)
     const padTo = (v, n) => { const t = JSON.stringify(v); return t + " ".repeat(n - new TextEncoder().encode(t).length); };
     const other = (i) => (i.toString(32) + "a".repeat(26)).replace(/[^a-z2-7]/g, "b").slice(0, 25) + "a";
     const rows = (n) => ({ hosts: [hostRow({ ack: null }), ...Array.from({ length: n - 1 }, (_, i) => hostRow({ host: other(i + 1), ack: null, grant_gen: null }))] });
@@ -142,8 +147,9 @@ try {
       const over = await hostsText();
       ok(exact.n === 1 && /sent more than this page reads/.test(over.t) && over.n === 0, `C-2: /hosts of exactly 1,048,576 bytes is read; one byte more is refused (${stream ? "streamed, no declared length" : "declared length"})`, { exact: exact.n, over: over.t });
     }
-    service = { grantsBody: padTo({ grants: [grant], head: 1 }, 1_048_577) };
-    { const P = await fresh(); await open(P, site + "#hosts", `!!document.querySelector("li.host .grant")`); const g = await P.ev(`document.querySelector("li.host .grant").textContent`); ok(g === "its newest grants couldn't be read: not checked", "C-3: a grants page over 1,048,576 bytes isn't read: unresolved", g); }
+    const grantText = async (n) => { service = { grantsBody: padTo({ grants: [grant], head: 1 }, n) }; const P = await fresh(); await open(P, site + "#hosts", `!!document.querySelector("li.host .grant")`); return P.ev(`document.querySelector("li.host .grant").textContent`); };
+    const gExact = await grantText(2_000_066), gOver = await grantText(2_000_067);
+    ok(gExact !== "its newest grants couldn't be read: not checked" && gOver === "its newest grants couldn't be read: not checked", "C-3: a grants page of exactly 2,000,066 bytes is read; one byte more isn't: unresolved", { gExact, gOver });
     service = { fleetBody: padTo({ fleet: F.ids.fleet, aud: F.aud }, 4097) };
     { const P = await fresh(); await open(P, site, notLoading); ok(/sent more than this page reads/.test(await text(P)), "C-4: a /fleet answer over its 4,096-byte cap is refused", await text(P)); }
     service = null;
@@ -314,6 +320,231 @@ try {
     await open(P, site + "?fixtures=1#hosts", `!!document.querySelector("li.host")`);
     const t = await text(P);
     ok(/Its certificate didn't verify \(\w+\)\. Nothing about this host is shown\./.test(t) && !/lab-box|xlab-box/.test(t) && !(await P.ev(`!!document.querySelector("li.host a")`)), "P-10: a certificate changed by a byte: refused, and nothing about the host is shown (no name, no link)", t);
+  }
+  {
+    // ---- Submit a signed entry: entries made here with test keys, as the desktop app makes them
+    const core = fleetCore();
+    const K = async (n) => core.keyFromSeed(new Uint8Array(32).fill(n));
+    const NAT = await K(7), BRW = await K(8), REC = await K(9), LEA = await K(10);
+    const other = core.AUDIENCES.find((a) => a !== F.aud);
+    const genesis = async ({ tier = "native", aud = F.aud, at = NOW, name = "William's Mac" } = {}) => {
+      const fleet = core.newId(), dev = core.newId(), key = tier === "native" ? NAT : BRW;
+      const signer = { kind: "device", id: dev, alg: "ed25519", key: key.key };
+      const g = await core.seal("sb.device-chain.v1", signer, { fleet, aud, seq: 0, prev: "", op: "genesis", at_ms: at, auth_time_ms: at, device: { id: dev, alg: "ed25519", key: core.b64(key.raw), name, tier }, recovery_key: { alg: "ed25519", key: core.b64(REC.raw) } }, key);
+      return { fleet, signer, key, g, st: (await core.applyChainEntry(null, g, { aud, fleet })).state };
+    };
+    const lease = (f, { at = NOW } = {}) => core.seal("sb.device-chain.v1", f.signer, { fleet: f.fleet, aud: F.aud, seq: 1, prev: f.st.head, op: "lease-key", at_ms: at, auth_time_ms: at, lease_key: { id: core.newId(), alg: "ed25519", key: core.b64(LEA.raw) } }, f.key);
+    const line = (b) => "entry " + core.b64(b);
+    const dec = (b) => new TextDecoder().decode(b);
+    const paste = async (P, l) => { await P.ev(`(() => { const b = document.querySelector("#entry-line"); b.value = ${JSON.stringify(l)}; b.dispatchEvent(new Event("input")); document.querySelector("#entry-check").click(); return true; })()`); await P.until(`!!document.querySelector("#entry") || /\\S/.test(document.querySelector("#entry-msg")?.textContent ?? "") && !/Checking/.test(document.querySelector("#entry-msg").textContent)`, 10000); return P.ev(`({ entry: document.querySelector("#entry")?.innerText ?? null, msg: document.querySelector("#entry-msg").textContent, imgs: document.querySelectorAll("#entry img").length })`); };
+    const posted = (P) => P.ev(`(window.__fleetPosted ?? []).map((b) => new TextDecoder().decode(b))`);
+    const send = async (P) => { await P.ev(`(document.querySelector("#entry-send").click(), true)`); await P.until(`/Submitted|refused|signed more than|changed|didn't/.test(document.querySelector("#entry-msg").textContent)`, 10000); return P.ev(`document.querySelector("#entry-msg").textContent`); };
+
+    // (no fleet yet: the page links to Submit; a genesis is checked, shown and posted as is)
+    fixtures = { aud: F.aud, now_ms: NOW, fleet: null };
+    let P = await fresh();
+    await open(P, site + "?fixtures=1", notLoading);
+    ok(/You have no fleet yet/.test(await text(P)) && (await P.ev(`[...document.querySelectorAll("#fleet nav a")].map((a) => a.getAttribute("href")).join()`)) === "#submit", "U-1: no fleet: the page says so, and offers only Submit a signed entry");
+    await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#entry-line")`);
+    const f1 = await genesis();
+    const fp = core.showFingerprint(await core.fleetFingerprint(f1.fleet, f1.g));
+    let r = await paste(P, "  " + line(f1.g) + "\n");
+    ok(r.entry && /Create your fleet/.test(r.entry) && r.entry.includes(fp) && /“William's Mac”, desktop app \(native\)/.test(r.entry) && r.entry.includes(NAT.key) && r.entry.includes(REC.key), "U-2: a genesis line: shown as Create your fleet, with the fingerprint, the first device and its tier, and the device and recovery key ids", r);
+    ok((await posted(P)).length === 0, "U-2: nothing is posted before Submit");
+    let m = await send(P);
+    ok(/Submitted: it is entry 0/.test(m) && (await posted(P)).join() === dec(f1.g), "U-3: Submit posts the entry's exact bytes, once", { m, posted: await posted(P) });
+
+    // (refusals, nothing posted)
+    P = await fresh();
+    await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#entry-line")`);
+    const cases = [
+      ["garbage", "a line that isn't one", /isn't a line from the desktop app/],
+      [line(f1.g).replace("entry ", "entry  "), "a line with two spaces", /isn't a line from the desktop app/],
+      [line(core.enc(dec(f1.g).replace('":', '": '))), "an entry that isn't canonical", /didn't verify \(bad_form\)/],
+      [line((await genesis({ aud: other })).g), "an entry for the other site", /for another Sagebrush site/],
+      [line((await genesis({ at: NOW - 6 * 60_000 })).g), "an entry signed 6 minutes ago", /more than 5 minutes ago/],
+      [line(await lease(f1)), "a lease key without a fleet", /no fleet yet/],
+      [line(core.enc(dec(f1.g).replace(/"sig":"(.)/, (x, c) => `"sig":"${c === "A" ? "B" : "A"}`))), "a signature changed", /didn't verify \(bad_signature\)/],
+    ];
+    for (const [l, what, want] of cases) { r = await paste(P, l); ok(!r.entry && want.test(r.msg), `U-4: refused: ${what}`, r); }
+    ok((await posted(P)).length === 0, "U-4: nothing refused was posted");
+    r = await paste(P, line((await genesis({ name: '<img src=x onerror="window.__xss=1">' })).g));
+    ok(r.entry && r.imgs === 0 && r.entry.includes('<img src=x') && !(await P.ev(`!!window.__xss`)), "U-5: a device name is shown as text, never markup", r);
+
+    // (a fleet: a genesis is refused; a lease key extending it, signed by its native device, is shown and posted)
+    fixtures = { fleet: f1.fleet, aud: F.aud, now_ms: NOW, chain: [dec(f1.g)], hosts: [], grants: {}, state: {}, ops: {} };
+    P = await fresh();
+    await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#entry-line")`);
+    r = await paste(P, line((await genesis()).g));
+    ok(!r.entry && /already have a fleet/.test(r.msg), "U-6: a person with a fleet can't submit another genesis", r);
+    const l1 = await lease(f1);
+    r = await paste(P, line(l1));
+    const lid = JSON.parse(dec(l1)).body.lease_key.id;
+    ok(r.entry && /Pin a lease key/.test(r.entry) && r.entry.includes(lid) && r.entry.includes(core.b64(LEA.raw)) && /Entry\s+1/.test(r.entry) && /desktop app \(native\)/.test(r.entry), "U-7: a lease key: its id and whole key shown for comparing, entry 1, signed by the native device", r);
+    await P.ev(`(window.__fleetPostAnswer = { status: 401, body: { error: "stale_auth" } }, true)`);
+    m = await send(P);
+    ok(/more than 5 minutes ago/.test(m) && !(await P.ev(`document.querySelector("#entry-send").disabled`)), "U-8: the service's stale_auth is said as such, and Submit can be tried again", m);
+    await P.ev(`(window.__fleetPostAnswer = { status: 409, body: { error: "session_changed" } }, true)`);
+    m = await send(P);
+    ok(/refused the entry/.test(m) && /login changed/.test(m) && /didn't change/.test(m) && !/Nothing was sent/.test(m) && !(await P.ev(`document.querySelector("#entry-send").disabled`)), "U-8b: the service's session_changed (409) is said as the service refusing it (the fleet didn't change), and Submit can be tried again", m);
+    await P.ev(`(window.__fleetPostAnswer = undefined, window.__fleetReads = {}, true)`);
+    m = await send(P);
+    const sent = await posted(P);
+    const reads = await P.ev(`window.__fleetReads`);
+    ok(!reads.hosts && !reads.grants && (reads.chain ?? 0) <= 2, "U-9b: a Submit reads the chain again, not the hosts or their grants (a few requests, not two per host)", reads);
+    ok(/Submitted: it is entry 1/.test(m) && sent.length === 3 && sent.every((x) => x === dec(l1)), "U-9: the lease key's exact bytes posted (the two refused tries and this one)", { m, sent: sent.length });
+
+    // (a browser device's fleet: its lease key is refused, as the chain refuses it)
+    const f2 = await genesis({ tier: "browser" });
+    fixtures = { fleet: f2.fleet, aud: F.aud, now_ms: NOW, chain: [dec(f2.g)], hosts: [], grants: {}, state: {}, ops: {} };
+    P = await fresh();
+    await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#entry-line")`);
+    r = await paste(P, line(await lease(f2)));
+    ok(!r.entry && /Only the desktop app, a signed build, can pin a lease key/.test(r.msg) && (await posted(P)).length === 0, "U-10: a lease key signed by a browser device: refused (device_tier), nothing posted", r);
+
+    // (the session line the app signs with: shown only while the sign-in is fresh, with the account entries go to)
+    fixtures = { aud: F.aud, now_ms: NOW, fleet: null, session: { account: "acct-1", reauth_ms: NOW - 60_000, now_ms: NOW, fresh_ms: 300_000 } };
+    P = await fresh();
+    await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#session")`);
+    let c = await P.ev(`({ line: document.querySelector("#session-line")?.textContent ?? null, t: document.querySelector("#session").innerText, reauth: !!document.querySelector("#reauth") })`);
+    ok(c.line === `sb-session v1 ${F.aud} ${NOW - 60_000}` && /account acct-1/.test(c.t) && !c.reauth, "U-11: a fresh sign-in: the session line (this site, its reauth_ms) and the account", c);
+    r = await paste(P, line((await genesis({ at: NOW - 60_000 })).g));
+    ok(r.entry && !/another login/.test(r.msg) && (await P.ev(`document.querySelector("#entry-out").innerText`)).includes("acct-1"), "U-11: an entry signed with this sign-in: no warning, and where it goes is shown", r);
+    r = await paste(P, line((await genesis({ at: NOW - 120_000 })).g));
+    ok(!r.entry && /another login/.test(r.msg), "U-12: an entry made for another login: refused here, nothing to submit", r);
+    // (the login changes between Check and Submit: another account, or a newer login of the same one. Submit doesn't read
+    //  the login again (a request fewer): the post names the login it was checked for, and the service refuses it, 409)
+    for (const [sess, what] of [[{ account: "acct-2", reauth_ms: NOW - 60_000, now_ms: NOW, fresh_ms: 300_000 }, "another account at the same instant"], [{ account: "acct-1", reauth_ms: NOW - 30_000, now_ms: NOW, fresh_ms: 300_000 }, "a newer login of the same account"]]) {
+      await P.ev(`(window.__fleetSession = undefined, window.__fleetPostedFor = [], true)`);
+      r = await paste(P, line((await genesis({ at: NOW - 60_000 })).g));
+      await P.ev(`(window.__fleetSession = ${JSON.stringify(sess)}, true)`);
+      m = await send(P);
+      const named = await P.ev(`window.__fleetPostedFor`);
+      ok(/refused the entry/.test(m) && /didn't change/.test(m) && JSON.stringify(named) === JSON.stringify([{ account: "acct-1", reauthMs: NOW - 60_000 }]), `U-14: the login changed before Submit (${what}): the post names the checked login, and the service's refusal is said`, { m, r, named });
+    }
+    await P.ev(`(window.__fleetSession = undefined, window.__fleetPostedFor = [], true)`);
+    r = await paste(P, line((await genesis({ at: NOW - 60_000 })).g));
+    m = await send(P);
+    const sentFor = await P.ev(`window.__fleetPostedFor`);
+    ok(/Submitted/.test(m) && JSON.stringify(sentFor) === JSON.stringify([{ account: "acct-1", reauthMs: NOW - 60_000 }]), "U-15: the POST carries the account and login the person confirmed, for the service to compare", sentFor);
+    // (the login line goes when the login stops being recent, while the page stays open)
+    fixtures = { aud: F.aud, now_ms: NOW, fleet: null, session: { account: "acct-1", reauth_ms: NOW - 269_000, now_ms: NOW, fresh_ms: 300_000 } };
+    P = await fresh();
+    await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#session-line")`);
+    await P.until(`!document.querySelector("#session-line") && !!document.querySelector("#reauth")`, 10000).catch(() => {});
+    ok(await P.ev(`!document.querySelector("#session-line") && !!document.querySelector("#reauth")`), "U-16: the login line ages out on the open page, leaving only \"Confirm it's you\"");
+    // (a late session answer never draws Submit over the view the person moved to)
+    fixtures = { fleet: f1.fleet, aud: F.aud, now_ms: NOW, chain: [dec(f1.g)], hosts: [], grants: {}, state: {}, ops: {} };
+    P = await fresh();
+    await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__fleetRelease = null; window.__fleetHold = (what) => what === "session" ? new Promise((r) => { window.__fleetRelease = r; }) : Promise.resolve();` });
+    await open(P, site + "?fixtures=1#submit", `typeof window.__fleetRelease === "function"`);
+    await P.ev(`(location.hash = "#hosts", true)`);
+    await P.until(`/No hosts are paired/.test(document.querySelector("#fleet").innerText)`, 10000);
+    await P.ev(`(window.__fleetRelease(), true)`);
+    await new Promise((r) => setTimeout(r, 500));
+    ok(await P.ev(`!document.querySelector("#entry-line") && /No hosts are paired/.test(document.querySelector("#fleet").innerText)`), "U-17: a held session answer, released after moving to Hosts, draws nothing");
+    for (const [reauth, what] of [[null, "never re-authenticated"], [NOW - 280_000, "re-authenticated 4 min 40 s ago (inside the window, past the margin)"]]) {
+      fixtures = { ...fixtures, session: { account: "acct-1", reauth_ms: reauth, now_ms: NOW, fresh_ms: 300_000 } };
+      P = await fresh();
+      await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#session")`);
+      c = await P.ev(`({ line: document.querySelector("#session-line")?.textContent ?? null, href: document.querySelector("#reauth")?.getAttribute("href") ?? null })`);
+      ok(c.line === null && /^\/auth\/login\?reauth=1&return=/.test(c.href ?? ""), `U-13: ${what}: no session line, only "Confirm it's you"`, c);
+    }
+    // (Check reads the login again: after a newer login, an entry signed for it previews)
+    fixtures = { aud: F.aud, now_ms: NOW, fleet: null, session: { account: "acct-1", reauth_ms: NOW - 60_000, now_ms: NOW, fresh_ms: 300_000 } };
+    P = await fresh();
+    await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#session")`);
+    await P.ev(`(window.__fleetSession = { account: "acct-1", reauth_ms: ${NOW - 30_000}, now_ms: ${NOW}, fresh_ms: 300000 }, true)`);
+    r = await paste(P, line((await genesis({ at: NOW - 30_000 })).g));
+    ok(r.entry && !/another login/.test(r.msg), "U-18: Check reads the login again: an entry signed for a newer login previews", r);
+    // (an edit while Check is pending: the old answer draws nothing)
+    P = await fresh();
+    await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__fleetRelease = null; window.__fleetHold = (what) => what === "check" ? new Promise((r) => { window.__fleetRelease = r; }) : Promise.resolve();` });
+    await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#entry-line")`);
+    const gl = line((await genesis({ at: NOW - 60_000 })).g);
+    await P.ev(`(() => { const b = document.querySelector("#entry-line"); b.value = ${JSON.stringify(gl)}; b.dispatchEvent(new Event("input")); document.querySelector("#entry-check").click(); return true; })()`);
+    await P.until(`typeof window.__fleetRelease === "function"`, 10000);
+    await P.ev(`(() => { const b = document.querySelector("#entry-line"); b.value = "something else"; b.dispatchEvent(new Event("input")); window.__fleetRelease(); return true; })()`);
+    await new Promise((res) => setTimeout(res, 500));
+    ok(await P.ev(`!document.querySelector("#entry") && !document.querySelector("#entry-send")`), "U-19: an edit while Check is pending: the earlier entry's preview and Submit are not drawn");
+    // (an entry's age is judged on the service's clock, from the session read, not the browser's)
+    fixtures = { aud: F.aud, now_ms: NOW + 6 * 60_000, fleet: null, session: { account: "acct-1", reauth_ms: NOW - 60_000, now_ms: NOW, fresh_ms: 300_000 } };
+    P = await fresh();
+    await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#session")`);
+    const g20 = (await genesis({ at: NOW - 60_000 })).g;
+    r = await paste(P, line(g20));
+    ok(r.entry && !/more than 5 minutes ago/.test(r.msg), "U-20: a page clock 6 minutes ahead: the entry's age is the service's, so a fresh entry previews", r);
+    // (and Submit's recheck judges it on the same clock: it posts, not refused for its age)
+    m = await send(P);
+    ok(/Submitted: it is entry 0/.test(m) && (await posted(P)).join() === dec(g20), "U-20b: the same, at Submit: its recheck uses the service's clock too, and the entry is posted", { m, posted: await posted(P) });
+    // (Check and Submit cost as few requests as the service's rate window allows: a genesis is one session read at Check,
+    //  then the fleet read again and the post; the login isn't read again at Submit)
+    fixtures = { aud: F.aud, now_ms: NOW, fleet: null, session: { account: "acct-1", reauth_ms: NOW - 60_000, now_ms: NOW, fresh_ms: 300_000 } };
+    P = await fresh();
+    await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#session")`);
+    await P.ev(`(window.__fleetReads = {}, true)`);
+    const f22 = await genesis({ at: NOW - 60_000 });
+    r = await paste(P, line(f22.g));
+    m = await send(P);
+    let r22 = await P.ev(`window.__fleetReads`);
+    ok(/Submitted: it is entry 0/.test(m) && r22.session === 1 && r22.post === 1 && Object.values(r22).reduce((a, b) => a + b, 0) <= 3, "U-22: a genesis's Check and Submit make at most 3 requests: one session read, the fleet read again, the post", { m, reads: r22 });
+    ok(await P.ev(`!document.querySelector("#entry-check").disabled`), "U-22b: after a Submit, Check works again for the next entry");
+    // (the next entry is checked against the fleet as it is after that Submit, not as the view was loaded: the
+    //  new fleet's lease key previews and posts as entry 1, and the genesis already sent doesn't preview again)
+    {
+      r = await paste(P, line(await lease(f22, { at: NOW - 60_000 })));
+      ok(r.entry && !/no fleet yet/.test(r.msg) && /Entry\s*1\b/.test(r.entry), "U-22c: right after a genesis Submit, its fleet's lease key previews (Check reads the chain again)", r);
+      m = await send(P);
+      ok(/Submitted: it is entry 1/.test(m), "U-22c: and posts as entry 1", m);
+      r = await paste(P, line(f22.g));
+      ok(!r.entry && /already have a fleet/.test(r.msg), "U-22c: the genesis already sent doesn't preview again", r);
+    }
+    // (a session read the service refuses (its rate limit) is said as such, not as another login)
+    await P.ev(`(window.__fleetSessionError = { status: 429, code: "rate" }, true)`);
+    r = await paste(P, line((await genesis({ at: NOW - 60_000 })).g));
+    ok(!r.entry && !/another login|login changed|Sign in/i.test(r.msg) && r.msg.length > 0, "U-23: Check's session read refused (429 rate): the service's answer is said, not a login change", r);
+    await P.ev(`(window.__fleetSessionError = undefined, true)`);
+    // (a session read slow before the service answers: the entry's age counts from the answer, as the service's own clock
+    //  already includes the delay; 298 s old at the service's now, read 3.4 s late, still previews)
+    fixtures = { aud: F.aud, now_ms: NOW, fleet: null, session: { account: "acct-1", reauth_ms: NOW - 298_000, now_ms: NOW, fresh_ms: 300_000 } };
+    P = await fresh();
+    await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#session")`);
+    await P.ev(`(window.__fleetSessionDelay = 3400, true)`);
+    r = await paste(P, line((await genesis({ at: NOW - 298_000 })).g));
+    ok(r.entry && !/more than 5 minutes ago/.test(r.msg) && /may expire/.test(r.msg), "U-24: a session answer 3.4 s slow: a 298 s old entry still previews (the delay isn't counted twice), with a warning that it may expire first", r);
+    // (the slow answer can't be placed before or after the service's sample: if the service then refuses the entry
+    //  as stale, that is said)
+    await P.ev(`(window.__fleetPostAnswer = { status: 401, body: { error: "stale_auth" } }, true)`);
+    m = await send(P);
+    ok(/more than 5 minutes ago/.test(m), "U-24: and if the service then finds it stale, that is said", m);
+    await P.ev(`(window.__fleetPostAnswer = undefined, true)`);
+    // (too old even on the lenient clock: refused at Check)
+    fixtures = { aud: F.aud, now_ms: NOW, fleet: null, session: { account: "acct-1", reauth_ms: NOW - 302_000, now_ms: NOW, fresh_ms: 300_000 } };
+    P = await fresh();
+    await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#session")`);
+    await P.ev(`(window.__fleetSessionDelay = 3400, true)`);
+    r = await paste(P, line((await genesis({ at: NOW - 302_000 })).g));
+    ok(!r.entry && /more than 5 minutes ago/.test(r.msg), "U-24b: a 302 s old entry with a slow answer: refused at Check", r);
+    // (another account since the view was read: its fleet isn't this view's, so the view is read again for it)
+    fixtures = { fleet: f1.fleet, aud: F.aud, now_ms: NOW, chain: [dec(f1.g)], hosts: [], grants: {}, state: {}, ops: {}, session: { account: "acct-1", reauth_ms: NOW - 60_000, now_ms: NOW, fresh_ms: 300_000 } };
+    P = await fresh();
+    await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#session")`);
+    await P.ev(`(window.__fleetReads = {}, window.__fleetSession = { account: "acct-2", reauth_ms: ${NOW - 60_000}, now_ms: ${NOW}, fresh_ms: 300000 }, true)`);
+    r = await paste(P, line((await genesis({ at: NOW - 60_000 })).g));
+    await P.until(`/account acct-2/.test(document.querySelector("#session")?.innerText ?? "")`, 10000);
+    const r25 = await P.ev(`window.__fleetReads`);
+    const t25 = await P.ev(`document.querySelector("#entry-msg")?.textContent ?? ""`);
+    ok(!/already have a fleet/.test(r.msg + t25) && /another account/.test(t25) && r25.fleet >= 1, "U-25: Check under another account than the view's: the view is read again for it (not checked against the old account's fleet)", { r, t25, reads: r25 });
+    // (a session answer that arrives late: its age counts from when it was asked for, so a line about to expire isn't shown)
+    fixtures = { aud: F.aud, now_ms: NOW, fleet: null, session: { account: "acct-1", reauth_ms: NOW - 268_000, now_ms: NOW, fresh_ms: 300_000 } };
+    P = await fresh();
+    await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__fleetRelease = null; window.__fleetHold = (what) => what === "session" ? new Promise((r) => { window.__fleetRelease = r; }) : Promise.resolve();` });
+    await open(P, site + "?fixtures=1#submit", `typeof window.__fleetRelease === "function"`);
+    await new Promise((res) => setTimeout(res, 3000));
+    await P.ev(`(window.__fleetRelease(), true)`);
+    await P.until(`!!document.querySelector("#session")`, 10000);
+    c = await P.ev(`({ line: document.querySelector("#session-line")?.textContent ?? null, reauth: !!document.querySelector("#reauth") })`);
+    ok(c.line === null && c.reauth, "U-21: a session answer held 3 s with 2 s left when asked: shown as stale at once (Confirm it's you), no login line", c);
   }
   {
     // (a fork: this device pinned another hash at the head's seq; the page offers only Reset, which clears the pin)

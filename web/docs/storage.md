@@ -75,7 +75,7 @@ When your plan has a storage limit, the Sync panel shows how much of it you've u
 - **"Delete my synced data" keeps your keys' record:** the chain of your account's keys, your encrypted keys, and each device's name and public key stay on the server. They identify your devices and let you set sync up again; your synced files and history are deleted. Deleting your CoCalc account removes these records too.
 - **Exceptions are explicit:** a link you publish is public, and anyone, the server included, can read it ([Sharing](sharing#publish)); a support bundle is only what you choose to send; and class work opened from a school's course site stays readable by the course's instructors and graders, and the editor says so. Who else may read class work, and how long it's kept, will be decided before that part is built.
 
-The design is in Sagebrush's source, in design/e2e-encryption.md.
+Exactly what end-to-end encryption hides, and what the server can still see, is on its own page: [What end-to-end encryption hides](encryption). The design is in Sagebrush's source, in design/e2e-encryption.md.
 
 ## Same name on two devices {#sync-same-name}
 
