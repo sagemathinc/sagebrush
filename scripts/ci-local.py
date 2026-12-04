@@ -17,18 +17,10 @@ holds here:
 Each job starts from a fresh checkout's generated state, as on CI: build/cli,
 web/dist and engine/py/dist are removed before it, and it runs its own build
 lines. A matrix is expanded, and its combinations run one after another
-(`--only job#i` runs only its i-th, from 0, so a scheduler can spread one job's
-combinations over parallel runs). A
+(`--only job#i` runs only its i-th, from 0, and `job#i+` the i-th and every one
+after it, so a scheduler can spread one job's combinations over parallel runs). A
 `uses:` step (checkout, setup-node, caches, artifacts) is skipped: the toolchains
 it would install are DEVELOPMENT.md's prerequisites.
-
-The site's build (a step that is exactly one of BUILD_ONCE's lines) is done once
-per commit, not once per job: the first job to reach it runs it and keeps what it
-made (every new untracked file but node_modules) in the build cache, and every
-later one runs only its `pnpm install` and copies that in. The cache is
-$CI_LOCAL_BUILD_CACHE when set, shared by parallel runs of one commit (the first
-builds, the others wait for it), else this run's own. It's kept only for a clean
-checkout, keyed by the commit's tree and the line.
 
 Every step runs in its own session, with this process as the subreaper of
 anything it leaves (Linux). What a step leaves runs on into the job's later
@@ -112,10 +104,6 @@ LONG_ONLY = {
 LONG = False
 # (what a fresh checkout doesn't have and the jobs build: removed before each job, as on CI)
 GENERATED = ["build/cli", "web/dist", "engine/py/dist"]
-# (the site's build lines, done once per commit (build_once): each starts with the install, which still runs per job)
-INSTALL = "pnpm install --frozen-lockfile"
-BUILD_ONCE = {f"{INSTALL} && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts",
-              f"{INSTALL} && pnpm run build && node scripts/build-cli.mjs", f"{INSTALL} && pnpm run build"}
 # (GitHub-only contexts: empty in an env value here, as on a run with no such event)
 CI_CONTEXT = re.compile(r"^(vars\.|github\.event\.|github\.token$|needs\.)")
 # (engine jobs last: engine-wasm rebuilds the engine, and the jobs after it test that fresh engine)
@@ -727,163 +715,6 @@ def read_outputs(path, start):
     return out
 
 
-def untracked():
-    """The untracked and ignored paths (a wholly untracked directory as one), none inside a node_modules."""
-    r = subprocess.run(["git", "ls-files", "-z", "-o", "--directory"], cwd=ROOT, capture_output=True)
-    if r.returncode != 0:
-        return None
-    return {p.rstrip("/") for p in r.stdout.decode().split("\0") if p and "node_modules" not in p.rstrip("/").split("/")}
-
-
-def build_key(script):
-    """The build cache's key for this line at this checkout: its tree and the line; None for a checkout with tracked
-    changes (a build of those isn't a commit's)."""
-    tree = subprocess.run(["git", "rev-parse", "HEAD^{tree}"], cwd=ROOT, capture_output=True, text=True)
-    dirty = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"], cwd=ROOT, capture_output=True, text=True)
-    if tree.returncode != 0 or dirty.returncode != 0 or dirty.stdout.strip():
-        return None
-    return f"{tree.stdout.strip()}-{hashlib.sha256(script.encode()).hexdigest()[:16]}"
-
-
-def copy_paths(paths, src, dst):
-    os.makedirs(dst, exist_ok=True)
-    top = os.path.realpath(dst)
-    for rel in paths:
-        a, b = os.path.join(src, rel), os.path.join(dst, rel)
-        # (never through a link out of dst, such as one an earlier path of the list made: checked at the nearest
-        #  directory there is, before any is made, then again once they are)
-        near = os.path.dirname(b)
-        while not os.path.lexists(near):
-            near = os.path.dirname(near)
-        for d in (near, None):
-            if d is None:
-                os.makedirs(os.path.dirname(b), exist_ok=True)
-                d = os.path.dirname(b)
-            if os.path.commonpath([top, os.path.realpath(d)]) != top:
-                raise OSError(f"{rel} leads out of {dst}")
-        if os.path.lexists(b):
-            shutil.rmtree(b) if os.path.isdir(b) and not os.path.islink(b) else os.remove(b)
-        if os.path.isdir(a) and not os.path.islink(a):
-            shutil.copytree(a, b, symlinks=True)
-        else:
-            shutil.copy2(a, b, follow_symlinks=False)
-
-
-def cache_entry(cache, key):
-    """The kept build's paths, or None."""
-    try:
-        with open(os.path.join(cache, key, "manifest.json")) as f:
-            paths = json.load(f)["paths"]
-    except (OSError, ValueError, KeyError):
-        return None
-    ok = isinstance(paths, list) and all(isinstance(p, str) and p and not os.path.isabs(p) and ".." not in p.split("/") for p in paths)
-    return paths if ok else None
-
-
-def signature(rel):
-    """What an untracked path is now, cheaply: a file's mtime and size, a directory's entry count and newest mtime
-    (node_modules left out), so a build that rewrites a directory that was already there shows as a change."""
-    p = os.path.join(ROOT, rel)
-    try:
-        st = os.lstat(p)
-    except OSError:
-        return None
-    if os.path.islink(p) or not os.path.isdir(p):
-        return (st.st_mtime_ns, st.st_size)
-    n, newest = 0, st.st_mtime_ns
-    for d, dirs, files in os.walk(p):
-        dirs[:] = [x for x in dirs if x != "node_modules"]
-        for f in dirs + files:
-            try:
-                newest = max(newest, os.lstat(os.path.join(d, f)).st_mtime_ns)
-                n += 1
-            except OSError:
-                pass
-    return (n, newest)
-
-
-def snapshot():
-    paths = untracked()
-    return None if paths is None else {rel: signature(rel) for rel in paths}
-
-
-LOCK_GRACE = 10.0
-
-
-def holder_alive(lock):
-    try:
-        with open(os.path.join(lock, "pid")) as f:
-            os.kill(int(f.read().strip()), 0)
-        return True
-    except ProcessLookupError:
-        return False
-    except (OSError, ValueError):
-        # (a lock just made, its pid not written yet: alive for LOCK_GRACE seconds, then its holder is taken as gone)
-        try:
-            return time.time() - os.lstat(lock).st_mtime < LOCK_GRACE
-        except OSError:
-            return False
-
-
-def build_once(script, state, run, wait=1800.0):
-    """Run a BUILD_ONCE line through the build cache. run(script) runs a line as a step and returns (code, cleanup).
-    Returns (code, cleanup, how): how is "built", "restored" or "uncached". Another run's build is waited for at most
-    `wait` seconds; then this job builds its own, uncached."""
-    key = build_key(script)
-    cache = os.environ.get("CI_LOCAL_BUILD_CACHE") or state["build_cache"]
-    if key is None or not cache:
-        return (*run(script), "uncached")
-    os.makedirs(cache, exist_ok=True)
-    lock = os.path.join(cache, key + ".lock")
-    until = time.monotonic() + wait
-    while True:
-        paths = cache_entry(cache, key)
-        if paths is not None:
-            code, cleanup = run(INSTALL)
-            if code != 0:
-                return code, cleanup, "restored"
-            try:
-                copy_paths(paths, os.path.join(cache, key, "files"), ROOT)
-                return code, cleanup, "restored"
-            except OSError as e:
-                # (a kept build that can't be copied in: this job builds its own, as if there were none)
-                print(f"(ci-local: the kept build can't be used ({e}); building)", flush=True)
-                return (*run(script), "uncached")
-        try:
-            os.mkdir(lock)
-            break
-        except FileExistsError:
-            # (another run of this commit is building it: wait for its result, or for it to be gone)
-            if not holder_alive(lock):
-                shutil.rmtree(lock, ignore_errors=True)
-                continue
-            if time.monotonic() > until:
-                print("(ci-local: another run's build of this commit took too long; building this job's own)", flush=True)
-                return (*run(script), "uncached")
-            time.sleep(2)
-    try:
-        with open(os.path.join(lock, "pid"), "w") as f:
-            f.write(str(os.getpid()))
-        before = snapshot()
-        code, cleanup = run(script)
-        after = snapshot()
-        # (what the build made: every untracked path that is new or changed, a directory that was already there and
-        #  that it wrote into included; a build that made nothing is never kept, as a restore of it would restore nothing)
-        made = sorted(rel for rel, sig in (after or {}).items() if (before or {}).get(rel) != sig)
-        if code == 0 and before is not None and after is not None and made:
-            tmp = tempfile.mkdtemp(prefix=f".{key}-", dir=cache)
-            try:
-                copy_paths(made, ROOT, os.path.join(tmp, "files"))
-                with open(os.path.join(tmp, "manifest.json"), "w") as f:
-                    json.dump({"paths": made}, f)
-                os.rename(tmp, os.path.join(cache, key))
-            except OSError:
-                shutil.rmtree(tmp, ignore_errors=True)
-        return code, cleanup, "built"
-    finally:
-        shutil.rmtree(lock, ignore_errors=True)
-
-
 def run_job(name, job, combo, args, state, index=0, total=1):
     """Run one job (one matrix combination) from a fresh checkout's generated state. Returns (ok, seconds, notes)."""
     if not args.dry_run:
@@ -963,14 +794,7 @@ def run_job(name, job, combo, args, state, index=0, total=1):
             continue
         try:
             before = 0
-            inject = os.environ.get("CI_LOCAL_FAULT_UNRESOLVED") == f"{name}:step"
-            if script.strip() in BUILD_ONCE and cwd == ROOT:
-                started = time.monotonic()
-                code, cleanup, how = build_once(script.strip(), state, lambda s: run_step(s, cwd, senv, max(1, limit - (time.monotonic() - started)), inject=inject), wait=max(1, limit / 2))
-                if how == "restored":
-                    print("(ci-local: the site's build, as this commit's first build of it made it; only the install ran)", flush=True)
-            else:
-                code, cleanup = run_step(script, cwd, senv, limit, inject=inject)
+            code, cleanup = run_step(script, cwd, senv, limit, inject=os.environ.get("CI_LOCAL_FAULT_UNRESOLVED") == f"{name}:step")
             # (a step with an id: what it wrote to $GITHUB_OUTPUT is steps.ID.outputs.* for the later ones)
             if step.get("id"):
                 ctx["steps"][str(step["id"])] = read_outputs(gout, before)
@@ -1080,13 +904,14 @@ def main():
     jobs = wf["jobs"]
     # (an --only item is a job, job#i: only its i-th matrix combination, from 0, or job#i+: the i-th and every one after.
     #  A scheduler plans from master's workflow, and a PR may change a job's matrix: a combination this workflow
-    #  doesn't have is skipped and said, never fatal, and the last unit is #i+ so a combination the PR added still runs)
+    #  doesn't have is skipped and said, never fatal, and the last unit is #i+ so a combination the PR added still runs.
+    #  A job named whole runs whole, whatever units of it are named too)
     picks = {}
     for item in (args.only.split(",") if args.only else []):
-        n, _, i = item.partition("#")
-        if i and not re.fullmatch(r"[0-9]{1,4}\+?", i):
+        n, hash_, i = item.partition("#")
+        if hash_ and not re.fullmatch(r"[0-9]{1,4}\+?", i):
             sys.exit(f"ci-local: --only {item}: the combination is a number from 0, or one with + for it and the rest")
-        if not i:
+        if not hash_:
             picks[n] = None
         elif n not in picks or picks[n] is not None:
             picks.setdefault(n, set()).add((int(i.rstrip("+")), i.endswith("+")))
@@ -1108,20 +933,26 @@ def main():
             continue
         else:
             plan.append(n)
+    def chosen(n):
+        """The combinations of job n this run runs, by number."""
+        k = len(matrix_of(jobs[n]))
+        sel = picks.get(n)
+        return [i for i in range(k) if not sel or any(i == j or (tail and i > j) for j, tail in sel)]
     for n, sel in picks.items():
         k = len(matrix_of(jobs[n])) if sel and n in plan else 0
         for i, tail in sorted(sel or ()):
             if i >= k and not tail:
                 skipped.append((f"{n}#{i}", f"{n} has {k} matrix combination(s) in this workflow"))
     if args.list_json:
-        # (units: this ci-local takes --only job#i and job#i+, so a scheduler may split a job's combinations)
-        print(json.dumps({"jobs": [{"name": n, "runs": len(matrix_of(jobs[n])), "timeout_minutes": job_timeout(jobs[n])} for n in plan],
+        # (units: this ci-local takes --only job#i and job#i+, so a scheduler may split a job's combinations; runs:
+        #  the combinations this run would run)
+        print(json.dumps({"jobs": [{"name": n, "runs": len(chosen(n)), "timeout_minutes": job_timeout(jobs[n])} for n in plan],
                           "skipped": [{"name": n, "why": why} for n, why in skipped], "units": True}))
         return
     if args.list:
         for n in plan:
-            ms = matrix_of(jobs[n])
-            print(f"{n}: {len(ms)} run(s){'  ' + str([list(m.values())[0] for m in ms]) if ms != [{}] else ''}")
+            ms = [matrix_of(jobs[n])[i] for i in chosen(n)]
+            print(f"{n}: {len(ms)} run(s){'  ' + str([list(m.values())[0] for m in ms if m]) if ms and ms != [{}] else ''}")
         for n, why in skipped:
             print(f"(skipped) {n}: {why}")
         return
@@ -1129,7 +960,7 @@ def main():
     try:
         for n in plan:
             job_timeout(jobs[n])
-            for combo in matrix_of(jobs[n]):
+            for combo in [matrix_of(jobs[n])[i] for i in chosen(n)]:
                 for s in jobs[n].get("steps", []):
                     step_runnable(s, combo)
     except Unsupported as e:
@@ -1149,24 +980,18 @@ def main():
         raise Interrupted(signal.Signals(sig).name)
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGHUP, stop)
-    # (this run's own build cache, when no shared one is given: gone at its end)
-    state = {"sha": sha, "workflow_env": wf.get("env") or {}, "built": None, "engine_ran": False,
-             "build_cache": None if os.environ.get("CI_LOCAL_BUILD_CACHE") or args.dry_run else tempfile.mkdtemp(prefix="ci-local-build-")}
+    state = {"sha": sha, "workflow_env": wf.get("env") or {}, "built": None, "engine_ran": False}
     report = []
-    # (each report row's matrix combination by its number, as --only job#i names it)
-    indices = []
     failed = False
     interrupted = None
     unresolved = None
     try:
         for n in plan:
             combos = matrix_of(jobs[n])
-            for index, combo in enumerate(combos):
-                if picks.get(n) and not any(index == i or (tail and index > i) for i, tail in picks[n]):
-                    continue
+            for index in chosen(n):
+                combo = combos[index]
                 ok, secs, notes = run_job(n, jobs[n], combo, args, state, index, len(combos))
-                report.append((n, combo, ok, secs, notes))
-                indices.append(index)
+                report.append((n, combo, ok, secs, notes, index))
                 if not ok:
                     failed = True
                     if not args.keep_going:
@@ -1196,7 +1021,7 @@ def main():
         print(f"\nci-local: interrupted ({interrupted})", flush=True)
     print("\n==== ci-local report")
     total = 0.0
-    for n, combo, ok, secs, notes in report:
+    for n, combo, ok, secs, notes, _ in report:
         total += secs
         print(f"{'ok  ' if ok else 'FAIL'} {secs / 60:6.1f} min  {n}{(' ' + str(combo)) if combo else ''}")
         for x in notes:
@@ -1209,7 +1034,7 @@ def main():
         # (the same report, structured: each job run with its matrix combination, result and seconds; written whole, then
         #  renamed, so a reader never sees half of it)
         doc = {"v": 1, "sha": state["sha"], "failed": failed, "interrupted": interrupted, "unresolved": str(unresolved) if unresolved else None,
-               "jobs": [{"name": n, "combo": combo or None, "index": i, "ok": ok, "seconds": round(secs, 3)} for (n, combo, ok, secs, _), i in zip(report, indices)],
+               "jobs": [{"name": n, "combo": combo or None, "index": i, "ok": ok, "seconds": round(secs, 3)} for n, combo, ok, secs, _, i in report],
                "skipped": [{"name": n, "why": why} for n, why in skipped]}
         # (a temporary name of its own beside the report: never another file's, such as another report's)
         fd, tmp = tempfile.mkstemp(prefix=".ci-local-report-", dir=os.path.dirname(os.path.abspath(args.report_json)))

@@ -7,7 +7,7 @@
 // this checkout here.
 //   node scripts/test-ci-local-json.mjs
 import { spawn, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -182,127 +182,30 @@ print(json.dumps(res))`);
   rmSync(join(mx, "ran.txt"), { force: true });
   const m7 = run(mx, join(mx, "scripts", "ci-local.py"), ["--only", "m#3+"]);
   ok(m7.status === 0 && !existsSync(join(mx, "ran.txt")), "m#3+ past the last runs nothing, and isn't a failure");
+  // (a malformed unit is refused before anything runs; a job named whole runs whole)
+  for (const bad of ["m#", "m#+", "m#1x", "m#-1"]) {
+    rmSync(join(mx, "ran.txt"), { force: true });
+    const rb = run(mx, join(mx, "scripts", "ci-local.py"), ["--only", bad]);
+    ok(rb.status !== 0 && /a number from 0/.test(rb.stderr) && !existsSync(join(mx, "ran.txt")), `--only ${bad} is refused before anything runs`);
+  }
+  rmSync(join(mx, "ran.txt"), { force: true });
+  const mw = run(mx, join(mx, "scripts", "ci-local.py"), ["--only", "m#9,m"]);
+  ok(mw.status === 0 && readFileSync(join(mx, "ran.txt"), "utf8").trim().split("\n").length === 3, "a job named whole runs whole, whatever units of it are named too");
+  // (the plan says what this run runs: the chosen combinations only)
+  const lj = (only) => { try { return JSON.parse(run(mx, join(mx, "scripts", "ci-local.py"), ["--list-json", "--only", only]).stdout).jobs.find((j) => j.name === "m")?.runs; } catch { return null; } };
+  const lt = run(mx, join(mx, "scripts", "ci-local.py"), ["--list", "--only", "m#1"]).stdout;
+  ok(lj("m#1") === 1 && lj("m#1+") === 2 && lj("m#9") === 0 && lj("m") === 3 && /^m: 1 run\(s\)/m.test(lt), `--list-json and --list count the combinations chosen (m#1: ${lj("m#1")}, m#1+: ${lj("m#1+")}, m#9: ${lj("m#9")}, m: ${lj("m")})`);
+  // (a TERM after one combination finished: the JSON report still has that combination, with its number)
+  const slow = scratch("name: t\non: push\njobs:\n  s:\n    runs-on: ubuntu-24.04\n    strategy:\n      matrix:\n        x: [a, b]\n    steps:\n      - run: test \"${{ matrix.x }}\" = a || sleep 30\n");
+  const sOut = join(slow, "s.json");
+  const sp = spawn("python3", [join(slow, "scripts", "ci-local.py"), "--report-json", sOut], { cwd: slow, stdio: ["ignore", "pipe", "pipe"] });
+  let seenB = false;
+  sp.stdout.on("data", (d) => { if (!seenB && /--- s \{'x': 'b'\}/.test(String(d))) { seenB = true; setTimeout(() => sp.kill("SIGTERM"), 500); } });
+  await new Promise((res) => sp.on("close", res));
+  let srep = null;
+  try { srep = JSON.parse(readFileSync(sOut, "utf8")); } catch { /* checked below */ }
+  ok(seenB && srep?.interrupted === "SIGTERM" && srep.jobs.length === 1 && srep.jobs[0].index === 0 && srep.jobs[0].ok === true, `a TERM after the first combination: the JSON report keeps it, with its number (${JSON.stringify(srep?.jobs)})`);
 
-  // ---- the site's build once per commit: the first job builds, the next ones only install and copy it in
-  const fakeBin = join(dir, "bin");
-  mkdirSync(fakeBin, { recursive: true });
-  writeFileSync(join(fakeBin, "pnpm"), '#!/bin/bash\necho "$*" >> "$PNPM_LOG"\nif [ "$1" = run ] && [ "$2" = build ] && [ -z "$PNPM_NOOUT" ]; then sleep "${PNPM_SLEEP:-0}"; mkdir -p web/dist; echo "built-$$" > web/dist/x.txt; if [ -n "$PNPM_DIST" ]; then mkdir -p dist; echo "new-$$" > dist/app.txt; fi; [ -z "$PNPM_FAIL" ]; fi\n', { mode: 0o755 });
-  const bwf = "name: t\non: push\njobs:\n" + ["a", "b", "c"].map((j) => `  ${j}:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: pnpm install --frozen-lockfile && pnpm run build\n      - run: cat web/dist/x.txt >> seen.txt\n`).join("");
-  const bfix = () => {
-    const r2 = scratch(bwf);
-    writeFileSync(join(r2, "tracked.txt"), "t\n");
-    spawnSync("git", ["add", "tracked.txt"], { cwd: r2 });
-    spawnSync("git", ["-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "-m", "tracked"], { cwd: r2 });
-    return r2;
-  };
-  // (the fake pnpm logs outside the checkout: a file it made there would be part of the build)
-  const benv = (r2, extra = {}) => ({ PATH: `${fakeBin}:${process.env.PATH}`, PNPM_LOG: `${r2}.pnpm.log`, ...extra });
-  const lines = (f) => (existsSync(f) ? readFileSync(f, "utf8").trim().split("\n") : []);
-  const b1 = bfix();
-  const br = run(b1, join(b1, "scripts", "ci-local.py"), ["--keep-going"], benv(b1));
-  const seen = lines(join(b1, "seen.txt"));
-  ok(br.status === 0 && lines(`${b1}.pnpm.log`).filter((l) => l === "run build").length === 1 && lines(`${b1}.pnpm.log`).filter((l) => l.startsWith("install")).length === 3,
-    `three jobs with the site's build line: it's built once, and each job still runs its install (${lines(`${b1}.pnpm.log`).join(", ")})`);
-  ok(seen.length === 3 && new Set(seen).size === 1 && /^built-/.test(seen[0]), "every job sees the one build, copied into its fresh checkout (web/dist is removed before each job)");
-  ok(/the site's build, as this commit's first build of it made it/.test(br.stdout), "a job that didn't build says its build was copied in");
-  // (shared by parallel runs of one commit: one builds, the others wait for it)
-  const cache = join(dir, "build-cache");
-  const shared = [bfix(), bfix()];
-  // (two clones of one commit: the second is the first's tree)
-  const same = bfix();
-  const procs = [shared[0], same].map((r2) => new Promise((res) => {
-    const p2 = spawn("python3", [join(r2, "scripts", "ci-local.py"), "--only", "a"], { cwd: r2, env: { ...process.env, ...benv(r2, { CI_LOCAL_BUILD_CACHE: cache, PNPM_SLEEP: "2" }) } });
-    p2.on("close", (code) => res(code));
-  }));
-  const codes = await Promise.all(procs);
-  const builds = [shared[0], same].flatMap((r2) => lines(`${r2}.pnpm.log`)).filter((l) => l === "run build").length;
-  ok(codes.every((c) => c === 0) && builds === 1, `two runs of one commit at once, sharing CI_LOCAL_BUILD_CACHE: one builds, the other waits and copies it (${builds} builds)`);
-  const later = run(shared[1], join(shared[1], "scripts", "ci-local.py"), ["--only", "b"], benv(shared[1], { CI_LOCAL_BUILD_CACHE: cache }));
-  ok(later.status === 0 && lines(`${shared[1]}.pnpm.log`).join() === "install --frozen-lockfile", "a later run of that commit with the shared cache only installs");
-  // (a checkout with tracked changes isn't a commit's: nothing kept, each job builds its own)
-  const dirty = bfix();
-  writeFileSync(join(dirty, "tracked.txt"), "changed\n");
-  const dr = run(dirty, join(dirty, "scripts", "ci-local.py"), ["--keep-going"], benv(dirty, { CI_LOCAL_BUILD_CACHE: cache }));
-  ok(dr.status === 0 && lines(`${dirty}.pnpm.log`).filter((l) => l === "run build").length === 3, "a checkout with tracked changes builds in every job, and keeps nothing");
-  // (a kept build whose list leads out of the checkout is never used: the job builds its own)
-  const evil = bfix();
-  const evCache = join(dir, "cache-evil");
-  const evTree = spawnSync("git", ["rev-parse", "HEAD^{tree}"], { cwd: evil, encoding: "utf8" }).stdout.trim();
-  const { createHash } = await import("node:crypto");
-  const evKey = `${evTree}-${createHash("sha256").update("pnpm install --frozen-lockfile && pnpm run build").digest("hex").slice(0, 16)}`;
-  mkdirSync(join(evCache, evKey, "files", "web", "dist"), { recursive: true });
-  writeFileSync(join(evCache, evKey, "files", "web", "dist", "x.txt"), "planted\n");
-  writeFileSync(join(evCache, evKey, "manifest.json"), JSON.stringify({ paths: ["web/dist", "../escaped"] }));
-  const er = run(evil, join(evil, "scripts", "ci-local.py"), ["--only", "a"], benv(evil, { CI_LOCAL_BUILD_CACHE: evCache }));
-  ok(er.status === 0 && lines(`${evil}.pnpm.log`).filter((l) => l === "run build").length === 1 && !lines(join(evil, "seen.txt")).includes("planted") && !existsSync(join(dir, "escaped")),
-    "a kept build whose list has a path with .. isn't used: the job builds its own, and nothing is written outside the checkout");
-  ok(!/the kept build can't be used/.test(er.stdout), "it's refused when its list is read, before any copy");
-  // (and a list that's all plain paths, but leads out through a link an earlier path of it made: refused at the copy)
-  const lk = bfix();
-  const lkCache = join(dir, "cache-link");
-  const lkTree = spawnSync("git", ["rev-parse", "HEAD^{tree}"], { cwd: lk, encoding: "utf8" }).stdout.trim();
-  const lkEntry = join(lkCache, `${lkTree}-${evKey.split("-")[1]}`);
-  mkdirSync(join(lkEntry, "files", "web"), { recursive: true });
-  // (web/link -> ../.. : in the kept files that's the entry itself, in a checkout it's the checkout's parent)
-  symlinkSync("../..", join(lkEntry, "files", "web", "link"));
-  writeFileSync(join(lkEntry, "outside-mark"), "planted\n");
-  writeFileSync(join(lkEntry, "manifest.json"), JSON.stringify({ paths: ["web/link", "web/link/outside-dir/outside-mark"] }));
-  mkdirSync(join(lkEntry, "outside-dir"));
-  writeFileSync(join(lkEntry, "outside-dir", "outside-mark"), "planted\n");
-  const lr3 = run(lk, join(lk, "scripts", "ci-local.py"), ["--only", "a"], benv(lk, { CI_LOCAL_BUILD_CACHE: lkCache }));
-  ok(lr3.status === 0 && /the kept build can't be used/.test(lr3.stdout) && lines(`${lk}.pnpm.log`).filter((l) => l === "run build").length === 1 && !existsSync(join(dirname(lk), "outside-dir")),
-    "a kept build that would write through a link out of the checkout isn't used, and no directory is made beyond the link: the job builds its own");
-  // (an output directory a build writes into that was already there, ignored and left by an earlier build: what the
-  //  build wrote into it is kept, and a run that restores it gets the new build, never its own old one)
-  const distWf = bwf.replace(/cat web\/dist\/x\.txt >> seen\.txt/g, "cat dist/app.txt >> seen.txt");
-  const oldDist = () => {
-    const r2 = scratch(distWf);
-    writeFileSync(join(r2, ".gitignore"), "dist/\n");
-    spawnSync("git", ["add", ".gitignore"], { cwd: r2 });
-    spawnSync("git", ["-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "-m", "ignore dist"], { cwd: r2 });
-    mkdirSync(join(r2, "dist"));
-    writeFileSync(join(r2, "dist", "app.txt"), "OLD\n");
-    return r2;
-  };
-  const dCache = join(dir, "cache-dist");
-  const [dA, dB] = [oldDist(), oldDist()];
-  const dr1 = run(dA, join(dA, "scripts", "ci-local.py"), ["--only", "a"], benv(dA, { CI_LOCAL_BUILD_CACHE: dCache, PNPM_DIST: "1" }));
-  const dr2 = run(dB, join(dB, "scripts", "ci-local.py"), ["--only", "a"], benv(dB, { CI_LOCAL_BUILD_CACHE: dCache, PNPM_DIST: "1" }));
-  const sA = lines(join(dA, "seen.txt")), sB = lines(join(dB, "seen.txt"));
-  ok(dr1.status === 0 && dr2.status === 0 && /^new-/.test(sA[0] ?? "") && sB[0] === sA[0] && lines(`${dB}.pnpm.log`).join() === "install --frozen-lockfile",
-    `a build into an ignored directory both checkouts already had (an old build): the second gets the first's new build, not its own old one (${sA[0]} / ${sB[0]})`);
-  // (a lock whose holder never wrote its pid, and is long gone: taken over)
-  const st1 = bfix();
-  const stCache = join(dir, "cache-stale");
-  const stTree = spawnSync("git", ["rev-parse", "HEAD^{tree}"], { cwd: st1, encoding: "utf8" }).stdout.trim();
-  const stLock = join(stCache, `${stTree}-${evKey.split("-")[1]}.lock`);
-  mkdirSync(stLock, { recursive: true });
-  utimesSync(stLock, new Date(Date.now() - 60_000), new Date(Date.now() - 60_000));
-  const t0 = Date.now();
-  const sr = run(st1, join(st1, "scripts", "ci-local.py"), ["--only", "a"], benv(st1, { CI_LOCAL_BUILD_CACHE: stCache }));
-  ok(sr.status === 0 && lines(`${st1}.pnpm.log`).includes("run build") && Date.now() - t0 < 30_000, `a lock left with no pid, a minute old, is taken over at once (${Math.round((Date.now() - t0) / 1000)} s)`);
-  // (a lock held by a live process that never finishes: waited for half the job's time at most, then the job builds its own)
-  const lv = scratch(bwf.replace("  a:\n    runs-on: ubuntu-24.04\n", "  a:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 0.3\n"));
-  writeFileSync(join(lv, "tracked.txt"), "t\n");
-  spawnSync("git", ["add", "tracked.txt"], { cwd: lv });
-  spawnSync("git", ["-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "-m", "tracked"], { cwd: lv });
-  const lvCache = join(dir, "cache-live");
-  const lvTree = spawnSync("git", ["rev-parse", "HEAD^{tree}"], { cwd: lv, encoding: "utf8" }).stdout.trim();
-  const lvLock = join(lvCache, `${lvTree}-${evKey.split("-")[1]}.lock`);
-  mkdirSync(lvLock, { recursive: true });
-  writeFileSync(join(lvLock, "pid"), String(process.pid));
-  const t1 = Date.now();
-  const lvr = run(lv, join(lv, "scripts", "ci-local.py"), ["--only", "a"], benv(lv, { CI_LOCAL_BUILD_CACHE: lvCache }));
-  ok(lvr.status === 0 && /took too long; building this job's own/.test(lvr.stdout) && lines(`${lv}.pnpm.log`).includes("run build") && Date.now() - t1 < 17_000,
-    `a lock whose live holder never finishes is waited for at most half the job's time, then the job builds its own (${Math.round((Date.now() - t1) / 1000)} s)`);
-  // (a build that made nothing is never kept: a restore of it would restore nothing)
-  const nb = bfix();
-  run(nb, join(nb, "scripts", "ci-local.py"), ["--keep-going"], benv(nb, { CI_LOCAL_BUILD_CACHE: join(dir, "cache-noout"), PNPM_NOOUT: "1" }));
-  ok(lines(`${nb}.pnpm.log`).filter((l) => l === "run build").length === 3, "a build that made nothing is never kept: every job runs it again");
-  // (a failed build is never kept: each job builds again)
-  const fb = bfix();
-  const fr = run(fb, join(fb, "scripts", "ci-local.py"), ["--keep-going"], benv(fb, { CI_LOCAL_BUILD_CACHE: join(dir, "cache-fail"), PNPM_FAIL: "1" }));
-  ok(fr.status === 1 && lines(`${fb}.pnpm.log`).filter((l) => l === "run build").length === 3, "a build that fails (its exact line, failing) is never kept: every job runs it again");
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }
