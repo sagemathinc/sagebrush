@@ -26,7 +26,7 @@ came before, otherwise 2 (`y ~ a + a:b` codes a:b's a 2, its b 1).
 
 from . import fmt, mem
 from .eval import NotSupported, RError
-from .values import GLOBAL_ENV, MISSING, NULL, Formals, Lang, REnv, RList, RVector, Sym, sym
+from .values import GLOBAL_ENV, MISSING, NULL, Formals, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, sym
 
 FORMULA_OPS = frozenset(("+", "-", ":", "*", "/", "%in%", "^", "("))
 # a variable's deparse while it is built: its pieces (each a string and a list slot, about three a part) and their
@@ -46,10 +46,15 @@ def _chr(s):
 # the environment of a formula made inside with(): R's is with()'s own, which Rill's formulas don't capture (a
 # model frame of one is refused)
 WITH_ENV = REnv()
+LEXICAL_ENV = REnv()
 
 
 def mark_with(sess, f):
     """f, made inside with() with data of its own: with with()'s environment, not the global one (R 4.5.3)."""
+    if is_formula(f) and sess.frame is not None:
+        # Keep non-global provenance until lexical formula environments are
+        # implemented; model evaluation must not silently fall back to globals.
+        return Lang(f.fn, f.args, {**f.attrs, ".Environment": LEXICAL_ENV})
     if sess.scopes and is_formula(f):
         from .withdata import own_scopes
         if own_scopes(sess):
@@ -123,6 +128,8 @@ def class_of(v):
         return ["name"]
     if isinstance(v, REnv):
         return ["environment"]
+    if isinstance(v, (RClosure, RBuiltin)):
+        return ["function"]
     if isinstance(v, RList):
         return ["list"]
     if isinstance(v, RVector):
@@ -212,7 +219,7 @@ def attr(sess, call, args):
     if len(which.data) != 1:
         raise RError("exactly one attribute 'which' must be given", call)
     w = which.data[0]
-    if isinstance(x, (Sym, REnv)) or x is NULL or w is None:
+    if isinstance(x, (Sym, REnv, RClosure, RBuiltin)) or x is NULL or w is None:
         return NULL
     if not isinstance(x, (RVector, RList, Lang)):
         raise NotSupported("attr() of this kind of value")
@@ -231,10 +238,12 @@ def attr(sess, call, args):
 
 
 def environment(sess, call, args):
-    """environment(): the global environment; a formula's own; NULL for a vector."""
+    """The current environment, a closure's or formula's own, or NULL for a vector."""
     fun = args[0][1] if args else NULL
     if fun is NULL:
-        return GLOBAL_ENV
+        return GLOBAL_ENV if sess.frame is None else REnv(sess.frame)
+    if isinstance(fun, RClosure):
+        return GLOBAL_ENV if fun.enclosing is None else REnv(fun.enclosing)
     if isinstance(fun, Lang) and fun.attrs is not None:
         return fun.attrs.get(".Environment", NULL)
     if isinstance(fun, RVector):
@@ -733,22 +742,32 @@ def terms_formula(x, keep_order, call, warn=None, data_names=None):
             ts = sorted(ts, key=_popcount)
         nt = len(ts)
         chars = sum(sum(len(vars_[i][1]) + 1 for i in range(nv) if t >> i & 1) for t in ts)
+        entries = sum(_popcount(t) for t in ts)
         # (the factors matrix, the labels twice (term.labels and the matrix's column names), the order, the terms
-        # already coded (a set), and the attributes' lists)
-        with mem.reserve(nv * nt, "integer", (2 * nt, "character"), (2 * nt, "integer"), (nt + nv + 8, "list"),
-                         extra_bytes=2 * chars):
+        # already coded (a list per variable, an entry per variable of each term), and the attributes' lists)
+        with mem.reserve(nv * nt, "integer", (2 * nt, "character"), (2 * nt, "integer"),
+                         (entries + 2 * nv + 8, "list"), extra_bytes=2 * chars):
             labels = [":".join(vars_[i][1] for i in range(nv) if t >> i & 1) for t in ts]
             attrs = {"variables": Lang(sym("list"), [(None, e) for e, _ in vars_])}
             if offsets:
                 attrs["offset"] = RVector("integer", [i + 1 for i in offsets])
             if nt:
-                before = set()
+                # (a variable of a term is coded by contrasts (1) when the term without it is within an earlier
+                # term, else by a column per level (2), R 4.5.3: in ~ y:x + x:h, h is 1, as x is within y:x; in
+                # ~ a + a:b, a is 2 in a:b.  The response counts as any variable: g ~ g:h + k:h codes k:h's k by
+                # contrasts.  The earlier terms are listed by variable, and the rest's rarest variable's list read)
+                before = [[] for _ in range(nv)]
                 codes = [0] * (nv * nt)
                 for j, t in enumerate(ts):
                     for i in range(nv):
                         if t >> i & 1:
-                            codes[j * nv + i] = 1 if t == 1 << i or (t & ~(1 << i)) in before else 2
-                    before.add(t)
+                            rest = t & ~(1 << i)
+                            within = not rest or any(not rest & ~u for u in min(
+                                (before[k] for k in range(nv) if rest >> k & 1), key=len))
+                            codes[j * nv + i] = 1 if within else 2
+                    for i in range(nv):
+                        if t >> i & 1:
+                            before[i].append(t)
                 attrs["factors"] = RVector("integer", codes, {
                     "dim": RVector("integer", [nv, nt]),
                     "dimnames": RList([RVector("character", [label for _, label in vars_]),
