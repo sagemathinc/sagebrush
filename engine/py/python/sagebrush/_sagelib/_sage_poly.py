@@ -1516,10 +1516,28 @@ class Polynomial:
                 return Q._from_coprime_ints(int(n, 16), int(d, 16) if d else 1)
             return int(n, 16)
         if len(self._c) <= 1 and not isinstance(v, (int, _F)):
-            # (a constant at a ring element: c0 v^0, in the common parent
-            # of the coefficients' ring and the argument's, as Sage's: R(0)(x)
-            # is R's zero, not a scalar)
-            return self._out(self._c[0] if self._c else 0) * v ** 0
+            c0 = self._out(self._c[0] if self._c else 0)
+            if v is None:
+                # (Sage: R(c)(None) is R(c) itself)
+                return self
+            nr, nc = getattr(v, "nrows", None), getattr(v, "ncols", None)
+            if callable(nr) and callable(nc):
+                if nr() == nc():
+                    # (a square matrix: c0 times its identity, as Sage's)
+                    return c0 * v ** 0
+                # (a rectangular one has no v^0: R(0) gives its zero matrix, another constant raises
+                # in the evaluation below, as Sage's)
+                if not self._c:
+                    return 0 * v
+            elif hasattr(v, "dot_product"):
+                # (a vector: Sage's R(0)(v) is v's zero vector; other constants are evaluated as before)
+                if not self._c:
+                    return 0 * v
+            else:
+                # (a constant at a ring element: c0 v^0, in the common parent
+                # of the coefficients' ring and the argument's, as Sage's: R(0)(x)
+                # is R's zero, not a scalar)
+                return c0 * v ** 0
         r = 0
         for a in reversed(self._c):
             r = r * v + a
