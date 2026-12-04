@@ -21,7 +21,7 @@ const SHA = /^[0-9a-f]{40}$/;
 const JOB = /^[a-z0-9][a-z0-9-]*$/;
 const OUTCOMES = ["green", "red", "infra", "conflict", "rights", "error"];
 const STATUSES = ["pass", "fail", "missing"];
-const MAX_NAMES = 60;
+const SUMMARY_MAX = 4000;
 
 const b64url = (b) => Buffer.from(b).toString("base64url");
 // (this module's own failures say only a fixed text and a status; anything else, a JSON parse error say, can quote
@@ -34,11 +34,10 @@ const json = async (r, what) => { try { return await r.json(); } catch { throw n
 export function checkText(line) {
   const outcome = OUTCOMES.includes(line?.outcome) ? line.outcome : "error";
   const short = (s) => (SHA.test(String(s)) ? String(s).slice(0, 8) : "?");
-  // (every job counts; only the names listed are capped, failures and missing first, so none is ever dropped
-  //  silently: Codex on #3717)
+  // (every job counts, and the counts come first, so they always fit; names are listed whole within what's left of
+  //  the 4000-character summary, failures then missing, and any that don't fit are counted: Codex on #3717)
   const jobs = Object.entries(line?.jobs ?? {}).filter(([n, s]) => JOB.test(n) && STATUSES.includes(s));
   const by = (s) => jobs.filter(([, x]) => x === s).map(([n]) => n);
-  const names = (xs) => (xs.length > MAX_NAMES ? `${xs.slice(0, MAX_NAMES).join(", ")} and ${xs.length - MAX_NAMES} more` : xs.join(", "));
   const mins = Number.isFinite(line?.wall_seconds) ? `, ${Math.round(line.wall_seconds / 60)} min` : "";
   const title = outcome === "conflict" ? `measured: conflicts with master ${short(line.master)}`
     : `measured: ${outcome} vs master ${short(line.master)}, ${jobs.length} jobs${mins}`;
@@ -50,9 +49,25 @@ export function checkText(line) {
     `- outcome: ${outcome}`,
   ];
   if (Number.isFinite(line?.vm_minutes)) lines.push(`- VM-minutes: ${line.vm_minutes}`);
-  for (const s of ["fail", "missing"]) if (by(s).length) lines.push(`- ${s} (${by(s).length}): ${names(by(s))}`);
-  if (by("pass").length) lines.push(`- pass: ${by("pass").length} jobs`);
-  return { title: title.slice(0, 200), summary: lines.join("\n").slice(0, 4000) };
+  lines.push(`- jobs: ${by("fail").length} fail, ${by("missing").length} missing, ${by("pass").length} pass`);
+  let room = SUMMARY_MAX - lines.join("\n").length;
+  for (const s of ["fail", "missing"]) {
+    const xs = by(s);
+    if (!xs.length) continue;
+    const head = `\n- ${s}: `, more = (k) => ` and ${k} more`;
+    let shown = 0, text = "";
+    // (a name is listed only if it, and a notice for the rest, still fit)
+    for (const n of xs) {
+      const next = (shown ? text + ", " : text) + n;
+      const rest = xs.length - shown - 1;
+      if (head.length + next.length + (rest ? more(rest).length : 0) > room) break;
+      text = next; shown++;
+    }
+    const line = shown ? `${head.slice(1)}${text}${shown < xs.length ? more(xs.length - shown) : ""}` : `- ${s}: ${xs.length} not listed (no room)`;
+    if (line.length + 1 > room) break;
+    lines.push(line); room -= line.length + 1;
+  }
+  return { title: title.slice(0, 200), summary: lines.join("\n") };
 }
 
 // ---- the App JWT, signed in KMS
@@ -97,7 +112,7 @@ export async function installationToken({ jwt, fetch: f = fetch }) {
   const t = await gh(f, "POST", `/app/installations/${id}/access_tokens`, `Bearer ${jwt}`, { repositories: [REPO], permissions: { checks: "write" } });
   if (t.status !== 201) throw new PostError(`access token ${t.status}`);
   const token = (await json(t, "access token"))?.token;
-  if (typeof token !== "string" || !/^[A-Za-z0-9_.-]{1,255}$/.test(token)) throw new PostError("access token: none or malformed");
+  if (typeof token !== "string" || !/^[A-Za-z0-9_.-]{1,4096}$/.test(token)) throw new PostError("access token: none or malformed");
   return token;
 }
 
