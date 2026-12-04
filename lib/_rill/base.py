@@ -1572,6 +1572,8 @@ def _lazy(module, name):
             from .strs import ENTRIES
         elif module == "tables":
             from .tables import ENTRIES
+        elif module == "merge":
+            from .merge import ENTRIES
         elif module == "cplx":
             from .cplx import ENTRIES
         elif module == "coefmat":
@@ -1664,6 +1666,8 @@ str_ = _lazy("strs", "str")
 table_ = _lazy("tables", "table")
 lm_ = _lazy("lm", "lm")
 prop_table_ = _lazy("tables", "prop.table")
+# (merge(), in rill-more)
+merge_ = _lazy("merge", "merge")
 Re_ = _lazy("cplx", "Re")
 Im_ = _lazy("cplx", "Im")
 outer_op_ = _lazy("mat", "%o%")
@@ -1841,6 +1845,9 @@ FORMALS = {
     "chol2inv": Closure("x", "size", "LINPACK", required=("x",)),
     "diag": Closure("x", "nrow", "ncol", "names"),
     "outer": Closure("X", "Y", "FUN", DOTS, required=("X", "Y")),
+    # (merge.data.frame's formals: merge() of anything else is refused)
+    "merge": Closure("x", "y", "by", "by.x", "by.y", "all", "all.x", "all.y", "sort", "suffixes", "no.dups",
+                     "incomparables", DOTS, required=("x", "y")),
     "%o%": Closure("X", "Y"),
     "read.csv": Closure("file", "header", "sep", "quote", "dec", "fill", "comment.char", DOTS),
     "with": Closure("data", DOTS, required=("data",)),
@@ -1982,6 +1989,7 @@ BUILTINS["chol"] = chol_
 BUILTINS["chol2inv"] = chol2inv_
 BUILTINS["diag"] = diag_
 BUILTINS["outer"] = outer_
+BUILTINS["merge"] = merge_
 BUILTINS["read.csv"] = read_csv_
 BUILTINS["with"] = with_
 BUILTINS["%o%"] = outer_op_

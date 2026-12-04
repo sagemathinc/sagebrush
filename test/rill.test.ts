@@ -1272,6 +1272,12 @@ cases = {
   # widest column, and the grouping column)
   "aggregate(x, list(j), length)": 50 * 136 + 50 * 64 + 150 * 8 + 100 * 32 + 50 * 32 + 50 * 32,
   "aggregate(z ~ j, FUN = length)": 50 * 136 + 50 * 64 + 150 * 8 + 100 * 32 + 50 * 64 + 50 * 32,
+  # (merge: the plan, merge.PLAN_COL_BYTES a column; then each row's key, a double, and merge.KEY_ROW_BYTES a row;
+  # then, the largest, the result: 50 rows of one double column and their automatic row names, each row's sort key
+  # (a double) and merge.PAIR_BYTES, the column's PLAN_COL_BYTES, and the plan and the first step's KEY_ROW_BYTES a
+  # row still held, with its names' characters: "a" each side and the longer suffix, 2 * (1 + 2) at
+  # merge.NAME_CHAR_BYTES)
+  "merge(dz, dz)": 50 * 32 + 50 * 64 + 50 * 64 + 50 * 128 + 320 + 2 * 320 + 4 * 6 + 100 * 160,
 }
 TAG = "t" * 1001
 cases["c(%s = x)" % TAG] = 50 * 32 * 2 + 50 * 136 * 2 + 4 * (50 * 1001 + 91)
@@ -2645,6 +2651,156 @@ print(json.dumps(out))
     assert.ok(before !== null && before < 50000, `${src}: ${before} bytes built before its first reservation`);
     assert.equal(open, 0, `${src}: nothing left reserved`);
   }
+});
+
+// merge() of 20,000 rows on a string and a double key, and of 50,000 on a double key, all = TRUE and sorted, of one row
+// of 5,000 key columns a side, of 50,000 rows by none and no columns, and with a 100,000-character suffix or column
+// name (new name text): what it holds beyond its inputs (CPython's
+// traced memory) fits what is open at each reservation it enters, with that reservation, at each sort, set, sum and
+// zip it makes inside one, and at its peak; with no memory, merge() of 50,000 rows is refused at its first
+// reservation, before it builds anything per row
+test("§8.5: merge() holds no more than it reserves, and is refused before it builds anything", () => {
+  const src = `
+import json, sys, builtins, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import mem, merge as M
+from _rill.eval import Session
+from _rill.parse import parse
+import _memguard
+s = Session(lambda t: None, lambda t: None)
+for src in ['a <- data.frame(s = paste0("k", 1:20000), n = (1:20000) + 0.5, v = 1:20000)',
+            'b <- data.frame(s = paste0("k", 20001:2), n = (20001:2) + 0.5, w = (1:20000) * 2)',
+            'p <- data.frame(k = (1:50000) + 0.5, v = 1:50000)', 'q <- data.frame(k = (50000:1) + 0.5, w = 1:50000)',
+            "zx <- data.frame(k = 1:50000)[FALSE]", "zy <- data.frame(k = 1)[FALSE]",
+            'sf <- paste(rep("s", 100000), collapse = "")', "s1 <- data.frame(k = 1, v = 10)",
+            "s2 <- data.frame(k = 1, v = 20)",
+            'kq <- paste(rep("q", 1000), collapse = "")', "xq <- data.frame(k = rep(kq, 100), v = 1:100)",
+            "yq <- data.frame(k = rep(kq, 100), w = 1:100)",
+            "e0 <- data.frame(k = numeric(0))", "rk <- data.frame(k = (1:20000) + 0.5)",
+            'kl <- paste(rep("q", 200000), collapse = "")', "ls2 <- data.frame(k = rep(kl, 2), j = 2:1)"]:
+    s.evaluate(parse(src)[0])
+# (one row of 5,000 key columns each side: merge's plan is a column at a time)
+from _rill.values import RVector
+from _rill.frames import make_df, _auto_rows
+# (a column named by 100,000 characters each side, suffixed in the result)
+for nm, v in (("l1", 10.0), ("l2", 20.0)):
+    s.globals[nm] = make_df([RVector("double", [1.0]), RVector("double", [v])], ["k", "v" * 100000], _auto_rows(1))
+for nm in ("wx", "wy"):
+    s.globals[nm] = make_df([RVector("double", [float(i)]) for i in range(5000)], ["k%d" % i for i in range(5000)],
+                            _auto_rows(1))
+out = {}
+real_enter = mem.Reservation.__enter__
+tracemalloc.start()
+worst = [None]
+def note(over):
+    worst[0] = over if worst[0] is None else max(worst[0], over)
+def entering(self):
+    note(tracemalloc.get_traced_memory()[0] - base - mem.open_bytes() - self.nbytes)
+    asked[0] = max(asked[0], mem.open_bytes() + self.nbytes)
+    return real_enter(self)
+def sampled(f):
+    def run(*a, **k):
+        r = f(*a, **k)
+        if mem.open_bytes():
+            note(tracemalloc.get_traced_memory()[0] - base - mem.open_bytes())
+        return r
+    return run
+for src in ["merge(a, b, all = TRUE)", "merge(p, q, all = TRUE)", "merge(wx, wy)", "merge(zx, zy)",
+            'merge(s1, s2, by = "k", suffixes = c(sf, ".y"))', 'merge(l1, l2, by = "k")',
+            "merge(xq, yq)", "merge(e0, rk)", "merge(ls2, ls2)"]:
+    e = parse("r <- " + src)[0]
+    s.evaluate(e)
+    s.evaluate(parse("rm(r)")[0])
+    worst[0] = None
+    asked = [0]
+    M.sorted, M.sum, M.set, M.zip = (sampled(f) for f in (builtins.sorted, builtins.sum, builtins.set, builtins.zip))
+    base = tracemalloc.get_traced_memory()[0]
+    tracemalloc.reset_peak()
+    mem.Reservation.__enter__ = entering
+    try:
+        s.evaluate(e)
+    finally:
+        mem.Reservation.__enter__ = real_enter
+        del M.sorted, M.sum, M.set, M.zip
+    # (and the peak, the result kept as r included, within the most reserved at once)
+    note(tracemalloc.get_traced_memory()[1] - base - asked[0])
+    out[src] = [worst[0], len(s.lookup("r").attrs["row.names"].data)]
+    s.evaluate(parse("rm(r)")[0])
+first = []
+def enter(self):
+    if not first:
+        first.append(tracemalloc.get_traced_memory()[0] - base)
+    return real_enter(self)
+mem.SMALL_BYTES = 0
+mem._allowance = lambda: (0, None)
+src = "merge(p, q)"
+mem.Reservation.__enter__ = enter
+base = tracemalloc.get_traced_memory()[0]
+try:
+    s.evaluate(parse(src)[0])
+    refused = False
+except _memguard.SagebrushMemoryError:
+    refused = True
+finally:
+    mem.Reservation.__enter__ = real_enter
+out[src] = [first[0] if first else None, refused, mem.open_bytes()]
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  // (within 4 KB: the evaluator's own frames and arguments for the call, beyond merge's)
+  for (const [src, n] of [["merge(a, b, all = TRUE)", 20001], ["merge(p, q, all = TRUE)", 50000], ["merge(wx, wy)", 1],
+                          ["merge(zx, zy)", 50000], ['merge(s1, s2, by = "k", suffixes = c(sf, ".y"))', 1],
+                          ['merge(l1, l2, by = "k")', 1], ["merge(xq, yq)", 10000], ["merge(e0, rk)", 0],
+                          ["merge(ls2, ls2)", 2]] as const) {
+    const [over, rows] = got[src];
+    assert.equal(rows, n, `${src}: the merge is built`);
+    assert.ok(over <= 4096, `${src}: ${over} bytes held beyond the reservations`);
+  }
+  const [before, refused, open] = got["merge(p, q)"];
+  assert.ok(refused, "merge(p, q): refused");
+  assert.ok(before !== null && before < 50000, `merge(p, q): ${before} bytes built before its first reservation`);
+  assert.equal(open, 0, "merge(p, q): nothing left reserved");
+});
+
+// (review of merge()) sizing the collation keys of an inner join on several keys reads the keys' own strings, never
+// the rows' joined text: with a 1,000,000-character key, what it builds while it measures is a few hundred bytes
+test("§8.5: merge() measures several keys' collation keys without joining them", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill import collate
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+for src in ['lk <- paste(rep("z", 1000000), collapse = "")', "px <- data.frame(k = lk, j = 1, v = 1)",
+            "py <- data.frame(k = lk, j = 1, w = 2)"]:
+    s.evaluate(parse(src)[0])
+e = parse("r <- merge(px, py)")[0]
+s.evaluate(e)
+s.evaluate(parse("rm(r)")[0])
+real = collate.key_bytes
+grown = []
+def measured(strings):
+    before = tracemalloc.get_traced_memory()[0]
+    tracemalloc.reset_peak()
+    n = real(strings)
+    grown.append(tracemalloc.get_traced_memory()[1] - before)
+    return n
+tracemalloc.start()
+collate.key_bytes = measured
+try:
+    s.evaluate(e)
+finally:
+    collate.key_bytes = real
+print(json.dumps([max(grown) if grown else None, len(grown)]))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const [grown, calls] = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.ok(calls > 0, "the keys were measured");
+  assert.ok(grown < 50000, `${grown} bytes built while measuring the keys`);
 });
 
 // (review of #3573) a factor's summaries over 10,000 codes or levels: max, min and range of an ordered factor stream the
