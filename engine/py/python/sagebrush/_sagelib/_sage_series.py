@@ -701,7 +701,13 @@ class Series:
 
             sage: R.<t> = QQ[[]]; (t^2 + O(t^5)).precision_relative()
             3
+            sage: R(0).precision_relative(), R(1).precision_relative()
+            (0, +Infinity)
         """
+        # (no known term, an exact zero or O(t^p): nothing to be relative to,
+        # Sage's Python int 0)
+        if not self._c:
+            return 0
         if self._prec is None:
             return _sa().infinity
         return _sa().Integer(self._prec - self._v)
@@ -713,9 +719,16 @@ class Series:
 
             sage: R.<t> = QQ[[]]; (t^2 + t^3 + O(t^5)).valuation()
             2
+            sage: O(t^5).valuation()
+            5
+            sage: L.<u> = LaurentSeriesRing(QQ); O(u^5).valuation()
+            +Infinity
+
+        A power series with no known term has its precision as valuation; a
+        Laurent series, infinity (Sage's two conventions).
         """
         if not self._c:
-            return self.prec()
+            return _sa().infinity if self._R._laurent else self.prec()
         return _sa().Integer(self._v)
 
     def degree(self):
@@ -1477,7 +1490,13 @@ class Series:
 
             sage: R.<t> = QQ[[]]; (1 + t + O(t^5)).add_bigoh(3)
             1 + t + O(t^3)
+            sage: R(1).add_bigoh(-1)
+            Traceback (most recent call last):
+            ...
+            ValueError: prec (= -1) must be nonnegative
         """
+        if not self._R._laurent and int(prec) < 0:
+            raise ValueError("prec (= %s) must be nonnegative" % prec)
         p = _minp(self._prec, int(prec))
         return Series(self._R, self._v, self._c, p)
 
@@ -1612,13 +1631,28 @@ class Series:
 
             sage: R.<q> = QQ[[]]; (q + O(q^5)).exp()
             1 + q + 1/2*q^2 + 1/6*q^3 + 1/24*q^4 + O(q^5)
+            sage: (q + O(q^5)).exp(prec=2), q.exp(prec=0)
+            (1 + q + O(q^2), O(q^0))
+            sage: try:
+            ....:     q.exp(prec=10^8)
+            ....: except MemoryError as e:
+            ....:     print(type(e).__name__, e.allowance_for)
+            SagebrushMemoryError one series
         """
         R = self._R
+        p = self._target_prec(prec)
+        # (in characteristic c < p the series divides by c: Sage's refusal,
+        # before its constant term is looked at)
+        self._divides_char(p)
+        self._admit_terms(p, "exp")
         # exp needs positive valuation: a constant term, or negative powers
         # (exp(1/x) is not a Laurent series), are refused
         if any(self._v + i <= 0 and not _is_zero(c) for i, c in enumerate(self._c)):
+            if not R._laurent:
+                raise ArithmeticError("constant term of power series does not support exponentiation")
             raise ValueError("can only take the exponential of a series with constant term 0 and no negative powers")
-        p = self._prec if self._prec is not None else (prec or R._dp)
+        if p <= 0:
+            return Series(R, 0, [], 0)
         # f' = g' f, f(0) = 1
         g = [self._coef(i) for i in range(p)]
         f = [R._zero()] * p
@@ -1638,10 +1672,59 @@ class Series:
 
             sage: R.<q> = QQ[[]]; (1 + q + O(q^4)).log()
             q - 1/2*q^2 + 1/3*q^3 + O(q^4)
+            sage: (1 + q + O(q^5)).log(prec=2), R(1).log(prec=3)
+            (q + O(q^2), O(q^3))
         """
         if self._v != 0 or self._c[0] != 1:
+            if not self._R._laurent:
+                raise ArithmeticError("constant term of power series is not 1")
             raise ValueError("can only take the logarithm of a series with constant term 1")
-        return (self.derivative() / self).integral()
+        p = self._target_prec(prec)
+        # (in characteristic c < p the integral divides by c: Sage's refusal)
+        self._divides_char(p)
+        if p <= 0:
+            return Series(self._R, 0, [], 0)
+        self._admit_terms(p, "log")
+        # (to the precision asked: self truncated first, so log(1 + O(q^p)) is O(q^p))
+        f = Series(self._R, self._v, self._c, p)
+        return (f.derivative() / f).integral()
+
+    def _divides_char(self, p):
+        """Sage's ZeroDivisionError when exp or log to precision p divides by
+        the characteristic c (c < p)."""
+        B = self._R._base
+        c = int(B.characteristic())
+        if c and c < p:
+            # (Sage's two messages: a prime field's residue, an extension's field)
+            if int(B.order()) == c:
+                raise ZeroDivisionError("inverse of Mod(0, %d) does not exist" % c)
+            raise ZeroDivisionError("division by zero in finite field")
+
+    def _admit_terms(self, p, what):
+        """Admit exp's or log's p coefficients, or raise the memory guard's
+        refusal: an upper estimate of their bytes (over a field of
+        characteristic 0 the n-th has about n bits(p) bits, as 1/n! has; over a
+        finite field, its order's), twice over for the working lists, against
+        a quarter of the heap (_capacity.heap_figure, the guards' figure)."""
+        if p <= 0:
+            return
+        B = self._R._base
+        c = int(B.characteristic())
+        per = (p * p.bit_length() if not c else int(B.order()).bit_length()) // 8 + 64
+        need = 2 * p * per
+        import _capacity
+        limit = _capacity.heap_figure() // 4
+        if need > limit:
+            import _memguard
+            raise _memguard.memory_guard("%s of a series to precision %d" % (what, p), need, limit, "one series")
+
+    def _target_prec(self, prec):
+        """The precision of exp and log: the series' own, or prec if that is
+        less; an exact series, prec or the ring's default (Sage's)."""
+        if prec is None:
+            return self._prec if self._prec is not None else self._R._dp
+        prec = int(prec)
+        return prec if self._prec is None else min(self._prec, prec)
 
     def sqrt(self, prec=None):
         """The square root, for a series with constant term a square.
@@ -1650,23 +1733,58 @@ class Series:
 
             sage: R.<q> = QQ[[]]; (1 + q + O(q^5)).sqrt()
             1 + 1/2*q - 1/8*q^2 + 1/16*q^3 - 5/128*q^4 + O(q^5)
+            sage: R(0).sqrt(), O(q^4).sqrt()
+            (0, O(q^2))
+            sage: ((1 + q)^2).sqrt(), (4*q^2).sqrt(), (1 + q).sqrt(prec=3)
+            (1 + q, 2*q, 1 + 1/2*q - 1/8*q^2 + O(q^3))
         """
         R = self._R
+        if not self._c:
+            # (zero is its own root, exactly; in a power series ring O(q^p) has
+            # O(q^(p/2)), for p even, and in a Laurent series ring O(q^p), as
+            # Sage's)
+            if self._prec is None or R._laurent:
+                return Series(R, 0, [], self._prec)
+            if self._prec % 2:
+                raise TypeError("no conversion of this rational to integer")
+            return Series(R, 0, [], self._prec // 2)
         if self._v % 2:
+            if not R._laurent:
+                raise ValueError("power series does not have a square root since it has odd valuation.")
             raise ValueError("the valuation must be even")
+        exact = self._prec is None
         c0 = self._c[0]
-        s0 = _sa().sqrt(c0) if not hasattr(c0, "sqrt") else c0.sqrt()
-        p = self._prec if self._prec is not None else (self._v + (prec or R._dp))
+        try:
+            s0 = R._base(_sa().sqrt(c0) if not hasattr(c0, "sqrt") else c0.sqrt())
+        except (TypeError, ValueError):
+            # (no root of the leading coefficient in the base: Sage's refusal)
+            raise ValueError("unable to take the square root of %s" % c0) from None
+        if exact and self._v == 0 and len(self._c) == 1:
+            # (an exact constant: its root, exactly, whatever prec, as Sage's)
+            return Series(R, 0, [s0], None)
+        if exact and prec is not None and int(prec) <= 0:
+            raise ValueError("N (=%d) must be a positive integer" % int(prec))
+        # (an exact series: to relative precision prec, or the ring's default;
+        # a finite one keeps its own, whatever prec, as Sage's)
+        p = self._prec if not exact else (self._v + (int(prec) if prec is not None else R._dp))
         rel = p - self._v
+        self._admit_terms(rel, "sqrt")
         a = self._c + [R._zero()] * rel
         b = [R._zero()] * rel
-        b[0] = R._base(s0)
+        b[0] = s0
         two_b0 = 2 * b[0]
         for n in range(1, rel):
             s = a[n]
             for k in range(1, n):
                 s = s - b[k] * b[n - k]
             b[n] = R._div(s, two_b0)
+        if exact:
+            # (Sage's exact answer: the root's terms, exactly, when only the
+            # leading one was asked for, or when their square is the series'
+            # terms below q^rel)
+            t = Series(R, self._v // 2, b, None)
+            if rel == 1 or t * t == Series(R, self._v, self._c[:max(0, rel - self._v)], None):
+                return t
         return Series(R, self._v // 2, b, self._v // 2 + rel)
 
     def reverse(self, precision=None):
@@ -1711,16 +1829,39 @@ class Series:
 
             sage: R.<t> = QQ[[]]; (1 + t + t^2)(2), (1 + t + O(t^3))(t^2)
             (7, 1 + t^2 + O(t^6))
+            sage: (1 + t + O(t^5))(t^2 + O(t^5)), O(t^3)(t^2 + O(t^5)), (1 + t + O(t^5))(R(0))
+            (1 + t^2 + O(t^5), O(t^6), 1)
         """
         if isinstance(x, Series):
-            if x._v < 1:
-                raise ValueError("can only substitute series of positive valuation")
-            p = None
+            zero = not x._c and x._prec is None
             if self._prec is not None:
-                p = self._prec * x._v
-            if x._prec is not None and self._v >= 0:
-                q = x._prec + (self._v - 1) * x._v if self._c else x._prec
-                p = q if p is None else min(p, q)
+                if self._prec <= 0 and (zero or x._v >= 1):
+                    # (no coefficient of self is known, not even the constant: Sage's IndexError)
+                    raise IndexError("coefficient not known")
+                if zero:
+                    # (a finite series at an exact 0: its constant term, an
+                    # element of the base, as Sage's)
+                    c = _out(self._coef(0))
+                    if isinstance(c, int) and not isinstance(c, bool) and self._R._base is _sa().QQ:
+                        from _sage_poly import _qq_coeff
+                        return _qq_coeff(c)
+                    return c
+                if x._v < 1:
+                    raise ValueError("Can only substitute elements of positive valuation")
+            elif x._v < 1 and self._v < 0:
+                raise ValueError("Can only substitute elements of positive valuation")
+            p = None
+            w = x._v
+            if self._prec is not None:
+                # (self's O(t^P) is O(x^(P w)))
+                p = self._prec * w
+            if x._prec is not None and w >= 1 and self._v >= 0:
+                # (x's O(x^Q) reaches a_k x^k as O(x^(Q + (k - 1) w)), from the
+                # first k >= 1 with a_k != 0; the constant term owes x nothing)
+                ks = [self._v + i for i, c in enumerate(self._c) if self._v + i >= 1 and not _is_zero(c)]
+                if ks:
+                    q = x._prec + (min(ks) - 1) * w
+                    p = q if p is None else min(p, q)
             # (exact inputs give an exact result: no cutoff at the default
             # precision; negative powers use 1/x)
             first = self._v if self._v < 0 else 0
