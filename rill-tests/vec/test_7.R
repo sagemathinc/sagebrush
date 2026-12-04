@@ -244,3 +244,9 @@ as.numeric(range(finite = TRUE, as.Date(c(0, NA, 3)), Inf, na.rm = TRUE))
 as.numeric(range(finite = TRUE, as.Date(c(0, NA, 3)), 9, na.rm = 1L))
 #-- range-finite-first-separate-inf-refused
 as.numeric(range(finite = TRUE, as.Date(c(0, NA, 3)), Inf, na.rm = 1L))
+#-- range-use-names
+range(1, 5, use.names = FALSE)
+range(2, (as.Date(3) - as.Date(1)), as.Date(4), use.names = FALSE, na.rm = 1L)
+range(2, as.Date(4), use.names = "x", na.rm = TRUE)
+range(c(a = 1, b = 5), use.names = TRUE)
+range(as.Date(4), use.names = NA)
