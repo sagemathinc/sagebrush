@@ -11,16 +11,17 @@ export { canonText, canonBytes, parseCanonical, SIGNED_MAX, SIGNED_DEPTH } from 
 export { verifyStrict, strictShape, checkPublicKey, canonicalPoint, smallOrder, keyId, keyIdInput, asKey, keyFromSeed } from "./ed25519.mjs";
 export { AUDIENCES, TYPES, signedBytes, parseEnvelope, seal, sealAdd, open } from "./envelope.mjs";
 export { compile } from "./schema.mjs";
-export { apply as applyChainEntry, replay as replayChain, deviceKey, requireTier, serviceKeyAt, leaseKeyAt } from "./chain.mjs";
+export { apply as applyChainEntry, replay as replayChain, deviceKey, requireTier, serviceKeyAt, leaseKeyAt, REPO_ID_PART, repoBinding, repoKeyFp, checkRepoKey } from "./chain.mjs";
 export { newRecoveryCode, showCode, readCode, recoveryKey } from "./recovery.mjs";
-export { openByDevice, openByBound, openBrowserSession, SESSION_SUITES, SESSION_MODES, SESSION_SCOPES, HOST_SCOPE_KEY, STREAMS_SLOT_SUFFIX, sessionSlot, sessionScope, allowsStreams, canonicalPath, hostFingerprint, deviceFingerprint, fleetFingerprint, showFingerprint, narrowsOnly, preimageHash, verifyHostCert, verifyGrant, verifyGrantAck, verifyAgentMessage, verifyAgentReply, verifyHostOp, verifyRevocation, verifyApproval, verifyAgentTransfer, verifyTransferReceipt, checkTransferForHost, verifyLeaseRequest, verifyExecutionLease, verifyFenceAck } from "./verify.mjs";
+export { openByDevice, openByBound, openBrowserSession, SESSION_SUITES, SESSION_MODES, SESSION_SCOPES, HOST_SCOPE_KEY, STREAMS_SLOT_SUFFIX, sessionSlot, sessionScope, allowsStreams, canonicalPath, hostFingerprint, deviceFingerprint, fleetFingerprint, showFingerprint, narrowsOnly, preimageHash, verifyHostCert, verifyGrant, verifyGrantAck, verifyAgentMessage, verifyAgentReply, verifyHostOp, verifyRevocation, verifyApproval, verifyAgentTransfer, verifyTransferReceipt, checkTransferForHost, verifyLeaseRequest, verifyExecutionLease, verifyFenceAck, verifyRepoKey, verifyRepoOffer } from "./verify.mjs";
 export { HPKE, deriveKeyPair, setupSender, setupRecipient, seal as hpkeSeal, open as hpkeOpen, sendExport as hpkeSendExport, receiveExport as hpkeReceiveExport } from "./hpke.mjs";
 export { encKeyId, sealPackage, verifyPackage, sealCap, openCap } from "./sealed.mjs";
+export { REPO_KEY_BYTES, REPO_ID, repoPassword, repoEngineId } from "./repo-ids.mjs";
 export {
   HOST_CANDIDATES_TYPE, FLEET_LISTEN_PORT, CANDIDATES_MAX, SEALED_RECIPIENTS_MAX, ADDR_MAX, CANDIDATES_LIFE_MS, SEALED_PLAIN_MAX, HOST_CANDIDATES_MAX,
   parseAddr, parseIp, sealHostCandidates, openHostCandidates, usableCandidates, dialAllowed,
 } from "./candidates.mjs";
-export { HOST_MESSAGE_TYPE, MESSAGE_TEXT_MAX, MESSAGE_LIFE_MS, MESSAGE_RATE_PER_MIN, verifyHostMessage, checkAgentMessage } from "./host-message.mjs";
+export { HOST_MESSAGE_TYPE, MESSAGE_TEXT_MAX, MESSAGE_LIFE_MS, MESSAGE_RATE_PER_MIN, signHostMessage, verifyHostMessage, checkAgentMessage, checkAgentRights, pairAllowed } from "./host-message.mjs";
 export {
   FLEET_HEAD_TYPE, RECEIPT_LIFE_MS, RECEIPT_SKEW_MS, RECEIPT_AGE_MS, FRESHNESS_DEADLINE_MS, FRESHNESS_CONTROL_EVENTS, verifyFleetHead, finalizeFleetHead, freshInit, freshness,
 } from "./fleet-head.mjs";
