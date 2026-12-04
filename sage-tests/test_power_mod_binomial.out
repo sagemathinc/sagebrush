@@ -1,0 +1,1028 @@
+power_mod(0,0,-1) | 1 | Integer Ring
+power_mod(0,-1,-1) | 0 | Integer Ring
+power_mod(0,-2,-1) | 0 | Integer Ring
+power_mod(0,-3,-1) | 0 | Integer Ring
+power_mod(0,1,-1) | 0 | Integer Ring
+power_mod(0,2,-1) | 0 | Integer Ring
+power_mod(0,5,-1) | 0 | Integer Ring
+power_mod(0,0,1) | 0 | Integer Ring
+power_mod(0,-1,1) | 0 | Integer Ring
+power_mod(0,-2,1) | 0 | Integer Ring
+power_mod(0,-3,1) | 0 | Integer Ring
+power_mod(0,1,1) | 0 | Integer Ring
+power_mod(0,2,1) | 0 | Integer Ring
+power_mod(0,5,1) | 0 | Integer Ring
+power_mod(0,0,-2) | 1 | Integer Ring
+power_mod(0,-1,-2) | ZeroDivisionError | inverse of Mod(0, -2) does not exist
+power_mod(0,-2,-2) | ZeroDivisionError | inverse of Mod(0, -2) does not exist
+power_mod(0,-3,-2) | ZeroDivisionError | inverse of Mod(0, -2) does not exist
+power_mod(0,1,-2) | 0 | Integer Ring
+power_mod(0,2,-2) | 0 | Integer Ring
+power_mod(0,5,-2) | 0 | Integer Ring
+power_mod(0,0,2) | 1 | Integer Ring
+power_mod(0,-1,2) | ZeroDivisionError | inverse of Mod(0, 2) does not exist
+power_mod(0,-2,2) | ZeroDivisionError | inverse of Mod(0, 2) does not exist
+power_mod(0,-3,2) | ZeroDivisionError | inverse of Mod(0, 2) does not exist
+power_mod(0,1,2) | 0 | Integer Ring
+power_mod(0,2,2) | 0 | Integer Ring
+power_mod(0,5,2) | 0 | Integer Ring
+power_mod(0,0,-5) | 1 | Integer Ring
+power_mod(0,-1,-5) | ZeroDivisionError | inverse of Mod(0, -5) does not exist
+power_mod(0,-2,-5) | ZeroDivisionError | inverse of Mod(0, -5) does not exist
+power_mod(0,-3,-5) | ZeroDivisionError | inverse of Mod(0, -5) does not exist
+power_mod(0,1,-5) | 0 | Integer Ring
+power_mod(0,2,-5) | 0 | Integer Ring
+power_mod(0,5,-5) | 0 | Integer Ring
+power_mod(0,0,5) | 1 | Integer Ring
+power_mod(0,-1,5) | ZeroDivisionError | inverse of Mod(0, 5) does not exist
+power_mod(0,-2,5) | ZeroDivisionError | inverse of Mod(0, 5) does not exist
+power_mod(0,-3,5) | ZeroDivisionError | inverse of Mod(0, 5) does not exist
+power_mod(0,1,5) | 0 | Integer Ring
+power_mod(0,2,5) | 0 | Integer Ring
+power_mod(0,5,5) | 0 | Integer Ring
+power_mod(0,0,-7) | 1 | Integer Ring
+power_mod(0,-1,-7) | ZeroDivisionError | inverse of Mod(0, -7) does not exist
+power_mod(0,-2,-7) | ZeroDivisionError | inverse of Mod(0, -7) does not exist
+power_mod(0,-3,-7) | ZeroDivisionError | inverse of Mod(0, -7) does not exist
+power_mod(0,1,-7) | 0 | Integer Ring
+power_mod(0,2,-7) | 0 | Integer Ring
+power_mod(0,5,-7) | 0 | Integer Ring
+power_mod(0,0,-12) | 1 | Integer Ring
+power_mod(0,-1,-12) | ZeroDivisionError | inverse of Mod(0, -12) does not exist
+power_mod(0,-2,-12) | ZeroDivisionError | inverse of Mod(0, -12) does not exist
+power_mod(0,-3,-12) | ZeroDivisionError | inverse of Mod(0, -12) does not exist
+power_mod(0,1,-12) | 0 | Integer Ring
+power_mod(0,2,-12) | 0 | Integer Ring
+power_mod(0,5,-12) | 0 | Integer Ring
+power_mod(0,0,12) | 1 | Integer Ring
+power_mod(0,-1,12) | ZeroDivisionError | inverse of Mod(0, 12) does not exist
+power_mod(0,-2,12) | ZeroDivisionError | inverse of Mod(0, 12) does not exist
+power_mod(0,-3,12) | ZeroDivisionError | inverse of Mod(0, 12) does not exist
+power_mod(0,1,12) | 0 | Integer Ring
+power_mod(0,2,12) | 0 | Integer Ring
+power_mod(0,5,12) | 0 | Integer Ring
+power_mod(0,0,-2305843009213693951) | 1 | Integer Ring
+power_mod(0,-1,-2305843009213693951) | ZeroDivisionError | inverse of Mod(0, -2305843009213693951) does not exist
+power_mod(0,-2,-2305843009213693951) | ZeroDivisionError | inverse of Mod(0, -2305843009213693951) does not exist
+power_mod(0,-3,-2305843009213693951) | ZeroDivisionError | inverse of Mod(0, -2305843009213693951) does not exist
+power_mod(0,1,-2305843009213693951) | 0 | Integer Ring
+power_mod(0,2,-2305843009213693951) | 0 | Integer Ring
+power_mod(0,5,-2305843009213693951) | 0 | Integer Ring
+power_mod(0,0,18446744073709551616) | 1 | Integer Ring
+power_mod(0,-1,18446744073709551616) | ZeroDivisionError | inverse of Mod(0, 18446744073709551616) does not exist
+power_mod(0,-2,18446744073709551616) | ZeroDivisionError | inverse of Mod(0, 18446744073709551616) does not exist
+power_mod(0,-3,18446744073709551616) | ZeroDivisionError | inverse of Mod(0, 18446744073709551616) does not exist
+power_mod(0,1,18446744073709551616) | 0 | Integer Ring
+power_mod(0,2,18446744073709551616) | 0 | Integer Ring
+power_mod(0,5,18446744073709551616) | 0 | Integer Ring
+power_mod(1,0,-1) | 1 | Integer Ring
+power_mod(1,-1,-1) | 0 | Integer Ring
+power_mod(1,-2,-1) | 0 | Integer Ring
+power_mod(1,-3,-1) | 0 | Integer Ring
+power_mod(1,1,-1) | 0 | Integer Ring
+power_mod(1,2,-1) | 0 | Integer Ring
+power_mod(1,5,-1) | 0 | Integer Ring
+power_mod(1,0,1) | 0 | Integer Ring
+power_mod(1,-1,1) | 0 | Integer Ring
+power_mod(1,-2,1) | 0 | Integer Ring
+power_mod(1,-3,1) | 0 | Integer Ring
+power_mod(1,1,1) | 0 | Integer Ring
+power_mod(1,2,1) | 0 | Integer Ring
+power_mod(1,5,1) | 0 | Integer Ring
+power_mod(1,0,-2) | 1 | Integer Ring
+power_mod(1,-1,-2) | 1 | Integer Ring
+power_mod(1,-2,-2) | -1 | Integer Ring
+power_mod(1,-3,-2) | -1 | Integer Ring
+power_mod(1,1,-2) | -1 | Integer Ring
+power_mod(1,2,-2) | -1 | Integer Ring
+power_mod(1,5,-2) | -1 | Integer Ring
+power_mod(1,0,2) | 1 | Integer Ring
+power_mod(1,-1,2) | 1 | Integer Ring
+power_mod(1,-2,2) | 1 | Integer Ring
+power_mod(1,-3,2) | 1 | Integer Ring
+power_mod(1,1,2) | 1 | Integer Ring
+power_mod(1,2,2) | 1 | Integer Ring
+power_mod(1,5,2) | 1 | Integer Ring
+power_mod(1,0,-5) | 1 | Integer Ring
+power_mod(1,-1,-5) | 1 | Integer Ring
+power_mod(1,-2,-5) | -4 | Integer Ring
+power_mod(1,-3,-5) | -4 | Integer Ring
+power_mod(1,1,-5) | -4 | Integer Ring
+power_mod(1,2,-5) | -4 | Integer Ring
+power_mod(1,5,-5) | -4 | Integer Ring
+power_mod(1,0,5) | 1 | Integer Ring
+power_mod(1,-1,5) | 1 | Integer Ring
+power_mod(1,-2,5) | 1 | Integer Ring
+power_mod(1,-3,5) | 1 | Integer Ring
+power_mod(1,1,5) | 1 | Integer Ring
+power_mod(1,2,5) | 1 | Integer Ring
+power_mod(1,5,5) | 1 | Integer Ring
+power_mod(1,0,-7) | 1 | Integer Ring
+power_mod(1,-1,-7) | 1 | Integer Ring
+power_mod(1,-2,-7) | -6 | Integer Ring
+power_mod(1,-3,-7) | -6 | Integer Ring
+power_mod(1,1,-7) | -6 | Integer Ring
+power_mod(1,2,-7) | -6 | Integer Ring
+power_mod(1,5,-7) | -6 | Integer Ring
+power_mod(1,0,-12) | 1 | Integer Ring
+power_mod(1,-1,-12) | 1 | Integer Ring
+power_mod(1,-2,-12) | -11 | Integer Ring
+power_mod(1,-3,-12) | -11 | Integer Ring
+power_mod(1,1,-12) | -11 | Integer Ring
+power_mod(1,2,-12) | -11 | Integer Ring
+power_mod(1,5,-12) | -11 | Integer Ring
+power_mod(1,0,12) | 1 | Integer Ring
+power_mod(1,-1,12) | 1 | Integer Ring
+power_mod(1,-2,12) | 1 | Integer Ring
+power_mod(1,-3,12) | 1 | Integer Ring
+power_mod(1,1,12) | 1 | Integer Ring
+power_mod(1,2,12) | 1 | Integer Ring
+power_mod(1,5,12) | 1 | Integer Ring
+power_mod(1,0,-2305843009213693951) | 1 | Integer Ring
+power_mod(1,-1,-2305843009213693951) | 1 | Integer Ring
+power_mod(1,-2,-2305843009213693951) | -2305843009213693950 | Integer Ring
+power_mod(1,-3,-2305843009213693951) | -2305843009213693950 | Integer Ring
+power_mod(1,1,-2305843009213693951) | -2305843009213693950 | Integer Ring
+power_mod(1,2,-2305843009213693951) | -2305843009213693950 | Integer Ring
+power_mod(1,5,-2305843009213693951) | -2305843009213693950 | Integer Ring
+power_mod(1,0,18446744073709551616) | 1 | Integer Ring
+power_mod(1,-1,18446744073709551616) | 1 | Integer Ring
+power_mod(1,-2,18446744073709551616) | 1 | Integer Ring
+power_mod(1,-3,18446744073709551616) | 1 | Integer Ring
+power_mod(1,1,18446744073709551616) | 1 | Integer Ring
+power_mod(1,2,18446744073709551616) | 1 | Integer Ring
+power_mod(1,5,18446744073709551616) | 1 | Integer Ring
+power_mod(2,0,-1) | 1 | Integer Ring
+power_mod(2,-1,-1) | 0 | Integer Ring
+power_mod(2,-2,-1) | 0 | Integer Ring
+power_mod(2,-3,-1) | 0 | Integer Ring
+power_mod(2,1,-1) | 0 | Integer Ring
+power_mod(2,2,-1) | 0 | Integer Ring
+power_mod(2,5,-1) | 0 | Integer Ring
+power_mod(2,0,1) | 0 | Integer Ring
+power_mod(2,-1,1) | 0 | Integer Ring
+power_mod(2,-2,1) | 0 | Integer Ring
+power_mod(2,-3,1) | 0 | Integer Ring
+power_mod(2,1,1) | 0 | Integer Ring
+power_mod(2,2,1) | 0 | Integer Ring
+power_mod(2,5,1) | 0 | Integer Ring
+power_mod(2,0,-2) | 1 | Integer Ring
+power_mod(2,-1,-2) | ZeroDivisionError | inverse of Mod(0, -2) does not exist
+power_mod(2,-2,-2) | ZeroDivisionError | inverse of Mod(0, -2) does not exist
+power_mod(2,-3,-2) | ZeroDivisionError | inverse of Mod(0, -2) does not exist
+power_mod(2,1,-2) | 0 | Integer Ring
+power_mod(2,2,-2) | 0 | Integer Ring
+power_mod(2,5,-2) | 0 | Integer Ring
+power_mod(2,0,2) | 1 | Integer Ring
+power_mod(2,-1,2) | ZeroDivisionError | inverse of Mod(0, 2) does not exist
+power_mod(2,-2,2) | ZeroDivisionError | inverse of Mod(0, 2) does not exist
+power_mod(2,-3,2) | ZeroDivisionError | inverse of Mod(0, 2) does not exist
+power_mod(2,1,2) | 0 | Integer Ring
+power_mod(2,2,2) | 0 | Integer Ring
+power_mod(2,5,2) | 0 | Integer Ring
+power_mod(2,0,-5) | 1 | Integer Ring
+power_mod(2,-1,-5) | 3 | Integer Ring
+power_mod(2,-2,-5) | -1 | Integer Ring
+power_mod(2,-3,-5) | -3 | Integer Ring
+power_mod(2,1,-5) | -3 | Integer Ring
+power_mod(2,2,-5) | -1 | Integer Ring
+power_mod(2,5,-5) | -3 | Integer Ring
+power_mod(2,0,5) | 1 | Integer Ring
+power_mod(2,-1,5) | 3 | Integer Ring
+power_mod(2,-2,5) | 4 | Integer Ring
+power_mod(2,-3,5) | 2 | Integer Ring
+power_mod(2,1,5) | 2 | Integer Ring
+power_mod(2,2,5) | 4 | Integer Ring
+power_mod(2,5,5) | 2 | Integer Ring
+power_mod(2,0,-7) | 1 | Integer Ring
+power_mod(2,-1,-7) | 4 | Integer Ring
+power_mod(2,-2,-7) | -5 | Integer Ring
+power_mod(2,-3,-7) | -6 | Integer Ring
+power_mod(2,1,-7) | -5 | Integer Ring
+power_mod(2,2,-7) | -3 | Integer Ring
+power_mod(2,5,-7) | -3 | Integer Ring
+power_mod(2,0,-12) | 1 | Integer Ring
+power_mod(2,-1,-12) | ZeroDivisionError | inverse of Mod(-10, -12) does not exist
+power_mod(2,-2,-12) | ZeroDivisionError | inverse of Mod(-10, -12) does not exist
+power_mod(2,-3,-12) | ZeroDivisionError | inverse of Mod(-10, -12) does not exist
+power_mod(2,1,-12) | -10 | Integer Ring
+power_mod(2,2,-12) | -8 | Integer Ring
+power_mod(2,5,-12) | -4 | Integer Ring
+power_mod(2,0,12) | 1 | Integer Ring
+power_mod(2,-1,12) | ZeroDivisionError | inverse of Mod(2, 12) does not exist
+power_mod(2,-2,12) | ZeroDivisionError | inverse of Mod(2, 12) does not exist
+power_mod(2,-3,12) | ZeroDivisionError | inverse of Mod(2, 12) does not exist
+power_mod(2,1,12) | 2 | Integer Ring
+power_mod(2,2,12) | 4 | Integer Ring
+power_mod(2,5,12) | 8 | Integer Ring
+power_mod(2,0,-2305843009213693951) | 1 | Integer Ring
+power_mod(2,-1,-2305843009213693951) | 1152921504606846976 | Integer Ring
+power_mod(2,-2,-2305843009213693951) | -1729382256910270463 | Integer Ring
+power_mod(2,-3,-2305843009213693951) | -2017612633061982207 | Integer Ring
+power_mod(2,1,-2305843009213693951) | -2305843009213693949 | Integer Ring
+power_mod(2,2,-2305843009213693951) | -2305843009213693947 | Integer Ring
+power_mod(2,5,-2305843009213693951) | -2305843009213693919 | Integer Ring
+power_mod(2,0,18446744073709551616) | 1 | Integer Ring
+power_mod(2,-1,18446744073709551616) | ZeroDivisionError | inverse of Mod(2, 18446744073709551616) does not exist
+power_mod(2,-2,18446744073709551616) | ZeroDivisionError | inverse of Mod(2, 18446744073709551616) does not exist
+power_mod(2,-3,18446744073709551616) | ZeroDivisionError | inverse of Mod(2, 18446744073709551616) does not exist
+power_mod(2,1,18446744073709551616) | 2 | Integer Ring
+power_mod(2,2,18446744073709551616) | 4 | Integer Ring
+power_mod(2,5,18446744073709551616) | 32 | Integer Ring
+power_mod(3,0,-1) | 1 | Integer Ring
+power_mod(3,-1,-1) | 0 | Integer Ring
+power_mod(3,-2,-1) | 0 | Integer Ring
+power_mod(3,-3,-1) | 0 | Integer Ring
+power_mod(3,1,-1) | 0 | Integer Ring
+power_mod(3,2,-1) | 0 | Integer Ring
+power_mod(3,5,-1) | 0 | Integer Ring
+power_mod(3,0,1) | 0 | Integer Ring
+power_mod(3,-1,1) | 0 | Integer Ring
+power_mod(3,-2,1) | 0 | Integer Ring
+power_mod(3,-3,1) | 0 | Integer Ring
+power_mod(3,1,1) | 0 | Integer Ring
+power_mod(3,2,1) | 0 | Integer Ring
+power_mod(3,5,1) | 0 | Integer Ring
+power_mod(3,0,-2) | 1 | Integer Ring
+power_mod(3,-1,-2) | 1 | Integer Ring
+power_mod(3,-2,-2) | -1 | Integer Ring
+power_mod(3,-3,-2) | -1 | Integer Ring
+power_mod(3,1,-2) | -1 | Integer Ring
+power_mod(3,2,-2) | -1 | Integer Ring
+power_mod(3,5,-2) | -1 | Integer Ring
+power_mod(3,0,2) | 1 | Integer Ring
+power_mod(3,-1,2) | 1 | Integer Ring
+power_mod(3,-2,2) | 1 | Integer Ring
+power_mod(3,-3,2) | 1 | Integer Ring
+power_mod(3,1,2) | 1 | Integer Ring
+power_mod(3,2,2) | 1 | Integer Ring
+power_mod(3,5,2) | 1 | Integer Ring
+power_mod(3,0,-5) | 1 | Integer Ring
+power_mod(3,-1,-5) | 2 | Integer Ring
+power_mod(3,-2,-5) | -1 | Integer Ring
+power_mod(3,-3,-5) | -2 | Integer Ring
+power_mod(3,1,-5) | -2 | Integer Ring
+power_mod(3,2,-5) | -1 | Integer Ring
+power_mod(3,5,-5) | -2 | Integer Ring
+power_mod(3,0,5) | 1 | Integer Ring
+power_mod(3,-1,5) | 2 | Integer Ring
+power_mod(3,-2,5) | 4 | Integer Ring
+power_mod(3,-3,5) | 3 | Integer Ring
+power_mod(3,1,5) | 3 | Integer Ring
+power_mod(3,2,5) | 4 | Integer Ring
+power_mod(3,5,5) | 3 | Integer Ring
+power_mod(3,0,-7) | 1 | Integer Ring
+power_mod(3,-1,-7) | 5 | Integer Ring
+power_mod(3,-2,-7) | -3 | Integer Ring
+power_mod(3,-3,-7) | -1 | Integer Ring
+power_mod(3,1,-7) | -4 | Integer Ring
+power_mod(3,2,-7) | -5 | Integer Ring
+power_mod(3,5,-7) | -2 | Integer Ring
+power_mod(3,0,-12) | 1 | Integer Ring
+power_mod(3,-1,-12) | ZeroDivisionError | inverse of Mod(-9, -12) does not exist
+power_mod(3,-2,-12) | ZeroDivisionError | inverse of Mod(-9, -12) does not exist
+power_mod(3,-3,-12) | ZeroDivisionError | inverse of Mod(-9, -12) does not exist
+power_mod(3,1,-12) | -9 | Integer Ring
+power_mod(3,2,-12) | -3 | Integer Ring
+power_mod(3,5,-12) | -9 | Integer Ring
+power_mod(3,0,12) | 1 | Integer Ring
+power_mod(3,-1,12) | ZeroDivisionError | inverse of Mod(3, 12) does not exist
+power_mod(3,-2,12) | ZeroDivisionError | inverse of Mod(3, 12) does not exist
+power_mod(3,-3,12) | ZeroDivisionError | inverse of Mod(3, 12) does not exist
+power_mod(3,1,12) | 3 | Integer Ring
+power_mod(3,2,12) | 9 | Integer Ring
+power_mod(3,5,12) | 3 | Integer Ring
+power_mod(3,0,-2305843009213693951) | 1 | Integer Ring
+power_mod(3,-1,-2305843009213693951) | 1537228672809129301 | Integer Ring
+power_mod(3,-2,-2305843009213693951) | -256204778801521550 | Integer Ring
+power_mod(3,-3,-2305843009213693951) | -854015929338405167 | Integer Ring
+power_mod(3,1,-2305843009213693951) | -2305843009213693948 | Integer Ring
+power_mod(3,2,-2305843009213693951) | -2305843009213693942 | Integer Ring
+power_mod(3,5,-2305843009213693951) | -2305843009213693708 | Integer Ring
+power_mod(3,0,18446744073709551616) | 1 | Integer Ring
+power_mod(3,-1,18446744073709551616) | 12297829382473034411 | Integer Ring
+power_mod(3,-2,18446744073709551616) | 10248191152060862009 | Integer Ring
+power_mod(3,-3,18446744073709551616) | 9564978408590137875 | Integer Ring
+power_mod(3,1,18446744073709551616) | 3 | Integer Ring
+power_mod(3,2,18446744073709551616) | 9 | Integer Ring
+power_mod(3,5,18446744073709551616) | 243 | Integer Ring
+power_mod(-2,0,-1) | 1 | Integer Ring
+power_mod(-2,-1,-1) | 0 | Integer Ring
+power_mod(-2,-2,-1) | 0 | Integer Ring
+power_mod(-2,-3,-1) | 0 | Integer Ring
+power_mod(-2,1,-1) | 0 | Integer Ring
+power_mod(-2,2,-1) | 0 | Integer Ring
+power_mod(-2,5,-1) | 0 | Integer Ring
+power_mod(-2,0,1) | 0 | Integer Ring
+power_mod(-2,-1,1) | 0 | Integer Ring
+power_mod(-2,-2,1) | 0 | Integer Ring
+power_mod(-2,-3,1) | 0 | Integer Ring
+power_mod(-2,1,1) | 0 | Integer Ring
+power_mod(-2,2,1) | 0 | Integer Ring
+power_mod(-2,5,1) | 0 | Integer Ring
+power_mod(-2,0,-2) | 1 | Integer Ring
+power_mod(-2,-1,-2) | ZeroDivisionError | inverse of Mod(0, -2) does not exist
+power_mod(-2,-2,-2) | ZeroDivisionError | inverse of Mod(0, -2) does not exist
+power_mod(-2,-3,-2) | ZeroDivisionError | inverse of Mod(0, -2) does not exist
+power_mod(-2,1,-2) | 0 | Integer Ring
+power_mod(-2,2,-2) | 0 | Integer Ring
+power_mod(-2,5,-2) | 0 | Integer Ring
+power_mod(-2,0,2) | 1 | Integer Ring
+power_mod(-2,-1,2) | ZeroDivisionError | inverse of Mod(0, 2) does not exist
+power_mod(-2,-2,2) | ZeroDivisionError | inverse of Mod(0, 2) does not exist
+power_mod(-2,-3,2) | ZeroDivisionError | inverse of Mod(0, 2) does not exist
+power_mod(-2,1,2) | 0 | Integer Ring
+power_mod(-2,2,2) | 0 | Integer Ring
+power_mod(-2,5,2) | 0 | Integer Ring
+power_mod(-2,0,-5) | 1 | Integer Ring
+power_mod(-2,-1,-5) | 2 | Integer Ring
+power_mod(-2,-2,-5) | -1 | Integer Ring
+power_mod(-2,-3,-5) | -2 | Integer Ring
+power_mod(-2,1,-5) | -2 | Integer Ring
+power_mod(-2,2,-5) | -1 | Integer Ring
+power_mod(-2,5,-5) | -2 | Integer Ring
+power_mod(-2,0,5) | 1 | Integer Ring
+power_mod(-2,-1,5) | 2 | Integer Ring
+power_mod(-2,-2,5) | 4 | Integer Ring
+power_mod(-2,-3,5) | 3 | Integer Ring
+power_mod(-2,1,5) | 3 | Integer Ring
+power_mod(-2,2,5) | 4 | Integer Ring
+power_mod(-2,5,5) | 3 | Integer Ring
+power_mod(-2,0,-7) | 1 | Integer Ring
+power_mod(-2,-1,-7) | 3 | Integer Ring
+power_mod(-2,-2,-7) | -5 | Integer Ring
+power_mod(-2,-3,-7) | -1 | Integer Ring
+power_mod(-2,1,-7) | -2 | Integer Ring
+power_mod(-2,2,-7) | -3 | Integer Ring
+power_mod(-2,5,-7) | -4 | Integer Ring
+power_mod(-2,0,-12) | 1 | Integer Ring
+power_mod(-2,-1,-12) | ZeroDivisionError | inverse of Mod(-2, -12) does not exist
+power_mod(-2,-2,-12) | ZeroDivisionError | inverse of Mod(-2, -12) does not exist
+power_mod(-2,-3,-12) | ZeroDivisionError | inverse of Mod(-2, -12) does not exist
+power_mod(-2,1,-12) | -2 | Integer Ring
+power_mod(-2,2,-12) | -8 | Integer Ring
+power_mod(-2,5,-12) | -8 | Integer Ring
+power_mod(-2,0,12) | 1 | Integer Ring
+power_mod(-2,-1,12) | ZeroDivisionError | inverse of Mod(10, 12) does not exist
+power_mod(-2,-2,12) | ZeroDivisionError | inverse of Mod(10, 12) does not exist
+power_mod(-2,-3,12) | ZeroDivisionError | inverse of Mod(10, 12) does not exist
+power_mod(-2,1,12) | 10 | Integer Ring
+power_mod(-2,2,12) | 4 | Integer Ring
+power_mod(-2,5,12) | 4 | Integer Ring
+power_mod(-2,0,-2305843009213693951) | 1 | Integer Ring
+power_mod(-2,-1,-2305843009213693951) | 1152921504606846975 | Integer Ring
+power_mod(-2,-2,-2305843009213693951) | -1729382256910270463 | Integer Ring
+power_mod(-2,-3,-2305843009213693951) | -288230376151711744 | Integer Ring
+power_mod(-2,1,-2305843009213693951) | -2 | Integer Ring
+power_mod(-2,2,-2305843009213693951) | -2305843009213693947 | Integer Ring
+power_mod(-2,5,-2305843009213693951) | -32 | Integer Ring
+power_mod(-2,0,18446744073709551616) | 1 | Integer Ring
+power_mod(-2,-1,18446744073709551616) | ZeroDivisionError | inverse of Mod(18446744073709551614, 18446744073709551616) does not exist
+power_mod(-2,-2,18446744073709551616) | ZeroDivisionError | inverse of Mod(18446744073709551614, 18446744073709551616) does not exist
+power_mod(-2,-3,18446744073709551616) | ZeroDivisionError | inverse of Mod(18446744073709551614, 18446744073709551616) does not exist
+power_mod(-2,1,18446744073709551616) | 18446744073709551614 | Integer Ring
+power_mod(-2,2,18446744073709551616) | 4 | Integer Ring
+power_mod(-2,5,18446744073709551616) | 18446744073709551584 | Integer Ring
+power_mod(7,0,-1) | 1 | Integer Ring
+power_mod(7,-1,-1) | 0 | Integer Ring
+power_mod(7,-2,-1) | 0 | Integer Ring
+power_mod(7,-3,-1) | 0 | Integer Ring
+power_mod(7,1,-1) | 0 | Integer Ring
+power_mod(7,2,-1) | 0 | Integer Ring
+power_mod(7,5,-1) | 0 | Integer Ring
+power_mod(7,0,1) | 0 | Integer Ring
+power_mod(7,-1,1) | 0 | Integer Ring
+power_mod(7,-2,1) | 0 | Integer Ring
+power_mod(7,-3,1) | 0 | Integer Ring
+power_mod(7,1,1) | 0 | Integer Ring
+power_mod(7,2,1) | 0 | Integer Ring
+power_mod(7,5,1) | 0 | Integer Ring
+power_mod(7,0,-2) | 1 | Integer Ring
+power_mod(7,-1,-2) | 1 | Integer Ring
+power_mod(7,-2,-2) | -1 | Integer Ring
+power_mod(7,-3,-2) | -1 | Integer Ring
+power_mod(7,1,-2) | -1 | Integer Ring
+power_mod(7,2,-2) | -1 | Integer Ring
+power_mod(7,5,-2) | -1 | Integer Ring
+power_mod(7,0,2) | 1 | Integer Ring
+power_mod(7,-1,2) | 1 | Integer Ring
+power_mod(7,-2,2) | 1 | Integer Ring
+power_mod(7,-3,2) | 1 | Integer Ring
+power_mod(7,1,2) | 1 | Integer Ring
+power_mod(7,2,2) | 1 | Integer Ring
+power_mod(7,5,2) | 1 | Integer Ring
+power_mod(7,0,-5) | 1 | Integer Ring
+power_mod(7,-1,-5) | 3 | Integer Ring
+power_mod(7,-2,-5) | -1 | Integer Ring
+power_mod(7,-3,-5) | -3 | Integer Ring
+power_mod(7,1,-5) | -3 | Integer Ring
+power_mod(7,2,-5) | -1 | Integer Ring
+power_mod(7,5,-5) | -3 | Integer Ring
+power_mod(7,0,5) | 1 | Integer Ring
+power_mod(7,-1,5) | 3 | Integer Ring
+power_mod(7,-2,5) | 4 | Integer Ring
+power_mod(7,-3,5) | 2 | Integer Ring
+power_mod(7,1,5) | 2 | Integer Ring
+power_mod(7,2,5) | 4 | Integer Ring
+power_mod(7,5,5) | 2 | Integer Ring
+power_mod(7,0,-7) | 1 | Integer Ring
+power_mod(7,-1,-7) | ZeroDivisionError | inverse of Mod(0, -7) does not exist
+power_mod(7,-2,-7) | ZeroDivisionError | inverse of Mod(0, -7) does not exist
+power_mod(7,-3,-7) | ZeroDivisionError | inverse of Mod(0, -7) does not exist
+power_mod(7,1,-7) | 0 | Integer Ring
+power_mod(7,2,-7) | 0 | Integer Ring
+power_mod(7,5,-7) | 0 | Integer Ring
+power_mod(7,0,-12) | 1 | Integer Ring
+power_mod(7,-1,-12) | 7 | Integer Ring
+power_mod(7,-2,-12) | -11 | Integer Ring
+power_mod(7,-3,-12) | -5 | Integer Ring
+power_mod(7,1,-12) | -5 | Integer Ring
+power_mod(7,2,-12) | -11 | Integer Ring
+power_mod(7,5,-12) | -5 | Integer Ring
+power_mod(7,0,12) | 1 | Integer Ring
+power_mod(7,-1,12) | 7 | Integer Ring
+power_mod(7,-2,12) | 1 | Integer Ring
+power_mod(7,-3,12) | 7 | Integer Ring
+power_mod(7,1,12) | 7 | Integer Ring
+power_mod(7,2,12) | 1 | Integer Ring
+power_mod(7,5,12) | 7 | Integer Ring
+power_mod(7,0,-2305843009213693951) | 1 | Integer Ring
+power_mod(7,-1,-2305843009213693951) | 1976436865040309101 | Integer Ring
+power_mod(7,-2,-2305843009213693951) | -705870308942967536 | Integer Ring
+power_mod(7,-3,-2305843009213693951) | -1089057048083435627 | Integer Ring
+power_mod(7,1,-2305843009213693951) | -2305843009213693944 | Integer Ring
+power_mod(7,2,-2305843009213693951) | -2305843009213693902 | Integer Ring
+power_mod(7,5,-2305843009213693951) | -2305843009213677144 | Integer Ring
+power_mod(7,0,18446744073709551616) | 1 | Integer Ring
+power_mod(7,-1,18446744073709551616) | 7905747460161236407 | Integer Ring
+power_mod(7,-2,18446744073709551616) | 9035139954469984465 | Integer Ring
+power_mod(7,-3,18446744073709551616) | 3925983432597076583 | Integer Ring
+power_mod(7,1,18446744073709551616) | 7 | Integer Ring
+power_mod(7,2,18446744073709551616) | 49 | Integer Ring
+power_mod(7,5,18446744073709551616) | 16807 | Integer Ring
+power_mod(10,0,-1) | 1 | Integer Ring
+power_mod(10,-1,-1) | 0 | Integer Ring
+power_mod(10,-2,-1) | 0 | Integer Ring
+power_mod(10,-3,-1) | 0 | Integer Ring
+power_mod(10,1,-1) | 0 | Integer Ring
+power_mod(10,2,-1) | 0 | Integer Ring
+power_mod(10,5,-1) | 0 | Integer Ring
+power_mod(10,0,1) | 0 | Integer Ring
+power_mod(10,-1,1) | 0 | Integer Ring
+power_mod(10,-2,1) | 0 | Integer Ring
+power_mod(10,-3,1) | 0 | Integer Ring
+power_mod(10,1,1) | 0 | Integer Ring
+power_mod(10,2,1) | 0 | Integer Ring
+power_mod(10,5,1) | 0 | Integer Ring
+power_mod(10,0,-2) | 1 | Integer Ring
+power_mod(10,-1,-2) | ZeroDivisionError | inverse of Mod(0, -2) does not exist
+power_mod(10,-2,-2) | ZeroDivisionError | inverse of Mod(0, -2) does not exist
+power_mod(10,-3,-2) | ZeroDivisionError | inverse of Mod(0, -2) does not exist
+power_mod(10,1,-2) | 0 | Integer Ring
+power_mod(10,2,-2) | 0 | Integer Ring
+power_mod(10,5,-2) | 0 | Integer Ring
+power_mod(10,0,2) | 1 | Integer Ring
+power_mod(10,-1,2) | ZeroDivisionError | inverse of Mod(0, 2) does not exist
+power_mod(10,-2,2) | ZeroDivisionError | inverse of Mod(0, 2) does not exist
+power_mod(10,-3,2) | ZeroDivisionError | inverse of Mod(0, 2) does not exist
+power_mod(10,1,2) | 0 | Integer Ring
+power_mod(10,2,2) | 0 | Integer Ring
+power_mod(10,5,2) | 0 | Integer Ring
+power_mod(10,0,-5) | 1 | Integer Ring
+power_mod(10,-1,-5) | ZeroDivisionError | inverse of Mod(0, -5) does not exist
+power_mod(10,-2,-5) | ZeroDivisionError | inverse of Mod(0, -5) does not exist
+power_mod(10,-3,-5) | ZeroDivisionError | inverse of Mod(0, -5) does not exist
+power_mod(10,1,-5) | 0 | Integer Ring
+power_mod(10,2,-5) | 0 | Integer Ring
+power_mod(10,5,-5) | 0 | Integer Ring
+power_mod(10,0,5) | 1 | Integer Ring
+power_mod(10,-1,5) | ZeroDivisionError | inverse of Mod(0, 5) does not exist
+power_mod(10,-2,5) | ZeroDivisionError | inverse of Mod(0, 5) does not exist
+power_mod(10,-3,5) | ZeroDivisionError | inverse of Mod(0, 5) does not exist
+power_mod(10,1,5) | 0 | Integer Ring
+power_mod(10,2,5) | 0 | Integer Ring
+power_mod(10,5,5) | 0 | Integer Ring
+power_mod(10,0,-7) | 1 | Integer Ring
+power_mod(10,-1,-7) | 5 | Integer Ring
+power_mod(10,-2,-7) | -3 | Integer Ring
+power_mod(10,-3,-7) | -1 | Integer Ring
+power_mod(10,1,-7) | -4 | Integer Ring
+power_mod(10,2,-7) | -5 | Integer Ring
+power_mod(10,5,-7) | -2 | Integer Ring
+power_mod(10,0,-12) | 1 | Integer Ring
+power_mod(10,-1,-12) | ZeroDivisionError | inverse of Mod(-2, -12) does not exist
+power_mod(10,-2,-12) | ZeroDivisionError | inverse of Mod(-2, -12) does not exist
+power_mod(10,-3,-12) | ZeroDivisionError | inverse of Mod(-2, -12) does not exist
+power_mod(10,1,-12) | -2 | Integer Ring
+power_mod(10,2,-12) | -8 | Integer Ring
+power_mod(10,5,-12) | -8 | Integer Ring
+power_mod(10,0,12) | 1 | Integer Ring
+power_mod(10,-1,12) | ZeroDivisionError | inverse of Mod(10, 12) does not exist
+power_mod(10,-2,12) | ZeroDivisionError | inverse of Mod(10, 12) does not exist
+power_mod(10,-3,12) | ZeroDivisionError | inverse of Mod(10, 12) does not exist
+power_mod(10,1,12) | 10 | Integer Ring
+power_mod(10,2,12) | 4 | Integer Ring
+power_mod(10,5,12) | 4 | Integer Ring
+power_mod(10,0,-2305843009213693951) | 1 | Integer Ring
+power_mod(10,-1,-2305843009213693951) | 2075258708292324556 | Integer Ring
+power_mod(10,-2,-2305843009213693951) | -1175979934698983915 | Integer Ring
+power_mod(10,-3,-2305843009213693951) | -1270519498076745367 | Integer Ring
+power_mod(10,1,-2305843009213693951) | -2305843009213693941 | Integer Ring
+power_mod(10,2,-2305843009213693951) | -2305843009213693851 | Integer Ring
+power_mod(10,5,-2305843009213693951) | -2305843009213593951 | Integer Ring
+power_mod(10,0,18446744073709551616) | 1 | Integer Ring
+power_mod(10,-1,18446744073709551616) | ZeroDivisionError | inverse of Mod(10, 18446744073709551616) does not exist
+power_mod(10,-2,18446744073709551616) | ZeroDivisionError | inverse of Mod(10, 18446744073709551616) does not exist
+power_mod(10,-3,18446744073709551616) | ZeroDivisionError | inverse of Mod(10, 18446744073709551616) does not exist
+power_mod(10,1,18446744073709551616) | 10 | Integer Ring
+power_mod(10,2,18446744073709551616) | 100 | Integer Ring
+power_mod(10,5,18446744073709551616) | 100000 | Integer Ring
+power_mod(12,0,-1) | 1 | Integer Ring
+power_mod(12,-1,-1) | 0 | Integer Ring
+power_mod(12,-2,-1) | 0 | Integer Ring
+power_mod(12,-3,-1) | 0 | Integer Ring
+power_mod(12,1,-1) | 0 | Integer Ring
+power_mod(12,2,-1) | 0 | Integer Ring
+power_mod(12,5,-1) | 0 | Integer Ring
+power_mod(12,0,1) | 0 | Integer Ring
+power_mod(12,-1,1) | 0 | Integer Ring
+power_mod(12,-2,1) | 0 | Integer Ring
+power_mod(12,-3,1) | 0 | Integer Ring
+power_mod(12,1,1) | 0 | Integer Ring
+power_mod(12,2,1) | 0 | Integer Ring
+power_mod(12,5,1) | 0 | Integer Ring
+power_mod(12,0,-2) | 1 | Integer Ring
+power_mod(12,-1,-2) | ZeroDivisionError | inverse of Mod(0, -2) does not exist
+power_mod(12,-2,-2) | ZeroDivisionError | inverse of Mod(0, -2) does not exist
+power_mod(12,-3,-2) | ZeroDivisionError | inverse of Mod(0, -2) does not exist
+power_mod(12,1,-2) | 0 | Integer Ring
+power_mod(12,2,-2) | 0 | Integer Ring
+power_mod(12,5,-2) | 0 | Integer Ring
+power_mod(12,0,2) | 1 | Integer Ring
+power_mod(12,-1,2) | ZeroDivisionError | inverse of Mod(0, 2) does not exist
+power_mod(12,-2,2) | ZeroDivisionError | inverse of Mod(0, 2) does not exist
+power_mod(12,-3,2) | ZeroDivisionError | inverse of Mod(0, 2) does not exist
+power_mod(12,1,2) | 0 | Integer Ring
+power_mod(12,2,2) | 0 | Integer Ring
+power_mod(12,5,2) | 0 | Integer Ring
+power_mod(12,0,-5) | 1 | Integer Ring
+power_mod(12,-1,-5) | 3 | Integer Ring
+power_mod(12,-2,-5) | -1 | Integer Ring
+power_mod(12,-3,-5) | -3 | Integer Ring
+power_mod(12,1,-5) | -3 | Integer Ring
+power_mod(12,2,-5) | -1 | Integer Ring
+power_mod(12,5,-5) | -3 | Integer Ring
+power_mod(12,0,5) | 1 | Integer Ring
+power_mod(12,-1,5) | 3 | Integer Ring
+power_mod(12,-2,5) | 4 | Integer Ring
+power_mod(12,-3,5) | 2 | Integer Ring
+power_mod(12,1,5) | 2 | Integer Ring
+power_mod(12,2,5) | 4 | Integer Ring
+power_mod(12,5,5) | 2 | Integer Ring
+power_mod(12,0,-7) | 1 | Integer Ring
+power_mod(12,-1,-7) | 3 | Integer Ring
+power_mod(12,-2,-7) | -5 | Integer Ring
+power_mod(12,-3,-7) | -1 | Integer Ring
+power_mod(12,1,-7) | -2 | Integer Ring
+power_mod(12,2,-7) | -3 | Integer Ring
+power_mod(12,5,-7) | -4 | Integer Ring
+power_mod(12,0,-12) | 1 | Integer Ring
+power_mod(12,-1,-12) | ZeroDivisionError | inverse of Mod(0, -12) does not exist
+power_mod(12,-2,-12) | ZeroDivisionError | inverse of Mod(0, -12) does not exist
+power_mod(12,-3,-12) | ZeroDivisionError | inverse of Mod(0, -12) does not exist
+power_mod(12,1,-12) | 0 | Integer Ring
+power_mod(12,2,-12) | 0 | Integer Ring
+power_mod(12,5,-12) | 0 | Integer Ring
+power_mod(12,0,12) | 1 | Integer Ring
+power_mod(12,-1,12) | ZeroDivisionError | inverse of Mod(0, 12) does not exist
+power_mod(12,-2,12) | ZeroDivisionError | inverse of Mod(0, 12) does not exist
+power_mod(12,-3,12) | ZeroDivisionError | inverse of Mod(0, 12) does not exist
+power_mod(12,1,12) | 0 | Integer Ring
+power_mod(12,2,12) | 0 | Integer Ring
+power_mod(12,5,12) | 0 | Integer Ring
+power_mod(12,0,-2305843009213693951) | 1 | Integer Ring
+power_mod(12,-1,-2305843009213693951) | 960767920505705813 | Integer Ring
+power_mod(12,-2,-2305843009213693951) | -2033625431737077304 | Integer Ring
+power_mod(12,-3,-2305843009213693951) | -1706697458787219076 | Integer Ring
+power_mod(12,1,-2305843009213693951) | -2305843009213693939 | Integer Ring
+power_mod(12,2,-2305843009213693951) | -2305843009213693807 | Integer Ring
+power_mod(12,5,-2305843009213693951) | -2305843009213445119 | Integer Ring
+power_mod(12,0,18446744073709551616) | 1 | Integer Ring
+power_mod(12,-1,18446744073709551616) | ZeroDivisionError | inverse of Mod(12, 18446744073709551616) does not exist
+power_mod(12,-2,18446744073709551616) | ZeroDivisionError | inverse of Mod(12, 18446744073709551616) does not exist
+power_mod(12,-3,18446744073709551616) | ZeroDivisionError | inverse of Mod(12, 18446744073709551616) does not exist
+power_mod(12,1,18446744073709551616) | 12 | Integer Ring
+power_mod(12,2,18446744073709551616) | 144 | Integer Ring
+power_mod(12,5,18446744073709551616) | 248832 | Integer Ring
+power_mod(-13,0,-1) | 1 | Integer Ring
+power_mod(-13,-1,-1) | 0 | Integer Ring
+power_mod(-13,-2,-1) | 0 | Integer Ring
+power_mod(-13,-3,-1) | 0 | Integer Ring
+power_mod(-13,1,-1) | 0 | Integer Ring
+power_mod(-13,2,-1) | 0 | Integer Ring
+power_mod(-13,5,-1) | 0 | Integer Ring
+power_mod(-13,0,1) | 0 | Integer Ring
+power_mod(-13,-1,1) | 0 | Integer Ring
+power_mod(-13,-2,1) | 0 | Integer Ring
+power_mod(-13,-3,1) | 0 | Integer Ring
+power_mod(-13,1,1) | 0 | Integer Ring
+power_mod(-13,2,1) | 0 | Integer Ring
+power_mod(-13,5,1) | 0 | Integer Ring
+power_mod(-13,0,-2) | 1 | Integer Ring
+power_mod(-13,-1,-2) | 1 | Integer Ring
+power_mod(-13,-2,-2) | -1 | Integer Ring
+power_mod(-13,-3,-2) | -1 | Integer Ring
+power_mod(-13,1,-2) | -1 | Integer Ring
+power_mod(-13,2,-2) | -1 | Integer Ring
+power_mod(-13,5,-2) | -1 | Integer Ring
+power_mod(-13,0,2) | 1 | Integer Ring
+power_mod(-13,-1,2) | 1 | Integer Ring
+power_mod(-13,-2,2) | 1 | Integer Ring
+power_mod(-13,-3,2) | 1 | Integer Ring
+power_mod(-13,1,2) | 1 | Integer Ring
+power_mod(-13,2,2) | 1 | Integer Ring
+power_mod(-13,5,2) | 1 | Integer Ring
+power_mod(-13,0,-5) | 1 | Integer Ring
+power_mod(-13,-1,-5) | 3 | Integer Ring
+power_mod(-13,-2,-5) | -1 | Integer Ring
+power_mod(-13,-3,-5) | -3 | Integer Ring
+power_mod(-13,1,-5) | -3 | Integer Ring
+power_mod(-13,2,-5) | -1 | Integer Ring
+power_mod(-13,5,-5) | -3 | Integer Ring
+power_mod(-13,0,5) | 1 | Integer Ring
+power_mod(-13,-1,5) | 3 | Integer Ring
+power_mod(-13,-2,5) | 4 | Integer Ring
+power_mod(-13,-3,5) | 2 | Integer Ring
+power_mod(-13,1,5) | 2 | Integer Ring
+power_mod(-13,2,5) | 4 | Integer Ring
+power_mod(-13,5,5) | 2 | Integer Ring
+power_mod(-13,0,-7) | 1 | Integer Ring
+power_mod(-13,-1,-7) | 1 | Integer Ring
+power_mod(-13,-2,-7) | -6 | Integer Ring
+power_mod(-13,-3,-7) | -6 | Integer Ring
+power_mod(-13,1,-7) | -6 | Integer Ring
+power_mod(-13,2,-7) | -6 | Integer Ring
+power_mod(-13,5,-7) | -6 | Integer Ring
+power_mod(-13,0,-12) | 1 | Integer Ring
+power_mod(-13,-1,-12) | 11 | Integer Ring
+power_mod(-13,-2,-12) | -11 | Integer Ring
+power_mod(-13,-3,-12) | -1 | Integer Ring
+power_mod(-13,1,-12) | -1 | Integer Ring
+power_mod(-13,2,-12) | -11 | Integer Ring
+power_mod(-13,5,-12) | -1 | Integer Ring
+power_mod(-13,0,12) | 1 | Integer Ring
+power_mod(-13,-1,12) | 11 | Integer Ring
+power_mod(-13,-2,12) | 1 | Integer Ring
+power_mod(-13,-3,12) | 11 | Integer Ring
+power_mod(-13,1,12) | 11 | Integer Ring
+power_mod(-13,2,12) | 1 | Integer Ring
+power_mod(-13,5,12) | 11 | Integer Ring
+power_mod(-13,0,-2305843009213693951) | 1 | Integer Ring
+power_mod(-13,-1,-2305843009213693951) | 177372539170284150 | Integer Ring
+power_mod(-13,-2,-2305843009213693951) | -1609996894007194593 | Integer Ring
+power_mod(-13,-3,-2305843009213693951) | -585644241757506247 | Integer Ring
+power_mod(-13,1,-2305843009213693951) | -13 | Integer Ring
+power_mod(-13,2,-2305843009213693951) | -2305843009213693782 | Integer Ring
+power_mod(-13,5,-2305843009213693951) | -371293 | Integer Ring
+power_mod(-13,0,18446744073709551616) | 1 | Integer Ring
+power_mod(-13,-1,18446744073709551616) | 12770822820260458811 | Integer Ring
+power_mod(-13,-2,18446744073709551616) | 17464373087535670169 | Integer Ring
+power_mod(-13,-3,18446744073709551616) | 75566998936452419 | Integer Ring
+power_mod(-13,1,18446744073709551616) | 18446744073709551603 | Integer Ring
+power_mod(-13,2,18446744073709551616) | 169 | Integer Ring
+power_mod(-13,5,18446744073709551616) | 18446744073709180323 | Integer Ring
+power_mod(1180591620717411303425,0,-1) | 1 | Integer Ring
+power_mod(1180591620717411303425,-1,-1) | 0 | Integer Ring
+power_mod(1180591620717411303425,-2,-1) | 0 | Integer Ring
+power_mod(1180591620717411303425,-3,-1) | 0 | Integer Ring
+power_mod(1180591620717411303425,1,-1) | 0 | Integer Ring
+power_mod(1180591620717411303425,2,-1) | 0 | Integer Ring
+power_mod(1180591620717411303425,5,-1) | 0 | Integer Ring
+power_mod(1180591620717411303425,0,1) | 0 | Integer Ring
+power_mod(1180591620717411303425,-1,1) | 0 | Integer Ring
+power_mod(1180591620717411303425,-2,1) | 0 | Integer Ring
+power_mod(1180591620717411303425,-3,1) | 0 | Integer Ring
+power_mod(1180591620717411303425,1,1) | 0 | Integer Ring
+power_mod(1180591620717411303425,2,1) | 0 | Integer Ring
+power_mod(1180591620717411303425,5,1) | 0 | Integer Ring
+power_mod(1180591620717411303425,0,-2) | 1 | Integer Ring
+power_mod(1180591620717411303425,-1,-2) | 1 | Integer Ring
+power_mod(1180591620717411303425,-2,-2) | -1 | Integer Ring
+power_mod(1180591620717411303425,-3,-2) | -1 | Integer Ring
+power_mod(1180591620717411303425,1,-2) | -1 | Integer Ring
+power_mod(1180591620717411303425,2,-2) | -1 | Integer Ring
+power_mod(1180591620717411303425,5,-2) | -1 | Integer Ring
+power_mod(1180591620717411303425,0,2) | 1 | Integer Ring
+power_mod(1180591620717411303425,-1,2) | 1 | Integer Ring
+power_mod(1180591620717411303425,-2,2) | 1 | Integer Ring
+power_mod(1180591620717411303425,-3,2) | 1 | Integer Ring
+power_mod(1180591620717411303425,1,2) | 1 | Integer Ring
+power_mod(1180591620717411303425,2,2) | 1 | Integer Ring
+power_mod(1180591620717411303425,5,2) | 1 | Integer Ring
+power_mod(1180591620717411303425,0,-5) | 1 | Integer Ring
+power_mod(1180591620717411303425,-1,-5) | ZeroDivisionError | inverse of Mod(0, -5) does not exist
+power_mod(1180591620717411303425,-2,-5) | ZeroDivisionError | inverse of Mod(0, -5) does not exist
+power_mod(1180591620717411303425,-3,-5) | ZeroDivisionError | inverse of Mod(0, -5) does not exist
+power_mod(1180591620717411303425,1,-5) | 0 | Integer Ring
+power_mod(1180591620717411303425,2,-5) | 0 | Integer Ring
+power_mod(1180591620717411303425,5,-5) | 0 | Integer Ring
+power_mod(1180591620717411303425,0,5) | 1 | Integer Ring
+power_mod(1180591620717411303425,-1,5) | ZeroDivisionError | inverse of Mod(0, 5) does not exist
+power_mod(1180591620717411303425,-2,5) | ZeroDivisionError | inverse of Mod(0, 5) does not exist
+power_mod(1180591620717411303425,-3,5) | ZeroDivisionError | inverse of Mod(0, 5) does not exist
+power_mod(1180591620717411303425,1,5) | 0 | Integer Ring
+power_mod(1180591620717411303425,2,5) | 0 | Integer Ring
+power_mod(1180591620717411303425,5,5) | 0 | Integer Ring
+power_mod(1180591620717411303425,0,-7) | 1 | Integer Ring
+power_mod(1180591620717411303425,-1,-7) | 5 | Integer Ring
+power_mod(1180591620717411303425,-2,-7) | -3 | Integer Ring
+power_mod(1180591620717411303425,-3,-7) | -1 | Integer Ring
+power_mod(1180591620717411303425,1,-7) | -4 | Integer Ring
+power_mod(1180591620717411303425,2,-7) | -5 | Integer Ring
+power_mod(1180591620717411303425,5,-7) | -2 | Integer Ring
+power_mod(1180591620717411303425,0,-12) | 1 | Integer Ring
+power_mod(1180591620717411303425,-1,-12) | 5 | Integer Ring
+power_mod(1180591620717411303425,-2,-12) | -11 | Integer Ring
+power_mod(1180591620717411303425,-3,-12) | -7 | Integer Ring
+power_mod(1180591620717411303425,1,-12) | -7 | Integer Ring
+power_mod(1180591620717411303425,2,-12) | -11 | Integer Ring
+power_mod(1180591620717411303425,5,-12) | -7 | Integer Ring
+power_mod(1180591620717411303425,0,12) | 1 | Integer Ring
+power_mod(1180591620717411303425,-1,12) | 5 | Integer Ring
+power_mod(1180591620717411303425,-2,12) | 1 | Integer Ring
+power_mod(1180591620717411303425,-3,12) | 5 | Integer Ring
+power_mod(1180591620717411303425,1,12) | 5 | Integer Ring
+power_mod(1180591620717411303425,2,12) | 1 | Integer Ring
+power_mod(1180591620717411303425,5,12) | 5 | Integer Ring
+power_mod(1180591620717411303425,0,-2305843009213693951) | 1 | Integer Ring
+power_mod(1180591620717411303425,-1,-2305843009213693951) | 925933060230060339 | Integer Ring
+power_mod(1180591620717411303425,-2,-2305843009213693951) | -1009529715424660972 | Integer Ring
+power_mod(1180591620717411303425,-3,-2305843009213693951) | -2074080227997928991 | Integer Ring
+power_mod(1180591620717411303425,1,-2305843009213693951) | -2305843009213693438 | Integer Ring
+power_mod(1180591620717411303425,2,-2305843009213693951) | -2305843009213430782 | Integer Ring
+power_mod(1180591620717411303425,5,-2305843009213693951) | -2305807479899420158 | Integer Ring
+power_mod(1180591620717411303425,0,18446744073709551616) | 1 | Integer Ring
+power_mod(1180591620717411303425,-1,18446744073709551616) | 1 | Integer Ring
+power_mod(1180591620717411303425,-2,18446744073709551616) | 1 | Integer Ring
+power_mod(1180591620717411303425,-3,18446744073709551616) | 1 | Integer Ring
+power_mod(1180591620717411303425,1,18446744073709551616) | 1 | Integer Ring
+power_mod(1180591620717411303425,2,18446744073709551616) | 1 | Integer Ring
+power_mod(1180591620717411303425,5,18446744073709551616) | 1 | Integer Ring
+power_mod(2,0,0) | ZeroDivisionError | modulus must be nonzero
+power_mod(2,-1,0) | ZeroDivisionError | modulus must be nonzero
+power_mod(2,3,0) | ZeroDivisionError | modulus must be nonzero
+binomial(3/2,1/2) | 3/2 | Rational Field
+binomial(3/2,-1/2) | 3/8 | Rational Field
+binomial(3/2,3/2) | 1 | Rational Field
+binomial(3/2,5/2) | 0 | Rational Field
+binomial(3/2,-5/2) | 3/128 | Rational Field
+binomial(3/2,9/2) | 0 | Rational Field
+binomial(3/2,1/3) | TypeError | either m or x-m must be an integer
+binomial(3/2,4/3) | TypeError | either m or x-m must be an integer
+binomial(3/2,7/3) | TypeError | either m or x-m must be an integer
+binomial(3/2,-2/3) | TypeError | either m or x-m must be an integer
+binomial(3/2,2) | 3/8 | Rational Field
+binomial(3/2,0) | 1 | Rational Field
+binomial(3/2,-1) | 0 | Rational Field
+binomial(3/2,0) | 1 | Rational Field
+binomial(3/2,2) | 3/8 | Rational Field
+binomial(3/2,-1) | 0 | Rational Field
+binomial(3/2,5) | -3/256 | Rational Field
+binomial(-3/2,1/2) | 0 | Rational Field
+binomial(-3/2,-1/2) | 0 | Rational Field
+binomial(-3/2,3/2) | 0 | Rational Field
+binomial(-3/2,5/2) | 0 | Rational Field
+binomial(-3/2,-5/2) | -3/2 | Rational Field
+binomial(-3/2,9/2) | 0 | Rational Field
+binomial(-3/2,1/3) | TypeError | either m or x-m must be an integer
+binomial(-3/2,4/3) | TypeError | either m or x-m must be an integer
+binomial(-3/2,7/3) | TypeError | either m or x-m must be an integer
+binomial(-3/2,-2/3) | TypeError | either m or x-m must be an integer
+binomial(-3/2,2) | 15/8 | Rational Field
+binomial(-3/2,0) | 1 | Rational Field
+binomial(-3/2,-1) | 0 | Rational Field
+binomial(-3/2,0) | 1 | Rational Field
+binomial(-3/2,2) | 15/8 | Rational Field
+binomial(-3/2,-1) | 0 | Rational Field
+binomial(-3/2,5) | -693/256 | Rational Field
+binomial(1/2,1/2) | 1 | Rational Field
+binomial(1/2,-1/2) | 1/2 | Rational Field
+binomial(1/2,3/2) | 0 | Rational Field
+binomial(1/2,5/2) | 0 | Rational Field
+binomial(1/2,-5/2) | 1/16 | Rational Field
+binomial(1/2,9/2) | 0 | Rational Field
+binomial(1/2,1/3) | TypeError | either m or x-m must be an integer
+binomial(1/2,4/3) | TypeError | either m or x-m must be an integer
+binomial(1/2,7/3) | TypeError | either m or x-m must be an integer
+binomial(1/2,-2/3) | TypeError | either m or x-m must be an integer
+binomial(1/2,2) | -1/8 | Rational Field
+binomial(1/2,0) | 1 | Rational Field
+binomial(1/2,-1) | 0 | Rational Field
+binomial(1/2,0) | 1 | Rational Field
+binomial(1/2,2) | -1/8 | Rational Field
+binomial(1/2,-1) | 0 | Rational Field
+binomial(1/2,5) | 7/256 | Rational Field
+binomial(5/2,1/2) | 15/8 | Rational Field
+binomial(5/2,-1/2) | 5/16 | Rational Field
+binomial(5/2,3/2) | 5/2 | Rational Field
+binomial(5/2,5/2) | 1 | Rational Field
+binomial(5/2,-5/2) | 3/256 | Rational Field
+binomial(5/2,9/2) | 0 | Rational Field
+binomial(5/2,1/3) | TypeError | either m or x-m must be an integer
+binomial(5/2,4/3) | TypeError | either m or x-m must be an integer
+binomial(5/2,7/3) | TypeError | either m or x-m must be an integer
+binomial(5/2,-2/3) | TypeError | either m or x-m must be an integer
+binomial(5/2,2) | 15/8 | Rational Field
+binomial(5/2,0) | 1 | Rational Field
+binomial(5/2,-1) | 0 | Rational Field
+binomial(5/2,0) | 1 | Rational Field
+binomial(5/2,2) | 15/8 | Rational Field
+binomial(5/2,-1) | 0 | Rational Field
+binomial(5/2,5) | 3/256 | Rational Field
+binomial(-1/2,1/2) | 0 | Rational Field
+binomial(-1/2,-1/2) | 1 | Rational Field
+binomial(-1/2,3/2) | 0 | Rational Field
+binomial(-1/2,5/2) | 0 | Rational Field
+binomial(-1/2,-5/2) | 3/8 | Rational Field
+binomial(-1/2,9/2) | 0 | Rational Field
+binomial(-1/2,1/3) | TypeError | either m or x-m must be an integer
+binomial(-1/2,4/3) | TypeError | either m or x-m must be an integer
+binomial(-1/2,7/3) | TypeError | either m or x-m must be an integer
+binomial(-1/2,-2/3) | TypeError | either m or x-m must be an integer
+binomial(-1/2,2) | 3/8 | Rational Field
+binomial(-1/2,0) | 1 | Rational Field
+binomial(-1/2,-1) | 0 | Rational Field
+binomial(-1/2,0) | 1 | Rational Field
+binomial(-1/2,2) | 3/8 | Rational Field
+binomial(-1/2,-1) | 0 | Rational Field
+binomial(-1/2,5) | -63/256 | Rational Field
+binomial(7/3,1/2) | TypeError | either m or x-m must be an integer
+binomial(7/3,-1/2) | TypeError | either m or x-m must be an integer
+binomial(7/3,3/2) | TypeError | either m or x-m must be an integer
+binomial(7/3,5/2) | TypeError | either m or x-m must be an integer
+binomial(7/3,-5/2) | TypeError | either m or x-m must be an integer
+binomial(7/3,9/2) | TypeError | either m or x-m must be an integer
+binomial(7/3,1/3) | 14/9 | Rational Field
+binomial(7/3,4/3) | 7/3 | Rational Field
+binomial(7/3,7/3) | 1 | Rational Field
+binomial(7/3,-2/3) | 14/81 | Rational Field
+binomial(7/3,2) | 14/9 | Rational Field
+binomial(7/3,0) | 1 | Rational Field
+binomial(7/3,-1) | 0 | Rational Field
+binomial(7/3,0) | 1 | Rational Field
+binomial(7/3,2) | 14/9 | Rational Field
+binomial(7/3,-1) | 0 | Rational Field
+binomial(7/3,5) | 7/729 | Rational Field
+binomial(1/3,1/2) | TypeError | either m or x-m must be an integer
+binomial(1/3,-1/2) | TypeError | either m or x-m must be an integer
+binomial(1/3,3/2) | TypeError | either m or x-m must be an integer
+binomial(1/3,5/2) | TypeError | either m or x-m must be an integer
+binomial(1/3,-5/2) | TypeError | either m or x-m must be an integer
+binomial(1/3,9/2) | TypeError | either m or x-m must be an integer
+binomial(1/3,1/3) | 1 | Rational Field
+binomial(1/3,4/3) | 0 | Rational Field
+binomial(1/3,7/3) | 0 | Rational Field
+binomial(1/3,-2/3) | 1/3 | Rational Field
+binomial(1/3,2) | -1/9 | Rational Field
+binomial(1/3,0) | 1 | Rational Field
+binomial(1/3,-1) | 0 | Rational Field
+binomial(1/3,0) | 1 | Rational Field
+binomial(1/3,2) | -1/9 | Rational Field
+binomial(1/3,-1) | 0 | Rational Field
+binomial(1/3,5) | 22/729 | Rational Field
+binomial(-5/3,1/2) | TypeError | either m or x-m must be an integer
+binomial(-5/3,-1/2) | TypeError | either m or x-m must be an integer
+binomial(-5/3,3/2) | TypeError | either m or x-m must be an integer
+binomial(-5/3,5/2) | TypeError | either m or x-m must be an integer
+binomial(-5/3,-5/2) | TypeError | either m or x-m must be an integer
+binomial(-5/3,9/2) | TypeError | either m or x-m must be an integer
+binomial(-5/3,1/3) | 0 | Rational Field
+binomial(-5/3,4/3) | 0 | Rational Field
+binomial(-5/3,7/3) | 0 | Rational Field
+binomial(-5/3,-2/3) | 0 | Rational Field
+binomial(-5/3,2) | 20/9 | Rational Field
+binomial(-5/3,0) | 1 | Rational Field
+binomial(-5/3,-1) | 0 | Rational Field
+binomial(-5/3,0) | 1 | Rational Field
+binomial(-5/3,2) | 20/9 | Rational Field
+binomial(-5/3,-1) | 0 | Rational Field
+binomial(-5/3,5) | -2618/729 | Rational Field
+binomial(0,1/2) | TypeError | either m or x-m must be an integer
+binomial(0,-1/2) | TypeError | either m or x-m must be an integer
+binomial(0,3/2) | TypeError | either m or x-m must be an integer
+binomial(0,5/2) | TypeError | either m or x-m must be an integer
+binomial(0,-5/2) | TypeError | either m or x-m must be an integer
+binomial(0,9/2) | TypeError | either m or x-m must be an integer
+binomial(0,1/3) | TypeError | either m or x-m must be an integer
+binomial(0,4/3) | TypeError | either m or x-m must be an integer
+binomial(0,7/3) | TypeError | either m or x-m must be an integer
+binomial(0,-2/3) | TypeError | either m or x-m must be an integer
+binomial(0,2) | 0 | Integer Ring
+binomial(0,0) | 1 | Integer Ring
+binomial(0,-1) | 0 | Integer Ring
+binomial(0,0) | 1 | Integer Ring
+binomial(0,2) | 0 | Integer Ring
+binomial(0,-1) | 0 | Integer Ring
+binomial(0,5) | 0 | Integer Ring
+binomial(1,1/2) | TypeError | either m or x-m must be an integer
+binomial(1,-1/2) | TypeError | either m or x-m must be an integer
+binomial(1,3/2) | TypeError | either m or x-m must be an integer
+binomial(1,5/2) | TypeError | either m or x-m must be an integer
+binomial(1,-5/2) | TypeError | either m or x-m must be an integer
+binomial(1,9/2) | TypeError | either m or x-m must be an integer
+binomial(1,1/3) | TypeError | either m or x-m must be an integer
+binomial(1,4/3) | TypeError | either m or x-m must be an integer
+binomial(1,7/3) | TypeError | either m or x-m must be an integer
+binomial(1,-2/3) | TypeError | either m or x-m must be an integer
+binomial(1,2) | 0 | Integer Ring
+binomial(1,0) | 1 | Integer Ring
+binomial(1,-1) | 0 | Integer Ring
+binomial(1,0) | 1 | Integer Ring
+binomial(1,2) | 0 | Integer Ring
+binomial(1,-1) | 0 | Integer Ring
+binomial(1,5) | 0 | Integer Ring
+binomial(3,1/2) | TypeError | either m or x-m must be an integer
+binomial(3,-1/2) | TypeError | either m or x-m must be an integer
+binomial(3,3/2) | TypeError | either m or x-m must be an integer
+binomial(3,5/2) | TypeError | either m or x-m must be an integer
+binomial(3,-5/2) | TypeError | either m or x-m must be an integer
+binomial(3,9/2) | TypeError | either m or x-m must be an integer
+binomial(3,1/3) | TypeError | either m or x-m must be an integer
+binomial(3,4/3) | TypeError | either m or x-m must be an integer
+binomial(3,7/3) | TypeError | either m or x-m must be an integer
+binomial(3,-2/3) | TypeError | either m or x-m must be an integer
+binomial(3,2) | 3 | Integer Ring
+binomial(3,0) | 1 | Integer Ring
+binomial(3,-1) | 0 | Integer Ring
+binomial(3,0) | 1 | Integer Ring
+binomial(3,2) | 3 | Integer Ring
+binomial(3,-1) | 0 | Integer Ring
+binomial(3,5) | 0 | Integer Ring
+binomial(-3,1/2) | TypeError | either m or x-m must be an integer
+binomial(-3,-1/2) | TypeError | either m or x-m must be an integer
+binomial(-3,3/2) | TypeError | either m or x-m must be an integer
+binomial(-3,5/2) | TypeError | either m or x-m must be an integer
+binomial(-3,-5/2) | TypeError | either m or x-m must be an integer
+binomial(-3,9/2) | TypeError | either m or x-m must be an integer
+binomial(-3,1/3) | TypeError | either m or x-m must be an integer
+binomial(-3,4/3) | TypeError | either m or x-m must be an integer
+binomial(-3,7/3) | TypeError | either m or x-m must be an integer
+binomial(-3,-2/3) | TypeError | either m or x-m must be an integer
+binomial(-3,2) | 6 | Integer Ring
+binomial(-3,0) | 1 | Integer Ring
+binomial(-3,-1) | 0 | Integer Ring
+binomial(-3,0) | 1 | Integer Ring
+binomial(-3,2) | 6 | Integer Ring
+binomial(-3,-1) | 0 | Integer Ring
+binomial(-3,5) | -21 | Integer Ring
+binomial(10,1/2) | TypeError | either m or x-m must be an integer
+binomial(10,-1/2) | TypeError | either m or x-m must be an integer
+binomial(10,3/2) | TypeError | either m or x-m must be an integer
+binomial(10,5/2) | TypeError | either m or x-m must be an integer
+binomial(10,-5/2) | TypeError | either m or x-m must be an integer
+binomial(10,9/2) | TypeError | either m or x-m must be an integer
+binomial(10,1/3) | TypeError | either m or x-m must be an integer
+binomial(10,4/3) | TypeError | either m or x-m must be an integer
+binomial(10,7/3) | TypeError | either m or x-m must be an integer
+binomial(10,-2/3) | TypeError | either m or x-m must be an integer
+binomial(10,2) | 45 | Integer Ring
+binomial(10,0) | 1 | Integer Ring
+binomial(10,-1) | 0 | Integer Ring
+binomial(10,0) | 1 | Integer Ring
+binomial(10,2) | 45 | Integer Ring
+binomial(10,-1) | 0 | Integer Ring
+binomial(10,5) | 252 | Integer Ring
+binomial(4,1/2) | TypeError | either m or x-m must be an integer
+binomial(4,-1/2) | TypeError | either m or x-m must be an integer
+binomial(4,3/2) | TypeError | either m or x-m must be an integer
+binomial(4,5/2) | TypeError | either m or x-m must be an integer
+binomial(4,-5/2) | TypeError | either m or x-m must be an integer
+binomial(4,9/2) | TypeError | either m or x-m must be an integer
+binomial(4,1/3) | TypeError | either m or x-m must be an integer
+binomial(4,4/3) | TypeError | either m or x-m must be an integer
+binomial(4,7/3) | TypeError | either m or x-m must be an integer
+binomial(4,-2/3) | TypeError | either m or x-m must be an integer
+binomial(4,2) | 6 | Rational Field
+binomial(4,0) | 1 | Rational Field
+binomial(4,-1) | 0 | Rational Field
+binomial(4,0) | 1 | Rational Field
+binomial(4,2) | 6 | Rational Field
+binomial(4,-1) | 0 | Rational Field
+binomial(4,5) | 0 | Rational Field
+binomial(-2,1/2) | TypeError | either m or x-m must be an integer
+binomial(-2,-1/2) | TypeError | either m or x-m must be an integer
+binomial(-2,3/2) | TypeError | either m or x-m must be an integer
+binomial(-2,5/2) | TypeError | either m or x-m must be an integer
+binomial(-2,-5/2) | TypeError | either m or x-m must be an integer
+binomial(-2,9/2) | TypeError | either m or x-m must be an integer
+binomial(-2,1/3) | TypeError | either m or x-m must be an integer
+binomial(-2,4/3) | TypeError | either m or x-m must be an integer
+binomial(-2,7/3) | TypeError | either m or x-m must be an integer
+binomial(-2,-2/3) | TypeError | either m or x-m must be an integer
+binomial(-2,2) | 3 | Rational Field
+binomial(-2,0) | 1 | Rational Field
+binomial(-2,-1) | 0 | Rational Field
+binomial(-2,0) | 1 | Rational Field
+binomial(-2,2) | 3 | Rational Field
+binomial(-2,-1) | 0 | Rational Field
+binomial(-2,5) | -6 | Rational Field
