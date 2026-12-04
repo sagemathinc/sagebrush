@@ -9,6 +9,11 @@
   "owner": "real/complex arithmetic",
   "row": "inv-17"
  },
+ "lib/_sage_real.py :: ComplexNumberMP._double :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "real/complex arithmetic",
+  "reason": "a type refusal or a route choice, not a resource limit: a string exponent is a TypeError, as Sage; a number past the doubles against a 53-bit number is computed in CC's 53-bit field (_cc_wide) instead of refused"
+ },
  "lib/_sage_real.py :: RealField :: raise NotImplementedError(\"RealField(%d): a precision past the limit of %d bits is not available in sagebrush yet\" % (prec, _EXACT_BITS)) #0": {
   "class": "2+3",
   "owner": "real/complex arithmetic",

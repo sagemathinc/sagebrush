@@ -84,15 +84,16 @@ for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
   const text = readFileSync(join(dir, file), "utf8");
   const wf = `.github/workflows/${file}`;
   // (policy v2, batch 2b: a further workflow of spec.workflows routes exactly its listed jobs to SB_CI_RUNNER_APP, a
-  //  variable of its own, set once the runner image whose hook admits it is live; only for its events (merge_group);
-  //  its jobs hold no secret, environment, OIDC token or write permission; it names no other runner variable)
+  //  variable of its own, set once the runner image whose hook admits it is live; only for its events (merge_group, and
+  //  this repository's own pull requests under SB_CI_RUNNER_PR, as ci.yml's); its jobs hold no secret, environment,
+  //  OIDC token or write permission; it names no other runner variable)
   if (spec.workflows?.[wf]) {
     const sec = spec.workflows[wf];
-    assert.deepEqual(sec.events, ["merge_group"], `${wf}: merge_group only`);
+    assert.deepEqual(sec.events, ["merge_group", "pull_request"], `${wf}: merge_group and own pull requests`);
     assert.deepEqual(sec.jobs, [...new Set(sec.jobs)].sort(), `${wf}: its jobs, sorted, once each`);
-    assert.ok(!/SB_CI_RUNNER(?!_APP)/.test(text), `${wf} names no runner variable but SB_CI_RUNNER_APP`);
+    assert.ok(!/SB_CI_RUNNER(?!_APP|_PR)/.test(text), `${wf} names no runner variable but SB_CI_RUNNER_APP and SB_CI_RUNNER_PR`);
     const w2 = parse(join(dir, file));
-    const APP = "${{ vars.SB_CI_RUNNER_APP != '' && github.event_name == 'merge_group' && vars.SB_CI_RUNNER_APP || 'ubuntu-latest' }}";
+    const APP = `\${{ vars.SB_CI_RUNNER_APP != '' && github.event_name == 'merge_group' && vars.SB_CI_RUNNER_APP || ${P} || 'ubuntu-latest' }}`;
     const routed2 = [];
     for (const [name, job] of Object.entries(w2.jobs)) {
       const on = String(job["runs-on"] ?? "");
@@ -109,11 +110,15 @@ for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
         if (String(step.uses ?? "").startsWith("Swatinem/rust-cache@")) assert.equal(step.with?.["cache-bin"], false, `${wf} ${name}: rust-cache restores no binaries on the pool`);
       }
       n += 1;
-      for (const [label, [ev]] of Object.entries(EVENTS)) {
-        const want = ev.event_name === "merge_group" ? "sagebrush-spot" : "ubuntu-latest";
-        assert.equal(runner(on, { ...ev, vars: { SB_CI_RUNNER_APP: "sagebrush-spot", SB_CI_RUNNER: "x", SB_CI_RUNNER_PR: "y" } }), want, `${wf} ${name}, ${label}, switch on`);
-        assert.equal(runner(on, { ...ev, vars: { SB_CI_RUNNER: "x", SB_CI_RUNNER_PR: "y" } }), "ubuntu-latest", `${wf} ${name}, ${label}, its own switch off`);
-        n += 2;
+      // (a merge group under SB_CI_RUNNER_APP; this repository's own pull request under SB_CI_RUNNER_PR, a fork's never;
+      //  each switch alone moves only its own events)
+      for (const [label, [ev, kind]] of Object.entries(EVENTS)) {
+        const mg = ev.event_name === "merge_group" ? "sagebrush-spot" : null, pr = kind === "own" ? "sagebrush-spot-pr" : null;
+        assert.equal(runner(on, { ...ev, vars: { SB_CI_RUNNER_APP: "sagebrush-spot", SB_CI_RUNNER: "x", SB_CI_RUNNER_PR: "sagebrush-spot-pr" } }), mg ?? pr ?? "ubuntu-latest", `${wf} ${name}, ${label}, both switches on`);
+        assert.equal(runner(on, { ...ev, vars: { SB_CI_RUNNER_APP: "sagebrush-spot", SB_CI_RUNNER: "x" } }), mg ?? "ubuntu-latest", `${wf} ${name}, ${label}, only SB_CI_RUNNER_APP`);
+        assert.equal(runner(on, { ...ev, vars: { SB_CI_RUNNER: "x", SB_CI_RUNNER_PR: "sagebrush-spot-pr" } }), pr ?? "ubuntu-latest", `${wf} ${name}, ${label}, only SB_CI_RUNNER_PR`);
+        assert.equal(runner(on, { ...ev, vars: { SB_CI_RUNNER: "x" } }), "ubuntu-latest", `${wf} ${name}, ${label}, both off`);
+        n += 4;
       }
     }
     assert.deepEqual(routed2.sort(), sec.jobs, `${wf}: exactly the listed jobs follow SB_CI_RUNNER_APP`);
