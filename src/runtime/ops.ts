@@ -2560,7 +2560,9 @@ export function shimName(r: any, base: string): string | null {
 }
 const resultTypeName = (r: any) => (typeOf(r).$module === "numpy" ? `numpy.${typeName(r)}` : typeName(r));
 export function deprecationWarning(msg: string): void {
-  callObj(getattr(hooks.importModule("warnings"), "warn"), [msg, T.DeprecationWarning, 2]);
+  // (stacklevel 1, as CPython's builtins' PyErr_WarnEx(..., 1): a builtin has no frame of its own, so the
+  // warning belongs to the Python code that called it)
+  callObj(getattr(hooks.importModule("warnings"), "warn"), [msg, T.DeprecationWarning, 1]);
 }
 export function deprecatedSubclass(what: string, r: any, base: string): void {
   deprecationWarning(`${what} returned non-${base} (type ${resultTypeName(r)}).  The ability to return an instance of a strict subclass of ${base} is deprecated, and may be removed in a future version of Python.`);
