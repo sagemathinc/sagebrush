@@ -177,6 +177,8 @@ assert.equal(ci.jobs.webkit["runs-on"], "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
 // (engine-cpython, for now: under a job container's memory limit the engine's memory guard counts reclaimable page
 // cache as live use; back on the list once the guard's ledger fix merges)
 assert.equal(ci.jobs["engine-cpython"]["runs-on"], "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}");
+// (records reads the pull request's comments for its acceptance, and runs on every pull request: GitHub's runners)
+assert.equal(ci.jobs.records["runs-on"], "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}");
 // (engine-native, the native addon's CI (scripts/native-ci.sh: two addon builds and the corpora on the native engine):
 // GitHub's runners until it has passed a canary on the one-job spot VMs and is on the runner list)
 assert.equal(ci.jobs["engine-native"]["runs-on"], "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}");
@@ -191,7 +193,7 @@ for (const name of Q7_HOSTED) {
   assert.equal(ci.jobs[name]["runs-on"], "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}", `${name}: GitHub's runners until it passes Q7`);
   assert.ok(!spec.jobs.includes(name), `${name}: not on the runner list until it passes Q7`);
 }
-assert.ok(!spec.jobs.includes("wasm-publish") && !spec.jobs.includes("wasm-pins") && !spec.jobs.includes("webkit") && !spec.jobs.includes("engine-cpython") && !spec.jobs.includes("engine-native") && spec.jobs.length === Object.keys(ci.jobs).length - 7 - Q7_HOSTED.length);
+assert.ok(!spec.jobs.includes("wasm-publish") && !spec.jobs.includes("wasm-pins") && !spec.jobs.includes("webkit") && !spec.jobs.includes("engine-cpython") && !spec.jobs.includes("records") && !spec.jobs.includes("engine-native") && spec.jobs.length === Object.keys(ci.jobs).length - 8 - Q7_HOSTED.length);
 n += 8 + Q7_HOSTED.length;
 // (the pinned bytes are what master's push builds, publishes and commits, so that push never moves those three jobs to
 // the pool, whatever the variables: design/wasm-artifacts.md section 13; the SEC review of #2473, P2)
