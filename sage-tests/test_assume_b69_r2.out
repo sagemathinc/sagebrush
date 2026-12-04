@@ -1,0 +1,5 @@
+x>y [True, True, True, True, False, False]
+x>=y+1 [False, False, True]
+x>0 [True, True]
+x>pi [True, True, True]
+['c1', 'y'] [True, True] 2
