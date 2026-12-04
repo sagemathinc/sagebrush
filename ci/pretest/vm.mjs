@@ -157,6 +157,20 @@ export function pretestVm(opts = {}) {
     return { free: Math.max(0, o.workers - n), dayUsdLeft: Math.max(0, o.dayUsd - spentToday()) };
   }
 
+  /**
+   * The family's newest usable image. Read by listing, not by images/family/<f>: the role's condition is on the image's
+   * own name (pretest-img-*), which a family lookup's resource name ("family/pretest-img") never matches, so GCP
+   * refuses that call (403). Only READY, undeprecated pretest-img-* images of this family count.
+   */
+  async function newestImage() {
+    const r = await api("GET", `/global/images?filter=${encodeURIComponent(`family = "${o.imageFamily}"`)}&maxResults=500`);
+    if (r.status !== 200) throw new VmError("image", `list images: ${r.status}`);
+    const ok = (r.json?.items ?? []).filter((i) => i.family === o.imageFamily && i.status === "READY" && !i.deprecated && /^pretest-img-[a-z0-9-]+$/.test(i.name ?? ""));
+    if (!ok.length) throw new VmError("image", `no READY image in family ${o.imageFamily}`);
+    ok.sort((a, b) => String(b.creationTimestamp).localeCompare(String(a.creationTimestamp)));
+    return ok[0].name;
+  }
+
   /** The instance as GCP has it, or null when it's gone. */
   async function get(zone, name) {
     const r = await api("GET", `/zones/${zone}/instances/${name}`);
@@ -198,9 +212,7 @@ export function pretestVm(opts = {}) {
     const cap = await capacity();
     if (cap.free < 1) throw new VmError("capacity", "no free worker");
     if (cap.dayUsdLeft <= 0) throw new VmError("capacity", "the day's budget is spent");
-    const img = await api("GET", `/global/images/family/${o.imageFamily}`);
-    if (img.status !== 200 || !/^pretest-img-[a-z0-9-]+$/.test(img.json?.name ?? "")) throw new VmError("image", `family ${o.imageFamily}: ${img.status}`);
-    const image = img.json.name;
+    const image = await newestImage();
     const { dir, pub } = await keyPair(name);
     try {
       for (const type of o.types) {

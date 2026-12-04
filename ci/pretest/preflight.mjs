@@ -55,6 +55,7 @@ r = await api("GET", `/regions/${DEFAULTS.region}`);
 if (r.status === 200) {
   for (const q of r.json?.quotas ?? []) if (/CPUS|GPUS/.test(q.metric)) console.log(`INFO quota ${q.metric}: ${q.usage}/${q.limit}`);
 } else console.log(`INFO 6. region quotas: HTTP ${r.status} (not readable by the controller's role; an admin reads them)`);
-r = await api("GET", `/global/images/family/${DEFAULTS.imageFamily}`);
-console.log(`INFO family ${DEFAULTS.imageFamily}: HTTP ${r.status}${r.status === 200 ? ` ${r.json?.name}` : ""}`);
+// (the family's images by listing, as vm.mjs reads them: a family lookup is refused by the role's name condition)
+r = await api("GET", `/global/images?filter=${encodeURIComponent(`family = "${DEFAULTS.imageFamily}"`)}`);
+console.log(`INFO family ${DEFAULTS.imageFamily}: HTTP ${r.status}${r.status === 200 ? ` ${(r.json?.items ?? []).filter((i) => i.status === "READY").map((i) => i.name).join(" ") || "(none READY)"}` : ""}`);
 process.exit(ok ? 0 : 1);

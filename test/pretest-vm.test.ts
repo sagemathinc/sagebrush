@@ -27,7 +27,14 @@ function fakeGcp(o: { refuse?: (zone: string, type: string) => number; tamper?: 
   const api = async (method: string, path: string, body?: Any) => {
     calls.push(`${method} ${path}`);
     let m;
-    if (method === "GET" && path === "/global/images/family/pretest-img") return { status: 200, json: { name: "pretest-img-20261204-abcdef12" } };
+    if (method === "GET" && path.startsWith("/global/images/family/")) return { status: 403, json: {} }; // (the role's name condition refuses it, as on GCP)
+    if (method === "GET" && path.startsWith("/global/images?")) return { status: 200, json: { items: [
+      { name: "pretest-img-20261203-00000000", family: "pretest-img", status: "READY", creationTimestamp: "2026-12-03T10:00:00Z" },
+      { name: "pretest-img-20261204-abcdef12", family: "pretest-img", status: "READY", creationTimestamp: "2026-12-04T10:00:00Z" },
+      { name: "pretest-img-20261205-pending0", family: "pretest-img", status: "PENDING", creationTimestamp: "2026-12-05T10:00:00Z" },
+      { name: "pretest-img-20261206-deprec00", family: "pretest-img", status: "READY", creationTimestamp: "2026-12-06T10:00:00Z", deprecated: { state: "DEPRECATED" } },
+      { name: "pretest-base-20261206", family: "pretest-img", status: "READY", creationTimestamp: "2026-12-07T10:00:00Z" },
+    ] } };
     if (method === "GET" && path.startsWith("/aggregated/instances")) {
       const items: Any = {};
       for (const i of inst.values()) (items[`zones/${i.zone}`] ??= { instances: [] }).instances.push({ name: i.name, status: i.status });
