@@ -178,16 +178,18 @@ for (const files of [["src/compile.ts"], ["web/notebook/x.ts"], ["engine/poly/sr
 {
   const pr = (files, env = {}) => paths("pull_request", files, { GITHUB_REF: "refs/pull/1/merge", ...env });
   const PR = { event_name: "pull_request", ref: "refs/pull/1/merge", repository: REPO };
-  const LIGHT = ["changes", "checks", "ci", "size-base", "size-gate"];
+  // (records: source scans only, the generated records gate; every pull request has it, Dec 1 2026)
+  const LIGHT = ["changes", "checks", "ci", "records", "size-base", "size-gate"];
   for (const files of [["src/compile.ts"], ["web/notebook/x.ts"], ["src/a.ts", "web/board/b.ts", "magma-tests/x.m"], ["engine/poly/src/lib.rs"], ["engine/mp/src/c.rs", "src/x.ts"]]) {
     const off = pr(files), on = pr(files, { CI_PR_LIGHT: "true" });
     assert.equal(on.pr_light, "true", files.join());
     // (checks and size-base where checks would have run anyway; a Rust-only change never ran them and still doesn't: its
     // engine suites are left to the merge_group run, like every other suite)
     const checks = [off.node, off.web, off.size_inputs].includes("true");
-    // (and node-tests, with the former engine-node: every pull request, light or not; William, Dec 2 2026)
-    const want = [...(checks ? LIGHT : ["changes", "ci", "size-gate"]), ...(off.wasm_build === "true" ? ["wasm-modules"] : []),
-      "node-tests"].sort();
+    // (and node-tests, with the former engine-node: every pull request, light or not; William, Dec 2 2026; and the
+    // census job, in seconds with no build, the same way: @sagebrush, Dec 3 2026)
+    const want = [...(checks ? LIGHT : ["changes", "ci", "records", "size-gate"]), ...(off.wasm_build === "true" ? ["wasm-modules"] : []),
+      "node-tests", "census"].sort();
     assert.deepEqual([...runSet(on, PR)].sort(), want, `${files.join()}: light runs only checks, the size gate, the modules' build and the node suites`);
     assert.ok(runSet(off, PR).size > want.length, `${files.join()}: off, the full PR set`);
     // (the switch off, unset or anything but "true": exactly the outputs of no switch)
