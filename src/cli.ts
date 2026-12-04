@@ -8,7 +8,7 @@
 //   pyjs --emit program.py    print the generated JavaScript
 
 import { readFileSync, readSync, writeSync, mkdirSync, appendFileSync, writeFileSync, existsSync, realpathSync, mkdtempSync, rmSync, rmdirSync, unlinkSync, readdirSync, lstatSync, opendirSync, type Dirent } from "fs";
-import { dirname, resolve, join } from "path";
+import { dirname, resolve, join, isAbsolute } from "path";
 import { createRequire } from "module";
 import { homedir, tmpdir } from "os";
 import { isatty } from "tty";
@@ -1130,6 +1130,7 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
   const sys = R.importModule("sys");
   sys.argv.length = 0;
   sys.argv.push(cmd !== null ? "-c" : mod !== null ? mod : file ?? "", ...argv);
+  const scriptAt = sys.path.length;
   if (file !== null && file !== "-") sys.path.push(dirname(resolve(file)));
   else sys.path.push(process.cwd());
   sys.path.push(libDir());
@@ -1147,11 +1148,22 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
   if (!giveLimits(lim)) return;
   let code: number | null = null;
   let main: any = null;
+  // A startup warning option takes effect before the first statement.
+  // (as CPython's startup, the standard warnings module, imported before the program's directory is on
+  // sys.path: a warnings.py beside the program doesn't replace it)
+  if (sys._sagebrush_warnoptions.length !== 0) {
+    const [dir] = sys.path.splice(scriptAt, 1);
+    try {
+      code = guarded(() => void R.importModule("warnings"));
+    } finally {
+      sys.path.splice(scriptAt, 0, dir);
+    }
+  }
   // (the __main__ of a -c program or of one on stdin, made first: with --sage, its `from sage_all import *` may
   // raise, and that is reported as a program's own exception is, a traceback and exit status 1, never an
   // unhandled rejection; nothing else runs then)
   const named = cmd !== null ? "<string>" : mod === null && (file === null || file === "-") && !interactive ? "<stdin>" : null;
-  if (named !== null) code = guarded(() => void (main = mainModule(named)));
+  if (code === null && named !== null) code = guarded(() => void (main = mainModule(named)));
   const started = code === null;
   if (!started) {
     // (the startup raised: reported, and the program doesn't run)
@@ -1184,9 +1196,16 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
     });
   } else if (file !== null && file !== "-") {
     const source = readFileSync(file, "utf8");
+    const sageFile = sage || file.endsWith(".sage");
+    // As in CPython, keep the spelling of an absolute filename. POSIX
+    // relative filenames get the working-directory prefix, including ./ or ../.
+    let filename = file;
+    if (!sageFile && !isAbsolute(file)) {
+      filename = process.platform === "win32" ? resolve(file) : `${process.cwd().replace(/\/$/, "")}/${file}`;
+    }
     code = guarded(() => {
       // (made: the module as soon as it exists, so that -i after a program that raised has what it defined)
-      main = execModule(source, file!, "__main__", false, sage || file!.endsWith(".sage"), (m) => (main = m));
+      main = execModule(source, filename, "__main__", false, sageFile, (m) => (main = m));
     });
   } else if (!interactive && isMatlab(null)) {
     // MATLAB on stdin (or `--matlab -`): a program, run as a file of it is, up to its first
