@@ -427,8 +427,6 @@ Removing the `.mjs` changes 1,071 refs: every tag, and every branch whose histor
    explicit list that a maintainer approves. Fewer refs to rewrite.
 6. **Inventory the commit SHAs that files use.** Search tests, scripts and fixtures for SHAs passed to git
    (`git show`, `rev-parse`, `cat-file`, and fields like `"commit"` and `"rev"`). Known so far:
-   - `test/arraybuffer-sites.base.json`'s `header.commit` (`c7f538f9...`), which
-     `test/arraybuffer-sites.test.ts` recomputes and fetches;
    - `07b50cf5` in `web/share/test-share.mjs` and `web/cloud/share/test-share.mjs`, which print SKIP without it;
    - `test/limit-sweep/manifest.json`'s `rev` (`8a0cc5d6...`).
 
