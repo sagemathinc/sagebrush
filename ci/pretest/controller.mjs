@@ -86,14 +86,16 @@ jobs = yaml.safe_load(open(sys.argv[1]))["jobs"]
 print(json.dumps({n: j["runs-on"] for n, j in jobs.items() if isinstance(j.get("runs-on"), str) and "\${{" not in j["runs-on"] and not j["runs-on"].startswith("ubuntu-")}))`;
 
 // The plan's jobs in K shards: the engine jobs together and in order, the rest packed by weight (largest first,
-// each into the lightest shard).  Each shard's jobs keep the plan's order.
-export function planShards(plan, k) {
+// each into the lightest shard).  Each shard's jobs keep the plan's order.  With engineTogether false (a run with no
+// engine-wasm, testing the pinned engine), the engine jobs are packed like any other.
+export function planShards(plan, k, { engineTogether = true } = {}) {
   if (!Number.isInteger(k) || k < 1) throw new Error("the shard count must be a positive integer");
   const jobs = plan.jobs.filter((j) => JOB.test(j.name) && !EXCLUDE.includes(j.name));
   const pos = new Map(jobs.map((j, i) => [j.name, i]));
   const w = (j) => j.runs * Math.min(j.timeout_minutes, WEIGHT_CAP);
-  const engine = jobs.filter((j) => ENGINE_ORDER.includes(j.name));
-  const units = jobs.filter((j) => !ENGINE_ORDER.includes(j.name)).map((j) => ({ names: [j.name], weight: w(j) }));
+  const together = (j) => engineTogether && ENGINE_ORDER.includes(j.name);
+  const engine = jobs.filter(together);
+  const units = jobs.filter((j) => !together(j)).map((j) => ({ names: [j.name], weight: w(j) }));
   if (engine.length) units.push({ names: engine.map((j) => j.name), weight: engine.reduce((s, j) => s + w(j), 0) });
   units.sort((a, b) => b.weight - a.weight || pos.get(a.names[0]) - pos.get(b.names[0]));
   const shards = Array.from({ length: k }, () => ({ names: [], weight: 0 }));

@@ -1,0 +1,142 @@
+// ci: checks.6 order=36
+// ci/pretest/oneshot.mjs (one PR's whole run on one VM, in lanes) and ci/pretest/table.mjs (the night's table), on a
+// scratch repository with a copy of ci-local.py and a small workflow: a pass, a fail, a job that fails in its lane and
+// passes alone (flaky), a macOS job (not planned), a conflict, and a PR that changes engine/.
+//   node scripts/test-pretest-oneshot.mjs
+import { spawnSync } from "node:child_process";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import * as O from "../ci/pretest/oneshot.mjs";
+import * as T from "../ci/pretest/table.mjs";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+let failures = 0;
+const ok = (c, what) => (c ? console.log("ok  ", what) : (failures++, console.log("FAIL", what)));
+const git = (cwd, ...args) => {
+  const r = spawnSync("git", args, { cwd, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" } });
+  if (r.status !== 0) throw new Error(`git ${args.join(" ")}: ${r.stderr}`);
+  return r.stdout.trim();
+};
+
+// ---- arguments
+{
+  const good = ["--pr", "7", "--head", "b".repeat(40), "--master", "a".repeat(40), "--out", "/tmp/x"];
+  const a = O.parseArgs(good);
+  ok(a.pr === 7 && a.lanes === 8 && a.cpus === 32 && a.repo === O.REPO, "the defaults: 8 lanes, 32 CPUs, this repository");
+  for (const [what, args] of [["a branch for head", ["--pr", "7", "--head", "main", "--master", "a".repeat(40), "--out", "x"]], ["no out", good.slice(0, 6)], ["0 lanes", [...good, "--lanes", "0"]], ["a PR that isn't a number", ["--pr", "7;x", ...good.slice(2)]]]) {
+    let threw = false;
+    try { O.parseArgs(args); } catch { threw = true; }
+    ok(threw, `refused: ${what}`);
+  }
+}
+
+const dir = mkdtempSync(join(tmpdir(), "pretest-oneshot-"));
+try {
+  const origin = join(dir, "origin");
+  mkdirSync(join(origin, "scripts"), { recursive: true });
+  mkdirSync(join(origin, ".github", "workflows"), { recursive: true });
+  mkdirSync(join(origin, "engine"), { recursive: true });
+  copyFileSync(join(root, "scripts", "ci-local.py"), join(origin, "scripts", "ci-local.py"));
+  writeFileSync(join(origin, "scripts", "wasm-fetch.mjs"), "\n");
+  writeFileSync(join(origin, ".github", "workflows", "ci.yml"),
+    "name: t\non: push\njobs:\n" +
+    "  good:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 2\n    steps:\n      - run: test -f a.txt && test -f b.txt\n" +
+    "  bad:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 2\n    steps:\n      - run: \"false\"\n" +
+    // (fails the first time anywhere on this machine, then passes: a clash between lanes, as the night run sees one)
+    "  shaky:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 2\n    steps:\n      - run: test -f \"$SHAKY_MARK\" || { touch \"$SHAKY_MARK\"; false; }\n" +
+    "  mac:\n    runs-on: macos-15\n    steps:\n      - run: \"false\"\n" +
+    // (rebuilt only when a PR changes engine/; here it fails, so a rebuild shows)
+    "  engine-wasm:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 2\n    steps:\n      - run: \"false\"\n");
+  writeFileSync(join(origin, "a.txt"), "a\n");
+  writeFileSync(join(origin, "c.txt"), "base\n");
+  writeFileSync(join(origin, "engine", "e.txt"), "base\n");
+  git(origin, "init", "-q", "-b", "master");
+  git(origin, "add", ".");
+  git(origin, "commit", "-q", "-m", "base");
+  const branch = (name, file, text) => {
+    git(origin, "checkout", "-q", "-b", name, "master");
+    writeFileSync(join(origin, file), text);
+    git(origin, "add", ".");
+    git(origin, "commit", "-q", "-m", name);
+    const h = git(origin, "rev-parse", "HEAD");
+    git(origin, "checkout", "-q", "master");
+    return h;
+  };
+  const plain = branch("plain", "b.txt", "pr\n");
+  const conflicting = branch("conflicting", "c.txt", "theirs\n");
+  const engine = branch("engine", "engine/e.txt", "changed\n");
+  // (a PR whose workflow no longer has the good job: master's plan still does, so it comes back missing)
+  const wf = join(origin, ".github", "workflows", "ci.yml");
+  const drops = branch("drops", ".github/workflows/ci.yml", readFileSync(wf, "utf8").replace(/  good:\n(?:    .*\n|      .*\n)*/, ""));
+  writeFileSync(join(origin, "c.txt"), "ours\n");
+  writeFileSync(join(origin, "b.txt"), "on master\n");
+  git(origin, "commit", "-q", "-am", "ours");
+  git(origin, "add", ".");
+  git(origin, "commit", "-q", "-m", "b on master");
+  const master = git(origin, "rev-parse", "HEAD");
+  rmSync(join(origin, "b.txt"));
+  git(origin, "commit", "-q", "-am", "no b on master");
+  const master2 = git(origin, "rev-parse", "HEAD");
+
+  const at = (name, pr, head, extra = {}) => ({ pr, head, master: master2, out: join(dir, `${name}.json`), work: join(dir, `work-${name}`), lanes: 2, cpus: 4, repo: origin, budgetMin: 150, ...extra });
+  const marks = join(dir, "marks");
+  mkdirSync(marks);
+
+  // the plain PR: 2 lanes, a pass, a fail, a flaky job, macOS not planned
+  const r = await O.run(at("plain", 7, plain), Date.now, { SHAKY_MARK: join(marks, "shaky") });
+  ok(r.outcome === "fail" && r.tree && r.engine === "pinned" && r.lanes === 2, `a PR with a failing job: fail, against the pinned engine (${r.outcome}${r.why ? ", " + r.why : ""})`);
+  ok(r.jobs.good?.[0] === "pass" && r.jobs.bad?.[0] === "fail" && r.jobs.shaky?.[0] === "flaky" && !("mac" in r.jobs) && !("engine-wasm" in r.jobs),
+    "good passes, bad fails, shaky failed in its lane and passed alone (flaky); macOS and engine-wasm (the engine is pinned) aren't planned");
+  ok(r.fail.join() === "bad" && r.flaky.join() === "shaky" && r.missing.length === 0, "the result lists the failed and the flaky jobs by name");
+  ok(existsSync(join(dir, "work-plain", "lane-0")) && existsSync(join(dir, "work-plain", "lane-1")), "each lane has its own clone");
+  const line = O.writeOut(at("plain", 7, plain).out, r);
+  ok(line.length <= 4000 && JSON.parse(readFileSync(at("plain", 7, plain).out, "utf8")).pr === 7 && !existsSync(at("plain", 7, plain).out + ".tmp"), "the result is one line of at most 4 KB, written whole");
+  const big = O.resultLine({ ...r, jobs: Object.fromEntries(Array.from({ length: 300 }, (_, i) => [`job-${i}-xxxxxxxx`, ["pass", 100]])) });
+  ok(big.length <= 4000 && JSON.parse(big).truncated === true && JSON.parse(big).fail.join() === "bad", "a line over 4 KB drops the per-job map, never the outcome or the failed names");
+
+  // a zero budget: no second run, so the shaky job is a fail
+  const z = await O.run(at("zero", 7, plain, { budgetMin: -1 }), Date.now, { SHAKY_MARK: join(marks, "shaky-zero") });
+  ok(z.jobs.shaky?.[0] === "fail" && z.flaky.length === 0, "with no budget left, a failed job isn't run again (fail, not flaky)");
+
+  // a conflict: nothing runs
+  const c = await O.run(at("conflict", 8, conflicting));
+  ok(c.outcome === "conflict" && Object.keys(c.jobs).length === 0 && !existsSync(join(dir, "work-conflict", "lane-0")), "a conflicting PR is a conflict, and no lane is made");
+
+  // a PR that changes engine/: the engine is rebuilt (its jobs together)
+  const e = await O.run(at("engine", 9, engine), Date.now, { SHAKY_MARK: join(marks, "shaky-e") });
+  // (engine-wasm is planned; here ci-local refuses its lane, as there are no pinned modules in this scratch repository,
+  // so it comes back missing: never a pass)
+  ok(e.engine === "rebuilt" && "engine-wasm" in e.jobs && e.jobs["engine-wasm"][0] !== "pass" && e.outcome === "fail", "a PR that changes engine/ gets the engine rebuilt (engine-wasm is planned)");
+  // a job the PR's own workflow dropped: missing, so the PR isn't a pass
+  const d = await O.run(at("drops", 12, drops), Date.now, { SHAKY_MARK: join(marks, "shaky-d") });
+  ok(d.jobs.good?.[0] === "missing" && d.missing.join() === "good" && d.outcome === "fail", "a job the PR's workflow no longer has is missing, and the PR fails");
+  ok(O.touchesEngine(join(dir, "work-plain", "base"), master2, plain) === false, "a PR that doesn't change engine/ doesn't");
+
+  // a head that isn't there: infra, never pass or fail
+  const i = await O.run(at("missing", 10, "f".repeat(40)));
+  ok(i.outcome === "infra" && i.why === "fetch", "a head that can't be fetched is infra");
+  void master;
+
+  // ---- the table
+  const noise = [
+    "boot: noise", `sb-result ${line}`,
+    `[  12.3] sb-result ${JSON.stringify({ v: 1, pr: 8, head: conflicting, master: master2, outcome: "conflict", fail: [], flaky: [], missing: [], minutes: 3 })}`,
+    `sb-result ${JSON.stringify({ v: 1, pr: 9, head: "e".repeat(40), master: master2, outcome: "pass", fail: [], flaky: [], missing: [] })}`,
+    `sb-result ${JSON.stringify({ v: 1, pr: 11, head: "1".repeat(40), master: master2, outcome: "fail", fail: ["ok-job", "[x](https://evil.example)", "<img>", "@all"], flaky: [], missing: [], minutes: 70, engine: "<b>" })}`,
+    "sb-result {not json",
+    `sb-result ${JSON.stringify({ v: 1, pr: 12, head: "2".repeat(40), outcome: "great" })}`,
+  ].join("\n");
+  const results = T.parseResults(noise);
+  ok(results.size === 4 && results.get(7).outcome === "fail" && !results.has(12), "the collector reads only well-formed sb-result lines, through console noise");
+  const md = T.table({ master: master2, prs: [{ pr: 7, head: plain }, { pr: 8, head: conflicting }, { pr: 9, head: engine }, { pr: 11, head: "1".repeat(40) }, { pr: 12, head: "2".repeat(40) }], results });
+  ok(md.includes(`master ${master2.slice(0, 12)}`) && /5 PRs: 0 pass, 2 fail, 1 conflict, 0 infra, 2 no result; 1 with a flaky job/.test(md), `the header names the one master and counts each outcome (${md.split("\n")[2]})`);
+  ok(/\| #7 \| fail \| bad \|  \| shaky \| pinned \|/.test(md) && /\| #9 \| no result \|/.test(md), "each PR's row: outcome, failed, missing and flaky jobs, the engine; a result for another head is no result");
+  ok(/\| #11 \| fail \| ok-job \|/.test(md) && !/https|<|@all|\]\(/.test(md), "a job name, or an engine, outside its form never reaches the table");
+} finally {
+  rmSync(dir, { recursive: true, force: true });
+}
+
+console.log(failures ? `${failures} failed` : "all passed");
+process.exit(failures ? 1 : 0);

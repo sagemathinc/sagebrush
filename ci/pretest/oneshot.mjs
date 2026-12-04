@@ -1,0 +1,166 @@
+#!/usr/bin/env node
+// One PR's whole run on one VM (the one-night run of every ready PR against one pinned master, outside GitHub
+// Actions): the in-VM half.  The launcher boots a VM per PR, installs the toolchains, and runs this as the
+// unprivileged user, then prints the result line on the serial console and powers off.
+//
+//   node ci/pretest/oneshot.mjs --pr N --head SHA --master SHA --out FILE [--work DIR] [--lanes 8] [--cpus 32]
+//       [--repo URL] [--env FILE] [--budget-min 150]
+//
+// 1. a whole clone (the lanes clone it locally, which a partial clone couldn't serve) with master and the head;
+//    M = `git merge-tree --write-tree` of the two (a conflict is the result, and nothing runs);
+// 2. the plan is MASTER's: its ci-local --list-json and its ci.yml's runners (the controller's masterPlan): Linux
+//    jobs only, CI's own and other platforms' jobs left out;
+// 3. the engine: rebuilt (engine-wasm, then the jobs that test it, in one lane) only when the PR changes engine/;
+//    otherwise every job tests the engine M's pins name, and the engine jobs are packed like the rest;
+// 4. --lanes lanes at once (planShards), each in its own local clone (sharing objects, writing nothing to another's
+//    repository), its own TMPDIR and cpus/lanes CPUs, each one worker-run.mjs over its jobs;
+// 5. every job that failed is run once more, alone, after the lanes, while the budget lasts: failed twice is "fail",
+//    failed then passed is "flaky";
+// 6. the result, one JSON object of at most 4 KB, to --out (whole, then renamed) and on stdout as
+//    `sb-result {json}`:
+//      {v, pr, head, master, tree, outcome: pass|fail|conflict|infra, why, engine, lanes, fail, flaky, missing,
+//       jobs: {name: [status, seconds]}, minutes}
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { masterPlan, mergeTree, planShards } from "./controller.mjs";
+
+export const REPO = "https://github.com/sagemathinc/sagebrush";
+const WORKER = new URL("./worker-run.mjs", import.meta.url).pathname;
+const SHA = /^[0-9a-f]{40}$/;
+const MAX_LINE = 4000;
+
+export function parseArgs(argv) {
+  const a = { work: "/var/lib/oneshot", lanes: 8, cpus: 32, repo: REPO, budgetMin: 150 };
+  const keys = { "--pr": "pr", "--head": "head", "--master": "master", "--out": "out", "--work": "work", "--lanes": "lanes", "--cpus": "cpus", "--repo": "repo", "--env": "env", "--budget-min": "budgetMin" };
+  for (let i = 0; i < argv.length; i++) {
+    if (!keys[argv[i]] || i + 1 >= argv.length) throw new Error(`unknown argument ${JSON.stringify(argv[i])}`);
+    a[keys[argv[i]]] = argv[++i];
+  }
+  for (const k of ["pr", "head", "master", "out"]) if (!a[k]) throw new Error(`--${k} is required`);
+  for (const k of ["pr", "lanes", "cpus", "budgetMin"]) a[k] = Number(a[k]);
+  if (!Number.isInteger(a.pr) || a.pr < 1) throw new Error("--pr is a PR number");
+  if (!SHA.test(a.head) || !SHA.test(a.master)) throw new Error("--head and --master are full shas");
+  if (!Number.isInteger(a.lanes) || a.lanes < 1 || a.lanes > 16) throw new Error("--lanes is 1 to 16");
+  if (!Number.isInteger(a.cpus) || a.cpus < 1) throw new Error("--cpus is a count");
+  return a;
+}
+
+const git = (cwd, args) =>
+  spawnSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "credential.helper=", ...args], {
+    cwd, encoding: "utf8", maxBuffer: 64 << 20,
+    env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "/bin/false", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" },
+  });
+const must = (r, what) => {
+  if (r.status !== 0) throw Object.assign(new Error(`${what}: ${String(r.stderr).trim().split("\n").pop()}`), { why: what });
+  return r.stdout.trim();
+};
+
+// Does the PR change the engine (anything under engine/, from the merge base)?
+export function touchesEngine(dir, master, head) {
+  const names = must(git(dir, ["diff", "--name-only", `${master}...${head}`]), "diff");
+  return names.split("\n").some((p) => p.startsWith("engine/"));
+}
+
+// One lane: worker-run over its jobs in its own clone; resolves worker-run's result (or null)
+function lane(a, base, i, jobs, tree, extraEnv) {
+  const dir = join(a.work, `lane-${i}`);
+  const tmp = join(a.work, `tmp-${i}`);
+  const out = join(a.work, `result-${i}.json`);
+  rmSync(out, { force: true });
+  if (!existsSync(dir)) must(git(a.work, ["clone", "-q", "--shared", "--no-checkout", base, dir]), "clone");
+  mkdirSync(tmp, { recursive: true });
+  const args = [WORKER, "--repo", base, "--master", a.master, "--head", a.head, "--tree", tree, "--out", out, "--dir", dir, ...jobs.flatMap((j) => ["--jobs", j])];
+  if (a.env) args.push("--env", a.env);
+  const env = { ...process.env, TMPDIR: tmp, SAGEBRUSH_CPUS: String(Math.max(1, Math.floor(a.cpus / a.lanes))), ...extraEnv };
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, args, { cwd: a.work, env, stdio: ["ignore", "ignore", "ignore"] });
+    child.on("close", () => {
+      try { resolve(JSON.parse(readFileSync(out, "utf8"))); } catch { resolve(null); }
+    });
+    child.on("error", () => resolve(null));
+  });
+}
+
+// The lanes' results, per job: "pass" (all runs passed), "fail", or absent
+function statuses(results, jobs) {
+  const st = {}, secs = {};
+  for (const r of results) {
+    for (const j of r?.jobs ?? []) {
+      if (!jobs.includes(j.name)) continue;
+      st[j.name] = st[j.name] === "fail" || j.ok !== true ? "fail" : "pass";
+      secs[j.name] = (secs[j.name] ?? 0) + (Number(j.seconds) || 0);
+    }
+  }
+  return { st, secs };
+}
+
+export async function run(a, now = Date.now, extraEnv = {}) {
+  const t0 = now();
+  const r = { v: 1, pr: a.pr, head: a.head, master: a.master, tree: null, outcome: "infra", why: null, engine: null, lanes: a.lanes, fail: [], flaky: [], missing: [], jobs: {}, minutes: 0 };
+  const done = () => ((r.minutes = Math.round((now() - t0) / 60_000)), r);
+  try {
+    mkdirSync(a.work, { recursive: true });
+    const base = join(a.work, "base");
+    if (!existsSync(join(base, ".git"))) must(git(a.work, ["clone", "-q", "--no-checkout", a.repo, base]), "clone");
+    must(git(base, ["fetch", "-q", "--no-tags", "origin", a.master, a.head]), "fetch");
+    const m = mergeTree(base, a.master, a.head);
+    if (m.conflict) return (r.outcome = "conflict"), done();
+    r.tree = m.tree;
+    r.engine = touchesEngine(base, a.master, a.head) ? "rebuilt" : "pinned";
+    const plan = masterPlan(base, base, a.master);
+    if (r.engine === "pinned") plan.jobs = plan.jobs.filter((j) => j.name !== "engine-wasm");
+    const shards = planShards(plan, a.lanes, { engineTogether: r.engine === "rebuilt" });
+    const all = shards.flatMap((s) => s.jobs);
+    const results = await Promise.all(shards.map((s, i) => lane(a, base, i, s.jobs, m.tree, extraEnv)));
+    if (results.some((x) => x?.error && x.error !== "conflict")) r.why = `lane: ${results.find((x) => x?.error).error}`;
+    const { st, secs } = statuses(results, all);
+    // (each failed job once more, alone, in lane 0's clone, while the budget lasts)
+    const failed = all.filter((n) => st[n] === "fail");
+    const again = {};
+    for (const n of failed) {
+      if ((now() - t0) / 60_000 > a.budgetMin) break;
+      const x = await lane({ ...a, lanes: 1 }, base, 0, [n], m.tree, extraEnv);
+      again[n] = statuses([x], [n]).st[n] ?? "missing";
+    }
+    for (const n of all) {
+      const s = st[n] === "pass" ? "pass" : st[n] === "fail" ? (again[n] === "pass" ? "flaky" : "fail") : "missing";
+      r.jobs[n] = [s, Math.round(secs[n] ?? 0)];
+      if (s !== "pass") r[s].push(n);
+    }
+    r.outcome = r.fail.length || r.missing.length ? "fail" : "pass";
+    if (r.missing.length === all.length) (r.outcome = "infra"), (r.why ??= "no job ran");
+  } catch (e) {
+    r.outcome = "infra";
+    r.why = String(e?.why ?? "error").slice(0, 40);
+  }
+  return done();
+}
+
+// The line, at most 4 KB: the per-job map goes first if it must
+export function resultLine(r) {
+  let text = JSON.stringify(r);
+  if (text.length > MAX_LINE) text = JSON.stringify({ ...r, jobs: {}, truncated: true });
+  return text.slice(0, MAX_LINE);
+}
+
+export function writeOut(out, r) {
+  const text = resultLine(r);
+  writeFileSync(out + ".tmp", text + "\n", { mode: 0o644 });
+  renameSync(out + ".tmp", out);
+  return text;
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  let a;
+  try {
+    a = parseArgs(process.argv.slice(2));
+  } catch (e) {
+    console.error(`oneshot: ${e.message}`);
+    process.exit(2);
+  }
+  const r = await run(a);
+  console.log(`sb-result ${writeOut(a.out, r)}`);
+  process.exit(r.outcome === "pass" ? 0 : 1);
+}
