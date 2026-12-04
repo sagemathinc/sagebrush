@@ -51,6 +51,11 @@ try {
   writeFileSync(mirrors, 'http://mirrors.edge.kernel.org/ubuntu/\tpriority:0\n');
   assert.match(run('1', ['--drop-if-down']), /no other mirror listed/);
   assert.equal(readFileSync(mirrors, 'utf8'), 'http://mirrors.edge.kernel.org/ubuntu/\tpriority:0\n', 'never left with no mirror');
+  // (Codex at 39667f38: comments and blank lines aren't mirrors, so the sole mirror stays beside them)
+  const commented = '# the runner image\'s list\nhttp://mirrors.edge.kernel.org/ubuntu/\tpriority:0\n\n  # end\n';
+  writeFileSync(mirrors, commented);
+  assert.match(run('1', ['--drop-if-down']), /no other mirror listed/);
+  assert.equal(readFileSync(mirrors, 'utf8'), commented, 'never left with only comments');
   console.log('PASS: preferred mirror outranks EC2, fallbacks retained, failed probe and missing file unchanged; --drop-if-down drops only a mirror that stopped answering');
 } finally {
   rmSync(dir, { recursive: true, force: true });

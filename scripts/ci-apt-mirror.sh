@@ -29,7 +29,9 @@ if [ "${1:-}" = --drop-if-down ]; then
     exit 0
   fi
   rest=$(grep -v -e 'mirrors\.edge\.kernel\.org' "$f" || true)
-  if [ -z "$rest" ]; then
+  # (only a line naming a mirror counts: a list left with nothing but comments or blank lines is no list, and
+  #  apt would fetch nothing from it)
+  if ! printf '%s\n' "$rest" | grep -q -v -e '^[[:space:]]*#' -e '^[[:space:]]*$'; then
     echo "no other mirror listed: apt mirrors left as they are"
     exit 0
   fi
