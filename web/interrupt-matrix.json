@@ -9,7 +9,7 @@
   },
   "pollSites": {
    "crmath.ts": 5,
-   "engine.ts": 3,
+   "engine.ts": 5,
    "format.ts": 5,
    "index.ts": 1,
    "interrupt.ts": 2,
@@ -33,8 +33,8 @@
     "sha": "2ee79289d53929d9"
    },
    "matlab": {
-    "count": 271,
-    "sha": "9090c6ea99b0cb92"
+    "count": 272,
+    "sha": "ca4464182f89d11d"
    },
    "sage": {
     "count": 207,
@@ -1534,6 +1534,13 @@
   {
    "id": "mpCall:is_squarefree",
    "transport": "mpCall:is_squarefree",
+   "status": "planned",
+   "family": "E6 multivariate",
+   "owner": "multivariate (sage)"
+  },
+  {
+   "id": "mpCall:lcmp",
+   "transport": "mpCall:lcmp",
    "status": "planned",
    "family": "E6 multivariate",
    "owner": "multivariate (sage)"

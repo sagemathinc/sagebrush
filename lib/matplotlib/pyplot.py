@@ -231,12 +231,78 @@ def _line_props(kw):
     return o
 
 
+class _GroupWarned:
+    """The once-per-autoscale log warnings given, by key ("x", "y overflow"...), kept for each shared axis by the
+    first Axes sharing it: one autoscaling of the shared view, one warning, as matplotlib's"""
+
+    def __init__(self, ax):
+        self.ax = ax
+
+    def _set(self, k):
+        return self.ax._group(k[:1])[0].__dict__.setdefault("_log_warned", set())
+
+    def __contains__(self, k):
+        return k in self._set(k)
+
+    def add(self, k):
+        self._set(k).add(k)
+
+
+def _unwarn(ax, axes):
+    """the log warnings of those axes (of the Axes sharing them too) to be given again: data or a scale changed, or
+    autoscaling asked for"""
+    for a in axes:
+        w = ax._group(a)[0].__dict__.setdefault("_log_warned", set())
+        for k in [k for k in w if k[:1] == a]:
+            w.discard(k)
+
+
+def _rescale_views(ax, a, old):
+    """a scale set on ax's a axis: autoscale the shared view again where matplotlib's set_xscale does (a view held
+    while autoscaling forgotten, limits set kept), then drop the fixed major ticks, as its new scale's default
+    locators and formatters replace them"""
+    import math
+    group = ax._group(a)
+    # (as matplotlib: it autoscales when the default limits of the major locator change, the old one's (a fixed
+    # one's, after set_xticks on any Axes sharing the axis, as a linear scale's) against the new scale's: so to log
+    # or from a log scale's own locator, not between linear and fixed ticks)
+    def kind(scale, fixed):
+        return "log" if scale == "log" and not fixed else "other"
+    fixed = any(g._opts.get(a + "ticks") is not None for g in group)
+    autoscale = kind(old, fixed) != kind(ax._opts.get(a + "scale", "linear"), False)
+    for g in group:
+        for k in (a + "ticks", "_" + a + "ticks_given", a + "ticklabels"):
+            g._opts.pop(k, None)
+    if not autoscale:
+        return
+    # (with nothing finite plotted on the axis, a view widened or set stays, as matplotlib's autoscale_view of no
+    # data keeps it; the initial one (0 to 1) autoscales to the scale's default)
+    i = 0 if a == "x" else 2
+    def finite(q):
+        # (a bar chart's valid bars count even beside one with a NaN position or height)
+        if getattr(q, "rects", None):
+            j = 0 if a == "x" else 1
+            # (a bar with any coordinate not finite adds nothing, as matplotlib's data limits skip its path)
+            return any(all(math.isfinite(v) for v in r) for r in q.rects)
+        b = q.bbox()
+        return b is not None and b[i] is not None and math.isfinite(b[i]) and math.isfinite(b[i + 1])
+    has_data = any(finite(q) for g in group for q in g._prims)
+    if not has_data:
+        for g in group:
+            v = g._opts.get("_" + a + "view")
+            if not (v is None or tuple(sorted(v)) == (0.0, 1.0)) or g._opts.get(a + "min") is not None:
+                return
+    for g in group:
+        if not g._opts.get("_" + a + "fixed"):
+            g._opts.pop("_" + a + "view", None)
+
+
 def _same_limits(lo, hi, axis):
     """matplotlib's warning for equal limits (it widens them, as _graphics does)"""
     if lo is not None and hi is not None and lo == hi:
         import warnings
         warnings.warn("Attempting to set identical low and high %slims makes transformation singular; automatically expanding."
-                      % axis, UserWarning, stacklevel=3)
+                      % axis, UserWarning, stacklevel=4)
 
 
 def _handle_prim(h):
@@ -387,11 +453,17 @@ class Axes:
 
     def _add(self, p):
         self._prims.append(p)
+        if p.kind in ("text", "arrow"):
+            # (text and annotations aren't data: no autoscaling asked for, as matplotlib's)
+            return p
+        # (a reference line asks only its own axis to autoscale: that axis's warnings given again)
+        _unwarn(self, ("x" if p.vertical else "y") if p.kind == "axline" else "xy")
         # (new data autoscales again: a view set_xticks widened is forgotten,
-        # by the Axes sharing it too)
-        for a in ("x", "y"):
+        # by the Axes sharing it too; a reference line asks only its own axis, as matplotlib's axhline/axvline)
+        for a in ((("x",) if p.vertical else ("y",)) if p.kind == "axline" else ("x", "y")):
             for ax in self._group(a):
                 ax._opts.pop("_" + a + "view", None)
+                ax.__dict__["_mfrom_" + a] = self
         return p
 
     # ------------------------------------------------------------ sharing
@@ -416,8 +488,18 @@ class Axes:
                 group.append(ax)
         for ax in group:
             ax._shared[a] = group
+            # (the margins the group autoscales with: the Axes that last asked it to, as one view is shared)
+            ax.__dict__["_mfrom_" + a] = other.__dict__.get("_mfrom_" + a, other)
         self._share_lead[a] = other
         other._sync(a)
+        # (and whether it autoscales, as matplotlib's sharex: limits set on other stay set here too)
+        self._take_fixed(a, other)
+
+    def _take_fixed(self, a, other):
+        if other._opts.get("_" + a + "fixed"):
+            self._opts["_" + a + "fixed"] = True
+        else:
+            self._opts.pop("_" + a + "fixed", None)
 
     def sharex(self, other):
         """Share the x axis with other: one view of its limits and scale."""
@@ -445,11 +527,16 @@ class Axes:
         group = self._group(a)
         prims = [p for ax in group for p in ax._prims if not p.options.get("hidden")]
         oo = {k: v for k, v in o.items() if k not in (a + "min", a + "max", a + "invert", "aspect_ratio", "fit_aspect")}
-        bars = "_bars" if a == "y" else "_barsh"
-        if any(ax._opts.get(bars) for ax in group) and oo.get(a + "scale") != "log":
-            bb = Panel(prims).data_bbox()
-            if bb and bb[2 if a == "y" else 0] >= 0:
-                oo[a + "min"] = 0.0
+        # (the margins of the Axes that last asked the group to autoscale: its data's, or its autoscale(tight=True)'s)
+        src = self.__dict__.get("_mfrom_" + a)
+        if src is not None and src is not self and src in group:
+            oo[a + "margin"] = src._opts.get(a + "margin")
+            oo["margins"] = src._opts.get("margins", o.get("margins", 0.05))
+        # (every Axes' sticky values, its bars' bases, as matplotlib's sticky edges over a shared axis)
+        # (none if any of them has use_sticky_edges off: matplotlib autoscales the shared view once, by the first of
+        # them to read it, whose setting then holds for all; Sagebrush recomputes per read, so one setting for all)
+        use = all(getattr(ax, "use_sticky_edges", True) for ax in group)
+        oo[a + "sticky"] = [v for ax in group for v in ax._opts.get("_" + a + "sticky", ())] if use else []
         r = Panel(prims, **oo).ranges(500, 400)
         return (r[0], r[1]) if a == "x" else (r[2], r[3])
 
@@ -563,6 +650,8 @@ class Axes:
             self._opts["xticks"] = [float(v) for v in xs]
             self._opts["xticklabels"] = list(tick_label)
         self._opts.setdefault("_bars", True)
+        # (each bar's base a sticky y value, as matplotlib's bar sets sticky_edges.y)
+        self._opts.setdefault("_ysticky", []).extend(float(b) for b in bs)
         return _Artist(self._add(p), "container.BarContainer")
 
     def barh(self, y, width, height=0.8, left=None, color=None, label=None, edgecolor=None, alpha=None, **kw):
@@ -579,6 +668,7 @@ class Axes:
         p = Rects(rects, color=col if alpha is None else _opaque(col), label=label,
                   edgecolor=to_color(edgecolor), alpha=alpha, legend_role="container")
         self._opts.setdefault("_barsh", True)
+        self._opts.setdefault("_xsticky", []).extend(float(v) for v in ls_)
         return _Artist(self._add(p), "container.BarContainer")
 
     def hist(self, x, bins=10, range=None, density=False, color=None, alpha=None, label=None,
@@ -622,6 +712,7 @@ class Axes:
             self._add(Rects(rects, color=col, alpha=alpha, label=label, edgecolor=to_color(edgecolor),
                             legend_role="both" if label is not None else "container"))
         self._opts.setdefault("_bars", True)
+        self._opts.setdefault("_ysticky", []).append(0.0)
         import sys
         np = sys.modules.get("numpy")
         if np is not None:  # as matplotlib: arrays (without making numpy a dependency)
@@ -921,11 +1012,22 @@ class Axes:
         self._add(prim)
         # (the axes' limits are the extent: y inverted when bottom > top, as with origin 'upper')
         # (and not an earlier invert_xaxis/invert_yaxis: the extent's limits are set, as matplotlib's)
-        self._opts.update({"xmin": left, "xmax": right, "ymin": bottom, "ymax": top, "margins": 0, "xinvert": False, "yinvert": False})
+        # (the extent's limits, its directions too, on an axis still autoscaling; one whose limits were set
+        # keeps them, as matplotlib's)
+        for a, lo_, hi_ in (("x", left, right), ("y", bottom, top)):
+            if not self._opts.get("_" + a + "fixed"):
+                self._opts.update({a + "min": lo_, a + "max": hi_, a + "invert": False})
+                self._opts.pop("_" + a + "view", None)
+                self._sync(a)
+        self._opts["margins"] = 0
         self._opts["_image"] = True
         if aspect in (None, "equal") or isinstance(aspect, (int, float)):
-            self._opts["aspect_ratio"] = 1 if aspect in (None, "equal") else float(aspect)
+            self._opts["aspect_ratio"] = 1.0 if aspect in (None, "equal") else float(aspect)
             self._opts["fit_aspect"] = True
+        elif isinstance(aspect, str) and aspect == "auto":
+            # (aspect='auto': the data fills the Axes box, an earlier aspect dropped, as matplotlib's)
+            self._opts.pop("aspect_ratio", None)
+            self._opts.pop("fit_aspect", None)
         art = _Artist(prim, "image.AxesImage")
         art.cmap, art._clim = (cmap or "viridis"), (lo, hi)
         art.get_clim = lambda: art._clim
@@ -1044,16 +1146,26 @@ class Axes:
     def set_xlim(self, left=None, right=None, **kw):
         if isinstance(left, (tuple, list)):
             left, right = left
-        _same_limits(left, right, "x")
-        self._set_lim("x", left, right)
+        self._set_lim("x", left, right, kw.get("auto", False))
 
     def set_ylim(self, bottom=None, top=None, **kw):
         if isinstance(bottom, (tuple, list)):
             bottom, top = bottom
-        _same_limits(bottom, top, "y")
-        self._set_lim("y", bottom, top)
+        self._set_lim("y", bottom, top, kw.get("auto", False))
 
-    def _set_lim(self, a, lo, hi):
+    def _set_lim(self, a, lo, hi, auto=False):
+        # (a nonpositive limit of a log axis: matplotlib's warning, and that limit ignored, the view's kept)
+        # (a warning for each such limit; then the identical-limits warning, if the limits are now equal)
+        if self._opts.get(a + "scale") == "log" and self._opts.get("log_autoscale") != "domain" \
+                and any(v is not None and v <= 0 for v in (lo, hi)):
+            import warnings
+            view = self.get_xlim() if a == "x" else self.get_ylim()
+            if lo is not None and lo <= 0:
+                warnings.warn("Attempt to set non-positive %slim on a log-scaled axis will be ignored." % a, UserWarning, stacklevel=3)
+                lo = view[0]
+            if hi is not None and hi <= 0:
+                warnings.warn("Attempt to set non-positive %slim on a log-scaled axis will be ignored." % a, UserWarning, stacklevel=3)
+                hi = view[1]
         # (an axis inverted by invert_xaxis/invert_yaxis while autoscaled:
         # the limit not given is the view's, as matplotlib's, and the given
         # ones say the direction from then on)
@@ -1069,6 +1181,17 @@ class Axes:
             view = self.get_xlim() if a == "x" else self.get_ylim()
             lo = view[0] if lo is None else lo
             hi = view[1] if hi is None else hi
+        # (the limits as they will be, an omitted one the view's: equal, matplotlib's warning)
+        _same_limits(lo, hi, a)
+        # (limits set: the axis no longer autoscales, as matplotlib's set_xlim (auto False, the default), nor do the
+        # Axes sharing it; auto=True autoscales again, auto=None leaves each as it was; an image keeps fixed limits)
+        if lo is not None or hi is not None:
+            for ax in self._group(a):
+                ax._opts.pop("_" + a + "off", None)  # (the limits are the group's again)
+                if auto:
+                    ax._opts.pop("_" + a + "fixed", None)
+                elif auto is not None:
+                    ax._opts["_" + a + "fixed"] = True
         if lo is not None:
             self._opts[a + "min"] = lo
         if hi is not None:
@@ -1116,12 +1239,18 @@ class Axes:
 
     def set_xscale(self, s, **kw):
         _log_base(s, kw, "x")
+        old = self._opts.get("xscale", "linear")
         self._opts["xscale"] = s
+        _unwarn(self, "x")
+        _rescale_views(self, "x", old)
         self._sync("x")
 
     def set_yscale(self, s, **kw):
         _log_base(s, kw, "y")
+        old = self._opts.get("yscale", "linear")
         self._opts["yscale"] = s
+        _unwarn(self, "y")
+        _rescale_views(self, "y", old)
         self._sync("y")
 
     def get_xscale(self):
@@ -1287,7 +1416,7 @@ class Axes:
 
     def autoscale(self, enable=True, axis="both", tight=None):
         from matplotlib._axes_geometry import autoscale
-        autoscale(self, enable, axis)
+        autoscale(self, enable, axis, tight)
 
     def axis(self, arg=None, **kw):
         if arg == "off":
@@ -1319,9 +1448,11 @@ class Axes:
             lead = self._share_lead[a]
             if lead is not None:
                 lead._sync(a)
+                self._take_fixed(a, lead)
             else:
+                # (and all of them autoscale again, as matplotlib's cla of the Axes the others joined)
                 for ax in group:
-                    for k in (a + "min", a + "max", a + "invert"):
+                    for k in (a + "min", a + "max", a + "invert", "_" + a + "fixed", "_" + a + "off"):
                         ax._opts.pop(k, None)
                     ax._opts["_" + a + "view"] = (0.0, 1.0)
         # (pyplot's current image goes with the axes it was in)
@@ -1362,6 +1493,50 @@ class Axes:
             return np.array(self._opts[axis + "ticks"], dtype=float)
         p = self._panel()
         if p.options.get(axis + "scale") == "log":
+            # (matplotlib's LogLocator, base 10, major ticks: its tick_values, ported from matplotlib (NOTICE.md), with
+            # the axis's tick space as its get_tick_space estimates it: the axes' length in points over three
+            # (x) or two (y) tick label sizes, 10 points)
+            r = p.ranges(500, 400)
+            lo, hi = sorted((r[0], r[1]) if axis == "x" else (r[2], r[3]))
+            if lo > 0 and math.isfinite(hi):
+                pos = self.get_position()
+                fw, fh = self.figure._size
+                length = (pos.width * fw if axis == "x" else pos.height * fh) * 72
+                space = int(math.floor(length / (10.0 * (3 if axis == "x" else 2))))
+                n_request = min(max(space, 2), 9)
+                efmin, efmax = math.log10(lo), math.log10(hi)
+                emin, emax = math.ceil(efmin), math.floor(efmax)
+                n_avail = emax - emin + 1
+                stride = n_avail // (n_request + 1) + 1
+                nr = math.ceil(n_avail / stride)
+                if nr <= n_request:
+                    n_request = nr
+                if n_request == 0:
+                    decades = [emin - 1, emax + 1]
+                elif n_request == 1:
+                    mid = round((efmin + efmax) / 2)
+                    stride = max(mid - (emin - 1), (emax + 1) - mid)
+                    decades = [mid - stride, mid, mid + stride]
+                else:
+                    stride = (n_avail - 1) // (n_request - 1)
+                    if stride < n_avail / n_request:
+                        stride = n_avail // n_request
+                    olo = max(n_avail - stride * n_request, 0)
+                    ohi = min(n_avail - stride * (n_request - 1), stride)
+                    offset = (-emin) % stride
+                    if not olo <= offset < ohi:
+                        offset = olo
+                    decades = builtin_range(emin + offset - stride, emax + stride + 1, stride)
+
+                def power(e):
+                    # (past the doubles inf, with numpy's overflow warning)
+                    try:
+                        return 10.0 ** e
+                    except OverflowError:
+                        import warnings
+                        warnings.warn("overflow encountered in power", RuntimeWarning, stacklevel=4)
+                        return math.inf
+                return np.array([power(e) for e in decades])
             raise NotImplementedError("get_%sticks of a log axis is not supported by sagebrush's matplotlib" % axis)
         r = p.ranges(500, 400)
         lo, hi = (r[0], r[1]) if axis == "x" else (r[2], r[3])
@@ -1378,6 +1553,8 @@ class Axes:
         o.setdefault("frame", True)
         o.setdefault("margins", 0.05)
         o.setdefault("autoscale", "matplotlib")
+        # (the axes matplotlib's "no positive values" warning was given for, until the data or the scale changes)
+        o["log_warned"] = _GroupWarned(self)
         o.setdefault("tick_bins", self._tick_bins(o["tick_size"]))
         # (matplotlib clips to the Axes box itself, W51)
         o.setdefault("clip_exact", True)
@@ -1405,14 +1582,16 @@ class Axes:
         for a in ("x", "y"):
             if len(self._group(a)) > 1 and o.get(a + "min") is None and o.get(a + "max") is None:
                 o[a + "min"], o[a + "max"] = self._shared_limits(a, o)
-        if self._opts.get("_bars") and "ymin" not in o:
-            bb = Panel(self._prims).data_bbox()
-            if bb and bb[2] >= 0 and o.get("yscale") != "log":
-                o["ymin"] = 0.0
-        if self._opts.get("_barsh") and "xmin" not in o:
-            bb = Panel(self._prims).data_bbox()
-            if bb and bb[0] >= 0 and o.get("xscale") != "log":
-                o["xmin"] = 0.0
+                # (an Axes of the group whose autoscaling is off takes the view this one autoscaled, as the one view
+                # matplotlib's shared Axes have)
+                lim = (o[a + "max"], o[a + "min"]) if o.get(a + "invert") else (o[a + "min"], o[a + "max"])
+                for g in self._group(a):
+                    if g is not self and g._opts.get("_" + a + "fixed") and g._opts.get("_" + a + "off"):
+                        g._opts[a + "min"], g._opts[a + "max"] = lim
+        for a in ("x", "y"):
+            # (none when the Axes' use_sticky_edges is off, as matplotlib's autoscale_view)
+            if self._opts.get("_" + a + "sticky") and getattr(self, "use_sticky_edges", True):
+                o[a + "sticky"] = list(self._opts["_" + a + "sticky"])
         return Panel(prims, **o)
 
 

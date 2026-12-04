@@ -1,0 +1,90 @@
+1 float (5^-1 + O(5^2), -1, 2 + 2*5^2 + O(5^3))
+1 high precision real 5^-1 + O(5^2)
+1 ring float ValueError
+1 nonfinite ValueError
+2 rational (-1, 1/2, -1/5, 24, 0)
+3 zero unknown PrecisionError
+3 zero known (False, False, True)
+3 equality unknown PrecisionError
+3 equality known (True, False)
+3 extension unknown PrecisionError
+3 extension known (True, False, True)
+4 order (False, True, True, True, True)
+4 mixed cap order True
+5 negative divisor (0, 5 + O(5^4))
+5 negative dividend (5^-1 + O(5^2), 1 + O(5^2))
+5 quotient precision (O(5), O(5))
+5 unknown digits (1 + O(5), O(5^0), O(5^4), 0)
+5 remainder boundary (O(5^4), 1, 4, 3, True)
+5 mixed parents (5-adic Field with capped relative precision 1, 5-adic Ring with capped relative precision 3)
+5 inexact divisor PrecisionError
+5 exact divisor ZeroDivisionError
+6 expansion ([0, 1], [1], [])
+6 lift modes ([-1, 0], [0, 1 + O(5)])
+7 rational parents (5-adic Field with capped relative precision 3, 3-adic Eisenstein Extension Field in a defined by x^2 - 3, True, False)
+8 modular equality (False, False, 1 + O(5))
+8 modular arithmetic TypeError
+8 reflected arithmetic TypeError
+9 extension equality False
+9 extension arithmetic TypeError
+9 conjugate parents 2*a + O(a^5)
+9 larger ground ring 1 + a + O(a^4)
+9 different names TypeError
+10 noninteger prime TypeError
+10 noninteger cap TypeError
+10 rational relprec ValueError
+10 real relprec O(5^-1)
+11 negative ball conversion ValueError
+11 negative ball membership False
+11 extension ground ring conversion ValueError
+12 lift zero (0, O(5^8), 1 + O(5^3))
+13 residue flags (1, Ring of integers modulo 5)
+13 residue unknown PrecisionError
+13 wrong prime ValueError
+14 log branch ValueError
+14 log codomain (5-adic Field with capped relative precision 3, 5-adic Ring with capped relative precision 3, 5-adic Ring with capped relative precision 3, 5^-1 + O(5^2))
+14 duplicate branches ValueError
+15 analytic precision (5 + O(5^2), 1 + 5 + O(5^2), 1 + 5 + 3*5^2 + O(5^3))
+15 unknown algorithm ValueError
+16 Teichmuller cap PrecisionError
+16 Teichmuller prime TypeError
+16 Teichmuller zero (0, O(5^2), 1 + O(5^3))
+17 low precision square root PrecisionError
+17 nonsquare control ([], False)
+19 unary inverse (3 + 2*5 + 2*5^2 + O(5^3), 5-adic Field with capped relative precision 3)
+19 inverse unknown PrecisionError
+19 nonunit ZeroDivisionError
+20 extension exact zero (0, O(a^0))
+20 extension conversion (a + O(a^4), a + O(a^5), a^2 + O(a^6), a^2 + 2*a^4 + O(a^6))
+20 zero and negative powers (O(a^0), O(a^-1), 3-adic Eisenstein Extension Ring in a defined by x^2 - 3)
+20 low cap conversion O(a^4)
+20 field to ring conversion a + O(a^6)
+21 extension inputs (1 + a + O(a^6), 1 + a + O(a^6), a + O(a^7), 1 + O(a^2))
+21 inexact extension coefficients 1 + a + O(a^2)
+21 extension expansion ([0, 1], [-1])
+21 extension analytic (a^2 + 2*a^4 + O(a^6), 2*a + a^2 + a^4 + O(a^6), 1 + a^4 + O(a^6), O(a^6))
+21 extension log codomain 3-adic Eisenstein Extension Field in a defined by x^2 - 3
+21 divergent exponential ValueError
+23 digit alphabet ('...A', '...bb')
+23 digit terms ValueError
+hold 1 low cap inverse conversion a^-2 + O(a^0)
+hold 1 inverse conversion with middle term a^-1 + 1 + O(a)
+hold round 2 even inverse conversion with middle term a^-2 + O(a^0)
+hold 2 finite coefficient a + O(a^2)
+hold 2 zero coefficient O(a^2)
+hold 2 exact coefficient a + O(a^7)
+hold 2 polynomial coefficient a + O(a^2)
+hold 2 modular coefficient a + O(a^2)
+hold 2 higher coefficient precision a + O(a^7)
+hold 3 pi branch field (1 + O(5), 5-adic Field with capped relative precision 1)
+hold 3 p branch field (1 + O(5), 5-adic Field with capped relative precision 1)
+hold 3 larger field (1 + O(5^3), 5-adic Field with capped relative precision 5)
+hold 3 integral result (1 + O(5), 5-adic Ring with capped relative precision 3)
+hold 4 negative log precision OverflowError
+hold 4 negative exp precision OverflowError
+hold 4 nonconvergent exponential ValueError
+hold 4 generic exponential O(5^-1)
+hold 4 generic logarithm ValueError
+hold 5 boundary inverse ZeroDivisionError
+hold 5 boundary divisor ZeroDivisionError
+hold 5 inexact zero inverse PrecisionError

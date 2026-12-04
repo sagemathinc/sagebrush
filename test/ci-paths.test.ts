@@ -26,6 +26,8 @@ function classify(files: string[], labels = "", env: Record<string, string> = {}
 }
 
 const suites = (o: Record<string, string>) => ({ node: o.node, web: o.web, modes: o.modes, engine_smoke: o.engine_smoke, docs_only: o.docs_only });
+// (the DEV deploy's gate: the web-sync shards the cloud's deploy planner requires green on a master push, its REQUIRED_JOBS)
+const DEPLOY_GATE_SHARDS = ["hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered", "hosted-portable", "lti", "lti-b"];
 
 // PR #46 (92fed5d2...1cdb39ce): Rust, the rebuilt engine artifacts and two
 // fixture directories; before this change it ran no node or web suite
@@ -139,6 +141,12 @@ test("optional packages alone select no default suite; with a core change they d
   assert.equal(suites(classify(["optional/hello/sagebrush.json", "src/pkgset.ts"])).node, "true");
 });
 
+test("NumPy and SciPy corpus changes select the Node conformance suite", () => {
+  for (const f of ["numpy-tests/expected-pass.json", "scipy-tests/test_special.py"]) {
+    assert.deepEqual(suites(classify([f])), { node: "true", web: "false", modes: "false", engine_smoke: "false", docs_only: "false" });
+  }
+});
+
 test("the size comparison's own inputs are never docs-only", () => {
   for (const f of [".github/workflows/optional.yml", "scripts/size-measure.mjs", "heap-budget.json", "core-api-surface.json", "pnpm-lock.yaml"]) {
     assert.equal(classify([f]).size_inputs, "true", f);
@@ -216,7 +224,7 @@ test("Python tests invoked by checks select node, derived from this checkout's w
 
 test("engine-cpython runs on pull requests that touch the CPython package's inputs (#113 -> #132)", () => {
   const cp = (files: string[]) => classify(files).engine_cpython;
-  for (const f of ["lib/_sage_nf.py", "engine/py/test_audit.py", "engine/classgroup/src/proof.rs", "engine/py/python/sagebrush/nf.py", "sage-tests/test_numberfield.sage", "test/limit-sites/lib/_sage_nf.py.json", "test/limit-sites.json", "scripts/sync-python-package.sh", "engine/Cargo.lock", ".github/workflows/ci.yml", "somewhere/new.txt"])
+  for (const f of ["lib/_sage_nf.py", "engine/py/test_audit.py", "engine/classgroup/src/proof.rs", "engine/py/python/sagebrush/nf.py", "sage-tests/test_numberfield.sage", "test/limit-sites/lib/_sage_nf.py.json", "test/limit-sites.json", "scripts/sync-python-package.sh", "scripts/docs-index-lines.mjs", "engine/Cargo.lock", ".github/workflows/ci.yml", "somewhere/new.txt"])
     assert.equal(cp([f]), "true", f);
   // every other file the job runs or its tests read, each of which is a
   // known path that would otherwise select false (#133's review: astra2
@@ -557,6 +565,7 @@ test("the full tier on a pull request: the full-ci label, or a sync, sharing, se
     "web/share/files.ts", "web/share-client/upload.ts", "web/csp.ts", "web/csp-policy.mts", "web/safe-html.ts",
     "web/cloud/share/server.ts", "web/cloud/share/migrations/0009_remotes.sql", "web/cloud/remote/relay.ts",
     "web/cloud/mirror/account.ts", "web/cloud/lti/launch.ts", "web/cloud/support/support.ts", "web/cloud/sync/server.ts", "web/cloud/site/src/index.ts", "web/cloud/files/src/prod.ts", "web/cloud/fund/ledger.ts", "web/cloud/portable/cli.ts", "web/cloud/deploy/gates.mjs", "web/cloud/auto-dev/plan.mjs", "web/cloud/ci-portable.sh",
+    "web/cloud/keys/allow.ts", "web/cloud/fleet/person.ts",
     "web/workspace/agent-chat/mirror-format.ts",
     "web/workspace/export/run.ts", "web/workspace/db.ts", "web/workspace/api.ts", "web/workspace/migrate.ts", "web/board/export.ts",
     "web/latex/save.ts", "scripts/check-export-size.mjs",
@@ -914,16 +923,19 @@ test("wasm_build: what the modules are built from or handled by builds them on a
   assert.equal(build([], { GITHUB_EVENT_NAME: "schedule", GITHUB_REF: "refs/heads/master" }), "true");
 });
 
-test("a master push the merge queue already tested (CI_QUEUE_TESTED): every test selection is off; only the modules' build stays", () => {
+test("a master push the merge queue already tested (CI_QUEUE_TESTED): every test selection is off but the DEV deploy's gate; the modules' build stays", () => {
   const push = { GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" };
   for (const files of [["src/compile.ts"], ["web/notebook/x.ts", "engine/poly/src/lib.rs", "magma-tests/x.m"]]) {
     const o = classify(files, "", { ...push, CI_QUEUE_TESTED: "true" });
     assert.equal(o.queue_tested, "true");
     // (the matrices' contents, read only by jobs now off, and the counts aren't selections; app_build is app.yml's,
-    // which a queue-tested push doesn't change)
-    const kept = new Set(["wasm_build", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "app_build", "pin_commit"]);
+    // which a queue-tested push doesn't change; deploy_gate, below)
+    const kept = new Set(["wasm_build", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "app_build", "pin_commit", "deploy_gate"]);
     for (const [k, v] of Object.entries(o)) if (!kept.has(k)) assert.ok(v === "false" || v === "[]" || v === "", `${files.join()}: ${k}=${v}`);
     assert.equal(o.wasm_build, "true");
+    // (the DEV deploy's gate: web-sync's seven hosted and LTI shards, and only those)
+    assert.equal(o.deploy_gate, "true");
+    assert.deepEqual(JSON.parse(o.web_sync_shards), DEPLOY_GATE_SHARDS);
     // (without it, or not "true", the same push runs the full tier)
     for (const t of [undefined, "false", "1", "TRUE"]) {
       const f = classify(files, "", t === undefined ? push : { ...push, CI_QUEUE_TESTED: t });
@@ -935,13 +947,37 @@ test("a master push the merge queue already tested (CI_QUEUE_TESTED): every test
   assert.equal(classify(["src/x.ts"], "", { CI_QUEUE_TESTED: "true" }).queue_tested, "false");
 });
 
+test("the DEV deploy's gate: only a master push whose web-sync is otherwise off; never a full-tier master push, a track push, a pull request, a queue group, the schedule or a dispatch", () => {
+  const push = { GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" };
+  // (a master push in the full tier already runs every shard, the gate's among them)
+  for (const files of [["web/sync/doc.ts"], ["README.md"], ["src/compile.ts"]]) {
+    const o = classify(files, "", push);
+    assert.deepEqual([o.full, o.web, o.deploy_gate], ["true", "true", "false"], files.join());
+    for (const s of DEPLOY_GATE_SHARDS) assert.ok(JSON.parse(o.web_sync_shards).includes(s), `${files.join()}: ${s}`);
+  }
+  const others: Record<string, string>[] = [{ GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/track/math", CI_QUEUE_TESTED: "true" }, { GITHUB_EVENT_NAME: "pull_request", GITHUB_REF: "refs/pull/1/merge" },
+    { GITHUB_EVENT_NAME: "merge_group" }, { GITHUB_EVENT_NAME: "schedule", GITHUB_REF: "refs/heads/master" }, { GITHUB_EVENT_NAME: "workflow_dispatch", GITHUB_REF: "refs/heads/master" }];
+  for (const env of others)
+    for (const files of [["src/compile.ts"], ["wasm/pins.json"]]) assert.equal(classify(files, "", env).deploy_gate, "false", `${files.join()} ${JSON.stringify(env)}`);
+  // (ci.yml: the changes job passes it on, and web-sync runs on it as well as on the full tier)
+  const yml = readFileSync(join(__dirname, "..", "..", ".github", "workflows", "ci.yml"), "utf8");
+  assert.match(yml, /^ {6}deploy_gate: \$\{\{ steps\.paths\.outputs\.deploy_gate \}\}$/m);
+  const webSync = yml.slice(yml.indexOf("\n  web-sync:\n"), yml.indexOf("\n  web-sync-ops:\n"));
+  assert.match(webSync, /\(\(needs\.changes\.outputs\.web == 'true' && needs\.changes\.outputs\.full == 'true'\) \|\| needs\.changes\.outputs\.deploy_gate == 'true'\)/);
+  // (and no other job: the rest of the full tier stays off on a gated push)
+  assert.equal(yml.split("needs.changes.outputs.deploy_gate").length - 1, 1);
+});
+
 test("master's pin commit (a push to master changing only wasm/pins.json): no test runs again; the modules' build stays", () => {
   const push = { GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" };
   const o = classify(["wasm/pins.json"], "", push);
   assert.equal(o.pin_commit, "true");
-  const kept = new Set(["wasm_build", "pin_commit", "mpmath_backends", "web_sync_shards", "files", "app_build", "queue_tested"]);
+  const kept = new Set(["wasm_build", "pin_commit", "mpmath_backends", "web_sync_shards", "files", "app_build", "queue_tested", "deploy_gate"]);
   for (const [k, v] of Object.entries(o)) if (!kept.has(k)) assert.ok(v === "false" || v === "[]" || v === "", `${k}=${v}`);
   assert.deepEqual([o.wasm_build, o.queue_tested], ["true", "false"]);
+  // (a master commit too: the DEV deploy's gate runs)
+  assert.equal(o.deploy_gate, "true");
+  assert.deepEqual(JSON.parse(o.web_sync_shards), DEPLOY_GATE_SHARDS);
   // (anything besides the pins, a track push, a pull request: the usual selection)
   for (const [files, env] of [[["wasm/pins.json", "src/x.ts"], push], [["wasm/pins.json"], { GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/track/math" }], [["wasm/pins.json"], {}]] as const) {
     const f = classify([...files], "", { ...env });
@@ -988,7 +1024,8 @@ test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps only chec
   assert.equal(on.pr_light, "true");
   assert.equal(off.pr_light, "false");
   // (on: every selection off but the size inputs, which run checks, size-base and the measured gate, and the build)
-  const kept = new Set(["size_inputs", "wasm_build", "pr_light", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "docs_only", "app_only", "optional_only", "long"]);
+  // (node_tests: every pull request, light or not; William, Dec 2 2026)
+  const kept = new Set(["size_inputs", "wasm_build", "pr_light", "node_tests", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "docs_only", "app_only", "optional_only", "long"]);
   for (const [k, v] of Object.entries(on)) if (!kept.has(k)) assert.ok(v === "false" || v === "[]" || v === "", `${k}=${v}`);
   assert.deepEqual([on.size_inputs, on.wasm_build], ["true", off.wasm_build]);
   // (off: unset, "false", "1" or "TRUE" are no switch)
@@ -1006,4 +1043,41 @@ test("app_build: a light pull request builds the desktop app only when it change
   assert.equal(classify(["web/index.html"]).app_build, "true");
   assert.equal(classify(["web/index.html"], "full-ci", { CI_PR_LIGHT: "true" }).app_build, "true");
   assert.equal(classify(["web/index.html"], "", { CI_PR_LIGHT: "true", GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" }).app_build, "true");
+});
+
+test("node-tests (with the former engine-node) runs on every pull request (William, Dec 2 2026), light or not, docs-only too; elsewhere it follows node and engine_full", () => {
+  const run = (event: string, ref: string, files: string, env: Record<string, string> = {}) => {
+    const list = join(dir, "files.txt");
+    writeFileSync(list, files);
+    const r = spawnSync(process.execPath, [script], { encoding: "utf8", env: { ...process.env, CI_PATHS_FILES: list, GITHUB_EVENT_NAME: event, GITHUB_REF: ref, CI_PR_LABELS: "", CI_LONG: "", CI_PR_LIGHT: "", CI_QUEUE_TESTED: "", CI_PATHS_PINS: "current", ...env } });
+    assert.equal(r.status, 0, r.stderr);
+    return Object.fromEntries(r.stdout.trim().split("\n").map((l) => l.split("=") as [string, string]));
+  };
+  for (const [files, env] of [
+    ["README.md\ndesign/notes.md\n", {}],
+    ["engine/poly/src/lib.rs\n", {}],
+    ["web/board/board.ts\n", {}],
+    ["lib/_sage_ffmat.py\n", { CI_PR_LIGHT: "true" }],
+  ] as const) {
+    const o = run("pull_request", "refs/pull/1/merge", files, env);
+    assert.equal(o.node_tests, "true", files);
+  }
+  // (a docs-only pull request still selects no other suite)
+  const docs = run("pull_request", "refs/pull/1/merge", "README.md\n");
+  assert.equal(docs.node, "false");
+  assert.equal(docs.engine_full, "false");
+  // (a master push of the queue-tested commit, and the pin's own group: neither, as node and engine_full)
+  for (const o of [
+    run("push", "refs/heads/master", "lib/_sage_ffmat.py\n", { CI_QUEUE_TESTED: "true" }),
+    run("merge_group", "refs/heads/gh-readonly-queue/master/pr-1-x", "wasm/pins.json\n"),
+  ]) {
+    assert.equal(o.node_tests, String(o.node === "true" || o.engine_full === "true"));
+  }
+  // (a plain master push follows node and engine_full)
+  const push = run("push", "refs/heads/master", "README.md\n");
+  assert.equal(push.node_tests, String(push.node === "true" || push.engine_full === "true"));
+  // (a merge group with an engine change: engine_full alone selects it, as the former engine-node)
+  const engine = run("merge_group", "refs/heads/gh-readonly-queue/master/pr-1-x", "engine/poly/src/lib.rs\n");
+  assert.equal(engine.engine_full, "true");
+  assert.equal(engine.node_tests, "true");
 });
