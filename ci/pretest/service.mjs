@@ -17,7 +17,7 @@
 // anonymously from the public API (the repository is public); nothing here holds a GitHub credential.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import * as C from "./controller.mjs";
 
@@ -69,8 +69,8 @@ export async function pass(a, { list, get, measure, log = console.log }) {
       log(`PR ${p.number}: changed since this pass listed it: skipped`);
       continue;
     }
-    await measure(p.number, p.head.sha);
-    ran++;
+    // (measured: the controller wrote a line for it; a head that moved again before its fetch is skipped there)
+    if (await measure(p.number, p.head.sha)) ran++;
   }
   log(`pass: ${todo.length} chosen, ${ran} measured`);
   return ran;
@@ -91,7 +91,9 @@ export async function listOpen(f = fetch, pages = 3) {
     out.push(...got);
     if (got.length < 100) break;
   }
-  return out;
+  // (a PR updated between two page reads can be on both: once)
+  const seen = new Set();
+  return out.filter((p) => !seen.has(p?.number) && seen.add(p?.number));
 }
 export const getPull = (n, f = fetch) => getJson(`${API}/pulls/${n}`, f);
 
@@ -141,8 +143,17 @@ export async function serve(a, deps, { sleep, passes = Infinity, log = console.l
 // The live dependencies: the API, and the controller measuring one PR at the head chosen
 export async function deps(a) {
   const { vm, post } = await C.wire(a);
-  const measure = (pr, head) => C.main({ ...a, prs: [pr], expect: new Map([[pr, head]]) }, vm, console.log, Date.now, undefined, C.runPreflight, post);
+  const measure = async (pr, head) => (await C.main({ ...a, prs: [pr], expect: new Map([[pr, head]]) }, vm, console.log, Date.now, undefined, C.runPreflight, post)) > 0;
   return { list: () => listOpen(), get: (n) => getPull(n), measure };
+}
+
+// The installed unit's start (controller.mjs with no arguments): its arguments, its repositories, then passes forever.
+// (state: $PRETEST_CTL_STATE for a trial run, made absolute; the parts are arguments so a test can drive it)
+export async function unit({ state = process.env.PRETEST_CTL_STATE || STATE, app = readApp, makeDeps = deps, run = serve, sleep, log = console.log } = {}) {
+  const a = unitArgs(app(), resolve(state));
+  log(`controller: the service, ${a.post ? `posting as App ${a.appId}` : "not posting (no ci/pretest/app.json)"}`);
+  ensureRepos(a);
+  await run(a, await makeDeps(a), { sleep, log });
 }
 
 export function parseArgs(argv) {

@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import * as S from "../ci/pretest/service.mjs";
 
 let failed = 0;
@@ -64,7 +64,7 @@ try {
   const ran = await S.pass({ out, max: 10 }, {
     list: async () => pulls,
     get: async (n) => { if (!now.has(n)) throw new Error("404"); return now.get(n); },
-    measure: async (n, head) => { measuredHeads.push(`${n}:${head}`); },
+    measure: async (n, head) => { measuredHeads.push(`${n}:${head}`); return true; },
     log: (s) => logs.push(s),
   });
   ok(ran === 1 && measuredHeads.join() === `2:${sha("a")}`, `only a PR that, re-read at launch, still has the head chosen and is still same-repo is measured (${measuredHeads})`);
@@ -97,6 +97,11 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
   let threw = false;
   try { await S.listOpen(async () => ({ ok: false, status: 403, json: async () => ({}) })); } catch { threw = true; }
   ok(threw, "an API refusal stops the pass (nothing is measured on a partial list)");
+  const dup = await S.listOpen(async (url) => {
+    const page = Number(new URL(url).searchParams.get("page"));
+    return { ok: true, json: async () => (page === 1 ? [...Array.from({ length: 99 }, (_, i) => pr(i + 101)), pr(100)] : [pr(100), pr(99)]) };
+  });
+  ok(dup.length === 101 && dup.filter((p) => p.number === 100).length === 1, "a PR on two pages (it moved up between the reads) is listed once");
 }
 
 // ---- the unit's mode: what the controller VM's installed unit runs (controller.mjs with no arguments)
@@ -142,11 +147,30 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
     const r = spawnSync(process.execPath, [fileURLToPath(new URL("../ci/pretest/controller.mjs", import.meta.url))], {
       encoding: "utf8", timeout: 60_000, env: { ...process.env, PRETEST_CTL_STATE: join(d3, "file", "state") },
     });
-    ok(r.status === 1 && /^controller: the service, not posting/m.test(r.stdout) && /^controller: /m.test(r.stderr) && !/unsettled|Warning: Detected/.test(r.stderr),
+    ok(r.status === 1 && /^controller: the service, (not posting|posting as App [0-9]+)/m.test(r.stdout) && /^controller: /m.test(r.stderr) && !/unsettled|Warning: Detected/.test(r.stderr),
       `controller.mjs with no arguments (the installed unit) starts the service (exit ${r.status}; ${(r.stdout + r.stderr).trim().split("\n").slice(0, 2).join(" | ").slice(0, 160)})`);
   } finally {
     rmSync(d3, { recursive: true, force: true });
   }
+}
+
+// ---- the unit's start, driven with fakes: a relative state directory is made absolute, the repositories are made,
+// and the passes start
+{
+  const d4 = mkdtempSync(join(tmpdir(), "pretest-unit-start-"));
+  try {
+    const rel = relative(process.cwd(), join(d4, "state"));
+    let ran = null, built = null;
+    await S.unit({ state: rel, app: () => null, makeDeps: async (a) => ((built = a), { tag: "deps" }), run: async (a, d) => { ran = [a, d]; }, log: () => {} });
+    ok(ran && ran[1].tag === "deps" && ran[0] === built && ran[0].bare === join(d4, "state", "bare.git") && existsSync(join(d4, "state", "bare.git", "HEAD")),
+      "the unit's start makes a relative state directory absolute, makes its repositories, and starts the passes with its dependencies");
+  } finally {
+    rmSync(d4, { recursive: true, force: true });
+  }
+  // (a head the controller skipped, as it moved before the fetch, isn't counted as measured)
+  const out5 = join(tmpdir(), `pretest-none-${process.pid}.jsonl`);
+  const n5 = await S.pass({ out: out5, max: 5 }, { list: async () => [pr(31)], get: async () => pr(31), measure: async () => false, log: () => {} });
+  ok(n5 === 0, "a head the controller didn't measure (moved before its fetch) isn't counted");
 }
 
 console.log(failed ? `${failed} failed` : "all passed");

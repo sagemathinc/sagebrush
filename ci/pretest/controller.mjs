@@ -300,6 +300,7 @@ export function runPreflight(log = console.log) {
 // ---- step 1: the PRs one after another, each line appended as it's done (and, with post, a neutral check posted)
 export async function main(a, vm, log = console.log, now = Date.now, sleep = sleepMs, preflight = runPreflight, post = null) {
   if ((await preflight(log)) !== true) throw new Error("the §4 preflight didn't pass: no run starts (see its lines above)");
+  let wrote = 0;
   for (const pr of a.prs) {
     const run = `${pr}-${now().toString(36)}`;
     let line;
@@ -321,14 +322,19 @@ export async function main(a, vm, log = console.log, now = Date.now, sleep = sle
         line = await measurePr(vm, { pr, master, head, tree: m.tree, shards, repo: a.repo, long: a.long, run }, now, sleep);
       }
     } catch (e) {
-      line = { v: 1, run, pr, ...(got.master ? { master: got.master } : {}), ...(got.head ? { head: got.head } : {}), outcome: "error", detail: String(e?.message ?? e).slice(0, 300) };
+      // (a head the service chose stays on the line even when its fetch failed, so the try counts against that head's
+      //  limit: never posted, as the controller didn't see it)
+      const chosen = !got.head && a.expect?.has(pr) ? { head: a.expect.get(pr), chosen: true } : {};
+      line = { v: 1, run, pr, ...(got.master ? { master: got.master } : {}), ...(got.head ? { head: got.head } : {}), ...chosen, outcome: "error", detail: String(e?.message ?? e).slice(0, 300) };
     }
     appendFileSync(a.out, JSON.stringify(line) + "\n");
-    if (post && line.head) await post(line);
+    wrote++;
+    if (post && line.head && !line.chosen) await post(line);
     log(`PR ${pr}: ${line.outcome}${line.wall_seconds != null ? `, ${Math.round(line.wall_seconds / 60)} min, ${line.vm_minutes} VM-min` : ""}`);
     // (a refusal of rights means the project isn't as set up: stop, for a person to look)
     if (line.outcome === "rights") throw new Error(`GCP refused a right the controller should have (PR ${pr}): stopped`);
   }
+  return wrote;
 }
 
 // The VMs and the poster, as the arguments ask: shared with the service (service.mjs)
@@ -348,18 +354,9 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href && process.arg
   // (no arguments: the controller VM's unit, as installed, runs the service: passes forever, ci/pretest/service.mjs.
   //  Never a top-level await here: service.mjs imports this module, which must finish evaluating first, or the two
   //  wait on each other and node exits 13)
-  import("./service.mjs").then(async (S) => {
-    let a, d;
-    try {
-      a = S.unitArgs(S.readApp(), process.env.PRETEST_CTL_STATE || S.STATE);
-      console.log(`controller: the service, ${a.post ? `posting as App ${a.appId}` : "not posting (no ci/pretest/app.json)"}`);
-      S.ensureRepos(a);
-      d = await S.deps(a);
-    } catch (e) {
-      console.error(`controller: ${e.message}`);
-      process.exit(1);
-    }
-    await S.serve(a, d, { sleep: sleepMs });
+  import("./service.mjs").then((S) => S.unit({ sleep: sleepMs })).catch((e) => {
+    console.error(`controller: ${e.message}`);
+    process.exit(1);
   });
 } else if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   let a;
