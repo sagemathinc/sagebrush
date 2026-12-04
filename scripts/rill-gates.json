@@ -6,6 +6,54 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:Filter": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:Map": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:Reduce": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:apply": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:conditionMessage": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:do.call": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:is.function": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:lapply": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:mapply": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:sapply": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:stop": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
+  "builtin:vapply": {
+   "decision": "internal",
+   "why": "computes on R values and invokes only Rill callables in the session"
+  },
   "builtin:!=": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -916,7 +964,7 @@
   },
   "builtin:sqrt": {
    "decision": "internal",
-   "why": "computes on R values only: no host effect"
+   "why": "computes on R values and invokes only Rill callables in the session"
   },
   "builtin:exp": {
    "decision": "internal",
@@ -999,6 +1047,10 @@
    "why": "computes on R values only: no host effect"
   },
   "builtin:model.matrix": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:prettyNum": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
