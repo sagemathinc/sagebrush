@@ -403,12 +403,26 @@ def _svd_checked(a, full_matrices=True, compute_uv=True, hermitian=False):
             return _svd_nonfinite(f, full_matrices, compute_uv)
     else:
         # (hermitian=True: NumPy's eigh of the lower triangle, where a NaN or an Inf makes LAPACK's iteration fail or
-        # pass NaNs (or, for a NaN on a 2 x 2's diagonal, finite numbers) through, as its iteration goes: refused, as
-        # NumPy may and master did, never a rank or a pseudo-inverse read from them (Codex review of 55d40b71))
+        # pass NaNs (or, for a NaN on a 2 x 2's diagonal, finite numbers) through, as its iteration goes, with no rule
+        # in the input: computed as master computes it, the SVD of each whole matrix, its results and its errors
+        # (Codex reviews of 55d40b71 and 6c80e4eb), never a rank or a pseudo-inverse read from NaN eigenvalues. The
+        # lower triangle checked only when the input isn't all finite, and never for an empty one)
         f = _float(a)
-        if f.ndim >= 2 and f.shape[-1] >= 2 and not _L.allfinite(_np.tril(f)):
-            raise LinAlgError("Eigenvalues did not converge")
+        if f.ndim >= 2 and f.size and not _L.allfinite(f) and not _L.allfinite(_np.tril(f)):
+            return _svd_master(f, full_matrices, compute_uv)
     return _svd(a, full_matrices, compute_uv, hermitian)
+
+
+def _svd_master(a, full_matrices, compute_uv):
+    """master's svd of a float64 stack: _svd1 of each matrix, as it was before hermitian=True read the lower
+    triangle (for a Hermitian input with a NaN or an Inf there, _svd_checked)"""
+    if not compute_uv:
+        return _stacked(lambda m: _svd1(m, False, False), a, empty=lambda m, n, dt: ((min(m, n),), _np.float64))
+    def svd_empty(m, n, dt):
+        k = min(m, n)
+        return [((m, m) if full_matrices else (m, k), dt), ((k,), _np.float64), ((n, n) if full_matrices else (k, n), dt)]
+    u, s, vh = _stacked(lambda m: _svd1(m, full_matrices, True), a, empty=svd_empty)
+    return SVDResult(u, s, vh)
 
 
 def _svd_nonfinite(a, full_matrices, compute_uv):
