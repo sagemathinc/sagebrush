@@ -674,6 +674,10 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:aggregate": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:prop.table": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"

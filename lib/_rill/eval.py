@@ -44,7 +44,7 @@ EMPTY_ARGS = {"[", "outer", "%o%", "list"} | _T_F_DISTRIBUTIONS
 # unevaluated, as LazyArg, and it evaluates each when R would (outer(1, 1, "nosuch", bad = unknownExtra) is the
 # lookup's error)
 CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply"}
-LAZY_DOTS = {"outer", "rm", "with", "det"} | CALLBACK_DOTS
+LAZY_DOTS = {"outer", "rm", "with", "det", "aggregate"} | CALLBACK_DOTS
 # builtins (closures in R) with formals R forces only where the body reads them, or never: they reach the builtin
 # unevaluated too (eigen(Inf, symmetric = absent) is the matrix's error; eigen's EISPACK is never read)
 LAZY_FORMALS = {"eigen": {"symmetric", "only.values", "EISPACK"}}
