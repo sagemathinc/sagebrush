@@ -1,0 +1,7 @@
+{
+ "engine/ball/src/special.rs :: e1 :: pub const GAMMA_PREC_MAX: u64 = 1 << 12; #0": {
+  "class": "2+3",
+  "owner": "ball arithmetic",
+  "row": "inv-45"
+ }
+}
