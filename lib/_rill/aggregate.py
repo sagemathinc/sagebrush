@@ -199,7 +199,7 @@ def _fun(sess, path, v):
 
 
 # (builtins R's default and formula methods find as R's own function even when a global variable of the same name
-# is a function: recorded from R 4.5.3 for each builtin, by binding the name globally and calling aggregate() with it;
+# is a function, operators included: recorded from R 4.5.3 for each builtin, by binding the name globally and calling aggregate() with it;
 # for another builtin (nclass.Sturges, read.csv) R finds the global function first)
 _NAMESPACE_FIRST = frozenset("""
     .pretty Filter I IQR Im Map Re Reduce abline abs aggregate all all.equal all.vars any apply as.character
@@ -215,6 +215,7 @@ _NAMESPACE_FIRST = frozenset("""
     qf qnorm qpois qt quantile qunif range rank raw rbind rep rep_len rev rm round sapply sd seq seq_along
     seq_len signif solve sort sprintf sqrt startsWith stop str substr substring sum summary t table tail
     tcrossprod terms tolower toupper trimws trunc typeof unique unlist vapply var which which.max which.min with
+    ! != $ $<- %% %*% %/% %in% %o% & * + - / : < <= == > >= [ [<- [[ [[<- ^ names<- |
 """.split())
 
 

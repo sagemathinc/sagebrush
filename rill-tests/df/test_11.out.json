@@ -329,6 +329,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "  g x\n1 1 6\n"
+  },
+  {
+   "id": "agg-fun-namespace-default-path",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  g   x\n1 1 1.5\n2 2 3.0\n  g  x\n1 1 -1\n2 2 -2\n  g  y\n1 1 -1\n2 2 -2\n  g     x\n1 1 FALSE\n2 2  TRUE\n  g     y\n1 1 FALSE\n2 2  TRUE\n"
   }
  ],
  "file": "rill-tests/df/test_11.R",

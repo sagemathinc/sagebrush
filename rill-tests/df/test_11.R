@@ -227,3 +227,12 @@ aggregate(`value total` ~ `group code`, d, sum)
 #-- agg-fun-namespace-user-first
 nclass.Sturges <- sum
 aggregate(c(1, 2, 3), list(g = c(1, 1, 1)), FUN = "nclass.Sturges")
+#-- agg-fun-namespace-default-path
+mean <- sum
+`-` <- sum
+`!` <- sum
+aggregate(c(1, 2, 3), list(g = c(1, 1, 2)), FUN = "mean")
+aggregate(1:2, list(g = 1:2), FUN = "-")
+aggregate(y ~ g, data.frame(y = 1:2, g = 1:2), FUN = "-")
+aggregate(c(TRUE, FALSE), list(g = 1:2), FUN = "!")
+aggregate(y ~ g, data.frame(y = c(TRUE, FALSE), g = 1:2), FUN = "!")
