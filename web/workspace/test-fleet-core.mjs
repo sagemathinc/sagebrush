@@ -176,10 +176,10 @@ const INSTALLERS = /\b(?:useCrypto|useSchemas|webCrypto)\b/;
 // (every quoted mention of fleet/core in the file must be one of its allowed imports: a static, named import at a
 //  statement's start, of a pure core module. Anything else that names the core, a side-effect import, a dynamic
 //  import(), an export ... from, a namespace or default import, even a string, is unaccounted for and refused)
-const coreImportOk = (t) => {
+const coreImportOk = (t, up = "\\.\\./\\.\\./") => {
   const refs = [...t.matchAll(/["'`][^"'`\n]*fleet\/core[^"'`\n]*["'`]/g)].length;
   const named = [...t.matchAll(/(?:^|\n)[ \t]*import[ \t]*(\{[^}]*\})[ \t]*from[ \t]*["']([^"'\n]+)["']/g)].filter((m) => /fleet\/core/.test(m[2]));
-  return named.length === refs && named.every((m) => /^\.\.\/\.\.\/fleet\/core\/[a-z0-9-]+\.mjs$/.test(m[2])
+  return named.length === refs && named.every((m) => new RegExp(`^${up}fleet/core/[a-z0-9-]+\\.mjs$`).test(m[2])
     && !/\/(?:index|webcrypto)\.mjs$/.test(m[2]) && !INSTALLERS.test(m[1]));
 };
 /** A directory the module scans below never enter: dependencies, build caches, and web/site/public/, the site's built
@@ -197,13 +197,15 @@ const coreUsers = (webDir) => {
     const inCore = p.startsWith(coreDir + "/") && p.endsWith(".mjs");
     const verifier = relative(webDir, p) === join("workspace", "fleet-verify.ts");
     const channel = relative(webDir, p) === join("workspace", "fleet-channel.ts");
-    if ((/fleet\/core/.test(t) && !(inCore && coreImportOk(t))) || (/fleet\/install/.test(t) && !p.startsWith(e2eDir + "/") && !verifier && !channel)) out.push(relative(webDir, p));
+    // (the site's one recovery derivation, shared by both cores: pure, by named imports of the core's pure functions)
+    const siteRecovery = relative(webDir, p) === join("workspace", "site-recovery.mjs");
+    if ((/fleet\/core/.test(t) && !((inCore && coreImportOk(t)) || (siteRecovery && coreImportOk(t, "\\./")))) || (/fleet\/install/.test(t) && !p.startsWith(e2eDir + "/") && !verifier && !channel)) out.push(relative(webDir, p));
   } };
   scan(webDir);
   return out;
 };
 const users = coreUsers(web);
-ok(users.length === 0, "N-1: only e2e/, the verifier (fleet-verify.ts) and the host channel (fleet-channel.ts) use the fleet core (trees under their own licence aside): page modules through fleet/install.ts, e2e/core/'s pure modules by named imports of the core's pure functions, never an installer", users);
+ok(users.length === 0, "N-1: only e2e/, the verifier (fleet-verify.ts), the host channel (fleet-channel.ts) and the site recovery derivation (site-recovery.mjs) use the fleet core (trees under their own licence aside): page modules through fleet/install.ts, e2e/core/'s and site-recovery.mjs's pure modules by named imports of the core's pure functions, never an installer", users);
 // (and only the fleet pages reach the verifier: /agents/fleet/'s page.ts, read only, reviewed with it. Any other page
 //  module naming it is reported. The scan covers fleet/ too, its own installer included: only the byte-pinned mirror
 //  files, PINS, are left out)
