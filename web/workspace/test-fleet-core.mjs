@@ -20,7 +20,7 @@ let failures = 0;
 const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 600) : "")); if (!c) failures++; };
 
 // ---- the mirror: the upstream commit and each file's sha256 there (a new upstream version means new pins, reviewed)
-const UPSTREAM = "afb3188328beee4ad9428fc1f7665aa231303551";
+const UPSTREAM = "7baa093bcc02050c0ac481b9477cf9f7f6d729ed";
 const PINS = {
   "core/agent-bounds.mjs": ["lib/fleet/core/agent-bounds.mjs", "a74ea70c01581f2d0d5e3a09e98307d9ff6fcd96464d8a87888afc6a99314d50"],
   "core/bytes.mjs": ["lib/fleet/core/bytes.mjs", "be5c199fcadf375336c49dae692fce6af96644af6f98b11161a4fb0d65eaaf6b"],
@@ -34,7 +34,7 @@ const PINS = {
   "core/ed25519.mjs": ["lib/fleet/core/ed25519.mjs", "63420ae7dd5f17d159e56bc3a0ad91a3e96269a7eedf56196da2599a3a05c4ad"],
   "core/envelope.mjs": ["lib/fleet/core/envelope.mjs", "76dbb7e61427d1c93bab90707ba00107ebc5536a5c984f1cc1be0ae5d5bdf5fe"],
   "core/fleet-head.mjs": ["lib/fleet/core/fleet-head.mjs", "e02f4a240d5fd6ccac5fff9afc81a71779f787bd73fb1e223eacc3aa64064ca5"],
-  "core/fleet-head-service.mjs": ["lib/fleet/core/fleet-head-service.mjs", "462e88c119e7d11c40e828dd720dc0a42ab13eff2547671e44e7b1a0e71d7712"],
+  "core/fleet-head-service.mjs": ["lib/fleet/core/fleet-head-service.mjs", "20fcf41fa93ee8e8ae8859e2a7d2f09d5fdf2199a7ed6c088f895271a373036f"],
   "core/grant-service.mjs": ["lib/fleet/core/grant-service.mjs", "8027bec36df5fd7604a7e6d41cbd960be9a15e806e716a3aa913ee7f2663ff29"],
   "core/host-message.mjs": ["lib/fleet/core/host-message.mjs", "99b55a17d804410d0908fccfeef13ac0e9051ed0ed55f4c61b05bc8952bd585f"],
   "core/hpke.mjs": ["lib/fleet/core/hpke.mjs", "38d2ac452098e275b423a8530fb62c2cc113c6f4493cbefa397aa92dd40bf6d1"],

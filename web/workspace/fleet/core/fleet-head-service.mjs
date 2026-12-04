@@ -87,7 +87,8 @@ export async function handleFleetHead({ method, target, scheme, source, header, 
     if (Math.abs(ts - now) > SKEW_MS) refuse("clock_skew");
     h = await ctx.host(p.host);
     const current = h && !h.revoked ? await ctx.currentGen(h.fleet, p.host) : null;
-    f = await verifyRequest({ header, method, target, body }, {
+    // (the body was refused above unless empty: the signed digest is the empty body's)
+    f = await verifyRequest({ header, method, target, body: new Uint8Array(0) }, {
       aud: ctx.aud, now,
       hostKey: () => {
         if (!h) refuse("unknown_host");
