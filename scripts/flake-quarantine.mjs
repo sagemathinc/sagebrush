@@ -8,7 +8,7 @@
 //     days after its issue opened, through one pull request from QUARANTINE_BRANCH that changes only that file, opened
 //     by the pins App so CI runs on it; it is queued by a person after its review, never by this script.  A test it
 //     can't skip (a web suite, a file CI runs outside the wrapper, a failure of a whole file) or must not skip (a
-//     security, unsafe-code or records test) gets its issue only, which says why;
+//     security, unsafe-Rust or records test) gets its issue only, which says why;
 //   - when an entry expires with its issue still open, the issue is escalated, and the entry left as it is: the test
 //     isn't put back on the gate, and the entry isn't renewed, without a person deciding; an entry whose issue was
 //     closed leaves the list in the same pull request, the test back on the gate; closed other than as fixed (not
@@ -35,7 +35,7 @@ export const LABEL = "flake-quarantine", ESCALATED = "flake-escalated", DEBT = "
 export const QUARANTINE_BRANCH = "pins/quarantine";
 export const DEADLINE_DAYS = 2, MAX_NEW = 5;
 export const HEALTH_TITLE = "Merge queue: many tests flaky at once";
-// (never skipped by a bot: a security, unsafe-code or records test goes to a person)
+// (never skipped by a bot: a security, unsafe-Rust or records test goes to a person)
 const PROTECTED = /security|unsafe|records/i;
 // (the body's first line only: a test name quoted further down can't pose as the marker)
 const MARK = /^<!-- flake-quarantine (\{.*?\}) -->/;
@@ -48,7 +48,7 @@ const code = (s) => "`" + String(s).replace(/[`\r\n]/g, "'").slice(0, 300) + "`"
 
 // Why a test can't, or mustn't, be skipped automatically; null when it can.
 export function noSkip(t) {
-  if (PROTECTED.test(`${t.name} ${t.file ?? ""} ${t.binary ?? ""}`)) return "a security, unsafe-code or records test: a person decides";
+  if (PROTECTED.test(`${t.name} ${t.file ?? ""} ${t.binary ?? ""}`)) return "a security, unsafe-Rust or records test: a person decides";
   if (t.suite === "web") return "a web suite: scripts/web-tests.mjs doesn't read the quarantine list yet";
   if (t.wholeFile) return "the whole file failed, not one test";
   if (t.suite === "node" && Object.hasOwn(UNWIRED, t.file)) return `${t.file} is also run by ${UNWIRED[t.file]}, which doesn't read the list`;
