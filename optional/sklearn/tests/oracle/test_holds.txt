@@ -172,3 +172,45 @@ np.str_('a')
 (1.0, 1.0, 1.0, None)
 == resample-replace-int-skip-validation
 [1, 0, 0]
+== accuracy-uint64-weights-all-correct
+1.0
+== accuracy-int64-weights-half
+0.5
+== accuracy-uint64-max-3-of-5
+0.6
+== accuracy-int64-max-3-of-5
+0.6
+== accuracy-int64-mixed
+1.0
+== mae-int64-multioutput-half
+0.5
+== mae-uint64-max-multioutput
+0.6
+== r2-int64-multioutput
+0.8125
+== prfs-uint64-max-micro
+(0.8, 0.8, 0.8, None)
+== prfs-int64-max-micro
+(0.8, 0.8, 0.8, None)
+== prfs-uint64-max-macro
+(0.888888888888889, 0.8333333333333334, 0.8222222222222223, None)
+== prfs-int64-max-macro
+(0.888888888888889, 0.8333333333333334, 0.8222222222222223, None)
+== prfs-uint64-max-weighted
+(0.8666666666666668, 0.8, 0.7866666666666667, None)
+== prfs-int64-max-weighted
+(0.8666666666666668, 0.8, 0.7866666666666667, None)
+== f1-int64-max-binary
+0.8571428571428571
+== report-uint64-max-avgs
+{'macro avg': {'precision': 0.888888888888889, 'recall': 0.8333333333333334, 'f1-score': 0.8222222222222223, 'support': 9.223372036854774e+19}, 'weighted avg': {'precision': 0.8666666666666668, 'recall': 0.8, 'f1-score': 0.7866666666666667, 'support': 9.223372036854774e+19}}
+== resample-n0-negative-weight
+!! ValueError: probabilities are not non-negative
+== resample-n0-weights-cancel
+!! ValueError: probabilities contain NaN
+== resample-n2-weights-cancel
+!! ValueError: probabilities contain NaN
+== resample-n0-weights-overflow
+!! ValueError: probabilities do not sum to 1
+== resample-n0-weights-ok
+[]

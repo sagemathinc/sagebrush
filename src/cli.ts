@@ -8,7 +8,7 @@
 //   pyjs --emit program.py    print the generated JavaScript
 
 import { readFileSync, readSync, writeSync, mkdirSync, appendFileSync, writeFileSync, existsSync, realpathSync, mkdtempSync, rmSync, rmdirSync, unlinkSync, readdirSync, lstatSync, opendirSync, type Dirent } from "fs";
-import { dirname, resolve, join } from "path";
+import { dirname, resolve, join, isAbsolute } from "path";
 import { createRequire } from "module";
 import { homedir, tmpdir } from "os";
 import { isatty } from "tty";
@@ -25,6 +25,7 @@ import { MAGIC_PRE, MAGIC_POST, GET_IPYTHON, magicTransform } from "./magic-synt
 import { getattr, unbox } from "./runtime/object";
 import { isMainThread, workerData, parentPort, Worker } from "worker_threads";
 import { installKernel, runKernel, kernelWorker, Mode, FIGURE_MODES } from "./kernel";
+import { runGatewayFd } from "./gateway-fd";
 import { runNotebookServer, notebookWorker } from "./notebook";
 import { takeLimitsOption, launcherLimits, startLimits, setSessionLimits, type LimitsText } from "./limits";
 import { selectLimits } from "./limits-file";
@@ -85,6 +86,11 @@ const USAGE = `usage: sagebrush [-c cmd | -m mod | file | -] [args]
            how its figures are shown (default auto: an SVG, or a sharp PNG
            when the SVG would be over 1 MiB; also SAGEBRUSH_FIGURES)
   --uninstall-jupyter-kernel [the same options]
+  --gateway-fd N [--dir DIR]
+           a kernel for one page over the stream inherited as fd N (the
+           agent host's kernel stream): the local gateway's protocol, all
+           four languages; run the installed sagebrush itself, not npx
+           (npx's child keeps only fds 0-2)
   notebook [DIR] [--port N] [--no-browser]
            the Sagebrush notebook in your browser, running Python here;
            notebooks are the .ipynb files in DIR
@@ -950,6 +956,13 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
     await runNotebookServer(argv.slice(1));
     return;
   }
+  // sagebrush --gateway-fd N [--dir DIR]: the local gateway for one page over fd N (the agent host's kernel stream;
+  // src/gateway-fd.ts)
+  if (argv[0] === "--gateway-fd") {
+    if (!(await serverLimits(lim))) return;
+    process.exitCode = await runGatewayFd(argv.slice(1));
+    process.exit();
+  }
   if (argv[0] === "--jupyter-kernel") {
     const i = argv.indexOf("--mode");
     // (an optional package set for its cells, as for a run: --pkgset ID|FILE, or SAGEBRUSH_PKGSET)
@@ -1120,6 +1133,7 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
   const sys = R.importModule("sys");
   sys.argv.length = 0;
   sys.argv.push(cmd !== null ? "-c" : mod !== null ? mod : file ?? "", ...argv);
+  const scriptAt = sys.path.length;
   if (file !== null && file !== "-") sys.path.push(dirname(resolve(file)));
   else sys.path.push(process.cwd());
   sys.path.push(libDir());
@@ -1137,11 +1151,22 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
   if (!giveLimits(lim)) return;
   let code: number | null = null;
   let main: any = null;
+  // A startup warning option takes effect before the first statement.
+  // (as CPython's startup, the standard warnings module, imported before the program's directory is on
+  // sys.path: a warnings.py beside the program doesn't replace it)
+  if (sys._sagebrush_warnoptions.length !== 0) {
+    const [dir] = sys.path.splice(scriptAt, 1);
+    try {
+      code = guarded(() => void R.importModule("warnings"));
+    } finally {
+      sys.path.splice(scriptAt, 0, dir);
+    }
+  }
   // (the __main__ of a -c program or of one on stdin, made first: with --sage, its `from sage_all import *` may
   // raise, and that is reported as a program's own exception is, a traceback and exit status 1, never an
   // unhandled rejection; nothing else runs then)
   const named = cmd !== null ? "<string>" : mod === null && (file === null || file === "-") && !interactive ? "<stdin>" : null;
-  if (named !== null) code = guarded(() => void (main = mainModule(named)));
+  if (code === null && named !== null) code = guarded(() => void (main = mainModule(named)));
   const started = code === null;
   if (!started) {
     // (the startup raised: reported, and the program doesn't run)
@@ -1174,9 +1199,16 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
     });
   } else if (file !== null && file !== "-") {
     const source = readFileSync(file, "utf8");
+    const sageFile = sage || file.endsWith(".sage");
+    // As in CPython, keep the spelling of an absolute filename. POSIX
+    // relative filenames get the working-directory prefix, including ./ or ../.
+    let filename = file;
+    if (!sageFile && !isAbsolute(file)) {
+      filename = process.platform === "win32" ? resolve(file) : `${process.cwd().replace(/\/$/, "")}/${file}`;
+    }
     code = guarded(() => {
       // (made: the module as soon as it exists, so that -i after a program that raised has what it defined)
-      main = execModule(source, file!, "__main__", false, sage || file!.endsWith(".sage"), (m) => (main = m));
+      main = execModule(source, filename, "__main__", false, sageFile, (m) => (main = m));
     });
   } else if (!interactive && isMatlab(null)) {
     // MATLAB on stdin (or `--matlab -`): a program, run as a file of it is, up to its first
@@ -1268,7 +1300,13 @@ function execModuleAsMain(name: string): any {
   return execModule(found[0], found[1], "__main__");
 }
 
-if (isMainThread) main();
+// (a local gateway's native session host, src/local-gateway.ts processPort: its own process, so one native engine
+// claim per session; the variable is this child's only, not its Worker's)
+const sessionHostDir = isMainThread && typeof process.send === "function" ? process.env.SAGEBRUSH_SESSION_HOST : undefined;
+if (sessionHostDir) {
+  delete process.env.SAGEBRUSH_SESSION_HOST;
+  import("./local-gateway").then((m) => m.sessionHost(sessionHostDir));
+} else if (isMainThread) main();
 else if (workerData?.sagebrushCli) cliWorker(workerData.sagebrushCli.argv, workerData.sagebrushCli.limits);
 else if (workerData?.sagebrushPrompt) promptWorker(workerData.sagebrushPrompt.argv, workerData.sagebrushPrompt.limits);
 else if (workerData?.sagebrushKernel) kernelWorker(workerData.sagebrushKernel);

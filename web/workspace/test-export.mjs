@@ -115,6 +115,11 @@ const openFiles = async () => {
 // (onHand stamps the handoff, window.__handT: the near-cap scenarios' long tasks end there, as the counted harness's
 // window does (test-export-scale.mjs, click to handoff); the harness's own read-back of the archive after it (base64 on
 // the page's thread, exportOnce) is the test's, not the export's)
+// (a near-cap record's read, inside the export, bounded by the same machine's plain read of it: the longest task that
+// read showed (taken as 50 ms when it showed none: the long-task observer sees only tasks over 50 ms), plus 50 ms.  An
+// additive margin, not a factor: an extra copy of a board after its read showed as 252 ms against a 158 ms plain read,
+// which 1.5 times passed and this fails; CI's slow runners: 210 ms against 244)
+const readBound = (plain) => Math.max(plain, 50) + 50;
 const hooks = (extra = "") => ev(`(() => { window.__exp = null; window.__handT = 0; window.__SB_EXPORT_TEST__ = { noPicker: true, onHand: (blob, name, then) => { window.__handT = performance.now(); window.__exp = { blob, name, then }; }, stats: {}, ${extra} }; return 1; })()`);
 /** The handoff's cleanup let run (the test has read the archive), then its end awaited: no export's lock left. */
 const LOCKS = `navigator.locks.query().then((q) => q.held.filter((l) => l.name.startsWith("sagebrush-export:")).length)`;
@@ -1551,11 +1556,14 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
     })()`);
     // (evidence, information only: the longest task while the workspace merely reads each near-cap record, as the
     // export's capture does: IndexedDB hands back one value, deserialized in one piece of work)
+    let plainNear = 0;
     for (const p of ["/Near.ipynb", "/Near.board.json"]) {
       await ev(watch);
       await ev(`${W}.read(${JSON.stringify(p)}).then(() => 1)`);
       await sleep(300);
-      console.log("(evidence: a plain read of " + p + ": " + JSON.stringify(await ev(readWatch)) + ")");
+      const pw = await ev(readWatch);
+      plainNear = Math.max(plainNear, pw.long);
+      console.log("(evidence: a plain read of " + p + ": " + JSON.stringify(pw) + ")");
     }
     await ev(watch);
     await hooks(`probe: (what, edge) => { (window.__probe ??= []).push([what, edge, performance.now()]); }`);
@@ -1569,7 +1577,10 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
     check(!nc.stopped, "near-cap documents export: " + (nc.stopped ?? nc.name));
     if (!nc.stopped) { const z = inspect(join(out, "nc.zip")); check(!z.error && z.bad === null && z.mismatch.length === 0, "…valid, every hash right"); }
     check(att.outside.length === 0, "…with no main-thread task over 50 ms of the export's own: every one is a near-cap record's read from IndexedDB (" + JSON.stringify(att.inside) + " ms; the longest task " + wn.long + " ms, heartbeat " + wn.heartbeat + " ms)");
-    check(att.inside.every((d) => d <= 200), "…and each record's read at most 200 ms (D-3, daybreak2's exception): " + JSON.stringify(att.inside));
+    // (the bound is this machine's own plain read of the same records, measured just above, with a margin: the task is
+    // IndexedDB handing back one value in one piece, whose time is the host's, not the export's (CI: 203 to 210 ms on
+    // busy 4-vCPU runners, the plain read there 244 ms); an export that added work to a read would still show)
+    check(att.inside.every((d) => d <= readBound(plainNear)), "…and each record's read no longer than this machine's plain read of it allows, " + readBound(plainNear) + " ms (D-3's exception; plain read " + plainNear + " ms): " + JSON.stringify(att.inside));
     const cancelIn = async (label, hook) => {
       await hooks(`${hook}: (p) => { if (!/^\\/Near\\./.test(p) || window.__clickAt) return; setTimeout(() => { const b = [...document.querySelectorAll(".sbfprev button")].find((x) => x.textContent === "Cancel"); window.__clickAt = performance.now(); b?.click(); }, 150); }`);
       await ev(`(() => { window.__clickAt = 0; window.__cancelledAt = 0; new MutationObserver(() => { if (!window.__cancelledAt && /The export was cancelled/.test(document.querySelector(".sbfprev")?.textContent ?? "")) window.__cancelledAt = performance.now(); }).observe(document.body, { subtree: true, childList: true, characterData: true }); return 1; })()`);
@@ -1579,6 +1590,16 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
     };
     await cancelIn("while preflight serializes a near-cap document", "preflightMember");
     await cancelIn("while a near-cap document is serialized and hashed into the archive", "onMember");
+    // (and while the document's read is itself still under way, in each phase: capture's read held 1.5 s once it has
+    // its record (the readHeld hook), Cancel clicked 100 ms into that: it stops within 250 ms, not when the read ends.
+    // Before capture raced its read against Cancel, these took the whole hold, about 1.4 s)
+    for (const [label, writing] of [["preflight", false], ["writing", true]]) {
+      await hooks(`beforeReplay: () => { window.__writing = true; }, readHeld: (p) => { if (!/^\\/Near\\./.test(p) || window.__clickAt || !!window.__writing !== ${writing}) return; return new Promise((done) => { setTimeout(() => { const b = [...document.querySelectorAll(".sbfprev button")].find((x) => x.textContent === "Cancel"); window.__clickAt = performance.now(); b?.click(); }, 100); setTimeout(done, 1500); }); }`);
+      await ev(`(() => { window.__writing = false; window.__clickAt = 0; window.__cancelledAt = 0; new MutationObserver(() => { if (!window.__cancelledAt && /The export was cancelled/.test(document.querySelector(".sbfprev")?.textContent ?? "")) window.__cancelledAt = performance.now(); }).observe(document.body, { subtree: true, childList: true, characterData: true }); return 1; })()`);
+      const r = await exportOnce(join(out, "ncr.zip"));
+      const took = await ev(`window.__cancelledAt && window.__clickAt ? window.__cancelledAt - window.__clickAt : -1`);
+      check(!!r.stopped && took >= 0 && took <= 250, "Cancel " + label + ", while a near-cap document's read is still under way, stops within 250 ms, not when the read ends: " + Math.round(took) + " ms");
+    }
     await ev(`Promise.all([${W}.remove("/Near.ipynb"), ${W}.remove("/Near.board.json")]).then(() => 1)`);
   });
 
@@ -1603,11 +1624,14 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
       return 1;
     })()`);
     const watch = `(() => { window.__long = 0; window.__tasks = []; window.__lto?.disconnect(); (window.__lto = new PerformanceObserver((l) => { for (const e of l.getEntries()) { window.__long = Math.max(window.__long, e.duration); window.__tasks.push([e.startTime, e.duration]); } })).observe({ type: "longtask", buffered: false }); return 1; })()`;
+    let plainWide = 0;
     for (const p of ["/Wide.board.json", "/Many.ipynb"]) {
       await ev(watch);
       await ev(`${W}.read(${JSON.stringify(p)}).then(() => 1)`);
       await sleep(300);
-      console.log("(evidence: a plain read of " + p + ": the longest task " + Math.round(await ev(`window.__long`)) + " ms)");
+      const pl = Math.round(await ev(`window.__long`));
+      plainWide = Math.max(plainWide, pl);
+      console.log("(evidence: a plain read of " + p + ": the longest task " + pl + " ms)");
     }
     await ev(watch);
     await hooks(`probe: (what, edge) => { (window.__probe ??= []).push([what, edge, performance.now()]); }`);
@@ -1621,7 +1645,7 @@ print(json.dumps({"members": len(b), "diffs": diffs[:6], "ndiffs": len(diffs), "
     const att = await ev(`(() => { const iv = [], open = {}; for (const [w, e, t] of window.__probe) { if (w !== "capture") continue; if (e === 0) open.c = t; else if (open.c !== undefined) { iv.push([open.c, t]); delete open.c; } } const out = [], inside = []; for (const [s, d] of window.__tasks) { if (d <= 50 || (window.__handT && s >= window.__handT)) continue; (iv.some(([a, b]) => s >= a - 1 && s + d <= b + 1) ? inside : out).push(Math.round(d)); } return { inside, outside: out }; })()`);
     console.log("(long tasks over 50 ms during the export: inside a record read " + JSON.stringify(att.inside) + ", elsewhere " + JSON.stringify(att.outside) + ")");
     check(att.outside.length === 0, "…no main-thread task over 50 ms of the export's own (the clone, cleanDoc, the board's text, the cells, the lines): " + JSON.stringify(att.outside));
-    check(att.inside.every((d) => d <= 200), "…each record's read at most 200 ms: " + JSON.stringify(att.inside));
+    check(att.inside.every((d) => d <= readBound(plainWide)), "…each record's read no longer than this machine's plain read of it allows, " + readBound(plainWide) + " ms (plain read " + plainWide + " ms): " + JSON.stringify(att.inside));
     const cancelIn = async (label, hook) => {
       await hooks(`${hook}: (p) => { if (!/^\\/(Wide|Many)\\./.test(p) || window.__clickAt) return; setTimeout(() => { const b = [...document.querySelectorAll(".sbfprev button")].find((x) => x.textContent === "Cancel"); window.__clickAt = performance.now(); b?.click(); }, 150); }`);
       await ev(`(() => { window.__clickAt = 0; window.__cancelledAt = 0; new MutationObserver(() => { if (!window.__cancelledAt && /The export was cancelled/.test(document.querySelector(".sbfprev")?.textContent ?? "")) window.__cancelledAt = performance.now(); }).observe(document.body, { subtree: true, childList: true, characterData: true }); return 1; })()`);

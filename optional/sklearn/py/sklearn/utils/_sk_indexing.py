@@ -127,6 +127,18 @@ def _safe_indexing(X, indices, *, axis=0):
     return _list_indexing(X, indices, indices_dtype)
 
 
+def _sk_check_choice_p(p):
+    # (NumPy's legacy RandomState.choice's checks of p, in its order and with its messages: a NaN sum, a negative
+    # probability, a sum off 1 by more than sqrt(eps))
+    p_sum = float(np.sum(p))
+    if np.isnan(p_sum):
+        raise ValueError("probabilities contain NaN")
+    if np.any(p < 0):
+        raise ValueError("probabilities are not non-negative")
+    if abs(p_sum - 1.0) > np.sqrt(np.finfo(np.float64).eps):
+        raise ValueError("probabilities do not sum to 1")
+
+
 def resample(*arrays, replace=True, n_samples=None, random_state=None, stratify=None, sample_weight=None):
     """Resample arrays or sparse matrices in a consistent way."""
     # (validate_params' constraints in the signature's order, before anything is drawn; shuffle's too, as it calls
@@ -167,6 +179,8 @@ def resample(*arrays, replace=True, n_samples=None, random_state=None, stratify=
             if sample_weight is not None:
                 sample_weight = _check_sample_weight(sample_weight, first, dtype=np.float64)
                 p = sample_weight / sample_weight.sum()
+                # (checked as NumPy's RandomState.choice checks p, before anything is drawn: even when nothing is)
+                _sk_check_choice_p(p)
             else:
                 p = None
             if max_n_samples == 0:
