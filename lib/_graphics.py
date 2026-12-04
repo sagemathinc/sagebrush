@@ -120,6 +120,74 @@ def colormap(t, name="viridis"):
     return "#%02x%02x%02x" % (round(r * 255), round(g * 255), round(b * 255))
 
 
+def rgb_bytes(c):
+    """A color's (r, g, b) bytes (black for one it can't read)."""
+    c = to_color(c) or "#000000"
+    if c.startswith("#") and len(c) >= 7:
+        return (int(c[1:3], 16), int(c[3:5], 16), int(c[5:7], 16))
+    if c.startswith("rgb"):
+        v = [int(float(t)) for t in c[c.index("(") + 1:c.index(")")].split(",")[:3]]
+        return tuple(v)
+    return (0, 0, 0)
+
+
+def image_rgba(F, cmap, lo, hi):
+    """The colors of a grid F of reals (a 2D numpy array) as matplotlib's imshow
+    draws them, an (h, w, 4) uint8 array: each value through the colormap's N
+    colors between lo and hi (index floor(N t), t clipped to [0, 1]; constant
+    data, lo = hi, the first color), NaN and +-inf (the "bad" color) transparent;
+    a colormap object draws from its own table, its alpha kept.  pyplot's imshow and Sage's matrix_plot share it."""
+    import numpy as np
+    name = cmap or "viridis"
+    # (matplotlib's Normalize: vmin above vmax refused, and constant data, vmin
+    # equal to vmax, all 0, the colormap's first color)
+    if lo > hi:
+        raise ValueError("minvalue must be less than or equal to maxvalue")
+    t = (F - lo) / (hi - lo) if hi > lo else np.zeros(F.shape)
+    if not isinstance(name, str) and hasattr(name, "_table"):
+        # (a colormap object, matplotlib's own or a custom one: its pixels as matplotlib draws them,
+        # cmap(norm(A), bytes=True), each color's alpha kept; NaN and +-inf, which imshow masks, transparent)
+        return np.asarray(name(np.where(np.isfinite(F), t, np.nan), bytes=True), dtype=np.uint8)
+    tab = cmap_table(name) if isinstance(name, str) else None
+    if tab is not None:
+        # (matplotlib's table of N colors, each value times 255 truncated to a byte, as it renders)
+        n = len(tab)
+        lut = np.zeros((n + 1, 4), dtype=np.uint8)
+        for i in range(n):
+            lut[i] = tuple(int(v * 255) for v in tab[i]) + (255,)
+    else:
+        n = 256
+        lut = np.zeros((257, 4), dtype=np.uint8)
+        for i in range(256):
+            r, g, b = rgb_bytes(colormap(i / 255, name))
+            lut[i] = (r, g, b, 255)
+    # (index floor(N t), t clipped to [0, 1]; NaN and +-inf, which imshow masks, the "bad" color, transparent)
+    idx = np.clip(np.floor(np.where(np.isfinite(t), t, 0.0) * n), 0, n - 1).astype(int)
+    idx = np.where(np.isfinite(F), idx, n)
+    return lut[idx]
+
+
+def png_url(pixels, palette=None):
+    """A data: URL of a PNG: an (h, w, 4) uint8 array of colors, or an (h, w)
+    uint8 array of indices into `palette` [(r, g, b, a), ...]."""
+    import zlib, struct, base64
+    h, w = int(pixels.shape[0]), int(pixels.shape[1])
+    bpp = 1 if palette is not None else 4
+    raw, row = pixels.tobytes(), w * bpp
+    data = b"".join(b"\x00" + raw[i * row:(i + 1) * row] for i in range(h))
+
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+    if palette is not None:
+        head = chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 3, 0, 0, 0))
+        head += chunk(b"PLTE", bytes([v for c in palette for v in c[:3]]))
+        head += chunk(b"tRNS", bytes([c[3] for c in palette]))
+    else:
+        head = chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+    png = b"\x89PNG\r\n\x1a\n" + head + chunk(b"IDAT", zlib.compress(data, 9)) + chunk(b"IEND", b"")
+    return "data:image/png;base64," + base64.b64encode(png).decode("ascii")
+
+
 # (matplotlib's legend locations, by their codes)
 LEGEND_LOCS = ("best", "upper right", "upper left", "lower left", "lower right", "right", "center left", "center right",
                "lower center", "upper center", "center")
@@ -129,6 +197,17 @@ DASHES = {"-": None, "solid": None, "--": "6,4", "dashed": "6,4", ":": "1.5,3",
 
 
 # ------------------------------------------------------------------ numbers
+
+def _raw_float(v):
+    """v as a float for a primitive's data, an integer past the doubles'
+    range as an infinity of its sign (as Sage's xdata records it)."""
+    if v is None:
+        return None
+    try:
+        return float(v)
+    except OverflowError:
+        return math.inf if v > 0 else -math.inf
+
 
 def _finite(v):
     try:
@@ -624,18 +703,31 @@ class Line(Primitive):
 
     def __init__(self, xs, ys, **options):
         super().__init__(**options)
-        self.xs = [_finite(x) for x in xs]
-        self.ys = [_finite(y) for y in ys]
+        # (the coordinates as given, an infinity or NaN kept, as Sage's
+        # xdata and ydata are; drawn without the non-finite ones)
+        self._xdata, self._ydata = list(xs), list(ys)
+        self.xs = [_finite(x) for x in self._xdata]
+        self.ys = [_finite(y) for y in self._ydata]
 
     @property
     def xdata(self):
         """The x coordinates (Sage's Line.xdata)."""
-        return self.xs
+        return self._xdata
 
     @property
     def ydata(self):
         """The y coordinates (Sage's Line.ydata)."""
-        return self.ys
+        return self._ydata
+
+    def _minmax(self):
+        """Sage's extent of the line: Python's min and max of its
+        coordinates (a NaN is passed over unless it comes first, and an
+        infinity counts), or None."""
+        xs = [x for x in self._xdata if x is not None]
+        ys = [y for y in self._ydata if y is not None]
+        if not xs or not ys:
+            return None
+        return (min(xs), max(xs), min(ys), max(ys))
 
     def bbox(self):
         return _bbox(self.xs, self.ys)
@@ -671,8 +763,21 @@ class Points(Primitive):
 
     def __init__(self, xs, ys, **options):
         super().__init__(**options)
-        self.xs = [_finite(x) for x in xs]
-        self.ys = [_finite(y) for y in ys]
+        # (the coordinates as given, infinities kept, as Sage's xdata and
+        # ydata; drawn without the non-finite ones)
+        self._xdata, self._ydata = [_raw_float(x) for x in xs], [_raw_float(y) for y in ys]
+        self.xs = [_finite(x) for x in self._xdata]
+        self.ys = [_finite(y) for y in self._ydata]
+
+    @property
+    def xdata(self):
+        """The x coordinates (Sage's xdata)."""
+        return self._xdata
+
+    @property
+    def ydata(self):
+        """The y coordinates (Sage's ydata)."""
+        return self._ydata
 
     def bbox(self):
         return _bbox(self.xs, self.ys)
@@ -698,13 +803,29 @@ def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None):
         f, c = _fmt, _esc(color)
         st = ' stroke="%s" stroke-width="0.8"' % _esc(edge) if edge else ""
         if marker == ",":
-            # (one path of whole pixels, numbered: the pixel a point is in, as _marker's)
+            # (one path of whole pixels, numbered: the pixel a point is in, as
+            # _marker's; translucent, the pixels k points are in drawn with
+            # the alpha of k layers, 1 - (1 - alpha)^k, as matplotlib draws
+            # each point over the others)
             u, d = _PIXEL, []
             for p in pts:
                 if p is not None:
-                    d.append("M" + str(math.floor(p[0] / u + 1e-6)) + " " + str(math.floor(p[1] / u + 1e-6)) + "h1v1h-1z")
-            if d:
-                out.append('<path transform="scale(%.9g)" fill="%s" d="%s"/>' % (u, c, "".join(d)))
+                    d.append("M" + str(math.floor(p[0] / u + 1e-6)) + " " + str(math.floor(p[1] / u + 1e-6)))
+            a, c = (alpha, c) if alpha is not None else _css_alpha(color)
+            if d and a is not None:
+                count = {}
+                for k in d:
+                    count[k] = count.get(k, 0) + 1
+                layers = {}
+                for k, n in count.items():
+                    layers.setdefault(n, []).append(k)
+                for n in sorted(layers):
+                    k = _agg_layers(a, n)
+                    if k > 0:
+                        out.append('<path transform="scale(%.9g)" fill="%s" fill-opacity="%.6g" d="%s"/>' % (
+                            u, c, k, "h1v1h-1z".join(layers[n]) + "h1v1h-1z"))
+            elif d:
+                out.append('<path transform="scale(%.9g)" fill="%s" d="%s"/>' % (u, c, "h1v1h-1z".join(d) + "h1v1h-1z"))
         elif marker in ("s", "square"):
             tail = '" width="%s" height="%s" fill="%s"%s/>' % (f(2 * r), f(2 * r), c, st)
             for p in pts:
@@ -724,8 +845,65 @@ def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None):
             out.append(_marker(marker, p[0], p[1], rr, c, edge))
     if not out:
         return ""
-    a = ' opacity="%s"' % _fmt(alpha) if alpha is not None else ""
-    return "<g%s>%s</g>" % (a, "".join(out))
+    return "<g%s>%s</g>" % (_alpha_each(alpha), "".join(out))
+
+
+def _css_alpha(css):
+    """(alpha, the opaque color, escaped) of a CSS color that carries its own
+    alpha, rgba(r, g, b, a), #rrggbbaa or #rgba; (None, the color, escaped) of any
+    other (a pixel marker's color: its alpha is the layers' alpha, as
+    alpha= would be)"""
+    s = str(css).strip()
+    try:
+        if s.startswith("rgba(") and s.endswith(")"):
+            r, g, b, a = [v.strip() for v in s[5:-1].split(",")]
+            a = float(a)
+            if a < 1:
+                return a, _esc("rgb(%s, %s, %s)" % (r, g, b))
+        elif s.startswith("#") and len(s) == 9:
+            a = int(s[7:9], 16) / 255.0
+            if a < 1:
+                return a, _esc(s[:7])
+        elif s.startswith("#") and len(s) == 5:
+            a = int(s[4] * 2, 16) / 255.0
+            if a < 1:
+                return a, _esc("#" + s[1] * 2 + s[2] * 2 + s[3] * 2)
+    except ValueError:
+        pass
+    return None, _esc(s)
+
+
+def _agg_byte(alpha):
+    """An alpha as matplotlib's renderer draws it: a byte, int(a * 255 + 0.5)"""
+    return max(0, min(255, int(float(alpha) * 255 + 0.5)))
+
+
+def _agg_layers(alpha, n):
+    """The opacity of n layers of one alpha drawn over each other as
+    matplotlib's renderer blends them, a byte at a time with integer steps
+    (p = ((c - p) * a + p * 256) >> 8, from white toward black): 0 when the
+    alpha's byte is 0, as nothing is drawn"""
+    a = _agg_byte(alpha)
+    if a == 0:
+        return 0.0
+    if a == 255:
+        return 1.0
+    p = 255
+    for _ in range(n):
+        q = p * 256 - p * a
+        p = q >> 8
+    return 1 - p / 255.0
+
+
+def _alpha_each(alpha):
+    """A group's alpha as matplotlib applies it: to each shape in it on its
+    own, its face and its edge (so where shapes, or an edge and its face,
+    overlap, the color builds up), not once to the group drawn whole; the
+    alpha its renderer's byte (so 0.004 is 1/255, never 0, and 0.001 is 0)"""
+    if alpha is None:
+        return ""
+    a = "%.6g" % (_agg_byte(alpha) / 255.0)
+    return ' fill-opacity="%s" stroke-opacity="%s"' % (a, a)
 
 
 # The size of one pixel of the picture being drawn, in SVG units (100 to the
@@ -792,8 +970,21 @@ class Polygon(Primitive):
 
     def __init__(self, xs, ys, **options):
         super().__init__(**options)
-        self.xs = [_finite(x) for x in xs]
-        self.ys = [_finite(y) for y in ys]
+        # (the coordinates as given, infinities kept, as Sage's xdata and
+        # ydata; drawn without the non-finite ones)
+        self._xdata, self._ydata = [_raw_float(x) for x in xs], [_raw_float(y) for y in ys]
+        self.xs = [_finite(x) for x in self._xdata]
+        self.ys = [_finite(y) for y in self._ydata]
+
+    @property
+    def xdata(self):
+        """The x coordinates (Sage's xdata)."""
+        return self._xdata
+
+    @property
+    def ydata(self):
+        """The y coordinates (Sage's ydata)."""
+        return self._ydata
 
     def bbox(self):
         return _bbox(self.xs, self.ys)
@@ -853,8 +1044,7 @@ class Rects(Primitive):
             out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="%s"%s/>' % (
                 _fmt(min(a[0], b[0])), _fmt(min(a[1], b[1])), _fmt(abs(b[0] - a[0])), _fmt(abs(b[1] - a[1])), _esc(c),
                 ' stroke="%s" stroke-width="0.8"' % _esc(edge) if edge else ""))
-        a = o.get("alpha")
-        return "<g%s>%s</g>" % (' opacity="%s"' % _fmt(a) if a is not None else "", "".join(out))
+        return "<g%s>%s</g>" % (_alpha_each(o.get("alpha")), "".join(out))
 
     def describe(self):
         return "%d bars%s" % (len(self.rects), _label(self))
@@ -1277,6 +1467,84 @@ def _range(lo, hi, log):
     return lo, hi
 
 
+def _mpl_decade_less(x):
+    # (matplotlib.ticker._decade_less, base 10, for x > 0: the decade below x, strictly)
+    less = 10.0 ** math.floor(math.log(x) / math.log(10.0))
+    return less / 10.0 if less == x else less
+
+
+def _mpl_decade_greater(x, warn=None):
+    # (matplotlib.ticker._decade_greater, base 10, for x > 0: the decade above x, strictly; past the doubles inf, with
+    # numpy's overflow warning, given by warn (once per autoscaling) if given)
+    try:
+        greater = 10.0 ** math.ceil(math.log(x) / math.log(10.0))
+    except OverflowError:
+        if warn is not None:
+            warn()
+        else:
+            import warnings
+            warnings.warn("overflow encountered in scalar power", RuntimeWarning, stacklevel=4)
+        return math.inf
+    return greater * 10.0 if greater == x else greater
+
+
+def _mpl_log_autoscale(lo, hi, margin, stickies=(), warned=None, key=""):
+    """matplotlib's autoscaling of a log axis from its positive data limits: LogLocator.nonsingular (no positive
+    data 1 to 10; a single value the decades around it, the data's smallest where the decade below underflows),
+    then the margins in log10 space, not past a positive sticky value (with a margin); a range still not finite 1
+    to 10, and equal limits the decades around them with the identical-limits warning, as matplotlib's"""
+    import warnings
+
+    def once(k, message, category):
+        # (warned: the set of warnings given, by key, until the data or scale changes)
+        if warned is None or k not in warned:
+            warnings.warn(message, category, stacklevel=3)
+            if warned is not None:
+                warned.add(k)
+    def power_overflow():
+        once(key + " power", "overflow encountered in scalar power", RuntimeWarning)
+    if lo is None or hi is None:
+        lo, hi = 1.0, 10.0
+    minpos = lo  # (the smallest positive value: LogLocator's minpos)
+    if lo == hi:
+        lo, hi = _mpl_decade_less(lo), _mpl_decade_greater(hi, power_overflow)
+    if lo <= 0:  # (the decade below a tiny value underflowing: the value itself)
+        lo = minpos
+    # (sticky values only with a margin, as matplotlib's autoscale_view collects them)
+    lob, hib = _mpl_sticky_bounds(lo, hi, [v for v in stickies if v > 0] if margin else ())
+    if margin:
+        # (matplotlib's LogTransform there and back: log10, then exp(v ln 10), its inverse for base 10; past the
+        # doubles numpy's exp is inf, with its warning)
+        lt, ht = math.log10(lo), math.log10(hi)
+        d = (ht - lt) * margin
+
+        def exp10(v):
+            try:
+                return math.exp(v * math.log(10.0))
+            except OverflowError:
+                once(key, "overflow encountered in exp", RuntimeWarning)
+                return math.inf
+        lo, hi = exp10(lt - d), exp10(ht + d)
+        if lo <= 0:  # (exp underflowing to 0: LogLocator.nonsingular's smallest positive value)
+            lo = minpos
+    if lob is not None:
+        lo = max(lo, lob)
+    if hib is not None:
+        hi = min(hi, hib)
+    if not (math.isfinite(lo) and math.isfinite(hi)):
+        # (LogLocator.view_limits: a range not finite is 1 to 10)
+        return 1.0, 10.0
+    if lo == hi:
+        # (LogLocator.view_limits' nonsingular, the decades around them; then, if they are still equal, set_xlim's
+        # identical-limits warning and its nonsingular again, as matplotlib's autoscale_view goes)
+        lo, hi = _mpl_decade_less(lo), _mpl_decade_greater(hi, power_overflow)
+        if lo == hi:
+            once(key[:1] + " identical", "Attempting to set identical low and high %slims makes transformation "
+                 "singular; automatically expanding." % key[:1], UserWarning)
+            lo, hi = _mpl_decade_less(lo), _mpl_decade_greater(hi, power_overflow)
+    return lo, hi
+
+
 def _mpl_nonsingular(vmin, vmax, expander, tiny=1e-15):
     """matplotlib.transforms.nonsingular: a range widened when it is (nearly)
     a point; not finite: -expander to expander (ported from matplotlib,
@@ -1295,16 +1563,44 @@ def _mpl_nonsingular(vmin, vmax, expander, tiny=1e-15):
     return vmin, vmax
 
 
-def _mpl_autoscale(lo, hi, margin):
+def _mpl_sticky_bounds(lo, hi, stickies):
+    """matplotlib's autoscale_view sticky bounds: the largest sticky value below lo (within 1e-5 of the span) and
+    the smallest at or above hi, which the margins can't cross (a bar's base)"""
+    tol = 1e-5 * abs(hi - lo)
+    st = sorted(stickies)
+    below = [v for v in st if v < lo + tol]
+    above = [v for v in st if v >= hi - tol]
+    return (below[-1] if below else None), (above[0] if above else None)
+
+
+def _mpl_autoscale(lo, hi, margin, stickies=()):
     """matplotlib's autoscaled view of the data range lo..hi (None: no data):
-    the locator's nonsingular, the margins, then its view_limits'"""
+    the locator's nonsingular, the margins (not past a sticky value), then
+    its view_limits'"""
     if lo is None:
         return 0.0, 1.0
     lo, hi = _mpl_nonsingular(lo, hi, 0.05)
+    # (sticky values only with a margin, as matplotlib's autoscale_view collects them)
+    lob, hib = _mpl_sticky_bounds(lo, hi, stickies if margin else ())
     d = (hi - lo) * margin
     if not math.isfinite(d):
         d = 0.0
-    return _mpl_nonsingular(lo - d, hi + d, 1e-12, 1e-13)
+    lo, hi = lo - d, hi + d
+    if lob is not None:
+        lo = max(lo, lob)
+    if hib is not None:
+        hi = min(hi, hib)
+    return _mpl_nonsingular(lo, hi, 1e-12, 1e-13)
+
+
+def _mpl_log_set_lim(lo, hi):
+    """matplotlib's Axis._set_lim on a log axis: equal limits widened to the decades around them (LogLocator's
+    nonsingular), the order kept"""
+    if lo is None:
+        return _range(lo, hi, True)
+    if lo == hi and lo > 0:
+        return _mpl_decade_less(lo), _mpl_decade_greater(hi)
+    return lo, hi
 
 
 def _mpl_set_lim(lo, hi):
@@ -1361,25 +1657,111 @@ def _frange(a, b):
     return out
 
 
-def _mpl_labels(vals):
-    """Tick labels as matplotlib's ScalarFormatter writes them: as many
-    decimals as the ticks need, the same for all, and a true minus sign."""
-    vals = [float(v) for v in vals]
-    d = 0
-    for v in vals:
-        for k in range(0, 7):
-            if abs(round(v, k) - v) <= 1e-9 * max(1.0, abs(v)):
-                d = max(d, k)
-                break
+def _p10(e):
+    """10.0 ** e as numpy's power gives it: inf past the doubles (Python's raises), 0 below them"""
+    try:
+        return 10.0 ** e
+    except OverflowError:
+        return math.inf
+
+
+def _np_round(v, d):
+    # (numpy.round of a float to d >= 0 decimals: rint(v * 10**d) / 10**d; Python's round of a float is rint; a
+    # scale past the doubles gives numpy's NaN (inf / inf, or 0 * inf))
+    p = _p10(d)
+    if not math.isfinite(p):
+        return math.nan
+    return round(v * p) / p
+
+
+def _mpl_format_data(value):
+    # (ScalarFormatter.format_data: the offset's text, a significand and its power of ten; the offset is a NumPy
+    # float there, so round is numpy's, rint(v 10**10) / 10**10, not Python's correctly rounded one)
+    e = math.floor(math.log10(abs(value)))
+    s = _np_round(value / 10 ** e, 10)
+    sig = ("%d" if s % 1 == 0 else "%1.10g") % s
+    return sig if e == 0 else "%se%d" % (sig, e)
+
+
+def _mpl_scalar_format(vals, vmin=None, vmax=None):
+    """matplotlib's ScalarFormatter (its defaults: an offset from 4 shared leading digits, scientific notation
+    outside 1e-5..1e6, ported from matplotlib.ticker, NOTICE.md): the ticks' labels and the offset text written
+    at the axis's end ('1e\u221210', '+1e9', ''), from the ticks and the view interval (vmin, vmax)"""
+    locs = [float(v) for v in vals]
+    if not locs:
+        return [], ""
+    if vmin is None or vmax is None:
+        vmin, vmax = min(locs), max(locs)
+    view = (float(vmin), float(vmax))
+    vmin, vmax = sorted(view)
+    inview = [v for v in locs if vmin <= v <= vmax]
+    # (_compute_offset)
+    offset = 0.0
+    if inview:
+        lmin, lmax = min(inview), max(inview)
+        if not (lmin == lmax or lmin <= 0 <= lmax):
+            abs_min, abs_max = sorted([abs(lmin), abs(lmax)])
+            sign = math.copysign(1, lmin)
+            oom_max = float(math.ceil(math.log10(abs_max)))
+            oom = oom_max
+            while abs_min // _p10(oom) == abs_max // _p10(oom) and oom > -400:
+                oom -= 1
+            oom += 1
+            if (abs_max - abs_min) / _p10(oom) <= 1e-2:
+                oom = oom_max
+                while not (abs_max // _p10(oom) - abs_min // _p10(oom) > 1) and oom > -400:
+                    oom -= 1
+                oom += 1
+            offset = sign * (abs_max // _p10(oom)) * _p10(oom) if abs_max // _p10(oom) >= 10 ** 3 else 0.0
+    # (_set_order_of_magnitude, limits (-5, 6))
+    order = 0
+    if inview:
+        if offset:
+            o = math.floor(math.log10(vmax - vmin))
         else:
-            d = 6
-    out = []
-    for v in vals:
-        t = "%.*f" % (d, v)
-        if float(t) == 0:
-            t = t.lstrip("-")
-        out.append(t.replace("-", "\u2212"))
-    return out
+            val = max(abs(v) for v in inview)
+            o = 0 if val == 0 else math.floor(math.log10(val))
+        order = o if (o <= -5 or o >= 6) else 0
+    # (_set_format: the decimals the scaled ticks need)
+    _locs = locs + list(view) if len(locs) < 2 else locs
+    scaled = [(v - offset) / 10.0 ** order for v in _locs]
+    rng = max(scaled) - min(scaled)
+    if rng == 0:
+        rng = max(abs(v) for v in scaled)
+    if rng == 0:
+        rng = 1
+    if len(locs) < 2:
+        scaled = scaled[:-2]
+    r_oom = int(math.floor(math.log10(rng)))
+    sig = max(0, 3 - r_oom)
+    thresh = 1e-3 * _p10(r_oom)
+    while sig >= 0:
+        if max(abs(v - _np_round(v, sig)) for v in scaled) < thresh:
+            sig -= 1
+        else:
+            break
+    sig += 1
+    fmt = "%1." + str(sig) + "f"
+    labels = []
+    for v in locs:
+        xp = (v - offset) / (10.0 ** order)
+        if abs(xp) < 1e-8:
+            xp = 0
+        labels.append((fmt % xp).replace("-", "\u2212"))
+    text = ""
+    if order or offset:
+        off = ""
+        if offset:
+            off = _mpl_format_data(offset)
+            if offset > 0:
+                off = "+" + off
+        text = (("1e%d" % order if order else "") + off).replace("-", "\u2212")
+    return labels, text
+
+
+def _mpl_labels(vals, vmin=None, vmax=None):
+    """Tick labels as matplotlib's ScalarFormatter writes them (_mpl_scalar_format), without the offset text"""
+    return _mpl_scalar_format(vals, vmin, vmax)[0]
 
 
 def _log_ticks(lo, hi):
@@ -1404,6 +1786,10 @@ class Panel:
     legend_loc, aspect_ratio (1 for equal scales), frame (a box with ticks,
     matplotlib style) or Sage's axes crossing at the origin, axes (False:
     none), xticks/yticks (positions), xticklabels/yticklabels, margins.
+    With autoscale 'matplotlib', log axes autoscale as matplotlib's unless
+    log_autoscale is 'domain' (MATLAB's log-domain rule); log_warned, a set,
+    holds the warnings matplotlib gives once ("x" for no positive values,
+    "x overflow"), until the data or the scale changes.
 
     Colors (CSS; each absent one is the page's text color, so the plot
     follows a light or dark theme): facecolor (the plot area's background),
@@ -1432,47 +1818,103 @@ class Panel:
     def ranges(self, w, h):
         o = self.options
         xlog, ylog = o.get("xscale") == "log", o.get("yscale") == "log"
+        # (matplotlib's log autoscaling, unless a front end keeps the log-domain rule: log_autoscale "domain")
+        mlog = o.get("autoscale") == "matplotlib" and o.get("log_autoscale") != "domain"
         bb = self.data_bbox()
-        if xlog or ylog:  # only positive values have a place on a log axis
+        xlo, xhi, ylo, yhi = bb if bb else (None, None, None, None)
+        if xlog or ylog:
+            # (only positive values have a place on a log axis: each coordinate dropped on its own, as matplotlib's
+            # minpos data limits, so a point's other coordinate still counts on its axis)
             xs, ys = [], []
+            # (whether each axis has data at all, positive or not: matplotlib warns when none of it is positive)
+            had = [False, False]
             for p in self.primitives:
                 if isinstance(p, Rects):
                     pts = [(x + dx, y + dy) for x, y, w, h in p.rects for dx in (0, w) for dy in (0, h)]
+                elif mlog and isinstance(p, (AxLine, Image)):
+                    # (an image's extent and a reference line's value are data limits on a log axis too, each
+                    # coordinate on its own, as matplotlib's)
+                    b = p.bbox()
+                    for i, vals, log in ((0, xs, xlog), (2, ys, ylog)):
+                        if b is not None and b[i] is not None:
+                            had[i // 2] = True
+                            vals.extend(v for v in (b[i], b[i + 1]) if log and v > 0)
+                    continue
                 else:
                     pts = zip(getattr(p, "xs", ()), getattr(p, "ys", ()))
                 for x, y in pts:
                     if x is not None and y is not None:
-                        if xlog and x <= 0 and not isinstance(p, Rects) or ylog and y <= 0 and not isinstance(p, Rects):
+                        if not mlog:
+                            # (other front ends: a point with either coordinate out of a log domain left out)
+                            if xlog and x <= 0 and not isinstance(p, Rects) or ylog and y <= 0 and not isinstance(p, Rects):
+                                continue
+                            if not (xlog and x <= 0):
+                                xs.append(x)
+                            if not (ylog and y <= 0):
+                                ys.append(y)
                             continue
-                        if not (xlog and x <= 0):
+                        if not (math.isfinite(x) and math.isfinite(y)):
+                            continue
+                        had[0] = had[1] = True
+                        if xlog and x > 0:
                             xs.append(x)
-                        if not (ylog and y <= 0):
+                        if ylog and y > 0:
                             ys.append(y)
-            if xs and ys:
-                bb = (min(xs), max(xs), min(ys), max(ys))
-        xlo, xhi, ylo, yhi = bb if bb else (None, None, None, None)
+            if not mlog:
+                if xs and ys:
+                    xlo, xhi, ylo, yhi = min(xs), max(xs), min(ys), max(ys)
+            else:
+                if xlog:
+                    xlo, xhi = (min(xs), max(xs)) if xs else (None, None)
+                if ylog:
+                    ylo, yhi = (min(ys), max(ys)) if ys else (None, None)
+                # (data, none of it positive: matplotlib's warning, once until the data or scale changes)
+                warned = o.get("log_warned")
+                for a, log, vals, h in (("x", xlog, xs, had[0]), ("y", ylog, ys, had[1])):
+                    # (only when the axis autoscales: limits set, or a shared axis's, give no warning)
+                    if o.get(a + "min") is not None or o.get(a + "max") is not None:
+                        continue
+                    if log and h and not vals and (warned is None or a not in warned):
+                        import warnings
+                        warnings.warn("Data has no positive values, and therefore cannot be log-scaled.", UserWarning, stacklevel=2)
+                        if warned is not None:
+                            warned.add(a)
         m = o.get("margins", 0.0)
+        # (each axis's own margin where set, as autoscale(tight=True) sets it to 0; else the shared one)
+        m_x = o.get("xmargin", m) if o.get("xmargin") is not None else m
+        m_y = o.get("ymargin", m) if o.get("ymargin") is not None else m
         # (matplotlib's autoscaling of a linear axis: a degenerate range
         # widened by 5%, then the margins; an axis without data is 0 to 1)
         mpl = o.get("autoscale") == "matplotlib"
         mx, my = mpl and not xlog, mpl and not ylog
+        # (sticky values, as a bar's base: the margins stop there, as matplotlib's sticky edges)
+        sx, sy = o.get("xsticky") or (), o.get("ysticky") or ()
         if mx:
-            xlo, xhi = _mpl_autoscale(xlo, xhi, m)
+            xlo, xhi = _mpl_autoscale(xlo, xhi, m_x, sx)
         if my:
-            ylo, yhi = _mpl_autoscale(ylo, yhi, m)
-        if m and xlo is not None and not mx:
+            ylo, yhi = _mpl_autoscale(ylo, yhi, m_y, sy)
+        # (an axis whose limits are both set doesn't autoscale: none of its warnings)
+        if mlog and xlog:
+            if o.get("xmin") is None or o.get("xmax") is None:
+                xlo, xhi = _mpl_log_autoscale(xlo, xhi, m_x, sx, o.get("log_warned"), "x overflow")
+            m_x = 0.0
+        if mlog and ylog:
+            if o.get("ymin") is None or o.get("ymax") is None:
+                ylo, yhi = _mpl_log_autoscale(ylo, yhi, m_y, sy, o.get("log_warned"), "y overflow")
+            m_y = 0.0
+        if m_x and xlo is not None and not mx:
             if xlog:
-                f = (xhi / xlo) ** m
+                f = (xhi / xlo) ** m_x
                 xlo, xhi = xlo / f, xhi * f
             else:
-                d = (xhi - xlo) * m
+                d = (xhi - xlo) * m_x
                 xlo, xhi = xlo - d, xhi + d
-        if m and ylo is not None and not my:
+        if m_y and ylo is not None and not my:
             if ylog:
-                f = (yhi / ylo) ** m
+                f = (yhi / ylo) ** m_y
                 ylo, yhi = ylo / f, yhi * f
             else:
-                d = (yhi - ylo) * m
+                d = (yhi - ylo) * m_y
                 ylo, yhi = ylo - d, yhi + d
         # (matplotlib's linear axes keep its limits: not the guard below,
         # which widens tiny spans)
@@ -1491,8 +1933,8 @@ class Panel:
                     ylo = val
                 else:
                     yhi = val
-        xlo, xhi = _mpl_set_lim(xlo, xhi) if mx else _range(xlo, xhi, xlog)
-        ylo, yhi = _mpl_set_lim(ylo, yhi) if my else _range(ylo, yhi, ylog)
+        xlo, xhi = _mpl_set_lim(xlo, xhi) if mx else _mpl_log_set_lim(xlo, xhi) if mlog and xlog else _range(xlo, xhi, xlog)
+        ylo, yhi = _mpl_set_lim(ylo, yhi) if my else _mpl_log_set_lim(ylo, yhi) if mlog and ylog else _range(ylo, yhi, ylog)
         # (matplotlib's invert_xaxis/invert_yaxis of an autoscaled axis)
         if o.get("xinvert"):
             xlo, xhi = xhi, xlo
@@ -1517,6 +1959,10 @@ class Panel:
 
     def ticks(self, lo, hi, log, positions, labels, target, axis="x"):
         mpl = self.options.get("tick_format") == "matplotlib"
+        # (matplotlib's offset text for this axis, '1e-10' or '+1e9', drawn at its end; none unless formatted)
+        if not hasattr(self, "_offset_text"):
+            self._offset_text = {}
+        self._offset_text[axis] = ""
         bins = (self.options.get("tick_bins") or {}).get(axis)
         lo, hi = min(lo, hi), max(lo, hi)  # (an inverted axis has the same ticks)
         if positions is not None:
@@ -1526,7 +1972,7 @@ class Panel:
                 size = float(self.options.get("tick_size", 10.5))
                 labs = [mk.svg(s, size) if mk else _rich(s) for s in labels]
             elif mpl:
-                labs = _mpl_labels(pos)
+                labs, self._offset_text[axis] = _mpl_scalar_format(pos, lo, hi)
             else:
                 step = min((abs(b - a) for a, b in zip(pos, pos[1:]) if b != a), default=None)
                 labs = [_num(v, step) for v in pos]
@@ -1538,12 +1984,52 @@ class Panel:
         if bins and not log:
             # (matplotlib's AutoLocator, the ticks in the view, as its axis draws them)
             tol = (hi - lo) * 1e-10
-            ticks = [t for t in mpl_ticks(lo, hi, bins) if lo - tol <= t <= hi + tol]
-            return list(zip(ticks, _mpl_labels(ticks))) if mpl else [(v, _num(v)) for v in ticks]
+            every = mpl_ticks(lo, hi, bins)
+            if mpl:
+                # (formatted as the locator gives them, the ticks just outside the view too, as matplotlib's
+                # formatter sees them: the decimals they need count; then the ones in the view drawn)
+                labs, self._offset_text[axis] = _mpl_scalar_format(every, lo, hi)
+                return [(t, s) for t, s in zip(every, labs) if lo - tol <= t <= hi + tol]
+            return [(v, _num(v)) for v in every if lo - tol <= v <= hi + tol]
         ticks, step = nice_ticks(lo, hi, target)
         if mpl:
-            return list(zip(ticks, _mpl_labels(ticks)))
+            labs, self._offset_text[axis] = _mpl_scalar_format(ticks, lo, hi)
+            return list(zip(ticks, labs))
         return [(v, _num(v, step)) for v in ticks]
+
+    def _margins(self, x, y, w, h):
+        """The panel's margins before its plot area is placed, inside the box (x, y, w, h): (top, bottom, guess,
+        y ticks, room), room the top margin a y offset text needs (0 for none), which the panels of its row share"""
+        o = self.options
+        show_axes = o.get("axes", True)
+        title, xlabel = o.get("title"), o.get("xlabel")
+        ts, ls, tts = float(o.get("tick_size", 10.5)), float(o.get("label_size", 12)), float(o.get("title_size", 14))
+        room = 0
+        # margins around the plot area, for tick labels, axis labels and title
+        sub = o.get("subtitle") if title else None
+        sub_h = tts + 4 if sub else 0  # (the subtitle's line, under the title)
+        top = 10 + (tts + 8 if title else 0) + sub_h
+        bottom = (ts * 1.75 + (ls * 1.3 + 4 if xlabel else 6)) if show_axes else 8
+        right = 14
+        guess = self.ranges(max(w - 70, 50), max(h - top - bottom, 50))
+        if show_axes and not xlabel and o.get("tick_format") == "matplotlib":
+            # (an x offset text ('1e-10', '+1e9') is drawn below the tick labels: room for it as for an x label)
+            self.ticks(guess[0], guess[1], guess[4], o.get("xticks"), o.get("xticklabels"), 5)
+            if getattr(self, "_offset_text", {}).get("x") and o.get("xtick_labels") is not False:
+                # (its baseline 2.9 tick-label sizes below the axis, as drawn: room for its descent too, larger
+                # tick labels included)
+                bottom = max(ts * 1.75 + ls * 1.3 + 4, ts * 3.2 + 2)
+                guess = self.ranges(max(w - 70, 50), max(h - top - bottom, 50))
+        yt = self.ticks(guess[2], guess[3], guess[5], o.get("yticks"), o.get("yticklabels"), max(3, int(h / 70)), "y")
+        if show_axes and o.get("tick_format") == "matplotlib" and getattr(self, "_offset_text", {}).get("y") \
+                and o.get("ytick_labels") is not False:
+            # (a y offset text ('1e-10') is drawn above the axis's top, its baseline 0.4 tick-label sizes up: room for
+            # its height in the panel's own margin, clear of a title or the panel above; a panel too short for that
+            # (the plot under 20 units) takes only what the figure above it doesn't give, its text reaching into the
+            # space above, as matplotlib's may)
+            need = ts * 1.4 + 2
+            room = need if h - need - bottom >= 20 else need - y
+        return top, bottom, guess, yt, room
 
     def svg(self, x, y, w, h):
         """SVG for this panel inside the box (x, y, w, h); returns (svg, description)."""
@@ -1556,14 +2042,13 @@ class Panel:
         # font sizes (pixels): tick labels, axis labels, title
         ts, ls, tts = float(o.get("tick_size", 10.5)), float(o.get("label_size", 12)), float(o.get("title_size", 14))
         right_y = o.get("yaxis_side") == "right"
-        # margins around the plot area, for tick labels, axis labels and title
+        # margins around the plot area, for tick labels, axis labels and title; a y offset text's room as large as
+        # any panel's of the same row (render_frame's _min_top), so the row's plot areas stay aligned
+        top, bottom, guess, yt, room = self._margins(x, y, w, h)
+        top = max(top, room, getattr(self, "_min_top", 0))
         sub = o.get("subtitle") if title else None
         sub_h = tts + 4 if sub else 0  # (the subtitle's line, under the title)
-        top = 10 + (tts + 8 if title else 0) + sub_h
-        bottom = (ts * 1.75 + (ls * 1.3 + 4 if xlabel else 6)) if show_axes else 8
         right = 14
-        guess = self.ranges(max(w - 70, 50), max(h - top - bottom, 50))
-        yt = self.ticks(guess[2], guess[3], guess[5], o.get("yticks"), o.get("yticklabels"), max(3, int(h / 70)), "y")
         lw = max([len(_strip_tags(s)) for _, s in yt] + [1]) * ts * 0.61 + 10 if yt else 4
         left = (lw + (ls + 6 if ylabel else 0)) if show_axes else 8
         if o.get("exact"):
@@ -1731,6 +2216,16 @@ class Panel:
                 continue
             lx = (P.left if frame else min(max(ax_x, P.left), P.left + P.w)) - 6
             ylabels.append('<text x="%s" y="%s" text-anchor="end" dominant-baseline="middle">%s</text>' % (_fmt(lx), _fmt(p[1]), s))
+        # (matplotlib's offset texts: x at the right end below the tick labels, y above the axis's top)
+        offs = getattr(self, "_offset_text", {})
+        if offs.get("x") and o.get("xtick_labels") is not False:
+            labels.append('<text x="%s" y="%s" text-anchor="end">%s</text>' % (
+                _fmt(P.left + P.w), _fmt(P.top + P.h + ts * 2.9), offs["x"]))
+        # (ticks on the right, as a colorbar's: the y one above the axis's top right, right-aligned there, as
+        # matplotlib's offset text position 'right')
+        if offs.get("y") and o.get("ytick_labels") is not False:
+            ylabels.append('<text x="%s" y="%s" text-anchor="%s">%s</text>' % (
+                _fmt(P.left + P.w if right_y else P.left), _fmt(P.top - ts * 0.4), "end" if right_y else "start", offs["y"]))
         xc, yc = o.get("xtick_color"), o.get("ytick_color")
         if xc is None and yc is None:
             # (both the page's text color: one path and one group, as always)
@@ -1867,13 +2362,33 @@ def render_frame(panels, width=640, height=480, title=None, markup=None):
     width, height = float(width), float(height)
     top = 30 if title else 0
     body, descs = [], []
+    def box(panel, fx, fy, fw, fh):
+        if panel.options.get("exact"):
+            return fx * width, top + fy * (height - top), fw * width, fh * (height - top)
+        return fx * width + 4, top + fy * (height - top) + 2, fw * width - 8, fh * (height - top) - 4
+    # (the room a y offset text needs above a plot, given to every panel of its row (the same top and height), so
+    # their plot areas stay aligned, as matplotlib's axes keep their places)
+    rows, fits = {}, {}
     for panel, (fx, fy, fw, fh) in panels:
         panel._fig = (width, height)
+        panel._min_top = 0
+        if not panel.options.get("exact") and hasattr(panel, "_margins"):
+            key = (round(fy, 6), round(fh, 6))
+            b = box(panel, fx, fy, fw, fh)
+            top_, bottom_, _, _, room = panel._margins(*b)
+            rows[key] = max(rows.get(key, 0), room)
+            fits.setdefault(key, []).append((top_, bottom_, b[3]))
+    for key, need in rows.items():
+        # (shared only if every panel of the row keeps its smallest plot height with it; else each keeps its own,
+        # rather than push a neighbor's labels out of the figure)
+        if any(h_ - max(t_, need) - b_ < 20 for t_, b_, h_ in fits[key]):
+            rows[key] = 0
+    for panel, (fx, fy, fw, fh) in panels:
+        if not panel.options.get("exact"):
+            panel._min_top = rows.get((round(fy, 6), round(fh, 6)), 0)
+    for panel, (fx, fy, fw, fh) in panels:
         panel._legend_box = None
-        if panel.options.get("exact"):
-            s, d = panel.svg(fx * width, top + fy * (height - top), fw * width, fh * (height - top))
-        else:
-            s, d = panel.svg(fx * width + 4, top + fy * (height - top) + 2, fw * width - 8, fh * (height - top) - 4)
+        s, d = panel.svg(*box(panel, fx, fy, fw, fh))
         body.append(s)
         descs.append(d)
     if title:
