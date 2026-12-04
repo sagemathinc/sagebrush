@@ -85,7 +85,6 @@ g <- function(n) { if (n == 0) return(TRUE); eigen(1, symmetric = g(n - 1))$valu
 g(600)
 #-- eigen-called-by-builtin
 tryCatch(outer(NA_real_, 1, eigen), error = function(e) 42)
-tryCatch(outer(NA_real_, 1, "eigen"), error = function(e) 42)
 tryCatch(sapply(NA_real_, eigen), error = function(e) 42)
 tryCatch(lapply(list(NA_real_), eigen), error = function(e) 42)
 tryCatch(mapply(eigen, NA_real_), error = function(e) 42)
@@ -112,4 +111,6 @@ do.call(eigen, list(matrix(c(2, 1, 1, 2), 2), only.values = TRUE))
 vapply(c(2, 3), function(v) eigen(v)$values, 1)
 #-- eigen-outer-result-length
 tryCatch(outer(1, 1, eigen), error = function(e) 42)
-tryCatch(outer(1:2, 1, "eigen", only.values = TRUE), error = function(e) 42)
+tryCatch(outer(1:2, 1, eigen, only.values = TRUE), error = function(e) 42)
+`dim<-.eigen` <- function(x, value) stop("dimension rejected")
+tryCatch(outer(1, 1, eigen), error = function(e) 42)

@@ -12,7 +12,7 @@ NA).  Every result's size is reserved before it is built (§8.5).
 
 from . import fmt, mem
 from .eval import Callback, LazyArg, NotSupported, RError, _argument_order, _named, force_arg, force_formal
-from .values import MISSING, NULL, Lang, RBuiltin, RClosure, RList, RVector, Sym, cplx_of, cplx_parts, sym
+from .values import MISSING, NULL, Lang, RBuiltin, RList, RVector, Sym, cplx_of, cplx_parts, sym
 
 RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
 
@@ -812,6 +812,12 @@ def outer(sess, call, args):
     if star:
         return _outer_product(sess, x, y, xs, ys, nx, ny, xn, yn)
     name = _match_fun(sess, fun)
+    if name == "eigen":
+        # (R's dim(robj) <- c(dX, dY) on eigen's list dispatches to any dim<- method, which Rill doesn't: before
+        # FUN runs or anything is forced, outer() behaves as on track/r, where eigen was missing; #3593)
+        if isinstance(fun, RBuiltin):
+            raise _in_outer(RError("Sagebrush's R doesn't support outer(FUN = eigen) yet"))
+        raise NotSupported('outer(FUN = "eigen")')
     f = sess.function(name, call)
     fun_call = Lang(sym("FUN"), [(None, sym("X")), (None, sym("Y")), (None, sym("..."))])
     # (X repeated as a whole, Y element by element; a factor stays one, names don't survive)
@@ -821,15 +827,6 @@ def outer(sess, call, args):
         xr = RVector(xs.type, [xs.data[i] for j in range(ny) for i in range(nx)], keep(xs))
         yr = RVector(ys.type, [ys.data[j] for j in range(ny) for i in range(nx)], keep(ys))
         return _outer_apply(sess, f, name, fun_call, x, y, xr, yr, extra, nx, ny, xn, yn)
-
-
-def _closure_bound(sess, name):
-    """Whether name is bound to a function R's S3 dispatch would find (a builtin or a closure)."""
-    try:
-        v = sess.lookup(name)
-    except (RError, NotSupported):
-        return False
-    return isinstance(v, (RBuiltin, RClosure))
 
 
 def _outer_apply(sess, f, name, fun_call, x, y, xr, yr, extra, nx, ny, xn, yn):
@@ -846,10 +843,6 @@ def _outer_apply(sess, f, name, fun_call, x, y, xr, yr, extra, nx, ny, xn, yn):
     closure = isinstance(sig, Closure)
     # (the extra arguments, evaluated now, after FUN is found; an unused one is reported by its value, R 4.5.3:
     # outer(1, 1, "dnorm", foo = cat("x")) prints x, then "unused argument (foo = NULL)")
-    if name == "eigen" and any(_closure_bound(sess, m) for m in ("dim<-.eigen", "dim<-.default")):
-        # (R's dim(robj) <- c(dX, dY) on eigen's list dispatches to such a method, which Rill doesn't: refused
-        # before FUN runs, #3593)
-        raise NotSupported("outer(FUN = eigen) with a dim<- method defined")
     if name in ("rm", "with"):
         # (they read their arguments as language, which R's FUN(X, Y, ...) hands them as ..1, X and Y: refused)
         raise NotSupported("outer(FUN = %s)" % name)
@@ -897,10 +890,6 @@ def _outer_apply(sess, f, name, fun_call, x, y, xr, yr, extra, nx, ny, xn, yn):
                                 (None, Lang(sym("c"), [(None, sym("dX")), (None, sym("dY"))]))])
     if r is NULL:
         raise _in_outer(RError("attempt to set an attribute on NULL", dim_call))
-    if name == "eigen" and isinstance(r, RList):
-        # (R's dim(robj) <- c(dX, dY) on eigen's list, which may dispatch to a dim<- method: an error tryCatch()
-        # can catch, as it caught track/r's missing eigen; supporting it is #3593)
-        raise _in_outer(RError("Sagebrush's R doesn't support outer(FUN = eigen) yet"))
     if not isinstance(r, RVector):
         raise NotSupported("outer() whose FUN returns this kind of value")
     if len(r.data) != nx * ny:
