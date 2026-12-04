@@ -57,3 +57,47 @@ chol(diag(2), pivot = -0.5); chol(diag(2), pivot = "0.9")
 chol(matrix(Inf, 1, 1), pivot = NA)
 #-- chol-pivot-after-dims
 chol(matrix(numeric(0), 0, 0), pivot = 0+1i)
+#-- solve-near-largest-singular
+solve(diag(2.3e-308, 2))
+#-- solve-near-largest-singular-boundary
+solve(diag(4.4e-308, 2))
+#-- solve-near-largest-solves
+solve(diag(4.5e-308, 2)); solve(diag(1e-307, 2)); solve(diag(2^-1021, 2), c(2^-1021, 2^-1020))
+solve(diag(c(3e-308, 7e-308)), c(3e-308, 1.4e-307)); solve(diag(1e-300, 2)); solve(matrix(c(2, 1, 1, 3), 2) * 1e-290)
+#-- solve-dense-near-largest-singular
+solve(matrix(c(-3, -4, 1, 1), 2) * 2.24e-307)
+#-- solve-inverse-nan-singular
+solve(matrix(c(1, 0, 0, 1, 1, 0, 1, 1, 1e-309), 3))
+#-- solve-large-entries-singular
+solve(matrix(c(1e308, 0, 0, 1e308, 1e308, 0, 1, 1, 1e-309), 3))
+#-- solve-overflowing-inverse-tiny-tol
+a <- matrix(c(1e200, 0, 0, 1e200, 1e200, 0, 1e200, 1e200, 1e-110), 3); solve(a, c(1e200, 0, 0), tol = 1e-312)
+solve(a, cbind(c(1e200, 0, 0), c(0, 1e200, 0)), tol = 1e-312); solve(a, c(0, 0, 1e200), tol = 1e-312); solve(a, tol = 1e-312)
+x <- rbind(cbind(a, matrix(0, 3, 6)), cbind(matrix(0, 6, 3), diag(6))); solve(x, c(1e200, rep(0, 8)), tol = 1e-312)
+solve(matrix(c(1e200, 0, 0, 1e-110), 2), tol = 1e-312); solve(matrix(1e-309), tol = 0)
+#-- solve-overflowing-inverse-default-tol
+a <- matrix(c(1e200, 0, 0, 1e200, 1e200, 0, 1e200, 1e200, 1e-110), 3); solve(a, c(1e200, 0, 0))
+#-- solve-subnormal-diagonal-singular
+solve(diag(c(1e-298, 1e-309)), c(1e-298, 1e-309))
+#-- solve-subnormal-diagonal-tiny-tol
+solve(diag(c(1, 1e-309)), c(1, 1e-309), tol = 1e-310)
+#-- solve-small-rcond-diagnostic
+solve(diag(c(1, 1e-307)))
+#-- solve-rcond-estimate-printed
+solve(matrix(c(1, 2, 2, 4.0000001), 2), tol = 1e-6)
+#-- solve-large-tiny-tol
+a <- matrix(c(1e200, 0, 0, 1e200, 1e200, 0, 1e200, 1e200, 1e-110), 3); a <- rbind(cbind(a, matrix(0, 3, 62)), cbind(matrix(0, 62, 3), diag(62)))
+x <- solve(a, c(1e200, rep(0, 64)), tol = 1e-312); c(x[1], sum(abs(x[-1])))
+#-- solve-large-subnormal-singular
+solve(diag(c(1e-309, rep(1, 64))), c(1e-309, rep(1, 64)))
+#-- solve-overflowing-column-norms
+s <- 2^1022; solve(matrix(c(s, -s, 0, 0, s, 0, 2 * s, 0, s), 3), c(s, -s, 0))
+#-- solve-overflowing-column-norms-tol
+s <- 2^1022; solve(matrix(c(s, -s, 0, 0, s, 0, 2 * s, 0, s), 3), c(s, -s, 0), tol = 1)
+#-- solve-rcond-estimate-not-exact
+solve(matrix(c(2, 4, -3, 0), 2), c(-1, 4), tol = 0.5)
+#-- solve-reference-lu-overflows-singular
+s <- 5.132599956780345e307; t <- 3.8494499675852585e307
+a <- matrix(c(0.3, -0.285, -0.27, -0.135, 0, 1.1, -1.045, -0.5225, 0, 0, 0.3, 0.075, s, s, t, -t), 4)
+tryCatch(solve(a, c(0.3, -0.285, -0.27, -0.135)), error = function(e) cat(substr(conditionMessage(e), 1, 34), "\n"))
+tryCatch(solve(a), error = function(e) cat(substr(conditionMessage(e), 1, 34), "\n"))
