@@ -401,7 +401,8 @@ Ty.subclassable(complexType, PyComplex, ["re", "im"]);
   M("__hash__", (a: any) => {
     const [r, i] = toC(a)!;
     // (the parts' exact hashes: hashAny's are doubles, which round past 2**53)
-    const h = BigInt(O.hashExact(O.mkfloat(r))) + 1000003n * BigInt(O.hashExact(O.mkfloat(i)));
+    const partHash = (v: number) => BigInt(Number.isNaN(v) ? O.id(a) / 32 : O.hashExact(O.mkfloat(v)));
+    const h = partHash(r) + 1000003n * partHash(i);
     let x = BigInt.asIntN(64, h);
     if (x === -1n) x = -2n;
     return O.normBig(x);
@@ -932,7 +933,7 @@ newBuiltinModule("cmath", (m) => {
   m.e = Math.E;
   m.tau = 2 * Math.PI;
   m.inf = Infinity;
-  m.nan = NaN;
+  m.nan = O.mkfloat(NaN);
   m.infj = C(0, Infinity);
   m.nanj = C(0, NaN);
   unary("sqrt", csqrt);

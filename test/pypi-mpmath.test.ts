@@ -65,7 +65,8 @@ test("bench/mpmath runs the very suite pypi-tests/mpmath pins, over the shipped 
 // not every submodule the introspection reaches; what was already recorded stays (scripts/core-api-surface.mjs,
 // undeclared(); @sagebrush's ruling, Nov 9). So mpmath is recorded as `mpmath` alone, and the packages recorded
 // before keep their entries byte for byte (their hash below is master 2614c7ad's, but for the inherited `args`
-// descriptor every exception class gained at level 74, scipy.io's MatReadError's too).
+// descriptor every exception class gained at level 74, scipy.io's MatReadError's too, and tabulate.izip_longest, a
+// re-export of itertools.zip_longest, a class from level 129: a reviewed kind change in core-api-changes.json).
 test("Core API: a registry package's undeclared submodules aren't recorded; earlier packages' records are unchanged", async () => {
   const { createHash } = await import("node:crypto");
   const api = JSON.parse(readFileSync(join(ROOT, "core-api-surface.json"), "utf8"));
@@ -76,5 +77,5 @@ test("Core API: a registry package's undeclared submodules aren't recorded; earl
   const keys = Object.keys(api.modules).filter((k) => roots.some((r) => k === r || k.startsWith(r + "."))).sort();
   assert.deepEqual(keys, ["scipy.io", "scipy.io.matlab", "sortedcontainers", "sortedcontainers.sorteddict", "sortedcontainers.sortedlist", "sortedcontainers.sortedset", "tabulate"]);
   const h = createHash("sha256").update(JSON.stringify(keys.map((k) => [k, api.modules[k]]))).digest("hex");
-  assert.equal(h, "2275c9889ccfaed2d0ffceeb5d24ea8e207b4c3e71743aad4ace47057188923a", "their recorded entries, byte for byte");
+  assert.equal(h, "d2def82b5f887f8a7be6153ddf3f56f74217a3ebc47c8ced7f8bb2107e8fd7cf", "their recorded entries, byte for byte");
 });

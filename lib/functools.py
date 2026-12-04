@@ -1,4 +1,4 @@
-# Copied unchanged from CPython 3.14 Lib/functools.py (PSF License; see cdn/LICENSE-CPython.txt).
+# Adapted from CPython 3.14 Lib/functools.py (PSF License; see cdn/LICENSE-CPython.txt).
 """functools.py - Tools for working with functions and callable objects
 """
 # Python module wrapper for _functools C module
@@ -20,6 +20,7 @@ from collections import namedtuple
 # import weakref  # Deferred to single_dispatch()
 from operator import itemgetter
 from reprlib import recursive_repr
+from sys import maxsize as _ssize_max
 from types import GenericAlias, MethodType, MappingProxyType, UnionType
 from _thread import RLock
 
@@ -235,7 +236,7 @@ except ImportError:
 
 _initial_missing = object()
 
-def reduce(function, sequence, initial=_initial_missing):
+def reduce(*args, **kwargs):
     """
     reduce(function, iterable, /[, initial]) -> value
 
@@ -249,7 +250,21 @@ def reduce(function, sequence, initial=_initial_missing):
     calculates ((((1 + 2) + 3) + 4) + 5).
     """
 
-    it = iter(sequence)
+    n = len(args)
+    if n < 2:
+        raise TypeError(f"reduce() takes at least 2 positional arguments ({n} given)")
+    given = n + len(kwargs)
+    if given > 3:
+        raise TypeError(f"reduce() takes at most 3 arguments ({given} given)")
+    for name in kwargs:
+        if name != 'initial':
+            raise TypeError(f"reduce() got an unexpected keyword argument {name!r}")
+    function, sequence = args[:2]
+    initial = args[2] if n == 3 else kwargs.get('initial', _initial_missing)
+    try:
+        it = iter(sequence)
+    except TypeError:
+        raise TypeError("reduce() arg 2 must support iteration") from None
 
     if initial is _initial_missing:
         try:
@@ -260,10 +275,12 @@ def reduce(function, sequence, initial=_initial_missing):
     else:
         value = initial
 
-    for element in it:
+    while True:
+        try:
+            element = next(it)
+        except StopIteration:
+            return value
         value = function(value, element)
-
-    return value
 
 
 ################################################################################
@@ -520,6 +537,22 @@ def _unwrap_partialmethod(func):
 
 _CacheInfo = namedtuple("CacheInfo", ["hits", "misses", "maxsize", "currsize"])
 
+class _HashedKey:
+    __slots__ = ('key', 'hashvalue')
+
+    def __init__(self, key):
+        self.key = key
+        self.hashvalue = hash(key)
+
+    def __hash__(self):
+        return self.hashvalue
+
+    def __eq__(self, other):
+        if type(other) is not _HashedKey:
+            return NotImplemented
+        return self.key == other.key
+
+
 def _make_key(args, kwds, typed,
              kwd_mark = (object(),),
              fasttypes = {int, str},
@@ -549,7 +582,7 @@ def _make_key(args, kwds, typed,
             key += tuple(type(v) for v in kwds.values())
     elif len(key) == 1 and type(key[0]) in fasttypes:
         return key[0]
-    return key
+    return _HashedKey(key)
 
 def lru_cache(maxsize=128, typed=False):
     """Least-recently-used cache decorator.
@@ -599,6 +632,15 @@ def lru_cache(maxsize=128, typed=False):
     return decorating_function
 
 def _lru_cache_wrapper(user_function, maxsize, typed, _CacheInfo):
+    typed = bool(typed)
+    if not callable(user_function):
+        raise TypeError("the first argument must be callable")
+    if maxsize is not None:
+        size_type = type(maxsize)
+        maxsize = int.__index__(maxsize)
+        if not -_ssize_max - 1 <= maxsize <= _ssize_max:
+            raise OverflowError(f"cannot fit {size_type.__name__!r} into an index-sized integer")
+        maxsize = max(0, maxsize)
     # Constants shared by all lru cache instances:
     sentinel = object()          # unique object used to signal cache misses
     make_key = _make_key         # build a key from the function arguments
@@ -1136,31 +1178,3 @@ class cached_property:
         return val
 
     __class_getitem__ = classmethod(GenericAlias)
-
-def _warn_python_reduce_kwargs(py_reduce):
-    @wraps(py_reduce)
-    def wrapper(*args, **kwargs):
-        if 'function' in kwargs or 'sequence' in kwargs:
-            import os
-            import warnings
-            warnings.warn(
-                'Calling functools.reduce with keyword arguments '
-                '"function" or "sequence" '
-                'is deprecated in Python 3.14 and will be '
-                'forbidden in Python 3.16.',
-                DeprecationWarning,
-                skip_file_prefixes=(os.path.dirname(__file__),))
-        return py_reduce(*args, **kwargs)
-    return wrapper
-
-reduce = _warn_python_reduce_kwargs(reduce)
-del _warn_python_reduce_kwargs
-
-# The import of the C accelerated version of reduce() has been moved
-# here due to gh-121676. In Python 3.16, _warn_python_reduce_kwargs()
-# should be removed and the import block should be moved back right
-# after the definition of reduce().
-try:
-    from _functools import reduce
-except ImportError:
-    pass
