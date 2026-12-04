@@ -5,6 +5,7 @@
   "test_arith.py",
   "test_astype.py",
   "test_attrs.py",
+  "test_b1080.py",
   "test_budget.py",
   "test_budget_map.py",
   "test_budget_order.py",

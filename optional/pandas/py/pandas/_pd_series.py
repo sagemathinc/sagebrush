@@ -1260,7 +1260,7 @@ class _SeriesILoc(object):
 
     def __setitem__(self, key, value):
         s = self._pd_obj
-        positions, scalar = X.iloc_positions(key, len(s))
+        positions, scalar = X.iloc_positions(key, len(s), writing=True)
         s._pd_set_positions(positions, value)
 
 

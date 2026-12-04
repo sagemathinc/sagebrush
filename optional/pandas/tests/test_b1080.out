@@ -1,0 +1,40 @@
+== iloc-float-list
+[7]
+== iloc-fractional-list
+[7, 7]
+== iloc-float-array
+[7]
+== iloc-float-list-out-of-bounds
+!! IndexError: positional indexers are out-of-bounds
+== iloc-float-scalar
+!! TypeError: Cannot index by location index with a non-integer key
+== iloc-float-column-list
+['b']
+== iloc-float-column-list-out-of-bounds
+!! IndexError: positional indexers are out-of-bounds
+== iloc-float-row
+[[7, 9]]
+== iloc-float-tuple-row-out-of-bounds
+!! IndexError: positional indexers are out-of-bounds
+== iloc-float-list-write
+!! IndexError: only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean arrays are valid indices
+== iloc-bool-index-write
+[100, 9]
+== iloc-bool-index-read
+[7]
+== iloc-object-bool-array-write
+!! IndexError: arrays used as indices must be of integer (or boolean) type
+== iloc-object-float-array-tuple-read
+!! IndexError: .iloc requires numeric indexers, got [0.0]
+== iloc-empty-float-array-write
+!! IndexError: arrays used as indices must be of integer (or boolean) type
+== iloc-float-array-write
+!! IndexError: arrays used as indices must be of integer (or boolean) type
+== iloc-float-list-write-2
+!! IndexError: only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or boolean arrays are valid indices
+== iloc-nan-read
+['IndexError: positional indexers are out-of-bounds', 'RuntimeWarning: invalid value encountered in cast']
+== iloc-inf-read
+['IndexError: positional indexers are out-of-bounds', 'RuntimeWarning: invalid value encountered in cast']
+== iloc-int-list-write
+[7, 100]

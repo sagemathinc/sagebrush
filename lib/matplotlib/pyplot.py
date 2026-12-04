@@ -114,7 +114,82 @@ def _list(v):
     tolist = getattr(v, "tolist", None)
     if tolist is not None:
         v = tolist()
+        if isinstance(v, (int, float)):
+            return [v]
     return [float(t) if not isinstance(t, (list, tuple)) else t for t in v]
+
+
+def _is_sequence(v):
+    """whether v is a sequence to plot's shape check: not a string or bytes (a scalar), not a dict or a read-only
+    view of one (one object, never indexed: a defaultdict gains no key), but anything else with a length and item
+    access; a UserDict or ChainMap too, whose coordinates are its keys, by iteration"""
+    import types
+    return (not isinstance(v, (str, bytes, dict, types.MappingProxyType)) and hasattr(v, "__len__")
+            and hasattr(v, "__getitem__"))
+
+
+def _plot_shape(v):
+    """v's shape as numpy sees it, at least one dimension (plot's x and y), before any conversion; nothing of v
+    is read but its length and its first element"""
+    shape = getattr(v, "shape", None)
+    if shape is not None:
+        return tuple(shape) or (1,)
+    if not _is_sequence(v):
+        return (1,)
+    # (a list, tuple, range, deque or other sequence: its length, then its first element's shape, the first one
+    # iteration gives, so a mapping is never indexed)
+    if len(v) == 0:
+        return (0,)
+    inner = next(iter(v))
+    rest = _plot_shape(inner) if _is_sequence(inner) or getattr(inner, "shape", None) is not None else ()
+    return (len(v),) + rest
+
+
+def _iterable(v):
+    try:
+        iter(v)
+    except TypeError:
+        return False
+    return True
+
+
+def _lim_args(lo, hi, kw, lo_name, hi_name, min_name, max_name):
+    """set_xlim's limits as matplotlib reads them: a pair (any iterable) as the first argument, or xmin/xmax"""
+    # (an iterable pair, as numpy's iterable(): anything iter() accepts but a string; a 0-d array, which iter()
+    # refuses, is one limit)
+    if hi is None and lo is not None and not isinstance(lo, str) and _iterable(lo):
+        lo, hi = lo
+    if kw.get(min_name) is not None:
+        if lo is not None:
+            raise TypeError("Cannot pass both '%s' and '%s'" % (lo_name, min_name))
+        lo = kw[min_name]
+    if kw.get(max_name) is not None:
+        if hi is not None:
+            raise TypeError("Cannot pass both '%s' and '%s'" % (hi_name, max_name))
+        hi = kw[max_name]
+    return lo, hi
+
+
+# (matplotlib.units.ConversionError, a TypeError, without a public module of its own here)
+_ConversionError = type("ConversionError", (TypeError,), {"__module__": "matplotlib.units"})
+
+
+def _limit(v):
+    """an axis limit as matplotlib takes it: a number (a numeric string too, "0" is 0.0), finite"""
+    if v is None:
+        return None
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return v
+    if isinstance(v, str) and not math.isfinite(f):
+        # (a string goes through the axis's units: "inf" is not a value they convert)
+        raise _ConversionError("Failed to convert value(s) to axis units: %r" % (v,))
+    # (matplotlib refuses a nonfinite real number; a 0-d array isn't one: NaN there makes the default view)
+    import numbers
+    if isinstance(v, numbers.Real) and not math.isfinite(f):
+        raise ValueError("Axis limits cannot be NaN or Inf")
+    return f
 
 
 class Line2D:
@@ -302,7 +377,7 @@ def _same_limits(lo, hi, axis):
     if lo is not None and hi is not None and lo == hi:
         import warnings
         warnings.warn("Attempting to set identical low and high %slims makes transformation singular; automatically expanding."
-                      % axis, UserWarning, stacklevel=4)
+                      % axis, UserWarning, stacklevel=5)
 
 
 def _handle_prim(h):
@@ -554,14 +629,26 @@ class Axes:
             groups.append((x, y, fmt))
         out = []
         for x, y, fmt in groups:
+            # (the first dimensions compared before any conversion, as matplotlib: plot(["a", "b"], [1]))
+            if x is not None:
+                sx, sy = _plot_shape(x), _plot_shape(y)
+                if sx[0] != sy[0]:
+                    raise ValueError("x and y must have same first dimension, but have shapes %s and %s" % (sx, sy))
+            # (a dict or a read-only view of one is a single object to numpy, which matplotlib can't make a number
+            # of: its TypeError, never a line of the keys with unequal x and y counts)
+            import types
+            for v in (x, y):
+                if isinstance(v, (dict, types.MappingProxyType)):
+                    raise TypeError("float() argument must be a string or a real number, not '%s'" % type(v).__name__)
+            # (bytes is one categorical value to matplotlib, never its byte values: refused here, in plot)
+            if isinstance(y, bytes) or isinstance(x, bytes):
+                raise NotImplementedError("plotting bytes values (categorical data) is not supported in Sagebrush's matplotlib")
             ys = _list(y)
-            if ys and isinstance(ys[0], (list, tuple)):  # 2-D y: one line per column
-                cols = list(zip(*ys))
-                xs0 = _list(x) if x is not None else list(range(len(ys)))
-                for col in cols:
-                    out.extend(self.plot(xs0, list(col), fmt, **kw))
-                continue
             xs = _list(x) if x is not None else list(range(len(ys)))
+            if ys and isinstance(ys[0], (list, tuple)):  # 2-D y: one line per column
+                for col in zip(*ys):
+                    out.extend(self.plot(xs, list(col), fmt, **kw))
+                continue
             fc, fm, fl = _parse_fmt(fmt)
             color = given = self._color(kw.get("color", kw.get("c", fc)))
             if kw.get("alpha") is not None:
@@ -1144,16 +1231,30 @@ class Axes:
         return cs
 
     def set_xlim(self, left=None, right=None, **kw):
-        if isinstance(left, (tuple, list)):
-            left, right = left
-        self._set_lim("x", left, right, kw.get("auto", False))
+        left, right = _lim_args(left, right, kw, "left", "right", "xmin", "xmax")
+        return self._set_lim("x", left, right, kw.get("auto", False))
 
     def set_ylim(self, bottom=None, top=None, **kw):
-        if isinstance(bottom, (tuple, list)):
-            bottom, top = bottom
-        self._set_lim("y", bottom, top, kw.get("auto", False))
+        bottom, top = _lim_args(bottom, top, kw, "bottom", "top", "ymin", "ymax")
+        return self._set_lim("y", bottom, top, kw.get("auto", False))
 
     def _set_lim(self, a, lo, hi, auto=False):
+        lo, hi = _limit(lo), _limit(hi)
+        # (the limits are made, shared and read back as a whole: if any step fails, every Axes sharing this
+        # axis keeps the limits it had, and the error propagates, so a failed call never leaves the axis
+        # unreadable)
+        saved = [(ax, dict(ax._opts)) for ax in self._group(a)]
+        if all(ax is not self for ax, _ in saved):
+            saved.append((self, dict(self._opts)))
+        try:
+            return self._set_lim_now(a, lo, hi, auto)
+        except BaseException:
+            for ax, opts in saved:
+                ax._opts.clear()
+                ax._opts.update(opts)
+            raise
+
+    def _set_lim_now(self, a, lo, hi, auto=False):
         # (a nonpositive limit of a log axis: matplotlib's warning, and that limit ignored, the view's kept)
         # (a warning for each such limit; then the identical-limits warning, if the limits are now equal)
         if self._opts.get(a + "scale") == "log" and self._opts.get("log_autoscale") != "domain" \
@@ -1161,10 +1262,10 @@ class Axes:
             import warnings
             view = self.get_xlim() if a == "x" else self.get_ylim()
             if lo is not None and lo <= 0:
-                warnings.warn("Attempt to set non-positive %slim on a log-scaled axis will be ignored." % a, UserWarning, stacklevel=3)
+                warnings.warn("Attempt to set non-positive %slim on a log-scaled axis will be ignored." % a, UserWarning, stacklevel=4)
                 lo = view[0]
             if hi is not None and hi <= 0:
-                warnings.warn("Attempt to set non-positive %slim on a log-scaled axis will be ignored." % a, UserWarning, stacklevel=3)
+                warnings.warn("Attempt to set non-positive %slim on a log-scaled axis will be ignored." % a, UserWarning, stacklevel=4)
                 hi = view[1]
         # (an axis inverted by invert_xaxis/invert_yaxis while autoscaled:
         # the limit not given is the view's, as matplotlib's, and the given
@@ -1198,6 +1299,7 @@ class Axes:
             self._opts[a + "max"] = hi
         self._opts.pop("_" + a + "view", None)
         self._sync(a)
+        return self.get_xlim() if a == "x" else self.get_ylim()
 
     def _invert(self, a):
         # (as matplotlib's Axis.set_inverted: limits that were set are
@@ -2157,13 +2259,13 @@ yscale = _forward("set_yscale")
 def xlim(*args, **kw):
     if not args and not kw:
         return gca().get_xlim()
-    gca().set_xlim(*args, **kw)
+    return gca().set_xlim(*args, **kw)
 
 
 def ylim(*args, **kw):
     if not args and not kw:
         return gca().get_ylim()
-    gca().set_ylim(*args, **kw)
+    return gca().set_ylim(*args, **kw)
 
 
 def xticks(ticks=None, labels=None, **kw):
