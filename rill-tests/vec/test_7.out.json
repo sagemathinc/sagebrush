@@ -533,6 +533,12 @@
    "status": 1,
    "stderr": "Error in diff.default(factor(\"a\"), lag = 0) : \n  'lag' and 'differences' must be integers >= 1\nCalls: diff -> diff.default\nExecution halted\n",
    "stdout": "[1] 0\nfactor()\nLevels: a b c\nfactor()\nLevels: a b\n[1] \"a\" \"b\"\n"
+  },
+  {
+   "id": "diff-double-factor-refused",
+   "status": 1,
+   "stderr": "Warning message:\nIncompatible methods (\"Ops.ordered\", \"Ops.factor\") for \"/\" \nError in class(y) <- oldClass(x) : \n  adding class \"factor\" to an invalid object\nCalls: diff -> diff.default -> [ -> [.factor\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/vec/test_7.R",

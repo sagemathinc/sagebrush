@@ -335,6 +335,10 @@ def diff(sess, call, args):
     # names kept empty; R 4.5.3, diff(1:3, lag = 1.5, differences = 2) is integer(0), diff(matrix("x")) character(0))
     reach = (1.0 if lag_v is None else float(lag_v.data[0])) * (1.0 if times_v is None else float(times_v.data[0]))
     if reach >= (dim.data[0] if dim is not None else n):
+        if is_factor(x) and x.type != "integer":
+            # (a factor not stored as integers, as factor arithmetic leaves one, is R's "adding class "factor" to an
+            # invalid object" when x[0] rebuilds it, R 4.5.3; refused)
+            raise NotSupported("diff() of a factor not stored as integers")
         if is_factor(x):
             # (a factor's x[0] keeps its levels and class: factor() with Levels: a b c, R 4.5.3)
             attrs = {"levels": x.attrs["levels"], "class": x.attrs["class"]}
