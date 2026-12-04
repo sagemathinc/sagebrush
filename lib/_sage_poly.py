@@ -1866,10 +1866,21 @@ class Polynomial:
             # ZZ it is not)
             base = self._ring._base
             return base is not ZZ and bool(getattr(base, "is_field", lambda: False)())
-        if self._ring._base is ZZ:
-            # over ZZ the content counts: 4x = 2^2 x is not squarefree (the
-            # second review's R2-POL-F3); over a field it is a unit
-            return all(e == 1 for _, e in self.factor())
+        base = self._ring._base
+        if base is ZZ or base is QQ:
+            # f is squarefree iff gcd(f, f') is a constant (characteristic 0):
+            # one modular gcd in the engine, not a factorization.  Over ZZ the
+            # content counts too: 4x = 2^2 x is not squarefree; over a field
+            # it is a unit.
+            if base is ZZ:
+                c = abs(self.content())
+                if c > 1:
+                    import _sage_integer
+                    if not _sage_integer.is_squarefree(c):
+                        return False
+            if self.degree() <= 0:
+                return True
+            return self.gcd(self.derivative()).degree() == 0
         return all(e == 1 for _, e in self.factor() if isinstance(_, Polynomial))
 
     def squarefree_decomposition(self):
