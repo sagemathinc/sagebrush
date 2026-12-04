@@ -181,3 +181,6 @@ r <- aggregate(rep(s, 20), list(rep(1:10, each = 2)), paste, collapse = "")
 c(nrow(r), nchar(r$x)[1], sum(nchar(r$x)))
 #-- agg-factor-mean
 aggregate(factor(c("a", "b", "a", "b")), list(c(1, 1, 2, 2)), mean)
+#-- agg-fun-alias
+g <- sum
+aggregate(c(1, 2, 3), list(c(1, 1, 2)), g)

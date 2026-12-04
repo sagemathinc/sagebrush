@@ -263,6 +263,12 @@
    "status": 0,
    "stderr": "Warning messages:\n1: In mean.default(X[[i]], ...) :\n  argument is not numeric or logical: returning NA\n2: In mean.default(X[[i]], ...) :\n  argument is not numeric or logical: returning NA\n",
    "stdout": "  Group.1  x\n1       1 NA\n2       2 NA\n"
+  },
+  {
+   "id": "agg-fun-alias",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  Group.1 x\n1       1 3\n2       2 3\n"
   }
  ],
  "file": "rill-tests/df/test_11.R",
