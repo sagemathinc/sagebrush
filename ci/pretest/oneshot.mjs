@@ -31,7 +31,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { masterPlan, mergeTree, planShards } from "./controller.mjs";
+import { jobStates, masterPlan, mergeTree, planShards, unitOf, unitState } from "./controller.mjs";
 import { imageEnv } from "./worker-run.mjs";
 
 export const REPO = "https://github.com/sagemathinc/sagebrush";
@@ -88,7 +88,8 @@ function lane(a, base, i, jobs, tree, extraEnv) {
   if (a.ciLocal) args.push("--ci-local", a.ciLocal);
   // (TMPDIR as an argument too: glibc drops it from the environment of a node with file capabilities)
   args.push("--tmp", tmp);
-  const env = { ...process.env, TMPDIR: tmp, SAGEBRUSH_CPUS: String(Math.max(1, Math.floor(a.cpus / a.lanes))), ...extraEnv };
+  // (one build cache for the run's lanes: they all run this one PR's merge, the only code that ever writes it)
+  const env = { ...process.env, TMPDIR: tmp, SAGEBRUSH_CPUS: String(Math.max(1, Math.floor(a.cpus / a.lanes))), CI_LOCAL_BUILD_CACHE: join(a.work, "build-cache"), ...extraEnv };
   const fd = openSync(logPath, "w");
   return new Promise((resolve) => {
     const child = spawn(process.execPath, args, { cwd: a.work, env, stdio: ["ignore", fd, fd] });
@@ -102,16 +103,14 @@ function lane(a, base, i, jobs, tree, extraEnv) {
   });
 }
 
-// The lanes' results, per job: "pass" (all runs passed), "fail", or absent
-function statuses(results, jobs) {
+// The lanes' results, per unit (lane i ran units[i]): pass, fail, missing or none (controller.mjs unitState); and the
+// seconds per job
+function statuses(results, units) {
   const st = {}, secs = {};
-  for (const r of results) {
-    for (const j of r?.jobs ?? []) {
-      if (!jobs.includes(j.name)) continue;
-      st[j.name] = st[j.name] === "fail" || j.ok !== true ? "fail" : "pass";
-      secs[j.name] = (secs[j.name] ?? 0) + (Number(j.seconds) || 0);
-    }
-  }
+  results.forEach((r, i) => {
+    for (const u of units[i] ?? []) st[u] = unitState(r?.jobs ?? [], u, r?.skipped ?? []);
+    for (const j of r?.jobs ?? []) if ((units[i] ?? []).some((u) => unitOf(u).name === j.name)) secs[j.name] = (secs[j.name] ?? 0) + (Number(j.seconds) || 0);
+  });
   return { st, secs };
 }
 
@@ -137,28 +136,33 @@ export async function run(a, now = Date.now, extraEnv = {}) {
     if (a.ciLocal && !existsSync(a.ciLocal)) throw Object.assign(new Error(`no ${a.ciLocal}`), { why: "ci-local" });
     const plan = masterPlan(base, base, a.master, false, { ciLocal: a.ciLocal ?? null });
     plan.jobs = plan.jobs.filter((j) => !NOT_ALONE.includes(j.name) && !(r.engine === "pinned" && j.name === "engine-wasm"));
-    const shards = planShards(plan, a.lanes, { engineTogether: r.engine === "rebuilt" });
+    // (a job's matrix combinations as units of their own, spread over the lanes, when master's ci-local takes them)
+    const shards = planShards(plan, a.lanes, { engineTogether: r.engine === "rebuilt", split: plan.units === true });
     const all = shards.flatMap((s) => s.jobs);
     const results = await Promise.all(shards.map((s, i) => lane(a, base, i, s.jobs, m.tree, extraEnv)));
     if (results.some((x) => x?.error && x.error !== "conflict")) r.why = `lane: ${results.find((x) => x?.error).error}`;
     const logOf = Object.fromEntries(shards.flatMap((s, i) => s.jobs.map((n) => [n, results[i]?.log])));
-    const { st, secs } = statuses(results, all);
+    const { st, secs } = statuses(results, shards.map((s) => s.jobs));
     // (each failed job once more, alone, in a fresh clone of its own, while the budget lasts)
     const failed = all.filter((n) => st[n] === "fail");
     const again = {};
     for (const [k, n] of failed.entries()) {
       if ((now() - t0) / 60_000 > a.budgetMin) break;
       const x = await lane({ ...a, lanes: 1 }, base, `again-${k}`, [n], m.tree, extraEnv);
-      again[n] = statuses([x], [n]).st[n] ?? "missing";
+      again[n] = statuses([x], [[n]]).st[n] ?? "missing";
     }
-    for (const n of all) {
-      const s = st[n] === "pass" ? "pass" : st[n] === "fail" ? (again[n] === "pass" ? "flaky" : "fail") : "missing";
+    // (each unit's state, a failed one that passed alone flaky, then each job's from its units')
+    const unitStates = Object.fromEntries(all.map((n) => [n, st[n] === "fail" ? (again[n] === "pass" ? "flaky" : "fail") : st[n]]));
+    const byJob = jobStates(unitStates);
+    for (const [n, s] of Object.entries(byJob)) {
       r.jobs[n] = [s, Math.round(secs[n] ?? 0)];
       if (s !== "pass") r[s].push(n);
     }
     r.outcome = r.fail.length || r.missing.length ? "fail" : "pass";
-    r.diag = [...r.fail, ...r.missing].flatMap((n) => tailOf(logOf[n], n).map((l) => `${n} ${l}`)).slice(0, 120);
-    if (r.missing.length === all.length) (r.outcome = "infra"), (r.why ??= "no job ran");
+    // (a job's diagnosis from the lane log of its first unit that failed or is missing)
+    const logOfJob = (n) => logOf[all.find((u) => unitOf(u).name === n && ["fail", "missing"].includes(unitStates[u])) ?? n];
+    r.diag = [...r.fail, ...r.missing].flatMap((n) => tailOf(logOfJob(n), n).map((l) => `${n} ${l}`)).slice(0, 120);
+    if (r.missing.length === Object.keys(byJob).length) (r.outcome = "infra"), (r.why ??= "no job ran");
   } catch (e) {
     r.outcome = "infra";
     // (what failed, in a few plain words: the step, then the error's own first words)

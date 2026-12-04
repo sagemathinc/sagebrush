@@ -46,6 +46,8 @@ try {
     "  bad:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 2\n    steps:\n      - run: test -z \"$TMP_LOG\" || echo \"$TMPDIR\" >> \"$TMP_LOG\"\n      - run: \"false\"\n" +
     // (fails the first time anywhere on this machine, then passes: a clash between lanes, as the night run sees one)
     "  shaky:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 2\n    steps:\n      - run: test -f \"$SHAKY_MARK\" || { touch \"$SHAKY_MARK\"; false; }\n" +
+    // (a matrix job: with this ci-local (units), its combinations are units of their own, spread over the lanes)
+    "  mx:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 2\n    strategy:\n      matrix:\n        x: [a, b, c]\n    steps:\n      - run: test -z \"$MX_LOG\" || echo \"${{ matrix.x }} $TMPDIR\" >> \"$MX_LOG\"\n      - run: test \"${{ matrix.x }}\" != \"$MX_FAIL\"\n" +
     "  mac:\n    runs-on: macos-15\n    steps:\n      - run: \"false\"\n" +
     // (rebuilt only when a PR changes engine/; here it fails, so a rebuild shows)
     "  engine-wasm:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 2\n    steps:\n      - run: \"false\"\n");
@@ -87,7 +89,7 @@ try {
   mkdirSync(marks);
 
   // the plain PR: 2 lanes, a pass, a fail, a flaky job, macOS not planned
-  const r = await O.run(at("plain", 7, plain), Date.now, { SHAKY_MARK: join(marks, "shaky"), TMP_LOG: join(marks, "tmpdirs") });
+  const r = await O.run(at("plain", 7, plain), Date.now, { SHAKY_MARK: join(marks, "shaky"), TMP_LOG: join(marks, "tmpdirs"), MX_LOG: join(marks, "mx") });
   ok(r.outcome === "fail" && r.tree && r.engine === "pinned" && r.lanes === 2, `a PR with a failing job: fail, against the pinned engine (${r.outcome}${r.why ? ", " + r.why : ""})`);
   ok(r.jobs.good?.[0] === "pass" && r.jobs.bad?.[0] === "fail" && r.jobs.shaky?.[0] === "flaky" && !("mac" in r.jobs) && !("engine-wasm" in r.jobs),
     "good passes, bad fails, shaky failed in its lane and passed alone (flaky); macOS and engine-wasm (the engine is pinned) aren't planned");
@@ -103,6 +105,16 @@ try {
   const parses = (t) => { try { return JSON.parse(t); } catch { return null; } };
   const huge = O.resultLine({ ...r, fail: Array.from({ length: 500 }, (_, i) => `job-${i}-${"x".repeat(30)}`) });
   ok(huge.length <= 4000 && parses(huge)?.truncated === true && parses(huge)?.outcome === "fail" && parses(huge)?.head === r.head, "a line still over 4 KB with its name lists cut is whole JSON, outcome and head kept");
+
+  // a matrix job's combinations as units over the lanes: each ran once, and the job is one row
+  const mxLog = readFileSync(join(marks, "mx"), "utf8").trim().split("\n");
+  ok(r.jobs.mx?.[0] === "pass" && mxLog.map((l) => l.split(" ")[0]).sort().join() === "a,b,c", `a matrix job's combinations each ran once, and the job is one row (${mxLog.length} runs)`);
+  const laneLogs = [0, 1].map((i) => readFileSync(join(dir, "work-plain", `lane-${i}.log`), "utf8")).join("\n");
+  ok(/ci-local\.py --only [^\n]*\bmx#0\b/.test(laneLogs) && /ci-local\.py --only [^\n]*\bmx#2\+/.test(laneLogs) && !/ci-local\.py --only [^\n]*\bmx(,|$)/m.test(laneLogs),
+    "with master's ci-local taking units, the lanes are given mx#0, mx#1 and mx#2+, never mx whole");
+  const u = await O.run(at("units", 7, plain, { budgetMin: -1 }), Date.now, { SHAKY_MARK: join(marks, "shaky-u"), MX_FAIL: "b" });
+  ok(u.jobs.mx?.[0] === "fail" && u.fail.includes("mx") && !u.fail.some((n) => n.includes("#")), "one failing combination fails the job, named by the job alone");
+  ok(u.diag.some((l) => l.startsWith("mx ")), "the failing combination's lane log gives the job's diagnosis");
 
   // a zero budget: no second run, so the shaky job is a fail
   const z = await O.run(at("zero", 7, plain, { budgetMin: -1 }), Date.now, { SHAKY_MARK: join(marks, "shaky-zero") });

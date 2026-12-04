@@ -44,6 +44,8 @@ export function imageEnv(file) {
 }
 const SHA = /^[0-9a-f]{40}$/;
 const JOB = /^[a-z0-9][a-z0-9-]*$/;
+// (a job, or a unit of one: job#i or job#i+, which M's ci-local takes when its plan says units)
+const UNIT = /^([a-z0-9][a-z0-9-]*)(?:#[0-9]{1,4}\+?)?$/;
 const GIT_ENV = { GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "/bin/false", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" };
 
 export function parseArgs(argv) {
@@ -60,7 +62,7 @@ export function parseArgs(argv) {
   for (const k of ["repo", "master", "head", "tree", "jobs", "out"]) if (!a[k]) throw new Error(`--${k} is required`);
   for (const k of ["master", "head", "tree"]) if (!SHA.test(a[k])) throw new Error(`--${k} isn't a full sha`);
   a.jobs = a.jobs.split(",");
-  if (!a.jobs.every((j) => JOB.test(j))) throw new Error("--jobs isn't a list of job names");
+  if (!a.jobs.every((j) => UNIT.test(j))) throw new Error("--jobs isn't a list of job names");
   return a;
 }
 
@@ -120,13 +122,15 @@ export function run(a, log = (s) => process.stderr.write(s + "\n")) {
   const pl = spawnSync("python3", ["scripts/ci-local.py", "--list-json", ...(a.long ? ["--long"] : [])], { cwd: a.dir, env: ENV, encoding: "utf8" });
   let have;
   try { have = new Set(JSON.parse(pl.stdout).jobs.map((j) => j.name)); } catch { return log(`ci-local.py --list-json failed: ${String(pl.stderr).trim().split("\n").pop()}`), done("no_plan"); }
-  const jobs = a.jobs.filter((j) => have.has(j));
-  result.absent = a.jobs.filter((j) => !have.has(j));
+  const jobOf = (u) => UNIT.exec(u)[1];
+  const jobs = a.jobs.filter((j) => have.has(jobOf(j)));
+  result.absent = a.jobs.filter((j) => !have.has(jobOf(j)));
   if (!jobs.length) return (result.failed = false), done(null);
   // (beside the clone, named for it: several runs, each with its own clone, may share one parent directory)
   const report = join(a.dir, "..", `${basename(a.dir)}.ci-local-report.json`);
   rmSync(report, { force: true });
   const args = ["scripts/ci-local.py", "--only", jobs.join(","), "--keep-going", "--report-json", report, ...(a.long ? ["--long"] : [])];
+  log(`ci-local.py --only ${jobs.join(",")}`);
   const r = spawnSync("python3", args, { cwd: a.dir, env: ENV, stdio: ["ignore", "inherit", "inherit"] });
   log(`ci-local.py exited ${r.status ?? r.signal}`);
   let rep;
@@ -135,7 +139,9 @@ export function run(a, log = (s) => process.stderr.write(s + "\n")) {
   result.failed = rep.failed !== false || r.status !== 0;
   result.interrupted = typeof rep.interrupted === "string" ? rep.interrupted : null;
   result.unresolved = rep.unresolved == null ? null : String(rep.unresolved);
-  result.jobs = rep.jobs.map((j) => ({ name: String(j.name), ok: j.ok === true, seconds: Number(j.seconds) || 0 }));
+  result.jobs = rep.jobs.map((j) => ({ name: String(j.name), ...(Number.isInteger(j.index) ? { index: j.index } : {}), ok: j.ok === true, seconds: Number(j.seconds) || 0 }));
+  // (the units M's workflow doesn't have, as ci-local skipped them: job#i past a job's last combination)
+  result.skipped = (Array.isArray(rep.skipped) ? rep.skipped : []).map((x) => String(x?.name)).filter((n) => /#[0-9]{1,4}$/.test(n) && UNIT.test(n));
   return done(null);
 }
 
