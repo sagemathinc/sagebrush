@@ -245,4 +245,27 @@ const produced = ci.jobs["wasm-modules"].steps.find((s) => String(s.uses ?? "").
 assert.equal(produced.with.name, "wasm-modules-${{ github.sha }}");
 assert.ok(produced.with["retention-days"] >= 30, "wasm-modules: kept for its readers' re-runs");
 n += 2;
+// ---- a full-ci pull request run on the PR pool tests the pull request on current master, and leaves GitHub's runners
+// to merge groups (Dec 4 2026): every job's checkout is followed by the current-master merge under exactly that
+// condition, the changes job pins master's sha, and the GitHub-hosted and size jobs skip under it
+{
+  const FULL = "github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != ''";
+  const SKIPPED = ["checks", "web-browser", "engine-native", "engine-cpython", "webkit", "engine-nd-neon", "windows-smoke", "size-base", "size-gate"];
+  assert.equal(ci.jobs.changes.outputs.master_sha, "${{ steps.master.outputs.sha }}");
+  const pin = ci.jobs.changes.steps.find((x) => x.id === "master");
+  assert.ok(pin && pin.if === `\${{ ${FULL} }}` && /git ls-remote origin refs\/heads\/master/.test(pin.run), "changes pins master's sha for full-ci pool runs only");
+  for (const [name, job] of Object.entries(ci.jobs)) {
+    const steps = job.steps ?? [];
+    steps.forEach((step, i) => {
+      if (!String(step.uses ?? "").startsWith("actions/checkout@") || name === "changes" || name === "wasm-pins" || step.with?.ref === "${{ github.sha }}") return;
+      const next = steps[i + 1] ?? {};
+      assert.equal(next.uses, "./.github/actions/current-master", `${name}: its checkout is followed by the current-master merge`);
+      assert.equal(next.if, `\${{ ${FULL} }}`, `${name}: the merge only in a full-ci pool run`);
+      assert.equal(next.with?.sha, "${{ needs.changes.outputs.master_sha }}", `${name}: the pinned master`);
+      n += 3;
+    });
+    if (SKIPPED.includes(name)) { assert.ok(String(job.if).endsWith(`&& !(${FULL}) }}`), `${name}: skipped in a full-ci pool run`); n++; }
+    else assert.ok(!String(job.if ?? "").includes(`!(${FULL})`), `${name}: not skipped`);
+  }
+}
 console.log(`ci runners: ${n} checks pass`);
