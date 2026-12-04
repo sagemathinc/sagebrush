@@ -88,6 +88,9 @@ export function touchesEngine(dir, commit) {
 const RUNS_ON = `import json, sys, yaml
 jobs = yaml.safe_load(open(sys.argv[1]))["jobs"]
 print(json.dumps({n: j["runs-on"] for n, j in jobs.items() if isinstance(j.get("runs-on"), str) and "\${{" not in j["runs-on"] and not j["runs-on"].startswith("ubuntu-")}))`;
+const SETUP_PYTHON = `import json, sys, yaml
+jobs = yaml.safe_load(open(sys.argv[1]))["jobs"]
+print(json.dumps(sorted(n for n, j in jobs.items() if any(str(s.get("uses", "")).startswith("actions/setup-python@") for s in j.get("steps", [])))))`;
 export function otherPlatform(labels, platform) {
   return Object.keys(labels).filter((n) => !(platform === "darwin" && /^macos-/.test(labels[n])));
 }
@@ -138,6 +141,8 @@ async function lane(a, key, jobs, commit, port) {
       //  `pip install` steps add what it uses, and nothing another job installed (nbclient's tzdata, say) is there)
       rmSync(venv, { recursive: true, force: true });
       step("venv", "uv", ["venv", "-q", "--seed", "--python", process.env.SAGEBRUSH_TOOLS_PYTHON ?? "3.14", venv], { env });
+      // (and PyYAML, as CI's runners' Python has: scripts/ci-local.py's own tests, in checks, import it)
+      step("PyYAML", "uv", ["pip", "install", "-q", "--python", join(venv, "bin", "python"), "pyyaml==6.0.3"], { env });
       // (the tree's own engine, built once before the lanes, for every job but engine-wasm, which builds it itself
       //  over the pinned one, as on CI)
       if (a.built) {
@@ -151,9 +156,12 @@ async function lane(a, key, jobs, commit, port) {
       logs[job] = jlog;
       say(`--- make test: job ${job} (log: ${jlog})`);
       const jfd = openSync(jlog, "w");
+      // (a job with setup-python gets its fresh venv first on PATH; one without gets the tools' Python, as a CI job
+      //  without it gets the runner image's python3, PyYAML and all)
+      const jenv = a.setupPython?.has(job) ? env : { ...env, VIRTUAL_ENV: process.env.VIRTUAL_ENV ?? "", PATH: process.env.PATH };
       await new Promise((done) => {
-        // (ci-local itself on the tools' Python, which has its PyYAML; the steps get the job's venv first on PATH)
-        const child = spawn(TOOLS_PY, ["scripts/ci-local.py", "--only", job, "--keep-going", "--report-json", report], { cwd: dir, env, stdio: ["ignore", jfd, jfd] });
+        // (ci-local itself on the tools' Python, which has its PyYAML)
+        const child = spawn(TOOLS_PY, ["scripts/ci-local.py", "--only", job, "--keep-going", "--report-json", report], { cwd: dir, env: jenv, stdio: ["ignore", jfd, jfd] });
         child.on("close", done);
         child.on("error", done);
       });
@@ -244,6 +252,10 @@ export async function main(a, now = Date.now) {
   const on = spawnSync("python3", ["-I", "-c", RUNS_ON, ".github/workflows/ci.yml"], { cwd: ROOT, encoding: "utf8" });
   if (on.status !== 0) throw new Error(`ci.yml's runs-on: ${String(on.stderr).trim().split("\n").pop()}`);
   // (and on macOS, the jobs that read Linux's /proc: ci/test-tiers.json's linux_only)
+  // (the jobs with an actions/setup-python step: each gets a fresh venv; the rest the tools' Python)
+  const sp = spawnSync("python3", ["-I", "-c", SETUP_PYTHON, ".github/workflows/ci.yml"], { cwd: ROOT, encoding: "utf8" });
+  if (sp.status !== 0) throw new Error(`ci.yml's setup-python jobs: ${String(sp.stderr).trim().split("\n").pop()}`);
+  a.setupPython = new Set(JSON.parse(sp.stdout));
   const elsewhere = [...otherPlatform(JSON.parse(on.stdout), process.platform), ...(process.platform === "darwin" ? tiers.linux_only ?? [] : [])];
   const { jobs, left } = tierPlan(JSON.parse(pl.stdout), tiers, { tier: a.tier, only: a.only, engine, elsewhere });
   if (engine === "rebuilt") a.built = buildEngine(a, snap.commit);

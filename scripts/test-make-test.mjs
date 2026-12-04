@@ -147,6 +147,25 @@ const want = [[true, ""], [false, ""], [true, ""], [true, ""], [false, "its if: 
   [false, "a CI-only condition: vars.SB_CI_RUNNER != ''"], [false, "a CI-only condition: always() && needs.other.result == 'success'"], [true, ""]];
 ok(JSON.stringify(got) === JSON.stringify(want), `a step's if: evaluated as on GitHub (${cond.stdout.trim().slice(0, 300) || cond.stderr.trim().split("\n").pop()})`);
 
+// ---- GitHub's shells on Linux: none named is bash -e (no pipefail), `shell: bash` (step, job or workflow defaults) is
+// bash --noprofile --norc -eo pipefail
+const sh = spawnSync("python3", ["-I", "-c", `
+import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("cl", sys.argv[1]); cl = importlib.util.module_from_spec(spec); spec.loader.exec_module(cl)
+r = [cl.step_shell({}, {}, {}), cl.step_shell({"shell": "bash"}, {}, {}), cl.step_shell({}, {"defaults": {"run": {"shell": "bash"}}}, {}),
+     cl.step_shell({}, {}, {"defaults": {"run": {"shell": "bash"}}})]
+try:
+    cl.step_shell({"shell": "pwsh"}, {}, {}); r.append("accepted")
+except cl.Unsupported:
+    r.append("refused")
+code, _ = cl.run_step("false | true", "/", {}, 10, shell=cl.step_shell({}, {}, {}))
+r.append(code)
+print(json.dumps(r))
+`, join(ROOT, "scripts/ci-local.py")], { encoding: "utf8" });
+const shr = JSON.parse(sh.stdout.trim().split("\n").pop() || "null");
+const pf = ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c"];
+ok(JSON.stringify(shr) === JSON.stringify([["bash", "-e", "-c"], pf, pf, pf, "refused", 0]), `steps get GitHub's shells; without one, a pipe's early failure doesn't fail the step (${sh.stdout.trim()} ${sh.stderr.trim().split("\n").pop()})`);
+
 // ---- bootstrap.sh: --env and --check run without installing anything, and a bad argument is refused
 const bs = (args, env = {}) => spawnSync("bash", [join(ROOT, "scripts/bootstrap.sh"), ...args], { encoding: "utf8", env: { ...process.env, SAGEBRUSH_SYSTEM_CHECK: "warn", ...env } });
 const empty = mkdtempSync(join(tmpdir(), "make-test-tools-"));
@@ -171,7 +190,7 @@ try {
   mkdirSync(join(chrome, ".."), { recursive: true });
   writeFileSync(chrome, "#!/bin/sh\n", { mode: 0o755 });
   const sum = createHash("sha256").update(readFileSync(join(ROOT, ".github/requirements-ci.txt"))).digest("hex");
-  const at = { node: pins.NODE_VERSION, bun: pins.BUN_VERSION, deno: pins.DENO_VERSION, uv: pins.UV_VERSION, python: pins.PYTHON_VERSION, rust: pins.RUST_TOOLCHAIN, pnpm: pins.PNPM_VERSION, pydeps: sum, chrome: pins.CHROME_VERSION };
+  const at = { node: pins.NODE_VERSION, bun: pins.BUN_VERSION, deno: pins.DENO_VERSION, uv: pins.UV_VERSION, python: pins.PYTHON_VERSION + "+rpath", rust: pins.RUST_TOOLCHAIN, pnpm: pins.PNPM_VERSION, pydeps: sum, chrome: pins.CHROME_VERSION };
   for (const [k, v] of Object.entries(at)) writeFileSync(join(spaced, `.stamp-${k}`), v + "\n");
   const r = bs([], { SAGEBRUSH_TOOLS: spaced, SAGEBRUSH_NEED_GB: "0" });
   const env = spawnSync("bash", ["-c", 'set -u; . "$1" && printf "%s\\n%s\\n%s" "$SAGEBRUSH_TOOLS" "$CHROME" "${PATH%%:*}"', "-", join(spaced, "env.sh")], { encoding: "utf8" });

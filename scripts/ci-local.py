@@ -735,13 +735,25 @@ def lane_port(text):
     return re.sub(r"(?<![0-9])" + CI_PORT + r"(?![0-9])", port, text)
 
 
-def run_step(script, cwd, env, limit, inject=False):
+def step_shell(step, job, wf):
+    """GitHub's shell for a run: step on Linux: `shell: bash` (the step's, else the job's or the workflow's defaults)
+    is bash --noprofile --norc -eo pipefail; none named is bash -e, without pipefail (GitHub's default)."""
+    named = step.get("shell") or ((job.get("defaults") or {}).get("run") or {}).get("shell") \
+        or ((wf.get("defaults") or {}).get("run") or {}).get("shell")
+    if named == "bash":
+        return ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c"]
+    if named is None:
+        return ["bash", "-e", "-c"]
+    raise Unsupported(f"a step's shell this doesn't model: {named}")
+
+
+def run_step(script, cwd, env, limit, inject=False, shell=("bash", "-eo", "pipefail", "-c")):
     """One step's script in its own session, bounded by limit seconds. On a timeout or an interruption everything
     under this process is ended (and checked gone) at once; otherwise what the step leaves runs on into the job's
     later steps, as on CI, and is ended at the job's end. Every wait after an ending is bounded; anything that won't
     end raises Unresolved (inject: the fixtures' CI_LOCAL_FAULT_UNRESOLVED=<job>:step, an injected leftover at the
     timeout, no real process). Returns (code, cleanup note or "")."""
-    p = subprocess.Popen(["bash", "-eo", "pipefail", "-c", script], cwd=cwd, env=env, start_new_session=True,
+    p = subprocess.Popen([*shell, script], cwd=cwd, env=env, start_new_session=True,
                          preexec_fn=as_on_ci)
     STEP_GROUPS.add(p.pid)
     end = time.monotonic() + max(limit, 0.001)
@@ -883,7 +895,8 @@ def run_job(name, job, combo, args, state, index=0, total=1):
             #  mostly leave it unset)
             if lane_port(CI_PORT) != CI_PORT and "SB_URL" not in ours:
                 senv["SB_URL"] = f"http://127.0.0.1:{lane_port(CI_PORT)}/"
-            code, cleanup = run_step(script, cwd, senv, limit, inject=os.environ.get("CI_LOCAL_FAULT_UNRESOLVED") == f"{name}:step")
+            code, cleanup = run_step(script, cwd, senv, limit, inject=os.environ.get("CI_LOCAL_FAULT_UNRESOLVED") == f"{name}:step",
+                                     shell=step_shell(step, job, state["workflow"]))
             # (a step with an id: what it wrote to $GITHUB_OUTPUT is steps.ID.outputs.* for the later ones)
             if step.get("id"):
                 ctx["steps"][str(step["id"])] = read_outputs(gout, before)
@@ -1049,7 +1062,7 @@ def main():
         raise Interrupted(signal.Signals(sig).name)
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGHUP, stop)
-    state = {"sha": sha, "workflow_env": wf.get("env") or {}, "built": None, "engine_ran": False}
+    state = {"sha": sha, "workflow": wf, "workflow_env": wf.get("env") or {}, "built": None, "engine_ran": False}
     report = []
     failed = False
     interrupted = None

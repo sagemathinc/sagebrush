@@ -59,7 +59,7 @@ else
   #  then the fonts and X server the browser tests use)
   need_cmd() { command -v "$1" > /dev/null || { missing+=("$1"); pkgs+=("$2"); }; }
   need_cmd git git; need_cmd curl "curl ca-certificates"; need_cmd unzip unzip; need_cmd xz xz-utils
-  need_cmd make build-essential; need_cmd cc build-essential; need_cmd pkg-config pkg-config; need_cmd Xvfb xvfb
+  need_cmd make build-essential; need_cmd cc build-essential; need_cmd pkg-config pkg-config; need_cmd Xvfb xvfb; need_cmd patchelf patchelf
   libs=$( (ldconfig -p 2> /dev/null || /sbin/ldconfig -p 2> /dev/null) | awk '{print $1}')
   for x in libglib-2.0.so.0:libglib2.0-0 libnspr4.so:libnspr4 libnss3.so:libnss3 libdbus-1.so.3:libdbus-1-3 \
     libatk-1.0.so.0:libatk1.0-0 libatk-bridge-2.0.so.0:libatk-bridge2.0-0 libcups.so.2:libcups2 libexpat.so.1:libexpat1 \
@@ -103,10 +103,10 @@ have node "$NODE_VERSION" || todo+=(node)
 have bun "$BUN_VERSION" || todo+=(bun)
 have deno "$DENO_VERSION" || todo+=(deno)
 have uv "$UV_VERSION" || todo+=(uv)
-have python "$PYTHON_VERSION" || todo+=(python)
+have python "$PYTHON_VERSION+rpath" || todo+=(python)
 have rust "$RUST_TOOLCHAIN" || todo+=(rust)
 have pnpm "$PNPM_VERSION" || todo+=(pnpm)
-{ have pydeps "$(sha256 .github/requirements-ci.txt)" && have python "$PYTHON_VERSION"; } || todo+=(pydeps)
+{ have pydeps "$(sha256 .github/requirements-ci.txt)" && have python "$PYTHON_VERSION+rpath"; } || todo+=(pydeps)
 have chrome "$CHROME_VERSION" || todo+=(chrome)
 # (a whole build is tens of GB: cargo's target, the browsers, the pnpm store; said now, not halfway)
 free_gb() { df -Pk "$1" | awk 'NR == 2 {print int($4 / 1048576)}'; }
@@ -181,13 +181,18 @@ for t in ${todo[@]+"${todo[@]}"}; do
         curl -fsSL --retry 3 -o "$f" "https://github.com/actions/python-versions/releases/download/$CI_PYTHON_RELEASE/$f"
         [ "$(sha256 "$f")" = "$want" ] || { echo "bootstrap: sha256 mismatch for $f" >&2; rm -f "$f"; exit 1; }
         mkdir -p "$T/python-ci" && tar -xzf "$f" -C "$T/python-ci" && rm -f "$f"
+        # (its RUNPATH is the toolcache's /opt/hostedtoolcache/...: made relative, so the interpreter finds its
+        #  libpython wherever it's unpacked, even in a child whose environment was scrubbed of LD_LIBRARY_PATH)
+        [ "$os" = Darwin ] || for b in "$T"/python-ci/bin/python3*; do
+          [ -f "$b" ] && ! [ -L "$b" ] && file -b "$b" | grep ELF > /dev/null && patchelf --set-rpath '$ORIGIN/../lib' "$b"
+        done
         ci_python_lib
         "$T/bin/uv" venv -q --seed --python "$T/python-ci/bin/python3" "$T/py"
       else
         UV_PYTHON_INSTALL_DIR="$T/python" "$T/bin/uv" python install "$PYTHON_VERSION"
         UV_PYTHON_INSTALL_DIR="$T/python" "$T/bin/uv" venv -q --seed --python "$PYTHON_VERSION" "$T/py"
       fi
-      stamp python "$PYTHON_VERSION"; rm -f "$T/.stamp-pydeps" ;;
+      stamp python "$PYTHON_VERSION+rpath"; rm -f "$T/.stamp-pydeps" ;;
     rust)
       fetch "https://static.rust-lang.org/rustup/dist/$TRIPLE/rustup-init" "https://static.rust-lang.org/rustup/dist/$TRIPLE/rustup-init.sha256" rustup-init
       chmod 0755 rustup-init
