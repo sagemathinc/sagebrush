@@ -774,19 +774,6 @@ def _in_outer(err):
     return err
 
 
-def _dim_method(sess, v):
-    """Whether a `dim<-` method is defined for one of v's classes: R's dim(robj) <- ... in outer() dispatches to
-    it (Rill doesn't, so outer() refuses such a value)."""
-    cls = (v.attrs or {}).get("class")
-    for c in (cls.data if cls is not None else ()):
-        try:
-            sess._lookup("dim<-." + c)
-        except (RError, NotSupported):
-            continue
-        return True
-    return False
-
-
 def outer(sess, call, args):
     """outer(X, Y, FUN = "*", ...), as R's closure computes it: "*" as tcrossprod(as.vector(X), as.vector(Y));
     any other FUN, a function's name (match.fun), on X and Y each extended to the product of their lengths, with
@@ -897,10 +884,10 @@ def _outer_apply(sess, f, name, fun_call, x, y, xr, yr, extra, nx, ny, xn, yn):
                                 (None, Lang(sym("c"), [(None, sym("dX")), (None, sym("dY"))]))])
     if r is NULL:
         raise _in_outer(RError("attempt to set an attribute on NULL", dim_call))
-    if isinstance(r, RList) and len(r) != nx * ny and not _dim_method(sess, r):
-        # (a list whose length doesn't fit: R's dim<- error, as for a vector; outer(1, 1, eigen))
-        raise _in_outer(RError("dims [product %d] do not match the length of object [%d]" % (nx * ny, len(r)),
-                               dim_call))
+    if name == "eigen" and isinstance(r, RList):
+        # (R's dim(robj) <- c(dX, dY) on eigen's list, which may dispatch to a dim<- method: an error tryCatch()
+        # can catch, as it caught track/r's missing eigen; supporting it is #3593)
+        raise _in_outer(RError("Sagebrush's R doesn't support outer(FUN = eigen) yet"))
     if not isinstance(r, RVector):
         raise NotSupported("outer() whose FUN returns this kind of value")
     if len(r.data) != nx * ny:
