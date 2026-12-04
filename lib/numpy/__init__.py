@@ -1979,6 +1979,29 @@ def _normalize_axis_index(axis, ndim, msg_prefix=None):
     return axis % ndim
 
 
+def _axis_arg(axis):
+    # (as NumPy's C axis argument, PyArray_AxisConverter: None as given; a bool is no axis; an array only as an
+    # integer scalar; anything else through __index__, in a C long and then a C int)
+    if axis is None:
+        return None
+    if isinstance(axis, (_builtins.bool, bool_)):
+        raise TypeError("an integer is required for the axis")
+    if isinstance(axis, ndarray):
+        if axis.ndim != 0 or axis.dtype.kind not in "iu":
+            raise TypeError("only integer scalar arrays can be converted to a scalar index")
+        axis = axis.item()
+    try:
+        axis = _operator.index(axis)
+    except TypeError:
+        t = type(axis)
+        raise TypeError("'%s' object cannot be interpreted as an integer" % (t.__name__ if t.__module__ == "builtins" else t.__module__ + "." + t.__name__)) from None
+    if not -2 ** 63 <= axis < 2 ** 63:
+        raise OverflowError("Python int too large to convert to C long")
+    if not -2 ** 31 <= axis < 2 ** 31:
+        raise ValueError("integer won't fit into a C int")
+    return axis
+
+
 def _normalize_axis_tuple(axis, ndim, argname=None, allow_duplicate=False):
     # (as NumPy's normalize_axis_tuple: each axis normalized; an axis named twice refused unless allowed)
     if type(axis) not in (tuple, list):
@@ -3335,7 +3358,7 @@ def atleast_3d(*arys):
 
 def concatenate(arrays, axis=0, out=None, dtype=None):
     # (each as given: a Python number stays one, which doesn't promote with strings)
-    r = _np.concatenate(list(arrays), axis)
+    r = _np.concatenate(list(arrays), _axis_arg(axis))
     if dtype is not None:
         r = r.astype(dtype)
     return _out(r, out)
@@ -3421,7 +3444,7 @@ def take(a, indices, axis=None):
     if axis is None:
         return a.ravel()[ind]
     idx = [slice(None)] * a.ndim
-    idx[_normalize_axis_index(_operator.index(axis), a.ndim)] = ind  # (a float in index's own words, as NumPy's C take)
+    idx[_normalize_axis_index(_axis_arg(axis), a.ndim)] = ind
     return a[tuple(idx)]
 
 
