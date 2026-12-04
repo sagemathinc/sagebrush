@@ -470,7 +470,13 @@ def _foreign_nf_ring(o, B):
         k = P.base_ring()
     except Exception:
         return False
-    return k is not P and _number_field(k) and _foreign_field(k, B)
+    if k is P or not _number_field(k) or not _foreign_field(k, B):
+        return False
+    # (a zero element converts, as on master: u / L['u'](0) is a ZeroDivisionError)
+    try:
+        return not o.is_zero()
+    except Exception:
+        return True
 
 
 def _foreign_field(K, B):

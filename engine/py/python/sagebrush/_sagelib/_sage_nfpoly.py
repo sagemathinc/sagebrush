@@ -753,6 +753,14 @@ class Polynomial_nf:
         import _sage_nf
         if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not self._ring._base:
             return NotImplemented
+        # (nor anything over another number field, a series over K say: its
+        # rational coefficients would convert, as master never did)
+        try:
+            k = b.parent().base_ring()
+        except Exception:
+            k = None
+        if k is not None and k is not self._ring._base and type(k).__name__.startswith("NumberField"):
+            return NotImplemented
         import _sage_frac
         return _sage_frac.FractionFieldElement(self._ring(b), self)
 

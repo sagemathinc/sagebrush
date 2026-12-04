@@ -85,3 +85,7 @@ for what, f in [("u / S(0)", lambda: PowerSeriesRing(QQ, 'u').gen() / S(0)), ("u
         print(what, "no error")
     except ZeroDivisionError:
         print(what, "ZeroDivisionError")
+# a series over K divided by a polynomial over L: refused, as Sage
+uK = PowerSeriesRing(K, 'u').gen()
+refused(lambda: uK / P.gen(), 'uK / P.gen()')
+refused(lambda: uK / P(3), 'uK / P(3)')
