@@ -167,7 +167,7 @@ test("a double tap (two Ctrl-C 50 ms apart) is one press: one KeyboardInterrupt,
   assert.equal(r.ended?.code, 0, r.out);
 });
 
-test("a deliberate second Ctrl-C, 350 ms after the first was seen, raises again in the except handler, as CPython's", { skip: !hasScript && "no script(1)", timeout: 90000 }, async () => {
+test("a deliberate second Ctrl-C, 200 ms after the first was seen, raises again in the except handler, as CPython's", { skip: !hasScript && "no script(1)", timeout: 90000 }, async () => {
   const r = await prompt([], [
     { until: />>> $/, ms: 30000 },
     { send: "import time\r" },
@@ -176,7 +176,7 @@ test("a deliberate second Ctrl-C, 350 ms after the first was seen, raises again 
     { send: "exec(\"try:\\n time.sleep(3)\\nexcept KeyboardInterrupt:\\n print('in the handler'); time.sleep(1.5); print('slept through')\")\r" },
     { wait: 700 },
     { press: true },
-    { wait: 350 },
+    { wait: 200 },
     { press: true },
     { until: /KeyboardInterrupt\n>>> $/ },
     { send: "exit()\r" },
