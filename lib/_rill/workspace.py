@@ -46,7 +46,7 @@ def _flag(v, what):
 def _frame(sess):
     """The environment ls, rm and exists(inherits = FALSE) act on: the innermost with() environment, else the
     global one (rill-tests/env/test_2.R)."""
-    return sess.scopes[-1][0] if sess.scopes else sess.globals
+    return sess.scopes[-1][0] if sess.scopes else sess._bindings(sess.frame)
 
 
 def ls(sess, call, args):
@@ -93,10 +93,12 @@ def _remove(sess, call, args, todo):
             todo.append(e.data[0])
         else:
             raise RError("... must contain names or character strings", call)
-    env = _frame(sess)
+    bindings = _frame(sess)
     for n in todo:
-        if n in env:
-            del env[n]
+        if n in bindings:
+            del bindings[n]
+            if sess.frame is not None and not sess.scopes:
+                sess.frame.missing.discard(n)
         else:
             sess.warn("object '%s' not found" % n, call)
 
@@ -121,7 +123,8 @@ def exists(sess, call, args):
         raise RError("invalid first argument", call)
     # (every builtin is one of R's base names, so NAMES covers them)
     env = _frame(sess)
-    found = n in env or (inherits and (any(n in scope for scope, _ in sess.scopes) or n in sess.globals
+    binding, _ = sess._binding(n, sess.frame)
+    found = n in env or (inherits and (binding is not None or any(n in scope for scope, _ in sess.scopes) or n in sess.globals
                                        or n in NAMES or n in DATASETS or n in sess.values))
     return RVector("logical", [found])
 
