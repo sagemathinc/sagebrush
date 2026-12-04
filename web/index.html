@@ -531,7 +531,7 @@ the Agents pane's frame of the LaTeX editor, /?tex=&embed=1, which is the editor
 <section id="landing" aria-label="About Sagebrush">
   <h2 class="lhead"><span>Sagebrush</span> · Math ecosystems, rewritten to run anywhere</h2>
   <p class="ltag">A lightweight, open-source rewrite of the most-used parts of Python, LaTeX, Magma, MATLAB, R and Mathematica-style symbolic math, with research mathematics at its core. Built for AI agents and the people they work with, on Mac, Windows, Linux, in the browser and on your phone.</p>
-  <nav class="links" aria-label="Site"><a href="/blog/">Blog</a><a href="/articles/">How it is built</a><a href="/atlas/">Atlas of modular forms</a><a href="https://github.com/sagemathinc/sagebrush">Source on GitHub</a><a href="/llms.txt">llms.txt (for agents)</a></nav>
+  <nav class="links" aria-label="Site"><a href="/blog/">Blog</a><a href="/articles/">How it is built</a><a href="https://github.com/sagemathinc/sagebrush">Source on GitHub</a><a href="/llms.txt">llms.txt (for agents)</a></nav>
   <div class="start" role="group" aria-label="Start">
     <button class="primary" data-start="open">Open your notebook</button>
     <button data-start="new">New notebook</button>
@@ -546,6 +546,7 @@ the Agents pane's frame of the LaTeX editor, /?tex=&embed=1, which is the editor
         <ul>
           <li><a href="/articles/notebook/01-how-cells-run">How the notebook runs cells</a></li>
           <li><a href="/articles/groebner/">Gröbner bases and polynomials</a></li>
+          <li><a href="/articles/lll/">Lattice reduction (LLL)</a></li>
           <li><a href="/articles/number-theory/">Number theory engines</a></li>
           <li><a href="/articles/foundations/">Foundations</a></li>
         </ul>
@@ -846,7 +847,7 @@ import { shareStatus, signInUrl, uploadCollection, AttemptError } from "./share-
 import { createShareDialog } from "./share-client/dialog.ts";
 import { docsHref } from "./docs-link.ts";
 import { createDownloadDialog } from "./share-client/download.ts";
-import { Workspace, migrate, freePath, safeName, splitExt, nameOf, parentOf, LIMITS, askToKeep, startMigrator, showReloadNotice, showLossNotice, showBusyNotice, SyncOwner, registerJournalWriter, DocSync, readJournal, docSyncAllowed, untilAllowed, enableDocSync, docSyncChannel, DOC_SYNC_RELOAD } from "./workspace/index.ts";
+import { Workspace, migrate, freePath, safeName, splitExt, nameOf, parentOf, LIMITS, askToKeep, startMigrator, showReloadNotice, showLossNotice, showBusyNotice, SyncOwner, registerJournalWriter, DocSync, pageDocKeys, readJournal, docSyncAllowed, untilAllowed, enableDocSync, docSyncChannel, DOC_SYNC_RELOAD } from "./workspace/index.ts";
 import { mountBrowser } from "./workspace/browser.ts";
 import { mountAccount } from "./workspace/account.ts";
 // (the LaTeX editor's entry; a build without it takes this line out before bundling: web/build.ts)
@@ -5200,6 +5201,9 @@ async function selftest(path) {
     await until(() => kernel.ready, 60000);
     // (which interpreter ran it, in the app's log, not the report: the engine subprocess's, or this page's own worker)
     console.log("interpreter: " + (kernel.worker instanceof NativeWorker && kernel.worker.native ? "the engine subprocess's" : "the page's own worker"));
+    // (and the engine it loaded, in the app's log: native when the app ships a native engine, else wasm; run.mjs judges it)
+    if (kernel.worker instanceof NativeWorker && kernel.worker.native)
+      console.log("engine backend: " + (await new Promise((resolve) => { let t = ""; kernel.execute("import sagebrush\nprint(sagebrush.engine_info()['backend'])", { mode: nb.mode }, { start() {}, out(x) { t += x; }, display() {}, interact() {}, clear() {}, done() { resolve(t.trim()); }, stopped(m) { resolve("(stopped) " + (t + (m || "")).trim()); }, skipped() { resolve("(not run)"); } }); })));
     await nb.runAll();
     await until(() => !cells().some((c) => /\*/.test(c.n.textContent)), 120000);
     const out = cells().map((c) => c.out.textContent).join("\n");
@@ -5340,25 +5344,14 @@ const wsReady = (async () => {
       const d = await desktopModule(), invoke = (c, a) => TAURI.core.invoke(c, a);
       // (one queue for this page's reads and writes of grants.json, each merged with what it last saw: grants-file.ts)
       const grantsFile = d.grantsSync(w, invoke);
-      if (await grantsFile.restore()) { for (const [doc, x] of kernels) { permRev.set(doc, revOf(doc) + 1); x.policyChanged?.(); } if (current.id) filesShown(); }
-      grantsKept = d.keepGrants(w, invoke, (f) => perms.onChange(f), undefined, undefined, grantsFile);
-      // (another window of the app wrote grants.json, #1541: merged in, so what it took back is gone here too)
+      // (another window of the app wrote grants.json, #1541: merged in, so what it took back is gone here too. The
+      // listener first, waited for, then grants.json read and read again; until then, and while either fails, every
+      // grant here is set aside: grants-file.ts startGrants)
       const me = window.__TAURI_INTERNALS__?.metadata?.currentWebview?.label;
-      // (one that can't be read: every grant here set aside until it can, tried again every 5 s: grants-file.ts
-      // reconcileGrants)
-      let again = null;
-      const reconcile = async () => {
-        clearTimeout(again);
-        again = null;
-        try {
-          const r = await d.reconcileGrants(grantsFile, perms);
-          if (r.changed) { for (const [doc, x] of kernels) { permRev.set(doc, revOf(doc) + 1); x.policyChanged?.(); } if (fbReq?.doc !== undefined) filesBar(false); if (current.id) filesShown(); }
-          // (this page's own changes grants.json hasn't yet: written, over what was just merged)
-          if (r.ahead) grantsKept.changed();
-          if (r.failed) again = setTimeout(reconcile, 5000);
-        } catch (e) { console.warn("grants.json:", e); }
-      };
-      TAURI.event.listen("sb-grants-changed", (ev) => { if (me && ev?.payload?.from !== me) void reconcile(); }).catch((e) => console.warn("grants.json:", e));
+      const told = () => { for (const [doc, x] of kernels) { permRev.set(doc, revOf(doc) + 1); x.policyChanged?.(); } if (fbReq?.doc !== undefined) filesBar(false); if (current.id) filesShown(); };
+      const started = d.startGrants(grantsFile, perms, (f) => TAURI.event.listen("sb-grants-changed", (ev) => { if (me && ev?.payload?.from !== me) f(); }), { changed: told, ahead: () => grantsKept?.changed() });
+      await started.ready;
+      grantsKept = d.keepGrants(w, invoke, (f) => perms.onChange(f), undefined, undefined, grantsFile, started.done);
       // (in the quit's and the leave's barrier, as the settings' flush is: disk-mirror.ts keepAll)
       window.__sbGrantsFlush = () => grantsKept.flush();
     } catch (e) { console.warn("grants.json:", e); }
@@ -5422,8 +5415,10 @@ const docSyncReady = (async () => {
   if (!(await allowed(20_000))) await untilAllowed({ onChange: (f) => owner.onChange(f), running: () => owner.clientRunning(0), allowed: () => allowed(0) });
   return (await enableDocSync({
     loadHistory,
-    // (a document's changes stored from another device: its Files entry's last-modified time, here too)
-    makeDocs: () => new DocSync({ onPage: (p) => void ws?.touch(p.doc, p.at).catch(() => {}) }),
+    // (a document's changes stored from another device: its Files entry's last-modified time, here too; and the
+    // account's end-to-end keys, read now, from the client the owner started (web/workspace/doc-keys.ts): every patch
+    // then sealed on the wire)
+    makeDocs: () => new DocSync({ onPage: (p) => void ws?.touch(p.doc, p.at).catch(() => {}), keys: pageDocKeys(owner) }),
     makeChannel: () => (typeof BroadcastChannel === "function" ? new BroadcastChannel(docSyncChannel(w.ws.name)) : null),
     register: registerJournalWriter,
     setReadOnly: (ro) => nb.setReadOnly(ro),
@@ -6245,9 +6240,10 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
     // (a quit, or the window closed: the notebook's save, the settings and every change on disk first)
     if (desktopApp()) desktopModule().then((d) => d.drainOnQuit({ mirror: () => diskMirror, invoke: (c, a) => TAURI.core.invoke(c, a), listen: (ev, f) => TAURI.event.listen(ev, f), freeze: () => nb.setReadOnly(true), flushEditor: () => nb.saved() })).catch((e) => console.warn("quit:", e));
     const persist = st && desktopApp() && await TAURI.core.invoke("selftest_persist");
-    // (a window after the first runs a self-test only as the two-window probe's second window, persist-probe.ts)
+    // (a window after the first runs a self-test only as the two-window probe's, or the signer probe's, second window,
+    // persist-probe.ts)
     const later = (window.__TAURI_INTERNALS__?.metadata?.currentWebview?.label ?? "main") !== "main";
-    if (persist && (!later || persist.startsWith("windows:"))) desktopModule().then((d) => d.persistProbe(persist, { ws: () => wsReady.then(() => ws), mirror: () => diskMirror, invoke: (c, a) => TAURI.core.invoke(c, a), grant: (doc, folder) => perms.grant(doc, "write", folder).ok, trees: (doc) => perms.writeTrees(doc), grantsSaved: () => grantsKept?.flush() }));
+    if (persist && (!later || persist.startsWith("windows:") || persist.startsWith("signer:"))) desktopModule().then((d) => d.persistProbe(persist, { ws: () => wsReady.then(() => ws), mirror: () => diskMirror, invoke: (c, a) => TAURI.core.invoke(c, a), grant: (doc, folder) => perms.grant(doc, "write", folder).ok, trees: (doc) => perms.writeTrees(doc), grantsSaved: () => grantsKept?.flush() }));
     else if (st && !later) selftest(st);
   }
   // (however the start ends, an error included, Share stops waiting for it)
