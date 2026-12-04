@@ -16,6 +16,7 @@ import numpy as np
 import scipy.special as _sc
 
 _NAN = float("nan")
+_INF = float("inf")
 _EPS = 2.220446049250313e-16
 
 
@@ -639,10 +640,20 @@ def describe(a, axis=0, ddof=1, bias=True, nan_policy="propagate"):
     mins = _out([float(np.min(r)) for r in rows], shape)
     maxs = _out([float(np.max(r)) for r in rows], shape)
     means = _out([float(np.mean(r)) for r in rows], shape)
-    vars_ = _out([float(np.var(r, ddof=ddof)) for r in rows], shape)
+    vars_ = _out([_var(r, ddof) for r in rows], shape)
     sk = skew(arr.reshape(-1) if axis is None else np.moveaxis(arr, -1, 0), axis=0, bias=bias, nan_policy=nan_policy)
     ku = kurtosis(arr.reshape(-1) if axis is None else np.moveaxis(arr, -1, 0), axis=0, bias=bias, nan_policy=nan_policy)
     return DescribeResult(n, (mins, maxs), means, vars_, sk, ku)
+
+
+def _var(r, ddof):
+    """SciPy's describe variance: the second central moment times n / (n - ddof), so a ddof of n is inf (nan
+    for a constant slice) and a larger ddof is negative (-0.0 for a constant slice)"""
+    m2 = float(np.mean((r - np.mean(r)) ** 2))
+    if ddof == 0:
+        return m2
+    n = r.size
+    return m2 * (n / (n - ddof) if n != ddof else _INF)
 
 
 def _describe_masked(arr, shape, ddof, bias):
@@ -702,6 +713,9 @@ def zscore(a, axis=0, ddof=0, nan_policy="propagate"):
     else:
         mn = np.mean(arr, axis=axis, keepdims=True)
         sd = np.std(arr, axis=axis, ddof=ddof, keepdims=True)
+        # (no degrees of freedom left (count <= ddof): SciPy's std is nan, not NumPy's inf)
+        if (arr.size if axis is None else arr.shape[axis]) - ddof <= 0:
+            sd = np.full_like(sd, _NAN)
     with np.errstate(divide="ignore", invalid="ignore"):
         return (arr - mn) / sd
 
