@@ -62,9 +62,10 @@ function nativeChoice(io) {
 }
 
 /** The real io: this process, process.report's glibc, native-pins.json beside the launcher's package, and the
- * platform package's directory as Node would resolve it from here. */
-function realIo() {
-  const path = require("node:path"), fs = require("node:fs");
+ * platform package's directory as Node would resolve it from here. `fs` is for tests (a seam between check and
+ * change). */
+function realIo(fs = require("node:fs")) {
+  const path = require("node:path");
   return {
     platform: process.platform,
     arch: process.arch,
@@ -76,16 +77,21 @@ function realIo() {
       try { return JSON.parse(fs.readFileSync(path.join(__dirname, "..", "native-pins.json"), "utf8")); } catch { return null; }
     },
     tighten(file) {
-      // (no-follow; group- or other-writable, as the loader refuses it: this user's file loses those bits, anyone
+      // (one no-follow, non-blocking fd: the inode checked is the inode changed, so a symlink swapped in can't be;
+      //  group- or other-writable, as the loader refuses it: this user's file loses only those two bits, anyone
       //  else's is left alone and said)
+      let fd = -1;
       try {
-        const st = fs.lstatSync(file);
+        fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+        const st = fs.fstatSync(fd);
         if (!st.isFile() || (st.mode & 0o022) === 0) return null;
         if (typeof process.getuid !== "function" || st.uid !== process.getuid()) return "the native engine is writable by others (not this user's file)";
-        fs.chmodSync(file, st.mode & 0o755);
+        fs.fchmodSync(fd, st.mode & ~0o022 & 0o7777);
         return null;
       } catch (e) {
         return `the native engine's mode could not be checked (${e?.code ?? e})`;
+      } finally {
+        if (fd >= 0) try { fs.closeSync(fd); } catch {}
       }
     },
     resolve(name) {

@@ -4,6 +4,7 @@
 // and pins (scripts/native-packages.mjs). Reviewed with it: SEC A on #3437 and #3764.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import * as fs from "node:fs";
 import { chmodSync, copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync, mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -68,8 +69,39 @@ assert.match(why(nativeChoice(io({ tighten: () => "the native engine is writable
   assert.equal(statSync(f).mode & 0o777, 0o640); n++;
   chmodSync(f, 0o666);
   symlinkSync(f, join(d, "link.node"));
-  assert.equal(realIo().tighten(join(d, "link.node")), null); n++;
+  // (a symlink in sagebrush.node's place is never chmodded: O_NOFOLLOW refuses it, so the reason, and its target,
+  //  say a 0600 key or a 0666 file, keeps its mode)
+  assert.match(realIo().tighten(join(d, "link.node")), /could not be checked \(ELOOP\)/); n++;
   assert.equal(statSync(f).mode & 0o777, 0o666, "a symlink's target is not touched"); n++;
+  const key = join(d, "key");
+  writeFileSync(key, "k", { mode: 0o600 });
+  chmodSync(key, 0o600);
+  symlinkSync(key, join(d, "key.node"));
+  assert.ok(realIo().tighten(join(d, "key.node"))); n++;
+  assert.equal(statSync(key).mode & 0o777, 0o600); n++;
+  // a symlink swapped in between the check and the change (the seam: right after fstat) can't redirect it: the
+  // fd's own inode loses its write bits, and the link's target, a 0600 key, keeps its mode (SEC C1 on 3128bf97)
+  const victim = join(d, "victim.node");
+  writeFileSync(victim, "x");
+  chmodSync(victim, 0o664);
+  chmodSync(key, 0o600);
+  const swapFs = { ...fs, fstatSync(fd) {
+    const st = fs.fstatSync(fd);
+    rmSync(victim);
+    symlinkSync(key, victim);
+    return st;
+  } };
+  assert.equal(realIo(swapFs).tighten(victim), null); n++;
+  assert.equal(statSync(key).mode & 0o777, 0o600); n++;
+  // another user's file (the seam: fstat says another uid) is left as it is, and said
+  chmodSync(f, 0o664);
+  const otherFs = { ...fs, fstatSync: (fd) => Object.assign(fs.fstatSync(fd), { uid: process.getuid() + 1 }) };
+  assert.match(realIo(otherFs).tighten(f), /not this user's file/); n++;
+  assert.equal(statSync(f).mode & 0o777, 0o664); n++;
+  // only the write bits go: setgid and the read/execute bits stay
+  chmodSync(f, 0o2775);
+  assert.equal(realIo().tighten(f), null); n++;
+  assert.equal(statSync(f).mode & 0o7777, 0o2755); n++;
   assert.match(realIo().tighten(join(d, "missing.node")), /could not be checked \(ENOENT\)/); n++;
   rmSync(d, { recursive: true });
 }
