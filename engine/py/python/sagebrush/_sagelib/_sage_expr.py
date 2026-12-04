@@ -51,7 +51,11 @@ def _is_poly(v):
     return hasattr(v, "_c") and hasattr(v, "variable_name") and hasattr(v, "_ring")
 
 
+_SYM_NAMES = set()   # every symbol name the session made (solve(True)'s constants avoid them)
+
+
 def _sym_s(name):
+    _SYM_NAMES.add(name)
     return "s%d:%s" % (len(name.encode()), name)
 
 
@@ -5936,8 +5940,10 @@ def solve(f, *args, **kw):
         if vs:
             cs = []
             # (a fresh name: never one of the unknowns, so solve(True, c1, y) doesn't give c1 == c1, nor a
-            # variable an assumption names, whose facts it would inherit)
+            # variable an assumption names, whose facts it would inherit, nor any symbol the session made: c3
+            # would be the user's c3)
             taken = {str(v) for v in vs} | {n for r in _ASSUMPTIONS if isinstance(r, Expression) for n in r._names()}
+            taken |= _SYM_NAMES
             taken |= {str(r._v) for r in _ASSUMPTIONS if isinstance(r, _Feature)}
             for v in vs:
                 _ARBITRARY[0] += 1
