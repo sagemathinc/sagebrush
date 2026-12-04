@@ -2174,7 +2174,7 @@ async function route(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response | 
     if (p === "/auth/callback" && m === "GET") return workosCallback(req, env, ctx);
     // (the grant routes, Sagebrush's own admins: same-origin for a write, then grants.ts's checks in order)
     if (p === "/api/admin/grants" || p.startsWith("/api/admin/grants/")) {
-      if (m !== "GET" && !sameSite(req)) return err(403, "cross-site request");
+      // (same-origin is grants.ts's check, after the route and the session, as its order says)
       const g = await handleGrantsAdmin(req, url, env.SHARE_DB, env.SAGEBRUSH_ADMINS, {
         session: async (q) => {
           const r = await sessionResult(q, env, ctx);
@@ -2182,6 +2182,7 @@ async function route(req: Request, env: ShareEnv, ctx: Ctx): Promise<Response | 
         },
         now: () => Date.now(),
         sha256Hex,
+        sameSite,
       });
       if (g) return g;
     }

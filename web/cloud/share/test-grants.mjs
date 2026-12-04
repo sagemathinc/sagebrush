@@ -331,7 +331,7 @@ const admin = await sessionFor(mf, db, ADMIN, 1000);
   const ADMINX = "afafafaf-afaf-4faf-8faf-afafafafafaf";
   await db.prepare("INSERT OR IGNORE INTO accounts (account_id, created, last_login) VALUES (?1, 1, 1)").bind(ADMINX).run();
   // (the session the checks saw, then deleted, as the admin's purge deletes it in its first batch)
-  const deps = { session: async () => ({ kind: "ok", id: ADMINX, session: "f".repeat(64), reauthMs: Date.now() }), now: () => Date.now(), sha256Hex: async (x) => sha(x) };
+  const deps = { session: async () => ({ kind: "ok", id: ADMINX, session: "f".repeat(64), reauthMs: Date.now() }), now: () => Date.now(), sha256Hex: async (x) => sha(x), sameSite: () => true };
   const call = (path, body) => G.handleGrantsAdmin(new Request(SITE + path, { method: "POST", headers: { "content-type": "application/json", "content-length": String(JSON.stringify(body).length) }, body: JSON.stringify(body) }), new URL(SITE + path), db, ADMINX, deps);
   const rid = reqId();
   const r1 = await call("/api/admin/grants", { request_id: rid, account_id: USER, storage_bytes: GiB, valid_until: until(3) });
@@ -369,6 +369,57 @@ const admin = await sessionFor(mf, db, ADMIN, 1000);
   const again = await post(mf, "/api/admin/grants", s, req);
   const ab = await body(again);
   ok(again.status === 200 && ab?.retried === true && ab.grant.id === first.grant.id, `T1 the same request after its valid_until: the same grant, not 400 (${again.status})`, ab);
+}
+
+// ---- R: from the review of round 1: an expiring session, what spends the rate, whole numbers in the table, the
+// admins' grammar, and the order of the origin check
+{
+  const hits = async (who) => (await db.prepare("SELECT COUNT(*) n FROM grant_admin_hits WHERE admin = ?1").bind(who).first()).n;
+  // (R1: a session that expires between the checks and the write writes nothing, and answers 401)
+  const ADMINR = ADMIN3;
+  const live = await sessionFor(mf, db, ADMINR, 1000);
+  const h = sha(live.slice(live.indexOf("=") + 1));
+  const expire = async () => { await db.prepare("UPDATE sessions SET expires = ?2 WHERE token_hash = ?1").bind(h, nowS() - 1).run(); };
+  const deps = { session: async () => ({ kind: "ok", id: ADMINR, session: h, reauthMs: Date.now() }), now: () => Date.now(), sha256Hex: async (x) => sha(x), sameSite: () => true, beforeWrite: expire };
+  const callD = (path, b, d = deps) => G.handleGrantsAdmin(new Request(SITE + path, { method: "POST", headers: { "content-type": "application/json", "content-length": String(JSON.stringify(b).length) }, body: JSON.stringify(b) }), new URL(SITE + path), db, ` ${ADMINR} `, d);
+  const rid = reqId();
+  const r1 = await callD("/api/admin/grants", { request_id: rid, account_id: USER, storage_bytes: GiB, valid_until: until(3) });
+  const g1 = (await db.prepare("SELECT COUNT(*) n FROM grants WHERE source_ref = ?1").bind(rid).first()).n;
+  ok(r1.status === 401 && g1 === 0, `R1 a session that expires just before the grant's write: 401, no grant (${r1.status})`, { g1 });
+  // (R2: a refusal and an exact retry spend no rate; a made grant spends one)
+  const s4 = await sessionFor(mf, db, ADMIN4, 1000);
+  const before = await hits(ADMIN4);
+  const bad = await post(mf, "/api/admin/grants", s4, { request_id: reqId(), account_id: USER, storage_bytes: 1.5, valid_until: until(3) });
+  ok(bad.status === 400 && (await hits(ADMIN4)) === before, `R2 a refused request (fractional storage) writes no rate row (${bad.status})`);
+  const req = { request_id: reqId(), account_id: USER, storage_bytes: GiB, valid_until: until(3) };
+  const made = await post(mf, "/api/admin/grants", s4, req);
+  ok(made.status === 201 && (await hits(ADMIN4)) === before + 1, `R2 a made grant spends one (${made.status})`);
+  const again = await post(mf, "/api/admin/grants", s4, req);
+  ok(again.status === 200 && (await hits(ADMIN4)) === before + 1, `R2 its exact retry spends none (${again.status})`);
+  const noReason = await post(mf, `/api/admin/grants/${(await body(made)).grant.id}/revoke`, s4, {});
+  ok(noReason.status === 400 && (await hits(ADMIN4)) === before + 1, `R2 a refused revocation spends none (${noReason.status})`);
+  // (R3: the table refuses fractional bytes, seats and times, as the API does)
+  const ins = (cols) => db.prepare(`INSERT INTO grants (id, account_id, storage_bytes, seats, valid_from, valid_until, source, source_ref, created_at, created_by) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'admin', ?7, ?8, ?9)`)
+    .bind(...cols).run().then(() => "stored", () => "refused");
+  const idR = () => [...Array(26)].map(() => "abcdefghijklmnopqrstuvwxyz234567"[Math.floor(Math.random() * 32)]).join("");
+  const t0 = nowS();
+  ok((await ins([idR(), USER, GiB, 1, t0, t0 + 86400, reqId(), t0, ADMIN])) === "stored", "R3 a whole row is stored (the control)");
+  for (const [what, row] of [["bytes", [idR(), USER, 5368709120.5, null, t0, t0 + 86400, reqId(), t0, ADMIN]], ["seats", [idR(), USER, null, 1.5, t0, t0 + 86400, reqId(), t0, ADMIN]],
+    ["valid_from", [idR(), USER, GiB, null, t0 + 0.5, t0 + 86400, reqId(), t0, ADMIN]], ["valid_until", [idR(), USER, GiB, null, t0, t0 + 86400.5, reqId(), t0, ADMIN]],
+    ["created_at", [idR(), USER, GiB, null, t0, t0 + 86400, reqId(), t0 + 0.5, ADMIN]]])
+    ok((await ins(row)) === "refused", `R3 a fractional ${what} is refused by the table`);
+  // (R4: an entry of 36 hyphens, or any non-UUID, invalidates the whole list)
+  ok(G.adminSet(`${ADMIN},${"-".repeat(36)}`).admins.size === 0 && G.adminSet(`${ADMIN},${"-".repeat(36)}`).why !== null, "R4 36 hyphens: no admins, and the reason");
+  ok(G.adminSet(`${ADMIN},${ADMIN.toUpperCase()}`).admins.size === 0, "R4 an upper-case id isn't an account id: no admins");
+  ok(G.adminSet(` ${ADMIN} ,, ${ADMIN2} `).admins.size === 2, "R4 well-formed ids, trimmed, empty entries dropped: two admins");
+  // (R5: the origin check comes after the route and the session: no session is 401, an unknown grant route is 404)
+  const foreign = { origin: "https://evil.test" };
+  let r = await post(mf, "/api/admin/grants", null, { request_id: reqId(), account_id: USER, storage_bytes: GiB, valid_until: until(3) }, foreign);
+  ok(r.status === 401, `R5 no session, a foreign origin: 401 (${r.status})`);
+  r = await post(mf, "/api/admin/grants/abc/nothing", s4, {}, foreign);
+  ok(r.status === 404, `R5 an unknown grant route, a foreign origin: 404 (${r.status})`);
+  r = await post(mf, "/api/admin/grants", s4, { request_id: reqId(), account_id: USER, storage_bytes: GiB, valid_until: until(3) }, foreign);
+  ok(r.status === 403, `R5 an admin's write from a foreign origin: still 403 (${r.status})`);
 }
 
 // ---- N: the grant routes exist only with WorkOS sign-in

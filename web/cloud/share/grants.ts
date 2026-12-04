@@ -7,10 +7,11 @@
 //   POST /api/admin/grants/<id>/revoke    { reason } -> { grant }
 //   GET  /api/admin/grants?account=<id>   { grants, audit }
 //
-// An admin request needs, in order: a live session; its account in SAGEBRUSH_ADMINS (parsed exactly, adminSet); a
-// re-authentication of that very session within ADMIN_REAUTH_MS (sessions.reauth_ms, a forced AuthKit sign-in); and
-// for a write, POST, same-origin (checked by the router), JSON, at most ADMIN_BODY_MAX bytes and ADMIN_RATE.  Every
-// refusal writes nothing and says nothing about who is an admin.
+// An admin request needs, in order: one of the three routes (anything else under /api/admin/ is the router's 404); a
+// live session; its account in SAGEBRUSH_ADMINS (parsed exactly, adminSet); a re-authentication of that very session
+// within ADMIN_REAUTH_MS (sessions.reauth_ms, a forced AuthKit sign-in); and for a write, POST, same-origin, JSON, at
+// most ADMIN_BODY_MAX bytes, a valid request, and then ADMIN_RATE.  Every refusal writes nothing (not even a rate hit)
+// and says nothing about who is an admin; an exact retry of a made grant writes nothing either.
 import type { D1 } from "./server.ts";
 
 /** A grant's storage cap and longest window, as the migration's CHECKs (seconds). */
@@ -21,7 +22,7 @@ export const ADMIN_REAUTH_MS = 300_000;
 export const ADMIN_RATE = Object.freeze({ limit: 30, windowS: 60 });
 export const ADMIN_BODY_MAX = 4096;
 
-const ACCOUNT = /^[0-9a-f-]{36}$/;
+const ACCOUNT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const GRANT_ID = /^[a-z2-7]{26}$/;
 const REQUEST_ID = /^[A-Za-z0-9_-]{8,64}$/;
 
@@ -67,17 +68,21 @@ export async function entitlements(db: D1, account: string, t: number): Promise<
 export type AdminSession = { kind: "ok"; id: string; session: string; reauthMs: number | null } | { kind: "none" } | { kind: "unavailable" };
 /** The acting admin: the account and the token hash of the session it was checked with. */
 type Actor = { id: string; session: string };
-/** SQL: the actor's own session still exists and its account isn't being deleted (?s session hash, ?a account). Every
- * write carries it, so an admin purged after its checks writes nothing: the purge deletes its sessions in the batch
- * that anonymizes, and a write either commits before that batch (and is anonymized by it) or matches no session. */
-const ACTOR_LIVE = (s: string, a: string) => `EXISTS (SELECT 1 FROM sessions s JOIN accounts a ON a.account_id = s.account_id WHERE s.token_hash = ${s} AND s.account_id = ${a} AND a.deleting IS NULL)`;
-const actorLive = async (db: D1, actor: Actor) => !!(await db.prepare(`SELECT 1 AS x WHERE ${ACTOR_LIVE("?1", "?2")}`).bind(actor.session, actor.id).first());
+/** SQL: the actor's own session still exists, hasn't expired at ?t (seconds: its `expires`, and its absolute end) and
+ * its account isn't disabled or being deleted (?s session hash, ?a account). Every write carries it, so an admin whose
+ * session ended or who was purged after its checks writes nothing: the purge deletes its sessions in the batch that
+ * anonymizes, and a write either commits before that batch (and is anonymized by it) or matches no session. (A WorkOS
+ * session in its refresh grace counts as ended here: an admin write fails closed and is retried after the refresh.) */
+const ACTOR_LIVE = (s: string, a: string, t: string) => `EXISTS (SELECT 1 FROM sessions s JOIN accounts a ON a.account_id = s.account_id WHERE s.token_hash = ${s} AND s.account_id = ${a} AND s.expires > ${t} AND (s.abs_expires IS NULL OR s.abs_expires > ${t}) AND a.deleting IS NULL AND a.disabled IS NULL)`;
+const actorLive = async (db: D1, actor: Actor, t: number) => !!(await db.prepare(`SELECT 1 AS x WHERE ${ACTOR_LIVE("?1", "?2", "?3")}`).bind(actor.session, actor.id, t).first());
 const signedOut = () => json(401, { error: "sign in first" });
 export interface AdminDeps {
   session(req: Request): Promise<AdminSession>;
   /** the Worker's clock (ms); tests replace it */
   now(): number;
   sha256Hex(s: string): Promise<string>;
+  /** whether a write comes from this site's own pages (the router's sameSite) */
+  sameSite(req: Request): boolean;
   /** tests only (the deployed route sets none): runs just before a grant's write batch, after every check */
   beforeWrite?: () => Promise<void>;
 }
@@ -113,6 +118,8 @@ export async function handleGrantsAdmin(req: Request, url: URL, db: D1, adminsRa
   const t = deps.now();
   if (s.reauthMs === null || !Number.isSafeInteger(s.reauthMs) || !(t - s.reauthMs <= ADMIN_REAUTH_MS)) return forbidden();
   const tS = Math.floor(t / 1000);
+  // 4. a write: from this site's own pages
+  if (write && !deps.sameSite(req)) return json(403, { error: "cross-site request" });
   if (!write) {
     const account = url.searchParams.get("account") ?? "";
     if (!ACCOUNT.test(account)) return json(400, { error: "account: an account id" });
@@ -120,7 +127,7 @@ export async function handleGrantsAdmin(req: Request, url: URL, db: D1, adminsRa
     const audit = (await db.prepare("SELECT a.grant_id, a.at, a.actor, a.action, a.detail FROM grant_audit a JOIN grants g ON g.id = a.grant_id WHERE g.account_id = ?1 ORDER BY a.id").bind(account).all()).results;
     return json(200, { grants, audit });
   }
-  // 4. a write's shape: JSON, bounded
+  // 5. a write's shape: JSON, bounded
   if (!/^application\/json\b/.test(req.headers.get("content-type") ?? "")) return json(415, { error: "JSON only" });
   const len = req.headers.get("content-length");
   if (len === null || !/^[0-9]+$/.test(len) || Number(len) > ADMIN_BODY_MAX) return json(413, { error: "a body of at most 4096 bytes, with its content-length" });
@@ -129,19 +136,27 @@ export async function handleGrantsAdmin(req: Request, url: URL, db: D1, adminsRa
   let b: Record<string, unknown>;
   try { b = JSON.parse(text); } catch { return json(400, { error: "a JSON object is required" }); }
   if (!b || typeof b !== "object" || Array.isArray(b)) return json(400, { error: "a JSON object is required" });
-  // 5. the admin's rate
+  // 6. the request itself (createGrant, revokeGrant), and only then, just before a write, the admin's rate (rateHit):
+  // a refusal or an exact retry spends none of it
   const actor: Actor = { id: s.id, session: s.session };
-  const hit = await db.batch([
-    db.prepare("DELETE FROM grant_admin_hits WHERE admin = ?1 AND t <= ?2").bind(s.id, tS - ADMIN_RATE.windowS),
-    db.prepare(`INSERT INTO grant_admin_hits (admin, t, id) SELECT ?1, ?2, ?3 WHERE (SELECT COUNT(*) FROM grant_admin_hits WHERE admin = ?1 AND t > ?4) < ?5 AND ${ACTOR_LIVE("?6", "?1")}`)
-      .bind(s.id, tS, newGrantId(), tS - ADMIN_RATE.windowS, ADMIN_RATE.limit, s.session),
-  ]);
-  if (Number((hit[1] as { meta?: { changes?: number } })?.meta?.changes ?? 0) !== 1)
-    return (await actorLive(db, actor)) ? json(429, { error: "too many grant changes; wait a minute", retry_after_s: ADMIN_RATE.windowS }) : signedOut();
   if (!revoke) return createGrant(db, actor, b, tS, deps);
   let id: string;
   try { id = decodeURIComponent(revoke[1]); } catch { return json(404, { error: "no such grant" }); }
   return revokeGrant(db, actor, id, b, tS, deps);
+}
+
+/**
+ * The admin's rate, spent once a write is about to happen: null to go on, or the refusal (429, or 401 if the session
+ * ended meanwhile). One batch: the old hits pruned, then this one inserted only under the limit and a live session.
+ */
+async function rateHit(db: D1, actor: Actor, t: number): Promise<Response | null> {
+  const hit = await db.batch([
+    db.prepare("DELETE FROM grant_admin_hits WHERE admin = ?1 AND t <= ?2").bind(actor.id, t - ADMIN_RATE.windowS),
+    db.prepare(`INSERT INTO grant_admin_hits (admin, t, id) SELECT ?1, ?2, ?3 WHERE (SELECT COUNT(*) FROM grant_admin_hits WHERE admin = ?1 AND t > ?4) < ?5 AND ${ACTOR_LIVE("?6", "?1", "?2")}`)
+      .bind(actor.id, t, newGrantId(), t - ADMIN_RATE.windowS, ADMIN_RATE.limit, actor.session),
+  ]);
+  if (Number((hit[1] as { meta?: { changes?: number } })?.meta?.changes ?? 0) === 1) return null;
+  return (await actorLive(db, actor, t)) ? json(429, { error: "too many grant changes; wait a minute", retry_after_s: ADMIN_RATE.windowS }) : signedOut();
 }
 
 /** A new grant from an admin request, or the same grant again for an exact retry of its request_id. */
@@ -174,6 +189,8 @@ async function createGrant(db: D1, actor: Actor, b: Record<string, unknown>, t: 
   const from = (b.valid_from ?? t) as number;
   if (!((until as number) > from && (until as number) - from <= GRANT_WINDOW_MAX_S)) return bad("valid_until: after valid_from, and at most 2 years after it");
   if (!((until as number) > t)) return bad("valid_until: in the future");
+  const limited = await rateHit(db, actor, t);
+  if (limited) return limited;
   const id = newGrantId();
   if (deps.beforeWrite) await deps.beforeWrite();
   try {
@@ -181,7 +198,7 @@ async function createGrant(db: D1, actor: Actor, b: Record<string, unknown>, t: 
       // (the holder exists, isn't being deleted and isn't disabled: checked by the insert itself)
       db.prepare(`INSERT INTO grants (id, account_id, storage_bytes, private_links, remote, gpu, seats, valid_from, valid_until, source, source_ref, request_hash, note, created_at, created_by)
         SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'admin', ?10, ?11, ?12, ?13, ?14
-        WHERE EXISTS (SELECT 1 FROM accounts WHERE account_id = ?2 AND deleting IS NULL AND disabled IS NULL) AND ${ACTOR_LIVE("?15", "?14")}`)
+        WHERE EXISTS (SELECT 1 FROM accounts WHERE account_id = ?2 AND deleting IS NULL AND disabled IS NULL) AND ${ACTOR_LIVE("?15", "?14", "?13")}`)
         .bind(id, b.account_id, storage, pl, rm, gp, seats, from, until, b.request_id, hash, note, t, admin, actor.session),
       db.prepare("INSERT INTO grant_audit (grant_id, at, actor, action, detail) SELECT ?1, ?2, ?3, 'create', NULL WHERE EXISTS (SELECT 1 FROM grants WHERE id = ?1)").bind(id, t, admin),
     ]);
@@ -193,7 +210,7 @@ async function createGrant(db: D1, actor: Actor, b: Record<string, unknown>, t: 
   }
   const row = await db.prepare(`SELECT ${GRANT_COLS} FROM grants WHERE id = ?1`).bind(id).first();
   if (row) return json(201, { grant: row });
-  return (await actorLive(db, actor)) ? json(404, { error: "no such account, or it can't hold a grant" }) : signedOut();
+  return (await actorLive(db, actor, t)) ? json(404, { error: "no such account, or it can't hold a grant" }) : signedOut();
 }
 
 /** Revoke a grant, first revocation wins: a second one answers the grant as the first left it. */
@@ -203,13 +220,15 @@ async function revokeGrant(db: D1, actor: Actor, id: string, b: Record<string, u
   const extra = Object.keys(b).find((k) => k !== "reason");
   if (extra !== undefined) return json(400, { error: `unknown field: ${extra.slice(0, 40)}` });
   if (!(typeof b.reason === "string" && b.reason.length >= 1 && b.reason.length <= 200)) return json(400, { error: "reason: 1 to 200 characters, and no personal data" });
+  const limited = await rateHit(db, actor, t);
+  if (limited) return limited;
   if (deps.beforeWrite) await deps.beforeWrite();
   await db.batch([
-    db.prepare(`UPDATE grants SET revoked_at = ?2, revoked_by = ?3, revoke_reason = ?4 WHERE id = ?1 AND revoked_at IS NULL AND ${ACTOR_LIVE("?5", "?3")}`).bind(id, t, admin, b.reason, actor.session),
+    db.prepare(`UPDATE grants SET revoked_at = ?2, revoked_by = ?3, revoke_reason = ?4 WHERE id = ?1 AND revoked_at IS NULL AND ${ACTOR_LIVE("?5", "?3", "?2")}`).bind(id, t, admin, b.reason, actor.session),
     // (the audit row only for the revocation that took effect: the grant's revoked_at is this one's)
     db.prepare("INSERT INTO grant_audit (grant_id, at, actor, action, detail) SELECT ?1, ?2, ?3, 'revoke', NULL WHERE EXISTS (SELECT 1 FROM grants WHERE id = ?1 AND revoked_at = ?2 AND revoked_by = ?3) AND NOT EXISTS (SELECT 1 FROM grant_audit WHERE grant_id = ?1 AND action = 'revoke')").bind(id, t, admin),
   ]);
-  if (!(await actorLive(db, actor))) return signedOut();
+  if (!(await actorLive(db, actor, t))) return signedOut();
   const row = await db.prepare(`SELECT ${GRANT_COLS} FROM grants WHERE id = ?1`).bind(id).first();
   return row ? json(200, { grant: row }) : json(404, { error: "no such grant" });
 }
