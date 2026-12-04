@@ -1,4 +1,9 @@
 {
+ "lib/_sage_modular.py :: EllipticCurvePoint._multiplier :: raise TypeError(\"unsupported operand parent(s) for *: %s and %s\" % (names if left else names[::-1])) #0": {
+  "class": "none",
+  "owner": "elliptic curves/modular arithmetic",
+  "reason": "Sage's own TypeError for a rational multiplier of a torsion element (its message)"
+ },
  "lib/_sage_modular.py :: EllipticCurvePoint._same_curve :: raise TypeError(\"unsupported operand parent(s) for %s: 'Abelian group of points on %r' and 'Abelian group of points on %r'\" % (op, self._E, other._E)) #0": {
   "class": "none",
   "owner": "sage kernel (@sagebrush-sage2)",
@@ -144,15 +149,10 @@
   "owner": "modular forms (Sage mode)",
   "reason": "a TypeError for adding a modular form and a non-form, as Sage; refuses nothing for size"
  },
- "lib/_sage_modular.py :: ModularForms._dims :: raise NotImplementedError(\"weight 1 with a character: not yet\") #0": {
-  "class": "coverage",
-  "owner": "modular forms (Sage mode)",
-  "reason": "weight 1 with a nontrivial character: not available yet (the engine's forms start at weight 2); refused"
- },
- "lib/_sage_modular.py :: ModularForms._dims :: raise NotImplementedError(\"weight must be at least 1\") #0": {
+ "lib/_sage_modular.py :: ModularForms.__init__ :: raise NotImplementedError(\"weight must be at least 1\") #0": {
   "class": "none",
-  "owner": "modular forms (Sage mode)",
-  "reason": "Sage's own refusal of weight <= 0 (the same message); a definition, not a limit"
+  "owner": "Sage-mode modular forms",
+  "reason": "Sage's own refusal of a weight below 1 (NotImplementedError: weight must be at least 1), input validation, not a cap"
  },
  "lib/_sage_modular.py :: _QSpace._check_trivial :: raise NotImplementedError(_NONTRIVIAL) #0": {
   "class": "coverage",
@@ -163,6 +163,11 @@
   "class": "coverage",
   "owner": "modular forms (Sage mode)",
   "reason": "spaces with a nontrivial character: their bases need the engine's forms over Q(chi), not available yet; refused, never a wrong basis"
+ },
+ "lib/_sage_modular.py :: _dims :: raise NotImplementedError(\"weight 1 with a character: not yet\") #0": {
+  "class": "coverage",
+  "owner": "modular forms (Sage mode)",
+  "reason": "weight 1 with a nontrivial character: not available yet (the engine's forms start at weight 2); refused"
  },
  "lib/_sage_modular.py :: _new_cusp_rows :: bound = (prec - 1) * (r_max + r_max // 4 + 8) + 1 #0": {
   "class": "none",
