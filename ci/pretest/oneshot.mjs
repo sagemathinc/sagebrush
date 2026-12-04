@@ -165,20 +165,37 @@ export async function run(a, now = Date.now, extraEnv = {}) {
   return done();
 }
 
-// The last lines of a job's own section of its lane log (ci-local heads each step `--- <job>...`), or of the whole log
-// when the job never started; plain printable text, each line cut, so the console shows why
+// The last lines of the job's FAILING STEP from its lane log: ci-local heads each step `--- <job>[ combo]: <label>`
+// and names the step that failed in its closing report (`FAIL ... <job>`, then `FAILED (<code>): <label>`). Without a
+// named step, the job's last step; without any, the whole log. ci-local's closing report is never the tail (it's the
+// skip list). Plain printable text, each line cut, so the console shows why.
 export function tailOf(path, job, n = 12) {
   let text;
   try { text = readFileSync(path, "utf8"); } catch { return ["(no log)"]; }
-  const lines = text.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").split(/\r?\n/).filter((l) => l.trim());
+  const all = text.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").split(/\r?\n/).filter((l) => l.trim());
+  const rep = all.findLastIndex((l) => l === "==== ci-local report");
+  const lines = rep < 0 ? all : all.slice(0, rep);
+  const ofJob = (l) => l.startsWith(`--- ${job}`) && /[ :]/.test(l[4 + job.length] ?? " ");
+  // (the report's failed step of this job: the FAILED line under its FAIL line, the last such)
+  let failed = null;
+  if (rep >= 0) {
+    for (let i = rep + 1; i < all.length; i++) {
+      const m = /^FAIL\s+[\d.]+ min {2}(\S+)/.exec(all[i]);
+      if (!m || m[1] !== job) continue;
+      for (let j = i + 1; j < all.length && /^\s/.test(all[j]); j++) if (/^\s+FAILED \(/.test(all[j])) failed = all[j].trim();
+    }
+  }
+  const label = failed?.replace(/^FAILED \([^)]*\): /, "");
   let start = -1;
-  for (let i = lines.length - 1; i >= 0; i--) if (lines[i].startsWith(`--- ${job}`) && (lines[i][4 + job.length] ?? " ").match(/[ :]/)) { start = i; break; }
+  for (let i = lines.length - 1; i >= 0 && start < 0; i--) if (ofJob(lines[i]) && label && lines[i].endsWith(`: ${label}`)) start = i;
+  for (let i = lines.length - 1; i >= 0 && start < 0; i--) if (ofJob(lines[i])) start = i;
   let section = lines;
   if (start >= 0) {
-    const next = lines.findIndex((l, i) => i > start && l.startsWith("--- ") && !l.startsWith(`--- ${job}`));
+    const next = lines.findIndex((l, i) => i > start && l.startsWith("--- "));
     section = lines.slice(start, next < 0 ? undefined : next);
   }
-  return section.slice(-n).map((l) => l.replace(/[^\x20-\x7e]/g, "?").slice(0, 200));
+  const tail = failed ? [failed, ...section.slice(-(n - 1))] : section.slice(-n);
+  return tail.map((l) => l.replace(/[^\x20-\x7e]/g, "?").slice(0, 200));
 }
 
 // The line, at most 4 KB: the per-job map goes first if it must

@@ -203,6 +203,13 @@ try {
   const tb = O.tailOf(lf, "b");
   ok(tb.join("|") === "--- b: step one|boom|more ?", `a job's tail is its own section, plain text (${tb.join("|")})`);
   ok(O.tailOf(join(dir, "none.log"), "b")[0] === "(no log)" && O.tailOf(lf, "zz").length > 0, "no log, or a job that never started: still a line to show");
+  // the failing step named by ci-local's report, not the job's last step and never the report's skip list
+  const rf = join(dir, "report.log");
+  writeFileSync(rf, "--- b: build\nbuilt\n--- b: test\nassert 1 == 2\nexit 1\n--- b: always cleanup\ncleaned\n\n==== ci-local report\nok     1.0 min  a\nFAIL   2.0 min  b\n            FAILED (1): test\nskip            wasm-pins: CI only\nskip            examples-census: CI only\ntotal 3.0 min\n");
+  const tr = O.tailOf(rf, "b");
+  ok(tr.join("|") === "FAILED (1): test|--- b: test|assert 1 == 2|exit 1", `a failed job's tail is its failing step (${tr.join("|")})`);
+  writeFileSync(rf, "--- b: test\nlast words\n\n==== ci-local report\nFAIL   2.0 min  b\nskip            x: CI only\n");
+  ok(O.tailOf(rf, "b").join("|") === "--- b: test|last words", "no FAILED line: the job's last step, never the report");
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }
