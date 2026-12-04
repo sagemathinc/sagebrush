@@ -23,5 +23,10 @@
   "class": "coverage",
   "owner": "permutation groups (@sagebrush-sage2)",
   "reason": "PermutationGroup.is_isomorphic: groups of order above _ISO_MAX (5040), or a search past _ISO_STEPS, are refused as not available yet (never guessed)"
+ },
+ "lib/sage_permgroup.py :: PermutationGroupElement.__pow__ :: raise TypeError(\"unsupported operand parent(s) for ^: '%s' and '%s'\" % (self._parent, parent(k))) #0": {
+  "class": "none",
+  "owner": "permutation groups",
+  "reason": "a permutation's power by a non-Integer: Sage's TypeError for an unsupported operand type, matched text (parent) that refuses nothing by size"
  }
 }
