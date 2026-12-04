@@ -5,6 +5,12 @@ __pycache__/
 dist/
 pyparse/dist/
 build/
+# (generated records, built by scripts/records.mjs into build/records/ and never committed; their old paths, so a stale
+# copy is never added back)
+web/interrupt-matrix.json
+test/matrix-alloc-sites.json
+# (the portable server's build scripts are source: web/cloud/portable/build/)
+!web/cloud/portable/build/
 packages/sagebrush/dist/
 web/app.tmp.js
 dist-test/
@@ -17,3 +23,14 @@ wasm/*.wasm
 # wasm-fetch.mjs records what it installed; a local build records its sidecar (design/wasm-artifacts.md)
 wasm/.installed.json
 wasm/*.local.json
+
+# (the hosted servers' operator scripts and fuzz harness: their default output directories, run from the repository root)
+/probe-out/
+/fuzz-out/
+# (the S3 test server fetch-test-s3.sh downloads, at its default place)
+/tools/seaweedfs-*/
+# (the CPython package's documentation indexes: build outputs, written by scripts/sync-python-package.sh from the CLI)
+/engine/py/python/sagebrush/_sagelib/docs-index.json
+/engine/py/python/sagebrush/_sagelib/docs-index-python.json
+# (the notebook scorer's Chrome start tests: their own directories, removed after each test)
+/bench/notebooks/.test-tmp/
