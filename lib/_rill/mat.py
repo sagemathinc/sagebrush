@@ -1078,7 +1078,16 @@ def eigen(sess, call, args):
     and its unit eigenvectors, as LAPACK gives them, signs included (rill-tests/mat/), class "eigen"; R reads the
     lower triangle.  symmetric and only.values arrive unevaluated (eval.LAZY_FORMALS), forced where R forces them;
     EISPACK, which R ignores, never is.  A nonsymmetric matrix and sizes past 2 are refused."""
-    return Callback(_eigen(sess, call, dict(args)), forcing=call)
+    a = dict(args)
+    steps = _eigen(sess, call, a)
+    if any(isinstance(a.get(k), LazyArg) for k in ("symmetric", "only.values")):
+        return Callback(steps, forcing=call)
+    # (nothing to force, as where outer() or another builtin calls eigen with values: its result, now)
+    try:
+        next(steps)
+    except StopIteration as end:
+        return end.value
+    raise AssertionError("eigen yielded with nothing to force")
 
 
 def _eigen(sess, call, a):

@@ -191,6 +191,18 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 1\n[1] TRUE\n"
+  },
+  {
+   "id": "eigen-called-by-builtin",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 42\n[1] 42\n[1] 42\n[1] 42\n[1] 42\n[1] 42\n[1] 42\n[1] 42\n[1] 42\n[1] 42\n[1] 42\n[1] 42\n[1] 42\n[1] 42\n[1] 42\n[1] 42\n[1] 42\n[1] 42\n[[1]]\n[[1]]$values\n[1] 2\n\n[[1]]$vectors\nNULL\n\n\n"
+  },
+  {
+   "id": "eigen-called-by-builtin-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 3\n[1] 6\n[[1]]\n[1] 2\n\n[[2]]\n[1] 3\n\n[1] 1 2\n$values\n[1] 3 1\n\n$vectors\nNULL\n\n[1] 2 3\n"
   }
  ],
  "file": "rill-tests/mat/test_8.R",
