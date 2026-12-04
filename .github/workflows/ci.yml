@@ -150,6 +150,8 @@ jobs:
       - id: paths
         name: classify changed paths and select the tier
         env:
+          # (a full-ci same-repo pool run classifies the merged tree, HEAD, not the event's stale merge ref)
+          CI_PATHS_HEAD: ${{ steps.master.outputs.sha != '' && 'HEAD' || '' }}
           CI_QUEUE_TESTED: ${{ steps.queue.outputs.queue_tested }}
           GITHUB_EVENT_BEFORE: ${{ github.event.before }}
           CI_PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}

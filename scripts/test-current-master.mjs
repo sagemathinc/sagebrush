@@ -57,6 +57,17 @@ try {
   check("the pull request is the second parent", git(w1, "rev-parse", "HEAD^2") === head);
   check("the tree has master's change and the pull request's", readFileSync(join(w1, "a.txt"), "utf8") === "two\n" && readFileSync(join(w1, "c.txt"), "utf8") === "pr\n");
 
+  // (a pull request already based on this master: the merge is still a merge commit, master its first parent; a fast
+  //  forward would make HEAD^1 the pull request's own previous commit, Codex on #3722)
+  git(origin, "checkout", "-qb", "uptodate", master);
+  writeFileSync(join(origin, "d.txt"), "one\n"); git(origin, "add", "."); git(origin, "commit", "-qm", "on master 1");
+  writeFileSync(join(origin, "e.txt"), "two\n"); git(origin, "add", "."); git(origin, "commit", "-qm", "on master 2");
+  const upHead = git(origin, "rev-parse", "HEAD");
+  git(origin, "checkout", "-q", "master");
+  const w3 = work("w3", upHead);
+  const r3 = act(w3, { MASTER: master, HEAD_SHA: upHead });
+  check("a pull request already on master: still a merge commit", r3.status === 0 && git(w3, "rev-parse", "HEAD^1") === master && git(w3, "rev-parse", "HEAD^2") === upHead, r3.stderr + r3.stdout);
+
   const w2 = work("w2", conflictHead);
   const r2 = act(w2, { MASTER: master, HEAD_SHA: conflictHead });
   check("a conflict fails, saying so", r2.status !== 0 && /doesn't merge cleanly with current master/.test(r2.stdout + r2.stderr), r2.stdout + r2.stderr);

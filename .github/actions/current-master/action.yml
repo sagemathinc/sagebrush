@@ -27,7 +27,9 @@ runs:
         # (master first, the pull request merged into it, as GitHub's merge ref: HEAD^1 is the base, which the census,
         #  the path selection and the size records compare against)
         git checkout -q --detach "$MASTER"
-        if ! git -c user.name=ci -c user.email=ci@localhost merge -q --no-edit --no-verify "$HEAD_SHA"; then
+        # (--no-ff: a pull request already based on this master gets a merge commit too, so HEAD^1 is master, never the
+        #  pull request's own previous commit, Codex on #3722)
+        if ! git -c user.name=ci -c user.email=ci@localhost merge -q --no-ff --no-edit --no-verify "$HEAD_SHA"; then
           echo "::error::this pull request doesn't merge cleanly with current master ($MASTER): merge master into it"
           exit 1
         fi

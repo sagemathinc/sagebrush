@@ -259,6 +259,8 @@ n += 2;
   assert.equal(cs[at].if, `\${{ ${FULL} }}`, "the pin only in a same-repo full-ci pool run");
   assert.ok(/set -euo pipefail/.test(cs[at].run) && /\^\[0-9a-f\]\{40\}\$/.test(cs[at].run), "a failed master lookup fails the pin step");
   assert.ok(cs[at + 1].uses === "./.github/actions/current-master" && cs[at + 1].if === `\${{ ${FULL} }}` && cs[at + 1].with?.sha === "${{ steps.master.outputs.sha }}", "changes selects on the merged tree");
+  const paths = cs.find((x) => x.id === "paths");
+  assert.equal(paths?.env?.CI_PATHS_HEAD, "${{ steps.master.outputs.sha != '' && 'HEAD' || '' }}", "the selector classifies the merged tree in a pool run");
   // (the checkouts keep their own settings: a step inserted inside a with: block once took census', size-base's and
   // size-gate's fetch-depth, Codex on #3722)
   const depth = (job) => ci.jobs[job].steps.find((x) => String(x.uses ?? "").startsWith("actions/checkout@"))?.with?.["fetch-depth"];

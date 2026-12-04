@@ -13,7 +13,9 @@ import { ROOT, sourceOf } from "./wasm-modules.mjs";
 
 const event = process.env.GITHUB_EVENT_NAME ?? "local";
 const ref = process.env.GITHUB_REF ?? "";
-const head = process.env.GITHUB_SHA || "HEAD";
+// (CI_PATHS_HEAD: the commit to classify when the checkout isn't the event's; a full-ci pull request run on our own runners
+// merges current master first, .github/actions/current-master, and classifies that tree, HEAD)
+const head = process.env.CI_PATHS_HEAD || process.env.GITHUB_SHA || "HEAD";
 
 function git(...args) {
   return execFileSync("git", args, { encoding: "utf8" }).trim();
