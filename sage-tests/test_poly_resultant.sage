@@ -38,6 +38,14 @@ rows = [
     lambda: ((x - 1)**2 * (x + 2)).discriminant(),
     lambda: RZ(3).discriminant(),
     lambda: RQ(0).discriminant(),
+    lambda: (x + 1).resultant(PolynomialRing(ZZ, 'w').gen() - 1),
+    lambda: (x + 1).resultant(ZZ(2)),
+    lambda: (y + 1).resultant(y - 1),
+    lambda: (y + 1).discriminant(),
+    lambda: RQ(0).resultant(y),
+    lambda: RZ(-(2**15000)).resultant(x) + 2**15000,
+    lambda: (x + 1).resultant(__import__('fractions').Fraction(1, 2)),
+    lambda: (x + 1).resultant(QQ(1)/2),
 ]
 for r in rows:
     show(r)

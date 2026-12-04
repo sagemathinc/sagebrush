@@ -1126,6 +1126,16 @@ fn with_rounds<T>(v: &Value, f: impl FnOnce() -> Result<T, String>) -> Result<T,
     }
 }
 
+/// "c0,c1,..." in hexadecimal, each optionally signed (no decimal
+/// conversion on either side, whatever the size).
+fn hex_bigs(v: Option<&Value>) -> Result<Vec<BigInt>, String> {
+    let s = v.and_then(Value::as_str).ok_or("missing hex integer list")?;
+    if s.is_empty() {
+        return Ok(vec![]);
+    }
+    s.split(',').map(|t| BigInt::parse_bytes(t.as_bytes(), 16).ok_or_else(|| format!("bad hex integer {:?}", t.chars().take(20).collect::<String>()))).collect()
+}
+
 fn bigs(v: Option<&Value>) -> Result<Vec<BigInt>, String> {
     // the compact wire format: "c0,c1,..." (sagebrush.linalg and poly send it)
     if let Some(Value::String(s)) = v {
@@ -1915,7 +1925,7 @@ fn dispatch(v: &Value) -> Result<Value, String> {
         "poly_gcd" => Ok(zvec(&sagebrush_arith::zpoly::gcd(&bigs(v.get("a"))?, &bigs(v.get("b"))?), v)),
         // (the result in hex: 2 bytes per byte, linear to parse; the library
         // admits it, its string and the reply before the call)
-        "poly_resultant" => Ok(json!(sagebrush_arith::zpoly::resultant(&bigs(v.get("a"))?, &bigs(v.get("b"))?).to_str_radix(16))),
+        "poly_resultant" => Ok(json!(sagebrush_arith::zpoly::resultant(&hex_bigs(v.get("a"))?, &hex_bigs(v.get("b"))?).to_str_radix(16))),
         "poly_divexact" => {
             let a = sagebrush_arith::zpoly::trim(bigs(v.get("a"))?);
             let b = sagebrush_arith::zpoly::trim(bigs(v.get("b"))?);

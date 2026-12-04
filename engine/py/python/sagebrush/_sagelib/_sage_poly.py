@@ -1729,17 +1729,36 @@ class Polynomial:
             ....:     print(type(e).__name__)
             SagebrushMemoryError
         """
-        a, b = self.change_ring(QQ), other.change_ring(QQ)
+        from _sagebrush_lib import poly
+        import fractions
+        if type(other) is fractions.Fraction:
+            # (a Python Fraction is not a Sage number: Sage refuses it here)
+            raise TypeError("the resultant needs a polynomial in %s or a Sage number" % self._ring._name)
+        o = self._coerce(other)
+        if o is None:
+            # (a polynomial in the same variable over another ring: its
+            # coefficients read exactly over QQ, as before; the result stays
+            # an integer or rational rather than moving into that ring)
+            try:
+                if str(other.parent().gen()) != self._ring._name:
+                    raise TypeError
+                o = other.change_ring(QQ)
+            except (AttributeError, TypeError, ValueError, ArithmeticError):
+                raise TypeError("the resultant needs a polynomial in %s or a number" % self._ring._name) from None
+        # (over QQ the result is in QQ, integral or not, as Sage's)
+        over_qq = self._ring._base is QQ or o._ring._base is QQ
+        a, b = self.change_ring(QQ), o.change_ring(QQ)
         if not a or not b:
-            return 0
+            return _sa().Rational._from_coprime_ints(0, 1) if over_qq else _sa().Integer(0)
         # (the engine's multimodular resultant of the integer polynomials
         # A = da a and B = db b: Res(a, b) = Res(A, B) / (da^deg b db^deg a);
         # the Euclidean algorithm over QQ grew its remainders' coefficients)
-        from _sagebrush_lib import poly
         da, A = a._integral()
         db, B = b._integral()
         _admit_resultant(A, B)
         r = _F(poly.resultant(A, B)) / (_F(da) ** b.degree() * _F(db) ** a.degree())
+        if over_qq:
+            return _sa().Rational._from_coprime_ints(r.numerator, r.denominator)
         return _norm(r)
 
     def discriminant(self):
@@ -1755,8 +1774,10 @@ class Polynomial:
         if n < 1:
             # (as Sage: the discriminant of a constant, or of 0, is 0)
             return self._ring._base(0)
-        r = _F(self.resultant(self.derivative())) / _F(self.leading_coefficient())
-        return _norm((-1) ** (n * (n - 1) // 2) * r)
+        r = (-1) ** (n * (n - 1) // 2) * _F(self.resultant(self.derivative())) / _F(self.leading_coefficient())
+        if self._ring._base is QQ:
+            return _sa().Rational._from_coprime_ints(r.numerator, r.denominator)
+        return _norm(r)
 
     # ---- factoring
     def factor(self):
