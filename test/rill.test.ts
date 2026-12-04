@@ -295,8 +295,12 @@ test("all.equal() refuses a NaN or NA tolerance or scale", () => {
 // group's values alone; one that needs another operand is refused, never a host error or a value, R 4.5.3 errors)
 test("aggregate() refuses an operator FUN that needs another operand", () => {
   for (const op of ["!=", "$<-", "%*%", "%in%", "&", "<", "<=", "==", ">", ">=", "names<-", "|"]) {
-    for (const call of ['aggregate(1:2, list(g = 1:2), FUN = "OP")', 'aggregate(y ~ g, data.frame(y = 1:2, g = 1:2), FUN = "OP")']) {
-      const src = "`" + op + "` <- sum; tryCatch(" + call.replace("OP", op) + ", error = function(e) 0)";
+    // (by name with the operator bound to another function; as a symbol bound to a value that isn't one)
+    for (const [mask, call] of [["sum", 'aggregate(1:2, list(g = 1:2), FUN = "OP")'],
+                                ["sum", 'aggregate(y ~ g, data.frame(y = 1:2, g = 1:2), FUN = "OP")'],
+                                ["3", "aggregate(1:2, list(g = 1:2), FUN = `OP`)"],
+                                ["3", "aggregate(data.frame(y = 1:2), list(g = 1:2), FUN = `OP`)"]]) {
+      const src = "`" + op + "` <- " + mask + "; tryCatch(" + call.replace("OP", op) + ", error = function(e) 0)";
       const r = rill(src, ROOT);
       assert.equal(r.status, 1, src);
       assert.equal(r.stdout, "", src);

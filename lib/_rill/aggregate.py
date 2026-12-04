@@ -167,7 +167,7 @@ def _fun(sess, path, v):
             if name not in sess.builtins:
                 raise NotSupported("aggregate(FUN =) of a variable that isn't a function's name")
             # (the function found is the one called: its name isn't looked up again)
-            if name in _LANGUAGE:
+            if name in _LANGUAGE or name in _OPERANDS:
                 raise NotSupported("aggregate(FUN = %s)" % name)
             return name
         if not (isinstance(val, RVector) and val.type == "character" and len(val.data) == 1
