@@ -125,7 +125,11 @@ async function personGet(account, host, suffix = "") {
   ok((await S.putCandidates(db, { fleet: F.fleet, host: A.host, cert, rev: 4, bytes: "{}", not_after_ms: 1 })) === "stale", "K-2: putCandidates: other bytes at the held rev are stale");
   ok((await S.candidatesRow(db, F.fleet, A.host)).bytes === held.bytes, "K-2: nothing replaced the held list");
   // (another certificate: its list replaces the held one whatever the revs; the old one's rev can't pin the slot)
-  ok((await S.putCandidates(db, { fleet: F.fleet, host: A.host, cert: "B".repeat(43), rev: 1, bytes: "{}", not_after_ms: 1 })) === "written", "K-2: putCandidates: another certificate's rev 1 replaces rev 4");
+  ok((await S.putCandidates(db, { fleet: F.fleet, host: A.host, cert: "B".repeat(43), rev: 1, bytes: "{}", not_after_ms: 1 })) === "stale", "K-2: putCandidates: a certificate the pairing doesn't hold writes nothing");
+  // (A re-paired: the pairing now holds another certificate; its rev 1 replaces rev 4, and the old one can't write)
+  await exec("UPDATE fleet_host_certs SET cert = ?1 WHERE host = ?2", "B".repeat(43), A.host);
+  ok((await S.putCandidates(db, { fleet: F.fleet, host: A.host, cert, rev: 9, bytes: "{}", not_after_ms: 1 })) === "stale", "K-2: putCandidates: a delayed write under the old certificate is stale");
+  ok((await S.putCandidates(db, { fleet: F.fleet, host: A.host, cert: "B".repeat(43), rev: 1, bytes: "{}", not_after_ms: 1 })) === "written", "K-2: putCandidates: the new certificate's rev 1 replaces rev 4");
   ok((await get(A, A)).status === 404 && (await personGet(null, A.host)).status === 401, "K-2: a list under another certificate than the current one is not served");
 }
 

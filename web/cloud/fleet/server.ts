@@ -12,7 +12,7 @@
 // The handler holds every rule; this file supplies its ctx: the Worker's clock, the body read with a cap and a
 // deadline, the scheme and the source address, the D1 store (store.ts) and the lease key. It logs nothing.
 import { fleetCore } from "../../workspace/fleet/install.ts";
-import { LEASE_ISSUE_DEADLINE_MS, bucket, candidatesRow, chainEntries, chainPage, grantRead, grantedAgentCount, hostCertBytes, hostCertHash, hostGen, hostRow, issueLease, peekBucket, putCandidates, sourceOf, spendRequestNonce, type D1 } from "./store.ts";
+import { LEASE_ISSUE_DEADLINE_MS, bucket, candidatesRow, chainEntries, chainPage, grantRead, grantedAgentCount, hostCertBytes, hostGen, hostRow, issueLease, peekBucket, putCandidates, sourceOf, spendRequestNonce, type D1 } from "./store.ts";
 import { handlePerson, type PersonDeps } from "./person.ts";
 import { handlePairing, type PairingHooks } from "./pairing.ts";
 import type { ShareEnv } from "../share/server.ts";
@@ -232,7 +232,6 @@ async function candidatesRoute(req: Request, url: URL, env: FleetEnv): Promise<R
     bucket: (key: string, limit: number, windowMs: number) => bucket(db, key, limit, windowMs, Date.now(), core.newId()),
     peek: (key: string, limit: number, windowMs: number) => peekBucket(db, key, limit, windowMs, Date.now()),
     nonces: { spend: (d: { fleet: string; host: string; nonce: string; now: number }) => spendRequestNonce(db, d, core.CHAIN_NONCE_KEEP_MS) },
-    certHash: (fleet: string, host: string) => hostCertHash(db, fleet, host),
     hostCert: async (fleet: string, host: string) => { const b = await hostCertBytes(db, fleet, host); return b === null ? null : core.enc(b); },
     chain: async (fleet: string) => {
       const entries = await chainEntries(db, fleet);

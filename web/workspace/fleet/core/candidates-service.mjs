@@ -25,18 +25,21 @@
 //   bucket, peek                   the rate buckets (ATOMIC, across instances; source-rate.mjs)
 //   nonces.spend(d)                the chain read's own nonce store (chain-service.mjs): one domain per fleet and host
 //   hostCert(fleet, host)          -> the certificate's stored bytes (Uint8Array) for the host's current pairing, or null
-//   certHash(fleet, host)          -> that certificate's hash as stored with the pairing (sha256b64 of its signed bytes),
-//                                  or null
 //   chain(fleet)                   -> the fleet's device chain state (replayed from genesis), or null
 //   candidates.get(fleet, host)    -> { cert, rev, bytes (Uint8Array), not_after_ms } (the newest list held), or null
-//   candidates.put(d)              d = { fleet, host, cert, rev, bytes, not_after_ms }: in ONE statement, write the row if
-//                                  none is held, the held one is under another certificate, or the held rev is lower;
-//                                  answer "written", "same" (the identical bytes are already held: a re-delivery) or
-//                                  "stale" (a list under this certificate at this rev or above is held)
+//   candidates.put(d)              d = { fleet, host, cert, rev, bytes, not_after_ms }: in ONE statement, and only while
+//                                  the host's CURRENT pairing holds certificate `cert` (its hash, checked in that same
+//                                  statement), write the row if none is held, the held one is under another
+//                                  certificate, or the held rev is lower; answer "written", "same" (the identical bytes
+//                                  are already held: a re-delivery) or "stale" (anything else: a list under this
+//                                  certificate at this rev or above is held, or the host was re-paired meanwhile)
 //
 // rev counts within one certificate: a host re-paired under the same id starts a new certificate, and its first list
 // replaces whatever the old certificate's lists held (a key that was compromised and revoked can't have pinned the slot
-// with a huge rev). A held list under another certificate than the host's current one is never served.
+// with a huge rev). A PUT verified under the old certificate that reaches the store after the re-pair is stale (the
+// store's own check of the current pairing), so it can't overwrite the new pairing's list. A GET serves a list only
+// under the peer's current certificate as it verifies against the chain NOW: a certificate whose issuing device was
+// removed serves nothing, as the PUT accepts nothing under it.
 //
 // The list's rules are candidates.mjs's (openHostCandidates): signed by the host's certified key, under its current
 // certificate, the host not revoked, inside its window, and rev above the held list (the same bytes again is a
@@ -72,6 +75,7 @@ export const candidatesTarget = (host) => `${CANDIDATES_ROUTE}?host=${host}`;
 
 /** The host a GET target names, or a bad_form refusal: exactly ?host=<id>. */
 export function parseCandidatesTarget(target) {
+  if (typeof target !== "string") refuse("bad_form", "the target is a string");
   const m = /^\/api\/fleet\/v1\/host\/candidates\?host=([a-z2-7]{26})$/.exec(target);
   if (!m || !isId(m[1])) refuse("bad_form", "the target is ?host=<id>");
   return m[1];
@@ -86,13 +90,15 @@ export function parseCandidatesTarget(target) {
  * authentication is charged too, as on the chain read: after an outage, honest hosts behind one busy address may see
  * 429 for at most one window, never longer.
  */
-async function authenticate({ method, target, source, header, body }, ctx, kind) {
+async function authenticate({ method, target, source, header, body }, ctx, kind, form = () => {}) {
   const srcKey = `candidates-src:${source}`;
   let srcRate = null, authed = false, now = null, ts = null;
   try {
     // (before any work: the source's failed-authentication bound, charged below only if authentication fails)
     srcRate = sourceFailRate(ctx);
     if (!(await sourceAdmit(ctx, srcKey, srcRate))) return { response: rateRefusal(srcRate) };
+    // (the route's own form, first: a malformed request is charged to its source, as on the chain read)
+    form();
     if (typeof header !== "string") refuse("bad_form", "no Sagebrush-Sig header");
     const p = parseSig(header);
     if (p.agent !== "-" || p.cap !== "-" || p.idem !== "-" || p.op !== "-") refuse("bad_form", "a host request carries no agent, capability or idempotency key");
@@ -180,29 +186,41 @@ export async function handleCandidatesPut({ method, target, scheme, source, head
 
 /**
  * GET: another host's list, in the reader's own fleet, exactly as stored. A host of another fleet, a revoked one, one
- * with no list and one whose list has run out are all not_found, alike.
+ * whose certificate no longer verifies against the chain, one with no list (under that certificate) and one whose list
+ * has run out are all not_found, alike.
  */
 export async function handleCandidatesGet({ method, target, scheme, source, header, body }, ctx) {
   if (typeof target !== "string" || !target.startsWith(`${CANDIDATES_ROUTE}?`)) return bare(404);
   if (method !== "GET") return bare(405);
   if (scheme !== "https") return bare(403);
   if (!(body instanceof Uint8Array)) return bare(400);
-  if (body.length !== 0) return refusal("bad_form");
   let peer;
-  try { peer = parseCandidatesTarget(target); } catch { return refusal("bad_form"); }
-  const a = await authenticate({ method, target, source, header, body }, ctx, "get");
+  const a = await authenticate({ method, target, source, header, body }, ctx, "get", () => {
+    if (body.length !== 0) refuse("bad_form", "a read has no body");
+    peer = parseCandidatesTarget(target);
+  });
   if (a.response) return a.response;
   const { h, f, now } = a;
-  let row;
+  let row, certBytes, chain;
   try {
     if (!(await ctx.nonces.spend({ fleet: h.fleet, host: f.host, nonce: f.nonce, now }))) return refusal("replay");
     const p = await ctx.host(peer);
     if (!p || p.fleet !== h.fleet || p.revoked) return refusal("not_found");
-    row = await ctx.candidates.get(h.fleet, peer);
-    // (only a list under the peer's current certificate: one from an earlier pairing is no longer the peer's)
-    if (row && row.cert !== (await ctx.certHash(h.fleet, peer))) row = null;
+    [row, certBytes, chain] = await Promise.all([ctx.candidates.get(h.fleet, peer), ctx.hostCert(h.fleet, peer), ctx.chain(h.fleet)]);
   } catch { return bare(503); }
   if (!row || !(now < row.not_after_ms)) return refusal("not_found");
-  if (!(row.bytes instanceof Uint8Array) || row.bytes.length > HOST_CANDIDATES_MAX) return bare(500);
+  // (only a list under the peer's current certificate as it verifies against the chain now: one from an earlier
+  //  pairing, or under a certificate whose issuing device was since removed, is no longer the peer's)
+  if (!(certBytes instanceof Uint8Array) || !chain) return bare(500);
+  let cert;
+  try {
+    cert = await verifyHostCert(certBytes, { aud: ctx.aud, fleet: h.fleet, chain });
+  } catch (e) {
+    if (e instanceof FleetError) return refusal("not_found");
+    return bare(500);
+  }
+  if (cert.body.host !== peer) return bare(500);
+  if (row.cert !== cert.hash) return refusal("not_found");
+  if (!(row.bytes instanceof Uint8Array) || row.bytes.length === 0 || row.bytes.length > HOST_CANDIDATES_MAX) return bare(500);
   return { status: 200, headers: { ...HEADERS }, body: row.bytes };
 }

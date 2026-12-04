@@ -20,7 +20,7 @@
 // deps shareSession makes for the site's SignerGate (a 'signer' session; PersonDeps.signedWrites); on the public path it is 403 signer_required
 // before the session, the rate or the body is read. Reads stay on both origins.
 import { appendChainEntry, AUTH_MS, type WriterCore } from "./writers.ts";
-import { bucket, candidatesRow, chainPage, hostCertHash, type D1 } from "./store.ts";
+import { bucket, candidatesRow, chainEntries, chainPage, hostCertBytes, type D1 } from "./store.ts";
 import { sessionResult, type Ctx, type ShareEnv } from "../share/server.ts";
 import { isSignerContext, signerOf, type SignerContext } from "../share/signer.ts";
 
@@ -133,7 +133,7 @@ export async function handlePerson(req: Request, url: URL, env: PersonEnv, getCo
   try {
     if (path === CHAIN) return await chain(core, db, fleet, url);
     if (path === HOSTS) return await hosts(db, fleet);
-    if (cands) return await candidates(core, db, fleet, decodeURIComponentSafe(cands[1]), url);
+    if (cands) return await candidates(core, db, env.FLEET_AUD, fleet, decodeURIComponentSafe(cands[1]), url);
     return await lineage(core, db, fleet, decodeURIComponentSafe(grants![1]), url);
   } catch (e) {
     const code = (e as { code?: unknown })?.code;
@@ -207,14 +207,21 @@ async function hosts(db: D1, fleet: string): Promise<Response> {
 
 /**
  * GET /hosts/<id>/candidates: the host's newest list, exactly as stored, for the page to verify from its own chain. A
- * host of another fleet, one with no list, one whose list has run out and one whose list is under an earlier certificate
- * are all not_found, as on the host route.
+ * host of another fleet, one with no list, one whose list has run out, and one whose list isn't under its current
+ * certificate as that verifies against the chain now (an earlier pairing's, or its issuing device removed) are all
+ * not_found, as on the host route.
  */
-async function candidates(core: PersonCore, db: D1, fleet: string, host: string, url: URL): Promise<Response> {
+async function candidates(core: PersonCore, db: D1, aud: string, fleet: string, host: string, url: URL): Promise<Response> {
   if (url.search !== "") return refusal("bad_form");
   if (!core.isId(host)) return refusal("not_found");
-  const r = await candidatesRow(db, fleet, host);
-  if (!r || !(Date.now() < r.not_after_ms) || r.cert !== (await hostCertHash(db, fleet, host))) return refusal("not_found");
+  const [r, certText, entries] = await Promise.all([candidatesRow(db, fleet, host), hostCertBytes(db, fleet, host), chainEntries(db, fleet)]);
+  if (!r || !(Date.now() < r.not_after_ms) || certText === null || entries.length === 0) return refusal("not_found");
+  let hash: string;
+  try {
+    const chain = await core.replayChain(entries.map((e) => core.enc(e)), { aud, fleet });
+    hash = (await core.verifyHostCert(core.enc(certText), { aud, fleet, chain })).hash;
+  } catch { return refusal("not_found"); }
+  if (r.cert !== hash) return refusal("not_found");
   return json(200, { list: r.bytes });
 }
 

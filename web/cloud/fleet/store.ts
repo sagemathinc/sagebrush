@@ -291,12 +291,14 @@ export async function candidatesRow(db: D1, fleet: string, host: string): Promis
 }
 
 /**
- * The core's candidates.put: ONE statement writes the row when none is held, the held one is under another certificate,
- * or the held rev is lower. When it writes nothing, a list under this certificate at this rev or above is held: "same"
- * if it is these exact bytes (a re-delivery), else "stale".
+ * The core's candidates.put: ONE statement, and only while the host's current pairing (fleet_host_certs) holds this
+ * certificate, writes the row when none is held, the held one is under another certificate, or the held rev is lower.
+ * When it writes nothing: "same" if these exact bytes are held under this certificate (a re-delivery), else "stale"
+ * (a list at this rev or above, or the host re-paired since the PUT verified).
  */
 export async function putCandidates(db: D1, d: { fleet: string; host: string; cert: string; rev: number; bytes: string; not_after_ms: number }): Promise<"written" | "same" | "stale"> {
-  const r = await db.prepare("INSERT INTO fleet_host_candidates (fleet, host, cert, rev, bytes, not_after_ms) VALUES (?1, ?2, ?3, ?4, ?5, ?6)" +
+  const r = await db.prepare("INSERT INTO fleet_host_candidates (fleet, host, cert, rev, bytes, not_after_ms) SELECT ?1, ?2, ?3, ?4, ?5, ?6" +
+    " WHERE EXISTS (SELECT 1 FROM fleet_host_certs WHERE fleet = ?1 AND host = ?2 AND cert = ?3)" +
     " ON CONFLICT (fleet, host) DO UPDATE SET cert = excluded.cert, rev = excluded.rev, bytes = excluded.bytes, not_after_ms = excluded.not_after_ms" +
     " WHERE excluded.cert <> fleet_host_candidates.cert OR excluded.rev > fleet_host_candidates.rev")
     .bind(d.fleet, d.host, d.cert, d.rev, d.bytes, d.not_after_ms).run();
