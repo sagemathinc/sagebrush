@@ -1,9 +1,10 @@
-// The pretest service (own CI, step 1, row 3; the shadow): one pass over the repository's open PRs, measuring each
-// new head with the controller and posting its neutral `pretest` check.  A systemd timer on the controller VM runs one
-// pass at a time (a oneshot unit never overlaps itself).
+// The pretest service (own CI, step 1, row 3; the shadow): passes over the repository's open PRs, measuring each new
+// head with the controller and posting its neutral `pretest` check.
 //
+//   node ci/pretest/controller.mjs      (no arguments: the controller VM's unit, as installed) passes forever, one at a
+//       time, PASS_GAP_MS apart, in /var/lib/pretest-ctl; it posts only when ci/pretest/app.json names the App
 //   node ci/pretest/service.mjs --bare DIR --master-checkout DIR --out runs.jsonl [--max N] [the controller's other
-//       arguments: --shards K, --post --app-id N, --ledger FILE, ...]
+//       arguments: --shards K, --post --app-id N, --ledger FILE, ...]      one pass, by hand
 //
 // A PR is measured only when it is open, not a draft, against master, and its head is in this repository: a fork's
 // head never reaches our VMs (GitHub serves fork commits by SHA through refs/pull, so this is checked here, from the
@@ -13,7 +14,9 @@
 // Which heads are done comes from the controller's own lines (--out): a head with a green, red or conflict line is
 // done; one whose lines are all infra or error is run again, at most MAX_TRIES times in all.  The PR list is read
 // anonymously from the public API (the repository is public); nothing here holds a GitHub credential.
-import { existsSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import * as C from "./controller.mjs";
 
@@ -81,7 +84,8 @@ async function getJson(url, f = fetch) {
 export async function listOpen(f = fetch, pages = 3) {
   const out = [];
   for (let page = 1; page <= pages; page++) {
-    const got = await getJson(`${API}/pulls?state=open&base=master&per_page=100&page=${page}`, f);
+    // (most recently updated first, as a pass picks: past the last page, only the least recently updated are left out)
+    const got = await getJson(`${API}/pulls?state=open&base=master&sort=updated&direction=desc&per_page=100&page=${page}`, f);
     if (!Array.isArray(got)) throw new Error("GitHub API: not a list");
     out.push(...got);
     if (got.length < 100) break;
@@ -89,6 +93,56 @@ export async function listOpen(f = fetch, pages = 3) {
   return out;
 }
 export const getPull = (n, f = fetch) => getJson(`${API}/pulls/${n}`, f);
+
+// ---- the unit's mode: the controller VM's fixed paths, the App's number from ci/pretest/app.json (non-secret, in the
+// repository; absent: measured and written, never posted), and a pass every PASS_GAP_MS after the last one ended
+export const STATE = "/var/lib/pretest-ctl";
+export const PASS_GAP_MS = 10 * 60_000;
+export const RIGHTS_GAP_MS = 60 * 60_000;
+export const APP_FILE = new URL("./app.json", import.meta.url);
+export function readApp(path = APP_FILE) {
+  let text;
+  try { text = readFileSync(path, "utf8"); } catch (e) { if (e?.code === "ENOENT") return null; throw e; }
+  let j;
+  try { j = JSON.parse(text); } catch { throw new Error("ci/pretest/app.json isn't JSON"); }
+  if (!/^[0-9]{1,12}$/.test(String(j?.app_id ?? ""))) throw new Error("ci/pretest/app.json: app_id isn't the App's number");
+  return { appId: String(j.app_id) };
+}
+export function unitArgs(app, state = STATE) {
+  return parseArgs(["--bare", join(state, "bare.git"), "--master-checkout", join(state, "master"), "--out", join(state, "runs.jsonl"),
+    "--ledger", join(state, "ledger.jsonl"), ...(app ? ["--post", "--app-id", app.appId] : [])]);
+}
+// (the bare repository and master's checkout, made empty the first time: the controller fetches into both)
+export function ensureRepos(a) {
+  for (const [dir, bare] of [[a.bare, true], [a.masterCheckout, false]]) {
+    if (existsSync(join(dir, bare ? "HEAD" : ".git"))) continue;
+    mkdirSync(dir, { recursive: true });
+    const r = spawnSync("git", ["init", "-q", ...(bare ? ["--bare"] : []), dir], { encoding: "utf8" });
+    if (r.status !== 0) throw new Error(`git init ${dir} failed`);
+  }
+}
+// Passes, one at a time: a failed pass is logged and the next one comes as usual, except after GCP refused the
+// controller a right (the project isn't as set up), when the next waits RIGHTS_GAP_MS for a person to look
+export async function serve(a, deps, { sleep, passes = Infinity, log = console.log }) {
+  for (let i = 0; i < passes; i++) {
+    let gap = PASS_GAP_MS;
+    try {
+      await pass(a, { ...deps, log });
+    } catch (e) {
+      const why = String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200);
+      log(`service: the pass failed: ${why}`);
+      if (/refused a right/.test(why)) gap = RIGHTS_GAP_MS;
+    }
+    if (i + 1 < passes) await sleep(gap);
+  }
+}
+
+// The live dependencies: the API, and the controller measuring one PR at the head chosen
+export async function deps(a) {
+  const { vm, post } = await C.wire(a);
+  const measure = (pr, head) => C.main({ ...a, prs: [pr], expect: new Map([[pr, head]]) }, vm, console.log, Date.now, undefined, C.runPreflight, post);
+  return { list: () => listOpen(), get: (n) => getPull(n), measure };
+}
 
 export function parseArgs(argv) {
   let max = 4;
@@ -113,9 +167,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     process.exit(2);
   }
   try {
-    const { vm, post } = await C.wire(a);
-    const measure = (pr, head) => C.main({ ...a, prs: [pr], expect: new Map([[pr, head]]) }, vm, console.log, Date.now, undefined, C.runPreflight, post);
-    await pass(a, { list: () => listOpen(), get: (n) => getPull(n), measure });
+    ensureRepos(a);
+    await pass(a, await deps(a));
   } catch (e) {
     console.error(`service: ${e.message}`);
     process.exit(1);

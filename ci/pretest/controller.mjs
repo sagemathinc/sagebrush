@@ -344,7 +344,21 @@ export async function wire(a) {
   return { vm, post };
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href && process.argv.length <= 2) {
+  // (no arguments: the controller VM's unit, as installed, runs the service: passes forever, ci/pretest/service.mjs)
+  const S = await import("./service.mjs");
+  let a, d;
+  try {
+    a = S.unitArgs(S.readApp());
+    S.ensureRepos(a);
+    d = await S.deps(a);
+  } catch (e) {
+    console.error(`controller: ${e.message}`);
+    process.exit(1);
+  }
+  console.log(`controller: the service, ${a.post ? `posting as App ${a.appId}` : "not posting (no ci/pretest/app.json)"}`);
+  await S.serve(a, d, { sleep: sleepMs });
+} else if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   let a;
   try {
     a = parseArgs(process.argv.slice(2));

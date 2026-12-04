@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Tests for ci/pretest/service.mjs: which PRs a pass measures (same-repo heads only, never a fork's), which heads are
 // done, the re-check at launch, and the arguments.  No network: the PR list, the re-read and the measuring are fakes.
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as S from "../ci/pretest/service.mjs";
@@ -91,10 +91,49 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
     return { ok: true, json: async () => (page === 1 ? Array.from({ length: 100 }, (_, i) => pr(i + 1)) : [pr(200)]) };
   };
   const got = await S.listOpen(fake);
-  ok(got.length === 101 && calls.length === 2 && calls.every(([u, auth]) => u.startsWith(`${S.API}/pulls?state=open&base=master`) && auth === undefined), "the open PRs against master, every page, with no credential");
+  ok(got.length === 101 && calls.length === 2 && calls.every(([u, auth]) => u.startsWith(`${S.API}/pulls?state=open&base=master&sort=updated&direction=desc`) && auth === undefined), "the open PRs against master, most recently updated first (past the last page only the stalest are left out), every page, with no credential");
   let threw = false;
   try { await S.listOpen(async () => ({ ok: false, status: 403, json: async () => ({}) })); } catch { threw = true; }
   ok(threw, "an API refusal stops the pass (nothing is measured on a partial list)");
+}
+
+// ---- the unit's mode: what the controller VM's installed unit runs (controller.mjs with no arguments)
+{
+  const d2 = mkdtempSync(join(tmpdir(), "pretest-unit-"));
+  try {
+    ok(S.readApp(join(d2, "nope.json")) === null, "no ci/pretest/app.json: no App, so nothing is posted");
+    writeFileSync(join(d2, "app.json"), JSON.stringify({ app_id: 123456, installation_id: 7 }));
+    ok(S.readApp(join(d2, "app.json"))?.appId === "123456", "app.json names the App by its number");
+    for (const [what, body] of [["not JSON", "{"], ["no app_id", "{}"], ["an app_id that isn't a number", JSON.stringify({ app_id: "1; x" })]]) {
+      writeFileSync(join(d2, "bad.json"), body);
+      ok(throws(() => S.readApp(join(d2, "bad.json"))), `an app.json that's ${what} stops the service rather than posting as something else`);
+    }
+    const u = S.unitArgs(null, "/var/lib/pretest-ctl");
+    ok(u.bare === "/var/lib/pretest-ctl/bare.git" && u.masterCheckout === "/var/lib/pretest-ctl/master" && u.out === "/var/lib/pretest-ctl/runs.jsonl" && u.ledger === "/var/lib/pretest-ctl/ledger.jsonl" && !u.post && u.max === 4,
+      "the unit's paths are the controller VM's state directory, and with no App it doesn't post");
+    const up = S.unitArgs({ appId: "123456" });
+    ok(up.post === true && up.appId === "123456", "with the App, it posts as it");
+    const a2 = { bare: join(d2, "s", "bare.git"), masterCheckout: join(d2, "s", "master") };
+    S.ensureRepos(a2);
+    S.ensureRepos(a2);
+    ok(existsSync(join(a2.bare, "HEAD")) && existsSync(join(a2.masterCheckout, ".git")), "the bare repository and master's checkout are made the first time, and left as they are after");
+    // passes: one at a time, a gap between, a failed pass logged and the next one as usual; GCP's refusal of a right waits longer
+    const gaps = [], logs = [];
+    let n = 0;
+    await S.serve({ out: join(d2, "runs.jsonl"), max: 1 }, {
+      list: async () => { n++; if (n === 1) throw new Error("GitHub API 403"); if (n === 2) return [pr(5)]; return []; },
+      get: async () => pr(5),
+      measure: async () => { throw new Error("GCP refused a right the controller should have (PR 5): stopped"); },
+    }, { sleep: async (ms) => gaps.push(ms), passes: 4, log: (l) => logs.push(l) });
+    ok(n === 4 && gaps.length === 3, "passes go on after a failed one, with a gap between each and none after the last");
+    ok(gaps[0] === S.PASS_GAP_MS && gaps[1] === S.RIGHTS_GAP_MS && gaps[2] === S.PASS_GAP_MS, `after GCP refused a right the next pass waits an hour; otherwise the usual gap (${gaps})`);
+    ok(S.PASS_GAP_MS >= 10 * 60_000, "a pass at most every 10 minutes: the anonymous API's 60 an hour hold at --max 4");
+    ok(logs.some((l) => /the pass failed: GitHub API 403/.test(l)), "a failed pass says why");
+  } finally {
+    rmSync(d2, { recursive: true, force: true });
+  }
+  const ctl = readFileSync(new URL("../ci/pretest/controller.mjs", import.meta.url), "utf8");
+  ok(/process\.argv\.length <= 2\) \{\n[^\n]*\n  const S = await import\("\.\/service\.mjs"\);/.test(ctl), "controller.mjs with no arguments (the installed unit) runs the service");
 }
 
 console.log(failed ? `${failed} failed` : "all passed");
