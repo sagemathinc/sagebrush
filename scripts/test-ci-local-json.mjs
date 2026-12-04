@@ -67,7 +67,7 @@ try {
   ok(rep?.v === 1 && rep.sha === head && rep.failed === true && rep.interrupted === null && rep.unresolved === null, "the report names its version, the commit run and the overall outcome");
   const byName = Object.fromEntries((rep?.jobs ?? []).map((j) => [j.name, j]));
   ok(byName.good?.ok === true && byName.bad?.ok === false && rep.jobs.length === 2, "each job run is in the report with its own result");
-  ok(rep?.jobs.every((j) => typeof j.seconds === "number" && j.seconds >= 0 && j.combo === null), "each job run has its seconds, and no combination without a matrix");
+  ok(rep?.jobs.every((j) => typeof j.seconds === "number" && j.seconds >= 0 && j.combo === null && j.index === 0), "each job run has its seconds, and no combination without a matrix (its number is 0)");
   ok(!existsSync(out + ".tmp"), "the report is written whole and renamed: no temporary file is left");
   // (an include that is a literal list, and an exclude, are still refused, not guessed at)
   const lit = scratch("name: t\non: push\njobs:\n  m:\n    runs-on: ubuntu-24.04\n    strategy:\n      matrix:\n        include: [{a: 1}]\n    steps:\n      - run: echo ${{ matrix.a }}\n");
@@ -160,7 +160,7 @@ print(json.dumps(res))`);
   let mrep = null;
   try { mrep = JSON.parse(readFileSync(mxOut, "utf8")); } catch { /* checked below */ }
   ok(m1.status === 0 && ran.join("|") === "b 1 3|c 2 3", `--only m#1,m#2 runs only those combinations, each with its own index and the job's total (${ran.join("|")})`);
-  ok(mrep?.jobs.length === 2 && mrep.jobs.every((j) => j.name === "m") && mrep.jobs.map((j) => j.combo?.x).join() === "b,c", "the report has just those runs, under the job's name, with their combinations");
+  ok(mrep?.jobs.length === 2 && mrep.jobs.every((j) => j.name === "m") && mrep.jobs.map((j) => j.combo?.x).join() === "b,c" && mrep.jobs.map((j) => j.index).join() === "1,2", "the report has just those runs, under the job's name, with their combinations and their numbers (as job#i names them)");
   const m2 = run(mx, join(mx, "scripts", "ci-local.py"), ["--only", "m,m#0", "--dry-run"]);
   ok(m2.status === 0 && (m2.stdout.match(/^--- m /gm) ?? []).length === 3, "a job named whole, too, runs all its combinations");
   const m3 = run(mx, join(mx, "scripts", "ci-local.py"), ["--only", "m#3", "--dry-run"]);

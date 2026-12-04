@@ -1090,6 +1090,8 @@ def main():
     state = {"sha": sha, "workflow_env": wf.get("env") or {}, "built": None, "engine_ran": False,
              "build_cache": None if os.environ.get("CI_LOCAL_BUILD_CACHE") or args.dry_run else tempfile.mkdtemp(prefix="ci-local-build-")}
     report = []
+    # (each report row's matrix combination by its number, as --only job#i names it)
+    indices = []
     failed = False
     interrupted = None
     unresolved = None
@@ -1101,6 +1103,7 @@ def main():
                     continue
                 ok, secs, notes = run_job(n, jobs[n], combo, args, state, index, len(combos))
                 report.append((n, combo, ok, secs, notes))
+                indices.append(index)
                 if not ok:
                     failed = True
                     if not args.keep_going:
@@ -1143,7 +1146,7 @@ def main():
         # (the same report, structured: each job run with its matrix combination, result and seconds; written whole, then
         #  renamed, so a reader never sees half of it)
         doc = {"v": 1, "sha": state["sha"], "failed": failed, "interrupted": interrupted, "unresolved": str(unresolved) if unresolved else None,
-               "jobs": [{"name": n, "combo": combo or None, "ok": ok, "seconds": round(secs, 3)} for n, combo, ok, secs, _ in report],
+               "jobs": [{"name": n, "combo": combo or None, "index": i, "ok": ok, "seconds": round(secs, 3)} for (n, combo, ok, secs, _), i in zip(report, indices)],
                "skipped": [{"name": n, "why": why} for n, why in skipped]}
         # (a temporary name of its own beside the report: never another file's, such as another report's)
         fd, tmp = tempfile.mkstemp(prefix=".ci-local-report-", dir=os.path.dirname(os.path.abspath(args.report_json)))
