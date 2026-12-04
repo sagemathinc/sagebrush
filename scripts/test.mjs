@@ -29,6 +29,7 @@ import { planShards } from "../ci/pretest/controller.mjs";
 import { NOT_ALONE, tailOf } from "../ci/pretest/oneshot.mjs";
 
 const ROOT = resolve(new URL("..", import.meta.url).pathname);
+const TOOLS_PY = process.env.SAGEBRUSH_TOOLS && existsSync(join(process.env.SAGEBRUSH_TOOLS, "py", "bin", "python")) ? join(process.env.SAGEBRUSH_TOOLS, "py", "bin", "python") : "python3";
 const JOB = /^[a-z0-9][a-z0-9-]*$/;
 
 export function parseArgs(argv, cpus = availableParallelism()) {
@@ -101,7 +102,7 @@ export function tierPlan(plan, tiers, { tier, only, engine, elsewhere = [] }) {
   return { jobs, left: plan.jobs.filter((j) => !jobs.some((x) => x.name === j.name)).map((j) => j.name) };
 }
 
-// One lane: its own clone at the snapshot, its own venv, TMPDIR (under the system's temp, never under --work or HOME)
+// One lane: its own clone at the snapshot, a fresh venv per job, its own TMPDIR (under the system's temp, never under --work or HOME)
 // and port; ci-local over each of its jobs in turn, each job from a fresh checkout (forced, cleaned of everything but
 // the caches: node_modules, the engine's cargo target, the fetched WebAssembly), as each CI job gets a checkout of its
 // own. Resolves {jobs: [{name, ok, seconds}], log, error}
@@ -130,12 +131,13 @@ async function lane(a, key, jobs, commit, port) {
   try {
     if (!existsSync(join(dir, ".git"))) step("clone", "git", ["clone", "-q", "--shared", "--no-checkout", ROOT, dir]);
     fresh();
-    // (a venv per lane: jobs' own `pip install` steps would race in a shared one)
-    if (!existsSync(join(venv, "bin", "python"))) step("venv", "uv", ["venv", "-q", "--seed", "--python", process.env.SAGEBRUSH_TOOLS_PYTHON ?? "3.14", venv], { env });
-    step("python packages", "uv", ["pip", "install", "-q", "--python", join(venv, "bin", "python"), "-r", join(dir, ".github", "requirements-ci.txt"), "pyyaml==6.0.3", "maturin", "nbclient==0.11.0"], { env });
     step("the pinned engine", "node", ["scripts/wasm-fetch.mjs", "--force"], { cwd: dir, env });
     for (const [i, job] of jobs.entries()) {
       if (i) fresh();
+      // (a fresh venv per job, with nothing in it but pip, as setup-python gives each CI job: the job's own
+      //  `pip install` steps add what it uses, and nothing another job installed (nbclient's tzdata, say) is there)
+      rmSync(venv, { recursive: true, force: true });
+      step("venv", "uv", ["venv", "-q", "--seed", "--python", process.env.SAGEBRUSH_TOOLS_PYTHON ?? "3.14", venv], { env });
       // (the tree's own engine, built once before the lanes, for every job but engine-wasm, which builds it itself
       //  over the pinned one, as on CI)
       if (a.built) {
@@ -150,7 +152,8 @@ async function lane(a, key, jobs, commit, port) {
       say(`--- make test: job ${job} (log: ${jlog})`);
       const jfd = openSync(jlog, "w");
       await new Promise((done) => {
-        const child = spawn("python3", ["scripts/ci-local.py", "--only", job, "--keep-going", "--report-json", report], { cwd: dir, env, stdio: ["ignore", jfd, jfd] });
+        // (ci-local itself on the tools' Python, which has its PyYAML; the steps get the job's venv first on PATH)
+        const child = spawn(TOOLS_PY, ["scripts/ci-local.py", "--only", job, "--keep-going", "--report-json", report], { cwd: dir, env, stdio: ["ignore", jfd, jfd] });
         child.on("close", done);
         child.on("error", done);
       });

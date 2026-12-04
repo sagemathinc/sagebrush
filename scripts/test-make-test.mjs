@@ -120,6 +120,9 @@ const [code, um, sigs, ported, bad] = asci.stdout.trim().split("|");
 ok(code === "0" && um === "0022" && sigs === "True", `a step starts with umask 022 and SIGINT/SIGQUIT not ignored, whatever ci-local inherited (${asci.stdout.trim()} ${asci.stderr.trim().split("\n").pop()})`);
 ok(ported === "python3 web/serve.py 20001 & node scripts/wait-for-port.mjs 20001; SB_URL=http://127.0.0.1:20001/ x18765 87650" && bad === "8765", "the lane's port replaces 8765 as a whole number only; a malformed CI_LOCAL_PORT changes nothing");
 rmSync(join(tmpdir(), `make-test-asci-${process.pid}`), { force: true });
+// (a suite header's own env=SB_URL=...:8765 gets the lane's port too: scripts/web-tests.mjs, interrupt-matrix's header)
+const wtPlan = (port) => spawnSync("node", [join(ROOT, "scripts/web-tests.mjs"), "plan", "interrupt-matrix"], { cwd: ROOT, encoding: "utf8", env: { ...process.env, CI_LOCAL_PORT: port } }).stdout;
+ok(wtPlan("20123").includes("SB_URL=http://127.0.0.1:20123/") && wtPlan("").includes("SB_URL=http://127.0.0.1:8765/"), "web-tests.mjs: a header's SB_URL takes the lane's port, and CI's 8765 without one");
 
 // ---- a step's if:, as GitHub decides at its turn: the evaluator over what this run knows, the status functions, an
 // implicit success() without one; a context only CI has skips, named
