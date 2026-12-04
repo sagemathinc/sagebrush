@@ -91,6 +91,9 @@ jobs:
       latex_budget: ${{ steps.paths.outputs.latex_budget }}
       examples_ids: ${{ steps.paths.outputs.examples_ids }}
       examples_matrix: ${{ steps.paths.outputs.examples_matrix }}
+      # (master's sha now, for a full-ci pull request run on our own runners: every job merges this one, so the run
+      # tests the pull request on current master, .github/actions/current-master)
+      master_sha: ${{ steps.master.outputs.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -100,6 +103,10 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
+      - id: master
+        name: current master's sha (full-ci pull request runs on our own runners)
+        if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '' }}
+        run: echo "sha=$(git ls-remote origin refs/heads/master | cut -f1)" >> "$GITHUB_OUTPUT"
       - run: git diff --check
       # (a pull request never carries an engine pin: master's CI commits it after the merge, design/wasm-artifacts.md
       # section 13; the merge commit's first parent is the base)
@@ -155,6 +162,10 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         # (depth 2: the merge's first parent, the census's base; a push's base is fetched by its sha)
         with:
+      - uses: ./.github/actions/current-master
+        if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '' }}
+        with:
+          sha: ${{ needs.changes.outputs.master_sha }}
           fetch-depth: 2
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
@@ -197,6 +208,10 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/current-master
+        if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '' }}
+        with:
+          sha: ${{ needs.changes.outputs.master_sha }}
       - name: detect CI CPU quota
         run: scripts/ci-cpus.sh
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
@@ -273,6 +288,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/current-master
+        if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '' }}
+        with:
+          sha: ${{ needs.changes.outputs.master_sha }}
       - name: detect CI CPU quota
         run: scripts/ci-cpus.sh
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
@@ -322,6 +341,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/current-master
+        if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '' }}
+        with:
+          sha: ${{ needs.changes.outputs.master_sha }}
       - name: detect CI CPU quota
         run: scripts/ci-cpus.sh
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
@@ -359,7 +382,8 @@ jobs:
 
   checks:
     needs: [changes, wasm-modules]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && (needs.changes.outputs.node == 'true' || needs.changes.outputs.web == 'true' || needs.changes.outputs.size_inputs == 'true')) }}
+    # (a full-ci pull request run on our own runners skips this GitHub-hosted job: its merge group still runs it)
+    if: ${{ (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && (needs.changes.outputs.node == 'true' || needs.changes.outputs.web == 'true' || needs.changes.outputs.size_inputs == 'true'))) && !(github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '') }}
     # (on GitHub's runners until the r18.10 runner image: this job failed its Q7 canary on r18.9, run 46456216150;
     #  back to SB_CI_RUNNER, and into scripts/ci-runner-jobs.json, once it passes Q7 on the new image)
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
@@ -368,6 +392,10 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/current-master
+        if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '' }}
+        with:
+          sha: ${{ needs.changes.outputs.master_sha }}
       - name: detect CI CPU quota
         run: scripts/ci-cpus.sh
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # branch stable
@@ -483,7 +511,8 @@ jobs:
   # that moves the measurement key, the base under its own key as well.
   size-base:
     needs: changes
-    if: (github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && (needs.changes.outputs.node == 'true' || needs.changes.outputs.web == 'true' || needs.changes.outputs.size_inputs == 'true')
+    # (skipped in a full-ci pull request run on our own runners, with checks, which it measures: its merge group gates size)
+    if: ${{ ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && (needs.changes.outputs.node == 'true' || needs.changes.outputs.web == 'true' || needs.changes.outputs.size_inputs == 'true')) && !(github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '') }}
     runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
     # Resolve 2 + install 5 + build 16 + npm metrics 2 + setup/cleanup 15; a master merge into a track builds its
     # master side too (install 5 + build 16).
@@ -499,6 +528,10 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+      - uses: ./.github/actions/current-master
+        if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '' }}
+        with:
+          sha: ${{ needs.changes.outputs.master_sha }}
           fetch-depth: 0
       - name: "a dispatch needs origin/master (plan-size-gate-dispatch-range r2)"
         if: github.event_name == 'workflow_dispatch'
@@ -594,7 +627,8 @@ jobs:
   # except when the classifier certifies no measured or gate input changed.
   size-gate:
     needs: [changes, checks, size-base]
-    if: always() && (github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '')
+    # (skipped in a full-ci pull request run on our own runners, with checks, which it measures: its merge group gates size)
+    if: ${{ (always() && (github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '')) && !(github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '') }}
     runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 5
     # (pull-requests: read, only to read the track-pull label, the head and the size-accepted comments of the pull
@@ -606,6 +640,10 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+      - uses: ./.github/actions/current-master
+        if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '' }}
+        with:
+          sha: ${{ needs.changes.outputs.master_sha }}
           fetch-depth: 0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -775,6 +813,10 @@ jobs:
         shard: ${{ fromJSON(needs.changes.outputs.web_sync_shards) }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/current-master
+        if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '' }}
+        with:
+          sha: ${{ needs.changes.outputs.master_sha }}
       - name: detect CI CPU quota
         run: scripts/ci-cpus.sh
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
@@ -911,6 +953,10 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/current-master
+        if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '' }}
+        with:
+          sha: ${{ needs.changes.outputs.master_sha }}
       - name: detect CI CPU quota
         run: scripts/ci-cpus.sh
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
@@ -957,6 +1003,10 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/current-master
+        if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '' }}
+        with:
+          sha: ${{ needs.changes.outputs.master_sha }}
       - name: detect CI CPU quota
         run: scripts/ci-cpus.sh
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
@@ -1014,6 +1064,10 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/current-master
+        if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '' }}
+        with:
+          sha: ${{ needs.changes.outputs.master_sha }}
       - name: detect CI CPU quota
         run: scripts/ci-cpus.sh
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
@@ -1060,6 +1114,10 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/current-master
+        if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '' }}
+        with:
+          sha: ${{ needs.changes.outputs.master_sha }}
       - name: detect CI CPU quota
         run: scripts/ci-cpus.sh
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
@@ -1109,6 +1167,10 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/current-master
+        if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '' }}
+        with:
+          sha: ${{ needs.changes.outputs.master_sha }}
       - name: detect CI CPU quota
         run: scripts/ci-cpus.sh
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
@@ -1161,6 +1223,10 @@ jobs:
     timeout-minutes: ${{ needs.changes.outputs.long == 'true' && 40 || 20 }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/current-master
+        if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '' }}
+        with:
+          sha: ${{ needs.changes.outputs.master_sha }}
       - name: detect CI CPU quota
         run: scripts/ci-cpus.sh
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
@@ -1214,6 +1280,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/current-master
+        if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '' }}
+        with:
+          sha: ${{ needs.changes.outputs.master_sha }}
       - name: detect CI CPU quota
         run: scripts/ci-cpus.sh
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
@@ -1269,7 +1339,8 @@ jobs:
   # pull request, so a new revision cancels only its own obsolete run.
   webkit:
     needs: [changes, wasm-modules]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.webkit == 'true') }}
+    # (a full-ci pull request run on our own runners skips this GitHub-hosted job: its merge group still runs it)
+    if: ${{ (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.webkit == 'true')) && !(github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '') }}
     # (on GitHub's runners only: its WebKit system packages come from `sudo apt-get`, which the sagebrush-ci runners
     #  don't allow)
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
@@ -1282,6 +1353,10 @@ jobs:
       PLAYWRIGHT_VERSION: "1.57.0"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/current-master
+        if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '' }}
+        with:
+          sha: ${{ needs.changes.outputs.master_sha }}
       - name: detect CI CPU quota
         run: scripts/ci-cpus.sh
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
@@ -1388,7 +1463,8 @@ jobs:
   web-browser:
     name: web-browser (${{ matrix.name }})
     needs: [changes, wasm-modules]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.web_groups != '[]') }}
+    # (a full-ci pull request run on our own runners skips this GitHub-hosted job: its merge group still runs it)
+    if: ${{ (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.web_groups != '[]')) && !(github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '') }}
     strategy:
       fail-fast: false
       matrix:
@@ -1405,6 +1481,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/current-master
+        if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '' }}
+        with:
+          sha: ${{ needs.changes.outputs.master_sha }}
       - name: detect CI CPU quota
         run: scripts/ci-cpus.sh
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
@@ -1537,6 +1617,10 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/current-master
+        if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '' }}
+        with:
+          sha: ${{ needs.changes.outputs.master_sha }}
       - name: detect CI CPU quota
         run: scripts/ci-cpus.sh
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
@@ -1584,6 +1668,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/current-master
+        if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '' }}
+        with:
+          sha: ${{ needs.changes.outputs.master_sha }}
       - name: detect CI CPU quota
         run: scripts/ci-cpus.sh
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
@@ -1650,6 +1738,10 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/current-master
+        if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '' }}
+        with:
+          sha: ${{ needs.changes.outputs.master_sha }}
       - name: detect CI CPU quota
         run: scripts/ci-cpus.sh
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
@@ -1692,6 +1784,10 @@ jobs:
       CARGO_PROFILE_TEST_DEBUG: line-tables-only
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/current-master
+        if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '' }}
+        with:
+          sha: ${{ needs.changes.outputs.master_sha }}
       - name: detect CI CPU quota
         run: scripts/ci-cpus.sh
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # branch stable
@@ -1785,11 +1881,16 @@ jobs:
   # silicon. engine/nd/src/micro.rs NEON_ENABLED may be turned on only once this job is green on master.)
   engine-nd-neon:
     needs: changes
-    if: github.repository == 'sagemathinc/sagebrush' && needs.changes.outputs.engine_smoke == 'true'
+    # (a full-ci pull request run on our own runners skips this GitHub-hosted job: its merge group still runs it)
+    if: ${{ (github.repository == 'sagemathinc/sagebrush' && needs.changes.outputs.engine_smoke == 'true') && !(github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '') }}
     runs-on: macos-15
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/current-master
+        if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '' }}
+        with:
+          sha: ${{ needs.changes.outputs.master_sha }}
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # branch stable
         with:
           toolchain: "1.99.1"
@@ -1811,7 +1912,8 @@ jobs:
   # from the library, a namespace package of the user's, and --sage's startup)
   windows-smoke:
     needs: [changes, wasm-modules]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && github.repository == 'sagemathinc/sagebrush' && needs.changes.outputs.node == 'true' }}
+    # (a full-ci pull request run on our own runners skips this GitHub-hosted job: its merge group still runs it)
+    if: ${{ (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && github.repository == 'sagemathinc/sagebrush' && needs.changes.outputs.node == 'true') && !(github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '') }}
     runs-on: windows-latest
     timeout-minutes: 20
     defaults:
@@ -1821,6 +1923,10 @@ jobs:
       # (the files as committed: the bundled packages' files are checked by their sha256)
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/current-master
+        if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '' }}
+        with:
+          sha: ${{ needs.changes.outputs.master_sha }}
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
           version: 11
@@ -1870,6 +1976,10 @@ jobs:
       RUSTFLAGS: "--force-warn unsafe-code"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/current-master
+        if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '' }}
+        with:
+          sha: ${{ needs.changes.outputs.master_sha }}
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # branch stable
         with:
           toolchain: "1.99.1"
@@ -1902,6 +2012,10 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/current-master
+        if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '' }}
+        with:
+          sha: ${{ needs.changes.outputs.master_sha }}
       - name: detect CI CPU quota
         run: scripts/ci-cpus.sh
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # branch stable
@@ -1955,6 +2069,10 @@ jobs:
       actions: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/current-master
+        if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '' }}
+        with:
+          sha: ${{ needs.changes.outputs.master_sha }}
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
@@ -2030,6 +2148,10 @@ jobs:
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/current-master
+        if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '' }}
+        with:
+          sha: ${{ needs.changes.outputs.master_sha }}
       - name: detect CI CPU quota
         run: scripts/ci-cpus.sh
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # branch stable
@@ -2096,6 +2218,10 @@ jobs:
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/current-master
+        if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '' }}
+        with:
+          sha: ${{ needs.changes.outputs.master_sha }}
       - name: detect CI CPU quota
         run: scripts/ci-cpus.sh
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
@@ -2133,11 +2259,16 @@ jobs:
   #  the same oracle goldens; scripts/native-ci.sh forces native, checks the backend once and fails if a golden changed)
   engine-native:
     needs: [changes, engine-wasm, wasm-modules]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.engine-wasm.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_full == 'true') }}
+    # (a full-ci pull request run on our own runners skips this GitHub-hosted job: its merge group still runs it)
+    if: ${{ (!cancelled() && needs.changes.result == 'success' && needs.engine-wasm.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_full == 'true')) && !(github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '') }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/current-master
+        if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '' }}
+        with:
+          sha: ${{ needs.changes.outputs.master_sha }}
       - name: detect CI CPU quota
         run: scripts/ci-cpus.sh
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # branch stable
@@ -2178,7 +2309,8 @@ jobs:
   engine-cpython:
     # (wasm-modules: the CLI, which writes the package's documentation indexes, embeds the modules)
     needs: [changes, wasm-modules]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_cpython == 'true') }}
+    # (a full-ci pull request run on our own runners skips this GitHub-hosted job: its merge group still runs it)
+    if: ${{ (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_cpython == 'true')) && !(github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '') }}
     # (on GitHub's runners for now, not SB_CI_RUNNER's: under a job container's memory limit the engine's memory guard
     #  counts the build's reclaimable page cache as live use and refuses requests (test_audit's factor_integer gets a
     #  memory reply). Back to SB_CI_RUNNER, and into scripts/ci-runner-jobs.json, once the guard's ledger fix that leaves
@@ -2190,6 +2322,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/current-master
+        if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '' }}
+        with:
+          sha: ${{ needs.changes.outputs.master_sha }}
       - name: detect CI CPU quota
         run: scripts/ci-cpus.sh
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # branch stable
@@ -2280,6 +2416,10 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/current-master
+        if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '' }}
+        with:
+          sha: ${{ needs.changes.outputs.master_sha }}
       - name: detect CI CPU quota
         run: scripts/ci-cpus.sh
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # branch stable
@@ -2344,6 +2484,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/current-master
+        if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '' }}
+        with:
+          sha: ${{ needs.changes.outputs.master_sha }}
       - name: detect CI CPU quota
         run: scripts/ci-cpus.sh
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
@@ -2380,6 +2524,10 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/current-master
+        if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '' }}
+        with:
+          sha: ${{ needs.changes.outputs.master_sha }}
       - uses: ./.github/actions/download-artifact-retry
         with:
           pattern: examples-ran-*
@@ -2405,6 +2553,10 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/current-master
+        if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '' }}
+        with:
+          sha: ${{ needs.changes.outputs.master_sha }}
       - name: detect CI CPU quota
         run: scripts/ci-cpus.sh
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
@@ -2452,6 +2604,10 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/current-master
+        if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '' }}
+        with:
+          sha: ${{ needs.changes.outputs.master_sha }}
       - name: detect CI CPU quota
         run: scripts/ci-cpus.sh
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0

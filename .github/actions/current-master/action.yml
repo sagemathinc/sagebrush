@@ -1,0 +1,30 @@
+# A full-ci pull request run on our own runners tests the pull request merged into CURRENT master, not the merge ref
+# GitHub computed when the pull request last changed (a labeled event or a rerun reuses that ref, which can be far
+# behind).  The changes job pins master's sha once (its master_sha output), so every job merges the same master.  The
+# pull request's head and master come with their history but no file contents (a blobless fetch, blobs on demand),
+# about 15 s.  A pull request that doesn't merge cleanly with master fails here, saying so.
+name: current master
+description: merge the pinned current master into the pull request's head
+inputs:
+  sha:
+    description: master's sha, from the changes job (master_sha)
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        MASTER: ${{ inputs.sha }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      run: |
+        set -euo pipefail
+        sha='^[0-9a-f]{40}$'
+        [[ "$MASTER" =~ $sha && "$HEAD_SHA" =~ $sha ]] || { echo "::error::current master: no master or head sha"; exit 1; }
+        git fetch -q --no-tags --filter=blob:none --unshallow origin "$MASTER" "$HEAD_SHA" 2>/dev/null \
+          || git fetch -q --no-tags --filter=blob:none origin "$MASTER" "$HEAD_SHA"
+        git checkout -q --detach "$HEAD_SHA"
+        if ! git -c user.name=ci -c user.email=ci@localhost merge -q --no-edit --no-verify "$MASTER"; then
+          echo "::error::this pull request doesn't merge cleanly with current master ($MASTER): merge master into it"
+          exit 1
+        fi
+        echo "testing $HEAD_SHA merged with master $MASTER: $(git rev-parse HEAD)"
