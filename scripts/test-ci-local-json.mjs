@@ -6,7 +6,7 @@
 // workflow there: ci-local.py removes generated directories under its own root before each job, so it never runs in
 // this checkout here.
 //   node scripts/test-ci-local-json.mjs
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -151,6 +151,69 @@ print(json.dumps(res))`);
   ok(byName2.outs?.ok === true, `a later step reads an earlier step's output and the matrix total, under an expression timeout, and writes the step summary in the workspace; each step gets fresh summary and output files (exit ${lr2.status}${lr2.stderr ? ", " + lr2.stderr.split("\n").slice(-2).join(" ") : ""})`);
   ok(byName2.token?.ok === false && !existsSync(join(live, "leaked.txt")), "a script that reads CI's own token isn't run");
   ok(readFileSync(liveOut + ".tmp", "utf8") === "another file's bytes", "the report's temporary file is its own: a file named like it is left alone");
+
+  // ---- --only job#i: one matrix combination, with its own index and the job's total, so a scheduler can spread them
+  const mx = scratch("name: t\non: push\njobs:\n  m:\n    runs-on: ubuntu-24.04\n    strategy:\n      matrix:\n        x: [a, b, c]\n    steps:\n      - run: echo \"${{ matrix.x }} ${{ strategy.job-index }} ${{ strategy.job-total }}\" >> ran.txt\n  n:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo n >> ran.txt\n");
+  const mxOut = join(mx, "m.json");
+  const m1 = run(mx, join(mx, "scripts", "ci-local.py"), ["--only", "m#1,m#2", "--report-json", mxOut]);
+  const ran = existsSync(join(mx, "ran.txt")) ? readFileSync(join(mx, "ran.txt"), "utf8").trim().split("\n") : [];
+  let mrep = null;
+  try { mrep = JSON.parse(readFileSync(mxOut, "utf8")); } catch { /* checked below */ }
+  ok(m1.status === 0 && ran.join("|") === "b 1 3|c 2 3", `--only m#1,m#2 runs only those combinations, each with its own index and the job's total (${ran.join("|")})`);
+  ok(mrep?.jobs.length === 2 && mrep.jobs.every((j) => j.name === "m") && mrep.jobs.map((j) => j.combo?.x).join() === "b,c", "the report has just those runs, under the job's name, with their combinations");
+  const m2 = run(mx, join(mx, "scripts", "ci-local.py"), ["--only", "m,m#0", "--dry-run"]);
+  ok(m2.status === 0 && (m2.stdout.match(/^--- m /gm) ?? []).length === 3, "a job named whole, too, runs all its combinations");
+  const m3 = run(mx, join(mx, "scripts", "ci-local.py"), ["--only", "m#3", "--dry-run"]);
+  const m4 = run(mx, join(mx, "scripts", "ci-local.py"), ["--only", "m#x", "--dry-run"]);
+  const m5 = run(mx, join(mx, "scripts", "ci-local.py"), ["--only", "nope#0", "--dry-run"]);
+  ok(m3.status !== 0 && /3 matrix combination/.test(m3.stderr) && m4.status !== 0 && /a number from 0/.test(m4.stderr) && m5.status !== 0 && /no such job: nope/.test(m5.stderr),
+    "a combination past the job's last, one that isn't a number, or a job that isn't there, is refused before anything runs");
+
+  // ---- the site's build once per commit: the first job builds, the next ones only install and copy it in
+  const fakeBin = join(dir, "bin");
+  mkdirSync(fakeBin, { recursive: true });
+  writeFileSync(join(fakeBin, "pnpm"), '#!/bin/bash\necho "$*" >> "$PNPM_LOG"\nif [ "$1" = run ] && [ "$2" = build ]; then sleep "${PNPM_SLEEP:-0}"; mkdir -p web/dist; echo "built-$$" > web/dist/x.txt; [ -z "$PNPM_FAIL" ]; fi\n', { mode: 0o755 });
+  const bwf = "name: t\non: push\njobs:\n" + ["a", "b", "c"].map((j) => `  ${j}:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: pnpm install --frozen-lockfile && pnpm run build\n      - run: cat web/dist/x.txt >> seen.txt\n`).join("");
+  const bfix = () => {
+    const r2 = scratch(bwf);
+    writeFileSync(join(r2, "tracked.txt"), "t\n");
+    spawnSync("git", ["add", "tracked.txt"], { cwd: r2 });
+    spawnSync("git", ["-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "-m", "tracked"], { cwd: r2 });
+    return r2;
+  };
+  // (the fake pnpm logs outside the checkout: a file it made there would be part of the build)
+  const benv = (r2, extra = {}) => ({ PATH: `${fakeBin}:${process.env.PATH}`, PNPM_LOG: `${r2}.pnpm.log`, ...extra });
+  const lines = (f) => (existsSync(f) ? readFileSync(f, "utf8").trim().split("\n") : []);
+  const b1 = bfix();
+  const br = run(b1, join(b1, "scripts", "ci-local.py"), ["--keep-going"], benv(b1));
+  const seen = lines(join(b1, "seen.txt"));
+  ok(br.status === 0 && lines(`${b1}.pnpm.log`).filter((l) => l === "run build").length === 1 && lines(`${b1}.pnpm.log`).filter((l) => l.startsWith("install")).length === 3,
+    `three jobs with the site's build line: it's built once, and each job still runs its install (${lines(`${b1}.pnpm.log`).join(", ")})`);
+  ok(seen.length === 3 && new Set(seen).size === 1 && /^built-/.test(seen[0]), "every job sees the one build, copied into its fresh checkout (web/dist is removed before each job)");
+  ok(/the site's build, as this commit's first build of it made it/.test(br.stdout), "a job that didn't build says its build was copied in");
+  // (shared by parallel runs of one commit: one builds, the others wait for it)
+  const cache = join(dir, "build-cache");
+  const shared = [bfix(), bfix()];
+  // (two clones of one commit: the second is the first's tree)
+  const same = bfix();
+  const procs = [shared[0], same].map((r2) => new Promise((res) => {
+    const p2 = spawn("python3", [join(r2, "scripts", "ci-local.py"), "--only", "a"], { cwd: r2, env: { ...process.env, ...benv(r2, { CI_LOCAL_BUILD_CACHE: cache, PNPM_SLEEP: "2" }) } });
+    p2.on("close", (code) => res(code));
+  }));
+  const codes = await Promise.all(procs);
+  const builds = [shared[0], same].flatMap((r2) => lines(`${r2}.pnpm.log`)).filter((l) => l === "run build").length;
+  ok(codes.every((c) => c === 0) && builds === 1, `two runs of one commit at once, sharing CI_LOCAL_BUILD_CACHE: one builds, the other waits and copies it (${builds} builds)`);
+  const later = run(shared[1], join(shared[1], "scripts", "ci-local.py"), ["--only", "b"], benv(shared[1], { CI_LOCAL_BUILD_CACHE: cache }));
+  ok(later.status === 0 && lines(`${shared[1]}.pnpm.log`).join() === "install --frozen-lockfile", "a later run of that commit with the shared cache only installs");
+  // (a checkout with tracked changes isn't a commit's: nothing kept, each job builds its own)
+  const dirty = bfix();
+  writeFileSync(join(dirty, "tracked.txt"), "changed\n");
+  const dr = run(dirty, join(dirty, "scripts", "ci-local.py"), ["--keep-going"], benv(dirty, { CI_LOCAL_BUILD_CACHE: cache }));
+  ok(dr.status === 0 && lines(`${dirty}.pnpm.log`).filter((l) => l === "run build").length === 3, "a checkout with tracked changes builds in every job, and keeps nothing");
+  // (a failed build is never kept: each job builds again)
+  const fb = bfix();
+  const fr = run(fb, join(fb, "scripts", "ci-local.py"), ["--keep-going"], benv(fb, { CI_LOCAL_BUILD_CACHE: join(dir, "cache-fail"), PNPM_FAIL: "1" }));
+  ok(fr.status === 1 && lines(`${fb}.pnpm.log`).filter((l) => l === "run build").length === 3, "a build that fails (its exact line, failing) is never kept: every job runs it again");
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }
