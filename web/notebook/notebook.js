@@ -258,10 +258,20 @@ export function createNotebook(root, opts = {}) {
 
   // ---------------------------------------------------------- output areas
   // Text goes into <pre> runs; pictures (Jupyter MIME bundles) into <figure>s.
-  function appendText(box, text, isErr) {
+  // (`kind`: the text is a run's error ({exception: {ename, evalue}}) or its value ({result: true}), as the kernel says:
+  //  in a <pre> of its own, marked (sbKind, sbError), which saveOutputs saves as Jupyter's error or execute_result;
+  //  its `mark` says which one: a marked <pre> goes on only with the same mark, so two values in a row are two outputs,
+  //  and one without a mark (a loaded output) is always its own)
+  function appendText(box, text, isErr, kind = null) {
+    const k = kind?.exception ? "error" : kind?.result ? "result" : null, mark = k ? kind.mark ?? null : null;
     let pre = box.lastElementChild;
-    if (!pre || pre.tagName !== "PRE" || pre.sbBundle) pre = box.appendChild(h("pre", "txt"));
+    if (!pre || pre.tagName !== "PRE" || pre.sbBundle || (pre.sbKind ?? null) !== k || (k && (mark === null || pre.sbMark !== mark))) {
+      pre = box.appendChild(h("pre", "txt"));
+      if (k) { pre.sbKind = k; pre.sbMark = mark; }
+      if (k === "error") pre.sbError = { ename: String(kind.exception.ename ?? ""), evalue: String(kind.exception.evalue ?? "") };
+    }
     pre.appendChild(isErr ? h("span", "e", { textContent: text }) : document.createTextNode(text));
+    return pre;
   }
   // 3D graphics: an interactive WebGL view (web/viewer3d.js, loaded on first
   // use) over the SVG, which stays for saving, agents and when WebGL fails.
@@ -392,7 +402,9 @@ export function createNotebook(root, opts = {}) {
   }
   // (md: the display's metadata, Jupyter's: a picture's width and height to show it at, a PNG drawn at twice its
   // size, lib/_graphics.py; taken only as finite positive numbers, pictureShownSize)
-  function appendDisplay(box, b, md) {
+  // (`result`: the run's value, Jupyter's execute_result: its element marked so, sbResult)
+  function appendDisplay(box, b, md, result = false) {
+    const before = box.lastElementChild;
     try {
       drawDisplay(box, b, md);
     } catch (e) {
@@ -402,6 +414,14 @@ export function createNotebook(root, opts = {}) {
       el.textContent = `(this output couldn't be shown: ${String(e?.message ?? e).slice(0, 200)})` + (plain ? "\n" + plain : "");
       el.style.whiteSpace = "pre-wrap";
       box.appendChild(el);
+    }
+    // (the display as it came, for saving: every MIME type in its bundle and its metadata, whatever the element drawn
+    //  shows of it (a figure shows its picture, Markdown its text): saveOutputs saves these, not only what was drawn)
+    const el = box.lastElementChild;
+    if (el && el !== before) {
+      el.sbFull = { ...b };
+      if (md && typeof md === "object" && Object.keys(md).length) el.sbMd = md;
+      if (result) el.sbResult = true;
     }
   }
   function drawDisplay(box, b, md) {
@@ -475,8 +495,8 @@ export function createNotebook(root, opts = {}) {
   function areaSink(box, waiting) {
     if (!box) return null;
     return {
-      out: (text, isErr) => appendText(box, text, isErr),
-      display: (b, md) => appendDisplay(box, b, md),
+      out: (text, isErr, kind) => appendText(box, text, isErr, kind),
+      display: (b, md, result) => appendDisplay(box, b, md, result),
       interact: (spec) => renderInteract(box, spec),
       clear: () => box.replaceChildren(),
       input: (prompt, reply) => askInput(box, prompt, reply, waiting),
@@ -527,26 +547,43 @@ export function createNotebook(root, opts = {}) {
       if (last?.output_type === "stream" && last.name === name) last.text += text;
       else outs.push({ output_type: "stream", name, text });
     };
+    // (a drawn display's data: the bundle it was drawn from (sbFull), over what its element kept (sbBundle: a default
+    //  text/plain, say), a JSON MIME type's text as its JSON (Jupyter keeps the object); its metadata as it came)
+    const dataOf = (el) => {
+      const data = {};
+      for (const [k, v] of Object.entries({ ...(el.sbBundle ?? {}), ...(el.sbFull ?? {}) })) {
+        data[k] = v;
+        if (isJsonMime(k) && typeof v === "string") {
+          try {
+            data[k] = JSON.parse(v);
+          } catch {}
+        }
+      }
+      return data;
+    };
+    const metaOf = (el) => el.sbMd ?? el.sbMeta ?? {};
+    // (a run's value: Jupyter's execute_result, its execution_count the cell's (withCount); any other display,
+    //  display_data)
+    const shown = (el, data) => (el.sbResult ? { output_type: "execute_result", execution_count: null, data, metadata: metaOf(el) } : { output_type: "display_data", data, metadata: metaOf(el) });
     for (const el of box?.children ?? []) {
       if (el.tagName === "PRE" && el.sbBundle) {
-        const data = {};
-        for (const [k, v] of Object.entries(el.sbBundle)) {
-          data[k] = v;
-          if (isJsonMime(k) && typeof v === "string") {
-            try {
-              data[k] = JSON.parse(v);
-            } catch {}
-          }
-        }
-        outs.push({ output_type: "display_data", data, metadata: {} });
+        outs.push(shown(el, dataOf(el)));
+      } else if (el.tagName === "PRE" && el.sbKind === "error") {
+        // (its traceback as loaded, if the text is still that; else the lines shown)
+        const text = el.textContent;
+        const traceback = el.sbTraceback && el.sbTracebackText === text ? el.sbTraceback : text.replace(/\n$/, "").split("\n");
+        outs.push({ output_type: "error", ename: el.sbError?.ename ?? "", evalue: el.sbError?.evalue ?? "", traceback });
+      } else if (el.tagName === "PRE" && el.sbKind === "result") {
+        outs.push({ output_type: "execute_result", execution_count: null, data: { "text/plain": el.textContent.replace(/\n$/, "") }, metadata: el.sbMd ?? {} });
       } else if (el.tagName === "PRE") {
         for (const n of el.childNodes) stream(n.nodeType === 1 && n.classList.contains("e") ? "stderr" : "stdout", n.textContent);
-      } else if ((el.tagName === "FIGURE" || el.classList.contains("latex-out") || el.classList.contains("md-out") || el.classList.contains("html-out")) && el.sbBundle) {
+      } else if ((el.tagName === "FIGURE" || el.classList.contains("latex-out") || el.classList.contains("md-out") || el.classList.contains("html-out")) && (el.sbBundle || el.sbFull)) {
         // a big 3D scene (a mesh of millions of triangles) is not kept with the
         // notebook: its picture is, and running the cell again restores the view
-        const b = { ...el.sbBundle };
-        if ((b[SCENE3D]?.length ?? 0) > 8e6) delete b[SCENE3D];
-        outs.push({ output_type: "display_data", data: b, metadata: el.sbMeta ?? {} });
+        // (measured as the text it came as, before dataOf parses it; one loaded as an object, as its JSON)
+        const b = dataOf(el), scene = { ...(el.sbBundle ?? {}), ...(el.sbFull ?? {}) }[SCENE3D];
+        if (scene != null && (typeof scene === "string" ? scene : JSON.stringify(scene)).length > 8e6) delete b[SCENE3D];
+        outs.push(shown(el, b));
       } else if (el.tagName === "FIGURE") {
         const svg = el.querySelector("svg"), img = el.querySelector("img"), data = {};
         if (svg) { data["image/svg+xml"] = new XMLSerializer().serializeToString(svg); data["text/plain"] = svg.getAttribute("aria-label") || "picture"; }
@@ -558,6 +595,11 @@ export function createNotebook(root, opts = {}) {
       }
     }
     return outs;
+  }
+  // (a code cell's outputs as saved: saveOutputs', a run's value (execute_result) with the cell's execution count)
+  function cellOutputs(c) {
+    const m = /\[(\d+)\]/.exec(c.n.textContent), n = m ? Number(m[1]) : null;
+    return saveOutputs(c.out).map((o) => (o.output_type === "execute_result" && o.execution_count == null ? { ...o, execution_count: n } : o));
   }
   const joinText = (t) => (Array.isArray(t) ? t.join("") : t ?? "");
   // (the text the notebook writes into a cell's output in place: a stream is appended to the last <pre> (appendText),
@@ -572,12 +614,22 @@ export function createNotebook(root, opts = {}) {
   function loadOutputsInto(box, outs) {
     for (const o of outs ?? []) {
       if (o.output_type === "stream") appendText(box, joinText(o.text), o.name === "stderr");
-      else if (o.output_type === "error") appendText(box, (o.traceback ?? []).join("\n").replace(/\x1b\[[0-9;]*m/g, "") + "\n", true);
-      else if (o.data) {
+      else if (o.output_type === "error") {
+        // (marked as the error it is, its traceback as written kept (its colours), for saving: appendText's sbKind)
+        const tb = Array.isArray(o.traceback) ? o.traceback.map(String) : [];
+        const pre = appendText(box, tb.join("\n").replace(/\x1b\[[0-9;]*m/g, "") + "\n", true, { exception: { ename: o.ename ?? "", evalue: o.evalue ?? "" } });
+        pre.sbTraceback = tb;
+        pre.sbTracebackText = pre.textContent;
+      } else if (o.data) {
         const b = {};
-        for (const [key, v] of Object.entries(o.data)) b[key] = joinText(v);
-        if (Object.keys(b).every((k) => k === "text/plain")) appendText(box, (b["text/plain"] ?? "") + "\n", false);
-        else appendDisplay(box, b, o.metadata);
+        // (a JSON MIME type's value, saved as its JSON (dataOf): as its text again, as the kernel sends it and as the
+        //  3D viewer and the others read it; a list of lines, any other type's text)
+        for (const [key, v] of Object.entries(o.data)) b[key] = isJsonMime(key) ? (typeof v === "string" ? v : JSON.stringify(v)) : joinText(v);
+        const result = o.output_type === "execute_result";
+        if (Object.keys(b).every((k) => k === "text/plain")) {
+          const pre = appendText(box, (b["text/plain"] ?? "") + "\n", false, result ? { result: true } : null);
+          if (result && o.metadata && typeof o.metadata === "object" && Object.keys(o.metadata).length) pre.sbMd = o.metadata;
+        } else appendDisplay(box, b, o.metadata, result);
       }
     }
   }
@@ -1103,7 +1155,7 @@ export function createNotebook(root, opts = {}) {
           waitFrom = null;
         }
       }),
-      out(text, isErr) { failed ||= isErr; appendText(cell.out, text, isErr); },
+      out(text, isErr, kind) { failed ||= isErr; appendText(cell.out, text, isErr, kind); },
       done(ms, info) {
         if (waitFrom !== null) waited += performance.now() - waitFrom;
         ms = Math.max(0, ms - waited);
@@ -2249,7 +2301,7 @@ export function createNotebook(root, opts = {}) {
           ? { id: c.id, type: "markdown", code: c.ta.value, ...(c.attachments ? { attachments: c.attachments } : {}) }
           : c.type === "raw"
             ? { id: c.id, type: "raw", code: c.ta.value }
-            : { id: c.id, code: c.ta.value, outputs: saveOutputs(c.out), n: (/\[(\d+)\]/.exec(c.n.textContent) || [])[1] ?? null, ...(c.ms != null ? { ms: c.ms } : {}) }),
+            : { id: c.id, code: c.ta.value, outputs: cellOutputs(c), n: (/\[(\d+)\]/.exec(c.n.textContent) || [])[1] ?? null, ...(c.ms != null ? { ms: c.ms } : {}) }),
         ...(c.metadata ? { metadata: c.metadata } : {}),
       })),
     };
@@ -2627,7 +2679,7 @@ export function createNotebook(root, opts = {}) {
         c.attachments = rc.attachments ?? null;
         if (textChanged && c.el.classList.contains("rendered")) renderMd(c);
       } else if (c.type === "code" && !c.el.classList.contains("running") && !c.el.classList.contains("queued")) {
-        const lo = JSON.stringify(saveOutputs(c.out)), ro = JSON.stringify(rc.outputs ?? []);
+        const lo = JSON.stringify(cellOutputs(c)), ro = JSON.stringify(rc.outputs ?? []);
         if (lo !== ro) {
           if (b && b.outputs === ro) dirty = true; // new output here only: kept
           else {

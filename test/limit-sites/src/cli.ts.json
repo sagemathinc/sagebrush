@@ -1,0 +1,71 @@
+{
+ "src/cli.ts ::  :: \"unlimited\" by default: set finite values to opt in to work #0": {
+  "class": "none",
+  "owner": "configuration"
+ },
+ "src/cli.ts ::  :: const STDIN_SOURCE_MAX = 8 << 20; #0": {
+  "class": "1",
+  "owner": "CLI/runtime configuration",
+  "row": "src-16"
+ },
+ "src/cli.ts ::  :: every key (ff.work, ff.conway_work, ff.embed_max, ff.root_bits, #0": {
+  "class": "none",
+  "owner": "configuration"
+ },
+ "src/cli.ts ::  :: limits (grading, shared compute); memory guards always apply; #0": {
+  "class": "none",
+  "owner": "configuration"
+ },
+ "src/cli.ts ::  :: nf.certify_index_max, padic.kedlaya_work, matlab.lu_work, #0": {
+  "class": "none",
+  "owner": "configuration",
+  "reason": "the CLI's --help text listing the limit keys; it refuses nothing."
+ },
+ "src/cli.ts ::  :: poly.work, nf.relation_rounds, nf.certify_norm_max, #0": {
+  "class": "none",
+  "owner": "configuration"
+ },
+ "src/cli.ts :: execModuleAsMain :: else if (workerData?.sagebrushPrompt) promptWorker(workerData.sagebrushPrompt.argv, workerData.sagebrushPrompt.limits); #0": {
+  "class": "none",
+  "owner": "CLI/runtime configuration",
+  "reason": "the session's limits handed to the prompt's worker unchanged (as cliWorker's); it refuses nothing."
+ },
+ "src/cli.ts :: main :: if (!(await serverLimits(lim))) return; #3": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "sagebrush-remote-compute",
+  "reason": "sagebrush --gateway-fd checks the run's --limits before serving, as every server mode does: invalid limits end it with status 2 before anything starts."
+ },
+ "src/cli.ts :: promptFront :: const worker = new Worker(entry, { stdout: true, stderr: true, workerData: { sagebrushPrompt: { argv, limits } } }); #0": {
+  "class": "none",
+  "owner": "CLI/runtime configuration",
+  "reason": "the session's limits handed to the prompt's worker unchanged (as cliWorker's); it refuses nothing."
+ },
+ "src/cli.ts :: promptFront :: function promptFront(argv: string[], limits: LimitsText): Promise<number> { #0": {
+  "class": "none",
+  "owner": "CLI/runtime configuration",
+  "reason": "the session's limits handed to the prompt's worker unchanged (as cliWorker's); it refuses nothing."
+ },
+ "src/cli.ts :: promptWorker :: function promptWorker(argv: string[], limits?: LimitsText) { #0": {
+  "class": "none",
+  "owner": "CLI/runtime configuration",
+  "reason": "the session's limits handed to the prompt's worker unchanged (as cliWorker's); it refuses nothing."
+ },
+ "src/cli.ts :: promptWorker :: return cliWorker(argv, limits); #0": {
+  "class": "none",
+  "owner": "CLI/runtime configuration",
+  "reason": "the session's limits handed to the prompt's worker unchanged (as cliWorker's); it refuses nothing."
+ },
+ "src/cli.ts :: readStdin :: if (total + n > STDIN_SOURCE_MAX) { #0": {
+  "class": "1",
+  "owner": "CLI/runtime configuration",
+  "row": "src-16"
+ },
+ "src/cli.ts :: readStdin :: process.stderr.write(`sagebrush: the program on stdin is more than ${STDIN_SOURCE_MAX >> 20} MiB: not supported.\\n`); #0": {
+  "class": "1",
+  "owner": "CLI/runtime configuration",
+  "row": "src-16"
+ }
+}

@@ -28,7 +28,7 @@ core.useSchemas((n) => SCHEMAS[n]);
 // (store.ts's units, bundled as the Worker bundles them)
 const tmp = mkdtempSync(join(tmpdir(), "fleet-store-"));
 writeFileSync(join(tmp, "store.mjs"), execFileSync("bun", ["build", join(here, "store.ts"), "--format", "esm", "--target", "node"], { encoding: "utf8" }));
-const { DECISIONS, GATE_MARGIN_MS, GATE_OPEN_SQL, ISSUE_SQL, LEASE_NONCE_KEEP_MS, LEASE_NONCE_SWEEP, LEASE_NONCE_GUARD_MS, LEASE_ISSUE_DEADLINE_MS, LEASE_CLOCK_MARGIN_MS, issueLease, readDecision, bucket, peekBucket, grantedAgentCount, sourceOf } = await import(pathToFileURL(join(tmp, "store.mjs")).href);
+const { DECISIONS, GATE_MARGIN_MS, GATE_OPEN_SQL, ISSUE_SQL, LEASE_NONCE_KEEP_MS, LEASE_NONCE_SWEEP, LEASE_NONCE_GUARD_MS, LEASE_ISSUE_DEADLINE_MS, LEASE_CLOCK_MARGIN_MS, issueLease, readDecision, bucket, peekBucket, grantedAgentCount, sourceOf, chainPage, CHAIN_READ_BYTES } = await import(pathToFileURL(join(tmp, "store.mjs")).href);
 rmSync(tmp, { recursive: true, force: true });
 const AUD = "https://dev.sagebrush.space";
 const SITE = "https://fleet.test";
@@ -574,6 +574,91 @@ await reset();
     ok(src === 0, `I-1 ${AGENTS} agents: the source is charged nothing for successful traffic`, src);
     ok(clock === AGENTS && verified.length > 0 && verified.every((v) => v === "ok"), `I-1 ${AGENTS} agents: one clock row per agent, and the sampled leases verify as their hosts would`, { clock, verified: verified.filter((v) => v !== "ok").slice(0, 3) });
   }
+}
+
+// ---- P-1: a chain page is cut by bytes inside D1 (migration 0009's bytes_len and a window sum), so a read never
+// loads more than its byte budget plus one entry, whatever the entry count
+{
+  const d1 = await mf.getD1Database("FLEET_DB");
+  const M9 = readFileSync(join(here, "migrations/0009_fleet_chain_entries_signed_max.sql"), "utf8");
+  for (const stmt of M9.replace(/--[^\n]*/g, "").split(";").map((x) => x.trim()).filter(Boolean)) await d1.prepare(stmt).run();
+  const f = core.newId();
+  for (let seq = 0; seq < 5; seq++) await d1.prepare("INSERT INTO fleet_chain_entries (fleet, seq, bytes) VALUES (?1, ?2, ?3)").bind(f, seq, String(seq).repeat(6000)).run();
+  const lens = await d1.prepare("SELECT bytes_len FROM fleet_chain_entries WHERE fleet = ?1 ORDER BY seq").bind(f).all();
+  ok(lens.results.every((r) => r.bytes_len === 6000), "P-1: bytes_len is each entry's stored UTF-8 bytes", lens.results);
+  const p = await chainPage(d1, f, -1, 256, 10000);
+  ok(p.head === 4 && JSON.stringify(p.entries.map((e) => e.seq)) === "[0,1]", "P-1: with a 10,000-byte budget, the entries starting under it are read (0 and 1), not all five", p.entries.map((e) => e.seq));
+  const q = await chainPage(d1, f, 1, 256, 10000);
+  ok(JSON.stringify(q.entries.map((e) => e.seq)) === "[2,3]", "P-1: the next page continues after the last served seq", q.entries.map((e) => e.seq));
+  const one = await chainPage(d1, f, -1, 256, 1);
+  ok(one.entries.length === 1, "P-1: the first entry is always read, even past the budget", one.entries.length);
+  const all5 = await chainPage(d1, f, -1, 256);
+  ok(all5.entries.length === Math.min(5, Math.floor(CHAIN_READ_BYTES / 6000) + 1), "P-1: the default budget (CHAIN_READ_BYTES)", all5.entries.length);
+  ok(JSON.stringify((await chainPage(d1, f, -1, 1, 1e9)).entries.map((e) => e.seq)) === "[0]", "P-1: the count bound still applies");
+}
+
+// ---- M-1 (SEC C1, #2517): a rebuild whose count proof fails changes nothing. Applied as ONE D1 batch, the
+// transactional unit D1 gives a file; the same file through wrangler's own apply path is in the PR body (it rolls back
+// the same way: the table, its rows and d1_migrations unchanged, no leftover table).
+{
+  const d1 = await mf.getD1Database("FLEET_DB");
+  const f = core.newId();
+  for (let seq = 0; seq < 3; seq++) await d1.prepare("INSERT INTO fleet_chain_entries (fleet, seq, bytes) VALUES (?1, ?2, ?3)").bind(f, seq, `{"s":${seq}}`).run();
+  const before = (await d1.prepare("SELECT COUNT(*) AS n FROM fleet_chain_entries").first()).n;
+  // (0009 again, as a fresh rebuild whose copy leaves one row out: its count proof must abort the whole file)
+  const src = readFileSync(join(here, "migrations/0009_fleet_chain_entries_signed_max.sql"), "utf8")
+    .replace("SELECT fleet, seq, bytes FROM fleet_chain_entries;", "SELECT fleet, seq, bytes FROM fleet_chain_entries WHERE seq > 0;")
+    .replace("CREATE INDEX fleet_chain_entries_by_len", "CREATE INDEX fleet_chain_entries_by_len_probe");
+  const stmts = src.replace(/--[^\n]*/g, "").split(";").map((x) => x.trim()).filter(Boolean);
+  let failed = null;
+  try { await d1.batch(stmts.map((x) => d1.prepare(x))); } catch (e) { failed = String(e?.message ?? e); }
+  ok(failed !== null && /CHECK constraint failed/.test(failed), "M-1: the broken copy's count proof aborts the file", failed);
+  const after = (await d1.prepare("SELECT COUNT(*) AS n FROM fleet_chain_entries").first()).n;
+  const left = (await d1.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name IN ('fleet_chain_entries_new', 'fleet_migration_count_check', 'fleet_chain_entries_by_len_probe')").first()).n;
+  ok(after === before && left === 0, "M-1: nothing changed: every row kept, no table or index left behind", { before, after, left });
+}
+
+// ---- M-2 (TESTS, #2517): each of the five rebuilds (0009-0013), in order after 0001-0008, on a database holding rows in every table:
+// a copy that drops one row aborts its file with nothing changed, and the file itself keeps every row and every column
+{
+  const mf2 = new Miniflare(convertV4MiniflareOptions({ workers: [{ name: "m2", modules: true, script: "export default { fetch() { return new Response(null); } }", compatibilityDate: "2026-10-01", d1Databases: ["DB"] }] }));
+  const d1 = await mf2.getD1Database("DB");
+  const stmtsOf = (src) => src.replace(/--[^\n]*/g, "").split(";").map((x) => x.trim()).filter(Boolean);
+  for (const m of ["0001_fleet_leases.sql", "0002_fleet_writers_chain_hosts.sql", "0003_fleet_writers_grants_transfers.sql", "0004_fleet_request_nonces.sql", "0005_fleet_accounts_and_bytes.sql", "0006_fleet_pairings.sql", "0008_fleet_agents_by_host.sql"])
+    for (const x of stmtsOf(readFileSync(join(here, "migrations", m), "utf8"))) await d1.prepare(x).run();
+  const REBUILDS = [["0009_fleet_chain_entries_signed_max.sql", "fleet_chain_entries"], ["0010_fleet_grants_signed_max.sql", "fleet_grants"],
+    ["0011_fleet_transfers_signed_max.sql", "fleet_transfers"], ["0012_fleet_host_certs_signed_max.sql", "fleet_host_certs"], ["0013_fleet_revocations_signed_max.sql", "fleet_revocations"]];
+  // (a value for each column, by its name: ids, hashes and nonces of their exact shapes, distinct per row)
+  const id = (i, c) => core.newId(), h43 = (i, c) => (c + i).padEnd(43, "A").slice(0, 43).replace(/[^A-Za-z0-9_-]/g, "A");
+  const valueOf = (c, i) => ({ fleet: id, host: id, agent: id, id, from_host: id, to_host: id, hash: h43, cert: h43, transfer: h43,
+    nonce: () => `n${i}`.padEnd(22, "B"), seq: () => i, gen: () => i + 1, from_gen: () => i + 1, applied_ms: () => 1000 + i,
+    kind: () => (i % 2 ? "agent" : "host"), bytes: () => `{"row":${i},"t":"${"é".repeat(i + 1)}"}`, receipt: () => `{"r":${i}}` })[c]?.(i, c);
+  const colsOf = async (t) => (await d1.prepare(`PRAGMA table_info(${t})`).all()).results.map((r) => r.name);
+  const snapshot = async (t, cols) => JSON.stringify((await d1.prepare(`SELECT ${cols.join(", ")} FROM ${t} ORDER BY ${cols.join(", ")}`).all()).results);
+  for (const [, t] of REBUILDS) {
+    const cols = await colsOf(t);
+    for (let i = 0; i < 3; i++) {
+      const vals = cols.map((c) => valueOf(c, i));
+      ok(vals.every((v) => v !== undefined), `M-2: a value for every column of ${t}`, cols);
+      await d1.prepare(`INSERT INTO ${t} (${cols.join(", ")}) VALUES (${cols.map((_, k) => `?${k + 1}`).join(", ")})`).bind(...vals).run();
+    }
+  }
+  const leftover = async (t) => (await d1.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name IN (?1, 'fleet_migration_count_check')").bind(`${t}_new`).first()).n;
+  for (const [file, t] of REBUILDS) {
+    const src = readFileSync(join(here, "migrations", file), "utf8"), cols = await colsOf(t), before = await snapshot(t, cols);
+    // (the one-row-dropping copy: the same LIMIT form as the mutant)
+    const copy = new RegExp(`(INSERT INTO ${t}_new \\([^)]*\\) SELECT [^;]* FROM ${t});`);
+    ok(copy.test(src), `M-2: ${file} copies ${t} in one statement`);
+    const broken = src.replace(copy, `$1 LIMIT (SELECT MAX(COUNT(*) - 1, 0) FROM ${t});`);
+    let failed = null;
+    try { await d1.batch(stmtsOf(broken).map((x) => d1.prepare(x))); } catch (e) { failed = String(e?.message ?? e); }
+    ok(failed !== null && /CHECK constraint failed/.test(failed), `M-2: ${file}: a copy dropping one row aborts the file`, failed);
+    ok((await snapshot(t, cols)) === before && (await leftover(t)) === 0 && JSON.stringify(await colsOf(t)) === JSON.stringify(cols), `M-2: ${file}: after the abort, nothing changed`);
+    await d1.batch(stmtsOf(src).map((x) => d1.prepare(x)));
+    const after = await snapshot(t, cols);
+    ok(after === before && JSON.parse(after).length === 3 && (await leftover(t)) === 0, `M-2: ${file}: every row and every column carried`, { before: before.slice(0, 200), after: after.slice(0, 200) });
+  }
+  await mf2.dispose();
 }
 
 await mf.dispose();
