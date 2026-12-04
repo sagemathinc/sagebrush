@@ -254,17 +254,17 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: LAPACK's scaling thresholds (dsyevd's rmax, dsteqr's ssfmax) for a symmetric 2 x 2's eigenvalues, numerical constants, no refusal"
  },
- "src/runtime/numpy_linalg.ts :: symEig2Scaled :: const anrm = Math.max(Math.abs(a), Math.abs(b), Math.abs(c)), rmin = 2 ** -485, rmax = 2 ** 485; #0": {
+ "src/runtime/numpy_linalg.ts :: symEig2Lapack :: const anrm = Math.max(Math.abs(a), Math.abs(b), Math.abs(c)), rmin = 2 ** -485, rmax = 2 ** 485; #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: LAPACK's scaling thresholds (dsyevd's rmax, dsteqr's ssfmax) for a symmetric 2 x 2's eigenvalues, numerical constants, no refusal"
  },
- "src/runtime/numpy_linalg.ts :: symEig2Scaled :: const k = rangeScale(x, rmin, rmax); #0": {
+ "src/runtime/numpy_linalg.ts :: symEig2Lapack :: const k = rangeScale(x, rmin, rmax); #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: LAPACK's scaling thresholds (dsyevd's rmax, dsteqr's ssfmax) for a symmetric 2 x 2's eigenvalues, numerical constants, no refusal"
  },
- "src/runtime/numpy_linalg.ts :: symEig2Scaled :: const sigma = anrm > 0 && anrm < rmin ? rmin / anrm : anrm > rmax ? rmax / anrm : 1; #0": {
+ "src/runtime/numpy_linalg.ts :: symEig2Lapack :: const sigma = anrm > 0 && anrm < rmin ? rmin / anrm : anrm > rmax ? rmax / anrm : 1; #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: LAPACK's scaling thresholds (dsyevd's rmax, dsteqr's ssfmax) for a symmetric 2 x 2's eigenvalues, numerical constants, no refusal"
