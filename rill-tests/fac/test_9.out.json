@@ -761,6 +761,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "logical(0)\nlogical(0)\nlogical(0)\n"
+  },
+  {
+   "id": "fac-empty-named",
+   "status": 0,
+   "stderr": "",
+   "stdout": "n \n7 \nn \n7 \na.n   b \n  7   2 \nn \n7 \nn \n7 \n"
   }
  ],
  "file": "rill-tests/fac/test_9.R",

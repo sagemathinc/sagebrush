@@ -889,7 +889,9 @@ def _c_names(tag, v):
     """The names c() gives v's elements under argument name `tag` (R 4.5.3: rill-tests/access/): its own names,
     prefixed "tag." where it has a tag (an empty one by position, tag2); a tag alone on one element; tag1, tag2, ...
     on several."""
-    inner = v.attrs.get("names").data if v.attrs else None
+    nm = v.attrs.get("names") if v.attrs else None
+    # (a factor of no values has attributes but no names)
+    inner = nm.data if nm is not None else None
     k = len(v.data)
     if inner is not None:
         if tag is None:

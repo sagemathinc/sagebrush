@@ -425,3 +425,10 @@ d <- diff(factor("a"))
 d == "a"
 "a" == d
 d != c("a", "b")
+#-- fac-empty-named
+d <- diff(factor("a"))
+unlist(list(d = d, n = 7L))
+unlist(list(n = 7L, d = d))
+unlist(list(a = list(d = d, n = 7L), b = 2L))
+c(d = d, n = 7L)
+c(n = 7L, d = d)
