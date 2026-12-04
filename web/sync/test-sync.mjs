@@ -2483,17 +2483,29 @@ console.log(JSON.stringify(local.map((o, i) => wireOf({ ...o, t: 7, by: "person"
   const read = await acctX.testIndexRead();
   ok(page?.more === true && utf8 <= 1 << 20 && page.ops.length < 1000, `an index page of non-ASCII paths stays within 1 MiB in UTF-8 bytes: ${page?.ops?.length} ops, ${utf8} bytes, more`);
   // (the cursor's own count: the page, the row past it that ended the page, and the one SQLite steps to ahead of that)
-  ok(read?.rows <= page.ops.length + 2 && read.bytes === utf8, `and it read from storage only the page and the rows just past it: ${JSON.stringify(read)} for ${page?.ops?.length} ops, not the ${1001} a page could take`);
+  const whole = Buffer.byteLength(JSON.stringify(page));
+  ok(whole <= 1 << 20, `and the whole index message, around its ops, stays within 1 MiB too: ${whole} bytes`);
+  ok(read?.rows <= page.ops.length + 2 && read.bytes === utf8 + page.ops.length, `and it read from storage only the page and the rows just past it: ${JSON.stringify(read)} for ${page?.ops?.length} ops, not the ${1001} a page could take`);
   // (the pages cover the log exactly, in order)
-  let after = 0, seen = 0, pages = 0;
+  let after = 0, pages = 0;
+  const seqs = [], firstSeq = page?.ops?.[0]?.seq;
   for (;;) {
     const p = await w.ask({ t: "pull_index", after });
-    seen += p.ops.length;
+    seqs.push(...p.ops.map((o) => o.seq));
     pages++;
     if (!p.more) break;
     after = p.ops[p.ops.length - 1].seq;
   }
-  ok(seen === 1000 && pages >= 3, `paged through, every op once: ${seen} in ${pages} pages`);
+  // (the page is exactly as long as the budget allows: each op's JSON and its comma, within 1 MiB less 1 KiB for the
+  // message around them, and the next op would have passed it)
+  const cost = (o) => Buffer.byteLength(JSON.stringify(o)) + 1;
+  const budget = (1 << 20) - 1024;
+  const used = page.ops.reduce((n, o) => n + cost(o), 0);
+  const next = (await w.ask({ t: "pull_index", after: page.ops[page.ops.length - 1].seq }))?.ops?.[0];
+  ok(used <= budget && next && used + cost(next) > budget, `the first page is the longest that fits the budget: ${used} of ${budget} bytes, the next op ${next ? cost(next) : "?"} more`);
+  // (the exact sequence, in order: a page that repeats or drops one op fails this, not only one that loses count)
+  const expected = Array.from({ length: 1000 }, (_, i) => firstSeq + i);
+  ok(pages >= 3 && seqs.length === 1000 && seqs.every((q, i) => q === expected[i]), `paged through, every op once and in order: ${seqs.length} ops in ${pages} pages`);
 
   // (bodies past their limits: a stream that sends more than the limit and then never ends is answered 413 at once)
   const stalled = (n) => new ReadableStream({ start(c) { c.enqueue(new Uint8Array(n).fill(32)); } });

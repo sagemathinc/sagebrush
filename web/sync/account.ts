@@ -752,8 +752,9 @@ export class SyncAccount extends DurableObject<SyncEnv> {
   }
 
   /**
-   * The log after `after`, a page at a time (§5.2, §8): at most indexPage ops and indexPageBytes of them in UTF-8 (the
-   * first always), so a non-ASCII path counts as the bytes it is on the wire. The rows are read from the cursor one at a
+   * The log after `after`, a page at a time (§5.2, §8): at most indexPage ops, and the whole index message at most
+   * indexPageBytes in UTF-8 (the first op always): each op counts its JSON and the comma after it, and 1 KiB is kept
+   * for the message around them, so a non-ASCII path counts as the bytes it is on the wire. The rows are read from the cursor one at a
    * time and the reading stops at the page's end, so what is held is the page and the row past it (the cursor steps one
    * more ahead), never the indexPage + 1 rows a page could take (S13).
    */
@@ -769,8 +770,8 @@ export class SyncAccount extends DurableObject<SyncEnv> {
       const o: Record<string, unknown> = Object.fromEntries(Object.entries(r).filter(([, v]) => v !== null));
       // (a sealed op: its references as the lists they were sent as)
       for (const k of ["adds", "releases"]) if (typeof o[k] === "string") o[k] = JSON.parse(o[k] as string);
-      const n = enc.encode(JSON.stringify(o)).length;
-      if (ops.length > 0 && bytes + n > LIMITS.indexPageBytes) {
+      const n = enc.encode(JSON.stringify(o)).length + 1;
+      if (ops.length > 0 && bytes + n > LIMITS.indexPageBytes - 1024) {
         more = true;
         break;
       }
