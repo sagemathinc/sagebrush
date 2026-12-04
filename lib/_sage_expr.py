@@ -4234,6 +4234,16 @@ _FUNCTION_DOCS = {
         1
         sage: heaviside(-1)
         0""",
+    'dirac_delta': """Dirac's delta: 0 away from 0; the derivative of heaviside(x), and half that of sgn(x).
+
+    EXAMPLES::
+
+        sage: dirac_delta(1), dirac_delta(pi), dirac_delta(0)
+        (0, 0, dirac_delta(0))
+        sage: diff(sgn(x), x), diff(heaviside(2*x + 1), x), diff(floor(x), x)
+        (2*dirac_delta(x), 2*dirac_delta(2*x + 1), diff(floor(x), x))
+        sage: integrate(dirac_delta(2*x + 1), x), integrate(diff(sgn(x), x), x, -1, 1)
+        (1/2*heaviside(2*x + 1), 2)""",
 }
 
 
@@ -4365,6 +4375,15 @@ elliptic_kc = _register_special(["elliptic_kc"])
 elliptic_ec = _register_special(["elliptic_ec"])
 sgn = sign = _register(["sgn", "sign"], _sgn)
 heaviside = _register(["heaviside"], lambda t: 1.0 if t > 0 else 0.0)
+
+
+def _dirac_float(t):
+    if t == 0:
+        raise ValueError("dirac_delta(0)")
+    return 0.0
+
+
+dirac_delta = _register(["dirac_delta"], _dirac_float)
 
 
 def _small_int(v):
