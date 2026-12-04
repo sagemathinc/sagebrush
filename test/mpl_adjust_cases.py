@@ -125,3 +125,14 @@ plt.close(fig)
 fig, axs = plt.subplots(1, 2)
 fig.subplots_adjust(wspace=-3)
 show("wspace=-3 on 1x2", fig)
+# negative spacing: a box of negative width or height leaves one tick interval, once drawn
+for spec, shape, a in (({"wspace": -3}, (1, 2), "x"), ({"hspace": -3}, (2, 1), "y")):
+    fig, axs = plt.subplots(*shape, figsize=(6.4, 4.8))
+    for ax in axs:
+        ax.plot([0, 100], [0, 100])
+        ax.set_xlim(0, 100)
+        ax.set_ylim(0, 100)
+    fig.subplots_adjust(**spec)
+    fig.canvas.draw()
+    print(spec, a, "ticks", [float(v) for v in getattr(axs[0], "get_%sticks" % a)()])
+    plt.close(fig)
