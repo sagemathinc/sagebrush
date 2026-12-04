@@ -245,4 +245,39 @@ const produced = ci.jobs["wasm-modules"].steps.find((s) => String(s.uses ?? "").
 assert.equal(produced.with.name, "wasm-modules-${{ github.sha }}");
 assert.ok(produced.with["retention-days"] >= 30, "wasm-modules: kept for its readers' re-runs");
 n += 2;
+// ---- a full-ci same-repo pull request run on the PR pool tests the pull request on current master, and leaves GitHub's
+// runners to merge groups (Dec 4 2026): every job's checkout (its with: untouched) is followed by the current-master
+// merge under exactly that condition, the changes job pins master's sha and merges before it selects, and the
+// GitHub-hosted and size jobs skip under it; a fork's run (same-repo false) is untouched
+{
+  const FULL = "github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && vars.SB_CI_RUNNER_PR != '' && github.event.pull_request.head.repo.full_name == github.repository";
+  const SKIPPED = ["checks", "web-browser", "engine-native", "engine-cpython", "webkit", "engine-nd-neon", "windows-smoke", "size-base", "size-gate"];
+  assert.equal(ci.jobs.changes.outputs.master_sha, "${{ steps.master.outputs.sha }}");
+  const cs = ci.jobs.changes.steps;
+  const at = cs.findIndex((x) => x.id === "master");
+  assert.ok(at === 1 && String(cs[0].uses).startsWith("actions/checkout@"), "changes pins master right after its checkout");
+  assert.equal(cs[at].if, `\${{ ${FULL} }}`, "the pin only in a same-repo full-ci pool run");
+  assert.ok(/set -euo pipefail/.test(cs[at].run) && /\^\[0-9a-f\]\{40\}\$/.test(cs[at].run), "a failed master lookup fails the pin step");
+  assert.ok(cs[at + 1].uses === "./.github/actions/current-master" && cs[at + 1].if === `\${{ ${FULL} }}` && cs[at + 1].with?.sha === "${{ steps.master.outputs.sha }}", "changes selects on the merged tree");
+  const paths = cs.find((x) => x.id === "paths");
+  assert.equal(paths?.env?.CI_PATHS_HEAD, "${{ steps.master.outputs.sha != '' && 'HEAD' || '' }}", "the selector classifies the merged tree in a pool run");
+  // (the checkouts keep their own settings: a step inserted inside a with: block once took census', size-base's and
+  // size-gate's fetch-depth, Codex on #3722)
+  const depth = (job) => ci.jobs[job].steps.find((x) => String(x.uses ?? "").startsWith("actions/checkout@"))?.with?.["fetch-depth"];
+  assert.deepEqual([depth("census"), depth("size-base"), depth("size-gate")], [2, 0, 0], "checkout depths kept");
+  for (const [name, job] of Object.entries(ci.jobs)) {
+    const steps = job.steps ?? [];
+    steps.forEach((step, i) => {
+      if (!String(step.uses ?? "").startsWith("actions/checkout@") || name === "changes" || name === "wasm-pins" || step.with?.ref === "${{ github.sha }}") return;
+      const next = steps[i + 1] ?? {};
+      assert.equal(next.uses, "./.github/actions/current-master", `${name}: its checkout is followed by the current-master merge`);
+      assert.equal(next.if, `\${{ ${FULL} }}`, `${name}: the merge only in a same-repo full-ci pool run`);
+      assert.equal(next.with?.sha, "${{ needs.changes.outputs.master_sha }}", `${name}: the pinned master`);
+      assert.deepEqual(Object.keys(next.with ?? {}), ["sha"], `${name}: the merge step takes only sha (a checkout setting landed in it once)`);
+      n += 3;
+    });
+    if (SKIPPED.includes(name)) { assert.ok(String(job.if).endsWith(`&& !(${FULL}) }}`), `${name}: skipped in a same-repo full-ci pool run`); n++; }
+    else assert.ok(!String(job.if ?? "").includes("!(github.event_name == 'pull_request' && contains("), `${name}: not skipped`);
+  }
+}
 console.log(`ci runners: ${n} checks pass`);
