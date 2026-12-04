@@ -18,10 +18,13 @@ constructor (Matrix, FFMatrix, PadicMatrix, Vector, FFVector,
 SeriesVector, also under an import alias), whose caller must check the
 shape of what it builds first.
 
-The test compares the list with test/matrix-alloc-sites.json, reviewed in
-the commit that last changed it.  It proves only that no site of these
-forms is added or changed without that review; it does not follow helper
-calls.  The bounds themselves come from the code: the constructors read
+The list is a generated record, never committed: scripts/records.mjs
+builds it for a pull request and for its base, and a new site, or a site
+whose count rose, fails CI until it is reviewed and accepted
+("records-accepted").  It proves only that no site of these forms is
+added or changed without that review; it does not follow helper calls.
+
+The bounds themselves come from the code: the constructors read
 their input with _read_rows/_bounded_list and check the shape before
 converting anything, and the factories call _shape before building a
 result.

@@ -13,6 +13,7 @@ import operator as _operator
 import builtins as _builtins
 import _numpy as _np
 from _numpy import ndarray, dtype
+from _pyjs_types import stands_for_c as _stands_for_c
 from numpy import exceptions  # noqa: E402
 from numpy.exceptions import AxisError as _AxisError
 _dtype_of = dtype  # (the class, where a parameter is named dtype)
@@ -2598,8 +2599,14 @@ def average(a, axis=None, weights=None, returned=False, *, keepdims=False):
                 raise ValueError("Shape of weights must be consistent with shape of a along specified axis.")
             w = _np.transpose(w, sorted(range(len(axis)), key=lambda i: axis[i]))
             w = w.reshape(tuple(n if ax in axis else 1 for ax, n in enumerate(a.shape)))
-        scl = sum(broadcast_to(w, a.shape) * 1.0, axis, keepdims=keepdims)
-        avg = sum(a * w, axis, keepdims=keepdims) / scl
+        # (as NumPy: products and sums in the result dtype, float64 at least for integer or bool values, so integer
+        # weights never wrap; and weights summing to zero are refused, not divided by)
+        rd = result_type(a.dtype, w.dtype, "f8") if a.dtype.kind in "iub" else result_type(a.dtype, w.dtype)
+        w = broadcast_to(w, a.shape).astype(rd)
+        scl = sum(w, axis, keepdims=keepdims)
+        if any(scl == 0.0):
+            raise ZeroDivisionError("Weights sum to zero, can't be normalized")
+        avg = sum(a.astype(rd) * w, axis, keepdims=keepdims) / scl
     return (avg, scl) if returned else avg
 
 
@@ -4481,9 +4488,15 @@ def _m_partition(self, kth, axis=-1, kind="introselect", order=None):
     self[...] = sort(self, axis)
 
 
+# (ndarray's methods are C in NumPy, so they stand for C here, with the functions of this module they call
+# (_stands_for_c's helpers): a warning in one goes to its caller.  Not the reductions and clip, whose C methods call
+# NumPy's Python numpy._core._methods, where CPython attributes their warnings; here, to this module. ptp is not
+# one of NumPy 2's methods)
 for _name, _f in list(globals().items()):
     if _name.startswith("_m_"):
-        _np.install(_name[3:], _f)
+        _py = _name[3:] in ("all", "any", "clip", "max", "mean", "min", "prod", "std", "sum", "var")
+        _np.install(_name[3:], _f if _py else _stands_for_c(_f, True))
+del _py
 
 
 def _contains(self, value):
@@ -5301,6 +5314,23 @@ def __dir__():
 
 # (so that `from numpy import *` gives polynomial too, as NumPy's does: the public names, and the lazy one)
 __all__ = [_n for _n in globals() if not _n.startswith("_")] + ["polynomial"]
+
+
+# (C functions in NumPy, written here in Python: the scalar types' methods, ndarray's (_m_*, marked as installed above),
+# the ufuncs' and the functions of NumPy's C extension, those numpy's namespace has as builtins in NumPy 2.5.1. A
+# C function has no frame, so a warning issued in one (a deprecated __index__ result's, a cast's) is attributed to
+# its caller, as CPython's PyErr_WarnEx with stacklevel 1; each is marked as standing for C, with the functions of
+# this module it calls (sys._sagebrush_warning_frame). Not empty_like, NumPy's C function: here it is zeros_like,
+# a Python function in NumPy)
+for _v in list(globals().values()):
+    if isinstance(_v, type) and (issubclass(_v, generic) or _v is ufunc):
+        for _f in _v.__dict__.values():
+            _stands_for_c(_f)
+for _n in ("arange", "array", "asanyarray", "asarray", "ascontiguousarray", "asfortranarray", "bincount", "can_cast",
+           "concat", "concatenate", "dot", "empty", "frombuffer", "fromiter", "inner", "lexsort", "promote_types",
+           "result_type", "vdot", "where", "zeros"):
+    _stands_for_c(globals()[_n])
+del _v, _f, _n
 
 
 # (as NumPy's numpy/lib/_polynomial_impl.py does when it is imported: every RankWarning shown)
