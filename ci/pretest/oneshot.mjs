@@ -31,7 +31,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { masterPlan, mergeTree, planShards } from "./controller.mjs";
+import { ENGINE_ORDER, masterPlan, mergeTree, planShards } from "./controller.mjs";
 import { imageEnv } from "./worker-run.mjs";
 
 export const REPO = "https://github.com/sagemathinc/sagebrush";
@@ -70,7 +70,8 @@ const must = (r, what) => {
 
 // Does the PR change the engine (anything under engine/, from the merge base)?
 export function touchesEngine(dir, master, head) {
-  const names = must(git(dir, ["diff", "--name-only", `${master}...${head}`]), "diff");
+  // (--no-renames: a file moved out of engine/ names its old path too)
+  const names = must(git(dir, ["diff", "--name-only", "--no-renames", `${master}...${head}`]), "diff");
   return names.split("\n").some((p) => p.startsWith("engine/"));
 }
 
@@ -100,6 +101,20 @@ function lane(a, base, i, jobs, tree, extraEnv) {
     });
     child.on("error", () => finish({ log: logPath, jobs: [] }));
   });
+}
+
+// Whether a failed job may run again alone: never an engine job when this run rebuilt the engine (alone, it would
+// test the pinned engine, and a failure against the rebuilt one would pass as flaky)
+export const retryable = (n, engine) => !(engine === "rebuilt" && ENGINE_ORDER.includes(n));
+
+// Why a lane's result can't be trusted, or null: it ran its list to ci-local's report, nothing interrupted or left
+export function laneTrouble(x) {
+  if (!x || x.v !== 1 || !Array.isArray(x.jobs)) return "no result";
+  if (x.error != null) return `${x.error}`.replace(/[^a-z_]/g, "").slice(0, 20) || "error";
+  if (x.interrupted != null) return "interrupted";
+  if (x.unresolved != null) return "processes left";
+  if (x.failed === true && !x.jobs.some((j) => j?.ok !== true)) return "run failed with no job failed";
+  return null;
 }
 
 // The lanes' results, per job: "pass" (all runs passed), "fail", or absent
@@ -140,11 +155,15 @@ export async function run(a, now = Date.now, extraEnv = {}) {
     const shards = planShards(plan, a.lanes, { engineTogether: r.engine === "rebuilt" });
     const all = shards.flatMap((s) => s.jobs);
     const results = await Promise.all(shards.map((s, i) => lane(a, base, i, s.jobs, m.tree, extraEnv)));
-    if (results.some((x) => x?.error && x.error !== "conflict")) r.why = `lane: ${results.find((x) => x?.error).error}`;
+    // (a lane that didn't run its list to its report: an error before its jobs, a cut-short or interrupted run, a process
+    //  left behind, or a run that failed with no job failed (the engine's restore, say). Its jobs' results can't be
+    //  trusted either way, so the run is infra)
+    const broken = results.map((x, i) => [i, laneTrouble(x)]).find(([, t]) => t);
     const logOf = Object.fromEntries(shards.flatMap((s, i) => s.jobs.map((n) => [n, results[i]?.log])));
     const { st, secs } = statuses(results, all);
-    // (each failed job once more, alone, in a fresh clone of its own, while the budget lasts)
-    const failed = all.filter((n) => st[n] === "fail");
+    // (each failed job once more, alone, in a fresh clone of its own, while the budget lasts; never an engine job when
+    //  this run rebuilt the engine: alone, it would test the pinned one)
+    const failed = all.filter((n) => st[n] === "fail" && retryable(n, r.engine));
     const again = {};
     for (const [k, n] of failed.entries()) {
       if ((now() - t0) / 60_000 > a.budgetMin) break;
@@ -159,6 +178,7 @@ export async function run(a, now = Date.now, extraEnv = {}) {
     r.outcome = r.fail.length || r.missing.length ? "fail" : "pass";
     r.diag = [...r.fail, ...r.missing].flatMap((n) => tailOf(logOf[n], n).map((l) => `${n} ${l}`)).slice(0, 120);
     if (r.missing.length === all.length) (r.outcome = "infra"), (r.why ??= "no job ran");
+    if (broken) (r.outcome = "infra"), (r.why = `lane ${broken[0]}: ${broken[1]}`);
   } catch (e) {
     r.outcome = "infra";
     // (what failed, in a few plain words: the step, then the error's own first words)
@@ -234,7 +254,9 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     process.exit(2);
   }
   const r = await run(a);
+  // (the result line first, and no process.exit: a pipe that's slow to drain still gets every line, then the exit)
+  const text = writeOut(a.out, r);
+  console.log(`sb-result ${text}`);
   for (const l of r.diag ?? []) console.log(`sb-log ${a.pr} ${l}`);
-  console.log(`sb-result ${writeOut(a.out, r)}`);
-  process.exit(r.outcome === "pass" ? 0 : 1);
+  process.exitCode = r.outcome === "pass" ? 0 : 1;
 }
