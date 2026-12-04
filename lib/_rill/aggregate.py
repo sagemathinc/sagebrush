@@ -159,7 +159,10 @@ def _fun(sess, path, v):
             name = target.name if isinstance(target, RBuiltin) else v.expr.name
             if name not in sess.builtins:
                 raise NotSupported("aggregate(FUN =) of a variable that isn't a function's name")
-            val = RVector("character", [name])
+            # (the function found is the one called: its name isn't looked up again)
+            if name in _LANGUAGE:
+                raise NotSupported("aggregate(FUN = %s)" % name)
+            return name
         if not (isinstance(val, RVector) and val.type == "character" and len(val.data) == 1
                 and val.data[0] is not None):
             from . import fmt

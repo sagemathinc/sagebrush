@@ -211,3 +211,7 @@ h <- sum
 aggregate(1:2, list(g = c(1, 1)), FUN = "h")
 aggregate(y ~ g, data.frame(y = 1:2, g = c(1, 1)), FUN = "h")
 aggregate(data.frame(y = 1:2), list(g = c(1, 1)), FUN = "h")
+#-- agg-fun-symbol-resolved-once
+h <- sum
+f <- function() { h <- 3; sum <- mean; aggregate(data.frame(y = 1:2), list(g = c(1, 1)), h) }
+f()
